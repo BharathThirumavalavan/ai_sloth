@@ -210,7 +210,6 @@ function paintStages() {
   const cls = (i) => (i < stage ? 'done' : i === stage ? 'now' : 'later');
   const mark = (i) => (i < stage ? '✓' : i === stage ? '●' : '○');
   const where = (i) => (i > stage ? null : i === 1 ? 'Go to the plan in the chat' : i === 0 ? 'Go to the start of the chat' : `Go to where ${name_(i)} began in the chat`), name_ = (i) => stages[i].toLowerCase();
-  keyed($('#stages'), [stages, stage], () => stages.map((name, i) => h('span', { class: cls(i), 'data-step': i <= stage ? i : null, title: where(i) }, h('span', { class: 'mark', text: `${mark(i)} ` }), name)));
   keyed($('#grp-steps'), [stages, stage, plan?.version], () => stages.map((name, i) => h(i <= stage ? 'button' : 'div', { class: `row step ${cls(i)}${i === stage ? ' current' : ''}`, 'data-step': i <= stage ? i : null, title: where(i) },
     h('span', { class: 'mark', text: mark(i) }), h('span', { text: name }),
     h('span', { class: 'right', text: i === stage ? 'now' : i === 1 && plan ? `v${plan.version}` : '' }))));
@@ -665,8 +664,6 @@ function paintAnswer(slot, q, a) {
       h('button', { class: 'ask-send', text: 'Send answer', onclick: () => answerQuestion(q) })))));
 }
 
-function paintAsk() { $('#ask').hidden = true; }  // the pinned copy is gone: the question's own message holds the answer form
-
 async function answerQuestion(q) {
   const form = document.querySelector(`#items .answer-form[data-q="${q}"]`);
   if (!form) return;
@@ -682,7 +679,6 @@ function paintState() {
   paintPlan();
   paintItems();
   paintCard();
-  paintAsk();
   paintPad();
   paintComposer();
 }
@@ -885,7 +881,7 @@ function go(view, { role = null, smith = false, diff = null } = {}) {
   if (view === 'peek' && !smith) openTerm(role);
   if (view === 'pad') paintPadView();
   paintPrompt();
-  if (S.st) { paintAsk(); paintCard(); }
+  if (S.st) paintCard();
   msg.focus();
 }
 const back = () => go('chat');
@@ -1595,7 +1591,6 @@ function wire() {
   $('#tasks-close').addEventListener('click', () => toggleTasks(false));
   $('#tasks-pages').addEventListener('click', (e) => { const b = e.target.closest('[data-page]'); if (b) { S.taskPage += Number(b.dataset.page); paintTasksBox(); } });
   $('#tasks').addEventListener('mousedown', (e) => e.target === $('#tasks') && toggleTasks(false));
-  $('#stages').addEventListener('click', onStepClick);
   document.querySelectorAll('.group').forEach((g) => {
     const name = g.dataset.group, fold = g.querySelector('.fold');
     const show = () => { fold.setAttribute('aria-expanded', String(!prefs.folded[name])); g.classList.toggle('is-folded', !!prefs.folded[name]); };
@@ -1655,7 +1650,7 @@ async function start() {
   setInterval(refreshState, 2000);
   setInterval(refreshTeam, 2500);
   setInterval(refreshPeek, 1000);
-  setInterval(() => S.st && (S.rows.forEach((r) => r.head && paintHead(r)), paintAsk()), 60000);  // times roll over at midnight
+  setInterval(() => S.st && S.rows.forEach((r) => r.head && paintHead(r)), 60000);  // times roll over at midnight
 }
 
 start();
