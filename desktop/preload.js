@@ -1,0 +1,30 @@
+// The only things the window's page may ask of the app. No file or process access reaches the page itself.
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
+
+contextBridge.exposeInMainWorld('sloth', {
+  info: () => ipcRenderer.invoke('info'),
+  call: (cmd, args) => ipcRenderer.invoke('bridge', cmd, args || {}),
+  onChanged: (fn) => ipcRenderer.on('changed', () => fn()),
+  pathOf: (file) => { try { return webUtils.getPathForFile(file); } catch { return ''; } },
+  attachPath: (src) => ipcRenderer.invoke('attach:path', src),
+  attachBytes: (name, bytes) => ipcRenderer.invoke('attach:bytes', name, bytes),
+  removeAttachment: (file) => ipcRenderer.invoke('attach:remove', file),
+  clipboardImage: () => ipcRenderer.invoke('clipboard:image'),
+  open: (link) => ipcRenderer.invoke('open', link),
+  copy: (text) => ipcRenderer.invoke('copy', text),
+  notify: (title, body) => ipcRenderer.invoke('notify', title, body),
+  secrets: () => ipcRenderer.invoke('secrets:list'),
+  saveSecret: (name, value, shared) => ipcRenderer.invoke('secrets:save', name, value, shared),
+  removeSecret: (name, shared) => ipcRenderer.invoke('secrets:remove', name, shared),
+  restartSession: (role, model) => ipcRenderer.invoke('session:restart', role, model),
+  stopSession: (role) => ipcRenderer.invoke('session:stop', role),
+  term: {
+    open: (role, cols, rows) => ipcRenderer.invoke('term:open', role, cols, rows),
+    close: () => ipcRenderer.invoke('term:close'),
+    input: (data) => ipcRenderer.send('term:input', data),
+    size: (cols, rows) => ipcRenderer.send('term:size', cols, rows),
+    onData: (fn) => ipcRenderer.on('term:data', (e, bytes) => fn(bytes)),
+    onEnd: (fn) => ipcRenderer.on('term:end', () => fn()),
+  },
+  tasks: Object.fromEntries(['list', 'switch', 'show', 'pick', 'new', 'stop', 'resume', 'remove'].map((n) => [n, (...a) => ipcRenderer.invoke(`tasks:${n}`, ...a)])),
+});

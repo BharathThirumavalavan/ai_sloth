@@ -1,0 +1,81 @@
+// A throwaway group for tests: the stages demo's notes and plan, three roles, a small git folder with changes not
+// committed, and a stand-in for herdr. Nothing here touches a real group or a real session.
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+
+const at = (minutes) => new Date(Date.now() + minutes * 60000).toISOString().replace(/\.\d+Z$/, 'Z');
+const TASK = 'Reminder emails name the wrong technician';
+const PLAN = `**What I understood:** Reminder emails show whoever was first assigned, not the technician now on the job.
+**Main issue or side work:** The email reads the name from a stale copy.
+**Rules:** Local edits only. No commit, push or post without its own yes.
+| What changes | Why | Side effect |
+|---|---|---|
+| Reminder reads the current technician | The saved copy goes stale on reassignment | None for jobs never reassigned |
+| Several technicians: all names listed | A job can have a crew | Longer emails for crews |
+| Shared name lookup used by the email | One place decides how a name is shown | The calendar view shows names the same way |
+**Row details:**
+1. The reminder now asks the job for its technician at send time. Touches: reminder email builder
+2. Crew jobs list every assigned technician, first one first. Touches: reminder email builder, email template
+3. The email and the calendar call one shared name lookup. Touches: shared name lookup, calendar view`;
+
+function makeFixture() {
+  const root = fs.mkdtempSync(path.join(process.env.SLOTH_TEST_TMP || os.tmpdir(), 'sloth-test-'));
+  const issue = 'sloth-e2e';
+  const g = path.join(root, issue), repo = path.join(root, 'work'), hc = path.join(root, 'hc');
+  for (const d of [g, repo, hc, path.join(g, 'points'), path.join(g, 'reports'), path.join(g, 'plans'), path.join(repo, 'app')]) fs.mkdirSync(d, { recursive: true });
+  const git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...a]);
+  git('init', '-q');
+  fs.writeFileSync(path.join(repo, 'app/reminders.js'), 'function buildReminder(job) {\n  const tech = job.createdWith.technician;\n  return template(\'reminder\', {\n    technician: tech.name,\n    date: job.scheduledFor,\n  });\n}\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'start');
+  fs.writeFileSync(path.join(repo, 'app/reminders.js'), 'function buildReminder(job) {\n  const techs = currentTechnicians(job);\n  const names = techs.map(t => t.name).join(\', \');\n  return template(\'reminder\', {\n    technician: names || \'your technician\',\n    date: job.scheduledFor,\n  });\n}\n');
+  fs.writeFileSync(path.join(repo, 'app/names.js'), 'export function currentTechnicians(job) {\n  return job.assignments.filter(a => a.active).map(a => a.technician);\n}\n');
+
+  const cwd = Object.fromEntries(['conversation', 'coordinator', 'builder', 'tester'].map((r) => [r, repo]));
+  fs.writeFileSync(path.join(g, 'group.json'), JSON.stringify({ created: at(-120), card: 'coordinator', roles: ['coordinator', 'builder', 'tester'],
+    task_title: TASK, linear: 'https://example.com/demo/issue/PLA-9999 (DEMO link, not a real issue)', cwd, sessions: { coordinator: 'c0ffee00-0000-4000-8000-000000000001' },
+    models: { coordinator: { model: 'opus', effort: 'high' }, tester: { model: 'sonnet', effort: 'medium' } } }));
+  // the coordinator's saved transcript: one question it asked Agent Smith, and one helper agent it started
+  const projects = path.join(root, 'projects'), saved = path.join(projects, repo.replace(/[^A-Za-z0-9]/g, '-'));
+  fs.mkdirSync(path.join(saved, 'c0ffee00-0000-4000-8000-000000000001/subagents'), { recursive: true });
+  fs.writeFileSync(path.join(saved, 'c0ffee00-0000-4000-8000-000000000001.jsonl'), [
+    { message: { content: [{ type: 'tool_use', id: 'tu1', name: 'mcp__agent-smith__ask_agent_smith', input: { message: 'Do brief runs for Maven show a start but no end event?' } }] } },
+    { message: { content: [{ type: 'tool_result', tool_use_id: 'tu1', content: [{ type: 'text', text: 'Yes. 3 of the last 5 runs never logged an end.' }] }] } },
+  ].map((l) => `${JSON.stringify(l)}\n`).join(''));
+  fs.writeFileSync(path.join(saved, 'c0ffee00-0000-4000-8000-000000000001/subagents/agent-a1.meta.json'), JSON.stringify({ description: 'review the change for mistakes' }));
+  fs.writeFileSync(path.join(saved, 'c0ffee00-0000-4000-8000-000000000001/subagents/agent-a1.jsonl'), `${JSON.stringify({ timestamp: at(-2) })}\n`);
+  const note = (m, kind, text, extra = {}) => ({ at: at(m), from: 'coordinator', kind, text, report: null, by: 'test', ...extra });
+  const jl = (name, rows) => fs.writeFileSync(path.join(g, name), rows.map((r) => `${JSON.stringify(r)}\n`).join(''));
+  jl('inbox.jsonl', [
+    note(-110, 'info', `**${TASK}: I understood the problem, no plan yet**\n**What happened:**\n- Reminder emails show the first technician assigned.\n- Main issue: the email reads a stale saved name.\n**Nothing needed**`),
+    note(-100, 'question', `**${TASK}: the plan is ready for your yes**\n**What happened:**\n- I wrote the plan: 3 changes. Nothing is built yet.\n**What I need from you:**\n| Question | Why I ask | Answer changes | Default |\n|---|---|---|---|\n| 1. Go with this plan? | Nothing is built without your yes | Yes: the team starts on these changes. No: tell me what to change | Wait; nothing is built |`, { plan: 1 }),
+    note(-80, 'info', `**${TASK}: all three changes are built**\n**What happened:**\n- Built on this machine. Test: 6 of 6 passed.\n- See https://example.com/run/42 for the run.\n**Nothing needed**`),
+    note(-10, 'question', `**${TASK}: the change is ready, one decision for you**\n**What happened:**\n- All three changes are built, tested and reviewed. Nothing is committed.\n**What I need from you:**\n| Question | Why I ask | Answer changes | Default |\n|---|---|---|---|\n| 1. Commit and open a pull request? | Committing leaves this machine | Yes: I commit and open a pull request. No: the change stays on this machine | Wait; nothing is committed |`),
+  ]);
+  jl('talk-sent.jsonl', [{ at: at(-98), text: 'yes' }, { at: at(-90), text: 'what does shared name lookup mean?' }]);
+  jl('plan-approvals.jsonl', [{ version: 1, at: at(-98), text: 'yes' }]);
+  fs.writeFileSync(path.join(g, 'plan.md'), `version: 1\nwritten: ${at(-100)}\n---\n${PLAN}\n`);
+  fs.writeFileSync(path.join(g, 'points/1.md'), 'Approved for local edits\n');
+  fs.writeFileSync(path.join(g, 'reports/point-1-build.md'), 'built\n');
+  fs.writeFileSync(path.join(g, 'reports/point-1-test.md'), 'tested\n');
+  fs.writeFileSync(path.join(g, 'prs.json'), JSON.stringify([{ number: 7, state: 'open', url: 'https://example.com/pr/7' }]));
+  fs.writeFileSync(path.join(g, 'services.json'), JSON.stringify([{ role: 'builder', service: 'app', port: 5199, address: 'http://localhost:5199' }]));
+
+  fs.writeFileSync(path.join(hc, 'states.json'), JSON.stringify({ coordinator: 'working', builder: 'blocked', tester: 'idle' }));
+  fs.writeFileSync(path.join(hc, `${issue}-coordinator.screen`),
+    '❯ [from the user] yes\n\n\x1b[1m● I\'ll commit the three changes.\x1b[0m\n\n● Bash(git diff --stat)\n  ⎿  \x1b[32m3 files changed\x1b[0m, 61 insertions(+), \x1b[31m8 deletions(-)\x1b[0m\n\n\x1b[38;5;215m✻ Writing the pull request summary…\x1b[0m (esc to interrupt)\n');
+  fs.writeFileSync(path.join(hc, `${issue}-builder.screen`),
+    '● Edit app/names.js\n  +9 −2\n● Bash(npm install date-fns)\n  Do you want to proceed?\n  ❯ 1. Yes\n    2. Yes, and don\'t ask again for npm install\n    3. No\n');
+  fs.writeFileSync(path.join(hc, `${issue}-tester.screen`), '● Bash npm test reminders\n  6 passed, 0 failed\n✓ Re-test done.\n');
+  // an encryption key of the test's own (no passphrase), so saving a secret never touches the user's keys
+  const gnupg = path.join(root, 'gnupg');
+  fs.mkdirSync(gnupg, { mode: 0o700 });
+  execFileSync('gpg', ['--homedir', gnupg, '--batch', '--passphrase', '', '--quick-gen-key', 'claude-vault', 'default', 'default', 'never'], { stdio: 'ignore' });
+  const calls = () => (fs.existsSync(path.join(hc, 'calls.jsonl')) ? fs.readFileSync(path.join(hc, 'calls.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+  const rows = (name) => (fs.existsSync(path.join(g, name)) ? fs.readFileSync(path.join(g, name), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+  return { root, issue, g, repo, projects, gnupg, hcDir: hc, fakeHc: path.join(__dirname, 'fake_hc.py'), calls, rows, at };
+}
+
+module.exports = { makeFixture };

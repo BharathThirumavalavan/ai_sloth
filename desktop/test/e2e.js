@@ -1,0 +1,948 @@
+// End-to-end test: the real window on a throwaway group (test/fixture.js), driven the way a user would use it.
+// Run with: electron --no-sandbox --ozone-platform=x11 test/e2e.js    A picture of each screen lands in test/shots/.
+// The steps build on each other (one chat, one group), so the run stops at the first one that fails.
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const { app, clipboard } = require('electron');
+const { makeFixture } = require('./fixture');
+const { driver, firstWindow, sleep } = require('./drive');
+
+const fx = makeFixture();
+Object.assign(process.env, { HC: fx.fakeHc, FAKE_HC_DIR: fx.hcDir, CLAUDE_GROUP_PROJECTS: fx.projects, GNUPGHOME: fx.gnupg,
+  AI_SLOTH_USER_DATA: path.join(fx.root, 'user-data') });
+process.argv.push(`--group=${fx.g}`);
+const { windows } = require('../main.js');
+
+const SHOTS = path.join(__dirname, 'shots');
+const SETTLE = 800;  // a little over the window's own wait before a fresh question card or plan takes an answer
+const RULE = '─'.repeat(60);
+let wc, js, until, text, click, type, key, shot;
+const lastCall = () => fx.calls().at(-1);
+const screen = (role, lines) => fs.writeFileSync(path.join(fx.hcDir, `${fx.issue}-${role}.screen`), lines);
+const states = (change) => fs.writeFileSync(path.join(fx.hcDir, 'states.json'), JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(fx.hcDir, 'states.json'))), ...change }));
+const call = (cmd, args) => js(`return window.sloth.call(${JSON.stringify(cmd)}, ${JSON.stringify(args)})`);
+// An approval card as the coordinator issues one (group.sh card): checked and saved by cards.py, then named in the inbox.
+const CARDS_PY = path.join(process.env.CLAUDE_GROUP_SKILL || path.join(os.homedir(), '.claude/skills/start-shared-space-group'), 'scripts/cards.py');
+function newCard(spec, replaces) {
+  const file = path.join(fx.root, 'spec.json');
+  fs.writeFileSync(file, JSON.stringify(spec));
+  const made = JSON.parse(execFileSync('python3', [CARDS_PY, 'new', fx.g, file, ...(replaces ? ['--replaces', replaces] : [])], { encoding: 'utf8' }));
+  fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: fx.at(0), from: 'coordinator', kind: 'card', card: made.id, version: made.version })}\n`);
+  return made;
+}
+const IMPLEMENT = { type: 'approval', kind: 'implement', title: 'Build plan version 2: 1 change', why: 'Nothing is built before you approve the plan', scope: 'main issue',
+  what_will_happen: ['The team makes the 1 change of the plan, on this machine only', 'No commit, push or post: each has its own card'], what_else_changes: [],
+  after_approve_you_will_be_asked: ['Commit the changes, once they are built and tested'],
+  exact: { plan_version: 2, areas: [{ change: 'Reminder reads the current technician', why: 'The saved copy goes stale on reassignment', also: 'Longer emails for crews' }] } };
+const statusIs = async (what, start) => {
+  if (what === 'sent') {  // the line before may have left "✓ Sent" on screen: let this send take the status over first
+    for (let i = 0; i < 60 && await js(`return document.querySelector('#status').textContent.startsWith('✓ Sent')`); i++) await sleep(25);
+  }
+  return until(what, `document.querySelector('#status').textContent.startsWith(${JSON.stringify(start)})`, 30000);
+};
+
+const steps = [];
+const step = (name, fn) => steps.push([name, fn]);
+
+step('the header says the app, the task, where it runs and what waits', async () => {
+  await until('notes shown', `document.querySelectorAll('#items .item').length === 7`);
+  assert.equal(await text('#brand'), 'ai_sloth');
+  assert.equal(await text('#name'), 'e2e');
+  assert.equal(await js(`return document.title`), 'ai_sloth · e2e');
+  assert.match(await text('#titlebar'), /^ai_sloth(…|.*)\/sloth-test-[^/]+\/worke2e$/, 'the top bar: the app, the folder it works in (whole when short, its end when long), the task\'s id');
+  assert.equal(await text('#task'), 'Reminder emails name the wrong technician');
+  assert.ok((await text('#folder')).endsWith('/work'), 'the folder the session works in shows');
+  await until('the bell counts the question and the builder at a prompt', `document.querySelector('#bell').textContent.startsWith('● 2 wait for you · Q2')`);
+  // the step now is a chip beside the title while the side bar is hidden; the row of steps is in the side bar only
+  assert.deepEqual(await js(`return [document.querySelector('#step-chip').textContent, getComputedStyle(document.querySelector('#step-chip')).display !== 'none', getComputedStyle(document.querySelector('#stages')).display]`), ['REVIEW', true, 'none']);
+  assert.match(await text('#alerts'), /The builder asks you something and is stopped until you answer/);
+  // no session line at the top (who works is in the side bar); the chat still says an answer is on its way
+  // what runs now is inside the pinned plan bar: one bar at the top, no separate NOW box
+  await until('now, inside the plan bar', `/^●now: /.test(document.querySelector('#plan .plan-now')?.textContent || '')`);
+  assert.equal(await js(`return document.querySelector('#plan .plan-head').getBoundingClientRect().left >= document.querySelector('#main').getBoundingClientRect().left`), true, 'the plan bar stays inside its pane');
+  assert.equal(await js(`return document.querySelectorAll('#now .now-line').length`), 0);
+  // the plan in force is pinned, so its message in the chat is a thin line, not a second bar
+  assert.match(await text('#items .plan-item .plan-marker'), /^PLAN v1written \d\d:\d\d · pinned at the top$/);
+  assert.deepEqual(await js(`return [getComputedStyle(document.querySelector('#working .dots i')).animationName, document.querySelector('#working').hidden, document.querySelector('#working-text').textContent]`),
+    ['dot', false, 'The coordinator is working']);
+  assert.ok(await js(`const i = document.querySelector('#titlebar #logo'); return i.complete && i.naturalWidth > 0`), 'the app icon shows in the window\'s top bar');
+  // the page owns the top bar; the desktop's window buttons keep the right end of it
+  const bar = await js(`const r = navigator.windowControlsOverlay.getTitlebarAreaRect(); return [navigator.windowControlsOverlay.visible, r.height, r.width < innerWidth, document.querySelector('#titlebar').getBoundingClientRect().right <= r.width + 1]`);
+  assert.deepEqual(bar, [true, 34, true, true]);
+});
+
+step('notes render: titles, tables, bullets, links, answered and waiting questions', async () => {
+  const heads = await js(`return [...document.querySelectorAll('#items .head')].map((h) => h.textContent)`);
+  assert.match(heads[1], /^✓The plan is ready for your yesQ1 · ✓ answered/);
+  assert.match(heads[3], /^●Question 2The change is ready, one decision for youQ2 · waiting for you/);
+  assert.equal(await js(`return document.querySelectorAll('#items table').length`), 2);
+  // a question still waiting reads apart: a soft red dot and the word Question; an answered one has the green tick
+  const look = (i) => js(`const h = document.querySelectorAll('#items .head')[${i}]; return [getComputedStyle(h.querySelector('.dot')).color, h.querySelector('.pill').textContent, getComputedStyle(h.querySelector('.pill')).display]`);
+  assert.deepEqual(await look(3), ['rgb(240, 153, 138)', 'Question 2', 'inline']);
+  assert.deepEqual(await look(1), ['rgb(127, 191, 143)', '', 'none']);
+  // the waiting question's top line has no coloured band, and its answer form sits in its own message, once
+  assert.equal(await js(`return getComputedStyle(document.querySelectorAll('#items .head')[3]).backgroundColor`), 'rgba(0, 0, 0, 0)');
+  assert.equal(await js(`return document.querySelector('#items [data-href="https://example.com/run/42"]')?.textContent`), 'https://example.com/run/42');
+  assert.equal(await js(`return [...document.querySelectorAll('#items .you .bubble')].map((b) => b.textContent).join('|')`), 'yes|what does shared name lookup mean?');
+  assert.deepEqual(await js(`return [document.querySelectorAll('#items .answer-form').length, document.querySelector('#items .answer-form').dataset.q, document.querySelector('#items .answer-form .eyebrow').textContent, document.querySelector('#ask').hidden]`), [1, '2', 'YOUR ANSWER', true]);
+  await shot('1-chat');
+});
+
+step('the plan and its work are one bar that folds, and each change explains itself', async () => {
+  assert.equal(await js(`return document.querySelector('#plan .plan-head').getAttribute('aria-expanded')`), 'false');
+  // folded: the plan's state, one bar per change, and the change moving now with its step
+  assert.match(await text('#plan .plan-head'), /^▸PLAN v1✓ agreed \d\d:\d\d·0 of 3 done·Reminder reads the current technician \(1\)testing(●now: .+)?$/);
+  assert.deepEqual(await js(`return [...document.querySelectorAll('#plan .plan-head .bar .seg')].map((x) => x.className)`), ['seg testing', 'seg planned', 'seg planned']);
+  await click('#plan .plan-head');
+  // opened: each change's row says its step
+  assert.deepEqual(await js(`return [...document.querySelectorAll('#plan .plan-detail tbody tr td:nth-last-child(2)')].map((x) => x.textContent)`), ['testing', 'next', 'next']);
+  assert.equal(await js(`return document.querySelector('#plan .plan-head').getAttribute('aria-expanded')`), 'true');
+  await click('#plan .plan-row');
+  assert.match(await text('#plan .plan-why'), /asks the job for its technician at send time/);
+  // the same from the keyboard: Enter on the row closes its why and opens it again
+  await js(`document.querySelector('#plan .plan-row').focus()`);
+  key('Enter');
+  await until('Enter closes the why', `document.activeElement.matches('.plan-row') && !document.querySelector('#plan .plan-why')`);
+  key('Enter');
+  await until('Enter opens it again', `!!document.querySelector('#plan .plan-why')`);
+  await shot('2-plan-open');
+  await click('#plan .plan-head');
+  assert.equal(await js(`return document.querySelector('#plan .plan-head').getAttribute('aria-expanded')`), 'false');
+});
+
+step('a typed line goes to the coordinator, numbered, and shows as the user\'s line', async () => {
+  await type('is the server up?');
+  key('Enter');
+  await statusIs('sent', '✓ Sent to the coordinator');
+  assert.deepEqual(lastCall(), ['send', 'sloth-e2e-coordinator', '[from the user, message 3] is the server up?']);
+  assert.equal(fx.rows('talk-sent.jsonl').at(-1).text, 'is the server up?');
+  assert.equal(await js(`return [...document.querySelectorAll('#items .you .bubble')].at(-1).textContent`), 'is the server up?');
+  assert.equal(await js(`return document.querySelector('#msg').value`), '');
+  // "is the server up?" ends with a question mark: it asks back, so question 2 still waits
+  assert.match(await text('#bell'), /Q2/);
+});
+
+step('pasted text keeps its lines; shift+enter adds a line; enter sends all of it', async () => {
+  const before = await clipboard.readText();
+  await clipboard.writeText('first line\nsecond line');
+  await js(`document.querySelector('#msg').focus()`);
+  wc.paste();
+  await until('text pasted', `document.querySelector('#msg').value === 'first line\\nsecond line'`);
+  await clipboard.writeText(before);
+  key('Enter', ['shift']);
+  await until('new line', `document.querySelector('#msg').value === 'first line\\nsecond line\\n'`);
+  await js(`const m = document.querySelector('#msg'); m.value += 'third'; m.dispatchEvent(new Event('input'))`);
+  key('Enter');
+  await until('sent', `document.querySelector('#msg').value === ''`);
+  await until('recorded', `[...document.querySelectorAll('#items .you .bubble')].at(-1).textContent === 'first line\\nsecond line\\nthird'`);
+  assert.equal(lastCall()[2], '[from the user, message 4] first line\nsecond line\nthird');
+});
+
+step('a pasted picture becomes an attachment, is saved in the group folder, and goes with the line', async () => {
+  // A picture copied to the system clipboard as a picture, the way a screenshot tool or a browser's "copy image" does,
+  // then a real paste. The page may use the clipboard only while its window is in front; when someone is using the
+  // machine it is not, and the same picture is handed to the paste handler directly instead (and the run says so).
+  const copied = await js(`document.querySelector('#msg').focus();
+    const c = document.createElement('canvas'); c.width = 240; c.height = 120; const x = c.getContext('2d');
+    x.fillStyle = '#167d8d'; x.fillRect(0, 0, 240, 120); x.fillStyle = '#fff'; x.font = '22px monospace'; x.fillText('screenshot', 40, 66);
+    const png = await new Promise((r) => c.toBlob(r, 'image/png'));
+    try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]); return true; } catch {
+      const dt = new DataTransfer(); dt.items.add(new File([png], '', { type: 'image/png' }));
+      document.querySelector('#msg').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      return false;
+    }`);
+  if (copied) {
+    assert.equal(await clipboard.has('image/png'), true, 'the picture is on the system clipboard');
+    wc.paste();
+  } else console.log('     note: the test window was not in front, so the picture was pasted by a stand-in, not from the system clipboard');
+  await until('a ready chip', `document.querySelectorAll('#tray .chip:not(.busy)').length === 1`);
+  assert.match(await text('#tray .chip-kind'), /image/);
+  await shot('3-attachment-ready');
+  await type('here is the screenshot');
+  const rowsBefore = fx.rows('talk-sent.jsonl').length;  // the line before left "✓ Sent" on screen: wait for this line's own row
+  key('Enter');
+  for (let i = 0; i < 200 && fx.rows('talk-sent.jsonl').length === rowsBefore; i++) await sleep(50);
+  await statusIs('sent', '✓ Sent');
+  const sent = fx.rows('talk-sent.jsonl').at(-1);
+  assert.equal(sent.files.length, 1);
+  assert.equal(sent.files[0].kind, 'image');
+  assert.ok(sent.files[0].path.startsWith(path.join(fx.g, 'attachments') + path.sep) && fs.statSync(sent.files[0].path).size > 0, 'the picture is saved in the group folder');
+  assert.equal(lastCall()[2], `[from the user, message 5] here is the screenshot\n[attached by the user, open each with the Read tool: image ${sent.files[0].path}]`);
+  await until('the picture shows in the chat', `(() => { const i = [...document.querySelectorAll('#items .you .thumb img')].at(-1); return i && i.complete && i.naturalWidth > 0; })()`);
+  assert.equal(await js(`return document.querySelectorAll('#tray .chip').length`), 0);
+});
+
+step('copied words that carry a picture of themselves (spreadsheet cells) paste as words, not as an attachment', async () => {
+  const taken = await js(`const dt = new DataTransfer(); dt.setData('text/plain', 'Name\\tTotal\\nPriya\\t42');
+    dt.items.add(new File([new Uint8Array([137, 80, 78, 71])], 'image.png', { type: 'image/png' }));
+    const e = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+    document.querySelector('#msg').dispatchEvent(e); return e.defaultPrevented`);
+  assert.equal(taken, false, 'the paste is left to the input, which takes the words');
+  await sleep(200);
+  assert.equal(await js(`return document.querySelectorAll('#tray .chip').length`), 0, 'no attachment was made');
+});
+
+step('files copied in a file manager paste as attachments; one can be taken back before sending', async () => {
+  const a = path.join(fx.root, 'notes one.txt'), b = path.join(fx.root, 'shot.png');
+  fs.writeFileSync(a, 'hello');
+  fs.copyFileSync(fx.rows('talk-sent.jsonl').at(-1).files[0].path, b);
+  await js(`const dt = new DataTransfer(); dt.setData('text/uri-list', ${JSON.stringify(`file://${encodeURI(a)}\r\nfile://${b}`)});
+    document.querySelector('#msg').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))`);
+  await until('two ready chips', `document.querySelectorAll('#tray .chip:not(.busy)').length === 2`);
+  assert.equal(await js(`return [...document.querySelectorAll('#tray .chip-name')].map((x) => x.textContent).join('|')`), 'notes-one.txt|shot.png');
+  const saved = path.join(fx.g, 'attachments', fs.readdirSync(path.join(fx.g, 'attachments')).find((f) => f.endsWith('notes-one.txt')));
+  await click('#tray .chip .remove');
+  await until('one chip left', `document.querySelectorAll('#tray .chip').length === 1`);
+  await until('the copy taken back is deleted', () => !fs.existsSync(saved));
+  assert.ok(fs.existsSync(a), 'the original file is untouched');
+  key('Enter');  // files alone, no words
+  await until('sent', `document.querySelectorAll('#tray .chip').length === 0 && document.querySelector('#status').textContent.startsWith('✓ Sent')`);
+  assert.match(lastCall()[2], /^\[from the user, message 6\] \n\[attached by the user, open each with the Read tool: image .*shot\.png\]$/);
+});
+
+step('a video is attached with still pictures a session can look at', async () => {
+  await js(`const c = document.createElement('canvas'); c.width = 320; c.height = 180; const x = c.getContext('2d');
+    const stream = c.captureStream(0), track = stream.getVideoTracks()[0];  // frames are pushed by hand: a covered window paints none by itself
+    const rec = new MediaRecorder(stream, { mimeType: 'video/webm' }); const parts = [];
+    rec.ondataavailable = (e) => parts.push(e.data);
+    const done = new Promise((r) => { rec.onstop = r; });
+    rec.start();
+    for (let i = 0; i < 24; i++) { x.fillStyle = 'hsl(' + i * 15 + ' 70% 45%)'; x.fillRect(0, 0, 320, 180); x.fillStyle = '#fff'; x.font = '40px monospace'; x.fillText('frame ' + i, 60, 100); track.requestFrame(); await new Promise((r) => setTimeout(r, 50)); }
+    rec.stop(); await done;
+    const dt = new DataTransfer(); dt.items.add(new File(parts, 'screen recording.webm', { type: 'video/webm' }));
+    const input = document.querySelector('#file'); input.files = dt.files; input.dispatchEvent(new Event('change'))`);
+  await until('the video chip is ready', `document.querySelectorAll('#tray .chip:not(.busy)').length === 1`, 20000);
+  assert.match(await text('#tray .chip-kind'), /^video · [1-4] stills?$/);
+  await type('watch this');
+  key('Enter');
+  await statusIs('sent', '✓ Sent');
+  const f = fx.rows('talk-sent.jsonl').at(-1).files[0];
+  assert.equal(f.kind, 'video');
+  assert.ok(f.frames.length >= 1 && f.frames.every((p) => fs.statSync(p).size > 500), 'each still is a real picture file');
+  assert.match(lastCall()[2], /video .*screen-recording\.webm \(still frames from it, in order: .*-still-1\.jpg/);
+  await until('its still shows in the chat', `(() => { const i = [...document.querySelectorAll('#items .you .thumb img')].at(-1); return i && i.complete && i.naturalWidth > 0; })()`);
+  await shot('4-chat-with-attachments');
+});
+
+step('when the line cannot be sent, it comes back into the input with its files', async () => {
+  fs.writeFileSync(path.join(fx.hcDir, 'fail'), '');
+  const n = fx.calls().length, rows = fx.rows('talk-sent.jsonl').length;
+  await type('this will not go');
+  key('Enter');
+  await statusIs('says not sent', '✗ Not sent');
+  assert.equal(await js(`return document.querySelector('#msg').value`), 'this will not go');
+  assert.equal(fx.calls().length, n);
+  assert.equal(fx.rows('talk-sent.jsonl').length, rows, 'nothing is recorded as sent');
+  assert.equal(await js(`return document.querySelectorAll('#pending .item').length`), 0);
+  fs.rmSync(path.join(fx.hcDir, 'fail'));
+  await type('');
+});
+
+step('a line is never typed into a question the coordinator itself is asking', async () => {
+  const was = fs.readFileSync(path.join(fx.hcDir, `${fx.issue}-coordinator.screen`), 'utf8'), n = fx.calls().length;
+  screen('coordinator', `${RULE}\n Is this a project you trust?\n ❯ No, exit\n   Yes, I trust this folder\n Enter to confirm · Esc to cancel\n`);
+  await type('fix the login bug');
+  key('Enter');
+  await statusIs('refused', '✗ Not sent: the coordinator waits at a question of its own. Answer that first: click the amber line at the top.');
+  assert.equal(fx.calls().length, n, 'the line would have been entered as "No, exit"');
+  assert.equal(await js(`return document.querySelector('#msg').value`), 'fix the login bug');
+  screen('coordinator', was);
+  await type('');
+});
+
+step('the side bar: steps, changed files as a tree, the team', async () => {
+  key('b', ['control']);
+  await until('side bar shown', `!document.querySelector('#app').classList.contains('side-hidden')`);
+  await until('changes listed', `document.querySelectorAll('#grp-changes .file').length === 2`);
+  assert.equal(await js(`return [...document.querySelectorAll('#grp-changes .row')].map((r) => r.textContent).join(' / ')`),
+    '›work2 files / ›app / Anames.js+3−0 / Mreminders.js+3−2');
+  assert.match(await text('.group[data-group="team"]'), /coordinatorrunning ●.*builderasks you ▲.*testeridle ○/s);
+  // a running session reads green, an idle one grey, one that asks amber: never the same look
+  const colour = (role) => js(`return getComputedStyle(document.querySelector('#grp-team .card[data-role="${role}"] .right')).color`);
+  // what is clicked is at least 24 pixels each way
+  assert.deepEqual(await js(`return [...document.querySelectorAll('#secret-add, #pad-add, #task-manage, #task-new, #side-toggle, #attach, #grp-team .twist:not(.none)')].filter((b) => { const r = b.getBoundingClientRect(); return r.width < 24 || r.height < 24; }).map((b) => b.id || b.className)`), []);
+  assert.deepEqual([await colour('coordinator'), await colour('builder'), await colour('tester')], ['rgb(127, 191, 143)', 'rgb(217, 178, 95)', 'rgb(150, 153, 160)']);
+  // only a member with agents of its own under it (here the coordinator: a helper agent and Agent Smith) has an arrow;
+  // it folds those, never the line that says what the member is doing
+  assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-team button.twist')].map((b) => b.dataset.twist)`), ['coordinator']);
+  const kids = () => js(`return getComputedStyle(document.querySelector('#grp-team .member .member-kids')).display`);
+  await click('#grp-team .twist[data-twist="coordinator"]');
+  assert.equal(await kids(), 'none');
+  await click('#grp-team .twist[data-twist="coordinator"]');
+  assert.equal(await kids(), 'block');
+  // a member shows its state and nothing else; what it is doing is in its own view
+  assert.equal(await js(`return document.querySelectorAll('#grp-team .member')[2].textContent`), 'testeridle ○');
+  assert.match(await text('#grp-steps .current'), /●Reviewnow/);
+  await shot('5-side-bar');
+});
+
+step('a changed file opens its diff, one column or side by side; a click on a step goes back to the chat', async () => {
+  await js(`[...document.querySelectorAll('#grp-changes .file')].find((f) => f.dataset.path === 'app/reminders.js').click()`);
+  await until('diff rows', `document.querySelectorAll('#diff-body .dl').length > 5`);
+  assert.equal(await text('#diff-path'), 'work/app/reminders.js');
+  assert.equal(await text('#diff-count'), '+3 −2');
+  assert.equal(await js(`return document.querySelectorAll('#diff-body .dl.add').length + '/' + document.querySelectorAll('#diff-body .dl.del').length`), '3/2');
+  // an added line is a line like the others: as wide as its pane, the same text size (not the side bar's + button)
+  assert.equal(await js(`const a = document.querySelector('#diff-body .dl.add'), d = document.querySelector('#diff-body .dl.del'); return a.getBoundingClientRect().width >= a.parentElement.clientWidth - 1 && getComputedStyle(a).fontSize === getComputedStyle(d).fontSize && a.getBoundingClientRect().height === d.getBoundingClientRect().height`), true);
+  assert.equal(await js(`return document.querySelector('#grp-changes .file.current')?.dataset.path`), 'app/reminders.js');
+  // the changes page has the find box too
+  key('f', ['control']);
+  await until('Ctrl+F on the changes page', `document.activeElement.closest('#view-diff .view-head .fv-find') !== null`);
+  await js(`const i = document.querySelector('#view-diff .fv-find-text'); i.value = 'techs'; i.dispatchEvent(new Event('input'))`);
+  assert.match(await text('#view-diff .fv-find-count'), /^1 of [2-9]$/);
+  await js(`const i = document.querySelector('#view-diff .fv-find-text'); i.value = ''; i.dispatchEvent(new Event('input')); document.querySelector('#diff-body').focus()`);
+  await shot('6-diff-one-column');
+  await click('#diff-two-btn');
+  await until('two panes', `document.querySelectorAll('#diff-body .pane').length === 2`);
+  const [l, r] = await js(`return [...document.querySelectorAll('#diff-body .pane')].map((p) => p.querySelectorAll('.dl').length)`);
+  assert.equal(l, r, 'both sides have the same number of rows, so they stay level');
+  await shot('7-diff-side-by-side');
+  // a step that was reached is a button: Plan goes to the plan's message, the others go to their place in the chat; one not reached yet is not
+  assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-steps .step')].map((s) => s.tagName)`), ['BUTTON', 'BUTTON', 'BUTTON', 'BUTTON', 'BUTTON', 'DIV']);
+  await click('#grp-steps .step[data-step="1"]');
+  await until('the chat, at the plan\'s own message, opened', `!document.querySelector('#view-chat').hidden && document.querySelector('#view-diff').hidden && document.querySelector('#items .plan-item .plan-head').getAttribute('aria-expanded') === 'true'`);
+  await click('#items .plan-item .plan-head');
+  await click('#grp-steps .step[data-step="0"]');
+  await until('the start of the chat', `document.querySelector('#chat').scrollTop === 0`);
+  // the step's own card: what was said during it, each line going to its message; "close" takes it away
+  await until('the step card', `document.querySelector('#step-notes .plan-head')?.textContent.includes('message') && document.querySelectorAll('#step-notes .step-note').length > 0`);
+  await shot('7b-step-card');  // twice: the hidden test window hands back the frame from before the chat faded in
+  await shot('7b-step-card');
+  await click('#step-notes .pin');
+  await until('the step card closed', `!document.querySelector('#step-notes').childElementCount`);
+  // the plan is pinned at the top until the user unpins it; its message stays in the chat, and pins it back
+  await click('#plan .pin');
+  await until('unpinned', `!document.querySelector('#plan').childElementCount && document.querySelector('#items .plan-item .pin').getAttribute('aria-label') === 'Pin the plan' && !!document.querySelector('#items .plan-item .pin svg')`);
+  await shot('7c-plan-unpinned');
+  await click('#items .plan-item .pin');
+  await until('pinned again', `document.querySelector('#plan .plan-head') && document.querySelector('#items .plan-item .pin').getAttribute('aria-label') === 'Unpin the plan'`);
+  await js(`document.querySelector('#chat').scrollTop = document.querySelector('#chat').scrollHeight`);
+  assert.equal(await js(`return document.querySelector('#grp-changes .file.current')`), null);
+});
+
+step('a team member\'s live screen shows in colour, and typing there goes to that session only', async () => {
+  await click('#grp-team .card[data-role="coordinator"]');
+  await until('its screen', `document.querySelectorAll('#peek-screen .sl').length >= 6`);
+  assert.equal(await js(`return [...document.querySelectorAll('#peek-screen .sl span')].find((s) => s.textContent === '3 files changed')?.style.color`), 'rgb(127, 191, 143)');
+  assert.match(await text('#target'), /goes straight to the coordinator/);
+  assert.equal(await js(`return document.querySelector('#peek-label').hidden`), true);
+  assert.match(await text('#peek-info'), /^Last handed.*Doing now.*Helper agents.*review the change for mistakes/s);
+  await click('#grp-team .card[data-role="coordinator"]');  // the member already open: back to the chat
+  await until('back to the chat', `!document.querySelector('#view-chat').hidden`);
+  await click('#grp-team .card[data-role="tester"]');
+  await until('the tester\'s screen', `document.querySelector('#peek-screen').textContent.includes('6 passed, 0 failed')`);
+  assert.ok(!(await text('#peek-info')).includes('Helper agents'), 'no helper agents: no empty block saying so');
+  await type('run the crew case again');
+  key('Enter');
+  await statusIs('sent', '✓ Sent to the tester');
+  assert.deepEqual(lastCall(), ['send', 'sloth-e2e-tester', '[from the user] run the crew case again']);
+  assert.ok(!fx.rows('talk-sent.jsonl').some((r) => r.text === 'run the crew case again'), 'a line to a team member is not a line to the coordinator');
+});
+
+step('helper agents and the Agent Smith chat come from the session\'s saved transcript; a question there goes through that session', async () => {
+  assert.match(await text('#grp-team'), /coordinatorrunning ●.*├review the change for mistakes\d+[smh].* ●.*agent-smithinternal1 asked/s);
+  await click('#grp-team .card.smith');
+  await until('the chat', `document.querySelector('#peek-screen').textContent.includes('3 of the last 5 runs never logged an end.')`);
+  assert.equal(await text('#peek-name'), 'agent-smith');
+  assert.match(await text('#peek-screen'), /❯ Do brief runs for Maven show a start but no end event\?\s+⎿ {2}Yes\. 3 of the last 5 runs/);
+  assert.equal(await js(`return document.querySelector('#grp-team .card.current')?.classList.contains('smith')`), true);
+  await shot('8a-agent-smith');
+  await type('and for company 1?');
+  key('Enter');
+  await statusIs('sent', '✓ Sent to the coordinator for Agent Smith.');
+  assert.deepEqual(lastCall(), ['send', 'sloth-e2e-coordinator', '[from the user] ask Agent Smith: and for company 1?']);
+  key('Escape');
+});
+
+step('a permission question shows as a card; nothing is sent until the user chooses', async () => {
+  const n = fx.calls().length;
+  await click('#grp-team .card[data-role="builder"]');
+  await until('the card', `!document.querySelector('#prompt-card').hidden && document.querySelectorAll('#prompt-card .choices button').length === 3`);
+  assert.match(await text('#prompt-card'), /builder asks permission.*Do you want to proceed\?.*1 Yes.*2 Yes, and don't ask again for npm install.*3 No/s);
+  await shot('8-permission-card');
+  await sleep(2500);  // several polls pass
+  assert.equal(fx.calls().length, n, 'no key was sent by the app itself');
+  await type('please continue');
+  key('Enter');
+  await statusIs('refused', '✗ Not sent: the builder waits at a question of its own. Answer that first with a button above.');
+  assert.equal(fx.calls().length, n, 'a typed line never lands in a prompt');
+  await type('');
+});
+
+step('two questions in a row with the same choices: an answer reaches only the one that was on screen', async () => {
+  const n = fx.calls().length;
+  const shown = await js(`return document.querySelector('#prompt-card .card-text').textContent`);
+  assert.equal(shown, 'Do you want to proceed?');
+  // the session moves on to a second question with the very same choices before the window has read its screen again
+  const first = (await call('peek', { role: 'builder' })).prompt.id;
+  screen('builder', '● Bash(rm -rf build)\n  Do you want to proceed?\n  ❯ 1. Yes\n    2. Yes, and don\'t ask again for npm install\n    3. No\n');
+  const stale = await call('answer', { role: 'builder', n: '1', prompt_id: first });
+  assert.deepEqual([stale.ok, stale.status], [false, 'Not sent: that prompt is no longer on its screen.']);
+  assert.equal(fx.calls().length, n, 'the yes meant for npm install did not approve rm -rf');
+  const second = (await call('peek', { role: 'builder' })).prompt.id;
+  assert.notEqual(second, first, 'the second question is a different question, though its choices read the same');
+  await until('the card is the second question\'s', `document.querySelector('#prompt-card')._key?.includes(${JSON.stringify(second)})`, 4000);
+  key('1');  // the card changed a moment ago: a key already on its way must not answer it
+  await sleep(300);
+  assert.equal(fx.calls().length, n, 'a key pressed just as the card changed is not an answer');
+  await sleep(SETTLE);
+  key('1');
+  await statusIs('answered', '✓ You answered: 1. Yes');
+  assert.deepEqual(lastCall(), ['keys', 'sloth-e2e-builder', '1']);
+  await until('the card goes away and stays away', `document.querySelector('#prompt-card').hidden`);
+  await sleep(1500);
+  assert.equal(await js(`return document.querySelector('#prompt-card').hidden`), true);
+  key('Escape');
+  // question 2 was answered by the plain reply sent earlier, so with the builder moving again nothing waits
+  await until('the bell no longer counts the builder', `document.querySelector('#bell').textContent === '○ nothing waits for you'`);
+});
+
+step('a choice list without numbers (trust this folder?) is answered with the keys that reach the chosen option', async () => {
+  screen('tester', `${RULE}\n Accessing workspace:\n /home/someone/project\n Quick safety check: Is this a project you created or one you trust?\n Security guide\n\n ❯ No, exit\n   Yes, I trust this folder\n\n Enter to confirm · Esc to cancel\n`);
+  states({ tester: 'blocked' });
+  await click('#grp-team .card[data-role="tester"]');
+  await until('the card', `!document.querySelector('#prompt-card').hidden && document.querySelectorAll('#prompt-card .choices button').length === 2`);
+  assert.match(await text('#prompt-card'), /tester asks you to choose.*Accessing workspace:.*\/home\/someone\/project.*Is this a project you created or one you trust\?.*1 No, exit2 Yes, I trust this folder/s);
+  await shot('8b-choice-list');
+  await sleep(SETTLE);
+  await click('#prompt-card .choices button[data-choice="2"]');
+  await statusIs('answered', '✓ You answered: 2. Yes, I trust this folder');
+  assert.deepEqual(lastCall(), ['keys', 'sloth-e2e-tester', 'down', 'enter']);
+  key('Escape');
+});
+
+step('yes agrees a plan only while that plan is on the screen, and only the version shown', async () => {
+  const n = fx.calls().length;
+  fs.rmSync(path.join(fx.g, 'plan-approvals.jsonl'));
+  await until('the plan waits and opens', `document.querySelector('#plan .plan-head')?.textContent.includes('⏳ waits for your yes') && document.querySelector('#plan .plan-head').getAttribute('aria-expanded') === 'true'`);
+  assert.equal(await js(`return document.querySelector('#msg').placeholder`), 'Type yes to agree the plan, or say what to change');
+  await shot('9-plan-waiting');
+  // a file's diff is a page for reading: no message box and no pinned question there, so nothing can be answered unseen
+  await js(`[...document.querySelectorAll('#grp-changes .file')][0].click()`);
+  await until('the diff', `!document.querySelector('#view-diff').hidden`);
+  assert.deepEqual(await js(`return [document.querySelector('#composer').hidden, document.querySelector('#ask').hidden, document.querySelector('#card').hidden]`), [true, true, true]);
+  // and a yes that reaches the bridge without the plan having been on screen is refused there too
+  const unseen = await call('send', { line: 'yes', plan_version: null });
+  assert.deepEqual([unseen.ok, unseen.status], [false, 'Not sent as a yes: the plan is not on your screen. Press Esc for the chat, read the plan, then type yes.']);
+  assert.equal(fx.calls().length, n);
+  assert.equal(fs.existsSync(path.join(fx.g, 'plan-approvals.jsonl')), false, 'the plan is not agreed');
+  key('Escape');
+  await until('the chat, with its message box back', `!document.querySelector('#view-chat').hidden && !document.querySelector('#composer').hidden`);
+  await sleep(SETTLE);
+  await type('yes, go ahead');
+  key('Enter');
+  await statusIs('agreed', '✓ Plan version 1 agreed and sent to the coordinator.');
+  assert.match(lastCall()[2], /^\[from the user, message \d+\] yes — approves plan version 1 \(their words: "yes, go ahead"\)$/);
+  assert.deepEqual(fx.rows('plan-approvals.jsonl').map((r) => [r.version, r.text]), [[1, 'yes, go ahead']]);
+  await until('the plan row says agreed and folds', `document.querySelector('#plan .plan-head').textContent.includes('agreed') && document.querySelector('#plan .plan-head').getAttribute('aria-expanded') === 'false'`);
+});
+
+step('a new question arrives by itself and is answered in its own box: one choice, several choices, or typed', async () => {
+  const ask = async (text, answer) => {
+    await sleep(1100);  // times are kept to the second: the question must be later than the last line sent
+    fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: fx.at(0), from: 'tester', kind: 'question', text, report: null, ...(answer ? { answer } : {}) })}\n`);
+  };
+  const before = await js(`return document.querySelectorAll('#items .note').length`);
+  await ask('**Re-test passed**\n- 6 of 6 passed\n**What I need from you:**\n- Stop the test server?\n- It still runs on port 5199', { type: 'one', choices: ['Yes, stop it', 'No, leave it running'] });
+  await until('the note shows without a click', `document.querySelectorAll('#items .note').length === ${before + 1}`, 3000);
+  assert.match(await js(`return [...document.querySelectorAll('#items .head')].at(-1).textContent`), /^●Question 3Re-test passed · from the testerQ3 · waiting for you/);
+  await until('the bell and the answer form in the message', `document.querySelector('#bell').textContent === '● 1 waits for you · Q3' && document.querySelector('#items > :last-child .answer-form')?.dataset.q === '3'`);
+  assert.deepEqual(await js(`return [...document.querySelectorAll('#items .answer-form .ask-choice')].map((l) => [l.querySelector('input').type, l.textContent])`), [['radio', 'Yes, stop it'], ['radio', 'No, leave it running']]);
+  await click('#items .answer-form .ask-send');
+  await statusIs('nothing chosen yet', '✗ Choose or type an answer first.');
+  await js(`document.querySelector('#items .answer-form .ask-choice input').click(); document.querySelector('#items .answer-form .ask-text').value = 'after the run finishes'`);
+  await shot('12a-question-with-choices');
+  await click('#items .answer-form .ask-send');
+  await until('nothing waits', `document.querySelector('#bell').textContent === '○ nothing waits for you' && !document.querySelector('#items .answer-form')`);
+  assert.match(lastCall()[2], /^\[from the user, message \d+\] Q3: Yes, stop it — after the run finishes$/);
+  assert.equal(await js(`return [...document.querySelectorAll('#items .you .bubble')].at(-1).textContent`), 'Q3: Yes, stop it — after the run finishes');
+  assert.match(await js(`return [...document.querySelectorAll('#items .head')].at(-1).textContent`), /Q3 · ✓ answered/);
+
+  await ask('**Which reminders get the fix**\n**What I need from you:**\n- Which kinds of reminder should change?', { type: 'many', choices: ['Emails', 'Texts', 'Calendar invites'] });
+  await until('question 4 has its form', `document.querySelectorAll('#items .answer-form .ask-choice input[type=checkbox]').length === 3`);
+  await js(`const boxes = document.querySelectorAll('#items .answer-form .ask-choice input'); boxes[0].click(); boxes[2].click(); document.querySelector('#items .answer-form .ask-text').focus()`);
+  key('Enter');  // Enter in the answer box sends it
+  await until('question 4 is answered', `!document.querySelector('#items .answer-form')`);
+  assert.match(lastCall()[2], /^\[from the user, message \d+\] Q4: Emails; Calendar invites$/);
+
+  await ask('**A name for the branch**\n**What I need from you:**\n- What should the branch be called?');
+  await until('question 5 has a box to type in', `document.querySelector('#items .answer-form .ask-text')?.placeholder === 'Type your answer here' && document.querySelectorAll('#items .answer-form .ask-choice').length === 0`);
+  await js(`document.querySelector('#items .answer-form .ask-text').value = 'fix/reminder-names'`);
+  await click('#items .answer-form .ask-send');
+  await until('question 5 is answered', `!document.querySelector('#items .answer-form')`);
+  assert.match(lastCall()[2], /^\[from the user, message \d+\] Q5: fix\/reminder-names$/);
+});
+
+step('a secret is saved encrypted, listed by name only, usable by a session, and can be deleted', async () => {
+  const secret = 'tok-4f9a-NOT-A-REAL-ONE', file = path.join(fx.g, 'credentials', 'ACCESS_TOKEN.gpg');
+  assert.match(await text('.group[data-group="secrets"]'), /Secrets\s*\+\s*$/, 'an empty list shows only its + (nothing that cannot be acted on)');
+  await click('#secret-add');
+  await until('the dialog', `!document.querySelector('#secret').hidden`);
+  // Tab goes round inside the box (name, value, the tick box, Cancel, Save) and never to the window behind it
+  for (let i = 0; i < 6; i++) key('Tab');
+  await until('six Tabs end on the second field', `document.activeElement.id === 'secret-value'`);
+  assert.equal(await js(`return document.querySelector('#secret-value').type`), 'password');
+  await js(`document.querySelector('#secret-name').value = 'my token'; document.querySelector('#secret-value').value = ${JSON.stringify(secret)}`);
+  await click('#secret-save');
+  await until('a bad name is refused', `document.querySelector('#secret-error').textContent.startsWith('A name is letters, digits and underscores')`);
+  await js(`document.querySelector('#secret-name').value = 'ACCESS_TOKEN'`);
+  await shot('12-secret-dialog');
+  await click('#secret-save');
+  await until('saved and listed', `document.querySelector('#secret').hidden && document.querySelector('#grp-secrets .secret .grow')?.textContent === 'ACCESS_TOKEN'`);
+  assert.ok(!fs.readFileSync(file).includes(secret), 'the file on disk does not hold the value');
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assert.ok(!(await js(`return document.documentElement.innerHTML`)).includes(secret), 'the value is nowhere in the window');
+  assert.deepEqual((await js(`return window.sloth.secrets()`)).map((s) => Object.keys(s).sort().join()), ['name,saved,shared']);
+  // a session's way to it: source the task's secrets.sh inside the command that needs it
+  const got = execFileSync('bash', ['-c', `source "${fx.g}/secrets.sh" && printf %s "$ACCESS_TOKEN"`], { encoding: 'utf8' });
+  assert.equal(got, secret);
+  // a secret for every task: kept beside the tasks, marked in the list, and found by any task's secrets.sh
+  await click('#secret-add');
+  await js(`document.querySelector('#secret-name').value = 'SHARED_KEY'; document.querySelector('#secret-value').value = 'for-all-tasks'; document.querySelector('#secret-shared').click()`);
+  await click('#secret-save');
+  await until('listed with the mark for every task', `document.querySelector('#grp-secrets .secret.shared .grow')?.textContent === 'SHARED_KEY' && document.querySelector('#grp-secrets .secret.shared .mark').dataset.kind === 'shared'`);
+  assert.ok(fs.existsSync(path.join(fx.root, 'shared-secrets', 'SHARED_KEY.gpg')), 'kept beside the tasks, not inside one');
+  assert.equal(execFileSync('bash', ['-c', `source "${fx.g}/secrets.sh" && printf %s "$SHARED_KEY"`], { encoding: 'utf8' }), 'for-all-tasks');
+  await click('#grp-secrets [data-ask="all:SHARED_KEY"]');
+  await until('asks, naming every task', `document.querySelector('#grp-secrets .secret.asking')?.textContent.startsWith('Delete SHARED_KEY for every task?')`);
+  await click('#grp-secrets [data-remove="SHARED_KEY"]');
+  await statusIs('deleted for every task', '✓ Deleted the secret SHARED_KEY for every task.');
+  await until('gone from the list', `[...document.querySelectorAll('#grp-secrets .secret')].every((r) => !r.textContent.includes('SHARED_KEY'))`);
+  assert.equal(fs.existsSync(path.join(fx.root, 'shared-secrets', 'SHARED_KEY.gpg')), false);
+  await shot('13-secrets-in-side-bar');
+  await click('#grp-secrets [data-ask="one:ACCESS_TOKEN"]');
+  await until('asks first', `document.querySelector('#grp-secrets .secret.asking')?.textContent.startsWith('Delete ACCESS_TOKEN?')`);
+  assert.ok(fs.existsSync(file), 'nothing is deleted before the yes');
+  await click('#grp-secrets [data-remove="ACCESS_TOKEN"]');
+  await until('deleted', () => !fs.existsSync(file));
+  await until('the list is empty again', `document.querySelectorAll('#grp-secrets .secret').length === 0`);
+});
+
+step('the app refuses what the user did not see, and what is not this group\'s', async () => {
+  const n = fx.calls().length;
+  // the plan changed to version 2 while the window still showed version 1: a yes must not agree text the user never saw
+  fs.writeFileSync(path.join(fx.g, 'plan.md'), `version: 2\nwritten: ${fx.at(0)}\n---\n**What I understood:** something else entirely\n`);
+  const stale = await call('send', { line: 'yes', plan_version: 1 });
+  assert.deepEqual([stale.ok, stale.status], [false, 'The plan just changed to version 2. Read it, then type yes again.']);
+  assert.deepEqual(fx.rows('plan-approvals.jsonl').map((r) => r.version), [1], 'version 2 is not agreed');
+  // a choice for a prompt that is no longer on that session's screen
+  const gone = await call('answer', { role: 'tester', n: '1', prompt_id: 'made-up' });
+  assert.deepEqual([gone.ok, gone.status], [false, 'Not sent: that prompt is no longer on its screen.']);
+  // a file outside this group's attachments, a folder that is not one of its repositories, a request that does not exist
+  assert.equal((await call('send', { line: 'x', files: [{ path: '/etc/hostname', name: 'hostname', kind: 'file' }] })).status, 'Not sent: an attachment is not in this group\'s folder.');
+  assert.equal((await call('diff', { repo: '/etc', path: 'hostname' })).error, 'not one of this group\'s repositories');
+  assert.equal((await call('rm', {})).error, 'unknown request: rm');
+  assert.equal(fx.calls().length, n, 'none of these reached a session');
+  await until('the window shows the new plan, waiting', `document.querySelector('#plan .plan-head')?.textContent.includes('PLAN v2⏳ waits for your yes')`);
+});
+
+step('an approval card shows the action word for word; a typed yes approves nothing; Change sends your words back', async () => {
+  fs.writeFileSync(path.join(fx.g, 'group.json'), JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(fx.g, 'group.json'))), front: 'ai_sloth' }));
+  const n = fx.calls().length, c1 = newCard(IMPLEMENT);
+  assert.deepEqual([c1.id, c1.version], ['c1', 1]);
+  await until('the card is pinned above the input', `!document.querySelector('#card').hidden && document.querySelector('#card .title')?.textContent === 'Build plan version 2: 1 change'`);
+  await click('#card [data-step="approve"]');  // the card appeared this instant: a click already on its way is not an answer
+  await sleep(150);
+  assert.equal(fx.rows('card-answers.jsonl').length, 0, 'a click in the card\'s first moment approves nothing');
+  assert.match(await text('#card'), /^ApprovalBuild plan version 2: 1 changecard c1 · version 1 · main issueNothing is built before you approve the plan.*What will happen.*on this machine only.*What else changesNothing else.*#What changesWhyWhat else it changes1Reminder reads the current technicianThe saved copy goes stale on reassignmentLonger emails for crews.*plan version 2.*ApproveChangeReject/s);
+  await until('the bell names the card', `document.querySelector('#bell').textContent === '● 1 waits for you · card c1'`);
+  assert.equal(await js(`return getComputedStyle(document.querySelector('#card .pill')).backgroundColor`), 'rgb(217, 178, 95)', 'an approval is amber, never the questions\' red');
+  await shot('14-approval-card');
+  await type('yes');
+  key('Enter');
+  await statusIs('a typed yes is refused', '✗ Not sent: a typed yes approves nothing here. Use Approve on the card (Build plan version 2: 1 change).');
+  assert.equal(fx.calls().length, n);
+  assert.deepEqual(fx.rows('plan-approvals.jsonl').map((r) => r.version), [1], 'the plan is not agreed by typing');
+  await type('');
+  await sleep(SETTLE);
+  await click('#card [data-step="change"]');
+  await until('the change box', `document.querySelector('#card-text') !== null`);
+  await js(`document.querySelector('#card-text').value = 'only the email, not the texts'`);
+  await click('#card [data-answer="change"]');
+  await statusIs('recorded', '✓ Change asked: Build plan version 2: 1 change.');
+  assert.deepEqual(lastCall(), ['send', 'sloth-e2e-coordinator', '[from the user, card c1 version 1 (implement)] Change: only the email, not the texts']);
+  assert.deepEqual(fx.rows('card-answers.jsonl').map((r) => [r.id, r.version, r.hash, r.choice, r.text, r.by]), [['c1', 1, c1.hash, 'change', 'only the email, not the texts', 'window']]);
+  await until('the card leaves the pinned place', `document.querySelector('#card').hidden`);
+  assert.match(await js(`return [...document.querySelectorAll('#items .card-row')].at(-1).textContent`), /^✏️ApprovalBuild plan version 2: 1 changecard c1 · version 1 · Change asked/);
+});
+
+step('a changed card is a new version; Approve counts for exactly that version, once, and lets building start', async () => {
+  const first = fx.rows('card-answers.jsonl')[0], v2 = newCard({ ...IMPLEMENT, title: 'Build plan version 2: the email only',
+    exact: { plan_version: 2, areas: [{ change: 'Reminder emails read the current technician; texts stay as they are', why: 'The saved copy goes stale on reassignment' }] } }, 'c1');
+  assert.deepEqual([v2.id, v2.version], ['c1', 2]);
+  await until('version 2 is pinned', `document.querySelector('#card .right')?.textContent.startsWith('card c1 · version 2')`);
+  const stale = await call('card_answer', { id: 'c1', version: 1, hash: first.hash, choice: 'approve' });
+  assert.deepEqual([stale.ok, stale.status], [false, 'Not recorded: this card changed or was answered already. Look at the card that is on screen now.']);
+  const forged = await call('card_answer', { id: 'c1', version: 2, hash: first.hash, choice: 'approve' });
+  assert.equal(forged.ok, false, 'an answer that carries the fingerprint of other content (version 1\'s) is refused');
+  await sleep(SETTLE);
+  await click('#card [data-step="approve"]');
+  await statusIs('approved', '✓ Approved: Build plan version 2: the email only.');
+  assert.deepEqual(lastCall(), ['send', 'sloth-e2e-coordinator', '[from the user, card c1 version 2 (implement)] Approve']);
+  assert.deepEqual(fx.rows('plan-approvals.jsonl').map((r) => [r.version, r.text]).at(-1), [2, 'approved card c1 version 2']);
+  await until('the plan row says agreed', `document.querySelector('#plan .plan-head').textContent.includes('PLAN v2✓ agreed')`);
+  const again = await call('card_answer', { id: 'c1', version: 2, hash: v2.hash, choice: 'reject' });
+  assert.equal(again.ok, false, 'a card is answered once');
+  assert.equal(fx.rows('card-answers.jsonl').length, 2);
+  // the coordinator's next step, as it runs it after "Approve"
+  assert.match(execFileSync('python3', [CARDS_PY, 'do', fx.g, 'c1'], { encoding: 'utf8' }), /^building may start: plan version 2 is approved for local edits/);
+  assert.match(fs.readFileSync(path.join(fx.g, 'points/1.md'), 'utf8'), /Approved for local edits: .* card c1 version 2, plan version 2/);
+  await until('its row in the chat says done', `[...document.querySelectorAll('#items .card-row')].at(-1).textContent.includes('card c1 · version 2 · Approved and done')`);
+  await js(`[...document.querySelectorAll('#items .card-row .ap-head')].at(-1).click()`);
+  assert.match(await js(`return [...document.querySelectorAll('#items .card-row .ap-details')].at(-1).textContent`), /What will happen.*texts stay as they are.*plan version 2/s, 'what was approved can be read again');
+  // the card's title line folds from the keyboard too
+  await js(`[...document.querySelectorAll('#items .card-row .ap-head')].at(-1).focus()`);
+  key('Enter');
+  await until('Enter folds the card', `[...document.querySelectorAll('#items .card-row .ap-details')].at(-1).hidden`);
+});
+
+step('what leaves this machine asks once more before it is approved, and a card\'s text is shown as text', async () => {
+  const before = fx.rows('card-answers.jsonl').length;
+  newCard({ type: 'approval', kind: 'slack-message', title: 'Tell the releases channel it is merged', why: 'The pull request is merged', scope: 'main issue',
+    what_will_happen: ['Send the message below to the channel'], what_else_changes: [],
+    exact: { channel: 'C123', channel_name: '#releases', text: '<img src=x onerror=alert(1)> Merged: reminders name the booked technician.', account: 'your own Slack account' } });
+  await until('the card', `document.querySelector('#card .title')?.textContent === 'Tell the releases channel it is merged'`);
+  assert.equal(await js(`return document.querySelector('#card pre').textContent`), '<img src=x onerror=alert(1)> Merged: reminders name the booked technician.');
+  assert.equal(await js(`return document.querySelectorAll('#card img, #card script').length`), 0, 'markup in a card is never built into the page');
+  await sleep(SETTLE);
+  await click('#card [data-step="approve"]');
+  await until('the second look', `document.querySelector('#card .ap-confirm')?.textContent === 'Send this message to #releases from your own Slack account?'`);
+  assert.equal(fx.rows('card-answers.jsonl').length, before, 'nothing is approved by the first click');
+  await shot('15-confirm-step');
+  await click('#card [data-answer="approve"]');
+  await statusIs('approved', '✓ Approved: Tell the releases channel it is merged.');
+  assert.deepEqual(fx.rows('card-answers.jsonl').map((r) => [r.id, r.kind, r.choice]).at(-1), ['c2', 'slack-message', 'approve']);
+});
+
+step('the notepad: you write on it, pin a note from the chat, a session adds to it, and an entry can be removed', async () => {
+  assert.match(await text('.group[data-group="pad"]'), /Notepad\s*\+\s*$/);
+  await click('#pad-add');
+  await until('the notepad\'s own page, with a place to write', `!document.querySelector('#view-pad').hidden && !document.querySelector('#pad-box').hidden && document.activeElement.id === 'pad-new-text'`);
+  // a picture pasted there is kept with the note; the title is left empty: the first line becomes it
+  await js(`const c = document.createElement('canvas'); c.width = 60; c.height = 30; c.getContext('2d').fillRect(0, 0, 60, 30);
+    const dt = new DataTransfer(); dt.items.add(new File([await new Promise((r) => c.toBlob(r, 'image/png'))], 'sketch.png', { type: 'image/png' }));
+    document.querySelector('#pad-new-text').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))`);
+  await until('the pasted picture is listed', `document.querySelector('#pad-files .chip-name')?.textContent === 'sketch.png'`);
+  await js(`document.querySelector('#pad-new-text').value = '## Why crews list every name\\nDecided on 18 Nov: a job can have a crew.\\n- first name first'`);
+  await click('#pad-save');
+  await until('the page shows the note, opened, with its picture', `document.querySelector('#pad-box').hidden && document.querySelector('.pad-entry.open .pad-text img') !== null`);
+  await until('listed in the side bar', `document.querySelector('#grp-pad .pad-row')?.textContent === 'Why crews list every nameyou'`);
+  await js(`document.querySelector('#items .head .pin').click()`);
+  await statusIs('pinned', '✓ Saved on the notepad: I understood the problem, no plan yet.');
+  await until('the note says pinned', `document.querySelector('#items .head .pin').getAttribute('aria-label') === 'Pinned on the notepad' && document.querySelector('#items .head .pin').classList.contains('on')`);
+  const kept = fx.rows('notepad.jsonl');
+  assert.deepEqual(kept.map((r) => [r.id, r.by, r.title, !!r.source, (r.files || []).length]), [['n1', 'you', 'Why crews list every name', false, 1], ['n2', 'you', 'I understood the problem, no plan yet', true, 0]]);
+  assert.ok(!kept[1].text.includes('term:'), 'the pinned text is the note\'s own words, without the window\'s markup');
+  fs.appendFileSync(path.join(fx.g, 'notepad.jsonl'), `${JSON.stringify({ id: 'n3', at: fx.at(0), by: 'builder', title: 'Test command', text: 'pnpm test reminders runs the six cases' })}\n`);
+  await until('the session\'s entry shows', `document.querySelector('#grp-pad .pad-row')?.textContent === 'Test commandbuilder'`, 4000);
+  await click('#grp-pad .pad-row[data-pad="n3"]');
+  await until('the notepad opens on it', `!document.querySelector('#view-pad').hidden && document.querySelector('.pad-entry.open .pad-text')?.textContent.startsWith('pnpm test reminders runs the six cases')`);
+  assert.deepEqual(await js(`return [document.querySelectorAll('#pad-body .pad-entry').length, document.querySelector('#pad-title').textContent, document.querySelector('#grp-pad .pad-row.current')?.dataset.pad]`), [1, 'Test command', 'n3'], 'one entry on the page, its heading on top, lit in the side bar');
+  await shot('16-notepad');
+  // the notepad page has the same find box: Ctrl+F, a count, marks on the matches
+  key('f', ['control']);
+  await until('Ctrl+F on the notepad page', `document.activeElement.closest('#view-pad .view-head .fv-find') !== null`);
+  await js(`const i = document.querySelector('#view-pad .fv-find-text'); i.value = 'cases'; i.dispatchEvent(new Event('input'))`);
+  assert.deepEqual(await js(`return [document.querySelector('#view-pad .fv-find-count').textContent, CSS.highlights.get('fv-hit').size]`), ['1 of 1', 1]);
+  await js(`const i = document.querySelector('#view-pad .fv-find-text'); i.value = ''; i.dispatchEvent(new Event('input')); document.querySelector('#msg').focus()`);
+  // an entry can be changed in place: the box opens with its text, and the page shows the new text after saving
+  await click('#pad-actions [data-edit="n3"]');
+  await until('the box holds the entry', `!document.querySelector('#pad-box').hidden && document.querySelector('#pad-new-text').value === 'pnpm test reminders runs the six cases' && document.querySelector('#pad-save').textContent === 'Save the change'`);
+  await js(`document.querySelector('#pad-new-text').value = 'pnpm test reminders runs the seven cases'`);
+  await click('#pad-save');
+  await until('the entry shows the change', `document.querySelector('#pad-box').hidden && document.querySelector('.pad-entry.open .pad-text')?.textContent.startsWith('pnpm test reminders runs the seven cases') && document.querySelector('#pad-title').textContent === 'Test command'`);
+  assert.equal(fx.rows('notepad.jsonl').at(-1).edited_by, 'you');
+  await click('#pad-actions [data-ask="n3"]');
+  await until('asks first', `document.querySelector('#pad-actions').textContent.startsWith('Delete this note?')`);
+  assert.equal(fx.rows('notepad.jsonl').length, 4);
+  await click('#pad-actions [data-remove="n3"]');
+  await until('removed', `document.querySelector('#pad-body .pad-entry')?.dataset.entry !== 'n3' && document.querySelectorAll('#grp-pad .pad-row').length === 2`);
+  assert.deepEqual(fx.rows('notepad.jsonl').at(-1).removed, true);
+  key('Escape');
+  await until('back in the chat', `!document.querySelector('#view-chat').hidden`);
+});
+
+step('a note\'s own words carry their meaning for this task, and the notepad lists them; the side bar has no list of words', async () => {
+  const meaning = 'the sign-in screen on the handheld scanner';
+  assert.equal(await js(`return document.querySelector('.group[data-group="words"]') === null && document.querySelector('#grp-pad [data-pad="words"]') === null`), true, 'no words yet: nothing about words is shown');
+  fs.appendFileSync(path.join(fx.g, 'terms.jsonl'), `${JSON.stringify({ term: 'scanner login', at: fx.at(0), meaning, source: 'writer', status: 'new' })}\n`);
+  fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: fx.at(0), from: 'coordinator', kind: 'info', report: null,
+    text: '**Sign-in checked**\n**What happened:**\n- Technicians use the scanner login before the list opens.\n**Nothing needed**', terms: { 'scanner login': meaning } })}\n`);
+  await until('the term is underlined in the note, with its meaning', `[...document.querySelectorAll('#items .note')].at(-1).querySelector('.term')?.dataset.meaning === ${JSON.stringify(meaning)}`);
+  assert.equal(await js(`return [...document.querySelectorAll('#items .note')].at(-1).querySelector('.term').textContent`), 'scanner login');
+  assert.ok(!(await js(`return [...document.querySelectorAll('#items .note')].at(-1).textContent`)).includes('Words:'), 'no Words line under the note');
+  await js(`[...document.querySelectorAll('#items .note')].at(-1).querySelector('.term').click()`);
+  await statusIs('the meaning on a click', `scanner login: ${meaning}`);
+  // and from the keyboard: Tab reaches the word, Enter says its meaning
+  await js(`document.querySelector('#status').textContent = ''; const t = [...document.querySelectorAll('#items .note')].at(-1).querySelector('.term'); if (t.tabIndex !== 0) throw new Error('the word cannot be reached by Tab'); t.focus()`);
+  key('Enter');
+  await statusIs('the meaning on Enter', `scanner login: ${meaning}`);
+  await until('the notepad\'s list in the side bar names the words', `document.querySelector('#grp-pad [data-pad="words"]')?.textContent === 'Words used in this task1 word'`);
+  await click('#grp-pad [data-pad="words"]');
+  await until('the notepad page lists the word with its meaning', `!document.querySelector('#view-pad').hidden && [...document.querySelectorAll('[data-entry="words"].open td')].map((c) => c.textContent).join('|') === ${JSON.stringify(`scanner login|${meaning}`)}`);
+  await shot('words-on-the-notepad');
+  key('Escape');
+  await until('back in the chat', `!document.querySelector('#view-chat').hidden`);
+  assert.deepEqual(fx.rows('terms.jsonl').map((r) => [r.status, r.source]), [['new', 'writer']]);
+});
+
+step('help opens and closes; the links panel lists what the footer names', async () => {
+  key('F1');
+  await until('help', `!document.querySelector('#help').hidden && document.activeElement.id === 'help-box'`);
+  await shot('10-help');
+  key('Escape');
+  await until('help closed', `document.querySelector('#help').hidden`);
+  assert.match(await text('#links'), /Linear PLA-9999Pull request #7builder app 5199 ○ down/);
+  key('l', ['control']);
+  await until('links panel', `!document.querySelector('#links-panel').hidden`);
+  assert.match(await text('#links-panel'), /https:\/\/example\.com\/pr\/7/);
+  await shot('11-links');
+  await click('#links-panel .close');
+  await until('the × closes the links panel', `document.querySelector('#links-panel').hidden`);
+});
+
+step('files: the task folder as a tree that starts closed; a file opens read-only and can be copied; a key file is never shown', async () => {
+  const readme = '# Reminders\n\nHow **crews** are named.\n', names = fs.readFileSync(path.join(fx.repo, 'app/names.js'), 'utf8');
+  fs.writeFileSync(path.join(fx.repo, 'deploy.pem'), 'not a real key\n');
+  fs.writeFileSync(path.join(fx.repo, 'README.md'), readme);
+  await js(`dispatchEvent(new Event('focus'))`);  // the tree reads the folder again when the window comes to the front
+  await until('the new file is listed', `document.querySelector('#grp-files .ft-file[data-path="README.md"]') !== null`);
+  assert.equal(await js(`return document.querySelector('#grp-files .ft-dir[data-path="app"]').getAttribute('aria-expanded')`), 'false');
+  assert.equal(await js(`return document.querySelectorAll('#grp-files .ft-kids:not([hidden]) .ft-row').length`), 0, 'every folder starts closed');
+  // a key file is named, with a lock, and a click does not open it; .git is left out altogether
+  assert.equal(await js(`const k = document.querySelector('#grp-files [data-path="deploy.pem"]'); return k.classList.contains('ft-locked') && k.querySelector('.ft-size').textContent === 'locked' && document.querySelector('#grp-files [data-path=".git"]') === null`), true);
+  await click('#grp-files [data-path="deploy.pem"]');
+  await until('a click says why it stays closed', `document.querySelector('#status').textContent === 'deploy.pem is locked: it looks like a secret. It is not shown here, and no Claude session of this task may read it.' && document.querySelector('#view-file').hidden`);
+  assert.equal(await js(`return document.querySelector('#grp-files .ft-file[data-path="README.md"] .ft-size').textContent`), `${Buffer.byteLength(readme)} B`);
+  await click('#grp-files .ft-dir[data-path="app"]');
+  await until('the folder opens to its files', `[...document.querySelectorAll('#grp-files .ft-dir[data-path="app"] + .ft-kids .ft-name')].map((r) => r.textContent).join('|') === 'names.js|reminders.js'`);
+  await click('#grp-files .ft-file[data-path="app/names.js"]');
+  await until('the file on its own page', `!document.querySelector('#view-file').hidden && document.querySelector('.fv-path')?.textContent === 'app/names.js'`);
+  assert.equal(await js(`return [...document.querySelectorAll('.fv-l')].map((l) => l.textContent).join('')`), names);
+  assert.equal(await js(`return document.querySelector('#composer').hidden`), true);
+  // find in the file: Ctrl+F puts the keyboard in the find box; matches are counted and marked; Enter moves on
+  key('f', ['control']);
+  await until('Ctrl+F opens the find box', `document.activeElement.classList.contains('fv-find-text')`);
+  await js(`const i = document.querySelector('#view-file .fv-find-text'); i.value = 'TECHNICIAN'; i.dispatchEvent(new Event('input'))`);
+  const hits = names.toLowerCase().split('technician').length - 1;
+  assert.deepEqual(await js(`return [document.querySelector('#view-file .fv-find-count').textContent, CSS.highlights.get('fv-hit').size, CSS.highlights.get('fv-cur').size]`), [`1 of ${hits}`, hits, 1]);
+  key('Enter');
+  await until('Enter goes to the next match', `document.querySelector('#view-file .fv-find-count').textContent === '2 of ${hits}'`);
+  await click('#view-file .fv-find button[aria-label="Match upper and lower case"]');
+  await until('with case matched, capitals find nothing', `document.querySelector('#view-file .fv-find-count').textContent === 'no match' && !CSS.highlights.has('fv-hit')`);
+  await js(`const i = document.querySelector('#view-file .fv-find-text'); i.value = ''; i.dispatchEvent(new Event('input'))`);
+  await click('.fv-copy');
+  await until('the button says copied', `document.querySelector('.fv-copy').textContent === 'copied'`);
+  assert.equal(await clipboard.readText(), names);
+  await click('#grp-files .ft-file[data-path="README.md"]');
+  await until('a markdown file is shown rendered', `document.querySelector('.fv-md strong')?.textContent === 'crews'`);
+  await shot('files');
+  assert.deepEqual(await call('files_read', { path: 'deploy.pem' }), { error: 'deploy.pem is not shown: it looks like a secret (an environment file, a key, or something in a credentials folder).' });
+  assert.deepEqual(await call('files_read', { path: '../hc/states.json' }), { error: '../hc/states.json is outside this folder, so it is not shown.' });
+  key('Escape');
+  await until('back in the chat', `!document.querySelector('#view-chat').hidden`);
+  // a report a note links to opens inside the window, and can be kept on the notepad
+  fs.writeFileSync(path.join(fx.g, 'reports/summary.md'), '# Summary\n\nAll **six** cases pass.\n');
+  const stamp = (secondsAgo) => new Date(Date.now() - secondsAgo * 1000).toISOString().replace(/\.\d+Z$/, 'Z');  // asked after everything the test sent
+  const ask = (secondsAgo, q) => ({ at: stamp(secondsAgo), from: 'coordinator', kind: 'question', by: 'test', report: secondsAgo ? null : 'reports/summary.md',
+    text: `**Reminder emails name the wrong technician: one more decision**\n**What happened:**\n- A name is shown in two places.\n**What I need from you:**\n| Question | Why I ask | Answer changes | Default |\n|---|---|---|---|\n| 1. ${q} | It is shown in two places. | Yes: both show. No: only the new one. | I keep only the new one. |` });
+  fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify(ask(1, 'Keep the old name too?'))}\n${JSON.stringify(ask(0, 'Show the crew size as well?'))}\n`);
+  await until('the note names its report', `[...document.querySelectorAll('#items [data-href]')].some((l) => l.dataset.href === 'reports/summary.md')`, 4000);
+  // every waiting question is answered in its own message: one form each, none pinned
+  const waiting = (await call('state', { since: null })).waiting;
+  assert.ok(waiting.length >= 2, 'at least the two new questions wait');
+  await until('one form for each waiting question', `[...document.querySelectorAll('#items .answer-form')].map((f) => f.dataset.q).join() === '${waiting.join()}'`);
+  await js(`[...document.querySelectorAll('#items [data-href]')].find((l) => l.dataset.href === 'reports/summary.md').click()`);
+  await until('the report opens inside the window, rendered', `!document.querySelector('#view-file').hidden && document.querySelector('.fv-path')?.textContent === 'reports/summary.md' && document.querySelector('.fv-md strong')?.textContent === 'six'`);
+  const before = fx.rows('notepad.jsonl').length;
+  assert.equal(await js(`return document.querySelector('#file-pin').hidden`), true, 'with nothing selected the notepad button is not shown');
+  assert.equal(fx.rows('notepad.jsonl').length, before);
+  await js(`const r = document.createRange(); r.selectNodeContents(document.querySelector('.fv-md p')); getSelection().removeAllRanges(); getSelection().addRange(r)`);
+  await until('with text selected the button shows', `!document.querySelector('#file-pin').hidden`);
+  await click('#file-pin');
+  await until('the button says saved', `document.querySelector('#file-pin').textContent === 'saved on the notepad'`);
+  assert.deepEqual((({ by, title, text }) => [by, title, text])(fx.rows('notepad.jsonl').at(-1)), ['you', 'From summary.md', 'All six cases pass.']);
+  assert.equal(fx.rows('notepad.jsonl').length, before + 1);
+  await shot('report-in-window');
+  key('Escape');
+  await until('back in the chat again', `!document.querySelector('#view-chat').hidden`);
+  fs.rmSync(path.join(fx.repo, 'deploy.pem'));
+  fs.rmSync(path.join(fx.repo, 'README.md'));
+});
+
+step('a note can carry a flow chart, drawn under its text', async () => {
+  const picture = { type: 'flow', question: 'Where does a reminder email get the technician name?', title: 'The name comes from the job, not the schedule',
+    summary: 'The reminder job reads the job record and fills the email template.',
+    nodes: [{ id: 'cron', label: 'Reminder job' }, { id: 'job', label: 'Job record' }, { id: 'tpl', label: 'Email template', mark: 'good' }],
+    edges: [{ from: 'cron', to: 'job', label: '1 reads' }, { from: 'job', to: 'tpl', label: '2 fills' }] };
+  fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), from: 'coordinator', kind: 'info', report: null, by: 'test', picture,
+    text: '**Reminder emails name the wrong technician: where the name comes from**\n**What happened:**\n- The email takes the name from the job record.\n**Nothing needed**' })}\n`);
+  await until('the picture is drawn in the note', `[...document.querySelectorAll('#items .note-picture .viz-label')].map((t) => t.textContent).join('|') === 'Reminder job|Job record|Email template'`, 4000);
+  assert.equal(await text('#items .note-picture .viz-title'), 'The name comes from the job, not the schedule');
+  assert.equal(await text('#items .note-picture .viz-summary'), 'The reminder job reads the job record and fills the email template.');
+  assert.deepEqual(await js(`return [...document.querySelectorAll('#items .note-picture .viz-arrow-label')].map((t) => t.textContent)`), ['1 reads', '2 fills']);
+  assert.equal(await js(`const p = document.querySelector('#items .note-picture .viz-pic').getBoundingClientRect(), n = document.querySelector('#items .note-picture').getBoundingClientRect(); return p.width > 100 && p.right <= n.right + 1`), true, 'the picture fits its note');
+  await js(`document.querySelector('#items .note-picture').scrollIntoView({ block: 'center' })`);
+  await shot('flow-chart-in-a-note');
+  // a click shows it large, in the window's own colours; Escape closes it
+  const small = await js(`return document.querySelector('#items .note-picture .viz-pic').getBoundingClientRect().width`);
+  await click('#items .note-picture');
+  await until('the chart opens large', `!document.querySelector('#viewer').hidden && document.querySelector('#viewer-box .viz-pic')?.getBoundingClientRect().width > ${small} * 1.5`);
+  assert.equal(await js(`return [...document.querySelectorAll('#viewer-box .viz-label')].map((t) => t.textContent).join('|')`), 'Reminder job|Job record|Email template');
+  await shot('flow-chart-large');
+  key('Escape');
+  await until('closed again', `document.querySelector('#viewer').hidden`);
+  // a session's screenshot comes with its note and opens like the user's own pictures
+  const png = path.join(fx.g, 'attachments', 'note-shot.png');
+  fs.mkdirSync(path.dirname(png), { recursive: true });
+  fs.copyFileSync(path.join(__dirname, '..', 'icon.png'), png);
+  fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date(Date.now() + 1000).toISOString().replace(/\.\d+Z$/, 'Z'), from: 'coordinator', kind: 'info', report: null, by: 'test',
+    files: [{ name: 'shot.png', path: png, kind: 'image' }], text: '**Reminder emails name the wrong technician: how the page looks now**\n**What happened:**\n- The crew list shows every name.\n**Nothing needed**' })}\n`);
+  await until('the screenshot shows under the note', `[...document.querySelectorAll('#items .note')].at(-1).querySelector('.thumb img')?.naturalWidth > 0`, 5000);
+  await js(`[...document.querySelectorAll('#items .note')].at(-1).querySelector('.thumb').click()`);
+  await until('a click opens it large', `!document.querySelector('#viewer').hidden && !document.querySelector('#viewer img').hidden && document.querySelector('#viewer-box').children.length === 0`);
+  key('Escape');
+  await until('closed', `document.querySelector('#viewer').hidden`);
+});
+
+step('a session\'s page shows its session id, copies the command that opens it, and restarts it on a chosen model after a yes', async () => {
+  const log = path.join(fx.root, 'restart.log'), fake = path.join(fx.root, 'fake-group.sh');
+  fs.writeFileSync(fake, `#!/bin/sh\necho "$@ model=$CLAUDE_GROUP_MODEL_COORDINATOR" >> ${log}\n`, { mode: 0o755 });
+  process.env.AI_SLOTH_GROUP_SH = fake;
+  await click('#grp-team .card[data-role="coordinator"]:not(.smith)');
+  await until('the coordinator\'s page names its session', `document.querySelector('#peek-session [data-copy-id]')?.textContent === 'c0ffee00-0000-4000-8000-000000000001'`);
+  await click('#peek-session [data-copy-id]');
+  await statusIs('the id is copied on a click', '✓ Session id copied.');
+  assert.equal(await clipboard.readText(), 'c0ffee00-0000-4000-8000-000000000001');
+  await click('#peek-session [data-resume]');
+  assert.equal(await clipboard.readText(), `cd ${fx.repo} && claude --resume c0ffee00-0000-4000-8000-000000000001`);
+  await click('#peek-session [data-restart][data-model="sonnet"]');
+  await until('it asks first', `document.querySelector('#peek-session .ask')?.textContent.startsWith('Restart the coordinator on sonnet? It keeps its history')`);
+  assert.equal(fs.existsSync(log), false, 'nothing is restarted before the yes');
+  await click('#peek-session [data-restart-yes]');
+  await statusIs('restarted', '✓ The coordinator was restarted on sonnet. It keeps its history.');
+  assert.equal(fs.readFileSync(log, 'utf8'), `restart ${fx.issue} coordinator model=sonnet\n`);
+  // restart and stop are icons with their names as hints; stop asks first and stops only that session
+  assert.deepEqual(await js(`return [...document.querySelectorAll('#peek-session .icon-btn')].map((b) => [b.getAttribute('aria-label'), b.querySelector('svg') !== null, b.textContent])`),
+    [['Copy the command that opens this session in a terminal', true, ''], ['Restart this session', true, ''], ['Stop this session', true, '']]);
+  await click('#peek-session [data-kill="coordinator"]');
+  await until('stop asks first', `document.querySelector('#peek-session .ask')?.textContent.startsWith('Stop the coordinator? Its history is kept')`);
+  await click('#peek-session [data-restart-no]');
+  await until('no: nothing happens', `document.querySelector('#peek-session .ask') === null`);
+  assert.deepEqual(await js(`return window.sloth.restartSession('coordinator', 'gpt')`), { ok: false, status: 'Not restarted: this window does not know that session or model.' });
+  key('Escape');
+  await until('back in the chat', `!document.querySelector('#view-chat').hidden`);
+});
+
+step('a team member\'s page is a real terminal on its session: it shows what the session prints and takes what is typed; without one the read screen shows as before', async () => {
+  fs.writeFileSync(path.join(fx.hcDir, 'attach.txt'), 'TERMINAL OF THE BUILDER\n');
+  const rows = `(document.querySelector('#peek-term').contentWindow.termText?.() || '')`;
+  await click('#grp-team .card[data-role="builder"]:not(.smith)');
+  await until('the terminal shows the session\'s own words', `document.querySelector('#view-peek').classList.contains('term-live') && (${rows}).includes('TERMINAL OF THE BUILDER')`, 15000);
+  assert.deepEqual(await js(`return [document.querySelector('#peek-term').hidden, document.querySelector('#composer').hidden, getComputedStyle(document.querySelector('#peek-screen')).display]`), [false, true, 'none']);
+  console.log(`     note: the terminal is drawn by ${await js(`return document.querySelector('#peek-term').contentWindow.termDrawnBy`)}`);
+  await js(`document.querySelector('#peek-term').contentWindow.onTermInput('hello\\r')`);
+  await until('what is typed reaches the session', `(${rows}).includes('got:hello')`, 8000);
+  assert.equal(await js(`return typeof document.querySelector('#peek-term').contentWindow.onTermLink`), 'function', 'a link in the terminal is handed to the window');
+  await click('#view-peek .back');  // Escape belongs to the session while its terminal has the keys
+  await until('back in the chat, with the message box', `!document.querySelector('#view-chat').hidden && !document.querySelector('#composer').hidden && document.querySelector('#peek-term').hidden`);
+  fs.rmSync(path.join(fx.hcDir, 'attach.txt'));
+  await click('#grp-team .card[data-role="builder"]:not(.smith)');
+  await until('no terminal to be had: the read screen, as before', `document.querySelectorAll('#peek-screen .sl').length > 0 && !document.querySelector('#view-peek').classList.contains('term-live') && !document.querySelector('#composer').hidden`, 15000);
+  key('Escape');
+  await until('back in the chat', `!document.querySelector('#view-chat').hidden`);
+});
+
+step('tasks: the side bar lists the tasks opened in this app; the Tasks box lists all, stops one, switches the window to it and back, and removes it after a yes', async () => {
+  const two = path.join(fx.root, 'sloth-two'), log = path.join(fx.root, 'cli.log'), fake = path.join(fx.root, 'fake-cli.sh');
+  fs.mkdirSync(two);
+  fs.writeFileSync(path.join(two, 'group.json'), JSON.stringify({ front: 'ai_sloth', roles: ['coordinator', 'builder', 'tester'], task_title: 'Second task', cwd: { coordinator: fx.repo, builder: fx.repo, tester: fx.repo }, sessions: {} }));
+  fs.writeFileSync(fake, `#!/bin/sh\necho "$@ no_window=$AI_SLOTH_NO_WINDOW" >> ${log}\n`, { mode: 0o755 });
+  process.env.AI_SLOTH_CLI = fake;
+  await js(`dispatchEvent(new Event('focus'))`);
+  await until('only the task opened here is in the side bar', `[...document.querySelectorAll('#grp-tasks .task-row')].map((r) => r.dataset.task).join() === 'sloth-e2e' && document.querySelector('#grp-tasks .task-row.current') !== null`);
+  await click('#task-manage');
+  await until('the Tasks box lists both', `[...document.querySelectorAll('#tasks-list .task-line b')].map((b) => b.textContent).join() === 'e2e,two'`);
+  assert.match(await text('#tasks-list [data-line="sloth-e2e"]'), /open here/);
+  assert.equal(await js(`return document.querySelector('#tasks-list [data-line="sloth-e2e"] [data-act="ask"]')`), null, 'the task that is open cannot be removed from here');
+  // stop and remove are drawn icons that still say what they do
+  assert.deepEqual(await js(`return ['stop', 'ask'].map((a) => { const b = document.querySelector('#tasks-list [data-line="sloth-two"] [data-act="' + a + '"]'); return [b.getAttribute('aria-label'), b.title === b.getAttribute('aria-label'), !!b.querySelector('svg'), b.textContent]; })`),
+    [['Stop this task. Everything is kept', true, true, ''], ['Remove this task', true, true, '']]);
+  await click('#tasks-list [data-line="sloth-two"] [data-act="stop"]');
+  await until('stopped through the command', `document.querySelector('#tasks-said').textContent === 'two: Stopped. Everything is kept; resume brings it back.'`);
+  assert.equal(fs.readFileSync(log, 'utf8'), 'stop sloth-two no_window=1\n');
+  await click('#tasks-list [data-line="sloth-two"] [data-act="show"]');
+  await until('now in the side bar too', `[...document.querySelectorAll('#grp-tasks .task-row')].map((r) => r.dataset.task).join() === 'sloth-e2e,sloth-two'`);
+  await shot('tasks-box');
+  // the keyboard stays inside the box: a typed letter does not land in the chat behind it, and Tab does not leave
+  await js(`document.querySelector('#tasks-close').focus()`);
+  key('x'); key('Tab'); key('Tab');
+  await until('the keyboard stays in the Tasks box', `document.activeElement.id !== 'tasks-close' && document.querySelector('#tasks').contains(document.activeElement) && document.querySelector('#msg').value === ''`);
+  key('Escape');
+  await until('the box closes', `document.querySelector('#tasks').hidden`);
+  await click('#grp-tasks .task-row[data-task="sloth-two"]');
+  await until('the same window is on the other task', `document.querySelector('#name')?.textContent === 'two' && document.querySelector('#task')?.textContent === 'Second task' && document.querySelector('#grp-tasks .task-row.current')?.dataset.task === 'sloth-two'`, 15000);
+  assert.equal(windows.size, 1, 'no second window was opened');
+  await click('#grp-tasks .task-row[data-task="sloth-e2e"]');
+  await until('and back', `document.querySelector('#name')?.textContent === 'e2e' && document.querySelectorAll('#items .item').length > 3`, 15000);
+  await click('#task-manage');
+  await until('the box again', `document.querySelector('#tasks-list [data-line="sloth-two"] [data-act="ask"]') !== null`);
+  await click('#tasks-list [data-line="sloth-two"] [data-act="ask"]');
+  await until('it asks first', `document.querySelector('#tasks-list [data-line="sloth-two"] .task-acts.ask')?.textContent.startsWith('Remove two? Its notes, plan, attachments and saved secrets are deleted.')`);
+  assert.ok(fs.existsSync(two), 'nothing is deleted before the yes');
+  await click('#tasks-list [data-line="sloth-two"] [data-act="remove"]');
+  await until('removed', `document.querySelector('#tasks-said').textContent.startsWith('Removed two. The folder') && document.querySelectorAll('#tasks-list .task-line').length === 1`);
+  assert.equal(fs.existsSync(two), false);
+  assert.ok(fs.existsSync(fx.repo), 'the folder it worked in is untouched');
+  assert.deepEqual(await js(`return window.sloth.tasks.remove('../work')`), { ok: false, status: 'There is no such task.' });
+  assert.deepEqual(await js(`return window.sloth.tasks.remove('sloth-e2e')`), { ok: false, status: 'e2e is open in a window. Switch to another task first.' });
+  // more tasks than fit one page: six a page, with the count and arrows
+  for (let i = 1; i <= 7; i++) { fs.mkdirSync(path.join(fx.root, `sloth-p${i}`)); fs.writeFileSync(path.join(fx.root, `sloth-p${i}`, 'group.json'), JSON.stringify({ front: 'ai_sloth', cwd: { coordinator: fx.repo } })); }
+  await js(`dispatchEvent(new Event('focus'))`);
+  await until('the first page of eight tasks', `document.querySelectorAll('#tasks-list .task-line').length === 6 && document.querySelector('#tasks-pages').textContent === '‹tasks 1 to 6 of 8›'`, 8000);
+  assert.equal(await js(`return document.querySelector('#tasks-pages [data-page="-1"]').disabled`), true);
+  await click('#tasks-pages [data-page="1"]');
+  await until('the second page', `[...document.querySelectorAll('#tasks-list .task-line b')].map((b) => b.textContent).join() === 'p6,p7' && document.querySelector('#tasks-pages').textContent === '‹tasks 7 to 8 of 8›'`);
+  for (let i = 1; i <= 7; i++) fs.rmSync(path.join(fx.root, `sloth-p${i}`), { recursive: true });
+  await js(`dispatchEvent(new Event('focus'))`);
+  await until('one page again, no arrows', `document.querySelectorAll('#tasks-list .task-line').length === 1 && document.querySelector('#tasks-pages').textContent === ''`, 8000);
+  // a new task: the folder comes from the desktop's dialog (named by the test), the command starts it
+  process.env.AI_SLOTH_PICK = fx.repo;
+  await click('#task-pick');
+  await until('the folder is named', `document.querySelector('#task-folder').textContent === ${JSON.stringify(fx.repo)}`);
+  await js(`document.querySelector('#task-id').value = 'bad id!'`);
+  await click('#task-start');
+  await until('a bad id is refused in words', `document.querySelector('#tasks-said').textContent === 'Not started: an id is 1 to 60 letters, digits, dots, dashes or underscores.'`);
+  await js(`document.querySelector('#task-id').value = 'three'`);
+  await click('#task-start');
+  await until('the command was run for it', `document.querySelector('#tasks-said').textContent.length > 0 && ${JSON.stringify(log)}.length > 0`);
+  await until('start reached the command', `true`);
+  assert.equal(fs.readFileSync(log, 'utf8').trim().split('\n').at(-1), `start three ${fx.repo} no_window=1`);
+  key('Escape');
+});
+
+app.whenReady().then(async () => {
+  fs.rmSync(SHOTS, { recursive: true, force: true });
+  let done = 0, failed = null;
+  try {
+    ({ webContents: wc } = (await firstWindow(windows)).win);
+    wc.on('console-message', (e) => (e.level >= 2 || e.level === 'warning' || e.level === 'error') && console.log(`  [page] ${e.message}`));
+    ({ js, until, text, click, type, key, shot } = driver(wc, SHOTS));
+    for (const [name, fn] of steps) {
+      try { await fn(); done++; console.log(`ok   ${name}`); } catch (e) {
+        failed = name;
+        console.log(`FAIL ${name}\n     ${String(e.message).split('\n').join('\n     ')}`);
+        console.log('  [debug] ' + await js(`return JSON.stringify({ v: msg.value, since: Date.now() - S.promptSince, id: S.promptId, peek: S.peek?.prompt?.id, view: S.view, role: S.role, active: document.activeElement.id || document.activeElement.tagName, status: S.statusKind, says: document.querySelector('#status').textContent, card: [S.cardMode, Date.now() - S.cardSince] })`).catch((x) => x.message));
+        await shot('failed').catch(() => {});
+        break;
+      }
+    }
+  } catch (e) { failed = 'setup'; console.log(`FAIL setup: ${e.stack}`); }
+  console.log(failed ? `\nstopped at the first failure: ${done} of ${steps.length} steps passed` : `\nall ${steps.length} steps passed`);
+  try { execFileSync('gpgconf', ['--homedir', fx.gnupg, '--kill', 'gpg-agent']); } catch { /* none was started */ }
+  if (!process.env.KEEP) fs.rmSync(fx.root, { recursive: true, force: true });
+  app.exit(failed ? 1 : 0);
+});

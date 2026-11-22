@@ -1,0 +1,477 @@
+#!/usr/bin/env bash
+# End-to-end test of claude-group with a throwaway application: stand-in terminals (no Claude sessions start),
+# local git repositories, everything inside one temporary folder. Run: bash test_app.sh
+set -uo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+pass=0; fail=0
+check() { if (eval "$2"); then echo "✅ $1"; pass=$((pass + 1)); else echo "❌ $1"; fail=$((fail + 1)); fi; }
+
+# Stand-in for herdr-core: records each session it is asked to run (its own --name comes first; claude's is later).
+mkdir -p "$T/bin" "$T/hc"
+cat >"$T/bin/hc" <<'EOF'
+#!/usr/bin/env bash
+S="$HC_STATE"; c="$1"; shift
+case "$c" in
+  run) n=""; all="$*"; while [ $# -gt 0 ]; do [ "$1" = --name ] && [ -z "$n" ] && { n="$2"; shift; }; [ "$1" = --cwd ] && cwd="$2"; shift; done
+       printf '%s\n' "$cwd" >"$S/$n"; printf '%s\n' "$all" >"$S.args.$n" ;;
+  get) [ -f "$S/$1" ] || exit 1; jq -nc --arg c "$(cat "$S/$1")" --arg a "addr-$1" '{state:"live",cwd:$c,address:$a}' ;;
+  send) printf '%s\t%s\n' "$1" "$2" >>"$S.sent" ;;
+  kill|rm) rm -f "$S/$1" ;;
+  read) echo "screen of $1" ;;
+  attach) echo "attached $1" ;;
+  ls) for f in "$S"/*; do [ -f "$f" ] && jq -nc --arg n "$(basename "$f")" '{name:$n, state:"live", agent:(if ($n | IN($ENV.FAKE_SHELL_ONLY // "" | split(" ")[])) then "bash" else "claude-code" end), status:"done"}'; done | jq -s '{terminals: .}' ;;
+  *) : ;;
+esac
+EOF
+# Stand-in for the small model check (claude -p --model haiku): prints $CHECK_STATE.out, or "stands alone".
+cat >"$T/bin/claude-check" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$@" >"$CHECK_STATE.args"
+[ -f "$CHECK_STATE.sleep" ] && sleep "$(cat "$CHECK_STATE.sleep")"
+cat "$CHECK_STATE.out" 2>/dev/null || echo '{"unknown_terms": [], "stands_alone": true, "missing": ""}'
+EOF
+chmod +x "$T/bin/claude-check"; export CLAUDE_GROUP_CHECK_CMD="$T/bin/claude-check" CHECK_STATE="$T/check"
+cat >"$T/bin/app" <<'EOF'
+#!/usr/bin/env bash
+case "$1 ${2:-}" in
+  "do space.new") echo "$*" >>"$HC_STATE.spaces"; echo '{"space":"sp1","tab":"tab0"}' ;;
+  "ls ") jq -nc --argjson t "$(for f in "$HC_STATE"/*; do [ -f "$f" ] && jq -nc --arg a "addr-$(basename "$f")" '{id:("tab-"+$a),terminals:[{terminal:$a}]}'; done | jq -s .)" '{spaces:[{id:"sp1",name:"x",tabs:$t}]}' ;;
+  *) echo '{}' ;;
+esac
+EOF
+chmod +x "$T/bin/hc" "$T/bin/app"
+export HC="$T/bin/hc" HERDR_APP="$T/bin/app" HC_STATE="$T/hc" SHARED_SPACE_ROOT="$T/spaces"
+export CLAUDE_GROUP_APPS="$T/apps" CLAUDE_GROUP_APP=demo CLAUDE_GROUP_NO_LINEAR=1  # never reach the real Linear
+export CLAUDE_PROJECTS="$T/projects"  # session histories: none yet, so every session starts new
+export CLAUDE_GROUP_SKILL="$(dirname "$HERE")"  # claude-group drives this copy of the skill, not the installed one
+mkdir -p "$T/spaces" "$T/apps" "$T/root"
+
+# A source repository the application clones.
+git init -q -b main "$T/src" && git -C "$T/src" -c user.name=test -c user.email=test@example.com commit -q --allow-empty -m init
+cat >"$T/apps/demo.conf" <<EOF
+# Demo: a throwaway application for this test.
+ROOT_DIR=$T/root
+REPOS="
+api   $T/src main
+"
+START='echo started > {folder}/server.log'
+URLS='echo "web app http://localhost:9999"'
+STOP='echo stopped {task} >> $T/stops.log'
+EOF
+echo "Demo notes: servers listen on port 9999." >"$T/apps/demo.md"
+printf '# Bare: no servers.\nROOT_DIR=%s/root\nREPOS="\napi %s/src main\n"\n' "$T" "$T" >"$T/apps/bare.conf"
+printf '# Broken: no ROOT_DIR.\n' >"$T/apps/broken.conf"
+CG="${CLAUDE_GROUP_BIN:-$HOME/.local/bin/claude-group}"
+
+check "apps lists the application and its description" 'o="$("$CG" apps)"; grep -q "demo.*Demo: a throwaway application.*(default)" <<<"$o"'
+"$CG" start tdemo --topic "Demo Work" >"$T/start.log" 2>&1
+# In a terminal, start (or the bare task id) opens the talk app in the foreground; --bg / --no-attach do not.
+printf '#!/bin/sh\necho "[]"\n' >"$T/bin/token-vault"; chmod +x "$T/bin/token-vault"  # never the real vault here
+cg1="$(PATH="$T/bin:$PATH" script -qec "'$CG' tdemo" /dev/null </dev/null | tr -d '\r')"
+cg2="$(PATH="$T/bin:$PATH" script -qec "'$CG' start tdemo --bg" /dev/null </dev/null | tr -d '\r')"
+cg3="$(PATH="$T/bin:$PATH" script -qec "'$CG' tdemo --no-attach" /dev/null </dev/null | tr -d '\r')"
+check "start makes both task folders as worktrees from REPOS" '[ -e "$T/root/worktree/tdemo/api/.git" ] && [ -e "$T/root/worktree/tdemo-test/api/.git" ]'
+check "worktree branches are named after the task folders" 'git -C "$T/root/api" branch --list tdemo tdemo-test | wc -l | grep -qx 2'
+check "--topic names the group, its herder space and its sessions" '[ "$(jq -r .topic "$T/spaces/tdemo/group.json")" = demo-work ] && grep -q -- "--name tdemo-demo-work" "$T/hc.spaces" && grep -q -- "--name coordinator-tdemo-demo-work" "$T/hc.args.tdemo-coordinator"'
+check "ls and status show the name" 'o="$("$CG" ls)"; grep -q "^tdemo  *tdemo-demo-work " <<<"$o" && o="$("$CG" status tdemo)" && grep -q "^Name *tdemo-demo-work" <<<"$o"'
+check "group.json records the application file" '[ "$(jq -r .app_conf "$T/spaces/tdemo/group.json")" = "$T/apps/demo.conf" ]'
+check "four sessions launched; the talk terminal is the top, the coordinator its child, builder and tester under the coordinator" '[ "$(ls "$T/hc" | wc -l)" = 4 ] && grep -q -- "--no-parent" "$T/hc.args.tdemo-conversation" && grep -q -- "--parent tdemo-conversation --no-notify --outlive-parent" "$T/hc.args.tdemo-coordinator" && grep -q -- "--parent tdemo-coordinator" "$T/hc.args.tdemo-builder" && grep -q -- "--parent tdemo-coordinator" "$T/hc.args.tdemo-tester"'
+check "the talk terminal starts first, so the coordinator has a parent to join" '[ "$(ls -tr "$T"/hc.args.tdemo-* | head -1)" = "$T/hc.args.tdemo-conversation" ]'
+
+check "workers may not use the message tool; the conversation terminal runs the talk app, not Claude" 'for r in coordinator builder tester; do grep -q "\"SendMessage\"" <<<"$(grep -o "\"deny\":\[[^]]*\]" "$T/hc.args.tdemo-$r")" || exit 1; done; a="$(cat "$T/hc.args.tdemo-conversation")"; grep -q "group.sh talk tdemo" <<<"$a" && ! grep -q "claude " <<<"$a"'
+check "a new session gets its role's model and effort" 'for x in "coordinator opus high" "builder opus medium" "tester sonnet medium"; do set -- $x; grep -q -- "--session-id .* --model $2 --effort $3 " "$T/hc.args.tdemo-$1" || exit 1; done'
+perm() { head -1 "$T/hc.args.tdemo-$1" | sed 's/.*--settings //; s/ You are the .*//'; }  # a session's settings JSON
+check "the coordinator, builder and tester may not send to the conversation session" 'for r in coordinator builder tester; do for s in "herdr-core send" "hc send" "$HOME/.local/bin/herdr-core send" "$HOME/.local/bin/hc send"; do perm $r | jq -e --arg d "Bash($s*tdemo-conversation*)" ".permissions.deny | index(\$d) != null" >/dev/null || exit 1; done; done'
+check "no worker may type into the talk terminal, and no session carries the old inbox hook" 'for r in coordinator builder tester; do perm $r | jq -e --arg d "Bash(herdr-core send*tdemo-conversation*)" ".permissions.deny | index(\$d) != null" >/dev/null || exit 1; ! perm $r | grep -q UserPromptSubmit || exit 1; done'
+check "every prompt carries the application notes" 'grep -l "port 9999" "$T/spaces/tdemo/prompts/"*.md | wc -l | grep -qx 3 && [ ! -f "$T/spaces/tdemo/prompts/conversation.md" ]'
+check "every role may pull vault tokens without asking, and may not add or delete them" 'for r in coordinator builder tester; do a="$(cat "$T/hc.args.tdemo-$r")"; grep -q "Bash(claude-group env-pull\*)" <<<"$a" && grep -q "Bash(claude-group env-add\*)" <<<"$a" && grep -q "Bash(token-vault\*)" <<<"$a" || exit 1; done'
+check "every prompt carries the token rules and the claude-group help" '[ "$(grep -l "## Tokens and claude-group" "$T/spaces/tdemo/prompts/"*.md | wc -l)" = 3 ] && grep -q "env-add -g" "$T/spaces/tdemo/prompts/tester.md"'
+check "no prompt names Sense, init-task or its folders" '! grep -qiE "init-task|Development/sense|ports\.env" "$T/spaces/tdemo/prompts/"*.md'
+w="$("$HERE/group.sh" workspace tdemo)"
+check "workspace lists each copy's servers, folder and repositories" '[ "$(jq -r ".copies[0].servers[0].name, .copies[0].servers[0].url, .copies[1].role, .copies[1].repos[0].repo, .copies[1].repos[0].branch" <<<"$w" | paste -sd,)" = "web app,http://localhost:9999,tester,api,tdemo-test" ]'
+"$CG" servers tdemo start >/dev/null
+check "servers start runs START in both copies" 'grep -q started "$T/root/worktree/tdemo/server.log" && grep -q started "$T/root/worktree/tdemo-test/server.log"'
+check "group.sh servers runs the tester copy only" 'rm "$T/root/worktree/tdemo-test/server.log"; "$HERE/group.sh" servers tdemo tester start >/dev/null && [ -f "$T/root/worktree/tdemo-test/server.log" ]'
+check "status shows sessions, folders and board" 'o="$("$CG" status tdemo)"; grep -q "^tester .*idle .*$T/root/worktree/tdemo-test$" <<<"$o" && grep -q "^Board *none" <<<"$o"'
+check "ls lists the group with live sessions" 'o="$("$CG" ls)"; grep -q "^tdemo  *tdemo-demo-work .*idle/idle/idle .*2 of 2" <<<"$o"'
+check "a command accepts the name ls shows" 'o="$("$CG" status tdemo-demo-work)"; grep -q "^ID *tdemo$" <<<"$o"'
+o="$("$CG" status tdemo)"
+check "a terminal left with only a shell shows as stopped, not live" 'o2="$(FAKE_SHELL_ONLY=tdemo-tester "$CG" ls)"; grep -q "^tdemo  *tdemo-demo-work .*idle/idle/stopped" <<<"$o2"'
+check "status shows each role's Claude session ID and folder" 'for r in coordinator builder tester; do grep -q "^$r .*idle .*$(jq -r .sessions.$r "$T/spaces/tdemo/group.json") " <<<"$o" || exit 1; done'
+check "status says when the task id names no Linear team" 'grep -q "^Linear team *none" <<<"$o"'
+check "status --json is valid and carries the sessions" '"$CG" inspect tdemo --json | jq -e ".states | length == 4" >/dev/null'
+check "logs reads the chosen session" '[ "$("$CG" logs tdemo builder)" = "screen of tdemo-builder" ]'
+q="$(printf 'n\n' | script -qec "'$CG' restart tdemo builder" /dev/null | tr -d '\r')"
+check "restart asks first and n leaves the session running" 'grep -q "^  n  = leave them running" <<<"$q" && [ -f "$T/hc/tdemo-builder" ]'
+echo "abc123" | "$CG" env-add tdemo DEMO_KEY=abc123 >/dev/null
+check "env-add saves in both copies; env-list shows names only" '"$CG" env-list tdemo | grep -c "DEMO_KEY *set" | grep -qx 2 && ! "$CG" env-list tdemo | grep -q abc123'
+check "an unknown word starts nothing without a yes" '! "$CG" nothing-here ls </dev/null >/dev/null 2>&1 && [ ! -d "$T/root/worktree/nothing-here" ]'
+check "a settings file without ROOT_DIR is refused" '! "$CG" broken status x >/dev/null 2>&1'
+"$CG" bare start tbare >/dev/null 2>&1
+check "an application without URLS lists no servers" '[ "$("$HERE/group.sh" workspace bare-tbare | jq "[.copies[].servers | length] | add")" = 0 ]'
+check "an application without server commands says it runs none" 'o="$("$CG" bare servers tbare start)"; grep -q "runs no servers" <<<"$o"'
+"$CG" start abc-1 >/dev/null 2>&1
+check "an issue-key task records its team from the id" '[ "$(jq -r .team "$T/spaces/abc-1/group.json")" = ABC ] && o="$("$CG" status abc-1)" && grep -q "^Linear team *ABC" <<<"$o"'
+check "its coordinator may change Linear, guarded to team ABC" 'a="$(cat "$T/hc.args.abc-1-coordinator")"; grep -q save_comment <<<"$a" && grep -q "linear-scope.sh ABC" <<<"$a"'
+check "a task without a team gets no Linear changes" 'a="$(cat "$T/hc.args.tdemo-coordinator")"; ! grep -q save_comment <<<"$a" && grep -q "linear-scope.sh\"" <<<"$a"'
+check "the guard refuses another team's issue" 'echo "{\"tool_input\":{\"issueId\":\"ENG-2\"}}" | "$HERE/linear-scope.sh" ABC | grep -q deny'
+check "the guard allows its own team's issue" '[ -z "$(echo "{\"tool_input\":{\"issueId\":\"ABC-1\"}}" | "$HERE/linear-scope.sh" ABC)" ]'
+q="$(printf 'n\n' | script -qec "'$CG' rm abc-1" /dev/null | tr -d '\r')"
+check "rm's question says what y and n do; n deletes nothing" 'grep -q "^  y  = stop its servers" <<<"$q" && grep -q "^  n  = delete nothing" <<<"$q" && [ -d "$T/root/worktree/abc-1" ]'
+# Standalone commands: each asks for what it needs and offers the step it depends on.
+type_in() { local c=$1; shift; { for a in "$@"; do sleep 1.5; printf '%s\n' "$a"; done; } | script -qec "$c" /dev/null | tr -d '\r'; }
+o="$(type_in "'$CG' status" 1)"
+check "a command without a task id asks which group" 'grep -q "Which group?" <<<"$o" && grep -q "^ID " <<<"$o"'
+o="$(type_in "'$CG' logs tdemo" 3)"
+check "logs without a role asks which session" 'grep -q "Which session?" <<<"$o" && grep -q "screen of tdemo-builder" <<<"$o"'
+rm -f "$T/stops.log"; o="$(type_in "'$CG' servers tdemo" 3 3)"
+check "servers without options asks what to do and which copy" 'grep -q "what to do?" <<<"$o" && grep -q "Which copy?" <<<"$o" && grep -qx "stopped tdemo-test" "$T/stops.log" && ! grep -qx "stopped tdemo" "$T/stops.log"'
+o="$(type_in "'$CG' status nogroup-x" n)"
+check "a command on a group that does not exist offers to start it" 'grep -q "There is no group for nogroup-x" <<<"$o" && grep -q "nothing done" <<<"$o" && [ ! -d "$T/root/worktree/nogroup-x" ]'
+o="$(FAKE_SHELL_ONLY=tdemo-tester type_in "'$CG' attach tdemo tester" n)"
+check "attach to a stopped session offers to resume first" 'grep -q "tester of tdemo is not running" <<<"$o" && grep -q "nothing done" <<<"$o"'
+o="$(type_in "'$CG' env-add tdemo" 3 us-west)"
+check "env-add without a name asks which value" 'grep -q "Which value to save?" <<<"$o" && o2="$("$CG" env-list tdemo)" && grep -q "ZUPER_REGION *set" <<<"$o2"'
+# Plan first: a point is built only after the builder's plan is written, shown on the Plan page and acknowledged.
+says() { "$@" 2>&1 || true; }  # a refusal's message, without failing the pipeline
+GS="$HERE/group.sh"; GD="$T/spaces/tdemo"; mkdir -p "$GD/points" "$GD/reports"
+printf '# Point 1\n## May touch\n- api/x\n' >"$GD/points/1.md"
+check "go refuses a point with no plan" '! says "$GS" go tdemo 1 "go" | grep -q "^ok" && says "$GS" go tdemo 1 "go" | grep -q "1-plan.md is missing"'
+printf '## Approach\n| # | What |\n## Critique of the brief\nNone\n' >"$GD/points/1-plan.md"
+check "a plan without its risks part is refused" 'says "$GS" check-report "$GD/points/1-plan.md" | grep -q "needs .## Could break"'
+printf '\n## Could break\nNothing\n' >>"$GD/points/1-plan.md"
+repo="$(basename "$(ls -d "$T/root/worktree/tdemo"/*/ | head -1)")"; echo planning-edit >>"$T/root/worktree/tdemo/$repo/edited.txt"
+check "a plan written after a code edit is refused" 'says "$GS" check-report "$GD/points/1-plan.md" | grep -q "changed since the last snapshot" && says "$GS" check-report "$GD/points/1-plan.md" | grep -q "edited.txt"'
+"$GS" snapshot tdemo >/dev/null
+check "after a snapshot the plan passes" '[ "$("$GS" check-report "$GD/points/1-plan.md")" = ok ]'
+rm -f "$T/root/worktree/tdemo/$repo/edited.txt" "$T/root/worktree/tdemo-test/$repo/edited.txt"
+check "plan-shown needs the Plan page link" 'says "$GS" plan-shown tdemo 1 | grep -q "no Plan page link"'
+jq '.plan="https://example.test/plan"' "$GD/group.json" >"$GD/g.tmp" && mv "$GD/g.tmp" "$GD/group.json"
+check "go refuses until the Plan page shows that point" 'says "$GS" go tdemo 1 "go" | grep -q "does not show point 1"'
+check "plan-shown, then go, records the user's words" '"$GS" plan-shown tdemo 1 >/dev/null && [ "$("$GS" go tdemo 1 "go on point 1")" = ok ] && grep -q "Approved for local edits: .*go on point 1" "$GD/points/1.md"'
+printf '# Point 2\n## May touch\n- api/y\n' >"$GD/points/2.md"; sed 's/Point 1/Point 2/' "$GD/points/1-plan.md" >"$GD/points/2-plan.md"
+check "go on another point than the one shown is refused" 'says "$GS" go tdemo 2 "go" | grep -q "does not show point 2"'
+printf '## For the human\nPoint 1 (demo): the change is built.\n\n## Skills used\nponytail:ponytail\n' >"$GD/reports/point-1-build.md"
+check "a build report must say what differs from the plan" 'says "$GS" check-report "$GD/reports/point-1-build.md" | grep -q "Differs from plan"'
+printf '\n## Differs from plan\nNone\n' >>"$GD/reports/point-1-build.md"
+check "a build report with its differences passes" '[ "$("$GS" check-report "$GD/reports/point-1-build.md" 2>/dev/null)" = ok ]'
+jq '.done="https://example.test/done"' "$GD/group.json" >"$GD/g.tmp" && mv "$GD/g.tmp" "$GD/group.json"
+printf '<section id="point-2"></section>\n' >"$GD/done.html"
+check "checked refuses a point with no Things done entry" 'says "$GS" checked tdemo 1 | grep -q "no entry for point 1"'
+printf '<section id="point-1"></section>\n' >>"$GD/done.html"
+check "checked passes once the entry is there" '[ "$("$GS" checked tdemo 1)" = ok ]'
+check "the board's Overview gets the Plan and Things done links" 'w="$("$GS" workspace tdemo)"; [ "$(jq -r .plan <<<"$w")" = https://example.test/plan ] && [ "$(jq -r .done <<<"$w")" = https://example.test/done ]'
+check "the builder may write plans; the coordinator the Plan and Things done pages" 'grep -q "points/\*-plan.md" "$T/hc.args.tdemo-builder" && grep -q "done.html" "$T/hc.args.tdemo-coordinator" && grep -q "plan.html" "$T/hc.args.tdemo-coordinator"'
+# Global vault: one token for every group (a throwaway gpg home and vault; no passphrase in the test).
+mkdir -m 700 "$T/gpg"; export GNUPGHOME="$T/gpg" VAULT_DIR="$T/vault" VAULT_GPG_OPTS="--batch --pinentry-mode loopback --passphrase-file /dev/null"
+tok="eyJhbGciOiJIUzI1NiJ9.$(printf '{"expires":%s,"company_id":1}' "$(( ($(date +%s) + 86400) * 1000 ))" | base64 -w0 | tr '+/' '-_' | tr -d '=').sig"
+o="$(printf '%s\n' "$tok" | VAULT_ENV=staging "$CG" env-add -g ACCESS_TOKEN 2>&1)"
+check "env-add -g saves once in the global vault, without a task" 'grep -q "saved staging-c1-ACCESS_TOKEN" <<<"$o" && ! grep -q "$tok" <<<"$o"'
+check "env-list -g lists it without the value" 'o2="$("$CG" env-list -g)"; grep -q "staging-c1-ACCESS_TOKEN" <<<"$o2" && ! grep -q "$tok" <<<"$o2"'
+o="$("$CG" env-pull tdemo staging-c1-ACCESS_TOKEN 2>&1)"
+check "env-pull copies it into both task folders and remembers it" 'grep -q "tdemo: ACCESS_TOKEN" <<<"$o" && grep -q "tdemo-test: ACCESS_TOKEN" <<<"$o" && ( . "$T/root/worktree/tdemo-test/credentials/tokens.env"; [ "$ACCESS_TOKEN" = "$tok" ] ) && jq -e ".vault_pulled[\"staging-c1-ACCESS_TOKEN\"]" "$GD/group.json" >/dev/null'
+printf '%s\n' "$tok" | VAULT_ENV=local "$CG" env-add -g ACCESS_TOKEN >/dev/null 2>&1
+o="$(type_in "'$CG' attach tdemo coordinator" n)"
+check "attach offers a vault value the group has not got, once" 'grep -q "global vault has values tdemo has not got yet" <<<"$o" && grep -q "local-c1-ACCESS_TOKEN" <<<"$o" && ! grep -q "  staging-c1" <<<"$o"'
+o="$(type_in "'$CG' attach tdemo coordinator" n)"
+check "after a no, it is not offered again until the value changes" '! grep -q "global vault has values" <<<"$o"'
+gpgconf --kill gpg-agent 2>/dev/null
+# Notes: the only way up to the user; the conversation session's hook shows the new ones with each user message.
+N1=$'**Job links in reminder emails: tested**\n**What happened:**\n- The fix is tested: 4 of 4 cases pass.\n**Nothing needed**'
+NQ=$'**Job links in reminder emails: the button needs a colour**\n**What happened:**\n- The job link button has no colour yet.\n**What I need from you:**\n| Question | Why I ask | Answer changes | Default |\n|---|---|---|---|\n| Which colour should the button be? | It is a product choice. | The button style. | Blue. |'
+NA=$'**Job links in reminder emails: ready to commit**\n**What happened:**\n- The fix is ready and tested.\n**What I need from you:**\n| Action | Why I ask |\n|---|---|\n| Commit the job links fix on branch tdemo. | A commit needs your yes. |'
+check "a question note without why, what the answer changes or a default is refused, naming each" 'o="$(says "$GS" note tdemo coordinator question "${NQ/Why I ask | /}")"; grep -q "needs a .Why I ask. column" <<<"$o" && o="$(says "$GS" note tdemo coordinator question "${NQ/ Default |/}")" && grep -q "needs a .Default. column" <<<"$o" && [ ! -f "$GD/inbox.jsonl" ]'
+check "an approve note without its action is refused, and so is an unknown kind or sender" 'says "$GS" note tdemo coordinator approve "${NA/Action | /}" | grep -q "Action" && says "$GS" note tdemo builder shout "x" | grep -q "kind must be" && says "$GS" note tdemo conversation info "x" | grep -q "must be coordinator, builder or tester" && [ ! -f "$GD/inbox.jsonl" ]'
+check "gate: a note over 100 words is refused with its count" 'says "$GS" note tdemo coordinator info "$N1 $(printf "word %.0s" $(seq 100))" | grep -q "It is 1[0-9][0-9] words; the limit is 100" && [ ! -f "$GD/inbox.jsonl" ]'
+T30="$(printf '| ✅ passed | b |\n%.0s' $(seq 25))"$'\n'
+check "gate: words are counted, not table marks: a 90-word note with a 25-row table passes" '[ "$("$GS" note tdemo coordinator info "${N1/\*\*Nothing needed\*\*/| Case | Result |
+|---|---|
+$T30**Nothing needed**}")" = ok ] && : >"$GD/inbox.jsonl" && rm "$GD/inbox.jsonl"'
+check "gate: more than 3 bullets, or a status icon with no word, is refused" 'says "$GS" note tdemo coordinator info "${N1/- The fix/- a
+- b
+- c
+- The fix}" | grep -q "More than 3 bullets" && says "$GS" note tdemo coordinator info "${N1/\*\*Nothing needed\*\*/| Case | Result |
+|---|---|
+| a | ✅ |
+**Nothing needed**}" | grep -q "icon plus a word" && [ ! -f "$GD/inbox.jsonl" ]'
+check "gate: a note without the form is refused, listing every missing part at once" 'o="$(says "$GS" note tdemo coordinator info "Done, see above.")"; grep -q "first line must be bold" <<<"$(says "$GS" note tdemo coordinator info "Done.")" && grep -q "first line must be bold" <<<"$(says "$GS" note tdemo coordinator info "${N1/\*\*Job links in reminder emails: tested\*\*/Job links in reminder emails}")" && grep -q "may not have seen" <<<"$o" && grep -q "What happened:" <<<"$o" && grep -q "Nothing needed" <<<"$o" && [ ! -f "$GD/inbox.jsonl" ]'
+check "gate: an unexplained issue key or label is refused; one explained in place passes" 'o="$(says "$GS" note tdemo coordinator info "${N1/4 of 4 cases pass/the TRX flow and ABC-12 pass}")"; grep -q "Unexplained terms: .*ABC-12" <<<"$o" && grep -q TRX <<<"$o" && [ ! -f "$GD/inbox.jsonl" ] && [ "$("$GS" note tdemo coordinator info "${N1/4 of 4 cases pass/ABC-12 (the login timeout bug) passes too}")" = ok ] && : >"$GD/inbox.jsonl" && rm "$GD/inbox.jsonl"'
+echo '{"unknown_terms": ["work list"], "stands_alone": false, "missing": "which task the result is about"}' >"$T/check.out"
+export CLAUDE_GROUP_CHECK_MODE=refuse  # the small model's reading as a gate; the default (advise) is tested further down
+check "model check: unknown terms and missing context are refused, named; the model runs as haiku with no tools" 'o="$(says "$GS" note tdemo coordinator info "$N1")"; grep -q "would not know: work list" <<<"$o" && grep -q "Missing: which task the result is about" <<<"$o" && [ ! -f "$GD/inbox.jsonl" ] && grep -qx haiku "$T/check.args" && grep -A1 -x -- "--tools" "$T/check.args" | sed -n 2p | grep -qx "" && grep -q "only this note" "$T/check.args"'
+rm "$T/check.out"; echo 3 >"$T/check.sleep"
+check "model check: a slow or failed check lets the note through and logs it as not checked" '[ "$(CLAUDE_GROUP_CHECK_TIMEOUT=1 "$GS" note tdemo coordinator info "$N1")" = ok ] && grep -q "not checked" "$GD/notes/model-check.log" && : >"$GD/inbox.jsonl" && rm "$GD/inbox.jsonl"'
+rm "$T/check.sleep"; unset CLAUDE_GROUP_CHECK_MODE
+check "model check: it is skipped when the fixed checks already refuse (no spend on a refused note)" 'rm -f "$T/check.args"; says "$GS" note tdemo coordinator info "Done." >/dev/null; [ ! -f "$T/check.args" ]'
+check "gate: three bullets of one shape (X: Y) are refused with a table asked for" 'says "$GS" note tdemo coordinator info "${N1/- The fix is tested: 4 of 4 cases pass./- Email: fixed
+- Text: fixed
+- Push: fixed}" | grep -q "Put them in a small table" && [ ! -f "$GD/inbox.jsonl" ]'
+check "title: one plain task name is saved for the talk app; a long one is refused" '[ "$("$GS" title tdemo "Job links in reminder emails")" = ok ] && [ "$(jq -r .task_title "$GD/group.json")" = "Job links in reminder emails" ] && says "$GS" title tdemo "$(printf "word %.0s" $(seq 11))" | grep -q "10 words"'
+check "gate: an info note asking a question must use the question form" 'says "$GS" note tdemo coordinator info "${N1/pass./pass. Shall I merge?}" | grep -q "under .What I need from you:"'
+check "gate: every refusal is logged for the coordinator's record, with its problems" '[ "$(wc -l <"$GD/notes/refused.jsonl")" -ge 7 ] && jq -e "select(.problems | length > 1)" "$GD/notes/refused.jsonl" >/dev/null'
+check "good notes of each kind are accepted and saved as one line each" '[ "$("$GS" note tdemo tester info "$N1" reports/point-1-build.md)" = ok ] && [ "$("$GS" note tdemo coordinator question "$NQ")" = ok ] && [ "$("$GS" note tdemo coordinator approve "$NA")" = ok ] && [ "$(jq -s -c "map(.kind)" "$GD/inbox.jsonl")" = "[\"info\",\"question\",\"approve\"]" ] && [ "$(jq -s -r ".[0] | .from, .report" "$GD/inbox.jsonl" | paste -sd,)" = "tester,$GD/reports/point-1-build.md" ]'
+check "a note naming a report that does not exist is refused" 'says "$GS" note tdemo tester info "$N1" reports/nothing.md | grep -q "not found"'
+o="$("$GS" inbox-new tdemo)"
+check "inbox-new prints the three unseen notes, readably" '[ "$(grep -c "^- " <<<"$o")" = 3 ] && grep -q "^- Decision needed, from the coordinator, " <<<"$o" && grep -q "Full report: $GD/reports/point-1-build.md" <<<"$o"'
+check "a second inbox-new prints nothing; a later note is printed alone" '[ -z "$("$GS" inbox-new tdemo)" ] && "$GS" note tdemo builder info "${N1/The fix is tested: 4 of 4 cases pass./The build is finished.}" >/dev/null && o2="$("$GS" inbox-new tdemo)" && [ "$(grep -c "^- " <<<"$o2")" = 1 ] && grep -q "build is finished" <<<"$o2" && [ -z "$("$GS" inbox-new tdemo)" ]'
+# The talk app: no AI. Lines typed go to the coordinator marked as the user's; notes print, each once, as they arrive.
+mkfifo "$T/talk.in"; ( "$GS" talk tdemo <"$T/talk.in" >"$T/talk.out" 2>&1 & echo $! >"$T/talk.pid"; wait ) & exec 9>"$T/talk.in"
+sleep 1; printf 'is this connected to ABC-9?\n\nyes, go ahead\n' >&9; sleep 1
+"$GS" note tdemo coordinator info "${N1/The fix is tested: 4 of 4 cases pass./ABC-9 (the text message bug) is not connected.}" >/dev/null; sleep 3; exec 9>&-; sleep 1
+check "talk: each typed line goes to the coordinator only, marked as the user's; empty lines are skipped" '[ "$(cut -f1 "$T/hc.sent" | sort -u)" = tdemo-coordinator ] && [ "$(cut -f2 "$T/hc.sent" | paste -sd"|")" = "[from the user] is this connected to ABC-9?|[from the user] yes, go ahead" ] && [ "$(grep -c "(sent to the coordinator)" "$T/talk.out")" = 2 ]'
+check "talk: earlier notes print on start, a new note prints within seconds, each exactly once" '[ "$(grep -c "^── " "$T/talk.out")" = 5 ] && [ "$(grep -c "ABC-9 (the text message bug) is not connected" "$T/talk.out")" = 1 ] && grep -q "^── Decision needed, from the coordinator, " "$T/talk.out" && grep -q "^What I need from you:" "$T/talk.out" && grep -q "Which colour" "$T/talk.out" && grep -q "Question .*Why I ask .*Answer changes .*Default" "$T/talk.out"'
+check "talk: notes print as markdown, with no raw marks left" '! grep -qE "\*\*|\|---|^- " "$T/talk.out" && grep -q "^ • The fix is tested" "$T/talk.out"'
+check "talk: refused notes never print" '! grep -q "Done, see above" "$T/talk.out" && ! grep -q "word word" "$T/talk.out"'
+check "inbox prints every note again" '[ "$("$GS" inbox tdemo --all | grep -c "^- ")" = 5 ]'
+# The agreed plan: the coordinator publishes versions through group.sh plan; only the talk app records the user's yes.
+PL=$'**What I understood:** Reminder emails should name the booked technician.\n**Main issue or side work:** Main issue.\n**Side effects:** Text reminders change too.\n**Rules:** Local edits only after your yes.\n| What changes | Why | Side effect |\n|---|---|---|\n| The shared reminder code | It picks the wrong technician | Texts change |'
+printf '%s\n' "${PL/\*\*Side effects:\*\* Text reminders change too./}" >"$GD/notes/plan-draft.md"
+check "plan: a plan without its parts is refused, naming each, and nothing is shown" 'o="$(says "$GS" plan tdemo notes/plan-draft.md)"; grep -q "Side effects:" <<<"$o" && [ ! -f "$GD/plan.md" ] && says "$GS" plan tdemo | grep -q "no plan yet"'
+printf '%s\n' "${PL/Main issue./ABC-77 is the main issue.}" >"$GD/notes/plan-draft.md"
+check "plan: the note gate's readability checks apply (an unexplained key is refused)" 'says "$GS" plan tdemo notes/plan-draft.md | grep -q "Unexplained terms: .*ABC-77" && [ ! -f "$GD/plan.md" ]'
+printf '%s\n' "$PL" >"$GD/notes/plan-draft.md"
+check "plan: each publish is a new version, kept, and waits for the user's yes" '"$GS" plan tdemo notes/plan-draft.md | grep -q "version 1" && "$GS" plan tdemo notes/plan-draft.md | grep -q "version 2" && [ "$(head -1 "$GD/plan.md")" = "version: 2" ] && [ -f "$GD/plans/1.md" ] && ! "$GS" plan tdemo >/dev/null && says "$GS" plan tdemo | grep -q "version 2 waits"'
+printf '{"version":1,"at":"2026-11-18T10:00:00Z","text":"yes"}\n' >"$GD/plan-approvals.jsonl"
+check "plan: a yes to an older version does not agree the current one" '! "$GS" plan tdemo >/dev/null'
+printf '{"version":2,"at":"2026-11-18T10:05:00Z","text":"go"}\n' >>"$GD/plan-approvals.jsonl"
+check "plan: a yes to the current version agrees it, with the time and the user's words" '"$GS" plan tdemo | grep -qx "version 2 agreed: 2026-11-18T10:05:00Z \"go\""'
+check "plan: a new version after the yes waits again" '"$GS" plan tdemo notes/plan-draft.md >/dev/null && ! "$GS" plan tdemo >/dev/null'
+# State speaks for itself: the script joins the team's words and the plan into a note by value, and asks for the plan's yes itself.
+last() { tail -1 "$GD/inbox.jsonl" | jq -r "$1"; }
+check "plan: publishing writes the question for the yes itself, from the plan's own table" '[ "$(last .by)" = script ] && [ "$(last .kind)" = question ] && last .text | grep -q "^| The shared reminder code | It picks the wrong technician | Texts change |$" && last .text | grep -q "Go with this plan?" && last .text | grep -q "^\*\*Job links in reminder emails: the plan changed and needs your yes again\*\*$"'
+NW=$'**Job links in reminder emails: where it stands**\n**What happened:**\n- The plan waits for your yes.\n- The tester is idle until there is something to test.\n**Nothing needed**'
+check "words: a note that says tester and plan gets their meaning under it; the plan by value (version, state, changes)" '[ "$("$GS" note tdemo coordinator info "$NW")" = ok ] && last .text | grep -q "^Words: plan = version 3, waiting for your yes; it changes: (1) The shared reminder code · tester = The session that tests code$"'
+printf '{"version":3,"at":"2026-11-18T10:09:00Z","text":"yes"}\n' >>"$GD/plan-approvals.jsonl"
+check "words: after the yes the same note says the plan is agreed, and when" '"$GS" note tdemo coordinator info "$NW" >/dev/null && last .text | grep -q "plan = version 3, agreed 18 Nov "'
+check "words: a word the note explains in brackets is left alone" '"$GS" note tdemo coordinator info "${NW/The tester is idle/The tester (the session that tests) is idle}" >/dev/null && ! last .text | grep -q "tester = "'
+export CLAUDE_GROUP_CHECK_MODE=refuse
+echo '{"unknown_terms": ["the board", "brief", "zephyr path"], "stands_alone": true, "missing": ""}' >"$T/check.out"
+NB=$'**Job links in reminder emails: written down**\n**What happened:**\n- The brief is written and the board shows it. The zephyr path is next.\n**Nothing needed**'
+check "words: what the cold reader flags and a table explains goes under the note; only the rest is refused, with the bracket form" 'o="$(says "$GS" note tdemo coordinator info "$NB")"; grep -q "would not know: zephyr path\. Say what each is in brackets right after its first use" <<<"$o" && ! grep -q "board" <<<"$o"'
+check "words: the bracket form is accepted on the next try, and the flagged team words are explained" '[ "$("$GS" note tdemo coordinator info "${NB/The zephyr path is next/The zephyr path (the new sign-in path) is next}")" = ok ] && last .text | grep -q "brief = The written instructions for the builder" && last .text | grep -q "board = The web page tracking one issue"'
+unset CLAUDE_GROUP_CHECK_MODE
+# The default: the note is delivered at once; the small model reads it afterwards and its findings are advice with the next note.
+echo 2 >"$T/check.sleep"; n0="$(wc -l <"$GD/inbox.jsonl")"; t0=$(date +%s%N)
+o="$("$GS" note tdemo coordinator info "$NB")"; ms=$(( ($(date +%s%N) - t0) / 1000000 ))
+check "advise (default): a note the cold reader would flag is delivered at once, before the reading ends" 'sed -n 1p <<<"$o" | grep -qx ok && [ "$ms" -lt 1800 ] && [ "$(wc -l <"$GD/inbox.jsonl")" = $((n0 + 1)) ] && last .text | grep -q "zephyr path"'
+check "advise: a one-word team noun led by a determiner is explained without any model (the brief, the board)" 'last .text | grep -q "brief = The written instructions for the builder" && last .text | grep -q "board = The web page tracking one issue" && ! "$GS" note tdemo coordinator info "${NB/The brief is written and the board shows it./In brief, all is written.}" >/dev/null || ! last .text | grep -q "brief = "'
+sleep 3; rm "$T/check.sleep"
+check "advise: what the reader found comes back with the writer's next note, once, and nothing is refused" 'o="$("$GS" note tdemo coordinator info "$N1")"; sed -n 1p <<<"$o" | grep -qx ok && grep -q "do not send it again" <<<"$o" && grep -q "would not know: zephyr path" <<<"$o"; sleep 1; rm -f "$GD/notes/advice-coordinator.txt"; [ "$("$GS" note tdemo coordinator info "$N1")" = ok ]'
+rm "$T/check.out"; sleep 1; rm -f "$GD/notes/advice-coordinator.txt"
+# Where things stand: the coordinator gives one line; every other line comes from a record.
+check "status: the note is built from the records: the plan by value and agreed, each session with its meaning, each server checked now" '[ "$("$GS" note tdemo coordinator status "the fix is being built")" = ok ] && [ "$(last .by)" = script ] && last .text | grep -q "^\*\*Job links in reminder emails: the fix is being built\*\*$" && last .text | grep -q "^| The plan | ✅ agreed 18 Nov .*(1) The shared reminder code |$" && last .text | grep -q "^| The builder (the session that writes code) | idle |$" && last .text | grep -q "^| The tester (the session that tests code) | idle |$" && last .text | grep -q "copy of the web app | not running |$" && last .text | grep -q "^\*\*Nothing needed\*\*$"'
+check "status: more than one line or 15 words is refused; only the coordinator writes one" 'says "$GS" note tdemo coordinator status "$(printf "w %.0s" $(seq 16))" | grep -q "one line of 15 words" && says "$GS" note tdemo tester status "x" | grep -q "the coordinator.s"'
+printf '{"at":"2026-11-18T10:10:00Z","text":"is the tester idle?"}\n' >"$GD/talk-sent.jsonl"
+check "re:N: a note that answers the user's message N carries their own words; the cold reader sees them and the task above the note" '[ "$(CLAUDE_GROUP_CHECK_MODE=refuse "$GS" note tdemo coordinator info "$NW" re:1)" = ok ] && [ "$(last .asked)" = "is the tester idle?" ] && [ "$(last .re)" = 1 ] && grep -q "^Task: Job links in reminder emails$" "$T/check.args" && grep -q "^You asked: \"is the tester idle?\"$" "$T/check.args" && "$GS" inbox tdemo | tail -8 | grep -q "You asked: \"is the tester idle?\""'
+check "re:N: a number no user message has is refused; a report file still works beside it" 'says "$GS" note tdemo coordinator info "$NW" re:9 | grep -q "no user message 9" && [ "$(CLAUDE_GROUP_CHECK_MODE=refuse "$GS" note tdemo coordinator info "$NW" reports/point-1-build.md re:1)" = ok ] && [ "$(last .report)" = "$GD/reports/point-1-build.md" ] && [ "$(last .re)" = 1 ]'
+rm "$GD/talk-sent.jsonl"
+NL="${NQ/The job link button has no colour yet./The job link button has no colour yet. $(printf 'word %.0s' $(seq 61))}"
+check "gate: the limit counts the writer's words, not the form's fixed labels (a question 9 over by the old count passes)" '[ "$(sed -E "s/\*\*//g; s/\|/ /g; s/(^|[[:space:]])[-:]{3,}([[:space:]]|$)/ /g; s/^- //" <<<"$NL" | wc -w)" -gt 100 ] && [ "$("$GS" note tdemo coordinator question "$NL")" = ok ]'
+V="$HOME/.local/share/claude-group/venv/bin/python"; PY_T="${CLAUDE_GROUP_PYTHON:-$( [ -x "$V" ] && echo "$V" || echo python3)}"  # what group.sh talk runs
+check "talk app (Textual, headless): starts with no plan, shows plan and notes, records yes ($PY_T)" '"$PY_T" "$HERE/test_talk.py" >"$T/talk-app.log" 2>&1 || { grep -v "^✅" "$T/talk-app.log"; exit 1; }'
+
+# pla-2216 root causes, with a two-service application (nothing frontend-specific).
+free() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
+mkdir -p "$T/duo/b" "$T/duo/t" "$T/spaces/duo-1"
+PB="$(free)"; PT="$(free)"; echo "$PB" >"$T/duo/b/port"; echo "$PT" >"$T/duo/t/port"
+cat >"$T/apps/duo.conf" <<'EOF'
+ROOT_DIR=/nonexistent
+START='p=$(cat {folder}/port); python3 -m http.server "$p" --bind 127.0.0.1 >/dev/null 2>&1 & echo $! >{folder}/api.pid; for i in $(seq 50); do curl -s -o /dev/null -m 1 "http://127.0.0.1:$p" && break; sleep 0.1; done'
+STOP='kill "$(cat {folder}/api.pid)" 2>/dev/null; true'
+STATUS='curl -s -o /dev/null -m 1 "http://127.0.0.1:$(cat {folder}/port)" && echo api up || echo api down'
+URLS='p=$(cat {folder}/port); echo "api http://127.0.0.1:$p"; echo "worker http://127.0.0.1:$((p + 1))"'
+EOF
+jq -n --arg b "$T/duo/b" --arg t "$T/duo/t" --arg c "$T/apps/duo.conf" '{app_conf: $c, cwd: {builder: $b, tester: $t, coordinator: $b}, sessions: {}}' >"$T/spaces/duo-1/group.json"
+SV="$T/spaces/duo-1/services.json"
+( . "$HERE/app.sh"; app_load "$T/apps/duo.conf" && app_do start "$T/duo/b" ) >/dev/null
+trap 'kill "$(cat "$T/duo/b/api.pid" 2>/dev/null)" 2>/dev/null; rm -rf "$T"' EXIT
+"$GS" servers duo-1 tester status >/dev/null
+check "1 one record: every servers start or status writes role, service, port and process id for each service the application defines" '[ "$(jq -c "[.[] | [.role, .service, .port]]" "$SV")" = "[[\"builder\",\"api\",$PB],[\"builder\",\"worker\",$((PB + 1))],[\"tester\",\"api\",$PT],[\"tester\",\"worker\",$((PT + 1))]]" ] && [ "$(jq ".[0].pid" "$SV")" = "$(cat "$T/duo/b/api.pid")" ] && [ "$(jq ".[1].pid" "$SV")" = null ]'
+check "1 the record has both copies: the tester never shows the builder's port" '[ "$(jq -r "[.[] | select(.role == \"tester\") | .port] | map(tostring) | join(\",\")" "$SV")" = "$PT,$((PT + 1))" ]'
+check "2 every role's prompt carries the one definition of what needs a yes" '[ "$(grep -l "^## What needs the user.s yes" "$GD/prompts/"{coordinator,builder,tester}.md 2>/dev/null | wc -l)" = 3 ] || [ "$(grep -l "Starting, stopping or restarting your own local servers" "$HERE/../roles/approvals.md" | wc -l)" = 1 ]'
+RP="$(sed 's/A commit, a push or a post each needs its own yes./Start the local servers only after your yes./' "$T/plan-ok.md" 2>/dev/null)"
+check "2 the plan gate refuses a plan that holds starting servers or local tests behind a yes" 'printf "%s\n" "**What I understood:** x" "**Main issue or side work:** Main issue." "**Side effects:** None." "**Rules:** Run the tests only after your approval." "| What changes | Why | Side effect |" "|---|---|---|" "| a | b | c |" >"$T/p-bad.md"; says "$GS" plan tdemo "$T/p-bad.md" | grep -q "routine action behind a yes" && sed -i "s/Run the tests only after your approval./Local edits only after your yes./" "$T/p-bad.md" && ! says "$GS" plan tdemo "$T/p-bad.md" | grep -q "routine action"'
+check "3 builder and tester forward each finished reply to the coordinator; the coordinator has no such hook" 'perm builder | jq -e ".hooks.Stop[0].hooks[0].command | endswith(\"forward-reply.sh tdemo builder\")" >/dev/null && perm tester | jq -e ".hooks.Stop[0].hooks[0].command | endswith(\"forward-reply.sh tdemo tester\")" >/dev/null && perm coordinator | jq -e ".hooks.Stop == null" >/dev/null'
+printf '%s\n' '{"type":"user","message":{"content":"x"}}' "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"UP at localhost:$PT.\\n$(printf 'long %.0s' $(seq 300))\"}]}}" >"$T/transcript.jsonl"
+: >"$HC_STATE.sent"
+jq -nc --arg t "$T/transcript.jsonl" '{transcript_path: $t, stop_hook_active: false}' | "$HERE/forward-reply.sh" tdemo tester
+jq -nc --arg t "$T/transcript.jsonl" '{transcript_path: $t, stop_hook_active: true}' | "$HERE/forward-reply.sh" tdemo tester
+check "3 the hook sends the reply, trimmed, to the coordinator only, once (not again inside its own stop)" '[ "$(wc -l <"$HC_STATE.sent")" = 1 ] && [ "$(cut -f1 "$HC_STATE.sent")" = tdemo-coordinator ] && grep -q "\[from the tester, end of its turn\] UP at localhost:$PT. long" "$HC_STATE.sent" && [ "$(cut -f2 "$HC_STATE.sent" | wc -c)" -lt 800 ]'
+NU=$'**Reminder emails: the test copy is ready**\n**What happened:**\n- The api is up at http://127.0.0.1:PORT for testing.\n**Nothing needed**'
+check "4 a note that says a service is up must name its address; an address that answers passes" 'says "$GS" note tdemo tester info "${NU/ at http:\/\/127.0.0.1:PORT/}" | grep -q "names no address" && [ "$("$GS" note tdemo tester info "${NU/PORT/$PB}")" = ok ]'
+check "4 a claimed address that does not answer is refused" 'says "$GS" note tdemo tester info "${NU/PORT/$((PB + 1))}" | grep -q "does not answer"'
+check "5 server commands are pre-allowed for builder and tester: servers commands and the application's own START, STOP, STATUS" 'for r in builder tester; do a="$(perm $r | jq -c .permissions.allow)"; grep -qF "group.sh servers*" <<<"$a" && grep -qF "claude-group servers*" <<<"$a" && grep -qF "Bash(echo started >*)" <<<"$a" && grep -qF "Bash(echo stopped*)" <<<"$a" || exit 1; done'
+check "5 the deny rules stay: no commits, pushes or sends to the user's terminal" 'for r in builder tester; do d="$(perm $r | jq -c .permissions.deny)"; grep -qF "git push" <<<"$d" && grep -qF "tdemo-conversation" <<<"$d" || exit 1; done'
+( . "$HERE/app.sh"; app_load "$T/apps/duo.conf" && app_do stop "$T/duo/b" ) >/dev/null
+check "1 a stop updates the record: the services stay listed, with no process" '[ "$(jq "[.[] | select(.role == \"builder\") | .pid] | unique" -c "$SV")" = "[null]" ] && [ "$(jq length "$SV")" = 4 ]'
+# Resume: a session with history is resumed with no model or effort; an env variable changes a new session's model.
+sid="$(jq -r .sessions.builder "$GD/group.json")"; mkdir -p "$T/projects/p"; : >"$T/projects/p/$sid.jsonl"
+"$GS" restart tdemo builder >/dev/null
+check "a resumed session keeps its history and gets no model or effort" 'grep -q -- "--resume $sid " "$T/hc.args.tdemo-builder" && ! grep -qE -- "--model|--effort|--session-id" "$T/hc.args.tdemo-builder"'
+CLAUDE_GROUP_MODEL_TESTER=haiku CLAUDE_GROUP_EFFORT_TESTER=high "$GS" restart tdemo tester >/dev/null
+check "CLAUDE_GROUP_MODEL_<ROLE> and CLAUDE_GROUP_EFFORT_<ROLE> change a new session" 'grep -q -- "--model haiku --effort high " "$T/hc.args.tdemo-tester"'
+check "attach without a role opens the conversation session" '[ "$("$CG" attach tdemo </dev/null)" = "attached tdemo-conversation" ]'
+# A group made before the conversation session existed: no entry in group.json, no such terminal.
+jq 'del(.sessions.conversation, .cwd.conversation)' "$GD/group.json" >"$GD/g.tmp" && mv "$GD/g.tmp" "$GD/group.json"; rm -f "$T/hc/tdemo-conversation"
+check "in an older group, attach without a role opens the coordinator" '[ "$("$CG" attach tdemo </dev/null)" = "attached tdemo-coordinator" ]'
+"$CG" resume tdemo >"$T/resume.log" 2>&1
+check "resume gives an older group a talk terminal, in the builder folder" '[ -n "$(jq -r ".sessions.conversation // empty" "$GD/group.json")" ] && [ "$(jq -r .cwd.conversation "$GD/group.json")" = "$T/root/worktree/tdemo" ] && [ -f "$T/hc/tdemo-conversation" ] && grep -q "group.sh talk tdemo" "$T/hc.args.tdemo-conversation"'
+jq 'del(.plan, .done)' "$GD/group.json" >"$GD/g.tmp" && mv "$GD/g.tmp" "$GD/group.json"  # example links: rm must not try to delete them
+printf 'y\ny\n' | script -qec "'$CG' rm tdemo" /dev/null >"$T/rm.log" 2>&1
+check "rm runs STOP, removes worktrees, branches, folders and sessions" 'grep -qx "stopped tdemo" "$T/stops.log" && grep -qx "stopped tdemo-test" "$T/stops.log" && grep -q "removed worktree" "$T/rm.log" && [ ! -d "$T/root/worktree/tdemo" ] && [ ! -d "$T/root/worktree/tdemo-test" ] && [ -z "$(git -C "$T/root/api" branch --list tdemo)" ] && ! ls "$T/hc" | grep -q "^tdemo-"'
+check "rm deleted the group folder after the yes" '[ ! -d "$T/spaces/tdemo" ]'
+
+# The solo group (group.sh solo): one session, role card solo, in the given folder; no worktrees, no Linear.
+W="$T/work/My Repo"; mkdir -p "$W"; A1="$T/hc.args.ai-plier-my-repo-1"; GA="$T/spaces/ai-plier-my-repo-1"
+"$GS" solo ai-plier-my-repo-1 "$W" >/dev/null
+check "the solo group: role card solo (plus coding discipline), one role, the folder for every copy" '[ "$(jq -c "[.card, .roles]" "$GA/group.json")" = "[\"solo\",[\"coordinator\"]]" ] && [ "$(jq -r .cwd.builder "$GA/group.json")" = "$W" ] && head -1 "$GA/prompts/coordinator.md" | grep -q "solo" && grep -q "What needs the user" "$GA/prompts/coordinator.md"'
+check "the solo session may edit its folder; a coordinator in a full group may not" 'grep -qF "Edit(/$W/**)" "$A1-coordinator" && [ -f "$T/hc.args.tdemo-coordinator" ] && ! grep -qF "Edit(/$T/root/worktree/tdemo/**)" "$T/hc.args.tdemo-coordinator"'
+check "every session reaches its group folder through its settings, never --add-dir (a trust prompt)" '! grep -q -- "--add-dir" "$A1-coordinator" "$T/hc.args.tdemo-coordinator" && grep -qF "\"additionalDirectories\":[\"$GA\"]" "$A1-coordinator"'
+check "the solo session's first message names its working folder" 'grep -q "Working folder: $W" "$A1-coordinator"'
+# ai_sloth: coordinator, builder and tester in ONE folder the user set up (group.sh team); no worktree made or copied.
+SL="${AI_SLOTH_BIN:-$HOME/.local/bin/ai_sloth}"; export AI_SLOTH_NO_WINDOW=1
+WS="$T/work/pla-2154-fix"; WS2="$T/work/second"; mkdir -p "$WS/api" "$WS2"; SG="$T/spaces/sloth-pla-2154-fix"
+( cd "$WS" && "$SL" start >"$T/sl1.log" )
+check "ai_sloth start: three sessions in the folder you are in, named after it, no talk terminal" 'grep -q "started pla-2154-fix in $WS: coordinator builder tester" "$T/sl1.log" && for r in coordinator builder tester; do [ "$(cat "$T/hc/sloth-pla-2154-fix-$r")" = "$WS" ] || exit 1; done; [ ! -e "$T/hc/sloth-pla-2154-fix-conversation" ]'
+check "ai_sloth: one shared folder (the tester has no copy) and nothing made beside it" '[ "$(jq -c "[.front, .roles, (.cwd.builder == .cwd.tester)]" "$SG/group.json")" = "[\"ai_sloth\",[\"coordinator\",\"builder\",\"tester\"],true]" ] && [ "$(ls "$T/work/pla-2154-fix")" = api ] && [ ! -e "$T/work/pla-2154-fix-test" ]'
+check "ai_sloth sessions are told how to use the task's encrypted secrets, not claude-group's token folders" 'grep -qF "source $SG/secrets.sh" "$SG/prompts/builder.md" && grep -q "ai_sloth secrets pla-2154-fix" "$SG/prompts/tester.md" && ! grep -q "claude-group env-pull" "$SG/prompts/builder.md" && grep -q "ai_sloth start \[id\] \[folder\]" "$SG/prompts/coordinator.md" && [ -L "$SG/secrets.sh" ] && grep -q "credentials" "$SG/secrets.sh"'
+check "group.sh snapshot copies nothing when builder and tester share the folder" '"$HERE/group.sh" snapshot sloth-pla-2154-fix | grep -q "nothing to copy"'
+n1="$(ls "$T/hc" | grep -c '^sloth-')"; ( cd "$WS" && "$SL" . >"$T/sl2.log" ); "$SL" "$WS" >"$T/sl3.log"
+check "ai_sloth . and ai_sloth <folder> open the task already running there; nothing is started twice" 'grep -q "opening pla-2154-fix, already running in $WS" "$T/sl2.log" && grep -q "opening pla-2154-fix" "$T/sl3.log" && [ "$(ls "$T/hc" | grep -c "^sloth-")" = "$n1" ]'
+"$SL" start pla-9 "$WS2" >"$T/sl4.log"
+check "ai_sloth start <id> <folder>: any id names the task" 'grep -q "started pla-9 in $WS2" "$T/sl4.log" && [ "$(cat "$T/hc/sloth-pla-9-tester")" = "$WS2" ]'
+check "ai_sloth refuses an id already used for another folder, an id of more than 60 characters, and a mistyped command; none starts anything" '! "$SL" start pla-9 "$WS" 2>"$T/sl5.log" && grep -q "already a task, for the folder $WS2" "$T/sl5.log" && ! "$SL" start an-id-that-is-far-too-long-to-be-anybodys-idea-of-a-short-name-x "$WS2" 2>/dev/null && ! "$SL" staus 2>"$T/sl6.log" && grep -q "unknown command" "$T/sl6.log" && [ "$(ls "$T/spaces" | grep -c "^sloth-")" = 2 ]'
+mkdir -p "$T/work/long"; "$SL" start a-long-id-for-one-task "$T/work/long" >"$T/sl-long.log" 2>&1 || true; LG="$(ls -d "$T/spaces"/sloth-a-long-id-* 2>/dev/null | head -1)"
+check "a long id works: the task keeps the id you chose, is found by it, and only its inside name is shortened" '[ -n "$LG" ] && n="$(basename "$LG")" && [ "${#n}" -le 20 ] && [ "$(jq -r .name "$LG/group.json")" = a-long-id-for-one-task ] && grep -q "started a-long-id-for-one-task in" "$T/sl-long.log" && st="$("$SL" status a-long-id-for-one-task)" && grep -q "Task *a-long-id-for-one-task" <<<"$st" && grep -q "Folder *$T/work/long" <<<"$st" && grep -q "^a-long-id-for-one-task " <<<"$("$SL" ls)"'
+[ -z "$LG" ] || { "$SL" stop a-long-id-for-one-task >/dev/null 2>&1 || true; rm -rf -- "$LG"; }
+check "ai_sloth ls and status show each session and the folder" 'l="$("$SL" ls)"; grep -q "^pla-2154-fix  *idle  *idle  *idle  *$WS" <<<"$l" && grep -q "^pla-9 " <<<"$l" && ( cd "$WS2" && "$SL" status ) | grep -q "^tester  *idle  *[0-9a-f-]\{36\}"'
+( cd "$WS" && "$SL" stop >/dev/null )
+check "ai_sloth stop (no id: the task of this folder) stops its three sessions and only those" '! ls "$T/hc" | grep -q "^sloth-pla-2154-fix-" && [ -f "$T/hc/sloth-pla-9-builder" ] && l="$("$SL" ls)" && grep -q "^pla-2154-fix  *stopped  *stopped  *stopped" <<<"$l"'
+"$SL" start "$WS" >"$T/sl7.log"
+check "ai_sloth start on a stopped task resumes its sessions with their own session ids" 'grep -q "resumed pla-2154-fix" "$T/sl7.log" && for r in coordinator builder tester; do grep -q "$(jq -r ".sessions.$r" "$SG/group.json")" "$T/hc.args.sloth-pla-2154-fix-$r" || exit 1; done'
+# Approval cards (ai_sloth tasks only): the user's yes is a card answered in the window, and a guard refuses what
+# no approved card covers. `answer` writes what the window writes on the user's click.
+SI=sloth-pla-2154-fix; G9="$T/spaces/sloth-pla-9"; rm -f "$T/check.out" "$T/check.sleep"
+gate() { python3 "$HERE/cards.py" gate "${2:-$SG}" "${3:-$SI}" "$HERE/group.sh" <<<"$1" | jq -r '.hookSpecificOutput.permissionDecisionReason // empty'; }  # the refusal, or nothing
+sh_call() { jq -nc --arg c "$1" '{tool_name: "Bash", tool_input: {command: $c}}'; }
+answer() { jq -c --arg ch "$2" '{id, version, hash, kind, choice: $ch, text: "", at: "2026-11-19T00:00:00Z", by: "window"}' "$1" >>"$(dirname "$(dirname "$1")")/card-answers.jsonl"; }
+card_id() { grep -o 'card c[0-9]* version' <<<"$1" | head -1 | cut -d' ' -f2; }
+check "cards: an ai_sloth session starts with the guard, may not commit by hand, and is told how cards work; a claude-group session has none of it" 'a="$T/hc.args.$SI-coordinator"; grep -q "cards.py gate $SG $SI" "$a" && grep -q "Bash(git commit\*)" <<<"$(grep -o "\"deny\":\[[^]]*\]" "$a")" && grep -q "^## Approval cards" "$SG/prompts/coordinator.md" && ! grep -q "cards.py gate" "$T/hc.args.tdemo-coordinator" && ! grep -q "Approval cards" "$T/spaces/tdemo/prompts/coordinator.md"'
+check "tokens: an ai_sloth coordinator keeps the board tools but not page comments, and is told: one page, the progress board; a claude-group coordinator keeps all three tools" 'a="$T/hc.args.$SI-coordinator"; al="$(grep -o "\"allow\":\[[^]]*\]" "$a")"; [ "$(jq -c "[.models.coordinator.model, .models.coordinator.effort]" "$SG/group.json")" = "[\"opus\",\"high\"]" ] && grep -q "\"ArtifactComments\"" <<<"$(grep -o "\"deny\":\[[^]]*\]" "$a")" && grep -q "\"Artifact\"" <<<"$al" && grep -q "\"ArtifactData\"" <<<"$al" && ! grep -q "\"ArtifactComments\"" <<<"$al" && grep -q "One web page only: the progress board" "$SG/prompts/coordinator.md" && grep -q "No Plan page, no Things done page and no Scratchpad" "$SG/prompts/coordinator.md" && grep -q "\"ArtifactComments\"" <<<"$(grep -o "\"allow\":\[[^]]*\]" "$T/hc.args.tdemo-coordinator")"'
+check "board: in an ai_sloth task the Linear comment with the board link is not posted by the script; the coordinator is told to use a card" '! "$GS" board-comment "$SI" 2>"$T/bc.err" && grep -q "needs the user.s Approve on a card" "$T/bc.err" && grep -q "one approval card of kind linear-comment" "$SG/prompts/coordinator.md"'
+mkdir -p "$T/projects/x"; : >"$T/projects/x/$(jq -r .sessions.tester "$SG/group.json").jsonl"
+CLAUDE_GROUP_PROJECTS="$T/projects" PROJECTS="$T/projects" CLAUDE_GROUP_MODEL_TESTER=haiku "$GS" restart "$SI" tester >/dev/null 2>&1 || true
+check "model switch: a restart with a chosen model passes it to a session that has history, and records it" 'a="$T/hc.args.$SI-tester"; if grep -q -- "--resume" "$a"; then grep -q -- "--model haiku" "$a" && [ "$(jq -r .models.tester.model "$SG/group.json")" = haiku ]; else echo "the test could not make a session with history"; exit 1; fi'
+rm -rf "$T/projects/x"
+check "tokens: in an ai_sloth task the Plan page and Things done checks ask for no page" '"$GS" plan-shown "$SI" 1 | grep -q "^ok" && "$GS" checked "$SI" 1 | grep -q "^ok"'
+mcp() { printf '%s\n' "$@" | SHARED_SPACE_ROOT="$T/spaces" python3 "$HERE/notepad_mcp.py" "$GS" "$SI" builder; }
+m1="$(mcp '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"write","arguments":{"title":"Build report","text":"# Build\nAll six cases pass."}}}')"
+pid9="$(sed -n 3p <<<"$m1" | jq -r '.result.content[0].text' | grep -o 'n[0-9]*$')"
+m2="$(mcp "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"edit\",\"arguments\":{\"id\":\"$pid9\",\"text\":\"# Build\\nSeven cases pass.\"}}}" '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"read","arguments":{}}}' '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"edit","arguments":{"id":"n999","text":"x"}}}')"
+check "notepad tools: a session gets them at start, with leave to use them; they list three tools, write an entry, change it and read it back; a wrong id is an error in words" 'a="$T/hc.args.$SI-builder"; grep -q -- "--mcp-config $SG/prompts/mcp-builder.json --permission-mode" "$a" && grep -q "\"mcp__notepad\"" <<<"$(grep -o "\"allow\":\[[^]]*\]" "$a")" && [ "$(jq -c ".mcpServers.notepad.args[1:]" "$SG/prompts/mcp-builder.json")" = "[\"$GS\",\"$SI\",\"builder\"]" ] && [ "$(sed -n 1p <<<"$m1" | jq -c "[.id, .result.protocolVersion, .result.serverInfo.name]")" = "[1,\"2025-06-18\",\"notepad\"]" ] && [ "$(sed -n 2p <<<"$m1" | jq -c "[.result.tools[].name]")" = "[\"read\",\"write\",\"edit\"]" ] && [ "$(wc -l <<<"$m1")" = 3 ] && [ "$(sed -n 1p <<<"$m2" | jq -r ".result.content[0].text")" = "changed $pid9 on the notepad" ] && sed -n 2p <<<"$m2" | jq -r ".result.content[0].text" | grep -q "Seven cases pass" && ! sed -n 2p <<<"$m2" | jq -r ".result.content[0].text" | grep -q "All six cases" && [ "$(sed -n 2p <<<"$m2" | jq -r ".result.content[0].text" | grep -c "^## Build report")" = 1 ] && [ "$(sed -n 3p <<<"$m2" | jq -c "[.result.isError, (.result.content[0].text | test(\"there is no entry\"))]")" = "[true,true]" ]'
+check "guard: a commit, a push, a pull request or a post from the shell is refused however it is written" 'for c in "git commit -m x" "git -C r commit -m x" "bash -c \"git push\"" "env A=1 git push origin main" "gh pr create --fill" "gh api -X POST repos/o/r/issues" "curl -d x https://slack.com/api/chat.postMessage"; do gate "$(sh_call "$c")" | grep -q . || { echo "not refused: $c"; exit 1; }; done'
+tool_call() { jq -nc --arg t "$1" --arg k "$2" --arg v "$3" '{tool_name: $t, tool_input: {($k): $v}}'; }
+check "guard: no session opens an environment file, by the shell or by a file tool; it may see that the file is there; code that says process.env and a file that only lists the names stay open" 'for c in "cat .env" "cat agent-builder/.env.local" "grep KEY prod.env" "head -3 backend/env.yml" "cp env.yaml /tmp/x" "git show HEAD:.env" "source .env && echo \$A" "ls .env && cat .env"; do gate "$(sh_call "$c")" | grep -q "Environment files are not opened" || { echo "not refused: $c"; exit 1; }; done; for c in "ls -la .env" "test -e agent-builder/.env.local" "[ -f env.yml ]" "stat prod.env" "cat .env.example" "node -e \"console.log(process.env.HOME)\"" "grep -rn process.env.NODE_ENV src" "cat environment.ts"; do [ -z "$(gate "$(sh_call "$c")")" ] || { echo "refused: $c"; exit 1; }; done; for t in "Read file_path /w/.env" "Read file_path /w/app/env.yml" "Grep path /w/prod.env" "Edit file_path /w/.env.local" "Write file_path /w/env.yaml"; do set -- $t; gate "$(tool_call "$1" "$2" "$3")" | grep -q "Environment files are not opened" || { echo "not refused: $t"; exit 1; }; done; [ -z "$(gate "$(tool_call Read file_path /w/.env.example)")" ] && [ -z "$(gate "$(tool_call Read file_path /w/src/env.ts)")" ] && a="$T/hc.args.$SI-builder" && grep -q "\"matcher\":\"Bash|Read|Grep|Edit" "$a" && grep -q "Environment files are closed to every session" "$SG/prompts/builder.md"'
+check "guard: ordinary commands run; only the exact do command may act" 'for c in "git status" "git diff --stat" "ls -la" "cat $SG/card-answers.jsonl" "$HERE/group.sh do $SI c3"; do [ -z "$(gate "$(sh_call "$c")")" ] || { echo "refused: $c"; exit 1; }; done; gate "$(sh_call "$HERE/group.sh do $SI c3 && git push")" | grep -q "card the user approved"'
+check "guard: a session cannot write the user's answers, by the shell or by a file tool" 'gate "$(sh_call "echo x >> $SG/card-answers.jsonl")" | grep -q "never writes them" && gate "$(jq -nc --arg f "$SG/card-used.jsonl" "{tool_name: \"Write\", tool_input: {file_path: \$f, content: \"x\"}}")" | grep -q "never writes them" && gate "$(jq -nc --arg f "$SG/cards/c1.v1.json" "{tool_name: \"Edit\", tool_input: {file_path: \$f}}")" | grep -q "never writes them" && [ -z "$(gate "$(jq -nc --arg f "$WS/api/x.js" "{tool_name: \"Write\", tool_input: {file_path: \$f}}")")" ]'
+check "permissions: every session of an ai_sloth task starts with rules that refuse reading or editing an environment file; a claude-group session has none of them" 'for r in coordinator builder tester; do d="$(grep -o "\"deny\":\[[^]]*\]" "$T/hc.args.$SI-$r")"; for p in "Read(\*\*/.env)" "Read(\*\*/.env.\*)" "Read(\*\*/\*.env)" "Read(\*\*/env.yml)" "Edit(\*\*/.env)" "Edit(\*\*/env.yaml)"; do grep -q "\"$p\"" <<<"$d" || { echo "$r lacks $p"; exit 1; }; done; done; ! grep -q "Read(\*\*/.env)" "$T/hc.args.tdemo-builder"'
+smith() { gate "$(jq -nc --arg m "$1" '{tool_name: "mcp__agent-smith__ask_agent_smith", tool_input: {message: $m}}')"; }
+check "guard: a question to Agent Smith about runs, updates or posts is not an order; an order is" 'for q in "What were the run start times of its 2 runs? Check the run-timezone logs." "Read only: find, read and explain; change nothing. Post nothing, edit nothing, start no run." "Find the trigger-timezone update log line and the run logs." "Explain why the create call failed. Do not post anything."; do [ -z "$(smith "$q")" ] || { echo "refused: $q"; exit 1; }; done; for q in "Post a comment on the issue saying it is fixed" "Find the issue and update the status to Done" "Please run the workflow for company 1" "Look at the logs. Then create an issue for it"; do smith "$q" | grep -q "find, read or explain" || { echo "not refused: $q"; exit 1; }; done'
+check "guard: Agent Smith may be asked to find and read, not to post or change" 'gate "{\"tool_name\": \"mcp__agent-smith__ask_agent_smith\", \"tool_input\": {\"message\": \"Post a comment on the issue saying it is fixed\"}}" | grep -q "find, read or explain" && [ -z "$(gate "{\"tool_name\": \"mcp__agent-smith__ask_agent_smith\", \"tool_input\": {\"message\": \"Where is the reminder email built?\"}}")" ]'
+check "gate: a note or an approve note that asks for a yes is refused, naming the card; go is refused; a claude-group note is judged as before" 'says "$GS" note $SI coordinator info "${N1/pass./pass. Say go and I will commit.}" | grep -q "approval card: group.sh card $SI" && says "$GS" note $SI coordinator info "${N1/pass./pass. Want me to commit it now.}" | grep -q "approval card" && says "$GS" note $SI coordinator approve "$N1" | grep -q "asked with a card" && says "$GS" go $SI 1 "go" | grep -q "approves the plan.s card" && ! says "$GS" note tdemo coordinator info "${N1/pass./pass. Say go and I will commit.}" | grep -q "approval card" && [ ! -f "$SG/inbox.jsonl" ]'
+printf '%s\n' "$PL" >"$SG/plan-draft.md"; o="$("$GS" plan $SI plan-draft.md 2>&1)"
+check "plan: in an ai_sloth task the plan comes with its approval card, not a question to type yes to" 'grep -q "with its approval card c1" <<<"$o" && [ "$(jq -r "[.kind, .exact.plan_version, .version] | @tsv" "$SG/cards/c1.v1.json")" = "$(printf "implement\t1\t1")" ] && jq -e "(.title | test(\"^Start work on plan version 1: [0-9]+ change\")) and (.exact.areas[0] | has(\"change\") and has(\"why\") and (has(\"repo\") | not))" "$SG/cards/c1.v1.json" >/dev/null && [ "$(tail -1 "$SG/inbox.jsonl" | jq -c "[.kind, .card, .version]")" = "[\"card\",\"c1\",1]" ] && ! grep -q "Go with this plan" "$SG/inbox.jsonl"'
+check "do: nothing runs before the user's Approve" 'says "$GS" do $SI c1 | grep -q "still waits for the user" && ! ls "$SG/points" 2>/dev/null | grep -q .'
+answer "$SG/cards/c1.v1.json" approve; o="$("$GS" do $SI c1 2>&1)"
+check "do: after Approve, building may start, once" 'grep -q "building may start: plan version 1" <<<"$o" && grep -q "Approved for local edits: .* card c1 version 1, plan version 1" "$SG/points/1.md" && says "$GS" do $SI c1 | grep -q "already acted on" && [ "$(grep -c "Approved for local edits" "$SG/points/1.md")" = 1 ]'
+"$GS" plan $SI plan-draft.md >/dev/null 2>&1; answer "$SG/cards/c2.v1.json" approve; "$GS" plan $SI plan-draft.md >/dev/null 2>&1
+check "do: an Approve given to a version that was replaced since does not count" '[ -f "$SG/cards/c2.v2.json" ] && [ "$(jq -r .exact.plan_version "$SG/cards/c2.v2.json")" = 3 ] && says "$GS" do $SI c2 | grep -q "still waits for the user" && "$GS" cards $SI | grep -q "^c2  *1  *implement  *approved" && "$GS" cards $SI | grep -q "^c2  *2  *implement  *waiting"'
+R="$WS/api"; git -C "$R" init -q 2>/dev/null; git -C "$R" config user.name t; git -C "$R" config user.email t@example.com; git -C "$R" config commit.gpgsign false
+echo one >"$R/a.txt"; git -C "$R" add a.txt; git -C "$R" commit -qm start; echo two >>"$R/a.txt"; git -C "$R" add a.txt
+jq -n --arg repo "$R" --arg tree "$(git -C "$R" write-tree)" --arg br "$(git -C "$R" rev-parse --abbrev-ref HEAD)" '{type: "approval", kind: "commit", title: "Commit 1 file to the task branch", why: "The reminder fix is built and tested", scope: "main issue", what_will_happen: ["Commit the file below", "Nothing is pushed: pushing has its own card"], what_else_changes: [], after_approve_you_will_be_asked: ["Push the commit"], exact: {repo: $repo, branch: $br, tree: $tree, files: [{path: "a.txt", add: 1, del: 0}], message: "Name the booked technician in reminders\n\nOne shared lookup for emails and texts."}}' >"$SG/commit.json"
+jq 'del(.what_will_happen)' "$SG/commit.json" >"$SG/bad1.json"; jq '.exact.files[0].add = 5' "$SG/commit.json" >"$SG/bad2.json"; jq '.note = "x"' "$SG/commit.json" >"$SG/bad3.json"; jq '.title = "Commit it, ok to commit now, say go"' "$SG/commit.json" >"$SG/bad4.json"
+check "card: one that does not say what will happen, names other files than are staged, or has an unknown key is refused and not shown" 'says "$GS" card $SI bad1.json | grep -q "what_will_happen" && says "$GS" card $SI bad2.json | grep -q "not what is staged" && says "$GS" card $SI bad3.json | grep -q "Unknown key .note" && ! ls "$SG/cards" | grep -q "^c3"'
+o="$("$GS" card $SI commit.json re:1 2>&1)"; CC="$(card_id "$o")"
+check "card: a commit card records the exact files, message and a fingerprint of them" '[ "$CC" = c3 ] && [ "$(jq -r "[.kind, .version, (.hash | length), .exact.files[0].path] | @tsv" "$SG/cards/c3.v1.json")" = "$(printf "commit\t1\t64\ta.txt")" ] && [ "$(tail -1 "$SG/inbox.jsonl" | jq -c "[.kind, .card, .re]")" = "[\"card\",\"c3\",1]" ] && says "$GS" card $SI commit.json | grep -q "c3 (commit) still waits"'
+answer "$SG/cards/c3.v1.json" approve; echo x >"$R/b.txt"; git -C "$R" add b.txt
+check "do: an approved commit is refused when the staged files changed since the card" 'says "$GS" do $SI c3 | grep -q "the tree differs" && [ "$(git -C "$R" rev-list --count HEAD)" = 1 ]'
+git -C "$R" rm -q --cached b.txt; rm "$R/b.txt"; o="$("$GS" do $SI c3 2>&1)"
+check "do: the approved commit is made with exactly the card's message, once; a push still needs its own card" 'grep -q "^committed [0-9a-f]\{40\} on " <<<"$o" && [ "$(git -C "$R" log -1 --format=%B)" = "$(jq -r .exact.message "$SG/cards/c3.v1.json")" ] && [ "$(jq -c "[.id, .version]" "$SG/card-used.jsonl" | tail -1)" = "[\"c3\",1]" ] && says "$GS" do $SI c3 | grep -q "already acted on" && gate "$(sh_call "git -C $R push origin HEAD")" | grep -q "card the user approved"'
+jq -n '{type: "approval", kind: "linear-comment", title: "Post the fix note on the issue", why: "The fix is on staging and tested", scope: "main issue", what_will_happen: ["Post the comment below on the issue"], what_else_changes: [], exact: {issue: "PLA-9", issue_title: "Reminder emails name the wrong technician", body: "Fixed on staging.\n\nReminders now name the booked technician.", account: "your own Linear account"}}' >"$G9/lin.json"
+jq '.exact.issue = "ABC-1"' "$G9/lin.json" >"$G9/lin-other.json"; cp "$G9/lin.json" "$SG/lin.json"
+check "card: a Linear comment only on the task's own team; a task whose id is no issue key posts none" 'says "$GS" card sloth-pla-9 lin-other.json | grep -q "ABC-1 is not a PLA issue" && says "$GS" card $SI lin.json | grep -q "names no Linear team"'
+"$GS" card sloth-pla-9 lin.json >/dev/null 2>&1; LB="$(jq -r .exact.body "$G9/cards/c1.v1.json")"
+lin() { jq -nc --arg b "$1" '{tool_name: "mcp__claude_ai_Linear__save_comment", tool_input: {issueId: "pla-9", body: $b}}'; }
+check "guard: a Linear comment is refused before its card is approved" 'gate "$(lin "$LB")" "$G9" sloth-pla-9 | grep -q "No approved card matches this Linear comment"'
+answer "$G9/cards/c1.v1.json" approve
+check "guard: the approved comment goes through word for word, once; one extra space or a second time is refused" 'gate "$(lin "$LB ")" "$G9" sloth-pla-9 | grep -q "No approved card matches" && [ -z "$(gate "$(lin "$LB")" "$G9" sloth-pla-9)" ] && gate "$(lin "$LB")" "$G9" sloth-pla-9 | grep -q "No approved card matches" && gate "$(jq -nc --arg b "$LB" "{tool_name: \"mcp__claude_ai_Linear__save_comment\", tool_input: {parentId: \"x\", body: \$b}}")" "$G9" sloth-pla-9 | grep -q "Only a new comment on an issue"'
+jq -n '{type: "approval", kind: "slack-message", title: "Tell the releases channel it is merged", why: "The pull request is merged", scope: "main issue", what_will_happen: ["Send the message below to the channel"], what_else_changes: [], exact: {channel: "C123", channel_name: "#releases", text: "Merged: reminders now name the booked technician.", account: "your own Slack account"}}' >"$G9/slack.json"
+"$GS" card sloth-pla-9 slack.json >/dev/null 2>&1; answer "$G9/cards/c2.v1.json" approve
+slk() { jq -nc --arg c "$1" --arg m "$(jq -r .exact.text "$G9/cards/c2.v1.json")" '{tool_name: "mcp__claude_ai_Slack__slack_send_message", tool_input: {channel_id: $c, message: $m}}'; }
+check "guard: the approved Slack message goes to the approved channel only, once" 'gate "$(slk C999)" "$G9" sloth-pla-9 | grep -q "No approved card matches this Slack message" && [ -z "$(gate "$(slk C123)" "$G9" sloth-pla-9)" ] && gate "$(slk C123)" "$G9" sloth-pla-9 | grep -q "No approved card matches" && "$GS" cards sloth-pla-9 | grep -q "^c2  *1  *slack-message  *used"'
+"$GS" pad sloth-pla-9 builder "Test command" "pnpm test reminders runs the six cases" >/dev/null; "$GS" note sloth-pla-9 coordinator info "$N1" >/dev/null 2>&1; "$GS" pad sloth-pla-9 coordinator pin last >/dev/null
+check "pad: a session writes on the task's notepad, pins a note it sent, and reads it all back; other groups have none" '[ "$(jq -c "[.id, .by, .title]" "$G9/notepad.jsonl" | tr "\n" " ")" = "[\"n1\",\"builder\",\"Test command\"] [\"n2\",\"coordinator\",\"Job links in reminder emails: tested\"] " ] && [ "$(sed -n 2p "$G9/notepad.jsonl" | jq -r .source.note | cut -c1-2)" = 20 ] && o="$("$GS" pad sloth-pla-9)" && grep -q "^## Test command   (n1, by builder" <<<"$o" && grep -q "4 of 4 cases pass" <<<"$o" && says "$GS" pad tdemo | grep -q "tasks started with ai_sloth" && grep -q "pad sloth-pla-9 <your role>" "$G9/prompts/builder.md"'
+printf '%s' '{"type":"flow","question":"Where does a reminder email get the technician name?","title":"The name comes from the job, not the schedule","summary":"The reminder job reads the job record and fills the email template.","nodes":[{"id":"cron","label":"Reminder job"},{"id":"job","label":"Job record"},{"id":"tpl","label":"Email template","mark":"good"}],"edges":[{"from":"cron","to":"job","label":"1 reads"},{"from":"job","to":"tpl","label":"2 fills"}]}' >"$T/flow.json"
+jq -c '.edges[1].to = "db2"' "$T/flow.json" >"$T/flow-bad.json"; np="$(wc -l <"$G9/inbox.jsonl")"
+printf '%s' '{"type":"chart","question":"Which step takes the longest?","title":"The lookup takes most of the time","summary":"Of three steps the lookup takes 41 seconds, the others under ten.","tag":"illustrative","mark":"bar","data":{"values":[{"step":"lookup","seconds":41},{"step":"render","seconds":8},{"step":"send","seconds":3}]},"encoding":{"x":{"field":"step","type":"nominal","title":"Step"},"y":{"field":"seconds","type":"quantitative","title":"Seconds"}}}' >"$T/chart.json"
+oc="$("$GS" note sloth-pla-9 coordinator info "$N1" --with "$T/chart.json" 2>&1)"; nc="$(tail -1 "$G9/inbox.jsonl" | jq -r '[.picture.type, .picture.mark] | @tsv')"; np="$(wc -l <"$G9/inbox.jsonl")"
+check "picture: a note can carry a bar or line chart too" '[ "$oc" = ok ] && [ "$nc" = "chart	bar" ] && grep -q "\"type\": \"chart\"" "$G9/prompts/coordinator.md"'
+printf 'not really a picture' >"$T/shot.png"; printf 'x' >"$T/notes.txt"
+oi="$("$GS" note sloth-pla-9 coordinator info "$N1" --image "$T/shot.png" 2>&1)"; ri="$(tail -1 "$G9/inbox.jsonl")"; np="$(wc -l <"$G9/inbox.jsonl")"
+check "screenshot: a note can carry picture files, copied into the task's folder; another kind of file or a missing one is refused; sessions are told, and told to answer in the chat rather than on a web page" '[ "$oi" = ok ] && [ "$(jq -r "[.files[0].name, .files[0].kind] | @tsv" <<<"$ri")" = "shot.png	image" ] && f="$(jq -r ".files[0].path" <<<"$ri")" && [ "$(dirname "$f")" = "$G9/attachments" ] && cmp -s "$f" "$T/shot.png" && says "$GS" note sloth-pla-9 coordinator info "$N1" --image "$T/notes.txt" | grep -q "takes a png, jpg, gif or webp file" && says "$GS" note sloth-pla-9 coordinator info "$N1" --image "$T/none.png" | grep -q "not found" && says "$GS" note tdemo coordinator info "$N1" --image "$T/shot.png" | grep -q "is for tasks started with ai_sloth" && [ "$(wc -l <"$G9/inbox.jsonl")" = "$np" ] && grep -q -- "--image <file>" "$G9/prompts/coordinator.md" && grep -q "Answer in the chat, not on a web page" "$G9/prompts/coordinator.md"'
+np="$(wc -l <"$G9/inbox.jsonl")"
+op="$("$GS" note sloth-pla-9 coordinator info "$N1" --with "$T/flow.json" 2>&1)"
+check "picture: a note can carry one flow chart; a chart that breaks a rule is refused with the reason and nothing is sent; outside ai_sloth there is no such option" '[ "$op" = ok ] && [ "$(tail -1 "$G9/inbox.jsonl" | jq -r "[.picture.type, (.picture.nodes | length)] | @tsv")" = "flow	3" ] && says "$GS" note sloth-pla-9 coordinator info "$N1" --with "$T/flow-bad.json" | grep -q "The picture (flow-bad.json): arrow 2 names box db2, which does not exist." && says "$GS" note sloth-pla-9 coordinator info "$N1" --with "$T/none.json" | grep -q "The picture (none.json)" && [ "$(wc -l <"$G9/inbox.jsonl")" = "$((np + 1))" ] && says "$GS" note tdemo coordinator info "$N1" --with "$T/flow.json" | grep -q "is for tasks started with ai_sloth" && grep -q -- "--with <file.json>" "$G9/prompts/coordinator.md"'
+mkdir -p "$G9/reports"; printf '## For the human\nPoint 1: built, six of six cases pass.\n' >"$G9/reports/demo-report.md"; "$GS" note sloth-pla-9 coordinator info "$N1" reports/demo-report.md >"$T/rep.out" 2>&1 || true
+printf '## For the human\nPoint 1: built, seven of seven cases pass.\n' >"$G9/reports/demo-report.md"; "$GS" note sloth-pla-9 coordinator info "$N1" reports/demo-report.md >>"$T/rep.out" 2>&1 || true
+check "reports: a report file a note names is put on the notepad, and changed there when the report changes, never added twice; every session is told reports go on the notepad" '[ "$(grep -c "^ok" "$T/rep.out")" = 2 ] && [ "$("$GS" pad sloth-pla-9 | grep -c "^## demo-report.md")" = 1 ] && "$GS" pad sloth-pla-9 | grep -q "seven of seven" && ! "$GS" pad sloth-pla-9 | grep -q "six of six" && for r in coordinator builder tester; do grep -q "Every report goes on the notepad" "$SG/prompts/$r.md" && grep -q "mcp__notepad__write" "$SG/prompts/$r.md" || exit 1; done'
+QN=$'**Job links in reminder emails: one decision for you**\n**What happened:**\n- The fix is tested: 4 of 4 cases pass.\n**What I need from you:**\n| Question | Why I ask | Answer changes | Default |\n|---|---|---|---|\n| 1. Which reminders get the fix? | Texts and emails share the code | Emails only: texts stay as they are. Both: texts change too | Emails only |'
+o="$("$GS" note sloth-pla-9 coordinator question "$QN" --answer one --choice "Emails only" --choice "Emails and texts" 2>&1)"
+check "question: a question note can say how the window lets the user answer it (one choice, several, or typed)" '[ "$o" = ok ] && [ "$(tail -1 "$G9/inbox.jsonl" | jq -c .answer)" = "{\"type\":\"one\",\"choices\":[\"Emails only\",\"Emails and texts\"]}" ] && says "$GS" note sloth-pla-9 coordinator question "$QN" --answer one --choice "Only one" | grep -q "needs 2 to 6" && says "$GS" note sloth-pla-9 coordinator info "$N1" --answer text | grep -q "belong to a question" && says "$GS" note sloth-pla-9 coordinator question "$QN" --answer pick | grep -q "text (the user types), one" && says "$GS" note tdemo coordinator question "$QN" --answer text | grep -q "tasks started with ai_sloth"'
+# Word meanings (ai_sloth tasks): free lookups first, the small model only for phrases nothing explains, once.
+rm -f "$T/check.args" "$T/check.out"; NB=$'**Reminder emails: the builder finished**\n**What happened:**\n- The builder made the change and 4 of 4 cases pass.\n**Nothing needed**'
+o="$("$GS" note sloth-pla-9 coordinator info "$NB" 2>&1)"; tb="$(tail -1 "$G9/inbox.jsonl")"; [ "$o" = ok ] || echo "  the note command said: $o"
+check "words: a team word comes with its meaning on the note itself, with no Words line and no model call" '[ "$o" = ok ] && jq -e ".terms.builder | length > 5" <<<"$tb" >/dev/null && ! jq -r .text <<<"$tb" | grep -q "^Words:" && [ ! -f "$T/check.args" ]'
+NJ=$'**Reminder emails: sign-in checked**\n**What happened:**\n- Technicians use the scanner login before the work list opens.\n**Nothing needed**'
+echo '{"jargon": ["scanner login"]}' >"$T/check.out"; n0="$(wc -l <"$G9/inbox.jsonl")"; o="$(says "$GS" note sloth-pla-9 coordinator info "$NJ")"
+check "words: a coined name nothing explains goes to the small model once; what it calls jargon sends the note back, naming it" 'grep -q "A newcomer would not know: \"scanner login\"" <<<"$o" && grep -q -- "--term" <<<"$o" && [ "$(wc -l <"$G9/inbox.jsonl")" = "$n0" ] && grep -q "Phrases: scanner login; work list; " "$T/check.args" && grep -q "\"work list\"" "$G9/terms-plain.jsonl"'
+rm -f "$T/check.args"; o="$("$GS" note sloth-pla-9 coordinator info "$NJ" --term "scanner login=the sign-in screen on the handheld scanner" 2>&1)"
+check "words: with the writer's meaning the note goes through, and the model is not asked again (nothing is left to judge)" '[ "$o" = ok ] && [ "$(tail -1 "$G9/inbox.jsonl" | jq -r ".terms[\"scanner login\"]")" = "the sign-in screen on the handheld scanner" ] && [ ! -f "$T/check.args" ] && [ "$(python3 "$HERE/terms.py" list "$G9" | jq -c ".[] | select(.term == \"scanner login\") | [.source, .status]")" = "[\"writer\",\"new\"]" ]'
+o="$("$GS" note sloth-pla-9 coordinator info "$NJ" 2>&1)"
+check "words: a term explained once in the task needs no second explanation" '[ "$o" = ok ] && [ "$(tail -1 "$G9/inbox.jsonl" | jq -r ".terms[\"scanner login\"]")" = "the sign-in screen on the handheld scanner" ] && [ ! -f "$T/check.args" ]'
+python3 "$HERE/terms.py" mark "$G9" dropped "scanner login"
+check "words: a word the user dropped may not be used again, with or without a new meaning; a meaning for a word the note lacks is refused" 'says "$GS" note sloth-pla-9 coordinator info "$NJ" | grep -q "asked not to use the word \"scanner login\"" && says "$GS" note sloth-pla-9 coordinator info "$NJ" --term "scanner login=another meaning" | grep -q "asked not to use" && says "$GS" note sloth-pla-9 coordinator info "$NB" --term "gate B=the second check" | grep -q "the note does not use \"gate B\"" && says "$GS" note tdemo coordinator info "$N1" --term "x=y" | grep -q "tasks started with ai_sloth"'
+rm -f "$T/check.out" "$T/check.args"
+WS3="$T/work/sloth-notes"; mkdir -p "$WS3"; "$SL" start "$WS3" >/dev/null; "$SL" start / >"$T/sl9.log"
+check "ai_sloth finds a task by the id it lists, also one that begins with sloth-; the root folder / gets the name task" 'l="$("$SL" logs sloth-notes tester)" && [ "$l" = "screen of sloth-sloth-notes-tester" ] && grep -q "started task in /: coordinator builder tester" "$T/sl9.log" && [ "$(cat "$T/hc/sloth-task-builder")" = / ]'
+"$SL" stop task >/dev/null; "$SL" stop sloth-notes >/dev/null
+printf 'n\n' | script -qec "'$SL' rm pla-9" /dev/null >/dev/null 2>&1 || true
+check "ai_sloth rm asks first; a no deletes nothing" '[ -f "$T/spaces/sloth-pla-9/group.json" ] && [ -f "$T/hc/sloth-pla-9-coordinator" ]'
+printf 'y\n' | script -qec "'$SL' rm pla-9" /dev/null >"$T/sl8.log" 2>&1
+check "ai_sloth rm after a yes: sessions and the task's notes go, your folder stays" '[ ! -e "$T/spaces/sloth-pla-9" ] && ! ls "$T/hc" | grep -q "^sloth-pla-9-" && [ -d "$WS2" ] && grep -q "your folder $WS2 is as it was" "$T/sl8.log"'
+unset AI_SLOTH_NO_WINDOW
+# claude-group start/<task>: the talk app opens in this terminal; --bg or --no-attach, or no terminal, does not.
+check "claude-group start from a script does not attach; it says how" 'grep -q "open the talk app: claude-group attach tdemo" "$T/start.log"'
+check "claude-group <task> in a terminal opens the talk app in the foreground" 'grep -q "^attached tdemo-conversation" <<<"$cg1"'
+check "claude-group start --bg and <task> --no-attach in a terminal do not" '! grep -q "^attached" <<<"$cg2$cg3" && grep -q "claude-group attach tdemo" <<<"$cg2" && grep -q "claude-group attach tdemo" <<<"$cg3"'
+
+# linear-link: the Linear issue's title and link for the ai_sloth window. A stand-in curl answers for Linear.
+printf '#!/bin/sh\necho "$*" >>"%s/curl.args"\ncat "%s/linear.out"\n' "$T" "$T" >"$T/bin/curl"; chmod +x "$T/bin/curl"; : >"$T/curl.args"
+ll() { env -u CLAUDE_GROUP_NO_LINEAR LINEAR_API_KEY=fake PATH="$T/bin:$PATH" "$GS" linear-link "$@"; }
+lg() { mkdir -p "$T/spaces/$1"; jq -n --arg t "${2:-}" '{front:"ai_sloth", team:null} + (if $t == "" then {} else {task_title:$t} end)' >"$T/spaces/$1/group.json"; }
+lj() { jq -c '[.task_title, .linear, .linear_key, .team]' "$T/spaces/$1/group.json"; }
+LU=https://linear.app/x/issue/ABC-7/reminders; LT="Reminder emails name the wrong technician"
+jq -nc --arg u "$LU" --arg t "$LT" '{data:{issue:{url:$u,title:$t}}}' >"$T/linear.out"
+lg sloth-abc-7; lg sloth-plain; lg sloth-named "Wrong technician in reminders"; lg sloth-abc-8
+check "linear-link: a task whose id is an issue key gets the issue's title and link; a second run asks Linear nothing" '[ "$(ll sloth-abc-7)" = "$LU" ] && [ "$(lj sloth-abc-7)" = "[\"$LT\",\"$LU\",null,null]" ] && grep -q "\"i\":\"ABC-7\"" "$T/curl.args" && ll sloth-abc-7 && [ "$(wc -l <"$T/curl.args")" = 1 ]'
+check "linear-link: a task with no issue key shows nothing and asks Linear nothing" 'll sloth-plain && [ "$(lj sloth-plain)" = "[null,null,null,null]" ] && [ "$(wc -l <"$T/curl.args")" = 1 ] && [ "$(ls "$T/spaces/sloth-plain")" = group.json ]'
+check "linear-link: a key named later is remembered and fills the title and link; the group's Linear team stays empty" '[ "$(ll sloth-plain abc-7)" = "$LU" ] && [ "$(lj sloth-plain)" = "[\"$LT\",\"$LU\",\"ABC-7\",null]" ] && says ll sloth-plain "not a key" | grep -q "is not an issue key"'
+check "linear-link: a task name the coordinator already gave is kept" 'll sloth-named abc-7 >/dev/null && [ "$(lj sloth-named)" = "[\"Wrong technician in reminders\",\"$LU\",\"ABC-7\",null]" ]'
+echo '{"errors":[{"message":"Entity not found: Issue"}]}' >"$T/linear.out"
+check "linear-link: a failed try saves nothing and says why in the task's log; the next run tries again" 'says ll sloth-abc-8 | grep -q "Entity not found" && grep -q "ABC-8: Linear gave no issue: Entity not found" "$T/spaces/sloth-abc-8/linear-link.log" && [ "$(lj sloth-abc-8)" = "[null,null,null,null]" ] && jq -nc --arg u "$LU" --arg t "$LT" "{data:{issue:{url:\$u,title:\$t}}}" >"$T/linear.out" && [ "$(ll sloth-abc-8)" = "$LU" ]'
+n0="$(wc -l <"$T/curl.args")"; lg sloth-abc-9
+check "linear-link: with Linear switched off for a run nothing is asked; the coordinator of an ai_sloth task is told the command" 'PATH="$T/bin:$PATH" "$GS" linear-link sloth-abc-9 && [ "$(wc -l <"$T/curl.args")" = "$n0" ] && grep -q "group.sh linear-link $SI <issue key>" "$SG/prompts/coordinator.md"'
+
+echo "$pass of $((pass + fail)) pass"
+[ "$fail" = 0 ]
