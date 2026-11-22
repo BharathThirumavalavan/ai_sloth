@@ -47,6 +47,12 @@ Needed on the machine: Claude Code (logged in), herdr, gpg, jq, git and python3.
 
 The full list is in [`desktop/README.md`](desktop/README.md).
 
+## Version
+
+Now at **0.1.0-alpha.1** (alpha: works on its author's machine). `ai_sloth version` prints it. What changed in each
+version: [`CHANGELOG.md`](CHANGELOG.md). How versions and the alpha, beta and release stages work:
+[`docs/RELEASING.md`](docs/RELEASING.md).
+
 ## Tests
 
 ```

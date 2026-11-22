@@ -155,6 +155,7 @@ case "${1:-}" in
     { printf 'ROLE\tSTATE\tCLAUDE SESSION ID\n'
       for r in $(jq -r '.roles // ["coordinator"] | .[]' "$g/group.json"); do
         printf '%s\t%s\t%s\n' "$r" "$(state "$issue-$r")" "$(jq -r ".sessions.$r // empty" "$g/group.json")"; done; } | column -t -s $'\t' ;;
+  version|--version|-v) echo "ai_sloth $(jq -r .version "$APP/package.json")" ;;  # the one place the version is kept
   open) g="$(task "${2:-}")"; can_open; open_window "$g"; echo "opened $(named "$g")" ;;
   stop) g="$(task "${2:-}")"; "$GROUP" stop "$(basename "$g")" ;;
   resume) g="$(task "${2:-}")"; can_open; resume "$g"; open_window "$g" ;;
