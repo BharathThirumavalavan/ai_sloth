@@ -1,0 +1,187 @@
+#!/usr/bin/env bash
+# ai_sloth: three AI sessions (coordinator, builder, tester) for one task, in the folder you set up, and the desktop
+# window to talk to them. The sessions are started by the session-group script (group.sh team); this command only
+# decides which task and folder, and opens the window. It never makes, copies or deletes a worktree.
+set -euo pipefail
+APP="${AI_SLOTH_DESKTOP:-$(dirname "$(readlink -f "$0")")}"
+[ ! -f "$APP/paths.conf" ] || . "$APP/paths.conf"  # an installed copy (the AppImage's) names its own paths there
+HC="${HC:-$HOME/.local/bin/herdr-core}"
+GROUP="${CLAUDE_GROUP_SKILL:-$HOME/.claude/skills/start-shared-space-group}/scripts/group.sh"
+SPACES="$(readlink -f "${SHARED_SPACE_ROOT:-$HOME/.claude/shared-spaces}")"
+LOG="${XDG_STATE_HOME:-$HOME/.local/state}/ai_sloth/desktop.log"
+ELECTRON="${AI_SLOTH_ELECTRON:-$APP/node_modules/.bin/electron}"  # an installed copy: the AppImage file itself
+ROLES="coordinator builder tester"
+MAXID=14  # a session's own name may be 32 characters and ours is sloth-<id>-coordinator: a longer id is shortened inside
+MAXLONG=60
+die() { echo "ai_sloth: $*" >&2; exit 1; }
+slug() { tr '[:upper:]' '[:lower:]' <<<"$*" | tr -cs 'a-z0-9' '-' | sed 's/^-*//; s/-*$//'; }
+# The name a task has inside: the id itself when it fits, else its start plus four characters made from all of it,
+# so two long ids never share one. The user keeps typing and seeing the id they chose (group.json "name").
+short() { local p; if [ "${#1}" -le "$MAXID" ]; then echo "$1"; else p="${1:0:9}"; echo "${p%-}-$(printf %s "$1" | sha1sum | cut -c1-4)"; fi; }
+named() { jq -r --arg d "$(basename "$1" | sed 's/^sloth-//')" '.name // $d' "$1/group.json" 2>/dev/null; }  # named <group folder>: the id the user chose
+
+usage() { cat <<'EOF'
+ai_sloth: three AI sessions (coordinator, builder, tester) for one task, and the desktop window to talk to them.
+You set up the folder (your worktrees, your repositories); ai_sloth works in it and never copies or deletes it.
+
+  ai_sloth start [id] [folder]   start the three sessions in the folder and open the window. No folder: the one you
+                                 are in. No id: the folder's name. Examples: ai_sloth start .   ai_sloth start pla-2154
+                                 A task already running there: the window opens on it. Stopped: it is resumed.
+  ai_sloth [folder]              the same as start, for that folder:  ai_sloth .   ai_sloth ~/work/pla-2154
+  ai_sloth ls                    every task: its sessions' state and its folder
+  ai_sloth status [id]           one task: each session's state, Claude session id and folder
+  ai_sloth open [id]             open the window again (the sessions keep running when it is closed)
+  ai_sloth stop [id]             stop the three sessions; everything else is kept
+  ai_sloth resume [id]           bring stopped sessions back, each with its history, and open the window
+  ai_sloth restart [id] [role]   stop and start one session (coordinator, builder, tester) or all, with history
+  ai_sloth logs [id] [role]      print a session's screen and history (default: coordinator)
+  ai_sloth attach [id] [role]    put this terminal on a session (ctrl+\ detaches)
+  ai_sloth secrets [id]          the names of the task's saved secrets, never the values (add them in the window)
+  ai_sloth rm [id]               stop the sessions and delete the task's notes, plan and secrets. Your folder and
+                                 its repositories are not touched.
+  ai_sloth help                  this text
+
+No id: the task of the folder you are in. An id may be any short name (a Linear key such as pla-2154 works; nothing
+is changed in Linear). Secrets are saved in the window, stored encrypted, and shared with all three sessions.
+EOF
+}
+
+# ---- which task ------------------------------------------------------------------------------------------------
+folder_of() { jq -r '.cwd.coordinator // empty' "$1/group.json" 2>/dev/null; }
+here() {  # the newest task whose folder is this one
+  local f
+  while IFS= read -r f; do
+    [ "$(jq -r '.cwd.coordinator // empty' "$f" 2>/dev/null)" = "$1" ] && { dirname "$f"; return 0; }
+  done < <(ls -t "$SPACES"/sloth-*/group.json 2>/dev/null)
+  return 1
+}
+task() {  # task [id]: the group folder of the task named, or of the folder you are in; any other group by its full name
+  local g
+  if [ -n "${1:-}" ]; then
+    # the id as ai_sloth ls shows it (it may itself begin with "sloth-"), else a group's full name
+    for g in "$SPACES/sloth-$(short "$(slug "$1")")" "$SPACES/$1" "$SPACES/ai-plier-$1"; do [ -f "$g/group.json" ] && { echo "$g"; return 0; }; done
+    die "no task named $1 (ai_sloth ls lists them)"
+  fi
+  here "$PWD" || die "no task for this folder ($PWD). Name one (ai_sloth ls lists them) or start one: ai_sloth start"
+}
+state() {  # state <terminal name>: working, waiting, idle or stopped
+  "$HC" get "$1" 2>/dev/null | jq -r 'if .state != "live" then "stopped" else ((.status | if type == "object" then .state else . end) as $s
+    | {"working": "working", "blocked": "waiting"}[$s // ""] // "idle") end' 2>/dev/null || echo stopped
+}
+is_role() { case " $ROLES " in *" $1 "*) ;; *) die "role must be one of: $ROLES" ;; esac; }
+confirm() {  # confirm <question>: yes only from a person at a terminal
+  local a; { : </dev/tty; } 2>/dev/null || die "$1 Needs a yes from you in a terminal; nothing done."
+  read -rp "$1 [y/N] " a </dev/tty; [[ $a =~ ^[Yy] ]]
+}
+
+# ---- the window ------------------------------------------------------------------------------------------------
+can_open() {  # everything a window needs, checked before any session is started
+  [ -n "${AI_SLOTH_NO_WINDOW:-}" ] && return 0
+  [ -x "$ELECTRON" ] || [ -z "${AI_SLOTH_ELECTRON:-}" ] || die "the ai_sloth AppImage is no longer at $ELECTRON: open it once from where it is now"
+  [ -x "$ELECTRON" ] || die "the app is not installed yet: run  npm install  in $APP"
+  [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || die "no screen to open a window on (this terminal has no desktop session)"
+}
+open_window() {  # open_window <group folder>
+  # a task named by an issue key: its Linear link is looked up once, in the background (nothing is changed in Linear)
+  ( "$GROUP" linear-link "$(basename "$1")" >/dev/null 2>&1 & )
+  [ -z "${AI_SLOTH_NO_WINDOW:-}" ] || { echo "window not opened (AI_SLOTH_NO_WINDOW)"; return 0; }
+  local flags=() helper="$APP/node_modules/electron/dist/chrome-sandbox"
+  # Electron's own sandbox needs its helper owned by root (sudo chown root + chmod 4755 on it); until then, without.
+  [ "$(stat -c '%U %a' "$helper" 2>/dev/null)" = "root 4755" ] || flags+=(--no-sandbox)
+  mkdir -p "$(dirname "$LOG")"
+  setsid -f "$ELECTRON" "${flags[@]}" "$APP" --group="$1" >>"$LOG" 2>&1 </dev/null
+}
+# Sessions load the task's secrets by sourcing <task folder>/secrets.sh: a link to the app's one helper, which reads
+# the encrypted values beside wherever it was linked from.
+secrets_file() { ln -sfn "$APP/secrets.sh" "$1/secrets.sh"; }  # secrets_file <group folder>
+
+resume() {  # resume <group folder>: coordinator first, the others are started as its children
+  local issue r; issue="$(basename "$1")"
+  for r in $(jq -r '.roles // ["coordinator"] | .[]' "$1/group.json"); do
+    [ "$(state "$issue-$r")" != stopped ] || "$GROUP" restart "$issue" "$r"
+  done
+}
+
+start() {  # start [id] [folder]
+  local id="" cwd="" a g issue base i full=""
+  for a in "$@"; do
+    case "$a" in
+      -*) usage >&2; die "unknown option: $a" ;;
+      *) if [ -d "$a" ] && [ -z "$cwd" ]; then cwd="$a"
+         elif [ -z "$id" ]; then id="$a"
+         else die "give one id and one folder at most (got: $*). Is $a a folder that exists?"; fi ;;
+    esac
+  done
+  cwd="$(cd "${cwd:-$PWD}" && pwd)"
+  can_open
+  if [ -n "$id" ]; then
+    id="$(slug "$id")"; [ -n "$id" ] || die "the id needs letters or digits"
+    [ "${#id}" -le "$MAXLONG" ] || die "the id is too long: $MAXLONG characters at most"
+    full="$id"; id="$(short "$id")"
+    g="$SPACES/sloth-$id"
+    [ ! -f "$g/group.json" ] || [ "$(folder_of "$g")" = "$cwd" ] \
+      || die "$id is already a task, for the folder $(folder_of "$g"). Pick another id, or go there."
+  elif ! g="$(here "$cwd")"; then  # the folder's name, cut to fit, with a number when that name is another folder's task
+    base="$(slug "$(basename "$cwd")")"; base="${base:-task}"; id="${base:0:$MAXID}"; id="${id%-}"; i=2
+    while [ -e "$SPACES/sloth-$id" ]; do id="${base:0:$((MAXID - 1 - ${#i}))}"; id="${id%-}-$i"; i=$((i + 1)); done
+    g="$SPACES/sloth-$id"
+  fi
+  issue="$(basename "$g")"; id="${issue#sloth-}"
+  if [ ! -f "$g/group.json" ]; then
+    "$GROUP" team "$issue" "$cwd" >/dev/null
+    [ -z "$full" ] || [ "$full" = "$id" ] || { jq --arg n "$full" '.name=$n' "$g/group.json" >"$g/group.json.tmp" && mv "$g/group.json.tmp" "$g/group.json"; }
+    id="$(named "$g")"
+    secrets_file "$g"
+    echo "started $id in $cwd: $ROLES"
+  elif [ "$(state "$issue-coordinator")" = stopped ]; then
+    resume "$g" >/dev/null; echo "resumed $(named "$g") in $cwd"
+  else echo "opening $(named "$g"), already running in $cwd"; fi
+  open_window "$g"
+}
+
+case "${1:-}" in
+  help|-h|--help) usage ;;
+  start) shift; start "$@" ;;
+  ls)
+    printf '%-16s %-12s %-12s %-12s %s\n' ID COORDINATOR BUILDER TESTER FOLDER
+    for f in "$SPACES"/sloth-*/group.json; do
+      [ -f "$f" ] || continue; g="$(dirname "$f")"; issue="$(basename "$g")"
+      printf '%-16s %-12s %-12s %-12s %s\n' "$(named "$g")" "$(state "$issue-coordinator")" "$(state "$issue-builder")" "$(state "$issue-tester")" "$(folder_of "$g")"
+    done ;;
+  status)
+    g="$(task "${2:-}")"; issue="$(basename "$g")"
+    printf '%-9s %s\n' Task "$(named "$g")" Folder "$(folder_of "$g")" Started "$(jq -r '.created // "unknown"' "$g/group.json")" Notes "$g"
+    echo
+    { printf 'ROLE\tSTATE\tCLAUDE SESSION ID\n'
+      for r in $(jq -r '.roles // ["coordinator"] | .[]' "$g/group.json"); do
+        printf '%s\t%s\t%s\n' "$r" "$(state "$issue-$r")" "$(jq -r ".sessions.$r // empty" "$g/group.json")"; done; } | column -t -s $'\t' ;;
+  open) g="$(task "${2:-}")"; can_open; open_window "$g"; echo "opened $(named "$g")" ;;
+  stop) g="$(task "${2:-}")"; "$GROUP" stop "$(basename "$g")" ;;
+  resume) g="$(task "${2:-}")"; can_open; resume "$g"; open_window "$g" ;;
+  restart)
+    g="$(task "${2:-}")"; issue="$(basename "$g")"; roles="${3:-$ROLES}"
+    for r in $roles; do is_role "$r"; done
+    confirm "Restart ${issue#sloth-}'s ${roles// /, }? Each keeps its history; work in progress is interrupted." || { echo "nothing restarted"; exit 0; }
+    for r in $roles; do "$GROUP" restart "$issue" "$r"; done ;;
+  logs) g="$(task "${2:-}")"; r="${3:-coordinator}"; is_role "$r"; exec "$HC" read "$(basename "$g")-$r" ;;
+  attach) g="$(task "${2:-}")"; r="${3:-coordinator}"; is_role "$r"; exec "$HC" attach "$(basename "$g")-$r" ;;
+  secrets)
+    g="$(task "${2:-}")"
+    for f in "$g/credentials"/*.gpg; do [ -e "$f" ] && printf '%-28s saved %s\n' "$(basename "$f" .gpg)" "$(date -r "$f" '+%d %b %Y %H:%M')"; done
+    # the ones saved for every task sit beside the tasks; a task's own secret of the same name wins
+    for f in "$SPACES/shared-secrets"/*.gpg; do [ -e "$f" ] && printf '%-28s saved %s  (for every task)\n' "$(basename "$f" .gpg)" "$(date -r "$f" '+%d %b %Y %H:%M')"; done
+    [ -n "$(ls "$g/credentials"/*.gpg "$SPACES/shared-secrets"/*.gpg 2>/dev/null)" ] || echo "no secrets saved yet (add them in the window: Secrets, in the side bar)" ;;
+  rm)
+    g="$(task "${2:-}")"; issue="$(basename "$g")"
+    confirm "Delete ${issue#sloth-}? This stops its sessions and deletes its notes, plan, attachments and saved secrets ($g). Your folder $(folder_of "$g") is not touched." \
+      || { echo "nothing deleted"; exit 0; }
+    "$GROUP" stop "$issue" >/dev/null 2>&1 || true
+    for r in $ROLES conversation; do "$HC" rm "$issue-$r" >/dev/null 2>&1 || true; done
+    d="$(folder_of "$g")"
+    case "$g" in "$SPACES"/?*) rm -rf -- "$g" ;; *) die "refusing to delete $g: not under $SPACES" ;; esac
+    echo "deleted ${issue#sloth-}; your folder $d is as it was" ;;
+  -*) usage >&2; die "unknown option: $1" ;;
+  *)  # ai_sloth, ai_sloth ., ai_sloth <folder>. Any other word is a mistyped command: it must never start a task.
+    [ $# -eq 0 ] || [ -d "$1" ] || { usage >&2; die "unknown command, and no such folder: $1"; }
+    start "$@" ;;
+esac

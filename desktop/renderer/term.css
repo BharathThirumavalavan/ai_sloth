@@ -1,0 +1,5 @@
+/* The terminal page fills its frame; colours match the window. */
+@font-face { font-family: "JetBrains Mono"; src: url("fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: "JetBrains Mono"; src: url("fonts/jetbrains-mono-latin-700-normal.woff2") format("woff2"); font-weight: 700; }
+html, body { margin: 0; height: 100%; background: #1a1b1e; overflow: hidden; }
+#term { position: absolute; inset: 6px 4px 4px 10px; }

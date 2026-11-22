@@ -1,0 +1,247 @@
+<title>{{TITLE}}</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: the checklist column, and a sticky Overview panel (Linear issue, scratchboard, size of the code change)
+   beside it on wide screens, at the top on narrow ones. Local server addresses are in each session's status line. */
+:root {
+  --bg: #f5f6f8; --surface: #ffffff; --fg: #18202b; --muted: #5d6879; --line: #dde1e7;
+  --accent: #2456c9; --accent-soft: #e6edfb; --ok: #1d7a46; --ok-soft: #e3f3ea; --warn: #9a5b00; --warn-soft: #fbf0dc;
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #11151b; --surface: #181e26; --fg: #e5e9ef; --muted: #98a3b4; --line: #2a323d;
+  --accent: #7ea2f2; --accent-soft: #1b2a47; --ok: #5cc98a; --ok-soft: #133024; --warn: #f0b35c; --warn-soft: #3a2a10; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #11151b; --surface: #181e26; --fg: #e5e9ef; --muted: #98a3b4; --line: #2a323d;
+  --accent: #7ea2f2; --accent-soft: #1b2a47; --ok: #5cc98a; --ok-soft: #133024; --warn: #f0b35c; --warn-soft: #3a2a10; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 15px/1.55 var(--sans); }
+.page { max-width: 1240px; margin: 0 auto; padding-block: 32px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 28px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1000px) { .page { grid-template-columns: minmax(0, 1fr) 340px; align-items: start; } }
+.wrap { display: grid; gap: 28px; min-width: 0; }
+.ws { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 14px;
+  position: sticky; top: calc(env(safe-area-inset-top, 0px) + 12px); max-height: calc(100vh - 24px); overflow-y: auto; min-width: 0; }
+@media (max-width: 999px) { .ws { order: -1; position: static; max-height: none; } }
+.ws h2 { font-size: 15px; }
+.ws-block { display: grid; gap: 6px; }
+.ws-copy { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 6px; }
+.ws-row { display: flex; gap: 8px; align-items: center; justify-content: space-between; font-size: 14px; min-width: 0; }
+.ws-row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.ws a { color: var(--accent); }
+.ws code { font: 12px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+.ws .mini { font: 500 12px/1 var(--sans); padding: 5px 8px; flex: none; }
+.ws .chg { font: 500 11px/1 var(--mono); color: var(--warn); }
+h1, h2 { margin: 0; text-wrap: balance; line-height: 1.25; }
+h1 { font-size: clamp(22px, 4vw, 30px); font-weight: 700; }
+h2 { font-size: 17px; font-weight: 600; }
+p { margin: 0; }
+.eyebrow { font: 500 12px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.linear { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 8px; }
+.linear-row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font-size: 14px; color: var(--muted); }
+.linear a { color: var(--accent); font-weight: 500; }
+.pill { font: 500 12px/1 var(--mono); padding: 5px 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+.pill.done { background: var(--ok-soft); color: var(--ok); }
+.fresh { font: 12px var(--mono); color: var(--muted); margin-left: auto; }
+.summary { display: grid; gap: 6px; }
+.bar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--ok); width: 0; transition: width .3s; }
+@media (prefers-reduced-motion: reduce) { .bar > i { transition: none; } }
+.count { font: 500 13px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.plan { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 8px; }
+.plan p { max-width: 70ch; white-space: pre-wrap; }
+.sec { display: grid; gap: 8px; }
+.sec-head { display: flex; gap: 12px; align-items: baseline; justify-content: space-between; }
+.list { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.item { display: grid; grid-template-columns: auto 1fr; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); align-items: start; }
+.item:last-child { border-bottom: 0; }
+.item input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--ok); cursor: pointer; }
+.item label { cursor: pointer; min-width: 0; overflow-wrap: anywhere; }
+.item.done label .t { text-decoration: line-through; color: var(--muted); }
+.item .n { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
+.item.now { background: var(--warn-soft); }
+.tag { font: 500 11px/1 var(--mono); color: var(--warn); margin-left: 6px; }
+.add { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); }
+.add input { flex: 1; min-width: 0; font: 14px var(--sans); color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; }
+button { font: 500 14px/1 var(--sans); color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; cursor: pointer; }
+button:focus-visible, .item input:focus-visible, .add input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.state { font-size: 14px; color: var(--muted); background: var(--surface); border: 1px dashed var(--line); border-radius: 10px; padding: 16px; }
+.err { color: var(--warn); font-size: 13px; }
+.now { background: var(--accent-soft); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; display: grid; gap: 4px; }
+.now.wait { background: var(--warn-soft); }
+.now strong { font-size: 16px; }
+.stage { font: 500 12px/1 var(--mono); padding: 4px 8px; border-radius: 99px; background: var(--bg); color: var(--muted); border: 1px solid var(--line); white-space: nowrap; }
+.stage.go { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.stage.ok { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+.stage.wait { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.sec-head .right { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+</style>
+
+<div class="page">
+<div class="wrap">
+  <header style="display:grid;gap:8px">
+    <div class="eyebrow" id="key">Issue board</div>
+    <h1 id="title">Loading the issue…</h1>
+  </header>
+
+  <div class="now" id="now" hidden aria-live="polite"></div>
+
+  <div class="linear" id="linear">
+    <div class="linear-row"><span>Linear status loads when you allow the Linear connection for this page.</span></div>
+  </div>
+
+  <div class="summary">
+    <div class="sec-head"><span class="eyebrow">Progress</span><span class="count" id="total">–</span></div>
+    <div class="bar"><i id="totalbar"></i></div>
+  </div>
+
+  <div class="plan" id="planBox" hidden>
+    <div class="eyebrow">Plan</div>
+    <p id="plan"></p>
+  </div>
+
+  <div id="sections"><div class="state" id="empty">The checklist appears here. The coordinator session adds each point as it is planned; you tick items off as they are done.</div></div>
+  <p class="err" id="err" hidden></p>
+</div>
+
+<aside class="ws" id="ws" aria-label="Overview">
+  <div class="sec-head"><h2>Overview</h2><span class="count" id="wsAt"></span></div>
+  <div id="wsBody" class="state" style="padding:10px">The coordinator fills this in: the Linear issue, the plan, things done, the scratchboard and how much code has changed.</div>
+</aside>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let meta = null, items = [], db = null, stages = {}, nowLine = null, ws = null;
+// A point's stage (meta/stages, keyed by section name), in order: Planned, Plan ready (waits for the user),
+// Acknowledged, Building, Built, Checked, Done.
+const stageClass = st => st === "Plan ready" ? "wait" : (st === "Checked" || st === "Done") ? "ok" : st && st !== "Planned" ? "go" : "";
+
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+function render() {
+  if (meta) {
+    $("key").textContent = meta.key ? `Linear issue ${meta.key}` : "Issue board";
+    $("title").textContent = meta.title || "Untitled issue";
+    if (meta.plan) { $("planBox").hidden = false; $("plan").textContent = meta.plan; }
+  }
+  const order = (meta && meta.sections) || [...new Set(items.map(i => i.section))];
+  const done = items.filter(i => i.done).length;
+  $("total").textContent = `${done} of ${items.length} done`;
+  $("totalbar").style.width = items.length ? `${(100 * done / items.length).toFixed(1)}%` : "0";
+  if (!items.length && !meta) return;
+  $("sections").innerHTML = order.map((sec, si) => {
+    const its = items.filter(i => i.section === sec).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    const d = its.filter(i => i.done).length;
+    const st = stages[sec] || {};
+    const doneLink = st.done || (ws && ws.done && st.point ? `${ws.done}#point-${st.point}` : "");
+    return `<section class="sec">
+      <div class="sec-head"><h2>${esc(sec)}</h2><span class="right">
+        ${st.stage ? `<span class="stage ${stageClass(st.stage)}">${esc(st.stage)}</span>` : ""}
+        ${doneLink && (st.stage === "Checked" || st.stage === "Done") ? `<a href="${esc(doneLink)}" target="_blank" rel="noopener">What was done</a>` : ""}
+        <span class="count">${d}/${its.length}</span></span></div>
+      <div class="list">
+        ${its.map(i => `<div class="item ${i.done ? "done" : ""} ${i.now && !i.done ? "now" : ""}">
+          <input type="checkbox" id="c-${esc(i.id)}" data-id="${esc(i.id)}" ${i.done ? "checked" : ""} ${db ? "" : "disabled"}>
+          <label for="c-${esc(i.id)}"><span class="t">${esc(i.text)}</span>${i.now && !i.done ? '<span class="tag">NOW</span>' : ""}${i.note ? `<span class="n">${esc(i.note)}</span>` : ""}</label>
+        </div>`).join("")}
+        ${db ? `<form class="add" data-sec="${si}"><input id="add-${si}" placeholder="Add an item to this section" aria-label="New item for ${esc(sec)}"><button type="submit">Add</button></form>` : ""}
+      </div>
+    </section>`;
+  }).join("");
+}
+
+document.addEventListener("change", async e => {
+  const id = e.target.dataset && e.target.dataset.id;
+  if (!id || !db) return;
+  try { await db.doc("items/" + id).update({ done: e.target.checked, doneAt: e.target.checked ? new Date().toISOString() : null }); }
+  catch (err) { e.target.checked = !e.target.checked; showErr("Could not save that tick: " + (err.message || err.code)); }
+});
+
+document.addEventListener("submit", async e => {
+  const f = e.target.closest("form.add"); if (!f) return;
+  e.preventDefault();
+  const order = (meta && meta.sections) || [...new Set(items.map(i => i.section))];
+  const sec = order[+f.dataset.sec], input = f.querySelector("input"), text = input.value.trim();
+  if (!text || !db) return;
+  const max = Math.max(0, ...items.filter(i => i.section === sec).map(i => i.order ?? 0));
+  try { await db.collection("items").add({ section: sec, text, done: false, order: max + 1 }); input.value = ""; }
+  catch (err) { showErr("Could not add the item: " + (err.message || err.code)); }
+});
+
+function renderNow() {
+  const n = nowLine;
+  if (!n || !n.text) { $("now").hidden = true; return; }
+  $("now").hidden = false;
+  $("now").className = "now" + (n.waits_for_you ? " wait" : "");
+  $("now").innerHTML = `<span class="eyebrow">Now</span><strong>${esc(n.text)}</strong>`
+    + (n.waits_for_you ? `<span>Waiting for you: ${esc(n.waits_for_you)}</span>` : `<span class="count">Nothing waits for you</span>`)
+    + (n.updated ? `<span class="count">as of ${esc(new Date(n.updated).toLocaleString([], { dateStyle: "short", timeStyle: "short" }))}</span>` : "");
+}
+
+function renderWorkspace(w) {
+  if (!w) return;
+  ws = w; render();
+  const link = (u, t) => u ? `<div class="ws-row"><a href="${esc(u)}" target="_blank" rel="noopener">${t}</a></div>` : "";
+  const links = link(w.linear, "Linear issue" + (w.team ? " (" + esc(w.team) + " team)" : "")) + link(w.plan, "Plan (current point)")
+    + link(w.done, "Things done") + link(w.scratch, "Scratchboard");
+  // The builder's copy holds the newest code; its uncommitted change per repository, in files and lines.
+  const repos = ((w.copies || []).find(c => c.role === "builder") || {}).repos || [];
+  const changed = repos.filter(r => r.changed);
+  const diff = changed.length
+    ? changed.map(r => `<div class="ws-row"><span>${esc(r.repo)}</span><span class="count">${r.changed} file${r.changed === 1 ? "" : "s"}${r.added || r.removed ? ` · <span style="color:var(--ok)">+${r.added || 0}</span> <span style="color:var(--warn)">−${r.removed || 0}</span>` : ""}</span></div>`).join("")
+    : `<div class="ws-row"><span class="n">No code changes yet</span></div>`;
+  $("wsBody").className = ""; $("wsBody").style.padding = "";
+  $("wsBody").innerHTML = (links ? `<div class="ws-block">${links}</div>` : "")
+    + `<div class="ws-copy"><div class="eyebrow">Code changes</div>${diff}</div>`;
+  $("wsAt").textContent = w.updated ? "as of " + new Date(w.updated).toLocaleString([], { dateStyle: "short", timeStyle: "short" }) : "";
+}
+
+function showErr(m) { $("err").hidden = false; $("err").textContent = m; }
+
+function renderLinear(p) {
+  if (!p || typeof p !== "object") return;
+  const status = p.status || "unknown";
+  const doneish = /done|complete|cancel/i.test(p.statusType || "");
+  $("linear").innerHTML = `<div class="linear-row">
+      <span class="pill ${doneish ? "done" : ""}">${esc(status)}</span>
+      ${p.assignee ? `<span>Assignee: ${esc(p.assignee)}</span>` : ""}
+      ${p.priority && p.priority.name ? `<span>Priority: ${esc(p.priority.name)}</span>` : ""}
+      ${p.updatedAt ? `<span class="fresh">Linear updated ${esc(new Date(p.updatedAt).toLocaleString())}</span>` : ""}
+    </div>
+    ${p.url ? `<div class="linear-row"><a href="${esc(p.url)}" target="_blank" rel="noopener">Open in Linear</a></div>` : ""}`;
+  if (p.title && meta && !meta.title) $("title").textContent = p.title;
+}
+
+let linearWatching = false;
+async function watchLinear() {
+  if (linearWatching || !meta || !meta.key) return;
+  linearWatching = true;
+  const mcp = await claude.use("mcp");
+  if (!mcp) { $("linear").innerHTML = `<div class="linear-row"><span>Linear status is not available in this view.</span></div>`; return; }
+  mcp.watchTool("Linear", "get_issue", { id: meta.key, fields: ["id", "title", "status", "statusType", "url", "assignee", "updatedAt", "priority"] },
+    ev => {
+      if (ev.type === "data") renderLinear(ev.result.payload);
+      else if (["not_granted", "unauthorized", "forbidden", "server_not_connected"].includes(ev.error.code))
+        $("linear").innerHTML = `<div class="linear-row"><span>Linear status needs the Linear connection (${esc(ev.error.code)}).</span></div>`;
+    }, { cache: { staleTime: 60000 }, refetchInterval: 120000 });
+}
+
+(async () => {
+  db = await claude.use("db");
+  if (!db) { $("empty").textContent = "This view cannot load the checklist. Open the page on claude.ai while signed in."; return; }
+  const timer = setTimeout(() => { if (!meta && !items.length) $("empty").textContent = "Still loading the checklist…"; }, 10000);
+  db.doc("meta/issue").onSnapshot(s => { clearTimeout(timer); meta = s.exists ? s.data() : null; render(); watchLinear(); },
+    err => showErr("Could not load the plan: " + (err.message || err.code)));
+  db.doc("meta/now").onSnapshot(s => { nowLine = s.exists ? s.data() : null; renderNow(); },
+    err => showErr("Could not load the now line: " + (err.message || err.code)));
+  db.doc("meta/stages").onSnapshot(s => { stages = s.exists ? s.data() : {}; render(); },
+    err => showErr("Could not load the stages: " + (err.message || err.code)));
+  db.doc("meta/workspace").onSnapshot(s => { if (s.exists) renderWorkspace(s.data()); },
+    err => showErr("Could not load the workspace: " + (err.message || err.code)));
+  db.collection("items").onSnapshot(q => { clearTimeout(timer); items = q.docs.map(d => ({ id: d.id, ...d.data() })); render(); },
+    err => showErr("Could not load the checklist: " + (err.message || err.code)));
+})();
+</script>

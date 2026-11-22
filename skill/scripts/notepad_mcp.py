@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""The task's notepad as tools of a session's own (ai_sloth tasks): read it, write an entry, change an entry.
+A small tool server over standard input and output (Model Context Protocol: one JSON message per line). It holds no
+rules of its own: every call runs `group.sh pad`, so the shell command and the tools can never disagree.
+
+  notepad_mcp.py <group.sh> <issue> <role>"""
+import json
+import subprocess
+import sys
+
+TEXT = {"type": "string"}
+TOOLS = [
+    {"name": "read",
+     "description": "Read the task's notepad: every entry with its id, who wrote it and its text. The user sees the same notepad in the ai_sloth window.",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "write",
+     "description": "Put a new entry on the task's notepad, where the user reads it in the ai_sloth window. Every report goes here "
+                    "(build, test, review, an investigation), written as markdown.",
+     "inputSchema": {"type": "object", "required": ["title", "text"], "properties": {
+         "title": {**TEXT, "description": "A short name for the entry, 120 characters at most"},
+         "text": {**TEXT, "description": "The entry itself, as markdown"}}}},
+    {"name": "edit",
+     "description": "Replace the text of a notepad entry (its id comes from read, or from what write answered). The entry keeps its place; the user sees the new text.",
+     "inputSchema": {"type": "object", "required": ["id", "text"], "properties": {
+         "id": {**TEXT, "description": "The entry's id, for example n3"},
+         "title": {**TEXT, "description": "A new title; leave out to keep the old one"},
+         "text": {**TEXT, "description": "The whole new text, as markdown"}}}},
+]
+
+
+def pad(group, issue, *args):
+    done = subprocess.run([group, "pad", issue, *args], capture_output=True, text=True, timeout=30)
+    return done.returncode == 0, (done.stdout if done.returncode == 0 else done.stderr or done.stdout).strip()
+
+
+def call(group, issue, role, name, a):
+    if name == "read":
+        return pad(group, issue)
+    if name == "write":
+        return pad(group, issue, role, str(a.get("title", "")), str(a.get("text", "")))
+    if name == "edit":
+        return pad(group, issue, role, "edit", str(a.get("id", "")), str(a.get("title", "")), str(a.get("text", "")))
+    return False, f"There is no notepad tool called {name}."
+
+
+def answer(group, issue, role, req):
+    method, p = req.get("method"), req.get("params") or {}
+    if method == "initialize":
+        return {"protocolVersion": p.get("protocolVersion", "2024-11-05"), "capabilities": {"tools": {}},
+                "serverInfo": {"name": "notepad", "version": "1"}}
+    if method == "ping":
+        return {}
+    if method == "tools/list":
+        return {"tools": TOOLS}
+    if method == "tools/call":
+        ok, text = call(group, issue, role, p.get("name"), p.get("arguments") or {})
+        return {"content": [{"type": "text", "text": text}], "isError": not ok}
+    raise LookupError(method)
+
+
+def main(argv):
+    if len(argv) != 4:
+        print(__doc__, file=sys.stderr)
+        return 2
+    for line in sys.stdin:
+        try:
+            req = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(req, dict) or "id" not in req:
+            continue  # a notification: nothing to answer
+        try:
+            out = {"result": answer(*argv[1:], req)}
+        except LookupError as e:
+            out = {"error": {"code": -32601, "message": f"unknown method: {e}"}}
+        except Exception as e:  # noqa: BLE001  one bad call never ends the server
+            out = {"error": {"code": -32603, "message": str(e)}}
+        print(json.dumps({"jsonrpc": "2.0", "id": req["id"], **out}), flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

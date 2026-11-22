@@ -1,0 +1,40 @@
+/* Pictures drawn by viz.js. Colours come from the app's variables (app.css), so a picture follows the window.
+   --viz-bg is the picture's own background; the patch behind an arrow label uses it too, so change it in one place. */
+.viz { --viz-bg: var(--bg); margin: 8px 0; max-width: 100%; }
+.viz-title { color: var(--text); font-weight: 600; margin-bottom: 6px; }
+.viz-summary { color: var(--body); margin-top: 6px; }
+.viz-error { color: var(--dim); }
+/* Never wider than its column: a wide flow is scaled down, not scrolled sideways. */
+.viz-pic { display: block; max-width: 100%; height: auto; background: var(--viz-bg); border: 1px solid var(--edge); border-radius: 8px; }
+
+.viz-box rect { fill: var(--band); stroke: var(--dim); stroke-width: 1; }
+.viz-label { fill: var(--text); }
+.viz-arrow { fill: none; stroke: var(--body); stroke-width: 1.5; }
+.viz-dashed { stroke-dasharray: 5 4; }
+.viz-head { fill: var(--body); }
+.viz-arrow-bg { fill: var(--viz-bg); }
+.viz-arrow-label { fill: var(--body); }
+
+/* Good and bad are never told by colour alone: a tick or cross sits before the label and the border changes too. */
+.viz-good rect { stroke: var(--green); stroke-width: 2; }
+.viz-bad rect { stroke: var(--red); stroke-width: 2; stroke-dasharray: 5 3; }
+.viz-mark { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.viz-good .viz-mark { stroke: var(--green); }
+.viz-bad .viz-mark { stroke: var(--red); }
+
+/* Charts. The second line is dashed and each line is named at its end, so colour is never the only sign. */
+.viz-tag { color: var(--dim); font-size: 12px; }
+.viz-axis-title { fill: var(--dim); }
+.viz-tick { fill: var(--body); }
+.viz-value, .viz-note { fill: var(--text); }
+.viz-bar { fill: var(--accent); }
+.viz-axis { fill: none; stroke: var(--dim); stroke-width: 1; }
+.viz-grid { fill: none; stroke: var(--edge); stroke-width: 1; }
+.viz-rule { fill: none; stroke: var(--amber); stroke-width: 1; stroke-dasharray: 6 4; }
+.viz-rule-label { fill: var(--amber); }
+.viz-line { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.viz-line.viz-s1 { stroke: var(--aqua); }
+.viz-line.viz-s2 { stroke: var(--body); stroke-dasharray: 6 4; }
+.viz-dot.viz-s1, .viz-end.viz-s1 { fill: var(--aqua); }
+.viz-dot.viz-s2, .viz-end.viz-s2 { fill: var(--body); }
+.viz-note-ring { fill: none; stroke: var(--text); stroke-width: 1.5; }

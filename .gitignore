@@ -1,0 +1,7 @@
+node_modules
+__pycache__/
+*.bak-*
+*.tmp
+*.gpg
+desktop/test/shots/
+desktop/test/shots-live/
