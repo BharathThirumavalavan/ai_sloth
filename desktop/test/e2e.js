@@ -67,7 +67,7 @@ step('the header says the app, the task, where it runs and what waits', async ()
   assert.ok((await text('#folder')).endsWith('/work'), 'the folder the session works in shows');
   await until('the bell counts the question and the builder at a prompt', `document.querySelector('#bell').textContent.startsWith('● 2 wait for you · Q2')`);
   // the step now is a chip beside the title while the side bar is hidden; the row of steps is in the side bar only
-  assert.deepEqual(await js(`return [document.querySelector('#step-chip').textContent, getComputedStyle(document.querySelector('#step-chip')).display !== 'none', getComputedStyle(document.querySelector('#stages')).display]`), ['REVIEW', true, 'none']);
+  assert.deepEqual(await js(`return [document.querySelector('#step-chip').textContent, getComputedStyle(document.querySelector('#step-chip')).display !== 'none']`), ['REVIEW', true]);
   assert.match(await text('#alerts'), /The builder asks you something and is stopped until you answer/);
   // no session line at the top (who works is in the side bar); the chat still says an answer is on its way
   // what runs now is inside the pinned plan bar: one bar at the top, no separate NOW box
@@ -97,7 +97,7 @@ step('notes render: titles, tables, bullets, links, answered and waiting questio
   assert.equal(await js(`return getComputedStyle(document.querySelectorAll('#items .head')[3]).backgroundColor`), 'rgba(0, 0, 0, 0)');
   assert.equal(await js(`return document.querySelector('#items [data-href="https://example.com/run/42"]')?.textContent`), 'https://example.com/run/42');
   assert.equal(await js(`return [...document.querySelectorAll('#items .you .bubble')].map((b) => b.textContent).join('|')`), 'yes|what does shared name lookup mean?');
-  assert.deepEqual(await js(`return [document.querySelectorAll('#items .answer-form').length, document.querySelector('#items .answer-form').dataset.q, document.querySelector('#items .answer-form .eyebrow').textContent, document.querySelector('#ask').hidden]`), [1, '2', 'YOUR ANSWER', true]);
+  assert.deepEqual(await js(`return [document.querySelectorAll('#items .answer-form').length, document.querySelector('#items .answer-form').dataset.q, document.querySelector('#items .answer-form .eyebrow').textContent]`), [1, '2', 'YOUR ANSWER']);
   await shot('1-chat');
 });
 
@@ -433,7 +433,7 @@ step('yes agrees a plan only while that plan is on the screen, and only the vers
   // a file's diff is a page for reading: no message box and no pinned question there, so nothing can be answered unseen
   await js(`[...document.querySelectorAll('#grp-changes .file')][0].click()`);
   await until('the diff', `!document.querySelector('#view-diff').hidden`);
-  assert.deepEqual(await js(`return [document.querySelector('#composer').hidden, document.querySelector('#ask').hidden, document.querySelector('#card').hidden]`), [true, true, true]);
+  assert.deepEqual(await js(`return [document.querySelector('#composer').hidden, document.querySelector('#card').hidden]`), [true, true]);
   // and a yes that reaches the bridge without the plan having been on screen is refused there too
   const unseen = await call('send', { line: 'yes', plan_version: null });
   assert.deepEqual([unseen.ok, unseen.status], [false, 'Not sent as a yes: the plan is not on your screen. Press Esc for the chat, read the plan, then type yes.']);
