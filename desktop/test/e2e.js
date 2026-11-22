@@ -44,6 +44,16 @@ const statusIs = async (what, start) => {
   return until(what, `document.querySelector('#status').textContent.startsWith(${JSON.stringify(start)})`, 30000);
 };
 
+// Page Down on the page that shows: the page must not throw, and its box scrolls when it holds more than fits (else it stays).
+async function pageDown(box) {
+  const sel = JSON.stringify(box);
+  const room = await js(`window.pageErrors = []; window.onerror = (m) => { pageErrors.push(m); }; const b = document.querySelector(${sel}); b.scrollTop = 0; return b.scrollHeight - b.clientHeight`);
+  key('PageDown');
+  if (room > 0) await until(`Page Down scrolls ${box}`, `document.querySelector(${sel}).scrollTop > 0 || pageErrors.length > 0`);
+  else await sleep(300);
+  assert.deepEqual(await js(`return [pageErrors, document.querySelector(${sel}).scrollTop > 0]`), [[], room > 0], `Page Down on ${box}`);
+}
+
 const steps = [];
 const step = (name, fn) => steps.push([name, fn]);
 
@@ -642,6 +652,7 @@ step('the notepad: you write on it, pin a note from the chat, a session adds to 
   await until('the notepad opens on it', `!document.querySelector('#view-pad').hidden && document.querySelector('.pad-entry.open .pad-text')?.textContent.startsWith('pnpm test reminders runs the six cases')`);
   assert.deepEqual(await js(`return [document.querySelectorAll('#pad-body .pad-entry').length, document.querySelector('#pad-title').textContent, document.querySelector('#grp-pad .pad-row.current')?.dataset.pad]`), [1, 'Test command', 'n3'], 'one entry on the page, its heading on top, lit in the side bar');
   await shot('16-notepad');
+  await pageDown('#pad-body');
   // the notepad page has the same find box: Ctrl+F, a count, marks on the matches
   key('f', ['control']);
   await until('Ctrl+F on the notepad page', `document.activeElement.closest('#view-pad .view-head .fv-find') !== null`);
@@ -708,6 +719,7 @@ step('files: the task folder as a tree that starts closed; a file opens read-onl
   const readme = '# Reminders\n\nHow **crews** are named.\n', names = fs.readFileSync(path.join(fx.repo, 'app/names.js'), 'utf8');
   fs.writeFileSync(path.join(fx.repo, 'deploy.pem'), 'not a real key\n');
   fs.writeFileSync(path.join(fx.repo, 'README.md'), readme);
+  fs.writeFileSync(path.join(fx.repo, 'long.txt'), 'one line\n'.repeat(400));
   await js(`dispatchEvent(new Event('focus'))`);  // the tree reads the folder again when the window comes to the front
   await until('the new file is listed', `document.querySelector('#grp-files .ft-file[data-path="README.md"]') !== null`);
   assert.equal(await js(`return document.querySelector('#grp-files .ft-dir[data-path="app"]').getAttribute('aria-expanded')`), 'false');
@@ -740,6 +752,9 @@ step('files: the task folder as a tree that starts closed; a file opens read-onl
   await click('#grp-files .ft-file[data-path="README.md"]');
   await until('a markdown file is shown rendered', `document.querySelector('.fv-md strong')?.textContent === 'crews'`);
   await shot('files');
+  await click('#grp-files .ft-file[data-path="long.txt"]');
+  await until('a long file is shown', `document.querySelector('.fv-path')?.textContent === 'long.txt'`);
+  await pageDown('#file-body .fv-body');
   assert.deepEqual(await call('files_read', { path: 'deploy.pem' }), { error: 'deploy.pem is not shown: it looks like a secret (an environment file, a key, or something in a credentials folder).' });
   assert.deepEqual(await call('files_read', { path: '../hc/states.json' }), { error: '../hc/states.json is outside this folder, so it is not shown.' });
   key('Escape');
@@ -771,6 +786,7 @@ step('files: the task folder as a tree that starts closed; a file opens read-onl
   await until('back in the chat again', `!document.querySelector('#view-chat').hidden`);
   fs.rmSync(path.join(fx.repo, 'deploy.pem'));
   fs.rmSync(path.join(fx.repo, 'README.md'));
+  fs.rmSync(path.join(fx.repo, 'long.txt'));
 });
 
 step('a note can carry a flow chart, drawn under its text', async () => {

@@ -862,12 +862,22 @@ async function onSecretsClick(e) {
 }
 
 // ---- views: the chat, one file's diff, one team member -------------------------------------------------------
+// The pages of the main area, listed once: the box Page Up and Page Down scroll, whether the message box shows (it
+// belongs to the chat and to a team member's page), and the page's own find box.
+const VIEWS = {
+  chat: { scroll: '#chat', composer: true },
+  diff: { scroll: '#diff-body', find: () => S.finds.diff },
+  peek: { scroll: '#peek-screen', composer: true },
+  pad: { scroll: '#pad-body', find: () => S.finds.pad },
+  file: { scroll: '#file-body .fv-body', find: () => S.fileFind },
+};
+
 // The one place the main area changes: what it shows, and nothing left over from what it showed before.
 function go(view, { role = null, smith = false, diff = null } = {}) {
   Object.assign(S, { view, role, smith, diff, peek: null });
   S.peekAsked++;
-  for (const v of ['chat', 'diff', 'peek', 'pad', 'file']) $(`#view-${v}`).hidden = view !== v;
-  $('#composer').hidden = view === 'diff' || view === 'pad' || view === 'file';  // the message box belongs to the chat and to a team member's view
+  for (const v of Object.keys(VIEWS)) $(`#view-${v}`).hidden = view !== v;
+  $('#composer').hidden = !VIEWS[view].composer;
   markCurrent();
   if (view === 'diff') paintDiff();
   if (view === 'peek') (smith ? paintSmith : paintPeek)();
@@ -1449,8 +1459,8 @@ function goWaiting() {
 }
 
 function page(way) {
-  const box = $({ chat: '#chat', diff: '#diff-body', peek: '#peek-screen', pad: '#pad-body' }[S.view]);
-  box.scrollBy({ top: way * box.clientHeight * 0.9, behavior: 'smooth' });
+  const box = $(VIEWS[S.view].scroll);  // none on the file page when the file could not be shown
+  box?.scrollBy({ top: way * box.clientHeight * 0.9, behavior: 'smooth' });
 }
 
 // The box open over the window, if any. While one is open the keyboard stays inside it.
@@ -1468,7 +1478,7 @@ function onKey(e) {
   // Enter or Space presses what acts as a button but is not one: a card's title line, a plan row, a picture, a word with a meaning
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[role="button"], .plan-row, [data-term]')) { e.preventDefault(); return e.target.click(); }
   const command = e.ctrlKey || e.metaKey, empty = !msg.value;
-  const find = { file: S.fileFind, pad: S.finds?.pad, diff: S.finds?.diff }[S.view];  // the page on screen and its own find box
+  const find = VIEWS[S.view].find?.();
   if (command && e.key.toLowerCase() === 'f' && find) { e.preventDefault(); return find.focus(); }
   if (e.key === 'Escape') {
     if (!$('#tasks').hidden) toggleTasks(false);
