@@ -26,7 +26,7 @@ function paintPadView() {
   $('#pad-sub').textContent = !e ? '' : e.id === 'words' ? plural(words.length, 'word')
     : `${e.by} · ${hm(e.at)}${e.source ? ' · pinned from the chat' : ''}${e.edited ? ` · changed ${hm(e.edited)}` : ''}`;
   const padFresh = keyed($('#pad-body'), [e, S.padAsk, e?.id === 'words' ? words : null], () => (!e
-    ? h('div', { class: 'empty', text: 'Nothing on the notepad yet. Use + beside Notepad in the side bar, or "pin" on a note in the chat. Sessions can write here too.' })
+    ? h('div', { class: 'empty', text: 'Nothing here yet. Add a note with +, or pin one from the chat.' })
     : e.id === 'words' ? h('div', { class: 'pad-entry open', 'data-entry': 'words' },
       h('div', { class: 'pad-text md' }, md(`| Word | What it means in this task |\n|---|---|\n${words.map((w) => `| ${cell(w.term)} | ${cell(w.meaning)} |`).join('\n')}`)))
       : h('div', { class: 'pad-entry open', 'data-entry': e.id },

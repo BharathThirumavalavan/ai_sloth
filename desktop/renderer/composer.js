@@ -6,8 +6,8 @@ function paintComposer() {
   const target = $('#target'), role = S.role, prompt = watchingSession() && !!S.peek?.prompt;
   target.hidden = S.view !== 'peek';
   target.className = prompt ? 'amber' : '';
-  target.textContent = S.view !== 'peek' ? '' : S.smith ? `What you type here goes to Agent Smith through the ${role}. Esc goes back.`
-    : prompt ? `▲ The ${role} waits for your choice: answer with a button above or its number key.`
+  target.textContent = S.view !== 'peek' ? '' : S.smith ? 'Goes to Agent Smith. Esc goes back.'
+    : prompt ? ''
       : `What you type here goes straight to the ${role}, not through the coordinator. Esc goes back.`;
   msg.placeholder = placeholder();
 }

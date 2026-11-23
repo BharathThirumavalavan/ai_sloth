@@ -23,7 +23,7 @@ function exactBlock(c) {
     return [h('div', { class: 'table-scroll md' }, h('table', {},
       h('thead', {}, h('tr', {}, h('th', { text: '#' }), h('th', { text: 'What changes' }), h('th', { text: 'Why' }), h('th', { text: 'What else it changes' }))),
       h('tbody', {}, (e.areas || []).map((a, i) => h('tr', {}, h('td', { text: String(i + 1) }), h('td', { text: a.change }), h('td', { text: a.why || '' }), h('td', { text: a.also || 'Nothing else' })))))),
-    h('span', { class: 'label', text: `This is plan version ${e.plan_version}${e.point ? `, point ${e.point}` : ''}. A later change to the plan needs a new approval.` })];
+    h('span', { class: 'label', text: `Plan version ${e.plan_version}${e.point ? `, point ${e.point}` : ''}. A changed plan asks again.` })];
   }
   if (c.kind === 'commit') return [kv('Repository', e.repo), kv('Branch', e.branch), boxed('The commit message, exactly', e.message), filesTable(e.files || [])];
   if (c.kind === 'push') return [kv('Repository', e.repo), kv('Pushed to', `${e.remote} / ${e.branch}`), kv('Commit', e.commit)];
@@ -36,8 +36,8 @@ function cardBody(c) {
   if (c.invalid) return [h('div', { class: 'ap-why', text: 'This card is not a valid card (its file was changed or is damaged), so it cannot be answered.' })];
   const part = (label, lines, tag) => (lines?.length ? h('div', { class: 'ap-part' }, h('span', { class: 'label', text: label }), h(tag, {}, lines.map((l) => h('li', { text: l })))) : null);
   return [h('div', { class: 'ap-why', text: c.why }), part('What will happen', c.what_will_happen, 'ol'),
-    part('What else changes', c.what_else_changes?.length ? c.what_else_changes : ['Nothing else'], 'ul'),
-    part('After you approve, you will be asked', c.after_approve_you_will_be_asked, 'ul'),
+    c.what_else_changes?.length ? part('What else changes', c.what_else_changes, 'ul') : null,
+    part('Asked next', c.after_approve_you_will_be_asked, 'ul'),
     h('div', { class: 'ap-exact' }, exactBlock(c))];
 }
 
@@ -58,7 +58,7 @@ function paintCardRow({ el, it, cardRow: { head, details } }) {
   head.children[2].textContent = c?.title || `card ${it.card}`;
   head.children[3].className = `right st-${state}`;
   head.children[3].textContent = `card ${it.card} · version ${it.version} · ${state === 'replaced' ? `Replaced by version ${Math.max(...versions.map((x) => x.version))}` : words}`
-    + (c?.answered_at ? ` ${hm(c.answered_at)}` : '') + (c?.auto ? ' · automatic (vibe mode)' : '');
+    + (c?.answered_at ? ` ${hm(c.answered_at)}` : '') + (c?.auto ? ' · automatic' : '');
   keyed(details, c || 'gone', () => (c ? cardBody(c) : h('div', { class: 'ap-why', text: 'This card is no longer in the task\'s folder.' })));
 }
 
@@ -126,9 +126,9 @@ const cardBack = (mode) => h('button', { text: 'Back', onclick: mode(null) });
 const CARD_STEPS = {
   choose: (c, mode, mayAlways) => h('div', { class: 'ap-buttons' },
     h('button', { class: 'approve', 'data-step': 'approve', text: mayAlways ? 'Approve this once' : 'Approve', onclick: () => (c.confirm ? mode('confirm')() : answerCard(c, 'approve')) }),
-    mayAlways ? h('button', { class: 'always', 'data-step': 'always', text: 'Approve always', title: 'Vibe mode: approve this, and later cards of this kind without asking', onclick: mode('always') }) : null,
+    mayAlways ? h('button', { class: 'always', 'data-step': 'always', text: 'Approve always', title: 'Vibe frenzy: approve this, and later cards of this kind without asking', onclick: mode('always') }) : null,
     h('button', { 'data-step': 'change', text: 'Change', onclick: mode('change') }), h('button', { class: 'reject', 'data-step': 'reject', text: 'Reject', onclick: mode('reject') }),
-    h('span', { class: 'hint', text: 'nothing happens until you choose' })),
+    ),
   always: (c, mode) => [h('div', { class: 'ap-confirm', text: `Approve this one, and every later ${KIND_WORDS[c.kind]} of this task without asking, until the task is restarted or you switch back to hands-on?` }),
     h('div', { class: 'ap-buttons' }, h('button', { class: 'always', 'data-answer': 'always', text: 'Yes, approve always', onclick: () => answerCard(c, 'always') }), cardBack(mode))],
   confirm: (c, mode) => [h('div', { class: 'ap-confirm', text: CONFIRM[c.kind](c.exact) }),

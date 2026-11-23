@@ -84,7 +84,7 @@
       <section id="view-pad" class="view" hidden>
         <div class="view-head"><span id="pad-title">Notepad</span><span class="label" id="pad-sub"></span><span id="pad-actions"></span><button class="back" aria-label="Back to the chat" title="Back to the chat (Esc)">✕</button></div>
         <form id="pad-box" aria-label="Write on the notepad" autocomplete="off" hidden>
-          <input id="pad-new-title" spellcheck="false" placeholder="Title (left empty: the first line is used)">
+          <input id="pad-new-title" spellcheck="false" placeholder="Title (optional)">
           <textarea id="pad-new-text" rows="12" spellcheck="false" placeholder="Write or paste anything here: text, markdown, pictures, files."></textarea>
           <div id="pad-files"></div>
           <div id="pad-error" role="alert"></div>
@@ -156,7 +156,7 @@
   <div id="secret" hidden>
     <form id="secret-box" role="dialog" aria-modal="true" aria-label="Save a secret" autocomplete="off">
       <h2>Save a secret for this task</h2>
-      <p>A token, password or API key. It is stored encrypted on this machine and every session of this task can use it. The value is never shown again: not here, not in the chat.</p>
+      <p>A token, password or API key. Saved encrypted on this machine. Never shown again.</p>
       <label for="secret-name">Name</label>
       <input id="secret-name" spellcheck="false" placeholder="ACCESS_TOKEN">
       <label for="secret-value">Value</label>

@@ -362,7 +362,7 @@ function handlers() {
     const ctx = ctxOf(e), dir = secretDir(ctx, !!shared);
     name = String(name || '').trim();
     value = String(value ?? '').replace(/\r?\n$/, '');
-    if (!SECRET_NAME.test(name)) return { error: 'A name is letters, digits and underscores, starting with a letter: for example ACCESS_TOKEN.' };
+    if (!SECRET_NAME.test(name)) return { error: 'Use letters, digits and _ only, starting with a letter.' };
     if (!value) return { error: 'Nothing to save: the value is empty.' };
     await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 });
     if (!(await gpg(['--list-keys', VAULT_KEY])).ok) {  // first secret on this machine: gpg asks for a passphrase in its own window

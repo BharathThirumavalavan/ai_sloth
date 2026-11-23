@@ -369,8 +369,8 @@ def send(issue, g, line, files=None, role=None, smith=False, plan_version=None):
         act = R.user_line(g, line, role=role, smith=smith, asking=R.at_prompt(R.hc("read", f"{issue}-{to}") or ""),
                           shown=plan_version, waits=None if sloth else "disk", extra=attached(files), files=files)
         if act.get("refused") == "asking":
-            return {"ok": False, "status": f"Not sent: the {to} waits at a question of its own. Answer that first"
-                    + (" with a button above." if role else ": click the amber line at the top.")}
+            return {"ok": False, "status": f"Not sent. Answer the {to}'s question first"
+                    + (": use a button above." if role else ": the amber line above.")}
         if act.get("refused") == "plan not shown":
             return {"ok": False, "status": "Not sent as a yes: the plan is not on your screen. Press Esc for the chat, read the plan, then type yes."}
         if act.get("refused"):
@@ -449,7 +449,7 @@ def card_answer(issue, g, id, version, hash, choice, text="", vibe=None):
             R.record(g, "plan-approvals.jsonl", {"version": card["exact"]["plan_version"], "at": R.now(), "text": f"approved card {id} version {version}"})
         words = {"approve": "Approve", "change": f"Change: {text}", "reject": f"Reject: {text}" if text else "Reject"}[choice]
         if auto:  # the coordinator is told it was not a click on this card: the user allowed its kind for this run
-            words += f" (automatic: the user chose Approve always for {card['kind']} cards in vibe mode)"
+            words += f" (automatic: the user's position for this run approves {card['kind']} cards)"
         told = not R.at_prompt(R.hc("read", f"{issue}-coordinator") or "") and R.hc_ok(
             "send", f"{issue}-coordinator", f"[from the user, card {id} version {version} ({card['kind']})] {words}")
         did = "Approved automatically" if auto else {"approve": "Approved", "change": "Change asked", "reject": "Rejected"}[choice]

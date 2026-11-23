@@ -106,7 +106,7 @@ G = D / "g"
 G.mkdir()
 check("a line is not typed into a question the coordinator is asking",
       (bridge.send("g", G, "fix the login bug"), calls(), (G / "talk-sent.jsonl").exists()),
-      ({"ok": False, "status": "Not sent: the coordinator waits at a question of its own. Answer that first: click the amber line at the top."}, [], False))
+      ({"ok": False, "status": "Not sent. Answer the coordinator's question first: the amber line above."}, [], False))
 
 # ---- which step a task is at -----------------------------------------------------------------------------------
 (G / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(D)}}))
@@ -232,7 +232,7 @@ got = bridge.card_answer("sloth-v", V, "c2", 1, m2["hash"], "approve", vibe={"al
 check("a later card of that kind is approved by the window: marked automatic, with its own fingerprint, and the coordinator is told it was automatic",
       (got["status"], answered(V)[-1], bridge.R.jsonl(V / "card-answers.jsonl")[-1]["hash"] == m2["hash"], [c["auto"] for c in bridge.state("sloth-v", V)["cards"]], calls()[-1][2]),
       ("Approved automatically: Tell the channel.", ("c2", "approve", "always"), True, [False, True],
-       "[from the user, card c2 version 1 (slack-message)] Approve (automatic: the user chose Approve always for slack-message cards in vibe mode)"))
+       "[from the user, card c2 version 1 (slack-message)] Approve (automatic: the user's position for this run approves slack-message cards)"))
 m3 = bridge.C.new(V, message("three"))
 check("only an approval can be automatic", bridge.card_answer("sloth-v", V, "c3", 1, m3["hash"], "reject", vibe={"always": ["slack-message"], "grant": False})["status"],
       "Not approved always: Only an approval can be given always. Answer this card yourself.")

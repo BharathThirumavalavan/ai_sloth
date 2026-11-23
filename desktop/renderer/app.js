@@ -17,20 +17,18 @@ const CARD_STATES = { waiting: ['●', 'waiting for you'], approved: ['✅', 'Ap
 // Enter meant for something else) must never count as the user's answer to it.
 const SETTLE_MS = 700;
 const HELP = [
-  ['Enter', 'send to the coordinator (yes or go agrees to a waiting plan; Q2 … answers question 2). Shift+Enter starts a new line'],
-  ['Paste, drop or the clip', 'attach images, videos or other files to your message; pasted text keeps its lines'],
-  ['↑ / ↓', 'on an empty line: bring back something you sent earlier'],
-  ['ctrl+g', 'jump to the newest thing waiting for you (a question, or a session at a prompt)'],
-  ['ctrl+b', 'show or hide the side bar: steps, changed files, the team'],
-  ['ctrl+,', 'settings: the teams a task can start with, the steps, what you approve, the side bar'],
-  ['click', 'a changed file shows its diff; a team member shows its live session; Esc goes back to the chat'],
-  ['1, 2, 3', 'on an empty line, while a session asks you something: choose that answer'],
-  ['ctrl+l', 'show or hide the links and servers (or click the footer)'],
-  ['PgUp / PgDn', 'scroll; new notes follow only when you are at the bottom'],
+  ['Enter', 'send · Shift+Enter: new line'],
+  ['Paste, drop or the clip', 'attach files'],
+  ['↑ / ↓', 'bring back something you sent'],
+  ['ctrl+g', 'jump to what waits for you'],
+  ['ctrl+b', 'side bar'],
+  ['ctrl+,', 'settings'],
+  ['click', 'open a file\'s change or a session; Esc goes back'],
+  ['1, 2, 3', 'pick that answer'],
+  ['ctrl+l', 'links and servers'],
+  ['PgUp / PgDn', 'scroll'],
   ['ctrl + / − / 0', 'larger, smaller or normal text'],
-  ['? or F1', 'this help (? on an empty line); Esc closes it'],
-  ['Secrets (side bar)', 'save a token or password for this task: stored encrypted, usable by every session, never shown again'],
-  ['Closing the window', 'the sessions keep running; ai_sloth in the same folder opens them again'],
+  ['? or F1', 'this help'],
 ];
 
 const S = {
@@ -184,12 +182,12 @@ function paintTop() {
   keyed($('#alerts'), [roles, S.team?.ok, S.team?.team?.coordinator?.state, !S.team, restart, notices, st.settings_problem], () => [
     st.settings_problem ? h('div', { class: 'alert-amber', title: 'ai_sloth settings says where the settings file is and what it may hold', text: `⚠ A setting cannot be used, so the usual steps and side bar show. ${st.settings_problem}` }) : null,
     notices.map((text) => h('div', { class: 'alert-amber', text })),
-    roles.map((r) => h('button', { class: 'alert-amber', onclick: () => showPeek(r), text: `▲ The ${r} asks you something and is stopped until you answer. Click to see it.` })),
+    roles.map((r) => h('button', { class: 'alert-amber', onclick: () => showPeek(r), title: 'Click to see it', text: `▲ The ${r} waits for your answer.` })),
     !S.team ? h('div', { class: 'alert-dim', text: '… checking the team' })
       : !S.team.ok ? h('div', { class: 'alert-red', text: '⚠ The sessions cannot be reached: the team\'s state is unknown and lines cannot be sent.' })
         : S.team.team.coordinator?.state === 'stopped' && h('div', { class: 'alert-red' },
-          '■ Stopped: the coordinator is not running, so your lines cannot reach it. ',
-          st.brand === 'ai-plier' ? 'Start a new one with: ' : 'Bring it back, with its history, with: ',
+          '■ The coordinator is stopped. ',
+          st.brand === 'ai-plier' ? 'Start a new one with: ' : 'Restart it with: ',
           h('span', { class: 'link', title: 'Click to copy', onclick: () => { api.copy(restart); status('Copied the command.', 'ok'); }, text: restart })),
   ]);
 }
@@ -506,7 +504,7 @@ async function saveSecret(e) {
   if (r.error) { $('#secret-error').textContent = r.error; return; }
   field.value = '';
   toggleSecret(false);
-  status(`✓ Saved ${name}, encrypted. Every session of ${shared ? 'every task' : 'this task'} can use it as $${name} (${r.use}).`, 'ok');
+  status(`✓ Saved ${name}.`, 'ok');
   paintSecrets();
 }
 
