@@ -52,6 +52,14 @@ STEPS = [{"name": "Pre-plan", "when": "start"}, {"name": "Plan", "when": "plan_a
          {"name": "Test", "when": "built"}, {"name": "Review", "when": "tested"}, {"name": "Done", "when": "done"}]
 SIDE_BAR = ["steps", "changes", "team", "secrets", "pad", "files", "tasks"]  # the groups the window has (index.html data-group)
 
+# What a task may be asked to approve (the kinds of approval card), and what the user allows for each:
+#   ask            the user is asked; in vibe mode the card also offers "Approve always" (the default)
+#   ask-each-time  the user is asked every time: "Approve always" is never offered for this kind
+#   deny           a card of this kind cannot be made at all in this task
+# This only narrows what the window offers. It never approves anything: that is always the user's click in the window.
+KINDS = ("implement", "commit", "push", "linear-comment", "slack-message")
+PERMISSIONS = ("ask", "ask-each-time", "deny")
+
 BUILTIN = {
     "low": {"about": "One session that plans and builds. The cheapest; for a small, clear change.",
             "agents": [{"name": "coordinator", "role": "solo", "model": "sonnet", "effort": "medium"}]},
@@ -67,7 +75,8 @@ BUILTIN = {
 DEFAULTS = {"preset": "medium", "presets": {},
             "pull_requests": {"match_task_id": True, "match_in": ["title", "description", "branch"], "made_in_task": "mine",
                               "ignore_branches": ["main", "master", "dev-main"]},
-            "artifacts": {"record": True}}
+            "artifacts": {"record": True},
+            "permissions": {k: "ask" for k in KINDS}}
 
 
 class Wrong(Exception):
@@ -110,8 +119,20 @@ def task_id(folder_name):
 
 
 def record_of(g):
-    r = load(Path(g) / f"{task_id(Path(g).name)}.json", {})
-    return r if isinstance(r, dict) else {}
+    """A task's own record. None yet: empty. One that cannot be read is said, never passed over: its overrides may
+    be what keeps a kind of approval asked every time."""
+    path = Path(g) / f"{task_id(Path(g).name)}.json"
+    try:
+        text = path.read_text()
+    except OSError:
+        return {}
+    try:
+        r = json.loads(text)
+    except ValueError as e:
+        raise Wrong(f"{path.name} in the task's notes folder is not valid JSON ({e})") from e
+    if not isinstance(r, dict):
+        raise Wrong(f"{path.name} in the task's notes folder must hold one JSON object")
+    return r
 
 
 def preset(name=None, cfg=None):
@@ -198,6 +219,13 @@ def side_bar(listed, where):
     return list(dict.fromkeys(listed))
 
 
+def permissions(own, where):
+    """Each kind's permission, the user's over the default."""
+    if not isinstance(own, dict) or any(k not in KINDS or v not in PERMISSIONS for k, v in own.items()):
+        raise Wrong(f"{where}: permissions name any of {', '.join(KINDS)}, each as one of {', '.join(PERMISSIONS)}")
+    return {**DEFAULTS["permissions"], **own}
+
+
 def for_task(g):
     """What one task shows: the steps and side bar of the preset it started with, changed by its record's overrides.
     A setting that cannot be used falls back to the defaults and is named in "problem", so the window never breaks
@@ -210,9 +238,12 @@ def for_task(g):
         p = preset(name or cfg.get("preset"), cfg) if name or cfg.get("preset") in names(cfg) else preset("medium", cfg)
         over = record_of(g).get("overrides") or {}
         return {"preset": j.get("preset") or p["name"], "steps": steps(over["steps"], "this task's overrides") if "steps" in over else p["steps"],
-                "side_bar": side_bar(over["side_bar"], "this task's overrides") if "side_bar" in over else p["side_bar"], "problem": None}
-    except Wrong as e:
-        return {"preset": j.get("preset") or "medium", "steps": STEPS, "side_bar": SIDE_BAR, "problem": str(e)}
+                "side_bar": side_bar(over["side_bar"], "this task's overrides") if "side_bar" in over else p["side_bar"],
+                "permissions": permissions({**permissions(cfg.get("permissions") or {}, "config.json"), **(over.get("permissions") or {})}, "this task's overrides"),
+                "problem": None}
+    except Wrong as e:  # a setting that cannot be read never loosens anything: every kind is then asked each time
+        return {"preset": j.get("preset") or "medium", "steps": STEPS, "side_bar": SIDE_BAR,
+                "permissions": {k: "ask-each-time" for k in KINDS}, "problem": str(e)}
 
 
 def save(name, group=None):
@@ -316,11 +347,19 @@ def selftest():
         g.mkdir()
         (g / "group.json").write_text(json.dumps({"preset": "low", "roles": ["coordinator"], "card": "solo",
                                                   "agents": {"coordinator": {"role": "solo", "model": "sonnet", "effort": "medium", "instructions": ""}}}))
-        assert for_task(g) == {"preset": "low", "steps": STEPS, "side_bar": SIDE_BAR, "problem": None}
+        assert for_task(g) == {"preset": "low", "steps": STEPS, "side_bar": SIDE_BAR, "permissions": {k: "ask" for k in KINDS}, "problem": None}
+        CONFIG.write_text(json.dumps({"permissions": {"push": "ask-each-time", "slack-message": "deny"}}))
+        (g / "pla-9.json").write_text(json.dumps({"overrides": {"permissions": {"slack-message": "ask"}}}))
+        assert for_task(g)["permissions"] == {"implement": "ask", "commit": "ask", "push": "ask-each-time", "linear-comment": "ask", "slack-message": "ask"}, "the task's own over the file's over the default"
+        (g / "pla-9.json").write_text(json.dumps({"overrides": {"permissions": {"slack-message": "sometimes"}}}))
+        assert set(for_task(g)["permissions"].values()) == {"ask-each-time"} and "permissions name any of" in for_task(g)["problem"], "a mistake never loosens: all asked each time"
+        CONFIG.unlink()
         (g / "pla-9.json").write_text(json.dumps({"overrides": {"side_bar": ["files"], "steps": ["Plan", "Done"]}}))
         assert for_task(g)["side_bar"] == ["files"] and [s["name"] for s in for_task(g)["steps"]] == ["Plan", "Done"]
         (g / "pla-9.json").write_text(json.dumps({"overrides": {"side_bar": ["nope"]}}))
         assert for_task(g)["side_bar"] == SIDE_BAR and "side_bar is a list of" in for_task(g)["problem"], "a mistake falls back and is named"
+        (g / "pla-9.json").write_text("{not json")
+        assert set(for_task(g)["permissions"].values()) == {"ask-each-time"} and "pla-9.json in the task's notes folder is not valid JSON" in for_task(g)["problem"]
         (g / "pla-9.json").unlink()
         assert save("quick", g)["agents"][0]["role"] == "solo" and preset("quick")["agents"][0]["model"] == "sonnet"
         assert save("mine")["agents"] == preset("medium")["agents"] and names() == ["low", "medium", "high", "quick", "mine"]
@@ -332,7 +371,7 @@ def selftest():
             raise AssertionError("broken JSON was accepted")
         except Wrong as e:
             assert "not valid JSON" in str(e)
-        assert for_task(g)["steps"] == STEPS and "not valid JSON" in for_task(g)["problem"]
+        assert for_task(g)["steps"] == STEPS and "not valid JSON" in for_task(g)["problem"] and set(for_task(g)["permissions"].values()) == {"ask-each-time"}
     print("settings: self-test passed")
 
 

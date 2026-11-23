@@ -128,10 +128,11 @@
       <div id="status" role="status"></div>
     </div>
 
-    <footer id="foot"><span id="links"></span><span id="usage" title="How much of your Claude allowance is used, from the coordinator's own status line"></span><span id="hints">ctrl+b side bar · ? help</span></footer>
+    <footer id="foot"><button id="mode-chip" title="Hands-on: every approval is yours. Click to read about vibe mode"></button><span id="links"></span><span id="usage" title="How much of your Claude allowance is used, from the coordinator's own status line"></span><span id="hints">ctrl+b side bar · ? help</span></footer>
   </div>
 
   <div id="drop" hidden><div>Drop to attach</div></div>
+  <div id="mode" hidden><div id="mode-box" role="dialog" aria-modal="true" aria-label="Hands-on or vibe mode" tabindex="-1"></div></div>
   <div id="help" hidden><div id="help-box" role="dialog" aria-modal="true" aria-label="Help" tabindex="-1"></div></div>
   <div id="viewer" hidden><img alt=""><div id="viewer-box"></div></div>
   <div id="tasks" hidden>

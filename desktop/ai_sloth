@@ -219,11 +219,13 @@ Settings file: $cf$([ -f "$cf" ] || echo "  (not made yet: the defaults hold; ai
                      "steps"     the steps the window lists: [{"name", "when": start | plan_agreed | building | built |
                                  tested | done | pull_request_open | pull_request_merged | {"file": "reports/x.md"}}]
                      "side_bar"  the side bar's groups, in order: any of steps, changes, team, secrets, pad, files, tasks
+  "permissions"    what a task may be asked to approve, per kind of card (implement, commit, push, linear-comment,
+                   slack-message): ask (default) | ask-each-time (never "Approve always") | deny (no such card)
   "pull_requests"  which pull requests count as a task's own
   "artifacts"      whether a task's artifact links are recorded
 
 One task's own changes go under "overrides" in <task id>.json in its notes folder (ai_sloth status <id> names it):
-"steps", "side_bar" and "pull_requests" may be set there. A task keeps the sessions it started with.
+"steps", "side_bar", "permissions" and "pull_requests" may be set there. A task keeps the sessions it started with.
 
 Now:
 $(python3 "$SETTINGS" list | sed 's/^/  /')

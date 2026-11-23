@@ -99,6 +99,56 @@ What holds, and where it is enforced:
 Not settable yet: the role cards themselves (a session's `instructions` add to one, they do not replace it), and the
 terminal talk app (`group.sh talk`), which always lists the three usual sessions and the six usual steps.
 
+## Hands-on and vibe mode
+
+Every task starts **hands-on**: each approval card waits for your own click, every time. The footer shows the mode
+beside the links (`HANDS-ON`).
+
+**Vibe mode** starts only when you click that chip, read the warning and tick that you agree. Then:
+
+| What changes | Detail |
+|---|---|
+| A card gets a third answer | "Approve this once", "Approve always", and Change or Reject as before |
+| "Approve always" | Approves the card on screen, and remembers its kind (a commit, a Slack message ...) for this run |
+| Later cards of that kind | The window approves them itself. The card is still written and shown, marked "automatic", and the coordinator is told it was automatic |
+| The footer | `VIBE MODE · 2 always`; a click switches back to hands-on at once |
+
+What ends it: you switch back, the window closes or moves to another task, or the task is restarted. A restarted
+task is hands-on again.
+
+What vibe mode never does:
+
+| Rule | Where it is enforced |
+|---|---|
+| The agreement and the kinds approved always are kept only in the window's own process, never in a file | `main.js` (`mode:set`, `card:always`, `card:auto`): a session can write files, and must not be able to give itself this |
+| The page cannot claim an automatic approval | `main.js` drops the `vibe` part of any answer the page sends |
+| A push to a repository's main branch is asked every time | `bridge.py always_refused` |
+| A kind the task's permissions ask for each time is never approved always; a denied kind gets no card | `bridge.py always_refused`, `cards.py new` |
+| The guard still lets through only what an approved card shows, word for word | `cards.py` gate, unchanged: an automatic approval is an ordinary answer with the card's fingerprint |
+
+### Permissions
+
+For each kind of approval card you can say what a task may be asked. In `config.json` for every task, or under
+`"overrides"` in one task's `<task id>.json`:
+
+```json
+{ "permissions": { "slack-message": "ask-each-time", "push": "ask-each-time", "linear-comment": "deny" } }
+```
+
+| Value | Meaning |
+|---|---|
+| `ask` (the default) | You are asked. In vibe mode the card also offers "Approve always" |
+| `ask-each-time` | You are asked every time. "Approve always" is never offered for this kind |
+| `deny` | A card of this kind cannot be made in this task; the session is told to say so in a note |
+
+The kinds: `implement` (start work on a plan), `commit`, `push`, `linear-comment`, `slack-message`. A permissions
+setting never approves anything; it only narrows what is offered. If the settings file or the task's file cannot be
+read, every kind is asked each time until it is fixed.
+
+Known limit: a session can still write `config.json` and a task's `<task id>.json` through its shell, so it could
+change `ask-each-time` back to `ask`. That alone approves nothing (you would still have to click "Approve always"),
+and the guard is being changed to refuse such writes.
+
 ## Approval cards
 
 In an ai_sloth task the user's yes is never a typed word. A session that wants to start building, commit, push, post
