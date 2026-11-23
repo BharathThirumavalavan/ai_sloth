@@ -11,8 +11,8 @@ A PRESET is one named set of three things:
             extra instructions, model and effort
   steps     the steps the window lists, each with the sign that says the task reached it
   side_bar  which groups the window's side bar shows, in which order
-Three presets are built in: low (one session that plans and builds), medium (the three sessions as they always
-were) and high (the three sessions on the strongest model). "custom" and any other name are the user's own, kept
+Three presets are built in, and the window calls them by size: low (Small: one session that plans and builds), medium
+(Medium: coordinator, builder and tester) and high (Large: the three sessions on the strongest model). "custom" and any other name are the user's own, kept
 under "presets" in config.json. A preset that leaves a part out takes that part from medium.
 
     settings.py launch [preset]            the sessions to start, as JSON (checked; refused in words when wrong)
@@ -61,13 +61,13 @@ KINDS = ("implement", "commit", "push", "linear-comment", "slack-message")
 PERMISSIONS = ("ask", "ask-each-time", "deny")
 
 BUILTIN = {
-    "low": {"about": "One session that plans and builds. The cheapest; for a small, clear change.",
+    "low": {"words": "Small", "about": "I'm printing hello world.",
             "agents": [{"name": "coordinator", "role": "solo", "model": "sonnet", "effort": "medium"}]},
-    "medium": {"about": "Coordinator, builder and tester: the team as it always was.",
+    "medium": {"words": "Medium", "about": "I'm shipping a feature people will use.",
                "agents": [{"name": "coordinator", "role": "coordinator", "model": "opus", "effort": "high"},
                           {"name": "builder", "role": "builder", "model": "opus", "effort": "medium"},
                           {"name": "tester", "role": "tester", "model": "sonnet", "effort": "medium"}]},
-    "high": {"about": "Coordinator, builder and tester, all on the strongest model. For hard or risky work.",
+    "high": {"words": "Large", "about": "I'm building systems for national defence contracts.",
              "agents": [{"name": "coordinator", "role": "coordinator", "model": "opus", "effort": "high"},
                         {"name": "builder", "role": "builder", "model": "opus", "effort": "high"},
                         {"name": "tester", "role": "tester", "model": "opus", "effort": "medium"}]},
@@ -148,7 +148,9 @@ def preset(name=None, cfg=None):
         raise Wrong(f"preset {name} must be an object with any of: agents, steps, side_bar")
     every = side_bar(cfg["side_bar"], "config.json") if "side_bar" in cfg else SIDE_BAR  # the side bar set for every task
     p = merged(merged({"agents": BUILTIN["medium"]["agents"], "steps": STEPS, "side_bar": every}, BUILTIN.get(name)), own)
-    return {"name": name, "about": str(p.get("about") or ""), "agents": agents(p["agents"], name),
+    # "words" is what the window calls a built-in preset (its size). It names the preset, not its team: a built-in the
+    # user changed keeps the word, and the line of facts beside it says what the team now is.
+    return {"name": name, "words": BUILTIN.get(name, {}).get("words", ""), "about": str(p.get("about") or ""), "agents": agents(p["agents"], name),
             "steps": steps(p["steps"], f"preset {name}"), "side_bar": side_bar(p["side_bar"], f"preset {name}")}
 
 
@@ -291,7 +293,7 @@ def overview(g=None):
         try:
             out["presets"].append({**preset(n, cfg), "source": source, "problem": None})
         except Wrong as e:
-            out["presets"].append({"name": n, "about": "", "agents": [], "steps": STEPS, "side_bar": SIDE_BAR, "source": source, "problem": str(e)})
+            out["presets"].append({"name": n, "words": BUILTIN.get(n, {}).get("words", ""), "about": "", "agents": [], "steps": STEPS, "side_bar": SIDE_BAR, "source": source, "problem": str(e)})
     for key, check, usual in (("side_bar", lambda v: side_bar(v, "config.json"), SIDE_BAR), ("permissions", lambda v: permissions(v, "config.json"), DEFAULTS["permissions"]),
                               ("pull_requests", pull_requests, DEFAULTS["pull_requests"])):
         try:
