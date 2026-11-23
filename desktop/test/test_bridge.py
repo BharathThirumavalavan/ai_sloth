@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -206,6 +207,15 @@ check("the user changes an entry: its text is the new one, its title and place s
 check("with no title the first line of the text is the title; with nothing at all there is nothing to save",
       (bridge.pad_add("sloth-t", S, " ", "## Run the tests\npnpm test")["status"], bridge.pad_add("sloth-t", S, "", " ")["ok"]),
       ("Saved on the notepad: Run the tests.", False))
+
+def session_writes(i):
+    return subprocess.run([str(bridge.SKILL / "scripts" / "group.sh"), "pad", "sloth-t", "coordinator", f"From a session {i}", "x"], capture_output=True,
+                          text=True, env={**os.environ, "SHARED_SPACE_ROOT": str(D)}).stdout.split()[-1]
+
+
+with ThreadPoolExecutor(8) as ex:
+    ids = list(ex.map(lambda i: bridge.pad_add("sloth-t", S, f"From the window {i}", "x")["id"] if i % 2 else session_writes(i), range(8)))
+check("the window and a session writing at the same moment never give two entries the same id", len(set(ids)), 8)
 
 # ---- a tall terminal: dozens of empty rows under the question must not hide it
 TALL = NUMBERED + "\n" * 70 + RULE + "\n[hc] only its screen: it is blocked; history is not scrolled in this state\n"
