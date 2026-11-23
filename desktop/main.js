@@ -299,7 +299,8 @@ function handlers() {
     return ctx.bridge.call('card_answer', { id, version, hash, choice: 'approve', vibe: { always: [...v.always], grant: false } });
   });
   // A file the user picked, dropped or pasted: a copy goes into the group's own attachments folder, the one place
-  // every session of the group may read. The original is never moved or changed.
+  // every session of the group may read. The original is never moved or changed. The path comes from preload.js,
+  // which reads it from the File object the user gave; the page has no way to name one.
   ipcMain.handle('attach:path', async (e, src) => {
     const ctx = ctxOf(e);
     try {

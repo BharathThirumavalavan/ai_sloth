@@ -149,6 +149,44 @@ put(ROOT / "client.py", 'token = load_token_from_disk()\nurl = "https://user:hun
 check("code keeps its own names; a password inside an address is still hidden", (lambda r: (r["text"], r["hidden"]))(filetree.read(ROOT, "client.py")),
       ('token = load_token_from_disk()\nurl = "https://user:••••••••@example.com/x"\n', 1))
 
+
+def shown(name, text):
+    put(ROOT / name, text)
+    return filetree.read(ROOT, name)["text"]
+
+
+# every shape a secret's value takes in a settings file: the whole value goes, whatever ends it and however its name is written
+for name, line, want in (
+        ("a # inside the value", "password: abcdefgh#TAIL", "password: ••••••••"),
+        ("a comma inside the value", "password: abcdefgh,TAIL", "password: ••••••••"),
+        ("apikey as one word", "apikey=abcdef1234567890", "apikey=••••••••"),
+        ("APIKEY in capitals", "APIKEY=abcdef1234567890", "APIKEY=••••••••"),
+        ("ApiKey with capitals inside", "ApiKey: abcdef1234567890", "ApiKey: ••••••••"),
+        ("api_key", "api_key = abcdef1234567890", "api_key = ••••••••"),
+        ("auth", "auth: abcdef1234567890", "auth: ••••••••"),
+        ("AUTH in a longer name", "SMTP_AUTH=abcdef1234567890", "SMTP_AUTH=••••••••"),
+        ("a sign-in header", "Authorization: Bearer abcdef1234567890", "Authorization: Bearer ••••••••"),
+        ("a sign-in header in small letters", "authorization: bearer abcdef1234567890", "authorization: bearer ••••••••"),
+        ("a sign-in header inside a quoted command", 'curl -H "Authorization: Bearer abcdef1234567890" x', 'curl -H "Authorization: Bearer ••••••••" x'),
+        ("a quoted passphrase with spaces", 'passphrase: "correct horse battery"', 'passphrase: "••••••••"'),
+        ("a single-quoted password with spaces", "password = 'two words here'  # prod", "password = '••••••••'  # prod"),
+        ("a name that starts with a capital", "Password: Abcdefgh1", "Password: ••••••••"),
+        ("a value on one line with others", "user=bob,password=abcdefgh1,port=1", "user=bob,password=••••••••")):
+    check(f"masked: {name}", shown("shapes.conf", line + "\n"), want + "\n")
+# and what must stay readable: ordinary words, numbers, placeholders, names that only hold such a word inside another
+PLAIN = ("# Authentication\nThe author of the keyboard driver wrote this: monkeys are tokenized before lunch.\n"
+         "See the tokens page for details: https://example.com/docs/tokens\n"
+         "author: Someone-With-A-Long-Name\nmax_tokens: 10000000\nauth: true\nkey: <your key here>\ntoken: ${API_TOKEN_VALUE}\n"
+         "keyboard_layout: mechanical-brown\npassword: short\nmonkey = bananas-and-more\n| Step | Who signs in | Notes about it |\n")
+check("readable: prose, numbers, placeholders and look-alike names keep every word", shown("notes.md", PLAIN), PLAIN)
+# a sample file is one whose name ends as a sample's does; a name that only holds the word is still a secret's name
+for name in ("id_rsa.example.com", "api.example.com.key", "secret.sample.old", "server.template.pem"):
+    put(ROOT / name, "made-up\n")
+    refused(f"a name that only holds a sample's word stays locked: {name}", lambda: filetree.read(ROOT, name), f"{name} is not shown: {SECRET}.")
+for name in ("secrets.sample", "credentials.template.json"):
+    put(ROOT / name, "NAME=\n")
+    check(f"a sample file is shown: {name}", filetree.read(ROOT, name)["text"], "NAME=\n")
+
 run = lambda *args: subprocess.run([sys.executable, str(HERE.parent / "filetree.py"), *args], capture_output=True, text=True)  # noqa: E731
 done = run("read", str(ROOT), "alpha.txt")
 check("command line: read", (done.returncode, json.loads(done.stdout)),

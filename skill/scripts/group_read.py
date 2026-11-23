@@ -648,8 +648,14 @@ def changed_files(folder):
     return [(r, f) for r, f in found if f is not None] if repos else None
 
 
+CHANGE_LETTERS = ("M", "A", "D")  # what file_status says of a file
+
+
 def file_diff(repo, path, letter):
-    """One file's diff against the last commit; a new untracked file against nothing."""
+    """One file's diff against the last commit; a new untracked file against nothing. Nothing for a path that leads
+    outside the repository: a new file is read from the disk, and only the repository's own may be."""
+    if letter not in CHANGE_LETTERS or Path(repo).resolve() not in (Path(repo) / path).resolve().parents:
+        return ""
     out = git(repo, "diff", "HEAD", "--", path)
     if not out and letter == "A":
         out = git(repo, "diff", "--no-index", "--", "/dev/null", path, ok=(0, 1))

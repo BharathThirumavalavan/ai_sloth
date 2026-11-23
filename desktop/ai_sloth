@@ -117,7 +117,7 @@ resume() {  # resume <group folder>: coordinator first, the others are started a
 }
 
 start() {  # start [id] [folder]
-  local id="" cwd="" a g issue base i full="" preset="" want=""
+  local id="" cwd="" a g issue base i full="" preset="" want="" words=()
   for a in "$@"; do
     [ -z "$want" ] || { preset="$a"; want=""; continue; }
     case "$a" in
@@ -125,11 +125,15 @@ start() {  # start [id] [folder]
       --preset) want=1 ;;
       --preset=*) preset="${a#--preset=}" ;;
       -*) usage >&2; die "unknown option: $a" ;;
-      *) if [ -d "$a" ] && [ -z "$cwd" ]; then cwd="$a"
-         elif [ -z "$id" ]; then id="$a"
-         else die "give one id and one folder at most (got: $*). Is $a a folder that exists?"; fi ;;
+      *) words+=("$a") ;;
     esac
   done
+  case ${#words[@]} in  # by place: the id, then the folder. One word alone is the folder when it is one, else the id.
+    0) ;;
+    1) if [ -d "${words[0]}" ]; then cwd="${words[0]}"; else id="${words[0]}"; fi ;;
+    2) id="${words[0]}"; cwd="${words[1]}"; [ -d "$cwd" ] || die "no such folder: $cwd (the id comes first, then the folder: $ME start [id] [folder])" ;;
+    *) die "give one id and one folder at most (got: ${words[*]})" ;;
+  esac
   [ -z "$want" ] || die "--preset needs a name (ai_sloth preset lists them)"
   cwd="$(cd "${cwd:-$PWD}" && pwd)"
   can_open

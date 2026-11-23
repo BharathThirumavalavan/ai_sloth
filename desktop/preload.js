@@ -1,12 +1,16 @@
 // The only things the window's page may ask of the app. No file or process access reaches the page itself.
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
+const pathOf = (file) => { try { return webUtils.getPathForFile(file); } catch { return ''; } };
+
 contextBridge.exposeInMainWorld('sloth', {
   info: () => ipcRenderer.invoke('info'),
   call: (cmd, args) => ipcRenderer.invoke('bridge', cmd, args || {}),
   onChanged: (fn) => ipcRenderer.on('changed', () => fn()),
-  pathOf: (file) => { try { return webUtils.getPathForFile(file); } catch { return ''; } },
-  attachPath: (src) => ipcRenderer.invoke('attach:path', src),
+  pathOf,
+  // A file on the disk is named by the File the user dropped, picked or pasted, never by a path the page writes:
+  // null for a File with no place on disk (the page then sends its bytes).
+  attachFile: (file) => { const src = pathOf(file); return src ? ipcRenderer.invoke('attach:path', src) : null; },
   attachBytes: (name, bytes) => ipcRenderer.invoke('attach:bytes', name, bytes),
   removeAttachment: (file) => ipcRenderer.invoke('attach:remove', file),
   clipboardImage: () => ipcRenderer.invoke('clipboard:image'),
