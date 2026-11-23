@@ -87,7 +87,8 @@ textarea.st-text { height: auto; padding: 6px 8px; line-height: 1.5; resize: ver
 .st-opt .st-btn { flex-shrink: 0; }
 #task-settings { align-self: flex-start; }
 /* the way in: a row under Tasks at the foot of the side bar; in the footer only while the side bar is hidden */
-#settings-open { order: 99; position: sticky; bottom: -16px; z-index: 1; flex-shrink: 0; align-items: center; min-height: 32px; margin-top: 6px; border-top: 1px solid var(--line); border-radius: 0; background: var(--side); color: var(--body); }
+#settings-open { order: 99; position: sticky; bottom: -16px; z-index: 1; flex-shrink: 0; align-items: center; min-height: 32px; margin-top: 6px; border-top: 1px solid var(--line); border-radius: 0; background: var(--side); color: var(--dim2); padding: 3px 9px 3px 26px; text-transform: uppercase; letter-spacing: .07em; font-size: 11px; }
+#settings-open .grow { flex: 1; }
 #settings-open:hover { color: var(--text); background: var(--band); }
 .group[data-group="tasks"] { bottom: 22px; }
 .group[data-group="tasks"].off ~ #settings-open { margin-top: auto; }
