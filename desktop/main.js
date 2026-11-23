@@ -249,11 +249,14 @@ function target(ctx, name) {
 }
 
 function handlers() {
-  ipcMain.handle('info', (e) => {
+  // A request from a page this process has no window for (one that is closing, or was switched away while the request
+  // was on its way) gets a plain refusal instead of a crash inside the handler.
+  const handle = (name, fn) => ipcMain.handle(name, (e, ...args) => (windows.has(e.sender.id) ? fn(e, ...args) : { ok: false, status: 'This window is no longer open.' }));
+  handle('info', (e) => {
     const { folder, issue } = ctxOf(e);
     return { folder, issue, home: HOME, app: APP_NAME };
   });
-  ipcMain.handle('bridge', (e, cmd, args) => {
+  handle('bridge', (e, cmd, args) => {
     const ctx = ctxOf(e);
     if (!ctx || !COMMANDS.has(cmd)) return { error: `unknown request: ${cmd}` };
     if (cmd === 'send' || (cmd === 'pad_add' && args.files)) {  // only files this window saved may go out with a line or onto the notepad
@@ -283,8 +286,8 @@ function handlers() {
   const LEVEL_SAID = { moderate: 'Moderate: work on a plan and commits are approved by the window. Anything sent outside still asks you.',
     vibe: 'Vibe frenzy: work on a plan and commits are approved by the window. What is sent outside asks once per kind, with Approve always.' };
   const modeOf = (ctx) => { const v = vibeOf(ctx); return { vibe: !!v, level: v ? v.level : 'hands', agreed_at: v ? v.at : null, always: v ? [...v.always] : [] }; };
-  ipcMain.handle('mode:get', (e) => modeOf(ctxOf(e)));
-  ipcMain.handle('mode:set', (e, level, agreed) => {
+  handle('mode:get', (e) => modeOf(ctxOf(e)));
+  handle('mode:set', (e, level, agreed) => {
     const ctx = ctxOf(e);
     if (level === false || level === 'hands') { ctx.vibe = null; return { ok: true, status: 'Hands on: every approval is yours again.', ...modeOf(ctx) }; }
     if (level === true) level = 'vibe';
@@ -294,7 +297,7 @@ function handlers() {
     return { ok: true, status: LEVEL_SAID[level], ...modeOf(ctx) };
   });
   // "Approve always" on the card on screen: this card is approved, and its kind is remembered for this run.
-  ipcMain.handle('card:always', async (e, id, version, hash) => {
+  handle('card:always', async (e, id, version, hash) => {
     const ctx = ctxOf(e), v = vibeOf(ctx);
     if (!v || v.level !== 'vibe') return { ok: false, status: 'Not approved always: that is offered only in Vibe frenzy.' };
     const r = await ctx.bridge.call('card_answer', { id, version, hash, choice: 'approve', vibe: { always: [...v.always], grant: true } });
@@ -302,7 +305,7 @@ function handlers() {
     return r;
   });
   // A card of a kind the user approved always: the window approves it, and the chat says it was automatic.
-  ipcMain.handle('card:auto', (e, id, version, hash) => {
+  handle('card:auto', (e, id, version, hash) => {
     const ctx = ctxOf(e), v = vibeOf(ctx);
     if (!v || !v.always.size) return { ok: false, status: 'Not approved automatically: vibe mode is off.' };
     return ctx.bridge.call('card_answer', { id, version, hash, choice: 'approve', vibe: { always: [...v.always], grant: false } });
@@ -310,7 +313,7 @@ function handlers() {
   // A file the user picked, dropped or pasted: a copy goes into the group's own attachments folder, the one place
   // every session of the group may read. The original is never moved or changed. The path comes from preload.js,
   // which reads it from the File object the user gave; the page has no way to name one.
-  ipcMain.handle('attach:path', async (e, src) => {
+  handle('attach:path', async (e, src) => {
     const ctx = ctxOf(e);
     try {
       if (!(await fs.promises.stat(src)).isFile()) return { error: `${path.basename(src)} is not a file` };
@@ -319,7 +322,7 @@ function handlers() {
       return entry(ctx, to);
     } catch (err) { return { error: `could not attach ${path.basename(String(src))}: ${err.code || err.message}` }; }
   });
-  ipcMain.handle('attach:bytes', async (e, name, bytes) => {
+  handle('attach:bytes', async (e, name, bytes) => {
     const ctx = ctxOf(e);
     try {
       const to = target(ctx, name);
@@ -327,12 +330,12 @@ function handlers() {
       return entry(ctx, to);
     } catch (err) { return { error: `could not save ${name}: ${err.code || err.message}` }; }
   });
-  ipcMain.handle('attach:remove', async (e, file) => {  // the user took an attachment back before sending
+  handle('attach:remove', async (e, file) => {  // the user took an attachment back before sending
     const ctx = ctxOf(e);
     if (inside(ctx.attachments, file)) await fs.promises.rm(file, { force: true });
   });
   // An image copied as a picture (a screenshot tool, a browser's "copy image") that the page's paste did not carry.
-  ipcMain.handle('clipboard:image', async (e) => {
+  handle('clipboard:image', async (e) => {
     const ctx = ctxOf(e);
     for (const item of await clipboard.read().catch(() => [])) {
       const type = item.types.find((t) => /^image\/(png|jpeg|gif|webp|bmp)$/.test(t));
@@ -343,7 +346,7 @@ function handlers() {
     }
     return null;
   });
-  ipcMain.handle('open', async (e, link) => {
+  handle('open', async (e, link) => {
     const ctx = ctxOf(e);
     link = String(link || '').trim();
     if (/^https?:\/\//i.test(link)) return shell.openExternal(link.split(/\s/)[0]);
@@ -354,11 +357,11 @@ function handlers() {
       return OPENABLE.test(file) ? shell.openPath(file) : shell.showItemInFolder(file);
     } catch { return null; }
   });
-  ipcMain.handle('copy', (e, text) => clipboard.writeText(String(text)));
+  handle('copy', (e, text) => clipboard.writeText(String(text)));
   // Secrets of the task: saved encrypted in the group folder, listed by name only. A value goes one way: from the
   // user's hidden input into gpg. It is never read back here; sessions decrypt it themselves (secrets.sh).
-  ipcMain.handle('secrets:list', (e) => secretsOf(ctxOf(e)));
-  ipcMain.handle('secrets:save', async (e, name, value, shared) => {
+  handle('secrets:list', (e) => secretsOf(ctxOf(e)));
+  handle('secrets:save', async (e, name, value, shared) => {
     const ctx = ctxOf(e), dir = secretDir(ctx, !!shared);
     name = String(name || '').trim();
     value = String(value ?? '').replace(/\r?\n$/, '');
@@ -377,7 +380,7 @@ function handlers() {
     await fs.promises.symlink(path.join(__dirname, 'secrets.sh'), path.join(ctx.folder, 'secrets.sh')).catch(() => {});  // there already
     return { ok: true, use: `source ${path.join(ctx.folder, 'secrets.sh')}` };
   });
-  ipcMain.handle('secrets:remove', async (e, name, shared) => {
+  handle('secrets:remove', async (e, name, shared) => {
     if (!SECRET_NAME.test(String(name))) return { error: 'No such secret.' };
     await fs.promises.rm(path.join(secretDir(ctxOf(e), !!shared), `${name}.gpg`), { force: true });
     return { ok: true };
@@ -385,7 +388,7 @@ function handlers() {
   // The user restarts one session from its page, on the model it has or on another. This runs the engine's own
   // restart (the one `ai_sloth restart` runs after its yes); the page asks "are you sure" first.
   // The user stops one session from its page (the page asked first). Its history stays; a restart brings it back.
-  ipcMain.handle('session:stop', (e, role) => {
+  handle('session:stop', (e, role) => {
     const ctx = ctxOf(e);
     if (!ctx || !['coordinator', 'builder', 'tester'].includes(role)) return { ok: false, status: 'Not stopped: this window does not know that session.' };
     const hc = process.env.HC || path.join(HOME, '.local/bin/herdr-core');
@@ -393,7 +396,7 @@ function handlers() {
       ? { ok: false, status: `Not stopped: the ${role}'s session could not be reached.` }
       : { ok: true, status: `The ${role} is stopped. Its history is kept; restart brings it back.` })));
   });
-  ipcMain.handle('session:restart', (e, role, model) => {
+  handle('session:restart', (e, role, model) => {
     const ctx = ctxOf(e);
     if (!ctx || !rolesIn(ctx.folder).includes(role) || (model != null && !['opus', 'sonnet', 'haiku'].includes(model))) {
       return { ok: false, status: 'Not restarted: this window does not know that session or model.' };
@@ -416,25 +419,25 @@ function handlers() {
     return /^sloth-./.test(name) && groupOf(folder)?.front === 'ai_sloth' ? folder : null;
   };
   const named = (f) => groupOf(f)?.name || path.basename(f).replace(/^sloth-/, '');
-  ipcMain.handle('tasks:list', async (e) => {
+  handle('tasks:list', async (e) => {
     const ctx = ctxOf(e), r = await ctx.bridge.call('tasks'), listed = shown();
     return { tasks: (r.tasks || []).map((t) => ({ ...t, current: t.folder === ctx.folder, shown: t.folder === ctx.folder || listed.includes(t.folder) })) };
   });
-  ipcMain.handle('tasks:switch', (e, issue) => {
+  handle('tasks:switch', (e, issue) => {
     const ctx = ctxOf(e), f = taskFolder(ctx, issue);
     return f ? { ok: switchTo(ctx, f) } : { ok: false, status: 'There is no such task.' };
   });
-  ipcMain.handle('tasks:show', (e, issue, on) => {
+  handle('tasks:show', (e, issue, on) => {
     const f = taskFolder(ctxOf(e), issue);
     if (f) setShown(f, !!on);
     return { ok: !!f };
   });
-  ipcMain.handle('tasks:pick', async (e) => {
+  handle('tasks:pick', async (e) => {
     if (process.env.AI_SLOTH_PICK) return process.env.AI_SLOTH_PICK;  // a test names the folder instead of clicking through the desktop's dialog
     const r = await dialog.showOpenDialog(ctxOf(e).win, { title: 'The folder the new task works in', properties: ['openDirectory'] });
     return r.canceled ? null : r.filePaths[0];
   });
-  ipcMain.handle('tasks:new', async (e, folder, id, preset) => {
+  handle('tasks:new', async (e, folder, id, preset) => {
     const ctx = ctxOf(e);
     folder = String(folder || '');
     id = String(id || '').trim();
@@ -451,14 +454,14 @@ function handlers() {
     return made ? { ok: switchTo(ctx, made) } : { ok: false, status: 'The task was started, but this window could not find it. Look in the list.' };
   });
   for (const [what, done] of [['stop', 'Stopped. Everything is kept; resume brings it back.'], ['resume', 'Resumed, with its history.']]) {
-    ipcMain.handle(`tasks:${what}`, async (e, issue) => {
+    handle(`tasks:${what}`, async (e, issue) => {
       const ctx = ctxOf(e), f = taskFolder(ctx, issue);
       if (!f) return { ok: false, status: 'There is no such task.' };
       const r = await cli(ctx, what, path.basename(f));
       return r.ok ? { ok: true, status: `${named(f)}: ${done}` } : { ok: false, status: `${named(f)}: not done. ${r.said}` };
     });
   }
-  ipcMain.handle('tasks:remove', async (e, issue) => {  // what `ai_sloth rm` does after its yes; the page asked first
+  handle('tasks:remove', async (e, issue) => {  // what `ai_sloth rm` does after its yes; the page asked first
     const ctx = ctxOf(e), f = taskFolder(ctx, issue);
     if (!f) return { ok: false, status: 'There is no such task.' };
     if (byFolder(f)) return { ok: false, status: `${named(f)} is open in a window. Switch to another task first.` };
@@ -472,7 +475,7 @@ function handlers() {
   });
   // A team member's page is a real terminal on its session: herdr's own "attach" runs on a terminal of its own
   // (term.py) and its bytes pass both ways. One at a time per window; what the user types there goes to the session.
-  ipcMain.handle('term:open', (e, role, cols, rows) => {
+  handle('term:open', (e, role, cols, rows) => {
     const ctx = ctxOf(e), wc = e.sender;
     ctx.term?.kill();
     ctx.term = null;
@@ -493,8 +496,8 @@ function handlers() {
     const t = ctxOf(e)?.term;
     if (t && Number.isInteger(cols) && Number.isInteger(rows)) t.stdio[3].write(`${cols} ${rows}\n`);
   });
-  ipcMain.handle('term:close', (e) => { const ctx = ctxOf(e); ctx?.term?.kill(); if (ctx) ctx.term = null; });
-  ipcMain.handle('notify', (e, title, body) => {
+  handle('term:close', (e) => { const ctx = ctxOf(e); ctx?.term?.kill(); if (ctx) ctx.term = null; });
+  handle('notify', (e, title, body) => {
     const ctx = ctxOf(e);
     if (!ctx || ctx.win.isFocused() || process.env.AI_SLOTH_HIDDEN) return;  // a hidden test run sends no notice to the user's desktop
     if (!ctx.flashing) {
