@@ -78,10 +78,10 @@ MarkdownTable.on_key = _table_key
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import group_read  # noqa: E402  for its HC: the one herdr path every call uses, also when a test swaps it
 from group_read import (  # noqa: E402  how a group is read: its files, its terminals, its diffs
-    ago, ANSI, at_prompt, changed_files, decorate, diff_lines, file_diff, glimpse, group_links, hc, hc_ok,
+    ago, ANSI, approval, at_prompt, changed_files, decorate, diff_lines, file_diff, glimpse, group_links, hc, hc_ok,
     HC_TIMEOUT, hm, is_approval, jsonl, KINDS, load, mirror_lines, note_title, now, open_questions, plan_parts,
-    ports_up, prompt_of, question_parts, read_plan, ROLES, screen_helpers, session_helpers, side_by_side,
-    smith_chat, stage_of, STAGES, team_snapshot, tree_rows)
+    ports_up, prompt_of, question_parts, read_plan, record, ROLES, screen_helpers, session_helpers, side_by_side,
+    smith_chat, stage_of, STAGES, team_snapshot, tree_rows, user_line)
 from talk_render import blocks  # noqa: E402  notes are one part per line; this keeps them apart in markdown
 from note_words import known_terms, words  # noqa: E402  one table of the team's words, shared with the note script
 
@@ -822,9 +822,6 @@ class Talk(App):
         self.query_one("#grp-changes").display = self.changes is not None and not self.folded["changes"]
 
     # --- the plan: one foldable row, open by itself only while it waits for a yes ---------------------------------
-    def approval(self, version):
-        return next((a for a in reversed(jsonl(self.g / "plan-approvals.jsonl")) if a.get("version") == version), None)
-
     def paint_plan_head(self):
         p, head = self.plan, self.query_one("#plan-head", Row)
         if p is None:
@@ -832,7 +829,7 @@ class Talk(App):
                                    (" below. It writes the plan here before any work starts.", DIM)))
             return
         arrow = "▾ " if self.query_one("#plan-detail").display else "▸ "
-        a, n = self.approval(p["version"]), len(plan_parts(p["body"])[1])
+        a, n = approval(self.g, p["version"]), len(plan_parts(p["body"])[1])
         mark = Text.assemble((arrow, DIM), ("✓ " if a else "● ", GREEN if a else AMBER), (f"Plan, version {p['version']}", TEXT))
         mark.append(f" · agreed {hm(a['at'])}" if a else " · waiting for your yes", style=DIM if a else AMBER)
         head.set(mark, Text(f"{n} change{'s' if n != 1 else ''}", style=DIM))
@@ -849,7 +846,7 @@ class Talk(App):
             return
         if getattr(self, "_plan_version", None) != p["version"]:
             self._plan_version, self.plan_open = p["version"], None
-        waiting = not self.approval(p["version"])
+        waiting = not approval(self.g, p["version"])
         detail.display = waiting if self.plan_open is None else self.plan_open
         self.paint_plan_head()
         lead, cells, details = plan_parts(p["body"])
@@ -888,7 +885,7 @@ class Talk(App):
         if stamp != self.plan_stamp:
             self.plan_stamp, self.plan = stamp, read_plan(f)
             await self.show_plan()
-        self.stage = stage_of(self.g, bool(self.plan and self.approval(self.plan["version"])))
+        self.stage = stage_of(self.g, bool(self.plan and approval(self.g, self.plan["version"])))
         self.paint_stages()
         notes, sent = jsonl(self.g / "inbox.jsonl"), jsonl(self.g / "talk-sent.jsonl")
         new = [("note", n) for n in notes[self.shown_notes:]] + [("you", s) for s in sent[self.shown_sent:]]
@@ -1288,7 +1285,7 @@ class Talk(App):
                     f"**{task}: {who} stopped answering**\n**What happened:**\n"
                     f"- {v['address']} answered until now and no longer does. This is a live check, not a report from the team.\n**Nothing needed**")
             line = words(text, self.g)["line"]
-            self.record("inbox.jsonl", {"at": now(), "from": v.get("role"), "kind": "info", "text": text + (f"\n{line}" if line else ""),
+            record(self.g, "inbox.jsonl", {"at": now(), "from": v.get("role"), "kind": "info", "text": text + (f"\n{line}" if line else ""),
                                         "report": None, "by": "script"})
             told_file.write_text(json.dumps(told))
 
@@ -1418,10 +1415,6 @@ class Talk(App):
         await self.poll()
         self.start_team_poll()  # the coordinator just got a line: its row and the bell follow at once
 
-    def record(self, name, row):
-        with open(self.g / name, "a") as fh:
-            fh.write(json.dumps(row) + "\n")
-
     def on_input_submitted(self, event: Input.Submitted):
         line = event.value.strip()
         event.input.value = ""
@@ -1438,42 +1431,33 @@ class Talk(App):
 
     async def _submit(self, line):
         status = self.query_one("#status", Static)
-        role = self.peek_role or self.smith_role
-        if role:  # a team member's view is open: the line goes to that session, never into its prompt
-            if self.peek_role and self.peek_prompt:
-                put(status, f"✗ Not sent: the {role} waits at a prompt. Answer it with a button above, or open it in herdr.")
-                return
-            text = f"[from the user] ask Agent Smith: {line}" if self.smith_role else f"[from the user] {line}"
-            ok = await asyncio.to_thread(hc_ok, "send", f"{self.issue}-{role}", text)
+        role = self.peek_role or self.smith_role  # a team member's view is open: the line goes to that session
+        act = user_line(self.g, line, role=role, smith=bool(self.smith_role), asking=bool(self.peek_role and self.peek_prompt),
+                        shown=self.plan["version"] if self.plan else None, waits="shown")
+        if act.get("refused") == "asking":
+            put(status, f"✗ Not sent: the {role} waits at a prompt. Answer it with a button above, or open it in herdr.")
+            return
+        if act.get("refused"):
+            self.plan_stamp = None
+            await self.poll()
+            put(status, f"The plan just changed to version {act['version']}. Read it, then type yes again.")
+            return
+        if role:
+            ok = await asyncio.to_thread(hc_ok, "send", f"{self.issue}-{role}", act["text"])
             put(status, (f"✓ Sent to the {role}" + (" for Agent Smith." if self.smith_role else ".")) if ok else
                 f"✗ Not sent: the {role} is not running or herdr did not answer. Press ↑ to bring your line back.")
             return
-        p = self.plan
-        n = len(jsonl(self.g / "talk-sent.jsonl")) + 1  # the coordinator answers message n with a note marked re:n
-        if p and not self.approval(p["version"]) and is_approval(line):
-            disk = read_plan(self.g / "plan.md")
-            if not disk or disk["version"] != p["version"]:  # changed under the user's eyes: never approve unseen text
-                self.plan_stamp = None
-                await self.poll()
-                put(status, f"The plan just changed to version {disk and disk['version']}. Read it, then type yes again.")
-                return
-            msg = f"[from the user, message {n}] yes — approves plan version {p['version']}"
-            if line.lower().strip(" .!") not in ("yes", "go"):
-                msg += f' (their words: "{line}")'
-            if not await self.send(msg):
-                put(status, "✗ Not sent: the coordinator is not running or herdr did not answer. The plan is not agreed.")
-                return
-            self.record("plan-approvals.jsonl", {"version": p["version"], "at": now(), "text": line})
-            self.record("talk-sent.jsonl", {"at": now(), "text": line})
-            await self.after_change()
-            put(status, f"✓ Plan version {p['version']} agreed and sent to the coordinator.")
-            return
-        ok = await self.send(f"[from the user, message {n}] {line}")
+        ok = await self.send(act["text"])
         if ok:
-            self.record("talk-sent.jsonl", {"at": now(), "text": line})
+            for name, row in act["rows"]:
+                record(self.g, name, row)
             await self.after_change()
+        if act["agreed"] is not None:
+            put(status, f"✓ Plan version {act['agreed']} agreed and sent to the coordinator." if ok else
+                "✗ Not sent: the coordinator is not running or herdr did not answer. The plan is not agreed.")
+            return
         put(status, "✓ Sent to the coordinator." if ok else
-            f"✗ Not sent: the coordinator is not running or herdr did not answer. Your line is kept: press ↑ to bring it back.")
+            "✗ Not sent: the coordinator is not running or herdr did not answer. Your line is kept: press ↑ to bring it back.")
 
 
 if __name__ == "__main__":

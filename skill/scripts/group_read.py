@@ -108,6 +108,50 @@ def is_approval(line):
     return bool(YES.match(line.strip())) and len(line.split()) <= 4
 
 
+def approval(g, version):
+    """The user's yes to this version of the plan; None while it waits."""
+    return next((a for a in reversed(jsonl(g / "plan-approvals.jsonl")) if a.get("version") == version), None)
+
+
+def record(g, name, row):
+    with open(g / name, "a") as fh:
+        fh.write(json.dumps(row) + "\n")
+
+
+def user_line(g, line, role=None, smith=False, asking=False, shown=None, waits="disk", extra="", files=None):
+    """What a line the user typed does, decided before anything is sent. Either
+      {"refused": "asking" | "plan not shown" | "plan changed", "version": the plan's version on disk}, or
+      {"to": the session it goes to, "text": what that session gets, "rows": [(file, row)] to record once herdr took
+       the line, "agreed": the plan version the line approves, else None}.
+    role: the team member whose view is open (smith: its Agent Smith chat); None for the coordinator.
+    asking: that session waits at a question of its own, where a pasted line would confirm whatever is highlighted.
+    shown: the plan version on the user's screen; a short yes approves it only when it is also the one on disk.
+    waits: which plan must still wait for a yes before a short yes counts as one: "shown" (the terminal app), "disk"
+    (the window), or None when a typed yes approves nothing (an ai_sloth task). The two differ only while the screen
+    is behind the disk; each product keeps the rule it had.
+    extra is added to what the session gets; files are kept with the user's line."""
+    if asking:
+        return {"refused": "asking"}
+    if role:
+        return {"to": role, "text": f"[from the user] {'ask Agent Smith: ' if smith else ''}{line}" + extra, "rows": [], "agreed": None}
+    p = read_plan(g / "plan.md")
+    on_disk = p["version"] if p else None
+    n = len(jsonl(g / "talk-sent.jsonl")) + 1  # the coordinator answers message n with a note marked re:n
+    sent = ("talk-sent.jsonl", {"at": now(), "text": line, **({"files": files} if files else {})})
+    waiting = {"shown": shown, "disk": on_disk}.get(waits)
+    if waiting is not None and not approval(g, waiting) and is_approval(line):
+        if shown is None:  # the plan was not on screen: a yes there is not a yes to the plan
+            return {"refused": "plan not shown", "version": on_disk}
+        if shown != on_disk:  # changed under the user's eyes: never approve unseen text
+            return {"refused": "plan changed", "version": on_disk}
+        text = f"[from the user, message {n}] yes — approves plan version {on_disk}"
+        if line.lower().strip(" .!") not in ("yes", "go"):
+            text += f' (their words: "{line}")'
+        return {"to": "coordinator", "text": text + extra, "agreed": on_disk,
+                "rows": [("plan-approvals.jsonl", {"version": on_disk, "at": now(), "text": line}), sent]}
+    return {"to": "coordinator", "text": f"[from the user, message {n}] {line}" + extra, "rows": [sent], "agreed": None}
+
+
 def open_questions(notes, sent):
     """Numbers (Q1, Q2 ... in arrival order) of the question and approve notes still waiting for the user. A reply
     answers the questions it names ('Q2'); otherwise it answers the newest open one, unless the reply is itself a
