@@ -19,13 +19,25 @@ SECRET_FOLDERS = {"credentials", ".ssh", ".aws", ".gnupg"}
 SECRET_NAMES = ("*.pem", "*.key", "id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*", "*.gpg", "*.p12", "*.pfx", "*.jks", "*.keystore",
                 ".npmrc", ".netrc", ".pgpass", "*.tfvars", "kubeconfig", "*secret*", "*credential*",
                 ".env*", "*.env", "env", "env.*")  # an environment file under any usual name
-SHOWN_ANYWAY = (".example", ".sample", ".template")  # a file that lists the names for others to fill in, without values
+# A file that lists the names for others to fill in, without values: the marker ends the name, or only a settings
+# format follows it (.env.example, env.example.yml). A name that merely holds the word (id_rsa.example.com) stays locked.
+SHOWN_ANYWAY = re.compile(r"\.(?:example|sample|template)(?:\.(?:ya?ml|json|toml|ini|conf|cfg|txt))?$")
 # A second guard, for a secret kept in a file with a harmless name: the value never leaves this file.
 DOTS = "••••••••"
 URL_PASSWORD = re.compile(r"(://[^/\s:@]+:)[^@\s/]{3,}(@)")
-SECRET_WORD = (r"(?:(?<![A-Za-z])(?:key|secret|token|password|passwd|pwd)s?(?![A-Za-z])"
-               r"|(?<![A-Za-z])(?:KEY|SECRET|TOKEN|PASSWORD|PASSWD|PWD)S?(?![A-Za-z])|(?<=[a-z])(?:Key|Secret|Token|Password)(?![a-z]))")
-SECRET_VALUE = re.compile(rf"""((?<![\w.-])["']?[\w.-]*?{SECRET_WORD}[\w.-]*["']?[ \t]*[:=][ \t]*["']?)(?!\d+\b)(?![${{<])[^\s"'#,]{{8,}}""")
+# A name says "secret" when one of these is a word of its own in it, however the name joins its words: api_key,
+# API-KEY, apiKey, Authorization. A word inside another word (monkey, author, keyboard) does not count.
+_WORDS = ("key", "apikey", "secret", "token", "password", "passwd", "passphrase", "pwd", "auth", "authorization", "credential")
+SECRET_WORD = (rf"(?:(?<![A-Za-z])(?:{'|'.join(_WORDS)})s?(?![A-Za-z])"
+               rf"|(?<![A-Za-z])(?:{'|'.join(_WORDS).upper()})S?(?![A-Za-z])"
+               rf"|(?<![A-Z])(?:{'|'.join(w.title() for w in _WORDS)})s?(?![a-z]))")
+# The value of such a name: all of a quoted one up to its closing quote, spaces too; of an unquoted one, everything up
+# to the next space (a # or a comma is part of it). The scheme word of a sign-in header (Bearer) is not the value.
+# Left as they are: a plain number, and a placeholder ($NAME, {{name}}, <your token>).
+# shortcut: an unquoted value with spaces in it is masked up to its first space only; upgrade if a settings format
+# that allows such values (properties files) must be covered.
+SECRET_VALUE = re.compile(rf"""((?<![\w.-])["']?[\w.-]*?{SECRET_WORD}[\w.-]*["']?[ \t]*[:=][ \t]*["']?(?:(?i:bearer|basic|digest|token)[ \t]+)?)"""
+                          rf"""(?!\d+\b)(?![${{<])(?:(?<=")[^"\n]{{8,}}(?=")|(?<=')[^'\n]{{8,}}(?=')|[^\s"']{{8,}})""")
 # In code such a name is mostly a variable, so code keeps its values; every other kind of file is treated as settings.
 CODE = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".go", ".rs", ".java", ".kt", ".rb", ".php", ".c", ".h", ".cc", ".cpp",
         ".cs", ".swift", ".css", ".scss", ".html", ".vue", ".svelte", ".sql", ".lua", ".dart"}
@@ -40,13 +52,13 @@ def _why_hidden(name):
     low = name.lower()
     if low in LEFT_OUT:
         return f"{name} folders are left out"
-    named = any(fnmatch.fnmatchcase(low, p) for p in SECRET_NAMES) and not any(s in low for s in SHOWN_ANYWAY)
+    named = any(fnmatch.fnmatchcase(low, p) for p in SECRET_NAMES) and not SHOWN_ANYWAY.search(low)
     if low in SECRET_FOLDERS or named:
         return "it looks like a secret (an environment file, a key, or something in a credentials folder)"
     return ""
 
 
-def _locate(folder, rel):
+def locate(folder, rel):
     """The real path of folder/rel. Raises ValueError, in a sentence the user can read, when that path leads outside
     the folder (through a symbolic link too) or may not be shown. Both the path asked for and the place it really
     leads to are checked, so a harmless name cannot point at a secret."""
@@ -62,7 +74,7 @@ def _locate(folder, rel):
     return real
 
 
-def _masked(name, text):
+def masked(name, text):
     """The text with every value that looks like a secret replaced by dots, and how many were replaced: a password
     inside an address in any file, and outside code the value of a name that says key, secret, token or password."""
     text, n = URL_PASSWORD.subn(rf"\1{DOTS}\2", text)
@@ -77,7 +89,7 @@ def entries(folder, sub=""):
     sorted by name without regard to case. "path" is relative to folder with "/" separators; "size" is bytes, None for
     a directory. Left out: what _why_hidden names, links that lead outside or nowhere, and anything that is neither a
     folder nor a plain file."""
-    real = _locate(folder, sub)
+    real = locate(folder, sub)
     if not real.is_dir():
         raise ValueError(f"{sub} is not a folder.")
     out = []
@@ -86,7 +98,7 @@ def entries(folder, sub=""):
             for entry in found:
                 path = (PurePosixPath(sub) / entry.name).as_posix()
                 try:
-                    target = _locate(folder, path)
+                    target = locate(folder, path)
                     is_dir = target.is_dir()
                     if not is_dir and not target.is_file():
                         continue
@@ -104,10 +116,10 @@ def entries(folder, sub=""):
 
 def read(folder, path):
     """One file: {"path", "name", "size", "binary", "truncated", "text", "lines", "hidden"}. "hidden" counts the values
-    replaced by dots because they look like secrets (_masked). A text file up to LIMIT bytes comes
+    replaced by dots because they look like secrets (masked). A text file up to LIMIT bytes comes
     whole. A larger one comes as its first MAX_LINES lines, taken from its first LIMIT bytes, with truncated true. A
     file with a zero byte in what was read is binary: text "" and binary true. "lines" counts the lines of "text"."""
-    real = _locate(folder, path)
+    real = locate(folder, path)
     if not real.is_file():
         raise ValueError(f"{path} is not a file that can be shown." if real.exists() else f"{path} does not exist.")
     try:
@@ -129,7 +141,7 @@ def read(folder, path):
         if len(rows) > MAX_LINES:
             text = "\n".join(rows[:MAX_LINES]) + "\n"
     lines = text.count("\n") + (1 if text and not text.endswith("\n") else 0)
-    text, hidden = _masked(shown.name, text)
+    text, hidden = masked(shown.name, text)
     return {**out, "truncated": truncated, "text": text, "lines": lines, "hidden": hidden}
 
 

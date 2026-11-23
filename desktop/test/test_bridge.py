@@ -139,6 +139,32 @@ check("the folder the task was started in: a repository with changes shows, one 
       bridge.team("g", G)["changes"], [("repo", "backend", 1), ("file", str(W / "backend"), "a.txt", "M", "1", "0", 0)])
 (W / "backend" / "a.txt").write_text("one\n")
 check("no repository has changes: an empty list, not the repositories' names", bridge.team("g", G)["changes"], [])
+# ---- one changed file's diff: only a file of the repository, by the file page's own rules for secrets
+B = str(W / "backend")
+(D / "outside.txt").write_text("private line\n")
+(W / "backend" / "a.txt").write_text("one\ntwo\n")
+(W / "backend" / "settings.yml").write_text("name: reminders\npassword: abcdefgh#TAIL\n")
+(W / "backend" / "deploy.pem").write_text("not a real key\n")
+os.symlink(D / "outside.txt", W / "backend" / "link.txt")
+check("a changed file's diff", (lambda r: (r["one"], r["add"], r["rem"]))(bridge.diff("g", G, B, "a.txt")), ([(1, " ", "one"), (2, "+", "two")], 1, 0))
+for name, path in (("a path that leads outside the repository", "../../outside.txt"), ("a full path outside it", str(D / "outside.txt")), ("a link that leads outside it", "link.txt")):
+    check(f"diff: {name} is refused in words, as a new file too", bridge.diff("g", G, B, path, "A"), {"error": f"{path} is outside this folder, so it is not shown."})
+    check(f"diff: {name} is not read by the terminal app's reader either", bridge.R.file_diff(B, path, "A"), "")
+check("diff: a letter that is not a kind of change is refused", bridge.diff("g", G, B, "a.txt", "--output=x"), {"error": "not a kind of change this window knows"})
+check("diff: a file named like a secret is locked, as on the file page", bridge.diff("g", G, B, "deploy.pem", "A"),
+      {"error": "deploy.pem is not shown: it looks like a secret (an environment file, a key, or something in a credentials folder)."})
+check("diff: a secret's value in a changed settings file is dots, as on the file page", bridge.diff("g", G, B, "settings.yml", "A")["one"],
+      [(1, "+", "name: reminders"), (2, "+", "password: ••••••••")])
+# ---- a session a request names is one of this task's own
+screen("b-coordinator", NUMBERED)  # another task's terminal whose name starts with this task's id: g-b-coordinator
+(G / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(W)}}))
+NO = {"ok": False, "error": "this task has no session of that name."}
+check("a request that names a session the task does not have is refused: its screen is not read, nothing is typed or sent to it",
+      [bridge.call("g", G, "peek", {"role": "b-coordinator"}), bridge.call("g", G, "send", {"line": "hello", "role": "b-coordinator"}),
+       bridge.call("g", G, "answer", {"role": "b-coordinator", "n": "1", "prompt_id": bridge.prompt_on("g", "b-coordinator")[1]["id"]}), calls()], [NO, NO, NO, []])
+screen("coordinator", INPUT_BOX, "idle")
+check("a request for one of the task's own sessions, or for none, goes on as before",
+      [bridge.call("g", G, "peek", {"role": "coordinator"})["prompt"], bridge.call("g", G, "send", {"line": "hello"})["ok"], len(calls())], [None, True, 1])
 (G / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(D / 'hc-none')}}))
 check("a folder that holds no repository: no Changes list at all", bridge.team("g", G)["changes"], None)
 

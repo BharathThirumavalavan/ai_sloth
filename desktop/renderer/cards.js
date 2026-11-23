@@ -5,6 +5,10 @@
 const kv = (k, v) => h('div', { class: 'kv' }, h('span', { class: 'k', text: k }), h('span', { text: String(v ?? '') }));
 const boxed = (label, text) => [h('span', { class: 'label', text: label }), h('pre', { text: String(text ?? '') })];
 
+// What a card posts to is known here only by its id or key: that is what is checked when the post is made. The name
+// beside it was written by the session and cannot be checked from this window, so the card says which is which.
+const called = (name, real) => kv('Named', `${name} (the session's own words, not checked: ${real})`);
+
 function filesTable(files) {
   const row = (f) => h('tr', {}, h('td', { text: f.path }), h('td', { class: 'plus', text: `+${f.add}` }), h('td', { class: 'minus', text: `−${f.del}` }));
   const body = h('tbody', {}, files.slice(0, 8).map(row));
@@ -23,8 +27,8 @@ function exactBlock(c) {
   }
   if (c.kind === 'commit') return [kv('Repository', e.repo), kv('Branch', e.branch), boxed('The commit message, exactly', e.message), filesTable(e.files || [])];
   if (c.kind === 'push') return [kv('Repository', e.repo), kv('Pushed to', `${e.remote} / ${e.branch}`), kv('Commit', e.commit)];
-  if (c.kind === 'linear-comment') return [kv('Issue', `${e.issue} · ${e.issue_title}`), kv('Posted from', e.account), boxed('The comment, exactly', e.body)];
-  if (c.kind === 'slack-message') return [kv('Sent to', e.channel_name), kv('Sent from', e.account), e.thread_ts ? kv('In the thread', e.thread_ts) : null, boxed('The message, exactly', e.text)];
+  if (c.kind === 'linear-comment') return [kv('Issue', e.issue), called(e.issue_title, 'the issue is the one with the key above'), kv('Posted from', e.account), boxed('The comment, exactly', e.body)];
+  if (c.kind === 'slack-message') return [kv('Sent to', `the channel with the id ${e.channel}`), called(e.channel_name, 'the message goes to the id above'), kv('Sent from', e.account), e.thread_ts ? kv('In the thread', e.thread_ts) : null, boxed('The message, exactly', e.text)];
   return [];
 }
 
@@ -115,7 +119,7 @@ function toggleMode(show) {
 const CONFIRM = {
   push: (e) => `Push this commit to ${e.remote} / ${e.branch}?`,
   'linear-comment': (e) => `Post this comment on ${e.issue} from your own Linear account?`,
-  'slack-message': (e) => `Send this message to ${e.channel_name} from your own Slack account?`,
+  'slack-message': (e) => `Send this message to the channel with the id ${e.channel} (the session names it ${e.channel_name}) from your own Slack account?`,
 };
 
 // What the pinned card shows under its text at each step of answering it: the choices first, then the chosen one's

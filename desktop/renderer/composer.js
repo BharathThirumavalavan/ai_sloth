@@ -111,8 +111,7 @@ async function attach(name, kindHint, save, blob) {
 const nameOf = (f) => f.name || `pasted.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`;
 // A file from the disk is copied into the task's folder by its path; one with no place on disk, by its bytes.
 async function saveFile(f) {
-  const src = api.pathOf(f);
-  return src ? api.attachPath(src) : api.attachBytes(nameOf(f), await f.arrayBuffer());
+  return api.attachFile(f) || api.attachBytes(nameOf(f), await f.arrayBuffer());
 }
 // The files a paste carries, when the files are what was copied. Cells copied from a spreadsheet, or text from some
 // pages, also carry a picture of themselves (a file with no place on disk): there the words are what was copied.
@@ -128,17 +127,11 @@ function addFiles(files) {
   }
   msg.focus();
 }
-const addPaths = (paths) => paths.forEach((p) => attach(p.split('/').pop(), null, () => api.attachPath(p), null));
 
 async function onPaste(e) {
   const dt = e.clipboardData, text = dt.getData('text/plain'), files = pastedFiles(dt);
   if (files.length) { e.preventDefault(); return addFiles(files); }
-  const uris = (dt.getData('text/uri-list') || text).split(/\r?\n/).map((s) => s.trim()).filter((s) => s && !s.startsWith('#'));
-  if (uris.length && uris.every((u) => u.startsWith('file://'))) {  // files copied in a file manager
-    e.preventDefault();
-    return addPaths(uris.map((u) => decodeURIComponent(new URL(u).pathname)));
-  }
-  if (text) return setTimeout(grow);  // plain text: the input takes it as it is, line breaks kept
+  if (text) return setTimeout(grow);  // plain text, a file:// line too: the input takes it as it is, line breaks kept
   e.preventDefault();  // a picture copied as a picture, which the page's own paste did not carry
   const saved = await api.clipboardImage();
   return saved && attach('pasted.png', 'image', async () => saved, null);
