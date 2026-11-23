@@ -113,23 +113,14 @@ def stage_times(g, agreed_at):
             min(tests) if tests else None, first("reports/full-run.md")]
 
 
-def state(issue, g, since=None):
-    now_stamp = json.dumps(R.files_stamp(g))  # as text: a file time in nanoseconds is too large for the window's numbers
-    if since == now_stamp:
-        return {"same": True}
-    j = R.load(g / "group.json", {})
-    task = j.get("task_title")
-    plan = R.read_plan(g / "plan.md")
-    agreed = R.approval(g, plan["version"]) if plan else None
-    notes, sent = R.jsonl(g / "inbox.jsonl"), R.jsonl(g / "talk-sent.jsonl")
-    asks = [n for n in notes if R.KINDS.get(n.get("kind"), ("", ""))[1]]
+def team_words(text, own):
+    """A note of a claude-group or ai-plier task: the team's shared words become links, whatever terms the note carries."""
+    return R.decorate(text, TERMS)
+
+
+def chat_items(notes, sent, versions, asks, task, decorate):
+    """The chat in time order: notes, the user's lines, approval cards, and each plan version at the time it was written."""
     items, last_line = [], None
-    sloth = is_sloth(j)
-    index, words = {}, []  # an ai_sloth task: each note carries its own terms, with the meaning that fits this task
-    mine = {r["term"]: r["meaning"] for r in TM.store(g).values() if r.get("meaning") and r.get("status") != "dropped"} if sloth else {}
-    decorate = (lambda text, own: link_terms(text, {**own, **{t: m for t, m in mine.items() if t in own}}, index, words)) if sloth \
-        else (lambda text, own: R.decorate(text, TERMS))
-    versions = plan_versions(g, plan)  # each version is a message in the chat, at the time it was written
     for what, x in sorted([("note", n) for n in notes] + [("you", s) for s in sent]
                           + [("plan", {"at": p["written"], "version": p["version"]}) for p in versions], key=lambda t: t[1]["at"]):
         if what == "plan":
@@ -150,20 +141,53 @@ def state(issue, g, since=None):
                       # a picture is drawn only if it still passes the check it passed when the note was sent
                       "picture": x["picture"] if isinstance(x.get("picture"), dict) and not VZ.check(x["picture"]) else None})
         last_line = None
-    waiting = sorted(R.open_questions(notes, sent))
+    return items
+
+
+def waiting_questions(notes, sent, asks):
+    """{question number: what the window shows for it} of the questions still waiting for the user."""
     pinned = {}
-    for q in waiting:
+    for q in sorted(R.open_questions(notes, sent)):
         note = asks[q - 1]
         question, why, changes, default = R.question_parts(note.get("text", ""))
         pinned[q] = {"question": question or R.note_title(note.get("text", ""), None)[0] or "A question waits for you",
                      "why": why, "changes": changes, "default": default, "at": note.get("at", ""),
                      "answer": note.get("answer") or {"type": "text", "choices": []}}  # how the window lets the user answer it
-    def plan_view(p):  # an earlier version shows what was planned then; how far the work got belongs to the current one
+    return pinned
+
+
+def plan_views(g, versions, plan, agreed, decorate, sloth):
+    """Every plan version for the window. An earlier version shows what was planned then; how far the work got
+    belongs to the current one."""
+    def view(p):
         lead, rows, details = R.plan_parts(p["body"])
         yes = agreed if p is plan else R.approval(g, p["version"])
         return {"version": p["version"], "at": p["written"], "lead": blocks(decorate(lead, {t: m for t, m in TM.dictionary(g).items() if TM.W.used(t, lead) >= 0} if sloth else {})),
                 "rows": rows, "details": details, "agreed": yes and yes.get("at"), "steps": point_steps(g, len(rows), bool(yes)) if p is plan else []}
-    plans = [plan_view(p) for p in versions]
+    return [view(p) for p in versions]
+
+
+def state(issue, g, since=None):
+    now_stamp = json.dumps(R.files_stamp(g))  # as text: a file time in nanoseconds is too large for the window's numbers
+    if since == now_stamp:
+        return {"same": True}
+    j = R.load(g / "group.json", {})
+    task = j.get("task_title")
+    plan = R.read_plan(g / "plan.md")
+    agreed = R.approval(g, plan["version"]) if plan else None
+    notes, sent = R.jsonl(g / "inbox.jsonl"), R.jsonl(g / "talk-sent.jsonl")
+    asks = [n for n in notes if R.KINDS.get(n.get("kind"), ("", ""))[1]]
+    sloth = is_sloth(j)
+    index, words = {}, []  # an ai_sloth task: each note carries its own terms, with the meaning that fits this task
+    mine = {r["term"]: r["meaning"] for r in TM.store(g).values() if r.get("meaning") and r.get("status") != "dropped"} if sloth else {}
+
+    def task_words(text, own):
+        return link_terms(text, {**own, **{t: m for t, m in mine.items() if t in own}}, index, words)
+    decorate = task_words if sloth else team_words
+    versions = plan_versions(g, plan)  # each version is a message in the chat, at the time it was written
+    items = chat_items(notes, sent, versions, asks, task, decorate)
+    pinned = waiting_questions(notes, sent, asks)
+    plans = plan_views(g, versions, plan, agreed, decorate, sloth)
     plan = next((v for v in plans if plan and v["version"] == plan["version"]), None)
     # who started the group, from its name: ai_sloth (three sessions), ai-plier (one session), else claude-group
     brand, name = next(((b, issue[len(p):]) for p, b in (("sloth-", "ai_sloth"), ("ai-plier-", "ai-plier")) if issue.startswith(p)),
@@ -172,9 +196,9 @@ def state(issue, g, since=None):
     name = j.get("name") or name  # a long id is kept whole here; the folder carries a shortened one
     return {"stamp": now_stamp, "brand": brand, "name": name, "issue": issue, "task": task,
             "cwd": cwds.get("coordinator"), "stages": R.STAGES, "stage_at": stage_times(g, agreed and agreed.get("at")), "stage": R.stage_of(g, bool(agreed)) if started(g) else 0, "plan": plan, "plans": plans,
-            "items": items, "waiting": waiting, "asks": pinned, "terms": words if sloth else [[t, TERMS[t]] for t in TERM_LIST],
+            "items": items, "waiting": sorted(pinned), "asks": pinned, "terms": words if sloth else [[t, TERMS[t]] for t in TERM_LIST],
             "words": [{k: r.get(k) for k in ("term", "meaning", "status", "source")} for r in TM.store(g).values() if r.get("status") != "dropped"] if sloth else [],
-            "sloth": is_sloth(j), "cards": cards_of(g) if is_sloth(j) else [], "pad": pad_entries(g)}
+            "sloth": sloth, "cards": cards_of(g) if sloth else [], "pad": pad_entries(g)}
 
 
 MODELS = {}  # terminal name → "opus · high", read once from how the session was started
@@ -402,14 +426,6 @@ def card_answer(issue, g, id, version, hash, choice, text=""):
             "" if told else " Your answer is recorded, but the coordinator could not be told right now; it sees it when it lists the cards.")}
 
 
-def term_mark(issue, g, term, status):
-    """The user's own answer to one of the task's words: ok (fine, keep using it) or dropped (do not use this word)."""
-    with SENDING:
-        if not TM.mark(g, status, term):
-            return {"ok": False, "status": "That word is not in this task's list."}
-    return {"ok": True, "status": f'"{term}" is fine to use.' if status == "ok" else f'"{term}" will not be used again: a note that uses it is refused.'}
-
-
 def pad_add(issue, g, title="", text="", source=None, files=None):
     """The user writes or pastes on the task's notepad, or pins a chat note to it. With no title, the first line of
     the text is the title; pictures and files pasted with it are kept beside it."""
@@ -506,7 +522,7 @@ def tasks(issue, g):
 
 COMMANDS = {"state": state, "team": team, "peek": peek, "diff": diff, "send": send, "answer": answer,
             "card_answer": card_answer, "answer_question": answer_question, "pad_add": pad_add, "pad_remove": pad_remove, "pad_edit": pad_edit,
-            "term_mark": term_mark, "files_list": files_list, "files_read": files_read, "doc_read": doc_read, "tasks": tasks}
+            "files_list": files_list, "files_read": files_read, "doc_read": doc_read, "tasks": tasks}
 
 
 def main():
