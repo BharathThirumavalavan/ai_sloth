@@ -571,6 +571,15 @@ COMMANDS = {"state": state, "team": team, "peek": peek, "diff": diff, "send": se
             "settings_get": settings_get, "settings_do": settings_do, "files_list": files_list, "files_read": files_read, "doc_read": doc_read, "tasks": tasks}
 
 
+def call(issue, g, cmd, args):
+    """One request. A session it names must be one of this task's own: a terminal's name is the task's id and the
+    session's name joined, so any other word could reach another task's terminal."""
+    role = args.get("role")
+    if role is not None and role not in R.roles_of(R.load(g / "group.json", {})):
+        return {"ok": False, "error": "this task has no session of that name."}
+    return COMMANDS[cmd](issue, g, **args)
+
+
 def main():
     issue, g = sys.argv[1], Path(sys.argv[2])
     out = threading.Lock()
@@ -580,7 +589,7 @@ def main():
         try:
             req = json.loads(line)
             rid = req.get("id")
-            res = COMMANDS[req["cmd"]](issue, g, **(req.get("args") or {}))  # a command's own inputs stay apart from the request's number
+            res = call(issue, g, req["cmd"], req.get("args") or {})  # a command's own inputs stay apart from the request's number
         except Exception as e:  # noqa: BLE001  one bad request never ends the bridge
             res = {"error": f"{type(e).__name__}: {e}"}
         with out:
