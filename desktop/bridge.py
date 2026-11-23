@@ -479,7 +479,7 @@ def pad_add(issue, g, title="", text="", source=None, files=None):
     if not text and not files:
         return {"ok": False, "status": "There is nothing to save yet: write or paste something first."}
     title = (title or next((l.strip().lstrip("#*- ").strip() for l in text.splitlines() if l.strip()), "") or f"Pasted {files[0]['name']}")[:120]
-    ok, out = pad(g, "you", title, text, json.dumps(source or None), json.dumps(files or None))
+    ok, out = pad(g, "you", "write", title, text, json.dumps(source or None), json.dumps(files or None))
     return {**pad_said(ok, out, f"Saved on the notepad: {title}."), **({"id": out.split()[-1]} if ok else {})}
 
 
