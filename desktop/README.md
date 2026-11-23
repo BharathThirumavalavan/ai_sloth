@@ -106,7 +106,7 @@ Everything above can also be set in the window: `settings` in the footer, or ctr
 | Page | What it sets | Where it is saved |
 |---|---|---|
 | Team | A preset's sessions: name, role card, model, effort, extra instructions; copy, rename or delete a preset; save a running task's team as one | `config.json` `"presets"` |
-| Your part | One of three positions (Hands on, Overview, Vibe frenzy) that sets every kind of approval, or each kind by itself: ask, ask every time, or never allow. For every task, or for this task only | `config.json` `"permissions"`, or the task's `"overrides"` |
+| Your part | One of three positions (Hands on, Moderate, Vibe frenzy) that sets every kind of approval, or each kind by itself: ask, ask every time, or never allow. For every task, or for this task only | `config.json` `"permissions"`, or the task's `"overrides"` |
 | Steps | A preset's steps and the sign each is reached by. Or this task's own | `config.json` `"presets"`, or the task's `"overrides"` |
 | Tasks | The preset new tasks start with, the side bar's groups and their order, which pull requests count, whether page links are kept | `config.json` |
 
@@ -115,28 +115,29 @@ A page only draws (`renderer/settings.js`). Every rule is checked where the sett
 and `act`, through the bridge's `settings_get` and `settings_do`): a change that is wrong in one part saves nothing,
 and the page says which part.
 
-## Hands-on and vibe mode
+## Hands on, Moderate, Vibe frenzy
 
-Every task starts **hands-on**: each approval card waits for your own click, every time. The footer shows the mode
-beside the links (`HANDS-ON`).
+Every task starts **Hands on**: each approval card waits for your own click, every time. The footer shows the
+position of this run (`HANDS-ON`); a click on it opens a small box with the three positions.
 
-**Vibe mode** starts only when you click that chip, read the warning and tick that you agree. Then:
+| Position | The window approves by itself | Still asks you |
+|---|---|---|
+| Hands on | Nothing | Everything, every time |
+| Moderate | Starting work on a plan, and commits: what stays on this machine | Anything sent outside: a push, a Linear comment, a Slack message |
+| Vibe frenzy | The same from the start; a push, a Linear comment or a Slack message after your one "Approve always" for that kind | The first card of each kind sent outside, and every push to a repository's main branch |
 
-| What changes | Detail |
-|---|---|
-| A card gets a third answer | "Approve this once", "Approve always", and Change or Reject as before |
-| "Approve always" | Approves the card on screen, and remembers its kind (a commit, a Slack message ...) for this run |
-| Later cards of that kind | The window approves them itself. The card is still written and shown, marked "automatic", and the coordinator is told it was automatic |
-| The footer | `VIBE MODE · 2 always`; a click switches back to hands-on at once |
+Moderate and Vibe frenzy start only after you accept the one line that says what you take on. A card the window
+approves is still written and shown, marked "automatic", and the coordinator is told it was automatic.
 
 What ends it: you switch back, the window closes or moves to another task, or the task is restarted. A restarted
-task is hands-on again.
+task is Hands on again.
 
-What vibe mode never does:
+What no position ever does:
+
 
 | Rule | Where it is enforced |
 |---|---|
-| The agreement and the kinds approved always are kept only in the window's own process, never in a file | `main.js` (`mode:set`, `card:always`, `card:auto`): a session can write files, and must not be able to give itself this |
+| The position and the kinds it covers are kept only in the window's own process, never in a file | `main.js` (`mode:set`, `card:always`, `card:auto`): a session can write files, and must not be able to give itself this |
 | The page cannot claim an automatic approval | `main.js` drops the `vibe` part of any answer the page sends |
 | A push to a repository's main branch is asked every time | `bridge.py always_refused` |
 | A kind the task's permissions ask for each time is never approved always; a denied kind gets no card | `bridge.py always_refused`, `cards.py new` |
@@ -153,8 +154,8 @@ For each kind of approval card you can say what a task may be asked. In `config.
 
 | Value | Meaning |
 |---|---|
-| `ask` (the default) | You are asked. In vibe mode the card also offers "Approve always" |
-| `ask-each-time` | You are asked every time. "Approve always" is never offered for this kind |
+| `ask` (the default) | You are asked, unless the run's position covers this kind |
+| `ask-each-time` | You are asked every time, at every position |
 | `deny` | A card of this kind cannot be made in this task; the session is told to say so in a note |
 
 The kinds: `implement` (start work on a plan), `commit`, `push`, `linear-comment`, `slack-message`. A permissions

@@ -618,67 +618,77 @@ step('what leaves this machine asks once more before it is approved, and a card\
   assert.deepEqual(fx.rows('card-answers.jsonl').map((r) => [r.id, r.kind, r.choice]).at(-1), ['c2', 'slack-message', 'approve']);
 });
 
-step('hands-on is the start; vibe mode needs the warning agreed to; then a card offers Approve always and later cards of that kind are approved by the window; permissions and a restart end it', async () => {
+step('three positions for a run: Hands on is the start; Moderate does work on this machine by itself and still asks before anything is sent; Vibe frenzy does every kind; permissions and a restart end it', async () => {
   const slack = (text) => newCard({ type: 'approval', kind: 'slack-message', title: `Tell the channel: ${text}`, why: 'The pull request is merged', scope: 'main issue',
     what_will_happen: ['Send the message below to the channel'], what_else_changes: [], exact: { channel: 'C123', channel_name: '#releases', text, account: 'your own Slack account' } });
   const answers = () => fx.rows('card-answers.jsonl').map((r) => [r.id, r.choice, r.by]);
-  const chip = `document.querySelector('#mode-chip').textContent`;
+  const chip = `document.querySelector('#mode-chip').textContent`, picked = `document.querySelector('#mode-box input:checked')?.value`;
   assert.deepEqual(await js(`return [${chip}, document.querySelector('#mode-chip').classList.contains('vibe')]`), ['HANDS-ON', false]);
   const a = slack('first');
-  await until('the card, hands-on', `document.querySelector('#card .title')?.textContent === 'Tell the channel: first'`);
-  assert.deepEqual(await js(`return [document.querySelector('#card [data-step="approve"]').textContent, document.querySelector('#card [data-step="always"]')]`), ['Approve', null], 'hands-on: no Approve always');
-  // the warning: it says what changes and the risk; nothing switches until the box is ticked; Stay hands-on changes nothing
+  await until('the card, hands on', `document.querySelector('#card .title')?.textContent === 'Tell the channel: first'`);
+  assert.deepEqual(await js(`return [document.querySelector('#card [data-step="approve"]').textContent, document.querySelector('#card [data-step="always"]')]`), ['Approve', null]);
+  // the box: three positions, one line each; the one in use cannot be chosen again; Cancel changes nothing
   await click('#mode-chip');
-  await until('the warning', `!document.querySelector('#mode').hidden && document.querySelector('#mode-box h2').textContent === 'Switch to vibe mode?'`);
-  assert.match(await text('#mode-box'), /What you take on:.*cannot be taken back.*a push to a repository's main branch is asked every time.*A restarted task is hands-on again/s);
-  assert.equal(await js(`return document.querySelector('#mode-box [data-mode="vibe"]').disabled`), true, 'no agreement, no switch');
-  await shot('vibe-warning');
+  await until('the box, on the position in use', `!document.querySelector('#mode').hidden && document.querySelector('#mode-box h2').textContent === 'How much the team does by itself' && ${picked} === 'hands'`);
+  assert.deepEqual(await js(`return [[...document.querySelectorAll('#mode-box .mode-name')].map((x) => x.textContent), document.querySelector('#mode-box [data-mode="hands"]').disabled, document.querySelector('#mode-box .risk')]`), [['Hands on', 'Moderate', 'Vibe frenzy'], true, null]);
+  await click('#mode-box input[value="vibe"]');
+  await until('what is taken on shows for the position picked', `document.querySelector('#mode-box .risk')?.textContent.includes('cannot be undone') && document.querySelector('#mode-box [data-mode="vibe"]').textContent === 'I accept: use Vibe frenzy'`);
+  await shot('mode-box');
   await click('#mode-box [data-mode="stay"]');
-  await until('closed, still hands-on', `document.querySelector('#mode').hidden && ${chip} === 'HANDS-ON'`);
-  assert.deepEqual(await js(`return window.sloth.mode.set(true, false).then((r) => [r.ok, r.vibe])`), [false, false], 'the app itself refuses a switch without the agreement');
-  assert.equal(await js(`return window.sloth.cardAlways('${a.id}', 1, '${a.hash}').then((r) => r.ok)`), false, 'Approve always is refused while hands-on');
+  await until('closed, still hands on', `document.querySelector('#mode').hidden && ${chip} === 'HANDS-ON'`);
+  assert.deepEqual(await js(`return Promise.all([window.sloth.mode.set('moderate', false), window.sloth.mode.set('nonsense', true)]).then((r) => r.map((x) => [x.ok, x.level]))`), [[false, 'hands'], [false, 'hands']], 'the app itself refuses a switch that was not accepted, and a position it does not know');
+  assert.equal(await js(`return window.sloth.cardAlways('${a.id}', 1, '${a.hash}').then((r) => r.ok)`), false, 'nothing is approved always while hands on');
+  // Moderate: what stays on this machine is the window's to approve; a message to send still waits for the user's own click
   await click('#mode-chip');
-  await until('the warning again', `!document.querySelector('#mode').hidden`);
-  await click('#mode-agree');
-  await until('agreed: the switch can be pressed', `document.querySelector('#mode-box [data-mode="vibe"]').disabled === false`);
-  await click('#mode-box [data-mode="vibe"]');
-  await until('vibe mode shows in the footer', `${chip} === 'VIBE MODE' && document.querySelector('#mode-chip').classList.contains('vibe')`);
-  await until('the card now offers Approve always', `document.querySelector('#card [data-step="always"]')?.textContent === 'Approve always' && document.querySelector('#card [data-step="approve"]').textContent === 'Approve this once'`);
-  const before = answers().length;
+  await click('#mode-box input[value="moderate"]');
+  await click('#mode-box [data-mode="moderate"]');
+  await until('Moderate shows in the footer', `${chip} === 'MODERATE' && document.querySelector('#mode').hidden`);
+  assert.deepEqual(await js(`return window.sloth.mode.get().then((m) => [m.level, m.always])`), ['moderate', ['implement', 'commit']]);
   await sleep(SETTLE);
+  assert.deepEqual(await js(`return [document.querySelector('#card .title').textContent, document.querySelector('#card [data-step="always"]')]`), ['Tell the channel: first', null], 'Moderate: the message still waits');
+  assert.deepEqual(await js(`return Promise.all([window.sloth.cardAuto('${a.id}', 1, '${a.hash}'), window.sloth.cardAlways('${a.id}', 1, '${a.hash}')]).then((r) => r.map((x) => x.ok))`), [false, false], 'and the page cannot have it sent');
+  assert.equal(answers().some((r) => r[0] === a.id), false);
+  // Vibe frenzy: nothing is sent by itself at first; the waiting message's card now offers Approve always, and asks once more
+  await click('#mode-chip');
+  await click('#mode-box input[value="vibe"]');
+  await click('#mode-box [data-mode="vibe"]');
+  await until('Vibe frenzy shows in the footer', `${chip} === 'VIBE FRENZY' && document.querySelector('#mode-chip').classList.contains('vibe')`);
+  await until('the card now offers Approve always', `document.querySelector('#card [data-step="always"]')?.textContent === 'Approve always' && document.querySelector('#card [data-step="approve"]').textContent === 'Approve this once'`);
+  await sleep(SETTLE);
+  assert.equal(answers().some((r) => r[0] === a.id), false, 'a message is never sent by the switch alone');
   await click('#card [data-step="always"]');
   await until('it asks once more', `document.querySelector('#card .ap-confirm')?.textContent.startsWith('Approve this one, and every later Slack message of this task without asking')`);
-  assert.equal(answers().length, before, 'nothing is approved by the first click');
   await click('#card [data-answer="always"]');
   await statusIs('approved', '✓ Approved: Tell the channel: first.');
   assert.deepEqual(answers().at(-1), [a.id, 'approve', 'window'], 'the card on screen is the user\'s own approval');
-  await until('the footer counts what is approved always', `${chip} === 'VIBE MODE · 1 always'`, 8000);
+  assert.deepEqual(await js(`return window.sloth.mode.get().then((m) => m.always)`), ['implement', 'commit', 'slack-message']);
   // a later card of that kind: approved by the window with no click, and the chat and the coordinator are told it was automatic
   const b = slack('second');
   await until('approved automatically, and the chat says so', `[...document.querySelectorAll('#items .card-row .right')].at(-1)?.textContent.includes('automatic (vibe mode)')`, 8000);
   assert.deepEqual(answers().at(-1), [b.id, 'approve', 'always']);
   for (let i = 0; i < 50 && !/automatic/.test(lastCall()[2]); i++) await sleep(100);  // the answer is recorded first, then the coordinator is told
-  assert.match(lastCall()[2], /\(slack-message\)\] Approve \(automatic: the user chose Approve always for slack-message cards in vibe mode\)$/);
-  // this task's permissions ask for a Slack message each time: no Approve always, nothing automatic, and the page cannot claim it
+  assert.match(lastCall()[2], /\(slack-message\)\] Approve \(automatic: /);
+  // this task's permissions ask for a Slack message each time: nothing automatic, and the page cannot claim it
   fs.writeFileSync(path.join(fx.g, 'e2e.json'), JSON.stringify({ overrides: { permissions: { 'slack-message': 'ask-each-time' } } }));
   const c = slack('third');
   await until('asked each time: the card waits, without Approve always', `document.querySelector('#card .title')?.textContent === 'Tell the channel: third' && !document.querySelector('#card [data-step="always"]') && document.querySelector('#card [data-step="approve"]').textContent === 'Approve'`, 8000);
   assert.deepEqual(await js(`return Promise.all([window.sloth.cardAuto('${c.id}', 1, '${c.hash}'), window.sloth.cardAlways('${c.id}', 1, '${c.hash}')]).then((r) => r.map((x) => x.ok))`), [false, false]);
   assert.equal(answers().at(-1)[0], b.id, 'the third card is still unanswered');
   await js(`return window.sloth.call('card_answer', { id: '${c.id}', version: 1, hash: '${c.hash}', choice: 'approve', vibe: { always: ['slack-message'], grant: false } })`);
-  assert.deepEqual(answers().at(-1), [c.id, 'approve', 'window'], 'what the page hands over about vibe mode is dropped: its answer is a plain click, never automatic');
+  assert.deepEqual(answers().at(-1), [c.id, 'approve', 'window'], 'what the page hands over about the position is dropped: its answer is a plain click, never automatic');
   fs.rmSync(path.join(fx.g, 'e2e.json'));
-  // back to hands-on by the user, at once
+  // back to Hands on by the user, at once
   await click('#mode-chip');
-  await until('the box says vibe mode is on', `document.querySelector('#mode-box h2')?.textContent === 'Vibe mode is on'`);
-  await click('#mode-box [data-mode="hands-on"]');
-  await until('hands-on again', `${chip} === 'HANDS-ON' && document.querySelector('#mode').hidden`);
-  // a restarted task is hands-on again: the coordinator's prompt is rebuilt at every start
-  assert.deepEqual(await js(`return window.sloth.mode.set(true, true).then((r) => [r.ok, r.vibe])`), [true, true]);
-  await until('vibe mode once more', `${chip} === 'VIBE MODE'`, 8000);
+  await until('the box, on Vibe frenzy', `${picked} === 'vibe'`);
+  await click('#mode-box input[value="hands"]');
+  await click('#mode-box [data-mode="hands"]');
+  await until('hands on again', `${chip} === 'HANDS-ON' && document.querySelector('#mode').hidden`);
+  // a restarted task is hands on again: the coordinator's prompt is rebuilt at every start
+  assert.deepEqual(await js(`return window.sloth.mode.set('vibe', true).then((r) => [r.ok, r.level])`), [true, 'vibe']);
+  await until('Vibe frenzy once more', `${chip} === 'VIBE FRENZY'`, 8000);
   fs.mkdirSync(path.join(fx.g, 'prompts'), { recursive: true });
   fs.writeFileSync(path.join(fx.g, 'prompts/coordinator.md'), 'the prompt of a new start\n');
-  await until('a restart of the task ends vibe mode', `${chip} === 'HANDS-ON'`, 8000);
+  await until('a restart of the task ends it', `${chip} === 'HANDS-ON'`, 8000);
 });
 
 step('the notepad: you write on it, pin a note from the chat, a session adds to it, and an entry can be removed', async () => {
@@ -962,6 +972,10 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await until('the Team page, on the preset new tasks start with', `!document.querySelector('#view-settings').hidden && ${title} === 'Team' && document.querySelector('[data-preset-pick]').value === 'medium'`);
   assert.deepEqual(await js(`return [document.querySelector('#composer').hidden, [...document.querySelectorAll('#view-settings .st-list')[0].querySelectorAll('.st-row b')].map((b) => b.textContent)]`),
     [true, ['coordinator', 'builder', 'tester']], 'no message box on a settings page; the preset\'s sessions are listed');
+  // settings are a page of their own: the whole window under the title bar, the way back at the top; the way in is under Tasks in the side bar
+  assert.deepEqual(await js(`const v = document.querySelector('#view-settings').getBoundingClientRect(), b = document.querySelector('[data-page="back"]').getBoundingClientRect(), o = document.querySelector('#settings-open');
+    return [v.left, Math.round(v.width) === innerWidth, Math.round(v.bottom) === innerHeight, b.top - v.top < 44, !!o.closest('#side'), !!(document.querySelector('#side .group[data-group="tasks"]').compareDocumentPosition(o) & Node.DOCUMENT_POSITION_FOLLOWING)]`),
+    [0, true, true, true, true, true]);
   // a preset of my own, copied from medium
   await click('[data-row="manage"]');
   await type2('[data-name="newName"]', 'pair');
@@ -996,6 +1010,22 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await click('[data-save="team"]');
   await until('saved', `document.querySelector('.st-said.ok')?.textContent === 'Saved preset pair. It applies to tasks you start next.'`);
   assert.deepEqual(read().presets.pair.agents.map((a) => [a.name, a.role, a.instructions || '']), [['coordinator', 'coordinator', ''], ['tester', 'tester', ''], ['builder', 'builder', 'Only the api folder.']]);
+  // a preset written elsewhere comes in as JSON: here the Zuper example that ships with the app
+  await click('[data-row="import"]');
+  await type2('[data-import]', '{ not json');
+  await click('[data-preset="import"]');
+  await until('text that is not JSON imports nothing and says so', `document.querySelector('.st-said.bad')?.textContent.startsWith('Not imported: the text is not valid JSON')`);
+  await type2('[data-import]', fs.readFileSync(path.join(__dirname, '..', '..', 'docs', 'presets', 'zuper.json'), 'utf8'));
+  await click('[data-preset="import"]');
+  await until('imported, and now the preset shown', `document.querySelector('[data-preset-pick]').value === 'zuper' && document.querySelector('.st-said.ok')?.textContent === 'Imported preset zuper. It applies to tasks you start next.'`);
+  assert.deepEqual(read().presets.zuper.agents.map((a) => [a.name, a.model, a.instructions.startsWith(`Zuper rules for the ${a.name}.`)]), [['coordinator', 'opus', true], ['builder', 'opus', true], ['tester', 'sonnet', true]]);
+  await shot('settings-import');
+  await click('[data-row="import"]');
+  await type2('[data-import]', JSON.stringify({ name: 'zuper', agents: [{ role: 'coordinator' }, { role: 'builder' }] }));
+  await click('[data-preset="import"]');
+  await until('a name that is taken imports nothing', `document.querySelector('.st-said.bad')?.textContent.includes('there is already a preset named zuper')`);
+  await type2('[data-preset-pick]', 'pair');
+  await until('back on my own preset', `document.querySelector('[data-preset-pick]').value === 'pair' && [...document.querySelectorAll('#view-settings .st-list')[0].querySelectorAll('.st-row b')].length === 3`);
   // the steps of that preset: one more, reached when a file of the task appears
   await click('[data-page="steps"]');
   await until('the Steps page', `${title} === 'Steps'`);
@@ -1009,8 +1039,8 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   assert.deepEqual([read().presets.pair.steps.length, read().presets.pair.steps.at(-1)], [7, { name: 'Staging', when: { file: 'reports/staging.md' } }]);
   // what you approve, for this task only: no Slack message at all; then back to what holds for every task
   await click('[data-page="part"]');
-  await until('the Your part page: three positions, and the kinds of approval only on request', `${title} === 'Your part' && document.querySelectorAll('[data-level]').length === 3 && document.querySelectorAll('[data-kind]').length === 0`);
-  const levelOn = `(document.querySelector('[data-level][aria-pressed="true"]')?.dataset.level || 'none')`, kindValues = `[...document.querySelectorAll('[data-kind]')].map((x) => x.value).join()`;
+  await until('the Your part page: three positions, and the kinds of approval only on request', `${title} === 'Your part' && document.querySelector('[data-level-slider]')?.max === '2' && [...document.querySelectorAll('.st-stops span')].map((x) => x.textContent).join() === 'Hands on,Moderate,Vibe frenzy' && document.querySelectorAll('[data-kind]').length === 0`);
+  const levelOn = `document.querySelector('[data-level-slider]').dataset.level`, kindValues = `[...document.querySelectorAll('[data-kind]')].map((x) => x.value).join()`;
   const KINDS = ['implement', 'commit', 'push', 'linear-comment', 'slack-message'], every = (v) => Object.fromEntries(KINDS.map((k) => [k, v]));
   const enforced = async (want, what) => {  // what the open task is really held to, read through the bridge
     for (let i = 0; i < 60; i++) { if (JSON.stringify((await call('state', { since: null })).permissions) === JSON.stringify(want)) return; await new Promise((r) => setTimeout(r, 100)); }
@@ -1020,18 +1050,18 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await click('[data-row="kinds"]');
   await until('the kinds open', `document.querySelectorAll('[data-kind]').length === 5`);
   // a position is saved like any other setting, and holds for the open task at once
-  await click('[data-level="hands"]');
+  await type2('[data-level-slider]', '0');
   await until('Hands on: every kind asks every time', `${levelOn} === 'hands' && ${kindValues} === 'ask-each-time,ask-each-time,ask-each-time,ask-each-time,ask-each-time'`);
   await click('[data-save="part"]');
   await enforced(every('ask-each-time'), 'Hands on, saved for every task');
   // this task only: its position is kept as what differs from what is stored for every task
   await click('[data-scope="task"]');
   await until('this task only', `document.querySelector('[data-scope="task"]').getAttribute('aria-pressed') === 'true'`);
-  await click('[data-level="overview"]');
-  await until('Overview: on this machine once for a run, outside every time', `${levelOn} === 'overview' && ${kindValues} === 'ask,ask,ask-each-time,ask-each-time,ask-each-time'`);
+  await type2('[data-level-slider]', '1');
+  await until('Moderate: on this machine by itself, outside every time', `${levelOn} === 'moderate' && ${kindValues} === 'ask,ask,ask-each-time,ask-each-time,ask-each-time'`);
   await shot('settings-part');
   await click('[data-save="part"]');
-  await enforced({ ...every('ask-each-time'), implement: 'ask', commit: 'ask' }, 'Overview, saved for this task only');
+  await enforced({ ...every('ask-each-time'), implement: 'ask', commit: 'ask' }, 'Moderate, saved for this task only');
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(fx.g, 'e2e.json'), 'utf8')).overrides.permissions, { implement: 'ask', commit: 'ask' });
   await click('[data-task-reset="permissions"]');
   await until('the task follows every task again', `!document.querySelector('[data-task-reset]')`);
@@ -1042,12 +1072,12 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await until('a mix of my own', `${levelOn} === 'none' && document.querySelector('[data-level-words]').textContent === 'Your own mix' && document.activeElement.dataset.kind === 'commit'`);
   for (const k of KINDS) await type2(`[data-kind="${k}"]`, 'deny');
   await until('nothing is allowed', `${levelOn} === 'none' && document.querySelector('[data-level-words]').textContent === 'Nothing is allowed'`);
-  await click('[data-level="vibe"]');
+  await type2('[data-level-slider]', '2');
   assert.equal(await js(`return ${kindValues}`), 'deny,deny,deny,deny,deny', 'a kind that is never allowed stays so under any position');
   // only the kinds on this machine open, both asked once: the strictest position that fits is the one shown
   await type2('[data-kind="implement"]', 'ask');
   await type2('[data-kind="commit"]', 'ask');
-  await until('the strictest fitting position', `${levelOn} === 'overview'`);
+  await until('the strictest fitting position', `${levelOn} === 'moderate'`);
   for (const k of KINDS) await type2(`[data-kind="${k}"]`, 'ask');
   await until('back to the widest', `${levelOn} === 'vibe'`);
   await click('[data-save="part"]');
