@@ -625,9 +625,10 @@ SLOTH_READS = {"help", "-h", "--help", "version", "--version", "-v", "ls", "stat
 
 @functools.cache
 def engine():
-    """The folders of ai_sloth itself: the session engine, and the window with its helpers."""
+    """The folders of ai_sloth's own programs: the session engine's scripts, and the window with its helpers. (The role
+    cards and the board templates beside the scripts are read and copied by sessions as before.)"""
     found = (os.environ.get("AI_SLOTH_BIN"), shutil.which("ai_sloth"), Path.home() / ".local/share/claude-group/desktop/ai_sloth", SKILL.parent / "desktop/ai_sloth")
-    return {SKILL} | {Path(p).resolve().parent for p in found if p and Path(p).exists()}
+    return {SKILL / "scripts"} | {Path(p).resolve().parent for p in found if p and Path(p).exists()}
 
 
 def kept(path, g):
