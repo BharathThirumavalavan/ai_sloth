@@ -7,7 +7,7 @@
                 "linear-formatter", "pr-review", "slack-notice", "fundamentals-report", "artifact-builder"]},
     {"name": "builder", "role": "builder", "model": "opus", "effort": "medium",
      "skills": ["ponytail:ponytail", "coding-discipline", "pstack:blast-radius", "pstack:principle-fix-root-causes",
-                "pstack:principle-test-behavior-not-implementation", "pstack:typescript-best-practices", "pstack:principle-prove-it-works"]},
+                "pstack:principle-test-behavior-not-implementation", "pstack:principle-prove-it-works", "pstack:typescript-best-practices"]},
     {"name": "tester", "role": "tester", "model": "sonnet", "effort": "medium",
      "skills": ["pstack:thermos", "pstack:principle-prove-it-works", "pstack:principle-test-behavior-not-implementation",
                 "pstack:principle-explain-the-number", "mock-live-env", "claude-in-chrome"]}

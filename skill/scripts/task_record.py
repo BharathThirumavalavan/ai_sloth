@@ -4,7 +4,7 @@
 The record holds what belongs to one task: its issue link, its pull requests and its artifact links. The rules are
 in ~/.config/claude-group/config.json (made with defaults when missing; settings.py reads it); a task changes a rule
 for itself under "overrides" in its record. A pull request gets in two ways only:
-  - "matched by id": the task's id is an issue key (pla-250) and the pull request names it, as a whole word, in its
+  - "matched by id": the task's id is an issue key (abc-250) and the pull request names it, as a whole word, in its
     title, description or branch;
   - "made in this task": it was opened from the branch a repository of the task is on, after the task started, by
     the user ("mine"), by anyone ("anyone"), or never ("off"). Branches in ignore_branches never count.
@@ -30,13 +30,13 @@ load, merged, task_id = S.load, S.merged, S.task_id
 
 
 def issue_key(tid):
-    """PLA-250 for pla-250 or pla-250-some-topic; None when the id is not an issue key."""
+    """ABC-250 for abc-250 or abc-250-some-topic; None when the id is not an issue key."""
     m = re.match(r"([a-z][a-z0-9]*-\d+)(?:-|$)", tid, re.I)
     return m[1].upper() if m else None
 
 
 def names_key(pr, key, where):
-    """Does the pull request name the key as a whole word (PLA-25 is not in PLA-250) in one of the places asked?"""
+    """Does the pull request name the key as a whole word (ABC-25 is not in ABC-250) in one of the places asked?"""
     text = {"title": pr.get("title"), "description": pr.get("body"), "branch": pr.get("headRefName")}
     return any(re.search(rf"(?<![A-Za-z0-9]){re.escape(key)}(?![0-9])", text.get(w) or "", re.I) for w in where)
 
@@ -128,12 +128,12 @@ def run(group, builder):
 
 
 def selftest():
-    assert task_id("sloth-pla-250") == "pla-250" and task_id("pla-2216") == "pla-2216"
-    assert issue_key("pla-250") == "PLA-250" and issue_key("pla-2111-token-reduction") == "PLA-2111"
+    assert task_id("sloth-abc-250") == "abc-250" and task_id("abc-2216") == "abc-2216"
+    assert issue_key("abc-250") == "ABC-250" and issue_key("abc-2111-token-reduction") == "ABC-2111"
     assert issue_key("sesdf") is None and issue_key("sense12332") is None and issue_key("try-1") == "TRY-1"
-    pr = {"title": "PLA-250: fix", "body": "", "headRefName": "x"}
-    assert names_key(pr, "PLA-250", ["title"]) and not names_key(pr, "PLA-25", ["title"]) and not names_key(pr, "PLA-250", ["branch"])
-    assert names_key({"headRefName": "pla-250-fix"}, "PLA-250", ["branch"]) and not names_key({"body": "see APLA-250"}, "PLA-250", ["description"])
+    pr = {"title": "ABC-250: fix", "body": "", "headRefName": "x"}
+    assert names_key(pr, "ABC-250", ["title"]) and not names_key(pr, "ABC-25", ["title"]) and not names_key(pr, "ABC-250", ["branch"])
+    assert names_key({"headRefName": "abc-250-fix"}, "ABC-250", ["branch"]) and not names_key({"body": "see AABC-250"}, "ABC-250", ["description"])
     a, b = {"repo": "r", "number": 1, "url": "u1", "state": "OPEN", "from": "matched by id"}, {"repo": "r", "number": 2, "url": "u2", "state": "OPEN", "from": "made in this task"}
     assert update([a], [{**a, "state": "MERGED"}, b], set()) == [{**a, "state": "MERGED"}, b], "state refreshed, new one added"
     assert update([a, b], [], set()) == [a, b], "not found this time: kept"

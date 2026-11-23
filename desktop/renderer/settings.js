@@ -118,7 +118,7 @@ const Settings = (() => {
 
   // A preset as text: what Copy as JSON gives and Import takes. Only what a preset holds; the size word and where it
   // comes from are the window's, not the file's.
-  const presetJson = (p) => JSON.stringify({ name: p.name, about: p.about, agents: p.agents.map((a) => Object.fromEntries(Object.entries(a).filter(([k, v]) => k !== 'instructions' || v))), steps: p.steps, side_bar: p.side_bar }, null, 2);
+  const presetJson = (p) => JSON.stringify({ name: p.name, about: p.about, agents: p.agents.map((a) => Object.fromEntries(Object.entries(a).filter(([k, v]) => ['name', 'role', 'model', 'effort', 'instructions', 'skills'].includes(k) && (!['instructions', 'skills'].includes(k) || v.length)))), steps: p.steps, side_bar: p.side_bar }, null, 2);
   function importPreset() {
     let preset;
     try { preset = JSON.parse(SS.importText || ''); } catch (e) {

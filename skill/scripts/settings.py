@@ -176,17 +176,20 @@ def parts(g):
     config.json, or a name with no folder adds nothing: no connections, the built-in role cards."""
     j = load(Path(g) / "group.json", {})
     try:
-        default = config().get("preset")
+        cfg = config()
     except Wrong:
-        default = None
-    name = j.get("preset") or default or "medium"
+        cfg = {}
+    name = j.get("preset") or cfg.get("preset") or "medium"
+    kept = ((cfg.get("presets") or {}).get(name) or {}) if isinstance((cfg.get("presets") or {}).get(name), dict) else {}
     out = {"name": name, "dir": None, "connections": dict(NO_CONNECTIONS), "allow": [], "deny": [], "mcp": {}, "hooks": {}, "includes": {},
            "issue_pattern": ISSUE_PATTERN, "report_rules": [], "roles": {}, "sections": []}
     found = folder_preset(name)
+    if "connections" in kept:  # set in the settings file, over whatever a folder says
+        out["connections"] = connections(kept["connections"], name)
     if not found:
         return out
     d, p = found
-    conn = connections(p.get("connections"), name)
+    conn = connections(kept["connections"] if "connections" in kept else p.get("connections"), name)
     mcp = p.get("mcp") or {}
     if not isinstance(mcp, dict) or set(mcp) - {"mcpServers"} or not isinstance(mcp.get("mcpServers", {}), dict):
         raise Wrong(f'preset {name}: mcp is {{"mcpServers": {{<name>: {{"command": ..., "args": [...]}}}}}}')
@@ -381,7 +384,7 @@ def agents(listed, where):
             raise Wrong(f"preset {where}: {name}'s instructions must be text, 4000 characters at most")
         skills = a.get("skills") or []
         if not isinstance(skills, list) or not all(isinstance(k, str) and re.fullmatch(r"[\w.:-]{1,80}", k) for k in skills):
-            raise Wrong(f"preset {where}: {name}'s skills are a list of skill names, such as [\"pstack:how\"]")
+            raise Wrong(f"preset {where}: {name}'s skills are a list of skill names, such as [\"review:how\"]")
         out.append({"name": name, "role": role, "model": model, "effort": effort, "instructions": extra, "skills": list(dict.fromkeys(skills))})
     seen = [a["name"] for a in out]
     if len(set(seen)) != len(seen):
@@ -584,7 +587,9 @@ def act(action, data, g=None):
     if action in ("preset_save", "preset_copy", "preset_rename", "preset_import") and (not isinstance(name, str) or not PRESET_NAME.fullmatch(name)):
         raise Wrong("a preset's name is small letters, digits and dashes, starting with a letter, 24 characters at most")
     folder = folder_preset(name) if isinstance(name, str) else None
-    if action == "preset_save" and (folder or "connections" in data or any(isinstance(a, dict) and "role_text" in a for a in data.get("agents") or [])):
+    # a role card counts as changed only when its text differs from the one the session gets now (a page sends it back as shown)
+    changed = lambda a: isinstance(a, dict) and isinstance(a.get("role_text"), str) and a.get("role") in ROLES and a["role_text"] != role_text(a["role"], folder and folder[0])
+    if action == "preset_save" and (folder or any(changed(a) for a in data.get("agents") or [])):
         if name in BUILTIN:
             raise Wrong(f"{name} is built in: connections and role cards belong to a preset of your own. Copy it under another name first")
         save_folder(name, data)
@@ -606,6 +611,8 @@ def act(action, data, g=None):
         kept = presets.get(name) if isinstance(presets.get(name), dict) else {}
         new = {**kept, "agents": [{k: v for k, v in a.items() if v not in ("", []) or k not in ("instructions", "skills")} for a in agents(data.get("agents"), name)],
                "steps": steps(data.get("steps"), f"preset {name}")}
+        if "connections" in data:  # a connection only switches on its tools and its card kind; every guard stays
+            new["connections"] = connections(data["connections"], name)
         presets[name] = new
         said = f"Saved preset {name}. It applies to tasks you start next."
     elif action in ("preset_copy", "preset_rename"):
@@ -777,24 +784,24 @@ def selftest():
         assert "no preset named nope" in str(e)
     with tempfile.TemporaryDirectory() as d:  # files: a task's overrides, a broken setting, save and rm
         CONFIG = Path(d) / "config.json"
-        g = Path(d) / "sloth-pla-9"
+        g = Path(d) / "sloth-abc-9"
         g.mkdir()
         (g / "group.json").write_text(json.dumps({"preset": "low", "roles": ["coordinator"], "card": "solo",
                                                   "agents": {"coordinator": {"role": "solo", "model": "sonnet", "effort": "medium", "instructions": ""}}}))
         assert for_task(g) == {"preset": "low", "steps": STEPS, "side_bar": SIDE_BAR, "permissions": {k: "ask" for k in KINDS}, "problem": None}
         CONFIG.write_text(json.dumps({"permissions": {"push": "ask-each-time", "slack-message": "deny"}}))
-        (g / "pla-9.json").write_text(json.dumps({"overrides": {"permissions": {"slack-message": "ask"}}}))
+        (g / "abc-9.json").write_text(json.dumps({"overrides": {"permissions": {"slack-message": "ask"}}}))
         assert for_task(g)["permissions"] == {"implement": "ask", "commit": "ask", "push": "ask-each-time", "linear-comment": "ask", "slack-message": "ask"}, "the task's own over the file's over the default"
-        (g / "pla-9.json").write_text(json.dumps({"overrides": {"permissions": {"slack-message": "sometimes"}}}))
+        (g / "abc-9.json").write_text(json.dumps({"overrides": {"permissions": {"slack-message": "sometimes"}}}))
         assert set(for_task(g)["permissions"].values()) == {"ask-each-time"} and "permissions name any of" in for_task(g)["problem"], "a mistake never loosens: all asked each time"
         CONFIG.unlink()
-        (g / "pla-9.json").write_text(json.dumps({"overrides": {"side_bar": ["files"], "steps": ["Plan", "Done"]}}))
+        (g / "abc-9.json").write_text(json.dumps({"overrides": {"side_bar": ["files"], "steps": ["Plan", "Done"]}}))
         assert for_task(g)["side_bar"] == ["files"] and [s["name"] for s in for_task(g)["steps"]] == ["Plan", "Done"]
-        (g / "pla-9.json").write_text(json.dumps({"overrides": {"side_bar": ["nope"]}}))
+        (g / "abc-9.json").write_text(json.dumps({"overrides": {"side_bar": ["nope"]}}))
         assert for_task(g)["side_bar"] == SIDE_BAR and "side_bar is a list of" in for_task(g)["problem"], "a mistake falls back and is named"
-        (g / "pla-9.json").write_text("{not json")
-        assert set(for_task(g)["permissions"].values()) == {"ask-each-time"} and "pla-9.json in the task's notes folder is not valid JSON" in for_task(g)["problem"]
-        (g / "pla-9.json").unlink()
+        (g / "abc-9.json").write_text("{not json")
+        assert set(for_task(g)["permissions"].values()) == {"ask-each-time"} and "abc-9.json in the task's notes folder is not valid JSON" in for_task(g)["problem"]
+        (g / "abc-9.json").unlink()
         assert save("quick", g)["agents"][0]["role"] == "solo" and preset("quick")["agents"][0]["model"] == "sonnet"
         assert save("mine")["agents"] == preset("medium")["agents"] and names() == ["low", "medium", "high", "quick", "mine"]
         remove("quick")
@@ -808,7 +815,7 @@ def selftest():
         assert for_task(g)["steps"] == STEPS and "not valid JSON" in for_task(g)["problem"] and set(for_task(g)["permissions"].values()) == {"ask-each-time"}
     with tempfile.TemporaryDirectory() as d:  # the settings pages: what they are shown, and each change they may make
         CONFIG = Path(d) / "config.json"
-        g = Path(d) / "sloth-pla-9"
+        g = Path(d) / "sloth-abc-9"
         g.mkdir()
         (g / "group.json").write_text(json.dumps({"preset": "medium", "roles": ["coordinator", "builder", "tester"]}))
         o = overview(g)
@@ -857,9 +864,9 @@ def selftest():
         assert act("task", {"side_bar": ["files"], "steps": ["Plan", "Done"], "permissions": {"slack-message": "deny"}}, g) == "Saved for this task only."
         o = overview(g)["task"]
         assert o["own"] == ["permissions", "side_bar", "steps"] and o["side_bar"] == ["files"] and o["permissions"]["slack-message"] == "deny" and o["permissions"]["push"] == "ask-each-time"
-        (g / "pla-9.json").write_text(json.dumps({**json.loads((g / "pla-9.json").read_text()), "pull_requests": [{"url": "u"}]}))
+        (g / "abc-9.json").write_text(json.dumps({**json.loads((g / "abc-9.json").read_text()), "pull_requests": [{"url": "u"}]}))
         act("task", {"side_bar": None}, g)
-        kept = json.loads((g / "pla-9.json").read_text())
+        kept = json.loads((g / "abc-9.json").read_text())
         assert "side_bar" not in kept["overrides"] and kept["pull_requests"] == [{"url": "u"}] and overview(g)["task"]["side_bar"] == ["team", "steps"], "the task's record keeps the rest"
         act("preset_from_task", {"name": "from-task"}, g)
         assert [a["name"] for a in preset("from-task")["agents"]] == ["coordinator", "builder", "tester"]
@@ -876,7 +883,7 @@ def selftest():
         (src / "roles").mkdir(parents=True)
         (src / "sections").mkdir()
         base = {"name": "team", "about": "Ours", "connections": {"task_platform": "linear", "messages": None, "tools": ["helper"]},
-                "agents": [{"role": "coordinator", "skills": ["pstack:how"]}, {"role": "builder", "instructions": "Only the api."}],
+                "agents": [{"role": "coordinator", "skills": ["review:how"]}, {"role": "builder", "instructions": "Only the api."}],
                 "allow": ["mcp__helper", "Bash(make test*)"], "deny": ["Bash(rm -rf*)"], "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "{preset}/scripts/x.sh"}]}]},
                 "includes": {"builder": [{"file": "~/rules.md"}]}, "report_rules": [{"reports": ["*-build.md"], "pattern": "lint", "say": "build report: name lint"}]}
         (src / "preset.json").write_text(json.dumps(base))
@@ -900,7 +907,7 @@ def selftest():
         assert parts(g)["connections"] == NO_CONNECTIONS and parts(g)["roles"] == {} and parts(g)["allow"] == []
         o = next(p for p in overview()["presets"] if p["name"] == "team")
         b = o["agents"][1]
-        assert b["instructions_changed"] and b["instructions_full"] == "# Our builder\n\nOnly the api." and o["agents"][0]["skills"] == ["pstack:how"]
+        assert b["instructions_changed"] and b["instructions_full"] == "# Our builder\n\nOnly the api." and o["agents"][0]["skills"] == ["review:how"]
         assert not o["agents"][0]["instructions_changed"] and o["agents"][0]["role_text"] == (CARDS_DIR / "coordinator.md").read_text()
         for bad, why in ((["Bash(git push*)"], "refused"), (["Bash(git *)"], "refused"), (["Bash(*)"], "refused"), (["Edit(/etc/**)"], "refused"),
                          (["mcp__claude_ai_Linear__save_issue"], "refused"), (["mcp__other"], "refused"), (["Bash(/usr/bin/herdr-core send x*)"], "refused")):
@@ -911,10 +918,10 @@ def selftest():
             except Wrong as e:
                 assert why in str(e) and "never loosen" in str(e), str(e)
         (home / "preset.json").write_text(json.dumps(base))
-        team = [{"role": "coordinator", "role_text": "# Lead\n", "skills": ["pstack:why"]}, {"role": "builder", "role_text": (CARDS_DIR / "builder.md").read_text()}]
+        team = [{"role": "coordinator", "role_text": "# Lead\n", "skills": ["review:why"]}, {"role": "builder", "role_text": (CARDS_DIR / "builder.md").read_text()}]
         act("preset_save", {"name": "team", "agents": team, "steps": ["Plan"], "connections": {"task_platform": None, "messages": "slack", "tools": []}})
         saved = json.loads((home / "preset.json").read_text())
-        assert saved["connections"]["messages"] == "slack" and saved["allow"] == base["allow"] and saved["agents"][0]["skills"] == ["pstack:why"], "the rest of the folder stays"
+        assert saved["connections"]["messages"] == "slack" and saved["allow"] == base["allow"] and saved["agents"][0]["skills"] == ["review:why"], "the rest of the folder stays"
         assert (home / "roles/coordinator.md").read_text() == "# Lead\n" and not (home / "roles/builder.md").exists(), "a card equal to the built-in is the built-in again"
         assert act("instructions_reset", {"name": "team", "role": "coordinator"}) == "The coordinator card of team is the built-in one again." and not (home / "roles/coordinator.md").exists()
         try:
@@ -922,6 +929,11 @@ def selftest():
             raise AssertionError("a built-in got connections")
         except Wrong:
             pass
+        act("preset_save", {"name": "medium", "agents": [{"role": "coordinator"}, {"role": "builder"}], "steps": ["Plan"], "connections": {"task_platform": None, "messages": "slack", "tools": []}})
+        assert json.loads(CONFIG.read_text())["presets"]["medium"]["connections"]["messages"] == "slack" and preset("medium")["connections"]["messages"] == "slack", "a built-in keeps its connections in config.json"
+        (g / "group.json").write_text(json.dumps({"preset": "medium"}))
+        assert parts(g)["connections"]["messages"] == "slack" and parts(g)["roles"] == {} and not (presets_dir() / "medium").exists()
+        act("preset_delete", {"name": "medium"})
         act("preset_copy", {"from": "team", "name": "team-two"})
         assert json.loads((presets_dir() / "team-two/preset.json").read_text())["name"] == "team-two" and preset("team-two")["connections"]["messages"] == "slack"
         assert act("preset_delete", {"name": "team-two"}) == "Deleted preset team-two." and not (presets_dir() / "team-two").exists()
@@ -929,7 +941,7 @@ def selftest():
         (Path(d) / "claude/skills/kept/SKILL.md").write_text("x")
         os.environ["AI_SLOTH_CLAUDE_HOME"] = str(Path(d) / "claude")
         try:
-            assert check("team") == {"missing_skills": ["pstack:why"], "missing_tools": []}
+            assert check("team") == {"missing_skills": ["review:why"], "missing_tools": []}
         finally:
             del os.environ["AI_SLOTH_CLAUDE_HOME"]
     CONFIG = keep
@@ -942,6 +954,7 @@ def main(argv):
             selftest()
         elif argv[:1] == ["launch"] and len(argv) <= 2:
             p = preset(argv[1] if len(argv) == 2 else None)
+            parts_for(p["name"])  # a folder preset whose rules cannot be used starts nothing
             print(json.dumps({"preset": p["name"], "agents": p["agents"]}))
         elif argv[:1] == ["show"] and len(argv) <= 2:
             print(json.dumps(preset(argv[1] if len(argv) == 2 else None), indent=2))

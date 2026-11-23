@@ -203,7 +203,9 @@ check("a card whose action was changed in its file after it was issued shows as 
 bridge.R.SET.CONFIG = D / "config.json"  # the user's own settings never reach a test: none here means the defaults
 V = D / "sloth-v"
 V.mkdir()
-(V / "group.json").write_text(json.dumps({"front": "ai_sloth", "roles": ["coordinator"], "cwd": {"coordinator": str(D)}}))
+(D / "presets" / "chat").mkdir(parents=True)  # a Slack card needs a preset that connects Slack
+(D / "presets" / "chat" / "preset.json").write_text(json.dumps({"connections": {"task_platform": None, "messages": "slack", "tools": []}}))
+(V / "group.json").write_text(json.dumps({"front": "ai_sloth", "preset": "chat", "roles": ["coordinator"], "cwd": {"coordinator": str(D)}}))
 (D / "sloth-v-coordinator.screen").write_text(INPUT_BOX)
 (D / "calls.jsonl").unlink(missing_ok=True)
 

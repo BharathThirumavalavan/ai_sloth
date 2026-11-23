@@ -9,7 +9,7 @@ paste, drop or the clip button.
 
 ```
 cd <the folder that holds your worktrees>
-ai_sloth start .            # or: ai_sloth start pla-2154      or: ai_sloth start pla-2154 ~/work/pla-2154
+ai_sloth start .            # or: ai_sloth start abc-123      or: ai_sloth start abc-123 ~/work/abc-123
 ```
 
 | Command | What it does |
@@ -49,11 +49,11 @@ side bar's groups. Three are built in; `custom` and any other name are yours.
 | `custom`, or a name you saved | whatever you wrote | your own team |
 
 ```
-ai_sloth start pla-2154 --low              # also --medium, --high, --custom, --preset <name>
+ai_sloth start abc-123 --low              # also --medium, --high, --custom, --preset <name>
 ai_sloth preset                            # every preset; * marks the one a new task starts with
 ai_sloth preset show high                  # one preset in full
 ai_sloth preset save custom                # a copy of the default one, ready to edit in config.json
-ai_sloth preset save review-team pla-2154  # the preset task pla-2154 runs with, kept under a name
+ai_sloth preset save review-team abc-123  # the preset task abc-123 runs with, kept under a name
 ai_sloth preset rm review-team
 ```
 

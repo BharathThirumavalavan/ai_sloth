@@ -6,6 +6,10 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 pass=0; fail=0
 check() { if (eval "$2"); then echo "✅ $1"; pass=$((pass + 1)); else echo "❌ $1"; fail=$((fail + 1)); fi; }
+# claude-group (the older command that drives these sessions) is not part of this repository: its own checks run only
+# where it is installed, and are counted as skipped elsewhere. The engine's checks run everywhere.
+skipped=0
+cgcheck() { if [ -x "$CG" ]; then check "$@"; else echo "➖ skipped (no claude-group here): $1"; skipped=$((skipped + 1)); fi; }
 
 # Stand-in for herdr-core: records each session it is asked to run (its own --name comes first; claude's is later).
 mkdir -p "$T/bin" "$T/hc"
@@ -47,6 +51,11 @@ export CLAUDE_PROJECTS="$T/projects"  # session histories: none yet, so every se
 export CLAUDE_GROUP_SKILL="$(dirname "$HERE")"  # claude-group drives this copy of the skill, not the installed one
 export CLAUDE_GROUP_CONFIG="$T/config.json"  # the user's own settings never reach a test: none here means the defaults
 mkdir -p "$T/spaces" "$T/apps" "$T/root"
+# The author's own way of working is the zuper preset (docs/presets/zuper), installed the way a user installs it and
+# made the default, so the tests below check its behaviour; the built-in presets are checked for having none of it.
+SL="${AI_SLOTH_BIN:-$HOME/.local/bin/ai_sloth}"
+"$SL" preset install "$HERE/../../docs/presets/zuper" >"$T/install.log" 2>&1
+echo '{"preset": "zuper"}' >"$CLAUDE_GROUP_CONFIG"
 
 # A source repository the application clones.
 git init -q -b main "$T/src" && git -C "$T/src" -c user.name=test -c user.email=test@example.com commit -q --allow-empty -m init
@@ -65,8 +74,13 @@ printf '# Bare: no servers.\nROOT_DIR=%s/root\nREPOS="\napi %s/src main\n"\n' "$
 printf '# Broken: no ROOT_DIR.\n' >"$T/apps/broken.conf"
 CG="${CLAUDE_GROUP_BIN:-$HOME/.local/bin/claude-group}"
 
-check "apps lists the application and its description" 'o="$("$CG" apps)"; grep -q "demo.*Demo: a throwaway application.*(default)" <<<"$o"'
-"$CG" start tdemo --topic "Demo Work" >"$T/start.log" 2>&1
+cgcheck "apps lists the application and its description" 'o="$("$CG" apps)"; grep -q "demo.*Demo: a throwaway application.*(default)" <<<"$o"'
+if [ -x "$CG" ]; then "$CG" start tdemo --topic "Demo Work" >"$T/start.log" 2>&1
+else  # what claude-group start does, by hand: two task folders as worktrees of the application's repository, then the engine
+  git clone -q "$T/src" "$T/root/api"
+  for f in tdemo tdemo-test; do mkdir -p "$T/root/worktree/$f"; git -C "$T/root/api" worktree add -q -b "$f" "$T/root/worktree/$f/api" 2>/dev/null; done
+  CLAUDE_GROUP_APP_CONF="$T/apps/demo.conf" CLAUDE_GROUP_TOPIC=demo-work "$HERE/group.sh" start tdemo "$T/root/worktree/tdemo" "$T/root/worktree/tdemo-test" >"$T/start.log" 2>&1
+fi
 # In a terminal, start (or the bare task id) opens the talk app in the foreground; --bg / --no-attach do not.
 printf '#!/bin/sh\necho "[]"\n' >"$T/bin/token-vault"; chmod +x "$T/bin/token-vault"  # never the real vault here
 cg1="$(PATH="$T/bin:$PATH" script -qec "'$CG' tdemo" /dev/null </dev/null | tr -d '\r')"
@@ -74,8 +88,8 @@ cg2="$(PATH="$T/bin:$PATH" script -qec "'$CG' start tdemo --bg" /dev/null </dev/
 cg3="$(PATH="$T/bin:$PATH" script -qec "'$CG' tdemo --no-attach" /dev/null </dev/null | tr -d '\r')"
 check "start makes both task folders as worktrees from REPOS" '[ -e "$T/root/worktree/tdemo/api/.git" ] && [ -e "$T/root/worktree/tdemo-test/api/.git" ]'
 check "worktree branches are named after the task folders" 'git -C "$T/root/api" branch --list tdemo tdemo-test | wc -l | grep -qx 2'
-check "--topic names the group, its herder space and its sessions" '[ "$(jq -r .topic "$T/spaces/tdemo/group.json")" = demo-work ] && grep -q -- "--name tdemo-demo-work" "$T/hc.spaces" && grep -q -- "--name coordinator-tdemo-demo-work" "$T/hc.args.tdemo-coordinator"'
-check "ls and status show the name" 'o="$("$CG" ls)"; grep -q "^tdemo  *tdemo-demo-work " <<<"$o" && o="$("$CG" status tdemo)" && grep -q "^Name *tdemo-demo-work" <<<"$o"'
+cgcheck "--topic names the group, its herder space and its sessions" '[ "$(jq -r .topic "$T/spaces/tdemo/group.json")" = demo-work ] && grep -q -- "--name tdemo-demo-work" "$T/hc.spaces" && grep -q -- "--name coordinator-tdemo-demo-work" "$T/hc.args.tdemo-coordinator"'
+cgcheck "ls and status show the name" 'o="$("$CG" ls)"; grep -q "^tdemo  *tdemo-demo-work " <<<"$o" && o="$("$CG" status tdemo)" && grep -q "^Name *tdemo-demo-work" <<<"$o"'
 check "group.json records the application file" '[ "$(jq -r .app_conf "$T/spaces/tdemo/group.json")" = "$T/apps/demo.conf" ]'
 check "four sessions launched; the talk terminal is the top, the coordinator its child, builder and tester under the coordinator" '[ "$(ls "$T/hc" | wc -l)" = 4 ] && grep -q -- "--no-parent" "$T/hc.args.tdemo-conversation" && grep -q -- "--parent tdemo-conversation --no-notify --outlive-parent" "$T/hc.args.tdemo-coordinator" && grep -q -- "--parent tdemo-coordinator" "$T/hc.args.tdemo-builder" && grep -q -- "--parent tdemo-coordinator" "$T/hc.args.tdemo-tester"'
 check "the talk terminal starts first, so the coordinator has a parent to join" '[ "$(ls -tr "$T"/hc.args.tdemo-* | head -1)" = "$T/hc.args.tdemo-conversation" ]'
@@ -92,48 +106,48 @@ check "no prompt names Sense, init-task or its folders" '! grep -qiE "init-task|
 w="$("$HERE/group.sh" workspace tdemo)"
 check "workspace lists each copy's servers, folder and repositories" '[ "$(jq -r ".copies[0].servers[0].name, .copies[0].servers[0].url, .copies[1].role, .copies[1].repos[0].repo, .copies[1].repos[0].branch" <<<"$w" | paste -sd,)" = "web app,http://localhost:9999,tester,api,tdemo-test" ]'
 "$CG" servers tdemo start >/dev/null
-check "servers start runs START in both copies" 'grep -q started "$T/root/worktree/tdemo/server.log" && grep -q started "$T/root/worktree/tdemo-test/server.log"'
+cgcheck "servers start runs START in both copies" 'grep -q started "$T/root/worktree/tdemo/server.log" && grep -q started "$T/root/worktree/tdemo-test/server.log"'
 check "group.sh servers runs the tester copy only" 'rm "$T/root/worktree/tdemo-test/server.log"; "$HERE/group.sh" servers tdemo tester start >/dev/null && [ -f "$T/root/worktree/tdemo-test/server.log" ]'
-check "status shows sessions, folders and board" 'o="$("$CG" status tdemo)"; grep -q "^tester .*idle .*$T/root/worktree/tdemo-test$" <<<"$o" && grep -q "^Board *none" <<<"$o"'
-check "ls lists the group with live sessions" 'o="$("$CG" ls)"; grep -q "^tdemo  *tdemo-demo-work .*idle/idle/idle .*2 of 2" <<<"$o"'
-check "a command accepts the name ls shows" 'o="$("$CG" status tdemo-demo-work)"; grep -q "^ID *tdemo$" <<<"$o"'
+cgcheck "status shows sessions, folders and board" 'o="$("$CG" status tdemo)"; grep -q "^tester .*idle .*$T/root/worktree/tdemo-test$" <<<"$o" && grep -q "^Board *none" <<<"$o"'
+cgcheck "ls lists the group with live sessions" 'o="$("$CG" ls)"; grep -q "^tdemo  *tdemo-demo-work .*idle/idle/idle .*2 of 2" <<<"$o"'
+cgcheck "a command accepts the name ls shows" 'o="$("$CG" status tdemo-demo-work)"; grep -q "^ID *tdemo$" <<<"$o"'
 o="$("$CG" status tdemo)"
-check "a terminal left with only a shell shows as stopped, not live" 'o2="$(FAKE_SHELL_ONLY=tdemo-tester "$CG" ls)"; grep -q "^tdemo  *tdemo-demo-work .*idle/idle/stopped" <<<"$o2"'
-check "status shows each role's Claude session ID and folder" 'for r in coordinator builder tester; do grep -q "^$r .*idle .*$(jq -r .sessions.$r "$T/spaces/tdemo/group.json") " <<<"$o" || exit 1; done'
-check "status says when the task id names no Linear team" 'grep -q "^Linear team *none" <<<"$o"'
-check "status --json is valid and carries the sessions" '"$CG" inspect tdemo --json | jq -e ".states | length == 4" >/dev/null'
-check "logs reads the chosen session" '[ "$("$CG" logs tdemo builder)" = "screen of tdemo-builder" ]'
+cgcheck "a terminal left with only a shell shows as stopped, not live" 'o2="$(FAKE_SHELL_ONLY=tdemo-tester "$CG" ls)"; grep -q "^tdemo  *tdemo-demo-work .*idle/idle/stopped" <<<"$o2"'
+cgcheck "status shows each role's Claude session ID and folder" 'for r in coordinator builder tester; do grep -q "^$r .*idle .*$(jq -r .sessions.$r "$T/spaces/tdemo/group.json") " <<<"$o" || exit 1; done'
+cgcheck "status says when the task id names no Linear team" 'grep -q "^Linear team *none" <<<"$o"'
+cgcheck "status --json is valid and carries the sessions" '"$CG" inspect tdemo --json | jq -e ".states | length == 4" >/dev/null'
+cgcheck "logs reads the chosen session" '[ "$("$CG" logs tdemo builder)" = "screen of tdemo-builder" ]'
 q="$(printf 'n\n' | script -qec "'$CG' restart tdemo builder" /dev/null | tr -d '\r')"
-check "restart asks first and n leaves the session running" 'grep -q "^  n  = leave them running" <<<"$q" && [ -f "$T/hc/tdemo-builder" ]'
+cgcheck "restart asks first and n leaves the session running" 'grep -q "^  n  = leave them running" <<<"$q" && [ -f "$T/hc/tdemo-builder" ]'
 echo "abc123" | "$CG" env-add tdemo DEMO_KEY=abc123 >/dev/null
-check "env-add saves in both copies; env-list shows names only" '"$CG" env-list tdemo | grep -c "DEMO_KEY *set" | grep -qx 2 && ! "$CG" env-list tdemo | grep -q abc123'
+cgcheck "env-add saves in both copies; env-list shows names only" '"$CG" env-list tdemo | grep -c "DEMO_KEY *set" | grep -qx 2 && ! "$CG" env-list tdemo | grep -q abc123'
 check "an unknown word starts nothing without a yes" '! "$CG" nothing-here ls </dev/null >/dev/null 2>&1 && [ ! -d "$T/root/worktree/nothing-here" ]'
 check "a settings file without ROOT_DIR is refused" '! "$CG" broken status x >/dev/null 2>&1'
 "$CG" bare start tbare >/dev/null 2>&1
 check "an application without URLS lists no servers" '[ "$("$HERE/group.sh" workspace bare-tbare | jq "[.copies[].servers | length] | add")" = 0 ]'
-check "an application without server commands says it runs none" 'o="$("$CG" bare servers tbare start)"; grep -q "runs no servers" <<<"$o"'
+cgcheck "an application without server commands says it runs none" 'o="$("$CG" bare servers tbare start)"; grep -q "runs no servers" <<<"$o"'
 "$CG" start abc-1 >/dev/null 2>&1
-check "an issue-key task records its team from the id" '[ "$(jq -r .team "$T/spaces/abc-1/group.json")" = ABC ] && o="$("$CG" status abc-1)" && grep -q "^Linear team *ABC" <<<"$o"'
-check "its coordinator may change Linear, guarded to team ABC" 'a="$(cat "$T/hc.args.abc-1-coordinator")"; grep -q save_comment <<<"$a" && grep -q "linear-scope.sh ABC" <<<"$a"'
+cgcheck "an issue-key task records its team from the id" '[ "$(jq -r .team "$T/spaces/abc-1/group.json")" = ABC ] && o="$("$CG" status abc-1)" && grep -q "^Linear team *ABC" <<<"$o"'
+cgcheck "its coordinator may change Linear, guarded to team ABC" 'a="$(cat "$T/hc.args.abc-1-coordinator")"; grep -q save_comment <<<"$a" && grep -q "linear-scope.sh ABC" <<<"$a"'
 check "a task without a team gets no Linear changes" 'a="$(cat "$T/hc.args.tdemo-coordinator")"; ! grep -q save_comment <<<"$a" && grep -q "linear-scope.sh\"" <<<"$a"'
 check "the guard refuses another team's issue" 'echo "{\"tool_input\":{\"issueId\":\"ENG-2\"}}" | "$HERE/linear-scope.sh" ABC | grep -q deny'
 check "the guard allows its own team's issue" '[ -z "$(echo "{\"tool_input\":{\"issueId\":\"ABC-1\"}}" | "$HERE/linear-scope.sh" ABC)" ]'
 q="$(printf 'n\n' | script -qec "'$CG' rm abc-1" /dev/null | tr -d '\r')"
-check "rm's question says what y and n do; n deletes nothing" 'grep -q "^  y  = stop its servers" <<<"$q" && grep -q "^  n  = delete nothing" <<<"$q" && [ -d "$T/root/worktree/abc-1" ]'
+cgcheck "rm's question says what y and n do; n deletes nothing" 'grep -q "^  y  = stop its servers" <<<"$q" && grep -q "^  n  = delete nothing" <<<"$q" && [ -d "$T/root/worktree/abc-1" ]'
 # Standalone commands: each asks for what it needs and offers the step it depends on.
 type_in() { local c=$1; shift; { for a in "$@"; do sleep 1.5; printf '%s\n' "$a"; done; } | script -qec "$c" /dev/null | tr -d '\r'; }
 o="$(type_in "'$CG' status" 1)"
-check "a command without a task id asks which group" 'grep -q "Which group?" <<<"$o" && grep -q "^ID " <<<"$o"'
+cgcheck "a command without a task id asks which group" 'grep -q "Which group?" <<<"$o" && grep -q "^ID " <<<"$o"'
 o="$(type_in "'$CG' logs tdemo" 3)"
-check "logs without a role asks which session" 'grep -q "Which session?" <<<"$o" && grep -q "screen of tdemo-builder" <<<"$o"'
+cgcheck "logs without a role asks which session" 'grep -q "Which session?" <<<"$o" && grep -q "screen of tdemo-builder" <<<"$o"'
 rm -f "$T/stops.log"; o="$(type_in "'$CG' servers tdemo" 3 3)"
-check "servers without options asks what to do and which copy" 'grep -q "what to do?" <<<"$o" && grep -q "Which copy?" <<<"$o" && grep -qx "stopped tdemo-test" "$T/stops.log" && ! grep -qx "stopped tdemo" "$T/stops.log"'
+cgcheck "servers without options asks what to do and which copy" 'grep -q "what to do?" <<<"$o" && grep -q "Which copy?" <<<"$o" && grep -qx "stopped tdemo-test" "$T/stops.log" && ! grep -qx "stopped tdemo" "$T/stops.log"'
 o="$(type_in "'$CG' status nogroup-x" n)"
-check "a command on a group that does not exist offers to start it" 'grep -q "There is no group for nogroup-x" <<<"$o" && grep -q "nothing done" <<<"$o" && [ ! -d "$T/root/worktree/nogroup-x" ]'
+cgcheck "a command on a group that does not exist offers to start it" 'grep -q "There is no group for nogroup-x" <<<"$o" && grep -q "nothing done" <<<"$o" && [ ! -d "$T/root/worktree/nogroup-x" ]'
 o="$(FAKE_SHELL_ONLY=tdemo-tester type_in "'$CG' attach tdemo tester" n)"
-check "attach to a stopped session offers to resume first" 'grep -q "tester of tdemo is not running" <<<"$o" && grep -q "nothing done" <<<"$o"'
+cgcheck "attach to a stopped session offers to resume first" 'grep -q "tester of tdemo is not running" <<<"$o" && grep -q "nothing done" <<<"$o"'
 o="$(type_in "'$CG' env-add tdemo" 3 us-west)"
-check "env-add without a name asks which value" 'grep -q "Which value to save?" <<<"$o" && o2="$("$CG" env-list tdemo)" && grep -q "ZUPER_REGION *set" <<<"$o2"'
+cgcheck "env-add without a name asks which value" 'grep -q "Which value to save?" <<<"$o" && o2="$("$CG" env-list tdemo)" && grep -q "ZUPER_REGION *set" <<<"$o2"'
 # Plan first: a point is built only after the builder's plan is written, shown on the Plan page and acknowledged.
 says() { "$@" 2>&1 || true; }  # a refusal's message, without failing the pipeline
 GS="$HERE/group.sh"; GD="$T/spaces/tdemo"; mkdir -p "$GD/points" "$GD/reports"
@@ -168,13 +182,13 @@ check "the builder may write plans; the coordinator the Plan and Things done pag
 mkdir -m 700 "$T/gpg"; export GNUPGHOME="$T/gpg" VAULT_DIR="$T/vault" VAULT_GPG_OPTS="--batch --pinentry-mode loopback --passphrase-file /dev/null"
 tok="eyJhbGciOiJIUzI1NiJ9.$(printf '{"expires":%s,"company_id":1}' "$(( ($(date +%s) + 86400) * 1000 ))" | base64 -w0 | tr '+/' '-_' | tr -d '=').sig"
 o="$(printf '%s\n' "$tok" | VAULT_ENV=staging "$CG" env-add -g ACCESS_TOKEN 2>&1)"
-check "env-add -g saves once in the global vault, without a task" 'grep -q "saved staging-c1-ACCESS_TOKEN" <<<"$o" && ! grep -q "$tok" <<<"$o"'
-check "env-list -g lists it without the value" 'o2="$("$CG" env-list -g)"; grep -q "staging-c1-ACCESS_TOKEN" <<<"$o2" && ! grep -q "$tok" <<<"$o2"'
+cgcheck "env-add -g saves once in the global vault, without a task" 'grep -q "saved staging-c1-ACCESS_TOKEN" <<<"$o" && ! grep -q "$tok" <<<"$o"'
+cgcheck "env-list -g lists it without the value" 'o2="$("$CG" env-list -g)"; grep -q "staging-c1-ACCESS_TOKEN" <<<"$o2" && ! grep -q "$tok" <<<"$o2"'
 o="$("$CG" env-pull tdemo staging-c1-ACCESS_TOKEN 2>&1)"
-check "env-pull copies it into both task folders and remembers it" 'grep -q "tdemo: ACCESS_TOKEN" <<<"$o" && grep -q "tdemo-test: ACCESS_TOKEN" <<<"$o" && ( . "$T/root/worktree/tdemo-test/credentials/tokens.env"; [ "$ACCESS_TOKEN" = "$tok" ] ) && jq -e ".vault_pulled[\"staging-c1-ACCESS_TOKEN\"]" "$GD/group.json" >/dev/null'
+cgcheck "env-pull copies it into both task folders and remembers it" 'grep -q "tdemo: ACCESS_TOKEN" <<<"$o" && grep -q "tdemo-test: ACCESS_TOKEN" <<<"$o" && ( . "$T/root/worktree/tdemo-test/credentials/tokens.env"; [ "$ACCESS_TOKEN" = "$tok" ] ) && jq -e ".vault_pulled[\"staging-c1-ACCESS_TOKEN\"]" "$GD/group.json" >/dev/null'
 printf '%s\n' "$tok" | VAULT_ENV=local "$CG" env-add -g ACCESS_TOKEN >/dev/null 2>&1
 o="$(type_in "'$CG' attach tdemo coordinator" n)"
-check "attach offers a vault value the group has not got, once" 'grep -q "global vault has values tdemo has not got yet" <<<"$o" && grep -q "local-c1-ACCESS_TOKEN" <<<"$o" && ! grep -q "  staging-c1" <<<"$o"'
+cgcheck "attach offers a vault value the group has not got, once" 'grep -q "global vault has values tdemo has not got yet" <<<"$o" && grep -q "local-c1-ACCESS_TOKEN" <<<"$o" && ! grep -q "  staging-c1" <<<"$o"'
 o="$(type_in "'$CG' attach tdemo coordinator" n)"
 check "after a no, it is not offered again until the value changes" '! grep -q "global vault has values" <<<"$o"'
 gpgconf --kill gpg-agent 2>/dev/null
@@ -316,16 +330,16 @@ sid="$(jq -r .sessions.builder "$GD/group.json")"; mkdir -p "$T/projects/p"; : >
 check "a resumed session keeps its history and gets no model or effort" 'grep -q -- "--resume $sid " "$T/hc.args.tdemo-builder" && ! grep -qE -- "--model|--effort|--session-id" "$T/hc.args.tdemo-builder"'
 CLAUDE_GROUP_MODEL_TESTER=haiku CLAUDE_GROUP_EFFORT_TESTER=high "$GS" restart tdemo tester >/dev/null
 check "CLAUDE_GROUP_MODEL_<ROLE> and CLAUDE_GROUP_EFFORT_<ROLE> change a new session" 'grep -q -- "--model haiku --effort high " "$T/hc.args.tdemo-tester"'
-check "attach without a role opens the conversation session" '[ "$("$CG" attach tdemo </dev/null)" = "attached tdemo-conversation" ]'
+cgcheck "attach without a role opens the conversation session" '[ "$("$CG" attach tdemo </dev/null)" = "attached tdemo-conversation" ]'
 # A group made before the conversation session existed: no entry in group.json, no such terminal.
 jq 'del(.sessions.conversation, .cwd.conversation)' "$GD/group.json" >"$GD/g.tmp" && mv "$GD/g.tmp" "$GD/group.json"; rm -f "$T/hc/tdemo-conversation"
-check "in an older group, attach without a role opens the coordinator" '[ "$("$CG" attach tdemo </dev/null)" = "attached tdemo-coordinator" ]'
+cgcheck "in an older group, attach without a role opens the coordinator" '[ "$("$CG" attach tdemo </dev/null)" = "attached tdemo-coordinator" ]'
 "$CG" resume tdemo >"$T/resume.log" 2>&1
-check "resume gives an older group a talk terminal, in the builder folder" '[ -n "$(jq -r ".sessions.conversation // empty" "$GD/group.json")" ] && [ "$(jq -r .cwd.conversation "$GD/group.json")" = "$T/root/worktree/tdemo" ] && [ -f "$T/hc/tdemo-conversation" ] && grep -q "group.sh talk tdemo" "$T/hc.args.tdemo-conversation"'
+cgcheck "resume gives an older group a talk terminal, in the builder folder" '[ -n "$(jq -r ".sessions.conversation // empty" "$GD/group.json")" ] && [ "$(jq -r .cwd.conversation "$GD/group.json")" = "$T/root/worktree/tdemo" ] && [ -f "$T/hc/tdemo-conversation" ] && grep -q "group.sh talk tdemo" "$T/hc.args.tdemo-conversation"'
 jq 'del(.plan, .done)' "$GD/group.json" >"$GD/g.tmp" && mv "$GD/g.tmp" "$GD/group.json"  # example links: rm must not try to delete them
 printf 'y\ny\n' | script -qec "'$CG' rm tdemo" /dev/null >"$T/rm.log" 2>&1
-check "rm runs STOP, removes worktrees, branches, folders and sessions" 'grep -qx "stopped tdemo" "$T/stops.log" && grep -qx "stopped tdemo-test" "$T/stops.log" && grep -q "removed worktree" "$T/rm.log" && [ ! -d "$T/root/worktree/tdemo" ] && [ ! -d "$T/root/worktree/tdemo-test" ] && [ -z "$(git -C "$T/root/api" branch --list tdemo)" ] && ! ls "$T/hc" | grep -q "^tdemo-"'
-check "rm deleted the group folder after the yes" '[ ! -d "$T/spaces/tdemo" ]'
+cgcheck "rm runs STOP, removes worktrees, branches, folders and sessions" 'grep -qx "stopped tdemo" "$T/stops.log" && grep -qx "stopped tdemo-test" "$T/stops.log" && grep -q "removed worktree" "$T/rm.log" && [ ! -d "$T/root/worktree/tdemo" ] && [ ! -d "$T/root/worktree/tdemo-test" ] && [ -z "$(git -C "$T/root/api" branch --list tdemo)" ] && ! ls "$T/hc" | grep -q "^tdemo-"'
+cgcheck "rm deleted the group folder after the yes" '[ ! -d "$T/spaces/tdemo" ]'
 
 # The solo group (group.sh solo): one session, role card solo, in the given folder; no worktrees, no Linear.
 W="$T/work/My Repo"; mkdir -p "$W"; A1="$T/hc.args.ai-plier-my-repo-1"; GA="$T/spaces/ai-plier-my-repo-1"
@@ -338,7 +352,7 @@ check "the solo session's first message names its working folder" 'grep -q "Work
 SL="${AI_SLOTH_BIN:-$HOME/.local/bin/ai_sloth}"; export AI_SLOTH_NO_WINDOW=1
 WS="$T/work/pla-2154-fix"; WS2="$T/work/second"; mkdir -p "$WS/api" "$WS2"; SG="$T/spaces/sloth-pla-2154-fix"
 ( cd "$WS" && "$SL" start >"$T/sl1.log" )
-check "ai_sloth start: three sessions in the folder you are in, named after it, no talk terminal" 'grep -q "started pla-2154-fix in $WS: coordinator builder tester (preset medium)" "$T/sl1.log" && for r in coordinator builder tester; do [ "$(cat "$T/hc/sloth-pla-2154-fix-$r")" = "$WS" ] || exit 1; done; [ ! -e "$T/hc/sloth-pla-2154-fix-conversation" ]'
+check "ai_sloth start: three sessions in the folder you are in, named after it, no talk terminal" 'grep -q "started pla-2154-fix in $WS: coordinator builder tester (preset zuper)" "$T/sl1.log" && for r in coordinator builder tester; do [ "$(cat "$T/hc/sloth-pla-2154-fix-$r")" = "$WS" ] || exit 1; done; [ ! -e "$T/hc/sloth-pla-2154-fix-conversation" ]'
 check "ai_sloth: one shared folder (the tester has no copy) and nothing made beside it" '[ "$(jq -c "[.front, .roles, (.cwd.builder == .cwd.tester)]" "$SG/group.json")" = "[\"ai_sloth\",[\"coordinator\",\"builder\",\"tester\"],true]" ] && [ "$(ls "$T/work/pla-2154-fix")" = api ] && [ ! -e "$T/work/pla-2154-fix-test" ]'
 check "ai_sloth sessions are told how to use the task's encrypted secrets, not claude-group's token folders" 'grep -qF "source $SG/secrets.sh" "$SG/prompts/builder.md" && grep -q "ai_sloth secrets pla-2154-fix" "$SG/prompts/tester.md" && ! grep -q "claude-group env-pull" "$SG/prompts/builder.md" && grep -q "ai_sloth start \[id\] \[folder\]" "$SG/prompts/coordinator.md" && [ -L "$SG/secrets.sh" ] && grep -q "credentials" "$SG/secrets.sh"'
 check "group.sh snapshot copies nothing when builder and tester share the folder" '"$HERE/group.sh" snapshot sloth-pla-2154-fix | grep -q "nothing to copy"'
@@ -491,7 +505,7 @@ check "ai_sloth rm after a yes: sessions and the task's notes go, your folder st
 # instructions; the steps and the side bar the window shows. low, medium and high are built in; the rest are the user's.
 check "settings: the module's own checks pass (presets, steps, side bar, overrides, a broken file)" 'python3 "$HERE/settings.py" --selftest >/dev/null && python3 "$HERE/task_record.py" --selftest >/dev/null'
 WP="$T/work/presets"; mkdir -p "$WP/low" "$WP/high" "$WP/pair" "$WP/bad"
-check "the default preset is medium: the three sessions as they always were, and their prompts say nothing new" '[ "$(jq -c "[.preset, .roles, .agents.tester, .models.coordinator]" "$SG/group.json")" = "[\"medium\",[\"coordinator\",\"builder\",\"tester\"],{\"role\":\"tester\",\"model\":\"sonnet\",\"effort\":\"medium\",\"instructions\":\"\"},{\"model\":\"opus\",\"effort\":\"high\"}]" ] && ! grep -q "Your team in this task" "$SG/prompts/coordinator.md" "$SG/prompts/builder.md" && ! grep -q "Extra instructions for you" "$SG/prompts/builder.md"'
+check "the default preset (zuper here, set in config.json): the three sessions as they always were, and their prompts say nothing new" '[ "$(jq -c "[.preset, .roles, (.agents.tester | {role, model, effort, instructions}), .models.coordinator]" "$SG/group.json")" = "[\"zuper\",[\"coordinator\",\"builder\",\"tester\"],{\"role\":\"tester\",\"model\":\"sonnet\",\"effort\":\"medium\",\"instructions\":\"\"},{\"model\":\"opus\",\"effort\":\"high\"}]" ] && ! grep -q "Your team in this task" "$SG/prompts/coordinator.md" "$SG/prompts/builder.md" && ! grep -q "Extra instructions for you" "$SG/prompts/builder.md"'
 "$SL" start pre-low "$WP/low" --low >"$T/p1.log"; PL="$T/spaces/sloth-pre-low"
 check "preset low: one session that plans and builds, on its own model and effort, with the approval guard" 'grep -q "started pre-low in $WP/low: coordinator (preset low)" "$T/p1.log" && [ "$(jq -c "[.preset, .roles, .card, .front]" "$PL/group.json")" = "[\"low\",[\"coordinator\"],\"solo\",\"ai_sloth\"]" ] && [ "$(ls "$T/hc" | grep -c "^sloth-pre-low-")" = 1 ] && a="$(cat "$T/hc.args.sloth-pre-low-coordinator")" && grep -q -- "--model sonnet --effort medium" <<<"$a" && grep -qF "Edit(/$WP/low/**)" <<<"$a" && grep -q "cards.py gate" <<<"$a" && head -1 "$PL/prompts/coordinator.md" | grep -qi solo && ! grep -q "Your team in this task" "$PL/prompts/coordinator.md"'
 "$SL" start pre-high "$WP/high" --high >"$T/p2.log"
@@ -514,17 +528,17 @@ n2="$(ls "$T/hc" | wc -l)"
 check "a preset that cannot be used starts nothing and says why: an unknown name, no custom one yet, a team without a builder, a settings file that is not JSON" '! "$SL" start pre-bad "$WP/bad" --preset nope 2>"$T/p6.log" && grep -q "no preset named nope. There are: low, medium, high, pair, mine" "$T/p6.log" && ! "$SL" start pre-bad "$WP/bad" --custom 2>"$T/p7.log" && grep -q "ai_sloth preset save custom" "$T/p7.log" && cp "$CLAUDE_GROUP_CONFIG" "$T/config.keep" && echo "{\"presets\": {\"solo2\": {\"agents\": [{\"role\": \"coordinator\"}]}}}" >"$CLAUDE_GROUP_CONFIG" && ! "$SL" start pre-bad "$WP/bad" --preset solo2 2>"$T/p8.log" && grep -q "needs at least one session with role builder" "$T/p8.log" && echo "{not json" >"$CLAUDE_GROUP_CONFIG" && ! "$SL" start pre-bad "$WP/bad" 2>"$T/p9.log" && grep -q "is not valid JSON" "$T/p9.log" && [ ! -e "$T/spaces/sloth-pre-bad" ] && [ "$(ls "$T/hc" | wc -l)" = "$n2" ]; cp "$T/config.keep" "$CLAUDE_GROUP_CONFIG"'
 "$SL" stop pre-pair >"$T/p10.log"
 check "ai_sloth stop stops every session of the task, whatever it is called; resume brings each back" '! ls "$T/hc" | grep -q "^sloth-pre-pair-" && grep -q "stopped sloth-pre-pair-builder2" "$T/p10.log" && "$SL" resume pre-pair >/dev/null && [ "$(ls "$T/hc" | grep -c "^sloth-pre-pair-")" = 3 ]'
-for t in pre-low pre-high pre-pair; do "$SL" stop "$t" >/dev/null 2>&1; done; rm -f "$CLAUDE_GROUP_CONFIG"  # the tests below: the defaults again
+for t in pre-low pre-high pre-pair; do "$SL" stop "$t" >/dev/null 2>&1; done; echo '{"preset": "zuper"}' >"$CLAUDE_GROUP_CONFIG"  # the tests below: zuper again
 unset AI_SLOTH_NO_WINDOW
 # claude-group start/<task>: the talk app opens in this terminal; --bg or --no-attach, or no terminal, does not.
-check "claude-group start from a script does not attach; it says how" 'grep -q "open the talk app: claude-group attach tdemo" "$T/start.log"'
-check "claude-group <task> in a terminal opens the talk app in the foreground" 'grep -q "^attached tdemo-conversation" <<<"$cg1"'
-check "claude-group start --bg and <task> --no-attach in a terminal do not" '! grep -q "^attached" <<<"$cg2$cg3" && grep -q "claude-group attach tdemo" <<<"$cg2" && grep -q "claude-group attach tdemo" <<<"$cg3"'
+cgcheck "claude-group start from a script does not attach; it says how" 'grep -q "open the talk app: claude-group attach tdemo" "$T/start.log"'
+cgcheck "claude-group <task> in a terminal opens the talk app in the foreground" 'grep -q "^attached tdemo-conversation" <<<"$cg1"'
+cgcheck "claude-group start --bg and <task> --no-attach in a terminal do not" '! grep -q "^attached" <<<"$cg2$cg3" && grep -q "claude-group attach tdemo" <<<"$cg2" && grep -q "claude-group attach tdemo" <<<"$cg3"'
 
 # linear-link: the Linear issue's title and link for the ai_sloth window. A stand-in curl answers for Linear.
 printf '#!/bin/sh\necho "$*" >>"%s/curl.args"\ncat "%s/linear.out"\n' "$T" "$T" >"$T/bin/curl"; chmod +x "$T/bin/curl"; : >"$T/curl.args"
 ll() { env -u CLAUDE_GROUP_NO_LINEAR LINEAR_API_KEY=fake PATH="$T/bin:$PATH" "$GS" linear-link "$@"; }
-lg() { mkdir -p "$T/spaces/$1"; jq -n --arg t "${2:-}" '{front:"ai_sloth", team:null} + (if $t == "" then {} else {task_title:$t} end)' >"$T/spaces/$1/group.json"; }
+lg() { mkdir -p "$T/spaces/$1"; jq -n --arg t "${2:-}" '{front:"ai_sloth", preset:"zuper", team:null} + (if $t == "" then {} else {task_title:$t} end)' >"$T/spaces/$1/group.json"; }
 lj() { jq -c '[.task_title, .linear, .linear_key, .team]' "$T/spaces/$1/group.json"; }
 LU=https://linear.app/x/issue/ABC-7/reminders; LT="Reminder emails name the wrong technician"
 jq -nc --arg u "$LU" --arg t "$LT" '{data:{issue:{url:$u,title:$t}}}' >"$T/linear.out"
@@ -541,7 +555,7 @@ check "linear-link: with Linear switched off for a run nothing is asked; the coo
 mkdir -p "$T/home1" "$T/home2/.claude/shared-spaces"; for h in home1 home1 home2; do HOME="$T/$h" env -u SHARED_SPACE_ROOT "$GS" >/dev/null 2>&1 || true; done
 check "set up: on a machine without it, the engine makes ~/.local/share/claude-shared-spaces and links ~/.claude/shared-spaces to it; a folder that is there stays as it is" '[ -L "$T/home1/.claude/shared-spaces" ] && [ "$(readlink -f "$T/home1/.claude/shared-spaces")" = "$T/home1/.local/share/claude-shared-spaces" ] && [ -d "$T/home1/.local/share/claude-shared-spaces" ] && [ ! -L "$T/home2/.claude/shared-spaces" ] && [ ! -e "$T/home2/.local/share/claude-shared-spaces" ]'
 # The name a card shows: the Linear issue's title comes from Linear; what cannot be looked up is marked as not checked.
-rm -f "$T/check.out"; GA="$T/spaces/sloth-abc-10"; mkdir -p "$GA"; jq -n '{front: "ai_sloth", team: "ABC"}' >"$GA/group.json"
+rm -f "$T/check.out"; GA="$T/spaces/sloth-abc-10"; mkdir -p "$GA"; jq -n '{front: "ai_sloth", preset: "zuper", team: "ABC"}' >"$GA/group.json"
 cardl() { env -u CLAUDE_GROUP_NO_LINEAR LINEAR_API_KEY=fake PATH="$T/bin:$PATH" "$GS" card sloth-abc-10 "$@"; }
 jq -n '{type: "approval", kind: "linear-comment", title: "Post the fix note on the issue", why: "The fix is on staging and tested", scope: "main issue", what_will_happen: ["Post the comment below on the issue"], what_else_changes: [], exact: {issue: "ABC-7", issue_title: "A title the session made up", body: "Fixed on staging.", account: "your own Linear account"}}' >"$GA/lin.json"
 jq -n '{type: "approval", kind: "slack-message", title: "Tell the releases channel it is merged", why: "The pull request is merged", scope: "main issue", what_will_happen: ["Send the message below to the channel"], what_else_changes: [], exact: {channel: "C123", channel_name: "#releases", text: "Merged.", account: "your own Slack account"}}' >"$GA/slack.json"
@@ -549,5 +563,26 @@ jq -nc --arg u "$LU" --arg t "$LT" '{data:{issue:{url:$u,title:$t}}}' >"$T/linea
 echo '{"errors":[{"message":"Entity not found: Issue"}]}' >"$T/linear.out"
 check "card: the issue title a Linear card shows is the one Linear has, not the session's; a title or a channel name that could not be looked up is marked as not checked; a key Linear does not know is refused" '[ "$(jq -r "[.exact.issue_title, .names.issue_title] | @tsv" "$GA/cards/c1.v1.json")" = "$(printf "%s\tfrom Linear" "$LT")" ] && [ "$(jq -r "[.exact.issue_title, .names.issue_title] | @tsv" "$GA/cards/c1.v2.json")" = "$(printf "A title the session made up\tnot checked")" ] && [ "$(jq -r .names.channel_name "$GA/cards/c2.v1.json")" = "not checked" ] && "$GS" cards sloth-abc-10 | grep -q "^c1  *2  *linear-comment  *waiting" && says cardl lin.json --replaces c1 | grep -q "ABC-7: Linear gave no issue: Entity not found" && [ ! -f "$GA/cards/c1.v3.json" ]'
 
-echo "$pass of $((pass + fail)) pass"
+# Presets: the author's own way of working is a preset folder, installed with one command; the built-in presets have
+# none of it, and a preset can add tool rules but never loosen one.
+PD="$(dirname "$CLAUDE_GROUP_CONFIG")/presets"
+check "preset install: the zuper preset is copied in with one command, and a second install replaces nothing without a yes" 'grep -q "installed preset zuper in $PD/zuper" "$T/install.log" && cmp -s "$PD/zuper/roles/coordinator.md" "$HERE/../../docs/presets/zuper/roles/coordinator.md" && echo keep >"$PD/zuper/mark" && ! "$SL" preset install "$HERE/../../docs/presets/zuper" </dev/null >/dev/null 2>&1 && [ -f "$PD/zuper/mark" ]; r=$?; rm -f "$PD/zuper/mark"; exit $r'
+mkdir -p "$T/loose"; echo '{"name": "loose", "allow": ["Bash(git push*)"]}' >"$T/loose/preset.json"
+check "a preset that allows a command the engine denies is refused: not installed, and one put in by hand starts nothing" '! "$SL" preset install "$T/loose" 2>"$T/loose.log" && grep -q "never loosen" "$T/loose.log" && [ ! -e "$PD/loose" ] && cp -r "$T/loose" "$PD/loose" && mkdir -p "$T/work/loose" && ! AI_SLOTH_NO_WINDOW=1 "$SL" start loose-1 "$T/work/loose" --preset loose 2>"$T/loose2.log" && grep -q "never loosen" "$T/loose2.log" && [ ! -e "$T/spaces/sloth-loose-1" ] && ! ls "$T/hc" | grep -q "^sloth-loose-1"; r=$?; rm -rf "$PD/loose"; exit $r'
+check "a session may not write a preset folder (it could allow itself tools)" 'gate "$(jq -nc --arg f "$PD/zuper/preset.json" "{tool_name: \"Write\", tool_input: {file_path: \$f, content: \"{}\"}}")" | grep -q "never writes them"'
+NAMES="zuper|agent.smith|linear|slack|sonar|pla-|$(id -un)|formatter|pr-review|pstack|ponytail|kickoff|coding-discipline|\.claude/readable|\.claude/skills"
+for s in low medium high; do mkdir -p "$T/work/gen-$s"; AI_SLOTH_NO_WINDOW=1 "$SL" start "gen-$s" "$T/work/gen-$s" --$s >/dev/null 2>&1; done
+norm() { sed -e "s#$(cd "$HERE/.." && pwd)#@SKILL@#g" -e "s#$T#@T@#g" -e "s#$HOME#~#g"; }  # the paths of this copy and this test, not what a session is told
+check "the built-in presets (low, medium, high) tell and allow nothing of the author's own: no Zuper, Linear, Slack, Agent Smith, SonarQube, his skills or paths, in any prompt or permission" 'for s in low medium high; do G="$T/spaces/sloth-gen-$s"; [ -s "$G/prompts/coordinator.md" ] || exit 1; for f in "$G"/prompts/*.md "$T"/hc.args.sloth-gen-$s-*; do if norm <"$f" | grep -qiE "$NAMES"; then echo "in $f:"; norm <"$f" | grep -oiE ".{0,40}($NAMES).{0,40}" | head -3; exit 1; fi; done; done'
+check "a built-in preset gets no Linear, Slack or Agent Smith tools, no Linear guard, and a Linear or Slack card is refused" 'a="$T/hc.args.sloth-gen-medium-coordinator"; ! grep -qE "mcp__(claude_ai_(Linear|Slack)|agent-smith)|linear-scope" "$a" && grep -q "cards.py gate" "$a" && jq -n "{type: \"approval\", kind: \"linear-comment\", title: \"Post the fix note on the issue\", why: \"The fix is tested\", scope: \"main issue\", what_will_happen: [\"Post the comment below\"], what_else_changes: [], exact: {issue: \"GEN-1\", issue_title: \"A title\", body: \"Done.\", account: \"your own Linear account\"}}" >"$T/spaces/sloth-gen-medium/lin.json" && says "$GS" card sloth-gen-medium lin.json | grep -q "no Linear connection"'
+check "the zuper preset keeps its own cards, appended rules and report rule; a built-in task has the general card and no such rule" 'cmp -s <(head -5 "$T/spaces/sloth-gen-medium/prompts/builder.md") <(head -5 "$HERE/../roles/builder.md") && grep -q "pstack:thermos" "$SG/prompts/tester.md" && mkdir -p "$T/spaces/sloth-gen-medium/reports" && printf "## For the human\nPoint 1 (demo): built.\n\n## Differs from plan\nNone\n\n## Skills used\nnone\n" >"$T/spaces/sloth-gen-medium/reports/point-1-build.md" && "$GS" check-report "$T/spaces/sloth-gen-medium/reports/point-1-build.md" | grep -q "^ok" && cp "$T/spaces/sloth-gen-medium/reports/point-1-build.md" "$SG/reports/point-9-build.md" && says "$GS" check-report "$SG/reports/point-9-build.md" | grep -q "must list ponytail:ponytail"'
+mkdir -p "$T/bare-home"  # a machine without the author's own skills (~/.claude/skills/kickoff, coding-discipline)
+check "a built-in preset needs no skill file of the author's: its prompts build on a machine without them; the zuper preset still says the one it misses" 'for x in "gen-medium coordinator" "gen-medium builder" "gen-low coordinator"; do set -- $x; HOME="$T/bare-home" "$GS" prompt "sloth-$1" "$2" >/dev/null || exit 1; done; HOME="$T/bare-home" says "$GS" prompt "$SI" coordinator | grep -q "kickoff section .* not found in $T/bare-home/.claude/skills/kickoff/SKILL.md"'
+jq '.presets.medium = {connections: {task_platform: null, messages: "slack", tools: []}, agents: [{role: "coordinator", skills: ["helper-skill"]}, {role: "builder"}]}' "$CLAUDE_GROUP_CONFIG" >"$T/c.json" && mv "$T/c.json" "$CLAUDE_GROUP_CONFIG"
+mkdir -p "$T/work/gen-chat"; AI_SLOTH_NO_WINDOW=1 "$SL" start gen-chat "$T/work/gen-chat" --medium >/dev/null 2>&1
+check "a built-in preset given a connection in the settings file gets that connection's tools and guard only; a skill the user names reaches its session in one line" 'a="$T/hc.args.sloth-gen-chat-coordinator"; grep -q "mcp__claude_ai_Slack__slack_send_message" "$a" && ! grep -q "claude_ai_Linear\|agent-smith" "$a" && grep -q "mcp__claude_ai_Slack__\.\*" "$a" && grep -qx "Use these skills when they fit: helper-skill." "$T/spaces/sloth-gen-chat/prompts/coordinator.md" && ! grep -q "Skills for you in this task" "$SG/prompts/coordinator.md"'
+"$SL" stop gen-chat >/dev/null 2>&1; echo '{"preset": "zuper"}' >"$CLAUDE_GROUP_CONFIG"
+for s in low medium high; do "$SL" stop "gen-$s" >/dev/null 2>&1; done
+
+echo "$pass of $((pass + fail)) pass$([ "$skipped" = 0 ] || echo ", $skipped skipped: they need claude-group, which is not installed here")"
 [ "$fail" = 0 ]

@@ -28,12 +28,12 @@ to them. You set up the folder (your worktrees, your repositories); ai_sloth wor
 
   ai_sloth start [id] [folder] [--low | --medium | --high | --custom | --preset <name>]
                                  start the sessions in the folder and open the window. No folder: the one you
-                                 are in. No id: the folder's name. Examples: ai_sloth start .   ai_sloth start pla-2154 --low
+                                 are in. No id: the folder's name. Examples: ai_sloth start .   ai_sloth start abc-123 --low
                                  A task already running there: the window opens on it. Stopped: it is resumed.
                                  The preset says how many sessions start and each one's model and effort:
                                  low = one session that plans and builds, medium = the three (the default),
                                  high = the three on the strongest model, custom or a name = one of your own.
-  ai_sloth [folder]              the same as start, for that folder:  ai_sloth .   ai_sloth ~/work/pla-2154
+  ai_sloth [folder]              the same as start, for that folder:  ai_sloth .   ai_sloth ~/work/abc-123
   ai_sloth ls                    every task: its sessions' state and its folder
   ai_sloth status [id]           one task: each session's state, Claude session id and folder
   ai_sloth open [id]             open the window again (the sessions keep running when it is closed)
@@ -50,12 +50,13 @@ to them. You set up the folder (your worktrees, your repositories); ai_sloth wor
   ai_sloth preset save <name> [id]   keep a preset under that name: the one task <id> runs with, or (no id) a copy
                                  of the default one, ready for you to edit
   ai_sloth preset rm <name>      delete a preset you saved
+  ai_sloth preset install <folder>   add a preset folder (preset.json, roles/, sections/); asks before replacing one
   ai_sloth settings              where the settings file is, and what it may hold
   ai_sloth version               the version of this copy
   ai_sloth help                  this text
 
-No id: the task of the folder you are in. An id may be any short name (a Linear key such as pla-2154 works; nothing
-is changed in Linear). Secrets are saved in the window, stored encrypted, and shared with all of a task's sessions.
+No id: the task of the folder you are in. An id may be any short name (an issue key such as abc-123 works; nothing
+is changed in the issue). Secrets are saved in the window, stored encrypted, and shared with all of a task's sessions.
 EOF
 }
 
@@ -153,6 +154,9 @@ start() {  # start [id] [folder]
   if [ ! -f "$g/group.json" ]; then
     # the preset is checked first: a mistyped name or a setting that cannot be used starts nothing
     python3 "$SETTINGS" launch ${preset:+"$preset"} >/dev/null || die "nothing started. ai_sloth preset lists the presets."
+    # a skill or tool the preset names that this machine lacks is said, never a reason not to start
+    python3 "$SETTINGS" check ${preset:+"$preset"} 2>/dev/null | jq -r '(.missing_skills | select(length > 0) | "warning: this preset names skills that are not installed: " + join(", ")),
+      (.missing_tools | select(length > 0) | "warning: this preset names tools (MCP servers) that are not set up: " + join(", "))' >&2 || true
     "$GROUP" team "$issue" "$cwd" ${preset:+"$preset"} >/dev/null
     [ -z "$full" ] || [ "$full" = "$id" ] || { jq --arg n "$full" '.name=$n' "$g/group.json" >"$g/group.json.tmp" && mv "$g/group.json.tmp" "$g/group.json"; }
     id="$(named "$g")"
@@ -209,7 +213,13 @@ case "${1:-}" in
         if [ -n "${4:-}" ]; then python3 "$SETTINGS" save "$3" "$(task "$4")"; else python3 "$SETTINGS" save "$3"; fi
         echo "edit it in $(python3 "$SETTINGS" path); start a task with it: ai_sloth start <id> --preset $3" ;;
       rm) [ -n "${3:-}" ] || die "preset rm needs a name"; python3 "$SETTINGS" rm "$3" ;;
-      *) die "preset takes: list, show [name], save <name> [id], rm <name>" ;;
+      install) [ -d "${3:-}" ] || die "preset install needs a preset folder: $ME preset install <folder>"
+        if out="$(python3 "$SETTINGS" install "$3" 2>&1)"; then echo "$out"
+        elif [[ $out == *"already a preset"* ]]; then
+          confirm "${out#settings: } Replace it with $3?" || { echo "nothing replaced"; exit 0; }
+          python3 "$SETTINGS" install "$3" --replace
+        else echo "$out" >&2; exit 1; fi ;;
+      *) die "preset takes: list, show [name], save <name> [id], rm <name>, install <folder>" ;;
     esac ;;
   settings)
     cf="$(python3 "$SETTINGS" path)"

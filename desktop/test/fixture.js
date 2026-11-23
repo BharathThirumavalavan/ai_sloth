@@ -34,6 +34,11 @@ function makeFixture() {
   fs.writeFileSync(path.join(repo, 'app/names.js'), 'export function currentTechnicians(job) {\n  return job.assignments.filter(a => a.active).map(a => a.technician);\n}\n');
 
   const cwd = Object.fromEntries(['conversation', 'coordinator', 'builder', 'tester'].map((r) => [r, repo]));
+  // the preset new tasks start with (and this one, which names none) connects an issue tracker, a chat and a lookup
+  // helper, so its cards may post there; the settings steps later write their own settings file over it
+  fs.mkdirSync(path.join(root, 'presets/connected'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'presets/connected/preset.json'), JSON.stringify({ connections: { task_platform: 'linear', messages: 'slack', tools: ['agent-smith'] } }));
+  fs.writeFileSync(path.join(root, 'config.json'), JSON.stringify({ preset: 'connected' }));
   fs.writeFileSync(path.join(g, 'group.json'), JSON.stringify({ created: at(-120), card: 'coordinator', roles: ['coordinator', 'builder', 'tester'],
     task_title: TASK, linear: 'https://example.com/demo/issue/PLA-9999 (DEMO link, not a real issue)', cwd, sessions: { coordinator: 'c0ffee00-0000-4000-8000-000000000001' },
     models: { coordinator: { model: 'opus', effort: 'high' }, tester: { model: 'sonnet', effort: 'medium' } } }));

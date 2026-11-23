@@ -430,7 +430,7 @@ def gh_acts(args):
 # reading request (it opens with a reading verb, after "please" or "can you"), a question (a question word opens it),
 # or a statement (it opens with "the", "it", "we", a name ...). Anything else that has the shape of an order is
 # refused: an action verb in front, any other verb after a request word ("please", "I need you to"), or any unknown
-# word followed by an object ("Move PLA-12", "Tell the #dev channel"). The same word as a name is not an order ("the
+# word followed by an object ("Move ABC-12", "Tell the #dev channel"). The same word as a name is not an order ("the
 # run start times", "the update log line"): questions about runs and updates were refused by a bare word list
 # (measured 19 Nov: 4 of 6 read-only questions). Pasted text in quotes or fences is not judged.
 READING = set("find read explain check look show list search get fetch summarize summarise describe compare trace locate identify confirm verify see "
