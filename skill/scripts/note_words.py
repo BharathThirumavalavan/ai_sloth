@@ -15,6 +15,9 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from plan import plan_parts, read_plan  # noqa: E402  plan.md has one reader
+
 RULES = Path(os.environ.get("READABLE_RULES", os.path.expanduser("~/.claude/readable/rules.md")))
 SHORTHAND = Path(os.environ.get("READABLE_SHORTHAND", os.path.expanduser("~/.claude/readable/shorthand.md")))
 OWN = Path(__file__).resolve().parent.parent / "roles/words.md"  # the skill's own nouns the shared list lacks
@@ -50,12 +53,10 @@ def known_terms():
 
 def plan_state(g):
     """The plan by value: its version, whether the user agreed, and what it changes. None when there is no plan."""
-    try:
-        head, _, body = (g / "plan.md").read_text().partition("\n---\n")
-        v = int(re.search(r"^version: (\d+)", head, re.M)[1])
-    except (OSError, TypeError, ValueError):
+    p = read_plan(g / "plan.md")
+    if not p or not p["version"]:
         return None
-    agreed = ""
+    v, agreed = p["version"], ""
     try:
         for l in (g / "plan-approvals.jsonl").read_text().splitlines():
             a = json.loads(l)
@@ -63,18 +64,9 @@ def plan_state(g):
                 agreed = datetime.strptime(a["at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).astimezone().strftime("%-d %b %H:%M")
     except (OSError, ValueError, KeyError):
         pass
-    whats = [re.sub(r"^\d+\.\s*", "", c[0]) for c in rows_of_table(body)]
+    whats = [re.sub(r"^\d+\.\s*", "", c[0]) for c in plan_parts(p["body"])[1]]
     return f"version {v}, {'agreed ' + agreed if agreed else 'waiting for your yes'}; it changes: " \
         + "; ".join(f"({i}) {w}" for i, w in enumerate(whats, 1))
-
-
-def rows_of_table(body):
-    out = []
-    for line in body.split("**Row details:**")[0].splitlines():
-        c = [x.strip() for x in line.strip().strip("|").split("|")]
-        if line.strip().startswith("|") and c[0].lower() != "what changes" and not set("".join(c)) <= set("-: "):
-            out.append(c)
-    return out
 
 
 def used(term, text):
