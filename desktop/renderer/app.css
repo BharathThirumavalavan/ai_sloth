@@ -155,7 +155,6 @@ button.now-line:hover { border-color: var(--edge); }
 .term-live .view-head .back { font-size: 0; }  /* beats .view-head .back's own size, or both labels show */
 .now-line .what { color: var(--body); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* the steps are in the side bar; with it hidden, the step now is a chip beside the title, not a row of its own */
-#stages { display: none; }
 #step-chip { font-size: 11px; letter-spacing: .08em; color: var(--aqua); background: #173a40; border-radius: 999px; padding: 0 10px; min-height: 24px; white-space: nowrap; flex-shrink: 0; }
 #step-chip:hover { background: #1d4a52; } #step-chip:empty, #app:not(.side-hidden) #step-chip { display: none; }
 .plan-now { margin-left: auto; color: var(--dim2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex-shrink: 3; }
@@ -163,12 +162,7 @@ button.now-line:hover { border-color: var(--edge); }
 .plan-head.plan-marker { background: none; border-color: transparent; color: var(--dim); font-size: 12px; min-height: 24px; padding: 0 10px; }
 .plan-head.plan-marker:hover { color: var(--body); border-color: transparent; }
 .plan-marker .rule { flex: 1; height: 1px; background: var(--line); }
-#app:not(.side-hidden) #stages { display: none; }
 #app:not(.side-hidden) #top { padding-bottom: 12px; }
-#stages span { padding: 3px 10px; border-radius: 6px; color: var(--dim2); white-space: nowrap; }
-#stages .later { color: var(--faint); }
-#stages .now { background: #167d8d; color: #fff; font-weight: 600; }
-#stages .now .mark { color: #fff; }
 
 /* ---- views ---- */
 #views { flex: 1; min-height: 0; position: relative; }
