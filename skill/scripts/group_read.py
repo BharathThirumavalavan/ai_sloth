@@ -13,6 +13,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
+from plan import plan_parts, read_plan  # noqa: F401  plan.md has one reader; both names are part of reading a group
+
 HC = os.environ.get("HC", os.path.expanduser("~/.local/bin/herdr-core"))
 HC_TIMEOUT = float(os.environ.get("CLAUDE_GROUP_HC_TIMEOUT", "5"))  # seconds one herdr call may take
 
@@ -73,34 +75,6 @@ def load(path, default):
         return json.loads(path.read_text())
     except (OSError, ValueError):
         return default
-
-
-def read_plan(path):
-    """plan.md is 'version: N', 'written: <time>', '---', then the coordinator's markdown. None when there is none."""
-    try:
-        head, _, body = path.read_text().partition("\n---\n")
-    except OSError:
-        return None
-    meta = dict(l.split(": ", 1) for l in head.splitlines() if ": " in l)
-    return {"version": int(meta.get("version", 0)), "written": meta.get("written", ""), "body": body.strip()}
-
-
-def plan_parts(body):
-    """The plan's lead lines, its table rows (cells) and each row's detail line ('n. <why> Touches: <files>')."""
-    lead, rows, details, in_details = [], [], {}, False
-    for line in body.splitlines():
-        s = line.strip()
-        if s.startswith("|"):
-            cells = [c.strip().replace("**", "") for c in s.strip("|").split("|")]
-            if not set("".join(cells)) <= set("-: ") and cells[0].lower() != "what changes":
-                rows.append(cells)
-        elif s.startswith("**Row details:**"):
-            in_details = True
-        elif in_details and (m := re.match(r"(\d+)\.\s+(.*)", s)):
-            details[int(m[1])] = m[2]
-        elif s:
-            lead.append(line)
-    return "\n".join(lead), rows, details
 
 
 def is_approval(line):
