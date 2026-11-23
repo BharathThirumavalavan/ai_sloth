@@ -196,15 +196,27 @@ step('copied words that carry a picture of themselves (spreadsheet cells) paste 
   assert.equal(await js(`return document.querySelectorAll('#tray .chip').length`), 0, 'no attachment was made');
 });
 
-step('files copied in a file manager paste as attachments; one can be taken back before sending', async () => {
+step('files picked from the disk are copied by their own path, and one can be taken back before sending; the page cannot name a path, and a pasted file:// line stays text', async () => {
   const a = path.join(fx.root, 'notes one.txt'), b = path.join(fx.root, 'shot.png');
   fs.writeFileSync(a, 'hello');
   fs.copyFileSync(fx.rows('talk-sent.jsonl').at(-1).files[0].path, b);
-  await js(`const dt = new DataTransfer(); dt.setData('text/uri-list', ${JSON.stringify(`file://${encodeURI(a)}\r\nfile://${b}`)});
-    document.querySelector('#msg').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))`);
+  const kept = () => fs.readdirSync(path.join(fx.g, 'attachments')).length, before = kept();
+  assert.deepEqual(await js(`return [typeof window.sloth.attachPath, window.sloth.attachFile(new File(['x'], 'made-up.txt')), window.sloth.attachFile(${JSON.stringify(a)})]`),
+    ['undefined', null, null], 'only a File with a place on disk is copied by its path: not a path as text, not a File the page made');
+  const taken = await js(`const dt = new DataTransfer(), lines = ${JSON.stringify(`file://${encodeURI(a)}\r\nfile://${b}`)}; dt.setData('text/uri-list', lines); dt.setData('text/plain', lines);
+    const e = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }); document.querySelector('#msg').dispatchEvent(e); return e.defaultPrevented`);
+  await sleep(300);
+  assert.deepEqual([taken, await js(`return document.querySelectorAll('#tray .chip').length`), kept()], [false, 0, before], 'pasted file:// lines are words for the input: nothing is copied');
+  // the two files as the desktop's own file dialog hands them over: File objects that know their place on disk
+  wc.debugger.attach('1.3');
+  const { root } = await wc.debugger.sendCommand('DOM.getDocument');
+  const { nodeId } = await wc.debugger.sendCommand('DOM.querySelector', { nodeId: root.nodeId, selector: '#file' });
+  await wc.debugger.sendCommand('DOM.setFileInputFiles', { nodeId, files: [a, b] });
+  wc.debugger.detach();
   await until('two ready chips', `document.querySelectorAll('#tray .chip:not(.busy)').length === 2`);
   assert.equal(await js(`return [...document.querySelectorAll('#tray .chip-name')].map((x) => x.textContent).join('|')`), 'notes-one.txt|shot.png');
   const saved = path.join(fx.g, 'attachments', fs.readdirSync(path.join(fx.g, 'attachments')).find((f) => f.endsWith('notes-one.txt')));
+  assert.equal(fs.readFileSync(saved, 'utf8'), 'hello', 'the copy holds the file\'s own content');
   await click('#tray .chip .remove');
   await until('one chip left', `document.querySelectorAll('#tray .chip').length === 1`);
   await until('the copy taken back is deleted', () => !fs.existsSync(saved));
