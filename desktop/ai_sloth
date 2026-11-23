@@ -16,6 +16,8 @@ MAXID=14  # a session's own name may be 32 characters and ours is sloth-<id>-coo
 MAXLONG=60
 ME="${AI_SLOTH_APP_NAME:-ai_sloth}"  # the name this copy is run under: a second copy beside the first is ai_sloth_beta
 die() { echo "$ME: $*" >&2; exit 1; }
+[ -x "$HC" ] || case "${1:-}" in help|-h|--help|version|--version|-v) ;; *)
+  die "herdr-core was not found at $HC. ai_sloth needs herdr (https://github.com/herdrdev/herdr) to keep the sessions' terminals. Install it there, or set HC to its path." ;; esac
 slug() { tr '[:upper:]' '[:lower:]' <<<"$*" | tr -cs 'a-z0-9' '-' | sed 's/^-*//; s/-*$//'; }
 # The name a task has inside: the id itself when it fits, else its start plus four characters made from all of it,
 # so two long ids never share one. The user keeps typing and seeing the id they chose (group.json "name").
