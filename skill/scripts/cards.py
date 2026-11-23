@@ -20,6 +20,7 @@ The hook refuses the same for plan-approvals.jsonl, the settings file, the task'
 This stops a session acting without a yes by mistake, drift or misreading. It does not stop a hostile process of the
 same user (a script file run through the shell, an edit made outside Claude Code)."""
 import fnmatch
+import functools
 import glob
 import hashlib
 import json
@@ -491,7 +492,7 @@ def stands_for(word, cwd):
     """The files a word stands for: the path itself, or what its wildcards match now. None when that cannot be
     worked out here: a variable, a folder that is not known, a ** wildcard."""
     w = re.sub(r"^~(?=/|$)|\$\{HOME\}|\$HOME\b", str(Path.home()), word)
-    if "$" in w or "**" in w or (cwd is None and not w.startswith("/")):
+    if "$" in w or "**" in w or "\n" in w or len(w) > 1000 or (cwd is None and not w.startswith("/")):  # (a long text is no path)
         return None
     if not re.search(r"[*?]|\[.+\]", w):
         return [Path(cwd or "/", w)]
@@ -622,6 +623,7 @@ MOVES = {"rm", "mv", "rmdir", "ln", "chmod", "chown"}  # shortcut: the commands 
 SLOTH_READS = {"help", "-h", "--help", "version", "--version", "-v", "ls", "status", "logs", "secrets"}
 
 
+@functools.cache
 def engine():
     """The folders of ai_sloth itself: the session engine, and the window with its helpers."""
     found = (os.environ.get("AI_SLOTH_BIN"), shutil.which("ai_sloth"), Path.home() / ".local/share/claude-group/desktop/ai_sloth", SKILL.parent / "desktop/ai_sloth")
@@ -792,9 +794,13 @@ def main(argv):
         print(said)
         return 0 if ok else 1
     if cmd == "gate":
-        payload = json.load(sys.stdin)
-        why = refuse(g, argv[3], argv[4], str(payload.get("tool_name", "")), payload.get("tool_input") or {}, str(payload.get("cwd") or os.getcwd()),
-                     payload.get("tool_use_id"))
+        try:
+            payload = json.load(sys.stdin)
+            why = refuse(g, argv[3], argv[4], str(payload.get("tool_name", "")), payload.get("tool_input") or {}, str(payload.get("cwd") or os.getcwd()),
+                         payload.get("tool_use_id"))
+        except Exception as e:  # noqa: BLE001  a hook that fails lets the call run: a call the guard cannot judge is refused instead
+            why = (f"The guard could not judge this call ({type(e).__name__}: {e}), so it does not run. Write it more simply (one plain command); "
+                   "if it keeps happening, tell the user in a note.")
         if why:
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": why}}))
         return 0
