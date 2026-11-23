@@ -1,14 +1,23 @@
 // The settings pages: one short page per topic, as a view of the window like the notepad or a file.
 //   Team       the sessions of a preset: name, role card, model, effort, extra instructions
-//   Your part  what you are asked to approve, per kind of approval card
+//   Your part  what you are asked to approve: one of three positions, or each kind of approval card by itself
 //   Steps      the steps the window lists, each with the sign that the task reached it
+//   Connections, Skills and rules   what a preset cannot hold yet: each says so, and what holds today
 //   Tasks      what holds for every task: the preset new tasks start with, the side bar, pull requests, page links
 // Every rule is checked where the settings are read (settings.py, through the bridge): a change that is wrong in one
 // part saves nothing, and the page says which part. This file only draws, and keeps what is being typed until Save.
 // It uses app.js's own helpers (h, $, api, status); it is loaded before app.js and runs only when a page is opened.
 const Settings = (() => {
   const SS = { data: null, page: 'team', preset: null, open: null, big: false, scope: 'all', draft: null, every: null, task: null, said: null, sub: null };
-  const PAGES = [['team', 'Team'], ['part', 'Your part'], ['steps', 'Steps']];
+  const PAGES = [['team', 'Team'], ['part', 'Your part'], ['steps', 'Steps'], ['connections', 'Connections'], ['skills', 'Skills and rules']];
+  const presetWords = (p) => p.words || p.name;  // a built-in preset is called by its size; the file and the command keep its name
+  // Your part, as one choice that sets every kind of approval at once. A kind this list does not know asks every time,
+  // on purpose: only work and commits, which stay on this machine, may be approved once for a run under Overview.
+  const ON_THIS_MACHINE = new Set(['implement', 'commit']);
+  const LEVELS = [
+    { id: 'hands', words: 'Hands on', about: 'You approve every card yourself, every time.', want: () => 'ask-each-time' },
+    { id: 'overview', words: 'Overview', about: 'In vibe mode, work and commits can be approved once for the run. Anything sent outside still asks every time.', want: (k) => (ON_THIS_MACHINE.has(k) ? 'ask' : 'ask-each-time') },
+    { id: 'vibe', words: 'Vibe frenzy', about: 'In vibe mode, every kind can be approved once for the run.', want: () => 'ask' }];
   const SIGN_WORDS = { start: 'From the start', plan_agreed: 'When you approve the plan', building: 'When work is approved', built: 'When a build report is in',
     tested: 'When a test report is in', done: 'When the full run passes, or a pull request is merged', pull_request_open: 'When the task has a pull request',
     pull_request_merged: 'When a pull request is merged', file: 'When a file appears' };
@@ -23,7 +32,8 @@ const Settings = (() => {
     const d = SS.data, p = cur();
     SS.preset = p.name;
     SS.draft = { agents: copy(p.agents), steps: copy(p.steps) };
-    SS.every = { default: d.default, side_bar: copy(d.side_bar), permissions: copy(d.permissions), pull_requests: copy(d.pull_requests), artifacts: copy(d.artifacts) };
+    const enforced = d.problem ? Object.fromEntries(d.kinds.map((k) => [k, 'ask-each-time'])) : d.permissions;  // settings.py for_task: unreadable settings ask every time
+    SS.every = { default: d.default, side_bar: copy(d.side_bar), permissions: copy(enforced), pull_requests: copy(d.pull_requests), artifacts: copy(d.artifacts) };
     SS.task = d.task ? { steps: copy(d.task.steps), side_bar: copy(d.task.side_bar), permissions: copy(d.task.permissions) } : null;
   }
 
@@ -121,18 +131,24 @@ const Settings = (() => {
   // ---- Your part: what you are asked to approve ---------------------------------------------------------------------
   function pagePart() {
     const mine = SS.scope === 'task' && SS.task ? SS.task.permissions : SS.every.permissions, mode = S.mode || { vibe: false };
+    const live = SS.data.kinds.filter((k) => mine[k] !== 'deny');  // a kind that is never allowed stays so, whatever the position
+    // The position shown is the strictest one the kinds fit (LEVELS runs from strict to wide); with every kind denied, none.
+    const level = live.length ? LEVELS.find((l) => live.every((k) => mine[k] === l.want(k))) : null;
     return [head('Your part', 'What the team stops for, and asks you.'), scopeSwitch('Every task'),
-      h('div', { class: 'st-note' }, h('b', { text: 'Every task starts hands-on: ' }), 'each approval waits for your own click. ',
-        h('b', { text: 'Vibe mode ' }), 'is switched on in the footer of a task\'s window, after you agree to its warning. It lasts until the task is restarted. ',
-        h('span', { class: mode.vibe ? 'st-amber' : 'st-dim', text: mode.vibe ? 'This task is in vibe mode now.' : 'This task is hands-on now.' })),
-      h('h2', { text: 'For each kind of approval' }),
-      h('div', { class: 'st-list' }, SS.data.kinds.map((k) => h('div', { class: 'st-row static' }, h('span', { text: KIND_LABELS[k] }),
-        select(mine[k], SS.data.permission_values.map((v) => [v, PERMISSION_WORDS[v]]), (v) => { mine[k] = v; }, { class: 'st-in st-narrow', 'aria-label': KIND_LABELS[k], 'data-kind': k }))),
-      h('div', { class: 'st-row static locked' }, h('span', { text: 'A push to a repository\'s main branch' }), h('span', { class: 'st-amber', text: 'Always asks you' }))),
-      h('p', { class: 'st-sub small' }, h('b', { text: 'Ask me: ' }), 'you are asked; in vibe mode the card also offers "Approve always". ', h('b', { text: 'Ask me every time: ' }), '"Approve always" is never offered. ',
-        h('b', { text: 'Never allow: ' }), 'the team cannot ask for it at all.'),
+      h('div', { class: 'st-levels', role: 'group', 'aria-label': 'How much the team does before it stops for you' }, LEVELS.map((l) =>
+        h('button', { class: `st-level${level === l ? ' on' : ''}`, type: 'button', 'aria-pressed': String(level === l), 'data-level': l.id,
+          onclick: repaint(() => { for (const k of live) mine[k] = l.want(k); }) }, h('span', { class: 'st-level-name', text: l.words }), h('span', { class: 'st-dim', text: l.about })))),
+      h('p', { class: 'st-sub' }, 'Every task starts with each approval waiting for your own click. Vibe mode is switched on in the footer of a task\'s window. ',
+        h('span', { class: mode.vibe ? 'st-amber' : 'st-dim', text: mode.vibe ? 'This task is in vibe mode now.' : 'This task is not in vibe mode.' })),
+      h('div', { class: 'st-list' },
+        row('kinds', [h('span', { text: 'For each kind of approval' }), h('span', { class: 'st-v', 'data-level-words': '', text: level ? level.words : live.length ? 'Your own mix' : 'Nothing is allowed' })], SS.sub === 'kinds', repaint(() => { SS.sub = SS.sub === 'kinds' ? null : 'kinds'; })),
+        SS.sub === 'kinds' ? [SS.data.kinds.map((k) => h('div', { class: 'st-row static' }, h('span', { text: KIND_LABELS[k] }),
+          select(mine[k], SS.data.permission_values.map((v) => [v, PERMISSION_WORDS[v]]), (v) => { mine[k] = v; paint(); document.querySelector(`[data-kind="${k}"]`)?.focus(); }, { class: 'st-in st-narrow', 'aria-label': KIND_LABELS[k], 'data-kind': k }))),
+        h('div', { class: 'st-edit' }, h('p', { class: 'st-sub small' }, h('b', { text: 'Ask me: ' }), 'you are asked; in vibe mode the card also offers "Approve always". ', h('b', { text: 'Ask me every time: ' }), '"Approve always" is never offered. ',
+          h('b', { text: 'Never allow: ' }), 'the team cannot ask for it at all.'))] : null,
+        h('div', { class: 'st-row static locked' }, h('span', { text: 'A push to a repository\'s main branch' }), h('span', { class: 'st-amber', text: 'Always asks you' }))),
       h('div', { class: 'st-actions' }, h('span', { class: 'st-hint', text: 'Can change while a task runs.' }),
-        saveButton(() => act(SS.scope === 'task' ? 'task' : 'every_task', { permissions: SS.scope === 'task' ? Object.fromEntries(Object.entries(mine).filter(([k, v]) => v !== SS.every.permissions[k])) : mine })))];
+        saveButton(() => act(SS.scope === 'task' ? 'task' : 'every_task', { permissions: SS.scope === 'task' ? Object.fromEntries(Object.entries(mine).filter(([k, v]) => v !== SS.data.permissions[k])) : mine })))];
   }
 
   // ---- Steps: the stages a task moves through ----------------------------------------------------------------------
@@ -140,7 +156,7 @@ const Settings = (() => {
     const list = SS.scope === 'task' && SS.task ? SS.task.steps : SS.draft.steps;
     const signOf = (s) => (typeof s.when === 'string' ? s.when : 'file');
     const move = (i, by) => repaint(() => { const [x] = list.splice(i, 1); list.splice(i + by, 0, x); SS.open = i + by; });
-    return [head('Steps', 'The stages a task moves through, in order.'), scopeSwitch(`Preset ${SS.preset}`),
+    return [head('Steps', 'The stages a task moves through, in order.'), scopeSwitch(`Preset ${presetWords(cur())}`),
       h('div', { class: 'st-list' }, list.flatMap((s, i) => [
         row(i, [h('span', { class: 'st-n', text: String(i + 1) }), h('b', { text: s.name || '(no name)' }), h('span', { class: 'st-v', text: SIGN_WORDS[signOf(s)] + (signOf(s) === 'file' ? `: ${s.when.file || ''}` : '') })],
           SS.open === i, repaint(() => { SS.open = SS.open === i ? null : i; })),
@@ -176,7 +192,7 @@ const Settings = (() => {
     return [head('Tasks', 'Applies to every task, whatever its preset.'),
       h('div', { class: 'st-list' },
         h('div', { class: 'st-row static' }, h('span', { text: 'New tasks start with' }),
-          select(e.default, SS.data.presets.map((p) => [p.name, p.name]), (v) => { e.default = v; }, { class: 'st-in st-narrow mono', 'aria-label': 'New tasks start with', 'data-default': '' })),
+          select(e.default, SS.data.presets.map((p) => [p.name, presetWords(p)]), (v) => { e.default = v; }, { class: 'st-in st-narrow mono', 'aria-label': 'New tasks start with', 'data-default': '' })),
         row('bar', [h('span', { text: 'Side bar shows' }), h('span', { class: 'st-v', text: `${bar.length} of ${SS.data.groups.length} groups` })], SS.sub === 'bar', repaint(() => { SS.sub = SS.sub === 'bar' ? null : 'bar'; })),
         SS.sub === 'bar' ? sideBar : null,
         row('pr', [h('span', { text: 'Pull requests shown for a task' }), h('span', { class: 'st-v', text: pr.match_task_id ? 'Ones that name the task' : 'Only ones made in the task' })], SS.sub === 'pr', repaint(() => { SS.sub = SS.sub === 'pr' ? null : 'pr'; })),
@@ -196,6 +212,13 @@ const Settings = (() => {
         }))];
   }
 
+  // ---- Connections, Skills and rules: a preset cannot hold these yet --------------------------------------------------
+  const notYet = (title, sub, today) => () => [head(title, sub), h('div', { class: 'st-note' }, h('b', { text: 'Not available yet. ' }), today)];
+  const pageConnections = notYet('Connections', 'Outside services this team may use.',
+    'Today every team may read what your Claude is connected to, and anything it sends outside asks you first (Your part).');
+  const pageSkills = notYet('Skills and rules', 'Extra instructions each session starts with.',
+    'Today each session starts with its role card, plus the extra instructions you write for it on the Team page.');
+
   function paint() {
     if (!SS.data) return;
     if (!hasTask()) SS.scope = 'all';
@@ -204,26 +227,39 @@ const Settings = (() => {
       onclick: repaint(() => { Object.assign(SS, { page: id, open: null, sub: null, said: null, big: false, scope: 'all' }); }) });
     $('#view-settings').replaceChildren(
       h('nav', { class: 'st-menu', 'aria-label': 'Settings' },
-        field('Preset', select(SS.preset, SS.data.presets.map((p) => [p.name, p.name + (p.name === SS.data.default ? ' · new tasks' : '')]), (v) => { SS.preset = v; Object.assign(SS, { open: null, sub: null, said: null }); drafts(); paint(); },
+        field('Preset', select(SS.preset, SS.data.presets.map((p) => [p.name, presetWords(p) + (p.name === SS.data.default ? ' · new tasks' : '')]), (v) => { SS.preset = v; Object.assign(SS, { open: null, sub: null, said: null }); drafts(); paint(); },
           { class: 'st-in mono', 'data-preset-pick': '', disabled: !usesPreset, title: usesPreset ? 'The preset these pages show' : 'This page is not about one preset' })),
         PAGES.map(([id, words]) => link(id, words)),
         h('div', { class: 'st-menu-label', text: 'For every task' }), link('tasks', 'Tasks'),
         h('button', { class: 'st-link back', type: 'button', 'data-page': 'back', text: 'Back to the chat', onclick: () => back() })),
       h('main', { class: 'st-main' }, h('div', { class: 'st-page' },
         SS.data.problem ? h('div', { class: 'st-alert', role: 'alert', text: `The settings file cannot be used as it is, so the usual settings show. ${SS.data.problem}` }) : null,
-        { team: pageTeam, part: pagePart, steps: pageSteps, tasks: pageTasks }[SS.page](),
+        { team: pageTeam, part: pagePart, steps: pageSteps, connections: pageConnections, skills: pageSkills, tasks: pageTasks }[SS.page](),
         SS.said ? h('div', { class: SS.said.ok ? 'st-said ok' : 'st-said bad', role: SS.said.ok ? 'status' : 'alert', text: SS.said.text }) : null)));
   }
 
-  // The new-task form: which team the task starts with. Each preset says its sessions before anything starts.
+  // The new-task form: which team the task starts with. One line says what it is, the preset's own line follows, and
+  // each agent's model and effort show only when asked for. Drawn anew at every opening, on the preset new tasks start with.
+  function teamFacts(p) {
+    const n = p.agents.length, models = new Set(p.agents.map((a) => a.model));
+    if (n === 1) return '1 agent';
+    return `${n} agents: ${p.agents.map((a) => a.name).join(', ')}${models.size === 1 ? `, all on ${[...models][0]}` : ''}`;
+  }
+  function teamChoice(p, picked) {
+    const agents = h('span', { class: 'st-dim st-agents', hidden: true, text: p.agents.map((a) => `${a.name}: ${a.model}, ${a.effort} effort`).join(' · ') });
+    const more = h('button', { class: 'st-btn', type: 'button', 'data-show-agents': p.name, 'aria-expanded': 'false', text: 'Show agents', onclick: () => {
+      agents.hidden = !agents.hidden;
+      more.textContent = agents.hidden ? 'Show agents' : 'Hide agents';
+      more.setAttribute('aria-expanded', String(!agents.hidden));
+    } });
+    return h('label', { class: 'st-opt', title: `Preset ${p.name}` }, h('input', { type: 'radio', name: 'task-preset', value: p.name, checked: picked }), h('b', { text: presetWords(p) }),
+      h('span', { class: 'st-opt-words' }, h('span', { class: 'st-facts', text: teamFacts(p) }), p.about ? h('span', { class: 'st-dim', text: p.about }) : null, agents), more);
+  }
   async function presetChoices(box) {
     const d = await api.call('settings_get');
     if (d.error || !d.presets) return;
-    box.replaceChildren(h('span', { class: 'label', text: 'Team' }), h('div', { class: 'st-list' }, d.presets.filter((p) => !p.problem).map((p) => h('label', { class: 'st-opt' },
-      h('input', { type: 'radio', name: 'task-preset', value: p.name, checked: p.name === d.default }), h('b', { text: p.name }),
-      h('span', { class: 'st-opt-words' }, h('span', { text: p.about || `${p.agents.length} session${p.agents.length === 1 ? '' : 's'}` }),
-        h('span', { class: 'st-dim', text: p.agents.map((a) => `${a.name} (${a.model}, ${a.effort})`).join(' · ') }))))),
-    h('button', { class: 'st-btn', type: 'button', id: 'task-settings', text: 'Settings', onclick: () => { toggleTasks(false); open('team'); } }));
+    box.replaceChildren(h('span', { class: 'label', text: 'Team' }), h('div', { class: 'st-list' }, d.presets.filter((p) => !p.problem).map((p) => teamChoice(p, p.name === d.default))),
+      h('button', { class: 'st-btn', type: 'button', id: 'task-settings', text: 'Settings', onclick: () => { toggleTasks(false); open('team'); } }));
   }
   const pickedPreset = () => document.querySelector('input[name="task-preset"]:checked')?.value || null;
 

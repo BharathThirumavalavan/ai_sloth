@@ -4,6 +4,24 @@ Every version gets an entry here and a tag `v<version>` on its commit. The versi
 `desktop/package.json`; `ai_sloth version` prints it and the AppImage is named after it. How versions and stages
 work: [`docs/RELEASING.md`](docs/RELEASING.md).
 
+## 1.0.0-beta.1 (23 Nov 2026)
+
+Settings in the window: what was a file to edit by hand is now a set of short pages, and you decide how much the team
+does before it stops for you.
+
+| Area | What changed |
+|---|---|
+| Settings pages | The footer's "settings" (or ctrl+,) opens them: Team, Your part, Steps, Tasks. One line per setting; its detail opens on a click. Every change is checked whole before it is saved, and a mistake says which part is wrong |
+| Team | A preset's sessions (name, role card, model, effort, extra instructions, with a large editor), and copy, rename or delete a preset, or save a running task's team as one |
+| Team sizes | The window calls the three built-in presets Small, Medium and Large. The new-task box says what each team is in one line and shows each agent's model and effort when asked. Their names in the file and the command stay `low`, `medium`, `high` |
+| Your part | Hands-on is how every task starts: each approval waits for your own click. Vibe mode, switched on in a task's footer after its warning, lets an approval be given once for the run. Three positions (Hands on, Overview, Vibe frenzy) set what may be approved once, or set each kind of approval by itself: ask, ask every time, never allow. A push to a main branch always asks |
+| Steps, side bar | Set for a preset or for every task, or for the open task only, and the open window follows at once |
+| Connections, Skills and rules | In the menu, saying they are not available yet and what holds today |
+
+Known limits: a beta by the user's decision, before the check in [`docs/RELEASING.md`](docs/RELEASING.md) that it
+installs and runs on a second machine; "Your part" has no step for a person's own test or review yet; the settings
+pages use the app's own typeface; the local SonarQube scan has not been run on this code.
+
 ## 0.2.0-alpha.1 (22 Nov 2026)
 
 Settings and presets: a task no longer has to be the same three sessions with the same steps and side bar.
