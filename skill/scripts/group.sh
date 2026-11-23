@@ -33,7 +33,12 @@ SKILL="$(cd "$(dirname "$0")/.." && pwd)"
 [ ! -f "$SKILL/paths.conf" ] || . "$SKILL/paths.conf"  # an installed copy (the AppImage's) names its own paths there
 HC="${HC:-$HOME/.local/bin/herdr-core}"
 # Real path: ~/.claude/shared-spaces links to ~/.local/share/claude-shared-spaces, because Claude Code refuses writes
-# inside ~/.claude even with an allow rule, and permission rules match the path a session is given.
+# inside ~/.claude even with an allow rule, and permission rules match the path a session is given. A machine that has
+# neither yet gets both here: without the link the group folders would be made inside ~/.claude, where no session can write.
+if [ -z "${SHARED_SPACE_ROOT:-}" ] && [ ! -e "$HOME/.claude/shared-spaces" ] && [ ! -L "$HOME/.claude/shared-spaces" ]; then
+  mkdir -p "$HOME/.local/share/claude-shared-spaces" "$HOME/.claude"
+  ln -s "$HOME/.local/share/claude-shared-spaces" "$HOME/.claude/shared-spaces" 2>/dev/null || true  # another run made it first
+fi
 ROOT="$(readlink -f "${SHARED_SPACE_ROOT:-$HOME/.claude/shared-spaces}")"
 READABLE="${READABLE_PY:-$HOME/.claude/readable/readable.py}"
 RULES="${READABLE_RULES:-$HOME/.claude/readable/rules.md}" SHORTHAND="${READABLE_SHORTHAND:-$HOME/.claude/readable/shorthand.md}"
