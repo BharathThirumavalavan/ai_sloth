@@ -208,8 +208,11 @@ def saved(name, text):
 
 
 check("load: a good file", viz.load(saved("good.json", json.dumps(GOOD))), (GOOD, []))
-check("load: not JSON", viz.load(saved("bad.json", '{"type": "flow",}')),
-      (None, ["The file is not valid JSON: Illegal trailing comma before end of object at line 1, column 16."]))
+try:  # each Python 3 version words this error its own way: expect this one's wording
+    json.loads('{"type": "flow",}')
+except json.JSONDecodeError as e:
+    BAD = f"The file is not valid JSON: {e.msg} at line {e.lineno}, column {e.colno}."
+check("load: not JSON", viz.load(saved("bad.json", '{"type": "flow",}')), (None, [BAD]))
 check("load: over 8 KB", viz.load(saved("big.json", json.dumps({**GOOD, "summary": "x" * 9000}))),
       (None, [f"The file is {len(json.dumps({**GOOD, 'summary': 'x' * 9000}))} bytes; the most is 8192 (8 KB)."]))
 check("load: a list", viz.load(saved("list.json", "[1, 2]")), (None, ["The picture must be one JSON object, not a list or a single value."]))

@@ -24,15 +24,26 @@ ai_sloth start .
 | `desktop/` | `~/.local/share/claude-group/desktop/` |
 | `skill/` | `~/.claude/skills/start-shared-space-group/` |
 
+Needed on the machine first:
+
+| Tool | Why |
+|---|---|
+| Claude Code, logged in | The sessions themselves |
+| [herdr](https://github.com/herdrdev/herdr), its command `herdr-core` | Keeps the sessions' terminals alive; the window reads and types into them. Install it with herdr's own steps. ai_sloth looks for `~/.local/bin/herdr-core`; another place works when the `HC` environment variable names it (`export HC=/usr/local/bin/herdr-core`). If it is missing, ai_sloth says so and where it looked |
+| Node.js 22.12 or newer, with npm | The window (Electron 45 needs Node 22.12 or newer) |
+| python3 with venv | The talk app and the window's bridge |
+| git, jq, gpg, uuidgen, bc, rsync, column | The session engine's scripts. On Ubuntu: `sudo apt install git jq gpg uuid-runtime bc rsync bsdextrautils python3-venv` |
+
 Then:
 
 ```
 cd ~/.local/share/claude-group/desktop && npm install
-ln -s ~/.local/share/claude-group/desktop/ai_sloth ~/.local/bin/ai_sloth
+npx install-electron --no          # npm install does not download Electron itself
+mkdir -p ~/.local/bin && ln -s ~/.local/share/claude-group/desktop/ai_sloth ~/.local/bin/ai_sloth
 python3 -m venv ~/.local/share/claude-group/venv && ~/.local/share/claude-group/venv/bin/pip install textual rich
 ```
 
-Needed on the machine: Claude Code (logged in), herdr, gpg, jq, git and python3.
+On a new machine, `~/.local/bin` joins the path only at the next login: open a new terminal before typing `ai_sloth`.
 
 ## Everyday commands
 
