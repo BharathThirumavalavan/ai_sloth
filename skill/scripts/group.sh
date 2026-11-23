@@ -55,6 +55,10 @@ APPS="${CLAUDE_GROUP_APPS:-}"  # the applications folder: apps/ in the settings 
 cmd="${1:-}"; shift || true
 [ -z "$cmd" ] || [ "$cmd" = check-report ] || { issue="${1:-}"; [ -n "$issue" ] || die "issue required, for example pla-1983"; shift; }
 G="$ROOT/${issue:-none}"
+# Every session runs Claude Code: checked before a group folder is made, so a machine without it is told in words and
+# left with nothing, instead of herdr's error after the folder is there.
+case "$cmd" in start|team|solo|restart) command -v claude >/dev/null \
+  || die "Claude Code (the claude program) is not installed here, and every session runs it. Install it from https://claude.com/claude-code, log in once by running claude, then start again. Nothing was started." ;; esac
 cfg() { jq -r ".$1" "$G/group.json"; }
 # A task started with ai_sloth: the user's yes is an approval card in its window, never a typed word (cards.py).
 sloth() { [ "$(jq -r '.front // empty' "$G/group.json" 2>/dev/null)" = ai_sloth ]; }

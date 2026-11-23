@@ -45,6 +45,8 @@ case "$1 ${2:-}" in
 esac
 EOF
 chmod +x "$T/bin/hc" "$T/bin/app"
+# Stand-in for Claude Code: the engine looks for it before starting anything, and the stand-in herdr never runs it.
+mkdir -p "$T/path"; printf '#!/bin/sh\nexit 0\n' >"$T/path/claude"; chmod +x "$T/path/claude"; export PATH="$T/path:$PATH"
 export HC="$T/bin/hc" HERDR_APP="$T/bin/app" HC_STATE="$T/hc" SHARED_SPACE_ROOT="$T/spaces"
 export CLAUDE_GROUP_APPS="$T/apps" CLAUDE_GROUP_APP=demo CLAUDE_GROUP_NO_LINEAR=1  # never reach the real Linear
 export CLAUDE_PROJECTS="$T/projects"  # session histories: none yet, so every session starts new
@@ -369,6 +371,8 @@ check "ai_sloth ls and status show each session and the folder" 'l="$("$SL" ls)"
 check "ai_sloth stop (no id: the task of this folder) stops its three sessions and only those" '! ls "$T/hc" | grep -q "^sloth-pla-2154-fix-" && [ -f "$T/hc/sloth-pla-9-builder" ] && l="$("$SL" ls)" && grep -q "^pla-2154-fix  *stopped  *stopped  *stopped" <<<"$l"'
 "$SL" start "$WS" >"$T/sl7.log"
 check "ai_sloth start on a stopped task resumes its sessions with their own session ids" 'grep -q "resumed pla-2154-fix" "$T/sl7.log" && for r in coordinator builder tester; do grep -q "$(jq -r ".sessions.$r" "$SG/group.json")" "$T/hc.args.sloth-pla-2154-fix-$r" || exit 1; done'
+NO_CLAUDE="$(tr : '\n' <<<"$PATH" | while read -r d; do [ -x "$d/claude" ] || echo "$d"; done | paste -sd:)"
+check "a machine without Claude Code is told so in one plain line, and no task is left behind" 'mkdir -p "$T/work/no-claude" && ! PATH="$NO_CLAUDE" "$SL" start no-claude "$T/work/no-claude" --medium 2>"$T/nc.log" && [ "$(wc -l <"$T/nc.log")" = 1 ] && grep -q "Claude Code (the claude program) is not installed here.*https://claude.com/claude-code, log in once" "$T/nc.log" && [ ! -e "$T/spaces/sloth-no-claude" ] && ! ls "$T/hc" | grep -q "^sloth-no-claude"'
 # Approval cards (ai_sloth tasks only): the user's yes is a card answered in the window, and a guard refuses what
 # no approved card covers. `answer` writes what the window writes on the user's click.
 SI=sloth-pla-2154-fix; G9="$T/spaces/sloth-pla-9"; rm -f "$T/check.out" "$T/check.sleep"
