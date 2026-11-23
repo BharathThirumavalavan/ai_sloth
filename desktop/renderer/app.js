@@ -317,7 +317,7 @@ function paintState() {
 }
 
 // ---- the side bar: changes and the team ------------------------------------------------------------------------
-// The changes arrive as the rows of the tree (talk.py tree_rows): a repository, its folders, its files.
+// The changes arrive as the rows of the tree (group_read.py tree_rows): a repository, its folders, its files.
 function paintChanges() {
   const rows = S.team.changes;
   const files = (rows || []).filter((r) => r[0] === 'file');

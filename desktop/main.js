@@ -14,7 +14,7 @@ const RENDERER = path.join(__dirname, 'renderer');
 const FONTS = path.join(__dirname, 'node_modules/@fontsource/jetbrains-mono/files');
 const VENV = path.join(HOME, '.local/share/claude-group/venv/bin/python');
 const PYTHON = process.env.CLAUDE_GROUP_PYTHON || (fs.existsSync(VENV) ? VENV : 'python3');
-const COMMANDS = new Set(['state', 'team', 'peek', 'diff', 'send', 'answer', 'card_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'term_mark', 'files_list', 'files_read', 'doc_read']);
+const COMMANDS = new Set(['state', 'team', 'peek', 'diff', 'send', 'answer', 'card_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'files_list', 'files_read', 'doc_read']);
 const ICON = path.join(__dirname, 'icon.png');
 // Kinds of file that open in a viewer. Anything else a note links to is shown in its folder, never run.
 const OPENABLE = /\.(md|txt|log|json|jsonl|csv|diff|patch|html?|pdf|png|jpe?g|gif|webp|bmp|mp4|m4v|mov|webm|mkv|avi|ogv)$/i;
