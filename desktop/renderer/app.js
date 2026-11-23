@@ -37,7 +37,7 @@ const S = {
   info: null, st: null, team: null,
   view: 'chat', role: null, smith: false, diff: null, peek: null,  // what the main area shows; set only by go()
   rows: [],                                                         // the chat as painted: {key, el, head, it}
-  mode: { vibe: false, agreed_at: null, always: [] }, autoTried: {},
+  mode: { vibe: false, level: 'hands', agreed_at: null, always: [] }, autoTried: {},
   planOpen: null, planRowOpen: {}, stepShown: null, planKey: null, planSince: 0, promptId: null, promptSince: 0,
   announced: null, linksOpen: false, stick: true, statusKind: '', secretAsk: null, since: {},
   cardKey: null, cardSince: 0, cardMode: null,  // the approval card pinned above the input, and which step of answering it shows
@@ -755,9 +755,9 @@ function wire() {
   // the input growing, a picture loading or a note arriving changes the chat's height: stay at the newest line
   const pin = new ResizeObserver(() => S.stick && S.view === 'chat' && toBottom());
   for (const el of ['#chat', '#items', '#pending', '#working']) pin.observe($(el));
-  $('#foot').addEventListener('click', (e) => { if (!e.target.closest('[data-href], #mode-chip, #settings-open') && !$('#foot').classList.contains('no-links')) toggleLinks(); });
+  $('#foot').addEventListener('click', (e) => { if (!e.target.closest('[data-href], #mode-chip, #settings-open-foot') && !$('#foot').classList.contains('no-links')) toggleLinks(); });
   $('#mode-chip').addEventListener('click', () => toggleMode(true));
-  $('#settings-open').addEventListener('click', (e) => { e.stopPropagation(); Settings.open(); });
+  for (const b of [$('#settings-open'), $('#settings-open-foot')]) b.addEventListener('click', (e) => { e.stopPropagation(); Settings.open(); });  // under Tasks in the side bar; in the footer while the side bar is hidden
   $('#mode').addEventListener('click', (e) => { if (e.target === $('#mode')) toggleMode(false); });
   $('#help').addEventListener('click', () => toggleHelp(false));
   $('#viewer').addEventListener('click', () => { $('#viewer').hidden = true; });

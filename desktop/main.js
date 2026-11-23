@@ -275,19 +275,28 @@ function handlers() {
     if (ctx.vibe && (ctx.vibe.folder !== ctx.folder || ctx.vibe.boot !== bootOf(ctx))) ctx.vibe = null;
     return ctx.vibe;
   };
-  const modeOf = (ctx) => { const v = vibeOf(ctx); return { vibe: !!v, agreed_at: v ? v.at : null, always: v ? [...v.always] : [] }; };
+  // The position for this run, chosen in the window after its warning: which kinds of card the window approves by
+  // itself from the start. Both wide positions start with what stays on this machine. Nothing is ever sent outside
+  // without a click of the user's own: in Vibe frenzy the first card of such a kind offers "Approve always"
+  // (card:always), and only then is that kind added for the rest of the run. In Moderate it is never offered.
+  const LEVEL_KINDS = { moderate: ['implement', 'commit'], vibe: ['implement', 'commit'] };
+  const LEVEL_SAID = { moderate: 'Moderate: work on a plan and commits are approved by the window. Anything sent outside still asks you.',
+    vibe: 'Vibe frenzy: work on a plan and commits are approved by the window. What is sent outside asks once per kind, with Approve always.' };
+  const modeOf = (ctx) => { const v = vibeOf(ctx); return { vibe: !!v, level: v ? v.level : 'hands', agreed_at: v ? v.at : null, always: v ? [...v.always] : [] }; };
   ipcMain.handle('mode:get', (e) => modeOf(ctxOf(e)));
-  ipcMain.handle('mode:set', (e, on, agreed) => {
+  ipcMain.handle('mode:set', (e, level, agreed) => {
     const ctx = ctxOf(e);
-    if (!on) { ctx.vibe = null; return { ok: true, status: 'Hands-on: every approval is yours again.', ...modeOf(ctx) }; }
-    if (agreed !== true) return { ok: false, status: 'Not switched: vibe mode starts only after you agree to the warning.', ...modeOf(ctx) };
-    ctx.vibe = { at: new Date().toISOString(), folder: ctx.folder, boot: bootOf(ctx), always: new Set() };
-    return { ok: true, status: 'Vibe mode is on for this run of the task. A card now offers Approve always.', ...modeOf(ctx) };
+    if (level === false || level === 'hands') { ctx.vibe = null; return { ok: true, status: 'Hands on: every approval is yours again.', ...modeOf(ctx) }; }
+    if (level === true) level = 'vibe';
+    if (!Object.hasOwn(LEVEL_KINDS, level)) return { ok: false, status: 'Not switched: there is no such position.', ...modeOf(ctx) };
+    if (agreed !== true) return { ok: false, status: 'Not switched: that position starts only after you accept what you take on.', ...modeOf(ctx) };
+    ctx.vibe = { at: new Date().toISOString(), folder: ctx.folder, boot: bootOf(ctx), level, always: new Set(LEVEL_KINDS[level]) };
+    return { ok: true, status: LEVEL_SAID[level], ...modeOf(ctx) };
   });
   // "Approve always" on the card on screen: this card is approved, and its kind is remembered for this run.
   ipcMain.handle('card:always', async (e, id, version, hash) => {
     const ctx = ctxOf(e), v = vibeOf(ctx);
-    if (!v) return { ok: false, status: 'Not approved always: that is offered only in vibe mode.' };
+    if (!v || v.level !== 'vibe') return { ok: false, status: 'Not approved always: that is offered only in Vibe frenzy.' };
     const r = await ctx.bridge.call('card_answer', { id, version, hash, choice: 'approve', vibe: { always: [...v.always], grant: true } });
     if (r.ok && r.kind) v.always.add(r.kind);
     return r;

@@ -1,13 +1,16 @@
 /* The settings pages (settings.js). Only the app's own colours and sizes (app.css :root): nothing here names a colour
    of its own, so a change to the app's look reaches these pages too. */
-#view-settings { flex-direction: row; min-height: 0; }
+/* Settings take the whole window under the title bar: their own page, with the way back at the top. */
+#view-settings { position: fixed; inset: var(--title-h) 0 0 0; z-index: 4; background: var(--bg); flex-direction: column; min-height: 0; }
+.st-top { display: flex; align-items: center; gap: 14px; height: 44px; flex-shrink: 0; padding: 0 16px; border-bottom: 1px solid var(--line); background: var(--side); }
+.st-top-title { color: var(--text); font-size: 14px; }
+.st-body { flex: 1; min-height: 0; display: flex; }
 #view-settings[hidden] { display: none; }
 .st-menu { width: 230px; flex-shrink: 0; box-sizing: border-box; background: var(--side); border-right: 1px solid var(--line); padding: 16px 12px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
 .st-menu .st-fld { padding: 0 6px 12px; }
 .st-link { display: block; width: 100%; padding: 6px 12px; border-radius: 6px; color: var(--body); min-height: 30px; }
 .st-link:hover { background: var(--band); color: var(--text); }
 .st-link.on { background: var(--band); color: var(--text); box-shadow: inset 3px 0 0 var(--accent); }
-.st-link.back { margin-top: auto; color: var(--dim2); }
 .st-menu-label { color: var(--dim); font-size: 12px; padding: 14px 12px 4px; }
 .st-main { flex: 1; min-width: 0; overflow-y: auto; padding: 24px 40px 40px; }
 .st-page { max-width: 760px; display: flex; flex-direction: column; gap: 14px; font-size: 13px; }
@@ -17,12 +20,13 @@
 .st-note { border: 1px solid var(--line); background: var(--ask); border-radius: 8px; padding: 8px 12px; color: var(--body); }
 .st-note b { color: var(--text); font-weight: 400; }
 .st-dim { color: var(--dim2); } .st-amber { color: var(--amber); }
-/* Your part: three positions side by side; the chosen one carries the accent, as the chosen row of a list does */
-.st-levels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--edge); border-radius: 8px; overflow: hidden; }
-.st-level { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border-left: 1px solid var(--line); text-align: left; font-size: 12px; line-height: 1.45; }
-.st-level:first-child { border-left: 0; } .st-level:hover { background: var(--ask); }
-.st-level.on { background: var(--ask); box-shadow: inset 0 -3px 0 var(--accent); }
-.st-level-name { font-size: 14px; color: var(--text); }
+/* Your part: one slider with three stops, their names under it, and one line for the stop chosen */
+.st-slider { display: flex; flex-direction: column; gap: 6px; max-width: 520px; }
+.st-slider input[type="range"] { width: 100%; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.st-slider.mix input[type="range"] { opacity: .45; }
+.st-stops { display: grid; grid-template-columns: 1fr 1fr 1fr; color: var(--dim2); font-size: 12px; }
+.st-stops > :nth-child(2) { text-align: center; } .st-stops > :last-child { text-align: right; }
+.st-stops .on { color: var(--text); }
 .st-list { border: 1px solid var(--edge); border-radius: 8px; overflow: hidden; }
 .st-row { display: flex; align-items: center; gap: 14px; width: 100%; box-sizing: border-box; min-height: 40px; padding: 4px 14px; border-top: 1px solid var(--line); color: var(--text); }
 .st-list > :first-child { border-top: 0; }
@@ -76,8 +80,16 @@ textarea.st-text { height: auto; padding: 6px 8px; line-height: 1.5; resize: ver
 .st-opt-words { flex: 1; display: flex; flex-direction: column; min-width: 0; font-size: 12px; line-height: 1.4; }
 .st-opt-words > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-opt-words > .st-facts { font-size: 13px; color: var(--text); }
+.st-import { min-height: 150px; font-size: 12px; }
+.st-file { display: inline-flex; align-items: center; cursor: pointer; }
 .st-agents { display: flex; flex-direction: column; }  /* asked for: one agent per line */
 .st-opt .st-btn { flex-shrink: 0; }
 #task-settings { align-self: flex-start; }
-#settings-open { color: var(--dim); border-radius: 4px; padding: 0 4px; }
+/* the way in: a row under Tasks at the foot of the side bar; in the footer only while the side bar is hidden */
+#settings-open { order: 99; position: sticky; bottom: -16px; z-index: 1; flex-shrink: 0; align-items: center; min-height: 32px; margin-top: 6px; border-top: 1px solid var(--line); border-radius: 0; background: var(--side); color: var(--body); }
 #settings-open:hover { color: var(--text); background: var(--band); }
+.group[data-group="tasks"] { bottom: 22px; }
+.group[data-group="tasks"].off ~ #settings-open { margin-top: auto; }
+#settings-open-foot { color: var(--dim); border-radius: 4px; padding: 0 4px; }
+#settings-open-foot:hover { color: var(--text); background: var(--band); }
+#app:not(.side-hidden) #settings-open-foot { display: none; }

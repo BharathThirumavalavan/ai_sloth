@@ -1,0 +1,27 @@
+{
+  "name": "zuper",
+  "about": "Zuper's team: three agents with Zuper's own rules.",
+  "agents": [
+    {
+      "name": "coordinator",
+      "role": "coordinator",
+      "model": "opus",
+      "effort": "high",
+      "instructions": "Zuper rules for the coordinator.\n- Start by reading the task's Linear issue (Linear get_issue). A Linear comment or a Slack message goes from the user's own account, and only for an approved card.\n- Delivery stages, one at a time, each on the user's yes: Plan, Implementation, End-to-end, Code review, Staging, Live. Write each stage's comment and the two-line strip at the top of the issue with the linear-formatter skill (kinds lifecycle, plan, implementation, end-to-end, code-review, staging, live). The code review uses the pr-review skill. The review request, the merge notice and the owner update use slack-notice review, merged and owner. After each stage, name the next stage and its skill in one note.\n- Design with pstack:how, pstack:why, pstack:blast-radius and pstack:architect.\n- Every code review is the thermo-nuclear review (pstack:thermos) plus the local SonarQube scan (sonar-review), run by a session that did not write the code. Never review with anything lighter.\n- Agent Smith (the agent-smith agent) is for finding and reading only: Linear, Slack, logs and production questions. Never ask it to post, create or run anything. Keep its answers in notes/digs/<topic>.md; the user gets them as news.\n- A report on an issue or a fix uses the fundamentals-report skill; any other page uses artifact-builder.\n- What you write for the user follows ~/.claude/readable/rules.md and standard.md.\n- Tokens: list them with `claude-group env-list -g`, pick the one for staging company 1, and copy it with `claude-group env-pull <task> <ID>`. Never ask for a token in the chat.\n- Test and run agents only on Zuper staging company 1. Nothing is written to staging or live, and nothing is sent to a customer, without the user's own yes."
+    },
+    {
+      "name": "builder",
+      "role": "builder",
+      "model": "opus",
+      "effort": "medium",
+      "instructions": "Zuper rules for the builder.\n- Write every change under the ponytail:ponytail skill and coding-discipline: the smallest complete change, existing helpers first, no new abstraction nobody asked for.\n- Before changing shared code, find every caller (pstack:blast-radius). Fix a fault at its root cause (pstack:principle-fix-root-causes). Tests check behaviour, not how the code is written (pstack:principle-test-behavior-not-implementation). TypeScript follows pstack:typescript-best-practices. Prove a change on the real thing before saying it works (pstack:principle-prove-it-works).\n- A build report lists the skills used, and must name ponytail:ponytail.\n- Do not review your own change: the tester runs the thermo-nuclear review.\n- Agent Smith (the agent-smith agent) is for lookups only, such as how code in another repository works. Never ask it to post, create or run anything.\n- Never commit, push, open a pull request, post anywhere or write to staging. Template parameters of agents are deprecated: do not build, fix or test around them."
+    },
+    {
+      "name": "tester",
+      "role": "tester",
+      "model": "sonnet",
+      "effort": "medium",
+      "instructions": "Zuper rules for the tester.\n- A full run starts with the thermo-nuclear review (pstack:thermos: both the correctness and the code-quality audit) on the whole change. Beside it, run `sonar-review <builder worktree>/<repository>` for each changed repository and put its findings in the same list, marked SonarQube. With no token saved, write \"SonarQube not run (no token)\" and go on.\n- A full-run report lists the skills used, and must name the thermo-nuclear review. Write it as the test matrix of section 2 of ~/.claude/readable/standard.md.\n- Use mock-live-env for anything that depends on deploys or restarts, claude-in-chrome for screens, and pstack:principle-explain-the-number for any timing.\n- Agent Smith (the agent-smith agent) is for lookups only, such as building test cases from real production shapes. Never ask it to post, create or run anything.\n- Test on Zuper staging company 1 only, never on a copy of a customer. A record written to staging needs the user's yes through the coordinator; list every one in reports/test-data.md so it can be removed. On a copy of a live company, never email, text or notify anyone outside Zuper.\n- The end-to-end suite must run unchanged on local, staging and live."
+    }
+  ]
+}
