@@ -86,6 +86,17 @@ team_of() {
   [ -n "$t" ] || { [[ $issue =~ ^([a-z]+)-[0-9]+$ ]] && t="${BASH_REMATCH[1]^^}"; }
   echo "$t"
 }
+# linear_issue <KEY>: the issue's {url, title} as Linear has them. When it cannot say, returns 1 with the reason on stderr.
+linear_issue() {
+  local key out
+  [ -z "${CLAUDE_GROUP_NO_LINEAR:-}" ] || { echo "Linear is switched off for this run" >&2; return 1; }
+  key="$(tr -cd 'A-Za-z0-9_' <<<"${LINEAR_API_KEY:-$(cat "$HOME/.config/linear/api-key" 2>/dev/null || true)}")"
+  [ -n "$key" ] || { echo "no Linear API key: set LINEAR_API_KEY or write it to ~/.config/linear/api-key" >&2; return 1; }
+  out="$(curl -s --max-time 10 --retry 2 https://api.linear.app/graphql -H "Authorization: $key" -H 'Content-Type: application/json' \
+    -d "$(jq -nc --arg i "$1" '{query:"query($i:String!){issue(id:$i){url title}}",variables:{i:$i}}')")" || { echo "the request to Linear failed" >&2; return 1; }
+  jq -ce '.data.issue | select(.url)' <<<"$out" 2>/dev/null \
+    || { echo "Linear gave no issue: $(jq -r '.errors[0].message // "no such issue"' <<<"$out" 2>/dev/null || echo "an answer that is not JSON")" >&2; return 1; }
+}
 app_conf() {
   local c; c="$(jq -r '.app_conf // empty' "$G/group.json" 2>/dev/null || true)"
   [ -n "$c" ] || c="${CLAUDE_GROUP_APP_CONF:-$APPS/$(cat "$APPS/default" 2>/dev/null || echo sense).conf}"
@@ -383,6 +394,9 @@ for a yes is refused; \`group.sh go\` and approve notes do not exist here.
 | push | "repo", "remote", "commit" (full id), "branch" (the branch on the remote) |
 | linear-comment | "issue" (its key), "issue_title", "body" (the comment, word for word), "account": "your own Linear account" |
 | slack-message | "channel" (its id), "channel_name" (or the person), "text" (word for word), "account": "your own Slack account", optional "thread_ts" |
+
+The card shows the issue's title as Linear has it (yours is replaced; a key Linear does not know is refused). A
+Slack channel's name cannot be looked up from here, so the card shows it as not checked, beside the channel's id.
 
 The ai_sloth commands, for reference:
 SECRETS
@@ -995,8 +1009,16 @@ $(awk '/^\| *What changes/{on=1} on && /^\|/{print} on && !/^\|/{on=0}' <<<"$tex
     text="$(jq -r '[.title, .why, (.what_will_happen // [])[], (.what_else_changes // [])[], (.after_approve_you_will_be_asked // [])[]] | map(select(type == "string")) | .[]' "$spec" 2>/dev/null)" \
       || die "card: $spec is not JSON"
     p=(); ASK_OK=1 readable "$text" 120
+    named=()
+    if [ "${#p[@]}" -eq 0 ] && [ "$(jq -r '.kind // empty' "$spec")" = linear-comment ]; then
+      # The title the user reads on the card is the one Linear has for that key, never the one the session wrote.
+      k="$(jq -r '.exact.issue // empty | tostring | ascii_upcase' "$spec")"
+      if li="$(linear_issue "$k" 2>&1)"; then named=(--title "$(jq -r .title <<<"$li")")
+      elif [[ $li == "Linear gave no issue"* ]]; then p+=("$k: $li. A card names an issue that is there.")
+      fi  # Linear cannot be asked from here: the card says the title is not checked
+    fi
     if [ "${#p[@]}" -eq 0 ]; then
-      c="$(python3 "$CARDS" new "$G" "$spec" "${rep[@]}")" || mapfile -t p < <(jq -r '.problems[]' <<<"$c")
+      c="$(python3 "$CARDS" new "$G" "$spec" "${rep[@]}" "${named[@]}")" || mapfile -t p < <(jq -r '.problems[]' <<<"$c")
     fi
     if [ "${#p[@]}" -gt 0 ]; then
       { echo "card refused; the user has not seen it. Fix every point below and run the same card command again:"; printf -- '- %s\n' "${p[@]}"; } >&2
@@ -1028,13 +1050,10 @@ $(awk '/^\| *What changes/{on=1} on && /^\|/{print} on && !/^\|/{on=0}' <<<"$tex
     [ -n "$k" ] && [ -z "${CLAUDE_GROUP_NO_LINEAR:-}" ] || exit 0
     jq -e --arg k "/$k/" '((.linear // "") | contains($k)) and (.task_title // "") != ""' "$G/group.json" >/dev/null && exit 0  # both known
     failed() { echo "$(now) $k: $1" >>"$G/linear-link.log"; die "linear-link: $k: $1"; }
-    key="$(tr -cd 'A-Za-z0-9_' <<<"${LINEAR_API_KEY:-$(cat "$HOME/.config/linear/api-key" 2>/dev/null || true)}")"
-    [ -n "$key" ] || failed "no Linear API key: set LINEAR_API_KEY or write it to ~/.config/linear/api-key"
-    out="$(curl -s --max-time 10 --retry 2 https://api.linear.app/graphql -H "Authorization: $key" -H 'Content-Type: application/json' \
-      -d "$(jq -nc --arg i "$k" '{query:"query($i:String!){issue(id:$i){url title}}",variables:{i:$i}}')")" || failed "the request to Linear failed"
-    url="$(jq -r '.data.issue.url // empty' <<<"$out" 2>/dev/null || true)"; [ -n "$url" ] || failed "Linear gave no issue: $(jq -r '.errors[0].message // "no such issue"' <<<"$out" 2>/dev/null || echo "an answer that is not JSON")"
+    out="$(linear_issue "$k" 2>&1)" || failed "$out"
+    url="$(jq -r .url <<<"$out")"
     # The title fills an empty task name only: the coordinator's own plain name (group.sh title) stays, and replaces it.
-    save --arg u "$url" --arg t "$(jq -r '.data.issue.title // empty' <<<"$out")" \
+    save --arg u "$url" --arg t "$(jq -r '.title // empty' <<<"$out")" \
       '.linear=$u | if (.task_title // "") == "" and $t != "" then .task_title=$t else . end'
     echo "$url" ;;
 

@@ -4,7 +4,8 @@
 A card names ONE exact action (start building a plan version, a commit, a push, a Linear comment, a Slack message).
 The user answers it in the ai_sloth window; the action then runs only for exactly what the card showed.
 
-  cards.py new <group> <spec.json> [--replaces c<n>]   validate, check against the real state, save; prints {id, version, hash}
+  cards.py new <group> <spec.json> [--replaces c<n>] [--title <the issue's title, as Linear has it>]
+                                                       validate, check against the real state, save; prints {id, version, hash}
   cards.py list <group>                                every card with where it stands (JSON)
   cards.py do <group> c<n>                             run an approved card's action once (commit, push, start building)
   cards.py gate <group> <issue> <group.sh path>        PreToolUse hook: the tool call on stdin is refused unless a card allows it
@@ -218,10 +219,15 @@ def mark_used(g, card, call=None):
         fh.write(json.dumps({"id": card["id"], "version": card["version"], "used_at": now(), **({"call": call} if call else {})}) + "\n")
 
 
-def new(g, spec, replaces=None):
+def new(g, spec, replaces=None, title=None):
+    """Issue a card. title: the Linear issue's title as Linear has it, when it could be looked up."""
     bad = problems(spec) or facts(spec, g)
     if bad:
         return {"problems": bad}
+    # The name a card shows beside the id the guard matches on: taken from Linear, or marked as the session's own word.
+    names = {"linear-comment": {"issue_title": "from Linear" if title else "not checked"}, "slack-message": {"channel_name": "not checked"}}.get(spec["kind"])
+    if title:
+        spec = {**spec, "exact": {**spec["exact"], "issue_title": title}}
     if SET.for_task(g)["permissions"].get(spec["kind"]) == "deny":
         return {"problems": [f"This task's permissions deny every {spec['kind']} card (the user's settings). It cannot be asked for here: tell the user in a note."]}
     all_cards = versions(g)
@@ -234,7 +240,7 @@ def new(g, spec, replaces=None):
         if open_same:
             return {"problems": [f"Card {open_same[0]['id']} ({spec['kind']}) still waits for the user. Change it with --replaces {open_same[0]['id']}, or wait for the answer."]}
         cid, version = f"c{max([int(k[1:]) for k in all_cards] or [0]) + 1}", 1
-    card = {**spec, "id": cid, "version": version, "hash": card_hash(spec["exact"]), "at": now()}
+    card = {**spec, "id": cid, "version": version, "hash": card_hash(spec["exact"]), "at": now(), **({"names": names} if names else {})}
     (g / "cards").mkdir(exist_ok=True)
     (g / "cards" / f"{cid}.v{version}.json").write_text(json.dumps(card, indent=1, ensure_ascii=False) + "\n")
     return {"id": cid, "version": version, "hash": card["hash"], "kind": spec["kind"], "title": spec["title"]}
@@ -755,7 +761,7 @@ def main(argv):
     cmd, g = argv[1], Path(argv[2])
     if cmd == "new":
         rest = argv[4:]
-        out = new(g, json.loads(Path(argv[3]).read_text()), rest[rest.index("--replaces") + 1] if "--replaces" in rest else None)
+        out = new(g, json.loads(Path(argv[3]).read_text()), *(rest[rest.index(o) + 1] if o in rest else None for o in ("--replaces", "--title")))
         print(json.dumps(out, ensure_ascii=False))
         return 1 if "problems" in out else 0
     if cmd == "plan-spec":
