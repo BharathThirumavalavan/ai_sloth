@@ -18,7 +18,7 @@ case "$c" in
   get) [ -f "$S/$1" ] || exit 1; jq -nc --arg c "$(cat "$S/$1")" --arg a "addr-$1" '{state:"live",cwd:$c,address:$a}' ;;
   send) printf '%s\t%s\n' "$1" "$2" >>"$S.sent" ;;
   kill|rm) rm -f "$S/$1" ;;
-  read) echo "screen of $1" ;;
+  read) cat "$S.screen.$1" 2>/dev/null || echo "screen of $1" ;;
   attach) echo "attached $1" ;;
   ls) for f in "$S"/*; do [ -f "$f" ] && jq -nc --arg n "$(basename "$f")" '{name:$n, state:"live", agent:(if ($n | IN($ENV.FAKE_SHELL_ONLY // "" | split(" ")[])) then "bash" else "claude-code" end), status:"done"}'; done | jq -s '{terminals: .}' ;;
   *) : ;;
@@ -299,6 +299,10 @@ printf '%s\n' '{"type":"user","message":{"content":"x"}}' "{\"type\":\"assistant
 jq -nc --arg t "$T/transcript.jsonl" '{transcript_path: $t, stop_hook_active: false}' | "$HERE/forward-reply.sh" tdemo tester
 jq -nc --arg t "$T/transcript.jsonl" '{transcript_path: $t, stop_hook_active: true}' | "$HERE/forward-reply.sh" tdemo tester
 check "3 the hook sends the reply, trimmed, to the coordinator only, once (not again inside its own stop)" '[ "$(wc -l <"$HC_STATE.sent")" = 1 ] && [ "$(cut -f1 "$HC_STATE.sent")" = tdemo-coordinator ] && grep -q "\[from the tester, end of its turn\] UP at localhost:$PT. long" "$HC_STATE.sent" && [ "$(cut -f2 "$HC_STATE.sent" | wc -c)" -lt 800 ]'
+printf ' Bash command\n   npm test\n Do you want to proceed?\n \xe2\x9d\xaf 1. Yes\n   2. No\n' >"$HC_STATE.screen.tdemo-coordinator"; : >"$HC_STATE.sent"
+jq -nc '{last_assistant_message: "Built point 2.", stop_hook_active: false}' | FORWARD_WAIT=0 FORWARD_TRIES=2 "$HERE/forward-reply.sh" tdemo builder; fs1="$(wc -l <"$HC_STATE.sent")"
+rm "$HC_STATE.screen.tdemo-coordinator"; jq -nc '{last_assistant_message: "Tested point 2.", stop_hook_active: false}' | "$HERE/forward-reply.sh" tdemo tester
+check "3 while a question waits in the coordinator's terminal nothing is typed into it: the reply is kept, and goes first once the question is gone" '[ "$fs1" = 0 ] && [ "$(cut -f2 "$HC_STATE.sent" | paste -sd"|")" = "[from the builder, end of its turn] Built point 2.|[from the tester, end of its turn] Tested point 2." ] && [ ! -e "$T/spaces/tdemo/notes/forwards-held.txt" ]'
 NU=$'**Reminder emails: the test copy is ready**\n**What happened:**\n- The api is up at http://127.0.0.1:PORT for testing.\n**Nothing needed**'
 check "4 a note that says a service is up must name its address; an address that answers passes" 'says "$GS" note tdemo tester info "${NU/ at http:\/\/127.0.0.1:PORT/}" | grep -q "names no address" && [ "$("$GS" note tdemo tester info "${NU/PORT/$PB}")" = ok ]'
 check "4 a claimed address that does not answer is refused" 'says "$GS" note tdemo tester info "${NU/PORT/$((PB + 1))}" | grep -q "does not answer"'
