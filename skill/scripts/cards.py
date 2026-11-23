@@ -405,13 +405,48 @@ def gh_acts(args):
     return method not in (None, "GET") or (fields and method != "GET")  # gh sends POST by itself when fields are given
 
 
-# A request to Agent Smith that orders an action: the verb opens a sentence or follows a request word, and an object
-# follows it ("Post a comment on the issue", "please update the status"). The same word as a name is not an order
-# ("the run start times", "the update log line"), nor is a ban ("Post nothing", "do not create anything"): questions
-# about runs and updates were refused by the bare word list (measured 19 Nov: 4 of 6 read-only questions).
-POSTING = re.compile(r"(?:^|[.!?;:\n]\s*|\b(?:please|kindly|can you|could you|would you|will you|go ahead and|then|and)\s+)"
-                     r"(?:post|comment|send|create|update|delete|merge|run|reply|publish|write|start|trigger|edit|change|close|assign)"
-                     r"\s+(?:a|an|the|this|that|these|those|it|them|its|my|our|your|me|us|on|to|in)\b", re.I)
+# A request to Agent Smith passes only when every part of it asks to find, read or explain. Each sentence is cut at
+# "and", "or", "but", "then" and commas, and each part is one of: a ban ("Post nothing", "do not create anything"), a
+# reading request (it opens with a reading verb, after "please" or "can you"), a question (a question word opens it),
+# or a statement (it opens with "the", "it", "we", a name ...). Anything else that has the shape of an order is
+# refused: an action verb in front, any other verb after a request word ("please", "I need you to"), or any unknown
+# word followed by an object ("Move PLA-12", "Tell the #dev channel"). The same word as a name is not an order ("the
+# run start times", "the update log line"): questions about runs and updates were refused by a bare word list
+# (measured 19 Nov: 4 of 6 read-only questions). Pasted text in quotes or fences is not judged.
+READING = set("find read explain check look show list search get fetch summarize summarise describe compare trace locate identify confirm verify see "
+              "count quote dig investigate analyze analyse review inspect determine figure answer".split())
+ACTING = set("post comment send create update delete remove merge run rerun reply publish write start stop restart trigger edit change close reopen open "
+             "assign unassign move add set mark tag label file submit approve reject deploy release revert cancel archive rename notify message ping email "
+             "invite schedule execute launch kill fix apply push commit resolve link attach upload save react pin escalate make put raise bump enable "
+             "disable turn switch share tell give".split())
+QUESTION = set("what where why how which who whose whom when is are was were does did has have had can could would will should".split())
+STATEMENT = set("the a an this that these those it its there here we they he she my our their his her i if when since because after before for in on at "
+                "with from to as by about of only all any each every some no not both context note background so once while during between within "
+                "without per via using".split())
+OBJECT = set("a an the this that these those it them its my our your me us on to in into for with from up off out all any each every some one new".split())
+REQUEST = re.compile(r"^\W*(?:(?:please|kindly|just|now|also|next|first|finally)\b|(?:can|could|would|will) you\b|go ahead and\b|i (?:need|want|would like|'d like) you to\b"
+                     r"|you (?:should|must|need to|can|may)\b|(?:make|be) sure (?:to|you)\b|try to\b)\W*", re.I)
+
+
+def orders(message):
+    """The part of a request to Agent Smith that reads as an order to act; None when every part only asks to find, read or explain."""
+    text = re.sub(r"```.*?```|`[^`\n]*`|\"[^\"\n]*\"|“[^”\n]*”|^(?:>| {4}|\t).*$", " ", str(message), flags=re.S | re.M)
+    for sentence in re.split(r"(?<=[.!?;:])\s+|\n+", text):
+        for n, part in enumerate(re.split(r",|\b(?:and|or|but|then)\b", sentence, flags=re.I)):
+            asked = bool(REQUEST.match(part))
+            while REQUEST.match(part):
+                part = REQUEST.sub("", part, count=1)
+            words = [w.rstrip(".") for w in re.findall(r"[#@]?[\w'’/.-]+", part)]
+            first, second = (words + ["", ""])[0].lower(), (words + ["", ""])[1]
+            if not first or not first[0].isalpha() or second.lower() in ("nothing", "no", "none") or first in ("don't", "dont", "never", "no", "without") \
+                    or (first == "do" and (second.lower() == "not" or sentence.rstrip().endswith("?"))):
+                continue  # nothing, a number or a path, a ban, a question
+            if first in READING or (first in ("tell", "give") and second.lower() in ("me", "us")) or first in QUESTION or (first in STATEMENT and not asked):
+                continue
+            object_next = second.lower() in OBJECT or re.fullmatch(r"[A-Za-z]+-\d+|[#@]\w+", second)
+            if asked or object_next or (first in ACTING and (not second or (n == 0 and not second[0].isdigit()))):
+                return part.strip()
+    return None
 
 
 # An environment file under any usual name, as a path in a command or a tool's input: .env, .env.local, prod.env,
@@ -677,8 +712,10 @@ def refuse(g, issue, group_sh, tool, ti, cwd):
     if tool in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
         return kept(Path(cwd, str(ti.get("file_path") or ti.get("notebook_path") or "")), g)
     if tool.endswith("__ask_agent_smith"):
-        return ("Agent Smith is for finding and reading here. This request reads as asking it to change or post something, which only a card the user approved may do. "
-                "Ask it only to find, read or explain.") if POSTING.search(str(ti.get("message", ""))) else None
+        order = orders(ti.get("message", ""))
+        return (f"Agent Smith is for finding and reading here. This part of the request reads as asking it to change or post something: \"{order}\". "
+                "Only a card the user approved may do that. Ask it only to find, read or explain: open each sentence with a question word or a reading "
+                "verb (find, read, explain, check, list, show, compare), and put pasted text (an error, a log line) in quotes or a ``` fence.") if order else None
     if tool == "mcp__claude_ai_Linear__save_comment":
         if any(ti.get(k) for k in ("id", "parentId", "projectId", "initiativeId", "documentId", "milestoneId", "statusUpdateId")):
             return "Only a new comment on an issue has an approval card. Editing a comment, a reply in a thread, or a comment elsewhere cannot be posted from this session."
