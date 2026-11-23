@@ -8,6 +8,7 @@ The user answers it in the ai_sloth window; the action then runs only for exactl
   cards.py list <group>                                every card with where it stands (JSON)
   cards.py do <group> c<n>                             run an approved card's action once (commit, push, start building)
   cards.py gate <group> <issue> <group.sh path>        PreToolUse hook: the tool call on stdin is refused unless a card allows it
+  cards.py release <group>                             PostToolUseFailure hook: a post that failed gives its approval back
 
 Files in the group folder (never edited by a session; the hook refuses writes to them):
   cards/<id>.v<version>.json   the card as issued; a change is a new version
@@ -194,7 +195,9 @@ def versions(g):
 def listing(g):
     """Every card version with where it stands: waiting, approved, used, change, rejected, replaced or invalid."""
     answers = {(a.get("id"), a.get("version")): a for a in rows(g / "card-answers.jsonl")}
-    used = {(u.get("id"), u.get("version")) for u in rows(g / "card-used.jsonl")}
+    used = set()
+    for u in rows(g / "card-used.jsonl"):  # a post that failed gives its approval back (release)
+        (used.discard if u.get("released_at") else used.add)((u.get("id"), u.get("version")))
     out = []
     for cid, vs in versions(g).items():
         for card in vs:
@@ -210,14 +213,9 @@ def listing(g):
     return out
 
 
-def approved(g, kind=None):
-    """Cards the user approved that have not been acted on yet: only the newest version of a card counts."""
-    return [c for c in listing(g) if c["state"] == "approved" and c["newest"] and (kind is None or c.get("kind") == kind)]
-
-
-def mark_used(g, card):
+def mark_used(g, card, call=None):
     with open(g / "card-used.jsonl", "a") as fh:
-        fh.write(json.dumps({"id": card["id"], "version": card["version"], "used_at": now()}) + "\n")
+        fh.write(json.dumps({"id": card["id"], "version": card["version"], "used_at": now(), **({"call": call} if call else {})}) + "\n")
 
 
 def new(g, spec, replaces=None):
@@ -690,8 +688,8 @@ def shell_refusal(c, how, cwd, g):
     return None
 
 
-def refuse(g, issue, group_sh, tool, ti, cwd):
-    """Why this tool call may not run; None when it may. cwd is the folder the session is in."""
+def refuse(g, issue, group_sh, tool, ti, cwd, call=None):
+    """Why this tool call may not run; None when it may. cwd is the folder the session is in, call the id of this very call."""
     how = f"Ask with an approval card: {group_sh} card {issue} <spec.json>, wait for the user's Approve, then {group_sh} do {issue} c<n>."
     if tool in ("Read", "Grep", "Edit", "Write", "MultiEdit", "NotebookEdit"):
         named = [str(ti.get(k) or "") for k in ("file_path", "notebook_path", "path")]
@@ -716,23 +714,41 @@ def refuse(g, issue, group_sh, tool, ti, cwd):
         return (f"Agent Smith is for finding and reading here. This part of the request reads as asking it to change or post something: \"{order}\". "
                 "Only a card the user approved may do that. Ask it only to find, read or explain: open each sentence with a question word or a reading "
                 "verb (find, read, explain, check, list, show, compare), and put pasted text (an error, a log line) in quotes or a ``` fence.") if order else None
-    if tool == "mcp__claude_ai_Linear__save_comment":
-        if any(ti.get(k) for k in ("id", "parentId", "projectId", "initiativeId", "documentId", "milestoneId", "statusUpdateId")):
-            return "Only a new comment on an issue has an approval card. Editing a comment, a reply in a thread, or a comment elsewhere cannot be posted from this session."
-        match = next((c for c in approved(g, "linear-comment")
-                      if str(c["exact"]["issue"]).upper() == str(ti.get("issueId", "")).upper() and c["exact"]["body"] == ti.get("body")), None)
-        kind = "Linear comment"
-    elif tool.startswith("mcp__claude_ai_Slack__slack_s"):
-        match = next((c for c in approved(g, "slack-message")
-                      if c["exact"]["channel"] == ti.get("channel_id") and c["exact"]["text"] == ti.get("message")
-                      and (c["exact"].get("thread_ts") or None) == (ti.get("thread_ts") or None)), None)
-        kind = "Slack message"
-    else:
+    outside = re.fullmatch(r"mcp__claude_ai_(Linear|Slack)__(?:slack_)?(\w+)", tool)
+    if not outside or re.match(r"(?:get|list|read|search|extract|whoami)(?:_|$)", outside[2]):  # another tool, or one that only reads
         return None
+    if tool not in POSTS:  # every other Linear or Slack tool writes there, allowed beforehand or not: a file upload, an issue change, a scheduled message, a draft
+        return (f"This tool changes something in {outside[1]}, and only a new Linear comment and a Slack message sent now have an approval card. "
+                "It cannot be done from this session: tell the user in a note; they do it themselves.")
+    if tool == LINEAR_COMMENT and any(ti.get(k) for k in ("id", "parentId", "projectId", "initiativeId", "documentId", "milestoneId", "statusUpdateId")):
+        return "Only a new comment on an issue has an approval card. Editing a comment, a reply in a thread, or a comment elsewhere cannot be posted from this session."
+    match = post_card(g, tool, ti)
     if match is None:
-        return f"No approved card matches this {kind} word for word (same place, same text, not used before). {how}"
-    mark_used(g, match)
+        return f"No approved card matches this {POSTS[tool]} word for word (same place, same text, not used before). {how}"
+    mark_used(g, match, call)
     return None
+
+
+LINEAR_COMMENT, SLACK_MESSAGE = "mcp__claude_ai_Linear__save_comment", "mcp__claude_ai_Slack__slack_send_message"
+POSTS = {LINEAR_COMMENT: "Linear comment", SLACK_MESSAGE: "Slack message"}  # the two tool calls a card can approve
+
+
+def post_card(g, tool, ti):
+    """The approved card, not used yet, that a Linear comment or a Slack message call matches word for word; None when none does."""
+    fits = {LINEAR_COMMENT: lambda e: str(e["issue"]).upper() == str(ti.get("issueId", "")).upper() and e["body"] == ti.get("body"),
+            SLACK_MESSAGE: lambda e: e["channel"] == ti.get("channel_id") and e["text"] == ti.get("message")
+            and (e.get("thread_ts") or None) == (ti.get("thread_ts") or None)}[tool]
+    kind = "linear-comment" if tool == LINEAR_COMMENT else "slack-message"
+    return next((c for c in listing(g) if c["state"] == "approved" and c["newest"] and c.get("kind") == kind and fits(c["exact"])), None)
+
+
+def release(g, call):
+    """A post the guard let through has failed: its card is approved again, so the same post can be tried once more.
+    Only for the very call that used the approval: a call the guard refused gives nothing back."""
+    mine = [u for u in rows(g / "card-used.jsonl") if call and u.get("call") == call]
+    if mine and not any(u.get("released_at") for u in mine):
+        with open(g / "card-used.jsonl", "a") as fh:
+            fh.write(json.dumps({"id": mine[0]["id"], "version": mine[0]["version"], "released_at": now(), "call": call}) + "\n")
 
 
 def main(argv):
@@ -754,9 +770,13 @@ def main(argv):
         return 0 if ok else 1
     if cmd == "gate":
         payload = json.load(sys.stdin)
-        why = refuse(g, argv[3], argv[4], str(payload.get("tool_name", "")), payload.get("tool_input") or {}, str(payload.get("cwd") or os.getcwd()))
+        why = refuse(g, argv[3], argv[4], str(payload.get("tool_name", "")), payload.get("tool_input") or {}, str(payload.get("cwd") or os.getcwd()),
+                     payload.get("tool_use_id"))
         if why:
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": why}}))
+        return 0
+    if cmd == "release":
+        release(g, json.load(sys.stdin).get("tool_use_id"))
         return 0
     print(__doc__, file=sys.stderr)
     return 2
