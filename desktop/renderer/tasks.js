@@ -1,0 +1,107 @@
+'use strict';
+// The tasks of this app: the side bar's list and the Tasks box. Loaded after app.js, whose names it uses.
+
+// ---- tasks: the ones opened in this app (side bar), and all of them (the Tasks box) --------------------------
+// A task's state said as a session's: [mark, words, class]. An unknown one reads as idle.
+function taskState(t) {
+  const s = { running: 'working', asks: 'waiting', stopped: 'stopped' }[t.state] || 'idle';
+  return [...STATES[s], `s-${s}`];
+}
+
+async function refreshTasks() {
+  const r = await api.tasks.list();
+  S.tasks = r.tasks || [];
+  paintTasks();
+}
+
+function paintTasks() {
+  const listed = S.tasks.filter((t) => t.shown);
+  keyed($('#grp-tasks'), listed.map((t) => [t.issue, t.state, t.current]), () => listed.map((t) => {
+    const [mark, word, cls] = taskState(t);
+    return h('button', { class: `row task-row${t.current ? ' current' : ''}`, 'data-task': t.issue, title: [t.title, t.cwd].filter(Boolean).join('\n') || t.id },
+      h('span', { class: 'grow', text: t.id }), h('span', { class: `right ${cls}`, text: `${word} ${mark}` }));
+  }), true);
+  if (!$('#tasks').hidden) paintTasksBox();
+}
+
+const TASKS_A_PAGE = 6;
+function paintTasksBox() {
+  const pages = Math.max(1, Math.ceil(S.tasks.length / TASKS_A_PAGE));
+  S.taskPage = Math.min(S.taskPage, pages - 1);
+  const from = S.taskPage * TASKS_A_PAGE, onPage = S.tasks.slice(from, from + TASKS_A_PAGE);
+  $('#tasks-box').classList.toggle('paged', pages > 1);  // with pages the box keeps one size, also on a short last page
+  keyed($('#tasks-pages'), [S.taskPage, pages, S.tasks.length], () => (pages > 1 ? [
+    h('button', { 'data-page': '-1', 'aria-label': 'The page before', disabled: S.taskPage === 0, text: '‹' }),
+    `tasks ${from + 1} to ${from + onPage.length} of ${S.tasks.length}`,
+    h('button', { 'data-page': '1', 'aria-label': 'The next page', disabled: S.taskPage === pages - 1, text: '›' })] : []));
+  keyed($('#tasks-list'), [onPage, S.taskAsk], () => onPage.map((t) => {
+    const [mark, word, cls] = taskState(t), act = (name, text) => h('button', { 'data-act': name, text });
+    return h('div', { class: 'task-line', 'data-line': t.issue },
+      h('div', { class: 'task-what' }, h('b', { text: t.id }), h('span', { class: cls, text: `${mark} ${word}` }), t.current ? h('span', { class: 'label', text: 'open here' }) : null,
+        h('div', { class: 'label', text: [t.title, t.cwd].filter(Boolean).join(' · ') })),
+      S.taskAsk === t.issue
+        ? h('div', { class: 'task-acts ask' }, `Remove ${t.id}? Its notes, plan, attachments and saved secrets are deleted. The folder it works in is not touched.`, act('remove', 'yes'), act('keep', 'no'))
+        : h('div', { class: 'task-acts' }, !t.current && act('open', 'open'), act('logs', 'logs'), t.state === 'stopped' ? iconBtn('play', { 'data-act': 'resume' }, 'Resume this task') : iconBtn('stop', { 'data-act': 'stop' }, 'Stop this task. Everything is kept'),
+          !t.current && act(t.shown ? 'hide' : 'show', t.shown ? 'hide from side bar' : 'show in side bar'), !t.current && iconBtn('trash', { 'data-act': 'ask' }, 'Remove this task')));
+  }));
+}
+
+function toggleTasks(show) {
+  $('#tasks').hidden = !show;
+  if (!show) return msg.focus();
+  S.taskAsk = null;
+  $('#tasks-said').textContent = '';
+  paintTasksBox();
+  $('#task-pick').focus();
+  return refreshTasks();
+}
+
+const tasksSaid = (r) => { $('#tasks-said').className = r.ok ? 'ok' : 'bad'; $('#tasks-said').textContent = r.status || ''; };
+
+async function onTasksClick(e) {
+  const b = e.target.closest('button[data-act]'), issue = b?.closest('[data-line]')?.dataset.line, t = S.tasks.find((x) => x.issue === issue);
+  if (!t) return null;
+  const act = b.dataset.act;
+  if (act === 'ask' || act === 'keep') { S.taskAsk = act === 'ask' ? issue : null; return paintTasksBox(); }
+  if (act === 'open') return api.tasks.switch(issue);  // the window loads again on that task
+  if (act === 'logs') {  // the coordinator's own screen, here or after the window has changed to that task
+    if (t.current) { toggleTasks(false); return showPeek('coordinator'); }
+    try { localStorage.setItem('sloth-open-screen', issue); } catch { /* it opens on the chat instead */ }
+    return api.tasks.switch(issue);
+  }
+  if (act === 'hide' || act === 'show') await api.tasks.show(issue, act === 'show');
+  else {
+    S.taskAsk = null;
+    $('#tasks-said').className = '';
+    $('#tasks-said').textContent = `${t.id}: working on it…`;
+    tasksSaid(await api.tasks[act](issue));
+  }
+  return refreshTasks();
+}
+
+async function pickTaskFolder() {
+  const f = await api.tasks.pick();
+  if (f) { S.newFolder = f; $('#task-folder').textContent = f; $('#task-id').focus(); }
+}
+
+async function startTask(e) {
+  e.preventDefault();
+  if (!S.newFolder) return tasksSaid({ ok: false, status: 'Choose the folder the task works in first.' });
+  $('#tasks-said').className = '';
+  $('#tasks-said').textContent = 'Starting three sessions there… this takes a few seconds.';
+  const r = await api.tasks.new(S.newFolder, $('#task-id').value);
+  return r.ok ? null : tasksSaid(r);  // started: the window loads again on the new task
+}
+
+function wireTasks() {
+  addEventListener('focus', refreshTasks);
+  $('#grp-tasks').addEventListener('click', (e) => { const r = e.target.closest('[data-task]'); if (r && !r.classList.contains('current')) api.tasks.switch(r.dataset.task); });
+  $('#task-manage').addEventListener('click', () => toggleTasks(true));
+  $('#task-new').addEventListener('click', () => { toggleTasks(true); pickTaskFolder(); });
+  $('#task-pick').addEventListener('click', pickTaskFolder);
+  $('#task-form').addEventListener('submit', startTask);
+  $('#tasks-list').addEventListener('click', onTasksClick);
+  $('#tasks-close').addEventListener('click', () => toggleTasks(false));
+  $('#tasks-pages').addEventListener('click', (e) => { const b = e.target.closest('[data-page]'); if (b) { S.taskPage += Number(b.dataset.page); paintTasksBox(); } });
+  $('#tasks').addEventListener('mousedown', (e) => e.target === $('#tasks') && toggleTasks(false));
+}

@@ -1,0 +1,162 @@
+'use strict';
+// The steps of the task and its plan: the side bar's Steps, a step's own card, and the plan as one foldable row. Loaded after app.js, whose names it uses.
+
+function paintStages() {
+  const { stages, stage, plan } = S.st;
+  const cls = (i) => (i < stage ? 'done' : i === stage ? 'now' : 'later');
+  const mark = (i) => (i < stage ? '✓' : i === stage ? '●' : '○');
+  const where = (i) => (i > stage ? null : i === 1 ? 'Go to the plan in the chat' : i === 0 ? 'Go to the start of the chat' : `Go to where ${name_(i)} began in the chat`), name_ = (i) => stages[i].toLowerCase();
+  keyed($('#grp-steps'), [stages, stage, plan?.version], () => stages.map((name, i) => h(i <= stage ? 'button' : 'div', { class: `row step ${cls(i)}${i === stage ? ' current' : ''}`, 'data-step': i <= stage ? i : null, title: where(i) },
+    h('span', { class: 'mark', text: mark(i) }), h('span', { text: name }),
+    h('span', { class: 'right', text: i === stage ? 'now' : i === 1 && plan ? `v${plan.version}` : '' }))));
+  foldSum('steps', `${stage} of ${stages.length} done · ${stages[stage]} now`, true);
+  const chip = $('#step-chip');
+  chip.textContent = stages[stage].toUpperCase();
+  chip.setAttribute('aria-label', `Step now: ${stages[stage]}. Show all steps in the side bar`);
+}
+
+function light(el) {
+  el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  el.classList.remove('lit');
+  void el.offsetWidth;  // restarts the animation
+  el.classList.add('lit');
+}
+
+function showRow(row) {
+  S.stick = false;
+  light(row.el);
+}
+
+// A step that was reached: Plan goes to the plan's message in the chat, opened; the others go to the place in the chat
+// where that step began and show the step's own card (what was said during it).
+function onStepClick(e) {
+  const el = e.target.closest('[data-step]');
+  if (!el) return;
+  const i = Number(el.dataset.step), at = S.st.stage_at?.[i], chat = $('#chat');
+  back();
+  if (i === 1 && S.st.plan) {
+    const plan = S.rows.findLast((r) => r.planRow);
+    if (plan) { S.planRowOpen[plan.it.version] = true; paintPlanRow(plan); showRow(plan); }
+    return;
+  }
+  S.stepShown = i;
+  paintStep();
+  const row = at && S.rows.find((r) => r.it.at >= at);
+  if (row) showRow(row);
+  else { S.stick = false; chat.scrollTop = i === 0 ? 0 : chat.scrollHeight; }
+}
+
+// A step's card: the notes and the user's own lines from when the step began until the next one did. Each line goes
+// to its message. It is not kept: "close" takes it away.
+function paintStep() {
+  const i = S.stepShown, box = $('#step-notes'), at = S.st.stage_at || [];
+  if (i == null || i > S.st.stage) { S.stepShown = null; keyed(box, 'none', () => []); return; }
+  const from = i === 0 ? '' : at[i], to = at.slice(i + 1).find(Boolean);
+  const rows = from == null ? [] : S.rows.filter((r) => !r.planRow && r.it.at >= from && (!to || r.it.at < to));
+  const says = (it) => (it.type === 'you' ? `You: ${it.text || plural((it.files || []).length, 'file')}` : it.type === 'card' ? 'An approval card' : it.title);
+  keyed(box, [i, from, rows.map((r) => r.key)], () => [
+    h('div', { class: 'plan-line' }, h('div', { class: 'plan-head' }, h('span', { class: 'eyebrow', text: S.st.stages[i].toUpperCase() }),
+      from ? h('span', { class: 'agreed', text: `began ${hm(from)}` }) : null, h('span', { class: 'sep', text: '·' }),
+      h('span', { class: 'count', text: plural(rows.length, 'message') })),
+    h('button', { class: 'pin', 'aria-label': 'Close this step', title: 'Close this step', onclick: () => { S.stepShown = null; paintStep(); } }, Files.icon('close'))),
+    h('div', { class: 'plan-detail' }, rows.length ? rows.map((r) => h('button', { class: 'step-note', title: 'Go to this message', onclick: () => showRow(r) },
+      h('span', { class: 'when', text: hm(r.it.at) }), h('span', { class: 'said', text: says(r.it) })))
+      : h('div', { class: 'plan-hint', text: 'Nothing was said during this step yet.' }))]);
+}
+
+// ---- the plan: one foldable row, open by itself only while it waits for a yes ----------------------------------
+// The plan and the work are one list: each row of the plan is a piece of work, with how far it got. Folded it is one
+// line (the plan's version and state, a bar per row, the piece moving now); opened, the plan's lead and its table with
+// each row's step. No plan: nothing at all. A plan waiting for the user's Approve is amber; its card is in the chat.
+const STEP = { planned: ['next', 'step-planned'], building: ['building', 'step-building'], testing: ['testing', 'step-testing'], done: ['✓ done', 'step-done'] };
+const TRACK = ['planned', 'building', 'testing', 'done'];
+
+// The plan is a message in the chat, one for each version, at the time it was written. The current version is also
+// kept at the top of the chat (pinned) until the user unpins it; that choice is remembered for each task.
+const planPinned = () => !prefs.planUnpinned?.[S.st.issue];
+function pinPlan(on) {
+  prefs.planUnpinned = { ...prefs.planUnpinned, [S.st.issue]: !on };
+  savePrefs();
+  paintPlan();
+  paintItems();
+}
+// A pin drawn as a pin: outlined when off, filled when on. Its words are in the button's label and tooltip.
+function pinIcon() {
+  const s = h('span', { class: 'pin-icon', 'aria-hidden': 'true' });
+  s.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"><path d="M5.5 1.8h5l-.7 4.4 2.4 2.6H3.8l2.4-2.6z"/><path d="M8 8.8v5.4"/></svg>';
+  return s;
+}
+const pinButton = () => h('button', { class: `pin${planPinned() ? ' on' : ''}`, 'aria-label': planPinned() ? 'Unpin the plan' : 'Pin the plan', 'aria-pressed': String(planPinned()), onclick: () => pinPlan(!planPinned()),
+  title: planPinned() ? 'Unpin: the plan stays in the chat, not at the top' : 'Pin: keep the plan at the top of the chat' }, pinIcon());
+
+function paintPlan() {
+  const p = S.st.plan, box = $('#plan');
+  if (!p) { keyed(box, 'none', () => []); paintNow(); return; }
+  // a new version, or a yes: folded again; a plan waiting for a typed yes (not an ai_sloth card) opens so it is read first
+  const planKey = `${p.version} ${!!p.agreed}`;
+  if (S.planKey !== planKey) Object.assign(S, { planKey, planOpen: !p.agreed && !S.st.sloth, planSince: Date.now() });
+  if (!planPinned()) { keyed(box, 'unpinned', () => []); paintNow(); return; }
+  keyed(box, [p, S.st.sloth, S.planOpen], () => planParts(p, S.planOpen, () => { S.planOpen = !S.planOpen; paintPlan(); }, true));
+  paintNow();  // the bar was drawn again, or pinned or unpinned: what runs now moves with it
+}
+
+// A plan's message in the chat. An earlier version shows what was planned then, and that a later one replaced it.
+function paintPlanRow(r) {
+  const p = S.st.plans.find((v) => v.version === r.it.version);
+  if (!p) return;
+  const open = !!S.planRowOpen[p.version], current = p.version === S.st.plan?.version;
+  const toggle = () => { S.planRowOpen[p.version] = !open; paintPlanRow(r); };
+  keyed(r.el, [p, S.st.sloth, open, current, planPinned()], () => (current && planPinned() && !open
+    ? h('div', { class: 'plan-line' }, h('button', { class: 'plan-head plan-marker', 'aria-expanded': 'false', title: 'The plan is pinned at the top. Click to open it here too', onclick: toggle },
+      h('span', { class: 'rule' }), h('span', { class: 'eyebrow', text: `PLAN v${p.version}` }), h("span", { text: `written ${hm(r.it.at)} · pinned at the top` }), h('span', { class: 'rule' })), pinButton())
+    : planParts(p, open, toggle, current)));
+}
+
+// One plan as its line and, opened, its lead and table. `current`: the version in force (it can wait for a yes, it
+// shows how far each row got, and it can be pinned).
+function planParts(p, open, toggle, current) {
+  const live = current && p.agreed;
+  const n = p.rows.length, steps = p.rows.map((_, i) => (live && p.steps?.[i]) || { step: 'planned', latest: '' });
+  const done = steps.filter((x) => x.step === 'done').length;
+  const at = steps.findIndex((x) => x.step === 'building' || x.step === 'testing');
+  const now = at >= 0 ? at : steps.findIndex((x) => x.step !== 'done');
+  const track = (step, cls) => h('span', { class: `track ${cls}`, 'aria-hidden': 'true' },
+    TRACK.slice(1).map((t, k) => h('span', { class: step === 'done' || TRACK.indexOf(step) > k + 1 ? 'seg on' : TRACK.indexOf(step) === k + 1 ? 'seg at' : 'seg' })));
+  const labels = ['What changes', 'Why', 'What else it changes'], cols = Math.max(0, ...p.rows.map((r) => r.length));
+  const table = !n ? null : h('div', { class: 'table-scroll md' }, h('table', {},
+    h('thead', {}, h('tr', {}, h('th', { text: '#' }), labels.slice(0, cols).map((l) => h('th', { text: l })),
+      live ? [h('th', { text: 'Progress' }), h('th', { text: 'Step' }), h('th', { text: 'Latest' })] : null)),
+    h('tbody', {}, p.rows.map((cells, i) => {
+      const why = p.details[i + 1], st = steps[i];
+      const row = h('tr', { class: why ? 'plan-row' : '', title: why ? 'Click for why' : null, tabindex: why ? 0 : null, onclick: () => {
+        if (!why) return;
+        if (row.nextSibling?.classList?.contains('plan-why')) row.nextSibling.remove();
+        else row.after(h('tr', { class: 'plan-why' }, h('td', {}), h('td', { colspan: cells.length + (live ? 3 : 0), text: why })));
+      } }, h('td', { text: String(i + 1) }), cells.map((c) => h('td', { text: c })),
+      live ? [h('td', {}, track(st.step, 'row-track')), h('td', { class: STEP[st.step][1], text: STEP[st.step][0] }), h('td', { class: 'latest', text: st.latest })] : null);
+      return row;
+    }))));
+  const name = (i) => `${(p.rows[i][0] || '').replace(/\s+/g, ' ').slice(0, 60)} (${i + 1})`;
+  const head = h('button', { class: `plan-head${!current ? '' : p.agreed ? ' approved' : ' waits'}`, 'aria-expanded': String(!!open),
+    title: open ? 'Fold the plan' : 'Open the plan and every change', onclick: toggle },
+  h('span', { class: 'arrow', text: '▸' }), h('span', { class: 'eyebrow', text: `PLAN v${p.version}` }),
+  p.agreed ? h('span', { class: 'ok', text: `✓ agreed ${hm(p.agreed)}` })
+    : current ? h('span', { class: 'wait', text: S.st.sloth ? '⏳ waits for your Approve' : '⏳ waits for your yes' })
+      : h('span', { class: 'agreed', text: 'not approved' }),
+  h('span', { class: 'sep', text: '·' }),
+  live && n ? [track(null, 'bar'), h('span', { class: 'count', text: `${done} of ${n} done` })]
+    : h('span', { class: 'count', text: plural(n, 'change') }),
+  !open && live && now >= 0 ? [h('span', { class: 'sep', text: '·' }), h('span', { class: 'piece', text: name(now) }),
+    h('span', { class: STEP[steps[now].step][1], text: STEP[steps[now].step][0] }),
+    steps[now].latest ? h('span', { class: 'latest', text: `— ${steps[now].latest}` }) : null] : null,
+  current && !p.agreed && !open ? [h('span', { class: 'sep', text: '·' }), h('span', { class: 'latest', text: 'nothing is built until you approve' })] : null,
+  !current ? [h('span', { class: 'sep', text: '·' }), h('span', { class: 'latest', text: `replaced by version ${S.st.plan.version}` })] : null,
+  current ? h('span', { class: 'plan-now' }) : null);
+  if (live && n) head.querySelector('.bar').replaceChildren(...steps.map((x) => h('span', { class: `seg ${x.step}` })));
+  return [h('div', { class: 'plan-line' }, head, current ? pinButton() : null), open ? h('div', { class: 'plan-detail' }, h('div', { class: 'md' }, md(p.lead)),
+    n ? h('div', { class: 'plan-hint', text: 'Changes · click a row for why' }) : null, table) : null];
+}
+
+function wirePlan() {
+  $('#grp-steps').addEventListener('click', onStepClick);
+}
