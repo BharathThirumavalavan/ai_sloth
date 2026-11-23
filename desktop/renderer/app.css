@@ -56,8 +56,8 @@ button.add:hover { color: var(--text); background: var(--band); }
 /* One arrow for everything that opens and closes: › when closed, turned down when open. In the side bar a mark
    (an arrow, a tick, a letter) is 8px wide with 10px after it, so text starts at the same place in every part. */
 .arrow { display: inline-block; width: 8px; flex-shrink: 0; text-align: center; color: var(--dim2); transition: transform .15s var(--ease); }
-.arrow.open, [aria-expanded="true"] > .arrow, .pad-entry.open .pad-head .arrow { transform: rotate(90deg); }
-.plan-head .arrow, .pad-head .arrow { width: 12px; }
+.arrow.open, [aria-expanded="true"] > .arrow { transform: rotate(90deg); }
+.plan-head .arrow { width: 12px; }
 .fold .arrow::before { content: '›'; }
 .secret .mark { display: inline-flex; align-self: center; justify-content: center; width: 8px; flex-shrink: 0; color: var(--dim2); }  /* the drawing is 15px, centred on the 8px every mark has */
 .secret .mark svg { flex-shrink: 0; }
@@ -82,11 +82,9 @@ button.row:hover { background: #222327; }
 .file .letter { width: 8px; flex-shrink: 0; text-align: center; }
 .M { color: var(--amber); } .A { color: var(--green); } .D { color: var(--red); }
 .plus { color: var(--green); font-size: 12px; } .minus { color: var(--red); font-size: 12px; }
-.card-sub { padding: 0 8px 4px 26px; color: var(--dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .helper { padding: 3px 8px 3px 26px; color: var(--body); }
 .helper .tree { color: var(--faint); }
 .tag { color: var(--dim); font-size: 11px; }
-.arrow-s { color: var(--dim2); }
 .sl { min-height: 1.45em; }
 /* a session's state must read without the word: running is green, idle grey, asking amber, stopped red and dimmed */
 .s-working, .row .right.s-working { color: var(--green); } .s-idle, .row .right.s-idle { color: var(--dim2); }
@@ -107,9 +105,9 @@ button.row:hover { background: #222327; }
 .member-line .twist.none { visibility: hidden; }
 .member .card .tree { color: var(--faint); width: 10px; flex-shrink: 0; }
 /* with the terminal on, the page is the terminal: only the session line (its id, restart) stays above it */
-.term-live #peek-info .info-block:not(.session-block) { display: none; }
+.term-live #peek-info .info-block { display: none; }
 .member.state-stopped .card > span:first-child { color: var(--dim); }
-.member.state-stopped .card-sub, .member.state-stopped .member-kids { opacity: .55; }
+.member.state-stopped .member-kids { opacity: .55; }
 .member.state-working .card > span:first-child { color: #fff; }
 
 /* ---- header ---- */
@@ -145,20 +143,16 @@ button.now-line:hover { border-color: var(--edge); }
 .now-line .dot.s-working { animation: blink 1.4s ease-in-out infinite; }
 @keyframes blink { 50% { opacity: .25; } }
 #working { display: flex; gap: 10px; align-items: center; color: var(--dim); font-size: 13px; }
-#working[hidden] { display: none; }
 #working .dots { display: inline-flex; gap: 4px; width: 22px; }
 #working .dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--green); animation: dot 1.2s ease-in-out infinite; }
 #working .dots i:nth-child(2) { animation-delay: .15s; }
 #working .dots i:nth-child(3) { animation-delay: .3s; }
 @keyframes dot { 0%, 60%, 100% { opacity: .25; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
-.now-line .who { color: var(--text); }
 /* a team member's page: its own terminal takes the place of the read screen, the question card and the message box */
 #peek-term { flex: 1; min-height: 0; width: 100%; border: 0; border-top: 1px solid var(--line); background: var(--bg); }
-#peek-term[hidden] { display: none; }
 .term-live #peek-screen, .term-live #prompt-card, .term-live #peek-label { display: none; }
 .term-live .view-head .back { font-size: 0; }  /* beats .view-head .back's own size, or both labels show */
 .now-line .what { color: var(--body); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.now-line .doing { color: var(--dim2); }
 /* the steps are in the side bar; with it hidden, the step now is a chip beside the title, not a row of its own */
 #stages { display: none; }
 #step-chip { font-size: 11px; letter-spacing: .08em; color: var(--aqua); background: #173a40; border-radius: 999px; padding: 0 10px; min-height: 24px; white-space: nowrap; flex-shrink: 0; }
@@ -319,9 +313,6 @@ button.now-line:hover { border-color: var(--edge); }
 .answer-form { margin: 8px 0 4px 22px; max-width: 760px; background: var(--ask); border: 1px solid var(--edge); border-radius: 8px; padding: 10px 12px;
   display: flex; flex-direction: column; gap: 8px; }
 .eyebrow { color: var(--dim); font-size: 11px; letter-spacing: .08em; }
-.ask-line { padding-left: 22px; color: var(--body); font-size: 13px; }
-.ask-line b { color: var(--text); font-weight: 400; }
-.ask-line.dim { color: var(--dim); }
 .ask-choices { display: flex; flex-direction: column; gap: 2px; }
 .ask-choice { display: flex; gap: 10px; align-items: center; padding: 3px 8px; border-radius: 6px; cursor: pointer; min-height: 28px; }
 .ask-choice:hover { background: var(--band); }
@@ -471,8 +462,6 @@ button.now-line:hover { border-color: var(--edge); }
 #peek-session .label { color: var(--dim); }
 .info-block .tiny { border: 1px solid var(--edge); border-radius: 6px; padding: 0 8px; font-size: 12px; color: var(--body); height: 22px; }
 .info-block .tiny:hover { background: var(--band); color: var(--text); }
-.info-line.ask { color: var(--amber); }
-.session-block .info-line { align-items: center; flex-wrap: wrap; gap: 6px 8px; }
 .note-picture { max-width: 760px; cursor: zoom-in; border-radius: 8px; }
 #viewer-box:empty { display: none; }
 #viewer-box { width: min(92vw, 1500px); max-height: 92vh; overflow: auto; background: var(--bg); border-radius: 8px; padding: 16px 20px; box-shadow: 0 8px 40px #000c; }
@@ -488,15 +477,7 @@ button.now-line:hover { border-color: var(--edge); }
 #file-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #file-body > .empty { padding: 14px 24px; }
 #pad-body { flex: 1; overflow-y: auto; padding: 14px 24px; display: flex; flex-direction: column; gap: 10px; }
-.pad-entry { border: 1px solid var(--line); border-radius: 8px; }
-.pad-entry.open { border-color: var(--edge); }
-.pad-head { display: flex; gap: 10px; align-items: baseline; width: 100%; padding: 8px 12px; border-radius: 8px; }
-.pad-head:hover { background: #222327; }
-.pad-head .title { font-weight: 600; } .pad-head .right { margin-left: auto; color: var(--dim); font-size: 12px; white-space: nowrap; }
-.pad-text { display: none; padding: 0 12px 10px 34px; color: var(--body); flex-direction: column; gap: 4px; }
-.pad-entry.open .pad-text { display: flex; }
-.pad-actions { display: flex; gap: 10px; font-size: 12px; color: var(--dim); padding-top: 4px; }
-.pad-actions button:hover { color: var(--text); text-decoration: underline; }
+.pad-text { display: flex; padding: 0 12px 10px 34px; color: var(--body); flex-direction: column; gap: 4px; }
 
 /* the notepad's own page: a place to write or paste anything */
 #pad-box { margin: 14px 24px 0; display: flex; flex-direction: column; gap: 8px; }
@@ -508,7 +489,6 @@ button.now-line:hover { border-color: var(--edge); }
 .step { padding-left: 26px; }  /* steps sit under their title the way team members sit under theirs */
 
 /* the notepad page: one entry, its heading in the page's head line, its content filling the page */
-#pad-body .pad-entry { border: 0; background: none; padding: 0; }
 #pad-title { font-weight: 600; }
 .pad-row.current { background: var(--band); }
 
@@ -516,7 +496,7 @@ button.now-line:hover { border-color: var(--edge); }
 /* every page's head line is one height */
 .view-head, .fv-head { min-height: 44px; box-sizing: border-box; align-items: center; }
 /* small text buttons: one height, one text size, one corner */
-.tiny, #peek-session .tiny, .info-block .tiny, .fv-copy, #file-pin, #tasks-box button, .seg button, .pad-actions button, .pin { height: 24px; min-height: 24px; font-size: 12px; border-radius: 6px; }
+.tiny, #peek-session .tiny, .info-block .tiny, .fv-copy, #file-pin, #tasks-box button, .seg button, .pin { height: 24px; min-height: 24px; font-size: 12px; border-radius: 6px; }
 /* the two boxes over the window share their buttons' size */
 #secret-box .buttons button { min-height: 26px; height: 26px; padding: 0 12px; font-size: 12px; }
 /* the Changes group starts where every other group's rows start */
