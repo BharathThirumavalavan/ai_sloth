@@ -6,8 +6,8 @@ JSON lines.
   stdin   {"id": 1, "cmd": "state", "args": {...}}   one request per line
   stdout  {"id": 1, "result": {...}}                 one answer per line, in any order
 
-Read only, except `send` and `answer`: each runs only on the user's own action in the window, and does what talk.py's
-input line does (the same herdr call, the same rows in talk-sent.jsonl and plan-approvals.jsonl).
+Read only, except `send` and `answer`: each runs only on the user's own action in the window. What a line does is
+decided where the terminal talk app's input line is decided (group_read user_line).
 """
 import hashlib
 import json
@@ -29,16 +29,10 @@ import terms as TM  # noqa: E402  word meanings of an ai_sloth task: its own lis
 import group_read as R  # noqa: E402  how notes, plans, steps and diffs are read: shared with the terminal talk app
 from note_words import known_terms  # noqa: E402
 from talk_render import blocks  # noqa: E402  notes are one part per line; this keeps them apart in markdown
-# Not shared with the terminal talk app: `send` below follows talk.py's _submit line for line (that code sits inside its
-# screen class), and prompts are read by this file's own, stricter functions (numbered_of, menu_of).
 
 TERMS = known_terms()
 TERM_LIST = sorted(TERMS, key=len, reverse=True)  # decorate() numbers its term links in this order
 SENDING = threading.Lock()  # one message at a time: each gets its own number
-
-
-def approval(g, version):
-    return next((a for a in reversed(R.jsonl(g / "plan-approvals.jsonl")) if a.get("version") == version), None)
 
 
 def plan_versions(g, current):
@@ -130,7 +124,7 @@ def state(issue, g, since=None):
     j = R.load(g / "group.json", {})
     task = j.get("task_title")
     plan = R.read_plan(g / "plan.md")
-    agreed = approval(g, plan["version"]) if plan else None
+    agreed = R.approval(g, plan["version"]) if plan else None
     notes, sent = R.jsonl(g / "inbox.jsonl"), R.jsonl(g / "talk-sent.jsonl")
     asks = [n for n in notes if R.KINDS.get(n.get("kind"), ("", ""))[1]]
     items, last_line = [], None
@@ -173,7 +167,7 @@ def state(issue, g, since=None):
                      "answer": note.get("answer") or {"type": "text", "choices": []}}  # how the window lets the user answer it
     def plan_view(p):  # an earlier version shows what was planned then; how far the work got belongs to the current one
         lead, rows, details = R.plan_parts(p["body"])
-        yes = agreed if p is plan else approval(g, p["version"])
+        yes = agreed if p is plan else R.approval(g, p["version"])
         return {"version": p["version"], "at": p["written"], "lead": blocks(decorate(lead, {t: m for t, m in TM.dictionary(g).items() if TM.W.used(t, lead) >= 0} if sloth else {})),
                 "rows": rows, "details": details, "agreed": yes and yes.get("at"), "steps": point_steps(g, len(rows), bool(yes)) if p is plan else []}
     plans = [plan_view(p) for p in versions]
@@ -423,50 +417,36 @@ def attached(files):
     return f"\n[attached by the user, open each with the Read tool: {'; '.join(parts)}]" if parts else ""
 
 
-def record(g, name, row):
-    with open(g / name, "a") as fh:
-        fh.write(json.dumps(row) + "\n")
-
-
 def send(issue, g, line, files=None, role=None, smith=False, plan_version=None):
-    """talk.py _submit: a line to a team member's session, a yes to the plan the user is looking at, or a message
-    to the coordinator. Returns {"ok", "status"}; nothing is recorded unless herdr took the line."""
-    line, extra = line.strip(), attached(files)
-    row = {"at": R.now(), "text": line, **({"files": files} if files else {})}
-    to = role or "coordinator"
+    """A line to a team member's session, a yes to the plan the user is looking at, or a message to the coordinator
+    (group_read user_line decides which, as for the terminal talk app). Returns {"ok", "status"}; nothing is recorded
+    unless herdr took the line."""
+    line, to = line.strip(), role or "coordinator"
     sloth = is_sloth(R.load(g / "group.json", {}))
     with SENDING:
         if sloth and not role and R.is_approval(line):  # a typed yes approves nothing in an ai_sloth task
             waiting = [c for c in C.listing(g) if c["state"] == "waiting" and c["newest"]]
             if waiting:
                 return {"ok": False, "status": f"Not sent: a typed yes approves nothing here. Use Approve on the card ({waiting[0]['title']})."}
-        # a line is pasted and entered: at a question of the session's own it would confirm whatever is highlighted
-        if R.at_prompt(R.hc("read", f"{issue}-{to}") or ""):
+        act = R.user_line(g, line, role=role, smith=smith, asking=R.at_prompt(R.hc("read", f"{issue}-{to}") or ""),
+                          shown=plan_version, waits=None if sloth else "disk", extra=attached(files), files=files)
+        if act.get("refused") == "asking":
             return {"ok": False, "status": f"Not sent: the {to} waits at a question of its own. Answer that first"
                     + (" with a button above." if role else ": click the amber line at the top.")}
+        if act.get("refused") == "plan not shown":
+            return {"ok": False, "status": "Not sent as a yes: the plan is not on your screen. Press Esc for the chat, read the plan, then type yes."}
+        if act.get("refused"):
+            return {"ok": False, "status": f"The plan just changed to version {act['version']}. Read it, then type yes again."}
+        ok = R.hc_ok("send", f"{issue}-{to}", act["text"])
+        if ok:
+            for name, row in act["rows"]:
+                R.record(g, name, row)
         if role:
-            text = f"[from the user] ask Agent Smith: {line}" if smith else f"[from the user] {line}"
-            ok = R.hc_ok("send", f"{issue}-{role}", text + extra)
             return {"ok": ok, "status": (f"Sent to the {role}" + (" for Agent Smith." if smith else ".")) if ok else
                     f"Not sent: the {role} is not running, or its session could not be reached."}
-        p = R.read_plan(g / "plan.md")
-        n = len(R.jsonl(g / "talk-sent.jsonl")) + 1  # the coordinator answers message n with a note marked re:n
-        if not sloth and p and not approval(g, p["version"]) and R.is_approval(line):
-            if plan_version is None:  # the window was not showing the plan: a yes there is not a yes to the plan
-                return {"ok": False, "status": "Not sent as a yes: the plan is not on your screen. Press Esc for the chat, read the plan, then type yes."}
-            if plan_version != p["version"]:  # changed under the user's eyes: never approve unseen text
-                return {"ok": False, "status": f"The plan just changed to version {p['version']}. Read it, then type yes again."}
-            msg = f"[from the user, message {n}] yes — approves plan version {p['version']}"
-            if line.lower().strip(" .!") not in ("yes", "go"):
-                msg += f' (their words: "{line}")'
-            if not R.hc_ok("send", f"{issue}-coordinator", msg + extra):
-                return {"ok": False, "status": "Not sent: the coordinator is not running, or its session could not be reached. The plan is not agreed."}
-            record(g, "plan-approvals.jsonl", {"version": p["version"], "at": R.now(), "text": line})
-            record(g, "talk-sent.jsonl", row)
-            return {"ok": True, "status": f"Plan version {p['version']} agreed and sent to the coordinator."}
-        ok = R.hc_ok("send", f"{issue}-coordinator", f"[from the user, message {n}] {line}" + extra)
-        if ok:
-            record(g, "talk-sent.jsonl", row)
+        if act["agreed"] is not None:
+            return {"ok": ok, "status": f"Plan version {act['agreed']} agreed and sent to the coordinator." if ok else
+                    "Not sent: the coordinator is not running, or its session could not be reached. The plan is not agreed."}
         return {"ok": ok, "status": "Sent to the coordinator." if ok else
                 "Not sent: the coordinator is not running, or its session could not be reached."}
 
@@ -500,10 +480,10 @@ def card_answer(issue, g, id, version, hash, choice, text=""):
             return {"ok": False, "status": "Not recorded: the answer is Approve, Change or Reject."}
         if choice == "change" and not text:
             return {"ok": False, "status": "Say what to change, then press Change again."}
-        record(g, "card-answers.jsonl", {"id": id, "version": version, "hash": hash, "kind": card["kind"], "choice": choice,
+        R.record(g, "card-answers.jsonl", {"id": id, "version": version, "hash": hash, "kind": card["kind"], "choice": choice,
                                          "text": text, "at": R.now(), "by": "window"})
         if choice == "approve" and card["kind"] == "implement":  # the plan's yes, where every reader of the plan looks for it
-            record(g, "plan-approvals.jsonl", {"version": card["exact"]["plan_version"], "at": R.now(), "text": f"approved card {id} version {version}"})
+            R.record(g, "plan-approvals.jsonl", {"version": card["exact"]["plan_version"], "at": R.now(), "text": f"approved card {id} version {version}"})
         words = {"approve": "Approve", "change": f"Change: {text}", "reject": f"Reject: {text}" if text else "Reject"}[choice]
         told = not R.at_prompt(R.hc("read", f"{issue}-coordinator") or "") and R.hc_ok(
             "send", f"{issue}-coordinator", f"[from the user, card {id} version {version} ({card['kind']})] {words}")
@@ -529,7 +509,7 @@ def pad_add(issue, g, title="", text="", source=None, files=None):
     title = title or next((l.strip().lstrip("#*- ").strip() for l in text.splitlines() if l.strip()), "") or f"Pasted {files[0]['name']}"
     with SENDING:
         entry = {"id": f"n{len(R.jsonl(g / 'notepad.jsonl')) + 1}", "at": R.now(), "by": "you", "title": title[:120], "text": text}
-        record(g, "notepad.jsonl", {**entry, **({"source": source} if source else {}), **({"files": files} if files else {})})
+        R.record(g, "notepad.jsonl", {**entry, **({"source": source} if source else {}), **({"files": files} if files else {})})
     return {"ok": True, "id": entry["id"], "status": f"Saved on the notepad: {entry['title']}."}
 
 
@@ -542,7 +522,7 @@ def pad_edit(issue, g, id, title="", text=""):
         old = next((e for e in pad_entries(g) if e["id"] == id), None)
         if not old:
             return {"ok": False, "status": "That notepad entry is gone already."}
-        record(g, "notepad.jsonl", {"id": id, "at": R.now(), "edited": R.now(), "edited_by": "you", "title": (title or old["title"])[:120], "text": text})
+        R.record(g, "notepad.jsonl", {"id": id, "at": R.now(), "edited": R.now(), "edited_by": "you", "title": (title or old["title"])[:120], "text": text})
     return {"ok": True, "id": id, "status": "Saved the change on the notepad."}
 
 
@@ -550,7 +530,7 @@ def pad_remove(issue, g, id):
     with SENDING:
         if not any(e["id"] == id for e in pad_entries(g)):
             return {"ok": False, "status": "That notepad entry is gone already."}
-        record(g, "notepad.jsonl", {"id": id, "at": R.now(), "removed": True})
+        R.record(g, "notepad.jsonl", {"id": id, "at": R.now(), "removed": True})
     return {"ok": True, "status": "Removed from the notepad."}
 
 
