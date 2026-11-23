@@ -348,6 +348,8 @@ GIT_READS = set("status log diff show blame annotate grep ls-files ls-tree ls-re
                 "merge-base name-rev for-each-ref show-ref show-branch diff-tree diff-index diff-files whatchanged count-objects "
                 "fsck help version var check-ignore check-attr write-tree range-diff cherry verify-commit verify-tag fetch".split())
 GIT_LOCAL = set("add rm mv restore stash clean apply init clone config bisect submodule worktree".split())
+GIT_ACTS = set("commit push merge pull rebase revert cherry-pick am commit-tree update-ref reset branch tag checkout switch remote reflog fetch "
+               "filter-branch replace notes send-pack symbolic-ref fast-import subtree".split())  # known to act: enough to tell a command from prose
 GIT_TAKES_VALUE = ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env")
 
 
@@ -384,6 +386,7 @@ def git_acts(args):
 
 
 GH_READS = {"view", "list", "status", "diff", "checks", "watch"}
+GH_GROUPS = set("pr issue release repo api run workflow gist secret variable label project auth cache codespace extension alias config ssh-key gpg-key org ruleset".split())
 
 
 def gh_acts(args):
@@ -681,20 +684,28 @@ def shell_refusal(c, how, cwd, g):
         why = env_refusal(cmd, name, rest, program(every[n + 1]["w"])[0] if cmd["pipe"] and n + 1 < len(every) else "", cwd) or kept_refusal(cmd, name, rest, cwd, g)
         if why:
             return why
-        for i, w in enumerate(cmd["w"]):  # at any place in the command, so env, sudo, xargs, timeout and the like change nothing
-            name, rest = os.path.basename(w), cmd["w"][i + 1:]
-            act = git_acts(rest) if name == "git" else None
+        first = len(cmd["w"]) - len(rest) - 1  # where the command's own name stands
+        quoted = " (This sits in a quoted part of the command. If it is only words in a note or a report, say it without the command's name.)" if cmd["nested"] else ""
+        for i, w in enumerate(cmd["w"]):
+            tool, after = os.path.basename(w), cmd["w"][i + 1:]
+            if tool not in ("git", "gh") or i < first:
+                continue
+            # As the command itself, or behind a wrapper's own words (env A=1, sudo, xargs -n1, timeout 5), it is judged in
+            # full: what is not known to read is refused. Further in, among other words or in a quoted text, it may be
+            # prose ("we use git daily"), so there only a known command that acts counts.
+            sure = i == first or bool(not cmd["nested"] and re.fullmatch(r"[A-Za-z][\w.-]*", name) and all(re.fullmatch(r"-.*|[A-Za-z_]\w*=.*|\d+\w?", x) for x in cmd["w"][first + 1:i]))
+            act = git_acts(after) if tool == "git" and (sure or git_sub(after)[0] in GIT_ACTS or "alias." in " ".join(after)) else None
             if act in ("commit", "push"):
-                return f"A commit or a push runs only for a card the user approved. {how}"
+                return f"A commit or a push runs only for a card the user approved. {how}{quoted}"
             if act:
                 return (f"`git {act}` can create a commit, move a branch or change a remote, and no approval card covers it, so it cannot be done from this session. "
                         "Tell the user in a note; they do it themselves. Reading (status, log, diff, show, fetch) and changes to the working files and the "
                         "staging area (add, restore, stash, checkout or switch to a branch, reset with no commit named) run as before"
-                        + ("; to unstage a file use `git restore --staged <file>`." if act == "reset" else "."))
-            if name == "gh" and gh_acts(rest):
+                        + ("; to unstage a file use `git restore --staged <file>`." if act == "reset" else ".") + quoted)
+            if tool == "gh" and gh_acts(after) and (sure or next((a for a in after if not a.startswith("-")), "") in GH_GROUPS):
                 return ("Only GitHub commands that read run from this session: view, list, status, diff, checks, watch, search, and `gh api` with GET and no body. "
                         "Opening or merging a pull request, a comment, a review, or any other change to GitHub has no approval card yet, so it cannot be done from here. "
-                        "Tell the user in a note; they do it themselves.")
+                        f"Tell the user in a note; they do it themselves.{quoted}")
     if re.search(r"\b(curl|wget)\b", c) and re.search(r"slack\.com|api\.linear\.app|api\.github\.com", c):
         return f"Posting goes through the Linear and Slack tools, for a card the user approved, never through the shell. {how}"
     return None
