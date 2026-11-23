@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The bridge's own rules, tested directly with the stand-in for herdr: which question is on a session's screen, which
 keys choose each of its options, which step a task is at, and which repositories show as changed.
-Run with claude-group's python (it has talk.py's libraries):
+Run with claude-group's python (it has the libraries the notes are rendered with):
   ~/.local/share/claude-group/venv/bin/python test/test_bridge.py"""
 import json
 import os
@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 D = Path(tempfile.mkdtemp(prefix="sloth-bridge-", dir=os.environ.get("SLOTH_TEST_TMP")))
 os.environ.update(HC=str(HERE / "fake_hc.py"), FAKE_HC_DIR=str(D))
 sys.path.insert(0, str(HERE.parent))
-import bridge  # noqa: E402  after HC is set: talk.py reads it once, when loaded
+import bridge  # noqa: E402  after HC is set: group_read.py reads it once, when loaded
 
 RULE = "─" * 40
 TRUST = f"{RULE}\n Accessing workspace:\n /home/someone/project\n Is this a project you trust?\n\n ❯ No, exit\n   Yes, I trust this folder\n\n Enter to confirm · Esc to cancel\n"
@@ -164,10 +164,10 @@ two = bridge.C.new(S, {**SPEC, "title": "Build plan version 1: smaller"}, "c1")
 check("an answer to a version that was replaced is refused", (bridge.card_answer("sloth-t", S, "c1", 1, one["hash"], "approve")["ok"], (S / "card-answers.jsonl").exists()), (False, False))
 got = bridge.card_answer("sloth-t", S, "c1", 2, two["hash"], "approve")
 check("Approve on the newest version is recorded, tells the coordinator, and is the plan's yes",
-      (got, calls(), [(r["version"], r["text"]) for r in bridge.T.jsonl(S / "plan-approvals.jsonl")]),
+      (got, calls(), [(r["version"], r["text"]) for r in bridge.R.jsonl(S / "plan-approvals.jsonl")]),
       ({"ok": True, "told": True, "status": "Approved: Build plan version 1: smaller."},
        [["send", "sloth-t-coordinator", "[from the user, card c1 version 2 (implement)] Approve"]], [(1, "approved card c1 version 2")]))
-check("a card is answered once", (bridge.card_answer("sloth-t", S, "c1", 2, two["hash"], "reject")["ok"], len(bridge.T.jsonl(S / "card-answers.jsonl"))), (False, 1))
+check("a card is answered once", (bridge.card_answer("sloth-t", S, "c1", 2, two["hash"], "reject")["ok"], len(bridge.R.jsonl(S / "card-answers.jsonl"))), (False, 1))
 check("with no card waiting, a yes is an ordinary message", bridge.send("sloth-t", S, "yes")["status"], "Sent to the coordinator.")
 (S / "cards" / "c1.v2.json").write_text((S / "cards" / "c1.v2.json").read_text().replace('"a.js"', '"everything.js"'))
 check("a card whose action was changed in its file after it was issued shows as invalid: the approval does not carry over", [(c["version"], c["state"]) for c in bridge.state("sloth-t", S)["cards"]], [(1, "replaced"), (2, "invalid")])
@@ -303,5 +303,9 @@ check("before the plan is agreed a brief alone is not building", bridge.point_st
 check("point 1 checked does not count as point 11 checked", bridge.point_steps(P, 11, True)[10]["step"], "planned")
 
 shutil.rmtree(D, ignore_errors=True)
+# ---- the bridge reads a group without the terminal app: its import works with Textual made unimportable
+r = subprocess.run([sys.executable, "-c", "import sys; sys.modules['textual'] = None; import bridge"], cwd=HERE.parent, capture_output=True, text=True)
+check("the bridge loads without Textual", (r.returncode, r.stderr[-300:]), (0, ""))
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

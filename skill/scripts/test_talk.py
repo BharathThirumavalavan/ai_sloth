@@ -377,8 +377,8 @@ async def usability():
               and log.count("skipped inbox.jsonl") == 3 and "line 2" in log)
 
     # 2 + 8. herdr missing: no crash, a clear message, a line is not sent and can be brought back.
-    real_hc = talk.HC
-    talk.HC = str(T / "no-such-hc")
+    real_hc = talk.group_read.HC
+    talk.group_read.HC = str(T / "no-such-hc")
     g = fresh("nohc-1")
     app = talk.Talk("nohc-1", str(g))
     async with app.run_test(size=(120, 40)) as pilot:
@@ -392,7 +392,7 @@ async def usability():
               "Not sent" in str(app.query_one("#status").render()) and not (g / "talk-sent.jsonl").exists())
         await pilot.press("up")
         check("…↑ restores it", app.query_one(talk.Say).value == "hello")
-    talk.HC = real_hc
+    talk.group_read.HC = real_hc
 
     # 8. The coordinator is not running.
     g = fresh("nocoord-1")
@@ -410,7 +410,7 @@ async def usability():
     slow = T / "slow-hc"
     slow.write_text(f'#!/bin/sh\nsleep 2\nexec "{T}/hc" "$@"\n')
     slow.chmod(0o755)
-    talk.HC = str(slow)
+    talk.group_read.HC = str(slow)
     g = fresh("slow-1")
     with open(g / "inbox.jsonl", "w") as fh:
         fh.writelines(json.dumps(note(i)) + "\n" for i in range(60))
@@ -454,7 +454,7 @@ async def usability():
         check(f"8. scrolling 60 notes with PgUp/PgDn: {per * 1000:.0f} ms a page, the test driver's ~60 ms a key included", per < 0.25)
         print(f"   MEASURE page_scroll_ms={per * 1000:.1f}")
         await app.workers.wait_for_complete()
-    talk.HC = real_hc
+    talk.group_read.HC = real_hc
 
     # 4 + 5 + 6. The main flows on one group.
     g = fresh("ux-1")
@@ -1031,8 +1031,8 @@ async def team_views():
     """Typing to a team member directly, answering its prompt by a deliberate click or key, and its Agent Smith chat."""
     cw = T / "cw"
     cw.mkdir()
-    talk.PROJECTS = T / "projects"
-    tr = talk.PROJECTS / talk.re.sub(r"[^A-Za-z0-9]", "-", str(cw))
+    talk.group_read.PROJECTS = T / "projects"
+    tr = talk.group_read.PROJECTS / talk.re.sub(r"[^A-Za-z0-9]", "-", str(cw))
     tr.mkdir(parents=True)
     (tr / "sid-c.jsonl").write_text("\n".join(json.dumps(x) for x in [
         {"type": "user", "message": {"content": "hello"}},

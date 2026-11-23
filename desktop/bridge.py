@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""The desktop app's only door to a group: the terminal talk app's own functions (talk.py), asked for as JSON lines.
+"""The desktop app's only door to a group: the reader the terminal talk app uses too (group_read.py), asked for as
+JSON lines.
 
   bridge.py <issue> <group-folder>
   stdin   {"id": 1, "cmd": "state", "args": {...}}   one request per line
@@ -25,30 +26,32 @@ import viz as VZ  # noqa: E402  the picture a note may carry: what can be drawn 
 import filetree as FT  # noqa: E402  the task folder's files, read-only: what may be listed and read is decided there
 import cards as C  # noqa: E402  approval cards of ai_sloth tasks: their form, where each stands, what an approval allows
 import terms as TM  # noqa: E402  word meanings of an ai_sloth task: its own list, and which words a text uses
-import talk as T  # noqa: E402  the terminal app: how notes, plans, steps and diffs are read lives there
-# Not shared with it: `send` below follows talk.py's _submit line for line (that code sits inside its screen class), and
-# prompts are read by this file's own, stricter functions (numbered_of, menu_of).
+import group_read as R  # noqa: E402  how notes, plans, steps and diffs are read: shared with the terminal talk app
+from note_words import known_terms  # noqa: E402
+from talk_render import blocks  # noqa: E402  notes are one part per line; this keeps them apart in markdown
+# Not shared with the terminal talk app: `send` below follows talk.py's _submit line for line (that code sits inside its
+# screen class), and prompts are read by this file's own, stricter functions (numbered_of, menu_of).
 
-TERMS = T.known_terms()
+TERMS = known_terms()
 TERM_LIST = sorted(TERMS, key=len, reverse=True)  # decorate() numbers its term links in this order
 SENDING = threading.Lock()  # one message at a time: each gets its own number
 
 
 def approval(g, version):
-    return next((a for a in reversed(T.jsonl(g / "plan-approvals.jsonl")) if a.get("version") == version), None)
+    return next((a for a in reversed(R.jsonl(g / "plan-approvals.jsonl")) if a.get("version") == version), None)
 
 
 def plan_versions(g, current):
     """Every version of the plan that was written, oldest first (group.sh keeps each in plans/<n>.md). The current one
     is always among them, also in a task made before versions were kept."""
-    kept = {p["version"]: p for p in (T.read_plan(f) for f in g.glob("plans/*.md")) if p}
+    kept = {p["version"]: p for p in (R.read_plan(f) for f in g.glob("plans/*.md")) if p}
     if current:
         kept[current["version"]] = current
     return [kept[v] for v in sorted(kept)]
 
 
 def roles_of(j):
-    return [r for r in j.get("roles", T.ROLES) if r in T.ROLES] or list(T.ROLES)
+    return [r for r in j.get("roles", R.ROLES) if r in R.ROLES] or list(R.ROLES)
 
 
 def stamp(g):
@@ -67,7 +70,7 @@ def stamp(g):
 def started(g):
     """Has the user ever said yes to a plan, or to a point's edits? Before that the step is Pre-plan, whatever else
     the folder holds: a fresh session may list its repositories' old pull requests, some of them merged."""
-    return bool(T.jsonl(g / "plan-approvals.jsonl")) or any(
+    return bool(R.jsonl(g / "plan-approvals.jsonl")) or any(
         "Approved for local edits" in f.read_text(errors="replace") for f in g.glob("points/[0-9]*.md"))
 
 
@@ -87,7 +90,7 @@ def cards_of(g):
 
 def pad_entries(g):
     """The task's notepad: what the user and the sessions wrote or pinned for later, newest last; removed ones left out."""
-    rows = T.jsonl(g / "notepad.jsonl")
+    rows = R.jsonl(g / "notepad.jsonl")
     gone, kept = {r.get("id") for r in rows if r.get("removed")}, {}
     for r in rows:  # a later row with the same id is a change to that entry: its newest title and text, its first place
         if not r.get("removed") and r.get("id") not in gone:
@@ -99,7 +102,7 @@ def pad_entries(g):
 def link_terms(text, terms, index, words):
     """A note's own terms as links the window underlines (the first use of each): `term:<n>` is the term's place in
     `words`, the list of [name, meaning] the window gets with the state. Status words keep their icons."""
-    text = T.decorate(text, {})
+    text = R.decorate(text, {})
     for name in sorted(terms, key=len, reverse=True):
         if name.lower() not in index:
             index[name.lower()] = len(words)
@@ -111,7 +114,7 @@ def link_terms(text, terms, index, words):
 
 def stage_times(g, agreed_at):
     """When each step began, for the window to jump there in the chat: the time its first evidence appeared (the same
-    evidence talk.py stage_of reads). None where there is none yet."""
+    evidence stage_of reads). None where there is none yet."""
     def first(pattern, text=None):
         times = [f.stat().st_mtime for f in g.glob(pattern) if text is None or text in f.read_text(errors="replace")]
         return datetime.fromtimestamp(min(times), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if times else None
@@ -124,18 +127,18 @@ def state(issue, g, since=None):
     now_stamp = json.dumps(stamp(g))  # as text: a file time in nanoseconds is too large for the window's numbers
     if since == now_stamp:
         return {"same": True}
-    j = T.load(g / "group.json", {})
+    j = R.load(g / "group.json", {})
     task = j.get("task_title")
-    plan = T.read_plan(g / "plan.md")
+    plan = R.read_plan(g / "plan.md")
     agreed = approval(g, plan["version"]) if plan else None
-    notes, sent = T.jsonl(g / "inbox.jsonl"), T.jsonl(g / "talk-sent.jsonl")
-    asks = [n for n in notes if T.KINDS.get(n.get("kind"), ("", ""))[1]]
+    notes, sent = R.jsonl(g / "inbox.jsonl"), R.jsonl(g / "talk-sent.jsonl")
+    asks = [n for n in notes if R.KINDS.get(n.get("kind"), ("", ""))[1]]
     items, last_line = [], None
     sloth = is_sloth(j)
     index, words = {}, []  # an ai_sloth task: each note carries its own terms, with the meaning that fits this task
     mine = {r["term"]: r["meaning"] for r in TM.store(g).values() if r.get("meaning") and r.get("status") != "dropped"} if sloth else {}
     decorate = (lambda text, own: link_terms(text, {**own, **{t: m for t, m in mine.items() if t in own}}, index, words)) if sloth \
-        else (lambda text, own: T.decorate(text, TERMS))
+        else (lambda text, own: R.decorate(text, TERMS))
     versions = plan_versions(g, plan)  # each version is a message in the chat, at the time it was written
     for what, x in sorted([("note", n) for n in notes] + [("you", s) for s in sent]
                           + [("plan", {"at": p["written"], "version": p["version"]}) for p in versions], key=lambda t: t[1]["at"]):
@@ -149,29 +152,29 @@ def state(issue, g, since=None):
         if x.get("kind") == "card":  # an approval card was put up here; where it stands now is in "cards"
             items.append({"type": "card", "at": x["at"], "card": x.get("card"), "version": x.get("version")})
             continue
-        title, body = T.note_title(x.get("text", ""), task)
-        title = title or T.KINDS.get(x.get("kind"), (str(x.get("kind", "note")),))[0].split(" ", 1)[-1]
+        title, body = R.note_title(x.get("text", ""), task)
+        title = title or R.KINDS.get(x.get("kind"), (str(x.get("kind", "note")),))[0].split(" ", 1)[-1]
         if x.get("from") not in (None, "coordinator"):
             title += f" · from the {x['from']}"
-        items.append({"type": "note", "at": x["at"], "title": title, "body": T.blocks(decorate(body, x.get("terms") or {})),
+        items.append({"type": "note", "at": x["at"], "title": title, "body": blocks(decorate(body, x.get("terms") or {})),
                       "q": next((i + 1 for i, a in enumerate(asks) if a is x), 0),
                       "asked": x["asked"] if x.get("asked") and x["asked"] != last_line else None,
                       "report": x.get("report"), "files": x.get("files") or [],
                       # a picture is drawn only if it still passes the check it passed when the note was sent
                       "picture": x["picture"] if isinstance(x.get("picture"), dict) and not VZ.check(x["picture"]) else None})
         last_line = None
-    waiting = sorted(T.open_questions(notes, sent))
+    waiting = sorted(R.open_questions(notes, sent))
     pinned = {}
     for q in waiting:
         note = asks[q - 1]
-        question, why, changes, default = T.question_parts(note.get("text", ""))
-        pinned[q] = {"question": question or T.note_title(note.get("text", ""), None)[0] or "A question waits for you",
+        question, why, changes, default = R.question_parts(note.get("text", ""))
+        pinned[q] = {"question": question or R.note_title(note.get("text", ""), None)[0] or "A question waits for you",
                      "why": why, "changes": changes, "default": default, "at": note.get("at", ""),
                      "answer": note.get("answer") or {"type": "text", "choices": []}}  # how the window lets the user answer it
     def plan_view(p):  # an earlier version shows what was planned then; how far the work got belongs to the current one
-        lead, rows, details = T.plan_parts(p["body"])
+        lead, rows, details = R.plan_parts(p["body"])
         yes = agreed if p is plan else approval(g, p["version"])
-        return {"version": p["version"], "at": p["written"], "lead": T.blocks(decorate(lead, {t: m for t, m in TM.dictionary(g).items() if TM.W.used(t, lead) >= 0} if sloth else {})),
+        return {"version": p["version"], "at": p["written"], "lead": blocks(decorate(lead, {t: m for t, m in TM.dictionary(g).items() if TM.W.used(t, lead) >= 0} if sloth else {})),
                 "rows": rows, "details": details, "agreed": yes and yes.get("at"), "steps": point_steps(g, len(rows), bool(yes)) if p is plan else []}
     plans = [plan_view(p) for p in versions]
     plan = next((v for v in plans if plan and v["version"] == plan["version"]), None)
@@ -181,7 +184,7 @@ def state(issue, g, since=None):
     cwds = j.get("cwd") or {}
     name = j.get("name") or name  # a long id is kept whole here; the folder carries a shortened one
     return {"stamp": now_stamp, "brand": brand, "name": name, "issue": issue, "task": task,
-            "cwd": cwds.get("coordinator"), "stages": T.STAGES, "stage_at": stage_times(g, agreed and agreed.get("at")), "stage": T.stage_of(g, bool(agreed)) if started(g) else 0, "plan": plan, "plans": plans,
+            "cwd": cwds.get("coordinator"), "stages": R.STAGES, "stage_at": stage_times(g, agreed and agreed.get("at")), "stage": R.stage_of(g, bool(agreed)) if started(g) else 0, "plan": plan, "plans": plans,
             "items": items, "waiting": waiting, "asks": pinned, "terms": words if sloth else [[t, TERMS[t]] for t in TERM_LIST],
             "words": [{k: r.get(k) for k in ("term", "meaning", "status", "source")} for r in TM.store(g).values() if r.get("status") != "dropped"] if sloth else [],
             "sloth": is_sloth(j), "cards": cards_of(g) if is_sloth(j) else [], "pad": pad_entries(g)}
@@ -204,7 +207,7 @@ def model_of(issue, j, role):
     name = f"{issue}-{role}"
     if name not in MODELS:
         try:
-            argv = json.loads(T.hc("get", name) or "{}").get("argv") or []
+            argv = json.loads(R.hc("get", name) or "{}").get("argv") or []
             pick = lambda flag: argv[argv.index(flag) + 1] if flag in argv[:-1] else None
             MODELS[name] = f"{pick('--model')} · {pick('--effort')}" if pick("--model") and pick("--effort") else None
         except (ValueError, AttributeError):
@@ -228,7 +231,7 @@ USAGE = re.compile(r"(session\s+\d+%\s+resets\s+[^│|\n]+?)\s*[│|]\s*(weekly\
 def usage_of(issue):
     """How much of the account's allowance is used, as the coordinator's own status line says it ("session 23% resets
     08:30 │ weekly 27% resets Wed 15:30"); None when its status line does not say."""
-    m = USAGE.search(T.ANSI.sub("", T.hc("read", f"{issue}-coordinator") or ""))
+    m = USAGE.search(R.ANSI.sub("", R.hc("read", f"{issue}-coordinator") or ""))
     return f"{m[1].strip()} │ {m[2].strip()}" if m else None
 
 
@@ -267,23 +270,23 @@ def human_line(f):
 
 
 def team(issue, g):
-    j = T.load(g / "group.json", {})
-    ok, snap = T.team_snapshot(issue)
+    j = R.load(g / "group.json", {})
+    ok, snap = R.team_snapshot(issue)
     sessions, cwds = j.get("sessions") or {}, j.get("cwd") or {}
     out = {}
     for r in roles_of(j):
         st, lines = snap[r]
-        helpers = (T.session_helpers(cwds[r], sessions[r]) if sessions.get(r) and cwds.get(r) else T.screen_helpers(lines))
-        out[r] = {"state": st, "glimpse": "not running" if st == "stopped" else T.glimpse(lines),
-                  "helpers": [{"running": a, "what": b, "ago": None if c is None else T.ago(c)} for a, b, c in helpers[:5]],
-                  "smith": T.smith_chat(cwds.get(r), sessions[r]) if sessions.get(r) else None,
+        helpers = (R.session_helpers(cwds[r], sessions[r]) if sessions.get(r) and cwds.get(r) else R.screen_helpers(lines))
+        out[r] = {"state": st, "glimpse": "not running" if st == "stopped" else R.glimpse(lines),
+                  "helpers": [{"running": a, "what": b, "ago": None if c is None else R.ago(c)} for a, b, c in helpers[:5]],
+                  "smith": R.smith_chat(cwds.get(r), sessions[r]) if sessions.get(r) else None,
                   "model": None if st == "stopped" else model_of(issue, j, r), "notice": notice_of(lines), "session": sessions.get(r),
-                  "asked": T.last_asked(cwds[r], sessions[r]) if sessions.get(r) and cwds.get(r) else None}
+                  "asked": R.last_asked(cwds[r], sessions[r]) if sessions.get(r) and cwds.get(r) else None}
     usage = usage_of(issue) if snap.get("coordinator", ("stopped",))[0] != "stopped" else None
-    changes = T.changed_files(session_dir(j))
+    changes = R.changed_files(session_dir(j))
     # the tree of files not committed yet; a repository with none is left out. None: the folder holds no repository.
-    tree = None if changes is None else T.tree_rows([(r, f) for r, f in changes if f])
-    return {"ok": ok, "team": out, "links": T.group_links(g), "changes": tree, "usage": usage}
+    tree = None if changes is None else R.tree_rows([(r, f) for r, f in changes if f])
+    return {"ok": ok, "team": out, "links": R.group_links(g), "changes": tree, "usage": usage}
 
 
 HINT = re.compile(r"\b(Esc|Enter) to (cancel|confirm|exit)\b|\bto (navigate|select)\b", re.I)  # a dialog's own key hints
@@ -332,14 +335,14 @@ def menu_of(lines):
     project you trust?'). Returns (all the text above the options, [(n, label)] numbered from 1 in screen order,
     the option the cursor is on, the lines that make this prompt); None when there is no such list."""
     at = next((i for i in range(len(lines) - 1, 0, -1)
-               if CURSOR.match(lines[i]) and not OPTION.match(lines[i]) and not T.RULE.match(lines[i - 1])), None)
+               if CURSOR.match(lines[i]) and not OPTION.match(lines[i]) and not R.RULE.match(lines[i - 1])), None)
     if at is None:
         return None
     col = CURSOR.match(lines[at]).start(1)  # every option's text starts in the cursor line's text column
     first, last = run_around(lines, at, lambda l: len(l) - len(l.lstrip()) == col and not l.lstrip().startswith("❯"))
     if last == first:
         return None
-    rule = max((i for i in range(first) if T.RULE.match(lines[i])), default=max(0, first - ABOVE) - 1)
+    rule = max((i for i in range(first) if R.RULE.match(lines[i])), default=max(0, first - ABOVE) - 1)
     above = [l.strip() for l in lines[rule + 1:first] if l.strip()]
     labels = [CURSOR.match(l)[1] if i == at else l.strip() for i, l in enumerate(lines[first:last + 1], first)]
     return ("\n".join(above) or "It asks you to choose", [(str(i + 1), label) for i, label in enumerate(labels)], at - first + 1,
@@ -352,8 +355,8 @@ def squeezed(lines):
     pushed the question out of the part the window reads."""
     out = []
     for l in lines:
-        bare = T.ANSI.sub("", l).strip()
-        if bare.startswith("[hc] ") or (not bare and (not out or not T.ANSI.sub("", out[-1]).strip())):
+        bare = R.ANSI.sub("", l).strip()
+        if bare.startswith("[hc] ") or (not bare and (not out or not R.ANSI.sub("", out[-1]).strip())):
             continue
         out.append(l)
     return out
@@ -363,7 +366,7 @@ def running(issue, role):
     """Is this role's terminal alive? herdr keeps the last screen of an ended terminal and still hands it out, so a
     screen alone never shows that: a session killed at a prompt would look as if it were still asking."""
     try:
-        live = json.loads(T.hc("ls", "--json", "--label", f"group={issue}") or "{}").get("terminals", [])
+        live = json.loads(R.hc("ls", "--json", "--label", f"group={issue}") or "{}").get("terminals", [])
     except (ValueError, AttributeError):
         return False
     return any(t.get("name") == f"{issue}-{role}" and t.get("state") in (None, "live") for t in live)
@@ -376,10 +379,10 @@ def prompt_on(issue, role):
     same choices still differ, so an answer can never land on a prompt the user did not see."""
     if not running(issue, role):
         return "", None
-    raw = T.hc("read", "--lines", "300", f"{issue}-{role}") or ""
-    if not T.at_prompt(raw):
+    raw = R.hc("read", "--lines", "300", f"{issue}-{role}") or ""
+    if not R.at_prompt(raw):
         return raw, None
-    lines = squeezed([T.ANSI.sub("", l) for l in raw.rstrip().splitlines()])[-60:]
+    lines = squeezed([R.ANSI.sub("", l) for l in raw.rstrip().splitlines()])[-60:]
     if p := numbered_of(lines):
         question, options, block = p
         found = {"question": question, "options": options, "keys": {n: [n] for n, _ in options}}
@@ -394,19 +397,19 @@ def prompt_on(issue, role):
 
 def peek(issue, g, role):
     raw, p = prompt_on(issue, role)
-    lines = squeezed(T.mirror_lines(raw))
-    while lines and not T.ANSI.sub("", lines[0]).strip():  # a young session's screen starts with empty rows
+    lines = squeezed(R.mirror_lines(raw))
+    while lines and not R.ANSI.sub("", lines[0]).strip():  # a young session's screen starts with empty rows
         lines.pop(0)
     return {"lines": lines, "prompt": p and {k: p[k] for k in p if k != "keys"}}
 
 
 def diff(issue, g, repo, path, letter="M"):
-    if repo not in [str(r) for r in T.repositories(session_dir(T.load(g / "group.json", {})))]:
+    if repo not in [str(r) for r in R.repositories(session_dir(R.load(g / "group.json", {})))]:
         return {"error": "not one of this group's repositories"}
-    rows = T.diff_lines(T.file_diff(repo, path, letter))
+    rows = R.diff_lines(R.file_diff(repo, path, letter))
     add, rem = sum(r[2] == "+" for r in rows), sum(r[2] == "-" for r in rows)
     rows = rows[1:] if rows and rows[0][2] == "@" else rows  # a hunk break only between hunks
-    left, right = T.side_by_side(rows)
+    left, right = R.side_by_side(rows)
     return {"one": [(o if s != "+" else n, s, t) for o, n, s, t in rows], "left": left, "right": right, "add": add, "rem": rem}
 
 
@@ -429,26 +432,26 @@ def send(issue, g, line, files=None, role=None, smith=False, plan_version=None):
     """talk.py _submit: a line to a team member's session, a yes to the plan the user is looking at, or a message
     to the coordinator. Returns {"ok", "status"}; nothing is recorded unless herdr took the line."""
     line, extra = line.strip(), attached(files)
-    row = {"at": T.now(), "text": line, **({"files": files} if files else {})}
+    row = {"at": R.now(), "text": line, **({"files": files} if files else {})}
     to = role or "coordinator"
-    sloth = is_sloth(T.load(g / "group.json", {}))
+    sloth = is_sloth(R.load(g / "group.json", {}))
     with SENDING:
-        if sloth and not role and T.is_approval(line):  # a typed yes approves nothing in an ai_sloth task
+        if sloth and not role and R.is_approval(line):  # a typed yes approves nothing in an ai_sloth task
             waiting = [c for c in C.listing(g) if c["state"] == "waiting" and c["newest"]]
             if waiting:
                 return {"ok": False, "status": f"Not sent: a typed yes approves nothing here. Use Approve on the card ({waiting[0]['title']})."}
         # a line is pasted and entered: at a question of the session's own it would confirm whatever is highlighted
-        if T.at_prompt(T.hc("read", f"{issue}-{to}") or ""):
+        if R.at_prompt(R.hc("read", f"{issue}-{to}") or ""):
             return {"ok": False, "status": f"Not sent: the {to} waits at a question of its own. Answer that first"
                     + (" with a button above." if role else ": click the amber line at the top.")}
         if role:
             text = f"[from the user] ask Agent Smith: {line}" if smith else f"[from the user] {line}"
-            ok = T.hc_ok("send", f"{issue}-{role}", text + extra)
+            ok = R.hc_ok("send", f"{issue}-{role}", text + extra)
             return {"ok": ok, "status": (f"Sent to the {role}" + (" for Agent Smith." if smith else ".")) if ok else
                     f"Not sent: the {role} is not running, or its session could not be reached."}
-        p = T.read_plan(g / "plan.md")
-        n = len(T.jsonl(g / "talk-sent.jsonl")) + 1  # the coordinator answers message n with a note marked re:n
-        if not sloth and p and not approval(g, p["version"]) and T.is_approval(line):
+        p = R.read_plan(g / "plan.md")
+        n = len(R.jsonl(g / "talk-sent.jsonl")) + 1  # the coordinator answers message n with a note marked re:n
+        if not sloth and p and not approval(g, p["version"]) and R.is_approval(line):
             if plan_version is None:  # the window was not showing the plan: a yes there is not a yes to the plan
                 return {"ok": False, "status": "Not sent as a yes: the plan is not on your screen. Press Esc for the chat, read the plan, then type yes."}
             if plan_version != p["version"]:  # changed under the user's eyes: never approve unseen text
@@ -456,12 +459,12 @@ def send(issue, g, line, files=None, role=None, smith=False, plan_version=None):
             msg = f"[from the user, message {n}] yes — approves plan version {p['version']}"
             if line.lower().strip(" .!") not in ("yes", "go"):
                 msg += f' (their words: "{line}")'
-            if not T.hc_ok("send", f"{issue}-coordinator", msg + extra):
+            if not R.hc_ok("send", f"{issue}-coordinator", msg + extra):
                 return {"ok": False, "status": "Not sent: the coordinator is not running, or its session could not be reached. The plan is not agreed."}
-            record(g, "plan-approvals.jsonl", {"version": p["version"], "at": T.now(), "text": line})
+            record(g, "plan-approvals.jsonl", {"version": p["version"], "at": R.now(), "text": line})
             record(g, "talk-sent.jsonl", row)
             return {"ok": True, "status": f"Plan version {p['version']} agreed and sent to the coordinator."}
-        ok = T.hc_ok("send", f"{issue}-coordinator", f"[from the user, message {n}] {line}" + extra)
+        ok = R.hc_ok("send", f"{issue}-coordinator", f"[from the user, message {n}] {line}" + extra)
         if ok:
             record(g, "talk-sent.jsonl", row)
         return {"ok": ok, "status": "Sent to the coordinator." if ok else
@@ -471,9 +474,9 @@ def send(issue, g, line, files=None, role=None, smith=False, plan_version=None):
 def answer_question(issue, g, q, picked=None, text=""):
     """The user answers a waiting question in its own box: the choices they ticked and what they typed go to the
     coordinator as one line that names the question (Q2: ...), which is what marks it answered."""
-    notes, sent = T.jsonl(g / "inbox.jsonl"), T.jsonl(g / "talk-sent.jsonl")
-    asks = [n for n in notes if T.KINDS.get(n.get("kind"), ("", ""))[1]]
-    if q not in T.open_questions(notes, sent):
+    notes, sent = R.jsonl(g / "inbox.jsonl"), R.jsonl(g / "talk-sent.jsonl")
+    asks = [n for n in notes if R.KINDS.get(n.get("kind"), ("", ""))[1]]
+    if q not in R.open_questions(notes, sent):
         return {"ok": False, "status": f"Not sent: question {q} is answered already, or is no longer there."}
     form = asks[q - 1].get("answer") or {"type": "text", "choices": []}
     picked, text = [str(p) for p in picked or []], str(text or "").strip()
@@ -498,11 +501,11 @@ def card_answer(issue, g, id, version, hash, choice, text=""):
         if choice == "change" and not text:
             return {"ok": False, "status": "Say what to change, then press Change again."}
         record(g, "card-answers.jsonl", {"id": id, "version": version, "hash": hash, "kind": card["kind"], "choice": choice,
-                                         "text": text, "at": T.now(), "by": "window"})
+                                         "text": text, "at": R.now(), "by": "window"})
         if choice == "approve" and card["kind"] == "implement":  # the plan's yes, where every reader of the plan looks for it
-            record(g, "plan-approvals.jsonl", {"version": card["exact"]["plan_version"], "at": T.now(), "text": f"approved card {id} version {version}"})
+            record(g, "plan-approvals.jsonl", {"version": card["exact"]["plan_version"], "at": R.now(), "text": f"approved card {id} version {version}"})
         words = {"approve": "Approve", "change": f"Change: {text}", "reject": f"Reject: {text}" if text else "Reject"}[choice]
-        told = not T.at_prompt(T.hc("read", f"{issue}-coordinator") or "") and T.hc_ok(
+        told = not R.at_prompt(R.hc("read", f"{issue}-coordinator") or "") and R.hc_ok(
             "send", f"{issue}-coordinator", f"[from the user, card {id} version {version} ({card['kind']})] {words}")
         did = {"approve": "Approved", "change": "Change asked", "reject": "Rejected"}[choice]
         return {"ok": True, "told": told, "status": f"{did}: {card['title']}." + (
@@ -525,7 +528,7 @@ def pad_add(issue, g, title="", text="", source=None, files=None):
         return {"ok": False, "status": "There is nothing to save yet: write or paste something first."}
     title = title or next((l.strip().lstrip("#*- ").strip() for l in text.splitlines() if l.strip()), "") or f"Pasted {files[0]['name']}"
     with SENDING:
-        entry = {"id": f"n{len(T.jsonl(g / 'notepad.jsonl')) + 1}", "at": T.now(), "by": "you", "title": title[:120], "text": text}
+        entry = {"id": f"n{len(R.jsonl(g / 'notepad.jsonl')) + 1}", "at": R.now(), "by": "you", "title": title[:120], "text": text}
         record(g, "notepad.jsonl", {**entry, **({"source": source} if source else {}), **({"files": files} if files else {})})
     return {"ok": True, "id": entry["id"], "status": f"Saved on the notepad: {entry['title']}."}
 
@@ -539,7 +542,7 @@ def pad_edit(issue, g, id, title="", text=""):
         old = next((e for e in pad_entries(g) if e["id"] == id), None)
         if not old:
             return {"ok": False, "status": "That notepad entry is gone already."}
-        record(g, "notepad.jsonl", {"id": id, "at": T.now(), "edited": T.now(), "edited_by": "you", "title": (title or old["title"])[:120], "text": text})
+        record(g, "notepad.jsonl", {"id": id, "at": R.now(), "edited": R.now(), "edited_by": "you", "title": (title or old["title"])[:120], "text": text})
     return {"ok": True, "id": id, "status": "Saved the change on the notepad."}
 
 
@@ -547,7 +550,7 @@ def pad_remove(issue, g, id):
     with SENDING:
         if not any(e["id"] == id for e in pad_entries(g)):
             return {"ok": False, "status": "That notepad entry is gone already."}
-        record(g, "notepad.jsonl", {"id": id, "at": T.now(), "removed": True})
+        record(g, "notepad.jsonl", {"id": id, "at": R.now(), "removed": True})
     return {"ok": True, "status": "Removed from the notepad."}
 
 
@@ -560,12 +563,12 @@ def answer(issue, g, role, n, prompt_id):
     label = dict(p["options"]).get(str(n)) if p and p["id"] == prompt_id else None
     if label is None:
         return {"ok": False, "status": "Not sent: that prompt is no longer on its screen."}
-    ok = T.hc_ok("keys", f"{issue}-{role}", *p["keys"][str(n)])
+    ok = R.hc_ok("keys", f"{issue}-{role}", *p["keys"][str(n)])
     return {"ok": ok, "status": f"You answered: {n}. {label}" if ok else "Not sent: the session could not be reached."}
 
 
 def task_folder(g):
-    return (T.load(g / "group.json", {}).get("cwd") or {}).get("coordinator")
+    return (R.load(g / "group.json", {}).get("cwd") or {}).get("coordinator")
 
 
 def files_list(issue, g, sub=""):
@@ -611,11 +614,11 @@ def tasks(issue, g):
     stopped (none runs), asks (one waits at a question of its own), running (one is working) or idle."""
     out = []
     for d in sorted(g.parent.glob("sloth-*")):
-        j = T.load(d / "group.json", {})
+        j = R.load(d / "group.json", {})
         if not isinstance(j, dict) or j.get("front") != "ai_sloth":
             continue
         try:
-            live = [t for t in json.loads(T.hc("ls", "--json", "--label", f"group={d.name}") or "{}").get("terminals", [])
+            live = [t for t in json.loads(R.hc("ls", "--json", "--label", f"group={d.name}") or "{}").get("terminals", [])
                     if t.get("state") in (None, "live")]
         except (ValueError, AttributeError):
             live = []
