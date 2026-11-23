@@ -228,9 +228,10 @@ button.now-line:hover { border-color: var(--edge); }
 #plan { display: flex; flex-direction: column; gap: 4px; padding: 10px 24px 6px; border-bottom: 1px solid var(--line); }
 #plan:empty, #step-notes:empty { display: none; }
 #step-notes { display: flex; flex-direction: column; gap: 4px; padding: 10px 24px 6px; border-bottom: 1px solid var(--line); }
-.plan-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.plan-line .plan-head { flex: 1; min-width: 0; }
-.plan-line .pin { visibility: visible; flex-shrink: 0; }
+.plan-line { display: flex; align-items: center; min-width: 0; position: relative; }
+.plan-line .plan-head { flex: 1; min-width: 0; padding-right: 38px; }
+/* the plan bar runs the full width of the notes; its pin sits inside it, at the right */
+.plan-line .pin { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); visibility: visible; }
 .item.plan-item { gap: 4px; }
 .step-note { display: flex; gap: 12px; padding: 2px 6px; border-radius: 4px; }
 .step-note:hover { background: #222327; }
@@ -245,8 +246,11 @@ button.now-line:hover { border-color: var(--edge); }
 .plan-head .eyebrow { color: var(--dim); font-size: 11px; letter-spacing: .08em; }
 .plan-head .sep { color: var(--faint); }
 .plan-head .count { color: var(--body); }
-.plan-head .piece { color: var(--text); overflow: hidden; text-overflow: ellipsis; min-width: 6ch; flex-shrink: 1; }
-.plan-head .latest { color: var(--dim2); overflow: hidden; text-overflow: ellipsis; min-width: 0; flex-shrink: 2; }
+/* text in the plan bar that does not fit ends in "…", never mid-word */
+.plan-head > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.plan-head > .arrow, .plan-head > .eyebrow, .plan-head > .sep, .plan-head > .dot { flex-shrink: 0; overflow: visible; }
+.plan-head .piece { color: var(--text); min-width: 6ch; flex-shrink: 1; }
+.plan-head .latest { color: var(--dim2); flex-shrink: 2; }
 /* one bar per piece of work (folded line), or three parts per row: build, test, done */
 .track { display: inline-flex; gap: 3px; flex-shrink: 0; }
 .track .seg { width: 22px; height: 6px; border-radius: 3px; background: var(--edge); }
@@ -256,8 +260,9 @@ button.now-line:hover { border-color: var(--edge); }
 .plan-detail td.latest { color: var(--dim2); }
 .plan-head .ok { color: var(--green); } .plan-head .wait { color: var(--amber); } .plan-head .agreed { color: var(--dim); }
 .plan-head .right { margin-left: auto; color: var(--dim); font-size: 12px; }
-.plan-detail { overflow-y: auto; max-height: 46vh; min-height: 0; padding-left: 22px; color: var(--body); font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
+.plan-detail { overflow-y: auto; max-height: 46vh; min-height: 0; max-width: 100%; padding-left: 22px; color: var(--body); font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
 .plan-detail > :first-child { margin-top: 2px; } .plan-detail > :last-child { margin-bottom: 4px; }
+.plan-detail table { width: 100%; max-width: 100%; }
 .plan-hint { color: var(--dim); font-size: 12px; }
 .plan-row { cursor: pointer; }
 .plan-row:hover td { background: #222327; }
@@ -342,18 +347,18 @@ button.now-line:hover { border-color: var(--edge); }
 #status { font-size: 12px; color: var(--dim); min-height: 0; }
 #status:empty { display: none; }
 #status.ok { color: var(--green); } #status.bad { color: var(--red); } #status b { color: var(--text); font-weight: 400; }
-#foot { display: flex; align-items: center; gap: 18px; padding: 4px 24px; border-top: 1px solid var(--line); color: var(--dim); font-size: 12px; cursor: pointer; }
+#foot { display: flex; align-items: center; gap: 18px; min-width: 0; padding: 4px 24px; border-top: 1px solid var(--line); color: var(--dim); font-size: 12px; cursor: pointer; }
 #foot.no-links { cursor: default; }
-#links { display: flex; gap: 18px; flex-wrap: wrap; min-width: 0; }
+#links { display: flex; gap: 18px; flex-wrap: wrap; height: 24px; overflow: hidden; min-width: 0; }  /* a link that does not fit is left out whole, not cut in half */
+#links > * { flex-shrink: 0; }
 #links .link { color: var(--dim2); display: inline-block; line-height: 24px; white-space: pre; }  /* pre: a name's own last space stays */ #links .none { color: var(--faint); }
 #links .up { color: var(--green); }
-#hints { margin-left: auto; white-space: nowrap; }
+#hints { margin-left: auto; white-space: nowrap; flex-shrink: 0; }
 #links-panel { margin: 0 24px 10px; background: var(--ask); border-radius: 8px; padding: 10px 14px; font-size: 13px; display: flex; flex-direction: column; gap: 2px;
-  animation: item-in .18s var(--ease); max-height: 40%; overflow-y: auto; }
+  animation: item-in .18s var(--ease); max-height: 40%; overflow-y: auto; position: relative; }
 #links-panel .label { margin-top: 4px; }
-#links-panel { position: relative; }
 /* the close button stays in view while the list scrolls under it */
-#links-panel .close { position: sticky; top: 0; align-self: flex-end; flex-shrink: 0; margin: -4px -6px -22px 0; z-index: 1; background: var(--ask); width: 22px; height: 22px; border-radius: 5px; text-align: center; line-height: 20px; color: var(--dim); }
+#links-panel .close { position: sticky; top: 0; align-self: flex-end; flex-shrink: 0; margin: -4px 0 -22px 0; z-index: 1; background: var(--ask); width: 22px; height: 22px; border-radius: 5px; text-align: center; line-height: 20px; color: var(--dim); }
 #links-panel .close:hover { color: var(--text); background: var(--band); }
 .link-row { display: flex; gap: 10px; padding-left: 12px; min-width: 0; }
 .link-row .what { color: var(--dim); white-space: nowrap; }
@@ -450,7 +455,7 @@ button.now-line:hover { border-color: var(--edge); }
 #tasks-pages { margin-right: auto; display: flex; gap: 8px; align-items: center; color: var(--dim); font-size: 12px; }
 #tasks-pages:empty { display: none; }
 #tasks-box button:disabled { opacity: .35; cursor: default; }
-#usage { color: var(--dim2); white-space: nowrap; cursor: default; }
+#usage { color: var(--dim2); white-space: nowrap; cursor: default; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 #usage:empty { display: none; }
 #peek-session { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; font-size: 12px; }
 #peek-session:empty { display: none; }
@@ -504,9 +509,6 @@ button.now-line:hover { border-color: var(--edge); }
 #grp-changes .folder { padding-left: 40px; }
 #grp-changes .file { padding-left: 54px; }
 
-/* the plan row's text starts where the notes' text starts; its fold arrow sits in the margin */
-#plan .plan-head { margin: 0; width: 100%; }  /* the plan bar has the same edges and inner padding as the bar above it and the message box below */
-
 /* the way back to the chat is one small close mark on every page (Escape does the same, except in a terminal) */
 .view-head .back, .fv-head .back { width: 24px; height: 24px; border-radius: 6px; font-size: 13px; color: var(--dim); text-align: center; flex-shrink: 0; }
 .view-head .back:hover, .fv-head .back:hover { background: var(--band); color: var(--text); }
@@ -534,27 +536,3 @@ button.now-line:hover { border-color: var(--edge); }
 /* alignment (checked on pictures, 22 Nov) */
 #task-id { height: 26px; }
 #tasks-box #task-start, #tasks-box #task-pick { height: 26px; }
-#foot { flex-wrap: nowrap; min-width: 0; }
-#links { flex-wrap: nowrap; overflow: hidden; }
-#links > * { flex-shrink: 0; }
-#usage { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-#hints { flex-shrink: 0; }
-.plan-line .plan-head { overflow: hidden; }
-.plan-head > * { white-space: nowrap; }
-.plan-head .piece, .plan-head .latest { overflow: hidden; text-overflow: ellipsis; }
-#plan table { width: 100%; max-width: 100%; }
-#links-panel .close { margin-right: 0; }
-
-/* second round, from the picture check (22 Nov) */
-/* the plan bar runs the full width of the notes; its pin sits inside it, at the right */
-.plan-line { position: relative; }
-.plan-line .plan-head { padding-right: 38px; }
-.plan-line .pin { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); }
-/* text in the plan bar that does not fit ends in "…", never mid-word */
-.plan-head > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.plan-head > .arrow, .plan-head > .eyebrow, .plan-head > .sep, .plan-head > .dot { flex-shrink: 0; overflow: visible; }
-/* the opened plan stays inside the notes' own width */
-.plan-detail { max-width: 100%; overflow-x: auto; box-sizing: border-box; }
-.plan-detail table { width: 100%; max-width: 100%; table-layout: auto; }
-/* bottom bar: a link that does not fit is left out whole, not cut in half */
-#links { flex-wrap: wrap; height: 24px; overflow: hidden; }
