@@ -69,7 +69,7 @@ step('the header says the app, the task, where it runs and what waits', async ()
   await until('the bell counts the question and the builder at a prompt', `document.querySelector('#bell').textContent.startsWith('● 2 wait for you · Q2')`);
   // the step now is a chip beside the title while the side bar is hidden; the row of steps is in the side bar only
   assert.deepEqual(await js(`return [document.querySelector('#step-chip').textContent, getComputedStyle(document.querySelector('#step-chip')).display !== 'none']`), ['REVIEW', true]);
-  assert.match(await text('#alerts'), /The builder asks you something and is stopped until you answer/);
+  assert.match(await text('#alerts'), /The builder waits for your answer\./);
   // no session line at the top (who works is in the side bar); the chat still says an answer is on its way
   // what runs now is inside the pinned plan bar: one bar at the top, no separate NOW box
   await until('now, inside the plan bar', `/^●now: /.test(document.querySelector('#plan .plan-now')?.textContent || '')`);
@@ -269,7 +269,7 @@ step('a line is never typed into a question the coordinator itself is asking', a
   screen('coordinator', `${RULE}\n Is this a project you trust?\n ❯ No, exit\n   Yes, I trust this folder\n Enter to confirm · Esc to cancel\n`);
   await type('fix the login bug');
   key('Enter');
-  await statusIs('refused', '✗ Not sent: the coordinator waits at a question of its own. Answer that first: click the amber line at the top.');
+  await statusIs('refused', '✗ Not sent. Answer the coordinator\'s question first: the amber line above.');
   assert.equal(fx.calls().length, n, 'the line would have been entered as "No, exit"');
   assert.equal(await js(`return document.querySelector('#msg').value`), 'fix the login bug');
   screen('coordinator', was);
@@ -352,7 +352,7 @@ step('a team member\'s live screen shows in colour, and typing there goes to tha
   assert.equal(await js(`return [...document.querySelectorAll('#peek-screen .sl span')].find((s) => s.textContent === '3 files changed')?.style.color`), 'rgb(127, 191, 143)');
   assert.match(await text('#target'), /goes straight to the coordinator/);
   assert.equal(await js(`return document.querySelector('#peek-label').hidden`), true);
-  assert.match(await text('#peek-info'), /^Last handed.*Doing now.*Helper agents.*review the change for mistakes/s);
+  assert.match(await text('#peek-info'), /^Last task given.*Doing now.*Helper agents.*review the change for mistakes/s);
   await click('#grp-team .card[data-role="coordinator"]');  // the member already open: back to the chat
   await until('back to the chat', `!document.querySelector('#view-chat').hidden`);
   await click('#grp-team .card[data-role="tester"]');
@@ -390,7 +390,7 @@ step('a permission question shows as a card; nothing is sent until the user choo
   assert.equal(fx.calls().length, n, 'no key was sent by the app itself');
   await type('please continue');
   key('Enter');
-  await statusIs('refused', '✗ Not sent: the builder waits at a question of its own. Answer that first with a button above.');
+  await statusIs('refused', '✗ Not sent. Answer the builder\'s question first: use a button above.');
   assert.equal(fx.calls().length, n, 'a typed line never lands in a prompt');
   await type('');
 });
@@ -510,7 +510,7 @@ step('a secret is saved encrypted, listed by name only, usable by a session, and
   assert.equal(await js(`return document.querySelector('#secret-value').type`), 'password');
   await js(`document.querySelector('#secret-name').value = 'my token'; document.querySelector('#secret-value').value = ${JSON.stringify(secret)}`);
   await click('#secret-save');
-  await until('a bad name is refused', `document.querySelector('#secret-error').textContent.startsWith('A name is letters, digits and underscores')`);
+  await until('a bad name is refused', `document.querySelector('#secret-error').textContent.startsWith('Use letters, digits and _ only')`);
   await js(`document.querySelector('#secret-name').value = 'ACCESS_TOKEN'`);
   await shot('12-secret-dialog');
   await click('#secret-save');
@@ -570,7 +570,7 @@ step('an approval card shows the action word for word; a typed yes approves noth
   await click('#card [data-step="approve"]');  // the card appeared this instant: a click already on its way is not an answer
   await sleep(150);
   assert.equal(fx.rows('card-answers.jsonl').length, 0, 'a click in the card\'s first moment approves nothing');
-  assert.match(await text('#card'), /^ApprovalBuild plan version 2: 1 changecard c1 · version 1 · main issueNothing is built before you approve the plan.*What will happen.*on this machine only.*What else changesNothing else.*#What changesWhyWhat else it changes1Reminder reads the current technicianThe saved copy goes stale on reassignmentLonger emails for crews.*plan version 2.*ApproveChangeReject/s);
+  assert.match(await text('#card'), /^ApprovalBuild plan version 2: 1 changecard c1 · version 1 · main issueNothing is built before you approve the plan.*What will happen.*on this machine only.*Asked next.*#What changesWhyWhat else it changes1Reminder reads the current technicianThe saved copy goes stale on reassignmentLonger emails for crewsPlan version 2\. A changed plan asks again\.ApproveChangeReject/s);
   await until('the bell names the card', `document.querySelector('#bell').textContent === '● 1 waits for you · card c1'`);
   assert.equal(await js(`return getComputedStyle(document.querySelector('#card .pill')).backgroundColor`), 'rgb(217, 178, 95)', 'an approval is amber, never the questions\' red');
   await shot('14-approval-card');
@@ -615,7 +615,7 @@ step('a changed card is a new version; Approve counts for exactly that version, 
   assert.match(fs.readFileSync(path.join(fx.g, 'points/1.md'), 'utf8'), /Approved for local edits: .* card c1 version 2, plan version 2/);
   await until('its row in the chat says done', `[...document.querySelectorAll('#items .card-row')].at(-1).textContent.includes('card c1 · version 2 · Approved and done')`);
   await js(`[...document.querySelectorAll('#items .card-row .ap-head')].at(-1).click()`);
-  assert.match(await js(`return [...document.querySelectorAll('#items .card-row .ap-details')].at(-1).textContent`), /What will happen.*texts stay as they are.*plan version 2/s, 'what was approved can be read again');
+  assert.match(await js(`return [...document.querySelectorAll('#items .card-row .ap-details')].at(-1).textContent`), /What will happen.*texts stay as they are.*Plan version 2/s, 'what was approved can be read again');
   // the card's title line folds from the keyboard too
   await js(`[...document.querySelectorAll('#items .card-row .ap-head')].at(-1).focus()`);
   key('Enter');
@@ -692,7 +692,7 @@ step('three positions for a run: Hands on is the start; Moderate does work on th
   assert.deepEqual(await js(`return window.sloth.mode.get().then((m) => m.always)`), ['implement', 'commit', 'slack-message']);
   // a later card of that kind: approved by the window with no click, and the chat and the coordinator are told it was automatic
   const b = slack('second');
-  await until('approved automatically, and the chat says so', `[...document.querySelectorAll('#items .card-row .right')].at(-1)?.textContent.includes('automatic (vibe mode)')`, 8000);
+  await until('approved automatically, and the chat says so', `[...document.querySelectorAll('#items .card-row .right')].at(-1)?.textContent.endsWith('· automatic')`, 8000);
   assert.deepEqual(answers().at(-1), [b.id, 'approve', 'always']);
   for (let i = 0; i < 50 && !/automatic/.test(lastCall()[2]); i++) await sleep(100);  // the answer is recorded first, then the coordinator is told
   assert.match(lastCall()[2], /\(slack-message\)\] Approve \(automatic: /);

@@ -65,7 +65,7 @@ function infoBlocks(role) {
   const m = S.team?.team?.[role];
   const services = (S.team?.links || []).find(([n]) => n === 'SERVICES')?.[1].filter(([l]) => l.startsWith(`${role} `)) || [];
   return [
-    h('div', { class: 'info-block' }, h('span', { class: 'label', text: 'Last handed' }), h('span', { text: m ? (m.asked ? m.asked[1] : 'nothing handed yet') : '…' })),
+    h('div', { class: 'info-block' }, h('span', { class: 'label', text: 'Last task given' }), h('span', { text: m ? (m.asked ? m.asked[1] : 'none yet') : '…' })),
     h('div', { class: 'info-block' }, h('span', { class: 'label', text: 'Doing now' }), h('span', { text: m ? m.glimpse : '…' })),
     (m?.helpers.length > 0 || services.length > 0) && h('div', { class: 'info-block' }, m?.helpers.length ? h('span', { class: 'label', text: 'Helper agents' }) : null,
       (m?.helpers || []).map((x) => h('div', { class: 'info-line' }, h('span', { class: x.running ? 's-working' : 'plus', text: x.running ? '●' : '✓' }),
@@ -128,10 +128,10 @@ function paintPrompt() {
   if (p) {
     keyed(card, [role, p], () => [
       h('div', { class: 'card-head' }, h('span', { class: 'dot', text: '●' }), h('span', { class: 'title', text: `${role} asks ${p.menu ? 'you to choose' : 'permission'}` }),
-        h('span', { class: 'right', text: `your answer goes only to the ${role}` })),
+      ),
       h('div', { class: 'card-text', text: p.question }),
       h('div', { class: 'choices' }, p.options.map(([n, label]) => h('button', { 'data-choice': n, onclick: () => answer(n), text: `${n} ${label}` }))),
-      h('div', { class: 'card-hint', text: `or press ${p.options.map(([n]) => n).join(', ')} · nothing is sent until you choose` }),
+      h('div', { class: 'card-hint', text: `or press ${p.options.map(([n]) => n).join(', ')}` }),
     ]);
   }
   paintComposer();
@@ -160,12 +160,12 @@ function paintSmith() {
   const role = S.role, chat = S.team?.team?.[role]?.smith || [];
   $('#peek-name').textContent = 'agent-smith';
   $('#peek-state').className = 'tag';
-  $('#peek-state').textContent = `internal · for the ${role}`;
-  $('#peek-mode').textContent = 'from the saved transcript';
+  $('#peek-state').textContent = `asked by the ${role}`;
+  $('#peek-mode').textContent = '';
   $('#peek-session').replaceChildren();
-  keyed($('#peek-info'), ['smith', role], () => h('span', { class: 'label', text: `Each question the ${role} asked Agent Smith, and its answer.` }));
+  keyed($('#peek-info'), ['smith', role], () => []);
   $('#peek-label').hidden = false;
-  $('#peek-label-left').textContent = 'The chat';
+  $('#peek-label-left').textContent = '';
   $('#peek-label-right').textContent = plural(chat.length, 'question');
   keyed($('#peek-screen'), ['smith', role, chat], () => (chat.length ? screenLines(chat.flatMap(([q, a]) => [
     ...(q.split('\n').map((l, i) => (i ? `  ${l}` : `❯ ${l}`))),
