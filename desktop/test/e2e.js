@@ -946,7 +946,7 @@ step('settings: the steps and the side bar groups are the task\'s to set; the se
   // a mistake never breaks the window: it is said at the top, and the usual steps and side bar show
   fs.writeFileSync(config, '{not json');
   await until('a settings file that cannot be read is said', `document.querySelector('#alerts').textContent.includes('A setting cannot be used') && document.querySelectorAll('#grp-steps .step').length === 6`, 8000);
-  assert.match(await text('#alerts'), /is not valid JSON/);
+  assert.match(await text('#alerts'), /is not valid JSON: the mistake is at line \d+, character \d+\./, 'where the mistake is, in a reader\'s words');
   assert.equal((await groups()).length, 7);
   await shot('settings-mistake');
   fs.rmSync(config);
@@ -977,11 +977,21 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await click('[data-add="session"]');
   await until('a new session, opened', `document.querySelector('.st-edit textarea')`);
   await type2('.st-edit textarea', 'Only the api folder.');
-  await click('.st-edit .st-actions .st-btn:not(.danger)');
-  await until('the large editor', `document.querySelector('.st-edit textarea').rows === 18 && document.querySelector('.st-edit textarea').value === 'Only the api folder.'`);
+  // the large editor is a box over the page: Escape leaves what was typed there behind, its own button keeps it
+  await until('the open row is titled as its fields say', `document.querySelector('.st-row.open .st-v')?.textContent.startsWith('builder · sonnet')`);
+  await click('[data-big="open"]');
+  await until('the large editor, with the keyboard in it', `document.activeElement === document.querySelector('.st-big textarea') && document.activeElement.value === 'Only the api folder.' && document.querySelector('[data-big="use"]').getBoundingClientRect().bottom <= innerHeight`);
+  await type2('.st-big textarea', 'Something else');
+  await until('counted as typed', `document.querySelector('.st-big .st-hint').textContent === '14 of 4000 characters'`);
+  key('Escape');
+  await until('Escape closes the box, stays on the settings page and keeps the old text', `!document.querySelector('.st-big') && !document.querySelector('#view-settings').hidden && document.querySelector('.st-edit textarea').value === 'Only the api folder.'`);
+  await click('[data-big="open"]');
+  await until('opened again', `document.querySelector('.st-big textarea')`);
+  await type2('.st-big textarea', 'Only the api folder, and its tests.');
   await shot('settings-instructions');
-  await click('.st-edit .st-actions .st-btn:not(.danger)');
-  await until('the small box again, with what was typed', `document.querySelector('.st-edit textarea').rows === 4 && document.querySelector('.st-edit textarea').value === 'Only the api folder.'`);
+  await click('[data-big="use"]');
+  await until('kept in the small box', `!document.querySelector('.st-big') && document.querySelector('.st-edit textarea').value === 'Only the api folder, and its tests.'`);
+  await type2('.st-edit textarea', 'Only the api folder.');
   await shot('settings-team');
   await click('[data-save="team"]');
   await until('saved', `document.querySelector('.st-said.ok')?.textContent === 'Saved preset pair. It applies to tasks you start next.'`);
@@ -992,6 +1002,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await click('[data-add="step"]');
   await until('the new step, opened', `document.querySelectorAll('.st-edit input').length === 2`);
   await js(`const [n, f] = [...document.querySelectorAll('.st-edit input')]; n.value = 'Staging'; n.dispatchEvent(new Event('input')); f.value = 'reports/staging.md'; f.dispatchEvent(new Event('input'))`);
+  await until('the open step is titled as its fields say', `document.querySelector('.st-row.open b').textContent === 'Staging' && document.querySelector('.st-row.open .st-v').textContent === 'When a file appears: reports/staging.md'`);
   await shot('settings-steps');
   await click('[data-save="steps"]');
   await until('steps saved', `document.querySelector('.st-said.ok')`);
@@ -1099,7 +1110,7 @@ step('tasks: the side bar lists the tasks opened in this app; the Tasks box list
     [['low', 'Small', '1 agent'], ['medium', 'Medium', '3 agents: coordinator, builder, tester'], ['high', 'Large', '3 agents: coordinator, builder, tester, all on opus']]);
   assert.equal(await js(`return document.querySelectorAll('#task-presets .st-agents:not([hidden])').length`), 0);
   await click('#task-presets [data-show-agents="medium"]');
-  await until('its agents, with model and effort, and the button says so', `document.querySelector('#task-presets [data-show-agents="medium"]').getAttribute('aria-expanded') === 'true' && document.querySelector('#task-presets .st-agents:not([hidden])')?.textContent === 'coordinator: opus, high effort · builder: opus, medium effort · tester: sonnet, medium effort'`);
+  await until('its agents, with model and effort, and the button says so', `document.querySelector('#task-presets [data-show-agents="medium"]').getAttribute('aria-expanded') === 'true' && [...(document.querySelector('#task-presets .st-agents:not([hidden])')?.children || [])].map((x) => x.textContent).join(' | ') === 'coordinator: opus, high effort | builder: opus, medium effort | tester: sonnet, medium effort'`);
   await shot('settings-start-box');
   // the box opens on the preset new tasks start with now, not on what it showed last time
   const pickedTeam = `document.querySelector('#task-presets input:checked')?.value`;

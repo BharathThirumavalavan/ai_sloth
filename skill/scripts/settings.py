@@ -83,6 +83,17 @@ class Wrong(Exception):
     """A setting the user wrote cannot be used; the message says which, and what is allowed."""
 
 
+def mistake_at(e):
+    """Where a file stops being JSON, in a reader's words. The parser's own sentence is written for programmers."""
+    return f"the mistake is at line {e.lineno}, character {e.colno}" if isinstance(e, json.JSONDecodeError) else "it cannot be read"
+
+
+def tilde(path):
+    """A path as a person writes it: the home folder as ~, so a long one fits a line."""
+    home = str(Path.home())
+    return "~" + str(path)[len(home):] if str(path).startswith(home + os.sep) else str(path)
+
+
 def load(path, default):
     try:
         return json.loads(Path(path).read_text())
@@ -107,7 +118,7 @@ def config():
     try:
         own = json.loads(text)
     except ValueError as e:
-        raise Wrong(f"{CONFIG} is not valid JSON ({e}). Fix it, or move it away to start from the defaults.") from e
+        raise Wrong(f"{tilde(CONFIG)} is not valid JSON: {mistake_at(e)}. Fix it, or move it away to start from the defaults.") from e
     if not isinstance(own, dict):
         raise Wrong(f"{CONFIG} must hold one JSON object")
     return merged(DEFAULTS, own)
@@ -129,7 +140,7 @@ def record_of(g):
     try:
         r = json.loads(text)
     except ValueError as e:
-        raise Wrong(f"{path.name} in the task's notes folder is not valid JSON ({e})") from e
+        raise Wrong(f"{path.name} in the task's notes folder is not valid JSON: {mistake_at(e)}") from e
     if not isinstance(r, dict):
         raise Wrong(f"{path.name} in the task's notes folder must hold one JSON object")
     return r
@@ -272,7 +283,7 @@ def own_file():
     try:
         own = json.loads(CONFIG.read_text())
     except ValueError as e:
-        raise Wrong(f"{CONFIG} is not valid JSON ({e}). Fix it by hand first; nothing was saved.") from e
+        raise Wrong(f"{tilde(CONFIG)} is not valid JSON: {mistake_at(e)}. Fix it by hand first; nothing was saved.") from e
     if not isinstance(own, dict):
         raise Wrong(f"{CONFIG} must hold one JSON object")
     return own
@@ -515,7 +526,7 @@ def selftest():
             config()
             raise AssertionError("broken JSON was accepted")
         except Wrong as e:
-            assert "not valid JSON" in str(e)
+            assert "not valid JSON: the mistake is at line " in str(e) and "Expecting" not in str(e), "said in a reader's words"
         assert for_task(g)["steps"] == STEPS and "not valid JSON" in for_task(g)["problem"] and set(for_task(g)["permissions"].values()) == {"ask-each-time"}
     with tempfile.TemporaryDirectory() as d:  # the settings pages: what they are shown, and each change they may make
         CONFIG = Path(d) / "config.json"

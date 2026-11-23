@@ -87,23 +87,51 @@ const Settings = (() => {
     SS.scope === 'task' && own.includes(part) ? h('button', { class: 'st-btn', type: 'button', 'data-task-reset': part, text: 'Use the usual again', onclick: () => act('task', { [part]: null }) }) : null);
   }
 
+  // An open row's title follows what is typed in it. Not a repaint: that would take the keyboard's place away.
+  function retitle(i, name, words) {
+    const r = document.querySelector(`#view-settings [data-row="${i}"]`);
+    r.querySelector('b').textContent = name;
+    r.querySelector('.st-v').textContent = words;
+  }
+  const sessionWords = (a) => `${a.role} · ${a.model}, ${a.effort} effort`;
+
+  // Extra instructions, large: a box over the page with its own way out, so its buttons are never below the fold.
+  function bigEditor(a) {
+    const counted = (t) => `${t.length} of 4000 characters`;
+    const close = (keep) => { if (!keep) a.instructions = SS.big.was; SS.big = null; paint(); document.querySelector('[data-big="open"]')?.focus(); };
+    const count = h('span', { class: 'st-hint', text: counted(a.instructions || '') });
+    const box = h('div', { class: 'st-big-box', role: 'dialog', 'aria-modal': 'true', 'aria-label': `Extra instructions for ${a.name}` },
+      h('div', { class: 'st-actions' }, h('h1', { text: `Extra instructions for ${a.name}` }), count),
+      h('textarea', { class: 'st-in st-text', maxlength: 4000, 'aria-label': `Extra instructions for ${a.name}`, text: a.instructions || '', oninput: (e) => { a.instructions = e.target.value; count.textContent = counted(e.target.value); } }),
+      h('div', { class: 'st-actions' }, h('span', { class: 'st-hint', text: 'Esc closes without keeping the change.' }),
+        h('button', { class: 'st-btn', type: 'button', 'data-big': 'cancel', text: 'Cancel', onclick: () => close(false) }),
+        h('button', { class: 'st-save', type: 'button', 'data-big': 'use', text: 'Use these instructions', onclick: () => close(true) })));
+    return h('div', { class: 'st-big', onkeydown: (e) => {  // Escape and Tab belong to the box while it is open, not to the window behind it
+      if (e.key === 'Escape') { e.stopPropagation(); return close(false); }
+      if (e.key !== 'Tab') return;
+      const stops = [...box.querySelectorAll('textarea, button')];
+      e.preventDefault(); e.stopPropagation();
+      stops[(stops.indexOf(document.activeElement) + (e.shiftKey ? -1 : 1) + stops.length) % stops.length].focus();
+    } }, box);
+  }
+
   // ---- Team: the sessions of a preset ----------------------------------------------------------------------------
   function pageTeam() {
     const p = cur(), d = SS.draft;
     const sessions = d.agents.flatMap((a, i) => [
       row(i, [h('b', { text: a.name || '(no name)' }), i === 0 ? h('span', { class: 'st-dim', text: 'talks to you' }) : null,
-        h('span', { class: 'st-v mono', text: `${a.role} · ${a.model}, ${a.effort} effort` })], SS.open === i, repaint(() => { SS.open = SS.open === i ? null : i; SS.big = false; })),
+        h('span', { class: 'st-v mono', text: sessionWords(a) })], SS.open === i, repaint(() => { SS.open = SS.open === i ? null : i; SS.big = null; })),
       SS.open === i ? h('div', { class: 'st-edit' },
         h('div', { class: 'st-grid4' },
-          field('Name', input(a.name, (v) => { a.name = v; }, { maxlength: 11, disabled: i === 0, title: i === 0 ? 'The session that talks to you is always named coordinator' : '1 to 11 small letters and digits' })),
-          field('Role card', select(a.role, (i === 0 ? ['coordinator', 'solo'] : ['builder', 'tester']).map((r) => [r, r]), (v) => { a.role = v; })),
-          field('Model', input(a.model, (v) => { a.model = v; }, { list: 'st-models' })),
-          field('Effort', select(a.effort, SS.data.efforts.map((e) => [e, e]), (v) => { a.effort = v; }))),
-        field('Extra instructions (optional)', h('textarea', { class: 'st-in st-text', rows: SS.big ? 18 : 4, maxlength: 4000, text: a.instructions || '', oninput: (e) => { a.instructions = e.target.value; } })),
-        h('div', { class: 'st-actions' }, h('button', { class: 'st-btn', type: 'button', text: SS.big ? 'Back to the small box' : 'Open in a large editor', onclick: repaint(() => { SS.big = !SS.big; }) }),
+          field('Name', input(a.name, (v) => { a.name = v; retitle(i, v || '(no name)', sessionWords(a)); }, { maxlength: 11, disabled: i === 0, title: i === 0 ? 'The session that talks to you is always named coordinator' : '1 to 11 small letters and digits' })),
+          field('Role card', select(a.role, (i === 0 ? ['coordinator', 'solo'] : ['builder', 'tester']).map((r) => [r, r]), (v) => { a.role = v; retitle(i, a.name || '(no name)', sessionWords(a)); })),
+          field('Model', input(a.model, (v) => { a.model = v; retitle(i, a.name || '(no name)', sessionWords(a)); }, { list: 'st-models' })),
+          field('Effort', select(a.effort, SS.data.efforts.map((e) => [e, e]), (v) => { a.effort = v; retitle(i, a.name || '(no name)', sessionWords(a)); }))),
+        field('Extra instructions (optional)', h('textarea', { class: 'st-in st-text', rows: 4, maxlength: 4000, text: a.instructions || '', oninput: (e) => { a.instructions = e.target.value; } })),
+        h('div', { class: 'st-actions' }, h('button', { class: 'st-btn', type: 'button', 'data-big': 'open', text: 'Open in a large editor', onclick: () => { SS.big = { was: a.instructions || '' }; paint(); document.querySelector('.st-big textarea').focus(); } }),
           i > 0 ? h('button', { class: 'st-btn danger', type: 'button', 'data-remove': String(i), text: `Remove ${a.name || 'this session'}`, onclick: repaint(() => { d.agents.splice(i, 1); SS.open = null; }) }) : null)) : null]);
     const nameBox = (key, placeholder) => input(SS[key] || '', (v) => { SS[key] = v; }, { maxlength: 24, placeholder, 'data-name': key });
-    return [head('Team', 'Who works on a task that starts with this preset.'),
+    return [head('Team', 'Who works on a task that starts with this preset.'), SS.big && d.agents[SS.open] ? bigEditor(d.agents[SS.open]) : null,
       p.problem ? h('div', { class: 'st-alert', role: 'alert', text: `This preset cannot be used as it is written in the settings file: ${p.problem}` }) : null,
       h('div', { class: 'st-list' }, sessions),
       h('datalist', { id: 'st-models' }, ['opus', 'sonnet', 'haiku'].map((m) => h('option', { value: m }))),
@@ -155,16 +183,17 @@ const Settings = (() => {
   function pageSteps() {
     const list = SS.scope === 'task' && SS.task ? SS.task.steps : SS.draft.steps;
     const signOf = (s) => (typeof s.when === 'string' ? s.when : 'file');
+    const stepWords = (s) => SIGN_WORDS[signOf(s)] + (signOf(s) === 'file' ? `: ${s.when.file || ''}` : '');
     const move = (i, by) => repaint(() => { const [x] = list.splice(i, 1); list.splice(i + by, 0, x); SS.open = i + by; });
     return [head('Steps', 'The stages a task moves through, in order.'), scopeSwitch(`Preset ${presetWords(cur())}`),
       h('div', { class: 'st-list' }, list.flatMap((s, i) => [
-        row(i, [h('span', { class: 'st-n', text: String(i + 1) }), h('b', { text: s.name || '(no name)' }), h('span', { class: 'st-v', text: SIGN_WORDS[signOf(s)] + (signOf(s) === 'file' ? `: ${s.when.file || ''}` : '') })],
+        row(i, [h('span', { class: 'st-n', text: String(i + 1) }), h('b', { text: s.name || '(no name)' }), h('span', { class: 'st-v', text: stepWords(s) })],
           SS.open === i, repaint(() => { SS.open = SS.open === i ? null : i; })),
         SS.open === i ? h('div', { class: 'st-edit' },
           h('div', { class: 'st-grid3' },
-            field('Name', input(s.name, (v) => { s.name = v; }, { maxlength: 24 })),
+            field('Name', input(s.name, (v) => { s.name = v; retitle(i, v || '(no name)', stepWords(s)); }, { maxlength: 24 })),
             field('Reached when', select(signOf(s), Object.entries(SIGN_WORDS), (v) => { s.when = v === 'file' ? { file: 'reports/' } : v; paint(); })),
-            signOf(s) === 'file' ? field('File, in the task\'s notes folder', input(s.when.file, (v) => { s.when.file = v; }, { class: 'st-in mono', placeholder: 'reports/staging.md' })) : h('div', {})),
+            signOf(s) === 'file' ? field('File in the task\'s notes', input(s.when.file, (v) => { s.when.file = v; retitle(i, s.name || '(no name)', stepWords(s)); }, { class: 'st-in mono', placeholder: 'reports/staging.md' })) : h('div', {})),
           h('div', { class: 'st-actions' },
             h('button', { class: 'st-btn', type: 'button', disabled: i === 0, text: 'Move up', onclick: move(i, -1) }),
             h('button', { class: 'st-btn', type: 'button', disabled: i === list.length - 1, text: 'Move down', onclick: move(i, 1) }),
@@ -172,7 +201,7 @@ const Settings = (() => {
       h('div', { class: 'st-actions' },
         h('button', { class: 'st-btn', type: 'button', 'data-add': 'step', text: 'Add a step', onclick: repaint(() => { list.push({ name: 'New step', when: { file: 'reports/' } }); SS.open = list.length - 1; }) }),
         h('button', { class: 'st-btn', type: 'button', 'data-usual': 'steps', text: 'The usual six', onclick: repaint(() => { list.splice(0, list.length, ...copy(SS.data.usual_steps)); SS.open = null; }) }),
-        h('span', { class: 'st-hint', text: 'Can change while a task runs. The step shown as "now" is the furthest one reached.' }),
+        h('span', { class: 'st-hint', text: 'Can change while a task runs.' }),
         saveButton(() => (SS.scope === 'task' ? act('task', { steps: list }) : act('preset_save', { name: SS.preset, agents: SS.draft.agents, steps: list }))))];
   }
 
@@ -246,7 +275,7 @@ const Settings = (() => {
     return `${n} agents: ${p.agents.map((a) => a.name).join(', ')}${models.size === 1 ? `, all on ${[...models][0]}` : ''}`;
   }
   function teamChoice(p, picked) {
-    const agents = h('span', { class: 'st-dim st-agents', hidden: true, text: p.agents.map((a) => `${a.name}: ${a.model}, ${a.effort} effort`).join(' · ') });
+    const agents = h('span', { class: 'st-dim st-agents', hidden: true }, p.agents.map((a) => h('span', { text: `${a.name}: ${a.model}, ${a.effort} effort` })));
     const more = h('button', { class: 'st-btn', type: 'button', 'data-show-agents': p.name, 'aria-expanded': 'false', text: 'Show agents', onclick: () => {
       agents.hidden = !agents.hidden;
       more.textContent = agents.hidden ? 'Show agents' : 'Hide agents';
