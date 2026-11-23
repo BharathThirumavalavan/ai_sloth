@@ -1,6 +1,9 @@
 'use strict';
 // The window: paints what the bridge reads from the group's files and sessions, and sends only what the user types or
 // clicks. Every part repaints only when what it shows changed, so polls never flicker or move the scroll.
+// This file holds what every part uses (the state S, the helpers, reading) and the frame around them: the header, the
+// chat's rows, the side bar, the pages, the keys. The parts load after it and share its names: plan.js, cards.js,
+// pad.js, peek.js, tasks.js, composer.js.
 const api = window.sloth;
 const { markdown, ansi, markColour, hm, firstChange } = window.MD;
 const $ = (s) => document.querySelector(s);
@@ -87,6 +90,20 @@ const watchingSession = () => S.view === 'peek' && !S.smith;  // a team member's
 // The task's Linear issue as its key (PLA-12), read from its link; null without one.
 const issueKey = () => /\/issue\/([A-Za-z]+-\d+)/.exec((S.team?.links || []).find(([n]) => n === 'LINEAR')?.[1][0]?.[1] || '')?.[1].toUpperCase() ?? null;
 const waitingCards = () => (S.st?.cards || []).filter((c) => c.state === 'waiting' && c.newest);
+
+// A button that is only an icon: its name is in its label and its hint, never left to the picture alone.
+function iconBtn(name, data, label) {
+  const b = h('button', { class: 'icon-btn', 'aria-label': label, title: label, ...data });
+  b.append(Files.icon(name));
+  return b;
+}
+
+// The few words beside a side bar group's title; `onlyFolded`: shown only while the group is folded.
+function foldSum(name, text, onlyFolded) {
+  const el = document.querySelector(`.group[data-group="${name}"] .fold-sum`);
+  el.textContent = text;
+  el.classList.toggle('when-folded', !!onlyFolded);
+}
 
 // The line under the input. A "sent" fades after a few seconds; a "not sent" stays until the user types again.
 let statusTimer;
@@ -188,168 +205,6 @@ function announceWaiting() {
       : `The ${k.slice(7)} asks you something`);
 }
 
-function paintStages() {
-  const { stages, stage, plan } = S.st;
-  const cls = (i) => (i < stage ? 'done' : i === stage ? 'now' : 'later');
-  const mark = (i) => (i < stage ? '✓' : i === stage ? '●' : '○');
-  const where = (i) => (i > stage ? null : i === 1 ? 'Go to the plan in the chat' : i === 0 ? 'Go to the start of the chat' : `Go to where ${name_(i)} began in the chat`), name_ = (i) => stages[i].toLowerCase();
-  keyed($('#grp-steps'), [stages, stage, plan?.version], () => stages.map((name, i) => h(i <= stage ? 'button' : 'div', { class: `row step ${cls(i)}${i === stage ? ' current' : ''}`, 'data-step': i <= stage ? i : null, title: where(i) },
-    h('span', { class: 'mark', text: mark(i) }), h('span', { text: name }),
-    h('span', { class: 'right', text: i === stage ? 'now' : i === 1 && plan ? `v${plan.version}` : '' }))));
-  foldSum('steps', `${stage} of ${stages.length} done · ${stages[stage]} now`, true);
-  const chip = $('#step-chip');
-  chip.textContent = stages[stage].toUpperCase();
-  chip.setAttribute('aria-label', `Step now: ${stages[stage]}. Show all steps in the side bar`);
-}
-
-function light(el) {
-  el.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  el.classList.remove('lit');
-  void el.offsetWidth;  // restarts the animation
-  el.classList.add('lit');
-}
-
-function showRow(row) {
-  S.stick = false;
-  light(row.el);
-}
-
-// A step that was reached: Plan goes to the plan's message in the chat, opened; the others go to the place in the chat
-// where that step began and show the step's own card (what was said during it).
-function onStepClick(e) {
-  const el = e.target.closest('[data-step]');
-  if (!el) return;
-  const i = Number(el.dataset.step), at = S.st.stage_at?.[i], chat = $('#chat');
-  back();
-  if (i === 1 && S.st.plan) {
-    const plan = S.rows.findLast((r) => r.planRow);
-    if (plan) { S.planRowOpen[plan.it.version] = true; paintPlanRow(plan); showRow(plan); }
-    return;
-  }
-  S.stepShown = i;
-  paintStep();
-  const row = at && S.rows.find((r) => r.it.at >= at);
-  if (row) showRow(row);
-  else { S.stick = false; chat.scrollTop = i === 0 ? 0 : chat.scrollHeight; }
-}
-
-// A step's card: the notes and the user's own lines from when the step began until the next one did. Each line goes
-// to its message. It is not kept: "close" takes it away.
-function paintStep() {
-  const i = S.stepShown, box = $('#step-notes'), at = S.st.stage_at || [];
-  if (i == null || i > S.st.stage) { S.stepShown = null; keyed(box, 'none', () => []); return; }
-  const from = i === 0 ? '' : at[i], to = at.slice(i + 1).find(Boolean);
-  const rows = from == null ? [] : S.rows.filter((r) => !r.planRow && r.it.at >= from && (!to || r.it.at < to));
-  const says = (it) => (it.type === 'you' ? `You: ${it.text || plural((it.files || []).length, 'file')}` : it.type === 'card' ? 'An approval card' : it.title);
-  keyed(box, [i, from, rows.map((r) => r.key)], () => [
-    h('div', { class: 'plan-line' }, h('div', { class: 'plan-head' }, h('span', { class: 'eyebrow', text: S.st.stages[i].toUpperCase() }),
-      from ? h('span', { class: 'agreed', text: `began ${hm(from)}` }) : null, h('span', { class: 'sep', text: '·' }),
-      h('span', { class: 'count', text: plural(rows.length, 'message') })),
-    h('button', { class: 'pin', 'aria-label': 'Close this step', title: 'Close this step', onclick: () => { S.stepShown = null; paintStep(); } }, Files.icon('close'))),
-    h('div', { class: 'plan-detail' }, rows.length ? rows.map((r) => h('button', { class: 'step-note', title: 'Go to this message', onclick: () => showRow(r) },
-      h('span', { class: 'when', text: hm(r.it.at) }), h('span', { class: 'said', text: says(r.it) })))
-      : h('div', { class: 'plan-hint', text: 'Nothing was said during this step yet.' }))]);
-}
-
-function foldSum(name, text, onlyFolded) {
-  const el = document.querySelector(`.group[data-group="${name}"] .fold-sum`);
-  el.textContent = text;
-  el.classList.toggle('when-folded', !!onlyFolded);
-}
-
-// ---- the plan: one foldable row, open by itself only while it waits for a yes ----------------------------------
-// The plan and the work are one list: each row of the plan is a piece of work, with how far it got. Folded it is one
-// line (the plan's version and state, a bar per row, the piece moving now); opened, the plan's lead and its table with
-// each row's step. No plan: nothing at all. A plan waiting for the user's Approve is amber; its card is in the chat.
-const STEP = { planned: ['next', 'step-planned'], building: ['building', 'step-building'], testing: ['testing', 'step-testing'], done: ['✓ done', 'step-done'] };
-const TRACK = ['planned', 'building', 'testing', 'done'];
-
-// The plan is a message in the chat, one for each version, at the time it was written. The current version is also
-// kept at the top of the chat (pinned) until the user unpins it; that choice is remembered for each task.
-const planPinned = () => !prefs.planUnpinned?.[S.st.issue];
-function pinPlan(on) {
-  prefs.planUnpinned = { ...prefs.planUnpinned, [S.st.issue]: !on };
-  savePrefs();
-  paintPlan();
-  paintItems();
-}
-// A pin drawn as a pin: outlined when off, filled when on. Its words are in the button's label and tooltip.
-function pinIcon() {
-  const s = h('span', { class: 'pin-icon', 'aria-hidden': 'true' });
-  s.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"><path d="M5.5 1.8h5l-.7 4.4 2.4 2.6H3.8l2.4-2.6z"/><path d="M8 8.8v5.4"/></svg>';
-  return s;
-}
-const pinButton = () => h('button', { class: `pin${planPinned() ? ' on' : ''}`, 'aria-label': planPinned() ? 'Unpin the plan' : 'Pin the plan', 'aria-pressed': String(planPinned()), onclick: () => pinPlan(!planPinned()),
-  title: planPinned() ? 'Unpin: the plan stays in the chat, not at the top' : 'Pin: keep the plan at the top of the chat' }, pinIcon());
-
-function paintPlan() {
-  const p = S.st.plan, box = $('#plan');
-  if (!p) { keyed(box, 'none', () => []); paintNow(); return; }
-  // a new version, or a yes: folded again; a plan waiting for a typed yes (not an ai_sloth card) opens so it is read first
-  const planKey = `${p.version} ${!!p.agreed}`;
-  if (S.planKey !== planKey) Object.assign(S, { planKey, planOpen: !p.agreed && !S.st.sloth, planSince: Date.now() });
-  if (!planPinned()) { keyed(box, 'unpinned', () => []); paintNow(); return; }
-  keyed(box, [p, S.st.sloth, S.planOpen], () => planParts(p, S.planOpen, () => { S.planOpen = !S.planOpen; paintPlan(); }, true));
-  paintNow();  // the bar was drawn again, or pinned or unpinned: what runs now moves with it
-}
-
-// A plan's message in the chat. An earlier version shows what was planned then, and that a later one replaced it.
-function paintPlanRow(r) {
-  const p = S.st.plans.find((v) => v.version === r.it.version);
-  if (!p) return;
-  const open = !!S.planRowOpen[p.version], current = p.version === S.st.plan?.version;
-  const toggle = () => { S.planRowOpen[p.version] = !open; paintPlanRow(r); };
-  keyed(r.el, [p, S.st.sloth, open, current, planPinned()], () => (current && planPinned() && !open
-    ? h('div', { class: 'plan-line' }, h('button', { class: 'plan-head plan-marker', 'aria-expanded': 'false', title: 'The plan is pinned at the top. Click to open it here too', onclick: toggle },
-      h('span', { class: 'rule' }), h('span', { class: 'eyebrow', text: `PLAN v${p.version}` }), h("span", { text: `written ${hm(r.it.at)} · pinned at the top` }), h('span', { class: 'rule' })), pinButton())
-    : planParts(p, open, toggle, current)));
-}
-
-// One plan as its line and, opened, its lead and table. `current`: the version in force (it can wait for a yes, it
-// shows how far each row got, and it can be pinned).
-function planParts(p, open, toggle, current) {
-  const live = current && p.agreed;
-  const n = p.rows.length, steps = p.rows.map((_, i) => (live && p.steps?.[i]) || { step: 'planned', latest: '' });
-  const done = steps.filter((x) => x.step === 'done').length;
-  const at = steps.findIndex((x) => x.step === 'building' || x.step === 'testing');
-  const now = at >= 0 ? at : steps.findIndex((x) => x.step !== 'done');
-  const track = (step, cls) => h('span', { class: `track ${cls}`, 'aria-hidden': 'true' },
-    TRACK.slice(1).map((t, k) => h('span', { class: step === 'done' || TRACK.indexOf(step) > k + 1 ? 'seg on' : TRACK.indexOf(step) === k + 1 ? 'seg at' : 'seg' })));
-  const labels = ['What changes', 'Why', 'What else it changes'], cols = Math.max(0, ...p.rows.map((r) => r.length));
-  const table = !n ? null : h('div', { class: 'table-scroll md' }, h('table', {},
-    h('thead', {}, h('tr', {}, h('th', { text: '#' }), labels.slice(0, cols).map((l) => h('th', { text: l })),
-      live ? [h('th', { text: 'Progress' }), h('th', { text: 'Step' }), h('th', { text: 'Latest' })] : null)),
-    h('tbody', {}, p.rows.map((cells, i) => {
-      const why = p.details[i + 1], st = steps[i];
-      const row = h('tr', { class: why ? 'plan-row' : '', title: why ? 'Click for why' : null, tabindex: why ? 0 : null, onclick: () => {
-        if (!why) return;
-        if (row.nextSibling?.classList?.contains('plan-why')) row.nextSibling.remove();
-        else row.after(h('tr', { class: 'plan-why' }, h('td', {}), h('td', { colspan: cells.length + (live ? 3 : 0), text: why })));
-      } }, h('td', { text: String(i + 1) }), cells.map((c) => h('td', { text: c })),
-      live ? [h('td', {}, track(st.step, 'row-track')), h('td', { class: STEP[st.step][1], text: STEP[st.step][0] }), h('td', { class: 'latest', text: st.latest })] : null);
-      return row;
-    }))));
-  const name = (i) => `${(p.rows[i][0] || '').replace(/\s+/g, ' ').slice(0, 60)} (${i + 1})`;
-  const head = h('button', { class: `plan-head${!current ? '' : p.agreed ? ' approved' : ' waits'}`, 'aria-expanded': String(!!open),
-    title: open ? 'Fold the plan' : 'Open the plan and every change', onclick: toggle },
-  h('span', { class: 'arrow', text: '▸' }), h('span', { class: 'eyebrow', text: `PLAN v${p.version}` }),
-  p.agreed ? h('span', { class: 'ok', text: `✓ agreed ${hm(p.agreed)}` })
-    : current ? h('span', { class: 'wait', text: S.st.sloth ? '⏳ waits for your Approve' : '⏳ waits for your yes' })
-      : h('span', { class: 'agreed', text: 'not approved' }),
-  h('span', { class: 'sep', text: '·' }),
-  live && n ? [track(null, 'bar'), h('span', { class: 'count', text: `${done} of ${n} done` })]
-    : h('span', { class: 'count', text: plural(n, 'change') }),
-  !open && live && now >= 0 ? [h('span', { class: 'sep', text: '·' }), h('span', { class: 'piece', text: name(now) }),
-    h('span', { class: STEP[steps[now].step][1], text: STEP[steps[now].step][0] }),
-    steps[now].latest ? h('span', { class: 'latest', text: `— ${steps[now].latest}` }) : null] : null,
-  current && !p.agreed && !open ? [h('span', { class: 'sep', text: '·' }), h('span', { class: 'latest', text: 'nothing is built until you approve' })] : null,
-  !current ? [h('span', { class: 'sep', text: '·' }), h('span', { class: 'latest', text: `replaced by version ${S.st.plan.version}` })] : null,
-  current ? h('span', { class: 'plan-now' }) : null);
-  if (live && n) head.querySelector('.bar').replaceChildren(...steps.map((x) => h('span', { class: `seg ${x.step}` })));
-  return [h('div', { class: 'plan-line' }, head, current ? pinButton() : null), open ? h('div', { class: 'plan-detail' }, h('div', { class: 'md' }, md(p.lead)),
-    n ? h('div', { class: 'plan-hint', text: 'Changes · click a row for why' }) : null, table) : null];
-}
-
 // ---- the chat: notes and the user's own lines, in time order ---------------------------------------------------
 const itemKey = (it) => (it.type === 'plan' ? `plan|${it.at}|${it.version}` : it.type === 'card' ? `card|${it.at}|${it.card}|${it.version}`
   : `${it.type}|${it.at}|${it.type === 'you' ? it.text : `${it.title}|${it.body.length}`}|${(it.files || []).length}`);
@@ -397,220 +252,6 @@ function paintHead({ head, it, el }) {
   head.children[3].classList.toggle('on', pinned);
   for (const [k, v] of [['aria-label', pinned ? 'Pinned on the notepad' : 'Pin this note to the notepad'], ['aria-pressed', String(pinned)],
     ['title', pinned ? 'This note is on the notepad' : 'Keep this note on the notepad']]) head.children[3].setAttribute(k, v);
-}
-
-// ---- approval cards: one exact action, shown word for word; it runs only for what the user approved ------------
-const kv = (k, v) => h('div', { class: 'kv' }, h('span', { class: 'k', text: k }), h('span', { text: String(v ?? '') }));
-const boxed = (label, text) => [h('span', { class: 'label', text: label }), h('pre', { text: String(text ?? '') })];
-
-function filesTable(files) {
-  const row = (f) => h('tr', {}, h('td', { text: f.path }), h('td', { class: 'plus', text: `+${f.add}` }), h('td', { class: 'minus', text: `−${f.del}` }));
-  const body = h('tbody', {}, files.slice(0, 8).map(row));
-  const more = files.length > 8 && h('button', { class: 'link', text: `and ${files.length - 8} more files`, onclick: () => { body.replaceChildren(...files.map(row)); more.remove(); } });
-  return [h('div', { class: 'table-scroll md' }, h('table', {}, h('thead', {}, h('tr', {}, h('th', { text: plural(files.length, 'file') }), h('th', { text: 'added' }), h('th', { text: 'removed' }))), body)), more];
-}
-
-function exactBlock(c) {
-  const e = c.exact || {};
-  if (c.kind === 'implement') {
-    // what is being approved, in the plan's own words: each change, why it is needed, what else it touches
-    return [h('div', { class: 'table-scroll md' }, h('table', {},
-      h('thead', {}, h('tr', {}, h('th', { text: '#' }), h('th', { text: 'What changes' }), h('th', { text: 'Why' }), h('th', { text: 'What else it changes' }))),
-      h('tbody', {}, (e.areas || []).map((a, i) => h('tr', {}, h('td', { text: String(i + 1) }), h('td', { text: a.change }), h('td', { text: a.why || '' }), h('td', { text: a.also || 'Nothing else' })))))),
-    h('span', { class: 'label', text: `This is plan version ${e.plan_version}${e.point ? `, point ${e.point}` : ''}. A later change to the plan needs a new approval.` })];
-  }
-  if (c.kind === 'commit') return [kv('Repository', e.repo), kv('Branch', e.branch), boxed('The commit message, exactly', e.message), filesTable(e.files || [])];
-  if (c.kind === 'push') return [kv('Repository', e.repo), kv('Pushed to', `${e.remote} / ${e.branch}`), kv('Commit', e.commit)];
-  if (c.kind === 'linear-comment') return [kv('Issue', `${e.issue} · ${e.issue_title}`), kv('Posted from', e.account), boxed('The comment, exactly', e.body)];
-  if (c.kind === 'slack-message') return [kv('Sent to', e.channel_name), kv('Sent from', e.account), e.thread_ts ? kv('In the thread', e.thread_ts) : null, boxed('The message, exactly', e.text)];
-  return [];
-}
-
-function cardBody(c) {
-  if (c.invalid) return [h('div', { class: 'ap-why', text: 'This card is not a valid card (its file was changed or is damaged), so it cannot be answered.' })];
-  const part = (label, lines, tag) => (lines?.length ? h('div', { class: 'ap-part' }, h('span', { class: 'label', text: label }), h(tag, {}, lines.map((l) => h('li', { text: l })))) : null);
-  return [h('div', { class: 'ap-why', text: c.why }), part('What will happen', c.what_will_happen, 'ol'),
-    part('What else changes', c.what_else_changes?.length ? c.what_else_changes : ['Nothing else'], 'ul'),
-    part('After you approve, you will be asked', c.after_approve_you_will_be_asked, 'ul'),
-    h('div', { class: 'ap-exact' }, exactBlock(c))];
-}
-
-// A card's row in the chat: its title and where it stands; a click opens what exactly was (or will be) done.
-function buildCardRow() {
-  const details = h('div', { class: 'ap-details', hidden: true });
-  const head = h('div', { class: 'ap-head', role: 'button', tabindex: 0, title: 'Click to see exactly what this card covers',
-    onclick: () => { details.hidden = !details.hidden; } },
-  h('span', { class: 'dot' }), h('span', { class: 'pill approval', text: 'Approval' }), h('span', { class: 'title' }), h('span', { class: 'right' }));
-  return { cardRow: { head, details }, el: h('div', { class: 'item card-row' }, head, details) };
-}
-
-function paintCardRow({ el, it, cardRow: { head, details } }) {
-  const versions = S.st.cards.filter((c) => c.id === it.card), c = versions.find((x) => x.version === it.version);
-  const state = c ? c.state : 'invalid', [mark, words] = CARD_STATES[state];
-  el.className = `item card-row state-${state}`;
-  head.children[0].textContent = mark;
-  head.children[2].textContent = c?.title || `card ${it.card}`;
-  head.children[3].className = `right st-${state}`;
-  head.children[3].textContent = `card ${it.card} · version ${it.version} · ${state === 'replaced' ? `Replaced by version ${Math.max(...versions.map((x) => x.version))}` : words}`
-    + (c?.answered_at ? ` ${hm(c.answered_at)}` : '');
-  keyed(details, c || 'gone', () => (c ? cardBody(c) : h('div', { class: 'ap-why', text: 'This card is no longer in the task\'s folder.' })));
-}
-
-const CONFIRM = {
-  push: (e) => `Push this commit to ${e.remote} / ${e.branch}?`,
-  'linear-comment': (e) => `Post this comment on ${e.issue} from your own Linear account?`,
-  'slack-message': (e) => `Send this message to ${e.channel_name} from your own Slack account?`,
-};
-
-// What the pinned card shows under its text at each step of answering it: the three choices first, then the chosen one's
-// own step. `mode(m)` gives the click that goes to step m (null: back to the choices).
-const cardInput = (placeholder) => h('textarea', { class: 'ap-input', id: 'card-text', rows: 2, placeholder });
-const cardBack = (mode) => h('button', { text: 'Back', onclick: mode(null) });
-const CARD_STEPS = {
-  choose: (c, mode) => h('div', { class: 'ap-buttons' },
-    h('button', { class: 'approve', 'data-step': 'approve', text: 'Approve', onclick: () => (c.confirm ? mode('confirm')() : answerCard(c, 'approve')) }),
-    h('button', { 'data-step': 'change', text: 'Change', onclick: mode('change') }), h('button', { class: 'reject', 'data-step': 'reject', text: 'Reject', onclick: mode('reject') }),
-    h('span', { class: 'hint', text: 'nothing happens until you choose' })),
-  confirm: (c, mode) => [h('div', { class: 'ap-confirm', text: CONFIRM[c.kind](c.exact) }),
-    h('div', { class: 'ap-buttons' }, h('button', { class: 'approve', 'data-answer': 'approve', text: 'Confirm', onclick: () => answerCard(c, 'approve') }), cardBack(mode))],
-  change: (c, mode) => [cardInput('What should change? Your words go to the coordinator, which must show a new version.'),
-    h('div', { class: 'ap-buttons' }, h('button', { 'data-answer': 'change', text: 'Send the change', onclick: () => answerCard(c, 'change') }), cardBack(mode))],
-  reject: (c, mode) => [cardInput('Why not? (you can leave this empty)'),
-    h('div', { class: 'ap-buttons' }, h('button', { class: 'reject', 'data-answer': 'reject', text: 'Reject', onclick: () => answerCard(c, 'reject') }), cardBack(mode))],
-};
-
-// The card waiting for the user, pinned above the input. Approve, Change or Reject; what leaves this machine asks once more.
-function paintCard() {
-  const box = $('#card'), all = waitingCards(), c = all[0];
-  box.hidden = !c || S.view !== 'chat';
-  const key = c ? `${c.id}.${c.version}.${c.hash}` : null;
-  if (S.cardKey !== key) Object.assign(S, { cardKey: key, cardSince: Date.now(), cardMode: null });
-  if (!c) return;
-  const mode = (m) => () => { S.cardMode = m; paintCard(); $('#card-text')?.focus(); };
-  keyed(box, [c, S.cardMode, all.length], () => [
-    h('div', { class: 'ap-head' }, h('span', { class: 'pill approval', text: 'Approval' }), h('span', { class: 'title', text: c.title }),
-      h('span', { class: 'right', text: `card ${c.id} · version ${c.version} · ${c.scope}${all.length > 1 ? ` · ${all.length - 1} more after this` : ''}` })),
-    cardBody(c),
-    c.invalid ? null : CARD_STEPS[S.cardMode || 'choose'](c, mode),
-  ]);
-}
-
-async function answerCard(c, choice) {
-  if (Date.now() - S.cardSince < SETTLE_MS) return;  // the card appeared this instant: a click already on its way is not an answer
-  const text = $('#card-text')?.value || '';
-  const r = await api.call('card_answer', { id: c.id, version: c.version, hash: c.hash, choice, text });
-  say(r);
-  if (r.ok) { S.cardMode = null; await refreshState(true); }
-}
-
-function paintPad() {
-  const pad = S.st.pad, words = S.st.words || [];
-  foldSum('pad', pad.length ? plural(pad.length, 'note') : '');
-  keyed($('#grp-pad'), [pad.map((e) => [e.id, e.title, e.by, !!e.source]), words.length], () => (pad.length ? [...pad].reverse().map((e) => h('button', { class: 'row pad-row', 'data-pad': e.id, title: e.title },
-    h('span', { class: 'grow', text: e.title }), h('span', { class: 'right', text: e.source ? `pinned · ${e.by}` : e.by })))
-    : []).concat(words.length ? h('button', { class: 'row pad-row', 'data-pad': 'words', title: 'What each of the team\'s own words means in this task' },
-    h('span', { class: 'grow', text: 'Words used in this task' }), h('span', { class: 'right', text: plural(words.length, 'word') })) : []), true);
-  paintPadView();
-}
-
-// The notepad page shows one entry: its heading at the top, its content below. Which one: the entry picked in the
-// side bar (lit there), else the newest; the task's word list is one more entry.
-function padShown() {
-  const pad = S.st?.pad || [], words = S.st?.words || [];
-  if (S.padId === 'words' && words.length) return { id: 'words' };
-  return pad.find((e) => e.id === S.padId) || pad.at(-1) || (words.length ? { id: 'words' } : null);
-}
-
-function paintPadView() {
-  const words = S.st?.words || [], cell = (t) => String(t).replaceAll('|', '/'), e = padShown();
-  S.padId = e ? e.id : null;
-  $('#pad-title').textContent = !e ? 'Notepad' : e.id === 'words' ? 'Words used in this task' : e.title;
-  $('#pad-sub').textContent = !e ? '' : e.id === 'words' ? plural(words.length, 'word')
-    : `${e.by} · ${hm(e.at)}${e.source ? ' · pinned from the chat' : ''}${e.edited ? ` · changed ${hm(e.edited)}` : ''}`;
-  const padFresh = keyed($('#pad-body'), [e, S.padAsk, e?.id === 'words' ? words : null], () => (!e
-    ? h('div', { class: 'empty', text: 'Nothing on the notepad yet. Use + beside Notepad in the side bar, or "pin" on a note in the chat. Sessions can write here too.' })
-    : e.id === 'words' ? h('div', { class: 'pad-entry open', 'data-entry': 'words' },
-      h('div', { class: 'pad-text md' }, md(`| Word | What it means in this task |\n|---|---|\n${words.map((w) => `| ${cell(w.term)} | ${cell(w.meaning)} |`).join('\n')}`)))
-      : h('div', { class: 'pad-entry open', 'data-entry': e.id },
-        h('div', { class: 'pad-text md' }, md(e.text), e.files?.length ? thumbs(e.files) : null))));
-  // what can be done with the note sits on its top line, always in view: edit, copy, delete (delete asks first)
-  keyed($('#pad-actions'), [e?.id, S.padAsk], () => (!e || e.id === 'words' ? []
-    : S.padAsk === e.id ? [h('span', { class: 'ask', text: 'Delete this note?' }), h('button', { 'data-remove': e.id, text: 'yes' }), h('button', { 'data-keep': e.id, text: 'no' })]
-      : [iconBtn('edit', { 'data-edit': e.id }, 'Edit this note'), iconBtn('copy', { 'data-copy': e.id }, 'Copy this note'), iconBtn('trash', { 'data-ask': e.id }, 'Delete this note')]));
-  if (padFresh) S.finds?.pad.run();  // the text on the page changed: find again in what shows now
-  for (const r of document.querySelectorAll('#grp-pad .pad-row')) r.classList.toggle('current', S.view === 'pad' && r.dataset.pad === S.padId);
-}
-
-function showPad(id) {
-  if (id) S.padId = id;
-  go('pad');
-  $('#pad-body').scrollTop = 0;
-}
-
-async function onPadClick(e) {
-  const d = e.target.closest('button')?.dataset || {};
-  if (d.edit) return togglePadNew(true, S.st.pad.find((x) => x.id === d.edit));
-  if (d.copy) { api.copy(S.st.pad.find((x) => x.id === d.copy)?.text || ''); return status('✓ Copied.', 'ok'); }
-  if (d.remove) { const r = await api.call('pad_remove', { id: d.remove }); say(r); }
-  if (d.ask || d.keep || d.remove) { S.padAsk = d.ask || null; paintPadView(); if (d.remove) await refreshState(true); }
-  return null;
-}
-
-// "pin" on a note in the chat: the note as it is goes on the notepad; pinned already: open it there.
-async function pinNote(at) {
-  const row = S.rows.find((r) => r.it.type === 'note' && r.it.at === at), kept = S.st.pad.find((e) => e.source?.note === at);
-  if (kept) return showPad(kept.id);
-  if (!row) return null;
-  const r = await api.call('pad_add', { title: row.it.title, text: row.it.body.replace(/\[([^\]]+)\]\(term:\d+\)/g, '$1'), source: { note: at } });
-  say(r);
-  return r.ok && refreshState(true);
-}
-
-// "+" on the notepad: its page opens with a place to write or paste anything (text, markdown, pictures, files).
-function togglePadNew(show, entry = null) {  // entry: change that one instead of writing a new one
-  if (show && S.view !== 'pad') go('pad');
-  $('#pad-box').hidden = !show;
-  $('#pad-body').hidden = show && !!entry;  // the entry being changed is in the box: not shown twice
-  S.padEdit = show && entry ? entry.id : null;
-  $('#pad-save').textContent = S.padEdit ? 'Save the change' : 'Save on the notepad';
-  if (!show) return;
-  $('#pad-new-title').value = entry ? entry.title : '';
-  $('#pad-new-text').value = entry ? entry.text : '';
-  $('#pad-error').textContent = '';
-  S.padFiles = [];
-  paintPadFiles();
-  $('#pad-new-text').focus();
-}
-
-function paintPadFiles() {
-  $('#pad-files').replaceChildren(...S.padFiles.map((f) => h('div', { class: 'chip' },
-    f.kind === 'image' ? h('img', { src: f.url, alt: '' }) : h('span', { class: 'icon', text: '▤' }),
-    h('span', {}, h('div', { class: 'chip-name', title: f.name, text: f.name }), h('div', { class: 'chip-kind', text: f.kind })),
-    h('button', { type: 'button', class: 'remove', 'aria-label': `Remove ${f.name}`, text: '×',
-      onclick: () => { S.padFiles = S.padFiles.filter((x) => x !== f); api.removeAttachment(f.path); paintPadFiles(); } }))));
-}
-
-// Pictures and files pasted or dropped into the notepad page are kept with the note; pasted text goes in as text.
-async function padTakeFiles(files) {
-  for (const f of files) {
-    const saved = await saveFile(f);
-    if (saved?.error) $('#pad-error').textContent = saved.error;
-    else S.padFiles.push(saved);
-  }
-  paintPadFiles();
-}
-
-async function savePad(e) {
-  e.preventDefault();
-  const r = S.padEdit ? await api.call('pad_edit', { id: S.padEdit, title: $('#pad-new-title').value, text: $('#pad-new-text').value })
-    : await api.call('pad_add', { title: $('#pad-new-title').value, text: $('#pad-new-text').value,
-      files: S.padFiles.map(({ path: p, name, kind }) => ({ path: p, name, kind })) });
-  if (!r.ok) { $('#pad-error').textContent = r.error || r.status; return; }
-  S.padFiles = [];
-  togglePadNew(false);
-  status(`✓ ${r.status}`, 'ok');
-  S.padId = r.id;
-  await refreshState(true);
 }
 
 function paintItems() {
@@ -882,40 +523,6 @@ function go(view, { role = null, smith = false, diff = null } = {}) {
 }
 const back = () => go('chat');
 
-// ---- a team member's page as a real terminal: the session itself, typed into directly -------------------------
-// Until the terminal shows its first bytes (or when it cannot start, or ends) the page shows the session's screen
-// as read text, as before.
-function termLive(on) {
-  S.termLive = on;
-  $('#view-peek').classList.toggle('term-live', on);
-  $('#peek-term').hidden = !on;
-  if (S.view === 'peek' && !S.smith) $('#composer').hidden = on;  // typing goes into the terminal itself
-  if (on) $('#peek-term').contentWindow.termFocus();
-}
-
-async function openTerm(role) {
-  const frame = $('#peek-term');
-  if (!frame.getAttribute('src')) {
-    frame.src = 'term.html';
-    await new Promise((done) => frame.addEventListener('load', done, { once: true }));
-  }
-  const w = frame.contentWindow;
-  if (!w.termWrite || S.view !== 'peek' || S.role !== role || S.smith) return;
-  w.termReset();
-  w.onTermInput = (d) => api.term.input(d);
-  w.onTermSize = (cols, rows) => api.term.size(cols, rows);
-  w.onTermLink = (uri) => { if (/^https?:\/\//i.test(uri)) api.open(uri); };
-  S.term = role;
-  await api.term.open(role, ...w.termSize());
-}
-
-function closeTerm() {
-  if (!S.term) return;
-  S.term = null;
-  termLive(false);
-  api.term.close();
-}
-
 // ---- files: the task's folder as a tree (one level read at a time), and one file shown read-only ----------------
 async function filesLevel(sub) {
   const r = await api.call('files_list', { sub });
@@ -992,427 +599,6 @@ function paintDiff() {
           h('div', { class: 'pane-title', text: title }), h('div', { class: 'lines' }, rows.map(diffLine))))
           : h('div', { class: 'lines' }, d.data.one.map(diffLine))));
   if (diffFresh) S.finds?.diff.run();
-}
-
-function showPeek(role) {
-  go('peek', { role });
-  refreshPeek();
-}
-
-function screenLines(lines) {
-  let style = {};
-  return lines.map((l) => {
-    const row = h('div', { class: 'sl' });
-    if (l.includes('\x1b')) {
-      const r = ansi(l, style);
-      style = r.style;
-      for (const s of r.spans) {
-        const fg = s.inverse ? s.bg || 'var(--screen)' : s.fg, bg = s.inverse ? s.fg || 'var(--body)' : s.bg;
-        row.append(h('span', { text: s.text, style: { color: fg || '', background: bg || '', fontWeight: s.bold ? '600' : '', opacity: s.dim ? '.65' : '',
-          fontStyle: s.italic ? 'italic' : '', textDecoration: s.underline ? 'underline' : '' } }));
-      }
-    } else {
-      row.textContent = l;
-      row.style.color = markColour(l);
-    }
-    if (!row.textContent) row.textContent = ' ';
-    return row;
-  });
-}
-
-function infoBlocks(role) {
-  const m = S.team?.team?.[role];
-  const services = (S.team?.links || []).find(([n]) => n === 'SERVICES')?.[1].filter(([l]) => l.startsWith(`${role} `)) || [];
-  return [
-    h('div', { class: 'info-block' }, h('span', { class: 'label', text: 'Last handed' }), h('span', { text: m ? (m.asked ? m.asked[1] : 'nothing handed yet') : '…' })),
-    h('div', { class: 'info-block' }, h('span', { class: 'label', text: 'Doing now' }), h('span', { text: m ? m.glimpse : '…' })),
-    (m?.helpers.length > 0 || services.length > 0) && h('div', { class: 'info-block' }, m?.helpers.length ? h('span', { class: 'label', text: 'Helper agents' }) : null,
-      (m?.helpers || []).map((x) => h('div', { class: 'info-line' }, h('span', { class: x.running ? 's-working' : 'plus', text: x.running ? '●' : '✓' }),
-        h('span', { text: x.what }), h('span', { class: 'right', text: x.running ? x.ago || '' : 'done' }))),
-      services.map(([l, , up]) => h('div', { class: 'info-line' }, h('span', { class: up ? 'plus' : 'label', text: up ? '● up' : '○ down' }), h('span', { text: l.slice(role.length + 1) })))),
-  ];
-}
-
-// ---- tasks: the ones opened in this app (side bar), and all of them (the Tasks box) --------------------------
-// A task's state said as a session's: [mark, words, class]. An unknown one reads as idle.
-function taskState(t) {
-  const s = { running: 'working', asks: 'waiting', stopped: 'stopped' }[t.state] || 'idle';
-  return [...STATES[s], `s-${s}`];
-}
-
-async function refreshTasks() {
-  const r = await api.tasks.list();
-  S.tasks = r.tasks || [];
-  paintTasks();
-}
-
-function paintTasks() {
-  const listed = S.tasks.filter((t) => t.shown);
-  keyed($('#grp-tasks'), listed.map((t) => [t.issue, t.state, t.current]), () => listed.map((t) => {
-    const [mark, word, cls] = taskState(t);
-    return h('button', { class: `row task-row${t.current ? ' current' : ''}`, 'data-task': t.issue, title: [t.title, t.cwd].filter(Boolean).join('\n') || t.id },
-      h('span', { class: 'grow', text: t.id }), h('span', { class: `right ${cls}`, text: `${word} ${mark}` }));
-  }), true);
-  if (!$('#tasks').hidden) paintTasksBox();
-}
-
-const TASKS_A_PAGE = 6;
-function paintTasksBox() {
-  const pages = Math.max(1, Math.ceil(S.tasks.length / TASKS_A_PAGE));
-  S.taskPage = Math.min(S.taskPage, pages - 1);
-  const from = S.taskPage * TASKS_A_PAGE, onPage = S.tasks.slice(from, from + TASKS_A_PAGE);
-  $('#tasks-box').classList.toggle('paged', pages > 1);  // with pages the box keeps one size, also on a short last page
-  keyed($('#tasks-pages'), [S.taskPage, pages, S.tasks.length], () => (pages > 1 ? [
-    h('button', { 'data-page': '-1', 'aria-label': 'The page before', disabled: S.taskPage === 0, text: '‹' }),
-    `tasks ${from + 1} to ${from + onPage.length} of ${S.tasks.length}`,
-    h('button', { 'data-page': '1', 'aria-label': 'The next page', disabled: S.taskPage === pages - 1, text: '›' })] : []));
-  keyed($('#tasks-list'), [onPage, S.taskAsk], () => onPage.map((t) => {
-    const [mark, word, cls] = taskState(t), act = (name, text) => h('button', { 'data-act': name, text });
-    return h('div', { class: 'task-line', 'data-line': t.issue },
-      h('div', { class: 'task-what' }, h('b', { text: t.id }), h('span', { class: cls, text: `${mark} ${word}` }), t.current ? h('span', { class: 'label', text: 'open here' }) : null,
-        h('div', { class: 'label', text: [t.title, t.cwd].filter(Boolean).join(' · ') })),
-      S.taskAsk === t.issue
-        ? h('div', { class: 'task-acts ask' }, `Remove ${t.id}? Its notes, plan, attachments and saved secrets are deleted. The folder it works in is not touched.`, act('remove', 'yes'), act('keep', 'no'))
-        : h('div', { class: 'task-acts' }, !t.current && act('open', 'open'), act('logs', 'logs'), t.state === 'stopped' ? iconBtn('play', { 'data-act': 'resume' }, 'Resume this task') : iconBtn('stop', { 'data-act': 'stop' }, 'Stop this task. Everything is kept'),
-          !t.current && act(t.shown ? 'hide' : 'show', t.shown ? 'hide from side bar' : 'show in side bar'), !t.current && iconBtn('trash', { 'data-act': 'ask' }, 'Remove this task')));
-  }));
-}
-
-function toggleTasks(show) {
-  $('#tasks').hidden = !show;
-  if (!show) return msg.focus();
-  S.taskAsk = null;
-  $('#tasks-said').textContent = '';
-  paintTasksBox();
-  $('#task-pick').focus();
-  return refreshTasks();
-}
-
-const tasksSaid = (r) => { $('#tasks-said').className = r.ok ? 'ok' : 'bad'; $('#tasks-said').textContent = r.status || ''; };
-
-async function onTasksClick(e) {
-  const b = e.target.closest('button[data-act]'), issue = b?.closest('[data-line]')?.dataset.line, t = S.tasks.find((x) => x.issue === issue);
-  if (!t) return null;
-  const act = b.dataset.act;
-  if (act === 'ask' || act === 'keep') { S.taskAsk = act === 'ask' ? issue : null; return paintTasksBox(); }
-  if (act === 'open') return api.tasks.switch(issue);  // the window loads again on that task
-  if (act === 'logs') {  // the coordinator's own screen, here or after the window has changed to that task
-    if (t.current) { toggleTasks(false); return showPeek('coordinator'); }
-    try { localStorage.setItem('sloth-open-screen', issue); } catch { /* it opens on the chat instead */ }
-    return api.tasks.switch(issue);
-  }
-  if (act === 'hide' || act === 'show') await api.tasks.show(issue, act === 'show');
-  else {
-    S.taskAsk = null;
-    $('#tasks-said').className = '';
-    $('#tasks-said').textContent = `${t.id}: working on it…`;
-    tasksSaid(await api.tasks[act](issue));
-  }
-  return refreshTasks();
-}
-
-async function pickTaskFolder() {
-  const f = await api.tasks.pick();
-  if (f) { S.newFolder = f; $('#task-folder').textContent = f; $('#task-id').focus(); }
-}
-
-async function startTask(e) {
-  e.preventDefault();
-  if (!S.newFolder) return tasksSaid({ ok: false, status: 'Choose the folder the task works in first.' });
-  $('#tasks-said').className = '';
-  $('#tasks-said').textContent = 'Starting three sessions there… this takes a few seconds.';
-  const r = await api.tasks.new(S.newFolder, $('#task-id').value);
-  return r.ok ? null : tasksSaid(r);  // started: the window loads again on the new task
-}
-
-// A button that is only an icon: its name is in its label and its hint, never left to the picture alone.
-function iconBtn(name, data, label) {
-  const b = h('button', { class: 'icon-btn', 'aria-label': label, title: label, ...data });
-  b.append(Files.icon(name));
-  return b;
-}
-
-async function onSessionClick(e) {
-  const d = e.target.closest('button')?.dataset || {};
-  if (d.copyId) { api.copy(d.copyId); return status('✓ Session id copied.', 'ok'); }
-  if (d.resume) { api.copy(`cd ${S.st.cwd} && claude --resume ${d.resume}`); return status('✓ Copied. Stop the session here first (a session runs in one place at a time).', 'ok'); }
-  if (d.restart) S.restartAsk = { role: d.restart, model: d.model || null };
-  else if (d.kill) S.restartAsk = { role: d.kill, stop: true };
-  else if (d.restartNo) S.restartAsk = null;
-  else if (d.restartYes && S.restartAsk) {
-    const { role, model, stop } = S.restartAsk;
-    S.restartAsk = null;
-    status(stop ? `Stopping the ${role}…` : `Restarting the ${role}…`);
-    const r = stop ? await api.stopSession(role) : await api.restartSession(role, model);
-    say(r);
-    refreshTeam();
-  } else return null;
-  return paintPeek();
-}
-
-function paintPeek() {
-  const role = S.role, m = S.team?.team?.[role];
-  $('#peek-name').textContent = role;
-  const st = $('#peek-state');
-  st.className = m ? `s-${m.state}` : '';
-  st.textContent = m ? `${STATES[m.state][0]} ${STATES[m.state][1]}` : '';
-  $('#peek-mode').textContent = '';
-  // on the head line: the session's id (a click copies it), the command that opens it in a terminal, and a restart
-  keyed($('#peek-session'), [role, m?.session, S.restartAsk], () => (!m?.session ? [] : [
-    h('button', { class: 'sid', 'data-copy-id': m.session, title: 'This session\'s id. Click to copy it', text: m.session }),
-    iconBtn('copy', { 'data-resume': m.session }, 'Copy the command that opens this session in a terminal'),
-    S.restartAsk?.role === role
-      ? h('span', { class: 'ask' }, S.restartAsk.stop ? `Stop the ${role}? Its history is kept; restart brings it back.`
-        : `Restart the ${role}${S.restartAsk.model ? ` on ${S.restartAsk.model}` : ''}? It keeps its history; work in progress is interrupted.`,
-      h('button', { class: 'tiny', 'data-restart-yes': '1', text: 'yes' }), h('button', { class: 'tiny', 'data-restart-no': '1', text: 'no' }))
-      : [iconBtn('restart', { 'data-restart': role }, 'Restart this session'), iconBtn('stop', { 'data-kill': role }, 'Stop this session'),
-        h('span', { class: 'label', text: 'restart on' }),
-        ['opus', 'sonnet', 'haiku'].map((x) => h('button', { class: 'tiny', 'data-restart': role, 'data-model': x, text: x }))]]));
-  keyed($('#peek-info'), [role, m], () => infoBlocks(role));
-  $('#peek-label').hidden = true;
-  const box = $('#peek-screen'), follow = atBottom(box);
-  const fresh = keyed(box, [role, S.peek ? S.peek.lines : null], () => (!S.peek ? h('div', { class: 'label', text: 'Reading its screen…' })
-    : S.peek.lines.length ? screenLines(S.peek.lines) : h('div', { class: 'label', text: 'Nothing on its screen yet.' })));
-  if (fresh && follow) box.scrollTop = box.scrollHeight;
-  paintPrompt();
-}
-
-// The amber card of a session waiting at a question of its own: the question and one button per option. An answer
-// is sent only on a click or the option's own number key, and only for the very question this card shows.
-function paintPrompt() {
-  const p = watchingSession() ? S.peek?.prompt : null, card = $('#prompt-card'), role = S.role;
-  card.hidden = !p;
-  if (S.promptId !== (p?.id ?? null)) Object.assign(S, { promptId: p?.id ?? null, promptSince: Date.now() });
-  if (p) {
-    keyed(card, [role, p], () => [
-      h('div', { class: 'card-head' }, h('span', { class: 'dot', text: '●' }), h('span', { class: 'title', text: `${role} asks ${p.menu ? 'you to choose' : 'permission'}` }),
-        h('span', { class: 'right', text: `your answer goes only to the ${role}` })),
-      h('div', { class: 'card-text', text: p.question }),
-      h('div', { class: 'choices' }, p.options.map(([n, label]) => h('button', { 'data-choice': n, onclick: () => answer(n), text: `${n} ${label}` }))),
-      h('div', { class: 'card-hint', text: `or press ${p.options.map(([n]) => n).join(', ')} · nothing is sent until you choose` }),
-    ]);
-  }
-  paintComposer();
-}
-
-async function answer(n) {
-  const role = S.role, p = watchingSession() ? S.peek?.prompt : null;
-  const option = p?.options.find(([k]) => k === String(n));
-  if (!option || Date.now() - S.promptSince < SETTLE_MS) return;
-  S.peek.prompt = null;
-  S.peekAsked++;  // a screen read already on its way still shows this question: it must not bring the card back
-  paintPrompt();
-  const r = await api.call('answer', { role, n: option[0], prompt_id: p.id });
-  say(r);
-  refreshPeek();
-  refreshTeam();
-}
-
-function showSmith(role) {
-  go('peek', { role, smith: true });
-  const box = $('#peek-screen');
-  box.scrollTop = box.scrollHeight;
-}
-
-function paintSmith() {
-  const role = S.role, chat = S.team?.team?.[role]?.smith || [];
-  $('#peek-name').textContent = 'agent-smith';
-  $('#peek-state').className = 'tag';
-  $('#peek-state').textContent = `internal · for the ${role}`;
-  $('#peek-mode').textContent = 'from the saved transcript';
-  $('#peek-session').replaceChildren();
-  keyed($('#peek-info'), ['smith', role], () => h('span', { class: 'label', text: `Each question the ${role} asked Agent Smith, and its answer.` }));
-  $('#peek-label').hidden = false;
-  $('#peek-label-left').textContent = 'The chat';
-  $('#peek-label-right').textContent = plural(chat.length, 'question');
-  keyed($('#peek-screen'), ['smith', role, chat], () => (chat.length ? screenLines(chat.flatMap(([q, a]) => [
-    ...(q.split('\n').map((l, i) => (i ? `  ${l}` : `❯ ${l}`))),
-    ...((a || '… waiting for the answer').split('\n').map((l, i) => (i ? `     ${l}` : `  ⎿  ${l}`))), '']))
-    : h('div', { class: 'label', text: 'No chat yet.' })));
-}
-
-// ---- the input: text, attachments, sending -------------------------------------------------------------------
-function paintComposer() {
-  const target = $('#target'), role = S.role, prompt = watchingSession() && !!S.peek?.prompt;
-  target.hidden = S.view !== 'peek';
-  target.className = prompt ? 'amber' : '';
-  target.textContent = S.view !== 'peek' ? '' : S.smith ? `What you type here goes to Agent Smith through the ${role}. Esc goes back.`
-    : prompt ? `▲ The ${role} waits for your choice: answer with a button above or its number key.`
-      : `What you type here goes straight to the ${role}, not through the coordinator. Esc goes back.`;
-  msg.placeholder = placeholder();
-}
-
-// The grey words in the empty message box: who the line goes to on this page, else the first thing that waits.
-function placeholder() {
-  const st = S.st;
-  if (S.view === 'peek') return S.smith ? 'Ask Agent Smith something' : `Message the ${S.role} directly`;
-  if (S.view === 'diff') return 'Ask the coordinator about this change, e.g. "why line 14?"';
-  if (waitingCards().length) return 'Answer the card above with its buttons, or ask anything';
-  if (st?.plan && !st.plan.agreed && !st.sloth) return 'Type yes to agree the plan, or say what to change';
-  return st?.waiting.length ? 'Reply to the question, or ask anything' : 'Tell the coordinator what you need';
-}
-
-function grow() {
-  msg.style.height = 'auto';
-  msg.style.height = `${Math.min(msg.scrollHeight, 180)}px`;
-}
-
-function paintTray() {
-  const tray = $('#tray');
-  tray.hidden = !S.attachments.length;
-  tray.replaceChildren(...S.attachments.map((a) => h('div', { class: `chip${a.busy ? ' busy' : ''}` },
-    a.preview ? h('img', { src: a.preview, alt: '' }) : h('span', { class: 'icon', text: a.kind === 'video' ? '▶' : a.kind === 'image' ? '▣' : '▤' }),
-    h('span', {}, h('div', { class: 'chip-name', title: a.name, text: a.name }),
-      h('div', { class: 'chip-kind', text: a.busy ? 'preparing…' : a.kind === 'video' ? `video · ${plural(a.frames.length, 'still')}` : a.kind })),
-    h('button', { class: 'remove', 'aria-label': `Remove ${a.name}`, text: '×', onclick: () => removeAttachment(a) }))));
-}
-
-// An attachment that will not be sent: its copies in the group folder go, and so does its preview.
-function discard(a) {
-  a.discarded = true;
-  for (const f of [a.entry, ...a.frames]) f && api.removeAttachment(f.path);
-  if (a.preview?.startsWith('blob:')) URL.revokeObjectURL(a.preview);
-}
-
-function removeAttachment(a) {
-  S.attachments = S.attachments.filter((x) => x !== a);
-  discard(a);
-  paintTray();
-  msg.focus();
-}
-
-const wait = (target, event, ms) => new Promise((resolve, reject) => {
-  const timer = setTimeout(() => reject(new Error(`no ${event}`)), ms);
-  target.addEventListener(event, () => { clearTimeout(timer); resolve(); }, { once: true });
-  target.addEventListener('error', () => { clearTimeout(timer); reject(new Error('could not be read')); }, { once: true });
-});
-
-// A session cannot play a video, so up to four still pictures across its length go with it.
-async function stills(blob, name) {
-  const v = document.createElement('video'), out = [];
-  v.muted = true;
-  v.preload = 'auto';
-  v.src = URL.createObjectURL(blob);
-  try {
-    await wait(v, 'loadeddata', 8000);
-    const d = v.duration, times = Number.isFinite(d) && d > 1 ? [0.04, 0.35, 0.65, 0.95].map((f) => f * d) : [0];
-    const scale = Math.min(1, 1280 / (v.videoWidth || 1280));
-    const canvas = h('canvas', { width: Math.round((v.videoWidth || 1280) * scale), height: Math.round((v.videoHeight || 720) * scale) });
-    for (const [i, t] of times.entries()) {
-      if (i || t) { v.currentTime = t; await wait(v, 'seeked', 5000); }
-      canvas.getContext('2d').drawImage(v, 0, 0, canvas.width, canvas.height);
-      const jpg = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.82));
-      const saved = jpg && await api.attachBytes(`${name.replace(/\.[^.]+$/, '')}-still-${i + 1}.jpg`, await jpg.arrayBuffer());
-      if (saved && !saved.error) out.push(saved);
-    }
-  } catch (e) {  // a video this window cannot play, or a still it could not save: the video still goes, with the stills it has
-    console.warn(`stills of ${name}: ${e.message}`);
-  } finally { URL.revokeObjectURL(v.src); }
-  return out;
-}
-
-// shortcut: a video given as a path is read into memory once for its stills; above 400 MB it goes without stills.
-const MAX_STILLS_BYTES = 400 * 1024 * 1024;
-
-async function attach(name, kindHint, save, blob) {
-  const a = { name, kind: kindHint || 'file', busy: true, preview: kindHint === 'image' && blob ? URL.createObjectURL(blob) : null, entry: null, frames: [] };
-  S.attachments.push(a);
-  paintTray();
-  try {
-    const saved = await save();
-    if (!saved || saved.error) throw new Error(saved?.error || 'nothing to attach');
-    Object.assign(a, { entry: saved, name: saved.name, kind: kindHint || saved.kind });
-    if (a.kind === 'image') a.preview = a.preview || saved.url;
-    if (a.kind === 'video' && saved.size <= MAX_STILLS_BYTES) {
-      a.frames = await stills(blob || await (await fetch(saved.url)).blob(), saved.name);
-      a.preview = a.frames[0]?.url || null;
-    }
-    if (a.discarded) discard(a);  // taken back while it was being prepared: what was saved since goes too
-  } catch (e) {
-    S.attachments = S.attachments.filter((x) => x !== a);
-    discard(a);
-    status(`Not attached: ${e.message}`, 'bad');
-  }
-  a.busy = false;
-  paintTray();
-}
-
-// A pasted picture has no name of its own: it is named after its kind.
-const nameOf = (f) => f.name || `pasted.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`;
-// A file from the disk is copied into the task's folder by its path; one with no place on disk, by its bytes.
-async function saveFile(f) {
-  const src = api.pathOf(f);
-  return src ? api.attachPath(src) : api.attachBytes(nameOf(f), await f.arrayBuffer());
-}
-// The files a paste carries, when the files are what was copied. Cells copied from a spreadsheet, or text from some
-// pages, also carry a picture of themselves (a file with no place on disk): there the words are what was copied.
-function pastedFiles(dt) {
-  const files = [...dt.files];
-  return files.length && !(dt.getData('text/plain') && files.every((f) => !api.pathOf(f))) ? files : [];
-}
-
-const kindOf = (type) => (type?.startsWith('image/') ? 'image' : type?.startsWith('video/') ? 'video' : null);
-function addFiles(files) {
-  for (const f of files) {
-    attach(nameOf(f), kindOf(f.type), () => saveFile(f), f);
-  }
-  msg.focus();
-}
-const addPaths = (paths) => paths.forEach((p) => attach(p.split('/').pop(), null, () => api.attachPath(p), null));
-
-async function onPaste(e) {
-  const dt = e.clipboardData, text = dt.getData('text/plain'), files = pastedFiles(dt);
-  if (files.length) { e.preventDefault(); return addFiles(files); }
-  const uris = (dt.getData('text/uri-list') || text).split(/\r?\n/).map((s) => s.trim()).filter((s) => s && !s.startsWith('#'));
-  if (uris.length && uris.every((u) => u.startsWith('file://'))) {  // files copied in a file manager
-    e.preventDefault();
-    return addPaths(uris.map((u) => decodeURIComponent(new URL(u).pathname)));
-  }
-  if (text) return setTimeout(grow);  // plain text: the input takes it as it is, line breaks kept
-  e.preventDefault();  // a picture copied as a picture, which the page's own paste did not carry
-  const saved = await api.clipboardImage();
-  return saved && attach('pasted.png', 'image', async () => saved, null);
-}
-
-function remember(line) {
-  if (line && S.history[S.history.length - 1] !== line) S.history.push(line);
-  S.histPos = S.history.length;
-}
-
-async function submit() {
-  const text = msg.value.trim();
-  const role = S.view === 'peek' ? S.role : null, smith = S.view === 'peek' && S.smith;
-  if (S.attachments.some((a) => a.busy)) return status('One moment: an attachment is still being prepared.');
-  if (!text && !S.attachments.length) return null;
-  // the plan row changed a moment ago (a new version, or it now waits): an Enter already on its way is not a yes to it
-  // (not in an ai_sloth task: there a typed line never agrees a plan, only its card does)
-  if (S.view === 'chat' && !S.st?.sloth && S.st?.plan && !S.st.plan.agreed && Date.now() - S.planSince < SETTLE_MS) return status('The plan just changed. Read it, then press Enter again.');
-  const draft = { text: msg.value, attachments: S.attachments };
-  const files = draft.attachments.map((a) => ({ path: a.entry.path, name: a.entry.name, kind: a.kind, frames: a.frames.map((f) => f.path) }));
-  remember(text);
-  msg.value = '';
-  S.attachments = [];
-  paintTray();
-  grow();
-  const pending = !role && $('#pending').appendChild(buildItem({ type: 'you', text, files }).el);
-  if (pending) { pending.classList.add('sending'); toBottom(); }
-  status(`Sending to the ${role ? (smith ? `${role} for Agent Smith` : role) : 'coordinator'}…`);
-  // a yes agrees a plan only while that plan is on the screen: from a diff, no plan version goes with the line
-  const r = await api.call('send', { line: text, files, role, smith, plan_version: S.view === 'chat' ? S.st?.plan?.version ?? null : null });
-  if (r.ok) await refreshState(true);
-  pending && pending.remove();
-  if (r.ok) {
-    draft.attachments.forEach((a) => a.preview?.startsWith('blob:') && URL.revokeObjectURL(a.preview));
-    toBottom();
-    refreshTeam();
-    refreshPeek();
-  } else if (!msg.value && !S.attachments.length) {  // not sent: the line and its files are back in the input
-    msg.value = draft.text;
-    S.attachments = draft.attachments;
-    paintTray();
-    grow();
-  } else draft.attachments.forEach(discard);  // the user is already writing the next line: the unsent files are not kept
-  return say(r);
 }
 
 // ---- side bar, overlays, keys ---------------------------------------------------------------------------------
@@ -1533,10 +719,7 @@ function onInputKey(e, empty) {
 
 function wire() {
   document.addEventListener('keydown', onKey);
-  msg.addEventListener('input', (e) => { grow(); if (e.isTrusted && S.statusKind === 'bad') status(''); });
-  msg.addEventListener('paste', onPaste);
-  $('#attach').addEventListener('click', () => $('#file').click());
-  $('#file').addEventListener('change', (e) => { addFiles([...e.target.files]); e.target.value = ''; });
+  for (const part of [wirePlan, wirePad, wirePeek, wireTasks, wireComposer]) part();
   $('#side-toggle').addEventListener('click', () => toggleSide());
   $('#step-chip').addEventListener('click', () => toggleSide());
   $('#bell').addEventListener('click', goWaiting);
@@ -1560,17 +743,9 @@ function wire() {
     const c = e.target.closest('.card');
     return c && (c.classList.contains('current') ? back : c.dataset.smith ? showSmith : showPeek)(c.dataset.role);
   });
-  $('#grp-steps').addEventListener('click', onStepClick);
   $('#now').addEventListener('click', (e) => { const b = e.target.closest('[data-role]'); if (b) showPeek(b.dataset.role); });
   $('#grp-secrets').addEventListener('click', onSecretsClick);
   $('#secret-add').addEventListener('click', () => toggleSecret(true));
-  $('#pad-add').addEventListener('click', () => togglePadNew(true));
-  $('#grp-pad').addEventListener('click', (e) => { const r = e.target.closest('[data-pad]'); if (r) showPad(r.dataset.pad); });
-  $('#pad-body').addEventListener('click', onPadClick);
-  $('#pad-actions').addEventListener('click', onPadClick);
-  $('#pad-box').addEventListener('submit', savePad);
-  $('#pad-cancel').addEventListener('click', () => togglePadNew(false));
-  $('#pad-new-text').addEventListener('paste', (e) => { const files = pastedFiles(e.clipboardData); if (files.length) { e.preventDefault(); padTakeFiles(files); } });
   $('#items').addEventListener('click', (e) => { const b = e.target.closest('[data-pin]'), c = e.target.closest('.note-picture'); if (b) pinNote(b.dataset.pin); else if (c) showChart(c); });
   $('#secret-box').addEventListener('submit', saveSecret);
   $('#secret-cancel').addEventListener('click', () => toggleSecret(false));
@@ -1585,23 +760,10 @@ function wire() {
     const sel = getSelection(), picked = S.view === 'file' && !!S.doc && sel.rangeCount > 0 && $('#file-body').contains(sel.anchorNode) && String(sel).trim() !== '';
     if ($('#file-pin').textContent === 'copy selection to notepad') $('#file-pin').hidden = !picked;  // its answer ("saved") stays readable for a moment
   });
-  api.term.onData((bytes) => { if (!S.term) return; if (!S.termLive) termLive(true); $('#peek-term').contentWindow.termWrite(bytes); });
-  api.term.onEnd(() => { if (S.term) { S.term = null; termLive(false); } });
-  $('#peek-session').addEventListener('click', onSessionClick);
   S.filesTree = Files.tree($('#grp-files'), { load: filesLevel, onOpen: showFile,
     onLocked: (p) => status(`${p} is locked: it looks like a secret. It is not shown here, and no Claude session of this task may read it.`) });
   addEventListener('focus', () => S.filesTree.refresh());  // files change outside the window too
   addEventListener('focus', paintSecrets);  // the ai_sloth command or another window may have changed them
-  addEventListener('focus', refreshTasks);
-  $('#grp-tasks').addEventListener('click', (e) => { const r = e.target.closest('[data-task]'); if (r && !r.classList.contains('current')) api.tasks.switch(r.dataset.task); });
-  $('#task-manage').addEventListener('click', () => toggleTasks(true));
-  $('#task-new').addEventListener('click', () => { toggleTasks(true); pickTaskFolder(); });
-  $('#task-pick').addEventListener('click', pickTaskFolder);
-  $('#task-form').addEventListener('submit', startTask);
-  $('#tasks-list').addEventListener('click', onTasksClick);
-  $('#tasks-close').addEventListener('click', () => toggleTasks(false));
-  $('#tasks-pages').addEventListener('click', (e) => { const b = e.target.closest('[data-page]'); if (b) { S.taskPage += Number(b.dataset.page); paintTasksBox(); } });
-  $('#tasks').addEventListener('mousedown', (e) => e.target === $('#tasks') && toggleTasks(false));
   document.querySelectorAll('.group').forEach((g) => {
     const name = g.dataset.group, fold = g.querySelector('.fold');
     const show = () => { fold.setAttribute('aria-expanded', String(!prefs.folded[name])); g.classList.toggle('is-folded', !!prefs.folded[name]); };
@@ -1627,19 +789,6 @@ function wire() {
     addEventListener('mousemove', move);
     addEventListener('mouseup', up);
   });
-
-  let depth = 0;  // dragenter and dragleave fire for every element the pointer crosses
-  const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
-  addEventListener('dragenter', (e) => { if (hasFiles(e)) { depth++; $('#drop').hidden = false; } });
-  addEventListener('dragleave', (e) => { if (hasFiles(e) && --depth <= 0) { depth = 0; $('#drop').hidden = true; } });
-  addEventListener('dragover', (e) => hasFiles(e) && e.preventDefault());
-  addEventListener('drop', (e) => {
-    if (!hasFiles(e)) return;
-    e.preventDefault();
-    depth = 0;
-    $('#drop').hidden = true;
-    addFiles([...e.dataTransfer.files]);
-  });
 }
 
 async function start() {
@@ -1664,4 +813,4 @@ async function start() {
   setInterval(() => S.st && S.rows.forEach((r) => r.head && paintHead(r)), 60000);  // times roll over at midnight
 }
 
-start();
+addEventListener('DOMContentLoaded', start);  // once the parts loaded after this file are there
