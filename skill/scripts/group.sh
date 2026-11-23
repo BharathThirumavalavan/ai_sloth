@@ -339,8 +339,13 @@ for a yes is refused; \`group.sh go\` and approve notes do not exist here.
     commit or the push itself, or records that building may start. For a Linear comment or a Slack message, then
     post it with the tool, with exactly the card's text.
   - Change: issue the changed card with \`--replaces c<n>\`. Reject: do not do it; carry on with what needs no yes.
-- A guard refuses \`git commit\`, \`git push\`, pull requests, and any Linear comment or Slack message that no approved
-  card matches word for word. If the staged files or the text change after the card, it needs a new version.
+- A guard refuses, from the shell, every git command that can create a commit, move a branch or change a remote
+  (commit, push, merge, pull, rebase, revert, cherry-pick, a reset to another commit, deleting or forcing a branch),
+  and every GitHub command (\`gh\`) that does more than read. Reading, \`git fetch\`, staging, stashing and changing
+  branch run as usual. A commit and a push run only through \`group.sh do\`; the others have no card, so say what is
+  needed in a note and the user does it.
+- The guard also refuses any Linear comment or Slack message that no approved card matches word for word. If the
+  staged files or the text change after the card, it needs a new version.
 - A question from the user such as "commit it?" is answered with the card (or a note saying why not), never by
   doing it.
 - Words the user may not know: a name the team coined, an internal label, an abbreviation. Give each its meaning for

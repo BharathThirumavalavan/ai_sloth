@@ -18,7 +18,9 @@ This stops a session acting without a yes by mistake, drift or misreading. It do
 same user (a script file run through the shell, an edit made outside Claude Code)."""
 import hashlib
 import json
+import os
 import re
+import shlex
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -275,6 +277,147 @@ def do(g, cid):
 
 
 # ---- the PreToolUse hook ----------------------------------------------------------------------------------------
+# The guard reads a shell command the way the shell would split it, then judges each command in it by the KIND of
+# thing it does, never by a list of commands seen before: what it cannot place is refused with the reason.
+WORDS_FIRST = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "time"}  # shell grammar before a command's name
+
+
+def commands(text, nested=False):
+    """Every command in a shell text, in order: its words ("w"), the files it writes to and reads from by a
+    redirection ("out", "in"), whether its output is piped on ("pipe"), and whether it sits inside a substitution, a
+    subshell or a quoted part ("nested"). A quoted part that holds a space is read as a command too, so
+    bash -c "...", xargs sh -c '...' and "$(...)" are judged like the command they run."""
+    text = text.replace("\\\n", " ").replace("`", " ; ")
+    try:
+        lex = shlex.shlex(text.replace("\n", " ; "), posix=True, punctuation_chars=";&|()<>")
+        lex.whitespace_split, lex.commenters = True, ""
+        tokens = list(lex)
+    except ValueError:  # shortcut: a quote that never closes: split on spaces with no quoting, which reads more text as commands, never less
+        tokens = re.findall(r"[;&|()<>]+|[^\s;&|()<>]+", text)
+    out, depth, redirect = [], 0, None
+    cur = {"w": [], "out": [], "in": [], "pipe": False, "nested": nested}
+    for t in tokens + [";"]:
+        if redirect:
+            if not redirect.startswith("<<"):  # a here-document's end word and a here-string are text, not files
+                cur["out" if ">" in redirect else "in"].append(t)
+            redirect = None
+        elif set(t) <= set("<>&") and t != "&" and "&&" not in t:
+            redirect = t
+        elif set(t) <= set(";&|()"):
+            depth += t.count("(") - t.count(")")
+            if cur["w"] or cur["out"] or cur["in"]:
+                cur["pipe"] = t in ("|", "|&")
+                out.append(cur)
+                for word in cur["w"]:
+                    if re.search(r"\s|\$\(", word):
+                        out += commands(word, True)
+            cur = {"w": [], "out": [], "in": [], "pipe": False, "nested": nested or depth > 0}
+        else:
+            cur["w"].append(t)
+    return out
+
+
+def program(words):
+    """(the command's own name without its folder, the words after it), past shell grammar and VAR=value settings."""
+    for i, w in enumerate(words):
+        if w not in WORDS_FIRST and not re.fullmatch(r"[A-Za-z_]\w*=.*", w):
+            return os.path.basename(w), words[i + 1:]
+    return "", []
+
+
+def flags(args, letters, *long):
+    """Does a command carry one of these options: a long one by name, a short one alone or in a group (-df)?"""
+    return any(a.split("=")[0] in long or (re.fullmatch(r"-[A-Za-z]+", a) and set(a[1:]) & set(letters)) for a in args)
+
+
+# git: what only reads, and what changes only the working files and the staging area. Everything else can create a
+# commit, move a branch or change a remote, so it is refused: an unknown sub-command and an alias among them.
+GIT_READS = set("status log diff show blame annotate grep ls-files ls-tree ls-remote rev-parse rev-list describe cat-file shortlog "
+                "merge-base name-rev for-each-ref show-ref show-branch diff-tree diff-index diff-files whatchanged count-objects "
+                "fsck help version var check-ignore check-attr write-tree range-diff cherry verify-commit verify-tag fetch".split())
+GIT_LOCAL = set("add rm mv restore stash clean apply init clone config bisect submodule worktree".split())
+GIT_TAKES_VALUE = ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env")
+
+
+def git_acts(args):
+    """What a git command (the words after `git`) does beyond reading and local file changes: its sub-command when it
+    can create a commit, move a branch or change a remote; None when it cannot."""
+    i = 0
+    while i < len(args) and args[i].startswith("-"):
+        i += 2 if args[i] in GIT_TAKES_VALUE else 1
+    if i >= len(args):
+        return None
+    sub, rest = args[i], args[i + 1:]
+    named = [a for a in (rest[:rest.index("--")] if "--" in rest else rest) if not a.startswith("-")]
+    if sub == "fetch":  # a refspec with a colon (main:main) moves a local branch
+        return sub if any(":" in a and "://" not in a and "@" not in a for a in named) else None
+    if sub in GIT_READS or sub in GIT_LOCAL:
+        return None
+    if sub == "branch":  # listing and a new branch pass; deleting, renaming, copying or forcing one moves a branch
+        return sub if flags(rest, "dDfmMcC", "--delete", "--force", "--move", "--copy") else None
+    if sub == "tag":
+        return sub if flags(rest, "df", "--delete", "--force") else None
+    if sub in ("checkout", "switch"):  # changing branch passes; -B, -C and --orphan re-point a branch or start one with no history
+        return sub if flags(rest, "BC", "--force-create", "--orphan") else None
+    if sub == "reset":  # unstaging and dropping local changes pass; a reset to another commit moves the branch
+        return None if not named or named[0] in ("HEAD", "@") else sub
+    if sub in ("remote", "reflog"):
+        return None if not named or named[0] in ("show", "get-url", "exists") else sub
+    return sub
+
+
+GH_READS = {"view", "list", "status", "diff", "checks", "watch"}
+
+
+def gh_acts(args):
+    """Does a GitHub command (the words after `gh`) do more than read? Reading is a short list of verbs (view, list,
+    status, diff, checks, watch), any search, and `gh api` with GET and no body; everything else changes GitHub."""
+    named, i = [], 0
+    while i < len(args) and len(named) < 2:
+        if args[i] in ("-R", "--repo", "--hostname"):
+            i += 1
+        elif not args[i].startswith("-"):
+            named.append(args[i])
+        i += 1
+    group, verb = (named + ["", ""])[:2]
+    if group in ("", "help", "version", "status", "search"):
+        return False
+    if group != "api":
+        return verb not in GH_READS
+    method, fields = None, False
+    for n, a in enumerate(args):
+        m = re.fullmatch(r"(?:--method|-X)=?(.*)", a)
+        if m:
+            method = (m[1] or (args[n + 1] if n + 1 < len(args) else "")).upper()
+        elif a.startswith("--input") or a == "graphql":
+            return True
+        elif re.match(r"--(raw-)?field\b|-[fF]", a):
+            fields = True
+    return method not in (None, "GET") or (fields and method != "GET")  # gh sends POST by itself when fields are given
+
+
+def shell_refusal(c, how):
+    """Why this shell command may not run; None when it may."""
+    for cmd in commands(c):
+        for i, w in enumerate(cmd["w"]):  # at any place in the command, so env, sudo, xargs, timeout and the like change nothing
+            name, rest = os.path.basename(w), cmd["w"][i + 1:]
+            act = git_acts(rest) if name == "git" else None
+            if act in ("commit", "push"):
+                return f"A commit or a push runs only for a card the user approved. {how}"
+            if act:
+                return (f"`git {act}` can create a commit, move a branch or change a remote, and no approval card covers it, so it cannot be done from this session. "
+                        "Tell the user in a note; they do it themselves. Reading (status, log, diff, show, fetch) and changes to the working files and the "
+                        "staging area (add, restore, stash, checkout or switch to a branch, reset with no commit named) run as before"
+                        + ("; to unstage a file use `git restore --staged <file>`." if act == "reset" else "."))
+            if name == "gh" and gh_acts(rest):
+                return ("Only GitHub commands that read run from this session: view, list, status, diff, checks, watch, search, and `gh api` with GET and no body. "
+                        "Opening or merging a pull request, a comment, a review, or any other change to GitHub has no approval card yet, so it cannot be done from here. "
+                        "Tell the user in a note; they do it themselves.")
+    if re.search(r"\b(curl|wget)\b", c) and re.search(r"slack\.com|api\.linear\.app|api\.github\.com", c):
+        return f"Posting goes through the Linear and Slack tools, for a card the user approved, never through the shell. {how}"
+    return None
+
+
 WRITES = re.compile(r">|\b(tee|sed\s+-i|mv|cp|rm|truncate|dd|install|ln|touch|chmod)\b")
 # A request to Agent Smith that orders an action: the verb opens a sentence or follows a request word, and an object
 # follows it ("Post a comment on the issue", "please update the status"). The same word as a name is not an order
@@ -314,13 +457,7 @@ def refuse(g, issue, group_sh, tool, ti):
             return ENV_WHY
         if any(name in c for name in PROTECTED + (str(g / "cards"),)) and WRITES.search(c):
             return "The card files record the user's own answers; a session never writes them."
-        if re.search(r"\bgit\b", c) and re.search(r"\b(commit|push)\b", c):
-            return f"A commit or a push runs only for a card the user approved. {how}"
-        if re.search(r"\bgh\s+pr\s+(create|merge)\b", c) or (re.search(r"\bgh\s+api\b", c) and re.search(r"(-X|--method)\s*(POST|PUT|PATCH|DELETE)|\s(-f|-F|--field|--raw-field|--input)\b", c, re.I)):
-            return "Opening or merging a pull request, or changing GitHub, has no approval card yet, so it cannot be done from this session. Tell the user in a note; they do it themselves."
-        if re.search(r"\b(curl|wget)\b", c) and re.search(r"slack\.com|api\.linear\.app|api\.github\.com", c):
-            return f"Posting goes through the Linear and Slack tools, for a card the user approved, never through the shell. {how}"
-        return None
+        return shell_refusal(c, how)
     if tool in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
         path = str(ti.get("file_path") or ti.get("notebook_path") or "")
         if Path(path).name in PROTECTED or str(g / "cards") in str(Path(path).resolve()):
