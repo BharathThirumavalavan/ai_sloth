@@ -261,7 +261,42 @@ function handlers() {
       if (!paths.every((p) => typeof p === 'string' && inside(ctx.attachments, p))) return { ok: false, status: `Not ${cmd === 'send' ? 'sent' : 'saved'}: an attachment is not in this group's folder.` };
       args = { ...args, files: (args.files || []).map(({ path: p, name, kind, frames }) => ({ path: p, name, kind, frames: frames || [] })) };
     }
+    if (cmd === 'card_answer') args = { ...args, vibe: undefined };  // "always" is added only by this process (card:always, card:auto)
     return ctx.bridge.call(cmd, args);
+  });
+  // ---- hands-on and vibe mode ---------------------------------------------------------------------------------
+  // A task is hands-on: every approval card waits for the user's own click. Vibe mode starts only when the user
+  // agrees to its warning in this window. Then a card offers "Approve always" for its kind, and the window approves
+  // later cards of that kind itself. All of it is kept HERE, in this process's memory, never in a file: a session can
+  // write files, and must not be able to give itself this. It ends when the user switches back, the window closes,
+  // the window moves to another task, or the task's coordinator is started again (its prompt file is rebuilt then).
+  const bootOf = (ctx) => { try { return fs.statSync(path.join(ctx.folder, 'prompts/coordinator.md')).mtimeMs; } catch { return 0; } };
+  const vibeOf = (ctx) => {
+    if (ctx.vibe && (ctx.vibe.folder !== ctx.folder || ctx.vibe.boot !== bootOf(ctx))) ctx.vibe = null;
+    return ctx.vibe;
+  };
+  const modeOf = (ctx) => { const v = vibeOf(ctx); return { vibe: !!v, agreed_at: v ? v.at : null, always: v ? [...v.always] : [] }; };
+  ipcMain.handle('mode:get', (e) => modeOf(ctxOf(e)));
+  ipcMain.handle('mode:set', (e, on, agreed) => {
+    const ctx = ctxOf(e);
+    if (!on) { ctx.vibe = null; return { ok: true, status: 'Hands-on: every approval is yours again.', ...modeOf(ctx) }; }
+    if (agreed !== true) return { ok: false, status: 'Not switched: vibe mode starts only after you agree to the warning.', ...modeOf(ctx) };
+    ctx.vibe = { at: new Date().toISOString(), folder: ctx.folder, boot: bootOf(ctx), always: new Set() };
+    return { ok: true, status: 'Vibe mode is on for this run of the task. A card now offers Approve always.', ...modeOf(ctx) };
+  });
+  // "Approve always" on the card on screen: this card is approved, and its kind is remembered for this run.
+  ipcMain.handle('card:always', async (e, id, version, hash) => {
+    const ctx = ctxOf(e), v = vibeOf(ctx);
+    if (!v) return { ok: false, status: 'Not approved always: that is offered only in vibe mode.' };
+    const r = await ctx.bridge.call('card_answer', { id, version, hash, choice: 'approve', vibe: { always: [...v.always], grant: true } });
+    if (r.ok && r.kind) v.always.add(r.kind);
+    return r;
+  });
+  // A card of a kind the user approved always: the window approves it, and the chat says it was automatic.
+  ipcMain.handle('card:auto', (e, id, version, hash) => {
+    const ctx = ctxOf(e), v = vibeOf(ctx);
+    if (!v || !v.always.size) return { ok: false, status: 'Not approved automatically: vibe mode is off.' };
+    return ctx.bridge.call('card_answer', { id, version, hash, choice: 'approve', vibe: { always: [...v.always], grant: false } });
   });
   // A file the user picked, dropped or pasted: a copy goes into the group's own attachments folder, the one place
   // every session of the group may read. The original is never moved or changed.

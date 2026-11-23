@@ -372,7 +372,7 @@ button.now-line:hover { border-color: var(--edge); }
 .link-row .link { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---- overlays ---- */
-#drop, #help, #viewer, #secret, #tasks { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 10; background: #0009; animation: fade .12s; }
+#drop, #help, #viewer, #secret, #tasks, #mode { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 10; background: #0009; animation: fade .12s; }
 @keyframes fade { from { opacity: 0; } }
 #drop { pointer-events: none; }
 #drop div { border: 1px dashed var(--accent); border-radius: 12px; padding: 28px 44px; background: var(--bg); color: var(--text); }
@@ -380,6 +380,24 @@ button.now-line:hover { border-color: var(--edge); }
   display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; font-size: 13px; }
 #help-box .k { color: var(--aqua); white-space: nowrap; } #help-box .d { color: var(--body); }
 #help-box h2 { grid-column: 1 / -1; margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+/* hands-on or vibe mode: a chip in the footer beside the links, and the warning the user agrees to before vibe mode */
+#mode-chip { font-size: 11px; letter-spacing: .08em; color: var(--dim2); border: 1px solid var(--edge); border-radius: 999px; padding: 0 10px; min-height: 22px; white-space: nowrap; flex-shrink: 0; }
+#mode-chip:hover { color: var(--text); border-color: var(--dim); }
+#mode-chip.vibe { color: var(--amber); border-color: #4a3f26; background: var(--amber-bg); }
+#mode-box { background: var(--side); border: 1px solid var(--edge); border-radius: 10px; padding: 18px 22px; width: min(680px, 92vw); max-height: 86%; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--body); }
+#mode-box h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--text); }
+#mode-box ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+#mode-box .label { color: var(--dim); }
+#mode-box .risk { border-left: 0; background: var(--amber-bg); border: 1px solid #4a3f26; border-radius: 8px; padding: 8px 12px; color: var(--text); }
+#mode-box .agree { display: flex; gap: 10px; align-items: flex-start; color: var(--text); cursor: pointer; min-height: 24px; }
+#mode-box .agree input { accent-color: var(--amber); width: 15px; height: 15px; margin: 3px 0 0; flex-shrink: 0; }
+#mode-box .ap-buttons { padding-left: 0; }
+#mode-box button.go { border: 1px solid var(--amber); background: var(--amber); color: #1a1b1e; font-weight: 600; border-radius: 6px; padding: 4px 14px; min-height: 30px; }
+#mode-box button.go:disabled { opacity: .4; cursor: not-allowed; }
+#mode-box button.stay { border: 1px solid var(--edge); border-radius: 6px; padding: 4px 14px; min-height: 30px; }
+.ap-buttons button.always { border-color: #4a3f26; color: var(--amber); }
+.card-row .right .auto { color: var(--amber); }
 #secret-box { background: var(--side); border: 1px solid var(--edge); border-radius: 10px; padding: 18px 22px; width: min(520px, 90%); display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 #secret-box h2 { margin: 0; font-size: 14px; font-weight: 600; }
 #secret-box p { margin: 0 0 6px; color: var(--body); }

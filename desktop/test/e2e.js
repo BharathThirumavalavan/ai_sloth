@@ -618,6 +618,68 @@ step('what leaves this machine asks once more before it is approved, and a card\
   assert.deepEqual(fx.rows('card-answers.jsonl').map((r) => [r.id, r.kind, r.choice]).at(-1), ['c2', 'slack-message', 'approve']);
 });
 
+step('hands-on is the start; vibe mode needs the warning agreed to; then a card offers Approve always and later cards of that kind are approved by the window; permissions and a restart end it', async () => {
+  const slack = (text) => newCard({ type: 'approval', kind: 'slack-message', title: `Tell the channel: ${text}`, why: 'The pull request is merged', scope: 'main issue',
+    what_will_happen: ['Send the message below to the channel'], what_else_changes: [], exact: { channel: 'C123', channel_name: '#releases', text, account: 'your own Slack account' } });
+  const answers = () => fx.rows('card-answers.jsonl').map((r) => [r.id, r.choice, r.by]);
+  const chip = `document.querySelector('#mode-chip').textContent`;
+  assert.deepEqual(await js(`return [${chip}, document.querySelector('#mode-chip').classList.contains('vibe')]`), ['HANDS-ON', false]);
+  const a = slack('first');
+  await until('the card, hands-on', `document.querySelector('#card .title')?.textContent === 'Tell the channel: first'`);
+  assert.deepEqual(await js(`return [document.querySelector('#card [data-step="approve"]').textContent, document.querySelector('#card [data-step="always"]')]`), ['Approve', null], 'hands-on: no Approve always');
+  // the warning: it says what changes and the risk; nothing switches until the box is ticked; Stay hands-on changes nothing
+  await click('#mode-chip');
+  await until('the warning', `!document.querySelector('#mode').hidden && document.querySelector('#mode-box h2').textContent === 'Switch to vibe mode?'`);
+  assert.match(await text('#mode-box'), /What you take on:.*cannot be taken back.*a push to a repository's main branch is asked every time.*A restarted task is hands-on again/s);
+  assert.equal(await js(`return document.querySelector('#mode-box [data-mode="vibe"]').disabled`), true, 'no agreement, no switch');
+  await shot('vibe-warning');
+  await click('#mode-box [data-mode="stay"]');
+  await until('closed, still hands-on', `document.querySelector('#mode').hidden && ${chip} === 'HANDS-ON'`);
+  assert.deepEqual(await js(`return window.sloth.mode.set(true, false).then((r) => [r.ok, r.vibe])`), [false, false], 'the app itself refuses a switch without the agreement');
+  assert.equal(await js(`return window.sloth.cardAlways('${a.id}', 1, '${a.hash}').then((r) => r.ok)`), false, 'Approve always is refused while hands-on');
+  await click('#mode-chip');
+  await until('the warning again', `!document.querySelector('#mode').hidden`);
+  await click('#mode-agree');
+  await until('agreed: the switch can be pressed', `document.querySelector('#mode-box [data-mode="vibe"]').disabled === false`);
+  await click('#mode-box [data-mode="vibe"]');
+  await until('vibe mode shows in the footer', `${chip} === 'VIBE MODE' && document.querySelector('#mode-chip').classList.contains('vibe')`);
+  await until('the card now offers Approve always', `document.querySelector('#card [data-step="always"]')?.textContent === 'Approve always' && document.querySelector('#card [data-step="approve"]').textContent === 'Approve this once'`);
+  const before = answers().length;
+  await sleep(SETTLE);
+  await click('#card [data-step="always"]');
+  await until('it asks once more', `document.querySelector('#card .ap-confirm')?.textContent.startsWith('Approve this one, and every later Slack message of this task without asking')`);
+  assert.equal(answers().length, before, 'nothing is approved by the first click');
+  await click('#card [data-answer="always"]');
+  await statusIs('approved', '✓ Approved: Tell the channel: first.');
+  assert.deepEqual(answers().at(-1), [a.id, 'approve', 'window'], 'the card on screen is the user\'s own approval');
+  await until('the footer counts what is approved always', `${chip} === 'VIBE MODE · 1 always'`, 8000);
+  // a later card of that kind: approved by the window with no click, and the chat and the coordinator are told it was automatic
+  const b = slack('second');
+  await until('approved automatically, and the chat says so', `[...document.querySelectorAll('#items .card-row .right')].at(-1)?.textContent.includes('automatic (vibe mode)')`, 8000);
+  assert.deepEqual(answers().at(-1), [b.id, 'approve', 'always']);
+  assert.match(lastCall()[2], /\(slack-message\)\] Approve \(automatic: the user chose Approve always for slack-message cards in vibe mode\)$/);
+  // this task's permissions ask for a Slack message each time: no Approve always, nothing automatic, and the page cannot claim it
+  fs.writeFileSync(path.join(fx.g, 'e2e.json'), JSON.stringify({ overrides: { permissions: { 'slack-message': 'ask-each-time' } } }));
+  const c = slack('third');
+  await until('asked each time: the card waits, without Approve always', `document.querySelector('#card .title')?.textContent === 'Tell the channel: third' && !document.querySelector('#card [data-step="always"]') && document.querySelector('#card [data-step="approve"]').textContent === 'Approve'`, 8000);
+  assert.deepEqual(await js(`return Promise.all([window.sloth.cardAuto('${c.id}', 1, '${c.hash}'), window.sloth.cardAlways('${c.id}', 1, '${c.hash}')]).then((r) => r.map((x) => x.ok))`), [false, false]);
+  assert.equal(answers().at(-1)[0], b.id, 'the third card is still unanswered');
+  await js(`return window.sloth.call('card_answer', { id: '${c.id}', version: 1, hash: '${c.hash}', choice: 'approve', vibe: { always: ['slack-message'], grant: false } })`);
+  assert.deepEqual(answers().at(-1), [c.id, 'approve', 'window'], 'what the page hands over about vibe mode is dropped: its answer is a plain click, never automatic');
+  fs.rmSync(path.join(fx.g, 'e2e.json'));
+  // back to hands-on by the user, at once
+  await click('#mode-chip');
+  await until('the box says vibe mode is on', `document.querySelector('#mode-box h2')?.textContent === 'Vibe mode is on'`);
+  await click('#mode-box [data-mode="hands-on"]');
+  await until('hands-on again', `${chip} === 'HANDS-ON' && document.querySelector('#mode').hidden`);
+  // a restarted task is hands-on again: the coordinator's prompt is rebuilt at every start
+  assert.deepEqual(await js(`return window.sloth.mode.set(true, true).then((r) => [r.ok, r.vibe])`), [true, true]);
+  await until('vibe mode once more', `${chip} === 'VIBE MODE'`, 8000);
+  fs.mkdirSync(path.join(fx.g, 'prompts'), { recursive: true });
+  fs.writeFileSync(path.join(fx.g, 'prompts/coordinator.md'), 'the prompt of a new start\n');
+  await until('a restart of the task ends vibe mode', `${chip} === 'HANDS-ON'`, 8000);
+});
+
 step('the notepad: you write on it, pin a note from the chat, a session adds to it, and an entry can be removed', async () => {
   assert.match(await text('.group[data-group="pad"]'), /Notepad\s*\+\s*$/);
   await click('#pad-add');

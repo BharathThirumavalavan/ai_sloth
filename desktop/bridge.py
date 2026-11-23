@@ -83,7 +83,7 @@ def is_sloth(j):
 
 
 CARD_KEYS = ("id", "version", "hash", "kind", "title", "why", "scope", "what_will_happen", "what_else_changes",
-             "after_approve_you_will_be_asked", "exact", "state", "answered_at", "newest", "confirm", "invalid", "at")
+             "after_approve_you_will_be_asked", "exact", "state", "answered_at", "newest", "confirm", "invalid", "at", "auto")
 
 
 def cards_of(g):
@@ -186,7 +186,7 @@ def state(issue, g, since=None):
     return {"stamp": now_stamp, "brand": brand, "name": name, "issue": issue, "task": task,
             "cwd": cwds.get("coordinator"), "stages": [x["name"] for x in shown["steps"]], "stage_when": [x["when"] if isinstance(x["when"], str) else "file" for x in shown["steps"]],
             "stage_at": stage_times(g, agreed and agreed.get("at"), shown["steps"]), "stage": T.stage_of(g, bool(agreed), shown["steps"]) if started(g) else 0,
-            "preset": shown["preset"], "side_bar": shown["side_bar"], "settings_problem": shown["problem"], "plan": plan, "plans": plans,
+            "preset": shown["preset"], "side_bar": shown["side_bar"], "permissions": shown["permissions"], "settings_problem": shown["problem"], "plan": plan, "plans": plans,
             "items": items, "waiting": waiting, "asks": pinned, "terms": words if sloth else [[t, TERMS[t]] for t in TERM_LIST],
             "words": [{k: r.get(k) for k in ("term", "meaning", "status", "source")} for r in TM.store(g).values() if r.get("status") != "dropped"] if sloth else [],
             "sloth": is_sloth(j), "cards": cards_of(g) if is_sloth(j) else [], "pad": pad_entries(g)}
@@ -489,10 +489,27 @@ def answer_question(issue, g, q, picked=None, text=""):
     return send(issue, g, f"Q{q}: " + "; ".join(picked) + (" — " if picked and text else "") + text)
 
 
-def card_answer(issue, g, id, version, hash, choice, text=""):
+def always_refused(g, card):
+    """Why this card's kind may not be approved always; None when it may. The task's permissions say which kinds are
+    asked every time, and a push to a repository's main branch is asked every time whatever they say."""
+    kind = card["kind"]
+    if T.SET.for_task(g)["permissions"].get(kind) != "ask":
+        return f"This task's permissions ask for every {kind} card each time."
+    if kind == "push":
+        e = card["exact"]
+        head = C.git(e["repo"], "symbolic-ref", "--short", f"refs/remotes/{e['remote']}/HEAD") or ""
+        if e["branch"] in {"main", "master", head.split("/", 1)[-1]}:
+            return f"A push to {e['branch']} is asked every time, in vibe mode too."
+    return None
+
+
+def card_answer(issue, g, id, version, hash, choice, text="", vibe=None):
     """The user's own click on a card: Approve, Change or Reject. Recorded only for the newest version, with the very
     content that was on screen (hash), and only once. The record is the user's act: it stays even when the coordinator
-    cannot be told right now."""
+    cannot be told right now.
+    vibe (given only by the window's own process, never by its page): {"always": [kinds], "grant": bool}. With grant
+    the click is "Approve always" for this card's kind; without it the window approves the card itself, because the
+    user chose "Approve always" for its kind earlier in this run. Both are refused for a kind that is asked every time."""
     text = str(text or "").strip()
     with SENDING:
         card = next((c for c in C.listing(g) if c["id"] == id and c["version"] == version), None)
@@ -502,15 +519,25 @@ def card_answer(issue, g, id, version, hash, choice, text=""):
             return {"ok": False, "status": "Not recorded: the answer is Approve, Change or Reject."}
         if choice == "change" and not text:
             return {"ok": False, "status": "Say what to change, then press Change again."}
+        auto = False
+        if vibe is not None:
+            why = "Only an approval can be given always." if choice != "approve" else always_refused(g, card)
+            if not why and not vibe.get("grant") and card["kind"] not in (vibe.get("always") or []):
+                why = f"You have not chosen Approve always for {card['kind']} cards."
+            if why:
+                return {"ok": False, "status": f"Not approved always: {why} Answer this card yourself."}
+            auto = not vibe.get("grant")
         record(g, "card-answers.jsonl", {"id": id, "version": version, "hash": hash, "kind": card["kind"], "choice": choice,
-                                         "text": text, "at": T.now(), "by": "window"})
+                                         "text": text, "at": T.now(), "by": "always" if auto else "window"})
         if choice == "approve" and card["kind"] == "implement":  # the plan's yes, where every reader of the plan looks for it
             record(g, "plan-approvals.jsonl", {"version": card["exact"]["plan_version"], "at": T.now(), "text": f"approved card {id} version {version}"})
         words = {"approve": "Approve", "change": f"Change: {text}", "reject": f"Reject: {text}" if text else "Reject"}[choice]
+        if auto:  # the coordinator is told it was not a click on this card: the user allowed its kind for this run
+            words += f" (automatic: the user chose Approve always for {card['kind']} cards in vibe mode)"
         told = not T.at_prompt(T.hc("read", f"{issue}-coordinator") or "") and T.hc_ok(
             "send", f"{issue}-coordinator", f"[from the user, card {id} version {version} ({card['kind']})] {words}")
-        did = {"approve": "Approved", "change": "Change asked", "reject": "Rejected"}[choice]
-        return {"ok": True, "told": told, "status": f"{did}: {card['title']}." + (
+        did = "Approved automatically" if auto else {"approve": "Approved", "change": "Change asked", "reject": "Rejected"}[choice]
+        return {"ok": True, "told": told, "kind": card["kind"], "status": f"{did}: {card['title']}." + (
             "" if told else " Your answer is recorded, but the coordinator could not be told right now; it sees it when it lists the cards.")}
 
 

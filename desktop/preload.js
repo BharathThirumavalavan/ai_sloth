@@ -16,6 +16,9 @@ contextBridge.exposeInMainWorld('sloth', {
   secrets: () => ipcRenderer.invoke('secrets:list'),
   saveSecret: (name, value, shared) => ipcRenderer.invoke('secrets:save', name, value, shared),
   removeSecret: (name, shared) => ipcRenderer.invoke('secrets:remove', name, shared),
+  mode: { get: () => ipcRenderer.invoke('mode:get'), set: (on, agreed) => ipcRenderer.invoke('mode:set', on, agreed) },
+  cardAlways: (id, version, hash) => ipcRenderer.invoke('card:always', id, version, hash),
+  cardAuto: (id, version, hash) => ipcRenderer.invoke('card:auto', id, version, hash),
   restartSession: (role, model) => ipcRenderer.invoke('session:restart', role, model),
   stopSession: (role) => ipcRenderer.invoke('session:stop', role),
   term: {

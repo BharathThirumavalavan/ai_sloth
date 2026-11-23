@@ -24,6 +24,9 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import settings as SET  # noqa: E402  the task's permissions: which kinds of card may be made at all
+
 ACCOUNT = {"linear-comment": "your own Linear account", "slack-message": "your own Slack account"}
 # kind → (required fields of `exact`, optional fields)
 EXACT = {
@@ -195,7 +198,9 @@ def listing(g):
                      else {"approve": "approved", "change": "change", "reject": "rejected"}[a["choice"]] if ok
                      else "replaced" if card is not vs[-1] else "waiting")
             out.append({**card, "state": state, "answered_at": a.get("at") if ok else None, "newest": card is vs[-1],
-                        "confirm": card.get("kind") in NEEDS_CONFIRM})
+                        "confirm": card.get("kind") in NEEDS_CONFIRM,
+                        # approved by the window itself, because the user had chosen "Approve always" for this kind (vibe mode)
+                        "auto": bool(ok and a.get("by") == "always")})
     return out
 
 
@@ -213,6 +218,8 @@ def new(g, spec, replaces=None):
     bad = problems(spec) or facts(spec, g)
     if bad:
         return {"problems": bad}
+    if SET.for_task(g)["permissions"].get(spec["kind"]) == "deny":
+        return {"problems": [f"This task's permissions deny every {spec['kind']} card (the user's settings). It cannot be asked for here: tell the user in a note."]}
     all_cards = versions(g)
     if replaces:
         if replaces not in all_cards:
