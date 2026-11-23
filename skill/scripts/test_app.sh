@@ -584,5 +584,16 @@ check "a built-in preset given a connection in the settings file gets that conne
 "$SL" stop gen-chat >/dev/null 2>&1; echo '{"preset": "zuper"}' >"$CLAUDE_GROUP_CONFIG"
 for s in low medium high; do "$SL" stop "gen-$s" >/dev/null 2>&1; done
 
+# The settings folder is ~/.config/ai_sloth. A machine that has only the older ~/.config/claude-group keeps reading it
+# until the first change, which copies it in and leaves the old one as it was. A home folder of the test's own.
+FH="$T/fake-home"; OD="$FH/.config/claude-group"; ND="$FH/.config/ai_sloth"; mkdir -p "$OD/apps"
+echo '{"preset": "medium"}' >"$OD/config.json"; printf 'ROOT_DIR=%s\n' "$T/root" >"$OD/apps/demo.conf"; echo "old notes" >"$OD/apps/demo.md"
+fh() { env -u CLAUDE_GROUP_CONFIG -u CLAUDE_GROUP_APPS HOME="$FH" "$@"; }
+mkdir -p "$T/spaces/old-app"; jq -n --arg a "$OD/apps/demo.conf" '{app_conf: $a, roles: ["coordinator", "builder", "tester"]}' >"$T/spaces/old-app/group.json"
+check "settings folder: the older one is read while the new one is empty; its application notes reach a prompt" '[ "$(fh python3 "$HERE/settings.py" path)" = "$OD/config.json" ] && grep -q "old notes" "$(fh "$GS" prompt old-app builder)" && [ ! -e "$ND" ]'
+fh python3 "$HERE/settings.py" install "$HERE/../../docs/presets/zuper" >/dev/null 2>&1; echo "new notes" >"$ND/apps/demo.md"
+check "settings folder: the first change copies the old folder into ~/.config/ai_sloth and leaves the old one as it was; then the new one is read, a task recorded with the old applications folder too" '[ "$(fh python3 "$HERE/settings.py" path)" = "$ND/config.json" ] && cmp -s "$ND/config.json" "$OD/config.json" && [ -f "$ND/apps/demo.conf" ] && [ -d "$ND/presets/zuper" ] && [ ! -e "$OD/presets" ] && grep -q "old notes" "$OD/apps/demo.md" && grep -q "new notes" "$(fh "$GS" prompt old-app builder)"'
+check "a session may not write either settings folder (an application file holds commands that run)" 'for f in "$ND/apps/demo.conf" "$OD/apps/demo.conf" "$ND/config.json"; do fh python3 "$HERE/cards.py" gate "$SG" "$SI" "$HERE/group.sh" <<<"$(jq -nc --arg f "$f" "{tool_name: \"Write\", tool_input: {file_path: \$f, content: \"x\"}}")" | grep -q "never writes them" || exit 1; done'
+
 echo "$pass of $((pass + fail)) pass$([ "$skipped" = 0 ] || echo ", $skipped skipped: they need claude-group, which is not installed here")"
 [ "$fail" = 0 ]

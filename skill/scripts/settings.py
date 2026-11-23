@@ -2,7 +2,7 @@
 """settings.py: what the user may set for ai_sloth tasks, and what holds when they set nothing.
 
 Two files, both plain JSON the user edits by hand:
-  ~/.config/claude-group/config.json   the rules for every task (never written by the tools, except `save` and `rm`
+  ~/.config/ai_sloth/config.json       the rules for every task (never written by the tools, except `save` and `rm`
                                        below, which the user runs)
   <task folder>/<task id>.json         one task's record; its "overrides" change a rule for that task only
 
@@ -14,6 +14,9 @@ A PRESET is one named set of three things:
 Three presets are built in, and the window calls them by size: low (Small: one session that plans and builds), medium
 (Medium: coordinator, builder and tester) and high (Large: the three sessions on the strongest model). "custom" and any other name are the user's own, kept
 under "presets" in config.json. A preset that leaves a part out takes that part from medium.
+
+The settings folder (~/.config/ai_sloth) also holds presets/ and apps/. Until it has anything in it, the older
+~/.config/claude-group is read; the first change copies that folder's files into the new one (never moves or deletes).
 
 A preset may also be a folder, presets/<name>/ beside config.json (settings.py install copies one there):
   preset.json   the parts above, plus what only a folder preset holds: connections ({task_platform: "linear" or null,
@@ -31,6 +34,7 @@ A preset only adds: it can allow only the tools it names, and never a command th
     settings.py save <name> [group folder] keep a preset under that name: a running task's own, or a copy of the default
     settings.py rm <name>                  delete a saved preset
     settings.py path                       where config.json is
+    settings.py folders                    the settings folder in use, then the older one it is copied from
     settings.py parts <group folder>       what the task's preset adds to its sessions' prompts and permissions, checked
     settings.py check [preset]             the skills and tools a preset names that this machine lacks (a warning only)
     settings.py install <folder> [--replace]   copy a preset folder in; one of that name is replaced only with --replace
@@ -43,7 +47,25 @@ import shutil
 import sys
 from pathlib import Path
 
-CONFIG = Path(os.environ.get("CLAUDE_GROUP_CONFIG", "~/.config/claude-group/config.json")).expanduser()
+SETTINGS_DIR = Path.home() / ".config/ai_sloth"  # the one place that names the settings folder: config.json, presets/, apps/
+OLD_DIR = Path.home() / ".config/claude-group"  # where they were kept before; read until the first change, then copied
+
+
+def settings_dir():
+    """The new folder once it holds anything; until then the older one, when there is one."""
+    return SETTINGS_DIR if any(SETTINGS_DIR.glob("*")) or not OLD_DIR.is_dir() else OLD_DIR
+
+
+CONFIG = Path(os.environ["CLAUDE_GROUP_CONFIG"]).expanduser() if os.environ.get("CLAUDE_GROUP_CONFIG") else settings_dir() / "config.json"
+
+
+def own_folder():
+    """Before the first change: the older folder's files are copied into the new one, so nothing is lost and the old
+    folder stays as it was for anything that still reads it."""
+    global CONFIG
+    if CONFIG.parent == OLD_DIR and not os.environ.get("CLAUDE_GROUP_CONFIG"):
+        shutil.copytree(OLD_DIR, SETTINGS_DIR, dirs_exist_ok=True, symlinks=True)
+        CONFIG = SETTINGS_DIR / "config.json"
 
 ROLES = ("coordinator", "builder", "tester", "solo")  # the role cards in roles/: what a session is told and allowed
 CARDS_DIR = Path(__file__).resolve().parent.parent / "roles"  # the built-in role cards; approvals.md is shared by every role
@@ -251,6 +273,7 @@ def check(name=None):
 def install(src, replace=False):
     """Copy a preset folder into presets/<its name>; an existing one is replaced only when asked. Checked first."""
     src = Path(src).expanduser().resolve()
+    own_folder()
     if not (src / "preset.json").is_file():
         raise Wrong(f"{tilde(src)} has no preset.json: a preset folder holds preset.json, and may hold roles/, sections/ and scripts/")
     try:
@@ -563,6 +586,7 @@ def act(action, data, g=None):
     """One change the user makes on a settings page, checked whole before anything is written. Returns what to say."""
     data = data if isinstance(data, dict) else {}
     name = data.get("name")
+    own_folder()
     if action == "task":  # this task only: its record's overrides; a part given as null goes back to the preset's
         if g is None:
             raise Wrong("no task is open")
@@ -719,6 +743,7 @@ def remove(name):
 
 
 def write(own):
+    own_folder()
     CONFIG.parent.mkdir(parents=True, exist_ok=True)
     tmp = CONFIG.with_suffix(".tmp")
     tmp.write_text(json.dumps(own, indent=2) + "\n")
@@ -970,6 +995,8 @@ def main(argv):
             print(f"deleted preset {argv[1]}")
         elif argv == ["path"]:
             print(CONFIG)
+        elif argv == ["folders"]:
+            print(f"{CONFIG.parent}\t{OLD_DIR}")
         elif argv[:1] == ["parts"] and len(argv) == 2:
             print(json.dumps(parts(argv[1])))
         elif argv[:1] == ["check"] and len(argv) <= 2:

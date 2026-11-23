@@ -35,7 +35,7 @@ Two files, both plain JSON you edit by hand. `ai_sloth settings` prints where th
 
 | File | Where | What it is |
 |---|---|---|
-| `config.json` | `~/.config/claude-group/config.json` | The rules for every task. The tools never write it, except `ai_sloth preset save` and `preset rm`, which you run |
+| `config.json` | `~/.config/ai_sloth/config.json` (until it exists, `~/.config/claude-group/config.json` is read; the first change copies that folder in) | The rules for every task. The tools never write it, except `ai_sloth preset save` and `preset rm`, which you run |
 | `<task id>.json` | the task's notes folder (`ai_sloth status <id>` names it) | One task's record: its issue, pull requests and artifact links. Its `"overrides"` change a rule for that task only |
 
 A **preset** is one named set of three things: the sessions a task starts with, the steps the window lists, and the

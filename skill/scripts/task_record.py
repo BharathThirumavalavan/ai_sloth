@@ -2,7 +2,7 @@
 """task_record.py <group folder> <builder folder>: keep the task's record, <group folder>/<task id>.json.
 
 The record holds what belongs to one task: its issue link, its pull requests and its artifact links. The rules are
-in ~/.config/claude-group/config.json (made with defaults when missing; settings.py reads it); a task changes a rule
+in ~/.config/ai_sloth/config.json (made with defaults when missing; settings.py reads it); a task changes a rule
 for itself under "overrides" in its record. A pull request gets in two ways only:
   - "matched by id": the task's id is an issue key (abc-250) and the pull request names it, as a whole word, in its
     title, description or branch;

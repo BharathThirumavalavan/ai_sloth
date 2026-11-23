@@ -1,4 +1,4 @@
-# Application plug-in: an application is only settings in ~/.config/claude-group/apps/<name>.conf; these functions do
+# Application plug-in: an application is only settings in ~/.config/ai_sloth/apps/<name>.conf; these functions do
 # the work from them. Sourced by claude-group, group.sh and task-closure's close.sh.
 #
 # Settings (all optional except ROOT_DIR):

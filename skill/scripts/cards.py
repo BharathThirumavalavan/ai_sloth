@@ -644,7 +644,7 @@ def kept(path, g):
     p, inside = Path(path).resolve(), lambda folder: folder.resolve() in (p, *p.parents)
     if ANSWERS.search(str(path)) or inside(g / "cards") or p in {(g / n).resolve() for n in PROTECTED}:
         return ANSWERS_WHY
-    if p in (SET.CONFIG.resolve(), (g / f"{SET.task_id(g.name)}.json").resolve()) or inside(SET.presets_dir()):
+    if p in (SET.CONFIG.resolve(), (g / f"{SET.task_id(g.name)}.json").resolve()) or any(inside(d) for d in (SET.presets_dir(), SET.SETTINGS_DIR, SET.OLD_DIR)):
         return ("The settings file and the task's own record hold the user's choices, this task's permissions among them; a session never writes them. "
                 "Tell the user in a note: they change settings in the window.")
     return ENGINE_WHY if any(inside(d) for d in engine()) else None
