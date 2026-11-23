@@ -85,7 +85,7 @@ const Settings = (() => {
     return h('div', { class: 'st-scope' }, h('div', { class: 'seg', role: 'group', 'aria-label': 'Where this applies' },
       [['all', allWords], ['task', `This task only (${SS.data.task.id})`]].map(([v, words]) => h('button', { class: SS.scope === v ? 'on' : null, type: 'button', 'data-scope': v, 'aria-pressed': String(SS.scope === v), text: words, onclick: repaint(() => { SS.scope = v; SS.open = null; }) }))),
     SS.scope === 'task' ? h('span', { class: 'st-hint', text: own.includes(part) ? 'This task has its own.' : 'Same as every task until you save.' }) : null,
-    SS.scope === 'task' && own.includes(part) ? h('button', { class: 'st-btn', type: 'button', 'data-task-reset': part, text: 'Use the usual again', onclick: () => act('task', { [part]: null }) }) : null);
+    SS.scope === 'task' && own.includes(part) ? h('button', { class: 'st-btn', type: 'button', 'data-task-reset': part, text: 'Reset to every task', onclick: () => act('task', { [part]: null }) }) : null);
   }
 
   // An open row's title follows what is typed in it. Not a repaint: that would take the keyboard's place away.
@@ -165,7 +165,7 @@ const Settings = (() => {
             SS.data.default !== SS.preset ? h('button', { class: 'st-btn', type: 'button', 'data-preset': 'default', text: 'Use for new tasks', onclick: () => act('default', { name: SS.preset }) }) : h('span', { class: 'st-hint', text: 'New tasks start with this one.' }),
             h('button', { class: 'st-btn', type: 'button', 'data-preset': 'json', text: 'Copy to share', title: 'This preset as text you can keep, share and import again',
               onclick: () => { api.copy(presetJson(p)); status('Copied the preset as JSON.', 'ok'); } }),
-            p.source !== 'built in' ? h('button', { class: 'st-btn danger', type: 'button', 'data-preset': 'delete', text: p.source === 'yours' ? 'Delete this preset' : 'Back to how it is built in', onclick: () => act('preset_delete', { name: SS.preset }) }) : null)) : null,
+            p.source !== 'built in' ? h('button', { class: 'st-btn danger', type: 'button', 'data-preset': 'delete', text: p.source === 'yours' ? 'Delete this preset' : 'Reset to built in', onclick: () => act('preset_delete', { name: SS.preset }) }) : null)) : null,
         row('import', [h('span', { text: 'Import a preset' })], SS.sub === 'import', repaint(() => { SS.sub = SS.sub === 'import' ? null : 'import'; })),
         SS.sub === 'import' ? h('div', { class: 'st-edit' },
           field('Paste the preset here', h('textarea', { class: 'st-in st-text st-import mono', spellcheck: 'false', 'data-import': '', text: SS.importText || '', placeholder: '{ "name": "mine", "agents": [ { "role": "coordinator" }, { "role": "builder" } ] }', oninput: (e) => { SS.importText = e.target.value; } })),
