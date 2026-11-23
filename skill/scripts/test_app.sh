@@ -10,6 +10,10 @@ check() { if (eval "$2"); then echo "✅ $1"; pass=$((pass + 1)); else echo "❌
 # where it is installed, and are counted as skipped elsewhere. The engine's checks run everywhere.
 skipped=0
 cgcheck() { if [ -x "$CG" ]; then check "$@"; else echo "➖ skipped (no claude-group here): $1"; skipped=$((skipped + 1)); fi; }
+# The note gate's word rules (readable.py and its rules, the author's own) are used where they are installed; the
+# checks of what they explain or refuse run only there.
+rdcheck() { if [ -f "${READABLE_PY:-$HOME/.claude/readable/readable.py}" ] && [ -f "${READABLE_RULES:-$HOME/.claude/readable/rules.md}" ]; then check "$@"
+  else echo "➖ skipped (no readable rules in ~/.claude/readable here): $1"; skipped=$((skipped + 1)); fi; }
 
 # Stand-in for herdr-core: records each session it is asked to run (its own --name comes first; claude's is later).
 mkdir -p "$T/bin" "$T/hc"
@@ -51,12 +55,20 @@ export HC="$T/bin/hc" HERDR_APP="$T/bin/app" HC_STATE="$T/hc" SHARED_SPACE_ROOT=
 export CLAUDE_GROUP_APPS="$T/apps" CLAUDE_GROUP_APP=demo CLAUDE_GROUP_NO_LINEAR=1  # never reach the real Linear
 export CLAUDE_PROJECTS="$T/projects"  # session histories: none yet, so every session starts new
 export CLAUDE_GROUP_SKILL="$(dirname "$HERE")"  # claude-group drives this copy of the skill, not the installed one
+export AI_SLOTH_VIZ="$HERE/../../desktop/viz.py"  # the picture check of this copy, not an installed one
 export CLAUDE_GROUP_CONFIG="$T/config.json"  # the user's own settings never reach a test: none here means the defaults
 mkdir -p "$T/spaces" "$T/apps" "$T/root"
 # The author's own way of working is the zuper preset (docs/presets/zuper), installed the way a user installs it and
 # made the default, so the tests below check its behaviour; the built-in presets are checked for having none of it.
 SL="${AI_SLOTH_BIN:-$HOME/.local/bin/ai_sloth}"
 "$SL" preset install "$HERE/../../docs/presets/zuper" >"$T/install.log" 2>&1
+# The skill files zuper appends to its role cards (~/.claude/skills/...) are the author's own: this test's installed
+# copy takes stand-ins of them instead, so it runs the same on a machine without them and never reads the real ones.
+ZP="$(dirname "$CLAUDE_GROUP_CONFIG")/presets/zuper/preset.json"; ZH="$T/home"
+jq --arg h "$ZH/" '.includes |= with_entries(.value |= map(.file |= sub("^~/"; $h)))' "$ZP" >"$T/zp.json" && mv "$T/zp.json" "$ZP"
+mkdir -p "$ZH/.claude/skills/kickoff" "$ZH/.claude/skills/coding-discipline"
+printf -- '---\nname: kickoff\n---\n# Kickoff (stand-in)\n\n## 2. Two\n\n## 3. Three\n\n## 4. Four\n\n## 6. Six\n\n## Clarity rules\n\nStand-in.\n' >"$ZH/.claude/skills/kickoff/SKILL.md"
+printf -- '---\nname: coding-discipline\n---\n# Coding discipline (stand-in)\n' >"$ZH/.claude/skills/coding-discipline/SKILL.md"
 echo '{"preset": "zuper"}' >"$CLAUDE_GROUP_CONFIG"
 
 # A source repository the application clones.
@@ -213,7 +225,7 @@ check "gate: more than 3 bullets, or a status icon with no word, is refused" 'sa
 | a | ✅ |
 **Nothing needed**}" | grep -q "icon plus a word" && [ ! -f "$GD/inbox.jsonl" ]'
 check "gate: a note without the form is refused, listing every missing part at once" 'o="$(says "$GS" note tdemo coordinator info "Done, see above.")"; grep -q "first line must be bold" <<<"$(says "$GS" note tdemo coordinator info "Done.")" && grep -q "first line must be bold" <<<"$(says "$GS" note tdemo coordinator info "${N1/\*\*Job links in reminder emails: tested\*\*/Job links in reminder emails}")" && grep -q "may not have seen" <<<"$o" && grep -q "What happened:" <<<"$o" && grep -q "Nothing needed" <<<"$o" && [ ! -f "$GD/inbox.jsonl" ]'
-check "gate: an unexplained issue key or label is refused; one explained in place passes" 'o="$(says "$GS" note tdemo coordinator info "${N1/4 of 4 cases pass/the TRX flow and ABC-12 pass}")"; grep -q "Unexplained terms: .*ABC-12" <<<"$o" && grep -q TRX <<<"$o" && [ ! -f "$GD/inbox.jsonl" ] && [ "$("$GS" note tdemo coordinator info "${N1/4 of 4 cases pass/ABC-12 (the login timeout bug) passes too}")" = ok ] && : >"$GD/inbox.jsonl" && rm "$GD/inbox.jsonl"'
+rdcheck "gate: an unexplained issue key or label is refused; one explained in place passes" 'o="$(says "$GS" note tdemo coordinator info "${N1/4 of 4 cases pass/the TRX flow and ABC-12 pass}")"; grep -q "Unexplained terms: .*ABC-12" <<<"$o" && grep -q TRX <<<"$o" && [ ! -f "$GD/inbox.jsonl" ] && [ "$("$GS" note tdemo coordinator info "${N1/4 of 4 cases pass/ABC-12 (the login timeout bug) passes too}")" = ok ] && : >"$GD/inbox.jsonl" && rm "$GD/inbox.jsonl"'
 echo '{"unknown_terms": ["work list"], "stands_alone": false, "missing": "which task the result is about"}' >"$T/check.out"
 export CLAUDE_GROUP_CHECK_MODE=refuse  # the small model's reading as a gate; the default (advise) is tested further down
 check "model check: unknown terms and missing context are refused, named; the model runs as haiku with no tools" 'o="$(says "$GS" note tdemo coordinator info "$N1")"; grep -q "would not know: work list" <<<"$o" && grep -q "Missing: which task the result is about" <<<"$o" && [ ! -f "$GD/inbox.jsonl" ] && grep -qx haiku "$T/check.args" && grep -A1 -x -- "--tools" "$T/check.args" | sed -n 2p | grep -qx "" && grep -q "only this note" "$T/check.args"'
@@ -246,7 +258,7 @@ PL=$'**What I understood:** Reminder emails should name the booked technician.\n
 printf '%s\n' "${PL/\*\*Side effects:\*\* Text reminders change too./}" >"$GD/notes/plan-draft.md"
 check "plan: a plan without its parts is refused, naming each, and nothing is shown" 'o="$(says "$GS" plan tdemo notes/plan-draft.md)"; grep -q "Side effects:" <<<"$o" && [ ! -f "$GD/plan.md" ] && says "$GS" plan tdemo | grep -q "no plan yet"'
 printf '%s\n' "${PL/Main issue./ABC-77 is the main issue.}" >"$GD/notes/plan-draft.md"
-check "plan: the note gate's readability checks apply (an unexplained key is refused)" 'says "$GS" plan tdemo notes/plan-draft.md | grep -q "Unexplained terms: .*ABC-77" && [ ! -f "$GD/plan.md" ]'
+rdcheck "plan: the note gate's readability checks apply (an unexplained key is refused)" 'says "$GS" plan tdemo notes/plan-draft.md | grep -q "Unexplained terms: .*ABC-77" && [ ! -f "$GD/plan.md" ]'
 printf '%s\n' "$PL" >"$GD/notes/plan-draft.md"
 check "plan: each publish is a new version, kept, and waits for the user's yes" '"$GS" plan tdemo notes/plan-draft.md | grep -q "version 1" && "$GS" plan tdemo notes/plan-draft.md | grep -q "version 2" && [ "$(head -1 "$GD/plan.md")" = "version: 2" ] && [ -f "$GD/plans/1.md" ] && ! "$GS" plan tdemo >/dev/null && says "$GS" plan tdemo | grep -q "version 2 waits"'
 printf '{"version":1,"at":"2026-11-18T10:00:00Z","text":"yes"}\n' >"$GD/plan-approvals.jsonl"
@@ -258,26 +270,26 @@ check "plan: a new version after the yes waits again" '"$GS" plan tdemo notes/pl
 last() { tail -1 "$GD/inbox.jsonl" | jq -r "$1"; }
 check "plan: publishing writes the question for the yes itself, from the plan's own table" '[ "$(last .by)" = script ] && [ "$(last .kind)" = question ] && last .text | grep -q "^| The shared reminder code | It picks the wrong technician | Texts change |$" && last .text | grep -q "Go with this plan?" && last .text | grep -q "^\*\*Job links in reminder emails: the plan changed and needs your yes again\*\*$"'
 NW=$'**Job links in reminder emails: where it stands**\n**What happened:**\n- The plan waits for your yes.\n- The tester is idle until there is something to test.\n**Nothing needed**'
-check "words: a note that says tester and plan gets their meaning under it; the plan by value (version, state, changes)" '[ "$("$GS" note tdemo coordinator info "$NW")" = ok ] && last .text | grep -q "^Words: plan = version 3, waiting for your yes; it changes: (1) The shared reminder code · tester = The session that tests code$"'
+rdcheck "words: a note that says tester and plan gets their meaning under it; the plan by value (version, state, changes)" '[ "$("$GS" note tdemo coordinator info "$NW")" = ok ] && last .text | grep -q "^Words: plan = version 3, waiting for your yes; it changes: (1) The shared reminder code · tester = The session that tests code$"'
 printf '{"version":3,"at":"2026-11-18T10:09:00Z","text":"yes"}\n' >>"$GD/plan-approvals.jsonl"
 check "words: after the yes the same note says the plan is agreed, and when" '"$GS" note tdemo coordinator info "$NW" >/dev/null && last .text | grep -q "plan = version 3, agreed 18 Nov "'
 check "words: a word the note explains in brackets is left alone" '"$GS" note tdemo coordinator info "${NW/The tester is idle/The tester (the session that tests) is idle}" >/dev/null && ! last .text | grep -q "tester = "'
 export CLAUDE_GROUP_CHECK_MODE=refuse
 echo '{"unknown_terms": ["the board", "brief", "zephyr path"], "stands_alone": true, "missing": ""}' >"$T/check.out"
 NB=$'**Job links in reminder emails: written down**\n**What happened:**\n- The brief is written and the board shows it. The zephyr path is next.\n**Nothing needed**'
-check "words: what the cold reader flags and a table explains goes under the note; only the rest is refused, with the bracket form" 'o="$(says "$GS" note tdemo coordinator info "$NB")"; grep -q "would not know: zephyr path\. Say what each is in brackets right after its first use" <<<"$o" && ! grep -q "board" <<<"$o"'
-check "words: the bracket form is accepted on the next try, and the flagged team words are explained" '[ "$("$GS" note tdemo coordinator info "${NB/The zephyr path is next/The zephyr path (the new sign-in path) is next}")" = ok ] && last .text | grep -q "brief = The written instructions for the builder" && last .text | grep -q "board = The web page tracking one issue"'
+rdcheck "words: what the cold reader flags and a table explains goes under the note; only the rest is refused, with the bracket form" 'o="$(says "$GS" note tdemo coordinator info "$NB")"; grep -q "would not know: zephyr path\. Say what each is in brackets right after its first use" <<<"$o" && ! grep -q "board" <<<"$o"'
+rdcheck "words: the bracket form is accepted on the next try, and the flagged team words are explained" '[ "$("$GS" note tdemo coordinator info "${NB/The zephyr path is next/The zephyr path (the new sign-in path) is next}")" = ok ] && last .text | grep -q "brief = The written instructions for the builder" && last .text | grep -q "board = The web page tracking one issue"'
 unset CLAUDE_GROUP_CHECK_MODE
 # The default: the note is delivered at once; the small model reads it afterwards and its findings are advice with the next note.
 echo 2 >"$T/check.sleep"; n0="$(wc -l <"$GD/inbox.jsonl")"; t0=$(date +%s%N)
 o="$("$GS" note tdemo coordinator info "$NB")"; ms=$(( ($(date +%s%N) - t0) / 1000000 ))
 check "advise (default): a note the cold reader would flag is delivered at once, before the reading ends" 'sed -n 1p <<<"$o" | grep -qx ok && [ "$ms" -lt 1800 ] && [ "$(wc -l <"$GD/inbox.jsonl")" = $((n0 + 1)) ] && last .text | grep -q "zephyr path"'
-check "advise: a one-word team noun led by a determiner is explained without any model (the brief, the board)" 'last .text | grep -q "brief = The written instructions for the builder" && last .text | grep -q "board = The web page tracking one issue" && ! "$GS" note tdemo coordinator info "${NB/The brief is written and the board shows it./In brief, all is written.}" >/dev/null || ! last .text | grep -q "brief = "'
+rdcheck "advise: a one-word team noun led by a determiner is explained without any model (the brief, the board)" 'last .text | grep -q "brief = The written instructions for the builder" && last .text | grep -q "board = The web page tracking one issue" && ! "$GS" note tdemo coordinator info "${NB/The brief is written and the board shows it./In brief, all is written.}" >/dev/null || ! last .text | grep -q "brief = "'
 sleep 3; rm "$T/check.sleep"
 check "advise: what the reader found comes back with the writer's next note, once, and nothing is refused" 'o="$("$GS" note tdemo coordinator info "$N1")"; sed -n 1p <<<"$o" | grep -qx ok && grep -q "do not send it again" <<<"$o" && grep -q "would not know: zephyr path" <<<"$o"; sleep 1; rm -f "$GD/notes/advice-coordinator.txt"; [ "$("$GS" note tdemo coordinator info "$N1")" = ok ]'
 rm "$T/check.out"; sleep 1; rm -f "$GD/notes/advice-coordinator.txt"
 # Where things stand: the coordinator gives one line; every other line comes from a record.
-check "status: the note is built from the records: the plan by value and agreed, each session with its meaning, each server checked now" '[ "$("$GS" note tdemo coordinator status "the fix is being built")" = ok ] && [ "$(last .by)" = script ] && last .text | grep -q "^\*\*Job links in reminder emails: the fix is being built\*\*$" && last .text | grep -q "^| The plan | ✅ agreed 18 Nov .*(1) The shared reminder code |$" && last .text | grep -q "^| The builder (the session that writes code) | idle |$" && last .text | grep -q "^| The tester (the session that tests code) | idle |$" && last .text | grep -q "copy of the web app | not running |$" && last .text | grep -q "^\*\*Nothing needed\*\*$"'
+rdcheck "status: the note is built from the records: the plan by value and agreed, each session with its meaning, each server checked now" '[ "$("$GS" note tdemo coordinator status "the fix is being built")" = ok ] && [ "$(last .by)" = script ] && last .text | grep -q "^\*\*Job links in reminder emails: the fix is being built\*\*$" && last .text | grep -q "^| The plan | ✅ agreed 18 Nov .*(1) The shared reminder code |$" && last .text | grep -q "^| The builder (the session that writes code) | idle |$" && last .text | grep -q "^| The tester (the session that tests code) | idle |$" && last .text | grep -q "copy of the web app | not running |$" && last .text | grep -q "^\*\*Nothing needed\*\*$"'
 check "status: more than one line or 15 words is refused; only the coordinator writes one" 'says "$GS" note tdemo coordinator status "$(printf "w %.0s" $(seq 16))" | grep -q "one line of 15 words" && says "$GS" note tdemo tester status "x" | grep -q "the coordinator.s"'
 printf '{"at":"2026-11-18T10:10:00Z","text":"is the tester idle?"}\n' >"$GD/talk-sent.jsonl"
 check "re:N: a note that answers the user's message N carries their own words; the cold reader sees them and the task above the note" '[ "$(CLAUDE_GROUP_CHECK_MODE=refuse "$GS" note tdemo coordinator info "$NW" re:1)" = ok ] && [ "$(last .asked)" = "is the tester idle?" ] && [ "$(last .re)" = 1 ] && grep -q "^Task: Job links in reminder emails$" "$T/check.args" && grep -q "^You asked: \"is the tester idle?\"$" "$T/check.args" && "$GS" inbox tdemo | tail -8 | grep -q "You asked: \"is the tester idle?\""'
@@ -286,7 +298,9 @@ rm "$GD/talk-sent.jsonl"
 NL="${NQ/The job link button has no colour yet./The job link button has no colour yet. $(printf 'word %.0s' $(seq 61))}"
 check "gate: the limit counts the writer's words, not the form's fixed labels (a question 9 over by the old count passes)" '[ "$(sed -E "s/\*\*//g; s/\|/ /g; s/(^|[[:space:]])[-:]{3,}([[:space:]]|$)/ /g; s/^- //" <<<"$NL" | wc -w)" -gt 100 ] && [ "$("$GS" note tdemo coordinator question "$NL")" = ok ]'
 V="$HOME/.local/share/claude-group/venv/bin/python"; PY_T="${CLAUDE_GROUP_PYTHON:-$( [ -x "$V" ] && echo "$V" || echo python3)}"  # what group.sh talk runs
-check "talk app (Textual, headless): starts with no plan, shows plan and notes, records yes ($PY_T)" '"$PY_T" "$HERE/test_talk.py" >"$T/talk-app.log" 2>&1 || { grep -v "^✅" "$T/talk-app.log"; exit 1; }'
+if "$PY_T" -c 'import textual' 2>/dev/null; then
+  check "talk app (Textual, headless): starts with no plan, shows plan and notes, records yes ($PY_T)" '"$PY_T" "$HERE/test_talk.py" >"$T/talk-app.log" 2>&1 || { grep -v "^✅" "$T/talk-app.log"; exit 1; }'
+else echo "➖ skipped (no Textual for $PY_T here; group.sh talk then runs its plain line loop): talk app (Textual, headless)"; skipped=$((skipped + 1)); fi
 
 # pla-2216 root causes, with a two-service application (nothing frontend-specific).
 free() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
@@ -487,7 +501,7 @@ check "question: a question note can say how the window lets the user answer it 
 # Word meanings (ai_sloth tasks): free lookups first, the small model only for phrases nothing explains, once.
 rm -f "$T/check.args" "$T/check.out"; NB=$'**Reminder emails: the builder finished**\n**What happened:**\n- The builder made the change and 4 of 4 cases pass.\n**Nothing needed**'
 o="$("$GS" note sloth-pla-9 coordinator info "$NB" 2>&1)"; tb="$(tail -1 "$G9/inbox.jsonl")"; [ "$o" = ok ] || echo "  the note command said: $o"
-check "words: a team word comes with its meaning on the note itself, with no Words line and no model call" '[ "$o" = ok ] && jq -e ".terms.builder | length > 5" <<<"$tb" >/dev/null && ! jq -r .text <<<"$tb" | grep -q "^Words:" && [ ! -f "$T/check.args" ]'
+rdcheck "words: a team word comes with its meaning on the note itself, with no Words line and no model call" '[ "$o" = ok ] && jq -e ".terms.builder | length > 5" <<<"$tb" >/dev/null && ! jq -r .text <<<"$tb" | grep -q "^Words:" && [ ! -f "$T/check.args" ]'
 NJ=$'**Reminder emails: sign-in checked**\n**What happened:**\n- Technicians use the scanner login before the work list opens.\n**Nothing needed**'
 echo '{"jargon": ["scanner login"]}' >"$T/check.out"; n0="$(wc -l <"$G9/inbox.jsonl")"; o="$(says "$GS" note sloth-pla-9 coordinator info "$NJ")"
 check "words: a coined name nothing explains goes to the small model once; what it calls jargon sends the note back, naming it" 'grep -q "A newcomer would not know: \"scanner login\"" <<<"$o" && grep -q -- "--term" <<<"$o" && [ "$(wc -l <"$G9/inbox.jsonl")" = "$n0" ] && grep -q "Phrases: scanner login; work list; " "$T/check.args" && grep -q "\"work list\"" "$G9/terms-plain.jsonl"'
@@ -581,7 +595,7 @@ check "the built-in presets (low, medium, high) tell and allow nothing of the au
 check "a built-in preset gets no Linear, Slack or Agent Smith tools, no Linear guard, and a Linear or Slack card is refused" 'a="$T/hc.args.sloth-gen-medium-coordinator"; ! grep -qE "mcp__(claude_ai_(Linear|Slack)|agent-smith)|linear-scope" "$a" && grep -q "cards.py gate" "$a" && jq -n "{type: \"approval\", kind: \"linear-comment\", title: \"Post the fix note on the issue\", why: \"The fix is tested\", scope: \"main issue\", what_will_happen: [\"Post the comment below\"], what_else_changes: [], exact: {issue: \"GEN-1\", issue_title: \"A title\", body: \"Done.\", account: \"your own Linear account\"}}" >"$T/spaces/sloth-gen-medium/lin.json" && says "$GS" card sloth-gen-medium lin.json | grep -q "no Linear connection"'
 check "the zuper preset keeps its own cards, appended rules and report rule; a built-in task has the general card and no such rule" 'cmp -s <(head -5 "$T/spaces/sloth-gen-medium/prompts/builder.md") <(head -5 "$HERE/../roles/builder.md") && grep -q "pstack:thermos" "$SG/prompts/tester.md" && mkdir -p "$T/spaces/sloth-gen-medium/reports" && printf "## For the human\nPoint 1 (demo): built.\n\n## Differs from plan\nNone\n\n## Skills used\nnone\n" >"$T/spaces/sloth-gen-medium/reports/point-1-build.md" && "$GS" check-report "$T/spaces/sloth-gen-medium/reports/point-1-build.md" | grep -q "^ok" && cp "$T/spaces/sloth-gen-medium/reports/point-1-build.md" "$SG/reports/point-9-build.md" && says "$GS" check-report "$SG/reports/point-9-build.md" | grep -q "must list ponytail:ponytail"'
 mkdir -p "$T/bare-home"  # a machine without the author's own skills (~/.claude/skills/kickoff, coding-discipline)
-check "a built-in preset needs no skill file of the author's: its prompts build on a machine without them; the zuper preset still says the one it misses" 'for x in "gen-medium coordinator" "gen-medium builder" "gen-low coordinator"; do set -- $x; HOME="$T/bare-home" "$GS" prompt "sloth-$1" "$2" >/dev/null || exit 1; done; HOME="$T/bare-home" says "$GS" prompt "$SI" coordinator | grep -q "kickoff section .* not found in $T/bare-home/.claude/skills/kickoff/SKILL.md"'
+check "a built-in preset needs no skill file of the author's: its prompts build on a machine without them; the zuper preset still says the one it misses" 'for x in "gen-medium coordinator" "gen-medium builder" "gen-low coordinator"; do set -- $x; HOME="$T/bare-home" "$GS" prompt "sloth-$1" "$2" >/dev/null || exit 1; done; mv "$ZH/.claude/skills/kickoff" "$T/kickoff.away"; HOME="$T/bare-home" says "$GS" prompt "$SI" coordinator | grep -q "kickoff section .* not found in $ZH/.claude/skills/kickoff/SKILL.md"; r=$?; mv "$T/kickoff.away" "$ZH/.claude/skills/kickoff"; exit $r'
 jq '.presets.medium = {connections: {task_platform: null, messages: "slack", tools: []}, agents: [{role: "coordinator", skills: ["helper-skill"]}, {role: "builder"}]}' "$CLAUDE_GROUP_CONFIG" >"$T/c.json" && mv "$T/c.json" "$CLAUDE_GROUP_CONFIG"
 mkdir -p "$T/work/gen-chat"; AI_SLOTH_NO_WINDOW=1 "$SL" start gen-chat "$T/work/gen-chat" --medium >/dev/null 2>&1
 check "a built-in preset given a connection in the settings file gets that connection's tools and guard only; a skill the user names reaches its session in one line" 'a="$T/hc.args.sloth-gen-chat-coordinator"; grep -q "mcp__claude_ai_Slack__slack_send_message" "$a" && ! grep -q "claude_ai_Linear\|agent-smith" "$a" && grep -q "mcp__claude_ai_Slack__\.\*" "$a" && grep -qx "Use these skills when they fit: helper-skill." "$T/spaces/sloth-gen-chat/prompts/coordinator.md" && ! grep -q "Skills for you in this task" "$SG/prompts/coordinator.md"'
@@ -599,5 +613,5 @@ fh python3 "$HERE/settings.py" install "$HERE/../../docs/presets/zuper" >/dev/nu
 check "settings folder: the first change copies the old folder into ~/.config/ai_sloth and leaves the old one as it was; then the new one is read, a task recorded with the old applications folder too" '[ "$(fh python3 "$HERE/settings.py" path)" = "$ND/config.json" ] && cmp -s "$ND/config.json" "$OD/config.json" && [ -f "$ND/apps/demo.conf" ] && [ -d "$ND/presets/zuper" ] && [ ! -e "$OD/presets" ] && grep -q "old notes" "$OD/apps/demo.md" && grep -q "new notes" "$(fh "$GS" prompt old-app builder)"'
 check "a session may not write either settings folder (an application file holds commands that run)" 'for f in "$ND/apps/demo.conf" "$OD/apps/demo.conf" "$ND/config.json"; do fh python3 "$HERE/cards.py" gate "$SG" "$SI" "$HERE/group.sh" <<<"$(jq -nc --arg f "$f" "{tool_name: \"Write\", tool_input: {file_path: \$f, content: \"x\"}}")" | grep -q "never writes them" || exit 1; done'
 
-echo "$pass of $((pass + fail)) pass$([ "$skipped" = 0 ] || echo ", $skipped skipped: they need claude-group, which is not installed here")"
+echo "$pass of $((pass + fail)) pass$([ "$skipped" = 0 ] || echo ", $skipped skipped, each with its reason above")"
 [ "$fail" = 0 ]
