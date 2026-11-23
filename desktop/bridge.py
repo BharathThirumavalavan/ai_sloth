@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -65,15 +66,27 @@ def cards_of(g):
     return [{k: c.get(k) for k in CARD_KEYS} for c in C.listing(g)]
 
 
+def pad(g, *args):
+    """One `group.sh pad` call for this task: (it worked, what it said). The notepad's rules live there, one set for
+    the window and the sessions: which id a new entry gets, how a change and a removal are read, one writer at a time."""
+    r = subprocess.run([str(SKILL / "scripts" / "group.sh"), "pad", g.name, *args], capture_output=True, text=True, timeout=30,
+                       env={**os.environ, "SHARED_SPACE_ROOT": str(g.parent)})
+    return r.returncode == 0, (r.stdout if r.returncode == 0 else r.stderr or r.stdout).strip()
+
+
 def pad_entries(g):
     """The task's notepad: what the user and the sessions wrote or pinned for later, newest last; removed ones left out."""
-    rows = R.jsonl(g / "notepad.jsonl")
-    gone, kept = {r.get("id") for r in rows if r.get("removed")}, {}
-    for r in rows:  # a later row with the same id is a change to that entry: its newest title and text, its first place
-        if not r.get("removed") and r.get("id") not in gone:
-            old = kept.get(r.get("id"))  # the entry keeps when and by whom it was first written
-            kept[r.get("id")] = {**(old or {}), **r, **({"at": old.get("at"), "by": old.get("by")} if old else {})}
-    return [{k: r.get(k) for k in ("id", "at", "by", "title", "text", "source", "files", "edited")} for r in kept.values()]
+    ok, out = pad(g, "json")
+    return [{k: r.get(k) for k in ("id", "at", "by", "title", "text", "source", "files", "edited")} for r in json.loads(out)] if ok else []
+
+
+GONE = "That notepad entry is gone already."
+
+
+def pad_said(ok, out, done):
+    """The window's answer to a change of the notepad: its own words when it worked or the entry is gone, else what
+    the command said."""
+    return {"ok": ok, "status": done if ok else GONE if "there is no entry" in out else out}
 
 
 def link_terms(text, terms, index, words):
@@ -403,32 +416,22 @@ def pad_add(issue, g, title="", text="", source=None, files=None):
     title, text = str(title or "").strip(), str(text or "").strip()
     if not text and not files:
         return {"ok": False, "status": "There is nothing to save yet: write or paste something first."}
-    title = title or next((l.strip().lstrip("#*- ").strip() for l in text.splitlines() if l.strip()), "") or f"Pasted {files[0]['name']}"
-    with SENDING:
-        entry = {"id": f"n{len(R.jsonl(g / 'notepad.jsonl')) + 1}", "at": R.now(), "by": "you", "title": title[:120], "text": text}
-        R.record(g, "notepad.jsonl", {**entry, **({"source": source} if source else {}), **({"files": files} if files else {})})
-    return {"ok": True, "id": entry["id"], "status": f"Saved on the notepad: {entry['title']}."}
+    title = (title or next((l.strip().lstrip("#*- ").strip() for l in text.splitlines() if l.strip()), "") or f"Pasted {files[0]['name']}")[:120]
+    ok, out = pad(g, "you", title, text, json.dumps(source or None), json.dumps(files or None))
+    return {**pad_said(ok, out, f"Saved on the notepad: {title}."), **({"id": out.split()[-1]} if ok else {})}
 
 
 def pad_edit(issue, g, id, title="", text=""):
-    """The user changes a notepad entry: a new row with its id; readers take the newest title and text."""
+    """The user changes a notepad entry: its newest title and text are the ones read."""
     title, text = str(title or "").strip(), str(text or "").strip()
     if not text:
         return {"ok": False, "status": "There is nothing to save: the entry would be empty. Remove it instead."}
-    with SENDING:
-        old = next((e for e in pad_entries(g) if e["id"] == id), None)
-        if not old:
-            return {"ok": False, "status": "That notepad entry is gone already."}
-        R.record(g, "notepad.jsonl", {"id": id, "at": R.now(), "edited": R.now(), "edited_by": "you", "title": (title or old["title"])[:120], "text": text})
-    return {"ok": True, "id": id, "status": "Saved the change on the notepad."}
+    said = pad_said(*pad(g, "you", "edit", id, title, text), "Saved the change on the notepad.")
+    return {**said, **({"id": id} if said["ok"] else {})}
 
 
 def pad_remove(issue, g, id):
-    with SENDING:
-        if not any(e["id"] == id for e in pad_entries(g)):
-            return {"ok": False, "status": "That notepad entry is gone already."}
-        R.record(g, "notepad.jsonl", {"id": id, "at": R.now(), "removed": True})
-    return {"ok": True, "status": "Removed from the notepad."}
+    return pad_said(*pad(g, "you", "remove", id), "Removed from the notepad.")
 
 
 def answer(issue, g, role, n, prompt_id):
