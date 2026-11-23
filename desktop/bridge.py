@@ -44,23 +44,6 @@ def plan_versions(g, current):
     return [kept[v] for v in sorted(kept)]
 
 
-def roles_of(j):
-    return [r for r in j.get("roles", R.ROLES) if r in R.ROLES] or list(R.ROLES)
-
-
-def stamp(g):
-    """What the group's files look like now; the same stamp means nothing to re-read (talk.py files_stamp)."""
-    out = [int(datetime.now().timestamp() // 20)]
-    for n in ("plan.md", "plan-approvals.jsonl", "inbox.jsonl", "talk-sent.jsonl", "prs.json", "group.json", "points", "reports",
-              "cards", "card-answers.jsonl", "card-used.jsonl", "notepad.jsonl", "terms.jsonl"):
-        try:
-            st = (g / n).stat()
-            out.append([st.st_mtime_ns, st.st_size])
-        except OSError:
-            out.append(None)
-    return out
-
-
 def started(g):
     """Has the user ever said yes to a plan, or to a point's edits? Before that the step is Pre-plan, whatever else
     the folder holds: a fresh session may list its repositories' old pull requests, some of them merged."""
@@ -118,7 +101,7 @@ def stage_times(g, agreed_at):
 
 
 def state(issue, g, since=None):
-    now_stamp = json.dumps(stamp(g))  # as text: a file time in nanoseconds is too large for the window's numbers
+    now_stamp = json.dumps(R.files_stamp(g))  # as text: a file time in nanoseconds is too large for the window's numbers
     if since == now_stamp:
         return {"same": True}
     j = R.load(g / "group.json", {})
@@ -146,10 +129,7 @@ def state(issue, g, since=None):
         if x.get("kind") == "card":  # an approval card was put up here; where it stands now is in "cards"
             items.append({"type": "card", "at": x["at"], "card": x.get("card"), "version": x.get("version")})
             continue
-        title, body = R.note_title(x.get("text", ""), task)
-        title = title or R.KINDS.get(x.get("kind"), (str(x.get("kind", "note")),))[0].split(" ", 1)[-1]
-        if x.get("from") not in (None, "coordinator"):
-            title += f" · from the {x['from']}"
+        title, body = R.note_heading(x, task)
         items.append({"type": "note", "at": x["at"], "title": title, "body": blocks(decorate(body, x.get("terms") or {})),
                       "q": next((i + 1 for i, a in enumerate(asks) if a is x), 0),
                       "asked": x["asked"] if x.get("asked") and x["asked"] != last_line else None,
@@ -182,11 +162,6 @@ def state(issue, g, since=None):
             "items": items, "waiting": waiting, "asks": pinned, "terms": words if sloth else [[t, TERMS[t]] for t in TERM_LIST],
             "words": [{k: r.get(k) for k in ("term", "meaning", "status", "source")} for r in TM.store(g).values() if r.get("status") != "dropped"] if sloth else [],
             "sloth": is_sloth(j), "cards": cards_of(g) if is_sloth(j) else [], "pad": pad_entries(g)}
-
-
-def session_dir(j):
-    cwd = j.get("cwd") or {}
-    return cwd.get("builder" if "builder" in roles_of(j) else "coordinator")
 
 
 MODELS = {}  # terminal name → "opus · high", read once from how the session was started
@@ -268,7 +243,7 @@ def team(issue, g):
     ok, snap = R.team_snapshot(issue)
     sessions, cwds = j.get("sessions") or {}, j.get("cwd") or {}
     out = {}
-    for r in roles_of(j):
+    for r in R.roles_of(j):
         st, lines = snap[r]
         helpers = (R.session_helpers(cwds[r], sessions[r]) if sessions.get(r) and cwds.get(r) else R.screen_helpers(lines))
         out[r] = {"state": st, "glimpse": "not running" if st == "stopped" else R.glimpse(lines),
@@ -277,93 +252,15 @@ def team(issue, g):
                   "model": None if st == "stopped" else model_of(issue, j, r), "notice": notice_of(lines), "session": sessions.get(r),
                   "asked": R.last_asked(cwds[r], sessions[r]) if sessions.get(r) and cwds.get(r) else None}
     usage = usage_of(issue) if snap.get("coordinator", ("stopped",))[0] != "stopped" else None
-    changes = R.changed_files(session_dir(j))
+    changes = R.changed_files(R.session_dir(j))
     # the tree of files not committed yet; a repository with none is left out. None: the folder holds no repository.
     tree = None if changes is None else R.tree_rows([(r, f) for r, f in changes if f])
     return {"ok": ok, "team": out, "links": R.group_links(g), "changes": tree, "usage": usage}
 
 
-HINT = re.compile(r"\b(Esc|Enter) to (cancel|confirm|exit)\b|\bto (navigate|select)\b", re.I)  # a dialog's own key hints
-CURSOR = re.compile(r"^\s*❯\s+(\S.*?)\s*$")
-OPTION = re.compile(r"^\s*(?:❯\s*)?(\d+)\.\s+(\S.*?)\s*$")
-ABOVE = 12  # lines above the options that say what is being asked
-
-
-def run_around(lines, at, fits):
-    """(first, last) of the neighbouring lines around lines[at] that fit; a blank line or a key hint ends the run."""
-    ok = lambda i: 0 <= i < len(lines) and lines[i].strip() and not HINT.search(lines[i]) and fits(lines[i])
-    first = last = at
-    while ok(first - 1):
-        first -= 1
-    while ok(last + 1):
-        last += 1
-    return first, last
-
-
-def numbered_of(lines):
-    """A Claude Code prompt with numbered options: (question, [(n, label)], the lines that make this prompt).
-    Only the block of options the cursor ❯ is in counts, and it must read 1, 2, 3 ...: a numbered list in the
-    session's own text above is not the prompt (talk.py prompt_of takes every numbered line near the bottom)."""
-    at = next((i for i in range(len(lines) - 1, -1, -1) if re.match(r"^\s*❯\s*\d+\.\s+\S", lines[i])), None)
-    if at is None:
-        return None
-    col = OPTION.match(lines[at]).start(1)  # every option's number sits in this column
-    indent = lambda l: len(l) - len(l.lstrip())
-    first, last = run_around(lines, at, lambda l: (m := OPTION.match(l)) and m.start(1) == col or (not OPTION.match(l) and indent(l) > col))
-    options = []
-    for l in lines[first:last + 1]:
-        if (m := OPTION.match(l)) and m.start(1) == col:
-            options.append([m[1], m[2]])
-        elif options:  # a long label that wrapped onto the next line
-            options[-1][1] += " " + l.strip()
-    if [n for n, _ in options] != [str(i + 1) for i in range(len(options))]:
-        return None
-    above = [l.strip() for l in lines[max(0, first - ABOVE):first] if l.strip()]
-    asks = [l for l in above if not l.startswith(("●", "⎿"))]
-    question = next((l for l in reversed(asks) if l.endswith("?")), asks[-1] if asks else "It asks you to choose")
-    return question, [tuple(o) for o in options], above + [l.rstrip() for l in lines[first:last + 1]]
-
-
-def menu_of(lines):
-    """A Claude Code choice list without numbers: its cursor ❯ sits on one option and Enter confirms ('Is this a
-    project you trust?'). Returns (all the text above the options, [(n, label)] numbered from 1 in screen order,
-    the option the cursor is on, the lines that make this prompt); None when there is no such list."""
-    at = next((i for i in range(len(lines) - 1, 0, -1)
-               if CURSOR.match(lines[i]) and not OPTION.match(lines[i]) and not R.RULE.match(lines[i - 1])), None)
-    if at is None:
-        return None
-    col = CURSOR.match(lines[at]).start(1)  # every option's text starts in the cursor line's text column
-    first, last = run_around(lines, at, lambda l: len(l) - len(l.lstrip()) == col and not l.lstrip().startswith("❯"))
-    if last == first:
-        return None
-    rule = max((i for i in range(first) if R.RULE.match(lines[i])), default=max(0, first - ABOVE) - 1)
-    above = [l.strip() for l in lines[rule + 1:first] if l.strip()]
-    labels = [CURSOR.match(l)[1] if i == at else l.strip() for i, l in enumerate(lines[first:last + 1], first)]
-    return ("\n".join(above) or "It asks you to choose", [(str(i + 1), label) for i, label in enumerate(labels)], at - first + 1,
-            above + [l.rstrip() for l in lines[first:last + 1]])
-
-
-def squeezed(lines):
-    """The lines with each run of empty rows cut to one, and herdr's own remark about the screen left out. A tall
-    terminal leaves dozens of empty rows between a question and the bottom of the screen; counted as lines, they
-    pushed the question out of the part the window reads."""
-    out = []
-    for l in lines:
-        bare = R.ANSI.sub("", l).strip()
-        if bare.startswith("[hc] ") or (not bare and (not out or not R.ANSI.sub("", out[-1]).strip())):
-            continue
-        out.append(l)
-    return out
-
-
 def running(issue, role):
-    """Is this role's terminal alive? herdr keeps the last screen of an ended terminal and still hands it out, so a
-    screen alone never shows that: a session killed at a prompt would look as if it were still asking."""
-    try:
-        live = json.loads(R.hc("ls", "--json", "--label", f"group={issue}") or "{}").get("terminals", [])
-    except (ValueError, AttributeError):
-        return False
-    return any(t.get("name") == f"{issue}-{role}" and t.get("state") in (None, "live") for t in live)
+    """Is this role's terminal alive? A session killed at a prompt would otherwise look as if it were still asking."""
+    return f"{issue}-{role}" in R.live_terminals(issue)[1]
 
 
 def prompt_on(issue, role):
@@ -376,11 +273,11 @@ def prompt_on(issue, role):
     raw = R.hc("read", "--lines", "300", f"{issue}-{role}") or ""
     if not R.at_prompt(raw):
         return raw, None
-    lines = squeezed([R.ANSI.sub("", l) for l in raw.rstrip().splitlines()])[-60:]
-    if p := numbered_of(lines):
+    lines = R.prompt_lines(raw)
+    if p := R.numbered_of(lines):
         question, options, block = p
         found = {"question": question, "options": options, "keys": {n: [n] for n, _ in options}}
-    elif m := menu_of(lines):
+    elif m := R.menu_of(lines):
         question, options, cursor, block = m
         found = {"question": question, "options": options, "menu": True,
                  "keys": {n: ["down" if int(n) > cursor else "up"] * abs(int(n) - cursor) + ["enter"] for n, _ in options}}
@@ -391,14 +288,14 @@ def prompt_on(issue, role):
 
 def peek(issue, g, role):
     raw, p = prompt_on(issue, role)
-    lines = squeezed(R.mirror_lines(raw))
+    lines = R.squeezed(R.mirror_lines(raw))
     while lines and not R.ANSI.sub("", lines[0]).strip():  # a young session's screen starts with empty rows
         lines.pop(0)
     return {"lines": lines, "prompt": p and {k: p[k] for k in p if k != "keys"}}
 
 
 def diff(issue, g, repo, path, letter="M"):
-    if repo not in [str(r) for r in R.repositories(session_dir(R.load(g / "group.json", {})))]:
+    if repo not in [str(r) for r in R.repositories(R.session_dir(R.load(g / "group.json", {})))]:
         return {"error": "not one of this group's repositories"}
     rows = R.diff_lines(R.file_diff(repo, path, letter))
     add, rem = sum(r[2] == "+" for r in rows), sum(r[2] == "-" for r in rows)
@@ -597,15 +494,10 @@ def tasks(issue, g):
         j = R.load(d / "group.json", {})
         if not isinstance(j, dict) or j.get("front") != "ai_sloth":
             continue
-        try:
-            live = [t for t in json.loads(R.hc("ls", "--json", "--label", f"group={d.name}") or "{}").get("terminals", [])
-                    if t.get("state") in (None, "live")]
-        except (ValueError, AttributeError):
-            live = []
-        states = [(t.get("status") or {}).get("state") if isinstance(t.get("status"), dict) else t.get("status") for t in live]
+        states = R.live_terminals(d.name)[1].values()
         out.append({"issue": d.name, "id": j.get("name") or d.name[len("sloth-"):], "folder": str(d), "cwd": (j.get("cwd") or {}).get("coordinator"),
                     "title": j.get("task_title"),
-                    "state": "stopped" if not live else "asks" if "blocked" in states else "running" if "working" in states else "idle"})
+                    "state": "stopped" if not states else "asks" if "blocked" in states else "running" if "working" in states else "idle"})
     return {"tasks": out}
 
 
