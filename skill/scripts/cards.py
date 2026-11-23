@@ -13,16 +13,18 @@ Files in the group folder (never edited by a session; the hook refuses writes to
   cards/<id>.v<version>.json   the card as issued; a change is a new version
   card-answers.jsonl           the user's answers, written by the window on their click
   card-used.jsonl              approvals already acted on: each approval runs once
+The hook refuses the same for plan-approvals.jsonl, the settings file, the task's own record and ai_sloth's own files.
 
 This stops a session acting without a yes by mistake, drift or misreading. It does not stop a hostile process of the
 same user (a script file run through the shell, an edit made outside Claude Code)."""
-import hashlib
 import fnmatch
 import glob
+import hashlib
 import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -44,7 +46,7 @@ TOP = ("type", "kind", "title", "why", "scope", "what_will_happen", "what_else_c
 CAPS = {"title": 12, "why": 25}  # words
 LISTS = {"what_will_happen": (1, 4), "what_else_changes": (0, 3), "after_approve_you_will_be_asked": (0, 3)}
 NEEDS_CONFIRM = ("push", "linear-comment", "slack-message")  # these leave the machine: the window asks once more
-PROTECTED = ("card-answers.jsonl", "card-used.jsonl")
+PROTECTED = ("card-answers.jsonl", "card-used.jsonl", "plan-approvals.jsonl")
 
 
 def now():
@@ -403,7 +405,6 @@ def gh_acts(args):
     return method not in (None, "GET") or (fields and method != "GET")  # gh sends POST by itself when fields are given
 
 
-WRITES = re.compile(r">|\b(tee|sed\s+-i|mv|cp|rm|truncate|dd|install|ln|touch|chmod)\b")
 # A request to Agent Smith that orders an action: the verb opens a sentence or follows a request word, and an object
 # follows it ("Post a comment on the issue", "please update the status"). The same word as a name is not an order
 # ("the run start times", "the update log line"), nor is a ban ("Post nothing", "do not create anything"): questions
@@ -560,7 +561,70 @@ def env_refusal(cmd, name, rest, piped_to, cwd):
     return search_refusal(searched(name, rest, cwd), how) if how else None
 
 
-def shell_refusal(c, how, cwd):
+# What a session never writes, judged by where a path leads, whatever folder the command is in and however the path
+# is spelled: the user's answers, the user's settings, and ai_sloth's own files (which a session does not run either:
+# the window's helpers answer cards and change settings in the user's name).
+SKILL = Path(__file__).resolve().parents[1]
+ANSWERS = re.compile(r"(?:^|/)(?:card-answers\.jsonl|card-used\.jsonl|plan-approvals\.jsonl|cards/c\d+\.v\d+\.json)$")
+ANSWERS_WHY = "The card files record the user's own answers; a session never writes them."
+ENGINE_WHY = ("ai_sloth's own files and helpers are not run or changed from a session: they speak for the user (an answer to a card, a setting, "
+              "a line typed as the user). Use the commands your prompt names, run as they are written there: group.sh note, plan, card, cards, do, pad, "
+              "servers; ai_sloth ls, status, logs, secrets.")
+READS = set("ls test [ [[ stat cat head tail less more grep egrep fgrep rg jq wc diff cmp sort uniq cut file du tree realpath readlink basename dirname "
+            "sha256sum md5sum nl column echo printf".split())  # open the files they name for reading only; any other command is taken as one that may write
+MOVES = {"rm", "mv", "rmdir", "ln", "chmod", "chown"}  # shortcut: the commands that take a whole folder away; a new one of that kind is not known here
+SLOTH_READS = {"help", "-h", "--help", "version", "--version", "-v", "ls", "status", "logs", "secrets"}
+
+
+def engine():
+    """The folders of ai_sloth itself: the session engine, and the window with its helpers."""
+    found = (os.environ.get("AI_SLOTH_BIN"), shutil.which("ai_sloth"), Path.home() / ".local/share/claude-group/desktop/ai_sloth", SKILL.parent / "desktop/ai_sloth")
+    return {SKILL} | {Path(p).resolve().parent for p in found if p and Path(p).exists()}
+
+
+def kept(path, g):
+    """Why a session may not write this path; None when it may."""
+    p, inside = Path(path).resolve(), lambda folder: folder.resolve() in (p, *p.parents)
+    if ANSWERS.search(str(path)) or inside(g / "cards") or p in {(g / n).resolve() for n in PROTECTED}:
+        return ANSWERS_WHY
+    if p in (SET.CONFIG.resolve(), (g / f"{SET.task_id(g.name)}.json").resolve()):
+        return ("The settings file and the task's own record hold the user's choices, this task's permissions among them; a session never writes them. "
+                "Tell the user in a note: they change settings in the window.")
+    return ENGINE_WHY if any(inside(d) for d in engine()) else None
+
+
+def kept_refusal(cmd, name, rest, cwd, g):
+    """Why a command may not run because of a file it would write or a helper it would run; None when it does neither."""
+    for target in cmd["out"]:
+        why = next((kept(p, g) for p in stands_for(target, cwd) or [target] if kept(p, g)), None)
+        if why:
+            return why
+    raw = cmd["w"][len(cmd["w"]) - len(rest) - 1] if name else ""
+    run = (shutil.which(raw) if "/" not in raw else str((stands_for(raw, cwd) or [""])[0])) or ""
+    if run and kept(run, g) == ENGINE_WHY:  # one of ai_sloth's own commands: a session runs those that are its own to run
+        if name == "group.sh":
+            return ENGINE_WHY if rest[:1] == ["talk"] else None  # the talk app types as the user
+        if name == "ai_sloth":
+            return None if rest[:1] and (rest[0] in SLOTH_READS or rest[:2] in (["preset"], ["preset", "list"], ["preset", "ls"], ["preset", "show"])) else (
+                "ai_sloth commands that start, stop, delete or set something are the user's own; a session only reads with it "
+                "(ls, status, logs, secrets, preset list). Tell the user in a note.")
+        return ENGINE_WHY
+    if name in READS or (name == "find" and not any(a in FIND_ACTS for a in rest)) or (name == "sed" and not any(re.match(r"-[A-Za-z]*i|--in-place", a) for a in rest)):
+        return None
+    for word in cmd["w"]:
+        for part in {word, word.split("=", 1)[-1]}:
+            found = stands_for(part, cwd)
+            if found is None and (ANSWERS.search(part) or part.rsplit("/", 1)[-1] in ("bridge.py", "cards.py")):  # a path through a variable: by its name
+                return ANSWERS_WHY if ANSWERS.search(part) else ENGINE_WHY
+            for p in found or []:
+                if kept(p, g):
+                    return kept(p, g)
+                if name in MOVES and p.resolve() in (g.resolve(), g.resolve().parent):
+                    return "This would move, delete or lock the task's own folder, which holds the user's answers; a session never does that."
+    return None
+
+
+def shell_refusal(c, how, cwd, g):
     """Why this shell command may not run; None when it may. cwd is the folder the command starts in."""
     every = commands(c)
     for n, cmd in enumerate(every):
@@ -569,7 +633,7 @@ def shell_refusal(c, how, cwd):
             to = stands_for(rest[0], cwd) if rest else [Path.home()]
             cwd = str(to[0]) if to and len(to) == 1 else None
             continue
-        why = env_refusal(cmd, name, rest, program(every[n + 1]["w"])[0] if cmd["pipe"] and n + 1 < len(every) else "", cwd)
+        why = env_refusal(cmd, name, rest, program(every[n + 1]["w"])[0] if cmd["pipe"] and n + 1 < len(every) else "", cwd) or kept_refusal(cmd, name, rest, cwd, g)
         if why:
             return why
         for i, w in enumerate(cmd["w"]):  # at any place in the command, so env, sudo, xargs, timeout and the like change nothing
@@ -609,14 +673,9 @@ def refuse(g, issue, group_sh, tool, ti, cwd):
         c = str(ti.get("command", ""))
         if re.fullmatch(rf"\s*{re.escape(group_sh)} do {re.escape(issue)} c\d+\s*", c):
             return None
-        if any(name in c for name in PROTECTED + (str(g / "cards"),)) and WRITES.search(c):
-            return "The card files record the user's own answers; a session never writes them."
-        return shell_refusal(c, how, cwd)
+        return shell_refusal(c, how, cwd, g)
     if tool in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
-        path = str(ti.get("file_path") or ti.get("notebook_path") or "")
-        if Path(path).name in PROTECTED or str(g / "cards") in str(Path(path).resolve()):
-            return "The card files record the user's own answers; a session never writes them."
-        return None
+        return kept(Path(cwd, str(ti.get("file_path") or ti.get("notebook_path") or "")), g)
     if tool.endswith("__ask_agent_smith"):
         return ("Agent Smith is for finding and reading here. This request reads as asking it to change or post something, which only a card the user approved may do. "
                 "Ask it only to find, read or explain.") if POSTING.search(str(ti.get("message", ""))) else None
