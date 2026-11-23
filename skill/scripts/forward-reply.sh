@@ -15,5 +15,24 @@ fi
 msg="$(tr -s '[:space:]' ' ' <<<"$msg" | sed 's/^ //; s/ $//')"
 [ -n "$msg" ] || exit 0
 [ "${#msg}" -le "$max" ] || msg="${msg:0:$max}…"
-"$HC" send "$issue-coordinator" "[from the $role, end of its turn] $msg" >/dev/null 2>&1 || true
+# The line is typed into the coordinator's terminal and ends with Enter. While a question waits there (a permission
+# prompt), that Enter would answer it: so the line waits for the question to go. One that cannot be sent is kept, and
+# goes first the next time a reply is forwarded.
+held="$(readlink -f "${SHARED_SPACE_ROOT:-$HOME/.claude/shared-spaces}")/$issue/notes/forwards-held.txt"
+at_question() {
+  "$HC" read "$issue-coordinator" 2>/dev/null | python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); from group_read import at_prompt
+sys.exit(0 if at_prompt(sys.stdin.read()) else 1)' "$(dirname "$0")" 2>/dev/null
+}
+for _ in $(seq "${FORWARD_TRIES:-6}"); do
+  if ! at_question; then
+    if [ -s "$held" ] && mv "$held" "$held.$$"; then
+      while IFS= read -r line; do "$HC" send "$issue-coordinator" "$line" >/dev/null 2>&1 || true; done <"$held.$$"
+      rm -f "$held.$$"
+    fi
+    "$HC" send "$issue-coordinator" "[from the $role, end of its turn] $msg" >/dev/null 2>&1 || true
+    exit 0
+  fi
+  sleep "${FORWARD_WAIT:-5}"
+done
+mkdir -p "$(dirname "$held")" && printf '%s\n' "[from the $role, end of its turn] $msg" >>"$held"
 exit 0

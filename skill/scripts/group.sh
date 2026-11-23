@@ -24,7 +24,7 @@
 #   group.sh cards   <issue>                                         ai_sloth tasks: every card and where it stands
 #   group.sh do      <issue> c<n>                                    ai_sloth tasks: run an approved card's action once (commit, push, start building)
 #   group.sh linear-link <issue> [<issue key>]                       ai_sloth tasks: save the Linear issue's link and title for the window (changes nothing in Linear). The key is the task id when that is one, else the key given here (remembered)
-#   group.sh pad     <issue> [<role> "<title>" "<text>" | <role> pin <note number|last>]   ai_sloth tasks: read the task's notepad, write on it, or pin a note to it
+#   group.sh pad     <issue> [<role> [write] "<title>" "<text>" | <role> edit <id> "<title>" "<text>" | <role> pin <note number|last>]   ai_sloth tasks: read the task's notepad, write on it, change an entry of your own, or pin a note to it
 #   group.sh status  <issue>  |  group.sh stop <issue>
 # The application (group.json app_conf, set by claude-group) is settings only; app.sh does the work from them.
 set -euo pipefail
@@ -33,7 +33,12 @@ SKILL="$(cd "$(dirname "$0")/.." && pwd)"
 [ ! -f "$SKILL/paths.conf" ] || . "$SKILL/paths.conf"  # an installed copy (the AppImage's) names its own paths there
 HC="${HC:-$HOME/.local/bin/herdr-core}"
 # Real path: ~/.claude/shared-spaces links to ~/.local/share/claude-shared-spaces, because Claude Code refuses writes
-# inside ~/.claude even with an allow rule, and permission rules match the path a session is given.
+# inside ~/.claude even with an allow rule, and permission rules match the path a session is given. A machine that has
+# neither yet gets both here: without the link the group folders would be made inside ~/.claude, where no session can write.
+if [ -z "${SHARED_SPACE_ROOT:-}" ] && [ ! -e "$HOME/.claude/shared-spaces" ] && [ ! -L "$HOME/.claude/shared-spaces" ]; then
+  mkdir -p "$HOME/.local/share/claude-shared-spaces" "$HOME/.claude"
+  ln -s "$HOME/.local/share/claude-shared-spaces" "$HOME/.claude/shared-spaces" 2>/dev/null || true  # another run made it first
+fi
 ROOT="$(readlink -f "${SHARED_SPACE_ROOT:-$HOME/.claude/shared-spaces}")"
 READABLE="${READABLE_PY:-$HOME/.claude/readable/readable.py}"
 RULES="${READABLE_RULES:-$HOME/.claude/readable/rules.md}" SHORTHAND="${READABLE_SHORTHAND:-$HOME/.claude/readable/shorthand.md}"
@@ -85,6 +90,17 @@ team_of() {
   local t; t="$(jq -r '.team // empty' "$G/group.json" 2>/dev/null || true)"
   [ -n "$t" ] || { [[ $issue =~ ^([a-z]+)-[0-9]+$ ]] && t="${BASH_REMATCH[1]^^}"; }
   echo "$t"
+}
+# linear_issue <KEY>: the issue's {url, title} as Linear has them. When it cannot say, returns 1 with the reason on stderr.
+linear_issue() {
+  local key out
+  [ -z "${CLAUDE_GROUP_NO_LINEAR:-}" ] || { echo "Linear is switched off for this run" >&2; return 1; }
+  key="$(tr -cd 'A-Za-z0-9_' <<<"${LINEAR_API_KEY:-$(cat "$HOME/.config/linear/api-key" 2>/dev/null || true)}")"
+  [ -n "$key" ] || { echo "no Linear API key: set LINEAR_API_KEY or write it to ~/.config/linear/api-key" >&2; return 1; }
+  out="$(curl -s --max-time 10 --retry 2 https://api.linear.app/graphql -H "Authorization: $key" -H 'Content-Type: application/json' \
+    -d "$(jq -nc --arg i "$1" '{query:"query($i:String!){issue(id:$i){url title}}",variables:{i:$i}}')")" || { echo "the request to Linear failed" >&2; return 1; }
+  jq -ce '.data.issue | select(.url)' <<<"$out" 2>/dev/null \
+    || { echo "Linear gave no issue: $(jq -r '.errors[0].message // "no such issue"' <<<"$out" 2>/dev/null || echo "an answer that is not JSON")" >&2; return 1; }
 }
 app_conf() {
   local c; c="$(jq -r '.app_conf // empty' "$G/group.json" 2>/dev/null || true)"
@@ -228,13 +244,16 @@ permissions() {  # permissions <role> → settings JSON
   local hook="$SKILL/scripts/linear-scope.sh${team:+ $team}"  # no team: the hook refuses every Linear change
   # Builder and tester: each finished reply is forwarded to the coordinator (never to the user), so no result is lost.
   local fwd=""; case "$k" in builder|tester) fwd="$SKILL/scripts/forward-reply.sh $issue $role" ;; esac
-  # ai_sloth tasks: the approval guard reads every shell command, file write, Linear comment, Slack message and
-  # Agent Smith request before it runs, and refuses what no approved card covers (cards.py gate).
-  local gate=""; ! sloth || gate="python3 $CARDS gate $G $issue $SKILL/scripts/group.sh"
-  jq -nc --argjson n "${#allow[@]}" --arg g "$G" --arg h "$hook" --arg f "$fwd" --arg gate "$gate" '$ARGS.positional as $a | {permissions: {allow: $a[:$n], deny: $a[$n:], additionalDirectories: [$g]},
+  # ai_sloth tasks: the approval guard reads every shell command, file write, Linear and Slack tool call and Agent
+  # Smith request before it runs, and refuses what no approved card covers (cards.py gate). The tools allowed above
+  # are under it all the same: an allow rule spares a question, never the card. A post that fails gives its approval
+  # back (cards.py release).
+  local gate="" release=""; ! sloth || { gate="python3 $CARDS gate $G $issue $SKILL/scripts/group.sh"; release="python3 $CARDS release $G"; }
+  jq -nc --argjson n "${#allow[@]}" --arg g "$G" --arg h "$hook" --arg f "$fwd" --arg gate "$gate" --arg release "$release" '$ARGS.positional as $a | {permissions: {allow: $a[:$n], deny: $a[$n:], additionalDirectories: [$g]},
     hooks: ({PreToolUse: ([{matcher: "mcp__claude_ai_Linear__(save|create|delete|update|merge|submit|resolve|share|unshare)_.*",
-      hooks: [{type: "command", command: $h}]}] + (if $gate == "" then [] else [{matcher: "Bash|Read|Grep|Edit|Write|MultiEdit|NotebookEdit|mcp__claude_ai_Linear__save_comment|mcp__claude_ai_Slack__slack_(send_message|schedule_message|send_message_draft)|mcp__agent-smith__ask_agent_smith",
-      hooks: [{type: "command", command: $gate}]}] end))} + (if $f == "" then {} else {Stop: [{hooks: [{type: "command", command: $f}]}]} end))}' \
+      hooks: [{type: "command", command: $h}]}] + (if $gate == "" then [] else [{matcher: "Bash|Read|Grep|Edit|Write|MultiEdit|NotebookEdit|mcp__claude_ai_(Linear|Slack)__.*|mcp__agent-smith__ask_agent_smith",
+      hooks: [{type: "command", command: $gate}]}] end))} + (if $gate == "" then {} else {PostToolUseFailure: [{matcher: "mcp__claude_ai_Linear__save_comment|mcp__claude_ai_Slack__slack_send_message",
+      hooks: [{type: "command", command: $release}]}]} end) + (if $f == "" then {} else {Stop: [{hooks: [{type: "command", command: $f}]}]} end))}' \
     --args "${allow[@]}" "${deny[@]}"
 }
 
@@ -273,11 +292,14 @@ build_prompt() {  # build_prompt <role>  → prints the file path
   like, in any folder and in git. A guard refuses reading, searching, printing, copying or editing one. You may check
   that such a file is there (\`ls\`, \`test -e\`), nothing more; a file that only lists the names (.env.example) is
   open. A value you need is one the user saves in the window's Secrets screen: ask for it by name in a note.
+  The guard goes by what a command could open, so it also refuses a wildcard that reaches such a file (\`cat *\`) and
+  a search of a folder that holds one. Search a sub-folder, or say which files: a file pattern on the Grep tool
+  (\`*.ts\`), \`grep -r --include='*.ts'\`, \`rg -g '*.ts'\`.
 - This group has one shared working folder: builder and tester work in the same files, and there is no separate
   tester copy (\`group.sh snapshot\` copies nothing). It is managed with ai_sloth, not claude-group.
 - The task has a notepad the user sees in the window and every session can use. You have three tools for it:
-  mcp__notepad__read, mcp__notepad__write (a title and the text, as markdown) and mcp__notepad__edit (an entry's id
-  and its whole new text). The same from the shell: \`$SKILL/scripts/group.sh pad $issue\` reads it,
+  mcp__notepad__read, mcp__notepad__write (a title and the text, as markdown) and mcp__notepad__edit (the id of an
+  entry of your own and its whole new text). You change only entries you wrote; only the user removes one. The same from the shell: \`$SKILL/scripts/group.sh pad $issue\` reads it,
   \`... pad $issue <your role> "<title>" "<text>"\` writes, \`... pad $issue <your role> edit <id> "<title or
   empty>" "<text>"\` changes an entry, \`... pad $issue <your role> pin last\` keeps a note you sent.
 - Every report goes on the notepad, so the user can read it in the window: a build report, a test report, a review,
@@ -337,10 +359,26 @@ for a yes is refused; \`group.sh go\` and approve notes do not exist here.
   words>" or "... Reject: <their words>".
   - Approve: run \`$SKILL/scripts/group.sh do $issue c<n>\`, typed exactly so, as a command of its own. It makes the
     commit or the push itself, or records that building may start. For a Linear comment or a Slack message, then
-    post it with the tool, with exactly the card's text.
+    post it with the tool, with exactly the card's text. A post that fails gives the approval back: post it again.
   - Change: issue the changed card with \`--replaces c<n>\`. Reject: do not do it; carry on with what needs no yes.
-- A guard refuses \`git commit\`, \`git push\`, pull requests, and any Linear comment or Slack message that no approved
-  card matches word for word. If the staged files or the text change after the card, it needs a new version.
+- A guard refuses, from the shell, every git command that can create a commit, move a branch or change a remote
+  (commit, push, merge, pull, rebase, revert, cherry-pick, a reset to another commit, deleting or forcing a branch),
+  and every GitHub command (\`gh\`) that does more than read. Reading, \`git fetch\`, staging, stashing and changing
+  branch run as usual. A commit and a push run only through \`group.sh do\`; the others have no card, so say what is
+  needed in a note and the user does it.
+- The guard also refuses any Linear comment or Slack message that no approved card matches word for word. If the
+  staged files or the text change after the card, it needs a new version.
+- Every other Linear or Slack tool that writes is refused, for there is no card for it: changing an issue (its
+  status, its description, the strip at its top), a reply in a thread, a file upload, a draft, a scheduled message,
+  a reaction. Where your role card asks for one of these, say in a note what should change; the user does it.
+- The user's answers and settings are theirs alone: the card files, the plan's approvals, the settings file and this
+  task's own record are never written by a session, and ai_sloth's own scripts are never run or changed by one.
+  Use the \`group.sh\` commands this prompt names, run as written here; with \`ai_sloth\`, only ls, status, logs and
+  secrets.
+- A request to Agent Smith passes the guard only when every sentence asks it to find, read or explain. Open each
+  with a question word or a reading verb (find, read, explain, check, list, show, compare), state what you know
+  plainly ("The run failed at 10:02."), and put pasted text (an error, a log line) in quotes or a code fence. An
+  order to post, change or start something is refused, whatever its wording.
 - A question from the user such as "commit it?" is answered with the card (or a note saying why not), never by
   doing it.
 - Words the user may not know: a name the team coined, an internal label, an abbreviation. Give each its meaning for
@@ -361,6 +399,9 @@ for a yes is refused; \`group.sh go\` and approve notes do not exist here.
 | push | "repo", "remote", "commit" (full id), "branch" (the branch on the remote) |
 | linear-comment | "issue" (its key), "issue_title", "body" (the comment, word for word), "account": "your own Linear account" |
 | slack-message | "channel" (its id), "channel_name" (or the person), "text" (word for word), "account": "your own Slack account", optional "thread_ts" |
+
+The card shows the issue's title as Linear has it (yours is replaced; a key Linear does not know is refused). A
+Slack channel's name cannot be looked up from here, so the card shows it as not checked, beside the channel's id.
 
 The ai_sloth commands, for reference:
 SECRETS
@@ -837,8 +878,9 @@ case "$cmd" in
     echo ok
     if sloth && [ -n "$rep" ] && [ -s "$rep" ]; then  # a report the note names goes on the notepad too, where the user reads it
       rt="$(basename "$rep")"
-      rid="$(jq -rs --arg t "$rt" '(map(select(.removed) | .id)) as $gone | map(select(.title == $t and (.removed | not) and (.id as $i | $gone | index($i) | not))) | .[0].id // empty' "$G/notepad.jsonl" 2>/dev/null || true)"
-      if [ -n "$rid" ]; then "$0" pad "$issue" "$from" edit "$rid" "" "$(cat "$rep")" >/dev/null || true
+      rid="$(jq -rs --arg t "$rt" '(map(select(.removed) | .id)) as $gone | map(select(.title == $t and (.removed | not) and (.id as $i | $gone | index($i) | not))) | .[0] | [.id, .by] | @tsv' "$G/notepad.jsonl" 2>/dev/null || true)"
+      # changed under the name of whoever put it there: the report on the notepad stays one entry, whoever names it
+      if [ -n "${rid%%$'\t'*}" ]; then "$0" pad "$issue" "${rid#*$'\t'}" edit "${rid%%$'\t'*}" "" "$(cat "$rep")" >/dev/null || true
       else "$0" pad "$issue" "$from" "$rt" "$(cat "$rep")" >/dev/null || true; fi
     fi
     adv="$G/notes/advice-$from.txt"
@@ -973,8 +1015,16 @@ $(awk '/^\| *What changes/{on=1} on && /^\|/{print} on && !/^\|/{on=0}' <<<"$tex
     text="$(jq -r '[.title, .why, (.what_will_happen // [])[], (.what_else_changes // [])[], (.after_approve_you_will_be_asked // [])[]] | map(select(type == "string")) | .[]' "$spec" 2>/dev/null)" \
       || die "card: $spec is not JSON"
     p=(); ASK_OK=1 readable "$text" 120
+    named=()
+    if [ "${#p[@]}" -eq 0 ] && [ "$(jq -r '.kind // empty' "$spec")" = linear-comment ]; then
+      # The title the user reads on the card is the one Linear has for that key, never the one the session wrote.
+      k="$(jq -r '.exact.issue // empty | tostring | ascii_upcase' "$spec")"
+      if li="$(linear_issue "$k" 2>&1)"; then named=(--title "$(jq -r .title <<<"$li")")
+      elif [[ $li == "Linear gave no issue"* ]]; then p+=("$k: $li. A card names an issue that is there.")
+      fi  # Linear cannot be asked from here: the card says the title is not checked
+    fi
     if [ "${#p[@]}" -eq 0 ]; then
-      c="$(python3 "$CARDS" new "$G" "$spec" "${rep[@]}")" || mapfile -t p < <(jq -r '.problems[]' <<<"$c")
+      c="$(python3 "$CARDS" new "$G" "$spec" "${rep[@]}" "${named[@]}")" || mapfile -t p < <(jq -r '.problems[]' <<<"$c")
     fi
     if [ "${#p[@]}" -gt 0 ]; then
       { echo "card refused; the user has not seen it. Fix every point below and run the same card command again:"; printf -- '- %s\n' "${p[@]}"; } >&2
@@ -1006,13 +1056,10 @@ $(awk '/^\| *What changes/{on=1} on && /^\|/{print} on && !/^\|/{on=0}' <<<"$tex
     [ -n "$k" ] && [ -z "${CLAUDE_GROUP_NO_LINEAR:-}" ] || exit 0
     jq -e --arg k "/$k/" '((.linear // "") | contains($k)) and (.task_title // "") != ""' "$G/group.json" >/dev/null && exit 0  # both known
     failed() { echo "$(now) $k: $1" >>"$G/linear-link.log"; die "linear-link: $k: $1"; }
-    key="$(tr -cd 'A-Za-z0-9_' <<<"${LINEAR_API_KEY:-$(cat "$HOME/.config/linear/api-key" 2>/dev/null || true)}")"
-    [ -n "$key" ] || failed "no Linear API key: set LINEAR_API_KEY or write it to ~/.config/linear/api-key"
-    out="$(curl -s --max-time 10 --retry 2 https://api.linear.app/graphql -H "Authorization: $key" -H 'Content-Type: application/json' \
-      -d "$(jq -nc --arg i "$k" '{query:"query($i:String!){issue(id:$i){url title}}",variables:{i:$i}}')")" || failed "the request to Linear failed"
-    url="$(jq -r '.data.issue.url // empty' <<<"$out" 2>/dev/null || true)"; [ -n "$url" ] || failed "Linear gave no issue: $(jq -r '.errors[0].message // "no such issue"' <<<"$out" 2>/dev/null || echo "an answer that is not JSON")"
+    out="$(linear_issue "$k" 2>&1)" || failed "$out"
+    url="$(jq -r .url <<<"$out")"
     # The title fills an empty task name only: the coordinator's own plain name (group.sh title) stays, and replaces it.
-    save --arg u "$url" --arg t "$(jq -r '.data.issue.title // empty' <<<"$out")" \
+    save --arg u "$url" --arg t "$(jq -r '.title // empty' <<<"$out")" \
       '.linear=$u | if (.task_title // "") == "" and $t != "" then .task_title=$t else . end'
     echo "$url" ;;
 
@@ -1049,16 +1096,19 @@ $(awk '/^\| *What changes/{on=1} on && /^\|/{print} on && !/^\|/{on=0}' <<<"$tex
       id="${3:-}"; title="${4:-}"; text="${5:-}"
       old="$(entry "$id")"
       [ -n "$old" ] || die "pad: there is no entry \"$id\" on the notepad (group.sh pad $issue lists every entry with its id)"
+      [ "$from" = you ] || [ "$(jq -r .by <<<"$old")" = "$from" ] || die "pad: entry $id was written by $(jq -r .by <<<"$old"); a session changes only its own entries. Write a new one instead."
       [ -n "${text// }" ] || die 'pad: give the whole new text: group.sh pad <issue> <role> edit <id> "<title, or empty to keep it>" "<text>"'
       [ -n "${title// }" ] || title="$(jq -r .title <<<"$old")"
       jq -nc --arg id "$id" --arg at "$(now)" --arg by "$from" --arg t "${title:0:120}" --arg x "$text" '{id: $id, at: $at, edited: $at, edited_by: $by, title: $t, text: $x}' >>"$f"
       echo "changed $id on the notepad"; exit 0
     elif [ "${2:-}" = remove ]; then  # a row that says the entry is gone; its id is never given again
       id="${3:-}"
+      [ "$from" = you ] || die "pad: only the user removes an entry, in the window"
       [ -n "$(entry "$id")" ] || die "pad: there is no entry \"$id\" on the notepad (group.sh pad $issue lists every entry with its id)"
       jq -nc --arg id "$id" --arg at "$(now)" '{id: $id, at: $at, removed: true}' >>"$f"
       echo "removed $id from the notepad"; exit 0
     else  # the window adds where an entry came from and the files kept with it, each as JSON; files alone need no text
+      [ "${2:-}" != write ] || shift  # "write" names the action, so a title that reads like one (pin, edit, remove) stays a title
       title="${2:-}"; text="${3:-}"; src="${4:-null}"; files="${5:-null}"
       [ -n "${title// }" ] && { [ -n "${text// }" ] || [ "$files" != null ]; } || die 'pad: give a title and the text: group.sh pad <issue> <role> "<title>" "<text>"'
     fi
