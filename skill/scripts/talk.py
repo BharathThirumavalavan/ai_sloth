@@ -19,12 +19,10 @@ import json
 import os
 import re
 import shutil
-import socket
 import subprocess
 import sys
 import textwrap
-from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 
 from rich.style import Style
@@ -78,423 +76,27 @@ MarkdownTable.on_resize = _table_hint
 MarkdownTable.on_key = _table_key
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import group_read  # noqa: E402  for its HC: the one herdr path every call uses, also when a test swaps it
+from group_read import (  # noqa: E402  how a group is read: its files, its terminals, its diffs
+    ago, ANSI, at_prompt, changed_files, decorate, diff_lines, file_diff, glimpse, group_links, hc, hc_ok,
+    HC_TIMEOUT, hm, is_approval, jsonl, KINDS, load, mirror_lines, note_title, now, open_questions, plan_parts,
+    ports_up, prompt_of, question_parts, read_plan, ROLES, screen_helpers, session_helpers, side_by_side,
+    smith_chat, stage_of, STAGES, team_snapshot, tree_rows)
 from talk_render import blocks  # noqa: E402  notes are one part per line; this keeps them apart in markdown
 from note_words import known_terms, words  # noqa: E402  one table of the team's words, shared with the note script
 
-HC = os.environ.get("HC", os.path.expanduser("~/.local/bin/herdr-core"))
 PREFS = Path(os.environ.get("CLAUDE_GROUP_TALK_PREFS", "~/.local/share/claude-group/talk-prefs.json")).expanduser()
-HC_TIMEOUT = float(os.environ.get("CLAUDE_GROUP_HC_TIMEOUT", "5"))  # seconds one herdr call may take
 # One accent (teal) for the name, the ❯ prompt and the current step; amber only for what waits for the user; green and
 # red for pass, fail and diff lines. Grounds and text greys as in the design.
 BG, SIDE, BAND, ASKBG = "#1a1b1e", "#17181b", "#2b2d31", "#222327"
 TEXT, BODY, DIM, DIM2, FAINT, TREE = "#e6e6e6", "#b8bbc0", "#7a7d83", "#8d9096", "#5f6268", "#4a4d53"
 ACCENT, ACCENT2, AQUA, AMBER, GREEN, RED, WORKING = "#2aa3b5", "#167d8d", "#b9e4e8", "#d9b25f", "#7fbf8f", "#e08a7a", "#d9a06a"
-# Icon plus word, never the icon alone. Notes that wait for the user say so.
-KINDS = {"info": ("ℹ️  Result", ""), "question": ("❓ Decision needed", "waiting for you"),
-         "approve": ("✋ Waiting for your yes", "waiting for you")}
 # A terminal's state: icon, word, colour. The icon differs per state, so colour is never the only sign.
 STATES = {"working": ("●", "working", ACCENT), "idle": ("○", "idle", DIM), "waiting": ("▲", "at a prompt", AMBER),
           "stopped": ("■", "stopped", RED)}
+
+
 STAGE_BG = BAND  # the current step's soft grey band
-ROLES = ("coordinator", "builder", "tester")
-STAGES = ("Pre-plan", "Plan", "Build", "Test", "Review", "Done")
-YES = re.compile(r"^(yes|go)\b", re.I)
-# Any Claude Code selection or confirmation prompt: a numbered option under the ❯ cursor, a "Do you want / trust"
-# question, or the dialog's own key hints. Only read, never answered.
-PROMPT = re.compile(r"^\W*❯\s*\d+\.\s+\S|\bDo you (want|trust)\b|\btrust\b.*\?|\b(Esc|Enter) to (cancel|confirm|exit)\b", re.I)
-RULE = re.compile(r"^\s*─{10,}")
-ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
-NOISE = re.compile(r"^\s*([─━│┌┐└┘├┤╭╮╰╯]|❯|⏵|\? for shortcuts)|ctx │|shift\+tab")
-# Status words in notes and plans get an icon (a coloured emoji): at the start of a table cell, a bullet or after ": ".
-STATUS_WORDS = {"pass": "✅", "passed": "✅", "fail": "❌", "failed": "❌", "waiting": "⏳", "done": "✔️",
-                "blocked": "⛔", "skipped": "➖", "running": "🔄"}
-STATUS_RE = re.compile(r"(^|\|\s*|^\s*[-*]\s+|:\s+)(" + "|".join(STATUS_WORDS) + r")\b", re.I | re.M)
-
-
-def now():
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def local(at):
-    """'2026-11-18T09:29:59Z' → '18 Nov 15:00' in the user's own time zone."""
-    try:
-        return datetime.strptime(at, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).astimezone().strftime("%-d %b %H:%M")
-    except ValueError:
-        return at
-
-
-_bad = set()  # (file, line number) already written to talk-errors.log
-
-
-def jsonl(path):
-    """The rows of a .jsonl file that are objects with a time ('at'). Any other line is skipped and logged once."""
-    try:
-        lines = path.read_text(errors="replace").splitlines()
-    except OSError:
-        return []
-    rows = []
-    for i, l in enumerate(lines, 1):
-        if not l.strip():
-            continue
-        try:
-            row = json.loads(l)
-            if not isinstance(row, dict) or not isinstance(row.get("at"), str):
-                raise ValueError("not an object with an 'at' time")
-        except ValueError as e:
-            if (str(path), i) not in _bad:
-                _bad.add((str(path), i))
-                try:
-                    with open(path.parent / "talk-errors.log", "a") as fh:
-                        fh.write(f"{now()} skipped {path.name} line {i}: {e}: {l[:200]}\n")
-                except OSError:
-                    pass
-            continue
-        rows.append(row)
-    return rows
-
-
-def load(path, default):
-    try:
-        return json.loads(path.read_text())
-    except (OSError, ValueError):
-        return default
-
-
-def read_plan(path):
-    """plan.md is 'version: N', 'written: <time>', '---', then the coordinator's markdown. None when there is none."""
-    try:
-        head, _, body = path.read_text().partition("\n---\n")
-    except OSError:
-        return None
-    meta = dict(l.split(": ", 1) for l in head.splitlines() if ": " in l)
-    return {"version": int(meta.get("version", 0)), "written": meta.get("written", ""), "body": body.strip()}
-
-
-def plan_parts(body):
-    """The plan's lead lines, its table rows (cells) and each row's detail line ('n. <why> Touches: <files>')."""
-    lead, rows, details, in_details = [], [], {}, False
-    for line in body.splitlines():
-        s = line.strip()
-        if s.startswith("|"):
-            cells = [c.strip().replace("**", "") for c in s.strip("|").split("|")]
-            if not set("".join(cells)) <= set("-: ") and cells[0].lower() != "what changes":
-                rows.append(cells)
-        elif s.startswith("**Row details:**"):
-            in_details = True
-        elif in_details and (m := re.match(r"(\d+)\.\s+(.*)", s)):
-            details[int(m[1])] = m[2]
-        elif s:
-            lead.append(line)
-    return "\n".join(lead), rows, details
-
-
-def is_approval(line):
-    """'yes', 'go', 'yes, go ahead': a short reply that starts with yes or go. A longer one is a message, not a yes."""
-    return bool(YES.match(line.strip())) and len(line.split()) <= 4
-
-
-def open_questions(notes, sent):
-    """Numbers (Q1, Q2 ... in arrival order) of the question and approve notes still waiting for the user. A reply
-    answers the questions it names ('Q2'); otherwise it answers the newest open one, unless the reply is itself a
-    question (ends with '?'): asking back is not an answer."""
-    asks = [n for n in notes if KINDS.get(n.get("kind"), ("", ""))[1]]
-    events = sorted([(n["at"], 0, i + 1) for i, n in enumerate(asks)] + [(s["at"], 1, str(s.get("text", ""))) for s in sent])
-    still = []
-    for _, what, x in events:
-        if what == 0:
-            still.append(x)
-            continue
-        named = {int(q) for q in re.findall(r"\bq(\d+)\b", x, re.I)}
-        if named:
-            still = [q for q in still if q not in named]
-        elif still and not x.rstrip().endswith("?"):
-            still.pop()
-    return set(still)
-
-
-def stage_of(g, agreed):
-    """Index in STAGES: the furthest stage the group folder shows evidence of."""
-    def has(pattern, text=None):
-        return any(text is None or text in f.read_text(errors="replace") for f in g.glob(pattern))
-    prs = load(g / "prs.json", [])
-    reached = [True, agreed,
-               has("points/[0-9]*.md", "Approved for local edits"),
-               has("reports/point-*-build.md"),
-               has("reports/*-test.md") or has("reports/*-check.md"),
-               (g / "reports/full-run.md").exists()
-               or any(isinstance(p, dict) and str(p.get("state", "")).lower() == "merged" for p in prs)]
-    return max(i for i, r in enumerate(reached) if r)
-
-
-def decorate(text, terms):
-    """Status words get their icon; the first use of each known term becomes a link the user can click for its
-    meaning (Markdown shows links underlined)."""
-    text = STATUS_RE.sub(lambda m: f"{m[1]}{STATUS_WORDS[m[2].lower()]} {m[2]}", text)
-    for i, term in enumerate(sorted(terms, key=len, reverse=True)):
-        # not inside a link or a word, and not in a table rule
-        text = re.sub(rf"(?<![\w\[/-]){re.escape(term)}(?![\w\]-])", lambda m: f"[{m[0]}](term:{i})", text, count=1, flags=re.I)
-    return text
-
-
-def screen_lines(raw):
-    return [l.rstrip() for l in raw.splitlines() if l.strip() and not NOISE.search(l)]
-
-
-def glimpse(lines):
-    """The last tool call or reply line ('● Bash(...)'), else the last line on screen."""
-    return next((l.strip() for l in reversed(lines) if l.lstrip().startswith("●")), lines[-1].strip() if lines else "nothing on screen yet")
-
-
-def at_prompt(raw):
-    """Is a Claude Code selection or confirmation prompt on this screen? A prompt replaces the input box, so only the
-    lines below the last input box count (none when the box shows); without a box, the last 15 non-blank lines."""
-    lines = [l for l in raw.splitlines() if l.strip()]
-    box = max((i for i, l in enumerate(lines) if i and l.lstrip().startswith("❯") and RULE.match(lines[i - 1])
-               and not re.match(r"\W*❯\s*\d+\.", l)), default=None)
-    tail = lines[box + 1:] if box is not None else lines[-15:]
-    # Under an input box that shows there is only the session's own status area. A notice there ("Usage limit reached
-    # ... Esc to cancel") is no question: a question has something to choose, and the cursor marks it.
-    if box is not None and not any(l.lstrip().startswith("❯") for l in tail):
-        return False
-    return any(PROMPT.search(l) and not l.lstrip().startswith("●") for l in tail)
-
-
-def hc(*args):
-    """One herdr call's output; '' when it fails, None when herdr is missing or does not answer in time."""
-    try:
-        r = subprocess.run([HC, *args], capture_output=True, text=True, errors="replace", timeout=HC_TIMEOUT)
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    return r.stdout if r.returncode == 0 else ""
-
-
-def hc_ok(*args):
-    """Did one herdr call succeed? (send, keys)"""
-    try:
-        return subprocess.run([HC, *args], capture_output=True, timeout=HC_TIMEOUT).returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        return False
-
-
-def team_snapshot(issue):
-    """(herdr reachable, {role: (state, screen lines)}): hc ls, then the screens of the live ones, read in parallel."""
-    out = hc("ls", "--json", "--label", f"group={issue}")
-    try:
-        live = {t.get("name"): t for t in json.loads(out or "{}").get("terminals", [])}
-    except (ValueError, AttributeError):
-        live = {}
-    running = [r for r in ROLES if (t := live.get(f"{issue}-{r}")) and t.get("state") in (None, "live")]
-    with ThreadPoolExecutor(3) as ex:
-        screens = dict(zip(running, ex.map(lambda r: hc("read", f"{issue}-{r}") or "", running)))
-    team = {}
-    for role in ROLES:
-        if role not in screens:
-            team[role] = ("stopped", [])
-            continue
-        status = live[f"{issue}-{role}"].get("status")
-        status = (status or {}).get("state") if isinstance(status, dict) else status
-        raw = "\n".join([l for l in screens[role].splitlines() if l.strip()][-60:])  # a screen ends in blank rows
-        state = "waiting" if status == "blocked" or at_prompt(raw) else "working" if status == "working" else "idle"
-        team[role] = (state, screen_lines(raw))
-    return out is not None, team
-
-
-PROJECTS = Path(os.environ.get("CLAUDE_GROUP_PROJECTS", "~/.claude/projects")).expanduser()
-HELPER_LINE = re.compile(r"^\s*◯\s*([\w:-]+)\s{2,}(.+?)\s*$")  # Claude Code's agent list: "◯ general-purpose  <what> · since 9:32 PM"
-
-
-def ago(seconds):
-    s = max(0, int(seconds))
-    return f"{s}s" if s < 60 else f"{s // 60}m" if s < 3600 else f"{s // 3600}h {s % 3600 // 60}m"
-
-
-def session_helpers(cwd, sid, recent=1800):
-    """[(running, description, seconds)] of the helper agents a Claude session started, newest first: each
-    subagents/agent-*.meta.json beside its transcript names the agent and says 'finished' once done. Only the meta
-    file and the first line of each agent transcript are read. Done ones show while their transcript changed in the
-    last half hour; a running one whose transcript is that quiet is taken as lost."""
-    folder = PROJECTS / re.sub(r"[^A-Za-z0-9]", "-", str(cwd)) / str(sid) / "subagents"
-    out, t = [], datetime.now().timestamp()
-    try:
-        metas = list(folder.glob("agent-*.meta.json"))
-    except OSError:
-        return []
-    for m in metas:
-        log = m.with_name(m.name.replace(".meta.json", ".jsonl"))
-        try:
-            last = log.stat().st_mtime
-            if t - last > recent:
-                continue
-            meta = json.loads(m.read_text())
-            with open(log, errors="replace") as fh:
-                first = json.loads(fh.readline() or "{}").get("timestamp", "")
-            start = datetime.strptime(first[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc).timestamp() if first else last
-        except (OSError, ValueError, AttributeError):
-            continue
-        done = bool(meta.get("finished"))
-        out.append((not done, str(meta.get("description") or meta.get("agentType") or "helper agent"), (last if done else t) - start, start))
-    return [x[:3] for x in sorted(out, key=lambda x: -x[3])]
-
-
-def screen_helpers(lines):
-    """Fallback when the session's id is not known: the running agents Claude Code lists at the bottom of its screen."""
-    return [(True, m[2], None) for l in lines if (m := HELPER_LINE.match(l))]
-
-
-CHOICE = re.compile(r"^\s*(?:❯\s*)?(\d)\.\s+(\S.*?)\s*$")
-
-
-def prompt_of(lines):
-    """(question, [(number, label)]) of the Claude Code prompt at the bottom of a screen; None when there is none.
-    The question is the last line before the options that asks something ('?') or names the action."""
-    tail = [ANSI.sub("", l) for l in lines][-25:]
-    opts = [(i, m[1], m[2]) for i, l in enumerate(tail) if (m := CHOICE.match(l))]
-    if not opts:
-        return None
-    first = opts[0][0]
-    asks = [l.strip() for l in tail[:first] if l.strip() and not l.lstrip().startswith(("●", "⎿"))]
-    question = next((l for l in reversed(asks) if l.endswith("?")), asks[-1] if asks else "It asks you to choose")
-    seen, out = set(), []
-    for _, n, label in opts:
-        if n not in seen:
-            seen.add(n)
-            out.append((n, label))
-    return question, out
-
-
-def smith_chat(cwd, sid):
-    """[(question, answer or None)] the session asked Agent Smith, from the session's own transcript (read only):
-    the agent-smith tool keeps only the chat's id on this machine (~/.config/agent-smith-mcp/chats.json); the questions
-    and answers it saw are in the transcript. None when the session has neither a chat nor a question."""
-    path = PROJECTS / re.sub(r"[^A-Za-z0-9]", "-", str(cwd)) / f"{sid}.jsonl"
-    try:
-        path.stat()
-    except OSError:
-        return [] if sid in load(SMITH_CHATS, {}) else None
-    # A helper agent of the session asks Agent Smith in its own transcript, kept beside the session's.
-    files = [path, *sorted(path.with_suffix("").glob("subagents/*.jsonl"))]
-    key = tuple((str(f), f.stat().st_mtime_ns, f.stat().st_size) for f in files if f.exists())
-    if key in _smith_cache:
-        return _smith_cache[key]
-    asks, order = {}, []
-    for f in files:
-        try:
-            fh = open(f, errors="replace")
-        except OSError:
-            continue
-        with fh:
-            for l in fh:
-                if "ask_agent_smith" not in l and not any(i in l for i in asks if asks[i][1] is None):
-                    continue
-                try:
-                    content = (json.loads(l).get("message") or {}).get("content") or []
-                except ValueError:
-                    continue
-                for c in content if isinstance(content, list) else []:
-                    if not isinstance(c, dict):
-                        continue
-                    if c.get("type") == "tool_use" and str(c.get("name", "")).endswith("ask_agent_smith"):
-                        if c["id"] not in asks:  # a transcript may hold the same call on several lines
-                            asks[c["id"]] = [str((c.get("input") or {}).get("message", "")), None]
-                            order.append(c["id"])
-                    elif c.get("type") == "tool_result" and c.get("tool_use_id") in asks:
-                        r = c.get("content")
-                        asks[c["tool_use_id"]][1] = r if isinstance(r, str) else "\n".join(
-                            x.get("text", "") for x in r or [] if isinstance(x, dict))
-    out = [tuple(asks[i]) for i in order]
-    _smith_cache.clear()
-    _smith_cache[key] = out = out if out or sid in load(SMITH_CHATS, {}) else None
-    return out
-
-
-_asked_cache = {}
-_FROM = re.compile(r"^\s*(?:<hc\b[^>]*>)?\s*(?:\[group [^\]]*\]\s*)?(?:\[from the ([a-z]+)[^\]]*\]\s*)?")
-
-
-def last_asked(cwd, sid, tail=262144):
-    """(who, text) of the newest message a session was handed (the user's words, or another session's), from its own
-    transcript (read only; its end first, the whole file only when the end has none): the first line, without the
-    herdr tag or the [group ...] / [from ...] prefix. who is 'user', 'builder' ... or None when the prefix does not
-    say. None when it has been handed nothing yet: its start-up prompt and background-task notices do not count."""
-    path = PROJECTS / re.sub(r"[^A-Za-z0-9]", "-", str(cwd)) / f"{sid}.jsonl"
-    try:
-        st = path.stat()
-    except OSError:
-        return None
-    key = (str(path), st.st_mtime_ns, st.st_size)
-    if key not in _asked_cache:
-        _asked_cache.clear()
-        with open(path, "rb") as fh:
-            fh.seek(max(0, st.st_size - tail))
-            out = _newest_asked(fh.read().decode(errors="replace").splitlines()[1 if st.st_size > tail else 0:])
-            if out is None and st.st_size > tail:
-                fh.seek(0)
-                out = _newest_asked(fh.read().decode(errors="replace").splitlines())
-        _asked_cache[key] = out
-    return _asked_cache[key]
-
-
-def _newest_asked(rows):
-    for l in reversed(rows):
-        flat = l.replace(" ", "")
-        if '"type":"user"' not in flat and '"operation":"enqueue"' not in flat:
-            continue
-        try:
-            d = json.loads(l)
-        except ValueError:
-            continue
-        if d.get("type") == "queue-operation":
-            c = d.get("content") if d.get("operation") == "enqueue" else None
-        elif d.get("type") == "user" and not d.get("isMeta"):
-            c = d.get("message", {}).get("content")
-        else:
-            continue
-        if isinstance(c, list):
-            c = next((x.get("text", "") for x in c if x.get("type") == "text"), "")
-        c = c.strip() if isinstance(c, str) else ""
-        if not c or c.startswith(("<command-", "<local-command", "<system-reminder", "<task-notification", "[Request interrupted", "You are the ")):
-            continue
-        m = _FROM.match(c)
-        lines = re.sub(r"</hc>\s*$", "", c[m.end():]).splitlines()
-        text = next((re.sub(r"^\[Image #\d+\]\s*", "", t).strip() for t in lines if t.strip() and not t.startswith("[Image: source") and not re.fullmatch(r"</?[\w-]+[^>]*>", t.strip())), "")
-        inner = _FROM.match(text)  # a message pasted inside a wrapper carries its own tag and prefix
-        if text[inner.end():].strip():
-            return (m[1] or inner[1] or None, re.sub(r"</hc>\s*$", "", text[inner.end():]).strip()[:200])
-    return None
-
-
-SMITH_CHATS = Path(os.environ.get("AGENT_SMITH_CHATS", "~/.config/agent-smith-mcp/chats.json")).expanduser()
-_smith_cache = {}
-
-
-def ports_up(port):
-    with socket.socket() as s:
-        s.settimeout(0.05)
-        return s.connect_ex(("127.0.0.1", int(port))) == 0
-
-
-def group_links(g):
-    """[(section, [(label, link, up-or-None)])] from the group's own files only. Missing ones stay empty."""
-    j = load(g / "group.json", {})
-    linear = [("issue", j["linear"], None)] if j.get("linear") else []
-    # The task's record (<task id>.json, kept by task_record.py; the user may edit it) says which pull requests and
-    # artifact links are this task's. A task that has none yet falls back to prs.json and group.json.
-    record = load(g / f"{re.sub(r'^(sloth|ai-plier)-', '', g.name)}.json", {})
-    record = record if isinstance(record, dict) else {}
-    prs = []
-    for p in record.get("pull_requests") if "pull_requests" in record else load(g / "prs.json", []):
-        if isinstance(p, str):
-            prs.append(("pull request", p, None))
-        elif isinstance(p, dict) and (p.get("url") or p.get("html_url")):
-            prs.append((f"#{p.get('number', '?')} {p.get('state', '')}".strip(), p.get("url") or p.get("html_url"), None))
-    arts = [(k, j[k], None) for k in ("board", "plan", "done", "scratch") if j.get(k)]
-    arts += [(str(a.get("name") or "artifact"), a["url"], None) for a in record.get("artifacts") or []
-             if isinstance(a, dict) and a.get("url") and a["url"] not in {u for _, u, _ in arts}]
-    # What runs where: only the record every `servers` start and stop writes (app.sh app_record), checked live here.
-    services = [(f"{v.get('role', '?')} {v.get('service', '?')} {v.get('port') or ''}".strip(), v.get("address", ""),
-                 ports_up(v["port"]) if v.get("port") else None)
-                for v in load(g / "services.json", []) if isinstance(v, dict)]
-    return [("LINEAR", linear), ("PULL REQUESTS", prs), ("ARTIFACTS", arts), ("SERVICES", services)]
 
 
 def put(widget, content):
@@ -503,41 +105,6 @@ def put(widget, content):
         widget._shown = content
         widget.update(content)
         widget.set_class(not content, "empty")  # an empty status line takes no row
-
-
-def hm(at):
-    """A note's time: 'HH:MM' today, else '18 Nov 15:00', in the user's own time zone."""
-    try:
-        t = datetime.strptime(at, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).astimezone()
-    except ValueError:
-        return at
-    return t.strftime("%H:%M") if t.date() == datetime.now().astimezone().date() else t.strftime("%-d %b %H:%M")
-
-
-def note_title(text, task):
-    """A note's first bold line is its title (the task name in front dropped); the rest is its body."""
-    first, _, rest = str(text).strip().partition("\n")
-    if not (first.startswith("**") and first.rstrip().endswith("**")):
-        return "", str(text)
-    t = first.strip().strip("*").strip()
-    if task and t.lower().startswith(task.lower() + ":"):
-        t = t[len(task) + 1:].strip()
-    return t[:1].upper() + t[1:], rest
-
-
-def question_parts(text):
-    """(question, why, what yes and no do, default) from a question note's table; the 'What I need' lines without one."""
-    lines = str(text).splitlines()
-    for i, l in enumerate(lines):
-        if l.replace(" ", "").lower().startswith("|question|whyiask|"):
-            for row in lines[i + 1:]:
-                cells = [c.strip() for c in row.strip().strip("|").split("|")]
-                if row.strip().startswith("|") and not set("".join(cells)) <= set("-: "):
-                    cells = (cells + ["", "", "", ""])[:4]
-                    return (re.sub(r"^\d+\.\s*", "", cells[0]), *cells[1:])
-    need = next((i for i, l in enumerate(lines) if "What I need from you" in l), None)
-    rest = [l.strip().lstrip("-* ").replace("**", "") for l in lines[need + 1:]] if need is not None else []
-    return (rest[0] if rest else "", "", " ".join(rest[1:]), "")
 
 
 def linked(t, text, url, style):
@@ -573,110 +140,8 @@ def summary_line(links, roles=ROLES):
     return t
 
 
-# --- the diff of one file, read only ----------------------------------------------------------------------------------
-def git(cwd, *args, ok=(0,)):
-    """git's output in a folder, read only (no index refresh); None when it fails or is not a repository."""
-    if not cwd:
-        return None
-    try:
-        r = subprocess.run(["git", "--no-optional-locks", "-C", str(cwd), *args], capture_output=True, text=True,
-                           errors="replace", timeout=5)
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    return r.stdout if r.returncode in ok else None
-
-
-def repositories(folder):
-    """The git repositories of a session's folder: the folder itself when it is one (ai-plier), else the repositories
-    one level down (a claude-group task folder holds several, such as agent-builder and zuper-sense-frontend)."""
-    if not folder or not Path(folder).is_dir():
-        return []
-    if (Path(folder) / ".git").exists():
-        return [Path(folder)]
-    try:
-        return sorted(p for p in Path(folder).iterdir() if (p / ".git").exists())
-    except OSError:
-        return []
-
-
-def file_status(repo):
-    """[(path, letter, added, removed)] not committed yet in one repository: M modified, A added (new files too),
-    D deleted, from git status --porcelain and git diff --numstat, read only. None when git fails."""
-    status, nums = git(repo, "status", "--porcelain", "-uall"), git(repo, "diff", "--numstat", "HEAD")
-    if status is None:
-        return None
-    counts = {p: (a, d) for a, d, p in (l.split("\t", 2) for l in (nums or "").splitlines() if l.count("\t") >= 2)}
-    out = []
-    for l in status.splitlines():
-        xy, path = l[:2], l[3:].split(" -> ")[-1].strip('"')
-        letter = "A" if xy in ("??", "A ", "AM") else "D" if "D" in xy else "M"
-        a, d = counts.get(path, ("0", "0"))
-        if xy == "??":
-            try:
-                a = str(len((Path(repo) / path).read_bytes().splitlines()))
-            except OSError:
-                a = "?"
-        out.append((path, letter, a, d))
-    return sorted(out)
-
-
-def changed_files(folder):
-    """[(repository, [(path, letter, added, removed)])] for the session's folder; None when it holds no repository."""
-    repos = repositories(folder)
-    found = [(r, file_status(r)) for r in repos]
-    return [(r, f) for r, f in found if f is not None] if repos else None
-
-
-def file_diff(repo, path, letter):
-    """One file's diff against the last commit; a new untracked file against nothing."""
-    out = git(repo, "diff", "HEAD", "--", path)
-    if not out and letter == "A":
-        out = git(repo, "diff", "--no-index", "--", "/dev/null", path, ok=(0, 1))
-    return out or ""
-
-
-def diff_lines(text):
-    """[(old n, new n, sign, text)] of a unified diff; sign is ' ', '-', '+' or '@' for a hunk start."""
-    out, o, n = [], 0, 0
-    for l in text.splitlines():
-        if l.startswith("@@"):
-            m = re.match(r"@@ -(\d+)(?:,\d+)? \+(\d+)", l)
-            o, n = (int(m[1]), int(m[2])) if m else (0, 0)
-            out.append((None, None, "@", l))
-        elif out and not l.startswith("\\"):  # before the first hunk: the file headers
-            s, body = l[:1], l[1:]
-            out.append((o if s != "+" else None, n if s != "-" else None, s if s in "+-" else " ", body))
-            o, n = o + (s != "+"), n + (s != "-")
-    return out
-
-
-def side_by_side(lines):
-    """(before, after): each a list of (n, sign, text) or None for a blank, removed lines facing the added ones."""
-    left, right, minus, plus = [], [], [], []
-
-    def flush():
-        for i in range(max(len(minus), len(plus))):
-            left.append(minus[i] if i < len(minus) else None)
-            right.append(plus[i] if i < len(plus) else None)
-        minus.clear()
-        plus.clear()
-    for o, n, s, t in lines:
-        if s == "-":
-            minus.append((o, s, t))
-        elif s == "+":
-            plus.append((n, s, t))
-        else:
-            flush()
-            left.append((o, s, t) if s != "@" else (None, "@", "⋯"))
-            right.append((n, s, t) if s != "@" else (None, "@", "⋯"))
-    flush()
-    return left, right
-
-
 DIFF_BG = {"+": "#1f2b23", "-": "#2d2124"}
 FILLER = "#202125"  # the shaded cell facing a line the other side added or removed
-
-
 def diff_text(rows, width=400):
     """Rows as lines: a dim number, the sign, the text; added and removed lines on a tinted band to the edge."""
     t = Text(no_wrap=True, overflow="crop")
@@ -699,20 +164,6 @@ def diff_text(rows, width=400):
     return t
 
 
-# --- a session's live screen, read only ---------------------------------------------------------------------------------
-def mirror_lines(raw):
-    """A Claude Code screen without its own input box and status line at the bottom, trailing blanks dropped."""
-    lines = raw.rstrip("\n").splitlines()
-    plain = [ANSI.sub("", l) for l in lines]
-    box = max((i for i, l in enumerate(plain) if i and l.lstrip().startswith("❯") and RULE.match(plain[i - 1])
-               and not re.match(r"\W*❯\s*\d+\.", l)), default=None)
-    if box is not None:
-        lines = lines[:box - 1]
-    while lines and not ANSI.sub("", lines[-1]).strip():
-        lines.pop()
-    return lines
-
-
 def mirror_text(lines):
     """Claude Code's colours: the screen's own when hc read gives them, else by the line's first mark."""
     t = Text(no_wrap=True, overflow="crop")
@@ -728,8 +179,6 @@ def mirror_text(lines):
 
 
 INLINE = re.compile(r"\*\*(.+?)\*\*|\[([^\]]+)\]\(([^)]+)\)")
-
-
 def note_text(md):
     """A note without a table as one rich text: bold, bullets, links (a click opens them). One widget per note instead
     of a Markdown tree of one widget per line keeps a long chat light to scroll."""
@@ -750,7 +199,6 @@ def note_text(md):
             pos = m.end()
         t.append(s[pos:])
     return t
-
 
 class Row(Static):
     """One line: text on the left, dim text on the right edge, optional lines under it. Repaints only on a change."""
@@ -1044,23 +492,6 @@ class SmithRow(Row):
 LETTERS = {"M": AMBER, "A": GREEN, "D": RED}
 
 
-def tree_rows(changes):
-    """The Changes tree, as an explorer shows it: a repository row (with its file count), then its folders and files,
-    each indented by depth. [('repo', name, count) | ('folder', name, depth) | ('file', repo, path, letter, add, rem, depth)]"""
-    rows = []
-    for repo, files in changes:
-        rows.append(("repo", Path(repo).name, len(files)))
-        seen = set()
-        for path, letter, a, d in files:
-            parts = path.split("/")
-            for i in range(len(parts) - 1):
-                if tuple(parts[:i + 1]) not in seen:
-                    seen.add(tuple(parts[:i + 1]))
-                    rows.append(("folder", parts[i], i))
-            rows.append(("file", str(repo), path, letter, a, d, len(parts) - 1))
-    return rows
-
-
 class FileRow(Row):
     """One changed file: its status letter, its name indented by depth, +N −N on the right; a click shows its diff."""
 
@@ -1307,7 +738,7 @@ class Talk(App):
         if self.team_known is None:
             alerts.append(("… checking the team", DIM))
         elif not self.team_known:
-            alerts.append((f"⚠ No answer from herdr ({HC}): the team's state is unknown and lines cannot be sent.", RED))
+            alerts.append((f"⚠ No answer from herdr ({group_read.HC}): the team's state is unknown and lines cannot be sent.", RED))
         elif self.query_one("#card-coordinator", Card).state == "stopped":
             back = (f"start a new one with: ai-plier (this one: ai-plier stop {self.issue[9:]})" if self.issue.startswith("ai-plier-")
                     else f"bring it back with: claude-group resume {self.issue}")
@@ -1971,7 +1402,7 @@ class Talk(App):
     # --- sending: off the screen's thread too, so the line is free again at once -----------------------------------
     async def send(self, text):
         try:
-            proc = await asyncio.create_subprocess_exec(HC, "send", f"{self.issue}-coordinator", text,
+            proc = await asyncio.create_subprocess_exec(group_read.HC, "send", f"{self.issue}-coordinator", text,
                                                         stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
         except OSError:
             return False
