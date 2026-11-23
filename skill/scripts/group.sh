@@ -349,6 +349,10 @@ for a yes is refused; \`group.sh go\` and approve notes do not exist here.
   needed in a note and the user does it.
 - The guard also refuses any Linear comment or Slack message that no approved card matches word for word. If the
   staged files or the text change after the card, it needs a new version.
+- The user's answers and settings are theirs alone: the card files, the plan's approvals, the settings file and this
+  task's own record are never written by a session, and ai_sloth's own scripts are never run or changed by one.
+  Use the \`group.sh\` commands this prompt names, run as written here; with \`ai_sloth\`, only ls, status, logs and
+  secrets.
 - A question from the user such as "commit it?" is answered with the card (or a note saying why not), never by
   doing it.
 - Words the user may not know: a name the team coined, an internal label, an abbreviation. Give each its meaning for
