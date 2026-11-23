@@ -332,7 +332,13 @@ def peek(issue, g, role):
 def diff(issue, g, repo, path, letter="M"):
     if repo not in [str(r) for r in R.repositories(R.session_dir(R.load(g / "group.json", {})))]:
         return {"error": "not one of this group's repositories"}
-    rows = R.diff_lines(R.file_diff(repo, path, letter))
+    if letter not in R.CHANGE_LETTERS:
+        return {"error": "not a kind of change this window knows"}
+    try:
+        FT.locate(repo, path)  # the file page's own rules: nothing outside the repository, nothing named like a secret
+    except ValueError as e:
+        return {"error": str(e)}
+    rows = [(o, n, s, FT.masked(path, t)[0]) for o, n, s, t in R.diff_lines(R.file_diff(repo, path, letter))]
     add, rem = sum(r[2] == "+" for r in rows), sum(r[2] == "-" for r in rows)
     rows = rows[1:] if rows and rows[0][2] == "@" else rows  # a hunk break only between hunks
     left, right = R.side_by_side(rows)
