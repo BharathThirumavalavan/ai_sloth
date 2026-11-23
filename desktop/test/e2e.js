@@ -951,7 +951,7 @@ app.whenReady().then(async () => {
       try { await fn(); done++; console.log(`ok   ${name}`); } catch (e) {
         failed = name;
         console.log(`FAIL ${name}\n     ${String(e.message).split('\n').join('\n     ')}`);
-        console.log('  [debug] ' + await js(`return JSON.stringify({ v: msg.value, since: Date.now() - S.promptSince, id: S.promptId, peek: S.peek?.prompt?.id, view: S.view, role: S.role, active: document.activeElement.id || document.activeElement.tagName, status: S.statusKind, says: document.querySelector('#status').textContent, card: [S.cardMode, Date.now() - S.cardSince] })`).catch((x) => x.message));
+        console.log('  [debug] ' + await js(`return JSON.stringify(window.__debug())`).catch((x) => x.message));
         await shot('failed').catch(() => {});
         break;
       }
