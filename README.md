@@ -49,7 +49,7 @@ The full list is in [`desktop/README.md`](desktop/README.md).
 
 ## Version
 
-Now at **0.2.0-alpha.1** (alpha: works on its author's machine). `ai_sloth version` prints it. What changed in each
+Now at **1.0.0-beta.1** (beta: only fixes go in from here). `ai_sloth version` prints it. What changed in each
 version: [`CHANGELOG.md`](CHANGELOG.md). How versions and the alpha, beta and release stages work:
 [`docs/RELEASING.md`](docs/RELEASING.md).
 

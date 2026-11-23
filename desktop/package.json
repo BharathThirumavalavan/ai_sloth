@@ -1,6 +1,6 @@
 {
   "name": "ai-sloth-desktop",
-  "version": "0.2.0-alpha.1",
+  "version": "1.0.0-beta.1",
   "private": true,
   "description": "ai_sloth: the desktop window for one ai-plier session or one claude-group session group",
   "desktopName": "ai_sloth.desktop",
