@@ -632,7 +632,13 @@ step('what leaves this machine asks once more before it is approved, and a card\
   assert.equal(await js(`return document.querySelectorAll('#card img, #card script').length`), 0, 'markup in a card is never built into the page');
   await sleep(SETTLE);
   await click('#card [data-step="approve"]');
-  await until('the second look', `document.querySelector('#card .ap-confirm')?.textContent === 'Send this message to #releases from your own Slack account?'`);
+  // where it really goes is the id, which is what is checked when the post is made; the name is the session's own and is marked so
+  const SAID = (name, real) => `Named${name} (the session's own words, not checked: ${real})`;
+  assert.deepEqual(await js(`return [...document.querySelectorAll('#card .ap-exact .kv')].map((x) => x.textContent)`),
+    ['Sent tothe channel with the id C123', SAID('#releases', 'the message goes to the id above'), 'Sent fromyour own Slack account']);
+  assert.deepEqual(await js(`return exactBlock({ kind: 'linear-comment', exact: { issue: 'PLA-12', issue_title: 'Some other issue', account: 'you', body: 'b' } }).slice(0, 2).map((x) => x.textContent)`),
+    ['IssuePLA-12', SAID('Some other issue', 'the issue is the one with the key above')]);
+  await until('the second look', `document.querySelector('#card .ap-confirm')?.textContent === 'Send this message to the channel with the id C123 (the session names it #releases) from your own Slack account?'`);
   assert.equal(fx.rows('card-answers.jsonl').length, before, 'nothing is approved by the first click');
   await shot('15-confirm-step');
   await click('#card [data-answer="approve"]');
