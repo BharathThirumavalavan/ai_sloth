@@ -428,6 +428,18 @@ check("with no steps given the usual six are read, as the terminal app draws the
 
 shutil.rmtree(D, ignore_errors=True)
 # ---- the bridge reads a group without the terminal app: its import works with Textual made unimportable
+# ---- a role's card for a member the Team page adds: the preset folder's own, else the built-in; no other folder is read ----
+bridge.R.SET.CONFIG = D / "config.json"
+own = D / "presets" / "team" / "roles"
+own.mkdir(parents=True)
+(own / "tester.md").write_text("# Our tester\n")
+builtin = (bridge.R.SET.CARDS_DIR / "builder.md").read_text()
+check("a role the preset folder has: its own card", bridge.settings_card("x", D, "tester", str(own.parent)), {"text": "# Our tester\n", "changed": True})
+check("a role it lacks: the built-in card", bridge.settings_card("x", D, "builder", str(own.parent)), {"text": builtin, "changed": False})
+check("no folder (a preset in the settings file): the built-in card", bridge.settings_card("x", D, "builder"), {"text": builtin, "changed": False})
+check("a folder outside the presets folder is not read", bridge.settings_card("x", D, "tester", str(D)), {"error": "that folder is not a preset folder"})
+check("a role that does not exist is not read", bridge.settings_card("x", D, "../x", str(own.parent)), {"error": "no role named ../x"})
+
 r = subprocess.run([sys.executable, "-c", "import sys; sys.modules['textual'] = None; import bridge"], cwd=HERE.parent, capture_output=True, text=True)
 check("the bridge loads without Textual", (r.returncode, r.stderr[-300:]), (0, ""))
 

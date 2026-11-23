@@ -7,13 +7,31 @@ function paintStages() {
   const mark = (i) => (i < stage ? '✓' : i === stage ? '●' : '○');
   const isPlan = (i) => S.st.stage_when?.[i] === 'plan_agreed';  // the steps are the user's to set: Plan is found by its sign, not its place
   const where = (i) => (i > stage ? null : isPlan(i) ? 'Go to the plan in the chat' : i === 0 ? 'Go to the start of the chat' : `Go to where ${name_(i)} began in the chat`), name_ = (i) => stages[i].toLowerCase();
-  keyed($('#grp-steps'), [stages, stage, plan?.version, S.st.stage_when], () => stages.map((name, i) => h(i <= stage ? 'button' : 'div', { class: `row step ${cls(i)}${i === stage ? ' current' : ''}`, 'data-step': i <= stage ? i : null, title: where(i) },
+  const tags = stages.map((_, i) => approvalTag(S.st.stage_when?.[i]));
+  keyed($('#grp-steps'), [stages, stage, plan?.version, S.st.stage_when, tags], () => stages.map((name, i) => h(i <= stage ? 'button' : 'div', { class: `row step ${cls(i)}${i === stage ? ' current' : ''}`, 'data-step': i <= stage ? i : null, title: where(i) },
     h('span', { class: 'mark', text: mark(i) }), h('span', { text: name }),
+    tags[i] ? h('span', { class: `step-tag ${tags[i].cls}`, title: tags[i].title, text: tags[i].text }) : null,
     h('span', { class: 'right', text: i === stage ? 'now' : isPlan(i) && plan ? `v${plan.version}` : '' }))));
   foldSum('steps', `${stage} of ${stages.length} done · ${stages[stage]} now`, true);
   const chip = $('#step-chip');
   chip.textContent = stages[stage].toUpperCase();
   chip.setAttribute('aria-label', `Step now: ${stages[stage]}. Show all steps in the side bar`);
+}
+
+// Asked for (design board 8): who let a step happen, read only from what is on record. Only two signs are an approval:
+// the plan agreed (the plan's card, or a typed yes) and work approved for edits (a card for one piece, else the plan's
+// card, which approves every piece). A card still waiting: "needs you"; approved by the user: "you · time"; approved by
+// the window under "Approve always": "auto · time". Any other step: no tag.
+function approvalTag(sign) {
+  if (sign !== 'plan_agreed' && sign !== 'building') return null;
+  const all = (S.st.cards || []).filter((c) => c.kind === 'implement' && c.newest), piece = all.filter((c) => c.exact?.point);
+  const cards = sign === 'plan_agreed' ? all.filter((c) => !c.exact?.point) : piece.length ? piece : all;
+  if (cards.some((c) => c.state === 'waiting')) return { cls: 'needs', text: 'needs you', title: 'An approval card waits for you' };
+  const ok = cards.filter((c) => (c.state === 'approved' || c.state === 'used') && c.answered_at).sort((a, b) => (a.answered_at < b.answered_at ? 1 : -1))[0];
+  if (ok) return ok.auto ? { cls: 'auto', text: `auto · ${hm(ok.answered_at)}`, title: `Approved by the window (Approve always), card ${ok.id}` }
+    : { cls: 'you', text: `you · ${hm(ok.answered_at)}`, title: `Approved by you, card ${ok.id}` };
+  const p = S.st.plan;
+  return sign === 'plan_agreed' && p?.agreed ? { cls: 'you', text: `you · ${hm(p.agreed)}`, title: 'You agreed to the plan' } : null;
 }
 
 function light(el) {
@@ -154,8 +172,9 @@ function planParts(p, open, toggle, current) {
   !current ? [h('span', { class: 'sep', text: '·' }), h('span', { class: 'latest', text: `replaced by version ${S.st.plan.version}` })] : null,
   current ? h('span', { class: 'plan-now' }) : null);
   if (live && n) head.querySelector('.bar').replaceChildren(...steps.map((x) => h('span', { class: `seg ${x.step}` })));
-  return [h('div', { class: 'plan-line' }, head, current ? pinButton() : null), open ? h('div', { class: 'plan-detail' }, h('div', { class: 'md' }, md(p.lead)),
-    n ? h('div', { class: 'plan-hint', text: 'Changes · click a row for why' }) : null, table) : null];
+  // the plan is one box, its line and (opened) its detail inside, coloured as it stands: waiting amber, agreed green
+  return h('div', { class: `plan-box${!current ? '' : p.agreed ? ' approved' : ' waits'}` }, h('div', { class: 'plan-line' }, head, current ? pinButton() : null),
+    open ? h('div', { class: 'plan-detail' }, h('div', { class: 'md' }, md(p.lead)), n ? h('div', { class: 'plan-hint', text: 'Changes · click a row for why' }) : null, table) : null);
 }
 
 function wirePlan() {
