@@ -188,7 +188,7 @@ function paintTop() {
         : S.team.team.coordinator?.state === 'stopped' && h('div', { class: 'alert-red' },
           '■ The coordinator is stopped. ',
           st.brand === 'ai-plier' ? 'Start a new one with: ' : 'Restart it with: ',
-          h('span', { class: 'link', title: 'Click to copy', onclick: () => { api.copy(restart); status('Copied the command.', 'ok'); }, text: restart })),
+          h('code', { class: 'alert-cmd', title: 'Click to copy', onclick: () => { api.copy(restart); status('Copied the command.', 'ok'); }, text: restart })),
   ]);
 }
 
@@ -631,6 +631,16 @@ function toggleSide(show) {
   savePrefs();
 }
 
+// The side bar's drag handle, and the settings menu's: both set the one width (both start at the window's left edge).
+function dragSide(e) {
+  e.preventDefault();
+  $('#app').classList.add('dragging');
+  const move = (ev) => sideWidth(ev.clientX);
+  const up = () => { $('#app').classList.remove('dragging'); removeEventListener('mousemove', move); removeEventListener('mouseup', up); savePrefs(); };
+  addEventListener('mousemove', move);
+  addEventListener('mouseup', up);
+}
+
 function sideWidth(w) {
   prefs.sideW = Math.max(200, Math.min(560, Math.round(w)));
   document.documentElement.style.setProperty('--side-w', `${prefs.sideW}px`);
@@ -809,14 +819,7 @@ function wire() {
   // a click that selects nothing gives the input its focus back, so typing always works
   document.addEventListener('mouseup', (e) => { if (!String(getSelection()) && !overlay() && S.view !== 'pad' && S.view !== 'settings' && !e.target.closest('button, textarea, input, select, label, [tabindex="0"]')) msg.focus(); });
 
-  $('#resizer').addEventListener('mousedown', (e) => {
-    e.preventDefault();
-    $('#app').classList.add('dragging');
-    const move = (ev) => sideWidth(ev.clientX);
-    const up = () => { $('#app').classList.remove('dragging'); removeEventListener('mousemove', move); removeEventListener('mouseup', up); savePrefs(); };
-    addEventListener('mousemove', move);
-    addEventListener('mouseup', up);
-  });
+  $('#resizer').addEventListener('mousedown', dragSide);
 }
 
 async function start() {
