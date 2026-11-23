@@ -6,6 +6,7 @@
 <title>ai_sloth</title>
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="files.css">
+<link rel="stylesheet" href="settings.css">
 <link rel="stylesheet" href="viz.css">
 </head>
 <body>
@@ -96,6 +97,8 @@
         <div id="file-body"></div>
       </section>
 
+      <section id="view-settings" class="view" aria-label="Settings" hidden></section>
+
       <section id="view-peek" class="view" hidden>
         <div class="view-head">
           <span id="peek-name"></span><span id="peek-state"></span><span id="peek-mode"></span><span id="peek-session"></span>
@@ -126,10 +129,11 @@
       <div id="status" role="status"></div>
     </div>
 
-    <footer id="foot"><span id="links"></span><span id="usage" title="How much of your Claude allowance is used, from the coordinator's own status line"></span><span id="hints">ctrl+b side bar · ? help</span></footer>
+    <footer id="foot"><button id="mode-chip" title="Hands-on: every approval is yours. Click to read about vibe mode"></button><span id="links"></span><span id="usage" title="How much of your Claude allowance is used, from the coordinator's own status line"></span><button id="settings-open" title="Settings: teams, steps, what you approve, the side bar (ctrl+,)">settings</button><span id="hints">ctrl+b side bar · ? help</span></footer>
   </div>
 
   <div id="drop" hidden><div>Drop to attach</div></div>
+  <div id="mode" hidden><div id="mode-box" role="dialog" aria-modal="true" aria-label="Hands-on or vibe mode" tabindex="-1"></div></div>
   <div id="help" hidden><div id="help-box" role="dialog" aria-modal="true" aria-label="Help" tabindex="-1"></div></div>
   <div id="viewer" hidden><img alt=""><div id="viewer-box"></div></div>
   <div id="tasks" hidden>
@@ -142,6 +146,7 @@
         <input id="task-id" spellcheck="false" maxlength="60" placeholder="id (optional)">
         <button type="submit" id="task-start">Start</button>
       </form>
+      <div id="task-presets" role="radiogroup" aria-label="The team the new task starts with"></div>
       <div id="tasks-said" role="status"></div>
       <div id="tasks-list"></div>
       <div class="buttons"><span id="tasks-pages"></span><button type="button" id="tasks-close">Close</button></div>
@@ -164,6 +169,7 @@
 <script src="md.js"></script>
 <script src="files.js"></script>
 <script src="viz.js"></script>
+<script src="settings.js"></script>
 <script src="app.js"></script>
 <script src="plan.js"></script>
 <script src="cards.js"></script>

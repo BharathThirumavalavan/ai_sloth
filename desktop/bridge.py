@@ -17,7 +17,6 @@ import subprocess
 import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
@@ -58,7 +57,7 @@ def is_sloth(j):
 
 
 CARD_KEYS = ("id", "version", "hash", "kind", "title", "why", "scope", "what_will_happen", "what_else_changes",
-             "after_approve_you_will_be_asked", "exact", "state", "answered_at", "newest", "confirm", "invalid", "at")
+             "after_approve_you_will_be_asked", "exact", "state", "answered_at", "newest", "confirm", "invalid", "at", "auto")
 
 
 def cards_of(g):
@@ -102,15 +101,11 @@ def link_terms(text, terms, index, words):
     return text
 
 
-def stage_times(g, agreed_at):
-    """When each step began, for the window to jump there in the chat: the time its first evidence appeared (the same
-    evidence stage_of reads). None where there is none yet."""
-    def first(pattern, text=None):
-        times = [f.stat().st_mtime for f in g.glob(pattern) if text is None or text in f.read_text(errors="replace")]
-        return datetime.fromtimestamp(min(times), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if times else None
-    tests = [t for t in (first("reports/*-test.md"), first("reports/*-check.md")) if t]
-    return [None, agreed_at, first("points/[0-9]*.md", "Approved for local edits"), first("reports/point-*-build.md"),
-            min(tests) if tests else None, first("reports/full-run.md")]
+def stage_times(g, agreed_at, steps):
+    """When each step began, for the window to jump there in the chat: the time its sign first showed (the same
+    signs stage_of reads). None where there is none yet, or where the sign has no time of its own."""
+    times = [R.sign_time(g, s["when"], agreed_at) for s in steps]
+    return [t if isinstance(t, str) else None for t in times]
 
 
 def team_words(text, own):
@@ -194,8 +189,11 @@ def state(issue, g, since=None):
                        ("claude-group", issue))
     cwds = j.get("cwd") or {}
     name = j.get("name") or name  # a long id is kept whole here; the folder carries a shortened one
+    shown = R.SET.for_task(g)  # the steps and side bar of the task's preset, changed by the task's own overrides
     return {"stamp": now_stamp, "brand": brand, "name": name, "issue": issue, "task": task,
-            "cwd": cwds.get("coordinator"), "stages": R.STAGES, "stage_at": stage_times(g, agreed and agreed.get("at")), "stage": R.stage_of(g, bool(agreed)) if started(g) else 0, "plan": plan, "plans": plans,
+            "cwd": cwds.get("coordinator"), "stages": [x["name"] for x in shown["steps"]], "stage_when": [x["when"] if isinstance(x["when"], str) else "file" for x in shown["steps"]],
+            "stage_at": stage_times(g, agreed and agreed.get("at"), shown["steps"]), "stage": R.stage_of(g, bool(agreed), shown["steps"]) if started(g) else 0,
+            "preset": shown["preset"], "side_bar": shown["side_bar"], "permissions": shown["permissions"], "settings_problem": shown["problem"], "plan": plan, "plans": plans,
             "items": items, "waiting": sorted(pinned), "asks": pinned, "terms": words if sloth else [[t, TERMS[t]] for t in TERM_LIST],
             "words": [{k: r.get(k) for k in ("term", "meaning", "status", "source")} for r in TM.store(g).values() if r.get("status") != "dropped"] if sloth else [],
             "sloth": sloth, "cards": cards_of(g) if sloth else [], "pad": pad_entries(g)}
@@ -277,7 +275,7 @@ def human_line(f):
 
 def team(issue, g):
     j = R.load(g / "group.json", {})
-    ok, snap = R.team_snapshot(issue)
+    ok, snap = R.team_snapshot(issue, R.roles_of(j))
     sessions, cwds = j.get("sessions") or {}, j.get("cwd") or {}
     out = {}
     for r in R.roles_of(j):
@@ -401,10 +399,27 @@ def answer_question(issue, g, q, picked=None, text=""):
     return send(issue, g, f"Q{q}: " + "; ".join(picked) + (" — " if picked and text else "") + text)
 
 
-def card_answer(issue, g, id, version, hash, choice, text=""):
+def always_refused(g, card):
+    """Why this card's kind may not be approved always; None when it may. The task's permissions say which kinds are
+    asked every time, and a push to a repository's main branch is asked every time whatever they say."""
+    kind = card["kind"]
+    if R.SET.for_task(g)["permissions"].get(kind) != "ask":
+        return f"This task's permissions ask for every {kind} card each time."
+    if kind == "push":
+        e = card["exact"]
+        head = C.git(e["repo"], "symbolic-ref", "--short", f"refs/remotes/{e['remote']}/HEAD") or ""
+        if e["branch"] in {"main", "master", head.split("/", 1)[-1]}:
+            return f"A push to {e['branch']} is asked every time, in vibe mode too."
+    return None
+
+
+def card_answer(issue, g, id, version, hash, choice, text="", vibe=None):
     """The user's own click on a card: Approve, Change or Reject. Recorded only for the newest version, with the very
     content that was on screen (hash), and only once. The record is the user's act: it stays even when the coordinator
-    cannot be told right now."""
+    cannot be told right now.
+    vibe (given only by the window's own process, never by its page): {"always": [kinds], "grant": bool}. With grant
+    the click is "Approve always" for this card's kind; without it the window approves the card itself, because the
+    user chose "Approve always" for its kind earlier in this run. Both are refused for a kind that is asked every time."""
     text = str(text or "").strip()
     with SENDING:
         card = next((c for c in C.listing(g) if c["id"] == id and c["version"] == version), None)
@@ -414,16 +429,41 @@ def card_answer(issue, g, id, version, hash, choice, text=""):
             return {"ok": False, "status": "Not recorded: the answer is Approve, Change or Reject."}
         if choice == "change" and not text:
             return {"ok": False, "status": "Say what to change, then press Change again."}
+        auto = False
+        if vibe is not None:
+            why = "Only an approval can be given always." if choice != "approve" else always_refused(g, card)
+            if not why and not vibe.get("grant") and card["kind"] not in (vibe.get("always") or []):
+                why = f"You have not chosen Approve always for {card['kind']} cards."
+            if why:
+                return {"ok": False, "status": f"Not approved always: {why} Answer this card yourself."}
+            auto = not vibe.get("grant")
         R.record(g, "card-answers.jsonl", {"id": id, "version": version, "hash": hash, "kind": card["kind"], "choice": choice,
-                                         "text": text, "at": R.now(), "by": "window"})
+                                         "text": text, "at": R.now(), "by": "always" if auto else "window"})
         if choice == "approve" and card["kind"] == "implement":  # the plan's yes, where every reader of the plan looks for it
             R.record(g, "plan-approvals.jsonl", {"version": card["exact"]["plan_version"], "at": R.now(), "text": f"approved card {id} version {version}"})
         words = {"approve": "Approve", "change": f"Change: {text}", "reject": f"Reject: {text}" if text else "Reject"}[choice]
+        if auto:  # the coordinator is told it was not a click on this card: the user allowed its kind for this run
+            words += f" (automatic: the user chose Approve always for {card['kind']} cards in vibe mode)"
         told = not R.at_prompt(R.hc("read", f"{issue}-coordinator") or "") and R.hc_ok(
             "send", f"{issue}-coordinator", f"[from the user, card {id} version {version} ({card['kind']})] {words}")
-        did = {"approve": "Approved", "change": "Change asked", "reject": "Rejected"}[choice]
-        return {"ok": True, "told": told, "status": f"{did}: {card['title']}." + (
+        did = "Approved automatically" if auto else {"approve": "Approved", "change": "Change asked", "reject": "Rejected"}[choice]
+        return {"ok": True, "told": told, "kind": card["kind"], "status": f"{did}: {card['title']}." + (
             "" if told else " Your answer is recorded, but the coordinator could not be told right now; it sees it when it lists the cards.")}
+
+
+def settings_get(issue, g):
+    """What the settings pages show: every preset, what holds for every task, and what this task changed for itself."""
+    return R.SET.overview(g)
+
+
+def settings_do(issue, g, action, data=None):
+    """One change made on a settings page. Checked whole first: a change that is wrong in one part saves nothing."""
+    with SENDING:
+        try:
+            said = R.SET.act(str(action), data, g)
+        except R.SET.Wrong as e:
+            return {"ok": False, "status": f"Not saved: {e}", "settings": R.SET.overview(g)}
+    return {"ok": True, "status": said, "settings": R.SET.overview(g)}
 
 
 def pad_add(issue, g, title="", text="", source=None, files=None):
@@ -522,7 +562,7 @@ def tasks(issue, g):
 
 COMMANDS = {"state": state, "team": team, "peek": peek, "diff": diff, "send": send, "answer": answer,
             "card_answer": card_answer, "answer_question": answer_question, "pad_add": pad_add, "pad_remove": pad_remove, "pad_edit": pad_edit,
-            "files_list": files_list, "files_read": files_read, "doc_read": doc_read, "tasks": tasks}
+            "settings_get": settings_get, "settings_do": settings_do, "files_list": files_list, "files_read": files_read, "doc_read": doc_read, "tasks": tasks}
 
 
 def main():

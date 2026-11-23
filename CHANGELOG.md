@@ -4,6 +4,28 @@ Every version gets an entry here and a tag `v<version>` on its commit. The versi
 `desktop/package.json`; `ai_sloth version` prints it and the AppImage is named after it. How versions and stages
 work: [`docs/RELEASING.md`](docs/RELEASING.md).
 
+## 0.2.0-alpha.1 (22 Nov 2026)
+
+Settings and presets: a task no longer has to be the same three sessions with the same steps and side bar.
+
+| Area | What changed |
+|---|---|
+| Presets | A task starts with a preset: `ai_sloth start <id> --low`, `--medium`, `--high`, `--custom` or `--preset <name>`. `low` is one session that plans and builds, `medium` (the default) is the coordinator, builder and tester as before, `high` puts all three on the strongest model |
+| Your own presets | In `~/.config/claude-group/config.json`: how many sessions, and for each its role card, name, model, effort and extra instructions. A second builder works. `ai_sloth preset` lists them; `preset show`, `preset save <name> [id]` and `preset rm <name>` manage them; `ai_sloth settings` says where the file is and what it may hold |
+| Steps | The steps the window lists are a setting. Each step names the sign that the task reached it, for example the plan's approval, a build report, or a file of your own such as `reports/staging.md` |
+| Side bar | Which groups the side bar shows, and in which order, is a setting |
+| One task only | `"overrides"` in the task's `<task id>.json` change its steps, side bar and pull request rules without touching other tasks |
+| Mistakes | A preset that cannot be used starts nothing and says which setting is wrong. A mistake in the steps or the side bar never breaks the window: the usual ones show, and a line at the top says what is wrong |
+| A second copy | `bin/ai_sloth_beta` runs a copy of the code beside the installed app, as its own app with its own window name |
+
+Unchanged for anyone who sets nothing: the default preset starts the same three sessions on the same models, and
+their instructions are word for word what they were.
+
+Known limits, added to those of 0.1.0-alpha.1: a task keeps the sessions it started with (a preset is chosen once,
+when the task is made); the role cards themselves cannot be replaced, only added to; the terminal talk app
+(`group.sh talk`) still lists the three usual sessions and the six usual steps; a real task with a preset of your own
+has been started but not yet run end to end.
+
 ## 0.1.0-alpha.1 (22 Nov 2026)
 
 The first version in this repository. Alpha: it works on its author's machine and is not yet proven on another.

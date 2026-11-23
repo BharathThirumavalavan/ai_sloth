@@ -52,6 +52,7 @@ function toggleTasks(show) {
   S.taskAsk = null;
   $('#tasks-said').textContent = '';
   paintTasksBox();
+  Settings.presetChoices($('#task-presets'));  // which team the new task starts with
   $('#task-pick').focus();
   return refreshTasks();
 }
@@ -88,8 +89,8 @@ async function startTask(e) {
   e.preventDefault();
   if (!S.newFolder) return tasksSaid({ ok: false, status: 'Choose the folder the task works in first.' });
   $('#tasks-said').className = '';
-  $('#tasks-said').textContent = 'Starting three sessions there… this takes a few seconds.';
-  const r = await api.tasks.new(S.newFolder, $('#task-id').value);
+  $('#tasks-said').textContent = 'Starting the sessions there… this takes a few seconds.';
+  const r = await api.tasks.new(S.newFolder, $('#task-id').value, Settings.pickedPreset());
   return r.ok ? null : tasksSaid(r);  // started: the window loads again on the new task
 }
 

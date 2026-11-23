@@ -625,7 +625,9 @@ class Talk(App):
         super().__init__()
         self.issue, self.g = issue, Path(group)
         # A solo group (ai-plier) has one session; a full group has three.
-        self.roles = tuple(roles_of(load(self.g / "group.json", {})))
+        # shortcut: this terminal app lists the three usual sessions only; a preset's other sessions (builder2 ...)
+        # show in the ai_sloth window, which every task with such a preset has. Upgrade if the terminal app must too.
+        self.roles = tuple(r for r in roles_of(load(self.g / "group.json", {})) if r in ROLES) or ROLES
         self.plan = None
         self.plan_open = None     # None: open only while it waits for a yes; True/False once the user folds it
         self.shown_notes = self.shown_sent = 0

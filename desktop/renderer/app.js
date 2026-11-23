@@ -22,6 +22,7 @@ const HELP = [
   ['↑ / ↓', 'on an empty line: bring back something you sent earlier'],
   ['ctrl+g', 'jump to the newest thing waiting for you (a question, or a session at a prompt)'],
   ['ctrl+b', 'show or hide the side bar: steps, changed files, the team'],
+  ['ctrl+,', 'settings: the teams a task can start with, the steps, what you approve, the side bar'],
   ['click', 'a changed file shows its diff; a team member shows its live session; Esc goes back to the chat'],
   ['1, 2, 3', 'on an empty line, while a session asks you something: choose that answer'],
   ['ctrl+l', 'show or hide the links and servers (or click the footer)'],
@@ -36,6 +37,7 @@ const S = {
   info: null, st: null, team: null,
   view: 'chat', role: null, smith: false, diff: null, peek: null,  // what the main area shows; set only by go()
   rows: [],                                                         // the chat as painted: {key, el, head, it}
+  mode: { vibe: false, agreed_at: null, always: [] }, autoTried: {},
   planOpen: null, planRowOpen: {}, stepShown: null, planKey: null, planSince: 0, promptId: null, promptSince: 0,
   announced: null, linksOpen: false, stick: true, statusKind: '', secretAsk: null, since: {},
   cardKey: null, cardSince: 0, cardMode: null,  // the approval card pinned above the input, and which step of answering it shows
@@ -130,7 +132,10 @@ async function refreshState(force) {
   if (asked < S.stateShown) return;  // an older answer that arrived after a newer one
   S.stateShown = asked;
   if (r.error) { status(`Could not read the group: ${r.error}`, 'bad'); return; }
-  if (r.same) return;
+  const mode = await api.mode.get();
+  const moved = JSON.stringify(mode) !== JSON.stringify(S.mode);
+  S.mode = mode;
+  if (r.same) { if (moved && S.st) { paintMode(); paintCard(); } return; }
   S.st = r;
   paintState();
   announceWaiting();
@@ -159,7 +164,7 @@ const refreshPeek = () => once('peek', async () => {
 function paintTop() {
   const st = S.st;
   if (!st) return;
-  document.title = `ai_sloth · ${st.name}`;
+  document.title = `${S.info?.app || 'ai_sloth'} · ${st.name}`;
   $('#name').textContent = st.name;
   $('#task').textContent = st.task || '';
   const key = issueKey();
@@ -174,9 +179,10 @@ function paintTop() {
   bell.textContent = n ? `● ${n} wait${n === 1 ? 's' : ''} for you${named.length ? ` · ${named.join(', ')}` : ''}` : '○ nothing waits for you';
   bell.classList.toggle('waits', n > 0);
   bell.hidden = !n;  // nothing waits: nothing to show or to click
-  const restart = { ai_sloth: `ai_sloth resume ${st.name}`, 'ai-plier': 'ai-plier (in its folder)' }[st.brand] || `claude-group resume ${st.issue}`;
+  const restart = { ai_sloth: `${S.info?.app || 'ai_sloth'} resume ${st.name}`, 'ai-plier': 'ai-plier (in its folder)' }[st.brand] || `claude-group resume ${st.issue}`;
   const notices = Object.entries(S.team?.team || {}).filter(([, m]) => m.notice).map(([r, m]) => `⚠ The ${r}'s own screen says: ${m.notice}`);
-  keyed($('#alerts'), [roles, S.team?.ok, S.team?.team?.coordinator?.state, !S.team, restart, notices], () => [
+  keyed($('#alerts'), [roles, S.team?.ok, S.team?.team?.coordinator?.state, !S.team, restart, notices, st.settings_problem], () => [
+    st.settings_problem ? h('div', { class: 'alert-amber', title: 'ai_sloth settings says where the settings file is and what it may hold', text: `⚠ A setting cannot be used, so the usual steps and side bar show. ${st.settings_problem}` }) : null,
     notices.map((text) => h('div', { class: 'alert-amber', text })),
     roles.map((r) => h('button', { class: 'alert-amber', onclick: () => showPeek(r), text: `▲ The ${r} asks you something and is stopped until you answer. Click to see it.` })),
     !S.team ? h('div', { class: 'alert-dim', text: '… checking the team' })
@@ -308,6 +314,8 @@ async function answerQuestion(q) {
 
 function paintState() {
   paintTop();
+  paintMode();
+  paintSideBar();
   paintStages();
   paintPlan();
   paintItems();
@@ -317,6 +325,20 @@ function paintState() {
 }
 
 // ---- the side bar: changes and the team ------------------------------------------------------------------------
+// The side bar shows the groups the task's settings list, in that order. A group left out is not drawn at all; one
+// that has nothing to show (no changed files) still hides itself.
+function paintSideBar() {
+  const order = S.st.side_bar || [];
+  document.querySelectorAll('#side .group').forEach((g) => {
+    const at = order.indexOf(g.dataset.group);
+    g.classList.toggle('off', at < 0);
+    g.style.order = at < 0 ? '' : String(at);
+  });
+  const first = order.find((n) => !document.querySelector(`#side .group[data-group="${n}"]`)?.hidden);
+  document.querySelectorAll('#side .group').forEach((g) => g.classList.toggle('first', g.dataset.group === first));
+  $('#side').classList.toggle('empty', !order.length);
+}
+
 // The changes arrive as the rows of the tree (group_read.py tree_rows): a repository, its folders, its files.
 function paintChanges() {
   const rows = S.team.changes;
@@ -428,6 +450,7 @@ function paintTeam() {
   const changed = JSON.stringify(S.team?.changes ?? null);  // a file was changed, added or removed: read the tree again
   if (changed !== S.changedKey) { S.changedKey = changed; S.filesTree?.refresh(); }
   paintChanges();
+  if (S.st) paintSideBar();  // the Changes group shows and hides with the changed files: the first group's line follows
   paintCards();
   paintLinks();
   paintTop();
@@ -503,6 +526,7 @@ const VIEWS = {
   peek: { scroll: '#peek-screen', composer: true },
   pad: { scroll: '#pad-body', find: () => S.finds.pad },
   file: { scroll: '#file-body .fv-body', find: () => S.fileFind },
+  settings: { scroll: '#view-settings' },
 };
 
 // The one place the main area changes: what it shows, and nothing left over from what it showed before.
@@ -517,6 +541,7 @@ function go(view, { role = null, smith = false, diff = null } = {}) {
   closeTerm();
   if (view === 'peek' && !smith) openTerm(role);
   if (view === 'pad') paintPadView();
+  if (view === 'settings') Settings.paint();
   paintPrompt();
   if (S.st) paintCard();
   msg.focus();
@@ -657,7 +682,7 @@ function page(way) {
 }
 
 // The box open over the window, if any. While one is open the keyboard stays inside it.
-const overlay = () => ['#tasks', '#secret', '#help', '#viewer'].map($).find((m) => !m.hidden);
+const overlay = () => ['#tasks', '#secret', '#mode', '#help', '#viewer'].map($).find((m) => !m.hidden);
 function keepTabInside(e, box) {
   const stops = [...box.querySelectorAll('button, input, textarea, [tabindex="0"]')].filter((x) => !x.disabled && x.getClientRects().length);
   const at = stops.indexOf(document.activeElement), next = stops[(at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length];
@@ -673,10 +698,12 @@ function onKey(e) {
   const command = e.ctrlKey || e.metaKey, empty = !msg.value;
   const find = VIEWS[S.view].find?.();
   if (command && e.key.toLowerCase() === 'f' && find) { e.preventDefault(); return find.focus(); }
+  if (command && e.key === ',' && !overlay()) { e.preventDefault(); return S.view === 'settings' ? back() : Settings.open(); }
   if (e.key === 'Escape') {
     if (!$('#tasks').hidden) toggleTasks(false);
     else if (!$('#secret').hidden) toggleSecret(false);
     else if (!$('#pad-box').hidden && S.view === 'pad') togglePadNew(false);
+    else if (!$('#mode').hidden) toggleMode(false);
     else if (!$('#help').hidden) toggleHelp(false);
     else if (!$('#viewer').hidden) $('#viewer').hidden = true;
     else if (S.linksOpen) toggleLinks(false);
@@ -695,7 +722,7 @@ function onKey(e) {
 function onInputKey(e, empty) {
   const modified = e.ctrlKey || e.metaKey || e.altKey;
   if (e.target !== msg) {  // typing anywhere lands in the input; Enter and Space still press a focused button
-    if (e.key.length === 1 && e.key !== ' ' && !modified && !overlay() && !e.target.closest?.('textarea, input')) msg.focus();
+    if (e.key.length === 1 && e.key !== ' ' && !modified && !overlay() && S.view !== 'settings' && !e.target.closest?.('textarea, input, select')) msg.focus();
     else return;
   }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!e.repeat) submit(); return; }
@@ -728,7 +755,10 @@ function wire() {
   // the input growing, a picture loading or a note arriving changes the chat's height: stay at the newest line
   const pin = new ResizeObserver(() => S.stick && S.view === 'chat' && toBottom());
   for (const el of ['#chat', '#items', '#pending', '#working']) pin.observe($(el));
-  $('#foot').addEventListener('click', (e) => { if (!e.target.closest('[data-href]') && !$('#foot').classList.contains('no-links')) toggleLinks(); });
+  $('#foot').addEventListener('click', (e) => { if (!e.target.closest('[data-href], #mode-chip, #settings-open') && !$('#foot').classList.contains('no-links')) toggleLinks(); });
+  $('#mode-chip').addEventListener('click', () => toggleMode(true));
+  $('#settings-open').addEventListener('click', (e) => { e.stopPropagation(); Settings.open(); });
+  $('#mode').addEventListener('click', (e) => { if (e.target === $('#mode')) toggleMode(false); });
   $('#help').addEventListener('click', () => toggleHelp(false));
   $('#viewer').addEventListener('click', () => { $('#viewer').hidden = true; });
   $('#diff-one-btn').addEventListener('click', () => { prefs.split = false; savePrefs(); paintDiff(); });
@@ -779,7 +809,7 @@ function wire() {
   document.addEventListener('click', follow);
   document.addEventListener('keydown', (e) => e.key === 'Enter' && e.target.dataset?.href && follow(e));
   // a click that selects nothing gives the input its focus back, so typing always works
-  document.addEventListener('mouseup', (e) => { if (!String(getSelection()) && !overlay() && S.view !== 'pad' && !e.target.closest('button, textarea, input, [tabindex="0"]')) msg.focus(); });
+  document.addEventListener('mouseup', (e) => { if (!String(getSelection()) && !overlay() && S.view !== 'pad' && S.view !== 'settings' && !e.target.closest('button, textarea, input, select, label, [tabindex="0"]')) msg.focus(); });
 
   $('#resizer').addEventListener('mousedown', (e) => {
     e.preventDefault();
@@ -793,6 +823,7 @@ function wire() {
 
 async function start() {
   S.info = await api.info();
+  $('#brand').textContent = S.info.app || 'ai_sloth';  // a copy installed under another name (ai_sloth_beta) says so
   sideWidth(prefs.sideW);
   toggleSide(prefs.side);
   wire();
