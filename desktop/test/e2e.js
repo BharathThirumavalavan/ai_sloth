@@ -657,6 +657,7 @@ step('hands-on is the start; vibe mode needs the warning agreed to; then a card 
   const b = slack('second');
   await until('approved automatically, and the chat says so', `[...document.querySelectorAll('#items .card-row .right')].at(-1)?.textContent.includes('automatic (vibe mode)')`, 8000);
   assert.deepEqual(answers().at(-1), [b.id, 'approve', 'always']);
+  for (let i = 0; i < 50 && !/automatic/.test(lastCall()[2]); i++) await sleep(100);  // the answer is recorded first, then the coordinator is told
   assert.match(lastCall()[2], /\(slack-message\)\] Approve \(automatic: the user chose Approve always for slack-message cards in vibe mode\)$/);
   // this task's permissions ask for a Slack message each time: no Approve always, nothing automatic, and the page cannot claim it
   fs.writeFileSync(path.join(fx.g, 'e2e.json'), JSON.stringify({ overrides: { permissions: { 'slack-message': 'ask-each-time' } } }));
@@ -953,6 +954,71 @@ step('settings: the steps and the side bar groups are the task\'s to set; the se
   await until('with the mistake gone the line goes', `!document.querySelector('#alerts').textContent.includes('A setting cannot be used')`, 8000);
 });
 
+step('settings pages: a preset\'s team is copied, edited and saved; a mistake saves nothing and says why; steps, approvals and the side bar are set for every task or for this task only', async () => {
+  const config = process.env.CLAUDE_GROUP_CONFIG, read = () => JSON.parse(fs.readFileSync(config, 'utf8'));
+  const type2 = (selector, value) => js(`const i = document.querySelector(${JSON.stringify(selector)}); i.value = ${JSON.stringify(value)}; i.dispatchEvent(new Event(i.tagName === 'SELECT' ? 'change' : 'input'))`);
+  const title = `document.querySelector('#view-settings h1')?.textContent`;
+  await click('#settings-open');
+  await until('the Team page, on the preset new tasks start with', `!document.querySelector('#view-settings').hidden && ${title} === 'Team' && document.querySelector('[data-preset-pick]').value === 'medium'`);
+  assert.deepEqual(await js(`return [document.querySelector('#composer').hidden, [...document.querySelectorAll('#view-settings .st-list')[0].querySelectorAll('.st-row b')].map((b) => b.textContent)]`),
+    [true, ['coordinator', 'builder', 'tester']], 'no message box on a settings page; the preset\'s sessions are listed');
+  // a preset of my own, copied from medium
+  await click('[data-row="manage"]');
+  await type2('[data-name="newName"]', 'pair');
+  await click('[data-preset="copy"]');
+  await until('copied, and now shown', `document.querySelector('[data-preset-pick]').value === 'pair' && document.querySelector('.st-said.ok')?.textContent === 'Copied medium to pair.'`);
+  // a team without a builder cannot be saved: nothing is written, and the page says which rule
+  await click('[data-row="1"]');
+  await click('[data-remove="1"]');
+  await click('[data-save="team"]');
+  await until('not saved, with the reason', `document.querySelector('.st-said.bad')?.textContent.includes('needs at least one session with role builder')`);
+  assert.deepEqual(read().presets.pair.agents.map((a) => a.name), ['coordinator', 'builder', 'tester'], 'a change that is wrong saves nothing');
+  // a builder again, with instructions of its own
+  await click('[data-add="session"]');
+  await until('a new session, opened', `document.querySelector('.st-edit textarea')`);
+  await type2('.st-edit textarea', 'Only the api folder.');
+  await shot('settings-team');
+  await click('[data-save="team"]');
+  await until('saved', `document.querySelector('.st-said.ok')?.textContent === 'Saved preset pair. It applies to tasks you start next.'`);
+  assert.deepEqual(read().presets.pair.agents.map((a) => [a.name, a.role, a.instructions || '']), [['coordinator', 'coordinator', ''], ['tester', 'tester', ''], ['builder', 'builder', 'Only the api folder.']]);
+  // the steps of that preset: one more, reached when a file of the task appears
+  await click('[data-page="steps"]');
+  await until('the Steps page', `${title} === 'Steps'`);
+  await click('[data-add="step"]');
+  await until('the new step, opened', `document.querySelectorAll('.st-edit input').length === 2`);
+  await js(`const [n, f] = [...document.querySelectorAll('.st-edit input')]; n.value = 'Staging'; n.dispatchEvent(new Event('input')); f.value = 'reports/staging.md'; f.dispatchEvent(new Event('input'))`);
+  await click('[data-save="steps"]');
+  await until('steps saved', `document.querySelector('.st-said.ok')`);
+  assert.deepEqual([read().presets.pair.steps.length, read().presets.pair.steps.at(-1)], [7, { name: 'Staging', when: { file: 'reports/staging.md' } }]);
+  // what you approve, for this task only: no Slack message at all; then back to what holds for every task
+  await click('[data-page="part"]');
+  await until('the Your part page', `${title} === 'Your part' && document.querySelectorAll('[data-kind]').length === 5`);
+  await click('[data-scope="task"]');
+  await until('this task only', `document.querySelector('[data-scope="task"]').classList.contains('on')`);
+  await type2('[data-kind="slack-message"]', 'deny');
+  await click('[data-save="part"]');
+  await until('saved for this task', `document.querySelector('.st-said.ok')?.textContent === 'Saved for this task only.'`);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(fx.g, 'e2e.json'), 'utf8')).overrides.permissions, { 'slack-message': 'deny' }, 'only what this task itself says is kept');
+  assert.equal((await call('state', { since: null })).permissions['slack-message'], 'deny');
+  await click('[data-task-reset="permissions"]');
+  await until('the task follows every task again', `!document.querySelector('[data-task-reset]') && document.querySelector('[data-kind="slack-message"]').value === 'ask'`);
+  // for every task: the preset new tasks start with, and a side bar without the Files group; this window follows at once
+  await click('[data-page="tasks"]');
+  await until('the Tasks page', `${title} === 'Tasks'`);
+  await click('[data-row="bar"]');
+  await click('[data-group-toggle="files"]');
+  await type2('[data-default]', 'pair');
+  await shot('settings-tasks');
+  await click('[data-save="tasks"]');
+  await until('saved for every task, and this window\'s side bar follows', `document.querySelector('#side .group[data-group="files"]').classList.contains('off')`, 8000);
+  assert.deepEqual([read().preset, read().side_bar.includes('files'), read().side_bar.length], ['pair', false, 6]);
+  await click('[data-page="back"]');
+  await until('back in the chat, with its message box', `!document.querySelector('#view-chat').hidden && !document.querySelector('#composer').hidden`);
+  fs.rmSync(config);
+  fs.rmSync(path.join(fx.g, 'e2e.json'), { force: true });
+  await until('with no settings file the usual side bar is back', `!document.querySelector('#side .group[data-group="files"]').classList.contains('off')`, 8000);
+});
+
 step('tasks: the side bar lists the tasks opened in this app; the Tasks box lists all, stops one, switches the window to it and back, and removes it after a yes', async () => {
   const two = path.join(fx.root, 'sloth-two'), log = path.join(fx.root, 'cli.log'), fake = path.join(fx.root, 'fake-cli.sh');
   fs.mkdirSync(two);
@@ -1017,7 +1083,7 @@ step('tasks: the side bar lists the tasks opened in this app; the Tasks box list
   await click('#task-start');
   await until('the command was run for it', `document.querySelector('#tasks-said').textContent.length > 0 && ${JSON.stringify(log)}.length > 0`);
   await until('start reached the command', `true`);
-  assert.equal(fs.readFileSync(log, 'utf8').trim().split('\n').at(-1), `start three ${fx.repo} no_window=1`);
+  assert.equal(fs.readFileSync(log, 'utf8').trim().split('\n').at(-1), `start three ${fx.repo} --preset medium no_window=1`);
   key('Escape');
 });
 

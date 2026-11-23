@@ -146,7 +146,8 @@ def preset(name=None, cfg=None):
         raise Wrong(f"no preset named {name}. There are: {', '.join(names(cfg))}.{hint}")
     if own is not None and not isinstance(own, dict):
         raise Wrong(f"preset {name} must be an object with any of: agents, steps, side_bar")
-    p = merged(merged({"agents": BUILTIN["medium"]["agents"], "steps": STEPS, "side_bar": SIDE_BAR}, BUILTIN.get(name)), own)
+    every = side_bar(cfg["side_bar"], "config.json") if "side_bar" in cfg else SIDE_BAR  # the side bar set for every task
+    p = merged(merged({"agents": BUILTIN["medium"]["agents"], "steps": STEPS, "side_bar": every}, BUILTIN.get(name)), own)
     return {"name": name, "about": str(p.get("about") or ""), "agents": agents(p["agents"], name),
             "steps": steps(p["steps"], f"preset {name}"), "side_bar": side_bar(p["side_bar"], f"preset {name}")}
 
@@ -244,6 +245,148 @@ def for_task(g):
     except Wrong as e:  # a setting that cannot be read never loosens anything: every kind is then asked each time
         return {"preset": j.get("preset") or "medium", "steps": STEPS, "side_bar": SIDE_BAR,
                 "permissions": {k: "ask-each-time" for k in KINDS}, "problem": str(e)}
+
+
+PRESET_NAME = re.compile(r"[a-z][a-z0-9-]{0,23}")
+
+
+def pull_requests(own):
+    if not isinstance(own, dict) or set(own) - set(DEFAULTS["pull_requests"]):
+        raise Wrong(f"pull_requests may hold: {', '.join(DEFAULTS['pull_requests'])}")
+    out = merged(DEFAULTS["pull_requests"], own)
+    if out["made_in_task"] not in ("mine", "anyone", "off") or not isinstance(out["match_task_id"], bool):
+        raise Wrong('pull_requests: "made_in_task" is mine, anyone or off, and "match_task_id" is true or false')
+    for key, allowed in (("match_in", ("title", "description", "branch")), ("ignore_branches", None)):
+        v = out[key]
+        if not isinstance(v, list) or not all(isinstance(x, str) and x and (allowed is None or x in allowed) for x in v):
+            raise Wrong(f'pull_requests: "{key}" is a list of ' + ("branch names" if allowed is None else ", ".join(allowed)))
+    return out
+
+
+def own_file():
+    """config.json as the user wrote it; {} when there is none. Refused in words when it cannot be read."""
+    if not CONFIG.exists():
+        return {}
+    try:
+        own = json.loads(CONFIG.read_text())
+    except ValueError as e:
+        raise Wrong(f"{CONFIG} is not valid JSON ({e}). Fix it by hand first; nothing was saved.") from e
+    if not isinstance(own, dict):
+        raise Wrong(f"{CONFIG} must hold one JSON object")
+    return own
+
+
+def overview(g=None):
+    """Everything a settings page shows: every preset in full, what holds for every task, what this task changed for
+    itself, and the words a page may offer (roles, efforts, signs, side bar groups, kinds of approval)."""
+    out = {"path": str(CONFIG), "roles": list(ROLES), "efforts": list(EFFORTS), "signs": SIGNS, "groups": SIDE_BAR, "kinds": list(KINDS),
+           "permission_values": list(PERMISSIONS), "usual_steps": STEPS, "problem": None, "presets": [], "task": None}
+    try:
+        cfg = config()
+    except Wrong as e:
+        cfg, out["problem"] = merged(DEFAULTS, {}), str(e)
+    out["default"] = cfg.get("preset") if cfg.get("preset") in names(cfg) else "medium"
+    for n in names(cfg):
+        source = "built in" if n in BUILTIN and n not in (cfg.get("presets") or {}) else "built in, changed by you" if n in BUILTIN else "yours"
+        try:
+            out["presets"].append({**preset(n, cfg), "source": source, "problem": None})
+        except Wrong as e:
+            out["presets"].append({"name": n, "about": "", "agents": [], "steps": STEPS, "side_bar": SIDE_BAR, "source": source, "problem": str(e)})
+    for key, check, usual in (("side_bar", lambda v: side_bar(v, "config.json"), SIDE_BAR), ("permissions", lambda v: permissions(v, "config.json"), DEFAULTS["permissions"]),
+                              ("pull_requests", pull_requests, DEFAULTS["pull_requests"])):
+        try:
+            out[key] = check(cfg[key]) if key in cfg else usual
+        except Wrong as e:
+            out[key], out["problem"] = usual, out["problem"] or str(e)
+    out["artifacts"] = {"record": bool((cfg.get("artifacts") or {}).get("record", True))}
+    if g is not None:
+        g = Path(g)
+        shown = for_task(g)
+        try:
+            over = record_of(g).get("overrides") or {}
+        except Wrong:
+            over = {}
+        out["task"] = {"id": task_id(g.name), "file": str(g / f"{task_id(g.name)}.json"), "preset": shown["preset"], "steps": shown["steps"], "side_bar": shown["side_bar"],
+                       "permissions": shown["permissions"], "own": sorted(k for k in ("steps", "side_bar", "permissions") if k in over), "problem": shown["problem"]}
+    return out
+
+
+def act(action, data, g=None):
+    """One change the user makes on a settings page, checked whole before anything is written. Returns what to say."""
+    data = data if isinstance(data, dict) else {}
+    name = data.get("name")
+    if action == "task":  # this task only: its record's overrides; a part given as null goes back to the preset's
+        if g is None:
+            raise Wrong("no task is open")
+        path = Path(g) / f"{task_id(Path(g).name)}.json"
+        record = record_of(g)
+        over = dict(record.get("overrides") or {})
+        for key, check in (("steps", lambda v: steps(v, "this task")), ("side_bar", lambda v: side_bar(v, "this task")), ("permissions", lambda v: permissions(v, "this task"))):
+            if key in data:
+                if data[key] is None:
+                    over.pop(key, None)
+                else:  # permissions keep only what the task itself says: the rest stays whatever holds for every task
+                    over[key] = dict(data[key]) if check(data[key]) and key == "permissions" else check(data[key])
+        record["overrides"] = over
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(record, indent=2) + "\n")
+        tmp.replace(path)
+        return "Saved for this task only."
+    own = own_file()
+    presets = own.setdefault("presets", {})
+    if action in ("preset_save", "preset_copy", "preset_rename") and (not isinstance(name, str) or not PRESET_NAME.fullmatch(name)):
+        raise Wrong("a preset's name is small letters, digits and dashes, starting with a letter, 24 characters at most")
+    if action == "preset_save":
+        kept = presets.get(name) if isinstance(presets.get(name), dict) else {}
+        new = {**kept, "agents": [{k: v for k, v in a.items() if v != "" or k != "instructions"} for a in agents(data.get("agents"), name)],
+               "steps": steps(data.get("steps"), f"preset {name}")}
+        presets[name] = new
+        said = f"Saved preset {name}. It applies to tasks you start next."
+    elif action in ("preset_copy", "preset_rename"):
+        src = data.get("from")
+        if name in names(merged(DEFAULTS, own)):
+            raise Wrong(f"there is already a preset named {name}")
+        if action == "preset_rename":
+            if src not in presets or src in BUILTIN:
+                raise Wrong(f"{src} is built in, so it cannot be renamed; copy it instead")
+            own["presets"] = presets = {(name if k == src else k): v for k, v in presets.items()}  # it keeps its place in the list
+            if own.get("preset") == src:
+                own["preset"] = name
+            said = f"Renamed {src} to {name}."
+        else:
+            p = preset(src, merged(DEFAULTS, own))
+            presets[name] = {"about": f"Copy of {src}", "agents": [{k: v for k, v in a.items() if v != "" or k != "instructions"} for a in p["agents"]], "steps": p["steps"]}
+            said = f"Copied {src} to {name}."
+    elif action == "preset_delete":
+        if name not in presets:
+            raise Wrong(f"{name} is built in and unchanged, so there is nothing to delete")
+        del presets[name]
+        if own.get("preset") == name and name not in BUILTIN:
+            del own["preset"]
+        said = f"{name} is back to how it is built in." if name in BUILTIN else f"Deleted preset {name}."
+    elif action == "preset_from_task":
+        if g is None:
+            raise Wrong("no task is open")
+        save(name, g)
+        return f"Saved this task's team, steps and side bar as preset {name}."
+    elif action == "default":
+        if name not in names(merged(DEFAULTS, own)):
+            raise Wrong(f"no preset named {name}")
+        own["preset"] = name
+        said = f"New tasks start with {name}."
+    elif action == "every_task":  # what holds for every task, whatever its preset
+        for key, check in (("side_bar", lambda v: side_bar(v, "the side bar")), ("permissions", lambda v: permissions(v, "permissions")), ("pull_requests", pull_requests)):
+            if key in data:
+                own[key] = dict(data[key]) if check(data[key]) and key == "permissions" else check(data[key])
+        if "artifacts" in data:
+            own["artifacts"] = {"record": bool((data["artifacts"] or {}).get("record"))}
+        said = "Saved for every task."
+    else:
+        raise Wrong(f"unknown change: {action}")
+    if not presets:
+        own.pop("presets", None)
+    write(own)
+    return said
 
 
 def save(name, group=None):
@@ -372,6 +515,60 @@ def selftest():
         except Wrong as e:
             assert "not valid JSON" in str(e)
         assert for_task(g)["steps"] == STEPS and "not valid JSON" in for_task(g)["problem"] and set(for_task(g)["permissions"].values()) == {"ask-each-time"}
+    with tempfile.TemporaryDirectory() as d:  # the settings pages: what they are shown, and each change they may make
+        CONFIG = Path(d) / "config.json"
+        g = Path(d) / "sloth-pla-9"
+        g.mkdir()
+        (g / "group.json").write_text(json.dumps({"preset": "medium", "roles": ["coordinator", "builder", "tester"]}))
+        o = overview(g)
+        assert [p["name"] for p in o["presets"]] == ["low", "medium", "high"] and o["default"] == "medium" and o["task"]["own"] == [] and o["problem"] is None
+        team = [{"role": "coordinator", "model": "sonnet", "effort": "high"}, {"role": "builder", "instructions": "Only the api."}, {"name": "builder2", "role": "builder"}]
+        assert act("preset_save", {"name": "pair", "agents": team, "steps": ["Plan", {"name": "Staging", "when": {"file": "reports/s.md"}}]}) == "Saved preset pair. It applies to tasks you start next."
+        saved = json.loads(CONFIG.read_text())["presets"]["pair"]
+        assert [a["name"] for a in saved["agents"]] == ["coordinator", "builder", "builder2"] and "instructions" not in saved["agents"][0] and saved["agents"][1]["instructions"] == "Only the api."
+        for bad in ({"name": "Bad Name", "agents": team, "steps": ["Plan"]}, {"name": "x", "agents": [{"role": "builder"}], "steps": ["Plan"]}, {"name": "x", "agents": team, "steps": []}):
+            try:
+                act("preset_save", bad)
+                raise AssertionError(f"saved: {bad}")
+            except Wrong:
+                pass
+        assert "x" not in json.loads(CONFIG.read_text())["presets"], "a change that is wrong in one part saves nothing"
+        act("default", {"name": "pair"})
+        act("preset_copy", {"from": "pair", "name": "pair-two"})
+        act("preset_rename", {"from": "pair", "name": "duo"})
+        o = overview()
+        assert [p["name"] for p in o["presets"]] == ["low", "medium", "high", "duo", "pair-two"] and o["default"] == "duo", "a renamed default stays the default"
+        act("preset_save", {"name": "low", "agents": [{"name": "coordinator", "role": "solo", "model": "haiku", "effort": "low"}], "steps": ["Plan", "Done"]})
+        assert next(p for p in overview()["presets"] if p["name"] == "low")["source"] == "built in, changed by you"
+        assert act("preset_delete", {"name": "low"}) == "low is back to how it is built in." and preset("low")["agents"][0]["model"] == "sonnet"
+        act("preset_delete", {"name": "duo"})
+        assert overview()["default"] == "medium", "deleting the default falls back to medium"
+        for wrong in (("preset_rename", {"from": "medium", "name": "m2"}), ("preset_copy", {"from": "pair-two", "name": "high"}), ("preset_delete", {"name": "high"}), ("default", {"name": "nope"})):
+            try:
+                act(*wrong)
+                raise AssertionError(f"done: {wrong}")
+            except Wrong:
+                pass
+        act("every_task", {"side_bar": ["team", "steps"], "permissions": {"push": "ask-each-time"}, "pull_requests": {"made_in_task": "off"}, "artifacts": {"record": False}})
+        o = overview(g)
+        assert o["side_bar"] == ["team", "steps"] and o["permissions"]["push"] == "ask-each-time" and o["pull_requests"]["made_in_task"] == "off" and o["artifacts"] == {"record": False}
+        assert o["task"]["side_bar"] == ["team", "steps"] and preset("pair-two")["side_bar"] == ["team", "steps"], "the side bar set for every task reaches a task and a preset without its own"
+        assert act("task", {"side_bar": ["files"], "steps": ["Plan", "Done"], "permissions": {"slack-message": "deny"}}, g) == "Saved for this task only."
+        o = overview(g)["task"]
+        assert o["own"] == ["permissions", "side_bar", "steps"] and o["side_bar"] == ["files"] and o["permissions"]["slack-message"] == "deny" and o["permissions"]["push"] == "ask-each-time"
+        (g / "pla-9.json").write_text(json.dumps({**json.loads((g / "pla-9.json").read_text()), "pull_requests": [{"url": "u"}]}))
+        act("task", {"side_bar": None}, g)
+        kept = json.loads((g / "pla-9.json").read_text())
+        assert "side_bar" not in kept["overrides"] and kept["pull_requests"] == [{"url": "u"}] and overview(g)["task"]["side_bar"] == ["team", "steps"], "the task's record keeps the rest"
+        act("preset_from_task", {"name": "from-task"}, g)
+        assert [a["name"] for a in preset("from-task")["agents"]] == ["coordinator", "builder", "tester"]
+        CONFIG.write_text("{not json")
+        try:
+            act("default", {"name": "medium"})
+            raise AssertionError("saved over a file that cannot be read")
+        except Wrong as e:
+            assert "nothing was saved" in str(e) and CONFIG.read_text() == "{not json"
+        assert "not valid JSON" in overview(g)["problem"]
     print("settings: self-test passed")
 
 

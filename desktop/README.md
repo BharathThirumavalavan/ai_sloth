@@ -99,6 +99,22 @@ What holds, and where it is enforced:
 Not settable yet: the role cards themselves (a session's `instructions` add to one, they do not replace it), and the
 terminal talk app (`group.sh talk`), which always lists the three usual sessions and the six usual steps.
 
+### The settings pages
+
+Everything above can also be set in the window: `settings` in the footer, or ctrl+, . One short page per topic.
+
+| Page | What it sets | Where it is saved |
+|---|---|---|
+| Team | A preset's sessions: name, role card, model, effort, extra instructions; copy, rename or delete a preset; save a running task's team as one | `config.json` `"presets"` |
+| Your part | For each kind of approval: ask, ask every time, or never allow. For every task, or for this task only | `config.json` `"permissions"`, or the task's `"overrides"` |
+| Steps | A preset's steps and the sign each is reached by. Or this task's own | `config.json` `"presets"`, or the task's `"overrides"` |
+| Tasks | The preset new tasks start with, the side bar's groups and their order, which pull requests count, whether page links are kept | `config.json` |
+
+The "Start a task" box lists the presets with their sessions; the one picked is what the task starts with.
+A page only draws (`renderer/settings.js`). Every rule is checked where the settings are read (`settings.py overview`
+and `act`, through the bridge's `settings_get` and `settings_do`): a change that is wrong in one part saves nothing,
+and the page says which part.
+
 ## Hands-on and vibe mode
 
 Every task starts **hands-on**: each approval card waits for your own click, every time. The footer shows the mode

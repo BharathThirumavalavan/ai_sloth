@@ -541,6 +541,21 @@ def card_answer(issue, g, id, version, hash, choice, text="", vibe=None):
             "" if told else " Your answer is recorded, but the coordinator could not be told right now; it sees it when it lists the cards.")}
 
 
+def settings_get(issue, g):
+    """What the settings pages show: every preset, what holds for every task, and what this task changed for itself."""
+    return T.SET.overview(g)
+
+
+def settings_do(issue, g, action, data=None):
+    """One change made on a settings page. Checked whole first: a change that is wrong in one part saves nothing."""
+    with SENDING:
+        try:
+            said = T.SET.act(str(action), data, g)
+        except T.SET.Wrong as e:
+            return {"ok": False, "status": f"Not saved: {e}", "settings": T.SET.overview(g)}
+    return {"ok": True, "status": said, "settings": T.SET.overview(g)}
+
+
 def term_mark(issue, g, term, status):
     """The user's own answer to one of the task's words: ok (fine, keep using it) or dropped (do not use this word)."""
     with SENDING:
@@ -660,7 +675,7 @@ def tasks(issue, g):
 
 COMMANDS = {"state": state, "team": team, "peek": peek, "diff": diff, "send": send, "answer": answer,
             "card_answer": card_answer, "answer_question": answer_question, "pad_add": pad_add, "pad_remove": pad_remove, "pad_edit": pad_edit,
-            "term_mark": term_mark, "files_list": files_list, "files_read": files_read, "doc_read": doc_read, "tasks": tasks}
+            "term_mark": term_mark, "settings_get": settings_get, "settings_do": settings_do, "files_list": files_list, "files_read": files_read, "doc_read": doc_read, "tasks": tasks}
 
 
 def main():

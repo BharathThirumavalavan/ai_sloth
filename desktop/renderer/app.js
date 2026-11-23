@@ -19,6 +19,7 @@ const HELP = [
   ['↑ / ↓', 'on an empty line: bring back something you sent earlier'],
   ['ctrl+g', 'jump to the newest thing waiting for you (a question, or a session at a prompt)'],
   ['ctrl+b', 'show or hide the side bar: steps, changed files, the team'],
+  ['ctrl+,', 'settings: the teams a task can start with, the steps, what you approve, the side bar'],
   ['click', 'a changed file shows its diff; a team member shows its live session; Esc goes back to the chat'],
   ['1, 2, 3', 'on an empty line, while a session asks you something: choose that answer'],
   ['ctrl+l', 'show or hide the links and servers (or click the footer)'],
@@ -953,14 +954,15 @@ async function onSecretsClick(e) {
 function go(view, { role = null, smith = false, diff = null } = {}) {
   Object.assign(S, { view, role, smith, diff, peek: null });
   S.peekAsked++;
-  for (const v of ['chat', 'diff', 'peek', 'pad', 'file']) $(`#view-${v}`).hidden = view !== v;
-  $('#composer').hidden = view === 'diff' || view === 'pad' || view === 'file';  // the message box belongs to the chat and to a team member's view
+  for (const v of ['chat', 'diff', 'peek', 'pad', 'file', 'settings']) $(`#view-${v}`).hidden = view !== v;
+  $('#composer').hidden = view === 'diff' || view === 'pad' || view === 'file' || view === 'settings';  // the message box belongs to the chat and to a team member's view
   markCurrent();
   if (view === 'diff') paintDiff();
   if (view === 'peek') (smith ? paintSmith : paintPeek)();
   closeTerm();
   if (view === 'peek' && !smith) openTerm(role);
   if (view === 'pad') paintPadView();
+  if (view === 'settings') Settings.paint();
   paintPrompt();
   if (S.st) { paintAsk(); paintCard(); }
   msg.focus();
@@ -1165,6 +1167,7 @@ function toggleTasks(show) {
   S.taskAsk = null;
   $('#tasks-said').textContent = '';
   paintTasksBox();
+  Settings.presetChoices($('#task-presets'));  // which team the new task starts with
   $('#task-pick').focus();
   return refreshTasks();
 }
@@ -1201,8 +1204,8 @@ async function startTask(e) {
   e.preventDefault();
   if (!S.newFolder) return tasksSaid({ ok: false, status: 'Choose the folder the task works in first.' });
   $('#tasks-said').className = '';
-  $('#tasks-said').textContent = 'Starting three sessions there… this takes a few seconds.';
-  const r = await api.tasks.new(S.newFolder, $('#task-id').value);
+  $('#tasks-said').textContent = 'Starting the sessions there… this takes a few seconds.';
+  const r = await api.tasks.new(S.newFolder, $('#task-id').value, Settings.pickedPreset());
   return r.ok ? null : tasksSaid(r);  // started: the window loads again on the new task
 }
 
@@ -1557,6 +1560,7 @@ function onKey(e) {
   const command = e.ctrlKey || e.metaKey, empty = !msg.value;
   const find = { file: S.fileFind, pad: S.finds?.pad, diff: S.finds?.diff }[S.view];  // the page on screen and its own find box
   if (command && e.key.toLowerCase() === 'f' && find) { e.preventDefault(); return find.focus(); }
+  if (command && e.key === ',' && !overlay()) { e.preventDefault(); return S.view === 'settings' ? back() : Settings.open(); }
   if (e.key === 'Escape') {
     if (!$('#tasks').hidden) toggleTasks(false);
     else if (!$('#secret').hidden) toggleSecret(false);
@@ -1580,7 +1584,7 @@ function onKey(e) {
 function onInputKey(e, empty) {
   const modified = e.ctrlKey || e.metaKey || e.altKey;
   if (e.target !== msg) {  // typing anywhere lands in the input; Enter and Space still press a focused button
-    if (e.key.length === 1 && e.key !== ' ' && !modified && !overlay() && !e.target.closest?.('textarea, input')) msg.focus();
+    if (e.key.length === 1 && e.key !== ' ' && !modified && !overlay() && S.view !== 'settings' && !e.target.closest?.('textarea, input, select')) msg.focus();
     else return;
   }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!e.repeat) submit(); return; }
@@ -1616,8 +1620,9 @@ function wire() {
   // the input growing, a picture loading or a note arriving changes the chat's height: stay at the newest line
   const pin = new ResizeObserver(() => S.stick && S.view === 'chat' && toBottom());
   for (const el of ['#chat', '#items', '#pending', '#working']) pin.observe($(el));
-  $('#foot').addEventListener('click', (e) => { if (!e.target.closest('[data-href], #mode-chip') && !$('#foot').classList.contains('no-links')) toggleLinks(); });
+  $('#foot').addEventListener('click', (e) => { if (!e.target.closest('[data-href], #mode-chip, #settings-open') && !$('#foot').classList.contains('no-links')) toggleLinks(); });
   $('#mode-chip').addEventListener('click', () => toggleMode(true));
+  $('#settings-open').addEventListener('click', (e) => { e.stopPropagation(); Settings.open(); });
   $('#mode').addEventListener('click', (e) => { if (e.target === $('#mode')) toggleMode(false); });
   $('#help').addEventListener('click', () => toggleHelp(false));
   $('#viewer').addEventListener('click', () => { $('#viewer').hidden = true; });
@@ -1691,7 +1696,7 @@ function wire() {
   document.addEventListener('click', follow);
   document.addEventListener('keydown', (e) => e.key === 'Enter' && e.target.dataset?.href && follow(e));
   // a click that selects nothing gives the input its focus back, so typing always works
-  document.addEventListener('mouseup', (e) => { if (!String(getSelection()) && !overlay() && S.view !== 'pad' && !e.target.closest('button, textarea, input, [tabindex="0"]')) msg.focus(); });
+  document.addEventListener('mouseup', (e) => { if (!String(getSelection()) && !overlay() && S.view !== 'pad' && S.view !== 'settings' && !e.target.closest('button, textarea, input, select, label, [tabindex="0"]')) msg.focus(); });
 
   $('#resizer').addEventListener('mousedown', (e) => {
     e.preventDefault();

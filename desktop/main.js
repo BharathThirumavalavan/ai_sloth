@@ -14,7 +14,7 @@ const RENDERER = path.join(__dirname, 'renderer');
 const FONTS = path.join(__dirname, 'node_modules/@fontsource/jetbrains-mono/files');
 const VENV = path.join(HOME, '.local/share/claude-group/venv/bin/python');
 const PYTHON = process.env.CLAUDE_GROUP_PYTHON || (fs.existsSync(VENV) ? VENV : 'python3');
-const COMMANDS = new Set(['state', 'team', 'peek', 'diff', 'send', 'answer', 'card_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'term_mark', 'files_list', 'files_read', 'doc_read']);
+const COMMANDS = new Set(['state', 'team', 'peek', 'diff', 'send', 'answer', 'card_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'term_mark', 'files_list', 'files_read', 'doc_read', 'settings_get', 'settings_do']);
 const ICON = path.join(__dirname, 'icon.png');
 // Kinds of file that open in a viewer. Anything else a note links to is shown in its folder, never run.
 const OPENABLE = /\.(md|txt|log|json|jsonl|csv|diff|patch|html?|pdf|png|jpe?g|gif|webp|bmp|mp4|m4v|mov|webm|mkv|avi|ogv)$/i;
@@ -424,15 +424,16 @@ function handlers() {
     const r = await dialog.showOpenDialog(ctxOf(e).win, { title: 'The folder the new task works in', properties: ['openDirectory'] });
     return r.canceled ? null : r.filePaths[0];
   });
-  ipcMain.handle('tasks:new', async (e, folder, id) => {
+  ipcMain.handle('tasks:new', async (e, folder, id, preset) => {
     const ctx = ctxOf(e);
     folder = String(folder || '');
     id = String(id || '').trim();
+    if (preset != null && !/^[a-z][a-z0-9-]{0,23}$/.test(String(preset))) return { ok: false, status: 'Not started: that is not a preset\'s name.' };
     let real;
     try { real = fs.statSync(folder).isDirectory() && path.isAbsolute(folder) && fs.realpathSync(folder); } catch { real = null; }
     if (!real) return { ok: false, status: 'Not started: choose a folder that exists.' };
     if (id && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/.test(id)) return { ok: false, status: 'Not started: an id is 1 to 60 letters, digits, dots, dashes or underscores.' };
-    const r = await cli(ctx, 'start', ...(id ? [id] : []), folder);
+    const r = await cli(ctx, 'start', ...(id ? [id] : []), folder, ...(preset ? ['--preset', String(preset)] : []));
     if (!r.ok) return { ok: false, status: `Not started: ${r.said}` };
     const made = fs.readdirSync(rootOf(ctx)).map((n) => taskFolder(ctx, n)).filter(Boolean)  // the newest task that works in that folder
       .filter((f) => [folder, real].includes(groupOf(f)?.cwd?.coordinator))
