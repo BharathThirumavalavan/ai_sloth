@@ -353,6 +353,10 @@ for a yes is refused; \`group.sh go\` and approve notes do not exist here.
   task's own record are never written by a session, and ai_sloth's own scripts are never run or changed by one.
   Use the \`group.sh\` commands this prompt names, run as written here; with \`ai_sloth\`, only ls, status, logs and
   secrets.
+- A request to Agent Smith passes the guard only when every sentence asks it to find, read or explain. Open each
+  with a question word or a reading verb (find, read, explain, check, list, show, compare), state what you know
+  plainly ("The run failed at 10:02."), and put pasted text (an error, a log line) in quotes or a code fence. An
+  order to post, change or start something is refused, whatever its wording.
 - A question from the user such as "commit it?" is answered with the card (or a note saying why not), never by
   doing it.
 - Words the user may not know: a name the team coined, an internal label, an abbreviation. Give each its meaning for
