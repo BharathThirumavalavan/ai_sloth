@@ -80,6 +80,7 @@ MarkdownTable.on_key = _table_key
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from talk_render import blocks  # noqa: E402  notes are one part per line; this keeps them apart in markdown
 from note_words import known_terms, words  # noqa: E402  one table of the team's words, shared with the note script
+import settings as SET  # noqa: E402  what the user may set: presets, the steps and their signs, the side bar
 
 HC = os.environ.get("HC", os.path.expanduser("~/.local/bin/herdr-core"))
 PREFS = Path(os.environ.get("CLAUDE_GROUP_TALK_PREFS", "~/.local/share/claude-group/talk-prefs.json")).expanduser()
@@ -212,18 +213,41 @@ def open_questions(notes, sent):
     return set(still)
 
 
-def stage_of(g, agreed):
-    """Index in STAGES: the furthest stage the group folder shows evidence of."""
-    def has(pattern, text=None):
-        return any(text is None or text in f.read_text(errors="replace") for f in g.glob(pattern))
-    prs = load(g / "prs.json", [])
-    reached = [True, agreed,
-               has("points/[0-9]*.md", "Approved for local edits"),
-               has("reports/point-*-build.md"),
-               has("reports/*-test.md") or has("reports/*-check.md"),
-               (g / "reports/full-run.md").exists()
-               or any(isinstance(p, dict) and str(p.get("state", "")).lower() == "merged" for p in prs)]
-    return max(i for i, r in enumerate(reached) if r)
+def sign_time(g, when, agreed_at=None):
+    """When a step's sign first showed in the group folder, as a UTC time text; None when it has not. A sign is one
+    of the names settings.py lists (plan_agreed, built ...) or {"file": pattern, "text": ...}: a file of the task's
+    notes folder, holding that text when one is given. True for a sign that holds but has no time of its own."""
+    def first(*patterns, text=None):
+        times = [f.stat().st_mtime for pattern in patterns for f in g.glob(pattern) if text is None or text in f.read_text(errors="replace")]
+        return datetime.fromtimestamp(min(times), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if times else None
+    if isinstance(when, dict):
+        return first(when["file"], text=when.get("text"))
+    if when == "start":
+        return True
+    if when == "plan_agreed":
+        return agreed_at or None
+    if when == "building":
+        return first("points/[0-9]*.md", text="Approved for local edits")
+    if when == "built":
+        return first("reports/point-*-build.md")
+    if when == "tested":
+        return first("reports/*-test.md", "reports/*-check.md")
+    prs = [p for p in load(g / "prs.json", []) if isinstance(p, dict)]
+    merged = any(str(p.get("state", "")).lower() == "merged" for p in prs)
+    if when == "done":
+        return first("reports/full-run.md") or merged or None
+    if when == "pull_request_open":
+        return bool(prs) or None
+    if when == "pull_request_merged":
+        return merged or None
+    return None
+
+
+def stage_of(g, agreed, steps=None):
+    """Index of the furthest step the group folder shows evidence of. steps: the task's own list (settings.py);
+    none given: the usual six, which is what the terminal app draws."""
+    reached = [bool(sign_time(g, s["when"], agreed)) for s in steps or SET.STEPS]
+    return max((i for i, r in enumerate(reached) if r), default=0)
 
 
 def decorate(text, terms):
@@ -276,18 +300,25 @@ def hc_ok(*args):
         return False
 
 
-def team_snapshot(issue):
+def roles_of(j):
+    """The sessions of a group, by name: the ones its preset started (settings.py), else the usual three. A name is
+    small letters and digits, so one from a hand-edited file can never reach a command as anything else."""
+    listed = [r for r in j.get("roles") or [] if isinstance(r, str) and re.fullmatch(r"[a-z][a-z0-9]{0,10}", r) and r != "conversation"]
+    return listed or list(ROLES)
+
+
+def team_snapshot(issue, roles=ROLES):
     """(herdr reachable, {role: (state, screen lines)}): hc ls, then the screens of the live ones, read in parallel."""
     out = hc("ls", "--json", "--label", f"group={issue}")
     try:
         live = {t.get("name"): t for t in json.loads(out or "{}").get("terminals", [])}
     except (ValueError, AttributeError):
         live = {}
-    running = [r for r in ROLES if (t := live.get(f"{issue}-{r}")) and t.get("state") in (None, "live")]
-    with ThreadPoolExecutor(3) as ex:
+    running = [r for r in roles if (t := live.get(f"{issue}-{r}")) and t.get("state") in (None, "live")]
+    with ThreadPoolExecutor(max(3, len(running))) as ex:
         screens = dict(zip(running, ex.map(lambda r: hc("read", f"{issue}-{r}") or "", running)))
     team = {}
-    for role in ROLES:
+    for role in roles:
         if role not in screens:
             team[role] = ("stopped", [])
             continue
@@ -1193,6 +1224,8 @@ class Talk(App):
         super().__init__()
         self.issue, self.g = issue, Path(group)
         # A solo group (ai-plier) has one session; a full group has three.
+        # shortcut: this terminal app lists the three usual sessions only; a preset's other sessions (builder2 ...)
+        # show in the ai_sloth window, which every task with such a preset has. Upgrade if the terminal app must too.
         self.roles = tuple(r for r in load(self.g / "group.json", {}).get("roles", ROLES) if r in ROLES) or ROLES
         self.plan = None
         self.plan_open = None     # None: open only while it waits for a yes; True/False once the user folds it

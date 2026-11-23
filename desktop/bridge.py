@@ -48,12 +48,18 @@ def plan_versions(g, current):
 
 
 def roles_of(j):
-    return [r for r in j.get("roles", T.ROLES) if r in T.ROLES] or list(T.ROLES)
+    return T.roles_of(j)  # every session the task's preset started, by name
 
 
 def stamp(g):
     """What the group's files look like now; the same stamp means nothing to re-read (talk.py files_stamp)."""
     out = [int(datetime.now().timestamp() // 20)]
+    for f in (T.SET.CONFIG, g / f"{T.SET.task_id(g.name)}.json"):  # the user's settings, and this task's own record
+        try:
+            st = f.stat()
+            out.append([st.st_mtime_ns, st.st_size])
+        except OSError:
+            out.append(None)
     for n in ("plan.md", "plan-approvals.jsonl", "inbox.jsonl", "talk-sent.jsonl", "prs.json", "group.json", "points", "reports",
               "cards", "card-answers.jsonl", "card-used.jsonl", "notepad.jsonl", "terms.jsonl"):
         try:
@@ -109,15 +115,11 @@ def link_terms(text, terms, index, words):
     return text
 
 
-def stage_times(g, agreed_at):
-    """When each step began, for the window to jump there in the chat: the time its first evidence appeared (the same
-    evidence talk.py stage_of reads). None where there is none yet."""
-    def first(pattern, text=None):
-        times = [f.stat().st_mtime for f in g.glob(pattern) if text is None or text in f.read_text(errors="replace")]
-        return datetime.fromtimestamp(min(times), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if times else None
-    tests = [t for t in (first("reports/*-test.md"), first("reports/*-check.md")) if t]
-    return [None, agreed_at, first("points/[0-9]*.md", "Approved for local edits"), first("reports/point-*-build.md"),
-            min(tests) if tests else None, first("reports/full-run.md")]
+def stage_times(g, agreed_at, steps):
+    """When each step began, for the window to jump there in the chat: the time its sign first showed (the same
+    signs talk.py stage_of reads). None where there is none yet, or where the sign has no time of its own."""
+    times = [T.sign_time(g, s["when"], agreed_at) for s in steps]
+    return [t if isinstance(t, str) else None for t in times]
 
 
 def state(issue, g, since=None):
@@ -180,8 +182,11 @@ def state(issue, g, since=None):
                        ("claude-group", issue))
     cwds = j.get("cwd") or {}
     name = j.get("name") or name  # a long id is kept whole here; the folder carries a shortened one
+    shown = T.SET.for_task(g)  # the steps and side bar of the task's preset, changed by the task's own overrides
     return {"stamp": now_stamp, "brand": brand, "name": name, "issue": issue, "task": task,
-            "cwd": cwds.get("coordinator"), "stages": T.STAGES, "stage_at": stage_times(g, agreed and agreed.get("at")), "stage": T.stage_of(g, bool(agreed)) if started(g) else 0, "plan": plan, "plans": plans,
+            "cwd": cwds.get("coordinator"), "stages": [x["name"] for x in shown["steps"]], "stage_when": [x["when"] if isinstance(x["when"], str) else "file" for x in shown["steps"]],
+            "stage_at": stage_times(g, agreed and agreed.get("at"), shown["steps"]), "stage": T.stage_of(g, bool(agreed), shown["steps"]) if started(g) else 0,
+            "preset": shown["preset"], "side_bar": shown["side_bar"], "settings_problem": shown["problem"], "plan": plan, "plans": plans,
             "items": items, "waiting": waiting, "asks": pinned, "terms": words if sloth else [[t, TERMS[t]] for t in TERM_LIST],
             "words": [{k: r.get(k) for k in ("term", "meaning", "status", "source")} for r in TM.store(g).values() if r.get("status") != "dropped"] if sloth else [],
             "sloth": is_sloth(j), "cards": cards_of(g) if is_sloth(j) else [], "pad": pad_entries(g)}
@@ -268,7 +273,7 @@ def human_line(f):
 
 def team(issue, g):
     j = T.load(g / "group.json", {})
-    ok, snap = T.team_snapshot(issue)
+    ok, snap = T.team_snapshot(issue, roles_of(j))
     sessions, cwds = j.get("sessions") or {}, j.get("cwd") or {}
     out = {}
     for r in roles_of(j):

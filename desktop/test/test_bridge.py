@@ -302,6 +302,22 @@ check("rows step on: checked is done, a build report is testing, an agreed brief
 check("before the plan is agreed a brief alone is not building", bridge.point_steps(P, 3, False)[2]["step"], "planned")
 check("point 1 checked does not count as point 11 checked", bridge.point_steps(P, 11, True)[10]["step"], "planned")
 
+# a task's sessions are the ones its preset started, by name; a name that is not small letters and digits never counts
+check("the sessions of a task are the ones its preset started; a group without a list has the usual three; a bad name is dropped",
+      [bridge.roles_of({"roles": ["coordinator", "builder", "builder2"]}), bridge.roles_of({}), bridge.roles_of({"roles": ["coordinator", "x; rm", "conversation", 3]})],
+      [["coordinator", "builder", "builder2"], ["coordinator", "builder", "tester"], ["coordinator"]])
+# a step's sign: a name the settings know, or a file of the task's own; each with the time it first showed
+Q = D / "signs"
+(Q / "reports").mkdir(parents=True); (Q / "points").mkdir()
+steps = [{"name": "Plan", "when": "plan_agreed"}, {"name": "Build", "when": "built"}, {"name": "Staging", "when": {"file": "reports/staging.md", "text": "ok"}}]
+check("no sign yet: the first step; no step has a time", [bridge.T.stage_of(Q, False, steps), bridge.stage_times(Q, None, steps)], [0, [None, None, None]])
+(Q / "reports" / "point-1-build.md").write_text("built\n"); (Q / "reports" / "staging.md").write_text("not yet\n")
+check("the furthest step whose sign shows is the step now; a file without the text asked for is no sign",
+      [bridge.T.stage_of(Q, True, steps), [bool(t) for t in bridge.stage_times(Q, "2026-11-22T10:00:00Z", steps)]], [1, [True, True, False]])
+(Q / "reports" / "staging.md").write_text("ok\n")
+check("a step of the task's own is reached when its file holds the text", bridge.T.stage_of(Q, True, steps), 2)
+check("with no steps given the usual six are read, as the terminal app draws them", bridge.T.stage_of(Q, True), 3)
+
 shutil.rmtree(D, ignore_errors=True)
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

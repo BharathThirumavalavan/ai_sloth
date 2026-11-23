@@ -23,11 +23,22 @@ const VAULT_KEY = 'claude-vault';  // the gpg key the token vault (token-vault) 
 const SECRET_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const KINDS = { image: /\.(png|jpe?g|gif|webp|bmp|svg|avif|heic)$/i, video: /\.(mp4|m4v|mov|webm|mkv|avi|ogv)$/i };
 
-app.setName('ai_sloth');
-app.setDesktopName?.('ai_sloth.desktop');  // the desktop reads the window's name and icon from that entry
+// The app's name. A second copy installed beside the first (ai_sloth_beta) runs under its own name, so it is its own
+// app: its own windows, its own saved window places, and never mistaken for the first in the dock or a title.
+const APP_NAME = /^[a-z][a-z0-9_]{0,31}$/.test(process.env.AI_SLOTH_APP_NAME || '') ? process.env.AI_SLOTH_APP_NAME : 'ai_sloth';
+app.setName(APP_NAME);
+app.setDesktopName?.(`${APP_NAME}.desktop`);  // the desktop reads the window's name and icon from that entry
 if (process.env.AI_SLOTH_USER_DATA) app.setPath('userData', process.env.AI_SLOTH_USER_DATA);
 protocol.registerSchemesAsPrivileged([{ scheme: 'sloth', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
+// The sessions of a task, by name: the ones its preset started (group.json "roles"), else the usual three.
+const rolesIn = (folder) => {
+  try {
+    const r = JSON.parse(fs.readFileSync(path.join(folder, 'group.json'), 'utf8')).roles;
+    if (Array.isArray(r) && r.length && r.every((x) => typeof x === 'string' && /^[a-z][a-z0-9]{0,10}$/.test(x))) return r;
+  } catch { /* an older task, or none yet */ }
+  return ['coordinator', 'builder', 'tester'];
+};
 const groupOf = (argv) => {
   const a = argv.find((x) => x.startsWith('--group='));
   return a ? path.resolve(a.slice(8)) : null;
@@ -87,8 +98,9 @@ const inside = (dir, p) => path.resolve(p).startsWith(dir + path.sep);
 // here, so every way of starting the app has it; it is not listed among the apps (it needs a folder to start in).
 function desktopEntry() {
   if (process.env.AI_SLOTH_USER_DATA) return;  // a test run changes nothing outside its own folders
-  const file = path.join(process.env.XDG_DATA_HOME || path.join(HOME, '.local/share'), 'applications/ai_sloth.desktop');
-  const want = `[Desktop Entry]\nType=Application\nName=ai_sloth\nIcon=${ICON}\nExec=${path.join(__dirname, 'ai_sloth')}\nStartupWMClass=ai_sloth\nNoDisplay=true\n`;
+  const file = path.join(process.env.XDG_DATA_HOME || path.join(HOME, '.local/share'), `applications/${APP_NAME}.desktop`);
+  const exec = APP_NAME === 'ai_sloth' ? path.join(__dirname, 'ai_sloth') : process.env.AI_SLOTH_BIN || path.join(__dirname, 'ai_sloth');
+  const want = `[Desktop Entry]\nType=Application\nName=${APP_NAME}\nIcon=${ICON}\nExec=${exec}\nStartupWMClass=${APP_NAME}\nNoDisplay=true\n`;
   try {
     if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === want) return;
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -133,7 +145,7 @@ function switchTo(ctx, folder) {
   Object.assign(ctx, { folder, issue, bridge: new Bridge(issue, folder), attachments: path.join(folder, 'attachments') });
   watch(ctx);
   setShown(folder, true);
-  ctx.win.setTitle(`ai_sloth · ${issue.replace(/^(sloth|ai-plier)-/, '')}`);
+  ctx.win.setTitle(`${APP_NAME} · ${issue.replace(/^(sloth|ai-plier)-/, '')}`);
   ctx.win.loadURL('sloth://app/index.html');
   return true;
 }
@@ -157,7 +169,7 @@ function openGroup(folder) {
     minWidth: 640, minHeight: 420, backgroundColor: '#1a1b1e', show: false, autoHideMenuBar: true, icon: ICON,
     // the page draws the top bar itself (icon, app, task); the desktop's own window buttons sit on its right end
     titleBarStyle: 'hidden', titleBarOverlay: { color: '#17181b', symbolColor: '#b8bbc0', height: TITLE_BAR },
-    title: `ai_sloth · ${issue.replace(/^(sloth|ai-plier)-/, '')}`,
+    title: `${APP_NAME} · ${issue.replace(/^(sloth|ai-plier)-/, '')}`,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false,
       backgroundThrottling: false, spellcheck: false, offscreen: !!process.env.AI_SLOTH_HIDDEN },  // a hidden test window still paints, so its pictures are true
   });
@@ -239,7 +251,7 @@ function target(ctx, name) {
 function handlers() {
   ipcMain.handle('info', (e) => {
     const { folder, issue } = ctxOf(e);
-    return { folder, issue, home: HOME };
+    return { folder, issue, home: HOME, app: APP_NAME };
   });
   ipcMain.handle('bridge', (e, cmd, args) => {
     const ctx = ctxOf(e);
@@ -338,7 +350,7 @@ function handlers() {
   });
   ipcMain.handle('session:restart', (e, role, model) => {
     const ctx = ctxOf(e);
-    if (!ctx || !['coordinator', 'builder', 'tester'].includes(role) || (model != null && !['opus', 'sonnet', 'haiku'].includes(model))) {
+    if (!ctx || !rolesIn(ctx.folder).includes(role) || (model != null && !['opus', 'sonnet', 'haiku'].includes(model))) {
       return { ok: false, status: 'Not restarted: this window does not know that session or model.' };
     }
     const script = process.env.AI_SLOTH_GROUP_SH || path.join(process.env.CLAUDE_GROUP_SKILL || path.join(HOME, '.claude/skills/start-shared-space-group'), 'scripts/group.sh');
@@ -406,7 +418,7 @@ function handlers() {
     if (byFolder(f)) return { ok: false, status: `${named(f)} is open in a window. Switch to another task first.` };
     await cli(ctx, 'stop', path.basename(f));
     const hc = process.env.HC || path.join(HOME, '.local/bin/herdr-core');
-    for (const role of ['coordinator', 'builder', 'tester', 'conversation']) await run(hc, ['rm', `${path.basename(f)}-${role}`]);
+    for (const role of [...rolesIn(f), 'conversation']) await run(hc, ['rm', `${path.basename(f)}-${role}`]);
     const cwd = groupOf(f)?.cwd?.coordinator || 'it worked in';
     await fs.promises.rm(f, { recursive: true, force: true });
     setShown(f, false);
@@ -418,7 +430,7 @@ function handlers() {
     const ctx = ctxOf(e), wc = e.sender;
     ctx.term?.kill();
     ctx.term = null;
-    if (!['coordinator', 'builder', 'tester'].includes(role)) return { ok: false };
+    if (!rolesIn(ctx.folder).includes(role)) return { ok: false };
     const hc = process.env.HC || path.join(HOME, '.local/bin/herdr-core');
     const p = spawn(PYTHON, [path.join(__dirname, 'term.py'), hc, 'attach', '--history', '2000', `${ctx.issue}-${role}`],
       { stdio: ['pipe', 'pipe', 'ignore', 'pipe'], env: { ...process.env, TERM: 'xterm-256color' } });

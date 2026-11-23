@@ -12,7 +12,8 @@ const { driver, firstWindow, sleep } = require('./drive');
 
 const fx = makeFixture();
 Object.assign(process.env, { HC: fx.fakeHc, FAKE_HC_DIR: fx.hcDir, CLAUDE_GROUP_PROJECTS: fx.projects, GNUPGHOME: fx.gnupg,
-  AI_SLOTH_USER_DATA: path.join(fx.root, 'user-data') });
+  AI_SLOTH_USER_DATA: path.join(fx.root, 'user-data'),
+  CLAUDE_GROUP_CONFIG: path.join(fx.root, 'config.json') });  // the user's own settings never reach the test: none here means the defaults
 process.argv.push(`--group=${fx.g}`);
 const { windows } = require('../main.js');
 
@@ -854,6 +855,40 @@ step('a team member\'s page is a real terminal on its session: it shows what the
   await until('no terminal to be had: the read screen, as before', `document.querySelectorAll('#peek-screen .sl').length > 0 && !document.querySelector('#view-peek').classList.contains('term-live') && !document.querySelector('#composer').hidden`, 15000);
   key('Escape');
   await until('back in the chat', `!document.querySelector('#view-chat').hidden`);
+});
+
+step('settings: the steps and the side bar groups are the task\'s to set; the settings file sets them for every task; a mistake is said and the usual ones show', async () => {
+  const record = path.join(fx.g, 'e2e.json'), config = process.env.CLAUDE_GROUP_CONFIG, staging = path.join(fx.g, 'reports/staging.md');
+  const groups = () => js(`return [...document.querySelectorAll('#side .group')].filter((g) => !g.classList.contains('off')).sort((a, b) => a.style.order - b.style.order).map((g) => g.dataset.group)`);
+  const stepNames = `[...document.querySelectorAll('#grp-steps .step')].map((x) => x.children[1].textContent).join()`;
+  assert.deepEqual(await groups(), ['steps', 'changes', 'team', 'secrets', 'pad', 'files', 'tasks'], 'no setting: every group, in the usual order');
+  assert.equal(await js(`return ${stepNames}`), 'Pre-plan,Plan,Build,Test,Review,Done');
+  // this task only: two groups in another order, and steps of its own, one reached by a file of its own
+  fs.writeFileSync(record, JSON.stringify({ overrides: { side_bar: ['team', 'steps'], steps: ['Plan', { name: 'Staging', when: { file: 'reports/staging.md' } }, 'Done'] } }));
+  await until('the side bar and the steps follow the task\'s own setting', `document.querySelector('#side .group[data-group="files"]').classList.contains('off') && ${stepNames} === 'Plan,Staging,Done'`, 8000);
+  assert.deepEqual(await groups(), ['team', 'steps']);
+  assert.deepEqual(await js(`return [document.querySelector('#side .group[data-group="team"]').classList.contains('first'), getComputedStyle(document.querySelector('#side .group[data-group="files"]')).display, document.querySelector('#grp-steps .step.current').children[1].textContent]`),
+    [true, 'none', 'Plan'], 'the first group shown has no line above it; a group left out is not drawn; the plan is agreed, so Plan is the step now');
+  fs.writeFileSync(staging, 'on staging\n');
+  await until('a step of the task\'s own is reached when its file is there', `document.querySelector('#grp-steps .step.current')?.children[1].textContent === 'Staging' && document.querySelector('#step-chip').textContent === 'STAGING'`, 8000);
+  // the Plan step is found by its sign, not its place: it still opens the plan's message in the chat
+  await js(`document.querySelector('#grp-steps .step[data-step="0"]').click()`);
+  await until('the plan step opens the plan in the chat', `document.querySelector('#items .plan-item .plan-head')?.getAttribute('aria-expanded') === 'true'`);
+  await js(`document.querySelector('#items .plan-item .plan-head').click()`);
+  // every task: the preset the settings file names
+  fs.rmSync(record);
+  fs.writeFileSync(config, JSON.stringify({ preset: 'lean', presets: { lean: { side_bar: ['files', 'team'], steps: ['Plan', 'Build', 'Done'] } } }));
+  await until('the settings file sets them for a task with no setting of its own', `${stepNames} === 'Plan,Build,Done' && document.querySelector('#side .group[data-group="files"]').style.order === '0'`, 8000);
+  assert.deepEqual(await groups(), ['files', 'team']);
+  // a mistake never breaks the window: it is said at the top, and the usual steps and side bar show
+  fs.writeFileSync(config, '{not json');
+  await until('a settings file that cannot be read is said', `document.querySelector('#alerts').textContent.includes('A setting cannot be used') && document.querySelectorAll('#grp-steps .step').length === 6`, 8000);
+  assert.match(await text('#alerts'), /is not valid JSON/);
+  assert.equal((await groups()).length, 7);
+  await shot('settings-mistake');
+  fs.rmSync(config);
+  fs.rmSync(staging);
+  await until('with the mistake gone the line goes', `!document.querySelector('#alerts').textContent.includes('A setting cannot be used')`, 8000);
 });
 
 step('tasks: the side bar lists the tasks opened in this app; the Tasks box lists all, stops one, switches the window to it and back, and removes it after a yes', async () => {
