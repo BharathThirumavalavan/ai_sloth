@@ -462,6 +462,23 @@ const CONFIRM = {
   'slack-message': (e) => `Send this message to ${e.channel_name} from your own Slack account?`,
 };
 
+// What the pinned card shows under its text at each step of answering it: the three choices first, then the chosen one's
+// own step. `mode(m)` gives the click that goes to step m (null: back to the choices).
+const cardInput = (placeholder) => h('textarea', { class: 'ap-input', id: 'card-text', rows: 2, placeholder });
+const cardBack = (mode) => h('button', { text: 'Back', onclick: mode(null) });
+const CARD_STEPS = {
+  choose: (c, mode) => h('div', { class: 'ap-buttons' },
+    h('button', { class: 'approve', 'data-step': 'approve', text: 'Approve', onclick: () => (c.confirm ? mode('confirm')() : answerCard(c, 'approve')) }),
+    h('button', { 'data-step': 'change', text: 'Change', onclick: mode('change') }), h('button', { class: 'reject', 'data-step': 'reject', text: 'Reject', onclick: mode('reject') }),
+    h('span', { class: 'hint', text: 'nothing happens until you choose' })),
+  confirm: (c, mode) => [h('div', { class: 'ap-confirm', text: CONFIRM[c.kind](c.exact) }),
+    h('div', { class: 'ap-buttons' }, h('button', { class: 'approve', 'data-answer': 'approve', text: 'Confirm', onclick: () => answerCard(c, 'approve') }), cardBack(mode))],
+  change: (c, mode) => [cardInput('What should change? Your words go to the coordinator, which must show a new version.'),
+    h('div', { class: 'ap-buttons' }, h('button', { 'data-answer': 'change', text: 'Send the change', onclick: () => answerCard(c, 'change') }), cardBack(mode))],
+  reject: (c, mode) => [cardInput('Why not? (you can leave this empty)'),
+    h('div', { class: 'ap-buttons' }, h('button', { class: 'reject', 'data-answer': 'reject', text: 'Reject', onclick: () => answerCard(c, 'reject') }), cardBack(mode))],
+};
+
 // The card waiting for the user, pinned above the input. Approve, Change or Reject; what leaves this machine asks once more.
 function paintCard() {
   const box = $('#card'), all = waitingCards(), c = all[0];
@@ -470,22 +487,11 @@ function paintCard() {
   if (S.cardKey !== key) Object.assign(S, { cardKey: key, cardSince: Date.now(), cardMode: null });
   if (!c) return;
   const mode = (m) => () => { S.cardMode = m; paintCard(); $('#card-text')?.focus(); };
-  const input = (placeholder) => h('textarea', { class: 'ap-input', id: 'card-text', rows: 2, placeholder });
   keyed(box, [c, S.cardMode, all.length], () => [
     h('div', { class: 'ap-head' }, h('span', { class: 'pill approval', text: 'Approval' }), h('span', { class: 'title', text: c.title }),
       h('span', { class: 'right', text: `card ${c.id} · version ${c.version} · ${c.scope}${all.length > 1 ? ` · ${all.length - 1} more after this` : ''}` })),
     cardBody(c),
-    c.invalid ? null
-      : S.cardMode === 'confirm' ? [h('div', { class: 'ap-confirm', text: CONFIRM[c.kind](c.exact) }),
-        h('div', { class: 'ap-buttons' }, h('button', { class: 'approve', 'data-answer': 'approve', text: 'Confirm', onclick: () => answerCard(c, 'approve') }), h('button', { text: 'Back', onclick: mode(null) }))]
-        : S.cardMode === 'change' ? [input('What should change? Your words go to the coordinator, which must show a new version.'),
-          h('div', { class: 'ap-buttons' }, h('button', { 'data-answer': 'change', text: 'Send the change', onclick: () => answerCard(c, 'change') }), h('button', { text: 'Back', onclick: mode(null) }))]
-          : S.cardMode === 'reject' ? [input('Why not? (you can leave this empty)'),
-            h('div', { class: 'ap-buttons' }, h('button', { class: 'reject', 'data-answer': 'reject', text: 'Reject', onclick: () => answerCard(c, 'reject') }), h('button', { text: 'Back', onclick: mode(null) }))]
-            : h('div', { class: 'ap-buttons' },
-              h('button', { class: 'approve', 'data-step': 'approve', text: 'Approve', onclick: () => (c.confirm ? mode('confirm')() : answerCard(c, 'approve')) }),
-              h('button', { 'data-step': 'change', text: 'Change', onclick: mode('change') }), h('button', { class: 'reject', 'data-step': 'reject', text: 'Reject', onclick: mode('reject') }),
-              h('span', { class: 'hint', text: 'nothing happens until you choose' })),
+    c.invalid ? null : CARD_STEPS[S.cardMode || 'choose'](c, mode),
   ]);
 }
 
@@ -762,13 +768,17 @@ function paintNow() {
   const text = busy ? workSaid(busy.role, team[busy.role].asked) : null;
   const slot = $('#plan .plan-now');  // the pinned plan bar carries it: one bar at the top, not two
   if (slot) keyed(slot, busy ? [text] : 'none', () => (busy ? [h('span', { class: 'dot s-working', text: '●' }), `now: ${text}`] : []));
-  keyed($('#now'), slot ? 'in the plan bar' : busy ? [busy.role, text, busy.mins, rows.length] : S.st?.plan ? 'none' : ['idle', waits], () => (slot ? [] : busy
-    ? h('button', { class: 'now-line', 'data-role': busy.role, title: `Click for the live screen.${rows.length > 1 ? `\nAlso running: ${rows.filter((r) => r !== busy).map((r) => workSaid(r.role, team[r.role].asked)).join('; ')}` : ''}` },
+  // where the line goes and what it says, chosen once: [what it shows, how it is drawn]
+  let now = [['idle', waits], () => h('div', { class: 'now-line idle' }, h('span', { class: 'dot s-idle', text: '○' }), h('span', { class: 'eyebrow', text: 'NOW' }),
+    h('span', { class: 'what dim', text: 'Nothing running' }),
+    waits ? [h('span', { class: 'sep', text: '·' }), h('span', { class: 'wait-you', text: `${plural(waits, 'thing')} ${waits > 1 ? 'wait' : 'waits'} for you` })] : null)];
+  if (slot) now = ['in the plan bar', () => []];
+  else if (busy) {
+    now = [[busy.role, text, busy.mins, rows.length], () => h('button', { class: 'now-line', 'data-role': busy.role, title: `Click for the live screen.${rows.length > 1 ? `\nAlso running: ${rows.filter((r) => r !== busy).map((r) => workSaid(r.role, team[r.role].asked)).join('; ')}` : ''}` },
       h('span', { class: 'dot s-working', text: '●' }), h('span', { class: 'eyebrow', text: 'NOW' }), h('span', { class: 'what', text }),
-      rows.length > 1 ? h('span', { class: 'tag', text: `+${rows.length - 1} more` }) : null, busy.mins ? h('span', { class: 'mins', text: `${busy.mins} min` }) : null)
-    : S.st?.plan ? [] : h('div', { class: 'now-line idle' }, h('span', { class: 'dot s-idle', text: '○' }), h('span', { class: 'eyebrow', text: 'NOW' }),
-      h('span', { class: 'what dim', text: 'Nothing running' }),
-      waits ? [h('span', { class: 'sep', text: '·' }), h('span', { class: 'wait-you', text: `${plural(waits, 'thing')} ${waits > 1 ? 'wait' : 'waits'} for you` })] : null)), true);
+      rows.length > 1 ? h('span', { class: 'tag', text: `+${rows.length - 1} more` }) : null, busy.mins ? h('span', { class: 'mins', text: `${busy.mins} min` }) : null)];
+  } else if (S.st?.plan) now = ['none', () => []];
+  keyed($('#now'), ...now, true);
 }
 
 function paintTeam() {
@@ -1229,12 +1239,17 @@ function paintComposer() {
   target.textContent = S.view !== 'peek' ? '' : S.smith ? `What you type here goes to Agent Smith through the ${role}. Esc goes back.`
     : prompt ? `▲ The ${role} waits for your choice: answer with a button above or its number key.`
       : `What you type here goes straight to the ${role}, not through the coordinator. Esc goes back.`;
+  msg.placeholder = placeholder();
+}
+
+// The grey words in the empty message box: who the line goes to on this page, else the first thing that waits.
+function placeholder() {
   const st = S.st;
-  msg.placeholder = S.view === 'peek' ? (S.smith ? 'Ask Agent Smith something' : `Message the ${role} directly`)
-    : S.view === 'diff' ? 'Ask the coordinator about this change, e.g. "why line 14?"'
-      : waitingCards().length ? 'Answer the card above with its buttons, or ask anything'
-        : st?.plan && !st.plan.agreed && !st.sloth ? 'Type yes to agree the plan, or say what to change'
-        : st?.waiting.length ? 'Reply to the question, or ask anything' : 'Tell the coordinator what you need';
+  if (S.view === 'peek') return S.smith ? 'Ask Agent Smith something' : `Message the ${S.role} directly`;
+  if (S.view === 'diff') return 'Ask the coordinator about this change, e.g. "why line 14?"';
+  if (waitingCards().length) return 'Answer the card above with its buttons, or ask anything';
+  if (st?.plan && !st.plan.agreed && !st.sloth) return 'Type yes to agree the plan, or say what to change';
+  return st?.waiting.length ? 'Reply to the question, or ask anything' : 'Tell the coordinator what you need';
 }
 
 function grow() {
