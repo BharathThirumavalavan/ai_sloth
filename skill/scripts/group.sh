@@ -228,13 +228,16 @@ permissions() {  # permissions <role> → settings JSON
   local hook="$SKILL/scripts/linear-scope.sh${team:+ $team}"  # no team: the hook refuses every Linear change
   # Builder and tester: each finished reply is forwarded to the coordinator (never to the user), so no result is lost.
   local fwd=""; case "$k" in builder|tester) fwd="$SKILL/scripts/forward-reply.sh $issue $role" ;; esac
-  # ai_sloth tasks: the approval guard reads every shell command, file write, Linear comment, Slack message and
-  # Agent Smith request before it runs, and refuses what no approved card covers (cards.py gate).
-  local gate=""; ! sloth || gate="python3 $CARDS gate $G $issue $SKILL/scripts/group.sh"
-  jq -nc --argjson n "${#allow[@]}" --arg g "$G" --arg h "$hook" --arg f "$fwd" --arg gate "$gate" '$ARGS.positional as $a | {permissions: {allow: $a[:$n], deny: $a[$n:], additionalDirectories: [$g]},
+  # ai_sloth tasks: the approval guard reads every shell command, file write, Linear and Slack tool call and Agent
+  # Smith request before it runs, and refuses what no approved card covers (cards.py gate). The tools allowed above
+  # are under it all the same: an allow rule spares a question, never the card. A post that fails gives its approval
+  # back (cards.py release).
+  local gate="" release=""; ! sloth || { gate="python3 $CARDS gate $G $issue $SKILL/scripts/group.sh"; release="python3 $CARDS release $G"; }
+  jq -nc --argjson n "${#allow[@]}" --arg g "$G" --arg h "$hook" --arg f "$fwd" --arg gate "$gate" --arg release "$release" '$ARGS.positional as $a | {permissions: {allow: $a[:$n], deny: $a[$n:], additionalDirectories: [$g]},
     hooks: ({PreToolUse: ([{matcher: "mcp__claude_ai_Linear__(save|create|delete|update|merge|submit|resolve|share|unshare)_.*",
-      hooks: [{type: "command", command: $h}]}] + (if $gate == "" then [] else [{matcher: "Bash|Read|Grep|Edit|Write|MultiEdit|NotebookEdit|mcp__claude_ai_Linear__save_comment|mcp__claude_ai_Slack__slack_(send_message|schedule_message|send_message_draft)|mcp__agent-smith__ask_agent_smith",
-      hooks: [{type: "command", command: $gate}]}] end))} + (if $f == "" then {} else {Stop: [{hooks: [{type: "command", command: $f}]}]} end))}' \
+      hooks: [{type: "command", command: $h}]}] + (if $gate == "" then [] else [{matcher: "Bash|Read|Grep|Edit|Write|MultiEdit|NotebookEdit|mcp__claude_ai_(Linear|Slack)__.*|mcp__agent-smith__ask_agent_smith",
+      hooks: [{type: "command", command: $gate}]}] end))} + (if $gate == "" then {} else {PostToolUseFailure: [{matcher: "mcp__claude_ai_Linear__save_comment|mcp__claude_ai_Slack__slack_send_message",
+      hooks: [{type: "command", command: $release}]}]} end) + (if $f == "" then {} else {Stop: [{hooks: [{type: "command", command: $f}]}]} end))}' \
     --args "${allow[@]}" "${deny[@]}"
 }
 
@@ -340,7 +343,7 @@ for a yes is refused; \`group.sh go\` and approve notes do not exist here.
   words>" or "... Reject: <their words>".
   - Approve: run \`$SKILL/scripts/group.sh do $issue c<n>\`, typed exactly so, as a command of its own. It makes the
     commit or the push itself, or records that building may start. For a Linear comment or a Slack message, then
-    post it with the tool, with exactly the card's text.
+    post it with the tool, with exactly the card's text. A post that fails gives the approval back: post it again.
   - Change: issue the changed card with \`--replaces c<n>\`. Reject: do not do it; carry on with what needs no yes.
 - A guard refuses, from the shell, every git command that can create a commit, move a branch or change a remote
   (commit, push, merge, pull, rebase, revert, cherry-pick, a reset to another commit, deleting or forcing a branch),
@@ -349,6 +352,9 @@ for a yes is refused; \`group.sh go\` and approve notes do not exist here.
   needed in a note and the user does it.
 - The guard also refuses any Linear comment or Slack message that no approved card matches word for word. If the
   staged files or the text change after the card, it needs a new version.
+- Every other Linear or Slack tool that writes is refused, for there is no card for it: changing an issue (its
+  status, its description, the strip at its top), a reply in a thread, a file upload, a draft, a scheduled message,
+  a reaction. Where your role card asks for one of these, say in a note what should change; the user does it.
 - The user's answers and settings are theirs alone: the card files, the plan's approvals, the settings file and this
   task's own record are never written by a session, and ai_sloth's own scripts are never run or changed by one.
   Use the \`group.sh\` commands this prompt names, run as written here; with \`ai_sloth\`, only ls, status, logs and
