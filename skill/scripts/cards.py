@@ -17,6 +17,8 @@ Files in the group folder (never edited by a session; the hook refuses writes to
 This stops a session acting without a yes by mistake, drift or misreading. It does not stop a hostile process of the
 same user (a script file run through the shell, an edit made outside Claude Code)."""
 import hashlib
+import fnmatch
+import glob
 import json
 import os
 import re
@@ -287,7 +289,7 @@ def commands(text, nested=False):
     redirection ("out", "in"), whether its output is piped on ("pipe"), and whether it sits inside a substitution, a
     subshell or a quoted part ("nested"). A quoted part that holds a space is read as a command too, so
     bash -c "...", xargs sh -c '...' and "$(...)" are judged like the command they run."""
-    text = text.replace("\\\n", " ").replace("`", " ; ")
+    text = re.sub(r"`([^`]*)`", r" $( \1 ) ", text.replace("\\\n", " ")).replace("`", " ; ")
     try:
         lex = shlex.shlex(text.replace("\n", " ; "), posix=True, punctuation_chars=";&|()<>")
         lex.whitespace_split, lex.commenters = True, ""
@@ -298,8 +300,8 @@ def commands(text, nested=False):
     cur = {"w": [], "out": [], "in": [], "pipe": False, "nested": nested}
     for t in tokens + [";"]:
         if redirect:
-            if not redirect.startswith("<<"):  # a here-document's end word and a here-string are text, not files
-                cur["out" if ">" in redirect else "in"].append(t)
+            if redirect != "<<":  # a here-document's end word is no file; a here-string's text is judged like any word
+                cur["w" if redirect == "<<<" else "out" if ">" in redirect else "in"].append(t)
             redirect = None
         elif set(t) <= set("<>&") and t != "&" and "&&" not in t:
             redirect = t
@@ -339,15 +341,20 @@ GIT_LOCAL = set("add rm mv restore stash clean apply init clone config bisect su
 GIT_TAKES_VALUE = ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env")
 
 
-def git_acts(args):
-    """What a git command (the words after `git`) does beyond reading and local file changes: its sub-command when it
-    can create a commit, move a branch or change a remote; None when it cannot."""
+def git_sub(args):
+    """(a git command's sub-command, the words after it), from the words after `git`."""
     i = 0
     while i < len(args) and args[i].startswith("-"):
         i += 2 if args[i] in GIT_TAKES_VALUE else 1
-    if i >= len(args):
+    return (args[i], args[i + 1:]) if i < len(args) else ("", [])
+
+
+def git_acts(args):
+    """What a git command (the words after `git`) does beyond reading and local file changes: its sub-command when it
+    can create a commit, move a branch or change a remote; None when it cannot."""
+    sub, rest = git_sub(args)
+    if not sub:
         return None
-    sub, rest = args[i], args[i + 1:]
     named = [a for a in (rest[:rest.index("--")] if "--" in rest else rest) if not a.startswith("-")]
     if sub == "fetch":  # a refspec with a colon (main:main) moves a local branch
         return sub if any(":" in a and "://" not in a and "@" not in a for a in named) else None
@@ -396,9 +403,175 @@ def gh_acts(args):
     return method not in (None, "GET") or (fields and method != "GET")  # gh sends POST by itself when fields are given
 
 
-def shell_refusal(c, how):
-    """Why this shell command may not run; None when it may."""
-    for cmd in commands(c):
+WRITES = re.compile(r">|\b(tee|sed\s+-i|mv|cp|rm|truncate|dd|install|ln|touch|chmod)\b")
+# A request to Agent Smith that orders an action: the verb opens a sentence or follows a request word, and an object
+# follows it ("Post a comment on the issue", "please update the status"). The same word as a name is not an order
+# ("the run start times", "the update log line"), nor is a ban ("Post nothing", "do not create anything"): questions
+# about runs and updates were refused by the bare word list (measured 19 Nov: 4 of 6 read-only questions).
+POSTING = re.compile(r"(?:^|[.!?;:\n]\s*|\b(?:please|kindly|can you|could you|would you|will you|go ahead and|then|and)\s+)"
+                     r"(?:post|comment|send|create|update|delete|merge|run|reply|publish|write|start|trigger|edit|change|close|assign)"
+                     r"\s+(?:a|an|the|this|that|these|those|it|them|its|my|our|your|me|us|on|to|in)\b", re.I)
+
+
+# An environment file under any usual name, as a path in a command or a tool's input: .env, .env.local, prod.env,
+# env.yml, env.yaml, env.json. Not code that says process.env.NAME, and not a file that only lists the names
+# (.env.example). A session may learn that such a file is there (ls, test -e, stat), and nothing more: values reach it
+# only through the task's encrypted secrets. What counts is what a command could open, not the name it spells: a
+# wildcard that reaches one, and a search of a folder that holds one, are refused like the name itself.
+ENV_FILE = re.compile(r"""(?:^|[\s/'"=<>(:,])((?:\.env(?:\.[\w-]+)*|[\w-]+\.env|env\.(?:ya?ml|json|toml|ini)))(?=$|[\s'";|&)<>])""", re.I)
+ENV_NAMES = (".env", ".env.local", "prod.env", "env.yml", "env.yaml", "env.json", "env.toml", "env.ini")
+ENV_WHY = ("Environment files are not opened in this task. Values reach a session only through the task's encrypted secrets "
+           "(source <group folder>/secrets.sh inside the command that needs one). You may check that the file is there (ls, test -e), nothing more.")
+SEARCH_HOW = ("Search a folder that holds none, or say which files to search (grep --include='*.ts', rg -g '*.ts', the Grep tool's glob), "
+              "or leave them out (grep --exclude='*.env*' --exclude='env.*', rg -g '!*.env*' -g '!env.*').")
+FIND_ACTS = ("-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprintf", "-fls")
+TEXT_FILTERS = {"grep", "wc", "head", "tail", "sort", "uniq", "cut", "sed", "awk", "tr", "less", "column", "nl"}  # read what is piped in, open no file of their own
+TYPES = {"yaml": ["*.yml", "*.yaml"], "config": ["*.ini", "*.cfg", "*.conf", "*.toml"], "all": ["*"]}  # a search's file type, as file names
+
+
+def env_file(text):
+    """The environment file this text names, or None."""
+    return next((m[1] for m in ENV_FILE.finditer(str(text)) if not re.search(r"\.(example|sample|template)\b", m[1], re.I)), None)
+
+
+def braces(word):
+    """A word with {a,b} written out, as the shell would."""
+    m = re.search(r"\{([^{}]*,[^{}]*)\}", word)
+    return [word] if not m else [x for alt in m[1].split(",") for x in braces(word[:m.start()] + alt + word[m.end():])]
+
+
+def stands_for(word, cwd):
+    """The files a word stands for: the path itself, or what its wildcards match now. None when that cannot be
+    worked out here: a variable, a folder that is not known, a ** wildcard."""
+    w = re.sub(r"^~(?=/|$)|\$\{HOME\}|\$HOME\b", str(Path.home()), word)
+    if "$" in w or "**" in w or (cwd is None and not w.startswith("/")):
+        return None
+    if not re.search(r"[*?]|\[.+\]", w):
+        return [Path(cwd or "/", w)]
+    return [Path(cwd or "/", p) for p in glob.glob(w, root_dir=cwd)]
+
+
+def env_reached(cmd, cwd):
+    """The environment file a command names, by its name or through a wildcard that reaches one; None when it names none."""
+    words = cmd["w"] + cmd["out"] + cmd["in"]
+    for i, word in enumerate(words):
+        if word.startswith(("--exclude", "!")) or words[i - 1:i] == ["--exclude"]:  # a pattern the command is told to leave out
+            continue
+        for w in braces(word):
+            if env_file(w):
+                return env_file(w)
+            for part in re.findall(r"[^\s'\"=:,;()]*[*?\[][^\s'\"=:,;()]*", w):
+                found, last = stands_for(part, cwd), part.rsplit("/", 1)[-1]
+                if found is None:  # it cannot be listed here, so: could the pattern match one?
+                    if re.search(r"[^*?\[\]]", last) and any(fnmatch.fnmatchcase(n, last) for n in ENV_NAMES):
+                        return part
+                elif any(env_file(p.name) for p in found):
+                    return next(p.name for p in found if env_file(p.name))
+    return None
+
+
+def values(args, *names):
+    """What these options were given: --name=V, --name V, -n V and -nV."""
+    out = []
+    for i, a in enumerate(args):
+        for n in names:
+            if a == n:
+                out += args[i + 1:i + 2]
+            elif a.startswith(n + "=") or (len(n) == 2 and a.startswith(n) and not a.startswith("--")):
+                out.append(a[len(n):].lstrip("="))
+    return out
+
+
+def search(name, rest, piped_to):
+    """How a command opens every file under a folder, or None when it does not: which files it leaves out by itself
+    ("hidden" and "ignored" are True when it opens those too; "tracked" when it opens only what git tracks), and the
+    name patterns it was told to keep ("only") or leave out ("skip")."""
+    if name == "rgrep" or (name in ("grep", "egrep", "fgrep") and flags(rest, "rR", "--recursive", "--dereference-recursive")):
+        return {"only": values(rest, "--include"), "skip": values(rest, "--exclude")}
+    if name in ("rg", "ag", "ack"):
+        u = max([len(a) - 1 for a in rest if re.fullmatch(r"-u+", a)] or [0])
+        globs = values(rest, "-g", "--glob", "--iglob")
+        return {"hidden": u >= 2 or "--hidden" in rest or "-." in rest, "ignored": u >= 1 or "--no-ignore" in rest,
+                "only": [p for p in globs if not p.startswith("!")] + [p for t in values(rest, "-t", "--type") for p in TYPES.get(t, [f"*.{t}"])],
+                "skip": [p[1:] for p in globs if p.startswith("!")]}
+    if name == "git grep":
+        return {"tracked": True, "only": [], "skip": []}
+    if name == "find" and (any(a in FIND_ACTS for a in rest) or (piped_to and piped_to not in TEXT_FILTERS)):  # it runs a command on what it finds
+        return {"only": values(rest, "-name", "-iname"), "skip": []}
+    return None
+
+
+def searched(name, rest, cwd):
+    """The folders a search command reads; None when they cannot be worked out here."""
+    words = [a for a in rest if not a.startswith("-")]
+    if name == "find":
+        words = rest[:next((i for i, a in enumerate(rest) if a.startswith(("-", "(", "!"))), len(rest))]
+    elif not flags(rest, "ef", "--regexp", "--file", "--files"):
+        words = words[1:]  # the first word is what to look for
+    there = [p for w in words for p in (stands_for(w, cwd) or []) if p.exists()]
+    if there:
+        return [p for p in there if p.is_dir()]
+    return [Path(cwd)] if cwd else None
+
+
+def env_under(folder, hidden=True, ignored=True, tracked=False, **_):
+    """The environment files a search of this folder would meet (git's own folder and installed packages left out);
+    None when the folder is too large to tell."""
+    if tracked:
+        return [Path(folder, f) for f in (git(folder, "ls-files") or "").splitlines() if env_file(Path(f).name)]
+    found, seen = [], 0
+    for top, dirs, files in os.walk(folder):
+        dirs[:] = [d for d in dirs if d not in (".git", "node_modules") and (hidden or not d.startswith("."))]
+        seen += 1
+        if seen > 20000:
+            return None
+        found += [Path(top, f) for f in files if env_file(f) and (hidden or not f.startswith("."))]
+    if not ignored:  # the search skips what git ignores
+        found = [p for p in found if subprocess.run(["git", "-C", str(p.parent), "check-ignore", "-q", p.name], capture_output=True).returncode != 0]
+    return found
+
+
+def search_refusal(folders, how):
+    """Why a search of these folders may not run: the environment file it would open; None when it would open none."""
+    unclear = (f"This search reads every file under a folder the guard cannot list (named through a variable, or too large), so an environment file "
+               f"may be among them. {ENV_WHY} {SEARCH_HOW}")
+    if folders is None:
+        return unclear
+    names = lambda patterns: [x.rsplit("/", 1)[-1] for p in patterns for x in braces(p)]
+    only, skip = names(how["only"]), names(p for p in how["skip"] if "/" not in p.removeprefix("**/"))
+    for folder in folders:
+        found = env_under(folder, **how)
+        if found is None:
+            return unclear
+        for f in found:
+            if (not only or any(fnmatch.fnmatch(f.name, p) for p in only)) and not any(fnmatch.fnmatch(f.name, p) for p in skip):
+                return f"This search would open {f}, an environment file. {ENV_WHY} {SEARCH_HOW}"
+    return None
+
+
+def env_refusal(cmd, name, rest, piped_to, cwd):
+    """Why a command may not run because of an environment file it would open; None when it opens none."""
+    looks = name in ("ls", "test", "[", "[[", "stat") or (name == "find" and not any(a in FIND_ACTS for a in rest))
+    if env_reached(cmd, cwd) and not (looks and not cmd["pipe"] and not cmd["nested"]):  # seeing that it is there is all a session may do
+        return ENV_WHY
+    if name == "git" and git_sub(rest)[0] == "grep":
+        name, rest = "git grep", git_sub(rest)[1]
+    how = search(name, rest, piped_to)
+    return search_refusal(searched(name, rest, cwd), how) if how else None
+
+
+def shell_refusal(c, how, cwd):
+    """Why this shell command may not run; None when it may. cwd is the folder the command starts in."""
+    every = commands(c)
+    for n, cmd in enumerate(every):
+        name, rest = program(cmd["w"])
+        if name in ("cd", "pushd"):  # the folder the next commands run in; one that cannot be worked out is unknown from here on
+            to = stands_for(rest[0], cwd) if rest else [Path.home()]
+            cwd = str(to[0]) if to and len(to) == 1 else None
+            continue
+        why = env_refusal(cmd, name, rest, program(every[n + 1]["w"])[0] if cmd["pipe"] and n + 1 < len(every) else "", cwd)
+        if why:
+            return why
         for i, w in enumerate(cmd["w"]):  # at any place in the command, so env, sudo, xargs, timeout and the like change nothing
             name, rest = os.path.basename(w), cmd["w"][i + 1:]
             act = git_acts(rest) if name == "git" else None
@@ -418,46 +591,27 @@ def shell_refusal(c, how):
     return None
 
 
-WRITES = re.compile(r">|\b(tee|sed\s+-i|mv|cp|rm|truncate|dd|install|ln|touch|chmod)\b")
-# A request to Agent Smith that orders an action: the verb opens a sentence or follows a request word, and an object
-# follows it ("Post a comment on the issue", "please update the status"). The same word as a name is not an order
-# ("the run start times", "the update log line"), nor is a ban ("Post nothing", "do not create anything"): questions
-# about runs and updates were refused by the bare word list (measured 19 Nov: 4 of 6 read-only questions).
-POSTING = re.compile(r"(?:^|[.!?;:\n]\s*|\b(?:please|kindly|can you|could you|would you|will you|go ahead and|then|and)\s+)"
-                     r"(?:post|comment|send|create|update|delete|merge|run|reply|publish|write|start|trigger|edit|change|close|assign)"
-                     r"\s+(?:a|an|the|this|that|these|those|it|them|its|my|our|your|me|us|on|to|in)\b", re.I)
-
-
-# An environment file under any usual name, as a path in a command or a tool's input: .env, .env.local, prod.env,
-# env.yml, env.yaml, env.json. Not code that says process.env.NAME, and not a file that only lists the names
-# (.env.example). A session may learn that such a file is there (ls, test -e, stat), and nothing more: values reach it
-# only through the task's encrypted secrets.
-ENV_FILE = re.compile(r"""(?:^|[\s/'"=<>(:,])((?:\.env(?:\.[\w-]+)*|[\w-]+\.env|env\.(?:ya?ml|json|toml|ini)))(?=$|[\s'";|&)<>])""", re.I)
-EXISTS_ONLY = re.compile(r"\s*(?:ls|test|\[|stat)\s[^;|&`$<>]*")
-ENV_WHY = ("Environment files are not opened in this task. Values reach a session only through the task's encrypted secrets "
-           "(source <group folder>/secrets.sh inside the command that needs one). You may check that the file is there (ls, test -e), nothing more.")
-
-
-def env_file(text):
-    """The environment file this text names, or None."""
-    return next((m[1] for m in ENV_FILE.finditer(str(text)) if not re.search(r"\.(example|sample|template)\b", m[1], re.I)), None)
-
-
-def refuse(g, issue, group_sh, tool, ti):
-    """Why this tool call may not run; None when it may."""
+def refuse(g, issue, group_sh, tool, ti, cwd):
+    """Why this tool call may not run; None when it may. cwd is the folder the session is in."""
     how = f"Ask with an approval card: {group_sh} card {issue} <spec.json>, wait for the user's Approve, then {group_sh} do {issue} c<n>."
-    if tool in ("Read", "Grep", "Edit", "Write", "MultiEdit", "NotebookEdit") and env_file(
-            " ".join(str(ti.get(k) or "") for k in ("file_path", "notebook_path", "path", "glob"))):
-        return ENV_WHY
+    if tool in ("Read", "Grep", "Edit", "Write", "MultiEdit", "NotebookEdit"):
+        named = [str(ti.get(k) or "") for k in ("file_path", "notebook_path", "path")]
+        if env_file(" ".join(named + [str(Path(cwd, p).resolve()) for p in named if p])):  # by its name, or the file a link leads to
+            return ENV_WHY
+    if tool == "Grep" and Path(cwd, str(ti.get("path") or ".")).is_dir():
+        pattern = str(ti.get("glob") or "")
+        why = search_refusal([Path(cwd, str(ti.get("path") or "."))], {
+            "only": ([pattern] if pattern and not pattern.startswith("!") else []) + (TYPES.get(ti["type"], [f"*.{ti['type']}"]) if ti.get("type") else []),
+            "skip": [pattern[1:]] if pattern.startswith("!") else []})
+        if why:
+            return why
     if tool == "Bash":
         c = str(ti.get("command", ""))
         if re.fullmatch(rf"\s*{re.escape(group_sh)} do {re.escape(issue)} c\d+\s*", c):
             return None
-        if env_file(c) and not EXISTS_ONLY.fullmatch(c):
-            return ENV_WHY
         if any(name in c for name in PROTECTED + (str(g / "cards"),)) and WRITES.search(c):
             return "The card files record the user's own answers; a session never writes them."
-        return shell_refusal(c, how)
+        return shell_refusal(c, how, cwd)
     if tool in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
         path = str(ti.get("file_path") or ti.get("notebook_path") or "")
         if Path(path).name in PROTECTED or str(g / "cards") in str(Path(path).resolve()):
@@ -504,7 +658,7 @@ def main(argv):
         return 0 if ok else 1
     if cmd == "gate":
         payload = json.load(sys.stdin)
-        why = refuse(g, argv[3], argv[4], str(payload.get("tool_name", "")), payload.get("tool_input") or {})
+        why = refuse(g, argv[3], argv[4], str(payload.get("tool_name", "")), payload.get("tool_input") or {}, str(payload.get("cwd") or os.getcwd()))
         if why:
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": why}}))
         return 0
