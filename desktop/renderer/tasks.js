@@ -52,7 +52,7 @@ function toggleTasks(show) {
   S.taskAsk = null;
   $('#tasks-said').textContent = '';
   paintTasksBox();
-  Settings.presetChoices($('#task-presets'));  // which team the new task starts with
+  Settings.presetChoices($('#task-preset'));  // which preset the new task starts with
   $('#task-pick').focus();
   return refreshTasks();
 }
@@ -88,9 +88,21 @@ async function pickTaskFolder() {
 async function startTask(e) {
   e.preventDefault();
   if (!S.newFolder) return tasksSaid({ ok: false, status: 'Choose the folder the task works in first.' });
+  // what the team is meant to use but this computer lacks: said before anything starts, and the user decides
+  const preset = Settings.pickedPreset(), lack = S.startAnyway ? null : await api.call('settings_check', { preset });
+  S.startAnyway = false;
+  const missing = [...(lack?.missing_skills || []).map((s) => `skill ${s}`), ...(lack?.missing_tools || []).map((t) => `tool ${t}`)];
+  if (missing.length) {
+    $('#tasks-said').className = '';
+    return $('#tasks-said').replaceChildren(h('div', { class: 'st-warn', role: 'alert' },
+      h('span', { text: `Not on this computer: ${missing.join(', ')}. The team starts without them.` }),
+      h('div', { class: 'st-actions' },
+        h('button', { type: 'button', 'data-start': 'cancel', text: 'Cancel', onclick: () => $('#tasks-said').replaceChildren() }),
+        h('button', { type: 'button', 'data-start': 'anyway', text: 'Start without them', onclick: (ev) => { S.startAnyway = true; startTask(ev); } }))));
+  }
   $('#tasks-said').className = '';
   $('#tasks-said').textContent = 'Starting the sessions there… this takes a few seconds.';
-  const r = await api.tasks.new(S.newFolder, $('#task-id').value, Settings.pickedPreset());
+  const r = await api.tasks.new(S.newFolder, $('#task-id').value, preset);
   return r.ok ? null : tasksSaid(r);  // started: the window loads again on the new task
 }
 

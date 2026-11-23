@@ -57,8 +57,11 @@ function paintCardRow({ el, it, cardRow: { head, details } }) {
   head.children[0].textContent = mark;
   head.children[2].textContent = c?.title || `card ${it.card}`;
   head.children[3].className = `right st-${state}`;
-  head.children[3].textContent = `card ${it.card} · version ${it.version} · ${state === 'replaced' ? `Replaced by version ${Math.max(...versions.map((x) => x.version))}` : words}`
-    + (c?.answered_at ? ` ${hm(c.answered_at)}` : '') + (c?.auto ? ' · automatic' : '');
+  const ok = state === 'approved' || state === 'used', ref = `card ${it.card} · version ${it.version}`;
+  // an approved card is one line: who approved it and when; which card and version is in its tooltip
+  head.children[3].textContent = ok ? `${c.auto ? 'approved automatically' : 'approved by you'}${c.answered_at ? ` · ${hm(c.answered_at)}` : ''}${state === 'used' ? ' · done' : ''}`
+    : `${ref} · ${state === 'replaced' ? `Replaced by version ${Math.max(...versions.map((x) => x.version))}` : words}` + (c?.answered_at ? ` ${hm(c.answered_at)}` : '');
+  head.title = ok ? `${ref}. Click to see exactly what was approved` : 'Click to see exactly what this card covers';
   keyed(details, c || 'gone', () => (c ? cardBody(c) : h('div', { class: 'ap-why', text: 'This card is no longer in the task\'s folder.' })));
 }
 
@@ -68,10 +71,8 @@ const KIND_WORDS = { implement: 'start of work on a plan', commit: 'commit', pus
 // The three positions, from asking everything to asking almost nothing. One line each: this box must read at a glance.
 const MODE_LEVELS = [
   { id: 'hands', words: 'Hands on', chip: 'HANDS-ON', about: 'Asks you for everything, every time.' },
-  { id: 'moderate', words: 'Moderate', chip: 'MODERATE', about: 'Builds and commits without asking. Asks before sending anything outside.',
-    risk: 'Risk: work you have not read gets built and committed on this machine.' },
-  { id: 'vibe', words: 'Vibe frenzy', chip: 'VIBE FRENZY', about: 'Builds and commits without asking. Sends outside after you approve the first of each kind.',
-    risk: 'Risk: work you have not read gets built. After your first "Approve always", it is also pushed and sent as you. A sent message cannot be undone.' }];
+  { id: 'moderate', words: 'Moderate', chip: 'MODERATE', about: 'Builds and commits without asking. Asks before sending anything outside.', risky: true },
+  { id: 'vibe', words: 'Vibe frenzy', chip: 'VIBE FRENZY', about: 'Builds and commits without asking. Sends outside after you approve the first of each kind.', risky: true }];
 const modeLevel = () => MODE_LEVELS.find((l) => l.id === S.mode.level) || MODE_LEVELS[0];
 
 function paintMode() {
@@ -95,17 +96,17 @@ function toggleMode(show) {
   const box = $('#mode');
   box.hidden = !(show ?? box.hidden);
   if (box.hidden) { msg.focus(); return; }
-  const perms = S.st?.permissions || {}, held = Object.keys(KIND_WORDS).filter((k) => perms[k] === 'ask-each-time' || perms[k] === 'deny');
   let pick = modeLevel();
+  // asked for: the rows are names only, and one line under them says what the picked one does (the slider's words on
+  // Settings > Human intervention)
   const paintBox = () => {
     $('#mode-box').replaceChildren(
       h('h2', { text: 'How much the team does by itself' }),
       h('div', { class: 'mode-levels', role: 'radiogroup', 'aria-label': 'How much the team does by itself' }, MODE_LEVELS.map((l) => h('label', { class: `mode-level${pick === l ? ' on' : ''}` },
-        h('input', { type: 'radio', name: 'mode-level', value: l.id, checked: pick === l, onchange: () => { pick = l; paintBox(); } }), h('span', { class: 'mode-name', text: l.words }), h('span', { class: 'label', text: l.about })))),
-      pick.risk ? h('div', { class: 'risk', text: pick.risk }) : null,
-      h('div', { class: 'label', text: `Lasts until the task is restarted or this window closes.${held.length ? ` Your settings still ask every time for: ${held.map((k) => KIND_WORDS[k]).join(', ')}.` : ''}` }),
+        h('input', { type: 'radio', name: 'mode-level', value: l.id, checked: pick === l, onchange: () => { pick = l; paintBox(); } }), h('span', { class: 'mode-name', text: l.words })))),
+      h('p', { class: 'mode-about', 'aria-live': 'polite', text: pick.about }),
       h('div', { class: 'ap-buttons' },
-        h('button', { class: pick.risk ? 'go' : 'stay', 'data-mode': pick.id, disabled: pick === modeLevel(), text: pick.risk ? `I accept: use ${pick.words}` : `Use ${pick.words}`, onclick: () => setMode(pick.id, true) }),
+        h('button', { class: pick.risky ? 'go' : 'stay', 'data-mode': pick.id, disabled: pick === modeLevel(), text: pick.risky ? `I accept: use ${pick.words}` : `Use ${pick.words}`, onclick: () => setMode(pick.id, true) }),
         h('button', { class: 'stay', 'data-mode': 'stay', text: 'Cancel', onclick: () => toggleMode(false) })));
     $('#mode-box input:checked').focus();
   };

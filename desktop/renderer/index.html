@@ -143,11 +143,11 @@
       <form id="task-form" autocomplete="off">
         <span class="label">New task</span>
         <button type="button" id="task-pick">Choose a folder…</button>
+        <select id="task-preset" aria-label="Preset the new task starts with"></select>
         <span id="task-folder"></span>
         <input id="task-id" spellcheck="false" maxlength="60" placeholder="id (optional)">
         <button type="submit" id="task-start">Start</button>
       </form>
-      <div id="task-presets" role="radiogroup" aria-label="The team the new task starts with"></div>
       <div id="tasks-said" role="status"></div>
       <div id="tasks-list"></div>
       <div class="buttons"><span id="tasks-pages"></span><button type="button" id="tasks-close">Close</button></div>

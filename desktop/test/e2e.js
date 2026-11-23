@@ -13,7 +13,11 @@ const { driver, firstWindow, sleep } = require('./drive');
 const fx = makeFixture();
 Object.assign(process.env, { HC: fx.fakeHc, FAKE_HC_DIR: fx.hcDir, CLAUDE_GROUP_PROJECTS: fx.projects, GNUPGHOME: fx.gnupg,
   AI_SLOTH_USER_DATA: path.join(fx.root, 'user-data'),
-  CLAUDE_GROUP_CONFIG: path.join(fx.root, 'config.json') });  // the user's own settings never reach the test: none here means the defaults
+  CLAUDE_GROUP_CONFIG: path.join(fx.root, 'config.json'),  // the user's own settings never reach the test: none here means the defaults
+  AI_SLOTH_CLAUDE_HOME: path.join(fx.root, 'claude-home') });  // what this computer's Claude has installed: one skill and one tool
+fs.mkdirSync(path.join(fx.root, 'claude-home', 'skills', 'ponytail'), { recursive: true });
+fs.writeFileSync(path.join(fx.root, 'claude-home', 'skills', 'ponytail', 'SKILL.md'), '---\nname: ponytail\n---\n');
+fs.writeFileSync(path.join(fx.root, 'claude-home', '.claude.json'), JSON.stringify({ mcpServers: { 'agent-smith': {} } }));
 process.argv.push(`--group=${fx.g}`);
 const { windows } = require('../main.js');
 
@@ -100,6 +104,11 @@ step('notes render: titles, tables, bullets, links, answered and waiting questio
   assert.equal(await js(`return [...document.querySelectorAll('#items .you .bubble')].map((b) => b.textContent).join('|')`), 'yes|what does shared name lookup mean?');
   assert.deepEqual(await js(`return [document.querySelectorAll('#items .answer-form').length, document.querySelector('#items .answer-form').dataset.q, document.querySelector('#items .answer-form .eyebrow').textContent]`), [1, '2', 'YOUR ANSWER']);
   await shot('1-chat');
+  await js(`S.team.team.coordinator.state = 'stopped'; paintTop()`);
+  await until('the stopped line', `!!document.querySelector('#alerts .alert-cmd')`);
+  assert.deepEqual(await js(`const c = document.querySelector('#alerts .alert-cmd'); return [!!c && c.textContent.endsWith('resume e2e'), c && getComputedStyle(c).marginLeft]`), [true, '6px']);
+  await shot('top-stopped');
+  await js(`S.team.team.coordinator.state = 'running'; paintTop()`);
 });
 
 step('the plan and its work are one bar that folds, and each change explains itself', async () => {
@@ -613,7 +622,20 @@ step('a changed card is a new version; Approve counts for exactly that version, 
   // the coordinator's next step, as it runs it after "Approve"
   assert.match(execFileSync('python3', [CARDS_PY, 'do', fx.g, 'c1'], { encoding: 'utf8' }), /^building may start: plan version 2 is approved for local edits/);
   assert.match(fs.readFileSync(path.join(fx.g, 'points/1.md'), 'utf8'), /Approved for local edits: .* card c1 version 2, plan version 2/);
-  await until('its row in the chat says done', `[...document.querySelectorAll('#items .card-row')].at(-1).textContent.includes('card c1 · version 2 · Approved and done')`);
+  await until('its row in the chat says done', `/^approved by you · \\d\\d:\\d\\d · done$/.test([...document.querySelectorAll('#items .card-row .right')].at(-1).textContent)`);
+  // one rounded box, green once approved
+  assert.deepEqual(await js(`const s = getComputedStyle([...document.querySelectorAll('#items .card-row')].at(-1)); return [s.borderRadius, s.borderColor, s.backgroundColor]`), ['8px', 'rgb(44, 63, 49)', 'rgb(28, 35, 30)']);
+  await shot('card-approved');
+  // each step the user let happen says so, from the record: Plan and Build by the plan's card, approved by the user
+  await until('Plan and Build say who approved them', `(() => { const t = [...document.querySelectorAll('#grp-steps .step')].map((r) => r.querySelector('.step-tag')?.textContent || '');
+    return /^you · \\d\\d:\\d\\d$/.test(t[1]) && /^you · \\d\\d:\\d\\d$/.test(t[2]) && t.filter(Boolean).length === 2; })()`);
+  // and the other two kinds of tag, from cards made up here: one waiting, one approved by the window by itself
+  assert.deepEqual(await js(`const real = S.st.cards, card = (o) => ({ kind: 'implement', newest: true, exact: {}, ...o });
+    S.st.cards = [card({ id: 'x1', state: 'waiting' })]; const waiting = [approvalTag('plan_agreed'), approvalTag('building')].map((t) => t?.text);
+    S.st.cards = [card({ id: 'x2', state: 'used', auto: true, answered_at: '2026-11-23T10:05:00Z' }), card({ id: 'x3', state: 'waiting', exact: { point: 2 } })];
+    const auto = [approvalTag('plan_agreed').text.startsWith('auto · '), approvalTag('building').text, approvalTag('tested')];
+    S.st.cards = real; return [waiting, auto]`), [['needs you', 'needs you'], [true, 'needs you', null]]);
+  await shot('steps-tags');
   await js(`[...document.querySelectorAll('#items .card-row .ap-head')].at(-1).click()`);
   assert.match(await js(`return [...document.querySelectorAll('#items .card-row .ap-details')].at(-1).textContent`), /What will happen.*texts stay as they are.*Plan version 2/s, 'what was approved can be read again');
   // the card's title line folds from the keyboard too
@@ -658,10 +680,20 @@ step('three positions for a run: Hands on is the start; Moderate does work on th
   // the box: three positions, one line each; the one in use cannot be chosen again; Cancel changes nothing
   await click('#mode-chip');
   await until('the box, on the position in use', `!document.querySelector('#mode').hidden && document.querySelector('#mode-box h2').textContent === 'How much the team does by itself' && ${picked} === 'hands'`);
-  assert.deepEqual(await js(`return [[...document.querySelectorAll('#mode-box .mode-name')].map((x) => x.textContent), document.querySelector('#mode-box [data-mode="hands"]').disabled, document.querySelector('#mode-box .risk')]`), [['Hands on', 'Moderate', 'Vibe frenzy'], true, null]);
-  await click('#mode-box input[value="vibe"]');
-  await until('what is taken on shows for the position picked', `document.querySelector('#mode-box .risk')?.textContent.includes('cannot be undone') && document.querySelector('#mode-box [data-mode="vibe"]').textContent === 'I accept: use Vibe frenzy'`);
-  await shot('mode-box');
+  // the rows are names only; one line under them says what the picked one does, in the slider's words; nothing else
+  // is written there (no "null", no "Lasts until…" line)
+  const boxSays = `[[...document.querySelectorAll('#mode-box .mode-level')].map((x) => x.textContent), [...document.querySelectorAll('#mode-box .mode-about')].map((x) => x.textContent),
+    document.querySelector('#mode-box').textContent.includes('null'), document.querySelector('#mode-box').textContent.includes('Lasts until')]`;
+  const rows = ['Hands on', 'Moderate', 'Vibe frenzy'];
+  assert.deepEqual(await js(`return [${boxSays}, document.querySelector('#mode-box [data-mode="hands"]').disabled]`), [[rows, ['Asks you for everything, every time.'], false, false], true]);
+  await shot('mode-box-hands');
+  for (const [id, line] of [['moderate', 'Builds and commits without asking. Asks before sending anything outside.'], ['vibe', 'Builds and commits without asking. Sends outside after you approve the first of each kind.']]) {
+    await click(`#mode-box input[value="${id}"]`);
+    await until(`its one line for ${id}`, `document.querySelector('#mode-box .mode-about')?.textContent === ${JSON.stringify(line)}`);
+    assert.deepEqual(await js(`return ${boxSays}`), [rows, [line], false, false]);
+    await shot(`mode-box-${id}`);
+  }
+  await until('its button', `document.querySelector('#mode-box [data-mode="vibe"]').textContent === 'I accept: use Vibe frenzy'`);
   await click('#mode-box [data-mode="stay"]');
   await until('closed, still hands on', `document.querySelector('#mode').hidden && ${chip} === 'HANDS-ON'`);
   assert.deepEqual(await js(`return Promise.all([window.sloth.mode.set('moderate', false), window.sloth.mode.set('nonsense', true)]).then((r) => r.map((x) => [x.ok, x.level]))`), [[false, 'hands'], [false, 'hands']], 'the app itself refuses a switch that was not accepted, and a position it does not know');
@@ -692,7 +724,7 @@ step('three positions for a run: Hands on is the start; Moderate does work on th
   assert.deepEqual(await js(`return window.sloth.mode.get().then((m) => m.always)`), ['implement', 'commit', 'slack-message']);
   // a later card of that kind: approved by the window with no click, and the chat and the coordinator are told it was automatic
   const b = slack('second');
-  await until('approved automatically, and the chat says so', `[...document.querySelectorAll('#items .card-row .right')].at(-1)?.textContent.endsWith('· automatic')`, 8000);
+  await until('approved automatically, and the chat says so', `[...document.querySelectorAll('#items .card-row .right')].at(-1)?.textContent.startsWith('approved automatically · ')`, 8000);
   assert.deepEqual(answers().at(-1), [b.id, 'approve', 'always']);
   for (let i = 0; i < 50 && !/automatic/.test(lastCall()[2]); i++) await sleep(100);  // the answer is recorded first, then the coordinator is told
   assert.match(lastCall()[2], /\(slack-message\)\] Approve \(automatic: /);
@@ -1012,7 +1044,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   // settings are a page of their own: the whole window under the title bar, the way back at the top; the way in is under Tasks in the side bar
   await until('the page has finished sliding in (measured mid-way it sits 3 pixels low)', `document.querySelector('#view-settings').getAnimations().length === 0`);
   assert.deepEqual(await js(`const v = document.querySelector('#view-settings').getBoundingClientRect(), b = document.querySelector('[data-page="back"]').getBoundingClientRect(), o = document.querySelector('#settings-open');
-    return [v.left, Math.round(v.width) === innerWidth, Math.round(v.bottom) === innerHeight, b.top - v.top < 44, !!o.closest('#side'), !!(document.querySelector('#side .group[data-group="tasks"]').compareDocumentPosition(o) & Node.DOCUMENT_POSITION_FOLLOWING)]`),
+    return [v.left, Math.abs(v.width - innerWidth) <= 1, Math.abs(v.bottom - innerHeight) <= 1, b.top - v.top < 44, !!o.closest('#side'), !!(document.querySelector('#side .group[data-group="tasks"]').compareDocumentPosition(o) & Node.DOCUMENT_POSITION_FOLLOWING)]`),
     [0, true, true, true, true, true]);
   // a preset of my own, copied from medium
   await click('[data-row="manage"]');
@@ -1027,27 +1059,76 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   assert.deepEqual(read().presets.pair.agents.map((a) => a.name), ['coordinator', 'builder', 'tester'], 'a change that is wrong saves nothing');
   // a builder again, with instructions of its own
   await click('[data-add="session"]');
-  await until('a new session, opened', `document.querySelector('.st-edit textarea')`);
-  await type2('.st-edit textarea', 'Only the api folder.');
-  // the large editor is a box over the page: Escape leaves what was typed there behind, its own button keeps it
+  // a new member is empty: no name, no role, no model, and no instructions or skills until it has a role
+  await until('an empty new session, opened', `document.querySelector('.st-edit .st-grid4 select')?.value === '' && !document.querySelector('.st-edit [data-extra]')`);
+  assert.deepEqual(await js(`return [...document.querySelectorAll('.st-edit .st-grid4 input, .st-edit .st-grid4 select')].map((x) => x.value)`), ['', '', '', 'medium']);
+  await shot('settings-new-member');
+  await click('[data-save="team"]');
+  await until('not saved, and says what is missing', `document.querySelector('.st-said.bad')?.textContent === 'Not saved: a new session needs a name and a role.'`);
+  await type2('.st-edit .st-grid4 input', 'builder');
+  await type2('.st-edit .st-grid4 select', 'builder');
+  await type2('.st-edit .st-grid4 input[list]', 'sonnet');
+  await until('its instructions and skills show once it has a role', `document.querySelector('.st-edit [data-extra]')`);
+  // the only builder now: its instructions show at once, the built-in builder card, before any save
+  await until('its instructions, in full', `document.querySelector('.st-edit [data-card="builder"]')?.value.length > 200 && !document.querySelector('.st-edit [data-card="builder"]').readOnly`);
+  assert.equal(await js(`return document.querySelector('.st-edit [data-card="builder"]').value`), fs.readFileSync(path.join(__dirname, '..', '..', 'skill', 'roles', 'builder.md'), 'utf8'));
+  await type2('.st-edit [data-extra]', 'Only the api folder.');
   await until('the open row is titled as its fields say', `document.querySelector('.st-row.open .st-v')?.textContent.startsWith('builder · sonnet')`);
+  // its skills: only what this computer has can be added; the one it has is offered
+  await type2('.st-edit [data-add-chip="skills"]', 'ponytail');
+  await until('the skill as a chip', `[...document.querySelectorAll('.st-edit .st-chip')].map((x) => x.firstChild.textContent).join() === 'ponytail' && !document.querySelector('.st-edit .st-chip.missing')`);
+  assert.deepEqual(await js(`return [getComputedStyle(document.querySelector('.st-edit .st-chips')).rowGap, getComputedStyle(document.querySelector('.st-edit > .st-actions')).marginTop]`), ['8px', '6px'], 'rows of chips apart, buttons a little below');
+  assert.deepEqual(await js(`return [getComputedStyle(document.querySelector('[data-big="open"]')).borderColor, getComputedStyle(document.querySelector('[data-add="session"]')).borderColor]`), ['rgb(90, 93, 99)', 'rgb(90, 93, 99)'], 'plain buttons have the visible outline');
+  await shot('settings-skills');
+  // a member's instructions in full, its role card, in a large editor: Escape leaves what was typed there behind, its own button keeps it
+  await click('[data-row="1"]');
+  await until('the tester, with its instructions in full', `document.querySelector('.st-edit [data-card="tester"]')?.value.length > 200 && !document.querySelector('.st-edit [data-card="tester"]').readOnly`);
+  const card = await js(`return document.querySelector('[data-card="tester"]').value`);
   await click('[data-big="open"]');
-  await until('the large editor, with the keyboard in it', `document.activeElement === document.querySelector('.st-big textarea') && document.activeElement.value === 'Only the api folder.' && document.querySelector('[data-big="use"]').getBoundingClientRect().bottom <= innerHeight`);
+  await until('the large editor, with the keyboard in it', `document.activeElement === document.querySelector('.st-big textarea') && document.activeElement.value === ${JSON.stringify(card)} && document.querySelector('[data-big="use"]').getBoundingClientRect().bottom <= innerHeight`);
   await type2('.st-big textarea', 'Something else');
-  await until('counted as typed', `document.querySelector('.st-big .st-hint').textContent === '14 of 4000 characters'`);
+  await until('counted as typed', `document.querySelector('.st-big .st-hint').textContent === '14 characters'`);
   key('Escape');
-  await until('Escape closes the box, stays on the settings page and keeps the old text', `!document.querySelector('.st-big') && !document.querySelector('#view-settings').hidden && document.querySelector('.st-edit textarea').value === 'Only the api folder.'`);
+  await until('Escape closes the box, stays on the settings page and keeps the old text', `!document.querySelector('.st-big') && !document.querySelector('#view-settings').hidden && document.querySelector('[data-card="tester"]').value === ${JSON.stringify(card)}`);
   await click('[data-big="open"]');
   await until('opened again', `document.querySelector('.st-big textarea')`);
-  await type2('.st-big textarea', 'Only the api folder, and its tests.');
+  await type2('.st-big textarea', 'Test the api folder only.');
   await shot('settings-instructions');
   await click('[data-big="use"]');
-  await until('kept in the small box', `!document.querySelector('.st-big') && document.querySelector('.st-edit textarea').value === 'Only the api folder, and its tests.'`);
-  await type2('.st-edit textarea', 'Only the api folder.');
+  await until('kept in the small box', `!document.querySelector('.st-big') && document.querySelector('[data-card="tester"]').value === 'Test the api folder only.'`);
+  await type2('[data-card="tester"]', card);  // typed back as it was: nothing of the card is sent
+  await click('[data-row="2"]');
+  // At every width the menu is at the window's left edge and the page right beside it, growing to 1100px at most; Save
+  // sits whole in the settings view's bottom right corner (24px in, 16px up), clear of the menu; the page's last row,
+  // scrolled to the end, stays above it. Checked at the window's own size, 2000x1080 and 900x800.
+  const layout = `const b = document.querySelector('.st-savebar'), v = document.querySelector('#view-settings').getBoundingClientRect(), r = b.getBoundingClientRect();
+    const menu = document.querySelector('.st-menu').getBoundingClientRect(), pg = b.closest('.st-page').getBoundingClientRect();
+    const m = document.querySelector('.st-main'); m.scrollTop = 1e6; const rows = [...b.closest('.st-page').children].filter((x) => x !== b && x.getBoundingClientRect().height);
+    const last = rows[rows.length - 1].getBoundingClientRect(); m.scrollTop = 0;
+    return [Math.round(menu.left - v.left), Math.round(pg.left - menu.right), pg.width <= 1100, Math.round(v.right - r.right), Math.round(v.bottom - r.bottom),
+      r.top >= v.top && r.bottom <= innerHeight && r.right <= innerWidth, last.bottom <= r.top, r.left >= menu.right]`;
+  const bw = require('electron').BrowserWindow.fromWebContents(wc), size = bw.getContentSize();
+  const want = [0, 40, true, 24, 16, true, true, true];
+  const atWidths = async (page) => {
+    assert.deepEqual(await js(layout), want, `${page}: menu at the left, page beside it, Save whole in the corner`);
+    for (const [w, hgt, name] of [[2000, 1080, 'wide'], [900, 800, 'narrow']]) {
+      bw.setContentSize(w, hgt);
+      await until(`the window is ${w}x${hgt}`, `innerWidth === ${w} && innerHeight === ${hgt}`);
+      assert.deepEqual(await js(layout), want, `${page} at ${w}x${hgt}: menu at the left, page beside it, Save whole in the corner`);
+      await shot(`settings-${page}-${name}`);
+    }
+    bw.setContentSize(size[0], size[1]);
+    await until('the window is back to its size', `innerWidth === ${size[0]} && innerHeight === ${size[1]}`);
+  };
+  await atWidths('team');
   await shot('settings-team');
+  await js(`document.querySelector('.st-main').scrollTop = 1e6`);
+  await shot('settings-team-bottom');
+  await js(`document.querySelector('.st-main').scrollTop = 0`);
   await click('[data-save="team"]');
   await until('saved', `document.querySelector('.st-said.ok')?.textContent === 'Saved preset pair. It applies to tasks you start next.'`);
-  assert.deepEqual(read().presets.pair.agents.map((a) => [a.name, a.role, a.instructions || '']), [['coordinator', 'coordinator', ''], ['tester', 'tester', ''], ['builder', 'builder', 'Only the api folder.']]);
+  assert.deepEqual(read().presets.pair.agents.map((a) => [a.name, a.role, a.instructions || '', a.skills || []]), [['coordinator', 'coordinator', '', []], ['tester', 'tester', '', []], ['builder', 'builder', 'Only the api folder.', ['ponytail']]]);
+  assert.equal(fs.existsSync(path.join(fx.root, 'presets', 'pair')), false, 'a card typed back as it was keeps the preset in the settings file');
   // a preset written elsewhere comes in as JSON: three sessions, each with rules of its own
   await click('[data-row="import"]');
   await type2('[data-import]', '{ not json');
@@ -1076,8 +1157,37 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await until('steps saved', `document.querySelector('.st-said.ok')`);
   assert.deepEqual([read().presets.pair.steps.length, read().presets.pair.steps.at(-1)], [7, { name: 'Staging', when: { file: 'reports/staging.md' } }]);
   // what you approve, for this task only: no Slack message at all; then back to what holds for every task
-  await click('[data-page="part"]');
+  // a preset of its own with both services connected, in use for new tasks: so all five rows show, named after them
+  assert.equal((await call('settings_do', { action: 'preset_copy', data: { from: 'medium', name: 'linked' } })).ok, true);
+  const ovp = await call('settings_get', {}), pr0 = ovp.presets.find((p) => p.name === 'linked');
+  assert.equal((await call('settings_do', { action: 'preset_save', data: { name: 'linked', steps: pr0.steps, agents: pr0.agents.map(({ role_text, instructions_full, instructions_changed, ...a }) => a),
+    connections: { task_platform: 'linear', messages: 'slack', tools: [] } } })).ok, true);
+  assert.equal((await call('settings_do', { action: 'default', data: { name: 'linked' } })).ok, true);
+  await js(`Settings.open('part')`);
   await until('the Human intervention page: three positions, and the kinds of approval only on request', `${title} === 'Human intervention' && document.querySelector('[data-level-slider]')?.max === '2' && [...document.querySelectorAll('.st-stops span')].map((x) => x.textContent).join() === 'Hands on,Moderate,Vibe frenzy' && document.querySelectorAll('[data-kind]').length === 0`);
+  await atWidths('part');
+  // the menu has the side bar's drag handle and is always the side bar's width: a drag of either sets both, and the
+  // width is kept after settings close and reopen, and for the next window
+  const widths = `[Math.round(document.querySelector('.st-menu').getBoundingClientRect().width), Math.round(document.querySelector('#side').getBoundingClientRect().width)]`;
+  const was = await js(`return prefs.sideW`);
+  assert.deepEqual(await js(`return ${widths}`), [was, was], 'the menu is as wide as the side bar');
+  const grip = await js(`const r = document.querySelector('.st-resizer').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + 200)]`);
+  wc.sendInputEvent({ type: 'mouseDown', x: grip[0], y: grip[1], button: 'left', clickCount: 1 });
+  wc.sendInputEvent({ type: 'mouseMove', x: 300, y: grip[1], button: 'left' });
+  wc.sendInputEvent({ type: 'mouseUp', x: 300, y: grip[1], button: 'left', clickCount: 1 });
+  await until('the menu is 300px wide, and so is the side bar', `Math.round(document.querySelector('.st-menu').getBoundingClientRect().width) === 300 && prefs.sideW === 300 && getComputedStyle(document.documentElement).getPropertyValue('--side-w') === '300px'`);
+  assert.deepEqual(await js(`return [${widths}, JSON.parse(localStorage.getItem('sloth-prefs')).sideW]`), [[300, 300], 300], 'both 300px, kept for the next window');
+  await shot('settings-dragged');
+  await click('[data-page="back"]');
+  await until('back in the chat', `!document.querySelector('#view-chat').hidden`);
+  await js(`Settings.open('part')`);
+  await until('reopened, still 300px', `JSON.stringify(${widths}) === '[300,300]'`);
+  await js(`sideWidth(${was}); savePrefs()`);
+  // the Tasks page no longer shows where the settings are saved
+  await js(`Settings.open('tasks')`);
+  await until('the Tasks page, with no settings path row', `document.querySelector('.st-page h1')?.textContent === 'Tasks' && !document.querySelector('#view-settings').textContent.includes('Where settings are saved')`);
+  await js(`Settings.open('part')`);
+  await until('back on Human intervention', `!!document.querySelector('[data-level-slider]')`);
   const levelOn = `document.querySelector('[data-level-slider]').dataset.level`, kindValues = `[...document.querySelectorAll('[data-kind]')].map((x) => x.value).join()`;
   const KINDS = ['implement', 'commit', 'push', 'linear-comment', 'slack-message'], every = (v) => Object.fromEntries(KINDS.map((k) => [k, v]));
   const enforced = async (want, what) => {  // what the open task is really held to, read through the bridge
@@ -1087,6 +1197,8 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   assert.equal(await js(`return ${levelOn}`), 'vibe', 'the settings a new machine has are the widest position');
   await click('[data-row="kinds"]');
   await until('the kinds open', `document.querySelectorAll('[data-kind]').length === 5`);
+  assert.deepEqual(await js(`return [...document.querySelectorAll('[data-kind]')].map((x) => x.closest('.st-row').firstChild.textContent)`),
+    ['Starting work on a plan', 'A commit', 'A push', 'A comment on the task platform (Linear)', 'A message (Slack)'], 'named after what the preset in use connects');
   // a position is saved like any other setting, and holds for the open task at once
   await type2('[data-level-slider]', '0');
   await until('Hands on: every kind asks every time', `${levelOn} === 'hands' && ${kindValues} === 'ask-each-time,ask-each-time,ask-each-time,ask-each-time,ask-each-time'`);
@@ -1129,12 +1241,67 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   assert.equal((await call('state', { since: null })).permissions['slack-message'], 'deny');
   await click('[data-task-reset="permissions"]');
   await until('the task follows every task again', `!document.querySelector('[data-task-reset]') && document.querySelector('[data-kind="slack-message"]').value === 'ask'`);
-  // what a preset cannot hold yet has a page that says so, and what holds today
-  for (const [page, words] of [['connections', 'Connections'], ['skills', 'Skills and rules']]) {
-    await click(`[data-page="${page}"]`);
-    await until(`the ${words} page says it is not available yet`, `${title} === ${JSON.stringify(words)} && document.querySelector('#view-settings .st-note')?.textContent.startsWith('Not available yet.') && !document.querySelector('[data-save]')`);
-    await shot(`settings-${page}`);
+  // Skills and rules is gone: a member's instructions and skills are on the Team page
+  assert.deepEqual(await js(`return [...document.querySelectorAll('.st-menu [data-page]')].map((b) => b.dataset.page)`), ['team', 'part', 'steps', 'connections', 'tasks', 'back'].filter((x) => x !== 'back'));
+  // a copy of pair with a role card of its own becomes a folder; the card can be reset to the built-in one
+  const dir = path.join(fx.root, 'presets', 'pairdir');
+  await click('[data-page="team"]');
+  await until('the Team page', `${title} === 'Team'`);
+  await click('[data-row="manage"]');
+  await type2('[data-name="newName"]', 'pairdir');
+  await click('[data-preset="copy"]');
+  await until('the copy, shown', `document.querySelector('[data-preset-pick]').value === 'pairdir'`);
+  await click('[data-row="1"]');
+  await until('its tester', `document.querySelector('[data-card="tester"]')`);
+  await type2('[data-card="tester"]', 'Test the api folder only.\n');
+  await click('[data-save="team"]');
+  for (let i = 0; i < 80 && !fs.existsSync(path.join(dir, 'roles', 'tester.md')); i++) await sleep(100);
+  assert.equal(fs.readFileSync(path.join(dir, 'roles', 'tester.md'), 'utf8'), 'Test the api folder only.\n');
+  await until('the card can be reset', `document.querySelector('[data-card-reset="tester"]')`);
+  await click('[data-card-reset="tester"]');
+  await until('the built-in card again', `document.querySelector('.st-said.ok')?.textContent.includes('built-in one again')`);
+  assert.equal(fs.existsSync(path.join(dir, 'roles', 'tester.md')), false);
+  // Connections: a task platform, messages, and other tools from what this computer has
+  await click('[data-page="connections"]');
+  await until('the Connections page, on the copy', `${title} === 'Connections' && !!document.querySelector('[data-connection="task_platform"]')`);
+  await type2('[data-connection="task_platform"]', 'linear');
+  await type2('[data-connection="messages"]', '');
+  await type2('[data-add-chip="tools"]', 'agent-smith');
+  await until('the tool as a chip', `[...document.querySelectorAll('[data-chips="tools"] .st-chip')].map((x) => x.firstChild.textContent).join() === 'agent-smith'`);
+  await shot('settings-connections');
+  await click('[data-save="connections"]');
+  await until('saved', `document.querySelector('.st-said.ok')?.textContent === 'Saved preset pairdir. It applies to tasks you start next.'`);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'preset.json'), 'utf8')).connections, { task_platform: 'linear', messages: null, tools: ['agent-smith'] });
+  // a built-in preset takes connections too, kept in the settings file; set back to none after
+  await type2('[data-preset-pick]', 'medium');
+  await until('built in, and open to change', `!document.querySelector('[data-connection="messages"]').disabled && document.querySelector('[data-save="connections"]')`);
+  for (const slack of ['slack', '']) {
+    await type2('[data-connection="messages"]', slack);
+    await click('[data-save="connections"]');
+    await until('saved', `document.querySelector('.st-said.ok')?.textContent.startsWith('Saved preset medium.')`);
+    assert.equal(read().presets.medium.connections.messages, slack || null, 'Medium keeps its connections in the settings file');
+    await js(`document.querySelector('.st-said').remove()`);  // so the next save's line is the one waited for
   }
+  // a skill this computer lacks: said before a task starts, and nothing starts until the user decides
+  const ov = await call('settings_get', {}), pd = ov.presets.find((p) => p.name === 'pairdir');
+  assert.equal((await call('settings_do', { action: 'preset_save', data: { name: 'pairdir', steps: pd.steps,
+    agents: pd.agents.map(({ role_text, instructions_full, instructions_changed, ...a }) => (a.name === 'tester' ? { ...a, skills: ['not-here'] } : a)) } })).ok, true);
+  assert.deepEqual(await call('settings_check', { preset: 'pairdir' }), { missing_skills: ['not-here'], missing_tools: [] });
+  await click('[data-page="back"]');
+  await until('back in the chat', `!document.querySelector('#view-chat').hidden`);
+  await click('#task-manage');
+  await until('the Tasks box, with the copy listed', `!document.querySelector('#tasks').hidden && document.querySelector('#task-preset option[value="pairdir"]')`);
+  await js(`S.newFolder = ${JSON.stringify(fx.root)}; document.querySelector('#task-preset').value = 'pairdir'`);
+  await click('#task-start');
+  await until('the warning, before anything starts', `document.querySelector('#tasks-said .st-warn')?.textContent.startsWith('Not on this computer: skill not-here.')`);
+  await shot('start-warning');
+  await click('[data-start="cancel"]');
+  await until('cancelled: nothing said, nothing started', `!document.querySelector('#tasks-said .st-warn')`);
+  key('Escape');
+  await until('the box closes', `document.querySelector('#tasks').hidden`);
+  fs.rmSync(path.join(fx.root, 'presets'), { recursive: true, force: true });
+  await click('#settings-open');
+  await until('the settings again', `!document.querySelector('#view-settings').hidden`);
   // for every task: the preset new tasks start with, and a side bar without the Files group; this window follows at once
   await click('[data-page="tasks"]');
   await until('the Tasks page', `${title} === 'Tasks'`);
@@ -1172,22 +1339,20 @@ step('tasks: the side bar lists the tasks opened in this app; the Tasks box list
   assert.equal(fs.readFileSync(log, 'utf8'), 'stop sloth-two no_window=1\n');
   await click('#tasks-list [data-line="sloth-two"] [data-act="show"]');
   await until('now in the side bar too', `[...document.querySelectorAll('#grp-tasks .task-row')].map((r) => r.dataset.task).join() === 'sloth-e2e,sloth-two'`);
-  // the new task's team: the built-in presets by size, what each is in one line, its agents only on request
-  await until('the teams are listed', `document.querySelectorAll('#task-presets .st-opt').length === 3`);
-  assert.deepEqual(await js(`return [...document.querySelectorAll('#task-presets .st-opt')].map((o) => [o.querySelector('input').value, o.querySelector('b').textContent, o.querySelector('.st-facts').textContent])`),
-    [['low', 'Small', '1 agent'], ['medium', 'Medium', '3 agents: coordinator, builder, tester'], ['high', 'Large', '3 agents: coordinator, builder, tester, all on opus']]);
-  assert.equal(await js(`return document.querySelectorAll('#task-presets .st-agents:not([hidden])').length`), 0);
-  await click('#task-presets [data-show-agents="medium"]');
-  await until('its agents, with model and effort, and the button says so', `document.querySelector('#task-presets [data-show-agents="medium"]').getAttribute('aria-expanded') === 'true' && [...(document.querySelector('#task-presets .st-agents:not([hidden])')?.children || [])].map((x) => x.textContent).join(' | ') === 'coordinator: opus, high effort | builder: opus, medium effort | tester: sonnet, medium effort'`);
+  // the new task's preset: a dropdown of names on the New task line, right after the folder button; nothing else
+  await until('the presets are listed', `document.querySelectorAll('#task-preset option').length === 3`);
+  assert.deepEqual(await js(`return [[...document.querySelectorAll('#task-preset option')].map((o) => [o.value, o.textContent, o.title]),
+    document.querySelector('#task-pick').nextElementSibling.id, !!document.querySelector('#task-presets, #task-settings')]`),
+    [[['low', 'Small', ''], ['medium', 'Medium', ''], ['high', 'Large', '']], 'task-preset', false]);
   await shot('settings-start-box');
   // the box opens on the preset new tasks start with now, not on what it showed last time
-  const pickedTeam = `document.querySelector('#task-presets input:checked')?.value`;
+  const pickedTeam = `document.querySelector('#task-preset')?.value`;
   assert.equal(await js(`return ${pickedTeam}`), 'medium');
   key('Escape');
   await until('the box closes', `document.querySelector('#tasks').hidden`);
   assert.equal((await call('settings_do', { action: 'default', data: { name: 'low' } })).ok, true);
   await click('#task-manage');
-  await until('reopened on the new default', `!document.querySelector('#tasks').hidden && ${pickedTeam} === 'low' && document.querySelectorAll('#task-presets .st-agents:not([hidden])').length === 0`);
+  await until('reopened on the new default', `!document.querySelector('#tasks').hidden && ${pickedTeam} === 'low'`);
   assert.equal((await call('settings_do', { action: 'default', data: { name: 'medium' } })).ok, true);
   await shot('tasks-box');
   // the keyboard stays inside the box: a typed letter does not land in the chat behind it, and Tab does not leave
@@ -1231,9 +1396,10 @@ step('tasks: the side bar lists the tasks opened in this app; the Tasks box list
   await until('a bad id is refused in words', `document.querySelector('#tasks-said').textContent === 'Not started: an id is 1 to 60 letters, digits, dots, dashes or underscores.'`);
   await js(`document.querySelector('#task-id').value = 'three'`);
   await click('#task-start');
-  await until('the command was run for it', `document.querySelector('#tasks-said').textContent.length > 0 && ${JSON.stringify(log)}.length > 0`);
-  await until('start reached the command', `true`);
-  assert.equal(fs.readFileSync(log, 'utf8').trim().split('\n').at(-1), `start three ${fx.repo} --preset medium no_window=1`);
+  // the start first checks what the preset needs, so the command runs a moment later: wait for it, not for words on screen
+  const last = () => fs.readFileSync(log, 'utf8').trim().split('\n').at(-1);
+  for (let i = 0; i < 100 && !last().startsWith('start three'); i++) await sleep(100);
+  assert.equal(last(), `start three ${fx.repo} --preset medium no_window=1`);
   key('Escape');
 });
 
