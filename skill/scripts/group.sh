@@ -84,11 +84,17 @@ ensure_conversation() {
   jq --arg s "$(uuidgen)" '.sessions.conversation=$s | .cwd.conversation=.cwd.builder' "$G/group.json" >"$G/group.json.tmp" \
     && mv "$G/group.json.tmp" "$G/group.json"
 }
+# What the task's preset adds (settings.py parts): its connections (a task platform, messages, MCP tools), extra tool
+# rules and hooks, its own role cards, files appended to a card, prompt sections. A built-in preset adds none of it.
+need_parts() { [ -n "${PJ:-}" ] || PJ="$(python3 "$SETTINGS" parts "$G")" || die "the preset of ${issue:-this task} cannot be used (said above); nothing was started"; }
+has() { need_parts; jq -e "$1" <<<"$PJ" >/dev/null; }  # has <jq test on the parts>
+LINEAR='.connections.task_platform == "linear"' SLACK='.connections.messages == "slack"' SMITH='.connections.tools | index("agent-smith")'
 # The application file: recorded at start; groups started before plug-ins fall back to the default application.
 # The Linear team: recorded at start from the task id (pla-123 → PLA); older groups derive it from the issue name.
 team_of() {
-  local t; t="$(jq -r '.team // empty' "$G/group.json" 2>/dev/null || true)"
-  [ -n "$t" ] || { [[ $issue =~ ^([a-z]+)-[0-9]+$ ]] && t="${BASH_REMATCH[1]^^}"; }
+  local t re; t="$(jq -r '.team // empty' "$G/group.json" 2>/dev/null || true)"
+  need_parts; re="$(jq -r .issue_pattern <<<"$PJ")"
+  [ -n "$t" ] || { [[ $issue =~ $re ]] && t="${BASH_REMATCH[1]^^}"; }
   echo "$t"
 }
 # linear_issue <KEY>: the issue's {url, title} as Linear has them. When it cannot say, returns 1 with the reason on stderr.
@@ -111,7 +117,7 @@ app_conf() {
 # Every session gets the same start line; only the role card, first message and safety flags differ.
 launch() {  # launch <role> <message when the session has history>; a session without history gets the first message
   local role="$1" msg="$2" sid cwd args=() v
-  sid="$(cfg "sessions.$role")"; cwd="$(cfg "cwd.$role")"
+  sid="$(cfg "sessions.$role")"; cwd="$(cfg "cwd.$role")"; need_parts  # a preset that cannot be used starts nothing
   if [ "$role" = conversation ]; then  # the user's terminal runs the talk app: no AI between the user and the coordinator
     "$HC" run --bg --no-parent --name "$issue-conversation" --label "group=$issue" --label "role=conversation" --cwd "$cwd" \
       env SHARED_SPACE_ROOT="$ROOT" HC="$HC" "$0" talk "$issue" >/dev/null
@@ -149,9 +155,11 @@ launch() {  # launch <role> <message when the session has history>; a session wi
   # default mode: everything allowed below runs without a question; anything else asks the user in that session's
   # tab, where they can allow it once or always (the user's choice, 13 Nov; dontAsk refused instead of asking).
   # Deny rules still refuse outright. The secrets guard and posting hooks still run on top.
-  if sloth; then  # ai_sloth: the task's notepad as tools of the session's own (read, write, edit an entry)
+  # ai_sloth: the task's notepad as tools of the session's own (read, write, edit an entry); and the preset's own servers
+  if sloth || has '.mcp.mcpServers // {} | length > 0'; then
     jq -n --arg s "$SKILL/scripts/notepad_mcp.py" --arg g "$SKILL/scripts/group.sh" --arg i "$issue" --arg r "$role" --arg root "$ROOT" \
-      '{mcpServers: {notepad: {command: "python3", args: [$s, $g, $i, $r], env: {SHARED_SPACE_ROOT: $root}}}}' >"$G/prompts/mcp-$role.json"
+      --argjson own "$(jq -c '.mcp.mcpServers // {}' <<<"$PJ")" --argjson pad "$(sloth && echo true || echo false)" \
+      '{mcpServers: ($own + (if $pad then {notepad: {command: "python3", args: [$s, $g, $i, $r], env: {SHARED_SPACE_ROOT: $root}}} else {} end))}' >"$G/prompts/mcp-$role.json"
     args+=(--mcp-config "$G/prompts/mcp-$role.json")  # an option must follow: --mcp-config takes every word up to the next one
   fi
   args+=(--permission-mode default --settings "$(permissions "$role")")
@@ -175,26 +183,28 @@ launch() {  # launch <role> <message when the session has history>; a session wi
 # shortcut: the shell (Bash) can still write files, so these rules bind the file tools only; a write guard on shell
 # commands is the upgrade if a role ever writes outside its folders.
 permissions() {  # permissions <role> → settings JSON
-  local role="$1" k b t ed=() extra=() deny=()
+  local role="$1" k b t ed=() extra=() deny=() x lin="" sl="" smith=""
   k="$(kind "$role")"  # what it may do follows its role card, whatever it is called
   b="$(jq -r '.cwd.builder // .cwd.coordinator' "$G/group.json")"; t="$(jq -r '.cwd.tester // .cwd.builder // .cwd.coordinator' "$G/group.json")"
-  local common=(Bash Read Glob Grep WebFetch WebSearch Skill Agent TodoWrite ToolSearch ListAgents SendMessage
-    mcp__agent-smith
-    mcp__serena__initial_instructions mcp__serena__activate_project mcp__serena__get_current_config
+  # The connections the task's preset switches on: their tools are allowed, and their writes are under the guards.
+  ! has "$LINEAR" || lin=1; ! has "$SLACK" || sl=1; ! has "$SMITH" || smith=1
+  local common=(Bash Read Glob Grep WebFetch WebSearch Skill Agent TodoWrite ToolSearch ListAgents SendMessage)
+  while IFS= read -r x; do common+=("mcp__$x"); done < <(jq -r '.connections.tools[]' <<<"$PJ")
+  common+=(mcp__serena__initial_instructions mcp__serena__activate_project mcp__serena__get_current_config
     mcp__serena__find_symbol mcp__serena__find_declaration mcp__serena__find_implementations
     mcp__serena__find_referencing_symbols mcp__serena__get_symbols_overview mcp__serena__get_diagnostics_for_file
-    mcp__serena__list_memories mcp__serena__read_memory
-    mcp__claude_ai_Linear__get_issue mcp__claude_ai_Linear__list_comments mcp__claude_ai_Linear__list_issues
-    mcp__claude_ai_Linear__get_attachment mcp__claude_ai_Linear__extract_images mcp__claude_ai_Linear__get_document
-    mcp__claude_ai_Slack__slack_search_users mcp__claude_ai_Slack__slack_read_thread
+    mcp__serena__list_memories mcp__serena__read_memory)
+  [ -z "$lin" ] || common+=(mcp__claude_ai_Linear__get_issue mcp__claude_ai_Linear__list_comments mcp__claude_ai_Linear__list_issues
+    mcp__claude_ai_Linear__get_attachment mcp__claude_ai_Linear__extract_images mcp__claude_ai_Linear__get_document)
+  [ -z "$sl" ] || common+=(mcp__claude_ai_Slack__slack_search_users mcp__claude_ai_Slack__slack_read_thread
     mcp__claude_ai_Slack__slack_read_channel mcp__claude_ai_Slack__slack_search_public_and_private)
   local send=("herdr-core send" "hc send" "$HOME/.local/bin/herdr-core send" "$HOME/.local/bin/hc send") s r
   case "$k" in
     coordinator)
       ed=("$G/points/**" "$G/reports/**" "$G/decisions.md" "$G/notes/**" "$G/members/**" "$G/group.json" "$G/board.html" "$G/scratch.html" "$G/plan.html" "$G/done.html")
       [ "$(jq -r '.card // empty' "$G/group.json")" != solo ] || ed+=("$b/**")  # solo builds too, in its one folder
-      extra=(Artifact ArtifactData ArtifactComments
-        mcp__claude_ai_Slack__slack_send_message mcp__claude_ai_Slack__slack_send_message_draft
+      extra=(Artifact ArtifactData ArtifactComments)
+      [ -z "$sl" ] || extra+=(mcp__claude_ai_Slack__slack_send_message mcp__claude_ai_Slack__slack_send_message_draft
         mcp__claude_ai_Slack__slack_get_file_upload_url mcp__claude_ai_Slack__slack_complete_file_upload) ;;
     builder)
       ed=("$b/**" "$G/points/*-plan.md" "$G/reports/**" "$G/notes/**" "$G/members/**"); extra=(mcp__serena) ;;
@@ -230,7 +240,7 @@ permissions() {  # permissions <role> → settings JSON
   deny+=("Bash(claude-group env-add*)" "Bash(claude-group env-rm*)" "Bash(token-vault*)")
   # Linear changes: only a group whose task id names a team, and only on that team's issues (linear-scope.sh).
   local team; team="$(team_of)"
-  [ "$k" = coordinator ] && [ -n "$team" ] && extra+=(mcp__claude_ai_Linear__save_comment
+  [ "$k" = coordinator ] && [ -n "$lin" ] && [ -n "$team" ] && extra+=(mcp__claude_ai_Linear__save_comment
     mcp__claude_ai_Linear__save_issue mcp__claude_ai_Linear__prepare_file_upload)
   # Server commands are routine (approvals.md): pre-allow the servers commands and the application's own START, STOP
   # and STATUS commands (up to their first placeholder), so starting a server never stops at a permission prompt.
@@ -240,8 +250,11 @@ permissions() {  # permissions <role> → settings JSON
   done < <(app_load "$(app_conf)" >/dev/null 2>&1 && printf '%s\n' "${START%%$'\n'*}" "${STOP%%$'\n'*}" "${STATUS%%$'\n'*}")
   local p edits=()
   for p in "${ed[@]}"; do edits+=("Edit(/$p)"); done  # "//" marks an absolute path in a permission rule
-  local allow=("${common[@]}" "${extra[@]}" "${edits[@]}")
-  local hook="$SKILL/scripts/linear-scope.sh${team:+ $team}"  # no team: the hook refuses every Linear change
+  # The preset's own rules come last: settings.py refused any allow rule that would loosen a deny rule above.
+  local own=(); while IFS= read -r x; do own+=("$x"); done < <(jq -r '.allow[]' <<<"$PJ")
+  while IFS= read -r x; do deny+=("$x"); done < <(jq -r '.deny[]' <<<"$PJ")
+  local allow=("${common[@]}" "${extra[@]}" "${edits[@]}" ${own[@]+"${own[@]}"})
+  local hook=""; [ -z "$lin" ] || hook="$SKILL/scripts/linear-scope.sh${team:+ $team}"  # no team: the hook refuses every Linear change
   # Builder and tester: each finished reply is forwarded to the coordinator (never to the user), so no result is lost.
   local fwd=""; case "$k" in builder|tester) fwd="$SKILL/scripts/forward-reply.sh $issue $role" ;; esac
   # ai_sloth tasks: the approval guard reads every shell command, file write, Linear and Slack tool call and Agent
@@ -249,35 +262,69 @@ permissions() {  # permissions <role> → settings JSON
   # are under it all the same: an allow rule spares a question, never the card. A post that fails gives its approval
   # back (cards.py release).
   local gate="" release=""; ! sloth || { gate="python3 $CARDS gate $G $issue $SKILL/scripts/group.sh"; release="python3 $CARDS release $G"; }
-  jq -nc --argjson n "${#allow[@]}" --arg g "$G" --arg h "$hook" --arg f "$fwd" --arg gate "$gate" --arg release "$release" '$ARGS.positional as $a | {permissions: {allow: $a[:$n], deny: $a[$n:], additionalDirectories: [$g]},
-    hooks: ({PreToolUse: ([{matcher: "mcp__claude_ai_Linear__(save|create|delete|update|merge|submit|resolve|share|unshare)_.*",
-      hooks: [{type: "command", command: $h}]}] + (if $gate == "" then [] else [{matcher: "Bash|Read|Grep|Edit|Write|MultiEdit|NotebookEdit|mcp__claude_ai_(Linear|Slack)__.*|mcp__agent-smith__ask_agent_smith",
-      hooks: [{type: "command", command: $gate}]}] end))} + (if $gate == "" then {} else {PostToolUseFailure: [{matcher: "mcp__claude_ai_Linear__save_comment|mcp__claude_ai_Slack__slack_send_message",
-      hooks: [{type: "command", command: $release}]}]} end) + (if $f == "" then {} else {Stop: [{hooks: [{type: "command", command: $f}]}]} end))}' \
+  # What the gate reads: the shell and file tools always; the posting tools of each connection that is on.
+  local seen="Bash|Read|Grep|Edit|Write|MultiEdit|NotebookEdit" posted=""
+  if [ -n "$lin" ] && [ -n "$sl" ]; then seen+="|mcp__claude_ai_(Linear|Slack)__.*"; elif [ -n "$lin" ]; then seen+="|mcp__claude_ai_Linear__.*"; elif [ -n "$sl" ]; then seen+="|mcp__claude_ai_Slack__.*"; fi
+  [ -z "$smith" ] || seen+="|mcp__agent-smith__ask_agent_smith"
+  [ -z "$lin" ] || posted="mcp__claude_ai_Linear__save_comment"
+  [ -z "$sl" ] || posted+="${posted:+|}mcp__claude_ai_Slack__slack_send_message"
+  [ -n "$posted" ] || release=""
+  jq -nc --argjson n "${#allow[@]}" --arg g "$G" --arg h "$hook" --arg f "$fwd" --arg gate "$gate" --arg release "$release" --arg seen "$seen" --arg posted "$posted" \
+    --argjson own "$(jq -c '.hooks' <<<"$PJ")" '$ARGS.positional as $a | {permissions: {allow: $a[:$n], deny: $a[$n:], additionalDirectories: [$g]},
+    hooks: (({PreToolUse: ((if $h == "" then [] else [{matcher: "mcp__claude_ai_Linear__(save|create|delete|update|merge|submit|resolve|share|unshare)_.*",
+      hooks: [{type: "command", command: $h}]}] end) + (if $gate == "" then [] else [{matcher: $seen,
+      hooks: [{type: "command", command: $gate}]}] end))} + (if $release == "" then {} else {PostToolUseFailure: [{matcher: $posted,
+      hooks: [{type: "command", command: $release}]}]} end) + (if $f == "" then {} else {Stop: [{hooks: [{type: "command", command: $f}]}]} end))
+      | reduce ($own | to_entries[]) as $e (.; .[$e.key] = ((.[$e.key] // []) + $e.value)))}' \
     --args "${allow[@]}" "${deny[@]}"
 }
 
 # The role card, plus the contracts that role carries (see SKILL.md); rebuilt on every launch so edits apply on restart.
 build_prompt() {  # build_prompt <role>  → prints the file path
-  local role="$1" out="$G/prompts/$1.md" k="${CLAUDE_GROUP_KICKOFF:-$HOME/.claude/skills/kickoff/SKILL.md}" sec card
+  local role="$1" out="$G/prompts/$1.md" k sec card inc
   card="$(kind "$role")"
   [ "$role" != coordinator ] || card="$(jq -r '.card // "coordinator"' "$G/group.json")"  # solo: planner and builder in one
-  mkdir -p "$G/prompts"; cat "$SKILL/roles/$card.md" >"$out"
-  case "$card" in
-    coordinator|solo)
-      for sec in '## 2\.' '## 3\.' '## 4\.' '## 6\.' '## Clarity rules'; do
-        grep -q "^$sec" "$k" || die "kickoff section '$sec' not found in $k"
+  need_parts
+  # The preset's own card for this role replaces the built-in one in full; so does its approvals.md.
+  mkdir -p "$G/prompts"; cat "$(jq -r --arg c "$card" --arg d "$SKILL/roles/$card.md" '.roles[$c] // $d' <<<"$PJ")" >"$out"
+  # Files the preset appends to this card: chosen sections of one (headings matched from the line start), or all of it
+  # without its front matter. A section that is missing stops the start: the card says it is there.
+  while IFS= read -r inc; do
+    k="$(jq -r .file <<<"$inc")"
+    if jq -e '.sections | length > 0' <<<"$inc" >/dev/null; then
+      while IFS= read -r sec; do
+        grep -q "^$sec" "$k" || die "$(jq -r .name <<<"$inc") section '$sec' not found in $k"
         printf '\n' >>"$out"; awk -v h="^$sec" '$0 ~ h {on=1; print; next} /^## / {on=0} on' "$k" >>"$out"
-      done ;;
-  esac
-  case "$card" in
-    builder|solo)
-      printf '\n' >>"$out"; awk 'NR==1 && /^---$/ {fm=1; next} fm && /^---$/ {fm=0; next} !fm' \
-        "${CLAUDE_GROUP_CODING_DISCIPLINE:-$HOME/.claude/skills/coding-discipline/SKILL.md}" >>"$out" ;;
-  esac
-  printf '\n' >>"$out"; cat "$SKILL/roles/approvals.md" >>"$out"  # one definition of what needs a yes, for every role
+      done < <(jq -r '.sections[]' <<<"$inc")
+    else
+      printf '\n' >>"$out"; awk 'NR==1 && /^---$/ {fm=1; next} fm && /^---$/ {fm=0; next} !fm' "$k" >>"$out"
+    fi
+  done < <(jq -c --arg c "$card" '.includes[$c] // [] | .[]' <<<"$PJ")
+  printf '\n' >>"$out"; cat "$(jq -r --arg d "$SKILL/roles/approvals.md" '.roles.approvals // $d' <<<"$PJ")" >>"$out"  # one definition of what needs a yes, for every role
   # A group started by ai_sloth: its secrets are saved by the user in the ai_sloth window, encrypted in the group folder.
   if [ "$(jq -r '.front // empty' "$G/group.json")" = ai_sloth ]; then
+    # The parts that name a connection appear only when the task's preset has it (settings.py parts).
+    local lin="" sl="" l_link="" l_board="" acts="commit or push" l_post="" l_guard="" l_smith="" l_rows="" l_names="" nl=$'\n'
+    ! has "$LINEAR" || lin=1; ! has "$SLACK" || sl=1
+    if [ -n "$lin" ]; then
+      l_link="$nl- Coordinator: when the user names the Linear issue this task is for (a key such as PLA-2154), run$nl  \`$SKILL/scripts/group.sh linear-link $issue <issue key>\` once. The window then shows that issue's title and link.$nl  It only reads Linear, and what this group may change in Linear stays as it was."
+      l_board="$nl- When the task is for a Linear issue and the board is published, put up one approval card of kind linear-comment$nl  with exactly this text: \"Work on this issue is in progress. You can track progress here: <the board's link>\".$nl  Once per task. \`group.sh board-comment\` is not used in this task."
+      l_rows="$nl| linear-comment | \"issue\" (its key), \"issue_title\", \"body\" (the comment, word for word), \"account\": \"your own Linear account\" |"
+    fi
+    [ -z "$sl" ] || l_rows+="$nl| slack-message | \"channel\" (its id), \"channel_name\" (or the person), \"text\" (word for word), \"account\": \"your own Slack account\", optional \"thread_ts\" |"
+    if [ -n "$lin$sl" ]; then
+      local posts="a Linear comment or a Slack message" nouns="Linear comment or Slack message" systems="Linear or Slack"
+      if [ -z "$sl" ]; then posts="a Linear comment" nouns="Linear comment" systems=Linear acts="commit, push or post a Linear comment"
+        l_names="${nl}The card shows the issue's title as Linear has it (yours is replaced; a key Linear does not know is refused).$nl"
+      elif [ -z "$lin" ]; then posts="a Slack message" nouns="Slack message" systems=Slack acts="commit, push or send a Slack message"
+        l_names="${nl}A Slack channel's name cannot be looked up from here, so the card shows it as not checked, beside the channel's id.$nl"
+      else acts="commit, push, post a Linear comment or send a Slack message"
+        l_names="${nl}The card shows the issue's title as Linear has it (yours is replaced; a key Linear does not know is refused). A${nl}Slack channel's name cannot be looked up from here, so the card shows it as not checked, beside the channel's id.$nl"
+      fi
+      l_post=" For $posts, then$nl    post it with the tool, with exactly the card's text. A post that fails gives the approval back: post it again."
+      l_guard="$nl- The guard also refuses any $nouns that no approved card matches word for word. If the$nl  staged files or the text change after the card, it needs a new version.$nl- Every other $systems tool that writes is refused, for there is no card for it: changing an issue (its$nl  status, its description, the strip at its top), a reply in a thread, a file upload, a draft, a scheduled message,$nl  a reaction. Where your role card asks for one of these, say in a note what should change; the user does it."
+    fi
+    ! has "$SMITH" || l_smith="$nl- A request to Agent Smith passes the guard only when every sentence asks it to find, read or explain. Open each$nl  with a question word or a reading verb (find, read, explain, check, list, show, compare), state what you know$nl  plainly (\"The run failed at 10:02.\"), and put pasted text (an error, a log line) in quotes or a code fence. An$nl  order to post, change or start something is refused, whatever its wording."
     { printf '\n## Secrets and ai_sloth (every role)\n\n'
       cat <<SECRETS
 - The user saves tokens, passwords and API keys for this task in the ai_sloth window (Secrets, in its side bar). They
@@ -307,10 +354,7 @@ build_prompt() {  # build_prompt <role>  → prints the file path
   the report changes; do not add a second one), then send a short note that names the entry. A report file that a
   note names is put on the notepad by the note command itself. The notepad also keeps what is worth coming back to:
   a decision and its reason, a command that works, a finding. It is not a way to tell the user something happened:
-  that is still a note. The user writes and pins there too: read it when they point to it.
-- Coordinator: when the user names the Linear issue this task is for (a key such as PLA-2154), run
-  \`$SKILL/scripts/group.sh linear-link $issue <issue key>\` once. The window then shows that issue's title and link.
-  It only reads Linear, and what this group may change in Linear stays as it was.
+  that is still a note. The user writes and pins there too: read it when they point to it.${l_link}
 - One web page only: the progress board (your role card calls it the issue board or the Tracker). Publish it as
   your role card says and save its link in group.json as "board". Change it only when a step of the task changes
   (plan agreed, built, tested, reviewed, done) or the list of points changes, never for a single note: every change
@@ -318,10 +362,7 @@ build_prompt() {  # build_prompt <role>  → prints the file path
 - No Plan page, no Things done page and no Scratchpad. The ai_sloth window shows the plan, every note and every
   report, and an answer too long for a note goes on the notepad or into a report file, with a short note that names
   it. Skip every step of your role card that makes or fills those three pages; the tool for page comments is switched
-  off; \`group.sh plan-shown\` and the Things done check of \`group.sh checked\` ask nothing of you.
-- When the task is for a Linear issue and the board is published, put up one approval card of kind linear-comment
-  with exactly this text: "Work on this issue is in progress. You can track progress here: <the board's link>".
-  Once per task. \`group.sh board-comment\` is not used in this task.
+  off; \`group.sh plan-shown\` and the Things done check of \`group.sh checked\` ask nothing of you.${l_board}
 - A picture with a note (\`--with <file.json>\`, drawn under the note's text) when words are hard to follow: how
   something moves or fails, numbers that compare or change, or the user asks for a diagram or to be walked through
   something. Answer those with a note picture, never a web page. The note's text still says the result. One question
@@ -352,33 +393,23 @@ for a yes is refused; \`group.sh go\` and approve notes do not exist here.
 - To start building: \`group.sh plan\` publishes the plan and puts its approval card on the user's screen by itself.
   The card shows the plan's table as it is (what changes, why, what else it changes), so a plan lists only work still
   to do, in the user's words: never a row that is already done, and never which session or which code does it.
-- To commit, push, post a Linear comment or send a Slack message (coordinator only): write the card as JSON to a file
+- To ${acts} (coordinator only): write the card as JSON to a file
   in the group folder and run \`$SKILL/scripts/group.sh card $issue <file>\` (add re:N when it answers the user's
   message N; \`--replaces c<n>\` for a changed card). One exact action per card; a push always has its own card.
 - The user's answer arrives as "[from the user, card c<n> version <v> (<kind>)] Approve", "... Change: <their
   words>" or "... Reject: <their words>".
   - Approve: run \`$SKILL/scripts/group.sh do $issue c<n>\`, typed exactly so, as a command of its own. It makes the
-    commit or the push itself, or records that building may start. For a Linear comment or a Slack message, then
-    post it with the tool, with exactly the card's text. A post that fails gives the approval back: post it again.
+    commit or the push itself, or records that building may start.${l_post}
   - Change: issue the changed card with \`--replaces c<n>\`. Reject: do not do it; carry on with what needs no yes.
 - A guard refuses, from the shell, every git command that can create a commit, move a branch or change a remote
   (commit, push, merge, pull, rebase, revert, cherry-pick, a reset to another commit, deleting or forcing a branch),
   and every GitHub command (\`gh\`) that does more than read. Reading, \`git fetch\`, staging, stashing and changing
   branch run as usual. A commit and a push run only through \`group.sh do\`; the others have no card, so say what is
-  needed in a note and the user does it.
-- The guard also refuses any Linear comment or Slack message that no approved card matches word for word. If the
-  staged files or the text change after the card, it needs a new version.
-- Every other Linear or Slack tool that writes is refused, for there is no card for it: changing an issue (its
-  status, its description, the strip at its top), a reply in a thread, a file upload, a draft, a scheduled message,
-  a reaction. Where your role card asks for one of these, say in a note what should change; the user does it.
+  needed in a note and the user does it.${l_guard}
 - The user's answers and settings are theirs alone: the card files, the plan's approvals, the settings file and this
   task's own record are never written by a session, and ai_sloth's own scripts are never run or changed by one.
   Use the \`group.sh\` commands this prompt names, run as written here; with \`ai_sloth\`, only ls, status, logs and
-  secrets.
-- A request to Agent Smith passes the guard only when every sentence asks it to find, read or explain. Open each
-  with a question word or a reading verb (find, read, explain, check, list, show, compare), state what you know
-  plainly ("The run failed at 10:02."), and put pasted text (an error, a log line) in quotes or a code fence. An
-  order to post, change or start something is refused, whatever its wording.
+  secrets.${l_smith}
 - A question from the user such as "commit it?" is answered with the card (or a note saying why not), never by
   doing it.
 - Words the user may not know: a name the team coined, an internal label, an abbreviation. Give each its meaning for
@@ -396,13 +427,8 @@ for a yes is refused; \`group.sh go\` and approve notes do not exist here.
 | kind | exact |
 |---|---|
 | commit | "repo" (folder), "branch", "tree" (\`git write-tree\` of the staged files), "files": [{"path", "add", "del"}] (\`git diff --cached --numstat\`), "message" (the whole commit message) |
-| push | "repo", "remote", "commit" (full id), "branch" (the branch on the remote) |
-| linear-comment | "issue" (its key), "issue_title", "body" (the comment, word for word), "account": "your own Linear account" |
-| slack-message | "channel" (its id), "channel_name" (or the person), "text" (word for word), "account": "your own Slack account", optional "thread_ts" |
-
-The card shows the issue's title as Linear has it (yours is replaced; a key Linear does not know is refused). A
-Slack channel's name cannot be looked up from here, so the card shows it as not checked, beside the channel's id.
-
+| push | "repo", "remote", "commit" (full id), "branch" (the branch on the remote) |${l_rows}
+${l_names}
 The ai_sloth commands, for reference:
 SECRETS
       printf '\n```\n'; "${AI_SLOTH_BIN:-$HOME/.local/bin/ai_sloth}" help 2>/dev/null || true; printf '```\n'; } >>"$out"
@@ -422,6 +448,7 @@ TOKENS
     printf '\n```\n'; "${CLAUDE_GROUP_BIN:-$HOME/.local/bin/claude-group}" help 2>/dev/null || true; printf '```\n'; } >>"$out"
   fi
   team_section "$role" >>"$out"
+  local f; while IFS= read -r f; do printf '\n' >>"$out"; cat "$f" >>"$out"; done < <(jq -r '.sections[]' <<<"$PJ")  # the preset's own sections
   # The application's own notes (ports, servers, tools, code maps): the only project-specific part of a prompt.
   local notes; notes="$(app_load "$(app_conf)" 2>/dev/null && echo "$NOTES")" || true
   [ -f "$notes" ] && { printf '\n## Application notes (%s)\n\n' "$(basename "${notes%.md}")"; cat "$notes"; } >>"$out"
@@ -595,6 +622,7 @@ case "$cmd" in
 
   board-comment)  # fixed text, posted by this script (not a session); once per issue, recorded in group.json
     ! sloth || die "board-comment: in an ai_sloth task the Linear comment with the board link needs the user's Approve on a card (kind linear-comment)"
+    has "$LINEAR" || { echo "board-comment: the task's preset has no Linear connection; nothing to post"; exit 0; }
     # tr: the key file may carry quotes or a newline around the key
     key="$(tr -cd 'A-Za-z0-9_' <<<"${LINEAR_API_KEY:-$(cat "$HOME/.config/linear/api-key" 2>/dev/null || true)}")"
     team="$(team_of)"; [ -n "$team" ] || die "$issue names no Linear team; no board comment"
@@ -679,10 +707,17 @@ case "$cmd" in
     esac
     grep -q '^## Skills used' "$f" || die "$(basename "$f") needs a '## Skills used' section (it may sit under the Appendix)"
     skills="$(awk '/^## Skills used/{on=1;next} /^## /{on=0} on' "$f")"
-    case "$(basename "$f")" in  # the user's rule: ponytail for coding, thermo-nuclear review for reviewing
-      *-build.md) grep -q 'ponytail:ponytail' <<<"$skills" || die "build report: Skills used must list ponytail:ponytail (all coding goes through it)"
-                  grep -q '^## Differs from plan' "$f" || die "build report needs '## Differs from plan': what the build changed from the acknowledged plan and why, or 'None'" ;;
-      *-test.md|full-run.md)  grep -qE 'thermos|thermo-nuclear' <<<"$skills" || die "full run: Skills used must list the thermo-nuclear review (pstack:thermos)" ;;
+    # The skills a report must name are the task's preset's (report_rules), found from the group folder it sits in.
+    d="$(cd "$(dirname "$f")" && pwd)"; while [ "$d" != / ] && [ ! -f "$d/group.json" ]; do d="$(dirname "$d")"; done
+    if [ -f "$d/group.json" ]; then
+      G="$d"; need_parts
+      while IFS=$'\t' read -r glob pat say; do
+        [[ $(basename "$f") == $glob ]] || continue
+        grep -qE "$pat" <<<"$skills" || die "$say"
+      done < <(jq -r '.report_rules[] | .reports[] as $g | [$g, .pattern, .say] | @tsv' <<<"$PJ")
+    fi
+    case "$(basename "$f")" in
+      *-build.md) grep -q '^## Differs from plan' "$f" || die "build report needs '## Differs from plan': what the build changed from the acknowledged plan and why, or 'None'" ;;
     esac
     [ ! -f "$READABLE" ] || python3 "$READABLE" lint "$f" "For the human" >&2 || die "fix the 'For the human' section"
     echo ok ;;
@@ -1016,7 +1051,7 @@ $(awk '/^\| *What changes/{on=1} on && /^\|/{print} on && !/^\|/{on=0}' <<<"$tex
       || die "card: $spec is not JSON"
     p=(); ASK_OK=1 readable "$text" 120
     named=()
-    if [ "${#p[@]}" -eq 0 ] && [ "$(jq -r '.kind // empty' "$spec")" = linear-comment ]; then
+    if [ "${#p[@]}" -eq 0 ] && [ "$(jq -r '.kind // empty' "$spec")" = linear-comment ] && has "$LINEAR"; then
       # The title the user reads on the card is the one Linear has for that key, never the one the session wrote.
       k="$(jq -r '.exact.issue // empty | tostring | ascii_upcase' "$spec")"
       if li="$(linear_issue "$k" 2>&1)"; then named=(--title "$(jq -r .title <<<"$li")")
@@ -1053,7 +1088,7 @@ $(awk '/^\| *What changes/{on=1} on && /^\|/{print} on && !/^\|/{on=0}' <<<"$tex
     [ -z "$k" ] || save --arg k "${k^^}" '.linear_key=$k'
     id="${issue#sloth-}"; [[ $id =~ ^[a-z]+-[0-9]+$ ]] || id=""
     k="$(jq -r --arg id "${id^^}" '.linear_key // $id' "$G/group.json")"
-    [ -n "$k" ] && [ -z "${CLAUDE_GROUP_NO_LINEAR:-}" ] || exit 0
+    [ -n "$k" ] && [ -z "${CLAUDE_GROUP_NO_LINEAR:-}" ] && has "$LINEAR" || exit 0
     jq -e --arg k "/$k/" '((.linear // "") | contains($k)) and (.task_title // "") != ""' "$G/group.json" >/dev/null && exit 0  # both known
     failed() { echo "$(now) $k: $1" >>"$G/linear-link.log"; die "linear-link: $k: $1"; }
     out="$(linear_issue "$k" 2>&1)" || failed "$out"

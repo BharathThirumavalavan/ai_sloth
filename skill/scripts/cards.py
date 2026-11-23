@@ -222,6 +222,14 @@ def mark_used(g, card, call=None):
 
 def new(g, spec, replaces=None, title=None):
     """Issue a card. title: the Linear issue's title as Linear has it, when it could be looked up."""
+    # A post goes only where the task's preset connects it: no Linear connection, no Linear card (settings.py parts).
+    need = {"linear-comment": ("task_platform", "linear", "Linear"), "slack-message": ("messages", "slack", "Slack")}.get(spec.get("kind")) if isinstance(spec, dict) else None
+    try:
+        off = need and SET.parts(g)["connections"][need[0]] != need[1]
+    except SET.Wrong as e:
+        return {"problems": [f"This task's preset cannot be used: {e}"]}
+    if off:
+        return {"problems": [f"This task's preset has no {need[2]} connection, so a {spec['kind']} card cannot be asked for here: tell the user in a note."]}
     bad = problems(spec) or facts(spec, g)
     if bad:
         return {"problems": bad}
@@ -636,7 +644,7 @@ def kept(path, g):
     p, inside = Path(path).resolve(), lambda folder: folder.resolve() in (p, *p.parents)
     if ANSWERS.search(str(path)) or inside(g / "cards") or p in {(g / n).resolve() for n in PROTECTED}:
         return ANSWERS_WHY
-    if p in (SET.CONFIG.resolve(), (g / f"{SET.task_id(g.name)}.json").resolve()):
+    if p in (SET.CONFIG.resolve(), (g / f"{SET.task_id(g.name)}.json").resolve()) or inside(SET.presets_dir()):
         return ("The settings file and the task's own record hold the user's choices, this task's permissions among them; a session never writes them. "
                 "Tell the user in a note: they change settings in the window.")
     return ENGINE_WHY if any(inside(d) for d in engine()) else None
