@@ -19,7 +19,9 @@ ai_sloth has one version, written as `major.minor.patch`, with a stage after it 
 
 ## Where it is kept
 
-One place: `"version"` in `desktop/package.json`. `ai_sloth version` prints it, and the AppImage file is named after it.
+One place: `"version"` in `desktop/package.json`. `ai_sloth version` prints it.
+
+No AppImage is built yet: nothing in this repository builds one. This is a known limit of 1.0.0-beta.1; ai_sloth is installed with the steps in the README.
 
 ## Making a version
 
@@ -33,7 +35,7 @@ One place: `"version"` in `desktop/package.json`. `ai_sloth version` prints it, 
 
 | From | To | What must be true |
 |---|---|---|
-| alpha | beta | The AppImage starts on a machine that never had ai_sloth, a real task runs end to end there, and the checks in `CHANGELOG.md`'s "Known limits" that block others are gone or written down |
+| alpha | beta | ai_sloth installs and starts on a machine that never had it (with the README's steps until an AppImage is built), a real task runs end to end there, and the checks in `CHANGELOG.md`'s "Known limits" that block others are gone or written down |
 | beta | release | A week of use with no new fault, and every fault found in beta fixed or listed |
 
 ## Commit messages
