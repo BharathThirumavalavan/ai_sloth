@@ -273,6 +273,9 @@ build_prompt() {  # build_prompt <role>  → prints the file path
   like, in any folder and in git. A guard refuses reading, searching, printing, copying or editing one. You may check
   that such a file is there (\`ls\`, \`test -e\`), nothing more; a file that only lists the names (.env.example) is
   open. A value you need is one the user saves in the window's Secrets screen: ask for it by name in a note.
+  The guard goes by what a command could open, so it also refuses a wildcard that reaches such a file (\`cat *\`) and
+  a search of a folder that holds one. Search a sub-folder, or say which files: a file pattern on the Grep tool
+  (\`*.ts\`), \`grep -r --include='*.ts'\`, \`rg -g '*.ts'\`.
 - This group has one shared working folder: builder and tester work in the same files, and there is no separate
   tester copy (\`group.sh snapshot\` copies nothing). It is managed with ai_sloth, not claude-group.
 - The task has a notepad the user sees in the window and every session can use. You have three tools for it:
