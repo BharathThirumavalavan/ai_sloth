@@ -610,7 +610,7 @@ def git(cwd, *args, ok=(0,)):
 
 def repositories(folder):
     """The git repositories of a session's folder: the folder itself when it is one (ai-plier), else the repositories
-    one level down (a claude-group task folder holds several, such as agent-builder and zuper-sense-frontend)."""
+    one level down (a claude-group task folder holds several, such as a backend and a frontend)."""
     if not folder or not Path(folder).is_dir():
         return []
     if (Path(folder) / ".git").exists():

@@ -90,7 +90,7 @@ need_parts() { [ -n "${PJ:-}" ] || PJ="$(python3 "$SETTINGS" parts "$G")" || die
 has() { need_parts; jq -e "$1" <<<"$PJ" >/dev/null; }  # has <jq test on the parts>
 LINEAR='.connections.task_platform == "linear"' SLACK='.connections.messages == "slack"' SMITH='.connections.tools | index("agent-smith")'
 # The application file: recorded at start; groups started before plug-ins fall back to the default application.
-# The Linear team: recorded at start from the task id (pla-123 → PLA); older groups derive it from the issue name.
+# The Linear team: recorded at start from the task id (abc-123 → ABC, the preset's issue_pattern); older groups derive it from the issue name.
 team_of() {
   local t re; t="$(jq -r '.team // empty' "$G/group.json" 2>/dev/null || true)"
   need_parts; re="$(jq -r .issue_pattern <<<"$PJ")"
@@ -475,6 +475,10 @@ team_section() {
     [ "$(jq -r '[.roles[] as $n | (.agents[$n].role // $n)] | map(select(. == "builder")) | length' "$G/group.json")" -le 1 ] \
       || printf -- '- Several builders share one working folder. The coordinator gives each its own files in the brief ("## May touch"); a builder never edits a file given to another.\n'
   fi
+  # The skills the user named for this session, in one line: only those its prompt does not name already (a preset
+  # whose own role card names its skills gets no such line).
+  local sk="" s; while IFS= read -r s; do grep -qiF -- "$s" "$G/prompts/$me.md" 2>/dev/null || sk+="${sk:+, }$s"; done < <(jq -r --arg r "$me" '.agents[$r].skills // [] | .[]' "$G/group.json")
+  [ -z "$sk" ] || printf '\n## Skills for you in this task\n\nUse these skills when they fit: %s.\n' "$sk"
   extra="$(jq -r --arg r "$me" '.agents[$r].instructions // empty' "$G/group.json")"
   [ -z "$extra" ] || printf '\n## Extra instructions for you in this task (the user wrote these in their settings)\n\n%s\n' "$extra"
 }
@@ -1163,7 +1167,7 @@ $(awk '/^\| *What changes/{on=1} on && /^\|/{print} on && !/^\|/{on=0}' <<<"$tex
     fi
     mkdir -p "$G"/{points,reports,notes,members}
     [ -f "$G/decisions.md" ] || printf '# Decisions for %s (coordinator writes, everyone reads)\n\n' "$issue" >"$G/decisions.md"
-    # An id that is an issue key (pla-2154) names its Linear team: a comment there still needs an approved card.
+    # An id that is an issue key (abc-123) names its Linear team: a comment there still needs an approved card.
     tm=""; [[ ${issue#sloth-} =~ ^([a-z]+)-[0-9]+$ ]] && tm="${BASH_REMATCH[1]^^}"
     # Every session works in the one folder and has its own Claude session id. cwd.builder and cwd.tester are kept
     # for the readers that know those two names, whatever the sessions are called.
@@ -1171,7 +1175,7 @@ $(awk '/^\| *What changes/{on=1} on && /^\|/{print} on && !/^\|/{on=0}' <<<"$tex
     [ -f "$G/group.json" ] || jq -n --arg d "$d" --arg at "$(now)" --arg ac "$G/no-application" --arg tm "$tm" --argjson lp "$lp" \
       '($lp.agents | map(.name)) as $names
        | {created: $at, front: "ai_sloth", preset: $lp.preset, roles: $names,
-          agents: ($lp.agents | map({key: .name, value: {role, model, effort, instructions}}) | from_entries),
+          agents: ($lp.agents | map({key: .name, value: {role, model, effort, instructions, skills}}) | from_entries),
           app_conf: $ac, team: (if $tm == "" then null else $tm end), topic: null, board: null,
           cwd: ((["conversation", "builder", "tester"] + $names) | map({key: ., value: $d}) | from_entries),
           sessions: ((["conversation"] + $names) | to_entries | map({key: .value, value: $ARGS.positional[.key]}) | from_entries)}

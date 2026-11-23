@@ -720,6 +720,9 @@ step('three positions for a run: Hands on is the start; Moderate does work on th
 });
 
 step('the notepad: you write on it, pin a note from the chat, a session adds to it, and an entry can be removed', async () => {
+  // the cards that post are done: the settings the fixture made for them go, so the steps below start from the defaults
+  fs.rmSync(path.join(fx.root, 'presets'), { recursive: true, force: true });
+  fs.rmSync(process.env.CLAUDE_GROUP_CONFIG, { force: true });
   assert.match(await text('.group[data-group="pad"]'), /Notepad\s*\+\s*$/);
   await click('#pad-add');
   await until('the notepad\'s own page, with a place to write', `!document.querySelector('#view-pad').hidden && !document.querySelector('#pad-box').hidden && document.activeElement.id === 'pad-new-text'`);
@@ -1007,6 +1010,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   assert.deepEqual(await js(`return [document.querySelector('#composer').hidden, [...document.querySelectorAll('#view-settings .st-list')[0].querySelectorAll('.st-row b')].map((b) => b.textContent)]`),
     [true, ['coordinator', 'builder', 'tester']], 'no message box on a settings page; the preset\'s sessions are listed');
   // settings are a page of their own: the whole window under the title bar, the way back at the top; the way in is under Tasks in the side bar
+  await until('the page has finished sliding in (measured mid-way it sits 3 pixels low)', `document.querySelector('#view-settings').getAnimations().length === 0`);
   assert.deepEqual(await js(`const v = document.querySelector('#view-settings').getBoundingClientRect(), b = document.querySelector('[data-page="back"]').getBoundingClientRect(), o = document.querySelector('#settings-open');
     return [v.left, Math.round(v.width) === innerWidth, Math.round(v.bottom) === innerHeight, b.top - v.top < 44, !!o.closest('#side'), !!(document.querySelector('#side .group[data-group="tasks"]').compareDocumentPosition(o) & Node.DOCUMENT_POSITION_FOLLOWING)]`),
     [0, true, true, true, true, true]);
@@ -1044,20 +1048,20 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await click('[data-save="team"]');
   await until('saved', `document.querySelector('.st-said.ok')?.textContent === 'Saved preset pair. It applies to tasks you start next.'`);
   assert.deepEqual(read().presets.pair.agents.map((a) => [a.name, a.role, a.instructions || '']), [['coordinator', 'coordinator', ''], ['tester', 'tester', ''], ['builder', 'builder', 'Only the api folder.']]);
-  // a preset written elsewhere comes in as JSON: here the Zuper example that ships with the app
+  // a preset written elsewhere comes in as JSON: three sessions, each with rules of its own
   await click('[data-row="import"]');
   await type2('[data-import]', '{ not json');
   await click('[data-preset="import"]');
   await until('text that is not JSON imports nothing and says so', `document.querySelector('.st-said.bad')?.textContent.startsWith('Not imported: the text is not valid JSON')`);
-  await type2('[data-import]', fs.readFileSync(path.join(__dirname, '..', '..', 'docs', 'presets', 'zuper.json'), 'utf8'));
+  await type2('[data-import]', JSON.stringify({ name: 'shared', about: 'A team from elsewhere.', agents: [['coordinator', 'opus'], ['builder', 'opus'], ['tester', 'sonnet']].map(([n, m]) => ({ name: n, role: n, model: m, effort: 'medium', instructions: `Team rules for the ${n}.` })) }, null, 2));
   await click('[data-preset="import"]');
-  await until('imported, and now the preset shown', `document.querySelector('[data-preset-pick]').value === 'zuper' && document.querySelector('.st-said.ok')?.textContent === 'Imported preset zuper. It applies to tasks you start next.'`);
-  assert.deepEqual(read().presets.zuper.agents.map((a) => [a.name, a.model, a.instructions.startsWith(`Zuper rules for the ${a.name}.`)]), [['coordinator', 'opus', true], ['builder', 'opus', true], ['tester', 'sonnet', true]]);
+  await until('imported, and now the preset shown', `document.querySelector('[data-preset-pick]').value === 'shared' && document.querySelector('.st-said.ok')?.textContent === 'Imported preset shared. It applies to tasks you start next.'`);
+  assert.deepEqual(read().presets.shared.agents.map((a) => [a.name, a.model, a.instructions.startsWith(`Team rules for the ${a.name}.`)]), [['coordinator', 'opus', true], ['builder', 'opus', true], ['tester', 'sonnet', true]]);
   await shot('settings-import');
   await click('[data-row="import"]');
-  await type2('[data-import]', JSON.stringify({ name: 'zuper', agents: [{ role: 'coordinator' }, { role: 'builder' }] }));
+  await type2('[data-import]', JSON.stringify({ name: 'shared', agents: [{ role: 'coordinator' }, { role: 'builder' }] }));
   await click('[data-preset="import"]');
-  await until('a name that is taken imports nothing', `document.querySelector('.st-said.bad')?.textContent.includes('there is already a preset named zuper')`);
+  await until('a name that is taken imports nothing', `document.querySelector('.st-said.bad')?.textContent.includes('there is already a preset named shared')`);
   await type2('[data-preset-pick]', 'pair');
   await until('back on my own preset', `document.querySelector('[data-preset-pick]').value === 'pair' && [...document.querySelectorAll('#view-settings .st-list')[0].querySelectorAll('.st-row b')].length === 3`);
   // the steps of that preset: one more, reached when a file of the task appears
