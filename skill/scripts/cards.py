@@ -617,8 +617,8 @@ ANSWERS_WHY = "The card files record the user's own answers; a session never wri
 ENGINE_WHY = ("ai_sloth's own files and helpers are not run or changed from a session: they speak for the user (an answer to a card, a setting, "
               "a line typed as the user). Use the commands your prompt names, run as they are written there: group.sh note, plan, card, cards, do, pad, "
               "servers; ai_sloth ls, status, logs, secrets.")
-READS = set("ls test [ [[ stat cat head tail less more grep egrep fgrep rg jq wc diff cmp sort uniq cut file du tree realpath readlink basename dirname "
-            "sha256sum md5sum nl column echo printf".split())  # open the files they name for reading only; any other command is taken as one that may write
+READS = set("ls test [ [[ stat cat head tail grep egrep fgrep rg jq wc diff cmp cut file du realpath readlink basename dirname sha256sum md5sum nl "
+            "column echo printf".split())  # can only read the files they name (sort -o, uniq and a pager can write one); any other command may write
 MOVES = {"rm", "mv", "rmdir", "ln", "chmod", "chown"}  # shortcut: the commands that take a whole folder away; a new one of that kind is not known here
 SLOTH_READS = {"help", "-h", "--help", "version", "--version", "-v", "ls", "status", "logs", "secrets"}
 
