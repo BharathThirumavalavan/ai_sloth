@@ -24,7 +24,7 @@
 #   group.sh cards   <issue>                                         ai_sloth tasks: every card and where it stands
 #   group.sh do      <issue> c<n>                                    ai_sloth tasks: run an approved card's action once (commit, push, start building)
 #   group.sh linear-link <issue> [<issue key>]                       ai_sloth tasks: save the Linear issue's link and title for the window (changes nothing in Linear). The key is the task id when that is one, else the key given here (remembered)
-#   group.sh pad     <issue> [<role> "<title>" "<text>" | <role> pin <note number|last>]   ai_sloth tasks: read the task's notepad, write on it, or pin a note to it
+#   group.sh pad     <issue> [<role> [write] "<title>" "<text>" | <role> edit <id> "<title>" "<text>" | <role> pin <note number|last>]   ai_sloth tasks: read the task's notepad, write on it, change an entry of your own, or pin a note to it
 #   group.sh status  <issue>  |  group.sh stop <issue>
 # The application (group.json app_conf, set by claude-group) is settings only; app.sh does the work from them.
 set -euo pipefail
@@ -293,8 +293,8 @@ build_prompt() {  # build_prompt <role>  → prints the file path
 - This group has one shared working folder: builder and tester work in the same files, and there is no separate
   tester copy (\`group.sh snapshot\` copies nothing). It is managed with ai_sloth, not claude-group.
 - The task has a notepad the user sees in the window and every session can use. You have three tools for it:
-  mcp__notepad__read, mcp__notepad__write (a title and the text, as markdown) and mcp__notepad__edit (an entry's id
-  and its whole new text). The same from the shell: \`$SKILL/scripts/group.sh pad $issue\` reads it,
+  mcp__notepad__read, mcp__notepad__write (a title and the text, as markdown) and mcp__notepad__edit (the id of an
+  entry of your own and its whole new text). You change only entries you wrote; only the user removes one. The same from the shell: \`$SKILL/scripts/group.sh pad $issue\` reads it,
   \`... pad $issue <your role> "<title>" "<text>"\` writes, \`... pad $issue <your role> edit <id> "<title or
   empty>" "<text>"\` changes an entry, \`... pad $issue <your role> pin last\` keeps a note you sent.
 - Every report goes on the notepad, so the user can read it in the window: a build report, a test report, a review,
@@ -873,8 +873,9 @@ case "$cmd" in
     echo ok
     if sloth && [ -n "$rep" ] && [ -s "$rep" ]; then  # a report the note names goes on the notepad too, where the user reads it
       rt="$(basename "$rep")"
-      rid="$(jq -rs --arg t "$rt" '(map(select(.removed) | .id)) as $gone | map(select(.title == $t and (.removed | not) and (.id as $i | $gone | index($i) | not))) | .[0].id // empty' "$G/notepad.jsonl" 2>/dev/null || true)"
-      if [ -n "$rid" ]; then "$0" pad "$issue" "$from" edit "$rid" "" "$(cat "$rep")" >/dev/null || true
+      rid="$(jq -rs --arg t "$rt" '(map(select(.removed) | .id)) as $gone | map(select(.title == $t and (.removed | not) and (.id as $i | $gone | index($i) | not))) | .[0] | [.id, .by] | @tsv' "$G/notepad.jsonl" 2>/dev/null || true)"
+      # changed under the name of whoever put it there: the report on the notepad stays one entry, whoever names it
+      if [ -n "${rid%%$'\t'*}" ]; then "$0" pad "$issue" "${rid#*$'\t'}" edit "${rid%%$'\t'*}" "" "$(cat "$rep")" >/dev/null || true
       else "$0" pad "$issue" "$from" "$rt" "$(cat "$rep")" >/dev/null || true; fi
     fi
     adv="$G/notes/advice-$from.txt"
@@ -1090,16 +1091,19 @@ $(awk '/^\| *What changes/{on=1} on && /^\|/{print} on && !/^\|/{on=0}' <<<"$tex
       id="${3:-}"; title="${4:-}"; text="${5:-}"
       old="$(entry "$id")"
       [ -n "$old" ] || die "pad: there is no entry \"$id\" on the notepad (group.sh pad $issue lists every entry with its id)"
+      [ "$from" = you ] || [ "$(jq -r .by <<<"$old")" = "$from" ] || die "pad: entry $id was written by $(jq -r .by <<<"$old"); a session changes only its own entries. Write a new one instead."
       [ -n "${text// }" ] || die 'pad: give the whole new text: group.sh pad <issue> <role> edit <id> "<title, or empty to keep it>" "<text>"'
       [ -n "${title// }" ] || title="$(jq -r .title <<<"$old")"
       jq -nc --arg id "$id" --arg at "$(now)" --arg by "$from" --arg t "${title:0:120}" --arg x "$text" '{id: $id, at: $at, edited: $at, edited_by: $by, title: $t, text: $x}' >>"$f"
       echo "changed $id on the notepad"; exit 0
     elif [ "${2:-}" = remove ]; then  # a row that says the entry is gone; its id is never given again
       id="${3:-}"
+      [ "$from" = you ] || die "pad: only the user removes an entry, in the window"
       [ -n "$(entry "$id")" ] || die "pad: there is no entry \"$id\" on the notepad (group.sh pad $issue lists every entry with its id)"
       jq -nc --arg id "$id" --arg at "$(now)" '{id: $id, at: $at, removed: true}' >>"$f"
       echo "removed $id from the notepad"; exit 0
     else  # the window adds where an entry came from and the files kept with it, each as JSON; files alone need no text
+      [ "${2:-}" != write ] || shift  # "write" names the action, so a title that reads like one (pin, edit, remove) stays a title
       title="${2:-}"; text="${3:-}"; src="${4:-null}"; files="${5:-null}"
       [ -n "${title// }" ] && { [ -n "${text// }" ] || [ "$files" != null ]; } || die 'pad: give a title and the text: group.sh pad <issue> <role> "<title>" "<text>"'
     fi

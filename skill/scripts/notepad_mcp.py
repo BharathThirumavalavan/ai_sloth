@@ -20,7 +20,7 @@ TOOLS = [
          "title": {**TEXT, "description": "A short name for the entry, 120 characters at most"},
          "text": {**TEXT, "description": "The entry itself, as markdown"}}}},
     {"name": "edit",
-     "description": "Replace the text of a notepad entry (its id comes from read, or from what write answered). The entry keeps its place; the user sees the new text.",
+     "description": "Replace the text of a notepad entry you wrote (its id comes from read, or from what write answered). The entry keeps its place; the user sees the new text.",
      "inputSchema": {"type": "object", "required": ["id", "text"], "properties": {
          "id": {**TEXT, "description": "The entry's id, for example n3"},
          "title": {**TEXT, "description": "A new title; leave out to keep the old one"},
@@ -37,7 +37,7 @@ def call(group, issue, role, name, a):
     if name == "read":
         return pad(group, issue)
     if name == "write":
-        return pad(group, issue, role, str(a.get("title", "")), str(a.get("text", "")))
+        return pad(group, issue, role, "write", str(a.get("title", "")), str(a.get("text", "")))  # "write": a title is never read as an action
     if name == "edit":
         return pad(group, issue, role, "edit", str(a.get("id", "")), str(a.get("title", "")), str(a.get("text", "")))
     return False, f"There is no notepad tool called {name}."
