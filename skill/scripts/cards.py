@@ -645,8 +645,10 @@ def kept_refusal(cmd, name, rest, cwd, g):
     raw = cmd["w"][len(cmd["w"]) - len(rest) - 1] if name else ""
     run = (shutil.which(raw) if "/" not in raw else str((stands_for(raw, cwd) or [""])[0])) or ""
     if run and kept(run, g) == ENGINE_WHY:  # one of ai_sloth's own commands: a session runs those that are its own to run
-        if name == "group.sh":
-            return ENGINE_WHY if rest[:1] == ["talk"] else None  # the talk app types as the user
+        if name == "group.sh":  # the talk app types as the user, and "you" on the notepad is the user
+            return ENGINE_WHY if rest[:1] == ["talk"] else (
+                "Only the window writes on the notepad as the user. Write under your own name: group.sh pad <issue> <your role> \"<title>\" \"<text>\"."
+            ) if rest[:1] == ["pad"] and rest[2:3] == ["you"] else None
         if name == "ai_sloth":
             return None if rest[:1] and (rest[0] in SLOTH_READS or rest[:2] in (["preset"], ["preset", "list"], ["preset", "ls"], ["preset", "show"])) else (
                 "ai_sloth commands that start, stop, delete or set something are the user's own; a session only reads with it "
