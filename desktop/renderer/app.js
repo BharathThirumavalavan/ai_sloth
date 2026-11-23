@@ -46,34 +46,13 @@ const prefs = Object.assign({ side: false, sideW: 300, folded: {}, foldedRoles: 
 const savePrefs = () => { try { localStorage.setItem('sloth-prefs', JSON.stringify(prefs)); } catch { /* kept for this window only */ } };
 
 // ---- small helpers ---------------------------------------------------------------------------------------------
-function h(tag, props, ...kids) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(props || {})) {
-    if (v == null || v === false) continue;
-    if (k === 'class') el.className = v;
-    else if (k === 'text') el.textContent = v;
-    else if (k === 'style') Object.assign(el.style, v);
-    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else el.setAttribute(k, v === true ? '' : v);
-  }
-  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid);
-  return el;
+const { h, link, dom } = Files;
+// A word the task gave a meaning: the meaning is shown by the page's own small card, not the desktop's tooltip.
+function withMeaning(el, attrs) {
+  const term = attrs['data-term'] !== undefined && S.st?.terms?.[Number(attrs['data-term'])];
+  if (term) { el.dataset.term = attrs['data-term']; el.dataset.meaning = term[1]; el.setAttribute('aria-description', term[1]); el.tabIndex = 0; }
 }
-
-const TAGS = new Set(['p', 'ul', 'ol', 'li', 'strong', 'code', 'pre', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'div', 'span', 'h4']);
-const link = (text, href) => h('span', { class: 'link', role: 'link', tabindex: 0, 'data-href': href }, text);
-function dom(node) {
-  if (typeof node === 'string') return document.createTextNode(node);
-  const [tag, attrs, ...kids] = node;
-  if (tag === 'a') return link(kids.map(dom), attrs.href);
-  const el = h(TAGS.has(tag) ? tag : 'span', { class: attrs.class }, kids.map(dom));
-  if (attrs['data-term'] !== undefined) {
-    const term = S.st?.terms?.[Number(attrs['data-term'])];
-    if (term) { el.dataset.term = attrs['data-term']; el.dataset.meaning = term[1]; el.setAttribute('aria-description', term[1]); el.tabIndex = 0; }  // shown by the page's own small card, not the desktop's tooltip
-  }
-  return el;
-}
-const md = (text) => markdown(text).map(dom);
+const md = (text) => markdown(text).map((node) => dom(node, withMeaning));
 
 // Make `old` look like `fresh` by changing only the texts and attributes that differ, so a row under the pointer
 // stays the same element while its text updates. Only for parts whose clicks are handled by their container.
@@ -105,6 +84,8 @@ const tilde = (p) => (p && S.info && p.startsWith(S.info.home) ? `~${p.slice(S.i
 const shortPath = (p) => (p.length > 44 ? `…/${p.split('/').slice(-2).join('/')}` : p);
 const rolesAtPrompt = () => Object.entries(S.team?.team || {}).filter(([, t]) => t.state === 'waiting').map(([r]) => r);
 const watchingSession = () => S.view === 'peek' && !S.smith;  // a team member's live screen, not its Agent Smith chat
+// The task's Linear issue as its key (PLA-12), read from its link; null without one.
+const issueKey = () => /\/issue\/([A-Za-z]+-\d+)/.exec((S.team?.links || []).find(([n]) => n === 'LINEAR')?.[1][0]?.[1] || '')?.[1].toUpperCase() ?? null;
 const waitingCards = () => (S.st?.cards || []).filter((c) => c.state === 'waiting' && c.newest);
 
 // The line under the input. A "sent" fades after a few seconds; a "not sent" stays until the user types again.
@@ -116,6 +97,8 @@ function status(text, kind = '') {
   clearTimeout(statusTimer);
   if (kind === 'ok') statusTimer = setTimeout(() => status(''), 6000);
 }
+
+const say = (r) => status(`${r.ok ? '✓' : '✗'} ${r.error || r.status}`, r.ok ? 'ok' : 'bad');  // what a request answered
 
 // ---- reading: the group's files, the team, one session's screen ----------------------------------------------
 async function once(name, fn) {  // one request of a kind at a time: a slow answer never stacks them up
@@ -162,9 +145,9 @@ function paintTop() {
   document.title = `ai_sloth · ${st.name}`;
   $('#name').textContent = st.name;
   $('#task').textContent = st.task || '';
-  const issue = (S.team?.links || []).find(([n]) => n === 'LINEAR')?.[1][0], key = issue && /\/issue\/([A-Za-z]+-\d+)/.exec(issue[1]);
-  $('#issue-key').hidden = !key || key[1].toLowerCase() === st.name.toLowerCase();
-  $('#issue-key').textContent = key ? key[1].toUpperCase() : '';
+  const key = issueKey();
+  $('#issue-key').hidden = !key || key.toLowerCase() === st.name.toLowerCase();
+  $('#issue-key').textContent = key || '';
   $('#folder').textContent = shortPath(tilde(st.cwd));
   $('#folder').title = `The folder this session works in: ${st.cwd || 'unknown'}`;
   const roles = rolesAtPrompt(), cards = waitingCards();
@@ -219,12 +202,16 @@ function paintStages() {
   chip.setAttribute('aria-label', `Step now: ${stages[stage]}. Show all steps in the side bar`);
 }
 
+function light(el) {
+  el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  el.classList.remove('lit');
+  void el.offsetWidth;  // restarts the animation
+  el.classList.add('lit');
+}
+
 function showRow(row) {
   S.stick = false;
-  row.el.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  row.el.classList.remove('lit');
-  void row.el.offsetWidth;  // restarts the animation
-  row.el.classList.add('lit');
+  light(row.el);
 }
 
 // A step that was reached: Plan goes to the plan's message in the chat, opened; the others go to the place in the chat
@@ -506,7 +493,7 @@ async function answerCard(c, choice) {
   if (Date.now() - S.cardSince < SETTLE_MS) return;  // the card appeared this instant: a click already on its way is not an answer
   const text = $('#card-text')?.value || '';
   const r = await api.call('card_answer', { id: c.id, version: c.version, hash: c.hash, choice, text });
-  status(`${r.ok ? '✓' : '✗'} ${r.error || r.status}`, r.ok ? 'ok' : 'bad');
+  say(r);
   if (r.ok) { S.cardMode = null; await refreshState(true); }
 }
 
@@ -558,7 +545,7 @@ async function onPadClick(e) {
   const d = e.target.closest('button')?.dataset || {};
   if (d.edit) return togglePadNew(true, S.st.pad.find((x) => x.id === d.edit));
   if (d.copy) { api.copy(S.st.pad.find((x) => x.id === d.copy)?.text || ''); return status('✓ Copied.', 'ok'); }
-  if (d.remove) { const r = await api.call('pad_remove', { id: d.remove }); status(`${r.ok ? '✓' : '✗'} ${r.error || r.status}`, r.ok ? 'ok' : 'bad'); }
+  if (d.remove) { const r = await api.call('pad_remove', { id: d.remove }); say(r); }
   if (d.ask || d.keep || d.remove) { S.padAsk = d.ask || null; paintPadView(); if (d.remove) await refreshState(true); }
   return null;
 }
@@ -569,7 +556,7 @@ async function pinNote(at) {
   if (kept) return showPad(kept.id);
   if (!row) return null;
   const r = await api.call('pad_add', { title: row.it.title, text: row.it.body.replace(/\[([^\]]+)\]\(term:\d+\)/g, '$1'), source: { note: at } });
-  status(`${r.ok ? '✓' : '✗'} ${r.error || r.status}`, r.ok ? 'ok' : 'bad');
+  say(r);
   return r.ok && refreshState(true);
 }
 
@@ -600,8 +587,7 @@ function paintPadFiles() {
 // Pictures and files pasted or dropped into the notepad page are kept with the note; pasted text goes in as text.
 async function padTakeFiles(files) {
   for (const f of files) {
-    const src = api.pathOf(f), name = f.name || `pasted.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`;
-    const saved = src ? await api.attachPath(src) : await api.attachBytes(name, await f.arrayBuffer());
+    const saved = await saveFile(f);
     if (saved?.error) $('#pad-error').textContent = saved.error;
     else S.padFiles.push(saved);
   }
@@ -669,7 +655,7 @@ async function answerQuestion(q) {
   if (!form) return;
   const picked = [...form.querySelectorAll('.ask-choice input:checked')].map((i) => i.value);
   const r = await api.call('answer_question', { q, picked, text: form.querySelector('.ask-text').value });
-  status(`${r.ok ? '✓' : '✗'} ${r.error || r.status}`, r.ok ? 'ok' : 'bad');
+  say(r);
   if (r.ok) { await refreshState(true); toBottom(); refreshTeam(); msg.focus(); }
 }
 
@@ -725,9 +711,9 @@ function paintLinks() {
   const one = Object.keys(S.team.team).length === 1;
   const named = (text, url) => (url ? link(text, url) : h('span', { class: 'none', text }));
   keyed($('#links'), S.team.links, () => {
-    const lin = of('LINEAR')[0], key = lin && /\/issue\/([A-Za-z]+-\d+)/.exec(lin[1]);
+    const lin = of('LINEAR')[0];
     return [
-      lin && named(`Linear ${key ? key[1].toUpperCase() : 'issue'}`, lin[1]),
+      lin && named(`Linear ${issueKey() || 'issue'}`, lin[1]),
       of('PULL REQUESTS').slice(0, 3).map(([l, u]) => named(l.startsWith('#') ? `Pull request ${l.split(' ')[0]}` : 'Pull request', u)),
       of('PULL REQUESTS').length > 3 && h('span', { title: 'Click for all of them', text: `+${of('PULL REQUESTS').length - 3} more` }),
       of('ARTIFACTS').map(([l, u]) => named(l[0].toUpperCase() + l.slice(1), u)),
@@ -947,10 +933,10 @@ const showFile = async (path) => showDoc(await api.call('files_read', { path }))
 async function pinFile() {
   const f = S.doc, sel = getSelection(), picked = sel.rangeCount && $('#file-body').contains(sel.anchorNode) ? String(sel).trim() : '';
   if (!f) return;
-  const say = (text) => { $('#file-pin').textContent = text; setTimeout(() => { $('#file-pin').textContent = 'copy selection to notepad'; }, 1800); };
-  if (!picked) { say('select some text first'); return; }
+  const tell = (text) => { $('#file-pin').textContent = text; setTimeout(() => { $('#file-pin').textContent = 'copy selection to notepad'; }, 1800); };
+  if (!picked) { tell('select some text first'); return; }
   const r = await api.call('pad_add', { title: `From ${f.name}`, text: /\.md$/i.test(f.name) ? picked : `\`\`\`\n${picked}\n\`\`\`` });
-  say(r.ok ? 'saved on the notepad' : 'not saved');
+  tell(r.ok ? 'saved on the notepad' : 'not saved');
   if (r.ok) refreshState(true);
 }
 
@@ -1038,7 +1024,11 @@ function infoBlocks(role) {
 }
 
 // ---- tasks: the ones opened in this app (side bar), and all of them (the Tasks box) --------------------------
-const TASK_STATES = { running: ['●', 'running', 's-working'], idle: ['○', 'idle', 's-idle'], asks: ['▲', 'asks you', 's-waiting'], stopped: ['■', 'stopped', 's-stopped'] };
+// A task's state said as a session's: [mark, words, class]. An unknown one reads as idle.
+function taskState(t) {
+  const s = { running: 'working', asks: 'waiting', stopped: 'stopped' }[t.state] || 'idle';
+  return [...STATES[s], `s-${s}`];
+}
 
 async function refreshTasks() {
   const r = await api.tasks.list();
@@ -1049,7 +1039,7 @@ async function refreshTasks() {
 function paintTasks() {
   const listed = S.tasks.filter((t) => t.shown);
   keyed($('#grp-tasks'), listed.map((t) => [t.issue, t.state, t.current]), () => listed.map((t) => {
-    const [mark, word, cls] = TASK_STATES[t.state] || TASK_STATES.idle;
+    const [mark, word, cls] = taskState(t);
     return h('button', { class: `row task-row${t.current ? ' current' : ''}`, 'data-task': t.issue, title: [t.title, t.cwd].filter(Boolean).join('\n') || t.id },
       h('span', { class: 'grow', text: t.id }), h('span', { class: `right ${cls}`, text: `${word} ${mark}` }));
   }), true);
@@ -1067,7 +1057,7 @@ function paintTasksBox() {
     `tasks ${from + 1} to ${from + onPage.length} of ${S.tasks.length}`,
     h('button', { 'data-page': '1', 'aria-label': 'The next page', disabled: S.taskPage === pages - 1, text: '›' })] : []));
   keyed($('#tasks-list'), [onPage, S.taskAsk], () => onPage.map((t) => {
-    const [mark, word, cls] = TASK_STATES[t.state] || TASK_STATES.idle, act = (name, text) => h('button', { 'data-act': name, text });
+    const [mark, word, cls] = taskState(t), act = (name, text) => h('button', { 'data-act': name, text });
     return h('div', { class: 'task-line', 'data-line': t.issue },
       h('div', { class: 'task-what' }, h('b', { text: t.id }), h('span', { class: cls, text: `${mark} ${word}` }), t.current ? h('span', { class: 'label', text: 'open here' }) : null,
         h('div', { class: 'label', text: [t.title, t.cwd].filter(Boolean).join(' · ') })),
@@ -1144,7 +1134,7 @@ async function onSessionClick(e) {
     S.restartAsk = null;
     status(stop ? `Stopping the ${role}…` : `Restarting the ${role}…`);
     const r = stop ? await api.stopSession(role) : await api.restartSession(role, model);
-    status(`${r.ok ? '✓' : '✗'} ${r.status}`, r.ok ? 'ok' : 'bad');
+    say(r);
     refreshTeam();
   } else return null;
   return paintPeek();
@@ -1203,7 +1193,7 @@ async function answer(n) {
   S.peekAsked++;  // a screen read already on its way still shows this question: it must not bring the card back
   paintPrompt();
   const r = await api.call('answer', { role, n: option[0], prompt_id: p.id });
-  status(`${r.ok ? '✓' : '✗'} ${r.error || r.status}`, r.ok ? 'ok' : 'bad');
+  say(r);
   refreshPeek();
   refreshTeam();
 }
@@ -1332,21 +1322,32 @@ async function attach(name, kindHint, save, blob) {
   paintTray();
 }
 
+// A pasted picture has no name of its own: it is named after its kind.
+const nameOf = (f) => f.name || `pasted.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`;
+// A file from the disk is copied into the task's folder by its path; one with no place on disk, by its bytes.
+async function saveFile(f) {
+  const src = api.pathOf(f);
+  return src ? api.attachPath(src) : api.attachBytes(nameOf(f), await f.arrayBuffer());
+}
+// The files a paste carries, when the files are what was copied. Cells copied from a spreadsheet, or text from some
+// pages, also carry a picture of themselves (a file with no place on disk): there the words are what was copied.
+function pastedFiles(dt) {
+  const files = [...dt.files];
+  return files.length && !(dt.getData('text/plain') && files.every((f) => !api.pathOf(f))) ? files : [];
+}
+
 const kindOf = (type) => (type?.startsWith('image/') ? 'image' : type?.startsWith('video/') ? 'video' : null);
 function addFiles(files) {
   for (const f of files) {
-    const src = api.pathOf(f), name = f.name || `pasted.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`;
-    attach(name, kindOf(f.type), async () => (src ? api.attachPath(src) : api.attachBytes(name, await f.arrayBuffer())), f);
+    attach(nameOf(f), kindOf(f.type), () => saveFile(f), f);
   }
   msg.focus();
 }
 const addPaths = (paths) => paths.forEach((p) => attach(p.split('/').pop(), null, () => api.attachPath(p), null));
 
 async function onPaste(e) {
-  const dt = e.clipboardData, text = dt.getData('text/plain'), files = [...dt.files];
-  // Cells copied from a spreadsheet, or text from some pages, also carry a picture of themselves (a file with no
-  // place on disk): there the words are what was copied. A real file, or a picture alone, is an attachment.
-  if (files.length && !(text && files.every((f) => !api.pathOf(f)))) { e.preventDefault(); return addFiles(files); }
+  const dt = e.clipboardData, text = dt.getData('text/plain'), files = pastedFiles(dt);
+  if (files.length) { e.preventDefault(); return addFiles(files); }
   const uris = (dt.getData('text/uri-list') || text).split(/\r?\n/).map((s) => s.trim()).filter((s) => s && !s.startsWith('#'));
   if (uris.length && uris.every((u) => u.startsWith('file://'))) {  // files copied in a file manager
     e.preventDefault();
@@ -1396,7 +1397,7 @@ async function submit() {
     paintTray();
     grow();
   } else draft.attachments.forEach(discard);  // the user is already writing the next line: the unsent files are not kept
-  return status(r.ok ? `✓ ${r.status}` : `✗ ${r.error || r.status}`, r.ok ? 'ok' : 'bad');
+  return say(r);
 }
 
 // ---- side bar, overlays, keys ---------------------------------------------------------------------------------
@@ -1444,12 +1445,7 @@ function goWaiting() {
   if (S.st?.waiting.length) {
     back();
     const row = [...S.rows].reverse().find((r) => r.head && S.st.waiting.includes(r.it.q));
-    if (row) {
-      row.head.scrollIntoView({ block: 'start', behavior: 'smooth' });
-      row.head.classList.remove('lit');
-      void row.head.offsetWidth;  // restarts the animation
-      row.head.classList.add('lit');
-    }
+    if (row) light(row.head);
   } else if (roles.length) showPeek(roles[0]);
   else status('✓ Nothing waits for you.', 'ok');
 }
@@ -1559,7 +1555,7 @@ function wire() {
   $('#pad-actions').addEventListener('click', onPadClick);
   $('#pad-box').addEventListener('submit', savePad);
   $('#pad-cancel').addEventListener('click', () => togglePadNew(false));
-  $('#pad-new-text').addEventListener('paste', (e) => { const files = [...e.clipboardData.files]; if (files.length && !(e.clipboardData.getData('text/plain') && files.every((f) => !api.pathOf(f)))) { e.preventDefault(); padTakeFiles(files); } });
+  $('#pad-new-text').addEventListener('paste', (e) => { const files = pastedFiles(e.clipboardData); if (files.length) { e.preventDefault(); padTakeFiles(files); } });
   $('#items').addEventListener('click', (e) => { const b = e.target.closest('[data-pin]'), c = e.target.closest('.note-picture'); if (b) pinNote(b.dataset.pin); else if (c) showChart(c); });
   $('#secret-box').addEventListener('submit', saveSecret);
   $('#secret-cancel').addEventListener('click', () => toggleSecret(false));
