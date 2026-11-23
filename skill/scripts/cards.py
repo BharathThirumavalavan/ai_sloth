@@ -661,8 +661,10 @@ def kept_refusal(cmd, name, rest, cwd, g):
         return ENGINE_WHY
     if name in READS or (name == "find" and not any(a in FIND_ACTS for a in rest)) or (name == "sed" and not any(re.match(r"-[A-Za-z]*i|--in-place", a) for a in rest)):
         return None
+    if cwd and kept(cwd, g) == ENGINE_WHY:  # inside ai_sloth's own folders a helper can be run with no path in the command
+        return ENGINE_WHY
     for word in cmd["w"]:
-        for part in {word, word.split("=", 1)[-1]}:
+        for part in {word, word.split("=", 1)[-1], *re.findall(r"~?/[\w./-]+", word)}:  # the word, an option's value, a path inside a line of code
             found = stands_for(part, cwd)
             if found is None and (ANSWERS.search(part) or part.rsplit("/", 1)[-1] in ("bridge.py", "cards.py")):  # a path through a variable: by its name
                 return ANSWERS_WHY if ANSWERS.search(part) else ENGINE_WHY
