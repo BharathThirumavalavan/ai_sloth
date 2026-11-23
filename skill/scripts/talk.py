@@ -78,10 +78,11 @@ MarkdownTable.on_key = _table_key
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import group_read  # noqa: E402  for its HC: the one herdr path every call uses, also when a test swaps it
 from group_read import (  # noqa: E402  how a group is read: its files, its terminals, its diffs
-    ago, ANSI, approval, at_prompt, changed_files, decorate, diff_lines, file_diff, glimpse, group_links, hc, hc_ok,
-    HC_TIMEOUT, hm, is_approval, jsonl, KINDS, load, mirror_lines, note_title, now, open_questions, plan_parts,
-    ports_up, prompt_of, question_parts, read_plan, record, ROLES, screen_helpers, session_helpers, side_by_side,
-    smith_chat, stage_of, STAGES, team_snapshot, tree_rows, user_line)
+    ago, ANSI, approval, at_prompt, changed_files, decorate, diff_lines, file_diff, files_stamp, glimpse,
+    group_links, hc, hc_ok, HC_TIMEOUT, hm, jsonl, KINDS, load, mirror_lines, note_heading, note_title, now,
+    numbered_of, open_questions, plan_parts, ports_up, prompt_lines, question_parts, read_plan, record, ROLES,
+    roles_of, screen_helpers, session_dir, session_helpers, side_by_side, smith_chat, stage_of, STAGES,
+    team_snapshot, tree_rows, user_line)
 from talk_render import blocks  # noqa: E402  notes are one part per line; this keeps them apart in markdown
 from note_words import known_terms, words  # noqa: E402  one table of the team's words, shared with the note script
 
@@ -624,7 +625,7 @@ class Talk(App):
         super().__init__()
         self.issue, self.g = issue, Path(group)
         # A solo group (ai-plier) has one session; a full group has three.
-        self.roles = tuple(r for r in load(self.g / "group.json", {}).get("roles", ROLES) if r in ROLES) or ROLES
+        self.roles = tuple(roles_of(load(self.g / "group.json", {})))
         self.plan = None
         self.plan_open = None     # None: open only while it waits for a yes; True/False once the user folds it
         self.shown_notes = self.shown_sent = 0
@@ -861,19 +862,8 @@ class Talk(App):
                                      + [PlanRow(i + 1, c, details.get(i + 1, "")) for i, c in enumerate(cells)])
 
     # --- notes and the user's own lines, in time order -----------------------------------------------------------
-    def files_stamp(self):
-        """What the group's files look like now (time and size of each); a poll with the same stamp has nothing to do."""
-        out = [int(datetime.now().timestamp() // 20)]  # and a full poll every 20 s anyway, for edits a stamp misses
-        for n in ("plan.md", "plan-approvals.jsonl", "inbox.jsonl", "talk-sent.jsonl", "prs.json", "group.json", "points", "reports"):
-            try:
-                st = (self.g / n).stat()
-                out.append((st.st_mtime_ns, st.st_size))
-            except OSError:
-                out.append(None)
-        return out
-
     async def poll(self):
-        stamp = self.files_stamp()
+        stamp = files_stamp(self.g)
         if stamp == getattr(self, "poll_stamp", None):  # nothing changed: no file reading, no repaint while scrolling
             return
         self.poll_stamp = stamp
@@ -905,10 +895,7 @@ class Talk(App):
                     self.last_line = text
                     continue
                 q = next((i + 1 for i, a in enumerate(asks) if a is x), 0)
-                title, body = note_title(x.get("text", ""), task)
-                title = title or KINDS.get(x.get("kind"), (str(x.get("kind", "note")),))[0].split(" ", 1)[-1]
-                if x.get("from") not in (None, "coordinator"):
-                    title += f" · from the {x['from']}"
+                title, body = note_heading(x, task)
                 head = Row(classes="note-head title")
                 self.heads.append((head, title, q, hm(x["at"])))
                 if x.get("asked") and x["asked"] != self.last_line:  # their question is not right above: say it again
@@ -1013,10 +1000,6 @@ class Talk(App):
         if not self.team_busy:  # one check at a time; a slow herdr never stacks them up
             self.run_worker(self.poll_team(), group="team")
 
-    def session_dir(self):
-        cwd = load(self.g / "group.json", {}).get("cwd") or {}
-        return cwd.get("builder" if "builder" in self.roles else "coordinator")
-
     def helpers_of(self, team):
         """{role: helper agents}: from each session's transcript folder (group.json sessions and cwd), else its screen."""
         j = load(self.g / "group.json", {})
@@ -1031,7 +1014,7 @@ class Talk(App):
             ok, team = await asyncio.to_thread(team_snapshot, self.issue)
             links = await asyncio.to_thread(group_links, self.g)
             helpers, smiths = await asyncio.to_thread(self.helpers_of, team)
-            changes = await asyncio.to_thread(changed_files, self.session_dir())
+            changes = await asyncio.to_thread(changed_files, session_dir(load(self.g / "group.json", {})))
             await asyncio.to_thread(self.tell_services)
         finally:
             self.team_busy = False
@@ -1156,7 +1139,8 @@ class Talk(App):
             self.peek_busy = False
         if role != self.peek_role:
             return
-        self.peek_prompt = prompt_of([l for l in (raw or "").splitlines() if l.strip()]) if at_prompt(raw or "") else None
+        p = numbered_of(prompt_lines(raw or "")) if at_prompt(raw or "") else None
+        self.peek_prompt = p and p[:2]
         self.paint_prompt()
         lines = mirror_lines(raw or "")
         box = self.query_one("#peek-screen")

@@ -51,19 +51,19 @@ def calls():
 lines = str.splitlines
 
 # ---- which question is on the screen ----------------------------------------------------------------------------
-check("a numbered prompt: its question and options", bridge.numbered_of(lines(NUMBERED))[:2],
+check("a numbered prompt: its question and options", bridge.R.numbered_of(lines(NUMBERED))[:2],
       ("Do you want to proceed?", [("1", "Yes"), ("2", "Yes, and don't ask again for npm install"), ("3", "No")]))
 check("a numbered list in the session's own text above is not the prompt; a wrapped option stays one option",
-      bridge.numbered_of(lines(LIST_ABOVE))[:2],
+      bridge.R.numbered_of(lines(LIST_ABOVE))[:2],
       ("Do you want to proceed?", [("1", "Yes"), ("2", "Yes, and don't ask again for rm commands in /home/someone/project"), ("3", "No")]))
-check("numbered lines without a cursor on one of them are not a prompt", bridge.numbered_of(lines("  1. one\n  2. two\n")), None)
+check("numbered lines without a cursor on one of them are not a prompt", bridge.R.numbered_of(lines("  1. one\n  2. two\n")), None)
 check("a cursor list: all the text above it, its options numbered in screen order, where the cursor is",
-      bridge.menu_of(lines(TRUST))[:3],
+      bridge.R.menu_of(lines(TRUST))[:3],
       ("Accessing workspace:\n/home/someone/project\nIs this a project you trust?", [("1", "No, exit"), ("2", "Yes, I trust this folder")], 1))
 check("the cursor on a later option; the key hints under the list, even at the options' indent, are not an option",
-      bridge.menu_of(lines(THREE))[:3], ("Pick a model", [("1", "Opus"), ("2", "Sonnet"), ("3", "Haiku")], 2))
-check("the user's own input line is not a choice list", bridge.menu_of(lines(INPUT_BOX)), None)
-check("one option alone is not a list", bridge.menu_of(lines(f"{RULE}\n Title\n ❯ Only one\n Enter to confirm\n")), None)
+      bridge.R.menu_of(lines(THREE))[:3], ("Pick a model", [("1", "Opus"), ("2", "Sonnet"), ("3", "Haiku")], 2))
+check("the user's own input line is not a choice list", bridge.R.menu_of(lines(INPUT_BOX)), None)
+check("one option alone is not a list", bridge.R.menu_of(lines(f"{RULE}\n Title\n ❯ Only one\n Enter to confirm\n")), None)
 
 # ---- which keys choose an option, and which prompt an answer is for --------------------------------------------
 screen("tester", THREE)

@@ -108,6 +108,29 @@ def is_approval(line):
     return bool(YES.match(line.strip())) and len(line.split()) <= 4
 
 
+def roles_of(j):
+    return [r for r in j.get("roles", ROLES) if r in ROLES] or list(ROLES)
+
+
+def session_dir(j):
+    """The folder whose changes are shown: the builder's, else the only session's."""
+    cwd = j.get("cwd") or {}
+    return cwd.get("builder" if "builder" in roles_of(j) else "coordinator")
+
+
+def files_stamp(g):
+    """What the group's files look like now (time and size of each); the same stamp means nothing to re-read."""
+    out = [int(datetime.now().timestamp() // 20)]  # and a full read every 20 s anyway, for edits a stamp misses
+    for n in ("plan.md", "plan-approvals.jsonl", "inbox.jsonl", "talk-sent.jsonl", "prs.json", "group.json", "points", "reports",
+              "cards", "card-answers.jsonl", "card-used.jsonl", "notepad.jsonl", "terms.jsonl"):
+        try:
+            st = (g / n).stat()
+            out.append([st.st_mtime_ns, st.st_size])
+        except OSError:
+            out.append(None)
+    return out
+
+
 def approval(g, version):
     """The user's yes to this version of the plan; None while it waits."""
     return next((a for a in reversed(jsonl(g / "plan-approvals.jsonl")) if a.get("version") == version), None)
@@ -235,14 +258,21 @@ def hc_ok(*args):
         return False
 
 
-def team_snapshot(issue):
-    """(herdr reachable, {role: (state, screen lines)}): hc ls, then the screens of the live ones, read in parallel."""
+def live_terminals(issue):
+    """(herdr answered, {terminal name: its state word, such as working or blocked}) of the group's terminals that are
+    alive. herdr keeps the last screen of an ended terminal and still hands it out, so a screen alone never shows that."""
     out = hc("ls", "--json", "--label", f"group={issue}")
     try:
-        live = {t.get("name"): t for t in json.loads(out or "{}").get("terminals", [])}
+        live = {t.get("name"): t.get("status") for t in json.loads(out or "{}").get("terminals", []) if t.get("state") in (None, "live")}
     except (ValueError, AttributeError):
         live = {}
-    running = [r for r in ROLES if (t := live.get(f"{issue}-{r}")) and t.get("state") in (None, "live")]
+    return out is not None, {name: s.get("state") if isinstance(s, dict) else s for name, s in live.items()}
+
+
+def team_snapshot(issue):
+    """(herdr reachable, {role: (state, screen lines)}): hc ls, then the screens of the live ones, read in parallel."""
+    ok, live = live_terminals(issue)
+    running = [r for r in ROLES if f"{issue}-{r}" in live]
     with ThreadPoolExecutor(3) as ex:
         screens = dict(zip(running, ex.map(lambda r: hc("read", f"{issue}-{r}") or "", running)))
     team = {}
@@ -250,12 +280,11 @@ def team_snapshot(issue):
         if role not in screens:
             team[role] = ("stopped", [])
             continue
-        status = live[f"{issue}-{role}"].get("status")
-        status = (status or {}).get("state") if isinstance(status, dict) else status
+        status = live[f"{issue}-{role}"]
         raw = "\n".join([l for l in screens[role].splitlines() if l.strip()][-60:])  # a screen ends in blank rows
         state = "waiting" if status == "blocked" or at_prompt(raw) else "working" if status == "working" else "idle"
         team[role] = (state, screen_lines(raw))
-    return out is not None, team
+    return ok, team
 
 
 PROJECTS = Path(os.environ.get("CLAUDE_GROUP_PROJECTS", "~/.claude/projects")).expanduser()
@@ -300,25 +329,82 @@ def screen_helpers(lines):
     return [(True, m[2], None) for l in lines if (m := HELPER_LINE.match(l))]
 
 
-CHOICE = re.compile(r"^\s*(?:❯\s*)?(\d)\.\s+(\S.*?)\s*$")
+HINT = re.compile(r"\b(Esc|Enter) to (cancel|confirm|exit)\b|\bto (navigate|select)\b", re.I)  # a dialog's own key hints
+CURSOR = re.compile(r"^\s*❯\s+(\S.*?)\s*$")
+OPTION = re.compile(r"^\s*(?:❯\s*)?(\d+)\.\s+(\S.*?)\s*$")
+ABOVE = 12  # lines above the options that say what is being asked
 
 
-def prompt_of(lines):
-    """(question, [(number, label)]) of the Claude Code prompt at the bottom of a screen; None when there is none.
-    The question is the last line before the options that asks something ('?') or names the action."""
-    tail = [ANSI.sub("", l) for l in lines][-25:]
-    opts = [(i, m[1], m[2]) for i, l in enumerate(tail) if (m := CHOICE.match(l))]
-    if not opts:
+def run_around(lines, at, fits):
+    """(first, last) of the neighbouring lines around lines[at] that fit; a blank line or a key hint ends the run."""
+    ok = lambda i: 0 <= i < len(lines) and lines[i].strip() and not HINT.search(lines[i]) and fits(lines[i])
+    first = last = at
+    while ok(first - 1):
+        first -= 1
+    while ok(last + 1):
+        last += 1
+    return first, last
+
+
+def numbered_of(lines):
+    """A Claude Code prompt with numbered options: (question, [(n, label)], the lines that make this prompt).
+    Only the block of options the cursor ❯ is in counts, and it must read 1, 2, 3 ...: a numbered list in the
+    session's own text above is not the prompt."""
+    at = next((i for i in range(len(lines) - 1, -1, -1) if re.match(r"^\s*❯\s*\d+\.\s+\S", lines[i])), None)
+    if at is None:
         return None
-    first = opts[0][0]
-    asks = [l.strip() for l in tail[:first] if l.strip() and not l.lstrip().startswith(("●", "⎿"))]
+    col = OPTION.match(lines[at]).start(1)  # every option's number sits in this column
+    indent = lambda l: len(l) - len(l.lstrip())
+    first, last = run_around(lines, at, lambda l: (m := OPTION.match(l)) and m.start(1) == col or (not OPTION.match(l) and indent(l) > col))
+    options = []
+    for l in lines[first:last + 1]:
+        if (m := OPTION.match(l)) and m.start(1) == col:
+            options.append([m[1], m[2]])
+        elif options:  # a long label that wrapped onto the next line
+            options[-1][1] += " " + l.strip()
+    if [n for n, _ in options] != [str(i + 1) for i in range(len(options))]:
+        return None
+    above = [l.strip() for l in lines[max(0, first - ABOVE):first] if l.strip()]
+    asks = [l for l in above if not l.startswith(("●", "⎿"))]
     question = next((l for l in reversed(asks) if l.endswith("?")), asks[-1] if asks else "It asks you to choose")
-    seen, out = set(), []
-    for _, n, label in opts:
-        if n not in seen:
-            seen.add(n)
-            out.append((n, label))
-    return question, out
+    return question, [tuple(o) for o in options], above + [l.rstrip() for l in lines[first:last + 1]]
+
+
+def menu_of(lines):
+    """A Claude Code choice list without numbers: its cursor ❯ sits on one option and Enter confirms ('Is this a
+    project you trust?'). Returns (all the text above the options, [(n, label)] numbered from 1 in screen order,
+    the option the cursor is on, the lines that make this prompt); None when there is no such list."""
+    at = next((i for i in range(len(lines) - 1, 0, -1)
+               if CURSOR.match(lines[i]) and not OPTION.match(lines[i]) and not RULE.match(lines[i - 1])), None)
+    if at is None:
+        return None
+    col = CURSOR.match(lines[at]).start(1)  # every option's text starts in the cursor line's text column
+    first, last = run_around(lines, at, lambda l: len(l) - len(l.lstrip()) == col and not l.lstrip().startswith("❯"))
+    if last == first:
+        return None
+    rule = max((i for i in range(first) if RULE.match(lines[i])), default=max(0, first - ABOVE) - 1)
+    above = [l.strip() for l in lines[rule + 1:first] if l.strip()]
+    labels = [CURSOR.match(l)[1] if i == at else l.strip() for i, l in enumerate(lines[first:last + 1], first)]
+    return ("\n".join(above) or "It asks you to choose", [(str(i + 1), label) for i, label in enumerate(labels)], at - first + 1,
+            above + [l.rstrip() for l in lines[first:last + 1]])
+
+
+def squeezed(lines):
+    """The lines with each run of empty rows cut to one, and herdr's own remark about the screen left out. A tall
+    terminal leaves dozens of empty rows between a question and the bottom of the screen; counted as lines, they
+    pushed the question out of the part the window reads."""
+    out = []
+    for l in lines:
+        bare = ANSI.sub("", l).strip()
+        if bare.startswith("[hc] ") or (not bare and (not out or not ANSI.sub("", out[-1]).strip())):
+            continue
+        out.append(l)
+    return out
+
+
+def prompt_lines(raw):
+    """The bottom of a screen as numbered_of and menu_of take it: no colour codes, empty runs cut, the last 60 lines."""
+    return squeezed([ANSI.sub("", l) for l in raw.rstrip().splitlines()])[-60:]
 
 
 def smith_chat(cwd, sid):
@@ -474,6 +560,16 @@ def note_title(text, task):
     if task and t.lower().startswith(task.lower() + ":"):
         t = t[len(task) + 1:].strip()
     return t[:1].upper() + t[1:], rest
+
+
+def note_heading(note, task):
+    """(title, body) of a note as the chat shows it: its own bold first line, else its kind in words; and who sent it
+    when that is not the coordinator."""
+    title, body = note_title(note.get("text", ""), task)
+    title = title or KINDS.get(note.get("kind"), (str(note.get("kind", "note")),))[0].split(" ", 1)[-1]
+    if note.get("from") not in (None, "coordinator"):
+        title += f" · from the {note['from']}"
+    return title, body
 
 
 def question_parts(text):
