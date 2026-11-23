@@ -462,6 +462,26 @@ def settings_get(issue, g):
     return R.SET.overview(g)
 
 
+def settings_card(issue, g, role, folder=None):
+    """A role's card as a session would get it: the preset folder's own, else the built-in. For a member the Team page
+    adds with a role no other member has yet. Only a folder inside the presets folder is read."""
+    if role not in R.SET.ROLES:
+        return {"error": f"no role named {role}"}
+    home = Path(R.SET.presets_dir()).resolve()
+    own = Path(folder).resolve() if folder else None
+    if own and home not in own.parents:
+        return {"error": "that folder is not a preset folder"}
+    return {"text": R.SET.role_text(role, own), "changed": bool(own and (own / "roles" / f"{role}.md").is_file())}
+
+
+def settings_check(issue, g, preset=None):
+    """The skills and tools a preset names that this computer lacks, for the warning before a task starts."""
+    try:
+        return R.SET.check(preset or None)
+    except R.SET.Wrong as e:
+        return {"missing_skills": [], "missing_tools": [], "problem": str(e)}
+
+
 def settings_do(issue, g, action, data=None):
     """One change made on a settings page. Checked whole first: a change that is wrong in one part saves nothing."""
     with SENDING:
@@ -568,7 +588,7 @@ def tasks(issue, g):
 
 COMMANDS = {"state": state, "team": team, "peek": peek, "diff": diff, "send": send, "answer": answer,
             "card_answer": card_answer, "answer_question": answer_question, "pad_add": pad_add, "pad_remove": pad_remove, "pad_edit": pad_edit,
-            "settings_get": settings_get, "settings_do": settings_do, "files_list": files_list, "files_read": files_read, "doc_read": doc_read, "tasks": tasks}
+            "settings_get": settings_get, "settings_check": settings_check, "settings_card": settings_card, "settings_do": settings_do, "files_list": files_list, "files_read": files_read, "doc_read": doc_read, "tasks": tasks}
 
 
 def call(issue, g, cmd, args):

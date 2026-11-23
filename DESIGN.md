@@ -26,7 +26,8 @@ Dark theme only.
 | `--screen` | #141517 | Terminal and code blocks |
 | `--ask` | #222327 | Row hover, a box's fill |
 | `--band` / `--line` | #2b2d31 | Selected row; thin dividers |
-| `--edge` | #33353a | Borders of boxes, buttons and fields |
+| `--edge` | #33353a | Borders of boxes and fields |
+| `--btn-line` | #5a5d63 | Border of a plain button |
 | `--text` | #e6e6e6 | Main text, titles |
 | `--body` | #b8bbc0 | Body text in a message or card |
 | `--dim` | #8a8d93 | Labels, hints, footer |
@@ -82,7 +83,8 @@ Base unit 2px. Used steps: 2, 4, 6, 8, 10, 12, 14, 18, 24px.
 - **Row:** text left, a grey detail right (`--faint`), padding 3px 8px, hover fill `--ask`, selected fill `--band`.
   The picked item in a menu adds a 3px teal line on its left.
 - **Section title (side bar):** fold arrow, then the 11px capital label; a sum or a `+` button at the right.
-- **Button:** 1px `--edge` border, radius 6px, height 24px (in a list), 28px to 30px (in a card or form),
+- **Button:** 1px `--btn-line` (#5a5d63) border, so it reads as a button on every background (settings pages and the
+  Tasks box today; the chat's card buttons still use `--edge`), radius 6px, height 24px (in a list), 28px to 30px (in a card or form),
   padding 0 12px to 16px. No fill; hover fill `--band`.
 - **Main button** (one per box at most: Send, Save changes, Approve): fill and border `--accent`, white text.
 - **Remove button:** `--red` text and border, placed at the right end.
