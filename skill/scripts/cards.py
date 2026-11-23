@@ -263,6 +263,10 @@ def do(g, cid):
         r = subprocess.run(["git", "-C", e["repo"], "commit", "-F", "-"], input=e["message"], capture_output=True, text=True)
         if r.returncode != 0:
             return False, f"git commit failed: {(r.stderr or r.stdout).strip()[:300]}"
+        if git(e["repo"], "rev-parse", "HEAD^{tree}") != e["tree"]:  # a hook of the repository staged something more while committing
+            git(e["repo"], *(("reset", "--soft", "HEAD~1") if git(e["repo"], "rev-parse", "--verify", "-q", "HEAD~1") else ("update-ref", "-d", "HEAD")))
+            return False, ("A hook of the repository changed the files while committing, so the commit held more than the card showed. It was taken back: "
+                           f"nothing is committed, and what the hook changed is still staged. Write a new card for what is staged now (--replaces {cid}).")
         done = f"committed {git(e['repo'], 'rev-parse', 'HEAD')} on {e['branch']}"
     elif kind == "push":
         r = subprocess.run(["git", "-C", e["repo"], "push", e["remote"], f"{e['commit']}:refs/heads/{e['branch']}"], capture_output=True, text=True)
