@@ -15,15 +15,16 @@ const Settings = (() => {
   // on purpose: only work and commits, which stay on this machine, may be approved once for a run under Overview.
   const ON_THIS_MACHINE = new Set(['implement', 'commit']);
   const LEVELS = [
-    { id: 'hands', words: 'Hands on', about: 'You approve every card yourself, every time.', want: () => 'ask-each-time' },
-    { id: 'overview', words: 'Overview', about: 'In vibe mode, work and commits can be approved once for the run. Anything sent outside still asks every time.', want: (k) => (ON_THIS_MACHINE.has(k) ? 'ask' : 'ask-each-time') },
-    { id: 'vibe', words: 'Vibe frenzy', about: 'In vibe mode, every kind can be approved once for the run.', want: () => 'ask' }];
+    { id: 'hands', words: 'Hands on', about: 'Asks you for everything, every time.', want: () => 'ask-each-time' },
+    { id: 'moderate', words: 'Moderate', about: 'Builds and commits without asking. Asks before sending anything outside.', want: (k) => (ON_THIS_MACHINE.has(k) ? 'ask' : 'ask-each-time') },
+    { id: 'vibe', words: 'Vibe frenzy', about: 'Builds and commits without asking. Sends outside after you approve the first of each kind.', want: () => 'ask' }];
   const SIGN_WORDS = { start: 'From the start', plan_agreed: 'When you approve the plan', building: 'When work is approved', built: 'When a build report is in',
     tested: 'When a test report is in', done: 'When the full run passes, or a pull request is merged', pull_request_open: 'When the task has a pull request',
     pull_request_merged: 'When a pull request is merged', file: 'When a file appears' };
   const GROUP_WORDS = { steps: 'Steps', changes: 'Changed files', team: 'Team', secrets: 'Secrets', pad: 'Notepad', files: 'Files', tasks: 'Tasks' };
   const KIND_LABELS = { implement: 'Starting work on a plan', commit: 'A commit', push: 'A push', 'linear-comment': 'A Linear comment', 'slack-message': 'A Slack message' };
-  const PERMISSION_WORDS = { ask: 'Ask me', 'ask-each-time': 'Ask me every time', deny: 'Never allow' };
+  const PERMISSION_WORDS = { ask: 'Follows the slider', 'ask-each-time': 'Always ask me', deny: 'Never allow' };
+  const SOURCE_WORDS = { yours: 'made by you' };  // where a preset comes from, as the Team page says it
   const copy = (x) => JSON.parse(JSON.stringify(x));
   const cur = () => SS.data.presets.find((p) => p.name === SS.preset) || SS.data.presets[0];
   const hasTask = () => !!SS.data.task;
@@ -83,7 +84,7 @@ const Settings = (() => {
     const own = SS.data.task.own, part = { steps: 'steps', part: 'permissions', tasks: 'side_bar' }[SS.page];
     return h('div', { class: 'st-scope' }, h('div', { class: 'seg', role: 'group', 'aria-label': 'Where this applies' },
       [['all', allWords], ['task', `This task only (${SS.data.task.id})`]].map(([v, words]) => h('button', { class: SS.scope === v ? 'on' : null, type: 'button', 'data-scope': v, 'aria-pressed': String(SS.scope === v), text: words, onclick: repaint(() => { SS.scope = v; SS.open = null; }) }))),
-    SS.scope === 'task' ? h('span', { class: 'st-hint', text: own.includes(part) ? 'This task has its own.' : 'This task follows the setting for every task until you save here.' }) : null,
+    SS.scope === 'task' ? h('span', { class: 'st-hint', text: own.includes(part) ? 'This task has its own.' : 'Same as every task until you save.' }) : null,
     SS.scope === 'task' && own.includes(part) ? h('button', { class: 'st-btn', type: 'button', 'data-task-reset': part, text: 'Use the usual again', onclick: () => act('task', { [part]: null }) }) : null);
   }
 
@@ -103,9 +104,9 @@ const Settings = (() => {
     const box = h('div', { class: 'st-big-box', role: 'dialog', 'aria-modal': 'true', 'aria-label': `Extra instructions for ${a.name}` },
       h('div', { class: 'st-actions' }, h('h1', { text: `Extra instructions for ${a.name}` }), count),
       h('textarea', { class: 'st-in st-text', maxlength: 4000, 'aria-label': `Extra instructions for ${a.name}`, text: a.instructions || '', oninput: (e) => { a.instructions = e.target.value; count.textContent = counted(e.target.value); } }),
-      h('div', { class: 'st-actions' }, h('span', { class: 'st-hint', text: 'Esc closes without keeping the change.' }),
+      h('div', { class: 'st-actions' }, h('span', { class: 'st-hint' }),
         h('button', { class: 'st-btn', type: 'button', 'data-big': 'cancel', text: 'Cancel', onclick: () => close(false) }),
-        h('button', { class: 'st-save', type: 'button', 'data-big': 'use', text: 'Use these instructions', onclick: () => close(true) })));
+        h('button', { class: 'st-save', type: 'button', 'data-big': 'use', text: 'Done', onclick: () => close(true) })));
     return h('div', { class: 'st-big', onkeydown: (e) => {  // Escape and Tab belong to the box while it is open, not to the window behind it
       if (e.key === 'Escape') { e.stopPropagation(); return close(false); }
       if (e.key !== 'Tab') return;
@@ -113,6 +114,18 @@ const Settings = (() => {
       e.preventDefault(); e.stopPropagation();
       stops[(stops.indexOf(document.activeElement) + (e.shiftKey ? -1 : 1) + stops.length) % stops.length].focus();
     } }, box);
+  }
+
+  // A preset as text: what Copy as JSON gives and Import takes. Only what a preset holds; the size word and where it
+  // comes from are the window's, not the file's.
+  const presetJson = (p) => JSON.stringify({ name: p.name, about: p.about, agents: p.agents.map((a) => Object.fromEntries(Object.entries(a).filter(([k, v]) => k !== 'instructions' || v))), steps: p.steps, side_bar: p.side_bar }, null, 2);
+  function importPreset() {
+    let preset;
+    try { preset = JSON.parse(SS.importText || ''); } catch (e) {
+      SS.said = { ok: false, text: `Not imported: the text is not valid JSON (${e.message}).` };
+      return paint();
+    }
+    return act('preset_import', { preset }, () => { SS.preset = preset.name; SS.importText = ''; SS.sub = null; });
   }
 
   // ---- Team: the sessions of a preset ----------------------------------------------------------------------------
@@ -124,7 +137,7 @@ const Settings = (() => {
       SS.open === i ? h('div', { class: 'st-edit' },
         h('div', { class: 'st-grid4' },
           field('Name', input(a.name, (v) => { a.name = v; retitle(i, v || '(no name)', sessionWords(a)); }, { maxlength: 11, disabled: i === 0, title: i === 0 ? 'The session that talks to you is always named coordinator' : '1 to 11 small letters and digits' })),
-          field('Role card', select(a.role, (i === 0 ? ['coordinator', 'solo'] : ['builder', 'tester']).map((r) => [r, r]), (v) => { a.role = v; retitle(i, a.name || '(no name)', sessionWords(a)); })),
+          field('Role', select(a.role, (i === 0 ? ['coordinator', 'solo'] : ['builder', 'tester']).map((r) => [r, r]), (v) => { a.role = v; retitle(i, a.name || '(no name)', sessionWords(a)); })),
           field('Model', input(a.model, (v) => { a.model = v; retitle(i, a.name || '(no name)', sessionWords(a)); }, { list: 'st-models' })),
           field('Effort', select(a.effort, SS.data.efforts.map((e) => [e, e]), (v) => { a.effort = v; retitle(i, a.name || '(no name)', sessionWords(a)); }))),
         field('Extra instructions (optional)', h('textarea', { class: 'st-in st-text', rows: 4, maxlength: 4000, text: a.instructions || '', oninput: (e) => { a.instructions = e.target.value; } })),
@@ -144,13 +157,21 @@ const Settings = (() => {
         h('span', { class: 'st-hint', text: d.agents.length > 5 ? 'More than 5 sessions: each is a real Claude session in one folder.' : 'Applies to tasks you start next.' }),
         saveButton(() => act('preset_save', { name: SS.preset, agents: d.agents, steps: SS.draft.steps }))),
       h('div', { class: 'st-list' },
-        row('manage', [h('span', { text: 'Rename, copy or delete this preset' }), h('span', { class: 'st-v', text: p.source })], SS.sub === 'manage', repaint(() => { SS.sub = SS.sub === 'manage' ? null : 'manage'; })),
-        SS.sub === 'manage' ? h('div', { class: 'st-edit' }, field('A name for the copy, or the new name', nameBox('newName', 'small letters, digits, dashes')),
+        row('manage', [h('span', { text: 'Rename, copy or delete this preset' }), h('span', { class: 'st-v', text: SOURCE_WORDS[p.source] || p.source })], SS.sub === 'manage', repaint(() => { SS.sub = SS.sub === 'manage' ? null : 'manage'; })),
+        SS.sub === 'manage' ? h('div', { class: 'st-edit' }, field('New name', nameBox('newName', 'small letters, digits, dashes')),
           h('div', { class: 'st-actions' },
             h('button', { class: 'st-btn', type: 'button', 'data-preset': 'copy', text: 'Copy', onclick: () => act('preset_copy', { from: SS.preset, name: SS.newName }, () => { SS.preset = SS.newName; SS.newName = ''; }) }),
             p.source === 'yours' ? h('button', { class: 'st-btn', type: 'button', 'data-preset': 'rename', text: 'Rename', onclick: () => act('preset_rename', { from: SS.preset, name: SS.newName }, () => { SS.preset = SS.newName; SS.newName = ''; }) }) : null,
-            SS.data.default !== SS.preset ? h('button', { class: 'st-btn', type: 'button', 'data-preset': 'default', text: 'Start new tasks with it', onclick: () => act('default', { name: SS.preset }) }) : h('span', { class: 'st-hint', text: 'New tasks start with this one.' }),
+            SS.data.default !== SS.preset ? h('button', { class: 'st-btn', type: 'button', 'data-preset': 'default', text: 'Use for new tasks', onclick: () => act('default', { name: SS.preset }) }) : h('span', { class: 'st-hint', text: 'New tasks start with this one.' }),
+            h('button', { class: 'st-btn', type: 'button', 'data-preset': 'json', text: 'Copy to share', title: 'This preset as text you can keep, share and import again',
+              onclick: () => { api.copy(presetJson(p)); status('Copied the preset as JSON.', 'ok'); } }),
             p.source !== 'built in' ? h('button', { class: 'st-btn danger', type: 'button', 'data-preset': 'delete', text: p.source === 'yours' ? 'Delete this preset' : 'Back to how it is built in', onclick: () => act('preset_delete', { name: SS.preset }) }) : null)) : null,
+        row('import', [h('span', { text: 'Import a preset' })], SS.sub === 'import', repaint(() => { SS.sub = SS.sub === 'import' ? null : 'import'; })),
+        SS.sub === 'import' ? h('div', { class: 'st-edit' },
+          field('Paste the preset here', h('textarea', { class: 'st-in st-text st-import mono', spellcheck: 'false', 'data-import': '', text: SS.importText || '', placeholder: '{ "name": "mine", "agents": [ { "role": "coordinator" }, { "role": "builder" } ] }', oninput: (e) => { SS.importText = e.target.value; } })),
+          h('div', { class: 'st-actions' },
+            h('label', { class: 'st-btn st-file' }, 'Choose a file…', h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async (e) => { const f = e.target.files[0]; if (f) { SS.importText = await f.text(); paint(); } } })),
+            h('button', { class: 'st-save', type: 'button', 'data-preset': 'import', text: 'Import', onclick: importPreset }))) : null,
         hasTask() ? row('from-task', [h('span', { text: `Save the team of this task (${SS.data.task.id}) as a preset` })], SS.sub === 'from', repaint(() => { SS.sub = SS.sub === 'from' ? null : 'from'; })) : null,
         hasTask() && SS.sub === 'from' ? h('div', { class: 'st-edit' }, field('Name of the new preset', nameBox('fromName', 'small letters, digits, dashes')),
           h('div', { class: 'st-actions' }, h('button', { class: 'st-btn', type: 'button', 'data-preset': 'from-task', text: 'Save as a preset', onclick: () => act('preset_from_task', { name: SS.fromName }, () => { SS.preset = SS.fromName; SS.fromName = ''; }) }))) : null)];
@@ -162,18 +183,19 @@ const Settings = (() => {
     const live = SS.data.kinds.filter((k) => mine[k] !== 'deny');  // a kind that is never allowed stays so, whatever the position
     // The position shown is the strictest one the kinds fit (LEVELS runs from strict to wide); with every kind denied, none.
     const level = live.length ? LEVELS.find((l) => live.every((k) => mine[k] === l.want(k))) : null;
-    return [head('Your part', 'What the team stops for, and asks you.'), scopeSwitch('Every task'),
-      h('div', { class: 'st-levels', role: 'group', 'aria-label': 'How much the team does before it stops for you' }, LEVELS.map((l) =>
-        h('button', { class: `st-level${level === l ? ' on' : ''}`, type: 'button', 'aria-pressed': String(level === l), 'data-level': l.id,
-          onclick: repaint(() => { for (const k of live) mine[k] = l.want(k); }) }, h('span', { class: 'st-level-name', text: l.words }), h('span', { class: 'st-dim', text: l.about })))),
-      h('p', { class: 'st-sub' }, 'Every task starts with each approval waiting for your own click. Vibe mode is switched on in the footer of a task\'s window. ',
-        h('span', { class: mode.vibe ? 'st-amber' : 'st-dim', text: mode.vibe ? 'This task is in vibe mode now.' : 'This task is not in vibe mode.' })),
+    return [head('Your part', 'The most a task may do without asking you.'), scopeSwitch('Every task'),
+      // one slider with three stops; a mix of your own has no stop, so the slider is dimmed and the line under it says so
+      h('div', { class: `st-slider${level ? '' : ' mix'}` },
+        h('input', { type: 'range', min: '0', max: String(LEVELS.length - 1), step: '1', value: String(level ? LEVELS.indexOf(level) : 0), 'data-level-slider': '', 'data-level': level ? level.id : 'none',
+          'aria-label': 'The most a task may do by itself', 'aria-valuetext': level ? level.words : 'Your own mix',
+          oninput: (e) => { const l = LEVELS[Number(e.target.value)]; for (const k of live) mine[k] = l.want(k); paint(); document.querySelector('[data-level-slider]').focus(); } }),
+        h('div', { class: 'st-stops', 'aria-hidden': 'true' }, LEVELS.map((l) => h('span', { class: level === l ? 'on' : null, text: l.words }))),
+        h('p', { class: 'st-sub', text: level ? level.about : live.length ? 'Your own mix, set for each kind below.' : 'Nothing is allowed.' })),
       h('div', { class: 'st-list' },
         row('kinds', [h('span', { text: 'For each kind of approval' }), h('span', { class: 'st-v', 'data-level-words': '', text: level ? level.words : live.length ? 'Your own mix' : 'Nothing is allowed' })], SS.sub === 'kinds', repaint(() => { SS.sub = SS.sub === 'kinds' ? null : 'kinds'; })),
         SS.sub === 'kinds' ? [SS.data.kinds.map((k) => h('div', { class: 'st-row static' }, h('span', { text: KIND_LABELS[k] }),
           select(mine[k], SS.data.permission_values.map((v) => [v, PERMISSION_WORDS[v]]), (v) => { mine[k] = v; paint(); document.querySelector(`[data-kind="${k}"]`)?.focus(); }, { class: 'st-in st-narrow', 'aria-label': KIND_LABELS[k], 'data-kind': k }))),
-        h('div', { class: 'st-edit' }, h('p', { class: 'st-sub small' }, h('b', { text: 'Ask me: ' }), 'you are asked; in vibe mode the card also offers "Approve always". ', h('b', { text: 'Ask me every time: ' }), '"Approve always" is never offered. ',
-          h('b', { text: 'Never allow: ' }), 'the team cannot ask for it at all.'))] : null,
+        ] : null,
         h('div', { class: 'st-row static locked' }, h('span', { text: 'A push to a repository\'s main branch' }), h('span', { class: 'st-amber', text: 'Always asks you' }))),
       h('div', { class: 'st-actions' }, h('span', { class: 'st-hint', text: 'Can change while a task runs.' }),
         saveButton(() => act(SS.scope === 'task' ? 'task' : 'every_task', { permissions: SS.scope === 'task' ? Object.fromEntries(Object.entries(mine).filter(([k, v]) => v !== SS.data.permissions[k])) : mine })))];
@@ -200,7 +222,7 @@ const Settings = (() => {
             h('button', { class: 'st-btn danger', type: 'button', disabled: list.length === 1, 'data-remove': String(i), text: 'Remove step', onclick: repaint(() => { list.splice(i, 1); SS.open = null; }) }))) : null])),
       h('div', { class: 'st-actions' },
         h('button', { class: 'st-btn', type: 'button', 'data-add': 'step', text: 'Add a step', onclick: repaint(() => { list.push({ name: 'New step', when: { file: 'reports/' } }); SS.open = list.length - 1; }) }),
-        h('button', { class: 'st-btn', type: 'button', 'data-usual': 'steps', text: 'The usual six', onclick: repaint(() => { list.splice(0, list.length, ...copy(SS.data.usual_steps)); SS.open = null; }) }),
+        h('button', { class: 'st-btn', type: 'button', 'data-usual': 'steps', text: 'Reset the steps', onclick: repaint(() => { list.splice(0, list.length, ...copy(SS.data.usual_steps)); SS.open = null; }) }),
         h('span', { class: 'st-hint', text: 'Can change while a task runs.' }),
         saveButton(() => (SS.scope === 'task' ? act('task', { steps: list }) : act('preset_save', { name: SS.preset, agents: SS.draft.agents, steps: list }))))];
   }
@@ -218,7 +240,7 @@ const Settings = (() => {
           h('button', { class: 'st-btn small', type: 'button', disabled: i === bar.length - 1, 'aria-label': `Move ${GROUP_WORDS[g]} down`, text: '↓', onclick: shift(g, 1) })) : null);
     })));
     const pr = e.pull_requests;
-    return [head('Tasks', 'Applies to every task, whatever its preset.'),
+    return [head('Tasks', 'For every task.'),
       h('div', { class: 'st-list' },
         h('div', { class: 'st-row static' }, h('span', { text: 'New tasks start with' }),
           select(e.default, SS.data.presets.map((p) => [p.name, presetWords(p)]), (v) => { e.default = v; }, { class: 'st-in st-narrow mono', 'aria-label': 'New tasks start with', 'data-default': '' })),
@@ -226,14 +248,14 @@ const Settings = (() => {
         SS.sub === 'bar' ? sideBar : null,
         row('pr', [h('span', { text: 'Pull requests shown for a task' }), h('span', { class: 'st-v', text: pr.match_task_id ? 'Ones that name the task' : 'Only ones made in the task' })], SS.sub === 'pr', repaint(() => { SS.sub = SS.sub === 'pr' ? null : 'pr'; })),
         SS.sub === 'pr' ? h('div', { class: 'st-edit' },
-          h('label', { class: 'st-chk' }, h('input', { type: 'checkbox', checked: pr.match_task_id, onchange: (ev) => { pr.match_task_id = ev.target.checked; } }), 'Pull requests that name the task\'s id (pla-250) in their title, description or branch'),
+          h('label', { class: 'st-chk' }, h('input', { type: 'checkbox', checked: pr.match_task_id, onchange: (ev) => { pr.match_task_id = ev.target.checked; } }), 'Pull requests that name the task'),
           h('div', { class: 'st-grid3' },
             field('Pull requests opened during the task', select(pr.made_in_task, [['mine', 'Only mine'], ['anyone', 'Anyone\'s'], ['off', 'None']], (v) => { pr.made_in_task = v; })),
-            field('Branches that never count', input(pr.ignore_branches.join(', '), (v) => { pr.ignore_branches = v.split(',').map((x) => x.trim()).filter(Boolean); }, { class: 'st-in mono' }), 'wide'))) : null,
+            field('Branches to leave out', input(pr.ignore_branches.join(', '), (v) => { pr.ignore_branches = v.split(',').map((x) => x.trim()).filter(Boolean); }, { class: 'st-in mono' }), 'wide'))) : null,
         h('div', { class: 'st-row static' }, h('label', { class: 'st-chk' }, h('input', { type: 'checkbox', checked: e.artifacts.record, onchange: (ev) => { e.artifacts.record = ev.target.checked; } }), 'Keep links to the pages a task makes'))),
       h('div', { class: 'st-list' }, h('button', { class: 'st-row', type: 'button', title: 'Click to copy the path', onclick: () => { api.copy(SS.data.path); status('Copied the path.', 'ok'); } },
         h('span', { text: 'Where settings are saved' }), h('span', { class: 'st-v mono', text: tilde(SS.data.path) }))),
-      h('div', { class: 'st-actions' }, h('span', { class: 'st-hint', text: 'One task can differ: its steps, side bar and approvals have "This task only".' }),
+      h('div', { class: 'st-actions' }, h('span', { class: 'st-hint' }),
         saveButton(async () => {
           if (SS.scope === 'task' && SS.sub === 'bar') return act('task', { side_bar: bar });
           if (e.default !== SS.data.default) { const r = await api.call('settings_do', { action: 'default', data: { name: e.default } }); if (!r.ok) { SS.said = { ok: false, text: r.status }; return paint(); } }
@@ -244,9 +266,9 @@ const Settings = (() => {
   // ---- Connections, Skills and rules: a preset cannot hold these yet --------------------------------------------------
   const notYet = (title, sub, today) => () => [head(title, sub), h('div', { class: 'st-note' }, h('b', { text: 'Not available yet. ' }), today)];
   const pageConnections = notYet('Connections', 'Outside services this team may use.',
-    'Today every team may read what your Claude is connected to, and anything it sends outside asks you first (Your part).');
+    'A team uses what your Claude is connected to.');
   const pageSkills = notYet('Skills and rules', 'Extra instructions each session starts with.',
-    'Today each session starts with its role card, plus the extra instructions you write for it on the Team page.');
+    'A session gets its role and your extra instructions.');
 
   function paint() {
     if (!SS.data) return;
@@ -255,16 +277,16 @@ const Settings = (() => {
     const link = (id, words) => h('button', { class: `st-link${SS.page === id ? ' on' : ''}`, type: 'button', 'data-page': id, 'aria-current': SS.page === id ? 'page' : null, text: words,
       onclick: repaint(() => { Object.assign(SS, { page: id, open: null, sub: null, said: null, big: false, scope: 'all' }); }) });
     $('#view-settings').replaceChildren(
-      h('nav', { class: 'st-menu', 'aria-label': 'Settings' },
+      h('div', { class: 'st-top' }, h('button', { class: 'st-btn', type: 'button', 'data-page': 'back', title: 'Back to the task (Esc)', text: '← Back', onclick: () => back() }), h('span', { class: 'st-top-title', text: 'Settings' })),
+      h('div', { class: 'st-body' }, h('nav', { class: 'st-menu', 'aria-label': 'Settings' },
         field('Preset', select(SS.preset, SS.data.presets.map((p) => [p.name, presetWords(p) + (p.name === SS.data.default ? ' · new tasks' : '')]), (v) => { SS.preset = v; Object.assign(SS, { open: null, sub: null, said: null }); drafts(); paint(); },
           { class: 'st-in mono', 'data-preset-pick': '', disabled: !usesPreset, title: usesPreset ? 'The preset these pages show' : 'This page is not about one preset' })),
         PAGES.map(([id, words]) => link(id, words)),
-        h('div', { class: 'st-menu-label', text: 'For every task' }), link('tasks', 'Tasks'),
-        h('button', { class: 'st-link back', type: 'button', 'data-page': 'back', text: 'Back to the chat', onclick: () => back() })),
+        h('div', { class: 'st-menu-label', text: 'For every task' }), link('tasks', 'Tasks')),
       h('main', { class: 'st-main' }, h('div', { class: 'st-page' },
         SS.data.problem ? h('div', { class: 'st-alert', role: 'alert', text: `The settings file cannot be used as it is, so the usual settings show. ${SS.data.problem}` }) : null,
         { team: pageTeam, part: pagePart, steps: pageSteps, connections: pageConnections, skills: pageSkills, tasks: pageTasks }[SS.page](),
-        SS.said ? h('div', { class: SS.said.ok ? 'st-said ok' : 'st-said bad', role: SS.said.ok ? 'status' : 'alert', text: SS.said.text }) : null)));
+        SS.said ? h('div', { class: SS.said.ok ? 'st-said ok' : 'st-said bad', role: SS.said.ok ? 'status' : 'alert', text: SS.said.text }) : null))));
   }
 
   // The new-task form: which team the task starts with. One line says what it is, the preset's own line follows, and
@@ -287,7 +309,7 @@ const Settings = (() => {
   async function presetChoices(box) {
     const d = await api.call('settings_get');
     if (d.error || !d.presets) return;
-    box.replaceChildren(h('span', { class: 'label', text: 'Team' }), h('div', { class: 'st-list' }, d.presets.filter((p) => !p.problem).map((p) => teamChoice(p, p.name === d.default))),
+    box.replaceChildren(h('span', { class: 'label', text: 'Preset' }), h('div', { class: 'st-list' }, d.presets.filter((p) => !p.problem).map((p) => teamChoice(p, p.name === d.default))),
       h('button', { class: 'st-btn', type: 'button', id: 'task-settings', text: 'Settings', onclick: () => { toggleTasks(false); open('team'); } }));
   }
   const pickedPreset = () => document.querySelector('input[name="task-preset"]:checked')?.value || null;

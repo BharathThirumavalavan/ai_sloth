@@ -347,7 +347,9 @@ def act(action, data, g=None):
         return "Saved for this task only."
     own = own_file()
     presets = own.setdefault("presets", {})
-    if action in ("preset_save", "preset_copy", "preset_rename") and (not isinstance(name, str) or not PRESET_NAME.fullmatch(name)):
+    if action == "preset_import" and isinstance(data.get("preset"), dict):
+        name = name or data["preset"].get("name")  # the name written in the file, unless another is given
+    if action in ("preset_save", "preset_copy", "preset_rename", "preset_import") and (not isinstance(name, str) or not PRESET_NAME.fullmatch(name)):
         raise Wrong("a preset's name is small letters, digits and dashes, starting with a letter, 24 characters at most")
     if action == "preset_save":
         kept = presets.get(name) if isinstance(presets.get(name), dict) else {}
@@ -370,6 +372,20 @@ def act(action, data, g=None):
             p = preset(src, merged(DEFAULTS, own))
             presets[name] = {"about": f"Copy of {src}", "agents": [{k: v for k, v in a.items() if v != "" or k != "instructions"} for a in p["agents"]], "steps": p["steps"]}
             said = f"Copied {src} to {name}."
+    elif action == "preset_import":  # a preset written elsewhere, as one JSON object
+        p = data.get("preset")
+        if not isinstance(p, dict):
+            raise Wrong('an imported preset is one JSON object, such as {"name": "mine", "agents": [{"role": "coordinator"}, {"role": "builder"}]}')
+        if set(p) - {"name", "about", "agents", "steps", "side_bar"}:
+            raise Wrong(f"an imported preset may hold name, about, agents, steps and side_bar, not: {', '.join(sorted(set(p) - {'name', 'about', 'agents', 'steps', 'side_bar'}))}")
+        if name in names(merged(DEFAULTS, own)):
+            raise Wrong(f"there is already a preset named {name}. Give this one another name, or delete that one first")
+        new = {"about": str(p.get("about") or "")[:200], "agents": [{k: v for k, v in a.items() if v != "" or k != "instructions"} for a in agents(p.get("agents"), name)]}
+        for key, check in (("steps", lambda v: steps(v, f"preset {name}")), ("side_bar", lambda v: side_bar(v, f"preset {name}"))):
+            if key in p:  # a part the file leaves out is medium's, as for any preset
+                new[key] = check(p[key])
+        presets[name] = new
+        said = f"Imported preset {name}. It applies to tasks you start next."
     elif action == "preset_delete":
         if name not in presets:
             raise Wrong(f"{name} is built in and unchanged, so there is nothing to delete")
@@ -548,6 +564,16 @@ def selftest():
         assert "x" not in json.loads(CONFIG.read_text())["presets"], "a change that is wrong in one part saves nothing"
         act("default", {"name": "pair"})
         act("preset_copy", {"from": "pair", "name": "pair-two"})
+        z = {"name": "came-in", "about": "From a file", "agents": [{"role": "coordinator"}, {"role": "builder", "instructions": "Only the api."}]}
+        assert act("preset_import", {"preset": z}) == "Imported preset came-in. It applies to tasks you start next."
+        assert preset("came-in")["agents"][1]["instructions"] == "Only the api." and preset("came-in")["steps"] == STEPS, "a part the file leaves out is medium's"
+        for bad, why in (({"preset": z}, "already a preset named came-in"), ({"preset": {**z, "name": "x1", "tools": []}}, "not: tools"), ({"preset": {"name": "x2", "agents": [{"role": "builder"}]}}, "exactly one session talks to the user")):
+            try:
+                act("preset_import", bad)
+                raise AssertionError(f"imported: {bad}")
+            except Wrong as e:
+                assert why in str(e), str(e)
+        act("preset_delete", {"name": "came-in"})
         act("preset_rename", {"from": "pair", "name": "duo"})
         o = overview()
         assert [p["name"] for p in o["presets"]] == ["low", "medium", "high", "duo", "pair-two"] and o["default"] == "duo", "a renamed default stays the default"

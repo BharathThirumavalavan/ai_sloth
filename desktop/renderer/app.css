@@ -382,8 +382,10 @@ button.now-line:hover { border-color: var(--edge); }
 #mode-box ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
 #mode-box .label { color: var(--dim); }
 #mode-box .risk { border-left: 0; background: var(--amber-bg); border: 1px solid #4a3f26; border-radius: 8px; padding: 8px 12px; color: var(--text); }
-#mode-box .agree { display: flex; gap: 10px; align-items: flex-start; color: var(--text); cursor: pointer; min-height: 24px; }
-#mode-box .agree input { accent-color: var(--amber); width: 15px; height: 15px; margin: 3px 0 0; flex-shrink: 0; }
+.mode-levels { display: flex; flex-direction: column; border: 1px solid var(--edge); border-radius: 8px; overflow: hidden; }
+.mode-level { display: grid; grid-template-columns: 15px 110px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 40px; padding: 4px 12px; border-top: 1px solid var(--line); cursor: pointer; }
+.mode-level:first-child { border-top: 0; } .mode-level.on { background: var(--ask); box-shadow: inset 3px 0 0 var(--accent); }
+.mode-level input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; } .mode-name { color: var(--text); }
 #mode-box .ap-buttons { padding-left: 0; }
 #mode-box button.go { border: 1px solid var(--amber); background: var(--amber); color: #1a1b1e; font-weight: 600; border-radius: 6px; padding: 4px 14px; min-height: 30px; }
 #mode-box button.go:disabled { opacity: .4; cursor: not-allowed; }
