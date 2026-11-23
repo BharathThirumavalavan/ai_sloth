@@ -6,6 +6,9 @@
     for (const [k, v] of Object.entries(props || {})) {
       if (v == null || v === false) continue;
       if (k === 'class') el.className = v;
+      else if (k === 'text') el.textContent = v;
+      else if (k === 'style') Object.assign(el.style, v);
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
       else el.setAttribute(k, v === true ? '' : v);
     }
     for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid);
@@ -126,12 +129,16 @@
   }
 
   const TAGS = new Set(['p', 'ul', 'ol', 'li', 'strong', 'code', 'pre', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'div', 'span', 'h4']);
+  const link = (text, href) => h('span', { class: 'link', role: 'link', tabindex: 0, 'data-href': href }, text);
   // One node of MD.markdown's tree → an element. A link becomes a span the window's own click handler opens.
-  function dom(node) {
+  // `each(el, attrs)`: what the caller adds to an element from the node's own attributes.
+  function dom(node, each) {
     if (typeof node === 'string') return document.createTextNode(node);
-    const [tag, attrs, ...kids] = node;
-    if (tag === 'a') return h('span', { class: 'link', role: 'link', tabindex: 0, 'data-href': attrs.href }, kids.map(dom));
-    return h(TAGS.has(tag) ? tag : 'span', { class: attrs.class }, kids.map(dom));
+    const [tag, attrs, ...kids] = node, inner = kids.map((kid) => dom(kid, each));
+    if (tag === 'a') return link(inner, attrs.href);
+    const el = h(TAGS.has(tag) ? tag : 'span', { class: attrs.class }, inner);
+    if (each) each(el, attrs);
+    return el;
   }
 
   // One element per line. The number is drawn by the style sheet, so a selection copies the text alone; each line
@@ -245,7 +252,7 @@
     else if (/\.md$/i.test(file.name) && root.MD) {
       const seg = h('div', { class: 'seg fv-switch' }, ['rendered', 'raw'].map((mode) => h('button', { type: 'button', 'data-mode': mode }, mode)));
       const show = (mode) => {
-        body.replaceChildren(mode === 'raw' ? raw(file.text) : h('div', { class: 'fv-md md' }, root.MD.markdown(file.text).map(dom)));
+        body.replaceChildren(mode === 'raw' ? raw(file.text) : h('div', { class: 'fv-md md' }, root.MD.markdown(file.text).map((node) => dom(node))));
         for (const b of seg.children) {
           b.classList.toggle('on', b.dataset.mode === mode);
           b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
@@ -275,7 +282,7 @@
     return find;  // the page's Ctrl+F puts the keyboard in its box
   }
 
-  const api = { tree, view, humanSize, finder, icon: (name) => icon(ICONS[name]) };
+  const api = { h, link, dom, tree, view, humanSize, finder, icon: (name) => icon(ICONS[name]) };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Files = api;
 })(typeof window !== 'undefined' ? window : globalThis);
