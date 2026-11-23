@@ -12,7 +12,8 @@ const { driver, firstWindow, sleep } = require('./drive');
 
 const fx = makeFixture();
 Object.assign(process.env, { HC: fx.fakeHc, FAKE_HC_DIR: fx.hcDir, CLAUDE_GROUP_PROJECTS: fx.projects, GNUPGHOME: fx.gnupg,
-  AI_SLOTH_USER_DATA: path.join(fx.root, 'user-data') });
+  AI_SLOTH_USER_DATA: path.join(fx.root, 'user-data'),
+  CLAUDE_GROUP_CONFIG: path.join(fx.root, 'config.json') });  // the user's own settings never reach the test: none here means the defaults
 process.argv.push(`--group=${fx.g}`);
 const { windows } = require('../main.js');
 
@@ -627,6 +628,69 @@ step('what leaves this machine asks once more before it is approved, and a card\
   assert.deepEqual(fx.rows('card-answers.jsonl').map((r) => [r.id, r.kind, r.choice]).at(-1), ['c2', 'slack-message', 'approve']);
 });
 
+step('hands-on is the start; vibe mode needs the warning agreed to; then a card offers Approve always and later cards of that kind are approved by the window; permissions and a restart end it', async () => {
+  const slack = (text) => newCard({ type: 'approval', kind: 'slack-message', title: `Tell the channel: ${text}`, why: 'The pull request is merged', scope: 'main issue',
+    what_will_happen: ['Send the message below to the channel'], what_else_changes: [], exact: { channel: 'C123', channel_name: '#releases', text, account: 'your own Slack account' } });
+  const answers = () => fx.rows('card-answers.jsonl').map((r) => [r.id, r.choice, r.by]);
+  const chip = `document.querySelector('#mode-chip').textContent`;
+  assert.deepEqual(await js(`return [${chip}, document.querySelector('#mode-chip').classList.contains('vibe')]`), ['HANDS-ON', false]);
+  const a = slack('first');
+  await until('the card, hands-on', `document.querySelector('#card .title')?.textContent === 'Tell the channel: first'`);
+  assert.deepEqual(await js(`return [document.querySelector('#card [data-step="approve"]').textContent, document.querySelector('#card [data-step="always"]')]`), ['Approve', null], 'hands-on: no Approve always');
+  // the warning: it says what changes and the risk; nothing switches until the box is ticked; Stay hands-on changes nothing
+  await click('#mode-chip');
+  await until('the warning', `!document.querySelector('#mode').hidden && document.querySelector('#mode-box h2').textContent === 'Switch to vibe mode?'`);
+  assert.match(await text('#mode-box'), /What you take on:.*cannot be taken back.*a push to a repository's main branch is asked every time.*A restarted task is hands-on again/s);
+  assert.equal(await js(`return document.querySelector('#mode-box [data-mode="vibe"]').disabled`), true, 'no agreement, no switch');
+  await shot('vibe-warning');
+  await click('#mode-box [data-mode="stay"]');
+  await until('closed, still hands-on', `document.querySelector('#mode').hidden && ${chip} === 'HANDS-ON'`);
+  assert.deepEqual(await js(`return window.sloth.mode.set(true, false).then((r) => [r.ok, r.vibe])`), [false, false], 'the app itself refuses a switch without the agreement');
+  assert.equal(await js(`return window.sloth.cardAlways('${a.id}', 1, '${a.hash}').then((r) => r.ok)`), false, 'Approve always is refused while hands-on');
+  await click('#mode-chip');
+  await until('the warning again', `!document.querySelector('#mode').hidden`);
+  await click('#mode-agree');
+  await until('agreed: the switch can be pressed', `document.querySelector('#mode-box [data-mode="vibe"]').disabled === false`);
+  await click('#mode-box [data-mode="vibe"]');
+  await until('vibe mode shows in the footer', `${chip} === 'VIBE MODE' && document.querySelector('#mode-chip').classList.contains('vibe')`);
+  await until('the card now offers Approve always', `document.querySelector('#card [data-step="always"]')?.textContent === 'Approve always' && document.querySelector('#card [data-step="approve"]').textContent === 'Approve this once'`);
+  const before = answers().length;
+  await sleep(SETTLE);
+  await click('#card [data-step="always"]');
+  await until('it asks once more', `document.querySelector('#card .ap-confirm')?.textContent.startsWith('Approve this one, and every later Slack message of this task without asking')`);
+  assert.equal(answers().length, before, 'nothing is approved by the first click');
+  await click('#card [data-answer="always"]');
+  await statusIs('approved', '✓ Approved: Tell the channel: first.');
+  assert.deepEqual(answers().at(-1), [a.id, 'approve', 'window'], 'the card on screen is the user\'s own approval');
+  await until('the footer counts what is approved always', `${chip} === 'VIBE MODE · 1 always'`, 8000);
+  // a later card of that kind: approved by the window with no click, and the chat and the coordinator are told it was automatic
+  const b = slack('second');
+  await until('approved automatically, and the chat says so', `[...document.querySelectorAll('#items .card-row .right')].at(-1)?.textContent.includes('automatic (vibe mode)')`, 8000);
+  assert.deepEqual(answers().at(-1), [b.id, 'approve', 'always']);
+  for (let i = 0; i < 50 && !/automatic/.test(lastCall()[2]); i++) await sleep(100);  // the answer is recorded first, then the coordinator is told
+  assert.match(lastCall()[2], /\(slack-message\)\] Approve \(automatic: the user chose Approve always for slack-message cards in vibe mode\)$/);
+  // this task's permissions ask for a Slack message each time: no Approve always, nothing automatic, and the page cannot claim it
+  fs.writeFileSync(path.join(fx.g, 'e2e.json'), JSON.stringify({ overrides: { permissions: { 'slack-message': 'ask-each-time' } } }));
+  const c = slack('third');
+  await until('asked each time: the card waits, without Approve always', `document.querySelector('#card .title')?.textContent === 'Tell the channel: third' && !document.querySelector('#card [data-step="always"]') && document.querySelector('#card [data-step="approve"]').textContent === 'Approve'`, 8000);
+  assert.deepEqual(await js(`return Promise.all([window.sloth.cardAuto('${c.id}', 1, '${c.hash}'), window.sloth.cardAlways('${c.id}', 1, '${c.hash}')]).then((r) => r.map((x) => x.ok))`), [false, false]);
+  assert.equal(answers().at(-1)[0], b.id, 'the third card is still unanswered');
+  await js(`return window.sloth.call('card_answer', { id: '${c.id}', version: 1, hash: '${c.hash}', choice: 'approve', vibe: { always: ['slack-message'], grant: false } })`);
+  assert.deepEqual(answers().at(-1), [c.id, 'approve', 'window'], 'what the page hands over about vibe mode is dropped: its answer is a plain click, never automatic');
+  fs.rmSync(path.join(fx.g, 'e2e.json'));
+  // back to hands-on by the user, at once
+  await click('#mode-chip');
+  await until('the box says vibe mode is on', `document.querySelector('#mode-box h2')?.textContent === 'Vibe mode is on'`);
+  await click('#mode-box [data-mode="hands-on"]');
+  await until('hands-on again', `${chip} === 'HANDS-ON' && document.querySelector('#mode').hidden`);
+  // a restarted task is hands-on again: the coordinator's prompt is rebuilt at every start
+  assert.deepEqual(await js(`return window.sloth.mode.set(true, true).then((r) => [r.ok, r.vibe])`), [true, true]);
+  await until('vibe mode once more', `${chip} === 'VIBE MODE'`, 8000);
+  fs.mkdirSync(path.join(fx.g, 'prompts'), { recursive: true });
+  fs.writeFileSync(path.join(fx.g, 'prompts/coordinator.md'), 'the prompt of a new start\n');
+  await until('a restart of the task ends vibe mode', `${chip} === 'HANDS-ON'`, 8000);
+});
+
 step('the notepad: you write on it, pin a note from the chat, a session adds to it, and an entry can be removed', async () => {
   assert.match(await text('.group[data-group="pad"]'), /Notepad\s*\+\s*$/);
   await click('#pad-add');
@@ -872,6 +936,105 @@ step('a team member\'s page is a real terminal on its session: it shows what the
   await until('back in the chat', `!document.querySelector('#view-chat').hidden`);
 });
 
+step('settings: the steps and the side bar groups are the task\'s to set; the settings file sets them for every task; a mistake is said and the usual ones show', async () => {
+  const record = path.join(fx.g, 'e2e.json'), config = process.env.CLAUDE_GROUP_CONFIG, staging = path.join(fx.g, 'reports/staging.md');
+  const groups = () => js(`return [...document.querySelectorAll('#side .group')].filter((g) => !g.classList.contains('off')).sort((a, b) => a.style.order - b.style.order).map((g) => g.dataset.group)`);
+  const stepNames = `[...document.querySelectorAll('#grp-steps .step')].map((x) => x.children[1].textContent).join()`;
+  assert.deepEqual(await groups(), ['steps', 'changes', 'team', 'secrets', 'pad', 'files', 'tasks'], 'no setting: every group, in the usual order');
+  assert.equal(await js(`return ${stepNames}`), 'Pre-plan,Plan,Build,Test,Review,Done');
+  // this task only: two groups in another order, and steps of its own, one reached by a file of its own
+  fs.writeFileSync(record, JSON.stringify({ overrides: { side_bar: ['team', 'steps'], steps: ['Plan', { name: 'Staging', when: { file: 'reports/staging.md' } }, 'Done'] } }));
+  await until('the side bar and the steps follow the task\'s own setting', `document.querySelector('#side .group[data-group="files"]').classList.contains('off') && ${stepNames} === 'Plan,Staging,Done'`, 8000);
+  assert.deepEqual(await groups(), ['team', 'steps']);
+  assert.deepEqual(await js(`return [document.querySelector('#side .group[data-group="team"]').classList.contains('first'), getComputedStyle(document.querySelector('#side .group[data-group="files"]')).display, document.querySelector('#grp-steps .step.current').children[1].textContent]`),
+    [true, 'none', 'Plan'], 'the first group shown has no line above it; a group left out is not drawn; the plan is agreed, so Plan is the step now');
+  fs.writeFileSync(staging, 'on staging\n');
+  await until('a step of the task\'s own is reached when its file is there', `document.querySelector('#grp-steps .step.current')?.children[1].textContent === 'Staging' && document.querySelector('#step-chip').textContent === 'STAGING'`, 8000);
+  // the Plan step is found by its sign, not its place: it still opens the plan's message in the chat
+  await js(`document.querySelector('#grp-steps .step[data-step="0"]').click()`);
+  await until('the plan step opens the plan in the chat', `document.querySelector('#items .plan-item .plan-head')?.getAttribute('aria-expanded') === 'true'`);
+  await js(`document.querySelector('#items .plan-item .plan-head').click()`);
+  // every task: the preset the settings file names
+  fs.rmSync(record);
+  fs.writeFileSync(config, JSON.stringify({ preset: 'lean', presets: { lean: { side_bar: ['files', 'team'], steps: ['Plan', 'Build', 'Done'] } } }));
+  await until('the settings file sets them for a task with no setting of its own', `${stepNames} === 'Plan,Build,Done' && document.querySelector('#side .group[data-group="files"]').style.order === '0'`, 8000);
+  assert.deepEqual(await groups(), ['files', 'team']);
+  // a mistake never breaks the window: it is said at the top, and the usual steps and side bar show
+  fs.writeFileSync(config, '{not json');
+  await until('a settings file that cannot be read is said', `document.querySelector('#alerts').textContent.includes('A setting cannot be used') && document.querySelectorAll('#grp-steps .step').length === 6`, 8000);
+  assert.match(await text('#alerts'), /is not valid JSON/);
+  assert.equal((await groups()).length, 7);
+  await shot('settings-mistake');
+  fs.rmSync(config);
+  fs.rmSync(staging);
+  await until('with the mistake gone the line goes', `!document.querySelector('#alerts').textContent.includes('A setting cannot be used')`, 8000);
+});
+
+step('settings pages: a preset\'s team is copied, edited and saved; a mistake saves nothing and says why; steps, approvals and the side bar are set for every task or for this task only', async () => {
+  const config = process.env.CLAUDE_GROUP_CONFIG, read = () => JSON.parse(fs.readFileSync(config, 'utf8'));
+  const type2 = (selector, value) => js(`const i = document.querySelector(${JSON.stringify(selector)}); i.value = ${JSON.stringify(value)}; i.dispatchEvent(new Event(i.tagName === 'SELECT' ? 'change' : 'input'))`);
+  const title = `document.querySelector('#view-settings h1')?.textContent`;
+  await click('#settings-open');
+  await until('the Team page, on the preset new tasks start with', `!document.querySelector('#view-settings').hidden && ${title} === 'Team' && document.querySelector('[data-preset-pick]').value === 'medium'`);
+  assert.deepEqual(await js(`return [document.querySelector('#composer').hidden, [...document.querySelectorAll('#view-settings .st-list')[0].querySelectorAll('.st-row b')].map((b) => b.textContent)]`),
+    [true, ['coordinator', 'builder', 'tester']], 'no message box on a settings page; the preset\'s sessions are listed');
+  // a preset of my own, copied from medium
+  await click('[data-row="manage"]');
+  await type2('[data-name="newName"]', 'pair');
+  await click('[data-preset="copy"]');
+  await until('copied, and now shown', `document.querySelector('[data-preset-pick]').value === 'pair' && document.querySelector('.st-said.ok')?.textContent === 'Copied medium to pair.'`);
+  // a team without a builder cannot be saved: nothing is written, and the page says which rule
+  await click('[data-row="1"]');
+  await click('[data-remove="1"]');
+  await click('[data-save="team"]');
+  await until('not saved, with the reason', `document.querySelector('.st-said.bad')?.textContent.includes('needs at least one session with role builder')`);
+  assert.deepEqual(read().presets.pair.agents.map((a) => a.name), ['coordinator', 'builder', 'tester'], 'a change that is wrong saves nothing');
+  // a builder again, with instructions of its own
+  await click('[data-add="session"]');
+  await until('a new session, opened', `document.querySelector('.st-edit textarea')`);
+  await type2('.st-edit textarea', 'Only the api folder.');
+  await shot('settings-team');
+  await click('[data-save="team"]');
+  await until('saved', `document.querySelector('.st-said.ok')?.textContent === 'Saved preset pair. It applies to tasks you start next.'`);
+  assert.deepEqual(read().presets.pair.agents.map((a) => [a.name, a.role, a.instructions || '']), [['coordinator', 'coordinator', ''], ['tester', 'tester', ''], ['builder', 'builder', 'Only the api folder.']]);
+  // the steps of that preset: one more, reached when a file of the task appears
+  await click('[data-page="steps"]');
+  await until('the Steps page', `${title} === 'Steps'`);
+  await click('[data-add="step"]');
+  await until('the new step, opened', `document.querySelectorAll('.st-edit input').length === 2`);
+  await js(`const [n, f] = [...document.querySelectorAll('.st-edit input')]; n.value = 'Staging'; n.dispatchEvent(new Event('input')); f.value = 'reports/staging.md'; f.dispatchEvent(new Event('input'))`);
+  await click('[data-save="steps"]');
+  await until('steps saved', `document.querySelector('.st-said.ok')`);
+  assert.deepEqual([read().presets.pair.steps.length, read().presets.pair.steps.at(-1)], [7, { name: 'Staging', when: { file: 'reports/staging.md' } }]);
+  // what you approve, for this task only: no Slack message at all; then back to what holds for every task
+  await click('[data-page="part"]');
+  await until('the Your part page', `${title} === 'Your part' && document.querySelectorAll('[data-kind]').length === 5`);
+  await click('[data-scope="task"]');
+  await until('this task only', `document.querySelector('[data-scope="task"]').classList.contains('on')`);
+  await type2('[data-kind="slack-message"]', 'deny');
+  await click('[data-save="part"]');
+  await until('saved for this task', `document.querySelector('.st-said.ok')?.textContent === 'Saved for this task only.'`);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(fx.g, 'e2e.json'), 'utf8')).overrides.permissions, { 'slack-message': 'deny' }, 'only what this task itself says is kept');
+  assert.equal((await call('state', { since: null })).permissions['slack-message'], 'deny');
+  await click('[data-task-reset="permissions"]');
+  await until('the task follows every task again', `!document.querySelector('[data-task-reset]') && document.querySelector('[data-kind="slack-message"]').value === 'ask'`);
+  // for every task: the preset new tasks start with, and a side bar without the Files group; this window follows at once
+  await click('[data-page="tasks"]');
+  await until('the Tasks page', `${title} === 'Tasks'`);
+  await click('[data-row="bar"]');
+  await click('[data-group-toggle="files"]');
+  await type2('[data-default]', 'pair');
+  await shot('settings-tasks');
+  await click('[data-save="tasks"]');
+  await until('saved for every task, and this window\'s side bar follows', `document.querySelector('#side .group[data-group="files"]').classList.contains('off')`, 8000);
+  assert.deepEqual([read().preset, read().side_bar.includes('files'), read().side_bar.length], ['pair', false, 6]);
+  await click('[data-page="back"]');
+  await until('back in the chat, with its message box', `!document.querySelector('#view-chat').hidden && !document.querySelector('#composer').hidden`);
+  fs.rmSync(config);
+  fs.rmSync(path.join(fx.g, 'e2e.json'), { force: true });
+  await until('with no settings file the usual side bar is back', `!document.querySelector('#side .group[data-group="files"]').classList.contains('off')`, 8000);
+});
+
 step('tasks: the side bar lists the tasks opened in this app; the Tasks box lists all, stops one, switches the window to it and back, and removes it after a yes', async () => {
   const two = path.join(fx.root, 'sloth-two'), log = path.join(fx.root, 'cli.log'), fake = path.join(fx.root, 'fake-cli.sh');
   fs.mkdirSync(two);
@@ -936,7 +1099,7 @@ step('tasks: the side bar lists the tasks opened in this app; the Tasks box list
   await click('#task-start');
   await until('the command was run for it', `document.querySelector('#tasks-said').textContent.length > 0 && ${JSON.stringify(log)}.length > 0`);
   await until('start reached the command', `true`);
-  assert.equal(fs.readFileSync(log, 'utf8').trim().split('\n').at(-1), `start three ${fx.repo} no_window=1`);
+  assert.equal(fs.readFileSync(log, 'utf8').trim().split('\n').at(-1), `start three ${fx.repo} --preset medium no_window=1`);
   key('Escape');
 });
 

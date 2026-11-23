@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from plan import plan_parts, read_plan  # noqa: F401  plan.md has one reader; both names are part of reading a group
+import settings as SET  # what the user may set: presets, the steps and their signs, the side bar
 
 HC = os.environ.get("HC", os.path.expanduser("~/.local/bin/herdr-core"))
 HC_TIMEOUT = float(os.environ.get("CLAUDE_GROUP_HC_TIMEOUT", "5"))  # seconds one herdr call may take
@@ -83,7 +84,10 @@ def is_approval(line):
 
 
 def roles_of(j):
-    return [r for r in j.get("roles", ROLES) if r in ROLES] or list(ROLES)
+    """The sessions of a group, by name: the ones its preset started (settings.py), else the usual three. A name is
+    small letters and digits, so one from a hand-edited file can never reach a command as anything else."""
+    listed = [r for r in j.get("roles") or [] if isinstance(r, str) and re.fullmatch(r"[a-z][a-z0-9]{0,10}", r) and r != "conversation"]
+    return listed or list(ROLES)
 
 
 def session_dir(j):
@@ -95,6 +99,12 @@ def session_dir(j):
 def files_stamp(g):
     """What the group's files look like now (time and size of each); the same stamp means nothing to re-read."""
     out = [int(datetime.now().timestamp() // 20)]  # and a full read every 20 s anyway, for edits a stamp misses
+    for f in (SET.CONFIG, g / f"{SET.task_id(g.name)}.json"):  # the user's settings, and this task's own record
+        try:
+            st = f.stat()
+            out.append([st.st_mtime_ns, st.st_size])
+        except OSError:
+            out.append(None)
     for n in ("plan.md", "plan-approvals.jsonl", "inbox.jsonl", "talk-sent.jsonl", "prs.json", "group.json", "points", "reports",
               "cards", "card-answers.jsonl", "card-used.jsonl", "notepad.jsonl", "terms.jsonl"):
         try:
@@ -168,18 +178,41 @@ def open_questions(notes, sent):
     return set(still)
 
 
-def stage_of(g, agreed):
-    """Index in STAGES: the furthest stage the group folder shows evidence of."""
-    def has(pattern, text=None):
-        return any(text is None or text in f.read_text(errors="replace") for f in g.glob(pattern))
-    prs = load(g / "prs.json", [])
-    reached = [True, agreed,
-               has("points/[0-9]*.md", "Approved for local edits"),
-               has("reports/point-*-build.md"),
-               has("reports/*-test.md") or has("reports/*-check.md"),
-               (g / "reports/full-run.md").exists()
-               or any(isinstance(p, dict) and str(p.get("state", "")).lower() == "merged" for p in prs)]
-    return max(i for i, r in enumerate(reached) if r)
+def sign_time(g, when, agreed_at=None):
+    """When a step's sign first showed in the group folder, as a UTC time text; None when it has not. A sign is one
+    of the names settings.py lists (plan_agreed, built ...) or {"file": pattern, "text": ...}: a file of the task's
+    notes folder, holding that text when one is given. True for a sign that holds but has no time of its own."""
+    def first(*patterns, text=None):
+        times = [f.stat().st_mtime for pattern in patterns for f in g.glob(pattern) if text is None or text in f.read_text(errors="replace")]
+        return datetime.fromtimestamp(min(times), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if times else None
+    if isinstance(when, dict):
+        return first(when["file"], text=when.get("text"))
+    if when == "start":
+        return True
+    if when == "plan_agreed":
+        return agreed_at or None
+    if when == "building":
+        return first("points/[0-9]*.md", text="Approved for local edits")
+    if when == "built":
+        return first("reports/point-*-build.md")
+    if when == "tested":
+        return first("reports/*-test.md", "reports/*-check.md")
+    prs = [p for p in load(g / "prs.json", []) if isinstance(p, dict)]
+    merged = any(str(p.get("state", "")).lower() == "merged" for p in prs)
+    if when == "done":
+        return first("reports/full-run.md") or merged or None
+    if when == "pull_request_open":
+        return bool(prs) or None
+    if when == "pull_request_merged":
+        return merged or None
+    return None
+
+
+def stage_of(g, agreed, steps=None):
+    """Index of the furthest step the group folder shows evidence of. steps: the task's own list (settings.py);
+    none given: the usual six, which is what the terminal app draws."""
+    reached = [bool(sign_time(g, s["when"], agreed)) for s in steps or SET.STEPS]
+    return max((i for i, r in enumerate(reached) if r), default=0)
 
 
 def decorate(text, terms):
@@ -243,14 +276,14 @@ def live_terminals(issue):
     return out is not None, {name: s.get("state") if isinstance(s, dict) else s for name, s in live.items()}
 
 
-def team_snapshot(issue):
+def team_snapshot(issue, roles=ROLES):
     """(herdr reachable, {role: (state, screen lines)}): hc ls, then the screens of the live ones, read in parallel."""
     ok, live = live_terminals(issue)
-    running = [r for r in ROLES if f"{issue}-{r}" in live]
-    with ThreadPoolExecutor(3) as ex:
+    running = [r for r in roles if f"{issue}-{r}" in live]
+    with ThreadPoolExecutor(max(3, len(running))) as ex:
         screens = dict(zip(running, ex.map(lambda r: hc("read", f"{issue}-{r}") or "", running)))
     team = {}
-    for role in ROLES:
+    for role in roles:
         if role not in screens:
             team[role] = ("stopped", [])
             continue

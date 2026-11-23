@@ -54,8 +54,62 @@ function paintCardRow({ el, it, cardRow: { head, details } }) {
   head.children[2].textContent = c?.title || `card ${it.card}`;
   head.children[3].className = `right st-${state}`;
   head.children[3].textContent = `card ${it.card} · version ${it.version} · ${state === 'replaced' ? `Replaced by version ${Math.max(...versions.map((x) => x.version))}` : words}`
-    + (c?.answered_at ? ` ${hm(c.answered_at)}` : '');
+    + (c?.answered_at ? ` ${hm(c.answered_at)}` : '') + (c?.auto ? ' · automatic (vibe mode)' : '');
   keyed(details, c || 'gone', () => (c ? cardBody(c) : h('div', { class: 'ap-why', text: 'This card is no longer in the task\'s folder.' })));
+}
+
+// ---- hands-on and vibe mode: the chip in the footer, and the warning the user agrees to ---------------------------
+const KIND_WORDS = { implement: 'start of work on a plan', commit: 'commit', push: 'push', 'linear-comment': 'Linear comment', 'slack-message': 'Slack message' };
+
+function paintMode() {
+  const chip = $('#mode-chip'), m = S.mode;
+  chip.textContent = m.vibe ? `VIBE MODE${m.always.length ? ` · ${m.always.length} always` : ''}` : 'HANDS-ON';
+  chip.classList.toggle('vibe', m.vibe);
+  chip.title = m.vibe ? `Vibe mode since ${hm(m.agreed_at)}. Approved always: ${m.always.map((k) => KIND_WORDS[k]).join(', ') || 'nothing yet'}. Click to switch back to hands-on`
+    : 'Hands-on: every approval is yours. Click to read about vibe mode';
+  chip.setAttribute('aria-label', m.vibe ? 'Vibe mode is on. Switch back to hands-on' : 'Hands-on. Read about vibe mode');
+}
+
+async function setMode(on, agreed) {
+  const r = await api.mode.set(on, agreed);
+  S.mode = { vibe: r.vibe, agreed_at: r.agreed_at, always: r.always };
+  say(r);
+  toggleMode(false);
+  paintMode();
+  if (S.st) paintCard();
+}
+
+function toggleMode(show) {
+  const box = $('#mode');
+  box.hidden = !(show ?? box.hidden);
+  if (box.hidden) { msg.focus(); return; }
+  const perms = S.st?.permissions || {}, each = Object.keys(KIND_WORDS).filter((k) => perms[k] === 'ask-each-time'), never = Object.keys(KIND_WORDS).filter((k) => perms[k] === 'deny');
+  const said = (list) => list.map((k) => KIND_WORDS[k]).join(', ');
+  keyed($('#mode-box'), [S.mode, perms, Date.now()], () => (S.mode.vibe ? [
+    h('h2', { text: 'Vibe mode is on' }),
+    h('div', { text: `Since ${hm(S.mode.agreed_at)}. Approved always in this run: ${said(S.mode.always) || 'nothing yet'}.` }),
+    h('div', { text: 'Switching back takes effect at once: every card waits for your own click again.' }),
+    h('div', { class: 'ap-buttons' }, h('button', { class: 'stay', 'data-mode': 'hands-on', text: 'Switch back to hands-on', onclick: () => setMode(false) }),
+      h('button', { class: 'stay', text: 'Stay in vibe mode', onclick: () => toggleMode(false) })),
+  ] : (() => {
+    const tick = h('input', { type: 'checkbox', id: 'mode-agree' });
+    const go = h('button', { class: 'go', 'data-mode': 'vibe', disabled: true, text: 'Switch to vibe mode', onclick: () => setMode(true, tick.checked) });
+    tick.addEventListener('change', () => { go.disabled = !tick.checked; });
+    return [
+      h('h2', { text: 'Switch to vibe mode?' }),
+      h('div', {}, h('span', { class: 'label', text: 'Hands-on (now): ' }), 'the team asks you before it starts work on a plan, commits, pushes, or posts anything. Nothing of that happens without your own click, every time.'),
+      h('div', {}, h('span', { class: 'label', text: 'Vibe mode: ' }), 'each card gets one more answer, "Approve always". After you choose it for one kind of thing (a commit, a Slack message), the team does that kind of thing without asking again.'),
+      h('div', { class: 'risk' }, h('div', { text: 'What you take on:' }), h('ul', {},
+        h('li', { text: 'Work you have not read can be built, committed, pushed and sent. A mistake is then found later, by you or by someone else.' }),
+        h('li', { text: 'A message or a comment sent in your name cannot be taken back.' }),
+        h('li', { text: 'People trust work less when they learn afterwards that nobody checked it than when they are told up front.' }))),
+      h('div', {}, h('span', { class: 'label', text: 'What stays as it is: ' }), `a push to a repository's main branch is asked every time. Environment files stay closed. Every automatic approval shows in the chat, marked "automatic".${each.length ? ` This task's permissions ask every time for: ${said(each)}.` : ''}${never.length ? ` Not allowed at all in this task: ${said(never)}.` : ''}`),
+      h('div', {}, h('span', { class: 'label', text: 'It ends ' }), 'when you switch back, when the task is restarted, or when this window closes. A restarted task is hands-on again.'),
+      h('label', { class: 'agree' }, tick, h('span', { text: 'I have read this, and I agree that the team may act without asking me for each kind of thing I approve always.' })),
+      h('div', { class: 'ap-buttons' }, go, h('button', { class: 'stay', 'data-mode': 'stay', text: 'Stay hands-on', onclick: () => toggleMode(false) })),
+    ];
+  })()));
+  $('#mode-box').focus();
 }
 
 const CONFIRM = {
@@ -64,15 +118,19 @@ const CONFIRM = {
   'slack-message': (e) => `Send this message to ${e.channel_name} from your own Slack account?`,
 };
 
-// What the pinned card shows under its text at each step of answering it: the three choices first, then the chosen one's
-// own step. `mode(m)` gives the click that goes to step m (null: back to the choices).
+// What the pinned card shows under its text at each step of answering it: the choices first, then the chosen one's
+// own step. `mode(m)` gives the click that goes to step m (null: back to the choices). `mayAlways`: vibe mode offers
+// "Approve always" for this card's kind.
 const cardInput = (placeholder) => h('textarea', { class: 'ap-input', id: 'card-text', rows: 2, placeholder });
 const cardBack = (mode) => h('button', { text: 'Back', onclick: mode(null) });
 const CARD_STEPS = {
-  choose: (c, mode) => h('div', { class: 'ap-buttons' },
-    h('button', { class: 'approve', 'data-step': 'approve', text: 'Approve', onclick: () => (c.confirm ? mode('confirm')() : answerCard(c, 'approve')) }),
+  choose: (c, mode, mayAlways) => h('div', { class: 'ap-buttons' },
+    h('button', { class: 'approve', 'data-step': 'approve', text: mayAlways ? 'Approve this once' : 'Approve', onclick: () => (c.confirm ? mode('confirm')() : answerCard(c, 'approve')) }),
+    mayAlways ? h('button', { class: 'always', 'data-step': 'always', text: 'Approve always', title: 'Vibe mode: approve this, and later cards of this kind without asking', onclick: mode('always') }) : null,
     h('button', { 'data-step': 'change', text: 'Change', onclick: mode('change') }), h('button', { class: 'reject', 'data-step': 'reject', text: 'Reject', onclick: mode('reject') }),
     h('span', { class: 'hint', text: 'nothing happens until you choose' })),
+  always: (c, mode) => [h('div', { class: 'ap-confirm', text: `Approve this one, and every later ${KIND_WORDS[c.kind]} of this task without asking, until the task is restarted or you switch back to hands-on?` }),
+    h('div', { class: 'ap-buttons' }, h('button', { class: 'always', 'data-answer': 'always', text: 'Yes, approve always', onclick: () => answerCard(c, 'always') }), cardBack(mode))],
   confirm: (c, mode) => [h('div', { class: 'ap-confirm', text: CONFIRM[c.kind](c.exact) }),
     h('div', { class: 'ap-buttons' }, h('button', { class: 'approve', 'data-answer': 'approve', text: 'Confirm', onclick: () => answerCard(c, 'approve') }), cardBack(mode))],
   change: (c, mode) => [cardInput('What should change? Your words go to the coordinator, which must show a new version.'),
@@ -89,18 +147,26 @@ function paintCard() {
   if (S.cardKey !== key) Object.assign(S, { cardKey: key, cardSince: Date.now(), cardMode: null });
   if (!c) return;
   const mode = (m) => () => { S.cardMode = m; paintCard(); $('#card-text')?.focus(); };
-  keyed(box, [c, S.cardMode, all.length], () => [
+  const mayAlways = S.mode.vibe && !c.invalid && S.st.permissions?.[c.kind] === 'ask';
+  if (mayAlways && S.mode.always.includes(c.kind) && !S.autoTried[key]) {  // the user approved this kind always: once per card, no click
+    S.autoTried[key] = true;
+    api.cardAuto(c.id, c.version, c.hash).then(async (r) => {
+      say(r);
+      if (r.ok) await refreshState(true);
+    });
+  }
+  keyed(box, [c, S.cardMode, all.length, mayAlways], () => [
     h('div', { class: 'ap-head' }, h('span', { class: 'pill approval', text: 'Approval' }), h('span', { class: 'title', text: c.title }),
       h('span', { class: 'right', text: `card ${c.id} · version ${c.version} · ${c.scope}${all.length > 1 ? ` · ${all.length - 1} more after this` : ''}` })),
     cardBody(c),
-    c.invalid ? null : CARD_STEPS[S.cardMode || 'choose'](c, mode),
+    c.invalid ? null : CARD_STEPS[S.cardMode || 'choose'](c, mode, mayAlways),
   ]);
 }
 
 async function answerCard(c, choice) {
   if (Date.now() - S.cardSince < SETTLE_MS) return;  // the card appeared this instant: a click already on its way is not an answer
   const text = $('#card-text')?.value || '';
-  const r = await api.call('card_answer', { id: c.id, version: c.version, hash: c.hash, choice, text });
+  const r = choice === 'always' ? await api.cardAlways(c.id, c.version, c.hash) : await api.call('card_answer', { id: c.id, version: c.version, hash: c.hash, choice, text });
   say(r);
   if (r.ok) { S.cardMode = null; await refreshState(true); }
 }

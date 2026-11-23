@@ -1,0 +1,231 @@
+// The settings pages: one short page per topic, as a view of the window like the notepad or a file.
+//   Team       the sessions of a preset: name, role card, model, effort, extra instructions
+//   Your part  what you are asked to approve, per kind of approval card
+//   Steps      the steps the window lists, each with the sign that the task reached it
+//   Tasks      what holds for every task: the preset new tasks start with, the side bar, pull requests, page links
+// Every rule is checked where the settings are read (settings.py, through the bridge): a change that is wrong in one
+// part saves nothing, and the page says which part. This file only draws, and keeps what is being typed until Save.
+// It uses app.js's own helpers (h, $, api, status); it is loaded before app.js and runs only when a page is opened.
+const Settings = (() => {
+  const SS = { data: null, page: 'team', preset: null, open: null, big: false, scope: 'all', draft: null, every: null, task: null, said: null, sub: null };
+  const PAGES = [['team', 'Team'], ['part', 'Your part'], ['steps', 'Steps']];
+  const SIGN_WORDS = { start: 'From the start', plan_agreed: 'When you approve the plan', building: 'When work is approved', built: 'When a build report is in',
+    tested: 'When a test report is in', done: 'When the full run passes, or a pull request is merged', pull_request_open: 'When the task has a pull request',
+    pull_request_merged: 'When a pull request is merged', file: 'When a file appears' };
+  const GROUP_WORDS = { steps: 'Steps', changes: 'Changed files', team: 'Team', secrets: 'Secrets', pad: 'Notepad', files: 'Files', tasks: 'Tasks' };
+  const KIND_LABELS = { implement: 'Starting work on a plan', commit: 'A commit', push: 'A push', 'linear-comment': 'A Linear comment', 'slack-message': 'A Slack message' };
+  const PERMISSION_WORDS = { ask: 'Ask me', 'ask-each-time': 'Ask me every time', deny: 'Never allow' };
+  const copy = (x) => JSON.parse(JSON.stringify(x));
+  const cur = () => SS.data.presets.find((p) => p.name === SS.preset) || SS.data.presets[0];
+  const hasTask = () => !!SS.data.task;
+
+  function drafts() {  // what the pages edit: copies, so nothing changes until Save
+    const d = SS.data, p = cur();
+    SS.preset = p.name;
+    SS.draft = { agents: copy(p.agents), steps: copy(p.steps) };
+    SS.every = { default: d.default, side_bar: copy(d.side_bar), permissions: copy(d.permissions), pull_requests: copy(d.pull_requests), artifacts: copy(d.artifacts) };
+    SS.task = d.task ? { steps: copy(d.task.steps), side_bar: copy(d.task.side_bar), permissions: copy(d.task.permissions) } : null;
+  }
+
+  async function open(page) {
+    SS.data = await api.call('settings_get');
+    if (SS.data.error) return status(`✗ Could not read the settings: ${SS.data.error}`, 'bad');
+    Object.assign(SS, { page: page || SS.page, open: null, sub: null, said: null, big: false });
+    if (!SS.data.presets.some((p) => p.name === SS.preset)) SS.preset = SS.data.task?.preset && SS.data.presets.some((p) => p.name === SS.data.task.preset) ? SS.data.task.preset : SS.data.default;
+    drafts();
+    go('settings');
+  }
+
+  async function act(action, data, then) {
+    const r = await api.call('settings_do', { action, data });
+    if (r.error) { SS.said = { ok: false, text: `Not saved: ${r.error}` }; return paint(); }
+    SS.said = { ok: r.ok, text: r.status };
+    status(`${r.ok ? '✓' : '✗'} ${r.status}`, r.ok ? 'ok' : 'bad');
+    if (r.ok) {
+      SS.data = r.settings;
+      then?.();
+      if (!SS.data.presets.some((p) => p.name === SS.preset)) SS.preset = SS.data.default;
+      drafts();
+      refreshState(true);  // the steps and the side bar of the open task may just have changed
+    }
+    paint();
+  }
+
+  // ---- small pieces every page is made of ----------------------------------------------------------------------
+  let ids = 0;
+  function field(label, control, cls) {
+    const id = `st-${++ids}`;
+    control.id = id;
+    return h('div', { class: `st-fld${cls ? ` ${cls}` : ''}` }, h('label', { for: id, text: label }), control);
+  }
+  const input = (value, on, attrs) => h('input', { class: 'st-in', value: value ?? '', spellcheck: 'false', ...attrs, oninput: (e) => on(e.target.value) });
+  function select(value, options, on, attrs) {
+    const s = h('select', { class: 'st-in', ...attrs, onchange: (e) => on(e.target.value) }, options.map(([v, words]) => h('option', { value: v, text: words })));
+    s.value = value;
+    return s;
+  }
+  const row = (i, parts, expanded, on) => h('button', { class: `st-row${expanded ? ' open' : ''}`, type: 'button', 'aria-expanded': String(!!expanded), 'data-row': String(i), onclick: on }, parts);
+  const head = (title, sub) => h('div', {}, h('h1', { text: title }), h('p', { class: 'st-sub', text: sub }));
+  const saveButton = (on) => h('button', { class: 'st-save', type: 'button', 'data-save': SS.page, text: 'Save changes', onclick: on });
+  const repaint = (change) => () => { change(); paint(); };
+  function scopeSwitch(allWords) {  // a page that may also be set for the open task only
+    if (!hasTask()) return null;
+    const own = SS.data.task.own, part = { steps: 'steps', part: 'permissions', tasks: 'side_bar' }[SS.page];
+    return h('div', { class: 'st-scope' }, h('div', { class: 'seg', role: 'group', 'aria-label': 'Where this applies' },
+      [['all', allWords], ['task', `This task only (${SS.data.task.id})`]].map(([v, words]) => h('button', { class: SS.scope === v ? 'on' : null, type: 'button', 'data-scope': v, 'aria-pressed': String(SS.scope === v), text: words, onclick: repaint(() => { SS.scope = v; SS.open = null; }) }))),
+    SS.scope === 'task' ? h('span', { class: 'st-hint', text: own.includes(part) ? 'This task has its own.' : 'This task follows the setting for every task until you save here.' }) : null,
+    SS.scope === 'task' && own.includes(part) ? h('button', { class: 'st-btn', type: 'button', 'data-task-reset': part, text: 'Use the usual again', onclick: () => act('task', { [part]: null }) }) : null);
+  }
+
+  // ---- Team: the sessions of a preset ----------------------------------------------------------------------------
+  function pageTeam() {
+    const p = cur(), d = SS.draft;
+    const sessions = d.agents.flatMap((a, i) => [
+      row(i, [h('b', { text: a.name || '(no name)' }), i === 0 ? h('span', { class: 'st-dim', text: 'talks to you' }) : null,
+        h('span', { class: 'st-v mono', text: `${a.role} · ${a.model}, ${a.effort} effort` })], SS.open === i, repaint(() => { SS.open = SS.open === i ? null : i; SS.big = false; })),
+      SS.open === i ? h('div', { class: 'st-edit' },
+        h('div', { class: 'st-grid4' },
+          field('Name', input(a.name, (v) => { a.name = v; }, { maxlength: 11, disabled: i === 0, title: i === 0 ? 'The session that talks to you is always named coordinator' : '1 to 11 small letters and digits' })),
+          field('Role card', select(a.role, (i === 0 ? ['coordinator', 'solo'] : ['builder', 'tester']).map((r) => [r, r]), (v) => { a.role = v; })),
+          field('Model', input(a.model, (v) => { a.model = v; }, { list: 'st-models' })),
+          field('Effort', select(a.effort, SS.data.efforts.map((e) => [e, e]), (v) => { a.effort = v; }))),
+        field('Extra instructions (optional)', h('textarea', { class: 'st-in st-text', rows: SS.big ? 18 : 4, maxlength: 4000, text: a.instructions || '', oninput: (e) => { a.instructions = e.target.value; } })),
+        h('div', { class: 'st-actions' }, h('button', { class: 'st-btn', type: 'button', text: SS.big ? 'Back to the small box' : 'Open in a large editor', onclick: repaint(() => { SS.big = !SS.big; }) }),
+          i > 0 ? h('button', { class: 'st-btn danger', type: 'button', 'data-remove': String(i), text: `Remove ${a.name || 'this session'}`, onclick: repaint(() => { d.agents.splice(i, 1); SS.open = null; }) }) : null)) : null]);
+    const nameBox = (key, placeholder) => input(SS[key] || '', (v) => { SS[key] = v; }, { maxlength: 24, placeholder, 'data-name': key });
+    return [head('Team', 'Who works on a task that starts with this preset.'),
+      p.problem ? h('div', { class: 'st-alert', role: 'alert', text: `This preset cannot be used as it is written in the settings file: ${p.problem}` }) : null,
+      h('div', { class: 'st-list' }, sessions),
+      h('datalist', { id: 'st-models' }, ['opus', 'sonnet', 'haiku'].map((m) => h('option', { value: m }))),
+      h('div', { class: 'st-actions' },
+        h('button', { class: 'st-btn', type: 'button', 'data-add': 'session', text: 'Add a session', onclick: repaint(() => {
+          const taken = new Set(d.agents.map((a) => a.name)), n = ['builder', 'tester', 'builder2', 'builder3', 'builder4', 'tester2'].find((x) => !taken.has(x)) || `builder${d.agents.length}`;
+          d.agents.push({ name: n, role: n.startsWith('tester') ? 'tester' : 'builder', model: 'sonnet', effort: 'medium', instructions: '' });
+          SS.open = d.agents.length - 1;
+        }) }),
+        h('span', { class: 'st-hint', text: d.agents.length > 5 ? 'More than 5 sessions: each is a real Claude session in one folder.' : 'Applies to tasks you start next.' }),
+        saveButton(() => act('preset_save', { name: SS.preset, agents: d.agents, steps: SS.draft.steps }))),
+      h('div', { class: 'st-list' },
+        row('manage', [h('span', { text: 'Rename, copy or delete this preset' }), h('span', { class: 'st-v', text: p.source })], SS.sub === 'manage', repaint(() => { SS.sub = SS.sub === 'manage' ? null : 'manage'; })),
+        SS.sub === 'manage' ? h('div', { class: 'st-edit' }, field('A name for the copy, or the new name', nameBox('newName', 'small letters, digits, dashes')),
+          h('div', { class: 'st-actions' },
+            h('button', { class: 'st-btn', type: 'button', 'data-preset': 'copy', text: 'Copy', onclick: () => act('preset_copy', { from: SS.preset, name: SS.newName }, () => { SS.preset = SS.newName; SS.newName = ''; }) }),
+            p.source === 'yours' ? h('button', { class: 'st-btn', type: 'button', 'data-preset': 'rename', text: 'Rename', onclick: () => act('preset_rename', { from: SS.preset, name: SS.newName }, () => { SS.preset = SS.newName; SS.newName = ''; }) }) : null,
+            SS.data.default !== SS.preset ? h('button', { class: 'st-btn', type: 'button', 'data-preset': 'default', text: 'Start new tasks with it', onclick: () => act('default', { name: SS.preset }) }) : h('span', { class: 'st-hint', text: 'New tasks start with this one.' }),
+            p.source !== 'built in' ? h('button', { class: 'st-btn danger', type: 'button', 'data-preset': 'delete', text: p.source === 'yours' ? 'Delete this preset' : 'Back to how it is built in', onclick: () => act('preset_delete', { name: SS.preset }) }) : null)) : null,
+        hasTask() ? row('from-task', [h('span', { text: `Save the team of this task (${SS.data.task.id}) as a preset` })], SS.sub === 'from', repaint(() => { SS.sub = SS.sub === 'from' ? null : 'from'; })) : null,
+        hasTask() && SS.sub === 'from' ? h('div', { class: 'st-edit' }, field('Name of the new preset', nameBox('fromName', 'small letters, digits, dashes')),
+          h('div', { class: 'st-actions' }, h('button', { class: 'st-btn', type: 'button', 'data-preset': 'from-task', text: 'Save as a preset', onclick: () => act('preset_from_task', { name: SS.fromName }, () => { SS.preset = SS.fromName; SS.fromName = ''; }) }))) : null)];
+  }
+
+  // ---- Your part: what you are asked to approve ---------------------------------------------------------------------
+  function pagePart() {
+    const mine = SS.scope === 'task' && SS.task ? SS.task.permissions : SS.every.permissions, mode = S.mode || { vibe: false };
+    return [head('Your part', 'What the team stops for, and asks you.'), scopeSwitch('Every task'),
+      h('div', { class: 'st-note' }, h('b', { text: 'Every task starts hands-on: ' }), 'each approval waits for your own click. ',
+        h('b', { text: 'Vibe mode ' }), 'is switched on in the footer of a task\'s window, after you agree to its warning. It lasts until the task is restarted. ',
+        h('span', { class: mode.vibe ? 'st-amber' : 'st-dim', text: mode.vibe ? 'This task is in vibe mode now.' : 'This task is hands-on now.' })),
+      h('h2', { text: 'For each kind of approval' }),
+      h('div', { class: 'st-list' }, SS.data.kinds.map((k) => h('div', { class: 'st-row static' }, h('span', { text: KIND_LABELS[k] }),
+        select(mine[k], SS.data.permission_values.map((v) => [v, PERMISSION_WORDS[v]]), (v) => { mine[k] = v; }, { class: 'st-in st-narrow', 'aria-label': KIND_LABELS[k], 'data-kind': k }))),
+      h('div', { class: 'st-row static locked' }, h('span', { text: 'A push to a repository\'s main branch' }), h('span', { class: 'st-amber', text: 'Always asks you' }))),
+      h('p', { class: 'st-sub small' }, h('b', { text: 'Ask me: ' }), 'you are asked; in vibe mode the card also offers "Approve always". ', h('b', { text: 'Ask me every time: ' }), '"Approve always" is never offered. ',
+        h('b', { text: 'Never allow: ' }), 'the team cannot ask for it at all.'),
+      h('div', { class: 'st-actions' }, h('span', { class: 'st-hint', text: 'Can change while a task runs.' }),
+        saveButton(() => act(SS.scope === 'task' ? 'task' : 'every_task', { permissions: SS.scope === 'task' ? Object.fromEntries(Object.entries(mine).filter(([k, v]) => v !== SS.every.permissions[k])) : mine })))];
+  }
+
+  // ---- Steps: the stages a task moves through ----------------------------------------------------------------------
+  function pageSteps() {
+    const list = SS.scope === 'task' && SS.task ? SS.task.steps : SS.draft.steps;
+    const signOf = (s) => (typeof s.when === 'string' ? s.when : 'file');
+    const move = (i, by) => repaint(() => { const [x] = list.splice(i, 1); list.splice(i + by, 0, x); SS.open = i + by; });
+    return [head('Steps', 'The stages a task moves through, in order.'), scopeSwitch(`Preset ${SS.preset}`),
+      h('div', { class: 'st-list' }, list.flatMap((s, i) => [
+        row(i, [h('span', { class: 'st-n', text: String(i + 1) }), h('b', { text: s.name || '(no name)' }), h('span', { class: 'st-v', text: SIGN_WORDS[signOf(s)] + (signOf(s) === 'file' ? `: ${s.when.file || ''}` : '') })],
+          SS.open === i, repaint(() => { SS.open = SS.open === i ? null : i; })),
+        SS.open === i ? h('div', { class: 'st-edit' },
+          h('div', { class: 'st-grid3' },
+            field('Name', input(s.name, (v) => { s.name = v; }, { maxlength: 24 })),
+            field('Reached when', select(signOf(s), Object.entries(SIGN_WORDS), (v) => { s.when = v === 'file' ? { file: 'reports/' } : v; paint(); })),
+            signOf(s) === 'file' ? field('File, in the task\'s notes folder', input(s.when.file, (v) => { s.when.file = v; }, { class: 'st-in mono', placeholder: 'reports/staging.md' })) : h('div', {})),
+          h('div', { class: 'st-actions' },
+            h('button', { class: 'st-btn', type: 'button', disabled: i === 0, text: 'Move up', onclick: move(i, -1) }),
+            h('button', { class: 'st-btn', type: 'button', disabled: i === list.length - 1, text: 'Move down', onclick: move(i, 1) }),
+            h('button', { class: 'st-btn danger', type: 'button', disabled: list.length === 1, 'data-remove': String(i), text: 'Remove step', onclick: repaint(() => { list.splice(i, 1); SS.open = null; }) }))) : null])),
+      h('div', { class: 'st-actions' },
+        h('button', { class: 'st-btn', type: 'button', 'data-add': 'step', text: 'Add a step', onclick: repaint(() => { list.push({ name: 'New step', when: { file: 'reports/' } }); SS.open = list.length - 1; }) }),
+        h('button', { class: 'st-btn', type: 'button', 'data-usual': 'steps', text: 'The usual six', onclick: repaint(() => { list.splice(0, list.length, ...copy(SS.data.usual_steps)); SS.open = null; }) }),
+        h('span', { class: 'st-hint', text: 'Can change while a task runs. The step shown as "now" is the furthest one reached.' }),
+        saveButton(() => (SS.scope === 'task' ? act('task', { steps: list }) : act('preset_save', { name: SS.preset, agents: SS.draft.agents, steps: list }))))];
+  }
+
+  // ---- Tasks: what holds for every task ---------------------------------------------------------------------------
+  function pageTasks() {
+    const e = SS.every, bar = SS.scope === 'task' && SS.task ? SS.task.side_bar : e.side_bar;
+    const order = [...bar, ...SS.data.groups.filter((g) => !bar.includes(g))];
+    const shift = (g, by) => repaint(() => { const i = bar.indexOf(g); bar.splice(i, 1); bar.splice(i + by, 0, g); });
+    const sideBar = h('div', { class: 'st-edit' }, scopeSwitch('Every task'), h('div', { class: 'st-groups' }, order.map((g) => {
+      const on = bar.includes(g), i = bar.indexOf(g);
+      return h('div', { class: `st-group${on ? '' : ' off'}` },
+        h('label', { class: 'st-chk' }, h('input', { type: 'checkbox', checked: on, 'data-group-toggle': g, onchange: repaint(() => { if (on) bar.splice(i, 1); else bar.push(g); }) }), GROUP_WORDS[g]),
+        on ? h('span', { class: 'st-order' }, h('button', { class: 'st-btn small', type: 'button', disabled: i === 0, 'aria-label': `Move ${GROUP_WORDS[g]} up`, text: '↑', onclick: shift(g, -1) }),
+          h('button', { class: 'st-btn small', type: 'button', disabled: i === bar.length - 1, 'aria-label': `Move ${GROUP_WORDS[g]} down`, text: '↓', onclick: shift(g, 1) })) : null);
+    })));
+    const pr = e.pull_requests;
+    return [head('Tasks', 'Applies to every task, whatever its preset.'),
+      h('div', { class: 'st-list' },
+        h('div', { class: 'st-row static' }, h('span', { text: 'New tasks start with' }),
+          select(e.default, SS.data.presets.map((p) => [p.name, p.name]), (v) => { e.default = v; }, { class: 'st-in st-narrow mono', 'aria-label': 'New tasks start with', 'data-default': '' })),
+        row('bar', [h('span', { text: 'Side bar shows' }), h('span', { class: 'st-v', text: `${bar.length} of ${SS.data.groups.length} groups` })], SS.sub === 'bar', repaint(() => { SS.sub = SS.sub === 'bar' ? null : 'bar'; })),
+        SS.sub === 'bar' ? sideBar : null,
+        row('pr', [h('span', { text: 'Pull requests shown for a task' }), h('span', { class: 'st-v', text: pr.match_task_id ? 'Ones that name the task' : 'Only ones made in the task' })], SS.sub === 'pr', repaint(() => { SS.sub = SS.sub === 'pr' ? null : 'pr'; })),
+        SS.sub === 'pr' ? h('div', { class: 'st-edit' },
+          h('label', { class: 'st-chk' }, h('input', { type: 'checkbox', checked: pr.match_task_id, onchange: (ev) => { pr.match_task_id = ev.target.checked; } }), 'Pull requests that name the task\'s id (pla-250) in their title, description or branch'),
+          h('div', { class: 'st-grid3' },
+            field('Pull requests opened during the task', select(pr.made_in_task, [['mine', 'Only mine'], ['anyone', 'Anyone\'s'], ['off', 'None']], (v) => { pr.made_in_task = v; })),
+            field('Branches that never count', input(pr.ignore_branches.join(', '), (v) => { pr.ignore_branches = v.split(',').map((x) => x.trim()).filter(Boolean); }, { class: 'st-in mono' }), 'wide'))) : null,
+        h('div', { class: 'st-row static' }, h('label', { class: 'st-chk' }, h('input', { type: 'checkbox', checked: e.artifacts.record, onchange: (ev) => { e.artifacts.record = ev.target.checked; } }), 'Keep links to the pages a task makes'))),
+      h('div', { class: 'st-list' }, h('button', { class: 'st-row', type: 'button', title: 'Click to copy the path', onclick: () => { api.copy(SS.data.path); status('Copied the path.', 'ok'); } },
+        h('span', { text: 'Where settings are saved' }), h('span', { class: 'st-v mono', text: tilde(SS.data.path) }))),
+      h('div', { class: 'st-actions' }, h('span', { class: 'st-hint', text: 'One task can differ: its steps, side bar and approvals have "This task only".' }),
+        saveButton(async () => {
+          if (SS.scope === 'task' && SS.sub === 'bar') return act('task', { side_bar: bar });
+          if (e.default !== SS.data.default) { const r = await api.call('settings_do', { action: 'default', data: { name: e.default } }); if (!r.ok) { SS.said = { ok: false, text: r.status }; return paint(); } }
+          return act('every_task', { side_bar: e.side_bar, pull_requests: pr, artifacts: e.artifacts });
+        }))];
+  }
+
+  function paint() {
+    if (!SS.data) return;
+    if (!hasTask()) SS.scope = 'all';
+    const usesPreset = SS.page === 'team' || (SS.page === 'steps' && SS.scope !== 'task');
+    const link = (id, words) => h('button', { class: `st-link${SS.page === id ? ' on' : ''}`, type: 'button', 'data-page': id, 'aria-current': SS.page === id ? 'page' : null, text: words,
+      onclick: repaint(() => { Object.assign(SS, { page: id, open: null, sub: null, said: null, big: false, scope: 'all' }); }) });
+    $('#view-settings').replaceChildren(
+      h('nav', { class: 'st-menu', 'aria-label': 'Settings' },
+        field('Preset', select(SS.preset, SS.data.presets.map((p) => [p.name, p.name + (p.name === SS.data.default ? ' · new tasks' : '')]), (v) => { SS.preset = v; Object.assign(SS, { open: null, sub: null, said: null }); drafts(); paint(); },
+          { class: 'st-in mono', 'data-preset-pick': '', disabled: !usesPreset, title: usesPreset ? 'The preset these pages show' : 'This page is not about one preset' })),
+        PAGES.map(([id, words]) => link(id, words)),
+        h('div', { class: 'st-menu-label', text: 'For every task' }), link('tasks', 'Tasks'),
+        h('button', { class: 'st-link back', type: 'button', 'data-page': 'back', text: 'Back to the chat', onclick: () => back() })),
+      h('main', { class: 'st-main' }, h('div', { class: 'st-page' },
+        SS.data.problem ? h('div', { class: 'st-alert', role: 'alert', text: `The settings file cannot be used as it is, so the usual settings show. ${SS.data.problem}` }) : null,
+        { team: pageTeam, part: pagePart, steps: pageSteps, tasks: pageTasks }[SS.page](),
+        SS.said ? h('div', { class: SS.said.ok ? 'st-said ok' : 'st-said bad', role: SS.said.ok ? 'status' : 'alert', text: SS.said.text }) : null)));
+  }
+
+  // The new-task form: which team the task starts with. Each preset says its sessions before anything starts.
+  async function presetChoices(box) {
+    const d = await api.call('settings_get');
+    if (d.error || !d.presets) return;
+    box.replaceChildren(h('span', { class: 'label', text: 'Team' }), h('div', { class: 'st-list' }, d.presets.filter((p) => !p.problem).map((p) => h('label', { class: 'st-opt' },
+      h('input', { type: 'radio', name: 'task-preset', value: p.name, checked: p.name === d.default }), h('b', { text: p.name }),
+      h('span', { class: 'st-opt-words' }, h('span', { text: p.about || `${p.agents.length} session${p.agents.length === 1 ? '' : 's'}` }),
+        h('span', { class: 'st-dim', text: p.agents.map((a) => `${a.name} (${a.model}, ${a.effort})`).join(' · ') }))))),
+    h('button', { class: 'st-btn', type: 'button', id: 'task-settings', text: 'Settings', onclick: () => { toggleTasks(false); open('team'); } }));
+  }
+  const pickedPreset = () => document.querySelector('input[name="task-preset"]:checked')?.value || null;
+
+  return { open, paint, presetChoices, pickedPreset };
+})();

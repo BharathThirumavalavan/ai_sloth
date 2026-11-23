@@ -5,10 +5,11 @@ function paintStages() {
   const { stages, stage, plan } = S.st;
   const cls = (i) => (i < stage ? 'done' : i === stage ? 'now' : 'later');
   const mark = (i) => (i < stage ? '✓' : i === stage ? '●' : '○');
-  const where = (i) => (i > stage ? null : i === 1 ? 'Go to the plan in the chat' : i === 0 ? 'Go to the start of the chat' : `Go to where ${name_(i)} began in the chat`), name_ = (i) => stages[i].toLowerCase();
-  keyed($('#grp-steps'), [stages, stage, plan?.version], () => stages.map((name, i) => h(i <= stage ? 'button' : 'div', { class: `row step ${cls(i)}${i === stage ? ' current' : ''}`, 'data-step': i <= stage ? i : null, title: where(i) },
+  const isPlan = (i) => S.st.stage_when?.[i] === 'plan_agreed';  // the steps are the user's to set: Plan is found by its sign, not its place
+  const where = (i) => (i > stage ? null : isPlan(i) ? 'Go to the plan in the chat' : i === 0 ? 'Go to the start of the chat' : `Go to where ${name_(i)} began in the chat`), name_ = (i) => stages[i].toLowerCase();
+  keyed($('#grp-steps'), [stages, stage, plan?.version, S.st.stage_when], () => stages.map((name, i) => h(i <= stage ? 'button' : 'div', { class: `row step ${cls(i)}${i === stage ? ' current' : ''}`, 'data-step': i <= stage ? i : null, title: where(i) },
     h('span', { class: 'mark', text: mark(i) }), h('span', { text: name }),
-    h('span', { class: 'right', text: i === stage ? 'now' : i === 1 && plan ? `v${plan.version}` : '' }))));
+    h('span', { class: 'right', text: i === stage ? 'now' : isPlan(i) && plan ? `v${plan.version}` : '' }))));
   foldSum('steps', `${stage} of ${stages.length} done · ${stages[stage]} now`, true);
   const chip = $('#step-chip');
   chip.textContent = stages[stage].toUpperCase();
@@ -34,7 +35,7 @@ function onStepClick(e) {
   if (!el) return;
   const i = Number(el.dataset.step), at = S.st.stage_at?.[i], chat = $('#chat');
   back();
-  if (i === 1 && S.st.plan) {
+  if (S.st.stage_when?.[i] === 'plan_agreed' && S.st.plan) {
     const plan = S.rows.findLast((r) => r.planRow);
     if (plan) { S.planRowOpen[plan.it.version] = true; paintPlanRow(plan); showRow(plan); }
     return;

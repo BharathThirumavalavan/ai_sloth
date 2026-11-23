@@ -14,7 +14,7 @@ const RENDERER = path.join(__dirname, 'renderer');
 const FONTS = path.join(__dirname, 'node_modules/@fontsource/jetbrains-mono/files');
 const VENV = path.join(HOME, '.local/share/claude-group/venv/bin/python');
 const PYTHON = process.env.CLAUDE_GROUP_PYTHON || (fs.existsSync(VENV) ? VENV : 'python3');
-const COMMANDS = new Set(['state', 'team', 'peek', 'diff', 'send', 'answer', 'card_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'files_list', 'files_read', 'doc_read']);
+const COMMANDS = new Set(['state', 'team', 'peek', 'diff', 'send', 'answer', 'card_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'files_list', 'files_read', 'doc_read', 'settings_get', 'settings_do']);
 const ICON = path.join(__dirname, 'icon.png');
 // Kinds of file that open in a viewer. Anything else a note links to is shown in its folder, never run.
 const OPENABLE = /\.(md|txt|log|json|jsonl|csv|diff|patch|html?|pdf|png|jpe?g|gif|webp|bmp|mp4|m4v|mov|webm|mkv|avi|ogv)$/i;
@@ -23,11 +23,22 @@ const VAULT_KEY = 'claude-vault';  // the gpg key the token vault (token-vault) 
 const SECRET_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const KINDS = { image: /\.(png|jpe?g|gif|webp|bmp|svg|avif|heic)$/i, video: /\.(mp4|m4v|mov|webm|mkv|avi|ogv)$/i };
 
-app.setName('ai_sloth');
-app.setDesktopName?.('ai_sloth.desktop');  // the desktop reads the window's name and icon from that entry
+// The app's name. A second copy installed beside the first (ai_sloth_beta) runs under its own name, so it is its own
+// app: its own windows, its own saved window places, and never mistaken for the first in the dock or a title.
+const APP_NAME = /^[a-z][a-z0-9_]{0,31}$/.test(process.env.AI_SLOTH_APP_NAME || '') ? process.env.AI_SLOTH_APP_NAME : 'ai_sloth';
+app.setName(APP_NAME);
+app.setDesktopName?.(`${APP_NAME}.desktop`);  // the desktop reads the window's name and icon from that entry
 if (process.env.AI_SLOTH_USER_DATA) app.setPath('userData', process.env.AI_SLOTH_USER_DATA);
 protocol.registerSchemesAsPrivileged([{ scheme: 'sloth', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
+// The sessions of a task, by name: the ones its preset started (group.json "roles"), else the usual three.
+const rolesIn = (folder) => {
+  try {
+    const r = JSON.parse(fs.readFileSync(path.join(folder, 'group.json'), 'utf8')).roles;
+    if (Array.isArray(r) && r.length && r.every((x) => typeof x === 'string' && /^[a-z][a-z0-9]{0,10}$/.test(x))) return r;
+  } catch { /* an older task, or none yet */ }
+  return ['coordinator', 'builder', 'tester'];
+};
 const groupOf = (argv) => {
   const a = argv.find((x) => x.startsWith('--group='));
   return a ? path.resolve(a.slice(8)) : null;
@@ -87,8 +98,9 @@ const inside = (dir, p) => path.resolve(p).startsWith(dir + path.sep);
 // here, so every way of starting the app has it; it is not listed among the apps (it needs a folder to start in).
 function desktopEntry() {
   if (process.env.AI_SLOTH_USER_DATA) return;  // a test run changes nothing outside its own folders
-  const file = path.join(process.env.XDG_DATA_HOME || path.join(HOME, '.local/share'), 'applications/ai_sloth.desktop');
-  const want = `[Desktop Entry]\nType=Application\nName=ai_sloth\nIcon=${ICON}\nExec=${path.join(__dirname, 'ai_sloth')}\nStartupWMClass=ai_sloth\nNoDisplay=true\n`;
+  const file = path.join(process.env.XDG_DATA_HOME || path.join(HOME, '.local/share'), `applications/${APP_NAME}.desktop`);
+  const exec = APP_NAME === 'ai_sloth' ? path.join(__dirname, 'ai_sloth') : process.env.AI_SLOTH_BIN || path.join(__dirname, 'ai_sloth');
+  const want = `[Desktop Entry]\nType=Application\nName=${APP_NAME}\nIcon=${ICON}\nExec=${exec}\nStartupWMClass=${APP_NAME}\nNoDisplay=true\n`;
   try {
     if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === want) return;
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -133,7 +145,7 @@ function switchTo(ctx, folder) {
   Object.assign(ctx, { folder, issue, bridge: new Bridge(issue, folder), attachments: path.join(folder, 'attachments') });
   watch(ctx);
   setShown(folder, true);
-  ctx.win.setTitle(`ai_sloth · ${issue.replace(/^(sloth|ai-plier)-/, '')}`);
+  ctx.win.setTitle(`${APP_NAME} · ${issue.replace(/^(sloth|ai-plier)-/, '')}`);
   ctx.win.loadURL('sloth://app/index.html');
   return true;
 }
@@ -157,7 +169,7 @@ function openGroup(folder) {
     minWidth: 640, minHeight: 420, backgroundColor: '#1a1b1e', show: false, autoHideMenuBar: true, icon: ICON,
     // the page draws the top bar itself (icon, app, task); the desktop's own window buttons sit on its right end
     titleBarStyle: 'hidden', titleBarOverlay: { color: '#17181b', symbolColor: '#b8bbc0', height: TITLE_BAR },
-    title: `ai_sloth · ${issue.replace(/^(sloth|ai-plier)-/, '')}`,
+    title: `${APP_NAME} · ${issue.replace(/^(sloth|ai-plier)-/, '')}`,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false,
       backgroundThrottling: false, spellcheck: false, offscreen: !!process.env.AI_SLOTH_HIDDEN },  // a hidden test window still paints, so its pictures are true
   });
@@ -239,7 +251,7 @@ function target(ctx, name) {
 function handlers() {
   ipcMain.handle('info', (e) => {
     const { folder, issue } = ctxOf(e);
-    return { folder, issue, home: HOME };
+    return { folder, issue, home: HOME, app: APP_NAME };
   });
   ipcMain.handle('bridge', (e, cmd, args) => {
     const ctx = ctxOf(e);
@@ -249,7 +261,42 @@ function handlers() {
       if (!paths.every((p) => typeof p === 'string' && inside(ctx.attachments, p))) return { ok: false, status: `Not ${cmd === 'send' ? 'sent' : 'saved'}: an attachment is not in this group's folder.` };
       args = { ...args, files: (args.files || []).map(({ path: p, name, kind, frames }) => ({ path: p, name, kind, frames: frames || [] })) };
     }
+    if (cmd === 'card_answer') args = { ...args, vibe: undefined };  // "always" is added only by this process (card:always, card:auto)
     return ctx.bridge.call(cmd, args);
+  });
+  // ---- hands-on and vibe mode ---------------------------------------------------------------------------------
+  // A task is hands-on: every approval card waits for the user's own click. Vibe mode starts only when the user
+  // agrees to its warning in this window. Then a card offers "Approve always" for its kind, and the window approves
+  // later cards of that kind itself. All of it is kept HERE, in this process's memory, never in a file: a session can
+  // write files, and must not be able to give itself this. It ends when the user switches back, the window closes,
+  // the window moves to another task, or the task's coordinator is started again (its prompt file is rebuilt then).
+  const bootOf = (ctx) => { try { return fs.statSync(path.join(ctx.folder, 'prompts/coordinator.md')).mtimeMs; } catch { return 0; } };
+  const vibeOf = (ctx) => {
+    if (ctx.vibe && (ctx.vibe.folder !== ctx.folder || ctx.vibe.boot !== bootOf(ctx))) ctx.vibe = null;
+    return ctx.vibe;
+  };
+  const modeOf = (ctx) => { const v = vibeOf(ctx); return { vibe: !!v, agreed_at: v ? v.at : null, always: v ? [...v.always] : [] }; };
+  ipcMain.handle('mode:get', (e) => modeOf(ctxOf(e)));
+  ipcMain.handle('mode:set', (e, on, agreed) => {
+    const ctx = ctxOf(e);
+    if (!on) { ctx.vibe = null; return { ok: true, status: 'Hands-on: every approval is yours again.', ...modeOf(ctx) }; }
+    if (agreed !== true) return { ok: false, status: 'Not switched: vibe mode starts only after you agree to the warning.', ...modeOf(ctx) };
+    ctx.vibe = { at: new Date().toISOString(), folder: ctx.folder, boot: bootOf(ctx), always: new Set() };
+    return { ok: true, status: 'Vibe mode is on for this run of the task. A card now offers Approve always.', ...modeOf(ctx) };
+  });
+  // "Approve always" on the card on screen: this card is approved, and its kind is remembered for this run.
+  ipcMain.handle('card:always', async (e, id, version, hash) => {
+    const ctx = ctxOf(e), v = vibeOf(ctx);
+    if (!v) return { ok: false, status: 'Not approved always: that is offered only in vibe mode.' };
+    const r = await ctx.bridge.call('card_answer', { id, version, hash, choice: 'approve', vibe: { always: [...v.always], grant: true } });
+    if (r.ok && r.kind) v.always.add(r.kind);
+    return r;
+  });
+  // A card of a kind the user approved always: the window approves it, and the chat says it was automatic.
+  ipcMain.handle('card:auto', (e, id, version, hash) => {
+    const ctx = ctxOf(e), v = vibeOf(ctx);
+    if (!v || !v.always.size) return { ok: false, status: 'Not approved automatically: vibe mode is off.' };
+    return ctx.bridge.call('card_answer', { id, version, hash, choice: 'approve', vibe: { always: [...v.always], grant: false } });
   });
   // A file the user picked, dropped or pasted: a copy goes into the group's own attachments folder, the one place
   // every session of the group may read. The original is never moved or changed.
@@ -338,7 +385,7 @@ function handlers() {
   });
   ipcMain.handle('session:restart', (e, role, model) => {
     const ctx = ctxOf(e);
-    if (!ctx || !['coordinator', 'builder', 'tester'].includes(role) || (model != null && !['opus', 'sonnet', 'haiku'].includes(model))) {
+    if (!ctx || !rolesIn(ctx.folder).includes(role) || (model != null && !['opus', 'sonnet', 'haiku'].includes(model))) {
       return { ok: false, status: 'Not restarted: this window does not know that session or model.' };
     }
     const script = process.env.AI_SLOTH_GROUP_SH || path.join(process.env.CLAUDE_GROUP_SKILL || path.join(HOME, '.claude/skills/start-shared-space-group'), 'scripts/group.sh');
@@ -377,15 +424,16 @@ function handlers() {
     const r = await dialog.showOpenDialog(ctxOf(e).win, { title: 'The folder the new task works in', properties: ['openDirectory'] });
     return r.canceled ? null : r.filePaths[0];
   });
-  ipcMain.handle('tasks:new', async (e, folder, id) => {
+  ipcMain.handle('tasks:new', async (e, folder, id, preset) => {
     const ctx = ctxOf(e);
     folder = String(folder || '');
     id = String(id || '').trim();
+    if (preset != null && !/^[a-z][a-z0-9-]{0,23}$/.test(String(preset))) return { ok: false, status: 'Not started: that is not a preset\'s name.' };
     let real;
     try { real = fs.statSync(folder).isDirectory() && path.isAbsolute(folder) && fs.realpathSync(folder); } catch { real = null; }
     if (!real) return { ok: false, status: 'Not started: choose a folder that exists.' };
     if (id && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/.test(id)) return { ok: false, status: 'Not started: an id is 1 to 60 letters, digits, dots, dashes or underscores.' };
-    const r = await cli(ctx, 'start', ...(id ? [id] : []), folder);
+    const r = await cli(ctx, 'start', ...(id ? [id] : []), folder, ...(preset ? ['--preset', String(preset)] : []));
     if (!r.ok) return { ok: false, status: `Not started: ${r.said}` };
     const made = fs.readdirSync(rootOf(ctx)).map((n) => taskFolder(ctx, n)).filter(Boolean)  // the newest task that works in that folder
       .filter((f) => [folder, real].includes(groupOf(f)?.cwd?.coordinator))
@@ -406,7 +454,7 @@ function handlers() {
     if (byFolder(f)) return { ok: false, status: `${named(f)} is open in a window. Switch to another task first.` };
     await cli(ctx, 'stop', path.basename(f));
     const hc = process.env.HC || path.join(HOME, '.local/bin/herdr-core');
-    for (const role of ['coordinator', 'builder', 'tester', 'conversation']) await run(hc, ['rm', `${path.basename(f)}-${role}`]);
+    for (const role of [...rolesIn(f), 'conversation']) await run(hc, ['rm', `${path.basename(f)}-${role}`]);
     const cwd = groupOf(f)?.cwd?.coordinator || 'it worked in';
     await fs.promises.rm(f, { recursive: true, force: true });
     setShown(f, false);
@@ -418,7 +466,7 @@ function handlers() {
     const ctx = ctxOf(e), wc = e.sender;
     ctx.term?.kill();
     ctx.term = null;
-    if (!['coordinator', 'builder', 'tester'].includes(role)) return { ok: false };
+    if (!rolesIn(ctx.folder).includes(role)) return { ok: false };
     const hc = process.env.HC || path.join(HOME, '.local/bin/herdr-core');
     const p = spawn(PYTHON, [path.join(__dirname, 'term.py'), hc, 'attach', '--history', '2000', `${ctx.issue}-${role}`],
       { stdio: ['pipe', 'pipe', 'ignore', 'pipe'], env: { ...process.env, TERM: 'xterm-256color' } });

@@ -166,12 +166,82 @@ check("an answer to a version that was replaced is refused", (bridge.card_answer
 got = bridge.card_answer("sloth-t", S, "c1", 2, two["hash"], "approve")
 check("Approve on the newest version is recorded, tells the coordinator, and is the plan's yes",
       (got, calls(), [(r["version"], r["text"]) for r in bridge.R.jsonl(S / "plan-approvals.jsonl")]),
-      ({"ok": True, "told": True, "status": "Approved: Build plan version 1: smaller."},
+      ({"ok": True, "told": True, "kind": "implement", "status": "Approved: Build plan version 1: smaller."},
        [["send", "sloth-t-coordinator", "[from the user, card c1 version 2 (implement)] Approve"]], [(1, "approved card c1 version 2")]))
 check("a card is answered once", (bridge.card_answer("sloth-t", S, "c1", 2, two["hash"], "reject")["ok"], len(bridge.R.jsonl(S / "card-answers.jsonl"))), (False, 1))
 check("with no card waiting, a yes is an ordinary message", bridge.send("sloth-t", S, "yes")["status"], "Sent to the coordinator.")
 (S / "cards" / "c1.v2.json").write_text((S / "cards" / "c1.v2.json").read_text().replace('"a.js"', '"everything.js"'))
 check("a card whose action was changed in its file after it was issued shows as invalid: the approval does not carry over", [(c["version"], c["state"]) for c in bridge.state("sloth-t", S)["cards"]], [(1, "replaced"), (2, "invalid")])
+
+# ---- vibe mode: "Approve always" for a kind of card. Only the window's own process may say so (the vibe argument) ----
+bridge.R.SET.CONFIG = D / "config.json"  # the user's own settings never reach a test: none here means the defaults
+V = D / "sloth-v"
+V.mkdir()
+(V / "group.json").write_text(json.dumps({"front": "ai_sloth", "roles": ["coordinator"], "cwd": {"coordinator": str(D)}}))
+(D / "sloth-v-coordinator.screen").write_text(INPUT_BOX)
+(D / "calls.jsonl").unlink(missing_ok=True)
+
+
+def message(text):
+    return {"type": "approval", "kind": "slack-message", "title": "Tell the channel", "why": "It is merged", "scope": "main issue", "what_will_happen": ["Send the message"],
+            "what_else_changes": [], "exact": {"channel": "C1", "channel_name": "#rel", "text": text, "account": "your own Slack account"}}
+
+
+def answered(g):
+    return [(r["id"], r["choice"], r["by"]) for r in bridge.R.jsonl(g / "card-answers.jsonl")]
+
+
+m1 = bridge.C.new(V, message("one"))
+check("hands-on is the start: the state names each kind's permission, and no card is automatic",
+      (bridge.state("sloth-v", V)["permissions"], [c["auto"] for c in bridge.state("sloth-v", V)["cards"]]),
+      ({"implement": "ask", "commit": "ask", "push": "ask", "linear-comment": "ask", "slack-message": "ask"}, [False]))
+check("the window does not approve a card of a kind the user has not approved always",
+      (bridge.card_answer("sloth-v", V, "c1", 1, m1["hash"], "approve", vibe={"always": ["commit"], "grant": False}), answered(V)),
+      ({"ok": False, "status": "Not approved always: You have not chosen Approve always for slack-message cards. Answer this card yourself."}, []))
+got = bridge.card_answer("sloth-v", V, "c1", 1, m1["hash"], "approve", vibe={"always": [], "grant": True})
+check("Approve always on a card approves that card as the user's own click, and says which kind was approved",
+      (got["ok"], got["kind"], got["status"], answered(V)), (True, "slack-message", "Approved: Tell the channel.", [("c1", "approve", "window")]))
+m2 = bridge.C.new(V, message("two"))
+got = bridge.card_answer("sloth-v", V, "c2", 1, m2["hash"], "approve", vibe={"always": ["slack-message"], "grant": False})
+check("a later card of that kind is approved by the window: marked automatic, with its own fingerprint, and the coordinator is told it was automatic",
+      (got["status"], answered(V)[-1], bridge.R.jsonl(V / "card-answers.jsonl")[-1]["hash"] == m2["hash"], [c["auto"] for c in bridge.state("sloth-v", V)["cards"]], calls()[-1][2]),
+      ("Approved automatically: Tell the channel.", ("c2", "approve", "always"), True, [False, True],
+       "[from the user, card c2 version 1 (slack-message)] Approve (automatic: the user chose Approve always for slack-message cards in vibe mode)"))
+m3 = bridge.C.new(V, message("three"))
+check("only an approval can be automatic", bridge.card_answer("sloth-v", V, "c3", 1, m3["hash"], "reject", vibe={"always": ["slack-message"], "grant": False})["status"],
+      "Not approved always: Only an approval can be given always. Answer this card yourself.")
+(V / "v.json").write_text(json.dumps({"overrides": {"permissions": {"slack-message": "ask-each-time"}}}))
+each = "Not approved always: This task's permissions ask for every slack-message card each time. Answer this card yourself."
+check("a kind the task's permissions ask for each time is never approved always: not by a click, not by the window",
+      ([bridge.card_answer("sloth-v", V, "c3", 1, m3["hash"], "approve", vibe={"always": ["slack-message"], "grant": g})["status"] for g in (True, False)],
+       bridge.state("sloth-v", V)["permissions"]["slack-message"], len(answered(V))), ([each, each], "ask-each-time", 2))
+check("the user's own Approve still works for it", (bridge.card_answer("sloth-v", V, "c3", 1, m3["hash"], "approve")["ok"], answered(V)[-1]), (True, ("c3", "approve", "window")))
+(V / "v.json").write_text(json.dumps({"overrides": {"permissions": {"slack-message": "deny"}}}))
+check("a kind the task's permissions deny cannot be asked for at all", bridge.C.new(V, message("four")),
+      {"problems": ["This task's permissions deny every slack-message card (the user's settings). It cannot be asked for here: tell the user in a note."]})
+(V / "v.json").write_text("{not json")
+check("permissions that cannot be read loosen nothing: every kind is asked each time", set(bridge.state("sloth-v", V)["permissions"].values()), {"ask-each-time"})
+(V / "v.json").unlink()
+# a push to a repository's main branch is asked every time, in vibe mode too; a push to another branch may be approved always
+R = D / "pushrepo"
+subprocess.run(["git", "init", "-q", "-b", "main", str(R)], check=True)
+subprocess.run(["git", "-C", str(R), "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "one"], check=True)
+subprocess.run(["git", "-C", str(R), "branch", "feature"], check=True)
+sha = subprocess.run(["git", "-C", str(R), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+
+
+def push(branch):
+    return {"type": "approval", "kind": "push", "title": f"Push to {branch}", "why": "The work is committed", "scope": "main issue", "what_will_happen": ["Push the commit"],
+            "what_else_changes": [], "exact": {"repo": str(R), "remote": "origin", "commit": sha, "branch": branch}}
+
+
+p1 = bridge.C.new(V, push("main"))
+check("a push to main is asked every time: Approve always is refused for it, and the window never approves it",
+      [bridge.card_answer("sloth-v", V, p1["id"], 1, p1["hash"], "approve", vibe={"always": ["push"], "grant": g})["status"] for g in (True, False)],
+      ["Not approved always: A push to main is asked every time, in vibe mode too. Answer this card yourself."] * 2)
+bridge.card_answer("sloth-v", V, p1["id"], 1, p1["hash"], "reject")
+p2 = bridge.C.new(V, push("feature"))
+check("a push to another branch may be approved always", bridge.card_answer("sloth-v", V, p2["id"], 1, p2["hash"], "approve", vibe={"always": [], "grant": True})["ok"], True)
 
 # ---- a question answered in its own box --------------------------------------------------------------------------
 Q = D / "sloth-q"
@@ -311,6 +381,22 @@ check("rows step on: checked is done, a build report is testing, an agreed brief
                                        {"step": "building", "latest": ""}, {"step": "planned", "latest": ""}])
 check("before the plan is agreed a brief alone is not building", bridge.point_steps(P, 3, False)[2]["step"], "planned")
 check("point 1 checked does not count as point 11 checked", bridge.point_steps(P, 11, True)[10]["step"], "planned")
+
+# a task's sessions are the ones its preset started, by name; a name that is not small letters and digits never counts
+check("the sessions of a task are the ones its preset started; a group without a list has the usual three; a bad name is dropped",
+      [bridge.R.roles_of({"roles": ["coordinator", "builder", "builder2"]}), bridge.R.roles_of({}), bridge.R.roles_of({"roles": ["coordinator", "x; rm", "conversation", 3]})],
+      [["coordinator", "builder", "builder2"], ["coordinator", "builder", "tester"], ["coordinator"]])
+# a step's sign: a name the settings know, or a file of the task's own; each with the time it first showed
+Q = D / "signs"
+(Q / "reports").mkdir(parents=True); (Q / "points").mkdir()
+steps = [{"name": "Plan", "when": "plan_agreed"}, {"name": "Build", "when": "built"}, {"name": "Staging", "when": {"file": "reports/staging.md", "text": "ok"}}]
+check("no sign yet: the first step; no step has a time", [bridge.R.stage_of(Q, False, steps), bridge.stage_times(Q, None, steps)], [0, [None, None, None]])
+(Q / "reports" / "point-1-build.md").write_text("built\n"); (Q / "reports" / "staging.md").write_text("not yet\n")
+check("the furthest step whose sign shows is the step now; a file without the text asked for is no sign",
+      [bridge.R.stage_of(Q, True, steps), [bool(t) for t in bridge.stage_times(Q, "2026-11-22T10:00:00Z", steps)]], [1, [True, True, False]])
+(Q / "reports" / "staging.md").write_text("ok\n")
+check("a step of the task's own is reached when its file holds the text", bridge.R.stage_of(Q, True, steps), 2)
+check("with no steps given the usual six are read, as the terminal app draws them", bridge.R.stage_of(Q, True), 3)
 
 shutil.rmtree(D, ignore_errors=True)
 # ---- the bridge reads a group without the terminal app: its import works with Textual made unimportable

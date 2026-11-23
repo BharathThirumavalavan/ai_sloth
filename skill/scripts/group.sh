@@ -19,7 +19,7 @@
 #   group.sh workspace <issue>                                       JSON for the board's Workspace panel (servers, folders, repositories, links)
 #   group.sh prompt  <issue> <role>                                  build and print the path of a role's system prompt
 #   group.sh solo    <issue> <folder>                                one Claude session (role card solo) for the talk app (ai-plier)
-#   group.sh team    <issue> <folder>                                coordinator, builder and tester in ONE folder, no copy for the tester (ai_sloth)
+#   group.sh team    <issue> <folder> [preset]                       the sessions of a preset (low, medium, high or one of the user's; settings.py) in ONE folder, no copy for the tester (ai_sloth)
 #   group.sh card    <issue> <spec.json> [re:N] [--replaces c<n>]    ai_sloth tasks: an approval card, the one way to ask the user's yes for an exact action
 #   group.sh cards   <issue>                                         ai_sloth tasks: every card and where it stands
 #   group.sh do      <issue> c<n>                                    ai_sloth tasks: run an approved card's action once (commit, push, start building)
@@ -56,8 +56,22 @@ sloth() { [ "$(jq -r '.front // empty' "$G/group.json" 2>/dev/null)" = ai_sloth 
 CARDS="$SKILL/scripts/cards.py"
 # ai_sloth tasks: the check of a picture that comes with a note lives with the window that draws it.
 VIZ="${AI_SLOTH_VIZ:-$HOME/.local/share/claude-group/desktop/viz.py}"
-ROLES="conversation coordinator builder tester"
-is_role() { case " $ROLES " in *" ${1:-} "*) ;; *) die "role must be one of: $ROLES" ;; esac; }
+# The sessions of a group are the ones its preset started (group.json "roles"; settings.py says what a preset is).
+# A group started before presets has the three. A session's NAME is what it is called (builder, builder2); its KIND
+# is its role card and what it may do: coordinator, builder or tester (a solo session is a coordinator that builds).
+SETTINGS="$SKILL/scripts/settings.py"
+roles() { jq -r '.roles // ["coordinator", "builder", "tester"] | .[]' "$G/group.json" 2>/dev/null || printf '%s\n' coordinator builder tester; }
+kind() {  # kind <session name>
+  local k; k="$(jq -r --arg n "$1" '.agents[$n].role // $n' "$G/group.json" 2>/dev/null)" || k="$1"
+  [ "$k" != solo ] || k=coordinator; echo "${k:-$1}"
+}
+is_role() {
+  local all; all="conversation $(roles | tr '\n' ' ')"
+  case " $all " in *" ${1:-} "*) ;; *) die "role must be one of: ${all% }" ;; esac
+}
+is_worker() {  # is <name> a session that works (not the user's talk terminal)? Only answers; the caller says what is wrong
+  case " $(roles | tr '\n' ' ') " in *" ${1:-} "*) return 0 ;; *) return 1 ;; esac
+}
 PROJECTS="${CLAUDE_PROJECTS:-$HOME/.claude/projects}"  # where Claude keeps each session's history
 # A group started before the conversation session existed gets one: a new session id, in the builder's folder.
 ensure_conversation() {
@@ -104,10 +118,13 @@ launch() {  # launch <role> <message when the session has history>; a session wi
   else
     # Model and effort only on a new session: changing them on resume makes it save its whole history again.
     local model effort
-    case "$role" in
+    case "$(kind "$role")" in
       coordinator) model=opus effort=high ;;
       builder) model=opus effort=medium ;; *) model=sonnet effort=medium ;;
     esac
+    # The preset the task started with names each session's model and effort; a group without one keeps the above.
+    model="$(jq -r --arg r "$role" --arg d "$model" '.agents[$r].model // $d' "$G/group.json")"
+    effort="$(jq -r --arg r "$role" --arg d "$effort" '.agents[$r].effort // $d' "$G/group.json")"
     v="CLAUDE_GROUP_MODEL_${role^^}"; model="${!v:-$model}"; v="CLAUDE_GROUP_EFFORT_${role^^}"; effort="${!v:-$effort}"
     args+=(--session-id "$sid" --model "$model" --effort "$effort"); msg="$(first_message "$role")"
     # What the session was started with, for whoever shows the group (the ai_sloth window names it beside the session).
@@ -124,8 +141,8 @@ launch() {  # launch <role> <message when the session has history>; a session wi
   args+=(--permission-mode default --settings "$(permissions "$role")")
   args+=("$msg")
   local parent=(--no-parent)
+  [ "$(kind "$role")" = coordinator ] || parent=(--parent "$issue-coordinator" --outlive-parent)  # every worker is the coordinator's child
   case "$role" in
-    builder|tester) parent=(--parent "$issue-coordinator" --outlive-parent) ;;
     # The talk terminal is the coordinator's parent so herdr shows the group as one tree. --no-notify: herdr would
     # otherwise type notes about the coordinator into the talk app, which sends every line on as the user's words.
     coordinator) ! "$HC" get "$issue-conversation" >/dev/null 2>&1 \
@@ -142,8 +159,9 @@ launch() {  # launch <role> <message when the session has history>; a session wi
 # shortcut: the shell (Bash) can still write files, so these rules bind the file tools only; a write guard on shell
 # commands is the upgrade if a role ever writes outside its folders.
 permissions() {  # permissions <role> → settings JSON
-  local role="$1" b t ed=() extra=() deny=()
-  b="$(cfg cwd.builder)"; t="$(cfg cwd.tester)"
+  local role="$1" k b t ed=() extra=() deny=()
+  k="$(kind "$role")"  # what it may do follows its role card, whatever it is called
+  b="$(jq -r '.cwd.builder // .cwd.coordinator' "$G/group.json")"; t="$(jq -r '.cwd.tester // .cwd.builder // .cwd.coordinator' "$G/group.json")"
   local common=(Bash Read Glob Grep WebFetch WebSearch Skill Agent TodoWrite ToolSearch ListAgents SendMessage
     mcp__agent-smith
     mcp__serena__initial_instructions mcp__serena__activate_project mcp__serena__get_current_config
@@ -155,7 +173,7 @@ permissions() {  # permissions <role> → settings JSON
     mcp__claude_ai_Slack__slack_search_users mcp__claude_ai_Slack__slack_read_thread
     mcp__claude_ai_Slack__slack_read_channel mcp__claude_ai_Slack__slack_search_public_and_private)
   local send=("herdr-core send" "hc send" "$HOME/.local/bin/herdr-core send" "$HOME/.local/bin/hc send") s r
-  case "$role" in
+  case "$k" in
     coordinator)
       ed=("$G/points/**" "$G/reports/**" "$G/decisions.md" "$G/notes/**" "$G/members/**" "$G/group.json" "$G/board.html" "$G/scratch.html" "$G/plan.html" "$G/done.html")
       [ "$(jq -r '.card // empty' "$G/group.json")" != solo ] || ed+=("$b/**")  # solo builds too, in its one folder
@@ -171,12 +189,12 @@ permissions() {  # permissions <role> → settings JSON
   esac
   # Commits, pushes and pull requests are the coordinator's, after the user's yes.
   # In an ai_sloth task they are nobody's by hand: only `group.sh do` makes them, for a card the user approved.
-  { [ "$role" = coordinator ] && ! sloth; } || deny=("Bash(git commit*)" "Bash(git push*)" "Bash(gh pr create*)" "Bash(gh pr merge*)")
+  { [ "$k" = coordinator ] && ! sloth; } || deny=("Bash(git commit*)" "Bash(git push*)" "Bash(gh pr create*)" "Bash(gh pr merge*)")
   for s in "${send[@]}"; do deny+=("Bash($s*$issue-conversation*)"); done
   # ai_sloth tasks keep one web page, the progress board (a Linear comment links to it). The Plan, Things done and
   # Scratchpad pages are not made: the window shows all of that, and keeping pages up to date took a third of the
   # coordinator's model calls (measured 19 Nov). So page comments, which only those pages used, are switched off.
-  if sloth && [ "$role" = coordinator ]; then
+  if sloth && [ "$k" = coordinator ]; then
     local x keep=(); for x in "${extra[@]}"; do [ "$x" = ArtifactComments ] || keep+=("$x"); done
     extra=("${keep[@]}"); deny+=(ArtifactComments)
   fi
@@ -196,7 +214,7 @@ permissions() {  # permissions <role> → settings JSON
   deny+=("Bash(claude-group env-add*)" "Bash(claude-group env-rm*)" "Bash(token-vault*)")
   # Linear changes: only a group whose task id names a team, and only on that team's issues (linear-scope.sh).
   local team; team="$(team_of)"
-  [ "$role" = coordinator ] && [ -n "$team" ] && extra+=(mcp__claude_ai_Linear__save_comment
+  [ "$k" = coordinator ] && [ -n "$team" ] && extra+=(mcp__claude_ai_Linear__save_comment
     mcp__claude_ai_Linear__save_issue mcp__claude_ai_Linear__prepare_file_upload)
   # Server commands are routine (approvals.md): pre-allow the servers commands and the application's own START, STOP
   # and STATUS commands (up to their first placeholder), so starting a server never stops at a permission prompt.
@@ -209,7 +227,7 @@ permissions() {  # permissions <role> → settings JSON
   local allow=("${common[@]}" "${extra[@]}" "${edits[@]}")
   local hook="$SKILL/scripts/linear-scope.sh${team:+ $team}"  # no team: the hook refuses every Linear change
   # Builder and tester: each finished reply is forwarded to the coordinator (never to the user), so no result is lost.
-  local fwd=""; case "$role" in builder|tester) fwd="$SKILL/scripts/forward-reply.sh $issue $role" ;; esac
+  local fwd=""; case "$k" in builder|tester) fwd="$SKILL/scripts/forward-reply.sh $issue $role" ;; esac
   # ai_sloth tasks: the approval guard reads every shell command, file write, Linear comment, Slack message and
   # Agent Smith request before it runs, and refuses what no approved card covers (cards.py gate).
   local gate=""; ! sloth || gate="python3 $CARDS gate $G $issue $SKILL/scripts/group.sh"
@@ -222,7 +240,8 @@ permissions() {  # permissions <role> → settings JSON
 
 # The role card, plus the contracts that role carries (see SKILL.md); rebuilt on every launch so edits apply on restart.
 build_prompt() {  # build_prompt <role>  → prints the file path
-  local role="$1" out="$G/prompts/$1.md" k="${CLAUDE_GROUP_KICKOFF:-$HOME/.claude/skills/kickoff/SKILL.md}" sec card="$1"
+  local role="$1" out="$G/prompts/$1.md" k="${CLAUDE_GROUP_KICKOFF:-$HOME/.claude/skills/kickoff/SKILL.md}" sec card
+  card="$(kind "$role")"
   [ "$role" != coordinator ] || card="$(jq -r '.card // "coordinator"' "$G/group.json")"  # solo: planner and builder in one
   mkdir -p "$G/prompts"; cat "$SKILL/roles/$card.md" >"$out"
   case "$card" in
@@ -361,10 +380,35 @@ SECRETS
 TOKENS
     printf '\n```\n'; "${CLAUDE_GROUP_BIN:-$HOME/.local/bin/claude-group}" help 2>/dev/null || true; printf '```\n'; } >>"$out"
   fi
+  team_section "$role" >>"$out"
   # The application's own notes (ports, servers, tools, code maps): the only project-specific part of a prompt.
   local notes; notes="$(app_load "$(app_conf)" 2>/dev/null && echo "$NOTES")" || true
   [ -f "$notes" ] && { printf '\n## Application notes (%s)\n\n' "$(basename "${notes%.md}")"; cat "$notes"; } >>"$out"
   echo "$out"
+}
+
+# team_section <session name>: who is in this task's team when it is not the usual three, and what the user's
+# settings ask of this session. The role cards speak of "the builder" and "the tester"; this says who those are here.
+team_section() {
+  local me="$1" usual extra
+  jq -e 'has("agents")' "$G/group.json" >/dev/null 2>&1 || return 0  # a group started without a preset: the usual team
+  usual="$(jq -r '[(.roles // []) == ["coordinator", "builder", "tester"], ([.agents // {} | to_entries[] | .value.role == .key] | all)] | all' "$G/group.json")"
+  if [ "$usual" != true ] && [ "$(jq -r '.card // empty' "$G/group.json")" != solo ]; then
+    printf '\n## Your team in this task (this outranks what your role card says about who is in the team)\n\n'
+    printf 'The user chose the preset "%s" for this task. Its sessions, each reached with `%s send %s-<name> "<message>"`:\n\n' \
+      "$(jq -r '.preset // "custom"' "$G/group.json")" "$HC" "$issue"
+    printf '| Name | Role card | You |\n|---|---|---|\n'
+    jq -r --arg me "$me" '.roles[] as $n | "| \($n) | \(.agents[$n].role // $n) | \(if $n == $me then "this is you" else "" end) |"' "$G/group.json"
+    printf '\n- "The builder" and "the tester" in your role card mean every session with that role card here. A message for one of several names it: `[group %s] BUILD Point 2 (topic)` goes to the session meant to build it.\n' "$issue"
+    printf -- '- Notes, reports and member files carry your own name (%s), for example `group.sh note %s %s ...` and notes/%s.md.\n' "$me" "$issue" "$me" "$me"
+    if [ -z "$(jq -r '[.roles[] as $n | (.agents[$n].role // $n)] | map(select(. == "tester")) | .[0] // empty' "$G/group.json")" ]; then
+      printf -- '- This team has no tester. Where the role card sends work to the tester (TEST, the full run), the coordinator sends it to a builder, who runs the cases and reports as the tester would. Say so in the note that reports a result.\n'
+    fi
+    [ "$(jq -r '[.roles[] as $n | (.agents[$n].role // $n)] | map(select(. == "builder")) | length' "$G/group.json")" -le 1 ] \
+      || printf -- '- Several builders share one working folder. The coordinator gives each its own files in the brief ("## May touch"); a builder never edits a file given to another.\n'
+  fi
+  extra="$(jq -r --arg r "$me" '.agents[$r].instructions // empty' "$G/group.json")"
+  [ -z "$extra" ] || printf '\n## Extra instructions for you in this task (the user wrote these in their settings)\n\n%s\n' "$extra"
 }
 
 # readable <text> <word limit>: the checks every text for the user passes (notes and the plan); adds to the array p.
@@ -460,7 +504,7 @@ first_message() {  # first_message <role>
       "$issue" "$G" "$(cfg cwd.coordinator)" "$SKILL/scripts/group.sh"; return
   fi
   cat <<EOF
-You are the $1 of the session group for issue $issue. Your role card is in your system prompt; follow it.
+You are the $(kind "$1")$([ "$(kind "$1")" = "$1" ] || echo " named $1") of the session group for issue $issue. Your role card is in your system prompt; follow it.
 Group folder: $G (group.json holds the folders and session ids).
 Builder worktree: $(cfg cwd.builder)
 Tester worktree: $(cfg cwd.tester)
@@ -504,7 +548,7 @@ case "$cmd" in
       --arg ac "${CLAUDE_GROUP_APP_CONF:-}" --arg tm "${CLAUDE_GROUP_TEAM:-}" --arg tp "${CLAUDE_GROUP_TOPIC:-}" \
       '{created:$at, app_conf:(if $ac == "" then null else $ac end), team:(if $tm == "" then null else $tm end), topic:(if $tp == "" then null else $tp end), cwd:{coordinator:$b, builder:$b, tester:$t}, sessions:{coordinator:$s1, builder:$s2, tester:$s3}, board:null}' >"$G/group.json"
     ensure_conversation
-    for r in $ROLES; do launch "$r" "$(first_message "$r")"; done
+    for r in conversation coordinator builder tester; do launch "$r" "$(first_message "$r")"; done
     nohup "$0" board-comment "$issue" >>"$G/notes/board-comment.log" 2>&1 &
     echo "group folder: $G" ;;
 
@@ -604,9 +648,9 @@ case "$cmd" in
 
   servers)  # what "start your servers" means is the application's business
     role="${1:-}"; act="${2:-}"
-    case "$role" in coordinator|builder|tester) ;; *) die "role must be coordinator, builder or tester";; esac
+    is_worker "$role" || die "role must be one of this task's sessions: $(roles | tr '\n' ' ')"
     case "$act" in start|stop|status) ;; *) die "action must be start, stop or status";; esac
-    ( app_load "$(app_conf)" || exit 1; app_do "$act" "$(cfg "cwd.$role")" ) ;;
+    ( app_load "$(app_conf)" || exit 1; app_do "$act" "$(jq -r --arg r "$role" '.cwd[$r] // .cwd.coordinator' "$G/group.json")" ) ;;
 
   prompt) build_prompt "${1:?role}" ;;
 
@@ -679,7 +723,7 @@ case "$cmd" in
     fi
     task="$(jq -r '.task_title // empty' "$G/group.json" 2>/dev/null || true)"
     frame="${task:+Task: $task$'\n'}${asked:+You asked: \"$asked\"$'\n'}"  # what the reader sees around the note
-    case "$from" in coordinator|builder|tester) ;; *) die "note: who it is from must be coordinator, builder or tester" ;; esac
+    is_worker "$from" || die "note: who it is from must be one of this task's sessions: $(roles | tr '\n' ' ')"
     [ -n "$text" ] || die "note: the text is missing (full plain sentences, in quotes)"
     [ "$kind" != approve ] || ! sloth || die "note: in an ai_sloth task an approval is asked with a card, not a note: group.sh card $issue <spec.json>"
     case "$kind" in info|question|approve|status) ;;
@@ -992,7 +1036,7 @@ $(awk '/^\| *What changes/{on=1} on && /^\|/{print} on && !/^\|/{on=0}' <<<"$tex
       exit 0
     fi
     [ "$1" != json ] || { entries; exit 0; }
-    from="$1"; case "$from" in coordinator|builder|tester|you) ;; *) die "pad: who writes must be coordinator, builder or tester" ;; esac
+    from="$1"; [ "$from" = you ] || is_worker "$from" || die "pad: who writes must be one of this task's sessions: $(roles | tr '\n' ' ')"
     exec 9>>"$f"; flock 9  # one writer at a time, the window and the sessions alike: two entries never get the same id
     src=null; files=null
     if [ "${2:-}" = pin ]; then  # a note already sent to the user, kept as it was
@@ -1023,20 +1067,31 @@ $(awk '/^\| *What changes/{on=1} on && /^\|/{print} on && !/^\|/{on=0}' <<<"$tex
       '{id: $id, at: $at, by: $by, title: $t, text: $x} + (if $s == null then {} else {source: $s} end) + (if $fl == null then {} else {files: $fl} end)' >>"$f"
     echo "saved on the notepad as $id" ;;
 
-  team)  # coordinator, builder and tester in ONE folder the user set up (ai_sloth): no worktrees made, no copy for
-    # the tester, no Linear, no talk terminal (the ai_sloth window is where the user talks).
+  team)  # the sessions of a preset in ONE folder the user set up (ai_sloth): no worktrees made, no copy for the
+    # tester, no Linear, no talk terminal (the ai_sloth window is where the user talks). The preset (low, medium,
+    # high, or one the user saved) says how many sessions, each one's role card, model, effort and extra instructions.
     d="${1:-}"; [ -d "$d" ] || die "team: the working folder must exist"; d="$(cd "$d" && pwd)"
     "$HC" get "$issue-coordinator" >/dev/null 2>&1 && die "$issue is already running (group.sh stop $issue)"
+    if [ ! -f "$G/group.json" ]; then
+      # checked before anything is made: a preset that cannot be used starts nothing, and says why
+      lp="$(python3 "$SETTINGS" launch ${2:+"$2"})" || die "team: nothing started"
+    fi
     mkdir -p "$G"/{points,reports,notes,members}
     [ -f "$G/decisions.md" ] || printf '# Decisions for %s (coordinator writes, everyone reads)\n\n' "$issue" >"$G/decisions.md"
     # An id that is an issue key (pla-2154) names its Linear team: a comment there still needs an approved card.
     tm=""; [[ ${issue#sloth-} =~ ^([a-z]+)-[0-9]+$ ]] && tm="${BASH_REMATCH[1]^^}"
-    [ -f "$G/group.json" ] || jq -n --arg d "$d" --arg s0 "$(uuidgen)" --arg s1 "$(uuidgen)" --arg s2 "$(uuidgen)" --arg s3 "$(uuidgen)" \
-      --arg at "$(now)" --arg ac "$G/no-application" --arg tm "$tm" \
-      '{created:$at, front:"ai_sloth", roles:["coordinator","builder","tester"], app_conf:$ac, team:(if $tm == "" then null else $tm end), topic:null, board:null,
-        cwd:{conversation:$d, coordinator:$d, builder:$d, tester:$d},
-        sessions:{conversation:$s0, coordinator:$s1, builder:$s2, tester:$s3}}' >"$G/group.json"
-    for r in coordinator builder tester; do launch "$r" "$(first_message "$r")"; done
+    # Every session works in the one folder and has its own Claude session id. cwd.builder and cwd.tester are kept
+    # for the readers that know those two names, whatever the sessions are called.
+    ids=(); [ -f "$G/group.json" ] || for _ in conversation $(jq -r '.agents[].name' <<<"$lp"); do ids+=("$(uuidgen)"); done
+    [ -f "$G/group.json" ] || jq -n --arg d "$d" --arg at "$(now)" --arg ac "$G/no-application" --arg tm "$tm" --argjson lp "$lp" \
+      '($lp.agents | map(.name)) as $names
+       | {created: $at, front: "ai_sloth", preset: $lp.preset, roles: $names,
+          agents: ($lp.agents | map({key: .name, value: {role, model, effort, instructions}}) | from_entries),
+          app_conf: $ac, team: (if $tm == "" then null else $tm end), topic: null, board: null,
+          cwd: ((["conversation", "builder", "tester"] + $names) | map({key: ., value: $d}) | from_entries),
+          sessions: ((["conversation"] + $names) | to_entries | map({key: .value, value: $ARGS.positional[.key]}) | from_entries)}
+       | if ($lp.agents | map(.role) | index("solo")) then .card = "solo" else . end' --args "${ids[@]}" >"$G/group.json"
+    for r in $(roles); do launch "$r" "$(first_message "$r")"; done
     echo "group folder: $G" ;;
 
   solo)  # one session for the talk app (ai-plier): plans, waits for the yes, builds; no worktrees, no Linear
@@ -1052,12 +1107,16 @@ $(awk '/^\| *What changes/{on=1} on && /^\|/{print} on && !/^\|/{on=0}' <<<"$tex
     echo "group folder: $G" ;;
 
   status)
-    for r in $ROLES; do
+    for r in conversation $(roles); do
       "$HC" get "$issue-$r" 2>/dev/null | jq -r --arg r "$r" '"\($r)\t\(.state // "?")\t\(.status // "?")"' || echo -e "$r\tnot running"
     done ;;
 
   stop)
-    for r in builder tester coordinator conversation; do "$HC" kill "$issue-$r" >/dev/null 2>&1 && echo "stopped $issue-$r" || true; done ;;
+    # the coordinator last among the workers: the others are its children
+    # (builder and tester are named too: a group whose file is gone or unreadable still has them stopped)
+    for r in $({ roles | grep -vx coordinator; printf '%s\n' builder tester; } | awk '!seen[$0]++') coordinator conversation; do
+      "$HC" kill "$issue-$r" >/dev/null 2>&1 && echo "stopped $issue-$r" || true
+    done ;;
 
   *) sed -n '2,18p' "$0" ;;
 esac

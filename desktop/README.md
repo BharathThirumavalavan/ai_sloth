@@ -14,7 +14,7 @@ ai_sloth start .            # or: ai_sloth start pla-2154      or: ai_sloth star
 
 | Command | What it does |
 |---|---|
-| `ai_sloth start [id] [folder]` | Starts the three sessions in the folder and opens the window. No folder: this one. No id: the folder's name. Already running there: opens the window. Stopped: resumes it |
+| `ai_sloth start [id] [folder] [--low\|--medium\|--high\|--custom\|--preset <name>]` | Starts the task's sessions (three by default; the preset says how many, see Settings and presets) in the folder and opens the window. No folder: this one. No id: the folder's name. Already running there: opens the window. Stopped: resumes it |
 | `ai_sloth [folder]` | The same as start for that folder: `ai_sloth .` |
 | `ai_sloth ls` / `status [id]` | Every task with its sessions' state and folder / one task with each Claude session id |
 | `ai_sloth open [id]` | Opens the window again. Also opens older groups by name (an ai-plier session, a claude-group task) |
@@ -22,11 +22,148 @@ ai_sloth start .            # or: ai_sloth start pla-2154      or: ai_sloth star
 | `ai_sloth restart [id] [role]` | Stops and starts one session or all, with history (asks first) |
 | `ai_sloth logs [id] [role]` / `attach [id] [role]` | Prints a session's screen / puts this terminal on it |
 | `ai_sloth secrets [id]` | Names of the saved secrets, never values |
+| `ai_sloth preset [show <name> \| save <name> [id] \| rm <name>]` / `settings` | Lists, shows, saves or deletes a preset / says where the settings file is and what it may hold |
 | `ai_sloth rm [id]` | Stops the sessions and deletes the task's notes, plan, attachments and secrets (asks first). Your folder is never touched |
 
 No id means the task of the folder you are in. An id is any short name (14 characters at most); a Linear key works
 and nothing is changed in Linear. Several tasks run at once, each in its own window; one app holds all windows.
 ai_sloth never makes, copies or deletes a worktree: builder and tester work in the same folder.
+
+## Settings and presets
+
+Two files, both plain JSON you edit by hand. `ai_sloth settings` prints where the first one is and what it may hold.
+
+| File | Where | What it is |
+|---|---|---|
+| `config.json` | `~/.config/claude-group/config.json` | The rules for every task. The tools never write it, except `ai_sloth preset save` and `preset rm`, which you run |
+| `<task id>.json` | the task's notes folder (`ai_sloth status <id>` names it) | One task's record: its issue, pull requests and artifact links. Its `"overrides"` change a rule for that task only |
+
+A **preset** is one named set of three things: the sessions a task starts with, the steps the window lists, and the
+side bar's groups. Three are built in; `custom` and any other name are yours.
+
+| Preset | Sessions | For |
+|---|---|---|
+| `low` | one session that plans and builds (sonnet, medium effort) | a small, clear change |
+| `medium` (the default) | coordinator (opus, high), builder (opus, medium), tester (sonnet, medium) | most work; the team as it always was |
+| `high` | coordinator (opus, high), builder (opus, high), tester (opus, medium) | hard or risky work |
+| `custom`, or a name you saved | whatever you wrote | your own team |
+
+```
+ai_sloth start pla-2154 --low              # also --medium, --high, --custom, --preset <name>
+ai_sloth preset                            # every preset; * marks the one a new task starts with
+ai_sloth preset show high                  # one preset in full
+ai_sloth preset save custom                # a copy of the default one, ready to edit in config.json
+ai_sloth preset save review-team pla-2154  # the preset task pla-2154 runs with, kept under a name
+ai_sloth preset rm review-team
+```
+
+A preset in `config.json`. Every part may be left out; a part left out is `medium`'s.
+
+```json
+{
+  "preset": "pair",
+  "presets": {
+    "pair": {
+      "agents": [
+        { "role": "coordinator", "model": "sonnet", "effort": "high" },
+        { "role": "builder", "model": "opus", "effort": "high", "instructions": "Only touch the api folder." },
+        { "name": "builder2", "role": "builder", "model": "sonnet", "effort": "medium", "instructions": "Only the frontend." }
+      ],
+      "steps": ["Plan", "Build", { "name": "Staging", "when": { "file": "reports/staging.md" } }, "Done"],
+      "side_bar": ["steps", "team", "files"]
+    }
+  }
+}
+```
+
+| Part | What you may write | Rules |
+|---|---|---|
+| `agents[].role` | `coordinator`, `builder`, `tester` or `solo` | The role card: what the session is told and allowed. Exactly one session talks to you (`coordinator` or `solo`). `solo` works alone. A coordinator needs at least one builder; a tester is optional |
+| `agents[].name` | 1 to 11 small letters and digits | Only needed for a second session of one role (`builder2`). The one that talks to you is always `coordinator` |
+| `agents[].model`, `effort` | a model name (`opus`, `sonnet`, `haiku`, or a full id); `low`, `medium`, `high`, `xhigh`, `max` | What the session is started with |
+| `agents[].instructions` | text, 4000 characters at most | Added to that session's prompt, after its role card |
+| `steps[]` | a name, or `{"name", "when"}` | `when` is the sign that the task reached the step: `start`, `plan_agreed`, `building`, `built`, `tested`, `done`, `pull_request_open`, `pull_request_merged`, or `{"file": "<pattern in the notes folder>", "text": "<optional>"}`. A usual name alone (`"Plan"`) keeps its usual sign. The step shown as "now" is the furthest one whose sign shows |
+| `side_bar[]` | any of `steps`, `changes`, `team`, `secrets`, `pad`, `files`, `tasks` | The groups shown, in this order. One left out is not drawn |
+
+What holds, and where it is enforced:
+
+| Rule | Where |
+|---|---|
+| A preset that cannot be used starts nothing, and says which setting is wrong | `settings.py` (`launch`), run by `ai_sloth start` before any session |
+| A task keeps the sessions it started with; a preset is chosen once, when the task is made | `group.json` (`preset`, `roles`, `agents`); `ai_sloth start` says so when another preset is asked for |
+| One task's own steps, side bar and pull request rules: `"overrides"` in its `<task id>.json` | `settings.py for_task`, read by the window every 2 seconds |
+| A mistake in a setting never breaks the window: the usual steps and side bar show, and a line at the top says what is wrong | `settings.py for_task` (`problem`), `app.js` (the alert line) |
+| A session of any name has the permissions of its role card; only the coordinator's kind may ask for a commit | `group.sh` (`kind`, `permissions`) |
+| Sessions of an unusual team are told who is in it; a team without a tester is told who tests | `group.sh team_section`, added to every prompt of such a task |
+
+Not settable yet: the role cards themselves (a session's `instructions` add to one, they do not replace it), and the
+terminal talk app (`group.sh talk`), which always lists the three usual sessions and the six usual steps.
+
+### The settings pages
+
+Everything above can also be set in the window: `settings` in the footer, or ctrl+, . One short page per topic.
+
+| Page | What it sets | Where it is saved |
+|---|---|---|
+| Team | A preset's sessions: name, role card, model, effort, extra instructions; copy, rename or delete a preset; save a running task's team as one | `config.json` `"presets"` |
+| Your part | For each kind of approval: ask, ask every time, or never allow. For every task, or for this task only | `config.json` `"permissions"`, or the task's `"overrides"` |
+| Steps | A preset's steps and the sign each is reached by. Or this task's own | `config.json` `"presets"`, or the task's `"overrides"` |
+| Tasks | The preset new tasks start with, the side bar's groups and their order, which pull requests count, whether page links are kept | `config.json` |
+
+The "Start a task" box lists the presets with their sessions; the one picked is what the task starts with.
+A page only draws (`renderer/settings.js`). Every rule is checked where the settings are read (`settings.py overview`
+and `act`, through the bridge's `settings_get` and `settings_do`): a change that is wrong in one part saves nothing,
+and the page says which part.
+
+## Hands-on and vibe mode
+
+Every task starts **hands-on**: each approval card waits for your own click, every time. The footer shows the mode
+beside the links (`HANDS-ON`).
+
+**Vibe mode** starts only when you click that chip, read the warning and tick that you agree. Then:
+
+| What changes | Detail |
+|---|---|
+| A card gets a third answer | "Approve this once", "Approve always", and Change or Reject as before |
+| "Approve always" | Approves the card on screen, and remembers its kind (a commit, a Slack message ...) for this run |
+| Later cards of that kind | The window approves them itself. The card is still written and shown, marked "automatic", and the coordinator is told it was automatic |
+| The footer | `VIBE MODE · 2 always`; a click switches back to hands-on at once |
+
+What ends it: you switch back, the window closes or moves to another task, or the task is restarted. A restarted
+task is hands-on again.
+
+What vibe mode never does:
+
+| Rule | Where it is enforced |
+|---|---|
+| The agreement and the kinds approved always are kept only in the window's own process, never in a file | `main.js` (`mode:set`, `card:always`, `card:auto`): a session can write files, and must not be able to give itself this |
+| The page cannot claim an automatic approval | `main.js` drops the `vibe` part of any answer the page sends |
+| A push to a repository's main branch is asked every time | `bridge.py always_refused` |
+| A kind the task's permissions ask for each time is never approved always; a denied kind gets no card | `bridge.py always_refused`, `cards.py new` |
+| The guard still lets through only what an approved card shows, word for word | `cards.py` gate, unchanged: an automatic approval is an ordinary answer with the card's fingerprint |
+
+### Permissions
+
+For each kind of approval card you can say what a task may be asked. In `config.json` for every task, or under
+`"overrides"` in one task's `<task id>.json`:
+
+```json
+{ "permissions": { "slack-message": "ask-each-time", "push": "ask-each-time", "linear-comment": "deny" } }
+```
+
+| Value | Meaning |
+|---|---|
+| `ask` (the default) | You are asked. In vibe mode the card also offers "Approve always" |
+| `ask-each-time` | You are asked every time. "Approve always" is never offered for this kind |
+| `deny` | A card of this kind cannot be made in this task; the session is told to say so in a note |
+
+The kinds: `implement` (start work on a plan), `commit`, `push`, `linear-comment`, `slack-message`. A permissions
+setting never approves anything; it only narrows what is offered. If the settings file or the task's file cannot be
+read, every kind is asked each time until it is fixed.
+
+Known limit: a session can still write `config.json` and a task's `<task id>.json` through its shell, so it could
+change `ask-each-time` back to `ask`. That alone approves nothing (you would still have to click "Approve always"),
+and the guard is being changed to refuse such writes.
 
 ## Approval cards
 
