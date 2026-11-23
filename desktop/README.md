@@ -106,7 +106,7 @@ Everything above can also be set in the window: `settings` in the footer, or ctr
 | Page | What it sets | Where it is saved |
 |---|---|---|
 | Team | A preset's sessions: name, role card, model, effort, extra instructions; copy, rename or delete a preset; save a running task's team as one | `config.json` `"presets"` |
-| Your part | One of three positions (Hands on, Moderate, Vibe frenzy) that sets every kind of approval, or each kind by itself: ask, ask every time, or never allow. For every task, or for this task only | `config.json` `"permissions"`, or the task's `"overrides"` |
+| Human intervention | One of three positions (Hands on, Moderate, Vibe frenzy) that sets every kind of approval, or each kind by itself: ask, ask every time, or never allow. For every task, or for this task only | `config.json` `"permissions"`, or the task's `"overrides"` |
 | Steps | A preset's steps and the sign each is reached by. Or this task's own | `config.json` `"presets"`, or the task's `"overrides"` |
 | Tasks | The preset new tasks start with, the side bar's groups and their order, which pull requests count, whether page links are kept | `config.json` |
 

@@ -1,6 +1,6 @@
 // The settings pages: one short page per topic, as a view of the window like the notepad or a file.
 //   Team       the sessions of a preset: name, role card, model, effort, extra instructions
-//   Your part  what you are asked to approve: one of three positions, or each kind of approval card by itself
+//   Human intervention  what you are asked to approve: one of three positions, or each kind of approval card by itself
 //   Steps      the steps the window lists, each with the sign that the task reached it
 //   Connections, Skills and rules   what a preset cannot hold yet: each says so, and what holds today
 //   Tasks      what holds for every task: the preset new tasks start with, the side bar, pull requests, page links
@@ -9,9 +9,9 @@
 // It uses app.js's own helpers (h, $, api, status); it is loaded before app.js and runs only when a page is opened.
 const Settings = (() => {
   const SS = { data: null, page: 'team', preset: null, open: null, big: false, scope: 'all', draft: null, every: null, task: null, said: null, sub: null };
-  const PAGES = [['team', 'Team'], ['part', 'Your part'], ['steps', 'Steps'], ['connections', 'Connections'], ['skills', 'Skills and rules']];
+  const PAGES = [['team', 'Team'], ['part', 'Human intervention'], ['steps', 'Steps'], ['connections', 'Connections'], ['skills', 'Skills and rules']];
   const presetWords = (p) => p.words || p.name;  // a built-in preset is called by its size; the file and the command keep its name
-  // Your part, as one choice that sets every kind of approval at once. A kind this list does not know asks every time,
+  // Human intervention, as one choice that sets every kind of approval at once. A kind this list does not know asks every time,
   // on purpose: only work and commits, which stay on this machine, may be approved once for a run under Overview.
   const ON_THIS_MACHINE = new Set(['implement', 'commit']);
   const LEVELS = [
@@ -177,13 +177,13 @@ const Settings = (() => {
           h('div', { class: 'st-actions' }, h('button', { class: 'st-btn', type: 'button', 'data-preset': 'from-task', text: 'Save as a preset', onclick: () => act('preset_from_task', { name: SS.fromName }, () => { SS.preset = SS.fromName; SS.fromName = ''; }) }))) : null)];
   }
 
-  // ---- Your part: what you are asked to approve ---------------------------------------------------------------------
+  // ---- Human intervention: what you are asked to approve ---------------------------------------------------------------------
   function pagePart() {
     const mine = SS.scope === 'task' && SS.task ? SS.task.permissions : SS.every.permissions, mode = S.mode || { vibe: false };
     const live = SS.data.kinds.filter((k) => mine[k] !== 'deny');  // a kind that is never allowed stays so, whatever the position
     // The position shown is the strictest one the kinds fit (LEVELS runs from strict to wide); with every kind denied, none.
     const level = live.length ? LEVELS.find((l) => live.every((k) => mine[k] === l.want(k))) : null;
-    return [head('Your part', 'The most a task may do without asking you.'), scopeSwitch('Every task'),
+    return [head('Human intervention', 'The most a task may do without asking you.'), scopeSwitch('Every task'),
       // one slider with three stops; a mix of your own has no stop, so the slider is dimmed and the line under it says so
       h('div', { class: `st-slider${level ? '' : ' mix'}` },
         h('input', { type: 'range', min: '0', max: String(LEVELS.length - 1), step: '1', value: String(level ? LEVELS.indexOf(level) : 0), 'data-level-slider': '', 'data-level': level ? level.id : 'none',

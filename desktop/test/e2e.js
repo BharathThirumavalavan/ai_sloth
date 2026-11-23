@@ -1073,7 +1073,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   assert.deepEqual([read().presets.pair.steps.length, read().presets.pair.steps.at(-1)], [7, { name: 'Staging', when: { file: 'reports/staging.md' } }]);
   // what you approve, for this task only: no Slack message at all; then back to what holds for every task
   await click('[data-page="part"]');
-  await until('the Your part page: three positions, and the kinds of approval only on request', `${title} === 'Your part' && document.querySelector('[data-level-slider]')?.max === '2' && [...document.querySelectorAll('.st-stops span')].map((x) => x.textContent).join() === 'Hands on,Moderate,Vibe frenzy' && document.querySelectorAll('[data-kind]').length === 0`);
+  await until('the Human intervention page: three positions, and the kinds of approval only on request', `${title} === 'Human intervention' && document.querySelector('[data-level-slider]')?.max === '2' && [...document.querySelectorAll('.st-stops span')].map((x) => x.textContent).join() === 'Hands on,Moderate,Vibe frenzy' && document.querySelectorAll('[data-kind]').length === 0`);
   const levelOn = `document.querySelector('[data-level-slider]').dataset.level`, kindValues = `[...document.querySelectorAll('[data-kind]')].map((x) => x.value).join()`;
   const KINDS = ['implement', 'commit', 'push', 'linear-comment', 'slack-message'], every = (v) => Object.fromEntries(KINDS.map((k) => [k, v]));
   const enforced = async (want, what) => {  // what the open task is really held to, read through the bridge

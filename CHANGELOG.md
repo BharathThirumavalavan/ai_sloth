@@ -11,16 +11,16 @@ does before it stops for you.
 
 | Area | What changed |
 |---|---|
-| Settings pages | "Settings" under Tasks in the side bar (or ctrl+,) opens them as a page of their own, with the way back at the top: Team, Your part, Steps, Tasks. One line per setting; its detail opens on a click. Every change is checked whole before it is saved, and a mistake says which part is wrong |
+| Settings pages | "Settings" under Tasks in the side bar (or ctrl+,) opens them as a page of their own, with the way back at the top: Team, Human intervention, Steps, Tasks. One line per setting; its detail opens on a click. Every change is checked whole before it is saved, and a mistake says which part is wrong |
 | Team | A preset's sessions (name, role card, model, effort, extra instructions, with a large editor), and copy, rename or delete a preset, or save a running task's team as one |
 | Presets as JSON | A preset can be copied as JSON and imported from JSON on the Team page. [`docs/presets/zuper.json`](docs/presets/zuper.json) is an example: three agents, each with Zuper's own rules as its extra instructions |
 | Team sizes | The window calls the three built-in presets Small, Medium and Large. The new-task box says what each team is in one line and shows each agent's model and effort when asked. Their names in the file and the command stay `low`, `medium`, `high` |
-| Your part | Every task starts Hands on: each approval waits for your own click. The footer's switch gives a run one of three positions: Hands on, Moderate (work on a plan and commits happen by themselves; anything sent outside still asks) or Vibe frenzy (the same, and each kind sent outside happens by itself after your one "Approve always" for it). The settings page sets the most any task may do, with the same three positions or each kind of approval by itself: ask, ask every time, never allow. A push to a main branch always asks |
+| Human intervention | Every task starts Hands on: each approval waits for your own click. The footer's switch gives a run one of three positions: Hands on, Moderate (work on a plan and commits happen by themselves; anything sent outside still asks) or Vibe frenzy (the same, and each kind sent outside happens by itself after your one "Approve always" for it). The settings page sets the most any task may do, with the same three positions or each kind of approval by itself: ask, ask every time, never allow. A push to a main branch always asks |
 | Steps, side bar | Set for a preset or for every task, or for the open task only, and the open window follows at once |
 | Connections, Skills and rules | In the menu, saying they are not available yet and what holds today |
 
 Known limits: a beta by the user's decision, before the check in [`docs/RELEASING.md`](docs/RELEASING.md) that it
-installs and runs on a second machine; "Your part" has no step for a person's own test or review yet; the settings
+installs and runs on a second machine; "Human intervention" has no step for a person's own test or review yet; the settings
 pages use the app's own typeface; the local SonarQube scan has not been run on this code.
 
 ## 0.2.0-alpha.1 (22 Nov 2026)
