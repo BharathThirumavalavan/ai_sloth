@@ -161,8 +161,9 @@ def user_line(g, line, role=None, smith=False, asking=False, shown=None, waits="
 
 def open_questions(notes, sent):
     """Numbers (Q1, Q2 ... in arrival order) of the question and approve notes still waiting for the user. A reply
-    answers the questions it names ('Q2'); otherwise it answers the newest open one, unless the reply is itself a
-    question (ends with '?'): asking back is not an answer."""
+    answers the questions it opens with ('Q2: ...', as an answer box writes it; 'Q1, Q3: ...'); a Q<n> further in the
+    text only mentions one. Otherwise it answers the newest open one, unless the reply is itself a question (ends
+    with '?'): asking back is not an answer."""
     asks = [n for n in notes if KINDS.get(n.get("kind"), ("", ""))[1]]
     events = sorted([(n["at"], 0, i + 1) for i, n in enumerate(asks)] + [(s["at"], 1, str(s.get("text", ""))) for s in sent])
     still = []
@@ -170,7 +171,7 @@ def open_questions(notes, sent):
         if what == 0:
             still.append(x)
             continue
-        named = {int(q) for q in re.findall(r"\bq(\d+)\b", x, re.I)}
+        named = {int(q) for q in re.findall(r"\d+", (re.match(r"\s*(?:q\d+\b(?:\s*(?:,|&|and)\s*)?)+", x, re.I) or [""])[0])}
         if named:
             still = [q for q in still if q not in named]
         elif still and not x.rstrip().endswith("?"):

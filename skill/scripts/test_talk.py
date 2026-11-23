@@ -1287,6 +1287,10 @@ async def ui_fixes():
               any(str(x.style) == talk.TEXT for x in spans) and any(str(x.style) == talk.AMBER for x in spans))
 
 
+asked = lambda *texts: talk.open_questions([NOTE_Q, NOTE_Q2], [{"at": f"2026-11-18T10:0{i}:00Z", "text": t} for i, t in enumerate(texts)])
+check("questions: a reply answers the questions it opens with; a Q<n> further in the text is only a mention",
+      asked("Q1: blue") == {2} and asked("Q1, Q2: yes to both") == set() and asked("q2 and q1: yes") == set()
+      and asked("As in Q1 last week, use blue.") == {1} and asked("Is this the same as Q1 of the survey?") == {1, 2})
 asyncio.run(main())
 asyncio.run(live_fixes())
 asyncio.run(usability())
