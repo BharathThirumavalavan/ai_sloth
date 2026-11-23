@@ -49,7 +49,7 @@ CHECK_CMD="${CLAUDE_GROUP_CHECK_CMD:-claude}" CHECK_TIMEOUT="${CLAUDE_GROUP_CHEC
 CHECK_MODE="${CLAUDE_GROUP_CHECK_MODE:-advise}"
 die() { echo "error: $*" >&2; exit 1; }
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
-APPS="${CLAUDE_GROUP_APPS:-$HOME/.config/claude-group/apps}"
+APPS="${CLAUDE_GROUP_APPS:-}"  # the applications folder: apps/ in the settings folder (settings.py folders), found when needed
 . "$SKILL/scripts/app.sh"
 
 cmd="${1:-}"; shift || true
@@ -109,7 +109,10 @@ linear_issue() {
     || { echo "Linear gave no issue: $(jq -r '.errors[0].message // "no such issue"' <<<"$out" 2>/dev/null || echo "an answer that is not JSON")" >&2; return 1; }
 }
 app_conf() {
-  local c; c="$(jq -r '.app_conf // empty' "$G/group.json" 2>/dev/null || true)"
+  local c dirs old; c="$(jq -r '.app_conf // empty' "$G/group.json" 2>/dev/null || true)"
+  dirs="$(python3 "$SETTINGS" folders)"; old="${dirs#*$'\t'}/apps"; APPS="${APPS:-${dirs%%$'\t'*}/apps}"
+  # a task recorded with the older settings folder reads its application from the new one, once it is there
+  [[ $c != "$old/"* ]] || [ ! -f "$APPS/${c#"$old/"}" ] || c="$APPS/${c#"$old/"}"
   [ -n "$c" ] || c="${CLAUDE_GROUP_APP_CONF:-$APPS/$(cat "$APPS/default" 2>/dev/null || echo sense).conf}"
   echo "$c"
 }
