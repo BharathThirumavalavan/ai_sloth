@@ -14,7 +14,7 @@ ai_sloth start .            # or: ai_sloth start pla-2154      or: ai_sloth star
 
 | Command | What it does |
 |---|---|
-| `ai_sloth start [id] [folder]` | Starts the three sessions in the folder and opens the window. No folder: this one. No id: the folder's name. Already running there: opens the window. Stopped: resumes it |
+| `ai_sloth start [id] [folder] [--low\|--medium\|--high\|--custom\|--preset <name>]` | Starts the task's sessions (three by default; the preset says how many, see Settings and presets) in the folder and opens the window. No folder: this one. No id: the folder's name. Already running there: opens the window. Stopped: resumes it |
 | `ai_sloth [folder]` | The same as start for that folder: `ai_sloth .` |
 | `ai_sloth ls` / `status [id]` | Every task with its sessions' state and folder / one task with each Claude session id |
 | `ai_sloth open [id]` | Opens the window again. Also opens older groups by name (an ai-plier session, a claude-group task) |
@@ -22,11 +22,82 @@ ai_sloth start .            # or: ai_sloth start pla-2154      or: ai_sloth star
 | `ai_sloth restart [id] [role]` | Stops and starts one session or all, with history (asks first) |
 | `ai_sloth logs [id] [role]` / `attach [id] [role]` | Prints a session's screen / puts this terminal on it |
 | `ai_sloth secrets [id]` | Names of the saved secrets, never values |
+| `ai_sloth preset [show <name> \| save <name> [id] \| rm <name>]` / `settings` | Lists, shows, saves or deletes a preset / says where the settings file is and what it may hold |
 | `ai_sloth rm [id]` | Stops the sessions and deletes the task's notes, plan, attachments and secrets (asks first). Your folder is never touched |
 
 No id means the task of the folder you are in. An id is any short name (14 characters at most); a Linear key works
 and nothing is changed in Linear. Several tasks run at once, each in its own window; one app holds all windows.
 ai_sloth never makes, copies or deletes a worktree: builder and tester work in the same folder.
+
+## Settings and presets
+
+Two files, both plain JSON you edit by hand. `ai_sloth settings` prints where the first one is and what it may hold.
+
+| File | Where | What it is |
+|---|---|---|
+| `config.json` | `~/.config/claude-group/config.json` | The rules for every task. The tools never write it, except `ai_sloth preset save` and `preset rm`, which you run |
+| `<task id>.json` | the task's notes folder (`ai_sloth status <id>` names it) | One task's record: its issue, pull requests and artifact links. Its `"overrides"` change a rule for that task only |
+
+A **preset** is one named set of three things: the sessions a task starts with, the steps the window lists, and the
+side bar's groups. Three are built in; `custom` and any other name are yours.
+
+| Preset | Sessions | For |
+|---|---|---|
+| `low` | one session that plans and builds (sonnet, medium effort) | a small, clear change |
+| `medium` (the default) | coordinator (opus, high), builder (opus, medium), tester (sonnet, medium) | most work; the team as it always was |
+| `high` | coordinator (opus, high), builder (opus, high), tester (opus, medium) | hard or risky work |
+| `custom`, or a name you saved | whatever you wrote | your own team |
+
+```
+ai_sloth start pla-2154 --low              # also --medium, --high, --custom, --preset <name>
+ai_sloth preset                            # every preset; * marks the one a new task starts with
+ai_sloth preset show high                  # one preset in full
+ai_sloth preset save custom                # a copy of the default one, ready to edit in config.json
+ai_sloth preset save review-team pla-2154  # the preset task pla-2154 runs with, kept under a name
+ai_sloth preset rm review-team
+```
+
+A preset in `config.json`. Every part may be left out; a part left out is `medium`'s.
+
+```json
+{
+  "preset": "pair",
+  "presets": {
+    "pair": {
+      "agents": [
+        { "role": "coordinator", "model": "sonnet", "effort": "high" },
+        { "role": "builder", "model": "opus", "effort": "high", "instructions": "Only touch the api folder." },
+        { "name": "builder2", "role": "builder", "model": "sonnet", "effort": "medium", "instructions": "Only the frontend." }
+      ],
+      "steps": ["Plan", "Build", { "name": "Staging", "when": { "file": "reports/staging.md" } }, "Done"],
+      "side_bar": ["steps", "team", "files"]
+    }
+  }
+}
+```
+
+| Part | What you may write | Rules |
+|---|---|---|
+| `agents[].role` | `coordinator`, `builder`, `tester` or `solo` | The role card: what the session is told and allowed. Exactly one session talks to you (`coordinator` or `solo`). `solo` works alone. A coordinator needs at least one builder; a tester is optional |
+| `agents[].name` | 1 to 11 small letters and digits | Only needed for a second session of one role (`builder2`). The one that talks to you is always `coordinator` |
+| `agents[].model`, `effort` | a model name (`opus`, `sonnet`, `haiku`, or a full id); `low`, `medium`, `high`, `xhigh`, `max` | What the session is started with |
+| `agents[].instructions` | text, 4000 characters at most | Added to that session's prompt, after its role card |
+| `steps[]` | a name, or `{"name", "when"}` | `when` is the sign that the task reached the step: `start`, `plan_agreed`, `building`, `built`, `tested`, `done`, `pull_request_open`, `pull_request_merged`, or `{"file": "<pattern in the notes folder>", "text": "<optional>"}`. A usual name alone (`"Plan"`) keeps its usual sign. The step shown as "now" is the furthest one whose sign shows |
+| `side_bar[]` | any of `steps`, `changes`, `team`, `secrets`, `pad`, `files`, `tasks` | The groups shown, in this order. One left out is not drawn |
+
+What holds, and where it is enforced:
+
+| Rule | Where |
+|---|---|
+| A preset that cannot be used starts nothing, and says which setting is wrong | `settings.py` (`launch`), run by `ai_sloth start` before any session |
+| A task keeps the sessions it started with; a preset is chosen once, when the task is made | `group.json` (`preset`, `roles`, `agents`); `ai_sloth start` says so when another preset is asked for |
+| One task's own steps, side bar and pull request rules: `"overrides"` in its `<task id>.json` | `settings.py for_task`, read by the window every 2 seconds |
+| A mistake in a setting never breaks the window: the usual steps and side bar show, and a line at the top says what is wrong | `settings.py for_task` (`problem`), `app.js` (the alert line) |
+| A session of any name has the permissions of its role card; only the coordinator's kind may ask for a commit | `group.sh` (`kind`, `permissions`) |
+| Sessions of an unusual team are told who is in it; a team without a tester is told who tests | `group.sh team_section`, added to every prompt of such a task |
+
+Not settable yet: the role cards themselves (a session's `instructions` add to one, they do not replace it), and the
+terminal talk app (`group.sh talk`), which always lists the three usual sessions and the six usual steps.
 
 ## Approval cards
 

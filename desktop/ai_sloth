@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# ai_sloth: three AI sessions (coordinator, builder, tester) for one task, in the folder you set up, and the desktop
-# window to talk to them. The sessions are started by the session-group script (group.sh team); this command only
-# decides which task and folder, and opens the window. It never makes, copies or deletes a worktree.
+# ai_sloth: AI sessions for one task (three by default: coordinator, builder, tester), in the folder you set up, and
+# the desktop window to talk to them. The sessions are started by the session-group script (group.sh team); this
+# command only decides which task, folder and preset, and opens the window. It never makes, copies or deletes a
+# worktree. A preset (settings.py) says how many sessions start, and each one's role card, model and effort.
 set -euo pipefail
 APP="${AI_SLOTH_DESKTOP:-$(dirname "$(readlink -f "$0")")}"
 [ ! -f "$APP/paths.conf" ] || . "$APP/paths.conf"  # an installed copy (the AppImage's) names its own paths there
@@ -10,39 +11,51 @@ GROUP="${CLAUDE_GROUP_SKILL:-$HOME/.claude/skills/start-shared-space-group}/scri
 SPACES="$(readlink -f "${SHARED_SPACE_ROOT:-$HOME/.claude/shared-spaces}")"
 LOG="${XDG_STATE_HOME:-$HOME/.local/state}/ai_sloth/desktop.log"
 ELECTRON="${AI_SLOTH_ELECTRON:-$APP/node_modules/.bin/electron}"  # an installed copy: the AppImage file itself
-ROLES="coordinator builder tester"
+SETTINGS="$(dirname "$GROUP")/settings.py"  # presets: how many sessions a task starts with, their models, the steps, the side bar
 MAXID=14  # a session's own name may be 32 characters and ours is sloth-<id>-coordinator: a longer id is shortened inside
 MAXLONG=60
-die() { echo "ai_sloth: $*" >&2; exit 1; }
+ME="${AI_SLOTH_APP_NAME:-ai_sloth}"  # the name this copy is run under: a second copy beside the first is ai_sloth_beta
+die() { echo "$ME: $*" >&2; exit 1; }
 slug() { tr '[:upper:]' '[:lower:]' <<<"$*" | tr -cs 'a-z0-9' '-' | sed 's/^-*//; s/-*$//'; }
 # The name a task has inside: the id itself when it fits, else its start plus four characters made from all of it,
 # so two long ids never share one. The user keeps typing and seeing the id they chose (group.json "name").
 short() { local p; if [ "${#1}" -le "$MAXID" ]; then echo "$1"; else p="${1:0:9}"; echo "${p%-}-$(printf %s "$1" | sha1sum | cut -c1-4)"; fi; }
 named() { jq -r --arg d "$(basename "$1" | sed 's/^sloth-//')" '.name // $d' "$1/group.json" 2>/dev/null; }  # named <group folder>: the id the user chose
 
-usage() { cat <<'EOF'
-ai_sloth: three AI sessions (coordinator, builder, tester) for one task, and the desktop window to talk to them.
-You set up the folder (your worktrees, your repositories); ai_sloth works in it and never copies or deletes it.
+usage() { sed "s/\bai_sloth\b/$ME/g" <<'EOF'
+ai_sloth: AI sessions for one task (three by default: coordinator, builder, tester), and the desktop window to talk
+to them. You set up the folder (your worktrees, your repositories); ai_sloth works in it and never copies or deletes it.
 
-  ai_sloth start [id] [folder]   start the three sessions in the folder and open the window. No folder: the one you
-                                 are in. No id: the folder's name. Examples: ai_sloth start .   ai_sloth start pla-2154
+  ai_sloth start [id] [folder] [--low | --medium | --high | --custom | --preset <name>]
+                                 start the sessions in the folder and open the window. No folder: the one you
+                                 are in. No id: the folder's name. Examples: ai_sloth start .   ai_sloth start pla-2154 --low
                                  A task already running there: the window opens on it. Stopped: it is resumed.
+                                 The preset says how many sessions start and each one's model and effort:
+                                 low = one session that plans and builds, medium = the three (the default),
+                                 high = the three on the strongest model, custom or a name = one of your own.
   ai_sloth [folder]              the same as start, for that folder:  ai_sloth .   ai_sloth ~/work/pla-2154
   ai_sloth ls                    every task: its sessions' state and its folder
   ai_sloth status [id]           one task: each session's state, Claude session id and folder
   ai_sloth open [id]             open the window again (the sessions keep running when it is closed)
-  ai_sloth stop [id]             stop the three sessions; everything else is kept
+  ai_sloth stop [id]             stop the task's sessions; everything else is kept
   ai_sloth resume [id]           bring stopped sessions back, each with its history, and open the window
-  ai_sloth restart [id] [role]   stop and start one session (coordinator, builder, tester) or all, with history
+  ai_sloth restart [id] [role]   stop and start one session (by its name: coordinator, builder ...) or all, with history
   ai_sloth logs [id] [role]      print a session's screen and history (default: coordinator)
   ai_sloth attach [id] [role]    put this terminal on a session (ctrl+\ detaches)
   ai_sloth secrets [id]          the names of the task's saved secrets, never the values (add them in the window)
   ai_sloth rm [id]               stop the sessions and delete the task's notes, plan and secrets. Your folder and
                                  its repositories are not touched.
+  ai_sloth preset                every preset: its sessions, models and efforts; * marks the one new tasks start with
+  ai_sloth preset show [name]    one preset in full: its sessions, its steps, its side bar
+  ai_sloth preset save <name> [id]   keep a preset under that name: the one task <id> runs with, or (no id) a copy
+                                 of the default one, ready for you to edit
+  ai_sloth preset rm <name>      delete a preset you saved
+  ai_sloth settings              where the settings file is, and what it may hold
+  ai_sloth version               the version of this copy
   ai_sloth help                  this text
 
 No id: the task of the folder you are in. An id may be any short name (a Linear key such as pla-2154 works; nothing
-is changed in Linear). Secrets are saved in the window, stored encrypted, and shared with all three sessions.
+is changed in Linear). Secrets are saved in the window, stored encrypted, and shared with all of a task's sessions.
 EOF
 }
 
@@ -68,7 +81,8 @@ state() {  # state <terminal name>: working, waiting, idle or stopped
   "$HC" get "$1" 2>/dev/null | jq -r 'if .state != "live" then "stopped" else ((.status | if type == "object" then .state else . end) as $s
     | {"working": "working", "blocked": "waiting"}[$s // ""] // "idle") end' 2>/dev/null || echo stopped
 }
-is_role() { case " $ROLES " in *" $1 "*) ;; *) die "role must be one of: $ROLES" ;; esac; }
+roles_of() { jq -r '.roles // ["coordinator", "builder", "tester"] | join(" ")' "$1/group.json" 2>/dev/null || echo "coordinator builder tester"; }  # roles_of <group folder>: its sessions, by name
+is_role() { case " $(roles_of "$2") " in *" $1 "*) ;; *) die "this task has no session named $1; it has: $(roles_of "$2")" ;; esac; }  # is_role <name> <group folder>
 confirm() {  # confirm <question>: yes only from a person at a terminal
   local a; { : </dev/tty; } 2>/dev/null || die "$1 Needs a yes from you in a terminal; nothing done."
   read -rp "$1 [y/N] " a </dev/tty; [[ $a =~ ^[Yy] ]]
@@ -103,15 +117,20 @@ resume() {  # resume <group folder>: coordinator first, the others are started a
 }
 
 start() {  # start [id] [folder]
-  local id="" cwd="" a g issue base i full=""
+  local id="" cwd="" a g issue base i full="" preset="" want=""
   for a in "$@"; do
+    [ -z "$want" ] || { preset="$a"; want=""; continue; }
     case "$a" in
+      --low|--medium|--high|--custom) preset="${a#--}" ;;
+      --preset) want=1 ;;
+      --preset=*) preset="${a#--preset=}" ;;
       -*) usage >&2; die "unknown option: $a" ;;
       *) if [ -d "$a" ] && [ -z "$cwd" ]; then cwd="$a"
          elif [ -z "$id" ]; then id="$a"
          else die "give one id and one folder at most (got: $*). Is $a a folder that exists?"; fi ;;
     esac
   done
+  [ -z "$want" ] || die "--preset needs a name (ai_sloth preset lists them)"
   cwd="$(cd "${cwd:-$PWD}" && pwd)"
   can_open
   if [ -n "$id" ]; then
@@ -128,44 +147,88 @@ start() {  # start [id] [folder]
   fi
   issue="$(basename "$g")"; id="${issue#sloth-}"
   if [ ! -f "$g/group.json" ]; then
-    "$GROUP" team "$issue" "$cwd" >/dev/null
+    # the preset is checked first: a mistyped name or a setting that cannot be used starts nothing
+    python3 "$SETTINGS" launch ${preset:+"$preset"} >/dev/null || die "nothing started. ai_sloth preset lists the presets."
+    "$GROUP" team "$issue" "$cwd" ${preset:+"$preset"} >/dev/null
     [ -z "$full" ] || [ "$full" = "$id" ] || { jq --arg n "$full" '.name=$n' "$g/group.json" >"$g/group.json.tmp" && mv "$g/group.json.tmp" "$g/group.json"; }
     id="$(named "$g")"
     secrets_file "$g"
-    echo "started $id in $cwd: $ROLES"
-  elif [ "$(state "$issue-coordinator")" = stopped ]; then
-    resume "$g" >/dev/null; echo "resumed $(named "$g") in $cwd"
-  else echo "opening $(named "$g"), already running in $cwd"; fi
+    echo "started $id in $cwd: $(roles_of "$g") (preset $(jq -r '.preset // "medium"' "$g/group.json"))"
+  else
+    # a task keeps the sessions it started with: a preset is chosen once, when the task is made
+    [ -z "$preset" ] || [ "$preset" = "$(jq -r '.preset // "medium"' "$g/group.json")" ] \
+      || echo "note: $(named "$g") already exists with preset $(jq -r '.preset // "medium"' "$g/group.json"); --$preset is not applied. Start a new id for another preset." >&2
+    if [ "$(state "$issue-coordinator")" = stopped ]; then resume "$g" >/dev/null; echo "resumed $(named "$g") in $cwd"
+    else echo "opening $(named "$g"), already running in $cwd"; fi
+  fi
   open_window "$g"
 }
 
 case "${1:-}" in
   help|-h|--help) usage ;;
   start) shift; start "$@" ;;
+  version|--version|-v) echo "$ME $(jq -r .version "$APP/package.json")" ;;  # the one place the version is kept
   ls)
     printf '%-16s %-12s %-12s %-12s %s\n' ID COORDINATOR BUILDER TESTER FOLDER
     for f in "$SPACES"/sloth-*/group.json; do
       [ -f "$f" ] || continue; g="$(dirname "$f")"; issue="$(basename "$g")"
-      printf '%-16s %-12s %-12s %-12s %s\n' "$(named "$g")" "$(state "$issue-coordinator")" "$(state "$issue-builder")" "$(state "$issue-tester")" "$(folder_of "$g")"
+      # the three usual columns; a task whose preset has other sessions shows "-" for one it lacks and names the rest
+      col() { case " $(roles_of "$g") " in *" $1 "*) state "$issue-$1" ;; *) echo - ;; esac; }
+      more=""; for r in $(roles_of "$g"); do case "$r" in coordinator|builder|tester) ;; *) more+="  $r: $(state "$issue-$r")" ;; esac; done
+      printf '%-16s %-12s %-12s %-12s %s%s\n' "$(named "$g")" "$(col coordinator)" "$(col builder)" "$(col tester)" "$(folder_of "$g")" "$more"
     done ;;
   status)
     g="$(task "${2:-}")"; issue="$(basename "$g")"
-    printf '%-9s %s\n' Task "$(named "$g")" Folder "$(folder_of "$g")" Started "$(jq -r '.created // "unknown"' "$g/group.json")" Notes "$g"
+    printf '%-9s %s\n' Task "$(named "$g")" Folder "$(folder_of "$g")" Started "$(jq -r '.created // "unknown"' "$g/group.json")" \
+      Preset "$(jq -r '.preset // "medium (started before presets)"' "$g/group.json")" Notes "$g" \
+      Record "$g/$(basename "$g" | sed 's/^sloth-//').json"
     echo
-    { printf 'ROLE\tSTATE\tCLAUDE SESSION ID\n'
+    { printf 'SESSION\tROLE CARD\tMODEL\tEFFORT\tSTATE\tCLAUDE SESSION ID\n'
       for r in $(jq -r '.roles // ["coordinator"] | .[]' "$g/group.json"); do
-        printf '%s\t%s\t%s\n' "$r" "$(state "$issue-$r")" "$(jq -r ".sessions.$r // empty" "$g/group.json")"; done; } | column -t -s $'\t' ;;
-  version|--version|-v) echo "ai_sloth $(jq -r .version "$APP/package.json")" ;;  # the one place the version is kept
+        printf '%s\t%s\t%s\t%s\n' "$r" "$(jq -r --arg r "$r" '[.agents[$r].role // (if .card == "solo" then "solo" else $r end), (.models[$r].model // .agents[$r].model // "-"), (.models[$r].effort // .agents[$r].effort // "-")] | join("\t")' "$g/group.json")" \
+          "$(state "$issue-$r")" "$(jq -r ".sessions.$r // empty" "$g/group.json")"; done; } | column -t -s $'\t' ;;
   open) g="$(task "${2:-}")"; can_open; open_window "$g"; echo "opened $(named "$g")" ;;
   stop) g="$(task "${2:-}")"; "$GROUP" stop "$(basename "$g")" ;;
   resume) g="$(task "${2:-}")"; can_open; resume "$g"; open_window "$g" ;;
   restart)
-    g="$(task "${2:-}")"; issue="$(basename "$g")"; roles="${3:-$ROLES}"
-    for r in $roles; do is_role "$r"; done
+    g="$(task "${2:-}")"; issue="$(basename "$g")"; roles="${3:-$(roles_of "$g")}"
+    for r in $roles; do is_role "$r" "$g"; done
     confirm "Restart ${issue#sloth-}'s ${roles// /, }? Each keeps its history; work in progress is interrupted." || { echo "nothing restarted"; exit 0; }
     for r in $roles; do "$GROUP" restart "$issue" "$r"; done ;;
-  logs) g="$(task "${2:-}")"; r="${3:-coordinator}"; is_role "$r"; exec "$HC" read "$(basename "$g")-$r" ;;
-  attach) g="$(task "${2:-}")"; r="${3:-coordinator}"; is_role "$r"; exec "$HC" attach "$(basename "$g")-$r" ;;
+  logs) g="$(task "${2:-}")"; r="${3:-coordinator}"; is_role "$r" "$g"; exec "$HC" read "$(basename "$g")-$r" ;;
+  attach) g="$(task "${2:-}")"; r="${3:-coordinator}"; is_role "$r" "$g"; exec "$HC" attach "$(basename "$g")-$r" ;;
+  preset)  # the user's presets: list, show, save one (a task's own, or a copy of the default), delete one
+    case "${2:-list}" in
+      list|ls) python3 "$SETTINGS" list ;;
+      show) python3 "$SETTINGS" show ${3:+"$3"} ;;
+      save) [ -n "${3:-}" ] || die "preset save needs a name: ai_sloth preset save <name> [id]"
+        if [ -n "${4:-}" ]; then python3 "$SETTINGS" save "$3" "$(task "$4")"; else python3 "$SETTINGS" save "$3"; fi
+        echo "edit it in $(python3 "$SETTINGS" path); start a task with it: ai_sloth start <id> --preset $3" ;;
+      rm) [ -n "${3:-}" ] || die "preset rm needs a name"; python3 "$SETTINGS" rm "$3" ;;
+      *) die "preset takes: list, show [name], save <name> [id], rm <name>" ;;
+    esac ;;
+  settings)
+    cf="$(python3 "$SETTINGS" path)"
+    cat <<SETTINGS_HELP
+Settings file: $cf$([ -f "$cf" ] || echo "  (not made yet: the defaults hold; ai_sloth preset save custom makes it)")
+
+  "preset"         the preset a new task starts with: low, medium, high, custom or a name you saved (default medium)
+  "presets"        your own presets, by name. Each may hold:
+                     "agents"    the sessions: [{"name", "role": coordinator | builder | tester | solo, "model",
+                                 "effort": low | medium | high | xhigh | max, "instructions": "extra text for that session"}]
+                     "steps"     the steps the window lists: [{"name", "when": start | plan_agreed | building | built |
+                                 tested | done | pull_request_open | pull_request_merged | {"file": "reports/x.md"}}]
+                     "side_bar"  the side bar's groups, in order: any of steps, changes, team, secrets, pad, files, tasks
+  "pull_requests"  which pull requests count as a task's own
+  "artifacts"      whether a task's artifact links are recorded
+
+One task's own changes go under "overrides" in <task id>.json in its notes folder (ai_sloth status <id> names it):
+"steps", "side_bar" and "pull_requests" may be set there. A task keeps the sessions it started with.
+
+Now:
+$(python3 "$SETTINGS" list | sed 's/^/  /')
+SETTINGS_HELP
+    ;;
   secrets)
     g="$(task "${2:-}")"
     for f in "$g/credentials"/*.gpg; do [ -e "$f" ] && printf '%-28s saved %s\n' "$(basename "$f" .gpg)" "$(date -r "$f" '+%d %b %Y %H:%M')"; done
@@ -177,7 +240,7 @@ case "${1:-}" in
     confirm "Delete ${issue#sloth-}? This stops its sessions and deletes its notes, plan, attachments and saved secrets ($g). Your folder $(folder_of "$g") is not touched." \
       || { echo "nothing deleted"; exit 0; }
     "$GROUP" stop "$issue" >/dev/null 2>&1 || true
-    for r in $ROLES conversation; do "$HC" rm "$issue-$r" >/dev/null 2>&1 || true; done
+    for r in $(roles_of "$g") conversation; do "$HC" rm "$issue-$r" >/dev/null 2>&1 || true; done
     d="$(folder_of "$g")"
     case "$g" in "$SPACES"/?*) rm -rf -- "$g" ;; *) die "refusing to delete $g: not under $SPACES" ;; esac
     echo "deleted ${issue#sloth-}; your folder $d is as it was" ;;

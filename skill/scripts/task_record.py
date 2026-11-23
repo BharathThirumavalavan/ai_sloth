@@ -2,8 +2,8 @@
 """task_record.py <group folder> <builder folder>: keep the task's record, <group folder>/<task id>.json.
 
 The record holds what belongs to one task: its issue link, its pull requests and its artifact links. The rules are
-in ~/.config/claude-group/config.json (made with defaults when missing); a task changes a rule for itself under
-"overrides" in its record. A pull request gets in two ways only:
+in ~/.config/claude-group/config.json (made with defaults when missing; settings.py reads it); a task changes a rule
+for itself under "overrides" in its record. A pull request gets in two ways only:
   - "matched by id": the task's id is an issue key (pla-250) and the pull request names it, as a whole word, in its
     title, description or branch;
   - "made in this task": it was opened from the branch a repository of the task is on, after the task started, by
@@ -21,32 +21,12 @@ import sys
 from datetime import date
 from pathlib import Path
 
-CONFIG = Path(os.environ.get("CLAUDE_GROUP_CONFIG", "~/.config/claude-group/config.json")).expanduser()
-DEFAULTS = {"pull_requests": {"match_task_id": True, "match_in": ["title", "description", "branch"], "made_in_task": "mine",
-                              "ignore_branches": ["main", "master", "dev-main"]},
-            "artifacts": {"record": True}}
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import settings as S  # noqa: E402  config.json, its defaults, and how a task's overrides are laid over them
+
 ARTIFACT_KEYS = ("board", "plan", "done", "scratch")  # the links a coordinator saves in group.json
 FIELDS = "number,url,state,createdAt,headRefName,title,body"
-
-
-def load(path, default):
-    try:
-        return json.loads(Path(path).read_text())
-    except (OSError, ValueError):
-        return default
-
-
-def merged(base, over):
-    """base with over laid on it, key by key; a list or a value in over replaces the one in base."""
-    out = dict(base)
-    for k, v in (over or {}).items():
-        out[k] = merged(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
-    return out
-
-
-def task_id(folder_name):
-    """The id the user started the task with: the folder's name without the front's prefix."""
-    return re.sub(r"^(sloth|ai-plier)-", "", folder_name)
+load, merged, task_id = S.load, S.merged, S.task_id
 
 
 def issue_key(tid):
@@ -119,13 +99,15 @@ def find(builder, key, since, rules):
 def run(group, builder):
     group = Path(group)
     j = load(group / "group.json", {})
-    if not CONFIG.exists():
-        CONFIG.parent.mkdir(parents=True, exist_ok=True)
-        CONFIG.write_text(json.dumps(DEFAULTS, indent=2) + "\n")
+    if not S.CONFIG.exists():  # the first task writes the defaults out, so the user has a file to edit
+        S.write(S.DEFAULTS)
     tid = task_id(group.name)
     path = group / f"{tid}.json"
     record = load(path, {})
-    rules = merged(merged(DEFAULTS, load(CONFIG, {})), record.get("overrides"))
+    try:
+        rules = merged(S.config(), record.get("overrides"))
+    except S.Wrong:  # a config.json that cannot be read: the defaults, so pull requests keep being found
+        rules = merged(S.DEFAULTS, record.get("overrides"))
     ignored = set(record.get("ignored") or [])
     found = find(builder, issue_key(tid), j.get("created") or "", rules["pull_requests"])
     record = {"task": tid, "issue": j.get("linear") or record.get("issue"),
@@ -157,7 +139,7 @@ def selftest():
     assert update([a, b], [], set()) == [a, b], "not found this time: kept"
     assert update([a, b], [a, b], {"u2"}) == [a], "an ignored link is dropped and does not come back"
     assert update([{**a, "note": "mine"}], [a], set())[0]["note"] == "mine", "a hand-written field is kept"
-    assert merged(DEFAULTS, {"pull_requests": {"made_in_task": "off"}})["pull_requests"] == {**DEFAULTS["pull_requests"], "made_in_task": "off"}
+    assert merged(S.DEFAULTS, {"pull_requests": {"made_in_task": "off"}})["pull_requests"] == {**S.DEFAULTS["pull_requests"], "made_in_task": "off"}
     print("task_record: self-test passed")
 
 

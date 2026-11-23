@@ -158,7 +158,7 @@ const refreshPeek = () => once('peek', async () => {
 function paintTop() {
   const st = S.st;
   if (!st) return;
-  document.title = `ai_sloth · ${st.name}`;
+  document.title = `${S.info?.app || 'ai_sloth'} · ${st.name}`;
   $('#name').textContent = st.name;
   $('#task').textContent = st.task || '';
   const issue = (S.team?.links || []).find(([n]) => n === 'LINEAR')?.[1][0], key = issue && /\/issue\/([A-Za-z]+-\d+)/.exec(issue[1]);
@@ -173,9 +173,10 @@ function paintTop() {
   bell.textContent = n ? `● ${n} wait${n === 1 ? 's' : ''} for you${named.length ? ` · ${named.join(', ')}` : ''}` : '○ nothing waits for you';
   bell.classList.toggle('waits', n > 0);
   bell.hidden = !n;  // nothing waits: nothing to show or to click
-  const restart = { ai_sloth: `ai_sloth resume ${st.name}`, 'ai-plier': 'ai-plier (in its folder)' }[st.brand] || `claude-group resume ${st.issue}`;
+  const restart = { ai_sloth: `${S.info?.app || 'ai_sloth'} resume ${st.name}`, 'ai-plier': 'ai-plier (in its folder)' }[st.brand] || `claude-group resume ${st.issue}`;
   const notices = Object.entries(S.team?.team || {}).filter(([, m]) => m.notice).map(([r, m]) => `⚠ The ${r}'s own screen says: ${m.notice}`);
-  keyed($('#alerts'), [roles, S.team?.ok, S.team?.team?.coordinator?.state, !S.team, restart, notices], () => [
+  keyed($('#alerts'), [roles, S.team?.ok, S.team?.team?.coordinator?.state, !S.team, restart, notices, st.settings_problem], () => [
+    st.settings_problem ? h('div', { class: 'alert-amber', title: 'ai_sloth settings says where the settings file is and what it may hold', text: `⚠ A setting cannot be used, so the usual steps and side bar show. ${st.settings_problem}` }) : null,
     notices.map((text) => h('div', { class: 'alert-amber', text })),
     roles.map((r) => h('button', { class: 'alert-amber', onclick: () => showPeek(r), text: `▲ The ${r} asks you something and is stopped until you answer. Click to see it.` })),
     !S.team ? h('div', { class: 'alert-dim', text: '… checking the team' })
@@ -204,15 +205,30 @@ function announceWaiting() {
       : `The ${k.slice(7)} asks you something`);
 }
 
+// The side bar shows the groups the task's settings list, in that order. A group left out is not drawn at all; one
+// that has nothing to show (no changed files) still hides itself.
+function paintSideBar() {
+  const order = S.st.side_bar || [];
+  document.querySelectorAll('#side .group').forEach((g) => {
+    const at = order.indexOf(g.dataset.group);
+    g.classList.toggle('off', at < 0);
+    g.style.order = at < 0 ? '' : String(at);
+  });
+  const first = order.find((n) => !document.querySelector(`#side .group[data-group="${n}"]`)?.hidden);
+  document.querySelectorAll('#side .group').forEach((g) => g.classList.toggle('first', g.dataset.group === first));
+  $('#side').classList.toggle('empty', !order.length);
+}
+
 function paintStages() {
   const { stages, stage, plan } = S.st;
   const cls = (i) => (i < stage ? 'done' : i === stage ? 'now' : 'later');
   const mark = (i) => (i < stage ? '✓' : i === stage ? '●' : '○');
-  const where = (i) => (i > stage ? null : i === 1 ? 'Go to the plan in the chat' : i === 0 ? 'Go to the start of the chat' : `Go to where ${name_(i)} began in the chat`), name_ = (i) => stages[i].toLowerCase();
+  const isPlan = (i) => S.st.stage_when?.[i] === 'plan_agreed';  // the steps are the user's to set: Plan is found by its sign, not its place
+  const where = (i) => (i > stage ? null : isPlan(i) ? 'Go to the plan in the chat' : i === 0 ? 'Go to the start of the chat' : `Go to where ${name_(i)} began in the chat`), name_ = (i) => stages[i].toLowerCase();
   keyed($('#stages'), [stages, stage], () => stages.map((name, i) => h('span', { class: cls(i), 'data-step': i <= stage ? i : null, title: where(i) }, h('span', { class: 'mark', text: `${mark(i)} ` }), name)));
-  keyed($('#grp-steps'), [stages, stage, plan?.version], () => stages.map((name, i) => h(i <= stage ? 'button' : 'div', { class: `row step ${cls(i)}${i === stage ? ' current' : ''}`, 'data-step': i <= stage ? i : null, title: where(i) },
+  keyed($('#grp-steps'), [stages, stage, plan?.version, S.st.stage_when], () => stages.map((name, i) => h(i <= stage ? 'button' : 'div', { class: `row step ${cls(i)}${i === stage ? ' current' : ''}`, 'data-step': i <= stage ? i : null, title: where(i) },
     h('span', { class: 'mark', text: mark(i) }), h('span', { text: name }),
-    h('span', { class: 'right', text: i === stage ? 'now' : i === 1 && plan ? `v${plan.version}` : '' }))));
+    h('span', { class: 'right', text: i === stage ? 'now' : isPlan(i) && plan ? `v${plan.version}` : '' }))));
   foldSum('steps', `${stage} of ${stages.length} done · ${stages[stage]} now`, true);
   const chip = $('#step-chip');
   chip.textContent = stages[stage].toUpperCase();
@@ -234,7 +250,7 @@ function onStepClick(e) {
   if (!el) return;
   const i = Number(el.dataset.step), at = S.st.stage_at?.[i], chat = $('#chat');
   back();
-  if (i === 1 && S.st.plan) {
+  if (S.st.stage_when?.[i] === 'plan_agreed' && S.st.plan) {
     const plan = S.rows.findLast((r) => r.planRow);
     if (plan) { S.planRowOpen[plan.it.version] = true; paintPlanRow(plan); showRow(plan); }
     return;
@@ -677,6 +693,7 @@ async function answerQuestion(q) {
 
 function paintState() {
   paintTop();
+  paintSideBar();
   paintStages();
   paintPlan();
   paintItems();
@@ -794,6 +811,7 @@ function paintTeam() {
   const changed = JSON.stringify(S.team?.changes ?? null);  // a file was changed, added or removed: read the tree again
   if (changed !== S.changedKey) { S.changedKey = changed; S.filesTree?.refresh(); }
   paintChanges();
+  if (S.st) paintSideBar();  // the Changes group shows and hides with the changed files: the first group's line follows
   paintCards();
   paintLinks();
   paintTop();
@@ -1627,6 +1645,7 @@ function wire() {
 
 async function start() {
   S.info = await api.info();
+  $('#brand').textContent = S.info.app || 'ai_sloth';  // a copy installed under another name (ai_sloth_beta) says so
   sideWidth(prefs.sideW);
   toggleSide(prefs.side);
   wire();

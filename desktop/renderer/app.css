@@ -38,7 +38,10 @@ button:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline
 .side-hidden #resizer { display: none; }
 /* Each part of the side bar is a titled block with a thin line above it; titles are small capitals so rows read as rows. */
 .group { display: flex; flex-direction: column; gap: 2px; padding: 12px 0; }
-.group + .group { border-top: 1px solid var(--line); }
+/* the groups' order and which show is a setting (app.js paintSideBar): the line sits above every group but the first shown */
+.group { border-top: 1px solid var(--line); }
+.group.first { border-top: 0; }
+.group.off { display: none; }
 .group:first-child { padding-top: 4px; }
 .side-title { display: flex; gap: 4px; align-items: center; padding: 0 4px 0 0; }
 .side-title .fold { flex: 1; min-width: 0; }
