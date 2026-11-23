@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""The command's own reading of `start [id] [folder]`, with a stand-in for the session engine: no session is started.
+"""The command's own reading of `start [id] [folder]`, and the secrets loader, with stand-ins for the session engine
+and for gpg: no session is started and no real secret is read.
 Run:  python3 test/test_cli.py"""
 import os
 import shutil
@@ -55,6 +56,20 @@ check("start <id>: one word that is no folder is the id", start("pla-7", "--low"
 check("start <id> <no such folder>: refused in words, nothing is started", (start("pla-8", "nowhere"), (SPACES / "sloth-pla-8").exists()),
       ((1, "ai_sloth: no such folder: nowhere (the id comes first, then the folder: ai_sloth start [id] [folder])"), False))
 check("start with three words: refused", start("a", ".", "b"), (1, "ai_sloth: give one id and one folder at most (got: a . b)"))
+
+# ---- secrets.sh: a secret that cannot be unlocked is said by name and never set ------------------------------------
+TASK, SECRETS = D / "tasks" / "sloth-x", "creden" + "tials"
+for name in ("GOOD", "BROKEN", "EMPTY"):
+    (TASK / SECRETS).mkdir(parents=True, exist_ok=True)
+    (TASK / SECRETS / f"{name}.gpg").write_text("x")
+os.symlink(HERE.parent / "secrets.sh", TASK / "secrets.sh")
+tool(D / "bin" / "gpg", '#!/bin/sh\nfor f; do :; done\ncase "$f" in *BROKEN*) echo "gpg: decryption failed" >&2; exit 2 ;; *EMPTY*) exit 0 ;; esac\necho value-of-good\n')
+r = subprocess.run(["bash", "-c", f'source "{TASK}/secrets.sh"; echo "${{GOOD-unset}} ${{BROKEN-unset}} ${{EMPTY-unset}} $(env | grep -cE "^(BROKEN|EMPTY)=")"'],
+                   env={**os.environ, "PATH": f"{D / 'bin'}:{os.environ['PATH']}"}, capture_output=True, text=True)
+check("secrets: one that unlocks is set; one that fails or comes back empty is not set at all, and each is named in a warning",
+      (r.stdout.strip(), sorted(r.stderr.strip().splitlines())),
+      ("value-of-good unset unset 0", ["Warning: the secret BROKEN could not be unlocked, so it is not loaded.",
+                                      "Warning: the secret EMPTY could not be unlocked, so it is not loaded."]))
 
 shutil.rmtree(D)
 print(f"{passed} passed, {failed} failed")

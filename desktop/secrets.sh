@@ -7,6 +7,8 @@ _d="$(dirname "${BASH_SOURCE[0]}")"
 for _f in "$(dirname "$(readlink -f "$_d")")/shared-secrets"/*.gpg "$_d/credentials"/*.gpg; do
   [ -e "$_f" ] || continue
   _n="$(basename "$_f" .gpg)"
-  export "$_n=$(gpg --quiet --batch --decrypt "$_f" 2>/dev/null)" || echo "secret $_n could not be unlocked" >&2
+  # one that cannot be unlocked is said and left out: an empty variable would pass for a real value
+  if _v="$(gpg --quiet --batch --decrypt "$_f" 2>/dev/null)" && [ -n "$_v" ]; then export "$_n=$_v"
+  else echo "Warning: the secret $_n could not be unlocked, so it is not loaded." >&2; fi
 done
-unset _f _n _d
+unset _f _n _d _v
