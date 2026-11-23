@@ -813,4 +813,8 @@ async function start() {
   setInterval(() => S.st && S.rows.forEach((r) => r.head && paintHead(r)), 60000);  // times roll over at midnight
 }
 
+// Where the page stands, for the window test's report of a failed step: the one thing a test reads from inside the page.
+window.__debug = () => ({ v: msg.value, since: Date.now() - S.promptSince, id: S.promptId, peek: S.peek?.prompt?.id, view: S.view, role: S.role,
+  active: document.activeElement.id || document.activeElement.tagName, status: S.statusKind, says: $('#status').textContent, card: [S.cardMode, Date.now() - S.cardSince] });
+
 addEventListener('DOMContentLoaded', start);  // once the parts loaded after this file are there
