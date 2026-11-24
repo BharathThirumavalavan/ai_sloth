@@ -152,7 +152,7 @@ function showSmith(role) {
 
 function paintSmith() {
   const role = S.role, chat = S.team?.team?.[role]?.smith || [];
-  $('#view-peek > .view-head').hidden = false;
+  $('#view-peek > .view-head').hidden = true;  // no header, as on a session's page: whose chat it is shows on its lit row under Team
   $('#peek-name').textContent = 'agent-smith';
   $('#peek-state').className = 'tag';
   $('#peek-state').textContent = `asked by the ${role}`;

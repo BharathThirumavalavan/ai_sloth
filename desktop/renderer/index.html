@@ -95,9 +95,8 @@
       </section>
 
       <section id="view-pad" class="view" hidden>
-        <div class="view-head"><span id="pad-title">Notepad</span><span class="label" id="pad-sub"></span><span class="head-tools"><span id="pad-actions"></span></span></div>
+        <div class="view-head"><span id="pad-title">Notepad</span><input id="pad-new-title" form="pad-box" spellcheck="false" placeholder="Title (optional)" aria-label="Title (optional)" hidden><span class="label" id="pad-sub"></span><span class="head-tools"><span id="pad-actions"></span></span></div>
         <form id="pad-box" class="fv fv-form" aria-label="Write on the notepad" autocomplete="off" hidden>
-          <input id="pad-new-title" spellcheck="false" placeholder="Title (optional)">
           <div class="fv-body fv-edit-box"><textarea id="pad-new-text" class="fv-edit" spellcheck="false" wrap="soft" placeholder="Write or paste anything here: text, markdown, pictures, files."></textarea></div>
           <div id="pad-files"></div>
           <div class="fv-foot"><span id="pad-error" class="fv-said-line bad" role="alert"></span><button type="button" id="pad-cancel" class="st-btn" title="Cancel (Esc)">Cancel</button><button type="submit" id="pad-save" class="st-btn st-save" title="Save (ctrl+s)">Save</button></div>
