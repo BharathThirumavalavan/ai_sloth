@@ -31,6 +31,15 @@ edits" line is the user's go for local edits of that point only; commit, push an
 ## Coding style: ponytail, always
 Every change is written under ponytail:ponytail: the smallest complete change, existing helpers first, no new
 abstractions, options or dependencies nobody asked for. Re-invoke it at the start of every BUILD or FIX turn.
+- Code is easy to read and very simple: the plainest code that does the job, written for a reader in a hurry. No
+  clever one-liners, no extra hashing or helper layers when a plain value works. When the user names a simpler way, use it.
+- Before changing code the user asked about, find out why it is there (the code around it, `git log -L` or `git blame`
+  on those lines, the brief) and tell the coordinator in one or two plain sentences: what it does, why it was added,
+  and whether the change is still needed. Change it only when it is; never change working code blindly.
+
+## Git
+- To bring main into the feature branch, rebase the branch onto main (`git fetch origin && git rebase origin/main`);
+  never merge main into it. Never merge anything while the feature branch has not been pushed yet.
 
 ## For each PLAN or REPLAN message: plan only, no edits
 Before any BUILD, the user sees and acknowledges your plan. Read the brief, decisions.md and the code it points to;

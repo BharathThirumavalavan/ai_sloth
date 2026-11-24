@@ -19,7 +19,7 @@ function paintTasks() {
   keyed($('#grp-tasks'), listed.map((t) => [t.issue, t.state, t.current]), () => listed.map((t) => {
     const [mark, word, cls] = taskState(t);
     return h('button', { class: `row task-row${t.current ? ' current' : ''}`, 'data-task': t.issue, title: [t.title, t.cwd].filter(Boolean).join('\n') || t.id },
-      h('span', { class: 'grow', text: t.id }), h('span', { class: `right ${cls}`, text: `${word} ${mark}` }));
+      h('span', { class: 'grow', text: t.id }), h('span', { class: `right dot-only ${cls}`, text: mark, title: word, 'aria-label': word }));
   }), true);
   if (!$('#tasks').hidden) paintTasksBox();
 }
@@ -31,18 +31,18 @@ function paintTasksBox() {
   const from = S.taskPage * TASKS_A_PAGE, onPage = S.tasks.slice(from, from + TASKS_A_PAGE);
   $('#tasks-box').classList.toggle('paged', pages > 1);  // with pages the box keeps one size, also on a short last page
   keyed($('#tasks-pages'), [S.taskPage, pages, S.tasks.length], () => (pages > 1 ? [
-    h('button', { 'data-page': '-1', 'aria-label': 'The page before', disabled: S.taskPage === 0, text: '‹' }),
+    iconBtn('back', { 'data-page': '-1', disabled: S.taskPage === 0 }, 'The page before'),
     `tasks ${from + 1} to ${from + onPage.length} of ${S.tasks.length}`,
-    h('button', { 'data-page': '1', 'aria-label': 'The next page', disabled: S.taskPage === pages - 1, text: '›' })] : []));
+    iconBtn('chevron', { 'data-page': '1', disabled: S.taskPage === pages - 1 }, 'The next page')] : []));
   keyed($('#tasks-list'), [onPage, S.taskAsk], () => onPage.map((t) => {
-    const [mark, word, cls] = taskState(t), act = (name, text) => h('button', { 'data-act': name, text });
+    const [mark, word, cls] = taskState(t), act = (name, icon, label) => iconBtn(icon, { 'data-act': name }, label);
     return h('div', { class: 'task-line', 'data-line': t.issue },
       h('div', { class: 'task-what' }, h('b', { text: t.id }), h('span', { class: cls, text: `${mark} ${word}` }), t.current ? h('span', { class: 'label', text: 'open here' }) : null,
         h('div', { class: 'label', text: [t.title, t.cwd].filter(Boolean).join(' · ') })),
       S.taskAsk === t.issue
-        ? h('div', { class: 'task-acts ask' }, `Remove ${t.id}? Its notes, plan, attachments and saved secrets are deleted. The folder it works in is not touched.`, act('remove', 'yes'), act('keep', 'no'))
-        : h('div', { class: 'task-acts' }, !t.current && act('open', 'open'), act('logs', 'logs'), t.state === 'stopped' ? iconBtn('play', { 'data-act': 'resume' }, 'Resume this task') : iconBtn('stop', { 'data-act': 'stop' }, 'Stop this task. Everything is kept'),
-          !t.current && act(t.shown ? 'hide' : 'show', t.shown ? 'hide from side bar' : 'show in side bar'), !t.current && iconBtn('trash', { 'data-act': 'ask' }, 'Remove this task')));
+        ? h('div', { class: 'task-acts ask' }, `Remove ${t.id}? Its notes, plan, attachments and saved secrets are deleted. The folder it works in is not touched.`, confirmBtns(`Yes, remove ${t.id}`, { 'data-act': 'remove' }, { 'data-act': 'keep' }))
+        : h('div', { class: 'task-acts' }, !t.current && act('open', 'open', 'Open this task here'), act('logs', 'logs', 'Show its log'), t.state === 'stopped' ? iconBtn('play', { 'data-act': 'resume' }, 'Resume this task') : iconBtn('stop', { 'data-act': 'stop' }, 'Stop this task. Everything is kept'),
+          !t.current && (t.shown ? act('hide', 'eye-off', 'Hide from the side bar') : act('show', 'eye', 'Show in the side bar')), !t.current && iconBtn('trash', { 'data-act': 'ask' }, 'Remove this task')));
   }));
 }
 
@@ -97,7 +97,7 @@ async function startTask(e) {
     return $('#tasks-said').replaceChildren(h('div', { class: 'st-warn', role: 'alert' },
       h('span', { text: `Not on this computer: ${missing.join(', ')}. The team starts without them.` }),
       h('div', { class: 'st-actions' },
-        h('button', { type: 'button', 'data-start': 'cancel', text: 'Cancel', onclick: () => $('#tasks-said').replaceChildren() }),
+        h('button', { class: 'st-btn', type: 'button', 'data-start': 'cancel', text: 'Cancel', onclick: () => $('#tasks-said').replaceChildren() }),
         h('button', { type: 'button', 'data-start': 'anyway', text: 'Start without them', onclick: (ev) => { S.startAnyway = true; startTask(ev); } }))));
   }
   $('#tasks-said').className = '';

@@ -5,6 +5,9 @@ no AI in it, and reads only your notes and the plan pinned on top of their scree
 and no Linear issue: do everything yourself, in your working folder only (no new worktree, no new branch unless asked).
 
 ## The user reads only your notes
+- A note about something blocked, failed or waiting on the user leads with its cause: its first bullet is
+  `Cause: <one short line>` (for example `Cause: you edited pla-2115's env.yml; the server reads 2115's`).
+  The rest comes after it; never bury the cause in a table or the third bullet.
 - The user's words reach you as "[from the user, message N] ...", typed in the talk app. Treat it as the user
   speaking. Their yes arrives this way. Nothing you write in this terminal reaches them.
 - Answer every user message with exactly one note, once you have the answer, ending the command with `re:N`:
@@ -60,3 +63,10 @@ and no Linear issue: do everything yourself, in your working folder only (no new
 ## On start
 Wait for the user's first message. Before your context gets long, write <group>/notes/solo.md (state, next step);
 after a restart, read it first.
+
+## Code, changes the user asks for, and git
+- Code is easy to read and very simple: the plainest code that does the job. When the user names a simpler way, use it.
+- Before changing code the user asked about, find out why it is there (`git log -L` or `git blame` on those lines) and
+  say first, in plain words, what it does, why it was added and whether the change is needed. Change it only when it is.
+- Bringing main in means rebasing the feature branch onto main, never merging main into it; never merge anything while
+  the feature branch has not been pushed yet.

@@ -8,13 +8,20 @@ The user answers it in the ai_sloth window; the action then runs only for exactl
                                                        validate, check against the real state, save; prints {id, version, hash}
   cards.py list <group>                                every card with where it stands (JSON)
   cards.py do <group> c<n>                             run an approved card's action once (commit, push, start building)
-  cards.py gate <group> <issue> <group.sh path>        PreToolUse hook: the tool call on stdin is refused unless a card allows it
+  cards.py gate <group> <issue> <group.sh path> [kind]  PreToolUse hook: the tool call on stdin is refused unless a card allows it;
+                                                       kind readonly (a member added read-only) also writes nowhere but the group folder
   cards.py release <group>                             PostToolUseFailure hook: a post that failed gives its approval back
+  cards.py permissions <group>                         every permission card with where it stands (JSON)
+  cards.py permission <group> <role>                   PermissionRequest hook: the session's own permission prompt becomes a
+                                                       card in the window; prints allow or deny on the user's click, nothing
+                                                       when no answer comes in time (the terminal's own prompt decides)
 
 Files in the group folder (never edited by a session; the hook refuses writes to them):
   cards/<id>.v<version>.json   the card as issued; a change is a new version
   card-answers.jsonl           the user's answers, written by the window on their click
   card-used.jsonl              approvals already acted on: each approval runs once
+  permissions/<id>.json        a session's permission prompt, as the hook saw it
+  permission-answers.jsonl     the user's Allow or Deny, written by the window; the hook's own "timeout" rows too
 The hook refuses the same for plan-approvals.jsonl, the settings file, the task's own record and ai_sloth's own files.
 
 This stops a session acting without a yes by mistake, drift or misreading. It does not stop a hostile process of the
@@ -42,14 +49,16 @@ EXACT = {
     "implement": (("plan_version", "areas"), ("point",)),
     "commit": (("repo", "branch", "tree", "files", "message"), ()),
     "push": (("repo", "remote", "commit", "branch"), ()),
+    "pull-request": (("repo", "base", "head", "title", "body"), ("draft",)),
+    "pull-request-edit": (("repo", "number", "title", "body"), ()),
     "linear-comment": (("issue", "issue_title", "body", "account"), ()),
     "slack-message": (("channel", "channel_name", "text", "account"), ("thread_ts",)),
 }
 TOP = ("type", "kind", "title", "why", "scope", "what_will_happen", "what_else_changes", "after_approve_you_will_be_asked", "exact")
 CAPS = {"title": 12, "why": 25}  # words
 LISTS = {"what_will_happen": (1, 4), "what_else_changes": (0, 3), "after_approve_you_will_be_asked": (0, 3)}
-NEEDS_CONFIRM = ("push", "linear-comment", "slack-message")  # these leave the machine: the window asks once more
-PROTECTED = ("card-answers.jsonl", "card-used.jsonl", "plan-approvals.jsonl")
+NEEDS_CONFIRM = ("push", "pull-request", "pull-request-edit", "linear-comment", "slack-message")  # these leave the machine: the window asks once more
+PROTECTED = ("card-answers.jsonl", "card-used.jsonl", "plan-approvals.jsonl", "permission-answers.jsonl")
 
 
 def now():
@@ -70,6 +79,15 @@ def rows(path):
 
 def git(repo, *args):
     r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, timeout=20)
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def gh(repo, *args, body=None):
+    """A GitHub command run in the repository's folder (it names the GitHub repository); its output, or None."""
+    try:
+        r = subprocess.run(["gh", *args], cwd=str(repo), input=body, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
     return r.stdout.strip() if r.returncode == 0 else None
 
 
@@ -105,6 +123,12 @@ def problems(spec):
         p.append(f'"exact.account" must be "{ACCOUNT[kind]}": it is posted as the user, never as a bot.')
     if kind == "commit" and not (isinstance(exact.get("files"), list) and all(isinstance(f, dict) and set(f) == {"path", "add", "del"} for f in exact.get("files") or [])):
         p.append('"exact.files" is a list of {"path", "add", "del"}: every file in the commit with its added and removed lines.')
+    if kind == "pull-request" and not isinstance(exact.get("draft", False), bool):
+        p.append('"exact.draft" is true or false.')
+    if kind == "pull-request-edit" and not (isinstance(exact.get("number"), int) and not isinstance(exact.get("number"), bool) and exact["number"] > 0):
+        p.append('"exact.number" is the pull request\'s number, as a whole number.')
+    if kind in ("pull-request", "pull-request-edit") and not all(isinstance(exact.get(k), str) for k in ("title", "body")):
+        p.append('"exact.title" and "exact.body" are text: the pull request\'s title and description, exactly.')
     if kind == "implement" and not (isinstance(exact.get("areas"), list) and all(
             isinstance(a, dict) and a.get("change") and set(a) <= {"change", "why", "also", "repo", "files"} for a in exact.get("areas") or [])):
         p.append('"exact.areas" is a list with one entry per change: {"change": what will be different, "why": why it is needed, '
@@ -128,7 +152,7 @@ def facts(spec, g):
         head = (g / "plan.md").read_text().split("\n---\n")[0] if (g / "plan.md").exists() else ""
         current = next((int(l.split(": ", 1)[1]) for l in head.splitlines() if l.startswith("version: ")), 0)
         return [] if e["plan_version"] == current else [f"The plan is at version {current}; this card names version {e['plan_version']}."]
-    if kind in ("commit", "push"):
+    if kind in ("commit", "push", "pull-request", "pull-request-edit"):
         if str(Path(e["repo"]).resolve()) not in folders(g):
             return [f"{e['repo']} is not this task's folder or a repository in it."]
     if kind == "commit":
@@ -144,6 +168,13 @@ def facts(spec, g):
             return ['"exact.commit" must be the full id of a commit in the repository.']
         on = subprocess.run(["git", "-C", e["repo"], "merge-base", "--is-ancestor", e["commit"], e["branch"]], capture_output=True).returncode == 0
         return [] if on else [f"Commit {e['commit'][:10]} is not on the branch {e['branch']}."]
+    if kind == "pull-request":
+        if e["base"] == e["head"]:
+            return ["A pull request goes from one branch into another: \"exact.head\" and \"exact.base\" are the same."]
+        return [] if git(e["repo"], "ls-remote", "--exit-code", "--heads", "origin", e["head"]) is not None else [f"The branch {e['head']} is not on origin: push it first (its own card), then write this card."]
+    if kind == "pull-request-edit":
+        state = gh(e["repo"], "pr", "view", str(e["number"]), "--json", "state", "-q", ".state")
+        return [] if state == "OPEN" else [f"Pull request {e['number']} is not open in this repository ({(state or 'not found').lower()})."]
     if kind == "linear-comment":
         team = json.loads((g / "group.json").read_text()).get("team")
         key = str(e["issue"]).upper()
@@ -282,6 +313,17 @@ def do(g, cid):
         if r.returncode != 0:
             return False, f"git push failed: {(r.stderr or r.stdout).strip()[:300]}"
         done = f"pushed {e['commit'][:10]} to {e['remote']}/{e['branch']}"
+    elif kind in ("pull-request", "pull-request-edit"):  # the title and description go word for word; the description through stdin
+        args = (["pr", "create", f"--base={e['base']}", f"--head={e['head']}"] + (["--draft"] if e.get("draft") else []) if kind == "pull-request"
+                else ["pr", "edit", str(e["number"])]) + [f"--title={e['title']}", "--body-file=-"]
+        try:
+            r = subprocess.run(["gh", *args], cwd=e["repo"], input=e["body"], capture_output=True, text=True, timeout=120)
+        except (OSError, subprocess.TimeoutExpired) as x:
+            return False, f"gh pr {args[1]} could not run: {x}"
+        if r.returncode != 0:
+            return False, f"gh pr {args[1]} failed: {(r.stderr or r.stdout).strip()[:300]}"
+        url = r.stdout.strip().splitlines()[-1] if r.stdout.strip() else ""
+        done = (f"opened the pull request {e['head']} → {e['base']}" if kind == "pull-request" else f"changed the title and description of pull request {e['number']}") + (f": {url}" if url else "")
     elif kind == "implement":
         points = [g / "points" / f"{e['point']}.md"] if e.get("point") else sorted((g / "points").glob("[0-9]*.md")) or [g / "points" / "1.md"]
         (g / "points").mkdir(exist_ok=True)
@@ -295,6 +337,73 @@ def do(g, cid):
     with open(g / "decisions.md", "a") as fh:
         fh.write(f"- {now()} [coordinator] card {cid} version {card['version']} ({kind}) done: {done}\n")
     return True, done
+
+
+# ---- permission cards: a session's own permission prompt, answered in the window ----------------------------------
+# Claude Code's PermissionRequest hook runs when a session is about to ask the user for a tool. The hook saves what it
+# asks (permissions/<id>.json), and the window shows it as a card in the chat with Allow and Deny. The hook waits for
+# that click a short while; with no click it says nothing and the session's own prompt in its terminal decides.
+PERMISSION_WAIT = 45  # seconds; group.sh gives the hook this much and a little more
+PERMISSION_STATES = ("waiting", "allowed", "denied", "timeout")
+
+
+def permission_what(tool, ti):
+    """What a tool call wants, in the words it was given: a command, a file, an address; else its input as JSON."""
+    ti = ti if isinstance(ti, dict) else {}
+    for k in ("command", "file_path", "notebook_path", "url", "path", "pattern", "query"):
+        if ti.get(k):
+            return str(ti[k])[:4000]
+    return json.dumps(ti, ensure_ascii=False)[:4000]
+
+
+def permission_ask(g, role, payload, wait=PERMISSION_WAIT, poll=0.5):
+    """Save the prompt as a card, then wait for the window's answer: "allow", "deny", or None after `wait` seconds."""
+    import time
+    tool = str(payload.get("tool_name") or "a tool")
+    ti = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
+    pid = f"p{time.time_ns() // 1_000_000}-{re.sub(r'[^a-z0-9-]', '', role.lower())[:20] or 'session'}"
+    (g / "permissions").mkdir(exist_ok=True)
+    (g / "permissions" / f"{pid}.json").write_text(json.dumps({
+        "id": pid, "role": role, "tool": tool, "what": permission_what(tool, ti), "description": str(ti.get("description") or "")[:300],
+        "at": now(), "wait": wait}, ensure_ascii=False) + "\n")
+    end = time.monotonic() + wait
+    while time.monotonic() < end:
+        a = next((x for x in rows(g / "permission-answers.jsonl") if x.get("id") == pid and x.get("choice") in ("allow", "deny")), None)
+        if a:
+            return a["choice"]
+        time.sleep(poll)
+    with open(g / "permission-answers.jsonl", "a") as fh:  # the window shows it as timed out; the terminal decides now
+        fh.write(json.dumps({"id": pid, "choice": "timeout", "at": now()}) + "\n")
+    return None
+
+
+def permission_cards(g):
+    """Every permission card with where it stands: waiting, allowed, denied or timeout (no click in time, or its hook gone)."""
+    answers = {}
+    for a in rows(g / "permission-answers.jsonl"):
+        answers.setdefault(a.get("id"), a)  # the first answer counts: a click after the timeout changes nothing
+    out = []
+    for f in sorted((g / "permissions").glob("p*.json")) if (g / "permissions").is_dir() else []:
+        try:
+            p = json.loads(f.read_text())
+        except (OSError, ValueError):
+            continue
+        if not isinstance(p, dict) or p.get("id") != f.stem:
+            continue
+        a = answers.get(p["id"])
+        try:
+            late = (datetime.now(timezone.utc) - datetime.fromisoformat(str(p.get("at")).replace("Z", "+00:00"))).total_seconds() > float(p.get("wait") or PERMISSION_WAIT) + 15
+        except (TypeError, ValueError):
+            late = True
+        state = {"allow": "allowed", "deny": "denied"}.get(a.get("choice"), "timeout") if a else "timeout" if late else "waiting"
+        out.append({k: p.get(k) for k in ("id", "role", "tool", "what", "description", "at")} | {"state": state, "answered_at": a.get("at") if a else None})
+    return sorted(out, key=lambda p: str(p["at"]))
+
+
+def permission_output(choice):
+    """The hook's answer to Claude Code (hooks reference: PermissionRequest, hookSpecificOutput.decision)."""
+    decision = {"behavior": "allow"} if choice == "allow" else {"behavior": "deny", "message": "The user denied this in the ai_sloth window."}
+    return {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": decision}}
 
 
 # ---- the PreToolUse hook ----------------------------------------------------------------------------------------
@@ -476,7 +585,16 @@ def orders(message):
 # wildcard that reaches one, and a search of a folder that holds one, are refused like the name itself.
 ENV_FILE = re.compile(r"""(?:^|[\s/'"=<>(:,])((?:\.env(?:\.[\w-]+)*|[\w-]+\.env|env\.(?:ya?ml|json|toml|ini)))(?=$|[\s'";|&)<>])""", re.I)
 ENV_NAMES = (".env", ".env.local", "prod.env", "env.yml", "env.yaml", "env.json", "env.toml", "env.ini")
-ENV_WHY = ("Environment files are not opened in this task. Values reach a session only through the task's encrypted secrets "
+# The user's private files, closed the same way: anything inside a folder named credentials (at any depth), and a data
+# or settings file named for a secret or a credential (client_secret.json, db-credentials.yml). Code named so
+# (credentials.service.ts, SecretService.py), ai_sloth's own secrets.sh (every session sources it), a picture and a
+# sample that only lists the names stay open. The window's rule is the same (desktop/filetree.py is_private).
+DATA_EXT = r"(?:json|ya?ml|toml|ini|txt|conf|cfg|properties|xml|csv|env|key|pem|p12|pfx|jks|keystore|gpg|asc)"
+CRED_DIR = re.compile(r"""(?:^|[\s/'"=<>(:,])(credentials/[^\s'";|&)<>]+)""", re.I)
+SECRET_NAME = re.compile(rf"""(?:^|[\s/'"=<>(:,])([\w.-]*(?:secret|credential)[\w.-]*\.{DATA_EXT})(?=$|[\s'";|&)<>])""", re.I)
+NOT_PRIVATE = re.compile(r"\.(?:example|sample|template)\b", re.I)
+ENV_WHY = ("Environment files are not opened in this task, nor any file in a credentials folder or a data file named for a secret or a credential. "
+           "Values reach a session only through the task's encrypted secrets "
            "(source <group folder>/secrets.sh inside the command that needs one). You may check that the file is there (ls, test -e), nothing more.")
 SEARCH_HOW = ("Search a folder that holds none, or say which files to search (grep --include='*.ts', rg -g '*.ts', the Grep tool's glob), "
               "or leave them out (grep --exclude='*.env*' --exclude='env.*', rg -g '!*.env*' -g '!env.*').")
@@ -486,8 +604,11 @@ TYPES = {"yaml": ["*.yml", "*.yaml"], "config": ["*.ini", "*.cfg", "*.conf", "*.
 
 
 def env_file(text):
-    """The environment file this text names, or None."""
-    return next((m[1] for m in ENV_FILE.finditer(str(text)) if not re.search(r"\.(example|sample|template)\b", m[1], re.I)), None)
+    """The environment file, or other private file (CRED_DIR, SECRET_NAME), this text names, or None."""
+    text = str(text)
+    return next((m[1] for m in ENV_FILE.finditer(text) if not re.search(r"\.(example|sample|template)\b", m[1], re.I)), None) \
+        or next((m[1] for m in CRED_DIR.finditer(text)), None) \
+        or next((m[1] for m in SECRET_NAME.finditer(text) if not NOT_PRIVATE.search(m[1])), None)
 
 
 def braces(word):
@@ -507,6 +628,17 @@ def stands_for(word, cwd):
     return [Path(cwd or "/", p) for p in glob.glob(w, root_dir=cwd)]
 
 
+def private_dir(word, cwd):
+    """True when the word is a path to a folder named credentials that is there (only then: the word alone is prose)."""
+    w = word.rstrip("/")
+    if w.rsplit("/", 1)[-1].lower() != "credentials" or "$" in w:
+        return False
+    try:
+        return Path(cwd or "/", w).is_dir()
+    except OSError:
+        return False
+
+
 def env_reached(cmd, cwd):
     """The environment file a command names, by its name or through a wildcard that reaches one; None when it names none."""
     words = cmd["w"] + cmd["out"] + cmd["in"]
@@ -516,13 +648,15 @@ def env_reached(cmd, cwd):
         for w in braces(word):
             if env_file(w):
                 return env_file(w)
+            if private_dir(w, cwd):  # the credentials folder itself, handed whole to a copy, an archive or a reader
+                return w
             for part in re.findall(r"[^\s'\"=:,;()]*[*?\[][^\s'\"=:,;()]*", w):
                 found, last = stands_for(part, cwd), part.rsplit("/", 1)[-1]
                 if found is None:  # it cannot be listed here, so: could the pattern match one?
-                    if re.search(r"[^*?\[\]]", last) and any(fnmatch.fnmatchcase(n, last) for n in ENV_NAMES):
+                    if re.search(r"[^*?\[\]]", last) and any(fnmatch.fnmatchcase(n, last) for n in ENV_NAMES + ("credentials",)):
                         return part
-                elif any(env_file(p.name) for p in found):
-                    return next(p.name for p in found if env_file(p.name))
+                elif any(env_file(str(p)) or private_dir(str(p), None) for p in found):  # the whole path: a file inside a credentials folder too
+                    return next(p.name for p in found if env_file(str(p)) or private_dir(str(p), None))
     return None
 
 
@@ -574,14 +708,14 @@ def env_under(folder, hidden=True, ignored=True, tracked=False, **_):
     """The environment files a search of this folder would meet (git's own folder and installed packages left out);
     None when the folder is too large to tell."""
     if tracked:
-        return [Path(folder, f) for f in (git(folder, "ls-files") or "").splitlines() if env_file(Path(f).name)]
+        return [Path(folder, f) for f in (git(folder, "ls-files") or "").splitlines() if env_file(f)]
     found, seen = [], 0
     for top, dirs, files in os.walk(folder):
         dirs[:] = [d for d in dirs if d not in (".git", "node_modules") and (hidden or not d.startswith("."))]
         seen += 1
         if seen > 20000:
             return None
-        found += [Path(top, f) for f in files if env_file(f) and (hidden or not f.startswith("."))]
+        found += [Path(top, f) for f in files if env_file(os.path.join(top, f)) and (hidden or not f.startswith("."))]
     if not ignored:  # the search skips what git ignores
         found = [p for p in found if subprocess.run(["git", "-C", str(p.parent), "check-ignore", "-q", p.name], capture_output=True).returncode != 0]
     return found
@@ -601,7 +735,7 @@ def search_refusal(folders, how):
             return unclear
         for f in found:
             if (not only or any(fnmatch.fnmatch(f.name, p) for p in only)) and not any(fnmatch.fnmatch(f.name, p) for p in skip):
-                return f"This search would open {f}, an environment file. {ENV_WHY} {SEARCH_HOW}"
+                return f"This search would open {f}, an environment file or another private file. {ENV_WHY} {SEARCH_HOW}"
     return None
 
 
@@ -616,11 +750,59 @@ def env_refusal(cmd, name, rest, piped_to, cwd):
     return search_refusal(searched(name, rest, cwd), how) if how else None
 
 
+# Saved secrets: a value reaches a command only through the task's secrets.sh, and is never shown to a session. Each
+# rule closes one way of seeing a value: the keyring's own tools and its bus, code that uses the keyring, printing the
+# environment, tracing a command, and a secret's variable anywhere but in a command that sends it on.
+SECRET_WHY = ("Saved secrets are never shown to a session, in any form. Use one only inside the command that needs it: "
+              "source <group folder>/secrets.sh && curl -H \"Authorization: Bearer $NAME\" ... Never echo, print, trace (set -x, -v), "
+              "list the environment, or write a secret to a file, and never read the keyring yourself.")
+KEYRING_TOOLS = {"secret-tool", "seahorse", "keyring", "gnome-keyring", "gnome-keyring-daemon", "kwallet-query", "kwalletcli", "ksecretsservice"}
+BUS_TOOLS = {"gdbus", "dbus-send", "busctl", "qdbus", "dbus-monitor"}
+KEYRING_WORDS = re.compile(r"\b(?:import|from)\s+keyring\b|\bkeyring\.\w+_password\b|-m\s*keyring\b|secretstorage|freedesktop[./]secrets|"
+                           r"/keyrings\b|libsecret|keyring_helper|/proc/[^/\s]+/environ", re.I)
+SENDS = set("curl wget http https xh gh git psql mysql redis-cli mongosh aws gcloud az kubectl docker helm npm pnpm yarn".split())
+INLINE = {"python": "-c", "node": "-e", "perl": "-e", "ruby": "-e", "php": "-r"}  # code given on the command line
+
+
+def secret_names(g):
+    """The secrets this task can load: its own and the ones saved for every task (a value in the keyring, or a gpg file)."""
+    dirs = (Path(g) / "credentials", Path(g).resolve().parent / "shared-secrets")
+    return {p.stem for d in dirs if d.is_dir() for p in d.iterdir() if p.suffix in (".gpg", ".keyring")}
+
+
+def secret_refusal(cmd, name, rest, cwd, g, loaded):
+    """Why a command may not run because it could show a saved secret; None when it cannot. `loaded`: the command line
+    loads the task's secrets (source secrets.sh), so every value is in its environment."""
+    text = " ".join(cmd["w"] + cmd["out"] + cmd["in"])
+    lang = re.sub(r"[\d.]+$", "", name or "")
+    script = next((a for a in rest if not a.startswith("-")), None) if lang in INLINE else None
+    try:
+        code = Path(cwd or "/", script).read_text(errors="ignore")[:200000] if script and Path(cwd or "/", script).is_file() else ""
+    except OSError:
+        code = ""
+    if name in KEYRING_TOOLS or (name in BUS_TOOLS and re.search(r"secret", text, re.I)) or KEYRING_WORDS.search(text) or KEYRING_WORDS.search(code):
+        return SECRET_WHY
+    plain = lambda a: re.fullmatch(r"-.*|[A-Za-z_]\w*=.*", a)  # an option, or a VAR=value setting: no command to run
+    shows = (name in ("printenv", "compgen") or (name == "env" and all(plain(a) for a in rest))
+             or (name in ("declare", "typeset", "export", "readonly") and (not rest or any(re.fullmatch(r"-\w*p\w*", a) for a in rest)))
+             or (name == "set" and (not rest or any(re.fullmatch(r"-\w*x\w*|xtrace", a) for a in rest)))
+             or (re.fullmatch(r"(?:ba|z|da|k)?sh", name or "") and any(re.fullmatch(r"-\w*x\w*", a) for a in rest)))
+    if shows or "${!" in text or (loaded and (name == "eval" or (lang in INLINE and INLINE[lang] in rest))):
+        return SECRET_WHY
+    if cmd["nested"] and not shutil.which(name or ""):  # quoted words ("Authorization: Bearer $T"), not a program that runs
+        return None
+    used = [v for v in secret_names(g) if re.search(rf"\$\{{?{re.escape(v)}\b", text)]
+    # test, [ and [[ only check that a value is set; a command that sends it on may not print what it sends (-v, --trace)
+    if used and (name not in SENDS | {"test", "[", "[["} or any(a in ("-v", "--verbose") or a.startswith("--trace") for a in rest)):
+        return SECRET_WHY
+    return None
+
+
 # What a session never writes, judged by where a path leads, whatever folder the command is in and however the path
 # is spelled: the user's answers, the user's settings, and ai_sloth's own files (which a session does not run either:
 # the window's helpers answer cards and change settings in the user's name).
 SKILL = Path(__file__).resolve().parents[1]
-ANSWERS = re.compile(r"(?:^|/)(?:card-answers\.jsonl|card-used\.jsonl|plan-approvals\.jsonl|cards/c\d+\.v\d+\.json)$")
+ANSWERS = re.compile(r"(?:^|/)(?:card-answers\.jsonl|card-used\.jsonl|plan-approvals\.jsonl|permission-answers\.jsonl|cards/c\d+\.v\d+\.json|permissions/[^/]+\.json)$")
 ANSWERS_WHY = "The card files record the user's own answers; a session never writes them."
 ENGINE_WHY = ("ai_sloth's own files and helpers are not run or changed from a session: they speak for the user (an answer to a card, a setting, "
               "a line typed as the user). Use the commands your prompt names, run as they are written there: group.sh note, plan, card, cards, do, pad, "
@@ -642,7 +824,7 @@ def engine():
 def kept(path, g):
     """Why a session may not write this path; None when it may."""
     p, inside = Path(path).resolve(), lambda folder: folder.resolve() in (p, *p.parents)
-    if ANSWERS.search(str(path)) or inside(g / "cards") or p in {(g / n).resolve() for n in PROTECTED}:
+    if ANSWERS.search(str(path)) or inside(g / "cards") or inside(g / "permissions") or p in {(g / n).resolve() for n in PROTECTED}:
         return ANSWERS_WHY
     if p in (SET.CONFIG.resolve(), (g / f"{SET.task_id(g.name)}.json").resolve()) or any(inside(d) for d in (SET.presets_dir(), SET.SETTINGS_DIR, SET.OLD_DIR)):
         return ("The settings file and the task's own record hold the user's choices, this task's permissions among them; a session never writes them. "
@@ -659,8 +841,8 @@ def kept_refusal(cmd, name, rest, cwd, g):
     raw = cmd["w"][len(cmd["w"]) - len(rest) - 1] if name else ""
     run = (shutil.which(raw) if "/" not in raw else str((stands_for(raw, cwd) or [""])[0])) or ""
     if run and kept(run, g) == ENGINE_WHY:  # one of ai_sloth's own commands: a session runs those that are its own to run
-        if name == "group.sh":  # the talk app types as the user, and "you" on the notepad is the user
-            return ENGINE_WHY if rest[:1] == ["talk"] else (
+        if name == "group.sh":  # the talk app types as the user, "you" on the notepad is the user, and only the user adds a member or a terminal
+            return ENGINE_WHY if rest[:1] in (["talk"], ["member"], ["terminal"]) else (
                 "Only the window writes on the notepad as the user. Write under your own name: group.sh pad <issue> <your role> \"<title>\" \"<text>\"."
             ) if rest[:1] == ["pad"] and rest[2:3] == ["you"] else None
         if name == "ai_sloth":
@@ -668,6 +850,9 @@ def kept_refusal(cmd, name, rest, cwd, g):
                 "ai_sloth commands that start, stop, delete or set something are the user's own; a session only reads with it "
                 "(ls, status, logs, secrets, preset list). Tell the user in a note.")
         return ENGINE_WHY
+    if name in ("source", ".") and len(rest) == 1 and all(Path(p).resolve().name == "secrets.sh" and Path(p).resolve().parent in engine()
+                                                        for p in stands_for(rest[0], cwd) or [rest[0]]):
+        return None  # loading the task's saved secrets, as every prompt says: the one ai_sloth helper a session runs itself
     if name in READS or (name == "find" and not any(a in FIND_ACTS for a in rest)) or (name == "sed" and not any(re.match(r"-[A-Za-z]*i|--in-place", a) for a in rest)):
         return None
     if cwd and kept(cwd, g) == ENGINE_WHY:  # inside ai_sloth's own folders a helper can be run with no path in the command
@@ -675,7 +860,7 @@ def kept_refusal(cmd, name, rest, cwd, g):
     for word in cmd["w"]:
         for part in {word, word.split("=", 1)[-1], *re.findall(r"~?/[\w./-]+", word)}:  # the word, an option's value, a path inside a line of code
             found = stands_for(part, cwd)
-            if found is None and (ANSWERS.search(part) or part.rsplit("/", 1)[-1] in ("bridge.py", "cards.py")):  # a path through a variable: by its name
+            if found is None and (ANSWERS.search(part) or part.rsplit("/", 1)[-1] in ("bridge.py", "cards.py", "secrets.sh", "keyring_helper.py")):  # a path through a variable: by its name (secrets.sh: every session sources it)
                 return ANSWERS_WHY if ANSWERS.search(part) else ENGINE_WHY
             for p in found or []:
                 if kept(p, g):
@@ -685,16 +870,46 @@ def kept_refusal(cmd, name, rest, cwd, g):
     return None
 
 
-def shell_refusal(c, how, cwd, g):
+READONLY_WHY = ("You are a read-only member of this team: you read, search and run read-only commands and tests, and you write only in the "
+                "task's group folder (notes, reports, the notepad). Changing code or any other file is the builder's work: say what should "
+                "change in your reply to the coordinator.")
+WRITERS = {"cp", "mv", "rm", "rmdir", "touch", "tee", "truncate", "patch", "dd", "install", "ln", "mkdir", "chmod", "chown", "unlink", "shred"}
+
+
+def readonly_refusal(cmd, name, rest, cwd, g):
+    """A read-only member: why this command would write outside the group folder; None when it would not.
+    shortcut: a program that writes files of its own accord (a script, a build) is not judged; the file tools and the
+    commands that write the files they name are, which is where a code edit by hand happens."""
+    def outside(word):
+        found = stands_for(word, cwd)
+        return found is None or any(g.resolve() not in (p.resolve(), *p.resolve().parents) for p in found)
+    if any(outside(t) for t in cmd["out"] if t != "/dev/null" and not re.fullmatch(r"\d+|-", t)):
+        return READONLY_WHY
+    args = [a for a in rest if not a.startswith("-")]
+    if name in WRITERS and any(outside(a) for a in (args[-1:] if name in ("cp", "install", "ln") else args)):
+        return READONLY_WHY
+    if name in ("sed", "perl") and any(re.match(r"-[A-Za-z]*i|--in-place", a) for a in rest) and any(outside(a) for a in args[1:]):
+        return READONLY_WHY
+    if name == "git" and git_sub(rest)[0] in GIT_LOCAL | {"checkout", "switch", "reset"}:
+        return READONLY_WHY
+    return None
+
+
+def shell_refusal(c, how, cwd, g, kind=None):
     """Why this shell command may not run; None when it may. cwd is the folder the command starts in."""
     every = commands(c)
+    loaded = any(program(x["w"])[0] in ("source", ".") and "secrets.sh" in " ".join(x["w"]) for x in every)
     for n, cmd in enumerate(every):
         name, rest = program(cmd["w"])
         if name in ("cd", "pushd"):  # the folder the next commands run in; one that cannot be worked out is unknown from here on
+            if rest and (rest[0].rstrip("/").rsplit("/", 1)[-1].lower() == "credentials" or env_reached(cmd, cwd)):  # into a credentials folder: its files would be named bare there
+                return ENV_WHY
             to = stands_for(rest[0], cwd) if rest else [Path.home()]
             cwd = str(to[0]) if to and len(to) == 1 else None
             continue
-        why = env_refusal(cmd, name, rest, program(every[n + 1]["w"])[0] if cmd["pipe"] and n + 1 < len(every) else "", cwd) or kept_refusal(cmd, name, rest, cwd, g)
+        why = secret_refusal(cmd, name, rest, cwd, g, loaded) \
+            or env_refusal(cmd, name, rest, program(every[n + 1]["w"])[0] if cmd["pipe"] and n + 1 < len(every) else "", cwd) or kept_refusal(cmd, name, rest, cwd, g) \
+            or (readonly_refusal(cmd, name, rest, cwd, g) if kind == "readonly" else None)
         if why:
             return why
         first = len(cmd["w"]) - len(rest) - 1  # where the command's own name stands
@@ -717,15 +932,17 @@ def shell_refusal(c, how, cwd, g):
                         + ("; to unstage a file use `git restore --staged <file>`." if act == "reset" else ".") + quoted)
             if tool == "gh" and gh_acts(after) and (sure or next((a for a in after if not a.startswith("-")), "") in GH_GROUPS):
                 return ("Only GitHub commands that read run from this session: view, list, status, diff, checks, watch, search, and `gh api` with GET and no body. "
-                        "Opening or merging a pull request, a comment, a review, or any other change to GitHub has no approval card yet, so it cannot be done from here. "
-                        f"Tell the user in a note; they do it themselves.{quoted}")
+                        "Opening a pull request, or changing its title and description, runs only for a card the user approved "
+                        f"(kind pull-request or pull-request-edit): {how} Merging, closing, a comment, a review or any other change to GitHub has no "
+                        f"approval card, so it cannot be done from here: tell the user in a note; they do it themselves.{quoted}")
     if re.search(r"\b(curl|wget)\b", c) and re.search(r"slack\.com|api\.linear\.app|api\.github\.com", c):
         return f"Posting goes through the Linear and Slack tools, for a card the user approved, never through the shell. {how}"
     return None
 
 
-def refuse(g, issue, group_sh, tool, ti, cwd, call=None):
-    """Why this tool call may not run; None when it may. cwd is the folder the session is in, call the id of this very call."""
+def refuse(g, issue, group_sh, tool, ti, cwd, call=None, kind=None):
+    """Why this tool call may not run; None when it may. cwd is the folder the session is in, call the id of this very call,
+    kind the session's role card (readonly: a member that writes only in the group folder)."""
     how = f"Ask with an approval card: {group_sh} card {issue} <spec.json>, wait for the user's Approve, then {group_sh} do {issue} c<n>."
     if tool in ("Read", "Grep", "Edit", "Write", "MultiEdit", "NotebookEdit"):
         named = [str(ti.get(k) or "") for k in ("file_path", "notebook_path", "path")]
@@ -742,8 +959,11 @@ def refuse(g, issue, group_sh, tool, ti, cwd, call=None):
         c = str(ti.get("command", ""))
         if re.fullmatch(rf"\s*{re.escape(group_sh)} do {re.escape(issue)} c\d+\s*", c):
             return None
-        return shell_refusal(c, how, cwd, g)
+        return shell_refusal(c, how, cwd, g, kind)
     if tool in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
+        p = Path(cwd, str(ti.get("file_path") or ti.get("notebook_path") or "")).resolve()
+        if kind == "readonly" and g.resolve() not in (p, *p.parents):
+            return READONLY_WHY
         return kept(Path(cwd, str(ti.get("file_path") or ti.get("notebook_path") or "")), g)
     if tool.endswith("__ask_agent_smith"):
         order = orders(ti.get("message", ""))
@@ -808,7 +1028,7 @@ def main(argv):
         try:
             payload = json.load(sys.stdin)
             why = refuse(g, argv[3], argv[4], str(payload.get("tool_name", "")), payload.get("tool_input") or {}, str(payload.get("cwd") or os.getcwd()),
-                         payload.get("tool_use_id"))
+                         payload.get("tool_use_id"), argv[5] if len(argv) > 5 else None)
         except Exception as e:  # noqa: BLE001  a hook that fails lets the call run: a call the guard cannot judge is refused instead
             why = (f"The guard could not judge this call ({type(e).__name__}: {e}), so it does not run. Write it more simply (one plain command); "
                    "if it keeps happening, tell the user in a note.")
@@ -817,6 +1037,18 @@ def main(argv):
         return 0
     if cmd == "release":
         release(g, json.load(sys.stdin).get("tool_use_id"))
+        return 0
+    if cmd == "permissions":
+        print(json.dumps(permission_cards(g), ensure_ascii=False))
+        return 0
+    if cmd == "permission":
+        try:
+            payload = json.load(sys.stdin)
+            choice = permission_ask(g, argv[3], payload if isinstance(payload, dict) else {}, float(os.environ.get("CLAUDE_GROUP_PERMISSION_WAIT") or PERMISSION_WAIT))
+        except Exception:  # noqa: BLE001  the window cannot be asked: say nothing, the terminal's own prompt decides
+            choice = None
+        if choice:
+            print(json.dumps(permission_output(choice)))
         return 0
     print(__doc__, file=sys.stderr)
     return 2

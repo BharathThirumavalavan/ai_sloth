@@ -14,11 +14,10 @@ const RENDERER = path.join(__dirname, 'renderer');
 const FONTS = path.join(__dirname, 'node_modules/@fontsource/jetbrains-mono/files');
 const VENV = path.join(HOME, '.local/share/claude-group/venv/bin/python');
 const PYTHON = process.env.CLAUDE_GROUP_PYTHON || (fs.existsSync(VENV) ? VENV : 'python3');
-const COMMANDS = new Set(['state', 'team', 'peek', 'diff', 'send', 'answer', 'card_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'files_list', 'files_read', 'doc_read', 'settings_get', 'settings_check', 'settings_card', 'settings_do']);
+const COMMANDS = new Set(['state', 'team', 'peek', 'diff', 'send', 'answer', 'card_answer', 'permission_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'files_list', 'files_read', 'files_write', 'files_new', 'doc_read', 'settings_get', 'settings_check', 'settings_card', 'settings_do']);
 const ICON = path.join(__dirname, 'icon.png');
 // Kinds of file that open in a viewer. Anything else a note links to is shown in its folder, never run.
 const OPENABLE = /\.(md|txt|log|json|jsonl|csv|diff|patch|html?|pdf|png|jpe?g|gif|webp|bmp|mp4|m4v|mov|webm|mkv|avi|ogv)$/i;
-const TITLE_BAR = 34;  // px; app.css --title-h is the same
 const VAULT_KEY = 'claude-vault';  // the gpg key the token vault (token-vault) already uses on this machine
 const SECRET_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const KINDS = { image: /\.(png|jpe?g|gif|webp|bmp|svg|avif|heic)$/i, video: /\.(mp4|m4v|mov|webm|mkv|avi|ogv)$/i };
@@ -39,6 +38,13 @@ const rolesIn = (folder) => {
   } catch { /* an older task, or none yet */ }
   return ['coordinator', 'builder', 'tester'];
 };
+// The user's plain shells in the task (group.json "terminals", group.sh terminal): their pages open like a session's.
+const terminalsIn = (folder) => {
+  try {
+    const t = JSON.parse(fs.readFileSync(path.join(folder, 'group.json'), 'utf8')).terminals;
+    return Array.isArray(t) ? t.filter((x) => typeof x === 'string' && /^[a-z][a-z0-9]{0,10}$/.test(x)) : [];
+  } catch { return []; }
+};
 const groupOf = (argv) => {
   const a = argv.find((x) => x.startsWith('--group='));
   return a ? path.resolve(a.slice(8)) : null;
@@ -51,7 +57,9 @@ class Bridge {
   }
 
   start() {
-    this.proc = spawn(PYTHON, [path.join(__dirname, 'bridge.py'), this.issue, this.folder], { stdio: ['pipe', 'pipe', 'pipe'] });
+    // a file the user saves in the window keeps one backup in the app's own folder, never in the task's
+    this.proc = spawn(PYTHON, [path.join(__dirname, 'bridge.py'), this.issue, this.folder],
+      { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, AI_SLOTH_BACKUPS: path.join(app.getPath('userData'), 'backups') } });
     this.proc.on('error', (e) => this.fail(`the bridge could not start: ${e.message}`));
     this.proc.stdin.on('error', () => {});  // a write racing the bridge's exit: its 'exit' below already answers every caller
     this.proc.stderr.on('data', (d) => { this.lastError = String(d).trim().split('\n').pop(); });
@@ -126,9 +134,14 @@ function setShown(folder, on) {
 function watch(ctx) {  // a file of the group changed: the window re-reads now instead of on its next timer
   let timer;
   const wc = ctx.win.webContents;
-  try {
-    ctx.watcher = fs.watch(ctx.folder, () => { clearTimeout(timer); timer = setTimeout(() => !wc.isDestroyed() && wc.send('changed'), 60); });
-  } catch { /* the timers still pick changes up */ }
+  const changed = () => { clearTimeout(timer); timer = setTimeout(() => !wc.isDestroyed() && wc.send('changed'), 60); };
+  // fs.watch is not recursive on Linux: permission cards land in their own folder, watched too, so one shows at once
+  const perms = path.join(ctx.folder, 'permissions');
+  const watchers = [];
+  for (const dir of [ctx.folder, perms]) {
+    try { if (dir === perms) fs.mkdirSync(dir, { recursive: true }); watchers.push(fs.watch(dir, changed)); } catch { /* the timers still pick changes up */ }
+  }
+  ctx.watcher = { close: () => watchers.forEach((w) => w.close()) };
 }
 
 // The same window on another task: its bridge and its file watcher are replaced, and the page is loaded again.
@@ -168,7 +181,7 @@ function openGroup(folder) {
     ...b, ...(windows.size && b.x !== undefined ? { x: b.x + 28 * windows.size, y: b.y + 28 * windows.size } : {}),
     minWidth: 640, minHeight: 420, backgroundColor: '#1a1b1e', show: false, autoHideMenuBar: true, icon: ICON,
     // the page draws the top bar itself (icon, app, task); the desktop's own window buttons sit on its right end
-    titleBarStyle: 'hidden', titleBarOverlay: { color: '#17181b', symbolColor: '#b8bbc0', height: TITLE_BAR },
+    titleBarStyle: 'hidden',  // the page draws its own minimise, maximise and close (index.html #win-ctl)
     title: `${APP_NAME} · ${issue.replace(/^(sloth|ai-plier)-/, '')}`,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false,
       backgroundThrottling: false, spellcheck: false, offscreen: !!process.env.AI_SLOTH_HIDDEN },  // a hidden test window still paints, so its pictures are true
@@ -232,11 +245,74 @@ function gpg(args, input) {
 
 // A secret is kept for one task (in the task's own folder) or for every task (in one folder beside the tasks).
 const secretDir = (ctx, shared) => (shared ? path.join(path.dirname(ctx.folder), 'shared-secrets') : path.join(ctx.folder, 'credentials'));
+
+// The desktop keyring (the Secret Service, unlocked by the desktop login) through keyring_helper.py. A value goes in on
+// standard input and comes back on standard output, to this process only: never an argument, a log or the page. A
+// task's own secret is the account "<task folder>/<NAME>", one for every task "shared/<NAME>", its preview "<account>#hint".
+// Beside each one a <NAME>.keyring file holds only when it was saved, so the secret can be listed without the keyring.
+const PY = process.env.AI_SLOTH_PY || [path.join(__dirname, '..', '.venv/bin/python'), path.join(HOME, '.local/share/claude-group/venv/bin/python')].find((p) => fs.existsSync(p)) || 'python3';
+function keyring(args, input) {
+  return new Promise((resolve) => {
+    const p = spawn(PY, [path.join(__dirname, 'keyring_helper.py'), ...args], { stdio: ['pipe', 'pipe', 'ignore'] }), out = [];
+    const stop = setTimeout(() => p.kill(), 20000);  // a keyring that never answers is no keyring
+    p.stdout.on('data', (d) => out.push(d));
+    p.on('error', () => { clearTimeout(stop); resolve({ ok: false, out: '' }); });
+    p.on('exit', (code) => { clearTimeout(stop); resolve({ ok: code === 0, out: Buffer.concat(out).toString() }); });
+    p.stdin.on('error', () => {});
+    p.stdin.end(input || '');
+  });
+}
+let keyringUp = null;  // asked once a run: with no desktop keyring, secrets are kept in gpg files as before
+const hasKeyring = () => (keyringUp ??= keyring(['available']).then((r) => r.ok));
+const account = (ctx, shared, name) => `${shared ? 'shared' : path.basename(ctx.folder)}/${name}`;
+const HINT_FROM = 12;  // a preview only for a value this long: 4 characters of a short one give too much away
+
+// A value into the keyring, read back before it counts, with its preview. True once it is stored.
+async function toKeyring(ctx, shared, name, value, saved = new Date().toISOString()) {
+  const acct = account(ctx, shared, name);
+  if (!(await keyring(['set', acct], value)).ok || (await keyring(['get', acct])).out !== value) return false;
+  if (value.length >= HINT_FROM) await keyring(['set', `${acct}#hint`], value.slice(0, 4));
+  else await keyring(['delete', `${acct}#hint`]);
+  await fs.promises.writeFile(path.join(secretDir(ctx, shared), `${name}.keyring`), JSON.stringify({ saved }), { mode: 0o600 });
+  return true;
+}
+
+// The value gpg decrypts, only to move it into the keyring once: held in this process, never written, logged or sent.
+function decrypt(file) {
+  return new Promise((resolve) => {
+    const p = spawn('gpg', ['--quiet', '--batch', '--decrypt', file], { stdio: ['ignore', 'pipe', 'ignore'] }), out = [];
+    const stop = setTimeout(() => p.kill(), 20000);
+    p.stdout.on('data', (d) => out.push(d));
+    p.on('error', () => { clearTimeout(stop); resolve(null); });
+    p.on('exit', (code) => { clearTimeout(stop); resolve(code === 0 ? Buffer.concat(out).toString() : null); });
+  });
+}
+
+const moveTried = new Set();  // a gpg secret is moved into the keyring the first time it is listed in a run, tried once
 async function secretsOf(ctx) {
+  const up = await hasKeyring();
   const list = async (shared) => {
-    const dir = secretDir(ctx, shared);
-    const names = (await fs.promises.readdir(dir).catch(() => [])).filter((f) => f.endsWith('.gpg') && SECRET_NAME.test(f.slice(0, -4)));
-    return Promise.all(names.sort().map(async (f) => ({ name: f.slice(0, -4), saved: (await fs.promises.stat(path.join(dir, f))).mtime.toISOString(), shared })));
+    const dir = secretDir(ctx, shared), files = await fs.promises.readdir(dir).catch(() => []);
+    const names = [...new Set(files.filter((f) => /\.(gpg|keyring)$/.test(f)).map((f) => f.replace(/\.(gpg|keyring)$/, '')))].filter((n) => SECRET_NAME.test(n)).sort();
+    return Promise.all(names.map(async (name) => {
+      const old = path.join(dir, `${name}.gpg`), mark = path.join(dir, `${name}.keyring`);
+      let stuck = false;
+      if (up && files.includes(`${name}.gpg`) && !files.includes(`${name}.keyring`)) {
+        if (!moveTried.has(old)) {
+          moveTried.add(old);
+          const value = await decrypt(old), saved = (await fs.promises.stat(old)).mtime.toISOString();
+          // shortcut: the gpg file stays after the copy (read back) into the keyring, because the installed app's
+          // sessions still load secrets from gpg files only. Remove it here once every installed copy reads the keyring.
+          if (value) await toKeyring(ctx, shared, name, value, saved);
+        }
+        stuck = !fs.existsSync(mark);
+      }
+      const inKeyring = fs.existsSync(mark);
+      let saved = null;
+      try { saved = inKeyring ? JSON.parse(await fs.promises.readFile(mark, 'utf8')).saved : (await fs.promises.stat(old)).mtime.toISOString(); } catch { /* listed without a date */ }
+      const hint = inKeyring && up ? (await keyring(['get', `${account(ctx, shared, name)}#hint`])).out.slice(0, 4) : '';
+      return { name, saved, shared, hint, stuck };
+    }));
   };
   return [...await list(false), ...await list(true)];
 }
@@ -358,8 +434,9 @@ function handlers() {
     } catch { return null; }
   });
   handle('copy', (e, text) => clipboard.writeText(String(text)));
-  // Secrets of the task: saved encrypted in the group folder, listed by name only. A value goes one way: from the
-  // user's hidden input into gpg. It is never read back here; sessions decrypt it themselves (secrets.sh).
+  // Secrets of the task: in the desktop keyring (gpg files where there is none), listed by name, date and a 4-character
+  // preview. A value goes one way: from the user's hidden input into the keyring. Sessions load them with secrets.sh;
+  // the page never gets a value.
   handle('secrets:list', (e) => secretsOf(ctxOf(e)));
   handle('secrets:save', async (e, name, value, shared) => {
     const ctx = ctxOf(e), dir = secretDir(ctx, !!shared);
@@ -368,21 +445,28 @@ function handlers() {
     if (!SECRET_NAME.test(name)) return { error: 'Use letters, digits and _ only, starting with a letter.' };
     if (!value) return { error: 'Nothing to save: the value is empty.' };
     await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 });
+    const file = path.join(dir, `${name}.gpg`), keyed = await hasKeyring();
+    if (keyed && !(await toKeyring(ctx, !!shared, name, value))) return { error: 'The desktop keyring did not keep it, so nothing was saved. Is the keyring unlocked?' };
+    // shortcut: a gpg copy is written beside the keyring's too, because the installed app's sessions still load secrets
+    // from gpg files only. Write it only without a keyring once every installed copy reads the keyring.
     if (!(await gpg(['--list-keys', VAULT_KEY])).ok) {  // first secret on this machine: gpg asks for a passphrase in its own window
       const made = await gpg(['--quick-gen-key', VAULT_KEY, 'default', 'default', 'never']);
       if (!made.ok) return { error: `Could not make the encryption key: ${made.err}` };
     }
-    const file = path.join(dir, `${name}.gpg`), tmp = `${file}.${process.pid}.tmp`;
+    const tmp = `${file}.${process.pid}.tmp`;
     const done = await gpg(['--batch', '--yes', '--trust-model', 'always', '-e', '-r', VAULT_KEY, '-o', tmp], value);
     if (!done.ok) { await fs.promises.rm(tmp, { force: true }); return { error: `Could not encrypt it: ${done.err}` }; }
     await fs.promises.chmod(tmp, 0o600);
     await fs.promises.rename(tmp, file);
+    if (!keyed) await fs.promises.rm(path.join(dir, `${name}.keyring`), { force: true });  // the gpg copy is the only one now
     await fs.promises.symlink(path.join(__dirname, 'secrets.sh'), path.join(ctx.folder, 'secrets.sh')).catch(() => {});  // there already
     return { ok: true, use: `source ${path.join(ctx.folder, 'secrets.sh')}` };
   });
   handle('secrets:remove', async (e, name, shared) => {
     if (!SECRET_NAME.test(String(name))) return { error: 'No such secret.' };
-    await fs.promises.rm(path.join(secretDir(ctxOf(e), !!shared), `${name}.gpg`), { force: true });
+    const ctx = ctxOf(e), dir = secretDir(ctx, !!shared), acct = account(ctx, !!shared, name);
+    if (await hasKeyring()) { await keyring(['delete', acct]); await keyring(['delete', `${acct}#hint`]); }
+    for (const f of [`${name}.gpg`, `${name}.keyring`]) await fs.promises.rm(path.join(dir, f), { force: true });
     return { ok: true };
   });
   // The user restarts one session from its page, on the model it has or on another. This runs the engine's own
@@ -390,7 +474,7 @@ function handlers() {
   // The user stops one session from its page (the page asked first). Its history stays; a restart brings it back.
   handle('session:stop', (e, role) => {
     const ctx = ctxOf(e);
-    if (!ctx || !['coordinator', 'builder', 'tester'].includes(role)) return { ok: false, status: 'Not stopped: this window does not know that session.' };
+    if (!ctx || !rolesIn(ctx.folder).includes(role)) return { ok: false, status: 'Not stopped: this window does not know that session.' };
     const hc = process.env.HC || path.join(HOME, '.local/bin/herdr-core');
     return new Promise((resolve) => execFile(hc, ['kill', `${ctx.issue}-${role}`], { timeout: 20000 }, (err) => resolve(err
       ? { ok: false, status: `Not stopped: the ${role}'s session could not be reached.` }
@@ -409,10 +493,14 @@ function handlers() {
   });
   // ---- the tasks of this app: list, switch, start, stop, resume, remove. Start, stop and resume run the ai_sloth
   // command itself (without a window of its own); every one of them is the user's own click in this window.
-  const run = (file, args, env = {}) => new Promise((resolve) => execFile(file, args, { env: { ...process.env, ...env }, timeout: 180000 },
-    (err, out, errOut) => resolve({ ok: !err, said: String(errOut || err?.message || out || '').trim().split('\n').pop() })));
+  const run = (file, args, env = {}, input = null) => new Promise((resolve) => {
+    const p = execFile(file, args, { env: { ...process.env, ...env }, timeout: 180000 },
+      (err, out, errOut) => resolve({ ok: !err, said: String(errOut || err?.message || out || '').trim().split('\n').pop(), out: String(out || '').trim().split('\n').pop() }));
+    if (input != null) { p.stdin.on('error', () => {}); p.stdin.end(input); }
+  });
   const rootOf = (ctx) => path.dirname(ctx.folder);
-  const cli = (ctx, ...args) => run(process.env.AI_SLOTH_CLI || path.join(__dirname, 'ai_sloth'), args, { AI_SLOTH_NO_WINDOW: '1', SHARED_SPACE_ROOT: rootOf(ctx) });
+  const cli = (ctx, args, input) => run(process.env.AI_SLOTH_CLI || process.env.AI_SLOTH_BIN || path.join(__dirname, 'ai_sloth'), args,
+    { AI_SLOTH_NO_WINDOW: '1', SHARED_SPACE_ROOT: rootOf(ctx) }, input);
   const groupOf = (f) => { try { return JSON.parse(fs.readFileSync(path.join(f, 'group.json'), 'utf8')); } catch { return null; } };
   const taskFolder = (ctx, issue) => {  // only an ai_sloth task kept right beside the open one
     const name = path.basename(String(issue || '')), folder = path.join(rootOf(ctx), name);
@@ -446,7 +534,7 @@ function handlers() {
     try { real = fs.statSync(folder).isDirectory() && path.isAbsolute(folder) && fs.realpathSync(folder); } catch { real = null; }
     if (!real) return { ok: false, status: 'Not started: choose a folder that exists.' };
     if (id && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$/.test(id)) return { ok: false, status: 'Not started: an id is 1 to 60 letters, digits, dots, dashes or underscores.' };
-    const r = await cli(ctx, 'start', ...(id ? [id] : []), folder, ...(preset ? ['--preset', String(preset)] : []));
+    const r = await cli(ctx, ['start', ...(id ? [id] : []), folder, ...(preset ? ['--preset', String(preset)] : [])]);
     if (!r.ok) return { ok: false, status: `Not started: ${r.said}` };
     const made = fs.readdirSync(rootOf(ctx)).map((n) => taskFolder(ctx, n)).filter(Boolean)  // the newest task that works in that folder
       .filter((f) => [folder, real].includes(groupOf(f)?.cwd?.coordinator))
@@ -457,7 +545,7 @@ function handlers() {
     handle(`tasks:${what}`, async (e, issue) => {
       const ctx = ctxOf(e), f = taskFolder(ctx, issue);
       if (!f) return { ok: false, status: 'There is no such task.' };
-      const r = await cli(ctx, what, path.basename(f));
+      const r = await cli(ctx, [what, path.basename(f)]);
       return r.ok ? { ok: true, status: `${named(f)}: ${done}` } : { ok: false, status: `${named(f)}: not done. ${r.said}` };
     });
   }
@@ -465,7 +553,7 @@ function handlers() {
     const ctx = ctxOf(e), f = taskFolder(ctx, issue);
     if (!f) return { ok: false, status: 'There is no such task.' };
     if (byFolder(f)) return { ok: false, status: `${named(f)} is open in a window. Switch to another task first.` };
-    await cli(ctx, 'stop', path.basename(f));
+    await cli(ctx, ['stop', path.basename(f)]);
     const hc = process.env.HC || path.join(HOME, '.local/bin/herdr-core');
     for (const role of [...rolesIn(f), 'conversation']) await run(hc, ['rm', `${path.basename(f)}-${role}`]);
     const cwd = groupOf(f)?.cwd?.coordinator || 'it worked in';
@@ -473,13 +561,37 @@ function handlers() {
     setShown(f, false);
     return { ok: true, status: `Removed ${named(f)}. The folder ${cwd} is as it was.` };
   });
+  // ---- the Team's +: a member added to this running task, or a plain shell. Both run the ai_sloth command; the role
+  // text goes on its stdin, never on its command line. The command's own refusal is said back, without its prefix.
+  const refusal = (said) => said.replace(/^((error|member|terminal|ai_sloth\w*): )+/, '');
+  handle('team:add', async (e, name, base, model, text) => {
+    const ctx = ctxOf(e);
+    if (!/^[a-z][a-z0-9]{0,10}$/.test(String(name))) return { ok: false, status: 'A name is 1 to 11 small letters and digits, starting with a letter.' };
+    if (!['readonly', 'tester', 'builder'].includes(base) || !['opus', 'sonnet', 'haiku'].includes(model) || typeof text !== 'string') return { ok: false, status: 'Not added: this window does not know that card or model.' };
+    const r = await cli(ctx, ['member', ctx.issue, 'add', name, base, model], text);
+    return r.ok ? { ok: true, status: r.out } : { ok: false, status: refusal(r.said) };
+  });
+  handle('team:terminal', async (e, name) => {  // no name: a new one (terminal, terminal2…); a name: that closed one again
+    const ctx = ctxOf(e);
+    if (name != null && !terminalsIn(ctx.folder).includes(name)) return { ok: false, status: 'This task has no such terminal.' };
+    const r = await cli(ctx, ['terminal', ctx.issue, ...(name ? [name] : [])]);
+    const opened = r.out.startsWith(`opened ${ctx.issue}-`) ? r.out.slice(`opened ${ctx.issue}-`.length) : name;  // "… is already open" names none
+    return r.ok ? { ok: true, name: terminalsIn(ctx.folder).includes(opened) ? opened : null } : { ok: false, status: refusal(r.said) };
+  });
+  // The bin on a member's or a terminal's row (asked first in the window): only what the user added goes; the command refuses the rest.
+  handle('team:remove', async (e, name) => {
+    const ctx = ctxOf(e), shell = terminalsIn(ctx.folder).includes(name);
+    if (!shell && !rolesIn(ctx.folder).includes(name)) return { ok: false, status: 'This task has no such member or terminal.' };
+    const r = await cli(ctx, shell ? ['terminal', ctx.issue, 'close', name] : ['member', ctx.issue, 'remove', name]);
+    return r.ok ? { ok: true, status: r.out } : { ok: false, status: refusal(r.said) };
+  });
   // A team member's page is a real terminal on its session: herdr's own "attach" runs on a terminal of its own
   // (term.py) and its bytes pass both ways. One at a time per window; what the user types there goes to the session.
   handle('term:open', (e, role, cols, rows) => {
     const ctx = ctxOf(e), wc = e.sender;
     ctx.term?.kill();
     ctx.term = null;
-    if (!rolesIn(ctx.folder).includes(role)) return { ok: false };
+    if (!rolesIn(ctx.folder).includes(role) && !terminalsIn(ctx.folder).includes(role)) return { ok: false };
     const hc = process.env.HC || path.join(HOME, '.local/bin/herdr-core');
     const p = spawn(PYTHON, [path.join(__dirname, 'term.py'), hc, 'attach', '--history', '2000', `${ctx.issue}-${role}`],
       { stdio: ['pipe', 'pipe', 'ignore', 'pipe'], env: { ...process.env, TERM: 'xterm-256color' } });
@@ -492,6 +604,13 @@ function handlers() {
     return { ok: true };
   });
   ipcMain.on('term:input', (e, data) => ctxOf(e)?.term?.stdin.write(String(data)));
+  ipcMain.on('win', (e, what) => {  // the page's own window buttons
+    const w = BrowserWindow.fromWebContents(e.sender);
+    if (!w) return;
+    if (what === 'min') w.minimize();
+    else if (what === 'max') { if (w.isMaximized()) w.unmaximize(); else w.maximize(); }
+    else if (what === 'close') w.close();
+  });
   ipcMain.on('term:size', (e, cols, rows) => {
     const t = ctxOf(e)?.term;
     if (t && Number.isInteger(cols) && Number.isInteger(rows)) t.stdio[3].write(`${cols} ${rows}\n`);

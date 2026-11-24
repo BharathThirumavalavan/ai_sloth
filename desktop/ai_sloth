@@ -44,6 +44,12 @@ to them. You set up the folder (your worktrees, your repositories); ai_sloth wor
   ai_sloth restart [id] [role]   stop and start one session (by its name: coordinator, builder ...) or all, with history
   ai_sloth logs [id] [role]      print a session's screen and history (default: coordinator)
   ai_sloth attach [id] [role]    put this terminal on a session (ctrl+\ detaches)
+  ai_sloth member <id> add <name> <readonly|tester|builder> <opus|sonnet|haiku> [role-file]
+                                 add a session to the running task, for this task only (no file: the role text
+                                 on stdin, 4000 characters at most). It reports to the coordinator, who is told.
+  ai_sloth member <id> remove <name>   stop a member you added and take it off the task (the coordinator is told)
+  ai_sloth terminal <id> [name]  open a plain shell in the task's folder (terminal, terminal2 ...), or a kept one again
+  ai_sloth terminal <id> close <name>  stop that shell and take it off the task
   ai_sloth secrets [id]          the names of the task's saved secrets, never the values (add them in the window)
   ai_sloth rm [id]               stop the sessions and delete the task's notes, plan and secrets. Your folder and
                                  its repositories are not touched.
@@ -117,6 +123,7 @@ resume() {  # resume <group folder>: coordinator first, the others are started a
   for r in $(jq -r '.roles // ["coordinator"] | .[]' "$1/group.json"); do
     [ "$(state "$issue-$r")" != stopped ] || "$GROUP" restart "$issue" "$r"
   done
+  for r in $(jq -r '.terminals // [] | .[]' "$1/group.json"); do "$GROUP" terminal "$issue" "$r" >/dev/null; done  # the user's plain shells
 }
 
 start() {  # start [id] [folder]
@@ -247,6 +254,9 @@ Now:
 $(python3 "$SETTINGS" list | sed 's/^/  /')
 SETTINGS_HELP
     ;;
+  member) [ $# -ge 3 ] || die "member needs the task: $ME member <id> add <name> <readonly|tester|builder> <opus|sonnet|haiku> [role-file]"
+    g="$(task "$2")"; shift 2; "$GROUP" member "$(basename "$g")" "$@" ;;
+  terminal) g="$(task "${2:-}")"; shift; [ $# -eq 0 ] || shift; "$GROUP" terminal "$(basename "$g")" "$@" ;;
   secrets)
     g="$(task "${2:-}")"
     for f in "$g/credentials"/*.gpg; do [ -e "$f" ] && printf '%-28s saved %s\n' "$(basename "$f" .gpg)" "$(date -r "$f" '+%d %b %Y %H:%M')"; done
@@ -258,7 +268,7 @@ SETTINGS_HELP
     confirm "Delete ${issue#sloth-}? This stops its sessions and deletes its notes, plan, attachments and saved secrets ($g). Your folder $(folder_of "$g") is not touched." \
       || { echo "nothing deleted"; exit 0; }
     "$GROUP" stop "$issue" >/dev/null 2>&1 || true
-    for r in $(roles_of "$g") conversation; do "$HC" rm "$issue-$r" >/dev/null 2>&1 || true; done
+    for r in $(roles_of "$g") conversation $(jq -r '.terminals // [] | .[]' "$g/group.json"); do "$HC" rm "$issue-$r" >/dev/null 2>&1 || true; done
     d="$(folder_of "$g")"
     case "$g" in "$SPACES"/?*) rm -rf -- "$g" ;; *) die "refusing to delete $g: not under $SPACES" ;; esac
     echo "deleted ${issue#sloth-}; your folder $d is as it was" ;;

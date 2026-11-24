@@ -54,7 +54,8 @@
         i--;
         out.push([numbered ? 'ol' : 'ul', {}, ...items]);
       } else {
-        const h = /^(#{1,4})\s+(.*)$/.exec(line.trim());
+        // a heading, or a line that is all bold ("**What happened:**", "**Nothing needed**"): a note's section header
+        const h = /^(#{1,4})\s+(.*)$/.exec(line.trim()) || /^(\*\*)([^*]+)\*\*$/.exec(line.trim());
         out.push(h ? ['h4', {}, ...inline(h[2])] : ['p', {}, ...inline(line.trim())]);
       }
     }

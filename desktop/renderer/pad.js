@@ -3,11 +3,11 @@
 
 function paintPad() {
   const pad = S.st.pad, words = S.st.words || [];
-  foldSum('pad', pad.length ? plural(pad.length, 'note') : '');
-  keyed($('#grp-pad'), [pad.map((e) => [e.id, e.title, e.by, !!e.source]), words.length], () => (pad.length ? [...pad].reverse().map((e) => h('button', { class: 'row pad-row', 'data-pad': e.id, title: e.title },
-    h('span', { class: 'grow', text: e.title }), h('span', { class: 'right', text: e.source ? `pinned · ${e.by}` : e.by })))
-    : []).concat(words.length ? h('button', { class: 'row pad-row', 'data-pad': 'words', title: 'What each of the team\'s own words means in this task' },
-    h('span', { class: 'grow', text: 'Words used in this task' }), h('span', { class: 'right', text: plural(words.length, 'word') })) : []), true);
+  foldSum('pad', pad.length ? plural(pad.length, 'note') : '', true);
+  keyed($('#grp-pad'), [pad.map((e) => [e.id, e.title]), words.length], () => (pad.length ? [...pad].reverse().map((e) => h('button', { class: 'row pad-row', 'data-pad': e.id, title: e.title },
+    h('span', { class: 'grow', text: e.title })))
+    : []).concat(words.length ? h('button', { class: 'row pad-row', 'data-pad': 'words', title: `What each of the team's own words means in this task · ${plural(words.length, 'word')}` },
+    h('span', { class: 'grow', text: 'Words used in this task' })) : []), true);
   paintPadView();
 }
 
@@ -20,10 +20,13 @@ function padShown() {
 }
 
 function paintPadView() {
-  const words = S.st?.words || [], cell = (t) => String(t).replaceAll('|', '/'), e = padShown();
+  const words = S.st?.words || [], cell = (t) => String(t).replaceAll('|', '/'), e = padShown(), writing = !$('#pad-box').hidden;
   S.padId = e ? e.id : null;
-  $('#pad-title').textContent = !e ? 'Notepad' : e.id === 'words' ? 'Words used in this task' : e.title;
-  $('#pad-sub').textContent = !e ? '' : e.id === 'words' ? plural(words.length, 'word')
+  $('#pad-title').textContent = writing ? (S.padEdit ? e?.title || 'Note' : 'New note') : !e ? 'Notepad' : e.id === 'words' ? 'Words used in this task' : e.title;
+  // the delete question takes the details' place, so nothing at the right of the header moves while it asks
+  const asking = !!e && S.padAsk === e.id;
+  $('#pad-sub').classList.toggle('asking', asking);
+  $('#pad-sub').textContent = writing ? 'editing' : !e ? '' : e.id === 'words' ? plural(words.length, 'word') : asking ? 'Delete this note?'
     : `${e.by} · ${hm(e.at)}${e.source ? ' · pinned from the chat' : ''}${e.edited ? ` · changed ${hm(e.edited)}` : ''}`;
   const padFresh = keyed($('#pad-body'), [e, S.padAsk, e?.id === 'words' ? words : null], () => (!e
     ? h('div', { class: 'empty', text: 'Nothing here yet. Add a note with +, or pin one from the chat.' })
@@ -31,11 +34,14 @@ function paintPadView() {
       h('div', { class: 'pad-text md' }, md(`| Word | What it means in this task |\n|---|---|\n${words.map((w) => `| ${cell(w.term)} | ${cell(w.meaning)} |`).join('\n')}`)))
       : h('div', { class: 'pad-entry open', 'data-entry': e.id },
         h('div', { class: 'pad-text md' }, md(e.text), e.files?.length ? thumbs(e.files) : null))));
-  // what can be done with the note sits on its top line, always in view: edit, copy, delete (delete asks first)
-  keyed($('#pad-actions'), [e?.id, S.padAsk], () => (!e || e.id === 'words' ? []
-    : S.padAsk === e.id ? [h('span', { class: 'ask', text: 'Delete this note?' }), h('button', { 'data-remove': e.id, text: 'yes' }), h('button', { 'data-keep': e.id, text: 'no' })]
-      : [iconBtn('edit', { 'data-edit': e.id }, 'Edit this note'), iconBtn('copy', { 'data-copy': e.id }, 'Copy this note'), iconBtn('trash', { 'data-ask': e.id }, 'Delete this note')]));
+  // what can be done with the note sits on its top line, always in view: copy, delete (asks first), then Edit at the
+  // right end, the very place and look of a file's Edit (files.js view); the delete question takes copy and delete's place
+  keyed($('#pad-actions'), [e?.id, S.padAsk, writing], () => (!e || e.id === 'words' || writing ? []
+    : [...(asking ? confirmBtns('Yes, delete this note', { 'data-remove': e.id }, { 'data-keep': e.id })
+      : [iconBtn('copy', { 'data-copy': e.id }, 'Copy this note'), iconBtn('trash', { 'data-ask': e.id }, 'Delete this note')]),
+    h('button', { type: 'button', class: 'fv-act fv-edit-btn', 'data-edit': e.id, title: 'Edit this note' }, Files.icon('edit'), 'Edit')]));
   if (padFresh) S.finds?.pad.run();  // the text on the page changed: find again in what shows now
+  if (S.view === 'pad') paintSuggest();  // the entry's waiting suggestions: their marks, and Share with team in the header
   for (const r of document.querySelectorAll('#grp-pad .pad-row')) r.classList.toggle('current', S.view === 'pad' && r.dataset.pad === S.padId);
 }
 
@@ -68,9 +74,9 @@ async function pinNote(at) {
 function togglePadNew(show, entry = null) {  // entry: change that one instead of writing a new one
   if (show && S.view !== 'pad') go('pad');
   $('#pad-box').hidden = !show;
-  $('#pad-body').hidden = show && !!entry;  // the entry being changed is in the box: not shown twice
+  $('#pad-body').hidden = show;  // writing fills the page, as the Files editor does
   S.padEdit = show && entry ? entry.id : null;
-  $('#pad-save').textContent = S.padEdit ? 'Save the change' : 'Save on the notepad';
+  paintPadView();
   if (!show) return;
   $('#pad-new-title').value = entry ? entry.title : '';
   $('#pad-new-text').value = entry ? entry.text : '';
@@ -84,8 +90,8 @@ function paintPadFiles() {
   $('#pad-files').replaceChildren(...S.padFiles.map((f) => h('div', { class: 'chip' },
     f.kind === 'image' ? h('img', { src: f.url, alt: '' }) : h('span', { class: 'icon', text: '▤' }),
     h('span', {}, h('div', { class: 'chip-name', title: f.name, text: f.name }), h('div', { class: 'chip-kind', text: f.kind })),
-    h('button', { type: 'button', class: 'remove', 'aria-label': `Remove ${f.name}`, text: '×',
-      onclick: () => { S.padFiles = S.padFiles.filter((x) => x !== f); api.removeAttachment(f.path); paintPadFiles(); } }))));
+    h('button', { type: 'button', class: 'remove', 'aria-label': `Remove ${f.name}`, title: `Remove ${f.name}`,
+      onclick: () => { S.padFiles = S.padFiles.filter((x) => x !== f); api.removeAttachment(f.path); paintPadFiles(); } }, Files.icon('close')))));
 }
 
 // Pictures and files pasted or dropped into the notepad page are kept with the note; pasted text goes in as text.
@@ -118,5 +124,8 @@ function wirePad() {
   $('#pad-actions').addEventListener('click', onPadClick);
   $('#pad-box').addEventListener('submit', savePad);
   $('#pad-cancel').addEventListener('click', () => togglePadNew(false));
+  for (const el of [$('#pad-new-title'), $('#pad-new-text')]) {
+    el.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); $('#pad-box').requestSubmit(); } });
+  }
   $('#pad-new-text').addEventListener('paste', (e) => { const files = pastedFiles(e.clipboardData); if (files.length) { e.preventDefault(); padTakeFiles(files); } });
 }

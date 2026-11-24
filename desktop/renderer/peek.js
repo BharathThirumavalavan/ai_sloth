@@ -8,7 +8,7 @@ function termLive(on) {
   S.termLive = on;
   $('#view-peek').classList.toggle('term-live', on);
   $('#peek-term').hidden = !on;
-  if (S.view === 'peek' && !S.smith) $('#composer').hidden = on;  // typing goes into the terminal itself
+  if (S.view === 'peek' && !S.smith) $('#composer').hidden = on || !isSession(S.role);  // typing goes into the terminal itself
   if (on) $('#peek-term').contentWindow.termFocus();
 }
 
@@ -65,9 +65,9 @@ function infoBlocks(role) {
   const m = S.team?.team?.[role];
   const services = (S.team?.links || []).find(([n]) => n === 'SERVICES')?.[1].filter(([l]) => l.startsWith(`${role} `)) || [];
   return [
-    h('div', { class: 'info-block' }, h('span', { class: 'label', text: 'Last task given' }), h('span', { text: m ? (m.asked ? m.asked[1] : 'none yet') : '…' })),
-    h('div', { class: 'info-block' }, h('span', { class: 'label', text: 'Doing now' }), h('span', { text: m ? m.glimpse : '…' })),
-    (m?.helpers.length > 0 || services.length > 0) && h('div', { class: 'info-block' }, m?.helpers.length ? h('span', { class: 'label', text: 'Helper agents' }) : null,
+    h('div', { class: 'info-block' }, h('span', { class: 'section-label', text: 'Last task given' }), h('span', { text: m ? (m.asked ? m.asked[1] : 'none yet') : '…' })),
+    h('div', { class: 'info-block' }, h('span', { class: 'section-label', text: 'Doing now' }), h('span', { text: m ? m.glimpse : '…' })),
+    (m?.helpers.length > 0 || services.length > 0) && h('div', { class: 'info-block' }, m?.helpers.length ? h('span', { class: 'section-label', text: 'Helper agents' }) : null,
       (m?.helpers || []).map((x) => h('div', { class: 'info-line' }, h('span', { class: x.running ? 's-working' : 'plus', text: x.running ? '●' : '✓' }),
         h('span', { text: x.what }), h('span', { class: 'right', text: x.running ? x.ago || '' : 'done' }))),
       services.map(([l, , up]) => h('div', { class: 'info-line' }, h('span', { class: up ? 'plus' : 'label', text: up ? '● up' : '○ down' }), h('span', { text: l.slice(role.length + 1) })))),
@@ -76,44 +76,38 @@ function infoBlocks(role) {
 
 async function onSessionClick(e) {
   const d = e.target.closest('button')?.dataset || {};
-  if (d.copyId) { api.copy(d.copyId); return status('✓ Session id copied.', 'ok'); }
-  if (d.resume) { api.copy(`cd ${S.st.cwd} && claude --resume ${d.resume}`); return status('✓ Copied. Stop the session here first (a session runs in one place at a time).', 'ok'); }
   if (d.restart) S.restartAsk = { role: d.restart, model: d.model || null };
-  else if (d.kill) S.restartAsk = { role: d.kill, stop: true };
   else if (d.restartNo) S.restartAsk = null;
   else if (d.restartYes && S.restartAsk) {
-    const { role, model, stop } = S.restartAsk;
+    const { role, model } = S.restartAsk;
     S.restartAsk = null;
-    status(stop ? `Stopping the ${role}…` : `Restarting the ${role}…`);
-    const r = stop ? await api.stopSession(role) : await api.restartSession(role, model);
-    say(r);
+    status(`Restarting the ${role}…`);
+    say(await api.restartSession(role, model));
     refreshTeam();
   } else return null;
   return paintPeek();
 }
 
 function paintPeek() {
-  const role = S.role, m = S.team?.team?.[role];
+  const role = S.role, m = S.team?.team?.[role], shell = !m && shellOf(role), state = m?.state;
+  // no header while the session runs, and never on a plain terminal: only a stopped session gets a slim bar to restart it
+  $('#view-peek > .view-head').hidden = state !== 'stopped';
   $('#peek-name').textContent = role;
   const st = $('#peek-state');
-  st.className = m ? `s-${m.state}` : '';
-  st.textContent = m ? `${STATES[m.state][0]} ${STATES[m.state][1]}` : '';
+  st.className = state ? `s-${state}` : '';
+  st.textContent = state ? `${STATES[state][0]} ${STATES[state][1]}` : '';
   $('#peek-mode').textContent = '';
-  // on the head line: the session's id (a click copies it), the command that opens it in a terminal, and a restart
-  keyed($('#peek-session'), [role, m?.session, S.restartAsk], () => (!m?.session ? [] : [
-    h('button', { class: 'sid', 'data-copy-id': m.session, title: 'This session\'s id. Click to copy it', text: m.session }),
-    iconBtn('copy', { 'data-resume': m.session }, 'Copy the command that opens this session in a terminal'),
-    S.restartAsk?.role === role
-      ? h('span', { class: 'ask' }, S.restartAsk.stop ? `Stop the ${role}? Its history is kept; restart brings it back.`
-        : `Restart the ${role}${S.restartAsk.model ? ` on ${S.restartAsk.model}` : ''}? It keeps its history; work in progress is interrupted.`,
-      h('button', { class: 'tiny', 'data-restart-yes': '1', text: 'yes' }), h('button', { class: 'tiny', 'data-restart-no': '1', text: 'no' }))
-      : [iconBtn('restart', { 'data-restart': role }, 'Restart this session'), iconBtn('stop', { 'data-kill': role }, 'Stop this session'),
-        h('span', { class: 'label', text: 'restart on' }),
-        ['opus', 'sonnet', 'haiku'].map((x) => h('button', { class: 'tiny', 'data-restart': role, 'data-model': x, text: x }))]]));
-  keyed($('#peek-info'), [role, m], () => infoBlocks(role));
+  keyed($('#peek-session'), [role, state, S.restartAsk], () => (state !== 'stopped' ? [] : S.restartAsk?.role === role
+    ? h('span', { class: 'ask' }, `Restart the ${role}${S.restartAsk.model ? ` on ${S.restartAsk.model}` : ''}? It keeps its history.`,
+      confirmBtns(`Yes, restart the ${role}`, { 'data-restart-yes': '1' }, { 'data-restart-no': '1' }))
+    : [h('button', { class: 'tiny', 'data-restart': role, title: 'Restart this session (asks first)', text: 'Restart' }),
+      h('span', { class: 'label', text: 'on' }),
+      ['opus', 'sonnet', 'haiku'].map((x) => h('button', { class: 'tiny', 'data-restart': role, 'data-model': x, text: x }))]));
+  keyed($('#peek-info'), [role, m, !!shell], () => (shell ? [] : infoBlocks(role)));  // a plain shell: its terminal only
   $('#peek-label').hidden = true;
   const box = $('#peek-screen'), follow = atBottom(box);
-  const fresh = keyed(box, [role, S.peek ? S.peek.lines : null], () => (!S.peek ? h('div', { class: 'label', text: 'Reading its screen…' })
+  const fresh = keyed(box, [role, S.peek ? S.peek.lines : null, shell?.state], () => (shell ? h('div', { class: 'label', text: shell.state === 'running' ? 'Opening the terminal…' : 'This terminal is closed. Click it under Team to open it again.' })
+    : !S.peek ? h('div', { class: 'label', text: 'Reading its screen…' })
     : S.peek.lines.length ? screenLines(S.peek.lines) : h('div', { class: 'label', text: 'Nothing on its screen yet.' })));
   if (fresh && follow) box.scrollTop = box.scrollHeight;
   paintPrompt();
@@ -158,6 +152,7 @@ function showSmith(role) {
 
 function paintSmith() {
   const role = S.role, chat = S.team?.team?.[role]?.smith || [];
+  $('#view-peek > .view-head').hidden = false;
   $('#peek-name').textContent = 'agent-smith';
   $('#peek-state').className = 'tag';
   $('#peek-state').textContent = `asked by the ${role}`;

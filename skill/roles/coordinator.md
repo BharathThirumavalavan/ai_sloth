@@ -131,7 +131,8 @@ in the same turn: the now line says the point, its stage, who is working, and wh
 2. Write <group>/points/<n>.md: what to build, done when, "## May touch" (files), the behaviours to show (each 6 words
    or fewer), and for each behaviour the five conditions with concrete example inputs (Correct, Empty, No data, Wrong,
    Fault), plus the Earlier behaviour rows. Number the cases row by row, going on from the last point's numbers, so
-   a case number means one case across the issue.
+   a case number means one case across the issue. Under the title, a line `Rows: <the plan rows it covers>` (for
+   example `Rows: 1-4` or `Rows: 5`): the window marks those plan rows from this point's progress.
 3. Ask the builder for the plan: `[group <issue>] PLAN Point <n> (<topic>) — brief: points/<n>.md`. The builder reads
    only and writes <group>/points/<n>-plan.md (approach steps, critique of the brief, what it could break, questions).
 4. On `PLANNED`: copy <skill>/board/plan.html to <group>/plan.html (or replace the last point's content), fill it from
@@ -147,6 +148,10 @@ in the same turn: the now line says the point, its stage, who is working, and wh
    user's yes to an approve note.
 6. On `BUILT`: read the report (check-report must pass), run `group.sh snapshot <issue>`, refresh meta/workspace, tick "Built",
    stage "Built". Fill the Plan page's "Changed during the build" from the report's "Differs from plan" and republish.
+   Then write one info note about the build against the plan, titled exactly so the window can pin it:
+   `Build: changed from the plan — <topic> (<n>)` with a table (What the plan said | What was built | Why) holding every
+   difference, however small; or, when nothing differs, `Build: as planned — <topic> (<n>)` and one line saying so.
+   The window pins the newest "changed" note at the top; an "as planned" note is not pinned.
    Message the tester `TEST Point <n> (<topic>)`.
 7. On `CHECKED` (the tester's light check of the point's touch points): add the point's entry to <group>/done.html
    (plan acknowledged, what was built, differs from plan, decisions, the matrix, what waits for the full run), publish
@@ -160,6 +165,9 @@ in the same turn: the now line says the point, its stage, who is working, and wh
 - Unasked, only three things reach the user: tested, decision needed, blocked. Everything else stays on the board.
 - Each is ONE note about one thing, in the form above:
   `group.sh note <issue> coordinator info $'**Login timeout: 4 of 5 tests pass**\n**What happened:**\n- ❌ failed: one case, a timeout shows raw error text.\n- It went back to the builder.\n**Nothing needed**' reports/point-4-check.md`
+- A note about something blocked, failed or waiting on the user leads with its cause: its first bullet is
+  `Cause: <one short line>` (for example `Cause: the file you edited is not the one the server reads`).
+  The rest comes after it; never bury the cause in a table or the third bullet.
 - A root cause or "why": why it happened and what caused it, in 1 to 3 sentences. The input, the output and the
   fix only when the user asks for more; take them from the tester's report and its raw output.
 
@@ -172,7 +180,8 @@ in the same turn: the now line says the point, its stage, who is working, and wh
 When every point is checked and the user said done: ask the tester for the full run (the review, every case of every
 point, full regression, full suites) before any commit; run it again before publishing if the code changed since.
 On `TESTED full run`, tick the remaining items whose cases passed and add a `full-run` entry to Things done. Then write
-reports/FINAL.md and ask about commit and push, each as its own approve note and its own yes. Any later stages the
+reports/FINAL.md and ask about commit, push and the pull request, each as its own approve note and its own yes (in an
+ai_sloth task each is its own card: commit, push, then pull-request once the push is done). Any later stages the
 preset names (a comment on the task platform, a pull request review, a notice on the message service, a release)
 run one at a time, each on the user's yes to its own approve note. After each, name the next stage in one info note.
 

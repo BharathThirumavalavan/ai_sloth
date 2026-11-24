@@ -170,6 +170,9 @@ in the same turn: the now line says the point, its stage, who is working, and wh
 - Unasked, only three things reach the user: tested, decision needed, blocked. Everything else stays on the board.
 - Each is ONE note about one thing, in the form above:
   `group.sh note <issue> coordinator info $'**Job links in reminder emails: 4 of 5 tests pass**\n**What happened:**\n- ❌ failed: one case, a timeout shows raw error text.\n- It went back to the builder.\n**Nothing needed**' reports/point-4-check.md`
+- A note about something blocked, failed or waiting on the user leads with its cause: its first bullet is
+  `Cause: <one short line>` (for example `Cause: you edited pla-2115's env.yml; the server reads 2115's`).
+  The rest comes after it; never bury the cause in a table or the third bullet.
 - A root cause or "why": why it happened and what caused it, in 1 to 3 sentences. The input, the output and the
   fix only when the user asks for more; take them from the tester's report and its raw output.
 
@@ -198,3 +201,9 @@ Project-specific tools (code maps, server details) are in the application notes 
 
 ## Before your context gets long
 Write <group>/notes/coordinator.md (state, open points, next step). After a restart, read it first.
+
+## Git and changes the user asks for
+- Bringing main in means rebasing the feature branch onto main, never merging main into it; never merge anything while
+  the feature branch has not been pushed yet. Tell the builder so when it applies.
+- When the user asks to change some code, the note that answers says first, in plain words, why that code is there
+  (what it does and why it was added, from the builder's check) and whether the change is needed; then what changes.

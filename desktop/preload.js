@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('sloth', {
   clipboardImage: () => ipcRenderer.invoke('clipboard:image'),
   open: (link) => ipcRenderer.invoke('open', link),
   copy: (text) => ipcRenderer.invoke('copy', text),
+  win: (what) => ipcRenderer.send('win', what === 'min' || what === 'max' ? what : 'close'),
   notify: (title, body) => ipcRenderer.invoke('notify', title, body),
   secrets: () => ipcRenderer.invoke('secrets:list'),
   saveSecret: (name, value, shared) => ipcRenderer.invoke('secrets:save', name, value, shared),
@@ -25,6 +26,10 @@ contextBridge.exposeInMainWorld('sloth', {
   cardAuto: (id, version, hash) => ipcRenderer.invoke('card:auto', id, version, hash),
   restartSession: (role, model) => ipcRenderer.invoke('session:restart', role, model),
   stopSession: (role) => ipcRenderer.invoke('session:stop', role),
+  // the Team's +: a member for this task only (its role text goes to the command's stdin), or a plain shell
+  addMember: (name, base, model, text) => ipcRenderer.invoke('team:add', name, base, model, text),
+  openShell: (name) => ipcRenderer.invoke('team:terminal', name ?? null),
+  removeFromTeam: (name) => ipcRenderer.invoke('team:remove', name),  // a member or a terminal the user added
   term: {
     open: (role, cols, rows) => ipcRenderer.invoke('term:open', role, cols, rows),
     close: () => ipcRenderer.invoke('term:close'),
