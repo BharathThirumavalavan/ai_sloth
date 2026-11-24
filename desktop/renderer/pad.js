@@ -22,7 +22,9 @@ function padShown() {
 function paintPadView() {
   const words = S.st?.words || [], cell = (t) => String(t).replaceAll('|', '/'), e = padShown(), writing = !$('#pad-box').hidden;
   S.padId = e ? e.id : null;
-  $('#pad-title').textContent = writing ? (S.padEdit ? e?.title || 'Note' : 'New note') : !e ? 'Notepad' : e.id === 'words' ? 'Words used in this task' : e.title;
+  $('#pad-title').textContent = !e ? 'Notepad' : e.id === 'words' ? 'Words used in this task' : e.title;
+  $('#pad-title').hidden = writing;  // writing: the title is typed in the header itself, in the title's place (one header, as in the Files editor)
+  $('#pad-new-title').hidden = !writing;
   // the delete question takes the details' place, so nothing at the right of the header moves while it asks
   const asking = !!e && S.padAsk === e.id;
   $('#pad-sub').classList.toggle('asking', asking);

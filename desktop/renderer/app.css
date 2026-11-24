@@ -36,14 +36,15 @@
 .head-tools { margin-left: auto; display: flex; align-items: center; gap: var(--gap); flex-shrink: 0; }
 #side, #foot { --ctl-h: 24px; }  /* the dense bars: rows of 24px */
 /* No scroll bar anywhere: wheel, trackpad, keys and drag still scroll both ways. A bar takes width only while its box
-   overflows, so it would move everything beside it. The chat and an opened file keep a thin one with its room kept. */
+   overflows, so it would move everything beside it. Only the chat, a file, the diff and the notepad keep a thin one,
+   its room kept (the user's list); the plan, Pre-plan and step boxes scroll with no bar. */
 * { box-sizing: border-box; scrollbar-width: none; }
 ::-webkit-scrollbar { display: none; }
 /* drawn with ::-webkit-scrollbar: Chromium's own thin bar adds arrow buttons, and it ignores these rules once scrollbar-width is set */
-#chat, .fv-body, #diff-body, #pad-body, .plan-detail { scrollbar-width: auto; scrollbar-gutter: stable; }  /* the long pages keep a thin bar: chat, files, diff, notepad, and an opened plan, Pre-plan or step box */
-#chat::-webkit-scrollbar, .fv-body::-webkit-scrollbar, #diff-body::-webkit-scrollbar, #pad-body::-webkit-scrollbar, .plan-detail::-webkit-scrollbar { display: block; width: 8px; height: 8px; background: transparent; }
-#chat::-webkit-scrollbar-thumb, .fv-body::-webkit-scrollbar-thumb, #diff-body::-webkit-scrollbar-thumb, #pad-body::-webkit-scrollbar-thumb, .plan-detail::-webkit-scrollbar-thumb { background: #5f6268; border-radius: 4px; }
-#chat::-webkit-scrollbar-button, .fv-body::-webkit-scrollbar-button, #diff-body::-webkit-scrollbar-button, #pad-body::-webkit-scrollbar-button, .plan-detail::-webkit-scrollbar-button, #chat::-webkit-scrollbar-corner, .fv-body::-webkit-scrollbar-corner, #diff-body::-webkit-scrollbar-corner, #pad-body::-webkit-scrollbar-corner { display: none; }
+#chat, .fv-body, #diff-body, #pad-body { scrollbar-width: auto; scrollbar-gutter: stable; }  /* the long pages keep a thin bar: chat, files, diff, notepad */
+#chat::-webkit-scrollbar, .fv-body::-webkit-scrollbar, #diff-body::-webkit-scrollbar, #pad-body::-webkit-scrollbar { display: block; width: 8px; height: 8px; background: transparent; }
+#chat::-webkit-scrollbar-thumb, .fv-body::-webkit-scrollbar-thumb, #diff-body::-webkit-scrollbar-thumb, #pad-body::-webkit-scrollbar-thumb { background: #5f6268; border-radius: 4px; }
+#chat::-webkit-scrollbar-button, .fv-body::-webkit-scrollbar-button, #diff-body::-webkit-scrollbar-button, #pad-body::-webkit-scrollbar-button, #chat::-webkit-scrollbar-corner, .fv-body::-webkit-scrollbar-corner, #diff-body::-webkit-scrollbar-corner, #pad-body::-webkit-scrollbar-corner { display: none; }
 html, body { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--text); font: 14px/1.6 'JetBrains Mono', 'DejaVu Sans Mono', ui-monospace, monospace; overflow: hidden; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
@@ -472,8 +473,9 @@ button.now-line:hover { border-color: var(--edge); }
 #caret { padding-top: 3px; }
 #msg { flex: 1; background: none; border: 0; outline: none; color: var(--text); font: inherit; resize: none; padding: 3px 0;  /* its first line on the attach button's centre line */ max-height: 180px; overflow-y: auto; }
 #msg::placeholder { color: var(--faint); }
-/* what an action answered ("Copied.", "Not sent: …") is a toast over the chat, just above the box: nothing sits below the box, nothing moves */
-#status { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 6; max-width: min(70%, 560px); padding: 4px 10px; border-radius: 6px;
+/* what an action answered ("Copied.", "Not sent: …") is a toast on the footer bar, under the box at its right end: never
+   over the chat (an answer form's Send and Reject sit just above the box) nor over what is typed; nothing moves */
+#status { position: absolute; right: 0; top: calc(100% + 12px); z-index: 6; max-width: min(70%, 560px); padding: 4px 10px; border-radius: 6px;
   background: var(--band); border: 1px solid var(--edge); box-shadow: 0 4px 14px #0007; font-size: 12px; line-height: 1.5; color: var(--dim);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; transition: opacity .2s; }
 #status:empty { opacity: 0; padding: 0; border: 0; box-shadow: none; }
@@ -663,8 +665,11 @@ button.now-line:hover { border-color: var(--edge); }
 /* writing on the notepad is the Files editor (files.css .fv-edit, .fv-foot): it fills the page, the note list hidden;
    the optional title is a slim line above the text, pasted pictures and files sit above the footer */
 #pad-box { flex: 1; min-height: 0; height: auto; }  /* under the page's header: not .fv's whole height */
-#pad-new-title { flex-shrink: 0; height: 36px; padding: 0 var(--page-x); border: 0; border-bottom: 1px solid var(--line); background: var(--bg);
-  color: var(--text); font: inherit; font-size: 13px; font-weight: 600; outline: none; }
+/* the title is typed in the page's own header, where the title stands: its look and place, "editing" beside it on one baseline */
+#pad-new-title { field-sizing: content; min-width: 18ch; max-width: 60%; height: var(--ctl-h); padding: 0; border: 0; border-radius: 0; background: none;
+  color: var(--text); font: inherit; font-weight: 600; outline: none; box-shadow: inset 0 -1px var(--edge); }
+#pad-new-title:focus { box-shadow: inset 0 -1px var(--accent); }  /* a quiet line under it says it can be typed in */
+#pad-new-title::placeholder { color: var(--faint); font-weight: 400; }
 #pad-new-text { white-space: pre-wrap; }  /* a note's lines wrap: it is prose, not code */
 #pad-files { display: flex; gap: 8px; flex-wrap: wrap; padding: 8px var(--page-x); border-top: 1px solid var(--line); }
 #pad-files:empty { display: none; }

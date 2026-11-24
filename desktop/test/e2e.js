@@ -249,7 +249,7 @@ step('a typed line goes to the coordinator, numbered, and shows as the user\'s l
   await js(`getSelection().removeAllRanges()`);
   // the message box never moves when the line under it changes, however long that line is
   assert.ok(await js(`const top = () => document.querySelector('#box').getBoundingClientRect().top, a = top(); status('Not sent. ' + 'a long reason that would wrap onto a second line '.repeat(8), 'bad'); const b = top(); status(''); const c = top(); return a === b && b === c && document.querySelector('#status').title === ''`), 'the box stays put while the line under it shows and clears');
-  assert.ok(await js(`status('✓ Copied.', 'ok'); const t = document.querySelector('#status').getBoundingClientRect(), b = document.querySelector('#box').getBoundingClientRect(), c = document.querySelector('#composer').getBoundingClientRect(); return getComputedStyle(document.querySelector('#status')).position === 'absolute' && t.bottom <= b.top && Math.abs(c.bottom - b.bottom) <= 1`), 'what an action answered is a toast above the box; nothing sits below the box');
+  assert.ok(await js(`status('✓ Copied.', 'ok'); const t = document.querySelector('#status').getBoundingClientRect(), b = document.querySelector('#box').getBoundingClientRect(), c = document.querySelector('#composer').getBoundingClientRect(), f = document.querySelector('#foot').getBoundingClientRect(); return getComputedStyle(document.querySelector('#status')).position === 'absolute' && t.top >= f.top && t.bottom <= f.bottom && t.top > b.bottom && Math.abs(c.bottom - b.bottom) <= 1`), 'what an action answered is a toast on the footer bar, never over the chat or the box; nothing moves');
   assert.equal(fx.rows('talk-sent.jsonl').at(-1).text, 'is the server up?');
   assert.equal(await js(`return [...document.querySelectorAll('#items .you .bubble')].at(-1).textContent`), 'is the server up?');
   assert.equal(await js(`return document.querySelector('#msg').value`), '');
@@ -693,7 +693,7 @@ step('helper agents and the Agent Smith chat come from the session\'s saved tran
   await click('#grp-team .card.smith');
   await until('the chat', `document.querySelector('#peek-screen').textContent.includes('3 of the last 5 runs never logged an end.')`);
   assert.equal(await text('#status'), '', 'another page: the word about the line sent to the tester stays behind');
-  assert.equal(await text('#peek-name'), 'agent-smith');
+  assert.deepEqual([await text('#peek-name'), await js(`return document.querySelector('#view-peek > .view-head').hidden`)], ['agent-smith', true], 'the Agent Smith page has no header (T037)');
   assert.match(await text('#peek-screen'), /❯ Do brief runs for Maven show a start but no end event\?\s+⎿ {2}Yes\. 3 of the last 5 runs/);
   assert.equal(await js(`return document.querySelector('#grp-team .card.current')?.classList.contains('smith')`), true);
   await shot('8a-agent-smith');
@@ -844,6 +844,8 @@ step('a new question arrives by itself and is answered in its own box: one choic
   for (const k of ['o', 'k']) { key(k); await sleep(60); }
   assert.deepEqual(await js(`return [...document.querySelectorAll('#items .answer-form .ask-choice input')].map((i) => i.checked).concat(document.querySelector('#items .answer-form .ask-text').value)`), [false, true, 'ok']);
   assert.deepEqual(await js(`const b = document.querySelector('#items .answer-form .ask-reject'); const s = document.querySelector('#items .answer-form .ask-send'); return [b.textContent, !!b.querySelector('svg'), b.previousElementSibling.className, b.offsetHeight === s.offsetHeight]`), ['Reject', false, 'ask-send', true], 'two text buttons, one height, words only');
+  // T037: a toast never covers the answer form's buttons
+  assert.equal(await js(`status('✓ Plan version 1 agreed.', 'ok'); const t = document.querySelector('#status').getBoundingClientRect(); return [...document.querySelectorAll('#items .answer-form button, #items .answer-form')].some((x) => { const r = x.getBoundingClientRect(); return r.left < t.right && t.left < r.right && r.top < t.bottom && t.top < r.bottom; })`), false, 'the toast is clear of the answer form and its buttons');
   await shot('12b-question-reject-button');
   const sent = fx.calls().length;
   await click('#items .answer-form .ask-reject');
@@ -1166,8 +1168,13 @@ step('the notepad: you write on it, pin a note from the chat, a session adds to 
   // border or resize grip, and a footer with what happened at its left and Cancel then Save at its right
   assert.deepEqual(await js(`const t = document.querySelector('#pad-new-text'), c = getComputedStyle(t), f = getComputedStyle(t.parentElement), b = document.querySelector('#pad-box').getBoundingClientRect(), v = document.querySelector('#view-pad').getBoundingClientRect();
     return [document.querySelector('#pad-body').hidden, t.matches('.fv-edit'), f.backgroundColor, c.borderTopWidth, c.resize, Math.abs(b.bottom - v.bottom) <= 1,
-      [...document.querySelectorAll('#pad-box .fv-foot > *')].map((x) => x.id), document.querySelector('#pad-title').textContent]`),
-    [true, true, 'rgb(20, 21, 23)', '0px', 'none', true, ['pad-error', 'pad-cancel', 'pad-save'], 'New note']);
+      [...document.querySelectorAll('#pad-box .fv-foot > *')].map((x) => x.id)]`),
+    [true, true, 'rgb(20, 21, 23)', '0px', 'none', true, ['pad-error', 'pad-cancel', 'pad-save']]);
+  // T037: ONE header: the title is typed in the page header itself, in the title's place, empty with its placeholder for a
+  // new note, "editing" beside it on its baseline; no second title row in the writing box
+  assert.deepEqual(await js(`const i = document.querySelector('#view-pad > .view-head #pad-new-title'), t = document.querySelector('#pad-title');
+    return [!!i && !!i.offsetParent, i.value, i.placeholder, t.hidden, document.querySelector('#pad-sub').textContent, document.querySelectorAll('#pad-box input').length, getComputedStyle(i).fontWeight]`),
+    [true, '', 'Title (optional)', true, 'editing', 0, '600']);
   await shot('t035-pad-writing');
   // a picture pasted there is kept with the note; the title is left empty: the first line becomes it
   await js(`const c = document.createElement('canvas'); c.width = 60; c.height = 30; c.getContext('2d').fillRect(0, 0, 60, 30);
@@ -1205,6 +1212,8 @@ step('the notepad: you write on it, pin a note from the chat, a session adds to 
   editPlaces.pad = (await boxes(['#pad-actions .fv-edit-btn']))[0];
   await click('#pad-actions [data-edit="n3"]');
   await until('the box holds the entry', `!document.querySelector('#pad-box').hidden && document.querySelector('#pad-new-text').value === 'pnpm test reminders runs the six cases' && document.querySelector('#pad-save').textContent === 'Save' && document.querySelector('#pad-sub').textContent === 'editing'`);
+  assert.deepEqual(await js(`return [document.querySelector('#view-pad > .view-head #pad-new-title').value, document.querySelector('#pad-title').hidden, [...document.querySelectorAll('#view-pad *')].filter((x) => x.offsetParent && x.childElementCount === 0 && (x.value || x.textContent) === 'Test command').length]`),
+    ['Test command', true, 1], 'editing a note: its title once, in the header\'s input');
   editPlaces.padFoot = await js(`return [[...document.querySelectorAll('#pad-box .fv-foot button')].filter((b) => !b.hidden).map((b) => [b.textContent, b.className]), (() => { const r = document.querySelector('#pad-save').getBoundingClientRect(); return [Math.round(innerWidth - r.right), Math.round(innerHeight - r.bottom)]; })()]`);
   // Esc is Cancel, as in a file's editor
   key('Escape');
@@ -2456,6 +2465,8 @@ step('every bar has one centre line: each icon and word within 1px of it; the ti
   const wasOpen = await js(`return !!document.querySelector('#plan .plan-detail')`);
   if (!wasOpen) await click('#plan .plan-head');
   await until('the plan open', `!!document.querySelector('#plan .plan-detail table')`);
+  // T037: the plan box scrolls with no visible bar (thin bars only on the chat, a file, the diff and the notepad)
+  assert.deepEqual(await js(`const d = document.querySelector('#plan .plan-detail'), c = getComputedStyle(d); return [c.scrollbarWidth, d.offsetWidth - d.clientWidth]`), ['none', 0], 'no bar on the plan box');
   assert.deepEqual(await js(`const t = document.querySelector('#plan .plan-detail table'); return t.scrollHeight <= t.clientHeight + 1`), true, 'the plan\'s table shows all its rows');
   await shot('t024-plan-open');
   if (!wasOpen) await click('#plan .plan-head');
