@@ -172,6 +172,10 @@ In an ai_sloth task the user's yes is never a typed word. A session that wants t
 a Linear comment or send a Slack message puts up a card (`group.sh card`); the window shows exactly what will be done
 and the user presses Approve, Change or Reject. Push, Linear and Slack ask "are you sure" once more.
 
+A permission card: when a session is about to ask in its own terminal for a tool (Claude Code's `PermissionRequest`
+hook, `cards.py permission`), the chat shows which session asks and the command or file as given, with Deny and Allow.
+The hook waits 45 seconds for that click; with none, the terminal's own prompt decides and the card says so.
+
 | Rule | Where it is enforced |
 |---|---|
 | A card names one exact action; a change is a new version | `cards.py` (form, and a check against the real state: staged files, branch, plan version, Linear team) |
@@ -195,10 +199,12 @@ chat note with "pin"; sessions read it with `group.sh pad <issue>` and write wit
 ## Files
 
 The side bar's Files group shows the task's folder as a tree. Every folder starts closed and is read one level at a
-time, when opened. A click on a file shows it read-only in the main area, with line numbers and a copy button; a
-markdown file is shown rendered, with a switch to its raw text. Never listed or read: anything outside the task's
-folder (through a link too), `.git`, `node_modules`, environment files, key files and `credentials` folders
-(`filetree.py` decides). A file over 1 MB shows its first 2000 lines.
+time, when opened. A click on a file shows it in the main area, with line numbers and a copy button; a markdown file
+is shown rendered, with a switch to its raw text. The file view is editable: Edit opens the file's own text, Save
+writes it back (the old file kept as one backup in the app's own folder, never the task's), and a file changed on disk
+meanwhile is not saved over: Reload or Keep mine. New file makes an empty file in the task's folder. Never listed or
+read: anything outside the task's folder (through a link too), `.git`, `node_modules`, key files and `.ssh`, `.aws`
+and `.gnupg` folders (`filetree.py` decides); keys show as locked rows. A file over 1 MB shows its first 2000 lines.
 
 A link in a note to a text file of the task (a report) opens on the same page instead of in an outside program. The
 page has a "save to notepad" button, which keeps the file's text as a notepad entry.
@@ -212,9 +218,17 @@ asks for one or the answer cannot be shown in the chat.
 
 ## A session's own page
 
-A click on a team member shows its screen, its question if it asks one, its Claude session id with a button that
-copies the command to open it in a terminal, and "restart" (on its model, or on Opus, Sonnet or Haiku). A restart
-asks first and keeps the session's history. A usage limit shows as a notice in the session's own words.
+A click on a team member shows its screen and its question if it asks one, with no header while it runs. A stopped
+session shows a slim bar with Restart (on its model, or on Opus, Sonnet or Haiku); a restart asks first and keeps the
+session's history. Its Claude session id is in `ai_sloth status`. A usage limit shows as a notice in the session's own
+words. "Back to chat" in the task's top bar (or Esc) leaves any page.
+
+The "+" on Team adds to this task only (never to a preset): a new team member (a name, what it starts from — read-only,
+tester or builder — a model, and its role in your own words; the coordinator is told it exists and hands it work), or a
+plain terminal in the task's folder, whose row opens its live terminal. Both stay through stop and resume and go with
+`ai_sloth rm`. A member or terminal you added has a bin on its row that removes it (asked first); the coordinator,
+builder and tester have none. Commands: `ai_sloth member <id> add <name> <readonly|tester|builder> <model>` (role text
+on stdin), `ai_sloth member <id> remove <name>`, `ai_sloth terminal <id> [name]` and `ai_sloth terminal <id> close <name>`.
 
 ## Tasks in the window
 
@@ -226,8 +240,10 @@ resume run the `ai_sloth` command itself.
 ## Environment files
 
 No session of an ai_sloth task opens an environment file (the guard in `cards.py` refuses reading, searching, printing,
-copying and editing one, by the shell or a file tool). A session may see that the file is there. The Files page lists
-such a file or folder as a locked row that does not open, and shows secret-looking values in other files as dots.
+copying and editing one, by the shell or a file tool). A session may see that the file is there. Environment files
+open for the user only, never for sessions: the Files page opens one for you to read and edit, exactly as it is (no
+dots), and never puts its text on the notepad, which sessions read. The same goes for a `credentials` folder and files
+named for a secret or a credential.
 
 ## Keeping model use low
 
@@ -243,15 +259,27 @@ page ("Words used in this task"); a click on such a word in a note shows its mea
 
 ## Secrets
 
-Saved in the window (Secrets, in the side bar): a name and a value typed into a hidden field. The value is encrypted
-with gpg (the key `claude-vault`, the one `token-vault` uses) into `<group folder>/credentials/<NAME>.gpg` and is never
-shown again. Sessions use a secret inside the one command that needs it:
+Saved in the window (Secrets, in the side bar): a name and a value typed into a hidden field. The value goes into the
+desktop keyring (the Secret Service, unlocked when you log in; service `ai_sloth`, account `<task folder>/<NAME>` or
+`shared/<NAME>`), with its first 4 characters as a preview when it is 12 characters or longer. A file
+`<NAME>.keyring` beside the task holds only the date it was saved. The value is never shown again: the eye shows the
+name, the preview, whom it is for, the date, and Delete. With no desktop keyring the value is encrypted with gpg as
+before (the key `claude-vault`, into `<group folder>/credentials/<NAME>.gpg`); a secret saved that way is copied into the
+keyring the first time the window lists it, once the keyring gives the value back. For now every secret also keeps a
+gpg copy, because an installed ai_sloth older than this one loads secrets from gpg files only.
+
+The keyring is reached with Python's `keyring` package (`desktop/keyring_helper.py`). A copy run from its folder
+(`. ./dev.sh`) uses `.venv` beside it (`uv venv .venv && uv pip install --python .venv/bin/python keyring`); an
+installed one uses `~/.local/share/claude-group/venv`. `AI_SLOTH_PY` names another Python.
+
+Sessions use a secret inside the one command that needs it:
 
 ```
 source <group folder>/secrets.sh && curl -H "Authorization: Bearer $ACCESS_TOKEN" ...
 ```
 
-Every session's prompt says so. gpg may ask for its passphrase in its own window when a session unlocks one.
+Every session's prompt says so. No session sees a value: the guard refuses printing, tracing or writing one, listing
+the environment, and reading the keyring by any other way (its tools, its bus, code that uses it).
 
 ## Files
 
@@ -261,7 +289,7 @@ Every session's prompt says so. gpg may ask for its passphrase in its own window
 | `main.js` | Electron main process: one window and one bridge per group folder, attachments, secrets, links, notifications, the dock entry |
 | `preload.js` | The few requests the page may make |
 | `bridge.py` | Reads the group through the terminal talk app's own functions (`talk.py`), answers as JSON lines. `send` and `answer` run only on a user action |
-| `filetree.py` | Lists one level of the task's folder and reads one file, read-only; refuses secrets and anything outside the folder |
+| `filetree.py` | Lists one level of the task's folder, reads one file, and writes the user's own save or new file; refuses key files and anything outside the folder |
 | `secrets.sh` | The helper every task's `secrets.sh` links to |
 | `renderer/` | The page: `index.html`, `app.css`, `app.js`, `md.js` (notes, terminal colours, times as plain data), and `files.js` with `files.css` (the Files tree and the file page) |
 | `test/` | `unit.test.js`, `test_bridge.py`, `test_filetree.py`, `e2e.js` (the real window on a throwaway group with a stand-in for the session manager), `live.js` (one real throwaway task) |

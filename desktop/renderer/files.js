@@ -1,5 +1,6 @@
-// The Files part of the window: a folder tree that starts closed and loads one level at a time, and a read-only view
-// of one file. Elements are built with createElement and textContent only, so nothing a file holds can run as markup.
+// The Files part of the window: a folder tree that starts closed and loads one level at a time, a view of one file,
+// and the plain editor the user edits or makes a file in. Elements are built with createElement and textContent only,
+// so nothing a file holds can run as markup.
 (function (root) {
   function h(tag, props, ...kids) {
     const el = document.createElement(tag);
@@ -64,7 +65,9 @@
       const el = row(entry, depth, 'ft-locked');
       el.title = `${entry.path}\nLocked: it looks like a secret. It is not shown here, and no Claude session of this task may read it.`;
       el.setAttribute('aria-disabled', 'true');
-      el.append(h('span', { class: 'ft-size' }, 'locked'));
+      const lock = h('span', { class: 'ft-size ft-lock', role: 'img', 'aria-label': 'Locked', title: 'Locked: it looks like a secret' });
+      lock.append(icon(ICONS.lock));
+      el.append(lock);
       el.addEventListener('click', () => onLocked && onLocked(entry.path));
       return el;
     }
@@ -168,19 +171,39 @@
   const ICONS = { magnifier: MAGNIFIER, copy: CLIPBOARD,
     restart: [['path', { d: 'M13 8a5 5 0 1 1-1.5-3.5' }], ['polyline', { points: '13 2.2 13 5 10.2 5' }]],
     stop: [['rect', { x: 4, y: 4, width: 8, height: 8, rx: 1.2 }]],
+    terminal: [['rect', { x: 1.5, y: 2.5, width: 13, height: 11, rx: 1.5 }], ['path', { d: 'M4.5 6l2 2-2 2M8.5 10.5h3' }]],
     play: [['path', { d: 'M5.5 3.5l7 4.5-7 4.5z' }]],
+    flag: [['path', { d: 'M4 14V2.5M4 3h8l-2 2.5L12 8H4' }]],  // the Team's roles: coordinator, builder, tester
+    code: [['path', { d: 'M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5' }]],
+    flask: [['path', { d: 'M6.5 2.5h3M7 2.5v4l-3.5 6.1a1 1 0 0 0 .9 1.4h7.2a1 1 0 0 0 .9-1.4L9 6.5v-4M5 10.5h6' }]],
     close: [['path', { d: 'M4 4l8 8M12 4l-8 8' }]],
+    tick: [['path', { d: 'M3.5 8.5l3 3 6-7' }]],
     edit: [['path', { d: 'M3 13l.6-2.6L11 3l2 2-7.4 7.4L3 13z' }]],
-    trash: [['path', { d: 'M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.5 8.5h5l.5-8.5' }]] };
+    trash: [['path', { d: 'M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.5 8.5h5l.5-8.5' }]],
+    plus: [['path', { d: 'M8 3v10M3 8h10' }]],
+    chevron: [['path', { d: 'M6 3.5l4.5 4.5L6 12.5' }]],  // the fold and pager arrow, pointing right
+    back: [['path', { d: 'M10 3.5L5.5 8l4.5 4.5' }]],
+    up: [['path', { d: 'M3.5 10l4.5-4.5 4.5 4.5' }]],
+    down: [['path', { d: 'M3.5 6l4.5 4.5 4.5-4.5' }]],
+    list: [['path', { d: 'M6 4h7.5M6 8h7.5M6 12h7.5M2.5 4h.5M2.5 8h.5M2.5 12h.5' }]],
+    open: [['path', { d: 'M12.5 9v3.5a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1H7M9.5 2.5h4v4M13.5 2.5L8 8' }]],
+    logs: [['path', { d: 'M3 4h10M3 7h10M3 10h7M3 13h5' }]],
+    star: [['path', { d: 'M8 2.5l1.7 3.5 3.8.5-2.8 2.6.7 3.8L8 11.1l-3.4 1.8.7-3.8-2.8-2.6 3.8-.5z' }]],
+    lock: [['rect', { x: 3.5, y: 7, width: 9, height: 6.5, rx: 1.2 }], ['path', { d: 'M5.5 7V5a2.5 2.5 0 0 1 5 0v2' }]],
+    eye: [['path', { d: 'M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8s-2.5 4.5-6.5 4.5S1.5 8 1.5 8z' }], ['circle', { cx: 8, cy: 8, r: 2 }]],
+    'eye-off': [['path', { d: 'M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8s-2.5 4.5-6.5 4.5S1.5 8 1.5 8zM2.5 2.5l11 11' }], ['circle', { cx: 8, cy: 8, r: 2 }]],
+    expand: [['path', { d: 'M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5L9 7M2.5 13.5L7 9' }]],
+    pin: [['path', { d: 'M5.5 1.8h5l-.7 4.4 2.4 2.6H3.8l2.4-2.6zM8 8.8v5.4' }]],
+    share: [['circle', { cx: 4, cy: 8, r: 1.8 }], ['circle', { cx: 12, cy: 4, r: 1.8 }], ['circle', { cx: 12, cy: 12, r: 1.8 }], ['path', { d: 'M5.6 7.2l4.8-2.4M5.6 8.8l4.8 2.4' }]] };
 
   // Search inside the file on screen, the way an editor does it: every match is marked, one is the current one,
   // Enter and the arrows move through them. The marks are the browser's own text highlights (CSS.highlights), so the
   // file's elements are not rewritten: a file of thousands of lines stays as fast as before.
   function finder(body) {
-    const input = h('input', { class: 'fv-find-text', type: 'text', spellcheck: 'false', placeholder: 'Find on this page  (Ctrl+F)', 'aria-label': 'Find on this page' });
+    const input = h('input', { class: 'fv-find-text', type: 'text', spellcheck: 'false', placeholder: 'Find (Ctrl+F)', 'aria-label': 'Find on this page' });
     const count = h('span', { class: 'fv-find-count' });
     const btn = (label, text, title) => h('button', { type: 'button', 'aria-label': label, title }, text);
-    const prev = btn('The match before', '↑', 'The match before (Shift+Enter)'), next = btn('The next match', '↓', 'The next match (Enter)');
+    const prev = btn('The match before', icon(ICONS.up), 'The match before (Shift+Enter)'), next = btn('The next match', icon(ICONS.down), 'The next match (Enter)');
     const cased = btn('Match upper and lower case', 'Aa', 'Match upper and lower case');
     cased.setAttribute('aria-pressed', 'false');
     // At rest the search is one magnifier icon. A click on it, or Ctrl+F, opens it into the bar: the box to type in,
@@ -235,18 +258,93 @@
     return { bar, run, focus: () => { open(true); input.focus(); input.select(); } };
   }
 
-  function view(container, file, { onCopy } = {}) {
+  // A button that says its name, its icon first (outside a nav bar's icon tools, a button names what it does).
+  const named = (cls, shape, word, label) => h('button', { type: 'button', class: cls, title: label || word, 'aria-label': label }, shape && icon(ICONS[shape]), word);
+
+  // The page of a form: the header line (title, then a grey label), the body, then the footer: a line for what
+  // happened at its left, the words-only buttons at its right, Cancel first and the main action last.
+  function form(container, title, label, body, buttons) {
+    const said = h('span', { class: 'fv-said-line', role: 'status' });
+    const head = h('div', { class: 'fv-head' }, h('span', { class: 'fv-path', title }, title), h('span', { class: 'fv-meta' }, label), h('span', { class: 'head-tools' }));
+    container.replaceChildren(h('div', { class: 'fv fv-form' }, head, body, h('div', { class: 'fv-foot' }, said, ...buttons)));
+    return (text, bad) => { said.textContent = text; said.classList.toggle('bad', !!bad); };
+  }
+
+  // The plain editor: the file's own text (as read raw, nothing masked) in one box. Save hands the text to onSave,
+  // which answers { ok } or { error, changed }. A file changed on disk since it was opened is not saved over: the
+  // footer says so and offers Reload (drop these edits, read the file again) or Keep mine (save over it).
+  // Returns dirty(): true while the box holds edits not saved.
+  function editor(container, file, { onSave, onCancel, onReload }) {
+    const area = h('textarea', { class: 'fv-edit', spellcheck: 'false', autocomplete: 'off', wrap: 'off', 'aria-label': `The text of ${file.path}` });
+    area.value = file.text.replace(/\r\n/g, '\n');
+    let saved = area.value;
+    const cancel = named('st-btn', null, 'Cancel'), save = named('st-btn st-save', null, 'Save');
+    const reload = named('st-btn', null, 'Reload', 'Reload: drop your edits and show the file as it is now'), keep = named('st-btn st-save', null, 'Keep mine', 'Keep mine: save your text over the file');
+    reload.hidden = keep.hidden = true;
+    const tell = form(container, file.path, file.env ? 'editing · environment file, never shown to a session' : 'editing', h('div', { class: 'fv-body fv-edit-box' }, area), [reload, cancel, keep, save]);
+    const store = async (force) => {
+      save.disabled = keep.disabled = true;
+      tell('saving…');
+      const r = await onSave(area.value, force);
+      save.disabled = keep.disabled = false;
+      if (r && r.ok) { saved = area.value; return; }
+      const changed = !!(r && r.changed);
+      tell(changed ? `${(r && r.error) || 'The file changed on disk.'} Reload it, or keep yours?` : String((r && r.error) || 'Not saved.'), true);
+      reload.hidden = keep.hidden = !changed;
+      save.hidden = changed;
+    };
+    save.addEventListener('click', () => store(false));
+    keep.addEventListener('click', () => store(true));
+    reload.addEventListener('click', () => onReload());
+    cancel.addEventListener('click', () => onCancel());
+    area.addEventListener('keydown', (e) => {
+      e.stopPropagation();  // the window's own keys (Esc leaves the page, letters jump to the message box) stay out of the editor
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (!save.hidden) store(false); }
+      else if (e.key === 'Escape') { e.preventDefault(); onCancel(); }  // as on the notepad: Esc is Cancel
+    });
+    area.focus();
+    area.setSelectionRange(0, 0);
+    return { dirty: () => area.value !== saved };
+  }
+
+  // "New file": its name, a path inside the task's folder, starting with the folder given. onCreate(name) answers
+  // { error } or makes the file (and opens it in the editor).
+  function namer(container, start, { onCreate, onCancel }) {
+    const input = h('input', { class: 'fv-name', type: 'text', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Name of the new file', placeholder: 'app/settings.yml' });
+    input.value = start;
+    const cancel = named('st-btn', null, 'Cancel'), make = named('st-btn st-save', null, 'Create');
+    const body = h('div', { class: 'fv-body fv-new' }, h('label', { class: 'fv-label' }, 'Name', input),
+      h('div', { class: 'fv-hint' }, 'A path inside the task\'s folder. The file starts empty and opens in the editor.'));
+    const tell = form(container, 'New file', 'in the task\'s folder', body, [cancel, make]);
+    const go = async () => {
+      make.disabled = true;
+      const r = await onCreate(input.value.trim());
+      make.disabled = false;
+      if (r && r.error) { tell(r.error, true); input.focus(); }
+    };
+    make.addEventListener('click', go);
+    cancel.addEventListener('click', () => onCancel());
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') { e.preventDefault(); go(); } else if (e.key === 'Escape') onCancel();
+    });
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+  }
+
+  function view(container, file, { onCopy, onShow, onEdit, onNew } = {}) {  // onShow: told when the switch draws the file again
     const count = `${file.lines} ${file.lines === 1 ? 'line' : 'lines'}`;
     const head = h('div', { class: 'fv-head' },
       h('span', { class: 'fv-path', title: file.path }, file.path),
       h('span', { class: 'fv-meta' }, humanSize(file.size) + (file.binary || file.truncated ? '' : ` · ${count}`)),
-      file.truncated && h('span', { class: 'fv-cut' }, `showing the first ${count}`),
-      file.hidden > 0 && h('span', { class: 'fv-cut fv-hidden' }, `${file.hidden} ${file.hidden === 1 ? 'value' : 'values'} hidden: ${file.hidden === 1 ? 'it looks' : 'they look'} like a secret`));
+      file.truncated && h('span', { class: 'fv-cut' }, `showing the first ${count}`));
+    const tools = h('span', { class: 'head-tools' });  // every control of the line, together at its right
+    head.append(tools);
     const body = h('div', { class: 'fv-body' });
     const quiet = (text) => body.replaceChildren(h('div', { class: 'fv-quiet' }, text));
 
     const find = !file.binary && file.text ? finder(body) : null;
-    if (find) head.append(find.bar);  // first of the things on the right: the switch and the buttons follow it closely
+    if (find) tools.append(find.bar);  // first of the things on the right: the switch and the buttons follow it closely
     if (file.binary) quiet('This is a binary file, so it cannot be shown.');
     else if (!file.text) quiet('This file is empty.');
     else if (/\.md$/i.test(file.name) && root.MD) {
@@ -259,8 +357,8 @@
         }
         find.run();  // the text on screen changed: find again in what shows now
       };
-      seg.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) show(b.dataset.mode); });
-      head.append(seg);
+      seg.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { show(b.dataset.mode); if (onShow) onShow(); } });
+      tools.append(seg);
       show('rendered');
     } else body.replaceChildren(raw(file.text));
 
@@ -275,14 +373,18 @@
         copy.classList.add('said');
         setTimeout(() => { word.textContent = 'copy'; copy.classList.remove('said'); }, 1200);
       });
-      head.append(copy);
+      tools.append(copy);
     }
+    if (onNew) tools.append(named('fv-act fv-new-btn', 'plus', 'New file', 'New file in this folder'));
+    if (onEdit && !file.binary && !file.truncated) tools.append(named('fv-act fv-edit-btn', 'edit', 'Edit', `Edit ${file.name}`));
+    tools.querySelector('.fv-new-btn')?.addEventListener('click', () => onNew());
+    tools.querySelector('.fv-edit-btn')?.addEventListener('click', () => onEdit());
     container.replaceChildren(h('div', { class: 'fv' }, head, body));
     if (find) find.run();
     return find;  // the page's Ctrl+F puts the keyboard in its box
   }
 
-  const api = { h, link, dom, tree, view, humanSize, finder, icon: (name) => icon(ICONS[name]) };
+  const api = { h, link, dom, tree, view, editor, namer, humanSize, finder, icon: (name) => icon(ICONS[name]) };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Files = api;
 })(typeof window !== 'undefined' ? window : globalThis);

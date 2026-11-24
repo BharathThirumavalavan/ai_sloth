@@ -35,7 +35,6 @@ Settings and presets: a task no longer has to be the same three sessions with th
 | Side bar | Which groups the side bar shows, and in which order, is a setting |
 | One task only | `"overrides"` in the task's `<task id>.json` change its steps, side bar and pull request rules without touching other tasks |
 | Mistakes | A preset that cannot be used starts nothing and says which setting is wrong. A mistake in the steps or the side bar never breaks the window: the usual ones show, and a line at the top says what is wrong |
-| A second copy | `bin/ai_sloth_beta` runs a copy of the code beside the installed app, as its own app with its own window name |
 
 Unchanged for anyone who sets nothing: the default preset starts the same three sessions on the same models, and
 their instructions are word for word what they were.

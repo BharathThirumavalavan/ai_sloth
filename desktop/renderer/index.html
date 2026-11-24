@@ -10,10 +10,16 @@
 <link rel="stylesheet" href="viz.css">
 </head>
 <body>
-<div id="titlebar"><img id="logo" src="icon.png" alt=""><span id="brand">ai_sloth</span><span id="folder"></span><span id="name"></span><span id="issue-key" hidden></span></div>
+<div id="titlebar"><img id="logo" src="icon.png" alt=""><span id="brand">ai_sloth</span><span id="folder"></span><span id="name"></span><span id="issue-key" hidden></span><span id="win-ctl"><button type="button" data-win="min" aria-label="Minimise" title="Minimise"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M4 8.5h8"/></svg></button><button type="button" data-win="max" aria-label="Maximise" title="Maximise or restore"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><rect x="4" y="4" width="8" height="8" rx="1.2"/></svg></button><button type="button" data-win="close" aria-label="Close" title="Close"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></button></span></div>
 <div id="app" class="side-hidden">
 
   <aside id="side" aria-label="Side bar">
+    <div id="side-tabs" class="seg" role="tablist" aria-label="Side bar parts">
+      <button type="button" role="tab" data-tab="work" title="Steps and team"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5l1.2 1.2 2-2M8 4.5h5.5M2.5 10.5l1.2 1.2 2-2M8 10.5h5.5"/></svg>Work<span class="tab-dot" hidden aria-label="a session is running"></span></button>
+      <button type="button" role="tab" data-tab="code" title="Changes and files"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5"/></svg>Code</button>
+      <button type="button" role="tab" data-tab="notes" title="Notepad and secrets"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.5h5.5L12 5v8.5H4zM6 7.5h4M6 10h4"/></svg>Notes</button>
+    </div>
+    <div id="side-scroll">
     <section class="group" data-group="steps">
       <button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Steps</span><span class="fold-sum"></span></button>
       <div class="fold-body"><div class="fold-inner" id="grp-steps"></div></div>
@@ -23,23 +29,24 @@
       <div class="fold-body"><div class="fold-inner" id="grp-changes"></div></div>
     </section>
     <section class="group" data-group="team">
-      <button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Team</span><span class="fold-sum"></span></button>
+      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Team</span><span class="fold-sum"></span></button><button class="add" id="team-add" aria-label="Add to the team" title="Add a team member or a terminal" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg></button><div id="team-menu" role="menu" aria-label="Add to the team" hidden><button class="row" role="menuitem" data-add="member">New team member</button><button class="row" role="menuitem" data-add="terminal">Terminal</button></div></div>
       <div class="fold-body"><div class="fold-inner" id="grp-team"></div></div>
     </section>
     <section class="group" data-group="secrets">
-      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Secrets</span><span class="fold-sum"></span></button><button class="add" id="secret-add" aria-label="Add a secret" title="Add a secret">+</button></div>
+      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Secrets</span><span class="fold-sum"></span></button><button class="add" id="secret-add" aria-label="Add a secret" title="Add a secret"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg></button></div>
       <div class="fold-body"><div class="fold-inner plain-list" id="grp-secrets"></div></div>
     </section>
     <section class="group" data-group="pad">
-      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Notepad</span><span class="fold-sum"></span></button><button class="add" id="pad-add" aria-label="Write on the notepad" title="Write on the notepad">+</button></div>
+      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Notepad</span><span class="fold-sum"></span></button><button class="add" id="pad-add" aria-label="Write on the notepad" title="Write on the notepad"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg></button></div>
       <div class="fold-body"><div class="fold-inner plain-list" id="grp-pad"></div></div>
     </section>
     <section class="group" data-group="files">
-      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Files</span><span class="fold-sum"></span></button></div>
+      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Files</span><span class="fold-sum"></span></button><button class="add" id="files-add" aria-label="New file" title="New file in the task's folder"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg></button></div>
       <div class="fold-body"><div class="fold-inner" id="grp-files"></div></div>
     </section>
+    </div>
     <section class="group" data-group="tasks">
-      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Tasks</span><span class="fold-sum"></span></button><button class="add" id="task-manage" aria-label="All tasks" title="All tasks: stop, resume, logs, remove"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor"><circle cx="8" cy="8" r="3.4" stroke-width="1.4"/><path stroke-width="2.2" d="M8 1.6v2.2M8 12.2v2.2M1.6 8h2.2M12.2 8h2.2M3.5 3.5 5 5M11 11l1.5 1.5M12.5 3.5 11 5M5 11l-1.5 1.5"/></svg></button><button class="add" id="task-new" aria-label="Start a new task" title="Start a new task from a folder">+</button></div>
+      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Tasks</span><span class="fold-sum"></span></button><button class="add" id="task-manage" aria-label="All tasks" title="All tasks: stop, resume, logs, remove"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M6 4h7.5M6 8h7.5M6 12h7.5M2.5 4h.5M2.5 8h.5M2.5 12h.5"/></svg></button><button class="add" id="task-new" aria-label="Start a new task" title="Start a new task from a folder"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg></button></div>
       <div class="fold-body"><div class="fold-inner plain-list" id="grp-tasks"></div></div>
     </section>
     <button class="row" id="settings-open" title="Settings: teams, steps, what you approve, the side bar (ctrl+,)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2 4.5h7M12 4.5h2M2 11.5h2M7 11.5h7"/><circle cx="10.5" cy="4.5" r="1.5"/><circle cx="5.5" cy="11.5" r="1.5"/></svg><span class="grow">Settings</span></button>
@@ -54,47 +61,52 @@
         </button>
         <span id="task"></span>
         <button id="step-chip" title="The step now. Click for all steps in the side bar"></button>
-        <button id="bell"></button>
+        <button id="back-chat" type="button" title="Back to the chat (Esc)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8H3.5M7.5 4L3.5 8l4 4"/></svg>Back to chat</button>
+        <button id="bell" class="none" aria-label="Nothing waits for you" title="Nothing waits for you"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.5V7a4 4 0 0 1 8 0v4.5l1 1H3z"/><path d="M6.5 14a1.5 1.5 0 0 0 3 0"/></svg><span class="count"></span></button>
       </div>
-      <div id="alerts"></div>
-      <div id="now" aria-label="Being worked on now"></div>
     </header>
 
     <div id="views">
       <section id="view-chat" class="view">
         <div id="plan"></div>
+        <div id="build-pin"></div>
         <div id="step-notes"></div>
-        <div id="chat" tabindex="-1">
+        <div id="chat-box">
+          <div id="top-float">
+            <div id="alerts"></div>
+            <div id="now" aria-label="Being worked on now"></div>
+          </div>
+          <div id="chat" tabindex="-1">
           <div id="items"></div>
           <div id="pending"></div>
-          <div id="working" role="status" hidden><span class="dots"><i></i><i></i><i></i></span><span id="working-text"></span></div>
+          <div id="working" role="status"><span class="dots"><i></i><i></i><i></i></span><span id="working-text"></span></div>
         </div>
-        <button id="new-hint" hidden>New notes below ↓</button>
+        </div>
+        <button id="new-hint" type="button" title="Go to the newest message" hidden><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v10M3.5 8.5L8 13l4.5-4.5"/></svg><span>Latest</span></button>
       </section>
 
       <section id="view-diff" class="view" hidden>
         <div class="view-head">
           <span id="diff-path"></span><span id="diff-count"></span>
-          <span class="seg"><button id="diff-one-btn">One column</button><button id="diff-two-btn">Side by side</button></span>
-          <button class="back" aria-label="Back to the chat" title="Back to the chat (Esc)">✕</button>
+          <span class="head-tools"><button id="review-submit" class="rv-submit" type="button" disabled>Submit review</button>
+          <span class="seg"><button id="diff-one-btn">One column</button><button id="diff-two-btn">Side by side</button></span></span>
         </div>
         <div id="diff-body" tabindex="-1"></div>
       </section>
 
       <section id="view-pad" class="view" hidden>
-        <div class="view-head"><span id="pad-title">Notepad</span><span class="label" id="pad-sub"></span><span id="pad-actions"></span><button class="back" aria-label="Back to the chat" title="Back to the chat (Esc)">✕</button></div>
-        <form id="pad-box" aria-label="Write on the notepad" autocomplete="off" hidden>
+        <div class="view-head"><span id="pad-title">Notepad</span><span class="label" id="pad-sub"></span><span class="head-tools"><span id="pad-actions"></span></span></div>
+        <form id="pad-box" class="fv fv-form" aria-label="Write on the notepad" autocomplete="off" hidden>
           <input id="pad-new-title" spellcheck="false" placeholder="Title (optional)">
-          <textarea id="pad-new-text" rows="12" spellcheck="false" placeholder="Write or paste anything here: text, markdown, pictures, files."></textarea>
+          <div class="fv-body fv-edit-box"><textarea id="pad-new-text" class="fv-edit" spellcheck="false" wrap="soft" placeholder="Write or paste anything here: text, markdown, pictures, files."></textarea></div>
           <div id="pad-files"></div>
-          <div id="pad-error" role="alert"></div>
-          <div class="buttons"><button type="button" id="pad-cancel">Cancel</button><button type="submit" id="pad-save">Save on the notepad</button></div>
+          <div class="fv-foot"><span id="pad-error" class="fv-said-line bad" role="alert"></span><button type="button" id="pad-cancel" class="st-btn" title="Cancel (Esc)">Cancel</button><button type="submit" id="pad-save" class="st-btn st-save" title="Save (ctrl+s)">Save</button></div>
         </form>
         <div id="pad-body" tabindex="-1"></div>
       </section>
 
       <section id="view-file" class="view" hidden>
-        <div class="view-head"><span>File</span><span class="label">read only</span><button id="file-pin" hidden>copy selection to notepad</button><button class="back" aria-label="Back to the chat" title="Back to the chat (Esc)">✕</button></div>
+        <div class="view-head"><span>File</span><span class="label">read only</span><span class="head-tools"><button id="file-pin" class="icon-btn" aria-label="Copy the selection to the notepad" title="Copy the selection to the notepad" hidden><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 1.8h5l-.7 4.4 2.4 2.6H3.8l2.4-2.6zM8 8.8v5.4"/></svg><span class="said"></span></button></span></div>
         <div id="file-body"></div>
       </section>
 
@@ -103,7 +115,6 @@
       <section id="view-peek" class="view" hidden>
         <div class="view-head">
           <span id="peek-name"></span><span id="peek-state"></span><span id="peek-mode"></span><span id="peek-session"></span>
-          <button class="back" aria-label="Back to the chat" title="Back to the chat (Esc)">✕</button>
         </div>
         <div id="peek-info"></div>
         <div id="peek-label"><span id="peek-label-left"></span><span id="peek-label-right"></span></div>
@@ -130,7 +141,7 @@
       <div id="status" role="status"></div>
     </div>
 
-    <footer id="foot"><button id="mode-chip" title="How much the team does by itself"></button><span id="links"></span><span id="usage" title="How much of your Claude allowance is used, from the coordinator's own status line"></span><button id="settings-open-foot" title="Settings: teams, steps, what you approve, the side bar (ctrl+,)">settings</button><span id="hints">ctrl+b side bar · ? help</span></footer>
+    <footer id="foot"><button id="mode-chip" title="How much the team does by itself"></button><span id="links"></span><button id="links-open" class="icon-btn" aria-label="All links" title="All links (ctrl+l)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M7 9a2.8 2.8 0 0 0 4 0l2-2a2.8 2.8 0 0 0-4-4l-1 1M9 7a2.8 2.8 0 0 0-4 0l-2 2a2.8 2.8 0 0 0 4 4l1-1"/></svg></button><span id="usage" title="How much of your Claude allowance is used, from the coordinator's own status line"></span><button id="settings-open-foot" class="icon-btn" aria-label="Settings" title="Settings: teams, steps, what you approve, the side bar (ctrl+,)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2 4.5h7M12 4.5h2M2 11.5h2M7 11.5h7"/><circle cx="10.5" cy="4.5" r="1.5"/><circle cx="5.5" cy="11.5" r="1.5"/></svg></button><span id="hints">ctrl+b side bar · ? help</span></footer>
   </div>
 
   <div id="drop" hidden><div>Drop to attach</div></div>
@@ -140,8 +151,9 @@
   <div id="tasks" hidden>
     <div id="tasks-box" role="dialog" aria-modal="true" aria-label="Tasks">
       <h2>Tasks</h2>
+      <button type="button" id="tasks-close" class="icon-btn dlg-x" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
       <form id="task-form" autocomplete="off">
-        <span class="label">New task</span>
+        <span class="section-label">New task</span>
         <button type="button" id="task-pick">Choose a folder…</button>
         <select id="task-preset" aria-label="Preset the new task starts with"></select>
         <span id="task-folder"></span>
@@ -150,12 +162,13 @@
       </form>
       <div id="tasks-said" role="status"></div>
       <div id="tasks-list"></div>
-      <div class="buttons"><span id="tasks-pages"></span><button type="button" id="tasks-close">Close</button></div>
+      <div class="buttons"><span id="tasks-pages"></span></div>
     </div>
   </div>
   <div id="secret" hidden>
     <form id="secret-box" role="dialog" aria-modal="true" aria-label="Save a secret" autocomplete="off">
       <h2>Save a secret for this task</h2>
+      <button type="button" id="secret-cancel" class="icon-btn dlg-x" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
       <p>A token, password or API key. Saved encrypted on this machine. Never shown again.</p>
       <label for="secret-name">Name</label>
       <input id="secret-name" spellcheck="false" placeholder="ACCESS_TOKEN">
@@ -163,8 +176,36 @@
       <input id="secret-value" type="password" spellcheck="false" placeholder="paste it here (hidden)">
       <label class="check"><input type="checkbox" id="secret-shared"> For every task, not only this one</label>
       <div id="secret-error" role="alert"></div>
-      <div class="buttons"><button type="button" id="secret-cancel">Cancel</button><button type="submit" id="secret-save">Save</button></div>
+      <div class="buttons"><button type="button" id="secret-no" class="st-btn">Cancel</button><button type="submit" id="secret-save">Save</button></div>
     </form>
+  </div>
+  <div id="member" hidden>
+    <form id="member-box" role="dialog" aria-modal="true" aria-label="New team member" autocomplete="off" novalidate>
+      <h2>New team member</h2>
+      <button type="button" id="member-x" class="icon-btn dlg-x" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+      <p>Works on this task only and reports to the coordinator.</p>
+      <label for="member-name">Name</label>
+      <input id="member-name" spellcheck="false" maxlength="11" placeholder="docs">
+      <div class="member-pair">
+        <span><label for="member-base">Allowed to</label>
+        <select id="member-base"><option value="readonly">Read and report</option><option value="tester">Test</option><option value="builder">Change code (after your approval)</option></select></span>
+        <span><label for="member-model">Model</label>
+        <select id="member-model"><option value="opus">Opus</option><option value="sonnet" selected>Sonnet</option><option value="haiku">Haiku</option></select></span>
+      </div>
+      <p id="member-base-says" class="member-says"></p>
+      <label for="member-role">Its job, in your words</label>
+      <textarea id="member-role" rows="5" maxlength="4000" placeholder="What this member is for"></textarea>
+      <div id="member-error" role="alert"></div>
+      <div class="buttons"><button type="button" id="member-no" class="st-btn">Cancel</button><button type="submit" id="member-save">Add</button></div>
+    </form>
+  </div>
+  <div id="secret-view" hidden>
+    <div id="secret-view-box" role="dialog" aria-modal="true" aria-labelledby="sv-name">
+      <h2 id="sv-name"></h2>
+      <button type="button" id="sv-close" class="icon-btn dlg-x" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+      <dl id="sv-facts"></dl>
+      <div class="buttons" id="sv-buttons"></div>
+    </div>
   </div>
 </div>
 <script src="md.js"></script>
@@ -178,5 +219,6 @@
 <script src="peek.js"></script>
 <script src="tasks.js"></script>
 <script src="composer.js"></script>
+<script src="suggest.js"></script>
 </body>
 </html>

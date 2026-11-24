@@ -79,8 +79,8 @@ SIGNS = {
     "start": "always: the first step",
     "plan_agreed": "the user approved the plan",
     "building": "a piece of work was approved for edits on this machine",
-    "built": "a build report is in (reports/point-*-build.md)",
-    "tested": "a test or check report is in (reports/*-test.md, reports/*-check.md)",
+    "built": "every piece of work in the plan has its build report (reports/point-<n>-build.md); without a plan, any one",
+    "tested": "every piece of work in the plan has its check report (reports/point-<n>-check.md); without a plan, any one",
     "done": "the full run's report is in, or a pull request of the task is merged",
     "pull_request_open": "the task has a pull request",
     "pull_request_merged": "a pull request of the task is merged",
@@ -94,7 +94,7 @@ SIDE_BAR = ["steps", "changes", "team", "secrets", "pad", "files", "tasks"]  # t
 #   ask-each-time  the user is asked every time: "Approve always" is never offered for this kind
 #   deny           a card of this kind cannot be made at all in this task
 # This only narrows what the window offers. It never approves anything: that is always the user's click in the window.
-KINDS = ("implement", "commit", "push", "linear-comment", "slack-message")
+KINDS = ("implement", "commit", "push", "pull-request", "pull-request-edit", "linear-comment", "slack-message")
 PERMISSIONS = ("ask", "ask-each-time", "deny")
 
 BUILTIN = {
@@ -717,7 +717,7 @@ def save(name, group=None):
         raise Wrong(f"{name} is built in. Save under another name, or edit \"presets\" in {CONFIG} by hand to change it.")
     if group:
         j, shown = load(Path(group) / "group.json", {}), for_task(group)
-        listed = [{"name": n, **{k: a.get(k) for k in ("role", "model", "effort", "instructions") if a.get(k)}} for n, a in (j.get("agents") or {}).items()]
+        listed = [{"name": n, **{k: a.get(k) for k in ("role", "model", "effort", "instructions") if a.get(k)}} for n, a in (j.get("agents") or {}).items() if not a.get("member")]  # a member the user added belongs to that task only
         if not listed:  # a task started before presets: its sessions as recorded, on the role cards of their names
             listed = [{"name": r, "role": "solo" if j.get("card") == "solo" else r, **(j.get("models") or {}).get(r, {})} for r in j.get("roles") or []]
         new = {"about": f"Saved from task {task_id(Path(group).name)}", "agents": agents(listed, name), "steps": shown["steps"], "side_bar": shown["side_bar"]}
@@ -816,7 +816,7 @@ def selftest():
         assert for_task(g) == {"preset": "low", "steps": STEPS, "side_bar": SIDE_BAR, "permissions": {k: "ask" for k in KINDS}, "problem": None}
         CONFIG.write_text(json.dumps({"permissions": {"push": "ask-each-time", "slack-message": "deny"}}))
         (g / "abc-9.json").write_text(json.dumps({"overrides": {"permissions": {"slack-message": "ask"}}}))
-        assert for_task(g)["permissions"] == {"implement": "ask", "commit": "ask", "push": "ask-each-time", "linear-comment": "ask", "slack-message": "ask"}, "the task's own over the file's over the default"
+        assert for_task(g)["permissions"] == {"implement": "ask", "commit": "ask", "push": "ask-each-time", "pull-request": "ask", "pull-request-edit": "ask", "linear-comment": "ask", "slack-message": "ask"}, "the task's own over the file's over the default"
         (g / "abc-9.json").write_text(json.dumps({"overrides": {"permissions": {"slack-message": "sometimes"}}}))
         assert set(for_task(g)["permissions"].values()) == {"ask-each-time"} and "permissions name any of" in for_task(g)["problem"], "a mistake never loosens: all asked each time"
         CONFIG.unlink()

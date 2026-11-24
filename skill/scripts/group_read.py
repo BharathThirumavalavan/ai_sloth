@@ -106,7 +106,7 @@ def files_stamp(g):
         except OSError:
             out.append(None)
     for n in ("plan.md", "plan-approvals.jsonl", "inbox.jsonl", "talk-sent.jsonl", "prs.json", "group.json", "points", "reports",
-              "cards", "card-answers.jsonl", "card-used.jsonl", "notepad.jsonl", "terms.jsonl"):
+              "cards", "card-answers.jsonl", "card-used.jsonl", "notepad.jsonl", "terms.jsonl", "permissions", "permission-answers.jsonl"):
         try:
             st = (g / n).stat()
             out.append([st.st_mtime_ns, st.st_size])
@@ -179,6 +179,47 @@ def open_questions(notes, sent):
     return set(still)
 
 
+ROWS_LINE = re.compile(r"^Rows?:[ \t]*([\d, \t\-–]+|[\d \t,]+and[ \t]+\d+)[ \t]*$", re.M | re.I)  # one line only
+
+
+def row_points(g, n):
+    """{row: point}. A brief's "Rows: 1-4" line says which plan rows its point covers; a row no brief names is point
+    i, unless brief i names other rows."""
+    named, own = {}, set()
+    for f in g.glob("points/*.md"):
+        if not f.stem.isdigit():
+            continue
+        try:
+            m = ROWS_LINE.search(f.read_text(errors="replace")[:4000])
+        except OSError:
+            continue
+        if not m:
+            continue
+        own.add(int(f.stem))
+        for part in re.split(r"[,\s]+(?:and\s+)?", re.sub(r"\s*[-–]\s*", "-", m[1]).strip()):
+            a, _, b = part.partition("-")
+            if a.isdigit():
+                for r in range(max(1, int(a)), min(n, int(b if b.isdigit() else a)) + 1):  # only rows the plan has
+                    named.setdefault(r, int(f.stem))
+    return {i: named.get(i, i if i not in own else None) for i in range(1, n + 1)}
+
+
+def plan_reports(g, kinds):
+    """For a task whose plan has rows: the time the last needed report arrived, when every row's point has a report
+    of one of these kinds (reports/point-<p>-<kind>.md); None when one is missing. False: the plan has no rows."""
+    plan = read_plan(g / "plan.md")
+    n = len(plan_parts(plan["body"])[1]) if plan else 0
+    if not n:
+        return False
+    times = []
+    for p in set(row_points(g, n).values()):
+        have = [f.stat().st_mtime for k in kinds if p is not None and (f := g / "reports" / f"point-{p}-{k}.md").exists()]
+        if not have:
+            return None  # a row with no point, or a point without its report: the whole plan is not there yet
+        times.append(min(have))
+    return datetime.fromtimestamp(max(times), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def sign_time(g, when, agreed_at=None):
     """When a step's sign first showed in the group folder, as a UTC time text; None when it has not. A sign is one
     of the names settings.py lists (plan_agreed, built ...) or {"file": pattern, "text": ...}: a file of the task's
@@ -194,10 +235,11 @@ def sign_time(g, when, agreed_at=None):
         return agreed_at or None
     if when == "building":
         return first("points/[0-9]*.md", text="Approved for local edits")
-    if when == "built":
-        return first("reports/point-*-build.md")
-    if when == "tested":
-        return first("reports/*-test.md", "reports/*-check.md")
+    if when in ("built", "tested"):  # every plan row's point; a task without plan rows: any report, as before
+        whole = plan_reports(g, ["build"] if when == "built" else ["check", "test"])
+        if whole is not False:
+            return whole
+        return first("reports/point-*-build.md") if when == "built" else first("reports/*-test.md", "reports/*-check.md")
     prs = [p for p in load(g / "prs.json", []) if isinstance(p, dict)]
     merged = any(str(p.get("state", "")).lower() == "merged" for p in prs)
     if when == "done":

@@ -18,11 +18,11 @@ const Settings = (() => {
     { id: 'hands', words: 'Hands on', about: 'Asks you for everything, every time.', want: () => 'ask-each-time' },
     { id: 'moderate', words: 'Moderate', about: 'Builds and commits without asking. Asks before sending anything outside.', want: (k) => (ON_THIS_MACHINE.has(k) ? 'ask' : 'ask-each-time') },
     { id: 'vibe', words: 'Vibe frenzy', about: 'Builds and commits without asking. Sends outside after you approve the first of each kind.', want: () => 'ask' }];
-  const SIGN_WORDS = { start: 'From the start', plan_agreed: 'When you approve the plan', building: 'When work is approved', built: 'When a build report is in',
-    tested: 'When a test report is in', done: 'When the full run passes, or a pull request is merged', pull_request_open: 'When the task has a pull request',
+  const SIGN_WORDS = { start: 'From the start', plan_agreed: 'When you approve the plan', building: 'When work is approved', built: 'When every piece of work is built',
+    tested: 'When every piece of work is checked', done: 'When the full run passes, or a pull request is merged', pull_request_open: 'When the task has a pull request',
     pull_request_merged: 'When a pull request is merged', file: 'When a file appears' };
   const GROUP_WORDS = { steps: 'Steps', changes: 'Changed files', team: 'Team', secrets: 'Secrets', pad: 'Notepad', files: 'Files', tasks: 'Tasks' };
-  const KIND_LABELS = { implement: 'Starting work on a plan', commit: 'A commit', push: 'A push', 'linear-comment': 'A comment on the task platform', 'slack-message': 'A message' };
+  const KIND_LABELS = { implement: 'Starting work on a plan', commit: 'A commit', push: 'A push', 'pull-request': 'Opening a pull request', 'pull-request-edit': 'Changing a pull request\'s title and description', 'linear-comment': 'A comment on the task platform', 'slack-message': 'A message' };
   const SERVICE_WORDS = { linear: 'Linear', slack: 'Slack' };
   // The two kinds that reach an outside service belong to the Connections of the preset in use (the open task's, else
   // the one new tasks start with): a row shows only when that service is connected, named after it. Only what is
@@ -37,6 +37,13 @@ const Settings = (() => {
   const PERMISSION_WORDS = { ask: 'Follows the slider', 'ask-each-time': 'Always ask me', deny: 'Never allow' };
   const SOURCE_WORDS = { yours: 'made by you' };  // where a preset comes from, as the Team page says it
   const copy = (x) => JSON.parse(JSON.stringify(x));
+  // Save is on only while what the pages edit differs from what was last read or saved
+  const edited = () => JSON.stringify({ draft: SS.draft, every: SS.every, task: SS.task });
+  function markSave() {
+    const same = edited() === SS.saved;
+    document.querySelectorAll('#view-settings [data-save]').forEach((b) => { b.disabled = same; b.title = same ? 'Nothing changed yet' : ''; });
+  }
+  for (const kind of ['input', 'change', 'click']) document.addEventListener(kind, (e) => { if (e.target.closest?.('#view-settings')) queueMicrotask(markSave); });
   const cur = () => SS.data.presets.find((p) => p.name === SS.preset) || SS.data.presets[0];
   const hasTask = () => !!SS.data.task;
 
@@ -48,6 +55,7 @@ const Settings = (() => {
     const enforced = d.problem ? Object.fromEntries(d.kinds.map((k) => [k, 'ask-each-time'])) : d.permissions;  // settings.py for_task: unreadable settings ask every time
     SS.every = { default: d.default, side_bar: copy(d.side_bar), permissions: copy(enforced), pull_requests: copy(d.pull_requests), artifacts: copy(d.artifacts) };
     SS.task = d.task ? { steps: copy(d.task.steps), side_bar: copy(d.task.side_bar), permissions: copy(d.task.permissions) } : null;
+    SS.saved = edited();
   }
 
   async function open(page) {
@@ -100,7 +108,7 @@ const Settings = (() => {
     return h('div', { class: 'st-scope' }, h('div', { class: 'seg', role: 'group', 'aria-label': 'Where this applies' },
       [['all', allWords], ['task', `This task only (${SS.data.task.id})`]].map(([v, words]) => h('button', { class: SS.scope === v ? 'on' : null, type: 'button', 'data-scope': v, 'aria-pressed': String(SS.scope === v), text: words, onclick: repaint(() => { SS.scope = v; SS.open = null; }) }))),
     SS.scope === 'task' ? h('span', { class: 'st-hint', text: own.includes(part) ? 'This task has its own.' : 'Same as every task until you save.' }) : null,
-    SS.scope === 'task' && own.includes(part) ? h('button', { class: 'st-btn', type: 'button', 'data-task-reset': part, text: 'Reset to every task', onclick: () => act('task', { [part]: null }) }) : null);
+    SS.scope === 'task' && own.includes(part) ? iconBtn('restart', { type: 'button', 'data-task-reset': part, onclick: () => act('task', { [part]: null }) }, 'Reset to every task') : null);
   }
 
   // An open row's title follows what is typed in it. Not a repaint: that would take the keyboard's place away.
@@ -154,7 +162,7 @@ const Settings = (() => {
     return h('div', { class: 'st-chips', 'data-chips': kind },
       list.map((n, i) => h('span', { class: `st-chip${missing(n) ? ' missing' : ''}`, title: missing(n) ? 'Not installed on this computer' : null },
         n, missing(n) ? h('span', { class: 'st-chip-note', text: 'not installed' }) : null,
-        locked ? null : h('button', { type: 'button', 'aria-label': `Remove ${n}`, text: '×', onclick: repaint(() => { list.splice(i, 1); }) }))),
+        locked ? null : h('button', { type: 'button', 'aria-label': `Remove ${n}`, title: `Remove ${n}`, onclick: repaint(() => { list.splice(i, 1); }) }, Files.icon('close')))),
       locked ? null : select('', [['', `Add a ${what}…`], ...have(kind).filter((n) => !list.includes(n)).map((n) => [n, n])], (v) => { if (v) { list.push(v); paint(); } },
         { class: 'st-in st-narrow', 'aria-label': `Add a ${what}`, 'data-add-chip': kind }));
   }
@@ -195,9 +203,9 @@ const Settings = (() => {
           : d.agents.filter((b) => b.role === a.role).length > 1 ? `Every ${a.role} shares these.` : '' }),
         field('Added for this member only (optional)', h('textarea', { class: 'st-in st-text', rows: 2, maxlength: 4000, 'data-extra': '', text: a.instructions || '', oninput: (e) => { a.instructions = e.target.value; } })),
         field('Skills', chips(a.skills || (a.skills = []), 'skills', 'skill'))],
-        h('div', { class: 'st-actions' }, builtIn(p) || a.role_text == null ? null : h('button', { class: 'st-btn', type: 'button', 'data-big': 'open', text: 'Open in a large editor', onclick: () => { SS.big = { was: a.role_text, edited: !!a.edited }; paint(); document.querySelector('.st-big textarea').focus(); } }),
-          a.instructions_changed && !a.edited ? h('button', { class: 'st-btn', type: 'button', 'data-card-reset': a.role, text: 'Reset to built in', onclick: () => act('instructions_reset', { name: SS.preset, role: a.role }) }) : null,
-          i > 0 ? h('button', { class: 'st-btn danger', type: 'button', 'data-remove': String(i), text: `Remove ${a.name || 'this session'}`, onclick: repaint(() => { d.agents.splice(i, 1); SS.open = null; }) }) : null)) : null]);
+        h('div', { class: 'st-actions' }, builtIn(p) || a.role_text == null ? null : iconBtn('expand', { type: 'button', 'data-big': 'open', onclick: () => { SS.big = { was: a.role_text, edited: !!a.edited }; paint(); document.querySelector('.st-big textarea').focus(); } }, 'Open in a large editor'),
+          a.instructions_changed && !a.edited ? iconBtn('restart', { type: 'button', 'data-card-reset': a.role, onclick: () => act('instructions_reset', { name: SS.preset, role: a.role }) }, 'Reset to built in') : null,
+          i > 0 ? iconBtn('trash', { class: 'icon-btn danger', type: 'button', 'data-remove': String(i), onclick: repaint(() => { d.agents.splice(i, 1); SS.open = null; }) }, `Remove ${a.name || 'this session'}`) : null)) : null]);
     const nameBox = (key, placeholder) => input(SS[key] || '', (v) => { SS[key] = v; }, { maxlength: 24, placeholder, 'data-name': key });
     return [head('Team', 'Who works on a task that starts with this preset.'), SS.big && d.agents[SS.open] ? bigEditor(d.agents[SS.open]) : null,
       p.problem ? h('div', { class: 'st-alert', role: 'alert', text: `This preset cannot be used as it is written in the settings file: ${p.problem}` }) : null,
@@ -215,12 +223,13 @@ const Settings = (() => {
         row('manage', [h('span', { text: 'Rename, copy or delete this preset' }), h('span', { class: 'st-v', text: SOURCE_WORDS[p.source] || p.source })], SS.sub === 'manage', repaint(() => { SS.sub = SS.sub === 'manage' ? null : 'manage'; })),
         SS.sub === 'manage' ? h('div', { class: 'st-edit' }, field('New name', nameBox('newName', 'small letters, digits, dashes')),
           h('div', { class: 'st-actions' },
-            h('button', { class: 'st-btn', type: 'button', 'data-preset': 'copy', text: 'Copy', onclick: () => act('preset_copy', { from: SS.preset, name: SS.newName }, () => { SS.preset = SS.newName; SS.newName = ''; }) }),
-            p.source === 'yours' ? h('button', { class: 'st-btn', type: 'button', 'data-preset': 'rename', text: 'Rename', onclick: () => act('preset_rename', { from: SS.preset, name: SS.newName }, () => { SS.preset = SS.newName; SS.newName = ''; }) }) : null,
-            SS.data.default !== SS.preset ? h('button', { class: 'st-btn', type: 'button', 'data-preset': 'default', text: 'Use for new tasks', onclick: () => act('default', { name: SS.preset }) }) : h('span', { class: 'st-hint', text: 'New tasks start with this one.' }),
-            h('button', { class: 'st-btn', type: 'button', 'data-preset': 'json', text: 'Copy to share', title: 'This preset as text you can keep, share and import again',
-              onclick: () => { api.copy(presetJson(p)); status('Copied the preset as JSON.', 'ok'); } }),
-            p.source !== 'built in' ? h('button', { class: 'st-btn danger', type: 'button', 'data-preset': 'delete', text: p.source === 'yours' ? 'Delete this preset' : 'Reset to built in', onclick: () => act('preset_delete', { name: SS.preset }) }) : null)) : null,
+            iconBtn('copy', { type: 'button', 'data-preset': 'copy', onclick: () => act('preset_copy', { from: SS.preset, name: SS.newName }, () => { SS.preset = SS.newName; SS.newName = ''; }) }, 'Copy as a new preset with this name'),
+            p.source === 'yours' ? iconBtn('edit', { type: 'button', 'data-preset': 'rename', onclick: () => act('preset_rename', { from: SS.preset, name: SS.newName }, () => { SS.preset = SS.newName; SS.newName = ''; }) }, 'Rename to this name') : null,
+            SS.data.default !== SS.preset ? iconBtn('star', { type: 'button', 'data-preset': 'default', onclick: () => act('default', { name: SS.preset }) }, 'Use for new tasks')
+              : iconBtn('star', { type: 'button', class: 'icon-btn on', 'data-preset': 'default', disabled: true }, 'New tasks start with this one'),
+            iconBtn('share', { type: 'button', 'data-preset': 'json',
+              onclick: () => { api.copy(presetJson(p)); status('Copied the preset as JSON.', 'ok'); } }, 'Copy to share: this preset as text you can keep, share and import again'),
+            p.source !== 'built in' ? iconBtn(p.source === 'yours' ? 'trash' : 'restart', { class: 'icon-btn danger', type: 'button', 'data-preset': 'delete', onclick: () => act('preset_delete', { name: SS.preset }) }, p.source === 'yours' ? 'Delete this preset' : 'Reset to built in') : null)) : null,
         row('import', [h('span', { text: 'Import a preset' })], SS.sub === 'import', repaint(() => { SS.sub = SS.sub === 'import' ? null : 'import'; })),
         SS.sub === 'import' ? h('div', { class: 'st-edit' },
           field('Paste the preset here', h('textarea', { class: 'st-in st-text st-import mono', spellcheck: 'false', 'data-import': '', text: SS.importText || '', placeholder: '{ "name": "mine", "agents": [ { "role": "coordinator" }, { "role": "builder" } ] }', oninput: (e) => { SS.importText = e.target.value; } })),
@@ -272,9 +281,9 @@ const Settings = (() => {
             field('Reached when', select(signOf(s), Object.entries(SIGN_WORDS), (v) => { s.when = v === 'file' ? { file: 'reports/' } : v; paint(); })),
             signOf(s) === 'file' ? field('File in the task\'s notes', input(s.when.file, (v) => { s.when.file = v; retitle(i, s.name || '(no name)', stepWords(s)); }, { class: 'st-in mono', placeholder: 'reports/staging.md' })) : h('div', {})),
           h('div', { class: 'st-actions' },
-            h('button', { class: 'st-btn', type: 'button', disabled: i === 0, text: 'Move up', onclick: move(i, -1) }),
-            h('button', { class: 'st-btn', type: 'button', disabled: i === list.length - 1, text: 'Move down', onclick: move(i, 1) }),
-            h('button', { class: 'st-btn danger', type: 'button', disabled: list.length === 1, 'data-remove': String(i), text: 'Remove step', onclick: repaint(() => { list.splice(i, 1); SS.open = null; }) }))) : null])),
+            iconBtn('up', { type: 'button', disabled: i === 0, onclick: move(i, -1) }, 'Move up'),
+            iconBtn('down', { type: 'button', disabled: i === list.length - 1, onclick: move(i, 1) }, 'Move down'),
+            iconBtn('trash', { class: 'icon-btn danger', type: 'button', disabled: list.length === 1, 'data-remove': String(i), onclick: repaint(() => { list.splice(i, 1); SS.open = null; }) }, 'Remove step'))) : null])),
       h('div', { class: 'st-actions' },
         h('button', { class: 'st-btn', type: 'button', 'data-add': 'step', text: 'Add a step', onclick: repaint(() => { list.push({ name: 'New step', when: { file: 'reports/' } }); SS.open = list.length - 1; }) }),
         h('button', { class: 'st-btn', type: 'button', 'data-usual': 'steps', text: 'Reset the steps', onclick: repaint(() => { list.splice(0, list.length, ...copy(SS.data.usual_steps)); SS.open = null; }) })),
@@ -290,8 +299,8 @@ const Settings = (() => {
       const on = bar.includes(g), i = bar.indexOf(g);
       return h('div', { class: `st-group${on ? '' : ' off'}` },
         h('label', { class: 'st-chk' }, h('input', { type: 'checkbox', checked: on, 'data-group-toggle': g, onchange: repaint(() => { if (on) bar.splice(i, 1); else bar.push(g); }) }), GROUP_WORDS[g]),
-        on ? h('span', { class: 'st-order' }, h('button', { class: 'st-btn small', type: 'button', disabled: i === 0, 'aria-label': `Move ${GROUP_WORDS[g]} up`, text: '↑', onclick: shift(g, -1) }),
-          h('button', { class: 'st-btn small', type: 'button', disabled: i === bar.length - 1, 'aria-label': `Move ${GROUP_WORDS[g]} down`, text: '↓', onclick: shift(g, 1) })) : null);
+        on ? h('span', { class: 'st-order' }, iconBtn('up', { type: 'button', disabled: i === 0, onclick: shift(g, -1) }, `Move ${GROUP_WORDS[g]} up`),
+          iconBtn('down', { type: 'button', disabled: i === bar.length - 1, onclick: shift(g, 1) }, `Move ${GROUP_WORDS[g]} down`)) : null);
     })));
     const pr = e.pull_requests;
     return [head('Tasks', 'For every task.'),
@@ -308,9 +317,13 @@ const Settings = (() => {
             field('Branches to leave out', input(pr.ignore_branches.join(', '), (v) => { pr.ignore_branches = v.split(',').map((x) => x.trim()).filter(Boolean); }, { class: 'st-in mono' }), 'wide'))) : null,
         h('div', { class: 'st-row static' }, h('label', { class: 'st-chk' }, h('input', { type: 'checkbox', checked: e.artifacts.record, onchange: (ev) => { e.artifacts.record = ev.target.checked; } }), 'Keep links to the pages a task makes'))),
       saveBar('', async () => {
-          if (SS.scope === 'task' && SS.sub === 'bar') return act('task', { side_bar: bar });
           if (e.default !== SS.data.default) { const r = await api.call('settings_do', { action: 'default', data: { name: e.default } }); if (!r.ok) { SS.said = { ok: false, text: r.status }; return paint(); } }
-          return act('every_task', { side_bar: e.side_bar, pull_requests: pr, artifacts: e.artifacts });
+          if (SS.scope !== 'task') return act('every_task', { side_bar: e.side_bar, pull_requests: pr, artifacts: e.artifacts });
+          // "This task only" is picked: the side bar goes to this task, the rest of the page holds for every task; the words say both
+          const r = await api.call('settings_do', { action: 'every_task', data: { pull_requests: pr, artifacts: e.artifacts } });
+          if (!r.ok) { SS.said = { ok: false, text: r.status }; return paint(); }
+          const words = 'Saved: the side bar for this task only, the rest for every task.';
+          return act('task', { side_bar: bar }, () => { SS.said.text = words; status(`✓ ${words}`, 'ok'); });
         })];
   }
 
@@ -332,19 +345,20 @@ const Settings = (() => {
     const link = (id, words) => h('button', { class: `st-link${SS.page === id ? ' on' : ''}`, type: 'button', 'data-page': id, 'aria-current': SS.page === id ? 'page' : null, text: words,
       onclick: repaint(() => { Object.assign(SS, { page: id, open: null, sub: null, said: null, big: false, scope: 'all' }); }) });
     $('#view-settings').replaceChildren(
-      h('div', { class: 'st-top' }, h('button', { class: 'st-btn', type: 'button', 'data-page': 'back', title: 'Back to the task (Esc)', text: '← Back', onclick: () => back() }), h('span', { class: 'st-top-title', text: 'Settings' })),
       h('div', { class: 'st-body' }, h('nav', { class: 'st-menu', 'aria-label': 'Settings' },
         field('Preset', select(SS.preset, SS.data.presets.map((p) => [p.name, presetWords(p) + (p.name === SS.data.default ? ' · new tasks' : '')]), (v) => { SS.preset = v; Object.assign(SS, { open: null, sub: null, said: null }); drafts(); paint(); },
           { class: 'st-in mono', 'data-preset-pick': '', disabled: !usesPreset, title: usesPreset ? 'The preset these pages show' : 'This page is not about one preset' })),
         PAGES.map(([id, words]) => link(id, words)),
-        h('div', { class: 'st-menu-label', text: 'For every task' }), link('tasks', 'Tasks')),
+        h('div', { class: 'st-menu-label section-label', text: 'For every task' }), link('tasks', 'Tasks')),
       h('div', { class: 'st-resizer', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Menu width', onmousedown: dragSide }),
       h('main', { class: 'st-main' }, h('div', { class: 'st-page' },
         SS.data.problem ? h('div', { class: 'st-alert', role: 'alert', text: `The settings file cannot be used as it is, so the usual settings show. ${SS.data.problem}` }) : null,
         { team: pageTeam, part: pagePart, steps: pageSteps, connections: pageConnections, tasks: pageTasks }[SS.page](),
         SS.said ? h('div', { class: SS.said.ok ? 'st-said ok' : 'st-said bad', role: SS.said.ok ? 'status' : 'alert', text: SS.said.text }) : null))));
-    const bar = $('#view-settings .st-savebar');
-    if (bar) bar.parentElement.append(bar);  // last on the page, below what was said about the last save
+    const bar = $('#view-settings .st-savebar'), said = $('#view-settings .st-said');
+    if (bar) bar.parentElement.append(bar);  // last on the page
+    if (bar && said) bar.firstChild.replaceWith(said);  // the bar floats over the page's foot: what the save said goes in it, in view
+    markSave();
   }
 
   // The new-task line's preset: a dropdown of preset names, on the preset new tasks start with. Filled anew at every

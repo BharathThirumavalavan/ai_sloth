@@ -25,6 +25,10 @@
 #   group.sh do      <issue> c<n>                                    ai_sloth tasks: run an approved card's action once (commit, push, start building)
 #   group.sh linear-link <issue> [<issue key>]                       ai_sloth tasks: save the Linear issue's link and title for the window (changes nothing in Linear). The key is the task id when that is one, else the key given here (remembered)
 #   group.sh pad     <issue> [<role> [write] "<title>" "<text>" | <role> edit <id> "<title>" "<text>" | <role> pin <note number|last>]   ai_sloth tasks: read the task's notepad, write on it, change an entry of your own, or pin a note to it
+#   group.sh member  <issue> add <name> <readonly|tester|builder> <opus|sonnet|haiku> [role-file]   ai_sloth tasks: the user adds a session to the RUNNING task (this task only); no file: the role text on stdin
+#   group.sh member  <issue> remove <name>                           ai_sloth tasks: stop a member the user added and take it off the task (the coordinator is told)
+#   group.sh terminal <issue> [name]                                 ai_sloth tasks: open a plain shell in the task's folder (terminal, terminal2 ...), or open a kept one again
+#   group.sh terminal <issue> close <name>                           ai_sloth tasks: stop that shell and take it off the task
 #   group.sh status  <issue>  |  group.sh stop <issue>
 # The application (group.json app_conf, set by claude-group) is settings only; app.sh does the work from them.
 set -euo pipefail
@@ -78,6 +82,7 @@ is_role() {
   local all; all="conversation $(roles | tr '\n' ' ')"
   case " $all " in *" ${1:-} "*) ;; *) die "role must be one of: ${all% }" ;; esac
 }
+taken() { jq -e --arg n "$1" '[(.roles // ["coordinator", "builder", "tester"])[], (.terminals // [])[], "conversation"] | index($n)' "$G/group.json" >/dev/null; }  # taken <name>: a session or terminal of this task has it
 is_worker() {  # is <name> a session that works (not the user's talk terminal)? Only answers; the caller says what is wrong
   case " $(roles | tr '\n' ' ') " in *" ${1:-} "*) return 0 ;; *) return 1 ;; esac
 }
@@ -215,6 +220,8 @@ permissions() {  # permissions <role> → settings JSON
         mcp__claude_ai_Slack__slack_get_file_upload_url mcp__claude_ai_Slack__slack_complete_file_upload) ;;
     builder)
       ed=("$b/**" "$G/points/*-plan.md" "$G/reports/**" "$G/notes/**" "$G/members/**"); extra=(mcp__serena) ;;
+    readonly)  # a member the user added read-only: the group folder only (the guard refuses the rest, the shell too)
+      ed=("$G/reports/**" "$G/notes/**" "$G/members/**") ;;
     tester)
       ed=("$G/reports/**" "$G/notes/**" "$G/members/**" "$t/references/**")
       e2e="$(app_load "$(app_conf)" >/dev/null 2>&1 && echo "$E2E_DIR")" || e2e=""
@@ -236,7 +243,7 @@ permissions() {  # permissions <role> → settings JSON
   # tools outright; the guard (cards.py, a hook on every shell command, read and search) covers the shell as well.
   if sloth; then
     local ef
-    for ef in '**/.env' '**/.env.*' '**/*.env' '**/env.yml' '**/env.yaml' '**/env.json' '**/env.toml' '**/env.ini'; do
+    for ef in '**/.env' '**/.env.*' '**/*.env' '**/env.yml' '**/env.yaml' '**/env.json' '**/env.toml' '**/env.ini' '**/credentials/**'; do
       deny+=("Read($ef)" "Edit($ef)")
     done
   fi
@@ -263,12 +270,15 @@ permissions() {  # permissions <role> → settings JSON
   local allow=("${common[@]}" "${extra[@]}" "${edits[@]}" ${own[@]+"${own[@]}"})
   local hook=""; [ -z "$lin" ] || hook="$SKILL/scripts/linear-scope.sh${team:+ $team}"  # no team: the hook refuses every Linear change
   # Builder and tester: each finished reply is forwarded to the coordinator (never to the user), so no result is lost.
-  local fwd=""; case "$k" in builder|tester) fwd="$SKILL/scripts/forward-reply.sh $issue $role" ;; esac
+  local fwd=""; case "$k" in builder|tester|readonly) fwd="$SKILL/scripts/forward-reply.sh $issue $role" ;; esac
   # ai_sloth tasks: the approval guard reads every shell command, file write, Linear and Slack tool call and Agent
   # Smith request before it runs, and refuses what no approved card covers (cards.py gate). The tools allowed above
   # are under it all the same: an allow rule spares a question, never the card. A post that fails gives its approval
   # back (cards.py release).
-  local gate="" release=""; ! sloth || { gate="python3 $CARDS gate $G $issue $SKILL/scripts/group.sh"; release="python3 $CARDS release $G"; }
+  local gate="" release=""; ! sloth || { gate="python3 $CARDS gate $G $issue $SKILL/scripts/group.sh $k"; release="python3 $CARDS release $G"; }
+  # ai_sloth tasks: a permission prompt the session is about to show also becomes a card in the window's chat (Allow,
+  # Deny). The hook waits 45 s for that click (cards.py PERMISSION_WAIT), then says nothing and the terminal's prompt decides.
+  local perm=""; ! sloth || perm="python3 $CARDS permission $G $role"
   # What the gate reads: the shell and file tools always; the posting tools of each connection that is on.
   local seen="Bash|Read|Grep|Edit|Write|MultiEdit|NotebookEdit" posted=""
   if [ -n "$lin" ] && [ -n "$sl" ]; then seen+="|mcp__claude_ai_(Linear|Slack)__.*"; elif [ -n "$lin" ]; then seen+="|mcp__claude_ai_Linear__.*"; elif [ -n "$sl" ]; then seen+="|mcp__claude_ai_Slack__.*"; fi
@@ -276,12 +286,13 @@ permissions() {  # permissions <role> → settings JSON
   [ -z "$lin" ] || posted="mcp__claude_ai_Linear__save_comment"
   [ -z "$sl" ] || posted+="${posted:+|}mcp__claude_ai_Slack__slack_send_message"
   [ -n "$posted" ] || release=""
-  jq -nc --argjson n "${#allow[@]}" --arg g "$G" --arg h "$hook" --arg f "$fwd" --arg gate "$gate" --arg release "$release" --arg seen "$seen" --arg posted "$posted" \
+  jq -nc --argjson n "${#allow[@]}" --arg g "$G" --arg h "$hook" --arg f "$fwd" --arg gate "$gate" --arg release "$release" --arg perm "$perm" --arg seen "$seen" --arg posted "$posted" \
     --argjson own "$(jq -c '.hooks' <<<"$PJ")" '$ARGS.positional as $a | {permissions: {allow: $a[:$n], deny: $a[$n:], additionalDirectories: [$g]},
     hooks: (({PreToolUse: ((if $h == "" then [] else [{matcher: "mcp__claude_ai_Linear__(save|create|delete|update|merge|submit|resolve|share|unshare)_.*",
       hooks: [{type: "command", command: $h}]}] end) + (if $gate == "" then [] else [{matcher: $seen,
       hooks: [{type: "command", command: $gate}]}] end))} + (if $release == "" then {} else {PostToolUseFailure: [{matcher: $posted,
-      hooks: [{type: "command", command: $release}]}]} end) + (if $f == "" then {} else {Stop: [{hooks: [{type: "command", command: $f}]}]} end))
+      hooks: [{type: "command", command: $release}]}]} end) + (if $f == "" then {} else {Stop: [{hooks: [{type: "command", command: $f}]}]} end)
+      + (if $perm == "" then {} else {PermissionRequest: [{hooks: [{type: "command", command: $perm, timeout: 60}]}]} end))
       | reduce ($own | to_entries[]) as $e (.; .[$e.key] = ((.[$e.key] // []) + $e.value)))}' \
     --args "${allow[@]}" "${deny[@]}"
 }
@@ -293,7 +304,28 @@ build_prompt() {  # build_prompt <role>  → prints the file path
   [ "$role" != coordinator ] || card="$(jq -r '.card // "coordinator"' "$G/group.json")"  # solo: planner and builder in one
   need_parts
   # The preset's own card for this role replaces the built-in one in full; so does its approvals.md.
-  mkdir -p "$G/prompts"; cat "$(jq -r --arg c "$card" --arg d "$SKILL/roles/$card.md" '.roles[$c] // $d' <<<"$PJ")" >"$out"
+  mkdir -p "$G/prompts"; : >"$out"
+  # ai_sloth: where the session runs comes first and is the engine's own; a preset's cards and instructions cannot drop it
+  if sloth; then cat >>"$out" <<ENVIRONMENT
+## Your environment (set by ai_sloth; settings and presets do not change this part)
+
+- You are the session named $role (role card: $card) of an ai_sloth task ($issue), one of these sessions: $(jq -r '(.roles // ["coordinator"]) | join(", ")' "$G/group.json").
+  The user talks to the team through the ai_sloth window: its chat, plan, steps, changed files with their
+  diffs and code review, each session's screen, the notepad and the Secrets screen.
+  Where your role card speaks of a terminal app, in this task that is the ai_sloth window.
+- Your folder (the code): $(cfg "cwd.$role"). The task's group folder: $G (notes/, reports/, points/, the plan,
+  decisions.md). Nothing else on this machine is the task's.
+- Notepad: the user reads it in the window. Use your tools mcp__notepad__read, mcp__notepad__write and
+  mcp__notepad__edit for every report and anything to come back to (details further down).
+- Secrets: the user saves them in the window's Secrets screen; they stay saved through every restart and stop, and
+  only the user removes them. Load them only inside the one command that needs one:
+  \`source $G/secrets.sh && <command using \$NAME>\` (they live in the desktop keyring and load only this way). Never
+  print, echo or copy a value (details further down).
+- After a restart you keep your history: read $G/notes/$role.md, then carry on.
+
+ENVIRONMENT
+  fi
+  cat "$(jq -r --arg c "$card" --arg d "$SKILL/roles/$card.md" '.roles[$c] // $d' <<<"$PJ")" >>"$out"
   # Files the preset appends to this card: chosen sections of one (headings matched from the line start), or all of it
   # without its front matter. A section that is missing stops the start: the card says it is there.
   while IFS= read -r inc; do
@@ -335,9 +367,10 @@ build_prompt() {  # build_prompt <role>  → prints the file path
     { printf '\n## Secrets and ai_sloth (every role)\n\n'
       cat <<SECRETS
 - The user saves tokens, passwords and API keys for this task in the ai_sloth window (Secrets, in its side bar). They
-  are stored encrypted. Use one only by loading it inside the command that needs it:
+  live in the desktop keyring (gpg files where there is none). Use one only by loading it inside the command that needs it:
   \`source $G/secrets.sh && curl -H "Authorization: Bearer \$NAME" ...\`  (each saved secret becomes a variable of its
-  own name, for that command only; gpg may open a passphrase window on the user's screen).
+  own name, for that command only). A value is never shown to you: printing, tracing (set -x, -v), listing the
+  environment, writing one to a file and reading the keyring any other way are refused.
 - Which names are saved: \`ai_sloth secrets ${issue#sloth-}\` (names and dates, never values).
 - A secret is missing, refused or expired: say so in a note and ask the user to add it in the window's Secrets
   screen. Never ask for a value in the chat, never print, echo or copy one, and never open the files under
@@ -403,15 +436,19 @@ for a yes is refused; \`group.sh go\` and approve notes do not exist here.
 - To ${acts} (coordinator only): write the card as JSON to a file
   in the group folder and run \`$SKILL/scripts/group.sh card $issue <file>\` (add re:N when it answers the user's
   message N; \`--replaces c<n>\` for a changed card). One exact action per card; a push always has its own card.
+- A pull request is never opened or changed without a card. After the push is done, write a pull-request card (the
+  pushed branch into the base branch, with the exact title and description); to change an open pull request's title
+  or description, a pull-request-edit card. \`group.sh do\` opens or changes it, as the user's own GitHub account.
 - The user's answer arrives as "[from the user, card c<n> version <v> (<kind>)] Approve", "... Change: <their
   words>" or "... Reject: <their words>".
   - Approve: run \`$SKILL/scripts/group.sh do $issue c<n>\`, typed exactly so, as a command of its own. It makes the
-    commit or the push itself, or records that building may start.${l_post}
+    commit, the push or the pull request itself, or records that building may start.${l_post}
   - Change: issue the changed card with \`--replaces c<n>\`. Reject: do not do it; carry on with what needs no yes.
 - A guard refuses, from the shell, every git command that can create a commit, move a branch or change a remote
   (commit, push, merge, pull, rebase, revert, cherry-pick, a reset to another commit, deleting or forcing a branch),
   and every GitHub command (\`gh\`) that does more than read. Reading, \`git fetch\`, staging, stashing and changing
-  branch run as usual. A commit and a push run only through \`group.sh do\`; the others have no card, so say what is
+  branch run as usual. A commit, a push, and opening a pull request or changing its title and description run only
+  through \`group.sh do\`; the others (merge, close, comment, review) have no card, so say what is
   needed in a note and the user does it.${l_guard}
 - The user's answers and settings are theirs alone: the card files, the plan's approvals, the settings file and this
   task's own record are never written by a session, and ai_sloth's own scripts are never run or changed by one.
@@ -434,7 +471,9 @@ for a yes is refused; \`group.sh go\` and approve notes do not exist here.
 | kind | exact |
 |---|---|
 | commit | "repo" (folder), "branch", "tree" (\`git write-tree\` of the staged files), "files": [{"path", "add", "del"}] (\`git diff --cached --numstat\`), "message" (the whole commit message) |
-| push | "repo", "remote", "commit" (full id), "branch" (the branch on the remote) |${l_rows}
+| push | "repo", "remote", "commit" (full id), "branch" (the branch on the remote) |
+| pull-request | "repo", "base" (the branch it goes into), "head" (the pushed branch it comes from, on origin), "title", "body" (the whole description), optional "draft": true |
+| pull-request-edit | "repo", "number" (the open pull request), "title", "body" (the new title and the whole new description) |${l_rows}
 ${l_names}
 The ai_sloth commands, for reference:
 SECRETS
@@ -487,6 +526,11 @@ team_section() {
   local sk="" s; while IFS= read -r s; do grep -qiF -- "$s" "$G/prompts/$me.md" 2>/dev/null || sk+="${sk:+, }$s"; done < <(jq -r --arg r "$me" '.agents[$r].skills // [] | .[]' "$G/group.json")
   [ -z "$sk" ] || printf '\n## Skills for you in this task\n\nUse these skills when they fit: %s.\n' "$sk"
   extra="$(jq -r --arg r "$me" '.agents[$r].instructions // empty' "$G/group.json")"
+  if [ "$(jq -r --arg r "$me" '.agents[$r].member // false' "$G/group.json")" = true ]; then
+    printf '\n## Your role in this task (the user wrote this when adding you to the running task)\n\n'
+    printf 'You were added to this task while it ran. You report to the coordinator: it hands you work (messages "[group %s] ..."), and each finished reply of yours reaches it by itself. Work within your role card; this text says what the user wants from you:\n\n%s\n' "$issue" "$extra"
+    return 0
+  fi
   [ -z "$extra" ] || printf '\n## Extra instructions for you in this task (the user wrote these in their settings)\n\n%s\n' "$extra"
 }
 
@@ -1202,6 +1246,55 @@ $(awk '/^\| *What changes/{on=1} on && /^\|/{print} on && !/^\|/{on=0}' <<<"$tex
     launch coordinator ""
     echo "group folder: $G" ;;
 
+  member)  # ai_sloth tasks: a session the user adds to a RUNNING task, saved in this task's group.json only (never a preset,
+    # never config.json). It starts from a base card (readonly, tester or builder: what it may do) plus the user's text,
+    # as the coordinator's child; stop, resume, restart and rm take it like the others, for it is one of the task's roles.
+    use="group.sh member <issue> add <name> <readonly|tester|builder> <opus|sonnet|haiku> [role-file]  (no file: the text on stdin), or member <issue> remove <name>"
+    sloth || die "member: only an ai_sloth task takes a new member"
+    if [ "${1:-}" = remove ]; then  # only a member the user added: its session stops and it leaves group.json; the coordinator is told
+      name="${2:-}"
+      jq -e --arg n "$name" '.agents[$n].member == true' "$G/group.json" >/dev/null 2>&1 || die "member: this task has no member named '$name' that you added (coordinator, builder and tester stay)"
+      "$HC" kill "$issue-$name" >/dev/null 2>&1 || true; "$HC" rm "$issue-$name" >/dev/null 2>&1 || true
+      jq --arg n "$name" '.roles -= [$n] | del(.agents[$n], .cwd[$n], .sessions[$n])' "$G/group.json" >"$G/group.json.tmp" && mv "$G/group.json.tmp" "$G/group.json"
+      ! "$HC" get "$issue-coordinator" >/dev/null 2>&1 || "$HC" send "$issue-coordinator" "[from the user] I removed the team member $name from this task: its session is stopped; send it no more work." >/dev/null || true
+      echo "removed $name from $issue"; exit 0
+    fi
+    [ "${1:-}" = add ] || die "member: $use"
+    name="${2:-}" base="${3:-}" model="${4:-}"
+    [[ $name =~ ^[a-z][a-z0-9]{0,10}$ ]] || die "member: a name is 1 to 11 small letters and digits, starting with a letter (got '$name')"
+    ! taken "$name" || die "member: $name is taken in this task; pick another name"
+    case "$base" in readonly|tester|builder) ;; *) die "member: it starts from readonly, tester or builder (got '$base')" ;; esac
+    case "$model" in opus|sonnet|haiku) ;; *) die "member: the model is opus, sonnet or haiku (got '$model')" ;; esac
+    "$HC" get "$issue-coordinator" >/dev/null 2>&1 || die "member: $issue is not running; resume it first, then add the member"
+    if [ -n "${5:-}" ]; then text="$(cat -- "$5")" || die "member: cannot read $5"; else text="$(cat)"; fi
+    [ -n "${text//[[:space:]]/}" ] || die "member: the role text is empty; say what this member is for"
+    [ "${#text}" -le 4000 ] || die "member: the role text is ${#text} characters; 4000 at most"
+    jq --arg n "$name" --arg b "$base" --arg m "$model" --arg x "$text" --arg s "$(uuidgen)" \
+      '.roles += [$n] | .agents[$n] = {role: $b, model: $m, instructions: $x, member: true} | .cwd[$n] = .cwd.coordinator | .sessions[$n] = $s' \
+      "$G/group.json" >"$G/group.json.tmp" && mv "$G/group.json.tmp" "$G/group.json"
+    launch "$name" ""
+    # One message to the coordinator, on one line (a newline would send it early): who, from which card, and what for.
+    "$HC" send "$issue-coordinator" "[from the user] I added a team member to this task: $name (starts from the $base card, model $model). It reports to you; hand it work with: $HC send $issue-$name \"[group $issue] <the work>\". Its role, in my words: $(tr -s '[:space:]' ' ' <<<"$text")" >/dev/null
+    echo "added $name ($base, $model) to $issue" ;;
+
+  terminal)  # ai_sloth tasks: a plain shell in the task's folder for the user. Not a Claude session and told to nobody;
+    # kept in group.json "terminals" so the window lists it; stop and rm close it, resume opens it again.
+    sloth || die "terminal: only an ai_sloth task has terminals"
+    if [ "${1:-}" = close ]; then  # terminal <issue> close <name>: the shell stops and leaves group.json
+      name="${2:-}"
+      jq -e --arg n "$name" '.terminals // [] | index($n)' "$G/group.json" >/dev/null || die "terminal: this task has no terminal named '$name'"
+      "$HC" kill "$issue-$name" >/dev/null 2>&1 || true; "$HC" rm "$issue-$name" >/dev/null 2>&1 || true
+      jq --arg n "$name" '.terminals -= [$n]' "$G/group.json" >"$G/group.json.tmp" && mv "$G/group.json.tmp" "$G/group.json"
+      echo "closed $issue-$name"; exit 0
+    fi
+    name="${1:-}"
+    if [ -z "$name" ]; then name=terminal; i=2; while taken "$name"; do name="terminal$i"; i=$((i + 1)); done
+    else jq -e --arg n "$name" '.terminals // [] | index($n)' "$G/group.json" >/dev/null || die "terminal: this task has no terminal named $name"; fi
+    "$HC" get "$issue-$name" >/dev/null 2>&1 && { echo "$issue-$name is already open"; exit 0; }
+    "$HC" run --bg --no-parent --name "$issue-$name" --label "group=$issue" --label "role=terminal" --cwd "$(cfg cwd.coordinator)" "${SHELL:-bash}" >/dev/null
+    jq --arg n "$name" '.terminals = ((.terminals // []) - [$n] + [$n])' "$G/group.json" >"$G/group.json.tmp" && mv "$G/group.json.tmp" "$G/group.json"
+    echo "opened $issue-$name" ;;
+
   status)
     for r in conversation $(roles); do
       "$HC" get "$issue-$r" 2>/dev/null | jq -r --arg r "$r" '"\($r)\t\(.state // "?")\t\(.status // "?")"' || echo -e "$r\tnot running"
@@ -1210,7 +1303,7 @@ $(awk '/^\| *What changes/{on=1} on && /^\|/{print} on && !/^\|/{on=0}' <<<"$tex
   stop)
     # the coordinator last among the workers: the others are its children
     # (builder and tester are named too: a group whose file is gone or unreadable still has them stopped)
-    for r in $({ roles | grep -vx coordinator; printf '%s\n' builder tester; } | awk '!seen[$0]++') coordinator conversation; do
+    for r in $(jq -r '.terminals // [] | .[]' "$G/group.json" 2>/dev/null) $({ roles | grep -vx coordinator; printf '%s\n' builder tester; } | awk '!seen[$0]++') coordinator conversation; do
       "$HC" kill "$issue-$r" >/dev/null 2>&1 && echo "stopped $issue-$r" || true
     done ;;
 

@@ -261,7 +261,7 @@ async def main():
                            env={**os.environ, "SHARED_SPACE_ROOT": str(T)})
         check("group.sh plan (no file) tells the coordinator version 1 is agreed", r.returncode == 0 and "version 1 agreed" in r.stdout)
         (G / "points").mkdir(exist_ok=True)
-        (G / "points" / "1.md").write_text("# Point 1\nApproved for local edits: go\n")
+        (G / "points" / "1.md").write_text("# Point 1\nRows: 1-2\nApproved for local edits: go\n")  # one point covers both plan rows
         (G / "reports").mkdir(exist_ok=True)
         (G / "reports" / "point-1-build.md").write_text("built\n")
         await app.poll()

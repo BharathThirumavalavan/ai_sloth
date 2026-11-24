@@ -19,7 +19,9 @@ test('markup a session writes stays text: it is never turned into elements', () 
 
 test('each line is its own part; table rows and bullets stay together', () => {
   const tree = markdown('**What happened:**\n- one\n- two\n| A | B |\n|---|---|\n| 1 | 2 |\nNothing needed');
-  assert.deepEqual(tree.map((n) => n[0]), ['p', 'ul', 'div', 'p']);
+  assert.deepEqual(tree.map((n) => n[0]), ['h4', 'ul', 'div', 'p']);
+  assert.deepEqual(tree[0], ['h4', {}, 'What happened:'], 'a line that is all bold is a section header');
+  assert.deepEqual(markdown('**Done** and more')[0][0], 'p', 'bold at the start of a line is not');
   assert.deepEqual(tree[1], ['ul', {}, ['li', {}, 'one'], ['li', {}, 'two']]);
   assert.deepEqual(tree[2][2], ['table', {}, ['thead', {}, ['tr', {}, ['th', {}, 'A'], ['th', {}, 'B']]], ['tbody', {}, ['tr', {}, ['td', {}, '1'], ['td', {}, '2']]]]);
 });

@@ -6,9 +6,10 @@ function paintComposer() {
   const target = $('#target'), role = S.role, prompt = watchingSession() && !!S.peek?.prompt;
   target.hidden = S.view !== 'peek';
   target.className = prompt ? 'amber' : '';
-  target.textContent = S.view !== 'peek' ? '' : S.smith ? 'Goes to Agent Smith. Esc goes back.'
+  target.textContent = S.view !== 'peek' ? ''
+    : S.smith ? 'Goes to Agent Smith. Esc goes back.'
     : prompt ? ''
-      : `What you type here goes straight to the ${role}, not through the coordinator. Esc goes back.`;
+      : `What you type here goes straight to the ${role}${role === 'coordinator' ? '' : ', not through the coordinator'}. Esc goes back.`;
   msg.placeholder = placeholder();
 }
 
@@ -34,7 +35,7 @@ function paintTray() {
     a.preview ? h('img', { src: a.preview, alt: '' }) : h('span', { class: 'icon', text: a.kind === 'video' ? '▶' : a.kind === 'image' ? '▣' : '▤' }),
     h('span', {}, h('div', { class: 'chip-name', title: a.name, text: a.name }),
       h('div', { class: 'chip-kind', text: a.busy ? 'preparing…' : a.kind === 'video' ? `video · ${plural(a.frames.length, 'still')}` : a.kind })),
-    h('button', { class: 'remove', 'aria-label': `Remove ${a.name}`, text: '×', onclick: () => removeAttachment(a) }))));
+    h('button', { class: 'remove', 'aria-label': `Remove ${a.name}`, title: `Remove ${a.name}`, onclick: () => removeAttachment(a) }, Files.icon('close')))));
 }
 
 // An attachment that will not be sent: its copies in the group folder go, and so does its preview.
@@ -142,8 +143,35 @@ function remember(line) {
   S.histPos = S.history.length;
 }
 
+// A comment on a diff line, as the coordinator gets it: the file and line, the line's own text, then the comment.
+function commentLine(p, comment) {
+  const t = p.text.trim(), said = t.length > 200 ? `${t.slice(0, 200)}…` : t;
+  return `${p.where}${p.before ? `, line ${p.n} before the change` : `:${p.n}`} ${said ? `\`${said}\`` : '(an empty line)'} — ${comment}`;
+}
+
+// A held list (app.js held) as one message to the coordinator, through the same send as a typed line: what was sent
+// leaves the list, and an item added while it was sending stays. `said`: what the user calls the list ("review").
+async function sendHeld(kind, list, text, said, each) {
+  if (!list.length) return null;
+  status(`Sending your ${said} to the coordinator…`);
+  const r = await api.call('send', { line: text, files: [], role: null, smith: false, plan_version: null });
+  if (!r.ok) return say(r);
+  unhold(kind, list);
+  if (S.view === 'diff') paintDiff();
+  status(`✓ ${said[0].toUpperCase()}${said.slice(1)} sent to the coordinator: ${plural(list.length, each)}.`, 'ok');
+  refreshState(true);
+  refreshTeam();
+  return r;
+}
+
+// The whole review as one message to the coordinator: every comment with its file, line and text, then the summary.
+function submitReview() {
+  const list = [...review()];
+  return sendHeld('review', list, [`Code review: ${plural(list.length, 'comment')} to fix.`, ...list.map((c, i) => `${i + 1}. ${commentLine(c, c.comment)}`)].join('\n'), 'review', 'comment');
+}
+
 async function submit() {
-  const text = msg.value.trim();
+  const typed = msg.value.trim(), text = typed;
   const role = S.view === 'peek' ? S.role : null, smith = S.view === 'peek' && S.smith;
   if (S.attachments.some((a) => a.busy)) return status('One moment: an attachment is still being prepared.');
   if (!text && !S.attachments.length) return null;
@@ -152,14 +180,14 @@ async function submit() {
   if (S.view === 'chat' && !S.st?.sloth && S.st?.plan && !S.st.plan.agreed && Date.now() - S.planSince < SETTLE_MS) return status('The plan just changed. Read it, then press Enter again.');
   const draft = { text: msg.value, attachments: S.attachments };
   const files = draft.attachments.map((a) => ({ path: a.entry.path, name: a.entry.name, kind: a.kind, frames: a.frames.map((f) => f.path) }));
-  remember(text);
+  remember(typed);
   msg.value = '';
   S.attachments = [];
   paintTray();
   grow();
   const pending = !role && $('#pending').appendChild(buildItem({ type: 'you', text, files }).el);
   if (pending) { pending.classList.add('sending'); toBottom(); }
-  status(`Sending to the ${role ? (smith ? `${role} for Agent Smith` : role) : 'coordinator'}…`);
+  if (role) status(`Sending to the ${smith ? `${role} for Agent Smith` : role}…`);  // to the coordinator, the line's ticks say it
   // a yes agrees a plan only while that plan is on the screen: from a diff, no plan version goes with the line
   const r = await api.call('send', { line: text, files, role, smith, plan_version: S.view === 'chat' ? S.st?.plan?.version ?? null : null });
   if (r.ok) await refreshState(true);
@@ -175,7 +203,9 @@ async function submit() {
     paintTray();
     grow();
   } else draft.attachments.forEach(discard);  // the user is already writing the next line: the unsent files are not kept
-  return say(r);
+  if (!r.ok || role || !/^Sent to the coordinator\.?$/.test(r.status || '')) say(r);  // a plain delivery is said by the line's tick
+  else status('');
+  if (r.asking) S.statusOf = { role: r.asking, after: S.teamAsked };  // app.js refreshTeam takes it away with the question
 }
 
 function wireComposer() {

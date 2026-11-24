@@ -27,6 +27,8 @@ function exactBlock(c) {
   }
   if (c.kind === 'commit') return [kv('Repository', e.repo), kv('Branch', e.branch), boxed('The commit message, exactly', e.message), filesTable(e.files || [])];
   if (c.kind === 'push') return [kv('Repository', e.repo), kv('Pushed to', `${e.remote} / ${e.branch}`), kv('Commit', e.commit)];
+  if (c.kind === 'pull-request') return [kv('Repository', e.repo), kv('From the branch', e.head), kv('Into the branch', e.base), e.draft ? kv('Opened as', 'a draft') : null, boxed('The title, exactly', e.title), boxed('The description, exactly', e.body)];
+  if (c.kind === 'pull-request-edit') return [kv('Repository', e.repo), kv('Pull request', `#${e.number}`), boxed('The new title, exactly', e.title), boxed('The new description, exactly', e.body)];
   if (c.kind === 'linear-comment') return [kv('Issue', e.issue), called(e.issue_title, 'the issue is the one with the key above'), kv('Posted from', e.account), boxed('The comment, exactly', e.body)];
   if (c.kind === 'slack-message') return [kv('Sent to', `the channel with the id ${e.channel}`), called(e.channel_name, 'the message goes to the id above'), kv('Sent from', e.account), e.thread_ts ? kv('In the thread', e.thread_ts) : null, boxed('The message, exactly', e.text)];
   return [];
@@ -34,7 +36,7 @@ function exactBlock(c) {
 
 function cardBody(c) {
   if (c.invalid) return [h('div', { class: 'ap-why', text: 'This card is not a valid card (its file was changed or is damaged), so it cannot be answered.' })];
-  const part = (label, lines, tag) => (lines?.length ? h('div', { class: 'ap-part' }, h('span', { class: 'label', text: label }), h(tag, {}, lines.map((l) => h('li', { text: l })))) : null);
+  const part = (label, lines, tag) => (lines?.length ? h('div', { class: 'ap-part' }, h('span', { class: 'section-label', text: label }), h(tag, {}, lines.map((l) => h('li', { text: l })))) : null);
   return [h('div', { class: 'ap-why', text: c.why }), part('What will happen', c.what_will_happen, 'ol'),
     c.what_else_changes?.length ? part('What else changes', c.what_else_changes, 'ul') : null,
     part('Asked next', c.after_approve_you_will_be_asked, 'ul'),
@@ -65,8 +67,44 @@ function paintCardRow({ el, it, cardRow: { head, details } }) {
   keyed(details, c || 'gone', () => (c ? cardBody(c) : h('div', { class: 'ap-why', text: 'This card is no longer in the task\'s folder.' })));
 }
 
+// ---- permission cards: a session is about to ask in its terminal for a tool (Claude Code's PermissionRequest hook,
+// cards.py permission). The card shows which session asks and the command or file exactly as given, with Deny and
+// Allow. Its hook waits a short while for the click; with none, the session's own prompt in its terminal decides.
+const PERM_STATES = { waiting: ['●', 'waiting for you'], allowed: ['✅', 'Allowed'], denied: ['✖', 'Denied'], timeout: ['○', 'Asked in its terminal: no answer here in time'] };
+
+function buildPermRow() {
+  const why = h('div', { class: 'ap-why' }), what = h('pre', { class: 'perm-what' }), acts = h('div', { class: 'perm-acts' });
+  const details = h('div', { class: 'ap-details' }, why, what, acts);
+  // answered, the card is one line; a click shows again what was asked
+  const head = h('div', { class: 'ap-head', onclick: () => { if (!head.closest('.state-waiting')) details.hidden = !details.hidden; } },
+    h('span', { class: 'dot' }), h('span', { class: 'pill approval', text: 'Permission' }), h('span', { class: 'title' }), h('span', { class: 'right' }));
+  return { permRow: { head, why, what, acts, details, shown: null }, el: h('div', { class: 'item card-row perm-row' }, head, details) };
+}
+
+function paintPermRow({ el, it, permRow }) {
+  const { head, why, what, acts, details } = permRow;
+  const p = (S.st.perms || []).find((x) => x.id === it.id), state = p ? p.state : 'timeout', [mark, words] = PERM_STATES[state];
+  if (permRow.shown !== state) { details.hidden = state !== 'waiting'; permRow.shown = state; }  // open while it waits, closed once answered
+  el.className = `item card-row perm-row state-${{ allowed: 'approved', denied: 'rejected' }[state] || state}`;
+  head.children[0].textContent = mark;
+  head.children[2].textContent = p ? `The ${p.role} asks to use ${p.tool}` : 'A permission request';
+  head.children[3].textContent = words + (p?.answered_at && state !== 'timeout' ? ` · ${hm(p.answered_at)}` : '');
+  why.textContent = p?.description || '';
+  why.hidden = !p?.description;
+  what.textContent = p?.what || '';  // as the session gave it: nothing is read from any file
+  keyed(acts, [it.id, state], () => (state !== 'waiting' ? [] : [
+    h('button', { type: 'button', class: 'st-btn', 'data-perm': 'deny', text: 'Deny', onclick: () => answerPerm(p, 'deny') }),
+    h('button', { type: 'button', class: 'st-btn st-save', 'data-perm': 'allow', text: 'Allow', onclick: () => answerPerm(p, 'allow') })]));
+}
+
+async function answerPerm(p, choice) {
+  for (const b of document.querySelectorAll(`.perm-row [data-perm]`)) b.disabled = true;  // one answer: the card stops taking clicks at once
+  say(await api.call('permission_answer', { id: p.id, choice }));
+  await refreshState(true);
+}
+
 // ---- hands-on and vibe mode: the chip in the footer, and the warning the user agrees to ---------------------------
-const KIND_WORDS = { implement: 'start of work on a plan', commit: 'commit', push: 'push', 'linear-comment': 'Linear comment', 'slack-message': 'Slack message' };
+const KIND_WORDS = { implement: 'start of work on a plan', commit: 'commit', push: 'push', 'pull-request': 'pull request', 'pull-request-edit': 'pull request change', 'linear-comment': 'Linear comment', 'slack-message': 'Slack message' };
 
 // The three positions, from asking everything to asking almost nothing. One line each: this box must read at a glance.
 const MODE_LEVELS = [
@@ -102,12 +140,12 @@ function toggleMode(show) {
   const paintBox = () => {
     $('#mode-box').replaceChildren(
       h('h2', { text: 'How much the team does by itself' }),
+      iconBtn('close', { class: 'icon-btn dlg-x', type: 'button', 'data-mode': 'stay', onclick: () => toggleMode(false) }, 'Cancel'),
       h('div', { class: 'mode-levels', role: 'radiogroup', 'aria-label': 'How much the team does by itself' }, MODE_LEVELS.map((l) => h('label', { class: `mode-level${pick === l ? ' on' : ''}` },
         h('input', { type: 'radio', name: 'mode-level', value: l.id, checked: pick === l, onchange: () => { pick = l; paintBox(); } }), h('span', { class: 'mode-name', text: l.words })))),
       h('p', { class: 'mode-about', 'aria-live': 'polite', text: pick.about }),
-      h('div', { class: 'ap-buttons' },
-        h('button', { class: pick.risky ? 'go' : 'stay', 'data-mode': pick.id, disabled: pick === modeLevel(), text: pick.risky ? `I accept: use ${pick.words}` : `Use ${pick.words}`, onclick: () => setMode(pick.id, true) }),
-        h('button', { class: 'stay', 'data-mode': 'stay', text: 'Cancel', onclick: () => toggleMode(false) })));
+      h('div', { class: 'ap-buttons' }, h('button', { class: 'st-btn', type: 'button', 'data-mode': 'cancel', text: 'Cancel', onclick: () => toggleMode(false) }),
+        h('button', { class: pick.risky ? 'go' : 'stay', 'data-mode': pick.id, disabled: pick === modeLevel(), text: pick.risky ? `I accept: use ${pick.words}` : `Use ${pick.words}`, onclick: () => setMode(pick.id, true) })));
     $('#mode-box input:checked').focus();
   };
   paintBox();
@@ -115,6 +153,8 @@ function toggleMode(show) {
 
 const CONFIRM = {
   push: (e) => `Push this commit to ${e.remote} / ${e.branch}?`,
+  'pull-request': (e) => `Open this pull request on GitHub, from ${e.head} into ${e.base}${e.draft ? ', as a draft' : ''}, from your own account?`,
+  'pull-request-edit': (e) => `Replace the title and description of pull request #${e.number} on GitHub with these, from your own account?`,
   'linear-comment': (e) => `Post this comment on ${e.issue} from your own Linear account?`,
   'slack-message': (e) => `Send this message to the channel with the id ${e.channel} (the session names it ${e.channel_name}) from your own Slack account?`,
 };
@@ -123,7 +163,7 @@ const CONFIRM = {
 // own step. `mode(m)` gives the click that goes to step m (null: back to the choices). `mayAlways`: vibe mode offers
 // "Approve always" for this card's kind.
 const cardInput = (placeholder) => h('textarea', { class: 'ap-input', id: 'card-text', rows: 2, placeholder });
-const cardBack = (mode) => h('button', { text: 'Back', onclick: mode(null) });
+const cardBack = (mode) => h('button', { type: 'button', class: 'back-step', text: 'Back', title: 'Back to the choices', onclick: mode(null) });  // a word beside a word button
 const CARD_STEPS = {
   choose: (c, mode, mayAlways) => h('div', { class: 'ap-buttons' },
     h('button', { class: 'approve', 'data-step': 'approve', text: mayAlways ? 'Approve this once' : 'Approve', onclick: () => (c.confirm ? mode('confirm')() : answerCard(c, 'approve')) }),
