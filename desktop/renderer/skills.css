@@ -1,31 +1,8 @@
-/* The Skills part (skills.js): a section per skills folder, each skill one row; Claude Code's own, read only. */
-.skill-row .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.skill-roles { font-size: var(--fs-small); color: var(--faint); flex-shrink: 0; }
-div.skill-row { cursor: default; }
-.skill-naming { display: flex; flex-direction: column; gap: 4px; padding: 2px 8px 4px 26px; }
-.skill-problem { font-size: var(--fs-small); color: var(--red); }
-
-/* a skill's tab: who uses it in a grey box at the top, then the SKILL.md's preview or its writing box */
-.skill-page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.skill-uses { flex-shrink: 0; margin: 14px var(--page-x) 0; padding: 10px 14px; background: var(--ask); border-radius: 8px;
-  display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-small); color: var(--body); }
-.skill-uses .kv { display: flex; gap: 10px; }
-.skill-uses .k { color: var(--dim); min-width: 84px; flex-shrink: 0; }
+/* The Skills part (skills.js) is styled with Tailwind classes there; what is left needs a selector a class cannot be, or must beat an older rule. */
+.skill-row[hidden] { display: none; }  /* a hidden row stays hidden whatever display class it has */
 .skill-used table { font-size: var(--fs-small); }
-.skill-when { color: var(--dim); }
-.skill-asking { flex-shrink: 0; margin: 14px var(--page-x) 0; color: var(--red); font-size: var(--fs-small); }
-.skill-body { flex: 1; min-height: 0; overflow: auto; }
-.skill-form { flex: 1; min-height: 0; height: auto; margin-top: 14px; border-top: 1px solid var(--line); }
+.skill-form { flex: 1; min-height: 0; height: auto; margin-top: 14px; border-top: 1px solid var(--line); }  /* beats .fv's own height */
 
 /* the delete question in the title actions: the bin and its yes are red, as everywhere a click deletes */
 .group-actions [data-action="skill-remove"], .group-actions [data-action="skill-remove-yes"],
 .group-actions [data-action="skill-remove"]:hover:not(:disabled), .group-actions [data-action="skill-remove-yes"]:hover:not(:disabled) { color: var(--red); }
-
-/* Import from Claude Code: one row per skill, its tick first; the button under the list */
-.skill-import { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.import-list { flex: 1; min-height: 0; overflow: auto; padding: 10px calc(var(--page-x) - 8px); }
-.import-row { cursor: pointer; }
-.import-row:hover { background: var(--ask); }
-.import-row input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; flex-shrink: 0; }
-.import-name { flex: 0 0 34%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
-.import-desc { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: var(--fs-small); }
