@@ -74,7 +74,7 @@ TOP = ("type", "kind", "title", "why", "scope", "what_will_happen", "what_else_c
 CAPS = {"title": 12, "why": 25}  # words
 LISTS = {"what_will_happen": (1, 4), "what_else_changes": (0, 3), "after_approve_you_will_be_asked": (0, 3)}
 NEEDS_CONFIRM = ("push", "pull-request", "pull-request-edit", "linear-comment", "slack-message")  # these leave the machine: the window asks once more
-PROTECTED = ("card-answers.jsonl", "card-used.jsonl", "plan-approvals.jsonl", "permission-answers.jsonl", "stage.json")
+PROTECTED = ("card-answers.jsonl", "card-used.jsonl", "plan-approvals.jsonl", "permission-answers.jsonl", "stage.json", "comments.jsonl", ".comments.lock")
 
 
 def now():
@@ -1055,7 +1055,10 @@ def kept_refusal(cmd, name, rest, cwd, g):
         if name == "group.sh":  # the talk app types as the user, "you" on the notepad is the user, and only the user adds a member or a terminal
             return ENGINE_WHY if rest[:1] in (["talk"], ["member"], ["terminal"]) else (
                 "Only the window writes on the notepad as the user. Write under your own name: group.sh pad <issue> <your role> \"<title>\" \"<text>\"."
-            ) if rest[:1] == ["pad"] and rest[2:3] == ["you"] else None
+            ) if rest[:1] == ["pad"] and rest[2:3] == ["you"] else (
+                "Only the user resolves, closes, cancels or assigns a review comment, in the window. After fixing one, mark it "
+                "resolved_by_ai with the mark_resolved_by_ai tool, saying what changed."
+            ) if rest[:1] == ["comment"] and (rest[2:3] == ["assign"] or "user" in rest[3:5]) else None
         if name == "hc":  # the sessions' terminals: one session messages and reads another; what starts or ends one is the engine's
             return None if rest[:1] and rest[0] in HC_OWN else (
                 "Starting, ending or taking over a session's terminal is not done from a session: hc send, read, ls and get are "

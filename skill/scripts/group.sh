@@ -1377,6 +1377,10 @@ if max(words) > 60:
       '.linear=$u | if (.task_title // "") == "" and $t != "" then .task_title=$t else . end'
     echo "$url" ;;
 
+  comment)  # review comments (comments.py): the sessions' tools (notepad_mcp.py) and the window come through here
+    sloth || die "comment: review comments are for tasks started with ai_sloth"
+    exec "$PY" "$SKILL/scripts/comments.py" "${1:-}" "$G" "${@:2}" ;;
+
   pad)  # the task's notepad: what the user and the sessions keep to come back to; the window lists it in its side bar
     # The window goes through here too (desktop/bridge.py): it writes as "you" and reads the entries with `json`.
     [ "${1:-}" = you ] || [ "${1:-}" = json ] || sloth || die "pad: the notepad is for tasks started with ai_sloth"
