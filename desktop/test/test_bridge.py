@@ -901,5 +901,17 @@ check("skill_remove: out of what sessions load, saying which presets still name 
       ({"removed": "aisloth:kickoff", "still_named_by": [{"preset": "w", "role": "builder"}]}, False, {"problems": ["There is no skill aisloth:kickoff."]}))
 bridge.R.SET.CONFIG, bridge.R.PROJECTS = REAL_CONFIG, REAL_PROJECTS
 
+# ---- a report's whiteboard: its edits and its outline kept in the task's folder, nothing outside it
+WB = D / "sloth-wb"
+WB.mkdir()
+KEY = "0123456789abcdef"
+check("a whiteboard never kept is none, not an error", bridge.whiteboard_load("g", WB, KEY), {"ok": True, "scene": None})
+check("a save keeps the board and its outline", (bridge.whiteboard_save("g", WB, KEY, {"elements": [{"id": "a"}]}, "Boxes:\n- A"),
+      bridge.whiteboard_load("g", WB, KEY)["scene"], (WB / "whiteboards" / f"{KEY}.txt").read_text()),
+      ({"ok": True}, {"elements": [{"id": "a"}]}, "Boxes:\n- A\n"))
+check("a key that is not 16 hex characters touches nothing", [bridge.whiteboard_save("g", WB, k, {}, "x")["ok"] for k in ("../x", "short", "0123456789ABCDEF", "")], [False] * 4)
+(WB / "whiteboards" / f"{KEY}.json").write_text("{not json")
+check("a board file that is not a board starts the diagram again", bridge.whiteboard_load("g", WB, KEY), {"ok": True, "scene": None})
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

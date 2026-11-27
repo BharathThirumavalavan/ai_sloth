@@ -1132,12 +1132,43 @@ def tasks(issue, g):
     return {"tasks": out}
 
 
+# A report's whiteboard: the board's edits are kept in the task's folder (whiteboards/<key>.json, the key being the first
+# 16 characters of the SHA-256 of the diagram's text, made by the window) with the short text outline beside it
+# (whiteboards/<key>.txt), which is all an agent reads: its boxes, arrows and notes, never the drawing.
+WHITEBOARD_KEY = re.compile(r"[0-9a-f]{16}")
+WHITEBOARD_MAX = 5 * 1024 * 1024
+
+
+def whiteboard_load(issue, g, key):
+    if not WHITEBOARD_KEY.fullmatch(key or ""):
+        return {"ok": False, "error": "that is not a whiteboard."}
+    try:
+        return {"ok": True, "scene": json.loads((g / "whiteboards" / f"{key}.json").read_text())}
+    except (OSError, ValueError):
+        return {"ok": True, "scene": None}  # none kept yet, or a file that is not a board: the diagram starts again
+
+
+def whiteboard_save(issue, g, key, scene, outline=""):
+    if not WHITEBOARD_KEY.fullmatch(key or ""):
+        return {"ok": False, "error": "that is not a whiteboard."}
+    text = json.dumps(scene)
+    if len(text) > WHITEBOARD_MAX:
+        return {"ok": False, "error": "this whiteboard is too big to keep."}
+    d = g / "whiteboards"
+    d.mkdir(exist_ok=True)
+    for name, body in ((f"{key}.json", text), (f"{key}.txt", str(outline)[:20000] + "\n")):
+        tmp = d / f".{name}.tmp"
+        tmp.write_text(body)
+        tmp.replace(d / name)  # a reader never sees half a file
+    return {"ok": True}
+
+
 COMMANDS = {"state": state, "team": team, "peek": peek, "diff": diff, "send": send, "answer": answer,
             "card_answer": card_answer, "permission_answer": permission_answer, "answer_question": answer_question, "pad_add": pad_add, "pad_remove": pad_remove, "pad_edit": pad_edit,
             "notepads_list": notepads_list, "notepad_read": notepad_read, "notepad_write": notepad_write, "notepad_new": notepad_new, "notepad_remove": notepad_remove,
             "notepad_check": notepad_check, "skills_list": skills_list, "skill_read": skill_read, "skill_save": skill_save, "skill_new": skill_new,
             "skill_remove": skill_remove, "skill_usage": skill_usage, "skills_import_list": skills_import_list, "skills_import": skills_import,
-            "settings_get": settings_get, "settings_check": settings_check, "settings_card": settings_card, "settings_do": settings_do, "rules_show": rules_show, "files_list": files_list, "files_read": files_read, "files_write": files_write, "files_new": files_new, "doc_read": doc_read,
+            "settings_get": settings_get, "settings_check": settings_check, "settings_card": settings_card, "settings_do": settings_do, "rules_show": rules_show, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_read": files_read, "files_write": files_write, "files_new": files_new, "doc_read": doc_read,
             "search": search, "replace": replace, "scm": scm, "graph": graph, "commit_files": commit_files, "tasks": tasks}
 
 
