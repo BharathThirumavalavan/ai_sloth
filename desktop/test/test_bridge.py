@@ -943,5 +943,27 @@ check("assigning names the session and tells it the usual way", (lambda r: (r["c
 (CM / "comments.jsonl").open("a").write("not json\n")
 check("a damaged line is skipped, the rest still read", [x["id"] for x in bridge.comments_list("g", CM)["comments"]], ["k1", "k3", "k4"])
 
+# ---- task notes (notes.jsonl) and docs (docs/index.json and docs/<slug>.md), as the engine's tools write them
+ND = D / "sloth-nd"
+ND.mkdir()
+check("no notes, no docs yet", (bridge.notes_list("g", ND), bridge.taskdocs_list("g", ND)), ({"ok": True, "notes": []}, {"ok": True, "docs": []}))
+n1 = bridge.note_add("g", ND, "  Remember the retry  ")["note"]
+n2 = bridge.note_add("g", ND, "Look at this", file="src/a.ts", line=12)["note"]
+check("a note is task-wide or on a line, by the user, open", (n1["id"], n1["body"], n1["by"], n1["status"], "file" in n1, n2["id"], n2["file"], n2["line"]), ("n1", "Remember the retry", "user", "open", False, "n2", "src/a.ts", 12))
+check("bad notes are refused", [bridge.note_add("g", ND, b, file=f, line=l)["ok"] for b, f, l in (("", None, None), ("x", "../a", 1), ("x", "/a", 1), ("x", "a", 0), ("x", "a", None))], [False] * 5)
+check("done, reopen, edit and delete write lines; delete keeps the history", (bridge.note_do("g", ND, "n1", "done")["note"]["status"], bridge.note_do("g", ND, "n1", "reopen")["note"]["status"],
+      bridge.note_do("g", ND, "n1", "edit", "Remember the retry, twice")["note"]["body"], bridge.note_do("g", ND, "n2", "delete")["ok"],
+      [n["id"] for n in bridge.notes_list("g", ND)["notes"]], sum(1 for _ in (ND / "notes.jsonl").open()), bridge.note_do("g", ND, "n2", "done")["ok"]),
+      ("done", "open", "Remember the retry, twice", True, ["n1"], 6, False))
+d1 = bridge.taskdoc_add("g", ND, "Design: the retry", "# Retry\n\n```mermaid\nflowchart LR\n  a --> b\n```\n", "How the retry works")["doc"]
+d2 = bridge.taskdoc_add("g", ND, "Design: the retry", "second")["doc"]
+check("a doc gets a slug from its title, a second one a number; the index and the files agree", (d1["slug"], d2["slug"], d1["by"], [e["slug"] for e in bridge.taskdocs_list("g", ND)["docs"]],
+      bridge.taskdoc_read("g", ND, "design-the-retry")["text"].startswith("# Retry")), ("design-the-retry", "design-the-retry-2", "user", ["design-the-retry", "design-the-retry-2"], True))
+check("a save replaces the text and says who and when; a missing or odd slug writes nothing", (bridge.taskdoc_save("g", ND, "design-the-retry-2", "changed")["doc"]["updated_by"], bridge.taskdoc_read("g", ND, "design-the-retry-2")["text"],
+      bridge.taskdoc_save("g", ND, "nope", "x")["ok"], bridge.taskdoc_save("g", ND, "../x", "x")["ok"], bridge.taskdoc_read("g", ND, "../index")["ok"], bridge.taskdoc_add("g", ND, "", "x")["ok"]),
+      ("user", "changed", False, False, False, False))
+(ND / "docs" / "index.json").write_text("{broken")
+check("a broken index is an empty list, not a crash", bridge.taskdocs_list("g", ND), {"ok": True, "docs": []})
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)
