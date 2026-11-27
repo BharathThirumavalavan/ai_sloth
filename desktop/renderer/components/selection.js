@@ -1,6 +1,7 @@
 // Chips, switch and checkbox (FilterChipTokens, AssistChipTokens, SwitchTokens, CheckboxTokens), sized for a desktop.
+// Chips keep their 8px corners when pressed: M3 morphs buttons, not chips.
 (function (root) {
-  const { h, icon, animate, pressMorph } = root.M3;
+  const { h, icon, animate } = root.M3;
 
   // M3 chips are 32px with 8px corners; here 24px. Selected filter chips take secondary-container, lose their outline,
   // gain a check that grows in from nothing, and rise one level on hover (FlatSelectedHoverContainerElevation).
@@ -18,7 +19,7 @@
       animate(check, { width: on ? ['0px', '18px'] : '0px' });
       onChange?.(on);
     });
-    return pressMorph(el, 4);
+    return el;
   }
 
   // assistChip({ label, icon, elevated, disabled, onClick })
@@ -27,7 +28,7 @@
     const el = h('button', { type: 'button', disabled, onclick: onClick,
       class: `${CHIP} gap-1 pl-2 pr-3 text-on-surface ${elevated ? 'border-0 bg-surface-container-low shadow-level-1 hover:shadow-level-2 disabled:bg-on-surface/12 disabled:shadow-none' : 'border border-outline-variant bg-transparent disabled:border-on-surface/12'}` },
     name && icon(name, { size: 14, cls: 'text-primary' }), label);
-    return pressMorph(el, 4);
+    return el;
   }
 
   // statusChip({ role: 'neutral'|'fail'|'warn'|'success'|'info', label, icon, onClick })
@@ -43,7 +44,7 @@
     const [box, tint, glyph] = STATUS[role];
     const el = h('button', { type: 'button', onclick: onClick, 'data-role': role, class: `${CHIP} gap-1 border-0 pl-2 pr-3 text-label-medium-emphasized ${box}` },
       icon(name || glyph, { size: 14, filled: true, cls: tint }), label);
-    return pressMorph(el, 4);
+    return el;
   }
 
   // switchControl({ selected, disabled, label, onChange(selected) })
