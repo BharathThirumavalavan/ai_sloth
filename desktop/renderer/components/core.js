@@ -73,12 +73,12 @@
   // A new element arriving (a chat line, a card): rises 8px and fades in.
   const enter = (el) => animate(el, { transform: ['translateY(8px)', 'translateY(0)'], opacity: [0, 1] }, 'spatial-default', { opacity: 'effects-default' });
 
-  // tooltip(target, text) adds it to an element; tooltipEl(text) is the bubble alone
+  // tooltip(target, text, { side: 'below'|'right' }) adds it to an element; tooltipEl(text) is the bubble alone
   // M3's plain tooltip (inverse surface, 4px corners, body small) on hover or keyboard focus of `target`.
   function tooltipEl(text) {
     return h('div', { role: 'tooltip', class: 'pointer-events-none min-h-6 max-w-80 rounded-extra-small bg-inverse-surface px-2 py-1 font-sans text-body-small text-inverse-on-surface' }, text);
   }
-  function tooltip(target, text) {
+  function tooltip(target, text, { side = 'below' } = {}) {
     let tip = null, timer = 0;
     const show = () => {
       clearTimeout(timer);
@@ -88,10 +88,16 @@
         tip.style.opacity = '0';
         document.body.append(tip);
         const r = target.getBoundingClientRect(), t = tip.getBoundingClientRect();
-        const below = r.bottom + 4 + t.height < innerHeight;
-        tip.style.left = `${Math.max(4, Math.min(innerWidth - t.width - 4, r.left + r.width / 2 - t.width / 2))}px`;
-        tip.style.top = `${below ? r.bottom + 4 : r.top - 4 - t.height}px`;
-        tip.style.transformOrigin = below ? 'top center' : 'bottom center';
+        if (side === 'right') {  // beside a rail item, so it never covers the next one
+          tip.style.left = `${r.right + 4}px`;
+          tip.style.top = `${r.top + r.height / 2 - t.height / 2}px`;
+          tip.style.transformOrigin = 'left center';
+        } else {
+          const below = r.bottom + 4 + t.height < innerHeight;
+          tip.style.left = `${Math.max(4, Math.min(innerWidth - t.width - 4, r.left + r.width / 2 - t.width / 2))}px`;
+          tip.style.top = `${below ? r.bottom + 4 : r.top - 4 - t.height}px`;
+          tip.style.transformOrigin = below ? 'top center' : 'bottom center';
+        }
         requestAnimationFrame(() => { if (tip) tip.style.opacity = '1'; });
         animate(tip, { transform: ['scale(0.8)', 'scale(1)'] });
       }, 300);
