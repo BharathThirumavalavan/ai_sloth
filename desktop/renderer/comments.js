@@ -14,6 +14,8 @@ function watchComments(ed, where) {
   CM.editors.set(ed, { where, zones: [], marks: null });
   ed.onDidChangeModel(() => paintReviewComments());
   ed.addAction({ id: 'sloth.comment-add', label: 'Add comment', contextMenuGroupId: 'navigation', contextMenuOrder: 2, run: (x) => startComment(x, 'review') });
+  // "Ask in chat": the selected lines go into the message box as path:first-last, to send with a question
+  ed.addAction({ id: 'sloth.ask-chat', label: 'Ask in chat', contextMenuGroupId: 'navigation', contextMenuOrder: 4, precondition: 'editorHasSelection', run: (x) => askInChat(x) });
   ed.addAction({ id: 'sloth.comment-info', label: 'Add info', contextMenuGroupId: 'navigation', contextMenuOrder: 3, run: (x) => startComment(x, 'info') });
 }
 
@@ -126,3 +128,12 @@ const commentRows = () => CM.list.filter((c) => CM_SHOWN.includes(c.status) && c
   .map((c) => ({ path: c.file, line: c.line, message: c.body, error: !!c.blocking, comment: c.id }));
 
 addEventListener('DOMContentLoaded', () => { refreshComments(); CM.timer = setInterval(refreshComments, 3000); });
+
+function askInChat(ed) {
+  const at = CM.editors.get(ed)?.where(), sel = ed.getSelection();
+  if (!at || !sel) return;
+  const first = sel.startLineNumber, last = sel.endColumn === 1 && sel.endLineNumber > first ? sel.endLineNumber - 1 : sel.endLineNumber;
+  msg.value = `${msg.value.trimEnd()}${msg.value.trim() ? ' ' : ''}${at.names.at(-1)}:${first}${last > first ? `-${last}` : ''} `;
+  msg.dispatchEvent(new Event('input', { bubbles: true }));
+  msg.focus();
+}
