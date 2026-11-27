@@ -1027,6 +1027,21 @@ def files_list(issue, g, sub=""):
         return {"error": str(e)}
 
 
+def files_exist(issue, g, paths):
+    """Which of these paths are files of the task's folder the window may show: a chat link `path:line` is a link only for those.
+    A secret, a path outside the folder and one that is not there are all simply "no"."""
+    folder = task_folder(g)
+    out = {}
+    for p in (paths if isinstance(paths, list) else [])[:60]:
+        if not isinstance(p, str) or not p or len(p) > 300:
+            continue
+        try:
+            out[p] = bool(folder) and FT.locate(folder, p).is_file()
+        except (ValueError, OSError):  # Locked is a ValueError
+            out[p] = False
+    return {"ok": True, "exist": out}
+
+
 def files_read(issue, g, path, raw=False):
     """One file of the task's folder; raw: as it is, with its hash, for the window's editor."""
     folder = task_folder(g)
@@ -1265,7 +1280,7 @@ COMMANDS = {"state": state, "team": team, "peek": peek, "diff": diff, "send": se
             "notepads_list": notepads_list, "notepad_read": notepad_read, "notepad_write": notepad_write, "notepad_new": notepad_new, "notepad_remove": notepad_remove,
             "notepad_check": notepad_check, "skills_list": skills_list, "skill_read": skill_read, "skill_save": skill_save, "skill_new": skill_new,
             "skill_remove": skill_remove, "skill_usage": skill_usage, "skills_import_list": skills_import_list, "skills_import": skills_import,
-            "settings_get": settings_get, "settings_check": settings_check, "settings_card": settings_card, "settings_do": settings_do, "rules_show": rules_show, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_read": files_read, "files_write": files_write, "files_new": files_new, "doc_read": doc_read,
+            "settings_get": settings_get, "settings_check": settings_check, "settings_card": settings_card, "settings_do": settings_do, "rules_show": rules_show, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_exist": files_exist, "files_read": files_read, "files_write": files_write, "files_new": files_new, "doc_read": doc_read,
             "search": search, "replace": replace, "scm": scm, "graph": graph, "commit_files": commit_files, "tasks": tasks}
 
 
