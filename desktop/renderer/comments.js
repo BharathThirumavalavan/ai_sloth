@@ -14,7 +14,7 @@ function watchComments(ed, where) {
   CM.editors.set(ed, { where, zones: [], marks: null });
   ed.onDidChangeModel(() => paintReviewComments());
   ed.addAction({ id: 'sloth.comment-add', label: 'Add comment', contextMenuGroupId: 'navigation', contextMenuOrder: 2, run: (x) => startComment(x, 'review') });
-  ed.addAction({ id: 'sloth.comment-info', label: 'Add information comment', contextMenuGroupId: 'navigation', contextMenuOrder: 3, run: (x) => startComment(x, 'info') });
+  ed.addAction({ id: 'sloth.comment-info', label: 'Add info', contextMenuGroupId: 'navigation', contextMenuOrder: 3, run: (x) => startComment(x, 'info') });
 }
 
 async function refreshComments() {
