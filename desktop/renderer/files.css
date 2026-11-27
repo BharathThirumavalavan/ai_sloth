@@ -1,30 +1,75 @@
 /* The Files part: the folder tree (ft-), the view of one file (fv-) and its plain editor. Colours come from app.css. */
 
-/* ---- the tree: rows 27px high like every side bar row, 14px further in per level ---- */
-.ft, .ft-kids { display: flex; flex-direction: column; gap: 2px; }
-.ft { font-size: 13px; }
-.ft-row { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; height: 27px; border-radius: 6px;
-  padding: 0 8px 0 calc(8px + var(--depth, 0) * 14px); color: var(--body); }
+/* ---- every tree (tree.js: Files, Source Control, Search), as VS Code's: 22px rows touching, 8px a level after an 8px
+   start, a 16px chevron column, the 16px picture 6px before the name. A guide line down each open folder's rows, always
+   shown, under the folder's chevron: --edge, and --btn-line for the folder holding the row with the keyboard. ---- */
+.tree { position: relative; display: flex; flex-direction: column; gap: 0; font-size: 13px; }
+.tree-kids { position: relative; display: flex; flex-direction: column; }
+.tree-kids[hidden] { display: none; }
+.tree-kids::before { content: ''; position: absolute; top: 0; bottom: 0; left: calc(8px + var(--depth) * 8px); border-left: 1px solid var(--edge);
+  z-index: 1; pointer-events: none; }
+.tree-kids.lit::before { border-color: var(--btn-line); }
+.tree .tree-row { display: flex; align-items: center; gap: 0; height: 22px; min-height: 22px; padding: 0 12px 0 calc(8px + var(--depth) * 8px);
+  border-radius: 0; width: 100%; min-width: 0; flex-shrink: 0; }
+.tree-twisty { width: 16px; height: 16px; flex-shrink: 0; color: var(--dim2); }
+.tree-row[aria-expanded] > .tree-twisty { background: currentColor; -webkit-mask: url(chevron.svg) center / 16px no-repeat; transition: transform .15s var(--ease); }
+.tree-row[aria-expanded="false"] > .tree-twisty { transform: rotate(-90deg); }
+.tree-row > .ft-icon { width: 16px; height: 16px; margin-right: 6px; flex-shrink: 0; }
+/* the folders the top row sits in, stuck over the rows while they scroll (tree.js places it) */
+.tree-sticky { position: absolute; left: 0; right: 0; z-index: 3; background: var(--side); display: flex; flex-direction: column; }
+.tree-sticky:empty { display: none; }
+.tree-sticky::after { content: ''; position: absolute; left: 0; right: 0; bottom: -3px; height: 3px; box-shadow: #00000066 0 6px 6px -6px inset; }
+.tree-sticky .tree-row { background: var(--side); cursor: pointer; }
+.tree-sticky .tree-row:hover { background: var(--ask); }
+
+/* ---- Files ---- */
+.ft-row { color: var(--body); }
 .ft-row:hover { background: var(--ask); }
 .ft-row.current { background: var(--band); color: var(--text); }
 .ft-dir { color: var(--text); }
-.ft-arrow { width: 8px; flex-shrink: 0; text-align: center; color: var(--dim2); transition: transform .15s var(--ease); }
-.ft-dir .ft-arrow::before { content: '›'; }
-.ft-dir[aria-expanded="true"] .ft-arrow { transform: rotate(90deg); }
 .ft-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ft-size { margin-left: auto; padding-left: 8px; color: var(--faint); font-size: 12px; white-space: nowrap; flex-shrink: 0; }
-.ft-note { min-height: 27px; display: flex; align-items: center; color: var(--faint); font-size: 12px;
-  padding: 0 8px 0 calc(26px + var(--depth, 0) * 14px); }
+.ft-dir .ft-git { margin-left: auto; }
+.ft-git { width: 16px; flex-shrink: 0; text-align: center; font-size: 12px; }
+.ft-dir[data-git] .ft-git::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; vertical-align: middle; }
+.ft-dir[data-git="ignored"] .ft-git::before { display: none; }
+/* git's colours, as Source Control's (DESIGN.md) */
+.ft-row[data-git="M"] :is(.ft-name, .ft-git) { color: #e2c08d; }
+.ft-row:is([data-git="A"], [data-git="U"]) :is(.ft-name, .ft-git) { color: #73c991; }
+.ft-row[data-git="D"] :is(.ft-name, .ft-git) { color: #c74e39; }
+.ft-row[data-git="R"] :is(.ft-name, .ft-git) { color: #4ec9b0; }
+.ft-row[data-git="C"] :is(.ft-name, .ft-git) { color: #e4676b; }
+.ft-row[data-git="ignored"] .ft-name { color: var(--faint); }
+.ft-row[data-git="ignored"] .ft-icon { opacity: .55; }
+.ft-note { min-height: 22px; display: flex; align-items: center; color: var(--faint); font-size: 12px;
+  padding: 0 8px 0 calc(24px + var(--depth, 0) * 8px); }
 .ft-error { color: var(--red); padding-top: 3px; padding-bottom: 3px; overflow-wrap: anywhere; }
+/* a file with syntax errors, as VS Code's Explorer: its name and its count in red (over git's colour) */
+.ft-count { padding-left: 6px; font-size: 12px; flex-shrink: 0; }
+.ft-count:empty { display: none; }
+.ft-row.ft-problem :is(.ft-name, .ft-count) { color: var(--red); }
+/* and its tab: the name and the count after it in red */
+.doc-tab.has-errors :is(.doc-name, .doc-note) { color: var(--red); }
+
+/* the Problems tab of the panel: one 22px row per problem, its mark, the message, then where it is */
+.pr-row { display: flex; align-items: center; gap: 6px; width: 100%; height: 22px; flex-shrink: 0; padding: 0 12px; font-size: var(--fs); color: var(--body); text-align: left; }
+.pr-row:hover { background: var(--ask); }
+.pr-row > svg { width: var(--icon); height: var(--icon); flex-shrink: 0; }
+.pr-row.error > svg { color: var(--red); }
+.pr-row.warning > svg { color: var(--amber); }
+.pr-msg { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.pr-where { flex-shrink: 0; font-size: var(--fs-small); color: var(--faint); white-space: nowrap; }
 
 /* ---- one file ---- */
-.fv { flex: 1; height: 100%; min-height: 0; display: flex; flex-direction: column; }
+.fv { position: relative; flex: 1; height: 100%; min-height: 0; display: flex; flex-direction: column; }
+/* the New file form's header (a file itself has none) */
 .fv-head { display: flex; align-items: center; gap: var(--gap); padding: 8px var(--page-x); min-height: 44px; border-bottom: 1px solid var(--line); min-width: 0; }
 .fv-path { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fv-meta, .fv-cut { font-size: 12px; white-space: nowrap; color: var(--dim); }
-.fv-cut { color: var(--dim2); }
-.fv-switch { flex-shrink: 0; }
-.fv-copy { font-size: 12px; white-space: nowrap; }
+.fv-meta { font-size: 12px; white-space: nowrap; color: var(--dim); }
+/* a preview's find box (Ctrl+F) and a report's Share with team, floating at its top right as the editor's find does */
+.fv-float { position: absolute; top: 6px; right: 20px; z-index: 4; display: flex; align-items: center; gap: 6px; }
+.fv-float .fv-find:not(.open) { display: none; }
+.fv-float .fv-find { padding: 4px 6px; background: var(--side); border: 1px solid var(--edge); border-radius: 6px; box-shadow: 0 2px 8px #00000066; }
 .fv-body { flex: 1; min-height: 0; overflow: auto; }
 .fv-quiet { padding: 14px 24px; color: var(--faint); }
 /* The text: one row per line, as wide as the longest, so long lines scroll sideways. The line number is drawn here,
@@ -41,7 +86,7 @@
 .ft-locked, .ft-locked .ft-size { color: var(--faint); }
 .ft-locked { cursor: default; }
 .ft-locked:hover { background: none; }
-.ft-locked .ft-arrow::before { content: '⚿'; font-size: 11px; }
+.ft-locked .tree-twisty::before { content: '⚿'; font-size: 11px; display: block; text-align: center; line-height: 16px; }
 .ft-lock { display: inline-flex; align-self: center; }
 
 /* Search inside the file: every match marked, the current one stronger. */
@@ -57,16 +102,13 @@
 ::highlight(fv-hit) { background-color: #d9b25f55; }
 ::highlight(fv-cur) { background-color: #d9b25f; color: #1a1b1e; }
 
-/* The search at rest is one icon; opened, it is the bar. The copy button is an icon; its word shows only as the answer. */
+/* The search at rest is one icon (the notepad's; a preview's has none); opened, it is the bar. */
 .fv-find > :not(.fv-find-open) { display: none; }
 .fv-find.open > * { display: revert; }
 .fv-find.open > .fv-find-open { display: none; }
 .fv-find.open .fv-find-count:empty { display: none; }
 .fv-find button svg { display: block; margin: 0 auto; }  /* the up and down arrows, centred in their button */
 .fv-find .fv-find-open { padding: 0; }  /* sized with every icon button (app.css) */
-.fv-copy { position: relative; }
-.fv-copy .fv-said { display: none; }
-.fv-copy.said .fv-said { display: inline; }  /* floats under the button (app.css): the button keeps its width */
 
 /* ---- the plain editor and New file: the text on the terminal's darker fill, so editing never looks like reading;
    a footer with what happened at its left and the words-only buttons at its right (Cancel, then the main one) ---- */
@@ -84,3 +126,10 @@
 .fv-name { height: var(--ctl-h); background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; color: var(--text); font: inherit; font-size: 13px; padding: 0 8px; outline: none; }
 .fv-name:focus { border-color: var(--accent); }
 .fv-hint { font-size: 12px; color: var(--dim); }
+/* A markdown file's preview, as VS Code's Markdown Preview: headings by level (weight and a line under the two first,
+   never above 14px), links in One Dark Pro's blue, inline code in a grey box, code blocks coloured by language (editor.js). */
+.fv-md h4[data-level] { color: var(--text); font-weight: 600; font-size: 14px; margin-top: 12px; }
+.fv-md h4[data-level="1"], .fv-md h4[data-level="2"] { padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.fv-md h4[data-level="3"], .fv-md h4[data-level="4"] { font-size: 13px; }
+.fv-md .link { color: #61afef; }
+.fv-md pre { color: #abb2bf; line-height: 1.5; tab-size: 4; }

@@ -15,7 +15,7 @@ Three presets are built in, and the window calls them by size: low (Small: one s
 (Medium: coordinator, builder and tester) and high (Large: the three sessions on the strongest model). "custom" and any other name are the user's own, kept
 under "presets" in config.json. A preset that leaves a part out takes that part from medium.
 
-The settings folder (~/.config/ai_sloth) also holds presets/ and apps/. Until it has anything in it, the older
+The settings folder (~/.config/ai_sloth) also holds presets/, apps/, notepads/ (the global notepads, rules.py) and skills/ (skills.py). Until it has anything in it, the older
 ~/.config/claude-group is read; the first change copies that folder's files into the new one (never moves or deletes).
 
 A preset may also be a folder, presets/<name>/ beside config.json (settings.py install copies one there):
@@ -143,6 +143,26 @@ def presets_dir():
     return CONFIG.parent / "presets"
 
 
+def notepads_dir():
+    """The user's global notepads (rules.py): one Markdown or HTML file each, beside config.json; no session writes here."""
+    return CONFIG.parent / "notepads"
+
+
+def skills_dir():
+    """The skills ai_sloth sessions load (skills.py): one plugin folder each (sloth/ holds the user's own), beside config.json."""
+    return CONFIG.parent / "skills"
+
+
+# The skills bundled with Claude Code (2.1.332: an init event's list, and an interactive session's): not files, so
+# they live in no folder. A session gets only those its preset names (skills.py overrides).
+# shortcut: a skill a later Claude Code adds is not on this list and stays on; re-read the init event's "skills" then.
+BUNDLED_SKILLS = ("artifact-capabilities", "artifact-design", "artifact-diagramming", "batch", "claude-api", "claude-approvals",
+                  "claude-in-chrome", "code-review", "dataviz", "debug", "deep-research", "design", "design-sync", "doctor",
+                  "fewer-permission-prompts", "init", "keybindings-help", "loop", "plugin-authoring", "run", "run-skill-generator",
+                  "schedule", "security-review", "ship", "ship-local", "simplify", "steward", "update-config", "verify",
+                  "workflow-authoring")
+
+
 NO_CONNECTIONS = {"task_platform": None, "messages": None, "tools": []}
 PLATFORMS = {"task_platform": (None, "linear"), "messages": (None, "slack")}  # what the engine can switch on for a task
 # What a preset may never allow: every command the engine denies some session (group.sh permissions), however written.
@@ -253,10 +273,11 @@ def role_text(role, folder=None):
 
 
 def installed():
-    """The skills and MCP servers this machine's Claude has, by name only (never a server's settings)."""
+    """The skills an ai_sloth session gets (its skills folder, and Claude Code's bundled ones) and the MCP servers this
+    machine's Claude has, by name only (never a server's settings)."""
     home = Path(os.environ.get("AI_SLOTH_CLAUDE_HOME", "~/.claude")).expanduser()
-    skills = {f.parent.name for f in home.glob("skills/*/SKILL.md")}
-    skills |= {f"{f.parents[3].name}:{f.parent.name}" for f in home.glob("plugins/cache/*/*/*/skills/*/SKILL.md")}
+    skills = {f"{f.parents[2].name}:{f.parent.name}" for f in skills_dir().glob("*/skills/*/SKILL.md") if not f.parents[2].name.startswith(".")}
+    skills |= set(BUNDLED_SKILLS)
     tools = set()
     for f in (home.parent / ".claude.json", home / ".claude.json") if "AI_SLOTH_CLAUDE_HOME" not in os.environ else (home / ".claude.json",):
         tools |= set((load(f, {}) or {}).get("mcpServers") or {})
@@ -966,7 +987,10 @@ def selftest():
         (Path(d) / "claude/skills/kept/SKILL.md").write_text("x")
         os.environ["AI_SLOTH_CLAUDE_HOME"] = str(Path(d) / "claude")
         try:
-            assert check("team") == {"missing_skills": ["review:why"], "missing_tools": []}
+            assert check("team") == {"missing_skills": ["review:why"], "missing_tools": []}, "a skill only ~/.claude has is missing for a session"
+            (skills_dir() / "review/skills/why").mkdir(parents=True)
+            (skills_dir() / "review/skills/why/SKILL.md").write_text("x")
+            assert check("team")["missing_skills"] == [], "a skill in the skills folder is there"
         finally:
             del os.environ["AI_SLOTH_CLAUDE_HOME"]
     CONFIG = keep

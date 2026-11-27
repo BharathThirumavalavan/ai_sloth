@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""The task's notepad as tools of a session's own (ai_sloth tasks): read it, write an entry, change an entry.
+"""The task's notepad as tools of a session's own (ai_sloth tasks): read it, write an entry, change an entry; and the
+user's global notepads (rules.py), which a session only reads.
 A small tool server over standard input and output (Model Context Protocol: one JSON message per line). It holds no
-rules of its own: every call runs `group.sh pad`, so the shell command and the tools can never disagree.
+rules of its own: every task notepad call runs `group.sh pad`, so the shell command and the tools can never disagree.
 
   notepad_mcp.py <group.sh> <issue> <role>"""
 import json
 import subprocess
 import sys
+from pathlib import Path
 
 TEXT = {"type": "string"}
 TOOLS = [
@@ -25,12 +27,27 @@ TOOLS = [
          "id": {**TEXT, "description": "The entry's id, for example n3"},
          "title": {**TEXT, "description": "A new title; leave out to keep the old one"},
          "text": {**TEXT, "description": "The whole new text, as markdown"}}}},
+    {"name": "guidelines",
+     "description": "Read the user's global notepads: guidelines that hold in every task (code guidelines, planning guidelines and any "
+                    "others the user keeps), A to Z. With no name: their names. With a name: that notepad's full text. Follow them. "
+                    "Only the user changes them, in the ai_sloth window.",
+     "inputSchema": {"type": "object", "properties": {"name": {**TEXT, "description": "The notepad's name, as the list gives it"}}}},
 ]
 
 
 def pad(group, issue, *args):
     done = subprocess.run([group, "pad", issue, *args], capture_output=True, text=True, timeout=30)
     return done.returncode == 0, (done.stdout if done.returncode == 0 else done.stderr or done.stdout).strip()
+
+
+def guidelines(name):
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import rules
+    pads = rules.notepads()
+    if not name:
+        return True, "The user's global notepads, A to Z:\n" + "\n".join(f"- {p['name']}" for p in pads)
+    pad = next((p for p in pads if p["name"] == name), None)
+    return (True, rules.text_of(pad)) if pad else (False, f"There is no global notepad called {name}. There are: {', '.join(p['name'] for p in pads)}.")
 
 
 def call(group, issue, role, name, a):
@@ -40,6 +57,8 @@ def call(group, issue, role, name, a):
         return pad(group, issue, role, "write", str(a.get("title", "")), str(a.get("text", "")))  # "write": a title is never read as an action
     if name == "edit":
         return pad(group, issue, role, "edit", str(a.get("id", "")), str(a.get("title", "")), str(a.get("text", "")))
+    if name == "guidelines":
+        return guidelines(str(a.get("name") or ""))
     return False, f"There is no notepad tool called {name}."
 
 

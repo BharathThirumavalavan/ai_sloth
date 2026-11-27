@@ -35,9 +35,10 @@
       const line = lines[i];
       if (!line.trim()) continue;
       if (line.trim().startsWith('```')) {
-        const code = [];
+        const code = [], lang = /^```\s*([\w+#.-]{1,20})/.exec(line.trim())?.[1].toLowerCase();  // a fence's language colours it in a file's preview
         for (i++; i < lines.length && !lines[i].trim().startsWith('```'); i++) code.push(lines[i]);
-        out.push(['pre', {}, code.join('\n')]);
+        // a mermaid fence stays text here; figure.js draws it into a picture, never into the page's markup
+        out.push(lang === 'mermaid' ? ['figure', { class: 'mermaid' }, code.join('\n')] : ['pre', lang ? { lang } : {}, code.join('\n')]);
       } else if (line.trim().startsWith('|')) {
         const rows = [];
         for (; i < lines.length && lines[i].trim().startsWith('|'); i++) rows.push(lines[i]);
@@ -56,7 +57,7 @@
       } else {
         // a heading, or a line that is all bold ("**What happened:**", "**Nothing needed**"): a note's section header
         const h = /^(#{1,4})\s+(.*)$/.exec(line.trim()) || /^(\*\*)([^*]+)\*\*$/.exec(line.trim());
-        out.push(h ? ['h4', {}, ...inline(h[2])] : ['p', {}, ...inline(line.trim())]);
+        out.push(h ? ['h4', h[1][0] === '#' ? { level: String(h[1].length) } : {}, ...inline(h[2])] : ['p', {}, ...inline(line.trim())]);
       }
     }
     return out;

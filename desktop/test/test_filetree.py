@@ -246,6 +246,97 @@ for name, why in (("b_dir/.env.staging", "b_dir/.env.staging is already there.")
 check("create: nothing was made outside the folder", (D / "escape.txt").exists() or (OUTSIDE / "x.txt").exists() or (OUTSIDE / "new.txt").exists(), False)
 check("command line: wrong use", run("read", str(ROOT)).returncode, 2)
 
+# ---- the Search view: what search opens is what the Files tree shows unlocked, never private, never through a link ----
+S = D / "search"
+for name, data in {
+    "a.txt": "Hello world\nhello World again\nworldwide\n", "src/app.js": "const world = 1; // world\n", "src/deep/x.js": "world\n",
+    "emoji.txt": "😀 world\n", "long.txt": "x" * 500 + "world" + "y" * 500 + "\n", "win.txt": b"a world\r\nb\r\n",
+    ".env": "world=1\n", "credentials/c.txt": "world\n", "client_secret.json": "world\n", "server.pem": "world\n", ".ssh/config": "world\n",
+    ".git/HEAD": "world\n", "node_modules/m.js": "world\n", "bin.dat": b"world\0", "big.txt": "world\n" + "x" * filetree.LIMIT,
+}.items():
+    put(S / name, data)
+os.symlink(S / "a.txt", S / "link.txt")
+os.symlink(S / "src", S / "src_link")
+found = lambda **kw: (lambda r: (r["count"], r["files"], r["truncated"], [f["path"] for f in r["results"]]))(filetree.search(S, **kw))  # noqa: E731
+check("search: every text file the tree shows unlocked, not private, not through a link; no binary or oversized one",
+      found(query="world"), (9, 6, False, ["a.txt", "emoji.txt", "long.txt", "win.txt", "src/app.js", "src/deep/x.js"]))
+check("search: each line once, with the place of each match in it",
+      filetree.search(S, "world")["results"][0]["matches"],
+      [{"line": 1, "text": "Hello world", "start": 0, "ranges": [[6, 11]]}, {"line": 2, "text": "hello World again", "start": 0, "ranges": [[6, 11]]},
+       {"line": 3, "text": "worldwide", "start": 0, "ranges": [[0, 5]]}])
+check("search: two matches on one line", filetree.search(S, "world", include="app.js")["results"][0]["matches"],
+      [{"line": 1, "text": "const world = 1; // world", "start": 0, "ranges": [[6, 11], [20, 25]]}])
+check("search: case", found(query="World", case=True), (1, 1, False, ["a.txt"]))
+check("search: whole word", found(query="world", word=True), (7, 5, False, ["a.txt", "emoji.txt", "win.txt", "src/app.js", "src/deep/x.js"]))
+check("search: a regular expression", found(query="wor+ld$", regex=True), (5, 5, False, ["a.txt", "emoji.txt", "win.txt", "src/app.js", "src/deep/x.js"]))
+refused("search: a bad regular expression is refused in words", lambda: filetree.search(S, "(", regex=True),
+        "The search is not a valid regular expression: missing ), unterminated subpattern at position 0.")
+check("search: include by extension, at any depth", found(query="world", include="*.js")[3], ["src/app.js", "src/deep/x.js"])
+check("search: include a folder by its bare name, at any depth", (found(query="world", include="src")[3], found(query="world", include="deep")[3]),
+      (["src/app.js", "src/deep/x.js"], ["src/deep/x.js"]))
+check("search: exclude, comma-separated", found(query="world", exclude="src/**, long.txt,win.txt")[3], ["a.txt", "emoji.txt"])
+check("search: offsets count as JavaScript does (an emoji is two)", filetree.search(S, "world", include="emoji.txt")["results"][0]["matches"],
+      [{"line": 1, "text": "😀 world", "start": 0, "ranges": [[3, 8]]}])
+got = filetree.search(S, "world", include="long.txt")["results"][0]["matches"][0]
+check("search: a long line is cut around its match; start says where", (got["start"], len(got["text"]), got["ranges"], got["text"][40:45]),
+      (460, 300, [[40, 45]], "world"))
+check("search: stops at the limit", found(query="world", limit=2), (2, 1, True, ["a.txt"]))
+check("search: nothing to look for", found(query=""), (0, 0, False, []))
+
+BACKUPS_S = D / "backups-search"
+check("replace: only the match at that line and offset", (filetree.replace(S, "a.txt", "world", "earth", BACKUPS_S, line=2, start=6),
+      (S / "a.txt").read_text(), (BACKUPS_S / "a.txt").read_text()),
+      ({"ok": True, "path": "a.txt", "count": 1}, "Hello world\nhello earth again\nworldwide\n", "Hello world\nhello World again\nworldwide\n"))
+check("replace: every match in the file", (filetree.replace(S, "src/app.js", "world", "earth", BACKUPS_S)["count"], (S / "src/app.js").read_text()),
+      (2, "const earth = 1; // earth\n"))
+check("replace: a regular expression with groups, after an emoji (offsets as search gave them)",
+      (filetree.replace(S, "emoji.txt", "(w)(orld)", r"\2-\1", BACKUPS_S, regex=True, line=1, start=3)["count"], (S / "emoji.txt").read_text()),
+      (1, "😀 orld-w\n"))
+check("replace: a file with Windows line ends keeps them", (filetree.replace(S, "win.txt", "world", "earth", BACKUPS_S)["count"], (S / "win.txt").read_bytes()),
+      (1, b"a earth\r\nb\r\n"))
+refused("replace: a match that is no longer there", lambda: filetree.replace(S, "a.txt", "world", "earth", BACKUPS_S, line=2, start=6),
+        "That match is no longer in a.txt: search again.")
+for name, why in ((".env", ".env is private, so it is not searched."), ("credentials/c.txt", "credentials/c.txt is private, so it is not searched."),
+                  ("server.pem", f"server.pem is not shown: {SECRET}."), ("link.txt", "link.txt is reached through a link, so it is not searched."),
+                  ("src_link/deep/x.js", "src_link/deep/x.js is reached through a link, so it is not searched."),
+                  ("bin.dat", "bin.dat is a binary file, so it cannot be edited here."), ("big.txt", "big.txt is over 1 MB, so it cannot be edited here.")):
+    refused(f"replace refused: {name}", lambda: filetree.replace(S, name, "world", "earth", BACKUPS_S), why)
+check("replace: what search skips is never changed", ((S / ".env").read_text(), (S / "server.pem").read_text()), ("world=1\n", "world\n"))
+real_read = filetree.read
+
+
+def changing(folder, path, raw=False):
+    out = real_read(folder, path, raw)
+    put(Path(folder) / path, "changed meanwhile: world\n")
+    return out
+
+
+filetree.read = changing
+refused("replace: a file changed on disk between its read and the save is not saved over",
+        lambda: filetree.replace(S, "src/deep/x.js", "world", "earth", BACKUPS_S), "src/deep/x.js changed on disk since you opened it.")
+filetree.read = real_read
+check("replace: the change made meanwhile is kept", (S / "src/deep/x.js").read_text(), "changed meanwhile: world\n")
+
+# Git's word in the Files tree, as VS Code's Explorer shows it: a file's letter, a folder's strongest change, ignored
+G = D / "git"
+git = lambda *a: subprocess.run(["git", "-C", str(G), "-c", "user.name=t", "-c", "user.email=t@e", "-c", "commit.gpgsign=false", *a], check=True, capture_output=True)  # noqa: E731
+for name, data in {".gitignore": ".venv/\n*.log\n", "src/kept.txt": "a", "src/deep/edit.txt": "b", "gone.txt": "c", "same.txt": "d"}.items():
+    put(G / name, data)
+git("init", "-q")
+git("add", ".")
+git("commit", "-qm", "start")
+for name, data in {"src/deep/edit.txt": "changed", "src/new.txt": "n", "staged.txt": "s", ".venv/lib/x.py": "x", "src/run.log": "l", "fresh/one.txt": "1"}.items():
+    put(G / name, data)
+git("add", "staged.txt")
+(G / "gone.txt").unlink()
+marks = lambda sub="": {e["name"]: e.get("git") for e in filetree.entries(G, sub)}  # noqa: E731
+check("git: untracked U, staged A, folders take their strongest change, ignored, unchanged has none",
+      marks(), {".venv": "ignored", "fresh": "U", "src": "M", ".gitignore": None, "same.txt": None, "staged.txt": "A"})
+check("git: one level down, the letters of its own names", marks("src"), {"deep": "M", "kept.txt": None, "new.txt": "U", "run.log": "ignored"})
+check("git: inside an ignored folder everything is ignored; inside an untracked one, untracked",
+      (marks(".venv"), marks(".venv/lib"), marks("fresh")), ({"lib": "ignored"}, {"x.py": "ignored"}, {"one.txt": "U"}))
+check("git: outside a repository, no word at all", any("git" in e for e in filetree.entries(ROOT)), False)
+
 shutil.rmtree(D)
 print(f"{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

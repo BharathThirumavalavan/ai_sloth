@@ -68,8 +68,8 @@ r = subprocess.run(["bash", "-c", f'source "{TASK}/secrets.sh"; echo "${{GOOD-un
                    env={**os.environ, "PATH": f"{D / 'bin'}:{os.environ['PATH']}"}, capture_output=True, text=True)
 check("secrets: one that unlocks is set; one that fails or comes back empty is not set at all, and each is named in a warning",
       (r.stdout.strip(), sorted(r.stderr.strip().splitlines())),
-      ("value-of-good unset unset 0", ["Warning: the secret BROKEN could not be unlocked, so it is not loaded.",
-                                      "Warning: the secret EMPTY could not be unlocked, so it is not loaded."]))
+      ("value-of-good unset unset 0", ["Warning: the secret BROKEN could not be read, so it is not loaded.",
+                                      "Warning: the secret EMPTY could not be read, so it is not loaded."]))
 
 shutil.rmtree(D)
 print(f"{passed} passed, {failed} failed")

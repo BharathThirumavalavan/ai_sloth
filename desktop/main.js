@@ -9,12 +9,36 @@ const readline = require('node:readline');
 const { spawn, execFile } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 
+// The packaged app is one program: run as `ai_sloth.AppImage --pty-host` it is the pty host (ptyhost.js) and nothing
+// else, with its own mount of the image for as long as the sessions run (skill/scripts/ptyctl.py starts it so).
+if (process.argv.includes('--pty-host')) {
+  app.disableHardwareAcceleration();
+  return void require('./ptyhost').serve();
+}
+// The packaged app's own program is the window's program, for the command, the engine and the pty host alike: the
+// AppImage file itself (its mount goes when this process ends), else this executable.
+if (app.isPackaged) process.env.AI_SLOTH_ELECTRON ||= process.env.APPIMAGE || process.execPath;
+// The packaged app's command line: `ai_sloth.AppImage start .` (any command but a window's --group=) runs the app's
+// own command, desktop/ai_sloth, as a checkout runs it from a terminal, then exits with its status.
+const cliArgs = process.argv.slice(1).filter((a) => a !== '--no-sandbox');
+if (app.isPackaged && cliArgs.length && !cliArgs.some((a) => a.startsWith('--group='))) {
+  const r = require('node:child_process').spawnSync('bash', [path.join(__dirname, 'ai_sloth'), ...cliArgs], { stdio: 'inherit' });
+  process.exit(r.status ?? 1);
+}
+
 const HOME = os.homedir();
 const RENDERER = path.join(__dirname, 'renderer');
 const FONTS = path.join(__dirname, 'node_modules/@fontsource/jetbrains-mono/files');
-const VENV = path.join(HOME, '.local/share/claude-group/venv/bin/python');
-const PYTHON = process.env.CLAUDE_GROUP_PYTHON || (fs.existsSync(VENV) ? VENV : 'python3');
-const COMMANDS = new Set(['state', 'team', 'peek', 'diff', 'send', 'answer', 'card_answer', 'permission_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'files_list', 'files_read', 'files_write', 'files_new', 'doc_read', 'settings_get', 'settings_check', 'settings_card', 'settings_do']);
+const MONACO = path.join(__dirname, 'monaco');  // VS Code's editor (monaco-editor's min build), shipped in this folder: no network at run time
+const MERMAID = path.join(__dirname, 'node_modules/mermaid/dist/mermaid.min.js');  // a report's diagrams and charts (MIT), offline, loaded on first use
+// The app's own parts, found from this file as skill/scripts/paths.sh finds them: this folder is <root>/desktop in a
+// checkout and <root>/app in the packaged app, whose <root> is its resources folder. Never this machine's other copies.
+const ROOT = path.join(__dirname, '..');
+const SKILL = process.env.CLAUDE_GROUP_SKILL || path.join(ROOT, 'skill');
+const PYTHON = process.env.AI_SLOTH_PY || [path.join(ROOT, 'python/bin/python3'), path.join(ROOT, '.venv/bin/python')].find((p) => fs.existsSync(p)) || path.join(ROOT, 'python/bin/python3');
+const GROUP_SH = path.join(SKILL, 'scripts/group.sh');
+const HC = process.env.HC || path.join(SKILL, 'scripts/hc');  // the engine's terminal command (the pty host's)
+const COMMANDS = new Set(['state', 'team', 'peek', 'diff', 'send', 'answer', 'card_answer', 'permission_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'notepads_list', 'notepad_read', 'notepad_write', 'notepad_new', 'notepad_remove', 'notepad_check', 'rules_show', 'skills_list', 'skill_read', 'skill_save', 'skill_new', 'skill_remove', 'skill_usage', 'skills_import_list', 'skills_import','files_list', 'files_read', 'files_write', 'files_new', 'doc_read', 'search', 'replace', 'scm', 'graph', 'commit_files', 'settings_get', 'settings_check', 'settings_card', 'settings_do']);
 const ICON = path.join(__dirname, 'icon.png');
 // Kinds of file that open in a viewer. Anything else a note links to is shown in its folder, never run.
 const OPENABLE = /\.(md|txt|log|json|jsonl|csv|diff|patch|html?|pdf|png|jpe?g|gif|webp|bmp|mp4|m4v|mov|webm|mkv|avi|ogv)$/i;
@@ -107,9 +131,13 @@ const inside = (dir, p) => path.resolve(p).startsWith(dir + path.sep);
 function desktopEntry() {
   if (process.env.AI_SLOTH_USER_DATA) return;  // a test run changes nothing outside its own folders
   const file = path.join(process.env.XDG_DATA_HOME || path.join(HOME, '.local/share'), `applications/${APP_NAME}.desktop`);
-  const exec = APP_NAME === 'ai_sloth' ? path.join(__dirname, 'ai_sloth') : process.env.AI_SLOTH_BIN || path.join(__dirname, 'ai_sloth');
-  const want = `[Desktop Entry]\nType=Application\nName=${APP_NAME}\nIcon=${ICON}\nExec=${exec}\nStartupWMClass=${APP_NAME}\nNoDisplay=true\n`;
+  // An AppImage's files vanish when it ends, so the entry names the AppImage file itself (without the Chromium sandbox,
+  // which cannot run from its mount) and a copy of the icon kept beside the entry.
+  const image = process.env.APPIMAGE, icon = image ? path.join(path.dirname(file), '..', 'icons', `${APP_NAME}.png`) : ICON;
+  const exec = image ? `"${image}" --no-sandbox` : APP_NAME === 'ai_sloth' ? path.join(__dirname, 'ai_sloth') : process.env.AI_SLOTH_BIN || path.join(__dirname, 'ai_sloth');
+  const want = `[Desktop Entry]\nType=Application\nName=${APP_NAME}\nIcon=${icon}\nExec=${exec}\nStartupWMClass=${APP_NAME}\nNoDisplay=true\n`;
   try {
+    if (image) { fs.mkdirSync(path.dirname(icon), { recursive: true }); fs.copyFileSync(ICON, icon); }
     if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === want) return;
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, want);
@@ -214,7 +242,12 @@ function serve(request) {
   const parts = decodeURIComponent(url.pathname).split('/').filter(Boolean);
   let file = null;
   if (url.host === 'app' && parts[0] === 'fonts' && parts.length === 2) file = path.join(FONTS, path.basename(parts[1]));
-  else if (url.host === 'app' && parts.length === 1) file = parts[0] === 'icon.png' ? ICON : path.join(RENDERER, path.basename(parts[0]));
+  else if (url.host === 'app' && parts.join('/') === 'vendor/mermaid.min.js') file = MERMAID;
+  else if (url.host === 'app' && parts[0] === 'icons' && parts.length === 2) file = path.join(RENDERER, 'icons', path.basename(parts[1]));  // the file and folder pictures
+  else if (url.host === 'app' && parts[0] === 'monaco' && parts.length > 1) {
+    const f = path.join(MONACO, ...parts.slice(1));
+    if (f.startsWith(MONACO + path.sep)) file = f;  // the editor's own files only, never a step out of its folder
+  } else if (url.host === 'app' && parts.length === 1) file = parts[0] === 'icon.png' ? ICON : path.join(RENDERER, path.basename(parts[0]));
   else if (url.host === 'att' && parts.length === 2) {
     const ctx = [...windows.values()].find((w) => w.issue === parts[0]);
     file = ctx && path.join(ctx.attachments, path.basename(parts[1]));
@@ -250,10 +283,9 @@ const secretDir = (ctx, shared) => (shared ? path.join(path.dirname(ctx.folder),
 // standard input and comes back on standard output, to this process only: never an argument, a log or the page. A
 // task's own secret is the account "<task folder>/<NAME>", one for every task "shared/<NAME>", its preview "<account>#hint".
 // Beside each one a <NAME>.keyring file holds only when it was saved, so the secret can be listed without the keyring.
-const PY = process.env.AI_SLOTH_PY || [path.join(__dirname, '..', '.venv/bin/python'), path.join(HOME, '.local/share/claude-group/venv/bin/python')].find((p) => fs.existsSync(p)) || 'python3';
 function keyring(args, input) {
   return new Promise((resolve) => {
-    const p = spawn(PY, [path.join(__dirname, 'keyring_helper.py'), ...args], { stdio: ['pipe', 'pipe', 'ignore'] }), out = [];
+    const p = spawn(PYTHON, [path.join(__dirname, 'keyring_helper.py'), ...args], { stdio: ['pipe', 'pipe', 'ignore'] }), out = [];
     const stop = setTimeout(() => p.kill(), 20000);  // a keyring that never answers is no keyring
     p.stdout.on('data', (d) => out.push(d));
     p.on('error', () => { clearTimeout(stop); resolve({ ok: false, out: '' }); });
@@ -316,6 +348,79 @@ async function secretsOf(ctx) {
   };
   return [...await list(false), ...await list(true)];
 }
+
+// Syntax errors of a file open in the editor, for the languages Monaco cannot check here (editor.js). The page sends
+// the text and its language, never a path: the text goes to the checker's stdin and is only parsed, never run. Each
+// check has 2 seconds and 1 MB at most. An error is { line, col, endLine, endCol, message, source } (1-based).
+const CHECK_MAX = 1024 * 1024;
+const CHECK_PY = `import json, sys
+src = sys.stdin.buffer.read().decode("utf-8", "replace")
+if sys.argv[1] == "python":
+    import ast
+    try:
+        ast.parse(src)
+    except SyntaxError as e:
+        print(json.dumps([e.lineno, e.offset, e.end_lineno, e.end_offset, e.msg]))
+else:
+    try:
+        import yaml
+    except ImportError:
+        sys.exit(3)
+    try:
+        for _ in yaml.compose_all(src, Loader=yaml.SafeLoader):
+            pass
+    except yaml.MarkedYAMLError as e:
+        m = e.problem_mark or e.context_mark
+        print(json.dumps([m.line + 1 if m else 1, m.column + 1 if m else 1, None, None, e.problem or e.context]))
+`;
+function piped(file, args, text, env) {
+  return new Promise((resolve) => {
+    const p = spawn(file, args, { stdio: ['pipe', 'pipe', 'pipe'], env, cwd: os.tmpdir() }), out = [], err = [];
+    const stop = setTimeout(() => p.kill('SIGKILL'), 2000);
+    p.stdout.on('data', (d) => out.push(d));
+    p.stderr.on('data', (d) => err.push(d));
+    p.on('error', () => { clearTimeout(stop); resolve(null); });
+    p.on('close', (code, signal) => { clearTimeout(stop); resolve(signal ? null : { code, out: Buffer.concat(out).toString(), err: Buffer.concat(err).toString() }); });
+    p.stdin.on('error', () => {});
+    p.stdin.end(text);
+  });
+}
+async function pyCheck(kind, text, source) {
+  const r = await piped(PYTHON, ['-I', '-c', CHECK_PY, kind], text, { PATH: process.env.PATH });
+  if (r?.code === 3) return { markers: [], skipped: 'YAML is not checked: the app\'s python has no PyYAML.' };
+  try {
+    const [line, col, endLine, endCol, message] = JSON.parse(r.out);
+    return { markers: [{ line, col, endLine, endCol, message, source }] };
+  } catch { return { markers: [] }; }
+}
+// V8's own words: "[stdin]:<line>", the line, a ^ under the place, then "SyntaxError: <message>".
+function v8Error(err) {
+  const at = /^\[stdin\]:(\d+)\n.*\n( *)(\^*)/m.exec(err), said = /^SyntaxError: (.*)$/m.exec(err);
+  return at && said && { line: +at[1], col: at[2].length + 1, endLine: +at[1], endCol: at[3] ? at[2].length + 1 + at[3].length : null, message: said[1], source: 'javascript' };
+}
+const CHECKS = {
+  python: (text) => pyCheck('python', text, 'python'),
+  yaml: (text) => pyCheck('yaml', text, 'yaml'),
+  shell: async (text) => {
+    const r = await piped('bash', ['--norc', '--noprofile', '-n'], text, { PATH: process.env.PATH, LC_ALL: 'C' });
+    const m = /^bash: line (\d+): (.*)$/m.exec(r?.err || '');
+    if (!m) return { markers: [] };
+    const opened = / command on line (\d+)$/.exec(m[2]);  // an "if" never closed: marked where it opens, as VS Code does
+    return { markers: [{ line: +(opened?.[1] || m[1]), message: m[2], source: 'bash -n' }] };
+  },
+  // This app's Electron run as Node, --check: read as a module, then as a CommonJS script. An error only when both fail,
+  // and the one that read further is said (that reading guessed the file's kind right).
+  javascript: async (text) => {
+    const errs = [];
+    for (const type of ['module', 'commonjs']) {
+      const r = await piped(process.execPath, ['--check', `--input-type=${type}`], text, { ELECTRON_RUN_AS_NODE: '1' });
+      if (!r || r.code === 0) return { markers: [] };
+      errs.push(v8Error(r.err));
+    }
+    const far = errs.filter(Boolean).sort((a, b) => b.line - a.line || b.col - a.col)[0];
+    return { markers: far ? [far] : [] };
+  },
+};
 
 let serial = 0;
 function target(ctx, name) {
@@ -434,6 +539,7 @@ function handlers() {
     } catch { return null; }
   });
   handle('copy', (e, text) => clipboard.writeText(String(text)));
+  handle('syntax:check', (e, lang, text) => (typeof text === 'string' && text.length <= CHECK_MAX && Object.hasOwn(CHECKS, lang) ? CHECKS[lang](text) : { markers: [] }));
   // Secrets of the task: in the desktop keyring (gpg files where there is none), listed by name, date and a 4-character
   // preview. A value goes one way: from the user's hidden input into the keyring. Sessions load them with secrets.sh;
   // the page never gets a value.
@@ -475,8 +581,7 @@ function handlers() {
   handle('session:stop', (e, role) => {
     const ctx = ctxOf(e);
     if (!ctx || !rolesIn(ctx.folder).includes(role)) return { ok: false, status: 'Not stopped: this window does not know that session.' };
-    const hc = process.env.HC || path.join(HOME, '.local/bin/herdr-core');
-    return new Promise((resolve) => execFile(hc, ['kill', `${ctx.issue}-${role}`], { timeout: 20000 }, (err) => resolve(err
+    return new Promise((resolve) => execFile(HC, ['kill', `${ctx.issue}-${role}`], { timeout: 20000 }, (err) => resolve(err
       ? { ok: false, status: `Not stopped: the ${role}'s session could not be reached.` }
       : { ok: true, status: `The ${role} is stopped. Its history is kept; restart brings it back.` })));
   });
@@ -485,7 +590,7 @@ function handlers() {
     if (!ctx || !rolesIn(ctx.folder).includes(role) || (model != null && !['opus', 'sonnet', 'haiku'].includes(model))) {
       return { ok: false, status: 'Not restarted: this window does not know that session or model.' };
     }
-    const script = process.env.AI_SLOTH_GROUP_SH || path.join(process.env.CLAUDE_GROUP_SKILL || path.join(HOME, '.claude/skills/start-shared-space-group'), 'scripts/group.sh');
+    const script = process.env.AI_SLOTH_GROUP_SH || GROUP_SH;
     const env = { ...process.env, ...(model ? { [`CLAUDE_GROUP_MODEL_${role.toUpperCase()}`]: model } : {}) };
     return new Promise((resolve) => execFile(script, ['restart', ctx.issue, role], { env, timeout: 60000 }, (err, out, errOut) => resolve(err
       ? { ok: false, status: `Not restarted: ${String(errOut || err.message).trim().split('\n').pop()}` }
@@ -493,14 +598,14 @@ function handlers() {
   });
   // ---- the tasks of this app: list, switch, start, stop, resume, remove. Start, stop and resume run the ai_sloth
   // command itself (without a window of its own); every one of them is the user's own click in this window.
-  const run = (file, args, env = {}, input = null) => new Promise((resolve) => {
-    const p = execFile(file, args, { env: { ...process.env, ...env }, timeout: 180000 },
+  const run = (file, args, env = {}, input = null, timeout = 180000) => new Promise((resolve) => {
+    const p = execFile(file, args, { env: { ...process.env, ...env }, timeout, maxBuffer: 16 * 1024 * 1024 },
       (err, out, errOut) => resolve({ ok: !err, said: String(errOut || err?.message || out || '').trim().split('\n').pop(), out: String(out || '').trim().split('\n').pop() }));
     if (input != null) { p.stdin.on('error', () => {}); p.stdin.end(input); }
   });
   const rootOf = (ctx) => path.dirname(ctx.folder);
-  const cli = (ctx, args, input) => run(process.env.AI_SLOTH_CLI || process.env.AI_SLOTH_BIN || path.join(__dirname, 'ai_sloth'), args,
-    { AI_SLOTH_NO_WINDOW: '1', SHARED_SPACE_ROOT: rootOf(ctx) }, input);
+  const cli = (ctx, args, input, timeout) => run(process.env.AI_SLOTH_CLI || process.env.AI_SLOTH_BIN || path.join(__dirname, 'ai_sloth'), args,
+    { AI_SLOTH_NO_WINDOW: '1', SHARED_SPACE_ROOT: rootOf(ctx) }, input, timeout);
   const groupOf = (f) => { try { return JSON.parse(fs.readFileSync(path.join(f, 'group.json'), 'utf8')); } catch { return null; } };
   const taskFolder = (ctx, issue) => {  // only an ai_sloth task kept right beside the open one
     const name = path.basename(String(issue || '')), folder = path.join(rootOf(ctx), name);
@@ -541,6 +646,37 @@ function handlers() {
       .sort((a, b) => fs.statSync(path.join(b, 'group.json')).mtimeMs - fs.statSync(path.join(a, 'group.json')).mtimeMs)[0];
     return made ? { ok: switchTo(ctx, made) } : { ok: false, status: 'The task was started, but this window could not find it. Look in the list.' };
   });
+  // A new task whose folder the app makes (worktree.sh, init_worktree's way): the form's four answers go to the
+  // command as options, the settings files' answers as JSON on its stdin (a pasted file never on a command line).
+  const WT = path.join(SKILL, 'scripts/worktree.sh');
+  const REPOS = /^[A-Za-z0-9._-]+( *, *[A-Za-z0-9._-]+)*$/;
+  const wt = (args) => new Promise((resolve) => execFile(WT, args, { timeout: 30000 }, (err, out, errOut) => {
+    try { resolve(err ? { error: String(errOut || err.message).trim().split('\n').pop() } : JSON.parse(out)); } catch { resolve({ error: 'no answer' }); }
+  }));
+  handle('worktree:presets', () => wt(['presets', '--json']));
+  handle('worktree:files', (e, repos) => (REPOS.test(String(repos)) ? wt(['files', String(repos)]) : { error: 'not a list of repositories' }));
+  handle('tasks:make', async (e, spec) => {
+    const ctx = ctxOf(e), { task, repos, files, services, root, preset } = spec || {};
+    if (typeof task !== 'string' || !task.trim() || task.length > 200 || /[\n\r]/.test(task)) return { ok: false, status: 'Not started: give the task a name or its Linear link.' };
+    if (!REPOS.test(String(repos || ''))) return { ok: false, status: 'Not started: choose at least one repository or group.' };
+    if (preset != null && !/^[a-z][a-z0-9-]{0,23}$/.test(String(preset))) return { ok: false, status: 'Not started: that is not a preset\'s name.' };
+    let real;
+    try { real = path.isAbsolute(String(root)) && fs.statSync(root).isDirectory() && fs.realpathSync(root); } catch { real = null; }
+    if (!real) return { ok: false, status: 'Not started: choose the folder that holds tasks/ (and your main checkouts).' };
+    const answers = {};
+    for (const [k, v] of Object.entries(files || {})) {
+      if (!/^[A-Za-z0-9._-]+\/[^\n]{1,200}$/.test(k)) return { ok: false, status: 'Not started: a settings file is not one the form asked for.' };
+      if (v?.from && typeof v.from === 'string') answers[k] = { from: v.from };
+      else if (typeof v?.text === 'string' && v.text.length <= 1e6) answers[k] = { text: v.text };
+      else answers[k] = 'skip';
+    }
+    const r = await cli(ctx, ['start', task.trim(), '--repos', repos, '--services', services ? 'yes' : 'no', '--root', real, ...(preset ? ['--preset', String(preset)] : []), '--answers', '-'], JSON.stringify(answers), 30 * 60000);  // clones and installs take a while
+    if (!r.ok) return { ok: false, status: `Not started: ${r.said}` };
+    const made = fs.readdirSync(rootOf(ctx)).map((n) => taskFolder(ctx, n)).filter(Boolean)  // the newest task that works under that root's tasks/
+      .filter((f) => String(groupOf(f)?.cwd?.coordinator || '').startsWith(path.join(real, 'tasks') + path.sep))
+      .sort((a, b) => fs.statSync(path.join(b, 'group.json')).mtimeMs - fs.statSync(path.join(a, 'group.json')).mtimeMs)[0];
+    return made ? { ok: switchTo(ctx, made) } : { ok: false, status: 'The task was started, but this window could not find it. Look in the list.' };
+  });
   for (const [what, done] of [['stop', 'Stopped. Everything is kept; resume brings it back.'], ['resume', 'Resumed, with its history.']]) {
     handle(`tasks:${what}`, async (e, issue) => {
       const ctx = ctxOf(e), f = taskFolder(ctx, issue);
@@ -554,8 +690,7 @@ function handlers() {
     if (!f) return { ok: false, status: 'There is no such task.' };
     if (byFolder(f)) return { ok: false, status: `${named(f)} is open in a window. Switch to another task first.` };
     await cli(ctx, ['stop', path.basename(f)]);
-    const hc = process.env.HC || path.join(HOME, '.local/bin/herdr-core');
-    for (const role of [...rolesIn(f), 'conversation']) await run(hc, ['rm', `${path.basename(f)}-${role}`]);
+    for (const role of [...rolesIn(f), 'conversation']) await run(HC, ['rm', `${path.basename(f)}-${role}`]);
     const cwd = groupOf(f)?.cwd?.coordinator || 'it worked in';
     await fs.promises.rm(f, { recursive: true, force: true });
     setShown(f, false);
@@ -585,25 +720,26 @@ function handlers() {
     const r = await cli(ctx, shell ? ['terminal', ctx.issue, 'close', name] : ['member', ctx.issue, 'remove', name]);
     return r.ok ? { ok: true, status: r.out } : { ok: false, status: refusal(r.said) };
   });
-  // A team member's page is a real terminal on its session: herdr's own "attach" runs on a terminal of its own
-  // (term.py) and its bytes pass both ways. One at a time per window; what the user types there goes to the session.
+  // A team member's page is a real terminal on its session: the terminal command's "attach" (to the pty host, where
+  // the session lives) runs in a node-pty terminal of this window's own, and its bytes pass both ways. One at a time
+  // per window; what the user types there goes to the session. Closing it detaches; the session runs on.
   handle('term:open', (e, role, cols, rows) => {
     const ctx = ctxOf(e), wc = e.sender;
     ctx.term?.kill();
     ctx.term = null;
     if (!rolesIn(ctx.folder).includes(role) && !terminalsIn(ctx.folder).includes(role)) return { ok: false };
-    const hc = process.env.HC || path.join(HOME, '.local/bin/herdr-core');
-    const p = spawn(PYTHON, [path.join(__dirname, 'term.py'), hc, 'attach', '--history', '2000', `${ctx.issue}-${role}`],
-      { stdio: ['pipe', 'pipe', 'ignore', 'pipe'], env: { ...process.env, TERM: 'xterm-256color' } });
+    const size = Number.isInteger(cols) && Number.isInteger(rows) ? { cols: Math.max(2, cols), rows: Math.max(2, rows) } : { cols: 80, rows: 24 };
+    let p;
+    try {
+      p = require('@lydell/node-pty').spawn(HC, ['attach', '--history', '2000', `${ctx.issue}-${role}`],
+        { name: 'xterm-256color', ...size, cwd: os.homedir(), env: { ...process.env, TERM: 'xterm-256color' } });
+    } catch { return { ok: false }; }
     ctx.term = p;
-    for (const s of [p.stdin, p.stdio[3]]) s.on('error', () => {});  // a write racing its exit
-    if (Number.isInteger(cols) && Number.isInteger(rows)) p.stdio[3].write(`${cols} ${rows}\n`);
-    p.stdout.on('data', (d) => ctx.term === p && !wc.isDestroyed() && wc.send('term:data', d));
-    p.on('exit', () => { if (ctx.term === p) { ctx.term = null; if (!wc.isDestroyed()) wc.send('term:end'); } });
-    p.on('error', () => {});
+    p.onData((d) => ctx.term === p && !wc.isDestroyed() && wc.send('term:data', d));
+    p.onExit(() => { if (ctx.term === p) { ctx.term = null; if (!wc.isDestroyed()) wc.send('term:end'); } });
     return { ok: true };
   });
-  ipcMain.on('term:input', (e, data) => ctxOf(e)?.term?.stdin.write(String(data)));
+  ipcMain.on('term:input', (e, data) => ctxOf(e)?.term?.write(String(data)));
   ipcMain.on('win', (e, what) => {  // the page's own window buttons
     const w = BrowserWindow.fromWebContents(e.sender);
     if (!w) return;
@@ -613,7 +749,7 @@ function handlers() {
   });
   ipcMain.on('term:size', (e, cols, rows) => {
     const t = ctxOf(e)?.term;
-    if (t && Number.isInteger(cols) && Number.isInteger(rows)) t.stdio[3].write(`${cols} ${rows}\n`);
+    if (t && Number.isInteger(cols) && Number.isInteger(rows)) { try { t.resize(Math.max(2, cols), Math.max(2, rows)); } catch { /* it just ended */ } }
   });
   handle('term:close', (e) => { const ctx = ctxOf(e); ctx?.term?.kill(); if (ctx) ctx.term = null; });
   handle('notify', (e, title, body) => {
@@ -635,7 +771,15 @@ const first = groupOf(process.argv);
 if (!app.requestSingleInstanceLock({ group: first })) app.quit();
 else {
   app.on('second-instance', (e, argv, cwd, data) => data?.group && openGroup(data.group));
-  app.on('window-all-closed', () => app.quit());  // the sessions keep running in herdr; only the window closes
+  app.on('window-all-closed', () => app.quit());
+  // Quitting the app ends its sessions: the pty host stops them all. A reload or one closed window of several does not.
+  // The next start brings them back with their history (ai_sloth start / resume: claude --resume). A run with another
+  // terminal command (HC, a test's stand-in) does not own a host and leaves it alone.
+  app.on('will-quit', () => {
+    const real = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
+    if (real(HC) !== real(path.join(SKILL, 'scripts/hc'))) return;
+    try { require('node:child_process').execFileSync(HC, ['shutdown'], { timeout: 5000, stdio: 'ignore' }); } catch { /* none was running */ }
+  });
   app.whenReady().then(() => {
     protocol.handle('sloth', serve);
     handlers();

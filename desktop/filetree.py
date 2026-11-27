@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The files of a task's folder for the window's Files part: one directory level at a time, one file's text, and the
-user's own edits from the window (write, create). Nothing outside the folder is ever listed, read or written, and
-nothing that looks like a key. Environment files, a credentials folder and files named for a secret or a credential
+user's own edits from the window (write, create), and the Search view (search, replace). Nothing outside the folder
+is ever listed, read or written, and nothing that looks like a key. Environment files, a credentials folder and files named for a secret or a credential
 are the user's to read and edit here, as they are, marked "private" so the window never copies them to the notepad;
 sessions never see them (the guard in skill/scripts/cards.py refuses them every way a session could reach one).
 
@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 from pathlib import Path, PurePosixPath
@@ -76,6 +77,51 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+GIT_LETTER = {"M": "M", "T": "M", "A": "A", "C": "A", "D": "D", "R": "R"}  # the same letters as Source Control's (bridge.py)
+CONFLICT = {"DD", "AU", "UD", "UA", "DU", "AA", "UU"}
+STRONGEST = "CDMRAU"  # a folder's dot takes the colour of the strongest change it holds
+
+
+def git_marks(real):
+    """Git's word on each name of one listed folder, as VS Code's Explorer shows it: a file's letter (M, A, D, R,
+    U untracked, C conflict), a folder's strongest letter among what it holds, "ignored" for what .gitignore leaves out.
+    Returns (marks by name, the mark of every name when the folder itself is untracked or ignored); ({}, None) outside a
+    repository."""
+    def git(*args):
+        try:
+            r = subprocess.run(["git", "--no-optional-locks", "-C", str(real), *args], capture_output=True, timeout=5)
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        return r.stdout.decode("utf-8", "surrogateescape") if r.returncode == 0 else None
+    prefix = git("rev-parse", "--show-prefix")
+    raw = git("status", "--porcelain=v1", "-z", "--ignored", "-unormal", "--", ".") if prefix is not None else None
+    marks, every, it = {}, None, iter((raw or "").split("\0"))
+    prefix = (prefix or "").strip()
+    for rec in it:
+        xy, path = rec[:2], rec[3:]
+        if "R" in xy or "C" in xy:
+            next(it, "")  # -z: the old name follows a rename
+        if len(rec) < 4:
+            continue
+        mark = "ignored" if xy == "!!" else "U" if xy == "??" else "C" if xy in CONFLICT else GIT_LETTER.get(xy[1] if xy[1] != " " else xy[0])
+        if not mark:
+            continue
+        if path.endswith("/") and prefix.startswith(path):  # "newdir/" or ".venv/" when the folder listed is in there
+            every = mark
+            continue
+        if not path.startswith(prefix):
+            continue
+        name, inside, rest = path[len(prefix):].partition("/")
+        if mark == "ignored":
+            if not rest:  # the name itself is ignored, not merely something under it
+                marks[name] = mark
+        elif not inside:
+            marks[name] = mark
+        elif name not in marks or STRONGEST.index(mark) < STRONGEST.find(marks[name]):
+            marks[name] = mark
+    return marks, every
+
+
 def locate(folder, rel):
     """The real path of folder/rel. Raises ValueError, in a sentence the user can read, when that path leads outside
     the folder (through a symbolic link too) or may not be shown. Both the path asked for and the place it really
@@ -96,8 +142,8 @@ def locate(folder, rel):
 def entries(folder, sub=""):
     """The one directory level at folder/sub: [{"name", "path", "dir", "size"}], directories first, then files, each
     sorted by name without regard to case. "path" is relative to folder with "/" separators; "size" is bytes, None for
-    a directory. Left out: what _why_hidden names, links that lead outside or nowhere, and anything that is neither a
-    folder nor a plain file."""
+    a directory; "git" is git_marks' word on it, only when it has one. Left out: what _why_hidden names, links that
+    lead outside or nowhere, and anything that is neither a folder nor a plain file."""
     real = locate(folder, sub)
     if not real.is_dir():
         raise ValueError(f"{sub} is not a folder.")
@@ -120,6 +166,11 @@ def entries(folder, sub=""):
                 out.append({"name": entry.name, "path": path, "dir": is_dir, "size": size})
     except OSError as e:
         raise ValueError(f"{sub or 'This folder'} could not be listed: {e.strerror}.") from e
+    marks, every = git_marks(real)
+    for e in out:
+        mark = None if e.get("locked") else marks.get(e["name"], every)
+        if mark:
+            e["git"] = mark
     return sorted(out, key=lambda e: (not e["dir"], e["name"].casefold(), e["name"]))
 
 
@@ -222,6 +273,123 @@ def create(folder, path):
     except OSError as e:
         raise ValueError(f"{rel} could not be made: {e.strerror}.") from e
     return read(folder, rel.as_posix(), raw=True)
+
+
+def searchable(folder, rel):
+    """The real path of a file the Search view may open and Replace may change: one the Files tree shows unlocked,
+    reached without a link, not private (sessions never see a private file, and a search's lines may reach the notepad).
+    Raises ValueError in words otherwise."""
+    real = locate(folder, rel)
+    if real != Path(folder).resolve() / rel:
+        raise ValueError(f"{rel} is reached through a link, so it is not searched.")
+    if is_private(rel):
+        raise ValueError(f"{rel} is private, so it is not searched.")
+    if not real.is_file():
+        raise ValueError(f"{rel} is not a file that can be searched.")
+    return real
+
+
+def _pattern(query, regex, case, word):
+    """The search as VS Code's three switches read it: a regular expression or plain text, case, whole word."""
+    try:
+        p = str(query) if regex else re.escape(str(query))
+        return re.compile(rf"(?<!\w)(?:{p})(?!\w)" if word else p, 0 if case else re.I)
+    except re.error as e:
+        raise ValueError(f"The search is not a valid regular expression: {e}.") from None
+
+
+def _u16(text, i):
+    """Python's index i in text as JavaScript counts it (UTF-16 code units), so the page cuts the line in the same place."""
+    return len(text[:i].encode("utf-16-le")) // 2
+
+
+def _globs(text):
+    return [q for q in (p.strip().removeprefix("./").strip("/") for p in str(text or "").split(",")) if q]
+
+
+def _matches(rel, globs):
+    """VS Code's include and exclude: a glob matches at any depth, and a folder's name matches everything under it.
+    shortcut: fnmatch's * also crosses folders (src/*.js matches src/a/b.js); upgrade to a real glob matcher if that misleads."""
+    return any(fnmatch.fnmatchcase(rel, f) for g in globs for f in (g, f"{g}/*", f"*/{g}", f"*/{g}/*"))
+
+
+SHOWN, BEFORE = 300, 40  # a long line is cut to SHOWN characters, BEFORE of them ahead of its first match
+
+
+def _row(n, line, spans):
+    cut = max(0, spans[0][0] - BEFORE) if len(line) > SHOWN else 0
+    text = line[cut:cut + SHOWN]
+    ranges = [[_u16(text, s - cut), _u16(text, min(e, cut + SHOWN) - cut)] for s, e in spans if s < cut + SHOWN]
+    return {"line": n, "text": text, "start": _u16(line, cut), "ranges": ranges}
+
+
+def search(folder, query, regex=False, case=False, word=False, include="", exclude="", limit=2000):
+    """VS Code's Search over the folder, line by line: {"results": [{"path", "matches": [{"line" (1-based), "text",
+    "start", "ranges"}]}], "count", "files", "truncated"}. "text" is the line, or SHOWN characters of a long one cut at
+    "start"; "ranges" are [start, end] in "text". Offsets count as JavaScript does. Only files searchable() allows,
+    never a binary one or one over LIMIT. include and exclude: comma-separated globs. Stops at limit matches (truncated)."""
+    pat, inc, exc = _pattern(query, regex, case, word), _globs(include), _globs(exclude)
+    results, count = [], 0
+    root = Path(folder).resolve()
+    if not str(query):
+        return {"results": [], "count": 0, "files": 0, "truncated": False}
+    for top, dirs, names in os.walk(root):
+        dirs[:] = sorted(d for d in dirs if not _why_hidden(d))
+        for name in sorted(names):
+            rel = (Path(top) / name).relative_to(root).as_posix()
+            if (inc and not _matches(rel, inc)) or _matches(rel, exc):
+                continue
+            try:
+                real = searchable(folder, rel)
+                data = b"" if real.stat().st_size > LIMIT else real.read_bytes()
+            except (ValueError, OSError):
+                continue
+            if b"\0" in data:
+                continue
+            found = []
+            for n, line in enumerate(data.decode("utf-8", "replace").replace("\r\n", "\n").split("\n"), 1):
+                spans = [m.span() for m in pat.finditer(line) if m.end() > m.start()][:limit - count]
+                if spans:
+                    count += len(spans)
+                    found.append(_row(n, line, spans))
+                if count >= limit:
+                    break
+            if found:
+                results.append({"path": rel, "matches": found})
+            if count >= limit:
+                return {"results": results, "count": count, "files": len(results), "truncated": True}
+    return {"results": results, "count": count, "files": len(results), "truncated": False}
+
+
+def replace(folder, path, query, replacement, backups, regex=False, case=False, word=False, line=None, start=None):
+    """The Search view's Replace in one file: every match search shows in it, or only the one at line (1-based) and
+    start (its offset in that whole line, as search gave it). With regex the replacement may name groups (\\1).
+    Saved as the editor saves (write): the backup and the changed-on-disk refusal hold. Returns {"ok", "path", "count"}."""
+    searchable(folder, path)
+    pat = _pattern(query, regex, case, word)
+    raw = read(folder, path, raw=True)
+    rows, count = raw["text"].replace("\r\n", "\n").split("\n"), 0
+
+    def swap(m):
+        nonlocal count
+        if m.end() == m.start():
+            return ""
+        count += 1
+        return m.expand(replacement) if regex else str(replacement)
+    try:
+        if line is None:
+            rows = [pat.sub(swap, r) for r in rows]
+        else:
+            i = int(line) - 1
+            m = next((m for m in pat.finditer(rows[i]) if m.end() > m.start() and _u16(rows[i], m.start()) == start), None) if 0 <= i < len(rows) else None
+            if not m:
+                raise ValueError(f"That match is no longer in {path}: search again.")
+            rows[i] = rows[i][:m.start()] + swap(m) + rows[i][m.end():]
+    except re.error as e:
+        raise ValueError(f"The replacement is not valid: {e}.") from None
+    if count:
+        write(folder, path, "\n".join(rows), raw["hash"], backups)
+    return {"ok": True, "path": PurePosixPath(path).as_posix(), "count": count}
 
 
 def main(argv):

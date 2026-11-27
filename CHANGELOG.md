@@ -4,6 +4,59 @@ Every version gets an entry here and a tag `v<version>` on its commit. The versi
 `desktop/package.json`; `ai_sloth version` prints it and the AppImage is named after it. How versions and stages
 work: [`docs/RELEASING.md`](docs/RELEASING.md).
 
+## 1.1.0-alpha.1 (27 Nov 2026)
+
+The window works like VS Code around the chat: files, changes and the terminal look and behave as they do there, and
+the chat and a file can sit side by side.
+
+| Area | What changed |
+|---|---|
+| Activity strip | The side bar's Work, Code and Notes switch is now a thin strip of icons at the window's left edge, as VS Code's activity bar: Work (steps, team), Code (open editors, files), Search, Source Control, Notes (notepad, secrets), and Settings' gear at its foot. The picked part has a teal line on its left; a click on it again folds the side bar. Tasks stay at the foot of the side bar |
+| Editor | Files open in VS Code's own editor (Monaco 0.52.2, shipped with the app, no network needed), as tabs across the file area: click to switch, the middle button or × closes, a dot while not saved, Ctrl+S saves. A file of the task's folder is edited in place; saving keeps the old rules (nothing outside the folder, no secret-looking file, one backup, a file changed on disk is not saved over: Reload or Keep mine). Code is coloured with the One Dark Pro Darker colours, on the window's own background and font |
+| Markdown | A markdown file opens as a preview, as VS Code's: headings, blue links, code in a grey box, code blocks coloured by their language; "text" switches to the editor |
+| Open Editors | The Code part lists the open tabs, each with its picture, name and folder, a dot while not saved and × to close |
+| Search | Find in the task's files as in VS Code: match case, whole word, regular expression, files to include and exclude, results by file with the match lit; replace one match, one file or all, written as a save is. Nothing outside the task's folder and no secret-looking file is searched. Ctrl+Shift+F |
+| Source Control | Each repository's Staged Changes and Changes, as a tree of folders or a list, the status letter in VS Code's colours; a click opens the change. Under it the Graph: the branch's recent commits with their lines; a click lists a commit's files and opens their changes. It only shows: no stage, commit, push or discard in the window |
+| Diff | A change opens in VS Code's diff editor, side by side or in one column (the same switch), long lines wrapped, unchanged stretches folded. Review comments stay: the + in the margin or "Comment on this line" in the editor's menu opens the box under the line; saved comments show under their lines |
+| Side by side | The chat and the file area can show next to each other (the split button at the right of the tabs), with a drag bar between them; the side bar's width drags the same way. A double-click puts back the usual size. The layout (part, widths, side by side, open tabs) is kept per task |
+| Terminal | A session's terminal behaves as VS Code's: its colours on the window's background, a steady block cursor, plain web addresses open on a click, Ctrl+F finds, wide characters measured right |
+| File pictures | The Files tree, Source Control, Search and the tabs show VS Code's Material Icon Theme pictures (136 icons, 79 KB) |
+| Alpha beside the app | `ai_sloth_alpha` runs this copy beside the installed ai_sloth: its own window settings and layout |
+
+Known limits: a comment on a removed line is added in Side by side (in One column it shows where the line was taken
+out); the notepad's writing box is still the plain box (it takes pasted pictures and files); TypeScript's language
+service (completion, errors) is not shipped, only its colouring; Search reads files one line at a time (no match across
+lines) and does not read `.gitignore`; Source Control is read only by choice, since the sessions work in these folders.
+
+### Round two
+
+The rest of VS Code's layout: everything you read or edit is a tab, the terminals sit in a panel, and a status bar
+says what each session is on. The rules the window follows are in [`DESIGN.md`](DESIGN.md).
+
+| Area | What changed |
+|---|---|
+| Title bar | Window-level things only: the logo, a command center naming folder · issue · task (a click lists this app's tasks, then New task… and Manage tasks…), the side bar and panel toggles, the window's buttons. Tasks left the side bar's foot for this list |
+| Cards | The side bar, each editor group and the panel are cards, 4px apart, with 8px corners and a 1px line, on the window's darkest colour |
+| Editor groups | The chat is the pinned first tab. Preview tabs (italic until kept). Split right and down, three groups at most. Drag a tab to move it (Ctrl copies), onto a group's edge to split. A tab menu: Close, Close Others, Close to the Right, Close Saved, Close All, Copy Path, Copy Relative Path, Reveal in Side Bar, Keep Open, Pin or Unpin, Split Right, Split Down. Keys: Ctrl+W, Ctrl+\, Ctrl+Tab, Ctrl+1, 2 and 3, Ctrl+B, Ctrl+J |
+| No page headers | A file's or a change's path is its breadcrumbs; a tab's actions are icons at the right of its tab row. "Back to chat" is gone: the way back to anything is its tab, and Esc only closes what is open over the page |
+| Status bar | Full width at the bottom: the mode, the step, the problems count, one item per session with what it is on and "3 of 5", up to two helpers each, a box with more on a click; on the right the active tab's facts, the plan's rows done, the usage and the bell |
+| Progress line | 2px over the chat and over each session's terminal, while someone works |
+| Panel | Under the groups (Ctrl+J): one tab per session or terminal, and Problems. A session's terminal lives here only |
+| Settings | A tab with its own section list |
+| Rules | A new part of the activity strip: the global notepads, A to Z (Markdown, or HTML shown in a sandboxed frame; Edit switches to writing), and the table of the rules in them, read by `rules.py show` |
+| Skills | A new part after Rules: a section per skills folder (your own first, its + makes a skill) and Claude Code's own bundled skills a preset turns on, read only; Import from Claude Code ticks and copies what `~/.claude` has. A skill opens as a tab with who uses it at the top (roles, report rules, the sessions that called it), its SKILL.md as a preview, Edit, Save and Ctrl+S, and Remove that names the presets still naming it. Through `skills.py` |
+| Trees | Files, Source Control and Search share one tree: 22px rows, 8px indent, guides always shown, the parent folders stuck at the top while a deep tree scrolls. Files shows git's letter beside each changed file |
+| Side bar | Its sections are panes: each header stays put, a folded section docks at the bottom, a sash between two open sections |
+| Source Control, Search | Source Control stays view only and gains Open File and Open Changes under the pointer and Open Graph (every commit as a table, in a tab). Search keeps its boxes at the top while results scroll, has Replace and Dismiss under the pointer, and Open in editor |
+| Syntax errors | Red underlines, the message on hover and marks beside the scroll bar. JSON and CSS through Monaco; JavaScript, Python and shell checked by the window's main process, never run |
+| Chat | "no reply yet · 3 min" under a line of yours that no note answered in time. A report that answers "explain in detail", "again" or "how did it happen" opens beside the chat; its Mermaid diagrams (Mermaid 11.12.0, MIT, offline) are drawn as pictures, with `%% step` frames played by Back, Next and Play, and its charts too |
+| Cards | Approach cards (Approve, Answer each step, Change, Reject; step by step, a tick and a cross per step, then Send decisions; each step's standing once answered), deviation cards (Accept or Reject; a rejected one asks the builder to put back the files listed), waiver cards, and rule notes under a card. None of them offers "Approve always" |
+| Building sign | An approved approach's starting point, `approach/c<n>.base.json`, is the "building" sign. The old "Approved for local edits" stamp counts for leaving Pre-plan only in `claude-group` tasks |
+| Tests | The window's end to end test has one part file per part in `desktop/test/e2e/`; `E2E_ONLY` runs some of them and `E2E_SHOTS` names their pictures' folder. A stand-in answers the engine's model checks (`CLAUDE_GROUP_CHECK_CMD`), and `CLAUDE_GROUP_CONFIG` points the tests at a temporary settings folder |
+
+Known limits of round two: TypeScript, HTML and YAML get no syntax check (no `tsWorker.js` shipped, no HTML check in
+Monaco, no PyYAML in the app's venv); the tree's sizes are not yet `:root` tokens.
+
 ## 1.0.0-beta.1 (23 Nov 2026)
 
 Settings in the window: what was a file to edit by hand is now a set of short pages, and you decide how much the team

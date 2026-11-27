@@ -1,0 +1,16 @@
+/* A session's page in the panel (peek.js): its own terminal, or until that shows, its screen as read text with what it
+   was asked at the right, its question card and a line to message it under the screen. */
+#view-peek { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto auto; animation: none; }
+#view-peek > #peek-label { grid-column: 1; grid-row: 1; padding: 6px 12px 0; }
+#view-peek > #peek-screen { grid-column: 1; grid-row: 2; margin: 6px 8px 6px 12px; padding: 8px 12px; }
+#view-peek > #peek-info { grid-column: 2; grid-row: 1 / -1; width: min(320px, 32vw); padding: 8px 12px; border-left: 1px solid var(--line); overflow-y: auto; }
+#view-peek > #peek-info:empty { display: none; }
+#view-peek > #prompt-card { grid-column: 1; grid-row: 3; margin: 0 8px 6px 12px; }
+#peek-say { grid-column: 1; grid-row: 4; height: 26px; margin: 0 8px 8px 12px; padding: 0 8px; background: var(--screen); border: 1px solid var(--edge); border-radius: 6px;
+  color: var(--text); font: inherit; outline: none; }
+#peek-say:focus { border-color: var(--accent); }
+#peek-say::placeholder { color: var(--faint); }
+/* each terminal tab's own terminal fills its box under the panel's tab row, which already draws the line above it */
+.panel-view > iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: var(--bg); }
+.panel-view > #peek-term { border-top: 0; }
+#panel-tools > #peek-session { flex-wrap: nowrap; white-space: nowrap; }

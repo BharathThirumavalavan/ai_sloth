@@ -7,3 +7,6 @@ desktop/test/shots/
 desktop/test/shots-live/
 desktop/test/shots-diff/
 .venv/
+/python/
+desktop/dist/
+desktop/renderer/tw.css

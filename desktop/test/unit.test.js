@@ -31,6 +31,20 @@ test('numbered lines make a numbered list; fenced code keeps its line breaks', (
   assert.deepEqual(markdown('```\na\n  b\n```'), [['pre', {}, 'a\n  b']]);
 });
 
+test('a mermaid fence becomes a figure holding its source as text, and is drawn with no markup path', () => {
+  assert.deepEqual(markdown('```mermaid\nflowchart LR\n  a["<img src=x onerror=alert(1)>"] --> b\n```'),
+    [['figure', { class: 'mermaid' }, 'flowchart LR\n  a["<img src=x onerror=alert(1)>"] --> b']]);
+  const src = require('node:fs').readFileSync(require.resolve('../renderer/figure.js'), 'utf8');
+  assert.doesNotMatch(src, /innerHTML|outerHTML|insertAdjacentHTML|document\.write/, 'figure.js never writes markup into the page');
+});
+
+test('step markers cut a diagram into frames: each frame is everything before the next marker', () => {
+  const { frames } = require('../renderer/figure.js');
+  assert.deepEqual(frames('flowchart LR\n%% step\na --> b\n%% step\nb --> c\n%% step\nc --> d'),
+    ['flowchart LR\n%% step\na --> b', 'flowchart LR\n%% step\na --> b\n%% step\nb --> c', 'flowchart LR\n%% step\na --> b\n%% step\nb --> c\n%% step\nc --> d']);
+  assert.deepEqual(frames('pie\n"a" : 1'), ['pie\n"a" : 1'], 'no markers: one frame, the whole diagram');
+});
+
 test('terminal colours: basic, 256-colour and true colour, reset, and carried to the next line', () => {
   const first = ansi('\x1b[32mgreen\x1b[0m plain \x1b[1;38;5;215mbold orange');
   assert.deepEqual(first.spans, [{ fg: '#7fbf8f', text: 'green' }, { text: ' plain ' }, { bold: true, fg: 'rgb(255,175,95)', text: 'bold orange' }]);
@@ -55,4 +69,167 @@ test('only the rows from the first difference on are repainted', () => {
   assert.equal(firstChange(['a', 'c'], ['a', 'b', 'c']), 1);   // a row arrived in the middle
   assert.equal(firstChange(['a', 'b'], ['a', 'b']), 2);        // nothing new
   assert.equal(firstChange(['a', 'b'], []), 0);                // the group was reset
+});
+
+const Layout = require('../renderer/layout.js');
+
+const keys = (l, id) => Layout.group(l, id).tabs.map((t) => t.key).join();
+const f = (k) => ({ kind: 'file', key: k, path: k });
+
+test('the activity strip: the picked icon again folds the side bar, another opens it there', () => {
+  const l = Layout.layoutOf({ activity: 'code', sideOpen: true });
+  assert.deepEqual([Layout.pick(l, 'code').sideOpen, Layout.pick(l, 'code').activity], [false, 'code']);
+  assert.deepEqual([Layout.pick({ ...l, sideOpen: false }, 'code').sideOpen, Layout.pick(l, 'notes').activity, Layout.pick(l, 'notes').sideOpen], [true, 'notes', true]);
+});
+
+test('the Rules part is kept as the side bar\'s part; its rules tab is one in the window and opens again from a saved layout', () => {
+  assert.equal(Layout.layoutOf({ activity: 'rules' }).activity, 'rules');
+  const tab = { kind: 'rules', key: 'rules' };
+  let l = Layout.open(Layout.layoutOf({}), tab, { group: 'g1' });
+  l = Layout.split(l, 'g1', 'rules', 'right');
+  assert.deepEqual([keys(l, 'g1'), keys(l, 'g2')], ['chat', 'rules'], 'a split moves it, as the settings tab');
+  assert.deepEqual(keys(Layout.layoutOf(JSON.parse(JSON.stringify(l))), 'g2'), 'rules');
+});
+
+test('the Skills part is kept as the side bar\'s part; a skill\'s tab opens again from a saved layout; the import list is one in the window', () => {
+  assert.equal(Layout.layoutOf({ activity: 'skills' }).activity, 'skills');
+  assert.equal(Layout.ACTIVITIES.at(-1), 'skills', 'the last part of the strip, after Rules');
+  let l = Layout.open(Layout.layoutOf({}), { kind: 'skill', key: 'skill:aisloth:review', full: 'aisloth:review' });
+  l = Layout.open(l, { kind: 'skill-import', key: 'skill-import' });
+  l = Layout.split(l, 'g1', 'skill-import', 'right');
+  const back = Layout.layoutOf(JSON.parse(JSON.stringify(l)));
+  assert.deepEqual([back.groups[0].tabs[1], keys(back, 'g2')], [{ kind: 'skill', key: 'skill:aisloth:review', full: 'aisloth:review' }, 'skill-import']);
+  assert.deepEqual(keys(Layout.layoutOf({ groups: [{ id: 'g1', tabs: [{ kind: 'skill', key: 'skill:x' }] }] }), 'g1'), 'chat', 'a skill tab without its skill is dropped');
+});
+
+test('an old layout becomes groups: the chat first and pinned; side by side gives a second group', () => {
+  const l = Layout.layoutOf({ split: true, splitRatio: 0.3, tabs: [f('a'), f('a'), { kind: 'diff', key: 'd' }], activeTab: 'a', sideOpen: true });
+  assert.deepEqual([l.groups.map((g) => g.id), keys(l, 'g1'), keys(l, 'g2'), l.grid.sizes, l.focus, l.panelTab, l.panelOpen], [['g1', 'g2'], 'chat', 'a', [0.3, 0.7], 'g1', 'problems', false]);
+  assert.equal(Layout.group(l, 'g1').tabs[0].pinned, true);
+  const plain = Layout.layoutOf({ tabs: [f('a')] });
+  assert.deepEqual([plain.groups.length, keys(plain, 'g1'), plain.grid], [1, 'chat,a', { group: 'g1' }]);
+});
+
+test('the chat is there once, even when a saved layout lost it or named it twice', () => {
+  const l = Layout.layoutOf({ groups: [{ id: 'g1', tabs: [f('a')] }, { id: 'g2', tabs: [{ kind: 'chat', key: 'chat' }, { kind: 'chat', key: 'chat2' }] }] });
+  assert.deepEqual([keys(l, 'g1'), keys(l, 'g2')], ['a', 'chat']);
+  assert.equal(keys(Layout.layoutOf({ groups: [{ id: 'g1', tabs: [f('a')] }] }), 'g1'), 'chat,a');
+});
+
+test('preview tabs: a single click replaces the preview in its place; opened again it stays', () => {
+  let l = Layout.layoutOf({});
+  l = Layout.open(l, f('a'), { preview: true });
+  l = Layout.open(l, f('b'), { preview: true });
+  assert.deepEqual([keys(l, 'g1'), Layout.group(l, 'g1').preview], ['chat,b', 'b']);
+  l = Layout.open(l, f('b'));
+  l = Layout.open(l, f('c'), { preview: true });
+  assert.deepEqual([keys(l, 'g1'), Layout.group(l, 'g1').preview, Layout.group(l, 'g1').active], ['chat,b,c', 'c', 'c']);
+});
+
+test('close: never the chat; the shown tab passes right then left; close others, to the right, saved, all skip pinned', () => {
+  let l = Layout.layoutOf({});
+  for (const k of ['a', 'b', 'c', 'd']) l = Layout.open(l, f(k));
+  assert.equal(Layout.close(l, 'g1', 'chat'), l);
+  assert.equal(Layout.group(Layout.close(Layout.activate(l, 'g1', 'b'), 'g1', 'b'), 'g1').active, 'c');
+  assert.equal(Layout.group(Layout.close(l, 'g1', 'd'), 'g1').active, 'c');
+  l = Layout.pin(l, 'g1', 'c', true);
+  assert.equal(keys(l, 'g1'), 'chat,c,a,b,d');
+  assert.equal(keys(Layout.closeMany(l, 'g1', 'others', 'a'), 'g1'), 'chat,c,a');
+  assert.equal(keys(Layout.closeMany(l, 'g1', 'right', 'a'), 'g1'), 'chat,c,a');
+  assert.equal(keys(Layout.closeMany(l, 'g1', 'saved', 'a', (k) => k === 'b'), 'g1'), 'chat,c,b');
+  assert.equal(keys(Layout.closeMany(l, 'g1', 'all', 'a'), 'g1'), 'chat,c');
+  assert.equal(keys(Layout.pin(l, 'g1', 'c', false), 'g1'), 'chat,c,a,b,d');
+  assert.equal(Layout.pin(l, 'g1', 'chat', false), l);
+});
+
+test('split right copies a file and moves the chat; three groups at most; an emptied group goes', () => {
+  let l = Layout.open(Layout.layoutOf({}), f('a'));
+  l = Layout.split(l, 'g1', 'a', 'right');
+  assert.deepEqual([keys(l, 'g1'), keys(l, 'g2'), l.focus, l.grid.dir], ['chat,a', 'a', 'g2', 'row']);
+  l = Layout.split(l, 'g1', 'chat', 'down');
+  assert.deepEqual([keys(l, 'g1'), keys(l, 'g3'), Layout.order(l), l.grid.kids[0].dir], ['a', 'chat', ['g1', 'g3', 'g2'], 'col']);
+  assert.equal(Layout.split(l, 'g2', 'a', 'right'), l, 'a fourth group is refused');
+  l = Layout.close(l, 'g1', 'a');
+  assert.deepEqual([l.groups.map((g) => g.id), Layout.order(l), l.grid.sizes.map((x) => Math.round(x * 100))], [['g2', 'g3'], ['g3', 'g2'], [50, 50]]);
+  assert.equal(Layout.nth(l, 1), 'g3');
+  assert.equal(Layout.nth(l, 3), null);
+});
+
+test('a tab dropped on another group\'s edge makes the new group beside that one; with three groups a group\'s last tab may still move', () => {
+  let l = Layout.open(Layout.layoutOf({}), f('a'));
+  l = Layout.split(l, 'g1', 'a', 'right');
+  l = Layout.split(l, 'g1', 'chat', 'down', { moveIt: true, beside: 'g2' });
+  assert.deepEqual([Layout.order(l), keys(l, 'g1'), keys(l, 'g3'), l.focus], [['g1', 'g2', 'g3'], 'a', 'chat', 'g3']);
+  assert.equal(Layout.split(l, 'g1', 'a', 'right', { beside: 'g2' }), l, 'a copy would be a fourth group');
+  const moved = Layout.split(l, 'g1', 'a', 'left', { moveIt: true, beside: 'g3' });
+  assert.deepEqual([moved.groups.length, Layout.order(moved).length, keys(moved, moved.focus)], [3, 3, 'a'], 'g1 emptied and went, so the count stays three');
+  assert.equal(Layout.split(l, 'g3', 'chat', 'right'), l, 'a group\'s only tab does not move beside itself');
+});
+
+test('drag: a tab onto another group moves there; the chat moves out and its emptied group goes; pinned stay first', () => {
+  let l = Layout.open(Layout.layoutOf({}), f('a'));
+  l = Layout.split(l, 'g1', 'a', 'right');
+  l = Layout.move(l, 'chat', 'g1', 'g2', 5);
+  assert.deepEqual([keys(l, 'g1'), keys(l, 'g2'), Layout.group(l, 'g2').active], ['a', 'chat,a', 'chat']);
+  l = Layout.move(l, 'a', 'g1', 'g2', 0);
+  assert.deepEqual([l.groups.map((g) => g.id), keys(l, 'g2'), l.grid], [['g2'], 'chat,a', { group: 'g2' }]);
+  l = Layout.open(l, f('b'));
+  l = Layout.move(l, 'b', 'g2', 'g2', 0);
+  assert.equal(keys(l, 'g2'), 'chat,b,a');
+});
+
+test('ctrl+tab goes by how recently a tab was shown', () => {
+  let l = Layout.layoutOf({});
+  for (const k of ['a', 'b']) l = Layout.open(l, f(k));
+  l = Layout.activate(l, 'g1', 'chat');
+  assert.equal(Layout.recent(l), 'b');
+  assert.equal(Layout.recent(l, true), 'a');
+});
+
+test('sash sizes keep every group visible', () => {
+  let l = Layout.open(Layout.layoutOf({}), f('a'));
+  l = Layout.split(l, 'g1', 'a', 'right');
+  l = Layout.withSizes(l, [], [0.99, 0.01]);
+  assert.ok(l.grid.sizes[1] > 0.1);
+  assert.deepEqual(Layout.layoutOf(JSON.parse(JSON.stringify(l))).grid, l.grid, 'kept across a reload');
+});
+
+test('the panel: shut at first, its height kept inside its limits, its tab any id a part registered', () => {
+  const l = Layout.layoutOf({ panelOpen: true, panelHeight: 9000, panelTab: 'term:builder' });
+  assert.deepEqual([l.panelOpen, l.panelHeight, l.panelTab, Layout.layoutOf({ panelTab: 'no spaces' }).panelTab], [true, 600, 'term:builder', 'problems']);
+});
+
+test('a line of the file before a change finds its place in the file after it', () => {
+  const changes = [{ originalStartLineNumber: 5, originalEndLineNumber: 5, modifiedStartLineNumber: 5, modifiedEndLineNumber: 6 },  // one line became two
+    { originalStartLineNumber: 9, originalEndLineNumber: 0, modifiedStartLineNumber: 11, modifiedEndLineNumber: 11 },  // one added after line 9
+    { originalStartLineNumber: 20, originalEndLineNumber: 21, modifiedStartLineNumber: 21, modifiedEndLineNumber: 0 }];  // two removed after new line 21
+  assert.deepEqual([3, 5, 7, 9, 10, 20, 21, 30].map((n) => Layout.toModified(n, changes)), [3, 6, 8, 10, 12, 21, 21, 30]);
+});
+
+const Statusbar = require('../renderer/statusbar.js');
+const row = (who, state, doing, extra = {}) => ({ who, kind: 'session', parent: null, state, doing, rows: [], step: null, total: null, at: null, ...extra });
+const helper = (parent, doing) => ({ who: 'helper', kind: 'helper', parent, state: 'working', doing, rows: [], step: null, total: null, at: null });
+const PROGRESS = [row('coordinator', 'waiting', 'Answering: is it built?', { step: 2, total: 5 }),
+  row('builder', 'working', 'Adding the retry to the job updates path', { step: 3, total: 5 }),
+  helper('builder', 'Run unit tests'), helper('builder', 'Review the diff'), helper('builder', 'Read the logs'), row('tester', 'idle', 'Testing: job links (2)')];
+
+test('the status bar: one item per session, its words cut at 6, two helpers then +n, the plan count on the right', () => {
+  const { left, plan } = Statusbar.statusItems(PROGRESS);
+  assert.deepEqual(left.map((it) => it.text), ['Coordinator · Answering: is it built?', 'Builder · Adding the retry to the job…',
+    '↳ Run unit tests', '↳ Review the diff', '+1', 'Tester · idle']);
+  assert.deepEqual(left.map((it) => it.count || ''), ['', ' · 3 of 5', '', '', '', ''], 'the count is its own part, drawn whole after the words');
+  assert.deepEqual(left.map((it) => [it.role, !!it.helper]), [['coordinator', false], ['builder', false], ['builder', true], ['builder', true], ['builder', true], ['tester', false]]);
+  assert.equal(left[1].label, 'Builder, working, Adding the retry to the job updates path, step 3 of 5');
+  assert.equal(left[1].tip, 'Builder · Adding the retry to the job updates path · 3 of 5', 'the tooltip has the words in full');
+  assert.equal(plan, 'Plan 2 of 5 rows done');
+  const asked = Statusbar.statusItems(PROGRESS, true).left[0];
+  assert.deepEqual([left[0].state, asked.state, asked.text], ['waiting', 'question', 'Coordinator · asks you a question'], 'a question waiting for the user turns the coordinator red');
+  assert.equal(Statusbar.statusItems([row('coordinator', 'working', 'Answering: is it built?')], true).left[0].state, 'working', 'at work, it is working, question or not');
+});
+
+test('the progress line: a count fills to step of total, work without one runs, no work is done', () => {
+  assert.deepEqual(Statusbar.lineState(PROGRESS), { state: 'discrete', width: 60 });
+  assert.deepEqual(Statusbar.lineState([row('coordinator', 'working', 'Answering'), row('tester', 'idle', '')]), { state: 'infinite' });
+  assert.deepEqual(Statusbar.lineState([row('tester', 'idle', '', { step: 1, total: 4 }), row('builder', 'stopped', '')]), { state: 'done' });
+  assert.deepEqual(Statusbar.lineState([row('coordinator', 'working', '', { step: 2, total: 5 })]), { state: 'infinite' }, 'the coordinator\'s plan count is not a step');
 });
