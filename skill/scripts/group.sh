@@ -286,10 +286,11 @@ permissions() {  # permissions <role> → settings JSON
   # (deviation.py: two models, up to 4 minutes, so the hook gets 330 s). A worker's runs inside forward-reply.sh, which
   # then says PAUSED; the coordinator's has a Stop hook of its own (it catches a helper's edits). The coordinator is also
   # reminded, during its turn, of a message of the user's that waits for a reply (group.sh unanswered --tool).
-  local stopt=0 dev="" nudge=""
+  local stopt=0 dev="" nudge="" rc=""
   if sloth; then
     stopt=330
-    [ "$k" != coordinator ] || { dev="$PY $SKILL/scripts/deviation.py check $G --hook"; nudge="$SKILL/scripts/group.sh unanswered $issue --tool"; }
+    [ "$k" != coordinator ] || { dev="$PY $SKILL/scripts/deviation.py check $G --hook"; nudge="$SKILL/scripts/group.sh unanswered $issue --tool"
+      rc="$SKILL/scripts/group.sh reply-check $issue"; }  # its chat reply is read like a note (group.sh reply-check)
   fi
   # ai_sloth tasks: the approval guard reads every shell command, file write, Linear and Slack tool call and Agent
   # Smith request before it runs, and refuses what no approved card covers (cards.py gate). The tools allowed above
@@ -317,8 +318,8 @@ permissions() {  # permissions <role> → settings JSON
     skoff="$("$PY" "$SKILL/scripts/skills.py" overrides "$G")" || die "the bundled skills to turn off could not be worked out (said above)"
   fi
   jq -nc --argjson n "${#allow[@]}" --argjson user "$user" --argjson skoff "$skoff" --arg g "$G" --arg h "$hook" --arg f "$fwd" --arg gate "$gate" --arg release "$release" --arg perm "$perm" --arg seen "$seen" --arg posted "$posted" \
-    --arg dev "$dev" --arg nudge "$nudge" --argjson stopt "$stopt" \
-    --argjson own "$(jq -c '.hooks' <<<"$PJ")" '$ARGS.positional as $a | ([$f, $dev] | map(select(. != "")
+    --arg dev "$dev" --arg rc "$rc" --arg nudge "$nudge" --argjson stopt "$stopt" \
+    --argjson own "$(jq -c '.hooks' <<<"$PJ")" '$ARGS.positional as $a | ([$f, $dev, $rc] | map(select(. != "")
       | {type: "command", command: .} + (if $stopt > 0 then {timeout: $stopt} else {} end))) as $stop
     | {permissions: {allow: $a[:$n], deny: ($a[$n:] + $user.deny | reduce .[] as $x ([]; if any(.[]; . == $x) then . else . + [$x] end)), additionalDirectories: [$g]},
     hooks: (({PreToolUse: ((if $h == "" then [] else [{matcher: "mcp__claude_ai_Linear__(save|create|delete|update|merge|submit|resolve|share|unshare)_.*",
@@ -1300,6 +1301,53 @@ $(awk '/^\| *What changes/{on=1} on && /^\|/{print} on && !/^\|/{on=0}' <<<"$tex
     jq -nc --argjson l "$late" --arg i "$issue" --arg gs "$0" '{hookSpecificOutput: {hookEventName: "PostToolUse", additionalContext:
       ([$l[] | "The user'"'"'s message \(.n) has had no reply for \(.waited / 60 | floor) min."] | join(" ")
        + " Every message gets a reply. Reply now with \($gs) note \($i) coordinator ... re:N (or a status note for a status question). If the answer is not ready, say where it stands now: ⏳ not started (why), ⏳ waiting for <who or what>, or ✅ done (where); the full answer follows later, also with re:N.")}}' ;;
+
+  reply-check)  # ai_sloth: the coordinator's Stop hook. The window shows its end-of-turn reply in the chat, so the reply
+    # passes the note checks (no length limit, tables welcome) plus a filler check; a paragraph over 60 words is sent
+    # back only when the user's latest message did not ask for more (ask_kind.py: detail, again, how). Sent back once.
+    in="$([ -t 0 ] || cat)"
+    [ -f "$G/group.json" ] && sloth || exit 0
+    [ "$(jq -r '.stop_hook_active // false' <<<"$in" 2>/dev/null)" != true ] || exit 0
+    # Only the hook's own copy of the reply: the transcript may still lack it, and its last text can be an older turn's.
+    text="$(jq -r '.last_assistant_message // empty' <<<"$in" 2>/dev/null || true)"
+    [ -n "${text// }" ] || exit 0
+    p=(); readable "$text" 1000000
+    found=(); for x in "${p[@]}"; do [[ "$x" == "Three or more bullets"* ]] || found+=("$x"); done  # tables are welcome, not required
+    ! grep -qiE "great question|i hope this helps|let me know if|feel free to|happy to help|certainly!" <<<"$text" \
+      || found+=("It has filler ('Great question', 'I hope this helps', 'Let me know if', 'Feel free to', 'Happy to help', 'Certainly!'). Take it out; say only what the user needs.")
+    kind=plain
+    if [ -s "$G/talk-sent.jsonl" ]; then
+      pk="$("$PY" "$SKILL/scripts/ask_kind.py" "$(jq -rs '.[-2].text // empty' "$G/talk-sent.jsonl")")"
+      kind="$("$PY" "$SKILL/scripts/ask_kind.py" "$(jq -rs '.[-1].text // empty' "$G/talk-sent.jsonl")" "$pk")"
+    fi
+    case "$kind" in detail|again|how) ;; *)
+      long="$(printf '%s' "$text" | "$PY" -c '
+import re, sys
+lines, fence = [], False
+for l in sys.stdin.read().splitlines():
+    if l.lstrip().startswith("```"):
+        fence = not fence
+    elif not fence:
+        lines.append(l)
+blocks = []  # [is a bullet, its text]: each bullet with its wrapped lines; a lead-in line or prose apart from them
+for para in re.split(r"\n\s*\n", "\n".join(lines)):
+    blocks.append([False, ""])
+    for r in para.splitlines():
+        if not r.strip() or r.lstrip().startswith(("|", "#")):
+            continue
+        bullet = bool(re.match(r"\s*([-*+]|\d+[.)])\s", r))
+        if bullet or (blocks[-1][0] and not r[0].isspace()):
+            blocks.append([bullet, r])
+        else:
+            blocks[-1][1] += " " + r
+words = [len(re.sub(r"[*_`]", "", t).split()) for _, t in blocks]
+if max(words) > 60:
+    print(max(words))
+')"
+      [ -z "$long" ] || found+=("A paragraph is $long words; the limit is 60 unless the user asked for more. Split it, or put like things in a table.") ;;
+    esac
+    [ "${#found[@]}" -eq 0 ] || jq -nc --arg r "$(printf -- '- %s\n' "${found[@]}")" \
+      '{decision: "block", reason: ("Your reply is shown to the user in the chat. Rewrite it before you stop:\n" + $r)}' ;;
 
   cards)
     sloth || die "cards: approval cards are for tasks started with ai_sloth"
