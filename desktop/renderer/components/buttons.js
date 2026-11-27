@@ -78,7 +78,7 @@
   // fab({ icon, label, size: 'fab'|'medium'|'large', color: 'primary-container'|'secondary-container'|'tertiary-container'|'primary', disabled, onClick })
   function fab({ icon: name, label, size = 'fab', color = 'primary-container', disabled, onClick } = {}) {
     const el = h('button', { type: 'button', disabled, onclick: onClick, 'aria-label': label, 'data-size': size,
-      class: `${FAB_BASE} ${FAB_SIZE[size]} ${FAB_COLOR[color]}` }, icon(name, { size: FAB_ICON[size] }));
+      class: `${FAB_BASE} ${FAB_SIZE[size]} ${FAB_COLOR[color]}` }, icon(name, { size: FAB_ICON[size], filled: true }));  // M3 draws FAB icons filled
     if (label) tooltip(el, label);
     return pressMorph(el, FAB_PRESSED[size]);
   }
@@ -87,7 +87,7 @@
   function extendedFab({ icon: name, label, color = 'primary-container', disabled, onClick } = {}) {
     const el = h('button', { type: 'button', disabled, onclick: onClick,
       class: `${FAB_BASE} ${FAB_COLOR[color]} h-10 gap-2 rounded-medium pl-3 pr-4 text-label-large-emphasized` },
-    icon(name, { size: 20 }), label);
+    icon(name, { size: 20, filled: true }), label);
     return pressMorph(el, 8);
   }
 
@@ -103,7 +103,7 @@
     const rows = items.map((it) => {
       const row = h('button', { type: 'button', role: 'menuitem', onclick: () => { it.onClick?.(); set(false); },
         class: 'state-layer m-0 inline-flex h-10 cursor-pointer select-none items-center gap-2 rounded-full border-0 bg-primary-container px-4 text-title-medium text-on-primary-container' },
-      icon(it.icon, { size: 20 }), it.label);
+      icon(it.icon, { size: 20, filled: true }), it.label);
       return pressMorph(row);
     });
     let isOpen = null;
