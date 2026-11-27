@@ -32,6 +32,9 @@
   --color-ink: #e6e6e6;
   --color-body: #b8bbc0;
   --color-dim: #8a8d93;
+  --color-red: #e08a7a;
+  --color-green: #7fbf8f;
+  --color-amber: #d9b25f;
   --font-sans: 'Quicksand', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', 'DejaVu Sans Mono', ui-monospace, monospace;
 }

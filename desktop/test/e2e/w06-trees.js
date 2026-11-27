@@ -127,11 +127,11 @@ module.exports = (step, T) => {
     await T.until('found', `${said} === '80 results in 4 files'`);
     // a match row: 22px like its file, 8px deeper, its words starting 24px right of the file's chevron
     const [file, hit] = await T.js(`const f = document.querySelector('#search-panel .sr-file'), m = document.querySelector('#search-panel .sr-hit');
-      return [f, m].map((r) => [r.getBoundingClientRect().height, parseFloat(getComputedStyle(r).paddingLeft), Math.round(r.querySelector('.tree-twisty').getBoundingClientRect().left), Math.round((r.querySelector('.sr-text') || r.querySelector('.ft-icon')).getBoundingClientRect().left)])`);
+      return [f, m].map((r) => [r.getBoundingClientRect().height, parseFloat(getComputedStyle(r).paddingLeft), Math.round(r.querySelector('.tree-twisty').getBoundingClientRect().left), Math.round((r.querySelector('.sr-n') || r.querySelector('.ft-icon')).getBoundingClientRect().left)])`);
     assert.deepEqual([file[0], hit[0]], [22, 22], 'both rows 22px');
     assert.equal(hit[1] - file[1], 8, 'a match 8px deeper than its file');
-    assert.equal(hit[3] - file[2], 24, 'its words start 24px right of the file\'s chevron');
-    assert.equal(await T.js(`return getComputedStyle(document.querySelector('#search-panel .sr-match')).backgroundColor`), 'rgba(229, 192, 123, 0.267)', 'the match tinted');
+    assert.equal(hit[3] - file[2], 24, `its words start 24px right of the file's chevron ${JSON.stringify([file, hit])}`);
+    assert.equal(await T.js(`return getComputedStyle(document.querySelector('#search-panel .sr-match')).backgroundColor`), 'rgb(7, 27, 43)', 'the match on the deep blue of the theme');
     // scrolled: the results move, the box and the count line do not
     const place = `${SCROLLER} const head = document.querySelector('#search-panel .sr-head'), sc = scroller(head), first = document.querySelector('#search-panel .sr-hit');
       return [Math.round(head.getBoundingClientRect().top - sc.getBoundingClientRect().top), Math.round(document.querySelector('#search-panel .sr-said').getBoundingClientRect().top), Math.round(first.getBoundingClientRect().top), sc.scrollTop]`;
