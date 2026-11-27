@@ -32,6 +32,16 @@ TOOLS = [
                     "others the user keeps), A to Z. With no name: their names. With a name: that notepad's full text. Follow them. "
                     "Only the user changes them, in the ai_sloth window.",
      "inputSchema": {"type": "object", "properties": {"name": {**TEXT, "description": "The notepad's name, as the list gives it"}}}},
+    {"name": "add_note",
+     "description": "Put a short note on the task's notepad, on the task as a whole or on one line of its code. Notes are informal "
+                    "(a reminder, something to come back to); a finding that needs a fix is a review comment instead. Point to it in chat as note:<id>.",
+     "inputSchema": {"type": "object", "required": ["text"], "properties": {
+         "text": {**TEXT, "description": "The note, as markdown; its first line is its title"},
+         "file": {**TEXT, "description": "A file inside the task's folder, as app/src/a.ts, when the note is about one line"},
+         "line": {"type": "integer", "description": "That line"}}}},
+    {"name": "mark_note_done",
+     "description": "Mark a note done when what it says is handled.",
+     "inputSchema": {"type": "object", "required": ["id"], "properties": {"id": {**TEXT, "description": "As n4"}}}},
     # review comments (comments.py): findings on the task's code lines, which the user resolves, closes or assigns in the window
     {"name": "add_comment",
      "description": "Put a review comment on lines of the task's code, where the user sees it on the diff in the ai_sloth window. "
@@ -87,6 +97,11 @@ def comment(group, issue, *args):
 
 def call(group, issue, role, name, a):
     by = f"reviewer:{a['reviewer']}" if a.get("reviewer") in ("thermos", "sonarqube") else f"agent:{role}"
+    if name == "add_note":
+        pin = [str(a.get("file", "")), str(a.get("line", ""))] if a.get("file") or a.get("line") else []
+        return pad(group, issue, role, "note", str(a.get("text", "")), *pin)
+    if name == "mark_note_done":
+        return pad(group, issue, role, "done", str(a.get("id", "")))
     if name == "add_comment":
         opts = [x for k in ("end_line", "severity", "kind", "rule", "commit") if a.get(k) not in (None, "")
                 for x in (f"--{'end' if k == 'end_line' else k}", str(a[k]))]
