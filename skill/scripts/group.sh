@@ -1455,8 +1455,18 @@ if max(words) > 60:
           cwd: ((["conversation", "builder", "tester"] + $names) | map({key: ., value: $d}) | from_entries),
           sessions: ((["conversation"] + $names) | to_entries | map({key: .value, value: $ARGS.positional[.key]}) | from_entries)}
        | if ($lp.agents | map(.role) | index("solo")) then .card = "solo" else . end' --args "${ids[@]}" >"$G/group.json"
+    [ -f "$G/stage.json" ] || "$PY" "$SKILL/scripts/stages.py" start "$G" >/dev/null  # a new task starts at stage 1 (docs/STAGES.md)
     for r in $(roles); do launch "$r" "$(first_message "$r")"; done
     echo "group folder: $G" ;;
+
+  stage)  # the task's stage (stages.py): show it, or the agent signs off the current one; the user's stage card moves it
+    sloth && [ -f "$G/stage.json" ] || die "stage: this task has no stages (an ai_sloth task started before them)"
+    case "${1:-}" in
+      ""|show) "$PY" "$SKILL/scripts/stages.py" show "$G" | jq -r .line ;;
+      sign) [ -n "${2:-}" ] || die "stage: group.sh stage $issue sign \"<what you checked>\""
+            "$PY" "$SKILL/scripts/stages.py" sign "$G" "$2" ;;
+      *) die "stage: group.sh stage $issue [show | sign \"<what you checked>\"]" ;;
+    esac ;;
 
   solo)  # one session for the talk app (ai-plier): plans, waits for the yes, builds; no worktrees, no Linear
     # Only the session runs in herdr (a standalone terminal: the talk app runs in the user's own terminal, so it can be
@@ -1522,7 +1532,8 @@ if max(words) > 60:
   status)
     for r in conversation $(roles); do
       "$HC" get "$issue-$r" 2>/dev/null | jq -r --arg r "$r" '"\($r)\t\(.state // "?")\t\(.status // "?")"' || echo -e "$r\tnot running"
-    done ;;
+    done
+    [ ! -f "$G/stage.json" ] || "$PY" "$SKILL/scripts/stages.py" show "$G" | jq -r .line ;;
 
   stop)
     # the coordinator last among the workers: the others are its children

@@ -231,6 +231,15 @@ Plan, approach, build:
   exact {"rule", "repo", "path", "text": the refused lines word for word, "why": the builder's reason}. Approve →
   `group.sh do <issue> c<n>`, and that exact text passes from then on; Reject → tell the builder to follow the rule.
 - You and your helpers never change project code; the guard refuses it.
+Stages (docs/STAGES.md; `group.sh stage <issue>` shows where the task is):
+- A task starts at stage 1 (Gaps and dependencies). Code is edited only in stage 3 (Implementation) and stage 5
+  (Revisions); in any other stage the guard refuses the builder's edits.
+- To move on: when the stage's work is checked, sign it off with `group.sh stage <issue> sign "<what you checked>"`,
+  then issue a stage card, kind stage, exact {"from": <the stage now>, "to": <next stage>, "why": "<in words>"}.
+  Approve → `group.sh do <issue> c<n>`. A card left from an earlier stage is refused: issue a new one.
+- A stage that is not needed (a small task): the same card, with "not_needed": [the stages it passes over]; the user
+  decides. A move back (a failed check, a finding, a change of mind): a card to the earlier stage with the reason; the
+  reason stays listed until the task moves past that stage again.
 
 ## Before your context gets long
 Write <group>/notes/coordinator.md (state, open points, next step). After a restart, read it first.
