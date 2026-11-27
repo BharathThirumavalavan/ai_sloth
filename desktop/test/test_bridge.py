@@ -913,5 +913,32 @@ check("a key that is not 16 hex characters touches nothing", [bridge.whiteboard_
 (WB / "whiteboards" / f"{KEY}.json").write_text("{not json")
 check("a board file that is not a board starts the diagram again", bridge.whiteboard_load("g", WB, KEY), {"ok": True, "scene": None})
 
+# ---- review comments: comments.jsonl, the latest line per id wins; a review comment ends resolved, closed or cancelled, an info one is deleted
+CM = D / "sloth-cm"
+CM.mkdir()
+check("no comments yet", bridge.comments_list("g", CM), {"ok": True, "comments": []})
+a = bridge.comment_add("g", CM, "src/a.ts", 12, "  Why is this not awaited?  ", severity="major", blocking=True)["comment"]
+i = bridge.comment_add("g", CM, "src/a.ts", 3, "Generated file.", kind="info", severity="blocker", blocking=True)["comment"]
+check("a review comment keeps its severity and block; an info one is neither", (a["id"], a["body"], a["severity"], a["blocking"], a["status"], i["id"], i["severity"], i["blocking"]),
+      ("k1", "Why is this not awaited?", "major", True, "open", "k2", "info", False))
+check("bad input is refused in words and writes nothing", [bridge.comment_add("g", CM, f, n, b)["ok"] for f, n, b in
+      (("../x", 1, "a"), ("/etc/x", 1, "a"), ("a.ts", 0, "a"), ("a.ts", True, "a"), ("a.ts", 1, "  "), ("", 1, "a"))] + [len(bridge.comments_list("g", CM)["comments"])], [False] * 6 + [2])
+check("a reply is kept on the comment", bridge.comment_do("g", CM, "k1", "reply", "Please check")["comment"]["replies"][0]["body"], "Please check")
+check("an agent's fix (a line written by the engine) can be accepted, and only then", (
+      bridge.comment_do("g", CM, "k1", "accept")["ok"],
+      (_comment := dict(bridge._comment_rows(CM)[0], status="resolved_by_ai"), bridge._comment_write(CM, _comment))[1],
+      bridge.comment_do("g", CM, "k1", "accept")["comment"]["status"]), (False, None, "resolved"))
+check("a resolved one is not resolved again, and leaves the list of open ones' work", bridge.comment_do("g", CM, "k1", "close")["error"], "That comment is already resolved.")
+check("an info comment takes no review action, and can be deleted; history keeps the line", (
+      bridge.comment_do("g", CM, "k2", "resolve")["ok"], bridge.comment_do("g", CM, "k2", "delete")["ok"],
+      [c["id"] for c in bridge.comments_list("g", CM)["comments"]], sum(1 for _ in (CM / "comments.jsonl").open())), (False, True, ["k1"], 6))
+b = bridge.comment_add("g", CM, "src/b.ts", 7, "Name this.")["comment"]
+check("a review comment is never deleted; it is closed or cancelled", (bridge.comment_do("g", CM, b["id"], "delete")["ok"], bridge.comment_do("g", CM, b["id"], "cancel")["comment"]["status"]), (False, "cancelled"))
+c = bridge.comment_add("g", CM, "src/c.ts", 1, "Unused import.")["comment"]
+check("assigning names the session and tells it the usual way", (lambda r: (r["comment"]["assignee"], r["told"] == "Sent to the builder.", bridge.comment_do("g", CM, c["id"], "assign", assignee="../x")["ok"]))(
+      bridge.comment_do("g", CM, c["id"], "assign", assignee="builder")), ("builder", True, False))
+(CM / "comments.jsonl").open("a").write("not json\n")
+check("a damaged line is skipped, the rest still read", [x["id"] for x in bridge.comments_list("g", CM)["comments"]], ["k1", "k3", "k4"])
+
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

@@ -1163,12 +1163,109 @@ def whiteboard_save(issue, g, key, scene, outline=""):
     return {"ok": True}
 
 
+# Review comments: one JSON line per event in <group folder>/comments.jsonl, append-only, the latest line per id wins (the
+# engine's tools and this bridge write the same shape: tasks/T013.md). The user's actions here: add a review or an info
+# comment on a line, resolve or close or cancel a review comment, accept an AI fix, assign a review comment to a session,
+# reply, delete an info comment. A review comment ends resolved, resolved by AI (accepted), closed or cancelled; an info
+# comment needs no action and is only ever deleted (a line with status "deleted", so the history stays).
+COMMENT_KINDS = ("review", "info")
+COMMENT_SEVERITY = ("blocker", "major", "minor", "info")
+COMMENT_BODY_MAX = 20000
+COMMENT_OPEN = ("open", "resolved_by_ai")  # the ones the window still shows on their line
+
+
+def _comment_rows(g):
+    rows = {}
+    try:
+        lines = (g / "comments.jsonl").read_text().splitlines()
+    except OSError:
+        return []
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict) and isinstance(row.get("id"), str):
+            rows[row["id"]] = row  # the latest line per id wins; first seen keeps its place
+    return list(rows.values())
+
+
+def comments_list(issue, g):
+    return {"ok": True, "comments": [c for c in _comment_rows(g) if c.get("status") != "deleted"]}
+
+
+def _comment_write(g, row):
+    with open(g / "comments.jsonl", "a") as f:
+        f.write(json.dumps(row) + "\n")  # one write of one line: O_APPEND keeps two writers' lines whole
+
+
+def comment_add(issue, g, file, line, body, kind="review", end_line=None, side="new", commit=None, severity="minor", blocking=False):
+    body = (body or "").strip()
+    if not body or len(body) > COMMENT_BODY_MAX:
+        return {"ok": False, "error": "A comment needs words, and not more than 20000 characters."}
+    if (not isinstance(file, str) or not file or len(file) > 300 or file.startswith("/") or ".." in file.split("/")
+            or not isinstance(line, int) or isinstance(line, bool) or line < 1):
+        return {"ok": False, "error": "A comment belongs to a line of a file in the task's folder."}
+    if kind not in COMMENT_KINDS or side not in ("new", "old") or severity not in COMMENT_SEVERITY:
+        return {"ok": False, "error": "That kind of comment is not known."}
+    if end_line is not None and (not isinstance(end_line, int) or end_line < line):
+        end_line = None
+    ids = [int(c["id"][1:]) for c in _comment_rows(g) if re.fullmatch(r"k\d+", c["id"])]
+    row = {"id": f"k{max(ids, default=0) + 1}", "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "by": "user", "file": file, "line": line,
+           "end_line": end_line, "side": side, "commit": commit, "kind": kind, "rule": None, "severity": "info" if kind == "info" else severity,
+           "blocking": bool(blocking) and kind == "review", "body": body, "status": "open", "assignee": None, "replies": []}
+    _comment_write(g, row)
+    return {"ok": True, "comment": row}
+
+
+def comment_do(issue, g, id, action, text="", assignee=None):
+    row = next((c for c in _comment_rows(g) if c["id"] == id and c.get("status") != "deleted"), None)
+    if not row:
+        return {"ok": False, "error": "That comment is not there any more."}
+    review, status = row.get("kind") != "info", row.get("status")
+    text = (text or "").strip()
+    if action == "delete":
+        if review:
+            return {"ok": False, "error": "A review comment ends resolved, closed or cancelled; only an information comment is deleted."}
+        row["status"] = "deleted"
+    elif action == "reply":
+        if not text or len(text) > COMMENT_BODY_MAX:
+            return {"ok": False, "error": "A reply needs words."}
+        row["replies"] = [*row.get("replies", []), {"by": "user", "at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "body": text}]
+    elif not review:
+        return {"ok": False, "error": "An information comment needs no action; it can be deleted."}
+    elif status not in COMMENT_OPEN:
+        return {"ok": False, "error": f"That comment is already {status.replace('_', ' ')}."}
+    elif action == "resolve":
+        row["status"] = "resolved"
+    elif action == "accept":
+        if status != "resolved_by_ai":
+            return {"ok": False, "error": "Only a fix an agent has made can be accepted."}
+        row["status"] = "resolved"
+    elif action == "close":
+        row["status"] = "closed"
+    elif action == "cancel":
+        row["status"] = "cancelled"
+    elif action == "assign":
+        if not isinstance(assignee, str) or not re.fullmatch(r"[\w.-]{1,40}", assignee):
+            return {"ok": False, "error": "Pick a session to assign it to."}
+        row["assignee"] = assignee
+    else:
+        return {"ok": False, "error": "That action is not known."}
+    _comment_write(g, row)
+    out = {"ok": True, "comment": row}
+    if action == "assign":  # the session is told the usual way, in the user's name
+        told = send(issue, g, f"fix review comment {id} on {row['file']}:{row['line']}: {row['body']}", role=assignee)
+        out["told"] = told["status"]
+    return out
+
+
 COMMANDS = {"state": state, "team": team, "peek": peek, "diff": diff, "send": send, "answer": answer,
             "card_answer": card_answer, "permission_answer": permission_answer, "answer_question": answer_question, "pad_add": pad_add, "pad_remove": pad_remove, "pad_edit": pad_edit,
             "notepads_list": notepads_list, "notepad_read": notepad_read, "notepad_write": notepad_write, "notepad_new": notepad_new, "notepad_remove": notepad_remove,
             "notepad_check": notepad_check, "skills_list": skills_list, "skill_read": skill_read, "skill_save": skill_save, "skill_new": skill_new,
             "skill_remove": skill_remove, "skill_usage": skill_usage, "skills_import_list": skills_import_list, "skills_import": skills_import,
-            "settings_get": settings_get, "settings_check": settings_check, "settings_card": settings_card, "settings_do": settings_do, "rules_show": rules_show, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_read": files_read, "files_write": files_write, "files_new": files_new, "doc_read": doc_read,
+            "settings_get": settings_get, "settings_check": settings_check, "settings_card": settings_card, "settings_do": settings_do, "rules_show": rules_show, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_read": files_read, "files_write": files_write, "files_new": files_new, "doc_read": doc_read,
             "search": search, "replace": replace, "scm": scm, "graph": graph, "commit_files": commit_files, "tasks": tasks}
 
 
