@@ -1,0 +1,167 @@
+/* Material 3 Expressive for the window, as Tailwind theme values (imported by tw.src.css; font urls are relative to the built tailwind.css). Colours are the dark scheme of
+   seed #167D8D (material-color-utilities 0.3.0) and the five status roles of DESIGN.md; corners, elevation, type and
+   motion are the M3 tokens (androidx Compose Material3 tokens, m3.material.io/styles), type sized for a desktop. */
+
+@font-face { font-family: 'Quicksand'; font-weight: 500; src: url('fonts/quicksand-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Material Symbols Rounded'; font-weight: 400; font-display: block; src: url('fonts/material-symbols-rounded.woff2') format('woff2'); }
+
+@theme {
+  --color-surface: #111415;
+  --color-surface-dim: #111415;
+  --color-surface-bright: #363a3b;
+  --color-surface-container-lowest: #0b0f10;
+  --color-surface-container-low: #191c1d;
+  --color-surface-container: #1d2021;
+  --color-surface-container-high: #272b2b;
+  --color-surface-container-highest: #323536;
+  --color-on-surface: #e1e3e3;
+  --color-on-surface-variant: #bfc8ca;
+  --color-outline: #899295;
+  --color-outline-variant: #3f484a;
+  --color-primary: #51d7ef;
+  --color-on-primary: #00363e;
+  --color-primary-container: #004e5a;
+  --color-on-primary-container: #a1efff;
+  --color-secondary: #b1cbd1;
+  --color-on-secondary: #1c3439;
+  --color-secondary-container: #334a50;
+  --color-on-secondary-container: #cde7ed;
+  --color-tertiary: #c1f369;
+  --color-on-tertiary: #233600;
+  --color-tertiary-container: #354e00;
+  --color-on-tertiary-container: #c1f369;
+  --color-error: #ffb4ab;
+  --color-on-error: #690005;
+  --color-error-container: #93000a;
+  --color-on-error-container: #ffdad6;
+  --color-inverse-surface: #e1e3e3;
+  --color-inverse-on-surface: #2e3132;
+  --color-inverse-primary: #006876;
+  --color-scrim: #000000;
+
+  /* the five status roles: container (tone 30), its text (tone 90), the icon or dot (tone 80) */
+  --color-neutral-container: #323536;
+  --color-on-neutral-container: #e1e3e3;
+  --color-neutral-icon: #bfc8ca;
+  --color-fail-container: #6a383f;
+  --color-on-fail-container: #ffd9dc;
+  --color-fail-icon: #ffb2bb;
+  --color-warn-container: #504711;
+  --color-on-warn-container: #f2e39e;
+  --color-warn-icon: #e0c714;
+  --color-success-container: #224f37;
+  --color-on-success-container: #bceecd;
+  --color-success-icon: #52df9a;
+  --color-info-container: #204b64;
+  --color-on-info-container: #c7e7ff;
+  --color-info-icon: #86cfff;
+
+  /* elevation by tone: the surface a level sits on in a dark theme (bg-level-3); its shadow is shadow-level-3 */
+  --color-level-0: #111415;
+  --color-level-1: #191c1d;
+  --color-level-2: #1d2021;
+  --color-level-3: #272b2b;
+  --color-level-4: #323536;
+  --color-level-5: #323536;
+  --shadow-level-1: 0 1px 2px rgb(0 0 0 / 0.3), 0 1px 3px 1px rgb(0 0 0 / 0.15);
+  --shadow-level-2: 0 1px 2px rgb(0 0 0 / 0.3), 0 2px 6px 2px rgb(0 0 0 / 0.15);
+  --shadow-level-3: 0 1px 3px rgb(0 0 0 / 0.3), 0 4px 8px 3px rgb(0 0 0 / 0.15);
+  --shadow-level-4: 0 2px 3px rgb(0 0 0 / 0.3), 0 6px 10px 4px rgb(0 0 0 / 0.15);
+  --shadow-level-5: 0 4px 4px rgb(0 0 0 / 0.3), 0 8px 12px 6px rgb(0 0 0 / 0.15);
+
+  /* the corner scale (ShapeTokens.kt); rounded-full is Tailwind's own */
+  --radius-extra-small: 4px;
+  --radius-small: 8px;
+  --radius-medium: 12px;
+  --radius-large: 16px;
+  --radius-large-increased: 20px;
+  --radius-extra-large: 28px;
+  --radius-extra-large-increased: 32px;
+  --radius-extra-extra-large: 48px;
+
+  /* the type scale for a desktop (13px interface text); emphasized = the expressive set, one weight step up */
+  --text-headline-small: 20px; --text-headline-small--line-height: 28px; --text-headline-small--font-weight: 400;
+  --text-headline-small-emphasized: 20px; --text-headline-small-emphasized--line-height: 28px; --text-headline-small-emphasized--font-weight: 500;
+  --text-title-large: 18px; --text-title-large--line-height: 24px; --text-title-large--font-weight: 500;
+  --text-title-large-emphasized: 18px; --text-title-large-emphasized--line-height: 24px; --text-title-large-emphasized--font-weight: 700;
+  --text-title-medium: 14px; --text-title-medium--line-height: 20px; --text-title-medium--font-weight: 500;
+  --text-title-medium-emphasized: 14px; --text-title-medium-emphasized--line-height: 20px; --text-title-medium-emphasized--font-weight: 700;
+  --text-title-small: 13px; --text-title-small--line-height: 20px; --text-title-small--font-weight: 500;
+  --text-title-small-emphasized: 13px; --text-title-small-emphasized--line-height: 20px; --text-title-small-emphasized--font-weight: 700;
+  --text-label-large: 13px; --text-label-large--line-height: 20px; --text-label-large--font-weight: 500;
+  --text-label-large-emphasized: 13px; --text-label-large-emphasized--line-height: 20px; --text-label-large-emphasized--font-weight: 700;
+  --text-label-medium: 12px; --text-label-medium--line-height: 16px; --text-label-medium--font-weight: 500;
+  --text-label-medium-emphasized: 12px; --text-label-medium-emphasized--line-height: 16px; --text-label-medium-emphasized--font-weight: 700;
+  --text-label-small: 11px; --text-label-small--line-height: 16px; --text-label-small--font-weight: 500;
+  --text-label-small-emphasized: 11px; --text-label-small-emphasized--line-height: 16px; --text-label-small-emphasized--font-weight: 700;
+  --text-body-large: 14px; --text-body-large--line-height: 20px; --text-body-large--font-weight: 400;
+  --text-body-medium: 13px; --text-body-medium--line-height: 20px; --text-body-medium--font-weight: 400;
+  --text-body-small: 12px; --text-body-small--line-height: 16px; --text-body-small--font-weight: 400;
+  --text-code: 13px; --text-code--line-height: 20px; --text-code--font-weight: 400;
+
+  /* M3's web curves for its springs (styles/motion/overview/specs), each with the duration beside it: ease-spatial-fast duration-350 */
+  --ease-spatial-fast: cubic-bezier(0.42, 1.67, 0.21, 0.9);
+  --ease-spatial-default: cubic-bezier(0.38, 1.21, 0.22, 1);
+  --ease-spatial-slow: cubic-bezier(0.39, 1.29, 0.35, 0.98);
+  --ease-effects-fast: cubic-bezier(0.31, 0.94, 0.34, 1);
+  --ease-effects-default: cubic-bezier(0.34, 0.8, 0.34, 1);
+  --ease-effects-slow: cubic-bezier(0.34, 0.88, 0.34, 1);
+  --ease-emphasized-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --ease-emphasized-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
+}
+
+/* the springs themselves (ExpressiveMotionTokens.kt: stiffness, damping ratio), read by components/core.js */
+@theme static {
+  --spring-spatial-fast: 800 0.6;
+  --spring-spatial-default: 380 0.8;
+  --spring-spatial-slow: 200 0.8;
+  --spring-effects-fast: 3800 1;
+  --spring-effects-default: 1600 1;
+  --spring-effects-slow: 800 1;
+}
+
+/* A Material Symbols Rounded glyph; icon-filled is its selected form (the FILL axis). */
+@utility icon {
+  font-family: 'Material Symbols Rounded';
+  font-weight: 400;
+  font-style: normal;
+  line-height: 1;
+  letter-spacing: normal;
+  white-space: nowrap;
+  direction: ltr;
+  font-feature-settings: 'liga';
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  transition: font-variation-settings 150ms var(--ease-effects-fast);
+}
+@utility icon-filled { font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 20; }
+
+/* M3's state layer: the content colour over the container, 8% hover, 10% focus and pressed, 16% dragged, none when
+   disabled; and its focus ring (3px secondary, 2px out). data-state="hover|focus|pressed|dragged" shows a state
+   without the pointer, for the gallery. The layer sits under the content (isolate + z -1), so text keeps its colour. */
+@utility state-layer {
+  position: relative;
+  isolation: isolate;
+  outline: none;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: currentColor;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 150ms var(--ease-effects-fast);
+  }
+  &:hover::before, &[data-state~='hover']::before { opacity: 0.08; }
+  &:focus-visible::before, &[data-state~='focus']::before, &:active::before, &[data-state~='pressed']::before { opacity: 0.1; }
+  &[data-state~='dragged']::before { opacity: 0.16; }
+  &:disabled::before, &[aria-disabled='true']::before { opacity: 0; }
+  &:focus-visible, &[data-state~='focus'] { outline: 3px solid var(--color-secondary); outline-offset: 2px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon, .state-layer, .state-layer::before { transition: none; }
+}
