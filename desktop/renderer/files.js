@@ -148,7 +148,7 @@
     if (typeof node === 'string') return document.createTextNode(node);
     const [tag, attrs, ...kids] = node, inner = kids.map((kid) => dom(kid, each));
     if (tag === 'a') return link(inner, attrs.href);
-    const el = h(TAGS.has(tag) ? tag : 'span', { class: attrs.class, 'data-lang': attrs.lang, 'data-level': attrs.level }, inner);
+    const el = h(TAGS.has(tag) ? tag : 'span', { class: attrs.class, 'data-lang': attrs.lang, 'data-level': attrs.level, 'data-path': attrs['data-path'], 'data-line': attrs['data-line'], 'data-end': attrs['data-end'], 'data-ref': attrs['data-ref'] }, inner);
     if (each) each(el, attrs);
     return el;
   }
