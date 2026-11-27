@@ -72,6 +72,12 @@ module.exports = (step, T) => {
     await T.js(`const t = document.querySelector('.monaco-editor .rv-edit textarea'); t.value = 'Check the bounds here'; [...document.querySelectorAll('.monaco-editor .rv-edit .rv-ok')].at(-1).click()`);
     await wait('the user comment kept', () => rows().some((r) => r.by === 'user' && r.line === 20 && r.body === 'Check the bounds here' && r.kind === 'review' && r.status === 'open'));
     await T.until('it shows under line 20', `[...document.querySelectorAll('.monaco-editor .cm-card')].some((c) => c.textContent.includes('Check the bounds here'))`, 10000);
+    // the menu item for an information comment is called Add info; it keeps a comment of kind info
+    assert.equal(await T.js(`const ed = [...CM.editors.keys()].find((e) => e.getModel() && /review\\/target\\.js/.test(e.getModel().uri.path)); return ed.getAction('sloth.comment-add').label + ',' + ed.getAction('sloth.comment-info').label`), 'Add comment,Add info');
+    await T.js(`const ed = [...CM.editors.keys()].find((e) => e.getModel() && /review\\/target\\.js/.test(e.getModel().uri.path)); ed.setPosition({ lineNumber: 30, column: 1 }); ed.getAction('sloth.comment-info').run();`);
+    await T.until('the info box under line 30', `!!document.querySelector('.monaco-editor .rv-edit textarea')`);
+    await T.js(`const t = document.querySelector('.monaco-editor .rv-edit textarea'); t.value = 'Generated code'; [...document.querySelectorAll('.monaco-editor .rv-edit .rv-ok')].at(-1).click()`);
+    await wait('the info comment kept', () => rows().some((r) => r.line === 30 && r.kind === 'info' && r.by === 'user' && r.severity === 'info' && r.blocking === false));
     await T.js(`Panel.show('problems')`);
     await T.until('the Problems tab lists the two open comments', `document.querySelectorAll('.panel-view[data-panel="problems"] .pr-row.comment').length === 2`, 10000);
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('.panel-view[data-panel="problems"] .pr-row.comment')].map((r) => r.querySelector('.pr-where').textContent)`),
