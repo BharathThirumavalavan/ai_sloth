@@ -9,15 +9,14 @@ const fileUri = (path) => monaco.Uri.from({ scheme: 'file', path: `/${path}` }).
 const errorsIn = (path) => (window.monaco && path ? Editor.problems(fileUri(path)).errors : 0);
 
 function paintProblems() {
-  const M = monaco.MarkerSeverity;
-  PROBLEMS.list = monaco.editor.getModelMarkers({}).filter((m) => m.resource.scheme === 'file' && m.severity >= M.Warning)
+  const M = window.monaco?.MarkerSeverity;  // the editor may not be loaded yet: then only the comments count
+  PROBLEMS.list = !M ? [] : monaco.editor.getModelMarkers({}).filter((m) => m.resource.scheme === 'file' && m.severity >= M.Warning)
     .map((m) => ({ path: m.resource.path.slice(1), line: m.startLineNumber, col: m.startColumn, message: m.message, error: m.severity === M.Error }))
     .sort((a, b) => b.error - a.error || a.path.localeCompare(b.path) || a.line - b.line);
-  const errors = PROBLEMS.list.filter((p) => p.error).length, warnings = PROBLEMS.list.length - errors;
-  if (PROBLEMS.list.length) {
-    Status.set('problems', { side: 'left', order: 35, icon: errors ? 'error' : 'warning', text: [errors && plural(errors, 'error'), warnings && plural(warnings, 'warning')].filter(Boolean).join(', '),
-      title: 'Show the problems in the panel', onClick: () => Panel.show('problems') });
-  } else Status.remove('problems');
+  // the bar's last item: the editors' errors and the review comments that block, as "2 errors"; none, no item
+  const errors = PROBLEMS.list.filter((p) => p.error).length + (typeof commentRows === 'function' ? commentRows().filter((c) => c.error).length : 0);
+  if (errors) Status.set('problems', { side: 'right', order: 90, icon: 'error', text: Statusbar.errorsText(errors), cls: 'sb-fail text-red', title: 'Errors and blocking review comments: show them in the panel', onClick: () => Panel.show('problems') });
+  else Status.remove('problems');
   S.filesTree?.problems(errorsIn);
   Tabs.paint();
   paintProblemRows();

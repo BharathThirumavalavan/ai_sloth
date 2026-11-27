@@ -1465,10 +1465,11 @@ step('help opens and closes; the links panel lists what the status bar names', a
   await shot('10-help');
   key('Escape');
   await until('help closed', `document.querySelector('#help').hidden`);
-  assert.match(await text('#links'), /Linear PLA-9999Pull request #7builder app 5199 ○ down/);
+  assert.equal(await text('#sb-linear'), 'Linear PLA-9999', 'the bar names the Linear task; the pull requests and the services down are in the panel');
   key('l', ['control']);
   await until('links panel', `!document.querySelector('#links-panel').hidden`);
   assert.match(await text('#links-panel'), /https:\/\/example\.com\/pr\/7/);
+  assert.match(await text('#links-panel'), /builder app 5199/, 'a service that is down is listed here, not in the bar');
   await shot('11-links');
   await click('#links-panel .close');
   await until('the × closes the links panel', `document.querySelector('#links-panel').hidden`);

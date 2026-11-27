@@ -28,7 +28,7 @@ async function refreshComments() {
   CM.key = key;
   CM.list = r.comments;
   paintReviewComments();
-  paintProblemRows();
+  paintProblems();  // the rows, and the bar's error count that holds the comments that block
 }
 
 const mineOn = (info) => {

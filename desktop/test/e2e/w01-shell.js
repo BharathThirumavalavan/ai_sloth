@@ -138,11 +138,11 @@ module.exports = (step, T) => {
     await groupsAre('ctrl+tab: the tab shown before', ['Chat reminders.js* names.js~']);
     await T.click(`${TAB}[data-key="chat"]`);
     await groupsAre('the chat again, by its tab', ['Chat* reminders.js names.js~']);
-    // the status bar, the whole window wide under every card: the mode first, the step, the links; then what an action
+    // the status bar, the whole window wide under every card: the mode first, the folder, the step, the branch, Linear (the board and the ports when there are any); then what an action
     // said, the usage and the bell last. No hint text.
-    assert.deepEqual(await T.js(`const own = ['mode-chip', 'step-chip', 'links', 'links-open', 'usage', 'bell'], byPlace = (s) => [...document.querySelectorAll(s)].sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map((x) => x.id);
+    assert.deepEqual(await T.js(`const own = ['mode-chip', 'sb-folder', 'step-chip', 'sb-branch', 'sb-linear', 'sb-board', 'sb-ports', 'links-open', 'usage', 'sb-problems', 'bell'], byPlace = (s) => [...document.querySelectorAll(s)].filter((x) => x.getClientRects().length).sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map((x) => x.id);
       const left = byPlace('#sb-left > *'), right = byPlace('#sb-right > *'); return [left.filter((id) => own.includes(id)), right.filter((id) => own.includes(id)), left[0], right.at(-1), document.querySelector('#statusbar').textContent.includes('help')]`),
-    [['mode-chip', 'step-chip', 'links', 'links-open'], ['usage', 'bell'], 'mode-chip', 'bell', false]);
+    [['mode-chip', 'sb-folder', 'step-chip', 'sb-branch', 'sb-linear', 'links-open'], ['usage', 'bell'], 'mode-chip', 'bell', false]);
     const sb = await box('#statusbar');
     const stepNow = await T.js(`return document.querySelector('#grp-steps .step.current').children[1].textContent.toUpperCase()`);
     assert.deepEqual([sb.height, sb.left, Math.round(sb.right - (await T.js(`return innerWidth`))), Math.round(sb.bottom - (await T.js(`return innerHeight`))), /^(HANDS-ON|MODERATE|VIBE FRENZY)$/.test(await T.text('#mode-chip')), await T.text('#step-chip')], [22, 0, 0, 0, true, stepNow]);

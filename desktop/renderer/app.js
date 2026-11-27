@@ -637,17 +637,7 @@ function paintLinks() {
   const sections = Object.fromEntries(S.team.links), of = (name) => sections[name] || [];
   const one = Object.keys(S.team.team).length === 1;
   const named = (text, url) => (url ? link(text, url) : h('span', { class: 'none', text }));
-  keyed($('#links'), S.team.links, () => {
-    const lin = of('LINEAR')[0];
-    return [
-      lin && named(`Linear ${issueKey() || 'issue'}`, lin[1]),
-      of('PULL REQUESTS').slice(0, 3).map(([l, u]) => named(l.startsWith('#') ? `Pull request ${l.split(' ')[0]}` : 'Pull request', u)),
-      of('PULL REQUESTS').length > 3 && h('button', { type: 'button', class: 'link', title: 'All of them', onclick: () => toggleLinks(true), text: `+${of('PULL REQUESTS').length - 3} more` }),
-      of('ARTIFACTS').map(([l, u]) => named(l[0].toUpperCase() + l.slice(1), u)),
-      of('SERVICES').map(([l, u, up]) => h('span', {}, named(`${one && l.includes(' ') ? l.slice(l.indexOf(' ') + 1) : l} `, u),
-        h('span', { class: up ? 'up' : '', text: up ? '● up' : '○ down' }))),
-    ];
-  });
+  $('#links').hidden = true;  // Linear, the board and the ports are items of their own in the status bar (statusbar.js)
   keyed($('#links-panel'), S.team.links, () => [iconBtn('close', { class: 'icon-btn close', onclick: () => toggleLinks(false) }, 'Close the links (Esc)'),
   ...S.team.links.filter(([, items]) => items.length).flatMap(([name, items]) => [
     h('div', { class: 'section-label', text: name[0] + name.slice(1).toLowerCase() }),
@@ -689,7 +679,6 @@ function paintTeam() {
   paintNow();
   Statusbar.paint();
   paintUnanswered();
-  $('#usage').textContent = S.team?.usage || '';
   const changed = JSON.stringify(S.team?.changes ?? null);  // a file was changed, added or removed: read the tree again
   if (changed !== S.changedKey) { S.changedKey = changed; S.filesTree?.refresh(); Scm.refresh(); }
   if (S.st) paintSideBar();  // the Changes group shows and hides with the changed files: the first group's line follows
