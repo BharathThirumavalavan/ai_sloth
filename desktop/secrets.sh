@@ -7,13 +7,13 @@
 _d="$(readlink -f "$(dirname "${BASH_SOURCE[0]}")")"
 _app="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
 _py="${AI_SLOTH_PY:-}"
-for _c in "$_app/../.venv/bin/python" "$HOME/.local/share/claude-group/venv/bin/python"; do [ -n "$_py" ] || { [ -x "$_c" ] && _py="$_c"; }; done
+for _c in "$_app/../python/bin/python3" "$_app/../.venv/bin/python"; do [ -n "$_py" ] || { [ -x "$_c" ] && _py="$_c"; }; done  # the app's own, as paths.sh finds it
 for _f in "$(dirname "$_d")/shared-secrets"/*.keyring "$(dirname "$_d")/shared-secrets"/*.gpg "$_d/credentials"/*.keyring "$_d/credentials"/*.gpg; do
   [ -e "$_f" ] || continue
   _n="$(basename "$_f")"; _n="${_n%.*}"
   case "$_f" in
-    */shared-secrets/*.keyring) _v="$("${_py:-python3}" "$_app/keyring_helper.py" get "shared/$_n" 2>/dev/null)" ;;
-    *.keyring) _v="$("${_py:-python3}" "$_app/keyring_helper.py" get "$(basename "$_d")/$_n" 2>/dev/null)" ;;
+    */shared-secrets/*.keyring) _v="$("$_py" "$_app/keyring_helper.py" get "shared/$_n" 2>/dev/null)" ;;
+    *.keyring) _v="$("$_py" "$_app/keyring_helper.py" get "$(basename "$_d")/$_n" 2>/dev/null)" ;;
     *) [ -e "${_f%.gpg}.keyring" ] && continue  # moved into the keyring: the gpg copy is gone or stale
        _v="$(gpg --quiet --batch --decrypt "$_f" 2>/dev/null)" ;;
   esac

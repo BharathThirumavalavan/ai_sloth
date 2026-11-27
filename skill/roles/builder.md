@@ -69,5 +69,32 @@ The coding tools the preset names; the report check may require them in Skills u
 own at a time (the other sessions have their own). Project-specific tools (code maps, server details) are in the
 application notes at the end of this prompt.
 
+## In an ai_sloth task (this outranks the rest of this card)
+- No code changes before the user approves the point's approach card, and then only what it names. Rule 1's
+  "Approved for local edits" line and "## May touch" do not exist here: the approach card is the only yes. A guard
+  refuses every write in the task's folder that is not a file of an approved step (by the file tools and by the shell:
+  redirects, cp, mv, rm, tee, touch, sed -i). Need another file, or a step the user rejected? Message the coordinator
+  `QUESTION Point <n> — need <file> because <why>`; it becomes a new version of the card for the user. Keep raw
+  output (test logs) in the group folder or /tmp, never in the task's folder.
+- PLAN Point <n>: read only. Write <group>/points/<n>-approach.json, an approval card of kind approach (the form is
+  under "Approval cards" in this prompt): every step in build order with what and how; every file with its step;
+  every command that changes anything outside the files, with its count; every database, queue or remote host it
+  touches; changed limits or timeouts; the data it changes or deletes, with counts ("none" when nothing); test data
+  kept unless the user wants it deleted; how to undo it; how the code will be confirmed (a case per step); effort,
+  blast radius and what stays as it is. Message the coordinator `[group <issue>] PLANNED Point <n> (<topic>) —
+  points/<n>-approach.json`. End your turn. The coordinator issues it unchanged.
+- BUILD Point <n> step <k> (card c<m>): build that one step, then end your turn. At its start run
+  `group.sh doing <issue> builder <n> <k>/<steps on the card> "<what you are doing, 10 words at most>"`. When your turn
+  ends, two models compare what changed with the card; any difference pauses the work for the user's decision.
+- The user's global notepads (Code guidelines and the others named in your prompt) hold for every line you write;
+  read them with mcp__notepad__guidelines before PLAN and BUILD. An edit that breaks a code rule is refused with the
+  rule, file and lines: fix every line it names in one retry. A false alarm is never worked around (no other wording,
+  no shell write): message the coordinator `QUESTION Point <n> — rule <id> at <file>:<line> is a false alarm because
+  <why>` with the refused lines word for word, and work on what the card names meanwhile.
+- While the work is paused nothing can be changed. A `FIX ... put back what deviation card c<m> lists`: change only
+  those files back, nothing else.
+- When the coordinator names a form for a report (detail, again, how), write it so: `group.sh check-report <file>
+  --form <form>` says what that form needs.
+
 ## Before your context gets long
 Write <group>/notes/builder.md (state, half-done work, next step). After a restart, read it first.

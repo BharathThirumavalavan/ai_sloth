@@ -3,8 +3,7 @@
 //   Human intervention  what you are asked to approve: one of three positions, or each kind of approval card by itself
 //   Steps      the steps the window lists, each with the sign that the task reached it
 //   Connections  the task platform, the messages and the other tools a preset's sessions may use
-//   Tasks      what holds for every task: the preset new tasks start with, the side bar, pull requests, page links
-// Every rule is checked where the settings are read (settings.py, through the bridge): a change that is wrong in one
+//   Tasks      what holds for every task: the preset new tasks start with, the side bar, pull requests, page links// Every rule is checked where the settings are read (settings.py, through the bridge): a change that is wrong in one
 // part saves nothing, and the page says which part. This file only draws, and keeps what is being typed until Save.
 // It uses app.js's own helpers (h, $, api, status); it is loaded before app.js and runs only when a page is opened.
 const Settings = (() => {
@@ -16,8 +15,8 @@ const Settings = (() => {
   const ON_THIS_MACHINE = new Set(['implement', 'commit']);
   const LEVELS = [
     { id: 'hands', words: 'Hands on', about: 'Asks you for everything, every time.', want: () => 'ask-each-time' },
-    { id: 'moderate', words: 'Moderate', about: 'Builds and commits without asking. Asks before sending anything outside.', want: (k) => (ON_THIS_MACHINE.has(k) ? 'ask' : 'ask-each-time') },
-    { id: 'vibe', words: 'Vibe frenzy', about: 'Builds and commits without asking. Sends outside after you approve the first of each kind.', want: () => 'ask' }];
+    { id: 'moderate', words: 'Moderate', about: 'Approves the plan and commits for you; how each point is built still waits for your click. Asks before sending anything outside.', want: (k) => (ON_THIS_MACHINE.has(k) ? 'ask' : 'ask-each-time') },
+    { id: 'vibe', words: 'Vibe frenzy', about: 'Approves the plan and commits for you; how each point is built still waits for your click. Sends outside after you approve the first of each kind.', want: () => 'ask' }];
   const SIGN_WORDS = { start: 'From the start', plan_agreed: 'When you approve the plan', building: 'When work is approved', built: 'When every piece of work is built',
     tested: 'When every piece of work is checked', done: 'When the full run passes, or a pull request is merged', pull_request_open: 'When the task has a pull request',
     pull_request_merged: 'When a pull request is merged', file: 'When a file appears' };
@@ -39,10 +38,24 @@ const Settings = (() => {
   const copy = (x) => JSON.parse(JSON.stringify(x));
   // Save is on only while what the pages edit differs from what was last read or saved
   const edited = () => JSON.stringify({ draft: SS.draft, every: SS.every, task: SS.task });
+  const dirty = () => !!SS.data && edited() !== SS.saved;  // the Settings tab's dot, as an unsaved file's (docs.js isDirty)
   function markSave() {
-    const same = edited() === SS.saved;
+    const same = !dirty();
     document.querySelectorAll('#view-settings [data-save]').forEach((b) => { b.disabled = same; b.title = same ? 'Nothing changed yet' : ''; });
+    if (SS.dotShown !== !same) { SS.dotShown = !same; Tabs.paint(); }
   }
+  // The section list's width: one for every task, kept as VS Code keeps its own (settingsEditor2's splitViewWidth)
+  const TOC_KEY = 'sloth-settings-toc', TOC_START = 200;
+  const tocWidth = () => { try { return Number(localStorage.getItem(TOC_KEY)) || TOC_START; } catch { return TOC_START; } };
+  function setToc(w) {
+    $('#view-settings').style.setProperty('--st-toc-w', `${w}px`);
+    try { localStorage.setItem(TOC_KEY, String(w)); } catch { /* only the width is lost */ }
+  }
+  // 100px at the narrowest; the page beside it keeps 500px (settings.css .st-menu says the same for a window made smaller)
+  const dragToc = (e) => {
+    const r = e.currentTarget.previousElementSibling.getBoundingClientRect(), grip = e.clientX - r.right, most = $('#view-settings').getBoundingClientRect().width - 500;
+    drag(e, (x) => setToc(Math.round(Math.max(100, Math.min(most, x - grip - r.left)))));
+  };
   for (const kind of ['input', 'change', 'click']) document.addEventListener(kind, (e) => { if (e.target.closest?.('#view-settings')) queueMicrotask(markSave); });
   const cur = () => SS.data.presets.find((p) => p.name === SS.preset) || SS.data.presets[0];
   const hasTask = () => !!SS.data.task;
@@ -293,21 +306,23 @@ const Settings = (() => {
   // ---- Tasks: what holds for every task ---------------------------------------------------------------------------
   function pageTasks() {
     const e = SS.every, bar = SS.scope === 'task' && SS.task ? SS.task.side_bar : e.side_bar;
-    const order = [...bar, ...SS.data.groups.filter((g) => !bar.includes(g))];
-    const shift = (g, by) => repaint(() => { const i = bar.indexOf(g); bar.splice(i, 1); bar.splice(i + by, 0, g); });
+    // shortcut: settings.py still lists Tasks, which moved to the command center; hidden here, kept in the saved list, until settings.py drops it
+    const offered = (g) => g !== 'tasks', shown = bar.filter(offered), groups = SS.data.groups.filter(offered);
+    const order = [...shown, ...groups.filter((g) => !bar.includes(g))];
+    const shift = (g, by) => repaint(() => { const i = bar.indexOf(g), j = bar.indexOf(shown[shown.indexOf(g) + by]); [bar[i], bar[j]] = [bar[j], bar[i]]; });
     const sideBar = h('div', { class: 'st-edit' }, scopeSwitch('Every task'), h('div', { class: 'st-groups' }, order.map((g) => {
-      const on = bar.includes(g), i = bar.indexOf(g);
+      const on = bar.includes(g), i = shown.indexOf(g);
       return h('div', { class: `st-group${on ? '' : ' off'}` },
-        h('label', { class: 'st-chk' }, h('input', { type: 'checkbox', checked: on, 'data-group-toggle': g, onchange: repaint(() => { if (on) bar.splice(i, 1); else bar.push(g); }) }), GROUP_WORDS[g]),
+        h('label', { class: 'st-chk' }, h('input', { type: 'checkbox', checked: on, 'data-group-toggle': g, onchange: repaint(() => { if (on) bar.splice(bar.indexOf(g), 1); else bar.push(g); }) }), GROUP_WORDS[g]),
         on ? h('span', { class: 'st-order' }, iconBtn('up', { type: 'button', disabled: i === 0, onclick: shift(g, -1) }, `Move ${GROUP_WORDS[g]} up`),
-          iconBtn('down', { type: 'button', disabled: i === bar.length - 1, onclick: shift(g, 1) }, `Move ${GROUP_WORDS[g]} down`)) : null);
+          iconBtn('down', { type: 'button', disabled: i === shown.length - 1, onclick: shift(g, 1) }, `Move ${GROUP_WORDS[g]} down`)) : null);
     })));
     const pr = e.pull_requests;
     return [head('Tasks', 'For every task.'),
       h('div', { class: 'st-list' },
         h('div', { class: 'st-row static' }, h('span', { text: 'New tasks start with' }),
           select(e.default, SS.data.presets.map((p) => [p.name, presetWords(p)]), (v) => { e.default = v; }, { class: 'st-in st-narrow mono', 'aria-label': 'New tasks start with', 'data-default': '' })),
-        row('bar', [h('span', { text: 'Side bar shows' }), h('span', { class: 'st-v', text: `${bar.length} of ${SS.data.groups.length} groups` })], SS.sub === 'bar', repaint(() => { SS.sub = SS.sub === 'bar' ? null : 'bar'; })),
+        row('bar', [h('span', { text: 'Side bar shows' }), h('span', { class: 'st-v', text: `${shown.length} of ${groups.length} groups` })], SS.sub === 'bar', repaint(() => { SS.sub = SS.sub === 'bar' ? null : 'bar'; })),
         SS.sub === 'bar' ? sideBar : null,
         row('pr', [h('span', { text: 'Pull requests shown for a task' }), h('span', { class: 'st-v', text: pr.match_task_id ? 'Ones that name the task' : 'Only ones made in the task' })], SS.sub === 'pr', repaint(() => { SS.sub = SS.sub === 'pr' ? null : 'pr'; })),
         SS.sub === 'pr' ? h('div', { class: 'st-edit' },
@@ -344,13 +359,14 @@ const Settings = (() => {
     const usesPreset = SS.page === 'team' || SS.page === 'connections' || (SS.page === 'steps' && SS.scope !== 'task');
     const link = (id, words) => h('button', { class: `st-link${SS.page === id ? ' on' : ''}`, type: 'button', 'data-page': id, 'aria-current': SS.page === id ? 'page' : null, text: words,
       onclick: repaint(() => { Object.assign(SS, { page: id, open: null, sub: null, said: null, big: false, scope: 'all' }); }) });
+    $('#view-settings').style.setProperty('--st-toc-w', `${tocWidth()}px`);
     $('#view-settings').replaceChildren(
-      h('div', { class: 'st-body' }, h('nav', { class: 'st-menu', 'aria-label': 'Settings' },
+      h('div', { class: 'st-body' }, h('nav', { class: 'st-menu', 'aria-label': 'Settings sections', onkeydown: (e) => e.target.matches('.st-link') && arrowKeys(e, e.currentTarget, '.st-link') },
         field('Preset', select(SS.preset, SS.data.presets.map((p) => [p.name, presetWords(p) + (p.name === SS.data.default ? ' · new tasks' : '')]), (v) => { SS.preset = v; Object.assign(SS, { open: null, sub: null, said: null }); drafts(); paint(); },
           { class: 'st-in mono', 'data-preset-pick': '', disabled: !usesPreset, title: usesPreset ? 'The preset these pages show' : 'This page is not about one preset' })),
         PAGES.map(([id, words]) => link(id, words)),
         h('div', { class: 'st-menu-label section-label', text: 'For every task' }), link('tasks', 'Tasks')),
-      h('div', { class: 'st-resizer', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Menu width', onmousedown: dragSide }),
+      h('div', { class: 'st-resizer', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Section list width', onmousedown: dragToc, ondblclick: () => setToc(TOC_START) }),
       h('main', { class: 'st-main' }, h('div', { class: 'st-page' },
         SS.data.problem ? h('div', { class: 'st-alert', role: 'alert', text: `The settings file cannot be used as it is, so the usual settings show. ${SS.data.problem}` }) : null,
         { team: pageTeam, part: pagePart, steps: pageSteps, connections: pageConnections, tasks: pageTasks }[SS.page](),
@@ -370,5 +386,5 @@ const Settings = (() => {
   }
   const pickedPreset = () => document.querySelector('#task-preset')?.value || null;
 
-  return { open, paint, presetChoices, pickedPreset };
+  return { open, paint, dirty, presetChoices, pickedPreset };
 })();

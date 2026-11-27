@@ -101,7 +101,8 @@ terminal talk app (`group.sh talk`), which always lists the three usual sessions
 
 ### The settings pages
 
-Everything above can also be set in the window: `settings` in the footer, or ctrl+, . One short page per topic.
+Everything above can also be set in the window: Settings in the Manage menu (the gear at the foot of the activity
+strip), or Ctrl+,. Settings opens as a tab with its own section list at the left. One short page per topic.
 
 | Page | What it sets | Where it is saved |
 |---|---|---|
@@ -117,8 +118,8 @@ and the page says which part.
 
 ## Hands on, Moderate, Vibe frenzy
 
-Every task starts **Hands on**: each approval card waits for your own click, every time. The footer shows the
-position of this run (`HANDS-ON`); a click on it opens a small box with the three positions.
+Every task starts **Hands on**: each approval card waits for your own click, every time. The first item on the status
+bar shows the position of this run (`HANDS-ON`); a click on it opens a small box with the three positions.
 
 | Position | The window approves by itself | Still asks you |
 |---|---|---|
@@ -176,6 +177,23 @@ A permission card: when a session is about to ask in its own terminal for a tool
 hook, `cards.py permission`), the chat shows which session asks and the command or file as given, with Deny and Allow.
 The hook waits 45 seconds for that click; with none, the terminal's own prompt decides and the card says so.
 
+Three cards are about how the work is done, and each always waits for your own click (never "Approve always":
+`cards.py` `NEVER_ALWAYS`, and the window does not offer it):
+
+| Card | What it shows | Your answers |
+|---|---|---|
+| Approach | How one piece of work will be done: plan version, point and rows, the steps (Step, What, How), files touched, commands, systems, constants, data changed or deleted, undo, how the code is confirmed, effort, blast radius, what stays untouched | Approve, Answer each step, Change, Reject. Answer each step gives each step a tick and a cross, then Send decisions: the card counts as approved when any step is, rejected when every step is. Once answered, the steps table says where each step stands |
+| Deviation | What the work did that differs from the approved approach (`deviation.py` compares it after a build step), each broken notepad rule as its own item | Accept or Reject only. A rejected one's row says the builder is asked to put back the files listed |
+| Waiver | A rule's finding the session says is a false alarm: the rule, the file, the lines exactly, and why | Approve or Reject |
+
+Under any card's body, "Rule notes" lists what was found when the card was read against your notepads. They do not
+stop the card.
+
+An approved approach leaves its starting point at `approach/c<n>.base.json` in the task's notes folder, written by the
+engine only. That file is the "building" sign (`group_read.py`), and the bridge counts a task with one as past
+Pre-plan (`bridge.py started`). The old "Approved for local edits" stamp in a point's brief counts there only for
+tasks started with `claude-group`.
+
 | Rule | Where it is enforced |
 |---|---|
 | A card names one exact action; a change is a new version | `cards.py` (form, and a check against the real state: staged files, branch, plan version, Linear team) |
@@ -190,24 +208,145 @@ keep their own rules; cards apply only where `group.json` says `"front": "ai_slo
 
 ## Notepad
 
-Each task has a notepad (side bar, below Secrets): every report, and things to come back to. Sessions have three
+Each task has a notepad (the Notes part of the side bar): every report, and things to come back to. A note opens as a
+tab; its copy, delete and Edit are the tab's title actions. Sessions have three
 tools of their own for it (`mcp__notepad__read`, `write`, `edit`; the small tool server is `notepad_mcp.py`, started
 with each session), and a report file that a note names is put there by the note command itself. The user writes on it with "+" or pins a
 chat note with "pin"; sessions read it with `group.sh pad <issue>` and write with `group.sh pad <issue> <role>
 "<title>" "<text>"` or `... pin last`. It lives in `<group>/notepad.jsonl`.
 
+## Rules: the global notepads
+
+The Rules part of the activity strip holds what every task shares. **Notepads** lists the global notepads, A to Z:
+Markdown or HTML files in the settings folder's `notepads/` (the first run copies in the ones shipped in
+`skill/notepads/`), which you make and change in the window. Its `+` makes one
+(a name, and `.md` or `.html`). A notepad opens as a tab: Markdown as a preview, HTML in a sandboxed frame that runs
+nothing. Edit, a title action, switches the tab to its writing box; while you write, a broken rule line shows above
+Save (`rules.py check`, nothing written). **Rules** lists the rules found in the notepads (a notepad line that ends in
+a `check:` tag is one). Its header button opens the Rules tab: one table (`rules.py show`, through the bridge's
+`rules_show`) with the columns Rule, Notepad, What it says, Checker, Checks and When, and above it the lines that
+cannot be checked. The engine reads the same rules when it checks the work (`deviation.py`).
+
+## Skills: what the sessions load
+
+The Skills part of the activity strip shows the skills folder every ai_sloth session loads: `skills/` beside the
+settings file, one plugin folder each (`skills.py`, which owns it; the first read copies in the usual skills from
+`~/.claude`). Its sections are the folders, your own first (its `+` makes a skill from the template, then opens it to
+be written), the others A to Z, and last Claude Code's own bundled skills that a preset turns on, read only. "Import
+from Claude Code", at the side bar's title, lists what `~/.claude` has with a tick on each usual one not here yet, and
+copies the ticked ones. A skill opens as a tab: who uses it at the top (the preset roles that name it, the report rules
+that require it, and the sessions of this computer's tasks that called it, with how often and when last), then its
+`SKILL.md` as a preview. Edit switches to its text; Save or Ctrl+S writes it, and a save `skills.py` refuses (front
+matter without the folder's name or a description) says why. Remove asks first, names the presets that still name it,
+and keeps a copy in the folder's `.prev/`. A save or an import reaches a session when it starts or restarts. The window
+reaches it through the bridge's `skills_*` calls, which check every name before `skills.py` is asked.
+
+## The window's layout
+
+The window is laid out as VS Code is, and every part is a card with 4px gaps, 8px corners and a 1px line, on the
+window's darkest colour. `DESIGN.md` has the sizes and the twelve rules every part follows.
+
+| Part | What it holds |
+|---|---|
+| Title bar | Window-level things only: the logo, the command center (folder · issue · task; a click lists the tasks opened in this app, then New task… and Manage tasks…), the side bar and panel toggles, the window's buttons |
+| Activity strip | The side bar's parts: Work (Steps, Team), Code (Open Editors, Files), Search, Source Control, Notes (Notepad, Secrets), Rules (Notepads, Rules). The Manage gear at its foot opens Settings and Help. A click on the picked part folds the side bar |
+| Side bar | The part's sections as panes (`renderer/paneview.js`): each header stays put while its rows scroll, a folded section docks at the bottom, and a sash between two open sections resizes both |
+| Editor groups | Everything read or edited is a tab: the chat (pinned, first, never closed), files, changes, notes, reports, Settings, the Rules table, the Git Graph, search results (`renderer/docs.js`, `renderer/layout.js`) |
+| Panel | Under the groups (Ctrl+J): one tab per session or plain terminal, an agent-smith tab when that chat is opened, and Problems |
+| Status bar | Full width at the bottom (`renderer/shell.js` Status, `renderer/statusbar.js`) |
+
+Editor groups work as VS Code's:
+
+- A single click in a tree opens a **preview tab** (its name in italics), which the next single click replaces. A
+  double click, an edit or Keep Open keeps it.
+- **Split** right or down, three groups at most. Drag a tab to move it; hold Ctrl to copy it. Drop it on a tab row to
+  place it, on the middle of a group to move it there, or on a group's edge to make a new group on that side.
+- A tab's **right-click menu**: Close, Close Others, Close to the Right, Close Saved, Close All, Copy Path, Copy
+  Relative Path, Reveal in Side Bar, Keep Open, Pin or Unpin, Split Right, Split Down. Pinned tabs stay when the
+  others close, and edits not saved are asked about once.
+- No page has a header row. A file's or a change's path is its **breadcrumbs** under the tabs (a click on a folder
+  shows it in Files); a tab's actions are icons at the right of its tab row: a markdown file's Show source or Open
+  preview, a change's Submit review and One column or Side by side, a note's copy, delete and Edit, then Split Right
+  and "…" (every tab of the group).
+- Keys: Ctrl+W closes the tab, Ctrl+\ splits it right, Ctrl+Tab goes to the tab used before (Ctrl+Shift+Tab the other
+  way), Ctrl+1, 2 or 3 gives that group the keys, Ctrl+B folds the side bar, Ctrl+J opens or closes the panel. Esc
+  closes what is open over the page; it is no way back from one. The way back to a page is its tab.
+
+The status bar: on the left the mode, the step, the links, the problems count, then one item per session with what it
+is on and, while it works through counted steps, "3 of 5"; up to two of its helpers follow it, then "+n". A tooltip
+gives the whole line, and a click opens a box with what the session is doing, its plan rows, its step, its last update,
+its helpers and "Open live screen". On the right the active tab's facts (a file's size and lines; a change's lines
+added and taken out), "Plan 3 of 5 rows done", the usage, and the bell last.
+
+A 2px progress line runs over the top of the chat (the whole team) and of each session's terminal in the panel (that
+session and its helpers): a moving bit while someone works, a bar of the steps done while a counted session works, gone
+when no one works.
+
+All of the layout (the part, the widths, the groups and their tabs, the panel) is kept per task, as one object
+(`renderer/layout.js`), in the window's own storage.
+
 ## Files
 
-The side bar's Files group shows the task's folder as a tree. Every folder starts closed and is read one level at a
-time, when opened. A click on a file shows it in the main area, with line numbers and a copy button; a markdown file
-is shown rendered, with a switch to its raw text. The file view is editable: Edit opens the file's own text, Save
-writes it back (the old file kept as one backup in the app's own folder, never the task's), and a file changed on disk
-meanwhile is not saved over: Reload or Keep mine. New file makes an empty file in the task's folder. Never listed or
+The Files group (Code) shows the task's folder as a tree, with VS Code's file and folder pictures. Every folder starts
+closed and is read one level at a time, when opened. Files, Source Control and Search draw their rows with one tree
+component (`renderer/tree.js`): 22px rows, 8px further in per level, a guide line down every open folder, always
+shown, and the folders the top row sits in stuck at the top while a deep tree scrolls. A file's name has git's colour
+and its letter at the right (`filetree.py git_marks`), as in VS Code's Explorer. A click on a file opens it as a
+preview tab in VS Code's editor (Monaco,
+`renderer/editor.js`, `renderer/docs.js`), coloured by its language with the One Dark Pro colours; a markdown file
+opens as a preview (code blocks coloured too) with a switch to its text. A file of the task's folder is edited in
+place: Ctrl+S writes it back (the old file kept as one backup in the app's own folder, never the task's), and a file
+changed on disk meanwhile is not saved over: Reload or Keep mine. A file the bridge cannot hand over as text to edit
+(binary, over 1 MB, not UTF-8) opens read only. New file makes an empty file in the task's folder. Open Editors lists
+the open tabs.
+
+Monaco 0.52.2 ships in `desktop/monaco/` (its min build without the translations and TypeScript's language helper:
+6.2 MB), served by `main.js` from the app's own folder, so the editor needs no network and `npm install` never touches
+it. The page's style rules allow inline styles and blob workers for it (`index.html` says why).
+
+### Syntax errors
+
+A file open in the editor is checked for syntax errors after each pause in typing, as VS Code shows them: a red wavy
+underline, the message on hover, a mark beside the scroll bar. The file's tab and its Files row turn red with the error
+count, the status bar counts every error and warning, and the panel's Problems tab lists them (a click puts the cursor
+on the line).
+
+| Language | Checked by |
+|---|---|
+| JSON, CSS | Monaco's own helpers |
+| JavaScript | `main.js` (`syntax:check`): this app's Electron run as Node with `--check`, as a module and as a script |
+| Python | `main.js`: Python's `ast.parse` |
+| Shell | `main.js`: `bash -n` |
+
+The page sends the text and its language, never a path; the text is only parsed, never run, with 2 seconds and 1 MB at
+most per check. Not checked: TypeScript (its checker needs Monaco's `tsWorker.js`, which the app does not ship), HTML
+(Monaco's HTML helper has no syntax check) and YAML (`main.js` checks it only when the app's Python has PyYAML, and the
+app's venv does not).
+
+## Search
+
+The Search part finds text in the task's folder (`filetree.py search`, through the bridge): match case, whole word,
+regular expression, files to include and exclude; the results by file, each line with its match. The boxes and the
+count stay at the top while the results scroll; Replace and Dismiss show under the pointer, and "Open in editor" shows
+the results in a tab. A click opens the file at that line. Replace goes one match, one file or every file, and is written as the editor's save is
+(`filetree.py replace`: a backup, a file changed on disk is not written over). The same files are skipped as in the
+Files tree: anything outside the folder or through a link, `.git`, `node_modules`, locked and private files.
+
+## Source Control
+
+Each repository of the task with its Staged Changes and Changes (`bridge.py scm`), as a tree or a list, each file's
+status letter in VS Code's colours; a click opens its change in the diff editor (against the index for staged files,
+the index against the working tree for the others), and Open File and Open Changes show under the pointer. Under it
+the Graph (`bridge.py graph`): the branch's recent commits with their lines; a click lists a commit's files
+(`commit_files`) and opens each change. Open Graph, at the section's header, shows every commit as a table in a Git
+Graph tab. It is view only by choice: no stage, commit, push or discard, because the sessions work in these folders and commits go through
+approval cards. Never listed or
 read: anything outside the task's folder (through a link too), `.git`, `node_modules`, key files and `.ssh`, `.aws`
 and `.gnupg` folders (`filetree.py` decides); keys show as locked rows. A file over 1 MB shows its first 2000 lines.
 
-A link in a note to a text file of the task (a report) opens on the same page instead of in an outside program. The
-page has a "save to notepad" button, which keeps the file's text as a notepad entry.
+A link in a note to a text file of the task (a report) opens as a read-only tab instead of in an outside program.
+"Add to notepad" in the right-click menu of a file or a preview keeps the words picked as a notepad entry (never from
+a private file: sessions read the notepad).
 
 ## Pictures in the chat
 
@@ -216,15 +355,27 @@ A note can carry one chart (`group.sh note ... --with <spec.json>`: a flow of bo
 click on either opens it large. Sessions are told to answer in the chat and to make a web page only when the user
 asks for one or the answer cannot be shown in the chat.
 
+A note that answers "explain in detail", "again" or "how did it happen" opens its report (kept on the notepad) as a
+tab beside the chat when it arrives, once. A report's Mermaid blocks are drawn as pictures (`renderer/figure.js`):
+Mermaid 11.12.0 (MIT) comes from `node_modules`, served offline at `sloth://app/vendor/mermaid.min.js` and loaded on
+first use. Each diagram becomes an `<img>`, so nothing a session writes becomes the page's own markup. `%% step` lines
+cut a diagram into frames, with Back, Next and Play under it. Mermaid's pie and xy charts are drawn the same way, in the
+window's colours.
+
+Under a line of yours that no note answered in time, the chat says "no reply yet · 3 min" (or that the coordinator is
+not running), from `bridge.py chat_items`.
+
 ## A session's own page
 
-A click on a team member shows its screen and its question if it asks one, with no header while it runs. A stopped
-session shows a slim bar with Restart (on its model, or on Opus, Sonnet or Haiku); a restart asks first and keeps the
-session's history. Its Claude session id is in `ai_sloth status`. A usage limit shows as a notice in the session's own
-words. "Back to chat" in the task's top bar (or Esc) leaves any page.
+Terminals live in the panel only (`renderer/peek.js`). A click on a team member opens its tab in the panel: its screen,
+and its question if it asks one. The screen is a real terminal (xterm.js, VS Code's terminal engine) and behaves as
+VS Code's: its colours, a steady block cursor, web addresses that open on a click, Ctrl+F to find, wide characters
+measured right. A stopped session shows Restart in the panel's tools (on its model, or on Opus, Sonnet or Haiku); a
+restart asks first and keeps the session's history. Its Claude session id is in `ai_sloth status`. A usage limit shows
+as a notice in the session's own words. A session's item on the status bar opens the same tab with "Open live screen".
 
-The "+" on Team adds to this task only (never to a preset): a new team member (a name, what it starts from — read-only,
-tester or builder — a model, and its role in your own words; the coordinator is told it exists and hands it work), or a
+The "+" on Team adds to this task only (never to a preset): a new team member (a name, what it starts from (read-only,
+tester or builder), a model, and its role in your own words; the coordinator is told it exists and hands it work), or a
 plain terminal in the task's folder, whose row opens its live terminal. Both stay through stop and resume and go with
 `ai_sloth rm`. A member or terminal you added has a bin on its row that removes it (asked first); the coordinator,
 builder and tester have none. Commands: `ai_sloth member <id> add <name> <readonly|tester|builder> <model>` (role text
@@ -232,8 +383,8 @@ on stdin), `ai_sloth member <id> remove <name>`, `ai_sloth terminal <id> [name]`
 
 ## Tasks in the window
 
-The foot of the side bar lists the tasks opened in this app; a click changes the same window to that task. "+" starts
-a task from a folder you pick, and the gear opens the Tasks box: every ai_sloth task with open, logs, stop or resume,
+A click on the command center in the title bar lists the tasks opened in this app; a click changes the same window to
+that task. "New task…" starts a task from a folder you pick, and "Manage tasks…" opens the Tasks box: every ai_sloth task with open, logs, stop or resume,
 show or hide in the side bar, and remove (asks first; the folder a task works in is never touched). Start, stop and
 resume run the `ai_sloth` command itself.
 
@@ -286,13 +437,34 @@ the environment, and reading the keyring by any other way (its tools, its bus, c
 | File | Job |
 |---|---|
 | `ai_sloth` | The command (linked from `~/.local/bin`). Decides the task and folder, starts sessions through `group.sh team`, opens the window |
-| `main.js` | Electron main process: one window and one bridge per group folder, attachments, secrets, links, notifications, the dock entry |
+| `main.js` | Electron main process: one window and one bridge per group folder, attachments, secrets, links, notifications, the dock entry, the syntax checks (`syntax:check`), and Monaco and Mermaid served from the app's own folder |
 | `preload.js` | The few requests the page may make |
-| `bridge.py` | Reads the group through the terminal talk app's own functions (`talk.py`), answers as JSON lines. `send` and `answer` run only on a user action |
-| `filetree.py` | Lists one level of the task's folder, reads one file, and writes the user's own save or new file; refuses key files and anything outside the folder |
+| `bridge.py` | Reads the group through the terminal talk app's own functions (`talk.py`), answers as JSON lines. `send` and `answer` run only on a user action. Also Source Control, the global notepads and the rules table (through `rules.py`) |
+| `filetree.py` | Lists one level of the task's folder with git's letters, reads one file, writes the user's own save or new file, searches and replaces; refuses key files and anything outside the folder |
 | `secrets.sh` | The helper every task's `secrets.sh` links to |
-| `renderer/` | The page: `index.html`, `app.css`, `app.js`, `md.js` (notes, terminal colours, times as plain data), and `files.js` with `files.css` (the Files tree and the file page) |
-| `test/` | `unit.test.js`, `test_bridge.py`, `test_filetree.py`, `e2e.js` (the real window on a throwaway group with a stand-in for the session manager), `live.js` (one real throwaway task) |
+| `renderer/` | The page; its files in the table below |
+| `monaco/` | Monaco Editor 0.52.2 (MIT), the min build, trimmed |
+| `tools/vendor_icons.py` | Picks the file pictures in `renderer/icons/` from the Material Icon Theme |
+| `test/` | `unit.test.js`, `test_bridge.py`, `test_filetree.py`, `e2e.js` with its part files in `e2e/` (the real window on a throwaway group with a stand-in for the session manager), `live.js` (one real throwaway task) |
+
+The page, `renderer/`:
+
+| File | Job |
+|---|---|
+| `index.html` | The window's parts and its content rules |
+| `app.css`, `groups.css` | The tokens and the chat; the shell (title bar, editor groups, panel, status bar, menus). Each other part has its own `.css` beside its `.js` |
+| `app.js` | State, the chat, the side bar's parts, the keys, `setLayout` (the one place a layout reaches the page) |
+| `shell.js` | Menus, the status bar's items (`Status`), the panel (`Panel`), the command center, the Manage gear |
+| `layout.js` | The per-task layout as plain data: groups, tabs, the grid, the panel |
+| `docs.js` | The editor groups: tabs, their menu, drag and split, breadcrumbs, title actions, the editor, the diff and its comments |
+| `editor.js` | Monaco, its colours, and the syntax error marks |
+| `tree.js`, `paneview.js` | The one tree; the side bar's sections as panes |
+| `files.js`, `search.js`, `scm.js` | Files, Search, Source Control and the Git Graph |
+| `statusbar.js`, `problems.js`, `peek.js` | What each session is on and the progress lines; the Problems tab; a session's terminal tab in the panel |
+| `cards.js`, `plan.js`, `composer.js`, `suggest.js` | Approval cards; the steps and the plan; the message box; suggestions on a report |
+| `pad.js`, `figure.js` | The notepad and the Rules part; a report's Mermaid diagrams |
+| `md.js`, `viz.js`, `settings.js`, `tasks.js`, `term.js` | Notes as plain data, a note's chart, the settings tab, the tasks, the terminal |
+| `icons/`, `icons.js` | File pictures, made by `tools/vendor_icons.py` |
 
 Outside this folder, all in `~/.claude/skills/start-shared-space-group/scripts/`: `group.sh team` (three sessions in
 one folder), `group.sh card`, `cards`, `do` and `pad`, `cards.py` (approval cards and the guard), the ai_sloth part of
@@ -309,6 +481,8 @@ each session's prompt, and their checks in `test_app.sh`.
 | The user writes on the notepad, pins a note or removes an entry | One row in `notepad.jsonl` |
 | The user attaches a file | A copy in `<group>/attachments/` (videos also get up to four still pictures) |
 | The user saves or deletes a secret | `<group>/credentials/<NAME>.gpg` |
+| The user saves a file, makes a new one or replaces from Search | That file in the task's folder; a file that was there is first kept as one backup in the app's own folder |
+| The user makes, saves or deletes a global notepad | That file in the settings folder's `notepads/`, through `rules.py` (a delete by the bridge itself, inside that folder only) |
 | The app starts | `~/.local/share/applications/ai_sloth.desktop`, so the dock shows the icon |
 
 Nothing else is written or sent, and nothing without the user's own action. Unlike the terminal talk app, the window
@@ -318,12 +492,27 @@ does not write the "server started / stopped" notes; it only shows servers as up
 
 ```
 npm test        # unit tests, the bridge's rules, then the window end to end (pictures in test/shots/)
-bash ~/.claude/skills/start-shared-space-group/scripts/test_app.sh      # the ai_sloth command and group.sh team
+bash ../skill/scripts/test_app.sh      # this copy's ai_sloth command and group.sh team
 electron --no-sandbox --ozone-platform=x11 test/live.js --group=<group folder of a THROWAWAY task>
 ```
 
 The end-to-end test opens a window that must stay in front (it copies a test picture and a test text to the system
 clipboard and pastes them).
+
+`test/e2e.js` runs its own steps, then one part file per part of the window from `test/e2e/` (`w01-shell.js`,
+`w13-status.js` and so on), in name order. Two switches help while working on one part:
+
+| Variable | What it does |
+|---|---|
+| `E2E_ONLY=w13-status,w14-panel` | Runs only those part files' steps, none of `e2e.js`'s own, and keeps the shots folder as it is |
+| `E2E_SHOTS=<folder>` | Puts the pictures there instead of `test/shots/`, for a run beside another |
+
+No test reaches a real model or your own settings:
+
+| Variable | Set by | Why |
+|---|---|---|
+| `CLAUDE_GROUP_CHECK_CMD` | `e2e.js` | The engine's model checks (rule notes on a card, deviation checks) go to a stand-in script that logs the model asked for and answers "match" with nothing found |
+| `CLAUDE_GROUP_CONFIG` | `e2e.js`, `test_bridge.py` | A `config.json` in the test's temporary folder: your own settings, and the notepads beside them, never reach the test |
 
 ## Known limits
 
@@ -332,10 +521,13 @@ clipboard and pastes them).
   The command checks this and drops the flag by itself once done.
 - In a folder Claude Code has not seen before, each of the three sessions asks once whether the folder is trusted; the
   window shows each question as a card.
-- A session's live screen is coloured text refreshed every second, not a full terminal.
+- Without a live terminal (herdr cannot attach), a session's screen is coloured text refreshed every second.
+- In the diff's One column, a new comment goes on a line of the new text; a comment on a removed line is added in Side
+  by side and shows in One column where the line was taken out.
 - `send` in `bridge.py` follows `talk.py`'s sending rules line for line instead of sharing the code, because that code
   sits inside the terminal app's screen class.
 - A video larger than 400 MB given by path is attached without still pictures.
+- TypeScript, HTML and YAML files get no syntax check (see Syntax errors for why).
 
 ## Thanks
 

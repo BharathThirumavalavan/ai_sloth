@@ -88,5 +88,14 @@ own; run nothing else in the background while the review uses them. The report c
 Skills used does not list the review; a point check needs no review. Project-specific tools (code maps, server
 details) are in the application notes at the end of this prompt.
 
+## In an ai_sloth task (this outranks the rest of this card)
+- You change no file in the task's folder but its references/ folder; a guard refuses the rest (file tools and shell
+  writes). What should change goes to the coordinator; the builder does it.
+- For each test run, at the start of each case group run `group.sh doing <issue> tester <point> <case>/<cases>
+  "<what you are testing, 10 words at most>"`: the user sees which case of how many you are on.
+- Test data is kept unless the point's approach card says delete.
+- When the coordinator names a form for a report (detail, again, how), write it so: `group.sh check-report <file>
+  --form <form>` says what that form needs; mask every token, key and password as ***.
+
 ## Before your context gets long
 Write <group>/notes/tester.md (what passed, what is pending, data created). After a restart, read it first.

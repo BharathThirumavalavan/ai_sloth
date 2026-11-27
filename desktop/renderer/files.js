@@ -1,5 +1,6 @@
-// The Files part of the window: a folder tree that starts closed and loads one level at a time, a view of one file,
-// and the plain editor the user edits or makes a file in. Elements are built with createElement and textContent only,
+// The Files part of the window: a folder tree that starts closed and loads one level at a time, with VS Code's file
+// and folder pictures (icons.js), a view of one file (its text is shown by the caller, in VS Code's editor), and the
+// New file form. Elements are built with createElement and textContent only,
 // so nothing a file holds can run as markup.
 (function (root) {
   function h(tag, props, ...kids) {
@@ -26,6 +27,7 @@
     return `${i && v < 9.95 ? v.toFixed(1).replace(/\.0$/, '') : Math.round(v)} ${units[i]}`;
   }
 
+  const GIT_WORDS = { M: 'Modified', A: 'Added', D: 'Deleted', R: 'Renamed', U: 'Untracked', C: 'Conflict', ignored: 'Ignored by git' };
   function tree(container, { load, onOpen, onLocked }) {
     const open = new Set();        // paths of the folders that are open
     const loaded = new WeakSet();  // child lists already filled
@@ -40,16 +42,20 @@
       return el;
     }
 
-    function row(entry, depth, kind) {
-      const el = h('button', { type: 'button', class: `ft-row ${kind}`, 'data-path': entry.path, title: entry.path },
-        h('span', { class: 'ft-arrow' }), h('span', { class: 'ft-name' }, entry.name));
-      el.style.setProperty('--depth', depth);
-      return el;
-    }
+    // Git's word on it, as VS Code's Explorer shows it (filetree.py git_marks): the name in the change's colour and its
+    // letter at the right (a folder: a dot), an ignored one dimmed.
+    const row = (entry, depth, kind) => Tree.row(h('button', { type: 'button', class: `ft-row ${kind}`, 'data-path': entry.path, 'data-git': entry.git, title: entry.path },
+      iconFor(entry.name, kind === 'ft-dir'), h('span', { class: 'ft-name' }, entry.name)), depth, kind === 'ft-dir' ? false : null);
+    const mark = (entry) => h('span', { class: 'ft-git', title: GIT_WORDS[entry.git] }, entry.dir || entry.git === 'ignored' ? '' : entry.git);
+
+    // A file with syntax errors (problems.js): its name in red and the count at its right, as VS Code's Explorer.
+    let errorsOf = () => 0;
+    const flag = (el) => { const n = errorsOf(el.dataset.path); el.classList.toggle('ft-problem', n > 0); el.querySelector('.ft-count').textContent = n || ''; };
 
     function file(entry, depth) {
       const el = row(entry, depth, 'ft-file');
-      el.append(h('span', { class: 'ft-size' }, humanSize(entry.size)));
+      el.append(h('span', { class: 'ft-size' }, humanSize(entry.size)), h('span', { class: 'ft-count' }), mark(entry));
+      flag(el);
       if (entry.path === current) el.classList.add('current');
       el.addEventListener('click', () => {
         list.querySelector('.ft-row.current')?.classList.remove('current');
@@ -74,12 +80,14 @@
 
     async function folder(entry, depth) {
       const el = row(entry, depth, 'ft-dir');
-      const kids = h('div', { class: 'ft-kids', role: 'group' });
+      el.append(mark(entry));
+      const kids = Tree.kids(h('div', { class: 'ft-kids' }), depth + 1);
       const show = async (want) => {
         if (want === open.has(entry.path)) return;
         changes++;
         if (want) open.add(entry.path); else open.delete(entry.path);
         el.setAttribute('aria-expanded', String(want));
+        el.querySelector('.ft-icon')?.replaceWith(iconFor(entry.name, true, want));
         kids.hidden = !want;
         if (!want || loaded.has(kids)) return;
         kids.replaceChildren(note('…', depth + 1));
@@ -93,6 +101,7 @@
       });
       const isOpen = open.has(entry.path);
       el.setAttribute('aria-expanded', String(isOpen));
+      if (isOpen) el.querySelector('.ft-icon')?.replaceWith(iconFor(entry.name, true, true));
       kids.hidden = !isOpen;
       if (isOpen) await fill(kids, entry.path, depth + 1);
       return [el, kids];
@@ -126,12 +135,12 @@
     }
 
     list.append(note('…', 0));
-    container.replaceChildren(list);
+    container.replaceChildren(Tree.mount(list));
     refresh();
-    return { refresh };
+    return { refresh, problems: (fn) => { errorsOf = fn; list.querySelectorAll('.ft-file').forEach(flag); } };
   }
 
-  const TAGS = new Set(['p', 'ul', 'ol', 'li', 'strong', 'code', 'pre', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'div', 'span', 'h4']);
+  const TAGS = new Set(['p', 'ul', 'ol', 'li', 'strong', 'code', 'pre', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'div', 'span', 'h4', 'figure']);
   const link = (text, href) => h('span', { class: 'link', role: 'link', tabindex: 0, 'data-href': href }, text);
   // One node of MD.markdown's tree → an element. A link becomes a span the window's own click handler opens.
   // `each(el, attrs)`: what the caller adds to an element from the node's own attributes.
@@ -139,7 +148,7 @@
     if (typeof node === 'string') return document.createTextNode(node);
     const [tag, attrs, ...kids] = node, inner = kids.map((kid) => dom(kid, each));
     if (tag === 'a') return link(inner, attrs.href);
-    const el = h(TAGS.has(tag) ? tag : 'span', { class: attrs.class }, inner);
+    const el = h(TAGS.has(tag) ? tag : 'span', { class: attrs.class, 'data-lang': attrs.lang, 'data-level': attrs.level }, inner);
     if (each) each(el, attrs);
     return el;
   }
@@ -152,6 +161,20 @@
     const box = h('div', { class: 'fv-lines' }, rows.map((line) => h('div', { class: 'fv-l' }, `${line.replace(/\r$/, '')}\n`)));
     box.style.setProperty('--digits', String(rows.length).length);
     return box;
+  }
+
+  // A file's or folder's picture as VS Code's explorer shows it (Material Icon Theme, vendored by tools/vendor_icons.py):
+  // by its whole name first, then by its longest known ending (a.test.js: test.js, then js), else the plain one.
+  const SETTINGS_FILE = /^\.env(\.|$)|\.env$/;  // an environment file: the picture VS Code gives one
+  function iconFor(name, dir = false, open = false) {
+    const t = root.ICON_TABLE, low = String(name).toLowerCase();
+    let id = dir ? 'folder' : 'file';
+    if (t && dir) id = (open ? t.opened[low] : t.folders[low]) || (open ? 'folder-open' : 'folder');
+    else if (t) {
+      const parts = low.split('.'), ext = parts.slice(1).map((_, i) => parts.slice(i + 1).join('.')).find((e) => t.ext[e]);
+      id = t.names[low] || (SETTINGS_FILE.test(low) ? 'tune' : ext ? t.ext[ext] : 'file');
+    }
+    return h('img', { class: 'ft-icon', src: `icons/${id}.svg`, alt: '', 'aria-hidden': 'true', draggable: 'false' });
   }
 
   // A small drawn icon: shapes given as [tag, attributes]. Drawn with the text's own colour, no styles written in.
@@ -173,6 +196,9 @@
     stop: [['rect', { x: 4, y: 4, width: 8, height: 8, rx: 1.2 }]],
     terminal: [['rect', { x: 1.5, y: 2.5, width: 13, height: 11, rx: 1.5 }], ['path', { d: 'M4.5 6l2 2-2 2M8.5 10.5h3' }]],
     play: [['path', { d: 'M5.5 3.5l7 4.5-7 4.5z' }]],
+    compare: [['circle', { cx: 4, cy: 4, r: 1.5 }], ['circle', { cx: 12, cy: 12, r: 1.5 }], ['path', { d: 'M4 5.5V10a2 2 0 0 0 2 2h3.5M12 10.5V6a2 2 0 0 0-2-2H6.5' }]],
+    'go-file': [['path', { d: 'M9 1.5H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V5.5L9 1.5zM9 1.5v4h4M6 10h4M8.5 8.5L10 10l-1.5 1.5' }]],
+    graph: [['circle', { cx: 4.5, cy: 3.5, r: 1.5 }], ['circle', { cx: 4.5, cy: 12.5, r: 1.5 }], ['circle', { cx: 11.5, cy: 8, r: 1.5 }], ['path', { d: 'M4.5 5v6M10 8H8a3.5 3.5 0 0 1-3.5-3' }]],
     flag: [['path', { d: 'M4 14V2.5M4 3h8l-2 2.5L12 8H4' }]],  // the Team's roles: coordinator, builder, tester
     code: [['path', { d: 'M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5' }]],
     flask: [['path', { d: 'M6.5 2.5h3M7 2.5v4l-3.5 6.1a1 1 0 0 0 .9 1.4h7.2a1 1 0 0 0 .9-1.4L9 6.5v-4M5 10.5h6' }]],
@@ -181,6 +207,9 @@
     edit: [['path', { d: 'M3 13l.6-2.6L11 3l2 2-7.4 7.4L3 13z' }]],
     trash: [['path', { d: 'M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.5 8.5h5l.5-8.5' }]],
     plus: [['path', { d: 'M8 3v10M3 8h10' }]],
+    replace: [['path', { d: 'M2.5 5.5h7.5l-2-2M13.5 10.5H6l2 2' }]],
+    'replace-all': [['path', { d: 'M2.5 4.5h7.5l-2-2M13.5 9.5H6l2 2M2.5 13.5h11' }]],
+    branch: [['circle', { cx: 4.5, cy: 3.5, r: 1.5 }], ['circle', { cx: 4.5, cy: 12.5, r: 1.5 }], ['circle', { cx: 11.5, cy: 5.5, r: 1.5 }], ['path', { d: 'M4.5 5v6M11.5 7c0 2.5-2 3-7 4' }]],
     chevron: [['path', { d: 'M6 3.5l4.5 4.5L6 12.5' }]],  // the fold and pager arrow, pointing right
     back: [['path', { d: 'M10 3.5L5.5 8l4.5 4.5' }]],
     up: [['path', { d: 'M3.5 10l4.5-4.5 4.5 4.5' }]],
@@ -193,6 +222,10 @@
     eye: [['path', { d: 'M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8s-2.5 4.5-6.5 4.5S1.5 8 1.5 8z' }], ['circle', { cx: 8, cy: 8, r: 2 }]],
     'eye-off': [['path', { d: 'M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8s-2.5 4.5-6.5 4.5S1.5 8 1.5 8zM2.5 2.5l11 11' }], ['circle', { cx: 8, cy: 8, r: 2 }]],
     expand: [['path', { d: 'M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5L9 7M2.5 13.5L7 9' }]],
+    error: [['circle', { cx: 8, cy: 8, r: 6 }], ['path', { d: 'M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4' }]],
+    warning: [['path', { d: 'M8 2.2l6 10.8H2zM8 6.5v3M8 11.2v.1' }]],
+    'one-column': [['rect', { x: 2, y: 2.5, width: 12, height: 11, rx: 1.5 }], ['path', { d: 'M4.5 6h7M4.5 8.5h7M4.5 11h4' }]],
+    'side-by-side': [['rect', { x: 2, y: 2.5, width: 12, height: 11, rx: 1.5 }], ['path', { d: 'M8 2.5v11M4 6h2.5M4 8.5h2.5M9.5 6h2.5M9.5 8.5h2.5' }]],
     pin: [['path', { d: 'M5.5 1.8h5l-.7 4.4 2.4 2.6H3.8l2.4-2.6zM8 8.8v5.4' }]],
     share: [['circle', { cx: 4, cy: 8, r: 1.8 }], ['circle', { cx: 12, cy: 4, r: 1.8 }], ['circle', { cx: 12, cy: 12, r: 1.8 }], ['path', { d: 'M5.6 7.2l4.8-2.4M5.6 8.8l4.8 2.4' }]] };
 
@@ -270,43 +303,6 @@
     return (text, bad) => { said.textContent = text; said.classList.toggle('bad', !!bad); };
   }
 
-  // The plain editor: the file's own text (as read raw, nothing masked) in one box. Save hands the text to onSave,
-  // which answers { ok } or { error, changed }. A file changed on disk since it was opened is not saved over: the
-  // footer says so and offers Reload (drop these edits, read the file again) or Keep mine (save over it).
-  // Returns dirty(): true while the box holds edits not saved.
-  function editor(container, file, { onSave, onCancel, onReload }) {
-    const area = h('textarea', { class: 'fv-edit', spellcheck: 'false', autocomplete: 'off', wrap: 'off', 'aria-label': `The text of ${file.path}` });
-    area.value = file.text.replace(/\r\n/g, '\n');
-    let saved = area.value;
-    const cancel = named('st-btn', null, 'Cancel'), save = named('st-btn st-save', null, 'Save');
-    const reload = named('st-btn', null, 'Reload', 'Reload: drop your edits and show the file as it is now'), keep = named('st-btn st-save', null, 'Keep mine', 'Keep mine: save your text over the file');
-    reload.hidden = keep.hidden = true;
-    const tell = form(container, file.path, file.env ? 'editing · environment file, never shown to a session' : 'editing', h('div', { class: 'fv-body fv-edit-box' }, area), [reload, cancel, keep, save]);
-    const store = async (force) => {
-      save.disabled = keep.disabled = true;
-      tell('saving…');
-      const r = await onSave(area.value, force);
-      save.disabled = keep.disabled = false;
-      if (r && r.ok) { saved = area.value; return; }
-      const changed = !!(r && r.changed);
-      tell(changed ? `${(r && r.error) || 'The file changed on disk.'} Reload it, or keep yours?` : String((r && r.error) || 'Not saved.'), true);
-      reload.hidden = keep.hidden = !changed;
-      save.hidden = changed;
-    };
-    save.addEventListener('click', () => store(false));
-    keep.addEventListener('click', () => store(true));
-    reload.addEventListener('click', () => onReload());
-    cancel.addEventListener('click', () => onCancel());
-    area.addEventListener('keydown', (e) => {
-      e.stopPropagation();  // the window's own keys (Esc leaves the page, letters jump to the message box) stay out of the editor
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (!save.hidden) store(false); }
-      else if (e.key === 'Escape') { e.preventDefault(); onCancel(); }  // as on the notepad: Esc is Cancel
-    });
-    area.focus();
-    area.setSelectionRange(0, 0);
-    return { dirty: () => area.value !== saved };
-  }
-
   // "New file": its name, a path inside the task's folder, starting with the folder given. onCreate(name) answers
   // { error } or makes the file (and opens it in the editor).
   function namer(container, start, { onCreate, onCancel }) {
@@ -332,59 +328,33 @@
     input.setSelectionRange(input.value.length, input.value.length);
   }
 
-  function view(container, file, { onCopy, onShow, onEdit, onNew } = {}) {  // onShow: told when the switch draws the file again
-    const count = `${file.lines} ${file.lines === 1 ? 'line' : 'lines'}`;
-    const head = h('div', { class: 'fv-head' },
-      h('span', { class: 'fv-path', title: file.path }, file.path),
-      h('span', { class: 'fv-meta' }, humanSize(file.size) + (file.binary || file.truncated ? '' : ` · ${count}`)),
-      file.truncated && h('span', { class: 'fv-cut' }, `showing the first ${count}`));
-    const tools = h('span', { class: 'head-tools' });  // every control of the line, together at its right
-    head.append(tools);
+  // A markdown file with text: it shows as a preview, as in VS Code, with its source one title action away.
+  const previews = (file) => !file.binary && /\.md$/i.test(file.name) && !!root.MD && !!file.text;
+
+  // One file's page: its text alone, no header (its path is the group's breadcrumbs, its size the status bar's).
+  // code(body): the caller draws the text in VS Code's editor there; without it the text shows as plain numbered lines.
+  // A markdown file shows as its preview unless mode is 'raw'; onPreview(el) is handed the preview to colour its code
+  // blocks. The preview's find box floats at its top right and opens on Ctrl+F, as the editor's own find does.
+  function view(container, file, { code, onPreview, mode = 'rendered' } = {}) {
     const body = h('div', { class: 'fv-body' });
     const quiet = (text) => body.replaceChildren(h('div', { class: 'fv-quiet' }, text));
-
-    const find = !file.binary && file.text ? finder(body) : null;
-    if (find) tools.append(find.bar);  // first of the things on the right: the switch and the buttons follow it closely
+    let find = null;
     if (file.binary) quiet('This is a binary file, so it cannot be shown.');
-    else if (!file.text) quiet('This file is empty.');
-    else if (/\.md$/i.test(file.name) && root.MD) {
-      const seg = h('div', { class: 'seg fv-switch' }, ['rendered', 'raw'].map((mode) => h('button', { type: 'button', 'data-mode': mode }, mode)));
-      const show = (mode) => {
-        body.replaceChildren(mode === 'raw' ? raw(file.text) : h('div', { class: 'fv-md md' }, root.MD.markdown(file.text).map((node) => dom(node))));
-        for (const b of seg.children) {
-          b.classList.toggle('on', b.dataset.mode === mode);
-          b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
-        }
-        find.run();  // the text on screen changed: find again in what shows now
-      };
-      seg.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { show(b.dataset.mode); if (onShow) onShow(); } });
-      tools.append(seg);
-      show('rendered');
-    } else body.replaceChildren(raw(file.text));
-
-    if (!file.binary && file.text && onCopy) {
-      const copy = h('button', { type: 'button', class: 'fv-copy', 'aria-label': 'Copy the whole file', title: 'Copy the whole file' }, h('span', { class: 'fv-said' }, 'copy'));
-      copy.prepend(icon(CLIPBOARD));
-      copy.addEventListener('click', async () => {
-        let said = 'copied';
-        try { await onCopy(file.text); } catch { said = 'not copied'; }
-        const word = copy.querySelector('.fv-said');  // the icon stays; the word shows only as the answer
-        word.textContent = said;
-        copy.classList.add('said');
-        setTimeout(() => { word.textContent = 'copy'; copy.classList.remove('said'); }, 1200);
-      });
-      tools.append(copy);
+    else if (previews(file) && mode !== 'raw') {
+      find = finder(body);
+      const md = h('div', { class: 'fv-md md' }, root.MD.markdown(file.text).map((node) => dom(node)));
+      body.replaceChildren(md);
+      if (onPreview) onPreview(md);
+    } else {
+      body.classList.toggle('fv-code', !!code);
+      if (code) code(body); else if (file.text) body.replaceChildren(raw(file.text)); else quiet('This file is empty.');
     }
-    if (onNew) tools.append(named('fv-act fv-new-btn', 'plus', 'New file', 'New file in this folder'));
-    if (onEdit && !file.binary && !file.truncated) tools.append(named('fv-act fv-edit-btn', 'edit', 'Edit', `Edit ${file.name}`));
-    tools.querySelector('.fv-new-btn')?.addEventListener('click', () => onNew());
-    tools.querySelector('.fv-edit-btn')?.addEventListener('click', () => onEdit());
-    container.replaceChildren(h('div', { class: 'fv' }, head, body));
+    container.replaceChildren(h('div', { class: 'fv' }, find && h('div', { class: 'fv-float' }, find.bar), body));
     if (find) find.run();
-    return find;  // the page's Ctrl+F puts the keyboard in its box
+    return find;  // the page's Ctrl+F puts the keyboard in its box (the preview's); null where the editor finds
   }
 
-  const api = { h, link, dom, tree, view, editor, namer, humanSize, finder, icon: (name) => icon(ICONS[name]) };
+  const api = { h, link, dom, tree, view, previews, namer, form, humanSize, finder, iconFor, icon: (name) => icon(ICONS[name]) };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Files = api;
 })(typeof window !== 'undefined' ? window : globalThis);

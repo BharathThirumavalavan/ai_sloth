@@ -16,8 +16,8 @@ from pathlib import Path
 from plan import plan_parts, read_plan  # noqa: F401  plan.md has one reader; both names are part of reading a group
 import settings as SET  # what the user may set: presets, the steps and their signs, the side bar
 
-HC = os.environ.get("HC", os.path.expanduser("~/.local/bin/herdr-core"))
-HC_TIMEOUT = float(os.environ.get("CLAUDE_GROUP_HC_TIMEOUT", "5"))  # seconds one herdr call may take
+HC = os.environ.get("HC") or str(Path(__file__).resolve().parent / "hc")  # the app's own terminal command (paths.sh)
+HC_TIMEOUT = float(os.environ.get("CLAUDE_GROUP_HC_TIMEOUT", "5"))  # seconds one terminal call may take
 
 # Icon plus word, never the icon alone. Notes that wait for the user say so.
 KINDS = {"info": ("ℹ️  Result", ""), "question": ("❓ Decision needed", "waiting for you"),
@@ -106,7 +106,8 @@ def files_stamp(g):
         except OSError:
             out.append(None)
     for n in ("plan.md", "plan-approvals.jsonl", "inbox.jsonl", "talk-sent.jsonl", "prs.json", "group.json", "points", "reports",
-              "cards", "card-answers.jsonl", "card-used.jsonl", "notepad.jsonl", "terms.jsonl", "permissions", "permission-answers.jsonl"):
+              "cards", "card-answers.jsonl", "card-used.jsonl", "notepad.jsonl", "terms.jsonl", "permissions", "permission-answers.jsonl",
+              "approach", "doing"):
         try:
             st = (g / n).stat()
             out.append([st.st_mtime_ns, st.st_size])
@@ -233,8 +234,8 @@ def sign_time(g, when, agreed_at=None):
         return True
     if when == "plan_agreed":
         return agreed_at or None
-    if when == "building":
-        return first("points/[0-9]*.md", text="Approved for local edits")
+    if when == "building":  # an approved approach card's starting point (ai_sloth), or a point's go (claude-group)
+        return first("approach/c*.base.json") or first("points/[0-9]*.md", text="Approved for local edits")
     if when in ("built", "tested"):  # every plan row's point; a task without plan rows: any report, as before
         whole = plan_reports(g, ["build"] if when == "built" else ["check", "test"])
         if whole is not False:
@@ -506,11 +507,12 @@ _asked_cache = {}
 _FROM = re.compile(r"^\s*(?:<hc\b[^>]*>)?\s*(?:\[group [^\]]*\]\s*)?(?:\[from the ([a-z]+)[^\]]*\]\s*)?")
 
 
-def last_asked(cwd, sid, tail=262144):
+def last_asked(cwd, sid, tail=262144, when=False):
     """(who, text) of the newest message a session was handed (the user's words, or another session's), from its own
     transcript (read only; its end first, the whole file only when the end has none): the first line, without the
     herdr tag or the [group ...] / [from ...] prefix. who is 'user', 'builder' ... or None when the prefix does not
-    say. None when it has been handed nothing yet: its start-up prompt and background-task notices do not count."""
+    say. None when it has been handed nothing yet: its start-up prompt and background-task notices do not count.
+    when: (who, text, the transcript's time of that message or None)."""
     path = PROJECTS / re.sub(r"[^A-Za-z0-9]", "-", str(cwd)) / f"{sid}.jsonl"
     try:
         st = path.stat()
@@ -526,7 +528,8 @@ def last_asked(cwd, sid, tail=262144):
                 fh.seek(0)
                 out = _newest_asked(fh.read().decode(errors="replace").splitlines())
         _asked_cache[key] = out
-    return _asked_cache[key]
+    out = _asked_cache[key]
+    return out if when or out is None else out[:2]
 
 
 def _newest_asked(rows):
@@ -554,8 +557,97 @@ def _newest_asked(rows):
         text = next((re.sub(r"^\[Image #\d+\]\s*", "", t).strip() for t in lines if t.strip() and not t.startswith("[Image: source") and not re.fullmatch(r"</?[\w-]+[^>]*>", t.strip())), "")
         inner = _FROM.match(text)  # a message pasted inside a wrapper carries its own tag and prefix
         if text[inner.end():].strip():
-            return (m[1] or inner[1] or None, re.sub(r"</hc>\s*$", "", text[inner.end():]).strip()[:200])
+            return (m[1] or inner[1] or None, re.sub(r"</hc>\s*$", "", text[inner.end():]).strip()[:200], d.get("timestamp"))
     return None
+
+
+def epoch(at):
+    """Seconds since 1970 of a time: a UTC time text ('2026-11-27T14:02:11Z', any fraction ignored), a datetime or a
+    number; None when it is none of these."""
+    if isinstance(at, datetime):
+        return at.timestamp()
+    if isinstance(at, (int, float)) and not isinstance(at, bool):
+        return float(at)
+    try:
+        return datetime.strptime(str(at)[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc).timestamp()
+    except ValueError:
+        return None
+
+
+def utc(seconds):
+    return datetime.fromtimestamp(seconds, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+HANDED = re.compile(r"^(PLAN|REPLAN|BUILD|FIX|TEST) Point (\d+)(?: \(([^)]*)\))?")  # a hand-off the coordinator writes
+HANDOFF = {"PLAN": "Planning", "REPLAN": "Planning again", "BUILD": "Building", "FIX": "Fixing", "TEST": "Testing"}
+
+
+def work_said(role, asked):
+    """What a session is on, in words, from its last hand-off (last_asked): the window's workSaid (app.js)."""
+    if not asked:
+        return "Starting up" if role == "coordinator" else f"The {role} is starting up"
+    if m := HANDED.match(asked[1]):
+        return f"{HANDOFF[m[1]]}: " + (f"{m[3]} ({m[2]})" if m[3] else f"piece of work {m[2]}")
+    return f"{'Answering' if role == 'coordinator' else 'Working on'}: {asked[1]}"
+
+
+def progress(g, issue, roles, snap=None):
+    """What each session is on, for the status bar and a status answer: one row per session, its running helpers after
+    it. {who, kind: "session"|"helper", parent, state: working|waiting|idle|stopped, doing, rows: [[n, plan row]],
+    step, total, at}. A session's doing/<role>.json ("step 3 of 5", written by group.sh doing) counts only while it
+    is newer than the session's last hand-off; else doing is the hand-off in words and step is None. The coordinator
+    counts plan rows done (decisions.md: "point N checked") out of all. A helper carries its parent's plan rows and
+    no count; its at is when it started. snap: team_snapshot's {role: (state, lines)}, read from herdr when None."""
+    snap = team_snapshot(issue, roles)[1] if snap is None else snap
+    j = load(g / "group.json", {})
+    sessions, cwds = j.get("sessions") or {}, j.get("cwd") or {}
+    plan = read_plan(g / "plan.md")
+    whats = [re.sub(r"^\d+\.\s*", "", c[0]) for c in plan_parts(plan["body"])[1]] if plan else []
+    points = row_points(g, len(whats))
+    try:
+        dec = (g / "decisions.md").read_text(errors="replace")
+    except OSError:
+        dec = ""
+    done = sum(1 for p in points.values() if p is not None and re.search(rf"\bpoint {p} checked\b", dec))
+    out, t = [], datetime.now().timestamp()
+    for role in roles:
+        state, lines = snap.get(role, ("stopped", []))
+        sid, cwd = sessions.get(role), cwds.get(role)
+        asked = last_asked(cwd, sid, when=True) if sid and cwd else None
+        handed = epoch(asked[2]) if asked else None
+        rec = load(g / "doing" / f"{role}.json", None)
+        fresh = (role != "coordinator" and isinstance(rec, dict) and all(type(rec.get(k)) is int for k in ("point", "step", "total"))
+                 and epoch(rec.get("at")) is not None and (handed is None or epoch(rec["at"]) > handed))
+        if fresh:
+            point, doing, step, total, at = rec["point"], str(rec.get("what") or ""), rec["step"], rec["total"], rec["at"]
+        else:
+            m = HANDED.match(asked[1]) if asked else None
+            point, doing, at = int(m[2]) if m else None, work_said(role, asked), utc(handed) if handed else None
+            step, total = (done, len(whats)) if role == "coordinator" and whats else (None, None)
+        rows = [[r, whats[r - 1]] for r, p in points.items() if point is not None and p == point]
+        out.append({"who": role, "kind": "session", "parent": None, "state": state, "doing": doing, "rows": rows,
+                    "step": step, "total": total, "at": at})
+        for running, what, secs in session_helpers(cwd, sid) if sid and cwd else screen_helpers(lines):
+            if running:
+                out.append({"who": "helper", "kind": "helper", "parent": role, "state": "working", "doing": what, "rows": rows,
+                            "step": None, "total": None, "at": None if secs is None else utc(round(t - secs))})  # start is whole seconds
+    return out
+
+
+REPLY_LIMIT = float(os.environ.get("CLAUDE_GROUP_REPLY_LIMIT", "120"))  # seconds a user's message may wait for its reply
+
+
+def unanswered(notes, sent, now, limit=REPLY_LIMIT):
+    """[{n, at, waited, late}] for each message the user typed (talk-sent.jsonl row i is message i) that no inbox row
+    answers with re: n. waited: whole seconds since it was sent, at now; late: it waited longer than limit seconds."""
+    replied = {n.get("re") for n in notes}
+    t = epoch(now)
+    out = []
+    for i, s in enumerate(sent, 1):
+        if i not in replied:
+            waited = max(0, int(t - (epoch(s.get("at")) or t)))
+            out.append({"n": i, "at": s.get("at"), "waited": waited, "late": waited > limit})
+    return out
 
 
 SMITH_CHATS = Path(os.environ.get("AGENT_SMITH_CHATS", "~/.config/agent-smith-mcp/chats.json")).expanduser()
