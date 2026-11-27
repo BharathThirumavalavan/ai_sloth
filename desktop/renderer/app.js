@@ -505,12 +505,12 @@ function paintState() {
 // Editors, Search and the commit graph are not settings: they come with Files, the Search part and Changes. Nor is the
 // Rules part (the global notepads and their rules), nor the Skills part (one section per skills folder, skills:<plugin>,
 // then Claude Code's own): they are every task's, so they always show.
-const SIDE_TABS = { steps: 'work', team: 'work', editors: 'code', files: 'code', search: 'search', changes: 'scm', graph: 'scm', pad: 'notes', secrets: 'notes',
+const SIDE_TABS = { steps: 'work', team: 'work', editors: 'code', files: 'code', search: 'search', changes: 'scm', graph: 'scm', pad: 'notes', secrets: 'notes', taskdocs: 'notes', tasknotes: 'notes',
   notepads: 'rules', rules: 'rules', skills: 'skills', builtin: 'skills' };
 const WITH = { editors: 'files', graph: 'changes' };  // shown, just before or after, wherever that group is
-const ALWAYS = { search: 0, notepads: 0, rules: 1, skills: 2, builtin: 3 };  // groups no setting lists, and their place in their part
+const ALWAYS = { search: 0, notepads: 0, rules: 1, skills: 2, builtin: 3, taskdocs: 1, tasknotes: 2 };  // groups no setting lists, and their place in their part
 const SIDE_NAMES = { work: 'Work', code: 'Code', search: 'Search', scm: 'Source Control', notes: 'Notes', rules: 'Rules', skills: 'Skills' };  // the side bar card's title
-const ALWAYS_SHOWN = ['search', 'rules', 'skills'];
+const ALWAYS_SHOWN = ['search', 'rules', 'skills', 'notes'];  // the Notes part always has the task's docs and notes
 function sideTab() {
   const order = S.st.side_bar || [], shown = Layout.ACTIVITIES.filter((t) => ALWAYS_SHOWN.includes(t) || order.some((n) => SIDE_TABS[n] === t));
   return [shown.includes(S.layout.activity) ? S.layout.activity : shown[0], shown];

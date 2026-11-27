@@ -51,11 +51,11 @@ module.exports = (step, T) => {
   });
 
   step('w22 note: and doc: go to what the Notes part registers', async () => {
-    await T.js(`window.__opened = []; REFS.open.note = (id) => window.__opened.push('note:' + id); REFS.open.doc = (id) => window.__opened.push('doc:' + id);
+    await T.js(`window.__opened = []; window.__kept = { ...REFS.open }; REFS.open.note = (id) => window.__opened.push('note:' + id); REFS.open.doc = (id) => window.__opened.push('doc:' + id);
       document.querySelector('.doc-tab[data-tab-kind="chat"]')?.click();`);
     await T.js(`[...document.querySelectorAll('#chat .ref.link')].filter((e) => !e.dataset.ref.startsWith('comment')).forEach((e) => e.click())`);
     assert.deepEqual(await T.js(`return window.__opened`), ['note:n4', 'doc:design-notes']);
-    await T.js(`delete REFS.open.note; delete REFS.open.doc`);
+    await T.js(`Object.assign(REFS.open, window.__kept)`);  // the Notes part's own openers back
   });
 
   step('w22 Ask in chat puts the selected lines into the message box', async () => {
