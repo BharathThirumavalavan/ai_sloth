@@ -19,6 +19,8 @@ Only the user resolves, closes, cancels, assigns, or accepts "resolved_by_ai"; a
   comments.py sonar <group> <changed-issues.json> [<repo folder in the task>]   sonar-review's findings as comments"""
 import fcntl
 import json
+import os
+import re
 import subprocess
 import sys
 from contextlib import contextmanager
@@ -45,24 +47,37 @@ def store(g):
 
 @contextmanager
 def locked(g):
-    with open(Path(g) / ".comments.lock", "w") as fh:
-        fcntl.flock(fh, fcntl.LOCK_EX)
+    fd = os.open(Path(g) / ".comments.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)  # never through a link
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
         yield
+    finally:
+        os.close(fd)
 
 
 def records(g):
     """Every comment, oldest first; a later line with the same id is its newest state."""
     by, order = {}, []
-    for r in cards.rows(store(g)):
-        if isinstance(r, dict) and isinstance(r.get("id"), str):
+    try:
+        lines = store(g).read_text(errors="replace").splitlines()
+    except OSError:
+        lines = []
+    for line in lines:
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue  # a cut-off line (a crash, a full disk) hides only itself
+        if isinstance(r, dict) and isinstance(r.get("id"), str) and isinstance(r.get("status"), str):
             order += [] if r["id"] in by else [r["id"]]
             by[r["id"]] = r
     return [by[i] for i in order]
 
 
 def write(g, r):
-    with open(store(g), "a") as fh:
-        fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+    fd = os.open(store(g), os.O_CREAT | os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "a") as fh:
+        cut = fh.tell() and not store(g).read_bytes().endswith(b"\n")
+        fh.write(("\n" if cut else "") + json.dumps(r, ensure_ascii=False) + "\n")
     return r
 
 
@@ -89,10 +104,14 @@ def lines_of(g, file, commit):
             return p.read_text(errors="replace").splitlines(), None
         except OSError:
             return None, f"There is no file {file} in the task's folder."
+    if not re.fullmatch(r"[0-9a-fA-F]{7,40}", str(commit)):
+        return None, "commit is a commit hash (7 to 40 hex digits), or left out for the files as they are now."
     top = subprocess.run(["git", "-C", str(p.parent), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
-    shown = subprocess.run(["git", "-C", top.stdout.strip() or str(w), "show", f"{commit}:{p.relative_to(Path(top.stdout.strip() or w).resolve())}"],
-                           capture_output=True, text=True)
-    if top.returncode or shown.returncode:
+    repo = Path(top.stdout.strip() or w).resolve()
+    sha = subprocess.run(["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", "--end-of-options", f"{commit}^{{commit}}"], capture_output=True, text=True)
+    shown = subprocess.run(["git", "-C", str(repo), "show", f"{sha.stdout.strip()}:{p.relative_to(repo)}"], capture_output=True, text=True) \
+        if not (top.returncode or sha.returncode) else None
+    if shown is None or shown.returncode:
         return None, f"{file} is not in commit {commit}."
     return shown.stdout.splitlines(), None
 
@@ -174,7 +193,7 @@ def assign(g, cid, role):
     if why:
         return None, why
     where = f"{r['file']}:{r['line']}" + (f"-{r['end_line']}" if r["end_line"] != r["line"] else "")
-    return r, f"[from the user] fix comment:{cid} ({where}) with the {role}: {r['body']} When it is fixed, mark it resolved_by_ai saying what changed."
+    return r, f"[from the user] fix review comment {cid} on {where}: {r['body']}"  # the window's own wording for Assign
 
 
 def from_lint(g, findings, repo):
@@ -199,30 +218,47 @@ def from_sonar(g, issues, folder=""):
     return out
 
 
+def options(rest, flags=()):
+    """--name value pairs (and bare flags) after a command's fixed arguments; ValueError names a stray word."""
+    out, i = {}, 0
+    while i < len(rest):
+        if rest[i] in flags:
+            out[rest[i]], i = True, i + 1
+        elif rest[i].startswith("--") and i + 1 < len(rest):
+            out[rest[i]], i = rest[i + 1], i + 2
+        else:
+            raise ValueError(f"\"{rest[i]}\" is not an option here")
+    return out
+
+
 def main(argv):
-    def opt(name, default=None, cast=str):
-        return cast(argv[argv.index(name) + 1]) if name in argv else default
     cmd, g = (argv[0], Path(argv[1])) if len(argv) >= 2 else ("", None)
-    if cmd == "list":
-        out = listing(g, opt("--file"), opt("--status"), True if "--blocking" in argv else None)
-    elif cmd == "add" and len(argv) >= 6:
-        out, why = add(g, argv[2], argv[3], int(argv[4]), argv[5], opt("--end", None, int), commit=opt("--commit"), kind=opt("--kind", "review"),
-                       rule=opt("--rule"), severity=opt("--severity", "minor"))
-    elif cmd == "reply" and len(argv) == 5:
-        out, why = reply(g, argv[2], argv[3], argv[4])
-    elif cmd == "status" and len(argv) in (5, 6):
-        out, why = set_status(g, argv[2], argv[3], argv[4], argv[5] if len(argv) == 6 else None)
-    elif cmd == "delete" and len(argv) == 4:
-        out, why = delete(g, argv[2], argv[3])
-    elif cmd == "assign" and len(argv) == 4:
-        rec, why = assign(g, argv[2], argv[3])
-        out = {"comment": rec, "send": why} if rec else None
-        why = None if rec else why
-    elif cmd == "sonar" and len(argv) in (3, 4):
-        out = from_sonar(g, json.loads(Path(argv[2]).read_text()), argv[3] if len(argv) == 4 else "")
-    else:
-        print(__doc__, file=sys.stderr)
-        return 2
+    try:
+        if cmd == "list":
+            o = options(argv[2:], ("--blocking",))
+            out = listing(g, o.get("--file"), o.get("--status"), True if o.get("--blocking") else None)
+        elif cmd == "add" and len(argv) >= 6:
+            o = options(argv[6:])
+            out, why = add(g, argv[2], argv[3], int(argv[4]), argv[5], int(o["--end"]) if "--end" in o else None, commit=o.get("--commit"),
+                           kind=o.get("--kind", "review"), rule=o.get("--rule"), severity=o.get("--severity", "minor"))
+        elif cmd == "reply" and len(argv) == 5:
+            out, why = reply(g, argv[2], argv[3], argv[4])
+        elif cmd == "status" and len(argv) in (5, 6):
+            out, why = set_status(g, argv[2], argv[3], argv[4], argv[5] if len(argv) == 6 else None)
+        elif cmd == "delete" and len(argv) == 4:
+            out, why = delete(g, argv[2], argv[3])
+        elif cmd == "assign" and len(argv) == 4:
+            rec, why = assign(g, argv[2], argv[3])
+            out = {"comment": rec, "send": why} if rec else None
+            why = None if rec else why
+        elif cmd == "sonar" and len(argv) in (3, 4):
+            out = from_sonar(g, json.loads(Path(argv[2]).read_text()), argv[3] if len(argv) == 4 else "")
+        else:
+            print(__doc__, file=sys.stderr)
+            return 2
+    except ValueError as e:
+        print(json.dumps({"problems": [f"{e}; line numbers are whole numbers."]}))
+        return 1
     if cmd not in ("list", "sonar") and out is None:
         print(json.dumps({"problems": [why]}))
         return 1

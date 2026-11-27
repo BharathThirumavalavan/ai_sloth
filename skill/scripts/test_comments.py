@@ -61,7 +61,7 @@ ok("K10 the user accepts it: resolved, and nothing blocks", C.records(G)[0]["sta
    and C.set_status(G, "k1", "agent:builder", "resolved_by_ai", "again")[0] is None)
 rec, line = C.assign(G, "k2", "builder")
 ok("K11 assigning names the comment and its lines in the message for the coordinator", rec["assignee"] == "builder"
-   and line.startswith("[from the user] fix comment:k2 (app/src/a.ts:4) with the builder: a note on the new line"))
+   and line == "[from the user] fix review comment k2 on app/src/a.ts:4: a note on the new line")
 ok("K12 the latest line per id wins; the store keeps every change", len(C.records(G)) == 3 and len((G / "comments.jsonl").read_text().splitlines()) > 3)
 ok("K13 list filters by file, status and blocking", [x["id"] for x in C.listing(G, status="resolved")] == ["k1"]
    and [x["id"] for x in C.listing(G, blocking=False)] == ["k2", "k3"] and len(C.listing(G, file="app/src/a.ts")) == 3)
@@ -91,6 +91,28 @@ ok("K19 a deleted comment leaves the list but its history stays in the store", r
 C.set_status(G, "k4", "user", "cancelled")
 ok("K20 the user may cancel a review comment; cancelled is an end state that no longer blocks", C.records(G)[3]["status"] == "cancelled"
    and "k4" not in [x["id"] for x in C.open_blocking(G)] and C.set_status(G, "k4", "agent:builder", "resolved_by_ai", "x")[0] is None)
+
+ok("K21 a commit that is not a hash is refused before git sees it", "commit hash" in C.add(G, "x", "app/src/a.ts", 1, "x", commit=f"--output={T}/pwn")[1]
+   and not list(T.glob("pwn*")))
+with open(G / "comments.jsonl", "a") as fh:
+    fh.write('{"id": "k99", "cut off')
+r, _ = C.add(G, "lint", "app/src/a.ts", 1, "after a cut-off line")
+ok("K22 a cut-off line hides only itself: every comment is still there, and the next one is whole on its own line",
+   "k1" in [x["id"] for x in C.records(G)] and r["id"] == "k8" and C.records(G)[-1]["body"] == "after a cut-off line")
+(G / ".comments.lock").unlink()
+(G / ".comments.lock").symlink_to(REPO / "src" / "a.ts")
+before = (REPO / "src" / "a.ts").read_text()
+try:
+    C.add(G, "lint", "app/src/a.ts", 1, "x")
+    followed = True
+except OSError:
+    followed = False
+ok("K23 the lock never follows a link: the linked file is left as it was", not followed and (REPO / "src" / "a.ts").read_text() == before)
+(G / ".comments.lock").unlink()
+ok("K24 a body that reads like an option is the body, and a stray option word is refused in words, not a crash",
+   C.add(G, "lint", "app/src/a.ts", 1, "--severity")[0]["body"] == "--severity"
+   and subprocess.run([sys.executable, str(HERE / "comments.py"), "add", str(G), "x", "app/src/a.ts", "1", "b", "--kind"], capture_output=True, text=True).returncode == 1
+   and "not an option" in subprocess.run([sys.executable, str(HERE / "comments.py"), "list", str(G), "stray"], capture_output=True, text=True).stdout)
 
 print(f"test_comments: {passed} passed, {len(failed)} failed")
 sys.exit(1 if failed else 0)
