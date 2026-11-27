@@ -1,0 +1,150 @@
+// Headers, cards, the floating card, menu, dialog, divider, the MaterialShapes avatar and badge, and
+// the elevation sample. Elevation follows M3: tone first (bg-level-N or a surface-container role), a shadow only on
+// floating things (shadow-level-N), one level up on hover, level changes on the effects curve.
+(function (root) {
+  const { h, icon, animate } = root.M3;
+  const svgEl = (tag, attrs) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
+
+  // MaterialShapes in a 0..1 box. Arch is exact (MaterialShapes.arch: two corners fully rounded, two at 0.2, turned
+  // -135 degrees). Cookie9Sided and Sunny are RoundedPolygon.star(9, 0.8, rounding 0.5) and star(8, 0.8, 0.15) drawn
+  // with one quadratic per corner (shortcut: close to graphics-shapes' circular corners, not identical; port its
+  // rounding if a shape ever needs to morph).
+  const SHAPES = {
+    arch: 'M0 0.5A0.5 0.5 0 0 1 1 0.5V0.8586A0.1414 0.1414 0 0 1 0.8586 1H0.1414A0.1414 0.1414 0 0 1 0 0.8586Z',
+    cookie9: 'M0.4259 0.0336Q0.5000 -0.0336 0.5741 0.0336L0.5741 0.0336Q0.6481 0.1008 0.7480 0.0969L0.7480 0.0969Q0.8479 0.0930 0.8615 0.1921L0.8615 0.1921Q0.8750 0.2912 0.9541 0.3525L0.9541 0.3525Q1.0331 0.4137 0.9798 0.4983L0.9798 0.4983Q0.9265 0.5829 0.9476 0.6806L0.9476 0.6806Q0.9688 0.7784 0.8736 0.8089L0.8736 0.8089Q0.7784 0.8394 0.7317 0.9279L0.7317 0.9279Q0.6851 1.0164 0.5926 0.9786L0.5926 0.9786Q0.5000 0.9408 0.4074 0.9786L0.4074 0.9786Q0.3149 1.0164 0.2683 0.9279L0.2683 0.9279Q0.2216 0.8394 0.1264 0.8089L0.1264 0.8089Q0.0312 0.7784 0.0524 0.6806L0.0524 0.6806Q0.0735 0.5829 0.0202 0.4983L0.0202 0.4983Q-0.0331 0.4137 0.0459 0.3525L0.0459 0.3525Q0.1250 0.2912 0.1385 0.1921L0.1385 0.1921Q0.1521 0.0930 0.2520 0.0969L0.2520 0.0969Q0.3519 0.1008 0.4259 0.0336L0.4259 0.0336Z',
+    sunny: 'M0.9784 0.4492Q1.0216 0.5000 0.9784 0.5508L0.9020 0.6404Q0.8855 0.6597 0.8835 0.6849L0.8741 0.8024Q0.8688 0.8688 0.8024 0.8741L0.6849 0.8835Q0.6597 0.8855 0.6404 0.9020L0.5508 0.9784Q0.5000 1.0216 0.4492 0.9784L0.3596 0.9020Q0.3403 0.8855 0.3151 0.8835L0.1976 0.8741Q0.1312 0.8688 0.1259 0.8024L0.1165 0.6849Q0.1145 0.6597 0.0980 0.6404L0.0216 0.5508Q-0.0216 0.5000 0.0216 0.4492L0.0980 0.3596Q0.1145 0.3403 0.1165 0.3151L0.1259 0.1976Q0.1312 0.1312 0.1976 0.1259L0.3151 0.1165Q0.3403 0.1145 0.3596 0.0980L0.4492 0.0216Q0.5000 -0.0216 0.5508 0.0216L0.6404 0.0980Q0.6597 0.1145 0.6849 0.1165L0.8024 0.1259Q0.8688 0.1312 0.8741 0.1976L0.8835 0.3151Q0.8855 0.3403 0.9020 0.3596L0.9784 0.4492Z',
+  };
+
+  // shape(name, cls): an svg of a MaterialShape filling its box, coloured by its text colour (fill-current)
+  function shape(name, cls = '') {
+    const s = svgEl('svg', { viewBox: '0 0 1 1', class: `pointer-events-none absolute inset-0 size-full fill-current ${cls}`, 'aria-hidden': 'true' });
+    s.append(svgEl('path', { d: SHAPES[name] }));
+    return s;
+  }
+
+  // header({ title, size: 'small'|'medium'|'large'|'headline', actions: [elements] }): a header in the emphasized type
+  // styles, sentence case; actions sit at its end.
+  const HEADER = { small: 'text-title-small-emphasized', medium: 'text-title-medium-emphasized', large: 'text-title-large-emphasized', headline: 'text-headline-small-emphasized' };
+  function header({ title, size = 'small', actions = [], level = 2 } = {}) {
+    return h('div', { class: `flex min-h-9 items-center gap-1 font-sans ${size === 'headline' || size === 'large' ? 'px-4' : 'px-3'}` },
+      h(`h${level}`, { class: `m-0 min-w-0 flex-1 truncate text-on-surface ${HEADER[size]}`, text: title }), ...actions);
+  }
+
+  // card({ variant: 'elevated'|'filled'|'outlined', title, body, actions, onClick }): M3 cards (12px corners). Elevated
+  // rests at level 1, filled and outlined at 0; with onClick the card is interactive and rises one level on hover.
+  const CARD = {
+    elevated: 'bg-surface-container-low shadow-level-1',
+    filled: 'bg-surface-container-highest',
+    outlined: 'border border-outline-variant bg-surface',
+  };
+  const CARD_HOVER = { elevated: 'hover:shadow-level-2', filled: 'hover:shadow-level-1', outlined: 'hover:shadow-level-1' };
+  function card({ variant = 'filled', title, body, actions = [], children = [], onClick } = {}) {
+    const el = h('div', { 'data-variant': variant, onclick: onClick, role: onClick ? 'button' : null, tabindex: onClick ? '0' : null,
+      class: `box-border flex flex-col gap-1 rounded-medium p-4 font-sans transition-shadow duration-200 ease-effects-default data-dragged:shadow-level-4 ${CARD[variant]} ${onClick ? `state-layer cursor-pointer text-on-surface ${CARD_HOVER[variant]}` : ''}` },
+    title && h('div', { class: 'text-title-medium-emphasized text-on-surface', text: title }),
+    body && h('div', { class: 'text-body-medium text-on-surface-variant', text: body }),
+    ...children,
+    actions.length > 0 && h('div', { class: 'mt-3 flex justify-end gap-2' }, ...actions));
+    if (onClick) el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(e); } });
+    return el;
+  }
+
+  // floatingCard({ icon, title, body, actions }): the one floating panel (DESIGN.md 2.6): 28px corners,
+  // surface-container-highest, level 3, a Sunny badge in primary-container. M3.enter(el) brings it in.
+  function floatingCard({ icon: name = 'auto_awesome', title, body, actions = [] } = {}) {
+    return h('div', { role: 'dialog', 'aria-label': title, class: 'box-border flex w-75 flex-col gap-2 rounded-extra-large bg-surface-container-highest p-4 font-sans shadow-level-3' },
+      h('div', { class: 'flex items-center gap-3' },
+        h('span', { class: 'relative flex size-7 shrink-0 items-center justify-center text-primary-container' }, shape('sunny'), icon(name, { size: 16, cls: 'relative text-on-primary-container' })),
+        h('span', { class: 'text-title-medium-emphasized text-paper', text: title })),
+      body && h('div', { class: 'line-clamp-2 text-body-medium text-on-surface-variant', text: body }),
+      actions.length > 0 && h('div', { class: 'mt-1 flex gap-2' }, ...actions));
+  }
+
+  // menu({ items: [{ label, icon, shortcut, selected, disabled, onClick } | 'divider'], onClose }): the M3 Expressive
+  // menu: 16px corners, 4px padding, 12px item corners, level 2. open(anchor) springs it open under the anchor (and
+  // closes on a pick, Escape or a click outside); the element alone is the static menu.
+  function menu({ items = [], label, onClose } = {}) {
+    const el = h('div', { role: 'menu', 'aria-label': label, tabindex: '-1',
+      class: 'box-border flex min-w-44 flex-col rounded-large bg-surface-container-highest p-1 font-sans shadow-level-2 outline-none' });
+    const rows = [];
+    for (const it of items) {
+      if (it === 'divider') { el.append(h('div', { role: 'separator', class: 'mx-2 my-1 h-px shrink-0 bg-outline-variant' })); continue; }
+      const row = h('button', { type: 'button', role: 'menuitem', disabled: it.disabled, 'aria-checked': it.selected ? 'true' : null,
+        class: `state-layer m-0 flex h-7 shrink-0 cursor-pointer items-center gap-3 rounded-medium border-0 px-3 text-left font-sans text-label-large disabled:cursor-default disabled:text-on-surface/38 ${it.selected ? 'bg-secondary-container text-label-large-emphasized text-on-secondary-container' : 'bg-transparent text-on-surface'}` },
+      it.icon && icon(it.icon, { size: 18, cls: it.selected ? '' : 'text-on-surface-variant' }), h('span', { class: 'flex-1', text: it.label }),
+      it.shortcut && h('span', { class: 'text-label-medium text-on-surface-variant', text: it.shortcut }));
+      row.addEventListener('click', () => { it.onClick?.(); el.close?.(); });
+      rows.push(row);
+      el.append(row);
+    }
+    el.addEventListener('keydown', (e) => {
+      const live = rows.filter((r) => !r.disabled), i = live.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); live[(i + (e.key === 'ArrowDown' ? 1 : -1) + live.length) % live.length]?.focus(); }
+      else if (e.key === 'Escape') { e.preventDefault(); el.close?.(); }
+    });
+    el.open = (anchor) => {
+      const r = anchor.getBoundingClientRect();
+      el.classList.add('fixed', 'z-50');
+      Object.assign(el.style, { left: `${r.left}px`, top: `${r.bottom + 4}px`, transformOrigin: 'top left' });
+      document.body.append(el);
+      const outside = (e) => { if (!el.contains(e.target) && e.target !== anchor) el.close(); };
+      setTimeout(() => document.addEventListener('pointerdown', outside), 0);
+      el.close = () => {
+        document.removeEventListener('pointerdown', outside);
+        Promise.resolve(animate(el, { opacity: 0 }, 'effects-fast')).then(() => { el.remove(); el.style.opacity = ''; });
+        anchor.focus?.();
+        onClose?.();
+      };
+      animate(el, { transform: ['scaleY(0.6)', 'scaleY(1)'], opacity: [0, 1] }, 'spatial-fast', { opacity: 'effects-fast' });
+      rows.find((x) => !x.disabled)?.focus();
+    };
+    return el;
+  }
+
+  // dialog({ icon, headline, body, actions, onClose }): the M3 basic dialog: surface-container-high, 28px corners,
+  // level 3, 24px padding, headline small, over a 32% scrim. open() springs it in (scale and fade); close() fades it out.
+  // A native <dialog> shown modally, so focus stays inside and Escape closes it.
+  function dialog({ icon: name, headline, body, actions = [], onClose } = {}) {
+    const panel = h('div', { class: 'relative box-border flex w-full min-w-70 max-w-md flex-col gap-4 rounded-extra-large bg-surface-container-high p-6 font-sans shadow-level-3' },
+      name && icon(name, { size: 24, cls: 'self-center text-secondary' }),
+      headline && h('h2', { class: `m-0 text-headline-small text-on-surface ${name ? 'text-center' : ''}`, text: headline }),
+      body && h('div', { class: 'text-body-medium text-on-surface-variant', text: body }),
+      actions.length > 0 && h('div', { class: 'mt-2 flex justify-end gap-2' }, ...actions));
+    const scrim = h('div', { class: 'absolute inset-0 bg-scrim/32' });
+    const el = h('dialog', { class: 'm-0 box-border h-full max-h-none w-full max-w-none border-0 bg-transparent p-0 backdrop:bg-transparent' },
+      h('div', { class: 'relative flex size-full items-center justify-center p-6' }, scrim, panel));
+    el.panel = panel;
+    el.open = () => {
+      if (!el.isConnected) document.body.append(el);
+      el.showModal();
+      animate(scrim, { opacity: [0, 1] }, 'effects-default');
+      animate(panel, { transform: ['translateY(-12px) scale(0.85)', 'translateY(0) scale(1)'], opacity: [0, 1] }, 'spatial-default', { opacity: 'effects-default' });
+    };
+    el.close = () => {
+      animate(scrim, { opacity: 0 }, 'effects-fast');
+      Promise.resolve(animate(panel, { transform: 'scale(0.95)', opacity: 0 }, 'effects-fast')).then(() => { HTMLDialogElement.prototype.close.call(el); onClose?.(); });
+    };
+    el.addEventListener('cancel', (e) => { e.preventDefault(); el.close(); });
+    scrim.addEventListener('click', () => el.close());
+    return el;
+  }
+
+  // divider({ vertical, inset }): M3's 1px outline-variant line; inset leaves 16px at the start.
+  const divider = ({ vertical = false, inset = false } = {}) => h('div', { role: 'separator', 'aria-orientation': vertical ? 'vertical' : null,
+    class: vertical ? 'w-px shrink-0 self-stretch bg-outline-variant' : `h-px shrink-0 bg-outline-variant ${inset ? 'ml-4' : ''}` });
+
+  // avatar({ initials, shape: 'cookie9'|'sunny'|'arch', size: 32|40 }): initials on a MaterialShape in tertiary
+  // (DESIGN.md: the lime cookie, the one playful element).
+  function avatar({ initials = '', shape: name = 'cookie9', size = 32, label } = {}) {
+    return h('span', { role: 'img', 'aria-label': label || initials, class: `relative inline-flex shrink-0 items-center justify-center font-sans text-tertiary ${size >= 40 ? 'size-10 text-label-large-emphasized' : 'size-8 text-label-medium-emphasized'}` },
+      shape(name), h('span', { class: 'relative text-on-tertiary', text: initials }));
+  }
+
+  // elevation({ level: 0..5 }): a sample surface at one M3 level, its tone (bg-level-N) and its shadow (shadow-level-N).
+  const LEVEL = ['bg-level-0', 'bg-level-1 shadow-level-1', 'bg-level-2 shadow-level-2', 'bg-level-3 shadow-level-3', 'bg-level-4 shadow-level-4', 'bg-level-5 shadow-level-5'];
+  const DP = [0, 1, 3, 6, 8, 12];
+  const elevation = ({ level = 0 } = {}) => h('div', { class: `box-border flex size-24 flex-col items-center justify-center gap-0.5 rounded-medium font-sans ${LEVEL[level]}` },
+    h('span', { class: 'text-title-small-emphasized text-on-surface', text: `Level ${level}` }), h('span', { class: 'text-label-small text-on-surface-variant', text: `${DP[level]} dp` }));
+
+  Object.assign(root.M3, { SHAPES, shape, header, card, floatingCard, menu, dialog, divider, avatar, elevation });
+})(window);
