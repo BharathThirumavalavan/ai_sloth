@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "id": "L1",
+      "words": "I don't want variables to be in camelCase",
+      "approved": "sample",
+      "enforce": {
+        "javascript": {
+          "linter": "eslint",
+          "plugin": "@typescript-eslint/eslint-plugin",
+          "rule": "@typescript-eslint/naming-convention",
+          "options": [{"selector": "variable", "format": ["snake_case", "UPPER_CASE"]}]
+        },
+        "python": {"linter": "ruff", "rule": ["N806", "N815", "N816"]}
+      }
+    },
+    {
+      "id": "L2",
+      "words": "Don't use useEffect without dependencies",
+      "approved": "sample",
+      "enforce": {
+        "javascript": {"linter": "eslint", "plugin": "eslint-plugin-react-hooks", "rule": "react-hooks/exhaustive-deps"}
+      }
+    }
+  ]
+}

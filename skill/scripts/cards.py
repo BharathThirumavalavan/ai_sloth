@@ -63,9 +63,11 @@ EXACT = {
     "deviation": (("check", "items"), ("approach",)),
     # one exact text that breaks a rule of the user's notepads (rules.py), let through because the user says it is a false alarm
     "waiver": (("rule", "repo", "path", "text", "why"), ()),
+    # a lint rule the user said in chat, drafted for Lint rules.json (rules.py): the user's words, and per language the linter's rule
+    "lint-rule": (("words", "enforce"), ()),
 }
 APPROACH_LISTS = {"commands": ("cmd", "where", "effect", "count"), "systems": ("name", "shared_with", "access"), "constants": ("name", "old", "new")}
-NEVER_ALWAYS = ("approach", "deviation", "waiver")  # the user's own click every time: "Approve always" never answers these
+NEVER_ALWAYS = ("approach", "deviation", "waiver", "lint-rule")  # the user's own click every time: "Approve always" never answers these
 TOP = ("type", "kind", "title", "why", "scope", "what_will_happen", "what_else_changes", "after_approve_you_will_be_asked", "exact")
 CAPS = {"title": 12, "why": 25}  # words
 LISTS = {"what_will_happen": (1, 4), "what_else_changes": (0, 3), "after_approve_you_will_be_asked": (0, 3)}
@@ -149,6 +151,11 @@ def problems(spec):
     if kind == "waiver" and not (all(isinstance(exact.get(k), str) for k in EXACT["waiver"][0])
                                  and not Path(str(exact.get("path"))).is_absolute() and ".." not in Path(str(exact.get("path"))).parts):
         p.append('"exact" for a waiver is text: "rule" (its id), "repo", "path" (inside the repo, as api/a.py), "text" (the lines word for word), "why".')
+    if kind == "lint-rule":
+        import rules
+        bad = rules.lint_problem(exact)
+        if bad:
+            p.append(f'"exact" for a lint rule: {bad}. Example: {{"words": "<the user\'s own words>", "enforce": {{"python": {{"linter": "ruff", "rule": "N806"}}}}}}.')
     return p + (approach_problems(exact) if kind == "approach" else [])
 
 
@@ -251,7 +258,7 @@ def facts(spec, g):
         return bad + (approach_facts(e, g) if kind == "approach" else [])
     if kind == "waiver":
         import rules
-        known = [r["id"] for r in rules.load()[0] if r["target"] == "code"]
+        known = [r["id"] for r in rules.load()[0] if r["target"] == "code"] + [r["id"] for r in rules.lint_rules()[0]]
         return ([] if repo_path(g, e["repo"]) in folders(g) else [f"{e['repo']} is not this task's folder or a repository in it."]) \
             + ([] if e["rule"] in known else [f"There is no code rule {e['rule']} in the user's notepads; the rules are {', '.join(known) or 'none'}."])
     if kind in ("commit", "push", "pull-request", "pull-request-edit"):
@@ -513,6 +520,10 @@ def do(g, cid):
         deviation.save(extra, load(extra, []) + [{"kind": "rule", "rule": e["rule"], "repo": repo_path(g, e["repo"]), "path": e["path"],
                                                   "text": e["text"], "why": e["why"], "card": cid}])
         done = f"the user waived rule {e['rule']} for exactly these lines of {e['path']}: the same text passes the guard and the checks from now on"
+    elif kind == "lint-rule":
+        import rules
+        rid = rules.add_lint_rule(e, f"card {cid} version {card['version']}, {now()}")
+        done = f"lint rule {rid} \"{e['words']}\" is saved in {rules.LINT_FILE}: every task's edits are checked against it from now on"
     else:  # the post itself is the session's own tool call; the hook lets exactly this text through, once
         return True, f"Card {cid} is approved. Post it now with the {'Linear comment' if kind == 'linear-comment' else 'Slack message'} tool, with exactly the card's text; the guard lets that through once."
     mark_used(g, card)

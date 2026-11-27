@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Lint rules",
+  "description": "The user's lint rules, each in their own words, enforced by the linter the user installed for each language. rules.py lint_problem checks the same.",
+  "type": "object",
+  "required": ["version", "rules"],
+  "properties": {
+    "version": {"const": 1},
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "words", "enforce"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^L[0-9]+$"},
+          "words": {"type": "string", "minLength": 1, "description": "The user's own words for the rule"},
+          "approved": {"type": "string", "description": "The lint-rule card that approved it, and when"},
+          "enforce": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": false,
+            "properties": {
+              "javascript": {"$ref": "#/$defs/eslint"},
+              "python": {"$ref": "#/$defs/ruff"}
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "eslint": {
+      "type": "object",
+      "required": ["linter", "rule"],
+      "properties": {
+        "linter": {"const": "eslint"},
+        "plugin": {"type": "string", "description": "The npm package the rule comes from, installed in the repository"},
+        "rule": {"type": "string", "minLength": 1},
+        "options": {"type": "array", "description": "The rule's options, as ESLint takes them after the severity"}
+      }
+    },
+    "ruff": {
+      "type": "object",
+      "required": ["linter", "rule"],
+      "properties": {
+        "linter": {"const": "ruff"},
+        "rule": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}]}
+      }
+    }
+  }
+}
