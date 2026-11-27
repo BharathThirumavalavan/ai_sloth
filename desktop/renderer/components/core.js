@@ -21,6 +21,7 @@
   }
 
   const ICON_SIZE = { 12: 'text-xs', 14: 'text-sm', 16: 'text-base', 18: 'text-lg', 20: 'text-xl', 24: 'text-2xl' };
+  // icon(name, { size: 12|14|16|18|20|24, filled, cls })
   // A Material Symbols Rounded glyph by its name ('check', 'send'); filled is the selected form.
   const icon = (name, { size = 20, filled = false, cls = '' } = {}) =>
     h('span', { class: `icon leading-none ${ICON_SIZE[size]} ${filled ? 'icon-filled' : ''} ${cls}`, 'aria-hidden': 'true', text: name });
@@ -72,6 +73,7 @@
   // A new element arriving (a chat line, a card): rises 8px and fades in.
   const enter = (el) => animate(el, { transform: ['translateY(8px)', 'translateY(0)'], opacity: [0, 1] }, 'spatial-default', { opacity: 'effects-default' });
 
+  // tooltip(target, text) adds it to an element; tooltipEl(text) is the bubble alone
   // M3's plain tooltip (inverse surface, 4px corners, body small) on hover or keyboard focus of `target`.
   function tooltipEl(text) {
     return h('div', { role: 'tooltip', class: 'pointer-events-none min-h-6 max-w-80 rounded-extra-small bg-inverse-surface px-2 py-1 font-sans text-body-small text-inverse-on-surface' }, text);

@@ -58,8 +58,11 @@
     row(cell('fab', M3.fab({ icon: 'edit', label: 'New task' })), cell('medium', M3.fab({ icon: 'edit', label: 'New task', size: 'medium' })),
       cell('large', M3.fab({ icon: 'edit', label: 'New task', size: 'large' })), cell('tertiary', M3.fab({ icon: 'auto_awesome', label: 'Suggest', color: 'tertiary-container' })),
       cell('secondary', M3.fab({ icon: 'add', label: 'Add', color: 'secondary-container' }))),
-    states((d) => M3.fab({ icon: 'edit', label: 'New task', disabled: d }), null),
-    row(cell('extended', M3.extendedFab({ icon: 'edit', label: 'New task' })), cell('extended tertiary', M3.extendedFab({ icon: 'auto_awesome', label: 'Suggest', color: 'tertiary-container' }))));
+    states((d) => M3.fab({ icon: 'edit', label: 'New task', disabled: d }), null));
+  section('extended-fab', 'Extended FAB',
+    row(cell('primary container', M3.extendedFab({ icon: 'edit', label: 'New task' })), cell('tertiary container', M3.extendedFab({ icon: 'auto_awesome', label: 'Suggest', color: 'tertiary-container' })),
+      cell('secondary container', M3.extendedFab({ icon: 'add', label: 'Add a step', color: 'secondary-container' }))),
+    states((d) => M3.extendedFab({ icon: 'edit', label: 'New task', disabled: d }), null));
   const menuItems = [{ icon: 'chat', label: 'New chat' }, { icon: 'description', label: 'New note' }, { icon: 'terminal', label: 'New terminal' }];
   section('fab-menu', 'FAB menu',
     row(cell('closed', h('div', { class: 'flex h-48 items-end' }, M3.fabMenu({ items: menuItems }))),

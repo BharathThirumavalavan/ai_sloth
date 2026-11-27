@@ -16,15 +16,17 @@
   const FILLED_DISABLED = 'disabled:bg-on-surface/12 disabled:shadow-none';
   const BASE = 'state-layer m-0 inline-flex shrink-0 cursor-pointer select-none items-center justify-center rounded-full font-sans transition duration-200 ease-effects-default disabled:cursor-default disabled:text-on-surface/38';
 
-  // A common button: filled, tonal, elevated, outlined or text. `icon` is a leading Material Symbol.
-  function button({ label, variant = 'filled', icon: name, disabled, onClick, type = 'button' } = {}) {
+  // button({ label, variant: 'filled'|'tonal'|'elevated'|'outlined'|'text', icon, size: 28|32, disabled, onClick, type })
+  // A common button; `icon` is a leading Material Symbol.
+  function button({ label, variant = 'filled', icon: name, size = 28, disabled, onClick, type = 'button' } = {}) {
     const el = h('button', { type, disabled, onclick: onClick, 'data-variant': variant,
-      class: `${BASE} ${BUTTON[variant]} ${variant === 'outlined' || variant === 'text' ? '' : FILLED_DISABLED} h-7 gap-2 px-3 text-label-large ${name ? 'pl-2.5' : ''}` },
+      class: `${BASE} ${BUTTON[variant]} ${variant === 'outlined' || variant === 'text' ? '' : FILLED_DISABLED} gap-2 text-label-large ${size >= 32 ? 'h-8 px-4' : 'h-7 px-3'} ${name ? (size >= 32 ? 'pl-3' : 'pl-2.5') : ''}` },
     name && icon(name, { size: 18 }), label);
     return pressMorph(el);
   }
 
-  // An icon button: standard, filled, tonal or outlined; with `toggle` it keeps a selected state, shown by its colours,
+  // iconButton({ icon, label, variant: 'standard'|'filled'|'tonal'|'outlined', toggle, selected, size: 28|32, disabled, onClick })
+  // An icon button; with `toggle` it keeps a selected state, shown by its colours,
   // a filled glyph and the square-ish selected shape (SelectedContainerShapeRound = CornerMedium).
   const ICON_BUTTON = {
     standard: { off: 'border-0 bg-transparent text-on-surface-variant', on: 'border-0 bg-transparent text-primary' },
@@ -73,6 +75,7 @@
   // the pressed corner: one step down the scale
   const FAB_PRESSED = { fab: 8, medium: 12, large: 16 };
 
+  // fab({ icon, label, size: 'fab'|'medium'|'large', color: 'primary-container'|'secondary-container'|'tertiary-container'|'primary', disabled, onClick })
   function fab({ icon: name, label, size = 'fab', color = 'primary-container', disabled, onClick } = {}) {
     const el = h('button', { type: 'button', disabled, onclick: onClick, 'aria-label': label, 'data-size': size,
       class: `${FAB_BASE} ${FAB_SIZE[size]} ${FAB_COLOR[color]}` }, icon(name, { size: FAB_ICON[size] }));
@@ -80,7 +83,7 @@
     return pressMorph(el, FAB_PRESSED[size]);
   }
 
-  // The extended FAB: icon and label, 40px tall (ExtendedFabSmall 56), 12px corners, label large emphasized.
+  // extendedFab({ icon, label, color, disabled, onClick }): icon and label, 40px tall (ExtendedFabSmall 56), 12px corners, label large emphasized.
   function extendedFab({ icon: name, label, color = 'primary-container', disabled, onClick } = {}) {
     const el = h('button', { type: 'button', disabled, onclick: onClick,
       class: `${FAB_BASE} ${FAB_COLOR[color]} h-10 gap-2 rounded-medium pl-3 pr-4 text-label-large-emphasized` },
@@ -88,7 +91,7 @@
     return pressMorph(el, 8);
   }
 
-  // The FAB menu (M3 Expressive): the FAB turns into a round close button in primary and its items, pills in
+  // fabMenu({ icon, label, items: [{ icon, label, onClick }], open }); el.setOpen(bool). The FAB menu (M3 Expressive): the FAB turns into a round close button in primary and its items, pills in
   // primary-container, spring up from it one after another. FabMenuBaselineTokens: close button 56 (here 40),
   // items 56 tall (here 40) with 24 leading and trailing space (here 16), 4px between, title medium labels.
   function fabMenu({ icon: name = 'add', label = 'Open menu', items = [], open = false } = {}) {
