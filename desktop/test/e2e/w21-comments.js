@@ -91,4 +91,17 @@ module.exports = (step, T) => {
     assert.equal(await T.js(`return [...document.querySelectorAll('.monaco-diff-editor .cm-card')].map((c) => c.dataset.comment).sort().join()`), 'k20,k21', 'one on each side');
     await T.shot('w21-comments-diff');
   });
+
+  step('w21 the Rules page shows a Lint section of rules and warnings only, never errors', async () => {
+    // the engine's answer for Lint rules.json (rules.py show "lint"), put where the page reads it, as the stand-in for the engine
+    await T.js(`openRules(); await new Promise((r) => setTimeout(r, 400));
+      GP.rules = { ...GP.rules, lint: { file: 'Lint rules.json', problems: ['lint rules were not checked for app/a.js: eslint is not installed'],
+        rules: [{ id: 'L1', words: 'No var, use const', enforce: { javascript: { linter: 'eslint', rule: 'no-var' }, python: { linter: 'ruff', rule: ['E701', 'E702'] } } }] } };
+      paintRulesTab(document.querySelector('.view-rules') || document.querySelector('.rules-page').parentElement);`);
+    assert.equal(await T.text('.lint-rules .section-label'), 'Lint');
+    assert.equal(await T.text('.lint-warnings li'), 'lint rules were not checked for app/a.js: eslint is not installed', 'a missing linter only warns');
+    assert.equal(await T.text('.lint-rules tr[data-lint="L1"]'), 'L1No var, use constjavascript: eslint no-var; python: ruff E701, E702');
+    assert.equal(await T.js(`return document.querySelectorAll('.lint-rules .error, .lint-rules [data-comment]').length`), 0, 'no errors in the Lint section');
+    await T.shot('w21-rules-lint');
+  });
 };
