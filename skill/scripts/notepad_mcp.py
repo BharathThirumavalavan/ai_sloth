@@ -42,6 +42,16 @@ TOOLS = [
     {"name": "mark_note_done",
      "description": "Mark a note done when what it says is handled.",
      "inputSchema": {"type": "object", "required": ["id"], "properties": {"id": {**TEXT, "description": "As n4"}}}},
+    {"name": "add_doc",
+     "description": "Write a markdown document that belongs to the task (a design, a decision record, a how-to); the user reads it in the "
+                    "ai_sloth window, which draws Mermaid blocks. Point to it in chat as doc:<slug>.",
+     "inputSchema": {"type": "object", "required": ["title", "text"], "properties": {
+         "title": TEXT, "text": {**TEXT, "description": "The document, as markdown"},
+         "summary": {**TEXT, "description": "One line on what it is for"}}}},
+    {"name": "update_doc",
+     "description": "Replace a task document's text (its slug comes from add_doc). The change is recorded with who made it.",
+     "inputSchema": {"type": "object", "required": ["slug", "text"], "properties": {
+         "slug": TEXT, "text": {**TEXT, "description": "The whole new text, as markdown"}, "summary": TEXT}}},
     # review comments (comments.py): findings on the task's code lines, which the user resolves, closes or assigns in the window
     {"name": "add_comment",
      "description": "Put a review comment on lines of the task's code, where the user sees it on the diff in the ai_sloth window. "
@@ -102,6 +112,10 @@ def call(group, issue, role, name, a):
         return pad(group, issue, role, "note", str(a.get("text", "")), *pin)
     if name == "mark_note_done":
         return pad(group, issue, role, "done", str(a.get("id", "")))
+    if name == "add_doc":
+        return pad(group, issue, "add", f"agent:{role}", str(a.get("title", "")), str(a.get("text", "")), str(a.get("summary", "")), verb="doc")
+    if name == "update_doc":
+        return pad(group, issue, "update", f"agent:{role}", str(a.get("slug", "")), str(a.get("text", "")), *([str(a["summary"])] if a.get("summary") else []), verb="doc")
     if name == "add_comment":
         opts = [x for k in ("end_line", "severity", "kind", "rule", "commit") if a.get(k) not in (None, "")
                 for x in (f"--{'end' if k == 'end_line' else k}", str(a[k]))]

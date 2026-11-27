@@ -1377,6 +1377,10 @@ if max(words) > 60:
       '.linear=$u | if (.task_title // "") == "" and $t != "" then .task_title=$t else . end'
     echo "$url" ;;
 
+  doc)  # the task's documents (task_docs.py): the sessions' add_doc and update_doc tools, and the window, come through here
+    sloth || die "doc: the task's documents are for tasks started with ai_sloth"
+    exec "$PY" "$SKILL/scripts/task_docs.py" "${1:-}" "$G" "${@:2}" ;;
+
   comment)  # review comments (comments.py): the sessions' tools (notepad_mcp.py) and the window come through here
     sloth || die "comment: review comments are for tasks started with ai_sloth"
     exec "$PY" "$SKILL/scripts/comments.py" "${1:-}" "$G" "${@:2}" ;;
