@@ -16,6 +16,7 @@ function watchComments(ed, where) {
   ed.addAction({ id: 'sloth.comment-add', label: 'Add comment', contextMenuGroupId: 'navigation', contextMenuOrder: 2, run: (x) => startComment(x, 'review') });
   // "Ask in chat": the selected lines go into the message box as path:first-last, to send with a question
   ed.addAction({ id: 'sloth.ask-chat', label: 'Ask in chat', contextMenuGroupId: 'navigation', contextMenuOrder: 4, precondition: 'editorHasSelection', run: (x) => askInChat(x) });
+  ed.addAction({ id: 'sloth.note-add', label: 'Add note', contextMenuGroupId: 'navigation', contextMenuOrder: 3.5, run: (x) => startComment(x, 'note') });
   ed.addAction({ id: 'sloth.comment-info', label: 'Add info', contextMenuGroupId: 'navigation', contextMenuOrder: 3, run: (x) => startComment(x, 'info') });
 }
 
@@ -47,6 +48,10 @@ function paintReviewComments() {
     info.marks = ed.createDecorationsCollection(mine.filter((c) => c.line <= lines).map((c) => ({ range: new monaco.Range(c.line, 1, c.line, 1),
       options: { glyphMarginClassName: `ml-1 size-2 rounded-full ${c.blocking ? 'bg-red' : c.kind === 'info' ? 'bg-dim' : 'bg-amber'}`,
         glyphMarginHoverMessage: { value: `${c.kind === 'info' ? 'Information' : c.blocking ? 'Blocking review comment' : 'Review comment'}: ${c.body.slice(0, 120)}` } } })));
+    const at = info.where(), notes = typeof TD === 'undefined' || !at ? [] : TD.notes.filter((n) => n.file && n.status !== 'done' && at.names.includes(n.file) && at.side === 'new' && n.line <= lines);
+    info.notes?.clear();
+    info.notes = ed.createDecorationsCollection(notes.map((n) => ({ range: new monaco.Range(n.line, 1, n.line, 1),
+      options: { glyphMarginClassName: 'ml-1 size-2 rounded-full bg-teal', glyphMarginHoverMessage: { value: `Note ${n.id}: ${n.body.slice(0, 120)}` } } })));
     for (const c of mine) if (c.line <= lines) addZone(ed, info, c.line, commentCard(c));
     if (CM.adding && CM.adding.ed === ed && CM.adding.line <= lines) addZone(ed, info, CM.adding.line, CM.adding.box);
   }
@@ -109,11 +114,13 @@ function startComment(ed, kind) {
   const info = CM.editors.get(ed), at = info?.where(), line = ed.getPosition()?.lineNumber;
   if (!at || !line) return;
   const stop = () => { CM.adding = null; paintReviewComments(); };
-  const box = commentBox(`${kind === 'info' ? 'Information' : 'Comment'} on line ${line}. Enter adds it, Shift+Enter a new line`, kind === 'info' ? 'Add information' : 'Add comment', async (text) => {
-    const r = await api.call('comment_add', { file: at.names.at(-1), line, body: text, kind, side: at.side });
+  const note = kind === 'note';
+  const box = commentBox(`${note ? 'Note' : kind === 'info' ? 'Information' : 'Comment'} on line ${line}. Enter adds it, Shift+Enter a new line`, note ? 'Add note' : kind === 'info' ? 'Add information' : 'Add comment', async (text) => {
+    const r = note ? await api.call('note_add', { body: text, file: at.names.at(-1), line }) : await api.call('comment_add', { file: at.names.at(-1), line, body: text, kind, side: at.side });
     if (!r?.ok) { status(`✗ ${r?.error || 'The comment was not kept.'}`, 'bad'); return; }
     CM.adding = null;
     CM.key = '';
+    if (note) { TD.key = ''; await refreshTaskDocs(); status(`✓ Note ${r.note.id} added.`, 'ok'); return; }
     await refreshComments();
     status(`✓ ${kind === 'info' ? 'Information comment' : 'Comment'} ${r.comment.id} added.`, 'ok');
   });
