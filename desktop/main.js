@@ -28,7 +28,7 @@ if (app.isPackaged && cliArgs.length && !cliArgs.some((a) => a.startsWith('--gro
 
 const HOME = os.homedir();
 const RENDERER = path.join(__dirname, 'renderer');
-const FONTS = path.join(__dirname, 'node_modules/@fontsource/jetbrains-mono/files');
+const FONTS = ['jetbrains-mono', 'quicksand'].map((f) => path.join(__dirname, 'node_modules/@fontsource', f, 'files'));  // the files' names say which family
 const MONACO = path.join(__dirname, 'monaco');  // VS Code's editor (monaco-editor's min build), shipped in this folder: no network at run time
 const MERMAID = path.join(__dirname, 'node_modules/mermaid/dist/mermaid.min.js');  // a report's diagrams and charts (MIT), offline, loaded on first use
 // The app's own parts, found from this file as skill/scripts/paths.sh finds them: this folder is <root>/desktop in a
@@ -241,7 +241,7 @@ function serve(request) {
   const url = new URL(request.url);
   const parts = decodeURIComponent(url.pathname).split('/').filter(Boolean);
   let file = null;
-  if (url.host === 'app' && parts[0] === 'fonts' && parts.length === 2) file = path.join(FONTS, path.basename(parts[1]));
+  if (url.host === 'app' && parts[0] === 'fonts' && parts.length === 2) file = FONTS.map((d) => path.join(d, path.basename(parts[1]))).find((f) => fs.existsSync(f)) ?? null;
   else if (url.host === 'app' && parts.join('/') === 'vendor/mermaid.min.js') file = MERMAID;
   else if (url.host === 'app' && parts[0] === 'icons' && parts.length === 2) file = path.join(RENDERER, 'icons', path.basename(parts[1]));  // the file and folder pictures
   else if (url.host === 'app' && parts[0] === 'monaco' && parts.length > 1) {
