@@ -929,10 +929,16 @@ check "end to end, comments: a reviewer's add_comment through its own tool serve
 check "end to end, comments: a line that is not there is refused in words" 'tool tester add_comment "{\"file\": \"api/b.ts\", \"line\": 7, \"body\": \"x\"}" | grep -q "there is no line 7"'
 user_call="$(jq -nc --arg c "$GS comment $IE status k1 user resolved" --arg d "$WE" '{tool_name: "Bash", tool_input: {command: $c}, cwd: $d}')"
 store_write="$(jq -nc --arg f "$GE/comments.jsonl" --arg d "$WE" '{tool_name: "Write", tool_input: {file_path: $f, content: "{}"}, cwd: $d}')"
-check "end to end, comments: no session resolves a comment as the user or writes the store itself" 'said "$(standin builder PreToolUse "$user_call")" | grep -q "Only the user resolves" && said "$(standin builder PreToolUse "$store_write")" | grep -q .'
+check "end to end, comments: no session resolves a comment as the user or writes the store itself" 'said "$(standin builder PreToolUse "$user_call")" | grep -q "only with its tools" && said "$(standin builder PreToolUse "$store_write")" | grep -q .'
 check "end to end, comments: the builder marks it resolved by AI with what it changed; it still blocks until the user accepts" 'tool builder mark_resolved_by_ai "{\"id\": \"k1\", \"body\": \"Renamed to user_name.\"}" | jq -e ".status == \"resolved_by_ai\" and .replies[-1].by == \"agent:builder\"" >/dev/null && tool builder list_comments "{\"blocking\": true}" | jq -e "length == 1" >/dev/null'
 "$GS" comment $IE status k1 user resolved >/dev/null
 check "end to end, comments: once the user accepts it nothing blocks; an info remark is deleted by its writer, its history kept" '[ "$(tool builder list_comments "{\"status\": \"open\"}")" = "[]" ] && i="$(tool tester add_comment "{\"file\": \"api/b.ts\", \"line\": 1, \"body\": \"a remark\", \"kind\": \"info\"}" | jq -r .id)" && tool tester delete_comment "{\"id\": \"$i\"}" | jq -e ".status == \"deleted\"" >/dev/null && [ "$(tool tester list_comments "{}" | jq length)" = 1 ]'
+
+as_user="$(jq -nc --arg c "U=user; $GS comment $IE status k1 \"\$U\" resolved" --arg d "$WE" '{tool_name: "Bash", tool_input: {command: $c}, cwd: $d}')"
+via_var="$(jq -nc --arg c "D=$GE; echo '{}' >> \$D/comments.jsonl" --arg d "$WE" '{tool_name: "Bash", tool_input: {command: $c}, cwd: $d}')"
+reads="$(jq -nc --arg c "$GS comment $IE list --blocking" --arg d "$WE" '{tool_name: "Bash", tool_input: {command: $c}, cwd: $d}')"
+check "end to end, comments: the shell cannot act as the user through a variable, or reach the store through one; listing is free" 'said "$(standin builder PreToolUse "$as_user")" | grep -q "only with its tools" && said "$(standin builder PreToolUse "$via_var")" | grep -q . && [ -z "$(standin builder PreToolUse "$reads")" ]'
+check "end to end, comments: only the tester writes as a reviewer; another session writes as itself" '[ "$(tool builder add_comment "{\"file\": \"api/b.ts\", \"line\": 1, \"body\": \"x\", \"kind\": \"info\", \"reviewer\": \"thermos\"}" | jq -r .by)" = agent:builder ]'
 
 n="$(tool builder add_note '{"text": "Check the reminder text with the user", "file": "api/b.ts", "line": 1}')"
 nid="$(grep -o 'n[0-9]*$' <<<"$n")"

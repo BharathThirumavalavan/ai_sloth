@@ -96,7 +96,7 @@ def comment(group, issue, *args):
 
 
 def call(group, issue, role, name, a):
-    by = f"reviewer:{a['reviewer']}" if a.get("reviewer") in ("thermos", "sonarqube") else f"agent:{role}"
+    by = f"reviewer:{a['reviewer']}" if role == "tester" and a.get("reviewer") in ("thermos", "sonarqube") else f"agent:{role}"  # the tester runs the reviews
     if name == "add_note":
         pin = [str(a.get("file", "")), str(a.get("line", ""))] if a.get("file") or a.get("line") else []
         return pad(group, issue, role, "note", str(a.get("text", "")), *pin)

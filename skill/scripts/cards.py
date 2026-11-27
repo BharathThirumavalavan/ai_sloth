@@ -1032,9 +1032,11 @@ def engine():
 def kept(path, g):
     """Why a session may not write this path; None when it may."""
     p, inside = Path(path).resolve(), lambda folder: folder.resolve() in (p, *p.parents)
+    name = Path(str(path)).name
     if ANSWERS.search(str(path)) or inside(g / "cards") or inside(g / "permissions") or p in {(g / n).resolve() for n in PROTECTED} \
-            or (p.parent == g.resolve() and p.name.startswith(".stage.")):  # stages.py's lock and temporary copies of stage.json
-        return ANSWERS_WHY
+            or (p.parent == g.resolve() and p.name.startswith(".stage.")) or inside(g / "docs") \
+            or (any(c in str(path) for c in "$`") and (name in PROTECTED or name.startswith(".stage.") or name == "docs")):
+        return ANSWERS_WHY  # stages.py's lock and temporary copies, the task's docs, and any of them reached through a variable
     if inside(g / "approach"):
         return "The approach folder holds the code's approved starting point and the deviation checks; only the engine writes it."
     if p in (SET.CONFIG.resolve(), (g / f"{SET.task_id(g.name)}.json").resolve()) or any(inside(d) for d in (SET.presets_dir(), SET.notepads_dir(), SET.SETTINGS_DIR, SET.OLD_DIR)):
@@ -1056,9 +1058,11 @@ def kept_refusal(cmd, name, rest, cwd, g):
             return ENGINE_WHY if rest[:1] in (["talk"], ["member"], ["terminal"]) else (
                 "Only the window writes on the notepad as the user. Write under your own name: group.sh pad <issue> <your role> \"<title>\" \"<text>\"."
             ) if rest[:1] == ["pad"] and rest[2:3] == ["you"] else (
-                "Only the user resolves, closes, cancels or assigns a review comment, in the window. After fixing one, mark it "
-                "resolved_by_ai with the mark_resolved_by_ai tool, saying what changed."
-            ) if rest[:1] == ["comment"] and (rest[2:3] == ["assign"] or "user" in rest[3:5]) else None
+                "A session changes review comments only with its tools (add_comment, reply_to_comment, delete_comment, "
+                "mark_resolved_by_ai), which say who it is; only the user resolves, closes, cancels or assigns, in the window."
+            ) if rest[:1] == ["comment"] and rest[2:3] != ["list"] else (
+                "A session changes the task's documents with its add_doc and update_doc tools, so each change says who made it."
+            ) if rest[:1] == ["doc"] and rest[2:3] != ["list"] else None
         if name == "hc":  # the sessions' terminals: one session messages and reads another; what starts or ends one is the engine's
             return None if rest[:1] and rest[0] in HC_OWN else (
                 "Starting, ending or taking over a session's terminal is not done from a session: hc send, read, ls and get are "
@@ -1078,7 +1082,7 @@ def kept_refusal(cmd, name, rest, cwd, g):
     for word in cmd["w"]:
         for part in {word, word.split("=", 1)[-1], *re.findall(r"~?/[\w./-]+", word)}:  # the word, an option's value, a path inside a line of code
             found = stands_for(part, cwd)
-            if found is None and (ANSWERS.search(part) or part.rsplit("/", 1)[-1] in ("bridge.py", "cards.py", "secrets.sh", "keyring_helper.py")):  # a path through a variable: by its name (secrets.sh: every session sources it)
+            if found is None and (ANSWERS.search(part) or part.rsplit("/", 1)[-1] in ("bridge.py", "cards.py", "secrets.sh", "keyring_helper.py", "comments.py", "stages.py", "task_docs.py")):  # a path through a variable: by its name (secrets.sh: every session sources it)
                 return ANSWERS_WHY if ANSWERS.search(part) else ENGINE_WHY
             for p in found or []:
                 if kept(p, g):
