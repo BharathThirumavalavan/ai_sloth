@@ -44,9 +44,9 @@
 
     // Git's word on it, as VS Code's Explorer shows it (filetree.py git_marks): the name in the change's colour and its
     // letter at the right (a folder: a dot), an ignored one dimmed.
-    const row = (entry, depth, kind) => Tree.row(h('button', { type: 'button', class: `ft-row ${kind}`, 'data-path': entry.path, 'data-git': entry.git, title: entry.path },
-      iconFor(entry.name, kind === 'ft-dir'), h('span', { class: 'ft-name' }, entry.name)), depth, kind === 'ft-dir' ? false : null);
-    const mark = (entry) => h('span', { class: 'ft-git', title: GIT_WORDS[entry.git] }, entry.dir || entry.git === 'ignored' ? '' : entry.git);
+    const row = (entry, depth, kind) => Tree.row(h('button', { type: 'button', class: `ft-row ${kind} ${kind === 'ft-dir' ? 'text-ink' : 'text-body'} hover:bg-card current:bg-band current:text-ink`, 'data-path': entry.path, 'data-git': entry.git, title: entry.path },
+      iconFor(entry.name, kind === 'ft-dir'), h('span', { class: 'ft-name min-w-0 truncate' }, entry.name)), depth, kind === 'ft-dir' ? false : null);
+    const mark = (entry) => h('span', { class: `ft-git w-4 shrink-0 text-center text-xs${entry.dir ? ' ml-auto' : ''}`, title: GIT_WORDS[entry.git] }, entry.dir || entry.git === 'ignored' ? '' : entry.git);
 
     // A file with syntax errors (problems.js): its name in red and the count at its right, as VS Code's Explorer.
     let errorsOf = () => 0;
@@ -54,7 +54,7 @@
 
     function file(entry, depth) {
       const el = row(entry, depth, 'ft-file');
-      el.append(h('span', { class: 'ft-size' }, humanSize(entry.size)), h('span', { class: 'ft-count' }), mark(entry));
+      el.append(h('span', { class: 'ft-size ml-auto shrink-0 whitespace-nowrap pl-2 text-xs text-dim' }, humanSize(entry.size)), h('span', { class: 'ft-count shrink-0 pl-1.5 text-xs empty:hidden' }), mark(entry));
       flag(el);
       if (entry.path === current) el.classList.add('current');
       el.addEventListener('click', () => {
@@ -71,7 +71,7 @@
       const el = row(entry, depth, 'ft-locked');
       el.title = `${entry.path}\nLocked: it looks like a secret. It is not shown here, and no Claude session of this task may read it.`;
       el.setAttribute('aria-disabled', 'true');
-      const lock = h('span', { class: 'ft-size ft-lock', role: 'img', 'aria-label': 'Locked', title: 'Locked: it looks like a secret' });
+      const lock = h('span', { class: 'ft-size ft-lock ml-auto shrink-0 whitespace-nowrap pl-2 text-xs text-dim', role: 'img', 'aria-label': 'Locked', title: 'Locked: it looks like a secret' });
       lock.append(icon(ICONS.lock));
       el.append(lock);
       el.addEventListener('click', () => onLocked && onLocked(entry.path));

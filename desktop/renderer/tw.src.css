@@ -6,6 +6,9 @@
 @source not "./xterm*.js";
 @source not "./tailwind.css";
 
+/* a row with the older `current` class: its Tailwind look as current:bg-band */
+@custom-variant current (&.current);
+
 @font-face { font-family: 'Quicksand'; font-weight: 400; src: url('fonts/quicksand-latin-400-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Quicksand'; font-weight: 600; src: url('fonts/quicksand-latin-600-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Quicksand'; font-weight: 700; src: url('fonts/quicksand-latin-700-normal.woff2') format('woff2'); }
