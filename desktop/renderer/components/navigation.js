@@ -86,7 +86,7 @@
       const btn = h('button', { type: 'button', 'aria-label': it.label, 'aria-current': on ? 'page' : null, 'data-id': it.id,
         class: 'group m-0 flex cursor-pointer flex-col items-center gap-1 border-0 bg-transparent p-0 font-sans outline-none' },
       box, labels && h('span', { class: `text-label-small ${on ? 'text-label-small-emphasized text-on-surface' : 'text-on-surface-variant'}`, text: it.label }));
-      if (!labels) tooltip(btn, it.label);
+      if (!labels) tooltip(btn, it.label, { side: 'right' });
       btn.addEventListener('click', () => set(it.id));
       its.set(it.id, { btn, box, pill, glyph });
       el.append(btn);
