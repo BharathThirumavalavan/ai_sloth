@@ -1,0 +1,125 @@
+# Material 3 Expressive components
+
+The window's Material components. Each one is a plain function on `window.M3` that returns a DOM element, with its
+hover, focus, pressed and disabled states and its motion already wired in. Pages build with them and never restyle them.
+
+- Look: the M3 dark scheme of seed `#167D8D`, the corner scale, elevation levels 0 to 5, the type scale at desktop size
+  and the five status roles. All of it is in `theme.css`, imported by `tw.src.css`, so every look is a Tailwind class
+  such as `bg-primary-container`, `rounded-large`, `shadow-level-3`, `text-label-large` or `ease-spatial-fast`.
+- Feel: corners, size and position move on M3's springs (`--spring-*` in `theme.css`, run by Motion). Colour and
+  opacity fade on M3's effects curves. The press morph takes a pill to 8 px corners while held, then springs back.
+  When the system asks for reduced motion, every change is instant.
+- Fonts: Quicksand for the interface, JetBrains Mono for code. Icons are Material Symbols Rounded, by name (`'send'`).
+- Sizes: 13 px interface text, 28 px rows, 28 to 32 px controls.
+
+## Loading
+
+The page needs `tailwind.css`, Motion and the component files, in this order:
+
+```html
+<link rel="stylesheet" href="tailwind.css">
+<script src="vendor/motion.js"></script>          <!-- main.js serves node_modules/motion -->
+<script src="components/core.js"></script>         <!-- first: h, icon, animate, pressMorph, tooltip -->
+<script src="components/buttons.js"></script>
+<script src="components/chat.js"></script>
+<script src="components/selection.js"></script>
+<script src="components/navigation.js"></script>
+<script src="components/surfaces.js"></script>
+```
+
+The fonts come from `sloth://app/fonts/`. `main.js` serves `@fontsource` and `@material-symbols/font-400` there.
+`gallery.html` shows every component in every state. It is for development only: open it as a file from this folder.
+
+## Components
+
+Every option is optional unless it is marked as required. `onClick`, `onChange` and the other callbacks are plain
+functions.
+
+### Chat
+
+| Component | Options | Example |
+|---|---|---|
+| `messageBubble` | `from`: `'user'` (right, primary-container) or `'agent'` (left, surface-container-high). `content`: a string, or a list of strings and elements. `time`: the small dim time under it | `M3.messageBubble({ from: 'user', content: 'Go ahead', time: '10:43' })` |
+| `chatThread` | a list of bubbles. `el.add(bubble, enter)` adds one, and with `enter` it rises in. Lines from one side are 8 px apart, 16 px where the side changes | `const t = M3.chatThread(); t.add(bubble, true)` |
+| `approvalTick` | `label`: the tooltip text | `M3.approvalTick({ label: 'Approved by you at 10:43' })` |
+| `linkChip` | `kind`: `'path'`, `'comment'`, `'note'` or `'doc'`. `ref`, for example `src/app.ts:42` or `118`. `onClick({ kind, ref })` | `M3.linkChip({ kind: 'path', ref: 'src/app.ts:42', onClick: open })` |
+| `linkify` | `(text, onClick)`: returns the text split into strings and link chips | `M3.messageBubble({ content: M3.linkify(line, open) })` |
+| `inlineTable` | `columns`: a list of strings. `rows`: a list of rows, each a list of cells (a string or an element) | `M3.inlineTable({ columns: ['Check', 'Result'], rows: [['Lint', badge]] })` |
+| `chatInput` | `placeholder`. `onSend(text)`. Enter sends and Shift+Enter starts a new line. `el.input` is the textarea | `M3.chatInput({ placeholder: 'Message', onSend: send })` |
+| `statusBadge` | `role`: `'neutral'`, `'fail'`, `'warn'`, `'success'` or `'info'`. `label`. `icon` (`null` for none). `small` (18 px instead of 24 px) | `M3.statusBadge({ role: 'success', label: 'Tests passed' })` |
+| `countBadge` | `count` (with none, a 6 px dot). `role`: `'fail'` (the default), `'error'` (M3's own error colours), `'info'` or `'neutral'`. `label` | `M3.countBadge({ count: 3 })` |
+
+### Buttons
+
+| Component | Options | Example |
+|---|---|---|
+| `button` | `label`. `variant`: `'filled'`, `'tonal'`, `'elevated'`, `'outlined'` or `'text'`. `icon`. `size`: 28 or 32. `disabled`. `onClick`. `type` | `M3.button({ label: 'Run', variant: 'tonal', icon: 'play_arrow' })` |
+| `iconButton` | `icon` (required). `label` (the aria label and tooltip). `variant`: `'standard'`, `'filled'`, `'tonal'` or `'outlined'`. `toggle`. `selected`. `size`: 28 or 32. `disabled`. `onClick` | `M3.iconButton({ icon: 'refresh', label: 'Refresh' })` |
+| `fab` | `icon`. `label`. `size`: `'fab'` (40), `'medium'` (56) or `'large'` (72). `color`: `'primary-container'`, `'secondary-container'`, `'tertiary-container'` or `'primary'`. `disabled`. `onClick` | `M3.fab({ icon: 'edit', label: 'New task' })` |
+| `extendedFab` | `icon`. `label`. `color`. `disabled`. `onClick` | `M3.extendedFab({ icon: 'edit', label: 'New task' })` |
+| `fabMenu` | `icon`. `label`. `items`: a list of `{ icon, label, onClick }`. `open`. `el.setOpen(bool)` opens or closes it | `M3.fabMenu({ items: [{ icon: 'chat', label: 'New chat', onClick }] })` |
+
+### Selection
+
+| Component | Options | Example |
+|---|---|---|
+| `filterChip` | `label`. `selected`. `disabled`. `onChange(selected)` | `M3.filterChip({ label: 'Errors', onChange: filter })` |
+| `assistChip` | `label`. `icon`. `elevated`. `disabled`. `onClick` | `M3.assistChip({ label: 'Open file', icon: 'description' })` |
+| `statusChip` | `role` (one of the five status roles). `label`. `icon`. `onClick` | `M3.statusChip({ role: 'warn', label: '1 warning' })` |
+| `switchControl` | `selected`. `disabled`. `label`. `onChange(selected)` | `M3.switchControl({ label: 'Wrap lines', onChange: wrap })` |
+| `checkbox` | `checked`. `disabled`. `label`. `onChange(checked)` | `M3.checkbox({ label: 'Include tests' })` |
+
+### Navigation
+
+| Component | Options | Example |
+|---|---|---|
+| `list` | `items`: a list of `{ id, label, icon, iconClass, depth, folder, expanded, trailing }`. `selected` (an id). `tree`. `label`. `onSelect(id, item)`. `onToggle(id, open)`. `el.select(id)` selects a row | `M3.list({ items: files, selected: 'app', tree: true, onSelect: open })` |
+| `rail` | `items`: a list of `{ id, icon, label, badge }`. `active`. `labels`. `onChange(id)`. `el.setActive(id)` | `M3.rail({ items: views, active: 'files', onChange: show })` |
+| `tabs` | `items`: a list of `{ id, label, icon, badge }`. `active`. `onChange(id)`. `el.setActive(id)` | `M3.tabs({ items: [{ id: 't', label: 'Terminal' }], active: 't' })` |
+
+### Surfaces
+
+| Component | Options | Example |
+|---|---|---|
+| `header` | `title`. `size`: `'small'`, `'medium'`, `'large'` or `'headline'` (the emphasized styles). `actions`: a list of elements. `level` (h1 to h6) | `M3.header({ title: 'Explorer', actions: [refreshButton] })` |
+| `brandTitle` | `title`. `src`: the Arch icon's url from the page | `M3.brandTitle({ title: 'ai_sloth' })` |
+| `card` | `variant`: `'elevated'`, `'filled'` or `'outlined'`. `title`. `body`. `actions`. `children`. `onClick` (makes it interactive, and it rises one level on hover) | `M3.card({ variant: 'elevated', title: 'Release', body: '2 of 6 done' })` |
+| `floatingCard` | `icon`. `title`. `body`. `actions` | `M3.floatingCard({ title: 'Sloth suggests', body, actions: [apply, dismiss] })` |
+| `menu` | `items`: a list of `{ label, icon, shortcut, selected, disabled, onClick }` or `'divider'`. `label`. `onClose`. `el.open(anchor)` springs it open under the anchor | `M3.menu({ items }).open(button)` |
+| `dialog` | `icon`. `headline`. `body`. `actions`. `onClose`. `el.open()` and `el.close()`. `el.panel` is the dialog box alone | `const d = M3.dialog({ headline: 'Delete?', actions }); d.open()` |
+| `tooltip` | `(target, text)`: adds a plain tooltip to `target` on hover and focus. `tooltipEl(text)` is the bubble alone | `M3.tooltip(button, 'Refresh')` |
+| `divider` | `vertical`. `inset` | `M3.divider({ inset: true })` |
+| `avatar` | `initials`. `shape`: `'cookie9'`, `'sunny'` or `'arch'`. `size`: 32 or 40. `label` | `M3.avatar({ initials: 'AS' })` |
+| `shape` | `(name, cls)`: a MaterialShape that fills its box, coloured by the text colour | `h('span', { class: 'relative size-7 text-primary-container' }, M3.shape('sunny'))` |
+| `elevation` | `level`: 0 to 5. A sample surface | `M3.elevation({ level: 3 })` |
+
+### Shared helpers (`core.js`)
+
+| Helper | What it does |
+|---|---|
+| `h(tag, props, ...kids)` | Builds an element. `class`, `text`, `style` and `on*` are treated specially, and every other prop is an attribute |
+| `icon(name, { size, filled, cls })` | A Material Symbols Rounded glyph, at 12, 14, 16, 18, 20 or 24 px |
+| `animate(el, keyframes, spring, per)` | Animates CSS properties on an M3 spring (`'spatial-fast'`, `'effects-default'` and so on). `per` gives a property its own spring |
+| `pressMorph(el, px)` | The Expressive press. Corners go to `px` while held and spring back |
+| `enter(el)` | A new element rises 8 px and fades in |
+| `still()` | True when the system asks for reduced motion |
+
+## Theme names
+
+- Colours: `surface`, `surface-container-lowest`, `surface-container-low`, `surface-container`, `surface-container-high`
+  and `surface-container-highest`; `on-surface`, `on-surface-variant`, `outline`, `outline-variant`; `primary`,
+  `secondary`, `tertiary` and `error`, each with its `on-`, `-container` and `on-...-container` forms; `inverse-surface`,
+  `inverse-on-surface`, `inverse-primary`, `scrim`. The status roles are `neutral`, `fail`, `warn`, `success` and
+  `info`, each as `X-container`, `on-X-container` and `X-icon`.
+- Elevation: `shadow-level-1` to `shadow-level-5`, and the tone of each level as `bg-level-0` to `bg-level-5`.
+- Corners: `rounded-extra-small` (4), `small` (8), `medium` (12), `large` (16), `large-increased` (20),
+  `extra-large` (28), `extra-large-increased` (32), `extra-extra-large` (48), and `rounded-full`.
+- Type: `text-headline-small`, then `text-title-large`, `-medium` and `-small`, then `text-label-large`, `-medium` and
+  `-small`. Each of those has an `-emphasized` form. Then `text-body-large`, `-medium` and `-small`, and `text-code`.
+- Motion: `ease-spatial-fast` (350 ms), `ease-spatial-default` (500 ms), `ease-spatial-slow` (650 ms),
+  `ease-effects-fast` (150 ms), `ease-effects-default` (200 ms), `ease-effects-slow` (300 ms). These are M3's web curves
+  for its springs, so pair each one with its duration. The springs themselves are `--spring-spatial-fast` and its
+  siblings.
+- State layer: the `state-layer` class gives an element M3's overlay (8% on hover, 10% on focus and press, 16% while
+  dragged) and the focus ring. `data-state="hover"`, `"focus"`, `"pressed"` or `"dragged"` shows a state without a
+  pointer.

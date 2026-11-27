@@ -6,6 +6,7 @@
   // gain a check that grows in from nothing, and rise one level on hover (FlatSelectedHoverContainerElevation).
   const CHIP = 'state-layer m-0 inline-flex h-6 shrink-0 cursor-pointer select-none items-center rounded-small font-sans text-label-medium transition duration-150 ease-effects-fast disabled:cursor-default disabled:text-on-surface/38';
 
+  // filterChip({ label, selected, disabled, onChange(selected) })
   function filterChip({ label, selected = false, disabled, onChange } = {}) {
     const check = h('span', { class: 'inline-flex shrink-0 justify-start overflow-hidden', style: { width: selected ? '18px' : '0px' } }, icon('check', { size: 14 }));
     const el = h('button', { type: 'button', disabled, 'aria-pressed': String(selected),
@@ -20,6 +21,7 @@
     return pressMorph(el, 4);
   }
 
+  // assistChip({ label, icon, elevated, disabled, onClick })
   // An assist chip: a leading icon in primary; flat (outlined) or elevated (level 1, hover 2).
   function assistChip({ label, icon: name, elevated = false, disabled, onClick } = {}) {
     const el = h('button', { type: 'button', disabled, onclick: onClick,
@@ -28,6 +30,7 @@
     return pressMorph(el, 4);
   }
 
+  // statusChip({ role: 'neutral'|'fail'|'warn'|'success'|'info', label, icon, onClick })
   // A status chip: a chip in one of the five status roles (the pill form is M3.statusBadge).
   const STATUS = {
     neutral: ['bg-neutral-container text-on-neutral-container', 'text-neutral-icon', 'pause_circle'],
@@ -43,6 +46,7 @@
     return pressMorph(el, 4);
   }
 
+  // switchControl({ selected, disabled, label, onChange(selected) })
   // The switch: M3's 52x32 track with 16 / 24 / 28px handles (off, on, pressed), here 40x24 with 12 / 16 / 20. The
   // handle's place and size move on the fast spatial spring; its colours fade on the effects curve.
   const SW = { inner: 20, off: 12, on: 16, pressed: 20, xOff: 10, xOn: 26 };
@@ -73,6 +77,7 @@
     return el;
   }
 
+  // checkbox({ checked, disabled, label, onChange(checked) })
   // The checkbox: an 18px box with 2px corners in a 28px round state layer (M3: 40px); checked, it fills with primary
   // and its tick is drawn in on the effects spring.
   function checkbox({ checked = false, disabled, label, onChange } = {}) {

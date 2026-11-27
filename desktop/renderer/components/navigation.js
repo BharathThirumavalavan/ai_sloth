@@ -14,6 +14,7 @@
     ? animate(pill, { width: ['0%', '100%'], opacity: [0, 1] }, 'spatial-fast', { opacity: 'effects-fast' })
     : animate(pill, { width: '0%', opacity: 0 }, 'effects-fast');
 
+  // list({ items: [{ id, label, icon, iconClass, depth, folder, expanded, trailing }], selected, tree, label, onSelect(id, item), onToggle(id, open) }); el.select(id)
   // A list (or, with tree, a tree): rows of { id, label, icon, iconClass, depth, folder, expanded, trailing }. One row
   // is selected; it takes primary-container and a bold label (DESIGN.md 2.1). Up and Down move, Enter or Space
   // selects, Right and Left open and close a folder.
@@ -69,6 +70,7 @@
     return el;
   }
 
+  // rail({ items: [{ id, icon, label, badge }], active, labels, onChange(id) }); el.setActive(id)
   // The navigation rail: 56px wide, items of { id, icon, label, badge }. The active one has a 40x28 primary pill that
   // grows from its centre and a filled icon (DESIGN.md 2.2); the others show a hover pill (the state layer). With
   // labels, each label sits under its pill; without, it is the tooltip.
@@ -109,6 +111,7 @@
     return el;
   }
 
+  // tabs({ items: [{ id, label, icon, badge }], active, onChange(id) }); el.setActive(id)
   // Tabs as pills (DESIGN.md 2.3): one secondary-container pill slides and stretches to the active tab on the fast
   // spatial spring; the active label is bold. Left and Right move between tabs.
   function tabs({ items = [], active = null, onChange } = {}) {
