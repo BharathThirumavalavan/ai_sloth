@@ -65,14 +65,16 @@ EXACT = {
     "waiver": (("rule", "repo", "path", "text", "why"), ()),
     # a lint rule the user said in chat, drafted for Lint rules.json (rules.py): the user's words, and per language the linter's rule
     "lint-rule": (("words", "enforce"), ()),
+    # move the task to a stage (stages.py, docs/STAGES.md), marking any stage it passes over not needed; why is kept
+    "stage": (("from", "to", "why"), ("not_needed",)),
 }
 APPROACH_LISTS = {"commands": ("cmd", "where", "effect", "count"), "systems": ("name", "shared_with", "access"), "constants": ("name", "old", "new")}
-NEVER_ALWAYS = ("approach", "deviation", "waiver", "lint-rule")  # the user's own click every time: "Approve always" never answers these
+NEVER_ALWAYS = ("approach", "deviation", "waiver", "lint-rule", "stage")  # the user's own click every time: "Approve always" never answers these
 TOP = ("type", "kind", "title", "why", "scope", "what_will_happen", "what_else_changes", "after_approve_you_will_be_asked", "exact")
 CAPS = {"title": 12, "why": 25}  # words
 LISTS = {"what_will_happen": (1, 4), "what_else_changes": (0, 3), "after_approve_you_will_be_asked": (0, 3)}
 NEEDS_CONFIRM = ("push", "pull-request", "pull-request-edit", "linear-comment", "slack-message")  # these leave the machine: the window asks once more
-PROTECTED = ("card-answers.jsonl", "card-used.jsonl", "plan-approvals.jsonl", "permission-answers.jsonl")
+PROTECTED = ("card-answers.jsonl", "card-used.jsonl", "plan-approvals.jsonl", "permission-answers.jsonl", "stage.json")
 
 
 def now():
@@ -156,6 +158,10 @@ def problems(spec):
         bad = rules.lint_problem(exact)
         if bad:
             p.append(f'"exact" for a lint rule: {bad}. Example: {{"words": "<the user\'s own words>", "enforce": {{"python": {{"linter": "ruff", "rule": "N806"}}}}}}.')
+    if kind == "stage" and not (whole(exact.get("from")) and whole(exact.get("to")) and isinstance(exact.get("why"), str) and exact["why"].strip()
+                                and isinstance(exact.get("not_needed", []), list) and all(whole(n) for n in exact.get("not_needed", []))):
+        p.append('"exact" for a stage card: "from" (the stage the task is at now), "to" (the stage number), "why" (the reason, in words), '
+                 'and "not_needed" (stage numbers it passes over, if any).')
     return p + (approach_problems(exact) if kind == "approach" else [])
 
 
@@ -256,6 +262,9 @@ def facts(spec, g):
         current = plan_version(g)
         bad = [] if e["plan_version"] == current else [f"The plan is at version {current}; this card names version {e['plan_version']}."]
         return bad + (approach_facts(e, g) if kind == "approach" else [])
+    if kind == "stage":
+        import stages
+        return stages.problems(stages.load(g), e["from"], e["to"], e["why"], list(e.get("not_needed") or []))
     if kind == "waiver":
         import rules
         known = [r["id"] for r in rules.load()[0] if r["target"] == "code"] + [r["id"] for r in rules.lint_rules()[0]]
@@ -524,6 +533,11 @@ def do(g, cid):
         import rules
         rid = rules.add_lint_rule(e, f"card {cid} version {card['version']}, {now()}")
         done = f"lint rule {rid} \"{e['words']}\" is saved in {rules.LINT_FILE}: every task's edits are checked against it from now on"
+    elif kind == "stage":
+        import stages
+        moved, done = stages.move(g, e["from"], e["to"], e["why"], cid, e.get("not_needed") or [])
+        if not moved:
+            return False, done + " Nothing was done."
     else:  # the post itself is the session's own tool call; the hook lets exactly this text through, once
         return True, f"Card {cid} is approved. Post it now with the {'Linear comment' if kind == 'linear-comment' else 'Slack message'} tool, with exactly the card's text; the guard lets that through once."
     mark_used(g, card)
@@ -1018,7 +1032,8 @@ def engine():
 def kept(path, g):
     """Why a session may not write this path; None when it may."""
     p, inside = Path(path).resolve(), lambda folder: folder.resolve() in (p, *p.parents)
-    if ANSWERS.search(str(path)) or inside(g / "cards") or inside(g / "permissions") or p in {(g / n).resolve() for n in PROTECTED}:
+    if ANSWERS.search(str(path)) or inside(g / "cards") or inside(g / "permissions") or p in {(g / n).resolve() for n in PROTECTED} \
+            or (p.parent == g.resolve() and p.name.startswith(".stage.")):  # stages.py's lock and temporary copies of stage.json
         return ANSWERS_WHY
     if inside(g / "approach"):
         return "The approach folder holds the code's approved starting point and the deviation checks; only the engine writes it."
@@ -1128,6 +1143,10 @@ def code_refusal(g, p, kind):
         return None  # its test fixtures, as its permissions allow
     if not builds(g, kind):
         return BUILDER_ONLY
+    import stages
+    at_stage = stages.edit_refusal(g)  # code only in Implementation and Revisions; a task without stages is not judged
+    if at_stage:
+        return at_stage
     paused = load(g / "approach" / "paused.json")
     if paused:
         card = next((c for c in listing(g) if c["id"] == paused.get("card") and c["newest"]), None)
