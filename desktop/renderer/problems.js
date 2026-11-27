@@ -26,9 +26,11 @@ function paintProblems() {
 function paintProblemRows() {
   const box = PROBLEMS.box;
   if (!box) return;
-  keyed(box, PROBLEMS.list, () => (PROBLEMS.list.length ? PROBLEMS.list.map((p) => h('button', { type: 'button', class: `pr-row ${p.error ? 'error' : 'warning'}`, 'data-path': p.path, 'data-line': p.line,
-    title: `${p.path}, line ${p.line}: ${p.message}` }, Files.icon(p.error ? 'error' : 'warning'), h('span', { class: 'pr-msg', text: p.message }),
-  h('span', { class: 'pr-where', text: `${p.path} [Ln ${p.line}, Col ${p.col}]` })))
+  const rows = [...PROBLEMS.list, ...commentRows()];  // the editors' problems, then the open review comments by file (comments.js)
+  keyed(box, rows, () => (rows.length ? rows.map((p) => h('button', { type: 'button', class: `pr-row ${p.error ? 'error' : 'warning'}${p.comment ? ' comment' : ''}`, 'data-path': p.path, 'data-line': p.line,
+    ...(p.comment ? { 'data-comment': p.comment } : {}), title: `${p.path}, line ${p.line}: ${p.message}` }, Files.icon(p.error ? 'error' : 'warning'),
+  h('span', { class: 'pr-msg', text: p.comment ? `${p.comment}: ${p.message}` : p.message }),
+  h('span', { class: 'pr-where', text: p.comment ? `${p.path} [Ln ${p.line}]` : `${p.path} [Ln ${p.line}, Col ${p.col}]` })))
     : h('div', { class: 'empty', text: 'No problems in the open files.' })));
 }
 

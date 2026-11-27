@@ -413,9 +413,10 @@ function keepEdited(key) {
 function codeEditor(g, monaco) {
   if (g.code) return g.code;
   g.codeEl = h('div', { class: 'code-host' });
-  g.code = monaco.editor.create(g.codeEl, { ...Editor.OPTIONS, readOnly: true });
+  g.code = monaco.editor.create(g.codeEl, { ...Editor.OPTIONS, readOnly: true, glyphMargin: true });  // the margin holds the review comments' marks (comments.js)
   g.code.addAction({ id: 'sloth.pad', label: 'Add to notepad', contextMenuGroupId: '9_cutcopypaste', contextMenuOrder: 9, precondition: 'editorHasSelection',
     run: (ed) => pinFile(g.doc, ed.getModel().getValueInRange(ed.getSelection()).trim()) });
+  watchComments(g.code, () => (g.codeKey?.startsWith('file:') ? { names: [g.codeKey.slice(5)], side: 'new' } : null));  // comments.js
   return g.code;
 }
 async function mountCode(g, body, tab, rt) {
@@ -436,6 +437,7 @@ async function mountCode(g, body, tab, rt) {
   g.codeKey = tab.key;
   if (D.reveal?.key === tab.key) { ed.setPosition({ lineNumber: D.reveal.line, column: 1 }); ed.revealLineInCenter(D.reveal.line); D.reveal = null; ed.focus(); }
   ed.layout();
+  paintReviewComments();  // comments.js: the cards of the file now shown
 }
 
 // A group's file page: the file alone (files.js view), no header; a right click on a preview's selected words offers
@@ -627,7 +629,10 @@ function diffEditor(monaco) {
     useInlineViewWhenSpaceIsLimited: false, glyphMargin: true, wordWrap: 'on', diffWordWrap: 'on', hideUnchangedRegions: { enabled: true },
     renderMarginRevertIcon: false, renderGutterMenu: false, renderOverviewRuler: false, ignoreTrimWhitespace: false });
   for (const [ed, before] of [[D.diff.getOriginalEditor(), true], [D.diff.getModifiedEditor(), false]]) wireComments(monaco, ed, before);
-  D.diff.onDidUpdateDiff(() => paintComments());
+  D.diff.onDidUpdateDiff(() => { paintComments(); paintReviewComments(); });
+  for (const [ed, side] of [[D.diff.getOriginalEditor(), 'old'], [D.diff.getModifiedEditor(), 'new']]) {  // comments.js
+    watchComments(ed, () => (S.diff ? { names: [`${S.diff.name}/${S.diff.path}`, S.diff.path], side } : null));
+  }
   return D.diff;
 }
 
@@ -681,6 +686,7 @@ async function paintDiffTab(tab) {
   if (rt.viewState) ed.restoreViewState(rt.viewState);
   D.diffFor = rt;
   paintComments();
+  paintReviewComments();
 }
 
 // A comment starts as on GitHub or in VS Code: a + in the margin of the line under the pointer, or "Comment on this
