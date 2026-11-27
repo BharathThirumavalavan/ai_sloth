@@ -29,6 +29,7 @@ if (app.isPackaged && cliArgs.length && !cliArgs.some((a) => a.startsWith('--gro
 const HOME = os.homedir();
 const RENDERER = path.join(__dirname, 'renderer');
 const FONTS = ['jetbrains-mono', 'quicksand'].map((f) => path.join(__dirname, 'node_modules/@fontsource', f, 'files'));  // the files' names say which family
+const WHITEBOARD = path.join(RENDERER, 'vendor/whiteboard');  // the whiteboard's script, style and fonts (tools/build-whiteboard.js), loaded when one first opens
 const MONACO = path.join(__dirname, 'monaco');  // VS Code's editor (monaco-editor's min build), shipped in this folder: no network at run time
 const MERMAID = path.join(__dirname, 'node_modules/mermaid/dist/mermaid.min.js');  // a report's diagrams and charts (MIT), offline, loaded on first use
 // The app's own parts, found from this file as skill/scripts/paths.sh finds them: this folder is <root>/desktop in a
@@ -38,7 +39,7 @@ const SKILL = process.env.CLAUDE_GROUP_SKILL || path.join(ROOT, 'skill');
 const PYTHON = process.env.AI_SLOTH_PY || [path.join(ROOT, 'python/bin/python3'), path.join(ROOT, '.venv/bin/python')].find((p) => fs.existsSync(p)) || path.join(ROOT, 'python/bin/python3');
 const GROUP_SH = path.join(SKILL, 'scripts/group.sh');
 const HC = process.env.HC || path.join(SKILL, 'scripts/hc');  // the engine's terminal command (the pty host's)
-const COMMANDS = new Set(['state', 'team', 'peek', 'diff', 'send', 'answer', 'card_answer', 'permission_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'notepads_list', 'notepad_read', 'notepad_write', 'notepad_new', 'notepad_remove', 'notepad_check', 'rules_show', 'skills_list', 'skill_read', 'skill_save', 'skill_new', 'skill_remove', 'skill_usage', 'skills_import_list', 'skills_import','files_list', 'files_read', 'files_write', 'files_new', 'doc_read', 'search', 'replace', 'scm', 'graph', 'commit_files', 'settings_get', 'settings_check', 'settings_card', 'settings_do']);
+const COMMANDS = new Set(['whiteboard_load', 'whiteboard_save', 'state', 'team', 'peek', 'diff', 'send', 'answer', 'card_answer', 'permission_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'notepads_list', 'notepad_read', 'notepad_write', 'notepad_new', 'notepad_remove', 'notepad_check', 'rules_show', 'skills_list', 'skill_read', 'skill_save', 'skill_new', 'skill_remove', 'skill_usage', 'skills_import_list', 'skills_import','files_list', 'files_read', 'files_write', 'files_new', 'doc_read', 'search', 'replace', 'scm', 'graph', 'commit_files', 'settings_get', 'settings_check', 'settings_card', 'settings_do']);
 const ICON = path.join(__dirname, 'icon.png');
 // Kinds of file that open in a viewer. Anything else a note links to is shown in its folder, never run.
 const OPENABLE = /\.(md|txt|log|json|jsonl|csv|diff|patch|html?|pdf|png|jpe?g|gif|webp|bmp|mp4|m4v|mov|webm|mkv|avi|ogv)$/i;
@@ -243,7 +244,10 @@ function serve(request) {
   let file = null;
   if (url.host === 'app' && parts[0] === 'fonts' && parts.length === 2) file = FONTS.map((d) => path.join(d, path.basename(parts[1]))).find((f) => fs.existsSync(f)) ?? null;
   else if (url.host === 'app' && parts.join('/') === 'vendor/mermaid.min.js') file = MERMAID;
-  else if (url.host === 'app' && parts[0] === 'icons' && parts.length === 2) file = path.join(RENDERER, 'icons', path.basename(parts[1]));  // the file and folder pictures
+  else if (url.host === 'app' && parts[0] === 'vendor' && parts[1] === 'whiteboard' && parts.length > 2) {
+    const f = path.join(WHITEBOARD, ...parts.slice(2));
+    if (f.startsWith(WHITEBOARD + path.sep)) file = f;  // the board's own files only, never a step out of its folder
+  } else if (url.host === 'app' && parts[0] === 'icons' && parts.length === 2) file = path.join(RENDERER, 'icons', path.basename(parts[1]));  // the file and folder pictures
   else if (url.host === 'app' && parts[0] === 'monaco' && parts.length > 1) {
     const f = path.join(MONACO, ...parts.slice(1));
     if (f.startsWith(MONACO + path.sep)) file = f;  // the editor's own files only, never a step out of its folder
