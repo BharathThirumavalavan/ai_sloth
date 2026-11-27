@@ -28,9 +28,11 @@ if (app.isPackaged && cliArgs.length && !cliArgs.some((a) => a.startsWith('--gro
 
 const HOME = os.homedir();
 const RENDERER = path.join(__dirname, 'renderer');
-const FONTS = ['jetbrains-mono', 'quicksand'].map((f) => path.join(__dirname, 'node_modules/@fontsource', f, 'files'));  // the files' names say which family
+const FONTS = [...['jetbrains-mono', 'quicksand'].map((f) => path.join(__dirname, 'node_modules/@fontsource', f, 'files')),  // the files' names say which family
+  path.join(__dirname, 'node_modules/@material-symbols/font-400')];  // Material Symbols Rounded, the interface icons (Apache 2.0)
 const WHITEBOARD = path.join(RENDERER, 'vendor/whiteboard');  // the whiteboard's script, style and fonts (tools/build-whiteboard.js), loaded when one first opens
 const MONACO = path.join(__dirname, 'monaco');  // VS Code's editor (monaco-editor's min build), shipped in this folder: no network at run time
+const MOTION = path.join(__dirname, 'node_modules/motion/dist/motion.js');  // springs for the Material components (MIT), window.Motion
 const MERMAID = path.join(__dirname, 'node_modules/mermaid/dist/mermaid.min.js');  // a report's diagrams and charts (MIT), offline, loaded on first use
 // The app's own parts, found from this file as skill/scripts/paths.sh finds them: this folder is <root>/desktop in a
 // checkout and <root>/app in the packaged app, whose <root> is its resources folder. Never this machine's other copies.
@@ -244,6 +246,8 @@ function serve(request) {
   let file = null;
   if (url.host === 'app' && parts[0] === 'fonts' && parts.length === 2) file = FONTS.map((d) => path.join(d, path.basename(parts[1]))).find((f) => fs.existsSync(f)) ?? null;
   else if (url.host === 'app' && parts.join('/') === 'vendor/mermaid.min.js') file = MERMAID;
+  else if (url.host === 'app' && parts.join('/') === 'vendor/motion.js') file = MOTION;
+  else if (url.host === 'app' && parts[0] === 'components' && parts.length === 2) file = path.join(RENDERER, 'components', path.basename(parts[1]));
   else if (url.host === 'app' && parts[0] === 'vendor' && parts[1] === 'whiteboard' && parts.length > 2) {
     const f = path.join(WHITEBOARD, ...parts.slice(2));
     if (f.startsWith(WHITEBOARD + path.sep)) file = f;  // the board's own files only, never a step out of its folder
