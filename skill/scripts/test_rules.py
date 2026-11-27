@@ -222,7 +222,7 @@ ok("P4 two models read a new plan card against the notepads; their notes reach t
 names = notepad_mcp.call("g", ISSUE, "builder", "guidelines", {})
 text = notepad_mcp.call("g", ISSUE, "builder", "guidelines", {"name": "Lint guidelines"})
 ok("M1 the notepad tool lists the global notepads and reads one in full", names[0] and "- Planning guidelines" in names[1] and text[0] and "C1 A comment is one line" in text[1])
-ok("M2 the tool has no way to write a global notepad", [t["name"] for t in notepad_mcp.TOOLS] == ["read", "write", "edit", "guidelines"]
+ok("M2 the tool has no way to write a global notepad", [t["name"] for t in notepad_mcp.TOOLS][:4] == ["read", "write", "edit", "guidelines"]
    and notepad_mcp.TOOLS[3]["inputSchema"]["properties"].keys() == {"name"})
 
 # ---- lint rules: Lint rules.json, enforced by the user's own linters (stand-ins here; nothing is installed) ----

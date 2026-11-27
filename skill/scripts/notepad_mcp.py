@@ -32,11 +32,41 @@ TOOLS = [
                     "others the user keeps), A to Z. With no name: their names. With a name: that notepad's full text. Follow them. "
                     "Only the user changes them, in the ai_sloth window.",
      "inputSchema": {"type": "object", "properties": {"name": {**TEXT, "description": "The notepad's name, as the list gives it"}}}},
+    # review comments (comments.py): findings on the task's code lines, which the user resolves, closes or assigns in the window
+    {"name": "add_comment",
+     "description": "Put a review comment on lines of the task's code, where the user sees it on the diff in the ai_sloth window. "
+                    "One comment per finding. A blocker or major finding, and every lint break, blocks the Review stage until the user resolves it. "
+                    "Point to it in chat as comment:<id>.",
+     "inputSchema": {"type": "object", "required": ["file", "line", "body"], "properties": {
+         "file": {**TEXT, "description": "The file, inside the task's folder, as app/src/a.ts"},
+         "line": {"type": "integer", "description": "The first line the comment is about"},
+         "end_line": {"type": "integer", "description": "The last line, when it covers several"},
+         "body": {**TEXT, "description": "What is wrong and why, in plain words"},
+         "severity": {"type": "string", "enum": ["blocker", "major", "minor", "info"]},
+         "kind": {"type": "string", "enum": ["review", "lint", "info"], "description": "review (default) and lint need a fix and an end state; "
+                  "info is a remark that needs no action: it never blocks and can be deleted"},
+         "rule": {**TEXT, "description": "The lint rule or SonarQube rule, if any"},
+         "commit": {**TEXT, "description": "The commit the line numbers refer to; leave out for the files as they are now"},
+         "reviewer": {"type": "string", "enum": ["thermos", "sonarqube"], "description": "Set when you write as that review"}}}},
+    {"name": "reply_to_comment",
+     "description": "Answer a review comment: a question, or what you found.",
+     "inputSchema": {"type": "object", "required": ["id", "body"], "properties": {"id": {**TEXT, "description": "As k12"}, "body": TEXT}}},
+    {"name": "list_comments",
+     "description": "The task's review comments, with their status (open, resolved, resolved_by_ai, closed) and who they are assigned to.",
+     "inputSchema": {"type": "object", "properties": {"file": TEXT, "status": {"type": "string", "enum": ["open", "resolved", "resolved_by_ai", "closed"]},
+                                                      "blocking": {"type": "boolean"}}}},
+    {"name": "delete_comment",
+     "description": "Delete an info comment you wrote, when it is no longer useful. Review comments are never deleted: they end resolved, closed or cancelled.",
+     "inputSchema": {"type": "object", "required": ["id"], "properties": {"id": TEXT}}},
+    {"name": "mark_resolved_by_ai",
+     "description": "After you fixed what a comment says, mark it resolved by AI, saying what you changed. The user accepts or reopens it; "
+                    "only the user resolves or closes a comment.",
+     "inputSchema": {"type": "object", "required": ["id", "body"], "properties": {"id": TEXT, "body": {**TEXT, "description": "What you changed"}}}},
 ]
 
 
-def pad(group, issue, *args):
-    done = subprocess.run([group, "pad", issue, *args], capture_output=True, text=True, timeout=30)
+def pad(group, issue, *args, verb="pad"):
+    done = subprocess.run([group, verb, issue, *args], capture_output=True, text=True, timeout=30)
     return done.returncode == 0, (done.stdout if done.returncode == 0 else done.stderr or done.stdout).strip()
 
 
@@ -50,7 +80,26 @@ def guidelines(name):
     return (True, rules.text_of(pad)) if pad else (False, f"There is no global notepad called {name}. There are: {', '.join(p['name'] for p in pads)}.")
 
 
+def comment(group, issue, *args):
+    """One comments.py call through group.sh comment, as the session."""
+    return pad(group, issue, *args, verb="comment")
+
+
 def call(group, issue, role, name, a):
+    by = f"reviewer:{a['reviewer']}" if a.get("reviewer") in ("thermos", "sonarqube") else f"agent:{role}"
+    if name == "add_comment":
+        opts = [x for k in ("end_line", "severity", "kind", "rule", "commit") if a.get(k) not in (None, "")
+                for x in (f"--{'end' if k == 'end_line' else k}", str(a[k]))]
+        return comment(group, issue, "add", by, str(a.get("file", "")), str(a.get("line", "")), str(a.get("body", "")), *opts)
+    if name == "reply_to_comment":
+        return comment(group, issue, "reply", str(a.get("id", "")), f"agent:{role}", str(a.get("body", "")))
+    if name == "list_comments":
+        opts = [x for k in ("file", "status") if a.get(k) for x in (f"--{k}", str(a[k]))] + (["--blocking"] if a.get("blocking") else [])
+        return comment(group, issue, "list", *opts)
+    if name == "delete_comment":
+        return comment(group, issue, "delete", str(a.get("id", "")), by)
+    if name == "mark_resolved_by_ai":
+        return comment(group, issue, "status", str(a.get("id", "")), f"agent:{role}", "resolved_by_ai", str(a.get("body", "")))
     if name == "read":
         return pad(group, issue)
     if name == "write":
