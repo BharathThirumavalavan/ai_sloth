@@ -45,3 +45,8 @@
   .progress-line.infinite .progress-bit { width: 100%; animation: none; opacity: .5; }
   .progress-line .progress-bit { transition: none !important; }
 }
+
+/* the bar's own items (statusbar.js paintBar, problems.js): the errors in the fail colour, Linear and the board as link chips.
+   The older .sb-item colour is not in a layer, so these say it again here rather than through a utility class. */
+.sb-fail { color: var(--red); }
+.sb-link { color: var(--accent-text); text-decoration: underline; }

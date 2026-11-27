@@ -122,7 +122,7 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`return [getComputedStyle(${tab}.querySelector('.doc-name')).color, getComputedStyle(${tab}.querySelector('.doc-note')).color]`), [red, red]);
     await T.until('the Files row in red with its count', `${row}.classList.contains('ft-problem') && ${row}.querySelector('.ft-count').textContent === '1'`);
     assert.equal(await T.js(`return getComputedStyle(${row}.querySelector('.ft-name')).color`), red);
-    assert.deepEqual(await T.js(`const e = document.querySelector('#sb-problems'); return e && [e.parentElement.id, e.textContent, e.localName]`), ['sb-left', '1 error', 'button'], 'the count on the status bar\'s left');
+    assert.deepEqual(await T.js(`const e = document.querySelector('#sb-problems'); return e && [e.parentElement.id, e.textContent, e.localName]`), ['sb-right', '1 error', 'button'], 'the count on the status bar\'s right');
     await T.click('#sb-problems');
     await T.until('the Problems tab of the panel lists it', `Panel.shown() === 'problems' && document.querySelectorAll('.panel-view[data-panel="problems"] .pr-row').length === 1`);
     assert.match(await T.text('.panel-view[data-panel="problems"] .pr-row'), new RegExp(`^.+${name.replace('.', '\\.')} \\[Ln 2, Col \\d+\\]$`));
