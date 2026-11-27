@@ -109,8 +109,9 @@
   }
 
   // dialog({ icon, headline, body, actions, onClose }): the M3 basic dialog: surface-container-high, 28px corners,
-  // level 3, 24px padding, headline small, over a 32% scrim. open() springs it in (scale and fade); close() fades it out.
-  // A native <dialog> shown modally, so focus stays inside and Escape closes it.
+  // level 3, 24px padding, headline small, over a 32% scrim. openDialog() springs it in (scale and fade); closeDialog()
+  // fades it out. A native <dialog> shown modally, so focus stays inside and Escape closes it (its own open and close
+  // stay as the browser has them).
   function dialog({ icon: name, headline, body, actions = [], onClose } = {}) {
     const panel = h('div', { class: 'relative box-border flex w-full min-w-70 max-w-md flex-col gap-4 rounded-extra-large bg-surface-container-high p-6 font-sans shadow-level-3' },
       name && icon(name, { size: 24, cls: 'self-center text-secondary' }),
@@ -121,18 +122,18 @@
     const el = h('dialog', { class: 'm-0 box-border h-full max-h-none w-full max-w-none border-0 bg-transparent p-0 backdrop:bg-transparent' },
       h('div', { class: 'relative flex size-full items-center justify-center p-6' }, scrim, panel));
     el.panel = panel;
-    el.open = () => {
+    el.openDialog = () => {
       if (!el.isConnected) document.body.append(el);
       el.showModal();
       animate(scrim, { opacity: [0, 1] }, 'effects-default');
       animate(panel, { transform: ['translateY(-12px) scale(0.85)', 'translateY(0) scale(1)'], opacity: [0, 1] }, 'spatial-default', { opacity: 'effects-default' });
     };
-    el.close = () => {
+    el.closeDialog = () => {
       animate(scrim, { opacity: 0 }, 'effects-fast');
-      Promise.resolve(animate(panel, { transform: 'scale(0.95)', opacity: 0 }, 'effects-fast')).then(() => { HTMLDialogElement.prototype.close.call(el); onClose?.(); });
+      Promise.resolve(animate(panel, { transform: 'scale(0.95)', opacity: 0 }, 'effects-fast')).then(() => { el.close(); onClose?.(); });
     };
-    el.addEventListener('cancel', (e) => { e.preventDefault(); el.close(); });
-    scrim.addEventListener('click', () => el.close());
+    el.addEventListener('cancel', (e) => { e.preventDefault(); el.closeDialog(); });
+    scrim.addEventListener('click', () => el.closeDialog());
     return el;
   }
 

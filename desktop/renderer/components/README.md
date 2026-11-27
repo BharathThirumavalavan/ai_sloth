@@ -86,7 +86,7 @@ functions.
 | `card` | `variant`: `'elevated'`, `'filled'` or `'outlined'`. `title`. `body`. `actions`. `children`. `onClick` (makes it interactive, and it rises one level on hover) | `M3.card({ variant: 'elevated', title: 'Release', body: '2 of 6 done' })` |
 | `floatingCard` | `icon`. `title`. `body`. `actions` | `M3.floatingCard({ title: 'Sloth suggests', body, actions: [apply, dismiss] })` |
 | `menu` | `items`: a list of `{ label, icon, shortcut, selected, disabled, onClick }` or `'divider'`. `label`. `onClose`. `el.open(anchor)` springs it open under the anchor | `M3.menu({ items }).open(button)` |
-| `dialog` | `icon`. `headline`. `body`. `actions`. `onClose`. `el.open()` and `el.close()`. `el.panel` is the dialog box alone | `const d = M3.dialog({ headline: 'Delete?', actions }); d.open()` |
+| `dialog` | `icon`. `headline`. `body`. `actions`. `onClose`. `el.openDialog()` and `el.closeDialog()`. `el.panel` is the dialog box alone | `const d = M3.dialog({ headline: 'Delete?', actions }); d.openDialog()` |
 | `tooltip` | `(target, text)`: adds a plain tooltip to `target` on hover and focus. `tooltipEl(text)` is the bubble alone | `M3.tooltip(button, 'Refresh')` |
 | `divider` | `vertical`. `inset` | `M3.divider({ inset: true })` |
 | `avatar` | `initials`. `shape`: `'cookie9'`, `'sunny'` or `'arch'`. `size`: 32 or 40. `label` | `M3.avatar({ initials: 'AS' })` |

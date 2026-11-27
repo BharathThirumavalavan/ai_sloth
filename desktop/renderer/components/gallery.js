@@ -134,7 +134,7 @@
     row(h('div', { class: 'relative flex h-80 w-md items-center justify-center overflow-hidden rounded-large bg-surface-container-lowest' },
       h('div', { class: 'absolute inset-0 bg-scrim/32' }),
       (() => { const d = M3.dialog({ icon: 'delete', headline: 'Delete this note?', body: 'The note and its comments go to the bin.', actions: [M3.button({ label: 'Cancel', variant: 'text' }), M3.button({ label: 'Delete', variant: 'text' })] }); return d.panel; })()),
-    M3.button({ label: 'Open dialog', variant: 'tonal', onClick: () => { const d = M3.dialog({ icon: 'delete', headline: 'Delete this note?', body: 'The note and its comments go to the bin.', actions: [M3.button({ label: 'Cancel', variant: 'text', onClick: () => d.close() }), M3.button({ label: 'Delete', variant: 'text', onClick: () => d.close() })] }); d.id = 'live-dialog'; d.open(); } })));
+    M3.button({ label: 'Open dialog', variant: 'tonal', onClick: () => { const d = M3.dialog({ icon: 'delete', headline: 'Delete this note?', body: 'The note and its comments go to the bin.', actions: [M3.button({ label: 'Cancel', variant: 'text', onClick: () => d.closeDialog() }), M3.button({ label: 'Delete', variant: 'text', onClick: () => d.closeDialog() })] }); d.id = 'live-dialog'; d.openDialog(); } })));
   section('tooltip', 'Tooltip', row(cell('plain', M3.tooltipEl('Refresh the tree')), cell('on hover', M3.iconButton({ icon: 'refresh', label: 'Refresh the tree' }))));
   section('divider', 'Divider',
     h('div', { class: 'flex h-24 w-md gap-4 rounded-large bg-surface-container-low p-4' },
