@@ -64,4 +64,82 @@
   section('fab-menu', 'FAB menu',
     row(cell('closed', h('div', { class: 'flex h-48 items-end' }, M3.fabMenu({ items: menuItems }))),
       cell('open', h('div', { class: 'flex h-48 items-end', id: 'fab-menu-open' }, M3.fabMenu({ items: menuItems, open: true })))));
+  // selection controls
+  section('chip-filter', 'Filter chips',
+    states((d) => M3.filterChip({ label: 'Terminal', disabled: d }), 4),
+    states((d) => M3.filterChip({ label: 'Terminal', selected: true, disabled: d }), 4));
+  section('chip-assist', 'Assist chips',
+    states((d) => M3.assistChip({ label: 'Open file', icon: 'description', disabled: d }), 4),
+    states((d) => M3.assistChip({ label: 'Open file', icon: 'description', elevated: true, disabled: d }), 4));
+  section('chip-status', 'Status chips',
+    row(...['neutral', 'fail', 'warn', 'success', 'info'].map((r) => cell(r, M3.statusChip({ role: r, label: { neutral: 'Idle', fail: 'Failing', warn: '1 warning', success: 'Tests passed', info: 'Watching' }[r] })))));
+  section('switch', 'Switch',
+    row(cell('off', M3.switchControl({ label: 'Wrap lines' })), cell('on', M3.switchControl({ label: 'Wrap lines', selected: true })),
+      cell('pressed', (() => { const s = M3.switchControl({ label: 'Wrap lines', selected: true }); s.showPressed(); return s; })()),
+      cell('focus', (() => { const s = M3.switchControl({ label: 'Wrap lines', selected: true }); s.classList.add('outline-3', 'outline-offset-2', 'outline-secondary'); return s; })()),
+      cell('off disabled', M3.switchControl({ label: 'Wrap lines', disabled: true })), cell('on disabled', M3.switchControl({ label: 'Wrap lines', selected: true, disabled: true }))));
+  section('checkbox', 'Checkbox',
+    states((d) => M3.checkbox({ label: 'Include tests', disabled: d }), null),
+    states((d) => M3.checkbox({ label: 'Include tests', checked: true, disabled: d }), null));
+
+  // navigation
+  const files = [
+    { id: 'ws', label: 'ai_sloth_workbench', icon: 'folder_open', iconClass: 'text-mist', folder: true, expanded: true },
+    { id: 'src', label: 'src', icon: 'folder_open', iconClass: 'text-mist', folder: true, expanded: true, depth: 1 },
+    { id: 'app', label: 'app.ts', icon: 'description', iconClass: 'text-info-icon', depth: 2, trailing: h('span', { class: 'text-label-large-emphasized', text: 'M' }) },
+    { id: 'types', label: 'types.ts', icon: 'description', iconClass: 'text-info-icon', depth: 2 },
+    { id: 'tokens', label: 'tokens.json', icon: 'data_object', iconClass: 'text-warn-icon', depth: 2 },
+    { id: 'scripts', label: 'scripts', icon: 'folder', iconClass: 'text-mist', folder: true, depth: 1 },
+    { id: 'readme', label: 'DESIGN.md', icon: 'article', iconClass: 'text-on-surface-variant', depth: 1 },
+  ];
+  section('list', 'List and tree rows',
+    row(h('div', { class: 'w-64 rounded-large bg-surface-container-low', id: 'tree-demo' }, M3.list({ items: files, selected: 'app', tree: true, label: 'Files' })),
+      h('div', { class: 'w-64 rounded-large bg-surface-container-low' }, (() => {
+        const l = M3.list({ items: [{ id: 'a', label: 'Enabled row', icon: 'chat' }, { id: 'b', label: 'Hover row', icon: 'chat' }, { id: 'c', label: 'Focus row', icon: 'chat' }, { id: 'd', label: 'Pressed row', icon: 'chat' }, { id: 'e', label: 'Selected row', icon: 'chat' }], selected: 'e', label: 'States' });
+        ['', 'hover', 'focus', 'pressed'].forEach((st, i) => { if (st) l.children[i].dataset.state = st; });
+        return l;
+      })())));
+  const railItems = [{ id: 'files', icon: 'folder', label: 'Files' }, { id: 'search', icon: 'search', label: 'Search' },
+    { id: 'scm', icon: 'commit', label: 'Source control', badge: M3.countBadge({ role: 'error', label: 'Changes' }) }, { id: 'run', icon: 'play_circle', label: 'Run' }, { id: 'ext', icon: 'extension', label: 'Extensions' }];
+  section('rail', 'Navigation rail',
+    row(h('div', { class: 'rounded-large bg-surface-container-high', id: 'rail-demo' }, M3.rail({ items: railItems, active: 'files' })),
+      h('div', { class: 'rounded-large bg-surface-container-high' }, M3.rail({ items: railItems, active: 'search', labels: true })),
+      h('div', { class: 'rounded-large bg-surface-container-high' }, (() => { const r = M3.rail({ items: railItems.slice(0, 3), active: 'files' }); r.children[1].firstChild.dataset.state = 'hover'; r.children[2].firstChild.dataset.state = 'focus'; return r; })())));
+  section('tabs', 'Tabs',
+    h('div', { class: 'max-w-xl rounded-large bg-surface-container', id: 'tabs-demo' }, M3.tabs({ items: [{ id: 'app', label: 'app.ts', icon: 'description' }, { id: 'engine', label: 'engine.py', icon: 'description' }, { id: 'tokens', label: 'tokens.json', icon: 'data_object' }, { id: 'design', label: 'DESIGN.md', icon: 'article' }], active: 'app' })),
+    h('div', { class: 'max-w-xl rounded-large bg-surface-container' }, (() => { const t = M3.tabs({ items: [{ id: 't', label: 'Terminal', icon: 'terminal' }, { id: 'p', label: 'Problems', badge: M3.countBadge({ count: 1 }) }, { id: 'o', label: 'Output' }, { id: 'd', label: 'Debug console' }], active: 't' }); t.children[2].dataset.state = 'hover'; return t; })()));
+
+  // surfaces
+  section('header', 'Headers',
+    h('div', { class: 'flex max-w-xl flex-col gap-2 rounded-large bg-surface-container-low py-2' },
+      M3.header({ title: 'Explorer', actions: ['note_add', 'create_new_folder', 'refresh', 'unfold_less'].map((i) => M3.iconButton({ icon: i, label: i })) }),
+      M3.header({ title: 'Sloth suggests', size: 'medium' }), M3.header({ title: 'Release checklist', size: 'large' }), M3.header({ title: 'Settings', size: 'headline' })));
+  section('card', 'Cards',
+    row(...['elevated', 'filled', 'outlined'].map((v) => cell(v, M3.card({ variant: v, title: 'Release steps', body: 'Six steps, two done.', onClick: () => {} }))),
+      ...['elevated', 'filled', 'outlined'].map((v) => cell(`${v} hover`, (() => { const c = M3.card({ variant: v, title: 'Release steps', body: 'Six steps, two done.', onClick: () => {} }); c.dataset.state = 'hover'; c.classList.add({ elevated: 'shadow-level-2', filled: 'shadow-level-1', outlined: 'shadow-level-1' }[v]); return c; })())),
+      cell('dragged', (() => { const c = M3.card({ variant: 'elevated', title: 'Release steps', body: 'Six steps, two done.', onClick: () => {} }); c.dataset.state = 'dragged'; c.dataset.dragged = ''; return c; })())));
+  section('floating-card', 'Floating card',
+    M3.floatingCard({ title: 'Sloth suggests', body: 'Extract the palette into tokens.ts', actions: [M3.button({ label: 'Apply', variant: 'tonal' }), M3.button({ label: 'Dismiss', variant: 'text' })] }));
+  section('menu', 'Menu',
+    row(M3.menu({ label: 'File', items: [{ icon: 'visibility', label: 'Preview' }, { icon: 'content_copy', label: 'Copy path', shortcut: 'Ctrl+C' }, { icon: 'edit', label: 'Rename', selected: true }, 'divider', { icon: 'delete', label: 'Delete', disabled: true }] }),
+      (() => { const m = M3.menu({ label: 'States', items: [{ label: 'Enabled' }, { label: 'Hover' }, { label: 'Focus' }, { label: 'Pressed' }] }); ['hover', 'focus', 'pressed'].forEach((st, i) => { m.children[i + 1].dataset.state = st; }); return m; })(),
+      h('div', { id: 'menu-anchor' }, M3.button({ label: 'Open menu', variant: 'outlined', icon: 'expand_more', onClick: (e) => M3.menu({ label: 'Demo', items: [{ icon: 'chat', label: 'New chat' }, { icon: 'description', label: 'New note' }] }).open(e.currentTarget) }))));
+  section('dialog', 'Dialog',
+    row(h('div', { class: 'relative flex h-80 w-md items-center justify-center overflow-hidden rounded-large bg-surface-container-lowest' },
+      h('div', { class: 'absolute inset-0 bg-scrim/32' }),
+      (() => { const d = M3.dialog({ icon: 'delete', headline: 'Delete this note?', body: 'The note and its comments go to the bin.', actions: [M3.button({ label: 'Cancel', variant: 'text' }), M3.button({ label: 'Delete', variant: 'text' })] }); return d.panel; })()),
+    M3.button({ label: 'Open dialog', variant: 'tonal', onClick: () => { const d = M3.dialog({ icon: 'delete', headline: 'Delete this note?', body: 'The note and its comments go to the bin.', actions: [M3.button({ label: 'Cancel', variant: 'text', onClick: () => d.close() }), M3.button({ label: 'Delete', variant: 'text', onClick: () => d.close() })] }); d.id = 'live-dialog'; d.open(); } })));
+  section('tooltip', 'Tooltip', row(cell('plain', M3.tooltipEl('Refresh the tree')), cell('on hover', M3.iconButton({ icon: 'refresh', label: 'Refresh the tree' }))));
+  section('divider', 'Divider',
+    h('div', { class: 'flex h-24 w-md gap-4 rounded-large bg-surface-container-low p-4' },
+      h('div', { class: 'flex flex-1 flex-col justify-around' }, h('span', { class: 'text-body-medium', text: 'Full width' }), M3.divider(), h('span', { class: 'text-body-medium', text: 'Inset' }), M3.divider({ inset: true })),
+      M3.divider({ vertical: true }), h('span', { class: 'self-center text-body-medium', text: 'Vertical' })));
+  section('avatar', 'Avatar (MaterialShapes)',
+    row(cell('cookie 32', M3.avatar({ initials: 'AS', label: 'Account' })), cell('cookie 40', M3.avatar({ initials: 'AS', size: 40 })),
+      cell('sunny badge', h('span', { class: 'relative flex size-7 items-center justify-center text-primary-container' }, M3.shape('sunny'), M3.icon('auto_awesome', { size: 16, cls: 'relative text-on-primary-container' }))),
+      cell('arch', h('span', { class: 'relative block size-10 text-primary' }, M3.shape('arch')))));
+  section('elevation', 'Elevation',
+    h('div', { class: 'flex flex-wrap gap-6 rounded-large bg-surface p-6' }, ...[0, 1, 2, 3, 4, 5].map((l) => M3.elevation({ level: l }))),
+    row(cell('card: hover me', M3.card({ variant: 'elevated', title: 'Level 1', body: 'Hover: level 2', onClick: () => {} })),
+      cell('FAB: level 3, hover 4', M3.fab({ icon: 'edit', label: 'New task' }))));
 })(window.M3);
