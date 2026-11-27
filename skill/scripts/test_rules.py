@@ -225,5 +225,93 @@ ok("M1 the notepad tool lists the global notepads and reads one in full", names[
 ok("M2 the tool has no way to write a global notepad", [t["name"] for t in notepad_mcp.TOOLS] == ["read", "write", "edit", "guidelines"]
    and notepad_mcp.TOOLS[3]["inputSchema"]["properties"].keys() == {"name"})
 
+# ---- lint rules: Lint rules.json, enforced by the user's own linters (stand-ins here; nothing is installed) ----
+NOBIN, FAKE = T / "nobin", T / "fakebin"
+NOBIN.mkdir()
+FAKE.mkdir()
+fake = "#!/bin/sh\nprintf '%s\\n' \"$@\" >\"$0.args\"\n/bin/cat >/dev/null\n/bin/cat \"$0.out\"\n"  # PATH is cut down in these tests
+(FAKE / "ruff").write_text(fake)
+(FAKE / "ruff").chmod(0o755)
+real_path = os.environ["PATH"]
+
+
+def lint(path, new, old="", bin_dir=NOBIN):
+    os.environ["PATH"] = str(bin_dir)
+    try:
+        return rules.lint_findings(str(REPO), path, old, new)
+    finally:
+        os.environ["PATH"] = real_path
+
+
+LR, LP = rules.lint_rules()
+ok("K1 the sample Lint rules.json is copied in with the two example rules, whole, and is not listed as a notepad",
+   [r["id"] for r in LR] == ["L1", "L2"] and LP == [] and (T / "notepads" / "Lint rules.json").exists()
+   and not any(p["name"].startswith("Lint rules") for p in rules.notepads()))
+ok("K2 a broken rule is named: no words, an unknown language, the wrong linter, no rule",
+   all(rules.lint_problem(r) for r in ({"enforce": {"python": {"linter": "ruff", "rule": "N806"}}}, {"words": "x", "enforce": {"go": {}}},
+                                        {"words": "x", "enforce": {"python": {"linter": "eslint", "rule": "N806"}}}, {"words": "x", "enforce": {"python": {"linter": "ruff"}}}))
+   and rules.lint_problem(LR[0]) is None)
+f, m = lint("api/b.py", "userName = 1\n")
+ok("K3 Ruff missing: nothing found, and the warning names it and how to install it", f == [] and len(m) == 1 and "pipx install ruff" in m[0] and "L1" in m[0])
+(FAKE / "ruff.out").write_text(json.dumps([
+    {"code": "N816", "message": "Variable `userName` in global scope should not be mixedCase", "location": {"row": 2, "column": 1}, "end_location": {"row": 2, "column": 9}},
+    {"code": "N816", "message": "Variable `oldName` in global scope should not be mixedCase", "location": {"row": 1, "column": 1}, "end_location": {"row": 1, "column": 8}}]))
+f, m = lint("api/b.py", "oldName = 1\nuserName = 2\n", old="oldName = 1\n", bin_dir=FAKE)
+args = (FAKE / "ruff.args").read_text().split("\n")
+ok("K4 Ruff runs isolated, with only the rules' codes, on the text as api/b.py", args[:2] == ["check", "--isolated"]
+   and args[args.index("--select") + 1] == "N806,N815,N816" and args[args.index("--stdin-filename") + 1] == "api/b.py" and m == [])
+ok("K5 only the added line is a finding, in today's form", [(x["rule"], x["lines"], x["text"], x["notepad"]) for x in f] == [("L1", [2, 2], "userName = 2", "Lint rules.json")]
+   and "N816" in f[0]["what"])
+(FAKE / "ruff.out").write_text(json.dumps([{"code": "N816", "message": "Variable `userName` in global scope should not be mixedCase", "location": {"row": 8, "column": 1}}]))
+os.environ["PATH"] = f"{FAKE}:{real_path}"
+why = edit(A, "VALUE = 1", "VALUE = 1\nuserName = 2")
+os.environ["PATH"] = real_path
+ok("K6 the edit gate refuses an edit that breaks a lint rule, naming it like a notepad rule", why and 'L1 "I don\'t want variables to be in camelCase" (Lint rules.json): api/a.py line 8' in why)
+f, m = lint("web/a.tsx", "useEffect(() => go());\n")
+ok("K7 ESLint and its packages missing: the warning lists each package and the npm command", f == [] and len(m) == 1 and
+   "npm install --save-dev eslint @typescript-eslint/eslint-plugin eslint-plugin-react-hooks @typescript-eslint/parser" in m[0])
+for pkg in ("@typescript-eslint/eslint-plugin", "eslint-plugin-react-hooks", "@typescript-eslint/parser"):
+    (REPO / "node_modules" / pkg).mkdir(parents=True)
+    (REPO / "node_modules" / pkg / "package.json").write_text("{}")
+(REPO / "node_modules" / ".bin").mkdir()
+ES = REPO / "node_modules" / ".bin" / "eslint"
+ES.write_text(fake)
+ES.chmod(0o755)
+Path(f"{ES}.out").write_text(json.dumps([{"filePath": "web/a.tsx", "messages": [
+    {"ruleId": "react-hooks/exhaustive-deps", "severity": 2, "message": "React Hook useEffect has a missing dependency: 'go'", "line": 3, "column": 1, "endLine": 3},
+    {"ruleId": None, "severity": 2, "message": "Parsing error", "line": 1, "column": 1}]}]))
+f, m = lint("web/a.tsx", "import { useEffect } from 'react';\nconst go = () => 1;\nuseEffect(() => go(), []);\n")
+args = Path(f"{ES}.args").read_text().split("\n")
+cfg = Path(args[args.index("--config") + 1])
+ok("K8 the repository's own ESLint runs on stdin with a config kept in the settings folder, never in the repository",
+   cfg.parent == T / "lint" and args[args.index("--stdin-filename") + 1] == "web/a.tsx" and "--stdin" in args
+   and not any(p.name.startswith("eslint.config") for p in REPO.iterdir()) and m == [])
+body = cfg.read_text()
+ok("K9 the config loads the plugins from the repository and turns on only the rules, as errors with their options",
+   f'createRequire({json.dumps(str(REPO.resolve() / "package.json"))})' in body and '"react-hooks": load("eslint-plugin-react-hooks")' in body
+   and '"@typescript-eslint": load("@typescript-eslint/eslint-plugin")' in body and '"react-hooks/exhaustive-deps": ["error"]' in body
+   and '"@typescript-eslint/naming-convention": ["error", {"selector": "variable", "format": ["snake_case", "UPPER_CASE"]}]' in body)
+ok("K10 an ESLint finding of a rule becomes a finding; a parse error with no rule does not", [(x["rule"], x["lines"]) for x in f] == [("L2", [3, 3])])
+cli = subprocess.run([sys.executable, str(HERE / "rules.py"), "lint", str(REPO), "api/c.py"], input="x = 1\n", capture_output=True, text=True,
+                     env={**os.environ, "PATH": str(NOBIN)})
+ok("K11 rules.py lint answers in JSON: findings, and what could not be checked", json.loads(cli.stdout)["missing"][0].startswith("Ruff is not installed"))
+shown = json.loads(subprocess.run([sys.executable, str(HERE / "rules.py"), "show"], capture_output=True, text=True).stdout)["lint"]
+ok("K12 rules.py show lists the lint rules for the window", [r["id"] for r in shown["rules"]] == ["L1", "L2"] and shown["problems"] == [])
+lspec = {"type": "approval", "kind": "lint-rule", "title": "Add the user's rule: no print calls", "why": "The user asked for it in chat",
+         "scope": "main issue", "what_will_happen": ["Edits that add a print call are refused"], "what_else_changes": [], "after_approve_you_will_be_asked": [],
+         "exact": {"words": "no print calls", "enforce": {"python": {"linter": "ruff", "rule": "T201"}}}}
+bad_card = cards.new(G, {**lspec, "exact": {"words": "no print calls", "enforce": {"python": {"linter": "eslint", "rule": "T201"}}}})
+ok("K13 a lint-rule card with a broken entry is refused, saying what is wrong", any("lint rule" in p for p in bad_card.get("problems", [])))
+made = cards.new(G, lspec)
+card = json.loads((G / "cards" / f"{made['id']}.v1.json").read_text())
+ok("K14 nothing is saved before the user approves", [r["id"] for r in rules.lint_rules()[0]] == ["L1", "L2"])
+with open(G / "card-answers.jsonl", "a") as fh:
+    fh.write(json.dumps({"id": card["id"], "version": 1, "hash": card["hash"], "choice": "approve", "at": "now"}) + "\n")
+done = cards.do(G, card["id"])
+saved = rules.lint_rules()[0]
+ok("K15 on Approve the rule is saved as L3 with the user's words, and the card says so", done[0] and "lint rule L3" in done[1]
+   and (saved[-1]["id"], saved[-1]["words"], saved[-1]["enforce"]) == ("L3", "no print calls", lspec["exact"]["enforce"]))
+ok("K16 Approve always never answers a lint-rule card", "lint-rule" in cards.NEVER_ALWAYS)
+
 print(f"test_rules: {passed} passed, {len(failed)} failed")
 sys.exit(1 if failed else 0)
