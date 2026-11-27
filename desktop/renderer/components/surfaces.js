@@ -1,4 +1,4 @@
-// Headers, cards, the floating card, menu, dialog, divider, the MaterialShapes avatar and badge, and
+// Headers, the top-bar title, cards, the floating card, menu, dialog, divider, the MaterialShapes avatar and badge, and
 // the elevation sample. Elevation follows M3: tone first (bg-level-N or a surface-container role), a shadow only on
 // floating things (shadow-level-N), one level up on hover, level changes on the effects curve.
 (function (root) {
@@ -28,6 +28,13 @@
   function header({ title, size = 'small', actions = [], level = 2 } = {}) {
     return h('div', { class: `flex min-h-9 items-center gap-1 font-sans ${size === 'headline' || size === 'large' ? 'px-4' : 'px-3'}` },
       h(`h${level}`, { class: `m-0 min-w-0 flex-1 truncate text-on-surface ${HEADER[size]}`, text: title }), ...actions);
+  }
+
+  // brandTitle({ title, src }): the top bar's name, ai_sloth's Arch icon at 20px then the name in Quicksand bold.
+  // src is the icon's url from the page (the window: components/brand/ai-sloth-arch.svg).
+  function brandTitle({ title = 'ai_sloth', src = 'components/brand/ai-sloth-arch.svg' } = {}) {
+    return h('span', { class: 'inline-flex items-center gap-2 font-sans text-title-small-emphasized text-on-surface' },
+      h('img', { src, alt: '', width: '20', height: '20', class: 'size-5 shrink-0' }), title);
   }
 
   // card({ variant: 'elevated'|'filled'|'outlined', title, body, actions, onClick }): M3 cards (12px corners). Elevated
@@ -146,5 +153,5 @@
   const elevation = ({ level = 0 } = {}) => h('div', { class: `box-border flex size-24 flex-col items-center justify-center gap-0.5 rounded-medium font-sans ${LEVEL[level]}` },
     h('span', { class: 'text-title-small-emphasized text-on-surface', text: `Level ${level}` }), h('span', { class: 'text-label-small text-on-surface-variant', text: `${DP[level]} dp` }));
 
-  Object.assign(root.M3, { SHAPES, shape, header, card, floatingCard, menu, dialog, divider, avatar, elevation });
+  Object.assign(root.M3, { SHAPES, shape, header, brandTitle, card, floatingCard, menu, dialog, divider, avatar, elevation });
 })(window);

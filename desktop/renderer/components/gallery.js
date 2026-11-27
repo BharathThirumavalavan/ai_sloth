@@ -114,6 +114,9 @@
     h('div', { class: 'flex max-w-xl flex-col gap-2 rounded-large bg-surface-container-low py-2' },
       M3.header({ title: 'Explorer', actions: ['note_add', 'create_new_folder', 'refresh', 'unfold_less'].map((i) => M3.iconButton({ icon: i, label: i })) }),
       M3.header({ title: 'Sloth suggests', size: 'medium' }), M3.header({ title: 'Release checklist', size: 'large' }), M3.header({ title: 'Settings', size: 'headline' })));
+  section('brand', 'Top bar title',
+    row(h('div', { class: 'flex h-10 items-center rounded-large bg-surface px-3 outline outline-outline-variant' }, M3.brandTitle({ src: 'brand/ai-sloth-arch.svg' })),
+      ...[16, 24, 32, 64].map((s) => cell(`${s} px`, h('img', { src: `brand/ai-sloth-arch-${s}.png`, alt: '', width: String(s), height: String(s) })))));
   section('card', 'Cards',
     row(...['elevated', 'filled', 'outlined'].map((v) => cell(v, M3.card({ variant: v, title: 'Release steps', body: 'Six steps, two done.', onClick: () => {} }))),
       ...['elevated', 'filled', 'outlined'].map((v) => cell(`${v} hover`, (() => { const c = M3.card({ variant: v, title: 'Release steps', body: 'Six steps, two done.', onClick: () => {} }); c.dataset.state = 'hover'; c.classList.add({ elevated: 'shadow-level-2', filled: 'shadow-level-1', outlined: 'shadow-level-1' }[v]); return c; })())),

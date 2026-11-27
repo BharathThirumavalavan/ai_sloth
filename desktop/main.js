@@ -247,7 +247,10 @@ function serve(request) {
   if (url.host === 'app' && parts[0] === 'fonts' && parts.length === 2) file = FONTS.map((d) => path.join(d, path.basename(parts[1]))).find((f) => fs.existsSync(f)) ?? null;
   else if (url.host === 'app' && parts.join('/') === 'vendor/mermaid.min.js') file = MERMAID;
   else if (url.host === 'app' && parts.join('/') === 'vendor/motion.js') file = MOTION;
-  else if (url.host === 'app' && parts[0] === 'components' && parts.length === 2) file = path.join(RENDERER, 'components', path.basename(parts[1]));
+  else if (url.host === 'app' && parts[0] === 'components' && parts.length > 1) {
+    const f = path.join(RENDERER, ...parts);
+    if (f.startsWith(path.join(RENDERER, 'components') + path.sep)) file = f;  // the Material components and their brand icons, never a step out
+  }
   else if (url.host === 'app' && parts[0] === 'vendor' && parts[1] === 'whiteboard' && parts.length > 2) {
     const f = path.join(WHITEBOARD, ...parts.slice(2));
     if (f.startsWith(WHITEBOARD + path.sep)) file = f;  // the board's own files only, never a step out of its folder
