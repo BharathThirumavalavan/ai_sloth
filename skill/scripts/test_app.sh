@@ -579,6 +579,23 @@ printf '{"at":"%s","text":"is it done?"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"
 u1="$("$GS" unanswered $SI --tool </dev/null)"; u2="$("$GS" unanswered $SI --tool </dev/null)"
 check "E1 reminder: a message waiting over the limit reminds the coordinator once, during its turn; one sent just now does not yet" 'jq -e ".hookSpecificOutput.hookEventName == \"PostToolUse\"" <<<"$u1" >/dev/null && jq -r .hookSpecificOutput.additionalContext <<<"$u1" | grep -q "message 2 has had no reply" && ! grep -q "message 3" <<<"$u1" && [ -z "$u2" ]'
 check "E1 reminder and deviation hooks: the coordinator has both, the builder neither; the builder checks inside its forward hook, with time for two models" 'sperm coordinator | jq -e "(.hooks.PostToolUse[0].hooks[0].command | endswith(\"unanswered $SI --tool\")) and (.hooks.Stop[0].hooks[0].command | test(\"deviation.py check .* --hook\")) and .hooks.Stop[0].hooks[0].timeout == 330" >/dev/null && sperm builder | jq -e "(.hooks.PostToolUse == null) and (.hooks.Stop[0].hooks | length == 1) and (.hooks.Stop[0].hooks[0].command | endswith(\"forward-reply.sh $SI builder\")) and .hooks.Stop[0].hooks[0].timeout == 330" >/dev/null'
+# The coordinator's chat reply is read like a note at the end of its turn (group.sh reply-check).
+check "reply check: the coordinator's end-of-turn hooks run it after the deviation check; the builder's do not" 'sperm coordinator | jq -e ".hooks.Stop[0].hooks[1].command | endswith(\"reply-check $SI\")" >/dev/null && ! sperm builder | grep -q reply-check'
+cp "$SG/talk-sent.jsonl" "$T/talk-sent.keep"; printf '{"at":"2026-11-18T14:05:00Z","text":"ok, thanks"}\n' >>"$SG/talk-sent.jsonl"
+rck() { jq -nc --arg m "$1" --argjson a "${2:-false}" '{last_assistant_message: $m, stop_hook_active: $a}' | "$GS" reply-check $SI; }
+LONG="$(printf 'word %.0s' $(seq 70))"; TBL="$(printf '| Step | Result |\n|---|---|\n'; for i in $(seq 40); do printf '| step %s of the reminder fix | passed after the second run |\n' "$i"; done)"
+check "reply check: a clean reply and a long table pass" '[ -z "$(rck "The reminder fix is built. The tester checks it next.")" ] && [ -z "$(rck "$TBL")" ]'
+check "reply check: filler is sent back, saying what to take out" 'rck "Great question! The reminder fix is built." | jq -e ".decision == \"block\" and (.reason | test(\"filler\"))" >/dev/null'
+check "reply check: a 70-word paragraph is sent back when the user did not ask for more" 'rck "$LONG" | jq -e ".reason | test(\"70 words\")" >/dev/null'
+LIST="$(printf 'What changed:\n'; for i in $(seq 8); do printf -- '- step %s of the reminder fix now names the technician\n' "$i"; done)"
+WRAP="$(for i in $(seq 10); do printf -- '- step %s of the reminder fix is built\n' "$i"; [ "$i" != 3 ] || printf '  and tested by the tester today\n'; done)"
+check "reply check: a list under a lead-in line, and a list with a wrapped bullet, are counted bullet by bullet" '[ -z "$(rck "$LIST")" ] && [ -z "$(rck "$WRAP")" ]'
+check "reply check: hook input it cannot read, or with no reply in it, is let through quietly" 'o="$(printf "{not json" | "$GS" reply-check $SI)" && [ -z "$o" ] && [ -z "$(jq -nc "{transcript_path: \"/nope\"}" | "$GS" reply-check $SI)" ]'
+check "reply check: a reply already sent back once is let through" '[ -z "$(rck "Great question! $LONG" true)" ]'
+printf '{"at":"2026-11-18T14:06:00Z","text":"explain in detail why the reminder named the wrong person"}\n' >>"$SG/talk-sent.jsonl"
+check "reply check: after the user asks for detail a long paragraph passes, but filler is still sent back" '[ -z "$(rck "$LONG")" ] && rck "I hope this helps. $LONG" | jq -e ".reason | test(\"filler\") and (test(\"70 words\") | not)" >/dev/null'
+rdcheck "reply check: an unexplained code is sent back" 'rck "Fixed TRX-9 in the gate B path." | jq -e ".decision == \"block\"" >/dev/null'
+mv "$T/talk-sent.keep" "$SG/talk-sent.jsonl"
 # The reply's form follows the user's words (ask_kind.py); the script refuses another.
 for m in "just fix the subject line" "Can you explain in detail why the reminder named the wrong person?" "how did this 500 happen?" "still don't get it" "where are we now?"; do
   jq -nc --arg t "$m" '{at: "2026-11-18T14:02:00Z", text: $t}' >>"$SG/talk-sent.jsonl"
