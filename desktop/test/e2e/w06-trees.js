@@ -1,0 +1,201 @@
+// W6 to W9 (the tree half): every tree as VS Code draws it (guides always shown, 8px a level), Source Control and its
+// Graph, Search with its box staying put, a deep tree's folders sticking at the top, and git's word in Files.
+const { execFileSync } = require('node:child_process');
+
+module.exports = (step, T) => {
+  const { fx, assert, fs, path } = T;
+  const git = (...a) => execFileSync('git', ['-C', fx.repo, '-c', 'user.name=test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' });
+  // the box that scrolls a tree, whichever part of the side bar holds it
+  const SCROLLER = `const scroller = (el) => { for (let p = el.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight) return p; return null; };`;
+  const pad = (sel) => `parseFloat(getComputedStyle(document.querySelector(${JSON.stringify(sel)})).paddingLeft)`;
+  const shots = async (name) => {
+    for (const [w, h] of [[1600, 1000], [1100, 800]]) { await T.size(w, h); await T.shot(`${name}-${w}`); }
+    await T.size(1600, 1000);
+  };
+  const hover = async (sel) => {
+    const [x, y] = await T.js(`const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]`);
+    T.wc.sendInputEvent({ type: 'mouseMove', x, y });
+    await T.sleep(150);
+  };
+  const deep = path.join(fx.repo, 'deep');
+
+  step('W6 trees: Files and Source Control draw a guide down every open folder at 8px steps, always shown; the folder holding the row with the keyboard lights its guide', async () => {
+    fs.appendFileSync(path.join(fx.repo, '.git', 'info', 'exclude'), '\n/deep/\n');  // a deep tree for the trees, not a change for Source Control
+    let at = deep;
+    for (const level of ['one', 'two', 'three', 'four', 'five']) {
+      at = path.join(at, level);
+      fs.mkdirSync(at, { recursive: true });
+      for (let i = 1; i <= (level === 'five' ? 60 : 3); i++) fs.writeFileSync(path.join(at, `${level}-${String(i).padStart(2, '0')}.txt`), `${level} ${i}\n`);
+    }
+    await T.size(1600, 1000);
+    await T.openTab('code');
+    await T.js(`dispatchEvent(new Event('focus'))`);
+    let folder = 'deep';
+    for (const level of ['', 'one', 'two', 'three', 'four', 'five']) {
+      folder = level ? `${folder}/${level}` : folder;
+      await T.until(`${folder} in Files`, `!!document.querySelector('#grp-files .ft-dir[data-path="${folder}"]')`, 10000);  // the refresh the focus asked for may still be on its way
+      await T.click(`#grp-files .ft-dir[data-path="${folder}"]`);
+      await T.until(`${folder} open`, `!!document.querySelector('#grp-files .ft-dir[data-path="${folder}"] + .ft-kids .ft-row')`);
+    }
+    // each level 8px further in, from 8px; each open folder's guide 1px, under its chevron, at 16, 24, 32 ... px
+    assert.deepEqual(await T.js(`return ['deep', 'deep/one', 'deep/one/two', 'deep/one/two/three'].map((p) => parseFloat(getComputedStyle(document.querySelector('#grp-files [data-path="' + p + '"]')).paddingLeft))`),
+      [8, 16, 24, 32], 'rows 8px deeper each level');
+    const guides = await T.js(`return ['deep', 'deep/one', 'deep/one/two'].map((p) => { const g = document.querySelector('#grp-files [data-path="' + p + '"] + .tree-kids'), s = getComputedStyle(g, '::before');
+      return [s.left, s.borderLeftWidth, s.borderLeftColor, g.getBoundingClientRect().height > 22 * 3]; })`);
+    assert.deepEqual(guides, [['16px', '1px', 'rgb(51, 53, 58)', true], ['24px', '1px', 'rgb(51, 53, 58)', true], ['32px', '1px', 'rgb(51, 53, 58)', true]], 'a guide down each open folder, --edge, shown without the pointer on it');
+    assert.equal(await T.js(`return document.querySelector('#grp-files .ft-file').getBoundingClientRect().height`), 22, 'rows 22px');
+    // the row with the keyboard: its folder's guide is --btn-line, the others stay --edge
+    await T.js(`document.querySelector('#grp-files [data-path="deep/one/two/two-01.txt"]').focus()`);
+    await T.until('the row has the keyboard', `document.activeElement?.dataset?.path === 'deep/one/two/two-01.txt'`);
+    await T.until('the guide of the folder holding the row lit', `getComputedStyle(document.querySelector('#grp-files [data-path="deep/one/two"] + .tree-kids'), '::before').borderLeftColor === 'rgb(90, 93, 99)'`);
+    assert.equal(await T.js(`return getComputedStyle(document.querySelector('#grp-files [data-path="deep/one"] + .tree-kids'), '::before').borderLeftColor`), 'rgb(51, 53, 58)', 'only that one');
+    // Source Control: Changes, its folder, its files, each 8px deeper with a guide under the chevron above
+    await T.openTab('scm');
+    await T.until('changes listed', `document.querySelectorAll('#grp-changes .scm-file').length >= 2`, 10000);
+    assert.deepEqual([await T.js(`return ${pad('#grp-changes .scm-part')}`), await T.js(`return ${pad('#grp-changes .scm-dir-row')}`), await T.js(`return ${pad('#grp-changes .scm-file')}`)], [8, 16, 24]);
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#grp-changes .tree-kids')].slice(0, 2).map((g) => getComputedStyle(g, '::before').left)`), ['16px', '24px']);
+    await T.openTab('code');
+    await shots('w06-tree');
+  });
+
+  step('W7 Source Control as VS Code\'s: Staged Changes and Changes with counts, folders as a tree, Open File and Open Changes under the pointer; the Graph on VS Code\'s lanes with branch labels; Open Graph shows the Git Graph table', async () => {
+    fs.mkdirSync(path.join(fx.repo, 'docs', 'plan'), { recursive: true });
+    fs.writeFileSync(path.join(fx.repo, 'docs', 'w07-guide.txt'), 'how crews are named\n');
+    git('add', 'docs/w07-guide.txt');
+    git('commit', '-q', '-m', 'add the w07 guide');
+    // a side branch merged back, so the graph has two lanes
+    const branch = git('branch', '--show-current').trim();
+    git('checkout', '-q', '-b', 'w07-side');
+    fs.writeFileSync(path.join(fx.repo, 'docs', 'side.txt'), 'side\n');
+    git('add', 'docs/side.txt');
+    git('commit', '-q', '-m', 'side work');
+    git('checkout', '-q', branch);
+    git('merge', '-q', '--no-ff', '-m', 'merge the side work', 'w07-side');
+    fs.writeFileSync(path.join(fx.repo, 'docs', 'plan', 'steps.txt'), 'one\n');
+    git('add', 'docs/plan/steps.txt');
+    const commits = Number(git('rev-list', '--count', 'HEAD'));
+    try {
+      await T.openTab('scm');
+      await T.js(`dispatchEvent(new Event('focus'))`);
+      const rows = `[...document.querySelectorAll('#grp-changes .row')].map((r) => r.textContent).join(' / ')`;
+      await T.until('both sections, each with its count, folders as a tree', `${rows} === 'Staged Changes1 / docs/plan / steps.txtA / Changes2 / app / names.jsU / reminders.jsM'`, 10000);
+      // Open File and Open Changes show under the pointer only; nothing that stages, discards or commits
+      const acts = `[...document.querySelectorAll('#grp-changes .scm-file[data-path="app/reminders.js"] .scm-act')]`;
+      assert.equal(await T.js(`return getComputedStyle(document.querySelector('#grp-changes .scm-file[data-path="app/reminders.js"] .scm-acts')).display`), 'none', 'hidden at rest');
+      await hover('#grp-changes .scm-file[data-path="app/reminders.js"]');
+      assert.deepEqual(await T.js(`return ${acts}.map((b) => [b.getAttribute('aria-label'), b.getBoundingClientRect().width > 0])`), [['Open File', true], ['Open Changes', true]]);
+      assert.equal(await T.js(`return document.querySelectorAll('#side [aria-label*="Stage"], #side [aria-label*="Discard"], #side [aria-label*="Commit"]').length`), 0, 'view only');
+      await T.js(`${acts}[0].click()`);
+      await T.until('Open File: the file itself in the editor', `D.code?.getModel()?.uri.path === '/app/reminders.js'`, 10000);
+      await hover('#grp-changes .scm-file[data-path="app/reminders.js"]');
+      await T.js(`${acts}[1].click()`);
+      await T.until('Open Changes: its change', `document.querySelector('.doc-tab.on .doc-note, [role="tab"][aria-selected="true"] .doc-note')?.textContent === 'Working Tree'`, 10000);
+      // the Graph: VS Code's sizes (22px rows, lanes 11px apart, a 4px dot with its 2px edge), the merge on two lanes
+      await T.until('the graph', `document.querySelectorAll('#grp-graph .scm-commit').length === ${commits}`, 10000);
+      const graph = await T.js(`return [...document.querySelectorAll('#grp-graph .scm-commit')].map((c) => { const dots = [...c.querySelectorAll('svg.scm-lanes circle')];
+        return [c.querySelector('.scm-subject').textContent, [...c.querySelectorAll('.scm-ref')].map((r) => r.textContent).join(), c.getBoundingClientRect().height, Number(dots.at(-1).getAttribute('cx')), c.querySelector('svg').getAttribute('height')]; })`);
+      assert.deepEqual([graph[0][0], graph[0][1], graph.at(-1)[0], graph.some((g) => g[0] === 'side work')], ['merge the side work', branch, 'start', true], 'newest first, the branch\'s label on its newest commit');
+      assert.ok(graph.every((g) => g[2] === 22 && g[4] === '22'), '22px rows');
+      assert.ok(graph.some((g) => g[3] === 22) && graph.some((g) => g[3] === 11), `dots on the first and the second lane: ${JSON.stringify(graph)}`);
+      assert.deepEqual(await T.js(`const c = document.querySelector('#grp-graph .scm-commit:nth-child(2) circle:last-of-type') || document.querySelector('#grp-graph .scm-commit circle'); return [c.getAttribute('r'), c.getAttribute('stroke-width')]`), ['5', '2'], 'a 4px dot inside its 2px edge (VS Code: r 5, stroke 2)');
+      assert.ok(await T.js(`return [...document.querySelectorAll('#grp-graph path')].some((p) => / A 5 5 /.test(p.getAttribute('d')) || / A 11 11 /.test(p.getAttribute('d')))`), 'the lanes curve into each other');
+      assert.equal(await T.js(`return getComputedStyle(document.querySelector('#grp-graph .scm-ref')).backgroundColor`), 'rgb(55, 148, 255)', 'a local branch\'s label in VS Code\'s blue');
+      assert.ok(await T.js(`return !document.querySelector('#grp-graph .scm-author') && document.querySelector('#grp-graph .scm-commit').title.includes('test')`), 'the side bar shows the subject and the label; the author is in the tooltip');
+      await shots('w07-scm');
+      // Open Graph: the table in a tab, its five columns, a row per commit with its lanes
+      await T.click('#scm-graph-open');
+      await T.until('the Git Graph table in a tab', `[...document.querySelectorAll('.gg-table')].some((t) => t.getBoundingClientRect().width > 0)`, 10000);
+      assert.deepEqual(await T.js(`const t = [...document.querySelectorAll('.gg-table')].find((x) => x.getBoundingClientRect().width > 0); return [[...t.querySelectorAll('th')].map((x) => x.textContent), t.querySelectorAll('tbody tr').length,
+        t.querySelector('tbody tr .gg-desc').textContent, !!t.querySelector('tbody tr .gg-graph svg circle'), t.querySelector('tbody tr .gg-author').textContent, /^[0-9a-f]{7}$/.test(t.querySelector('tbody tr .gg-hash').textContent)]`),
+      [['Graph', 'Description', 'Date', 'Author', 'Commit'], commits, `${branch}merge the side work`, true, 'test', true]);
+      await shots('w07-graph-table');
+    } finally {
+      git('rm', '-q', '--cached', 'docs/plan/steps.txt');
+      fs.rmSync(path.join(fx.repo, 'docs', 'plan'), { recursive: true });
+    }
+    await T.js(`dispatchEvent(new Event('focus'))`);
+    await T.until('only the two changes again', `document.querySelectorAll('#grp-changes .scm-file').length === 2`);
+  });
+
+  step('W8 Search as VS Code\'s: the box and the count line stay put while the results scroll under them; file and match rows 22px, a match 8px deeper with its words lit; Dismiss under the pointer; Open in editor shows the results in a tab', async () => {
+    const dir = path.join(fx.repo, 'zoo');
+    fs.mkdirSync(dir, { recursive: true });
+    for (let f = 1; f <= 4; f++) fs.writeFileSync(path.join(dir, `pen-${f}.txt`), Array.from({ length: 20 }, (_, i) => `line ${i + 1} has a quokka in it\n`).join(''));
+    await T.openTab('search');
+    await T.js(`const i = document.querySelector('#search-panel .sr-q'); i.value = 'quokka'; i.dispatchEvent(new Event('input', { bubbles: true }))`);
+    const said = `document.querySelector('#search-panel .sr-said').textContent`;
+    await T.until('found', `${said} === '80 results in 4 files'`);
+    // a match row: 22px like its file, 8px deeper, its words starting 24px right of the file's chevron
+    const [file, hit] = await T.js(`const f = document.querySelector('#search-panel .sr-file'), m = document.querySelector('#search-panel .sr-hit');
+      return [f, m].map((r) => [r.getBoundingClientRect().height, parseFloat(getComputedStyle(r).paddingLeft), Math.round(r.querySelector('.tree-twisty').getBoundingClientRect().left), Math.round((r.querySelector('.sr-text') || r.querySelector('.ft-icon')).getBoundingClientRect().left)])`);
+    assert.deepEqual([file[0], hit[0]], [22, 22], 'both rows 22px');
+    assert.equal(hit[1] - file[1], 8, 'a match 8px deeper than its file');
+    assert.equal(hit[3] - file[2], 24, 'its words start 24px right of the file\'s chevron');
+    assert.equal(await T.js(`return getComputedStyle(document.querySelector('#search-panel .sr-match')).backgroundColor`), 'rgba(229, 192, 123, 0.267)', 'the match tinted');
+    // scrolled: the results move, the box and the count line do not
+    const place = `${SCROLLER} const head = document.querySelector('#search-panel .sr-head'), sc = scroller(head), first = document.querySelector('#search-panel .sr-hit');
+      return [Math.round(head.getBoundingClientRect().top - sc.getBoundingClientRect().top), Math.round(document.querySelector('#search-panel .sr-said').getBoundingClientRect().top), Math.round(first.getBoundingClientRect().top), sc.scrollTop]`;
+    const before = await T.js(place);
+    await T.js(`${SCROLLER} const sc = scroller(document.querySelector('#search-panel .sr-results')); sc.scrollTop += 600; sc.dispatchEvent(new Event('scroll'))`);
+    await T.sleep(200);
+    const after = await T.js(place);
+    assert.ok(after[3] > before[3], `the side bar scrolled (${before[3]} → ${after[3]})`);
+    assert.equal(after[0], 0, 'the box sits at the top of the scrolling box');
+    assert.ok(after[2] < before[2] - 300, 'the results moved up');
+    assert.ok(after[1] <= before[1] + 1, 'the count line stays in view at the top');
+    assert.ok(await T.js(`const s = document.querySelector('#search-panel .sr-said').getBoundingClientRect(), h = document.querySelector('#search-panel .sr-head').getBoundingClientRect(); return s.top >= h.top && s.bottom <= h.bottom`), 'the count line is part of what stays');
+    await shots('w08-search');
+    await T.js(`${SCROLLER} scroller(document.querySelector('#search-panel .sr-results')).scrollTop = 0`);
+    // Dismiss: the line leaves the results and the count follows
+    await hover('#search-panel .sr-hit');
+    await T.js(`document.querySelector('#search-panel .sr-hit [aria-label="Dismiss"]').click()`);
+    await T.until('one fewer', `${said} === '79 results in 4 files'`);
+    await T.js(`document.querySelector('#search-panel .sr-file [aria-label="Dismiss"]').click()`);
+    await T.until('a whole file fewer', `${said} === '60 results in 3 files'`);
+    // Open in editor: the results, by file, each line with its number, in a tab
+    await T.click('#search-panel .sr-open');
+    await T.until('the results in a tab', `[...document.querySelectorAll('.sre')].some((e) => e.getBoundingClientRect().width > 0 && e.querySelectorAll('.sre-line').length === 60)`, 10000);
+    assert.equal(await T.js(`return [...document.querySelectorAll('.sre')].find((e) => e.getBoundingClientRect().width > 0).querySelector('.sre-said').textContent`), '60 results in 3 files');
+    await T.shot('w08-results-editor-1600');
+    await T.js(`const i = document.querySelector('#search-panel .sr-q'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true }))`);
+    fs.rmSync(dir, { recursive: true });
+  });
+
+  step('W9 trees: while a deep tree scrolls, the folders its top row sits in stay at the top with a shadow, and a click on one goes back to it; Files shows git\'s word: names coloured, M and U at the right, a dot on a folder holding changes, ignored files dimmed', async () => {
+    await T.openTab('code');
+    await T.until('the deep tree is open', `!!document.querySelector('#grp-files [data-path="deep/one/two/three/four/five/five-40.txt"]')`);
+    // scrolled to the middle of the deepest folder: its five folders stick at the top, outermost first
+    await T.js(`${SCROLLER} const r = document.querySelector('#grp-files [data-path="deep/one/two/three/four/five/five-40.txt"]'), sc = scroller(r);
+      sc.scrollTop += r.getBoundingClientRect().top - sc.getBoundingClientRect().top - 300; sc.dispatchEvent(new Event('scroll'))`);
+    await T.until('five folders stuck at the top', `[...document.querySelectorAll('#grp-files .tree-sticky .ft-name')].map((n) => n.textContent).join('/') === 'deep/one/two/three/four'`);
+    assert.deepEqual(await T.js(`${SCROLLER} const s = document.querySelector('#grp-files .tree-sticky'), sc = scroller(s.parentElement); return [Math.round(s.getBoundingClientRect().top - sc.getBoundingClientRect().top), s.getBoundingClientRect().height, getComputedStyle(s, '::after').boxShadow]`),
+      [0, 110, 'rgba(0, 0, 0, 0.4) 0px 6px 6px -6px inset'], 'at the top of the scrolling box, 5 rows of 22px, VS Code\'s shadow under them');
+    await shots('w09-sticky');
+    await T.js(`[...document.querySelectorAll('#grp-files .tree-sticky .ft-row')].find((r) => r.dataset.path === 'deep/one/two').click()`);
+    await T.until('the click goes back to that folder, right under its parents', () => T.js(`${SCROLLER} const r = document.querySelector('#grp-files .ft-row:not(.tree-sticky *)[data-path="deep/one/two"]'), sc = scroller(r);
+      return Math.abs(r.getBoundingClientRect().top - sc.getBoundingClientRect().top - 44) < 2 && document.activeElement === r`));
+    // git's word: app holds an untracked and a changed file; an ignored file is dimmed
+    fs.writeFileSync(path.join(fx.repo, '.gitignore'), 'build.log\n');
+    fs.writeFileSync(path.join(fx.repo, 'build.log'), 'noise\n');
+    try {
+      await T.js(`${SCROLLER} scroller(document.querySelector('#grp-files .ft')).scrollTop = 0`);
+      await T.click('#grp-files .ft-dir[data-path="deep"]');
+      await T.js(`dispatchEvent(new Event('focus'))`);
+      await T.until('the letters', `document.querySelector('#grp-files [data-path="build.log"]')?.dataset.git === 'ignored'`);
+      if (await T.js(`return document.querySelector('#grp-files .ft-dir[data-path="app"]').getAttribute('aria-expanded') !== 'true'`)) await T.click('#grp-files .ft-dir[data-path="app"]');
+      await T.until('app open', `!!document.querySelector('#grp-files [data-path="app/names.js"]')`);
+      const look = (p) => `(() => { const r = document.querySelector('#grp-files [data-path="${p}"]'), g = r.querySelector('.ft-git'); return [r.dataset.git || null, g.textContent, getComputedStyle(r.querySelector('.ft-name')).color, getComputedStyle(g, '::before').width]; })()`;
+      assert.deepEqual(await T.js(`return [${look('app/names.js')}, ${look('app/reminders.js')}, ${look('app')}, ${look('build.log')}, ${look('.gitignore')}]`), [
+        ['U', 'U', 'rgb(115, 201, 145)', 'auto'], ['M', 'M', 'rgb(226, 192, 141)', 'auto'], ['M', '', 'rgb(226, 192, 141)', '6px'],
+        ['ignored', '', 'rgb(133, 136, 142)', 'auto'], ['U', 'U', 'rgb(115, 201, 145)', 'auto']]);
+      await shots('w09-git');
+    } finally {
+      fs.rmSync(path.join(fx.repo, '.gitignore'));
+      fs.rmSync(path.join(fx.repo, 'build.log'));
+      fs.rmSync(deep, { recursive: true });
+      const exclude = path.join(fx.repo, '.git', 'info', 'exclude');
+      fs.writeFileSync(exclude, fs.readFileSync(exclude, 'utf8').replace('\n/deep/\n', ''));
+      await T.js(`dispatchEvent(new Event('focus'))`);
+    }
+  });
+};

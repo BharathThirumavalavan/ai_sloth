@@ -1,0 +1,58 @@
+/* Search (search.js), as VS Code's: the boxes, the switches inside them and the count line stay at the top while the
+   results scroll under them; the block 0 12px 0 8px with 6px above and below, boxes 26px, 4px between them, the count
+   line 22px (6px above, 4px below); results are tree.js rows, a matching line 8px deeper than its file. */
+#search-panel { display: block; padding: 0; }
+.sr-head { position: sticky; top: 0; z-index: 4; display: flex; flex-direction: column; gap: 6px; padding: 6px 12px 0 8px; background: var(--side); }
+.sr-form { display: flex; gap: 2px; align-items: flex-start; }
+.sr-twist { width: 18px; height: 26px; display: grid; place-items: center; color: var(--dim); border-radius: 4px; flex-shrink: 0; }
+.sr-twist:hover { background: var(--band); color: var(--text); }
+.sr-twist[aria-expanded="true"] svg { transform: rotate(90deg); }
+.sr-boxes { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.sr-field { display: flex; align-items: center; gap: 1px; height: 26px; padding: 0 3px 0 0; background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; }
+.sr-field:focus-within { border-color: var(--accent); }
+.sr-in { flex: 1; min-width: 0; height: 100%; padding: 0 6px; background: none; border: 0; outline: none; color: var(--text); font: inherit; font-size: 13px; }
+.sr-opt { min-width: 20px; height: 20px; padding: 0 2px; display: grid; place-items: center; border-radius: 4px; color: var(--dim); font-size: 11px; border: 1px solid transparent; }
+.sr-opt:hover { background: var(--band); color: var(--text); }
+.sr-opt[aria-pressed="true"] { color: var(--text); border-color: var(--accent); background: #167d8d44; }
+.sr-opt:disabled { opacity: .4; cursor: default; }
+.sr-more-row { display: flex; justify-content: flex-end; margin-top: -4px; }
+.sr-more { color: var(--dim); font-size: 12px; padding: 0 6px; border-radius: 4px; } .sr-more:hover { color: var(--text); background: var(--band); }
+.sr-globs { display: flex; flex-direction: column; gap: 4px; padding-left: 20px; }
+.sr-globs .label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--dim); }
+.sr-globs .sr-in { height: 26px; background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; }
+.sr-message { display: flex; align-items: center; gap: 6px; height: 22px; margin: 0 0 4px; padding-left: 20px; font-size: 12px; white-space: nowrap; min-width: 0; }
+.sr-message[hidden] { display: none; }
+.sr-said { font-size: 12px; color: var(--dim); flex-shrink: 0; } .sr-said.bad { color: var(--red); }
+.sr-open { color: var(--accent-text); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sr-open::before { content: '- '; color: var(--dim); }
+.sr-open:hover { text-decoration: underline; }
+.sr-open[hidden] { display: none; }
+.sr-results { margin: 0; }
+.sr-file, .sr-hit { cursor: pointer; }
+.sr-file:hover, .sr-hit:hover { background: var(--ask); }
+.sr-name { color: var(--text); margin-right: 6px; white-space: nowrap; }
+.sr-dir { font-size: 12px; color: var(--faint); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sr-count { min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px; border-radius: 999px; background: var(--band); color: var(--body); font-size: 11px; line-height: 18px; text-align: center; flex-shrink: 0; }
+.sr-hit { font-size: 13px; color: var(--body); }
+.sr-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.sr-match { background: #e5c07b44; color: var(--text); border-radius: 2px; }
+.sr-old { background: #ff000033; text-decoration: line-through; } .sr-new { background: #9ccc2c33; color: var(--text); border-radius: 2px; }
+.sr-act { width: 20px; height: 20px; display: none; place-items: center; border-radius: 4px; color: var(--body); flex-shrink: 0; }
+.sr-act:hover { background: var(--band); color: var(--text); }
+.sr-acts { display: none; gap: 2px; flex-shrink: 0; margin-left: 4px; }
+.sr-file:is(:hover, :focus-within) .sr-acts, .sr-hit:is(:hover, :focus-within) .sr-acts { display: flex; }
+.sr-acts .sr-act { display: grid; width: 22px; height: 22px; }
+
+/* the results in a tab, as VS Code's search editor */
+.sre { height: 100%; overflow: auto; padding: 12px var(--page-x); font-size: 13px; }
+.sre-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.sre-label, .sre-flags, .sre-said { font-size: 12px; color: var(--dim); }
+.sre-q { color: var(--text); background: var(--ask); border: 1px solid var(--edge); border-radius: 6px; padding: 0 8px; line-height: 24px; white-space: pre; }
+.sre-said { margin: 8px 0 12px; }
+.sre-file { margin-bottom: 12px; }
+.sre-path { display: flex; align-items: center; gap: 6px; height: 22px; color: var(--text); }
+.sre-path .ft-icon { width: 16px; height: 16px; }
+.sre-line { display: flex; align-items: center; height: 22px; color: var(--body); cursor: pointer; white-space: pre; }
+.sre-line:hover { background: var(--ask); }
+.sre-n { width: 6ch; flex-shrink: 0; padding-right: 12px; text-align: right; color: var(--faint); }
+.sre-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

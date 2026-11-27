@@ -1,0 +1,191 @@
+// W18: the Rules part (the global notepads, Markdown or HTML files beside the settings file shared by every task, and
+// the rules the engine reads in them), the note page without a header row (its actions are its tab's title icons), and
+// the waiver card (a rule's finding the session says is a false alarm). The notepads folder is the test's own:
+// CLAUDE_GROUP_CONFIG points beside it.
+module.exports = (step, T) => {
+  const { fx, assert, sleep, fs, path } = T;
+  const NP = path.join(fx.root, 'notepads');
+  const ACT = (id) => `.egroup:has(#view-pad) .group-actions [data-action="${id}"]`;
+  const NAME = '.egroup:has(#view-pad) .doc-tab.on .doc-name';
+  const CHAT_TAB = '.doc-tab[data-key="chat"]';
+  const H1 = `document.querySelector('#pad-body .pad-text h4[data-level="1"]')`;  // md.js draws a "# " heading as h4 with its level
+  const PLANNING = '# Planning\n\nEvery plan names its rows.\n\n| Part | Rule |\n|---|---|\n| Scope | One issue at a time |\n| Tests | Each row has one |\n';
+  const shots = async (name) => { for (const [w, h] of [[1600, 1000], [1100, 800]]) { await T.size(w, h); await T.shot(`${name}-${w}`); } await T.size(1600, 1000); };
+  const sideRows = () => T.js(`return [...document.querySelectorAll('#grp-notepads > *')].map((r) => (r.querySelector('.grow') || r).textContent.trim())`);
+  // the Rules part opened by a click on its icon (which reads the folder again)
+  const openRulesPart = async () => { await T.openTab('work'); await T.openTab('rules'); };
+
+  step('W18 the Rules part: an empty folder says so; then the notepads A to Z and their rules, the rules table, each notepad a rendered preview', async () => {
+    fs.rmSync(NP, { recursive: true, force: true });
+    fs.mkdirSync(NP, { recursive: true });  // empty: a missing folder gets the engine's shipped notepads copied in
+    // and every shipped notepad offered once already (rules.py .shipped), so none is copied in: the user deleted them all
+    const shipped = path.join(process.env.CLAUDE_GROUP_SKILL || path.join(__dirname, '../../../skill'), 'notepads');
+    fs.writeFileSync(path.join(NP, '.shipped'), fs.readdirSync(shipped).map((n) => `${n}\n`).join(''));
+    await openRulesPart();
+    await T.until('the list says there are none', `document.querySelector('#grp-notepads .pad-none')?.textContent === 'No notepads yet.'`);
+    assert.equal(await T.js(`return document.querySelector('#grp-notepads .pad-none').title`), NP, 'its tooltip names the folder');
+    assert.deepEqual(await T.js(`return [document.querySelector('#side-name').textContent, [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group)]`),
+      ['Rules', ['notepads', 'rules']], 'the part holds the notepads and the rules');
+    fs.writeFileSync(path.join(NP, 'Planning guidelines.md'), PLANNING);
+    fs.writeFileSync(path.join(NP, 'code guidelines.md'), '# Code\n\n- C3 No debugging output left in. `check: debug-print`\n');
+    fs.writeFileSync(path.join(NP, 'Agent rules.html'), '<h1>Agent rules</h1><p id="said">nothing ran</p><table><tr><th>Rule</th></tr><tr><td>Ask first</td></tr></table>'
+      + '<script>parent.postMessage("script ran", "*"); document.getElementById("said").textContent = "a script ran"</script><img src="x" onerror="parent.postMessage(\'onerror ran\', \'*\')">');
+    fs.writeFileSync(path.join(NP, 'not a notepad.txt'), 'left out');
+    fs.appendFileSync(path.join(fx.g, 'notepad.jsonl'), `${JSON.stringify({ id: 'w18', at: fx.at(0), by: 'builder', title: 'A task note', text: 'only this task' })}\n`);
+    await openRulesPart();
+    await T.until('the notepads are listed', `document.querySelectorAll('#grp-notepads .pad-row').length === 3`, 5000);
+    assert.deepEqual(await sideRows(), ['Agent rules', 'code guidelines', 'Planning guidelines'], 'A to Z whatever the case');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#grp-rules .rule-row')].map((r) => r.textContent)`), ['C3No debugging output left in.'], 'each rule: its id and its words');
+    await T.openTab('notes');
+    await T.until('the task\'s own note is in Notes, and no notepad is', `!!document.querySelector('#grp-pad [data-pad="w18"]') && !document.querySelector('#grp-pad [data-pad^="global:"]')`, 5000);
+    await T.openTab('rules');
+    await T.click('#rules-open');
+    await T.until('the rules tab shows the table', `document.querySelector('.doc-tab.on[data-tab-kind="rules"]') && document.querySelectorAll('.view-rules tbody tr').length === 1`);
+    const table = await T.js(`return [[...document.querySelectorAll('.view-rules th')].map((c) => c.textContent), [...document.querySelectorAll('.view-rules tbody td')].map((c) => c.textContent)]`);
+    assert.deepEqual([table[0], table[1].slice(0, 5), table[1][5].length > 0],
+      [['Rule', 'Notepad', 'What it says', 'Checker', 'Checks', 'When'], ['C3', 'code guidelines', 'No debugging output left in.', 'debug-print', 'code'], true], 'id, notepad, words, checker, target, and when it is checked');
+    await shots('w18-rules');
+    await T.click('.view-rules tbody .link');
+    await T.until('the notepad named in the table opens', `document.querySelector(${JSON.stringify(NAME)})?.textContent === 'code guidelines'`);
+    await T.click('#grp-notepads [data-pad="global:Planning guidelines.md"]');
+    await T.until('the preview renders its heading and table', `${H1}?.textContent === 'Planning' && document.querySelectorAll('#pad-body .pad-text td').length === 4`);
+    assert.deepEqual(await T.js(`const s = getComputedStyle(${H1}); return [s.fontSize, s.fontWeight, s.color]`), ['14px', '600', 'rgb(230, 230, 230)'], 'the heading reads as one, as in a Markdown file\'s preview');
+    assert.deepEqual(await T.js(`return [document.querySelector(${JSON.stringify(NAME)}).textContent, [...document.querySelectorAll('#pad-body td')].map((c) => c.textContent),
+      document.querySelector('#grp-notepads .pad-row.current')?.dataset.pad, document.querySelector('.egroup:has(#view-pad) .doc-tab.on').title]`),
+      ['Planning guidelines', ['Scope', 'One issue at a time', 'Tests', 'Each row has one'], 'global:Planning guidelines.md', 'Planning guidelines.md: a global notepad, shared by every task']);
+  });
+
+  step('W18 a global notepad: Edit shows its text, Ctrl+S saves the file and the preview shows the change', async () => {
+    await T.click(ACT('note-edit'));
+    await T.until('the box holds the file\'s text', `!document.querySelector('#pad-box').hidden && document.querySelector('#pad-new-text').value === ${JSON.stringify(PLANNING)}`);
+    assert.deepEqual(await T.js(`return [document.querySelector('#pad-box .pad-name').hidden, document.querySelector(${JSON.stringify(ACT('note-edit'))}).getAttribute('aria-pressed'),
+      document.querySelector('#pad-body').hidden]`), [true, 'true', true], 'only the text is edited (the name is the file\'s); Edit is pressed; the box fills the page');
+    // a rule line the engine cannot read is said while typing, before any save
+    await T.js(`const t = document.querySelector('#pad-new-text'); t.value = t.value + '- Every plan says its effort. \`check: no-such-checker\`\\n'; t.dispatchEvent(new Event('input')); t.focus(); return 1`);
+    await T.until('the problem is said above Save', `document.querySelector('#pad-error').textContent.startsWith('Planning guidelines, line 9: "no-such-checker" is not a checker')`);
+    await T.js(`const t = document.querySelector('#pad-new-text'); t.value = t.value.replace('no-such-checker', 'effort-reason') + '| Review | Two people read it |\\n'; t.dispatchEvent(new Event('input')); return 1`);
+    await T.until('nothing wrong now', `document.querySelector('#pad-error').textContent === ''`);
+    await shots('w18-edit');
+    T.key('s', ['control']);
+    await T.until('saved; the engine gave the new rule its id', `document.querySelector('#pad-box').hidden && [...document.querySelectorAll('#pad-body .pad-text li')].some((l) => l.textContent.startsWith('P1 Every plan says its effort.'))`);
+    assert.equal(fs.readFileSync(path.join(NP, 'Planning guidelines.md'), 'utf8'), `${PLANNING}- P1 Every plan says its effort. \`check: effort-reason\`\n| Review | Two people read it |\n`);
+    assert.equal(await T.text('#status'), '✓ Saved the notepad Planning guidelines. New rules got the ids P1.');
+    await T.until('the rules list has the new rule', `[...document.querySelectorAll('#grp-rules .rule-id')].map((r) => r.textContent).join() === 'C3,P1'`);
+  });
+
+  step('W18 a new notepad from the + of Notepads: a name that is a path is refused, a good one is made and opened', async () => {
+    await T.click('#notepad-add');
+    await T.until('the box asks for a name and a kind', `!document.querySelector('#pad-box').hidden && document.activeElement.id === 'pad-new-title' && !document.querySelector('#pad-new-kind').hidden`);
+    assert.equal(await T.js(`return document.querySelector('#pad-new-title').placeholder`), 'Name: letters, digits, spaces, - and _');
+    await T.js(`document.querySelector('#pad-new-title').value = '../escape'; document.querySelector('#pad-new-text').value = '# Out'; return 1`);
+    await T.click('#pad-save');
+    await T.until('refused in words', `document.querySelector('#pad-error').textContent === "A notepad's name is letters, digits, spaces, - and _, then .md or .html."`);
+    assert.equal(fs.existsSync(path.join(fx.root, 'escape.md')), false, 'nothing written outside the folder');
+    await T.js(`document.querySelector('#pad-new-title').value = 'Review checklist'; document.querySelector('#pad-new-text').value = '# Review\\n- tests pass'; return 1`);
+    await T.click('#pad-save');
+    await T.until('made and opened', `document.querySelector(${JSON.stringify(NAME)})?.textContent === 'Review checklist' && ${H1}?.textContent === 'Review'`);
+    assert.equal(fs.readFileSync(path.join(NP, 'Review checklist.md'), 'utf8'), '# Review\n- tests pass');
+    assert.deepEqual(await sideRows(), ['Agent rules', 'code guidelines', 'Planning guidelines', 'Review checklist']);
+  });
+
+  step('W18 an .html notepad renders in a frame where nothing runs', async () => {
+    await T.js(`window.__said = []; window.addEventListener('message', (e) => __said.push(String(e.data))); return 1`);
+    const title = await T.js(`return document.title`);
+    await T.click('#grp-notepads [data-pad="global:Agent rules.html"]');
+    await T.until('the frame shows', `!!document.querySelector('#pad-body iframe.pad-html')`);
+    await sleep(800);
+    assert.deepEqual(await T.js(`const f = document.querySelector('#pad-body iframe.pad-html'); return [f.getAttribute('sandbox'), f.contentDocument, __said, document.title]`),
+      ['', null, [], title], 'a sandbox with no permission: the page cannot reach into it, and neither the script nor the onerror ran');
+    const frames = T.wc.mainFrame.framesInSubtree.filter((f) => f !== T.wc.mainFrame && f.url === 'about:srcdoc');
+    assert.equal(frames.length, 1, 'one frame of the notepad');
+    const box = (await T.boxes(['#pad-body iframe.pad-html']))[0];
+    assert.ok(box[4] > 300 && box[6] > 400, `the frame fills the page (${box[6]}x${box[4]})`);
+    // the page cannot read into the frame (nor can a script run there), so its content is read the way devtools reads it
+    const dbg = T.wc.debugger;
+    if (!dbg.isAttached()) dbg.attach('1.3');
+    // a sandboxed frame has an origin of its own, so it may live in a process of its own: read it through its own target
+    const { targetInfos } = await dbg.sendCommand('Target.getTargets');
+    const target = targetInfos.find((t) => t.type === 'iframe' && t.url === 'about:srcdoc');
+    const session = target ? (await dbg.sendCommand('Target.attachToTarget', { targetId: target.targetId, flatten: true })).sessionId : undefined;
+    const { root } = await dbg.sendCommand('DOM.getDocument', { depth: -1, pierce: true }, session);
+    const all = [], walk = (n) => { all.push(n); for (const k of [...(n.children || []), ...(n.contentDocument ? [n.contentDocument] : [])]) walk(k); };
+    walk(root);
+    const frameDoc = all.find((n) => n.nodeName === 'IFRAME' && (n.attributes || []).includes('pad-html'))?.contentDocument;
+    const inDoc = []; ((w) => { const go = (n) => { inDoc.push(n); (n.children || []).forEach(go); }; go(w); })(frameDoc || root);
+    const textOf = (n) => (n.nodeType === 3 ? n.nodeValue : (n.children || []).map(textOf).join(''));
+    const body = inDoc.find((n) => n.nodeName === 'BODY');
+    await dbg.sendCommand('DOM.enable', {}, session); await dbg.sendCommand('CSS.enable', {}, session);
+    const colour = (await dbg.sendCommand('CSS.getComputedStyleForNode', { nodeId: body.nodeId }, session)).computedStyle.find((p) => p.name === 'color').value;
+    dbg.detach();
+    assert.deepEqual([textOf(inDoc.find((n) => n.nodeName === 'H1')), textOf(inDoc.find((n) => (n.attributes || []).includes('said'))), inDoc.filter((n) => n.nodeName === 'TD').length, colour],
+      ['Agent rules', 'nothing ran', 1, 'rgb(184, 187, 192)'], 'the heading and table render in the window\'s text colour; the script left the text as it was');
+    await T.shot('w18-html-1600');
+  });
+
+  step('W18 a note page has no header row; copy, delete and Edit are its tab\'s title icons; delete asks first', async () => {
+    await T.click('#grp-notepads [data-pad="global:Review checklist.md"]');
+    await T.until('the notepad shows', `${H1}?.textContent === 'Review'`);
+    assert.deepEqual(await T.js(`return [document.querySelector('#view-pad .view-head'), [...document.querySelectorAll('.egroup:has(#view-pad) .group-actions button')].map((b) => [b.dataset.action, b.getAttribute('aria-label'), b.textContent]).filter(([a]) => a.startsWith('note-'))]`),
+      [null, [['note-copy', 'Copy this note', ''], ['note-delete', 'Delete this note', ''], ['note-edit', 'Edit this note', '']]]);
+    // the page's text starts right under the breadcrumbs or the tab row: no band between
+    const [strip, body] = await T.boxes(['.egroup:has(#view-pad) .tab-bar', '#pad-body']);
+    assert.ok(body[1] - strip[3] <= 23, `the page starts under the tab row (gap ${body[1] - strip[3]}px)`);
+    await T.click(ACT('note-delete'));
+    await T.until('asks first', `!!document.querySelector(${JSON.stringify(ACT('note-delete-yes'))}) && !document.querySelector(${JSON.stringify(ACT('note-delete'))})`);
+    assert.equal(fs.existsSync(path.join(NP, 'Review checklist.md')), true, 'nothing deleted before the yes');
+    await T.click(ACT('note-delete-yes'));
+    await T.until('deleted: its tab and row are gone', `!document.querySelector('#grp-notepads [data-pad="global:Review checklist.md"]') && !document.querySelector('.doc-tab[data-key="note:global:Review checklist.md"]')`);
+    assert.equal(fs.existsSync(path.join(NP, 'Review checklist.md')), false);
+  });
+
+  step('W18 a waiver card shows the rule, the file, the exact lines and the reason, with Approve and Reject only', async () => {
+    fs.writeFileSync(path.join(fx.g, 'group.json'), JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(fx.g, 'group.json'))), front: 'ai_sloth' }));  // cards are an ai_sloth task's
+    await T.click(CHAT_TAB);
+    const exact = { rule: 'C3', repo: fx.repo, path: 'app/reminders.js', text: "  console.log('reminder sent', job.id);", why: 'The line is in a script run by hand, never in the server.' };
+    const spec = { type: 'approval', kind: 'waiver', title: 'Waive C3 in app/reminders.js', why: 'A rule flagged a line the session says is fine', scope: 'main issue',
+      what_will_happen: ['The finding is kept as a false alarm: the rule stops flagging these lines'], what_else_changes: [], after_approve_you_will_be_asked: [], exact };
+    const parts = `[document.querySelector('#card .title')?.textContent, [...document.querySelectorAll('#card .kv')].map((k) => [k.firstChild.textContent, k.lastChild.textContent]),
+      document.querySelector('#card .ap-exact pre')?.textContent, [...document.querySelectorAll('#card .ap-buttons button')].map((b) => b.textContent)]`;
+    // the rule is named with its words from the notepad that holds it (code guidelines.md, written in the first step)
+    const want = [spec.title, [['Rule', 'C3: No debugging output left in.'], ['File', `app/reminders.js in ${fx.repo}`], ['Why it is a false alarm', exact.why]], exact.text, ['Approve', 'Reject']];
+    let made = null;
+    try { made = T.newCard(spec); } catch (e) {
+      assert.fail(`the engine did not issue the waiver card: skill/scripts/cards.py kind "waiver" with exact {rule, repo, path, text, why} (it said: ${String(e.stdout || e.message).trim()})`);
+    }
+    await T.until('the waiver card is pinned, its rule named with its words', `document.querySelector('#card .title')?.textContent === ${JSON.stringify(spec.title)} && !document.querySelector('#card').hidden
+      && document.querySelector('#card .kv')?.lastChild.textContent.startsWith('C3: ')`);
+    assert.deepEqual(await T.js(`return ${parts}`), want, 'rule, file, the exact lines and the reason; Approve and Reject only');
+    await shots('w18-waiver');
+    await sleep(800);
+    await T.click('#card [data-step="approve"]');
+    await T.statusIs('approved', `✓ Approved: ${spec.title}.`);
+    assert.deepEqual((({ id, choice }) => [id, choice])(fx.rows('card-answers.jsonl').at(-1)), [made.id, 'approve']);
+  });
+
+  // A deviation card's rule items come from a build step that broke a rule, and rule notes from two models reading a
+  // card: neither can be made here, so these cards are drawn from the engine's form (cards.py) as the window gets them.
+  step('W18 a deviation card names each broken rule with its file, lines and text; rule notes show on a card without stopping it', async () => {
+    const pinned = async (card) => {
+      await T.js(`S.st = { ...S.st, cards: [${JSON.stringify({ id: 'w18x', version: 1, hash: '0'.repeat(64), state: 'waiting', newest: true, invalid: false, scope: 'main issue', what_will_happen: [], ...card })}, ...S.st.cards] }; paintCard(); return 1`);
+      await T.until(`the ${card.kind} card is drawn`, `document.querySelector('#card .title')?.textContent === ${JSON.stringify(card.title)}`);
+      return T.js(`return [...document.querySelectorAll('#card .ap-rule')].map((r) => [r.querySelector('.section-label').textContent, ...[...r.querySelectorAll('.kv')].map((k) => k.firstChild.textContent + ': ' + k.lastChild.textContent), r.querySelector('pre')?.textContent || null])`);
+    };
+    const rows = await pinned({ kind: 'deviation', title: 'The build broke a rule', why: 'A build step left debugging output',
+      exact: { approach: 'c1', check: 'after step 2', items: [{ kind: 'rule', rule: 'C3', what: 'debugging output: console.log', repo: fx.repo, path: 'app/reminders.js', lines: [4, 4], text: "console.log('sent');", source: 'rules' },
+        { kind: 'rule', rule: 'C3', what: 'a print left in', evidence: 'names.js prints every technician', source: 'sonnet' }, { kind: 'file', what: 'names.js was not in the approach', evidence: 'git status' }] } });
+    assert.deepEqual(rows, [
+      ['Breaks C3: No debugging output left in.', 'What: debugging output: console.log', `File: app/reminders.js, line 4 in ${fx.repo}`, 'Found by: the rule check', "console.log('sent');"],
+      ['Breaks C3: No debugging output left in.', 'What: a print left in', 'Evidence: names.js prints every technician', 'Found by: sonnet', null]], 'each broken rule readable: its id and words, where, the very lines');
+    assert.equal(await T.js(`return [...document.querySelectorAll('#card table td')].map((c) => c.textContent).includes('names.js was not in the approach')`), true, 'the other differences stay in their table');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#card .ap-buttons button')].map((b) => b.textContent)`), ['Accept', 'Reject']);
+    await T.shot('w18-deviation-rules-1600');
+    const notes = await pinned({ kind: 'implement', title: 'Build plan version 3', why: 'Nothing is built before you approve the plan',
+      exact: { plan_version: 3, areas: [{ change: 'Reminder reads the current technician', why: 'stale copy' }] },
+      rule_notes: { card: 'w18x', version: 1, at: fx.at(0), models: ['opus', 'sonnet'], items: [{ kind: 'rule', rule: 'C3', what: 'the plan prints the names to debug', evidence: 'row 1 says "print the names"', source: 'opus' }] } });
+    assert.deepEqual(notes, [['Rule C3: No debugging output left in.', 'What: the plan prints the names to debug', 'Evidence: row 1 says "print the names"', 'Found by: opus', null]]);
+    assert.deepEqual(await T.js(`return [document.querySelector('#card .ap-notes > .section-label').textContent, [...document.querySelectorAll('#card .ap-buttons button')].map((b) => b.textContent)]`),
+      ['Rule notes', ['Approve', 'Change', 'Reject']], 'the notes are shown and the card is answered as always');
+    await T.shot('w18-rule-notes-1600');
+    await T.js(`refreshState(true); return 1`);
+  });
+};

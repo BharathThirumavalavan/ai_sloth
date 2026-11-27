@@ -1,9 +1,10 @@
 'use strict';
 // The window: paints what the bridge reads from the group's files and sessions, and sends only what the user types or
 // clicks. Every part repaints only when what it shows changed, so polls never flicker or move the scroll.
-// This file holds what every part uses (the state S, the helpers, reading) and the frame around them: the header, the
-// chat's rows, the side bar, the pages, the keys. The parts load after it and share its names: plan.js, cards.js,
-// pad.js, peek.js, tasks.js, composer.js, suggest.js.
+// This file holds what every part uses (the state S, the helpers, reading) and the frame around them: the title bar's
+// task, the chat's rows, the side bar, the layout, the keys. The parts load after it and share its names: shell.js (the
+// status bar, the panel, the menus), docs.js (the editor groups and their tabs), plan.js, cards.js, pad.js, skills.js, peek.js,
+// tasks.js, composer.js, suggest.js.
 const api = window.sloth;
 const { markdown, inline, ansi, markColour, hm, firstChange } = window.MD;
 const $ = (s) => document.querySelector(s);
@@ -23,9 +24,13 @@ const HELP = [
   ['Paste, drop or the clip', 'attach files'],
   ['↑ / ↓', 'bring back something you sent'],
   ['ctrl+g', 'jump to what waits for you'],
-  ['ctrl+b', 'side bar'],
+  ['ctrl+b / ctrl+j', 'side bar / panel'],
   ['ctrl+,', 'settings'],
-  ['click', 'open a file\'s change or a session; Esc goes back'],
+  ['click', 'open a file, a change or a session as a tab; the Chat tab is the way back'],
+  ['ctrl+w', 'close the tab'],
+  ['ctrl+\\', 'split: the tab in a new group at the right'],
+  ['ctrl+tab', 'the tab shown before; Shift: the other way'],
+  ['ctrl+1 / 2 / 3', 'the first, second or third group'],
   ['1, 2, 3', 'pick that answer'],
   ['ctrl+l', 'links and servers'],
   ['PgUp / PgDn', 'scroll'],
@@ -35,18 +40,20 @@ const HELP = [
 
 const S = {
   info: null, st: null, team: null,
-  view: 'chat', role: null, smith: false, diff: null, peek: null,  // what the main area shows; set only by go()
+  // view: the page of the focused group's tab ('chat', 'file', 'diff', 'pad', 'settings'); role and smith: the session
+  // whose page the open panel shows (peek.js), else null; all set only by applyLayout()
+  view: 'chat', role: null, smith: false, diff: null, peek: null,
   rows: [],                                                         // the chat as painted: {key, el, head, it}
   mode: { vibe: false, level: 'hands', agreed_at: null, always: [] }, autoTried: {},
   planOpen: null, planRowOpen: {}, stepShown: null, stepOpen: false, planKey: null, planSince: 0, promptId: null, promptSince: 0,
-  announced: null, linksOpen: false, stick: true, statusKind: '', since: {},
+  announced: null, linksOpen: false, stick: true, statusKind: '',
   cardKey: null, cardSince: 0, cardMode: null,  // the approval card pinned above the input, and which step of answering it shows
   padId: null, padEdit: null, padAsk: null, padFiles: [], restartAsk: null, term: null, termLive: false, tasks: [], taskAsk: null, taskPage: 0, newFolder: null,
   attachments: [], history: [], histPos: 0, busy: {}, stateAsked: 0, stateShown: 0, peekAsked: 0, teamAsked: 0, statusOf: null,
   held: {},  // the lists that wait to be sent, by kind and task (see held)
   doc: null, fileFind: null, finds: null, filesTree: null, changedKey: null,  // the file on the file page and its find box; the pad's and the diff's find boxes; the Files tree
 };
-const prefs = Object.assign({ side: false, sideW: 300, folded: {}, foldedRoles: {}, foldedDirs: {}, split: true }, (() => {
+const prefs = Object.assign({ side: false, sideW: 300, folded: {}, foldedRoles: {}, foldedDirs: {}, split: true, layout: {} }, (() => {
   try { return JSON.parse(localStorage.getItem('sloth-prefs')) || {}; } catch { return {}; }
 })());
 const savePrefs = () => { try { localStorage.setItem('sloth-prefs', JSON.stringify(prefs)); } catch { /* kept for this window only */ } };
@@ -119,11 +126,8 @@ function keyed(el, key, build, soft) {
 }
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const atBottom = (el) => el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-const tilde = (p) => (p && S.info && p.startsWith(S.info.home) ? `~${p.slice(S.info.home.length)}` : p || '');
-// A long path shows its end: the last folders say where the session works; the full path is in the tooltip.
-const shortPath = (p) => (p.length > 44 ? `…/${p.split('/').slice(-2).join('/')}` : p);
 const rolesAtPrompt = () => Object.entries(S.team?.team || {}).filter(([, t]) => t.state === 'waiting').map(([r]) => r);
-const watchingSession = () => S.view === 'peek' && !S.smith;  // a team member's live screen, not its Agent Smith chat
+const watchingSession = () => !!S.role && !S.smith;  // the panel shows a team member's live screen, not its Agent Smith chat
 const isSession = (role) => !!S.team?.team?.[role];  // a Claude session of the team, not one of the user's plain shells
 const shellOf = (name) => (S.team?.terminals || []).find((t) => t.name === name);
 // The task's Linear issue as its key (ABC-12), read from its link; null without one.
@@ -142,6 +146,15 @@ function confirmBtns(yes, yesData, noData) {
   const b = iconBtn('tick', yesData, yes);
   b.classList.add('danger');
   return [b, iconBtn('close', noData, 'No, keep it as it is')];
+}
+
+// A side bar group's fold, kept by its name.
+function wireFold(g) {
+  const name = g.dataset.group, fold = g.querySelector('.fold');
+  if (!fold) return;  // Search has no fold
+  const show = () => { fold.setAttribute('aria-expanded', String(!prefs.folded[name])); g.classList.toggle('is-folded', !!prefs.folded[name]); };
+  show();
+  fold.addEventListener('click', () => { prefs.folded[name] = !prefs.folded[name]; show(); savePrefs(); if (S.st) paintSideBar(); });  // a folded one docks at the bottom
 }
 
 // The few words beside a side bar group's title; `onlyFolded`: shown only while the group is folded.
@@ -209,21 +222,12 @@ const refreshPeek = () => once('peek', async () => {
   return paintPeek();
 });
 
-// ---- the header: who, what task, where it runs, what waits -----------------------------------------------------
+// ---- the task in the title bar, what waits (the bell), and the alerts over the chat -----------------------------
 function paintTop() {
   const st = S.st;
   if (!st) return;
   document.title = `${S.info?.app || 'ai_sloth'} · ${st.name}`;
-  $('#name').textContent = st.name;
-  // the id once: no separate name when the folder or the issue key already ends with it
-  const tail = (x) => { const n = st.name.toLowerCase(), l = x.toLowerCase(); return l.endsWith(n) && /[^a-z0-9]/.test(l.at(-n.length - 1) || ''); };
-  $('#name').hidden = [tilde(st.cwd || ''), issueKey() || ''].some(tail);
-  $('#task').textContent = st.task || '';
-  const key = issueKey();
-  $('#issue-key').hidden = !key || key.toLowerCase() === st.name.toLowerCase();
-  $('#issue-key').textContent = key || '';
-  $('#folder').textContent = shortPath(tilde(st.cwd));
-  $('#folder').title = `The folder this session works in: ${st.cwd || 'unknown'}`;
+  paintCommandCenter();
   const roles = rolesAtPrompt(), cards = waitingCards(), perms = waitingPerms();
   const n = st.waiting.length + roles.length + cards.length + perms.length;
   const bell = $('#bell');
@@ -304,8 +308,8 @@ const reportSaid = (it) => `The ${it.who} ${it.did} piece of work ${it.point}${i
 // One chat row: {el, head}. `head` is a note's title line, repainted when its question is answered.
 function buildItem(it) {
   if (it.type === 'you') {
-    const ticks = h('span', { class: 'ticks', 'data-at': it.at || '' });
-    return { el: h('div', { class: 'item you' }, it.files?.length ? thumbs(it.files) : null, h('div', { class: 'bubble' }, ...(it.text || '').split(/(https?:\/\/[^\s<>)\]]+)/).map((part, i) => (i % 2 ? inline(part).map((n) => dom(n)) : part)).flat(), ticks)) };
+    const ticks = h('span', { class: 'ticks', 'data-at': it.at || '' }), noReply = h('div', { class: 'no-reply', role: 'status', hidden: true });
+    return { noReply, el: h('div', { class: 'item you' }, it.files?.length ? thumbs(it.files) : null, h('div', { class: 'bubble' }, ...(it.text || '').split(/(https?:\/\/[^\s<>)\]]+)/).map((part, i) => (i % 2 ? inline(part).map((n) => dom(n)) : part)).flat(), ticks), noReply) };
   }
   if (it.type === 'card') return buildCardRow();
   if (it.type === 'permission') return buildPermRow();
@@ -373,26 +377,67 @@ function paintTicks() {
   });
 }
 
+// "no reply yet" under a line of the user's that no note answered in time (bridge.py chat_items: late_at). Painted
+// with each team read too, since the state is read again only when a file changes.
+function paintUnanswered() {
+  if (!S.st) return;
+  const stopped = S.team?.team?.coordinator?.state === 'stopped';
+  S.rows.forEach((r, i) => {
+    const it = S.st.items[i];
+    if (!r.noReply || !it) return;
+    const late = it.unanswered && Date.now() >= Date.parse(it.late_at), mins = Math.floor((Date.now() - Date.parse(it.at)) / 60000);
+    const text = !late ? '' : `no reply yet · ${stopped ? 'the coordinator is not running' : mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${mins % 60} min`}`;
+    if (r.noReply.textContent !== text) { r.noReply.textContent = text; r.noReply.hidden = !text; }
+  });
+}
+
+// A note answering "explain in detail", "again" or "how did it happen" (its form): its report, which the notepad
+// holds under the report's file name, opens as a tab beside the chat when the note arrives. Once per note
+// (remembered); the notes already there when the window opens stay shut.
+const REPORT_FORMS = new Set(['detail', 'again', 'how']);
+function openReports(firstPaint) {
+  for (const it of S.st.items) {
+    const key = `${S.st.issue}|${it.at}`;
+    if (it.type !== 'note' || !REPORT_FORMS.has(it.form) || !it.report || prefs.reportOpened?.[key]) continue;
+    const entry = S.st.pad.find((e) => e.title === it.report.split('/').pop());
+    if (!firstPaint && !entry) continue;  // the report reaches the notepad just after its note: a later read has it
+    prefs.reportOpened = { ...prefs.reportOpened, [key]: true };
+    savePrefs();
+    if (!firstPaint) openBesideChat({ kind: 'note', key: `note:${entry.id}`, id: entry.id });
+  }
+}
+function openBesideChat(tab) {
+  const chat = S.layout.groups.find((g) => g.tabs.some((t) => t.kind === 'chat')), other = S.layout.groups.find((g) => g !== chat);
+  if (other) Tabs.open(tab, { group: other.id });
+  else {
+    Tabs.open(tab, { group: chat.id });
+    Tabs.split(chat.id, tab.key, 'right', { moveIt: true });
+  }
+  Tabs.show('chat', chat.id);  // beside the chat: the chat shows too, whatever its group showed before
+}
+
 function paintItems() {
   paintBuildPin();
-  const items = S.st.items, keys = items.map(itemKey);
+  const items = S.st.items, keys = items.map(itemKey), firstPaint = !S.rows.length;
   const from = firstChange(S.rows.map((r) => r.key), keys);
   if (from < S.rows.length || from < keys.length) {
-    const first = !S.rows.length;
-    $('#chat').classList.toggle('jump', first);  // the first paint shows everything at once, without the arrival fade
+    $('#chat').classList.toggle('jump', firstPaint);  // the first paint shows everything at once, without the arrival fade
     for (const r of S.rows.splice(from)) r.el.remove();
     const fresh = items.slice(from).map((it, i) => ({ key: keys[from + i], it, ...buildItem(it) }));
     $('#items').append(...fresh.map((r) => r.el));
     for (const r of fresh) {  // a note's picture is drawn once the note is on the page: its width decides the layout
       const box = r.it.picture && r.el.querySelector('.note-picture');
       if (box) Viz.draw(box, r.it.picture);  // a flow of boxes and arrows, or a bar or line chart
+      if (r.head) Figure.drawAll(r.el);  // its Mermaid diagrams and charts
     }
     S.rows.push(...fresh);
-    if (first || S.stick) toBottom();
+    if (firstPaint || S.stick) toBottom();
     else paintNewHint(true);
   }
   S.rows.forEach((r, i) => (r.head ? paintHead(r) : r.planRow ? paintPlanRow(r) : r.cardRow ? paintCardRow(r) : r.permRow ? paintPermRow(r)
     : r.what && (r.what.textContent = reportSaid(items[i]))));  // a rewritten report: its summary changes where it stands
+  paintUnanswered();
+  openReports(firstPaint);
   paintStep();
 }
 
@@ -455,73 +500,110 @@ function paintState() {
 // ---- the side bar: changes and the team ------------------------------------------------------------------------
 // The side bar shows the groups the task's settings list, in that order. A group left out is not drawn at all; one
 // that has nothing to show (no changed files) still hides itself.
-// The side bar's three tabs and the groups each holds. A tab shows only its own groups; a tab none of whose groups the
-// side bar setting shows is not drawn. The open tab is kept per task.
-const SIDE_TABS = { steps: 'work', team: 'work', changes: 'code', files: 'code', pad: 'notes', secrets: 'notes' };
-const SIDE_TABS_ON = true;  // false shows every group in one list, as before the tabs
+// The side bar's parts, picked in the activity strip at the window's left edge (as in VS Code), and the groups each
+// holds. A part shows only its own groups; a part none of whose groups the side bar setting shows has no icon. Open
+// Editors, Search and the commit graph are not settings: they come with Files, the Search part and Changes. Nor is the
+// Rules part (the global notepads and their rules), nor the Skills part (one section per skills folder, skills:<plugin>,
+// then Claude Code's own): they are every task's, so they always show.
+const SIDE_TABS = { steps: 'work', team: 'work', editors: 'code', files: 'code', search: 'search', changes: 'scm', graph: 'scm', pad: 'notes', secrets: 'notes',
+  notepads: 'rules', rules: 'rules', skills: 'skills', builtin: 'skills' };
+const WITH = { editors: 'files', graph: 'changes' };  // shown, just before or after, wherever that group is
+const ALWAYS = { search: 0, notepads: 0, rules: 1, skills: 2, builtin: 3 };  // groups no setting lists, and their place in their part
+const SIDE_NAMES = { work: 'Work', code: 'Code', search: 'Search', scm: 'Source Control', notes: 'Notes', rules: 'Rules', skills: 'Skills' };  // the side bar card's title
+const ALWAYS_SHOWN = ['search', 'rules', 'skills'];
 function sideTab() {
-  const order = S.st.side_bar || [], shown = ['work', 'code', 'notes'].filter((t) => order.some((n) => SIDE_TABS[n] === t));
-  const want = prefs.sideTab?.[S.st.issue];
-  return [shown.includes(want) ? want : shown[0], shown];
+  const order = S.st.side_bar || [], shown = Layout.ACTIVITIES.filter((t) => ALWAYS_SHOWN.includes(t) || order.some((n) => SIDE_TABS[n] === t));
+  return [shown.includes(S.layout.activity) ? S.layout.activity : shown[0], shown];
 }
-function showSideTab(tab) {
-  prefs.sideTab = { ...prefs.sideTab, [S.st.issue]: tab };
-  savePrefs();
-  paintSideBar();
-}
+const showSideTab = (tab) => setLayout(Layout.pick(S.layout, tab));
 
 function paintSideBar() {
-  const order = S.st.side_bar || [], [tab, shown] = SIDE_TABS_ON ? sideTab() : [null, []];
-  $('#side-tabs').hidden = !shown.length;
-  for (const b of document.querySelectorAll('#side-tabs [data-tab]')) {
-    b.hidden = !shown.includes(b.dataset.tab);
-    b.classList.toggle('on', b.dataset.tab === tab);
-    b.setAttribute('aria-selected', String(b.dataset.tab === tab));
+  const order = S.st.side_bar || [], [tab, shown] = sideTab();
+  for (const b of document.querySelectorAll('#activity [data-activity]')) {
+    b.hidden = !shown.includes(b.dataset.activity);
+    b.classList.toggle('on', S.layout.sideOpen && b.dataset.activity === tab);
+    b.setAttribute('aria-pressed', String(S.layout.sideOpen && b.dataset.activity === tab));
   }
+  $('#side-name').textContent = SIDE_NAMES[tab] || '';
+  for (const b of $('#side-tools').children) b.hidden = b.dataset.part !== tab;
+  const at = (n) => (order.includes(n) ? order.indexOf(n) * 10 + 5 : -1);
+  const place = (name) => (name in ALWAYS ? ALWAYS[name] : !(name in WITH) ? at(name) : at(WITH[name]) < 0 ? -1 : at(WITH[name]) + (name === 'editors' ? -1 : 1));
   document.querySelectorAll('#side .group').forEach((g) => {
-    const at = order.indexOf(g.dataset.group);
+    const name = g.dataset.group.split(':')[0], at = place(name);
     g.classList.toggle('off', at < 0);
-    g.classList.toggle('tab-off', !!tab && g.dataset.group in SIDE_TABS && SIDE_TABS[g.dataset.group] !== tab);
+    g.classList.toggle('tab-off', name in SIDE_TABS && SIDE_TABS[name] !== tab);
     g.style.order = at < 0 ? '' : String(at);
   });
-  const first = order.find((n) => (!tab || SIDE_TABS[n] === tab) && !document.querySelector(`#side .group[data-group="${n}"]`)?.hidden);
-  document.querySelectorAll('#side .group').forEach((g) => g.classList.toggle('first', g.dataset.group === first));
+  const [first] = Panes.paint([...document.querySelectorAll('#side-scroll .group')].filter((g) => !g.classList.contains('off') && !g.classList.contains('tab-off') && !g.hidden)
+    .sort((a, b) => a.style.order - b.style.order), tab);
+  document.querySelectorAll('#side .group').forEach((g) => g.classList.toggle('first', g === first));
   $('#side').classList.toggle('empty', !order.length);
 }
 
-// The changes arrive as the rows of the tree (group_read.py tree_rows): a repository, its folders, its files.
-function paintChanges() {
-  const rows = S.team.changes;
-  const files = (rows || []).filter((r) => r[0] === 'file');
-  document.querySelector('.group[data-group="changes"]').hidden = !files.length;  // no changed file: nothing to open, so no group
-  const sum = (i) => files.reduce((n, f) => n + (/^\d+$/.test(f[i]) ? Number(f[i]) : 0), 0);
-  foldSum('changes', `${plural(files.length, 'file')} · +${sum(4)} −${sum(5)}`, true);
-  // A folded repository or folder hides every row under it; each row's key is its path, so folds survive a repaint.
-  const folded = prefs.foldedDirs, under = (key) => Object.keys(folded).some((k) => folded[k] && key.startsWith(`${k}/`));
-  // the first 7 files; "Show all N" opens the rest
-  const cap = S.changesAll ? Infinity : 7;
-  let repoName = '', dirs = [], shownFiles = 0;
-  keyed($('#grp-changes'), [rows, { ...folded }, cap], () => (rows || []).map(([kind, ...r]) => {
-    const twist = (key) => h('span', { class: `arrow${folded[key] ? '' : ' open'}` });  // the arrow itself is drawn by app.css
-    if (shownFiles >= cap) return null;
-    if (kind === 'repo') { repoName = r[0]; dirs = []; return h('button', { type: 'button', class: 'row repo', 'data-fold': r[0], 'aria-expanded': String(!folded[r[0]]), title: `${r[0]} · ${plural(r[1], 'file')} changed` }, twist(r[0]), h('span', { class: 'grow', text: r[0] })); }
-    if (kind === 'folder') {
-      dirs = [...dirs.slice(0, r[1]), r[0]];
-      const key = [repoName, ...dirs].join('/');
-      return under(key) ? null : h('button', { type: 'button', class: 'row folder', 'data-fold': key, 'aria-expanded': String(!folded[key]), style: { paddingLeft: `${22 + r[1] * 14}px` } }, twist(key), h('span', { class: 'grow', text: r[0] }));
-    }
-    const [repo, file, letter, add, rem, depth] = r;
-    if (under(`${repoName}/${file}`)) return null;  // a file row carries the repository's full path; folds use its name
-    shownFiles++;
-    return h('button', { class: 'row file', 'data-file': `${repo}\n${file}`, 'data-repo': repo, 'data-path': file, 'data-letter': letter,
-      title: `${file} · +${add} −${rem}`, style: { paddingLeft: `${22 + depth * 14}px` } },  // names only: the line counts are in the tooltip
-    h('span', { class: `letter ${letter}`, text: letter }), h('span', { class: 'grow', text: file.split('/').pop() }));
-  }).concat(files.length > cap ? h('button', { type: 'button', class: 'row show-all', text: `Show all ${files.length}`, onclick: () => { S.changesAll = true; paintChanges(); } }) : []), true);
+// ---- the window's layout: one plain object per task (layout.js), changed only through setLayout ---------------------
+function setLayout(next) {
+  S.layout = next;
+  prefs.layout = { ...prefs.layout, [S.info.issue]: next };
+  savePrefs();
+  applyLayout();
+}
+// What the page shows of the layout: the side bar, its part and its width, the editor groups with their tabs
+// (docs.js), the panel (shell.js). It also says which page has the keys (S.view): the focused group's shown tab.
+let shownAs = '';
+function applyLayout() {
+  const l = S.layout, tab = activeTab(), was = shownAs.split('|')[0];
+  S.view = viewOf(tab);
+  $('#app').classList.toggle('side-hidden', !l.sideOpen);
+  $('#side-toggle').setAttribute('aria-pressed', String(l.sideOpen));
+  document.documentElement.style.setProperty('--side-w', `${l.sideWidth}px`);
+  $('#app').dataset.view = S.view;
+  paintGroups();
+  Panel.paint();
+  const shown = peekShown();
+  Object.assign(S, { role: shown?.role ?? null, smith: !!shown?.smith });
+  if (S.st) paintSideBar();
+  const peek = shown ? `${S.role}|${S.smith}` : '', now = `${S.view}|${peek}`;
+  if (now === shownAs) return;
+  const peekMoved = peek !== shownAs.slice(shownAs.indexOf('|') + 1);
+  shownAs = now;
+  viewChanged(was, peekMoved);
+}
+// Another page has the keys: nothing is left over from the page before.
+function viewChanged(was, peekMoved) {
+  status('');  // a word about an earlier page's action stays with that page
+  if (was !== S.view && document.querySelector('.sg-box, .sg-note')) closeEditor();  // a report's suggestion box stays with its page
+  if (S.view !== 'chat' && S.stepShown != null) { S.stepShown = null; paintStep(); }  // coming back to the chat opens no step box
+  markCurrent();
+  if (peekMoved) peekChanged();
+  paintPrompt();
+  if (S.st) { paintCard(); paintComposer(); }
+  // a file's page keeps the keyboard where the user clicks (its editor); a session's page just opened takes it
+  if (S.view === 'chat' && !(peekMoved && S.role)) msg.focus();
+}
+const chatShown = () => shownPage('#page-chat');
+
+// A sash, as in VS Code: drag it to resize, double-click for the usual size. set(x, y) takes the pointer's place;
+// rows: it divides two parts one above the other.
+function drag(e, set, rows = false) {
+  e.preventDefault();
+  const bar = e.currentTarget, cls = rows ? ['dragging', 'rows'] : ['dragging'];
+  $('#app').classList.add(...cls);
+  bar.classList?.add('active');
+  const move = (ev) => set(ev.clientX, ev.clientY);
+  const up = () => { $('#app').classList.remove(...cls); bar.classList?.remove('active'); removeEventListener('mousemove', move); removeEventListener('mouseup', up); setLayout(S.layout); };
+  addEventListener('mousemove', move);
+  addEventListener('mouseup', up);
+}
+// the side bar's sash, and the settings menu's: both set the one width, measured from the left edge of what they resize
+const dragSide = (e) => { const r = e.currentTarget.previousElementSibling.getBoundingClientRect(), grip = e.clientX - r.right; drag(e, (x) => sideWidth(x - grip - r.left)); };
+function sideWidth(w) {
+  S.layout.sideWidth = Layout.sideWidth(w);
+  document.documentElement.style.setProperty('--side-w', `${S.layout.sideWidth}px`);
 }
 
 function paintCards() {
   const team = S.team.team, states = Object.values(team).map((m) => m.state);
-  $('#side-tabs .tab-dot').hidden = !Object.values(team).some((m) => m.state === 'working' || m.helpers?.some((x) => x.running));  // Work: someone is at work
+  $('#activity .tab-dot').hidden = !Object.values(team).some((m) => m.state === 'working' || m.helpers?.some((x) => x.running));  // Work: someone is at work
   foldSum('team', Object.keys(STATES).filter((s) => states.includes(s)).map((s) => `${states.filter((x) => x === s).length} ${STATES[s][1]}`).join(' · '), true);  // only while folded
   // The three sessions sit side by side at one level, set in under the Team title. A line opens that session's own
   // terminal. Under a session, as a small tree: the helper agents it started and its Agent Smith chat.
@@ -573,12 +655,10 @@ function paintLinks() {
       up !== null && h('span', { class: up ? 'plus' : 'what', text: up ? '● up' : '○ down' }), h('span', { class: 'what', text: `${l}:` }), named(u, u))),
   ])]);
   const any = S.team.links.some(([, items]) => items.length);
-  $('#foot').classList.toggle('no-links', !any);
+  $('#statusbar').classList.toggle('no-links', !any);
   if (!any) toggleLinks(false);
 }
 
-// What is being worked on now: one line per session that is running, taken from the last step on its own screen.
-// How long is counted only from a start this window saw; a click opens that session's live view.
 // A session's last hand-off, said as work: "BUILD Point 2 (job links fix) …" reads "Building: job links fix (2)"; the
 // coordinator handed the user's own words is answering them; nothing handed yet is starting up.
 const HANDOFF = { PLAN: 'Planning', REPLAN: 'Planning again', BUILD: 'Building', FIX: 'Fixing', TEST: 'Testing' };
@@ -589,57 +669,44 @@ function workSaid(role, asked) {
   return `${role === 'coordinator' ? 'Answering' : 'Working on'}: ${asked[1]}`;
 }
 
+// What each session is on is in the status bar (statusbar.js); here only the line under the newest message and the
+// plan bar's "now:".
 function paintNow() {
-  const t = Date.now(), team = S.team?.team || {};
-  for (const [role, m] of Object.entries(team)) {
-    if (m.state !== 'working') S.since[role] = null;       // seen not working: the next start is one this window saw
-    else if (S.since[role] === null) S.since[role] = t;
-  }
-  const rows = Object.entries(team).filter(([, m]) => m.state === 'working').map(([role, m]) => ({ role,
-    what: m.glimpse.replace(/^[●✻*·\s]+/, ''), mins: S.since[role] ? Math.floor((t - S.since[role]) / 60000) : null, helpers: m.helpers.filter((x) => x.running) }));
+  const team = S.team?.team || {};
+  const rows = Object.entries(team).filter(([, m]) => m.state === 'working').map(([role]) => ({ role }));
   // under the newest message: someone is working, so an answer is on its way
   const names = rows.map((r) => `the ${r.role}`), listed = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] || '',
     said = listed ? `${listed.replace(/^t/, 'T')} ${names.length > 1 ? 'are' : 'is'} working` : '';
   if ($('#working-text').textContent !== said) $('#working-text').textContent = said;  // empty, the row keeps its place (app.css)
-  // What is being worked on now, with or without a plan: the working session's last hand-off, said as work (who works
-  // is in the side bar). Nothing running and no plan: that, and what waits for the user. A click opens the live screen.
-  const handed = rows.filter((r) => team[r.role].asked), busy = handed.find((r) => r.role !== 'coordinator') || handed[0] || rows[0], waits = (S.st?.waiting.length || 0) + waitingCards().length + waitingPerms().length;
+  // the plan bar's "now:": the working session's last hand-off, said as work
+  const handed = rows.filter((r) => team[r.role].asked), busy = handed.find((r) => r.role !== 'coordinator') || handed[0] || rows[0];
   const text = busy ? workSaid(busy.role, team[busy.role].asked) : null;
-  const slot = $('#plan .plan-now');  // the pinned plan bar carries it: one bar at the top, not two
+  const slot = $('#plan .plan-now');
   if (slot) keyed(slot, busy ? [text, S.st?.terms?.length] : 'none', () => (busy ? [h('span', { class: 'dot s-working', text: '●' }), 'now: ', withWords(text)] : []));
-  // where the line goes and what it says, chosen once: [what it shows, how it is drawn]
-  let now = [['idle', waits], () => h('div', { class: 'now-line idle' }, h('span', { class: 'dot s-idle', text: '○' }), h('span', { class: 'eyebrow', text: 'Now' }),
-    h('span', { class: 'what dim', text: 'Nothing running' }),
-    waits ? [h('span', { class: 'sep', text: '·' }), h('span', { class: 'wait-you', text: `${plural(waits, 'thing')} ${waits > 1 ? 'wait' : 'waits'} for you` })] : null)];
-  if (slot) now = ['in the plan bar', () => []];
-  else if (busy) {
-    now = [[busy.role, text, busy.mins, rows.length, S.st?.terms?.length], () => h('button', { class: 'now-line', 'data-role': busy.role, title: `Click for the live screen.${rows.length > 1 ? `\nAlso running: ${rows.filter((r) => r !== busy).map((r) => workSaid(r.role, team[r.role].asked)).join('; ')}` : ''}` },
-      h('span', { class: 'dot s-working', text: '●' }), h('span', { class: 'eyebrow', text: 'Now' }), h('span', { class: 'what' }, withWords(text)),
-      rows.length > 1 ? h('span', { class: 'tag', text: `+${rows.length - 1} more` }) : null, busy.mins ? h('span', { class: 'mins', text: `${busy.mins} min` }) : null)];
-  } else if (S.st?.plan) now = ['none', () => []];
-  keyed($('#now'), ...now, true);
 }
 
 function paintTeam() {
   paintNow();
+  Statusbar.paint();
+  paintUnanswered();
   $('#usage').textContent = S.team?.usage || '';
   const changed = JSON.stringify(S.team?.changes ?? null);  // a file was changed, added or removed: read the tree again
-  if (changed !== S.changedKey) { S.changedKey = changed; S.filesTree?.refresh(); }
-  paintChanges();
+  if (changed !== S.changedKey) { S.changedKey = changed; S.filesTree?.refresh(); Scm.refresh(); }
   if (S.st) paintSideBar();  // the Changes group shows and hides with the changed files: the first group's line follows
   paintCards();
   if (S.st) { paintPlan(); paintTicks(); }  // a row's progress and your lines' ticks follow what each session is doing now
   paintLinks();
   paintTop();
   markCurrent();
-  if (S.view === 'peek') (S.smith ? paintSmith : paintPeek)();
+  syncPeekTabs();  // one panel tab per Team row
+  if (S.role) (S.smith ? paintSmith : paintPeek)();
 }
 
 function markCurrent() {
-  const file = S.diff && `${S.diff.repo}\n${S.diff.path}`;
-  document.querySelectorAll('#side .file').forEach((el) => el.classList.toggle('current', el.dataset.file === file));
+  const file = shownPage('#view-diff') && S.diff && `${S.diff.repo}\n${S.diff.path}`;
+  document.querySelectorAll('#side .scm-file').forEach((el) => el.classList.toggle('current', el.dataset.file === file));
   document.querySelectorAll('#side .card').forEach((el) => {
-    const on = S.view === 'peek' && el.dataset.role === S.role && !!el.dataset.smith === S.smith;
+    const on = !!S.role && el.dataset.role === S.role && !!el.dataset.smith === S.smith;
     el.classList.toggle('current', on);
   });
 }
@@ -769,7 +836,7 @@ async function addMember(e) {
 
 // The bin on a member's or terminal's row, after its yes: the session or shell stops and leaves the task.
 async function removeFromTeam(name) {
-  if (S.view === 'peek' && S.role === name) back();  // its page would be on a session that is gone
+  if (S.role === name) Panel.toggle(false);  // its terminal would be on a session that is gone
   const r = await api.removeFromTeam(name);
   if (!r.ok) { paintCards(); return status(`Not deleted: ${r.status}`, 'bad'); }
   status(`✓ Deleted ${name} from the team.`, 'ok');
@@ -788,170 +855,35 @@ async function onSecretsClick(e) {
   if (d.view) openSecret(d.view);
 }
 
-// ---- views: the chat, one file's diff, one team member -------------------------------------------------------
-// The pages of the main area, listed once: the box Page Up and Page Down scroll, whether the message box shows (it
-// belongs to the chat and to a team member's page), and the page's own find box.
+// ---- pages: the chat, one file's diff, one team member -------------------------------------------------------
+// The pages a tab can show, listed once: the box Page Up and Page Down scroll, and the page's own find box.
 const VIEWS = {
-  chat: { scroll: '#chat', composer: true },
-  diff: { scroll: '#diff-body', find: () => S.finds.diff },
-  peek: { scroll: '#peek-screen', composer: true },
+  chat: { scroll: '#chat' },
+  diff: { page: (way) => Docs.page(way), find: () => Docs.find() },
   pad: { scroll: '#pad-body', find: () => S.finds.pad },
-  file: { scroll: '#file-body .fv-body', find: () => S.fileFind },
+  file: { scroll: '#file-body .fv-body', page: (way) => Docs.page(way), find: () => Docs.find() || S.fileFind },
   settings: { scroll: '#view-settings' },
 };
 
-// The one place the main area changes: what it shows, and nothing left over from what it showed before.
-function go(view, { role = null, smith = false, diff = null } = {}) {
-  // the editor's text not saved yet is never dropped without a yes
-  if (S.editing?.dirty() && !confirm(`Leave without saving your edits to ${S.editing.path}?`)) return false;
-  S.editing = null;
-  if (view !== S.view || role !== S.role || smith !== S.smith) status('');
-  if (view !== S.view && document.querySelector('.sg-box, .sg-note')) closeEditor();  // a report's suggestion box stays with its page  // a word about an earlier page's action stays with that page
-  Object.assign(S, { view, role, smith, diff, peek: null });
-  if (view !== 'chat' && S.stepShown != null) { S.stepShown = null; paintStep(); }  // coming back to the chat opens no step box
-  S.peekAsked++;
-  for (const v of Object.keys(VIEWS)) $(`#view-${v}`).hidden = view !== v;
-  $('#composer').hidden = !VIEWS[view].composer || (view === 'peek' && !smith && !isSession(role));  // a plain shell is typed into only
-  markCurrent();
-  if (view === 'diff') paintDiff();
-  if (view === 'peek') (smith ? paintSmith : paintPeek)();
-  closeTerm();
-  if (view === 'peek' && !smith) openTerm(role);
-  if (view === 'pad') paintPadView();
-  if (view === 'settings') Settings.paint();
-  paintPrompt();
-  if (S.st) paintCard();
-  msg.focus();
+// A page asked for by its name, by the parts that know pages and not tabs: each is a tab (docs.js), and a team
+// member's page is its tab in the panel (peek.js), which opens on it.
+function go(view, { role = null, smith = false } = {}) {
+  if (view === 'settings') openTab({ kind: 'settings', key: 'settings' });
+  else if (view === 'pad') { if (S.view !== 'pad') openTab({ kind: 'note', key: 'note:', id: '' }); }
+  else if (view === 'peek') Panel.show(peekTab(role, smith));
+  else {
+    setLayout(Layout.activate(S.layout, Layout.groupOf(S.layout, 'chat').id, 'chat'));
+    msg.focus();
+  }
   return true;
 }
-const back = () => go('chat');
+const back = () => go('chat');  // the chat shown: what its tab does
 
 // ---- files: the task's folder as a tree (one level read at a time), and one file shown read-only ----------------
 async function filesLevel(sub) {
   const r = await api.call('files_list', { sub });
   if (r.error) throw new Error(r.error);
   return r.entries;
-}
-
-// The file page: draw() fills #file-body (a file, the editor, the New file form). False when the user stayed where
-// they were (edits not saved).
-function filePage(draw) {
-  const bar = $('#view-file > .view-head');
-  bar.querySelector('.head-tools').append($('#file-pin'));
-  if (!go('file')) return false;
-  S.doc = S.fileFind = null;
-  $('#file-pin').hidden = true;  // it shows only while some of the file's text is selected
-  $('#file-pin .said').textContent = '';
-  draw();
-  // one header line: the file's own line carries "save to notepad" at its right; the page's bar shows only when no file could be shown
-  const head = $('#file-body .fv-head');
-  // Share with team too: it sat in the last file's header, just replaced; on a file the team did not write it stays there, hidden
-  (head || bar).querySelector('.head-tools').append($('#file-pin'), S.shareBtn);
-  bar.hidden = !!head;
-  paintSuggest();  // a report's waiting suggestions: their marks, and Share with team in the header
-  return true;
-}
-
-// r: one file as read, or { error }. own: a file of the task's folder (the Files tree), which the user may edit.
-function showDoc(r, own = false) {
-  const folderOf = (p) => p.slice(0, p.lastIndexOf('/') + 1);
-  filePage(() => {
-    S.doc = r.error || r.binary || !r.text ? null : r;
-    if (r.error) $('#file-body').replaceChildren(h('div', { class: 'empty', text: r.error }));
-    else S.fileFind = Files.view($('#file-body'), r, { onCopy: (text) => api.copy(text), onShow: paintSuggest,
-      ...(own && { onEdit: () => editFile(r.path), onNew: () => newFile(folderOf(r.path)) }) });
-  });
-}
-const showFile = async (path) => showDoc(await api.call('files_read', { path }), true);
-
-// The user's own edit of a file of the task's folder: its text as it is on disk (nothing masked), written back only
-// by their Save, and only over the very file they opened (the bridge checks its hash).
-async function editFile(path) {
-  const r = await api.call('files_read', { path, raw: true });
-  filePage(() => {
-    if (r.error) return $('#file-body').replaceChildren(h('div', { class: 'empty', text: r.error }));
-    const done = () => { S.editing = null; return showFile(path); };
-    S.editing = { path, ...Files.editor($('#file-body'), r, {
-      onSave: async (text, force) => {
-        const w = await api.call('files_write', { path, text, hash: r.hash, force });
-        if (w.ok) { done(); S.filesTree.refresh(); }
-        return w;
-      },
-      onCancel: done,
-      onReload: () => { S.editing = null; editFile(path); },
-    }) };
-  });
-}
-
-// New file: its name first, then it opens empty in the editor. start: the folder it is offered in.
-function newFile(start = '') {
-  filePage(() => Files.namer($('#file-body'), start, {
-    onCreate: async (name) => {
-      const r = await api.call('files_new', { path: name });
-      if (!r.error) { S.filesTree.refresh(); editFile(r.path); }
-      return r;
-    },
-    onCancel: back,
-  }));
-}
-
-// The part of the file the user selected goes on the notepad, named after the file. Never from a private file:
-// the notepad is read by the sessions.
-async function pinFile() {
-  const f = S.doc, sel = getSelection(), picked = sel.rangeCount && $('#file-body').contains(sel.anchorNode) ? String(sel).trim() : '';
-  if (!f || f.private) return;  // a file only the user sees (environment, credentials) never reaches the notepad
-  const tell = (text) => { $('#file-pin .said').textContent = text; setTimeout(() => { $('#file-pin .said').textContent = ''; }, 1800); };  // the pin stays; its answer shows beside it
-  if (!picked) { tell('select some text first'); return; }
-  const r = await api.call('pad_add', { title: `From ${f.name}`, text: /\.md$/i.test(f.name) ? picked : `\`\`\`\n${picked}\n\`\`\`` });
-  tell(r.ok ? 'saved on the notepad' : 'not saved');
-  if (r.ok) refreshState(true);
-}
-
-// A link to a text file of this task (a report) opens inside the window; every other link opens as before.
-const TEXT_FILE = /\.(md|txt|log|json|jsonl|csv|diff|patch)$/i;
-async function openLink(href) {
-  if (!/^https?:\/\//i.test(href) && TEXT_FILE.test(href)) {
-    const r = await api.call('doc_read', { path: href });
-    if (!r.error && !r.binary) return showDoc(r);
-  }
-  return api.open(href);
-}
-
-async function showDiff({ repo, path: file, letter }) {
-  const d = { repo, name: repo.split('/').pop(), path: file, letter, data: null };
-  go('diff', { diff: d });
-  const r = await api.call('diff', { repo, path: file, letter });
-  if (S.diff !== d) return;
-  d.data = r.error ? { one: [], left: [], right: [], add: 0, rem: 0, error: r.error } : r;
-  paintDiff();
-  $('#diff-body').scrollTop = 0;
-}
-
-const SIGN = { '+': ['add', '+'], '-': ['del', '−'], '@': ['hunk', ''], ' ': ['', ''] };
-function diffLine(r, before = false) {
-  if (!r) return h('div', { class: 'dl filler' });
-  const [n, s, t, cite = n] = r;  // a Before or After pane row cites the number it shows
-  const el = h('div', { class: `dl ${SIGN[s][0]}` }, h('span', { class: 'n', text: n == null ? '' : String(n) }), h('span', { class: 'sign', text: SIGN[s][1] }), h('span', { class: 't', text: t }));
-  if (s === '@') return el;
-  const line = { n: cite, text: t, before: before || s === '-', where: `${S.diff.name}/${S.diff.path}` };
-  el.prepend(iconBtn('plus', { type: 'button', class: 'icon-btn dl-add', onclick: () => openEditor(el, line) }, `Comment on line ${cite}`));
-  const mine = review().filter((c) => sameLine(c, `${S.diff.name}/${S.diff.path}`, line));
-  if (mine.length) el.classList.add('has-comment');
-  // a saved comment shows under its line, its words formatted; a click opens it (savedCard) to change or delete it
-  const shut = () => { S.openComment = null; paintDiff(); };
-  return [el, mine.map((c) => (S.openComment === c
-    ? savedCard(c.comment, { close: shut, save: (t) => { c.comment = t; saveHeld('review'); shut(); }, remove: () => { unhold('review', [c]); shut(); } }, 'rv-note-open')
-    : h('div', { class: 'rv-note', role: 'button', tabindex: 0, title: 'Open this comment', onclick: () => { S.openComment = c; paintDiff(); }, onkeydown: (e) => { if (e.key === 'Enter') e.currentTarget.click(); } },
-      h('div', { class: 'rv-text md' }, MD.markdown(c.comment).map((n) => Files.dom(n))))))];
-}
-
-// Side by side is one grid: each row is its Before cell then its After cell, so a wrapped line keeps both sides level;
-// the row's comments follow it across the full width.
-function splitRow(l, r) {
-  const [le, ...ln] = [diffLine(l, true)].flat(2), [re, ...rn] = [diffLine(r)].flat(2);
-  le.classList.add('side-l');
-  re.classList.add('side-r');
-  return [le, re, ...ln, ...rn];
 }
 
 // ---- comments that wait in the window until one message sends them all: a code review on the diff (as on GitHub)
@@ -964,7 +896,7 @@ function held(kind) {
 }
 function saveHeld(kind) {
   try { localStorage.setItem(`${kind}:${S.info?.folder || ''}`, JSON.stringify(held(kind))); } catch { /* kept for this window only */ }
-  if (kind === 'review') paintReview(); else paintSuggest();
+  if (kind === 'review') paintDiffHead(); else paintSuggest();
 }
 function unhold(kind, items) {
   const list = held(kind);
@@ -985,7 +917,6 @@ function paintCount(b, n, words, on, off) {
   b.title = n ? `${on} (${n})` : off;
   b.setAttribute('aria-label', n ? `${words} (${n})` : words);
 }
-const paintReview = () => paintCount($('#review-submit'), review().length, 'Submit review', 'Send every comment to the coordinator, to be fixed', 'Add a comment with the + beside a line first');
 
 // A box to write one comment in: the words, then Cancel and the main action at its bottom right. Enter adds,
 // Shift+Enter is a new line, Esc cancels. `top`: what shows above the words (the quoted text of a suggestion).
@@ -1026,63 +957,14 @@ function savedCard(text, on, cls = '') {
   return h('div', { class: `rv-card ${cls}`.trim() }, words, foot);
 }
 
-// The + on a line opens a comment box under it, as on GitHub; the comment waits in the review until Submit review.
-function openEditor(el, line) {
-  closeEditor();
-  const edit = commentBox(`Comment on line ${line.n}${line.before ? ' (before the change)' : ''}. Enter adds it, Shift+Enter a new line, Esc cancels`, 'Add to review',
-    (text) => { addComment(line, text); closeEditor(); paintDiff(); status(`✓ Added to your review: ${plural(review().length, 'comment')}.`, 'ok'); });
-  let after = el.classList.contains('side-l') ? el.nextElementSibling : el;  // side by side: under the whole row, past its After cell
-  while (after.nextElementSibling?.matches('.rv-note, .rv-card')) after = after.nextElementSibling;
-  after.after(edit);
-  el.classList.add('editing');
-  edit.querySelector('textarea').focus({ preventScroll: true });
-  edit.scrollIntoView({ block: 'nearest' });  // the whole box, its buttons too, in view
-}
 function closeEditor() {  // the diff's comment box, or a report's suggestion box or opened suggestion
-  document.querySelectorAll('.rv-edit, .sg-note').forEach((x) => x.remove());
-  document.querySelector('#diff-body .dl.editing')?.classList.remove('editing');
+  Docs.closeComment();
+  document.querySelectorAll('.sg-box, .sg-note').forEach((x) => x.remove());
   if (typeof CSS !== 'undefined' && CSS.highlights) CSS.highlights.delete('sg-pick');
 }
 
-function paintDiff() {
-  const d = S.diff;
-  paintReview();
-  $('#diff-path').textContent = `${d.name}/${d.path}`;
-  keyed($('#diff-count'), [d.data?.add, d.data?.rem], () => (d.data ? [h('span', { class: 'plus', text: `+${d.data.add}` }), ' ', h('span', { class: 'minus', text: `−${d.data.rem}` })] : ''));
-  $('#diff-one-btn').classList.toggle('on', !prefs.split);
-  $('#diff-two-btn').classList.toggle('on', prefs.split);
-  const body = $('#diff-body');
-  body.classList.toggle('split', prefs.split && !!d.data?.one.length);
-  const diffFresh = keyed(body, [d.repo, d.path, prefs.split, d.data, review().filter((c) => c.where === `${d.name}/${d.path}`), review().indexOf(S.openComment)], () => (!d.data ? h('div', { class: 'empty', text: 'Reading the change…' })
-    : d.data.error ? h('div', { class: 'empty', text: `Could not read this change: ${d.data.error}` })
-      : !d.data.one.length ? h('div', { class: 'empty', text: 'No change in this file against the last commit.' })
-        : prefs.split ? h('div', { class: 'lines two' }, h('div', { class: 'pane-title', text: 'Before' }), h('div', { class: 'pane-title side-r', text: 'After' }),
-          d.data.left.map((l, i) => splitRow(l, d.data.right[i])))
-          : h('div', { class: 'lines' }, d.data.one.map((r) => diffLine(r)))));
-  if (diffFresh) S.finds?.diff.run();
-}
-
 // ---- side bar, overlays, keys ---------------------------------------------------------------------------------
-function toggleSide(show) {
-  prefs.side = show ?? !prefs.side;
-  $('#app').classList.toggle('side-hidden', !prefs.side);
-  savePrefs();
-}
-
-// The side bar's drag handle, and the settings menu's: both set the one width (both start at the window's left edge).
-function dragSide(e) {
-  e.preventDefault();
-  $('#app').classList.add('dragging');
-  const move = (ev) => sideWidth(ev.clientX);
-  const up = () => { $('#app').classList.remove('dragging'); removeEventListener('mousemove', move); removeEventListener('mouseup', up); savePrefs(); };
-  addEventListener('mousemove', move);
-  addEventListener('mouseup', up);
-}
-
-function sideWidth(w) {
-  prefs.sideW = Math.max(200, Math.min(560, Math.round(w)));
-  document.documentElement.style.setProperty('--side-w', `${prefs.sideW}px`);
-}
+const toggleSide = (show) => setLayout({ ...S.layout, sideOpen: show ?? !S.layout.sideOpen });
 
 function toggleLinks(show) {
   S.linksOpen = show ?? !S.linksOpen;
@@ -1127,7 +1009,8 @@ function goWaiting() {
 }
 
 function page(way) {
-  const box = $(VIEWS[S.view].scroll);  // none on the file page when the file could not be shown
+  if (VIEWS[S.view]?.page?.(way)) return;  // a file or a change in the editor scrolls itself
+  const box = VIEWS[S.view]?.scroll && $(VIEWS[S.view].scroll);  // none on the file page when the file could not be shown
   box?.scrollBy({ top: way * box.clientHeight * 0.9, behavior: 'smooth' });
 }
 
@@ -1146,11 +1029,27 @@ function onKey(e) {
   // Enter or Space presses what acts as a button but is not one: a card's title line, a plan row, a picture, a word with a meaning
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[role="button"], .plan-row, [data-term]')) { e.preventDefault(); return e.target.click(); }
   const command = e.ctrlKey || e.metaKey, empty = !msg.value;
-  const find = VIEWS[S.view].find?.();
+  if (command && e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); return focusSearch(); }  // VS Code's Search
+  const find = VIEWS[S.view]?.find?.();
   if (command && e.key.toLowerCase() === 'f' && find) { e.preventDefault(); return find.focus(); }
-  if (command && e.key === ',' && !overlay()) { e.preventDefault(); return S.view === 'settings' ? back() : Settings.open(); }
+  if (command && e.key === ',' && !over) { e.preventDefault(); return Settings.open(); }
+  const tab = activeTab(), groupKey = !over && command && !e.altKey;  // the editor groups' keys, VS Code's
+  if (groupKey && e.key.toLowerCase() === 's' && S.view === 'file') { e.preventDefault(); return save(); }  // the shown file, wherever the keys are
+  if (groupKey && e.key.toLowerCase() === 'w') { e.preventDefault(); if (tab) closeTab(tab.key); return Docs.focus(); }
+  if (groupKey && e.key === '\\') { e.preventDefault(); return splitTab(S.layout.focus, tab.key, 'right'); }
+  if (groupKey && e.key === 'Tab') { e.preventDefault(); showTab(Layout.recent(S.layout, e.shiftKey)); return Docs.focus(); }
+  if (groupKey && ['1', '2', '3'].includes(e.key)) {
+    e.preventDefault();
+    const id = Layout.nth(S.layout, Number(e.key));
+    if (id) { setLayout({ ...S.layout, focus: id }); Docs.focus(); }
+    return null;
+  }
+  if (groupKey && e.key.toLowerCase() === 'j') { e.preventDefault(); return Panel.toggle(); }
+  // Esc closes what is open over the page (a menu, a dialog, a box being written); it is no way back from a page: its tab is
   if (e.key === 'Escape') {
-    if (!$('#team-menu').hidden) toggleTeamMenu(false);
+    if (Menu.isOpen()) Menu.close();
+    else if (!$('#task-quick').hidden) toggleTaskQuick(false);
+    else if (!$('#team-menu').hidden) toggleTeamMenu(false);
     else if (!$('#tasks').hidden) toggleTasks(false);
     else if (!$('#secret').hidden) toggleSecret(false);
     else if (!$('#member').hidden) toggleMember(false);
@@ -1161,14 +1060,14 @@ function onKey(e) {
     else if (!$('#viewer').hidden) $('#viewer').hidden = true;
     else if (S.linksOpen) toggleLinks(false);
     else if (document.querySelector('.rv-edit, .sg-note')) closeEditor();
-    else if (S.view !== 'chat') back();
-    else msg.focus();
+    else if (S.view === 'chat' && !e.target.closest?.('#panel')) msg.focus();
+    else return null;
   } else if (command && e.key === 'b') toggleSide();
   else if (command && e.key === 'g') goWaiting();
   else if (command && e.key === 'l') toggleLinks();
   else if (e.key === 'F1') toggleHelp();
   else if (e.key === 'PageUp' || e.key === 'PageDown') page(e.key === 'PageUp' ? -1 : 1);
-  else if (command && empty && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && prefs.side) { sideWidth(prefs.sideW + (e.key === 'ArrowLeft' ? -16 : 16)); savePrefs(); }
+  else if (command && empty && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && S.layout.sideOpen) { sideWidth(S.layout.sideWidth + (e.key === 'ArrowLeft' ? -16 : 16)); setLayout(S.layout); }
   else return onInputKey(e, empty);
   return e.preventDefault();
 }
@@ -1176,16 +1075,11 @@ function onKey(e) {
 function onInputKey(e, empty) {
   const modified = e.ctrlKey || e.metaKey || e.altKey;
   if (e.target !== msg) {  // typing anywhere lands in the input; Enter and Space still press a focused button
-    if (e.key.length === 1 && e.key !== ' ' && !modified && !overlay() && S.view !== 'settings' && !e.target.closest?.('textarea, input, select')) msg.focus();
+    if (e.key.length === 1 && e.key !== ' ' && !modified && !overlay() && S.view === 'chat' && !e.target.closest?.('textarea, input, select, .monaco-editor, .menu, #panel')) msg.focus();
     else return;
   }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!e.repeat) submit(); return; }
   if (empty && !modified && e.key === '?') { e.preventDefault(); toggleHelp(true); return; }
-  if (empty && !modified && watchingSession() && S.peek?.prompt?.options.some(([n]) => n === e.key)) {
-    e.preventDefault();
-    if (!e.repeat) answer(e.key);  // a key held down answers once, never the next question too
-    return;
-  }
   const atHistory = S.histPos < S.history.length ? msg.value === S.history[S.histPos] : empty;
   if (atHistory && e.key === 'ArrowUp' && S.histPos > 0) {
     e.preventDefault();
@@ -1200,33 +1094,25 @@ function onInputKey(e, empty) {
 
 function wire() {
   document.addEventListener('keydown', onKey);
-  for (const part of [wirePlan, wirePad, wirePeek, wireTasks, wireComposer, wireSuggest]) part();
-  $('#side-toggle').addEventListener('click', () => toggleSide());
-  $('#step-chip').addEventListener('click', () => toggleSide());
+  for (const part of [wirePlan, wirePad, wireSkills, wirePeek,wireTasks, wireComposer, wireSuggest, wireShell]) part();
+  $('#step-chip').addEventListener('click', () => setLayout({ ...S.layout, activity: 'work', sideOpen: true }));
   $('#bell').addEventListener('click', goWaiting);
   $('#new-hint').addEventListener('click', () => toBottom());
   $('#chat').addEventListener('scroll', () => { S.stick = atBottom($('#chat')); paintNewHint(false); });
   // the input growing, a picture loading or a note arriving changes the chat's height: stay at the newest line
-  const pin = new ResizeObserver(() => S.stick && S.view === 'chat' && toBottom());
+  const pin = new ResizeObserver(() => S.stick && chatShown() && toBottom());
   for (const el of ['#chat', '#items', '#pending', '#working']) pin.observe($(el));
-  $('#links-open').addEventListener('click', () => toggleLinks());  // only a real button opens the links, not any click on the footer
+  $('#links-open').addEventListener('click', () => toggleLinks());  // only a real button opens the links, not any click on the status bar
   $('#mode-chip').addEventListener('click', () => toggleMode(true));
-  for (const b of [$('#settings-open'), $('#settings-open-foot')]) b.addEventListener('click', (e) => { e.stopPropagation(); Settings.open(); });  // under Tasks in the side bar; in the footer while the side bar is hidden
   $('#mode').addEventListener('click', (e) => { if (e.target === $('#mode')) toggleMode(false); });
   $('#help').addEventListener('click', () => toggleHelp(false));
   $('#viewer').addEventListener('click', () => { $('#viewer').hidden = true; });
-  $('#diff-one-btn').addEventListener('click', () => { prefs.split = false; savePrefs(); paintDiff(); });
-  $('#review-submit').addEventListener('click', () => submitReview());
+  $('#activity').addEventListener('click', (e) => { const b = e.target.closest('[data-activity]'); if (b) showSideTab(b.dataset.activity); });
+  $('#resizer').addEventListener('mousedown', dragSide);
+  $('#resizer').addEventListener('dblclick', () => { sideWidth(Layout.SIDE.start); setLayout(S.layout); });
   document.querySelectorAll('#win-ctl [data-win]').forEach((b) => b.addEventListener('click', () => api.win(b.dataset.win)));
-  $('#diff-two-btn').addEventListener('click', () => { prefs.split = true; savePrefs(); paintDiff(); });
-  $('#back-chat').addEventListener('click', back);
   for (const id of ['#secret-name', '#secret-value']) $(id).addEventListener('input', () => { $('#secret-error').textContent = ''; });  // an old refusal must not sit under a corrected name
-  $('#grp-changes').addEventListener('click', (e) => {
-    const d = e.target.closest('[data-fold]');
-    if (d) { prefs.foldedDirs[d.dataset.fold] = !prefs.foldedDirs[d.dataset.fold]; savePrefs(); return paintChanges(); }
-    const f = e.target.closest('.file'); if (f) showDiff(f.dataset);
-  });
-  // a click on the member already open, or on any step, goes back to the chat
+  // a click on a member opens its tab in the panel; on the one the panel shows already, shuts the panel
   $('#grp-team').addEventListener('click', (e) => {
     const d = e.target.closest('[data-ask], [data-keep], [data-remove]')?.dataset;
     if (d) {
@@ -1238,9 +1124,8 @@ function wire() {
     if (twist) { prefs.foldedRoles[twist.dataset.twist] = !prefs.foldedRoles[twist.dataset.twist]; savePrefs(); return paintCards(); }
     const c = e.target.closest('.card');
     if (c?.dataset.shell === 'stopped' && !c.classList.contains('current')) return openShell(c.dataset.role);
-    return c && (c.classList.contains('current') ? back : c.dataset.smith ? showSmith : showPeek)(c.dataset.role);
+    return c && (c.classList.contains('current') ? () => Panel.toggle(false) : c.dataset.smith ? showSmith : showPeek)(c.dataset.role);
   });
-  $('#now').addEventListener('click', (e) => { const b = e.target.closest('[data-role]'); if (b) showPeek(b.dataset.role); });
   $('#grp-secrets').addEventListener('click', onSecretsClick);
   $('#secret-add').addEventListener('click', () => toggleSecret(true));
   $('#team-add').addEventListener('click', () => toggleTeamMenu());
@@ -1262,32 +1147,16 @@ function wire() {
   $('#sv-close').addEventListener('click', () => toggleSecretView(false));
   $('#secret-view').addEventListener('mousedown', (e) => e.target === $('#secret-view') && toggleSecretView(false));
   // the notepad page and the changes page search the same way the file page does
-  S.finds = { pad: Files.finder($('#pad-body')), diff: Files.finder($('#diff-body')) };
+  S.finds = { pad: Files.finder($('#pad-body')) };
   // first in the header's group: opened, it grows to the left and nothing else in the header moves
   $('#view-pad .head-tools').prepend(S.finds.pad.bar);
-  $('#view-diff .head-tools').prepend(S.finds.diff.bar);  // first: an opened find box grows into the empty space on its left
-  $('#file-pin').addEventListener('mousedown', (e) => e.preventDefault());  // a click on it must not drop the selection
-  $('#file-pin').addEventListener('click', pinFile);
-  document.addEventListener('selectionchange', () => {
-    const sel = getSelection(), picked = S.view === 'file' && !!S.doc && !S.doc.private && sel.rangeCount > 0 && $('#file-body').contains(sel.anchorNode) && String(sel).trim() !== '';
-    if (!$('#file-pin .said').textContent) $('#file-pin').hidden = !picked;  // its answer ("saved") stays readable for a moment
-  });
-  // rows hidden under the Tasks group: a soft fade at the side bar's bottom while more is below, none at the end
-  const sideBox = $('#side-scroll'), sideMore = () => sideBox.classList.toggle('more', sideBox.scrollTop + sideBox.clientHeight < sideBox.scrollHeight - 1);
-  sideBox.addEventListener('scroll', sideMore);
-  const sideSize = new ResizeObserver(sideMore);
-  for (const el of [sideBox, ...sideBox.children]) sideSize.observe(el);
-  $('#side-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) showSideTab(b.dataset.tab); });
-  S.filesTree = Files.tree($('#grp-files'), { load: filesLevel, onOpen: showFile });
-  $('#files-add').addEventListener('click', () => newFile());
+  S.filesTree = Files.tree($('#grp-files'), { load: filesLevel, onOpen: (path) => openFile(path) });
   addEventListener('focus', () => S.filesTree.refresh());  // files change outside the window too
   addEventListener('focus', paintSecrets);  // the ai_sloth command or another window may have changed them
-  document.querySelectorAll('.group').forEach((g) => {
-    const name = g.dataset.group, fold = g.querySelector('.fold');
-    const show = () => { fold.setAttribute('aria-expanded', String(!prefs.folded[name])); g.classList.toggle('is-folded', !!prefs.folded[name]); };
-    show();
-    fold.addEventListener('click', () => { prefs.folded[name] = !prefs.folded[name]; show(); savePrefs(); });
-  });
+  document.querySelectorAll('.group').forEach(wireFold);
+  $('#files-refresh').addEventListener('click', () => S.filesTree.refresh());
+  // deepest first, so every folder is closed, not only the outer ones (a stuck copy of a row is not the row)
+  $('#files-collapse').addEventListener('click', () => [...document.querySelectorAll('#grp-files .ft-dir[aria-expanded="true"]')].filter((r) => !r.closest('.tree-sticky')).reverse().forEach((r) => r.click()));
   // links in notes, the footer and the panel; a known term shows its meaning under the input
   const follow = (e) => {
     const linked = e.target.closest?.('[data-href]'), term = e.target.closest?.('[data-term]');
@@ -1300,22 +1169,25 @@ function wire() {
   // text selected in the chat, a note or a file is copied at once, as in a terminal
   document.addEventListener('mouseup', (e) => {
     const sel = String(getSelection()).trim();
-    if (sel && e.target.closest?.('#chat, #view-file, #view-pad, #plan, #build-pin') && !e.target.closest('textarea, input')) { api.copy(sel); status('✓ Copied.', 'ok'); }
+    if (sel && e.target.closest?.('#chat, .view-file, #view-pad, #plan, #build-pin') && !e.target.closest('textarea, input')) { api.copy(sel); status('✓ Copied.', 'ok'); }
   });
-  document.addEventListener('mouseup', (e) => { if (!String(getSelection()) && !overlay() && S.view !== 'pad' && S.view !== 'settings' && !e.target.closest('button, textarea, input, select, label, [tabindex="0"]')) msg.focus(); });
+  // on the chat's side only: another tab's page, the panel and the bars keep the keyboard where the user clicked
+  document.addEventListener('mouseup', (e) => {
+    const elsewhere = e.target.closest('.group-body, .tab-bar, .crumbs, #panel, #statusbar, #titlebar, .menu, #task-quick') && !e.target.closest('#page-chat');
+    if (!String(getSelection()) && !overlay() && S.view === 'chat' && !elsewhere && !e.target.closest('button, textarea, input, select, label, [tabindex="0"], #search-panel')) msg.focus();
+  });
 
-  $('#resizer').addEventListener('mousedown', dragSide);
 }
 
 async function start() {
   S.info = await api.info();
   // a copy run under another name (ai_sloth_beta) shows "ai_sloth" with that name's last part as a badge
-  const [brand, badge] = /^(ai_sloth)_(\w+)$/.exec(S.info.app || '')?.slice(1) || [S.info.app || 'ai_sloth'];
-  $('#brand').replaceChildren(brand, ...(badge ? [h('span', { class: 'brand-badge', text: badge })] : []));
-  sideWidth(prefs.sideW);
-  toggleSide(prefs.side);
+  const badge = /^ai_sloth_(\w+)$/.exec(S.info.app || '')?.[1];  // the logo is the name; only the badge is words
+  $('#brand').replaceChildren(...(badge ? [h('span', { class: 'brand-badge', text: badge })] : []));
+  S.layout = Layout.layoutOf(prefs.layout[S.info.issue], { activity: prefs.sideTab?.[S.info.issue], sideOpen: prefs.side, sideWidth: prefs.sideW });  // a task seen before this version starts from its old side bar
   wire();
-  go('chat');
+  Statusbar.wire();
+  applyLayout();  // the groups and tabs as they were left
   try {  // "logs" in the Tasks box of another task brought the window here: open the coordinator's screen
     if (localStorage.getItem('sloth-open-screen') === S.info.issue) showPeek('coordinator');
     localStorage.removeItem('sloth-open-screen');

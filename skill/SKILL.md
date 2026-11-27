@@ -4,7 +4,7 @@ description: Start a four-session team in the herder terminal app for one issue 
 argument-hint: "<issue, for example pla-1983>"
 disable-model-invocation: true
 allowed-tools:
-  - Bash(/home/bharath/.claude/skills/start-shared-space-group/scripts/group.sh *)
+  - Bash(~/.claude/skills/start-shared-space-group/scripts/group.sh *)
   - Bash(claude-group *)
 ---
 
@@ -12,7 +12,7 @@ allowed-tools:
 
 This session only sets the group up. Afterwards the user talks to the conversation terminal, not to this one.
 
-Helper: `/home/bharath/.claude/skills/start-shared-space-group/scripts/group.sh` (no arguments prints its commands).
+Helper: `scripts/group.sh` in this skill's folder, `~/.claude/skills/start-shared-space-group/` when installed (no arguments prints its commands).
 
 ## The team
 

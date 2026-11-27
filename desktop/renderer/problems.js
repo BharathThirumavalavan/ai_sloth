@@ -1,0 +1,41 @@
+'use strict';
+// Problems, as VS Code shows them: the syntax errors and warnings of the open files (editor.js checks them) as a count
+// on the status bar's left, each file's tab and Files row in red with its error count, and the panel's Problems tab,
+// one row per problem; a click on a row puts the cursor on its line. Loaded after docs.js.
+
+const PROBLEMS = { list: [], box: null };
+// a file's URI as its editor model has it (docs.js mountCode); a change's two sides are not the file and not counted
+const fileUri = (path) => monaco.Uri.from({ scheme: 'file', path: `/${path}` }).toString();
+const errorsIn = (path) => (window.monaco && path ? Editor.problems(fileUri(path)).errors : 0);
+
+function paintProblems() {
+  const M = monaco.MarkerSeverity;
+  PROBLEMS.list = monaco.editor.getModelMarkers({}).filter((m) => m.resource.scheme === 'file' && m.severity >= M.Warning)
+    .map((m) => ({ path: m.resource.path.slice(1), line: m.startLineNumber, col: m.startColumn, message: m.message, error: m.severity === M.Error }))
+    .sort((a, b) => b.error - a.error || a.path.localeCompare(b.path) || a.line - b.line);
+  const errors = PROBLEMS.list.filter((p) => p.error).length, warnings = PROBLEMS.list.length - errors;
+  if (PROBLEMS.list.length) {
+    Status.set('problems', { side: 'left', order: 35, icon: errors ? 'error' : 'warning', text: [errors && plural(errors, 'error'), warnings && plural(warnings, 'warning')].filter(Boolean).join(', '),
+      title: 'Show the problems in the panel', onClick: () => Panel.show('problems') });
+  } else Status.remove('problems');
+  S.filesTree?.problems(errorsIn);
+  Tabs.paint();
+  paintProblemRows();
+}
+
+function paintProblemRows() {
+  const box = PROBLEMS.box;
+  if (!box) return;
+  keyed(box, PROBLEMS.list, () => (PROBLEMS.list.length ? PROBLEMS.list.map((p) => h('button', { type: 'button', class: `pr-row ${p.error ? 'error' : 'warning'}`, 'data-path': p.path, 'data-line': p.line,
+    title: `${p.path}, line ${p.line}: ${p.message}` }, Files.icon(p.error ? 'error' : 'warning'), h('span', { class: 'pr-msg', text: p.message }),
+  h('span', { class: 'pr-where', text: `${p.path} [Ln ${p.line}, Col ${p.col}]` })))
+    : h('div', { class: 'empty', text: 'No problems in the open files.' })));
+}
+
+Tabs.register('file', { note: (t) => errorsIn(t.path) || null, cls: (t) => (errorsIn(t.path) ? 'has-errors' : null) });
+Panel.register({ id: 'problems', title: 'Problems', order: 10, mount(el) {
+  PROBLEMS.box = el;
+  el.addEventListener('click', (e) => { const r = e.target.closest('.pr-row'); if (r) openFile(r.dataset.path, Number(r.dataset.line), { preview: false }); });
+  paintProblemRows();
+} });
+Editor.onProblems((uris) => { if (uris.some((u) => u.startsWith('file:'))) paintProblems(); });

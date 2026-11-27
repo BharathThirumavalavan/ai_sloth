@@ -5,3 +5,12 @@ html, body { margin: 0; height: 100%; background: #1a1b1e; overflow: hidden; }
 #term { position: absolute; inset: 6px 4px 4px 10px; }
 * { scrollbar-width: none; }  /* no scroll bar, as in the window: the wheel still scrolls the terminal's history */
 .xterm .xterm-scrollable-element > .scrollbar { display: none !important; }  /* the drawn bar of newer xterm versions */
+/* Find, as VS Code's terminal: a small box at the top right, the window's field look (app.css :root values) */
+#find { position: absolute; top: 6px; right: 14px; z-index: 5; display: flex; align-items: center; gap: 4px; padding: 4px 6px; background: #17181b;
+  border: 1px solid #33353a; border-radius: 6px; box-shadow: 0 2px 8px #0008; font: 13px "JetBrains Mono", monospace; color: #b8bbc0; }
+#find[hidden] { display: none; }
+#find input { width: 200px; height: 24px; padding: 0 6px; background: #1a1b1e; color: #e6e6e6; border: 1px solid #33353a; border-radius: 4px; font: inherit; outline: none; }
+#find input:focus { border-color: #167d8d; }
+#find-count { min-width: 64px; font-size: 12px; color: #8a8d93; }
+#find button { width: 24px; height: 24px; background: none; border: 0; border-radius: 4px; color: #b8bbc0; font: inherit; cursor: pointer; }
+#find button:hover { background: #2b2d31; color: #e6e6e6; }
