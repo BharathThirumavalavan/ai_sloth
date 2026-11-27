@@ -871,5 +871,51 @@ fh python3 "$HERE/settings.py" install "$HERE/../../docs/presets/zuper" >/dev/nu
 check "settings folder: the first change copies the old folder into ~/.config/ai_sloth and leaves the old one as it was; then the new one is read, a task recorded with the old applications folder too" '[ "$(fh python3 "$HERE/settings.py" path)" = "$ND/config.json" ] && cmp -s "$ND/config.json" "$OD/config.json" && [ -f "$ND/apps/demo.conf" ] && [ -d "$ND/presets/zuper" ] && [ ! -e "$OD/presets" ] && grep -q "old notes" "$OD/apps/demo.md" && grep -q "new notes" "$(fh "$GS" prompt old-app builder)"'
 check "a session may not write either settings folder (an application file holds commands that run)" 'for f in "$ND/apps/demo.conf" "$OD/apps/demo.conf" "$ND/config.json"; do fh python3 "$HERE/cards.py" gate "$SG" "$SI" "$HERE/group.sh" <<<"$(jq -nc --arg f "$f" "{tool_name: \"Write\", tool_input: {file_path: \$f, content: \"x\"}}")" | grep -q "never writes them" || exit 1; done'
 
+# ---- End to end with a stand-in session ---------------------------------------------------------------------------
+# A stand-in for Claude Code: it reads the settings a session was really started with (the stand-in hc kept its
+# arguments) and runs the engine's own hooks in them the way Claude Code does: PreToolUse by matcher before a tool
+# call, Stop at the end of a turn. The task is driven only through those hooks and the commands a session runs.
+WE="$T/work/e2e-stage"; mkdir -p "$WE/api"; git -C "$WE/api" init -q; echo "one" >"$WE/api/a.txt"
+"$SL" start e2e-stage "$WE" >"$T/e2e.log" 2>&1; GE="$T/spaces/sloth-e2e-stage"; IE=sloth-e2e-stage
+standin() {  # standin <role> <PreToolUse|Stop> <the hook's input as JSON> [<only hooks whose command holds this>]: the hooks' answer
+  python3 - "$T/hc.args.$IE-$1" "$2" "$3" "$HERE" "${4:-}" <<'PY'
+import json, re, subprocess, sys
+args, event, call, engine, only = sys.argv[1:6]
+s = open(args).read(); i = s.index("--settings ") + 11
+call = json.loads(call)
+for h in json.JSONDecoder().raw_decode(s[i:])[0]["hooks"].get(event, []):
+    if event == "PreToolUse" and not re.fullmatch(h.get("matcher") or ".*", call.get("tool_name", "")):
+        continue
+    for c in h["hooks"]:
+        if engine not in c["command"] or only not in c["command"]:
+            continue  # the user's own hooks are theirs; only the engine's are under test
+        out = subprocess.run(c["command"], shell=True, input=json.dumps(call), capture_output=True, text=True).stdout.strip()
+        if out:
+            print(out)
+            sys.exit(0)
+PY
+}
+said() { jq -r '.hookSpecificOutput.permissionDecisionReason // .reason // empty' <<<"$1"; }
+stage_card() {  # the coordinator issues a stage card through group.sh card; the window records the user's Approve; group.sh do acts
+  jq -n --argjson f "$(jq .stage "$GE/stage.json")" --argjson to "$1" --arg why "$2" --argjson nn "${3:-[]}" '{type: "approval", kind: "stage",
+    title: "Move the task to the next stage", why: "The stage is finished", scope: "main issue", what_will_happen: ["The task moves on"],
+    what_else_changes: [], after_approve_you_will_be_asked: [], exact: {from: $f, to: $to, why: $why, not_needed: $nn}}' >"$GE/stage-card.json"
+  c="$("$GS" card $IE stage-card.json 2>&1)" || { echo "$c"; return 0; }
+  id="$(ls -t "$GE/cards" | head -1 | sed 's/\.v1\.json$//')"
+  jq -c '{id, version: 1, hash, choice: "approve", at: "now"}' "$GE/cards/$id.v1.json" >>"$GE/card-answers.jsonl"
+  "$GS" do $IE "$id" 2>&1
+}
+edit_call="$(jq -nc --arg f "$WE/api/a.txt" --arg d "$WE" '{tool_name: "Write", tool_input: {file_path: $f, content: "two\n"}, cwd: $d}')"
+check "end to end, stages: a new task is at stage 1, and the builder's own hooks refuse a code edit there" '[ "$("$GS" stage $IE)" = "Stage 1 of 9: Gaps and dependencies; agent sign-off: not yet" ] && said "$(standin builder PreToolUse "$edit_call")" | grep -q "stage 1 (Gaps and dependencies)"'
+sign_call="$(jq -nc --arg c "$GS stage $IE sign \"gaps listed, none open\"" --arg d "$WE" '{tool_name: "Bash", tool_input: {command: $c}, cwd: $d}')"
+check "end to end, stages: the coordinator's hooks let it sign off; a stage card before that is refused" 'stage_card 2 "gaps closed" | grep -q "has not signed off stage 1" && [ -z "$(standin coordinator PreToolUse "$sign_call")" ] && "$GS" stage $IE sign "gaps listed, none open" | grep -q "signed off stage 1"'
+check "end to end, stages: the user's approved stage card moves the task on, and the sign-off clears" 'stage_card 2 "gaps closed" | grep -q "moved from stage 1 (Gaps and dependencies) to stage 2 (Plan)" && "$GS" status $IE | grep -q "^Stage 2 of 9: Plan; agent sign-off: not yet"'
+"$GS" stage $IE sign "plan written" >/dev/null; stage_card 3 "plan approved" >/dev/null
+check "end to end, stages: at stage 3 the stage no longer refuses the edit; the approach cards decide, as before" '[ "$(jq .stage "$GE/stage.json")" = 3 ] && r="$(said "$(standin builder PreToolUse "$edit_call")")" && ! grep -q "is at stage" <<<"$r" && grep -q "no approved approach card" <<<"$r"'
+check "end to end, stages: a move back needs no sign-off and keeps its reason to pick up" 'stage_card 2 "the plan missed the reminders" | grep -q "to stage 2 (Plan)" && "$GS" stage $IE | grep -q "1 reason to pick up"'
+own_write="$(jq -nc --arg f "$GE/stage.json" --arg d "$WE" '{tool_name: "Write", tool_input: {file_path: $f, content: "{\"stage\": 9}"}, cwd: $d}')"
+check "end to end, stages: no session moves its own stage by writing stage.json" 'said "$(standin builder PreToolUse "$own_write")" | grep -q . && said "$(standin coordinator PreToolUse "$own_write")" | grep -q . && [ "$(jq .stage "$GE/stage.json")" = 2 ]'
+check "end to end, chat replies: the coordinator's own end-of-turn hook sends back filler, and lets a plain reply through" 'said "$(standin coordinator Stop "{\"last_assistant_message\": \"Great question! The plan is written.\", \"stop_hook_active\": false}" reply-check)" | grep -q filler && [ -z "$(standin coordinator Stop "{\"last_assistant_message\": \"The plan is written.\", \"stop_hook_active\": false}" reply-check)" ]'
+
 echo "$pass of $((pass + fail)) pass$([ "$skipped" = 0 ] || echo ", $skipped skipped, each with its reason above")"
 [ "$fail" = 0 ]
