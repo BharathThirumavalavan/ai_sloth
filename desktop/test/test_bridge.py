@@ -9,12 +9,15 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 D = Path(tempfile.mkdtemp(prefix="sloth-bridge-", dir=os.environ.get("SLOTH_TEST_TMP")))
 os.environ.update(HC=str(HERE / "fake_hc.py"), FAKE_HC_DIR=str(D))
+# the user's own settings folder never reaches the test: its notepads/ would get the shipped notepads copied in
+os.environ["CLAUDE_GROUP_CONFIG"] = str(D / "config" / "config.json")
 sys.path.insert(0, str(HERE.parent))
 import bridge  # noqa: E402  after HC is set: group_read.py reads it once, when loaded
 
@@ -112,10 +115,18 @@ check("a line is not typed into a question the coordinator is asking",
 (G / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(D)}}))
 (G / "prs.json").write_text(json.dumps([{"number": 7, "state": "MERGED", "url": "https://example.com/pr/7"}]))
 check("a fresh task is at Pre-plan even when its folder's old pull requests are merged", bridge.state("sloth-g", G)["stage"], 0)
-(G / "plan-approvals.jsonl").write_text(json.dumps({"version": 1, "at": "2026-11-18T10:00:00Z", "text": "yes"}) + "\n")
-check("once the user has agreed a plan, a merged pull request means Done", bridge.state("sloth-g", G)["stage"], 5)
 (G / "points").mkdir()
 (G / "points" / "1.md").write_text("Approved for local edits: now\n")
+check("a claude-group task's brief stamped 'Approved for local edits' still counts as a start", bridge.started(G), True)
+(G / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(D)}, "front": "ai_sloth"}))
+check("in an ai_sloth task the removed stamp no longer counts as a start", bridge.started(G), False)
+(G / "approach").mkdir()
+(G / "approach" / "c2.base.json").write_text("{}")
+check("an approved approach's baseline counts as a start", bridge.started(G), True)
+(G / "approach" / "c2.base.json").unlink()
+(G / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(D)}}))
+(G / "plan-approvals.jsonl").write_text(json.dumps({"version": 1, "at": "2026-11-18T10:00:00Z", "text": "yes"}) + "\n")
+check("once the user has agreed a plan, a merged pull request means Done", bridge.state("sloth-g", G)["stage"], 5)
 check("the window is told when each step that has begun did so (here only Build: edits were approved; no plan file, no reports)",
       [bool(t) for t in bridge.state("sloth-g", G)["stage_at"]], [False, False, True, False, False, False])
 check("an ai_sloth task is named without its prefix", [bridge.state("sloth-g", G)[k] for k in ("brand", "name")], ["ai_sloth", "g"])
@@ -277,6 +288,73 @@ bridge.card_answer("sloth-v", V, p1["id"], 1, p1["hash"], "reject")
 p2 = bridge.C.new(V, push("feature"))
 check("a push to another branch may be approved always", bridge.card_answer("sloth-v", V, p2["id"], 1, p2["hash"], "approve", vibe={"always": [], "grant": True})["ok"], True)
 
+# ---- an approach card (how a point is built) answered whole or step by step; approach and deviation cards are never
+# approved always. The cards are issued by the engine (cards.py kinds approach and deviation), as the coordinator does.
+A = D / "sloth-a"
+A.mkdir()
+(A / "group.json").write_text(json.dumps({"front": "ai_sloth", "roles": ["coordinator"], "cwd": {"coordinator": str(D)}}))
+(A / "plan.md").write_text("version: 1\nwritten: 2026-11-27T10:00:00Z\n---\n| What changes | Why |\n|---|---|\n| Reminders name the current technician | The saved copy goes stale |\n")
+(D / "reminders.js").write_text("const tech = job.createdWith.technician;\n")
+(D / "sloth-a-coordinator.screen").write_text(INPUT_BOX)
+(D / "calls.jsonl").unlink(missing_ok=True)
+APPROACH = {"type": "approval", "kind": "approach", "title": "Point 1: how the reminder is built", "why": "Nothing is edited before you approve how", "scope": "main issue",
+            "what_will_happen": ["The builder edits reminders.js in the three steps below"], "what_else_changes": [], "after_approve_you_will_be_asked": [],
+            "exact": {"plan_version": 1, "point": 1, "rows": [1],
+                      "steps": [{"step": 1, "what": "Read the current technicians", "how": "reminders.js reads job.assignments"},
+                                {"step": 2, "what": "Name them in the email", "how": "reminders.js joins their names"},
+                                {"step": 3, "what": "Fall back when there is none", "how": "reminders.js says 'your technician'"}],
+                      "files": [{"repo": ".", "path": "reminders.js", "change": "edit", "why": "builds the reminder", "step": [1, 2, 3]}],
+                      "commands": "none", "systems": "none", "constants": "none", "data_changed": ["none"], "data_deleted": ["none"], "test_data": "keep",
+                      "undo": "git restore reminders.js",
+                      "check": [{"case": f"step {n}", "input": "a job with two technicians", "expected": "both names"} for n in (1, 2, 3)],
+                      "effort": "S: one file", "blast_radius": "customers: reminder emails only", "untouched": "text messages"}}
+plan_card = bridge.C.new(A, {**SPEC, "exact": {"plan_version": 1, "areas": [{"change": "x"}]}})
+check("steps are refused on a card that is not an approach",
+      bridge.card_answer("sloth-a", A, plan_card["id"], 1, plan_card["hash"], "approve", steps={"1": "approve"})["status"], "Not recorded: only an approach card is answered step by step.")
+a1 = bridge.C.new(A, APPROACH)
+check("the engine issues an approach card (cards.py kind approach)", sorted(a1), ["hash", "id", "kind", "title", "version"])
+if "id" in a1:
+    every = "Not recorded: answer every step of this card (1, 2, 3), each with approve or reject."
+    check("an unknown step, a missing step and an answer that is not approve or reject are refused, and nothing is recorded",
+          ([bridge.card_answer("sloth-a", A, a1["id"], 1, a1["hash"], "approve", steps=s)["status"] for s in (
+              {"1": "approve", "2": "approve", "3": "approve", "9": "approve"}, {"1": "approve", "2": "approve"}, {"1": "approve", "2": "maybe", "3": "approve"}, ["1"])],
+           (A / "card-answers.jsonl").exists()), ([every] * 4, False))
+    check("the answer follows the steps: approved when any step is, rejected only when every step is",
+          bridge.card_answer("sloth-a", A, a1["id"], 1, a1["hash"], "reject", steps={"1": "approve", "2": "reject", "3": "reject"})["status"],
+          "Not recorded: the card is approved when any step is, and rejected when every step is.")
+    by_hand = "Not approved always: Every approach card is answered by you, in vibe mode too. Answer this card yourself."
+    check("an approach card is never approved always, whatever the task's permissions say",
+          [bridge.card_answer("sloth-a", A, a1["id"], 1, a1["hash"], "approve", vibe={"always": ["approach"], "grant": g})["status"] for g in (True, False)], [by_hand] * 2)
+    got = bridge.card_answer("sloth-a", A, a1["id"], 1, a1["hash"], "approve", steps={"1": "approve", 2: "reject", "3": "approve"})
+    check("steps answered one by one: recorded beside the choice, and the coordinator's line names the rejected step",
+          (got["status"], [(r["id"], r["choice"], r["steps"]) for r in bridge.R.jsonl(A / "card-answers.jsonl")], calls()[-1]),
+          ("Approved: Point 1: how the reminder is built.", [(a1["id"], "approve", {"1": "approve", "2": "reject", "3": "approve"})],
+           ["send", "sloth-a-coordinator", f"[from the user, card {a1['id']} version 1 (approach)] Approve: steps 1, 3 approved; step 2 rejected, revise it before work on it starts"]))
+    check("the window gets each step's standing as the engine reads the answer",
+          next(c["step_states"] for c in bridge.cards_of(A) if c["id"] == a1["id"]), {1: "approved", 2: "rejected", 3: "approved"})
+    a2 =bridge.C.new(A, APPROACH, a1["id"])
+    bridge.card_answer("sloth-a", A, a2["id"], 2, a2["hash"], "reject", steps={"1": "reject", "2": "reject", "3": "reject"})
+    check("every step rejected: the card is rejected", (bridge.R.jsonl(A / "card-answers.jsonl")[-1]["choice"], calls()[-1][2]),
+          ("reject", f"[from the user, card {a1['id']} version 2 (approach)] Reject: steps 1, 2, 3 rejected, revise them before work on them starts"))
+DEVIATION = {"type": "approval", "kind": "deviation", "title": "The build differs from the approved approach", "why": "1 difference found after a build step",
+             "scope": "main issue", "what_will_happen": ["Accept: what differs joins the approved approach, and building goes on"], "what_else_changes": [],
+             "after_approve_you_will_be_asked": [], "exact": {"check": 1, "approach": ["c2"], "items": [{"kind": "file", "what": "names.js new, not on the approach",
+                                                                                                         "evidence": "names.js", "approach_row": "none"}]}}
+d1 = bridge.C.new(A, DEVIATION)
+check("the engine issues a deviation card (cards.py kind deviation)", sorted(d1), ["hash", "id", "kind", "title", "version"])
+if "id" in d1:
+    by_hand = "Not approved always: Every deviation card is answered by you, in vibe mode too. Answer this card yourself."
+    check("a deviation card is never approved always",
+          [bridge.card_answer("sloth-a", A, d1["id"], 1, d1["hash"], "approve", vibe={"always": ["deviation"], "grant": g})["status"] for g in (True, False)], [by_hand] * 2)
+    check("Accept on a deviation card records an approval", (bridge.card_answer("sloth-a", A, d1["id"], 1, d1["hash"], "approve")["status"], answered(A)[-1]),
+          ("Accepted: The build differs from the approved approach.", (d1["id"], "approve", "window")))
+    d2 = bridge.C.new(A, {**DEVIATION, "why": "2 differences found after a build step"})
+    check("a deviation card takes no Change: Accept or Reject only",
+          bridge.card_answer("sloth-a", A, d2["id"], 1, d2["hash"], "change", text="keep half")["status"], "Not recorded: a deviation card is answered Accept or Reject.")
+    check("Reject on a deviation card says the builder is asked to put back the files listed",
+          bridge.card_answer("sloth-a", A, d2["id"], 1, d2["hash"], "reject")["status"],
+          "Rejected: The build differs from the approved approach. The builder is asked to put back the files listed; the work stays paused.")
+
 # ---- a question answered in its own box --------------------------------------------------------------------------
 Q = D / "sloth-q"
 Q.mkdir()
@@ -367,6 +445,20 @@ check("the user's terminals are listed apart, by name, kind and whether open; a 
       t["terminals"], [{"name": "terminal", "kind": "terminal", "state": "running"}, {"name": "terminal2", "kind": "terminal", "state": "stopped"}])
 (S / "group.json").write_text(J0)
 check("a task with no terminals lists none", bridge.team("sloth-t", S)["terminals"], [])
+
+# ---- what each session is on (group_read.progress): the status bar's items come with the team read
+(S / "group.json").write_text(json.dumps({**json.loads(J0), "roles": ["coordinator", "builder", "tester"]}))
+(D / "states.json").write_text(json.dumps({"coordinator": "idle", "builder": "working", "tester": "blocked"}))
+(D / "sloth-t-builder.screen").write_text("● Edit app/retry.js\n◯ general-purpose  Run unit tests\n")
+(S / "doing").mkdir(exist_ok=True)
+(S / "doing" / "builder.json").write_text(json.dumps({"at": bridge.R.utc(time.time()), "role": "builder", "point": 2, "step": 3, "total": 5, "what": "Adding the retry to job updates"}))
+check("team progress: one row per session, the builder's helper right after it, the builder's own step 3 of 5",
+      [(x["who"], x["kind"], x["parent"], x["state"], x["doing"] if x["who"] in ("builder", "helper") else "", x["step"], x["total"]) for x in bridge.team("sloth-t", S)["progress"]],
+      [("coordinator", "session", None, "idle", "", None, None), ("builder", "session", None, "working", "Adding the retry to job updates", 3, 5),
+       ("helper", "helper", "builder", "working", "Run unit tests", None, None), ("tester", "session", None, "waiting", "", None, None)])
+(S / "group.json").write_text(J0)
+shutil.rmtree(S / "doing")
+(D / "sloth-t-builder.screen").unlink()
 (D / "states.json").write_text(json.dumps({"coordinator": "idle"}))
 
 # ---- the tasks of this app: every ai_sloth task beside the open one, with where it stands
@@ -532,6 +624,15 @@ check("each point report becomes one chat line, naming who and what", [(x["who"]
 check("report lines sit in the chat in time order with the notes", [i["type"] for i in bridge.chat_items(
       [{"at": "2026-01-01T00:00:00Z", "from": "coordinator", "kind": "info", "text": "**a**"}], [], [], [], None, lambda b, t: b,
       [{"at": "2025-12-31T00:00:00Z", "who": "tester", "did": "finished checking", "point": 1, "summary": "", "report": "reports/point-1-check.md"}])], ["report", "note"])
+SENT = [{"at": "2026-11-27T14:00:00Z", "text": "is it built?"}, {"at": "2026-11-27T14:01:00Z", "text": "explain the retry in detail"}]
+REPLY = [{"at": "2026-11-27T14:00:30Z", "from": "coordinator", "kind": "info", "text": "**Built**", "re": 1},
+         {"at": "2026-11-27T14:03:30Z", "from": "coordinator", "kind": "info", "text": "**The retry**\nReport: retry", "re": 2, "form": "detail", "report": "reports/retry.md"}]
+said = lambda notes, now: [(i["type"], i.get("unanswered"), i.get("waited"), i.get("late_at"), i.get("form")) for i in bridge.chat_items(notes, SENT, [], [], None, lambda b, t: b, now=now)]  # noqa: E731
+check("chat_items: a line no note answers is marked with how long it waited and when it is late; an answered one is not",
+      said(REPLY[:1], "2026-11-27T14:04:00Z"), [("you", None, None, None, None), ("note", None, None, None, None), ("you", True, 180, "2026-11-27T14:03:00Z", None)])
+check("chat_items: once its note comes, nothing is marked, and the note passes its form on",
+      said(REPLY, "2026-11-27T14:04:00Z"), [("you", None, None, None, None), ("note", None, None, None, None), ("you", None, None, None, None), ("note", None, None, None, "detail")])
+check("chat_items: with no time given (a task not started with ai_sloth) no line is marked", said([], None)[1][1:4], (None, None, None))
 first = ev[0]["at"]
 (E / "reports" / "point-1-check.md").write_text("## For the human\n\n- **Point 1:** 12 of 12 pass.\n")
 os.utime(E / "reports" / "point-1-check.md", (2_000_000_000, 2_000_000_000))  # rewritten much later
@@ -597,6 +698,208 @@ check("permission cards: Deny, and a card whose hook stopped waiting takes no an
       ("Denied: the tester's Bash.", False, ["timeout", "allowed", "denied"]))
 check("permission cards: the hook's answer to Claude Code", (bridge.C.permission_output("allow"), bridge.C.permission_output("deny")["hookSpecificOutput"]["decision"]["behavior"]),
       ({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}}, "deny"))
+
+# ---- the Source Control view, its graph, a commit's files, and a diff of each part, on a throwaway repository ----
+SR = D / "scm" / "repo"
+SR.mkdir(parents=True)
+sgit = lambda *a: subprocess.run(["git", "-C", str(SR), "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", *a],  # noqa: E731
+                                 check=True, capture_output=True, text=True).stdout.strip()
+sgit("init", "-q", "-b", "main")
+for name, text in {"keep.txt": "k\n", "mod.txt": "one\n", "old.txt": "old\n", "gone.txt": "bye\n", "staged.txt": "s1\n", "a.txt": "alpha\nbeta\ngamma\n"}.items():
+    (SR / name).write_text(text)
+(SR / "bin.dat").write_bytes(b"\0\1")
+sgit("add", ".")
+sgit("commit", "-q", "-m", "start")
+ROOT_C = sgit("rev-parse", "HEAD")
+sgit("checkout", "-q", "-b", "feature")
+(SR / "side.txt").write_text("side\n")
+sgit("add", ".")
+sgit("commit", "-q", "-m", "side")
+SIDE = sgit("rev-parse", "HEAD")
+sgit("checkout", "-q", "main")
+(SR / "keep.txt").write_text("k\nmore\n")
+sgit("mv", "a.txt", "b.txt")
+sgit("commit", "-q", "-am", "main work")
+WORK = sgit("rev-parse", "HEAD")
+sgit("merge", "-q", "--no-ff", "-m", "merge feature", "feature")
+sgit("tag", "v1")
+MERGE = sgit("rev-parse", "HEAD")
+(SR / "staged.txt").write_text("s1\ns2\n")
+sgit("add", "staged.txt")
+(SR / "staged.txt").write_text("s1\ns2\ns3\n")
+(SR / "mod.txt").write_text("one\ntwo\n")
+(SR / "new.txt").write_text("new\n")
+(SR / "deploy.pem").write_text("not a real key\n")
+sgit("mv", "old.txt", "renamed.txt")
+(SR / "gone.txt").unlink()
+SG = D / "sloth-scm"
+SG.mkdir()
+(SG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(SR)}}))
+check("scm: the branch, the staged files (a rename with its old name) and the other changes; a key file is left out",
+      bridge.call("g", SG, "scm", {}),
+      {"repos": [{"repo": str(SR), "name": "repo", "branch": "main",
+                  "staged": [{"path": "renamed.txt", "letter": "R", "from": "old.txt"}, {"path": "staged.txt", "letter": "M"}],
+                  "changes": [{"path": "gone.txt", "letter": "D"}, {"path": "mod.txt", "letter": "M"}, {"path": "staged.txt", "letter": "M"},
+                              {"path": "new.txt", "letter": "U"}]}]})
+log = bridge.graph("g", SG, str(SR))["commits"]
+check("graph: newest first, a merge with both parents, refs as names, a short hash and an ISO time",
+      ([c["subject"] for c in log][0::3], log[0]["parents"], log[0]["refs"], MERGE.startswith(log[0]["short"]), log[0]["at"][:2], log[0]["author"]),
+      (["merge feature", "start"], [WORK, SIDE], ["main", "v1"], True, "20", "t"))
+check("graph: the limit, and only a repository of the task", (len(bridge.graph("g", SG, str(SR), limit=2)["commits"]), bridge.graph("g", SG, str(D))),
+      (2, {"error": "not one of this group's repositories"}))
+check("commit_files: against the first parent (a merge shows what it brought in; a rename names its old file)",
+      [bridge.commit_files("g", SG, str(SR), c)["files"] for c in (MERGE, WORK[:7])],
+      [[{"path": "side.txt", "letter": "A"}], [{"path": "b.txt", "letter": "R", "from": "a.txt"}, {"path": "keep.txt", "letter": "M"}]])
+check("commit_files: a first commit against nothing",
+      [f["letter"] + " " + f["path"] for f in bridge.commit_files("g", SG, str(SR), ROOT_C)["files"]],
+      ["A a.txt", "A bin.dat", "A gone.txt", "A keep.txt", "A mod.txt", "A old.txt", "A staged.txt"])
+check("commit_files: only a 4 to 40 digit hash of a commit there",
+      [bridge.commit_files("g", SG, str(SR), c) for c in ("HEAD", "abc", "--all", "deadbeef")], [{"error": "not a commit of this repository"}] * 4)
+sides = lambda r: (r["before"], r["after"], r["add"], r["rem"], r["binary"])  # noqa: E731
+check("diff: HEAD against the disk, as before, now with the whole file on each side",
+      sides(bridge.diff("g", SG, str(SR), "staged.txt")), ("s1\n", "s1\ns2\ns3\n", 2, 0, False))
+check("diff: staged is HEAD against the index", sides(bridge.diff("g", SG, str(SR), "staged.txt", stage="staged")), ("s1\n", "s1\ns2\n", 1, 0, False))
+check("diff: changes is the index against the disk", sides(bridge.diff("g", SG, str(SR), "staged.txt", stage="changes")), ("s1\ns2\n", "s1\ns2\ns3\n", 1, 0, False))
+check("diff: an untracked file against nothing; a deleted one against nothing after",
+      [sides(bridge.diff("g", SG, str(SR), "new.txt", "U", stage="changes")), sides(bridge.diff("g", SG, str(SR), "gone.txt", "D", stage="changes"))],
+      [("", "new\n", 1, 0, False), ("bye\n", "", 0, 1, False)])
+check("diff: a staged rename's new name against HEAD", sides(bridge.diff("g", SG, str(SR), "renamed.txt", "R", stage="staged")), ("", "old\n", 1, 0, False))
+check("diff: a commit against its first parent; a first commit against nothing",
+      [sides(bridge.diff("g", SG, str(SR), "keep.txt", commit=WORK)), sides(bridge.diff("g", SG, str(SR), "mod.txt", "A", commit=ROOT_C))],
+      [("k\n", "k\nmore\n", 1, 0, False), ("", "one\n", 1, 0, False)])
+check("diff: a binary file gives no text on either side", sides(bridge.diff("g", SG, str(SR), "bin.dat", "A", commit=ROOT_C)), ("", "", 0, 0, True))
+check("diff: the old fields are all still there", sorted(bridge.diff("g", SG, str(SR), "mod.txt")),
+      ["add", "after", "before", "binary", "left", "one", "rem", "right"])
+check("diff: what is not a part, a commit, or a file the page shows is refused",
+      [bridge.diff("g", SG, str(SR), "mod.txt", stage="all"), bridge.diff("g", SG, str(SR), "mod.txt", commit="HEAD~1"),
+       bridge.diff("g", SG, str(SR), "deploy.pem", "U", stage="changes")],
+      [{"error": "not a part of the Source Control view this window knows"}, {"error": "not a commit of this repository"},
+       {"error": "deploy.pem is not shown: it looks like a key (a key file, or something in .ssh, .aws or .gnupg)."}])
+check("search and replace reach the task's folder through the bridge",
+      (bridge.call("g", SG, "search", {"query": "s3"})["results"], bridge.call("g", SG, "replace", {"path": "mod.txt", "query": "two", "replacement": "2"}),
+       (SR / "mod.txt").read_text(), bridge.call("g", SG, "search", {"query": "x", "include": ".git"})["count"]),
+      ([{"path": "staged.txt", "matches": [{"line": 3, "text": "s3", "start": 0, "ranges": [[0, 2]]}]}], {"ok": True, "path": "mod.txt", "count": 1}, "one\n2\n", 0))
+
+# ---- the global notepads: one folder beside config.json, a throwaway one here ------------------------------------
+REAL_CONFIG = bridge.R.SET.CONFIG
+bridge.R.SET.CONFIG = D / "settings" / "config.json"
+NP = D / "settings" / "notepads"
+got = bridge.call("g", SG, "notepads_list", {})
+SHIPPED = sorted((f.name for f in (bridge.SKILL / "notepads").iterdir() if f.suffix in (".md", ".html")), key=str.casefold)
+check("notepads: on the first read the engine copies its shipped notepads in; listed by file name, with how many rules each holds",
+      (got["folder"], [n["name"] for n in got["notepads"]], sum(n["rules"] for n in got["notepads"]) > 0),
+      (str(NP), SHIPPED, True))
+check("notepads: an empty folder is an empty list", ({bridge.notepad_remove("g", SG, n)["ok"] for n in SHIPPED}, bridge.notepads_list("g", SG)),
+      ({True}, {"folder": str(NP), "notepads": []}))
+check("notepads: a new one is made; a second of the same name, either kind, is refused",
+      [bridge.notepad_new("g", SG, n, t)["status"] for n, t in (("Planning guidelines.md", "# Plan\n"), ("code_guidelines-2.html", "<h1>Code</h1>"),
+                                                                 ("Planning guidelines.html", ""))] + [(NP / "Planning guidelines.md").read_text()],
+      ["Made the notepad Planning guidelines.", "Made the notepad code_guidelines-2.", "There is a notepad called Planning guidelines already.", "# Plan\n"])
+(NP / "notes.txt").write_text("not a notepad\n")
+check("notepads: listed A to Z whatever the case; other files are left out",
+      [n["name"] for n in bridge.notepads_list("g", SG)["notepads"]], ["code_guidelines-2.html", "Planning guidelines.md"])
+check("notepads: read gives the text; write replaces it", (bridge.notepad_read("g", SG, "Planning guidelines.md")["text"],
+      bridge.call("g", SG, "notepad_write", {"name": "Planning guidelines.md", "text": "# Plan\n| a | b |\n"})["ok"], (NP / "Planning guidelines.md").read_text()),
+      ("# Plan\n", True, "# Plan\n| a | b |\n"))
+check("notepads: a new rule line gets its id from the engine on save, and the window is told",
+      (bridge.notepad_write("g", SG, "Planning guidelines.md", "# Plan\n- No TODO left. `check: todo`\n")["status"], (NP / "Planning guidelines.md").read_text()),
+      ("Saved the notepad Planning guidelines. New rules got the ids C1.", "# Plan\n- C1 No TODO left. `check: todo`\n"))
+broken = "# Plan\n- C2 Nothing. `check: no-such-checker`\n"
+said = bridge.notepad_write("g", SG, "Planning guidelines.md", broken)
+check("notepads: a rule line the engine cannot read refuses the save and says where; check says the same and writes nothing",
+      (said["ok"], said["status"].startswith("Not saved: Planning guidelines, line 2: \"no-such-checker\" is not a checker"),
+       bridge.call("g", SG, "notepad_check", {"name": "Planning guidelines.md", "text": broken})["problems"] == said["problems"], (NP / "Planning guidelines.md").read_text()),
+      (False, True, True, "# Plan\n- C1 No TODO left. `check: todo`\n"))
+(NP / "Rules (v2).md").write_text("# two\n")
+check("notepads: one the user named by hand the way the engine allows is listed and read; a new one takes letters, digits, spaces, - and _ only",
+      ([n["name"] for n in bridge.notepads_list("g", SG)["notepads"]], bridge.notepad_read("g", SG, "Rules (v2).md")["text"],
+       [bridge.notepad_new("g", SG, n, "x")["status"] for n in ("Rules (v3).md", "x..md")], bridge.notepad_remove("g", SG, "Rules (v2).md")["ok"]),
+      (["code_guidelines-2.html", "Planning guidelines.md", "Rules (v2).md"], "# two\n", ["A notepad's name is letters, digits, spaces, - and _, then .md or .html."] * 2, True))
+BAD_NAMES = ("../config.md", "a/b.md", "/etc/passwd.md", "..md", ".md", ".hidden.md", " lead.md", "x.txt", "x.MD", "x", "")
+check("notepads: a name with a path, dots, a leading space or another ending is refused by every call; nothing is written outside",
+      {r for n in BAD_NAMES for r in (bridge.notepad_read("g", SG, n).get("error"), bridge.notepad_write("g", SG, n, "x")["status"],
+                                      bridge.notepad_new("g", SG, n, "x")["status"], bridge.notepad_remove("g", SG, n)["status"])}
+      | {(D / "settings" / "config.md").exists(), (D / "b.md").exists()},
+      {"A notepad's name is letters, digits, spaces, - and _, then .md or .html.", False})
+(D / "outside.md").write_text("secret\n")
+(NP / "Out.md").symlink_to(D / "outside.md")
+check("notepads: remove never deletes through a link that leads out of the folder",
+      [bridge.notepad_remove("g", SG, "Out.md")["status"], (D / "outside.md").read_text()], ["That notepad is not in the notepads folder.", "secret\n"])
+(NP / "Out.md").unlink()
+(NP / "Big.md").write_bytes(b"x" * (bridge.NOTEPAD_MAX + 1))
+check("notepads: too large is not shown and not saved; a missing one is not written",
+      [bridge.notepad_read("g", SG, "Big.md"), bridge.notepad_write("g", SG, "Planning guidelines.md", "x" * (bridge.NOTEPAD_MAX + 1))["status"],
+       bridge.notepad_write("g", SG, "Gone.md", "x")["status"], (NP / "Gone.md").exists()],
+      [{"error": "Big.md is larger than 512 KB, so it is not shown."}, "Not saved: a notepad holds at most 512 KB.", "There is no notepad called Gone.md.", False])
+check("notepads: remove deletes the file, once", [bridge.notepad_remove("g", SG, "code_guidelines-2.html"), bridge.notepad_remove("g", SG, "code_guidelines-2.html")["status"],
+                                                  (NP / "code_guidelines-2.html").exists()],
+      [{"ok": True, "status": "Removed the notepad code_guidelines-2."}, "There is no notepad called code_guidelines-2.html.", False])
+bridge.R.SET.CONFIG = REAL_CONFIG
+shown = bridge.call("g", SG, "rules_show", {})
+check("rules_show: the shipped notepads' rules in the test's settings folder, none wrong, and the notepads by file name for their tabs",
+      (shown["folder"], shown["problems"], next(r["words"] for r in shown["rules"] if r["id"] == "C1"), [n["name"] for n in shown["notepads"]]),
+      (str(bridge.R.SET.notepads_dir()), [], "A comment is one line at most, a /** */ doc block or a Python docstring too.",
+       ["Code guidelines.md", "Lint guidelines.md", "Planning guidelines.md", "Prettier guidelines.md", "Session rules.md"]))
+check("a waiver card is never approved always: the user's own click answers each one", bridge.always_refused(SG, {"kind": "waiver"}),
+      "Every waiver card is answered by you, in vibe mode too.")
+
+# ---- the skills sessions load: a settings folder, a ~/.claude and session histories of the test's own ---------------
+bridge.R.SET.CONFIG, REAL_PROJECTS, bridge.R.PROJECTS = D / "skillcfg" / "config.json", bridge.R.PROJECTS, D / "projects"
+CH = D / "claude-home"
+os.environ["AI_SLOTH_CLAUDE_HOME"] = str(CH)
+SKD = D / "skillcfg" / "skills"
+
+
+def put(f, text):
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(text)
+
+
+for n in ("kickoff", "graphify"):
+    put(CH / "skills" / n / "SKILL.md", f"---\nname: {n}\ndescription: Does {n}.\n---\n# {n}\n")
+put(CH / "plugins/cache/ponytail/ponytail/5.2.0/skills/ponytail/SKILL.md", "---\nname: ponytail\ndescription: Lazy.\n---\n")
+put(D / "skillcfg/presets/w/preset.json", json.dumps({"agents": [{"role": "coordinator"}, {"role": "builder", "skills": ["aisloth:kickoff"]}],
+                                                       "report_rules": [{"reports": ["*-build.md"], "pattern": "aisloth:kickoff", "say": "name kickoff"}]}))
+got = bridge.call("g", SG, "skills_list", {})
+check("skills_list: the first call copies the usual skills from ~/.claude; the user's own plugin first and named; the bundled ones",
+      (got["own"], [(p["plugin"], [(s["full"], s["description"], s["roles"]) for s in p["skills"]]) for p in got["plugins"]], len(got["builtin"]), got["folder"]),
+      ("aisloth", [("aisloth", [("aisloth:kickoff", "Does kickoff.", 1)]), ("ponytail", [("ponytail:ponytail", "Lazy.", 0)])], len(bridge.R.SET.BUNDLED_SKILLS), str(SKD)))
+BAD_SKILLS = ("kickoff", "aisloth:../x", "../aisloth:kickoff", "aisloth:Kick", "-x:y", "", None, ["aisloth:kickoff"])
+check("skills: a name that is not <plugin>:<name> is refused by every call before the engine is asked",
+      {json.dumps(f("g", SG, *a)) for n in BAD_SKILLS for f, a in ((bridge.skill_read, (n,)), (bridge.skill_save, (n, "x")), (bridge.skill_remove, (n,)), (bridge.skill_usage, (n,)))},
+      {json.dumps(bridge.SKILL_BAD)})
+read = bridge.call("g", SG, "skill_read", {"skill": "aisloth:kickoff"})
+check("skill_read: the SKILL.md's text and file", (read["text"], read["file"]), ("---\nname: kickoff\ndescription: Does kickoff.\n---\n# kickoff\n", str(SKD / "aisloth/skills/kickoff/SKILL.md")))
+NEW_TEXT = "---\nname: kickoff\ndescription: Starts a session.\n---\n# kickoff\nAsk first.\n"
+check("skill_save: the text is written; front matter with another name is refused and nothing written",
+      (bridge.call("g", SG, "skill_save", {"skill": "aisloth:kickoff", "text": NEW_TEXT}), bridge.skill_save("g", SG, "aisloth:kickoff", "---\nname: other\ndescription: x\n---\n"),
+       (SKD / "aisloth/skills/kickoff/SKILL.md").read_text()),
+      ({"saved": "aisloth:kickoff", "file": str(SKD / "aisloth/skills/kickoff/SKILL.md")}, {"problems": ["Its name must be kickoff, the name of its folder."]}, NEW_TEXT))
+check("skill_new: a skill of the user's own from the template; a bad name or one there already is refused",
+      (bridge.call("g", SG, "skill_new", {"name": "my-skill"}), (SKD / "aisloth/skills/my-skill/SKILL.md").read_text().startswith("---\nname: my-skill\n"),
+       [bridge.skill_new("g", SG, n)["problems"][0][:20] for n in ("My Skill", "-x", "a/b", "", None, "my-skill")]),
+      ({"made": "aisloth:my-skill", "file": str(SKD / "aisloth/skills/my-skill/SKILL.md")}, True,
+       ["A skill's name is 1 ", "A skill's name is 1 ", "A skill's name is 1 ", "A skill's name is 1 ", "A skill's name is 1 ", "There is already a s"]))
+# a task of this app beside the open one: its builder called the skill twice
+put(D / "sloth-skilluse" / "group.json", json.dumps({"front": "ai_sloth", "sessions": {"builder": "5e55-b"}}))
+put(D / "projects" / "-work" / "5e55-b.jsonl", "".join(json.dumps({"timestamp": t, "message": {"content": [{"type": "tool_use", "name": "Skill", "input": {"skill": s}}]}}) + "\n"
+                                                      for t, s in (("2026-11-27T09:00:00Z", "aisloth:kickoff"), ("2026-11-27T10:30:00Z", "aisloth:kickoff"), ("2026-11-27T11:00:00Z", "ponytail:ponytail"))))
+check("skill_usage: the roles that name it, the report rules that require it, the sessions that called it",
+      bridge.call("g", SG, "skill_usage", {"skill": "aisloth:kickoff"}),
+      {"skill": "aisloth:kickoff", "named_by": [{"preset": "w", "role": "builder"}], "required_by": [{"preset": "w", "reports": ["*-build.md"], "say": "name kickoff"}],
+       "used": [{"task": "skilluse", "role": "builder", "calls": 2, "last": "2026-11-27T10:30:00Z"}]})
+listed = bridge.call("g", SG, "skills_import_list", {})
+check("skills_import_list: what ~/.claude has, the usual ones ticked, which are here already",
+      sorted((r["name"], r["skill"], r["ticked"], r["here"]) for r in listed),
+      [("graphify", "aisloth:graphify", False, False), ("kickoff", "aisloth:kickoff", True, True), ("ponytail:ponytail", "ponytail:ponytail", True, True)])
+check("skills_import: the ticked ones are copied, one here already kept; none ticked or a bad name copies nothing",
+      (bridge.call("g", SG, "skills_import", {"names": ["graphify", "kickoff"]}), [bridge.skills_import("g", SG, n) for n in ([], None, ["../x"], ["--refresh"])],
+       (SKD / "aisloth/skills/graphify/SKILL.md").is_file(), (SKD / "aisloth/skills/kickoff/SKILL.md").read_text()),
+      ({"copied": ["aisloth:graphify"], "kept": ["aisloth:kickoff"], "missing": [], "presets_changed": []}, [{"problems": ["Tick at least one skill to import."]}] * 4, True, NEW_TEXT))
+check("skill_remove: out of what sessions load, saying which presets still name it",
+      (bridge.call("g", SG, "skill_remove", {"skill": "aisloth:kickoff"}), (SKD / "aisloth/skills/kickoff").exists(), bridge.skill_remove("g", SG, "aisloth:kickoff")),
+      ({"removed": "aisloth:kickoff", "still_named_by": [{"preset": "w", "role": "builder"}]}, False, {"problems": ["There is no skill aisloth:kickoff."]}))
+bridge.R.SET.CONFIG, bridge.R.PROJECTS = REAL_CONFIG, REAL_PROJECTS
 
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

@@ -1,7 +1,7 @@
 'use strict';
-// The tasks of this app: the side bar's list and the Tasks box. Loaded after app.js, whose names it uses.
+// The tasks of this app: the command center's list and the Tasks box. Loaded after app.js, whose names it uses.
 
-// ---- tasks: the ones opened in this app (side bar), and all of them (the Tasks box) --------------------------
+// ---- tasks: the ones opened in this app (the title bar's command center, shell.js), and all of them (the Tasks box) ----
 // A task's state said as a session's: [mark, words, class]. An unknown one reads as idle.
 function taskState(t) {
   const s = { running: 'working', asks: 'waiting', stopped: 'stopped' }[t.state] || 'idle';
@@ -19,7 +19,7 @@ function paintTasks() {
   keyed($('#grp-tasks'), listed.map((t) => [t.issue, t.state, t.current]), () => listed.map((t) => {
     const [mark, word, cls] = taskState(t);
     return h('button', { class: `row task-row${t.current ? ' current' : ''}`, 'data-task': t.issue, title: [t.title, t.cwd].filter(Boolean).join('\n') || t.id },
-      h('span', { class: 'grow', text: t.id }), h('span', { class: `right dot-only ${cls}`, text: mark, title: word, 'aria-label': word }));
+      h('span', { class: 'task-id', text: t.id }), h('span', { class: 'ed-dir', text: t.title || '' }), h('span', { class: `right dot-only ${cls}`, text: mark, title: word, 'aria-label': word }));
   }), true);
   if (!$('#tasks').hidden) paintTasksBox();
 }
@@ -64,11 +64,11 @@ async function onTasksClick(e) {
   if (!t) return null;
   const act = b.dataset.act;
   if (act === 'ask' || act === 'keep') { S.taskAsk = act === 'ask' ? issue : null; return paintTasksBox(); }
-  if (act === 'open') return api.tasks.switch(issue);  // the window loads again on that task
+  if (act === 'open') return Docs.leaveOk() && api.tasks.switch(issue);  // the window loads again on that task
   if (act === 'logs') {  // the coordinator's own screen, here or after the window has changed to that task
     if (t.current) { toggleTasks(false); return showPeek('coordinator'); }
     try { localStorage.setItem('sloth-open-screen', issue); } catch { /* it opens on the chat instead */ }
-    return api.tasks.switch(issue);
+    return Docs.leaveOk() && api.tasks.switch(issue);
   }
   if (act === 'hide' || act === 'show') await api.tasks.show(issue, act === 'show');
   else {
@@ -106,9 +106,59 @@ async function startTask(e) {
   return r.ok ? null : tasksSaid(r);  // started: the window loads again on the new task
 }
 
+// ---- a new task's folder, made by the app (init_worktree's questions as a form) ------------------------------------
+// 2: each saved group is a preset (its repositories in one tick), then the single repositories. 3: each chosen
+// repository's settings files, copied from a file (the saved default), pasted, or skipped. 4: start the services.
+const WT_ROOT_KEY = 'sloth-wt-root';
+const wtChosen = () => [...document.querySelectorAll('#wt-repos input:checked')].map((i) => i.value);
+
+async function loadWorktreePresets() {
+  const p = await api.worktree.presets();
+  const tick = (value, text, title) => h('label', { class: 'check', title }, h('input', { type: 'checkbox', value }), text);
+  $('#wt-repos').replaceChildren(...(p.groups || []).map((g) => tick(g.name, `${g.name} (group)`, g.repos.join(', '))),
+    ...(p.repos || []).map((r) => tick(r.name, r.name, `${r.url} (${r.base})${r.frontend ? ', the frontend' : ''}`)));
+  if (!S.wtRoot) try { S.wtRoot = localStorage.getItem(WT_ROOT_KEY); } catch { /* asked for instead */ }
+  $('#wt-root').textContent = S.wtRoot || 'not chosen yet';
+}
+
+async function loadWorktreeFiles() {
+  const chosen = wtChosen();
+  const files = chosen.length ? await api.worktree.files(chosen.join(',')) : [];
+  $('#wt-files').replaceChildren(...(Array.isArray(files) ? files : []).map((f) => {
+    const key = `${f.repo}/${f.file}`, how = h('select', { 'aria-label': `How to get ${key}` },
+      ...[['copy', 'copy from a file'], ['paste', 'paste it'], ['skip', 'skip']].map(([v, t]) => h('option', { value: v, text: t })));
+    const from = h('input', { spellcheck: 'false', value: f.from || '', placeholder: 'the file to copy, from the folder below' });
+    const text = h('textarea', { spellcheck: 'false', placeholder: 'its content (kept only in the task folder, never shown again)' });
+    how.value = f.from ? 'copy' : 'skip';
+    const show = () => { from.hidden = how.value !== 'copy'; text.hidden = how.value !== 'paste'; };
+    how.addEventListener('change', show); show();
+    return h('div', { class: 'wt-file', 'data-key': key }, h('span', { text: key }), how, from, text);
+  }));
+}
+
+async function makeTask() {
+  const files = Object.fromEntries([...document.querySelectorAll('#wt-files .wt-file')].map((row) => {
+    const how = row.querySelector('select').value;
+    return [row.dataset.key, how === 'copy' ? { from: row.querySelector('input').value } : how === 'paste' ? { text: row.querySelector('textarea').value } : 'skip'];
+  }));
+  $('#tasks-said').className = '';
+  $('#tasks-said').textContent = 'Making the task\'s folder (worktrees, settings files, installs), then starting the sessions… this can take minutes.';
+  const r = await api.tasks.make({ task: $('#wt-task').value, repos: wtChosen().join(','), files, services: $('#wt-services').checked, root: S.wtRoot, preset: Settings.pickedPreset() });
+  return r.ok ? null : tasksSaid(r);  // made: the window loads again on the new task
+}
+
 function wireTasks() {
+  $('#wt-form').addEventListener('toggle', () => $('#wt-form').open && loadWorktreePresets());
+  $('#wt-repos').addEventListener('change', loadWorktreeFiles);
+  $('#wt-root-pick').addEventListener('click', async () => {
+    const f = await api.tasks.pick();
+    if (!f) return;
+    S.wtRoot = f; $('#wt-root').textContent = f;
+    try { localStorage.setItem(WT_ROOT_KEY, f); } catch { /* chosen again next time */ }
+  });
+  $('#wt-start').addEventListener('click', makeTask);
   addEventListener('focus', refreshTasks);
-  $('#grp-tasks').addEventListener('click', (e) => { const r = e.target.closest('[data-task]'); if (r && !r.classList.contains('current')) api.tasks.switch(r.dataset.task); });
+  $('#grp-tasks').addEventListener('click', (e) => { const r = e.target.closest('[data-task]'); if (r && !r.classList.contains('current') && Docs.leaveOk()) api.tasks.switch(r.dataset.task); });
   $('#task-manage').addEventListener('click', () => toggleTasks(true));
   $('#task-new').addEventListener('click', () => { toggleTasks(true); pickTaskFolder(); });
   $('#task-pick').addEventListener('click', pickTaskFolder);

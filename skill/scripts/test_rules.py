@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""rules.py against a stand-in settings folder, task and models: the notepads, every shipped checker in every language
+it reads, the gate before an edit, waivers, plan rules on cards and the session tools. Nothing outside a temp folder."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+T = Path(tempfile.mkdtemp())
+STUB = T / "stub"
+STUB.write_text("#!/bin/sh\ncat >/dev/null\ncat \"$STUB_OUT\" 2>/dev/null || echo '{\"verdict\": \"match\", \"items\": []}'\n")
+STUB.chmod(0o755)
+os.environ.update(CLAUDE_GROUP_CONFIG=str(T / "config.json"), CLAUDE_GROUP_CHECK_CMD=str(STUB), STUB_OUT=str(T / "stub.out"), CLAUDE_GROUP_DEVIATION_TIMEOUT="5")
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import cards  # noqa: E402
+import notepad_mcp  # noqa: E402
+import rules  # noqa: E402
+import settings as SET  # noqa: E402
+
+passed, failed = 0, []
+
+
+def ok(name, cond):
+    global passed
+    if cond:
+        passed += 1
+        print(f"ok   {name}")
+    else:
+        failed.append(name)
+        print(f"FAIL {name}")
+
+
+def git(repo, *args):
+    subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+
+
+W, G, ISSUE = T / "w", T / "sloth-t", "sloth-t"
+REPO = W / "app"
+(REPO / "api").mkdir(parents=True)
+G.mkdir()
+(G / "group.json").write_text(json.dumps({"cwd": {"coordinator": str(W), "builder": str(W)}}))
+(G / "plan.md").write_text("version: 1\n---\n| What changes | Why | Side effect |\n|---|---|---|\n| Change a | asked | none |\n")
+LONG = "def long():\n" + "".join(f"    x{i} = {i}\n" for i in range(90)) + "    return x0\n"
+(REPO / "api" / "a.py").write_text("import os\n\n# one note\n# two note\n# three note\nOTHER = 0\nVALUE = 1\n")
+(REPO / "api" / "long.py").write_text(LONG)
+(REPO / "api" / "big.py").write_text("".join(f"v{i} = {i}\n" for i in range(2000)))
+git(REPO, "init", "-q")
+git(REPO, "add", "-A")
+git(REPO, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "init")
+
+
+def call(tool, path, **ti):
+    return cards.refuse(G, ISSUE, "group.sh", tool, {"file_path": str(path), **ti}, str(W))
+
+
+def edit(path, old, new, **kw):
+    return call("Edit", path, old_string=old, new_string=new, **kw)
+
+
+def found(path, new, old="", rule=None):
+    return [f for f in rules.code_findings(path, old, new, rules.load()[0]) if rule is None or f["rule"] == rule]
+
+
+# ---- the notepads ----
+ok("N1 the first run copies the five shipped notepads in, A to Z", [p["name"] for p in rules.notepads()] == ["Code guidelines", "Lint guidelines", "Planning guidelines", "Prettier guidelines", "Session rules"]
+   and SET.notepads_dir() == T / "notepads")
+R, P = rules.load()
+ok("N2 the shipped notepads hold seven machine rules and no problems; C1 is the user's comment rule", len(R) == 7 and P == []
+   and (R[0]["id"], R[0]["check"], R[0]["args"]) == ("C1", "comment-lines", [1]) and [r["id"] for r in R if r["target"] == "plan"] == ["P3"])
+ok("N3 the notepad's own words stay with the rule", R[0]["words"] == "A comment is one line at most, a /** */ doc block or a Python docstring too." and R[0]["notepad"] == "Lint guidelines")
+_, bad = rules.parse([("x", "md", "- No sleep `check: pattern \"sleep\"`\n- C9 a `check: magic`\n- C8 b `check: pattern \"(\"`\n"
+                                  "- C7 c `check: todo`\n- C7 d `check: todo`\n```\n- C6 e `check: magic`\n```\n")])
+ok("N4 broken lines are named and skipped: no id, unknown checker, bad pattern, a used id; fenced lines are not rules",
+   len(bad) == 4 and "has no id" in bad[0] and "the checkers are comment-lines" in bad[1] and "bad pattern" in bad[2] and "already used" in bad[3])
+hr, hp = rules.parse([("h", "html", "<ul><li>C30 No sleep in tests. <code>check: pattern \"time\\.sleep\\(\" py</code></li></ul>\n")])
+ok("N5 an HTML notepad's tagged line is a rule too", hp == [] and hr[0]["id"] == "C30" and hr[0]["langs"] == ["py"] and hr[0]["args"] == ["time\\.sleep\\("])
+s = rules.save("Team", "# Team\n\n- No any in TypeScript. `check: pattern \":\\s*any\\b\" ts,tsx`\n- P20 No step is left to decide. `check: plan-pattern \"\\bTBD\\b\"`\n")
+team = (T / "notepads" / "Team.md").read_text()
+ok("N6 saving a new notepad adds the next free id to a new rule line", s.get("added") == ["C10"] and "- C10 No any in TypeScript." in team)
+before = team
+s = rules.save("Team", "- C11 x `check: magic`\n")
+ok("N7 a notepad with a broken rule is not saved and the file is unchanged", "is not a checker" in s["problems"][0] and (T / "notepads" / "Team.md").read_text() == before)
+rules.save("Team", before + "\nA plain line.\n")
+ok("N8 a save keeps the old copy as .prev and the list stays A to Z", (T / "notepads" / "Team.md.prev").read_text() == before
+   and [p["name"] for p in rules.notepads()] == ["Code guidelines", "Lint guidelines", "Planning guidelines", "Prettier guidelines", "Session rules", "Team"])
+for f in ("Session rules.md", ".shipped", "Code guidelines.md"):
+    (T / "notepads" / f).rename(T / f)
+older = [p["name"] for p in rules.notepads()]
+(T / "notepads" / "Session rules.md").unlink()
+again = [p["name"] for p in rules.notepads()]
+ok("N8b a folder made before Session rules shipped gets it once; a shipped notepad the user deleted stays deleted",
+   "Session rules" in older and "Code guidelines" not in older and "Session rules" not in again)
+for f in ("Session rules.md", ".shipped", "Code guidelines.md"):
+    (T / f).replace(T / "notepads" / f)
+ok("N9 a bad name or another format is refused", "problems" in rules.save("../x", "y") and "stays one" in rules.save("Team", "y", "html")["problems"][0])
+pv = subprocess.run([sys.executable, str(HERE / "rules.py"), "check", "Team"], input="- C1 dup `check: todo`\n", capture_output=True, text=True)
+ok("N10 the preview names a duplicate id across notepads and writes nothing", "already used" in json.loads(pv.stdout)["problems"][0]
+   and (T / "notepads" / "Team.md").read_text().startswith("# Team"))
+show = json.loads(subprocess.run([sys.executable, str(HERE / "rules.py"), "show"], capture_output=True, text=True).stdout)
+ok("N11 show lists every rule with when it is checked", [r["id"] for r in show["rules"]] == ["C1", "C2", "C3", "C4", "C5", "C6", "P3", "C10", "P20"]
+   and show["rules"][0]["when"] == ["before each edit", "after each build step"])
+
+# ---- every shipped checker, one breaking and one passing input per language it reads ----
+def comment(ext, *lines):
+    mark = rules.LANGS[ext]["line"]
+    return "".join(f"{mark} {l}\n" if mark else f"/* {l} */\n" for l in lines)
+
+
+for ext in sorted(rules.LANGS):
+    f = f"src/x.{ext}"
+    ok(f"C1 {ext}: a two-line comment breaks, a one-line one passes", found(f, "code\n" + comment(ext, "one", "two"), rule="C1")
+       and not found(f, "code\n" + comment(ext, "one"), rule="C1"))
+    ok(f"C2 {ext}: TODO breaks, a shortcut line passes", found(f, comment(ext, "TODO fix later"), rule="C2")
+       and not found(f, comment(ext, "shortcut: cap is 5, raise when runs need more"), rule="C2"))
+    ok(f"C4 {ext}: commented-out code breaks, a plain note passes", found(f, comment(ext, "x = compute(a)"), rule="C4")
+       and not found(f, comment(ext, "the API caps pages at 50"), rule="C4"))
+FN = "function f() {\n  return 1;\n}\n"
+ok("C1 js: a 4-line /** */ block added inside a function breaks (the tester's repro)",
+   [f["lines"] for f in found("a.js", "function f() {\n  /**\n   * a\n   * b\n   */\n  return 1;\n}\n", FN, rule="C1")] == [[2, 5]])
+ok("C1 ts: a 2-line /* */ block breaks, a one-line /** */ passes", found("a.ts", "/* a\n   b */\nx();\n", rule="C1")
+   and not found("a.ts", "/** Return one. */\nx();\n", rule="C1"))
+DEF = "def f():\n    return 1\n"
+ok("C1 py: a 3-line docstring added to a function breaks", [f["lines"] for f in found("api/f.py", 'def f():\n    """One.\n    Two.\n    """\n    return 1\n', DEF, rule="C1")] == [[2, 4]])
+ok("C1 py: a one-line docstring passes, and a string that is a value is no comment", not found("api/f.py", 'def f():\n    """Return one."""\n    return 1\n', DEF, rule="C1")
+   and not found("api/f.py", 'X = """a\nb\nc"""\n', rule="C1"))
+ok("C1 py: an old 3-line docstring with one word changed passes", not found("api/f.py", '"""One.\nTwo.\nThree!"""\n', '"""One.\nTwo.\nThree."""\n', rule="C1"))
+ok("C4 js: a /** */ block's @returns {T} tag is no commented-out code", not found("a.js", "/** @returns {Promise<void>} */\nx();\n", rule="C4"))
+for ext in sorted(rules.JS):
+    ok(f"C3 {ext}: console.log breaks, a logger call passes", found(f"src/x.{ext}", "console.log(x);\n", rule="C3")
+       and not found(f"src/x.{ext}", "logger.info(x);\n", rule="C3"))
+ok("C3 py: print breaks in code, passes in a test file", found("api/jobs.py", "print(job)\n", rule="C3") and not found("api/test_jobs.py", "print(job)\n", rule="C3")
+   and found("api/jobs.py", "breakpoint()\n", rule="C3"))
+BODY = "".join(f"    x{i} = {i};\n" for i in range(70))
+for ext, head, tail in [("py", "def f():\n", "    return 1\n")] + [(e, "function f() {\n", "}\n") for e in sorted(rules.JS)]:
+    old = head + BODY.replace(";", "" if ext == "py" else ";") + tail
+    grown = old.replace("    x3 = 3", "    x3 = 3\n    y1 = 1\n    y2 = 2\n    y3 = 3\n    y4 = 4\n    y5 = 5", 1)
+    fixed = old.replace("    x3 = 3", "    x3 = 33", 1)
+    ok(f"C5 {ext}: five lines added to a 72-line function break; a one-line fix inside it passes", found(f"a.{ext}", grown, old, "C5")
+       and not found(f"a.{ext}", fixed, old, "C5"))
+for ext in ("py", "md", "txt"):
+    ok(f"C6 {ext}: a new 1200-line file breaks, a 900-line one passes", found(f"a.{ext}", "x\n" * 1200, rule="C6") and not found(f"a.{ext}", "x\n" * 900, rule="C6"))
+for ext in ("ts", "tsx"):
+    ok(f"C10 pattern {ext}: ': any' breaks, a typed line passes", found(f"a.{ext}", "let x: any = 1\n", rule="C10") and not found(f"a.{ext}", "let x: number = 1\n", rule="C10"))
+ok("C10 pattern: a file type the rule does not list is not read", not found("a.py", "x: any = 1\n", rule="C10"))
+
+# ---- the gate before an edit ----
+A = REPO / "api" / "a.py"
+why = edit(A, "VALUE = 1", "# first line\n# second line\nVALUE = 1")
+ok("G1 an edit adding a two-line comment is refused with rule, file and lines", why and "C1" in why and "api/a.py lines 7-8" in why and "QUESTION Point <n>" in why)
+ok("G1 an edit adding a one-line comment is allowed", edit(A, "VALUE = 1", "# only line\nVALUE = 1") is None)
+ok("G2 a line added to an old comment makes it longer: refused", "lines 3-6, a 4-line comment" in (edit(A, "# three note", "# three note\n# four note") or ""))
+ok("G3 one word changed inside an old three-line comment is allowed", edit(A, "# two note", "# two notes") is None)
+ok("G4 a new TypeScript file with console.log is refused (C3, line 1)", "C3" in (call("Write", REPO / "web" / "a.ts", content="console.log(x);\n") or ""))
+ok("G5 a two-line text in README.md is allowed", call("Write", REPO / "README.md", content="first line\nsecond line\n") is None)
+L = REPO / "api" / "long.py"
+ok("G7 a small fix inside an old 92-line function is allowed", edit(L, "    x5 = 5\n", "    x5 = 55\n") is None)
+ok("G7 five lines added to it are refused (C5)", "C5" in (edit(L, "    x5 = 5\n", "    x5 = 5\n" + "    y = 1\n" * 5) or ""))
+ok("G8 a new 1200-line file is refused (C6)", "C6" in (call("Write", REPO / "api" / "new.py", content="v = 1\n" * 1200) or ""))
+ok("G10 print is refused in code, allowed in a test file", "C3" in (call("Write", REPO / "api" / "jobs.py", content="print(job)\n") or "")
+   and call("Write", REPO / "api" / "test_jobs.py", content="print(job)\n") is None)
+ok("G15 a file in the group folder is never rule-checked", call("Write", G / "notes" / "builder.md", content="# a\n# b\n") is None)
+t0 = time.time()
+edit(REPO / "api" / "big.py", "v5 = 5\n", "v5 = 55\n")
+ok("G14 the gate judges an edit in a 2000-line file in under a second", time.time() - t0 < 1)
+gate = subprocess.run([sys.executable, str(HERE / "cards.py"), "gate", str(G), ISSUE, "group.sh"], capture_output=True, text=True,
+                      input=json.dumps({"tool_name": "Edit", "cwd": str(W), "tool_input": {"file_path": str(A), "old_string": "VALUE = 1", "new_string": "// x\n# a\n# b\nVALUE = 1"}}))
+ok("G1 the real hook (cards.py gate) denies it", json.loads(gate.stdout)["hookSpecificOutput"]["permissionDecision"] == "deny")
+pad = T / "notepads" / "Code guidelines.md"
+ok("G13 no session writes a global notepad, by a file tool or the shell", "a session never writes them" in (call("Write", pad, content="") or "")
+   and "a session never writes them" in (cards.refuse(G, ISSUE, "group.sh", "Bash", {"command": f"echo x >> '{pad}'"}, str(W)) or ""))
+
+# ---- a waiver lets one exact text through, with the user's yes ----
+spec = {"type": "approval", "kind": "waiver", "title": "Let one two-line comment through", "why": "The license header must be two lines",
+        "scope": "main issue", "what_will_happen": ["These two lines pass rule C1"], "what_else_changes": [], "after_approve_you_will_be_asked": [],
+        "exact": {"rule": "C1", "repo": "app", "path": "api/a.py", "text": "# first line\n# second line", "why": "a license header"}}
+made = cards.new(G, spec)
+card = json.loads((G / "cards" / f"{made['id']}.v1.json").read_text())
+ok("W1 the waiver card waits for the user; nothing passes before", "C1" in (edit(A, "VALUE = 1", "# first line\n# second line\nVALUE = 1") or ""))
+(G / "card-answers.jsonl").write_text(json.dumps({"id": card["id"], "version": 1, "hash": card["hash"], "choice": "approve", "at": "now"}) + "\n")
+done = cards.do(G, card["id"])
+ok("W2 on the user's Approve, do() records the waiver", done[0] and "waived rule C1" in done[1])
+ok("W3 the exact text now passes", edit(A, "VALUE = 1", "# first  line\n# second line\nVALUE = 1") is None)
+ok("W4 any other text is still refused", "C1" in (edit(A, "VALUE = 1", "# other line\n# second line\nVALUE = 1") or ""))
+ok("W5 a waiver never opens its file for editing", not any(p == "api/a.py" for _, p in cards.allowed(G)))
+ok("W6 a waiver for a rule that is not in the notepads is refused", "no code rule C99" in " ".join(cards.new(G, {**spec, "exact": {**spec["exact"], "rule": "C99"}})["problems"]))
+ok("W7 Approve always never answers a waiver card", "waiver" in cards.NEVER_ALWAYS)
+
+# ---- plan rules on plan and approach cards ----
+def approach(effort, blast):
+    return {"type": "approval", "kind": "approach", "title": "Point 1 approach", "why": "How point 1 is built", "scope": "main issue",
+            "what_will_happen": ["Edit the file below"], "what_else_changes": [], "after_approve_you_will_be_asked": [],
+            "exact": {"plan_version": 1, "point": 1, "rows": [1], "steps": [{"step": 1, "what": "change a", "how": "edit"}],
+                      "files": [{"repo": "app", "path": "api/a.py", "change": "edit", "why": "row 1", "step": 1}], "commands": "none",
+                      "systems": "none", "constants": "none", "data_changed": "none", "data_deleted": "none", "undo": "git restore",
+                      "check": [{"case": "a", "input": "x", "expected": "y"}], "effort": effort, "blast_radius": blast, "untouched": "the rest"}}
+
+
+bad = cards.new(G, approach("M", "small"))
+ok("P3 an approach card with effort 'M' and no reasons is refused, naming P3", bad.get("problems") and bad["problems"][0].startswith('P3 "Effort and blast radius')
+   and len(bad["problems"]) == 2)
+ok("P3 the same card with reasons is issued", "id" in cards.new(G, approach("M: one file and its test", "the jobs screen: its list order")))
+plan = rules.plan_problems({"kind": "implement", "exact": {"plan_version": 1, "areas": [{"change": "Reminders move to TBD", "why": "asked"}]}})
+ok("P20 a plan card breaking a plan rule (TBD) is refused, naming the field", plan == ['P20 "No step is left to decide." (Team): "exact.areas[1].change" has "TBD".'])
+(G / "plan.md").write_text("version: 1\n---\n| What changes | Why | Side effect |\n|---|---|---|\n| Reminders move to TBD | asked | none |\n")
+cli = subprocess.run([sys.executable, str(HERE / "cards.py"), "plan-spec", str(G)], capture_output=True, text=True)
+(G / "plan.json").write_text(cli.stdout)
+made = subprocess.run([sys.executable, str(HERE / "cards.py"), "new", str(G), str(G / "plan.json")], capture_output=True, text=True)
+ok("P20 group.sh's own path (cards.py new) refuses that plan's card", made.returncode == 1 and "P20" in made.stdout)
+(T / "stub.out").write_text(json.dumps({"verdict": "mismatch", "items": [{"kind": "rule", "rule": "P4", "what": "step 1 is too big", "evidence": "step 1"}]}))
+(G / "plan.md").write_text("version: 1\n---\n| What changes | Why | Side effect |\n|---|---|---|\n| Reminders move to 9am | asked | none |\n")
+(G / "plan.json").write_text(subprocess.run([sys.executable, str(HERE / "cards.py"), "plan-spec", str(G)], capture_output=True, text=True).stdout)
+made = json.loads(subprocess.run([sys.executable, str(HERE / "cards.py"), "new", str(G), str(G / "plan.json")], capture_output=True, text=True).stdout)
+notes = next((c for c in cards.listing(G) if c["id"] == made.get("id")), {}).get("rule_notes") or {}
+ok("P4 two models read a new plan card against the notepads; their notes reach the card, which is still issued",
+   [(i["rule"], i["source"]) for i in notes.get("items", [])] == [("P4", "sonnet"), ("P4", "opus")])
+
+# ---- the session's own tool ----
+names = notepad_mcp.call("g", ISSUE, "builder", "guidelines", {})
+text = notepad_mcp.call("g", ISSUE, "builder", "guidelines", {"name": "Lint guidelines"})
+ok("M1 the notepad tool lists the global notepads and reads one in full", names[0] and "- Planning guidelines" in names[1] and text[0] and "C1 A comment is one line" in text[1])
+ok("M2 the tool has no way to write a global notepad", [t["name"] for t in notepad_mcp.TOOLS] == ["read", "write", "edit", "guidelines"]
+   and notepad_mcp.TOOLS[3]["inputSchema"]["properties"].keys() == {"name"})
+
+print(f"test_rules: {passed} passed, {len(failed)} failed")
+sys.exit(1 if failed else 0)

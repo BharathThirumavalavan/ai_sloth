@@ -8,12 +8,18 @@
   --bg: #1a1b1e; --side: #17181b; --band: #2b2d31; --btn-line: #5a5d63; --ask: #222327; --line: #2b2d31; --edge: #33353a; --screen: #141517;
   --text: #e6e6e6; --body: #b8bbc0; --dim: #8a8d93; --dim2: #9699a0; --faint: #85888e;
   --accent: #167d8d; --accent-text: #2ba3b7; --aqua: #b9e4e8; --amber: #d9b25f; --amber-bg: #24211a; --green: #7fbf8f; --red: #e08a7a; --ask-red: #f0998a; --ask-bg: #2a1f1f;
-  --side-w: 300px; --title-h: 32px; --top-h: 41px; --ease: cubic-bezier(.2, .7, .2, 1);
+  --side-w: 300px; --act-w: 44px; --ease: cubic-bezier(.2, .7, .2, 1);
+  /* VS Code's layout sizes: the title bar, a tab row, the breadcrumbs under it, the side bar's title band, a section
+     header, the status bar; the parts are cards --card-gap apart with --card-r corners, on --screen. */
+  --title-h: 35px; --tab-h: 35px; --crumb-h: 22px; --side-head-h: 35px; --sec-h: 22px; --status-h: 22px; --panel-h: 240px;
+  --card-gap: 4px; --card-r: 8px; --tab-px: 10px; --sb-gap: 10px; --icon: 16px; --icon-box: 22px;
+  /* VS Code's type sizes in JetBrains Mono: the window's text, small words (status bar, breadcrumbs, the title bar),
+     capital section headers; one line height for running text, the chat's too. */
+  --fs: 13px; --fs-small: 12px; --fs-caps: 11px; --lh: 1.5;
   color-scheme: dark;  /* checkboxes, radios, sliders and selects drawn dark, not white */
   /* RULE: every button, switch and icon button is --ctl-h tall (dense bars set it to 24px), words padded --btn-px, icons --icon-w wide, --gap apart.
-     The way back to the chat is ONE "Back to chat" button in the task's top bar (#top-row), just left of the bell, its place kept
-     (invisible) on the chat so nothing moves; no page header has a back button. A header: the title, then ONE .head-tools group
-     pushed right; no × at the right end. Page content ends --page-x from the right edge.
+     Anything read or edited is a tab in an editor group; the one way back to it is its tab, so no page has a back button.
+     A header: the title, then ONE .head-tools group pushed right; no × at the right end. Page content ends --page-x from the right edge.
      A dialog is padded --dlg-pad all round; its × sits at that same inset, top right, and is its only icon: the footer has
      words only, Cancel (.st-btn) then the main action on the right, both --ctl-h. Never size a button anywhere else.
      ICONS: a button that is only an icon belongs in a nav bar (the title bar, a page header's tools) or the
@@ -23,30 +29,31 @@
 }
 /* the buttons with words: one height, one padding, words centred */
 .rv-submit, .tiny, .ap-buttons button:not(.icon-btn), .choices button, #mode-box button.go, #mode-box button.stay, #secret-box .buttons button, #member-box .buttons button,
-#tasks-box button:not(.icon-btn), .ask-send, .ask-reject, .st-btn, .st-save, .alert-restart, .fv-act, #back-chat {
+#tasks-box button:not(.icon-btn), .ask-send, .ask-reject, .st-btn, .st-save, .alert-restart, .fv-act {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--ctl-h); height: var(--ctl-h); padding: 0 var(--btn-px);
   border: 1px solid var(--btn-line); border-radius: 6px; white-space: nowrap; flex-shrink: 0; text-align: center; }
 .choices button { height: auto; white-space: normal; }  /* an answer may be long: it wraps, never shorter than the others */
 /* the buttons that are only an icon: one size everywhere, the name in the hint, and no border (a border is for words) */
-.icon-btn, button.add, #side-toggle, #attach, .pin, .fv-find-open, .fv-copy, #bell {
+.icon-btn, button.add, #attach, .pin, .fv-find-open, .fv-copy {
   display: inline-flex; align-items: center; justify-content: center; width: var(--icon-w); min-width: 0; height: var(--ctl-h); padding: 0; margin: 0;
   border: 0; border-radius: 6px; color: var(--body); flex-shrink: 0; }
-.icon-btn:hover, button.add:hover, #side-toggle:hover, #attach:hover, .pin:hover, .fv-find-open:hover, .fv-copy:hover { background: var(--band); color: var(--text); }
+.icon-btn:hover, button.add:hover, #attach:hover, .pin:hover, .fv-find-open:hover, .fv-copy:hover { background: var(--band); color: var(--text); }
 /* a page's header: the title on the left, every control in one group at the right, one height, one centre line */
 .head-tools { margin-left: auto; display: flex; align-items: center; gap: var(--gap); flex-shrink: 0; }
-#side, #foot { --ctl-h: 24px; }  /* the dense bars: rows of 24px */
+#side { --ctl-h: 24px; }  /* the dense bar: rows of 24px */
 /* No scroll bar anywhere: wheel, trackpad, keys and drag still scroll both ways. A bar takes width only while its box
    overflows, so it would move everything beside it. Only the chat, a file, the diff and the notepad keep a thin one,
    its room kept (the user's list); the plan, Pre-plan and step boxes scroll with no bar. */
 * { box-sizing: border-box; scrollbar-width: none; }
 ::-webkit-scrollbar { display: none; }
 /* drawn with ::-webkit-scrollbar: Chromium's own thin bar adds arrow buttons, and it ignores these rules once scrollbar-width is set */
-#chat, .fv-body, #diff-body, #pad-body { scrollbar-width: auto; scrollbar-gutter: stable; }  /* the long pages keep a thin bar: chat, files, diff, notepad */
+#chat, .fv-body:not(.fv-code), #pad-body { scrollbar-width: auto; scrollbar-gutter: stable; }  /* the long pages keep a thin bar: chat, files, diff, notepad */
 #chat::-webkit-scrollbar, .fv-body::-webkit-scrollbar, #diff-body::-webkit-scrollbar, #pad-body::-webkit-scrollbar { display: block; width: 8px; height: 8px; background: transparent; }
 #chat::-webkit-scrollbar-thumb, .fv-body::-webkit-scrollbar-thumb, #diff-body::-webkit-scrollbar-thumb, #pad-body::-webkit-scrollbar-thumb { background: #5f6268; border-radius: 4px; }
 #chat::-webkit-scrollbar-button, .fv-body::-webkit-scrollbar-button, #diff-body::-webkit-scrollbar-button, #pad-body::-webkit-scrollbar-button, #chat::-webkit-scrollbar-corner, .fv-body::-webkit-scrollbar-corner, #diff-body::-webkit-scrollbar-corner, #pad-body::-webkit-scrollbar-corner { display: none; }
 html, body { height: 100%; margin: 0; }
-body { background: var(--bg); color: var(--text); font: 14px/1.6 'JetBrains Mono', 'DejaVu Sans Mono', ui-monospace, monospace; overflow: hidden; }
+/* the window is a column: the title bar, the cards (#app), the status bar; --screen shows between the cards */
+body { background: var(--screen); color: var(--text); font: var(--fs)/var(--lh) 'JetBrains Mono', 'DejaVu Sans Mono', ui-monospace, monospace; overflow: hidden; display: flex; flex-direction: column; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
 button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 #chat:focus-visible, #diff-body:focus-visible, #peek-screen:focus-visible, #msg:focus-visible, #help-box:focus-visible { outline: none; }
@@ -57,46 +64,78 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-
 
 /* The window's own top bar: the desktop's title bar is hidden and the page draws minimise, maximise and close in the
    window's own icon style (#win-ctl). The bar drags the window; the buttons do not. */
-#titlebar { height: var(--title-h); display: flex; align-items: center; gap: 10px; padding: 0 6px; background: var(--side);
-  border-bottom: 1px solid var(--line); -webkit-app-region: drag; user-select: none; }
-#win-ctl { margin-left: auto; margin-right: 0; display: flex; gap: 2px; -webkit-app-region: no-drag; flex-shrink: 0; }
+/* It holds window-level things only: the logo, the task switcher (the command center) in its middle, the layout
+   toggles and the window's buttons (groups.css). It sits flat on --screen, as the activity strip does. */
+#titlebar { height: var(--title-h); flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 0 8px; position: relative;
+  font-size: var(--fs-small); -webkit-app-region: drag; user-select: none; }
+#win-ctl { display: flex; gap: 2px; -webkit-app-region: no-drag; flex-shrink: 0; }
 #win-ctl button { width: 30px; height: 24px; display: grid; place-items: center; border-radius: 5px; color: var(--dim); }
 #win-ctl button:hover { color: var(--text); background: var(--band); }
 #win-ctl button[data-win="close"]:hover { color: #fff; background: #c42b1c; }
-#app { display: flex; height: calc(100% - var(--title-h)); }
+/* The parts as cards, as VS Code's newer look: the side bar, each editor group and the panel are --card-gap apart and
+   from the window's right and bottom edges, with --card-r corners and a 1px --line edge; a sash sits in the gap. */
+#app { flex: 1; min-height: 0; display: flex; padding: 0 var(--card-gap) var(--card-gap) 0; }
 
 /* ---- side bar ---- */
-#side { width: var(--side-w); flex-shrink: 0; background: var(--side); border-right: 1px solid var(--line); padding: 12px 4px 16px 10px;  /* a narrow right edge: the rows' dots end near the page, no gap */
-  display: flex; flex-direction: column; gap: 0; font-size: 13px; overflow: hidden; margin-left: 0;
-  transition: margin-left .22s var(--ease); }
-/* Only the groups scroll; Tasks and Settings stay at the foot of the side bar. */
+#side { width: var(--side-w); flex-shrink: 0; background: var(--side); border: 1px solid var(--line); border-radius: var(--card-r); margin-left: var(--card-gap);
+  padding: 0 4px 8px 10px;  /* a narrow right edge: the rows' dots end near the page, no gap */
+  display: flex; flex-direction: column; gap: 0; font-size: var(--fs); overflow: hidden; }
+/* the card's title band: the part picked in the activity strip, in small capitals; its action icons at the right */
+#side-head { height: var(--side-head-h); flex-shrink: 0; display: flex; align-items: center; margin: 0 -4px 0 -10px; padding: 0 12px;
+  font-size: var(--fs-caps); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--dim2); white-space: nowrap; }
+#side-tools { gap: 4px; }
+/* The sections under the title band, as VS Code's pane view (paneview.js): each scrolls its own rows under its header.
+   The box itself scrolls only when even the smallest panes do not fit (a very short window). */
 #side-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; margin: 0 -4px 0 -10px; padding: 0 4px 0 10px; }
-#side-scroll.more { mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }  /* more below: its last rows fade out (app.js) */
-.side-hidden #side { margin-left: calc(-1 * var(--side-w)); visibility: hidden; transition: margin-left .22s var(--ease), visibility 0s .22s; }
-.dragging #side { transition: none; }
-#resizer, .st-resizer { width: 5px; margin: 0 -3px 0 -2px; cursor: col-resize; z-index: 2; flex-shrink: 0; }
-#resizer:hover, .dragging #resizer, .st-resizer:hover, .dragging .st-resizer { background: #167d8d88; }
+.side-hidden #side { display: none; }
+/* A sash, as in VS Code: a grip in the gap between two cards that turns teal under the pointer (after a moment, so
+   passing over it does not flash) and while dragged; a double-click puts back the usual size. The side bar's, the
+   editor groups', the panel's (.sash-h, groups.css), and the settings menu's. */
+.sash, .st-resizer { width: var(--card-gap); cursor: col-resize; z-index: 6; flex-shrink: 0; position: relative; border-radius: 2px; transition: background .1s ease-out 0s; }
+.st-resizer { margin: 0 -2px; }
+.sash:hover, .st-resizer:hover { background: var(--accent); transition-delay: .3s; }
+.sash.active, .dragging .st-resizer { background: var(--accent); transition: none; }
+.dragging, .dragging * { cursor: col-resize !important; user-select: none; }
+.dragging.rows, .dragging.rows * { cursor: row-resize !important; }
 .side-hidden #resizer { display: none; }
-/* Each part of the side bar is a titled block with a thin line above it; titles are small capitals so rows read as rows. */
-.group { display: flex; flex-direction: column; gap: 2px; padding: 12px 0; }
+.side-hidden #main { margin-left: var(--card-gap); }
+/* Each section of the side bar is a pane: a --sec-h header in small capitals that never scrolls away, its rows in their
+   own scrolling box under it. Open panes share the height (paneview.js sets each one's share and limits); a folded one
+   is its header alone, docked at the bottom. */
+.group { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
+.group > :first-child { flex-shrink: 0; }
+.group.docked { flex: none; }
+.group.dock-first { margin-top: auto; }
+.pane-body { flex: 1; min-height: 0; overflow-y: auto; }
+.pane-body.more { mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }  /* more below: its last rows fade out */
+.group.is-folded > .pane-body { display: none; }
+/* the line between two open panes drags (a sash on it); it sits above every pane but the first shown */
+#side .pane-sash { position: absolute; left: 0; right: 0; top: -2px; display: none; }
+#side .group.sash-above > .pane-sash { display: block; }
+/* a header's tools (three at most) show only while the pointer is on its pane or the keyboard is in it, as VS Code's */
+.side-title > button.add { visibility: hidden; }
+.group:is(:hover, :focus-within):not(.is-folded) > .side-title > button.add, .side-title > button.add[aria-expanded="true"] { visibility: visible; }
 /* the groups' order and which show is a setting (app.js paintSideBar): the line sits above every group but the first shown */
 .group { border-top: 1px solid var(--line); }
 .group.first { border-top: 0; }
 .group.off, .group.tab-off { display: none; }
-/* asked for: the side bar in three tabs (Work, Code, Notes), an icon and a word each, in the diff page's switch look */
-#side-tabs { --ctl-h: 28px; flex-shrink: 0; margin-bottom: 10px; }
-#app:has(#view-settings:not([hidden])) #side-tabs { visibility: hidden; }  /* Settings are not a task page: the strip above their menu shows no task tabs */
-#side-tabs button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 8px; }
-#side-tabs svg { flex-shrink: 0; }
+/* The activity strip, as VS Code's: a narrow column at the window's left edge, flat on --screen (no card), one icon per
+   part of the side bar, the one picked with the menu's 3px teal line on its left; the Manage gear at its foot. */
+#activity { width: var(--act-w); flex-shrink: 0; display: flex; flex-direction: column; padding: 0 0 4px; position: relative; z-index: 7; }
+#activity button { position: relative; height: 44px; display: grid; place-items: center; color: var(--dim); border-radius: 0; }
+#activity button:hover, #activity button.on, #settings-open[aria-expanded="true"] { color: var(--text); }
+#activity button.on { box-shadow: inset 3px 0 0 var(--accent); }
+#settings-open { margin-top: auto; }
 .tab-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); flex-shrink: 0; }
+#activity .tab-dot { position: absolute; top: 11px; right: 10px; }
+.act-count { position: absolute; bottom: 7px; right: 6px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--accent); color: #fff;
+  font-size: 10px; line-height: 16px; text-align: center; }
 .row.show-all { color: var(--accent-text); padding-left: 22px; }
 .row.show-all:hover { background: var(--ask); }
-.group.first { padding-top: 4px; }  /* the first group shown in the open tab */
-.side-title { display: flex; gap: 4px; align-items: center; padding: 0 8px 4px 0; }
-.side-title .fold { padding-bottom: 0; }  /* the 4px under the title is the bar's, so its + and its words share one centre */  /* 8px: the + ends where every row's own button ends */
+.side-title { display: flex; gap: 4px; align-items: center; height: var(--sec-h); padding: 0 8px 0 0; }  /* 8px: the + ends where every row's own button ends */
 .side-title .fold { flex: 1; min-width: 0; }
-.group.is-folded > .fold-body { grid-template-rows: 0fr; }
-.side-title .fold-name, .fold .fold-name { font-size: 12px; font-weight: 400; color: var(--dim); }  /* asked for: light, small, normal case (the Herdr side panel) */
+.side-title button.add { margin: -1px 0; }  /* a 24px target in a 22px header */
+.side-title .fold-name, .fold .fold-name { font-size: var(--fs-caps); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--dim2); }  /* asked for: VS Code's section header */
 /* every section header off the side bar too (a panel's, a box's, a card's parts): the side bar title's look; .label stays for a field's name */
 .section-label { font-size: 12px; font-weight: 400; color: var(--dim); }
 .side-title .fold-sum { margin-left: auto; font-size: 12px; }
@@ -104,7 +143,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-
 /* every group's rows start where the team's names start */
 .plain-list .row { padding-left: 26px; }
 .quiet { color: var(--faint); padding: 2px 8px; font-size: 12px; }
-.fold { display: flex; gap: 10px; align-items: center; min-height: 24px; padding: 0 8px 4px; font-size: 12px; color: var(--dim); width: 100%; border-radius: 6px; }
+.fold { display: flex; gap: 10px; align-items: center; height: var(--sec-h); padding: 0 8px; font-size: 12px; color: var(--dim); width: 100%; border-radius: 6px; }
 .fold:hover { color: var(--dim2); }
 /* One arrow for everything that opens and closes: › when closed, turned down when open. In the side bar a mark
    (an arrow, a tick, a letter) is 8px wide with 10px after it, so text starts at the same place in every part. */
@@ -121,9 +160,7 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-
 .step .mark, .helper .tree { display: inline-block; width: 8px; flex-shrink: 0; text-align: center; }
 .fold-sum { margin-left: auto; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fold[aria-expanded="true"] .fold-sum.when-folded { display: none; }
-.fold-body { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .2s var(--ease); }
-.fold[aria-expanded="false"] + .fold-body { grid-template-rows: 0fr; }
-.fold-inner { overflow: hidden; display: flex; flex-direction: column; gap: 2px; min-height: 0; }
+.fold-inner { display: flex; flex-direction: column; gap: 2px; }
 .row { display: flex; gap: 10px; align-items: center; padding: 3px 8px; border-radius: 6px; width: 100%; min-width: 0; }
 .row .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row .right { margin-left: auto; color: var(--faint); white-space: nowrap; flex-shrink: 0; }
@@ -183,34 +220,20 @@ button.row:hover { background: var(--ask); }
   background: var(--side); border: 1px solid var(--edge); border-radius: 8px; font-size: 13px; }
 #team-menu .row { padding: 3px 8px; }
 
-/* ---- header ---- */
+/* ---- the main column: the editor groups, then the panel (groups.css) ---- */
 #main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
-#top { padding: 6px var(--page-x);  /* one height with the side bar shown or hidden: nothing under it moves */ display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid var(--line); font-size: 13px; position: relative; z-index: 3; height: var(--top-h); }  /* one height: the settings page starts under it */
-#alerts:empty, #now:empty { display: none; }  /* an empty row still takes a gap */
-/* what comes and goes with a poll (alerts, the now line) floats over the top of the chat: the header never changes height */
+#alerts:empty { display: none; }  /* an empty row still takes a gap */
+/* what comes and goes with a poll (the alerts) floats over the top of the chat: the header never changes height */
 #chat-box { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }  /* the chat, with the alert strip floating over its top: under the plan, never over it */
 #top-float { position: absolute; top: 0; left: 0; right: 0; z-index: 4; padding: 6px 24px 8px; display: flex; flex-direction: column; gap: 8px;
   background: var(--bg); border-bottom: 1px solid var(--line); box-shadow: 0 6px 16px #0006; }
-#top-float:has(> #alerts:empty):has(> #now:empty) { display: none; }
-#main:has(#view-chat[hidden]) #top-float { display: none; }  /* over the chat only: on another page it would hide that page's own buttons; the bell still counts */
-#top-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
-#side-toggle { align-self: center; }
+#top-float:has(> #alerts:empty) { display: none; }
 #logo { width: 20px; height: 20px; flex-shrink: 0; }
-#brand { color: var(--accent-text); font-weight: 600; white-space: nowrap; flex-shrink: 0; }
-#brand .brand-badge { margin-left: 6px; padding: 0 5px; border: 1px solid var(--edge); border-radius: 4px; color: var(--dim2); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; vertical-align: 1px; }
-#name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#issue-key { color: var(--aqua); background: var(--band); border-radius: 4px; padding: 0 6px; font-size: 12px; white-space: nowrap; }
-#task { color: var(--body); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#folder { color: var(--dim2); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex-shrink: 1; }
-/* the bell: an icon and a count, one width whatever it counts; what waits is in its hint. Nothing waits: its place stays */
-/* the way back to the chat: words and a left arrow, just left of the bell; on the chat its place stays, so the bell never moves */
-#back-chat { margin-left: auto; font-size: 12px; color: var(--body); }
-#back-chat:hover { background: var(--band); color: var(--text); }
-#main:has(#view-chat:not([hidden])) #back-chat { visibility: hidden; }
-#bell { color: var(--dim); width: 48px; padding: 0; gap: 4px; align-self: center; font-size: 12px; }  /* ends on the page's right edge, as the messages do */
+#brand:empty { display: none; }  /* the logo is the name; only a copy's badge (beta, alpha) shows in words */
+#brand .brand-badge { padding: 0 5px; border: 1px solid var(--edge); border-radius: 4px; color: var(--dim2); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; }
+/* the bell, last on the status bar's right: an icon and a count; what waits is in its hint. Nothing waits: its place stays */
 #bell.none { visibility: hidden; }
 #bell.waits { color: var(--amber); }
-#bell:hover { background: var(--band); }
 #bell.ring { animation: ring 1.2s var(--ease); }
 @keyframes ring { 0%, 40% { background: #d9b25f33; } 100% { background: transparent; } }
 #alerts { display: flex; flex-direction: column; font-size: 13px; --ctl-h: 24px; }  /* a dense bar: its buttons are 24px rows */
@@ -223,18 +246,7 @@ button.row:hover { background: var(--ask); }
 #alerts > button.alert-amber { align-self: flex-start; border: 1px solid var(--btn-line); border-radius: 6px; padding: 0 8px; }
 #alerts > button.alert-amber:hover { background: var(--band); }
 .alert-amber { color: var(--amber); } .alert-red { color: var(--red); } .alert-dim { color: var(--dim); }
-/* what is being worked on right now: one line per session that is running, read from its own screen */
-/* every session, always: folded, one short line of states side by side; open, one line each with what it was handed */
-#now { font-size: 13px; }
-#now:empty { display: none; }
-.now-line { display: flex; gap: 10px; align-items: center; width: 100%; min-height: 32px; padding: 4px 10px; border-radius: 8px;
-  background: var(--ask); border: 1px solid var(--line); white-space: nowrap; overflow: hidden; }
-button.now-line:hover { border-color: var(--edge); }
-.now-line .dot { width: 12px; flex-shrink: 0; }
-.now-line .mins { margin-left: auto; color: var(--dim); font-size: 12px; }
-.now-line .sep { color: var(--faint); } .now-line .wait-you { color: var(--ask-red); } .now-line .what.dim { color: var(--dim2); }
-/* a session is working: the dot on its line blinks, and a quiet moving mark sits under the newest message */
-.now-line .dot.s-working { animation: blink 1.4s ease-in-out infinite; }
+/* a session is working: a quiet moving mark sits under the newest message */
 @keyframes blink { 50% { opacity: .25; } }
 #working:has(#working-text:empty) { visibility: hidden; }  /* nobody works: the row keeps its place */
 #working { min-height: 1.6em; display: flex; gap: 10px; align-items: center; color: var(--dim); font-size: 13px; }
@@ -246,10 +258,6 @@ button.now-line:hover { border-color: var(--edge); }
 /* a team member's page: its own terminal takes the place of the read screen, the question card and the message box */
 #peek-term { flex: 1; min-height: 0; width: 100%; border: 0; border-top: 1px solid var(--line); background: var(--bg); }
 .term-live #peek-screen, .term-live #prompt-card, .term-live #peek-label { display: none; }
-.now-line .what { color: var(--body); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* the steps are in the side bar; with it hidden, the step now is a chip beside the title, not a row of its own */
-#step-chip { font-size: 11px; letter-spacing: .08em; color: var(--aqua); background: #173a40; border: 1px solid var(--btn-line); border-radius: 6px; padding: 0 10px; min-height: 24px; white-space: nowrap; flex-shrink: 0; }
-#step-chip:hover { background: #1d4a52; } #step-chip:empty, #app:not(.side-hidden) #step-chip { display: none; }
 .plan-now { margin-left: auto; color: var(--dim2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 32%; text-align: right; }  /* its own share, whatever its text: the rest never jumps */
 #chat .plan-now { display: none; }  /* only the pinned bar says who works (app.js paintNow): in the chat it would only take room */
 .plan-now:empty { visibility: hidden; }  /* nobody at work: its share stays, so the rest does not jump when one starts */ .plan-now .dot { display: inline-block; margin-right: 8px; animation: blink 1.4s ease-in-out infinite; }
@@ -258,14 +266,14 @@ button.now-line:hover { border-color: var(--edge); }
 .plan-marker .rule { flex: 1; height: 1px; background: var(--line); }
 
 /* ---- views ---- */
+/* a page fills the body of the editor group that shows it (groups.css .group-body); the chat's page holds the chat
+   or a session's page (#views), then the message box */
 #views { flex: 1; min-height: 0; position: relative; }
 .view { position: absolute; inset: 0; display: flex; flex-direction: column; animation: view-in .16s var(--ease); }
 @keyframes view-in { from { opacity: 0; } }  /* a fade only: a slide would move a page's header for its first moments (its controls sat 1px low until it ended) */
-.view-head { padding: 8px var(--page-x); min-height: 44px; display: flex; align-items: center; gap: var(--gap); border-bottom: 1px solid var(--line); }
-/* the way back to the chat is #back-chat in the top bar (Escape does the same, except in a terminal) */
 /* a header's title and its small grey labels ("editing", "read only", a count) share one baseline: centring boxes of two
    font sizes leaves the smaller one's letters higher. Each is a line of --ctl-h, so the row stays on the controls' centre */
-:is(.view-head, .fv-head) > :not(.head-tools, #peek-session, button, .seg) { align-self: baseline; line-height: var(--ctl-h); }
+.fv-head > :not(.head-tools, button, .seg) { align-self: baseline; line-height: var(--ctl-h); }
 .seg { display: flex; gap: 2px; font-size: 12px; }
 .seg:has(> button) { gap: 0; height: var(--ctl-h); border: 1px solid var(--btn-line); border-radius: 6px; overflow: hidden; flex-shrink: 0; }
 .seg button { padding: 0 var(--btn-px); height: 100%; color: var(--dim); text-align: center; }
@@ -304,7 +312,7 @@ button.now-line:hover { border-color: var(--edge); }
 .md strong { color: var(--text); font-weight: 400; }
 .md h4, .plan-hint { font-size: 12px; font-weight: 400; color: var(--dim); }  /* every header: .section-label's look */
 .md code { background: var(--band); border-radius: 4px; padding: 0 4px; font-size: 13px; }
-.md pre { background: var(--screen); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; overflow-x: auto; font-size: 13px; }
+.md pre { background: var(--screen); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; overflow-x: auto; font-family: inherit; font-size: 13px; }  /* a pre takes the browser's monospace otherwise: one font everywhere */
 .table-scroll { overflow-x: auto; max-width: 100%; }
 .md table { border-collapse: collapse; font-size: 13px; }
 .md th, .md td { border: 1px solid var(--edge); padding: 3px 10px; text-align: left; vertical-align: top; }
@@ -313,6 +321,7 @@ button.now-line:hover { border-color: var(--edge); }
 .you { align-self: flex-end; max-width: 72%; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .you .bubble { background: var(--band); padding: 3px 12px; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .you.sending { opacity: .55; }
+.you .no-reply { margin-top: -2px; font-size: var(--fs-small); color: var(--amber); }  /* no note answered it in time (paintUnanswered) */
 .thumbs { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .thumb { position: relative; border-radius: 6px; overflow: hidden; border: 1px solid var(--edge); background: var(--screen); display: flex; }
 .thumb img { max-height: 120px; max-width: 320px; width: auto; height: auto; display: block; }
@@ -394,30 +403,12 @@ button.now-line:hover { border-color: var(--edge); }
 .plan-why td { color: var(--dim2); background: var(--screen); }
 
 /* ---- diff ---- */
-/* a header's title gives way ("…") to its controls, on one line: the header never grows taller */
-#diff-path, #pad-title { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#diff-count, #pad-sub { font-size: 12px; white-space: nowrap; flex-shrink: 0; }
-/* long lines wrap, as on GitHub: the diff never scrolls sideways */
-#diff-body { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 8px 0; font-size: 13px; line-height: 1.7; }
-/* side by side is one grid, a row = its Before cell and its After cell, so a wrapped line keeps both sides level */
-.lines.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.two .side-r { border-left: 1px solid var(--line); }
-.two > .rv-note, .two > .rv-edit, .two > .rv-card { grid-column: 1 / -1; }
-.pane-title { padding: 0 16px 4px; color: var(--dim); font-size: 12px; }
-.dl { display: flex; padding: 0 24px; min-height: 1.7em; min-width: 0; }
-.split .dl { padding: 0 16px; }
-.dl .n { width: 40px; color: var(--faint); text-align: right; flex-shrink: 0; user-select: none; }
-.dl .sign { width: 24px; text-align: center; flex-shrink: 0; user-select: none; color: var(--dim); }
-.dl .t { flex: 1; min-width: 0; color: var(--body); tab-size: 4; white-space: pre-wrap; overflow-wrap: anywhere; }
-.dl.add { background: #1b2a20; } .dl.add .sign { color: var(--green); } .dl.add .t { color: #d6efdc; }
-.dl.del { background: #2c1d1c; } .dl.del .sign { color: var(--red); } .dl.del .t { color: #f0d2cd; }
-.dl.hunk .t { color: var(--faint); } .dl.filler { background: #202125; }
+#diff-body { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; font-size: 13px; }  /* Monaco's diff editor fills it (docs.js) */
+
 /* a line can be clicked to comment on it; the picked one is marked until it is sent */
 .empty { padding: 8px 24px; color: var(--dim); }
 
 /* ---- a team member's view ---- */
-/* a session's page has a header only while the session is stopped: a slim bar with Restart */
-#view-peek > .view-head { min-height: 36px; padding-top: 4px; padding-bottom: 4px; --ctl-h: 24px; }
 #peek-name { font-weight: 600; }
 #peek-mode { color: var(--dim); font-size: 12px; }
 #peek-state { min-width: 10ch; white-space: nowrap; }  /* "▲ asks you" and "○ idle" take one width */
@@ -456,7 +447,6 @@ button.now-line:hover { border-color: var(--edge); }
 .ask-send:hover { background: #1a93a6; }
 .ask-error { color: var(--red); font-size: 12px; } .ask-error:empty { display: none; }
 #composer { margin: 6px 24px 10px; display: flex; flex-direction: column; gap: 4px; position: relative; }
-#target { color: var(--dim); font-size: 12px; } #target.amber { color: var(--amber); }
 #tray { display: flex; gap: 8px; flex-wrap: wrap; padding: 2px 0 4px; }
 .chip { position: relative; display: flex; align-items: center; gap: 8px; border: 1px solid var(--edge); border-radius: 8px; padding: 4px 26px 4px 4px;
   background: var(--ask); font-size: 12px; color: var(--body); max-width: 240px; animation: item-in .18s var(--ease); }
@@ -473,22 +463,21 @@ button.now-line:hover { border-color: var(--edge); }
 #caret { padding-top: 3px; }
 #msg { flex: 1; background: none; border: 0; outline: none; color: var(--text); font: inherit; resize: none; padding: 3px 0;  /* its first line on the attach button's centre line */ max-height: 180px; overflow-y: auto; }
 #msg::placeholder { color: var(--faint); }
-/* what an action answered ("Copied.", "Not sent: …") is a toast on the footer bar, under the box at its right end: never
-   over the chat (an answer form's Send and Reject sit just above the box) nor over what is typed; nothing moves */
-#status { position: absolute; right: 0; top: calc(100% + 12px); z-index: 6; max-width: min(70%, 560px); padding: 4px 10px; border-radius: 6px;
-  background: var(--band); border: 1px solid var(--edge); box-shadow: 0 4px 14px #0007; font-size: 12px; line-height: 1.5; color: var(--dim);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; transition: opacity .2s; }
-#status:empty { opacity: 0; padding: 0; border: 0; box-shadow: none; }
+/* what an action answered ("Copied.", "Not sent: …") is a line on the status bar's right, before the usage and the
+   bell: never over the chat (an answer form's Send and Reject sit just above the box) nor over what is typed */
+#status { order: 60; max-width: 44vw; padding: 0 8px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; transition: opacity .2s; }
+#status:empty { opacity: 0; padding: 0; }
 #status.ok { color: var(--green); } #status.bad { color: var(--red); } #status b { color: var(--text); font-weight: 400; }
-#foot { display: flex; align-items: center; gap: 18px; min-width: 0; padding: 4px 24px; border-top: 1px solid var(--line); color: var(--dim); font-size: 12px; }
-#links { display: flex; gap: 18px; flex-wrap: wrap; height: 24px; overflow: hidden; min-width: 0; }  /* a link that does not fit is left out whole, not cut in half */
+/* the task's links on the status bar's left: a link that does not fit is left out whole, not cut in half */
+#links { display: flex; gap: var(--sb-gap); flex-wrap: wrap; height: var(--status-h); overflow: hidden; min-width: 0; flex-shrink: 1; }
 #links > * { flex-shrink: 0; }
-#links .link { color: var(--accent-text); display: inline-block; line-height: 24px; white-space: pre; }  /* pre: a name's own last space stays */ #links .none { color: var(--faint); }
+#links .link { color: var(--accent-text); display: inline-block; white-space: pre; }  /* pre: a name's own last space stays */ #links .none { color: var(--faint); }
 #links .up { color: var(--green); }
-#foot.no-links #links-open { visibility: hidden; }  /* nothing to list: its place stays */
-#hints { margin-left: auto; white-space: nowrap; flex-shrink: 0; }
-#links-panel { margin: 0 24px 10px; background: var(--ask); border-radius: 8px; padding: 10px 14px; font-size: 13px; display: flex; flex-direction: column; gap: 2px;
-  animation: item-in .18s var(--ease); max-height: 40%; overflow-y: auto; position: relative; }
+#statusbar.no-links #links-open { visibility: hidden; }  /* nothing to list: its place stays */
+/* all the links, opened from the status bar: a box that floats over the cards' bottom left, above the bar */
+#links-panel { position: fixed; left: var(--card-gap); bottom: calc(var(--status-h) + var(--card-gap)); z-index: 8; width: min(640px, calc(100vw - 2 * var(--card-gap)));
+  background: var(--ask); border: 1px solid var(--edge); border-radius: var(--card-r); box-shadow: 0 6px 20px #0008; padding: 10px 14px; font-size: 13px; display: flex; flex-direction: column; gap: 2px;
+  animation: item-in .18s var(--ease); max-height: 50vh; overflow-y: auto; }
 #links-panel .section-label { margin-top: 4px; }
 /* the close button stays in view while the list scrolls under it */
 #links-panel .close { position: sticky; top: 0; align-self: flex-end; flex-shrink: 0; margin: -4px 0 -24px 0; z-index: 1; background: var(--ask); }
@@ -510,15 +499,19 @@ button.now-line:hover { border-color: var(--edge); }
 #help-box { background: var(--side); border: 1px solid var(--edge); border-radius: 10px; max-width: 760px; max-height: 84%; overflow-y: auto;
   display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; font-size: 13px; }
 #help-box .k { color: var(--aqua); white-space: nowrap; } #help-box .d { color: var(--body); }
-#help-box h2 { grid-column: 1 / -1; margin: 0 0 6px; font-size: 14px; font-weight: 600; }
-/* hands-on or vibe mode: a chip in the footer beside the links, and the warning the user agrees to before vibe mode */
-#mode-chip { font-size: 11px; letter-spacing: .08em; color: var(--dim2); border: 1px solid var(--btn-line); border-radius: 6px; padding: 0 10px; height: var(--ctl-h);
-  min-width: calc(11 * (1ch + .08em) + 22px); display: inline-flex; align-items: center; justify-content: center;  /* as wide as its longest word, VIBE FRENZY: the links beside it never move */ white-space: nowrap; flex-shrink: 0; }
-#mode-chip:hover { color: var(--text); background: var(--band); }
-#mode-chip.vibe { color: var(--amber); border-color: #4a3f26; background: var(--amber-bg); }
+#help-box h2 { grid-column: 1 / -1; margin: 0 0 6px; font-size: var(--fs); font-weight: 600; }
+/* hands-on or vibe mode: the first item of the status bar, filled as VS Code's remote indicator is, and the warning the
+   user agrees to before vibe mode */
+#mode-chip { font-size: var(--fs-caps); letter-spacing: .08em; color: #fff; background: var(--accent); padding: 0 10px; margin: 0;
+  min-width: calc(11 * (1ch + .08em) + 20px); justify-content: center; }  /* as wide as its longest word, VIBE FRENZY: the items beside it never move */
+#statusbar #mode-chip:hover { background: #1a93a6; }
+#statusbar #mode-chip.vibe, #statusbar #mode-chip.vibe:hover { color: var(--amber); background: var(--amber-bg); }
+/* the step now, beside the mode: all the steps are a click away in the side bar */
+#step-chip { font-size: var(--fs-caps); letter-spacing: .08em; color: var(--aqua); }
+#step-chip:empty { display: none; }
 #mode-box { background: var(--side); border: 1px solid var(--edge); border-radius: 10px; width: min(680px, 92vw); max-height: 86%; overflow-y: auto;
   display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--body); }
-#mode-box h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--text); }
+#mode-box h2 { margin: 0; font-size: var(--fs); font-weight: 600; color: var(--text); }
 #mode-box ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
 #mode-box .label { color: var(--dim); }
 #mode-box .mode-about { margin: 0; color: var(--body); }  /* one line: what the picked position does */
@@ -533,9 +526,9 @@ button.now-line:hover { border-color: var(--edge); }
 .ap-buttons button.always { border-color: #4a3f26; color: var(--amber); }
 .card-row .right .auto { color: var(--amber); }
 #secret-box, #member-box { background: var(--side); border: 1px solid var(--edge); border-radius: 10px; width: min(520px, 90%); display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
-#secret-box h2, #member-box h2 { margin: 0; font-size: 14px; font-weight: 600; }
+#secret-box h2, #member-box h2 { margin: 0; font-size: var(--fs); font-weight: 600; }
 #secret-view-box { background: var(--side); border: 1px solid var(--edge); border-radius: 10px; width: min(520px, 90%); display: flex; flex-direction: column; gap: 14px; font-size: 13px; }
-#secret-view-box h2 { margin: 0; font-size: 14px; font-weight: 600; }
+#secret-view-box h2 { margin: 0; font-size: var(--fs); font-weight: 600; }
 #sv-facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 18px; margin: 0; }
 #sv-facts dt { color: var(--dim); font-size: 12px; } #sv-facts dd { margin: 0; color: var(--body); }
 #sv-buttons { display: flex; justify-content: flex-end; align-items: center; gap: var(--gap); }
@@ -565,7 +558,9 @@ button.now-line:hover { border-color: var(--edge); }
 
 /* ---- approval cards: one exact action waiting for the user's Approve. Amber, never the questions' red. ---- */
 #card { margin: 10px 24px;  /* a gap above: the chat scrolled under its edge reads as cut by the edge, not covered by the card */ background: var(--amber-bg); border: 1px solid #4a3f26; border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
-  box-shadow: inset 3px 0 0 var(--amber); max-height: 52vh; overflow-y: auto; animation: item-in .2s var(--ease); }
+  box-shadow: inset 3px 0 0 var(--amber); max-height: 52vh; overflow: hidden; animation: item-in .2s var(--ease); }
+#card > * { flex-shrink: 0; }
+#card > .ap-body { flex-shrink: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
 .pill { font-weight: 700; font-size: 12px; padding: 1px 7px; border-radius: 4px; margin-right: 2px; white-space: nowrap; }
 .pill.approval { background: var(--amber); color: #1a1b1e; }
 .ap-head { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; }
@@ -610,17 +605,30 @@ button.now-line:hover { border-color: var(--edge); }
 .head:hover .pin, .pin.on, .pin:focus-visible { visibility: visible; }
 .pin.on { color: var(--aqua); }
 .pin-icon { display: inline-flex; } .pin.on .pin-icon svg { fill: currentColor; }
-/* the tasks of this app sit at the foot of the side bar, whatever is folded above them */
-.group[data-group="tasks"] { flex-shrink: 0; max-height: 40%; overflow-y: auto; padding-bottom: 0; }  /* Settings sits right under it */
 /* the Tasks box: start a task from a folder, and every task with what can be done to it */
 #tasks-box { background: var(--side); border: 1px solid var(--edge); border-radius: 10px; width: min(820px, 92%); max-height: 84vh; display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
-#tasks-box h2 { margin: 0; font-size: 14px; font-weight: 600; }
+#tasks-box h2 { margin: 0; font-size: var(--fs); font-weight: 600; }
 #task-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 #task-folder { flex: 1; min-width: 120px; color: var(--body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #task-preset { height: var(--ctl-h); background-color: var(--bg); border: 1px solid var(--edge); border-radius: 6px; color: var(--text); font: inherit; padding: 0 8px; outline: none; }
 #task-preset:focus { border-color: var(--accent); }
 #task-id { width: 230px; height: var(--ctl-h); background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; color: var(--text); font: inherit; padding: 4px 10px; outline: none; }
 #task-id:focus { border-color: var(--accent); }
+/* init_worktree's four questions as a form: the task, its repositories (groups are presets), settings files, services */
+#wt-form { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
+#wt-form[open] { gap: 8px; }
+#wt-form summary { cursor: pointer; color: var(--body); }
+#wt-form input[type="text"], #wt-form input:not([type]), #wt-form textarea { height: var(--ctl-h); background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; color: var(--text); font: inherit; padding: 4px 10px; outline: none; }
+#wt-form textarea { height: 64px; font-family: var(--mono, monospace); }
+#wt-form input:focus, #wt-form textarea:focus { border-color: var(--accent); }
+.wt-q { color: var(--faint); }
+#wt-repos { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+#wt-repos:empty::before { content: 'No repositories or groups saved yet.'; color: var(--faint); }
+#wt-files { display: flex; flex-direction: column; gap: 6px; }
+#wt-files:empty::before { content: 'Choose repositories first; their settings files are asked here.'; color: var(--faint); }
+.wt-file { display: grid; grid-template-columns: minmax(140px, 220px) auto 1fr; gap: 8px; align-items: center; }
+.wt-root { display: flex; gap: 8px; align-items: center; }
+#wt-root { color: var(--body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #tasks-box button { font-size: 12px; color: var(--body); }
 #tasks-box button:hover { background: var(--band); color: var(--text); }
 #tasks-said:empty { display: none; }
@@ -636,7 +644,7 @@ button.now-line:hover { border-color: var(--edge); }
 #tasks-pages { margin-right: auto; display: flex; gap: 8px; align-items: center; color: var(--dim); font-size: 12px; }
 #tasks-pages:empty, #tasks-box .buttons:has(> #tasks-pages:empty) { display: none; }  /* no pages: no empty row at the foot */
 #tasks-box button:disabled { opacity: .35; cursor: default; }
-#usage { color: var(--dim2); white-space: nowrap; cursor: default; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#usage { order: 80; color: var(--dim2); cursor: default; }
 #usage:empty { display: none; }
 #peek-session { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; font-size: 12px; }
 #peek-session:empty { display: none; }
@@ -652,12 +660,8 @@ button.now-line:hover { border-color: var(--edge); }
 #viewer-box .viz { margin: 0; }
 #viewer-box .viz-pic { width: 100%; max-height: 74vh; }
 .note-picture .viz { --viz-bg: var(--bg); }
-#file-pin { position: relative; }
-/* a button's answer ("saved", "copied") floats under it as a small hint: the button keeps its size */
-#file-pin .said:not(:empty), .fv-copy.said .fv-said { position: absolute; top: calc(100% + 4px); right: 0; z-index: 5; white-space: nowrap; padding: 2px 8px; border-radius: 6px;
-  background: var(--band); border: 1px solid var(--edge); color: var(--text); font-size: 12px; box-shadow: 0 4px 14px #0008; pointer-events: none; }
-#file-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-#file-body > .empty { padding: 14px 24px; }
+.file-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.file-body > .empty { padding: 14px 24px; }
 #pad-body { flex: 1; overflow-y: auto; padding: 14px 24px; display: flex; flex-direction: column; gap: 10px; }
 .pad-text { display: flex; padding: 0 0 10px;  /* starts under the page's title */ color: var(--body); flex-direction: column; gap: 10px; line-height: 1.7; }
 
@@ -698,10 +702,12 @@ button.now-line:hover { border-color: var(--edge); }
   font-size: 12px; font-weight: 400; line-height: 1.5; box-shadow: 0 6px 24px #0008; pointer-events: none; }
 
 /* a code review on the diff: a commented line, its comments under it, and the button that sends them all */
-.dl.has-comment, .dl.editing { box-shadow: inset 3px 0 0 var(--accent); }
-.dl { position: relative; }
-.dl-add { position: absolute; left: 2px; top: .85em; transform: translateY(-50%); width: 20px; height: 20px; padding: 0; opacity: 0; background: var(--accent); border-color: var(--accent); color: #fff; }
-.dl:hover .dl-add, .dl-add:focus-visible { opacity: 1; }
+/* a comment in the diff editor sits in a view zone under its line (docs.js zone); the + in the margin starts one */
+.rv-zone { z-index: 3; font-family: 'JetBrains Mono', 'DejaVu Sans Mono', ui-monospace, monospace; line-height: 1.6; cursor: auto; }
+.rv-zone-in { padding: 2px 0 4px; }
+.rv-zone .rv-edit, .rv-zone .rv-note, .rv-zone .rv-card { margin: 2px 24px 4px 12px; }
+.rv-glyph { cursor: pointer; display: grid !important; place-items: center; }
+.rv-glyph::before { content: '+'; width: 16px; height: 16px; border-radius: 4px; background: var(--accent); color: #fff; font: 600 13px/16px 'JetBrains Mono', monospace; text-align: center; }
 /* the comment box, as on GitHub: the full width under its line, the words to type, then Cancel and Add to review at its bottom right */
 .rv-edit { display: flex; flex-direction: column; gap: var(--gap); margin: 2px 12px 6px 48px;  /* the saved comments' edges */ padding: 8px; border: 1px solid var(--edge); border-radius: 8px; background: var(--ask); }
 .rv-in { min-height: 72px; width: 100%; resize: vertical; background: var(--bg); color: var(--text); border: 1px solid var(--edge); border-radius: 6px; padding: 6px 10px; font: inherit; font-size: 12px; outline: none; white-space: pre-wrap; }
@@ -737,7 +743,6 @@ button.now-line:hover { border-color: var(--edge); }
 .dl.add .n { background: #1f3527; } .dl.del .n { background: #3a2321; }
 
 .pin.on { color: var(--aqua); }
-.now-line.idle { background: none; border-color: transparent; padding-left: 0; }  /* not a button: no button's box */
 .item.report-line { flex-direction: row; gap: 10px; align-items: baseline; color: var(--dim2); font-size: 13px; }
 .report-line .dot { width: 12px; flex-shrink: 0; color: var(--green); }
 
@@ -762,3 +767,14 @@ button.now-line:hover { border-color: var(--edge); }
 select { appearance: none; -webkit-appearance: none; padding-right: 28px !important; cursor: pointer;
   background-image: url("chevron.svg");
   background-repeat: no-repeat; background-position: right 10px center; background-size: 12px 12px; }
+
+/* ---- the editor groups, their tabs, the panel, the status bar: groups.css ---- */
+.code-host { position: absolute; inset: 0; }
+.fv-body.fv-code { overflow: hidden; }
+.ft-icon { width: 16px; height: 16px; flex-shrink: 0; }
+.fv-head > .ft-icon { align-self: center; }
+/* Open Editors (Code part): the open tabs as rows */
+.ed-row { gap: 6px; height: 22px; padding: 0 8px 0 26px; cursor: pointer; }  /* 22px, a tree row's height */
+.ed-row:hover { background: var(--ask); }
+.ed-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; }
+.ed-dir { flex: 1; min-width: 0; }

@@ -16,6 +16,8 @@ contextBridge.exposeInMainWorld('sloth', {
   clipboardImage: () => ipcRenderer.invoke('clipboard:image'),
   open: (link) => ipcRenderer.invoke('open', link),
   copy: (text) => ipcRenderer.invoke('copy', text),
+  // the editor's text and its language, for its syntax errors: the app parses it and never runs it
+  checkSyntax: (lang, text) => ipcRenderer.invoke('syntax:check', lang, text),
   win: (what) => ipcRenderer.send('win', what === 'min' || what === 'max' ? what : 'close'),
   notify: (title, body) => ipcRenderer.invoke('notify', title, body),
   secrets: () => ipcRenderer.invoke('secrets:list'),
@@ -38,5 +40,7 @@ contextBridge.exposeInMainWorld('sloth', {
     onData: (fn) => ipcRenderer.on('term:data', (e, bytes) => fn(bytes)),
     onEnd: (fn) => ipcRenderer.on('term:end', () => fn()),
   },
-  tasks: Object.fromEntries(['list', 'switch', 'show', 'pick', 'new', 'stop', 'resume', 'remove'].map((n) => [n, (...a) => ipcRenderer.invoke(`tasks:${n}`, ...a)])),
+  tasks: Object.fromEntries(['list', 'switch', 'show', 'pick', 'new', 'make', 'stop', 'resume', 'remove'].map((n) => [n, (...a) => ipcRenderer.invoke(`tasks:${n}`, ...a)])),
+  // a new task's folder (worktree.sh): the saved repositories and groups, and the settings files they need
+  worktree: { presets: () => ipcRenderer.invoke('worktree:presets'), files: (repos) => ipcRenderer.invoke('worktree:files', repos) },
 });

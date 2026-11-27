@@ -1,0 +1,37 @@
+/* The notepad page and list (pad.js). The page has no header row: its name is the tab's, its actions the tab's title
+   actions; the find box floats at the page's top right, as a file preview's does. */
+#view-pad > .pad-float { position: absolute; top: 8px; right: var(--page-x); z-index: 3; }
+#view-pad:has(#pad-box:not([hidden])) > .pad-float, #view-pad:has(.pad-html) > .pad-float { display: none; }  /* writing, or HTML in its frame: nothing the page's find reaches */
+
+/* the Rules part: the notepads A to Z, then each rule as its id and words; a click opens the rules tab */
+.pad-kind { font-size: var(--fs-caps); color: var(--faint); flex-shrink: 0; }
+.pad-none { padding-left: 26px; }
+.rule-row .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--body); }
+.rule-id { color: var(--aqua); flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.rule-problems { color: var(--amber); }
+
+/* the rules tab: one table, what cannot be checked above it */
+.view-rules { overflow: auto; }
+.rules-page { padding: 14px var(--page-x); display: flex; flex-direction: column; gap: 12px; }
+.rules-problems { color: var(--amber); }
+.rules-problems ul { margin: 4px 0 0; padding-left: 18px; }
+.rules-page td.rule-id { white-space: nowrap; }
+.rules-page .link { color: var(--accent-text); }
+
+/* the delete question in the title actions: the bin and its yes are red, as everywhere a click deletes */
+.group-actions [data-action="note-delete"], .group-actions [data-action="note-delete-yes"],
+.group-actions [data-action="note-delete"]:hover:not(:disabled), .group-actions [data-action="note-delete-yes"]:hover:not(:disabled) { color: var(--red); }
+
+/* the box: the title (or a new global notepad's name and kind) is one slim line above the text */
+.pad-name { display: flex; align-items: center; gap: var(--gap); padding: 6px var(--page-x); border-bottom: 1px solid var(--line); }
+.pad-name[hidden] { display: none; }
+.pad-name #pad-new-title { flex: 1; max-width: none; }
+#pad-new-kind { height: var(--ctl-h); background-color: var(--bg); border: 1px solid var(--edge); border-radius: 6px; color: var(--text); font: inherit; font-size: var(--fs-small); padding: 0 8px; outline: none; }
+#pad-new-kind:focus { border-color: var(--accent); }
+
+/* a global notepad reads as a Markdown file's preview (files.css .fv-md: headings by level), inside the page's padding */
+#pad-body .pad-text.fv-md { padding: 0 0 10px; }
+
+/* an HTML notepad: a frame that fills the page (pad.js htmlFrame) */
+#pad-body:has(> .pad-html) { padding-right: 0; }
+.pad-html { flex: 1; width: 100%; min-height: 0; border: 0; background: transparent; }

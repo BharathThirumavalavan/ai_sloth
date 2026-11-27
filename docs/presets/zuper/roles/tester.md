@@ -76,7 +76,7 @@ runs: a point gets only its touch points; every case, the review and regression 
    leaves nothing behind, pass or fail. Tag a case that forces a fault or sends invalid input `@local-only` in its
    title, so live skips it. Run it on your own copy with the folder's runner, and the matrix records its results.
    A case that cannot be automated stays a manual case, with the reason in the gaps.
-3. Write <group>/reports/full-run.md in the form of section 2 of /home/bharath/.claude/readable/standard.md:
+3. Write <group>/reports/full-run.md in the form of section 2 of ~/.claude/readable/standard.md:
    - `## For the human` (60 words max): `Full run: <symbol> X of Y pass`, then what failed and anything to decide.
    - `## Test matrix`: one matrix per point (Earlier behaviour row group), the legend line, the unit-suites line,
      then every ❌ and ⏳ case with its cause or what it waits on.

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# The engine's terminal command: every session's terminal, kept by the app's pty host. hc help lists the commands.
+. "$(dirname "$(readlink -f "$0")")/paths.sh"
+exec "$AI_SLOTH_PY" -I "$(dirname "$(readlink -f "$0")")/ptyctl.py" "$@"

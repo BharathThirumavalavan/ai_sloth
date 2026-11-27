@@ -6,10 +6,11 @@ JSON lines.
   stdin   {"id": 1, "cmd": "state", "args": {...}}   one request per line
   stdout  {"id": 1, "result": {...}}                 one answer per line, in any order
 
-Read only, except `send`, `answer` and the Files editor's `files_write` and `files_new`: each runs only on the user's
-own action in the window. What a line does is
+Read only, except `send`, `answer`, the Files editor's `files_write` and `files_new`, and the Search view's `replace`:
+each runs only on the user's own action in the window. What a line does is
 decided where the terminal talk app's input line is decided (group_read user_line).
 """
+import codecs
 import hashlib
 import json
 import os
@@ -22,13 +23,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-SKILL = Path(os.environ.get("CLAUDE_GROUP_SKILL", "~/.claude/skills/start-shared-space-group")).expanduser()
+SKILL = Path(os.environ.get("CLAUDE_GROUP_SKILL") or Path(__file__).resolve().parent.parent / "skill")  # this copy's engine
 sys.path.insert(0, str(SKILL / "scripts"))
 import viz as VZ  # noqa: E402  the picture a note may carry: what can be drawn is decided there
 import filetree as FT  # noqa: E402  the task folder's files: what may be listed, read and written is decided there
 import cards as C  # noqa: E402  approval cards of ai_sloth tasks: their form, where each stands, what an approval allows
 import terms as TM  # noqa: E402  word meanings of an ai_sloth task: its own list, and which words a text uses
 import group_read as R  # noqa: E402  how notes, plans, steps and diffs are read: shared with the terminal talk app
+import skills as SK  # noqa: E402  only its names: what a skill may be called, and which plugin folder is the user's own
 from note_words import known_terms  # noqa: E402
 from talk_render import blocks  # noqa: E402  notes are one part per line; this keeps them apart in markdown
 
@@ -47,9 +49,13 @@ def plan_versions(g, current):
 
 
 def started(g):
-    """Has the user ever said yes to a plan, or to a point's edits? Before that the step is Pre-plan, whatever else
-    the folder holds: a fresh session may list its repositories' old pull requests, some of them merged."""
-    return bool(R.jsonl(g / "plan-approvals.jsonl")) or any(
+    """Has the user ever said yes to a plan, or to a point's approach? Before that the step is Pre-plan, whatever else
+    the folder holds: a fresh session may list its repositories' old pull requests, some of them merged. An approved
+    approach card leaves its baseline at approach/c<n>.base.json (cards.py do), which only the engine writes. A
+    claude-group task has no approach cards: there a point's brief stamped "Approved for local edits" still counts."""
+    if R.jsonl(g / "plan-approvals.jsonl") or any(g.glob("approach/c*.base.json")):
+        return True
+    return not is_sloth(R.load(g / "group.json", {})) and any(
         "Approved for local edits" in f.read_text(errors="replace") for f in g.glob("points/[0-9]*.md"))
 
 
@@ -59,7 +65,8 @@ def is_sloth(j):
 
 
 CARD_KEYS = ("id", "version", "hash", "kind", "title", "why", "scope", "what_will_happen", "what_else_changes",
-             "after_approve_you_will_be_asked", "exact", "state", "answered_at", "newest", "confirm", "invalid", "at", "auto")
+             "after_approve_you_will_be_asked", "exact", "state", "answered_at", "newest", "confirm", "invalid", "at", "auto", "step_states",
+             "rule_notes")
 
 
 def cards_of(g):
@@ -147,10 +154,12 @@ def report_events(g):
     return out
 
 
-def chat_items(notes, sent, versions, asks, task, decorate, reports=(), perms=()):
+def chat_items(notes, sent, versions, asks, task, decorate, reports=(), perms=(), now=None):
     """The chat in time order: notes, the user's lines, approval cards, each plan version at the time it was written,
-    and each point report the builder or tester wrote (report_events)."""
+    and each point report the builder or tester wrote (report_events). now: a line of the user's no note answers
+    (group_read.unanswered) is marked with how long it waited at now and when it counts as late."""
     items, last_line = [], None
+    waits = {id(sent[u["n"] - 1]): u for u in R.unanswered(notes, sent, now)} if now else {}
     for what, x in sorted([("note", n) for n in notes] + [("you", s) for s in sent] + [("report", r) for r in reports]
                           + [("plan", {"at": p["written"], "version": p["version"]}) for p in versions]
                           + [("permission", p) for p in perms], key=lambda t: t[1]["at"]):
@@ -166,6 +175,8 @@ def chat_items(notes, sent, versions, asks, task, decorate, reports=(), perms=()
         if what == "you":
             last_line = str(x.get("text", ""))
             items.append({"type": "you", "at": x["at"], "text": last_line, "files": x.get("files") or []})
+            if u := waits.get(id(x)):  # late_at, not a flag: the window's state is read again only when a file changes
+                items[-1].update(unanswered=True, waited=u["waited"], late_at=R.utc(R.epoch(now) - u["waited"] + R.REPLY_LIMIT))
             continue
         if x.get("kind") == "card":  # an approval card was put up here; where it stands now is in "cards"
             items.append({"type": "card", "at": x["at"], "card": x.get("card"), "version": x.get("version")})
@@ -175,7 +186,7 @@ def chat_items(notes, sent, versions, asks, task, decorate, reports=(), perms=()
         items.append({"type": "note", "at": x["at"], "title": title, "body": blocks(decorate(body, x.get("terms") or {})),
                       "q": next((i + 1 for i, a in enumerate(asks) if a is x), 0),
                       "asked": x["asked"] if x.get("asked") and x["asked"] != last_line else None,
-                      "report": x.get("report"), "files": x.get("files") or [],
+                      "report": x.get("report"), "files": x.get("files") or [], "form": x.get("form"),
                       # a picture is drawn only if it still passes the check it passed when the note was sent
                       "picture": x["picture"] if isinstance(x.get("picture"), dict) and not VZ.check(x["picture"]) else None})
         last_line = None
@@ -282,7 +293,8 @@ def state(issue, g, since=None):
     decorate = task_words if sloth else team_words
     versions = plan_versions(g, plan)  # each version is a message in the chat, at the time it was written
     perms = C.permission_cards(g) if sloth else []
-    items = add_said(chat_items(notes, sent, versions, asks, task, decorate, report_events(g) if sloth else (), perms), said, notes, sent)
+    items = add_said(chat_items(notes, sent, versions, asks, task, decorate, report_events(g) if sloth else (), perms,
+                                 datetime.now(timezone.utc) if sloth else None), said, notes, sent)
     pinned = waiting_questions(notes, sent, asks)
     plans = plan_views(g, versions, plan, agreed, decorate, sloth)
     plan = next((v for v in plans if plan and v["version"] == plan["version"]), None)
@@ -402,7 +414,8 @@ def team(issue, g):
     changes = R.changed_files(R.session_dir(j))
     # the tree of files not committed yet; a repository with none is left out. None: the folder holds no repository.
     tree = None if changes is None else R.tree_rows([(r, f) for r, f in changes if f])
-    return {"ok": ok, "team": out, "terminals": terminals, "links": R.group_links(g), "changes": tree, "usage": usage}
+    return {"ok": ok, "team": out, "terminals": terminals, "links": R.group_links(g), "changes": tree, "usage": usage,
+            "progress": R.progress(g, issue, R.roles_of(j), snap)}  # what each session is on: the status bar's items
 
 
 def running(issue, role):
@@ -441,21 +454,156 @@ def peek(issue, g, role):
     return {"lines": lines, "prompt": p and {k: p[k] for k in p if k != "keys"}}
 
 
-def diff(issue, g, repo, path, letter="M"):
-    if repo not in [str(r) for r in R.repositories(R.session_dir(R.load(g / "group.json", {})))]:
+def repos_of(g):
+    """The task's repositories, as text: the only ones a Source Control request may name."""
+    return [str(r) for r in R.repositories(R.session_dir(R.load(g / "group.json", {})))]
+
+
+def shown(repo, *paths):
+    """Do the file page's rules let each path show (nothing outside the repository, nothing named like a secret)?"""
+    try:
+        for p in paths:
+            FT.locate(repo, p)
+    except ValueError:
+        return False
+    return True
+
+
+def change(path, letter, old=None):
+    return {"path": path, "letter": letter, **({"from": old} if old else {})}
+
+
+GIT_LETTER = {"M": "M", "T": "M", "A": "A", "C": "A", "D": "D", "R": "R"}  # git's letter for a file as VS Code's Source Control shows it
+CONFLICT = {"DD", "AU", "UD", "UA", "DU", "AA", "UU"}  # git status's both-sides letters of a merge conflict
+
+
+def scm(issue, g):
+    """The Source Control view: per repository its branch (a short hash when detached), the staged files and the
+    other changes, each {"path", "letter", "from" for a rename}. Letters: M, A, D, R, U untracked, C conflict."""
+    out = []
+    for repo in repos_of(g):
+        raw = R.git(repo, "status", "--porcelain=v1", "-z", "-uall")
+        if raw is None:
+            continue
+        staged, changes, it = [], [], iter(raw.split("\0"))
+        for rec in it:
+            xy, path = rec[:2], rec[3:]
+            old = next(it, "") if "R" in xy or "C" in xy else None  # -z: the new name, then the old one
+            if len(rec) < 4 or not shown(repo, path, *([old] if old else [])):
+                continue
+            if xy in CONFLICT or xy == "??":
+                changes.append(change(path, "C" if xy in CONFLICT else "U"))
+                continue
+            if xy[0] in GIT_LETTER:
+                staged.append(change(path, GIT_LETTER[xy[0]], old if xy[0] in "RC" else None))
+            if xy[1] in GIT_LETTER:
+                changes.append(change(path, GIT_LETTER[xy[1]], old if xy[1] in "RC" else None))
+        branch = (R.git(repo, "branch", "--show-current") or "").strip() or (R.git(repo, "rev-parse", "--short", "HEAD") or "").strip()
+        out.append({"repo": repo, "name": Path(repo).name, "branch": branch, "staged": staged, "changes": changes})
+    return {"repos": out}
+
+
+def commit_of(repo, commit):
+    """(the commit's full hash, what it is compared with: its first parent, or the empty tree for a first commit); None
+    when commit is not a 4 to 40 digit hash of one commit of the repository."""
+    if not re.fullmatch(r"[0-9a-fA-F]{4,40}", str(commit)):
+        return None
+    found = (R.git(repo, "rev-list", "--parents", "-n", "1", str(commit), "--") or "").split()
+    if not found:
+        return None
+    return found[0], found[1] if len(found) > 1 else (R.git(repo, "hash-object", "-t", "tree", "/dev/null") or "").strip()
+
+
+def graph(issue, g, repo, limit=60):
+    """The newest commits of the current branch, newest first, for the Source Control Graph: [{"hash", "short",
+    "parents", "subject", "author", "at", "refs"}]."""
+    if repo not in repos_of(g):
         return {"error": "not one of this group's repositories"}
-    if letter not in R.CHANGE_LETTERS:
+    raw = R.git(repo, "log", "--topo-order", f"-n{max(1, min(int(limit), 1000))}", "--format=%H%x1f%h%x1f%P%x1f%s%x1f%an%x1f%aI%x1f%D%x1e", "HEAD", "--")
+    commits = []
+    for rec in (raw or "").split("\x1e"):
+        f = rec.strip("\n").split("\x1f")
+        if len(f) == 7:
+            refs = [r.removeprefix("HEAD -> ").removeprefix("tag: ") for r in f[6].split(", ") if r and r != "HEAD"]
+            commits.append({"hash": f[0], "short": f[1], "parents": f[2].split(), "subject": f[3], "author": f[4], "at": f[5], "refs": refs})
+    return {"commits": commits}
+
+
+def commit_files(issue, g, repo, commit):
+    """The files one commit changed, against its first parent (a first commit: against nothing)."""
+    if repo not in repos_of(g):
+        return {"error": "not one of this group's repositories"}
+    found = commit_of(repo, commit)
+    if not found:
+        return {"error": "not a commit of this repository"}
+    files, it = [], iter((R.git(repo, "diff", "--name-status", "-z", "-M", found[1], found[0]) or "").split("\0"))
+    for status in it:
+        old = next(it, "") if status[:1] in ("R", "C") else None  # -z: the old name, then the new one
+        path = next(it, "")
+        if status and shown(repo, path, *([old] if old else [])):
+            files.append(change(path, GIT_LETTER.get(status[0], "M"), old))
+    return {"files": files}
+
+
+def blob(repo, spec):
+    """A file's bytes as git keeps them (rev:path; :path for the index); None when that side has no such file."""
+    try:
+        r = subprocess.run(["git", "--no-optional-locks", "-C", repo, "cat-file", "blob", spec], capture_output=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return r.stdout if r.returncode == 0 else None
+
+
+def disk(repo, path):
+    f = Path(repo) / path
+    try:
+        return f.read_bytes() if f.is_file() else None
+    except OSError:
+        return None
+
+
+def as_text(data):
+    # final=False drops a character cut in half at the limit instead of showing a broken one
+    return codecs.getincrementaldecoder("utf-8")("replace").decode((data or b"")[:FT.LIMIT], final=len(data or b"") <= FT.LIMIT)
+
+
+DIFF_LETTER = {"M": "M", "A": "A", "D": "D", "R": "M", "U": "A", "C": "M"}  # a Source Control letter, as file_diff reads it
+
+
+def diff(issue, g, repo, path, letter="M", stage=None, commit=None):
+    """One file's diff: HEAD against the disk; stage "staged" HEAD against the index, "changes" the index against the
+    disk; commit (a hash) its first parent against it. Also the whole file before and after ("" for a side that has
+    none, both "" when either is binary), each up to LIMIT bytes."""
+    if repo not in repos_of(g):
+        return {"error": "not one of this group's repositories"}
+    if letter not in DIFF_LETTER:
         return {"error": "not a kind of change this window knows"}
+    if stage not in (None, "staged", "changes"):
+        return {"error": "not a part of the Source Control view this window knows"}
     try:
         FT.locate(repo, path)  # the file page's own rules: nothing outside the repository, nothing named like a secret
     except ValueError as e:
         return {"error": str(e)}
-    rows = R.diff_lines(R.file_diff(repo, path, letter))  # as it is: only the user sees the window
+    if commit is not None:
+        found = commit_of(repo, commit)
+        if not found:
+            return {"error": "not a commit of this repository"}
+        text, before, after = R.git(repo, "diff", found[1], found[0], "--", path), blob(repo, f"{found[1]}:{path}"), blob(repo, f"{found[0]}:{path}")
+    elif stage == "staged":
+        text, before, after = R.git(repo, "diff", "--cached", "--", path), blob(repo, f"HEAD:{path}"), blob(repo, f":{path}")
+    elif stage == "changes":
+        before, after = blob(repo, f":{path}"), disk(repo, path)
+        text = R.git(repo, "diff", "--", path) if before is not None else R.git(repo, "diff", "--no-index", "--", "/dev/null", path, ok=(0, 1))
+    else:
+        text, before, after = R.file_diff(repo, path, DIFF_LETTER[letter]), blob(repo, f"HEAD:{path}"), disk(repo, path)
+    rows = R.diff_lines(text or "")  # as it is: only the user sees the window
     add, rem = sum(r[2] == "+" for r in rows), sum(r[2] == "-" for r in rows)
     rows = rows[1:] if rows and rows[0][2] == "@" else rows  # a hunk break only between hunks
     left, right = R.side_by_side(rows)
+    binary = any(b"\0" in d[:FT.LIMIT] for d in (before, after) if d)
     # a one-column row also carries the line a comment on it cites: the new file's number, the old one for a removed line
-    return {"one": [(o if s != "+" else n, s, t, o if s == "-" else n) for o, n, s, t in rows], "left": left, "right": right, "add": add, "rem": rem}
+    return {"one": [(o if s != "+" else n, s, t, o if s == "-" else n) for o, n, s, t in rows], "left": left, "right": right, "add": add, "rem": rem,
+            "before": "" if binary else as_text(before), "after": "" if binary else as_text(after), "binary": binary}
 
 
 def attached(files):
@@ -485,7 +633,7 @@ def send(issue, g, line, files=None, role=None, smith=False, plan_version=None):
             return {"ok": False, "asking": to, "status": f"Not sent. Answer the {to}'s question first"
                     + (": use a button above." if role else ": the amber line above.")}
         if act.get("refused") == "plan not shown":
-            return {"ok": False, "status": "Not sent as a yes: the plan is not on your screen. Press Esc for the chat, read the plan, then type yes."}
+            return {"ok": False, "status": "Not sent as a yes: the plan is not on your screen. Open the Chat tab, read the plan, then type yes."}
         if act.get("refused"):
             return {"ok": False, "status": f"The plan just changed to version {act['version']}. Read it, then type yes again."}
         ok = R.hc_ok("send", f"{issue}-{to}", act["text"])
@@ -525,6 +673,9 @@ def always_refused(g, card):
     """Why this card's kind may not be approved always; None when it may. The task's permissions say which kinds are
     asked every time, and a push or a pull request to a repository's main branch is asked every time whatever they say."""
     kind = card["kind"]
+    # these hold how the work is done, or let a broken rule stand, so the user's own click answers each one
+    if kind in ("approach", "deviation", "waiver"):
+        return f"Every {kind} card is answered by you, in vibe mode too."
     if R.SET.for_task(g)["permissions"].get(kind) != "ask":
         return f"This task's permissions ask for every {kind} card each time."
     if kind in ("push", "pull-request"):
@@ -536,10 +687,12 @@ def always_refused(g, card):
     return None
 
 
-def card_answer(issue, g, id, version, hash, choice, text="", vibe=None):
+def card_answer(issue, g, id, version, hash, choice, text="", vibe=None, steps=None):
     """The user's own click on a card: Approve, Change or Reject. Recorded only for the newest version, with the very
     content that was on screen (hash), and only once. The record is the user's act: it stays even when the coordinator
     cannot be told right now.
+    steps (an approach card only): {step id: "approve" or "reject"} for every step of the card; choice is then
+    "approve" when any step is approved, "reject" when every one is rejected.
     vibe (given only by the window's own process, never by its page): {"always": [kinds], "grant": bool}. With grant
     the click is "Approve always" for this card's kind; without it the window approves the card itself, because the
     user chose "Approve always" for its kind earlier in this run. Both are refused for a kind that is asked every time."""
@@ -550,8 +703,21 @@ def card_answer(issue, g, id, version, hash, choice, text="", vibe=None):
             return {"ok": False, "status": "Not recorded: this card changed or was answered already. Look at the card that is on screen now."}
         if choice not in ("approve", "change", "reject"):
             return {"ok": False, "status": "Not recorded: the answer is Approve, Change or Reject."}
+        if choice == "change" and card["kind"] == "deviation":
+            return {"ok": False, "status": "Not recorded: a deviation card is answered Accept or Reject."}
+        if choice == "change" and card["kind"] == "waiver":
+            return {"ok": False, "status": "Not recorded: a waiver card is answered Approve or Reject."}
         if choice == "change" and not text:
             return {"ok": False, "status": "Say what to change, then press Change again."}
+        if steps is not None:
+            if card["kind"] != "approach":
+                return {"ok": False, "status": "Not recorded: only an approach card is answered step by step."}
+            ids = [str(s.get("step", n)) for n, s in enumerate(card["exact"]["steps"], 1)]
+            steps = {str(k): v for k, v in steps.items()} if isinstance(steps, dict) else None
+            if steps is None or set(steps) != set(ids) or not all(v in ("approve", "reject") for v in steps.values()):
+                return {"ok": False, "status": f"Not recorded: answer every step of this card ({', '.join(ids)}), each with approve or reject."}
+            if choice != ("approve" if "approve" in steps.values() else "reject"):
+                return {"ok": False, "status": "Not recorded: the card is approved when any step is, and rejected when every step is."}
         auto = False
         if vibe is not None:
             why = "Only an approval can be given always." if choice != "approve" else always_refused(g, card)
@@ -561,16 +727,22 @@ def card_answer(issue, g, id, version, hash, choice, text="", vibe=None):
                 return {"ok": False, "status": f"Not approved always: {why} Answer this card yourself."}
             auto = not vibe.get("grant")
         R.record(g, "card-answers.jsonl", {"id": id, "version": version, "hash": hash, "kind": card["kind"], "choice": choice,
-                                         "text": text, "at": R.now(), "by": "always" if auto else "window"})
+                                         "text": text, "at": R.now(), "by": "always" if auto else "window", **({"steps": steps} if steps else {})})
         if choice == "approve" and card["kind"] == "implement":  # the plan's yes, where every reader of the plan looks for it
             R.record(g, "plan-approvals.jsonl", {"version": card["exact"]["plan_version"], "at": R.now(), "text": f"approved card {id} version {version}"})
         words = {"approve": "Approve", "change": f"Change: {text}", "reject": f"Reject: {text}" if text else "Reject"}[choice]
+        if steps:  # "Approve: steps 1, 3 approved; step 2 rejected, revise it before work on it starts", in the card's order
+            said = [f"{'step' if len(got) == 1 else 'steps'} {', '.join(got)} {verb}" for answer, verb in (("approve", "approved"), ("reject", "rejected"))
+                    if (got := [i for i in ids if steps[i] == answer])]
+            them = "it" if list(steps.values()).count("reject") == 1 else "them"
+            words = f"{choice.capitalize()}: " + "; ".join(said) + (f", revise {them} before work on {them} starts" if "reject" in steps.values() else "")
         if auto:  # the coordinator is told it was not a click on this card: the user allowed its kind for this run
             words += f" (automatic: the user's position for this run approves {card['kind']} cards)"
         told = not R.at_prompt(R.hc("read", f"{issue}-coordinator") or "") and R.hc_ok(
             "send", f"{issue}-coordinator", f"[from the user, card {id} version {version} ({card['kind']})] {words}")
-        did = "Approved automatically" if auto else {"approve": "Approved", "change": "Change asked", "reject": "Rejected"}[choice]
-        return {"ok": True, "told": told, "kind": card["kind"], "status": f"{did}: {card['title']}." + (
+        did = "Approved automatically" if auto else {"approve": "Accepted" if card["kind"] == "deviation" else "Approved", "change": "Change asked", "reject": "Rejected"}[choice]
+        put_back = " The builder is asked to put back the files listed; the work stays paused." if card["kind"] == "deviation" and choice == "reject" else ""
+        return {"ok": True, "told": told, "kind": card["kind"], "status": f"{did}: {card['title']}.{put_back}" + (
             "" if told else " Your answer is recorded, but the coordinator could not be told right now; it sees it when it lists the cards.")}
 
 
@@ -621,6 +793,15 @@ def settings_do(issue, g, action, data=None):
     return {"ok": True, "status": said, "settings": R.SET.overview(g)}
 
 
+def rules_show(issue, g):
+    """The rules table: every rule in the global notepads, what is wrong in them, and the notepads by file name, for
+    their tabs. rules.py reads the rules, as the sessions' check does. Also what a card that names a rule reads."""
+    out = rules_cli("show")[1]
+    if not isinstance(out, dict) or "rules" not in out:
+        return {"error": " ".join(out.get("problems") or []) or "The notepads could not be read."}
+    return {**out, "notepads": notepads_list(issue, g)["notepads"]}
+
+
 def pad_add(issue, g, title="", text="", source=None, files=None):
     """The user writes or pastes on the task's notepad, or pins a chat note to it. With no title, the first line of
     the text is the title; pictures and files pasted with it are kept beside it."""
@@ -643,6 +824,179 @@ def pad_edit(issue, g, id, title="", text=""):
 
 def pad_remove(issue, g, id):
     return pad_said(*pad(g, "you", "remove", id), "Removed from the notepad.")
+
+
+# The global notepads: Markdown or HTML files every task shares (guidelines, and the code rules checked in them). The
+# engine owns them (rules.py: the folder, the shipped ones copied in on the first run, a new rule's id on save); the
+# bridge checks a name at the door and asks it. The window names one by its file name ("Code guidelines.md"); rules.py
+# by its name and format.
+NOTEPAD_NAME = re.compile(r"[^\W_][\w .,()'&+-]{0,79}")  # any notepad the engine reads (rules.py NAME): no / and no leading dot
+NOTEPAD_NEW = re.compile(r"[A-Za-z0-9_-]([A-Za-z0-9 _-]{0,78}[A-Za-z0-9_-])?")  # a name the user gives a new one
+NOTEPAD_KINDS = ("md", "html")
+NOTEPAD_MAX = 512 * 1024
+
+
+def rules_cli(*args, text=None):
+    """One `rules.py` call: (it worked, what it answered as JSON). A refusal is {"problems": [sentences]}."""
+    r = subprocess.run([sys.executable, str(SKILL / "scripts" / "rules.py"), *args], input=text, capture_output=True, text=True, timeout=30,
+                       env={**os.environ, "CLAUDE_GROUP_CONFIG": str(R.SET.CONFIG)})  # the settings folder this bridge reads
+    try:
+        return r.returncode == 0, json.loads(r.stdout)
+    except ValueError:
+        return False, {"problems": [(r.stderr or r.stdout).strip() or "The notepads could not be read."]}
+
+
+def notepad_split(name, new=False):
+    """(name, format) of a notepad's file name; ValueError for a path, a leading dot or another ending."""
+    stem, dot, kind = str(name or "").rpartition(".")
+    if not dot or kind not in NOTEPAD_KINDS or not (NOTEPAD_NEW if new else NOTEPAD_NAME).fullmatch(stem):
+        raise ValueError("A notepad's name is letters, digits, spaces, - and _, then .md or .html.")
+    return stem, kind
+
+
+def notepad_of(p):
+    return {"name": f"{p['name']}.{p['format']}", "title": p["name"], "kind": p["format"]}
+
+
+def notepads_list(issue, g):
+    """Every global notepad, A to Z, with how many code or plan rules it holds; the folder, to name when there is none."""
+    out = rules_cli("notepads")[1]
+    if not isinstance(out, list):
+        return {"error": " ".join(out.get("problems") or []), "folder": str(R.SET.notepads_dir()), "notepads": []}
+    return {"folder": str(R.SET.notepads_dir()), "notepads": [{**notepad_of(p), "rules": p.get("rules", 0)} for p in out]}
+
+
+def notepad_read(issue, g, name):
+    try:
+        stem, kind = notepad_split(name)
+    except ValueError as e:
+        return {"error": str(e)}
+    ok, out = rules_cli("read", stem)
+    if not ok or out.get("format") != kind:
+        return {"error": f"There is no notepad called {name}."}
+    if len(out["text"]) > NOTEPAD_MAX:
+        return {"error": f"{name} is larger than {NOTEPAD_MAX // 1024} KB, so it is not shown."}
+    return {**notepad_of(out), "text": out["text"]}
+
+
+def notepad_check(issue, g, name, text):
+    """What a draft would hold, nothing written: {rules, problems}, a broken rule line named as a save would name it.
+    A Markdown rule line with no id yet is not one: the save gives it one."""
+    try:
+        stem, kind = notepad_split(name)
+    except ValueError as e:
+        return {"rules": [], "problems": [str(e)]}
+    out = rules_cli("check", stem, text=str(text or ""))[1]
+    if kind == "md":
+        out["problems"] = [p for p in out.get("problems") or [] if "the rule has no id" not in p]
+    return out
+
+
+def notepad_save(name, text, new):
+    """The user's Save, through the engine: a rule line it cannot read refuses the whole save and says why; a new rule
+    line gets its id. new: no notepad of that name may be there yet, of either kind."""
+    text = str(text or "")
+    try:
+        stem, kind = notepad_split(name, new)
+    except ValueError as e:
+        return {"ok": False, "status": str(e)}
+    if len(text.encode("utf-8")) > NOTEPAD_MAX:
+        return {"ok": False, "status": f"Not saved: a notepad holds at most {NOTEPAD_MAX // 1024} KB."}
+    pads = rules_cli("notepads")[1]
+    there = [p["format"] for p in pads if p["name"] == stem] if isinstance(pads, list) else []
+    if new and there:
+        return {"ok": False, "status": f"There is a notepad called {stem} already."}
+    if not new and kind not in there:
+        return {"ok": False, "status": f"There is no notepad called {name}."}
+    ok, out = rules_cli("save", stem, "--format", kind, text=text)
+    if not ok:
+        return {"ok": False, "status": "Not saved: " + " ".join(out.get("problems") or []), "problems": out.get("problems") or []}
+    added = out.get("added") or []
+    return {"ok": True, "status": f"{'Made' if new else 'Saved'} the notepad {stem}." + (f" New rules got the ids {', '.join(added)}." if added else ""),
+            **notepad_of({"name": stem, "format": kind}), "added": added}
+
+
+def notepad_write(issue, g, name, text):
+    return notepad_save(name, text, new=False)
+
+
+def notepad_new(issue, g, name, text=""):
+    return notepad_save(name, text, new=True)
+
+
+def notepad_remove(issue, g, name):
+    # shortcut: rules.py has no remove yet, so the bridge deletes the file itself, inside the folder only; use the engine's once it has one
+    try:
+        stem, kind = notepad_split(name)
+        home = R.SET.notepads_dir().resolve()
+        f = home / f"{stem}.{kind}"
+        if f.resolve().parent != home:
+            raise ValueError("That notepad is not in the notepads folder.")
+        f.unlink()
+    except ValueError as e:
+        return {"ok": False, "status": str(e)}
+    except FileNotFoundError:
+        return {"ok": False, "status": f"There is no notepad called {name}."}
+    return {"ok": True, "status": f"Removed the notepad {stem}."}
+
+
+# The skills ai_sloth sessions load: one folder of plugin folders beside config.json. The engine owns it (skills.py:
+# the first-use import, the copies, who uses a skill); the bridge checks a name at the door and asks it. Every answer
+# is the engine's JSON, or {"problems": [sentences]}.
+SKILL_BAD = {"problems": ["A skill is named <plugin>:<name>, in small letters, digits and dashes."]}
+
+
+def skills_cli(g, *args, text=None):
+    r = subprocess.run([sys.executable, str(SKILL / "scripts" / "skills.py"), *args], input=text, capture_output=True, text=True, timeout=120,
+                       # the settings folder this bridge reads, and where "who uses it" finds the tasks and their sessions' histories
+                       env={**os.environ, "CLAUDE_GROUP_CONFIG": str(R.SET.CONFIG), "SHARED_SPACE_ROOT": str(g.parent), "CLAUDE_PROJECTS": str(R.PROJECTS)})
+    try:
+        return json.loads(r.stdout)
+    except ValueError:
+        return {"problems": [(r.stderr or r.stdout).strip() or "The skills could not be read."]}
+
+
+def skill_ok(full):
+    return isinstance(full, str) and SK.FULL.fullmatch(full)
+
+
+def skills_list(issue, g):
+    """Every plugin folder and its skills, the user's own first, then the rest A to Z; and Claude Code's bundled ones."""
+    out = skills_cli(g, "list")
+    return {**out, "own": SK.OWN} if "plugins" in out else out
+
+
+def skill_read(issue, g, skill):
+    return skills_cli(g, "read", skill) if skill_ok(skill) else SKILL_BAD
+
+
+def skill_save(issue, g, skill, text):
+    return skills_cli(g, "save", skill, text=str(text or "")) if skill_ok(skill) else SKILL_BAD
+
+
+def skill_new(issue, g, name):
+    if not (isinstance(name, str) and SK.NAME.fullmatch(name)):
+        return {"problems": ["A skill's name is 1 to 64 small letters, digits and dashes, starting with a letter or digit."]}
+    return skills_cli(g, "new", name)
+
+
+def skill_remove(issue, g, skill):
+    return skills_cli(g, "remove", skill) if skill_ok(skill) else SKILL_BAD
+
+
+def skill_usage(issue, g, skill):
+    return skills_cli(g, "usage", skill) if skill_ok(skill) else SKILL_BAD
+
+
+def skills_import_list(issue, g):
+    return skills_cli(g, "import", "--list")
+
+
+def skills_import(issue, g, names):
+    """Copy the named skills from ~/.claude. At least one is named: with none the engine would copy its usual set."""
+    if not isinstance(names, list) or not names or not all(isinstance(n, str) and (SK.NAME.fullmatch(n) or SK.FULL.fullmatch(n)) for n in names):
+        return {"problems": ["Tick at least one skill to import."]}
+    return skills_cli(g, "import", *names)
 
 
 def answer(issue, g, role, n, prompt_id):
@@ -715,6 +1069,33 @@ def files_new(issue, g, path):
         return {"error": str(e)}
 
 
+def search(issue, g, query, regex=False, case=False, word=False, include="", exclude="", limit=2000):
+    """The Search view over the task's folder; filetree decides which files may be searched."""
+    folder = task_folder(g)
+    if not folder:
+        return {"error": "This task has no folder to show."}
+    try:
+        return FT.search(folder, query, bool(regex), bool(case), bool(word), include, exclude, max(1, min(int(limit), 10000)))
+    except ValueError as e:
+        return {"error": str(e)}
+
+
+def replace(issue, g, path, query, replacement, regex=False, case=False, word=False, line=None, start=None):
+    """The user's own Replace from the Search view: every match in one file, or the one at line and start. Saved
+    as the editor saves. "changed": the file changed on disk meanwhile."""
+    folder = task_folder(g)
+    if not folder:
+        return {"error": "This task has no folder to show."}
+    try:
+        return FT.replace(folder, path, query, replacement, backups(issue), bool(regex), bool(case), bool(word), line, start)
+    except FT.Changed as e:
+        return {"error": str(e), "changed": True}
+    except ValueError as e:
+        return {"error": str(e)}
+    except OSError as e:
+        return {"error": f"{path} could not be saved: {e.strerror}."}
+
+
 def doc_read(issue, g, path):
     """A text file a note links to (a report), read-only: looked for in the task's own notes folder, then in the folder
     the team works in. The same refusals as the Files tree apply in both."""
@@ -753,7 +1134,11 @@ def tasks(issue, g):
 
 COMMANDS = {"state": state, "team": team, "peek": peek, "diff": diff, "send": send, "answer": answer,
             "card_answer": card_answer, "permission_answer": permission_answer, "answer_question": answer_question, "pad_add": pad_add, "pad_remove": pad_remove, "pad_edit": pad_edit,
-            "settings_get": settings_get, "settings_check": settings_check, "settings_card": settings_card, "settings_do": settings_do, "files_list": files_list, "files_read": files_read, "files_write": files_write, "files_new": files_new, "doc_read": doc_read, "tasks": tasks}
+            "notepads_list": notepads_list, "notepad_read": notepad_read, "notepad_write": notepad_write, "notepad_new": notepad_new, "notepad_remove": notepad_remove,
+            "notepad_check": notepad_check, "skills_list": skills_list, "skill_read": skill_read, "skill_save": skill_save, "skill_new": skill_new,
+            "skill_remove": skill_remove, "skill_usage": skill_usage, "skills_import_list": skills_import_list, "skills_import": skills_import,
+            "settings_get": settings_get, "settings_check": settings_check, "settings_card": settings_card, "settings_do": settings_do, "rules_show": rules_show, "files_list": files_list, "files_read": files_read, "files_write": files_write, "files_new": files_new, "doc_read": doc_read,
+            "search": search, "replace": replace, "scm": scm, "graph": graph, "commit_files": commit_files, "tasks": tasks}
 
 
 def call(issue, g, cmd, args):

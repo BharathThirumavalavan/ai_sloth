@@ -3,20 +3,12 @@
 
 // ---- the input: text, attachments, sending -------------------------------------------------------------------
 function paintComposer() {
-  const target = $('#target'), role = S.role, prompt = watchingSession() && !!S.peek?.prompt;
-  target.hidden = S.view !== 'peek';
-  target.className = prompt ? 'amber' : '';
-  target.textContent = S.view !== 'peek' ? ''
-    : S.smith ? 'Goes to Agent Smith. Esc goes back.'
-    : prompt ? ''
-      : `What you type here goes straight to the ${role}${role === 'coordinator' ? '' : ', not through the coordinator'}. Esc goes back.`;
   msg.placeholder = placeholder();
 }
 
-// The grey words in the empty message box: who the line goes to on this page, else the first thing that waits.
+// The grey words in the empty message box: what it is for on this page, else the first thing that waits.
 function placeholder() {
   const st = S.st;
-  if (S.view === 'peek') return S.smith ? 'Ask Agent Smith something' : `Message the ${S.role} directly`;
   if (S.view === 'diff') return 'Ask the coordinator about this change, e.g. "why line 14?"';
   if (waitingCards().length) return 'Answer the card above with its buttons, or ask anything';
   if (st?.plan && !st.plan.agreed && !st.sloth) return 'Type yes to agree the plan, or say what to change';
@@ -172,7 +164,6 @@ function submitReview() {
 
 async function submit() {
   const typed = msg.value.trim(), text = typed;
-  const role = S.view === 'peek' ? S.role : null, smith = S.view === 'peek' && S.smith;
   if (S.attachments.some((a) => a.busy)) return status('One moment: an attachment is still being prepared.');
   if (!text && !S.attachments.length) return null;
   // the plan row changed a moment ago (a new version, or it now waits): an Enter already on its way is not a yes to it
@@ -185,13 +176,13 @@ async function submit() {
   S.attachments = [];
   paintTray();
   grow();
-  const pending = !role && $('#pending').appendChild(buildItem({ type: 'you', text, files }).el);
-  if (pending) { pending.classList.add('sending'); toBottom(); }
-  if (role) status(`Sending to the ${smith ? `${role} for Agent Smith` : role}…`);  // to the coordinator, the line's ticks say it
+  const pending = $('#pending').appendChild(buildItem({ type: 'you', text, files }).el);
+  pending.classList.add('sending');
+  toBottom();
   // a yes agrees a plan only while that plan is on the screen: from a diff, no plan version goes with the line
-  const r = await api.call('send', { line: text, files, role, smith, plan_version: S.view === 'chat' ? S.st?.plan?.version ?? null : null });
+  const r = await api.call('send', { line: text, files, role: null, smith: false, plan_version: S.view === 'chat' ? S.st?.plan?.version ?? null : null });
   if (r.ok) await refreshState(true);
-  pending && pending.remove();
+  pending.remove();
   if (r.ok) {
     draft.attachments.forEach((a) => a.preview?.startsWith('blob:') && URL.revokeObjectURL(a.preview));
     toBottom();
@@ -203,7 +194,7 @@ async function submit() {
     paintTray();
     grow();
   } else draft.attachments.forEach(discard);  // the user is already writing the next line: the unsent files are not kept
-  if (!r.ok || role || !/^Sent to the coordinator\.?$/.test(r.status || '')) say(r);  // a plain delivery is said by the line's tick
+  if (!r.ok || !/^Sent to the coordinator\.?$/.test(r.status || '')) say(r);  // a plain delivery is said by the line's tick
   else status('');
   if (r.asking) S.statusOf = { role: r.asking, after: S.teamAsked };  // app.js refreshTeam takes it away with the question
 }
