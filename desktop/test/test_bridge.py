@@ -506,6 +506,9 @@ check("the tree's top level lists the folder, and names a key file as locked",
       [(e["name"], e["dir"], e.get("locked", False)) for e in bridge.files_list("sloth-files", F)["entries"]], [("app", True, False), ("deploy.pem", False, True)])
 check("one level down", [(e["path"], e["size"]) for e in bridge.files_list("sloth-files", F, "app")["entries"]], [("app/a.txt", 8)])
 check("a file comes with its text", (lambda r: (r["text"], r["lines"], r["binary"]))(bridge.files_read("sloth-files", F, "app/a.txt")), ("one\ntwo\n", 2, False))
+check("a chat link is a link only for a file that is there: not a folder, a missing file, a key file or a path outside",
+      bridge.files_exist("sloth-files", F, ["app/a.txt", "app", "app/none.txt", "deploy.pem", "../sloth-files/group.json", "", 7])["exist"],
+      {"app/a.txt": True, "app": False, "app/none.txt": False, "deploy.pem": False, "../sloth-files/group.json": False})
 check("a path outside the folder is refused in words", bridge.files_read("sloth-files", F, "../sloth-files/group.json"),
       {"error": "../sloth-files/group.json is outside this folder, so it is not shown."})
 check("a key file is refused in words", bridge.files_list("sloth-files", F, "deploy.pem"),
