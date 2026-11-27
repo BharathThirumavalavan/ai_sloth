@@ -1,19 +1,22 @@
-# The 8 task stages
+# The 9 task stages
 
-Every task in ai_sloth moves through the same 8 stages. This page says what each stage takes in, what it gives out, who
-says it is finished, and what sends it back. It is written for checking before the engine builds the stages, so the
-open questions at the end matter as much as the stages.
+Every task in ai_sloth moves through the same 9 stages. This page says what each stage takes in, what it gives out, who
+says it is finished, and what sends it back. The engine keeps each task's stage in `stage.json` in its group folder
+(skill/scripts/stages.py). Section 4 records the user's answers to the questions this page first asked.
 
 | # | Stage | In one line |
 |---|---|---|
 | 1 | Gaps and dependencies | What is missing, what this task needs from other work, and what is needed to start |
 | 2 | Plan | The change split into small steps, each one testable on its own |
 | 3 | Implementation | One planned step built at a time |
-| 4 | Testing | Each built step checked against its cases |
+| 4 | Testing | Each built step checked: it builds, lint passes, and the changed part works |
 | 5 | Revisions | Plan and test again when something was wrong, until it is right |
-| 6 | Review | Guidelines, lint, code review and SonarQube on the whole change |
+| 6 | Review | Guidelines, lint, code review, SonarQube and the one full end-to-end run, on the whole change |
 | 7 | Publish | Commit, push and pull request |
-| 8 | Deploy and test | The change running where users are, tested there |
+| 8 | Deploy to staging | The change running on staging, tested there |
+| 9 | Deploy live | The change running where users are, tested there |
+
+A task with no code (a research answer, a document) ends after stage 5.
 
 ## 1. The stages
 
@@ -41,35 +44,35 @@ open questions at the end matter as much as the stages.
 |---|---|
 | What goes in | One approved step of the plan, and how it will be built (files, commands, systems it touches, how to undo it) |
 | What comes out | The code for that step, and nothing outside it |
-| Who signs off | The agent says the step is built as planned; the user sees the diff and agrees |
+| Who signs off | Per step: the agent says the step is built as planned; the user sees the diff and agrees |
 | What moves it back | A build that changed more than the step said: the user keeps the extra (it joins the step) or has it undone. A step that cannot be built as planned goes to stage 5 |
 
 ### Stage 4: Testing
 
 | | |
 |---|---|
-| What goes in | The built step and its test cases |
-| What comes out | Each case's result: what went in, what came out, passed or failed |
-| Who signs off | The tester says every case passed; the user agrees the cases cover the step |
-| What moves it back | A failed case goes to stage 5. When every step has passed, the task moves on to stage 6 |
+| What goes in | The built step |
+| What comes out | The step builds, lint passes, and the tests for the changed part pass. Not every test case: the full run waits for stage 6 |
+| Who signs off | The tester says those checks passed; the user approves |
+| What moves it back | A failed check goes to stage 5. When every step has passed, the task moves on to stage 6 |
 
 ### Stage 5: Revisions
 
 | | |
 |---|---|
-| What goes in | What went wrong: a failed case, a step that could not be built, or the user's change of mind |
+| What goes in | What went wrong: a failed check, a step that could not be built, or the user's change of mind |
 | What comes out | A changed plan for the affected steps (back to stage 2's sign-off) or a fix inside the same step (back to stages 3 and 4) |
 | Who signs off | The user approves the changed plan or the fix; the agent agrees it answers what went wrong |
-| What moves it back | It loops: plan, build and test again until the cases pass. A revision that needs new facts goes back to stage 1 |
+| What moves it back | It loops: plan, build and test again until the checks pass. A revision that needs new facts goes back to stage 1 |
 
 ### Stage 6: Review
 
 | | |
 |---|---|
 | What goes in | The whole change, every step together |
-| What comes out | The findings of four checks: the user's guidelines, lint, a code review by an agent that did not write the code, and SonarQube |
-| Who signs off | The agent shows every finding fixed or explained; the user agrees what is left may stay |
-| What moves it back | A finding that needs a code change goes to stage 5. Publish stays blocked until this stage passes |
+| What comes out | The findings of the user's guidelines, lint, a code review by an agent that did not write the code, and SonarQube; and the one full end-to-end run, once everything is built |
+| Who signs off | The agent shows every finding fixed or explained and the full run passed; the user agrees what is left may stay |
+| What moves it back | A finding or a failed case that needs a code change goes to stage 5. Publish stays blocked until this stage passes |
 
 ### Stage 7: Publish
 
@@ -80,14 +83,23 @@ open questions at the end matter as much as the stages.
 | Who signs off | The user approves each action on its own: the commit, then the push, then the pull request |
 | What moves it back | A pull request review comment that needs a change goes to stage 5, then through stage 6 again |
 
-### Stage 8: Deploy and test
+### Stage 8: Deploy to staging
 
 | | |
 |---|---|
 | What goes in | The merged change |
-| What comes out | The change running on staging, then live, with the end-to-end tests run there and their results |
-| Who signs off | The user says it works where users are; the agent confirms the tests passed there |
-| What moves it back | A failure on staging or live goes to stage 5. The task is finished only when this stage is signed off |
+| What comes out | The change running on staging, with the end-to-end tests run there and their results |
+| Who signs off | The user says it works on staging; the agent confirms the tests passed there |
+| What moves it back | A failure on staging goes to stage 5 |
+
+### Stage 9: Deploy live
+
+| | |
+|---|---|
+| What goes in | The change that passed on staging |
+| What comes out | The change running live, checked there |
+| Who signs off | The user says it works where users are; the agent confirms the checks passed there |
+| What moves it back | A failure live goes to stage 5. The task is finished only when this stage is signed off |
 
 ## 2. How a stage moves on, goes back or stops
 
@@ -96,29 +108,39 @@ A stage is finished only when both sides agree:
 | Side | Says |
 |---|---|
 | The agent | "This stage's output is complete and checked" |
-| The user | "I agree", after seeing that output |
+| The user | "I agree", after seeing that output, on a stage card |
 
-One side alone moves nothing. The agent cannot start the next stage on its own say-so, and the user's yes does not skip a
-stage the agent says is not ready: the agent says what is missing instead.
+One side alone moves nothing forward. The agent cannot start the next stage on its own say-so, and the user's yes does
+not move on a stage the agent says is not ready: the agent says what is missing instead.
 
 | What happens | Result |
 |---|---|
 | Both agree | The task moves to the next stage |
-| Either side finds a problem | The task goes back to the stage the table above names |
+| A stage is not needed (a small task) | The user approves "not needed" for it on a stage card, with the reason; it is skipped |
+| Either side finds a problem | The task moves back to any earlier stage, with the reason written down |
+| The user moves it forward past a stage | Allowed only with an approved "not needed" for each stage passed over |
 | The user stops the task | It stays at its stage, with the reason kept; nothing is undone unless the user asks |
+
+Every move, forward or back, records why. A move back also lists its reason as work to pick up, open until the task
+reaches that stage again and it is done.
 
 ### The Revisions loop
 
 ```
 stage 2 Plan ──► stage 3 Implementation ──► stage 4 Testing ──► (every step passed) ──► stage 6 Review
       ▲                                           │
-      │                                     a case failed
+      │                                     a check failed
       │                                           ▼
       └──────── changed plan ◄────────── stage 5 Revisions ──── fix in the same step ──► stage 3
 ```
 
 Stage 5 is the only stage that loops. Every turn of the loop is recorded: what failed, what changed, and the user's yes,
 so the task's history shows each revision.
+
+### Code edits
+
+Code may be edited only in stage 3 (Implementation) and stage 5 (Revisions). In every other stage the write gate
+refuses an edit to the task's code. Inside those stages the approach card still decides which files are open.
 
 ## 3. What the stages replace in today's approvals
 
@@ -134,17 +156,17 @@ Today a task asks for the user's yes through approval cards in the ai_sloth wind
 | Linear comment and Slack message cards | One exact post, run once | Stay as they are, at whichever stage posts |
 | Rule waiver card | One text let through a rule as a false alarm | Stays as it is, at stages 3 and 6 |
 | Permission card | A session's own permission prompt, shown in the window | Stays as it is, at any stage |
+| (new) Stage card | Move the task to a stage, or mark a stage not needed, with the reason | Every stage move |
 
-Approach, deviation and waiver cards always need the user's own click today ("Approve always" never answers them).
-That stays true for their stage sign-offs.
+Approach, deviation, waiver and stage cards always need the user's own click ("Approve always" never answers them).
 
-## 4. Open questions for the user
+## 4. The user's answers (28 Nov)
 
-| # | Question | Why it matters | What the answer changes |
-|---|---|---|---|
-| 1 | Does every task go through all 8 stages, or can a small one skip some (for example a one-line fix skipping stage 1)? | Eight sign-offs for a typo is a lot of clicks | Whether the engine allows a stage to be marked "not needed" |
-| 2 | Is stage 3's sign-off per step or once for the whole plan? | Per step is safer but slower | How many times the user is asked during building |
-| 3 | Does stage 4 need the user's agreement, or is the tester's pass enough? | The user may not want to check every case | Whether stage 4 has one side or two |
-| 4 | Which stages apply to a task with no code (a research answer, a document)? | Stages 6 to 8 assume code | Whether those tasks finish at stage 4 or 5 |
-| 5 | Where is stage 8 run: does every project have a staging place to deploy to? | Some projects have only live | Whether stage 8 can be "live only" |
-| 6 | Can the user send a task back to any earlier stage, or only to the ones the tables name? | Free moves are flexible but harder to follow | How the board shows a task's path |
+| # | Question | The user's answer |
+|---|---|---|
+| 1 | Can a small task skip stages? | Yes, but only with an approved "not needed" for that stage |
+| 2 | Is Implementation signed off per step or once? | Per step |
+| 3 | What does Testing check? | "Testing can check the build and lint issues but not the every test case ... it can test just the element that was changed but get the approval, final e2e testing is once everything is done." |
+| 4 | Which stages apply to a task with no code? | It ends after Revisions |
+| 5 | Is there always a staging place? | "it is usually staging and live but we can have this as two stages": stages 8 and 9 |
+| 6 | Can a task move to any stage? | "It can move forward and backward and note them why is being moved ... and we can work on that" |
