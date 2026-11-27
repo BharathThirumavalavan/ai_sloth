@@ -16,6 +16,21 @@
       time && h('time', { class: 'px-1 text-label-small text-on-surface-variant/60', text: time }));
   }
 
+  // The messages of one chat: 8px between lines from the same side, 16px where the side changes. `add` appends one
+  // (with enter, the line rises in as it arrives).
+  function chatThread(messages = []) {
+    const el = h('div', { class: 'flex flex-col gap-2' });
+    el.add = (bubble, enter = false) => {
+      const last = el.lastElementChild;
+      if (last && last.dataset.from !== bubble.dataset.from) bubble.classList.add('mt-2');
+      el.append(bubble);
+      if (enter) root.M3.enter(bubble);
+      return bubble;
+    };
+    for (const m of messages) el.add(m);
+    return el;
+  }
+
   // A small green tick in a circle: something the user approved; the tooltip says what.
   function approvalTick({ label = 'Approved' } = {}) {
     return tooltip(h('span', { role: 'img', 'aria-label': label, tabindex: '0',
@@ -23,7 +38,7 @@
     icon('check', { size: 12, cls: 'font-bold' })), label);
   }
 
-  // A link to something the chat names: path:line (a file), comment:id, note:id, doc:slug. An M3 assist chip, 24px.
+  // A link to something the chat names: path:line (a file), comment:id, note:id, doc:slug. An M3 assist chip, 20px here (11px code, 12px words).
   const LINK = {
     path: { icon: 'description', mono: true },
     comment: { icon: 'chat_bubble' },
@@ -34,8 +49,8 @@
     const k = LINK[kind];
     const shown = kind === 'path' ? ref.split('/').pop() : ref;
     return root.M3.pressMorph(h('button', { type: 'button', title: kind === 'path' ? ref : `${kind}:${ref}`, 'data-kind': kind, onclick: onClick && (() => onClick({ kind, ref })),
-      class: `state-layer mx-0.5 my-0 inline-flex h-6 max-w-full cursor-pointer select-none items-center gap-1 rounded-small border border-outline-variant bg-transparent px-2 align-middle text-on-surface transition duration-150 ease-effects-fast ${k.mono ? 'font-mono text-label-medium font-normal' : 'font-sans text-label-medium'}` },
-    icon(k.icon, { size: 14, cls: 'text-primary' }), h('span', { class: 'truncate', text: shown })), 6);
+      class: `state-layer mx-0.5 my-0 inline-flex h-5 max-w-full cursor-pointer select-none items-center gap-1 rounded-small border border-outline-variant bg-transparent px-1.5 align-middle text-on-surface transition duration-150 ease-effects-fast ${k.mono ? 'font-mono text-label-small font-normal' : 'font-sans text-label-medium'}` },
+    icon(k.icon, { size: 12, cls: 'text-primary' }), h('span', { class: 'truncate', text: shown })), 6);
   }
 
   // A line of chat text with its references made into link chips. path:line needs a file name with an extension.
@@ -107,5 +122,5 @@
       text: count > 999 ? '999+' : String(count) });
   }
 
-  Object.assign(root.M3, { messageBubble, approvalTick, linkChip, linkify, inlineTable, chatInput, statusBadge, countBadge });
+  Object.assign(root.M3, { messageBubble, chatThread, approvalTick, linkChip, linkify, inlineTable, chatInput, statusBadge, countBadge });
 })(window);
