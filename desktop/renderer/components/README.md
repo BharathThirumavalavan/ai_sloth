@@ -82,7 +82,7 @@ functions.
 | Component | Options | Example |
 |---|---|---|
 | `header` | `title`. `size`: `'small'`, `'medium'`, `'large'` or `'headline'` (the emphasized styles). `actions`: a list of elements. `level` (h1 to h6) | `M3.header({ title: 'Explorer', actions: [refreshButton] })` |
-| `brandTitle` | `title`. `src`: the Arch icon's url from the page | `M3.brandTitle({ title: 'ai_sloth' })` |
+| `brandTitle` | `title`. `src`: the icon's url from the page (by default `components/brand/icon-original.png`, the app's original square icon) | `M3.brandTitle({ title: 'ai_sloth' })` |
 | `card` | `variant`: `'elevated'`, `'filled'` or `'outlined'`. `title`. `body`. `actions`. `children`. `onClick` (makes it interactive, and it rises one level on hover) | `M3.card({ variant: 'elevated', title: 'Release', body: '2 of 6 done' })` |
 | `floatingCard` | `icon`. `title`. `body`. `actions` | `M3.floatingCard({ title: 'Sloth suggests', body, actions: [apply, dismiss] })` |
 | `menu` | `items`: a list of `{ label, icon, shortcut, selected, disabled, onClick }` or `'divider'`. `label`. `onClose`. `el.open(anchor)` springs it open under the anchor | `M3.menu({ items }).open(button)` |

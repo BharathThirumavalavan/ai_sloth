@@ -31,7 +31,7 @@
       cell('focus', (() => { const t = M3.approvalTick({ label: 'Approved' }); t.classList.add('outline-2', 'outline-offset-2', 'outline-secondary'); return t; })())));
   section('link-chip', 'Link chips',
     row(...['path', 'comment', 'note', 'doc'].map((k) => cell(k, M3.linkChip({ kind: k, ref: { path: 'src/jobs/reminder.ts:42', comment: '118', note: '3f2a', doc: 'release-steps' }[k], onClick: open })))),
-    states(() => M3.linkChip({ kind: 'path', ref: 'src/app.ts:7' }), 6));
+    states(() => M3.linkChip({ kind: 'path', ref: 'src/app.ts:7' }), null));
   section('table', 'Inline table',
     h('div', { class: 'max-w-xl' }, M3.inlineTable({ columns: ['Check', 'Result', 'Time'], rows: [
       ['Unit tests', M3.statusBadge({ role: 'success', label: 'Passed', small: true }), '2.4 s'],
@@ -69,11 +69,11 @@
       cell('open', h('div', { class: 'flex h-48 items-end', id: 'fab-menu-open' }, M3.fabMenu({ items: menuItems, open: true })))));
   // selection controls
   section('chip-filter', 'Filter chips',
-    states((d) => M3.filterChip({ label: 'Terminal', disabled: d }), 4),
-    states((d) => M3.filterChip({ label: 'Terminal', selected: true, disabled: d }), 4));
+    states((d) => M3.filterChip({ label: 'Terminal', disabled: d }), null),
+    states((d) => M3.filterChip({ label: 'Terminal', selected: true, disabled: d }), null));
   section('chip-assist', 'Assist chips',
-    states((d) => M3.assistChip({ label: 'Open file', icon: 'description', disabled: d }), 4),
-    states((d) => M3.assistChip({ label: 'Open file', icon: 'description', elevated: true, disabled: d }), 4));
+    states((d) => M3.assistChip({ label: 'Open file', icon: 'description', disabled: d }), null),
+    states((d) => M3.assistChip({ label: 'Open file', icon: 'description', elevated: true, disabled: d }), null));
   section('chip-status', 'Status chips',
     row(...['neutral', 'fail', 'warn', 'success', 'info'].map((r) => cell(r, M3.statusChip({ role: r, label: { neutral: 'Idle', fail: 'Failing', warn: '1 warning', success: 'Tests passed', info: 'Watching' }[r] })))));
   section('switch', 'Switch',
@@ -118,8 +118,7 @@
       M3.header({ title: 'Explorer', actions: ['note_add', 'create_new_folder', 'refresh', 'unfold_less'].map((i) => M3.iconButton({ icon: i, label: i })) }),
       M3.header({ title: 'Sloth suggests', size: 'medium' }), M3.header({ title: 'Release checklist', size: 'large' }), M3.header({ title: 'Settings', size: 'headline' })));
   section('brand', 'Top bar title',
-    row(h('div', { class: 'flex h-10 items-center rounded-large bg-surface px-3 outline outline-outline-variant' }, M3.brandTitle({ src: 'brand/ai-sloth-arch.svg' })),
-      ...[16, 24, 32, 64].map((s) => cell(`${s} px`, h('img', { src: `brand/ai-sloth-arch-${s}.png`, alt: '', width: String(s), height: String(s) })))));
+    row(h('div', { class: 'flex h-10 items-center rounded-large bg-surface px-3 outline outline-outline-variant' }, M3.brandTitle({ src: 'brand/icon-original.png' }))));
   section('card', 'Cards',
     row(...['elevated', 'filled', 'outlined'].map((v) => cell(v, M3.card({ variant: v, title: 'Release steps', body: 'Six steps, two done.', onClick: () => {} }))),
       ...['elevated', 'filled', 'outlined'].map((v) => cell(`${v} hover`, (() => { const c = M3.card({ variant: v, title: 'Release steps', body: 'Six steps, two done.', onClick: () => {} }); c.dataset.state = 'hover'; c.classList.add({ elevated: 'shadow-level-2', filled: 'shadow-level-1', outlined: 'shadow-level-1' }[v]); return c; })())),

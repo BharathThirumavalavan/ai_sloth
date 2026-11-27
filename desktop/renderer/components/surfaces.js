@@ -30,9 +30,9 @@
       h(`h${level}`, { class: `m-0 min-w-0 flex-1 truncate text-on-surface ${HEADER[size]}`, text: title }), ...actions);
   }
 
-  // brandTitle({ title, src }): the top bar's name, ai_sloth's Arch icon at 20px then the name in Quicksand bold.
-  // src is the icon's url from the page (the window: components/brand/ai-sloth-arch.svg).
-  function brandTitle({ title = 'ai_sloth', src = 'components/brand/ai-sloth-arch.svg' } = {}) {
+  // brandTitle({ title, src }): the top bar's name, the app's original square icon at 20px (brand/icon-original.png,
+  // a copy of desktop/icon-original.png) then the name in Quicksand bold. src is the icon's url from the page.
+  function brandTitle({ title = 'ai_sloth', src = 'components/brand/icon-original.png' } = {}) {
     return h('span', { class: 'inline-flex items-center gap-2 font-sans text-title-small-emphasized text-on-surface' },
       h('img', { src, alt: '', width: '20', height: '20', class: 'size-5 shrink-0' }), title);
   }
