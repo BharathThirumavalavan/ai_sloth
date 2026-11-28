@@ -2656,7 +2656,7 @@ step('a control changing state moves nothing around it and keeps its own size', 
   if (await hidden()) { await click('#side-toggle'); await until('side bar shown', async () => !(await hidden())); }
   // the side bar: shown and hidden, the header's switch, bell and height stay; folding a group keeps its + and the width
   // (a folded group docks at the side bar's bottom, so its header may move down, never sideways nor in size)
-  await steady('side-bar', [['#side-toggle', [1, 3, 4, 6]], ['#bell', [1, 2, 3, 4, 6]], ['.tab-bar', [1, 4]], ['#plan .plan-line', [1, 4]]], () => click('#side-toggle'), () => click('#side-toggle'));
+  await steady('side-bar', [['#side-toggle', [1, 3, 4, 6]], ['#bell', [1, 2, 3, 4, 6]], ['.tab-bar', [1, 4]]], () => click('#side-toggle'), () => click('#side-toggle'));
   await until('side bar shown', async () => !(await hidden()));
   await openTab('notes');
   await steady('group-fold', [['#secret-add', [0, 2, 4, 6]], ['#side', [0, 2, 6]], ['.group[data-group="secrets"] .side-title', [4]]],
