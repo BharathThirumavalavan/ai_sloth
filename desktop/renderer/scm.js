@@ -334,7 +334,7 @@ function laneRest({ output }) {
 
 // shortcut: the bridge gives refs as bare names, so a remote is told by its usual names and a tag looks like a local
 // branch; the graph call should return each ref's kind when this matters.
-const REF_LOOK = { local: 'bg-info-container text-on-info-container', remote: 'bg-tertiary-container text-on-tertiary-container' };
+const REF_LOOK = { local: 'bg-info-container text-on-info-container', remote: 'bg-secondary-container text-on-secondary-container' };
 const refLabels = (refs, all = false) => (refs || []).map((ref, i) => {
   const kind = /^(origin|upstream)\//.test(ref) ? 'remote' : 'local';
   return h('span', { class: `scm-ref ${kind} inline-flex h-5 max-w-30 shrink-0 items-center gap-0.5 rounded-full px-1.5 align-middle text-label-small ${REF_LOOK[kind]}`, title: ref },

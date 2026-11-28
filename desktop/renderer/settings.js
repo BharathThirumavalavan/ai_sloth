@@ -363,7 +363,7 @@ const Settings = (() => {
   }
 
   // ---- Appearance: the window's four base colours; a change shows at once and is kept when the picker closes --------
-  const COLOURS = [['primary', 'Primary'], ['secondary', 'Secondary'], ['tertiary', 'Tertiary (accent)'], ['background', 'Background (neutral)']];
+  const COLOURS = [['primary', 'Primary (selection and buttons)'], ['secondary', 'Secondary'], ['tertiary', 'Tertiary (indicators)'], ['background', 'Background']];
   const HEX = /^#[0-9a-f]{6}$/i;
   function applyTheme(theme = {}) {
     for (const [k] of COLOURS) {
