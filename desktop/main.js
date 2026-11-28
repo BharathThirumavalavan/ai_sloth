@@ -55,6 +55,8 @@ const APP_NAME = /^[a-z][a-z0-9_]{0,31}$/.test(process.env.AI_SLOTH_APP_NAME || 
 app.setName(APP_NAME);
 app.setDesktopName?.(`${APP_NAME}.desktop`);  // the desktop reads the window's name and icon from that entry
 if (process.env.AI_SLOTH_USER_DATA) app.setPath('userData', process.env.AI_SLOTH_USER_DATA);
+// A minimised window's timers keep their own pace (every 10 s for questions), not Chromium's once a minute after 5 minutes.
+app.commandLine.appendSwitch('disable-features', 'IntensiveWakeUpThrottling');
 protocol.registerSchemesAsPrivileged([{ scheme: 'sloth', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 
 // The sessions of a task, by name: the ones its preset started (group.json "roles"), else the usual three.
@@ -218,7 +220,7 @@ function openGroup(folder) {
     titleBarStyle: 'hidden',  // the page draws its own minimise, maximise and close (index.html #win-ctl)
     title: `${APP_NAME} · ${issue.replace(/^(sloth|ai-plier)-/, '')}`,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false,
-      backgroundThrottling: false, spellcheck: false, offscreen: !!process.env.AI_SLOTH_HIDDEN },  // a hidden test window still paints, so its pictures are true
+      backgroundThrottling: !process.env.AI_SLOTH_HIDDEN, spellcheck: false, offscreen: !!process.env.AI_SLOTH_HIDDEN },  // a hidden test window still paints, so its pictures are true
   });
   win.removeMenu();
   const wc = win.webContents;

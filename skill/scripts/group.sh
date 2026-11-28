@@ -1405,60 +1405,9 @@ if max(words) > 60:
     sloth || die "comment: review comments are for tasks started with ai_sloth"
     exec "$PY" "$SKILL/scripts/comments.py" "${1:-}" "$G" "${@:2}" ;;
 
-  pad)  # the task's notepad: what the user and the sessions keep to come back to; the window lists it in its side bar
-    # The window goes through here too (desktop/bridge.py): it writes as "you" and reads the entries with `json`.
-    [ "${1:-}" = you ] || [ "${1:-}" = json ] || sloth || die "pad: the notepad is for tasks started with ai_sloth"
-    f="$G/notepad.jsonl"
-    # Every entry, oldest first, as one JSON list. A later row with the same id is a change to that entry: its newest
-    # title and text, its first place, time and writer. A removed id is left out; a line that is no row is skipped.
-    entries() {
-      [ -s "$f" ] || { echo '[]'; return 0; }
-      jq -cR 'fromjson? | select(type == "object" and (.id | type) == "string")' "$f" | jq -cs '(map(select(.removed) | .id)) as $gone
-        | reduce (.[] | select(.removed | not)) as $r ({order: [], by: {}}; .by[$r.id] as $o
-            | (if $o then . else .order += [$r.id] end) | .by[$r.id] = (if $o then $o + $r + {at: $o.at, by: $o.by} else $r end))
-        | . as $s | [$s.order[] | $s.by[.] | select(.id as $i | $gone | index($i) | not)]'
-    }
-    entry() { entries | jq -c --arg i "$1" '.[] | select(.id == $i)'; }
-    if [ $# -eq 0 ]; then
-      [ -s "$f" ] || { echo "the notepad is empty"; exit 0; }
-      entries | jq -r '.[] | "## \(.title)   (\(.id), by \(.by), \(.edited // .at))\n\(.text)\n" + (if .files then "files kept with it: " + ([.files[].path] | join(", ")) + "\n" else "" end)'
-      exit 0
-    fi
-    [ "$1" != json ] || { entries; exit 0; }
-    from="$1"; [ "$from" = you ] || is_worker "$from" || die "pad: who writes must be one of this task's sessions: $(roles | tr '\n' ' ')"
-    exec 9>>"$f"; flock 9  # one writer at a time, the window and the sessions alike: two entries never get the same id
-    src=null; files=null
-    if [ "${2:-}" = pin ]; then  # a note already sent to the user, kept as it was
-      n="${3:-last}"; [[ $n =~ ^([0-9]+|last)$ ]] || die "pad: pin takes a note's number (as group.sh inbox lists them) or last"
-      row="$(jq -cs --arg n "$n" 'map(select(.kind != "card")) | (if $n == "last" then .[-1] else .[($n | tonumber) - 1] end) // empty' "$G/inbox.jsonl" 2>/dev/null || true)"
-      [ -n "$row" ] || die "pad: there is no note $n to pin"
-      title="$(jq -r '.text | split("\n")[0] | gsub("\\*\\*"; "")' <<<"$row")"; text="$(jq -r '.text | split("\n")[1:] | join("\n")' <<<"$row")"
-      src="$(jq -c '{note: .at}' <<<"$row")"
-    elif [ "${2:-}" = edit ]; then  # change an entry: a new row with its id; readers take the newest
-      id="${3:-}"; title="${4:-}"; text="${5:-}"
-      old="$(entry "$id")"
-      [ -n "$old" ] || die "pad: there is no entry \"$id\" on the notepad (group.sh pad $issue lists every entry with its id)"
-      [ "$from" = you ] || [ "$(jq -r .by <<<"$old")" = "$from" ] || die "pad: entry $id was written by $(jq -r .by <<<"$old"); a session changes only its own entries. Write a new one instead."
-      [ -n "${text// }" ] || die 'pad: give the whole new text: group.sh pad <issue> <role> edit <id> "<title, or empty to keep it>" "<text>"'
-      [ -n "${title// }" ] || title="$(jq -r .title <<<"$old")"
-      jq -nc --arg id "$id" --arg at "$(now)" --arg by "$from" --arg t "${title:0:120}" --arg x "$text" '{id: $id, at: $at, edited: $at, edited_by: $by, title: $t, text: $x}' >>"$f"
-      echo "changed $id on the notepad"; exit 0
-    elif [ "${2:-}" = remove ]; then  # a row that says the entry is gone; its id is never given again
-      id="${3:-}"
-      [ "$from" = you ] || die "pad: only the user removes an entry, in the window"
-      [ -n "$(entry "$id")" ] || die "pad: there is no entry \"$id\" on the notepad (group.sh pad $issue lists every entry with its id)"
-      jq -nc --arg id "$id" --arg at "$(now)" '{id: $id, at: $at, removed: true}' >>"$f"
-      echo "removed $id from the notepad"; exit 0
-    else  # the window adds where an entry came from and the files kept with it, each as JSON; files alone need no text
-      [ "${2:-}" != write ] || shift  # "write" names the action, so a title that reads like one (pin, edit, remove) stays a title
-      title="${2:-}"; text="${3:-}"; src="${4:-null}"; files="${5:-null}"
-      [ -n "${title// }" ] && { [ -n "${text// }" ] || [ "$files" != null ]; } || die 'pad: give a title and the text: group.sh pad <issue> <role> "<title>" "<text>"'
-    fi
-    id="n$(( $(wc -l <"$f") + 1 ))"
-    jq -nc --arg id "$id" --arg at "$(now)" --arg by "$from" --arg t "${title:0:120}" --arg x "$text" --argjson s "$src" --argjson fl "$files" \
-      '{id: $id, at: $at, by: $by, title: $t, text: $x} + (if $s == null then {} else {source: $s} end)
-        + (if $fl == null then {} else {files: $fl} end)' >>"$f"
-    echo "saved on the notepad as $id" ;;
+  pad)  # the task's notepad: what the user and the sessions keep to come back to (task_pad.py has its rules; the
+    # window's bridge calls the same file in its own process, writing as "you")
+    exec "$PY" "$SKILL/scripts/task_pad.py" "$G" "$@" ;;
 
   team)  # the sessions of a preset in ONE folder the user set up (ai_sloth): no worktrees made, no copy for the
     # tester, no Linear, no talk terminal (the ai_sloth window is where the user talks). The preset (low, medium,

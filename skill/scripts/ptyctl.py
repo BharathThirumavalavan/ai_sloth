@@ -76,8 +76,9 @@ def start_host():
     sys.exit(f"hc: the pty host did not start (its log: {log})")
 
 
-def ask(req, start=False):
-    """One request, one answer (a dict). None when no host runs and none was to be started."""
+def ask(req, start=False, timeout=None):
+    """One request, one answer (a dict). None when no host runs and none was to be started. timeout: seconds the
+    answer may take (a socket.timeout, which is an OSError, past it)."""
     try:
         s = connect()
     except OSError:
@@ -85,6 +86,7 @@ def ask(req, start=False):
             return None
         s = start_host()
     with s:
+        s.settimeout(timeout)
         s.sendall((json.dumps(req) + "\n").encode())
         buf = b""
         while not buf.endswith(b"\n"):
@@ -99,14 +101,12 @@ def ask(req, start=False):
 
 
 def done(r, quiet=False):
-    """Exit as the answer says: 0 when it worked; its error on stderr otherwise."""
+    """(exit code, output, error) as the answer says: 0 when it worked; its error otherwise."""
     if r is None:
-        sys.exit("hc: no pty host is running (nothing is)")
+        return 1, "", "hc: no pty host is running (nothing is)"
     if not r.get("ok"):
-        sys.exit(f"hc: {r.get('error', 'failed')}")
-    if not quiet:
-        print(json.dumps({k: v for k, v in r.items() if k != "ok"}))
-    sys.exit(0)
+        return 1, "", f"hc: {r.get('error', 'failed')}"
+    return 0, "" if quiet else json.dumps({k: v for k, v in r.items() if k != "ok"}) + "\n", ""
 
 
 def opts(args, takes, flags=()):
@@ -185,6 +185,31 @@ def attach(name, history):
         s.close()
 
 
+def call(argv, timeout=None):
+    """(exit code, output, error) of one command that asks once and answers once (all but run and attach), in the
+    calling process: the window's bridge asks the host so, with no program started per question."""
+    cmd, args = argv[0], argv[1:]
+    if cmd == "ls":
+        o, _ = opts(args, {"label"}, {"all"})
+        r = ask({"cmd": "ls", "label": (o.get("label") or [None])[0], "all": bool(o.get("all"))}, timeout=timeout)
+        return 0, json.dumps({"terminals": (r or {}).get("terminals", [])}) + "\n", ""  # no host: nothing runs
+    if cmd in ("ping", "shutdown"):
+        return done(ask({"cmd": cmd}, timeout=timeout))
+    o, rest = opts(args, {"lines"})
+    if not rest:
+        return 1, "", f"hc: {cmd} needs a terminal name"
+    name = rest[0]
+    if cmd == "read":
+        r = ask({"cmd": "read", "name": name, "lines": int((o.get("lines") or ["0"])[0] or 0)}, timeout=timeout)
+        return (0, r["text"], "") if r and r.get("ok") else done(r)
+    if cmd == "get":
+        return done(ask({"cmd": "get", "name": name}, timeout=timeout))
+    req = {"send": {"text": " ".join(rest[1:])}, "keys": {"keys": rest[1:]}, "kill": {}, "rm": {}}.get(cmd)
+    if req is None:
+        return 1, "", f"hc: unknown command {cmd} (hc help lists them)"
+    return done(ask({"cmd": cmd, "name": name, **req}, timeout=timeout), quiet=True)
+
+
 def main(argv):
     if not argv or argv[0] in ("-h", "--help", "help"):
         print(__doc__)
@@ -200,36 +225,21 @@ def main(argv):
         r = ask({"cmd": "run", "name": name, "argv": rest, "cwd": (o.get("cwd") or [os.getcwd()])[0],
                  "env": dict(os.environ), "labels": labels, "cols": size.columns, "rows": size.lines}, start=True)
         if o.get("bg") or not r or not r.get("ok"):
-            done(r)
+            return said(*done(r))
         return attach(name, 0)
-    if cmd == "ls":
-        o, _ = opts(args, {"label"}, {"all"})
-        r = ask({"cmd": "ls", "label": (o.get("label") or [None])[0], "all": bool(o.get("all"))})
-        print(json.dumps({"terminals": (r or {}).get("terminals", [])}))  # no host: nothing runs
-        return 0
-    if cmd in ("ping", "shutdown"):
-        done(ask({"cmd": cmd}))
-    o, rest = opts(args, {"lines", "history"})
-    if not rest:
-        sys.exit(f"hc: {cmd} needs a terminal name")
-    name = rest[0]
-    if cmd == "get":
-        done(ask({"cmd": "get", "name": name}))
-    if cmd == "read":
-        r = ask({"cmd": "read", "name": name, "lines": int((o.get("lines") or ["0"])[0] or 0)})
-        if not r or not r.get("ok"):
-            done(r)
-        sys.stdout.write(r["text"])
-        return 0
-    if cmd == "send":
-        done(ask({"cmd": "send", "name": name, "text": " ".join(rest[1:])}), quiet=True)
-    if cmd == "keys":
-        done(ask({"cmd": "keys", "name": name, "keys": rest[1:]}), quiet=True)
-    if cmd in ("kill", "rm"):
-        done(ask({"cmd": cmd, "name": name}), quiet=True)
     if cmd == "attach":
-        return attach(name, int((o.get("history") or ["1000"])[0] or 0))
-    sys.exit(f"hc: unknown command {cmd} (hc help lists them)")
+        o, rest = opts(args, {"history"})
+        if not rest:
+            sys.exit("hc: attach needs a terminal name")
+        return attach(rest[0], int((o.get("history") or ["1000"])[0] or 0))
+    return said(*call(argv))
+
+
+def said(code, out, err):
+    sys.stdout.write(out)
+    if err:
+        sys.stderr.write(err + "\n")
+    return code
 
 
 if __name__ == "__main__":

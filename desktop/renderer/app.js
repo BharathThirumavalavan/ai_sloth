@@ -1264,6 +1264,17 @@ function wire() {
 
 }
 
+// A minimised window reads only what can ask for the user (the state and the team, every hiddenMs, so a question
+// still sends its notice); the rest waits until the window shows again.
+function pollEvery(ms, fn, hiddenMs) {
+  let last = 0;
+  setInterval(() => {
+    if (document.hidden && !(hiddenMs && Date.now() - last >= hiddenMs)) return;
+    last = Date.now();
+    fn();
+  }, ms);
+}
+
 async function start() {
   S.info = await api.info();
   buildShell();
@@ -1275,14 +1286,15 @@ async function start() {
     localStorage.removeItem('sloth-open-screen');
   } catch { /* the chat is fine too */ }
   refreshTasks();
-  setInterval(refreshTasks, 5000);
+  pollEvery(5000, refreshTasks);
   api.onChanged(() => refreshState());
   await refreshState();
   refreshTeam();
   paintSecrets();
-  setInterval(refreshState, 2000);
-  setInterval(refreshTeam, 2500);
-  setInterval(refreshPeek, 1000);
+  pollEvery(2000, refreshState, 10000);
+  pollEvery(2500, refreshTeam, 10000);
+  pollEvery(1000, refreshPeek);
+  addEventListener('visibilitychange', () => document.hidden || [refreshTasks, refreshState, refreshTeam, refreshPeek].forEach((f) => f()));
   setInterval(() => S.st && S.rows.forEach((r) => r.head && paintHead(r)), 60000);  // times roll over at midnight
 }
 
