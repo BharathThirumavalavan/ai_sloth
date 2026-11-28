@@ -20,6 +20,7 @@ os.environ.update(HC=str(HERE / "fake_hc.py"), FAKE_HC_DIR=str(D))
 os.environ["CLAUDE_GROUP_CONFIG"] = str(D / "config" / "config.json")
 sys.path.insert(0, str(HERE.parent))
 import bridge  # noqa: E402  after HC is set: group_read.py reads it once, when loaded
+import comments as RC  # noqa: E402
 
 RULE = "─" * 40
 TRUST = f"{RULE}\n Accessing workspace:\n /home/someone/project\n Is this a project you trust?\n\n ❯ No, exit\n   Yes, I trust this folder\n\n Enter to confirm · Esc to cancel\n"
@@ -1159,8 +1160,8 @@ check("bad input is refused in words and writes nothing", [bridge.comment_add("g
 check("a reply is kept on the comment", bridge.comment_do("g", CM, "k1", "reply", "Please check")["comment"]["replies"][0]["body"], "Please check")
 check("an agent's fix (a line written by the engine) can be accepted, and only then", (
       bridge.comment_do("g", CM, "k1", "accept")["ok"],
-      (_comment := dict(bridge._comment_rows(CM)[0], status="resolved_by_ai"), bridge._comment_write(CM, _comment))[1],
-      bridge.comment_do("g", CM, "k1", "accept")["comment"]["status"]), (False, None, "resolved"))
+      RC.write(CM, dict(RC.records(CM)[0], status="resolved_by_ai"))["status"],
+      bridge.comment_do("g", CM, "k1", "accept")["comment"]["status"]), (False, "resolved_by_ai", "resolved"))
 check("a resolved one is not resolved again, and leaves the list of open ones' work", bridge.comment_do("g", CM, "k1", "close")["error"], "That comment is already resolved.")
 check("an info comment takes no review action, and can be deleted; history keeps the line", (
       bridge.comment_do("g", CM, "k2", "resolve")["ok"], bridge.comment_do("g", CM, "k2", "delete")["ok"],
@@ -1172,6 +1173,21 @@ check("assigning names the session and tells it the usual way", (lambda r: (r["c
       bridge.comment_do("g", CM, c["id"], "assign", assignee="builder")), ("builder", True, False))
 (CM / "comments.jsonl").open("a").write("not json\n")
 check("a damaged line is skipped, the rest still read", [x["id"] for x in bridge.comments_list("g", CM)["comments"]], ["k1", "k3", "k4"])
+(D / "calls.jsonl").unlink(missing_ok=True)
+check("an assign to another task's session is refused, and no session is told", (
+      bridge.call("g", CM, "comment_do", {"id": c["id"], "action": "assign", "assignee": "x-builder"})["ok"], calls(),
+      next(x for x in RC.records(CM) if x["id"] == c["id"])["assignee"]), (False, [], "builder"))
+with ThreadPoolExecutor(2) as pool, RC.locked(CM):
+    engine_k1, engine_next = next(x for x in RC.records(CM) if x["id"] == "k1"), f"k{len(RC.records(CM)) + 1}"
+    added = pool.submit(bridge.comment_add, "g", CM, "src/d.ts", 1, "From the window.")
+    replied = pool.submit(bridge.comment_do, "g", CM, "k1", "reply", "From the window.")
+    time.sleep(0.3)
+    RC.write(CM, {**engine_k1, "replies": engine_k1["replies"] + [{"by": "agent:builder", "at": "2026-01-01T00:00:00Z", "body": "From the engine."}]})
+    RC.write(CM, {**engine_k1, "id": engine_next, "body": "From the engine.", "replies": []})
+check("comments the window writes while the engine holds the comments wait for it: every comment and reply is kept", (
+      added.result()["comment"]["id"], replied.result()["ok"], [x["body"] for x in RC.records(CM) if x["id"] in (engine_next, added.result()["comment"]["id"])],
+      [r["body"] for r in next(x for x in RC.records(CM) if x["id"] == "k1")["replies"]][-2:]),
+      ("k6", True, ["From the engine.", "From the window."], ["From the engine.", "From the window."]))
 
 # ---- task notes (notes.jsonl) and docs (docs/index.json and docs/<slug>.md), as the engine's tools write them
 ND = D / "sloth-nd"

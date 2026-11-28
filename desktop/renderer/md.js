@@ -1,9 +1,10 @@
 // Notes, plans and session screens as plain trees: ['tag', {attributes}, ...children], a string being text. The
 // window turns a tree into elements with textContent only, so nothing a session writes can ever run as markup.
 (function (root) {
-  // bold, code, [text](address), a bare web address, then the task's own links: path/to/file.ts:234 and :234-236 (6 to 8), and
-  // comment:k12, note:n4 or msg:u12 (9, 10) and doc:the-slug (11). The window makes a path a link only when the file exists.
-  const INLINE = /\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<>)\]]+)|(?<![\w/.:-])((?:[\w.-]+\/)*[\w.-]*[\w-]\.[A-Za-z][A-Za-z0-9]{0,7}):(\d+)(?:-(\d+))?(?![\w:])|(?<![\w/-])(comment|note|msg):([a-z]\d+)(?![\w-])|(?<![\w/-])doc:([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)(?![\w-])/g;
+  // The task's own links: path/to/file.ts:234 and :234-236 (1 to 3), comment:k12, note:n4 or msg:u12 (4, 5), doc:the-slug (6).
+  const LINK = /(?<![\w/.:-])((?:[\w.-]+\/)*[\w.-]*[\w-]\.[A-Za-z][A-Za-z0-9]{0,7}):(\d+)(?:-(\d+))?(?![\w:])|(?<![\w/-])(comment|note|msg):([a-z]\d+)(?![\w-])|(?<![\w/-])doc:([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)(?![\w-])/g;
+  // bold, code, [text](address), a bare web address, then LINK's groups from 6
+  const INLINE = new RegExp(/\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<>)\]]+)|/.source + LINK.source, 'g');
 
   function inline(text) {
     const out = [];
@@ -144,7 +145,7 @@
     return i;
   }
 
-  const api = { markdown, inline, ansi, markColour, hm, firstChange };
+  const api = { markdown, inline, ansi, markColour, hm, firstChange, LINK };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MD = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -9,11 +9,11 @@ import os
 import re
 import socket
 import subprocess
-import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
+from disk import now, save
 from plan import plan_parts, read_plan  # noqa: F401  plan.md has one reader; both names are part of reading a group
 import settings as SET  # what the user may set: presets, the steps and their signs, the side bar
 
@@ -36,10 +36,6 @@ NOISE = re.compile(r"^\s*([─━│┌┐└┘├┤╭╮╰╯]|❯|⏵|\? f
 STATUS_WORDS = {"pass": "✅", "passed": "✅", "fail": "❌", "failed": "❌", "waiting": "⏳", "done": "✔️",
                 "blocked": "⛔", "skipped": "➖", "running": "🔄"}
 STATUS_RE = re.compile(r"(^|\|\s*|^\s*[-*]\s+|:\s+)(" + "|".join(STATUS_WORDS) + r")\b", re.I | re.M)
-
-
-def now():
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 _bad = set()  # (file, line number) already written to talk-errors.log
@@ -80,11 +76,7 @@ def load(path, default):
 
 
 def save_json(path, data):
-    """Whole or not at all, so a reader never sees half a file."""
-    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
-    with os.fdopen(fd, "w") as fh:
-        fh.write(json.dumps(data, indent=1) + "\n")
-    os.replace(tmp, path)
+    save(path, json.dumps(data, indent=1) + "\n")
 
 
 def is_approval(line):

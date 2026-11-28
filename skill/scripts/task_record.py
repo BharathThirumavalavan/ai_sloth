@@ -23,6 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import settings as S  # noqa: E402  config.json, its defaults, and how a task's overrides are laid over them
+import disk  # noqa: E402
 
 ARTIFACT_KEYS = ("board", "plan", "done", "scratch")  # the links a coordinator saves in group.json
 FIELDS = "number,url,state,createdAt,headRefName,title,body"
@@ -120,9 +121,7 @@ def run(group, builder):
     for file, data in ((path, record), (group / "prs.json", [{k: p.get(k) for k in ("repo", "number", "url", "state")} for p in record["pull_requests"]])):
         text = json.dumps(data, indent=2) + "\n"
         if not file.exists() or file.read_text() != text:  # an unchanged file is left alone: the window watches the folder
-            tmp = file.with_suffix(".tmp")
-            tmp.write_text(text)
-            tmp.replace(file)
+            disk.save(file, text)
         else:
             os.utime(file)  # the status line reads prs.json's age to know when to run this again
 

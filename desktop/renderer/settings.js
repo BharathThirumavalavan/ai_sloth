@@ -1,21 +1,10 @@
-// The settings pages: one short page per topic, as a view of the window like the notepad or a file.
-//   Team       the open task's sessions, each on or off; the sessions of a preset: name, role, model, effort, their instructions and skills
-//   Human intervention  what you are asked to approve: one of three positions, or each kind of approval card by itself
-//   Steps      the steps the window lists, each with the sign that the task reached it
-//   Connections  the task platform, the messages and the other tools a preset's sessions may use
-//   Tasks      what holds for every task: the preset new tasks start with, the side bar, pull requests, page links
-//   Appearance  the window's four base colours, a preview of them, and a way back to the default
-// Every rule is checked where the settings are read (settings.py, through the bridge): a change that is wrong in one
-// part saves nothing, and the page says which part. This file only draws, and keeps what is being typed until Save.
-// It uses app.js's own helpers (h, $, api, status); it is loaded before app.js and runs only when a page is opened.
-// M3's own checkbox and switch take their words from the label around them, so a click on the words works too
+// a click on the words ticks the box too
 const labelled = (control, words, hooks) => h('label', { class: 'flex min-h-10 cursor-pointer items-center gap-3' }, withId(control, null, hooks), words);
 const Settings = (() => {
   const SS = { data: null, page: 'team', preset: null, open: null, big: false, scope: 'all', draft: null, every: null, task: null, said: null, sub: null };
   const PAGES = [['team', 'Team', 'groups'], ['part', 'Human intervention', 'back_hand'], ['steps', 'Steps', 'checklist'], ['connections', 'Connections', 'link']];
   const presetWords = (p) => p.words || p.name;  // a built-in preset is called by its size; the file and the command keep its name
-  // Human intervention, as one choice that sets every kind of approval at once. A kind this list does not know asks every time,
-  // on purpose: only work and commits, which stay on this machine, may be approved once for a run under Overview.
+  // a kind not listed here asks every time: only work that stays on this machine may be approved once for a whole run
   const ON_THIS_MACHINE = new Set(['implement', 'commit']);
   const LEVELS = [
     { id: 'hands', words: 'Hands on', about: 'Asks you for everything, every time.', want: () => 'ask-each-time' },
@@ -28,9 +17,7 @@ const Settings = (() => {
   const KIND_LABELS = { implement: 'Starting work on a plan', commit: 'A commit', push: 'A push', 'pull-request': 'Opening a pull request', 'pull-request-edit': 'Changing a pull request\'s title and description', 'linear-comment': 'A comment on the task platform', 'slack-message': 'A message' };
   const SERVICE_WORDS = { linear: 'Linear', slack: 'Slack' };
   const SERVICE_ICONS = { linear: 'adjust', slack: 'tag' };
-  // The two kinds that reach an outside service belong to the Connections of the preset in use (the open task's, else
-  // the one new tasks start with): a row shows only when that service is connected, named after it. Only what is
-  // shown changes; the kinds underneath, their values and the slider's reach stay as they are.
+  // a kind that reaches an outside service shows only while that service is connected; its value is kept either way
   const SERVICE_OF = { 'linear-comment': 'task_platform', 'slack-message': 'messages' };
   function inUse() {
     const name = SS.data.task?.preset || SS.data.default;
@@ -43,7 +30,7 @@ const Settings = (() => {
   const copy = (x) => JSON.parse(JSON.stringify(x));
   // Save is on only while what the pages edit differs from what was last read or saved
   const edited = () => JSON.stringify({ draft: SS.draft, every: SS.every, task: SS.task });
-  const dirty = () => !!SS.data && edited() !== SS.saved;  // the Settings tab's dot, as an unsaved file's (docs.js isDirty)
+  const dirty = () => !!SS.data && edited() !== SS.saved;  // the Settings tab's dot, as an unsaved file's
   function markSave() {
     const same = !dirty();
     document.querySelectorAll('#view-settings [data-save]').forEach((b) => { b.disabled = same; b.title = same ? 'Nothing changed yet' : ''; });
@@ -58,7 +45,7 @@ const Settings = (() => {
     SS.preset = p.name;
     SS.draft = { agents: copy(p.agents), steps: copy(p.steps), connections: copy(p.connections || { task_platform: null, messages: null, tools: [] }) };
     for (const a of SS.draft.agents) a.card0 = a.role_text;
-    const enforced = d.problem ? Object.fromEntries(d.kinds.map((k) => [k, 'ask-each-time'])) : d.permissions;  // settings.py for_task: unreadable settings ask every time
+    const enforced = d.problem ? Object.fromEntries(d.kinds.map((k) => [k, 'ask-each-time'])) : d.permissions;  // unreadable settings ask every time
     SS.every = { default: d.default, side_bar: copy(d.side_bar), permissions: copy(enforced), pull_requests: copy(d.pull_requests), artifacts: copy(d.artifacts) };
     SS.task = d.task ? { steps: copy(d.task.steps), side_bar: copy(d.task.side_bar), permissions: copy(d.task.permissions) } : null;
     SS.saved = edited();
@@ -152,9 +139,7 @@ const Settings = (() => {
     } }, box);
   }
 
-  // A member as saved: its card goes back only when it was edited here, since a card turns a preset into a folder of its own.
-  // A member whose role no other member has yet: its card as a session would get it (the preset folder's own, else the
-  // built-in), so its instructions show before any save.
+  // a card is saved only when edited here: a saved card turns the preset into a folder of its own
   async function cardOf(a, p) {
     if (a.role_text != null || !a.role) return;
     const role = a.role, r = await api.call('settings_card', { role, folder: p.folder });
@@ -176,8 +161,7 @@ const Settings = (() => {
         { class: 'st-in st-add', 'aria-label': `Add a ${what}`, 'data-add-chip': kind })));
   }
 
-  // A preset as text: what Copy as JSON gives and Import takes. Only what a preset holds; the size word and where it
-  // comes from are the window's, not the file's.
+  // only what a preset holds: its size word and where it comes from are the window's, not the file's
   const presetJson = (p) => JSON.stringify({ name: p.name, about: p.about, agents: p.agents.map((a) => Object.fromEntries(Object.entries(a).filter(([k, v]) => ['name', 'role', 'model', 'effort', 'instructions', 'skills'].includes(k) && (!['instructions', 'skills'].includes(k) || v.length)))), steps: p.steps, side_bar: p.side_bar }, null, 2);
   function importPreset() {
     let preset;
@@ -435,8 +419,6 @@ const Settings = (() => {
     markSave();
   }
 
-  // The new-task line's preset: a dropdown of preset names, on the preset new tasks start with. Filled anew at every
-  // opening.
   async function presetChoices(sel) {
     const d = await api.call('settings_get');
     if (d.error || !d.presets) return;

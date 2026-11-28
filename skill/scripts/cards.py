@@ -45,6 +45,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import settings as SET  # noqa: E402  the task's permissions: which kinds of card may be made at all
 from plan import plan_parts, read_plan  # noqa: E402  the plan's rows, which an approach card names
+from disk import now  # noqa: E402
 
 ACCOUNT = {"linear-comment": "your own Linear account", "slack-message": "your own Slack account"}
 # kind → (required fields of `exact`, optional fields)
@@ -75,10 +76,6 @@ CAPS = {"title": 12, "why": 25}  # words
 LISTS = {"what_will_happen": (1, 4), "what_else_changes": (0, 3), "after_approve_you_will_be_asked": (0, 3)}
 NEEDS_CONFIRM = ("push", "pull-request", "pull-request-edit", "linear-comment", "slack-message")  # these leave the machine: the window asks once more
 PROTECTED = ("card-answers.jsonl", "card-used.jsonl", "plan-approvals.jsonl", "permission-answers.jsonl", "stage.json", "comments.jsonl", ".comments.lock")
-
-
-def now():
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def card_hash(exact):

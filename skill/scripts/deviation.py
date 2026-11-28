@@ -22,7 +22,6 @@ Files in <group>/approach/ (written by the engine only):
   checks/<n>.json  every check, clean or not
   repos.json       repositories found in transcripts; seen.json how far each transcript was read
   decisions.jsonl  keep and undo, one row each"""
-import fcntl
 import json
 import os
 import re
@@ -35,6 +34,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cards  # noqa: E402
+import disk  # noqa: E402
 import rules  # noqa: E402
 
 MODELS = ("sonnet", "opus")
@@ -66,9 +66,7 @@ def load(path, default):
 
 def save(path, data):
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    tmp = Path(f"{path}.tmp")
-    tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n")
-    tmp.replace(path)
+    disk.save(path, json.dumps(data, indent=1, ensure_ascii=False) + "\n")
 
 
 def run_git(repo, *args, env=None):
@@ -330,8 +328,7 @@ def run_check(g, staged, transcript):
         return {"check": None, "clean": True, "paused": bool(paused), "card": (paused or {}).get("card"), "items": [], "record": None,
                 "skipped": "no approved approach card for the current plan version"}
     (g / "approach").mkdir(parents=True, exist_ok=True)
-    with open(g / "approach" / ".lock", "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with disk.locked(g / "approach" / ".lock"):
         try:
             rec = check(g, staged, transcript)
         except Exception as e:  # noqa: BLE001
@@ -426,8 +423,7 @@ def main(argv):
         print(json.dumps(out, ensure_ascii=False))
         return 0 if "--hook" in argv else 3 if out["paused"] else 0
     (g / "approach").mkdir(parents=True, exist_ok=True)
-    with open(g / "approach" / ".lock", "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with disk.locked(g / "approach" / ".lock"):
         out = {"baseline": lambda: baseline(g, argv[2]), "keep": lambda: keep(g, argv[2]), "undo": lambda: undo(g, argv[2]), "report": lambda: report(g),
                "allowed": lambda: [{"repo": r, "path": p, "change": c} for (r, p), c in sorted(cards.allowed(g).items())]}[cmd]()
     print(json.dumps(out, ensure_ascii=False))
