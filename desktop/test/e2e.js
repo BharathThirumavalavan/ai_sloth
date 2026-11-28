@@ -916,10 +916,14 @@ step('a secret is saved in the desktop keyring, listed by name only, usable by a
   assert.deepEqual(await js(`const b = document.querySelector('.group[data-group="secrets"] button.add'); return [b.getAttribute('aria-label'), b.querySelector('.icon')?.textContent]`), ['Add a secret', 'add'], 'the + is a Material icon named in its label');
   await click('#secret-add');
   await until('the dialog', `!document.querySelector('#secret').hidden`);
-  // Tab goes round inside the box (the ×, name, value, the tick box, Cancel, Save) and never to the window behind it
+  // Tab goes round inside the box (name, value, its eye, the tick box, Cancel, Save) and never to the window behind it
   for (let i = 0; i < 7; i++) key('Tab');
   await until('seven Tabs end on the second field', `document.activeElement.id === 'secret-value'`);
   assert.equal(await js(`return document.querySelector('#secret-value').type`), 'password');
+  await click('#secret-show');
+  assert.deepEqual(await js(`return [document.querySelector('#secret-value').type, document.querySelector('#secret-show .icon').textContent]`), ['text', 'visibility'], 'the eye shows the value');
+  await click('#secret-show');
+  assert.equal(await js(`return document.querySelector('#secret-value').type`), 'password', 'and hides it again');
   await js(`document.querySelector('#secret-name').value = 'my token'; document.querySelector('#secret-value').value = ${JSON.stringify(secret)}`);
   await click('#secret-save');
   await until('a bad name is refused', `document.querySelector('#secret-error').textContent.startsWith('Use letters, digits and _ only')`);
@@ -2102,8 +2106,8 @@ print(out)
   await click('#team-add');
   await click('#team-menu [data-add="member"]');
   await until('the dialog, on its defaults', `!document.querySelector('#member').hidden && document.querySelector('#team-menu').hidden`);
-  assert.deepEqual(await js(`return [document.querySelector('#member-base').value, [...document.querySelectorAll('#member-base option')].map((o) => o.textContent), [...document.querySelectorAll('#member-model option')].map((o) => o.textContent), document.querySelector('#member-role').maxLength, [...document.querySelectorAll('#member-box .buttons button')].map((b) => [b.textContent, !!b.querySelector('svg')])]`),
-    ['readonly', ['Read and report', 'Test', 'Change code (after your approval)'], ['Opus', 'Sonnet', 'Haiku'], 4000, [['Cancel', false], ['Add', false]]]);
+  assert.deepEqual(await js(`return [document.querySelector('#member-base').value, [...document.querySelectorAll('#member-base option')].map((o) => o.textContent), [...document.querySelectorAll('#member-model option')].map((o) => o.textContent), document.querySelector('#member-role').maxLength, [...document.querySelectorAll('#member-box .buttons button')].map((b) => [b.textContent, !!b.querySelector('.icon')]), getComputedStyle(document.querySelector('#member-base')).backgroundImage.includes('chevron.svg')]`),
+    ['readonly', ['Read and report', 'Test', 'Change code (after your approval)'], ['Opus', 'Sonnet', 'Haiku'], 4000, [['Cancel', false], ['Add member', false]], true]);
   await shot('t030-member-dialog');
   const err = `document.querySelector('#member-error').textContent`;
   const fill = (name, words) => js(`document.querySelector('#member-name').value = ${JSON.stringify(name)}; document.querySelector('#member-role').value = ${JSON.stringify(words)}`);
@@ -2708,14 +2712,14 @@ step('the chat\'s top holds no empty rows: with nothing to warn about the alert 
 });
 
 // ---- T024 (tester-ui-checks): DESIGN.md's button rules, and the side bar showing names and state only ----
-step('a dialog\'s footer is words only, Cancel then the main action at one height, its × alone at the top right; side bar buttons are borderless, one size, in one right column; rows show no owner or date', async () => {
+step('a dialog\'s footer is words only, Cancel then the main action at one height, and no × (Cancel and Esc close it); side bar buttons are borderless, one size, in one right column; rows show no owner or date', async () => {
   await click('#secret-add');
   await until('the dialog', `!document.querySelector('#secret').hidden`);
-  const foot = await js(`return [...document.querySelectorAll('#secret-box .buttons button')].map((b) => { const r = b.getBoundingClientRect(); return [b.textContent.trim(), !!b.querySelector('svg'), Math.round(r.height), Math.round(r.left)]; })`);
+  const foot = await js(`return [...document.querySelectorAll('#secret-box .buttons button')].map((b) => { const r = b.getBoundingClientRect(); return [b.textContent.trim(), !!b.querySelector('.icon'), Math.round(r.height), Math.round(r.left)]; })`);
   assert.deepEqual(foot.map(([t, svg]) => [t, svg]), [['Cancel', false], ['Save', false]], 'two word buttons, Cancel first');
   assert.equal(foot[0][2], foot[1][2], 'Cancel and Save are one height');
   assert.ok(foot[0][3] < foot[1][3], 'Save, the main action, is on the right');
-  assert.deepEqual(await js(`return [...document.querySelectorAll('#secret-box button')].filter((b) => b.querySelector('svg')).map((b) => b.id)`), ['secret-cancel'], 'the only icon is the × at the top right');
+  assert.deepEqual(await js(`return [...document.querySelectorAll('#secret-box button')].filter((b) => b.querySelector('.icon')).map((b) => b.id)`), ['secret-show', 'secret-shared'], 'the only icons are the value\'s eye and the tick box: no ×');
   await click('#secret-no');
   await until('Cancel closes it', `document.querySelector('#secret').hidden`);
   // a value shorter than 8 characters shows none of itself

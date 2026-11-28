@@ -200,40 +200,8 @@
       <div class="buttons"><span id="tasks-pages"></span></div>
     </div>
   </div>
-  <div id="secret" hidden>
-    <form id="secret-box" role="dialog" aria-modal="true" aria-label="Save a secret" autocomplete="off">
-      <h2>Save a secret for this task</h2>
-      <button type="button" id="secret-cancel" class="icon-btn dlg-x" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
-      <p>A token, password or API key. Saved encrypted on this machine. Never shown again.</p>
-      <label for="secret-name">Name</label>
-      <input id="secret-name" spellcheck="false" placeholder="ACCESS_TOKEN">
-      <label for="secret-value">Value</label>
-      <input id="secret-value" type="password" spellcheck="false" placeholder="paste it here (hidden)">
-      <label class="check"><input type="checkbox" id="secret-shared"> For every task, not only this one</label>
-      <div id="secret-error" role="alert"></div>
-      <div class="buttons"><button type="button" id="secret-no" class="st-btn">Cancel</button><button type="submit" id="secret-save">Save</button></div>
-    </form>
-  </div>
-  <div id="member" hidden>
-    <form id="member-box" role="dialog" aria-modal="true" aria-label="New team member" autocomplete="off" novalidate>
-      <h2>New team member</h2>
-      <button type="button" id="member-x" class="icon-btn dlg-x" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
-      <p>Works on this task only and reports to the coordinator.</p>
-      <label for="member-name">Name</label>
-      <input id="member-name" spellcheck="false" maxlength="11" placeholder="docs">
-      <div class="member-pair">
-        <span><label for="member-base">Allowed to</label>
-        <select id="member-base"><option value="readonly">Read and report</option><option value="tester">Test</option><option value="builder">Change code (after your approval)</option></select></span>
-        <span><label for="member-model">Model</label>
-        <select id="member-model"><option value="opus">Opus</option><option value="sonnet" selected>Sonnet</option><option value="haiku">Haiku</option></select></span>
-      </div>
-      <p id="member-base-says" class="member-says"></p>
-      <label for="member-role">Its job, in your words</label>
-      <textarea id="member-role" rows="5" maxlength="4000" placeholder="What this member is for"></textarea>
-      <div id="member-error" role="alert"></div>
-      <div class="buttons"><button type="button" id="member-no" class="st-btn">Cancel</button><button type="submit" id="member-save">Add</button></div>
-    </form>
-  </div>
+  <div id="secret" hidden></div>
+  <div id="member" hidden></div>
   <div id="secret-view" hidden>
     <div id="secret-view-box" role="dialog" aria-modal="true" aria-labelledby="sv-name">
       <h2 id="sv-name"></h2>

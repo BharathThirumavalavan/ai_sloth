@@ -773,21 +773,47 @@ async function deleteSecret(s) {
   return paintSecrets();
 }
 
+// The secret and member dialogs are built fresh each time they open, so nothing typed before is still in them.
+const dialogField = (id, options) => {
+  const f = M3.textField({ variant: 'filled', ...options });
+  f.input.id = id;
+  return f;
+};
+const dialogHead = (glyph, title, line) => [M3.icon(glyph, { size: 24, cls: 'text-primary' }),
+  h('div', { class: 'flex flex-col gap-2' }, h('h2', { class: 'm-0 text-headline-small-emphasized text-on-surface', text: title }), h('p', { class: 'm-0 text-body-medium text-on-surface-variant', text: line }))];
+const dialogError = (id) => h('div', { id, role: 'alert', class: 'text-body-small text-error empty:hidden' });
+const dialogButtons = (prefix, cancel, label) => h('div', { class: 'buttons mt-2 flex justify-end gap-2' },
+  withId(M3.button({ label: 'Cancel', variant: 'text', size: 32, onClick: cancel }), `${prefix}-no`), withId(M3.button({ label, type: 'submit', size: 32 }), `${prefix}-save`));
+
+function secretForm() {
+  const error = dialogError('secret-error'), quiet = () => { error.textContent = ''; };  // an old refusal must not sit under a corrected name
+  const name = dialogField('secret-name', { label: 'Name', placeholder: 'ACCESS_TOKEN', mono: true, onInput: quiet });
+  const value = dialogField('secret-value', { label: 'Value', placeholder: 'paste it here', mono: true, onInput: quiet });
+  value.input.type = 'password';
+  const eye = withId(M3.iconButton({ icon: 'visibility_off', label: 'Show or hide the value', toggle: true, onClick: () => {
+    const shown = eye.getAttribute('aria-pressed') === 'true';
+    value.input.type = shown ? 'text' : 'password';
+    eye.querySelector('.icon').textContent = shown ? 'visibility' : 'visibility_off';
+  } }), 'secret-show');
+  value.append(eye);
+  return h('form', { id: 'secret-box', class: M3.DIALOG_PANEL, role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Save a secret', autocomplete: 'off', onsubmit: saveSecret },
+    dialogHead('lock', 'Save a secret for this task', 'A token, password or API key. Saved encrypted on this machine. Never shown again.'),
+    name, h('div', { class: 'flex flex-col gap-1' }, value, h('span', { class: 'px-4 text-label-small text-on-surface-variant', text: 'pasted value stays hidden' })),
+    h('label', { class: 'flex cursor-pointer items-center gap-2 text-body-medium text-on-surface' }, withId(M3.checkbox({ label: 'For every task, not only this one' }), 'secret-shared'), 'For every task, not only this one'),
+    error, dialogButtons('secret', () => toggleSecret(false), 'Save'));
+}
+
 function toggleSecret(show) {
   $('#secret').hidden = !show;
-  if (!show) return msg.focus();
-  for (const id of ['#secret-name', '#secret-value']) $(id).value = '';
-  $('#secret-shared').checked = false;
-  $('#secret-error').textContent = '';
-  return $('#secret-name').focus();
+  $('#secret').replaceChildren(...(show ? [secretForm()] : []));
+  return (show ? $('#secret-name') : msg).focus();
 }
 
 async function saveSecret(e) {
   e.preventDefault();
-  const name = $('#secret-name').value.trim(), field = $('#secret-value');
-  const shared = $('#secret-shared').checked, r = await api.saveSecret(name, field.value, shared);
+  const name = $('#secret-name').value.trim(), shared = $('#secret-shared').getAttribute('aria-checked') === 'true';
+  const r = await api.saveSecret(name, $('#secret-value').value, shared);
   if (r.error) { $('#secret-error').textContent = r.error; return; }
-  field.value = '';
   toggleSecret(false);
   status(`✓ Saved ${name}.`, 'ok');
   paintSecrets();
@@ -801,30 +827,36 @@ const BASE_SAYS = {
   tester: 'Runs the app and the tests, and reports what passes and fails. Changes no code. Example: "run the checkout tests on staging every time the builder finishes".',
   builder: 'Changes code, only after you approve, like the builder. Example: "build the frontend half while the builder does the backend".',
 };
-const sayBase = () => { $('#member-base-says').textContent = BASE_SAYS[$('#member-base').value]; };
-// a name is small letters and digits: capitals become small letters as they are typed, anything else is left out
-document.addEventListener('input', (e) => {
-  if (e.target.id !== 'member-name') return;
-  const v = e.target.value, clean = v.toLowerCase().replace(/[^a-z0-9]/g, '');
-  if (v !== clean) e.target.value = clean;
-});
-document.addEventListener('change', (e) => { if (e.target.id === 'member-base') sayBase(); });
 function toggleTeamMenu(show = $('#team-menu').hidden) {
   $('#team-menu').hidden = !show;
   $('#team-add').setAttribute('aria-expanded', String(show));
   if (show) $('#team-menu button').focus();
 }
 
+function memberForm() {
+  const error = dialogError('member-error'), count = h('span', { class: 'shrink-0 text-label-small text-on-surface-variant', text: '0/11' });
+  // a name is small letters and digits: capitals become small letters as they are typed, anything else is left out
+  const name = dialogField('member-name', { label: 'Name', placeholder: 'docs', maxlength: '11', onInput: (v) => {
+    const clean = v.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (v !== clean) name.input.value = clean;
+    count.textContent = `${clean.length}/11`;
+    error.textContent = '';
+  } });
+  name.append(count);
+  const says = h('p', { id: 'member-base-says', class: 'm-0 -mt-2 px-4 text-label-small text-on-surface-variant', text: BASE_SAYS.readonly });
+  const base = dialogField('member-base', { label: 'Allowed to', options: Object.entries(BASES), value: 'readonly', onInput: (v) => { says.textContent = BASE_SAYS[v]; } });
+  const model = dialogField('member-model', { label: 'Model', options: [['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']], value: 'sonnet' });
+  const role = dialogField('member-role', { label: 'Its job, in your words', rows: 5, maxlength: '4000', placeholder: 'What this member is for', onInput: () => { error.textContent = ''; } });
+  return h('form', { id: 'member-box', class: M3.DIALOG_PANEL, role: 'dialog', 'aria-modal': 'true', 'aria-label': 'New team member', autocomplete: 'off', novalidate: true, onsubmit: addMember },
+    dialogHead('person_add', 'New team member', 'Works on this task only and reports to the coordinator.'),
+    name, h('div', { class: 'flex gap-2' }, withId(base, null, { class: 'flex-1' }), model), says, role,
+    error, dialogButtons('member', () => toggleMember(false), 'Add member'));
+}
+
 function toggleMember(show) {
   $('#member').hidden = !show;
-  if (!show) return msg.focus();
-  for (const id of ['#member-name', '#member-role']) $(id).value = '';
-  $('#member-base').value = 'readonly';
-  sayBase();
-  $('#member-model').value = 'sonnet';
-  $('#member-error').textContent = '';
-  $('#member-save').disabled = false;
-  return $('#member-name').focus();
+  $('#member').replaceChildren(...(show ? [memberForm()] : []));
+  return (show ? $('#member-name') : msg).focus();
 }
 
 async function addMember(e) {
@@ -1117,7 +1149,6 @@ function wire() {
   $('#viewer').addEventListener('click', () => { $('#viewer').hidden = true; });
   $('#resizer').addEventListener('mousedown', dragSide);
   $('#resizer').addEventListener('dblclick', () => { sideWidth(Layout.SIDE.start); setLayout(S.layout); });
-  for (const id of ['#secret-name', '#secret-value']) $(id).addEventListener('input', () => { $('#secret-error').textContent = ''; });  // an old refusal must not sit under a corrected name
   // hiding a member's tab leaves its session running
   $('#grp-team').addEventListener('click', (e) => {
     const d = e.target.closest('[data-ask], [data-keep], [data-remove]')?.dataset;
@@ -1144,13 +1175,7 @@ function wire() {
     if (b.dataset.add === 'member') toggleMember(true); else openShell();
   });
   document.addEventListener('mousedown', (e) => { if (!$('#team-menu').hidden && !e.target.closest('#team-menu, #team-add')) toggleTeamMenu(false); });
-  $('#member-box').addEventListener('submit', addMember);
-  for (const id of ['#member-x', '#member-no']) $(id).addEventListener('click', () => toggleMember(false));
-  for (const id of ['#member-name', '#member-role']) $(id).addEventListener('input', () => { $('#member-error').textContent = ''; });
   $('#items').addEventListener('click', (e) => { const b = e.target.closest('[data-pin]'), c = e.target.closest('.note-picture'); if (b) pinNote(b.dataset.pin); else if (c) showChart(c); });
-  $('#secret-box').addEventListener('submit', saveSecret);
-  $('#secret-cancel').addEventListener('click', () => toggleSecret(false));
-  $('#secret-no').addEventListener('click', () => toggleSecret(false));
   $('#secret').addEventListener('mousedown', (e) => e.target === $('#secret') && toggleSecret(false));
   $('#sv-close').addEventListener('click', () => toggleSecretView(false));
   $('#secret-view').addEventListener('mousedown', (e) => e.target === $('#secret-view') && toggleSecretView(false));

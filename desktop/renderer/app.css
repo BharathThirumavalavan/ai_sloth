@@ -28,7 +28,7 @@
   --ctl-h: 28px; --btn-px: 12px; --icon-w: 28px; --gap: 8px; --page-x: 24px; --dlg-pad: 20px; --side-act: 24px;
 }
 /* the buttons with words: one height, one padding, words centred */
-.rv-submit, .tiny, #mode-box button.go, #mode-box button.stay, #secret-box .buttons button, #member-box .buttons button,
+.rv-submit, .tiny, #mode-box button.go, #mode-box button.stay,
 :is(#tasks-list, #tasks-pages) button:not(.icon-btn), .st-btn, .st-save, .alert-restart, .fv-act {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--ctl-h); height: var(--ctl-h); padding: 0 var(--btn-px);
   border: 1px solid var(--btn-line); border-radius: 6px; white-space: nowrap; flex-shrink: 0; text-align: center; }
@@ -386,12 +386,12 @@ section.group[data-group="team"] .side-title { position: relative; }
 .link-row .link { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---- overlays ---- */
-#help-box, #mode-box, #secret-box, #member-box, #secret-view-box, #tasks-box { position: relative; }
+#help-box, #mode-box, #secret-view-box, #tasks-box { position: relative; }
 /* every dialog's close mark: top right, as on the settings page */
 .dlg-x { position: absolute; top: var(--dlg-pad); right: var(--dlg-pad); }
-#help-box, #mode-box, #secret-box, #member-box, #secret-view-box, #tasks-box { padding: var(--dlg-pad); }
+#help-box, #mode-box, #secret-view-box, #tasks-box { padding: var(--dlg-pad); }
 /* the title is one control tall, so it shares the ×'s centre line, and never runs under it */
-:is(#help-box, #mode-box, #secret-box, #member-box, #secret-view-box, #tasks-box) h2 { line-height: var(--ctl-h); padding-right: calc(var(--icon-w) + var(--gap)); }
+:is(#help-box, #mode-box, #secret-view-box, #tasks-box) h2 { line-height: var(--ctl-h); padding-right: calc(var(--icon-w) + var(--gap)); }
 #drop, #help, #viewer, #secret, #member, #secret-view, #tasks, #mode { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 10; background: #0009; animation: fade .12s; }
 @keyframes fade { from { opacity: 0; } }
 #drop { pointer-events: none; }
@@ -415,8 +415,6 @@ section.group[data-group="team"] .side-title { position: relative; }
 #mode-box button.go:hover:not(:disabled) { background: #1a93a6; }
 #mode-box button.go:disabled { opacity: .4; cursor: not-allowed; }
 .card-row .right .auto { color: var(--amber); }
-#secret-box, #member-box { background: var(--side); border: 1px solid var(--edge); border-radius: 10px; width: min(520px, 90%); display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
-#secret-box h2, #member-box h2 { margin: 0; font-size: var(--fs); font-weight: 600; }
 #secret-view-box { background: var(--side); border: 1px solid var(--edge); border-radius: 10px; width: min(520px, 90%); display: flex; flex-direction: column; gap: 14px; font-size: 13px; }
 #secret-view-box h2 { margin: 0; font-size: var(--fs); font-weight: 600; }
 #sv-facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 18px; margin: 0; }
@@ -424,20 +422,6 @@ section.group[data-group="team"] .side-title { position: relative; }
 #sv-buttons { display: flex; justify-content: flex-end; align-items: center; gap: var(--gap); }
 #sv-buttons .ask { margin-right: auto; color: var(--amber); font-size: 12px; }
 #sv-buttons .st-btn.danger { margin-left: 0; }
-#secret-box p, #member-box p { margin: 0 0 6px; color: var(--body); }
-#secret-box label, #member-box label { color: var(--dim); font-size: 12px; margin-top: 4px; }
-#secret-box label.check { display: flex; gap: 8px; align-items: center; color: var(--body); margin-top: 8px; }
-#secret-box label.check input { accent-color: var(--accent); }
-#secret-box input, #member-box :is(input, select, textarea) { background-color: var(--bg); border: 1px solid var(--edge); border-radius: 6px; color: var(--text); font: inherit; padding: 6px 10px; outline: none; }
-#secret-box input:focus, #member-box :is(input, select, textarea):focus { border-color: var(--accent); }
-#secret-error, #member-error { color: var(--red); min-height: 1.2em; }
-/* the new member's two choices side by side; its role text grows downwards only */
-.member-pair { display: flex; gap: var(--gap); } .member-pair > span { flex: 1; display: flex; flex-direction: column; gap: 6px; }
-#member-box select { height: 30px; padding: 0 8px; }
-#member-box textarea { resize: vertical; min-height: 96px; line-height: 1.6; }
-#member-save:disabled { opacity: .6; cursor: default; }
-#secret-box .buttons, #member-box .buttons { display: flex; justify-content: flex-end; gap: 8px; }
-#secret-save, #member-save { background: var(--accent); border-color: var(--accent); color: #fff; }
 /* a row with an action: the name, then the button in a fixed column under the group's + */
 .row.secret { align-items: center; }
 .row.secret .icon-btn { margin-left: auto; }  /* the eye: the row's right end, under the group's + */
@@ -623,7 +607,6 @@ section.group[data-group="team"] .side-title { position: relative; }
 .answer-label { color: var(--dim2); font-size: 12px; }  /* normal case, quiet: the form is the point */
 .sg-plus { position: absolute; z-index: 7; width: 22px; height: 22px; padding: 0; background: var(--accent); color: #fff; border-radius: 50%; }  /* the one way to start a suggestion */
 
-.member-says { margin: -2px 0 6px; color: var(--dim2); font-size: 12px; line-height: 1.5; }
 /* every dropdown: one thin chevron of the window's own, not the system's arrow. A file, not a data: address: the
    page's Content-Security-Policy (img-src 'self' sloth: blob:) refuses data: images, so the chevron never drew */
 select { appearance: none; -webkit-appearance: none; padding-right: 28px !important; cursor: pointer;
