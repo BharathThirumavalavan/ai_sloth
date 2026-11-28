@@ -122,5 +122,6 @@ module.exports = (step, T) => {
   step('integration: put the shared fixture back', async () => {
     fs.writeFileSync(GROUP, keptGroup);
     for (const f of ['comments.jsonl', 'stage.json']) fs.rmSync(path.join(fx.g, f), { force: true });
+    fs.rmSync(path.join(fx.repo, 'review'), { recursive: true, force: true });
   });
 };
