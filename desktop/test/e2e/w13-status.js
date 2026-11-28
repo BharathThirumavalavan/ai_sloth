@@ -41,6 +41,9 @@ module.exports = (step, T) => {
   step('W15 a line of the user\'s that no note answered shows "no reply yet" with how long it waits', async () => {
     sloth();
     const sent = path.join(fx.g, 'talk-sent.jsonl'), was = fs.readFileSync(sent, 'utf8');
+    const inbox = path.join(fx.g, 'inbox.jsonl'), inboxWas = fs.readFileSync(inbox, 'utf8'), before = fx.at(-4);
+    // any note after a line answers it: notes the earlier parts wrote just now are moved before the line for this step
+    fs.writeFileSync(inbox, fx.rows('inbox.jsonl').map((n) => `${JSON.stringify(n.at > before ? { ...n, at: before } : n)}\n`).join(''));
     fs.appendFileSync(sent, `${JSON.stringify({ at: fx.at(-3), text: 'is the retry in yet?' })}\n`);
     try {
       await T.js(`go('chat')`);
@@ -53,6 +56,7 @@ module.exports = (step, T) => {
       await T.until('a note re: that line takes the mark away', `${mark}?.hidden === true`, 10000);
     } finally {
       fs.writeFileSync(sent, was);
+      fs.writeFileSync(inbox, inboxWas + fs.readFileSync(inbox, 'utf8').split('\n').slice(inboxWas.split('\n').length - 1).join('\n'));
     }
   });
 
