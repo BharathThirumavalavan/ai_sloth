@@ -69,6 +69,8 @@ module.exports = (step, T) => {
     await T.click('.st-menu [data-id="part"]');
     await T.until('the Human intervention section', `${title} === 'Human intervention'`);
     await T.size(1600, 1000);
+    assert.deepEqual(await T.js(`const m = document.querySelector('.st-main'), mr = m.getBoundingClientRect(), p = document.querySelector('.st-page').getBoundingClientRect();
+      return [Math.round(p.width), Math.round((p.left - mr.left) - (mr.left + m.clientWidth - p.right))]`), [800, 0], 'at 1600 wide the page is an 800px column, centred');
     await T.shot('w02-settings-1600');
     await T.size(1100, 800);
     assert.deepEqual(await T.js(`return [S.layout.sideOpen, ${page} >= 500, document.querySelector('.st-main').scrollWidth <= document.querySelector('.st-main').clientWidth]`), [true, true, true],
