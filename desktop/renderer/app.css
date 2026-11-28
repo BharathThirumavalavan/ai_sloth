@@ -11,7 +11,7 @@
   --side-w: 300px; --ease: cubic-bezier(.2, .7, .2, 1);
   /* VS Code's layout sizes: the title bar, a tab row, the breadcrumbs under it, the side bar's title band, a section
      header, the status bar; the parts are cards --card-gap apart with --card-r corners, on --screen. */
-  --title-h: 35px; --tab-h: 35px; --crumb-h: 22px; --side-head-h: 35px; --sec-h: 22px; --status-h: 24px; --panel-h: 240px;
+  --title-h: 36px; --tab-h: 35px; --crumb-h: 22px; --side-head-h: 35px; --sec-h: 22px; --status-h: 24px; --panel-h: 240px;
   --card-gap: 4px; --card-r: 8px; --tab-px: 10px; --icon: 16px; --icon-box: 22px;
   /* VS Code's type sizes in JetBrains Mono: the window's text, small words (status bar, breadcrumbs, the title bar),
      capital section headers; one line height for running text, the chat's too. */
@@ -53,7 +53,8 @@
 #chat::-webkit-scrollbar-button, .fv-body::-webkit-scrollbar-button, #diff-body::-webkit-scrollbar-button, #pad-body::-webkit-scrollbar-button, #chat::-webkit-scrollbar-corner, .fv-body::-webkit-scrollbar-corner, #diff-body::-webkit-scrollbar-corner, #pad-body::-webkit-scrollbar-corner { display: none; }
 html, body { height: 100%; margin: 0; }
 /* the window is a column: the title bar, the cards (#app), the status bar; --screen shows between the cards */
-body { background: var(--screen); color: var(--text); font: var(--fs)/var(--lh) 'JetBrains Mono', 'DejaVu Sans Mono', ui-monospace, monospace; overflow: hidden; display: flex; flex-direction: column; }
+body { background: var(--screen); color: var(--text); font: var(--fs)/var(--lh) var(--font-sans); overflow: hidden; display: flex; flex-direction: column; }
+pre, code, kbd, samp { font-family: var(--font-mono); }
 /* the element resets sit in a layer of their own, declared before Tailwind's, so a component's utility classes win */
 @layer reset {
   button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
@@ -71,6 +72,7 @@ body { background: var(--screen); color: var(--text); font: var(--fs)/var(--lh) 
    toggles and the window's buttons (groups.css). It sits flat on --screen, as the activity strip does. */
 #titlebar { height: var(--title-h); flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 0 8px; position: relative;
   font-size: var(--fs-small); -webkit-app-region: drag; user-select: none; }
+#brand { display: flex; }
 #win-ctl { display: flex; gap: 2px; -webkit-app-region: no-drag; flex-shrink: 0; }
 /* The parts as cards, as VS Code's newer look: the side bar, each editor group and the panel are --card-gap apart and
    from the window's right and bottom edges, with --card-r corners and a 1px --line edge; a sash sits in the gap. */
@@ -86,6 +88,11 @@ body { background: var(--screen); color: var(--text); font: var(--fs)/var(--lh) 
    The box itself scrolls only when even the smallest panes do not fit (a very short window). */
 #side-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; margin: 0 -4px 0 -10px; padding: 0 4px 0 10px; }
 .side-hidden #side { display: none; }
+#side.solo #side-head { display: none; }
+section.group.solo > .fold, section.group.solo > .side-title { height: var(--side-head-h); }
+section.group.solo > .fold, section.group.solo > .side-title > .fold { pointer-events: none; padding-left: 2px; }
+section.group.solo > .fold > .arrow, section.group.solo > .side-title > .fold > .arrow { display: none; }
+section.group.solo > .side-title > button.add { visibility: visible; }
 /* A sash, as in VS Code: a grip in the gap between two cards that turns teal under the pointer (after a moment, so
    passing over it does not flash) and while dragged; a double-click puts back the usual size. The side bar's, the
    editor groups', the panel's (.sash-h, groups.css), and the settings menu's. */
@@ -144,7 +151,7 @@ section.group.off, section.group.tab-off { display: none; }
 .secret .mark svg { flex-shrink: 0; }
 .helper .tree { display: inline-block; width: 8px; flex-shrink: 0; text-align: center; }
 .fold-sum { margin-left: auto; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fold[aria-expanded="true"] .fold-sum.when-folded { display: none; }
+.fold[aria-expanded="true"] .fold-sum.when-folded, .fold[aria-expanded="false"] .fold-count { display: none; }
 .fold-inner { display: flex; flex-direction: column; gap: 2px; }
 .row { display: flex; gap: 10px; align-items: center; padding: 3px 8px; border-radius: 6px; width: 100%; min-width: 0; }
 .row .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -164,10 +171,17 @@ button.row:hover { background: var(--ask); }
 .s-working, .row .right.s-working { color: var(--green); } .s-idle, .row .right.s-idle { color: var(--dim2); }
 .s-waiting, .row .right.s-waiting { color: var(--amber); } .s-stopped, .row .right.s-stopped { color: var(--red); }
 .member { display: flex; flex-direction: column; gap: 2px; }
-/* the whole line lights up, arrow included, so a chosen member's band starts where every other row's does */
-.member-line { display: flex; align-items: center; border-radius: 6px; }
-.member-line:hover { background: var(--ask); }
-.member-line:has(.card.current) { background: var(--band); }
+#grp-team { gap: 8px; padding-top: 8px; }
+/* the whole line lights up, arrow included, so a chosen member's pill starts where every other row's does */
+.member-line { display: flex; align-items: center; height: 32px; border-radius: 9999px; }
+.member-line:hover { background: color-mix(in srgb, var(--color-on-surface) 8%, transparent); }
+.member-line:has(.card.current) { background: var(--color-primary-container); }
+.member-line:has(.card.current) .who { color: var(--color-on-primary-container); font-weight: 700; }
+.member-line .dot-only { flex-shrink: 0; width: 10px; height: 10px; border-radius: 9999px; font-size: 0; background: currentColor; }
+.member-line .dot-only.s-working { color: var(--color-success-icon); }
+.member-line .dot-only.s-stopped { color: var(--color-fail-icon); }
+.member-line .dot-only.s-waiting { color: var(--color-warn-icon); }
+.member-line .dot-only.s-idle { color: var(--color-on-surface-variant); background: none; box-shadow: inset 0 0 0 2px currentColor; }
 .member-line .card, .member-line .card:hover { background: none; }
 .member-line .twist { width: 24px; height: 24px; color: var(--dim2); text-align: center; border-radius: 5px; flex-shrink: 0; transition: transform .15s var(--ease); }
 .member-line .twist:hover { color: var(--text); }
@@ -178,12 +192,10 @@ button.row:hover { background: var(--ask); }
 .member-kids .card.smith { padding-left: 26px; }
 .member-line .twist.none { visibility: hidden; }
 .member .card .tree { color: var(--faint); width: 10px; flex-shrink: 0; }
-.member.state-stopped .card > .who { color: var(--dim); }
+.member.state-stopped .card > .who { color: var(--color-on-surface-variant); }
 .member.state-stopped .member-kids { opacity: .55; }
-.member.state-working .card > .who { color: #fff; }
-/* every Team row: its kind's small icon (coordinator, builder, tester, read-only, terminal) right before the name */
-.member .role-icon { display: inline-flex; color: var(--dim2); flex-shrink: 0; }
-.member .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.member .role-icon { color: var(--color-on-surface-variant); flex-shrink: 0; }
+.member .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-on-surface); text-transform: capitalize; }
 /* the bin of a member or terminal the user added, and its "Delete docs?" in its place */
 .member-line > .icon-btn { margin-right: 4px; }
 .team-ask { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; padding-left: 32px; color: var(--body); font-size: 13px; }  /* the row's 8px + its 14px icon + 10px gap: the words start where the name did */
@@ -488,7 +500,7 @@ section.group[data-group="team"] .side-title { position: relative; }
 .ap-part ol, .ap-part ul { margin: 0; padding-left: 22px; }
 .ap-exact { background: var(--screen); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
 .ap-exact .kv { display: flex; gap: 10px; } .ap-exact .kv .k { color: var(--dim); min-width: 84px; flex-shrink: 0; }
-.ap-exact pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font: inherit; background: #101113; border-radius: 6px; padding: 8px 10px; }
+.ap-exact pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font: inherit; font-family: var(--font-mono); background: #101113; border-radius: 6px; padding: 8px 10px; }
 .ap-buttons { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 #mode-box .ap-buttons button:hover { background: #3a3d42; }
 .ap-input { background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; color: var(--text); font: inherit; padding: 6px 10px; outline: none; resize: vertical; width: 100%; }

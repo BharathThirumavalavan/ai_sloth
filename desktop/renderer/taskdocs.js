@@ -29,9 +29,9 @@ async function refreshTaskDocs() {
 }
 
 function paintTaskDocs() {
-  foldSum('taskdocs', TD.docs.length ? plural(TD.docs.length, 'doc') : '', true);
+  foldSum('taskdocs', TD.docs.length ? plural(TD.docs.length, 'doc') : '', true, TD.docs.length);
   const openNotes = TD.notes.filter((n) => n.status !== 'done');
-  foldSum('tasknotes', openNotes.length ? `${openNotes.length} open` : '', true);
+  foldSum('tasknotes', openNotes.length ? `${openNotes.length} open` : '', true, openNotes.length);
   const shown = Tabs.active()?.kind === 'taskdoc' ? Tabs.active().slug : null, dim = 'shrink-0 text-label-small text-on-surface-variant';
   keyed($('#grp-taskdocs'), [TD.docs, TD.naming, shown], () => [TD.naming ? docNaming() : null,
     TD.docs.length ? M3.list({ label: 'Docs', selected: shown, onSelect: (slug) => openDoc(slug), items: TD.docs.map((d) => ({ id: d.slug, label: d.title, icon: 'description',
@@ -184,7 +184,7 @@ Tabs.register('taskdoc', { view: 'taskdoc', glyph: 'article', name: (t) => tdDoc
 addEventListener('DOMContentLoaded', () => {
   for (const [id, f] of [['taskdoc-add', () => { TD.naming = !TD.naming; paintTaskDocs(); }], ['tasknote-add', () => { TD.adding = !TD.adding; paintTaskDocs(); }]]) {
     const b = $(`#${id}`);
-    b.append(Files.icon('plus'));
+    b.append(M3.icon('add', { size: 18 }));
     b.addEventListener('click', (e) => { e.stopPropagation(); f(); });
   }
   REFS.open.note = openNote;  // the chat's note:n4 and doc:the-slug

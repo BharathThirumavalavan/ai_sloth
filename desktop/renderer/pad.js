@@ -25,9 +25,9 @@ function paintPad() {
 // ---- the Rules part: the global notepads (A to Z, + makes one) and the rules the engine reads in them ---------------
 function paintGlobals() {
   const globals = GP.list || [], rules = GP.rules?.rules || [], problems = GP.rules?.problems || [];
-  foldSum('notepads', globals.length ? plural(globals.length, 'notepad') : '', true);
+  foldSum('notepads', globals.length ? plural(globals.length, 'notepad') : '', true, globals.length);
   paintNotepadList();
-  foldSum('rules', rules.length ? plural(rules.length, 'rule') : '', true);
+  foldSum('rules', rules.length ? plural(rules.length, 'rule') : '', true, rules.length);
   const unchecked = problems.length ? [{ id: 'problems', label: `${plural(problems.length, 'line')} not checked: see why`, title: problems.join('\n'), icon: 'warning', iconClass: 'text-warn-icon' }] : [];
   sideList($('#grp-rules'), { label: 'Rules', onPick: openRules,
     items: [...unchecked, ...rules.map((r) => ({ id: r.id, label: `${r.id} ${r.words}`, title: `${r.id} (${r.notepad}): ${r.words}`, icon: 'rule' }))],
@@ -62,12 +62,15 @@ function paintRulesTab(host) {
         : M3.inlineTable({ columns: ['Rule', 'Notepad', 'What it says', 'Checker', 'Checks', 'When'],
           rows: rules.map((r) => [r.id, notepad(r), r.words, [r.check, ...(r.args || [])].join(' ') + (r.langs ? ` (${r.langs.join(', ')})` : ''), r.target, [r.when].flat().join(', ')]) }))));
 }
+const LANGUAGES = { javascript: 'JavaScript', typescript: 'TypeScript' };
+const warnBanner = (text) => h('div', { 'data-role': 'warn', class: 'flex min-h-10 w-full items-center gap-3 rounded-medium border border-warn-container bg-warn-container/40 px-4 py-2 text-body-medium text-on-warn-container' },
+  M3.icon('warning', { size: 18, cls: 'text-warn-icon' }), h('span', { text }));
 // Only the user's lint rules and warnings about them; errors of the code are review comments.
 function lintSection(lint) {
   if (!lint) return null;
   const rules = lint.rules || [], warnings = lint.problems || [];
   const row = (r, lang, e) => {
-    const el = M3.ruleRow({ rule: r.words, language: lang, maps: lintMaps(e) });
+    const el = M3.ruleRow({ rule: r.words, language: LANGUAGES[lang] || capital(lang), maps: lintMaps(e) });
     el.dataset.lint = el.title = r.id;
     return el;
   };
@@ -76,7 +79,7 @@ function lintSection(lint) {
       h('div', { class: 'flex h-8 items-center gap-4 px-3 text-label-medium-emphasized text-on-surface-variant' }, h('span', { class: 'flex-1', text: 'Rule' }), h('span', { class: 'w-32', text: 'Language' }), h('span', { class: 'w-56', text: 'Maps to' })),
       rules.flatMap((r) => Object.entries(r.enforce || {}).map(([lang, e]) => row(r, lang, e))))
       : quietLine('No lint rules yet: a card asks you before a new one is kept.'),
-    warnings.length ? h('div', { class: 'lint-warnings flex flex-col items-start gap-2' }, warnings.map((w) => M3.statusBadge({ role: 'warn', label: w }))) : null);
+    warnings.length ? h('div', { class: 'lint-warnings flex flex-col gap-2' }, warnings.map(warnBanner)) : null);
 }
 Tabs.register('rules', { view: 'rules', glyph: 'gavel', name: () => 'Rules', title: () => 'Every rule of the global notepads', icon: () => Files.icon('list'), paint: (t, { host }) => paintRulesTab(host) });
 const openRules = () => Tabs.open({ kind: 'rules', key: 'rules' });

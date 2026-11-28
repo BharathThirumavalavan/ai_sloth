@@ -7,7 +7,7 @@ module.exports = (step, T) => {
   const SF = path.join(fx.hcDir, 'states.json');
   const states = (change) => fs.writeFileSync(SF, JSON.stringify({ ...JSON.parse(fs.readFileSync(SF)), ...change }));
   const stop = (role) => { const st = JSON.parse(fs.readFileSync(SF)); delete st[role]; fs.writeFileSync(SF, JSON.stringify(st)); };  // its terminal gone: stopped
-  const dot = (role) => T.js(`const d = document.querySelector('#grp-team .card[data-role="${role}"]:not(.smith) .right'); const c = getComputedStyle(d); return [d.textContent, c.color, c.animationName]`);
+  const dot = (role) => T.js(`const d = document.querySelector('#grp-team .card[data-role="${role}"]:not(.smith) .dot-only'); const c = getComputedStyle(d); return [d.textContent, c.color, c.animationName]`);
 
   step('w25 Steps and Team are two icons, each opening only its own list', async () => {
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#activity [data-id="team"], #activity [data-id="steps"]')].map((b) => [b.dataset.id, b.getAttribute('aria-label').split(':')[0]])`), [['team', 'Team'], ['steps', 'Steps']]);
@@ -24,11 +24,11 @@ module.exports = (step, T) => {
     states({ coordinator: 'working', tester: 'idle' });
     stop('builder');
     await T.openTab('team');
-    await T.until('the dots follow the states', `(() => { const b = document.querySelector('#grp-team .card[data-role="builder"]:not(.smith) .right'), c = document.querySelector('#grp-team .card[data-role="coordinator"]:not(.smith) .right'), t = document.querySelector('#grp-team .card[data-role="tester"]:not(.smith) .right'); return !!b && !!c && !!t && getComputedStyle(b).color === 'rgb(224, 138, 122)' && c.textContent === '●' && t.textContent === '○'; })()`, 15000);
+    await T.until('the dots follow the states', `(() => { const b = document.querySelector('#grp-team .card[data-role="builder"]:not(.smith) .dot-only'), c = document.querySelector('#grp-team .card[data-role="coordinator"]:not(.smith) .dot-only'), t = document.querySelector('#grp-team .card[data-role="tester"]:not(.smith) .dot-only'); return !!b && !!c && !!t && getComputedStyle(b).color === 'rgb(255, 178, 187)' && c.textContent === '●' && t.textContent === '○'; })()`, 15000);
     const [working, idle, stopped] = [await dot('coordinator'), await dot('tester'), await dot('builder')];
-    assert.deepEqual([working[0], working[1], working[2]], ['●', 'rgb(127, 191, 143)', 'agent-blink'], 'running: a green dot that blinks');
+    assert.deepEqual([working[0], working[1], working[2]], ['●', 'rgb(82, 223, 154)', 'agent-blink'], 'running: a green dot that blinks');
     assert.deepEqual([idle[0], idle[2]], ['○', 'none'], 'idle: a hollow ring, still');
-    assert.deepEqual([stopped[0], stopped[1], stopped[2]], ['●', 'rgb(224, 138, 122)', 'none'], 'stopped: a red dot, still');
+    assert.deepEqual([stopped[0], stopped[1], stopped[2]], ['●', 'rgb(255, 178, 187)', 'none'], 'stopped: a red dot, still');
     await T.shot('w25-team');
     // reduced motion: no blinking
     if (!T.wc.debugger.isAttached()) T.wc.debugger.attach('1.3');
@@ -56,7 +56,7 @@ module.exports = (step, T) => {
     await T.until('Esc closes it', `!${pop}`);
     await T.click('#agents-chip');
     await T.until('open again', `!!${pop}`);
-    const [x, y] = await T.js(`const r = document.querySelector('#side-name').getBoundingClientRect(); return [Math.round(r.left + 4), Math.round(r.top + r.height / 2)]`);
+    const [x, y] = await T.js(`const r = document.querySelector('.group[data-group="team"] .fold-name').getBoundingClientRect(); return [Math.round(r.left + 4), Math.round(r.top + r.height / 2)]`);
     T.mouseClick(x, y);
     await T.until('a click elsewhere closes it', `!${pop}`);
     await T.click('#agents-chip');

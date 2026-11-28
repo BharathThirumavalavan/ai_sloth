@@ -98,9 +98,9 @@
     return h('ol', { 'aria-label': 'Stages', class: 'm-0 flex list-none flex-wrap items-center gap-y-1 p-0' }, stages.map((stage, i) => {
       const state = stageState(stage, i, current);
       return h('li', { title: stage.name, 'aria-label': `Stage ${i + 1}, ${stage.name}`, 'aria-current': state === 'current' ? 'step' : null, class: 'flex items-center' },
-        i > 0 && h('span', { class: 'h-px w-2 bg-outline-variant' }),
+        i > 0 && h('span', { class: 'h-px w-3 bg-outline-variant' }),
         state === 'current'
-          ? h('span', { class: 'flex items-center gap-2 rounded-full border border-primary py-0.5 pl-0.5 pr-3 text-label-large-emphasized text-primary' }, stageDot(i, state), stage.name)
+          ? h('span', { class: 'flex items-center gap-2 rounded-full border border-primary bg-primary-container py-0.5 pl-0.5 pr-3 text-label-large-emphasized text-primary' }, stageDot(i, state), stage.name)
           : stageDot(i, state));
     }));
   }
@@ -123,8 +123,8 @@
       h('div', { class: 'flex flex-wrap gap-2' }, signBadge('you', stage.you), signBadge('agent', stage.agent)),
       h('div', { class: 'flex flex-wrap gap-2' },
         button({ label: 'Approve', icon: 'check', size: 32, onClick: () => onApprove?.() }),
-        button({ label: 'Send back', icon: 'undo', variant: 'outlined', size: 32, onClick: () => { body.append(reason); reason.input.focus(); } })));
-    return card({ variant: 'outlined', children: [body] });
+        button({ label: 'Send back', icon: 'undo', variant: 'tonal', size: 32, onClick: () => { body.append(reason); reason.input.focus(); } })));
+    return card({ variant: 'filled-high', children: [body] });
   }
 
   function taskCard({ id, title, agents = [], status, current = false, onClick } = {}) {
@@ -139,7 +139,7 @@
   }
 
   function boardColumn({ title, cards = [] } = {}) {
-    return h('section', { 'aria-label': title, class: 'box-border flex w-56 min-w-32 shrink flex-col gap-2 rounded-large bg-surface-container p-2 font-sans' },
+    return h('section', { 'aria-label': title, class: 'box-border flex min-w-32 flex-1 flex-col gap-2 rounded-large bg-surface-container p-2 font-sans' },
       h('div', { class: 'flex min-h-8 items-start gap-2 py-1.5 pl-2 pr-1' },
         h('h3', { class: 'm-0 min-w-0 flex-1 text-pretty text-title-small-emphasized text-on-surface', text: title }),
         countBadge({ count: cards.length, role: 'neutral', label: count(cards.length, 'task') })),
@@ -161,6 +161,7 @@
     return h('footer', { class: 'flex h-6 items-center gap-1 bg-surface-container px-2' },
       mode && item('mode', `Mode: ${mode}`, mode, 'mode'),
       folder && item('folder', `Folder: ${folder}`, folder),
+      folder && step && h('span', { 'aria-hidden': 'true', class: 'text-label-small text-outline', text: '/' }),
       step && item('step', `Current step: ${step}`, step),
       branch && item('branch', `Branch: ${branch}`, [icon('fork_right', { size: 14 }), branch]),
       linear && item('linear', `Linear issue ${linear}`, [icon('link', { size: 14 }), linear], 'link'),
@@ -215,14 +216,14 @@
       const no = choiceButton('no', `Reject: ${step}`, () => pick(false));
       return h('li', { class: 'flex h-9 items-center gap-1 pl-4 text-body-large text-on-surface' }, h('span', { class: 'min-w-0 flex-1', text: step }), yes, no);
     });
-    return card({ variant: 'elevated', children: [h('div', { class: 'flex flex-col gap-2' },
+    return card({ variant: 'filled-high', children: [h('div', { class: 'flex flex-col gap-2' },
       cardHead({ icon: 'checklist', title }),
       h('ol', { class: 'm-0 flex list-none flex-col p-0' }, rows),
       h('div', { class: 'flex justify-end gap-2' }, ...actions, button({ label: 'Send', icon: 'send', size: 32, onClick: () => onSend?.([...decisions]) })))] });
   }
 
   function deviationCard({ title = 'Deviation', findings = [], details = [], paused = true, onAccept, onReject } = {}) {
-    return card({ variant: 'elevated', children: [h('div', { class: 'flex flex-col gap-2' },
+    return card({ variant: 'filled-high', children: [h('div', { class: 'flex flex-col gap-2' },
       cardHead({ icon: 'warning', title, trailing: paused && statusBadge({ role: 'warn', label: 'Paused', icon: null, small: true }) }),
       inlineTable({ columns: ['Kind', 'What', 'File'], alignEnd: [2], rows: findings.map((f) => [f.kind, f.what, mono(f.file, 'text-on-primary-container')]) }),
       ...details,
@@ -308,7 +309,7 @@
     return h('article', { 'aria-label': `Comment by ${author}`,
       class: `box-border flex flex-col gap-2 rounded-large border border-outline-variant bg-surface-container-low p-3 font-sans ${blocking ? 'border-l-4 border-l-fail-icon' : ''}` },
     h('div', { class: 'flex items-center gap-2' },
-      h('span', { class: 'inline-flex h-6 items-center gap-1 rounded-full bg-surface-container-highest px-2 text-label-medium-emphasized text-on-surface' }, icon(glyph, { size: 14 }), author),
+      h('span', { class: 'inline-flex h-6 items-center gap-1 rounded-full bg-surface-container-highest px-2 text-label-medium text-on-surface' }, icon(glyph, { size: 14, cls: 'text-primary' }), author),
       badge,
       line != null && h('span', { class: 'ml-auto font-mono text-label-small text-on-surface-variant', text: `line ${line}` })),
     h('p', { class: 'm-0 text-body-medium text-on-surface', text }), actions);
