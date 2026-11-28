@@ -2872,7 +2872,7 @@ step('the activity strip picks the side bar\'s part, each a drawing with its nam
   const shownGroups = () => js(`return [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group).sort()`);
   const fixed = ['#main', '#activity', '#settings-open', '#side'];  // a part of one section shows that section's header in place of #side-head
   const before = await boxes(fixed);
-  for (const [part, own] of [['code', ['editors', 'files']], ['search', ['search']], ['scm', ['changes', 'graph']], ['notes', ['pad', 'secrets']], ['rules', ['notepads', 'rules']], ['skills', ['builtin', 'skills:aisloth', 'skills:ponytail']], ['team', ['team']], ['steps', ['steps']]]) {  // Steps last: it is the part shown now
+  for (const [part, own] of [['code', ['editors', 'files']], ['search', ['search']], ['scm', ['changes', 'graph']], ['notes', ['pad', 'secrets', 'taskdocs', 'tasknotes']], ['rules', ['notepads', 'rules']], ['skills', ['builtin', 'skills:aisloth', 'skills:ponytail']], ['team', ['team']], ['steps', ['steps']]]) {  // Steps last: it is the part shown now
     await click(`#activity [data-id="${part}"]`);
     await until(`the ${part} part`, `document.querySelector('#activity [data-id="${part}"]').getAttribute('aria-current') === 'page'`);
     assert.deepEqual(await js(`return [...document.querySelectorAll('#activity [data-id]')].map((b) => [b.dataset.id, b.getAttribute('aria-current')])`),
