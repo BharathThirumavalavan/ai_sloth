@@ -628,7 +628,7 @@ function handlers() {
   const named = (f) => groupOf(f)?.name || path.basename(f).replace(/^sloth-/, '');
   handle('tasks:list', async (e) => {
     const ctx = ctxOf(e), r = await ctx.bridge.call('tasks'), listed = shown();
-    return { tasks: (r.tasks || []).map((t) => ({ ...t, current: t.folder === ctx.folder, shown: t.folder === ctx.folder || listed.includes(t.folder) })) };
+    return { error: r.error, tasks: (r.tasks || []).map((t) => ({ ...t, current: t.folder === ctx.folder, shown: t.folder === ctx.folder || listed.includes(t.folder) })) };
   });
   handle('tasks:switch', (e, issue) => {
     const ctx = ctxOf(e), f = taskFolder(ctx, issue);

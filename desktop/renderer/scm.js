@@ -9,9 +9,11 @@ const letterBadge = (letter) => h('span', { class: `scm-letter inline-flex size-
 const scmNote = (text) => h('div', { class: 'px-5 py-1 text-body-small text-on-surface-variant', text });
 const GRAPH_ROW = 'state-layer mx-2 flex h-7 shrink-0 cursor-pointer select-none items-center gap-1 rounded-full pr-3 font-sans text-label-large text-on-surface-variant current:bg-primary-container current:text-on-primary-container';
 
+const SCM_PANES = ['repos', 'changes', 'graph'];
 async function scmRefresh() {
   const asked = ++SC.asked, r = await api.call('scm');
   if (asked !== SC.asked) return;
+  Panes.said(SCM_PANES, r.error);
   SC.repos = r.error ? { error: r.error } : r.repos;
   await Promise.all((SC.repos.error ? [] : SC.repos).map(async (repo) => {
     const g = await api.call('graph', { repo: repo.repo });
@@ -425,4 +427,5 @@ addEventListener('DOMContentLoaded', () => {
   $('#scm-view').after(h('button', { type: 'button', class: 'add', id: 'scm-graph-open', 'aria-label': 'Open Graph', title: 'Open Graph: every commit as a table, in a tab', onclick: openGraph }, M3.icon('commit', { size: 18 })));
   $('#scm-more').addEventListener('click', (e) => { if (Array.isArray(SC.repos) && SC.repos.length) repoMenu(scmShown(SC.repos), e.currentTarget); });
   addEventListener('focus', scmRefresh);  // a commit made in a terminal shows when the window is back in front
+  Panes.reloads(SCM_PANES, scmRefresh);
 });

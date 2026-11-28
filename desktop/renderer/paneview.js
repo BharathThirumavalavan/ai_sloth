@@ -90,7 +90,53 @@ const Panes = (() => {
   // A section on the side bar is a pane: its sash, and its sizes followed. One a part adds later (a skills folder) too.
   const watch = new ResizeObserver(later);
   watch.observe(box);
+  // Refresh, as VS Code's: a section whose rows come from outside the window registers its loader once (reloads); its
+  // header gets the Refresh tool, and a load that failed (said) shows its error in one line with Retry, not its rows.
+  const loaders = {}, running = new Set();
+  const named = (name) => `#side-scroll .group:is([data-group="${name}"], [data-group^="${name}:"])`;
+  const tool = (name, cls) => withId(M3.iconButton({ icon: 'refresh', label: 'Refresh' }), null, { class: cls, 'data-refresh': name });
+  function addTool(g) {
+    const name = g.dataset.group.split(':')[0], fold = g.querySelector(':scope > .fold');
+    if (!loaders[name] || g.querySelector('[data-refresh]') || document.querySelector(`#side-head [data-refresh="${name}"]`)) return;
+    if (fold) { const title = h('div', { class: 'side-title' }); fold.replaceWith(title); title.append(fold); }
+    g.querySelector(':scope > .side-title')?.append(tool(name, 'add'));
+  }
+  function reloads(names, load) {
+    for (const name of [names].flat()) { loaders[name] = load; document.querySelectorAll(named(name)).forEach(addTool); }
+  }
+  async function reload(name) {
+    const load = loaders[name], same = Object.keys(loaders).filter((n) => loaders[n] === load);
+    if (!load || running.has(load)) return;
+    running.add(load);
+    const spin = (on) => same.forEach((n) => document.querySelectorAll(`[data-refresh="${n}"]`).forEach((b) => { b.classList.toggle('spinning', on); b.ariaBusy = String(on); }));
+    spin(true);
+    try {
+      await Promise.all([load(), new Promise((done) => setTimeout(done, 400))]);  // a quick load still shows it ran
+    } catch (e) {
+      said(same, String(e?.message || e));
+    } finally {
+      running.delete(load);
+      spin(false);
+    }
+  }
+  function said(names, error) {
+    const text = error ? String(error) : '';
+    for (const name of [names].flat()) {
+      for (const b of document.querySelectorAll(`[data-loads="${name}"], ${named(name)} > .pane-body`)) {
+        const line = b.previousElementSibling?.matches('.load-error') ? b.previousElementSibling : null;
+        b.classList.toggle('load-failed', !!text);
+        if ((line?.dataset.error ?? '') === text) continue;
+        line?.remove();
+        if (text) b.before(h('div', { class: 'load-error flex shrink-0 items-center gap-2 pl-5 pr-2 font-sans text-body-small text-error', role: 'alert', 'data-error': text },
+          h('span', { class: 'min-w-0 flex-1 truncate', text, title: text }), withId(M3.button({ label: 'Retry', variant: 'text', onClick: () => reload(name) }), null, { 'data-retry': name })));
+      }
+    }
+    later();
+  }
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-refresh]'); if (b) reload(b.dataset.refresh); });
+
   function adopt(g) {
+    addTool(g);
     const sash = document.createElement('div');
     sash.className = 'sash sash-h pane-sash';
     sash.setAttribute('role', 'separator');
@@ -105,5 +151,5 @@ const Panes = (() => {
   }
   document.querySelectorAll('#side-scroll > .group').forEach(adopt);
 
-  return { paint, adopt };
+  return { paint, adopt, reloads, reload, said, tool };
 })();

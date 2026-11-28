@@ -789,6 +789,11 @@ check("scm: the branch, its short path, the commits ahead of its upstream, the s
                   "staged": [{"path": "renamed.txt", "letter": "R", "from": "old.txt"}, {"path": "staged.txt", "letter": "M"}],
                   "files": [{"path": "gone.txt", "letter": "D"}, {"path": "mod.txt", "letter": "M"}, {"path": "staged.txt", "letter": "M"}, {"path": "new.txt", "letter": "U"}]}]})
 sgit("branch", "-q", "--unset-upstream")
+(SR / ".git").chmod(0)
+try:
+    check("scm: a repository git cannot read is an error, not a repository left out", bridge.scm("g", SG), {"error": "git cannot read repo."})
+finally:
+    (SR / ".git").chmod(0o755)
 log = bridge.graph("g", SG, str(SR))["commits"]
 check("graph: newest first, a merge with both parents, refs as names, a short hash and an ISO time",
       ([c["subject"] for c in log][0::3], log[0]["parents"], log[0]["refs"], MERGE.startswith(log[0]["short"]), log[0]["at"][:2], log[0]["author"]),
