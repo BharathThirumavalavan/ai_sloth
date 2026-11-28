@@ -952,6 +952,9 @@ check("a damaged line is skipped, the rest still read", [x["id"] for x in bridge
 # ---- task notes (notes.jsonl) and docs (docs/index.json and docs/<slug>.md), as the engine's tools write them
 ND = D / "sloth-nd"
 ND.mkdir()
+(D / "nd-work" / "src").mkdir(parents=True)
+(D / "nd-work" / "src" / "a.ts").write_text("x\n" * 12)
+(ND / "group.json").write_text(json.dumps({"cwd": {"coordinator": str(D / "nd-work")}}))
 check("no notes, no docs yet", (bridge.notes_list("g", ND), bridge.taskdocs_list("g", ND)), ({"ok": True, "notes": []}, {"ok": True, "docs": []}))
 n1 = bridge.note_add("g", ND, "  Remember the retry  ")["note"]
 n2 = bridge.note_add("g", ND, "Look at this", file="src/a.ts", line=12)["note"]
