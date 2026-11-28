@@ -128,12 +128,13 @@ function paintCardRow({ el, it, cardRow: { head, details } }) {
   const versions = S.st.cards.filter((c) => c.id === it.card), c = versions.find((x) => x.version === it.version);
   const state = c ? c.state : 'invalid', [mark, words] = CARD_STATES[state];
   el.className = `item card-row state-${state}`;
-  head.children[0].textContent = mark;
   head.children[2].textContent = c?.title || `card ${it.card}`;
   head.children[3].className = `right st-${state}`;
   const ok = state === 'approved' || state === 'used', ref = `card ${it.card} · version ${it.version}`;
+  const who = ok && `${c.auto ? 'approved automatically' : 'approved by you'}${c.answered_at ? ` · ${hm(c.answered_at)}` : ''}`;
+  keyed(head.children[0], [who || mark], () => (ok ? M3.approvalTick({ label: who[0].toUpperCase() + who.slice(1) }) : mark));
   // an approved card is one line: who approved it and when; which card and version is in its tooltip
-  head.children[3].textContent = ok ? `${c.auto ? 'approved automatically' : 'approved by you'}${c.answered_at ? ` · ${hm(c.answered_at)}` : ''}${state === 'used' ? ' · done' : ''}`
+  head.children[3].textContent = ok ? `${who}${state === 'used' ? ' · done' : ''}`
     : `${ref} · ${state === 'replaced' ? `Replaced by version ${Math.max(...versions.map((x) => x.version))}` : words}` + (c?.answered_at ? ` ${hm(c.answered_at)}` : '')
       + (c?.kind === 'deviation' && state === 'rejected' ? ' · the builder is asked to put back the files listed' : '');
   head.title = ok ? `${ref}. Click to see exactly what was approved` : 'Click to see exactly what this card covers';

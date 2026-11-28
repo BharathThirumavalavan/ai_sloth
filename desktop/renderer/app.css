@@ -34,10 +34,10 @@
   border: 1px solid var(--btn-line); border-radius: 6px; white-space: nowrap; flex-shrink: 0; text-align: center; }
 .choices button { height: auto; white-space: normal; }  /* an answer may be long: it wraps, never shorter than the others */
 /* the buttons that are only an icon: one size everywhere, the name in the hint, and no border (a border is for words) */
-.icon-btn, button.add, #attach, .pin, .fv-find-open, .fv-copy {
+.icon-btn, button.add, .pin, .fv-find-open, .fv-copy {
   display: inline-flex; align-items: center; justify-content: center; width: var(--icon-w); min-width: 0; height: var(--ctl-h); padding: 0; margin: 0;
   border: 0; border-radius: 6px; color: var(--body); flex-shrink: 0; }
-.icon-btn:hover, button.add:hover, #attach:hover, .pin:hover, .fv-find-open:hover, .fv-copy:hover { background: var(--band); color: var(--text); }
+.icon-btn:hover, button.add:hover, .pin:hover, .fv-find-open:hover, .fv-copy:hover { background: var(--band); color: var(--text); }
 /* a page's header: the title on the left, every control in one group at the right, one height, one centre line */
 .head-tools { margin-left: auto; display: flex; align-items: center; gap: var(--gap); flex-shrink: 0; }
 #side { --ctl-h: 24px; }  /* the dense bar: rows of 24px */
@@ -59,7 +59,7 @@ body { background: var(--screen); color: var(--text); font: var(--fs)/var(--lh) 
   button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
   button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 }
-#chat:focus-visible, #diff-body:focus-visible, #peek-screen:focus-visible, #msg:focus-visible, #help-box:focus-visible { outline: none; }
+#chat:focus-visible, #diff-body:focus-visible, #peek-screen:focus-visible, #help-box:focus-visible { outline: none; }
 .link { color: var(--aqua); cursor: pointer; }
 .link:hover { color: #fff; text-decoration: underline; }
 [hidden] { display: none !important; }
@@ -293,8 +293,7 @@ section.group[data-group="team"] .side-title { position: relative; }
 .note-body { padding-left: 22px; color: var(--body); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .asked { padding-left: 22px; color: var(--dim); font-size: 13px; }
 /* the coordinator's words from its own terminal (no note): smaller and dim, under a small label */
-.item.said .said-label { padding-left: 22px; color: var(--dim); font-size: 12px; }
-.item.said .note-body { font-size: 13px; color: var(--dim2); }
+.item.said .note-body { padding-left: 0; color: inherit; }
 .md p, .md ul, .md ol, .md h4, .md pre { margin: 0; }
 .md ul, .md ol { padding-left: 20px; }
 .md li::marker { color: var(--dim); }
@@ -308,7 +307,6 @@ section.group[data-group="team"] .side-title { position: relative; }
 .md th { color: var(--aqua); font-weight: 400; white-space: nowrap; }
 .term { border-bottom: 1px dotted var(--dim); cursor: help; position: relative; }
 .you { align-self: flex-end; max-width: 72%; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-.you .bubble { background: var(--band); padding: 3px 12px; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .you.sending { opacity: .55; }
 .you .no-reply { margin-top: -2px; font-size: var(--fs-small); color: var(--amber); }  /* no note answered it in time (paintUnanswered) */
 .thumbs { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
@@ -435,7 +433,7 @@ section.group[data-group="team"] .side-title { position: relative; }
 .ask-send { border-color: var(--accent); background: var(--accent); color: #fff; }
 .ask-send:hover { background: #1a93a6; }
 .ask-error { color: var(--red); font-size: 12px; } .ask-error:empty { display: none; }
-#composer { margin: 6px 24px 10px; display: flex; flex-direction: column; gap: 4px; position: relative; }
+#composer { margin: 8px 24px; display: flex; flex-direction: column; gap: 4px; position: relative; }
 #tray { display: flex; gap: 8px; flex-wrap: wrap; padding: 2px 0 4px; }
 .chip { position: relative; display: flex; align-items: center; gap: 8px; border: 1px solid var(--edge); border-radius: 8px; padding: 4px 26px 4px 4px;
   background: var(--ask); font-size: 12px; color: var(--body); max-width: 240px; animation: item-in .18s var(--ease); }
@@ -446,12 +444,6 @@ section.group[data-group="team"] .side-title { position: relative; }
 .chip.busy { opacity: .6; }
 .chip .remove { position: absolute; top: 0; right: 1px; color: var(--dim); width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border-radius: 12px; }
 .chip .remove:hover { color: var(--text); background: var(--band); }
-#box { display: flex; align-items: flex-start; gap: 10px; padding: 6px 6px 6px 14px; border: 1px solid var(--edge); border-radius: 8px; transition: border-color .15s; }
-#box:focus-within { border-color: var(--accent); }
-#caret { color: var(--accent-text); }
-#caret { padding-top: 3px; }
-#msg { flex: 1; background: none; border: 0; outline: none; color: var(--text); font: inherit; resize: none; padding: 3px 0;  /* its first line on the attach button's centre line */ max-height: 180px; overflow-y: auto; }
-#msg::placeholder { color: var(--faint); }
 /* what an action answered ("Copied.", "Not sent: …") is a line on the status bar, before the limits: never over the
    chat (an answer form's Send and Reject sit just above the box) nor over what is typed */
 #status { max-width: 44vw; padding: 0 8px; font-family: var(--font-sans); color: var(--color-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; transition: opacity .2s; }
@@ -726,7 +718,7 @@ section.group[data-group="team"] .side-title { position: relative; }
 #build-pin .plan-detail { max-height: 40vh; overflow: auto; }
 
 /* your line's ticks, as in WhatsApp: one grey = delivered, two green = the coordinator is working on it */
-.you .bubble .ticks { float: right; margin: 6px -4px -2px 12px; font-size: 11px; line-height: 1; letter-spacing: -2px; user-select: none; }
+.you .bubble .ticks { margin-left: 8px; font-size: 11px; line-height: 1; letter-spacing: -2px; user-select: none; }
 .you .bubble .ticks.sent { color: var(--dim2); } .you .bubble .ticks.sent::after { content: '✓'; }  /* drawn, not text: a copy of the line leaves it out */
 .you .bubble .ticks.seen { color: var(--green); } .you .bubble .ticks.seen::after { content: '✓✓'; }
 .row .right.dot-only { min-width: 14px; text-align: center; cursor: default; }  /* a state is its dot; the word is the tooltip */
@@ -752,10 +744,7 @@ select { appearance: none; -webkit-appearance: none; padding-right: 28px !import
 .ed-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; }
 .ed-dir { flex: 1; min-width: 0; }
 
-/* Reply and times (reply.js): the quote strip is the top row inside the chat box; a message's time shows on a click; the quoted message lights up */
-#box { flex-wrap: wrap; }
-#reply-strip { flex: 1 0 100%; order: -1; padding: 0 6px 4px 0; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
-#reply-strip[hidden] { display: none; }
+/* Reply and times (reply.js): a message's time shows on a click; the quoted message lights up */
 .msg-time { display: none; }
 .item.show-time .msg-time { display: inline; }
 .item.lit { animation: none; outline: 1px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
