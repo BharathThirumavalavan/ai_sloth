@@ -46,12 +46,12 @@ function paintReviewComments() {
     if (!ed.getModel()) continue;
     const mine = mineOn(info), lines = ed.getModel().getLineCount();
     info.marks = ed.createDecorationsCollection(mine.filter((c) => c.line <= lines).map((c) => ({ range: new monaco.Range(c.line, 1, c.line, 1),
-      options: { glyphMarginClassName: `ml-1 size-2 rounded-full ${c.blocking ? 'bg-red' : c.kind === 'info' ? 'bg-dim' : 'bg-amber'}`,
+      options: { glyphMarginClassName: `cm-mark ${c.blocking ? 'text-fail-icon' : c.kind === 'info' ? 'text-on-surface-variant' : 'text-warn-icon'}`,
         glyphMarginHoverMessage: { value: `${c.kind === 'info' ? 'Information' : c.blocking ? 'Blocking review comment' : 'Review comment'}: ${c.body.slice(0, 120)}` } } })));
     const at = info.where(), notes = typeof TD === 'undefined' || !at ? [] : TD.notes.filter((n) => n.file && n.status !== 'done' && at.names.includes(n.file) && at.side === 'new' && n.line <= lines);
     info.notes?.clear();
     info.notes = ed.createDecorationsCollection(notes.map((n) => ({ range: new monaco.Range(n.line, 1, n.line, 1),
-      options: { glyphMarginClassName: 'ml-1 size-2 rounded-full bg-teal', glyphMarginHoverMessage: { value: `Note ${n.id}: ${n.body.slice(0, 120)}` } } })));
+      options: { glyphMarginClassName: 'cm-mark text-primary', glyphMarginHoverMessage: { value: `Note ${n.id}: ${n.body.slice(0, 120)}` } } })));
     for (const c of mine) if (c.line <= lines) addZone(ed, info, c.line, commentCard(c));
     if (CM.adding && CM.adding.ed === ed && CM.adding.line <= lines) addZone(ed, info, CM.adding.line, CM.adding.box);
   }
@@ -107,7 +107,7 @@ function commentCard(c) {
     ...(c.replies || []).map((r) => h('div', { class: 'border-l-2 border-outline-variant pl-2 text-body-medium text-on-surface' }, h('span', { class: 'text-on-surface-variant', text: `${who(r.by)}: ` }), h('span', { text: r.body }))),
     c.assignee ? h('div', { class: 'text-label-medium text-on-surface-variant', text: `Assigned to ${capital(c.assignee)}` }) : '',
     CM.replying === c.id ? h('div', { class: 'flex flex-col gap-2' }, reply, h('div', { class: 'flex justify-end' }, M3.button({ label: 'Send reply', variant: 'tonal', onClick: send }))) : '');
-  return h('div', { class: 'cm-card my-1 mr-6 ml-12 min-w-0', 'data-comment': c.id, 'data-kind': c.kind, 'data-status': c.status }, card);
+  return h('div', { class: 'cm-card my-1 mr-4 min-w-0', 'data-comment': c.id, 'data-kind': c.kind, 'data-status': c.status }, card);
 }
 
 // "Add comment" in an editor's menu: a box under the line, then the comment is kept and shown there. A comment made in a change
