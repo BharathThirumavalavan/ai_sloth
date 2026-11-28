@@ -163,7 +163,7 @@ function submitReview() {
 }
 
 async function submit() {
-  const typed = msg.value.trim(), text = typed;
+  const typed = msg.value.trim(), quoted = REPLY.take(), text = quoted && typed ? `${quoteBlock(quoted.text)}\n${typed}` : typed;  // a reply: the quoted words first
   if (S.attachments.some((a) => a.busy)) return status('One moment: an attachment is still being prepared.');
   if (!text && !S.attachments.length) return null;
   // the plan row changed a moment ago (a new version, or it now waits): an Enter already on its way is not a yes to it
@@ -172,6 +172,7 @@ async function submit() {
   const draft = { text: msg.value, attachments: S.attachments };
   const files = draft.attachments.map((a) => ({ path: a.entry.path, name: a.entry.name, kind: a.kind, frames: a.frames.map((f) => f.path) }));
   remember(typed);
+  REPLY.clear();
   msg.value = '';
   S.attachments = [];
   paintTray();
@@ -190,6 +191,8 @@ async function submit() {
     refreshPeek();
   } else if (!msg.value && !S.attachments.length) {  // not sent: the line and its files are back in the input
     msg.value = draft.text;
+    REPLY.quote ||= quoted;  // and its quote
+    paintStrip();
     S.attachments = draft.attachments;
     paintTray();
     grow();

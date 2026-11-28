@@ -309,7 +309,9 @@ const reportSaid = (it) => `The ${it.who} ${it.did} piece of work ${it.point}${i
 function buildItem(it) {
   if (it.type === 'you') {
     const ticks = h('span', { class: 'ticks', 'data-at': it.at || '' }), noReply = h('div', { class: 'no-reply', role: 'status', hidden: true });
-    return { noReply, el: h('div', { class: 'item you' }, it.files?.length ? thumbs(it.files) : null, h('div', { class: 'bubble' }, ...(it.text || '').split(/(https?:\/\/[^\s<>)\]]+)/).map((part, i) => (i % 2 ? inline(part).map((n) => dom(n)) : part)).flat(), ticks), noReply) };
+    const { quote, rest } = splitQuote(it.text);  // a reply starts with the words it quotes (reply.js)
+    return { noReply, el: h('div', { class: 'item you', 'data-at': it.at || null, 'data-time': it.at ? hm(it.at) : null }, it.files?.length ? thumbs(it.files) : null, h('div', { class: 'bubble' }, quote ? quoteNode(quote) : null,
+      ...rest.split(/(https?:\/\/[^\s<>)\]]+)/).map((part, i) => (i % 2 ? inline(part).map((n) => dom(n)) : part)).flat(), ticks), noReply) };
   }
   if (it.type === 'card') return buildCardRow();
   if (it.type === 'permission') return buildPermRow();
@@ -321,12 +323,12 @@ function buildItem(it) {
   }
   // the coordinator answered in its own terminal, not with a note (bridge.py add_said): its words, quietly
   if (it.type === 'said') {
-    return { el: h('div', { class: 'item said' }, h('div', { class: 'said-label', text: `The coordinator said in its terminal · ${hm(it.at)}` }),
+    return { el: h('div', { class: 'item said', 'data-at': it.at || null }, h('div', { class: 'said-label' }, 'The coordinator said in its terminal', h('span', { class: 'msg-time', text: ` · ${hm(it.at)}` })),
       h('div', { class: 'note-body md' }, md(it.text))) };
   }
   const head = h('div', { class: 'head' }, h('span', { class: 'dot' }), h('span', { class: 'title' }, h('span', { class: 'pill question' }), it.title), h('span', { class: 'meta' }),
     h('button', { class: 'pin', 'data-pin': it.at }, pinIcon()));
-  return { head, el: h('div', { class: 'item note' }, it.asked && h('div', { class: 'asked', text: `You asked: "${it.asked}"` }), head,
+  return { head, el: h('div', { class: 'item note', 'data-at': it.at || null }, it.asked && h('div', { class: 'asked', text: `You asked: "${it.asked}"` }), head,
     h('div', { class: 'note-body md' }, md(it.body), it.picture && h('div', { class: 'note-picture', role: 'button', tabindex: 0, title: 'Click to see it larger' }),
       it.files?.length ? thumbs(it.files) : null, it.report && h('p', {}, 'Full report: ', link(it.report, it.report))),
     h('div', { class: 'answer' })) };
@@ -340,7 +342,7 @@ function paintHead({ head, it, el }) {
   head.children[0].textContent = it.q && !waiting ? '✓' : '●';
   head.querySelector('.pill').textContent = waiting ? `Question ${it.q}` : '';
   keyed(head.children[2], [it.q, waiting, hm(it.at)], () => (it.q
-    ? [`Q${it.q} · `, waiting ? h('b', { text: 'waiting for you' }) : '✓ answered', ` · ${hm(it.at)}`] : hm(it.at)));
+    ? [`Q${it.q} · `, waiting ? h('b', { text: 'waiting for you' }) : '✓ answered', h('span', { class: 'msg-time', text: ` · ${hm(it.at)}` })] : h('span', { class: 'msg-time', text: hm(it.at) })));  // the time shows on a click (reply.js)
   const pinned = S.st.pad.some((e) => e.source?.note === it.at);
   head.children[3].classList.toggle('on', pinned);
   for (const [k, v] of [['aria-label', pinned ? 'Pinned on the notepad' : 'Pin this note to the notepad'], ['aria-pressed', String(pinned)],
