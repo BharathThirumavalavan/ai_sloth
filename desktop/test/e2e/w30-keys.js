@@ -56,7 +56,8 @@ module.exports = (step, T) => {
     T.key('Enter');
     const shown = `S.view === 'file' && activeTab()?.key === ${JSON.stringify(`file:${file}`)}`;
     await T.until('Enter opened the file', `!${palette} && ${shown}`);
-    await onPage('w');
+    await T.js('document.activeElement?.blur()');  // the file's group keeps the keys: the chat's box would make ctrl+w close the chat, which may close now
+    T.key('w', ['control']);
     await T.until('ctrl+w closed it', `!Layout.groupOf(S.layout, ${JSON.stringify(`file:${file}`)})`);
     await onPage('t', ['control', 'shift']);
     await T.until('ctrl+shift+t opened it again', shown);
