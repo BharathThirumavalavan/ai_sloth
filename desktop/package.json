@@ -10,13 +10,27 @@
     "test": "node --test test/unit.test.js test/viz.test.js test/no-arbitrary.test.js test/outline.test.js && ~/.local/share/claude-group/venv/bin/python test/test_bridge.py && python3 test/test_filetree.py && python3 test/test_viz.py && AI_SLOTH_HIDDEN=1 electron --no-sandbox --ozone-platform=x11 test/components.js && AI_SLOTH_HIDDEN=1 electron --no-sandbox --ozone-platform=x11 test/e2e.js",
     "css": "tailwindcss -i renderer/tw.src.css -o renderer/tailwind.css --minify",
     "whiteboard": "node tools/build-whiteboard.js",
-    "postinstall": "node tools/build-whiteboard.js"
+    "postinstall": "node tools/build-whiteboard.js",
+    "appimage": "electron-builder --linux AppImage"
+  },
+  "build": {
+    "appId": "ai_sloth",
+    "productName": "ai_sloth",
+    "artifactName": "ai_sloth-${version}.AppImage",
+    "asar": false,
+    "files": ["**/*", "!test/", "!tools/", "!icon-original.png", "!**/__pycache__/"],
+    "extraResources": [
+      { "from": "../skill", "to": "skill", "filter": ["**/*", "!**/__pycache__/"] },
+      { "from": "../python", "to": "python" }
+    ],
+    "linux": { "target": "AppImage", "executableName": "ai_sloth", "icon": "icon.png", "category": "Development" }
   },
   "devDependencies": {
     "@excalidraw/excalidraw": "^0.18.1",
     "@excalidraw/mermaid-to-excalidraw": "^3.6.0",
     "@tailwindcss/cli": "^4.3.5",
     "electron": "^45.3.4",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
