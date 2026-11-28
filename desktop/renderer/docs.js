@@ -101,12 +101,14 @@ function drop(key) {
   if (rt?.models) { if (D.diffFor === rt) { D.diff.setModel(null); D.diffFor = null; } rt.models.original.dispose(); rt.models.modified.dispose(); }
   D.open.delete(key);
 }
+const closedTabs = [];  // ctrl+shift+t opens the last one again
 function closeTab(key, gid = S.layout.focus) {
   const tab = Layout.group(S.layout, gid)?.tabs.find((t) => t.key === key);
   if (!tab || tab.kind === 'chat') return;
   const next = Layout.close(S.layout, gid, key);
   if (isDirty(key) && !Layout.groupOf(next, key) && !confirm(`Close ${tabKind(tab).name(tab)} without saving your edits?`)) return;
   setLayout(next);
+  closedTabs.push(tab);
 }
 // Close Others, Close to the Right, Close Saved, Close All: pinned tabs stay; edits not saved are asked about once.
 function closeMany(gid, which, key) {
