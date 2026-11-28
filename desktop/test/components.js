@@ -273,9 +273,9 @@ app.whenReady().then(async () => {
         const [approve, back] = c.querySelectorAll('button');
         approve.click(); back.click();
         const form = c.querySelector('form'); form.input.value = '503 not retried'; form.input.dispatchEvent(new Event('input')); form.requestSubmit();
-        const heading = [c.querySelector('h3').parentElement.textContent, c.querySelector('ol').nextElementSibling.textContent], looks = [back.dataset.variant, form.querySelector('button').textContent]; c.remove();
+        const heading = [c.querySelector('h3').textContent, c.querySelector('h3').parentElement.lastChild.textContent, c.querySelector('ol').nextElementSibling], looks = [back.dataset.variant, form.querySelector('button').textContent]; c.remove();
         return [strip, heading, [...c.querySelectorAll('ul li')].map((li) => li.textContent), badges, looks, calls]`);
-      assert.deepEqual(r, [['check', 'step', '3'], ['Build', 'Stage 2 of 3'], ['check_circleTests pass', 'radio_button_uncheckedPull request'],
+      assert.deepEqual(r, [['check', 'step', '3'], ['Build', 'Stage 2 of 3', null], ['check_circleTests pass', 'radio_button_uncheckedPull request'],
         ['neutral radio_button_uncheckedYou:Pending', 'success checkAgent:Signed'], ['tonal', 'arrow_forward'], ['approve', 'back: 503 not retried']]);
     });
 
@@ -294,7 +294,7 @@ app.whenReady().then(async () => {
           work: [{ title: 'Reminder', state: 'done', label: 'Done' }, { title: 'Retry', state: 'now', label: 'Testing', latest: 'Writing the 429 test', who: 'tester' }] });
         const work = [...w.querySelectorAll('[data-state]')].map((li) => [li.dataset.state, li.textContent]);
         return [c.querySelectorAll('[data-plan-step]').length, shut, open, opened, head, w.querySelector('ol').nextElementSibling.textContent, w.querySelector('[data-history]').textContent, work]`);
-      assert.deepEqual(r, [2, ['false', true], ['true', false, 'Why: The copy goes staleAlso changes: None'], ['src/reminder.ts'], 'Planv1written 10:59', '1 of 2 done', 'historyReplaced v1 at 11:05',
+      assert.deepEqual(r, [2, ['false', true], ['true', false, 'Why: The copy goes staleAlso changes: None'], ['src/reminder.ts'], 'Planv1written 10:59Stage 2 of 3', '1 of 2 done', 'historyReplaced v1 at 11:05',
         [['done', 'check_circleReminderDone'], ['now', 'radio_button_checkedRetryTestingT— Writing the 429 test']]]);
     });
 
