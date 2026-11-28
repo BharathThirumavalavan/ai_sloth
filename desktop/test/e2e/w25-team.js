@@ -55,8 +55,21 @@ module.exports = (step, T) => {
     assert.deepEqual(lines.map(([text]) => ['Coordinator', 'Builder', 'Tester'].find((n) => text.startsWith(n))), ['Coordinator', 'Builder', 'Tester'], `every agent: ${JSON.stringify(lines)}`);
     assert.ok(lines.every(([, oneLine]) => oneLine), 'each fits one line');
     await T.shot('w25-agents-box');
+    T.mouseClick(...chip);
+    await T.until('a second click on the chip closes it', `!${pop} && document.getElementById('agents-chip').getAttribute('aria-expanded') === 'false'`);
+    await T.sleep(400);
+    assert.ok(await T.js(`return !${pop}`), 'and it stays closed');
+    T.mouseClick(...chip);
+    await T.until('a third click opens it again', `!!${pop}`);
     T.key('Escape');
     await T.until('Esc closes it', `!${pop}`);
+    const bell = await T.js(`const b = document.querySelector('#bell'); if (!b.getClientRects().length) return null; const r = b.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]`);
+    if (bell && await T.js(`return !!waitingItems().length`)) {
+      T.mouseClick(...bell);
+      await T.until('the bell opens its box', `!!document.querySelector('#waiting')`);
+      T.mouseClick(...bell);
+      await T.until('the bell clicked again closes it', `!document.querySelector('#waiting') && document.querySelector('#bell').getAttribute('aria-expanded') === 'false'`);
+    }
     await T.click('#agents-chip');
     await T.until('open again', `!!${pop}`);
     const [x, y] = await T.js(`const r = document.querySelector('.group[data-group="team"] .fold-name').getBoundingClientRect(); return [Math.round(r.left + 4), Math.round(r.top + r.height / 2)]`);

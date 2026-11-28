@@ -82,7 +82,9 @@
     // A live terminal or the chat keeps scrolling while agents work; only a scroll that moves the anchor closes it.
     const scrolled = (e) => { if (e.target === document || e.target.contains?.(anchor)) close(); };
     // Focus moved on, by Tab or a click, while the window kept focus: switching windows leaves it open.
-    const leave = () => setTimeout(() => { if (document.hasFocus() && !panel.contains(document.activeElement)) close(); }, 0);
+    const leave = () => setTimeout(() => { if (document.hasFocus() && !panel.contains(document.activeElement) && !anchor.contains(document.activeElement)) close(); }, 0);
+    // a click on its own anchor closes it rather than opening it again (not for a menu at the pointer)
+    const again = (e) => { e.stopImmediatePropagation(); e.preventDefault(); close(); };
     const listen = (on) => {
       const method = on ? 'addEventListener' : 'removeEventListener';
       document[method]('scroll', scrolled, true);
@@ -92,13 +94,20 @@
     };
     let closed = false;
     listen(true);
-    setTimeout(() => { if (!closed) document.addEventListener('pointerdown', outside); }, 0);  // not the click that opened it
+    if (anchor.hasAttribute?.('aria-haspopup')) anchor.setAttribute('aria-expanded', 'true');
+    setTimeout(() => {  // not the click that opened it
+      if (closed) return;
+      document.addEventListener('pointerdown', outside);
+      if (!box) anchor.addEventListener('click', again, true);
+    }, 0);
     function close() {
       if (closed) return;
       closed = true;
       grown.disconnect();
       listen(false);
       document.removeEventListener('pointerdown', outside);
+      anchor.removeEventListener('click', again, true);
+      if (anchor.hasAttribute?.('aria-haspopup')) anchor.setAttribute('aria-expanded', 'false');
       if (panel.contains(document.activeElement)) anchor.focus?.({ preventScroll: true });
       animate(panel, { opacity: 0 }, 'effects-fast').then(() => { panel.remove(); panel.style.opacity = ''; });
       onClose?.();
