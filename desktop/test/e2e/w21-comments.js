@@ -35,7 +35,9 @@ module.exports = (step, T) => {
     assert.deepEqual(await buttons('k1'), ['Resolve', 'Close', 'Cancel', 'Assign', 'Reply'], 'a review comment');
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('${CARD('k1')} article > div:first-child > :nth-child(2), ${CARD('k3')} article > div:first-child > :nth-child(2)')].map((b) => b.textContent)`), ['Blocking', 'Fixed by AI'], 'its severity, or that an agent fixed it');
     assert.deepEqual(await buttons('k4'), ['Delete'], 'an information comment: delete only');
-    assert.equal(await T.js(`return [...document.querySelectorAll('.monaco-editor .cgmr.rounded-full')].map((m) => m.classList.contains('bg-red')).sort().join()`), 'false,false,true,true', 'a mark per comment, red for the two that block');
+    assert.equal(await T.js(`return [...document.querySelectorAll('.monaco-editor .cgmr.cm-mark')].map((m) => m.classList.contains('text-fail-icon')).sort().join()`), 'false,false,true,true', 'a mark per comment, red for the two that block');
+    assert.deepEqual(await T.js(`const s = getComputedStyle(document.querySelector('.monaco-editor .cgmr.cm-mark'), '::before'); return [s.width, s.height, s.borderRadius]`), ['6px', '6px', '50%'], 'a small dot beside the line number (E06)');
+    assert.equal(await T.js(`const c = document.querySelector('${CARD('k1')}'), code = c.closest('.monaco-editor').querySelector('.view-lines'); return Math.round(c.getBoundingClientRect().left - code.getBoundingClientRect().left)`), 0, 'the card starts at the code\'s left edge (E06)');
     assert.equal(await T.text(`${CARD('k3')} .border-l-2`), 'Builder: Renamed to total.', 'a reply');
     await T.shot('w21-comments-editor');
   });

@@ -95,19 +95,25 @@ module.exports = (step, T) => {
     assert.ok(Math.abs(e2.height - e1.height) <= 2 && Math.abs(f2.height - f1.height) <= 2, `the same sizes after the reload (${e1.height}/${f1.height} then ${e2.height}/${f2.height})`);
   });
 
-  step('W9 a section header\'s tools (three at most) show only while the pointer is on its pane or the keyboard is in it', async () => {
+  step('W9 the Explorer\'s title holds New File, New Folder, Refresh and Collapse Folders, always shown (E01, E16); a section header\'s tools (three at most) show only while the pointer is on its pane or the keyboard is in it', async () => {
     await away();
     await T.js(`document.activeElement?.blur()`);
-    const seen = () => T.js(`return ['#files-add', '#files-refresh', '#files-collapse'].map((s) => getComputedStyle(document.querySelector(s)).visibility)`);
-    assert.deepEqual(await seen(), ['hidden', 'hidden', 'hidden'], 'hidden with the pointer elsewhere');
+    const shown = (sels) => T.js(`return ${JSON.stringify(sels)}.map((s) => { const b = document.querySelector(s); return !!b.getClientRects().length && getComputedStyle(b).visibility; })`);
+    assert.deepEqual(await shown(['#files-add', '#files-folder', '#files-refresh', '#files-collapse']), ['visible', 'visible', 'visible', 'visible'], 'the Explorer\'s tools, with the pointer elsewhere');
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#side .side-title')].map((t) => t.querySelectorAll(':scope > button.add').length).filter((n) => n > 3)`), [], 'no header has more than three');
-    const head = await box(`${files} .side-title`);
+    await T.openTab('notes');
+    await away();
+    const secrets = '.group[data-group="secrets"]';
+    assert.deepEqual(await shown(['#secret-add']), ['hidden'], 'a section\'s tool hidden with the pointer elsewhere');
+    const head = await box(`${secrets} .side-title`);
     T.wc.sendInputEvent({ type: 'mouseMove', x: head.x, y: head.y });
     await T.sleep(150);
-    assert.deepEqual(await seen(), ['visible', 'visible', 'visible'], 'shown under the pointer');
+    assert.deepEqual(await shown(['#secret-add']), ['visible'], 'shown under the pointer');
     await away();
-    await T.js(`document.querySelector('${files} .fold').focus()`);
-    assert.deepEqual(await seen(), ['visible', 'visible', 'visible'], 'shown with the keyboard in the pane');
+    await T.js(`document.querySelector('${secrets} .fold').focus()`);
+    assert.deepEqual(await shown(['#secret-add']), ['visible'], 'shown with the keyboard in the pane');
+    await T.js(`document.activeElement?.blur()`);
+    await T.openTab('code');
     // collapse all closes every folder, refresh keeps the rows
     await T.click('#files-collapse');
     await T.until('no folder open', `!document.querySelector('#grp-files .ft-dir[aria-expanded="true"]:not(.tree-sticky *)')`);
