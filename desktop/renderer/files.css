@@ -87,6 +87,12 @@
 ::highlight(fv-hit) { background-color: #d9b25f55; }
 ::highlight(fv-cur) { background-color: #d9b25f; color: #1a1b1e; }
 
+/* Marks in VS Code's editor (search.js, comments.js): the Search part's matches as its list shows them, a comment's
+   small dot beside its line number. */
+.monaco-editor .sr-mark { background: var(--color-warn-container); color: var(--color-on-warn-container); font-weight: 700; border-radius: 2px; }
+.monaco-editor .cm-mark { display: grid !important; place-items: center; }  /* Monaco sizes the margin's box; the dot sits in its middle */
+.monaco-editor .cm-mark::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
 /* The search at rest is one icon (the notepad's; a preview's has none); opened, it is the bar. */
 .fv-find > :not(.fv-find-open) { display: none; }
 .fv-find.open > * { display: revert; }

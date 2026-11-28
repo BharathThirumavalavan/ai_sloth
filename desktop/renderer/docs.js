@@ -453,8 +453,17 @@ async function mountCode(g, body, tab, rt) {
   if (g.viewStates[tab.key]) ed.restoreViewState(g.viewStates[tab.key]);
   g.codeFor = rt;
   g.codeKey = tab.key;
-  if (D.reveal?.key === tab.key) { ed.setPosition({ lineNumber: D.reveal.line, column: 1 }); ed.revealLineInCenter(D.reveal.line); D.reveal = null; ed.focus(); }
+  const line = D.reveal?.key === tab.key && D.reveal.line;
   ed.layout();
+  if (line) {
+    D.reveal = null;
+    ed.setPosition({ lineNumber: line, column: 1 });
+    ed.revealLineInCenter(line);
+    const top = ed.getVisibleRanges()[0]?.startLineNumber;
+    if (top > 1) ed.setScrollTop(ed.getTopForLineNumber(top));  // the first line shown whole, not cut by the editor's top edge
+    ed.focus();
+  }
+  markMatches(ed);  // search.js
   paintReviewComments();  // comments.js: the cards of the file now shown
 }
 
