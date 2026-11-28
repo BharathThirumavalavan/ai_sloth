@@ -82,7 +82,7 @@ function exactBlock(c) {
 
 // what two models found when they read the card against the notepads: for the user to weigh, never a stop
 const ruleNotes = (c) => (c.rule_notes?.items?.length ? h('div', { class: 'ap-part ap-notes' }, h('span', { class: 'section-label', text: 'Rule notes' }),
-  h('div', { class: 'label', text: 'Read against your notepads. They do not stop the card.' }), c.rule_notes.items.map((x) => ruleItem(x, 'Rule'))) : null);
+  h('div', { class: 'label', text: 'Checked against your notepads; never blocks' }), c.rule_notes.items.map((x) => ruleItem(x, 'Rule'))) : null);
 
 function cardBody(c) {
   if (c.invalid) return [h('div', { class: 'ap-why', text: 'This card is not a valid card (its file was changed or is damaged), so it cannot be answered.' })];
@@ -180,8 +180,8 @@ const KIND_WORDS = { implement: 'start of work on a plan', commit: 'commit', pus
 // The three positions, from asking everything to asking almost nothing. One line each: this box must read at a glance.
 const MODE_LEVELS = [
   { id: 'hands', words: 'Hands on', chip: 'HANDS-ON', about: 'Asks you for everything, every time.' },
-  { id: 'moderate', words: 'Moderate', chip: 'MODERATE', about: 'Approves the plan and commits for you; how each point is built still waits for your click. Asks before sending anything outside.', risky: true },
-  { id: 'vibe', words: 'Vibe frenzy', chip: 'VIBE FRENZY', about: 'Approves the plan and commits for you; how each point is built still waits for your click. Sends outside after you approve the first of each kind.', risky: true }];
+  { id: 'moderate', words: 'Moderate', chip: 'MODERATE', about: 'Approves plan and commits; asks before sending out', risky: true },
+  { id: 'vibe', words: 'Vibe frenzy', chip: 'VIBE FRENZY', about: 'Approves plan and commits; asks once per kind', risky: true }];
 const modeLevel = () => MODE_LEVELS.find((l) => l.id === S.mode.level) || MODE_LEVELS[0];
 
 const paintMode = () => Statusbar.paintBar();
@@ -208,7 +208,7 @@ function toggleMode(show) {
       iconBtn('close', { class: 'icon-btn dlg-x', type: 'button', 'data-mode': 'stay', onclick: () => toggleMode(false) }, 'Cancel'),
       h('div', { class: 'mode-levels', role: 'radiogroup', 'aria-label': 'How much the team does by itself' }, MODE_LEVELS.map((l) => h('label', { class: `mode-level${pick === l ? ' on' : ''}` },
         h('input', { type: 'radio', name: 'mode-level', value: l.id, checked: pick === l, onchange: () => { pick = l; paintBox(); } }), h('span', { class: 'mode-name', text: l.words })))),
-      h('p', { class: 'mode-about', 'aria-live': 'polite', text: pick.about }),
+      h('p', { class: 'mode-about text-body-small text-on-surface-variant', 'aria-live': 'polite', text: pick.about }),
       h('div', { class: 'ap-buttons' }, h('button', { class: 'st-btn', type: 'button', 'data-mode': 'cancel', text: 'Cancel', onclick: () => toggleMode(false) }),
         h('button', { class: pick.risky ? 'go' : 'stay', 'data-mode': pick.id, disabled: pick === modeLevel(), text: pick.risky ? `I accept: use ${pick.words}` : `Use ${pick.words}`, onclick: () => setMode(pick.id, true) })));
     $('#mode-box input:checked').focus();

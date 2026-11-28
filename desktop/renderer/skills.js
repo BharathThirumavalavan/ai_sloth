@@ -1,6 +1,6 @@
 'use strict';
 const SK = { list: null, open: new Map(), naming: null, imports: null, importing: false };
-const SAYS_WHEN = 'A save or an import reaches a session when it starts or restarts.';
+const SAYS_WHEN = 'Sessions get changes when they restart.';
 const skillKey = (full) => `skill:${full}`;
 const shownSkill = () => { const t = Tabs.active(); return t?.kind === 'skill' ? t.full : null; };
 const skillState = (t) => SK.open.get(t.full);
@@ -140,7 +140,7 @@ async function giveSkill(full, member, on) {
 
 // Worked out by the engine from the saved presets when the tab opens, never written into the SKILL.md.
 function usesBox(full, s) {
-  const u = s.usage, p = s.team, line = (cls, text) => h('p', { class: `${cls} m-0 text-body-medium text-on-surface-variant`, text });
+  const u = s.usage, p = s.team, line = (cls, text) => h('p', { class: `${cls} m-0 text-body-small text-on-surface-variant`, text });
   const others = byPreset((u?.named_by || []).filter((r) => r.preset !== p?.name));
   return h('div', { class: 'skill-uses flex shrink-0 flex-col gap-2 border-b border-outline-variant px-6 py-4 font-sans', 'aria-label': 'Who uses it' },
     h('div', { class: 'skill-named flex flex-wrap items-center gap-2' }, h('span', { class: 'text-label-large-emphasized text-on-surface', text: 'Who uses it' }),
@@ -253,13 +253,13 @@ function paintImport(host) {
   const count = () => { const n = rows.filter((r) => r.tick).length; go.setLabel(n ? `Import ${n}` : 'Import'); go.disabled = !n; };
   const tick = (r) => M3.checkbox({ checked: r.tick || r.here, disabled: r.here, label: r.here ? `${r.name} is here already` : `Import ${r.name}`, onChange: (on) => { r.tick = on; count(); } });
   host.replaceChildren(h('div', { class: 'skill-import flex min-h-0 flex-1 flex-col' },
-    h('div', { class: 'flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-10 pb-4 pt-6 font-sans' }, pageHead('Import from Claude Code', 'The skills Claude Code has, to copy into the ones sessions use.'),
+    h('div', { class: 'flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-10 pb-4 pt-6 font-sans' }, pageHead('Import from Claude Code', 'Copy Claude Code skills for sessions to use'),
       rows.length ? h('div', { class: 'import-list flex max-w-5xl flex-col gap-1 rounded-large bg-surface-container-low p-2' }, rows.map((r) => h('label', { class: `import-row flex min-h-12 items-center gap-4 rounded-medium px-3 text-body-medium ${r.here ? 'text-on-surface-variant' : 'cursor-pointer bg-surface-container text-on-surface hover:bg-surface-container-high'}`, 'data-import': r.name, title: `${r.name}, copied as ${r.skill}` }, tick(r),
         h('span', { class: `import-name w-48 shrink-0 truncate ${r.here ? 'opacity-38' : ''}`, text: r.name }), h('span', { class: `import-desc min-w-0 flex-1 truncate text-on-surface-variant ${r.here ? 'opacity-38' : ''}`, text: r.description }),
         r.here ? withId(M3.assistChip({ label: 'Here', icon: 'check_circle', disabled: true }), null, { 'data-here': '' }) : null)))
         : h('div', { class: 'empty', text: 'Claude Code has no skills here: none in ~/.claude/skills or its plugins.' })),
     h('div', { class: 'px-10 pb-6 pt-4 font-sans' }, h('div', { class: 'import-foot flex max-w-5xl items-center gap-4' },
-      h('span', { class: 'import-said min-w-0 flex-1 text-body-medium text-on-surface-variant', text: `One already here is kept as it is. ${SAYS_WHEN}` }), go))));
+      h('span', { class: 'import-said min-w-0 flex-1 text-body-small text-on-surface-variant', text: 'Skills already here are kept as they are' }), go))));
   return count();
 }
 Tabs.register('skill-import', { view: 'skill-import', glyph: 'download', name: () => 'Import from Claude Code', title: () => 'The skills Claude Code has (~/.claude), to copy into the ones sessions load',

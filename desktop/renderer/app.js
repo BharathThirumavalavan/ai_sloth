@@ -835,8 +835,8 @@ function secretForm() {
   } }), 'secret-show');
   value.append(eye);
   return h('form', { id: 'secret-box', class: M3.DIALOG_PANEL, role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Save a secret', autocomplete: 'off', onsubmit: saveSecret },
-    dialogHead('lock', 'Save a secret for this task', 'A token, password or API key. Saved encrypted on this machine. Never shown again.'),
-    name, h('div', { class: 'flex flex-col gap-1' }, value, h('span', { class: 'px-4 text-label-small text-on-surface-variant', text: 'pasted value stays hidden' })),
+    dialogHead('lock', 'Save a secret for this task', 'Saved encrypted here; never shown again'),
+    name, h('div', { class: 'flex flex-col gap-1' }, value, h('span', { class: 'px-4 text-body-small text-on-surface-variant', text: 'Pasted value stays hidden' })),
     h('label', { class: 'flex cursor-pointer items-center gap-2 text-body-medium text-on-surface' }, withId(M3.checkbox({ label: 'For every task, not only this one' }), 'secret-shared'), 'For every task, not only this one'),
     error, dialogButtons('secret', () => toggleSecret(false), 'Save'));
 }
@@ -859,11 +859,10 @@ async function saveSecret(e) {
 
 // ---- the Team's +: a member for this task only, or a plain shell in the task's folder ---------------------------
 const BASES = { readonly: 'Read and report', tester: 'Test', builder: 'Change code (after your approval)' };
-// what each choice lets the member do, with an example of a job that fits it
 const BASE_SAYS = {
-  readonly: 'Reads the code and the team\'s notes and writes what it finds on the notepad. Changes no code. Example: "read the payments code and explain how refunds work".',
-  tester: 'Runs the app and the tests, and reports what passes and fails. Changes no code. Example: "run the checkout tests on staging every time the builder finishes".',
-  builder: 'Changes code, only after you approve, like the builder. Example: "build the frontend half while the builder does the backend".',
+  readonly: 'Reads only; changes no code',
+  tester: 'Runs the tests; changes no code',
+  builder: 'Works like the builder, beside it',
 };
 function memberForm() {
   const error = dialogError('member-error'), count = h('span', { class: 'shrink-0 text-label-small text-on-surface-variant', text: '0/11' });
@@ -875,12 +874,12 @@ function memberForm() {
     error.textContent = '';
   } });
   name.append(count);
-  const says = h('p', { id: 'member-base-says', class: 'm-0 -mt-2 px-4 text-label-small text-on-surface-variant', text: BASE_SAYS.readonly });
+  const says = h('p', { id: 'member-base-says', class: 'm-0 -mt-2 px-4 text-body-small text-on-surface-variant', text: BASE_SAYS.readonly });
   const base = dialogField('member-base', { label: 'Allowed to', options: Object.entries(BASES), value: 'readonly', onInput: (v) => { says.textContent = BASE_SAYS[v]; } });
   const model = dialogField('member-model', { label: 'Model', options: [['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']], value: 'sonnet' });
   const role = dialogField('member-role', { label: 'Its job, in your words', rows: 5, maxlength: '4000', placeholder: 'What this member is for', onInput: () => { error.textContent = ''; } });
   return h('form', { id: 'member-box', class: M3.DIALOG_PANEL, role: 'dialog', 'aria-modal': 'true', 'aria-label': 'New team member', autocomplete: 'off', novalidate: true, onsubmit: addMember },
-    dialogHead('person_add', 'New team member', 'Works on this task only and reports to the coordinator.'),
+    dialogHead('person_add', 'New team member', 'This task only; reports to the coordinator'),
     name, h('div', { class: 'flex gap-2' }, withId(base, null, { class: 'flex-1' }), model), says, role,
     error, dialogButtons('member', () => toggleMember(false), 'Add member'));
 }
