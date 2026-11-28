@@ -100,4 +100,26 @@ module.exports = (step, T) => {
     await set('');
     assert.equal(await T.js(`return document.querySelector('#send').disabled`), true);
   });
+
+  step('w26 on a wide window the messages and the message box are one centred column of 800px at most; a session\'s warning is a small line that wraps', async () => {
+    const size = T.win.getContentSize(), side = await T.js(`return S.layout.sideOpen`);
+    const column = `const c = document.querySelector('#chat-box').getBoundingClientRect(), items = document.querySelector('#items').getBoundingClientRect(), box = document.querySelector('#composer').getBoundingClientRect();
+      return [Math.round(items.width), Math.round(items.left - box.left), Math.round(items.right - box.right), Math.round((items.left - c.left) - (c.right - items.right))]`;
+    const notice = 'Transcript saving is off, inherited CLAUDE_CODE_CHILD_SESSION marker · restart with CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1 to keep future transcripts';
+    await T.size(1600, 1000);
+    await T.js(`setLayout({ ...S.layout, sideOpen: false })`);
+    await T.until('the chat wider than the column', `document.querySelector('#chat-box').getBoundingClientRect().width > 900`);
+    assert.deepEqual(await T.js(column), [800, 0, 0, 0], 'at 1600: the messages 800px wide, centred, the message box under them edge to edge');
+    const warn = `S.team.team.coordinator.notice = ${JSON.stringify(notice)}; paintTop();`;  // again before each look: a team poll drops it
+    assert.deepEqual(await T.js(`${warn}
+      const a = document.querySelector('#alerts .alert-amber'), s = getComputedStyle(a), r = a.getBoundingClientRect(), items = document.querySelector('#items').getBoundingClientRect();
+      return [s.fontSize, s.lineHeight, a.textContent.endsWith('future transcripts'), a.scrollWidth <= a.clientWidth, Math.round(r.left - items.left)]`),
+    ['13px', '20px', true, true, 0], 'the warning in the main screen window\'s body-small (a step under its 14px text), whole, inside the column');
+    await T.shot('w26-chat-1600');
+    await T.size(1100, 800);
+    assert.ok(await T.js(`${warn} return document.querySelector('#alerts .alert-amber').getBoundingClientRect().height >= 32`), 'at 1100 the warning wraps to a second line');
+    await T.shot('w26-chat-1100');
+    await T.js(`delete S.team.team.coordinator.notice; paintTop(); setLayout({ ...S.layout, sideOpen: ${side} })`);
+    await T.size(size[0], size[1]);
+  });
 };
