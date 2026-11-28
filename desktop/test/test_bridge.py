@@ -68,6 +68,12 @@ check("the cursor on a later option; the key hints under the list, even at the o
       bridge.R.menu_of(lines(THREE))[:3], ("Pick a model", [("1", "Opus"), ("2", "Sonnet"), ("3", "Haiku")], 2))
 check("the user's own input line is not a choice list", bridge.R.menu_of(lines(INPUT_BOX)), None)
 check("one option alone is not a list", bridge.R.menu_of(lines(f"{RULE}\n Title\n ❯ Only one\n Enter to confirm\n")), None)
+# the status bar's limits come from the coordinator's own status line; a status line that does not show them gives none
+screen("coordinator", f"● Done.\n{RULE}\n❯ \n{RULE}\n  Opus · session 23% resets 08:30 │ weekly 27% resets Wed 15:30\n")
+limits = bridge.usage_of("g")
+screen("coordinator", f"● Done.\n{RULE}\n❯ \n{RULE}\n  ? for shortcuts\n")
+check("the limits are read from the coordinator's status line, and are none without it", (limits, bridge.usage_of("g")),
+      ("session 23% resets 08:30 │ weekly 27% resets Wed 15:30", None))
 
 # ---- which keys choose an option, and which prompt an answer is for --------------------------------------------
 screen("tester", THREE)
