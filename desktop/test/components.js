@@ -382,7 +382,7 @@ app.whenReady().then(async () => {
       assert.deepEqual(r, ['true', false, 'false']);
     });
 
-    await step('editor tab: the active tab is the filled pill; every tab shows its ×, which says "Hide (keeps running)", takes the tab out and fires onHide only', async () => {
+    await step('editor tab: the active tab is the filled pill; its × says "Hide (keeps running)", takes the tab out and fires onHide only', async () => {
       const r = await js(`const calls = [], strip = document.createElement('div'); document.body.append(strip);
         const tab = M3.editorTab({ label: 'Builder', icon: 'terminal', active: true, onSelect: () => calls.push('select'), onHide: () => calls.push('hide') });
         const picture = document.createElement('img'), quiet = M3.editorTab({ label: 'app.ts', picture, onSelect: () => calls.push('select app') });
@@ -392,12 +392,12 @@ app.whenReady().then(async () => {
         const x = tab.lastElementChild, label = x.getAttribute('aria-label'); x.click();
         const left = [...strip.children].map((c) => [c.firstElementChild === picture, c.textContent]); strip.remove();
         return [look, label, calls, left]`);
-      assert.deepEqual(r, [['rgb(54, 72, 77)', 'rgba(0, 0, 0, 0)', '1', '1'], 'Hide (keeps running)', ['select app', 'select app', 'hide'], [[true, 'app.tsclose']]]);
+      assert.deepEqual(r, [['rgb(54, 72, 77)', 'rgba(0, 0, 0, 0)', '1', '0'], 'Hide (keeps running)', ['select app', 'select app', 'hide'], [[true, 'app.tsclose']]]);
     });
 
     await step('editor tab with onClose: a note after the name; a dot shown at rest in place of the ×; the × fires onClose and the tab stays for the page to redraw', async () => {
       const r = await js(`const calls = [], strip = document.createElement('div'); document.body.append(strip);
-        const tab = M3.editorTab({ label: 'names.js', note: 'Working Tree', closeLabel: 'Close names.js', closeIcon: 'circle', onClose: () => calls.push('close') });
+        const tab = M3.editorTab({ label: 'names.js', note: 'Working Tree', closeLabel: 'Close names.js', closeIcon: 'circle', closeShows: 'always', onClose: () => calls.push('close') });
         strip.append(tab);
         const x = tab.querySelector('[data-part=close]'), shown = [tab.querySelector('[data-part=label]').textContent, tab.querySelector('[data-part=note]').textContent, x.textContent, getComputedStyle(x).opacity, x.getAttribute('aria-label')];
         x.click(); tab.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete' }));
