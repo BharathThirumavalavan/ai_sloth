@@ -86,6 +86,7 @@ function paintTerms() {
   const asking = watchingSession() && !!S.peek?.prompt, live = (name) => !!S.terms.get(name)?.live, on = watchingSession() && live(S.role) && !asking, view = $('#view-peek');
   view.classList.toggle('term-live', on);
   view.hidden = on;
+  for (const room of ['p-4', 'gap-4']) $('#page-session').classList.toggle(room, !on);
   for (const f of document.querySelectorAll('iframe[data-term]')) {
     const session = !!f.closest('#page-session'), mine = !session || f.dataset.term === S.role;
     f.hidden = !mine || !live(f.dataset.term) || (session && asking);
@@ -99,7 +100,7 @@ function peekChanged() {
   S.peekAsked++;
   if (!S.role) return;
   (S.smith ? paintSmith : paintPeek)();
-  if (S.smith || !S.terms.get(S.role)?.live) sayBox.input.focus();
+  if (S.smith) sayBox.input.focus();
 }
 
 function showPeek(role) {
@@ -144,35 +145,29 @@ function infoBlocks(role) {
   ];
 }
 
-async function onSessionClick(e) {
-  const d = e.target.closest('button')?.dataset || {};
-  if (d.restart) S.restartAsk = { role: d.restart, model: d.model || null };
-  else if (d.restartNo) S.restartAsk = null;
-  else if (d.restartYes && S.restartAsk) {
-    const { role, model } = S.restartAsk;
-    S.restartAsk = null;
-    status(`Restarting the ${role}…`);
-    say(await api.restartSession(role, model));
+const MODELS = ['opus', 'sonnet', 'haiku'];
+// A stopped session's one card: the model it last ran on picked (none when the bridge does not know it), and Resume.
+function resumeCard(role, model) {
+  let pick = MODELS.find((x) => model?.includes(x)) ?? null;
+  const resume = async () => {
+    status(`Resuming the ${role}…`);
+    say(await api.restartSession(role, pick));
     refreshTeam();
-  } else return null;
-  return paintPeek();
+  };
+  return withId(M3.card({ variant: 'outlined', title: `The ${role} is stopped`, body: 'Resume it on a model. It keeps its history.',
+    children: [withId(M3.segmented({ options: MODELS.map((x) => ({ id: x, label: capital(x) })), selected: pick, label: 'Model', onChange: (x) => { pick = x; } }), null, { class: 'mt-3' })],
+    actions: [M3.button({ label: 'Resume', icon: 'play_arrow', onClick: resume })] }), 'resume-card', { class: 'w-96 self-start' });
 }
 
-const textBtn = (label, data) => withId(M3.button({ label, variant: 'text' }), null, data);
 function paintPeek() {
-  const role = S.role, m = S.team?.team?.[role], state = m?.state;
-  keyed(peekSession, [role, state, S.restartAsk], () => (state !== 'stopped' ? [] : S.restartAsk?.role === role
-    ? h('span', { class: 'ask flex items-center gap-2 text-body-medium text-on-surface' }, `Restart the ${role}${S.restartAsk.model ? ` on ${S.restartAsk.model}` : ''}? It keeps its history.`,
-      textBtn(`Yes, restart the ${role}`, { 'data-restart-yes': '1' }), textBtn('No', { 'data-restart-no': '1' }))
-    : [textBtn('Restart', { 'data-restart': role, title: 'Restart this session (asks first)' }),
-      h('span', { class: 'text-label-large text-on-surface-variant', text: 'on' }),
-      ['opus', 'sonnet', 'haiku'].map((x) => textBtn(x, { 'data-restart': role, 'data-model': x }))]));
-  keyed($('#peek-info'), [role, m, !!prefs.peekInfoClosed], () => (prefs.peekInfoClosed ? [] : [...infoBlocks(role),
+  const role = S.role, m = S.team?.team?.[role], stopped = m?.state === 'stopped';
+  sayBox.hidden = true;
+  keyed(peekSession, [role, stopped, m?.model], () => (stopped ? resumeCard(role, m.model) : []));
+  keyed($('#peek-info'), [role, m, !!prefs.peekInfoClosed], () => (prefs.peekInfoClosed || stopped ? [] : [...infoBlocks(role),
     withId(M3.iconButton({ icon: 'close', label: 'Close what the session is doing (the Team part still shows it)', onClick: () => { prefs.peekInfoClosed = true; savePrefs(); paintPeek(); } }), 'peek-info-close', { class: 'absolute right-2 top-2' })]));
   $('#peek-label').hidden = !m;
   $('#peek-label-left').textContent = [role, m?.model].filter(Boolean).join(' · ');
   $('#peek-label-right').textContent = m?.session ? `session ${m.session.slice(0, 8)}` : '';
-  sayTo(`Message ${capital(role)}…`);
   const box = $('#peek-screen'), follow = atBottom(box);
   const fresh = keyed(box, [role, S.peek ? S.peek.lines : null], () => (!S.peek ? h('div', { class: 'label', text: 'Reading its screen…' })
     : S.peek.lines.length ? screenLines(S.peek.lines) : h('div', { class: 'label', text: 'Nothing on its screen yet.' })));
@@ -224,7 +219,7 @@ async function answer(n) {
   refreshTeam();
 }
 
-// A line typed under the screen goes to the session shown (or to its Agent Smith chat), never to the coordinator.
+// A line typed under the Agent Smith chat goes to Agent Smith through the session shown, never to the coordinator.
 async function sayToSession(line) {
   const { role, smith } = S;
   if (!role) return;
@@ -238,7 +233,6 @@ async function sayToSession(line) {
 const sayBox = M3.chatInput({ onSend: sayToSession });
 sayBox.input.id = 'peek-say';
 $('#page-session').append(sayBox);
-const sayTo = (placeholder) => Object.assign(sayBox.input, { placeholder, ariaLabel: placeholder });
 
 function showSmith(role) {
   openSession(role, true);
@@ -253,7 +247,8 @@ function paintSmith() {
   $('#peek-label').hidden = false;
   $('#peek-label-left').textContent = `asked by the ${role}`;
   $('#peek-label-right').textContent = plural(chat.length, 'question');
-  sayTo('Ask Agent Smith something');
+  sayBox.hidden = false;
+  Object.assign(sayBox.input, { placeholder: 'Ask Agent Smith something', ariaLabel: 'Ask Agent Smith something' });
   keyed($('#peek-screen'), ['smith', role, chat], () => (chat.length ? screenLines(chat.flatMap(([q, a]) => [
     ...(q.split('\n').map((l, i) => (i ? `  ${l}` : `❯ ${l}`))),
     ...((a || '… waiting for the answer').split('\n').map((l, i) => (i ? `     ${l}` : `  ⎿  ${l}`))), '']))
@@ -272,7 +267,6 @@ function wirePeek() {
     frame.contentWindow.termWrite(bytes);
   });
   api.term.onEnd((name) => { const t = S.terms.get(name); if (t) { t.live = false; paintTerms(); } });
-  peekSession.addEventListener('click', onSessionClick);
   // the card's number keys, on the page that shows it (the chat's own box keeps its digits)
   $('#page-session').addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.target.value || !watchingSession() || !S.peek?.prompt?.options.some(([n]) => n === e.key)) return;

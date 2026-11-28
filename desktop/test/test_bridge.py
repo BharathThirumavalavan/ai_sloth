@@ -448,6 +448,11 @@ check("the account's usage is read from the coordinator's own status line", brid
 (D / "sloth-t-coordinator.screen").write_text(INPUT_BOX)
 check("a status line that does not say it gives none", bridge.team("sloth-t", S)["usage"], None)
 check("a session without a warning has no notice", bridge.team("sloth-t", S)["team"]["coordinator"]["notice"], None)
+JM = (S / "group.json").read_text()
+(S / "group.json").write_text(json.dumps({**json.loads(JM), "roles": ["coordinator", "builder"], "models": {"builder": {"model": "sonnet", "effort": "high"}}}))
+m = bridge.team("sloth-t", S)["team"]["builder"]
+check("a stopped session still says the model it was started on, so Resume can offer it", (m["state"], m["model"]), ("stopped", "sonnet · high"))
+(S / "group.json").write_text(JM)
 
 # ---- a member the user added and the user's plain terminals: the team read names each one's kind
 J0 = (S / "group.json").read_text()
