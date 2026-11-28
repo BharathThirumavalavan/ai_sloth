@@ -188,24 +188,13 @@
       <button type="button" id="tasks-close" class="icon-btn dlg-x" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
       <form id="task-form" autocomplete="off">
         <span class="section-label">New task</span>
-        <button type="button" id="task-pick">Choose a folder…</button>
+        <span id="task-pick"></span>
         <select id="task-preset" aria-label="Preset the new task starts with"></select>
         <span id="task-folder"></span>
         <input id="task-id" spellcheck="false" maxlength="60" placeholder="id (optional)">
-        <button type="submit" id="task-start">Start</button>
+        <span id="task-start"></span>
       </form>
-      <details id="wt-form">
-        <summary>Or make the task's folder: a worktree per repository</summary>
-        <label for="wt-task">1. Task name or Linear link</label>
-        <input id="wt-task" spellcheck="false" maxlength="200" placeholder="PLA-123 or https://linear.app/…/issue/PLA-123/…">
-        <span class="wt-q">2. Repositories or groups</span>
-        <div id="wt-repos" role="group" aria-label="Repositories or groups"></div>
-        <span class="wt-q">3. Settings files</span>
-        <div id="wt-files"></div>
-        <label class="check"><input type="checkbox" id="wt-services" checked> 4. Start the services when ready</label>
-        <div class="wt-root"><button type="button" id="wt-root-pick">The folder that holds tasks/…</button><span id="wt-root"></span></div>
-        <div class="buttons"><button type="button" id="wt-start">Make the folder and start</button></div>
-      </details>
+      <div><span id="task-make"></span></div>
       <div id="tasks-said" role="status"></div>
       <div id="tasks-list"></div>
       <div class="buttons"><span id="tasks-pages"></span></div>

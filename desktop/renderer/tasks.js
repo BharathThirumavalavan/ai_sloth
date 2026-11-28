@@ -96,9 +96,9 @@ async function startTask(e) {
     $('#tasks-said').className = '';
     return $('#tasks-said').replaceChildren(h('div', { class: 'st-warn', role: 'alert' },
       h('span', { text: `Not on this computer: ${missing.join(', ')}. The team starts without them.` }),
-      h('div', { class: 'st-actions' },
-        h('button', { class: 'st-btn', type: 'button', 'data-start': 'cancel', text: 'Cancel', onclick: () => $('#tasks-said').replaceChildren() }),
-        h('button', { type: 'button', 'data-start': 'anyway', text: 'Start without them', onclick: (ev) => { S.startAnyway = true; startTask(ev); } }))));
+      h('div', { class: 'flex justify-end gap-2' },
+        withId(M3.button({ label: 'Cancel', variant: 'text', onClick: () => $('#tasks-said').replaceChildren() }), null, { 'data-start': 'cancel' }),
+        withId(M3.button({ label: 'Start without them', onClick: (ev) => { S.startAnyway = true; startTask(ev); } }), null, { 'data-start': 'anyway' }))));
   }
   $('#tasks-said').className = '';
   $('#tasks-said').textContent = 'Starting the sessions there… this takes a few seconds.';
@@ -106,62 +106,122 @@ async function startTask(e) {
   return r.ok ? null : tasksSaid(r);  // started: the window loads again on the new task
 }
 
-// ---- a new task's folder, made by the app (init_worktree's questions as a form) ------------------------------------
-// 2: each saved group is a preset (its repositories in one tick), then the single repositories. 3: each chosen
-// repository's settings files, copied from a file (the saved default), pasted, or skipped. 4: start the services.
+// ---- the New task page: a task's folder made by the app, init_worktree's questions as a form ------------------------
+// A saved group is a preset: its chip adds or takes away all its repositories. Each chosen repository's settings files
+// are copied from a file (the saved default), pasted, or skipped.
 const WT_ROOT_KEY = 'sloth-wt-root';
-const wtChosen = () => [...document.querySelectorAll('#wt-repos input:checked')].map((i) => i.value);
+const WT_HOW = { copy: 'Copy from a file', paste: 'Paste it', skip: 'Skip' };
+const NT = { groups: [], repos: [], chosen: [] };
+const ntSection = (title, ...body) => h('section', { class: 'flex flex-col gap-3', 'aria-label': title }, h('h2', { class: 'm-0 text-title-medium text-on-surface', text: title }), ...body);
+const ntEmpty = (text) => h('p', { class: 'm-0 text-body-medium text-on-surface-variant', text });
+const ntSaid = (text, bad = false) => { $('#nt-said').className = `text-body-medium ${bad ? 'text-error' : 'text-on-surface-variant'}`; $('#nt-said').textContent = text; };
+const openNewTask = () => Tabs.open({ kind: 'newtask', key: 'newtask' });
 
-async function loadWorktreePresets() {
-  const p = await api.worktree.presets();
-  const tick = (value, text, title) => h('label', { class: 'check', title }, h('input', { type: 'checkbox', value }), text);
-  $('#wt-repos').replaceChildren(...(p.groups || []).map((g) => tick(g.name, `${g.name} (group)`, g.repos.join(', '))),
-    ...(p.repos || []).map((r) => tick(r.name, r.name, `${r.url} (${r.base})${r.frontend ? ', the frontend' : ''}`)));
-  if (!S.wtRoot) try { S.wtRoot = localStorage.getItem(WT_ROOT_KEY); } catch { /* asked for instead */ }
-  $('#wt-root').textContent = S.wtRoot || 'not chosen yet';
+// what the command is given: a group whose repositories are all chosen by its name, every other repository by its own
+function ntSpec() {
+  const whole = NT.groups.filter((g) => g.repos.length && g.repos.every((r) => NT.chosen.includes(r)));
+  const inGroups = new Set(whole.flatMap((g) => g.repos));
+  return [...whole.map((g) => g.name), ...NT.chosen.filter((r) => !inGroups.has(r))].join(',');
 }
 
-async function loadWorktreeFiles() {
-  const chosen = wtChosen();
-  const files = chosen.length ? await api.worktree.files(chosen.join(',')) : [];
-  $('#wt-files').replaceChildren(...(Array.isArray(files) ? files : []).map((f) => {
-    const key = `${f.repo}/${f.file}`, how = h('select', { 'aria-label': `How to get ${key}` },
-      ...[['copy', 'copy from a file'], ['paste', 'paste it'], ['skip', 'skip']].map(([v, t]) => h('option', { value: v, text: t })));
-    const from = h('input', { spellcheck: 'false', value: f.from || '', placeholder: 'the file to copy, from the folder below' });
-    const text = h('textarea', { spellcheck: 'false', placeholder: 'its content (kept only in the task folder, never shown again)' });
-    how.value = f.from ? 'copy' : 'skip';
-    const show = () => { from.hidden = how.value !== 'copy'; text.hidden = how.value !== 'paste'; };
-    how.addEventListener('change', show); show();
-    return h('div', { class: 'wt-file', 'data-key': key }, h('span', { text: key }), how, from, text);
+function paintNewTask(host) {
+  const task = M3.textField({ label: 'Task name or Linear link', icon: 'link', maxlength: '200', placeholder: 'PLA-123 or https://linear.app/…/issue/PLA-123/…' });
+  task.input.id = 'nt-task';
+  host.replaceChildren(h('div', { class: 'min-h-0 flex-1 overflow-y-auto bg-surface' }, h('div', { class: 'flex max-w-2xl flex-col gap-6 p-6 font-sans' },
+    h('div', { class: '-mx-4' }, M3.header({ title: 'New task', size: 'headline', level: 1 })),
+    task,
+    ntSection('Repositories', h('div', { id: 'nt-groups', class: 'flex flex-wrap gap-2', role: 'group', 'aria-label': 'Saved groups' }),
+      h('div', { id: 'nt-repos', class: 'flex flex-wrap items-center gap-2', 'aria-label': 'The chosen repositories' })),
+    ntSection('Settings files', h('div', { id: 'nt-files', class: 'flex flex-col gap-1' })),
+    h('div', { class: 'flex items-center justify-between px-2' }, h('span', { class: 'text-body-medium text-on-surface', text: 'Start services' }),
+      withId(M3.switchControl({ selected: true, label: 'Start the services when ready' }), 'nt-services')),
+    h('div', { class: 'flex items-center gap-3' }, withId(M3.button({ label: 'The folder that holds tasks/…', icon: 'folder_open', variant: 'outlined', onClick: pickWorktreeRoot }), 'nt-root-pick'),
+      h('span', { id: 'nt-root', class: 'min-w-0 truncate text-body-medium text-on-surface-variant' })),
+    h('div', { class: 'flex items-center gap-4 pt-4' }, withId(M3.button({ label: 'Start', icon: 'play_arrow', size: 32, onClick: makeTask }), 'nt-start'),
+      h('span', { id: 'nt-said', role: 'status' })))));
+  loadNewTask();
+}
+
+async function loadNewTask() {
+  const p = await api.worktree.presets();
+  Object.assign(NT, { groups: p.groups || [], repos: p.repos || [], chosen: [...(p.groups?.[0]?.repos || [])] });
+  if (!S.wtRoot) try { S.wtRoot = localStorage.getItem(WT_ROOT_KEY); } catch { /* asked for instead */ }
+  $('#nt-root').textContent = S.wtRoot || 'not chosen yet';
+  paintRepos();
+}
+
+async function pickWorktreeRoot() {
+  const f = await api.tasks.pick();
+  if (!f) return;
+  S.wtRoot = f; $('#nt-root').textContent = f;
+  try { localStorage.setItem(WT_ROOT_KEY, f); } catch { /* chosen again next time */ }
+}
+
+function chooseRepos(names, on) {
+  NT.chosen = on ? [...new Set([...NT.chosen, ...names])] : NT.chosen.filter((r) => !names.includes(r));
+  paintRepos();
+}
+
+function paintRepos() {
+  $('#nt-groups').replaceChildren(...NT.groups.map((g) => {
+    const chip = withId(M3.filterChip({ label: g.name, selected: g.repos.every((r) => NT.chosen.includes(r)), onChange: (on) => chooseRepos(g.repos, on) }), null, { 'data-group': g.name });
+    M3.tooltip(chip, g.repos.join(', '));
+    return chip;
   }));
+  const more = NT.repos.filter((r) => !NT.chosen.includes(r.name));
+  const add = withId(M3.assistChip({ label: 'Add', icon: 'add', disabled: !more.length,
+    onClick: () => M3.menu({ label: 'Add a repository', items: more.map((r) => ({ label: r.name, icon: 'folder', onClick: () => chooseRepos([r.name], true) })) }).open(add) }), 'nt-add');
+  $('#nt-repos').replaceChildren(...NT.chosen.map((name) => withId(M3.inputChip({ label: name, icon: 'folder', onRemove: () => chooseRepos([name], false) }), null, { 'data-repo': name })), add);
+  if (!NT.groups.length && !NT.repos.length) $('#nt-repos').replaceChildren(ntEmpty('No repositories or groups saved yet.'));
+  loadNewTaskFiles();
+}
+
+function settingsFileRow(f) {
+  const key = `${f.repo}/${f.file}`;
+  const from = M3.textField({ label: 'The file to copy, from the folder that holds tasks', value: f.from || '' });
+  const text = M3.textField({ label: 'Its content, kept only in the task folder and never shown again', rows: 3, mono: true });
+  const choices = h('span', { class: 'flex gap-1', role: 'group', 'aria-label': `How to get ${key}` });
+  const row = h('div', { class: 'nt-file flex flex-col gap-3 rounded-small bg-surface-container px-3 py-2', 'data-key': key },
+    h('div', { class: 'flex items-center gap-3' }, h('span', { class: 'size-1.5 shrink-0 rounded-full bg-primary' }),
+      h('span', { class: 'min-w-0 flex-1 truncate text-body-large text-on-surface', text: f.repo }),
+      h('span', { class: 'rounded-extra-small bg-surface-container-highest px-2 py-1 font-mono text-code text-on-surface', text: f.file }), choices),
+    from, text);
+  const pick = (how) => {
+    row.dataset.how = how;
+    from.hidden = how !== 'copy';
+    text.hidden = how !== 'paste';
+    choices.replaceChildren(...Object.entries(WT_HOW).map(([v, label]) => withId(M3.filterChip({ label, selected: v === how, onChange: () => pick(v) }), null, { 'data-how': v })));
+  };
+  pick(f.from ? 'copy' : 'skip');
+  row.answer = () => ({ copy: { from: from.input.value }, paste: { text: text.input.value }, skip: 'skip' })[row.dataset.how];
+  return row;
+}
+
+async function loadNewTaskFiles() {
+  const spec = ntSpec(), files = spec ? await api.worktree.files(spec) : [];
+  if (spec !== ntSpec()) return;
+  const rows = (Array.isArray(files) ? files : []).map(settingsFileRow);
+  $('#nt-files').replaceChildren(...(rows.length ? rows : [ntEmpty('Choose repositories first; their settings files are asked here.')]));
 }
 
 async function makeTask() {
-  const files = Object.fromEntries([...document.querySelectorAll('#wt-files .wt-file')].map((row) => {
-    const how = row.querySelector('select').value;
-    return [row.dataset.key, how === 'copy' ? { from: row.querySelector('input').value } : how === 'paste' ? { text: row.querySelector('textarea').value } : 'skip'];
-  }));
-  $('#tasks-said').className = '';
-  $('#tasks-said').textContent = 'Making the task\'s folder (worktrees, settings files, installs), then starting the sessions… this can take minutes.';
-  const r = await api.tasks.make({ task: $('#wt-task').value, repos: wtChosen().join(','), files, services: $('#wt-services').checked, root: S.wtRoot, preset: Settings.pickedPreset() });
-  return r.ok ? null : tasksSaid(r);  // made: the window loads again on the new task
+  const files = Object.fromEntries([...document.querySelectorAll('#nt-files .nt-file')].map((row) => [row.dataset.key, row.answer()]));
+  ntSaid('Making the task\'s folder (worktrees, settings files, installs), then starting the sessions… this can take minutes.');
+  const services = $('#nt-services').getAttribute('aria-checked') === 'true';
+  const r = await api.tasks.make({ task: $('#nt-task').value, repos: ntSpec(), files, services, root: S.wtRoot, preset: Settings.pickedPreset() });
+  return r.ok ? null : ntSaid(r.status || '', true);  // made: the window loads again on the new task
 }
 
+Tabs.register('newtask', { view: 'newtask', name: () => 'New task', title: () => 'A new task\'s folder: a worktree per repository', icon: () => M3.icon('add_task', { size: 16 }), paint: (t, { host }) => paintNewTask(host) });
+
 function wireTasks() {
-  $('#wt-form').addEventListener('toggle', () => $('#wt-form').open && loadWorktreePresets());
-  $('#wt-repos').addEventListener('change', loadWorktreeFiles);
-  $('#wt-root-pick').addEventListener('click', async () => {
-    const f = await api.tasks.pick();
-    if (!f) return;
-    S.wtRoot = f; $('#wt-root').textContent = f;
-    try { localStorage.setItem(WT_ROOT_KEY, f); } catch { /* chosen again next time */ }
-  });
-  $('#wt-start').addEventListener('click', makeTask);
+  $('#task-pick').replaceWith(withId(M3.button({ label: 'Choose a folder…', icon: 'folder_open', variant: 'outlined', onClick: pickTaskFolder }), 'task-pick'));
+  $('#task-start').replaceWith(withId(M3.button({ label: 'Start', icon: 'play_arrow', type: 'submit' }), 'task-start'));
+  $('#task-make').replaceWith(withId(M3.button({ label: 'Or make its folder: a worktree per repository', icon: 'add_task', variant: 'text', onClick: () => { toggleTasks(false); openNewTask(); } }), 'task-make'));
   addEventListener('focus', refreshTasks);
   $('#grp-tasks').addEventListener('click', (e) => { const r = e.target.closest('[data-task]'); if (r && !r.classList.contains('current') && Docs.leaveOk()) api.tasks.switch(r.dataset.task); });
   $('#task-manage').addEventListener('click', () => toggleTasks(true));
   $('#task-new').addEventListener('click', () => { toggleTasks(true); pickTaskFolder(); });
-  $('#task-pick').addEventListener('click', pickTaskFolder);
   $('#task-form').addEventListener('submit', startTask);
   $('#tasks-list').addEventListener('click', onTasksClick);
   $('#tasks-close').addEventListener('click', () => toggleTasks(false));
