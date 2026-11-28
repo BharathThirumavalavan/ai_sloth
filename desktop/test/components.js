@@ -8,7 +8,7 @@ const { driver, sleep } = require('./drive');
 const GALLERY = path.join(__dirname, '../renderer/components/gallery.html');
 const SECTIONS = ['bubble', 'approval', 'link-chip', 'table', 'chat-input', 'reply', 'badges', 'button', 'icon-button', 'fab', 'extended-fab', 'fab-menu',
   'chip-filter', 'chip-assist', 'chip-status', 'switch', 'checkbox', 'list', 'rail', 'tabs', 'editor-tab', 'header', 'brand', 'card', 'floating-card', 'menu',
-  'dialog', 'tooltip', 'divider', 'avatar', 'elevation', 'agent-row', 'agents-chip', 'stage-list', 'stage-card', 'board', 'status-bar', 'search-field', 'approval-card', 'rules', 'review-comment'];
+  'dialog', 'tooltip', 'divider', 'avatar', 'elevation', 'agent-row', 'agents-chip', 'stage-list', 'stage-card', 'board', 'status-bar', 'search-field', 'approval-card', 'rules', 'review-comment', 'status-line'];
 const SETTLE = 900;  // the slowest spring here (spatial default: 380, damping 0.8) is within 1% of its end by then
 // a colour read back from a canvas: alpha exact, each channel within 8 (the canvas stores colours premultiplied)
 const sameColour = (got, want) => assert.ok(got[3] === want[3] && got.slice(0, 3).every((v, i) => Math.abs(v - want[i]) <= 8), `${got} is not ${want}`);
@@ -162,9 +162,9 @@ app.whenReady().then(async () => {
       assert.deepEqual(r, [[['Ship it', 'Tests pass']], 1]);
     });
 
-    await step('linkify finds path:line, comment:id, note:id and doc:slug, and leaves a trailing full stop', async () => {
-      const r = await js(`return M3.linkify('See src/a.ts:4, comment:12, note:ab and doc:release-steps.').map((x) => typeof x === 'string' ? x : x.dataset.kind + '=' + x.title)`);
-      assert.deepEqual(r, ['See ', 'path=src/a.ts:4', ', ', 'comment=comment:12', ', ', 'note=note:ab', ' and ', 'doc=doc:release-steps', '.']);
+    await step('linkify finds path:line, comment:id, note:id, msg:id and doc:slug, and leaves a trailing full stop', async () => {
+      const r = await js(`return M3.linkify('See src/a.ts:4, comment:12, note:ab, msg:u12 and doc:release-steps.').map((x) => typeof x === 'string' ? x : x.dataset.kind + '=' + x.title)`);
+      assert.deepEqual(r, ['See ', 'path=src/a.ts:4', ', ', 'comment=comment:12', ', ', 'note=note:ab', ', ', 'msg=msg:u12', ' and ', 'doc=doc:release-steps', '.']);
     });
 
     await step('dialog: opens modal on the 32% scrim and closes on Escape', async () => {
@@ -188,7 +188,7 @@ app.whenReady().then(async () => {
 
     await step('agent rows: a dot per status, a blinking glow only while working, and a click reaches onClick', async () => {
       const r = await js(`const rows = [...document.querySelectorAll('#sec-agent-row button')].slice(0, 3);
-        const clicked = []; M3.agentRow({ name: 'Tester', onClick: () => clicked.push('Tester') }).click();
+        const clicked = []; M3.agentRow({ name: 'Tester', onClick: () => clicked.push('Tester') }).querySelector('button').click();
         return [rows.map((b) => [b.dataset.status, b.getAttribute('aria-label'), b.querySelectorAll('[data-glow]').length]),
           getComputedStyle(rows[1].querySelector('[data-glow]')).animationName, clicked]`);
       assert.deepEqual(r, [[['idle', 'Coordinator, Idle', 0], ['working', 'Builder, Working, Add retry loop', 1], ['closed', 'Tester, Closed', 0]], 'ping', ['Tester']]);
@@ -375,6 +375,36 @@ app.whenReady().then(async () => {
         const infoButtons = [...info.querySelectorAll('button')].map((b) => b.textContent); info.querySelector('button').click();
         return [sent[0].assignee, infoButtons, info.querySelector('[data-role]').textContent, deleted.length]`);
       assert.deepEqual(r, ['Tester', ['deleteDelete'], 'Info', 1]);
+    });
+
+    await step('agent row: a line per background agent with its work, progress and msg: link; More detail and the link reach their callbacks', async () => {
+      const r = await js(`const calls = [], row = M3.agentRow({ name: 'Builder', status: 'working', onDetail: () => calls.push('detail'), onLink: (x) => calls.push(x.kind + ':' + x.ref),
+        children: [{ agent: 'builder/retry-tests', working_on: 'Writing the 429 test', progress: 40, from_message: 'u12' }, { agent: 'builder/docs', working_on: 'Docs', progress: null, from_message: null }] });
+        const lines = [...row.querySelectorAll('[data-background]')].map((l) => l.textContent);
+        row.querySelector('[aria-label="More detail"]').click(); row.querySelector('[data-kind=msg]').click();
+        return [lines, calls]`);
+      assert.deepEqual(r, [['subdirectory_arrow_rightretry-testsWriting the 429 test40%chatu12', 'subdirectory_arrow_rightdocsDocs'], ['detail', 'msg:u12']]);
+    });
+
+    await step('agents chip: the popup shows background agents; a msg: link or More detail in it closes it and reaches its callback', async () => {
+      const r = await js(`const calls = [], chip = M3.agentsChip({ onLink: (x) => calls.push(x.ref), onDetail: (a) => calls.push('detail ' + a.name),
+        agents: [{ name: 'Builder', status: 'working', children: [{ agent: 'builder/retry-tests', working_on: 'Tests', progress: 40, from_message: 'u12' }] }] });
+        document.body.append(chip); const wait = (ms) => new Promise((r) => setTimeout(r, ms)); await wait(200);
+        const dialog = () => document.querySelector('[role=dialog][aria-label=Agents]');
+        chip.click(); const lines = dialog().querySelectorAll('[data-background]').length;
+        dialog().querySelector('[data-kind=msg]').click(); const afterLink = chip.getAttribute('aria-expanded');
+        await wait(${SETTLE}); chip.click(); dialog().querySelector('[aria-label="More detail"]').click(); await wait(${SETTLE});
+        chip.remove(); return [lines, afterLink, calls, chip.getAttribute('aria-expanded')]`);
+      assert.deepEqual(r, [1, 'false', ['u12', 'detail Builder'], 'false']);
+    });
+
+    await step('status line: a dim one-line update with its author, time and msg: link, kept apart from the bubbles', async () => {
+      const r = await js(`const opened = [], line = M3.statusLine({ author: 'builder/retry-tests', time: '10:44', text: 'Writing the 429 test (msg:u12)', onLink: (x) => opened.push(x.ref) });
+        document.body.append(line); const st = getComputedStyle(line), look = [st.color, st.backgroundColor, st.whiteSpace === 'nowrap' || getComputedStyle(line.children[2]).whiteSpace];
+        line.querySelector('[data-kind=msg]').click(); const text = line.textContent; line.remove();
+        const thread = M3.chatThread([M3.messageBubble({ from: 'user', content: 'a' }), M3.statusLine({ author: 'b', text: 'c' })]);
+        return [text, look, opened, line.dataset.from, thread.lastElementChild.classList.contains('mt-2'), M3.messageLink('u3').title]`);
+      assert.deepEqual(r, ['updatebuilder/retry-testsWriting the 429 test (chatu12)10:44', ['rgb(191, 200, 202)', 'rgba(0, 0, 0, 0)', 'nowrap'], ['u12'], 'status', true, 'msg:u3']);
     });
 
     await step('reduced motion: the press morph, list selection and switch change at once', async () => {
