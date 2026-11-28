@@ -40,6 +40,8 @@ module.exports = (step, T) => {
 
   step('w25 the chip beside the chat names how many agents there are; a click lists each one and what it is doing, one line each; picking one opens its screen', async () => {
     const pop = `document.querySelector('[role=dialog][aria-label=Agents]')`;
+    await T.js('return openShell()');  // a plain terminal in the panel is never an agent
+    await T.js('Panel.toggle(false); return refreshTeam()');
     await T.js(`go('chat')`);  // a file left focused by an earlier part would take the focus back and close the box
     await T.until('the chat in front', `S.view === 'chat'`);
     await T.sleep(500);  // the chip is drawn again as the chat comes forward: a click on the one about to go is lost
@@ -66,6 +68,7 @@ module.exports = (step, T) => {
     await T.until('open once more', `!!${pop}`);
     await T.js(`[...${pop}.querySelectorAll('button')].find((b) => b.textContent.startsWith('Builder')).click()`);
     await T.until('picking the builder opens its screen and closes the box', `!${pop} && S.role === 'builder'`);
+    await T.js(`return Promise.all([...document.querySelectorAll('#panel-tabs [data-panel^="term:"]')].map((b) => closeShell(b.dataset.panel.slice(5))))`);
   });
 
   step('w25 the chip shows only beside the chat and on a team member\'s page', async () => {

@@ -26,7 +26,7 @@ const KEYS = [
   ['↑ / ↓', 'bring back something you sent'],
   ['ctrl+shift+p', 'Show all commands', 'commands', () => Palette.open('>')],
   ['ctrl+p', 'Go to file', 'quickOpen', () => Palette.open('')],
-  ['ctrl+`', 'Toggle the terminal panel', 'terminal', () => Panel.toggle()],
+  ['ctrl+`', 'Toggle the terminal', 'terminal', () => toggleTerminal()],
   ['ctrl+j', 'Toggle the panel', 'panel', () => Panel.toggle()],
   ['ctrl+b', 'Toggle the side bar', 'sideBar', () => toggleSide()],
   ['ctrl+shift+e', 'Show Explorer', 'explorer', () => showSidePart('code')],
@@ -64,7 +64,7 @@ const S = {
   announced: null, linksOpen: false, stick: true, statusKind: '',
   cardKey: null, cardSince: 0, cardMode: null,  // the approval card pinned above the input, and which step of answering it shows
   padId: null, padEdit: null, padAsk: null, padFiles: [], restartAsk: null, terms: new Map(), termFocus: null, tasks: [], taskAsk: null, taskPage: 0, newFolder: null,
-  attachments: [], history: [], histPos: 0, busy: {}, stateAsked: 0, stateShown: 0, peekAsked: 0, teamAsked: 0, teamStale: 0, statusOf: null,
+  attachments: [], history: [], histPos: 0, busy: {}, stateAsked: 0, stateShown: 0, peekAsked: 0, teamAsked: 0, statusOf: null,
   held: {},  // the lists that wait to be sent, by kind and task (see held)
   doc: null, fileFind: null, finds: null, filesTree: null, changedKey: null,  // the file on the file page and its find box; the pad's and the diff's find boxes; the Files tree
 };
@@ -153,8 +153,7 @@ const capital = (word) => word.charAt(0).toUpperCase() + word.slice(1);
 const atBottom = (el) => el.scrollHeight - el.scrollTop - el.clientHeight < 24;
 const rolesAtPrompt = () => Object.entries(S.team?.team || {}).filter(([, t]) => t.state === 'waiting').map(([r]) => r);
 const watchingSession = () => !!S.role && !S.smith;
-const isSession = (role) => !!S.team?.team?.[role];  // a Claude session of the team, not one of the user's plain shells
-const shellOf = (name) => (S.team?.terminals || []).find((t) => t.name === name);
+const isSession = (role) => !!S.team?.team?.[role];  // still a session of the team (a member deleted is not)
 // The task's Linear issue as its key (ABC-12), read from its link; null without one.
 const issueKey = () => /\/issue\/([A-Za-z]+-\d+)/.exec((S.team?.links || []).find(([n]) => n === 'LINEAR')?.[1][0]?.[1] || '')?.[1].toUpperCase() ?? null;
 const waitingCards = () => (S.st?.cards || []).filter((c) => c.state === 'waiting' && c.newest);
@@ -232,7 +231,6 @@ async function refreshState(force) {
 const refreshTeam = () => once('team', async () => {
   const asked = ++S.teamAsked, r = await api.call('team');
   if (r.error) return status(`Could not read the team: ${r.error}`, 'bad');
-  if (asked <= S.teamStale) return null;  // asked before a terminal opened: it would close that terminal's tab
   S.team = r;
   // "not sent: answer its question first" goes once a team read asked after it shows that question gone
   if (S.statusOf && asked > S.statusOf.after && !rolesAtPrompt().includes(S.statusOf.role)) status('');
@@ -242,7 +240,7 @@ const refreshTeam = () => once('team', async () => {
 
 const refreshPeek = () => once('peek', async () => {
   const role = S.role, asked = S.peekAsked;
-  if (!watchingSession() || !isSession(role)) return null;  // a plain shell has no screen to read: only its live terminal
+  if (!watchingSession() || !isSession(role)) return null;
   const r = await api.call('peek', { role });
   if (asked !== S.peekAsked) return null;  // the user answered or moved on meanwhile: this screen is already old
   if (r.error) return status(`Could not read the ${role}'s screen: ${r.error}`, 'bad');
@@ -691,15 +689,12 @@ function paintCards() {
   foldSum('team', Object.keys(STATES).filter((s) => states.includes(s)).map((s) => `${states.filter((x) => x === s).length} ${STATES[s][1]}`).join(' · '), true);  // only while folded
   // The three sessions sit side by side at one level, set in under the Team title. A line opens that session's own
   // terminal. Under a session, as a small tree: the helper agents it started and its Agent Smith chat.
-  // A member the user added reads like the others; its card and model are in its tooltip. The user's plain shells come last,
-  // each with a terminal's mark where a fold arrow would be.
-  // A session's row starts with its state dot, a terminal's with a terminal icon. Only what the user added (a member, a
-  // terminal) has a bin, asked first.
-  const shells = S.team.terminals || [];
+  // A member the user added reads like the others; its card and model are in its tooltip. A row starts with its state
+  // dot. Only a member the user added has a bin, asked first. Plain terminals are the bottom panel's, never listed here.
   const bin = (name, what, card) => (S.teamAsk === name  // asked: "Delete docs?" and its two answers take the row's place
     ? h('span', { class: 'team-ask' }, h('span', { class: 'grow', text: `Delete ${name}?` }), confirmBtns(`Yes, delete ${what}`, { 'data-remove': name }, { 'data-keep': name }))
     : [card, iconBtn('trash', { 'data-ask': name }, `Delete ${what} (asks first)`)]);
-  keyed($('#grp-team'), [team, shells, prefs.foldedRoles, S.teamAsk], () => Object.entries(team).map(([role, m]) => h('div', { class: `member state-${m.state}${prefs.foldedRoles[role] ? ' folded' : ''}` },
+  keyed($('#grp-team'), [team, prefs.foldedRoles, S.teamAsk], () => Object.entries(team).map(([role, m]) => h('div', { class: `member state-${m.state}${prefs.foldedRoles[role] ? ' folded' : ''}` },
     h('div', { class: 'member-line' },
       m.helpers.length || m.smith ? h('button', { class: 'twist', 'data-twist': role, 'aria-label': `Show or hide the ${role}'s own agents`, title: `Show or hide the ${role}'s own agents` }) : h('span', { class: 'twist none' }),
       ((card) => (m.member ? bin(role, `the member ${role}`, card) : card))(h('button', { class: 'row card', 'data-role': role, title: `Open the ${role}'s terminal${m.member ? ` · allowed to: ${(BASES[m.kind] || m.kind).toLowerCase()}${m.model ? ` · ${m.model}` : ''}` : ''}` },
@@ -709,11 +704,7 @@ function paintCards() {
         h('span', { class: `dot-only ${x.running ? 's-working' : 's-idle'}`, text: x.running ? '●' : '○', title: x.running ? `running${x.ago ? ` · ${x.ago}` : ''}` : 'done' }),
         h('span', { class: 'grow', title: x.what, text: `helper ${i + 1}` }))),
       m.smith && h('button', { class: 'row card smith', 'data-role': role, 'data-smith': 'yes' },
-        h('span', { text: 'agent-smith', title: `Agent Smith, asked ${m.smith.length} time${m.smith.length === 1 ? '' : 's'}` })))))
-    .concat(shells.map((t) => h('div', { class: 'member' }, h('div', { class: 'member-line' },
-      h('span', { class: 'twist none' }),
-      bin(t.name, `the terminal ${t.name}`, h('button', { class: 'row card shell', 'data-role': t.name, 'data-shell': t.state, title: t.state === 'running' ? `Open the terminal ${t.name}` : `Open the terminal ${t.name} again` },
-        M3.icon('terminal', { size: 18, cls: 'role-icon' }), h('span', { class: 'who', text: t.name }))))))), true);
+        h('span', { text: 'agent-smith', title: `Agent Smith, asked ${m.smith.length} time${m.smith.length === 1 ? '' : 's'}` }))))), true);
 }
 
 function paintLinks() {
@@ -761,10 +752,7 @@ function paintTeam() {
 function markCurrent() {
   const file = shownPage('#view-diff') && S.diff && `${S.diff.repo}\n${S.diff.path}`;
   document.querySelectorAll('#side .scm-file').forEach((el) => el.classList.toggle('current', el.dataset.file === file));
-  document.querySelectorAll('#side .card').forEach((el) => {
-    const on = el.dataset.shell ? el.dataset.role === shellShown() : !!S.role && el.dataset.role === S.role && !!el.dataset.smith === S.smith;
-    el.classList.toggle('current', on);
-  });
+  document.querySelectorAll('#side .card').forEach((el) => el.classList.toggle('current', !!S.role && el.dataset.role === S.role && !!el.dataset.smith === S.smith));
 }
 
 // ---- secrets: names only. A value is typed once into a hidden field and goes straight to encrypted storage. --------
@@ -872,12 +860,6 @@ const BASE_SAYS = {
   tester: 'Runs the app and the tests, and reports what passes and fails. Changes no code. Example: "run the checkout tests on staging every time the builder finishes".',
   builder: 'Changes code, only after you approve, like the builder. Example: "build the frontend half while the builder does the backend".',
 };
-function toggleTeamMenu(show = $('#team-menu').hidden) {
-  $('#team-menu').hidden = !show;
-  $('#team-add').setAttribute('aria-expanded', String(show));
-  if (show) $('#team-menu button').focus();
-}
-
 function memberForm() {
   const error = dialogError('member-error'), count = h('span', { class: 'shrink-0 text-label-small text-on-surface-variant', text: '0/11' });
   // a name is small letters and digits: capitals become small letters as they are typed, anything else is left out
@@ -907,7 +889,7 @@ function toggleMember(show) {
 async function addMember(e) {
   e.preventDefault();
   const name = $('#member-name').value.trim(), text = $('#member-role').value;
-  const taken = [...Object.keys(S.team?.team || {}), ...(S.team?.terminals || []).map((t) => t.name), 'conversation'];
+  const taken = [...Object.keys(S.team?.team || {}), 'conversation'];
   const wrong = !/^[a-z][a-z0-9]{0,10}$/.test(name) ? 'A name is 1 to 11 small letters and digits, starting with a letter.'
     : taken.includes(name) ? `${name} is taken in this task; pick another name.`
       : !text.trim() ? 'Say what this member is for.' : '';
@@ -922,20 +904,11 @@ async function addMember(e) {
   refreshTeam();
 }
 
-// The bin on a member's or terminal's row, after its yes: the session or shell stops and leaves the task.
+// The bin on a member's row, after its yes: the session stops and leaves the task; its tab goes with the next team read.
 async function removeFromTeam(name) {
-  if (S.role === name) Panel.toggle(false);  // its terminal would be on a session that is gone
   const r = await api.removeFromTeam(name);
   if (!r.ok) { paintCards(); return status(`Not deleted: ${r.status}`, 'bad'); }
   status(`✓ Deleted ${name} from the team.`, 'ok');
-  return refreshTeam();
-}
-
-async function openShell(name) {  // no name: a new terminal; a name: that closed one again. Its panel tab opens at once.
-  const r = await api.openShell(name);
-  if (!r.ok) return status(`Not opened: ${r.status}`, 'bad');
-  S.teamStale = S.teamAsked;
-  Panel.show(shellPanelTab(r.name));
   return refreshTeam();
 }
 
@@ -1172,7 +1145,6 @@ function onKey(e) {
   if (e.key === 'Escape') {
     if (Menu.isOpen()) Menu.close();
     else if (!$('#task-quick').hidden) toggleTaskQuick(false);
-    else if (!$('#team-menu').hidden) toggleTeamMenu(false);
     else if (!$('#tasks').hidden) toggleTasks(false);
     else if (!$('#secret').hidden) toggleSecret(false);
     else if (!$('#member').hidden) toggleMember(false);
@@ -1237,21 +1209,12 @@ function wire() {
     const twist = e.target.closest('.twist');
     if (twist) { prefs.foldedRoles[twist.dataset.twist] = !prefs.foldedRoles[twist.dataset.twist]; savePrefs(); return paintCards(); }
     const c = e.target.closest('.card');
-    if (c?.dataset.shell === 'stopped' && !c.classList.contains('current')) return openShell(c.dataset.role);
     if (!c) return null;
-    if (c.dataset.shell) return Panel.show(shellPanelTab(c.dataset.role));
     return c.classList.contains('current') ? hideSession(c.dataset.role, !!c.dataset.smith) : (c.dataset.smith ? showSmith : showPeek)(c.dataset.role);
   });
   $('#grp-secrets').addEventListener('click', onSecretsClick);
   $('#secret-add').addEventListener('click', () => toggleSecret(true));
-  $('#team-add').addEventListener('click', () => toggleTeamMenu());
-  $('#team-menu').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-add]');
-    if (!b) return;
-    toggleTeamMenu(false);
-    if (b.dataset.add === 'member') toggleMember(true); else openShell();
-  });
-  document.addEventListener('mousedown', (e) => { if (!$('#team-menu').hidden && !e.target.closest('#team-menu, #team-add')) toggleTeamMenu(false); });
+  $('#team-add').addEventListener('click', () => toggleMember(true));
   $('#items').addEventListener('click', (e) => { const b = e.target.closest('[data-pin]'), c = e.target.closest('.note-picture'); if (b) pinNote(b.dataset.pin); else if (c) showChart(c); });
   $('#secret').addEventListener('mousedown', (e) => e.target === $('#secret') && toggleSecret(false));
   $('#sv-close').addEventListener('click', () => toggleSecretView(false));
@@ -1298,6 +1261,7 @@ async function start() {
   api.onChanged(() => refreshState());
   await refreshState();
   refreshTeam();
+  syncShells();
   paintSecrets();
   setInterval(refreshState, 2000);
   setInterval(refreshTeam, 2500);

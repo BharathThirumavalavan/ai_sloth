@@ -15,10 +15,8 @@ function peekShown() {
   return isSessionTab(t) ? { role: t.role, smith: t.kind === 'smith' } : null;
 }
 const shellShown = () => /^term:(.+)$/.exec(Panel.shown() || '')?.[1] ?? null;
-const teamNames = () => [...Object.keys(S.team?.team || {}), ...(S.team?.terminals || []).map((t) => t.name)];
 
 function openSession(role, smith = false) {
-  if (!smith && shellOf(role)) return Panel.show(shellPanelTab(role));
   const tab = sessionTab(role, smith), g = Layout.groupOf(S.layout, tab.key);
   return g ? setLayout(Layout.activate(S.layout, g.id, tab.key)) : openTab(tab);
 }
@@ -27,28 +25,45 @@ function hideSession(role, smith = false) {
   if (g) closeTab(key, g.id);
 }
 
+// ---- the bottom panel's plain terminals (terminal-1, terminal-2 …): the window's own (main.js shell:*), not the Team's.
+// Its tool is VS Code's Kill Terminal; one whose shell ends leaves the panel.
+const shellTabs = () => [...document.querySelectorAll('#panel-tabs [data-panel^="term:"]')].map((b) => b.dataset.panel);
 function shellPanelTab(name) {
-  const id = `term:${name}`;
+  const id = `term:${name}`, n = Number(name.slice(9));
   if (!Panel.has(id)) {
-    Panel.register({ id, title: name, icon: 'terminal', order: 20 + Math.max(0, teamNames().indexOf(name)),
-      mount: (el) => { el.append(h('div', { class: 'p-4 font-sans text-body-medium text-on-surface-variant', 'data-shell-note': name }), termFrame(name)); paintShells(); } });
+    Panel.register({ id, title: n > 1 ? `Terminal ${n}` : 'Terminal', icon: 'terminal', order: 20 + n,
+      toolbar: (el) => el.append(withId(M3.iconButton({ icon: 'delete', label: 'Kill the terminal', onClick: () => closeShell(name) }), 'shell-kill')),
+      mount: (el) => el.append(h('div', { class: 'p-4 font-sans text-body-medium text-on-surface-variant', 'data-shell-note': name, text: 'Opening the terminal…' }), termFrame(name)) });
   }
   return id;
+}
+async function syncShells() {
+  const names = await api.shells.list();
+  for (const name of names) shellPanelTab(name);
+  for (const id of shellTabs()) if (!names.includes(id.slice(5))) Panel.unregister(id);
+  syncTerms();
+}
+async function openShell() {
+  const r = await api.shells.add();
+  if (!r.ok) return status(`Not opened: ${r.status}`, 'bad');
+  return Panel.show(shellPanelTab(r.name));
+}
+async function closeShell(name) {
+  S.terms.delete(name);
+  Panel.unregister(`term:${name}`);
+  await api.shells.close(name);
+}
+function toggleTerminal() {  // ctrl+`: shut from a terminal; else the last terminal shown, or a new one when there is none
+  if (shellShown()) return Panel.toggle(false);
+  const tabs = shellTabs(), id = tabs.includes(S.layout.panelTab) ? S.layout.panelTab : tabs.at(-1);
+  return id ? Panel.show(id) : openShell();
 }
 const termFrame = (name) => h('iframe', { title: `The ${name}'s own terminal`, 'data-term': name, class: 'min-h-0 w-full flex-1 border-0 bg-surface-container-lowest', hidden: true });
 
 function syncPeekTabs() {
-  const names = teamNames(), shells = (S.team?.terminals || []).map((t) => t.name);
-  for (const name of shells) shellPanelTab(name);
-  for (const id of [...document.querySelectorAll('#panel-tabs [data-panel^="term:"]')].map((b) => b.dataset.panel)) if (!shells.includes(id.slice(5))) Panel.unregister(id);
+  const names = Object.keys(S.team?.team || {});
   for (const g of S.layout?.groups || []) for (const t of g.tabs) if (isSessionTab(t) && !names.includes(t.role)) closeTab(t.key, g.id);
-  paintShells();
   syncTerms();
-}
-function paintShells() {
-  for (const note of document.querySelectorAll('[data-shell-note]')) {
-    note.textContent = shellOf(note.dataset.shellNote)?.state === 'stopped' ? 'This terminal is closed. Click it under Team to open it again.' : 'Opening the terminal…';
-  }
 }
 
 // Until a terminal shows its first bytes (or cannot start, or ends) the page shows the session's screen as text.
@@ -268,7 +283,11 @@ function wirePeek() {
     }
     frame.contentWindow.termWrite(bytes);
   });
-  api.term.onEnd((name) => { const t = S.terms.get(name); if (t) { t.live = false; paintTerms(); } });
+  api.term.onEnd((name) => {
+    const t = S.terms.get(name);
+    if (t) { t.live = false; paintTerms(); }
+    if (name.startsWith('terminal-')) syncShells();
+  });
   // the card's number keys, on the page that shows it (the chat's own box keeps its digits)
   $('#page-session').addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.target.value || !watchingSession() || !S.peek?.prompt?.options.some(([n]) => n === e.key)) return;

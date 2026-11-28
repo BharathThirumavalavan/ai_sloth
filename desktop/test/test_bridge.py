@@ -455,19 +455,18 @@ m = bridge.team("sloth-t", S)["team"]["builder"]
 check("a stopped session still says the model it was started on, so Resume can offer it", (m["state"], m["model"]), ("stopped", "sonnet · high"))
 (S / "group.json").write_text(JM)
 
-# ---- a member the user added and the user's plain terminals: the team read names each one's kind
+# ---- a member the user added: the team read names each one's kind. Plain terminals are the window's (main.js), not
+# the team's: an older task's group.json "terminals" is left unread.
 J0 = (S / "group.json").read_text()
-(S / "group.json").write_text(json.dumps({**json.loads(J0), "roles": ["coordinator", "builder", "reviewer"], "terminals": ["terminal", "terminal2", "Bad name"],
+(S / "group.json").write_text(json.dumps({**json.loads(J0), "roles": ["coordinator", "builder", "reviewer"], "terminals": ["terminal", "terminal2"],
                                           "agents": {"coordinator": {"role": "coordinator"}, "builder": {"role": "builder"},
                                                      "reviewer": {"role": "readonly", "model": "haiku", "instructions": "Review the diff.", "member": True}}}))
 (D / "states.json").write_text(json.dumps({"coordinator": "idle", "reviewer": "idle", "terminal": "idle"}))
 t = bridge.team("sloth-t", S)
 check("each session has its kind (its role card) and whether the user added it as a member",
       {r: (m["kind"], m["member"]) for r, m in t["team"].items()}, {"coordinator": ("coordinator", False), "builder": ("builder", False), "reviewer": ("readonly", True)})
-check("the user's terminals are listed apart, by name, kind and whether open; a name that is not one is left out",
-      t["terminals"], [{"name": "terminal", "kind": "terminal", "state": "running"}, {"name": "terminal2", "kind": "terminal", "state": "stopped"}])
+check("the team read holds sessions only: no terminal list, no terminal among the team", ("terminals" in t, sorted(t["team"])), (False, ["builder", "coordinator", "reviewer"]))
 (S / "group.json").write_text(J0)
-check("a task with no terminals lists none", bridge.team("sloth-t", S)["terminals"], [])
 
 # ---- what each session is on (group_read.progress): the status bar's items come with the team read
 (S / "group.json").write_text(json.dumps({**json.loads(J0), "roles": ["coordinator", "builder", "tester"]}))
@@ -500,9 +499,6 @@ check("tasks: each one's step now and the first letters of its live sessions", [
 (D / "states.json").write_text(json.dumps({"coordinator": "blocked", "builder": "working"}))
 check("tasks: a session at a question of its own makes the task ask", bridge.tasks("sloth-t", S)["tasks"][0]["state"] if False else
       {t["id"]: t["state"] for t in bridge.tasks("sloth-t", S)["tasks"]}.get("one"), "asks")
-(D / "sloth-one" / "group.json").write_text(json.dumps({"front": "ai_sloth", "cwd": {"coordinator": "/work/sloth-one"}, "terminals": ["terminal"]}))
-(D / "states.json").write_text(json.dumps({"terminal": "working"}))
-check("tasks: a plain terminal the user opened says nothing of where the sessions stand", {t["id"]: t["state"] for t in bridge.tasks("sloth-t", S)["tasks"]}.get("one"), "stopped")
 (D / "gone.json").unlink()
 (D / "states.json").write_text(json.dumps({"coordinator": "idle"}))
 for name in ("sloth-one", "sloth-two", "sloth-old"):
