@@ -223,7 +223,7 @@ app.whenReady().then(async () => {
       const shown = () => js(`return [...document.querySelectorAll('body > [role=tooltip]')].map((t) => t.textContent)`);
       const [x, y] = await js(`window.__ib = document.querySelector('#sec-icon-button button'); __ib.scrollIntoView({ block: 'center' }); const r = __ib.getBoundingClientRect(); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)]`);
       const move = (to) => win.webContents.sendInputEvent({ type: 'mouseMove', ...to });
-      await js(`window.__ev = []; __ib.addEventListener('focus', () => __ev.push('focus:' + __ib.matches(':focus-visible')))`);
+      win.focus();  // a hidden window gets no focus events until it has the keyboard
       move({ x, y });
       await sleep(1000);
       assert.deepEqual(await shown(), [], 'nothing at 1 s');
@@ -247,7 +247,6 @@ app.whenReady().then(async () => {
       win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Tab' });
       win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Tab' });
       await sleep(50);
-      console.log('PROBE', await js(`return [document.hasFocus(), __ib.matches(':focus-visible'), window.__ev]`));
       assert.deepEqual([await js('return document.activeElement === __ib'), await shown()], [true, ['Refresh']], 'Tab onto it shows it at once');
       await js(`__ib.blur(); document.getElementById('tip-before').remove()`);
       assert.deepEqual(await shown(), []);
