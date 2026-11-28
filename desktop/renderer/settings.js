@@ -106,8 +106,8 @@ const Settings = (() => {
   const row = (i, parts, expanded, on) => h('button', { class: `st-row${expanded ? ' open' : ''}`, type: 'button', 'aria-expanded': String(!!expanded), 'data-row': String(i), onclick: on }, parts);
   const btn = (label, onClick, hooks, variant = 'outlined') => withId(M3.button({ label, variant, onClick }), null, hooks);
   const tool = (icon, label, onClick, hooks, disabled) => withId(M3.iconButton({ icon, label, onClick, disabled }), null, hooks);
-  const saveButton = (on) => btn('Save changes', on, { 'data-save': SS.page }, 'filled');
-  const saveBar = (hint, on) => h('div', { class: 'st-actions st-savebar' }, h('span', { class: 'st-hint', text: hint }), saveButton(on));
+  const saveBar = (hint, on) => h('div', { class: 'st-actions st-savebar' },
+    withId(M3.button({ label: 'Save changes', icon: 'check', size: 32, onClick: on }), null, { 'data-save': SS.page }), h('span', { class: 'st-hint', text: hint }));
   const repaint = (change) => () => { change(); paint(); };
   function scopeSwitch(allWords) {  // a page that may also be set for the open task only
     if (!hasTask()) return null;
@@ -426,7 +426,7 @@ const Settings = (() => {
         SS.said ? h('div', { class: SS.said.ok ? 'st-said ok' : 'st-said bad', role: SS.said.ok ? 'status' : 'alert', text: SS.said.text }) : null)));
     const bar = $('#view-settings .st-savebar'), said = $('#view-settings .st-said');
     if (bar) bar.parentElement.append(bar);  // last on the page
-    if (bar && said) bar.firstChild.replaceWith(said);  // the bar floats over the page's foot: what the save said goes in it, in view
+    if (bar && said) bar.lastChild.replaceWith(said);  // the bar stays in view at the page's foot: what the save said goes in it
     markSave();
   }
 
