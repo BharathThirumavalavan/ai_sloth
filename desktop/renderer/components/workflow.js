@@ -235,5 +235,26 @@
         button({ label: 'Accept', icon: 'check', variant: 'tonal', size: 32, onClick: () => onAccept?.() })))] });
   }
 
-  Object.assign(root.M3, { agentRow, agentsChip, stageList, stageCard, taskCard, boardColumn, statusBar, searchField, approvalCard, deviationCard });
+  const languageChip = (language) => statusBadge({ role: 'neutral', label: language, icon: null, small: true });
+
+  // ruleRow({ rule, language, maps }): a lint rule in the user's words, its language and the linter rule it maps to.
+  function ruleRow({ rule, language, maps } = {}) {
+    return h('div', { class: 'flex min-h-10 items-center gap-4 border-b border-outline-variant px-2 font-sans text-body-medium text-on-surface' },
+      h('span', { class: 'min-w-0 flex-1', text: rule }),
+      h('span', { class: 'w-32 shrink-0' }, languageChip(language)),
+      h('span', { class: 'w-56 shrink-0 truncate' }, mono(maps)));
+  }
+
+  // ruleProposalCard({ rule, language, maps, onApprove(), onReject() }): a lint rule the chat suggested, to approve or reject.
+  function ruleProposalCard({ rule, language, maps, onApprove, onReject } = {}) {
+    const dot = () => h('span', { 'aria-hidden': 'true', class: 'text-on-surface-variant', text: '·' });
+    return card({ variant: 'elevated', children: [h('div', { class: 'flex flex-col gap-3' },
+      h('h3', { class: 'm-0 text-label-large-emphasized text-primary', text: 'New rule from chat' }),
+      h('div', { class: 'flex flex-wrap items-center gap-2 text-body-medium text-on-surface' }, rule, dot(), languageChip(language), dot(), mono(maps)),
+      h('div', { class: 'flex gap-2' },
+        button({ label: 'Approve', onClick: () => onApprove?.() }),
+        button({ label: 'Reject', variant: 'text', onClick: () => onReject?.() })))] });
+  }
+
+  Object.assign(root.M3, { agentRow, agentsChip, stageList, stageCard, taskCard, boardColumn, statusBar, searchField, approvalCard, deviationCard, ruleRow, ruleProposalCard });
 })(window);

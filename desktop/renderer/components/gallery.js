@@ -207,4 +207,11 @@
       })()))),
     row(h('div', { id: 'deviation-card-demo', class: 'w-xl' }, M3.deviationCard({ findings: FINDINGS, onAccept: () => console.log('accept'), onReject: () => console.log('reject') })),
       cell('not paused', h('div', { class: 'w-xl' }, M3.deviationCard({ findings: FINDINGS.slice(0, 1), paused: false })))));
+  const RULES = [['No camelCase variables', 'Python', 'ruff N806'], ['No console.log', 'TypeScript', 'eslint no-console'],
+    ['Max 300 lines per file', 'TypeScript', 'eslint max-lines'], ['No unused imports', 'Python', 'ruff F401']];
+  section('rules', 'Lint rules',
+    h('div', { id: 'rules-demo', class: 'flex max-w-3xl flex-col gap-4' },
+      h('div', {}, ...RULES.map(([rule, language, maps]) => M3.ruleRow({ rule, language, maps }))),
+      M3.ruleProposalCard({ rule: 'No default exports', language: 'TypeScript', maps: 'eslint import/no-default-export',
+        onApprove: () => console.log('approve rule'), onReject: () => console.log('reject rule') })));
 })(window.M3);

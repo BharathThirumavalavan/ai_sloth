@@ -9,7 +9,7 @@ const { driver, sleep } = require('./drive');
 const GALLERY = path.join(__dirname, '../renderer/components/gallery.html');
 const SECTIONS = ['bubble', 'approval', 'link-chip', 'table', 'chat-input', 'reply', 'badges', 'button', 'icon-button', 'fab', 'extended-fab', 'fab-menu',
   'chip-filter', 'chip-assist', 'chip-status', 'switch', 'checkbox', 'list', 'rail', 'tabs', 'header', 'brand', 'card', 'floating-card', 'menu',
-  'dialog', 'tooltip', 'divider', 'avatar', 'elevation', 'agent-row', 'agents-chip', 'stage-list', 'stage-card', 'board', 'status-bar', 'search-field', 'approval-card'];
+  'dialog', 'tooltip', 'divider', 'avatar', 'elevation', 'agent-row', 'agents-chip', 'stage-list', 'stage-card', 'board', 'status-bar', 'search-field', 'approval-card', 'rules'];
 const SETTLE = 900;
 // a colour read back from a canvas: alpha exact, each channel within 8 (the canvas stores colours premultiplied: at alpha 31 a step is 255 / 31)
 const sameColour = (got, want) => assert.ok(got[3] === want[3] && got.slice(0, 3).every((v, i) => Math.abs(v - want[i]) <= 8), `${got} is not ${want}`);  // the slowest spring here (spatial default: 380, damping 0.8) is within 1% of its end by then
@@ -238,6 +238,15 @@ app.whenReady().then(async () => {
         return [[...c.querySelectorAll('tr')].map((tr) => tr.textContent), c.querySelector('[data-role=warn]')?.textContent, calls,
           !!M3.deviationCard({ paused: false }).querySelector('[data-role=warn]')]`);
       assert.deepEqual(r, [['KindWhatFile', 'Ruleconsole.log addedsrc/app.ts'], 'Paused', ['accept', 'reject'], false]);
+    });
+
+    await step('lint rules: a row shows the rule, its language chip and linter rule; the proposal card reaches onApprove and onReject', async () => {
+      const r = await js(`const calls = [], row = M3.ruleRow({ rule: 'No console.log', language: 'TypeScript', maps: 'eslint no-console' });
+        const c = M3.ruleProposalCard({ rule: 'No default exports', language: 'TypeScript', maps: 'eslint import/no-default-export', onApprove: () => calls.push('approve'), onReject: () => calls.push('reject') });
+        c.querySelectorAll('button').forEach((b) => b.click());
+        return [[...row.children].map((x) => x.textContent), row.querySelector('[data-role]').dataset.role, c.textContent, calls]`);
+      assert.deepEqual(r, [['No console.log', 'TypeScript', 'eslint no-console'], 'neutral',
+        'New rule from chatNo default exports·TypeScript·eslint import/no-default-exportApproveReject', ['approve', 'reject']]);
     });
 
     await step('reduced motion: the press morph, list selection and switch change at once', async () => {
