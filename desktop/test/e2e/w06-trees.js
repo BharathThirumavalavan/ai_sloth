@@ -87,7 +87,7 @@ module.exports = (step, T) => {
       await T.until('Open File: the file itself in the editor', `D.code?.getModel()?.uri.path === '/app/reminders.js'`, 10000);
       await hover('#grp-changes .scm-file[data-path="app/reminders.js"]');
       await T.js(`${acts}[1].click()`);
-      await T.until('Open Changes: its change', `document.querySelector('.doc-tab.on .doc-note, [role="tab"][aria-selected="true"] .doc-note')?.textContent === 'Working Tree'`, 10000);
+      await T.until('Open Changes: its change', `document.querySelector('.doc-tab.on [data-part=note]')?.textContent === 'Working Tree'`, 10000);
       await T.until('the graph', `document.querySelectorAll('#grp-graph .scm-commit').length === ${commits}`, 10000);
       const graph = await T.js(`return [...document.querySelectorAll('#grp-graph .scm-commit')].map((c) => { const dots = [...c.querySelectorAll('svg.scm-lanes circle')];
         return [c.querySelector('.scm-subject').textContent, [...c.querySelectorAll('.scm-ref')].map((r) => r.querySelector('.scm-ref-name')?.textContent || '').join(), c.getBoundingClientRect().height, Number(dots.at(-1).getAttribute('cx')), c.querySelector('svg').getAttribute('height')]; })`);

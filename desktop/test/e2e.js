@@ -127,7 +127,7 @@ async function headerControls(head, sels) {
 async function noBackButton(page) {
   const got = await js(`const p = document.querySelector(${JSON.stringify(page)}), chat = document.querySelector('.egroup [data-key="chat"]');
     return [!!p && p.getClientRects().length > 0, !p?.querySelector('.back, [aria-label="Back to the chat"], [data-page="back"], .head-tools [aria-label="Close"]'), document.querySelector('#back-chat'),
-      chat?.querySelector('.doc-name').textContent, !!chat && chat.getClientRects().length > 0]`);
+      chat?.querySelector('[data-part=label]').textContent, !!chat && chat.getClientRects().length > 0]`);
   assert.deepEqual(got, [true, true, null, 'Chat', true], `${page}: no back in the page, no "Back to chat"; the Chat chip is the way back`);
 }
 const CHAT_TAB = '.egroup [data-key="chat"]';
@@ -513,7 +513,7 @@ step('the side bar: steps, Source Control\'s changes as a tree with their status
 });
 
 step('a changed file opens its diff, side by side by default or one column; a click on a step goes back to the chat', async () => {
-  assert.deepEqual(await js(`return [...document.querySelectorAll('.egroup [role=tab]')].map((t) => [t.querySelector('.doc-name').textContent, t.classList.contains('on'), t.querySelector('button').hidden])`), [['Chat', true, true]], 'the chat\'s chip heads the strip, alone at first: no × with nothing else to show');
+  assert.deepEqual(await js(`return [...document.querySelectorAll('.egroup [role=tab]')].map((t) => [t.querySelector('[data-part=label]').textContent, t.classList.contains('on'), t.querySelector('button').hidden])`), [['Chat', true, true]], 'the chat\'s chip heads the strip, alone at first: no × with nothing else to show');
   const [bellOnChat] = await boxes(['#bell']);
   await js(`[...document.querySelectorAll('#grp-changes .scm-file')].find((f) => f.dataset.path === 'app/reminders.js').click()`);
   // VS Code's diff editor, side by side at first: 3 lines added and 2 taken out, in its own two editors
@@ -525,7 +525,7 @@ step('a changed file opens its diff, side by side by default or one column; a cl
   assert.deepEqual(await js(`return [...document.querySelectorAll('.egroup.focus .group-actions [data-action]')].map((b) => [b.dataset.action, b.textContent])`),
     [['review', 'Submit review'], ['diff-inline', ''], ['split', ''], ['tabs', '']], 'Submit review, worded, then the switch\'s icon');
   // the change's tab says the file and where its change is (the working tree); opened by one click in the tree, it is a preview tab (italic)
-  assert.deepEqual(await js(`return [...document.querySelectorAll('.doc-tab:not([data-tab-kind="chat"])')].map((t) => [t.querySelector('.doc-name').textContent, t.querySelector('.doc-note').textContent, t.classList.contains('on'), getComputedStyle(t.querySelector('.doc-name')).fontStyle])`), [['reminders.js', 'Working Tree', true, 'italic']]);
+  assert.deepEqual(await js(`return [...document.querySelectorAll('.doc-tab:not([data-tab-kind="chat"])')].map((t) => [t.querySelector('[data-part=label]').textContent, t.querySelector('[data-part=note]').textContent, t.classList.contains('on'), getComputedStyle(t.querySelector('[data-part=label]')).fontStyle])`), [['reminders.js', 'Working Tree', true, 'italic']]);
   await click(ACT('diff-inline'));
   await until('one column', `!document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side') && !!document.querySelector('${ACT('diff-split')}')`);
   assert.equal(await js(`return ${CRUMBS}`), 'app/reminders.js', 'its path inside the task\'s folder is the breadcrumbs');
@@ -1239,7 +1239,7 @@ step('three positions for a run: Hands on is the start; Moderate does work on th
 
 // The note page has no header: its name is its tab's, its actions are the title icons of the group that shows it.
 const NOTE_ACT = (id) => `.egroup:has(#view-pad) .group-actions [data-action="${id}"]`;
-const NOTE_NAME = '.egroup:has(#view-pad) .doc-tab.on .doc-name';
+const NOTE_NAME = '.egroup:has(#view-pad) .doc-tab.on [data-part=label]';
 step('the notepad: you write on it, pin a note from the chat, a session adds to it, and an entry can be removed', async () => {
   // the cards that post are done: the settings the fixture made for them go, so the steps below start from the defaults
   fs.rmSync(path.join(fx.root, 'presets'), { recursive: true, force: true });
@@ -1521,7 +1521,7 @@ step('files: the task folder as a tree that starts closed, with VS Code\'s file 
     ['icons/javascript.svg', 'icons/readme.svg', 'icons/document.svg', 'icons/folder-app-open.svg', true]);
   await shot('files-icons');
   await click('#grp-files .ft-file[data-path="app/names.js"]');
-  await until('the file in the editor, as a tab', `!!document.querySelector('#view-file')?.getClientRects().length && ${CRUMBS} === 'app/names.js' && D.code?.getModel()?.uri.path === '/app/names.js' && document.querySelector('.doc-tab:not([data-tab-kind="chat"]).on')?.textContent === 'names.js'`, 15000);
+  await until('the file in the editor, as a tab', `!!document.querySelector('#view-file')?.getClientRects().length && ${CRUMBS} === 'app/names.js' && D.code?.getModel()?.uri.path === '/app/names.js' && document.querySelector('.doc-tab:not([data-tab-kind="chat"]).on [data-part=label]')?.textContent === 'names.js'`, 15000);
   await noBackButton('#view-file');
   assert.equal(await js(`return D.code.getModel().getValue()`), names);
   assert.equal(await js(`return !document.querySelector('#composer').getClientRects().length`), true);
@@ -1751,14 +1751,14 @@ step('suggestions on a report: selected words open a box, each suggestion is mar
 const OPEN_TABS = `document.querySelectorAll('.doc-tab:not([data-tab-kind="chat"])').length`;
 const closeAllTabs = async () => {
   for (let n = await js(`return ${OPEN_TABS}`); n > 0; n--) {
-    await js(`document.querySelector('.doc-tab:not([data-tab-kind="chat"]) .doc-x').click()`);
+    await js(`document.querySelector('.doc-tab:not([data-tab-kind="chat"]) [data-part=close]').click()`);
     await until('one tab fewer', `${OPEN_TABS} === ${n - 1}`);
   }
   await until('one group, the chat\'s', `document.querySelectorAll('.egroup').length === 1`);
 };
 // a double click on a file in the tree: its tab stays (a single click opens a preview tab the next one replaces)
 const openKept = (file) => js(`const r = document.querySelector('#grp-files .ft-file[data-path="${file}"]'); r.click(); r.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
-const tabsSay = () => js(`return [...document.querySelectorAll('.doc-tab:not([data-tab-kind="chat"])')].map((t) => [t.querySelector('.doc-name').textContent, t.classList.contains('on'), t.classList.contains('dirty')])`);
+const tabsSay = () => js(`return [...document.querySelectorAll('.doc-tab:not([data-tab-kind="chat"])')].map((t) => [t.querySelector('[data-part=label]').textContent, t.classList.contains('on'), t.classList.contains('dirty')])`);
 // the colour a word is drawn in on the editor's screen
 const wordColour = (host, word) => js(`const s = [...document.querySelectorAll('${host} .view-line span span')].find((x) => x.textContent === ${JSON.stringify(word)}); return s ? getComputedStyle(s).color : null`);
 
@@ -1870,7 +1870,7 @@ step('the chat beside the file: Split Right puts the file in a second group and 
   await until('the usual width again', async () => JSON.stringify(await side()) === '[300,300]');
   wc.sendInputEvent({ type: 'mouseMove', x: 5, y: 400 });
   // the second group goes with its last tab: the chat's group has the window again
-  await js(`document.querySelectorAll('.egroup')[1].querySelector('.doc-x').click()`);
+  await js(`document.querySelectorAll('.egroup')[1].querySelector('.doc-tab [data-part=close]').click()`);
   await until('one group again, no sash', `document.querySelectorAll('.egroup').length === 1 && !document.querySelector('#groups .sash') && S.layout.grid.group === 'g1'`);
   await closeAllTabs();
 });
@@ -1955,14 +1955,14 @@ step('Source Control: staged and other changes as a tree or a list with their le
     await until('a tree again', `document.querySelector('#scm-view').title === 'View as List' && !!document.querySelector('#grp-changes .scm-dir-row')`);
     // the staged file's change is the index against the last commit
     await click('#grp-changes .scm-file[data-stage="staged"]');
-    await until('its change, in the index', `document.querySelector('.doc-tab:not([data-tab-kind="chat"]).on .doc-note')?.textContent === 'Index' && ${diffEd()}?.getModel()?.getValue() === 'one\\n'`, 10000);
+    await until('its change, in the index', `document.querySelector('.doc-tab:not([data-tab-kind="chat"]).on [data-part=note]')?.textContent === 'Index' && ${diffEd()}?.getModel()?.getValue() === 'one\\n'`, 10000);
     // the Graph: newest first, each a dot on its line, the branch's name on the newest; the author in the tooltip
     assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-graph .scm-commit')].map((c) => [c.querySelector('.scm-subject').textContent, c.querySelector('.scm-ref-name')?.textContent ?? null, c.title.split('\\n')[1].split(' · ')[0], !!c.querySelector('svg.scm-lanes circle')])`),
       [['add the guide', 'master', 'test', true], ['start', null, 'test', true]]);
     await click(`#grp-graph .scm-commit[data-commit="${hash}"]`);
     await until('the commit\'s files under it', `[...document.querySelectorAll('#grp-graph .scm-file')].map((f) => f.querySelector('.scm-name').textContent + f.querySelector('.scm-letter').textContent).join() === 'guide.txtA'`);
     await click('#grp-graph .scm-file');
-    await until('the file\'s change in that commit, its tab named by the short hash', `document.querySelector('.doc-tab:not([data-tab-kind="chat"]).on .doc-note')?.textContent === ${JSON.stringify(hash.slice(0, 7))} && ${diffEd()}?.getModel()?.getValue() === 'how crews are named\\n' && ${diffEd(true)}.getModel().getValue() === ''`, 10000);
+    await until('the file\'s change in that commit, its tab named by the short hash', `document.querySelector('.doc-tab:not([data-tab-kind="chat"]).on [data-part=note]')?.textContent === ${JSON.stringify(hash.slice(0, 7))} && ${diffEd()}?.getModel()?.getValue() === 'how crews are named\\n' && ${diffEd(true)}.getModel().getValue() === ''`, 10000);
     await shot('scm-graph');
     await click(`#grp-graph .scm-commit[data-commit="${hash}"]`);
     await until('folded again', `!document.querySelector('#grp-graph .scm-file')`);

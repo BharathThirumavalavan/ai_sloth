@@ -42,9 +42,9 @@ module.exports = (step, T) => {
     await T.until('the message shows on hover', `[...document.querySelectorAll('.monaco-hover')].some((h) => h.offsetParent && !h.classList.contains('hidden') && h.textContent.includes(${JSON.stringify(said)}))`, 5000);
   };
   const closeAll = async () => {
-    while (await T.js(`return document.querySelectorAll('#doc-tabs .doc-x').length`)) {
-      const n = await T.js(`document.querySelector('#doc-tabs .doc-x').click(); return S.layout.tabs.length`);
-      await T.until('one tab fewer', `document.querySelectorAll('#doc-tabs .doc-tab').length === ${n}`);
+    for (let n = await T.js(`return document.querySelectorAll('.doc-tab').length`); n > 0; n--) {
+      await T.js(`const ask = window.confirm; window.confirm = () => true; document.querySelector('.doc-tab [data-part=close]').click(); window.confirm = ask`);
+      await T.until('one tab fewer', `document.querySelectorAll('.doc-tab').length === ${n - 1}`);
     }
   };
 

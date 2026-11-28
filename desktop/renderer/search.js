@@ -152,7 +152,7 @@ function mountResults(el) {
 }
 // "Open in editor": the results as a tab (layout.js kind "results"), named by what was searched, as VS Code's.
 const openResults = () => Tabs.open({ kind: 'results', key: 'results' });
-Tabs.register('results', { view: 'results', name: () => (SR.q ? `Search: ${SR.q}` : 'Search'), title: () => 'The search results', icon: () => Files.icon('magnifier'),
+Tabs.register('results', { view: 'results', glyph: 'search', name: () => (SR.q ? `Search: ${SR.q}` : 'Search'), title: () => 'The search results', icon: () => Files.icon('magnifier'),
   paint: (t, { host }) => mountResults(host) });
 
 // A replace goes to the file on disk, so a file open with edits not saved is left alone until those are saved.

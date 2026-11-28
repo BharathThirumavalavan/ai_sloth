@@ -26,12 +26,12 @@ const crumbsOf = (rel) => rel.split('/').map((text, i, all) => ({ text, reveal: 
 // Each kind of tab. view: the name the window knows its page by (S.view). page: the one element of the window that
 // shows it, moved into the group whose tab is shown; without one the group makes a page of its own for the kind.
 // name, note (grey words after the name), cls (classes on its tab: a file with errors is red), title (its tooltip),
-// icon. hides: its × only hides the tab; glyph is then its icon. paint(tab, { group, host }): draws it. path and
+// icon. glyph: its tab's Material Symbol (a file's tab without one shows its type). hides: its × only hides the tab. paint(tab, { group, host }): draws it. path and
 // rel: what Copy Path and Copy Relative Path copy. crumbs: its breadcrumbs, [{ text, reveal (a path in Files) }].
 // reveal(tab): Reveal in Side Bar. dirty(tab): edits not saved, for a kind that is not a Monaco model (settings).
 const TABS = {
   chat: { view: 'chat', page: '#page-chat', name: () => 'Chat', title: () => 'The chat with the coordinator (ctrl+1 when it is the first group)', icon: () => shellIcon('chat'), paint: () => {} },
-  settings: { view: 'settings', page: '#view-settings', name: () => 'Settings', title: () => 'Settings (ctrl+,)', icon: () => shellIcon('settings'), paint: () => paintSettingsTab(), dirty: () => Settings.dirty() },
+  settings: { view: 'settings', page: '#view-settings', glyph: 'settings', name: () => 'Settings', title: () => 'Settings (ctrl+,)', icon: () => shellIcon('settings'), paint: () => paintSettingsTab(), dirty: () => Settings.dirty() },
   file: { view: 'file', name: (t) => (t.path ? base(t.path) : 'New file'), title: (t) => t.path || 'New file', icon: (t) => Files.iconFor(t.path ? base(t.path) : 'new.txt'), paint: (t, at) => paintFileTab(t, at),
     path: (t) => t.path && `${S.st?.cwd || ''}/${t.path}`, rel: (t) => t.path, crumbs: (t) => (t.path ? crumbsOf(t.path) : null), reveal: (t) => t.path && revealInFiles(t.path) },
   doc: { view: 'file', name: (t) => base(t.href), title: (t) => t.href, icon: (t) => Files.iconFor(base(t.href)), paint: (t, at) => paintFileTab(t, at),
@@ -40,7 +40,7 @@ const TABS = {
     title: (t) => `${base(t.repo)}/${t.path}`, icon: (t) => Files.iconFor(base(t.path)), paint: (t) => paintDiffTab(t),
     path: (t) => `${t.repo}/${t.path}`, rel: (t) => diffRel(t) || `${base(t.repo)}/${t.path}`,
     crumbs: (t) => (diffRel(t) ? crumbsOf(diffRel(t)) : [base(t.repo), ...t.path.split('/')].map((text) => ({ text }))), reveal: (t) => diffRel(t) && revealInFiles(diffRel(t)) },
-  note: { view: 'pad', page: '#view-pad', name: (t) => noteTitle(t.id), title: (t) => noteTitle(t.id), icon: () => Files.iconFor('note.md'), paint: (t) => paintNoteTab(t),
+  note: { view: 'pad', page: '#view-pad', glyph: 'sticky_note_2', name: (t) => noteTitle(t.id), title: (t) => noteTitle(t.id), icon: () => Files.iconFor('note.md'), paint: (t) => paintNoteTab(t),
     reveal: () => setLayout({ ...S.layout, activity: 'notes', sideOpen: true }) },
 };
 // a kind the layout knows and no part has registered yet (results, graph): its tab opens on a quiet page
@@ -272,23 +272,30 @@ function paintTabs() {
   withId(M3.iconButton({ icon: dirty ? 'circle' : 'close', label: dirty ? `Close ${name}: not saved, asks first` : `Close ${name} (ctrl+w)` }), null, { 'data-close': t.key, class: dirty ? null : 'invisible group-hover/ed:visible group-focus-within/ed:visible' })))
     : h('div', { class: 'px-5 py-1 text-body-small text-on-surface-variant', text: 'No open editors' })));
 }
-const closeMark = (t, name, dirty) => h('button', { type: 'button', class: 'doc-x', 'data-close': t.key, 'aria-label': `Close ${name}`, title: dirty ? 'Not saved. Close (asks first)' : 'Close (ctrl+w)' }, Files.icon('close'));
 function chatHead(gid, on) {
   const lg = Layout.group(S.layout, gid), next = lg.mru.find((k) => k !== 'chat') || lg.tabs.find((t) => t.key !== 'chat')?.key;
   const other = Layout.order(S.layout).find((id) => id !== gid);
   const close = () => (next ? showTab(next, gid) : setLayout(Layout.activate(Layout.move(S.layout, 'chat', gid, other, 0), other, Layout.group(S.layout, other).active)));
   const chip = withId(M3.chatChip({ open: on, onToggle: (open) => (open ? go('chat') : close()) }), null, { ...pillAttrs({ key: 'chat', kind: 'chat' }, on), title: TABS.chat.title() });
-  chip.querySelector('span:not(.icon)').classList.add('doc-name');
-  chip.querySelector('button').hidden = !next && !other;
+  chip.querySelector('[data-part=close]').hidden = !next && !other;
   return chip;
 }
 const pillAttrs = (t, on) => ({ 'data-key': t.key, 'data-tab-kind': t.kind, draggable: 'true', class: `mx-1 self-center${on ? ' on' : ''}` });
+const CHIP_ROLE = { ts: 'info', tsx: 'info', py: 'info', go: 'info', js: 'warn', jsx: 'warn', json: 'warn', html: 'fail', rs: 'fail', css: 'success', sh: 'success' };
+function tabLead(T, name) {
+  const ext = /\.(\w{1,4})$/.exec(name)?.[1].toLowerCase();
+  if (T.glyph || !ext) return { icon: T.glyph || 'description' };
+  return { chip: { text: ext.toUpperCase(), role: CHIP_ROLE[ext] || 'neutral' } };
+}
 function tabOnStrip({ t, gid, T, name, note, cls, on, dirty, preview }) {
   if (T.hides) return withId(M3.editorTab({ label: name, icon: T.glyph, active: on, onHide: () => closeTab(t.key, gid) }), null, pillAttrs(t, on));
   if (t.kind === 'chat') return chatHead(gid, on);
-  const mark = t.pinned ? h('button', { type: 'button', class: 'doc-x', 'data-unpin': t.key, 'aria-label': `Unpin ${name}`, title: 'Pinned. Click to unpin' }, Files.icon('pin')) : closeMark(t, name, dirty);
-  return h('div', { class: ['doc-tab', cls, on && 'on', dirty && 'dirty', preview && 'preview', t.pinned && 'pinned'].filter(Boolean).join(' '), role: 'tab', tabindex: 0, draggable: 'true',
-    'aria-selected': String(on), 'data-key': t.key, 'data-tab-kind': t.kind, title: T.title(t) }, T.icon(t), h('span', { class: 'doc-name', text: name }), note && h('span', { class: 'doc-note', text: note }), mark);
+  const tab = M3.editorTab({ label: name, ...tabLead(T, name), note, active: on,
+    closeLabel: t.pinned ? `Pinned. Unpin ${name}` : dirty ? `Close ${name}: not saved, asks first` : `Close ${name} (ctrl+w)`,
+    closeIcon: t.pinned ? 'keep' : dirty ? 'circle' : 'close', closeShows: t.pinned || dirty ? 'always' : 'hover',
+    onClose: () => (t.pinned ? setLayout(Layout.pin(S.layout, gid, t.key, false)) : closeTab(t.key, gid)) });
+  const attrs = pillAttrs(t, on);
+  return withId(tab, null, { ...attrs, class: [attrs.class, 'doc-tab', cls, dirty && 'dirty', preview && 'preview', t.pinned && 'pinned'].filter(Boolean).join(' '), title: T.title(t) });
 }
 const actionsFor = (tab, gid) => ACTIONS.filter((a) => (a.kind === '*' || a.kind === tab.kind) && (!a.when || a.when(tab, gid))).sort((a, b) => a.order - b.order);
 function paintActions(g, tab) {
@@ -351,10 +358,8 @@ function wireGroup(g) {
     save(false, g.id);
   }, true);
   g.strip.addEventListener('click', (e) => {
-    const close = e.target.closest('[data-close]'), unpin = e.target.closest('[data-unpin]'), tab = e.target.closest('[data-key]');
-    if (close) closeTab(close.dataset.close, g.id);
-    else if (unpin) setLayout(Layout.pin(S.layout, g.id, unpin.dataset.unpin, false));
-    else if (tab) showTab(tab.dataset.key, g.id);
+    const tab = e.target.closest('[data-key]');
+    if (tab) showTab(tab.dataset.key, g.id);
   });
   g.strip.addEventListener('dblclick', (e) => { const t = e.target.closest('[data-key]'); if (t) setLayout(Layout.keepOpen(S.layout, g.id, t.dataset.key)); });
   g.strip.addEventListener('auxclick', (e) => { const t = e.target.closest('[data-key]'); if (e.button === 1 && t) { e.preventDefault(); closeTab(t.dataset.key, g.id); } });  // the middle button closes, as in VS Code
