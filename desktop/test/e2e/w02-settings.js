@@ -4,7 +4,7 @@
 module.exports = (step, T) => {
   const { assert } = T;
   const TAB = '.doc-tab[data-key="settings"]', CHAT = '.egroup [data-key="chat"]';
-  const tabs = () => T.js(`return [...document.querySelectorAll('.egroup.focus [role=tab]')].map((t) => t.querySelector('.doc-name').textContent + (t.classList.contains('on') ? '*' : '') + (t.classList.contains('dirty') ? '!' : ''))`);
+  const tabs = () => T.js(`return [...document.querySelectorAll('.egroup.focus [role=tab]')].map((t) => t.querySelector('[data-part=label]').textContent + (t.classList.contains('on') ? '*' : '') + (t.classList.contains('dirty') ? '!' : ''))`);
   const tabsAre = (what, want) => T.until(`${what}: ${JSON.stringify(want)}`, async () => JSON.stringify(await tabs()) === JSON.stringify(want)).catch(async (e) => { throw new Error(`${e.message}; the tabs are ${JSON.stringify(await tabs())}`); });
   const title = `document.querySelector('#view-settings h1')?.textContent`;
   const widths = `[Math.round(document.querySelector('.st-menu').getBoundingClientRect().width), Math.round(document.querySelector('.st-main').getBoundingClientRect().width)]`;
@@ -16,7 +16,7 @@ module.exports = (step, T) => {
   };
 
   step('W2 settings: Ctrl+, opens a Settings tab beside Chat, the side bar keeps its part; the section list is a tree inside the tab; a change shows a dot on the tab until saved', async () => {
-    await T.js(`window.asked = []; window.confirm = (q) => { asked.push(q); return true; }; Menu.close(); document.querySelector('${TAB} .doc-x')?.click()`);
+    await T.js(`window.asked = []; window.confirm = (q) => { asked.push(q); return true; }; Menu.close(); document.querySelector('${TAB} [data-part=close]')?.click()`);
     await T.click(CHAT);
     const activity = await T.js(`return S.layout.activity`);
     await T.openTab('scm');
@@ -42,16 +42,13 @@ module.exports = (step, T) => {
     await T.click('[data-row="bar"]');
     assert.deepEqual(await T.js(`return [!!document.querySelector('[data-group-toggle="tasks"]'), document.querySelector('[data-row="bar"] .st-v').textContent]`), [false, '6 of 6 groups'], 'the side bar groups list has no Tasks');
 
-    // a change: the tab shows a dot in place of its ×, the × under the pointer; Save clears it and stays at the tab's bottom
+    // a change: the tab shows a dot in place of its ×; Save clears it and stays at the tab's bottom
     const box = '.st-row.static [role=switch]';
     const was = await T.js(`return document.querySelector('${box}').getAttribute('aria-checked')`);
     await T.click(box);
     await tabsAre('a change not saved shows the dot', ['Chat', 'Settings*!']);
-    assert.deepEqual(await T.js(`const x = document.querySelector('${TAB} .doc-x'); return [getComputedStyle(x.querySelector('svg')).display, getComputedStyle(x, '::before').width]`), ['none', '8px'], 'a dot in place of the ×');
-    const [cx, cy] = await T.js(`const r = document.querySelector('${TAB}').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]`);
-    T.wc.sendInputEvent({ type: 'mouseMove', x: cx, y: cy });
-    await T.until('the × under the pointer', `getComputedStyle(document.querySelector('${TAB} .doc-x svg')).display === 'block'`);
-    T.wc.sendInputEvent({ type: 'mouseMove', x: cx, y: cy + 300 });
+    assert.deepEqual(await T.js(`const x = document.querySelector('${TAB} [data-part=close]'); return [x.textContent, x.getAttribute('aria-label'), getComputedStyle(x).opacity]`),
+      ['circle', 'Close Settings: not saved, asks first', '1'], 'a dot in place of the ×');
     assert.deepEqual(await T.js(`const s = document.querySelector('.st-savebar').getBoundingClientRect(), v = document.querySelector('#view-settings').getBoundingClientRect(), m = document.querySelector('.st-menu').getBoundingClientRect();
       return [Math.round(v.bottom - s.bottom), Math.round(s.left - m.right), Math.round(v.right - s.right)]`), [0, 0, 0], 'the Save bar spans the page beside the section list, at the tab\'s bottom');
     await T.click('[data-save="tasks"]');
@@ -87,7 +84,7 @@ module.exports = (step, T) => {
     await T.until('the Tasks section', `${title} === 'Tasks'`);
     await T.click(box);
     await tabsAre('a change not saved', ['Chat', 'Settings*!']);
-    await T.click(`${TAB} .doc-x`);
+    await T.click(`${TAB} [data-part=close]`);
     await tabsAre('the Settings tab closed', ['Chat*']);
     assert.deepEqual(await T.js(`return asked`), ['Close Settings without saving your edits?'], 'closing it with a change not saved asked first');
     T.key(',', ['control']);
@@ -98,7 +95,7 @@ module.exports = (step, T) => {
     await T.click(CHAT);
     await tabsAre('the chat shown, Settings kept', ['Chat*', 'Settings']);
     await T.until('the chat on screen', `document.querySelector('#view-chat').getClientRects().length > 0`);
-    await T.js(`document.querySelector('${TAB} .doc-x').click()`);
+    await T.js(`document.querySelector('${TAB} [data-part=close]').click()`);
     await tabsAre('as it was', ['Chat*']);
     await T.openTab(activity);
   });

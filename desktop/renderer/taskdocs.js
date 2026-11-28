@@ -178,7 +178,7 @@ async function saveDoc(slug) {
   refreshTaskDocs();
 }
 
-Tabs.register('taskdoc', { view: 'taskdoc', name: (t) => tdDoc(t.slug)?.title || t.slug, title: (t) => `The doc ${t.slug}`, icon: () => Files.iconFor('doc.md'), paint: (t, { host }) => paintDocTab(t, host),
+Tabs.register('taskdoc', { view: 'taskdoc', glyph: 'article', name: (t) => tdDoc(t.slug)?.title || t.slug, title: (t) => `The doc ${t.slug}`, icon: () => Files.iconFor('doc.md'), paint: (t, { host }) => paintDocTab(t, host),
   reveal: () => setLayout({ ...S.layout, activity: 'notes', sideOpen: true }) });
 
 addEventListener('DOMContentLoaded', () => {

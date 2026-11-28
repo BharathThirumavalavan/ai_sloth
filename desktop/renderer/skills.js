@@ -216,7 +216,7 @@ async function removeSkill(full) {
   refreshSkills();
 }
 
-Tabs.register('skill', { view: 'skill', name: (t) => t.full.split(':')[1], note: (t) => t.full.split(':')[0], title: (t) => `${t.full}: its SKILL.md`,
+Tabs.register('skill', { view: 'skill', glyph: 'psychology', name: (t) => t.full.split(':')[1], note: (t) => t.full.split(':')[0], title: (t) => `${t.full}: its SKILL.md`,
   icon: () => Files.iconFor('SKILL.md'), paint: (t, { host }) => paintSkillTab(t, host), dirty: (t) => skillDirty(skillState(t)),
   reveal: () => setLayout({ ...S.layout, activity: 'skills', sideOpen: true }) });
 // Remove asks first: a red tick does it, a cross keeps it, in the same place; the yes names the presets that still name it.
@@ -251,7 +251,7 @@ function paintImport(host) {
     h('div', { class: 'fv-foot' }, h('span', { class: 'fv-said-line', text: `One already here is kept as it is. ${SAYS_WHEN}` }), go)));
   return count();
 }
-Tabs.register('skill-import', { view: 'skill-import', name: () => 'Import from Claude Code', title: () => 'The skills Claude Code has (~/.claude), to copy into the ones sessions load',
+Tabs.register('skill-import', { view: 'skill-import', glyph: 'download', name: () => 'Import from Claude Code', title: () => 'The skills Claude Code has (~/.claude), to copy into the ones sessions load',
   icon: () => Files.icon('list'), paint: (t, { host }) => paintImport(host) });
 
 async function importSkills() {
