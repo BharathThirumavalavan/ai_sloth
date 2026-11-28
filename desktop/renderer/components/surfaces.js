@@ -80,7 +80,7 @@
     const grown = new ResizeObserver(replace);  // a panel that grows (a form unfolding) is placed again, never off the window
     grown.observe(panel);
     const outside = (e) => { if (!panel.contains(e.target) && !anchor.contains(e.target)) close(); };
-    const escape = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+    const escape = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };  // the box under it stays open
     // A live terminal or the chat keeps scrolling while agents work; only a scroll that moves the anchor closes it.
     const scrolled = (e) => { if (e.target === document || e.target.contains?.(anchor)) close(); };
     // Focus moved on, by Tab or a click, while the window kept focus: switching windows leaves it open.
