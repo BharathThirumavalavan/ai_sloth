@@ -21,7 +21,9 @@ ai_sloth has one version, written as `major.minor.patch`, with a stage after it 
 
 One place: `"version"` in `desktop/package.json`. `ai_sloth version` prints it.
 
-No AppImage is built yet: nothing in this repository builds one. This is a known limit of 1.0.0-beta.1; ai_sloth is installed with the steps in the README.
+The AppImage is built with `cd desktop && npm run appimage`, after `desktop/build-python.sh`: it carries the window, the
+engine and that Python, and lands in `desktop/dist/ai_sloth-<version>.AppImage`. It needs FUSE 2 (`libfuse2t64` on
+Ubuntu 24.04); without it, run it with `APPIMAGE_EXTRACT_AND_RUN=1`.
 
 ## Making a version
 
