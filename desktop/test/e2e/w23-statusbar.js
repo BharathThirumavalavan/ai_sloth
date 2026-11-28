@@ -27,6 +27,7 @@ module.exports = (step, T) => {
     assert.deepEqual([await text('sb-board'), await text('sb-ports'), await text('sb-limits')], [null, null, null], 'nothing to show, nothing drawn: never a made-up number');
     assert.ok((await text('step-chip')).length > 0, 'the step');
     assert.deepEqual(await items(), ['mode-chip', 'sb-folder', 'step-chip', 'sb-branch', 'sb-linear', ...(await errorsNow() ? ['sb-problems'] : [])], 'in the user\'s order, the errors only while there are some');
+    assert.equal(await T.js(`return document.getElementById('sb-folder').nextElementSibling.id`), 'step-chip', 'the step right after the folder, no "/" between them');
     await T.shot('w23-statusbar-basic');
   });
 
