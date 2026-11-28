@@ -243,16 +243,17 @@ async function readImports() {
 function paintImport(host) {
   if (!SK.imports) { readImports(); return host.replaceChildren(h('div', { class: 'empty', text: 'Reading what Claude Code has…' })); }
   if (SK.imports.problems) return host.replaceChildren(h('div', { class: 'empty', text: SK.imports.problems.join(' ') }));
-  const rows = SK.imports, go = M3.button({ label: 'Import', icon: 'download', onClick: () => importSkills() });
+  const rows = SK.imports, go = M3.button({ label: 'Import', icon: 'download', size: 32, onClick: () => importSkills() });
   const count = () => { const n = rows.filter((r) => r.tick).length; go.setLabel(n ? `Import ${n}` : 'Import'); go.disabled = !n; };
   const tick = (r) => M3.checkbox({ checked: r.tick || r.here, disabled: r.here, label: r.here ? `${r.name} is here already` : `Import ${r.name}`, onChange: (on) => { r.tick = on; count(); } });
   host.replaceChildren(h('div', { class: 'skill-import flex min-h-0 flex-1 flex-col' },
     h('div', { class: 'flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-10 pb-4 pt-6 font-sans' }, pageHead('Import from Claude Code', 'The skills Claude Code has, to copy into the ones sessions use.'),
       rows.length ? h('div', { class: 'import-list flex max-w-5xl flex-col gap-1 rounded-large bg-surface-container-low p-2' }, rows.map((r) => h('label', { class: `import-row flex min-h-12 items-center gap-4 rounded-medium px-3 text-body-medium ${r.here ? 'text-on-surface-variant' : 'cursor-pointer bg-surface-container text-on-surface hover:bg-surface-container-high'}`, 'data-import': r.name, title: `${r.name}, copied as ${r.skill}` }, tick(r),
-        h('span', { class: 'import-name w-48 shrink-0 truncate', text: r.name }), h('span', { class: 'import-desc min-w-0 flex-1 truncate text-on-surface-variant', text: r.description }),
-        r.here ? withId(M3.statusBadge({ role: 'success', label: 'Here', icon: 'check_circle' }), null, { 'data-here': '' }) : null)))
+        h('span', { class: `import-name w-48 shrink-0 truncate ${r.here ? 'opacity-38' : ''}`, text: r.name }), h('span', { class: `import-desc min-w-0 flex-1 truncate text-on-surface-variant ${r.here ? 'opacity-38' : ''}`, text: r.description }),
+        r.here ? withId(M3.assistChip({ label: 'Here', icon: 'check_circle', disabled: true }), null, { 'data-here': '' }) : null)))
         : h('div', { class: 'empty', text: 'Claude Code has no skills here: none in ~/.claude/skills or its plugins.' })),
-    h('div', { class: 'fv-foot' }, h('span', { class: 'fv-said-line', text: `One already here is kept as it is. ${SAYS_WHEN}` }), go)));
+    h('div', { class: 'px-10 pb-6 pt-4 font-sans' }, h('div', { class: 'import-foot flex max-w-5xl items-center gap-4' },
+      h('span', { class: 'import-said min-w-0 flex-1 text-body-medium text-on-surface-variant', text: `One already here is kept as it is. ${SAYS_WHEN}` }), go))));
   return count();
 }
 Tabs.register('skill-import', { view: 'skill-import', glyph: 'download', name: () => 'Import from Claude Code', title: () => 'The skills Claude Code has (~/.claude), to copy into the ones sessions load',
