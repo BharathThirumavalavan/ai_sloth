@@ -41,7 +41,7 @@
   }
 
   // ProgressBar's states on one .progress-line: done fills it and hides it after 200 ms; running for 10 s switches
-  // to steps(100), VS Code's LONG_RUNNING_INFINITE_THRESHOLD.
+  // to steps(8) (VS Code's LONG_RUNNING_INFINITE_THRESHOLD switches to steps(100)).
   function paintLine(el, next) {
     const bit = el.querySelector('.progress-bit') || el.appendChild(Object.assign(document.createElement('div'), { className: 'progress-bit' }));
     const was = el.dataset.state || 'off';
