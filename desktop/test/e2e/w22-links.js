@@ -3,6 +3,7 @@
 // note: and doc: go to whatever the Notes part registered; Ask in chat puts the selected lines into the message box.
 // A stand-in coordinator writes the message: a note line in the task's inbox, as the engine's tool does.
 module.exports = (step, T) => {
+  const NOTE = `[...document.querySelectorAll('#items .note')].find((n) => n.textContent.includes('where the bug is'))`;
   const { assert, fs, path, fx } = T;
   const FILE = 'review/links.js';
   const LIT = '.monaco-editor .cdr.bg-deep';  // the lines' band (Monaco turns a slash in a class name into a space, so no bg-teal/30)
@@ -17,7 +18,6 @@ module.exports = (step, T) => {
       '- Not files: gone/missing.js:5, https://example.com:8080/a.js:12 and localhost:3000.', '**Nothing needed**'].join('\n');
     fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), from: 'coordinator', kind: 'info', text, report: null, by: 'test' })}\n`);
     await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
-    const NOTE = `[...document.querySelectorAll('#items .note')].find((n) => n.textContent.includes('where the bug is'))`;
     await T.until('the message shows its links', `${NOTE}?.querySelectorAll('.fileref').length === 3`, 20000);
     await T.until('the paths are looked up', `${NOTE}.querySelectorAll('button.fileref').length === 2`, 10000);
     assert.deepEqual(await T.js(`return [...${NOTE}.querySelectorAll('.fileref')].map((e) => [e.dataset.path, e.dataset.line, e.dataset.end ?? null, e.tagName === 'BUTTON'])`),

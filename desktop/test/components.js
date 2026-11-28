@@ -295,6 +295,10 @@ app.whenReady().then(async () => {
       assert.deepEqual(r, ['Testing', '1', 'PLA-1Calendar sync testsTBWorking', [true, true], 'info', ['PLA-1'], '0', [false, true, true]]);
     });
 
+    await step('status bar: no errors, no errors item', async () => {
+      assert.equal(await js(`return M3.statusBar({ mode: 'HANDS-ON', errors: 0 }).querySelector('[data-item="errors"]')`), null);
+    });
+
     await step('status bar: the items in order, only those given, each one clickable', async () => {
       const r = await js(`const clicks = [], all = M3.statusBar({ mode: 'HANDS-ON', folder: 'ai_sloth', step: 'Implementation', branch: 'main', linear: 'PLA-1', board: 'Board',
         ports: [3000, 5173], session: 42, week: 18, errors: 1, onClick: (n) => clicks.push(n) });
