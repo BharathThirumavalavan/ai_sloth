@@ -108,7 +108,7 @@ def files_stamp(g):
             out.append(None)
     for n in ("plan.md", "plan-approvals.jsonl", "inbox.jsonl", "talk-sent.jsonl", "prs.json", "group.json", "points", "reports",
               "cards", "card-answers.jsonl", "card-used.jsonl", "notepad.jsonl", "terms.jsonl", "permissions", "permission-answers.jsonl",
-              "approach", "doing", "progress.jsonl", "window-events.jsonl"):
+              "approach", "doing", "progress.jsonl", "window-events.jsonl", "stage.json"):
         try:
             st = (g / n).stat()
             out.append([st.st_mtime_ns, st.st_size])

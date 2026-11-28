@@ -33,6 +33,7 @@ import group_read as R  # noqa: E402  how notes, plans, steps and diffs are read
 import activity as A  # noqa: E402
 import task_docs as TD  # noqa: E402
 import comments as RC  # noqa: E402
+import stages as ST  # noqa: E402
 import skills as SK  # noqa: E402  only its names: what a skill may be called, and which plugin folder is the user's own
 from note_words import known_terms  # noqa: E402
 from talk_render import blocks  # noqa: E402  notes are one part per line; this keeps them apart in markdown
@@ -316,7 +317,7 @@ def state(issue, g, since=None):
     shown = R.SET.for_task(g)  # the steps and side bar of the task's preset, changed by the task's own overrides
     return {"stamp": now_stamp, "brand": brand, "name": name, "issue": issue, "task": task,
             "cwd": cwds.get("coordinator"), "stages": [x["name"] for x in shown["steps"]], "stage_when": [x["when"] if isinstance(x["when"], str) else "file" for x in shown["steps"]],
-            "stage_at": stage_times(g, agreed and agreed.get("at"), shown["steps"]), "stage": stage_now(g, agreed, shown["steps"]),
+            "stage_at": stage_times(g, agreed and agreed.get("at"), shown["steps"]), "stage": stage_now(g, agreed, shown["steps"]), "agent_sign": agent_sign(g),
             "preset": shown["preset"], "side_bar": shown["side_bar"], "permissions": shown["permissions"], "settings_problem": shown["problem"], "plan": plan, "plans": plans,
             "items": items, "waiting": sorted(pinned), "asks": pinned, "terms": words if sloth else [[t, TERMS[t]] for t in TERM_LIST],
             "words": [{k: r.get(k) for k in ("term", "meaning", "status", "source")} for r in TM.store(g).values() if r.get("status") != "dropped"] if sloth else [],
@@ -1347,6 +1348,14 @@ def doc_read(issue, g, path):
 
 def stage_now(g, agreed, steps):
     return R.stage_of(g, bool(agreed), steps) if started(g) else 0
+
+
+def agent_sign(g):
+    """The agent's sign-off of the stage the engine has the task at (stages.py sign, the sign_stage tool), for the Agent
+    mark of the step now; None until it signs, or in a task without stages."""
+    s = ST.load(g)
+    signed = s and s is not ST.BROKEN and (s.get("signed") or {}).get("agent")
+    return f"Signed off stage {s['stage']} ({ST.NAMES[s['stage'] - 1]}): {signed['what']}" if signed else None
 
 
 def tasks(issue, g):

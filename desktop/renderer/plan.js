@@ -8,18 +8,18 @@ function paintStages() {
   const tags = stages.map((_, i) => approvalTag(S.st.stage_when?.[i]));
   // names only: "now", the plan's version and a card waiting for you are in the tooltip
   const where = (i) => [i === stage ? 'The step now' : isPlan(i) && plan ? `Plan version ${plan.version}` : null, tags[i]?.cls === 'needs' ? tags[i].title : null, go_(i)].filter(Boolean).join(' · ') || null;
-  keyed($('#grp-steps'), [stages, stage, plan?.version, S.st.stage_when, tags], () => M3.stageList({ stages: stageMarks().map((m, i) => ({ ...m, title: where(i) })), current: stage, onSelect: openStep }));
+  keyed($('#grp-steps'), [stages, stage, plan?.version, S.st.stage_when, tags, S.st.agent_sign],() => M3.stageList({ stages: stageMarks().map((m, i) => ({ ...m, title: where(i) })), current: stage, onSelect: openStep }));
   foldSum('steps', `${stage} of ${stages.length} done · ${stages[stage]} now`, true);
   Statusbar.paintBar();
 }
 
 // Each step and its sign-offs: yours by an approval on record (its words are the mark's tooltip) or the step being
-// behind you, the agent's once the step is behind it.
+// behind you, the agent's once the step is behind it or, for the step now, by its sign-off in the engine (the tooltip).
 function stageMarks() {
-  const { stages, stage, stage_when: when = [] } = S.st;
+  const { stages, stage, stage_when: when = [], agent_sign: signed } = S.st;
   return stages.map((name, k) => {
     const t = approvalTag(when[k]);
-    return { name, you: (t && t.cls !== 'needs' && (t.said || t.title)) || k < stage, agent: k < stage };
+    return { name, you: (t && t.cls !== 'needs' && (t.said || t.title)) || k < stage, agent: k < stage || (k === stage && signed) || false };
   });
 }
 
@@ -101,7 +101,7 @@ function stageActions() {
 function paintStageCard(box) {
   const { stages, stage, stage_when: when = [] } = S.st, act = stageActions(), waiting = act.waiting;
   const needs = waiting ? [{ label: `Your approval: ${waiting.title}`, done: false }] : [{ label: 'Nothing waits for your approval', done: true }];
-  keyed(box, ['stage', stages, stage, when, waiting && `${waiting.id}.${waiting.version}`], () => h('div', { class: 'relative min-h-0 overflow-y-auto' },
+  keyed(box, ['stage', stages, stage, when, S.st.agent_sign, waiting && `${waiting.id}.${waiting.version}`],() => h('div', { class: 'relative min-h-0 overflow-y-auto' },
     M3.stageCard({ stages: stageMarks(), current: stage, needs, ...act }),
     h('span', { class: 'absolute right-4 top-4' }, M3.iconButton({ icon: 'close', label: 'Close this step', onClick: () => { S.stepShown = null; paintStep(); } }))));
 }
