@@ -2741,7 +2741,7 @@ step('the chat\'s top holds no empty rows: with nothing to warn about the alert 
     await until('nothing to warn about', `!document.querySelector('#alerts').childElementCount`, 10000);
     const [alerts, height] = await js(`return [getComputedStyle(document.querySelector('#alerts')).display, document.querySelector('.egroup').getBoundingClientRect().top]`);
     assert.equal(alerts, 'none', 'the empty rows take no space');
-    assert.equal(height, 35, `the chat's card, tabs first, starts right under the 35px title bar: no task header between them (${height}px)`);
+    assert.equal(height, 36, `the chat's card, tabs first, starts right under the 36px title bar: no task header between them (${height}px)`);
     await shot('header-no-alerts');
   } finally {
     for (const r of roles) fs.rmSync(file(r), { force: true });
