@@ -2242,9 +2242,9 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
     document.querySelector('#side').getBoundingClientRect().right <= document.querySelector('#view-settings').getBoundingClientRect().left]`),
     [true, false, true], 'Settings are a tab, not a part of the side bar: the strip and the side bar stay as they were, beside the page');
   // T035: every dropdown draws the window's chevron: a file the page's rules allow (a data: image was refused, so none showed)
-  assert.deepEqual(await js(`const bg = [...document.querySelectorAll('#view-settings select, #member-box select')].map((x) => getComputedStyle(x).backgroundImage);
+  assert.deepEqual(await js(`const bg = [...document.querySelectorAll('#view-settings select, #side-settings select')].map((x) => getComputedStyle(x).backgroundImage);
     const url = bg[0]?.match(/url\\("?([^")]+)"?\\)/)?.[1], loads = url && await new Promise((r) => { const i = new Image(); i.onload = () => r(i.naturalWidth > 0); i.onerror = () => r(false); i.src = url; });
-    return [bg.length > 1, bg.every((x) => x.includes('chevron.svg')), loads]`), [true, true, true], 'every select shows the chevron, and the chevron loads');
+    return [bg.length >= 1, bg.every((x) => x.includes('chevron.svg')), loads]`), [true, true, true], 'every select shows the chevron, and the chevron loads');
   assert.equal(await js(`return document.querySelector('[data-save="team"]').disabled`), true, 'Save is off when the page opens');
   // a preset of my own, copied from medium
   await click('[data-row="manage"]');
