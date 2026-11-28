@@ -29,23 +29,23 @@ module.exports = (step, T) => {
       return [document.querySelector('#side-name').textContent, S.layout.activity, S.layout.sideOpen, side.right <= r.left, [r.left, r.top, r.right, r.bottom].map(Math.round).join() === [body.left, body.top, body.right, body.bottom].map(Math.round).join()]`),
     ['Source Control', 'scm', true, true, true], 'the side bar still shows Source Control with its own title; the settings page fills its tab, right of the side bar');
 
-    // the section list: inside the tab at its left, 22px tree rows, the "For every task" header in the side bar's capitals
+    // the section list: inside the tab at its left, 28px Material list rows, then the "For every task" label
     assert.deepEqual(await T.js(`const m = document.querySelector('.st-menu').getBoundingClientRect(), b = document.querySelector('#view-settings').getBoundingClientRect(), head = document.querySelector('.st-menu-label');
-      return [Math.round(m.left - b.left), m.top >= b.top && m.bottom <= b.bottom, [...document.querySelectorAll('.st-menu .st-link')].map((l) => l.textContent + ':' + Math.round(l.getBoundingClientRect().height)),
-        head.textContent, Math.round(head.getBoundingClientRect().height), getComputedStyle(head).textTransform, getComputedStyle(head).fontSize]`),
-    [0, true, ['Team:22', 'Human intervention:22', 'Steps:22', 'Connections:22', 'Tasks:22'], 'For every task', 22, 'uppercase', '11px'], 'the section list is a tree inside the tab');
+      return [Math.round(m.left - b.left), m.top >= b.top && m.bottom <= b.bottom, [...document.querySelectorAll('.st-menu [role=option]')].map((l) => l.querySelector('.truncate').textContent + ':' + Math.round(l.getBoundingClientRect().height)),
+        head.textContent, getComputedStyle(head).fontSize]`),
+    [0, true, ['Team:28', 'Human intervention:28', 'Steps:28', 'Connections:28', 'Tasks:28'], 'For every task', '12px'], 'the section list is a list inside the tab');
     // picking a section shows it, and marks its row
-    await T.click('.st-menu [data-page="steps"]');
-    await T.until('the Steps section shown', `${title} === 'Steps' && document.querySelector('.st-menu .st-link.on').dataset.page === 'steps'`);
-    await T.click('.st-menu [data-page="tasks"]');
-    await T.until('the Tasks section shown', `${title} === 'Tasks' && document.querySelector('.st-menu .st-link.on').dataset.page === 'tasks'`);
+    await T.click('.st-menu [data-id="steps"]');
+    await T.until('the Steps section shown', `${title} === 'Steps' && document.querySelector('.st-menu [aria-selected=true]').dataset.id === 'steps'`);
+    await T.click('.st-menu [data-id="tasks"]');
+    await T.until('the Tasks section shown', `${title} === 'Tasks' && document.querySelector('.st-menu [aria-selected=true]').dataset.id === 'tasks'`);
     // Tasks moved to the command center: the side bar's groups no longer offer it
     await T.click('[data-row="bar"]');
     assert.deepEqual(await T.js(`return [!!document.querySelector('[data-group-toggle="tasks"]'), document.querySelector('[data-row="bar"] .st-v').textContent]`), [false, '6 of 6 groups'], 'the side bar groups list has no Tasks');
 
     // a change: the tab shows a dot in place of its ×, the × under the pointer; Save clears it and stays at the tab's bottom
-    const box = '.st-row.static input[type="checkbox"]';
-    const was = await T.js(`return document.querySelector('${box}').checked`);
+    const box = '.st-row.static [role=switch]';
+    const was = await T.js(`return document.querySelector('${box}').getAttribute('aria-checked')`);
     await T.click(box);
     await tabsAre('a change not saved shows the dot', ['Chat', 'Settings*!']);
     assert.deepEqual(await T.js(`const x = document.querySelector('${TAB} .doc-x'); return [getComputedStyle(x.querySelector('svg')).display, getComputedStyle(x, '::before').width]`), ['none', '8px'], 'a dot in place of the ×');
@@ -63,7 +63,7 @@ module.exports = (step, T) => {
     await tabsAre('the dot again', ['Chat', 'Settings*!']);
     await T.click('[data-save="tasks"]');
     await tabsAre('saved again', ['Chat', 'Settings*']);
-    assert.equal(await T.js(`return document.querySelector('${box}').checked`), was);
+    assert.equal(await T.js(`return document.querySelector('${box}').getAttribute('aria-checked')`), was);
 
     // the section list resizes down to 100px at the narrowest; a double click puts back 200px
     await dragMenu(-400);
@@ -73,7 +73,7 @@ module.exports = (step, T) => {
 
     // the third mockup: Source Control in the side bar, Settings beside it; nothing cramped at 1100x800
     const size = T.win.getContentSize();
-    await T.click('.st-menu [data-page="part"]');
+    await T.click('.st-menu [data-id="part"]');
     await T.until('the Human intervention section', `${title} === 'Human intervention'`);
     await T.size(1600, 1000);
     await T.shot('w02-settings-1600');
@@ -84,7 +84,7 @@ module.exports = (step, T) => {
     await T.size(size[0], size[1]);
 
     // closing the tab with a change not saved asks first; it opens again from Ctrl+, with the change gone
-    await T.click('.st-menu [data-page="tasks"]');
+    await T.click('.st-menu [data-id="tasks"]');
     await T.until('the Tasks section', `${title} === 'Tasks'`);
     await T.click(box);
     await tabsAre('a change not saved', ['Chat', 'Settings*!']);
@@ -93,7 +93,7 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`return asked`), ['Close Settings without saving your edits?'], 'closing it with a change not saved asked first');
     T.key(',', ['control']);
     await tabsAre('opened again', ['Chat', 'Settings*']);
-    await T.until('the change is gone', `document.querySelector('${box}')?.checked === ${was}`);
+    await T.until('the change is gone', `document.querySelector('${box}')?.getAttribute('aria-checked') === '${was}'`);
 
     // the Chat tab goes back to the chat; Settings stays open beside it
     await T.click(CHAT);
