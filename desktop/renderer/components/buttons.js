@@ -3,13 +3,16 @@
 (function (root) {
   const { h, icon, animate, morphCorners, pressMorph, tooltip } = root.M3;
 
-  // Container and label per variant; hover lifts the elevated, filled and tonal buttons one level, as M3 asks.
+  // Container and label per variant; hover lifts the filled, tonal, elevated and floating ones a level, as M3 asks.
+  // quiet is a grey text button; floating is a neutral pill over content.
   const BUTTON = {
     filled: 'border-0 bg-primary text-on-primary hover:shadow-level-1',
     tonal: 'border-0 bg-secondary-container text-on-secondary-container hover:shadow-level-1',
     elevated: 'border-0 bg-surface-container-low text-primary shadow-level-1 hover:shadow-level-2',
     outlined: 'border border-outline-variant bg-transparent text-on-surface-variant disabled:border-on-surface/12',
     text: 'border-0 bg-transparent text-primary',
+    quiet: 'border-0 bg-transparent text-on-surface-variant',
+    floating: 'border-0 bg-surface-container-highest text-on-surface shadow-level-2 hover:shadow-level-3',
   };
   const FILLED_DISABLED = 'disabled:bg-on-surface/12 disabled:shadow-none';
   const BASE = 'state-layer m-0 inline-flex shrink-0 cursor-pointer select-none items-center justify-center rounded-full font-sans transition duration-200 ease-effects-default disabled:cursor-default disabled:text-on-surface/38';
@@ -17,10 +20,10 @@
   // Height and side padding per size, and the shorter leading padding beside an icon.
   const BUTTON_SIZE = { 28: { box: 'h-7 px-3', withIcon: 'pl-2.5' }, 32: { box: 'h-8 px-4', withIcon: 'pl-3' } };
 
-  // button({ label, variant: 'filled'|'tonal'|'elevated'|'outlined'|'text', icon, size: 28|32, disabled, onClick, type })
+  // button({ label, variant: 'filled'|'tonal'|'elevated'|'outlined'|'text'|'quiet'|'floating', icon, size: 28|32, disabled, onClick, type })
   function button({ label, variant = 'filled', icon: name, size = 28, disabled, onClick, type = 'button' } = {}) {
     const sized = BUTTON_SIZE[size >= 32 ? 32 : 28];
-    const disabledLook = variant === 'outlined' || variant === 'text' ? '' : FILLED_DISABLED;
+    const disabledLook = ['outlined', 'text', 'quiet'].includes(variant) ? '' : FILLED_DISABLED;
     const el = h('button', { type, disabled, onclick: onClick, 'data-variant': variant,
       class: `${BASE} ${BUTTON[variant]} ${disabledLook} gap-2 text-label-large ${sized.box} ${name ? sized.withIcon : ''}` },
     name && icon(name, { size: 18 }), label);

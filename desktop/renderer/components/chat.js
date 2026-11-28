@@ -32,7 +32,7 @@
   // approvalTick({ label }): a small green tick in a circle for something the user approved; the tooltip says what.
   function approvalTick({ label = 'Approved' } = {}) {
     return tooltip(h('span', { role: 'img', 'aria-label': label, tabindex: '0',
-      class: 'inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-success-container text-success-icon outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary' },
+      class: 'inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-success-container text-success-icon outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary' },
     icon('check', { size: 12, cls: 'font-bold' })), label);
   }
 
@@ -67,39 +67,39 @@
     return out;
   }
 
-  // inlineTable({ columns: [strings], rows: [[cells: string or element]] })
+  // inlineTable({ columns: [strings], rows: [[cells: string or element]], alignEnd: [column indexes] })
   // A small table inside a message: 28px rows, a quiet header, hairlines between rows.
-  function inlineTable({ columns = [], rows = [] } = {}) {
+  function inlineTable({ columns = [], rows = [], alignEnd = [] } = {}) {
+    const align = (i) => (alignEnd.includes(i) ? 'text-right' : '');
     return h('div', { class: 'my-1 max-w-full overflow-x-auto rounded-medium bg-surface-container-low font-sans' },
       h('table', { class: 'w-full border-collapse text-left' },
-        h('thead', {}, h('tr', {}, columns.map((c) => h('th', { scope: 'col', class: 'h-7 whitespace-nowrap px-3 text-label-medium-emphasized text-on-surface-variant', text: c })))),
+        h('thead', {}, h('tr', {}, columns.map((c, i) => h('th', { scope: 'col', class: `h-7 whitespace-nowrap px-3 text-label-medium-emphasized text-on-surface-variant ${align(i)}`, text: c })))),
         h('tbody', {}, rows.map((r) => h('tr', { class: 'border-t border-outline-variant' },
-          r.map((cell) => h('td', { class: 'h-7 px-3 text-body-medium text-on-surface' }, cell)))))));
+          r.map((cell, i) => h('td', { class: `h-7 px-3 text-body-medium text-on-surface ${align(i)}` }, cell)))))));
   }
 
   // replyPill({ onReply(text) }); el.watch(area)
   // A Reply pill that floats over text selected inside `area`; a click hands the selected text to onReply.
   function replyPill({ onReply } = {}) {
-    const el = button({ label: 'Reply', icon: 'reply', variant: 'elevated' });
-    let text = '';
-    el.addEventListener('mousedown', (e) => e.preventDefault());  // a click on the pill must not clear the selection
-    el.addEventListener('click', () => { onReply?.(text); getSelection().removeAllRanges(); el.remove(); });
+    const pill = () => {
+      const el = button({ label: 'Reply', icon: 'reply', variant: 'floating' });
+      el.addEventListener('mousedown', (e) => e.preventDefault());  // a click on the pill must not clear the selection
+      return el;
+    };
+    const el = pill();
     el.watch = (area) => {
+      let close = null;
       const show = () => {
-        const sel = getSelection();
-        text = sel.toString().trim();
-        if (!text || !area.contains(sel.anchorNode)) { el.remove(); return; }
-        const r = sel.getRangeAt(0).getBoundingClientRect();
-        const arriving = !el.isConnected;
-        el.classList.add('fixed', 'z-40');
-        document.body.append(el);
-        el.style.left = `${r.left + r.width / 2 - el.offsetWidth / 2}px`;
-        el.style.top = `${r.top - el.offsetHeight - 8}px`;
-        if (arriving) root.M3.enter(el);
+        const sel = getSelection(), text = sel.toString().trim();
+        close?.();
+        if (!text || !area.contains(sel.anchorNode)) return;
+        const shown = pill();
+        shown.addEventListener('click', () => { onReply?.(text); close(); getSelection().removeAllRanges(); });
+        close = root.M3.popover(shown, area, { side: 'above', align: 'center', box: sel.getRangeAt(0).getBoundingClientRect() });
       };
       area.addEventListener('pointerup', show);
-      area.addEventListener('keyup', show);
-      document.addEventListener('selectionchange', () => { if (getSelection().isCollapsed) el.remove(); });
+      area.addEventListener('keyup', (e) => { if (e.key !== 'Escape') show(); });
+      document.addEventListener('selectionchange', () => { if (getSelection().isCollapsed) close?.(); });
       return el;
     };
     return el;
@@ -112,12 +112,12 @@
       iconButton({ icon: 'close', label: 'Clear the quote', onClick: () => onClear?.() }));
   }
 
-  // chatInput({ placeholder, quote, onSend(text, quote) }); el.input is the textarea; el.setQuote(text or null)
+  // chatInput({ placeholder, quote, sendIcon, onSend(text, quote) }); el.input is the textarea; el.setQuote(text or null)
   // A field that grows with its text and a send button, disabled while empty. Enter sends, Shift+Enter adds a line.
-  function chatInput({ placeholder = 'Message', quote = null, onSend } = {}) {
+  function chatInput({ placeholder = 'Message', quote = null, sendIcon = 'arrow_upward', onSend } = {}) {
     const box = h('textarea', { rows: '1', placeholder, 'aria-label': placeholder,
       class: 'field-sizing-content m-0 max-h-40 min-w-0 flex-1 resize-none border-0 bg-transparent px-0 py-1.5 font-sans text-body-medium text-on-surface outline-none placeholder:text-on-surface-variant' });
-    const send = iconButton({ icon: 'arrow_upward', label: 'Send', variant: 'filled', size: 32, disabled: true });
+    const send = iconButton({ icon: sendIcon, label: 'Send', variant: 'filled', size: 32, disabled: true });
     const el = h('form', { class: 'flex flex-col gap-1 rounded-extra-large bg-surface-container-high p-1 outline-primary transition duration-150 ease-effects-fast focus-within:outline-2' },
       h('div', { class: 'flex items-end gap-2 pl-3' }, box, send));
     let strip = null;

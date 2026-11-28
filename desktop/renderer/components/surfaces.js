@@ -4,9 +4,10 @@
   const { h, icon, animate, arrowTarget } = root.M3;
   const svgEl = (tag, attrs) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
 
-  // MaterialShapes in a 0..1 box: arch is exact; cookie9 (nine lobes) and sunny (an 8-point star) are drawn by eye.
+  // MaterialShapes in a 0..1 box: circle and arch are exact; cookie9 (nine lobes) and sunny (an 8-point star) are drawn by eye.
   // shortcut: cookie9 and sunny are not M3's exact curves, port those if a shape must morph.
   const SHAPES = {
+    circle: 'M0 0.5A0.5 0.5 0 1 1 1 0.5A0.5 0.5 0 1 1 0 0.5Z',
     arch: 'M0 0.5A0.5 0.5 0 0 1 1 0.5V0.8586A0.1414 0.1414 0 0 1 0.8586 1H0.1414A0.1414 0.1414 0 0 1 0 0.8586Z',
     cookie9: 'M0.3823 0.0665A0.1375 0.1375 0 0 1 0.6177 0.0665A0.0600 0.0600 0 0 0 0.6885 0.0922A0.1375 0.1375 0 0 1 0.8688 0.2435A0.0600 0.0600 0 0 0 0.9065 0.3088A0.1375 0.1375 0 0 1 0.9474 0.5406A0.0600 0.0600 0 0 0 0.9343 0.6148A0.1375 0.1375 0 0 1 0.8166 0.8187A0.0600 0.0600 0 0 0 0.7589 0.8671A0.1375 0.1375 0 0 1 0.5377 0.9477A0.0600 0.0600 0 0 0 0.4623 0.9477A0.1375 0.1375 0 0 1 0.2411 0.8671A0.0600 0.0600 0 0 0 0.1834 0.8187A0.1375 0.1375 0 0 1 0.0657 0.6148A0.0600 0.0600 0 0 0 0.0526 0.5406A0.1375 0.1375 0 0 1 0.0935 0.3088A0.0600 0.0600 0 0 0 0.1312 0.2435A0.1375 0.1375 0 0 1 0.3115 0.0922A0.0600 0.0600 0 0 0 0.3823 0.0665Z',
     sunny: 'M0.9784 0.4492Q1.0216 0.5000 0.9784 0.5508L0.9020 0.6404Q0.8855 0.6597 0.8835 0.6849L0.8741 0.8024Q0.8688 0.8688 0.8024 0.8741L0.6849 0.8835Q0.6597 0.8855 0.6404 0.9020L0.5508 0.9784Q0.5000 1.0216 0.4492 0.9784L0.3596 0.9020Q0.3403 0.8855 0.3151 0.8835L0.1976 0.8741Q0.1312 0.8688 0.1259 0.8024L0.1165 0.6849Q0.1145 0.6597 0.0980 0.6404L0.0216 0.5508Q-0.0216 0.5000 0.0216 0.4492L0.0980 0.3596Q0.1145 0.3403 0.1165 0.3151L0.1259 0.1976Q0.1312 0.1312 0.1976 0.1259L0.3151 0.1165Q0.3403 0.1145 0.3596 0.0980L0.4492 0.0216Q0.5000 -0.0216 0.5508 0.0216L0.6404 0.0980Q0.6597 0.1145 0.6849 0.1165L0.8024 0.1259Q0.8688 0.1312 0.8741 0.1976L0.8835 0.3151Q0.8855 0.3403 0.9020 0.3596L0.9784 0.4492Z',
@@ -34,17 +35,19 @@
       h('img', { src, alt: '', width: '20', height: '20', class: 'size-5 shrink-0' }), title);
   }
 
-  // card({ variant: 'elevated'|'filled'|'outlined', title, body, actions, onClick }): elevated rests at level 1, the
-  // others at 0. With onClick it is interactive and rises one level on hover, or with data-hovered set.
+  // card({ variant: 'elevated'|'filled'|'filled-high'|'outlined', title, body, actions, selected, onClick }): filled-high is
+  // one tone lower, so neutral pills on it show. With onClick it rises one level on hover; selected adds a primary ring.
   const CARD = {
     elevated: 'bg-surface-container-low shadow-level-1',
     filled: 'bg-surface-container-highest',
+    'filled-high': 'bg-surface-container-high',
     outlined: 'border border-outline-variant bg-surface',
   };
-  const CARD_HOVER = { elevated: 'hover:shadow-level-2 data-hovered:shadow-level-2', filled: 'hover:shadow-level-1 data-hovered:shadow-level-1', outlined: 'hover:shadow-level-1 data-hovered:shadow-level-1' };
-  function card({ variant = 'filled', title, body, actions = [], children = [], onClick } = {}) {
+  const RISE = 'hover:shadow-level-1 data-hovered:shadow-level-1';
+  const CARD_HOVER = { elevated: 'hover:shadow-level-2 data-hovered:shadow-level-2', filled: RISE, 'filled-high': RISE, outlined: RISE };
+  function card({ variant = 'filled', title, body, actions = [], children = [], selected = false, onClick } = {}) {
     const el = h('div', { 'data-variant': variant, onclick: onClick, role: onClick ? 'button' : null, tabindex: onClick ? '0' : null,
-      class: `box-border flex flex-col gap-1 rounded-medium p-4 font-sans transition-shadow duration-200 ease-effects-default data-dragged:shadow-level-4 ${CARD[variant]} ${onClick ? `state-layer cursor-pointer text-on-surface ${CARD_HOVER[variant]}` : ''}` },
+      class: `box-border flex flex-col gap-1 rounded-medium p-4 font-sans transition-shadow duration-200 ease-effects-default data-dragged:shadow-level-4 ${CARD[variant]} ${selected ? 'ring-1 ring-primary' : ''} ${onClick ? `state-layer cursor-pointer text-on-surface ${CARD_HOVER[variant]}` : ''}` },
     title && h('div', { class: 'text-title-medium-emphasized text-on-surface', text: title }),
     body && h('div', { class: 'text-body-medium text-on-surface-variant', text: body }),
     ...children,
@@ -54,7 +57,6 @@
   }
 
   // floatingCard({ icon, title, body, actions }): the one floating panel: 28px corners, level 3, a Sunny badge.
-  // M3.enter(el) brings it in.
   function floatingCard({ icon: name = 'auto_awesome', title, body, actions = [] } = {}) {
     return h('div', { role: 'dialog', 'aria-label': title, class: 'box-border flex w-75 flex-col gap-2 rounded-extra-large bg-surface-container-highest p-4 font-sans shadow-level-3' },
       h('div', { class: 'flex items-center gap-3' },
@@ -64,26 +66,41 @@
       actions.length > 0 && h('div', { class: 'mt-1 flex gap-2' }, ...actions));
   }
 
-  // popover(panel, anchor, { onClose }) -> close(): springs a floating panel open under its anchor, inside the window.
-  // It closes on Escape or a click outside it and the anchor; close() also closes it.
-  function popover(panel, anchor, { onClose } = {}) {
-    const r = anchor.getBoundingClientRect();
+  const ORIGIN_X = { start: 'left', center: 'center', end: 'right' };
+  // place(panel, box, side, align): the panel above or below `box`, lined up with its start, centre or end, kept inside
+  // the window.
+  function place(panel, box, side, align) {
+    const w = panel.offsetWidth;
+    const x = { start: box.left, center: box.left + box.width / 2 - w / 2, end: box.right - w }[align];
+    const top = side === 'above' ? box.top - panel.offsetHeight - 8 : box.bottom + 4;
+    Object.assign(panel.style, { left: `${Math.max(4, Math.min(x, innerWidth - w - 4))}px`, top: `${top}px`,
+      transformOrigin: `${side === 'above' ? 'bottom' : 'top'} ${ORIGIN_X[align]}` });
+  }
+
+  // popover(panel, anchor, { onClose, side: 'below'|'above', align: 'start'|'center'|'end', box }) -> close()
+  // Springs a floating panel open by its anchor (or by `box`, a rect); Escape, a click outside or a scroll closes it.
+  function popover(panel, anchor, { onClose, side = 'below', align = 'start', box } = {}) {
     panel.classList.add('fixed', 'z-50');
     document.body.append(panel);
-    const left = Math.max(4, Math.min(r.left, innerWidth - panel.offsetWidth - 4));
-    Object.assign(panel.style, { left: `${left}px`, top: `${r.bottom + 4}px`, transformOrigin: left < r.left ? 'top right' : 'top left' });
+    place(panel, box || anchor.getBoundingClientRect(), side, align);
     const outside = (e) => { if (!panel.contains(e.target) && !anchor.contains(e.target)) close(); };
     const escape = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
-    setTimeout(() => document.addEventListener('pointerdown', outside), 0);
-    panel.addEventListener('keydown', escape);
+    const listen = (on) => {
+      const method = on ? 'addEventListener' : 'removeEventListener';
+      document[method]('scroll', close, true);
+      panel[method]('keydown', escape);
+      anchor[method]('keydown', escape);
+    };
     let closed = false;
+    listen(true);
+    setTimeout(() => { if (!closed) document.addEventListener('pointerdown', outside); }, 0);  // not the click that opened it
     function close() {
       if (closed) return;
       closed = true;
+      listen(false);
       document.removeEventListener('pointerdown', outside);
-      panel.removeEventListener('keydown', escape);
+      if (panel.contains(document.activeElement)) anchor.focus?.({ preventScroll: true });
       animate(panel, { opacity: 0 }, 'effects-fast').then(() => { panel.remove(); panel.style.opacity = ''; });
-      anchor.focus?.();
       onClose?.();
     }
     animate(panel, { transform: ['scaleY(0.6)', 'scaleY(1)'], opacity: [0, 1] }, 'spatial-fast', { opacity: 'effects-fast' });
@@ -148,10 +165,10 @@
   const divider = ({ vertical = false, inset = false } = {}) => h('div', { role: 'separator', 'aria-orientation': vertical ? 'vertical' : null,
     class: vertical ? 'w-px shrink-0 self-stretch bg-outline-variant' : `h-px shrink-0 bg-outline-variant ${inset ? 'ml-4' : ''}` });
 
-  // avatar({ initials, shape: 'cookie9'|'sunny'|'arch', size: 24|32|40, agent, label }): initials on a MaterialShape.
-  // The user's is lime (tertiary), the one playful colour; an agent's is teal (primary-container).
+  // avatar({ initials, shape: 'cookie9'|'sunny'|'arch'|'circle', size: 24|32|40, agent, label }): initials on a MaterialShape.
+  // The user's is a lime cookie, the one playful element; an agent's is a teal circle.
   const AVATAR_SIZE = { 24: 'size-6 text-label-small-emphasized', 32: 'size-8 text-label-medium-emphasized', 40: 'size-10 text-label-large-emphasized' };
-  function avatar({ initials = '', shape: name = 'cookie9', size = 32, agent = false, label } = {}) {
+  function avatar({ initials = '', agent = false, shape: name = agent ? 'circle' : 'cookie9', size = 32, label } = {}) {
     return h('span', { role: 'img', 'aria-label': label || initials, class: `relative inline-flex shrink-0 items-center justify-center font-sans ${AVATAR_SIZE[size]} ${agent ? 'text-primary-container' : 'text-tertiary'}` },
       shape(name), h('span', { class: `relative ${agent ? 'text-on-primary-container' : 'text-on-tertiary'}`, text: initials }));
   }
