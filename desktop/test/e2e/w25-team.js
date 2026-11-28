@@ -10,7 +10,7 @@ module.exports = (step, T) => {
   const dot = (role) => T.js(`const d = document.querySelector('#grp-team .card[data-role="${role}"]:not(.smith) .right'); const c = getComputedStyle(d); return [d.textContent, c.color, c.animationName]`);
 
   step('w25 Steps and Team are two icons, each opening only its own list', async () => {
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#activity [data-activity]')].slice(0, 2).map((b) => [b.dataset.activity, b.title])`), [['steps', 'Steps'], ['team', 'Team']]);
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#activity [data-id="team"], #activity [data-id="steps"]')].map((b) => [b.dataset.id, b.getAttribute('aria-label').split(':')[0]])`), [['team', 'Team'], ['steps', 'Steps']]);
     await T.openTab('team');
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group)`), ['team'], 'the Team part: the team only');
     assert.equal(await T.text('#side-name'), 'Team');
@@ -38,26 +38,40 @@ module.exports = (step, T) => {
     states({ builder: 'idle' });  // its terminal back
   });
 
-  step('w25 the chip names how many agents there are; a click lists each one and what it is doing, one line each', async () => {
-    assert.equal(await T.text('#agents-chip'), '3 agents');
-    assert.equal(await T.js(`return document.querySelector('#side-tools .head-tools, #side-tools') && document.getElementById('agents-chip').getClientRects().length > 0`), true, 'at the top of the Team part');
+  step('w25 the chip beside the chat names how many agents there are; a click lists each one and what it is doing, one line each; picking one opens its screen', async () => {
+    const pop = `document.querySelector('[role=dialog][aria-label=Agents]')`;
+    assert.equal(await T.text('#agents-chip'), 'groups3 agents', 'its icon, then the count');
+    assert.deepEqual(await T.js(`const c = document.querySelector('#agents-chip'); return [!!c.closest('.tab-bar'), c.getClientRects().length > 0, !c.closest('#titlebar')]`), [true, true, true], 'beside the chat\'s tabs, not in the title bar');
     await T.click('#agents-chip');
-    await T.until('the box is open', `!!document.getElementById('agents-pop') && document.getElementById('agents-chip').getAttribute('aria-expanded') === 'true'`);
-    const lines = await T.js(`return [...document.querySelectorAll('#agents-pop .agent-line')].map((l) => [l.dataset.role, l.textContent.replace(/^[●○]/, ''), l.getClientRects()[0].height < 30])`);
-    assert.deepEqual(lines.map((l) => l[0]), ['coordinator', 'builder', 'tester'], 'every agent');
-    assert.ok(lines.every(([role, text, oneLine]) => text.toLowerCase().includes(role) && oneLine), `each says who it is and fits one line: ${JSON.stringify(lines)}`);
+    await T.until('the box is open', `!!${pop} && document.getElementById('agents-chip').getAttribute('aria-expanded') === 'true'`);
+    const lines = await T.js(`return [...${pop}.querySelectorAll('button')].map((l) => [l.textContent, l.getClientRects()[0].height < 40])`);
+    assert.deepEqual(lines.map(([text]) => ['Coordinator', 'Builder', 'Tester'].find((n) => text.startsWith(n))), ['Coordinator', 'Builder', 'Tester'], `every agent: ${JSON.stringify(lines)}`);
+    assert.ok(lines.every(([, oneLine]) => oneLine), 'each fits one line');
     await T.shot('w25-agents-box');
-    await T.js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-    await T.until('Esc closes it', `!document.getElementById('agents-pop')`);
+    T.key('Escape');
+    await T.until('Esc closes it', `!${pop}`);
     await T.click('#agents-chip');
-    await T.click('#side-name');
-    await T.until('a click elsewhere closes it', `!document.getElementById('agents-pop')`);
+    await T.until('open again', `!!${pop}`);
+    const [x, y] = await T.js(`const r = document.querySelector('#side-name').getBoundingClientRect(); return [Math.round(r.left + 4), Math.round(r.top + r.height / 2)]`);
+    T.mouseClick(x, y);
+    await T.until('a click elsewhere closes it', `!${pop}`);
+    await T.click('#agents-chip');
+    await T.until('open once more', `!!${pop}`);
+    await T.js(`[...${pop}.querySelectorAll('button')].find((b) => b.textContent.startsWith('Builder')).click()`);
+    await T.until('picking the builder opens its screen and closes the box', `!${pop} && S.role === 'builder'`);
   });
 
-  step('w25 the chip is only in the Team part, and the Team icon has the dot while someone works', async () => {
-    assert.equal(await T.js(`return document.getElementById('agents-chip').getClientRects().length > 0`), true);
-    await T.openTab('steps');
-    assert.equal(await T.js(`return document.getElementById('agents-chip').getClientRects().length`), 0, 'not in the other parts');
-    assert.equal(await T.js(`return document.querySelector('#activity [data-activity="team"] .tab-dot').hidden`), false, 'someone is working');
+  step('w25 the chip shows only beside the chat and on a team member\'s page', async () => {
+    const shown = () => T.js(`const c = document.querySelector('#agents-chip'); return !!c && c.getClientRects().length > 0`);
+    await T.js(`hideSession('builder'); Settings.open()`);
+    await T.until('another tab, no session page: no chip', async () => !(await shown()));
+    await T.js(`go('peek', { role: 'builder' })`);
+    await T.until('a team member\'s page: the chip in its tab\'s bar', `!!document.querySelector('[data-key="session:builder"][aria-selected="true"]')?.closest('.tab-bar')?.querySelector('#agents-chip')?.getClientRects().length`);
+    await T.js(`hideSession('builder'); go('chat')`);
+    await T.until('the chat again: the chip by its tabs', `!!document.querySelector('.tab-bar #agents-chip')?.getClientRects().length`);
+  });
+
+  step('w25 the Team icon has the dot while someone works', async () => {
+    assert.equal(await T.js(`return document.querySelector('#activity [data-badge="team"]').children.length`), 1, 'someone is working');
   });
 };

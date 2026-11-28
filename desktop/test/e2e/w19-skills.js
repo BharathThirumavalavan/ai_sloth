@@ -14,10 +14,11 @@ module.exports = (step, T) => {
   const shots = async (name) => { for (const [w, h] of [[1600, 1000], [1100, 800]]) { await T.size(w, h); await T.shot(`${name}-${w}`); } await T.size(1600, 1000); };
   const shownGroups = () => T.js(`return [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length)
     .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map((g) => g.dataset.group)`);
-  const rows = (group) => T.js(`return [...document.querySelectorAll('#side-scroll .group[data-group="${group}"] .row')].map((r) => r.querySelector('.grow').textContent)`);
+  const rows = (group) => T.js(`return [...document.querySelectorAll('#side-scroll .group[data-group="${group}"] :is([role=option], .skill-row)')].map((r) => r.querySelector('.truncate').textContent)`);
+  const ROW = (full) => `#side-scroll [role=option][data-id="${full}"]`;
   const openSkillsPart = async () => { await T.openTab('steps'); await T.openTab('skills'); };
   const openSkill = async (full) => {
-    await T.click(`#side-scroll [data-skill="${full}"]`);
+    await T.click(ROW(full));
     await T.until(`${full} opens with who uses it`, `document.querySelector(${JSON.stringify(TAB)})?.dataset.key === ${JSON.stringify(`skill:${full}`)} && !!document.querySelector(${JSON.stringify(`${PAGE} .skill-uses`)})`);
   };
 
@@ -28,13 +29,13 @@ module.exports = (step, T) => {
     put(path.join(fx.root, 'presets/w19team/preset.json'), JSON.stringify({ agents: [{ role: 'coordinator' }, { role: 'builder', skills: ['aisloth:review-notes', 'claude-in-chrome'] }],
       report_rules: [{ reports: ['*-build.md'], pattern: 'aisloth:review-notes', say: 'name review-notes' }] }));
     await openSkillsPart();
-    await T.until('the folders are listed', `!!document.querySelector('#side-scroll [data-skill="acme:lint"]') && !!document.querySelector('#grp-builtin .row')`, 8000);
+    await T.until('the folders are listed', `!!document.querySelector(${JSON.stringify(ROW('acme:lint'))}) && !!document.querySelector('#grp-builtin .skill-row')`, 8000);
     assert.deepEqual(await shownGroups(), ['skills:aisloth', 'skills:acme', 'skills:ponytail', 'builtin'], 'the user\'s own first, though acme comes before it A to Z');
     assert.deepEqual([await rows('skills:aisloth'), await rows('skills:acme'), await rows('skills:ponytail'), await rows('builtin')],
       [['review-notes'], ['lint'], ['ponytail'], ['claude-in-chrome']], 'one row per skill; of Claude Code\'s own only the one a preset turns on');
     assert.deepEqual(await T.js(`return [document.querySelector('#side-name').textContent, [...document.querySelectorAll('#side-scroll .group[data-group^="skills:"] .fold-name, #side-scroll .group[data-group="builtin"] .fold-name')].map((n) => n.textContent),
-      [...document.querySelectorAll('#side-scroll [data-skill-new]')].map((b) => b.closest('.group').dataset.group), document.querySelector('#grp-builtin .row').tagName, document.querySelector('#grp-builtin .row').title,
-      document.querySelector('[data-skill="aisloth:review-notes"] .skill-roles')?.textContent, document.querySelector('#skills-import-open').hidden]`),
+      [...document.querySelectorAll('#side-scroll [data-skill-new]')].map((b) => b.closest('.group').dataset.group), document.querySelector('#grp-builtin .skill-row').tagName, document.querySelector('#grp-builtin .skill-row').title,
+      document.querySelector(${JSON.stringify(`${ROW('aisloth:review-notes')} .skill-roles`)})?.textContent, document.querySelector('#skills-import-open').hidden]`),
     ['Skills', ['aisloth', 'acme', 'ponytail', 'Built into Claude Code'], ['skills:aisloth'], 'DIV', 'claude-in-chrome: turned on by w19team (builder). Read only', '1 role', false],
     'only the user\'s own section has a +; a built-in skill is a plain line, not a button; Import shows at the side bar\'s title');
     await shots('w19-skills');
@@ -49,10 +50,11 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`const p = document.querySelector(${JSON.stringify(PAGE)}), u = p.querySelector('.skill-uses');
       return [document.querySelector(${JSON.stringify(TAB)}).querySelector('.doc-name').textContent, document.querySelector(${JSON.stringify(TAB)}).querySelector('.doc-note').textContent,
         p.querySelector('.skill-page').firstElementChild === u, u.getBoundingClientRect().bottom <= p.querySelector('.skill-body').getBoundingClientRect().top,
-        [...u.querySelectorAll('.kv')].map((k) => k.textContent), u.querySelector('.skill-when').textContent, p.querySelector('pre[data-lang="yaml"]')?.textContent.split('\\n')[0],
-        document.querySelector('[data-skill="aisloth:review-notes"]').classList.contains('current')]`),
-    ['review-notes', 'aisloth', true, true, ['Named byw19team (builder)', 'Required byw19team: *-build.md must name it', 'CalledNo session of a task here has called it yet.'], WHEN, 'name: review-notes', true],
-    'its name and folder on the tab; who uses it first; the front matter as YAML; its row lit');
+        [...u.querySelectorAll('.skill-named button')].map((b) => b.lastChild.textContent), u.querySelector('.skill-required').textContent, u.querySelector('.skill-called').textContent,
+        u.querySelector('.skill-when').textContent, p.querySelector('pre[data-lang="yaml"]')?.textContent.split('\\n')[0],
+        document.querySelector(${JSON.stringify(ROW('aisloth:review-notes'))}).getAttribute('aria-selected')]`),
+    ['review-notes', 'aisloth', true, true, ['w19team (builder)'], 'Required by w19team: *-build.md must name it', 'No session of a task here has called it yet.', WHEN, 'name: review-notes', 'true'],
+    'its name and folder on the tab; who uses it first, each preset a chip; the front matter as YAML; its row lit');
     assert.deepEqual(await T.js(`return [...document.querySelectorAll(${JSON.stringify('.egroup.focus .group-actions button')})].map((b) => b.dataset.action).filter((a) => a.startsWith('skill-'))`),
       ['skill-remove', 'skill-edit']);
     await shots('w19-skill-tab');
@@ -91,7 +93,7 @@ module.exports = (step, T) => {
     await T.until('made and opened with its text in the box', `document.querySelector(${JSON.stringify(TAB)})?.dataset.key === 'skill:aisloth:w19-new' && document.querySelector(${JSON.stringify(`${PAGE} textarea`)})?.value.startsWith('---\\nname: w19-new\\n')`);
     assert.equal(fs.existsSync(path.join(SKD, 'aisloth/skills/w19-new/SKILL.md')), true);
     assert.deepEqual(await rows('skills:aisloth'), ['review-notes', 'w19-new']);
-    await T.click(`${PAGE} .fv-foot .st-btn:not(.st-save)`);
+    await T.click(`${PAGE} .fv-foot [data-variant="quiet"]`);
     await T.until('Cancel shows the preview', `!document.querySelector(${JSON.stringify(`${PAGE} textarea`)}) && !!document.querySelector(${JSON.stringify(`${PAGE} .fv-md`)})`);
   });
 
@@ -113,11 +115,11 @@ module.exports = (step, T) => {
     put(path.join(HOME, 'skills/graphify/SKILL.md'), '---\nname: graphify\ndescription: Draws a graph.\n---\n');
     await T.click('#skills-import-open');
     await T.until('the list of what Claude Code has', `document.querySelectorAll('.egroup.focus .view-skill-import .import-row').length === 2`);
-    assert.deepEqual(await T.js(`return [document.querySelector(${JSON.stringify(TAB)}).querySelector('.doc-name').textContent, [...document.querySelectorAll('.egroup.focus .import-row')].map((r) => [r.dataset.import, r.querySelector('input').checked, r.querySelector('.import-desc').textContent]),
-      document.querySelector('.egroup.focus .view-skill-import .st-save').textContent, document.querySelector('.egroup.focus .view-skill-import .fv-said-line').textContent.endsWith(${JSON.stringify(WHEN)})]`),
+    assert.deepEqual(await T.js(`return [document.querySelector(${JSON.stringify(TAB)}).querySelector('.doc-name').textContent, [...document.querySelectorAll('.egroup.focus .import-row')].map((r) => [r.dataset.import, r.querySelector('[role=checkbox]').getAttribute('aria-checked') === 'true', r.querySelector('.import-desc').textContent]),
+      document.querySelector('.egroup.focus .view-skill-import .fv-foot button').textContent, document.querySelector('.egroup.focus .view-skill-import .fv-said-line').textContent.endsWith(${JSON.stringify(WHEN)})]`),
     ['Import from Claude Code', [['graphify', false, 'Draws a graph.'], ['kickoff', true, 'Starts a session.']], 'Import 1', true]);
-    await T.click('.egroup.focus .view-skill-import .st-save');
-    await T.until('copied: the skill is in the user\'s own section', `!!document.querySelector('#side-scroll [data-skill="aisloth:kickoff"]')`);
+    await T.click('.egroup.focus .view-skill-import .fv-foot button');
+    await T.until('copied: the skill is in the user\'s own section', `!!document.querySelector(${JSON.stringify(ROW('aisloth:kickoff'))})`);
     assert.equal(fs.readFileSync(path.join(SKD, 'aisloth/skills/kickoff/SKILL.md'), 'utf8'), '---\nname: kickoff\ndescription: Starts a session.\n---\n');
     assert.equal(fs.existsSync(path.join(SKD, 'aisloth/skills/graphify')), false, 'only the ticked one');
     assert.equal(await T.text('#status'), `✓ Import: copied 1 skill. ${WHEN}`);
@@ -132,7 +134,7 @@ module.exports = (step, T) => {
       ['Remove aisloth:review-notes? Still named by w19team (builder): those sessions start without it.', 'Yes, remove it: still named by w19team (builder)']);
     assert.equal(fs.existsSync(path.join(SKD, 'aisloth/skills/review-notes/SKILL.md')), true, 'nothing removed before the yes');
     await T.click(ACT('skill-remove-yes'));
-    await T.until('removed: its tab and row are gone', `!document.querySelector('#side-scroll [data-skill="aisloth:review-notes"]') && !document.querySelector('.doc-tab[data-key="skill:aisloth:review-notes"]')`);
+    await T.until('removed: its tab and row are gone', `!document.querySelector(${JSON.stringify(ROW('aisloth:review-notes'))}) && !document.querySelector('.doc-tab[data-key="skill:aisloth:review-notes"]')`);
     assert.deepEqual([fs.existsSync(path.join(SKD, 'aisloth/skills/review-notes')), fs.existsSync(path.join(SKD, '.prev/aisloth/review-notes/SKILL.md'))], [false, true], 'moved to .prev');
   });
 };

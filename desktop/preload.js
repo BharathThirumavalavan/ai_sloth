@@ -34,11 +34,11 @@ contextBridge.exposeInMainWorld('sloth', {
   removeFromTeam: (name) => ipcRenderer.invoke('team:remove', name),  // a member or a terminal the user added
   term: {
     open: (role, cols, rows) => ipcRenderer.invoke('term:open', role, cols, rows),
-    close: () => ipcRenderer.invoke('term:close'),
-    input: (data) => ipcRenderer.send('term:input', data),
-    size: (cols, rows) => ipcRenderer.send('term:size', cols, rows),
-    onData: (fn) => ipcRenderer.on('term:data', (e, bytes) => fn(bytes)),
-    onEnd: (fn) => ipcRenderer.on('term:end', () => fn()),
+    close: (role) => ipcRenderer.invoke('term:close', role),
+    input: (role, data) => ipcRenderer.send('term:input', role, data),
+    size: (role, cols, rows) => ipcRenderer.send('term:size', role, cols, rows),
+    onData: (fn) => ipcRenderer.on('term:data', (e, role, bytes) => fn(role, bytes)),
+    onEnd: (fn) => ipcRenderer.on('term:end', (e, role) => fn(role)),
   },
   tasks: Object.fromEntries(['list', 'switch', 'show', 'pick', 'new', 'make', 'stop', 'resume', 'remove'].map((n) => [n, (...a) => ipcRenderer.invoke(`tasks:${n}`, ...a)])),
   // a new task's folder (worktree.sh): the saved repositories and groups, and the settings files they need

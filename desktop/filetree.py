@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The files of a task's folder for the window's Files part: one directory level at a time, one file's text, and the
-user's own edits from the window (write, create), and the Search view (search, replace). Nothing outside the folder
+user's own edits from the window (write, create, move, delete), and the Search view (search, replace). Nothing outside the folder
 is ever listed, read or written, and nothing that looks like a key. Environment files, a credentials folder and files named for a secret or a credential
 are the user's to read and edit here, as they are, marked "private" so the window never copies them to the notepad;
 sessions never see them (the guard in skill/scripts/cards.py refuses them every way a session could reach one).
@@ -13,9 +13,11 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path, PurePosixPath
 
 LIMIT = 1024 * 1024  # a text file up to this many bytes is returned whole
@@ -252,27 +254,80 @@ def write(folder, path, text, hash, backups, force=False):
     return {"ok": True, "path": PurePosixPath(path).as_posix(), "size": len(data), "hash": digest(data)}
 
 
-def create(folder, path):
-    """A new, empty file the user named in the window, never over one that is there. The name is a path inside the
-    folder ("app/settings.yml") into a folder that exists: no "..", no full path, no key's name. An environment file
-    is readable by its owner only. Returns read(raw=True) of it, for the editor."""
+def _new_place(folder, path, what="file"):
+    """Where a new name the user gave goes: a path inside the folder ("app/settings.yml") into a folder that exists, no
+    "..", no full path, no key's name, nothing there yet. Returns (its parent's real path, the name as a path)."""
     name = str(path).strip()
     rel = PurePosixPath(name)
     if not name or rel.is_absolute() or any(p in (".", "..") for p in name.split("/")) or "\\" in name or "\0" in name or name.endswith("/"):
-        raise ValueError("Name the file with a path inside this folder, like app/settings.yml.")
+        raise ValueError(f"Name the {what} with a path inside this folder, like app/settings.yml.")
     parent = locate(folder, rel.parent.as_posix())
     if not parent.is_dir():
         raise ValueError(f"{rel.parent} is not a folder.")
     why = _why_hidden(rel.name)
     if why:
         raise ValueError(f"{rel} cannot be made here: {why}.")
+    if os.path.lexists(parent / rel.name):
+        raise ValueError(f"{rel} is already there.")
+    return parent, rel
+
+
+def create(folder, path, folder_too=False):
+    """A new, empty file (or, with folder_too, a folder) the user named in the window, never over one that is there.
+    An environment file is readable by its owner only. Returns read(raw=True) of a file, for the editor, and
+    {"ok", "path"} for a folder."""
+    parent, rel = _new_place(folder, path, "folder" if folder_too else "file")
     try:
+        if folder_too:
+            os.mkdir(parent / rel.name, 0o755)
+            return {"ok": True, "path": rel.as_posix()}
         os.close(os.open(parent / rel.name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600 if is_private(rel.as_posix()) else 0o644))
     except FileExistsError:
         raise ValueError(f"{rel} is already there.") from None
     except OSError as e:
         raise ValueError(f"{rel} could not be made: {e.strerror}.") from e
     return read(folder, rel.as_posix(), raw=True)
+
+
+def _existing(folder, path):
+    """A file or folder the Files tree shows unlocked, as (the path asked for, inside the folder, the name as a path);
+    the folder itself is refused."""
+    rel = PurePosixPath(str(path).strip())
+    locate(folder, rel.as_posix())
+    at = Path(folder).resolve() / rel
+    if not rel.parts or rel.is_absolute() or ".." in rel.parts or at == Path(folder).resolve() or not os.path.lexists(at):
+        raise ValueError(f"{rel} is not a file or folder in this folder.")
+    return at, rel
+
+
+def move(folder, path, to):
+    """The user's rename or move from the Files tree: path becomes to, inside the folder, never over what is there.
+    A private file (or a folder holding one) is never moved where it would stop being private, as sessions would then
+    read it. Returns {"ok", "path"}."""
+    at, rel = _existing(folder, path)
+    parent, dest = _new_place(folder, to, "folder" if at.is_dir() else "file")
+    inside = [p.relative_to(at) for p in at.rglob("*") if p.is_file()] if at.is_dir() and not at.is_symlink() else [PurePosixPath()]
+    for sub in inside:
+        if is_private((rel / sub).as_posix()) and not is_private((dest / sub).as_posix()):
+            raise ValueError(f"{rel / sub} is private, so it is not moved where the team's sessions could read it.")
+    try:
+        os.rename(at, parent / dest.name)
+    except OSError as e:
+        raise ValueError(f"{rel} could not be moved: {e.strerror}.") from e
+    return {"ok": True, "path": dest.as_posix()}
+
+
+def delete(folder, path, backups):
+    """The user's Delete from the Files tree: the file or folder is moved to backups/deleted/<when>/<its path>, out of
+    the task's folder but never erased, so a mistake can be undone by hand. Returns {"ok", "path", "kept"}."""
+    at, rel = _existing(folder, path)
+    keep = Path(backups) / "deleted" / f"{time.strftime('%Y%m%d-%H%M%S')}-{time.time_ns() % 10**9}" / rel
+    keep.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        shutil.move(str(at), str(keep))
+    except OSError as e:
+        raise ValueError(f"{rel} could not be deleted: {e.strerror}.") from e
+    return {"ok": True, "path": rel.as_posix(), "kept": str(keep)}
 
 
 def searchable(folder, rel):

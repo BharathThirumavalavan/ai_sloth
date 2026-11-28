@@ -38,3 +38,6 @@
   --font-sans: 'Quicksand', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', 'DejaVu Sans Mono', ui-monospace, monospace;
 }
+
+/* Material 3 Expressive: colours, corners, elevation, type, motion and the state layer (components/) */
+@import "./components/theme.css";

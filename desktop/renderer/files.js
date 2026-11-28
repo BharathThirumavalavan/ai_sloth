@@ -28,7 +28,8 @@
   }
 
   const GIT_WORDS = { M: 'Modified', A: 'Added', D: 'Deleted', R: 'Renamed', U: 'Untracked', C: 'Conflict', ignored: 'Ignored by git' };
-  function tree(container, { load, onOpen, onLocked }) {
+  // onMenu(path, isFolder, row): a right-click on a row. onMove(path, folder): a row dragged onto another folder.
+  function tree(container, { load, onOpen, onLocked, onMenu, onMove }) {
     const open = new Set();        // paths of the folders that are open
     const loaded = new WeakSet();  // child lists already filled
     let current = null;            // path of the file opened last
@@ -44,9 +45,10 @@
 
     // Git's word on it, as VS Code's Explorer shows it (filetree.py git_marks): the name in the change's colour and its
     // letter at the right (a folder: a dot), an ignored one dimmed.
-    const row = (entry, depth, kind) => Tree.row(h('button', { type: 'button', class: `ft-row ${kind} ${kind === 'ft-dir' ? 'text-ink' : 'text-body'} hover:bg-card current:bg-band current:text-ink`, 'data-path': entry.path, 'data-git': entry.git, title: entry.path },
-      iconFor(entry.name, kind === 'ft-dir'), h('span', { class: 'ft-name min-w-0 truncate' }, entry.name)), depth, kind === 'ft-dir' ? false : null);
-    const mark = (entry) => h('span', { class: `ft-git w-4 shrink-0 text-center text-xs${entry.dir ? ' ml-auto' : ''}`, title: GIT_WORDS[entry.git] }, entry.dir || entry.git === 'ignored' ? '' : entry.git);
+    const row = (entry, depth, kind) => Tree.row(h('button', { type: 'button', draggable: kind === 'ft-locked' ? null : 'true', 'data-path': entry.path, 'data-git': entry.git, title: entry.path,
+      class: `ft-row ${kind} border-0 bg-transparent font-sans text-on-surface current:bg-primary-container current:text-label-large-emphasized current:text-on-primary-container data-drop:bg-primary-container data-drop:text-on-primary-container data-drop:outline-2 data-drop:outline-primary` },
+    iconFor(entry.name, kind === 'ft-dir'), h('span', { class: 'ft-name min-w-0 truncate' }, entry.name)), depth, kind === 'ft-dir' ? false : null);
+    const mark = (entry) => h('span', { class: `ft-git w-4 shrink-0 text-center text-label-small${entry.dir ? ' ml-auto' : ''}`, title: GIT_WORDS[entry.git] }, entry.dir || entry.git === 'ignored' ? '' : entry.git);
 
     // A file with syntax errors (problems.js): its name in red and the count at its right, as VS Code's Explorer.
     let errorsOf = () => 0;
@@ -54,7 +56,7 @@
 
     function file(entry, depth) {
       const el = row(entry, depth, 'ft-file');
-      el.append(h('span', { class: 'ft-size ml-auto shrink-0 whitespace-nowrap pl-2 text-xs text-dim' }, humanSize(entry.size)), h('span', { class: 'ft-count shrink-0 pl-1.5 text-xs empty:hidden' }), mark(entry));
+      el.append(h('span', { class: 'ft-size ml-auto shrink-0 whitespace-nowrap text-label-small text-on-surface-variant' }, humanSize(entry.size)), h('span', { class: 'ft-count shrink-0 text-label-small empty:hidden' }), mark(entry));
       flag(el);
       if (entry.path === current) el.classList.add('current');
       el.addEventListener('click', () => {
@@ -71,9 +73,7 @@
       const el = row(entry, depth, 'ft-locked');
       el.title = `${entry.path}\nLocked: it looks like a secret. It is not shown here, and no Claude session of this task may read it.`;
       el.setAttribute('aria-disabled', 'true');
-      const lock = h('span', { class: 'ft-size ft-lock ml-auto shrink-0 whitespace-nowrap pl-2 text-xs text-dim', role: 'img', 'aria-label': 'Locked', title: 'Locked: it looks like a secret' });
-      lock.append(icon(ICONS.lock));
-      el.append(lock);
+      el.append(h('span', { class: 'ft-size ft-lock ml-auto shrink-0 text-on-surface-variant', role: 'img', 'aria-label': 'Locked', title: 'Locked: it looks like a secret' }, root.M3.icon('lock', { size: 14 })));
       el.addEventListener('click', () => onLocked && onLocked(entry.path));
       return el;
     }
@@ -133,6 +133,39 @@
       })().finally(() => { refreshing = null; });
       return refreshing;
     }
+
+    list.addEventListener('contextmenu', (e) => {
+      const r = e.target.closest('.ft-row');
+      if (!r || r.classList.contains('ft-locked') || !onMenu) return;
+      e.preventDefault();
+      onMenu(r.dataset.path, r.classList.contains('ft-dir'), r);
+    });
+
+    // A drag, as in the approved page: the row dimmed in place, a small pill with its name under the pointer, the
+    // folder under it lit; never into itself or the folder it is already in.
+    let dragged = null, lit = null;
+    const light = (r) => { if (r === lit) return; lit?.removeAttribute('data-drop'); lit = r; r?.setAttribute('data-drop', ''); };
+    const into = (e) => {
+      const r = e.target.closest('.ft-dir:not(.ft-locked)'), from = dragged?.dataset.path;
+      return r && from && r.dataset.path !== from && !r.dataset.path.startsWith(`${from}/`) && from !== `${r.dataset.path}/${from.split('/').pop()}` ? r : null;
+    };
+    list.addEventListener('dragstart', (e) => {
+      dragged = e.target.closest('.ft-row');
+      if (!dragged || !onMove) return;
+      const name = dragged.dataset.path.split('/').pop(), M3 = root.M3;
+      const pill = M3.h('div', { class: 'fixed -top-20 left-0 flex h-8 items-center gap-2 rounded-full bg-surface-container-highest px-3 font-sans text-label-large-emphasized text-on-surface shadow-level-2' },
+        iconFor(name, dragged.classList.contains('ft-dir')), name);
+      document.body.append(pill);
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', dragged.dataset.path);
+      e.dataTransfer.setDragImage(pill, 12, 16);
+      setTimeout(() => pill.remove());
+      dragged.classList.add('opacity-38');
+    });
+    list.addEventListener('dragover', (e) => { const r = into(e); light(r); if (r) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } });
+    list.addEventListener('dragleave', (e) => { if (!list.contains(e.relatedTarget)) light(null); });
+    list.addEventListener('drop', (e) => { const r = into(e); light(null); if (r) { e.preventDefault(); onMove(dragged.dataset.path, r.dataset.path); } });
+    list.addEventListener('dragend', () => { dragged?.classList.remove('opacity-38'); dragged = null; light(null); });
 
     list.append(note('…', 0));
     container.replaceChildren(Tree.mount(list));
@@ -218,7 +251,6 @@
     open: [['path', { d: 'M12.5 9v3.5a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1H7M9.5 2.5h4v4M13.5 2.5L8 8' }]],
     logs: [['path', { d: 'M3 4h10M3 7h10M3 10h7M3 13h5' }]],
     star: [['path', { d: 'M8 2.5l1.7 3.5 3.8.5-2.8 2.6.7 3.8L8 11.1l-3.4 1.8.7-3.8-2.8-2.6 3.8-.5z' }]],
-    lock: [['rect', { x: 3.5, y: 7, width: 9, height: 6.5, rx: 1.2 }], ['path', { d: 'M5.5 7V5a2.5 2.5 0 0 1 5 0v2' }]],
     eye: [['path', { d: 'M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8s-2.5 4.5-6.5 4.5S1.5 8 1.5 8z' }], ['circle', { cx: 8, cy: 8, r: 2 }]],
     'eye-off': [['path', { d: 'M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8s-2.5 4.5-6.5 4.5S1.5 8 1.5 8zM2.5 2.5l11 11' }], ['circle', { cx: 8, cy: 8, r: 2 }]],
     expand: [['path', { d: 'M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5L9 7M2.5 13.5L7 9' }]],

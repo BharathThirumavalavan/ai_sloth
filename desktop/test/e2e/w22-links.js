@@ -6,7 +6,7 @@ module.exports = (step, T) => {
   const { assert, fs, path, fx } = T;
   const FILE = 'review/links.js';
   const LIT = '.monaco-editor .cdr.bg-deep';  // the lines' band (Monaco turns a slash in a class name into a space, so no bg-teal/30)
-  const editorOf = `[...G.values()].find((g) => g.codeKey === 'file:${FILE}')?.code`;
+  const editorOf = `[...G.values()].find((g) => g.codeKey === 'file:${FILE}' && activeTab(g.id)?.key === 'file:${FILE}')?.code`;
 
   step('w22 links in a chat message: a file that exists, a range and the comment, note and doc words are links; a missing file and web addresses are not', async () => {
     fs.mkdirSync(path.join(fx.repo, 'review'), { recursive: true });
@@ -16,12 +16,12 @@ module.exports = (step, T) => {
     const text = ['**ai_sloth: where the bug is**', '**What happened:**', `- The bug is at ${FILE}:3 and the loop at ${FILE}:10-12.`, '- See comment:k30, note:n4 and doc:design-notes.',
       '- Not files: gone/missing.js:5, https://example.com:8080/a.js:12 and localhost:3000.', '**Nothing needed**'].join('\n');
     fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), from: 'coordinator', kind: 'info', text, report: null, by: 'test' })}\n`);
-    await T.js(`document.querySelector('.doc-tab[data-tab-kind="chat"]')?.click()`);
+    await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
     await T.until('the message shows its links', `document.querySelectorAll('#chat .fileref').length === 3`, 20000);
-    await T.until('the paths are looked up', `document.querySelectorAll('#chat .fileref.link').length === 2`, 10000);
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#chat .fileref')].map((e) => [e.dataset.path, e.dataset.line, e.dataset.end ?? null, e.classList.contains('link')])`),
+    await T.until('the paths are looked up', `document.querySelectorAll('#chat button.fileref').length === 2`, 10000);
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#chat .fileref')].map((e) => [e.dataset.path, e.dataset.line, e.dataset.end ?? null, e.tagName === 'BUTTON'])`),
       [[FILE, '3', null, true], [FILE, '10', '12', true], ['gone/missing.js', '5', null, false]], 'only the files that exist are links');
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#chat .ref')].map((e) => [e.dataset.ref, e.classList.contains('link')])`),
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#chat .ref')].map((e) => [e.dataset.ref, e.tagName === 'BUTTON'])`),
       [['comment:k30', true], ['note:n4', true], ['doc:design-notes', true]]);
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#chat [data-href], #chat .fileref, #chat .ref')].map((e) => e.textContent).filter((t) => /8080|localhost/.test(t))`), ['https://example.com:8080/a.js:12'], 'a web address stays one link; a bare host is plain text');
     assert.equal(await T.js(`return document.querySelector('#chat').textContent.includes('localhost:3000')`), true);
@@ -29,31 +29,39 @@ module.exports = (step, T) => {
   });
 
   step('w22 a click on path:line opens the file beside the chat at that line, lit', async () => {
-    await T.js(`[...document.querySelectorAll('#chat .fileref.link')].find((e) => e.dataset.line === '3').click()`);
+    await T.js(`[...document.querySelectorAll('#chat button.fileref')].find((e) => e.dataset.line === '3').click()`);
     await T.until('the file is open beside the chat', `!!document.querySelector('.doc-tab[data-key="file:${FILE}"]') && S.layout.groups.length >= 2`, 15000);
     await T.until('the cursor is on line 3', `${editorOf}?.getPosition().lineNumber === 3`, 10000);
     assert.equal(await T.js(`const f = Layout.groupOf(S.layout, 'file:${FILE}'), c = Layout.groupOf(S.layout, 'chat'); return f.id !== c.id`), true, 'not in the chat\'s own group');
-    await T.until('the line is lit', `document.querySelectorAll('${LIT}').length === 1`, 3000);
-    await T.until('and goes out again', `document.querySelectorAll('${LIT}').length === 0`, 5000);
+    await T.until('the line is lit, the caret in the editor', `document.querySelectorAll('${LIT}').length === 1 && ${editorOf}.hasTextFocus()`, 3000);
+    await T.sleep(2500);
+    assert.equal(await T.js(`return document.querySelectorAll('${LIT}').length`), 1, 'it stays lit while the caret is on it');
+    await T.js(`${editorOf}.setPosition({ lineNumber: 1, column: 1 })`);
+    await T.until('the caret moved away: it goes out', `document.querySelectorAll('${LIT}').length === 0`, 3000);
+    // the chat's chip heads its pane; its × closes the pane, the chat goes behind the file's tab, and a click shows it again
+    await T.click('.egroup [data-key="chat"] button');
+    await T.until('the chat\'s pane gone', `S.layout.groups.length === 1 && !document.querySelector('#view-chat').getClientRects().length && activeTab()?.key === 'file:${FILE}'`);
+    await T.click('.egroup [data-key="chat"]');
+    await T.until('the chat again', `activeTab()?.key === 'chat' && document.querySelector('#view-chat').getClientRects().length > 0`);
   });
 
   step('w22 a range lights all its lines', async () => {
-    await T.js(`document.querySelector('.doc-tab[data-tab-kind="chat"]')?.click()`);
-    await T.js(`[...document.querySelectorAll('#chat .fileref.link')].find((e) => e.dataset.end === '12').click()`);
+    await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
+    await T.js(`[...document.querySelectorAll('#chat button.fileref')].find((e) => e.dataset.end === '12').click()`);
     await T.until('the three lines are lit', `document.querySelectorAll('${LIT}').length === 3`, 10000);
     assert.equal(await T.js(`return ${editorOf}.getPosition().lineNumber`), 10);
   });
 
   step('w22 comment:k30 opens the file at that comment, with the comment open on its line', async () => {
-    await T.js(`document.querySelector('.doc-tab[data-tab-kind="chat"]')?.click()`);
-    await T.js(`[...document.querySelectorAll('#chat .ref.link')].find((e) => e.dataset.ref === 'comment:k30').click()`);
+    await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
+    await T.js(`[...document.querySelectorAll('#chat button.ref')].find((e) => e.dataset.ref === 'comment:k30').click()`);
     await T.until('the cursor is on line 7 with the comment card', `${editorOf}?.getPosition().lineNumber === 7 && !!document.querySelector('.monaco-editor .cm-card[data-comment="k30"]')`, 15000);
   });
 
   step('w22 note: and doc: go to what the Notes part registers', async () => {
     await T.js(`window.__opened = []; window.__kept = { ...REFS.open }; REFS.open.note = (id) => window.__opened.push('note:' + id); REFS.open.doc = (id) => window.__opened.push('doc:' + id);
-      document.querySelector('.doc-tab[data-tab-kind="chat"]')?.click();`);
-    await T.js(`[...document.querySelectorAll('#chat .ref.link')].filter((e) => !e.dataset.ref.startsWith('comment')).forEach((e) => e.click())`);
+      document.querySelector('.egroup [data-tab-kind="chat"]')?.click();`);
+    await T.js(`[...document.querySelectorAll('#chat button.ref')].filter((e) => !e.dataset.ref.startsWith('comment')).forEach((e) => e.click())`);
     assert.deepEqual(await T.js(`return window.__opened`), ['note:n4', 'doc:design-notes']);
     await T.js(`Object.assign(REFS.open, window.__kept)`);  // the Notes part's own openers back
   });

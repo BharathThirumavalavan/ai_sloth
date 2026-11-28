@@ -1,55 +1,55 @@
 'use strict';
-// The Search part of the side bar, as VS Code's: a box with its three switches (match case, whole word, regular
-// expression), a replace box behind the arrow, the files to include and exclude behind "…", the line that counts the
-// results with "Open in editor", all of it staying at the top while the results scroll under it; then the results by
-// file as a tree (tree.js), each matching line with its match lit, Replace and Dismiss under the pointer. A click opens
-// the file at that line. The bridge searches the task's folder with the Files tree's rules (filetree.py search):
-// nothing outside it, nothing that looks like a secret; a replace is written as the editor's save is (a backup kept, a
-// file changed on disk meanwhile is not written over). "Open in editor" shows the results in a tab (mountResults).
-// Loaded after app.js and docs.js, whose names it uses.
+// The Search part of the side bar: Material's search field with its three toggles (match case, whole word, regular
+// expression) and Replace, the replace box it opens, the files to include and exclude, the line that counts the results
+// with "Open in editor", all of it staying at the top while the results scroll under it; then the results by file as a
+// tree (tree.js), each file with its count and each matching line with its match lit, Replace and Dismiss under the
+// pointer. A click opens the file at that line. The bridge searches the task's folder with the Files tree's rules
+// (filetree.py search): nothing outside it, nothing that looks like a secret; a replace is written as the editor's save
+// is (a backup kept, a file changed on disk meanwhile is not written over). "Open in editor" shows the results in a tab
+// (mountResults). Loaded after app.js and docs.js, whose names it uses.
 
-const SR = { q: '', rep: '', case: false, word: false, regex: false, include: '', exclude: '', replacing: false, more: false, res: null, folded: {}, gone: new Set(),
+const SR = { q: '', rep: '', case: false, word: false, regex: false, include: '', exclude: '', replacing: false, at: null, res: null, folded: {}, gone: new Set(),
   timer: 0, asked: 0, editors: new Set() };
 
 function searchPanel() {
-  const input = (cls, label, place) => h('input', { class: `sr-in ${cls} h-full min-w-0 flex-1 border-0 bg-transparent px-1.5 text-ink outline-none`, type: 'text', spellcheck: 'false', autocomplete: 'off', 'aria-label': label, placeholder: place });
-  const toggle = (key, text, label) => h('button', { type: 'button', class: 'sr-opt grid h-5 min-w-5 place-items-center rounded-sm border border-transparent px-0.5 text-xs text-dim hover:bg-band hover:text-ink aria-pressed:border-teal aria-pressed:bg-deep aria-pressed:text-ink',  'data-opt': key, 'aria-pressed': 'false', 'aria-label': label, title: label }, text);
   const panel = $('#search-panel');
-  const head = h('div', { class: 'sr-head sticky top-0 z-4 flex flex-col gap-1.5 bg-side pt-1.5 pr-3 pl-2' },
-    h('div', { class: 'sr-form flex items-start gap-0.5' },
-      h('button', { type: 'button', class: 'sr-twist grid h-6.5 w-4.5 shrink-0 place-items-center rounded-sm text-dim hover:bg-band hover:text-ink', 'aria-label': 'Replace', title: 'Toggle Replace', 'aria-expanded': 'false' }, Files.icon('chevron')),
-      h('div', { class: 'sr-boxes flex min-w-0 flex-1 flex-col gap-1' },
-        h('div', { class: 'sr-field flex h-6.5 items-center gap-px rounded-md border border-edge bg-ground pr-0.5 focus-within:border-teal' }, input('sr-q', 'Search', 'Search'), toggle('case', 'Aa', 'Match Case'), toggle('word', 'ab', 'Match Whole Word'), toggle('regex', '.*', 'Use Regular Expression')),
-        h('div', { class: 'sr-field sr-rep-row flex h-6.5 items-center gap-px rounded-md border border-edge bg-ground pr-0.5 focus-within:border-teal', hidden: true }, input('sr-rep', 'Replace', 'Replace'),
-          h('button', { type: 'button', class: 'sr-opt sr-all grid h-5 min-w-5 place-items-center rounded-sm border border-transparent px-0.5 text-xs text-dim hover:bg-band hover:text-ink disabled:opacity-40', 'aria-label': 'Replace All', title: 'Replace All', disabled: true }, Files.icon('replace'))))),
-    h('div', { class: 'sr-more-row flex justify-end' }, h('button', { type: 'button', class: 'sr-more flex items-center gap-1.5 rounded-sm px-1.5 text-xs text-dim hover:bg-band hover:text-ink', 'aria-label': 'Toggle Search Details', title: 'Toggle Search Details', 'aria-expanded': 'false' }, 'Search Filters', h('span', { class: 'sr-active text-teal-text empty:hidden' }))),
-    h('div', { class: 'sr-globs flex flex-col gap-1 pl-5', hidden: true },
-      h('label', { class: 'label flex flex-col gap-0.5 text-xs text-dim' }, 'files to include', input('sr-inc h-6.5 rounded-md border border-edge bg-ground', 'files to include', 'e.g. *.ts, src/**/include')),
-      h('label', { class: 'label flex flex-col gap-0.5 text-xs text-dim' }, 'files to exclude', input('sr-exc h-6.5 rounded-md border border-edge bg-ground', 'files to exclude', 'e.g. *.ts, src/**/exclude'))),
-    h('div', { class: 'sr-message mb-1 flex h-5.5 min-w-0 items-center gap-1.5 pl-5 text-xs whitespace-nowrap', hidden: true }, h('span', { class: 'sr-said shrink-0 text-xs text-dim', role: 'status' }),
-      h('span', { class: 'sr-open link min-w-0 truncate text-teal-text hover:underline', role: 'link', tabindex: 0, title: 'Open the results in an editor tab' }, 'Open in editor')));
-  const results = h('div', { class: 'sr-results m-0' });
-  panel.replaceChildren(head, Tree.mount(results, { below: () => head.getBoundingClientRect().bottom }));
+  const input = (cls, label) => h('input', { class: `sr-in ${cls} m-0 min-w-0 flex-1 border-0 bg-transparent p-0 font-mono text-code text-on-surface outline-none`, type: 'text', spellcheck: 'false', autocomplete: 'off', 'aria-label': label });
+  const box = (label, ...kids) => h('label', { class: 'flex h-8 shrink-0 items-center gap-2 rounded-medium bg-surface-container-high px-3 text-label-medium text-on-surface-variant outline-primary focus-within:outline-2' }, label, ...kids);
   // a new question brings back what was dismissed; the same one asked again (after a replace) keeps it away
   const run = (now) => { SR.gone.clear(); clearTimeout(SR.timer); SR.timer = setTimeout(runSearch, now ? 0 : 300); };
+  const field = M3.searchField({ onChange: ({ text, matchCase, wholeWord, regex }) => {
+    const typed = text !== SR.q;
+    Object.assign(SR, { q: text, case: matchCase, word: wholeWord, regex });
+    run(!typed);
+  } });
+  field.input.classList.add('sr-in', 'sr-q');
+  ['case', 'word', 'regex'].forEach((opt, i) => { field.querySelectorAll('button')[i].dataset.opt = opt; });
+  const twist = withId(M3.iconButton({ icon: 'find_replace', label: 'Toggle Replace', variant: 'quiet', toggle: true }), null, { class: 'sr-twist', 'aria-expanded': 'false' });
+  field.append(twist);
+  const all = withId(M3.iconButton({ icon: 'done_all', label: 'Replace All', disabled: true }), null, { class: 'sr-all' });
+  const replaceRow = withId(box('Replace', input('sr-rep', 'Replace'), all), null, { class: 'sr-rep-row pr-1', hidden: '' });
+  const open = withId(M3.button({ label: 'Open in editor', variant: 'text', size: 28 }), null, { class: 'sr-open' });
+  const head = h('div', { class: 'sr-head sticky top-0 z-4 flex flex-col gap-2 bg-side px-2 pt-1 pb-2' }, field, replaceRow,
+    box('Include', input('sr-inc', 'Files to include')), box('Exclude', input('sr-exc', 'Files to exclude')),
+    h('div', { class: 'sr-message flex h-7 min-w-0 items-center gap-2 whitespace-nowrap text-label-medium text-on-surface-variant', hidden: true },
+      h('span', { class: 'sr-said min-w-0 truncate', role: 'status' }), h('span', { class: 'flex-1' }), open));
+  const results = h('div', { class: 'sr-results m-0' });
+  panel.replaceChildren(head, Tree.mount(results, { below: () => head.getBoundingClientRect().bottom }));
   panel.addEventListener('input', (e) => {
-    const map = { 'sr-q': 'q', 'sr-rep': 'rep', 'sr-inc': 'include', 'sr-exc': 'exclude' }, key = Object.keys(map).find((c) => e.target.classList.contains(c));
+    const map = { 'sr-rep': 'rep', 'sr-inc': 'include', 'sr-exc': 'exclude' }, key = Object.keys(map).find((c) => e.target.classList.contains(c));
     if (!key) return;
     SR[map[key]] = e.target.value;
     if (key === 'sr-rep') paintResults(); else run();
   });
   panel.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && e.target.matches('.sr-in')) { e.preventDefault(); if (e.target.classList.contains('sr-rep') && (e.ctrlKey || e.metaKey)) replaceAll(); else run(true); }
-    if (e.key === 'Enter' && e.target.matches('.sr-open')) openResults();
     if (e.key === 'Escape' && e.target.matches('.sr-in') && e.target.value) { e.stopPropagation(); e.target.value = ''; e.target.dispatchEvent(new Event('input', { bubbles: true })); }
   });
   panel.addEventListener('click', (e) => {
-    const opt = e.target.closest('[data-opt]'), b = e.target.closest('button');
-    if (opt) { SR[opt.dataset.opt] = !SR[opt.dataset.opt]; opt.setAttribute('aria-pressed', String(SR[opt.dataset.opt])); return run(true); }
-    if (b?.classList.contains('sr-twist')) { SR.replacing = !SR.replacing; b.setAttribute('aria-expanded', String(SR.replacing)); panel.querySelector('.sr-rep-row').hidden = !SR.replacing; return paintResults(); }
-    if (b?.classList.contains('sr-more')) { SR.more = !SR.more; b.setAttribute('aria-expanded', String(SR.more)); panel.querySelector('.sr-globs').hidden = !SR.more; return null; }
-    if (b?.classList.contains('sr-all')) return replaceAll();
-    if (e.target.closest('.sr-open')) return openResults();
+    const b = e.target.closest('button');
+    if (b === twist) { SR.replacing = !SR.replacing; b.setAttribute('aria-expanded', String(SR.replacing)); replaceRow.hidden = !SR.replacing; return paintResults(); }
+    if (b === all) return replaceAll();
+    if (b === open) return openResults();
     const act = e.target.closest('[data-act]');
     if (act) {
       e.stopPropagation();
@@ -60,7 +60,11 @@ function searchPanel() {
     const file = e.target.closest('.sr-file');
     if (file) { SR.folded[file.dataset.path] = !SR.folded[file.dataset.path]; return paintResults(); }
     const hit = e.target.closest('.sr-hit');
-    return hit ? openFile(hit.dataset.path, Number(hit.dataset.line)) : null;
+    if (!hit) return null;
+    SR.at = `${hit.dataset.path}:${hit.dataset.line}`;
+    panel.querySelectorAll('.sr-hit.current').forEach((x) => x.classList.remove('current'));
+    hit.classList.add('current');
+    return openFile(hit.dataset.path, Number(hit.dataset.line));
   });
 }
 
@@ -87,8 +91,8 @@ function hitLine(m, replacing = SR.replacing) {
   const out = [];
   let at = Math.min(m.text.length - m.text.trimStart().length, m.ranges[0]?.[0] ?? 0);  // the line's indent is not shown, as in VS Code
   for (const [a, b] of m.ranges) {
-    out.push(m.text.slice(at, a), h('span', { class: replacing ? 'sr-match sr-old rounded-xs bg-red/30 text-ink line-through' : 'sr-match rounded-xs bg-deep text-mist outline outline-teal', text: m.text.slice(a, b) }));
-    if (replacing) out.push(h('span', { class: 'sr-new rounded-xs bg-green/30 text-ink', text: SR.rep }));
+    out.push(m.text.slice(at, a), h('span', { class: replacing ? 'sr-match sr-old rounded-extra-small bg-fail-container text-on-fail-container line-through' : 'sr-match rounded-extra-small bg-warn-container text-on-warn-container outline outline-warn-icon', text: m.text.slice(a, b) }));
+    if (replacing) out.push(h('span', { class: 'sr-new rounded-extra-small bg-success-container text-on-success-container', text: SR.rep }));
     at = b;
   }
   return [...out, m.text.slice(at)];
@@ -102,36 +106,34 @@ function shown() {
 }
 const resultsSaid = (r, { files, count }) => (count ? `${plural(count, 'result')} in ${plural(files.length, 'file')}${r.truncated ? ' (the first ones only)' : ''}` : 'No results found.');
 
-// the Search Filters row names how many of the two globs are set
-const paintActive = () => { $('#search-panel .sr-active').textContent = [SR.include, SR.exclude].filter(Boolean).length ? `${[SR.include, SR.exclude].filter(Boolean).length} active` : ''; };
+// an icon button of a result row, shown under the pointer; its data names what it does to which file or match
+const tool = (glyph, label, data) => withId(M3.iconButton({ icon: glyph, label }), null, { class: 'sr-act', ...data });
 
 function paintResults() {
   const r = SR.res, said = $('#search-panel .sr-said'), list = $('#search-panel .sr-results'), message = $('#search-panel .sr-message');
   const now = shown();
-  paintActive();
   $('#search-panel .sr-all').disabled = !now.count;
   for (const el of SR.editors) if (el.isConnected) paintEditor(el); else SR.editors.delete(el);
   if (SR.editors.size) Tabs.paint();  // its tab is named by what was searched
   message.hidden = !r;
   $('#search-panel .sr-open').hidden = !now.count;
   if (!r) { said.textContent = ''; list.replaceChildren(); return; }
-  if (r.error) { said.textContent = r.error; said.classList.add('bad', 'text-red'); list.replaceChildren(); return; }
-  said.classList.remove('bad', 'text-red');
+  if (r.error) { said.textContent = r.error; said.classList.add('text-error'); list.replaceChildren(); return; }
+  said.classList.remove('text-error');
   said.textContent = resultsSaid(r, now);
-  const tool = (icon, label, data) => h('button', { type: 'button', class: 'sr-act grid size-5.5 shrink-0 place-items-center rounded-sm text-body hover:bg-band hover:text-ink', 'aria-label': label, title: label, ...data }, Files.icon(icon));
+  const acts = (...kids) => h('span', { class: 'sr-acts hidden shrink-0 group-hover/row:flex group-focus-within/row:flex' }, kids);
   list.replaceChildren(...now.files.map((f) => {
     const name = f.path.split('/').pop(), dir = f.path.slice(0, -name.length - 1), open = !SR.folded[f.path];
     return h('div', { class: 'sr-group' },
-      Tree.row(h('div', { class: 'row sr-file group/row cursor-pointer hover:bg-card', role: 'button', tabindex: 0, 'data-path': f.path, title: f.path },
-        Files.iconFor(name), h('span', { class: 'sr-name mr-1.5 whitespace-nowrap text-ink', text: name }), h('span', { class: 'sr-dir min-w-0 flex-1 truncate text-xs text-dim', text: dir }),
-        h('span', { class: 'sr-acts ml-1 hidden shrink-0 gap-0.5 group-hover/row:flex group-focus-within/row:flex' }, SR.replacing && tool('replace-all', 'Replace All in this file', { 'data-act': 'file', 'data-path': f.path }), tool('close', 'Dismiss', { 'data-act': 'dismiss', 'data-path': f.path })),
-        h('span', { class: 'sr-count ml-1.5 h-4.5 min-w-4.5 shrink-0 rounded-full bg-band px-1.5 text-center text-xs leading-4.5 text-body', text: String(hits(f)) })), 0, open),
+      Tree.row(h('div', { class: 'sr-file group/row text-on-surface', role: 'button', tabindex: 0, 'data-path': f.path, title: f.path },
+        Files.iconFor(name), h('span', { class: 'sr-name whitespace-nowrap text-label-large-emphasized', text: name }), h('span', { class: 'sr-dir min-w-0 flex-1 truncate text-label-small text-on-surface-variant', text: dir }),
+        acts(SR.replacing && tool('find_replace', 'Replace All in this file', { 'data-act': 'file', 'data-path': f.path }), tool('close', 'Dismiss', { 'data-act': 'dismiss', 'data-path': f.path })),
+        withId(M3.countBadge({ count: hits(f), role: 'neutral', label: plural(hits(f), 'result') }), null, { class: 'sr-count' })), 0, open),
       open && Tree.kids(h('div', {}, f.matches.map((m) => {
-        const start = (m.start || 0) + m.ranges[0][0];
-        return Tree.row(h('div', { class: 'row sr-hit group/row cursor-pointer text-body hover:bg-card', role: 'button', tabindex: 0, 'data-path': f.path, 'data-line': m.line, title: `${f.path}:${m.line}` },
-          h('span', { class: 'sr-n w-7 shrink-0 pr-2 text-right text-xs text-dim', text: String(m.line) }), h('span', { class: 'sr-text min-w-0 flex-1 truncate whitespace-pre' }, hitLine(m)),
-          h('span', { class: 'sr-acts ml-1 hidden shrink-0 gap-0.5 group-hover/row:flex group-focus-within/row:flex' }, SR.replacing && tool('replace', 'Replace', { 'data-act': 'one', 'data-path': f.path, 'data-line': m.line, 'data-start': start }),
-            tool('close', 'Dismiss', { 'data-act': 'dismiss', 'data-path': f.path, 'data-line': m.line, 'data-start': start }))), 1);
+        const start = (m.start || 0) + m.ranges[0][0], current = SR.at === `${f.path}:${m.line}`;
+        return Tree.row(h('div', { class: `sr-hit group/row text-on-surface-variant current:bg-primary-container current:text-on-primary-container${current ? ' current' : ''}`, role: 'button', tabindex: 0, 'data-path': f.path, 'data-line': m.line, title: `${f.path}:${m.line}` },
+          h('span', { class: 'sr-n w-6 shrink-0 text-right text-label-small', text: String(m.line) }), h('span', { class: 'sr-text min-w-0 flex-1 truncate whitespace-pre font-mono text-code text-on-surface' }, hitLine(m)),
+          acts(SR.replacing && tool('find_replace', 'Replace', { 'data-act': 'one', 'data-path': f.path, 'data-line': m.line, 'data-start': start }), tool('close', 'Dismiss', { 'data-act': 'dismiss', 'data-path': f.path, 'data-line': m.line, 'data-start': start }))), 1);
       })), 1));
   }));
 }
@@ -141,15 +143,15 @@ function paintResults() {
 // the page; a click on a line opens it.
 function paintEditor(el) {
   const r = SR.res, now = shown(), flags = [SR.case && 'Match Case', SR.word && 'Whole Word', SR.regex && 'Regular Expression'].filter(Boolean);
-  el.replaceChildren(h('div', { class: 'sre' },
-    h('div', { class: 'sre-head' }, h('span', { class: 'sre-label', text: 'Search' }), h('span', { class: 'sre-q', text: SR.q || '(nothing searched)' }),
-      flags.length > 0 && h('span', { class: 'sre-flags', text: flags.join(' · ') }),
-      SR.include && h('span', { class: 'sre-flags', text: `including ${SR.include}` }), SR.exclude && h('span', { class: 'sre-flags', text: `excluding ${SR.exclude}` })),
-    h('div', { class: 'sre-said', text: !r ? '' : r.error || resultsSaid(r, now) }),
-    now.files.map((f) => h('div', { class: 'sre-file' },
-      h('div', { class: 'sre-path' }, Files.iconFor(f.path.split('/').pop()), h('span', { text: f.path })),
-      f.matches.map((m) => h('div', { class: 'sre-line', role: 'button', tabindex: 0, 'data-path': f.path, 'data-line': m.line, title: `${f.path}:${m.line}` },
-        h('span', { class: 'sre-n', text: String(m.line) }), h('span', { class: 'sre-text' }, hitLine(m, false))))))));
+  const dim = (text) => h('span', { class: 'text-label-medium text-on-surface-variant', text });
+  el.replaceChildren(h('div', { class: 'sre h-full overflow-auto px-6 py-3 font-sans text-body-medium text-on-surface' },
+    h('div', { class: 'flex flex-wrap items-center gap-2' }, dim('Search'), h('span', { class: 'whitespace-pre rounded-full bg-surface-container-high px-3 font-mono text-code leading-7', text: SR.q || '(nothing searched)' }),
+      flags.length > 0 && dim(flags.join(' · ')), SR.include && dim(`including ${SR.include}`), SR.exclude && dim(`excluding ${SR.exclude}`)),
+    h('div', { class: 'sre-said mt-2 mb-3 text-label-medium text-on-surface-variant', text: !r ? '' : r.error || resultsSaid(r, now) }),
+    now.files.map((f) => h('div', { class: 'mb-3' },
+      h('div', { class: 'flex h-7 items-center gap-2 text-label-large-emphasized' }, Files.iconFor(f.path.split('/').pop()), h('span', { text: f.path })),
+      f.matches.map((m) => h('div', { class: 'sre-line state-layer flex h-7 cursor-pointer items-center whitespace-pre rounded-full text-on-surface-variant', role: 'button', tabindex: 0, 'data-path': f.path, 'data-line': m.line, title: `${f.path}:${m.line}` },
+        h('span', { class: 'w-12 shrink-0 pr-3 text-right text-label-small', text: String(m.line) }), h('span', { class: 'min-w-0 truncate font-mono text-code' }, hitLine(m, false))))))));
 }
 function mountResults(el) {
   SR.editors.add(el);

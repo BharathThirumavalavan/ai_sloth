@@ -1,7 +1,6 @@
 'use strict';
-// The window's shell around the editor groups, as VS Code lays it out: small menus, the status bar's items, the panel
-// under the groups, the title bar's command center (the task switcher) and the Manage gear. Other parts put their
-// things in through Menu, Status and Panel. Loaded after app.js, whose names it uses; docs.js draws the groups.
+// The window's shell around the editor groups: the title bar, the rail, small menus, the panel, the task switcher, the
+// Manage gear and the task board.
 
 // The shell's own drawings, in the look of the window's others (files.js icon): 16px, a thin round stroke.
 const SHELL_ICONS = {
@@ -63,39 +62,8 @@ const Menu = (() => {
   return { open, close, isOpen: () => !!box };
 })();
 
-// ---- the status bar: the task's state on the left, the shown tab's facts on the right, the bell last -------------
-// set(id, item) makes or changes one item; only the fields given change. item: { side: 'left' | 'right', order (low
-// first; the mode chip is 0, the bell 100), text, count (drawn after the text and never cut: the text is cut instead),
-// icon (a files.js icon name or an element), title, ariaLabel, onClick (the item is then a button), compact (attached
-// to the item before it), cls }. Its element is #sb-<id>.
-const Status = (() => {
-  const items = new Map();
-  function set(id, item) {
-    const it = { side: 'left', order: 50, ...items.get(id), ...item };
-    items.set(id, it);
-    const tag = it.onClick ? 'button' : 'span';
-    let el = document.getElementById(`sb-${id}`);
-    if (!el || el.localName !== tag) {
-      const fresh = h(tag, { id: `sb-${id}`, type: it.onClick ? 'button' : null, onclick: (e) => items.get(id)?.onClick?.(e) });
-      if (el) el.replaceWith(fresh);
-      el = fresh;
-    }
-    el.className = ['sb-item', it.compact && 'compact', it.cls].filter(Boolean).join(' ');
-    el.style.order = String(it.order);
-    el.title = it.title || '';
-    if (it.ariaLabel) el.setAttribute('aria-label', it.ariaLabel); else el.removeAttribute('aria-label');
-    el.replaceChildren(...[typeof it.icon === 'string' ? Files.icon(it.icon) : it.icon, it.text ? h('span', { class: 'sb-text', text: it.text }) : null,
-      it.count ? h('span', { class: 'sb-count', text: it.count }) : null].filter(Boolean));
-    const side = $(it.side === 'right' ? '#sb-right' : '#sb-left');
-    if (el.parentElement !== side) side.append(el);
-    return el;
-  }
-  const remove = (id) => { items.delete(id); document.getElementById(`sb-${id}`)?.remove(); };
-  return { set, remove, get: (id) => items.get(id) || null, el: (id) => document.getElementById(`sb-${id}`) };
-})();
-
 // ---- the panel under the editor groups (ctrl+j): terminals, problems ---------------------------------------------
-// register(tab) adds or changes a tab: { id (letters, digits, : . - only: the layout keeps the one shown), title,
+// register(tab) adds or changes a tab: { id (letters, digits, : . - only: the layout keeps the one shown), title, icon,
 // order, mount(el) called once with the tab's own box the first time it shows, toolbar(el) called each time it shows
 // with the panel's emptied tools slot, shown(el) called each time it shows }. show(id) opens the panel on that tab.
 const Panel = (() => {
@@ -109,8 +77,10 @@ const Panel = (() => {
     $('#panel').hidden = $('#panel-sash').hidden = !l.panelOpen;
     $('#panel-toggle').setAttribute('aria-pressed', String(l.panelOpen));
     document.documentElement.style.setProperty('--panel-h', `${l.panelHeight}px`);
-    keyed($('#panel-tabs'), [list.map((t) => [t.id, t.title]), shown?.id], () => list.map((t) => h('button', { type: 'button', class: `panel-tab${t === shown ? ' on' : ''}`, role: 'tab',
-      'aria-selected': String(t === shown), 'data-panel': t.id, text: t.title })));
+    keyed($('#panel-tabs'), [list.map((t) => [t.id, t.title]), shown?.id], () => [...list.map((t) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(t === shown), 'data-panel': t.id,
+      class: `panel-tab state-layer relative inline-flex h-7 shrink-0 cursor-pointer items-center gap-2 rounded-full border-0 bg-transparent px-3 font-sans text-label-large text-on-surface-variant aria-selected:bg-secondary-container aria-selected:text-label-large-emphasized aria-selected:text-on-secondary-container${t === shown ? ' on' : ''}` },
+    t.icon && M3.icon(t.icon, { size: 16 }), h('span', { class: 'panel-name', text: t.title }))),
+    withId(M3.iconButton({ icon: 'add', label: 'New terminal', onClick: () => openShell() }), 'panel-add')]);
     if (!l.panelOpen) { painted = null; return; }
     if (shown && !shown.el) {
       shown.el = h('div', { class: 'panel-view', 'data-panel': shown.id });
@@ -160,12 +130,13 @@ function toggleTaskQuick(show = $('#task-quick').hidden) {
   $('#task-quick').hidden = !show;
   $('#command-center').setAttribute('aria-expanded', String(show));
   if (!show) return;
+  const cc = $('#command-center').getBoundingClientRect();
+  $('#task-quick').style.left = `${cc.left + cc.width / 2}px`;  // centred under the command center
   const aim = () => { if (!$('#task-quick').hidden) ($('#task-quick .row.current') || $('#task-quick .row')).focus(); };
   aim();
   refreshTasks().then(aim);  // the list as it is now: the task this window is on has the keys
 }
 
-// The gear at the activity strip's foot, as VS Code's Manage: a menu, not a page.
 function openManage() {
   const gear = $('#settings-open'), r = gear.getBoundingClientRect();
   if (gear.getAttribute('aria-expanded') === 'true') return Menu.close();
@@ -174,12 +145,101 @@ function openManage() {
     { x: r.right + 4, y: r.bottom, up: true }, { label: 'Manage', anchor: gear, closed: () => gear.setAttribute('aria-expanded', 'false') });
 }
 
+const RAIL = [
+  { id: 'code', icon: 'folder_open', label: 'Code: changes and files' },
+  { id: 'search', icon: 'search', label: 'Search: find and replace in the task\'s files (ctrl+shift+f)' },
+  { id: 'scm', icon: 'fork_right', label: 'Source control: changes and commits' },
+  { id: 'team', icon: 'groups', label: 'Team: the agents of this task' },
+  { id: 'steps', icon: 'checklist', label: 'Steps: what the plan has done' },
+  { id: 'notes', icon: 'description', label: 'Notes: notepad and secrets' },
+  { id: 'rules', icon: 'gavel', label: 'Rules: the notepads every task follows, and their rules' },
+  { id: 'skills', icon: 'psychology', label: 'Skills: what the team\'s sessions know how to do' },
+];
+const withId = (el, id, attrs = {}) => {
+  if (id) el.id = id;
+  for (const [k, v] of Object.entries(attrs)) if (v != null) { if (k === 'class') el.classList.add(...v.split(' ')); else el.setAttribute(k, v); }
+  return el;
+};
+
+function buildShell() {
+  $('#brand').replaceChildren(M3.brandTitle({ title: S.info?.app || 'ai_sloth' }));
+  const bell = withId(M3.iconButton({ icon: 'notifications', label: 'Nothing waits for you' }), 'bell');
+  bell.classList.add('none', 'relative');
+  bell.append(M3.h('span', { class: 'count absolute -right-1 -top-1' }));
+  $('#title-center').append(tasksButton(false));
+  S.agentsSlot = M3.h('span', { id: 'agents-slot', class: 'flex items-center px-1', hidden: true });
+  $('#title-tools').replaceChildren(S.agentsSlot, bell);
+  $('#layout-ctl').replaceChildren(withId(M3.iconButton({ icon: 'left_panel_open', label: 'Side bar (ctrl+b)' }), 'side-toggle', { 'aria-pressed': 'false' }),
+    withId(M3.iconButton({ icon: 'bottom_panel_open', label: 'Panel (ctrl+j)' }), 'panel-toggle', { 'aria-pressed': 'false' }));
+  $('#win-ctl').replaceChildren(...[['min', 'remove', 'Minimise'], ['max', 'crop_square', 'Maximise or restore'], ['close', 'close', 'Close']]
+    .map(([win, icon, label]) => withId(M3.iconButton({ icon, label, onClick: () => api.win(win) }), `win-${win}`, { 'data-win': win })));
+  const rail = M3.rail({ items: RAIL.map((it) => ({ ...it, badge: M3.h('span', { 'data-badge': it.id }) })) });
+  rail.classList.add('flex-1');
+  $('#activity').replaceChildren(rail, withId(M3.iconButton({ icon: 'settings', label: 'Manage: settings and help' }), 'settings-open', { 'aria-haspopup': 'menu', 'aria-expanded': 'false' }));
+}
+
+const tasksButton = (open) => withId(M3.button({ label: 'Tasks', icon: 'view_kanban', variant: open ? 'tonal' : 'text', onClick: () => Board.toggle() }), 'tasks-open', { 'aria-pressed': String(open) });
+
+function paintRail(tab, shown) {
+  const rail = $('#activity nav');
+  for (const b of rail.querySelectorAll('[data-id]')) b.hidden = !shown.includes(b.dataset.id);
+  rail.setActive(S.layout.sideOpen && !Board.isOpen() ? tab : null);
+}
+const railBadge = (part, badge) => $(`#activity [data-badge="${part}"]`).replaceChildren(...(badge ? [badge] : []));
+
+// Away from the chat and the sessions the chip waits hidden in the title bar: a group that closes must not take it along.
+function placeAgentsChip() {
+  const slot = S.agentsSlot, g = [...G.values()].find((x) => ['chat', 'session'].includes(activeTab(x.id)?.kind));
+  const before = g?.actions || $('#bell');
+  slot.hidden = before === $('#bell') || !slot.firstChild;
+  if (slot.nextElementSibling !== before) before.before(slot);
+}
+
+function paintAgentsChip() {
+  const lines = Statusbar.agentLines(S.team?.progress || [], (S.st?.waiting.length || 0) > 0);
+  const agents = lines.map((l) => ({ role: l.role, name: capital(l.role), doing: l.doing, status: { working: 'working', waiting: 'working', question: 'working', stopped: 'closed' }[l.state] || 'idle' }));
+  const key = JSON.stringify(agents), slot = S.agentsSlot;
+  if (!agents.length || slot.dataset.key === key) return;
+  slot.dataset.key = key;
+  const open = $('#agents-chip')?.getAttribute('aria-expanded') === 'true';
+  $('#agents-chip')?.close();
+  slot.replaceChildren(withId(M3.agentsChip({ agents, onSelect: (a) => go('peek', { role: a.role }) }), 'agents-chip'));
+  placeAgentsChip();
+  if (open) $('#agents-chip').open();
+}
+
+const TASK_STATUS = { running: { role: 'info', label: 'Working' }, asks: { role: 'warn', label: 'Waiting' }, stopped: { role: 'neutral', label: 'Stopped' }, idle: { role: 'neutral', label: 'Idle' } };
+const Board = (() => {
+  const isOpen = () => !$('#board').hidden;
+  function paint() {
+    const stages = S.st?.stages || [], tasks = S.tasks || [];
+    const stageOf = (t) => (stages.includes(t.stage) ? t.stage : stages[0]);
+    const open = (t) => (t.current ? toggle(false) : Docs.leaveOk() && api.tasks.switch(t.issue));
+    $('#board').replaceChildren(
+      M3.h('div', { class: 'flex min-h-0 flex-1 gap-2 overflow-x-auto p-2' }, stages.map((name) => M3.boardColumn({ title: name,
+        cards: tasks.filter((t) => stageOf(t) === name).map((t) => withId(M3.taskCard({ id: t.id, title: t.title || t.cwd || '', agents: t.agents || [], status: TASK_STATUS[t.state] || TASK_STATUS.idle,
+          current: t.current, onClick: () => open(t) }), `board-${t.issue}`)) }))),
+      M3.h('div', { class: 'absolute bottom-6 right-6' }, M3.extendedFab({ icon: 'add', label: 'New task', onClick: () => toggleTasks(true) })));
+  }
+  function toggle(show = !isOpen()) {
+    $('#board').hidden = !show;
+    $('#app').classList.toggle('board-open', show);
+    $('#tasks-open').replaceWith(tasksButton(show));
+    paintSideBar();
+    if (show) { paint(); refreshTasks().then(paint); }
+  }
+  return { toggle, paint, isOpen };
+})();
+
 function wireShell() {
   $('#command-center').addEventListener('click', () => toggleTaskQuick());
   $('#task-quick').addEventListener('click', (e) => { if (e.target.closest('.row')) toggleTaskQuick(false); });
   $('#task-quick').addEventListener('keydown', (e) => arrowKeys(e, $('#task-quick'), '.row'));
   document.addEventListener('mousedown', (e) => { if (!$('#task-quick').hidden && !e.target.closest('#task-quick, #command-center')) toggleTaskQuick(false); });
   $('#settings-open').addEventListener('click', openManage);
+  // a click on the picked part again folds the side bar, so the rail's own clicks are read here
+  $('#activity').addEventListener('click', (e) => { const b = e.target.closest('nav [data-id]'); if (b) showSideTab(b.dataset.id); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && Board.isOpen() && !e.defaultPrevented) Board.toggle(false); });
   $('#side-toggle').addEventListener('click', () => toggleSide());
   $('#panel-toggle').addEventListener('click', () => Panel.toggle());
   $('#panel-close').addEventListener('click', () => Panel.toggle(false));
