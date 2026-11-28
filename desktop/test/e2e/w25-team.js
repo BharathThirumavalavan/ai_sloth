@@ -1,4 +1,4 @@
-// W25: Steps and Team are two parts of the side bar, each with its own icon and its own list. The Team part lists the agents,
+// W25: Chat (the steps) and Team are two parts of the side bar, each with its own icon and its own list. The Team part lists the agents,
 // each with a dot: a running one green and blinking (not with reduced motion), an idle one a hollow ring, a stopped one red; a click
 // opens that agent's terminal (as before). At its top an "N agents" chip opens a small box listing each agent and what it is doing.
 // The stand-in for the agents' states is the file the fake herdr reads (states.json), as the older tests do.
@@ -9,15 +9,22 @@ module.exports = (step, T) => {
   const stop = (role) => { const st = JSON.parse(fs.readFileSync(SF)); delete st[role]; fs.writeFileSync(SF, JSON.stringify(st)); };  // its terminal gone: stopped
   const dot = (role) => T.js(`const d = document.querySelector('#grp-team .card[data-role="${role}"]:not(.smith) .dot-only'); const c = getComputedStyle(d); return [d.textContent, c.color, c.animationName]`);
 
-  step('w25 Steps and Team are two icons, each opening only its own list', async () => {
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#activity [data-id="team"], #activity [data-id="steps"]')].map((b) => [b.dataset.id, b.getAttribute('aria-label').split(':')[0]])`), [['team', 'Team'], ['steps', 'Steps']]);
+  step('w25 Chat and Team are two icons, each opening only its own list: Chat\'s is the steps, with your and the agent\'s sign-offs', async () => {
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#activity [data-id="chat"], #activity [data-id="team"], #activity [data-id="steps"]')].map((b) => [b.dataset.id, b.getAttribute('aria-label').split(':')[0]])`), [['chat', 'Chat'], ['team', 'Team']], 'Chat first; no Steps icon');
     await T.openTab('team');
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group)`), ['team'], 'the Team part: the team only');
     assert.equal(await T.text('#side-name'), 'Team');
-    await T.openTab('steps');
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group)`), ['steps'], 'the Steps part: the steps only');
+    await T.openTab('chat');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group)`), ['steps'], 'the Chat part: the steps only');
+    assert.deepEqual(await T.js(`const s = document.querySelector('.group[data-group="steps"]'), list = document.querySelector('#grp-steps');
+      return [s.querySelector('.fold-name').textContent, !!s.querySelector(':scope > .pane-body').contains(list), list.querySelectorAll('li').length === S.st.stages.length, ['You', 'Agent'].every((w) => list.textContent.includes(w)), document.querySelector('#view-chat').getClientRects().length > 0]`),
+    ['Steps', true, true, true, true], 'the steps as a section of the shared side bar layout, every stage with both sign-offs, and the chat\'s tab in front');
+    await T.shot('w25-chat-steps');
+    const tabs = () => T.js(`return [S.layout.groups.map((g) => [g.active, g.tabs.map((t) => t.key)]), document.querySelector('#view-chat').getClientRects().length > 0]`), before = await tabs();
+    await T.openTab('team');
+    assert.deepEqual(await tabs(), before, 'another sidebar tab leaves the tabs as they are, the chat open');
     await T.click('#step-chip');
-    assert.equal(await T.js(`return S.layout.activity`), 'steps', 'the status bar\'s step opens Steps');
+    assert.equal(await T.js(`return S.layout.activity`), 'chat', 'the status bar\'s step opens Chat, where the steps are');
   });
 
   step('w25 a running agent has a green blinking dot, an idle one a hollow ring, a stopped one a red dot', async () => {

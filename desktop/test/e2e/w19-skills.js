@@ -16,7 +16,7 @@ module.exports = (step, T) => {
     .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map((g) => g.dataset.group)`);
   const rows = (group) => T.js(`return [...document.querySelectorAll('#side-scroll .group[data-group="${group}"] :is([role=option], .skill-row)')].map((r) => r.querySelector('.truncate').textContent)`);
   const ROW = (full) => `#side-scroll [role=option][data-id="${full}"]`;
-  const openSkillsPart = async () => { await T.openTab('steps'); await T.openTab('skills'); };
+  const openSkillsPart = async () => { await T.openTab('code'); await T.openTab('skills'); };
   const openSkill = async (full) => {
     await T.click(ROW(full));
     await T.until(`${full} opens with who uses it`, `document.querySelector(${JSON.stringify(TAB)})?.dataset.key === ${JSON.stringify(`skill:${full}`)} && !!document.querySelector(${JSON.stringify(`${PAGE} .skill-uses`)})`);

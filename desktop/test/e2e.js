@@ -507,9 +507,9 @@ step('the side bar: steps, Source Control\'s changes as a tree with their status
 });
 
 step('a changed file opens its diff, side by side by default or one column; a click on a step goes back to the chat', async () => {
-  assert.deepEqual(await js(`return [...document.querySelectorAll('.egroup [role=tab]')].map((t) => [t.querySelector('[data-part=label]').textContent, t.classList.contains('on'), !t.querySelector('button').getClientRects().length])`), [['Chat', true, true]], 'the chat\'s chip heads the strip, alone at first: no × with nothing else to show');
+  assert.deepEqual(await js(`return [...document.querySelectorAll('.egroup [role=tab]')].map((t) => [t.querySelector('[data-part=label]').textContent, t.classList.contains('on'), getComputedStyle(t.querySelector('[data-part=close]')).opacity])`), [['Chat', true, '1']], 'the chat\'s tab heads the strip, alone at first, with its × as any tab: the Chat sidebar tab opens it again');
   assert.deepEqual(await js(`const t = document.querySelector('.egroup [data-key="chat"]'), s = getComputedStyle(t); return [t.getBoundingClientRect().height, s.paddingLeft, s.paddingRight, !!t.closest('.egroup').querySelector('.crumbs:not(:empty)')?.getClientRects().length]`),
-    [28, '12px', '12px', false], 'alone it is an active editor tab: 28px, even padding, and no breadcrumbs row (the chat has no path)');
+    [28, '12px', '4px', false], 'it is an active editor tab: 28px, its × at its right end, and no breadcrumbs row (the chat has no path)');
   const [bellOnChat] = await boxes(['#bell']);
   await js(`[...document.querySelectorAll('#grp-changes .scm-file')].find((f) => f.dataset.path === 'app/reminders.js').click()`);
   // VS Code's diff editor, side by side at first: 3 lines added and 2 taken out, in its own two editors
@@ -1008,7 +1008,7 @@ step('a secret is saved in the desktop keyring, listed by name only, usable by a
   await click('#grp-secrets [data-view="one:OLD_TOKEN"]'); await click('#sv-buttons [data-sv="ask"]'); await click('#sv-buttons [data-sv="remove"]');
   await until('the list is empty again', `document.querySelectorAll('#grp-secrets .secret').length === 0`);
   assert.deepEqual([Object.keys(keyringHolds()), fs.readdirSync(creds)], [[], []], 'deleting removes the keyring entry, its preview and every file');
-  await openTab('steps');
+  await openTab('chat');
 });
 
 step('the app refuses what the user did not see, and what is not this group\'s', async () => {
@@ -1855,7 +1855,7 @@ step('Search: a word found in the task\'s files, by file; Match Case, Whole Word
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(a, 'a quokka here\nQuokka there\nquokkas everywhere\n');
   fs.writeFileSync(b, 'one QUOKKA\n');
-  await openTab('steps');
+  await openTab('chat');
   key('F', ['control', 'shift']);
   await until('Ctrl+Shift+F: the Search part, the keyboard in its box', `document.querySelector('#activity [data-id="search"]').getAttribute('aria-current') === 'page' && document.activeElement.matches('#search-panel .sr-q')`);
   const said = `document.querySelector('#search-panel .sr-said').textContent`;
@@ -2783,7 +2783,7 @@ step('a dialog\'s footer is words only, Cancel then the main action at one heigh
   assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-pad .pad-row:not([data-pad="words"])')].map((r) => r.querySelector('.right') === null)`).then((a) => a.filter((x) => !x)), [], 'no owner on a note\'s row');
   assert.deepEqual(await js(`const v = document.querySelector('#view-pad'); return [v.querySelector('.view-head'), v.querySelectorAll('.head-tools').length, !!v.querySelector('[aria-label="Back to the chat"]')]`), [null, 1, false],
     'no header row on the note page: one floating group (its find box), no back button');
-  await openTab('steps');
+  await openTab('chat');
 });
 
 step('every bar has one centre line: each icon and word within 1px of it; the title bar is padded evenly and the status bar runs edge to edge; no icon-only button has a border', async () => {
@@ -2827,27 +2827,27 @@ step('every bar has one centre line: each icon and word within 1px of it; the ti
 // ---- 1.1.0: the activity strip, as VS Code's: one icon per part of the side bar ----
 step('the activity strip picks the side bar\'s part, each a drawing with its name in the tooltip: a part shows its own groups only, switching moves nothing else, a click on the part shown folds the side bar, Team has a dot while a session works, Source Control counts every change, and the part is kept for the task', async () => {
   assert.deepEqual(await js(`return [...document.querySelectorAll('#activity [data-id], #settings-open')].map((b) => [b.dataset.id || b.id, b.getAttribute('aria-label').split(':')[0], b.querySelector('.icon').textContent])`),
-    [['code', 'Code', 'folder_open'], ['search', 'Search', 'search'], ['scm', 'Source control', 'fork_right'], ['team', 'Team', 'groups'], ['steps', 'Steps', 'checklist'], ['notes', 'Notes', 'description'], ['rules', 'Rules', 'gavel'], ['skills', 'Skills', 'psychology'], ['settings-open', 'Settings (ctrl+,)', 'settings']], 'eight parts, then the gear');
+    [['chat', 'Chat', 'forum'], ['code', 'Code', 'folder_open'], ['search', 'Search', 'search'], ['scm', 'Source control', 'fork_right'], ['team', 'Team', 'groups'], ['notes', 'Notes', 'description'], ['rules', 'Rules', 'gavel'], ['skills', 'Skills', 'psychology'], ['settings-open', 'Settings (ctrl+,)', 'settings']], 'eight parts, then the gear');
   const shownGroups = () => js(`return [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group).sort()`);
   const fixed = ['#main', '#activity', '#settings-open', '#side'];  // a part of one section shows that section's header in place of #side-head
   const before = await boxes(fixed);
-  for (const [part, own] of [['code', ['editors', 'files']], ['search', ['search']], ['scm', ['changes', 'graph']], ['notes', ['pad', 'secrets', 'taskdocs', 'tasknotes']], ['rules', ['notepads', 'rules']], ['skills', ['builtin', 'skills:aisloth', 'skills:ponytail']], ['team', ['team']], ['steps', ['steps']]]) {  // Steps last: it is the part shown now
+  for (const [part, own] of [['code', ['editors', 'files']], ['search', ['search']], ['scm', ['changes', 'graph']], ['notes', ['pad', 'secrets', 'taskdocs', 'tasknotes']], ['rules', ['notepads', 'rules']], ['skills', ['builtin', 'skills:aisloth', 'skills:ponytail']], ['team', ['team']], ['chat', ['steps']]]) {  // Chat last: it is the part shown now, and its click brings the chat's tab to the front
     await click(`#activity [data-id="${part}"]`);
     await until(`the ${part} part`, `document.querySelector('#activity [data-id="${part}"]').getAttribute('aria-current') === 'page'`);
     assert.deepEqual(await js(`return [...document.querySelectorAll('#activity [data-id]')].map((b) => [b.dataset.id, b.getAttribute('aria-current')])`),
-      ['code', 'search', 'scm', 'team', 'steps', 'notes', 'rules', 'skills'].map((x) => [x, x === part ? 'page' : null]), `only ${part} is lit`);
+      ['chat', 'code', 'search', 'scm', 'team', 'notes', 'rules', 'skills'].map((x) => [x, x === part ? 'page' : null]), `only ${part} is lit`);
     assert.deepEqual(await shownGroups(), own, `the ${part} part shows only its groups`);
     assert.deepEqual(await boxes(fixed), before, `opening ${part} moves nothing outside the side bar's list; Tasks stays at the bottom`);
     await shot(`act-${part}`);
   }
-  // a click on the part already shown folds the side bar, as in VS Code; a click again brings it back on that part
-  await click('#activity [data-id="steps"]');
+  // a click on the part already shown folds the side bar, as in VS Code (Chat too, once the chat's tab is in front); a click again brings it back on that part
+  await click('#activity [data-id="chat"]');
   await until('the side bar folded', `document.querySelector('#app').classList.contains('side-hidden') && S.layout.sideOpen === false`);
   await until('folded away: the cards start one gap from the strip', `!document.querySelector('#side').getClientRects().length && Math.round(document.querySelector('#main').getBoundingClientRect().left) === Math.round(document.querySelector('#activity').getBoundingClientRect().right) + 4`);
   assert.deepEqual(await js(`return [document.querySelectorAll('#activity [aria-current]').length, JSON.parse(localStorage.getItem('sloth-prefs')).layout[${JSON.stringify(fx.issue)}].sideOpen]`), [0, false]);
   await shot('act-folded');
-  await click('#activity [data-id="steps"]');
-  await until('back, on Steps', `!document.querySelector('#app').classList.contains('side-hidden') && S.layout.activity === 'steps' && document.querySelector('#activity [data-id="steps"]').getAttribute('aria-current') === 'page'`);
+  await click('#activity [data-id="chat"]');
+  await until('back, on Chat', `!document.querySelector('#app').classList.contains('side-hidden') && S.layout.activity === 'chat' && document.querySelector('#activity [data-id="chat"]').getAttribute('aria-current') === 'page'`);
   assert.ok(!/Where the task is|What changed, and the files/.test(await text('#side')), 'no description lines');
   // Team's dot: someone at work
   states({ coordinator: 'working' });
@@ -2866,7 +2866,7 @@ step('the activity strip picks the side bar\'s part, each a drawing with its nam
   await openTab('code');
   await js(`location.reload()`);
   await until('the window back, on Code', `document.querySelector('#activity [data-id="code"]')?.getAttribute('aria-current') === 'page' && !document.querySelector('#app').classList.contains('side-hidden')`, 15000);
-  await openTab('steps');
+  await openTab('chat');
 });
 
 // More steps, one file per part of the window (test/e2e/<part>.js, run after these in name order). Each exports
