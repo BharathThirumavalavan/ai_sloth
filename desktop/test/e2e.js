@@ -1157,11 +1157,11 @@ step('three positions for a run: Hands on is the start; Moderate does work on th
   const rows = ['Hands on', 'Moderate', 'Vibe frenzy'];
   assert.deepEqual(await js(`return [${boxSays}, document.querySelector('#mode-box [data-mode="hands"]').disabled]`), [[rows, ['Asks you for everything, every time.'], false, false], true]);
   await shot('mode-box-hands');
-  for (const [id, line] of [['moderate', 'Approves the plan and commits for you; how each point is built still waits for your click. Asks before sending anything outside.'],
-    ['vibe', 'Approves the plan and commits for you; how each point is built still waits for your click. Sends outside after you approve the first of each kind.']]) {
+  for (const [id, line] of [['moderate', 'Approves plan and commits; asks before sending out'], ['vibe', 'Approves plan and commits; sends out after one yes']]) {
     await click(`#mode-box input[value="${id}"]`);
     await until(`its one line for ${id}`, `document.querySelector('#mode-box .mode-about')?.textContent === ${JSON.stringify(line)}`);
     assert.deepEqual(await js(`return ${boxSays}`), [rows, [line], false, false]);
+    assert.ok(line.split(' ').length <= 8, `the help line for ${id} is at most 8 words`);
     await shot(`mode-box-${id}`);
   }
   await until('its button', `document.querySelector('#mode-box [data-mode="vibe"]').textContent === 'I accept: use Vibe frenzy'`);
@@ -2113,6 +2113,12 @@ print(out)
   await until('the dialog, on its defaults', `!document.querySelector('#member').hidden && document.querySelector('#team-menu').hidden`);
   assert.deepEqual(await js(`return [document.querySelector('#member-base').value, [...document.querySelectorAll('#member-base option')].map((o) => o.textContent), [...document.querySelectorAll('#member-model option')].map((o) => o.textContent), document.querySelector('#member-role').maxLength, [...document.querySelectorAll('#member-box .buttons button')].map((b) => [b.textContent, !!b.querySelector('.icon')]), getComputedStyle(document.querySelector('#member-base')).backgroundImage.includes('chevron.svg')]`),
     ['readonly', ['Read and report', 'Test', 'Change code (after your approval)'], ['Opus', 'Sonnet', 'Haiku'], 4000, [['Cancel', false], ['Add member', false]], true]);
+  // each kind has one short help line under it: M3 supporting text, at most 8 words
+  assert.deepEqual(await js(`const base = document.querySelector('#member-base'), says = document.querySelector('#member-base-says');
+    const lines = ['readonly', 'tester', 'builder'].map((v) => { base.value = v; base.dispatchEvent(new Event('input')); return says.textContent; });
+    base.value = 'readonly'; base.dispatchEvent(new Event('input'));
+    return [lines, lines.every((l) => l.split(/\\s+/).length <= 8), says.classList.contains('text-body-small') && says.classList.contains('text-on-surface-variant')]`),
+  [['Reads only; changes no code', 'Runs the tests; changes no code', 'Works like the builder, beside it'], true, true]);
   await shot('t030-member-dialog');
   const err = `document.querySelector('#member-error').textContent`;
   const fill = (name, words) => js(`document.querySelector('#member-name').value = ${JSON.stringify(name)}; document.querySelector('#member-role').value = ${JSON.stringify(words)}`);
@@ -2641,6 +2647,8 @@ step('tasks: the side bar lists the tasks opened in this app; the Tasks box list
   await until('added back: the group is whole again', `${repos} === 'grp*,web+api,true' && ${howOf} === 'web/app.cfg:copy:copy,api/.env:skip:skip'`, 8000);
   await click('#nt-files [data-key="api/.env"] [data-how="paste"]');
   await until('pasted: its box shows, the other choices let go', `${howOf} === 'web/app.cfg:copy:copy,api/.env:paste:paste' && !document.querySelector('#nt-files [data-key="api/.env"] textarea').closest('label').hidden`);
+  assert.deepEqual(await js(`const l = [...document.querySelectorAll('#nt-files [data-key="api/.env"] label')].map((x) => x.firstChild.textContent); return [l, l.every((w) => w.split(/\\s+/).length <= 8)]`),
+    [['File to copy, from the tasks folder', 'Content, kept only in the task folder'], true], 'a settings file\'s two fields have short labels, at most 8 words');
   await js(`document.querySelector('#nt-files [data-key="api/.env"] textarea').value = 'K=1'`);
   await js(`document.querySelector('#nt-task').value = 'https://linear.app/x/issue/PLA-77/thing'`);
   await click('#nt-root-pick');

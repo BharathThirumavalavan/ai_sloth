@@ -54,6 +54,16 @@ module.exports = (step, T) => {
     await tabsAre('saved again', ['Chat', 'Settings*']);
     assert.equal(await T.js(`return document.querySelector('${box}').getAttribute('aria-checked')`), was);
 
+    // every page's help lines are short: M3 supporting text, at most 8 words each
+    const helps = {};
+    for (const id of ['team', 'part', 'steps', 'connections', 'tasks', 'appearance']) {
+      await T.click(`.st-menu [data-id="${id}"]`);
+      await T.until(`the ${id} section`, `document.querySelector('.st-menu [aria-selected=true]')?.dataset.id === '${id}' && !!document.querySelector('#view-settings p.text-body-small')`);
+      helps[id] = await T.js(`return [...document.querySelectorAll('#view-settings p.text-body-small')].map((p) => p.textContent)`);
+    }
+    assert.deepEqual(Object.entries(helps).filter(([, lines]) => lines.some((l) => l.split(/\s+/).length > 8)), [], `help lines over 8 words: ${JSON.stringify(helps)}`);
+    assert.deepEqual([helps.part.length, helps.part[0]], [2, 'What a task may do without asking'], 'Human intervention: its page line and the slider\'s line');
+
     // nothing cramped at 1100x800
     const size = T.win.getContentSize();
     await T.click('.st-menu [data-id="part"]');

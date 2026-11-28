@@ -189,8 +189,9 @@ module.exports = (step, T) => {
       exact: { plan_version: 3, areas: [{ change: 'Reminder reads the current technician', why: 'stale copy' }] },
       rule_notes: { card: 'w18x', version: 1, at: fx.at(0), models: ['opus', 'sonnet'], items: [{ kind: 'rule', rule: 'C3', what: 'the plan prints the names to debug', evidence: 'row 1 says "print the names"', source: 'opus' }] } });
     assert.deepEqual(notes, [['Rule C3: No debugging output left in.', 'What: the plan prints the names to debug', 'Evidence: row 1 says "print the names"', 'Found by: opus', null]]);
-    assert.deepEqual(await T.js(`return [document.querySelector('#card .ap-notes > .section-label').textContent, [...document.querySelectorAll('#card .ap-buttons button')].map((b) => b.textContent)]`),
-      ['Rule notes', ['Approve', 'Change', 'Reject']], 'the notes are shown and the card is answered as always');
+    assert.deepEqual(await T.js(`return [document.querySelector('#card .ap-notes > .section-label').textContent, document.querySelector('#card .ap-notes > .label').textContent, [...document.querySelectorAll('#card .ap-buttons button')].map((b) => b.textContent)]`),
+      ['Rule notes', 'Checked against your notepads; never blocks', ['Approve', 'Change', 'Reject']], 'the notes are shown under one short help line, and the card is answered as always');
+    assert.ok((await T.js(`return document.querySelector('#card .ap-notes > .label').textContent`)).split(/\s+/).length <= 8, 'the rule notes\' help line is at most 8 words');
     await T.shot('w18-rule-notes-1600');
     await T.js(`refreshState(true); return 1`);
   });
