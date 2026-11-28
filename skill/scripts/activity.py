@@ -13,11 +13,14 @@ leaves a timer behind for the time still left.
 The progress board is progress.jsonl, one row per update: {at, agent, parent, working_on, progress, from_message,
 state}; the board is each agent's last row. A session is its role (builder); a background agent it starts is
 <role>/<short-name>. reminders.json holds {agent: {every_s, parent, set_at, last_update}}: only background agents
-have one, every 60 s at least, due once every_s passed since its last update."""
+have one, every 60 s at least, due once every_s passed since its last update. A due reminder reaches the agent
+through its session's PostToolUse hook: the hook's agent_id (set inside a subagent only) is matched to the name the
+agent gave in its first progress_update; before that, any subagent of that session not matched to another name gets it."""
 import json
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import group_read as R
@@ -144,6 +147,28 @@ def tool(g, role, name, a):
     return list_messages(g, a.get("since_id"), a.get("limit", 50))
 
 
+def remind(g, role, event):
+    """Words for the background agent making this tool call: each progress update due from it, once per every_s."""
+    aid = event.get("agent_id")
+    if not aid or not (g / "reminders.json").exists():
+        return ""
+    with stages.locked(g, ".activity.lock"):
+        rems = reminders(g)
+        named = (event.get("tool_input") or {}).get("agent")
+        mapped = event.get("tool_name") == "mcp__notepad__progress_update" and rems.get(named, {}).get("parent") == role
+        if mapped:
+            rems[named]["agent_id"] = aid
+        taken, t = {r.get("agent_id") for r in rems.values()}, time.time()
+        ours = [a for a, r in rems.items() if r.get("parent") == role
+                and (r.get("agent_id") == aid or ("agent_id" not in r and aid not in taken))]
+        due = [a for a in ours if t - R.epoch(max(rems[a]["last_update"], rems[a].get("asked_at", ""))) >= rems[a]["every_s"]]
+        for a in due:
+            rems[a]["asked_at"] = R.now()
+        if mapped or due:
+            save_reminders(g, rems)
+    return " ".join(f"Progress update due for {a}: call progress_update." for a in due)
+
+
 def hook(g, issue, role, event):
     """What a session's hook does with one event; returns the hook's output (empty: nothing to say)."""
     if role == "coordinator" and (g / "talk-sent.jsonl").exists():
@@ -151,7 +176,8 @@ def hook(g, issue, role, event):
             on_stop(g, issue, str(event.get("last_assistant_message") or ""))
         else:
             ping(g, issue)
-    return ""
+    due = remind(g, role, event) if event.get("hook_event_name") == "PostToolUse" else ""
+    return json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": due}}) if due else ""
 
 
 def main(argv):

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Agent activity against a stand-in task: the message record (group_read.messages), the reply timer, the progress
-board and reminders (activity.py) and their tools (notepad_mcp.py), with a stand-in terminal command. Nothing outside
-a temp folder."""
+board, reminders and their delivery by the PostToolUse hook (activity.py) and their tools (notepad_mcp.py), with a
+stand-in terminal command. Nothing outside a temp folder."""
 import json
 import os
 import subprocess
@@ -135,6 +135,27 @@ call("builder", "progress_update", agent="builder/tests", working_on="Half the t
 ok("P7 progress_update: an update puts the reminder off; done takes it away",
    A.reminders(G)["builder/tests"]["last_update"] > "2026-01-01T00:00:00Z"
    and call("builder", "progress_update", agent="builder/tests", working_on="All pass", state="done") == (True, "ok") and A.reminders(G) == {})
+
+# a due reminder reaches the background agent through its session's PostToolUse hook (agent_id: inside a subagent only)
+def overdue(agent):
+    A.save_reminders(G, {**A.reminders(G), agent: {**A.reminders(G)[agent], "last_update": "2026-01-01T00:00:00Z", "asked_at": ""}})
+
+
+def told(role, aid=None, **more):
+    out = A.hook(G, "t1", role, {"hook_event_name": "PostToolUse", "tool_name": "Bash", **({"agent_id": aid} if aid else {}), **more})
+    return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out else ""
+
+
+call("builder", "set_reminder", agent="builder/lint", every_minutes=1)
+ok("D1 reminder: not due yet, nothing is said", told("builder", "a1") == "")
+overdue("builder/lint")
+ok("D2 reminder: due, the session's own calls and another session's subagent get nothing; a subagent of its session gets it once",
+   told("builder") == "" and told("tester", "a1") == "" and told("builder", "a1") == "Progress update due for builder/lint: call progress_update."
+   and told("builder", "a1") == "")
+told("builder", "a2", tool_name="mcp__notepad__progress_update", tool_input={"agent": "builder/lint"})
+overdue("builder/lint")
+ok("D3 reminder: once the agent named itself in progress_update, only its own calls get it",
+   A.reminders(G)["builder/lint"]["agent_id"] == "a2" and told("builder", "a1") == "" and "builder/lint" in told("builder", "a2"))
 
 print(f"{passed} of {passed + len(failed)} pass")
 sys.exit(1 if failed else 0)
