@@ -10,7 +10,7 @@
 const Panes = (() => {
   const MIN_BODY = 120, MAIN = { code: 'files', scm: 'changes', notes: 'taskdocs', rules: 'notepads' };
   const box = document.getElementById('side-scroll');
-  let part = null, shown = [], open = [], auto = null, frame = 0, moving = 0;  // moving: the paint whose panes are springing
+  let part = null, shown = [], open = [], auto = null, frame = 0, moving = 0, active = [];  // moving: the paint whose panes are easing, active: their runs
   const body = (g) => g.querySelector(':scope > .pane-body');
   const isOpen = (g) => !g.classList.contains('is-folded');
   const sizes = () => { prefs.paneSizes ||= {}; return (prefs.paneSizes[part] ||= {}); };
@@ -34,7 +34,7 @@ const Panes = (() => {
 
   // Each pane of the part whose height the paint changed springs there from the height it had; then fit takes over.
   function settle(was, wasOpen) {
-    const mine = ++moving, runs = [];
+    const mine = ++moving, runs = active = [];
     for (const [g, from] of was) {
       const to = g.offsetHeight;
       if (!shown.includes(g) || Math.abs(to - from) < 1) continue;
@@ -56,6 +56,9 @@ const Panes = (() => {
   // groups: the sections the part shows, in the settings' order, which is the order they are drawn in.
   function paint(groups, tab) {
     const was = tab === part ? new Map(shown.map((g) => [g, g.offsetHeight])) : new Map(), wasOpen = open;
+    // a paint while panes still ease: they stop where they are, and the new run starts there toward the new heights
+    for (const run of active) run.stop?.();
+    for (const g of shown) g.style.height = '';
     part = tab;
     shown = groups;
     open = groups.filter(isOpen);
