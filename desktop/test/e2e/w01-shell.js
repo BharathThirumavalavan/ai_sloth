@@ -174,7 +174,7 @@ module.exports = (step, T) => {
     await groupsAre('one more tab', ['Chat reminders.js names.js~ Settings*']);
     await shots('w01-settings');  // mockup 3
     T.key('w', ['control']);
-    await groupsAre('ctrl+w closes the settings tab', ['Chat reminders.js names.js*~']);
+    await groupsAre('ctrl+w closes the settings tab and shows the tab shown before it', ['Chat* reminders.js names.js~']);
     await fresh();
     remove(['GUIDE.md']);
   });
@@ -434,6 +434,13 @@ module.exports = (step, T) => {
     await T.click('#tasks-open');
     await T.until('the Tasks button closes it', `document.querySelector('#board').hidden && document.querySelector('#tasks-open').getAttribute('aria-pressed') === 'false'`);
     assert.deepEqual(await where(), before, 'after the Tasks button: the same tab, the same side part');
+    const shown = `[!document.querySelector('#tasks').hidden, !document.querySelector('#board').hidden]`;
+    await T.js(`toggleTasks(true)`);
+    await T.click('#tasks-open');
+    await T.until('the board opened over the Tasks box closes the box', `JSON.stringify(${shown}) === '[false,true]'`);
+    await T.js(`toggleTasks(true)`);
+    await T.until('the Tasks box opened over the board closes the board', `JSON.stringify(${shown}) === '[true,false]'`);
+    await T.js(`toggleTasks(false)`);
     await fresh();
     await T.openTab('steps');
   });

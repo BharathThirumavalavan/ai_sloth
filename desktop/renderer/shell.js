@@ -278,6 +278,7 @@ const Board = (() => {
     $('#board').hidden = !show;
     $('#tasks-open').replaceWith(tasksButton(show));
     if (show) {
+      if (!$('#tasks').hidden) toggleTasks(false);
       if (!$('#board-columns')) frame();
       paint();
       $('#board').focus();
