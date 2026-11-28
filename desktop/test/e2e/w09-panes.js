@@ -1,6 +1,6 @@
 // W9: the side bar's sections as VS Code's panes. Each scrolls its own rows under a header that stays; a folded one
 // stays in its place as its header; the line between two open ones drags and the sizes are kept; an open one is never
-// shorter than its empty text; opening and closing spring; a header's tools show on hover.
+// shorter than its empty text; opening and closing ease with no bounce; a header's tools show on hover.
 module.exports = (step, T) => {
   const { fx, assert, fs, path } = T;
   const files = '.group[data-group="files"]', editors = '.group[data-group="editors"]';
@@ -186,19 +186,22 @@ module.exports = (step, T) => {
     await T.size(1600, 1000);
   });
 
-  step('W9 a section opens and closes on M3\'s spring, and so does a folder in Files; with reduced motion both change at once', async () => {
+  step('W9 a section opens and closes smoothly, never past its height, and so does a folder in Files; with reduced motion both change at once', async () => {
     await T.openTab('code');
     await settled();
     const fold = (sel, wait) => T.js(`const g = document.querySelector('${sel}'), from = g.offsetHeight; g.querySelector('.fold').click(); const now = g.offsetHeight; await new Promise((r) => setTimeout(r, ${wait})); return [from, now, g.offsetHeight]`);
     const [from, , mid] = await fold(editors, 60);
     await settled();
     const shut = (await box(editors)).height;
-    assert.ok(shut < 30 && mid < from && mid > shut, `Open Editors springs shut (${from} → ${mid} → ${shut})`);
-    await T.click(`${editors} .fold`);
+    assert.ok(shut < 30 && mid < from && mid > shut, `Open Editors eases shut (${from} → ${mid} → ${shut})`);
+    const seen = await T.js(`const g = document.querySelector('${editors}'), at = []; g.querySelector('.fold').click(); const t0 = performance.now();
+      while (performance.now() - t0 < 600) { at.push(g.offsetHeight); await new Promise(requestAnimationFrame); } return at`);
+    const end = seen.at(-1);
+    assert.ok(seen.every((v, i) => v <= end + 0.5 && (i === 0 || v >= seen[i - 1] - 0.5)), `Open Editors opens without a bounce: ${seen.join(' ')}`);
     await settled();
     const dir = `document.querySelector('#grp-files .ft-dir[data-path="many"]')`;
     const opening = await T.js(`const k = ${dir}.nextElementSibling; ${dir}.click(); await new Promise((r) => setTimeout(r, 60)); return [k.offsetHeight, k.scrollHeight]`);
-    assert.ok(opening[0] > 0 && opening[0] < opening[1], `the folder's rows spring open (${opening[0]} of ${opening[1]}px at 60ms)`);
+    assert.ok(opening[0] > 0 && opening[0] < opening[1], `the folder's rows ease open (${opening[0]} of ${opening[1]}px at 60ms)`);
     await T.until('the folder open', `!${dir}.nextElementSibling.style.height && ${dir}.nextElementSibling.offsetHeight > 2000`);
     if (!T.wc.debugger.isAttached()) T.wc.debugger.attach('1.3');
     await T.wc.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });

@@ -146,7 +146,7 @@ section.group.off, section.group.tab-off { display: none; }
 .fold:hover { color: var(--dim2); }
 /* One arrow for everything that opens and closes: › when closed, turned down when open. In the side bar a mark
    (an arrow, a tick, a letter) is 8px wide with 10px after it, so text starts at the same place in every part. */
-.arrow { display: inline-block; width: 8px; flex-shrink: 0; text-align: center; color: var(--dim2); transition: transform 350ms var(--ease-spatial-fast); }
+.arrow { display: inline-block; width: 8px; flex-shrink: 0; text-align: center; color: var(--dim2); transition: transform 220ms var(--ease-standard-decelerate); }
 .arrow.open, [aria-expanded="true"] > .arrow { transform: rotate(90deg); }
 .plan-head .arrow { width: 12px; }
 .arrow::before, .member-line button.twist::before { content: '›'; }  /* every fold arrow: the side bar's, the plan's, the changes tree's, the team's */
