@@ -868,8 +868,8 @@ const shownEditor = () => {
 const Docs = {
   page(way) { const ed = shownEditor(); if (ed) ed.setScrollTop(ed.getScrollTop() + way * ed.getLayoutInfo().height * 0.9); return !!ed; },
   find() { const ed = shownEditor(); return ed && { focus: () => { ed.focus(); ed.getAction('actions.find').run(); } }; },
-  // the keys go to what the focused group shows: the message box on the chat, the editor on a file or a change
-  focus() { const ed = shownEditor(); if (ed) ed.focus(); else if (chatShown() && Layout.groupOf(S.layout, 'chat').id === S.layout.focus) msg.focus(); },
+  // the keys go to the editor the focused group shows; the chat's message box takes them only from the user
+  focus() { shownEditor()?.focus(); },
   closeComment, leaveOk,
 };
 

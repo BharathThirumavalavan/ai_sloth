@@ -198,7 +198,7 @@ async function setMode(level, agreed) {
 function toggleMode(show) {
   const box = $('#mode');
   box.hidden = !(show ?? box.hidden);
-  if (box.hidden) { msg.focus(); return; }
+  if (box.hidden) return;
   let pick = modeLevel();
   // asked for: the rows are names only, and one line under them says what the picked one does (the slider's words on
   // Settings > Human intervention)

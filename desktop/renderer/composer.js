@@ -41,7 +41,6 @@ function removeAttachment(a) {
   S.attachments = S.attachments.filter((x) => x !== a);
   discard(a);
   paintTray();
-  msg.focus();
 }
 
 const wait = (target, event, ms) => new Promise((resolve, reject) => {
@@ -118,7 +117,6 @@ function addFiles(files) {
   for (const f of files) {
     attach(nameOf(f), kindOf(f.type), () => saveFile(f), f);
   }
-  msg.focus();
 }
 
 async function onPaste(e) {
@@ -206,7 +204,7 @@ function wireComposer() {
   msg.addEventListener('input', (e) => { grow(); if (e.isTrusted && S.statusKind === 'bad') status(''); });
   msg.addEventListener('paste', onPaste);
   $('#box-tools').replaceChildren(withId(M3.iconButton({ icon: 'add', label: 'Attach images, videos or files (or paste, or drop them here)', onClick: () => $('#file').click() }), 'attach'),
-    withId(M3.iconButton({ icon: 'arrow_upward', label: 'Send (Enter)', variant: 'filled', size: 32, onClick: () => { submit(); msg.focus(); } }), 'send'));
+    withId(M3.iconButton({ icon: 'arrow_upward', label: 'Send (Enter)', variant: 'filled', size: 32, onClick: submit }), 'send'));
   $('#file').addEventListener('change', (e) => { addFiles([...e.target.files]); e.target.value = ''; });
   $('#drop').replaceChildren(h('span', { class: 'mb-2 flex size-14 items-center justify-center rounded-full bg-primary-container text-on-primary-container shadow-level-2' }, M3.icon('cloud_upload', { size: 24 })),
     h('div', { class: 'text-title-large-emphasized text-on-surface', text: 'Drop to attach' }), h('div', { class: 'text-body-medium text-on-surface-variant', text: 'Pictures and files go with your next message.' }));

@@ -539,7 +539,7 @@ async function answerQuestion(q, reject = false) {
   const picked = [...form.querySelectorAll('.ask-choice input:checked')].map((i) => i.value);
   const r = await api.call('answer_question', reject ? { q, reject } : { q, picked, text: form.querySelector('.ask-text').value });
   form.querySelector('.ask-error').textContent = r.ok ? '' : `✗ ${r.error || r.status}`;
-  if (r.ok) { await refreshState(true); toBottom(); refreshTeam(); msg.focus(); }
+  if (r.ok) { await refreshState(true); toBottom(); refreshTeam(); }
 }
 
 function paintState() {
@@ -641,8 +641,6 @@ function viewChanged(was, peekMoved) {
   if (peekMoved) peekChanged();
   paintPrompt();
   if (S.st) { paintCard(); paintComposer(); }
-  // a file's page keeps the keyboard where the user clicks (its editor); a session's page just opened takes it
-  if (S.view === 'chat' && !(peekMoved && S.role)) msg.focus();
 }
 const chatShown = () => shownPage('#page-chat');
 
@@ -789,7 +787,7 @@ function openSecret(key) {
 
 function toggleSecretView(show) {
   $('#secret-view').hidden = !show;
-  if (!show) { $('#sv-facts').replaceChildren(); msg.focus(); }
+  if (!show) $('#sv-facts').replaceChildren();
 }
 
 async function deleteSecret(s) {
@@ -941,10 +939,7 @@ function go(view, { role = null, smith = false } = {}) {
   if (view === 'settings') openTab({ kind: 'settings', key: 'settings' });
   else if (view === 'pad') { if (S.view !== 'pad') openTab({ kind: 'note', key: 'note:', id: '' }); }
   else if (view === 'peek') openSession(role, smith);
-  else {
-    setLayout(Layout.activate(S.layout, Layout.groupOf(S.layout, 'chat').id, 'chat'));
-    msg.focus();
-  }
+  else setLayout(Layout.activate(S.layout, Layout.groupOf(S.layout, 'chat').id, 'chat'));
   return true;
 }
 const back = () => go('chat');  // the chat shown: what its tab does
@@ -1156,7 +1151,6 @@ function onKey(e) {
     else if (Board.isOpen()) Board.toggle(false);
     else if (S.linksOpen) toggleLinks(false);
     else if (document.querySelector('.rv-edit, .sg-note')) closeEditor();
-    else if (S.view === 'chat' && !e.target.closest?.('#panel')) msg.focus();
     else return null;
   } else if (command && e.key === 'b') toggleSide();
   else if (command && e.key === 'g') goWaiting();
@@ -1170,8 +1164,8 @@ function onKey(e) {
 
 function onInputKey(e, empty) {
   const modified = e.ctrlKey || e.metaKey || e.altKey;
-  if (e.target !== msg) {  // typing anywhere lands in the input; Enter and Space still press a focused button
-    if (e.key.length === 1 && e.key !== ' ' && !modified && !overlay() && S.view === 'chat' && !e.target.closest?.('textarea, input, select, .monaco-editor, .menu, #panel')) msg.focus();
+  if (e.target !== msg) {  // typing with nothing focused lands in the input; a focused button, link or field keeps its keys
+    if (e.key.length === 1 && e.key !== ' ' && !modified && !overlay() && S.view === 'chat' && !e.target.closest?.('textarea, input, select, button, a[href], [tabindex]:not([tabindex="-1"]), .monaco-editor, .menu, #panel')) msg.focus();
     else return;
   }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!e.repeat) submit(); return; }
@@ -1252,16 +1246,10 @@ function wire() {
   };
   document.addEventListener('click', follow);
   document.addEventListener('keydown', (e) => e.key === 'Enter' && e.target.dataset?.href && follow(e));
-  // a click that selects nothing gives the input its focus back, so typing always works
   // text selected in the chat, a note or a file is copied at once, as in a terminal
   document.addEventListener('mouseup', (e) => {
     const sel = String(getSelection()).trim();
     if (sel && e.target.closest?.('#chat, .view-file, #view-pad, #build-pin') && !e.target.closest('textarea, input')) { api.copy(sel); status('✓ Copied.', 'ok'); }
-  });
-  // on the chat's side only: another tab's page, the panel and the bars keep the keyboard where the user clicked
-  document.addEventListener('mouseup', (e) => {
-    const elsewhere = e.target.closest('.group-body, .tab-bar, .crumbs, #panel, #statusbar, #titlebar, .menu, #task-quick') && !e.target.closest('#page-chat');
-    if (!String(getSelection()) && !overlay() && S.view === 'chat' && !elsewhere && !e.target.closest('button, textarea, input, select, label, [tabindex="0"], #search-panel')) msg.focus();
   });
 
 }
