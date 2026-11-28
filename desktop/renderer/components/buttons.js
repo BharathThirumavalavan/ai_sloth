@@ -1,6 +1,6 @@
-// M3 buttons scaled down for a desktop: 28px buttons and icon buttons, 40px FABs.
+// M3 buttons scaled down for a desktop: 28px buttons and icon buttons. No floating action buttons: create actions are header icons.
 (function (root) {
-  const { h, icon, animate, morphCorners, pressMorph, tooltip } = root.M3;
+  const { h, icon, morphCorners, pressMorph, tooltip } = root.M3;
 
   const BUTTON = {
     filled: 'border-0 bg-primary text-on-primary hover:shadow-level-1',
@@ -58,76 +58,5 @@
     return pressMorph(el);
   }
 
-  const FAB_COLOR = {
-    'primary-container': 'bg-primary-container text-on-primary-container',
-    'secondary-container': 'bg-secondary-container text-on-secondary-container',
-    'tertiary-container': 'bg-tertiary-container text-on-tertiary-container',
-    primary: 'bg-primary text-on-primary',
-  };
-  // M3 Expressive sizes 56 / 80 / 96 with corners large / large-increased / extra-large, scaled to 40 / 56 / 72.
-  const FAB_SIZE = { fab: 'size-10 rounded-medium', medium: 'size-14 rounded-large', large: 'size-18 rounded-large-increased' };
-  const FAB_ICON = { fab: 20, medium: 24, large: 24 };
-  const FAB_BASE = 'state-layer m-0 inline-flex border-0 shrink-0 cursor-pointer select-none items-center justify-center font-sans shadow-level-3 transition duration-200 ease-effects-default hover:shadow-level-4 active:shadow-level-3 disabled:cursor-default disabled:bg-on-surface/12 disabled:text-on-surface/38 disabled:shadow-none';
-  // the pressed corner: one step down the scale
-  const FAB_PRESSED = { fab: 8, medium: 12, large: 16 };
-
-  function fab({ icon: name, label, size = 'fab', color = 'primary-container', disabled, onClick } = {}) {
-    const el = h('button', { type: 'button', disabled, onclick: onClick, 'aria-label': label, 'data-size': size,
-      class: `${FAB_BASE} ${FAB_SIZE[size]} ${FAB_COLOR[color]}` }, icon(name, { size: FAB_ICON[size], filled: true }));  // M3 draws FAB icons filled
-    if (label) tooltip(el, label);
-    return pressMorph(el, FAB_PRESSED[size]);
-  }
-
-  function extendedFab({ icon: name, label, color = 'primary-container', disabled, onClick } = {}) {
-    const el = h('button', { type: 'button', disabled, onclick: onClick,
-      class: `${FAB_BASE} ${FAB_COLOR[color]} h-10 gap-2 rounded-medium pl-3 pr-4 text-label-large-emphasized` },
-    icon(name, { size: 20, filled: true }), label);
-    return pressMorph(el, 8);
-  }
-
-  function fabMenu({ icon: name = 'add', label = 'Open menu', items = [], open = false } = {}) {
-    const list = h('div', { role: 'menu', class: 'flex flex-col items-end gap-1' });
-    const glyph = icon(name, { size: 20 });
-    const toggleBtn = h('button', { type: 'button', 'aria-label': label, 'aria-haspopup': 'menu', 'aria-expanded': 'false',
-      class: `${FAB_BASE} size-10 rounded-medium` }, glyph);
-    const el = h('div', { class: 'inline-flex flex-col items-end gap-2 font-sans' }, list, toggleBtn);
-    const rows = items.map((it) => {
-      const row = h('button', { type: 'button', role: 'menuitem', onclick: () => { it.onClick?.(); set(false); },
-        class: 'state-layer m-0 inline-flex h-10 cursor-pointer select-none items-center gap-2 rounded-full border-0 bg-primary-container px-4 font-sans text-title-medium text-on-primary-container' },
-      icon(it.icon, { size: 20, filled: true }), it.label);
-      return pressMorph(row);
-    });
-    const paintToggle = (on) => {
-      toggleBtn.setAttribute('aria-expanded', String(on));
-      toggleBtn.classList.remove(...FAB_COLOR[on ? 'primary-container' : 'primary'].split(' '));
-      toggleBtn.classList.add(...FAB_COLOR[on ? 'primary' : 'primary-container'].split(' '));
-      toggleBtn.classList.toggle('rounded-full', on);
-      toggleBtn.classList.toggle('rounded-medium', !on);
-      glyph.textContent = on ? 'close' : name;
-    };
-    const showItems = (gap) => {
-      list.replaceChildren(...rows);
-      rows.slice().reverse().forEach((row, i) => {
-        row.style.opacity = '0';
-        setTimeout(() => animate(row, { transform: ['translateY(12px) scale(0.6)', 'translateY(0) scale(1)'], opacity: [0, 1] }, 'spatial-fast', { opacity: 'effects-fast' }), i * gap);
-      });
-    };
-    let isOpen = null;
-    function set(on, instant = false) {
-      if (on === isOpen) return;
-      isOpen = on;
-      if (instant) paintToggle(on);
-      else morphCorners(toggleBtn, () => paintToggle(on), { transform: ['rotate(-45deg)', 'rotate(0deg)'] });
-      if (on) showItems(instant ? 0 : 30);
-      else list.replaceChildren();
-    }
-    toggleBtn.addEventListener('click', () => set(!isOpen));
-    el.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOpen) { set(false); toggleBtn.focus(); } });
-    pressMorph(toggleBtn, 8);
-    set(open, true);
-    el.setOpen = set;
-    return el;
-  }
-
-  Object.assign(root.M3, { button, iconButton, fab, extendedFab, fabMenu });
+  Object.assign(root.M3, { button, iconButton });
 })(window);
