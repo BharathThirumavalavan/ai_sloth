@@ -12,7 +12,19 @@
 .st-sub.small { font-size: 12px; margin: 0; }
 .st-dim { color: var(--color-on-surface-variant); }
 .st-slider { display: flex; flex-direction: column; gap: 12px; background: var(--color-surface-container-low); border-radius: var(--radius-large); padding: 20px 24px; }
-.st-slider input[type="range"] { width: 100%; margin: 0; accent-color: var(--color-primary); cursor: pointer; }
+/* M3's slider over the real range input: a track filled up to the handle, a dot at each stop, a ringed round handle */
+.st-slider input[type="range"] { --fill: 0%; --dot: var(--color-on-surface-variant); appearance: none; width: 100%; height: 24px; margin: 0; background: none; cursor: pointer; }
+.st-slider input[data-level="moderate"] { --fill: 50%; }
+.st-slider input[data-level="vibe"] { --fill: 100%; }
+.st-slider input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 9999px;
+  background: radial-gradient(circle closest-side, var(--dot) 90%, transparent) 0 50% / 6px 6px no-repeat,
+    radial-gradient(circle closest-side, var(--dot) 90%, transparent) 50% 50% / 6px 6px no-repeat,
+    radial-gradient(circle closest-side, var(--dot) 90%, transparent) 100% 50% / 6px 6px no-repeat,
+    linear-gradient(to right, var(--color-primary) var(--fill), var(--color-secondary-container) var(--fill)) center / 100% 4px no-repeat; }
+.st-slider input[type="range"]::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; margin-top: -3px; border-radius: 9999px; background: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-surface-container-low), 0 0 0 5px var(--color-primary); transition: box-shadow .12s var(--ease); }
+.st-slider input[type="range"]:focus { outline: none; }
+.st-slider input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--color-surface-container-low), 0 0 0 5px var(--color-primary), 0 0 0 10px color-mix(in srgb, var(--color-primary) 20%, transparent); }
 .st-slider.mix input[type="range"] { opacity: .45; }
 .st-stops { display: grid; grid-template-columns: 1fr 1fr 1fr; color: var(--color-on-surface-variant); font-size: 12px; }
 .st-stops > :nth-child(2) { text-align: center; } .st-stops > :last-child { text-align: right; }
