@@ -200,7 +200,7 @@ module.exports = (step, T) => {
     await groupsAre('one more tab', ['Chat reminders.js names.js~ Settings*']);
     await shots('w01-settings');  // mockup 3
     T.key('w', ['control']);
-    await groupsAre('ctrl+w closes the settings tab', ['Chat reminders.js names.js*~']);
+    await groupsAre('ctrl+w closes the settings tab, and the tab shown before it shows', ['Chat* reminders.js names.js~']);
     await fresh();
     remove(['GUIDE.md']);
   });
@@ -291,10 +291,10 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`const x = document.querySelector('${FILE_TAB}[data-key="file:c.txt"] [data-part=close]'); return [x.textContent, x.getAttribute('aria-label'), getComputedStyle(x).opacity]`), ['keep', 'Pinned. Unpin c.txt', '1']);
     // the bulk closes skip the pinned tab only: the chat goes as any tab
     await pick('a.txt', 'Close Others');
-    await groupsAre('Close Others', ['c.txt^ a.txt*']);
+    await groupsAre('Close Others', ['c.txt*^ a.txt']);
     for (const n of ['b.txt', 'd.txt']) await open(n);
     await pick('a.txt', 'Close to the Right');
-    await groupsAre('Close to the Right', ['c.txt^ a.txt*']);
+    await groupsAre('Close to the Right', ['c.txt*^ a.txt']);
     for (const n of ['b.txt', 'd.txt']) await open(n);
     // Close Saved keeps a file with edits not saved
     await T.click(`${FILE_TAB}[data-key="file:b.txt"]`);
