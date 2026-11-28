@@ -176,7 +176,7 @@ function buildShell() {
   $('#activity').replaceChildren(rail, withId(M3.iconButton({ icon: 'settings', label: 'Manage: settings and help' }), 'settings-open', { 'aria-haspopup': 'menu', 'aria-expanded': 'false' }));
 }
 
-const tasksButton = (open) => withId(M3.button({ label: 'Tasks', icon: 'view_kanban', variant: open ? 'tonal' : 'text', onClick: () => Board.toggle() }), 'tasks-open', { 'aria-pressed': String(open) });
+const tasksButton = (open) => withId(M3.button({ label: 'Board', icon: 'view_kanban', variant: open ? 'tonal' : 'text', onClick: () => Board.toggle() }), 'tasks-open', { 'aria-pressed': String(open) });
 
 function paintRail(tab, shown) {
   const rail = $('#activity nav');
@@ -220,7 +220,7 @@ const Board = (() => {
       M3.h('div', { class: 'flex min-h-0 flex-1 gap-2 overflow-x-auto p-2' }, stages.map((name) => M3.boardColumn({ title: name,
         cards: tasks.filter((t) => stageOf(t) === name).map((t) => withId(M3.taskCard({ id: t.id, title: t.title || t.cwd || '', agents: t.agents || [], status: TASK_STATUS[t.state] || TASK_STATUS.idle,
           current: t.current, onClick: () => open(t) }), `board-${t.issue}`)) }))),
-      M3.h('div', { class: 'absolute bottom-6 right-6' }, M3.extendedFab({ icon: 'add', label: 'New task', onClick: () => toggleTasks(true) })));
+      M3.h('div', { class: 'absolute bottom-6 right-6' }, M3.extendedFab({ icon: 'add', label: 'New task', color: 'primary', onClick: () => toggleTasks(true) })));
   }
   function toggle(show = !isOpen()) {
     $('#board').hidden = !show;

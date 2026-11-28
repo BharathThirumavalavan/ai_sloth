@@ -139,7 +139,7 @@
   }
 
   function boardColumn({ title, cards = [] } = {}) {
-    return h('section', { 'aria-label': title, class: 'box-border flex w-56 min-w-32 shrink flex-col gap-2 rounded-large bg-surface-container p-2 font-sans' },
+    return h('section', { 'aria-label': title, class: 'box-border flex min-w-32 flex-1 flex-col gap-2 rounded-large bg-surface-container p-2 font-sans' },
       h('div', { class: 'flex min-h-8 items-start gap-2 py-1.5 pl-2 pr-1' },
         h('h3', { class: 'm-0 min-w-0 flex-1 text-pretty text-title-small-emphasized text-on-surface', text: title }),
         countBadge({ count: cards.length, role: 'neutral', label: count(cards.length, 'task') })),
