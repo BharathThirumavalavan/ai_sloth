@@ -1,7 +1,7 @@
 // ai_sloth's own parts: agents, stages, the task board, the status bar, search, plan approval and lint rules.
 // Each is built from the Material components and helpers of the other files.
 (function (root) {
-  const { h, icon, button, popover, approvalTick, statusBadge, chatInput, card } = root.M3;
+  const { h, icon, button, popover, approvalTick, statusBadge, countBadge, chatInput, card, avatar } = root.M3;
 
   const AGENT_STATUS = {
     working: { label: 'Working', dot: 'bg-success-icon', glow: true },
@@ -122,5 +122,28 @@
     return card({ variant: 'outlined', children: [body] });
   }
 
-  Object.assign(root.M3, { agentRow, agentsChip, stageList, stageCard });
+  // taskCard({ id, title, agents: [initials], status: { role, label }, onClick })
+  // A task on the board: its id, its whole title, the avatars of the agents on it and a status pill.
+  function taskCard({ id, title, agents = [], status, onClick } = {}) {
+    const el = card({ variant: 'filled', onClick, children: [
+      h('span', { class: 'font-mono text-label-medium text-primary', text: id }),
+      h('span', { class: 'text-pretty text-body-large text-on-surface', text: title }),
+      h('div', { class: 'mt-2 flex items-center gap-2' },
+        h('span', { class: 'flex -space-x-1.5' }, agents.map((a) => avatar({ initials: a, size: 24, agent: true }))),
+        status && h('span', { class: 'ml-auto' }, statusBadge({ ...status, small: true, icon: null }))),
+    ] });
+    el.classList.replace('bg-surface-container-highest', 'bg-surface-container-high');  // one tone under the neutral pill, so the pill shows
+    return el;
+  }
+
+  // boardColumn({ title, cards }): one stage of the task board: its name, how many tasks it holds, then their cards.
+  function boardColumn({ title, cards = [] } = {}) {
+    return h('section', { 'aria-label': title, class: 'box-border flex w-56 shrink-0 flex-col gap-2 rounded-large bg-surface-container p-2 font-sans' },
+      h('div', { class: 'flex h-8 items-center gap-2 pl-2 pr-1' },
+        h('h3', { class: 'm-0 min-w-0 flex-1 truncate text-title-small-emphasized text-on-surface', text: title }),
+        countBadge({ count: cards.length, role: 'neutral', label: `${cards.length} ${cards.length === 1 ? 'task' : 'tasks'}` })),
+      ...cards);
+  }
+
+  Object.assign(root.M3, { agentRow, agentsChip, stageList, stageCard, taskCard, boardColumn });
 })(window);
