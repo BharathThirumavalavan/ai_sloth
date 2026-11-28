@@ -53,6 +53,40 @@ module.exports = (step, T) => {
     assert.equal(await T.js(`return ${editorOf}.getPosition().lineNumber`), 10);
   });
 
+  step('w22 a ctrl+click opens the file as a tab in the background beside the chat: the shown tabs and the keyboard stay where they were', async () => {
+    const OTHER = 'review/other.js', MORE = `[...document.querySelectorAll('#items .note')].find((n) => n.textContent.includes('one more file'))`;
+    fs.writeFileSync(path.join(fx.repo, OTHER), 'const other = 1;\n');
+    fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), from: 'coordinator', kind: 'info', text: `**ai_sloth: one more file**\n**What happened:**\n- Also ${OTHER}:1.\n**Nothing needed**`, report: null, by: 'test' })}\n`);
+    await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
+    await T.until('its link', `!!${MORE}?.querySelector('button.fileref')`, 20000);
+    const shown = `JSON.stringify([S.layout.focus, S.layout.groups.map((g) => g.active)])`;
+    const before = await T.js(`${MORE}.querySelector('button.fileref').scrollIntoView({ block: 'center' }); msg.focus(); return ${shown}`);
+    const [x, y] = await T.js(`const r = ${MORE}.querySelector('button.fileref').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]`);
+    T.wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1, modifiers: ['control'] });
+    T.wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1, modifiers: ['control'] });
+    await T.until('its tab, beside the chat', `!!Layout.groupOf(S.layout, 'file:${OTHER}') && Layout.groupOf(S.layout, 'file:${OTHER}').id !== Layout.groupOf(S.layout, 'chat').id`, 10000);
+    assert.deepEqual(await T.js(`return [${shown}, document.activeElement === msg]`), [before, true], 'no tab switched, the focused group and the message box keep the keyboard');
+    await T.js(`closeTab('file:${OTHER}', Layout.groupOf(S.layout, 'file:${OTHER}').id)`);
+  });
+
+  step('w22 a click on a card, a table, a link or plain text in the chat never puts the keyboard in the message box; a letter typed with nothing focused lands there', async () => {
+    await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click(); document.activeElement?.blur()`);
+    assert.notEqual(await T.js(`return document.activeElement?.id`), 'msg', 'the Chat tab does not take the keyboard to the box');
+    for (const sel of [`${NOTE}.querySelector('p, li')`, `document.querySelector('#items .note')`, `document.querySelector('#items table, #items .bubble')`, `document.querySelector('#card:not([hidden])')`,
+      `[...${NOTE}.querySelectorAll('button.fileref')].find((e) => e.dataset.line === '3')`]) {
+      await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
+      const at = await T.js(`const e = ${sel}; if (!e) return null; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [Math.round(r.left + Math.min(4, r.width / 2)), Math.round(r.top + r.height / 2)]`);
+      if (!at) continue;
+      T.mouseClick(...at);
+      await T.sleep(300);
+      assert.notEqual(await T.js(`return document.activeElement?.id`), 'msg', `a click on ${sel} took the keyboard to the message box`);
+    }
+    await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click(); msg.value = ''; document.activeElement?.blur()`);
+    T.key('q');
+    await T.until('the letter in the box, the box focused', `document.activeElement === msg && msg.value === 'q'`, 3000);
+    await T.js(`msg.value = ''; msg.dispatchEvent(new Event('input', { bubbles: true })); msg.blur()`);
+  });
+
   step('w22 comment:k30 opens the file at that comment, with the comment open on its line', async () => {
     await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
     await T.js(`[...${NOTE}.querySelectorAll('button.ref')].find((e) => e.dataset.ref === 'comment:k30').click()`);

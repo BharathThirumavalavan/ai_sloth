@@ -50,7 +50,7 @@ function paintTasksBox() {
 
 function toggleTasks(show) {
   $('#tasks').hidden = !show;
-  if (!show) return msg.focus();
+  if (!show) return;
   S.taskAsk = null;
   $('#tasks-said').textContent = '';
   paintTasksBox();
