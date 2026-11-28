@@ -220,7 +220,7 @@ const Board = (() => {
       M3.h('div', { class: 'flex min-h-0 flex-1 gap-2 overflow-x-auto p-2' }, stages.map((name) => M3.boardColumn({ title: name,
         cards: tasks.filter((t) => stageOf(t) === name).map((t) => withId(M3.taskCard({ id: t.id, title: t.title || t.cwd || '', agents: t.agents || [], status: TASK_STATUS[t.state] || TASK_STATUS.idle,
           current: t.current, onClick: () => open(t) }), `board-${t.issue}`)) }))),
-      M3.h('div', { class: 'absolute bottom-6 right-6' }, M3.extendedFab({ icon: 'add', label: 'New task', onClick: () => toggleTasks(true) })));
+      M3.h('div', { class: 'absolute bottom-6 right-6' }, M3.extendedFab({ icon: 'add', label: 'New task', onClick: () => { toggle(false); openNewTask(); } })));
   }
   function toggle(show = !isOpen()) {
     $('#board').hidden = !show;

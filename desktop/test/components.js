@@ -6,7 +6,7 @@ const { driver, sleep } = require('./drive');
 
 const GALLERY = path.join(__dirname, '../renderer/components/gallery.html');
 const SECTIONS = ['bubble', 'approval', 'link-chip', 'table', 'chat-input', 'reply', 'badges', 'button', 'icon-button', 'fab', 'extended-fab', 'fab-menu',
-  'chip-filter', 'chip-assist', 'chip-status', 'switch', 'checkbox', 'list', 'rail', 'tabs', 'editor-tab', 'header', 'brand', 'card', 'floating-card', 'menu',
+  'chip-filter', 'chip-assist', 'chip-input', 'text-field', 'chip-status', 'switch', 'checkbox', 'list', 'rail', 'tabs', 'editor-tab', 'header', 'brand', 'card', 'floating-card', 'menu',
   'dialog', 'tooltip', 'divider', 'avatar', 'elevation', 'agent-row', 'agents-chip', 'stage-list', 'stage-card', 'board', 'status-bar', 'search-field', 'approval-card', 'rules', 'review-comment', 'status-line'];
 const SETTLE = 900;  // the slowest spring here (spatial default: 380, damping 0.8) is within 1% of its end by then
 // each channel within 8: the canvas stores colours premultiplied
@@ -85,6 +85,19 @@ app.whenReady().then(async () => {
       const r = await js(`const c = document.querySelector('#sec-chip-filter button'); c.click(); await new Promise((r) => setTimeout(r, ${SETTLE}));
         return [c.getAttribute('aria-pressed'), getComputedStyle(c).backgroundColor, c.firstElementChild.getBoundingClientRect().width]`);
       assert.deepEqual(r, ['true', 'rgb(51, 74, 80)', 18]);
+    });
+
+    await step('input chip: its icon, its label, and a × that reaches onRemove only', async () => {
+      const r = await js(`let removed = 0; const c = M3.inputChip({ label: 'web', icon: 'folder', onRemove: () => removed++ }); document.body.append(c);
+        c.querySelector('button').click(); const out = [c.textContent, c.querySelector('button').getAttribute('aria-label'), removed]; c.remove(); return out`);
+      assert.deepEqual(r, ['folderwebclose', 'Remove web', 1]);
+    });
+
+    await step('text field: its label names the input, typing reaches onInput, a multiline one is a code textarea', async () => {
+      const r = await js(`const typed = []; const f = M3.textField({ label: 'Task', value: 'a', onInput: (v) => typed.push(v) }), t = M3.textField({ label: 'Its content', rows: 3, mono: true });
+        document.body.append(f, t); f.input.value = 'ab'; f.input.dispatchEvent(new Event('input'));
+        const out = [f.input.getAttribute('aria-label'), typed, t.input.tagName, t.input.rows, getComputedStyle(t.input).fontFamily.startsWith('"JetBrains Mono"')]; f.remove(); t.remove(); return out`);
+      assert.deepEqual(r, ['Task', ['ab'], 'TEXTAREA', 3, true]);
     });
 
     await step('switch: on moves the handle to the end and grows it to 16px', async () => {

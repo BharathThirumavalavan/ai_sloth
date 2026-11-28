@@ -95,6 +95,12 @@
   section('chip-assist', 'Assist chips',
     states((d) => M3.assistChip({ label: 'Open file', icon: 'description', disabled: d }), null),
     states((d) => M3.assistChip({ label: 'Open file', icon: 'description', elevated: true, disabled: d }), null));
+  section('chip-input', 'Input chips',
+    row(cell('with icon', M3.inputChip({ label: 'agent-builder', icon: 'folder' })), cell('plain', M3.inputChip({ label: 'sense-frontend' }))));
+  section('text-field', 'Text field',
+    row(cell('empty', M3.textField({ label: 'Task name or Linear link', placeholder: 'PLA-123', icon: 'link' })),
+      cell('filled', M3.textField({ label: 'File to copy', value: 'saved/app.cfg' })),
+      cell('multiline, code', M3.textField({ label: 'Its content', rows: 3, mono: true, value: 'TOKEN_NAME=x' }))));
   section('chip-status', 'Status chips',
     row(...ROLES.map((role, i) => cell(role, M3.statusChip({ role, label: ['Idle', 'Failing', '1 warning', 'Tests passed', 'Watching'][i] })))));
   section('switch', 'Switch',
