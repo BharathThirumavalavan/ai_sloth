@@ -191,6 +191,23 @@ def _level(folder, sub):
     return real, out
 
 
+def paths(folder, limit=20000):
+    """Every file the Files tree shows unlocked, by its path from folder, for the window's Go to File (ctrl+p)."""
+    root, out = Path(folder).resolve(), []
+    for top, dirs, names in os.walk(root):
+        dirs[:] = sorted(d for d in dirs if not _why_hidden(d))
+        for name in sorted(names):
+            rel = (Path(top) / name).relative_to(root).as_posix()
+            try:
+                if locate(folder, rel).is_file():
+                    out.append(rel)
+            except ValueError:
+                continue
+            if len(out) >= limit:
+                return out
+    return out
+
+
 def read(folder, path, raw=False):
     """One file, its text exactly as it is: {"path", "name", "size", "binary", "truncated", "text", "lines"}, "env": true
     for an environment file (by its own name) and "private": true for any file only the user sees (is_private). A text

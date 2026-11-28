@@ -1214,6 +1214,12 @@ def files_list(issue, g, sub="", compact=False):
         return {"error": str(e)}
 
 
+def files_paths(issue, g):
+    """Every file of the task's folder the Files tree shows, for the window's Go to File (ctrl+p)."""
+    folder = task_folder(g)
+    return {"paths": FT.paths(folder)} if folder else {"error": "This task has no folder to show."}
+
+
 def files_exist(issue, g, paths):
     """Which of these paths are files of the task's folder the window may show: a chat link `path:line` is a link only for those.
     A secret, a path outside the folder and one that is not there are all simply "no"."""
@@ -1540,7 +1546,7 @@ COMMANDS = {"state": state, "team": team, "peek": peek, "diff": diff, "send": se
             "notepads_list": notepads_list, "notepad_read": notepad_read, "notepad_write": notepad_write, "notepad_new": notepad_new, "notepad_remove": notepad_remove,
             "notepad_check": notepad_check, "skills_list": skills_list, "skill_read": skill_read, "skill_save": skill_save, "skill_new": skill_new,
             "skill_remove": skill_remove, "skill_usage": skill_usage, "skills_import_list": skills_import_list, "skills_import": skills_import,
-            "settings_get": settings_get, "settings_check": settings_check, "settings_card": settings_card, "settings_do": settings_do, "rules_show": rules_show, "notes_list": notes_list, "note_add": note_add, "note_do": note_do, "taskdocs_list": taskdocs_list, "taskdoc_read": taskdoc_read, "taskdoc_add": taskdoc_add, "taskdoc_save": taskdoc_save, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_exist": files_exist, "files_read": files_read, "files_write": files_write, "files_new": files_new, "files_move": files_move, "files_delete": files_delete, "doc_read": doc_read,
+            "settings_get": settings_get, "settings_check": settings_check, "settings_card": settings_card, "settings_do": settings_do, "rules_show": rules_show, "notes_list": notes_list, "note_add": note_add, "note_do": note_do, "taskdocs_list": taskdocs_list, "taskdoc_read": taskdoc_read, "taskdoc_add": taskdoc_add, "taskdoc_save": taskdoc_save, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_paths": files_paths,"files_exist": files_exist, "files_read": files_read, "files_write": files_write, "files_new": files_new, "files_move": files_move, "files_delete": files_delete, "doc_read": doc_read,
             "search": search, "replace": replace, "scm": scm, "graph": graph, "commit_files": commit_files, "tasks": tasks,
             "scm_pull": scm_pull, "scm_fetch": scm_fetch, "scm_remotes": scm_remotes, "scm_push": scm_push, "scm_commit": scm_commit, "scm_branches": scm_branches,
             "scm_checkout": scm_checkout, "scm_stashes": scm_stashes, "scm_stash": scm_stash, "scm_stash_do": scm_stash_do,
