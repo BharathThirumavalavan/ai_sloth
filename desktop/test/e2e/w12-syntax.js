@@ -41,10 +41,11 @@ module.exports = (step, T) => {
     const [[, , said]] = await marks();
     await T.until('the message shows on hover', `[...document.querySelectorAll('.monaco-hover')].some((h) => h.offsetParent && !h.classList.contains('hidden') && h.textContent.includes(${JSON.stringify(said)}))`, 5000);
   };
-  const closeAll = async () => {
-    for (let n = await T.js(`return document.querySelectorAll('.doc-tab').length`); n > 0; n--) {
-      await T.js(`const ask = window.confirm; window.confirm = () => true; document.querySelector('.doc-tab [data-part=close]').click(); window.confirm = ask`);
-      await T.until('one tab fewer', `document.querySelectorAll('.doc-tab').length === ${n - 1}`);
+  const closeAll = async () => {  // every tab but the chat's
+    const TABS = '.doc-tab:not([data-tab-kind="chat"])';
+    for (let n = await T.js(`return document.querySelectorAll('${TABS}').length`); n > 0; n--) {
+      await T.js(`const ask = window.confirm; window.confirm = () => true; document.querySelector('${TABS} [data-part=close]').click(); window.confirm = ask`);
+      await T.until('one tab fewer', `document.querySelectorAll('${TABS}').length === ${n - 1}`);
     }
   };
 

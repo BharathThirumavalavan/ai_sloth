@@ -26,7 +26,7 @@ module.exports = (step, T) => {
   const fresh = async () => {
     await T.js(`window.confirm = () => true; Menu.close(); if (!document.querySelector('#task-quick').hidden) toggleTaskQuick(false); if (S.layout.panelOpen) Panel.toggle(false)`);
     while (await T.js(`const x = document.querySelector('${FILE_TAB} [data-part=close]'); if (x) x.click(); return !!x`)) await T.sleep(30);
-    await T.click(CHAT);
+    await T.js(`go('chat')`);  // opened again when a step closed it
     await T.openTab('code');
     await T.js(`dispatchEvent(new Event('focus'))`);
     await groupsAre('the chat alone', ['Chat*']);
@@ -72,7 +72,7 @@ module.exports = (step, T) => {
   const write = (files) => { for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(fx.repo, name), text); };
   const remove = (names) => { for (const name of names) fs.rmSync(path.join(fx.repo, name), { force: true }); };
 
-  step('W1 VS Code\'s layout: the title bar names the task once and switches it, the gear opens Settings, the chat is the pinned first tab, a click previews a file, settings is a tab beside the side bar, the status bar and the panel hold what the footer and the header held', async () => {
+  step('W1 VS Code\'s layout: the title bar names the task once and switches it, the gear opens Settings, the chat is the first tab and closes and opens again as any other (Chat, the first sidebar tab, opens it), a click previews a file, settings is a tab beside the side bar, the status bar and the panel hold what the footer and the header held', async () => {
     await T.until('notes shown', `document.querySelectorAll('#items .item').length >= 1 && document.querySelector('#issue-key').textContent === 'PLA-9999'`, 15000);
     write({ 'GUIDE.md': '# Guide\n\nRun it:\n\n```js\nconst answer = greet(\'crew\');\n```\n' });
     const group = path.join(fx.g, 'group.json');  // a task of this app is one ai_sloth started: only those are listed
@@ -110,10 +110,33 @@ module.exports = (step, T) => {
     await T.until('Help, from F1', `!document.querySelector('#help').hidden`);
     T.key('Escape');
     await T.until('help closed', `document.querySelector('#help').hidden`);
-    assert.deepEqual(await T.js(`const t = document.querySelector('.egroup [role=tab]'); return [t.dataset.key, !t.querySelector('button').getClientRects().length, t.getAttribute('aria-selected'), t.querySelector('.icon')?.textContent]`), ['chat', true, 'true', 'forum']);
+    // the chat is a tab as any other: ctrl+w and its × close it, and with every tab closed the main screen window is
+    // empty, as VS Code's, with the keys that open something; Chat, the first sidebar tab, opens it again
+    assert.deepEqual(await T.js(`const t = document.querySelector('.egroup [role=tab]'), x = t.querySelector('[data-part=close]'); return [t.dataset.key, t.classList.contains('doc-tab'), x.getAttribute('aria-label'), getComputedStyle(x).opacity, t.getAttribute('aria-selected'), t.querySelector('.icon')?.textContent]`),
+      ['chat', true, 'Close Chat (ctrl+w)', '1', 'true', 'forum']);
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#activity nav [data-id]')].filter((b) => !b.hidden).slice(0, 2).map((b) => [b.dataset.id, b.getAttribute('aria-label').split(':')[0], b.querySelector('.icon').textContent])`),
+      [['chat', 'Chat', 'forum'], ['code', 'Code', 'folder_open']], 'Chat is the first sidebar tab, above Explorer');
     T.key('w', ['control']);
-    await T.sleep(200);
-    await groupsAre('ctrl+w does not close the chat', ['Chat*']);
+    await groupsAre('ctrl+w closes the chat', ['']);
+    assert.deepEqual(await T.js(`const g = document.querySelector('.egroup'), v = g.querySelector('.view-none');
+      return [document.querySelectorAll('.egroup').length, g.querySelector('.tab-bar').getClientRects().length, v.getClientRects().length > 0, [...v.children].map((r) => r.textContent), S.view, document.querySelector('#view-chat').getClientRects().length]`),
+    [1, 0, true, ['Show Chatctrl+alt+i', 'Show all commandsctrl+shift+p', 'Go to filectrl+p', 'Search in filesctrl+shift+f', 'Toggle the terminal panelctrl+`'], 'none', 0], 'no tab row and no chat: the keys that open something');
+    assert.equal(await T.js(`return document.querySelector('#activity [data-id="code"]').getAttribute('aria-current')`), 'page', 'the side bar stays on its part');
+    await shots('w01-no-tabs');
+    await T.click('#activity [data-id="chat"]');
+    await groupsAre('the Chat sidebar tab opens the chat again', ['Chat*']);
+    assert.deepEqual(await T.js(`return [S.layout.activity, S.layout.sideOpen, document.querySelector('#view-chat').getClientRects().length > 0, [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group)]`),
+      ['chat', true, true, ['steps']], 'and its sidebar menu shows the steps');
+    await T.shot('w01-chat-part');
+    await T.click('.egroup [data-key="chat"] [data-part=close]');
+    await groupsAre('its × closes it', ['']);
+    await T.click('#activity [data-id="chat"]');
+    await groupsAre('Chat again, its menu already shown: the chat is back', ['Chat*']);
+    assert.equal(await T.js(`return S.layout.sideOpen`), true, 'and the menu stays');
+    await T.click('#activity [data-id="chat"]');
+    await T.until('with the chat in front, Chat folds the side bar as any sidebar tab does', `document.querySelector('#app').classList.contains('side-hidden')`);
+    await T.openTab('code');
+    await groupsAre('another sidebar tab switches the menu and leaves the chat open', ['Chat*']);
     assert.deepEqual(await T.js(`const c = document.querySelector('#composer'), p = document.querySelector('#page-chat'), l = document.querySelector('#view-chat .progress-line');
       return [p.contains(c), c.getBoundingClientRect().bottom <= p.getBoundingClientRect().bottom, getComputedStyle(l).height, Math.round(l.getBoundingClientRect().top - document.querySelector('#view-chat').getBoundingClientRect().top)]`),
     [true, true, '2px', 0], 'the message box is at the bottom of the chat tab; a 2px progress line slot is at its top');
@@ -121,6 +144,9 @@ module.exports = (step, T) => {
     await open('app/names.js', false);
     await groupsAre('a preview tab', ['Chat names.js*~']);
     assert.equal((await css(`${FILE_TAB} [data-part=label]`, 'fontStyle'))[0], 'italic');
+    await T.click('#activity [data-id="chat"]');
+    await groupsAre('behind another tab, the Chat sidebar tab brings the chat to the front', ['Chat* names.js~']);
+    await T.openTab('code');
     await open('app/reminders.js', false);
     await groupsAre('the next click replaced it in its place', ['Chat reminders.js*~']);
     await T.js(`document.querySelector('${FILE_TAB}').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
@@ -219,8 +245,8 @@ module.exports = (step, T) => {
     assert.deepEqual(await drag('.egroup [data-key="chat"]', '.gsplit > .egroup:last-child .group-body', 0.97, 0.5), ['right', TEAL]);
     await groupsAre('the chat moved to a new group on that edge', ['names.js*', 'names.js reminders.js*', 'Chat*']);
     assert.deepEqual(await T.js(`return [document.querySelector('.drop-overlay'), document.body.classList.contains('tab-dragging'), document.querySelector('#view-chat').getClientRects().length > 0]`), [null, false, true], 'the mark goes with the drop; the chat shows in its new group');
-    // onto a strip: it lands at the drop point (the chat, pinned, first), and the group it left goes
-    assert.deepEqual((await drag('.egroup:last-child [data-key="chat"]', '.egroup .doc-tabs', 0.9, 0.5))[0], 'strip');
+    // onto a strip: it lands at the drop point (here the strip's start), and the group it left goes
+    assert.deepEqual((await drag('.egroup:last-child [data-key="chat"]', '.egroup .doc-tabs [role=tab]', 0.1, 0.5))[0], 'strip');
     await groupsAre('the chat in the first group again, its own group gone', ['Chat* names.js', 'names.js reminders.js*']);
     // onto the middle of a group: the tab moves into it
     assert.deepEqual(await drag('.gsplit > .egroup:last-child .doc-tab[data-key="file:app/reminders.js"]', '.egroup .group-body', 0.5, 0.5), ['centre', TEAL]);
@@ -256,19 +282,19 @@ module.exports = (step, T) => {
     await T.until('Esc closes the menu', `!document.querySelector('.menu')`);
     await groupsAre('and nothing else', ['Chat a.txt b.txt c.txt d.txt*']);
     await menuOn('Chat');
-    assert.deepEqual(await menuOff(), ['Close', 'Copy Path', 'Copy Relative Path', 'Reveal in Side Bar', 'Keep Open', 'Unpin'], 'the chat is never closed or unpinned');
+    assert.deepEqual(await menuOff(), ['Copy Path', 'Copy Relative Path', 'Reveal in Side Bar', 'Keep Open', 'Pin'], 'the chat closes as any tab; it has no path and is never pinned');
     await T.js(`document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`);
     await T.until('a click elsewhere closes the menu', `!document.querySelector('.menu')`);
-    // Pin: the tab moves left, after the chat, with a pin in place of its ×
+    // Pin: the tab moves to the strip's start, with a pin in place of its ×
     await pick('c.txt', 'Pin');
-    await groupsAre('pinned', ['Chat c.txt^ a.txt b.txt d.txt*']);
+    await groupsAre('pinned', ['c.txt^ Chat a.txt b.txt d.txt*']);
     assert.deepEqual(await T.js(`const x = document.querySelector('${FILE_TAB}[data-key="file:c.txt"] [data-part=close]'); return [x.textContent, x.getAttribute('aria-label'), getComputedStyle(x).opacity]`), ['keep', 'Pinned. Unpin c.txt', '1']);
-    // the bulk closes skip the pinned tab (and the chat)
+    // the bulk closes skip the pinned tab only: the chat goes as any tab
     await pick('a.txt', 'Close Others');
-    await groupsAre('Close Others', ['Chat c.txt^ a.txt*']);
+    await groupsAre('Close Others', ['c.txt*^ a.txt']);
     for (const n of ['b.txt', 'd.txt']) await open(n);
     await pick('a.txt', 'Close to the Right');
-    await groupsAre('Close to the Right', ['Chat c.txt^ a.txt*']);
+    await groupsAre('Close to the Right', ['c.txt*^ a.txt']);
     for (const n of ['b.txt', 'd.txt']) await open(n);
     // Close Saved keeps a file with edits not saved
     await T.click(`${FILE_TAB}[data-key="file:b.txt"]`);
@@ -277,20 +303,20 @@ module.exports = (step, T) => {
     T.mouseClick(ex, ey);  // a click at the start of the file's first line
     await T.until('the keys are in the editor', `!!document.activeElement.closest('.egroup.focus .view-file .monaco-editor')`);
     T.wc.insertText('edited ');
-    await groupsAre('an edit not saved', ['Chat c.txt^ a.txt b.txt*! d.txt']);
+    await groupsAre('an edit not saved', ['c.txt^ a.txt b.txt*! d.txt']);
     await pick('b.txt', 'Close Saved');
-    await groupsAre('Close Saved', ['Chat c.txt^ b.txt*!']);
+    await groupsAre('Close Saved', ['c.txt^ b.txt*!']);
     T.key('S', ['control']);  // after the menu, with no click in between: the shown file is saved
-    await groupsAre('saved', ['Chat c.txt^ b.txt*']);
+    await groupsAre('saved', ['c.txt^ b.txt*']);
     assert.equal(fs.readFileSync(path.join(fx.repo, 'b.txt'), 'utf8'), 'edited b.txt\n');
     await pick('b.txt', 'Close All');
-    await groupsAre('Close All: the pinned tab and the chat stay', ['Chat c.txt*^']);
+    await groupsAre('Close All: the pinned tab stays', ['c.txt*^']);
     // Close closes the tab it was asked on, also one that is not shown
     await open('a.txt');
     await pick('c.txt', 'Unpin');
-    await groupsAre('unpinned', ['Chat c.txt a.txt*']);
+    await groupsAre('unpinned', ['c.txt a.txt*']);
     await pick('c.txt', 'Close');
-    await groupsAre('Close', ['Chat a.txt*']);
+    await groupsAre('Close', ['a.txt*']);
     // the paths, as VS Code copies them
     await clipboard.writeText('');
     await pick('a.txt', 'Copy Path');
@@ -300,13 +326,13 @@ module.exports = (step, T) => {
     await pick('names.js', 'Copy Relative Path');
     await copied('the path inside the task\'s folder is copied', 'app/names.js');
     // Keep Open makes a preview tab stay
-    await groupsAre('a preview tab', ['Chat a.txt names.js*~']);
+    await groupsAre('a preview tab', ['a.txt names.js*~']);
     await menuOn('names.js');
     assert.deepEqual(await menuOff(), []);
     T.key('Escape');
     await T.until('closed', `!document.querySelector('.menu')`);
     await pick('names.js', 'Keep Open');
-    await groupsAre('kept', ['Chat a.txt names.js*']);
+    await groupsAre('kept', ['a.txt names.js*']);
     // Reveal in Side Bar: the file's row in Files, its folder opened
     await T.click(row('app'));
     await T.until('the folder folded', `document.querySelector('${row('app')}').getAttribute('aria-expanded') === 'false'`);
@@ -315,16 +341,16 @@ module.exports = (step, T) => {
     await T.until('the Code part, the file\'s row with the keys', `document.querySelector('#activity [data-id="code"]').getAttribute('aria-current') === 'page' && document.activeElement.dataset.path === 'app/names.js'`);
     // Split Right and Split Down
     await pick('names.js', 'Split Right');
-    await groupsAre('Split Right', ['Chat a.txt names.js*', 'names.js*']);
+    await groupsAre('Split Right', ['a.txt names.js*', 'names.js*']);
     await pick('a.txt', 'Split Down', 0);
-    await groupsAre('Split Down', ['Chat a.txt names.js*', 'a.txt*', 'names.js*']);
+    await groupsAre('Split Down', ['a.txt names.js*', 'a.txt*', 'names.js*']);
     await menuOn('names.js', 2);
     assert.deepEqual(await menuOff(), ['Keep Open', 'Split Right', 'Split Down'], 'with three groups there is no room for another');
     T.key('Escape');
     await T.until('closed', `!document.querySelector('.menu')`);
     // a middle click closes too, as in VS Code
     await T.js(`document.querySelectorAll('.egroup')[1].querySelector('.doc-tab').dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }))`);
-    await groupsAre('the middle click closed it, and its group', ['Chat a.txt names.js*', 'names.js*']);
+    await groupsAre('the middle click closed it, and its group', ['a.txt names.js*', 'names.js*']);
     await fresh();
     remove(names);
   });
@@ -394,7 +420,7 @@ module.exports = (step, T) => {
     await T.click(CHAT);
     await shots('w11-type');  // the chat's text at its new size, beside the side bar's headers
     await fresh();
-    await T.openTab('steps');  // the part the main steps end on
+    await T.openTab('chat');  // the part the main steps end on
   });
 
   step('W1 Tasks opens over the whole window between the bars, raised at level 3 on the scrim, headed "Tasks" with a close button; Esc, × and the Tasks button close it and the window behind is as the user left it', async () => {
@@ -444,7 +470,7 @@ module.exports = (step, T) => {
     await T.until('the Tasks box opened over the board closes the board', `JSON.stringify(${shown}) === '[true,false]'`);
     await T.js(`toggleTasks(false)`);
     await fresh();
-    await T.openTab('steps');
+    await T.openTab('chat');
   });
 
   step('W1 the board\'s New task closes the board and shows the New task page, in view', async () => {

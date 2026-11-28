@@ -1,6 +1,6 @@
 // One task's window layout as plain data, and the pure steps that change it. app.js keeps one per task
 // (prefs.layout[task]) and its applyLayout() is the one place a layout reaches the page.
-//   activity     the side bar's part picked in the activity strip: 'steps' | 'team' | 'code' | 'search' | 'scm' | 'notes' | 'rules' | 'skills'
+//   activity     the side bar's part picked in the activity strip: 'chat' | 'team' | 'code' | 'search' | 'scm' | 'notes' | 'rules' | 'skills'
 //   sideOpen     whether the side bar shows (a click on the picked icon, or ctrl+b, folds it)
 //   sideWidth    the side bar's width in px
 //   panelOpen    whether the bottom panel shows (ctrl+j); panelHeight its height in px; panelTab what it shows:
@@ -10,14 +10,14 @@
 //                recent first (ctrl+tab)
 //   grid         where the groups sit (VS Code's grid): { group: id } or { dir: 'row' | 'col', kids: [node], sizes: [share] }
 //   focus        the id of the group the keys go to
-// A tab: { kind, key, pinned?, ...where }. The chat is a tab too: pinned, first in the first group, never closed.
+// A tab: { kind, key, pinned?, ...where }. The chat is a tab too: open in a task's first layout, then closed and opened as any other.
 (function (root) {
-  const ACTIVITIES = ['steps', 'team', 'code', 'search', 'scm', 'notes', 'rules', 'skills'];
+  const ACTIVITIES = ['chat', 'team', 'code', 'search', 'scm', 'notes', 'rules', 'skills'];
   // what each kind of tab needs to open again
   const KINDS = { chat: [], settings: [], results: [], graph: [], rules: [], 'skill-import': [], newtask: [], file: ['path'], doc: ['href'], diff: ['repo', 'path', 'letter'], note: ['id'], skill: ['full'], taskdoc: ['slug'], session: ['role'], smith: ['role'] };
   const MAYBE = { diff: ['stage', 'commit'], settings: ['page'] };  // and what it may carry
   const SINGLE = new Set(['chat', 'settings', 'results', 'graph', 'rules', 'skill-import', 'newtask']);  // at most one tab of these in the window: a split moves it
-  const CHAT = { kind: 'chat', key: 'chat', pinned: true };
+  const CHAT = { kind: 'chat', key: 'chat' };
   const MAX_GROUPS = 3;
   const SIDE = { min: 200, max: 560, start: 300 };
   const PANEL = { min: 120, max: 600, start: 240 };
@@ -27,7 +27,7 @@
   const panelHeight = (h) => Math.round(clamp(h, PANEL.min, PANEL.max, PANEL.start));
   const isTab = (t) => !!t && typeof t.key === 'string' && t.kind in KINDS && KINDS[t.kind].every((k) => typeof t[k] === 'string');
   const cleanTab = (t) => Object.fromEntries([...['kind', 'key', ...KINDS[t.kind]].map((k) => [k, t[k]]),
-    ...(MAYBE[t.kind] || []).filter((k) => typeof t[k] === 'string').map((k) => [k, t[k]]), ...(t.pinned || t.kind === 'chat' ? [['pinned', true]] : [])]);
+    ...(MAYBE[t.kind] || []).filter((k) => typeof t[k] === 'string').map((k) => [k, t[k]]), ...(t.pinned && t.kind !== 'chat' ? [['pinned', true]] : [])]);  // the chat was saved pinned while it could not be closed
 
   // ---- the grid ------------------------------------------------------------------------------------------------
   const ids = (node) => (node.group ? [node.group] : node.kids.flatMap(ids));  // left to right, top to bottom
@@ -73,8 +73,9 @@
   const freshId = (l) => ['g1', 'g2', 'g3', 'g4'].find((id) => !group(l, id));
 
   // The window's layout read back from storage, made whole: anything missing or not understood takes its starting
-  // value, and the chat is there exactly once. A layout from before editor groups (tabs, activeTab, split) becomes
-  // the chat's group, with the file area's tabs in a second group beside it when it was side by side.
+  // value. A task's first layout opens the chat; a saved one without it keeps it closed. A layout from before editor
+  // groups (tabs, activeTab, split) becomes the chat's group, with the file area's tabs in a second group beside it
+  // when it was side by side.
   function layoutOf(saved, start = {}) {
     const s = { ...start, ...(saved && typeof saved === 'object' ? saved : {}) };
     let groups = Array.isArray(s.groups) ? s.groups : null;
@@ -98,13 +99,11 @@
       const keys = tabs.map((t) => t.key);
       return { id: g.id, tabs: pinnedFirst(tabs), active: keys.includes(g.active) ? g.active : keys[0] ?? null,
         preview: keys.includes(g.preview) ? g.preview : null, mru: (Array.isArray(g.mru) ? g.mru : []).filter((k) => keys.includes(k)) };
-    });
+    }).filter((g) => g.tabs.length);
     if (!groups.length) groups = [{ id: 'g1', tabs: [], active: null, preview: null, mru: [] }];
-    if (!seen.has('chat')) groups[0] = { ...groups[0], tabs: [CHAT, ...groups[0].tabs], active: groups[0].active ?? 'chat' };
-    groups = groups.filter((g, i) => g.tabs.length || i === 0);
     const groupIds = groups.map((g) => g.id);
     return {
-      activity: ACTIVITIES.includes(s.activity) ? s.activity : 'steps',  // an old saved 'work' (Steps and Team in one part) opens Steps
+      activity: ACTIVITIES.includes(s.activity) ? s.activity : 'chat',  // an old saved 'steps' or 'work' opens Chat, which has the steps now
       sideOpen: s.sideOpen === true,
       sideWidth: sideWidth(s.sideWidth),
       panelOpen: s.panelOpen === true,
@@ -166,8 +165,7 @@
     const left = order(l).filter((x) => x !== id), was = order(l).indexOf(id);
     return { ...l, groups: l.groups.filter((x) => x.id !== id), grid: dropFromGrid(l.grid, id), focus: l.focus === id ? left[Math.max(0, was - 1)] : l.focus };
   }
-  // Closed by the user: the chat never is.
-  const close = (l, id, key) => take(l, id, [key].filter((k) => k !== 'chat'));
+  const close = (l, id, key) => take(l, id, [key]);
   // Close Others, Close to the Right, Close Saved, Close All: pinned tabs stay, as VS Code's excludeSticky.
   // isDirty(key): a tab with edits not saved; Close Saved keeps those.
   function closeMany(l, id, which, key, isDirty = () => false) {
@@ -178,7 +176,7 @@
     return take(l, id, g.tabs.filter((t, i) => !t.pinned && !keep(t, i)).map((t) => t.key));
   }
 
-  // Pin or unpin: pinned tabs sit at the strip's left in the order they were pinned. The chat stays pinned.
+  // Pin or unpin: pinned tabs sit at the strip's left in the order they were pinned. The chat is never pinned.
   function pin(l, id, key, on) {
     const g = group(l, id), t = g?.tabs.find((x) => x.key === key);
     if (!t || key === 'chat') return l;

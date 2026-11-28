@@ -1,6 +1,6 @@
 'use strict';
-// The editor groups, as in VS Code: everything read or edited is a tab in a group, the chat too (pinned, first, never
-// closed). Each group is a card with its tab strip, its title actions at the strip's right, the breadcrumbs of the
+// The editor groups, as in VS Code: everything read or edited is a tab in a group, the chat too.
+// Each group is a card with its tab strip, its title actions at the strip's right, the breadcrumbs of the
 // file or change shown, and the page of the tab shown. The groups and their tabs are the task's layout (layout.js,
 // app.js setLayout); what a tab holds while open (its text, its model, its change) lives here, in D.open, by the tab's
 // key, shared by every group that shows it. A file opens in VS Code's editor (Monaco, editor.js), one editor per
@@ -30,7 +30,7 @@ const crumbsOf = (rel) => rel.split('/').map((text, i, all) => ({ text, reveal: 
 // rel: what Copy Path and Copy Relative Path copy. crumbs: its breadcrumbs, [{ text, reveal (a path in Files) }].
 // reveal(tab): Reveal in Side Bar. dirty(tab): edits not saved, for a kind that is not a Monaco model (settings).
 const TABS = {
-  chat: { view: 'chat', page: '#page-chat', name: () => 'Chat', title: () => 'The chat with the coordinator (ctrl+1 when it is the first group)', icon: () => shellIcon('chat'), paint: () => {} },
+  chat: { view: 'chat', page: '#page-chat', glyph: 'forum', name: () => 'Chat', title: () => 'The chat with the coordinator (ctrl+alt+i)', icon: () => shellIcon('chat'), paint: () => {} },
   settings: { view: 'settings', page: '#view-settings', glyph: 'settings', name: () => 'Settings', title: () => 'Settings (ctrl+,)', icon: () => shellIcon('settings'), paint: () => paintSettingsTab(), dirty: () => Settings.dirty() },
   file: { view: 'file', name: (t) => (t.path ? base(t.path) : 'New file'), title: (t) => t.path || 'New file', icon: (t) => Files.iconFor(t.path ? base(t.path) : 'new.txt'), paint: (t, at) => paintFileTab(t, at),
     path: (t) => t.path && `${S.st?.cwd || ''}/${t.path}`, rel: (t) => t.path, crumbs: (t) => (t.path ? crumbsOf(t.path) : null), reveal: (t) => t.path && revealInFiles(t.path) },
@@ -47,7 +47,7 @@ const TABS = {
 const NO_KIND = { view: 'none', name: (t) => t.kind[0].toUpperCase() + t.kind.slice(1), title: (t) => t.kind, icon: () => Files.icon('list'),
   paint: (t, { host }) => host.replaceChildren(h('div', { class: 'empty', text: 'Nothing to show here yet.' })) };
 const tabKind = (tab) => TABS[tab.kind] || NO_KIND;
-const viewOf = (tab) => tabKind(tab).view;
+const viewOf = (tab) => (tab ? tabKind(tab).view : 'none');  // no tab: every tab of the window is closed
 const activeTab = (gid = S.layout.focus) => { const g = Layout.group(S.layout, gid); return g?.tabs.find((t) => t.key === g.active) || null; };
 const isDirty = (key) => {
   const tab = S.layout && Layout.groupOf(S.layout, key)?.tabs.find((t) => t.key === key);
@@ -82,7 +82,6 @@ function openTab(tab, opts = {}) {
   return null;
 }
 function showTab(key, gid = S.layout.focus) {
-  if (key === 'chat') return go('chat');  // the chat's tab is the way back from a session's page too
   if (key === 'settings') S.sideSettings = true;
   return setLayout(Layout.activate(S.layout, gid, key));
 }
@@ -103,7 +102,7 @@ function drop(key) {
 const closedTabs = [];  // ctrl+shift+t opens the last one again
 function closeTab(key, gid = S.layout.focus) {
   const tab = Layout.group(S.layout, gid)?.tabs.find((t) => t.key === key);
-  if (!tab || tab.kind === 'chat') return;
+  if (!tab) return;
   const next = Layout.close(S.layout, gid, key);
   if (isDirty(key) && !Layout.groupOf(next, key) && !confirm(`Close ${tabKind(tab).name(tab)} without saving your edits?`)) return;
   setLayout(next);
@@ -131,7 +130,7 @@ function tabMenu(gid, key, e) {
   const path = T.path?.(t), stuck = l.groups.length >= Layout.MAX_GROUPS || (lg.tabs.length === 1 && Layout.SINGLE.has(t.kind));
   const copy = (text) => { api.copy(text); status('✓ Copied.', 'ok'); };
   Menu.open([
-    { id: 'close', label: 'Close', key: 'Ctrl+W', disabled: chat, run: () => closeTab(key, gid) },
+    { id: 'close', label: 'Close', key: 'Ctrl+W', run: () => closeTab(key, gid) },
     { id: 'close-others', label: 'Close Others', run: () => closeMany(gid, 'others', key) },
     { id: 'close-right', label: 'Close to the Right', run: () => closeMany(gid, 'right', key) },
     { id: 'close-saved', label: 'Close Saved', run: () => closeMany(gid, 'saved', key) },
@@ -170,7 +169,7 @@ function groupOnPage(id) {
 }
 // A group that left the layout: the window's own pages it held wait in #pages again, and its editor goes.
 function dropGroup(g) {
-  const own = new Set([g.busy, g.overlay, ...Object.values(g.views)]);
+  const own = new Set([g.busy, g.none, g.overlay, ...Object.values(g.views)]);
   for (const el of [...g.body.children]) if (!own.has(el)) { el.hidden = true; el._tab = null; $('#pages').append(el); }
   g.code?.dispose();
   g.el.remove();
@@ -231,6 +230,7 @@ function paintGroups() {
   for (const id of Layout.order(l)) {
     const g = G.get(id), tab = activeTab(id);
     g.el.classList.toggle('focus', id === l.focus);
+    g.el.classList.toggle('no-tabs', !tab);
     paintCrumbs(g, tab);
     showPage(g, tab, owner);
   }
@@ -238,6 +238,11 @@ function paintGroups() {
   paintTabs();
   theFilePage();
 }
+// Every tab closed: the empty editor area, as VS Code's, saying what opens something again.
+const NO_TABS_KEYS = ['chat', 'commands', 'quickOpen', 'search', 'terminal'];
+const noTabs = () => h('section', { class: 'view view-none items-center justify-center gap-2 font-sans text-body-medium text-on-surface-variant', 'aria-label': 'No tab is open' },
+  NO_TABS_KEYS.map((id) => KEYS.find((k) => k[2] === id)).map(([key, words]) => h('div', { class: 'flex w-72 items-center justify-between gap-4' }, words,
+    h('span', { class: 'rounded-small bg-surface-container-highest px-2 text-label-medium', text: key }))));
 function showPage(g, tab, owner) {
   const T = tab && tabKind(tab), page = T?.page && $(T.page);
   let host = null;
@@ -248,8 +253,9 @@ function showPage(g, tab, owner) {
     if (page.parentElement !== g.body) g.body.append(page);
     host = page;
   } else if (T) host = g.views[T.view] || (g.views[T.view] = g.body.appendChild(h('section', { class: `view view-${T.view}` })));
+  else host = g.none || (g.none = g.body.appendChild(noTabs()));
   for (const el of g.body.children) if (el !== g.overlay) el.hidden = el !== host;
-  if (!host || host === g.busy || (host._tab === tab.key && host._group === g.id)) return;
+  if (host === g.none || host === g.busy || (host._tab === tab.key && host._group === g.id)) return;
   host._tab = tab.key;
   host._group = g.id;
   T.paint(tab, { group: g.id, host });
@@ -276,16 +282,9 @@ function paintTabs() {
   withId(M3.iconButton({ icon: dirty ? 'circle' : 'close', label: dirty ? `Close ${name}: not saved, asks first` : `Close ${name} (ctrl+w)` }), null, { 'data-close': t.key, class: dirty ? null : 'invisible group-hover/ed:visible group-focus-within/ed:visible' })))
     : h('div', { class: 'px-5 py-1 text-body-small text-on-surface-variant', text: 'No open editors' })));
 }
-function chatHead(gid, on) {
-  const lg = Layout.group(S.layout, gid), next = lg.mru.find((k) => k !== 'chat') || lg.tabs.find((t) => t.key !== 'chat')?.key;
-  const other = Layout.order(S.layout).find((id) => id !== gid);
-  const close = () => (next ? showTab(next, gid) : setLayout(Layout.activate(Layout.move(S.layout, 'chat', gid, other, 0), other, Layout.group(S.layout, other).active)));
-  return withId(M3.chatChip({ open: on, closable: !!(next || other), tip: TABS.chat.title(), onToggle: (open) => (open ? go('chat') : close()) }), null, pillAttrs({ key: 'chat', kind: 'chat' }, on));
-}
 const pillAttrs = (t, on) => ({ 'data-key': t.key, 'data-tab-kind': t.kind, draggable: 'true', class: `mx-1 self-center${on ? ' on' : ''}` });
 function tabOnStrip({ t, gid, T, name, note, cls, on, dirty, preview }) {
   if (T.hides) return withId(M3.editorTab({ label: name, icon: T.glyph, active: on, onHide: () => closeTab(t.key, gid) }), null, pillAttrs(t, on));
-  if (t.kind === 'chat') return chatHead(gid, on);
   const tab = M3.editorTab({ label: name, ...(T.glyph ? { icon: T.glyph } : { picture: Files.picture(name) }), note, tip: T.title(t), active: on,
     closeLabel: t.pinned ? `Pinned. Unpin ${name}` : dirty ? `Close ${name}: not saved, asks first` : `Close ${name} (ctrl+w)`,
     closeIcon: t.pinned ? 'keep' : dirty ? 'circle' : 'close', closeShows: t.pinned || dirty ? 'always' : 'hover',

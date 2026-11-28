@@ -88,7 +88,7 @@
     const bar = document.querySelector('#statusbar'), key = JSON.stringify(items);
     if (bar.dataset.key === key) return;
     bar.dataset.key = key;
-    const actions = { mode: () => toggleMode(true), step: () => showSideTab('steps'), branch: () => showSideTab('scm'), folder: () => showSideTab('code'),
+    const actions = { mode: () => toggleMode(true), step: () => showSideTab('chat'), branch: () => showSideTab('scm'), folder: () => showSideTab('code'),
       linear: () => openLink(linear[1]), board: () => openLink(board[1]), errors: () => Panel.show('problems') };
     const made = M3.statusBar({ ...items, onClick: (name) => actions[name]?.() });
     for (const el of made.querySelectorAll('[data-item]')) el.id = IDS[el.dataset.item] || `sb-${el.dataset.item}`;
