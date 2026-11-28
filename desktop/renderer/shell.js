@@ -269,7 +269,7 @@ const Board = (() => {
     const stageOf = (t) => (stages.includes(t.stage) ? t.stage : stages[0]);
     const open = (t) => (t.current ? toggle(false) : Docs.leaveOk() && api.tasks.switch(t.issue));
     $('#board-columns').replaceChildren(...stages.map((name) => M3.boardColumn({ title: name,
-      cards: tasks.filter((t) => stageOf(t) === name).map((t) => withId(M3.taskCard({ id: t.id, title: t.title || t.cwd || '', agents: t.agents || [], status: TASK_STATUS[t.state] || TASK_STATUS.idle,
+      cards: tasks.filter((t) => stageOf(t) === name).map((t) => withId(M3.taskCard({ id: t.id, title: t.title, path: t.cwd, agents: t.agents || [], status: TASK_STATUS[t.state] || TASK_STATUS.idle,
         current: t.current, onClick: () => open(t) }), `board-${t.issue}`)) })));
   }
   function toggle(show = !isOpen()) {

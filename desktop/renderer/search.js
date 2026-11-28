@@ -21,8 +21,12 @@ function searchPanel() {
   const all = withId(M3.iconButton({ icon: 'done_all', label: 'Replace All', disabled: true }), null, { class: 'sr-all' });
   const replaceRow = withId(box('Replace', input('sr-rep', 'Replace'), all), null, { class: 'sr-rep-row pr-1', hidden: '' });
   const open = withId(M3.button({ label: 'Open in editor', variant: 'text', size: 28 }), null, { class: 'sr-open' });
+  // as VS Code's "…": the include and exclude boxes stay folded until asked for, and stay as the user left them
+  const details = h('div', { class: 'sr-details flex flex-col gap-2', hidden: !prefs.searchDetails }, box('Include', input('sr-inc', 'Files to include')), box('Exclude', input('sr-exc', 'Files to exclude')));
+  const more = withId(M3.iconButton({ icon: 'more_horiz', label: 'Toggle Search Details', variant: 'quiet', toggle: true, selected: !!prefs.searchDetails,
+    onClick: () => { prefs.searchDetails = !prefs.searchDetails; savePrefs(); details.hidden = !prefs.searchDetails; more.setAttribute('aria-expanded', String(!!prefs.searchDetails)); } }), null, { class: 'sr-more', 'aria-expanded': String(!!prefs.searchDetails) });
   const head = h('div', { class: 'sr-head sticky top-0 z-4 flex flex-col gap-2 bg-side px-2 pt-1 pb-2' }, field, replaceRow,
-    box('Include', input('sr-inc', 'Files to include')), box('Exclude', input('sr-exc', 'Files to exclude')),
+    h('div', { class: 'flex justify-end' }, more), details,
     h('div', { class: 'sr-message flex h-7 min-w-0 items-center gap-2 whitespace-nowrap text-label-medium text-on-surface-variant', hidden: true },
       h('span', { class: 'sr-said min-w-0 truncate', role: 'status' }), h('span', { class: 'flex-1' }), open));
   const results = h('div', { class: 'sr-results m-0' });
