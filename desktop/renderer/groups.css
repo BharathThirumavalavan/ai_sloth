@@ -24,7 +24,6 @@
 .doc-tabs { flex: 1; min-width: 0; display: flex; overflow-x: auto; }
 .doc-tab { position: relative; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 var(--tab-px); max-width: 280px; flex-shrink: 0; font-size: var(--fs); color: var(--dim);
   border-right: 1px solid var(--line); cursor: pointer; white-space: nowrap; }
-.doc-tab.no-x { padding-right: var(--tab-px); }
 .doc-tab:hover { color: var(--body); }
 .doc-tab.on { background: var(--bg); color: var(--body); box-shadow: inset 0 1px 0 var(--btn-line); margin-bottom: -1px; }
 .egroup.focus .doc-tab.on { color: var(--text); box-shadow: inset 0 1px 0 var(--accent); }

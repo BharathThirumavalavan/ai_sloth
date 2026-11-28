@@ -109,14 +109,14 @@ async function headerControls(head, sels) {
   return c;
 }
 // The one way back to anything is its tab: the page itself (its header) has no back button and nothing at its right
-// end closes it, the window has no "Back to chat", and the chat's tab is in a strip, pinned, without a ×.
+// end closes it, the window has no "Back to chat", and the chat's chip heads a strip.
 async function noBackButton(page) {
-  const got = await js(`const p = document.querySelector(${JSON.stringify(page)}), chat = document.querySelector('.doc-tab[data-key="chat"]');
+  const got = await js(`const p = document.querySelector(${JSON.stringify(page)}), chat = document.querySelector('.egroup [data-key="chat"]');
     return [!!p && p.getClientRects().length > 0, !p?.querySelector('.back, [aria-label="Back to the chat"], [data-page="back"], .head-tools [aria-label="Close"]'), document.querySelector('#back-chat'),
-      chat?.querySelector('.doc-name').textContent, chat?.querySelector('.doc-x'), !!chat && chat.getClientRects().length > 0]`);
-  assert.deepEqual(got, [true, true, null, 'Chat', null, true], `${page}: no back in the page, no "Back to chat"; the Chat tab is the way back`);
+      chat?.querySelector('.doc-name').textContent, !!chat && chat.getClientRects().length > 0]`);
+  assert.deepEqual(got, [true, true, null, 'Chat', true], `${page}: no back in the page, no "Back to chat"; the Chat chip is the way back`);
 }
-const CHAT_TAB = '.doc-tab[data-key="chat"]';  // a click on it shows the chat
+const CHAT_TAB = '.egroup [data-key="chat"]';  // a click on the chat's chip shows the chat
 // A session's page is its editor tab beside the chat: hidden, the chat is all there is again, with its own message box.
 const PANEL_SHUT = `document.querySelector('#panel').hidden && document.querySelector('#view-chat').getClientRects().length > 0 && !document.querySelector('#composer').hidden && !document.querySelector('.egroup [data-key^="session:"], .egroup [data-key^="smith:"]')`;
 const SESSION_X = '.egroup [data-key^="session:"][aria-selected="true"] button, .egroup [data-key^="smith:"][aria-selected="true"] button';  // the shown session tab's ×: it hides the tab
@@ -503,7 +503,7 @@ step('the side bar: steps, Source Control\'s changes as a tree with their status
 });
 
 step('a changed file opens its diff, side by side by default or one column; a click on a step goes back to the chat', async () => {
-  assert.deepEqual(await js(`return [...document.querySelectorAll('.doc-tab')].map((t) => [t.textContent, t.classList.contains('on')])`), [['Chat', true]], 'the chat is the first tab, alone at first');
+  assert.deepEqual(await js(`return [...document.querySelectorAll('.egroup [role=tab]')].map((t) => [t.querySelector('.doc-name').textContent, t.classList.contains('on'), t.querySelector('button').hidden])`), [['Chat', true, true]], 'the chat\'s chip heads the strip, alone at first: no × with nothing else to show');
   const [bellOnChat] = await boxes(['#bell']);
   await js(`[...document.querySelectorAll('#grp-changes .scm-file')].find((f) => f.dataset.path === 'app/reminders.js').click()`);
   // VS Code's diff editor, side by side at first: 3 lines added and 2 taken out, in its own two editors
@@ -1812,7 +1812,7 @@ step('files open as tabs in VS Code\'s editor: a .js and a .yaml file are two ta
   await click(ACT('md-preview'));
   await until('the preview again', `!!document.querySelector('#file-body .fv-md pre.coloured')`);
   await closeAllTabs();
-  await until('no tab but the chat\'s, the chat on screen', `document.querySelector('#view-chat').getClientRects().length > 0 && document.querySelectorAll('.doc-tab').length === 1`);
+  await until('no tab but the chat\'s, the chat on screen', `document.querySelector('#view-chat').getClientRects().length > 0 && document.querySelectorAll('.egroup [role=tab]').length === 1`);
   for (const f of [jsFile, yaml, md]) fs.rmSync(f);
 });
 
