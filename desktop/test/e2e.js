@@ -1862,6 +1862,13 @@ step('Search: a word found in the task\'s files, by file; Match Case, Whole Word
   const results = () => js(`return [...document.querySelectorAll('#search-panel .sr-group')].map((g) => [g.querySelector('.sr-name').textContent, g.querySelector('.sr-dir').textContent, g.querySelector('.sr-count').textContent, [...g.querySelectorAll('.sr-hit')].map((x) => x.dataset.line + ':' + x.querySelector('.sr-text').textContent)])`);
   const search = (q) => js(`const i = document.querySelector('#search-panel .sr-q'); i.value = ${JSON.stringify(q)}; i.dispatchEvent(new Event('input', { bubbles: true }))`);
   const toggle = (opt) => click(`#search-panel [data-opt="${opt}"]`);
+  const details = `[document.querySelector('#search-panel .sr-inc').getClientRects().length > 0, document.querySelector('#search-panel .sr-exc').getClientRects().length > 0, document.querySelector('#search-panel .sr-more').getAttribute('aria-expanded'), JSON.parse(localStorage.getItem('sloth-prefs')).searchDetails ?? null]`;
+  assert.deepEqual(await js(`return ${details}`), [false, false, 'false', null], 'the include and exclude boxes folded behind "…" at first');
+  assert.equal(await js(`return document.querySelector('#search-panel .sr-more').dataset.tip`), 'Toggle Search Details');
+  await click('#search-panel .sr-more');
+  assert.deepEqual(await js(`return ${details}`), [true, true, 'true', true], '"…" shows them, and the window remembers');
+  await click('#search-panel .sr-more');
+  assert.deepEqual(await js(`return ${details}`), [false, false, 'false', false], 'and folds them again');
   await search('quokka');
   await until('found in two files', `${said} === '4 results in 2 files'`);
   assert.deepEqual(await results(), [['animals.txt', 'zoo', '3', ['1:a quokka here', '2:Quokka there', '3:quokkas everywhere']], ['more.txt', 'zoo', '1', ['1:one QUOKKA']]], 'each file once, its matching lines under it');
