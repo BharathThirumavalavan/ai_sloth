@@ -1,9 +1,9 @@
 'use strict';
 // The side bar's sections as VS Code's pane view (base/browser/ui/splitview/paneview.ts, splitview.ts): every section is
 // a pane, its 22px header on top and its rows scrolling in their own box under it, so a header never scrolls away.
-// Open panes share the side bar's height, none taller than its rows (VS Code's maximumBodySize) nor shorter than 120px
-// of them (minimumBodySize); the line between two open panes drags to resize both, the sizes kept for each part of the
-// side bar (prefs.paneSizes). A folded section docks at the bottom as its one-line header.
+// The sections stack from the top in their order; a folded one is its one-line header there, and the open panes share
+// the rest of the height, none shorter than 120px of rows (VS Code's minimumBodySize); the line between two open panes
+// drags to resize both, the sizes kept for each part of the side bar (prefs.paneSizes).
 const Panes = (() => {
   const MIN_BODY = 120;
   let part = null, open = [], frame = 0;
@@ -11,15 +11,13 @@ const Panes = (() => {
   const isOpen = (g) => !g.classList.contains('is-folded');
   const sizes = () => { prefs.paneSizes ||= {}; return (prefs.paneSizes[part] ||= {}); };
 
-  // An open pane is never taller than its rows and never shorter than 120px of them; one with no rows of its own
-  // (Search) takes what is left.
+  // An open pane is never shorter than 120px of its rows (fewer rows: all of them).
   function fit() {
     frame = 0;
     for (const g of open) {
       const inner = g.querySelector('.fold-inner'), b = body(g);
       if (!inner || !b) continue;
       const fixed = g.offsetHeight - b.offsetHeight, rows = inner.offsetHeight;
-      g.style.maxHeight = `${fixed + rows}px`;
       g.style.minHeight = `${fixed + Math.min(MIN_BODY, rows)}px`;
     }
     // more rows below a pane's edge: its last rows fade out, none at the end
@@ -27,8 +25,7 @@ const Panes = (() => {
   }
   const later = () => { if (!frame) frame = requestAnimationFrame(fit); };
 
-  // groups: the sections the part shows, in the settings' order. Returns them in the order they are drawn: the open
-  // ones, then the folded ones docked at the bottom.
+  // groups: the sections the part shows, in the settings' order, which is the order they are drawn in.
   function paint(groups, tab) {
     part = tab;
     const opened = groups.filter(isOpen), folded = groups.filter((g) => !isOpen(g)), own = sizes();
@@ -36,19 +33,17 @@ const Panes = (() => {
     const usual = known.length ? known.reduce((a, b) => a + b) / known.length : 1;  // a pane not sized yet: as big as the others
     opened.forEach((g, i) => {
       g.style.flexGrow = String(own[g.dataset.group] > 0 ? own[g.dataset.group] : usual);
-      g.classList.remove('docked', 'dock-first');
+      g.classList.remove('docked');
       g.classList.toggle('sash-above', i > 0);
     });
-    folded.forEach((g, i) => {
-      g.style.order = String(1000 + Number(g.style.order || 0));
-      g.style.flexGrow = g.style.minHeight = g.style.maxHeight = '';
+    for (const g of folded) {
+      g.style.flexGrow = g.style.minHeight = '';
       g.classList.add('docked');
-      g.classList.toggle('dock-first', i === 0 && opened.length > 0);
       g.classList.remove('sash-above');
-    });
+    }
     open = opened;
     fit();  // now, not on the next frame: a part is never drawn with its panes at the wrong heights, even once
-    return [...opened, ...folded];
+    return groups;
   }
 
   // The line above an open pane: dragged, it and the open pane above it change height, each within its limits;
@@ -57,10 +52,10 @@ const Panes = (() => {
     const list = open.slice(), i = list.indexOf(g);
     if (i < 1) return;
     const h = list.map((x) => x.getBoundingClientRect().height), y0 = e.clientY, total = h[i - 1] + h[i];
-    const lim = (x) => [parseFloat(x.style.minHeight) || x.firstElementChild.offsetHeight, parseFloat(x.style.maxHeight) || Infinity];
-    const [minA, maxA] = lim(list[i - 1]), [minB, maxB] = lim(g);
+    const min = (x) => parseFloat(x.style.minHeight) || x.firstElementChild.offsetHeight;
+    const [minA, minB] = [min(list[i - 1]), min(g)];
     drag(e, (x, y) => {
-      const a = Math.min(Math.max(h[i - 1] + y - y0, minA, total - maxB), maxA, total - minB), own = sizes();
+      const a = Math.min(Math.max(h[i - 1] + y - y0, minA), total - minB), own = sizes();
       list.forEach((p, k) => { own[p.dataset.group] = Math.round(k === i - 1 ? a : k === i ? total - a : h[k]); p.style.flexGrow = String(own[p.dataset.group]); });
     }, true);
   }
