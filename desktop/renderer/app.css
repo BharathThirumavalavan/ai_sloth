@@ -181,8 +181,6 @@ button.row:hover { background: var(--ask); }
 .member-kids .card.smith { padding-left: 26px; }
 .member-line .twist.none { visibility: hidden; }
 .member .card .tree { color: var(--faint); width: 10px; flex-shrink: 0; }
-/* with the terminal on, the page is the terminal: only the session line (its id, restart) stays above it */
-.term-live #peek-info > * { display: none; }
 .member.state-stopped .card > .who { color: var(--dim); }
 .member.state-stopped .member-kids { opacity: .55; }
 .member.state-working .card > .who { color: #fff; }
@@ -230,9 +228,6 @@ section.group[data-group="team"] .side-title { position: relative; }
 #working .dots i:nth-child(2) { animation-delay: .15s; }
 #working .dots i:nth-child(3) { animation-delay: .3s; }
 @keyframes dot { 0%, 60%, 100% { opacity: .25; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
-/* a team member's page: its own terminal takes the place of the read screen, the question card and the message box */
-#peek-term { flex: 1; min-height: 0; width: 100%; border: 0; border-top: 1px solid var(--line); background: var(--bg); }
-.term-live #peek-screen, .term-live #prompt-card, .term-live #peek-label { display: none; }
 .plan-now { margin-left: auto; color: var(--dim2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 32%; text-align: right; }  /* its own share, whatever its text: the rest never jumps */
 #chat .plan-now { display: none; }  /* only the pinned bar says who works (app.js paintNow): in the chat it would only take room */
 .plan-now:empty { visibility: hidden; }  /* nobody at work: its share stays, so the rest does not jump when one starts */ .plan-now .dot { display: inline-block; margin-right: 8px; animation: blink 1.4s ease-in-out infinite; }
@@ -382,19 +377,8 @@ section.group[data-group="team"] .side-title { position: relative; }
 .empty { padding: 8px 24px; color: var(--dim); }
 
 /* ---- a team member's view ---- */
-#peek-name { font-weight: 600; }
-#peek-mode { color: var(--dim); font-size: 12px; }
-#peek-state { min-width: 10ch; white-space: nowrap; }  /* "▲ asks you" and "○ idle" take one width */
-#peek-info { position: relative; padding: 12px 24px 0; display: flex; flex-direction: column; gap: 10px; }
-.info-block { display: flex; flex-direction: column; gap: 2px; }
 .label { color: var(--dim); font-size: 12px; }
-.info-line { display: flex; gap: 10px; align-items: baseline; color: var(--body); }
-.info-line .right { margin-left: auto; color: var(--faint); font-size: 12px; }
-#peek-label { display: flex; color: var(--dim); font-size: 12px; padding: 12px 24px 4px; }
-#peek-label-right { margin-left: auto; }
-#peek-screen { flex: 1; min-height: 0; margin: 12px 24px 10px; background: var(--screen); border: 1px solid var(--line); border-radius: 8px;
-  padding: 12px 16px; font-size: 13px; line-height: 1.45; color: var(--body); overflow: auto; white-space: pre; }
-#prompt-card { margin: 0 24px 10px; background: var(--amber-bg); border-radius: 8px; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px;
+#prompt-card { background: var(--amber-bg); border-radius: 8px; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px;
   animation: item-in .2s var(--ease); }
 .card-head { display: flex; gap: 10px; align-items: baseline; }
 .card-head .dot { color: var(--amber); } .card-head .title { font-weight: 600; }
@@ -592,14 +576,9 @@ section.group[data-group="team"] .side-title { position: relative; }
 #tasks-pages { margin-right: auto; display: flex; gap: 8px; align-items: center; color: var(--dim); font-size: 12px; }
 #tasks-pages:empty, #tasks-box .buttons:has(> #tasks-pages:empty) { display: none; }  /* no pages: no empty row at the foot */
 #tasks-box button:disabled { opacity: .35; cursor: default; }
-#peek-session { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; font-size: 12px; }
 #peek-session:empty { display: none; }
-#peek-session .sid { color: var(--body); font-size: 12px; border-radius: 5px; padding: 0 4px; }
-#peek-session .sid + .icon-btn { margin-left: -4px; }  /* the id's own copy button sits right against it */
 .tiny { font-size: 12px; color: var(--body); }
 .tiny:hover { background: var(--band); color: var(--text); }
-#peek-session .ask { color: var(--amber); display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-#peek-session .label { color: var(--dim); }
 .note-picture { max-width: 760px; cursor: zoom-in; border-radius: 8px; }
 #viewer-box:empty { display: none; }
 #viewer-box { width: min(92vw, 1500px); max-height: 92vh; overflow: auto; background: var(--bg); border-radius: 8px; padding: 16px 20px; box-shadow: 0 8px 40px #000c; }

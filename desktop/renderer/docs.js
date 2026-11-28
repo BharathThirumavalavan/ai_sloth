@@ -26,7 +26,7 @@ const crumbsOf = (rel) => rel.split('/').map((text, i, all) => ({ text, reveal: 
 // Each kind of tab. view: the name the window knows its page by (S.view). page: the one element of the window that
 // shows it, moved into the group whose tab is shown; without one the group makes a page of its own for the kind.
 // name, note (grey words after the name), cls (classes on its tab: a file with errors is red), title (its tooltip),
-// icon. paint(tab, { group, host }): draws it. path and
+// icon. hides: its tab is an M3 editor tab whose × only hides it, with glyph as its icon. paint(tab, { group, host }): draws it. path and
 // rel: what Copy Path and Copy Relative Path copy. crumbs: its breadcrumbs, [{ text, reveal (a path in Files) }].
 // reveal(tab): Reveal in Side Bar. dirty(tab): edits not saved, for a kind that is not a Monaco model (settings).
 const TABS = {
@@ -273,7 +273,8 @@ function paintTabs() {
     : h('div', { class: 'px-5 py-1 text-body-small text-on-surface-variant', text: 'No open editors' })));
 }
 const closeMark = (t, name, dirty) => h('button', { type: 'button', class: 'doc-x', 'data-close': t.key, 'aria-label': `Close ${name}`, title: dirty ? 'Not saved. Close (asks first)' : 'Close (ctrl+w)' }, Files.icon('close'));
-function tabOnStrip({ t, T, name, note, cls, on, dirty, preview }) {
+function tabOnStrip({ t, gid, T, name, note, cls, on, dirty, preview }) {
+  if (T.hides) return withId(M3.editorTab({ label: name, icon: T.glyph, active: on, onHide: () => closeTab(t.key, gid) }), null, { 'data-key': t.key, 'data-tab-kind': t.kind, draggable: 'true', class: 'mx-1 self-center' });
   const chat = t.kind === 'chat';
   const mark = chat ? null : t.pinned ? h('button', { type: 'button', class: 'doc-x', 'data-unpin': t.key, 'aria-label': `Unpin ${name}`, title: 'Pinned. Click to unpin' }, Files.icon('pin')) : closeMark(t, name, dirty);
   return h('div', { class: ['doc-tab', cls, on && 'on', dirty && 'dirty', preview && 'preview', t.pinned && !chat && 'pinned', chat && 'no-x'].filter(Boolean).join(' '), role: 'tab', tabindex: 0, draggable: 'true',

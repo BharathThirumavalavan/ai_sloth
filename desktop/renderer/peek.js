@@ -1,105 +1,118 @@
 'use strict';
-// A team member's page in the panel: its session as a real terminal or as read text, its question card, its Agent Smith
-// chat. One panel tab per Team row (term:<role>) and per Agent Smith chat opened (smith:<role>); the tabs share the one
-// #view-peek, moved into the tab shown, and each terminal tab keeps its own terminal frame. Loaded after app.js and
-// shell.js, whose names it uses.
+// A team member's session is an editor tab (session:<role>, smith:<role> for its Agent Smith chat): its live
+// terminal, or until that shows its screen as read text, its question card and a box to message it. The tabs share
+// #page-session, each session with its own terminal frame there. The tab's × only hides it: the session keeps
+// running and its Team row opens it again. A plain terminal is a panel tab (term:<name>) holding its terminal alone.
+// Each session or terminal shown has a terminal of its own (S.terms). Loaded after docs.js and shell.js.
 
-const peekSession = document.getElementById('peek-session');  // the Restart bar: it lives in the panel's toolbar, out of the page
-
-// ---- the panel's tabs: one per session and plain terminal, named by role ------------------------------------------
-const peekId = (role, smith = false) => `${smith ? 'smith' : 'term'}:${role}`;
-// The page the open panel shows: { role, smith }, or null (the panel shut, or on a tab that is no session's)
-function peekShown() {
-  const m = /^(term|smith):(.+)$/.exec(Panel.shown() || '');
-  return m && { role: m[2], smith: m[1] === 'smith' };
+const peekSession = document.getElementById('peek-session');  // a stopped session's Restart bar, over its page
+const roleName = (role) => role.charAt(0).toUpperCase() + role.slice(1);
+const sessionTab = (role, smith = false) => ({ kind: smith ? 'smith' : 'session', key: `${smith ? 'smith' : 'session'}:${role}`, role });
+const isSessionTab = (t) => t?.kind === 'session' || t?.kind === 'smith';
+for (const [kind, smith] of [['session', false], ['smith', true]]) {
+  Tabs.register(kind, { view: 'peek', page: '#page-session', hides: true, glyph: smith ? 'smart_toy' : 'terminal', paint: () => {},
+    name: (t) => (smith ? 'Agent Smith' : roleName(t.role)), title: (t) => (smith ? `Agent Smith, asked by the ${t.role}` : `The ${t.role}'s Claude Code session`),
+    icon: () => M3.icon(smith ? 'smart_toy' : 'terminal', { size: 16 }) });
 }
+
+// The session the editor area shows: { role, smith }, or null. The page sits in the group whose tab shows it.
+function peekShown() {
+  const page = $('#page-session'), g = !page.hidden && [...G.values()].find((x) => x.body === page.parentElement), t = g && activeTab(g.id);
+  return isSessionTab(t) ? { role: t.role, smith: t.kind === 'smith' } : null;
+}
+const shellShown = () => /^term:(.+)$/.exec(Panel.shown() || '')?.[1] ?? null;
 const teamNames = () => [...Object.keys(S.team?.team || {}), ...(S.team?.terminals || []).map((t) => t.name)];
 
-function peekTab(role, smith = false) {
-  const id = peekId(role, smith), at = teamNames().indexOf(role);
-  if (Panel.has(id)) return id;
-  Panel.register({
-    id, title: smith ? 'agent-smith' : role, order: 10 + (at < 0 ? 40 : at) + (smith ? 0.5 : 0),
-    mount: (el) => {
-      if (smith) return;  // the chat is read text only
-      if (!shellOf(role)) el.append(h('div', { class: 'progress-line', 'data-role': role, 'aria-hidden': 'true' }, h('div', { class: 'progress-bit' })));
-      el.append(h('iframe', { title: `The ${role}'s own terminal`, hidden: true }));
-    },
-    toolbar: (el) => el.append(peekSession),
-    shown: (el) => {
-      // the page goes before this tab's terminal; the terminal shown is the one called #peek-term
-      document.getElementById('peek-term')?.removeAttribute('id');
-      const frame = el.querySelector('iframe');
-      if (frame) { frame.id = 'peek-term'; frame.before($('#view-peek')); } else el.append($('#view-peek'));
-    },
-  });
+// A session opens as its tab beside the chat, or where it is open already; a plain terminal opens as its panel tab.
+function openSession(role, smith = false) {
+  if (!smith && shellOf(role)) return Panel.show(shellPanelTab(role));
+  const tab = sessionTab(role, smith), g = Layout.groupOf(S.layout, tab.key);
+  return g ? setLayout(Layout.activate(S.layout, g.id, tab.key)) : openBeside(tab);
+}
+function hideSession(role, smith = false) {
+  const key = sessionTab(role, smith).key, g = Layout.groupOf(S.layout, key);
+  if (g) closeTab(key, g.id);
+}
+
+function shellPanelTab(name) {
+  const id = `term:${name}`;
+  if (!Panel.has(id)) {
+    Panel.register({ id, title: name, icon: 'terminal', order: 20 + Math.max(0, teamNames().indexOf(name)),
+      mount: (el) => { el.append(h('div', { class: 'p-4 font-sans text-body-medium text-on-surface-variant', 'data-shell-note': name }), termFrame(name)); paintShells(); } });
+  }
   return id;
 }
+const termFrame = (name) => h('iframe', { title: `The ${name}'s own terminal`, 'data-term': name, class: 'min-h-0 w-full flex-1 border-0 bg-surface-container-lowest', hidden: true });
 
-// The tabs follow the Team: a new member or terminal gets one, one that left loses it. Called on each team read.
+// On each team read: a panel tab per plain terminal, and the tabs of what left the team closed.
 function syncPeekTabs() {
-  const names = teamNames();
-  let changed = false;
-  for (const role of names) if (!Panel.has(peekId(role))) { peekTab(role); changed = true; }
-  for (const id of [...document.querySelectorAll('#panel-tabs [data-panel]')].map((b) => b.dataset.panel)) {
-    const m = /^(term|smith):(.+)$/.exec(id);
-    if (!m || names.includes(m[2])) continue;
-    $('#panel-body').append($('#view-peek'));  // its box goes: the page waits in the panel for the next tab
-    Panel.unregister(id);
-    changed = true;
+  const names = teamNames(), shells = (S.team?.terminals || []).map((t) => t.name);
+  for (const name of shells) shellPanelTab(name);
+  for (const id of [...document.querySelectorAll('#panel-tabs [data-panel^="term:"]')].map((b) => b.dataset.panel)) if (!shells.includes(id.slice(5))) Panel.unregister(id);
+  for (const g of S.layout?.groups || []) for (const t of g.tabs) if (isSessionTab(t) && !names.includes(t.role)) closeTab(t.key, g.id);
+  paintShells();
+  syncTerms();
+}
+function paintShells() {
+  for (const note of document.querySelectorAll('[data-shell-note]')) {
+    note.textContent = shellOf(note.dataset.shellNote)?.state === 'running' ? 'Opening the terminal…' : 'This terminal is closed. Click it under Team to open it again.';
   }
-  if (changed) applyLayout();  // a tab kept from before the window opened can show its session now
 }
 
-// ---- a team member's page as a real terminal: the session itself, typed into directly -------------------------
-// Until the terminal shows its first bytes (or when it cannot start, or ends) the page shows the session's screen
-// as read text, as before. One terminal runs at a time: the tab shown has it.
-function termLive(on) {
-  S.termLive = on;
-  const view = $('#view-peek'), frame = $('#peek-term');
-  view.classList.toggle('term-live', on);
-  view.hidden = on;
-  if (frame) frame.hidden = !on;
-  if (on) frame.contentWindow.termFocus();
+// ---- the terminals: one per session or plain terminal shown, typed into directly ----------------------------------
+// Until a terminal shows its first bytes (or when it cannot start, or ends) a session's page shows its screen as read
+// text. S.terms: name → { live }. A terminal hidden is detached; shown again, it attaches anew.
+const frameOf = (name) => document.querySelector(`iframe[data-term="${CSS.escape(name)}"]`);
+function syncTerms() {
+  if (!S.layout) return;
+  const session = watchingSession() && isSession(S.role) ? S.role : null, want = [session, shellShown()].filter(Boolean);
+  if (session && !frameOf(session)) $('#page-session').insertBefore(termFrame(session), sayBox);
+  for (const name of [...S.terms.keys()]) if (!want.includes(name)) { S.terms.delete(name); api.term.close(name); }
+  for (const name of want) if (!S.terms.has(name)) attachTerm(name);
+  paintTerms();
 }
 
-async function openTerm(role) {
-  const frame = $('#peek-term');
+async function attachTerm(name) {
+  const frame = frameOf(name), mine = { live: false };
   if (!frame) return;
+  S.terms.set(name, mine);
+  S.termFocus = name;
   if (!frame.getAttribute('src')) {
     frame.src = 'term.html';
     await new Promise((done) => frame.addEventListener('load', done, { once: true }));
   }
   const w = frame.contentWindow;
-  if (!w.termWrite || frame !== $('#peek-term') || S.role !== role || S.smith) return;
+  if (!w.termWrite || S.terms.get(name) !== mine) return;
   w.termReset();
-  w.onTermInput = (d) => api.term.input(d);
-  w.onTermSize = (cols, rows) => api.term.size(cols, rows);
+  w.onTermInput = (d) => api.term.input(name, d);
+  w.onTermSize = (cols, rows) => api.term.size(name, cols, rows);
   w.onTermLink = (uri) => { if (/^https?:\/\//i.test(uri)) api.open(uri); };
-  S.term = role;
-  await api.term.open(role, ...w.termSize());
+  await api.term.open(name, ...w.termSize());
 }
 
-function closeTerm() {
-  if (!S.term) return;
-  S.term = null;
-  api.term.close();
+function paintTerms() {
+  const live = (name) => !!S.terms.get(name)?.live, on = watchingSession() && live(S.role), view = $('#view-peek');
+  view.classList.toggle('term-live', on);
+  view.hidden = on;
+  for (const f of document.querySelectorAll('iframe[data-term]')) {
+    const session = !!f.closest('#page-session'), mine = !session || f.dataset.term === S.role;
+    f.hidden = !mine || !live(f.dataset.term);
+    if (session && mine) f.id = 'peek-term'; else f.removeAttribute('id');
+  }
+  for (const note of document.querySelectorAll('[data-shell-note]')) note.hidden = live(note.dataset.shellNote);
 }
 
-// Another tab of the panel, or none: the page is drawn for it and its terminal started. Called by applyLayout.
+// Another session shown, or none: its page is drawn. Called by applyLayout.
 function peekChanged() {
   S.peek = null;
   S.peekAsked++;
-  closeTerm();
   if (!S.role) return;
-  termLive(false);
   (S.smith ? paintSmith : paintPeek)();
-  if (!S.smith) openTerm(S.role);
-  if (S.smith || !shellOf(S.role)) $('#peek-say').focus();
+  if (S.smith || !S.terms.get(S.role)?.live) sayBox.input.focus();
 }
 
 function showPeek(role) {
-  go('peek', { role });
+  openSession(role);
   refreshPeek();
 }
 
@@ -124,16 +137,19 @@ function screenLines(lines) {
   });
 }
 
+const infoTitle = (text) => h('span', { class: 'text-label-medium text-on-surface-variant', text });
+const infoBlock = (...kids) => h('div', { class: 'info-block flex flex-col gap-1' }, ...kids);
 function infoBlocks(role) {
   const m = S.team?.team?.[role];
   const services = (S.team?.links || []).find(([n]) => n === 'SERVICES')?.[1].filter(([l]) => l.startsWith(`${role} `)) || [];
+  const line = (mark, markCls, text, right) => h('div', { class: 'flex items-baseline gap-3' }, h('span', { class: markCls, text: mark }), h('span', { text }),
+    right != null && h('span', { class: 'ml-auto text-label-small text-on-surface-variant', text: right }));
   return [
-    h('div', { class: 'info-block' }, h('span', { class: 'section-label', text: 'Last task given' }), h('span', { text: m ? (m.asked ? m.asked[1] : 'none yet') : '…' })),
-    h('div', { class: 'info-block' }, h('span', { class: 'section-label', text: 'Doing now' }), h('span', { text: m ? m.glimpse : '…' })),
-    (m?.helpers.length > 0 || services.length > 0) && h('div', { class: 'info-block' }, m?.helpers.length ? h('span', { class: 'section-label', text: 'Helper agents' }) : null,
-      (m?.helpers || []).map((x) => h('div', { class: 'info-line' }, h('span', { class: x.running ? 's-working' : 'plus', text: x.running ? '●' : '✓' }),
-        h('span', { text: x.what }), h('span', { class: 'right', text: x.running ? x.ago || '' : 'done' }))),
-      services.map(([l, , up]) => h('div', { class: 'info-line' }, h('span', { class: up ? 'plus' : 'label', text: up ? '● up' : '○ down' }), h('span', { text: l.slice(role.length + 1) })))),
+    infoBlock(infoTitle('Last task given'), h('span', { text: m ? (m.asked ? m.asked[1] : 'none yet') : '…' })),
+    infoBlock(infoTitle('Doing now'), h('span', { text: m ? m.glimpse : '…' })),
+    (m?.helpers.length > 0 || services.length > 0) && infoBlock(m?.helpers.length ? infoTitle('Helper agents') : null,
+      (m?.helpers || []).map((x) => line(x.running ? '●' : '✓', x.running ? 's-working' : 'plus', x.what, x.running ? x.ago || '' : 'done')),
+      services.map(([l, , up]) => line(up ? '● up' : '○ down', up ? 'plus' : 'text-on-surface-variant', l.slice(role.length + 1)))),
   ];
 }
 
@@ -151,24 +167,23 @@ async function onSessionClick(e) {
   return paintPeek();
 }
 
+const textBtn = (label, data) => withId(M3.button({ label, variant: 'text' }), null, data);
 function paintPeek() {
-  const role = S.role, m = S.team?.team?.[role], shell = !m && shellOf(role), state = m?.state;
-  // only a stopped session has tools in the panel's toolbar: Restart, on a chosen model, after a yes
+  const role = S.role, m = S.team?.team?.[role], state = m?.state;
+  // only a stopped session has a bar over its page: Restart, on a chosen model, after a yes
   keyed(peekSession, [role, state, S.restartAsk], () => (state !== 'stopped' ? [] : S.restartAsk?.role === role
-    ? h('span', { class: 'ask' }, `Restart the ${role}${S.restartAsk.model ? ` on ${S.restartAsk.model}` : ''}? It keeps its history.`,
-      confirmBtns(`Yes, restart the ${role}`, { 'data-restart-yes': '1' }, { 'data-restart-no': '1' }))
-    : [h('button', { class: 'tiny', 'data-restart': role, title: 'Restart this session (asks first)', text: 'Restart' }),
-      h('span', { class: 'label', text: 'on' }),
-      ['opus', 'sonnet', 'haiku'].map((x) => h('button', { class: 'tiny', 'data-restart': role, 'data-model': x, text: x }))]));
-  // a plain shell: its terminal only. What a session is doing can be closed; the Team part still shows it
-  keyed($('#peek-info'), [role, m, !!shell, !!prefs.peekInfoClosed], () => (shell || prefs.peekInfoClosed ? [] : [...infoBlocks(role),
-    withId(M3.iconButton({ icon: 'close', label: 'Close what the session is doing (the Team part still shows it)', onClick: () => { prefs.peekInfoClosed = true; savePrefs(); paintPeek(); } }), 'peek-info-close', { class: 'absolute top-2 right-4' })]));
+    ? h('span', { class: 'ask flex items-center gap-2 text-body-medium text-on-surface' }, `Restart the ${role}${S.restartAsk.model ? ` on ${S.restartAsk.model}` : ''}? It keeps its history.`,
+      textBtn(`Yes, restart the ${role}`, { 'data-restart-yes': '1' }), textBtn('No', { 'data-restart-no': '1' }))
+    : [textBtn('Restart', { 'data-restart': role, title: 'Restart this session (asks first)' }),
+      h('span', { class: 'text-label-large text-on-surface-variant', text: 'on' }),
+      ['opus', 'sonnet', 'haiku'].map((x) => textBtn(x, { 'data-restart': role, 'data-model': x }))]));
+  // what a session is doing can be closed; the Team part still shows it
+  keyed($('#peek-info'), [role, m, !!prefs.peekInfoClosed], () => (prefs.peekInfoClosed ? [] : [...infoBlocks(role),
+    withId(M3.iconButton({ icon: 'close', label: 'Close what the session is doing (the Team part still shows it)', onClick: () => { prefs.peekInfoClosed = true; savePrefs(); paintPeek(); } }), 'peek-info-close', { class: 'absolute right-2 top-2' })]));
   $('#peek-label').hidden = true;
-  $('#peek-say').hidden = !!shell;
-  $('#peek-say').placeholder = `Message the ${role} directly`;
+  sayTo(`Message ${roleName(role)}…`);
   const box = $('#peek-screen'), follow = atBottom(box);
-  const fresh = keyed(box, [role, S.peek ? S.peek.lines : null, shell?.state], () => (shell ? h('div', { class: 'label', text: shell.state === 'running' ? 'Opening the terminal…' : 'This terminal is closed. Click it under Team to open it again.' })
-    : !S.peek ? h('div', { class: 'label', text: 'Reading its screen…' })
+  const fresh = keyed(box, [role, S.peek ? S.peek.lines : null], () => (!S.peek ? h('div', { class: 'label', text: 'Reading its screen…' })
     : S.peek.lines.length ? screenLines(S.peek.lines) : h('div', { class: 'label', text: 'Nothing on its screen yet.' })));
   if (fresh && follow) box.scrollTop = box.scrollHeight;
   paintPrompt();
@@ -182,8 +197,7 @@ function paintPrompt() {
   if (S.promptId !== (p?.id ?? null)) Object.assign(S, { promptId: p?.id ?? null, promptSince: Date.now() });
   if (p) {
     keyed(card, [role, p], () => [
-      h('div', { class: 'card-head' }, h('span', { class: 'dot', text: '●' }), h('span', { class: 'title', text: `${role} asks ${p.menu ? 'you to choose' : 'permission'}` }),
-      ),
+      h('div', { class: 'card-head' }, h('span', { class: 'dot', text: '●' }), h('span', { class: 'title', text: `${role} asks ${p.menu ? 'you to choose' : 'permission'}` })),
       h('div', { class: 'card-text', text: p.question }),
       h('div', { class: 'choices' }, p.options.map(([n, label]) => h('button', { 'data-choice': n, onclick: () => answer(n), text: `${n} ${label}` }))),
       h('div', { class: 'card-hint', text: `or press ${p.options.map(([n]) => n).join(', ')}` }),
@@ -205,22 +219,23 @@ async function answer(n) {
 }
 
 // A line typed under the screen goes to the session shown (or to its Agent Smith chat), never to the coordinator.
-async function sayToSession(e) {
-  if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
-  e.preventDefault();
-  const box = e.target, line = box.value.trim(), { role, smith } = S;
-  if (!line || !role || e.repeat) return;
-  box.value = '';
+async function sayToSession(line) {
+  const { role, smith } = S;
+  if (!role) return;
   status(`Sending to the ${smith ? `${role} for Agent Smith` : role}…`);
   const r = await api.call('send', { line, files: [], role, smith, plan_version: null });
-  if (!r.ok && !box.value) box.value = line;  // not sent: the line is back to try again
+  if (!r.ok && !sayBox.input.value) sayBox.input.value = line;  // not sent: the line is back to try again
   say(r);
   refreshTeam();
   refreshPeek();
 }
+const sayBox = M3.chatInput({ onSend: sayToSession });
+sayBox.input.id = 'peek-say';
+$('#page-session').append(sayBox);
+const sayTo = (placeholder) => Object.assign(sayBox.input, { placeholder, ariaLabel: placeholder });
 
 function showSmith(role) {
-  go('peek', { role, smith: true });
+  openSession(role, true);
   const box = $('#peek-screen');
   box.scrollTop = box.scrollHeight;
 }
@@ -232,8 +247,7 @@ function paintSmith() {
   $('#peek-label').hidden = false;
   $('#peek-label-left').textContent = `asked by the ${role}`;
   $('#peek-label-right').textContent = plural(chat.length, 'question');
-  $('#peek-say').hidden = false;
-  $('#peek-say').placeholder = 'Ask Agent Smith something';
+  sayTo('Ask Agent Smith something');
   keyed($('#peek-screen'), ['smith', role, chat], () => (chat.length ? screenLines(chat.flatMap(([q, a]) => [
     ...(q.split('\n').map((l, i) => (i ? `  ${l}` : `❯ ${l}`))),
     ...((a || '… waiting for the answer').split('\n').map((l, i) => (i ? `     ${l}` : `  ⎿  ${l}`))), '']))
@@ -241,12 +255,20 @@ function paintSmith() {
 }
 
 function wirePeek() {
-  api.term.onData((bytes) => { if (!S.term) return; if (!S.termLive) termLive(true); $('#peek-term').contentWindow.termWrite(bytes); });
-  api.term.onEnd(() => { if (S.term) { S.term = null; termLive(false); } });
+  api.term.onData((name, bytes) => {
+    const t = S.terms.get(name), frame = frameOf(name);
+    if (!t || !frame) return;
+    if (!t.live) {
+      t.live = true;
+      paintTerms();
+      if (S.termFocus === name) { S.termFocus = null; frame.contentWindow.termFocus(); }
+    }
+    frame.contentWindow.termWrite(bytes);
+  });
+  api.term.onEnd((name) => { const t = S.terms.get(name); if (t) { t.live = false; paintTerms(); } });
   peekSession.addEventListener('click', onSessionClick);
-  $('#peek-say').addEventListener('keydown', sayToSession);
   // the card's number keys, on the page that shows it (the chat's own box keeps its digits)
-  $('#view-peek').addEventListener('keydown', (e) => {
+  $('#page-session').addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.target.value || !watchingSession() || !S.peek?.prompt?.options.some(([n]) => n === e.key)) return;
     e.preventDefault();
     if (!e.repeat) answer(e.key);

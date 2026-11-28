@@ -40,15 +40,15 @@ const HELP = [
 
 const S = {
   info: null, st: null, team: null,
-  // view: the page of the focused group's tab ('chat', 'file', 'diff', 'pad', 'settings'); role and smith: the session
-  // whose page the open panel shows (peek.js), else null; all set only by applyLayout()
+  // view: the page of the focused group's tab ('chat', 'file', 'diff', 'pad', 'settings', 'peek'); role and smith: the
+  // session whose tab shows (peek.js), else null; all set only by applyLayout()
   view: 'chat', role: null, smith: false, diff: null, peek: null,
   rows: [],                                                         // the chat as painted: {key, el, head, it}
   mode: { vibe: false, level: 'hands', agreed_at: null, always: [] }, autoTried: {},
   planOpen: null, planRowOpen: {}, stepShown: null, stepOpen: false, planKey: null, planSince: 0, promptId: null, promptSince: 0,
   announced: null, linksOpen: false, stick: true, statusKind: '',
   cardKey: null, cardSince: 0, cardMode: null,  // the approval card pinned above the input, and which step of answering it shows
-  padId: null, padEdit: null, padAsk: null, padFiles: [], restartAsk: null, term: null, termLive: false, tasks: [], taskAsk: null, taskPage: 0, newFolder: null,
+  padId: null, padEdit: null, padAsk: null, padFiles: [], restartAsk: null, terms: new Map(), termFocus: null, tasks: [], taskAsk: null, taskPage: 0, newFolder: null,
   attachments: [], history: [], histPos: 0, busy: {}, stateAsked: 0, stateShown: 0, peekAsked: 0, teamAsked: 0, statusOf: null,
   held: {},  // the lists that wait to be sent, by kind and task (see held)
   doc: null, fileFind: null, finds: null, filesTree: null, changedKey: null,  // the file on the file page and its find box; the pad's and the diff's find boxes; the Files tree
@@ -131,7 +131,7 @@ function sideList(el, { items, selected = null, label, onPick, empty = null }) {
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const atBottom = (el) => el.scrollHeight - el.scrollTop - el.clientHeight < 24;
 const rolesAtPrompt = () => Object.entries(S.team?.team || {}).filter(([, t]) => t.state === 'waiting').map(([r]) => r);
-const watchingSession = () => !!S.role && !S.smith;  // the panel shows a team member's live screen, not its Agent Smith chat
+const watchingSession = () => !!S.role && !S.smith;  // a team member's tab shows its live screen, not its Agent Smith chat
 const isSession = (role) => !!S.team?.team?.[role];  // a Claude session of the team, not one of the user's plain shells
 const shellOf = (name) => (S.team?.terminals || []).find((t) => t.name === name);
 // The task's Linear issue as its key (ABC-12), read from its link; null without one.
@@ -216,7 +216,7 @@ const refreshTeam = () => once('team', async () => {
 });
 
 const refreshPeek = () => once('peek', async () => {
-  if (S.termLive) return;  // the session's own terminal is on screen: no need to read its screen as text as well
+  if (S.terms.get(S.role)?.live) return;  // the session's own terminal is on screen: no need to read its screen as text as well
   const role = S.role, asked = S.peekAsked;
   if (!watchingSession() || !isSession(role)) return null;  // a plain shell has no screen to read: only its live terminal
   const r = await api.call('peek', { role });
@@ -564,6 +564,8 @@ function applyLayout() {
   Panel.paint();
   const shown = peekShown();
   Object.assign(S, { role: shown?.role ?? null, smith: !!shown?.smith });
+  syncTerms();
+  markCurrent();
   if (S.st) paintSideBar();
   const peek = shown ? `${S.role}|${S.smith}` : '', now = `${S.view}|${peek}`;
   if (now === shownAs) return;
@@ -575,7 +577,7 @@ function applyLayout() {
 function viewChanged(was, peekMoved) {
   status('');  // a word about an earlier page's action stays with that page
   if (was !== S.view && document.querySelector('.sg-box, .sg-note')) closeEditor();  // a report's suggestion box stays with its page
-  if (S.view !== 'chat' && S.stepShown != null) { S.stepShown = null; paintStep(); }  // coming back to the chat opens no step box
+  if (!chatShown() && S.stepShown != null) { S.stepShown = null; paintStep(); }  // coming back to the chat opens no step box
   markCurrent();
   if (peekMoved) peekChanged();
   paintPrompt();
@@ -690,7 +692,7 @@ function paintTeam() {
   paintLinks();
   paintTop();
   markCurrent();
-  syncPeekTabs();  // one panel tab per Team row
+  syncPeekTabs();  // a panel tab per plain terminal; the tabs of members who left close
   if (S.role) (S.smith ? paintSmith : paintPeek)();
 }
 
@@ -698,7 +700,7 @@ function markCurrent() {
   const file = shownPage('#view-diff') && S.diff && `${S.diff.repo}\n${S.diff.path}`;
   document.querySelectorAll('#side .scm-file').forEach((el) => el.classList.toggle('current', el.dataset.file === file));
   document.querySelectorAll('#side .card').forEach((el) => {
-    const on = !!S.role && el.dataset.role === S.role && !!el.dataset.smith === S.smith;
+    const on = el.dataset.shell ? el.dataset.role === shellShown() : !!S.role && el.dataset.role === S.role && !!el.dataset.smith === S.smith;
     el.classList.toggle('current', on);
   });
 }
@@ -855,14 +857,15 @@ const VIEWS = {
   pad: { scroll: '#pad-body', find: () => S.finds.pad },
   file: { scroll: '#file-body .fv-body', page: (way) => Docs.page(way), find: () => Docs.find() || S.fileFind },
   settings: { scroll: '#view-settings' },
+  peek: { scroll: '#peek-screen' },
 };
 
-// A page asked for by its name, by the parts that know pages and not tabs: each is a tab (docs.js), and a team
-// member's page is its tab in the panel (peek.js), which opens on it.
+// A page asked for by its name, by the parts that know pages and not tabs: each is a tab (docs.js); a team member's
+// is its session's tab (peek.js).
 function go(view, { role = null, smith = false } = {}) {
   if (view === 'settings') openTab({ kind: 'settings', key: 'settings' });
   else if (view === 'pad') { if (S.view !== 'pad') openTab({ kind: 'note', key: 'note:', id: '' }); }
-  else if (view === 'peek') Panel.show(peekTab(role, smith));
+  else if (view === 'peek') openSession(role, smith);
   else {
     setLayout(Layout.activate(S.layout, Layout.groupOf(S.layout, 'chat').id, 'chat'));
     msg.focus();
@@ -1099,7 +1102,7 @@ function wire() {
   $('#resizer').addEventListener('mousedown', dragSide);
   $('#resizer').addEventListener('dblclick', () => { sideWidth(Layout.SIDE.start); setLayout(S.layout); });
   for (const id of ['#secret-name', '#secret-value']) $(id).addEventListener('input', () => { $('#secret-error').textContent = ''; });  // an old refusal must not sit under a corrected name
-  // a click on a member opens its tab in the panel; on the one the panel shows already, shuts the panel
+  // a click on a member opens its session's tab; on the one shown already, hides that tab (the session keeps running)
   $('#grp-team').addEventListener('click', (e) => {
     const d = e.target.closest('[data-ask], [data-keep], [data-remove]')?.dataset;
     if (d) {
@@ -1111,7 +1114,9 @@ function wire() {
     if (twist) { prefs.foldedRoles[twist.dataset.twist] = !prefs.foldedRoles[twist.dataset.twist]; savePrefs(); return paintCards(); }
     const c = e.target.closest('.card');
     if (c?.dataset.shell === 'stopped' && !c.classList.contains('current')) return openShell(c.dataset.role);
-    return c && (c.classList.contains('current') ? () => Panel.toggle(false) : c.dataset.smith ? showSmith : showPeek)(c.dataset.role);
+    if (!c) return null;
+    if (c.dataset.shell) return Panel.show(shellPanelTab(c.dataset.role));
+    return c.classList.contains('current') ? hideSession(c.dataset.role, !!c.dataset.smith) : (c.dataset.smith ? showSmith : showPeek)(c.dataset.role);
   });
   $('#grp-secrets').addEventListener('click', onSecretsClick);
   $('#secret-add').addEventListener('click', () => toggleSecret(true));

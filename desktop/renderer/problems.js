@@ -34,7 +34,7 @@ function paintProblemRows() {
 }
 
 Tabs.register('file', { note: (t) => errorsIn(t.path) || null, cls: (t) => (errorsIn(t.path) ? 'has-errors' : null) });
-Panel.register({ id: 'problems', title: 'Problems', order: 10, mount(el) {
+Panel.register({ id: 'problems', title: 'Problems', order: 90, mount(el) {
   PROBLEMS.box = el;
   el.addEventListener('click', (e) => { const r = e.target.closest('.pr-row'); if (r) openFile(r.dataset.path, Number(r.dataset.line), { preview: false }); });
   paintProblemRows();

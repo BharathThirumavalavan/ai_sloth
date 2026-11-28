@@ -7,14 +7,19 @@
 
 const REFS = { exists: new Map(), asking: false, queued: new Set(), open: {} /* kind -> (id) => opens it, by the Notes part */ };
 
-// the file in the editor group beside the chat (the next group, else a new one to its right), at its line, the lines lit
+// a tab in the editor group beside the chat (the next group, else a new one to its right), so the chat stays in view
+function openBeside(tab) {
+  const chat = Layout.groupOf(S.layout, 'chat'), other = S.layout.groups.find((g) => g.id !== chat?.id);
+  repaint(tab.key);
+  if (other || !chat) return setLayout(Layout.open(S.layout, tab, other ? { group: other.id } : {}));
+  const split = Layout.split(Layout.open(S.layout, tab, { group: chat.id }), chat.id, tab.key, 'right', { moveIt: true });
+  return setLayout({ ...Layout.activate(split, chat.id, chat.active), focus: split.focus });  // the chat's group shows what it showed
+}
+// the file beside the chat at its line, the lines lit
 function openFileBeside(path, line = null, end = null) {
-  const key = `file:${path}`, tab = { kind: 'file', key, path }, chat = Layout.groupOf(S.layout, 'chat');
-  const other = S.layout.groups.find((g) => g.id !== chat?.id);
+  const key = `file:${path}`;
   D.reveal = line && { key, line };
-  repaint(key);
-  if (other || !chat) setLayout(Layout.open(S.layout, tab, other ? { group: other.id } : {}));
-  else setLayout(Layout.split(Layout.open(S.layout, tab, { group: chat.id }), chat.id, key, 'right', { moveIt: true }));
+  openBeside({ kind: 'file', key, path });
   if (line) lightLines(key, line, end || line);
 }
 // once the editor shows the file: the cursor on the line, the line in the middle, a band over the lines for two seconds

@@ -97,17 +97,7 @@
     <div id="panel-sash" class="sash sash-h" role="separator" aria-orientation="horizontal" aria-label="Panel height" title="Drag to resize; double-click for the usual height" hidden></div>
     <section id="panel" aria-label="Panel" hidden>
       <div id="panel-bar"><div id="panel-tabs" role="tablist" aria-label="Panel"></div><span id="panel-tools" class="head-tools"></span><button type="button" id="panel-close" class="icon-btn" aria-label="Close the panel" title="Close the panel (ctrl+j)"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
-      <div id="panel-body">
-        <!-- A session's page (peek.js): moved into the panel tab that shows it, before that tab's own terminal. -->
-        <section id="view-peek" class="view" hidden>
-          <span id="peek-session"></span>
-          <div id="peek-label"><span id="peek-label-left"></span><span id="peek-label-right"></span></div>
-          <div id="peek-screen" tabindex="-1"></div>
-          <div id="peek-info"></div>
-          <section id="prompt-card" aria-label="Permission asked" hidden></section>
-          <input id="peek-say" type="text" spellcheck="false" autocomplete="off" aria-label="Message this session" hidden>
-        </section>
-      </div>
+      <div id="panel-body"></div>
     </section>
   </div>
 
@@ -166,6 +156,18 @@
         </form>
         <div id="pad-body" tabindex="-1"></div>
       </section>
+
+      <!-- A team member's session (peek.js), shown by its editor tab: a stopped session's Restart bar, its own terminal
+           (peek.js adds one per session before the message box) or until that shows, its screen as read text. -->
+      <div id="page-session" class="view gap-4 p-4">
+        <span id="peek-session" class="flex flex-wrap items-center gap-2"></span>
+        <section id="view-peek" class="min-h-0 flex-1 gap-4" aria-label="The session's screen">
+          <div id="peek-label" class="flex text-label-medium text-on-surface-variant"><span id="peek-label-left"></span><span id="peek-label-right" class="ml-auto"></span></div>
+          <div id="peek-screen" class="min-h-0 overflow-auto whitespace-pre rounded-large bg-surface-container-lowest p-4 font-mono text-body-medium text-on-surface" tabindex="-1"></div>
+          <div id="peek-info" class="relative flex flex-col gap-3 rounded-large bg-surface-container p-4 font-sans text-body-medium text-on-surface"></div>
+          <section id="prompt-card" aria-label="Permission asked" hidden></section>
+        </section>
+      </div>
 
   </div>
 
