@@ -951,5 +951,11 @@ doc_write="$(jq -nc --arg f "$GE/docs/reminder-design.md" --arg d "$WE" '{tool_n
 doc_shell="$(jq -nc --arg c "$GS doc $IE add user T x" --arg d "$WE" '{tool_name: "Bash", tool_input: {command: $c}, cwd: $d}')"
 check "end to end, docs: no session writes a document directly, or through the shell" 'said "$(standin builder PreToolUse "$doc_write")" | grep -q . && said "$(standin builder PreToolUse "$doc_shell")" | grep -q "add_doc and update_doc tools"'
 
+lint_call="$(jq -nc --arg c "$GS comment $IE lint" --arg d "$WE" '{tool_name: "Bash", tool_input: {command: $c}, cwd: $d}')"
+check "end to end, review: the tester may turn lint and SonarQube into comments from its shell; they write as lint and SonarQube" '[ -z "$(standin tester PreToolUse "$lint_call")" ] && "$GS" comment $IE lint | jq -e "has(\"comments\") and has(\"missing\")" >/dev/null && printf "%s" "[{\"severity\": \"MAJOR\", \"type\": \"CODE_SMELL\", \"file\": \"b.ts\", \"line\": 1, \"message\": \"Rename this\", \"rule\": \"ts:S100\"}]" >"$T/sonar.json" && "$GS" comment $IE sonar "$T/sonar.json" api | jq -e ".[0].by == \"reviewer:sonarqube\" and .[0].blocking" >/dev/null'
+for n in 3 4 5 6; do "$GS" stage $IE sign "stage done" >/dev/null; stage_card $n "stage done" >/dev/null; done
+"$GS" stage $IE sign "review done" >/dev/null
+check "end to end, review: the Review stage does not move on while a blocking comment is open; once the user ends it, it does" '[ "$(jq .stage "$GE/stage.json")" = 6 ] && stage_card 7 "reviewed" | grep -q "blocking review comment" && for k in $("$GS" comment $IE list --blocking | jq -r ".[] | select(.status != \"resolved\") | .id"); do "$GS" comment $IE status $k user resolved >/dev/null; done && stage_card 7 "reviewed" | grep -q "to stage 7 (Publish)"'
+
 echo "$pass of $((pass + fail)) pass$([ "$skipped" = 0 ] || echo ", $skipped skipped, each with its reason above")"
 [ "$fail" = 0 ]
