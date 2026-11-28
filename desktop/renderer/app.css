@@ -265,7 +265,7 @@ button.row:hover { background: var(--ask); }
 .head .meta { order: 1; margin-left: auto; color: var(--dim); font-size: var(--fs-small); white-space: nowrap; }
 .head.waiting .meta b { color: var(--ask-red); font-weight: 400; }
 .head.lit { animation: ring 1.6s var(--ease); }
-.note-body { color: var(--body); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.note-body { color: var(--text); font-weight: var(--text-body-medium--font-weight); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .asked { color: var(--dim); font-size: var(--fs); }
 /* the coordinator's words from its own terminal (no note): smaller and dim, under a small label */
 .item.said .note-body { color: inherit; }
@@ -273,8 +273,9 @@ button.row:hover { background: var(--ask); }
 .md ul, .md ol { padding-left: 20px; }
 .note-body > ul { list-style: none; padding-left: 0; }
 .md li::marker { color: var(--dim); }
-.md strong { color: var(--text); font-weight: 400; }
-.md h4, .plan-hint { font-size: var(--fs-small); font-weight: 400; color: var(--dim); }  /* every header: .section-label's look */
+.md strong { color: var(--text); font-weight: 700; }
+.md h4 { font-size: var(--fs-small); font-weight: 600; color: var(--dim); }
+.plan-hint { font-size: var(--fs-small); font-weight: 400; color: var(--dim); }
 .md code { background: var(--band); border-radius: 4px; padding: 0 4px; font-family: var(--font-mono); font-size: var(--fs); }
 .md pre { background: var(--screen); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; overflow-x: auto; font-family: var(--font-mono); font-size: var(--fs); }
 .table-scroll { overflow-x: auto; max-width: 100%; }

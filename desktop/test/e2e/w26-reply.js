@@ -82,6 +82,10 @@ module.exports = (step, T) => {
     const set = (v) => T.js(`const m = document.querySelector('#msg'); m.focus(); m.value = ${JSON.stringify(v)}; m.dispatchEvent(new Event('input', { bubbles: true }))`);
     await set('');
     assert.deepEqual(await T.js(`const s = getComputedStyle(document.querySelector('#box')); return [s.outlineWidth, s.outlineStyle, /0\\.4\\)$/.test(s.outlineColor)]`), ['1px', 'solid', true], 'focus: 1px of primary at 40%, no thick ring');
+    assert.deepEqual(await T.js(`await document.fonts.load('500 14px Quicksand'); const m = getComputedStyle(document.querySelector('#msg')), n = getComputedStyle(document.querySelector('#chat .item.note .note-body')), on = getComputedStyle(document.body).getPropertyValue('--color-on-surface').trim();
+      return [m.fontWeight, n.fontWeight, [...document.fonts].some((f) => f.family.replace(/'/g, '') === 'Quicksand' && f.weight === '500' && f.status === 'loaded'), getComputedStyle(document.querySelector('#chat .item.note .head .title')).fontWeight]`),
+    ['500', '500', true, '600'], 'the chat box and an agent\'s note in Quicksand 500 (its own file loaded, not faked), the note\'s first line 600');
+    assert.equal(await T.js(`const probe = document.createElement('span'); probe.style.color = 'var(--color-on-surface)'; document.body.append(probe); const c = getComputedStyle(probe).color; probe.remove(); return getComputedStyle(document.querySelector('#msg')).color === c`), true, 'the chat box\'s words in on-surface, full contrast');
     const calls = fx.calls().length;
     for (const v of ['', '   ']) {
       await set(v);
