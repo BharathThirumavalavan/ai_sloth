@@ -161,6 +161,7 @@
     return h('footer', { class: 'flex h-6 items-center gap-1 bg-surface-container px-2' },
       mode && item('mode', `Mode: ${mode}`, mode, 'mode'),
       folder && item('folder', `Folder: ${folder}`, folder),
+      folder && step && h('span', { 'aria-hidden': 'true', class: 'text-label-small text-outline', text: '/' }),
       step && item('step', `Current step: ${step}`, step),
       branch && item('branch', `Branch: ${branch}`, [icon('fork_right', { size: 14 }), branch]),
       linear && item('linear', `Linear issue ${linear}`, [icon('link', { size: 14 }), linear], 'link'),
