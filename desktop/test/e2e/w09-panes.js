@@ -24,6 +24,7 @@ module.exports = (step, T) => {
     await T.until('the many folder in Files', `!!document.querySelector('#grp-files .ft-dir[data-path="many"]')`, 10000);
     if (await T.js(`return document.querySelector('#grp-files .ft-dir[data-path="many"]').getAttribute('aria-expanded') !== 'true'`)) await T.click('#grp-files .ft-dir[data-path="many"]');
     await T.until('its rows', `document.querySelectorAll('#grp-files .ft-dir[data-path="many"] + .ft-kids .ft-row').length === 80`);
+    assert.ok(await T.js(`const b = document.querySelector('${editors} > .pane-body'); return b.querySelector('.fold-inner').offsetHeight >= b.clientHeight - 1`), 'Open Editors is only as tall as its rows, as in VS Code');
     const body = `document.querySelector('${files} > .pane-body')`;
     await T.until('Files longer than its pane', `${body}.scrollHeight > ${body}.clientHeight + 200`);
     const [head, eHead] = [await box(`${files} .side-title`), await box(`${editors} > .fold`)];
