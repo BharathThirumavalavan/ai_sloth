@@ -73,7 +73,7 @@ function lintSection(lint) {
   };
   return h('section', { class: 'lint-rules flex flex-col gap-2', 'aria-label': 'Lint' }, M3.header({ title: 'Lint' }),
     rules.length ? h('div', { class: 'flex flex-col' },
-      h('div', { class: 'flex h-8 items-center gap-4 px-2 text-label-medium-emphasized text-on-surface-variant' }, h('span', { class: 'flex-1', text: 'Rule' }), h('span', { class: 'w-32', text: 'Language' }), h('span', { class: 'w-56', text: 'Maps to' })),
+      h('div', { class: 'flex h-8 items-center gap-4 px-3 text-label-medium-emphasized text-on-surface-variant' }, h('span', { class: 'flex-1', text: 'Rule' }), h('span', { class: 'w-32', text: 'Language' }), h('span', { class: 'w-56', text: 'Maps to' })),
       rules.flatMap((r) => Object.entries(r.enforce || {}).map(([lang, e]) => row(r, lang, e))))
       : quietLine('No lint rules yet: a card asks you before a new one is kept.'),
     warnings.length ? h('div', { class: 'lint-warnings flex flex-col items-start gap-2' }, warnings.map((w) => M3.statusBadge({ role: 'warn', label: w }))) : null);

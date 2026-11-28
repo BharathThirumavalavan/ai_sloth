@@ -95,7 +95,7 @@ function paintScm() {
 
 // ---- the graph: VS Code's Source Control Graph (scmHistory.ts), its lanes and sizes ------------------------------
 // Each commit's lanes in and out: the commit each lane waits for and the lane's colour, from the theme.
-const LANE_W = 11, LANE_H = 28, CURVE = 5, DOT = 4, LANE_COLOURS = ['--color-primary', '--color-warn-icon', '--color-success-icon', '--color-tertiary', '--color-fail-icon', '--color-outline'];
+const LANE_W = 12, LANE_H = 28, CURVE = 5, DOT = 4, LANE_COLOURS = ['--color-primary', '--color-warn-icon', '--color-success-icon', '--color-tertiary', '--color-fail-icon', '--color-outline'];
 function swimlanes(commits) {
   let colour = -1;
   const rows = [];

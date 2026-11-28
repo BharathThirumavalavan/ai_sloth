@@ -27,7 +27,7 @@ function searchPanel() {
   const twist = withId(M3.iconButton({ icon: 'find_replace', label: 'Toggle Replace', variant: 'quiet', toggle: true }), null, { class: 'sr-twist', 'aria-expanded': 'false' });
   field.append(twist);
   const all = withId(M3.iconButton({ icon: 'done_all', label: 'Replace All', disabled: true }), null, { class: 'sr-all' });
-  const replaceRow = withId(box('Replace', input('sr-rep', 'Replace'), all), null, { class: 'sr-rep-row pr-0.5', hidden: '' });
+  const replaceRow = withId(box('Replace', input('sr-rep', 'Replace'), all), null, { class: 'sr-rep-row pr-1', hidden: '' });
   const open = withId(M3.button({ label: 'Open in editor', variant: 'text', size: 28 }), null, { class: 'sr-open' });
   const head = h('div', { class: 'sr-head sticky top-0 z-4 flex flex-col gap-2 bg-side px-2 pt-1 pb-2' }, field, replaceRow,
     box('Include', input('sr-inc', 'Files to include')), box('Exclude', input('sr-exc', 'Files to exclude')),
