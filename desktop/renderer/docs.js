@@ -300,9 +300,10 @@ function tabOnStrip({ t, gid, T, name, note, cls, on, dirty, preview }) {
 const actionsFor = (tab, gid) => ACTIONS.filter((a) => (a.kind === '*' || a.kind === tab.kind) && (!a.when || a.when(tab, gid))).sort((a, b) => a.order - b.order);
 function paintActions(g, tab) {
   const list = tab ? actionsFor(tab, g.id).map((a) => ({ a, title: typeof a.title === 'function' ? a.title(tab, g.id) : a.title, pressed: a.pressed ? !!a.pressed(tab, g.id) : null, off: !!a.disabled?.(tab, g.id) })) : [];
-  keyed(g.actions, [tab?.key, list.map(({ a, title, pressed, off }) => [a.id, title, a.text, a.icon, pressed, off])], () => list.map(({ a, title, pressed, off }) => h('button', { type: 'button', class: a.text ? 'worded' : null,
-    'data-action': a.id, 'aria-label': title, title, 'aria-pressed': pressed === null ? null : String(pressed), disabled: off },
-  a.icon && (SHELL_ICONS[a.icon] ? shellIcon(a.icon) : Files.icon(a.icon)), a.text)));
+  keyed(g.actions, [tab?.key, list.map(({ a, title, pressed, off }) => [a.id, title, a.text, a.icon, pressed, off])], () => list.map(({ a, title, pressed, off }) => (a.text
+    ? withId(M3.button({ label: a.text, variant: 'tonal', disabled: off }), null, { class: 'worded', 'data-action': a.id, 'aria-label': title, title })
+    : h('button', { type: 'button', 'data-action': a.id, 'aria-label': title, title, 'aria-pressed': pressed === null ? null : String(pressed), disabled: off },
+      a.icon && (SHELL_ICONS[a.icon] ? shellIcon(a.icon) : Files.icon(a.icon))))));
 }
 function paintCrumbs(g, tab) {
   const segs = (tab && tabKind(tab).crumbs?.(tab)) || null;
