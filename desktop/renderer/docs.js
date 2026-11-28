@@ -30,8 +30,7 @@ const crumbsOf = (rel) => rel.split('/').map((text, i, all) => ({ text, reveal: 
 // rel: what Copy Path and Copy Relative Path copy. crumbs: its breadcrumbs, [{ text, reveal (a path in Files) }].
 // reveal(tab): Reveal in Side Bar. dirty(tab): edits not saved, for a kind that is not a Monaco model (settings).
 const TABS = {
-  chat: { view: 'chat', page: '#page-chat', name: () => 'Chat', title: () => 'The chat with the coordinator (ctrl+1 when it is the first group)', icon: () => shellIcon('chat'), paint: () => {},
-    crumbs: () => (S.st ? [base(S.st.cwd || ''), issueKey() || S.st.name, S.st.task].filter(Boolean).map((text) => ({ text })) : null) },
+  chat: { view: 'chat', page: '#page-chat', name: () => 'Chat', title: () => 'The chat with the coordinator (ctrl+1 when it is the first group)', icon: () => shellIcon('chat'), paint: () => {} },
   settings: { view: 'settings', page: '#view-settings', glyph: 'settings', name: () => 'Settings', title: () => 'Settings (ctrl+,)', icon: () => shellIcon('settings'), paint: () => paintSettingsTab(), dirty: () => Settings.dirty() },
   file: { view: 'file', name: (t) => (t.path ? base(t.path) : 'New file'), title: (t) => t.path || 'New file', icon: (t) => Files.iconFor(t.path ? base(t.path) : 'new.txt'), paint: (t, at) => paintFileTab(t, at),
     path: (t) => t.path && `${S.st?.cwd || ''}/${t.path}`, rel: (t) => t.path, crumbs: (t) => (t.path ? crumbsOf(t.path) : null), reveal: (t) => t.path && revealInFiles(t.path) },
@@ -263,7 +262,6 @@ function paintTabs() {
     const tabs = lg.tabs.map((t) => ({ t, gid: id, T: tabKind(t), name: tabKind(t).name(t), note: tabKind(t).note?.(t), cls: tabKind(t).cls?.(t), on: t.key === lg.active, dirty: isDirty(t.key), preview: lg.preview === t.key }));
     keyed(g.strip, [l.groups.length, tabs.map((r) => [r.t.key, r.name, r.note, r.cls, r.on, r.dirty, r.preview, !!r.t.pinned])], () => tabs.map(tabOnStrip));
     paintActions(g, activeTab(id));
-    paintCrumbs(g, activeTab(id));  // the chat's follow the task's name
     rows.push(...tabs.filter((r) => r.t.kind !== 'chat'));
   }
   paintFacts();
@@ -280,9 +278,7 @@ function chatHead(gid, on) {
   const lg = Layout.group(S.layout, gid), next = lg.mru.find((k) => k !== 'chat') || lg.tabs.find((t) => t.key !== 'chat')?.key;
   const other = Layout.order(S.layout).find((id) => id !== gid);
   const close = () => (next ? showTab(next, gid) : setLayout(Layout.activate(Layout.move(S.layout, 'chat', gid, other, 0), other, Layout.group(S.layout, other).active)));
-  const chip = withId(M3.chatChip({ open: on, onToggle: (open) => (open ? go('chat') : close()) }), null, { ...pillAttrs({ key: 'chat', kind: 'chat' }, on), title: TABS.chat.title() });
-  chip.querySelector('[data-part=close]').hidden = !next && !other;
-  return chip;
+  return withId(M3.chatChip({ open: on, closable: !!(next || other), onToggle: (open) => (open ? go('chat') : close()) }), null, { ...pillAttrs({ key: 'chat', kind: 'chat' }, on), title: TABS.chat.title() });
 }
 const pillAttrs = (t, on) => ({ 'data-key': t.key, 'data-tab-kind': t.kind, draggable: 'true', class: `mx-1 self-center${on ? ' on' : ''}` });
 function tabOnStrip({ t, gid, T, name, note, cls, on, dirty, preview }) {
