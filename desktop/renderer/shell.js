@@ -157,8 +157,12 @@ const RAIL = [
   { id: 'rules', icon: 'gavel', label: 'Rules: the notepads every task follows, and their rules' },
   { id: 'skills', icon: 'psychology', label: 'Skills: what the team\'s sessions know how to do' },
 ];
-// an M3 component with the id (or other attributes) the rest of the window finds it by
-const withId = (el, id, attrs = {}) => { if (id) el.id = id; for (const [k, v] of Object.entries(attrs)) if (v != null) el.setAttribute(k, v); return el; };
+// an M3 component with the id (or other attributes) the rest of the window finds it by; a class is added to its own
+const withId = (el, id, attrs = {}) => {
+  if (id) el.id = id;
+  for (const [k, v] of Object.entries(attrs)) if (k === 'class') el.classList.add(...v.split(' ')); else if (v != null) el.setAttribute(k, v);
+  return el;
+};
 
 function buildShell() {
   $('#brand').replaceChildren(M3.brandTitle({ title: S.info?.app || 'ai_sloth' }));
