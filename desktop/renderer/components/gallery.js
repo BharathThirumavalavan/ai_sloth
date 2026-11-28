@@ -305,4 +305,14 @@
       h('div', {}, ...RULES.map(([rule, language, maps]) => M3.ruleRow({ rule, language, maps }))),
       M3.ruleProposalCard({ rule: 'No default exports', language: 'TypeScript', maps: 'eslint import/no-default-export',
         onApprove: () => console.log('approve rule'), onReject: () => console.log('reject rule') })));
+  const REVIEW = { text: 'Retry also fires on 400. Limit to 5xx.', line: 44, assignees: ['Builder', 'Tester'] };
+  section('review-comment', 'Review comments',
+    h('div', { id: 'review-comment-demo', class: 'flex max-w-xl flex-col gap-3' },
+      M3.reviewComment({ ...REVIEW, onAction: (a) => console.log('review', a) }),
+      (() => {
+        const c = M3.reviewComment(REVIEW);
+        [...c.querySelectorAll('button')].find((b) => b.textContent === 'Assign').click();
+        return c;
+      })(),
+      M3.infoComment({ text: 'Magic number 250.', line: 53, onDelete: () => console.log('delete') })));
 })(window.M3);

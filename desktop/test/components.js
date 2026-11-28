@@ -8,7 +8,7 @@ const { driver, sleep } = require('./drive');
 const GALLERY = path.join(__dirname, '../renderer/components/gallery.html');
 const SECTIONS = ['bubble', 'approval', 'link-chip', 'table', 'chat-input', 'reply', 'badges', 'button', 'icon-button', 'fab', 'extended-fab', 'fab-menu',
   'chip-filter', 'chip-assist', 'chip-status', 'switch', 'checkbox', 'list', 'rail', 'tabs', 'editor-tab', 'header', 'brand', 'card', 'floating-card', 'menu',
-  'dialog', 'tooltip', 'divider', 'avatar', 'elevation', 'agent-row', 'agents-chip', 'stage-list', 'stage-card', 'board', 'status-bar', 'search-field', 'approval-card', 'rules'];
+  'dialog', 'tooltip', 'divider', 'avatar', 'elevation', 'agent-row', 'agents-chip', 'stage-list', 'stage-card', 'board', 'status-bar', 'search-field', 'approval-card', 'rules', 'review-comment'];
 const SETTLE = 900;  // the slowest spring here (spatial default: 380, damping 0.8) is within 1% of its end by then
 // a colour read back from a canvas: alpha exact, each channel within 8 (the canvas stores colours premultiplied)
 const sameColour = (got, want) => assert.ok(got[3] === want[3] && got.slice(0, 3).every((v, i) => Math.abs(v - want[i]) <= 8), `${got} is not ${want}`);
@@ -315,6 +315,7 @@ app.whenReady().then(async () => {
     await step('popover: when focus leaves it, by Tab past its last row, it closes as Escape does', async () => {
       const r = await js(`const chip = document.querySelector('#agents-chip-demo button'), dialog = () => document.querySelector('[role=dialog][aria-label=Agents]');
         const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        await wait(200);  // a scroll left by an earlier step (the page shrinking) would close it
         chip.click(); await wait(50); const rows = dialog().querySelectorAll('button'); rows[rows.length - 1].focus(); await wait(50);
         const stillOpen = chip.getAttribute('aria-expanded'); document.querySelector('#sec-button button').focus({ preventScroll: true }); await wait(${SETTLE});
         return [stillOpen, !!dialog(), chip.getAttribute('aria-expanded')]`);
@@ -339,6 +340,41 @@ app.whenReady().then(async () => {
         c.lastElementChild.click(); const closed = c.getAttribute('aria-selected'); c.click(); c.click(); const opened = c.getAttribute('aria-selected'); c.remove();
         return [c.textContent, closed, opened, seen]`);
       assert.deepEqual(r, ['forumChatclose', 'false', 'true', [false, true]]);
+    });
+
+    await step('review comment: Assign opens the composer; switching to Resolve renames the button and hides the picker; each choice reports its action', async () => {
+      const r = await js(`const sent = [], c = M3.reviewComment({ text: 'Limit to 5xx.', line: 44, assignees: ['Builder', 'Tester'], onAction: (a) => sent.push(a) });
+        document.body.append(c);
+        const press = (label) => [...c.querySelectorAll('button')].find((b) => b.textContent === label).click();
+        const head = [c.getAttribute('aria-label'), c.querySelector('[data-role]').textContent, c.textContent.includes('line 44')];
+        press('Reply'); press('Cancel');
+        press('Assign');
+        const radios = () => [...c.querySelectorAll('[role=radio]')].map((b) => b.getAttribute('aria-checked'));
+        const opened = [radios(), !!c.querySelector('textarea'), c.querySelector('[aria-haspopup=menu]').getAttribute('aria-label')];
+        c.querySelector('textarea').value = 'Only retry 5xx';
+        press('Assign');
+        press('Close'); c.querySelectorAll('[role=radio]')[1].click();
+        const resolving = [radios(), c.querySelector('[aria-haspopup=menu]').classList.contains('invisible'), [...c.querySelectorAll('button')].at(-1).textContent];
+        press('Resolve');
+        press('Resolve'); press('Cancel');
+        const back = !c.querySelector('textarea'); c.remove();
+        return [head, opened, resolving, back, sent]`);
+      assert.deepEqual(r, [['Comment by Code review', 'Blocking', true], [['true', 'false', 'false'], true, 'Assignee: Builder'],
+        [['false', 'true', 'false'], true, 'Resolve'], true, [
+          { action: 'reply', comment: '', assignee: null }, { action: 'cancel', comment: '', assignee: null },
+          { action: 'assign', comment: 'Only retry 5xx', assignee: 'Builder' }, { action: 'resolve', comment: '', assignee: null }]]);
+    });
+
+    await step('review comment: the assignee picker chooses from a menu; info comment has only Delete', async () => {
+      const r = await js(`const sent = [], c = M3.reviewComment({ text: 'x', assignees: ['Builder', 'Tester'], onAction: (a) => sent.push(a) }); document.body.append(c);
+        [...c.querySelectorAll('button')].find((b) => b.textContent === 'Assign').click();
+        c.querySelector('[aria-haspopup=menu]').click();
+        [...document.querySelectorAll('[role=menu][aria-label=Assignee] [role=menuitem]')].find((m) => m.textContent === 'Tester').click();
+        [...c.querySelectorAll('button')].at(-1).click(); c.remove();
+        const deleted = [], info = M3.infoComment({ text: 'Magic number 250.', line: 53, onDelete: () => deleted.push(1) });
+        const infoButtons = [...info.querySelectorAll('button')].map((b) => b.textContent); info.querySelector('button').click();
+        return [sent[0].assignee, infoButtons, info.querySelector('[data-role]').textContent, deleted.length]`);
+      assert.deepEqual(r, ['Tester', ['deleteDelete'], 'Info', 1]);
     });
 
     await step('reduced motion: the press morph, list selection and switch change at once', async () => {
