@@ -2490,7 +2490,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
     await type2('[data-connection="messages"]', slack);
     await click('[data-save="connections"]');
     await until('saved', `document.querySelector('.st-said.ok')?.textContent.startsWith('Saved preset medium.')`);
-    assert.equal(read().presets.medium.connections.messages, slack || null, 'Medium keeps its connections in the settings file');
+    await until('Medium keeps its connections in the settings file', async () => read().presets.medium.connections.messages === (slack || null));
     await js(`document.querySelector('.st-said').remove()`);  // so the next save's line is the one waited for
   }
   // a skill this computer lacks: said before a task starts, and nothing starts until the user decides
