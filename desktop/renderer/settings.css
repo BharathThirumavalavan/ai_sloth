@@ -86,6 +86,13 @@ textarea.st-text[readonly] { color: var(--color-on-surface-variant); }
 .st-chip { display: inline-flex; align-items: center; gap: 4px; background: var(--color-surface-container-highest); border-radius: var(--radius-small); padding: 0 4px 0 12px; min-height: 28px; color: var(--color-on-surface); }
 .st-chip.missing { background: var(--color-warn-container); color: var(--color-on-warn-container); }
 .st-chip-note { font-size: 12px; }
+/* a dropdown with an icon at its start: a connection's service, the + of Add */
+.st-iconed { position: relative; display: inline-flex; align-items: center; }
+.st-iconed > .icon { position: absolute; left: 12px; pointer-events: none; color: var(--color-primary); }
+.st-iconed > .icon + select.st-in { padding-left: 36px; }
+.st-conn > .st-row { min-height: 64px; padding: 12px 24px; }
+select.st-in.st-add { width: auto; height: 32px; border-radius: 9999px; background-color: var(--color-secondary-container); background-image: none; color: var(--color-on-secondary-container); padding-right: 16px !important; }
+.st-iconed:has(.st-add) > .icon { color: var(--color-on-secondary-container); }
 .st-chip button { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 999px; color: var(--color-on-surface-variant); }
 .st-chip button:hover { background: var(--color-surface-bright); color: var(--color-on-surface); }
 .st-chip button svg { width: 12px; height: 12px; }
