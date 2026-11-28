@@ -199,10 +199,12 @@ step('notes render: titles, tables, bullets, links, answered and waiting questio
   assert.match(heads[1], /^✓The plan is ready for your yesQ1 · ✓ answered/);
   assert.match(heads[3], /^●Question 2The change is ready, one decision for youQ2 · waiting for you/);
   assert.equal(await js(`return document.querySelectorAll('#items table').length`), 2);
-  // a question still waiting reads apart: a soft red dot and the word Question; an answered one has the green tick
-  const look = (i) => js(`const h = document.querySelectorAll('#items .head')[${i}]; return [getComputedStyle(h.querySelector('.dot')).color, h.querySelector('.pill').textContent, getComputedStyle(h.querySelector('.pill')).display]`);
-  assert.deepEqual(await look(3), ['rgb(240, 153, 138)', 'Question 2', 'inline']);
-  assert.deepEqual(await look(1), ['rgb(127, 191, 143)', '', 'none']);
+  // plain text with no dot; a question still waiting has the Question badge, an answered one none
+  const look = (i) => js(`const h = document.querySelectorAll('#items .head')[${i}], b = h.querySelector('[data-role]'); return [getComputedStyle(h.querySelector('.dot')).display, b.textContent, getComputedStyle(b).display, b.dataset.role]`);
+  assert.deepEqual(await look(3), ['none', 'Question 2', 'inline-flex', 'fail']);
+  assert.deepEqual(await look(1), ['none', '', 'none', 'fail']);
+  assert.deepEqual(await js(`const b = document.querySelectorAll('#items .item.note .note-body')[3]; return [[...b.querySelectorAll('h4')].map((x) => x.textContent), getComputedStyle(b.querySelector('ul')).listStyleType, !!b.querySelector('.table-scroll.rounded-medium table')]`),
+    [[], 'none', true], 'no form labels, no bullet marks, the table is the Material inline table');
   // the waiting question's top line has no coloured band, and its answer form sits in its own message, once
   assert.equal(await js(`return getComputedStyle(document.querySelectorAll('#items .head')[3]).backgroundColor`), 'rgba(0, 0, 0, 0)');
   assert.equal(await js(`return document.querySelector('#items [data-href="https://example.com/run/42"]')?.textContent`), 'https://example.com/run/42');
@@ -921,7 +923,7 @@ step('a new question arrives by itself and is answered in its own box: one choic
   await js(`document.querySelectorAll('#items .answer-form .ask-choice input')[1].click(); document.querySelector('#items .answer-form .ask-text').focus()`);
   for (const k of ['o', 'k']) { key(k); await sleep(60); }
   assert.deepEqual(await js(`return [...document.querySelectorAll('#items .answer-form .ask-choice input')].map((i) => i.checked).concat(document.querySelector('#items .answer-form .ask-text').value)`), [false, true, 'ok']);
-  assert.deepEqual(await js(`const b = document.querySelector('#items .answer-form .ask-reject'); const s = document.querySelector('#items .answer-form .ask-send'); return [b.textContent, !!b.querySelector('svg'), b.previousElementSibling.className, b.offsetHeight === s.offsetHeight]`), ['Reject', false, 'ask-send', true], 'two text buttons, one height, words only');
+  assert.deepEqual(await js(`const b = document.querySelector('#items .answer-form .ask-reject'); const s = document.querySelector('#items .answer-form .ask-send'); return [b.textContent, !!b.querySelector('.icon'), b.previousElementSibling === s, b.offsetHeight === s.offsetHeight]`), ['Reject', false, true, true], 'two Material buttons, one height, words only');
   // T037: a toast never covers the answer form's buttons
   assert.equal(await js(`status('✓ Plan version 1 agreed.', 'ok'); const t = document.querySelector('#status').getBoundingClientRect(); return [...document.querySelectorAll('#items .answer-form button, #items .answer-form')].some((x) => { const r = x.getBoundingClientRect(); return r.left < t.right && t.left < r.right && r.top < t.bottom && t.top < r.bottom; })`), false, 'the toast is clear of the answer form and its buttons');
   await shot('12b-question-reject-button');

@@ -247,7 +247,7 @@ function paintTop() {
   keyed($('#alerts'), [roles, S.team?.ok, S.team?.team?.coordinator?.state, !S.team, restart, notices, st.settings_problem, S.restartAsk], () => [
     st.settings_problem ? h('div', { class: 'alert-amber', title: 'ai_sloth settings says where the settings file is and what it may hold', text: `⚠ A setting cannot be used, so the usual steps and side bar show. ${st.settings_problem}` }) : null,
     notices.map((text) => h('div', { class: 'alert-amber', text })),
-    roles.map((r) => h('button', { class: 'alert-amber', onclick: () => showPeek(r), title: 'Click to see it', text: `▲ The ${r} waits for your answer.` })),
+    roles.map((r) => withId(M3.statusChip({ role: 'warn', icon: 'hourglass_top', label: `The ${r} waits for your answer.`, onClick: () => showPeek(r) }), null, { title: 'Click to see it', class: 'self-start' })),
     !S.team ? h('div', { class: 'alert-dim', text: '… checking the team' })
       : !S.team.ok ? h('div', { class: 'alert-red', text: '⚠ The sessions cannot be reached: the team\'s state is unknown and lines cannot be sent.' })
         : S.team.team.coordinator?.state === 'stopped' && h('div', { class: 'alert-red' }, ...(S.restartAsk?.role === 'coordinator'
@@ -333,13 +333,27 @@ function buildItem(it) {
     return { el: h('div', { class: 'item said', 'data-at': it.at || null }, h('div', { class: 'said-label px-1 text-label-small text-on-surface-variant' }, 'The coordinator said in its terminal', h('span', { class: 'msg-time', text: ` · ${hm(it.at)}` })),
       M3.messageBubble({ from: 'agent', content: h('div', { class: 'note-body md' }, md(it.text)) })) };
   }
-  const head = h('div', { class: 'head' }, h('span', { class: 'dot' }), h('span', { class: 'title' }, h('span', { class: 'pill question' }), it.title), h('span', { class: 'meta' }),
+  const badge = withId(M3.statusBadge({ role: 'fail', icon: null, small: true }), null, { class: 'mr-2', hidden: true });
+  const head = h('div', { class: 'head' }, h('span', { class: 'dot' }), h('span', { class: 'title' }, badge, it.title), h('span', { class: 'meta' }),
     h('button', { class: 'pin', 'data-pin': it.at }, pinIcon()));
   return { head, el: h('div', { class: 'item note', 'data-at': it.at || null }, it.asked && h('div', { class: 'asked', text: `You asked: "${it.asked}"` }), head,
-    h('div', { class: 'note-body md' }, md(it.body), it.mermaid && md(`\`\`\`mermaid\n${it.mermaid}\n\`\`\``),
+    noteBody(h('div', { class: 'note-body md' }, md(it.body), it.mermaid && md(`\`\`\`mermaid\n${it.mermaid}\n\`\`\``),
       it.picture && h('div', { class: 'note-picture', role: 'button', tabindex: 0, title: 'Click to see it larger' }),
-      it.files?.length ? thumbs(it.files) : null, it.report && h('p', {}, 'Full report: ', link(it.report, it.report))),
+      it.files?.length ? thumbs(it.files) : null, it.report && h('p', {}, 'Full report: ', link(it.report, it.report)))),
     h('div', { class: 'answer' })) };
+}
+
+// The note form's own labels stay out of sight (the bold first line and the body carry them), and its tables are
+// Material inline tables that keep the wide table's sideways wheel.
+const FORM_LABEL = /^(What happened|What I need from you):?$/;
+function noteBody(body) {
+  for (const label of body.querySelectorAll(':scope > h4')) if (FORM_LABEL.test(label.textContent.trim())) label.remove();
+  for (const box of body.querySelectorAll(':scope > .table-scroll')) {
+    const t = box.querySelector('table');
+    box.replaceWith(withId(M3.inlineTable({ columns: [...t.querySelectorAll('thead th')].map((th) => th.textContent),
+      rows: [...t.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((td) => h('span', {}, ...td.childNodes))) }), null, { class: 'table-scroll w-fit' }));
+  }
+  return body;
 }
 
 function paintHead({ head, it, el }) {
@@ -348,7 +362,9 @@ function paintHead({ head, it, el }) {
   head.classList.toggle('waiting', waiting);
   head.classList.toggle('asked-q', !!it.q && !waiting);
   head.children[0].textContent = it.q && !waiting ? '✓' : '●';
-  head.querySelector('.pill').textContent = waiting ? `Question ${it.q}` : '';
+  const badge = head.querySelector('[data-role]');
+  badge.textContent = waiting ? `Question ${it.q}` : '';
+  badge.hidden = !waiting;
   keyed(head.children[2], [it.q, waiting, hm(it.at)], () => (it.q
     ? [`Q${it.q} · `, waiting ? h('b', { text: 'waiting for you' }) : '✓ answered', h('span', { class: 'msg-time', text: ` · ${hm(it.at)}` })] : h('span', { class: 'msg-time', text: hm(it.at) })));
   const pinned = S.st.pad.some((e) => e.source?.note === it.at);
@@ -493,19 +509,19 @@ function paintNewHint(came) {
 // A question that waits is answered in its own message: the choices it offers (one, or several) and a box to type in.
 // It is not repeated anywhere else; a plain reply in the message box still answers the newest one.
 function paintAnswer(slot, q, a) {
-  keyed(slot, a ? [q, a.answer] : 'none', () => (!a ? [] : h('div', { class: 'answer-form', 'data-q': String(q) },
-    h('div', { class: 'answer-label', text: 'Your answer' }),
-    a.answer.choices.length ? h('div', { class: 'ask-choices' }, a.answer.choices.map((c) => h('label', { class: 'ask-choice' },
-      h('input', { type: a.answer.type === 'many' ? 'checkbox' : 'radio', name: `ask-${q}`, value: c,
+  keyed(slot, a ? [q, a.answer] : 'none', () => (!a ? [] : h('div', { class: 'answer-form mt-2 flex max-w-3xl flex-col gap-2 rounded-large bg-surface-container-high p-3 font-sans', 'data-q': String(q) },
+    h('div', { class: 'answer-label text-label-medium text-on-surface-variant', text: 'Your answer' }),
+    a.answer.choices.length ? h('div', { class: 'flex flex-col gap-0.5' }, a.answer.choices.map((c) => h('label', { class: 'ask-choice state-layer flex min-h-7 cursor-pointer items-center gap-2 rounded-full px-3 text-body-medium text-on-surface' },
+      h('input', { type: a.answer.type === 'many' ? 'checkbox' : 'radio', name: `ask-${q}`, value: c, class: 'm-0 size-4 accent-primary',
         onmousedown: (e) => { e.target.dataset.was = String(e.target.checked); },
         onclick: (e) => { if (e.target.type === 'radio' && e.target.dataset.was === 'true') e.target.checked = false; } }), h('span', { text: c })))) : null,
-    h('div', { class: 'ask-row' },
-      h('textarea', { class: 'ap-input ask-text', rows: 1, 'aria-label': `Your answer to question ${q}`,
-        placeholder: a.answer.choices.length ? 'Add a note to your answer (optional)' : 'Type your answer here',
+    h('div', { class: 'flex items-end gap-2' },
+      h('textarea', { class: 'ask-text field-sizing-content m-0 max-h-40 min-w-0 flex-1 resize-none rounded-large border-0 bg-surface-container-highest px-3 py-1.5 font-sans text-body-medium text-on-surface outline-primary placeholder:text-on-surface-variant focus:outline-2',
+        rows: 1, 'aria-label': `Your answer to question ${q}`, placeholder: a.answer.choices.length ? 'Add a note to your answer (optional)' : 'Type your answer here',
         onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!e.repeat) answerQuestion(q); } } }),
-      h('button', { class: 'ask-send', text: 'Send answer', onclick: () => answerQuestion(q) }),
-      h('button', { class: 'ask-reject', text: 'Reject', title: 'Not answering this one: the team stops waiting for it and carries on', onclick: () => answerQuestion(q, true) })),
-    h('div', { class: 'ask-error', role: 'alert' }))));  // what went wrong with this answer shows in its own form
+      withId(M3.button({ label: 'Send answer', onClick: () => answerQuestion(q) }), null, { class: 'ask-send' }),
+      withId(M3.button({ label: 'Reject', variant: 'text', onClick: () => answerQuestion(q, true) }), null, { class: 'ask-reject', title: 'Not answering this one: the team stops waiting for it and carries on' })),
+    h('div', { class: 'ask-error text-body-small text-error', role: 'alert' }))));  // what went wrong with this answer shows in its own form
 }
 
 async function answerQuestion(q, reject = false) {
