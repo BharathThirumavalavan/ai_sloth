@@ -5,7 +5,7 @@ const { app, BrowserWindow } = require('electron');
 const { driver, sleep, drawnRgb } = require('./drive');
 
 const GALLERY = path.join(__dirname, '../renderer/components/gallery.html');
-const SECTIONS = ['bubble', 'approval', 'link-chip', 'table', 'chat-input', 'reply', 'badges', 'button', 'icon-button', 'fab', 'extended-fab', 'fab-menu',
+const SECTIONS = ['bubble', 'approval', 'link-chip', 'table', 'chat-input', 'reply', 'badges', 'button', 'icon-button',
   'chip-filter', 'chip-assist', 'chip-input', 'text-field', 'chip-status', 'switch', 'checkbox', 'list', 'rail', 'tabs', 'editor-tab', 'header', 'brand', 'card', 'floating-card', 'menu',
   'dialog', 'tooltip', 'divider', 'avatar', 'elevation', 'agent-row', 'agents-chip', 'stage-list', 'stage-card', 'board', 'status-bar', 'search-field', 'approval-card', 'rules', 'review-comment', 'status-line'];
 const SETTLE = 900;  // the slowest spring here (spatial default: 380, damping 0.8) is within 1% of its end by then
@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
       const roles = (names) => Promise.all(names.map((n) => shown('style', `color: var(--color-${n})`, 'color')));
       const hex = (list) => list.map((x) => `rgb(${[0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16)).join(', ')})`);
       const TODAY = { surface: '111415', 'surface-container-low': '191c1d', 'surface-container-highest': '323536', 'on-surface': 'e1e3e3', outline: '8a9295', primary: '51d7ef',
-        'on-primary': '003740', 'primary-container': '004e5a', 'on-primary-container': 'a1efff', 'secondary-container': '36484d', tertiary: 'c1f369', 'on-tertiary': '243600' };
+        'on-primary': '003740', 'primary-container': '004e5a', 'on-primary-container': 'a1efff', 'secondary-container': '36484d', tertiary: 'fca675', 'on-tertiary': '472511', 'tertiary-container': 'b2540c', 'on-tertiary-container': 'fff2e9' };
       assert.deepEqual(await roles(Object.keys(TODAY)), hex(Object.values(TODAY)));
       await js(`document.documentElement.style.setProperty('--theme-primary', '#6750a4'); document.documentElement.style.setProperty('--theme-background', '#1c1b1f')`);
       const alt = [await roles(['on-primary', 'primary-container', 'on-primary-container', 'surface-container-low', 'on-surface', 'secondary']), await shown('class', 'bg-primary-container', 'backgroundColor')];
@@ -76,16 +76,17 @@ app.whenReady().then(async () => {
       const r = await js(`const tree = document.querySelector('#tree-demo [role=tree]'); tree.select('types'); await new Promise((r) => setTimeout(r, ${SETTLE}));
         const row = (id) => tree.querySelector('[data-id=' + id + ']');
         const pill = (id) => row(id).querySelector('.rounded-full.h-full');
-        return [row('app').getAttribute('aria-selected'), row('types').getAttribute('aria-selected'), pill('app').getBoundingClientRect().width, pill('types').getBoundingClientRect().width === row('types').getBoundingClientRect().width]`);
-      assert.deepEqual(r, ['false', 'true', 0, true]);
+        return [row('app').getAttribute('aria-selected'), row('types').getAttribute('aria-selected'), pill('app').getBoundingClientRect().width, pill('types').getBoundingClientRect().width === row('types').getBoundingClientRect().width,
+          __rgb(getComputedStyle(pill('types')).backgroundColor)]`);
+      assert.deepEqual(r, ['false', 'true', 0, true, 'rgb(0, 78, 90)'], 'the selected row on the tonal teal');
     });
 
-    await step('the rail: the active pill moves to the clicked item and its icon fills', async () => {
+    await step('the rail: the active pill moves to the clicked item and its icon fills; the pill is the tonal teal, not the filled one', async () => {
       const r = await js(`const rail = document.querySelector('#rail-demo nav'); rail.querySelector('[data-id=search]').click(); await new Promise((r) => setTimeout(r, ${SETTLE}));
-        const it = rail.querySelector('[data-id=search]');
-        return [it.getAttribute('aria-current'), it.querySelector('.icon').classList.contains('icon-filled'), it.querySelector('.rounded-full.h-full').getBoundingClientRect().width,
-          rail.querySelector('[data-id=files] .rounded-full.h-full').getBoundingClientRect().width]`);
-      assert.deepEqual(r, ['page', true, 40, 0]);
+        const it = rail.querySelector('[data-id=search]'), pill = it.querySelector('.rounded-full.h-full');
+        return [it.getAttribute('aria-current'), it.querySelector('.icon').classList.contains('icon-filled'), pill.getBoundingClientRect().width,
+          rail.querySelector('[data-id=files] .rounded-full.h-full').getBoundingClientRect().width, __rgb(getComputedStyle(pill).backgroundColor), __rgb(getComputedStyle(it.querySelector('.icon')).color)]`);
+      assert.deepEqual(r, ['page', true, 40, 0, 'rgb(0, 78, 90)', 'rgb(161, 239, 255)']);
     });
 
     await step('tabs: the pill slides to the chosen tab and takes its width', async () => {
@@ -144,16 +145,6 @@ app.whenReady().then(async () => {
       assert.deepEqual(r, [['true', true, '', 12], ['false', false, '', 14]]);
     });
 
-    await step('FAB menu: opening turns the button into a round close button and brings in its items; Escape closes it', async () => {
-      const r = await js(`const m = M3.fabMenu({ items: [{ icon: 'chat', label: 'New chat' }, { icon: 'description', label: 'New note' }] }); document.body.append(m);
-        const btn = m.lastElementChild; btn.click(); await new Promise((r) => setTimeout(r, ${SETTLE}));
-        const open = [btn.getAttribute('aria-expanded'), btn.textContent, M3.cornerRadius(btn), [...m.querySelectorAll('[role=menuitem]')].map((x) => getComputedStyle(x).opacity)];
-        m.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); await new Promise((r) => setTimeout(r, ${SETTLE}));
-        const closed = [btn.getAttribute('aria-expanded'), btn.textContent, M3.cornerRadius(btn), m.querySelectorAll('[role=menuitem]').length]; m.remove();
-        return [open, closed]`);
-      assert.deepEqual(r, [['true', 'close', 20, ['1', '1']], ['false', 'add', 12, 0]]);
-    });
-
     await step('chat input: send is off until there is text; Enter sends and clears', async () => {
       const r = await js(`const sent = [], f = M3.chatInput({ onSend: (t) => sent.push(t) }), send = f.querySelector('button');
         document.body.append(f);
@@ -209,13 +200,13 @@ app.whenReady().then(async () => {
       assert.deepEqual(r, [true, [0, 0, 0, 82], false]);
     });
 
-    await step('elevation: FAB rests at level 3 and hover is level 4', async () => {
-      const shadow = () => js(`return getComputedStyle(document.querySelector('#sec-elevation button')).boxShadow`);
-      assert.ok((await shadow()).endsWith('rgba(0, 0, 0, 0.3) 0px 1px 3px 0px, rgba(0, 0, 0, 0.15) 0px 4px 8px 3px'), 'level 3 at rest');
-      const [x, y] = await js(`const f = document.querySelector('#sec-elevation button'); f.scrollIntoView({ block: 'center' }); const r = f.getBoundingClientRect(); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)]`);
+    await step('elevation: an elevated card rests at level 1 and hover is level 2', async () => {
+      const shadow = () => js(`return getComputedStyle(document.querySelector('#sec-elevation [role=button]')).boxShadow`);
+      assert.ok((await shadow()).endsWith('rgba(0, 0, 0, 0.3) 0px 1px 2px 0px, rgba(0, 0, 0, 0.15) 0px 1px 3px 1px'), `level 1 at rest: ${await shadow()}`);
+      const [x, y] = await js(`const f = document.querySelector('#sec-elevation [role=button]'); f.scrollIntoView({ block: 'center' }); const r = f.getBoundingClientRect(); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)]`);
       win.webContents.sendInputEvent({ type: 'mouseMove', x, y });
       await sleep(400);
-      assert.ok((await shadow()).endsWith('rgba(0, 0, 0, 0.3) 0px 2px 3px 0px, rgba(0, 0, 0, 0.15) 0px 6px 10px 4px'), `level 4 on hover: ${await shadow()}`);
+      assert.ok((await shadow()).endsWith('rgba(0, 0, 0, 0.3) 0px 1px 2px 0px, rgba(0, 0, 0, 0.15) 0px 2px 6px 2px'), `level 2 on hover: ${await shadow()}`);
       win.webContents.sendInputEvent({ type: 'mouseMove', x: 1, y: 1 });
     });
 
@@ -332,14 +323,14 @@ app.whenReady().then(async () => {
         [['done', 'check_circleReminderDone'], ['now', 'radio_button_checkedRetryTestingT— Writing the 429 test']]]);
     });
 
-    await step('board: a column counts its cards; a card shows id, title, agent avatars and status, and a click reaches onClick', async () => {
+    await step('board: a column counts its cards; a card shows id, title, agent avatars and status, and a click reaches onClick; the current task\'s dot is orange', async () => {
       const r = await js(`const opened = [], c = M3.taskCard({ id: 'PLA-1', title: 'Calendar sync tests', agents: ['T', 'B'], status: { role: 'info', label: 'Working' }, onClick: () => opened.push('PLA-1') });
         const col = M3.boardColumn({ title: 'Testing', cards: [c] }); c.click();
         const current = M3.taskCard({ id: 'PLA-2', title: 'Brief posting retry', current: true });
         return [col.getAttribute('aria-label'), col.querySelector('[role=status]').textContent, c.textContent,
           [...c.querySelectorAll('[role=img]')].map((a) => a.classList.contains('text-primary-container') && a.querySelector('path').getAttribute('d') === M3.SHAPES.circle),
           c.querySelector('[data-role]').dataset.role, opened, M3.boardColumn({ title: 'Revisions' }).querySelector('[role=status]').textContent,
-          [!!c.querySelector('[aria-label="Current task"]'), !!current.querySelector('[aria-label="Current task"]'), current.classList.contains('ring-1')]]`);
+          [!!c.querySelector('[aria-label="Current task"]'), !!current.querySelector('[aria-label="Current task"]')?.classList.contains('bg-tertiary'), current.classList.contains('ring-1')]]`);
       assert.deepEqual(r, ['Testing', '1', 'PLA-1Calendar sync testsTBWorking', [true, true], 'info', ['PLA-1'], '0', [false, true, true]]);
     });
 

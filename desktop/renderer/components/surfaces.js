@@ -174,8 +174,8 @@
   const AVATAR_SIZE = { 24: 'size-6 text-label-small-emphasized', 32: 'size-8 text-label-medium-emphasized', 40: 'size-10 text-label-large-emphasized' };
   // With onClick the avatar is a button with its label as the tooltip.
   function avatar({ initials = '', agent = false, shape: name = agent ? 'circle' : 'cookie9', size = 32, label, onClick } = {}) {
-    const look = `relative inline-flex shrink-0 items-center justify-center font-sans ${AVATAR_SIZE[size]} ${agent ? 'text-primary-container' : 'text-tertiary'}`;
-    const kids = [shape(name), h('span', { class: `relative ${agent ? 'text-on-primary-container' : 'text-on-tertiary'}`, text: initials })];
+    const look = `relative inline-flex shrink-0 items-center justify-center font-sans ${AVATAR_SIZE[size]} ${agent ? 'text-primary-container' : 'text-secondary'}`;
+    const kids = [shape(name), h('span', { class: `relative ${agent ? 'text-on-primary-container' : 'text-on-secondary'}`, text: initials })];
     if (!onClick) return h('span', { role: 'img', 'aria-label': label || initials, class: look }, kids);
     return root.M3.tooltip(h('button', { type: 'button', 'aria-label': label || initials, onclick: onClick,
       class: `state-layer m-0 cursor-pointer rounded-full border-0 bg-transparent p-0 ${look}` }, kids), label || initials, { side: 'right' });
