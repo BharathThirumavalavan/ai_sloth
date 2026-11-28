@@ -454,16 +454,9 @@ step('the side bar: steps, Source Control\'s changes as a tree with their status
   assert.equal(await js(`return ${rowWords('#grp-changes')}`),
     `Repositories / ${path.basename(fx.repo)}…/${path.basename(path.dirname(fx.repo))}master* / Changes2 / app / names.jsU / reminders.jsM`, 'the repository with its branch, marked as changed; its Changes, a folder, the files with their letters');
   assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-changes .scm-file')].map((r) => [r.title, r.dataset.letter, getComputedStyle(r.querySelector('.scm-letter')).color])`),
-    [['app/names.js · Untracked', 'U', 'rgb(188, 238, 205)'], ['app/reminders.js · Modified', 'M', 'rgb(242, 227, 158)']], 'each letter in a badge of its status colour, its word in the tooltip');
+    [['app/names.js · Untracked', 'U', 'oklch(0.907 0.0793209 211.699)'], ['app/reminders.js · Modified', 'M', 'rgb(255, 218, 214)']], 'each letter in a round badge, M red and U teal as E13 draws them, its word in the tooltip');
   assert.equal(await js(`return document.querySelector('#activity [data-badge=\"scm\"]').textContent`), '2', 'the Source Control icon counts the changes');
-  // a group's sum shows only while it is folded (as Team's does); open, its title's tooltip still says it
-  const sum = (g) => js(`const f = document.querySelector('.group[data-group="${g}"] .fold'); return [getComputedStyle(f.querySelector('.fold-sum')).display !== 'none', f.title]`);
-  assert.deepEqual(await sum('changes'), [false, '2 changes'], 'open: no sum beside the title');
-  await click('.group[data-group="changes"] .fold');
-  await until('Changes folded', `document.querySelector('.group[data-group="changes"]').classList.contains('is-folded')`);
-  assert.deepEqual(await sum('changes'), [true, '2 changes'], 'folded: the sum shows');
-  await click('.group[data-group="changes"] .fold');
-  await until('Changes open again', `!document.querySelector('.group[data-group="changes"]').classList.contains('is-folded')`);
+  assert.deepEqual(await js(`return [document.querySelector('#side-name').textContent, !!document.querySelector('.group[data-group="changes"] .fold')]`), ['Source Control', false], 'Source Control named once, by the side bar\'s title (E13)');
   assert.deepEqual(await js(`return [...document.querySelectorAll('.group[data-group] .fold-sum')].filter((x) => x.textContent && !x.classList.contains('when-folded')).map((x) => x.textContent)`), [], 'every group\'s sum is for folded groups only');
   assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-changes [aria-expanded] > .tree-twisty')].map((a) => getComputedStyle(a, '::before').content)`), ['"chevron_right"', '"chevron_right"', '"chevron_right"'], 'Repositories, Changes and the folder fold');
   // a folder row folds: its files go and its chevron turns back; a second click brings them back
@@ -475,6 +468,16 @@ step('the side bar: steps, Source Control\'s changes as a tree with their status
   const small = (sels) => js(`return [...document.querySelectorAll('${sels}')].filter((b) => { const r = b.getBoundingClientRect(); return r.width < 24 || r.height < 24; }).map((b) => b.id || b.className)`);
   await openTab('notes');
   assert.deepEqual(await small('#secret-add, #pad-add'), []);
+  // a group's sum shows only while it is folded; open, its title's tooltip still says it
+  const summed = await js(`return [...document.querySelectorAll('#side .group:not(.off):not(.tab-off)')].find((g) => g.querySelector('.fold-sum')?.textContent)?.dataset.group`);
+  const sum = () => js(`const f = document.querySelector('.group[data-group="${summed}"] .fold'); return [getComputedStyle(f.querySelector('.fold-sum')).display !== 'none', f.title]`);
+  const said = await js(`return document.querySelector('.group[data-group="${summed}"] .fold-sum').textContent`);
+  assert.deepEqual(await sum(), [false, said], `open: no sum beside the title (${summed})`);
+  await click(`.group[data-group="${summed}"] .fold`);
+  await until('folded', `document.querySelector('.group[data-group="${summed}"]').classList.contains('is-folded')`);
+  assert.deepEqual(await sum(), [true, said], 'folded: the sum shows');
+  await click(`.group[data-group="${summed}"] .fold`);
+  await until('open again', `!document.querySelector('.group[data-group="${summed}"]').classList.contains('is-folded')`);
   await openTab('team');
   await until('the team as it is now (the screen the step before put back is read on the next poll)', `/●coordinator.*●builder.*○tester/s.test(document.querySelector('.group[data-group="team"]').textContent)`);
   // a running session reads green, an idle one grey, one that asks amber: never the same look

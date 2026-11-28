@@ -624,6 +624,7 @@ function askName(headline, value, done, run) {
   const name = value.lastIndexOf('/') + 1, dot = value.lastIndexOf('.');
   input.setSelectionRange(name, dot > name ? dot : value.length);
 }
+const newFolder = (at) => askName('New folder', at, 'Create', (name) => api.call('files_new', { path: name, folder: true }));
 
 function deleteFile(path, folder) {
   const busy = unsaved(path);
@@ -645,7 +646,7 @@ function fileMenu(path, folder, row) {
   const copy = (text) => { api.copy(text); status('✓ Copied.', 'ok'); }, at = folder ? `${path}/` : folderOf(path);
   M3.menu({ label: `Actions on ${path}`, items: [
     { label: 'New File', icon: 'note_add', onClick: () => newFile(at) },
-    { label: 'New Folder', icon: 'create_new_folder', onClick: () => askName('New folder', at, 'Create', (name) => api.call('files_new', { path: name, folder: true })) },
+    { label: 'New Folder', icon: 'create_new_folder', onClick: () => newFolder(at) },
     'divider',
     { label: 'Copy Path', icon: 'content_copy', onClick: () => copy(`${S.st?.cwd || ''}/${path}`) },
     { label: 'Copy Relative Path', icon: 'link', onClick: () => copy(path) },
@@ -883,5 +884,6 @@ function wireDocs() {
   $('#side-scroll').addEventListener('dblclick', (e) => { const t = activeTab(); if (t && e.target.closest('[data-path]:not([aria-expanded])')) setLayout(Layout.keepOpen(S.layout, S.layout.focus, t.key)); });
   document.addEventListener('dragend', endDrag);
   $('#files-add').addEventListener('click', () => newFile());
+  $('#files-folder').addEventListener('click', () => newFolder(''));
 }
 addEventListener('DOMContentLoaded', wireDocs);
