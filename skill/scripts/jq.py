@@ -116,7 +116,7 @@ def main(argv):
     if exit_status:
         if not out:
             return 4
-        return 1 if out[-1] in (None, False) else 0
+        return 1 if out[-1] is None or out[-1] is False else 0  # `in` would take 0 for false (0 == False)
     return 0
 
 
