@@ -122,15 +122,14 @@ def note_add(g, by, body, file=None, line=None):
 
 def note_do(g, id, action, text=""):
     """done, reopen, delete or edit (with text): a new line for the note; (row, None) or (None, why)."""
-    row = next((n for n in notes(g) if n["id"] == id), None)
-    if not row:
-        return None, f"There is no note {id}."
     if action == "edit" and not (str(text or "").strip() and len(text) <= NOTE_MAX):
         return None, f"A note needs words, and not more than {NOTE_MAX} characters."
     change = {"done": {"status": "done"}, "reopen": {"status": "open"}, "delete": {"status": "deleted"}, "edit": {"body": str(text or "").strip()}}.get(action)
     if change is None:
         return None, "That action is not known."
-    return note_write(g, {**row, **change})
+    with locked(g):
+        row = next((n for n in notes(g) if n["id"] == id), None)
+        return note_write(g, {**row, **change}) if row else (None, f"There is no note {id}.")
 
 
 def main(argv):
