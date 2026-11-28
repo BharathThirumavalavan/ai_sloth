@@ -576,7 +576,7 @@ NEXT_STEP = ((re.compile(r"authentication failed|could not read username|permiss
               "Add a remote in a terminal (git remote add origin <address>), then try again."),
              (re.compile(r"conflict|unmerged", re.I), "Resolve the files marked C in Changes, then commit."),
              (re.compile(r"would be overwritten|commit your changes or stash them", re.I), "Commit or stash your changes, then try again."))
-REJECTED = re.compile(r"\[rejected\]|non-fast-forward|fetch first", re.I)  # the remote has commits this branch lacks
+NO_UPSTREAM = re.compile(r"has no upstream branch", re.I)
 
 
 def git_act(repo, done, *args):
@@ -591,10 +591,11 @@ def git_act(repo, done, *args):
     return {"ok": True, "status": f"{Path(repo).name}: {done}." + (f" {said.splitlines()[-1]}" if said else "")}
 
 
-PULL_HOW = {"merge": ("--no-rebase", "--no-edit"), "rebase": ("--rebase",), "ff-only": ("--ff-only",)}
+PULL_HOW = {None: (), "rebase": ("--rebase",), "ff-only": ("--ff-only",)}
 
 
-def scm_pull(issue, g, repo, how="merge"):
+def scm_pull(issue, g, repo, how=None):
+    """Pull is exactly `git pull`; Rebase and Fast-forward only are menu items of their own."""
     if how not in PULL_HOW:
         return {"error": "not a way of pulling this window knows"}
     return git_act(repo, "pulled", "pull", *PULL_HOW[how])
@@ -609,21 +610,19 @@ def scm_remotes(issue, g, repo):
 
 
 def scm_push(issue, g, repo, remote=None, force=False, main_ok=False):
-    """git push. A branch with no upstream yet is published to the remote named (asked first: need "publish"); one the
-    remote refuses for its new commits asks for Pull then Push, or Force push (need "pull"). Force is
-    --force-with-lease, and on main or master only with main_ok, the user's second yes."""
+    """Push is exactly `git push`. When git says the branch has no upstream, the failure offers Publish (need
+    "publish"), which pushes to the remote named and tracks it. Force is --force-with-lease, and on main or master
+    only with main_ok, the user's second yes."""
     branch = (R.git(repo, "branch", "--show-current") or "").strip()
     remotes = scm_remotes(issue, g, repo)["remotes"]
-    if remote is None and branch and R.git(repo, "rev-parse", "--abbrev-ref", "@{upstream}") is None:
-        if not remotes:
-            return {"ok": False, "status": f"{Path(repo).name}: not pushed. It has no remote.", "said": "This repository has no remote to push to.", "next": NEXT_STEP[1][1]}
-        return {"ok": False, "need": "publish", "branch": branch, "remotes": remotes, "status": f"{branch} has no branch on a remote yet."}
     if remote is not None and remote not in remotes:
         return {"ok": False, "status": f"Not pushed: {Path(repo).name} has no remote named {remote}."}
     if force and branch in ("main", "master") and not main_ok:
         return {"ok": False, "need": "main", "status": f"Not pushed: force pushing {branch} needs your second yes."}
     done = git_act(repo, "force pushed" if force else "pushed", "push", *(["--force-with-lease"] if force else []), *(["-u", remote, branch] if remote else []))
-    return {**done, "need": "pull"} if not done["ok"] and REJECTED.search(done["said"]) else done
+    if not done["ok"] and remote is None and remotes and NO_UPSTREAM.search(done["said"]):
+        return {**done, "need": "publish", "branch": branch, "remotes": remotes}
+    return done
 
 
 def scm_commit(issue, g, repo, message=""):

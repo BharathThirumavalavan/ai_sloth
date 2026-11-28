@@ -844,19 +844,20 @@ check("fetch: the remote's new commit arrives, nothing is merged", (act("scm_fet
 ggit(OTHER, "push", "-q", "origin", "--delete", "gone")
 check("fetch with prune and from every remote: a branch deleted on the remote goes", (act("scm_fetch", prune=True, every=True)["ok"], ggit(MINE, "branch", "-r")),
       (True, "origin/HEAD -> origin/main\n  origin/main"))
-check("pull fast-forward only; an unknown way is refused", (act("scm_pull", how="ff-only")["ok"], ggit(MINE, "log", "-1", "--format=%s"), act("scm_pull", how="octopus")),
+check("pull is a plain git pull, here a fast-forward; an unknown way is refused", (act("scm_pull")["ok"], ggit(MINE, "log", "-1", "--format=%s"), act("scm_pull", how="octopus")),
       (True, "from-other", {"error": "not a way of pulling this window knows"}))
 other_commits("other-2")
 (MINE / "a.txt").write_text("a3\n")
 act("scm_commit", message="mine-2")
 rejected = act("scm_push")
-check("push the remote refuses for its new commits: git's message and Pull then Push or Force push offered", (rejected["ok"], rejected["need"], "rejected" in rejected["said"]), (False, "pull", True))
+check("push the remote refuses for its new commits: it fails with git's own message and offers nothing", (rejected["ok"], "need" in rejected, "rejected" in rejected["said"]), (False, False, True))
+check("pull fast-forward only fails over branches that went apart, with git's own words", act("scm_pull", how="ff-only")["ok"], False)
 check("pull with rebase puts this branch's commit on top; the push then goes",
       (act("scm_pull", how="rebase")["ok"], ggit(MINE, "log", "-3", "--format=%s").split("\n"), act("scm_push")["ok"]), (True, ["mine-2", "other-2", "from-other"], True))
 ggit(MINE, "commit", "-q", "--amend", "-m", "mine-2 again")
 check("force push: refused on main without the second yes; --force-with-lease with it",
-      (act("scm_push")["need"], act("scm_push", force=True), act("scm_push", force=True, main_ok=True)["status"].startswith("mine: force pushed."), ggit(BARE, "log", "-1", "--format=%s", "main")),
-      ("pull", {"ok": False, "need": "main", "status": "Not pushed: force pushing main needs your second yes."}, True, "mine-2 again"))
+      ("need" in act("scm_push"), act("scm_push", force=True), act("scm_push", force=True, main_ok=True)["status"].startswith("mine: force pushed."), ggit(BARE, "log", "-1", "--format=%s", "main")),
+      (False, {"ok": False, "need": "main", "status": "Not pushed: force pushing main needs your second yes."}, True, "mine-2 again"))
 other_commits("other-3")
 check("force with lease: a remote commit this clone never fetched is not overwritten",
       (act("scm_push", force=True, main_ok=True)["ok"], ggit(BARE, "log", "-1", "--format=%s", "main")), (False, "other-3"))
@@ -865,9 +866,10 @@ act("scm_pull", how="rebase")
 check("create branch: a name git refuses is refused; a good one is made and checked out, keeping the changes",
       ([act("scm_checkout", new=n)["status"] for n in ("-x", "a..b", " ")], act("scm_checkout", new="feature/x"), ggit(MINE, "branch", "--show-current")),
       (["Not made: '-x' cannot be a branch name.", "Not made: 'a..b' cannot be a branch name.", "Not made: '' cannot be a branch name."], {"ok": True, "status": "mine: made feature/x."}, "feature/x"))
-check("push a new branch: asks to publish, naming the branch and the remotes; an unknown remote is refused; publish sets its upstream",
-      (act("scm_push"), act("scm_push", remote="nowhere")["status"], act("scm_push", remote="origin")["ok"], ggit(MINE, "rev-parse", "--abbrev-ref", "@{upstream}")),
-      ({"ok": False, "need": "publish", "branch": "feature/x", "remotes": ["origin"], "status": "feature/x has no branch on a remote yet."}, "Not pushed: mine has no remote named nowhere.", True, "origin/feature/x"))
+new_push = act("scm_push")
+check("push a new branch: git push fails with git's words and offers Publish, naming the branch and the remotes; an unknown remote is refused; publish sets its upstream",
+      ([new_push[k] for k in ("ok", "need", "branch", "remotes")], "has no upstream branch" in new_push["said"], act("scm_push", remote="nowhere")["status"], act("scm_push", remote="origin")["ok"], ggit(MINE, "rev-parse", "--abbrev-ref", "@{upstream}")),
+      ([False, "publish", "feature/x", ["origin"]], True, "Not pushed: mine has no remote named nowhere.", True, "origin/feature/x"))
 other_commits("side", "side")
 act("scm_fetch")
 check("branches: the one checked out, local ones then remote ones, no origin/HEAD",

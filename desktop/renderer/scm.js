@@ -101,37 +101,25 @@ function scmDialog({ icon, headline, body, content = [], actions, hook }) {
 async function gitDo(repo, cmd, args, title) {
   status(`${title}…`);
   const r = await api.call(cmd, { repo, ...args });
+  say(r);
   if (r.need === 'publish') publish(repo, r);
-  else say(r);
-  if (r.need === 'pull') pushRefused(repo, r);
   else if (r.said) gitFailed(title, r);
   scmRefresh();
   return r;
 }
 
 function gitFailed(title, r) {
-  const d = scmDialog({ icon: 'error', headline: `${title} did not go through`, hook: 'failed', content: [gitWords(r.said), dialogText(r.next)],
-    actions: [filledButton('OK', () => d.closeDialog())] });
+  const d = scmDialog({ icon: 'error', headline: `${title} did not go through`, hook: 'failed', content: [gitWords(r.said)],
+    actions: [filledButton('Close', () => d.closeDialog())] });
 }
 
+// git's own words for a branch with no upstream, with Publish: it pushes to the remote picked and tracks it.
 function publish(repo, r) {
   let remote = r.remotes.includes('origin') ? 'origin' : r.remotes[0];
-  const go = (always) => {
-    if (always) { prefs.alwaysPublish = true; savePrefs(); }
-    return gitDo(repo, 'scm_push', { remote }, 'Publish');
-  };
-  if (prefs.alwaysPublish) return go();
   const picker = r.remotes.length > 1 && M3.list({ label: 'Remote', selected: remote, items: r.remotes.map((x) => ({ id: x, label: x, icon: 'cloud' })), onSelect: (id) => { remote = id; } });
-  const d = scmDialog({ icon: 'cloud_upload', headline: `Publish ${r.branch} to ${r.remotes.length > 1 ? 'a remote' : remote}?`, hook: 'publish',
-    body: `${r.branch} has no branch on a remote yet. Publishing pushes it there under its own name and tracks it.`, content: picker ? [picker] : [],
-    actions: [textButton('Always publish', () => { d.closeDialog(); go(true); }, { 'data-publish': 'always' }), cancelButton(() => d), filledButton('Publish', () => { d.closeDialog(); go(); }, { 'data-publish': 'once' })] });
+  const d = scmDialog({ icon: 'error', headline: 'Push did not go through', hook: 'publish', content: [gitWords(r.said), ...(picker ? [picker] : [])],
+    actions: [textButton('Close', () => d.closeDialog()), filledButton(`Publish ${r.branch}`, () => { d.closeDialog(); gitDo(repo, 'scm_push', { remote }, 'Publish'); }, { 'data-publish': 'once' })] });
   return d;
-}
-
-function pushRefused(repo, r) {
-  const d = scmDialog({ icon: 'sync_problem', headline: 'The remote has commits you do not have', hook: 'refused', body: 'Pull them first, then push. Or force push to overwrite them with your copy.',
-    content: [gitWords(r.said)], actions: [cancelButton(() => d), textButton('Force push…', () => { d.closeDialog(); forcePush(repo); }, { 'data-refused': 'force' }),
-      filledButton('Pull then push', async () => { d.closeDialog(); if ((await gitDo(repo, 'scm_pull', {}, 'Pull')).ok) gitDo(repo, 'scm_push', {}, 'Push'); }, { 'data-refused': 'pull' })] });
 }
 
 // Force push is --force-with-lease; main and master also need the box ticked, the user's second yes.

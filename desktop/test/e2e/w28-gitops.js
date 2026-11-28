@@ -56,9 +56,9 @@ module.exports = (step, T) => {
     await T.until('no changes left, the box empty', `document.querySelectorAll('#grp-changes .scm-file').length === 0 && document.querySelector('#scm-message').value === ''`, 10000);
   });
 
-  step('w28 Push of a branch with no remote branch asks to publish it to origin; Publish pushes it and tracks it; Fetch reports', async () => {
+  step('w28 Push is a plain git push: with no upstream it fails with git\'s words and offers Publish, which pushes and tracks it; Fetch reports', async () => {
     await menu('Push');
-    await T.until('the publish dialog', `${dialog('publish')}?.querySelector('h2').textContent === 'Publish ${branch} to origin?'`, 10000);
+    await T.until('the error dialog with git\'s words and Publish', `${dialog('publish')}?.querySelector('h2').textContent === 'Push did not go through' && ${dialog('publish')}.querySelector('.scm-said').textContent.includes('has no upstream branch')`, 10000);
     await T.shot('w28-publish');
     await press('publish', 'data-publish="once"');
     await statusSays('✓ work: pushed.');
@@ -66,19 +66,27 @@ module.exports = (step, T) => {
     git(fx.root, 'clone', '-q', bare, other);
     await menu('Fetch (Prune)');
     await statusSays('✓ work: fetched.');
+    otherPushes('teammate-0.txt');
+    await menu('Pull');
+    await statusSays('✓ work: pulled.');
+    assert.equal(git(fx.repo, 'log', '-1', '--format=%s'), 'teammate-0.txt', 'a plain git pull brought the teammate\'s commit');
   });
 
-  step('w28 a push the remote refuses for its new commits offers Pull then Push, which does both', async () => {
+  step('w28 a push the remote refuses fails with git\'s words and only Close; Pull (Rebase) then Push go through', async () => {
     otherPushes('teammate.txt');
     fs.writeFileSync(path.join(fx.repo, 'mine.txt'), 'mine\n');
     git(fx.repo, 'add', 'mine.txt');
     git(fx.repo, 'commit', '-q', '-m', 'mine');
     await menu('Push');
-    await T.until('the refused dialog with git\'s words', `${dialog('refused')}?.querySelector('.scm-said').textContent.includes('rejected')`, 20000);
+    await T.until('the error dialog with git\'s words', `${dialog('failed')}?.querySelector('.scm-said').textContent.includes('rejected')`, 20000);
+    assert.deepEqual(await T.js(`return [...${dialog('failed')}.querySelectorAll('button')].map((b) => b.textContent)`), ['Close'], 'nothing done for the user: only Close');
     await T.shot('w28-push-refused');
-    await press('refused', 'data-refused="pull"');
+    await T.js(`${dialog('failed')}.querySelector('button').click()`);
+    await menu('Pull (Rebase)');
+    await statusSays('✓ work: pulled.');
+    await menu('Push');
     await statusSays('✓ work: pushed.');
-    assert.equal(git(bare, 'log', '-1', '--format=%P', branch).split(' ').length, 2, 'the merge of both went up');
+    assert.deepEqual(git(bare, 'log', '-2', '--format=%s', branch).trim().split('\n'), ['mine', 'teammate.txt'], 'mine went up on top of the teammate\'s commit');
   });
 
   step('w28 Force push asks first, names the branch and says it overwrites the remote; main or master also needs the box ticked', async () => {
@@ -99,11 +107,11 @@ module.exports = (step, T) => {
     git(fx.repo, 'commit', '-q', '--allow-empty', '-m', 'mine again');
     await menu('Pull (Fast-forward Only)');
     await T.until('the failure dialog', `!!${dialog('failed')}?.querySelector('.scm-said').textContent`, 20000);
-    assert.ok(await T.js(`return ${dialog('failed')}.textContent.includes('try again')`), 'a next step');
+    assert.deepEqual(await T.js(`return [...${dialog('failed')}.querySelectorAll('button')].map((b) => b.textContent)`), ['Close'], 'git\'s words and Close');
     await T.shot('w28-failed');
-    await T.js(`[...${dialog('failed')}.querySelectorAll('button')].find((b) => b.textContent === 'OK').click()`);
+    await T.js(`${dialog('failed')}.querySelector('button').click()`);
     await T.until('closed', `!${dialog('failed')}`);
-    await menu('Pull');
+    await menu('Pull (Rebase)');
     await statusSays('✓ work: pulled.');
   });
 
@@ -180,7 +188,7 @@ module.exports = (step, T) => {
     git(fx.repo, 'reset', '-q', first);
     git(fx.repo, 'remote', 'remove', 'origin');
     git(fx.repo, 'branch', '-q', '-D', 'w28-side');
-    for (const f of ['mine.txt', 'teammate.txt', 'teammate-2.txt', 'app/w28.txt', 'app/w28-new.txt']) fs.rmSync(path.join(fx.repo, f), { force: true });
+    for (const f of ['mine.txt', 'teammate.txt', 'teammate-0.txt', 'teammate-2.txt', 'app/w28.txt', 'app/w28-new.txt']) fs.rmSync(path.join(fx.repo, f), { force: true });
     const reminders = path.join(fx.repo, 'app', 'reminders.js');
     fs.writeFileSync(reminders, fs.readFileSync(reminders, 'utf8').replace(/\/\/ w28\n$/, ''));
     assert.deepEqual(git(fx.repo, 'status', '--porcelain').split('\n').map((l) => l.trim()).sort(), ['?? app/names.js', 'M app/reminders.js']);
