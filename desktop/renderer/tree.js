@@ -11,7 +11,7 @@
     const twisty = document.createElement('span');
     twisty.className = 'tree-twisty icon text-lg';
     el.prepend(twisty);
-    el.classList.add('tree-row', 'state-layer', 'cursor-pointer', 'select-none', 'text-label-large');
+    el.classList.add('tree-row', 'state-layer', 'cursor-pointer', 'select-none', 'font-sans', 'text-label-large');
     el.style.setProperty('--depth', depth);
     if (open !== null) el.setAttribute('aria-expanded', String(open));
     return el;

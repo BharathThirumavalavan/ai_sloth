@@ -119,6 +119,8 @@ async function noBackButton(page) {
 const CHAT_TAB = '.doc-tab[data-key="chat"]';  // a click on it shows the chat
 // A session's page is its tab in the panel: shut, the chat is all there is again, with its own message box.
 const PANEL_SHUT = `document.querySelector('#panel').hidden && document.querySelector('#view-chat').getClientRects().length > 0 && !document.querySelector('#composer').hidden`;
+// the words of a side bar's tree rows, without the names of their Material icons, joined by ' / '
+const rowWords = (sel) => `[...document.querySelectorAll('${sel} .tree-row')].map((r) => { const c = r.cloneNode(true); c.querySelectorAll('.icon').forEach((i) => i.remove()); return c.textContent; }).join(' / ')`;
 const typeTo = (sel, line) => js(`const m = document.querySelector(${JSON.stringify(sel)}); m.focus(); m.value = ${JSON.stringify(line)}`);  // type() is the chat's box only
 // Settings, the way a user gets there: the gear at the activity strip's foot opens a menu, Settings is its first line
 const openSettings = async () => { await click('#settings-open'); await until('the gear\'s menu', `!!document.querySelector('.menu [data-cmd="settings"]')`); await click('.menu [data-cmd="settings"]'); };
@@ -452,10 +454,10 @@ step('the side bar: steps, Source Control\'s changes as a tree with their status
   await until('side bar shown', `!document.querySelector('#app').classList.contains('side-hidden')`);
   await openTab('scm');
   await until('changes listed', `document.querySelectorAll('#grp-changes .scm-file').length === 2`);
-  assert.equal(await js(`return [...document.querySelectorAll('#grp-changes .row')].map((r) => r.textContent).join(' / ')`),
+  assert.equal(await js(`return ${rowWords('#grp-changes')}`),
     'Changes2 / app / names.jsU / reminders.jsM', 'one repository: no repository row; its Changes, a folder, the files with their letters');
   assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-changes .scm-file')].map((r) => [r.title, r.dataset.letter, getComputedStyle(r.querySelector('.scm-letter')).color])`),
-    [['app/names.js · Untracked', 'U', 'rgb(115, 201, 145)'], ['app/reminders.js · Modified', 'M', 'rgb(226, 192, 141)']], 'each letter in VS Code\'s colour for it, its word in the tooltip');
+    [['app/names.js · Untracked', 'U', 'rgb(188, 238, 205)'], ['app/reminders.js · Modified', 'M', 'rgb(242, 227, 158)']], 'each letter in a badge of its status colour, its word in the tooltip');
   assert.equal(await js(`return document.querySelector('#activity [data-badge=\"scm\"]').textContent`), '2', 'the Source Control icon counts the changes');
   // a group's sum shows only while it is folded (as Team's does); open, its title's tooltip still says it
   const sum = (g) => js(`const f = document.querySelector('.group[data-group="${g}"] .fold'); return [getComputedStyle(f.querySelector('.fold-sum')).display !== 'none', f.title]`);
@@ -736,6 +738,10 @@ step('a team member\'s live screen shows in colour, and typing there goes to tha
   await click('#grp-team .card[data-role="tester"]');
   await until('the tester\'s screen', `document.querySelector('#peek-screen').textContent.includes('6 passed, 0 failed')`);
   assert.ok(!(await text('#peek-info')).includes('Helper agents'), 'no helper agents: no empty block saying so');
+  // what the session is doing can be closed, and stays closed; the Team part still shows it
+  await click('#peek-info-close');
+  await until('closed', `!document.querySelector('#peek-info').childElementCount && prefs.peekInfoClosed === true`);
+  await js(`prefs.peekInfoClosed = false; savePrefs(); paintPeek()`);
   await typeTo('#peek-say', 'run the crew case again');
   key('Enter');
   await statusIs('sent', '✓ Sent to the tester');
@@ -1926,7 +1932,7 @@ step('Source Control: staged and other changes as a tree or a list with their le
   try {
     await openTab('scm');
     await js(`dispatchEvent(new Event('focus'))`);  // a commit made in a terminal shows when the window is back in front
-    const rows = `[...document.querySelectorAll('#grp-changes .row')].map((r) => r.textContent).join(' / ')`;
+    const rows = rowWords('#grp-changes');
     await until('the staged file and the commit', `${rows} === 'Staged Changes1 / docs/plan / steps.txtA / Changes2 / app / names.jsU / reminders.jsM' && document.querySelectorAll('#grp-graph .scm-commit').length === 2`, 10000);
     assert.equal(await js(`return document.querySelector('#activity [data-badge=\"scm\"]').textContent`), '3');
     await shot('scm-tree');
@@ -1939,7 +1945,7 @@ step('Source Control: staged and other changes as a tree or a list with their le
     await click('#grp-changes .scm-file[data-stage="staged"]');
     await until('its change, in the index', `document.querySelector('.doc-tab:not([data-tab-kind="chat"]).on .doc-note')?.textContent === 'Index' && ${diffEd()}?.getModel()?.getValue() === 'one\\n'`, 10000);
     // the Graph: newest first, each a dot on its line, the branch's name on the newest; the author in the tooltip
-    assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-graph .scm-commit')].map((c) => [c.querySelector('.scm-subject').textContent, c.querySelector('.scm-ref')?.textContent ?? null, c.title.split('\\n')[1].split(' · ')[0], !!c.querySelector('svg.scm-lanes circle')])`),
+    assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-graph .scm-commit')].map((c) => [c.querySelector('.scm-subject').textContent, c.querySelector('.scm-ref-name')?.textContent ?? null, c.title.split('\\n')[1].split(' · ')[0], !!c.querySelector('svg.scm-lanes circle')])`),
       [['add the guide', 'master', 'test', true], ['start', null, 'test', true]]);
     await click(`#grp-graph .scm-commit[data-commit="${hash}"]`);
     await until('the commit\'s files under it', `[...document.querySelectorAll('#grp-graph .scm-file')].map((f) => f.querySelector('.scm-name').textContent + f.querySelector('.scm-letter').textContent).join() === 'guide.txtA'`);
