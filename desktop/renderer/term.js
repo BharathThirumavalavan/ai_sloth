@@ -56,6 +56,7 @@
   const hideFind = () => { box.hidden = true; search.clearDecorations(); term.focus(); };
   term.attachCustomKeyEventHandler((e) => {
     if (e.type === 'keydown' && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); showFind(); return false; }
+    if (e.type === 'keydown' && parent.passKey?.(e)) { e.preventDefault(); return false; }
     return true;
   });
   input.addEventListener('input', () => find(false, true));  // as typed: the match stays where it is while it still fits

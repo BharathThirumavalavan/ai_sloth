@@ -297,6 +297,10 @@ check("search: whole word", found(query="world", word=True), (7, 5, False, ["a.t
 check("search: a regular expression", found(query="wor+ld$", regex=True), (5, 5, False, ["a.txt", "emoji.txt", "win.txt", "src/app.js", "src/deep/x.js"]))
 refused("search: a bad regular expression is refused in words", lambda: filetree.search(S, "(", regex=True),
         "The search is not a valid regular expression: missing ), unterminated subpattern at position 0.")
+check("Go to File: every file the tree shows unlocked, private ones too; no key, no left-out folder, nothing through a linked folder",
+      filetree.paths(S), [".env", "a.txt", "big.txt", "bin.dat", "client_secret.json", "emoji.txt", "link.txt", "long.txt", "win.txt",
+                          "credentials/c.txt", "src/app.js", "src/deep/x.js"])
+check("Go to File: stops at the limit", filetree.paths(S, limit=2), [".env", "a.txt"])
 check("search: include by extension, at any depth", found(query="world", include="*.js")[3], ["src/app.js", "src/deep/x.js"])
 check("search: include a folder by its bare name, at any depth", (found(query="world", include="src")[3], found(query="world", include="deep")[3]),
       (["src/app.js", "src/deep/x.js"], ["src/deep/x.js"]))
