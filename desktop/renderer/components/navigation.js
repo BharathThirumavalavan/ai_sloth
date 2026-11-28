@@ -148,7 +148,6 @@
     hover: { close: 'inline-flex opacity-0 transition-opacity duration-150 ease-effects-fast group-hover:opacity-100 group-focus-within:opacity-100 group-aria-selected:opacity-100', tab: 'pr-1' },
     active: { close: 'hidden group-aria-selected:inline-flex', tab: 'pr-3 aria-selected:pr-1' },
     always: { close: 'inline-flex', tab: 'pr-1' },
-    never: { close: 'hidden', tab: 'pr-3' },
   };
 
   function tabPill({ label, icon: glyph, picture, note, active = false, closeLabel, closeIcon = 'close', closeShows = 'hover', onClick, onClose }) {
@@ -184,15 +183,14 @@
     return el;
   }
 
-  // closable false: the chat is the only tab and has nowhere to go, so it has no ×
-  function chatChip({ open = true, closable = true, onToggle } = {}) {
+  function chatChip({ open = true, onToggle } = {}) {
     const set = (on) => {
       if (on === open) return;
       open = on;
       el.setActive(on);
       onToggle?.(on);
     };
-    const el = tabPill({ label: 'Chat', icon: 'forum', active: open, closeLabel: 'Close the chat', closeShows: closable ? 'active' : 'never', onClick: () => set(true), onClose: () => set(false) });
+    const el = tabPill({ label: 'Chat', icon: 'forum', active: open, closeLabel: 'Close the chat', closeShows: 'active', onClick: () => set(true), onClose: () => set(false) });
     return el;
   }
 

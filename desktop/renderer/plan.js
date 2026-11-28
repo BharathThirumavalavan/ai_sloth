@@ -1,5 +1,5 @@
 'use strict';
-// The steps of the task and its plan: the side bar's Steps, a step's own card, and the plan as one foldable row. Loaded after app.js, whose names it uses.
+// The steps of the task and its plan: the Steps section of the side bar's Chat part, a step's own card, and the plan as one foldable row. Loaded after app.js, whose names it uses.
 
 function paintStages() {
   const { stages, stage, plan } = S.st;
