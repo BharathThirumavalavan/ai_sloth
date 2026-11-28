@@ -47,7 +47,7 @@ const S = {
   announced: null, linksOpen: false, stick: true, statusKind: '',
   cardKey: null, cardSince: 0, cardMode: null,  // the approval card pinned above the input, and which step of answering it shows
   padId: null, padEdit: null, padAsk: null, padFiles: [], restartAsk: null, terms: new Map(), termFocus: null, tasks: [], taskAsk: null, taskPage: 0, newFolder: null,
-  attachments: [], history: [], histPos: 0, busy: {}, stateAsked: 0, stateShown: 0, peekAsked: 0, teamAsked: 0, statusOf: null,
+  attachments: [], history: [], histPos: 0, busy: {}, stateAsked: 0, stateShown: 0, peekAsked: 0, teamAsked: 0, teamStale: 0, statusOf: null,
   held: {},  // the lists that wait to be sent, by kind and task (see held)
   doc: null, fileFind: null, finds: null, filesTree: null, changedKey: null,  // the file on the file page and its find box; the pad's and the diff's find boxes; the Files tree
 };
@@ -215,6 +215,7 @@ async function refreshState(force) {
 const refreshTeam = () => once('team', async () => {
   const asked = ++S.teamAsked, r = await api.call('team');
   if (r.error) return status(`Could not read the team: ${r.error}`, 'bad');
+  if (asked <= S.teamStale) return null;  // asked before a terminal opened: it would close that terminal's tab
   S.team = r;
   // "not sent: answer its question first" goes once a team read asked after it shows that question gone
   if (S.statusOf && asked > S.statusOf.after && !rolesAtPrompt().includes(S.statusOf.role)) status('');
@@ -911,11 +912,12 @@ async function removeFromTeam(name) {
   return refreshTeam();
 }
 
-async function openShell(name) {  // no name: a new terminal; a name: that closed one again. Its page opens once it runs.
+async function openShell(name) {  // no name: a new terminal; a name: that closed one again. Its panel tab opens at once.
   const r = await api.openShell(name);
   if (!r.ok) return status(`Not opened: ${r.status}`, 'bad');
-  await refreshTeam();
-  return r.name && showPeek(r.name);
+  S.teamStale = S.teamAsked;
+  Panel.show(shellPanelTab(r.name));
+  return refreshTeam();
 }
 
 async function onSecretsClick(e) {

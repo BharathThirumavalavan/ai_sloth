@@ -2067,7 +2067,7 @@ step('a team member\'s page is a real terminal on its session: it shows what the
 step('the Team\'s +: a new member for this task only (its role text goes to the command\'s stdin) and a plain terminal with its own live page', async () => {
   const kept = [path.join(fx.g, 'group.json'), path.join(fx.hcDir, 'states.json')].map((f) => [f, fs.readFileSync(f)]);
   const fake = path.join(fx.root, 'fake-member.py'), log = path.join(fx.root, 'member.log');
-  // a stand-in for the ai_sloth command's member and terminal: what the engine does, done to the test's own files
+  // a stand-in for the ai_sloth command's member: what the engine does, done to the test's own files
   fs.writeFileSync(fake, `#!/usr/bin/env python3
 import json, os, subprocess, sys
 from pathlib import Path
@@ -2084,11 +2084,7 @@ if a[0] == "member" and a[2] == "remove":
     del j["agents"][name]
     st.pop(name, None)
     out = "removed %s from %s" % (name, a[1])
-elif a[0] == "terminal" and a[2:3] == ["close"]:
-    j["terminals"].remove(a[3])
-    st.pop(a[3], None)
-    out = "closed %s-%s" % (a[1], a[3])
-elif a[0] == "member":
+else:
     name, base, model = a[3:6]
     if name == "late":
         sys.exit("error: member: " + a[1] + " is not running; resume it first, then add the member")
@@ -2098,10 +2094,6 @@ elif a[0] == "member":
     st[name] = "idle"
     subprocess.run([os.environ["HC"], "send", a[1] + "-coordinator", "[from the user] I added a team member to this task: " + name], check=True)
     out = "added %s (%s, %s) to %s" % (name, base, model, a[1])
-else:
-    j["terminals"] = j.get("terminals", []) + ["terminal"]
-    st["terminal"] = "idle"
-    out = "opened " + a[1] + "-terminal"
 (g / "group.json").write_text(json.dumps(j))
 (hc / "states.json").write_text(json.dumps(st))
 print(out)
@@ -2147,13 +2139,19 @@ print(out)
   assert.equal(sent() - before, 1, 'the coordinator got one message');
   assert.deepEqual(await js(`const r = document.querySelector('#grp-team .card[data-role="docs"]'); return [r.closest('.member').textContent, r.title]`),
     ['○docs', 'Open the docs\'s terminal · allowed to: read and report · haiku · medium'], 'a name and a dot; its card and model in the tooltip');
-  // a terminal: the command opens it, its row has a terminal's mark and its dot, and its page is its live terminal
+  // a terminal: the pty host opens it straight away, no engine run; its tab shows at once, its page is its live terminal
   fs.writeFileSync(path.join(fx.hcDir, 'attach.txt'), 'A PLAIN SHELL\n');
   await click('#team-add');
-  await click('#team-menu [data-add="terminal"]');
+  const tabAfter = await js(`const t0 = performance.now(), on = () => document.querySelector('#panel-tabs .panel-tab.on .panel-name')?.textContent === 'terminal';
+    document.querySelector('#team-menu [data-add="terminal"]').click();
+    return new Promise((done) => { const tick = () => (on() ? done(performance.now() - t0) : performance.now() - t0 > 5000 ? done(null) : requestAnimationFrame(tick)); tick(); })`);
+  assert.ok(tabAfter !== null && tabAfter < 300, `its panel tab shows within 300 ms of the + (took ${tabAfter} ms)`);
   const frame = `document.querySelector('iframe[data-term="terminal"]')`, rows = `(${frame}?.contentWindow.termText?.() || '')`;
   await until('its panel tab opens on its live terminal', `document.querySelector('#panel-tabs .panel-tab.on .panel-name')?.textContent === 'terminal' && !${frame}.hidden && (${rows}).includes('A PLAIN SHELL')`, 15000);
-  assert.deepEqual(runs().at(-1), [['terminal', fx.issue], '']);
+  const cwd = JSON.parse(kept[0][1]).cwd.coordinator;
+  assert.deepEqual([fx.calls().filter((c) => c[0] === 'run').at(-1), runs().at(-1)[0][0], JSON.parse(fs.readFileSync(path.join(fx.g, 'group.json'))).terminals],
+    [['run', '--bg', '--no-parent', '--name', `${fx.issue}-terminal`, '--label', `group=${fx.issue}`, '--label', 'role=terminal', '--cwd', cwd, process.env.SHELL || 'bash'], 'member', ['terminal']],
+    'a shell in the task\'s folder, listed in group.json; the ai_sloth command did not run');
   await until('its row under Team', `document.querySelector('#grp-team .card.shell[data-role="terminal"]') !== null`, 8000);
   assert.deepEqual(await js(`const r = document.querySelector('#grp-team .card.shell[data-role="terminal"]'), box = ${frame}.closest('.panel-view'); return [!!r.querySelector('.role-icon'), r.querySelector('.who').textContent, r.classList.contains('current'), box.dataset.panel, box.querySelector('[data-shell-note]').hidden, !!box.querySelector('.progress-line')]`),
     [true, 'terminal', true, 'term:terminal', true, false], 'a terminal shows no state: no dot on its row, its panel tab holds its terminal alone, no progress line');
@@ -2175,7 +2173,7 @@ print(out)
   await click('#grp-team .icon-btn[data-ask="terminal"]');
   await click('#grp-team [data-remove="terminal"]');
   await until('the terminal is gone', `!document.querySelector('#grp-team .card.shell')`, 8000);
-  assert.deepEqual(runs().at(-1), [['terminal', fx.issue, 'close', 'terminal'], '']);
+  assert.deepEqual([fx.calls().at(-1), JSON.parse(fs.readFileSync(path.join(fx.g, 'group.json'))).terminals], [['rm', `${fx.issue}-terminal`], []], 'the shell ended and off group.json');
   await click('#grp-team .icon-btn[data-ask="docs"]');
   await click('#grp-team [data-remove="docs"]');
   await until('the member is gone', `!document.querySelector('#grp-team .card[data-role="docs"]')`, 8000);
@@ -2868,7 +2866,7 @@ step('the activity strip picks the side bar\'s part, each a drawing with its nam
 
 // More steps, one file per part of the window (test/e2e/<part>.js, run after these in name order). Each exports
 // (step, T) and reads the helpers from T when its steps run. E2E_ONLY=<part>,<part> runs only those files' steps, none
-// of the list above, and keeps the shots folder as it is.
+// of the list above, and keeps the shots folder as it is. E2E_STEP=<words>|<words> keeps only the steps whose name holds them.
 const T ={ fx, assert, sleep, fs, path, call, tool, commentCard, buttonWords, pressOnComment, states, screen, boxes, near, steady, openTab, mouseClick, newCard, statusIs, pageDown, lastCall, keyringHolds };
 const only = process.env.E2E_ONLY ? process.env.E2E_ONLY.split(',') : null;
 if (only) steps.length = 0;
@@ -2876,6 +2874,7 @@ const PARTS = path.join(__dirname, 'e2e');
 for (const f of fs.existsSync(PARTS) ? fs.readdirSync(PARTS).filter((n) => n.endsWith('.js')).sort() : []) {
   if (!only || only.includes(f.slice(0, -3))) require(path.join(PARTS, f))(step, T);
 }
+if (process.env.E2E_STEP) steps.splice(0, Infinity, ...steps.filter(([n]) => process.env.E2E_STEP.split('|').some((s) => n.includes(s))));
 
 app.whenReady().then(async () => {
   if (!only) fs.rmSync(SHOTS, { recursive: true, force: true });
