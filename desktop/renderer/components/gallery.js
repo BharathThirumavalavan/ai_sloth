@@ -190,4 +190,9 @@
     h('div', { id: 'status-bar-demo', class: 'flex flex-col gap-3' }, M3.statusBar({ ...bar, onClick: (name) => console.log('status bar', name) }),
       M3.statusBar({ folder: 'ai_sloth', branch: 'main', errors: 2 }),
       (() => { const b = M3.statusBar(bar); b.querySelector('[data-item=linear]').dataset.state = 'hover'; b.querySelector('[data-item=step]').dataset.state = 'focus'; return b; })()));
+  section('search-field', 'Search field',
+    h('div', { id: 'search-field-demo', class: 'flex w-80 flex-col gap-3 rounded-large bg-surface-container-low p-3' },
+      M3.searchField({ placeholder: 'Search', onChange: (q) => console.log('search', q) }),
+      M3.searchField({ placeholder: 'Search', value: 'retry', wholeWord: true }),
+      M3.searchField({ placeholder: 'Search', value: 'retr(y|ies)', matchCase: true, regex: true })));
 })(window.M3);

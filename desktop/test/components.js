@@ -9,7 +9,7 @@ const { driver, sleep } = require('./drive');
 const GALLERY = path.join(__dirname, '../renderer/components/gallery.html');
 const SECTIONS = ['bubble', 'approval', 'link-chip', 'table', 'chat-input', 'reply', 'badges', 'button', 'icon-button', 'fab', 'extended-fab', 'fab-menu',
   'chip-filter', 'chip-assist', 'chip-status', 'switch', 'checkbox', 'list', 'rail', 'tabs', 'header', 'brand', 'card', 'floating-card', 'menu',
-  'dialog', 'tooltip', 'divider', 'avatar', 'elevation', 'agent-row', 'agents-chip', 'stage-list', 'stage-card', 'board', 'status-bar'];
+  'dialog', 'tooltip', 'divider', 'avatar', 'elevation', 'agent-row', 'agents-chip', 'stage-list', 'stage-card', 'board', 'status-bar', 'search-field'];
 const SETTLE = 900;
 // a colour read back from a canvas: alpha exact, each channel within 8 (the canvas stores colours premultiplied: at alpha 31 a step is 255 / 31)
 const sameColour = (got, want) => assert.ok(got[3] === want[3] && got.slice(0, 3).every((v, i) => Math.abs(v - want[i]) <= 8), `${got} is not ${want}`);  // the slowest spring here (spatial default: 380, damping 0.8) is within 1% of its end by then
@@ -208,6 +208,17 @@ app.whenReady().then(async () => {
         return [items.map((b) => b.textContent), clicks.join(), [...M3.statusBar({ branch: 'main' }).querySelectorAll('button')].map((b) => b.dataset.item)]`);
       assert.deepEqual(r, [['HANDS-ON', 'ai_sloth', 'Implementation', 'fork_rightmain', 'linkPLA-1', 'view_kanbanBoard', ':3000 :5173 up', 'Session 42% | Week 18%', 'cancel1 error'],
         'mode,folder,step,branch,linear,board,ports,limits,errors', ['branch']]);
+    });
+
+    await step('search field: typing and each toggle report the text and the three options', async () => {
+      const r = await js(`const seen = [], f = M3.searchField({ wholeWord: true, onChange: (q) => seen.push(q) }), [mc, ww, re] = f.querySelectorAll('button');
+        const before = [mc, ww, re].map((b) => b.getAttribute('aria-pressed'));
+        f.input.value = 'retry'; f.input.dispatchEvent(new Event('input')); ww.click(); re.click();
+        return [before, [mc, ww, re].map((b) => b.getAttribute('aria-label') + ' ' + b.getAttribute('aria-pressed')), seen]`);
+      assert.deepEqual(r, [['false', 'true', 'false'], ['Match case false', 'Whole word false', 'Regular expression true'], [
+        { text: 'retry', matchCase: false, wholeWord: true, regex: false },
+        { text: 'retry', matchCase: false, wholeWord: false, regex: false },
+        { text: 'retry', matchCase: false, wholeWord: false, regex: true }]]);
     });
 
     await step('reduced motion: the press morph, list selection and switch change at once', async () => {
