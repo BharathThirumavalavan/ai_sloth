@@ -11,7 +11,8 @@ const Panes = (() => {
   const isOpen = (g) => !g.classList.contains('is-folded');
   const sizes = () => { prefs.paneSizes ||= {}; return (prefs.paneSizes[part] ||= {}); };
 
-  // An open pane is never shorter than 120px of its rows (fewer rows: all of them).
+  // An open pane is never shorter than 120px of its rows (fewer rows: all of them); Open Editors, as VS Code's, is
+  // never taller than its rows.
   function fit() {
     frame = 0;
     for (const g of open) {
@@ -19,6 +20,7 @@ const Panes = (() => {
       if (!inner || !b) continue;
       const fixed = g.offsetHeight - b.offsetHeight, rows = inner.offsetHeight;
       g.style.minHeight = `${fixed + Math.min(MIN_BODY, rows)}px`;
+      g.style.maxHeight = g.dataset.group === 'editors' ? `${fixed + rows}px` : '';
     }
     // more rows below a pane's edge: its last rows fade out, none at the end
     for (const b of document.querySelectorAll('#side .pane-body')) b.classList.toggle('more', b.scrollTop + b.clientHeight < b.scrollHeight - 1);
@@ -37,7 +39,7 @@ const Panes = (() => {
       g.classList.toggle('sash-above', i > 0);
     });
     for (const g of folded) {
-      g.style.flexGrow = g.style.minHeight = '';
+      g.style.flexGrow = g.style.minHeight = g.style.maxHeight = '';
       g.classList.add('docked');
       g.classList.remove('sash-above');
     }
