@@ -14,7 +14,7 @@ const GP = { list: null, folder: '', rules: null, shown: null, reading: null, ma
 
 function paintPad() {
   const pad = S.st.pad, words = S.st.words || [];
-  foldSum('pad', pad.length ? plural(pad.length, 'note') : '', true);
+  foldSum('pad', pad.length ? plural(pad.length, 'note') : '', true, pad.length);
   keyed($('#grp-pad'), [pad.map((e) => [e.id, e.title]), words.length], () => (pad.length ? [...pad].reverse().map((e) => h('button', { class: 'row pad-row', 'data-pad': e.id, title: e.title },
     h('span', { class: 'grow', text: e.title })))
     : []).concat(words.length ? h('button', { class: 'row pad-row', 'data-pad': 'words', title: `What each of the team's own words means in this task · ${plural(words.length, 'word')}` },
@@ -57,14 +57,22 @@ function paintRulesTab(host) {
     problems.length ? h('section', { class: 'flex flex-col gap-2', 'aria-label': 'Not checked' }, M3.header({ title: 'Not checked' }),
       h('ul', { class: 'm-0 flex flex-col gap-1 pl-8 text-body-medium text-warn-icon' }, problems.map((p) => h('li', { text: p })))) : null,
     lintSection(GP.rules?.lint),
-    !GP.rules ? null : h('section', { class: 'flex flex-col gap-2', 'aria-label': 'Notepad rules' }, M3.header({ title: 'Notepad rules' }),
+    !GP.rules ? null : h('section', { class: 'flex flex-col gap-2', 'aria-label': 'Notepad rules' }, M3.header({ title: 'Notepad rules', size: 'medium' }),
       !rules.length ? quietLine('No rules yet: a notepad line that ends in a check: tag is one.')
         : M3.inlineTable({ columns: ['Rule', 'Notepad', 'What it says', 'Checker', 'Checks', 'When'],
-          rows: rules.map((r) => [r.id, notepad(r), r.words, [r.check, ...(r.args || [])].join(' ') + (r.langs ? ` (${r.langs.join(', ')})` : ''), r.target, [r.when].flat().join(', ')]) }))));
+          rows: rules.map((r) => [r.id, notepad(r), r.words, [r.check, ...(r.args || [])].join(' ') + (r.langs ? ` (${r.langs.join(', ')})` : ''), r.target,
+            h('span', { class: 'whitespace-nowrap', text: [r.when].flat().join(', ') })]) }))));
 }
 const LANGUAGES = { javascript: 'JavaScript', typescript: 'TypeScript' };
-const warnBanner = (text) => h('div', { 'data-role': 'warn', class: 'flex min-h-10 w-full items-center gap-3 rounded-medium border border-warn-container bg-warn-container/40 px-4 py-2 text-body-medium text-on-warn-container' },
-  M3.icon('warning', { size: 18, cls: 'text-warn-icon' }), h('span', { text }));
+// rules.py names a lint tool's install command in backticks ("Install it with `pipx install ruff`."): a chip copies it
+function warnBanner(text) {
+  const m = /^(.*?)\s*Install (?:it )?with `([^`]+)`\s*(.*)$/.exec(text), command = m?.[2];
+  const said = m ? `${m[1]}${m[3].length > 1 ? ` Run it ${m[3]}` : ''}` : text;
+  const chip = command && M3.assistChip({ label: command, icon: 'content_copy', onClick: () => { api.copy(command); status('✓ Copied.', 'ok'); } });
+  chip?.classList.replace('font-sans', 'font-mono');
+  return h('div', { 'data-role': 'warn', class: 'flex min-h-10 w-full items-center gap-3 rounded-medium border border-warn-container bg-warn-container/40 px-4 py-2 text-body-medium text-on-warn-container' },
+    M3.icon('warning', { size: 18, cls: 'text-warn-icon' }), h('span', { class: 'flex-1', text: said }), chip);
+}
 // Only the user's lint rules and warnings about them; errors of the code are review comments.
 function lintSection(lint) {
   if (!lint) return null;
@@ -74,7 +82,7 @@ function lintSection(lint) {
     el.dataset.lint = el.title = r.id;
     return el;
   };
-  return h('section', { class: 'lint-rules flex flex-col gap-2', 'aria-label': 'Lint' }, M3.header({ title: 'Lint' }),
+  return h('section', { class: 'lint-rules flex flex-col gap-2', 'aria-label': 'Lint' }, M3.header({ title: 'Lint', size: 'medium' }),
     rules.length ? h('div', { class: 'flex flex-col' },
       h('div', { class: 'flex h-8 items-center gap-4 px-3 text-label-medium-emphasized text-on-surface-variant' }, h('span', { class: 'flex-1', text: 'Rule' }), h('span', { class: 'w-32', text: 'Language' }), h('span', { class: 'w-56', text: 'Maps to' })),
       rules.flatMap((r) => Object.entries(r.enforce || {}).map(([lang, e]) => row(r, lang, e))))
