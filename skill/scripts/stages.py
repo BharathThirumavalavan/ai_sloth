@@ -62,6 +62,15 @@ def locked(g):
         os.close(fd)
 
 
+def stage_at(s, at):
+    """The name of the stage a task was at, at that time, as a slug ('plan'); None for a task without stages."""
+    if not s or "history" not in s:
+        return None
+    history = s["history"]
+    n = next((h["to"] for h in reversed(history) if h["at"] <= at), history[0]["from"] if history else s["stage"])
+    return NAMES[n - 1].lower().replace(" ", "-")
+
+
 def last(s):
     return len(NAMES) if s.get("code", True) else NO_CODE_LAST
 

@@ -637,17 +637,42 @@ def progress(g, issue, roles, snap=None):
 REPLY_LIMIT = float(os.environ.get("CLAUDE_GROUP_REPLY_LIMIT", "120"))  # seconds a user's message may wait for its reply
 
 
+def replied(notes, sent):
+    """Numbers of the user's messages (talk-sent.jsonl row i is message i) that an inbox row answers with re: i, or
+    that any inbox row comes after."""
+    answered, last = {n.get("re") for n in notes}, max((str(n["at"]) for n in notes), default="")
+    return {i for i, s in enumerate(sent, 1) if i in answered or str(s.get("at", "")) < last}
+
+
 def unanswered(notes, sent, now, limit=REPLY_LIMIT):
-    """[{n, at, waited, late}] for each message the user typed (talk-sent.jsonl row i is message i) that no inbox row
-    answers with re: n. waited: whole seconds since it was sent, at now; late: it waited longer than limit seconds."""
-    replied = {n.get("re") for n in notes}
+    """[{n, at, waited, late}] for each message the user typed that has no reply yet (replied). waited: whole seconds
+    since it was sent, at now; late: it waited longer than limit seconds."""
+    done = replied(notes, sent)
     t = epoch(now)
     out = []
     for i, s in enumerate(sent, 1):
-        if i not in replied:
+        if i not in done:
             waited = max(0, int(t - (epoch(s.get("at")) or t)))
             out.append({"n": i, "at": s.get("at"), "waited": waited, "late": waited > limit})
     return out
+
+
+def messages(g):
+    """Every chat message in time order: the user's lines (id u<N>, talk-sent.jsonl row N) and the notes and cards of
+    inbox.jsonl (id n<K>, row K). Each is {id, author, time, type, step, reply_to, is_replied, text}; step is the
+    task's stage when it was written, and is_replied is set on the user's lines only."""
+    import cards
+    import stages
+    notes, sent, stage = jsonl(g / "inbox.jsonl"), jsonl(g / "talk-sent.jsonl"), stages.load(g)
+    titles = {cid: vs[-1].get("title") for cid, vs in cards.versions(g).items()}
+    done = replied(notes, sent)
+    out = [{"id": f"u{i}", "author": "user", "time": x["at"], "type": "normal", "reply_to": None, "is_replied": i in done,
+            "text": str(x.get("text", ""))} for i, x in enumerate(sent, 1)]
+    out += [{"id": f"n{k}", "author": x.get("from"), "time": x["at"], "type": "approval" if x.get("kind") in ("card", "approve") else "normal",
+             "reply_to": f"u{x['re']}" if isinstance(x.get("re"), int) else None, "is_replied": None,
+             "text": str(x.get("text") or f"Card {x.get('card')}: {titles.get(x.get('card')) or ''}")} for k, x in enumerate(notes, 1)]
+    out.sort(key=lambda m: m["time"])  # stable: a line of the user's stays before a note of the same second
+    return [{**m, "step": stages.stage_at(stage, m["time"])} for m in out]
 
 
 SMITH_CHATS = Path(os.environ.get("AGENT_SMITH_CHATS", "~/.config/agent-smith-mcp/chats.json")).expanduser()
