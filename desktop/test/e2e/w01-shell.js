@@ -457,7 +457,7 @@ module.exports = (step, T) => {
     await T.until('the New task page, the switcher and the Tasks box shut', `document.querySelector('[data-tab-kind="newtask"]')?.getAttribute('aria-selected') === 'true' && document.querySelector('#task-quick').hidden && document.querySelector('#tasks').hidden`);
     await T.until('its repositories are read', `!!document.querySelector('#nt-repos').childElementCount`);
     const height = (q) => T.js(`return Math.round(document.querySelector('${q}').getBoundingClientRect().height)`);
-    assert.deepEqual([await height('label:has(#nt-task)'), await height('#nt-root-pick'), await height('#nt-start')], [56, 40, 40], 'a text field 56, buttons 40');
+    assert.deepEqual([await height('label:has(#nt-task)'), await height('#nt-root-pick'), await height('#nt-start')], [54, 40, 40], 'the filled text field the dialogs use, buttons 40');
     await T.shot('w01-switcher-new-task');
     await T.click('[data-close="newtask"]');
     await T.until('the page closes', `!document.querySelector('[data-tab-kind="newtask"]')`);
