@@ -1923,10 +1923,19 @@ step('Source Control: every changed file once, staged or not, as a tree or a lis
     assert.equal(await js(`return document.querySelector('#activity [data-badge=\"scm\"]').textContent`), '3');
     await shot('scm-tree');
     // as a list: each file with its folder beside it
-    await click('#scm-view');
-    await until('a list', `${rows} === ${JSON.stringify(`${repoLine} / Staged Changes1 / steps.txtdocs/planA / Changes2 / reminders.jsappM / names.jsappU`)} && document.querySelector('#scm-view').dataset.tip === 'View as Tree'`);
-    await click('#scm-view');
-    await until('a tree again', `document.querySelector('#scm-view').dataset.tip === 'View as List' && !!document.querySelector('#grp-changes .scm-dir-row')`);
+    // View & Sort, in the title's "...", as VS Code's: the view it is not in
+    const viewAs = async (label) => {
+      await click('#scm-more');
+      await until('the menu', `!!document.querySelector('[role=menu] [aria-haspopup="menu"]')`);
+      await js(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((b) => b.textContent.endsWith('View & Sort')).click()`);
+      await until(label, `[...document.querySelectorAll('[role=menu][aria-label="View & Sort"] [role=menuitem]')].some((b) => b.textContent.endsWith(${JSON.stringify(label)}))`);
+      await js(`document.querySelector('[role=menu][aria-label="View & Sort"] [role=menuitem]').click()`);
+      await until('the menus closed', `!document.querySelector('[role=menu]')`);
+    };
+    await viewAs('View as List');
+    await until('a list', `${rows} === ${JSON.stringify(`${repoLine} / Staged Changes1 / steps.txtdocs/planA / Changes2 / reminders.jsappM / names.jsappU`)}`);
+    await viewAs('View as Tree');
+    await until('a tree again', `!!document.querySelector('#grp-changes .scm-dir-row')`);
     // a staged file's change is the index against the last commit, as in VS Code
     await click('#grp-changes .scm-file[data-path="docs/plan/steps.txt"]');
     await until('its change', `document.querySelector('.doc-tab:not([data-tab-kind="chat"]).on [data-part=note]')?.textContent === 'Index' && ${diffEd()}?.getModel()?.getValue() === 'one\\n'`, 10000);
