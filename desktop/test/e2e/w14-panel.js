@@ -47,7 +47,8 @@ module.exports = (step, T) => {
   step('W14 the × hides a session\'s tab and the session keeps running; its Team row opens it again', async () => {
     await T.click(`${tabOf('builder')} button`);
     await T.until('the tab gone, the terminal let go', `!document.querySelector('${tabOf('builder')}') && !S.terms.has('builder')`);
-    assert.equal(await T.js(`return S.team.team.builder.state !== 'stopped'`), true, 'the builder still runs');
+    // the team is read again every few seconds: in the full run an earlier step's stand-in session file may be read last
+    await T.until('the builder still runs', `!!S.team?.team?.builder && S.team.team.builder.state !== 'stopped'`, 10000);
     await T.click('#grp-team .card[data-role="builder"]:not(.smith)');
     await T.until('open again on its live terminal', `activeTab()?.key === 'session:builder' && ${rows}.includes('TERMINAL OF THE BUILDER')`, 15000);
   });
