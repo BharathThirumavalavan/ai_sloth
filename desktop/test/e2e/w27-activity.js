@@ -26,7 +26,7 @@ module.exports = (step, T) => {
   step('w27 a progress update that answers a message is a dim status line in the chat, with a msg: link', async () => {
     ok(tool('builder', 'progress_update', { agent: 'builder/retry-tests', working_on: 'Writing the 429 test', progress: 40, from_message: 'u2' }));
     await T.until('the status line', `[...document.querySelectorAll('#items .item.status')].some((s) => s.textContent.includes('Writing the 429 test'))`, 15000);
-    assert.deepEqual(await T.js(`const s = [...document.querySelectorAll('#items .item.status')].at(-1); return [s.querySelector('[data-from="status"]') !== null, !s.querySelector('.bubble'), s.querySelector('button[data-kind="msg"]')?.title]`),
+    assert.deepEqual(await T.js(`const s = [...document.querySelectorAll('#items .item.status')].at(-1); return [s.querySelector('[data-from="status"]') !== null, !s.querySelector('.bubble'), s.querySelector('button[data-kind="msg"]')?.dataset.tip]`),
       [true, true, 'msg:u2'], 'a status line, not a bubble, linking to u2');
   });
 
