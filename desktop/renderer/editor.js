@@ -157,5 +157,8 @@
     return true;
   }
 
-  root.Editor = { load, OPTIONS, colourBlock, styleOf, problems, onProblems };
+  // the theme's colours changed: every open editor takes them at once
+  const retheme = () => loading?.then((monaco) => { theme(monaco); monaco.editor.setTheme('sloth'); });
+
+  root.Editor = { load, OPTIONS, colourBlock, styleOf, problems, onProblems, retheme };
 })(window);
