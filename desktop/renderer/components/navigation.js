@@ -80,7 +80,7 @@
       const [layer, pill] = indicator('bg-primary', on);
       const glyph = icon(it.icon, { size: 20, filled: on });
       const box = h('span', { class: `state-layer relative flex h-7 w-10 items-center justify-center rounded-full transition-colors duration-150 ease-effects-fast group-focus-visible:outline-3 group-focus-visible:outline-offset-2 group-focus-visible:outline-secondary ${on ? 'text-on-primary' : 'text-on-surface-variant'}` },
-        layer, glyph, it.badge && h('span', { class: 'absolute right-1 top-0.5' }, it.badge));
+        layer, glyph, it.badge && h('span', { class: 'absolute left-1/2 -top-1 flex' }, it.badge));
       const btn = h('button', { type: 'button', 'aria-label': it.label, 'aria-current': on ? 'page' : null, 'data-id': it.id,
         class: 'group m-0 flex cursor-pointer flex-col items-center gap-1 border-0 bg-transparent p-0 font-sans outline-none' },
       box, labels && h('span', { class: `text-label-small ${on ? 'text-label-small-emphasized text-on-surface' : 'text-on-surface-variant'}`, text: it.label }));
