@@ -87,6 +87,11 @@ pre, code, kbd, samp { font-family: var(--font-mono); }
    The box itself scrolls only when even the smallest panes do not fit (a very short window). */
 #side-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; margin: 0 -4px 0 -10px; padding: 0 4px 0 10px; }
 .side-hidden #side { display: none; }
+#side.solo #side-head { display: none; }
+section.group.solo > .fold, section.group.solo > .side-title { height: var(--side-head-h); }
+section.group.solo > .fold, section.group.solo > .side-title > .fold { pointer-events: none; padding-left: 2px; }
+section.group.solo > .fold > .arrow, section.group.solo > .side-title > .fold > .arrow { display: none; }
+section.group.solo > .side-title > button.add { visibility: visible; }
 /* A sash, as in VS Code: a grip in the gap between two cards that turns teal under the pointer (after a moment, so
    passing over it does not flash) and while dragged; a double-click puts back the usual size. The side bar's, the
    editor groups', the panel's (.sash-h, groups.css), and the settings menu's. */
@@ -165,10 +170,17 @@ button.row:hover { background: var(--ask); }
 .s-working, .row .right.s-working { color: var(--green); } .s-idle, .row .right.s-idle { color: var(--dim2); }
 .s-waiting, .row .right.s-waiting { color: var(--amber); } .s-stopped, .row .right.s-stopped { color: var(--red); }
 .member { display: flex; flex-direction: column; gap: 2px; }
-/* the whole line lights up, arrow included, so a chosen member's band starts where every other row's does */
-.member-line { display: flex; align-items: center; border-radius: 6px; }
-.member-line:hover { background: var(--ask); }
-.member-line:has(.card.current) { background: var(--band); }
+#grp-team { gap: 8px; padding-top: 8px; }
+/* the whole line lights up, arrow included, so a chosen member's pill starts where every other row's does */
+.member-line { display: flex; align-items: center; height: 32px; border-radius: 9999px; }
+.member-line:hover { background: color-mix(in srgb, var(--color-on-surface) 8%, transparent); }
+.member-line:has(.card.current) { background: var(--color-primary-container); }
+.member-line:has(.card.current) .who { color: var(--color-on-primary-container); font-weight: 700; }
+.member-line .dot-only { flex-shrink: 0; width: 10px; height: 10px; border-radius: 9999px; font-size: 0; background: currentColor; }
+.member-line .dot-only.s-working { color: var(--color-success-icon); }
+.member-line .dot-only.s-stopped { color: var(--color-fail-icon); }
+.member-line .dot-only.s-waiting { color: var(--color-warn-icon); }
+.member-line .dot-only.s-idle { color: var(--color-on-surface-variant); background: none; box-shadow: inset 0 0 0 2px currentColor; }
 .member-line .card, .member-line .card:hover { background: none; }
 .member-line .twist { width: 24px; height: 24px; color: var(--dim2); text-align: center; border-radius: 5px; flex-shrink: 0; transition: transform .15s var(--ease); }
 .member-line .twist:hover { color: var(--text); }
@@ -179,12 +191,10 @@ button.row:hover { background: var(--ask); }
 .member-kids .card.smith { padding-left: 26px; }
 .member-line .twist.none { visibility: hidden; }
 .member .card .tree { color: var(--faint); width: 10px; flex-shrink: 0; }
-.member.state-stopped .card > .who { color: var(--dim); }
+.member.state-stopped .card > .who { color: var(--color-on-surface-variant); }
 .member.state-stopped .member-kids { opacity: .55; }
-.member.state-working .card > .who { color: #fff; }
-/* every Team row: its kind's small icon (coordinator, builder, tester, read-only, terminal) right before the name */
-.member .role-icon { display: inline-flex; color: var(--dim2); flex-shrink: 0; }
-.member .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.member .role-icon { color: var(--color-on-surface-variant); flex-shrink: 0; }
+.member .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-on-surface); text-transform: capitalize; }
 /* the bin of a member or terminal the user added, and its "Delete docs?" in its place */
 .member-line > .icon-btn { margin-right: 4px; }
 .team-ask { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; padding-left: 32px; color: var(--body); font-size: 13px; }  /* the row's 8px + its 14px icon + 10px gap: the words start where the name did */
