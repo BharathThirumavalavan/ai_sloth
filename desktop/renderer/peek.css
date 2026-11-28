@@ -3,4 +3,4 @@
 #peek-screen { grid-column: 1; grid-row: 2; }
 #peek-info { grid-column: 2; grid-row: 1 / -1; width: min(320px, 32vw); overflow-y: auto; }
 #peek-info:empty { display: none; }
-#prompt-card { grid-column: 1; grid-row: 3; }
+#prompt-card { grid-column: 1; grid-row: 3; font-family: var(--font-mono); }
