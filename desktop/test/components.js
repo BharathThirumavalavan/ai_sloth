@@ -7,7 +7,7 @@ const { app, BrowserWindow } = require('electron');
 const { driver, sleep } = require('./drive');
 
 const GALLERY = path.join(__dirname, '../renderer/components/gallery.html');
-const SECTIONS = ['bubble', 'approval', 'link-chip', 'table', 'chat-input', 'badges', 'button', 'icon-button', 'fab', 'extended-fab', 'fab-menu',
+const SECTIONS = ['bubble', 'approval', 'link-chip', 'table', 'chat-input', 'reply', 'badges', 'button', 'icon-button', 'fab', 'extended-fab', 'fab-menu',
   'chip-filter', 'chip-assist', 'chip-status', 'switch', 'checkbox', 'list', 'rail', 'tabs', 'header', 'brand', 'card', 'floating-card', 'menu',
   'dialog', 'tooltip', 'divider', 'avatar', 'elevation'];
 const SETTLE = 900;
@@ -102,6 +102,26 @@ app.whenReady().then(async () => {
         f.input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
         return [was, sent, f.input.value, send.disabled]`);
       assert.deepEqual(r, [true, ['hello'], '', true]);
+    });
+
+    await step('reply: a selection in a message shows the Reply pill; Reply quotes it in the input and the × clears it', async () => {
+      const r = await js(`const bubble = document.querySelector('#reply-demo [data-from]'), form = document.querySelectorAll('#reply-demo form')[1];
+        const range = document.createRange(); range.selectNodeContents(bubble.firstElementChild);
+        getSelection().removeAllRanges(); getSelection().addRange(range);
+        bubble.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+        const pill = document.body.lastElementChild, shown = pill.classList.contains('fixed') && pill.textContent;
+        pill.click();
+        const quoted = form.firstElementChild.textContent, gone = !pill.isConnected;
+        form.firstElementChild.querySelector('button').click();
+        return [shown, quoted, gone, form.children.length]`);
+      assert.deepEqual(r, ['replyReply', 'reply“Opening pull request. Tests pass on all three retry cases.”close', true, 1]);
+    });
+
+    await step('chat input with a quote: Send hands over the text and the quote, then clears both', async () => {
+      const r = await js(`const sent = [], f = M3.chatInput({ quote: 'Tests pass', onSend: (t, q) => sent.push([t, q]) });
+        document.body.append(f); f.input.value = 'Ship it'; f.input.dispatchEvent(new Event('input')); f.requestSubmit();
+        const left = f.children.length; f.remove(); return [sent, left]`);
+      assert.deepEqual(r, [[['Ship it', 'Tests pass']], 1]);
     });
 
     await step('linkify finds path:line, comment:id, note:id and doc:slug, and leaves a trailing full stop', async () => {
