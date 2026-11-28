@@ -75,13 +75,13 @@
       <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Task notes</span><span class="fold-sum"></span></button><button class="add" id="tasknote-add" aria-label="New note" title="New note"></button></div>
       <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-tasknotes" data-empty="None yet: + makes one."></div></div>
     </section>
+    <!-- the Rules part: one Lint rules entry that opens the Rules page, then the notepads -->
+    <section class="group" data-group="rules">
+      <div class="pane-body"><div class="fold-inner" id="grp-rules"></div></div>
+    </section>
     <section class="group" data-group="notepads">
       <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Notepads</span><span class="fold-sum"></span></button><button class="add" id="notepad-add" aria-label="New notepad" title="New notepad: guidelines every task follows"><span class="icon leading-none text-lg" aria-hidden="true">add</span></button></div>
       <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-notepads" data-empty="None yet: + makes one."></div></div>
-    </section>
-    <section class="group" data-group="rules">
-      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Rules</span><span class="fold-sum"></span></button><button class="add" id="rules-open" aria-label="Open rules" title="Open rules: every rule of the notepads, as a table"><span class="icon leading-none text-lg" aria-hidden="true">table</span></button></div>
-      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-rules" data-empty="No rules yet: a notepad's lines are its rules."></div></div>
     </section>
     <!-- the Skills part: skills.js puts one section per skills folder (skills:<plugin>) before this one -->
     <section class="group" data-group="builtin">

@@ -214,17 +214,23 @@ with each session), and a report file that a note names is put there by the note
 chat note with "pin"; sessions read it with `group.sh pad <issue>` and write with `group.sh pad <issue> <role>
 "<title>" "<text>"` or `... pin last`. It lives in `<group>/notepad.jsonl`.
 
-## Rules: the global notepads
+## Rules: the lint rules and the global notepads
 
-The Rules part of the activity strip holds what every task shares. **Notepads** lists the global notepads, A to Z:
+The Rules part of the activity strip holds what every task shares: one **Lint rules** entry (with how many there are),
+which opens the Rules tab described below, then **Notepads**, the global notepads, A to Z:
 Markdown or HTML files in the settings folder's `notepads/` (the first run copies in the ones shipped in
 `skill/notepads/`), which you make and change in the window. Its `+` makes one
 (a name, and `.md` or `.html`). A notepad opens as a tab: Markdown as a preview, HTML in a sandboxed frame that runs
 nothing. Edit, a title action, switches the tab to its writing box; while you write, a broken rule line shows above
-Save (`rules.py check`, nothing written). **Rules** lists the rules found in the notepads (a notepad line that ends in
-a `check:` tag is one). Its header button opens the Rules tab: one table (`rules.py show`, through the bridge's
-`rules_show`) with the columns Rule, Notepad, What it says, Checker, Checks and When, and above it the lines that
-cannot be checked. The engine reads the same rules when it checks the work (`deviation.py`).
+Save (`rules.py check`, nothing written).
+
+The Rules tab reads `rules.py show` through the bridge's `rules_show`. **Lint** lists the lint rules file the engine
+keeps (`Lint rules.json` in the notepads folder, ids L1, L2, ...): each rule in your own words, its language and the
+linter rule it maps to, one row per language. A lint rule waiting for your answer ("New rule from chat") shows under
+them with the same Approve and Reject as in the chat, and a missing linter shows as a warning with its install command.
+**Notepad rules** is one table of the rules found in the notepads (a notepad line that ends in a `check:` tag is one)
+with the columns Rule, Notepad, What it says, Checker, Checks and When; the lines that cannot be checked are listed
+above it. The engine reads the same rules when it checks the work (`deviation.py`).
 
 ## Skills: what the sessions load
 
