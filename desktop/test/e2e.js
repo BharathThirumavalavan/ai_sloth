@@ -2295,9 +2295,9 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   // its skills: only what this computer has can be added; the one it has is offered
   await type2('.st-edit [data-add-chip="skills"]', 'ponytail:ponytail');
   await until('the skill as a chip', `[...document.querySelectorAll('.st-edit .st-chip')].map((x) => x.firstChild.textContent).join() === 'ponytail:ponytail' && !document.querySelector('.st-edit .st-chip.missing')`);
-  assert.deepEqual(await js(`return [getComputedStyle(document.querySelector('.st-edit .st-chips')).rowGap, getComputedStyle(document.querySelector('.st-edit > .st-actions')).marginTop]`), ['8px', '6px'], 'rows of chips apart, buttons a little below');
-  // a border is for words: the icon that opens the big editor has none, a button with words has the visible outline
-  assert.deepEqual(await js(`return [getComputedStyle(document.querySelector('[data-big="open"]')).borderTopWidth, getComputedStyle(document.querySelector('[data-add="session"]')).borderColor]`), ['0px', 'rgb(90, 93, 99)'], 'plain buttons have the visible outline');
+  assert.deepEqual(await js(`return [getComputedStyle(document.querySelector('.st-edit .st-chips')).rowGap, getComputedStyle(document.querySelector('.st-edit > .st-actions')).marginTop]`), ['8px', '8px'], 'rows of chips apart, buttons a little below');
+  // a border is for words: the icon that opens the big editor has none, a button with words is M3's outlined one
+  assert.deepEqual(await js(`return [getComputedStyle(document.querySelector('[data-big="open"]')).borderTopWidth, document.querySelector('[data-add="session"]').dataset.variant]`), ['0px', 'outlined'], 'plain buttons are outlined');
   await shot('settings-skills');
   // a member's instructions in full, its role card, in a large editor: Escape leaves what was typed there behind, its own button keeps it
   await click('[data-row="1"]');
@@ -2320,7 +2320,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   // At every width the menu is at the window's left edge and the page right beside it, growing to 1100px at most; Save
   // sits whole in the settings view's bottom right corner (24px in, 10px up) on a strip of its own, clear of the menu; the page's last row,
   // scrolled to the end, stays above the strip. Checked at the window's own size, 2000x1080 and 900x800.
-  const layout = `const b = document.querySelector('.st-savebar'), v = document.querySelector('#view-settings').getBoundingClientRect(), r = b.getBoundingClientRect(), s = b.querySelector('.st-save').getBoundingClientRect();
+  const layout = `const b = document.querySelector('.st-savebar'), v = document.querySelector('#view-settings').getBoundingClientRect(), r = b.getBoundingClientRect(), s = b.querySelector('[data-save]').getBoundingClientRect();
     const menu = document.querySelector('.st-menu').getBoundingClientRect(), pg = b.closest('.st-page').getBoundingClientRect();
     const m = document.querySelector('.st-main'); m.scrollTop = 1e6; const rows = [...b.closest('.st-page').children].filter((x) => x !== b && x.getBoundingClientRect().height);
     const last = rows[rows.length - 1].getBoundingClientRect(); m.scrollTop = 0;
@@ -2369,7 +2369,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await type2('[data-preset-pick]', 'pair');
   await until('back on my own preset', `document.querySelector('[data-preset-pick]').value === 'pair' && [...document.querySelectorAll('#view-settings .st-list')[0].querySelectorAll('.st-row b')].length === 3`);
   // the steps of that preset: one more, reached when a file of the task appears
-  await click('[data-page="steps"]');
+  await click('.st-menu [data-id="steps"]');
   await until('the Steps page', `${title} === 'Steps'`);
   await click('[data-add="step"]');
   await until('the new step, opened', `document.querySelectorAll('.st-edit input').length === 2`);
@@ -2466,10 +2466,10 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await click('[data-task-reset="permissions"]');
   await until('the task follows every task again', `!document.querySelector('[data-task-reset]') && document.querySelector('[data-kind="slack-message"]').value === 'ask'`);
   // Skills and rules is gone: a member's instructions and skills are on the Team page
-  assert.deepEqual(await js(`return [...document.querySelectorAll('.st-menu [data-page]')].map((b) => b.dataset.page)`), ['team', 'part', 'steps', 'connections', 'tasks', 'back'].filter((x) => x !== 'back'));
+  assert.deepEqual(await js(`return [...document.querySelectorAll('.st-menu [role=option]')].map((b) => b.dataset.id)`), ['team', 'part', 'steps', 'connections', 'tasks', 'back'].filter((x) => x !== 'back'));
   // a copy of pair with a role card of its own becomes a folder; the card can be reset to the built-in one
   const dir = path.join(fx.root, 'presets', 'pairdir');
-  await click('[data-page="team"]');
+  await click('.st-menu [data-id="team"]');
   await until('the Team page', `${title} === 'Team'`);
   await click('[data-row="manage"]');
   await type2('[data-name="newName"]', 'pairdir');
@@ -2486,7 +2486,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await until('the built-in card again', `document.querySelector('.st-said.ok')?.textContent.includes('built-in one again')`);
   assert.equal(fs.existsSync(path.join(dir, 'roles', 'tester.md')), false);
   // Connections: a task platform, messages, and other tools from what this computer has
-  await click('[data-page="connections"]');
+  await click('.st-menu [data-id="connections"]');
   await until('the Connections page, on the copy', `${title} === 'Connections' && !!document.querySelector('[data-connection="task_platform"]')`);
   await type2('[data-connection="task_platform"]', 'linear');
   await type2('[data-connection="messages"]', '');
@@ -2527,7 +2527,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await openSettings();
   await until('the settings again',`!document.querySelector('#view-settings').hidden`);
   // for every task: the preset new tasks start with, and a side bar without the Files group; this window follows at once
-  await click('[data-page="tasks"]');
+  await click('.st-menu [data-id="tasks"]');
   await until('the Tasks page', `${title} === 'Tasks'`);
   await click('[data-row="bar"]');
   await click('[data-group-toggle="files"]');
