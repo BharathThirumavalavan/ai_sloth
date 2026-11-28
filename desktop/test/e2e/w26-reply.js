@@ -1,0 +1,83 @@
+// W26: reply to a selected part of a message, and times shown on a click (reply.js). Select words in a note (or in the user's own line):
+// a Reply pill appears by them, Esc hides it; Reply puts the words in a strip inside the top of the chat box; a message sent with it
+// carries the quote first; the chat shows the quote as a small block and a click on it goes to the quoted message. The coordinator's
+// notes are written by the stand-in the fixture already has; the line goes out through the fake terminal as any line does.
+module.exports = (step, T) => {
+  const { assert, fs, path, fx } = T;
+  const WORDS = 'Built on this machine.';
+  // scrolled to first (its scroll event hides a pill, so it is let go before the words are selected), then selected as a mouse would
+  const select = async (inside, words) => {
+    await T.js(`[...document.querySelectorAll(${JSON.stringify(inside)})].find((e) => e.textContent.includes(${JSON.stringify(words)})).scrollIntoView({ block: 'center' })`);
+    await T.sleep(400);
+    return T.js(`const host = [...document.querySelectorAll(${JSON.stringify(inside)})].find((e) => e.textContent.includes(${JSON.stringify(words)}));
+      const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT); let n; while ((n = walker.nextNode()) && !n.textContent.includes(${JSON.stringify(words)}));
+      const at = n.textContent.indexOf(${JSON.stringify(words)});
+      getSelection().setBaseAndExtent(n, at, n, at + ${JSON.stringify(words)}.length); host.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+      return true`);
+  };
+  const pill = () => T.js(`const p = document.getElementById('reply-pill'); if (!p) return null; const r = p.getBoundingClientRect(), s = getSelection().rangeCount ? getSelection().getRangeAt(0).getBoundingClientRect() : null; return [p.textContent, r.bottom <= (s ? s.top : 1e9) + 1, !!p.querySelector('svg')]`);
+
+  step('w26 message times are hidden; a click on a message shows its time and a second click hides it; messages are closer together', async () => {
+    await T.js(`document.querySelector('.doc-tab[data-tab-kind="chat"]')?.click()`);
+    await T.until('notes are in the chat', `document.querySelectorAll('#chat .item.note').length >= 2`, 15000);
+    assert.equal(await T.js(`return [...document.querySelectorAll('#chat .item .msg-time')].filter((e) => e.getClientRects().length).length`), 0, 'no time shows');
+    assert.ok(await T.js(`return document.querySelectorAll('#chat .item.note .msg-time').length > 0`), 'the times are there, only hidden');
+    await T.js(`const i = [...document.querySelectorAll('#chat .item.note')].find((e) => e.textContent.includes('${WORDS}')); i.scrollIntoView({ block: 'center' }); i.querySelector('.note-body').click()`);
+    await T.until('its time shows', `[...document.querySelectorAll('#chat .item.note')].find((e) => e.textContent.includes('${WORDS}')).querySelector('.msg-time').getClientRects().length > 0`);
+    await T.js(`[...document.querySelectorAll('#chat .item.note')].find((e) => e.textContent.includes('${WORDS}')).querySelector('.note-body').click()`);
+    await T.until('a second click hides it', `[...document.querySelectorAll('#chat .item.note')].find((e) => e.textContent.includes('${WORDS}')).querySelector('.msg-time').getClientRects().length === 0`);
+    // the user's own line too: its time is drawn after the bubble on a click, never inside the bubble's text
+    await T.js(`const y = document.querySelector('#chat .item.you[data-time]'); y.scrollIntoView({ block: 'center' })`);
+    assert.equal(await T.js(`return getComputedStyle(document.querySelector('#chat .item.you[data-time]'), '::after').content`), 'none', 'a line of yours shows no time');
+    await T.js(`document.querySelector('#chat .item.you[data-time] .bubble').click()`);
+    assert.match(await T.js(`return getComputedStyle(document.querySelector('#chat .item.you[data-time]'), '::after').content`), /^"\d{1,2}:\d{2}/, 'a click shows it');
+    await T.js(`document.querySelector('#chat .item.you[data-time] .bubble').click()`);
+    assert.equal(await T.js(`return getComputedStyle(document.querySelector('#chat .item.you[data-time]'), '::after').content`), 'none', 'and a second click hides it');
+    assert.equal(await T.js(`return getComputedStyle(document.querySelector('#chat')).rowGap`), '8px', 'eight pixels between messages');
+  });
+
+  step('w26 selecting words in a note shows the Reply pill above them; Esc hides it', async () => {
+    await select('#chat .item.note', WORDS);
+    await T.until('the pill shows', `!!document.getElementById('reply-pill')`);
+    assert.deepEqual(await pill(), ['Reply', true, true], 'a Reply pill with an arrow, above the words');
+    await T.shot('w26-reply-pill');
+    await T.js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+    await T.until('Esc hides it', `!document.getElementById('reply-pill')`);
+  });
+
+  step('w26 Reply puts the words in a strip inside the top of the chat box, with an arrow, quotation marks and an x', async () => {
+    await select('#chat .item.note', WORDS);
+    await T.until('the pill shows', `!!document.getElementById('reply-pill')`);
+    await T.click('#reply-pill');
+    await T.until('the strip shows', `!document.getElementById('reply-strip').hidden`);
+    assert.equal(await T.text('#reply-strip .reply-words'), `“${WORDS}”`);
+    assert.deepEqual(await T.js(`const s = document.getElementById('reply-strip').getBoundingClientRect(), b = document.getElementById('box').getBoundingClientRect(), m = document.getElementById('msg').getBoundingClientRect();
+      return [!!document.querySelector('#reply-strip svg'), !!document.querySelector('#reply-strip .reply-x'), s.top >= b.top, s.bottom <= m.top + 1, document.activeElement.id]`), [true, true, true, true, 'msg'], 'inside the top of the box, above the input, the input has the keys');
+    await T.shot('w26-reply-strip');
+    await T.click('#reply-strip .reply-x');
+    await T.until('the x takes it away', `document.getElementById('reply-strip').hidden`);
+  });
+
+  step('w26 a message sent with the quote carries it first; the chat shows the quote as a small block; a click on it goes to the quoted message', async () => {
+    await select('#chat .item.note', WORDS);
+    await T.until('the pill shows', `!!document.getElementById('reply-pill')`);
+    await T.click('#reply-pill');
+    await T.js(`msg.value = 'what does that mean?'; msg.dispatchEvent(new Event('input', { bubbles: true }))`);
+    T.key('Enter');
+    await T.until('the strip is empty again', `document.getElementById('reply-strip').hidden`);
+    const sent = path.join(fx.g, 'talk-sent.jsonl');
+    for (let i = 0; i < 60 && !(fs.existsSync(sent) && fs.readFileSync(sent, 'utf8').includes('what does that mean?')); i++) await T.sleep(100);
+    assert.equal(fx.rows('talk-sent.jsonl').at(-1).text, `> ${WORDS}\nwhat does that mean?`, 'the quote first, then the user\'s words');
+    await T.until('the sent message shows its quote', `[...document.querySelectorAll('#chat .item.you .reply-quote')].some((q) => q.textContent === '${WORDS}')`, 15000);
+    assert.equal(await T.js(`const b = [...document.querySelectorAll('#chat .item.you')].find((e) => e.querySelector('.reply-quote')).querySelector('.bubble'); return b.textContent.includes('> ')`), false, 'the quote is a block, not "> " text');
+    await T.js(`document.querySelector('#chat').scrollTop = document.querySelector('#chat').scrollHeight; [...document.querySelectorAll('#chat .reply-quote')].at(-1).click()`);
+    await T.until('the quoted message is lit', `[...document.querySelectorAll('#chat .item.note')].some((e) => e.classList.contains('lit') && e.textContent.includes('${WORDS}'))`, 5000);
+    await T.shot('w26-reply-sent');
+  });
+
+  step('w26 the pill shows in the user\'s own message too', async () => {
+    await select('#chat .item.you', 'what does that mean?');
+    await T.until('the pill shows', `!!document.getElementById('reply-pill')`);
+    await T.js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  });
+};

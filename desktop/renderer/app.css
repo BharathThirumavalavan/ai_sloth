@@ -778,3 +778,13 @@ select { appearance: none; -webkit-appearance: none; padding-right: 28px !import
 .ed-row:hover { background: var(--ask); }
 .ed-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; }
 .ed-dir { flex: 1; min-width: 0; }
+
+/* Reply and times (reply.js): the quote strip is the top row inside the chat box; a message's time shows on a click; the quoted message lights up */
+#box { flex-wrap: wrap; }
+#reply-strip { flex: 1 0 100%; order: -1; padding: 0 6px 4px 0; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+#reply-strip[hidden] { display: none; }
+.msg-time { display: none; }
+.item.show-time .msg-time { display: inline; }
+.item.lit { animation: none; outline: 1px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+#chat { gap: 8px; }  /* messages closer together (were 14px) */
+.item.you.show-time[data-time]::after { content: attr(data-time); align-self: flex-end; font-size: 11px; color: var(--dim); }  /* the user's own line: its time on a click, drawn here so the line's text stays its own */
