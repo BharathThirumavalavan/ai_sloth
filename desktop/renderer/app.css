@@ -150,7 +150,7 @@ section.group.off, section.group.tab-off { display: none; }
 .secret .mark svg { flex-shrink: 0; }
 .helper .tree { display: inline-block; width: 8px; flex-shrink: 0; text-align: center; }
 .fold-sum { margin-left: auto; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fold[aria-expanded="true"] .fold-sum.when-folded { display: none; }
+.fold[aria-expanded="true"] .fold-sum.when-folded, .fold[aria-expanded="false"] .fold-count { display: none; }
 .fold-inner { display: flex; flex-direction: column; gap: 2px; }
 .row { display: flex; gap: 10px; align-items: center; padding: 3px 8px; border-radius: 6px; width: 100%; min-width: 0; }
 .row .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
