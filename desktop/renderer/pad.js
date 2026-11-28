@@ -78,7 +78,7 @@ function lintSection(lint) {
       : quietLine('No lint rules yet: a card asks you before a new one is kept.'),
     warnings.length ? h('div', { class: 'lint-warnings flex flex-col items-start gap-2' }, warnings.map((w) => M3.statusBadge({ role: 'warn', label: w }))) : null);
 }
-Tabs.register('rules', { view: 'rules', name: () => 'Rules', title: () => 'Every rule of the global notepads', icon: () => Files.icon('list'), paint: (t, { host }) => paintRulesTab(host) });
+Tabs.register('rules', { view: 'rules', glyph: 'gavel', name: () => 'Rules', title: () => 'Every rule of the global notepads', icon: () => Files.icon('list'), paint: (t, { host }) => paintRulesTab(host) });
 const openRules = () => Tabs.open({ kind: 'rules', key: 'rules' });
 
 async function readGlobal(name) {

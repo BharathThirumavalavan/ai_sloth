@@ -83,7 +83,7 @@ functions.
 | `list` | `items`: a list of `{ id, label, title, icon, iconClass, depth, folder, expanded, trailing }` (`title` is the row's tooltip). `selected` (an id). `tree`. `label`. `onSelect(id, item)`, also when the selected row is picked again. `onToggle(id, open)`. `el.select(id)` selects a row | `M3.list({ items: files, selected: 'app', tree: true, onSelect: open })` |
 | `rail` | `items`: a list of `{ id, icon, label, badge }`. `active`. `labels`. `onChange(id)`. `el.setActive(id)`, `null` for none | `M3.rail({ items: views, active: 'files', onChange: show })` |
 | `tabs` | `items`: a list of `{ id, label, icon, badge }`. `active`. `onChange(id)`. `el.setActive(id)` | `M3.tabs({ items: [{ id: 't', label: 'Terminal' }], active: 't' })` |
-| `editorTab` | `label`. `icon` (a Material Symbol) or `chip`: `{ text, role }`, a short text chip such as `'TS'` in a status role. `active`. `onSelect`. `onHide`: the × (tooltip "Hide (keeps running)", or the Delete key) takes the tab out of the strip and moves focus to the next tab; what runs in it keeps running. `el.setActive(on)` | `M3.editorTab({ label: 'Builder', icon: 'terminal', active: true, onHide })` |
+| `editorTab` | `label`. `icon` (a Material Symbol) or `chip`: `{ text, role }`, a short text chip such as `'TS'` in a status role. `active`. `onSelect`. `onHide`: the × (tooltip "Hide (keeps running)", or the Delete key) takes the tab out of the strip and moves focus to the next tab; what runs in it keeps running. `onClose`: takes the × over instead; the tab stays and the page redraws its strip. `closeLabel`, `closeIcon` (`'circle'` for edits not saved, `'keep'` for a pinned tab) and `closeShows: 'always'`. `note`: grey words after the label. Parts carry `data-part`: `label`, `note`, `close`. `el.setActive(on)` | `M3.editorTab({ label: 'Builder', icon: 'terminal', active: true, onHide })` |
 | `chatChip` | `open`. `onToggle(open)`: a click opens the chat; the ×, shown only while open, closes it | `M3.chatChip({ onToggle: showChat })` |
 
 ### Surfaces
@@ -99,7 +99,7 @@ functions.
 | `dialog` | `icon`. `headline`. `body`. `actions`. `onClose`. `el.openDialog()` and `el.closeDialog()`. `el.panel` is the dialog box alone | `const d = M3.dialog({ headline: 'Delete?', actions }); d.openDialog()` |
 | `tooltip` | `(target, text, { side })`: adds a plain tooltip to `target` on hover and focus, below it or (`side: 'right'`) beside it. `tooltipEl(text)` is the bubble alone | `M3.tooltip(button, 'Refresh')` |
 | `divider` | `vertical`. `inset` | `M3.divider({ inset: true })` |
-| `avatar` | `initials`. `shape`: `'cookie9'` (the user's, by default), `'sunny'`, `'arch'` or `'circle'` (an agent's, by default). `size`: 24, 32 or 40. `agent`: a teal circle instead of the user's lime cookie. `label` | `M3.avatar({ initials: 'AS' })` |
+| `avatar` | `initials`. `shape`: `'cookie9'` (the user's, by default), `'sunny'`, `'arch'` or `'circle'` (an agent's, by default). `size`: 24, 32 or 40. `agent`: a teal circle instead of the user's lime cookie. `label`. `onClick`: makes it a button, its label the tooltip | `M3.avatar({ initials: 'AS' })` |
 | `shape` | `(name, cls)`: a MaterialShape that fills its box, coloured by the text colour | `h('span', { class: 'relative size-7 text-primary-container' }, M3.shape('sunny'))` |
 | `elevation` | `level`: 0 to 5. A sample surface | `M3.elevation({ level: 3 })` |
 

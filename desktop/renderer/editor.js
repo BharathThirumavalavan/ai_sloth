@@ -7,7 +7,7 @@
   const FONT = "'JetBrains Mono', 'DejaVu Sans Mono', ui-monospace, monospace";
   // What every editor and diff of the window shares: 13px on a 20px line; VS Code's minimap, as blocks, its slider on hover.
   const OPTIONS = { theme: 'sloth', fontFamily: FONT, fontSize: 13, lineHeight: 20, automaticLayout: true, minimap: { enabled: true, renderCharacters: false, showSlider: 'mouseover' },
-    scrollBeyondLastLine: false, fixedOverflowWidgets: true, padding: { top: 8, bottom: 8 }, renderLineHighlightOnlyWhenFocus: true,
+    scrollBeyondLastLine: false, fixedOverflowWidgets: true, padding: { top: 8, bottom: 8 }, renderLineHighlightOnlyWhenFocus: true, occurrencesHighlight: 'off',
     scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8, useShadows: false }, overviewRulerBorder: false };
   // The language services Monaco runs for TypeScript need a large helper this app does not ship (tsWorker.js, 5.7 MB):
   // TypeScript is only coloured, and JavaScript's syntax errors come from main.js.
@@ -33,14 +33,15 @@
       if (!t) return RULES[''];
     }
   }
-  // VS Code's own diff colours (its dark theme), so a change reads as it does there.
-  const DIFF = { 'diffEditor.insertedTextBackground': '#9ccc2c33', 'diffEditor.removedTextBackground': '#ff000033',
-    'diffEditor.insertedLineBackground': '#9bb95533', 'diffEditor.removedLineBackground': '#ff000033' };
+  // A change is a soft tint of the success and fail containers, with a thin mark in the gutter.
+  const diffColours = (t) => ({ 'diffEditor.insertedLineBackground': `${t('color-success-container')}66`, 'diffEditor.insertedTextBackground': `${t('color-success-container')}66`,
+    'diffEditor.removedLineBackground': `${t('color-fail-container')}66`, 'diffEditor.removedTextBackground': `${t('color-fail-container')}66`,
+    'diffEditorGutter.insertedLineBackground': '#00000000', 'diffEditorGutter.removedLineBackground': '#00000000' });
 
   function theme(monaco) {
     const css = getComputedStyle(document.documentElement), t = (name) => css.getPropertyValue(`--${name}`).trim();
     const rules = Object.entries(RULES).map(([token, [colour, fontStyle]]) => ({ token, foreground: colour.slice(1), ...(fontStyle && { fontStyle }) }));
-    monaco.editor.defineTheme('sloth', { base: 'vs-dark', inherit: true, rules, colors: { ...DIFF,
+    monaco.editor.defineTheme('sloth', { base: 'vs-dark', inherit: true, rules, colors: { ...diffColours(t),
       'editor.background': t('bg'), 'editor.foreground': ONE.fg, 'editorGutter.background': t('bg'),
       'editorLineNumber.foreground': t('faint'), 'editorLineNumber.activeForeground': t('text'),
       'editor.lineHighlightBackground': t('ask'), 'editor.lineHighlightBorder': '#00000000',
@@ -51,7 +52,7 @@
       'menu.background': t('side'), 'menu.border': t('edge'), 'menu.selectionBackground': t('band'),
       'input.background': t('bg'), 'input.border': t('edge'), 'inputOption.activeBorder': t('accent'), 'focusBorder': t('accent'),
       'scrollbarSlider.background': '#5f626866', 'scrollbarSlider.hoverBackground': '#5f6268aa', 'scrollbarSlider.activeBackground': '#5f6268',
-      'diffEditor.diagonalFill': t('line'), 'diffEditor.unchangedRegionBackground': t('side'), 'diffEditor.unchangedRegionForeground': t('dim'),
+      'diffEditor.diagonalFill': '#00000000', 'diffEditor.unchangedRegionBackground': t('side'), 'diffEditor.unchangedRegionForeground': t('dim'),
       'diffEditor.border': t('line'), 'editorOverviewRuler.border': '#00000000',
       'editorError.foreground': t('red'), 'editorWarning.foreground': t('amber'),
       'editorOverviewRuler.errorForeground': t('red'), 'editorOverviewRuler.warningForeground': t('amber') } });

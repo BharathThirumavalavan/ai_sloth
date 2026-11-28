@@ -48,7 +48,7 @@ module.exports = (step, T) => {
     await openSkill('aisloth:review-notes');
     await T.until('the preview renders', `document.querySelector(${JSON.stringify(`${PAGE} .fv-md h4[data-level="1"]`)})?.textContent === 'Review notes'`);
     assert.deepEqual(await T.js(`const p = document.querySelector(${JSON.stringify(PAGE)}), u = p.querySelector('.skill-uses');
-      return [document.querySelector(${JSON.stringify(TAB)}).querySelector('.doc-name').textContent, document.querySelector(${JSON.stringify(TAB)}).querySelector('.doc-note').textContent,
+      return [document.querySelector(${JSON.stringify(TAB)}).querySelector('[data-part=label]').textContent, document.querySelector(${JSON.stringify(TAB)}).querySelector('[data-part=note]').textContent,
         p.querySelector('.skill-page').firstElementChild === u, u.getBoundingClientRect().bottom <= p.querySelector('.skill-body').getBoundingClientRect().top,
         [...u.querySelectorAll('.skill-named button')].map((b) => b.lastChild.textContent), u.querySelector('.skill-required').textContent, u.querySelector('.skill-called').textContent,
         u.querySelector('.skill-when').textContent, p.querySelector('pre[data-lang="yaml"]')?.textContent.split('\\n')[0],
@@ -115,7 +115,7 @@ module.exports = (step, T) => {
     put(path.join(HOME, 'skills/graphify/SKILL.md'), '---\nname: graphify\ndescription: Draws a graph.\n---\n');
     await T.click('#skills-import-open');
     await T.until('the list of what Claude Code has', `document.querySelectorAll('.egroup.focus .view-skill-import .import-row').length === 2`);
-    assert.deepEqual(await T.js(`return [document.querySelector(${JSON.stringify(TAB)}).querySelector('.doc-name').textContent, [...document.querySelectorAll('.egroup.focus .import-row')].map((r) => [r.dataset.import, r.querySelector('[role=checkbox]').getAttribute('aria-checked') === 'true', r.querySelector('.import-desc').textContent]),
+    assert.deepEqual(await T.js(`return [document.querySelector(${JSON.stringify(TAB)}).querySelector('[data-part=label]').textContent, [...document.querySelectorAll('.egroup.focus .import-row')].map((r) => [r.dataset.import, r.querySelector('[role=checkbox]').getAttribute('aria-checked') === 'true', r.querySelector('.import-desc').textContent]),
       document.querySelector('.egroup.focus .view-skill-import .fv-foot button').textContent, document.querySelector('.egroup.focus .view-skill-import .fv-said-line').textContent.endsWith(${JSON.stringify(WHEN)})]`),
     ['Import from Claude Code', [['graphify', false, 'Draws a graph.'], ['kickoff', true, 'Starts a session.']], 'Import 1', true]);
     await T.click('.egroup.focus .view-skill-import .fv-foot button');

@@ -33,7 +33,7 @@
 /* a file with syntax errors, as VS Code's Explorer: its name and its count in red (over git's colour) */
 .ft-row.ft-problem :is(.ft-name, .ft-count) { color: var(--red); }
 /* and its tab: the name and the count after it in red */
-.doc-tab.has-errors :is(.doc-name, .doc-note) { color: var(--red); }
+.doc-tab.has-errors :is([data-part="label"], [data-part="note"]) { color: var(--red); }
 
 /* the Problems tab of the panel: one 22px row per problem, its mark, the message, then where it is */
 .pr-row { display: flex; align-items: center; gap: 6px; width: 100%; height: 22px; flex-shrink: 0; padding: 0 12px; font-size: var(--fs); color: var(--body); text-align: left; }

@@ -44,6 +44,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -552,6 +553,7 @@ def overview(g=None):
         except Wrong as e:
             out[key], out["problem"] = usual, out["problem"] or str(e)
     out["artifacts"] = {"record": bool((cfg.get("artifacts") or {}).get("record", True))}
+    out["user"] = user_of(cfg)
     if g is not None:
         g = Path(g)
         shown = for_task(g)
@@ -562,6 +564,23 @@ def overview(g=None):
         out["task"] = {"id": task_id(g.name), "file": str(g / f"{task_id(g.name)}.json"), "preset": shown["preset"], "steps": shown["steps"], "side_bar": shown["side_bar"],
                        "permissions": shown["permissions"], "own": sorted(k for k in ("steps", "side_bar", "permissions") if k in over), "problem": shown["problem"]}
     return out
+
+
+USER_FIELDS = {"name": 80, "email": 120, "about": 200}
+
+
+def git_user(key):
+    try:
+        return subprocess.run(["git", "config", "--get", key], cwd=Path.home(), capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def user_of(cfg):
+    """The user's profile at the window's rail: what they saved, else the name and email git already knows."""
+    own = cfg.get("user") if isinstance(cfg.get("user"), dict) else {}
+    found = {"name": own.get("name") or git_user("user.name"), "email": own.get("email") or git_user("user.email"), "about": own.get("about")}
+    return {k: str(found[k] or "")[:n] for k, n in USER_FIELDS.items()}
 
 
 def instructions_of(a, folder):
@@ -721,6 +740,12 @@ def act(action, data, g=None):
         if "artifacts" in data:
             own["artifacts"] = {"record": bool((data["artifacts"] or {}).get("record"))}
         said = "Saved for every task."
+    elif action == "user":
+        for k, n in USER_FIELDS.items():
+            if not isinstance(data.get(k, ""), str) or len(data.get(k, "")) > n:
+                raise Wrong(f"your {k} is text, {n} characters at most")
+        own["user"] = {k: data.get(k, "").strip() for k in USER_FIELDS}
+        said = "Saved your profile."
     else:
         raise Wrong(f"unknown change: {action}")
     if not presets:
@@ -907,6 +932,14 @@ def selftest():
         o = overview(g)
         assert o["side_bar"] == ["team", "steps"] and o["permissions"]["push"] == "ask-each-time" and o["pull_requests"]["made_in_task"] == "off" and o["artifacts"] == {"record": False}
         assert o["task"]["side_bar"] == ["team", "steps"] and preset("pair-two")["side_bar"] == ["team", "steps"], "the side bar set for every task reaches a task and a preset without its own"
+        assert set(o["user"]) == {"name", "email", "about"} and o["user"]["about"] == "", "with nothing saved the profile is git's name and email"
+        assert act("user", {"name": " Ada Lovelace ", "email": "ada@example.com", "about": "Reviews the plans"}) == "Saved your profile."
+        assert overview()["user"] == {"name": "Ada Lovelace", "email": "ada@example.com", "about": "Reviews the plans"}
+        try:
+            act("user", {"name": "x" * 81})
+            raise AssertionError("a name of 81 characters was saved")
+        except Wrong as e:
+            assert "80 characters" in str(e), str(e)
         assert act("task", {"side_bar": ["files"], "steps": ["Plan", "Done"], "permissions": {"slack-message": "deny"}}, g) == "Saved for this task only."
         o = overview(g)["task"]
         assert o["own"] == ["permissions", "side_bar", "steps"] and o["side_bar"] == ["files"] and o["permissions"]["slack-message"] == "deny" and o["permissions"]["push"] == "ask-each-time"

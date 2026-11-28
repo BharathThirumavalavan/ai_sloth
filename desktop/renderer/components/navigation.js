@@ -147,13 +147,14 @@
   const CLOSE_SHOWS = {
     hover: { close: 'inline-flex opacity-0 transition-opacity duration-150 ease-effects-fast group-hover:opacity-100 group-focus-within:opacity-100 group-aria-selected:opacity-100', tab: 'pr-1' },
     active: { close: 'hidden group-aria-selected:inline-flex', tab: 'pr-3 aria-selected:pr-1' },
+    always: { close: 'inline-flex', tab: 'pr-1' },
   };
 
-  function tabPill({ label, icon: glyph, chip, active = false, closeLabel, closeShows = 'hover', onClick, onClose }) {
+  function tabPill({ label, icon: glyph, chip, note, active = false, closeLabel, closeIcon = 'close', closeShows = 'hover', onClick, onClose }) {
     const shows = CLOSE_SHOWS[closeShows];
-    const close = h('button', { type: 'button', 'aria-label': closeLabel,
+    const close = h('button', { type: 'button', 'aria-label': closeLabel, 'data-part': 'close',
       class: `state-layer m-0 size-5 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-current ${shows.close}` },
-    icon('close', { size: 14 }));
+    icon(closeIcon, { size: closeIcon === 'circle' ? 12 : 14, filled: closeIcon === 'circle' }));
     tooltip(close, closeLabel);
     close.addEventListener('click', (e) => { e.stopPropagation(); onClose(); });
     const lead = chip
@@ -161,7 +162,8 @@
       : glyph && icon(glyph, { size: 16 });
     const el = h('div', { role: 'tab', tabindex: '0', 'aria-selected': String(active), onclick: onClick,
       class: `group state-layer inline-flex h-7 shrink-0 cursor-pointer select-none items-center gap-2 rounded-full pl-3 font-sans text-label-large text-on-surface-variant aria-selected:bg-secondary-container aria-selected:text-label-large-emphasized aria-selected:text-on-secondary-container ${shows.tab}` },
-    lead, h('span', { text: label }), close);
+    lead, h('span', { 'data-part': 'label', class: 'max-w-48 truncate', text: label }),
+    note && h('span', { 'data-part': 'note', class: 'text-label-small text-on-surface-variant', text: note }), close);
     el.addEventListener('keydown', (e) => {
       if (e.target !== el) return;
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } else if (e.key === 'Delete') onClose();
@@ -170,15 +172,15 @@
     return el;
   }
 
-  // The × only hides the tab; whatever runs in it keeps running.
-  function editorTab({ label, icon: glyph, chip, active, onSelect, onHide } = {}) {
+  // The × only hides the tab and whatever runs in it keeps running, unless onClose takes the × over.
+  function editorTab({ label, icon: glyph, chip, note, active, closeLabel = 'Hide (keeps running)', closeIcon, closeShows, onSelect, onHide, onClose } = {}) {
     const hide = () => {
       const neighbour = [el.nextElementSibling, el.previousElementSibling].find((x) => x?.getAttribute('role') === 'tab');
       el.remove();
       neighbour?.focus();  // keyboard users stay in the strip
       onHide?.();
     };
-    const el = tabPill({ label, icon: glyph, chip, active, closeLabel: 'Hide (keeps running)', onClick: () => onSelect?.(), onClose: hide });
+    const el = tabPill({ label, icon: glyph, chip, note, active, closeLabel, closeIcon, closeShows, onClick: () => onSelect?.(), onClose: onClose || hide });
     return el;
   }
 
