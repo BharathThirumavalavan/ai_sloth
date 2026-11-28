@@ -196,7 +196,7 @@ function buildShell() {
   $('#win-ctl').replaceChildren(...[['min', 'remove', 'Minimise'], ['max', 'crop_square', 'Maximise or restore'], ['close', 'close', 'Close']]
     .map(([win, icon, label]) => withId(M3.iconButton({ icon, label, onClick: () => api.win(win) }), `win-${win}`, { 'data-win': win })));
   const rail = M3.rail({ items: RAIL.map((it) => ({ ...it, badge: M3.h('span', { 'data-badge': it.id }) })) });
-  rail.classList.add('flex-1');
+  rail.classList.add('flex-1', 'min-h-0', 'overflow-y-auto');  // a short window scrolls the parts, never pushes the avatar and gear out
   $('#activity').replaceChildren(rail, M3.h('span', { id: 'user-slot', class: 'mb-2 flex' }), withId(M3.iconButton({ icon: 'settings', label: 'Settings (ctrl+,)', onClick: () => Settings.open() }), 'settings-open'));
   paintUser({ name: '', email: '', about: '' });
   api.call('settings_get').then((o) => { if (o?.user) paintUser(o.user); });

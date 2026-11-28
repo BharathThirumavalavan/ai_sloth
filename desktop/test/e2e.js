@@ -1665,7 +1665,7 @@ step('file editing: a made-up environment file opens for the user in the editor,
   assert.equal(fs.existsSync(path.join(fx.repo, 'deploy2.pem')), false);
   await js(`document.querySelector('.fv-name').value = 'notes-new.txt'`);
   await press('Create');
-  await until('made, and open in the editor as a tab', `D.code?.getModel()?.uri.path === '/notes-new.txt' && D.code.getModel().getValue() === '' && ${tab}?.textContent === 'notes-new.txt' && ${CRUMBS} === 'notes-new.txt'`);
+  await until('made, and open in the editor as a tab', `D.code?.getModel()?.uri.path === '/notes-new.txt' && D.code.getModel().getValue() === '' && ${tab}?.querySelector('[data-part=label]').textContent === 'notes-new.txt' && ${CRUMBS} === 'notes-new.txt'`);
   assert.equal(fs.readFileSync(path.join(fx.repo, 'notes-new.txt'), 'utf8'), '');
   // a key file stays locked: not opened, not written
   assert.match((await call('files_write', { path: 'deploy.pem', text: 'x', hash: null, force: true })).error, /deploy\.pem is not shown/);
