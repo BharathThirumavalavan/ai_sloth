@@ -86,12 +86,9 @@ const Settings = (() => {
     return h('div', { class: `st-fld${cls ? ` ${cls}` : ''}` }, h('label', { for: id, text: label }), control);
   }
   const input = (value, on, attrs) => h('input', { class: 'st-in', value: value ?? '', spellcheck: 'false', ...attrs, oninput: (e) => on(e.target.value) });
-  function select(value, options, on, attrs) {
-    const s = h('select', { class: 'st-in', ...attrs, onchange: (e) => on(e.target.value) }, options.map(([v, words]) => h('option', { value: v, text: words })));
-    s.value = value;
-    return s;
-  }
-  const iconed = (icon, control) => h('span', { class: 'st-iconed' }, icon ? M3.icon(icon, { size: 18 }) : null, control);
+  // a form's dropdown fills its column; a row's is a pill at the row's end
+  const select = (value, options, on, { variant = 'compact', icon, placeholder, disabled, ...attrs } = {}) =>
+    withId(M3.dropdown({ value: value ?? '', options, variant, icon, placeholder, disabled, label: attrs['aria-label'], onChange: on }), null, { class: variant === 'compact' ? 'w-full' : null, ...attrs });
   const row = (i, parts, expanded, on) => h('button', { class: `st-row${expanded ? ' open' : ''}`, type: 'button', 'aria-expanded': String(!!expanded), 'data-row': String(i), onclick: on }, parts);
   const btn = (label, onClick, hooks, variant = 'outlined') => withId(M3.button({ label, variant, onClick }), null, hooks);
   const tool = (icon, label, onClick, hooks, disabled) => withId(M3.iconButton({ icon, label, onClick, disabled }), null, hooks);
@@ -157,8 +154,13 @@ const Settings = (() => {
       list.map((n, i) => h('span', { class: `st-chip${missing(n) ? ' missing' : ''}`, title: missing(n) ? 'Not installed on this computer' : null },
         n, missing(n) ? h('span', { class: 'st-chip-note', text: 'not installed' }) : null,
         locked ? null : h('button', { type: 'button', 'aria-label': `Remove ${n}`, title: `Remove ${n}`, onclick: repaint(() => { list.splice(i, 1); }) }, Files.icon('close')))),
-      locked ? null : iconed('add', select('', [['', `Add ${what}`], ...have(kind).filter((n) => !list.includes(n)).map((n) => [n, n])], (v) => { if (v) { list.push(v); paint(); } },
-        { class: 'st-in st-add', 'aria-label': `Add a ${what}`, 'data-add-chip': kind })));
+      locked ? null : addChip(kind, what, list));
+  }
+  function addChip(kind, what, list) {
+    const more = have(kind).filter((n) => !list.includes(n));
+    const add = withId(M3.button({ label: `Add ${what}`, icon: 'add', variant: 'tonal', size: 32, disabled: !more.length,
+      onClick: () => M3.menu({ label: `Add a ${what}`, items: more.map((n) => ({ label: n, value: n, onClick: repaint(() => { list.push(n); }) })) }).open(add) }), null, { 'data-add-chip': kind });
+    return add;
   }
 
   // only what a preset holds: its size word and where it comes from are the window's, not the file's
@@ -208,12 +210,12 @@ const Settings = (() => {
       SS.open === i ? h('div', { class: 'st-edit' },
         h('div', { class: 'st-grid4' },
           field('Name', input(a.name, (v) => { a.name = v; retitle(i, v || '(no name)', sessionWords(a)); }, { maxlength: 11, disabled: i === 0, title: i === 0 ? 'The session that talks to you is always named coordinator' : '1 to 11 small letters and digits' })),
-          field('Role', select(a.role, [...(a.role ? [] : [['', 'Choose a role…']]), ...(i === 0 ? ['coordinator', 'solo'] : ['builder', 'tester']).map((r) => [r, r])], (v) => {
+          field('Role', select(a.role, (i === 0 ? ['coordinator', 'solo'] : ['builder', 'tester']).map((r) => [r, r]), (v) => {
             const same = d.agents.find((b) => b !== a && b.role === v);  // a member takes its new role's card
             Object.assign(a, { role: v, role_text: same ? same.role_text : undefined, card0: same?.card0, edited: same ? same.edited : false, instructions_changed: same ? same.instructions_changed : false });
             paint();
             cardOf(a, p);
-          })),
+          }, { placeholder: 'Choose a role…' })),
           field('Model', input(a.model, (v) => { a.model = v; retitle(i, a.name || '(no name)', sessionWords(a)); }, { list: 'st-models' })),
           field('Effort', select(a.effort, SS.data.efforts.map((e) => [e, e]), (v) => { a.effort = v; retitle(i, a.name || '(no name)', sessionWords(a)); }))),
         // a new member shows its instructions and skills once it has a role
@@ -279,7 +281,7 @@ const Settings = (() => {
       h('div', { class: 'st-list' },
         row('kinds', [M3.icon('tune', { size: 20, cls: 'text-primary' }), h('span', { text: 'For each kind of approval' }), h('span', { class: 'st-v st-badge', 'data-level-words': '', text: level ? level.words : live.length ? 'Your own mix' : 'Nothing is allowed' })], SS.sub === 'kinds', repaint(() => { SS.sub = SS.sub === 'kinds' ? null : 'kinds'; })),
         SS.sub === 'kinds' ? [SS.data.kinds.filter((k) => kindShown(k, conn)).map((k) => h('div', { class: 'st-row static' }, h('span', { text: kindWords(k, conn) }),
-          select(mine[k], SS.data.permission_values.map((v) => [v, PERMISSION_WORDS[v]]), (v) => { mine[k] = v; paint(); document.querySelector(`[data-kind="${k}"]`)?.focus(); }, { class: 'st-in st-narrow', 'aria-label': kindWords(k, conn), 'data-kind': k }))),
+          select(mine[k], SS.data.permission_values.map((v) => [v, PERMISSION_WORDS[v]]), (v) => { mine[k] = v; paint(); document.querySelector(`[data-kind="${k}"]`)?.focus(); }, { variant: 'pill', 'aria-label': kindWords(k, conn), 'data-kind': k }))),
         ] : null,
         h('div', { class: 'st-row static locked' }, M3.icon('lock', { size: 18, cls: 'text-warn-icon' }), h('span', { text: 'A push to a repository\'s main branch' }), M3.statusBadge({ role: 'warn', label: 'Always asks you', icon: 'shield' }))),
       saveBar('Can change while a task runs.', () => act(SS.scope === 'task' ? 'task' : 'every_task', { permissions: SS.scope === 'task' ? Object.fromEntries(Object.entries(mine).filter(([k, v]) => v !== SS.data.permissions[k])) : mine }))];
@@ -328,7 +330,7 @@ const Settings = (() => {
     return [pageHead('Tasks', 'For every task.'), scopeSwitch('Every task'),
       h('div', { class: 'st-list' },
         h('div', { class: 'st-row static' }, h('span', { text: 'New tasks start with' }),
-          select(e.default, SS.data.presets.map((p) => [p.name, presetWords(p)]), (v) => { e.default = v; }, { class: 'st-in st-narrow mono', 'aria-label': 'New tasks start with', 'data-default': '' })),
+          select(e.default, SS.data.presets.map((p) => [p.name, presetWords(p)]), (v) => { e.default = v; }, { variant: 'pill', 'aria-label': 'New tasks start with', 'data-default': '' })),
         row('bar', [h('span', { text: 'Side bar shows' }), h('span', { class: 'st-v st-pill', text: `${shown.length} of ${groups.length} groups` })], SS.sub === 'bar', repaint(() => { SS.sub = SS.sub === 'bar' ? null : 'bar'; })),
         SS.sub === 'bar' ? sideBar : null,
         row('pr', [h('span', { text: 'Pull requests shown for a task' }), h('span', { class: 'st-v st-pill', text: pr.match_task_id ? 'Ones that name the task' : 'Only ones made in the task' })], SS.sub === 'pr', repaint(() => { SS.sub = SS.sub === 'pr' ? null : 'pr'; })),
@@ -354,8 +356,8 @@ const Settings = (() => {
   function pageConnections() {
     const c = SS.draft.connections;  // every preset may take connections; a built-in keeps them in the settings file
     const choice = (key, label, options) => h('div', { class: 'st-row static' }, h('span', { text: label }),
-      iconed(SERVICE_ICONS[c[key]], select(c[key] || '', [['', 'None'], ...options], (v) => { c[key] = v || null; paint(); document.querySelector(`[data-connection="${key}"]`).focus(); },
-        { class: 'st-in st-narrow', 'aria-label': label, 'data-connection': key })));
+      select(c[key] || '', [['', 'None'], ...options], (v) => { c[key] = v || null; paint(); document.querySelector(`[data-connection="${key}"]`).focus(); },
+        { variant: 'pill', icon: SERVICE_ICONS[c[key]], 'aria-label': label, 'data-connection': key }));
     return [pageHead('Connections', 'Outside services this team may use.'),
       h('div', { class: 'st-list st-conn' }, choice('task_platform', 'Task platform', [['linear', 'Linear']]), choice('messages', 'Messages', [['slack', 'Slack']]),
         h('div', { class: 'st-row static flex-col items-start gap-2 py-3' }, field('Other tools', chips(c.tools, 'tools', 'tool'), 'w-full'))),
@@ -405,7 +407,7 @@ const Settings = (() => {
       onSelect: (id) => { Object.assign(SS, { page: id, open: null, sub: null, said: null, big: false, scope: 'all' }); paint(); } });
     $('#side-settings').replaceChildren(h('div', { class: 'flex h-9 items-center px-3 text-title-small-emphasized text-on-surface', text: 'Settings' }),
       field('Preset', select(SS.preset, SS.data.presets.map((p) => [p.name, presetWords(p) + (p.name === SS.data.default ? ' · new tasks' : '')]), (v) => { SS.preset = v; Object.assign(SS, { open: null, sub: null, said: null }); drafts(); paint(); },
-        { class: 'st-in mono', 'data-preset-pick': '', disabled: !usesPreset, title: usesPreset ? 'The preset these pages show' : 'This page is not about one preset' })),
+        { 'aria-label': 'Preset', 'data-preset-pick': '', disabled: !usesPreset, title: usesPreset ? 'The preset these pages show' : 'This page is not about one preset' })),
       links(PAGES, 'Settings for a preset'),
       h('div', { class: 'st-menu-label px-4 pt-4 text-label-medium text-on-surface-variant', text: 'For every task' }), links([['tasks', 'Tasks', 'task_alt'], ['appearance', 'Appearance', 'palette']], 'Settings for every task'));
     $('#view-settings').replaceChildren(
@@ -422,7 +424,8 @@ const Settings = (() => {
   async function presetChoices(sel) {
     const d = await api.call('settings_get');
     if (d.error || !d.presets) return;
-    sel.replaceChildren(...d.presets.filter((p) => !p.problem).map((p) => h('option', { value: p.name, selected: p.name === d.default, text: presetWords(p) })));
+    const ok = d.presets.filter((p) => !p.problem), value = ok.some((p) => p.name === d.default) ? d.default : undefined;  // else the first, as a list box would
+    sel.replaceWith(withId(M3.dropdown({ label: sel.getAttribute('aria-label'), value, variant: 'pill', options: ok.map((p) => [p.name, presetWords(p)]) }), sel.id));
   }
   const pickedPreset = () => document.querySelector('#task-preset')?.value || null;
 
