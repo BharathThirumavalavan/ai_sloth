@@ -47,7 +47,7 @@ echo 'API_URL=old' >"$T/root/saved/web.cfg"
 
 check "the presets live in the app's settings folder, imported once from init_worktree's" '[ "$("$WT" config)" = "$T/config/worktree" ] && [ -f "$T/config/worktree/repos/web.conf" ] && echo "late x" >>"$T/oldconf/groups" && ! grep -q late "$T/config/worktree/groups"'
 check "each group is a preset the start form offers, with its repositories" '[ "$("$WT" presets --json | jq -c "[.groups, [.repos[] | [.name, .frontend]]]")" = "[[{\"name\":\"grp\",\"repos\":[\"web\",\"api\"]}],[[\"api\",false],[\"web\",true]]]" ]'
-check "the form asks for each repository's settings files, with the default source" '[ "$("$WT" files grp | jq -c "map([.repo, .file, .from])")" = "[[\"web\",\"app.cfg\",\"saved/web.cfg\"],[\"api\",\"app.cfg\",\"\"],[\"api\",\".env\",\"\"]]" ]'
+check "the form asks for each repository's settings files, with the default source" '"$WT" files grp >/dev/null && [ "$("$WT" files grp | jq -c "map([.repo, .file, .from])")" = "[[\"web\",\"app.cfg\",\"saved/web.cfg\"],[\"api\",\"app.cfg\",\"\"],[\"api\",\".env\",\"\"]]" ]'
 
 # the window's answers: a Linear link, the group, web's file copied, api's .env pasted, api's app.cfg skipped, no services
 echo '{"web/app.cfg": {"from": "saved/web.cfg"}, "api/.env": {"text": "TOKEN_NAME=x\n"}, "api/app.cfg": "skip"}' \

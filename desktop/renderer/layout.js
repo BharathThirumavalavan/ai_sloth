@@ -14,9 +14,9 @@
 (function (root) {
   const ACTIVITIES = ['steps', 'team', 'code', 'search', 'scm', 'notes', 'rules', 'skills'];
   // what each kind of tab needs to open again
-  const KINDS = { chat: [], settings: [], results: [], graph: [], rules: [], 'skill-import': [], file: ['path'], doc: ['href'], diff: ['repo', 'path', 'letter'], note: ['id'], skill: ['full'], taskdoc: ['slug'], session: ['role'], smith: ['role'] };
+  const KINDS = { chat: [], settings: [], results: [], graph: [], rules: [], 'skill-import': [], newtask: [], file: ['path'], doc: ['href'], diff: ['repo', 'path', 'letter'], note: ['id'], skill: ['full'], taskdoc: ['slug'], session: ['role'], smith: ['role'] };
   const MAYBE = { diff: ['stage', 'commit'], settings: ['page'] };  // and what it may carry
-  const SINGLE = new Set(['chat', 'settings', 'results', 'graph', 'rules', 'skill-import']);  // at most one tab of these in the window: a split moves it
+  const SINGLE = new Set(['chat', 'settings', 'results', 'graph', 'rules', 'skill-import', 'newtask']);  // at most one tab of these in the window: a split moves it
   const CHAT = { kind: 'chat', key: 'chat', pinned: true };
   const MAX_GROUPS = 3;
   const SIDE = { min: 200, max: 560, start: 300 };

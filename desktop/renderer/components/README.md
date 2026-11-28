@@ -70,6 +70,8 @@ functions.
 |---|---|---|
 | `filterChip` | `label`. `selected`. `disabled`. `onChange(selected)` | `M3.filterChip({ label: 'Errors', onChange: filter })` |
 | `assistChip` | `label`. `icon`. `elevated`. `disabled`. `onClick` | `M3.assistChip({ label: 'Open file', icon: 'description' })` |
+| `inputChip` | `label`. `icon`. `onRemove` (its ×) | `M3.inputChip({ label: 'agent-builder', icon: 'folder', onRemove })` |
+| `textField` | `label` (shown above it and naming it). `value`. `placeholder`. `icon` (at its end). `rows` (more than 1 makes it a textarea). `mono`. `maxlength`. `onInput(value)`. `el.input` is the input | `M3.textField({ label: 'Task name or Linear link', icon: 'link' })` |
 | `statusChip` | `role` (one of the five status roles). `label`. `icon`. `onClick` | `M3.statusChip({ role: 'warn', label: '1 warning' })` |
 | `switchControl` | `selected`. `disabled`. `label`. `onChange(selected)` | `M3.switchControl({ label: 'Wrap lines', onChange: wrap })` |
 | `checkbox` | `checked`. `disabled`. `label`. `onChange(checked)` | `M3.checkbox({ label: 'Include tests' })` |
