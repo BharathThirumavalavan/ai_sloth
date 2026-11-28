@@ -129,7 +129,7 @@ module.exports = (step, T) => {
     await groupsAre('a new preview tab beside the kept one', ['Chat reminders.js names.js*~']);
     // the file's path is its breadcrumbs, a 22px row under the tabs; a click on a folder shows it in Files
     await T.until('the breadcrumbs', `document.querySelector('.egroup .crumbs').textContent === 'app›names.js'`);
-    assert.deepEqual([(await box('.egroup .crumbs')).height, Math.round((await box('.egroup .crumbs')).top - (await box('.egroup .tab-bar')).bottom), (await css('.egroup .crumbs', 'fontSize'))[0]], [22, 0, '12px']);
+    assert.deepEqual([(await box('.egroup .crumbs')).height, Math.round((await box('.egroup .crumbs')).top - (await box('.egroup .tab-bar')).bottom), (await css('.egroup .crumbs', 'fontSize'))[0]], [22, 0, '13px']);
     await T.click(row('app'));  // folded, so the breadcrumb has something to show
     await T.until('the folder folded', `document.querySelector('${row('app')}').getAttribute('aria-expanded') === 'false'`);
     await T.click('.egroup .crumbs [data-reveal="app"]');
@@ -365,18 +365,20 @@ module.exports = (step, T) => {
     await fresh();
   });
 
-  step('W11 VS Code\'s sizes: 13px text with the chat at 13px / 1.5, a 13px command center, 11px status bar items, 12px breadcrumbs, 11px capital 600 side bar headers, 13px tabs with 16px icons, 13px 600 titles; every size is a token', async () => {
+  // The main screen window's text is one M3 type step above VS Code's on purpose (T037): 14px on 20px lines, 13px breadcrumbs,
+  // 14px tabs and chat; the bars round it (title bar, rail, side bar, status bar) keep VS Code's 13px and 11px.
+  step('W11 sizes: 13px text in the bars, the main screen window a step up (14px / 20px, the chat too, 13px breadcrumbs, 14px tabs with 16px icons), a 13px command center, 11px status bar items, 13px 700 side bar headers, 13px 600 dialog titles; every size is a token', async () => {
     await fresh();
     await open('app/names.js');
     await T.click(CHAT);
     const size = async (sel, ...more) => css(sel, 'fontSize', ...more);
-    assert.deepEqual({ window: await size('body'), chat: await size('#items .note-body', 'lineHeight'), chat_title: await size('#items .head .title', 'fontWeight'), title_bar: await size('#command-center'), status: await size('#sb-folder'),
+    assert.deepEqual({ window: await size('body'), main: await size('#groups', 'lineHeight'), chat: await size('#items .note-body', 'lineHeight'), chat_title: await size('#items .head .title', 'fontWeight'), title_bar: await size('#command-center'), status: await size('#sb-folder'),
       tab: await size('.doc-tab [data-part=label]'), side_title: await size('#side-head', 'textTransform', 'fontWeight'), section: await size('.group[data-group="files"] .fold-name', 'textTransform', 'fontWeight'), mode: await size('#mode-chip') },
-    { window: ['13px'], chat: ['13px', '19.5px'], chat_title: ['13px', '600'], title_bar: ['13px'], status: ['11px'], tab: ['13px'], side_title: ['13px', 'none', '700'], section: ['13px', 'none', '700'], mode: ['11px'] });
+    { window: ['13px'], main: ['14px', '20px'], chat: ['14px', '20px'], chat_title: ['14px', '600'], title_bar: ['13px'], status: ['11px'], tab: ['14px'], side_title: ['13px', 'none', '700'], section: ['13px', 'none', '700'], mode: ['11px'] });
     assert.match((await css('body', 'fontFamily'))[0], /^Quicksand/, 'the interface is Quicksand');
     await T.click(`${FILE_TAB}[data-key="file:app/names.js"]`);
     await T.until('the file\'s breadcrumbs', `document.querySelector('.egroup .crumbs').textContent === 'app›names.js'`);
-    assert.deepEqual([await size('.egroup .crumbs'), await T.js(`return [...new Set([...document.querySelectorAll('.doc-tab > svg, .doc-tab > img, .group-actions svg')].map((i) => Math.round(i.getBoundingClientRect().width) + 'x' + Math.round(i.getBoundingClientRect().height)))]`)], [['12px'], ['16x16']], 'breadcrumbs 12px; every tab and title action icon 16px');
+    assert.deepEqual([await size('.egroup .crumbs'), await T.js(`return [...new Set([...document.querySelectorAll('.doc-tab > svg, .doc-tab > img, .group-actions svg')].map((i) => Math.round(i.getBoundingClientRect().width) + 'x' + Math.round(i.getBoundingClientRect().height)))]`)], [['13px'], ['16x16']], 'breadcrumbs 13px; every tab and title action icon 16px');
     assert.deepEqual(await css(`${FILE_TAB}`, 'paddingLeft', 'height'), ['12px', '28px'], 'a tab is the Material pill');
     // a dialog's title is 13px 600
     await T.js(`toggleHelp(true)`);
