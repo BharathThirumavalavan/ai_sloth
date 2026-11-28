@@ -544,7 +544,7 @@ const SIDE_TABS = { steps: 'steps', team: 'team', editors: 'code', files: 'code'
   notepads: 'rules', rules: 'rules', skills: 'skills', builtin: 'skills' };
 const WITH = { editors: 'files', graph: 'changes' };  // shown, just before or after, wherever that group is
 const ALWAYS = { search: 0, notepads: 0, rules: 1, skills: 2, builtin: 3, taskdocs: 1, tasknotes: 2 };  // groups no setting lists, and their place in their part
-const SIDE_NAMES = { steps: 'Steps', team: 'Team', code: 'Code', search: 'Search', scm: 'Source Control', notes: 'Notes', rules: 'Rules', skills: 'Skills' };  // the side bar card's title
+const SIDE_NAMES = { steps: 'Steps', team: 'Team', code: 'Explorer', search: 'Search', scm: 'Source Control', notes: 'Notes', rules: 'Rules', skills: 'Skills' };  // the side bar card's title
 const ALWAYS_SHOWN = ['search', 'rules', 'skills', 'notes'];  // the Notes part always has the task's docs and notes
 function sideTab() {
   const order = S.st.side_bar || [], shown = Layout.ACTIVITIES.filter((t) => ALWAYS_SHOWN.includes(t) || order.some((n) => SIDE_TABS[n] === t));
