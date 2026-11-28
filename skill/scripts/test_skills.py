@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""skills.py against a stand-in ~/.claude (own skills, a pstack and a ponytail plugin cache), settings folder and task
-history: first-use import, idempotent import, refresh, preset rewrite, new, save, usage, the bundled skills, remove.
-Nothing outside a temp folder is read or written."""
+"""skills.py against a stand-in ~/.claude (own skills, a pstack and a ponytail plugin cache) and settings folder:
+first-use import, idempotent import, refresh, preset rewrite, new, save, usage, the bundled skills, each session's
+overrides, remove. Nothing outside a temp folder is read or written."""
 import hashlib
 import json
 import os
@@ -13,8 +13,7 @@ from pathlib import Path
 T = Path(tempfile.mkdtemp())
 HOME = T / "claude"
 HERE = Path(__file__).resolve().parent
-os.environ.update(CLAUDE_GROUP_CONFIG=str(T / "cfg/config.json"), AI_SLOTH_CLAUDE_HOME=str(HOME), SHARED_SPACE_ROOT=str(T / "spaces"),
-                  CLAUDE_PROJECTS=str(T / "projects"))
+os.environ.update(CLAUDE_GROUP_CONFIG=str(T / "cfg/config.json"), AI_SLOTH_CLAUDE_HOME=str(HOME))
 passed, failed = 0, []
 
 
@@ -126,26 +125,24 @@ ok("S11 a good save writes the text and keeps the old copy as SKILL.md.prev; rea
    and (S / "aisloth/skills/release-notes/SKILL.md.prev").read_text() == text and run("read", "aisloth:release-notes")[1]["text"].endswith("# Notes\n"))
 ok("S12 a name outside the folder is refused", run("read", "aisloth:../../x")[0] == 1 and run("save", "../x", stdin="x")[0] == 1)
 
-sid = "0b1c-sid"
-put(T / "spaces/sloth-pla-1/group.json", json.dumps({"front": "ai_sloth", "sessions": {"builder": sid, "tester": "other"}}))
-put(T / "spaces/tdemo/group.json", json.dumps({"sessions": {"builder": sid}}))
-call = lambda s, ts: json.dumps({"timestamp": ts, "message": {"content": [{"type": "tool_use", "name": "Skill", "input": {"skill": s}}]}})
-put(T / f"projects/x/{sid}.jsonl", "\n".join([call("ponytail:ponytail", "2026-11-01T10:00:00Z"), call("ponytail:ponytail", "2026-11-02T10:00:00Z"),
-                                             call("ponytail:ponytail-review", "2026-11-03T10:00:00Z"), '{"broken']) + "\n")
 code, k = run("usage", "aisloth:kickoff")
 code, p = run("usage", "ponytail:ponytail")
-ok("S13 who uses it: the sessions whose presets name it", k["named_by"] == [{"preset": "mine", "role": "coordinator"}, {"preset": "team", "role": "coordinator"}]
-   and k["required_by"] == [] and k["used"] == [])
-ok("S14 who uses it: the report rules that require it, and the ai_sloth sessions that called it, with count and last use",
-   p["named_by"] == [{"preset": "team", "role": "builder"}] and p["required_by"] == [{"preset": "team", "reports": ["*-build.md"], "say": "name ponytail"}]
-   and p["used"] == [{"task": "pla-1", "role": "builder", "calls": 2, "last": "2026-11-02T10:00:00Z"}])
+ok("S13 who uses it: the team members whose presets name it, and nothing else", k == {"skill": "aisloth:kickoff", "required_by": [],
+   "named_by": [{"preset": "mine", "role": "coordinator"}, {"preset": "team", "role": "coordinator"}]})
+ok("S14 who uses it: the report rules that require it",
+   p == {"skill": "ponytail:ponytail", "named_by": [{"preset": "team", "role": "builder"}], "required_by": [{"preset": "team", "reports": ["*-build.md"], "say": "name ponytail"}]})
 
 code, b = run("builtin")
-put(T / "g/group.json", json.dumps({"agents": {"coordinator": {"skills": ["aisloth:kickoff"]}, "tester": {"skills": ["claude-in-chrome"]}}}))
-code, ov = run("overrides", str(T / "g"))
-ok("S15 Claude Code's bundled skills: on only where a preset names one; a task's overrides turn off every other one",
-   {x["name"]: x["on"] for x in b}["claude-in-chrome"] and not {x["name"]: x["on"] for x in b}["dataviz"]
-   and "claude-in-chrome" not in ov and ov["dataviz"] == "off" and ov["loop"] == "off" and len(ov) == len(b) - 1)
+ok("S15 Claude Code's bundled skills: on only where a preset names one",
+   {x["name"]: x["on"] for x in b}["claude-in-chrome"] and not {x["name"]: x["on"] for x in b}["dataviz"])
+# the coordinator's skill named bare, as a task started before the first use has it
+put(T / "g/group.json", json.dumps({"agents": {"coordinator": {"skills": ["kickoff"]}, "builder": {}, "tester": {"skills": ["pstack:thermos", "claude-in-chrome"]}}}))
+every = {s["full"] for p in run("list")[1]["plugins"] for s in p["skills"]} | {x["name"] for x in b}
+on = {r: sorted(every - set(run("overrides", str(T / "g"), r)[1])) for r in ("coordinator", "builder", "tester", "nobody")}
+ok("S15b a session's overrides turn on exactly its member's skills: a tester-only skill is on for the tester and off for the builder and coordinator",
+   "pstack:thermos" in every and on == {"coordinator": ["aisloth:kickoff"], "builder": [], "tester": ["claude-in-chrome", "pstack:thermos"], "nobody": []})
+put(T / "g0/group.json", json.dumps({"sessions": {"builder": "x"}}))
+ok("S15c a task started without a preset has no members: only Claude Code's bundled skills are off", run("overrides", str(T / "g0"), "builder")[1] == {x["name"]: "off" for x in b})
 
 code, rm = run("remove", "aisloth:kickoff")
 ok("S16 remove takes a skill out of what sessions load, keeps it in .prev and says which presets still name it",

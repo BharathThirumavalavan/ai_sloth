@@ -233,11 +233,14 @@ settings file, one plugin folder each (`skills.py`, which owns it; the first rea
 `~/.claude`). Its sections are the folders, your own first (its `+` makes a skill from the template, then opens it to
 be written), the others A to Z, and last Claude Code's own bundled skills that a preset turns on, read only. "Import
 from Claude Code", at the side bar's title, lists what `~/.claude` has with a tick on each usual one not here yet, and
-copies the ticked ones. A skill opens as a tab: who uses it at the top (the preset roles that name it, the report rules
-that require it, and the sessions of this computer's tasks that called it, with how often and when last), then its
+copies the ticked ones. A skill opens as a tab: who uses it at the top (a chip per member of the open task's preset, else
+the default one, that gives the skill to that member or takes it away, saved into the preset as the Team page saves it;
+the other presets that name it; the report rules that require it), then its
 `SKILL.md` as a preview. Edit switches to its text; Save or Ctrl+S writes it, and a save `skills.py` refuses (front
 matter without the folder's name or a description) says why. Remove asks first, names the presets that still name it,
-and keeps a copy in the folder's `.prev/`. A save or an import reaches a session when it starts or restarts. The window
+and keeps a copy in the folder's `.prev/`. A session starts with only its member's skills on, every other skill of the
+folder and of Claude Code's bundled ones off (`skills.py overrides`, in the role's settings). A save or an import
+reaches a session when it starts or restarts. The window
 reaches it through the bridge's `skills_*` calls, which check every name before `skills.py` is asked.
 
 ## The window's layout
