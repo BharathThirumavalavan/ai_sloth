@@ -33,7 +33,7 @@
     const loaded = new WeakSet();  // child lists already filled
     let current = null;            // path of the file opened last
     let changes = 0;               // counts opens and closes, so a reload that raced one is done again
-    let refreshing = null;
+    let refreshing = null, queued = null;
     const list = h('div', { class: 'ft' });
 
     function note(text, depth, extra) {
@@ -42,11 +42,12 @@
       return el;
     }
 
+    const leaf = (entry) => entry.name.split('/').pop();  // a compact folder ("src/lib") looks like its inner one
     // Git's word on it, as VS Code's Explorer shows it (filetree.py git_marks): the name in the change's colour and its
     // letter at the right (a folder: a dot), an ignored one dimmed.
     const row = (entry, depth, kind) => Tree.row(h('button', { type: 'button', draggable: kind === 'ft-locked' ? null : 'true', 'data-path': entry.path, 'data-git': entry.git, title: entry.path,
       class: `ft-row ${kind} border-0 bg-transparent font-sans text-on-surface current:bg-primary-container current:text-label-large-emphasized current:text-on-primary-container data-drop:bg-primary-container data-drop:text-on-primary-container data-drop:outline-2 data-drop:outline-primary` },
-    iconFor(entry.name, kind === 'ft-dir'), h('span', { class: 'ft-name min-w-0 truncate' }, entry.name)), depth, kind === 'ft-dir' ? false : null);
+    iconFor(leaf(entry), kind === 'ft-dir'), h('span', { class: 'ft-name min-w-0 truncate' }, entry.name)), depth, kind === 'ft-dir' ? false : null);
     const mark = (entry) => h('span', { class: `ft-git w-4 shrink-0 text-center text-label-small${entry.dir ? ' ml-auto' : ''}`, title: GIT_WORDS[entry.git] }, entry.dir || entry.git === 'ignored' ? '' : entry.git);
 
     // A file with syntax errors (problems.js): its name in red and the count at its right, as VS Code's Explorer.
@@ -86,7 +87,7 @@
         changes++;
         if (want) open.add(entry.path); else open.delete(entry.path);
         el.setAttribute('aria-expanded', String(want));
-        el.querySelector('.ft-icon')?.replaceWith(iconFor(entry.name, true, want));
+        el.querySelector('.ft-icon')?.replaceWith(iconFor(leaf(entry), true, want));
         kids.hidden = !want;
         if (!want || loaded.has(kids)) return;
         kids.replaceChildren(note('…', depth + 1));
@@ -100,7 +101,7 @@
       });
       const isOpen = open.has(entry.path);
       el.setAttribute('aria-expanded', String(isOpen));
-      if (isOpen) el.querySelector('.ft-icon')?.replaceWith(iconFor(entry.name, true, true));
+      if (isOpen) el.querySelector('.ft-icon')?.replaceWith(iconFor(leaf(entry), true, true));
       kids.hidden = !isOpen;
       if (isOpen) await fill(kids, entry.path, depth + 1);
       return [el, kids];
@@ -120,9 +121,11 @@
     }
 
     // Loads the top level and every open folder again, off screen, then swaps the rows in one go: nothing closes,
-    // nothing flickers, and the keyboard stays on the row it was on.
+    // nothing flickers, and the keyboard stays on the row it was on. Asked while one runs, it runs once more after it:
+    // the one running may have listed a folder before what changed.
     function refresh() {
-      refreshing = refreshing || (async () => {
+      if (refreshing) return (queued ||= refreshing.catch(() => {}).then(() => { queued = null; return refresh(); }));
+      refreshing = (async () => {
         const fresh = h('div');
         let seen;
         do { seen = changes; await fill(fresh, '', 0); } while (seen !== changes);

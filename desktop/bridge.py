@@ -1162,13 +1162,14 @@ def task_folder(g):
     return (R.load(g / "group.json", {}).get("cwd") or {}).get("coordinator")
 
 
-def files_list(issue, g, sub=""):
-    """One level of the task's folder, for the window's Files tree. A refusal comes back as a sentence to show."""
+def files_list(issue, g, sub="", compact=False):
+    """One level of the task's folder, for the window's Files tree (compact: VS Code's compact folders). A refusal
+    comes back as a sentence to show."""
     folder = task_folder(g)
     if not folder:
         return {"error": "This task has no folder to show."}
     try:
-        return {"entries": FT.entries(folder, sub)}
+        return {"entries": FT.entries(folder, sub, compact is True)}
     except ValueError as e:
         return {"error": str(e)}
 
