@@ -285,14 +285,10 @@ function chatHead(gid, on) {
   return chip;
 }
 const pillAttrs = (t, on) => ({ 'data-key': t.key, 'data-tab-kind': t.kind, draggable: 'true', class: `mx-1 self-center${on ? ' on' : ''}` });
-function tabLead(T, name) {
-  const chip = Files.typeChip(name);
-  return T.glyph || !chip ? { icon: T.glyph || 'description' } : { chip };
-}
 function tabOnStrip({ t, gid, T, name, note, cls, on, dirty, preview }) {
   if (T.hides) return withId(M3.editorTab({ label: name, icon: T.glyph, active: on, onHide: () => closeTab(t.key, gid) }), null, pillAttrs(t, on));
   if (t.kind === 'chat') return chatHead(gid, on);
-  const tab = M3.editorTab({ label: name, ...tabLead(T, name), note, active: on,
+  const tab = M3.editorTab({ label: name, ...(T.glyph ? { icon: T.glyph } : { picture: Files.picture(name) }), note, active: on,
     closeLabel: t.pinned ? `Pinned. Unpin ${name}` : dirty ? `Close ${name}: not saved, asks first` : `Close ${name} (ctrl+w)`,
     closeIcon: t.pinned ? 'keep' : dirty ? 'circle' : 'close',
     onClose: () => (t.pinned ? setLayout(Layout.pin(S.layout, gid, t.key, false)) : closeTab(t.key, gid)) });

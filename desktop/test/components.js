@@ -385,19 +385,19 @@ app.whenReady().then(async () => {
     await step('editor tab: the active tab is the filled pill; every tab shows its ×, which says "Hide (keeps running)", takes the tab out and fires onHide only', async () => {
       const r = await js(`const calls = [], strip = document.createElement('div'); document.body.append(strip);
         const tab = M3.editorTab({ label: 'Builder', icon: 'terminal', active: true, onSelect: () => calls.push('select'), onHide: () => calls.push('hide') });
-        const quiet = M3.editorTab({ label: 'app.ts', chip: { text: 'TS', role: 'info' }, onSelect: () => calls.push('select app') });
+        const picture = document.createElement('img'), quiet = M3.editorTab({ label: 'app.ts', picture, onSelect: () => calls.push('select app') });
         strip.append(quiet, tab);
         const look = [__rgb(getComputedStyle(tab).backgroundColor), __rgb(getComputedStyle(quiet).backgroundColor), getComputedStyle(tab.lastElementChild).opacity, getComputedStyle(quiet.lastElementChild).opacity];
         quiet.click(); quiet.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
         const x = tab.lastElementChild, label = x.getAttribute('aria-label'); x.click();
-        const left = [...strip.children].map((c) => c.textContent); strip.remove();
+        const left = [...strip.children].map((c) => [c.firstElementChild === picture, c.textContent]); strip.remove();
         return [look, label, calls, left]`);
-      assert.deepEqual(r, [['rgb(54, 72, 77)', 'rgba(0, 0, 0, 0)', '1', '1'], 'Hide (keeps running)', ['select app', 'select app', 'hide'], ['TSapp.tsclose']]);
+      assert.deepEqual(r, [['rgb(54, 72, 77)', 'rgba(0, 0, 0, 0)', '1', '1'], 'Hide (keeps running)', ['select app', 'select app', 'hide'], [[true, 'app.tsclose']]]);
     });
 
     await step('editor tab with onClose: a note after the name; a dot shown at rest in place of the ×; the × fires onClose and the tab stays for the page to redraw', async () => {
       const r = await js(`const calls = [], strip = document.createElement('div'); document.body.append(strip);
-        const tab = M3.editorTab({ label: 'names.js', chip: { text: 'JS', role: 'warn' }, note: 'Working Tree', closeLabel: 'Close names.js', closeIcon: 'circle', onClose: () => calls.push('close') });
+        const tab = M3.editorTab({ label: 'names.js', note: 'Working Tree', closeLabel: 'Close names.js', closeIcon: 'circle', onClose: () => calls.push('close') });
         strip.append(tab);
         const x = tab.querySelector('[data-part=close]'), shown = [tab.querySelector('[data-part=label]').textContent, tab.querySelector('[data-part=note]').textContent, x.textContent, getComputedStyle(x).opacity, x.getAttribute('aria-label')];
         x.click(); tab.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete' }));
@@ -487,12 +487,12 @@ app.whenReady().then(async () => {
 
     await step('editor tab: after × or Delete hides a tab, focus moves to the next tab, or the previous one at the end', async () => {
       const r = await js(`const strip = document.createElement('div'); document.body.append(strip);
-        const [a, b, c] = ['a.ts', 'b.ts', 'c.ts'].map((label) => M3.editorTab({ label, chip: { text: 'TS' } }));
+        const [a, b, c] = ['a.ts', 'b.ts', 'c.ts'].map((label) => M3.editorTab({ label }));
         strip.append(a, b, c); const focused = () => document.activeElement.textContent;
         b.focus(); b.lastElementChild.click(); const afterMiddle = focused();
         c.focus(); c.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete' })); const afterLast = focused();
         strip.remove(); return [afterMiddle, afterLast]`);
-      assert.deepEqual(r, ['TSc.tsclose', 'TSa.tsclose']);
+      assert.deepEqual(r, ['c.tsclose', 'a.tsclose']);
     });
 
     await step('chat chip: the × shows only while the chat is open', async () => {

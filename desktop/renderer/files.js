@@ -193,21 +193,24 @@
     return box;
   }
 
-  // A file's type as its tab names it: its ending of at most four letters, in a status role's colours.
+  // A file's type: its ending of at most four letters, in a status role's colours.
   const TYPE_ROLE = { ts: 'info', tsx: 'info', py: 'info', go: 'info', js: 'warn', jsx: 'warn', json: 'warn', html: 'fail', rs: 'fail', css: 'success', sh: 'success' };
   function typeChip(name) {
     const ext = /\.(\w{1,4})$/.exec(name)?.[1].toLowerCase();
     return ext ? { text: ext.toUpperCase(), role: TYPE_ROLE[ext] || 'neutral' } : null;
   }
 
-  // A folder is Material's outline folder, an open one in the primary colour. A file with a two-letter ending shows its
-  // type chip, as its tab does; any other file the picture VS Code's explorer shows (Material Icon Theme, vendored by
-  // tools/vendor_icons.py): by its whole name first, then by its longest known ending (a.test.json: test.json, then json).
+  // A folder is Material's outline folder, an open one in the primary colour. In the tree a file with a two-letter ending
+  // shows its type chip; any other file, and every file's tab, the picture VS Code's explorer shows (Material Icon Theme,
+  // vendored by tools/vendor_icons.py): by its whole name first, then by its longest known ending (a.test.json: test.json, then json).
   const SETTINGS_FILE = /^\.env(\.|$)|\.env$/;  // an environment file: the picture VS Code gives one
   function iconFor(name, dir = false, open = false) {
     if (dir) return root.M3.icon(open ? 'folder_open' : 'folder', { size: 16, cls: `ft-icon ${open ? 'text-primary' : 'text-on-surface-variant'}` });
     const chip = typeChip(name);
     if (chip?.text.length === 2) return h('span', { class: `ft-icon ft-chip rounded-extra-small font-mono text-label-small-emphasized ${root.M3.STATUS_ROLES[chip.role].box}`, 'aria-hidden': 'true', text: chip.text });
+    return picture(name);
+  }
+  function picture(name) {
     const t = root.ICON_TABLE, low = String(name).toLowerCase();
     let id = 'file';
     if (t) {
@@ -393,7 +396,7 @@
     return find;  // the page's Ctrl+F puts the keyboard in its box (the preview's); null where the editor finds
   }
 
-  const api = { h, link, dom, tree, view, previews, namer, form, humanSize, finder, iconFor, typeChip, icon: (name) => icon(ICONS[name]) };
+  const api = { h, link, dom, tree, view, previews, namer, form, humanSize, finder, iconFor, picture, icon: (name) => icon(ICONS[name]) };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Files = api;
 })(typeof window !== 'undefined' ? window : globalThis);
