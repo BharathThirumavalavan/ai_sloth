@@ -119,16 +119,18 @@ section.group.is-folded > .pane-body { display: none; }
 /* a header's tools (three at most) show only while the pointer is on its pane or the keyboard is in it, as VS Code's */
 .side-title > button.add { visibility: hidden; }
 section.group:is(:hover, :focus-within):not(.is-folded) > .side-title > button.add, .side-title > button.add[aria-expanded="true"] { visibility: visible; }
-/* the groups' order and which show is a setting (app.js paintSideBar): the line sits above every group but the first shown */
-section.group { border-top: 1px solid var(--line); }
-section.group.first { border-top: 0; }
+/* the groups' order and which show is a setting (app.js paintSideBar): a gap, no line, above every group but the first shown */
+section.group:not(.first) { padding-top: 12px; }
+/* an open pane's + takes the place of its count at the header's right edge; with no + showing the count sits there */
+section.group:not(.solo) > .side-title > button.add { position: absolute; right: 8px; }
+section.group:is(:hover, :focus-within):not(.is-folded, .solo) > .side-title:has(> button.add) .fold-count { visibility: hidden; }
 section.group.off, section.group.tab-off { display: none; }
 #activity { flex-shrink: 0; display: flex; flex-direction: column; align-items: center; padding-bottom: 8px; position: relative; z-index: 7; }
 #app.board-open > :not(#activity, #board) { display: none !important; }
 .row.show-all { color: var(--accent-text); padding-left: 22px; }
 .row.show-all:hover { background: var(--ask); }
-.side-title { display: flex; gap: 4px; align-items: center; height: var(--sec-h); padding: 0 8px 0 0; }  /* 8px: the + ends where every row's own button ends */
-.side-title .fold { flex: 1; min-width: 0; }
+.side-title { position: relative; display: flex; gap: 4px; align-items: center; height: var(--sec-h); padding: 0 8px 0 0; }  /* 8px: the + ends where every row's own button ends */
+.side-title .fold { flex: 1; min-width: 0; padding-right: 0; }
 .side-title button.add { margin: -1px 0; }  /* a 24px target in a 22px header */
 .side-title .fold-name, .fold .fold-name { font: 700 13px/20px var(--font-sans); color: var(--color-on-surface); }
 /* every section header off the side bar too (a panel's, a box's, a card's parts): the side bar title's look; .label stays for a field's name */

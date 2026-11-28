@@ -747,7 +747,7 @@ function secretMark(shared) {
 
 async function paintSecrets() {
   const list = await api.secrets();
-  foldSum('secrets', list.length ? `${list.length} saved` : '', true);
+  foldSum('secrets', list.length ? `${list.length} saved` : '', true, list.length);
   S.secretList = list;
   keyed($('#grp-secrets'), [list], () => list.map((s) => h('div', { class: `row secret${s.shared ? ' shared' : ''}`, title: `Sessions use it as $${s.name}` },
     secretMark(s.shared), h('span', { class: 'grow', text: s.name }), iconBtn('eye', { 'data-view': `${s.shared ? 'all' : 'one'}:${s.name}` }, `Show ${s.name}`))));
