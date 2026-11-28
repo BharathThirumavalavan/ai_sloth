@@ -101,8 +101,7 @@ terminal talk app (`group.sh talk`), which always lists the three usual sessions
 
 ### The settings pages
 
-Everything above can also be set in the window: Settings in the Manage menu (the gear at the foot of the activity
-strip), or Ctrl+,. Settings opens as a tab with its own section list at the left. One short page per topic.
+Everything above can also be set in the window: the gear at the foot of the activity strip, or Ctrl+,. Settings opens as a tab with its own section list at the left. One short page per topic.
 
 | Page | What it sets | Where it is saved |
 |---|---|---|

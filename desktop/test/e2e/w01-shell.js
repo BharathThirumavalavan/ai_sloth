@@ -72,7 +72,7 @@ module.exports = (step, T) => {
   const write = (files) => { for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(fx.repo, name), text); };
   const remove = (names) => { for (const name of names) fs.rmSync(path.join(fx.repo, name), { force: true }); };
 
-  step('W1 VS Code\'s layout: the title bar names the task once and switches it, the gear opens a menu, the chat is the pinned first tab, a click previews a file, settings is a tab beside the side bar, the status bar and the panel hold what the footer and the header held', async () => {
+  step('W1 VS Code\'s layout: the title bar names the task once and switches it, the gear opens Settings, the chat is the pinned first tab, a click previews a file, settings is a tab beside the side bar, the status bar and the panel hold what the footer and the header held', async () => {
     await T.until('notes shown', `document.querySelectorAll('#items .item').length >= 1 && document.querySelector('#issue-key').textContent === 'PLA-9999'`, 15000);
     write({ 'GUIDE.md': '# Guide\n\nRun it:\n\n```js\nconst answer = greet(\'crew\');\n```\n' });
     const group = path.join(fx.g, 'group.json');  // a task of this app is one ai_sloth started: only those are listed
@@ -100,13 +100,10 @@ module.exports = (step, T) => {
     await T.js(`document.querySelector('#task-manage').click()`);
     await T.until('Manage tasks… opens the Tasks box, the list gone', `!document.querySelector('#tasks').hidden && document.querySelector('#task-quick').hidden`);
     await T.click('#tasks-close');
-    // the gear at the activity strip's foot opens a menu: Settings, Help
-    await T.click('#settings-open');
-    await T.until('the gear\'s menu', `!!document.querySelector('.menu')`);
-    assert.deepEqual(await T.js(`return [[...document.querySelectorAll('.menu .menu-item')].map((b) => [b.querySelector('.menu-name').textContent, b.querySelector('.menu-key').textContent]), document.querySelector('#settings-open').getAttribute('aria-expanded')]`),
-      [[['Settings', 'Ctrl+,'], ['Help', '?']], 'true']);
-    await T.click('.menu [data-cmd="help"]');
-    await T.until('Help, from the gear', `!document.querySelector('#help').hidden && !document.querySelector('.menu')`);
+    // the gear at the activity strip's foot is Settings only; Help is F1
+    assert.deepEqual(await T.js(`const g = document.querySelector('#settings-open'); return [g.getAttribute('aria-label'), g.hasAttribute('aria-haspopup')]`), ['Settings (ctrl+,)', false]);
+    T.key('F1');
+    await T.until('Help, from F1', `!document.querySelector('#help').hidden`);
     T.key('Escape');
     await T.until('help closed', `document.querySelector('#help').hidden`);
     assert.deepEqual(await T.js(`const t = document.querySelector('.egroup [role=tab]'); return [t.dataset.key, t.querySelector('button').hidden, t.getAttribute('aria-selected'), t.querySelector('.icon')?.textContent]`), ['chat', true, 'true', 'forum']);
@@ -167,7 +164,6 @@ module.exports = (step, T) => {
     // settings is a tab: the side bar stays as it is (here on Source Control), the chat's tab still in reach
     await T.openTab('scm');
     await T.click('#settings-open');
-    await T.click('.menu [data-cmd="settings"]');
     await T.until('settings, as a tab', `document.querySelector('.doc-tab.on')?.dataset.key === 'settings' && !!document.querySelector('#view-settings h1') && document.querySelector('#view-settings').getClientRects().length > 0`);
     const [st, side] = [await box('#view-settings'), await box('#side')];
     assert.ok(side.width > 0 && st.left >= side.right && (await T.text('#side-name')) === 'Source Control', 'the side bar is beside the settings page, still on its part');

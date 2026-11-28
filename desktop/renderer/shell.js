@@ -135,13 +135,6 @@ function toggleTaskQuick(show = $('#task-quick').hidden) {
   refreshTasks().then(aim);  // the list as it is now: the task this window is on has the keys
 }
 
-function openManage() {
-  const gear = $('#settings-open'), r = gear.getBoundingClientRect();
-  if (gear.getAttribute('aria-expanded') === 'true') return Menu.close();
-  gear.setAttribute('aria-expanded', 'true');
-  return Menu.open([{ id: 'settings', label: 'Settings', key: 'Ctrl+,', run: () => Settings.open() }, { id: 'help', label: 'Help', key: '?', run: () => toggleHelp(true) }],
-    { x: r.right + 4, y: r.bottom, up: true }, { label: 'Manage', anchor: gear, closed: () => gear.setAttribute('aria-expanded', 'false') });
-}
 
 const RAIL = [
   { id: 'code', icon: 'folder_open', label: 'Code: changes and files' },
@@ -173,7 +166,7 @@ function buildShell() {
     .map(([win, icon, label]) => withId(M3.iconButton({ icon, label, onClick: () => api.win(win) }), `win-${win}`, { 'data-win': win })));
   const rail = M3.rail({ items: RAIL.map((it) => ({ ...it, badge: M3.h('span', { 'data-badge': it.id }) })) });
   rail.classList.add('flex-1');
-  $('#activity').replaceChildren(rail, withId(M3.iconButton({ icon: 'settings', label: 'Manage: settings and help' }), 'settings-open', { 'aria-haspopup': 'menu', 'aria-expanded': 'false' }));
+  $('#activity').replaceChildren(rail, withId(M3.iconButton({ icon: 'settings', label: 'Settings (ctrl+,)', onClick: () => Settings.open() }), 'settings-open'));
 }
 
 const tasksButton = (open) => withId(M3.button({ label: 'Tasks', icon: 'view_kanban', variant: open ? 'tonal' : 'text', onClick: () => Board.toggle() }), 'tasks-open', { 'aria-pressed': String(open) });
@@ -237,7 +230,6 @@ function wireShell() {
   $('#task-quick').addEventListener('click', (e) => { if (e.target.closest('.row')) toggleTaskQuick(false); });
   $('#task-quick').addEventListener('keydown', (e) => arrowKeys(e, $('#task-quick'), '.row'));
   document.addEventListener('mousedown', (e) => { if (!$('#task-quick').hidden && !e.target.closest('#task-quick, #command-center')) toggleTaskQuick(false); });
-  $('#settings-open').addEventListener('click', openManage);
   // a click on the picked part again folds the side bar, so the rail's own clicks are read here
   $('#activity').addEventListener('click', (e) => { const b = e.target.closest('nav [data-id]'); if (b) showSideTab(b.dataset.id); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && Board.isOpen() && !e.defaultPrevented) Board.toggle(false); });

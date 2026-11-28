@@ -136,8 +136,8 @@ const PANEL_SHUT = `document.querySelector('#panel').hidden && document.querySel
 const SESSION_X = '.egroup [data-key^="session:"][aria-selected="true"] button, .egroup [data-key^="smith:"][aria-selected="true"] button';
 const rowWords = (sel) => `[...document.querySelectorAll('${sel} .tree-row')].map((r) => { const c = r.cloneNode(true); c.querySelectorAll('.icon').forEach((i) => i.remove()); return c.textContent; }).join(' / ')`;
 const typeTo = (sel, line) => js(`const m = document.querySelector(${JSON.stringify(sel)}); m.focus(); m.value = ${JSON.stringify(line)}`);  // type() is the chat's box only
-// Settings, the way a user gets there: the gear at the activity strip's foot opens a menu, Settings is its first line
-const openSettings = async () => { await click('#settings-open'); await until('the gear\'s menu', `!!document.querySelector('.menu [data-cmd="settings"]')`); await click('.menu [data-cmd="settings"]'); };
+// Settings, the way a user gets there: the gear at the activity strip's foot
+const openSettings = () => click('#settings-open');
 // A control changes state: everything named keeps its place and size (±1px; [selector, [fields]] checks only those
 // fields of boxes()), and a picture of each state is kept as state-<name>-a / -b.
 const FIELDS = ['left', 'top', 'right', 'bottom', 'height', 'centre', 'width'];
@@ -2853,7 +2853,7 @@ step('every bar has one centre line: each icon and word within 1px of it; the ti
 // ---- 1.1.0: the activity strip, as VS Code's: one icon per part of the side bar ----
 step('the activity strip picks the side bar\'s part, each a drawing with its name in the tooltip: a part shows its own groups only, switching moves nothing else, a click on the part shown folds the side bar, Team has a dot while a session works, Source Control counts every change, and the part is kept for the task', async () => {
   assert.deepEqual(await js(`return [...document.querySelectorAll('#activity [data-id], #settings-open')].map((b) => [b.dataset.id || b.id, b.getAttribute('aria-label').split(':')[0], b.querySelector('.icon').textContent])`),
-    [['code', 'Code', 'folder_open'], ['search', 'Search', 'search'], ['scm', 'Source control', 'fork_right'], ['team', 'Team', 'groups'], ['steps', 'Steps', 'checklist'], ['notes', 'Notes', 'description'], ['rules', 'Rules', 'gavel'], ['skills', 'Skills', 'psychology'], ['settings-open', 'Manage', 'settings']], 'eight parts, then the gear');
+    [['code', 'Code', 'folder_open'], ['search', 'Search', 'search'], ['scm', 'Source control', 'fork_right'], ['team', 'Team', 'groups'], ['steps', 'Steps', 'checklist'], ['notes', 'Notes', 'description'], ['rules', 'Rules', 'gavel'], ['skills', 'Skills', 'psychology'], ['settings-open', 'Settings (ctrl+,)', 'settings']], 'eight parts, then the gear');
   const shownGroups = () => js(`return [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group).sort()`);
   const fixed = ['#main', '#activity', '#settings-open', '#side-head', '#side'];
   const before = await boxes(fixed);
