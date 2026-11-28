@@ -91,6 +91,10 @@ module.exports = (step, T) => {
     await T.click('#grp-changes .scm-file[data-path="w05dir/greet.js"]');
     await T.until('the change in the diff editor', `!!document.querySelector('#diff-body .monaco-diff-editor')?.getClientRects().length && D.diff?.getLineChanges()?.length === 1`, 15000);
     assert.equal(await T.js(`return !!document.querySelector('#view-diff > .view-head')?.getClientRects().length`), false, 'no header row over the change');
+    assert.deepEqual(await T.js(`const bg = (s) => getComputedStyle(document.querySelector('#diff-body ' + s)).backgroundColor, mark = (s) => getComputedStyle(document.querySelector('#diff-body ' + s)).boxShadow;
+      return [bg('.line-insert'), bg('.line-delete'), mark('.gutter-insert'), mark('.gutter-delete'), D.diff.getModifiedEditor().getOption(monaco.editor.EditorOption.occurrencesHighlight)]`),
+    ['rgba(34, 79, 55, 0.4)', 'rgba(106, 56, 63, 0.4)', 'rgb(82, 223, 154) 2px 0px 0px 0px inset', 'rgb(255, 178, 187) 2px 0px 0px 0px inset', 'off'],
+    'a soft success or fail tint with a thin gutter mark; no box round every copy of the word under the cursor');
     assert.deepEqual(await crumbs(), ['w05dir', 'greet.js']);
     assert.deepEqual(await facts(), ['statusbar', '+1 −1']);
     const split = await T.js(`return prefs.split`);
