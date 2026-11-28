@@ -1,6 +1,6 @@
 // ai_sloth's own parts: agents, stages, the task board, the status bar, search, plan approval and lint rules.
 (function (root) {
-  const { h, icon, arrowTarget, pressMorph, tooltip, button, iconButton, linkChip, popover, menu, statusBadge, countBadge, inlineTable, chatInput, card, avatar } = root.M3;
+  const { h, icon, onArrows, pressMorph, tooltip, button, iconButton, linkChip, popover, menu, statusBadge, countBadge, inlineTable, chatInput, card, avatar } = root.M3;
 
   // count(n, word): "1 agent", "3 agents".
   const count = (n, word) => `${n} ${n === 1 ? word : `${word}s`}`;
@@ -51,9 +51,14 @@
     el.setAttribute('aria-expanded', 'false');
     let close = null;
     el.open = () => {
+      // Each pick in the popup closes it first; a handler not given stays absent, so its button does not show.
       const thenClose = (act) => act && ((...args) => { el.close(); act(...args); });
+      const rowFor = (a) => {
+        const detail = onDetail && (() => onDetail(a));
+        return agentRow({ ...a, onClick: thenClose(() => onSelect?.(a)), onDetail: thenClose(detail), onLink: thenClose(onLink) });
+      };
       const panel = h('div', { role: 'dialog', 'aria-label': 'Agents', class: 'box-border flex w-80 flex-col gap-0.5 rounded-large bg-surface-container-highest p-1 font-sans shadow-level-2' },
-        agents.map((a) => agentRow({ ...a, onClick: thenClose(() => onSelect?.(a)), onDetail: thenClose(onDetail && (() => onDetail(a))), onLink: thenClose(onLink) })));
+        agents.map(rowFor));
       el.setAttribute('aria-expanded', 'true');
       close = popover(panel, el, { align: 'end', onClose: () => { close = null; el.setAttribute('aria-expanded', 'false'); } });
       panel.querySelector('button')?.focus();
@@ -274,25 +279,23 @@
         button({ label: 'Reject', variant: 'quiet', onClick: () => onReject?.() })))] });
   }
 
-  // segmented({ options: [{ id, label }], selected, label, onChange(id) }): M3 segmented buttons; the selected one fills
-  // and shows a check. Left and Right move the choice.
+  // segmented({ options: [{ id, label }], selected, label, onChange(id) }): one outlined pill of choices; the chosen one
+  // is a filled inner pill with a check. It is one Tab stop, and Left and Right move the choice.
   function segmented({ options, selected, label, onChange }) {
-    const buttons = options.map((o) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(o.id === selected), 'data-id': o.id,
-      class: 'group state-layer m-0 -ml-px inline-flex h-8 cursor-pointer items-center gap-1 border border-outline-variant bg-transparent px-3 font-sans text-label-large text-on-surface first:ml-0 first:rounded-l-full last:rounded-r-full aria-checked:bg-secondary-container aria-checked:text-on-secondary-container' },
+    const buttons = options.map((o) => h('button', { type: 'button', role: 'radio', 'data-id': o.id,
+      class: 'group state-layer m-0 inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border-0 bg-transparent px-3 font-sans text-label-large text-on-surface aria-checked:bg-secondary-container aria-checked:text-on-secondary-container' },
     icon('check', { size: 16, cls: 'hidden group-aria-checked:inline-block' }), o.label));
-    const choose = (b) => {
-      for (const x of buttons) x.setAttribute('aria-checked', String(x === b));
-      onChange(b.dataset.id);
+    const mark = (b) => {
+      for (const x of buttons) {
+        x.setAttribute('aria-checked', String(x === b));
+        x.tabIndex = x === b ? 0 : -1;
+      }
     };
+    const choose = (b) => { mark(b); onChange(b.dataset.id); };
     for (const b of buttons) b.addEventListener('click', () => choose(b));
-    const el = h('div', { role: 'radiogroup', 'aria-label': label, class: 'inline-flex' }, buttons);
-    el.addEventListener('keydown', (e) => {
-      const i = buttons.indexOf(document.activeElement);
-      if (i < 0 || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return;
-      const next = arrowTarget(buttons, i, e.key === 'ArrowRight' ? 1 : -1);
-      next.focus();
-      choose(next);
-    });
+    mark(buttons.find((b) => b.dataset.id === selected));
+    const el = h('div', { role: 'radiogroup', 'aria-label': label, class: 'inline-flex self-start rounded-full border border-outline-variant p-0.5' }, buttons);
+    onArrows(el, buttons, choose);
     return el;
   }
 
@@ -325,10 +328,10 @@
       onClick: () => onConfirm({ action: choice, comment: fix.value.trim(), assignee: choice === 'assign' ? assignee : null }) });
     const pick = (id) => {
       choice = id;
-      confirm.lastChild.textContent = labelOf(id);
+      confirm.setLabel(labelOf(id));
       if (picker) picker.classList.toggle('invisible', id !== 'assign');
     };
-    const el = h('div', { class: 'flex flex-col gap-3' },
+    const el = h('div', { class: 'flex flex-col gap-3', onkeydown: (e) => { if (e.key === 'Escape') onCancel(); } },
       segmented({ options: REVIEW_CHOICES, selected: choice, label: 'What to do', onChange: pick }), fix,
       h('div', { class: 'flex items-center gap-2' }, picker, h('span', { class: 'flex-1' }), button({ label: 'Cancel', variant: 'quiet', onClick: onCancel }), confirm));
     pick(choice);
@@ -348,17 +351,22 @@
   }
 
   // reviewComment({ author, icon, severity, text, line, assignees, onAction({ action, comment, assignee }) })
-  // A blocking review comment. Assign, Resolve and Close open the composer in its place; Cancel and Reply act at once.
+  // Assign, Resolve and Close open the composer in place of the buttons (Escape closes it); Cancel and Reply act at once.
   function reviewComment({ author = 'Code review', icon: glyph = 'smart_toy', severity = 'Blocking', text = '', line, assignees = [], onAction } = {}) {
     const act = (action, comment = '', assignee = null) => onAction?.({ action, comment, assignee });
     const actions = h('div', { class: 'flex flex-wrap gap-1' }, ['Resolve', 'Close', 'Cancel', 'Assign', 'Reply'].map((label) => {
       const id = label.toLowerCase();
       const opensComposer = REVIEW_CHOICES.some((c) => c.id === id);
-      return button({ label, variant: 'quiet', onClick: () => (opensComposer ? openComposer(id) : act(id)) });
+      return button({ label, variant: 'quiet', onClick: (e) => (opensComposer ? openComposer(id, e.currentTarget) : act(id)) });
     }));
-    let composer = null;
-    const closeComposer = () => { composer.replaceWith(actions); composer = null; };
-    function openComposer(choice) {
+    let composer = null, opener = null;
+    const closeComposer = () => {
+      composer.replaceWith(actions);
+      composer = null;
+      opener.focus();  // back to the button that opened it
+    };
+    function openComposer(choice, from) {
+      opener = from;
       composer = reviewComposer({ choice, assignees, onCancel: closeComposer,
         onConfirm: ({ action, comment, assignee }) => { closeComposer(); act(action, comment, assignee); } });
       actions.replaceWith(composer);

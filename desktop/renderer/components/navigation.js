@@ -1,7 +1,7 @@
 // List and tree rows, the navigation rail and tabs, each showing its selection as a pill that grows from its centre:
 // 28px rows inset 8px, a 40x28 rail indicator, 28px tab pills in a 40px strip.
 (function (root) {
-  const { h, icon, STATUS_ROLES, animate, arrowTarget, tooltip } = root.M3;
+  const { h, icon, STATUS_ROLES, animate, arrowTarget, onArrows, tooltip } = root.M3;
 
   // The indicator: a centred pill whose width springs from 0 to 100% and back, so it grows from the middle with M3's
   // overshoot. It sits under the state layer, which is at z -1.
@@ -146,24 +146,25 @@
       place(false);
       onChange?.(id);
     }
-    el.addEventListener('keydown', (e) => {
-      const i = btns.indexOf(document.activeElement);
-      if (i < 0 || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return;
-      const b = arrowTarget(btns, i, e.key === 'ArrowRight' ? 1 : -1);
-      b.focus();
-      set(b.dataset.id);
-    });
+    onArrows(el, btns, (b) => set(b.dataset.id));
     const ro = new ResizeObserver(() => { if (!moving) place(true); });  // the tab widths settle once the font loads
     for (const b of [el, ...btns]) ro.observe(b);
     el.setActive = set;
     return el;
   }
 
-  // tabPill({ label, icon, chip: { text, role }, active, closeLabel, onClick, onClose }); el.setActive(on)
-  // A tab as a pill: an icon or a short text chip, the label and a ×. Active, it fills; the × shows when active or hovered.
-  function tabPill({ label, icon: glyph, chip, active = false, closeLabel, onClick, onClose }) {
+  // When a tab's × shows: on hover, focus or while active; or only while active, for a × that only closes the active one.
+  const CLOSE_SHOWS = {
+    hover: { close: 'inline-flex opacity-0 transition-opacity duration-150 ease-effects-fast group-hover:opacity-100 group-focus-within:opacity-100 group-aria-selected:opacity-100', tab: 'pr-1' },
+    active: { close: 'hidden group-aria-selected:inline-flex', tab: 'pr-3 aria-selected:pr-1' },
+  };
+
+  // tabPill({ label, icon, chip: { text, role }, active, closeLabel, closeShows, onClick, onClose }); el.setActive(on)
+  // A tab as a pill: an icon or a short text chip, the label and a ×. Active, it fills.
+  function tabPill({ label, icon: glyph, chip, active = false, closeLabel, closeShows = 'hover', onClick, onClose }) {
+    const shows = CLOSE_SHOWS[closeShows];
     const close = h('button', { type: 'button', 'aria-label': closeLabel,
-      class: 'state-layer m-0 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-current opacity-0 transition-opacity duration-150 ease-effects-fast group-hover:opacity-100 group-focus-within:opacity-100 group-aria-selected:opacity-100' },
+      class: `state-layer m-0 size-5 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-current ${shows.close}` },
     icon('close', { size: 14 }));
     tooltip(close, closeLabel);
     close.addEventListener('click', (e) => { e.stopPropagation(); onClose(); });
@@ -171,7 +172,7 @@
       ? h('span', { class: `rounded-extra-small px-1 font-mono text-label-small-emphasized ${STATUS_ROLES[chip.role || 'neutral'].box}`, text: chip.text })
       : glyph && icon(glyph, { size: 16 });
     const el = h('div', { role: 'tab', tabindex: '0', 'aria-selected': String(active), onclick: onClick,
-      class: 'group state-layer inline-flex h-7 shrink-0 cursor-pointer select-none items-center gap-2 rounded-full pl-3 pr-1 font-sans text-label-large text-on-surface-variant aria-selected:bg-secondary-container aria-selected:text-label-large-emphasized aria-selected:text-on-secondary-container' },
+      class: `group state-layer inline-flex h-7 shrink-0 cursor-pointer select-none items-center gap-2 rounded-full pl-3 font-sans text-label-large text-on-surface-variant aria-selected:bg-secondary-container aria-selected:text-label-large-emphasized aria-selected:text-on-secondary-container ${shows.tab}` },
     lead, h('span', { text: label }), close);
     el.addEventListener('keydown', (e) => {
       if (e.target !== el) return;
@@ -184,12 +185,17 @@
   // editorTab({ label, icon, chip: { text, role }, active, onSelect, onHide }); el.setActive(on)
   // An editor tab whose × only hides it, whatever runs in it keeps running: the tab leaves the strip and onHide fires.
   function editorTab({ label, icon: glyph, chip, active, onSelect, onHide } = {}) {
-    const el = tabPill({ label, icon: glyph, chip, active, closeLabel: 'Hide (keeps running)',
-      onClick: () => onSelect?.(), onClose: () => { el.remove(); onHide?.(); } });
+    const hide = () => {
+      const neighbour = [el.nextElementSibling, el.previousElementSibling].find((x) => x?.getAttribute('role') === 'tab');
+      el.remove();
+      neighbour?.focus();  // keyboard users stay in the strip
+      onHide?.();
+    };
+    const el = tabPill({ label, icon: glyph, chip, active, closeLabel: 'Hide (keeps running)', onClick: () => onSelect?.(), onClose: hide });
     return el;
   }
 
-  // chatChip({ open, onToggle(open) }): "Chat" heading the chat pane; a click opens the chat and its × closes it.
+  // chatChip({ open, onToggle(open) }): "Chat" heading the chat pane; a click opens the chat, and the ×, shown while open, closes it.
   function chatChip({ open = true, onToggle } = {}) {
     const set = (on) => {
       if (on === open) return;
@@ -197,7 +203,7 @@
       el.setActive(on);
       onToggle?.(on);
     };
-    const el = tabPill({ label: 'Chat', icon: 'forum', active: open, closeLabel: 'Close the chat', onClick: () => set(true), onClose: () => set(false) });
+    const el = tabPill({ label: 'Chat', icon: 'forum', active: open, closeLabel: 'Close the chat', closeShows: 'active', onClick: () => set(true), onClose: () => set(false) });
     return el;
   }
 
