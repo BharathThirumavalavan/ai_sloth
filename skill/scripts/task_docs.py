@@ -8,22 +8,16 @@ every change says who made it and when. Also the task's notes, notes.jsonl: one 
   task_docs.py notes <group>                                  the task's notes (JSON)
   task_docs.py add <group> <by> <title> <text> [<summary> [<kind>]]   a new document; prints its index entry
   task_docs.py update <group> <by> <slug> <text> [<summary>]  replace a document's text; prints its index entry"""
-import fcntl
 import json
-import os
 import re
 import sys
-import tempfile
-from contextlib import contextmanager
-from datetime import datetime, timezone
 from pathlib import Path
+
+import disk
+from disk import now, save
 
 MAX = 200_000  # characters in one document
 NOTE_MAX = 5000
-
-
-def now():
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def folder(g):
@@ -32,21 +26,8 @@ def folder(g):
     return d
 
 
-@contextmanager
 def locked(g):
-    fd = os.open(folder(g) / ".lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        yield
-    finally:
-        os.close(fd)
-
-
-def put(path, text):
-    fd, tmp = tempfile.mkstemp(prefix=".doc.", dir=path.parent)
-    with os.fdopen(fd, "w") as fh:
-        fh.write(text)
-    os.replace(tmp, path)
+    return disk.locked(folder(g) / ".lock")
 
 
 def index(g):
@@ -79,8 +60,8 @@ def add(g, by, title, text, summary="", kind="doc"):
         idx = index(g)
         entry = {"slug": slug_for(str(title), {e.get("slug") for e in idx}), "title": str(title).strip()[:120], "by": by, "at": now(),
                  "summary": str(summary or "").strip()[:300], "kind": kind, "updated_by": None, "updated_at": None}
-        put(folder(g) / f"{entry['slug']}.md", str(text))
-        put(folder(g) / "index.json", json.dumps(idx + [entry], indent=1) + "\n")
+        save(folder(g) / f"{entry['slug']}.md", str(text))
+        save(folder(g) / "index.json", json.dumps(idx + [entry], indent=1) + "\n")
     return entry, None
 
 
@@ -94,8 +75,8 @@ def update(g, by, slug, text, summary=None):
         if entry is None:
             return None, f"There is no document {slug}; the documents are: {', '.join(e['slug'] for e in idx) or 'none'}."
         entry.update(updated_by=by, updated_at=now(), **({"summary": str(summary).strip()[:300]} if summary else {}))
-        put(folder(g) / f"{slug}.md", str(text))
-        put(folder(g) / "index.json", json.dumps(idx, indent=1) + "\n")
+        save(folder(g) / f"{slug}.md", str(text))
+        save(folder(g) / "index.json", json.dumps(idx, indent=1) + "\n")
     return entry, None
 
 

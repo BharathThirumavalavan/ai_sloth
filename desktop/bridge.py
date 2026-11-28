@@ -1346,9 +1346,7 @@ def whiteboard_save(issue, g, key, scene, outline=""):
     d = g / "whiteboards"
     d.mkdir(exist_ok=True)
     for name, body in ((f"{key}.json", text), (f"{key}.txt", str(outline)[:20000] + "\n")):
-        tmp = d / f".{name}.tmp"
-        tmp.write_text(body)
-        tmp.replace(d / name)  # a reader never sees half a file
+        R.save(d / name, body)
     return {"ok": True}
 
 

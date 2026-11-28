@@ -36,6 +36,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cards  # noqa: E402
+import disk  # noqa: E402
 import settings as SET  # noqa: E402
 
 TEMPLATES = Path(__file__).resolve().parents[1] / "notepads"
@@ -507,9 +508,7 @@ def add_lint_rule(entry, approved):
     ids = [int(r["id"][1:]) for r in data["rules"] if isinstance(r, dict) and LINT_ID.fullmatch(str(r.get("id")))]
     rid = f"L{max(ids, default=0) + 1}"
     data["rules"].append({"id": rid, "words": entry["words"], "approved": approved, "enforce": entry["enforce"]})
-    tmp = f.with_name(f".{f.name}.tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
-    tmp.replace(f)
+    disk.save(f, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     return rid
 
 
@@ -538,9 +537,7 @@ def eslint_config(repo, entries):
     d.mkdir(parents=True, exist_ok=True)
     f = d / f"eslint-{hashlib.sha1(body.encode()).hexdigest()[:12]}.config.mjs"
     if not f.exists():
-        tmp = d / f".{f.name}.{os.getpid()}"
-        tmp.write_text(body)
-        tmp.replace(f)
+        disk.save(f, body)
     return f
 
 
@@ -687,9 +684,7 @@ def save(name, text, fmt=None):
     f = folder() / f"{name}.{fmt}"
     if f.exists():
         shutil.copy2(f, f"{f}.prev")
-    tmp = f.with_name(f".{f.name}.tmp")
-    tmp.write_text(text)
-    os.replace(tmp, f)
+    disk.save(f, text)
     return {"saved": name, "file": str(f), "added": added}
 
 
