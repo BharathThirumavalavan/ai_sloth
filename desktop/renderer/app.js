@@ -58,6 +58,16 @@ const savePrefs = () => { try { localStorage.setItem('sloth-prefs', JSON.stringi
 
 // ---- small helpers ---------------------------------------------------------------------------------------------
 const { h, link, dom } = Files;
+// A colour variable as #rrggbb, for what reads only that (the editor, the terminal, a frame): the window's colours are
+// made from the theme in oklch.
+function cssHex(name) {
+  const probe = document.body.appendChild(h('i', { style: { color: `var(--${name})` } }));
+  const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  ctx.fillStyle = getComputedStyle(probe).color;
+  probe.remove();
+  ctx.fillRect(0, 0, 1, 1);
+  return `#${[...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
 // A word the task gave a meaning: the meaning is shown by the page's own small card, not the desktop's tooltip.
 function withMeaning(el, attrs) {
   const term = attrs['data-term'] !== undefined && S.st?.terms?.[Number(attrs['data-term'])];

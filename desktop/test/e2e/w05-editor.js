@@ -52,7 +52,7 @@ module.exports = (step, T) => {
     assert.deepEqual((await actions()).map((a) => a[0]), ['split', 'tabs'], 'a file that is not markdown: Split and the tab list only (no find, copy or New file)');
     // the editor as VS Code's: 13px on a 20px line, line numbers in --faint (the cursor's line brighter), the minimap as blocks with its slider on hover
     assert.deepEqual(await T.js(`const o = monaco.editor.EditorOption, m = D.code.getOption(o.minimap); return [D.code.getOption(o.fontSize), D.code.getOption(o.lineHeight), m.enabled, m.renderCharacters, m.showSlider, getComputedStyle(document.querySelector('#view-file .line-numbers:not(.active-line-number)')).color]`),
-      [13, 20, true, false, 'mouseover', 'rgb(133, 136, 142)']);
+      [13, 20, true, false, 'mouseover', 'rgb(138, 146, 149)']);
     assert.equal(await T.js(`return !!document.querySelector('#view-file .minimap')?.getClientRects().length`), true, 'the minimap shows');
     await shots('w05-file');
     // "Add to notepad": a right click on the selected words, as on any editor's selection

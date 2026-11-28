@@ -5,8 +5,9 @@
 @font-face { font-family: 'JetBrains Mono'; font-weight: 700; src: url('fonts/jetbrains-mono-latin-700-normal.woff2') format('woff2'); }
 
 :root {
-  --bg: #1a1b1e; --side: #17181b; --band: #2b2d31; --btn-line: #5a5d63; --ask: #222327; --line: #2b2d31; --edge: #33353a; --screen: #141517;
-  --text: #e6e6e6; --body: #b8bbc0; --dim: #8a8d93; --dim2: #9699a0; --faint: #85888e;
+  --bg: var(--color-surface); --side: var(--color-surface-container-low); --band: var(--color-surface-container-high); --btn-line: var(--color-outline);
+  --ask: var(--color-surface-container); --line: var(--color-surface-container-high); --edge: var(--color-surface-container-highest); --screen: var(--color-surface-container-lowest);
+  --text: var(--color-on-surface); --body: var(--color-on-surface-variant); --dim: var(--color-outline); --dim2: var(--color-outline); --faint: var(--color-outline);
   --accent: #167d8d; --accent-text: #2ba3b7; --aqua: #b9e4e8; --amber: #d9b25f; --amber-bg: #24211a; --green: #7fbf8f; --red: #e08a7a; --ask-red: #f0998a; --ask-bg: #2a1f1f;
   --side-w: 300px; --ease: cubic-bezier(.2, .7, .2, 1);
   /* VS Code's layout sizes: the title bar, a tab row, the breadcrumbs under it, the side bar's title band, a section
@@ -48,7 +49,7 @@
 /* drawn with ::-webkit-scrollbar: Chromium's own thin bar adds arrow buttons, and it ignores these rules once scrollbar-width is set */
 #chat, .fv-body:not(.fv-code), #pad-body { scrollbar-width: auto; scrollbar-gutter: stable; }  /* the long pages keep a thin bar: chat, files, diff, notepad */
 #chat::-webkit-scrollbar, .fv-body::-webkit-scrollbar, #diff-body::-webkit-scrollbar, #pad-body::-webkit-scrollbar { display: block; width: 8px; height: 8px; background: transparent; }
-#chat::-webkit-scrollbar-thumb, .fv-body::-webkit-scrollbar-thumb, #diff-body::-webkit-scrollbar-thumb, #pad-body::-webkit-scrollbar-thumb { background: #5f6268; border-radius: 4px; }
+#chat::-webkit-scrollbar-thumb, .fv-body::-webkit-scrollbar-thumb, #diff-body::-webkit-scrollbar-thumb, #pad-body::-webkit-scrollbar-thumb { background: var(--color-outline-variant); border-radius: 4px; }
 #chat::-webkit-scrollbar-button, .fv-body::-webkit-scrollbar-button, #diff-body::-webkit-scrollbar-button, #pad-body::-webkit-scrollbar-button, #chat::-webkit-scrollbar-corner, .fv-body::-webkit-scrollbar-corner, #diff-body::-webkit-scrollbar-corner, #pad-body::-webkit-scrollbar-corner { display: none; }
 html, body { height: 100%; margin: 0; }
 /* the window is a column: the title bar, the cards (#app), the status bar; --screen shows between the cards */
@@ -447,9 +448,9 @@ section.group[data-group="team"] .side-title { position: relative; }
 .ap-part ol, .ap-part ul { margin: 0; padding-left: 22px; }
 .ap-exact { background: var(--screen); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
 .ap-exact .kv { display: flex; gap: 10px; } .ap-exact .kv .k { color: var(--dim); min-width: 84px; flex-shrink: 0; }
-.ap-exact pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font: inherit; font-family: var(--font-mono); background: #101113; border-radius: 6px; padding: 8px 10px; }
+.ap-exact pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font: inherit; font-family: var(--font-mono); background: var(--color-surface-container-lowest); border-radius: 6px; padding: 8px 10px; }
 .ap-buttons { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-#mode-box .ap-buttons button:hover { background: #3a3d42; }
+#mode-box .ap-buttons button:hover { background: var(--color-surface-container-highest); }
 .ap-input { background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; color: var(--text); font: inherit; padding: 6px 10px; outline: none; resize: vertical; width: 100%; }
 .ap-confirm { color: var(--text); font-weight: 600; }
 /* asked for (design board 10): every approval card in the chat is one rounded box, coloured as it stands: waiting

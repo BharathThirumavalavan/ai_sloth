@@ -193,7 +193,7 @@ module.exports = (step, T) => {
       const look = (p) => `(() => { const r = document.querySelector('#grp-files [data-path="${p}"]'), g = r.querySelector('.ft-git'); return [r.dataset.git || null, g.textContent, getComputedStyle(r.querySelector('.ft-name')).color, getComputedStyle(g, '::before').width]; })()`;
       assert.deepEqual(await T.js(`return [${look('app/names.js')}, ${look('app/reminders.js')}, ${look('app')}, ${look('build.log')}, ${look('.gitignore')}]`), [
         ['U', 'U', 'rgb(115, 201, 145)', 'auto'], ['M', 'M', 'rgb(226, 192, 141)', 'auto'], ['M', '', 'rgb(226, 192, 141)', '6px'],
-        ['ignored', '', 'rgb(133, 136, 142)', 'auto'], ['U', 'U', 'rgb(115, 201, 145)', 'auto']]);
+        ['ignored', '', 'oklch(0.654 0.010269 219.773)', 'auto'], ['U', 'U', 'rgb(115, 201, 145)', 'auto']]);
       await shots('w09-git');
     } finally {
       fs.rmSync(path.join(fx.repo, '.gitignore'));

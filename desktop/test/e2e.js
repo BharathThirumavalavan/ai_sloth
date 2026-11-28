@@ -2755,7 +2755,7 @@ step('a dialog\'s footer is words only, Cancel then the main action at one heigh
   const [x, y] = await js(`const r = document.querySelector(${JSON.stringify(eye)}).getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]`);
   wc.sendInputEvent({ type: 'mouseMove', x, y });
   const lit = `(() => { const b = document.querySelector(${JSON.stringify(eye)}); return [b.matches(':hover'), getComputedStyle(b).color, document.elementFromPoint(${x}, ${y})?.outerHTML.slice(0, 80)]; })()`;
-  await until('lit under the pointer', `${lit}[1] === 'rgb(230, 230, 230)'`).catch(async (e) => { throw new Error(`${e.message}: ${JSON.stringify(await js(`return ${lit}`))}`); });
+  await until('lit under the pointer', `${lit}[1] === 'oklch(0.914 0.00205381 219.773)'`).catch(async (e) => { throw new Error(`${e.message}: ${JSON.stringify(await js(`return ${lit}`))}`); });
   assert.deepEqual((await boxes(['#grp-secrets .secret']))[0], rowBefore, 'the row does not move on hover');
   await shot('t024-side-bar-hover');
   wc.sendInputEvent({ type: 'mouseMove', x: 1, y: 1 });
@@ -2802,7 +2802,7 @@ step('every bar has one centre line: each icon and word within 1px of it; the ti
   const look = (sel) => js(`const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const c = getComputedStyle(e); return [c.textTransform, c.fontSize, c.fontWeight]`);
   assert.deepEqual(await look('.group[data-group="secrets"] .fold-name'), ['none', '13px', '700'], 'a side bar header');
   // the boxes over the chat are solid and end above the message box
-  assert.deepEqual(await js(`return ['#build-pin', '#step-notes'].map((s) => getComputedStyle(document.querySelector(s)).backgroundColor)`), Array(2).fill('rgb(26, 27, 30)'));
+  assert.deepEqual(await js(`return ['#build-pin', '#step-notes'].map((s) => getComputedStyle(document.querySelector(s)).backgroundColor)`), Array(2).fill('rgb(17, 20, 21)'));
   const [boxTop] = (await boxes(['#composer']))[0].slice(1, 2);
   for (const sel of ['#build-pin', '#step-notes']) { const b = (await boxes([sel]))[0]; if (b && b[4]) assert.ok(b[3] <= boxTop, `${sel} ends above the message box`); }
   await shot('t024-bars');
