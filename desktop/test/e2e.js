@@ -1956,7 +1956,7 @@ step('scrolled up in the chat, a floating Latest goes back to the newest message
   await until('at the bottom: no button', `document.querySelector('#new-hint').hidden`);
   const before = await boxes(['#chat', '#composer', '#items']);
   await scrollTo(0);
-  await until('scrolled up: Latest shows', `!document.querySelector('#new-hint').hidden && document.querySelector('#new-hint').textContent === 'Latest' && !!document.querySelector('#new-hint svg')`);
+  await until('scrolled up: Latest shows', `!document.querySelector('#new-hint').hidden && document.querySelector('#new-hint .label').textContent === 'Latest' && document.querySelector('#new-hint .icon').textContent === 'arrow_downward'`);
   const after = await boxes(['#chat', '#composer']);
   assert.deepEqual(after, before.slice(0, 2), 'it floats: the chat and the message box keep their place');
   assert.deepEqual(await js(`const b = document.querySelector('#new-hint').getBoundingClientRect(), c = ${chat}.getBoundingClientRect(), m = document.querySelector('#composer').getBoundingClientRect(); return [b.bottom <= m.top, c.right - b.right <= 40, c.bottom - b.bottom <= 40]`),
