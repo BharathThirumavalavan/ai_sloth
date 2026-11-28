@@ -181,7 +181,7 @@ const KIND_WORDS = { implement: 'start of work on a plan', commit: 'commit', pus
 const MODE_LEVELS = [
   { id: 'hands', words: 'Hands on', chip: 'HANDS-ON', about: 'Asks you for everything, every time.' },
   { id: 'moderate', words: 'Moderate', chip: 'MODERATE', about: 'Approves plan and commits; asks before sending out', risky: true },
-  { id: 'vibe', words: 'Vibe frenzy', chip: 'VIBE FRENZY', about: 'Approves plan and commits; sends out after one yes', risky: true }];
+  { id: 'vibe', words: 'Vibe frenzy', chip: 'VIBE FRENZY', about: 'Approves plan and commits; asks once per kind', risky: true }];
 const modeLevel = () => MODE_LEVELS.find((l) => l.id === S.mode.level) || MODE_LEVELS[0];
 
 const paintMode = () => Statusbar.paintBar();

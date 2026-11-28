@@ -9,7 +9,7 @@ const Settings = (() => {
   const LEVELS = [
     { id: 'hands', words: 'Hands on', about: 'Asks you for everything, every time.', want: () => 'ask-each-time' },
     { id: 'moderate', words: 'Moderate', about: 'Approves plan and commits; asks before sending out', want: (k) => (ON_THIS_MACHINE.has(k) ? 'ask' : 'ask-each-time') },
-    { id: 'vibe', words: 'Vibe frenzy', about: 'Approves plan and commits; sends out after one yes', want: () => 'ask' }];
+    { id: 'vibe', words: 'Vibe frenzy', about: 'Approves plan and commits; asks once per kind', want: () => 'ask' }];
   const SIGN_WORDS = { start: 'From the start', plan_agreed: 'When you approve the plan', building: 'When work is approved', built: 'When every piece of work is built',
     tested: 'When every piece of work is checked', done: 'When the full run passes, or a pull request is merged', pull_request_open: 'When the task has a pull request',
     pull_request_merged: 'When a pull request is merged', file: 'When a file appears' };
