@@ -42,8 +42,8 @@ module.exports = (step, T) => {
     await T.sleep(200);
     assert.ok(await T.js(`return ${body}.scrollTop`) > 0, 'the Files pane scrolled');
     assert.deepEqual([await box(`${files} .side-title`), await box(`${editors} > .fold`)], [head, eHead], 'both headers stayed where they were');
-    assert.deepEqual(await T.js(`return [document.querySelector('${files}').getBoundingClientRect().top + 1, ${body}.getBoundingClientRect().top, document.querySelector('#side-scroll').scrollTop]`).then((v) => v.map(Math.round)),
-      [head.top, head.bottom + 2, 0], 'the header is the pane\'s top line, the rows start under it, the side bar itself did not scroll');
+    assert.deepEqual(await T.js(`return [document.querySelector('${files}').getBoundingClientRect().top + 12, ${body}.getBoundingClientRect().top, document.querySelector('#side-scroll').scrollTop]`).then((v) => v.map(Math.round)),
+      [head.top, head.bottom + 4, 0], 'the header tops its pane after the 12px gap between sections, the rows start 4px under it, the side bar itself did not scroll');
     assert.equal(await T.js(`return document.querySelector('${files} .side-title').getBoundingClientRect().height`), 22, 'a 22px header');
     // the folder the top row sits in sticks right under the header, not under the side bar's title band
     await T.until('many stuck at the top of the pane', `document.querySelector('#grp-files .tree-sticky')?.textContent.includes('many')`);
