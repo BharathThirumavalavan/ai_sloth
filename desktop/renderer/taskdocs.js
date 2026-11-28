@@ -18,8 +18,10 @@ async function refreshTaskDocs() {
   const key = JSON.stringify([d.docs, n.notes]);
   if (key === TD.key) return;  // nothing new: nothing is drawn again, so what is being typed stays
   TD.key = key;
+  const was = new Map(TD.docs.map((x) => [x.slug, JSON.stringify(x)]));
   TD.docs = d.docs;
   TD.notes = n.notes;
+  for (const [slug, s] of TD.open) if (s.draft == null && was.get(slug) !== JSON.stringify(tdDoc(slug))) s.text = null;  // changed elsewhere: read again
   const fresh = TD.seen ? d.docs.filter((x) => ['report', 'plan'].includes(x.kind) && !TD.seen.has(x.slug)) : [];
   TD.seen = new Set(d.docs.map((x) => x.slug));
   for (const x of fresh) openBeside({ kind: 'taskdoc', key: `taskdoc:${x.slug}`, slug: x.slug });  // an agent's new report or plan

@@ -82,6 +82,7 @@ module.exports = (step, T) => {
     await wait('an info comment on the old side', () => rows().some((r) => r.by === 'user' && r.side === 'old' && r.kind === 'info' && r.body === 'This read the first technician only.'));
     const id = rows().find((r) => r.body === 'This read the first technician only.').id;
     await T.until('it shows on the old side', `[...document.querySelectorAll('.monaco-diff-editor .editor.original .cm-card')].some((c) => c.dataset.comment === '${id}')`, 15000);
+    assert.equal(await T.js(`return [...document.querySelectorAll('.monaco-diff-editor .cm-card')].find((c) => c.dataset.comment === '${id}').querySelector('article .icon').textContent`), 'info', 'the user\'s own info comment has the plain info icon, not SonarQube\'s');
     await T.shot('w31-info-old-side');
     await press(id, 'Delete');
     await wait('deleted', () => now(id).status === 'deleted');
