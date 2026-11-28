@@ -1,6 +1,6 @@
 // One task's window layout as plain data, and the pure steps that change it. app.js keeps one per task
 // (prefs.layout[task]) and its applyLayout() is the one place a layout reaches the page.
-//   activity     the side bar's part picked in the activity strip: 'work' | 'code' | 'search' | 'scm' | 'notes' | 'rules' | 'skills'
+//   activity     the side bar's part picked in the activity strip: 'steps' | 'team' | 'code' | 'search' | 'scm' | 'notes' | 'rules' | 'skills'
 //   sideOpen     whether the side bar shows (a click on the picked icon, or ctrl+b, folds it)
 //   sideWidth    the side bar's width in px
 //   panelOpen    whether the bottom panel shows (ctrl+j); panelHeight its height in px; panelTab what it shows:
@@ -12,7 +12,7 @@
 //   focus        the id of the group the keys go to
 // A tab: { kind, key, pinned?, ...where }. The chat is a tab too: pinned, first in the first group, never closed.
 (function (root) {
-  const ACTIVITIES = ['work', 'code', 'search', 'scm', 'notes', 'rules', 'skills'];
+  const ACTIVITIES = ['steps', 'team', 'code', 'search', 'scm', 'notes', 'rules', 'skills'];
   // what each kind of tab needs to open again
   const KINDS = { chat: [], settings: [], results: [], graph: [], rules: [], 'skill-import': [], file: ['path'], doc: ['href'], diff: ['repo', 'path', 'letter'], note: ['id'], skill: ['full'], taskdoc: ['slug'] };
   const MAYBE = { diff: ['stage', 'commit'], settings: ['page'] };  // and what it may carry
@@ -104,7 +104,7 @@
     groups = groups.filter((g, i) => g.tabs.length || i === 0);
     const groupIds = groups.map((g) => g.id);
     return {
-      activity: ACTIVITIES.includes(s.activity) ? s.activity : 'work',
+      activity: ACTIVITIES.includes(s.activity) ? s.activity : 'steps',  // an old saved 'work' (Steps and Team in one part) opens Steps
       sideOpen: s.sideOpen === true,
       sideWidth: sideWidth(s.sideWidth),
       panelOpen: s.panelOpen === true,

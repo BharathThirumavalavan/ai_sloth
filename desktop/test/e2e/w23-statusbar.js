@@ -75,7 +75,7 @@ module.exports = (step, T) => {
 
   step('w23 a click on the step opens the steps; on a narrow window the errors are kept and the right end of the left side is cut', async () => {
     await T.click('#step-chip');
-    await T.until('the steps part is shown', `S.layout.activity === 'work' && S.layout.sideOpen`, 5000);
+    await T.until('the Steps part is shown', `S.layout.activity === 'steps' && S.layout.sideOpen`, 5000);
     fs.appendFileSync(path.join(fx.g, 'comments.jsonl'), `${JSON.stringify({ id: 'k91', at: '2026-11-28T03:32:00Z', by: 'lint', file: 'app/names.js', line: 2, side: 'new', kind: 'review', severity: 'minor', blocking: true, body: 'x', status: 'open', assignee: null, replies: [] })}\n`);
     await wait('the error is back', async () => (await text('sb-problems')) === said(base + 1));
     await T.size(640, 700);

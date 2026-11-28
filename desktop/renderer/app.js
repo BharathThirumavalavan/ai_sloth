@@ -505,11 +505,11 @@ function paintState() {
 // Editors, Search and the commit graph are not settings: they come with Files, the Search part and Changes. Nor is the
 // Rules part (the global notepads and their rules), nor the Skills part (one section per skills folder, skills:<plugin>,
 // then Claude Code's own): they are every task's, so they always show.
-const SIDE_TABS = { steps: 'work', team: 'work', editors: 'code', files: 'code', search: 'search', changes: 'scm', graph: 'scm', pad: 'notes', secrets: 'notes', taskdocs: 'notes', tasknotes: 'notes',
+const SIDE_TABS = { steps: 'steps', team: 'team', editors: 'code', files: 'code', search: 'search', changes: 'scm', graph: 'scm', pad: 'notes', secrets: 'notes', taskdocs: 'notes', tasknotes: 'notes',
   notepads: 'rules', rules: 'rules', skills: 'skills', builtin: 'skills' };
 const WITH = { editors: 'files', graph: 'changes' };  // shown, just before or after, wherever that group is
 const ALWAYS = { search: 0, notepads: 0, rules: 1, skills: 2, builtin: 3, taskdocs: 1, tasknotes: 2 };  // groups no setting lists, and their place in their part
-const SIDE_NAMES = { work: 'Work', code: 'Code', search: 'Search', scm: 'Source Control', notes: 'Notes', rules: 'Rules', skills: 'Skills' };  // the side bar card's title
+const SIDE_NAMES = { steps: 'Steps', team: 'Team', code: 'Code', search: 'Search', scm: 'Source Control', notes: 'Notes', rules: 'Rules', skills: 'Skills' };  // the side bar card's title
 const ALWAYS_SHOWN = ['search', 'rules', 'skills', 'notes'];  // the Notes part always has the task's docs and notes
 function sideTab() {
   const order = S.st.side_bar || [], shown = Layout.ACTIVITIES.filter((t) => ALWAYS_SHOWN.includes(t) || order.some((n) => SIDE_TABS[n] === t));
@@ -603,7 +603,9 @@ function sideWidth(w) {
 
 function paintCards() {
   const team = S.team.team, states = Object.values(team).map((m) => m.state);
-  $('#activity .tab-dot').hidden = !Object.values(team).some((m) => m.state === 'working' || m.helpers?.some((x) => x.running));  // Work: someone is at work
+  $('#activity [data-activity="team"] .tab-dot').hidden = !Object.values(team).some((m) => m.state === 'working' || m.helpers?.some((x) => x.running));  // Team: someone is at work
+  const n = Object.keys(team).length;
+  $('#agents-chip').textContent = `${n} agent${n === 1 ? '' : 's'}`;
   foldSum('team', Object.keys(STATES).filter((s) => states.includes(s)).map((s) => `${states.filter((x) => x === s).length} ${STATES[s][1]}`).join(' · '), true);  // only while folded
   // The three sessions sit side by side at one level, set in under the Team title. A line opens that session's own
   // terminal. Under a session, as a small tree: the helper agents it started and its Agent Smith chat.
@@ -1084,7 +1086,8 @@ function onInputKey(e, empty) {
 function wire() {
   document.addEventListener('keydown', onKey);
   for (const part of [wirePlan, wirePad, wireSkills, wirePeek,wireTasks, wireComposer, wireSuggest, wireShell]) part();
-  $('#step-chip').addEventListener('click', () => setLayout({ ...S.layout, activity: 'work', sideOpen: true }));
+  Statusbar.wireAgents();
+  $('#step-chip').addEventListener('click', () => setLayout({ ...S.layout, activity: 'steps', sideOpen: true }));
   $('#bell').addEventListener('click', goWaiting);
   $('#new-hint').addEventListener('click', () => toBottom());
   $('#chat').addEventListener('scroll', () => { S.stick = atBottom($('#chat')); paintNewHint(false); });

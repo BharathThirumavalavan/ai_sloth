@@ -246,3 +246,9 @@ test('comment:, note: and doc: become links to the thing they name', () => {
   assert.deepEqual(ref('comment:k12, note:n4 and doc:design-notes.'), ['comment:k12', 'note:n4', 'doc:design-notes']);
   assert.deepEqual(ref('x/comment:k1 comment:12 doc:Upper doc:-a'), [], 'a word inside a path, a bad id or a bad slug is plain text');
 });
+
+test('an old saved Work part opens Steps; Steps and Team are parts of their own', () => {
+  const Layout = require('../renderer/layout.js');
+  assert.deepEqual([Layout.layoutOf({ activity: 'work' }).activity, Layout.layoutOf({ activity: 'team' }).activity, Layout.layoutOf({}).activity], ['steps', 'team', 'steps']);
+  assert.ok(Layout.ACTIVITIES.includes('steps') && Layout.ACTIVITIES.includes('team') && !Layout.ACTIVITIES.includes('work'));
+});

@@ -322,7 +322,7 @@ module.exports = (step, T) => {
     // Reveal in Side Bar: the file's row in Files, its folder opened
     await T.click(row('app'));
     await T.until('the folder folded', `document.querySelector('${row('app')}').getAttribute('aria-expanded') === 'false'`);
-    await T.openTab('work');
+    await T.openTab('team');
     await pick('names.js', 'Reveal in Side Bar');
     await T.until('the Code part, the file\'s row with the keys', `document.querySelector('#activity [data-activity="code"]').classList.contains('on') && document.activeElement.dataset.path === 'app/names.js'`);
     // Split Right and Split Down
@@ -404,6 +404,6 @@ module.exports = (step, T) => {
     await T.click(`${TAB}[data-key="chat"]`);
     await shots('w11-type');  // the chat's text at its new size, beside the side bar's headers
     await fresh();
-    await T.openTab('work');  // the part the main steps end on
+    await T.openTab('steps');  // the part the main steps end on
   });
 };

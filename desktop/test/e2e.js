@@ -476,7 +476,7 @@ step('the side bar: steps, Source Control\'s changes as a tree with their status
   const small = (sels) => js(`return [...document.querySelectorAll('${sels}')].filter((b) => { const r = b.getBoundingClientRect(); return r.width < 24 || r.height < 24; }).map((b) => b.id || b.className)`);
   await openTab('notes');
   assert.deepEqual(await small('#secret-add, #pad-add'), []);
-  await openTab('work');
+  await openTab('team');
   await until('the team as it is now (the screen the step before put back is read on the next poll)', `/coordinator●.*builder●.*tester○/s.test(document.querySelector('.group[data-group="team"]').textContent)`);
   // a running session reads green, an idle one grey, one that asks amber: never the same look
   const colour = (role) => js(`return getComputedStyle(document.querySelector('#grp-team .card[data-role="${role}"] .right')).color`);
@@ -1004,7 +1004,7 @@ step('a secret is saved in the desktop keyring, listed by name only, usable by a
   await click('#grp-secrets [data-view="one:OLD_TOKEN"]'); await click('#sv-buttons [data-sv="ask"]'); await click('#sv-buttons [data-sv="remove"]');
   await until('the list is empty again', `document.querySelectorAll('#grp-secrets .secret').length === 0`);
   assert.deepEqual([Object.keys(keyringHolds()), fs.readdirSync(creds)], [[], []], 'deleting removes the keyring entry, its preview and every file');
-  await openTab('work');
+  await openTab('steps');
 });
 
 step('the app refuses what the user did not see, and what is not this group\'s', async () => {
@@ -1343,7 +1343,10 @@ step('the side bar\'s sections scroll under its title band, which stays put at t
     await until('side bar shown', `!document.querySelector('#app').classList.contains('side-hidden')`);
   }
   const bw = require('electron').BrowserWindow.fromWebContents(wc), size = bw.getContentSize();
-  await openTab('work');  // the part with the most rows: the steps and the team
+  // the part with the most rows: the task's notes, sixteen of them (written as an agent's tool writes them); taken away again after the next step
+  fs.writeFileSync(path.join(fx.g, 'notes.jsonl'), Array.from({ length: 16 }, (_, i) => JSON.stringify({ id: `n${i + 1}`, at: '2026-11-28T03:30:00Z', by: 'agent:builder', body: `A note to scroll past, number ${i + 1}`, status: 'open' })).join('\n') + '\n');
+  await openTab('notes');
+  await until('the notes are listed', `document.querySelectorAll('#grp-tasknotes .note-row').length === 16`, 15000);
   bw.setContentSize(900, 420);
   await until('a short window whose section scrolls', `innerHeight === 420 && ${PANE}.scrollHeight > ${PANE}.clientHeight + 8`);
   const where = `const t = document.querySelector('#side-head').getBoundingClientRect(), s = document.querySelector('#settings-open').getBoundingClientRect(), a = document.querySelector('#activity').getBoundingClientRect(), d = document.querySelector('#side').getBoundingClientRect();
@@ -1427,6 +1430,7 @@ step('nothing moves unless the user acts: no scroll bar but in the chat and a fi
   await js(`document.querySelector('#status').textContent = 'a word'; document.querySelector('#working-text').textContent = ''`);
   assert.deepEqual(await js(`return [document.querySelector('#composer').getBoundingClientRect().height, document.querySelector('#working').getBoundingClientRect().height]`), box, 'a status line or nobody working moves nothing');
   await js(`document.querySelector('#status').textContent = ''`);
+  fs.rmSync(path.join(fx.g, 'notes.jsonl'), { force: true });  // the sixteen notes of the step before
 });
 
 step('a word\'s meaning card on the last row of a table stays whole inside the window', async () => {
@@ -1857,7 +1861,7 @@ step('Search: a word found in the task\'s files, by file; Match Case, Whole Word
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(a, 'a quokka here\nQuokka there\nquokkas everywhere\n');
   fs.writeFileSync(b, 'one QUOKKA\n');
-  await openTab('work');
+  await openTab('steps');
   key('F', ['control', 'shift']);
   await until('Ctrl+Shift+F: the Search part, the keyboard in its box', `document.querySelector('#activity [data-activity="search"]').getAttribute('aria-pressed') === 'true' && document.activeElement.matches('#search-panel .sr-q')`);
   const said = `document.querySelector('#search-panel .sr-said').textContent`;
@@ -2202,6 +2206,7 @@ step('settings: the steps and the side bar groups are the task\'s to set; the se
   fs.writeFileSync(record, JSON.stringify({ overrides: { side_bar: ['team', 'steps'], steps: ['Plan', { name: 'Staging', when: { file: 'reports/staging.md' } }, 'Done'] } }));
   await until('the side bar and the steps follow the task\'s own setting', `document.querySelector('#side .group[data-group="files"]').classList.contains('off') && ${stepNames} === 'Plan,Staging,Done'`, 8000);
   assert.deepEqual(await groups(), [...always, 'team', 'steps']);
+  await openTab('team');  // Team is a part of its own now: its one group is the first shown
   assert.deepEqual(await js(`return [document.querySelector('#side .group[data-group="team"]').classList.contains('first'), getComputedStyle(document.querySelector('#side .group[data-group="files"]')).display, document.querySelector('#grp-steps .step.current').children[1].textContent]`),
     [true, 'none', 'Plan'], 'the first group shown has no line above it; a group left out is not drawn; the plan is agreed, so Plan is the step now');
   fs.writeFileSync(staging, 'on staging\n');
@@ -2677,7 +2682,7 @@ step('a control changing state moves nothing around it and keeps its own size', 
   await openTab('notes');
   await steady('group-fold', [['#secret-add', [0, 2, 4, 6]], ['#side', [0, 2, 6]], ['.group[data-group="secrets"] .side-title', [4]]],
     () => click('.group[data-group="secrets"] .fold'), () => click('.group[data-group="secrets"] .fold'));
-  await openTab('work');
+  await openTab('team');
   await steady('member-fold', ['#grp-team .member-line', '#grp-team .member-line .twist'],
     () => click('#grp-team .member-line .twist'), () => click('#grp-team .member-line .twist'));
   // the pinned plan: open and folded, its line and pin stay; unpinned and pinned, the chat's pin keeps its size
@@ -2778,7 +2783,7 @@ step('a dialog\'s footer is words only, Cancel then the main action at one heigh
   assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-pad .pad-row:not([data-pad="words"])')].map((r) => r.querySelector('.right') === null)`).then((a) => a.filter((x) => !x)), [], 'no owner on a note\'s row');
   assert.deepEqual(await js(`const v = document.querySelector('#view-pad'); return [v.querySelector('.view-head'), v.querySelectorAll('.head-tools').length, !!v.querySelector('[aria-label="Back to the chat"]')]`), [null, 1, false],
     'no header row on the note page: one floating group (its find box), no back button');
-  await openTab('work');
+  await openTab('steps');
 });
 
 step('every bar has one centre line: each icon and word within 1px of it; the title bar is padded evenly and the status bar runs edge to edge; no icon-only button has a border', async () => {
@@ -2829,33 +2834,33 @@ step('every bar has one centre line: each icon and word within 1px of it; the ti
 });
 
 // ---- 1.1.0: the activity strip, as VS Code's: one icon per part of the side bar ----
-step('the activity strip picks the side bar\'s part, each a drawing with its name in the tooltip: a part shows its own groups only, switching moves nothing else, a click on the part shown folds the side bar, Work has a dot while a session works, Source Control counts every change, and the part is kept for the task', async () => {
+step('the activity strip picks the side bar\'s part, each a drawing with its name in the tooltip: a part shows its own groups only, switching moves nothing else, a click on the part shown folds the side bar, Team has a dot while a session works, Source Control counts every change, and the part is kept for the task', async () => {
   assert.deepEqual(await js(`return [...document.querySelectorAll('#activity button')].map((b) => [b.dataset.activity || b.id, b.title.split(' (')[0], !!b.querySelector('svg'), !b.textContent.trim() || !!b.querySelector('.act-count')])`),
-    [['work', 'Work', true, true], ['code', 'Code', true, true], ['search', 'Search', true, true], ['scm', 'Source Control', true, true], ['notes', 'Notes', true, true], ['rules', 'Rules', true, true], ['skills', 'Skills', true, true], ['settings-open', 'Manage', true, true]], 'seven parts, then the gear');
+    [['steps', 'Steps', true, true], ['team', 'Team', true, true], ['code', 'Code', true, true], ['search', 'Search', true, true], ['scm', 'Source Control', true, true], ['notes', 'Notes', true, true], ['rules', 'Rules', true, true], ['skills', 'Skills', true, true], ['settings-open', 'Manage', true, true]], 'eight parts, then the gear');
   const shownGroups = () => js(`return [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group).sort()`);
   const fixed = ['#main', '#activity', '#settings-open', '#side-head', '#side'];
   const before = await boxes(fixed);
-  for (const [part, own] of [['code', ['editors', 'files']], ['search', ['search']], ['scm', ['changes', 'graph']], ['notes', ['pad', 'secrets']], ['rules', ['notepads', 'rules']], ['skills', ['builtin', 'skills:aisloth', 'skills:ponytail']], ['work', ['steps', 'team']]]) {  // Work last: it is the part shown now
+  for (const [part, own] of [['code', ['editors', 'files']], ['search', ['search']], ['scm', ['changes', 'graph']], ['notes', ['pad', 'secrets']], ['rules', ['notepads', 'rules']], ['skills', ['builtin', 'skills:aisloth', 'skills:ponytail']], ['team', ['team']], ['steps', ['steps']]]) {  // Steps last: it is the part shown now
     await click(`#activity [data-activity="${part}"]`);
     await until(`the ${part} part`, `document.querySelector('#activity [data-activity="${part}"]').classList.contains('on')`);
     assert.deepEqual(await js(`return [...document.querySelectorAll('#activity [data-activity]')].map((b) => [b.dataset.activity, b.classList.contains('on'), b.getAttribute('aria-pressed')])`),
-      ['work', 'code', 'search', 'scm', 'notes', 'rules', 'skills'].map((x) => [x, x === part, String(x === part)]), `only ${part} is lit`);
+      ['steps', 'team', 'code', 'search', 'scm', 'notes', 'rules', 'skills'].map((x) => [x, x === part, String(x === part)]), `only ${part} is lit`);
     assert.deepEqual(await shownGroups(), own, `the ${part} part shows only its groups`);
     assert.deepEqual(await boxes(fixed), before, `opening ${part} moves nothing outside the side bar's list; Tasks stays at the bottom`);
     await shot(`act-${part}`);
   }
   // a click on the part already shown folds the side bar, as in VS Code; a click again brings it back on that part
-  await click('#activity [data-activity="work"]');
+  await click('#activity [data-activity="steps"]');
   await until('the side bar folded', `document.querySelector('#app').classList.contains('side-hidden') && S.layout.sideOpen === false`);
   await until('folded away: the cards start one gap from the strip', `!document.querySelector('#side').getClientRects().length && Math.round(document.querySelector('#main').getBoundingClientRect().left) === Math.round(document.querySelector('#activity').getBoundingClientRect().right) + 4`);
   assert.deepEqual(await js(`return [document.querySelectorAll('#activity [aria-pressed="true"]').length, JSON.parse(localStorage.getItem('sloth-prefs')).layout[${JSON.stringify(fx.issue)}].sideOpen]`), [0, false]);
   await shot('act-folded');
-  await click('#activity [data-activity="work"]');
-  await until('back, on Work', `!document.querySelector('#app').classList.contains('side-hidden') && S.layout.activity === 'work' && document.querySelector('#activity [data-activity="work"]').classList.contains('on')`);
+  await click('#activity [data-activity="steps"]');
+  await until('back, on Steps', `!document.querySelector('#app').classList.contains('side-hidden') && S.layout.activity === 'steps' && document.querySelector('#activity [data-activity="steps"]').classList.contains('on')`);
   assert.ok(!/Where the task is|What changed, and the files/.test(await text('#side')), 'no description lines');
-  // Work's dot: someone at work
+  // Team's dot: someone at work
   states({ coordinator: 'working' });
-  await until('the Work icon\'s dot', `!document.querySelector('#activity [data-activity="work"] .tab-dot').hidden`, 10000);
+  await until('the Team icon\'s dot', `!document.querySelector('#activity [data-activity="team"] .tab-dot').hidden`, 10000);
   // Source Control lists every changed file (no "Show all"), and its icon counts them
   const extra = Array.from({ length: 8 }, (_, i) => path.join(fx.repo, 'app', `extra-${i}.js`));
   for (const f of extra) fs.writeFileSync(f, 'export {};\n');
@@ -2870,7 +2875,7 @@ step('the activity strip picks the side bar\'s part, each a drawing with its nam
   await openTab('code');
   await js(`location.reload()`);
   await until('the window back, on Code', `document.querySelector('#activity [data-activity="code"]')?.classList.contains('on') && !document.querySelector('#app').classList.contains('side-hidden')`, 15000);
-  await openTab('work');
+  await openTab('steps');
 });
 
 // More steps, one file per part of the window (test/e2e/<part>.js, run after these in name order). Each exports
