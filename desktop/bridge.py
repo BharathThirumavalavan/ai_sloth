@@ -156,15 +156,18 @@ def report_events(g):
     return out
 
 
-def chat_items(notes, sent, versions, asks, task, decorate, reports=(), perms=(), now=None):
+def chat_items(notes, sent, versions, asks, task, decorate, reports=(), perms=(), now=None, updates=()):
     """The chat in time order: notes, the user's lines, approval cards, each plan version at the time it was written,
-    and each point report the builder or tester wrote (report_events). now: a line of the user's no note answers
+    each point report the builder or tester wrote (report_events), and the status lines (progress rows that answer a
+    message). msg is the message's id as group_read.messages gives it. now: a line of the user's with no reply yet
     (group_read.unanswered) is marked with how long it waited at now and when it counts as late."""
     items, last_line = [], None
-    waits = {id(sent[u["n"] - 1]): u for u in R.unanswered(notes, sent, now)} if now else {}
-    for what, x in sorted([("note", n) for n in notes] + [("you", s) for s in sent] + [("report", r) for r in reports]
-                          + [("plan", {"at": p["written"], "version": p["version"]}) for p in versions]
-                          + [("permission", p) for p in perms], key=lambda t: t[1]["at"]):
+    waits = {id(sent[u["n"] - 1]): u for u in R.unanswered(notes, sent, now, updates=updates)} if now else {}
+    for what, x, msg in sorted([("note", n, f"n{k}") for k, n in enumerate(notes, 1)] + [("you", s, f"u{i}") for i, s in enumerate(sent, 1)]
+                               + [("status", u, f"p{k}") for k, u in enumerate(updates, 1) if u.get("from_message")]
+                               + [("report", r, None) for r in reports]
+                               + [("plan", {"at": p["written"], "version": p["version"]}, None) for p in versions]
+                               + [("permission", p, None) for p in perms], key=lambda t: t[1]["at"]):
         if what == "permission":  # a session's permission prompt; where it stands now is in "perms"
             items.append({"type": "permission", "at": x["at"], "id": x["id"]})
             continue
@@ -174,18 +177,22 @@ def chat_items(notes, sent, versions, asks, task, decorate, reports=(), perms=()
         if what == "plan":
             items.append({"type": "plan", **x})
             continue
+        if what == "status":
+            items.append({"type": "status", "at": x["at"], "msg": msg, "author": x.get("agent"), "text": str(x.get("working_on", "")), "reply_to": x["from_message"]})
+            continue
         if what == "you":
             last_line = str(x.get("text", ""))
-            items.append({"type": "you", "at": x["at"], "text": last_line, "files": x.get("files") or []})
+            items.append({"type": "you", "at": x["at"], "msg": msg, "text": last_line, "files": x.get("files") or []})
             if u := waits.get(id(x)):  # late_at, not a flag: the window's state is read again only when a file changes
                 items[-1].update(unanswered=True, waited=u["waited"], late_at=R.utc(R.epoch(now) - u["waited"] + R.REPLY_LIMIT))
             continue
         if x.get("kind") == "card":  # an approval card was put up here; where it stands now is in "cards"
-            items.append({"type": "card", "at": x["at"], "card": x.get("card"), "version": x.get("version")})
+            items.append({"type": "card", "at": x["at"], "msg": msg, "card": x.get("card"), "version": x.get("version")})
             continue
         title, body = R.note_heading(x, task)
         body = re.sub(r"\n?\**Nothing needed\.?\**\s*$", "", body.rstrip())  # an info note's closing "Nothing needed" says nothing
-        items.append({"type": "note", "at": x["at"], "title": title, "body": blocks(decorate(body, x.get("terms") or {})),
+        items.append({"type": "note", "at": x["at"], "msg": msg, "title": title, "body": blocks(decorate(body, x.get("terms") or {})),
+                      "mermaid": x["mermaid"] if isinstance(x.get("mermaid"), str) else None,
                       "q": next((i + 1 for i, a in enumerate(asks) if a is x), 0),
                       "asked": x["asked"] if x.get("asked") and x["asked"] != last_line else None,
                       "report": x.get("report"), "files": x.get("files") or [], "form": x.get("form"),
@@ -296,7 +303,7 @@ def state(issue, g, since=None):
     versions = plan_versions(g, plan)  # each version is a message in the chat, at the time it was written
     perms = C.permission_cards(g) if sloth else []
     items = add_said(chat_items(notes, sent, versions, asks, task, decorate, report_events(g) if sloth else (), perms,
-                                 datetime.now(timezone.utc) if sloth else None), said, notes, sent)
+                                 datetime.now(timezone.utc) if sloth else None, R.jsonl(g / "progress.jsonl")), said, notes, sent)
     pinned = waiting_questions(notes, sent, asks)
     plans = plan_views(g, versions, plan, agreed, decorate, sloth)
     plan = next((v for v in plans if plan and v["version"] == plan["version"]), None)
@@ -312,7 +319,8 @@ def state(issue, g, since=None):
             "preset": shown["preset"], "side_bar": shown["side_bar"], "permissions": shown["permissions"], "settings_problem": shown["problem"], "plan": plan, "plans": plans,
             "items": items, "waiting": sorted(pinned), "asks": pinned, "terms": words if sloth else [[t, TERMS[t]] for t in TERM_LIST],
             "words": [{k: r.get(k) for k in ("term", "meaning", "status", "source")} for r in TM.store(g).values() if r.get("status") != "dropped"] if sloth else [],
-            "sloth": sloth, "cards": cards_of(g) if sloth else [], "perms": perms, "pad": pad_entries(g)}
+            "sloth": sloth, "cards": cards_of(g) if sloth else [], "perms": perms, "pad": pad_entries(g),
+            "files_shown": [e for e in R.jsonl(g / "window-events.jsonl") if e.get("kind") == "show_file"]}
 
 
 MODELS = {}  # terminal name → "opus · high", read once from how the session was started
@@ -417,7 +425,8 @@ def team(issue, g):
     # the tree of files not committed yet; a repository with none is left out. None: the folder holds no repository.
     tree = None if changes is None else R.tree_rows([(r, f) for r, f in changes if f])
     return {"ok": ok, "team": out, "terminals": terminals, "links": R.group_links(g), "changes": tree, "usage": usage,
-            "progress": R.progress(g, issue, R.roles_of(j), snap)}  # what each session is on: the status bar's items
+            "progress": R.progress(g, issue, R.roles_of(j), snap),  # what each session is on: the status bar's items
+            "board": A.board(g)}
 
 
 def running(issue, role):

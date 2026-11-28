@@ -52,9 +52,7 @@ function scrollToQuote(text) {
   const target = [...document.querySelectorAll('#chat .item.note, #chat .item.said, #chat .item.you')].find((el) => !el.querySelector('.reply-quote') && flat(el.textContent).includes(want))
     || [...document.querySelectorAll('#chat .item')].find((el) => !el.querySelector('.reply-quote') && flat(el.textContent).includes(want));
   if (!target) return status('That message is no longer in the chat.');
-  target.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  target.classList.add('lit');
-  setTimeout(() => target.classList.remove('lit'), 1800);
+  lightUp(target);
 }
 const quoteNode = (quote) => h('div', { class: 'reply-quote my-1 cursor-pointer border-0 border-l-2 border-solid border-primary px-2 text-body-small text-on-primary-container/80 hover:text-on-primary-container', role: 'button', tabindex: 0, title: 'Go to the message it quotes',
   onclick: () => scrollToQuote(quote), onkeydown: (e) => { if (e.key === 'Enter') scrollToQuote(quote); } }, h('span', { class: 'line-clamp-2', text: cut(quote.replace(/\s+/g, ' '), 200) }));

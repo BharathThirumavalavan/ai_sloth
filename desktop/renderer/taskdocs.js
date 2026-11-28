@@ -6,7 +6,7 @@
 // the same on a line; a note is marked done or deleted. note:n4 and doc:the-slug in the chat open them (refs.js). The lists are read
 // again every few seconds, so what agents add shows without a reload. Loaded after refs.js and comments.js.
 
-const TD = { docs: [], notes: [], key: '', open: new Map(), naming: false, adding: false, timer: 0 };
+const TD = { docs: [], notes: [], key: '', open: new Map(), lines: new Map(), seen: null, naming: false, adding: false, timer: 0 };
 const tdWho = (by) => (by === 'user' ? 'You' : String(by).replace(/^(agent|reviewer):/, ''));
 const tdWhen = (at) => String(at || '').slice(5, 16).replace('T', ' ');
 const tdDoc = (slug) => TD.docs.find((d) => d.slug === slug);
@@ -20,6 +20,9 @@ async function refreshTaskDocs() {
   TD.key = key;
   TD.docs = d.docs;
   TD.notes = n.notes;
+  const fresh = TD.seen ? d.docs.filter((x) => ['report', 'plan'].includes(x.kind) && !TD.seen.has(x.slug)) : [];
+  TD.seen = new Set(d.docs.map((x) => x.slug));
+  for (const x of fresh) openBeside({ kind: 'taskdoc', key: `taskdoc:${x.slug}`, slug: x.slug });  // an agent's new report or plan
   paintTaskDocs();
   paintReviewComments();  // the notes' marks in the editors' margins
   for (const t of TD.open.keys()) Tabs.repaint(`taskdoc:${t}`);
@@ -92,12 +95,15 @@ async function noteAct(id, action) {
   refreshTaskDocs();
 }
 
-// a note's link or click: a note on a line opens the file there; any note says its words and shows the Notes part
+// a note's link or click: a note on a line opens the file there; a note with no file is lit in the Notes part
 function openNote(id) {
   const n = TD.notes.find((x) => x.id === id);
   if (!n) return status(`✗ Note ${id} is not there.`, 'bad');
   if (n.file) openFileBeside(n.file, n.line);
-  else setLayout({ ...S.layout, activity: 'notes', sideOpen: true });
+  else {
+    setLayout({ ...S.layout, activity: 'notes', sideOpen: true });
+    requestAnimationFrame(() => { const row = $(`#grp-tasknotes [data-note="${id}"]`); if (row) lightUp(row); });
+  }
   status(`${n.id}${n.file ? ` (${n.file}:${n.line})` : ''}: ${n.body}`);
 }
 
@@ -107,8 +113,22 @@ function openDoc(slug, edit = false) {
   TD.open.set(slug, { edit, draft: null, said: '' });
   Tabs.open({ kind: 'taskdoc', key: `taskdoc:${slug}`, slug });
 }
-const docModes = (slug, s) => h('div', { class: 'flex shrink-0 justify-end px-4' }, M3.tabs({ items: [{ id: 'preview', label: 'Preview', icon: 'visibility' }, { id: 'edit', label: 'Edit', icon: 'edit' }],
-  active: s.draft == null ? 'preview' : 'edit', onChange: (id) => editDoc(slug, id === 'edit') }));
+const docModes = (slug, s) => h('div', { class: 'flex shrink-0 justify-end px-4' }, M3.tabs({
+  items: [{ id: 'preview', label: 'Preview', icon: 'visibility' }, { id: 'comments', label: 'Comments', icon: 'comment' }, { id: 'edit', label: 'Edit', icon: 'edit' }],
+  active: s.draft != null ? 'edit' : s.comments ? 'comments' : 'preview', onChange: (id) => { s.comments = id === 'comments'; editDoc(slug, id === 'edit'); } }));
+// the doc's markdown lines, read only, with the user's comments under their lines (Add comment is on the right-click menu)
+async function docLines(slug, text) {
+  if (!TD.lines.has(slug)) {
+    const monaco = await Editor.load(), el = h('div', { class: 'code-host' });
+    const code = monaco.editor.create(el, { ...Editor.OPTIONS, readOnly: true, glyphMargin: true });
+    watchComments(code, () => ({ names: [`doc:${slug}`], side: 'new' }));
+    TD.lines.set(slug, { el, code });
+  }
+  const { el, code } = TD.lines.get(slug);
+  if (code.getValue() !== text) code.setValue(text);
+  paintReviewComments();
+  return h('div', { class: 'relative min-h-0 flex-1' }, el);
+}
 async function paintDocTab(t, host) {
   paintTaskDocs();
   const s = TD.open.get(t.slug) || TD.open.set(t.slug, { edit: false, draft: null, said: '' }).get(t.slug);
@@ -122,6 +142,7 @@ async function paintDocTab(t, host) {
     return;
   }
   if (s.draft != null) { host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col' }, docModes(t.slug, s), docWriter(t.slug, s))); return; }
+  if (s.comments) { host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col' }, docModes(t.slug, s), await docLines(t.slug, s.text))); return; }
   const d = tdDoc(t.slug);
   const page = h('div', { class: 'fv-md md min-h-0 flex-1 overflow-auto' }, h('div', { class: 'doc-meta mb-2 font-sans text-label-small text-on-surface-variant', text: d ? `${tdWho(d.by)} · ${tdWhen(d.at)}${d.updated_by ? ` · changed by ${tdWho(d.updated_by)} ${tdWhen(d.updated_at)}` : ''}` : '' }),
     MD.markdown(s.text).map((n) => Files.dom(n)));

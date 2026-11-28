@@ -35,7 +35,7 @@ module.exports = (step, T) => {
     assert.equal(await T.text('.view-taskdoc .fv-md h4'), 'Design notes');
     await T.until('its diagram is drawn', `document.querySelector('.view-taskdoc figure.mermaid img.on')?.naturalWidth > 0`, 20000);
     assert.match(await T.text('.view-taskdoc .fv-md .doc-meta'), /builder · 11-28 03:30/);
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('.view-taskdoc [role=tab]')].map((t) => t.dataset.id + ':' + t.getAttribute('aria-selected'))`), ['preview:true', 'edit:false'], 'Preview and Edit above the doc, Preview on');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('.view-taskdoc [role=tab]')].map((t) => t.dataset.id + ':' + t.getAttribute('aria-selected'))`), ['preview:true', 'comments:false', 'edit:false'], 'Preview, Comments and Edit above the doc, Preview on');
     await T.shot('w24-doc-tab');
   });
 
