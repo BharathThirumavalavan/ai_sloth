@@ -246,7 +246,7 @@ cmd_presets() { local f n
 cmd_files() { local r t src
   TTY=0; expand "${1:?repositories or groups}"
   for r in "${REPO_LIST[@]}"; do repo_load "$CONF/repos/$r.conf"
-    while IFS='|' read -r t src; do [[ -n $t ]] && jq -nc --arg r "$r" --arg t "$t" --arg s "$src" '{repo: $r, file: $t, from: $s}'; done <<<"$SECRETS"
+    while IFS='|' read -r t src; do [[ -z $t ]] || jq -nc --arg r "$r" --arg t "$t" --arg s "$src" '{repo: $r, file: $t, from: $s}'; done <<<"$SECRETS"
   done | jq -s .
 }
 
