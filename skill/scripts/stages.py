@@ -53,8 +53,8 @@ def save(g, s):
 
 
 @contextmanager
-def locked(g):
-    fd = os.open(Path(g) / ".stage.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)  # never through a link
+def locked(g, name=".stage.lock"):
+    fd = os.open(Path(g) / name, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)  # never through a link
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
         yield

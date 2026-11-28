@@ -634,7 +634,7 @@ def progress(g, issue, roles, snap=None):
     return out
 
 
-REPLY_LIMIT = float(os.environ.get("CLAUDE_GROUP_REPLY_LIMIT", "120"))  # seconds a user's message may wait for its reply
+REPLY_LIMIT = float(os.environ.get("CLAUDE_GROUP_REPLY_LIMIT", "30"))  # seconds a user's message may wait for its reply
 
 
 def replied(notes, sent):
