@@ -30,6 +30,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import disk  # noqa: E402
 import settings as SET  # noqa: E402
 
 OWN = "aisloth"
@@ -197,9 +198,7 @@ def rewrite_presets():
     for f in sorted(SET.presets_dir().glob("*/preset.json")):
         p = SET.load(f, None)
         if isinstance(p, dict) and fix(p) != p:
-            tmp = f.with_name("preset.json.tmp")
-            tmp.write_text(json.dumps(fix(p), indent=2) + "\n")
-            tmp.replace(f)
+            disk.save(f, json.dumps(fix(p), indent=2) + "\n")
             changed.append(f.parent.name)
     return changed
 
@@ -289,9 +288,7 @@ def save(full, text):
         return {"problems": problems}
     f = d / "SKILL.md"
     shutil.copy2(f, f"{f}.prev")
-    tmp = d / ".SKILL.md.tmp"
-    tmp.write_text(text)
-    os.replace(tmp, f)
+    disk.save(f, text)
     return {"saved": full, "file": str(f)}
 
 
