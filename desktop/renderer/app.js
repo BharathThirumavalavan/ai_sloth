@@ -366,11 +366,8 @@ function buildItem(it) {
     h('div', { class: 'answer' })) };
 }
 
-// The note form's own labels stay out of sight (the bold first line and the body carry them), and its tables are
-// Material inline tables that keep the wide table's sideways wheel.
-const FORM_LABEL = /^(What happened|What I need from you):?$/;
+// A note's tables are Material inline tables that keep the wide table's sideways wheel.
 function noteBody(body) {
-  for (const label of body.querySelectorAll(':scope > h4')) if (FORM_LABEL.test(label.textContent.trim())) label.remove();
   for (const box of body.querySelectorAll(':scope > .table-scroll')) {
     const t = box.querySelector('table');
     box.replaceWith(withId(M3.inlineTable({ columns: [...t.querySelectorAll('thead th')].map((th) => th.textContent),
@@ -546,7 +543,7 @@ function paintAnswer(slot, q, a) {
       onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!e.repeat) answerQuestion(q); } } }),
     h('div', { class: 'flex gap-2' },
       withId(M3.button({ label: 'Send answer', icon: 'check', size: 32, onClick: () => answerQuestion(q) }), null, { class: 'ask-send' }),
-      withId(M3.button({ label: 'Reject', icon: 'close', variant: 'outlined', size: 32, onClick: () => answerQuestion(q, true) }), null, { class: 'ask-reject', title: 'Not answering this one: the team stops waiting for it and carries on' })),
+      withId(M3.button({ label: 'Reject', icon: 'close', variant: 'error', size: 32, onClick: () => answerQuestion(q, true) }), null, { class: 'ask-reject', title: 'Not answering this one: the team stops waiting for it and carries on' })),
     h('div', { class: 'ask-error text-body-small text-error', role: 'alert' }))));  // what went wrong with this answer shows in its own form
 }
 
@@ -825,7 +822,7 @@ const dialogField = (id, options) => {
   return f;
 };
 const dialogHead = (glyph, title, line) => [h('span', { class: 'flex size-10 items-center justify-center rounded-full bg-secondary-container text-primary' }, M3.icon(glyph, { size: 24, filled: true })),
-  h('div', { class: 'flex flex-col gap-2' }, h('h2', { class: 'm-0 text-headline-small text-on-surface', text: title }), h('p', { class: 'm-0 text-body-medium text-on-surface-variant', text: line }))];
+  h('div', { class: 'flex flex-col gap-2' }, h('h2', { class: 'm-0 text-headline-small font-semibold text-on-surface', text: title }), h('p', { class: 'm-0 text-body-medium text-on-surface-variant', text: line }))];
 const dialogError = (id) => h('div', { id, role: 'alert', class: 'text-body-small text-error empty:hidden' });
 const dialogButtons = (prefix, cancel, label) => h('div', { class: 'buttons mt-2 flex justify-end gap-2' },
   withId(M3.button({ label: 'Cancel', variant: 'text', size: 32, onClick: cancel }), `${prefix}-no`), withId(M3.button({ label, type: 'submit', size: 32 }), `${prefix}-save`));
