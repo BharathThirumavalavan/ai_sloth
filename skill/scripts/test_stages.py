@@ -131,5 +131,19 @@ except OSError:
     followed = False
 ok("S26 the lock never follows a link: the linked file is left as it was", not followed and CODE.read_text() == "keep me\n")
 
+import comments  # noqa: E402
+G3 = T / "sloth-review"
+G3.mkdir()
+(G3 / "group.json").write_text(json.dumps({"cwd": {"coordinator": str(W), "builder": str(W)}}))
+s3 = stages.start(G3)
+stages.save(G3, {**s3, "stage": 6})
+stages.sign(G3, "review done")
+CODE.write_text("x = 1\n")
+k, _ = comments.add(G3, "reviewer:thermos", "app/a.py", 1, "x is a poor name", severity="major")
+ok("S27 Review does not move on while a blocking review comment is open, and says which", "k1" in " ".join(stages.problems(stages.load(G3), 6, 7, "reviewed", [], G3))
+   and not stages.move(G3, 6, 7, "reviewed", "c1")[0])
+comments.set_status(G3, "k1", "user", "resolved")
+ok("S28 once the user ends it, Review moves on", stages.move(G3, 6, 7, "reviewed", "c1")[0] and stages.load(G3)["stage"] == 7)
+
 print(f"test_stages: {passed} passed, {len(failed)} failed")
 sys.exit(1 if failed else 0)

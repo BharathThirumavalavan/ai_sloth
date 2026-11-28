@@ -264,7 +264,7 @@ def facts(spec, g):
         return bad + (approach_facts(e, g) if kind == "approach" else [])
     if kind == "stage":
         import stages
-        return stages.problems(stages.load(g), e["from"], e["to"], e["why"], list(e.get("not_needed") or []))
+        return stages.problems(stages.load(g), e["from"], e["to"], e["why"], list(e.get("not_needed") or []), g)
     if kind == "waiver":
         import rules
         known = [r["id"] for r in rules.load()[0] if r["target"] == "code"] + [r["id"] for r in rules.lint_rules()[0]]
@@ -1060,7 +1060,7 @@ def kept_refusal(cmd, name, rest, cwd, g):
             ) if rest[:1] == ["pad"] and rest[2:3] == ["you"] else (
                 "A session changes review comments only with its tools (add_comment, reply_to_comment, delete_comment, "
                 "mark_resolved_by_ai), which say who it is; only the user resolves, closes, cancels or assigns, in the window."
-            ) if rest[:1] == ["comment"] and rest[2:3] != ["list"] else (
+            ) if rest[:1] == ["comment"] and rest[2:3] not in (["list"], ["sonar"], ["lint"]) else (
                 "A session changes the task's documents with its add_doc and update_doc tools, so each change says who made it."
             ) if rest[:1] == ["doc"] and rest[2:3] != ["list"] else None
         if name == "hc":  # the sessions' terminals: one session messages and reads another; what starts or ends one is the engine's

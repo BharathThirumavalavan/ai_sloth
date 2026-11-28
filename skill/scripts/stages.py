@@ -94,8 +94,12 @@ def sign(g, what):
     return True, f"signed off stage {s['stage']} ({NAMES[s['stage'] - 1]}): the user's stage card moves it on"
 
 
-def problems(s, frm, to, why, not_needed):
-    """Why this move may not happen; [] when it may. frm is the stage the card was issued at."""
+REVIEW = 6
+
+
+def problems(s, frm, to, why, not_needed, g=None):
+    """Why this move may not happen; [] when it may. frm is the stage the card was issued at. With the group folder, a
+    move past Review also waits for every blocking review comment to end (comments.py)."""
     if s is None or s is BROKEN:
         return ["This task has no stages, or its stage.json cannot be read."]
     cur, end = s["stage"], last(s)
@@ -118,6 +122,12 @@ def problems(s, frm, to, why, not_needed):
            for n in sorted(passed - set(not_needed))]
     if not (s.get("signed") or {}).get("agent") and cur not in not_needed:
         bad.append(f"The agent has not signed off stage {cur} ({NAMES[cur - 1]}): it runs stages.py sign first, or the user marks it not needed.")
+    if g is not None and cur <= REVIEW < to:
+        import comments
+        held = [c["id"] for c in comments.open_blocking(g)]
+        if held:
+            bad.append(f"{len(held)} blocking review comment{'s are' if len(held) > 1 else ' is'} still open ({', '.join(held)}): "
+                       "Review moves on when the user has resolved, closed or cancelled each one.")
     return bad
 
 
@@ -125,7 +135,7 @@ def move(g, frm, to, why, card, not_needed=()):
     """Move the task on an approved stage card. Returns (ok, what happened)."""
     with locked(g):
         s = load(g)
-        bad = problems(s, frm, to, why, list(not_needed))
+        bad = problems(s, frm, to, why, list(not_needed), g)
         if bad:
             return False, " ".join(bad)
         cur, at = s["stage"], now()

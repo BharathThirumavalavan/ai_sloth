@@ -16,7 +16,8 @@ Only the user resolves, closes, cancels, assigns, or accepts "resolved_by_ai"; a
   comments.py status <group> <id> <by> <open|resolved|resolved_by_ai|closed> [<reply>]
   comments.py delete <group> <id> <by>                              an info comment: the user, or the session that wrote it
   comments.py assign <group> <id> <role>                             the user only: prints the line to send the coordinator
-  comments.py sonar <group> <changed-issues.json> [<repo folder in the task>]   sonar-review's findings as comments"""
+  comments.py sonar <group> <changed-issues.json> [<repo folder in the task>]   sonar-review's findings as comments
+  comments.py lint <group>                                           the changed files against Lint rules.json, as lint comments"""
 import fcntl
 import json
 import os
@@ -207,6 +208,26 @@ def from_lint(g, findings, repo):
     return out
 
 
+def lint_changed(g):
+    """Every changed file of every task repository against Lint rules.json (rules.py), as lint comments; and what could not be checked."""
+    import rules
+    out, missing = [], []
+    for repo in cards.folders(g):
+        if not (Path(repo) / ".git").exists():
+            continue
+        names = subprocess.run(["git", "-C", repo, "diff", "--name-only", "HEAD"], capture_output=True, text=True).stdout.split() + \
+            subprocess.run(["git", "-C", repo, "ls-files", "--others", "--exclude-standard"], capture_output=True, text=True).stdout.split()
+        for name in sorted(set(names)):
+            f = Path(repo, name)
+            if not f.is_file():
+                continue
+            old = subprocess.run(["git", "-C", repo, "show", f"HEAD:{name}"], capture_output=True, text=True)
+            found, miss = rules.lint_findings(repo, name, old.stdout if old.returncode == 0 else "", f.read_text(errors="replace"))
+            out += from_lint(g, found, repo)
+            missing += [m for m in miss if m not in missing]
+    return {"comments": out, "missing": missing}
+
+
 def from_sonar(g, issues, folder=""):
     """sonar-review's changed-issues.json ({severity, type, file, line, message, rule}) as review comments; blocker and major block."""
     out = []
@@ -251,6 +272,8 @@ def main(argv):
             rec, why = assign(g, argv[2], argv[3])
             out = {"comment": rec, "send": why} if rec else None
             why = None if rec else why
+        elif cmd == "lint" and len(argv) == 2:
+            out = lint_changed(g)
         elif cmd == "sonar" and len(argv) in (3, 4):
             out = from_sonar(g, json.loads(Path(argv[2]).read_text()), argv[3] if len(argv) == 4 else "")
         else:
@@ -259,7 +282,7 @@ def main(argv):
     except ValueError as e:
         print(json.dumps({"problems": [f"{e}; line numbers are whole numbers."]}))
         return 1
-    if cmd not in ("list", "sonar") and out is None:
+    if cmd not in ("list", "sonar", "lint") and out is None:
         print(json.dumps({"problems": [why]}))
         return 1
     print(json.dumps(out, ensure_ascii=False))

@@ -94,6 +94,11 @@ details) are in the application notes at the end of this prompt.
 - For each test run, at the start of each case group run `group.sh doing <issue> tester <point> <case>/<cases>
   "<what you are testing, 10 words at most>"`: the user sees which case of how many you are on.
 - Test data is kept unless the point's approach card says delete.
+- In the full run, findings go on the code as review comments, not only in the report: the code review puts each one
+  on its lines with your add_comment tool (reviewer "thermos"; severity blocker or major for what must be fixed, kind
+  info for a remark that needs no fix); SonarQube's go in with `group.sh comment <issue> sonar <its changed-issues.json>
+  <repository folder>`, and lint's with `group.sh comment <issue> lint`. Blocking comments hold the Review stage until
+  the user ends each one. The report names them as comment:<id>.
 - When the coordinator names a form for a report (detail, again, how), write it so: `group.sh check-report <file>
   --form <form>` says what that form needs; mask every token, key and password as ***.
 

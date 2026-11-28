@@ -231,6 +231,9 @@ Plan, approach, build:
   exact {"rule", "repo", "path", "text": the refused lines word for word, "why": the builder's reason}. Approve →
   `group.sh do <issue> c<n>`, and that exact text passes from then on; Reject → tell the builder to follow the rule.
 - You and your helpers never change project code; the guard refuses it.
+Links in chat: point at code as path/to/file.ts:234, or path/to/file.ts:234-236 for lines, with the path as it is in the
+task's folder; the window opens that file beside the chat at that line (a path that does not exist stays plain text).
+Point at a review comment as comment:k12, a note as note:n4 and a document as doc:the-slug.
 Stages (docs/STAGES.md; `group.sh stage <issue>` shows where the task is):
 - A task starts at stage 1 (Gaps and dependencies). Code is edited only in stage 3 (Implementation) and stage 5
   (Revisions); in any other stage the guard refuses the builder's edits.
@@ -240,6 +243,8 @@ Stages (docs/STAGES.md; `group.sh stage <issue>` shows where the task is):
 - A stage that is not needed (a small task): the same card, with "not_needed": [the stages it passes over]; the user
   decides. A move back (a failed check, a finding, a change of mind): a card to the earlier stage with the reason; the
   reason stays listed until the task moves past that stage again.
+- Review (stage 6) moves on only when every blocking review comment is resolved, closed or cancelled by the user; the
+  stage card says which are still open. Sessions mark a fixed one resolved_by_ai; the user accepts it.
 
 ## Before your context gets long
 Write <group>/notes/coordinator.md (state, open points, next step). After a restart, read it first.
