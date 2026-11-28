@@ -7,7 +7,7 @@ const { driver, sleep } = require('./drive');
 
 const GALLERY = path.join(__dirname, '../renderer/components/gallery.html');
 const SECTIONS = ['bubble', 'approval', 'link-chip', 'table', 'chat-input', 'reply', 'badges', 'button', 'icon-button', 'fab', 'extended-fab', 'fab-menu',
-  'chip-filter', 'chip-assist', 'chip-status', 'switch', 'checkbox', 'list', 'rail', 'tabs', 'header', 'brand', 'card', 'floating-card', 'menu',
+  'chip-filter', 'chip-assist', 'chip-status', 'switch', 'checkbox', 'list', 'rail', 'tabs', 'editor-tab', 'header', 'brand', 'card', 'floating-card', 'menu',
   'dialog', 'tooltip', 'divider', 'avatar', 'elevation', 'agent-row', 'agents-chip', 'stage-list', 'stage-card', 'board', 'status-bar', 'search-field', 'approval-card', 'rules'];
 const SETTLE = 900;  // the slowest spring here (spatial default: 380, damping 0.8) is within 1% of its end by then
 // a colour read back from a canvas: alpha exact, each channel within 8 (the canvas stores colours premultiplied)
@@ -319,6 +319,26 @@ app.whenReady().then(async () => {
         const stillOpen = chip.getAttribute('aria-expanded'); document.querySelector('#sec-button button').focus({ preventScroll: true }); await wait(${SETTLE});
         return [stillOpen, !!dialog(), chip.getAttribute('aria-expanded')]`);
       assert.deepEqual(r, ['true', false, 'false']);
+    });
+
+    await step('editor tab: the active tab is the filled pill; its × says "Hide (keeps running)", takes the tab out and fires onHide only', async () => {
+      const r = await js(`const calls = [], strip = document.createElement('div'); document.body.append(strip);
+        const tab = M3.editorTab({ label: 'Builder', icon: 'terminal', active: true, onSelect: () => calls.push('select'), onHide: () => calls.push('hide') });
+        const quiet = M3.editorTab({ label: 'app.ts', chip: { text: 'TS', role: 'info' }, onSelect: () => calls.push('select app') });
+        strip.append(quiet, tab);
+        const look = [getComputedStyle(tab).backgroundColor, getComputedStyle(quiet).backgroundColor, getComputedStyle(tab.lastElementChild).opacity, getComputedStyle(quiet.lastElementChild).opacity];
+        quiet.click(); quiet.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+        const x = tab.lastElementChild, label = x.getAttribute('aria-label'); x.click();
+        const left = [...strip.children].map((c) => c.textContent); strip.remove();
+        return [look, label, calls, left]`);
+      assert.deepEqual(r, [['rgb(51, 74, 80)', 'rgba(0, 0, 0, 0)', '1', '0'], 'Hide (keeps running)', ['select app', 'select app', 'hide'], ['TSapp.tsclose']]);
+    });
+
+    await step('chat chip: the × closes the chat and a click opens it again, each reported once', async () => {
+      const r = await js(`const seen = [], c = M3.chatChip({ onToggle: (on) => seen.push(on) }); document.body.append(c);
+        c.lastElementChild.click(); const closed = c.getAttribute('aria-selected'); c.click(); c.click(); const opened = c.getAttribute('aria-selected'); c.remove();
+        return [c.textContent, closed, opened, seen]`);
+      assert.deepEqual(r, ['forumChatclose', 'false', 'true', [false, true]]);
     });
 
     await step('reduced motion: the press morph, list selection and switch change at once', async () => {
