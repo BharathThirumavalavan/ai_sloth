@@ -100,7 +100,9 @@ function peekChanged() {
   S.peekAsked++;
   if (!S.role) return;
   (S.smith ? paintSmith : paintPeek)();
+  // the page takes the keys until its terminal does, so a question's number keys reach its card
   if (S.smith) sayBox.input.focus();
+  else if (!S.terms.get(S.role)?.live) $('#peek-screen').focus({ preventScroll: true });
 }
 
 function showPeek(role) {
