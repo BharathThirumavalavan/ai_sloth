@@ -103,10 +103,12 @@ module.exports = (step, T) => {
     await T.js(`openRules(); await new Promise((r) => setTimeout(r, 400));
       GP.rules = { ...GP.rules, lint: { file: 'Lint rules.json', problems: ['lint rules were not checked for app/a.js: eslint is not installed'],
         rules: [{ id: 'L1', words: 'No var, use const', enforce: { javascript: { linter: 'eslint', rule: 'no-var' }, python: { linter: 'ruff', rule: ['E701', 'E702'] } } }] } };
-      paintRulesTab(document.querySelector('.view-rules') || document.querySelector('.rules-page').parentElement);`);
-    assert.equal(await T.text('.lint-rules .section-label'), 'Lint');
-    assert.equal(await T.text('.lint-warnings li'), 'lint rules were not checked for app/a.js: eslint is not installed', 'a missing linter only warns');
-    assert.equal(await T.text('.lint-rules tr[data-lint="L1"]'), 'L1No var, use constjavascript: eslint no-var; python: ruff E701, E702');
+      paintRulesTab(document.querySelector('.view-rules'));`);
+    assert.equal(await T.text('.lint-rules h2'), 'Lint');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('.lint-warnings [data-role]')].map((b) => [b.dataset.role, b.lastChild.textContent])`),
+      [['warn', 'lint rules were not checked for app/a.js: eslint is not installed']], 'a missing linter only warns');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('.lint-rules [data-lint="L1"]')].map((r) => r.textContent)`),
+      ['No var, use constjavascripteslint no-var', 'No var, use constpythonruff E701, E702'], 'one row for each language: the rule, its language, the linter rule');
     assert.equal(await T.js(`return document.querySelectorAll('.lint-rules .error, .lint-rules [data-comment]').length`), 0, 'no errors in the Lint section');
     await T.shot('w21-rules-lint');
   });

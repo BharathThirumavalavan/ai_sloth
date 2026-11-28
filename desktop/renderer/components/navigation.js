@@ -31,8 +31,9 @@
     return true;
   }
 
-  // list({ items: [{ id, label, icon, iconClass, depth, folder, expanded, trailing }], selected, tree, label, onSelect(id, item), onToggle(id, open) }); el.select(id)
-  // A list, or with tree a tree. The selected row takes primary-container and a bold label.
+  // list({ items: [{ id, label, title, icon, iconClass, depth, folder, expanded, trailing }], selected, tree, label, onSelect(id, item), onToggle(id, open) }); el.select(id)
+  // A list, or with tree a tree. The selected row takes primary-container and a bold label; picked again, it reaches
+  // onSelect again, so a page closed since opens again.
   function list({ items = [], selected = null, tree = false, label, onSelect, onToggle } = {}) {
     const el = h('div', { role: tree ? 'tree' : 'listbox', 'aria-label': label, class: 'flex flex-col gap-0.5 py-1 font-sans' });
     const rows = new Map();
@@ -43,7 +44,7 @@
       const chevron = tree && it.folder ? icon('chevron_right', { size: 18, cls: 'shrink-0 text-on-surface-variant' }) : null;
       if (chevron && it.expanded) chevron.style.transform = 'rotate(90deg)';
       const row = h('div', { role: tree ? 'treeitem' : 'option', 'aria-selected': String(on), tabindex: tabStop ? '0' : '-1',
-        'aria-expanded': tree && it.folder ? String(!!it.expanded) : null, 'data-id': it.id,
+        'aria-expanded': tree && it.folder ? String(!!it.expanded) : null, 'data-id': it.id, title: it.title,
         class: 'state-layer relative mx-2 flex h-7 shrink-0 cursor-pointer select-none items-center gap-2 rounded-full pr-3 text-label-large text-on-surface-variant aria-selected:text-label-large-emphasized aria-selected:text-on-primary-container',
         style: { paddingLeft: `${(tree && !it.folder ? 30 : 12) + (it.depth || 0) * 16}px` } },
       layer, chevron, it.icon && icon(it.icon, { size: 18, cls: `shrink-0 ${it.iconClass || ''}` }),
@@ -53,7 +54,7 @@
       el.append(row);
     }
     function select(id) {
-      if (id === selected) return;
+      if (id === selected) { onSelect?.(id, rows.get(id).it); return; }
       const was = rows.get(selected), now = rows.get(id);
       if (was) { was.row.setAttribute('aria-selected', 'false'); was.row.tabIndex = -1; grow(was.pill, false); }
       now.row.setAttribute('aria-selected', 'true');

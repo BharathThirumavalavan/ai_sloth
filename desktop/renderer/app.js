@@ -124,6 +124,10 @@ function keyed(el, key, build, soft) {
   else el.replaceChildren(...kids);
   return true;
 }
+// Items hold plain values only, so they key the paint.
+function sideList(el, { items, selected = null, label, onPick, empty = null }) {
+  keyed(el, [items, selected, empty?.outerHTML], () => (items.length ? M3.list({ items, selected, label, onSelect: onPick }) : empty));
+}
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const atBottom = (el) => el.scrollHeight - el.scrollTop - el.clientHeight < 24;
 const rolesAtPrompt = () => Object.entries(S.team?.team || {}).filter(([, t]) => t.state === 'waiting').map(([r]) => r);
