@@ -132,18 +132,19 @@
   const DIALOG_PANEL = 'relative box-border flex w-full min-w-70 max-w-md flex-col gap-4 rounded-extra-large bg-surface-container-high p-6 font-sans shadow-level-3';
   // A native modal <dialog>, so focus stays inside and Escape closes it.
   function dialog({ icon: name, headline, body, actions = [], onClose } = {}) {
-    const panel = h('div', { class: DIALOG_PANEL },
+    const panel = h('div', { class: `${DIALOG_PANEL} outline-none`, tabindex: '-1' },
       name && icon(name, { size: 24, cls: 'self-center text-secondary' }),
-      headline && h('h2', { class: `m-0 text-headline-small text-on-surface ${name ? 'text-center' : ''}`, text: headline }),
+      headline && h('h2', { class: `m-0 text-headline-small font-semibold text-on-surface ${name ? 'text-center' : ''}`, text: headline }),
       body && h('div', { class: 'text-body-medium text-on-surface-variant', text: body }),
       actions.length > 0 && h('div', { class: 'mt-2 flex justify-end gap-2' }, ...actions));
-    const scrim = h('div', { class: 'absolute inset-0 bg-scrim/32' });
+    const scrim = h('div', { class: 'absolute inset-0 bg-scrim/60' });
     const el = h('dialog', { class: 'm-0 box-border h-full max-h-none w-full max-w-none border-0 bg-transparent p-0 backdrop:bg-transparent' },
       h('div', { class: 'relative flex size-full items-center justify-center p-6' }, scrim, panel));
     el.panel = panel;
     el.openDialog = () => {
       if (!el.isConnected) document.body.append(el);
       el.showModal();
+      panel.focus();  // not its first control, whose focus ring would show however the dialog was opened; Tab reaches the controls
       animate(scrim, { opacity: [0, 1] }, 'effects-default');
       animate(panel, { transform: ['translateY(-12px) scale(0.85)', 'translateY(0) scale(1)'], opacity: [0, 1] }, 'spatial-default', { opacity: 'effects-default' });
     };
