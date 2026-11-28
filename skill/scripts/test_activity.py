@@ -1,15 +1,22 @@
 #!/usr/bin/env python3
-"""Agent activity against a stand-in task: the message record (group_read.messages). Nothing outside a temp folder."""
+"""Agent activity against a stand-in task: the message record (group_read.messages) and the reply timer (activity.py),
+with a stand-in terminal command. Nothing outside a temp folder."""
 import json
 import os
+import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 T = Path(tempfile.mkdtemp())
-os.environ.update(CLAUDE_GROUP_CONFIG=str(T / "config.json"))
+STUB = '#!/bin/sh\n[ "$1" = send ] && printf \'%s\\t%s\\n\' "$2" "$3" >>"$0.sent"\n'
+(T / "hc").write_text(STUB)
+(T / "hc").chmod(0o755)
+os.environ.update(CLAUDE_GROUP_CONFIG=str(T / "config.json"), HC=str(T / "hc"), CLAUDE_GROUP_REPLY_LIMIT="2")
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import activity as A  # noqa: E402
 import group_read as R  # noqa: E402
 
 passed, failed = 0, []
@@ -51,8 +58,45 @@ ok("M4 messages: a card is an approval named by its title; re:1 links to u1",
 (G / "stage.json").unlink()
 ok("M5 messages: a task without stages has no step; an empty task has no messages",
    [m["step"] for m in R.messages(G)] == [None] * 6 and R.messages(T / "none") == [])
-ok("M6 unanswered: only the line no agent message follows, late after the limit",
-   R.unanswered(R.jsonl(G / "inbox.jsonl"), R.jsonl(G / "talk-sent.jsonl"), "2026-11-28T10:20:31Z", 30) == [{"n": 3, "at": "2026-11-28T10:20:00Z", "waited": 31, "late": True}])
+default = subprocess.run([sys.executable, "-c", "import group_read; print(group_read.REPLY_LIMIT)"], cwd=HERE, capture_output=True, text=True,
+                         env={k: v for k, v in os.environ.items() if k != "CLAUDE_GROUP_REPLY_LIMIT"}).stdout
+ok("M6 unanswered: only the line no agent message follows, late after the limit, 30 s unless set",
+   R.unanswered(R.jsonl(G / "inbox.jsonl"), R.jsonl(G / "talk-sent.jsonl"), "2026-11-28T10:20:31Z", 30) == [{"n": 3, "at": "2026-11-28T10:20:00Z", "waited": 31, "late": True}]
+   and default == "30.0\n")
+
+# the reply timer: the coordinator's hooks, a stand-in terminal that records what is typed (hc.sent)
+sent = lambda: (T / "hc.sent").read_text().splitlines() if (T / "hc.sent").exists() else []  # noqa: E731
+say = lambda text, ago=0: rows(G / "talk-sent.jsonl", *R.jsonl(G / "talk-sent.jsonl"), {"at": R.utc(time.time() - ago), "text": text})  # noqa: E731
+rows(G / "talk-sent.jsonl", {"at": R.utc(time.time() - 120), "text": "plan the fix"})
+rows(G / "inbox.jsonl", {"at": R.utc(time.time() - 60), "from": "builder", "kind": "info", "text": "On it"})
+A.hook(G, "t1", "coordinator", {"hook_event_name": "PostToolUse"})
+ok("R1 timer: a message an agent message came after is never pinged", sent() == [] and A.waiting(G) == [])
+say("is it done?", ago=50)
+A.hook(G, "t1", "coordinator", {"hook_event_name": "PostToolUse"})
+A.hook(G, "t1", "coordinator", {"hook_event_name": "PostToolUse"})
+ok("R2 timer: past the limit the coordinator's terminal is pinged once per message, naming it", len(sent()) == 1
+   and sent()[0].startswith("t1-coordinator\t[reply timer] The user's message msg:u2 has had no reply for 50 s.")
+   and [r["n"] for r in R.jsonl(G / "notes" / "nudged.jsonl")] == [2])
+say("are you there?", ago=50)
+(T / "hc").write_text(STUB + '[ "$1" = read ] && printf "Do you want to proceed?\\n❯ 1. Yes\\n  2. No\\n"\n')
+A.hook(G, "t1", "coordinator", {"hook_event_name": "PostToolUse"})
+ok("R3a timer: nothing is typed while the coordinator's screen shows a question", len(sent()) == 1 and A.waiting(G)[0]["n"] == 3)
+(T / "hc").write_text(STUB)
+A.hook(G, "t1", "coordinator", {"hook_event_name": "PostToolUse"})
+A.hook(G, "t1", "builder", {"hook_event_name": "PostToolUse"})
+say("and now?")
+A.hook(G, "t1", "coordinator", {"hook_event_name": "Stop", "last_assistant_message": ""})
+ok("R3 timer: a builder's hook pings nothing; a turn that ends with no reply leaves a timer", len(sent()) == 2 and A.waiting(G)[0]["n"] == 4)
+for _ in range(50):
+    if len(sent()) > 2:
+        break
+    time.sleep(0.1)
+ok("R4 timer: it pings once the message is past the limit", len(sent()) == 3 and "msg:u4" in sent()[2] and A.waiting(G) == [])
+say("one more")
+A.hook(G, "t1", "coordinator", {"hook_event_name": "Stop", "last_assistant_message": "Done: the fix is in."})
+time.sleep(3.5)
+ok("R5 timer: words at the end of the turn answer it, so the timer is cleared and nothing is pinged",
+   len(sent()) == 3 and A.waiting(G) == [] and R.jsonl(G / "notes" / "nudged.jsonl")[-1]["said"] is True)
 
 print(f"{passed} of {passed + len(failed)} pass")
 sys.exit(1 if failed else 0)

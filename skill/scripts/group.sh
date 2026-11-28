@@ -7,7 +7,7 @@
 #   group.sh note    <issue> coordinator status "<text>" [re:N]       where things stand: your line, then a table the script builds (each session, its plan row and progress)
 #   group.sh note    ... re:N [--form <kind> "<why>"]                ai_sloth: the reply's form follows the user's words (ask_kind.py); --form overrides it, logged
 #   group.sh doing   <issue> <role> <point> <step>/<total> "<what>"   say which step you are on (the window's and the status note's "3 of 5")
-#   group.sh unanswered <issue> [--tool]                             the user's messages no note answers yet; --tool: the coordinator's reminder hook
+#   group.sh unanswered <issue>                                      the user's messages no note answers yet
 #   group.sh inbox   <issue> [--all]                                  print the last ten notes, or all of them
 #   group.sh inbox-new <issue>                                       print the notes not shown yet
 #   group.sh talk    <issue>                                         the user's terminal, no AI: the agreed plan on top, notes, a line to the coordinator
@@ -284,12 +284,12 @@ permissions() {  # permissions <role> → settings JSON
   local fwd=""; case "$k" in builder|tester|readonly) fwd="$SKILL/scripts/forward-reply.sh $issue $role" ;; esac
   # ai_sloth tasks: at the end of every turn the deviation check compares the code with the approved approach
   # (deviation.py: two models, up to 4 minutes, so the hook gets 330 s). A worker's runs inside forward-reply.sh, which
-  # then says PAUSED; the coordinator's has a Stop hook of its own (it catches a helper's edits). The coordinator is also
-  # reminded, during its turn, of a message of the user's that waits for a reply (group.sh unanswered --tool).
+  # then says PAUSED; the coordinator's has a Stop hook of its own (it catches a helper's edits). The coordinator's
+  # tool calls and turn ends also run the reply timer on the user's messages (activity.py).
   local stopt=0 dev="" nudge="" rc=""
   if sloth; then
     stopt=330
-    [ "$k" != coordinator ] || { dev="$PY $SKILL/scripts/deviation.py check $G --hook"; nudge="$SKILL/scripts/group.sh unanswered $issue --tool"
+    [ "$k" != coordinator ] || { dev="$PY $SKILL/scripts/deviation.py check $G --hook"; nudge="$PY $SKILL/scripts/activity.py hook $G $issue $role"
       rc="$SKILL/scripts/group.sh reply-check $issue"; }  # its chat reply is read like a note (group.sh reply-check)
   fi
   # ai_sloth tasks: the approval guard reads every shell command, file write, Linear and Slack tool call and Agent
@@ -319,7 +319,7 @@ permissions() {  # permissions <role> → settings JSON
   fi
   jq -nc --argjson n "${#allow[@]}" --argjson user "$user" --argjson skoff "$skoff" --arg g "$G" --arg h "$hook" --arg f "$fwd" --arg gate "$gate" --arg release "$release" --arg perm "$perm" --arg seen "$seen" --arg posted "$posted" \
     --arg dev "$dev" --arg rc "$rc" --arg nudge "$nudge" --argjson stopt "$stopt" \
-    --argjson own "$(jq -c '.hooks' <<<"$PJ")" '$ARGS.positional as $a | ([$f, $dev, $rc] | map(select(. != "")
+    --argjson own "$(jq -c '.hooks' <<<"$PJ")" '$ARGS.positional as $a | ([$f, $dev, $rc, $nudge] | map(select(. != "")
       | {type: "command", command: .} + (if $stopt > 0 then {timeout: $stopt} else {} end))) as $stop
     | {permissions: {allow: $a[:$n], deny: ($a[$n:] + $user.deny | reduce .[] as $x ([]; if any(.[]; . == $x) then . else . + [$x] end)), additionalDirectories: [$g]},
     hooks: (({PreToolUse: ((if $h == "" then [] else [{matcher: "mcp__claude_ai_Linear__(save|create|delete|update|merge|submit|resolve|share|unshare)_.*",
@@ -1283,24 +1283,10 @@ $(awk '/^\| *What changes/{on=1} on && /^\|/{print} on && !/^\|/{on=0}' <<<"$tex
       '{at: $at, role: $r, point: $p, step: $s, total: $t, what: $w}' >"$G/doing/$role.json.tmp" && mv "$G/doing/$role.json.tmp" "$G/doing/$role.json"
     echo ok ;;
 
-  unanswered)  # the user's messages no note answers yet (a note or a card with re:N answers one)
-    # --tool: the coordinator's PostToolUse hook. Once a message has waited longer than CLAUDE_GROUP_REPLY_LIMIT
-    # seconds (120), the coordinator is reminded once, in its own turn, to answer it or say where it stands.
-    [ "${1:-}" != --tool ] || [ -t 0 ] || cat >/dev/null  # the hook's input is not needed
-    [ -f "$G/group.json" ] && sloth || { [ "${1:-}" = --tool ] && exit 0; die "unanswered: for tasks started with ai_sloth"; }
-    [ "${1:-}" != --tool ] || [ -s "$G/talk-sent.jsonl" ] || exit 0  # the hook runs on every tool call: nothing typed, nothing to read
-    u="$("$PY" "$SKILL/scripts/note_words.py" "$G" --unanswered)"
-    if [ "${1:-}" != --tool ]; then
-      jq -r 'if length == 0 then "every message of the user has a reply" else .[] | "message \(.n): no reply yet, waiting \(.waited / 60 | floor) min" end' <<<"$u"
-      exit 0
-    fi
-    mkdir -p "$G/notes"; touch "$G/notes/nudged.jsonl"; done_n="$(jq -s 'map(.n)' "$G/notes/nudged.jsonl")"
-    late="$(jq -c --argjson d "$done_n" '[.[] | select(.late and (.n as $n | $d | index($n) | not))]' <<<"$u")"
-    [ "$(jq length <<<"$late")" -gt 0 ] || exit 0
-    jq -c --arg at "$(now)" '.[] | {n, at: $at}' <<<"$late" >>"$G/notes/nudged.jsonl"
-    jq -nc --argjson l "$late" --arg i "$issue" --arg gs "$0" '{hookSpecificOutput: {hookEventName: "PostToolUse", additionalContext:
-      ([$l[] | "The user'"'"'s message \(.n) has had no reply for \(.waited / 60 | floor) min."] | join(" ")
-       + " Every message gets a reply. Reply now with \($gs) note \($i) coordinator ... re:N (or a status note for a status question). If the answer is not ready, say where it stands now: ⏳ not started (why), ⏳ waiting for <who or what>, or ✅ done (where); the full answer follows later, also with re:N.")}}' ;;
+  unanswered)  # the user's messages no note answers yet (a note or a card with re:N answers one, and so does any later note)
+    [ -f "$G/group.json" ] && sloth || die "unanswered: for tasks started with ai_sloth"
+    "$PY" "$SKILL/scripts/note_words.py" "$G" --unanswered \
+      | jq -r 'if length == 0 then "every message of the user has a reply" else .[] | "message \(.n): no reply yet, waiting \(.waited / 60 | floor) min" end' ;;
 
   reply-check)  # ai_sloth: the coordinator's Stop hook. The window shows its end-of-turn reply in the chat, so the reply
     # passes the note checks (no length limit, tables welcome) plus a filler check; a paragraph over 60 words is sent
