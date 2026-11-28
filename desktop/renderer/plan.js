@@ -162,9 +162,9 @@ const openTouched = (ref) => { const [, path, line] = /^(.*?)(?::(\d+))?$/.exec(
 // The version in force is the stage card: until it is agreed its changes fold open, after it how far each got. An
 // earlier version is one line saying it was replaced, its changes folding open below it.
 function paintPlanRow(r) {
-  const p = S.st.plans.find((v) => v.version === r.it.version);
+  const current = r.it.version === S.st.plan?.version, p = current ? S.st.plan : S.st.plans.find((v) => v.version === r.it.version);
   if (!p) return;
-  const current = p.version === S.st.plan?.version, open = !!S.planRowOpen[p.version];
+  const open = !!S.planRowOpen[p.version];
   if (!current) {
     const toggle = () => { S.planRowOpen[p.version] = !open; paintPlanRow(r); };
     keyed(r.el, [p, open, S.st.plan?.version], () => h('div', { class: 'flex flex-col gap-2' },
