@@ -30,6 +30,8 @@ import filetree as FT  # noqa: E402  the task folder's files: what may be listed
 import cards as C  # noqa: E402  approval cards of ai_sloth tasks: their form, where each stands, what an approval allows
 import terms as TM  # noqa: E402  word meanings of an ai_sloth task: its own list, and which words a text uses
 import group_read as R  # noqa: E402  how notes, plans, steps and diffs are read: shared with the terminal talk app
+import activity as A  # noqa: E402
+import task_docs as TD  # noqa: E402
 import skills as SK  # noqa: E402  only its names: what a skill may be called, and which plugin folder is the user's own
 from note_words import known_terms  # noqa: E402
 from talk_render import blocks  # noqa: E402  notes are one part per line; this keeps them apart in markdown
@@ -1310,90 +1312,25 @@ def comment_do(issue, g, id, action, text="", assignee=None):
     return out
 
 
-# Task notes and docs, the stores the engine's tools write (tasks/T012.md): <group>/notes.jsonl, one line per event with the latest
-# per id winning ({id, at, by, body, file, line, status: open | done | deleted}); <group>/docs/<slug>.md listed in docs/index.json
-# ({slug, title, by, at, summary, updated_by, updated_at}), written under docs/.lock as the engine's task_docs.py does.
-NOTE_MAX = 5000
-DOC_MAX = 200_000
 SLUG = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?")
 
 
-def _now():
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 def notes_list(issue, g):
-    return {"ok": True, "notes": [n for n in _latest_rows(g / "notes.jsonl") if n.get("status") != "deleted"]}
+    return {"ok": True, "notes": TD.notes(g)}
 
 
 def note_add(issue, g, body, file=None, line=None):
-    body = (body or "").strip()
-    if not body or len(body) > NOTE_MAX:
-        return {"ok": False, "error": "A note needs words, and not more than 5000 characters."}
-    if file is not None and (not isinstance(file, str) or not file or len(file) > 300 or file.startswith("/") or ".." in file.split("/")
-                             or not isinstance(line, int) or isinstance(line, bool) or line < 1):
-        return {"ok": False, "error": "A note on a file belongs to a line of a file in the task's folder."}
-    ids = [int(n["id"][1:]) for n in _latest_rows(g / "notes.jsonl") if re.fullmatch(r"n\d+", n["id"])]
-    row = {"id": f"n{max(ids, default=0) + 1}", "at": _now(), "by": "user", "body": body, "status": "open"}
-    if file is not None:
-        row.update(file=file, line=line)
-    with open(g / "notes.jsonl", "a") as f:
-        f.write(json.dumps(row) + "\n")
-    return {"ok": True, "note": row}
+    row, why = TD.note_add(g, "user", body, file, line)
+    return {"ok": True, "note": row} if row else {"ok": False, "error": why}
 
 
 def note_do(issue, g, id, action, text=""):
-    row = next((n for n in _latest_rows(g / "notes.jsonl") if n["id"] == id and n.get("status") != "deleted"), None)
-    if not row:
-        return {"ok": False, "error": "That note is not there any more."}
-    if action == "done":
-        row["status"] = "done"
-    elif action == "reopen":
-        row["status"] = "open"
-    elif action == "delete":
-        row["status"] = "deleted"
-    elif action == "edit":
-        if not (text or "").strip() or len(text) > NOTE_MAX:
-            return {"ok": False, "error": "A note needs words, and not more than 5000 characters."}
-        row["body"] = text.strip()
-    else:
-        return {"ok": False, "error": "That action is not known."}
-    with open(g / "notes.jsonl", "a") as f:
-        f.write(json.dumps(row) + "\n")
-    return {"ok": True, "note": row}
-
-
-def _docs_index(d):
-    try:
-        out = json.loads((d / "index.json").read_text())
-        return out if isinstance(out, list) else []
-    except (OSError, ValueError):
-        return []
-
-
-def _docs_put(path, text):
-    tmp = path.parent / f".{path.name}.tmp"
-    tmp.write_text(text)
-    tmp.replace(path)  # a reader never sees half a file
-
-
-class _docs_locked:
-    def __init__(self, g):
-        self.d = g / "docs"
-
-    def __enter__(self):
-        self.d.mkdir(exist_ok=True)
-        self.fd = os.open(self.d / ".lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-        import fcntl
-        fcntl.flock(self.fd, fcntl.LOCK_EX)
-        return self.d
-
-    def __exit__(self, *exc):
-        os.close(self.fd)
+    row, why = TD.note_do(g, id, action, text)
+    return {"ok": True, "note": row} if row else {"ok": False, "error": why}
 
 
 def taskdocs_list(issue, g):
-    return {"ok": True, "docs": _docs_index(g / "docs")}
+    return {"ok": True, "docs": TD.index(g)}
 
 
 def taskdoc_read(issue, g, slug):
@@ -1406,34 +1343,13 @@ def taskdoc_read(issue, g, slug):
 
 
 def taskdoc_add(issue, g, title, text, summary=""):
-    title, text = str(title or "").strip(), str(text or "")
-    if not title or not text.strip() or len(text) > DOC_MAX:
-        return {"ok": False, "error": "A document needs a title and its text, and not more than 200000 characters."}
-    with _docs_locked(g) as d:
-        idx = _docs_index(d)
-        base = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:60].strip("-") or "doc"
-        slug, n = base, 2
-        while slug in {e.get("slug") for e in idx}:
-            slug, n = f"{base}-{n}", n + 1
-        entry = {"slug": slug, "title": title[:120], "by": "user", "at": _now(), "summary": str(summary or "").strip()[:300], "updated_by": None, "updated_at": None}
-        _docs_put(d / f"{slug}.md", text)
-        _docs_put(d / "index.json", json.dumps(idx + [entry], indent=1) + "\n")
-    return {"ok": True, "doc": entry}
+    entry, why = TD.add(g, "user", title, text, summary)
+    return {"ok": True, "doc": entry} if entry else {"ok": False, "error": why}
 
 
 def taskdoc_save(issue, g, slug, text):
-    text = str(text or "")
-    if not isinstance(slug, str) or not SLUG.fullmatch(slug) or not text.strip() or len(text) > DOC_MAX:
-        return {"ok": False, "error": "A document needs its text, and not more than 200000 characters."}
-    with _docs_locked(g) as d:
-        idx = _docs_index(d)
-        entry = next((e for e in idx if e.get("slug") == slug), None)
-        if entry is None:
-            return {"ok": False, "error": "That document is not there."}
-        entry.update(updated_by="user", updated_at=_now())
-        _docs_put(d / f"{slug}.md", text)
-        _docs_put(d / "index.json", json.dumps(idx, indent=1) + "\n")
-    return {"ok": True, "doc": entry}
+    entry, why = TD.update(g, "user", slug, text)
+    return {"ok": True, "doc": entry} if entry else {"ok": False, "error": why}
 
 
 COMMANDS = {"state": state, "team": team, "peek": peek, "diff": diff, "send": send, "answer": answer,

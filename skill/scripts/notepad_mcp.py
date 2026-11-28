@@ -34,7 +34,7 @@ TOOLS = [
                     "Only the user changes them, in the ai_sloth window.",
      "inputSchema": {"type": "object", "properties": {"name": {**TEXT, "description": "The notepad's name, as the list gives it"}}}},
     {"name": "add_note",
-     "description": "Put a short note on the task's notepad, on the task as a whole or on one line of its code. Notes are informal "
+     "description": "Put a short note on the task (the window's Notes), on the task as a whole or on one line of its code. Notes are informal "
                     "(a reminder, something to come back to); a finding that needs a fix is a review comment instead. Point to it in chat as note:<id>.",
      "inputSchema": {"type": "object", "required": ["text"], "properties": {
          "text": {**TEXT, "description": "The note, as markdown; its first line is its title"},
@@ -173,11 +173,6 @@ def comment(group, issue, *args):
 
 def call(group, issue, role, name, a):
     by = f"reviewer:{a['reviewer']}" if role == "tester" and a.get("reviewer") in ("thermos", "sonarqube") else f"agent:{role}"  # the tester runs the reviews
-    if name == "add_note":
-        pin = [str(a.get("file", "")), str(a.get("line", ""))] if a.get("file") or a.get("line") else []
-        return pad(group, issue, role, "note", str(a.get("text", "")), *pin)
-    if name == "mark_note_done":
-        return pad(group, issue, role, "done", str(a.get("id", "")))
     if name == "update_doc":
         return pad(group, issue, "update", f"agent:{role}", str(a.get("slug", "")), str(a.get("text", "")), *([str(a["summary"])] if a.get("summary") else []), verb="doc")
     if name == "reply_to_comment":
@@ -191,6 +186,11 @@ def call(group, issue, role, name, a):
     if name in ("progress_update", "progress_board", "set_reminder", "list_messages"):
         import activity
         return activity.tool(g, role, name, a)
+    if name in ("add_note", "mark_note_done"):
+        import task_docs
+        row, why = (task_docs.note_add(g, f"agent:{role}", a.get("text"), a.get("file"), a.get("line")) if name == "add_note"
+                    else task_docs.note_do(g, str(a.get("id", "")), "done"))
+        return (True, f"note {row['id']} is {row['status']}: the user sees it under Notes") if row else (False, why)
     if name in WINDOW:
         import window
         return window.tool(g, role, by, name, a, lambda *args, verb: pad(group, issue, *args, verb=verb))

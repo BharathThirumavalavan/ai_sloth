@@ -1424,29 +1424,14 @@ if max(words) > 60:
     entry() { entries | jq -c --arg i "$1" '.[] | select(.id == $i)'; }
     if [ $# -eq 0 ]; then
       [ -s "$f" ] || { echo "the notepad is empty"; exit 0; }
-      entries | jq -r '.[] | "## \(.title)   (\(.id), by \(.by), \(.edited // .at)\(if .at_line then ", on \(.at_line.file):\(.at_line.line)" else "" end)\(if .status then ", \(.status)" else "" end))\n\(.text)\n" + (if .files then "files kept with it: " + ([.files[].path] | join(", ")) + "\n" else "" end)'
+      entries | jq -r '.[] | "## \(.title)   (\(.id), by \(.by), \(.edited // .at))\n\(.text)\n" + (if .files then "files kept with it: " + ([.files[].path] | join(", ")) + "\n" else "" end)'
       exit 0
     fi
     [ "$1" != json ] || { entries; exit 0; }
     from="$1"; [ "$from" = you ] || is_worker "$from" || die "pad: who writes must be one of this task's sessions: $(roles | tr '\n' ' ')"
     exec 9>>"$f"; flock 9  # one writer at a time, the window and the sessions alike: two entries never get the same id
-    src=null; files=null; pinned=null; kind=""
-    if [ "${2:-}" = note ]; then  # a short note on the task, or on one line of its code (the add_note tool); open until done
-      text="${3:-}"; nf="${4:-}"; nl="${5:-}"; kind=note
-      [ -n "${text// }" ] || die 'pad: a note says something: group.sh pad <issue> <role> note "<text>" [<file> <line>]'
-      if [ -n "$nf$nl" ]; then
-        w="$(cfg cwd.coordinator)"; p="$(realpath -m -- "$w/$nf")"
-        [[ $nl =~ ^[1-9][0-9]*$ ]] && [[ $nf != /* && $p == "$w"/* ]] && [ -f "$p" ] && [ "$nl" -le "$(awk 'END {print NR}' "$p")" ] \
-          || die "pad: $nf line $nl is not a line of a file in the task's folder (give the file as app/src/a.ts)"
-        pinned="$(jq -nc --arg f "$nf" --argjson l "$nl" '{file: $f, line: $l}')"
-      fi
-      title="$(head -1 <<<"$text")"
-    elif [ "${2:-}" = done ]; then  # a note is done: a new row with its status; readers take the newest
-      id="${3:-}"; old="$(entry "$id")"
-      [ "$(jq -r '.kind // empty' <<<"$old")" = note ] || die "pad: there is no note \"$id\" (group.sh pad $issue lists every entry with its id)"
-      jq -nc --arg id "$id" --arg at "$(now)" --arg by "$from" '{id: $id, at: $at, edited: $at, edited_by: $by, status: "done"}' >>"$f"
-      echo "note $id is done"; exit 0
-    elif [ "${2:-}" = pin ]; then  # a note already sent to the user, kept as it was
+    src=null; files=null
+    if [ "${2:-}" = pin ]; then  # a note already sent to the user, kept as it was
       n="${3:-last}"; [[ $n =~ ^([0-9]+|last)$ ]] || die "pad: pin takes a note's number (as group.sh inbox lists them) or last"
       row="$(jq -cs --arg n "$n" 'map(select(.kind != "card")) | (if $n == "last" then .[-1] else .[($n | tonumber) - 1] end) // empty' "$G/inbox.jsonl" 2>/dev/null || true)"
       [ -n "$row" ] || die "pad: there is no note $n to pin"
@@ -1474,9 +1459,8 @@ if max(words) > 60:
     fi
     id="n$(( $(wc -l <"$f") + 1 ))"
     jq -nc --arg id "$id" --arg at "$(now)" --arg by "$from" --arg t "${title:0:120}" --arg x "$text" --argjson s "$src" --argjson fl "$files" \
-      --argjson pin "$pinned" --arg k "$kind" '{id: $id, at: $at, by: $by, title: $t, text: $x} + (if $s == null then {} else {source: $s} end)
-        + (if $fl == null then {} else {files: $fl} end) + (if $k == "" then {} else {kind: $k, status: "open"} end)
-        + (if $pin == null then {} else {at_line: $pin} end)' >>"$f"
+      '{id: $id, at: $at, by: $by, title: $t, text: $x} + (if $s == null then {} else {source: $s} end)
+        + (if $fl == null then {} else {files: $fl} end)' >>"$f"
     echo "saved on the notepad as $id" ;;
 
   team)  # the sessions of a preset in ONE folder the user set up (ai_sloth): no worktrees made, no copy for the
