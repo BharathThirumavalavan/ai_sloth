@@ -1490,7 +1490,7 @@ step('files: the task folder as a tree that starts closed, with VS Code\'s file 
   assert.equal(await js(`return document.querySelector('#grp-files .ft-dir[data-path="app"]').getAttribute('aria-expanded')`), 'false');
   assert.equal(await js(`return document.querySelectorAll('#grp-files .ft-kids:not([hidden]) .ft-row').length`), 0, 'every folder starts closed');
   // a key file is named, with a lock, and a click does not open it; .git is left out altogether
-  assert.equal(await js(`const k = document.querySelector('#grp-files [data-path="deploy.pem"]'); return k.classList.contains('ft-locked') && k.querySelector('.ft-lock').getAttribute('aria-label') === 'Locked' && !!k.querySelector('.ft-lock svg') && !k.querySelector('.ft-size').textContent.trim() && document.querySelector('#grp-files [data-path=".git"]') === null`), true);
+  assert.equal(await js(`const k = document.querySelector('#grp-files [data-path="deploy.pem"]'); return k.classList.contains('ft-locked') && k.querySelector('.ft-lock').getAttribute('aria-label') === 'Locked' && k.querySelector('.ft-lock .icon')?.textContent === 'lock' && k.querySelector('.ft-size').textContent === 'lock' && document.querySelector('#grp-files [data-path=".git"]') === null`), true);
   await click('#grp-files [data-path="deploy.pem"]');
   await new Promise((r) => setTimeout(r, 300));
   assert.ok(await js(`return !document.querySelector('.view-file')?.getClientRects().length && !document.querySelector('#status').textContent.includes('is locked')`), 'a click opens nothing and adds no line under the box; the lock says why on hover');

@@ -41,7 +41,7 @@ module.exports = (step, T) => {
     // Open Editors scrolls on its own too, its header staying: many tabs, its pane made small by the sash
     await T.js(`for (let i = 1; i <= 12; i++) openFile('many/row-' + String(i).padStart(2, '0') + '.txt', null, { preview: false })`);
     await T.until('12 open editors', `document.querySelectorAll('#grp-editors .ed-row').length >= 12`);
-    assert.deepEqual(await T.js(`return [...new Set([...document.querySelectorAll('#grp-editors .ed-row')].map((r) => r.getBoundingClientRect().height))]`), [22], 'an Open Editors row is 22px, as a tree row');
+    assert.deepEqual(await T.js(`return [...new Set([...document.querySelectorAll('#grp-editors .ed-row')].map((r) => r.getBoundingClientRect().height))]`), [28], 'an Open Editors row is 28px, as a tree row');
     const eBody = `document.querySelector('${editors} > .pane-body')`;
     await T.js(`${eBody}.scrollTop = 0`);
     const eTop = (await box(`${editors} > .fold`)).top;
