@@ -18,7 +18,6 @@
 
   const backgroundLine = ({ agent, working_on, progress, from_message }, onLink) => h('div', { 'data-background': agent, class: 'flex flex-col' },
     h('div', { class: 'flex h-6 min-w-0 items-center gap-2 pl-8 pr-3 font-sans text-label-medium text-on-surface-variant' },
-      icon('subdirectory_arrow_right', { size: 14 }),
       h('span', { class: 'shrink-0 text-label-medium-emphasized text-on-surface', text: agent.split('/').pop() }),
       h('span', { class: 'min-w-0 flex-1 truncate', text: working_on }),
       from_message && linkChip({ kind: 'msg', ref: from_message, onClick: onLink })),

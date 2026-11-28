@@ -160,7 +160,7 @@ button.row:hover { background: var(--ask); }
 .file .letter { width: 8px; flex-shrink: 0; text-align: center; }
 .M { color: var(--amber); } .A { color: var(--green); } .D { color: var(--red); }
 .plus { color: var(--green); font-size: 12px; } .minus { color: var(--red); font-size: 12px; }
-.helper { padding: 3px 8px 3px 26px; color: var(--body); }
+.helper { padding: 3px 8px 3px 46px; color: var(--body); }  /* its dot under the session's name */
 .tag { color: var(--dim); font-size: 11px; }
 .sl { min-height: 1.45em; }
 /* a session's state must read without the word: running is green, idle grey, asking amber, stopped red and dimmed */
@@ -173,11 +173,11 @@ button.row:hover { background: var(--ask); }
 .member-line:hover { background: color-mix(in srgb, var(--color-on-surface) 8%, transparent); }
 .member-line:has(.card.current) { background: var(--color-primary-container); }
 .member-line:has(.card.current) .who { color: var(--color-on-primary-container); font-weight: 700; }
-:is(.member-line, #grp-tasks) .dot-only { flex-shrink: 0; width: 10px; height: 10px; border-radius: 9999px; font-size: 0; background: currentColor; }
-:is(.member-line, #grp-tasks) .dot-only.s-working { color: var(--color-success-icon); }
-:is(.member-line, #grp-tasks) .dot-only.s-stopped { color: var(--color-fail-icon); }
-:is(.member-line, #grp-tasks) .dot-only.s-waiting { color: var(--color-warn-icon); }
-:is(.member-line, #grp-tasks) .dot-only.s-idle { color: var(--color-on-surface-variant); background: none; box-shadow: inset 0 0 0 2px currentColor; }
+:is(.member, #grp-tasks) .dot-only { flex-shrink: 0; width: 10px; height: 10px; border-radius: 9999px; font-size: 0; background: currentColor; }
+:is(.member, #grp-tasks) .dot-only.s-working { color: var(--color-success-icon); }
+:is(.member, #grp-tasks) .dot-only.s-stopped { color: var(--color-fail-icon); }
+:is(.member, #grp-tasks) .dot-only.s-waiting { color: var(--color-warn-icon); }
+:is(.member, #grp-tasks) .dot-only.s-idle { color: var(--color-on-surface-variant); background: none; box-shadow: inset 0 0 0 2px currentColor; }
 .member-line .card, .member-line .card:hover { background: none; }
 .member-line .twist { width: 24px; height: 24px; color: var(--dim2); text-align: center; border-radius: 5px; flex-shrink: 0; transition: transform .15s var(--ease); }
 .member-line .twist:hover { color: var(--text); }
@@ -185,7 +185,7 @@ button.row:hover { background: var(--ask); }
 .member-line .card { padding-left: 2px; }
 .member.folded .member-kids { display: none; }
 .member-kids:empty { display: none; }
-.member-kids .card.smith { padding-left: 26px; }
+.member-kids .card.smith { padding-left: 66px; }  /* its name where the helpers' names start */
 .member-line .twist.none { visibility: hidden; }
 .member.state-stopped .card > .who { color: var(--color-on-surface-variant); }
 .member.state-stopped .member-kids { opacity: .55; }
