@@ -8,11 +8,9 @@ module.exports = (step, T) => {
   const rows = () => fs.readFileSync(FILE, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   const now = (id) => rows().filter((r) => r.id === id).at(-1);
   const wait = async (what, f) => { for (let i = 0; i < 100; i++) { if (f()) return; await T.sleep(100); } assert.fail(`timed out: ${what}`); };
-  const CARD = (id) => `.monaco-editor .cm-card[data-comment="${id}"]`;
+  const { commentCard: CARD, pressOnComment: press } = T;
   const cards = () => T.js(`return [...document.querySelectorAll('.monaco-editor .cm-card')].filter((c) => c.getClientRects().length).map((c) => c.dataset.comment).sort()`);
-  const words = `(b) => b.textContent.replace(b.querySelector('.icon')?.textContent || '', '')`;  // a button's words, without its icon's name
-  const buttons = (id) => T.js(`return [...document.querySelectorAll('${CARD(id)} button')].map(${words})`);
-  const press = (id, label) => T.js(`[...document.querySelectorAll('${CARD(id)} button')].filter((b) => (${words})(b) === ${JSON.stringify(label)}).at(-1).click()`);
+  const buttons = (id) => T.js(`return [...document.querySelectorAll('${CARD(id)} button')].map(${T.buttonWords})`);
   const target = path.join(fx.repo, 'review/target.js');
 
   step('w21 comments written by a reviewer, lint, an agent show under their lines with a mark, and each kind has its own buttons', async () => {

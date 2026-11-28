@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const assert = require('node:assert/strict');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const { app, clipboard } = require('electron');
 const { makeFixture } = require('./fixture');
 const { driver, firstWindow, sleep } = require('./drive');
@@ -45,6 +45,20 @@ const lastCall = () => fx.calls().at(-1);
 const screen = (role, lines) => fs.writeFileSync(path.join(fx.hcDir, `${fx.issue}-${role}.screen`), lines);
 const states = (change) => fs.writeFileSync(path.join(fx.hcDir, 'states.json'), JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(fx.hcDir, 'states.json'))), ...change }));
 const call = (cmd, args) => js(`return window.sloth.call(${JSON.stringify(cmd)}, ${JSON.stringify(args)})`);
+// A stand-in session's tool call through the session's own tool server (notepad_mcp.py), as Claude Code makes it.
+const SKILL_SCRIPTS = path.join(process.env.CLAUDE_GROUP_SKILL || path.join(__dirname, '../../skill'), 'scripts');
+function tool(role, name, args) {
+  const msgs = [{ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } },
+    { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: args } }].map((m) => JSON.stringify(m)).join('\n') + '\n';
+  const out = spawnSync('python3', [path.join(SKILL_SCRIPTS, 'notepad_mcp.py'), path.join(SKILL_SCRIPTS, 'group.sh'), fx.issue, role],
+    { input: msgs, env: { ...process.env, SHARED_SPACE_ROOT: fx.root }, encoding: 'utf8', timeout: 30000 });
+  const res = JSON.parse(out.stdout.trim().split('\n')[1]).result;
+  return { error: res.isError, text: res.content[0].text };
+}
+// A button on a comment's card in an editor, by its words without its icon's name; the last match is the composer's own.
+const commentCard = (id) => `.monaco-editor .cm-card[data-comment="${id}"]`;
+const buttonWords = `(b) => b.textContent.replace(b.querySelector('.icon')?.textContent || '', '')`;
+const pressOnComment = (id, label) => js(`[...document.querySelectorAll('${commentCard(id)} button')].filter((b) => (${buttonWords})(b) === ${JSON.stringify(label)}).at(-1).click()`);
 // An approval card as the coordinator issues one (group.sh card): checked and saved by cards.py, then named in the inbox.
 const CARDS_PY = path.join(process.env.CLAUDE_GROUP_SKILL || path.join(__dirname, '../../skill'), 'scripts/cards.py');
 function newCard(spec, replaces) {
@@ -2891,7 +2905,7 @@ step('the activity strip picks the side bar\'s part, each a drawing with its nam
 // More steps, one file per part of the window (test/e2e/<part>.js, run after these in name order). Each exports
 // (step, T) and reads the helpers from T when its steps run. E2E_ONLY=<part>,<part> runs only those files' steps, none
 // of the list above, and keeps the shots folder as it is.
-const T ={ fx, assert, sleep, fs, path, call, states, screen, boxes, near, steady, openTab, mouseClick, newCard, statusIs, pageDown, lastCall, keyringHolds };
+const T ={ fx, assert, sleep, fs, path, call, tool, commentCard, buttonWords, pressOnComment, states, screen, boxes, near, steady, openTab, mouseClick, newCard, statusIs, pageDown, lastCall, keyringHolds };
 const only = process.env.E2E_ONLY ? process.env.E2E_ONLY.split(',') : null;
 if (only) steps.length = 0;
 const PARTS = path.join(__dirname, 'e2e');
