@@ -107,6 +107,7 @@ functions.
 | `stageCard` | `stages` and `current`, as for `stageList`. `needs`: a list of `{ label, done }`. `onApprove()`. `onSendBack(reason)`: Send back opens a reason box, and sending it calls this | `M3.stageCard({ stages, current: 2, needs, onApprove, onSendBack })` |
 | `taskCard` | `id`. `title` (shown whole, wrapped at word ends). `agents`: a list of initials, shown as agent avatars. `status`: `{ role, label }`, a status pill. `onClick` | `M3.taskCard({ id: 'PLA-2216', title: 'Brief posting retry', agents: ['B', 'T'], status: { role: 'info', label: 'Working' } })` |
 | `boardColumn` | `title`. `cards`: a list of task cards; their count shows beside the title | `M3.boardColumn({ title: 'Plan', cards: [card] })` |
+| `statusBar` | In this order, each shown only when given: `mode` (`'HANDS-ON'`), `folder`, `step`, `branch`, `linear` (the issue key), `board` (the board chip's label), `ports` (a list of the ports that are up), `session` and `week` (limits used, in %), `errors` (a count). `onClick(name)`: the item's name, such as `'branch'` | `M3.statusBar({ mode: 'HANDS-ON', branch: 'main', errors: 0, onClick: go })` |
 
 ### Shared helpers (`core.js`)
 

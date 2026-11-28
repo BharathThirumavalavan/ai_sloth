@@ -185,4 +185,9 @@
         task('PLA-2221', 'Rate limit banner', ['B'], 'fail', 'Blocked')] }),
       M3.boardColumn({ title: 'Revisions' })),
     row(cell('agent avatar 24', M3.avatar({ initials: 'B', size: 24, agent: true })), cell('agent avatar 32', M3.avatar({ initials: 'B', agent: true }))));
+  const bar = { mode: 'HANDS-ON', folder: 'ai_sloth', step: 'Implementation', branch: 'pla-2216-retry', linear: 'PLA-2216', board: 'Board', ports: [3000], session: 42, week: 18, errors: 0 };
+  section('status-bar', 'Status bar',
+    h('div', { id: 'status-bar-demo', class: 'flex flex-col gap-3' }, M3.statusBar({ ...bar, onClick: (name) => console.log('status bar', name) }),
+      M3.statusBar({ folder: 'ai_sloth', branch: 'main', errors: 2 }),
+      (() => { const b = M3.statusBar(bar); b.querySelector('[data-item=linear]').dataset.state = 'hover'; b.querySelector('[data-item=step]').dataset.state = 'focus'; return b; })()));
 })(window.M3);
