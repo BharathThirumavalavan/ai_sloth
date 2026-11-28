@@ -3,7 +3,7 @@
 // its roles, corner scale and type: bubbles take the large-increased corner with one extra-small corner on the
 // sender's side; the table is an M3 list surface.
 (function (root) {
-  const { h, icon, tooltip, iconButton } = root.M3;
+  const { h, icon, tooltip, button, iconButton } = root.M3;
 
   // messageBubble({ from: 'user'|'agent', content: string | [strings and elements], time })
   // One message: the user's on the right in primary-container, an agent's on the left in surface-container-high.
@@ -82,14 +82,56 @@
           r.map((cell) => h('td', { class: 'h-7 px-3 text-body-medium text-on-surface' }, cell)))))));
   }
 
-  // chatInput({ placeholder, onSend(text) }); el.input is the textarea
-  // The chat input: a pill-ended field in surface-container-high that grows with its text, and a filled send button
-  // that is disabled until there is something to send. Enter sends, Shift+Enter starts a new line.
-  function chatInput({ placeholder = 'Message', onSend } = {}) {
+  // replyPill({ onReply(text) }); el.watch(area)
+  // A Reply pill that floats over text selected inside `area`; a click hands the selected text to onReply.
+  function replyPill({ onReply } = {}) {
+    const el = button({ label: 'Reply', icon: 'reply', variant: 'elevated' });
+    let text = '';
+    el.addEventListener('mousedown', (e) => e.preventDefault());  // a click on the pill must not clear the selection
+    el.addEventListener('click', () => { onReply?.(text); getSelection().removeAllRanges(); el.remove(); });
+    el.watch = (area) => {
+      const show = () => {
+        const sel = getSelection();
+        text = sel.toString().trim();
+        if (!text || !area.contains(sel.anchorNode)) { el.remove(); return; }
+        const r = sel.getRangeAt(0).getBoundingClientRect();
+        const arriving = !el.isConnected;
+        el.classList.add('fixed', 'z-40');
+        document.body.append(el);
+        el.style.left = `${r.left + r.width / 2 - el.offsetWidth / 2}px`;
+        el.style.top = `${r.top - el.offsetHeight - 8}px`;
+        if (arriving) root.M3.enter(el);
+      };
+      area.addEventListener('pointerup', show);
+      area.addEventListener('keyup', show);
+      document.addEventListener('selectionchange', () => { if (getSelection().isCollapsed) el.remove(); });
+      return el;
+    };
+    return el;
+  }
+
+  // quoteStrip({ text, onClear }): the quoted text at the top of the chat input, with a button that clears it.
+  function quoteStrip({ text = '', onClear } = {}) {
+    return h('div', { class: 'flex min-w-0 items-center gap-2 rounded-large bg-surface-container-highest py-0.5 pl-3 pr-0.5 font-sans text-body-medium text-on-surface-variant' },
+      icon('reply', { size: 18 }), h('span', { class: 'min-w-0 flex-1 truncate', text: `“${text}”` }),
+      iconButton({ icon: 'close', label: 'Clear the quote', onClick: () => onClear?.() }));
+  }
+
+  // chatInput({ placeholder, quote, onSend(text, quote) }); el.input is the textarea; el.setQuote(text or null)
+  // A field that grows with its text and a send button, disabled while empty. Enter sends, Shift+Enter adds a line.
+  function chatInput({ placeholder = 'Message', quote = null, onSend } = {}) {
     const box = h('textarea', { rows: '1', placeholder, 'aria-label': placeholder,
       class: 'field-sizing-content m-0 max-h-40 min-w-0 flex-1 resize-none border-0 bg-transparent px-0 py-1.5 font-sans text-body-medium text-on-surface outline-none placeholder:text-on-surface-variant' });
     const send = iconButton({ icon: 'arrow_upward', label: 'Send', variant: 'filled', size: 32, disabled: true });
-    const el = h('form', { class: 'flex items-end gap-2 rounded-extra-large bg-surface-container-high py-1 pl-4 pr-1 outline-primary transition duration-150 ease-effects-fast focus-within:outline-2' }, box, send);
+    const el = h('form', { class: 'flex flex-col gap-1 rounded-extra-large bg-surface-container-high p-1 outline-primary transition duration-150 ease-effects-fast focus-within:outline-2' },
+      h('div', { class: 'flex items-end gap-2 pl-3' }, box, send));
+    let strip = null;
+    el.setQuote = (text) => {
+      strip?.remove();
+      quote = text || null;
+      strip = quote && quoteStrip({ text: quote, onClear: () => el.setQuote(null) });
+      if (strip) el.prepend(strip);
+    };
     const sync = () => { send.disabled = !box.value.trim(); };
     box.addEventListener('input', sync);
     box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); el.requestSubmit(); } });
@@ -97,12 +139,14 @@
       e.preventDefault();
       const text = box.value.trim();
       if (!text) return;
-      onSend?.(text);
+      onSend?.(text, quote);
       box.value = '';
+      el.setQuote(null);
       sync();
     });
     send.type = 'submit';
     el.input = box;
+    el.setQuote(quote);
     return el;
   }
 
@@ -131,5 +175,5 @@
       text: count > 999 ? '999+' : String(count) });
   }
 
-  Object.assign(root.M3, { messageBubble, chatThread, approvalTick, linkChip, linkify, inlineTable, chatInput, statusBadge, countBadge });
+  Object.assign(root.M3, { messageBubble, chatThread, approvalTick, linkChip, linkify, inlineTable, replyPill, quoteStrip, chatInput, statusBadge, countBadge });
 })(window);

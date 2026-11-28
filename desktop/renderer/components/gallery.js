@@ -40,6 +40,14 @@
   section('chat-input', 'Chat input',
     h('div', { class: 'flex max-w-xl flex-col gap-3' }, M3.chatInput({ placeholder: 'Message the coordinator', onSend: (t) => console.log('send', t) }),
       (() => { const c = M3.chatInput({ placeholder: 'Message the coordinator' }); c.input.value = 'Run the end to end tests again'; c.input.dispatchEvent(new Event('input')); return c; })()));
+  const quoted = M3.chatInput({ placeholder: 'Write a message…', onSend: (t, q) => console.log('send', t, q) });
+  const selectable = M3.messageBubble({ from: 'agent', content: 'Opening pull request. Tests pass on all three retry cases.' });
+  M3.replyPill({ onReply: (t) => quoted.setQuote(t) }).watch(selectable);
+  section('reply', 'Reply to a selection',
+    row(cell('reply pill', M3.replyPill()),
+      cell('quote strip', h('div', { class: 'w-96' }, M3.quoteStrip({ text: 'Tests pass on all three retry cases. Opening the pull request' })))),
+    h('div', { id: 'reply-demo', class: 'flex max-w-xl flex-col gap-3' }, M3.chatThread([selectable]),
+      M3.chatInput({ placeholder: 'Write a message…', quote: 'Tests pass on all three retry cases. Opening the pull request' }), quoted));
   section('badges', 'Status and count badges',
     row(...['neutral', 'fail', 'warn', 'success', 'info'].map((r) => cell(r, M3.statusBadge({ role: r, label: { neutral: 'main', fail: '2 errors', warn: '1 warning', success: 'Tests passed', info: 'Indexing' }[r] })))),
     row(...['neutral', 'fail', 'warn', 'success', 'info'].map((r) => cell(`${r} small`, M3.statusBadge({ role: r, small: true, label: { neutral: 'main', fail: '0 errors', warn: '1 warning', success: 'PASS', info: 'Indexed' }[r] })))),

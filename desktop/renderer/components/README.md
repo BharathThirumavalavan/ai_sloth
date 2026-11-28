@@ -45,7 +45,9 @@ functions.
 | `linkChip` | `kind`: `'path'`, `'comment'`, `'note'` or `'doc'`. `ref`, for example `src/app.ts:42` or `118`. `onClick({ kind, ref })` | `M3.linkChip({ kind: 'path', ref: 'src/app.ts:42', onClick: open })` |
 | `linkify` | `(text, onClick)`: returns the text split into strings and link chips | `M3.messageBubble({ content: M3.linkify(line, open) })` |
 | `inlineTable` | `columns`: a list of strings. `rows`: a list of rows, each a list of cells (a string or an element) | `M3.inlineTable({ columns: ['Check', 'Result'], rows: [['Lint', badge]] })` |
-| `chatInput` | `placeholder`. `onSend(text)`. Enter sends and Shift+Enter starts a new line. `el.input` is the textarea | `M3.chatInput({ placeholder: 'Message', onSend: send })` |
+| `replyPill` | `onReply(text)`. `el.watch(area)` shows the pill over text selected inside `area`; a click hands over that text | `M3.replyPill({ onReply: (t) => input.setQuote(t) }).watch(thread)` |
+| `quoteStrip` | `text`. `onClear` (the × button) | `M3.quoteStrip({ text: 'Tests pass', onClear })` |
+| `chatInput` | `placeholder`. `quote`: text shown in a quote strip at the top. `onSend(text, quote)`. Enter sends and Shift+Enter starts a new line. `el.input` is the textarea. `el.setQuote(text)` sets or (`null`) clears the quote | `M3.chatInput({ placeholder: 'Message', onSend: send })` |
 | `statusBadge` | `role`: `'neutral'`, `'fail'`, `'warn'`, `'success'` or `'info'`. `label`. `icon` (`null` for none). `small` (18 px instead of 24 px) | `M3.statusBadge({ role: 'success', label: 'Tests passed' })` |
 | `countBadge` | `count` (with none, a 6 px dot). `role`: `'fail'` (the default), `'error'` (M3's own error colours), `'info'` or `'neutral'`. `label` | `M3.countBadge({ count: 3 })` |
 
