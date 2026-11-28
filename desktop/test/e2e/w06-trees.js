@@ -50,13 +50,13 @@ module.exports = (step, T) => {
     assert.equal(await T.js(`return getComputedStyle(document.querySelector('#grp-files [data-path="deep/one"] + .tree-kids'), '::before').borderLeftColor`), 'rgb(63, 72, 74)', 'only that one');
     await T.openTab('scm');
     await T.until('changes listed', `document.querySelectorAll('#grp-changes .scm-file').length >= 2`, 10000);
-    assert.deepEqual([await T.js(`return ${pad('#grp-changes .scm-part')}`), await T.js(`return ${pad('#grp-changes .scm-dir-row')}`), await T.js(`return ${pad('#grp-changes .scm-file')}`)], [12, 28, 44]);
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#grp-changes .tree-kids')].slice(0, 2).map((g) => getComputedStyle(g, '::before').left)`), ['29px', '45px']);
+    assert.deepEqual([await T.js(`return ${pad('#grp-changes .scm-part')}`), await T.js(`return ${pad('#grp-changes .scm-repo')}`), await T.js(`return ${pad('#grp-changes .scm-dir-row')}`), await T.js(`return ${pad('#grp-changes .scm-file')}`)], [12, 28, 28, 44]);
+    assert.deepEqual(await T.js(`return ['repositories', 'changes'].map((s) => getComputedStyle(document.querySelector('#grp-changes [data-fold="scm:' + s + '"] + .tree-kids'), '::before').left).concat(getComputedStyle(document.querySelector('#grp-changes .scm-dir-row + .tree-kids'), '::before').left)`), ['29px', '29px', '45px']);
     await T.openTab('code');
     await shots('w06-tree');
   });
 
-  step('W7 Source Control as VS Code\'s: Staged Changes and Changes with counts, folders as a tree, Open File and Open Changes under the pointer; the Graph on VS Code\'s lanes with branch labels; Open Graph shows the Git Graph table', async () => {
+  step('W7 Source Control as VS Code\'s: Repositories with branch and sync, Changes with its count, folders as a tree, Open File and Open Changes under the pointer; the Graph on VS Code\'s lanes with branch labels; Open Graph shows the Git Graph table', async () => {
     fs.mkdirSync(path.join(fx.repo, 'docs', 'plan'), { recursive: true });
     fs.writeFileSync(path.join(fx.repo, 'docs', 'w07-guide.txt'), 'how crews are named\n');
     git('add', 'docs/w07-guide.txt');
@@ -72,11 +72,15 @@ module.exports = (step, T) => {
     fs.writeFileSync(path.join(fx.repo, 'docs', 'plan', 'steps.txt'), 'one\n');
     git('add', 'docs/plan/steps.txt');
     const commits = Number(git('rev-list', '--count', 'HEAD'));
+    git('branch', '-q', '-u', 'w07-side');
     try {
       await T.openTab('scm');
       await T.js(`dispatchEvent(new Event('focus'))`);
       const rows = `[...document.querySelectorAll('#grp-changes .tree-row')].map((r) => { const c = r.cloneNode(true); c.querySelectorAll('.icon').forEach((i) => i.remove()); return c.textContent; }).join(' / ')`;
-      await T.until('both sections, each with its count, folders as a tree', `${rows} === 'Staged Changes1 / docs/plan / steps.txtA / Changes2 / app / names.jsU / reminders.jsM'`, 10000);
+      const repoLine = `${path.basename(fx.repo)}…/${path.basename(path.dirname(fx.repo))}${branch}*1↑`;
+      await T.until('Repositories: the repository, its short path, its branch with the changed mark, one commit to push; Changes: staged or not, each file once in folders, a lone folder\'s folder on its row',
+        `${rows} === ${JSON.stringify(`Repositories / ${repoLine} / Changes3 / app / names.jsU / reminders.jsM / docs/plan / steps.txtA`)}`, 10000);
+      assert.ok(await T.js(`return document.querySelector('#grp-changes .scm-repo').classList.contains('current')`), 'the one repository is the one shown');
       // Open File and Open Changes show under the pointer only; nothing that stages, discards or commits
       const acts = `[...document.querySelectorAll('#grp-changes .scm-file[data-path="app/reminders.js"] .scm-act')]`;
       assert.equal(await T.js(`return getComputedStyle(document.querySelector('#grp-changes .scm-file[data-path="app/reminders.js"] .scm-acts')).display`), 'none', 'hidden at rest');
@@ -108,6 +112,7 @@ module.exports = (step, T) => {
       await shots('w07-graph-table');
     } finally {
       git('rm', '-q', '--cached', 'docs/plan/steps.txt');
+      git('branch', '-q', '--unset-upstream');
       fs.rmSync(path.join(fx.repo, 'docs', 'plan'), { recursive: true });
     }
     await T.js(`dispatchEvent(new Event('focus'))`);

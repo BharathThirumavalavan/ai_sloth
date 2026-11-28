@@ -488,29 +488,34 @@ GIT_LETTER = {"M": "M", "T": "M", "A": "A", "C": "A", "D": "D", "R": "R"}  # git
 CONFLICT = {"DD", "AU", "UD", "UA", "DU", "AA", "UU"}  # git status's both-sides letters of a merge conflict
 
 
+def head_change(xy, path, old):
+    """One file against the last commit, from git status's two letters: the index's, then the disk's."""
+    if xy in CONFLICT or xy == "??":
+        return change(path, "C" if xy in CONFLICT else "U")
+    if xy[1] == "D" or xy[0] not in GIT_LETTER:
+        return change(path, GIT_LETTER[xy[1]])
+    return change(path, GIT_LETTER[xy[0]], old if xy[0] in "RC" else None)
+
+
 def scm(issue, g):
-    """The Source Control view: per repository its branch (a short hash when detached), the staged files and the
-    other changes, each {"path", "letter", "from" for a rename}. Letters: M, A, D, R, U untracked, C conflict."""
+    """The Source Control view: per repository its branch (a short hash when detached), its short path, how many
+    commits it is ahead of and behind its upstream, and each changed file against the last commit, {"path",
+    "letter", "from" for a rename}. Letters: M, A, D, R, U untracked, C conflict."""
     out = []
     for repo in repos_of(g):
         raw = R.git(repo, "status", "--porcelain=v1", "-z", "-uall")
         if raw is None:
             continue
-        staged, changes, it = [], [], iter(raw.split("\0"))
+        files, it = [], iter(raw.split("\0"))
         for rec in it:
             xy, path = rec[:2], rec[3:]
             old = next(it, "") if "R" in xy or "C" in xy else None  # -z: the new name, then the old one
-            if len(rec) < 4 or not shown(repo, path, *([old] if old else [])):
-                continue
-            if xy in CONFLICT or xy == "??":
-                changes.append(change(path, "C" if xy in CONFLICT else "U"))
-                continue
-            if xy[0] in GIT_LETTER:
-                staged.append(change(path, GIT_LETTER[xy[0]], old if xy[0] in "RC" else None))
-            if xy[1] in GIT_LETTER:
-                changes.append(change(path, GIT_LETTER[xy[1]], old if xy[1] in "RC" else None))
+            if len(rec) >= 4 and shown(repo, path, *([old] if old else [])):
+                files.append(head_change(xy, path, old))
         branch = (R.git(repo, "branch", "--show-current") or "").strip() or (R.git(repo, "rev-parse", "--short", "HEAD") or "").strip()
-        out.append({"repo": repo, "name": Path(repo).name, "branch": branch, "staged": staged, "changes": changes})
+        ahead, behind = (R.git(repo, "rev-list", "--left-right", "--count", "HEAD...@{upstream}") or "0 0").split()
+        out.append({"repo": repo, "name": Path(repo).name, "short": f"…/{Path(repo).parent.name}", "branch": branch,
+                    "ahead": int(ahead), "behind": int(behind), "files": files})
     return {"repos": out}
 
 

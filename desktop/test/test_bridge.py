@@ -751,12 +751,14 @@ sgit("mv", "old.txt", "renamed.txt")
 SG = D / "sloth-scm"
 SG.mkdir()
 (SG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(SR)}}))
-check("scm: the branch, the staged files (a rename with its old name) and the other changes; a key file is left out",
+check("scm: no upstream, nothing ahead or behind", [bridge.scm("g", SG)["repos"][0][k] for k in ("ahead", "behind")], [0, 0])
+sgit("branch", "-q", "-u", "feature")
+check("scm: the branch, its short path, the commits ahead of its upstream, each file once against the last commit (a rename with its old name, a file staged and changed again once); a key file is left out",
       bridge.call("g", SG, "scm", {}),
-      {"repos": [{"repo": str(SR), "name": "repo", "branch": "main",
-                  "staged": [{"path": "renamed.txt", "letter": "R", "from": "old.txt"}, {"path": "staged.txt", "letter": "M"}],
-                  "changes": [{"path": "gone.txt", "letter": "D"}, {"path": "mod.txt", "letter": "M"}, {"path": "staged.txt", "letter": "M"},
-                              {"path": "new.txt", "letter": "U"}]}]})
+      {"repos": [{"repo": str(SR), "name": "repo", "short": "…/scm", "branch": "main", "ahead": 2, "behind": 0,
+                  "files": [{"path": "gone.txt", "letter": "D"}, {"path": "mod.txt", "letter": "M"}, {"path": "renamed.txt", "letter": "R", "from": "old.txt"},
+                            {"path": "staged.txt", "letter": "M"}, {"path": "new.txt", "letter": "U"}]}]})
+sgit("branch", "-q", "--unset-upstream")
 log = bridge.graph("g", SG, str(SR))["commits"]
 check("graph: newest first, a merge with both parents, refs as names, a short hash and an ISO time",
       ([c["subject"] for c in log][0::3], log[0]["parents"], log[0]["refs"], MERGE.startswith(log[0]["short"]), log[0]["at"][:2], log[0]["author"]),
