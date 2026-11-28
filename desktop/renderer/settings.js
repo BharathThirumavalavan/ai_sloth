@@ -8,8 +8,8 @@ const Settings = (() => {
   const ON_THIS_MACHINE = new Set(['implement', 'commit']);
   const LEVELS = [
     { id: 'hands', words: 'Hands on', about: 'Asks you for everything, every time.', want: () => 'ask-each-time' },
-    { id: 'moderate', words: 'Moderate', about: 'Approves the plan and commits for you; how each point is built still waits for your click. Asks before sending anything outside.', want: (k) => (ON_THIS_MACHINE.has(k) ? 'ask' : 'ask-each-time') },
-    { id: 'vibe', words: 'Vibe frenzy', about: 'Approves the plan and commits for you; how each point is built still waits for your click. Sends outside after you approve the first of each kind.', want: () => 'ask' }];
+    { id: 'moderate', words: 'Moderate', about: 'Approves plan and commits; asks before sending out', want: (k) => (ON_THIS_MACHINE.has(k) ? 'ask' : 'ask-each-time') },
+    { id: 'vibe', words: 'Vibe frenzy', about: 'Approves plan and commits; sends out after one yes', want: () => 'ask' }];
   const SIGN_WORDS = { start: 'From the start', plan_agreed: 'When you approve the plan', building: 'When work is approved', built: 'When every piece of work is built',
     tested: 'When every piece of work is checked', done: 'When the full run passes, or a pull request is merged', pull_request_open: 'When the task has a pull request',
     pull_request_merged: 'When a pull request is merged', file: 'When a file appears' };
@@ -219,7 +219,7 @@ const Settings = (() => {
         // a new member shows its instructions and skills once it has a role
         !a.role ? h('p', { class: 'st-sub small', text: 'Choose a role to see its instructions and skills.' }) : [field('Instructions', h('textarea', { class: 'st-in st-text', rows: 6, 'data-card': a.role, readonly: builtIn(p) || a.role_text == null, text: a.role_text ?? '',
           oninput: (e) => setCard(a, e.target.value, true) })),
-        h('span', { class: 'st-hint', text: builtIn(p) ? 'Built in. Copy this preset to change its instructions.' : a.role_text == null ? 'Loading the instructions…'
+        h('span', { class: 'st-hint', text: builtIn(p) ? 'Built in; copy the preset to edit' : a.role_text == null ? 'Loading the instructions…'
           : d.agents.filter((b) => b.role === a.role).length > 1 ? `Every ${a.role} shares these.` : '' }),
         field('Added for this member only (optional)', h('textarea', { class: 'st-in st-text', rows: 2, maxlength: 4000, 'data-extra': '', text: a.instructions || '', oninput: (e) => { a.instructions = e.target.value; } })),
         field('Skills', chips(a.skills || (a.skills = []), 'skills', 'skill'))],
@@ -227,7 +227,7 @@ const Settings = (() => {
           a.instructions_changed && !a.edited ? tool('restart_alt', 'Reset to built in', () => act('instructions_reset', { name: SS.preset, role: a.role }), { 'data-card-reset': a.role }) : null,
           i > 0 ? h('span', { class: 'ml-auto' }, tool('delete', `Remove ${a.name || 'this session'}`, repaint(() => { d.agents.splice(i, 1); SS.open = null; }), { 'data-remove': String(i) })) : null)) : null]);
     const nameBox = (key, placeholder) => input(SS[key] || '', (v) => { SS[key] = v; }, { maxlength: 24, placeholder, 'data-name': key });
-    return [pageHead('Team', 'Who works on a task that starts with this preset.'), taskSessions(), SS.big && d.agents[SS.open] ? bigEditor(d.agents[SS.open]) : null,
+    return [pageHead('Team', 'Who works on tasks from this preset'), taskSessions(), SS.big && d.agents[SS.open] ? bigEditor(d.agents[SS.open]) : null,
       p.problem ? h('div', { class: 'st-alert', role: 'alert', text: `This preset cannot be used as it is written in the settings file: ${p.problem}` }) : null,
       h('div', { class: 'st-list' }, sessions),
       h('datalist', { id: 'st-models' }, ['opus', 'sonnet', 'haiku'].map((m) => h('option', { value: m }))),
@@ -237,7 +237,7 @@ const Settings = (() => {
           d.agents.push({ name: '', role: '', model: '', effort: 'medium', instructions: '', skills: [] });
           SS.open = d.agents.length - 1;
         }), { 'data-add': 'session' })),
-      saveBar(d.agents.length > 5 ? 'More than 5 sessions: each is a real Claude session in one folder.' : 'Applies to tasks you start next.',
+      saveBar(d.agents.length > 5 ? 'Over 5 sessions: each is a real session' : 'Applies to tasks you start next.',
         () => act('preset_save', { name: SS.preset, agents: agentsOut(d.agents), steps: SS.draft.steps })),
       h('div', { class: 'st-list' },
         row('manage', [h('span', { text: 'Rename, copy or delete this preset' }), h('span', { class: 'st-v', text: SOURCE_WORDS[p.source] || p.source })], SS.sub === 'manage', repaint(() => { SS.sub = SS.sub === 'manage' ? null : 'manage'; })),
@@ -268,14 +268,14 @@ const Settings = (() => {
     const conn = inUse();
     // The position shown is the strictest one the kinds fit (LEVELS runs from strict to wide); with every kind denied, none.
     const level = live.length ? LEVELS.find((l) => live.every((k) => mine[k] === l.want(k))) : null;
-    return [pageHead('Human intervention', 'The most a task may do without asking you.'), scopeSwitch('Every task'),
+    return [pageHead('Human intervention', 'What a task may do without asking'), scopeSwitch('Every task'),
       // one slider with three stops; a mix of your own has no stop, so the slider is dimmed and the line under it says so
       h('div', { class: `st-slider${level ? '' : ' mix'}` },
         h('input', { type: 'range', min: '0', max: String(LEVELS.length - 1), step: '1', value: String(level ? LEVELS.indexOf(level) : 0), 'data-level-slider': '', 'data-level': level ? level.id : 'none',
           'aria-label': 'The most a task may do by itself', 'aria-valuetext': level ? level.words : 'Your own mix',
           oninput: (e) => { const l = LEVELS[Number(e.target.value)]; for (const k of live) mine[k] = l.want(k); paint(); document.querySelector('[data-level-slider]').focus(); } }),
         h('div', { class: 'st-stops', 'aria-hidden': 'true' }, LEVELS.map((l) => h('span', { class: level === l ? 'on' : null, text: l.words }))),
-        h('p', { class: 'st-sub', text: level ? level.about : live.length ? 'Your own mix, set for each kind below.' : 'Nothing is allowed.' })),
+        h('p', { class: 'st-sub text-body-small', text: level ? level.about : live.length ? 'Your own mix, set for each kind below.' : 'Nothing is allowed.' })),
       h('div', { class: 'st-list' },
         row('kinds', [M3.icon('tune', { size: 20, cls: 'text-primary' }), h('span', { text: 'For each kind of approval' }), h('span', { class: 'st-v st-badge', 'data-level-words': '', text: level ? level.words : live.length ? 'Your own mix' : 'Nothing is allowed' })], SS.sub === 'kinds', repaint(() => { SS.sub = SS.sub === 'kinds' ? null : 'kinds'; })),
         SS.sub === 'kinds' ? [SS.data.kinds.filter((k) => kindShown(k, conn)).map((k) => h('div', { class: 'st-row static' }, h('span', { text: kindWords(k, conn) }),
@@ -390,9 +390,9 @@ const Settings = (() => {
     const preview = h('div', { class: 'flex flex-wrap items-center gap-4 rounded-large bg-surface p-4', 'data-preview': '' },
       M3.button({ label: 'Filled button' }), M3.filterChip({ label: 'Tonal chip', selected: true }),
       M3.card({ variant: 'filled', title: 'A card', body: 'On the background' }), M3.messageBubble({ from: 'user', content: 'Your chat message' }));
-    return [pageHead('Appearance', 'The window\'s four base colours. Every other colour is made from them, and text keeps a readable contrast.'),
+    return [pageHead('Appearance', 'Four base colours; every other comes from them'),
       h('div', { class: 'st-list' }, COLOURS.map(colourRow)), preview,
-      h('div', { class: 'st-list' }, h('div', { class: 'st-row static' }, h('span', { text: 'Compact folders in Files: a folder that holds only one folder is one row (src/lib), as in VS Code' }),
+      h('div', { class: 'st-list' }, h('div', { class: 'st-row static' }, h('span', { text: 'Compact folders in Files' }),
         withId(M3.switchControl({ selected: prefs.compactFolders, label: 'Compact folders in Files', onChange: (on) => { prefs.compactFolders = on; savePrefs(); S.filesTree?.refresh(); } }), null, { 'data-compact-folders': '' }))),
       h('div', { class: 'st-actions' }, btn('Reset to default', () => { applyTheme(); act('theme', {}); }, { 'data-reset-theme': '' }))];
   }
