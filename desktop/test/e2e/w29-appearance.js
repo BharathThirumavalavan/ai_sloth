@@ -22,9 +22,9 @@ module.exports = (step, T) => {
     await openAppearance();
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#view-settings [data-hex]')].map((x) => x.dataset.hex + ' ' + x.value)`),
       ['primary #51d7ef', 'secondary #b1cbd1', 'tertiary #fca675', 'background #111415'], 'each colour with its hex');
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#view-settings [data-hex]')].map((x) => x.closest('label, .st-fld, div')?.textContent.includes(x.dataset.hex === 'tertiary' ? 'Accent (actions)' : x.dataset.hex === 'primary' ? 'Primary (selection)' : ''))`),
-      [true, true, true, true], 'the colours named by what they do');
-    assert.equal(await drawn('#view-settings [data-preview] button', 'backgroundColor'), 'rgb(178, 84, 12)', 'the preview\'s filled button is an action: the deep amber accent fill');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#view-settings [data-hex]')].map((x) => x.closest('.st-row').firstChild.textContent)`),
+      ['Primary (selection and buttons)', 'Secondary', 'Tertiary (indicators)', 'Background'], 'the colours named by what they do');
+    assert.equal(await drawn('#view-settings [data-preview] button', 'backgroundColor'), 'rgb(81, 215, 239)', 'the preview\'s filled button in the default primary');
     await T.shot('w29-appearance-default');
 
     await T.js(`const p = document.querySelector('[data-colour=primary]'); p.value = '#6750a4'; p.dispatchEvent(new Event('input', { bubbles: true }));`);
