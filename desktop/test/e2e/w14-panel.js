@@ -52,7 +52,7 @@ module.exports = (step, T) => {
     await T.shot('w14-terminals');
     await T.click('#shell-kill');
     await T.until('Kill the terminal: its tab gone', `!document.querySelector('[data-panel="term:terminal-2"]')`);
-    assert.deepEqual(fx.calls().at(-1), ['rm', `${fx.issue}-terminal-2`], 'the shell is ended in the pty host');
+    await T.until('the shell is ended in the pty host', async () => JSON.stringify(fx.calls().at(-1)) === JSON.stringify(['rm', `${fx.issue}-terminal-2`]));
     await T.js(`Panel.unregister('term:terminal-1'); return syncShells()`);
     await T.until('the pty host still lists the first: its tab back', `!!document.querySelector('[data-panel="term:terminal-1"]')`);
     assert.deepEqual(await T.js(`return Promise.all([window.sloth.term.open('nobody', 80, 24), window.sloth.shells.close('builder')])`), [{ ok: false }, { ok: false, status: 'There is no such terminal.' }],
