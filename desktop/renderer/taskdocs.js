@@ -184,7 +184,7 @@ Tabs.register('taskdoc', { view: 'taskdoc', name: (t) => tdDoc(t.slug)?.title ||
 addEventListener('DOMContentLoaded', () => {
   for (const [id, f] of [['taskdoc-add', () => { TD.naming = !TD.naming; paintTaskDocs(); }], ['tasknote-add', () => { TD.adding = !TD.adding; paintTaskDocs(); }]]) {
     const b = $(`#${id}`);
-    b.append(Files.icon('plus'));
+    b.append(M3.icon('add', { size: 18 }));
     b.addEventListener('click', (e) => { e.stopPropagation(); f(); });
   }
   REFS.open.note = openNote;  // the chat's note:n4 and doc:the-slug
