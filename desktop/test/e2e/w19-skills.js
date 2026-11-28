@@ -112,7 +112,7 @@ module.exports = (step, T) => {
       await T.click(`${PAGE} [data-member="tester"]`);
       await T.until('the tester has it too', pressed(['Builder', 'Tester']));
       await T.click(`${PAGE} [data-member="builder"]`);
-      await T.until('who uses it says Tester only', pressed(['Tester']));
+      await T.until('who uses it says Tester only, and its row one role', `${pressed(['Tester'])} && document.querySelector(${JSON.stringify(`${ROW('aisloth:review-notes')} .skill-roles`)})?.textContent === '1 role'`);
       assert.deepEqual(JSON.parse(fs.readFileSync(path.join(fx.root, 'presets/w19team/preset.json'), 'utf8')).agents.map((a) => [a.name, a.skills || []]),
         [['coordinator', []], ['builder', ['claude-in-chrome']], ['tester', ['aisloth:review-notes']]], 'saved into the preset, the builder\'s other skill kept');
       assert.deepEqual(await T.js(`return [document.querySelector('#status').textContent, document.querySelector(${JSON.stringify(`${PAGE} .skill-others`)}), document.querySelector(${JSON.stringify(`${ROW('aisloth:review-notes')} .skill-roles`)})?.textContent]`),
