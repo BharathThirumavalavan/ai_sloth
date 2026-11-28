@@ -392,10 +392,9 @@ section.group[data-group="team"] .side-title { position: relative; }
 #help-box, #mode-box, #secret-view-box, #tasks-box { padding: var(--dlg-pad); }
 /* the title is one control tall, so it shares the ×'s centre line, and never runs under it */
 :is(#help-box, #mode-box, #secret-view-box, #tasks-box) h2 { line-height: var(--ctl-h); padding-right: calc(var(--icon-w) + var(--gap)); }
-#drop, #help, #viewer, #secret, #member, #secret-view, #tasks, #mode { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 10; background: #0009; animation: fade .12s; }
+#help, #viewer, #secret, #member, #secret-view, #tasks, #mode { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 10; background: #0009; animation: fade .12s; }
 @keyframes fade { from { opacity: 0; } }
-#drop { pointer-events: none; }
-#drop div { border: 1px dashed var(--accent); border-radius: 12px; padding: 28px 44px; background: var(--bg); color: var(--text); }
+#drop { animation: fade .12s; }
 #help-box { background: var(--side); border: 1px solid var(--edge); border-radius: 10px; max-width: 760px; max-height: 84%; overflow-y: auto;
   display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; font-size: 13px; }
 #help-box .k { color: var(--aqua); white-space: nowrap; } #help-box .d { color: var(--body); }
