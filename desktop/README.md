@@ -243,8 +243,8 @@ reaches it through the bridge's `skills_*` calls, which check every name before 
 
 ## The window's layout
 
-The window is laid out as VS Code is, and every part is a card with 4px gaps, 8px corners and a 1px line, on the
-window's darkest colour. `DESIGN.md` has the sizes and the twelve rules every part follows.
+The window is laid out as VS Code is and built from the Material 3 components in `renderer/components/`. `DESIGN.md`
+has the foundations and the rules every part follows.
 
 | Part | What it holds |
 |---|---|
