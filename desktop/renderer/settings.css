@@ -53,7 +53,6 @@ button.st-row:has(.st-pill)::after { content: none; }
 .st-row .st-v { margin-left: auto; color: var(--color-on-surface-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .st-row.static > :last-child:not(:first-child) { margin-left: auto; }
 .st-row > span:first-child, .st-row > b { white-space: nowrap; }
-.st-row.locked { gap: 8px; }
 .st-edit { background: var(--color-surface-container); border-top: 1px solid var(--color-outline-variant); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .st-grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .st-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: end; } .st-grid3 .wide { grid-column: span 2; }

@@ -113,7 +113,7 @@ const Settings = (() => {
     r.querySelector('b').textContent = name;
     r.querySelector('.st-v').textContent = words;
   }
-  const sessionWords = (a) => (a.role ? `${a.role} · ${a.model || 'no model yet'}, ${a.effort} effort` : 'no role yet');
+  const sessionWords = (a) => (a.role ? `${capital(a.role)} ·${a.model || 'no model yet'}, ${a.effort} effort` : 'no role yet');
   // Members of one role share one card, so a change to one is a change to all of them.
   function setCard(a, text, edited) {
     for (const b of SS.draft.agents) if (b.role === a.role) Object.assign(b, { role_text: text, edited });
@@ -202,20 +202,21 @@ const Settings = (() => {
 
   function pageTeam() {
     const p = cur(), d = SS.draft;
+    const nameOf = (a) => capital(a.name || '(no name)');
     const sessions = d.agents.flatMap((a, i) => [
-      row(i, [h('b', { text: a.name || '(no name)' }), i === 0 ? h('span', { class: 'st-dim', text: 'talks to you' }) : null,
+      row(i, [h('b', { text: nameOf(a) }), i === 0 ? h('span', { class: 'st-dim', text: 'talks to you' }) : null,
         h('span', { class: 'st-v mono', text: sessionWords(a) })], SS.open === i, repaint(() => { SS.open = SS.open === i ? null : i; SS.big = null; })),
       SS.open === i ? h('div', { class: 'st-edit' },
         h('div', { class: 'st-grid4' },
-          field('Name', input(a.name, (v) => { a.name = v; retitle(i, v || '(no name)', sessionWords(a)); }, { maxlength: 11, disabled: i === 0, title: i === 0 ? 'The session that talks to you is always named coordinator' : '1 to 11 small letters and digits' })),
-          field('Role', select(a.role, [...(a.role ? [] : [['', 'Choose a role…']]), ...(i === 0 ? ['coordinator', 'solo'] : ['builder', 'tester']).map((r) => [r, r])], (v) => {
+          field('Name', input(a.name, (v) => { a.name = v; retitle(i, nameOf(a), sessionWords(a)); }, { maxlength: 11, disabled: i === 0, title: i === 0 ? 'The session that talks to you is always named coordinator' : '1 to 11 small letters and digits' })),
+          field('Role', select(a.role, [...(a.role ? [] : [['', 'Choose a role…']]), ...(i === 0 ? ['coordinator', 'solo'] : ['builder', 'tester']).map((r) => [r, capital(r)])], (v) => {
             const same = d.agents.find((b) => b !== a && b.role === v);  // a member takes its new role's card
             Object.assign(a, { role: v, role_text: same ? same.role_text : undefined, card0: same?.card0, edited: same ? same.edited : false, instructions_changed: same ? same.instructions_changed : false });
             paint();
             cardOf(a, p);
           })),
-          field('Model', input(a.model, (v) => { a.model = v; retitle(i, a.name || '(no name)', sessionWords(a)); }, { list: 'st-models' })),
-          field('Effort', select(a.effort, SS.data.efforts.map((e) => [e, e]), (v) => { a.effort = v; retitle(i, a.name || '(no name)', sessionWords(a)); }))),
+          field('Model', input(a.model, (v) => { a.model = v; retitle(i, nameOf(a), sessionWords(a)); }, { list: 'st-models' })),
+          field('Effort', select(a.effort, SS.data.efforts.map((e) => [e, e]), (v) => { a.effort = v; retitle(i, nameOf(a), sessionWords(a)); }))),
         // a new member shows its instructions and skills once it has a role
         !a.role ? h('p', { class: 'st-sub small', text: 'Choose a role to see its instructions and skills.' }) : [field('Instructions', h('textarea', { class: 'st-in st-text', rows: 6, 'data-card': a.role, readonly: builtIn(p) || a.role_text == null, text: a.role_text ?? '',
           oninput: (e) => setCard(a, e.target.value, true) })),
@@ -281,7 +282,7 @@ const Settings = (() => {
         SS.sub === 'kinds' ? [SS.data.kinds.filter((k) => kindShown(k, conn)).map((k) => h('div', { class: 'st-row static' }, h('span', { text: kindWords(k, conn) }),
           select(mine[k], SS.data.permission_values.map((v) => [v, PERMISSION_WORDS[v]]), (v) => { mine[k] = v; paint(); document.querySelector(`[data-kind="${k}"]`)?.focus(); }, { class: 'st-in st-narrow', 'aria-label': kindWords(k, conn), 'data-kind': k }))),
         ] : null,
-        h('div', { class: 'st-row static locked' }, M3.icon('lock', { size: 18, cls: 'text-warn-icon' }), h('span', { text: 'A push to a repository\'s main branch' }), M3.statusBadge({ role: 'warn', label: 'Always asks you', icon: 'shield' }))),
+        h('div', { class: 'st-row static' }, M3.icon('lock', { size: 20, cls: 'text-warn-icon' }), h('span', { text: 'A push to a repository\'s main branch' }), M3.statusBadge({ role: 'warn', label: 'Always asks you', icon: 'shield' }))),
       saveBar('Can change while a task runs.', () => act(SS.scope === 'task' ? 'task' : 'every_task', { permissions: SS.scope === 'task' ? Object.fromEntries(Object.entries(mine).filter(([k, v]) => v !== SS.data.permissions[k])) : mine }))];
   }
 
@@ -387,9 +388,11 @@ const Settings = (() => {
       picker.addEventListener('input', () => { pick(k, picker.value); hex.value = picker.value; });
       return h('div', { class: 'st-row static' }, h('span', { text: words }), h('span', { class: 'flex w-48 items-center gap-3' }, hex, picker));
     };
+    const chip = M3.filterChip({ label: 'Tonal chip', selected: true }), bubble = M3.messageBubble({ from: 'user', content: 'Your chat message' });
+    chip.classList.replace('h-6', 'h-7');  // as tall as the button beside it
+    bubble.classList.replace('self-end', 'self-center');
     const preview = h('div', { class: 'flex flex-wrap items-center gap-4 rounded-large bg-surface p-4', 'data-preview': '' },
-      M3.button({ label: 'Filled button' }), M3.filterChip({ label: 'Tonal chip', selected: true }),
-      M3.card({ variant: 'filled', title: 'A card', body: 'On the background' }), M3.messageBubble({ from: 'user', content: 'Your chat message' }));
+      M3.button({ label: 'Filled button' }), chip, M3.card({ variant: 'filled', title: 'A card', body: 'On the background' }), bubble);
     return [pageHead('Appearance', 'The window\'s four base colours. Every other colour is made from them, and text keeps a readable contrast.'),
       h('div', { class: 'st-list' }, COLOURS.map(colourRow)), preview,
       h('div', { class: 'st-list' }, h('div', { class: 'st-row static' }, h('span', { text: 'Compact folders in Files: a folder that holds only one folder is one row (src/lib), as in VS Code' }),
