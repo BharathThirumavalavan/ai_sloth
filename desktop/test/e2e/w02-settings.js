@@ -42,8 +42,8 @@ module.exports = (step, T) => {
     await tabsAre('a change not saved shows the dot', ['Chat', 'Settings*!']);
     assert.deepEqual(await T.js(`const x = document.querySelector('${TAB} [data-part=close]'); return [x.textContent, x.getAttribute('aria-label'), getComputedStyle(x).opacity]`),
       ['circle', 'Close Settings: not saved, asks first', '1'], 'a dot in place of the ×');
-    assert.deepEqual(await T.js(`const s = document.querySelector('.st-savebar').getBoundingClientRect(), v = document.querySelector('#view-settings').getBoundingClientRect();
-      return [Math.round(v.bottom - s.bottom), Math.round(s.left - v.left), Math.round(v.right - s.right)]`), [0, 0, 0], 'the Save bar spans the page, at the tab\'s bottom');
+    assert.deepEqual(await T.js(`const b = document.querySelector('.st-savebar'), s = b.getBoundingClientRect(), p = b.closest('.st-page').getBoundingClientRect(), v = document.querySelector('#view-settings').getBoundingClientRect();
+      return [s.bottom <= v.bottom, Math.round(s.left - p.left), Math.round(p.right - s.right), b.firstElementChild.textContent]`), [true, 0, 0, 'checkSave changes'], 'Save with its tick first, at the page\'s left under its rows');
     await T.click('[data-save="tasks"]');
     await T.until('saved', `document.querySelector('.st-said.ok')`);
     await tabsAre('Save clears the dot', ['Chat', 'Settings*']);
