@@ -25,9 +25,9 @@ function paintPad() {
 // ---- the Rules part: the global notepads (A to Z, + makes one) and the rules the engine reads in them ---------------
 function paintGlobals() {
   const globals = GP.list || [], rules = GP.rules?.rules || [], problems = GP.rules?.problems || [];
-  foldSum('notepads', globals.length ? plural(globals.length, 'notepad') : '', true);
+  foldSum('notepads', globals.length ? plural(globals.length, 'notepad') : '', true, globals.length);
   paintNotepadList();
-  foldSum('rules', rules.length ? plural(rules.length, 'rule') : '', true);
+  foldSum('rules', rules.length ? plural(rules.length, 'rule') : '', true, rules.length);
   const unchecked = problems.length ? [{ id: 'problems', label: `${plural(problems.length, 'line')} not checked: see why`, title: problems.join('\n'), icon: 'warning', iconClass: 'text-warn-icon' }] : [];
   sideList($('#grp-rules'), { label: 'Rules', onPick: openRules,
     items: [...unchecked, ...rules.map((r) => ({ id: r.id, label: `${r.id} ${r.words}`, title: `${r.id} (${r.notepad}): ${r.words}`, icon: 'rule' }))],

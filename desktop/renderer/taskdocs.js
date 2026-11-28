@@ -29,9 +29,9 @@ async function refreshTaskDocs() {
 }
 
 function paintTaskDocs() {
-  foldSum('taskdocs', TD.docs.length ? plural(TD.docs.length, 'doc') : '', true);
+  foldSum('taskdocs', TD.docs.length ? plural(TD.docs.length, 'doc') : '', true, TD.docs.length);
   const openNotes = TD.notes.filter((n) => n.status !== 'done');
-  foldSum('tasknotes', openNotes.length ? `${openNotes.length} open` : '', true);
+  foldSum('tasknotes', openNotes.length ? `${openNotes.length} open` : '', true, openNotes.length);
   const shown = Tabs.active()?.kind === 'taskdoc' ? Tabs.active().slug : null, dim = 'shrink-0 text-label-small text-on-surface-variant';
   keyed($('#grp-taskdocs'), [TD.docs, TD.naming, shown], () => [TD.naming ? docNaming() : null,
     TD.docs.length ? M3.list({ label: 'Docs', selected: shown, onSelect: (slug) => openDoc(slug), items: TD.docs.map((d) => ({ id: d.slug, label: d.title, icon: 'description',

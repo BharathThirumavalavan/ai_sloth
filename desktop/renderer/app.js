@@ -161,8 +161,11 @@ function wireFold(g) {
 }
 
 // The few words beside a side bar group's title; `onlyFolded`: shown only while the group is folded.
-function foldSum(name, text, onlyFolded) {
+function foldSum(name, text, onlyFolded, count) {
   const el = document.querySelector(`.group[data-group="${name}"] .fold-sum`);
+  el.parentElement.querySelector('.fold-count')?.remove();
+  const badge = count && M3.countBadge({ count, role: 'neutral', label: text });
+  if (badge) { badge.classList.add('fold-count', 'ml-auto'); el.before(badge); }
   el.textContent = text;
   el.classList.toggle('when-folded', !!onlyFolded);
   el.closest('.fold').title = onlyFolded ? text : '';  // hidden while open: the title's tooltip still says it
