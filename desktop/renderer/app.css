@@ -123,7 +123,7 @@ section.group { border-top: 1px solid var(--line); }
 section.group.first { border-top: 0; }
 section.group.off, section.group.tab-off { display: none; }
 #activity { flex-shrink: 0; display: flex; flex-direction: column; align-items: center; padding-bottom: 8px; position: relative; z-index: 7; }
-#app.board-open > :not(#activity, #board) { display: none !important; }
+#board { position: fixed; left: 0; right: 0; top: var(--title-h); bottom: var(--status-h); z-index: 9; }
 .row.show-all { color: var(--accent-text); padding-left: 22px; }
 .row.show-all:hover { background: var(--ask); }
 .side-title { display: flex; gap: 4px; align-items: center; height: var(--sec-h); padding: 0 8px 0 0; }  /* 8px: the + ends where every row's own button ends */

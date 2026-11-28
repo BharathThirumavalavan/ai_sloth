@@ -1106,7 +1106,7 @@ function page(way) {
 }
 
 // The box open over the window, if any. While one is open the keyboard stays inside it.
-const overlay = () => ['#tasks', '#secret', '#member', '#secret-view', '#mode', '#help', '#viewer'].map($).find((m) => !m.hidden);
+const overlay = () => ['#tasks', '#secret', '#member', '#secret-view', '#mode', '#help', '#viewer', '#board'].map($).find((m) => !m.hidden);
 function keepTabInside(e, box) {
   const stops = [...box.querySelectorAll('button, input, select, textarea, [tabindex="0"]')].filter((x) => !x.disabled && x.getClientRects().length);
   const at = stops.indexOf(document.activeElement), next = stops[(at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length];
@@ -1149,6 +1149,7 @@ function onKey(e) {
     else if (!$('#mode').hidden) toggleMode(false);
     else if (!$('#help').hidden) toggleHelp(false);
     else if (!$('#viewer').hidden) $('#viewer').hidden = true;
+    else if (Board.isOpen()) Board.toggle(false);
     else if (S.linksOpen) toggleLinks(false);
     else if (document.querySelector('.rv-edit, .sg-note')) closeEditor();
     else if (S.view === 'chat' && !e.target.closest?.('#panel')) msg.focus();
