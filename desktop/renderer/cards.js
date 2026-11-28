@@ -112,12 +112,15 @@ const ruleItem = (x, head) => h('div', { class: 'ap-field ap-rule' }, h('span', 
   x.text ? boxed('The lines, exactly', x.text) : null, x.evidence ? kv('Evidence', x.evidence) : null,
   x.source ? kv('Found by', x.source === 'rules' ? 'the rule check' : x.source) : null);
 
+// The card's label, the same in its chat row and on the card that waits.
+const cardBadge = (label) => M3.statusBadge({ role: 'warn', label, icon: null, small: true });
+
 // A card's row in the chat: its title and where it stands; a click opens what exactly was (or will be) done.
 function buildCardRow() {
   const details = h('div', { class: 'ap-details', hidden: true });
   const head = h('div', { class: 'ap-head', role: 'button', tabindex: 0, title: 'Click to see exactly what this card covers',
     onclick: () => { details.hidden = !details.hidden; } },
-  h('span', { class: 'dot' }), h('span', { class: 'pill approval', text: 'Approval' }), h('span', { class: 'title' }), h('span', { class: 'right' }));
+  h('span', { class: 'dot' }), cardBadge('Approval'), h('span', { class: 'title' }), h('span', { class: 'right' }));
   return { cardRow: { head, details }, el: h('div', { class: 'item card-row' }, head, details) };
 }
 
@@ -148,7 +151,7 @@ function buildPermRow() {
   const details = h('div', { class: 'ap-details' }, why, what, acts);
   // answered, the card is one line; a click shows again what was asked
   const head = h('div', { class: 'ap-head', onclick: () => { if (!head.closest('.state-waiting')) details.hidden = !details.hidden; } },
-    h('span', { class: 'dot' }), h('span', { class: 'pill approval', text: 'Permission' }), h('span', { class: 'title' }), h('span', { class: 'right' }));
+    h('span', { class: 'dot' }), cardBadge('Permission'), h('span', { class: 'title' }), h('span', { class: 'right' }));
   return { permRow: { head, why, what, acts, details, shown: null }, el: h('div', { class: 'item card-row perm-row' }, head, details) };
 }
 
@@ -296,7 +299,7 @@ function paintCard() {
     if (c.kind === 'deviation' && !c.invalid) return deviationPinned(c);
     if (c.kind === 'lint-rule' && !c.invalid) return rulePinned(c);
     const card = M3.card({ variant: 'elevated', children: [h('div', { class: 'flex min-h-0 flex-col gap-2' },
-      h('div', { class: 'ap-head shrink-0' }, M3.statusBadge({ role: 'warn', label: 'Approval', icon: null, small: true }), h('h3', { class: 'title m-0 text-title-medium-emphasized text-on-surface', text: c.title }),
+      h('div', { class: 'ap-head shrink-0' }, cardBadge('Approval'), h('h3', { class: 'title m-0 text-title-medium-emphasized text-on-surface', text: c.title }),
         h('span', { class: 'right', text: `card ${c.id} · version ${c.version} · ${c.scope}${all.length > 1 ? ` · ${all.length - 1} more after this` : ''}` })),
       // only the body scrolls in the card's capped height: its title and its buttons always show
       h('div', { class: 'ap-body' }, cardBody(c)),

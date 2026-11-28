@@ -65,7 +65,7 @@
     const align = (i) => (alignEnd.includes(i) ? 'text-right' : '');
     return h('div', { class: 'my-1 max-w-full overflow-x-auto font-sans' },
       h('table', { class: 'w-full border-collapse text-left' },
-        h('thead', {}, h('tr', {}, columns.map((c, i) => h('th', { scope: 'col', class: `h-7 whitespace-nowrap px-3 text-label-medium-emphasized text-on-surface-variant ${align(i)}`, text: c })))),
+        h('thead', {}, h('tr', { class: 'bg-surface-container-highest' }, columns.map((c, i) => h('th', { scope: 'col', class: `h-8 whitespace-nowrap px-3 text-label-small-emphasized text-on-surface-variant ${align(i)}`, text: c })))),
         h('tbody', {}, rows.map((r) => h('tr', { class: 'border-t border-outline-variant' },
           r.map((cell, i) => h('td', { class: `h-7 px-3 text-body-medium text-on-surface ${align(i)}` }, cell)))))));
   }

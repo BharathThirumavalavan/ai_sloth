@@ -281,6 +281,7 @@ section.group[data-group="team"] .side-title { position: relative; }
 .md li::marker { color: var(--dim); }
 .md strong { color: var(--text); font-weight: 400; }
 .md h4, .plan-hint { font-size: 12px; font-weight: 400; color: var(--dim); }  /* every header: .section-label's look */
+.note-body > h4 { margin-top: 8px; font-size: var(--text-title-small); line-height: var(--text-title-small--line-height); font-weight: 600; color: var(--color-on-surface); }
 .md code { background: var(--band); border-radius: 4px; padding: 0 4px; font-family: var(--font-mono); font-size: 13px; }
 .md pre { background: var(--screen); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; overflow-x: auto; font-family: var(--font-mono); font-size: 13px; }
 .table-scroll { overflow-x: auto; max-width: 100%; }
@@ -400,9 +401,7 @@ section.group[data-group="team"] .side-title { position: relative; }
 #help-box, #mode-box, #secret-view-box, #tasks-box { padding: var(--dlg-pad); }
 /* the title is one control tall, so it shares the ×'s centre line, and never runs under it */
 :is(#help-box, #mode-box, #secret-view-box, #tasks-box) h2 { line-height: var(--ctl-h); padding-right: calc(var(--icon-w) + var(--gap)); }
-#help, #viewer, #secret, #member, #secret-view, #tasks, #mode { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 10; background: #0009; animation: fade .12s; }
-#secret, #member { background: color-mix(in srgb, var(--color-scrim) 32%, transparent); }
-@keyframes fade { from { opacity: 0; } }
+#help, #viewer, #secret, #member, #secret-view, #tasks, #mode { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 10; background: #0009; animation: fade .12s; }@keyframes fade { from { opacity: 0; } }
 #drop { animation: fade .12s; }
 #help-box { background: var(--side); border: 1px solid var(--edge); border-radius: 10px; max-width: 760px; max-height: 84%; overflow-y: auto;
   display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; font-size: 13px; }
@@ -442,8 +441,6 @@ section.group[data-group="team"] .side-title { position: relative; }
 #card { margin: 8px 24px;  /* a gap above: the chat scrolled under its edge reads as cut by the edge, not covered by the card */ display: flex; flex-direction: column;
   max-height: 52vh; overflow-y: auto; animation: item-in .2s var(--ease); }
 #card .ap-body { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
-.pill { font-weight: 700; font-size: 12px; padding: 1px 7px; border-radius: 4px; margin-right: 2px; white-space: nowrap; }
-.pill.approval { background: var(--amber); color: #1a1b1e; }
 .ap-head { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; }
 .ap-head .title { font-weight: 600; flex: 1 1 24ch; }  /* a narrow window puts the grey detail under the title, not the title in a column */
 .ap-head .right { margin-left: auto; color: var(--dim); font-size: 12px; white-space: nowrap; }
