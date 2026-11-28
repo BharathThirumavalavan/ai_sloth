@@ -1,7 +1,7 @@
 // ai_sloth's own parts: agents, stages, the task board, the status bar, search, plan approval and lint rules.
 // Each is built from the Material components and helpers of the other files.
 (function (root) {
-  const { h, icon, button, popover, approvalTick } = root.M3;
+  const { h, icon, button, popover, approvalTick, statusBadge, chatInput, card } = root.M3;
 
   const AGENT_STATUS = {
     working: { label: 'Working', dot: 'bg-success-icon', glow: true },
@@ -86,5 +86,41 @@
         h('span', { class: 'absolute bottom-3.5 left-3.5 top-3.5 -z-10 w-px bg-outline-variant' }), ...rows));
   }
 
-  Object.assign(root.M3, { agentRow, agentsChip, stageList });
+  // stageStrip(stages, current): every stage in one row, the current one as an outlined pill with its name.
+  function stageStrip(stages, current) {
+    return h('ol', { 'aria-label': 'Stages', class: 'm-0 flex list-none flex-wrap items-center gap-y-1 p-0' }, stages.map((stage, i) => {
+      const state = stageState(stage, i, current);
+      return h('li', { title: stage.name, 'aria-label': `Stage ${i + 1}, ${stage.name}`, 'aria-current': state === 'current' ? 'step' : null, class: 'flex items-center' },
+        i > 0 && h('span', { class: 'h-px w-2 bg-outline-variant' }),
+        state === 'current'
+          ? h('span', { class: 'flex items-center gap-2 rounded-full border border-primary py-0.5 pl-0.5 pr-3 text-label-large-emphasized text-primary' }, stageDot(i, state), stage.name)
+          : stageDot(i, state));
+    }));
+  }
+
+  const signBadge = (who, signed) => statusBadge({ role: signed ? 'success' : 'neutral', label: `${SIGNER[who].label}: ${signed ? 'Signed' : 'Pending'}`, icon: signed ? 'check' : 'radio_button_unchecked' });
+  const needLine = ({ label, done }) => h('li', { class: 'flex items-center gap-2 text-body-medium text-on-surface' },
+    icon(done ? 'check_circle' : 'radio_button_unchecked', { size: 18, cls: done ? 'text-success-icon' : 'text-on-surface-variant' }), label);
+
+  // stageCard({ stages: [{ name, you, agent }], current, needs: [{ label, done }], onApprove(), onSendBack(reason) })
+  // The current stage in the chat: the strip of stages, what it needs, both sign-offs, then Approve or Send back,
+  // which opens a box for the reason.
+  function stageCard({ stages = [], current = 0, needs = [], onApprove, onSendBack } = {}) {
+    const stage = stages[current];
+    const reason = chatInput({ placeholder: 'Reason', onSend: (text) => onSendBack?.(text) });
+    const body = h('div', { class: 'flex flex-col gap-4' },
+      stageStrip(stages, current),
+      h('div', { class: 'flex items-baseline gap-2' },
+        h('h3', { class: 'm-0 flex-1 text-title-large-emphasized text-on-surface', text: stage.name }),
+        h('span', { class: 'text-label-large text-on-surface-variant', text: `Stage ${current + 1} of ${stages.length}` })),
+      h('div', { class: 'flex flex-col gap-2' }, h('span', { class: 'text-label-large-emphasized text-on-surface-variant', text: 'Needed' }),
+        h('ul', { class: 'm-0 flex list-none flex-col gap-1 p-0' }, needs.map(needLine))),
+      h('div', { class: 'flex flex-wrap gap-2' }, signBadge('you', stage.you), signBadge('agent', stage.agent)),
+      h('div', { class: 'flex flex-wrap gap-2' },
+        button({ label: 'Approve', icon: 'check', size: 32, onClick: () => onApprove?.() }),
+        button({ label: 'Send back', icon: 'undo', variant: 'tonal', size: 32, onClick: () => { body.append(reason); reason.input.focus(); } })));
+    return card({ variant: 'outlined', children: [body] });
+  }
+
+  Object.assign(root.M3, { agentRow, agentsChip, stageList, stageCard });
 })(window);

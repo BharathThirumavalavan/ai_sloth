@@ -104,6 +104,7 @@ functions.
 | `agentRow` | `name`. `doing` (with none, the status shows). `status`: `'working'` (green dot with a blinking glow), `'idle'` (hollow ring) or `'closed'` (red dot). `onClick` | `M3.agentRow({ name: 'Builder', doing: 'Add retry loop', status: 'working', onClick })` |
 | `agentsChip` | `agents`: a list of `{ name, doing, status }`. `onSelect(agent)`. A click opens the popup of agent rows; `el.open()` and `el.close()` do it too | `M3.agentsChip({ agents: team, onSelect: show })` |
 | `stageList` | `stages`: a list of `{ name, you, agent }`, where `you` and `agent` say who has signed it off. `current`: the index of the current stage. `backReason`: a line under the current stage saying why the work came back | `M3.stageList({ stages, current: 2, backReason: 'Back from Testing: 503 not retried' })` |
+| `stageCard` | `stages` and `current`, as for `stageList`. `needs`: a list of `{ label, done }`. `onApprove()`. `onSendBack(reason)`: Send back opens a reason box, and sending it calls this | `M3.stageCard({ stages, current: 2, needs, onApprove, onSendBack })` |
 
 ### Shared helpers (`core.js`)
 

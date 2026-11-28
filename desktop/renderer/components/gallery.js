@@ -172,4 +172,8 @@
   section('stage-list', 'Stage list',
     row(h('div', { id: 'stage-list-demo', class: 'w-80 rounded-large bg-surface-container-low p-3' }, M3.stageList({ stages: STAGES, current: 2, backReason: 'Back from Testing: 503 not retried' })),
       h('div', { class: 'w-80 rounded-large bg-surface-container-low p-3' }, M3.stageList({ stages: STAGES.slice(0, 4), current: 0 }))));
+  const NEEDS = [{ label: 'Retry loop added', done: true }, { label: 'Unit tests pass', done: true }, { label: 'Draft pull request' }];
+  section('stage-card', 'Stage card',
+    row(h('div', { id: 'stage-card-demo', class: 'w-xl' }, M3.stageCard({ stages: STAGES, current: 2, needs: NEEDS, onApprove: () => console.log('approve'), onSendBack: (r) => console.log('send back', r) })),
+      cell('send back clicked', h('div', { class: 'w-xl' }, (() => { const c = M3.stageCard({ stages: STAGES, current: 2, needs: NEEDS }); [...c.querySelectorAll('button')].at(-1).click(); return c; })()))));
 })(window.M3);
