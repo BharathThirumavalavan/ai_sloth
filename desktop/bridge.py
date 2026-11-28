@@ -1093,10 +1093,9 @@ def notepad_remove(issue, g, name):
 SKILL_BAD = {"problems": ["A skill is named <plugin>:<name>, in small letters, digits and dashes."]}
 
 
-def skills_cli(g, *args, text=None):
+def skills_cli(*args, text=None):
     r = subprocess.run([sys.executable, str(SKILL / "scripts" / "skills.py"), *args], input=text, capture_output=True, text=True, timeout=120,
-                       # the settings folder this bridge reads, and where "who uses it" finds the tasks and their sessions' histories
-                       env={**os.environ, "CLAUDE_GROUP_CONFIG": str(R.SET.CONFIG), "SHARED_SPACE_ROOT": str(g.parent), "CLAUDE_PROJECTS": str(R.PROJECTS)})
+                       env={**os.environ, "CLAUDE_GROUP_CONFIG": str(R.SET.CONFIG)})  # the settings folder this bridge reads
     try:
         return json.loads(r.stdout)
     except ValueError:
@@ -1109,41 +1108,41 @@ def skill_ok(full):
 
 def skills_list(issue, g):
     """Every plugin folder and its skills, the user's own first, then the rest A to Z; and Claude Code's bundled ones."""
-    out = skills_cli(g, "list")
+    out = skills_cli("list")
     return {**out, "own": SK.OWN} if "plugins" in out else out
 
 
 def skill_read(issue, g, skill):
-    return skills_cli(g, "read", skill) if skill_ok(skill) else SKILL_BAD
+    return skills_cli("read", skill) if skill_ok(skill) else SKILL_BAD
 
 
 def skill_save(issue, g, skill, text):
-    return skills_cli(g, "save", skill, text=str(text or "")) if skill_ok(skill) else SKILL_BAD
+    return skills_cli("save", skill, text=str(text or "")) if skill_ok(skill) else SKILL_BAD
 
 
 def skill_new(issue, g, name):
     if not (isinstance(name, str) and SK.NAME.fullmatch(name)):
         return {"problems": ["A skill's name is 1 to 64 small letters, digits and dashes, starting with a letter or digit."]}
-    return skills_cli(g, "new", name)
+    return skills_cli("new", name)
 
 
 def skill_remove(issue, g, skill):
-    return skills_cli(g, "remove", skill) if skill_ok(skill) else SKILL_BAD
+    return skills_cli("remove", skill) if skill_ok(skill) else SKILL_BAD
 
 
 def skill_usage(issue, g, skill):
-    return skills_cli(g, "usage", skill) if skill_ok(skill) else SKILL_BAD
+    return skills_cli("usage", skill) if skill_ok(skill) else SKILL_BAD
 
 
 def skills_import_list(issue, g):
-    return skills_cli(g, "import", "--list")
+    return skills_cli("import", "--list")
 
 
 def skills_import(issue, g, names):
     """Copy the named skills from ~/.claude. At least one is named: with none the engine would copy its usual set."""
     if not isinstance(names, list) or not names or not all(isinstance(n, str) and (SK.NAME.fullmatch(n) or SK.FULL.fullmatch(n)) for n in names):
         return {"problems": ["Tick at least one skill to import."]}
-    return skills_cli(g, "import", *names)
+    return skills_cli("import", *names)
 
 
 def answer(issue, g, role, n, prompt_id):

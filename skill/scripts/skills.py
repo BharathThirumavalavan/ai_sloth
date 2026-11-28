@@ -2,8 +2,9 @@
 """The skills ai_sloth sessions load, and no others: one folder the user owns and edits in the window's Skills tab.
 
 <settings folder>/skills/ (settings.skills_dir) holds plugin folders. Every session starts with --setting-sources
-project,local and one --plugin-dir per folder (group.sh launch), so it loads these skills, the repository's own and the
-Claude Code skills its preset names (overrides), never the skills or plugins in ~/.claude:
+project,local and one --plugin-dir per folder (group.sh launch), never the skills or plugins in ~/.claude. Of these and
+Claude Code's bundled skills it gets only those its team member names in the preset (overrides); the repository's own
+stay. The folder holds:
   aisloth/    the user's own local skills, and every new one made here; a session calls them aisloth:<name>
   <plugin>/   a copy of an installed plugin (pstack, ponytail) with only the chosen skills; names stay <plugin>:<name>
 Import copies from ~/.claude and never changes anything there. The copies are frozen: import --refresh copies the
@@ -14,12 +15,12 @@ installed version again, the old copy kept in .prev/. The first use imports the 
   skills.py save <plugin>:<name>           the text on stdin: front matter checked, written, the old copy kept as SKILL.md.prev
   skills.py new <name>                     aisloth:<name> from the template
   skills.py remove <plugin>:<name>         moved to .prev/; says which presets still name it
-  skills.py usage <plugin>:<name>          who uses it: roles that name it, report rules that require it, tasks that called it (JSON)
+  skills.py usage <plugin>:<name>          who uses it: the team members that name it, report rules that require it (JSON)
   skills.py import --list                  what ~/.claude has, the usual ones ticked (JSON)
   skills.py import [--refresh] [name ...]  copy those (none named: the ticked ones); one already here is kept unless --refresh
   skills.py builtin                        Claude Code's bundled skills and the roles that turn each on (JSON)
   skills.py dirs                           the plugin folders, one per line (group.sh launch)
-  skills.py overrides <group folder>       skillOverrides: every bundled skill that task's preset does not name, off (JSON)"""
+  skills.py overrides <group folder> <role>  skillOverrides for one session: every skill its member does not name, off (JSON)"""
 import json
 import os
 import re
@@ -236,38 +237,7 @@ def usage(full):
         except SET.Wrong:
             continue
         required += [{"preset": name, "reports": r["reports"], "say": r["say"]} for r in rules if re.search(r["pattern"], full)]
-    return {"skill": full, "named_by": named_by().get(full, []), "required_by": required, "used": used(full)}
-
-
-def used(full):
-    """The Skill tool calls of this skill by each session of every ai_sloth task here, from the sessions' histories."""
-    root = Path(os.environ.get("SHARED_SPACE_ROOT") or "~/.claude/shared-spaces").expanduser()
-    projects = Path(os.environ.get("CLAUDE_PROJECTS") or "~/.claude/projects").expanduser()
-    out = []
-    for gj in sorted(root.glob("*/group.json")):
-        g = SET.load(gj, {})
-        if not isinstance(g, dict) or g.get("front") != "ai_sloth":
-            continue
-        for role, sid in (g.get("sessions") or {}).items():
-            if not isinstance(sid, str) or not re.fullmatch(r"[\w-]+", sid):
-                continue
-            calls, last = 0, ""
-            for t in projects.glob(f"*/{sid}.jsonl"):
-                with open(t, errors="replace") as fh:
-                    for line in fh:
-                        if '"Skill"' not in line or full not in line:
-                            continue
-                        try:
-                            e = json.loads(line)
-                        except ValueError:
-                            continue
-                        for c in (e.get("message") or {}).get("content") or []:
-                            if isinstance(c, dict) and c.get("name") == "Skill" and (c.get("input") or {}).get("skill") == full:
-                                calls += 1
-                                last = max(last, e.get("timestamp") or "")
-            if calls:
-                out.append({"task": SET.task_id(gj.parent.name), "role": role, "calls": calls, "last": last})
-    return out
+    return {"skill": full, "named_by": named_by().get(full, []), "required_by": required}
 
 
 def builtin(by=None):
@@ -275,11 +245,17 @@ def builtin(by=None):
     return [{"name": n, "on": bool(by.get(n)), "by": by.get(n, [])} for n in SET.BUNDLED_SKILLS]
 
 
-def overrides(g):
-    """skillOverrides for a task's sessions: each bundled skill no session of its preset names is off."""
-    agents = (SET.load(Path(g) / "group.json", {}) or {}).get("agents") or {}
-    named = {s for a in agents.values() if isinstance(a, dict) for s in a.get("skills") or []}
-    return {n: "off" for n in SET.BUNDLED_SKILLS if n not in named}
+def overrides(g, role):
+    """skillOverrides for one session of a task: every bundled skill and every skill of the folder its member does not
+    name is off. A task started without a preset has no members: only the bundled skills are off."""
+    agents = (SET.load(Path(g) / "group.json", {}) or {}).get("agents")
+    if not isinstance(agents, dict):
+        return {n: "off" for n in SET.BUNDLED_SKILLS}
+    me = agents.get(role) if isinstance(agents.get(role), dict) else {}
+    # a task started before the first use (rewrite_presets) names the user's own skills bare: kickoff is aisloth:kickoff
+    mine = {n for s in me.get("skills") or [] for n in (s, f"{OWN}:{s}")}
+    every = [*SET.BUNDLED_SKILLS, *(f"{p.name}:{f.parent.name}" for p in plugins() for f in sorted((p / "skills").glob("*/SKILL.md")))]
+    return {n: "off" for n in every if n not in mine}
 
 
 # ---- the window's commands --------------------------------------------------------------------------------------
@@ -368,8 +344,8 @@ def main(argv):
     elif cmd == "dirs" and not args:
         print("\n".join(str(p) for p in plugins()))
         return 0
-    elif cmd == "overrides" and len(args) == 1:
-        out = overrides(args[0])
+    elif cmd == "overrides" and len(args) == 2:
+        out = overrides(*args)
     else:
         print(__doc__, file=sys.stderr)
         return 2

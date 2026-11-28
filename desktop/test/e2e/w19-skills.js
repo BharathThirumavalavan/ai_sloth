@@ -1,7 +1,7 @@
 // W19: the Skills part. The skills folder beside the test's settings file (CLAUDE_GROUP_CONFIG) holds a section per
 // plugin folder, the user's own first; Claude Code's bundled skills a preset turns on are listed read only. A skill
 // opens as a tab: who uses it at the top (skills.py usage), its SKILL.md as a preview, Edit and Ctrl+S to change it.
-// ~/.claude is the test's own too (AI_SLOTH_CLAUDE_HOME), and so are the session histories "who uses it" reads.
+// ~/.claude is the test's own too (AI_SLOTH_CLAUDE_HOME).
 module.exports = (step, T) => {
   const { fx, assert, fs, path } = T;
   const SKD = path.join(fx.root, 'skills'), HOME = process.env.AI_SLOTH_CLAUDE_HOME;
@@ -26,7 +26,7 @@ module.exports = (step, T) => {
     put(path.join(SKD, 'aisloth/skills/review-notes/SKILL.md'), REVIEW);
     put(path.join(SKD, 'acme/skills/lint/SKILL.md'), '---\nname: lint\ndescription: Lints.\n---\n');
     // a preset whose builder names the skill and turns on one of Claude Code's own; its build reports must name the skill
-    put(path.join(fx.root, 'presets/w19team/preset.json'), JSON.stringify({ agents: [{ role: 'coordinator' }, { role: 'builder', skills: ['aisloth:review-notes', 'claude-in-chrome'] }],
+    put(path.join(fx.root, 'presets/w19team/preset.json'), JSON.stringify({ agents: [{ role: 'coordinator' }, { role: 'builder', skills: ['aisloth:review-notes', 'claude-in-chrome'] }, { role: 'tester' }],
       report_rules: [{ reports: ['*-build.md'], pattern: 'aisloth:review-notes', say: 'name review-notes' }] }));
     await openSkillsPart();
     await T.until('the folders are listed', `!!document.querySelector(${JSON.stringify(ROW('acme:lint'))}) && !!document.querySelector('#grp-builtin .skill-row')`, 8000);
@@ -50,12 +50,12 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`const p = document.querySelector(${JSON.stringify(PAGE)}), u = p.querySelector('.skill-uses');
       return [document.querySelector(${JSON.stringify(TAB)}).querySelector('[data-part=label]').textContent, document.querySelector(${JSON.stringify(TAB)}).querySelector('[data-part=note]').textContent,
         p.querySelector('.skill-page').firstElementChild === u, u.getBoundingClientRect().bottom <= p.querySelector('.skill-body').getBoundingClientRect().top,
-        [...u.querySelectorAll('.skill-named button')].map((b) => b.lastChild.textContent), u.querySelector('.skill-required').textContent, u.querySelector('.skill-called').textContent,
+        u.querySelectorAll('.skill-named [data-member][aria-pressed=true]').length, [...u.querySelectorAll('.skill-others button')].map((b) => b.lastChild.textContent), u.querySelector('.skill-required').textContent,
         u.querySelector('.skill-when').textContent, [...p.querySelectorAll('.skill-head h1, .skill-head p')].map((x) => x.textContent), p.querySelector('.skill-body').textContent.includes('name:'),
         document.querySelector(${JSON.stringify(ROW('aisloth:review-notes'))}).getAttribute('aria-selected')]`),
-    ['review-notes', 'aisloth', true, true, ['w19team (builder)'], 'Required by w19team: *-build.md must name it', 'No session of a task here has called it yet.', WHEN,
+    ['review-notes', 'aisloth', true, true, 0, ['w19team (builder)'], 'Required by w19team: *-build.md must name it', WHEN,
       ['review-notes', 'Read the task\'s notes before a review.'], false, 'true'],
-    'its name and folder on the tab; who uses it first, each preset a chip; the front matter as the title and the line under it, never as YAML; its row lit');
+    'its name and folder on the tab; who uses it first: no member of the team new tasks start with, another preset as a chip; the front matter as the title and the line under it, never as YAML; its row lit');
     assert.deepEqual(await T.js(`return [...document.querySelectorAll(${JSON.stringify('.egroup.focus .group-actions button')})].map((b) => b.dataset.action).filter((a) => a.startsWith('skill-'))`),
       ['skill-remove', 'skill-edit']);
     await shots('w19-skill-tab');
@@ -98,17 +98,27 @@ module.exports = (step, T) => {
     await T.until('Cancel shows the preview', `!document.querySelector(${JSON.stringify(`${PAGE} textarea`)}) && !!document.querySelector(${JSON.stringify(`${PAGE} .fv-md`)})`);
   });
 
-  step('W19 who uses it: a session of a task here that called the skill shows with its task, role, count and last time', async () => {
-    // a task of this app beside the open one, whose builder's history (where skills.py usage reads) has two calls
-    const last = fx.at(-5);
-    put(path.join(fx.root, 'sloth-w19use/group.json'), JSON.stringify({ front: 'ai_sloth', sessions: { builder: 'w19-builder' } }));
-    put(path.join(fx.projects, '-w19', 'w19-builder.jsonl'), [fx.at(-30), last].map((at) => `${JSON.stringify({ timestamp: at, message: { content: [{ type: 'tool_use', name: 'Skill', input: { skill: 'aisloth:review-notes' } }] } })}\n`).join(''));
+  step('W19 a skill\'s chips give it to members of the team: Tester only is saved into the preset, and who uses it says Tester', async () => {
+    const config = process.env.CLAUDE_GROUP_CONFIG, was = fs.existsSync(config) ? fs.readFileSync(config, 'utf8') : null;
+    const chips = `[...document.querySelectorAll(${JSON.stringify(`${PAGE} .skill-named [data-member]`)})]`;
+    // the chips as drawn, and the team as read back from the saved preset (a chip turns at the click, before the save)
+    const pressed = (names) => `${chips}.length === 3 && !${chips}.some((b) => b.disabled) && JSON.stringify(${chips}.filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.lastChild.textContent)) === ${JSON.stringify(JSON.stringify(names))}
+      && JSON.stringify(SK.open.get('aisloth:review-notes').team.agents.filter((a) => a.skills.includes('aisloth:review-notes')).map((a) => a.name)) === ${JSON.stringify(JSON.stringify(names.map((n) => n.toLowerCase())))}`;
+    assert.equal((await T.call('settings_do', { action: 'default', data: { name: 'w19team' } })).ok, true);
     try {
       await openSkill('aisloth:review-notes');
-      await T.until('the call shows', `!!document.querySelector(${JSON.stringify(`${PAGE} .skill-used td`)})`);
-      assert.deepEqual(await T.js(`return [[...document.querySelectorAll(${JSON.stringify(`${PAGE} .skill-used th`)})].map((c) => c.textContent), [...document.querySelectorAll(${JSON.stringify(`${PAGE} .skill-used td`)})].map((c) => c.textContent), hm(${JSON.stringify(last)})]`)
-        .then(([head, cells, at]) => [head, cells.slice(0, 3), cells[3] === at && at.length > 0]), [['Task', 'Session', 'Calls', 'Last'], ['w19use', 'builder', '2'], true]);
-    } finally { fs.rmSync(path.join(fx.root, 'sloth-w19use'), { recursive: true, force: true }); }
+      await T.until('a chip per member of the preset new tasks start with, the builder\'s on', `document.querySelector(${JSON.stringify(`${PAGE} .skill-team`)})?.textContent === 'Team of w19team' && ${pressed(['Builder'])}`);
+      assert.deepEqual(await T.js(`return ${chips}.map((b) => b.lastChild.textContent)`), ['Coordinator', 'Builder', 'Tester']);
+      await T.click(`${PAGE} [data-member="tester"]`);
+      await T.until('the tester has it too', pressed(['Builder', 'Tester']));
+      await T.click(`${PAGE} [data-member="builder"]`);
+      await T.until('who uses it says Tester only, and its row one role', `${pressed(['Tester'])} && document.querySelector(${JSON.stringify(`${ROW('aisloth:review-notes')} .skill-roles`)})?.textContent === '1 role'`);
+      assert.deepEqual(JSON.parse(fs.readFileSync(path.join(fx.root, 'presets/w19team/preset.json'), 'utf8')).agents.map((a) => [a.name, a.skills || []]),
+        [['coordinator', []], ['builder', ['claude-in-chrome']], ['tester', ['aisloth:review-notes']]], 'saved into the preset, the builder\'s other skill kept');
+      assert.deepEqual(await T.js(`return [document.querySelector('#status').textContent, document.querySelector(${JSON.stringify(`${PAGE} .skill-others`)}), document.querySelector(${JSON.stringify(`${ROW('aisloth:review-notes')} .skill-roles`)})?.textContent]`),
+        ['✓ Saved preset w19team. It applies to tasks you start next.', null, '1 role']);
+      await shots('w19-skill-members');
+    } finally { if (was == null) fs.rmSync(config, { force: true }); else fs.writeFileSync(config, was); }
   });
 
   step('W19 Import from Claude Code: what it has, the usual one not here yet ticked; Import copies the ticked ones', async () => {
@@ -133,7 +143,7 @@ module.exports = (step, T) => {
     await T.click(ACT('skill-remove'));
     await T.until('asks first', `!!document.querySelector(${JSON.stringify(ACT('skill-remove-yes'))}) && !document.querySelector(${JSON.stringify(ACT('skill-remove'))})`);
     assert.deepEqual(await T.js(`return [document.querySelector(${JSON.stringify(`${PAGE} .skill-asking`)}).textContent, document.querySelector(${JSON.stringify(ACT('skill-remove-yes'))}).title]`),
-      ['Remove aisloth:review-notes? Still named by w19team (builder): those sessions start without it.', 'Yes, remove it: still named by w19team (builder)']);
+      ['Remove aisloth:review-notes? Still named by w19team (tester): those sessions start without it.', 'Yes, remove it: still named by w19team (tester)']);
     assert.equal(fs.existsSync(path.join(SKD, 'aisloth/skills/review-notes/SKILL.md')), true, 'nothing removed before the yes');
     await T.click(ACT('skill-remove-yes'));
     await T.until('removed: its tab and row are gone', `!document.querySelector(${JSON.stringify(ROW('aisloth:review-notes'))}) && !document.querySelector('.doc-tab[data-key="skill:aisloth:review-notes"]')`);
