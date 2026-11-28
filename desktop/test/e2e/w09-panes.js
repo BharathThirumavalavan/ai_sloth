@@ -130,36 +130,36 @@ module.exports = (step, T) => {
     await T.js(`document.activeElement?.blur()`);
   });
 
-  step('W9 Source Control\'s Repositories, Changes and Graph are panes: a long Changes list scrolls inside its pane, its header and the Graph below stay on screen; the sash between Changes and Graph drags and is kept after a reload', async () => {
+  step('W9 Source Control\'s Repositories and Changes are panes: a long Changes list scrolls inside its pane, the headers stay where they are and Changes ends on screen; the sash between Repositories and Changes drags and is kept after a reload', async () => {
     const long = path.join(fx.repo, 'w09long'), pane = (n) => `.group[data-group="${n}"]`, rows = `document.querySelectorAll('#grp-changes .scm-file[data-path^="w09long/"]').length`;
     fs.mkdirSync(long);
     for (let i = 1; i <= 40; i++) fs.writeFileSync(path.join(long, `f-${String(i).padStart(2, '0')}.txt`), `${i}\n`);
     try {
       await T.openTab('scm');
-      for (const n of ['repos', 'changes', 'graph']) await unfold(pane(n));
+      for (const n of ['repos', 'changes']) await unfold(pane(n));
       await T.js(`dispatchEvent(new Event('focus'))`);
       await T.until('the 40 new files listed', `${rows} === 40`, 10000);
       await settled();
       const body = `document.querySelector('${pane('changes')} > .pane-body')`;
       assert.ok(await T.js(`return ${body}.scrollHeight > ${body}.clientHeight + 200`), 'Changes is longer than its pane');
-      const heads = () => Promise.all([box(`${pane('repos')} > .fold`), box(`${pane('changes')} > .fold`), box(`${pane('graph')} > .fold`)]);
+      const heads = () => Promise.all([box(`${pane('repos')} > .fold`), box(`${pane('changes')} > .fold`)]);
       const [before, side] = [await heads(), await box('#side-scroll')];
       await T.js(`${body}.scrollTop = 400`);
       await T.sleep(150);
       assert.ok(await T.js(`return ${body}.scrollTop`) > 0, 'the Changes pane scrolled');
       assert.deepEqual(await heads(), before, 'every header stayed where it was');
-      assert.deepEqual([before[2].bottom <= side.bottom, (await box(pane('graph'))).bottom <= side.bottom + 1, await T.js(`return document.querySelector('#side-scroll').scrollTop`)], [true, true, 0], 'the Graph pane is on screen under Changes; the side bar itself did not scroll');
+      assert.deepEqual([before[1].bottom <= side.bottom, (await box(pane('changes'))).bottom <= side.bottom + 1, await T.js(`return document.querySelector('#side-scroll').scrollTop`)], [true, true, 0], 'the Graph pane is on screen under Changes; the side bar itself did not scroll');
       await T.js(`${body}.scrollTop = 0`);
       await away();
-      const [c0, g0] = [await box(pane('changes')), await box(pane('graph'))];
-      await dragSash(pane('graph'), -60);
-      const [c1, g1] = [await box(pane('changes')), await box(pane('graph'))];
-      assert.ok(Math.abs(c1.height - (c0.height - 60)) <= 2 && Math.abs(g1.height - (g0.height + 60)) <= 2, `Changes 60px shorter, Graph 60px taller (${c0.height}→${c1.height}, ${g0.height}→${g1.height})`);
+      const [g0, c0] = [await box(pane('repos')), await box(pane('changes'))];
+      await dragSash(pane('changes'), 40);
+      const [g1, c1] = [await box(pane('repos')), await box(pane('changes'))];
+      assert.ok(Math.abs(c1.height - (c0.height - 40)) <= 2 && Math.abs(g1.height - (g0.height + 40)) <= 2, `Repositories 40px taller, Changes 40px shorter (${g0.height}→${g1.height}, ${c0.height}→${c1.height})`);
       await T.shot('w09-scm');
       await T.js(`location.reload()`);
       await T.until('the window back, on Source Control', `document.querySelector('#activity [data-id="scm"]')?.getAttribute('aria-current') === 'page' && ${rows} === 40`, 15000);
       await T.sleep(300);
-      const [c2, g2] = [await box(pane('changes')), await box(pane('graph'))];
+      const [g2, c2] = [await box(pane('repos')), await box(pane('changes'))];
       assert.ok(Math.abs(c2.height - c1.height) <= 2 && Math.abs(g2.height - g1.height) <= 2, `the same sizes after the reload (${c1.height}/${g1.height} then ${c2.height}/${g2.height})`);
     } finally {
       fs.rmSync(long, { recursive: true, force: true });
