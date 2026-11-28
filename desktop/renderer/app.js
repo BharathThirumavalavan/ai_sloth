@@ -220,11 +220,10 @@ function paintTop() {
   if (!st) return;
   document.title = `${S.info?.app || 'ai_sloth'} · ${st.name}`;
   paintCommandCenter();
-  const roles = rolesAtPrompt(), cards = waitingCards(), perms = waitingPerms();
-  const n = st.waiting.length + roles.length + cards.length + perms.length;
+  const roles = rolesAtPrompt(), waits = waitingItems(), n = waits.length;
   const bell = $('#bell');
-  const named = [...st.waiting.map((q) => `Q${q}`), ...cards.map((c) => `card ${c.id}`), ...perms.map((p) => `the ${p.role}'s permission`)];
-  const said = n ? `${n} wait${n === 1 ? 's' : ''} for you${named.length ? `: ${named.join(', ')}` : ''}. Click to go to it` : 'Nothing waits for you';
+  const named = waits.map((w) => w.name).filter(Boolean);
+  const said = n ? `${n} wait${n === 1 ? 's' : ''} for you${named.length ? `: ${named.join(', ')}` : ''}. Click to see ${n === 1 ? 'it' : 'them'}` : 'Nothing waits for you';
   bell.querySelector('.count').replaceChildren(...(n ? [M3.countBadge({ count: n, role: 'warn', label: said })] : []));
   bell.setAttribute('aria-label', said);
   bell.title = said;
@@ -1036,19 +1035,42 @@ function showChart(box) {
   $('#viewer').hidden = false;
 }
 
-// The newest thing waiting for the user: a question note (scrolled to and lit), else a session at a prompt.
+// What waits for the user, the first to go to first: a session's permission prompt (the oldest first), a question, an
+// approval card, a session at its own prompt. The bell counts them, its popup lists them and ctrl+g goes to the first.
+function waitingItems() {
+  const lightRow = (find, head = (r) => r.head) => () => { back(); const row = find(); if (row) light(head(row)); };
+  return [
+    ...waitingPerms().map((p) => ({ name: `the ${p.role}'s permission`, glyph: 'key', role: 'warn', title: `${p.role} asks permission`, detail: p.what, mono: true,
+      go: lightRow(() => S.rows.find((r) => r.permRow && r.it.id === p.id), (r) => r.permRow.head) })),
+    ...(S.st?.waiting || []).map((q) => ({ name: `Q${q}`, glyph: 'help', role: 'warn', title: `Question ${q}`, detail: S.st.asks[q]?.question || '',
+      go: lightRow(() => [...S.rows].reverse().find((r) => r.head && r.it.q === q)) })),
+    ...waitingCards().map((c) => ({ name: `card ${c.id}`, glyph: 'task_alt', role: 'info', title: `Approval card ${c.id}`, detail: c.title || '',
+      go: lightRow(() => S.rows.find((r) => r.cardRow && r.it.card === c.id && r.it.version === c.version), (r) => r.cardRow.head) })),
+    ...rolesAtPrompt().map((r) => ({ glyph: 'hourglass_top', role: 'warn', title: `The ${r} waits for your answer`, detail: 'At a prompt in its terminal', go: () => showPeek(r) })),
+  ];
+}
+
 function goWaiting() {
-  const roles = rolesAtPrompt(), perm = waitingPerms()[0];
-  if (perm) {  // a session's own prompt waits on it: the oldest first
-    back();
-    const row = S.rows.find((r) => r.permRow && r.it.id === perm.id);
-    if (row) light(row.permRow.head);
-  } else if (S.st?.waiting.length) {
-    back();
-    const row = [...S.rows].reverse().find((r) => r.head && S.st.waiting.includes(r.it.q));
-    if (row) light(row.head);
-  } else if (roles.length) showPeek(roles[0]);
-  else status('✓ Nothing waits for you.', 'ok');
+  const first = waitingItems()[0];
+  if (first) first.go(); else status('✓ Nothing waits for you.', 'ok');
+}
+
+// The bell's popup: one row for each thing that waits; a click goes to it. A second click on the bell closes it.
+function toggleWaiting() {
+  if (S.closeWaiting) return S.closeWaiting();
+  const waits = waitingItems();
+  if (!waits.length) return null;
+  const row = (w) => h('button', { type: 'button', onclick: () => { S.closeWaiting?.(); w.go(); },
+    class: 'state-layer m-0 flex w-full cursor-pointer items-center gap-3 rounded-large border-0 bg-transparent p-2 text-left font-sans text-on-surface' },
+  h('span', { class: `flex size-8 shrink-0 items-center justify-center rounded-full ${M3.STATUS_ROLES[w.role].box}` }, M3.icon(w.glyph, { size: 18, filled: true })),
+  h('span', { class: 'flex min-w-0 flex-1 flex-col' }, h('span', { class: 'truncate text-label-large-emphasized', text: w.title }),
+    h('span', { class: `truncate text-on-surface-variant ${w.mono ? 'font-mono text-label-small' : 'text-body-small'}`, text: w.detail })),
+  M3.icon('chevron_right', { size: 18, cls: 'text-on-surface-variant' }));
+  const panel = withId(M3.card({ variant: 'elevated', children: [
+    h('div', { class: 'flex items-center justify-between px-2 pb-1' }, h('span', { class: 'text-title-small-emphasized text-on-surface', text: 'Waiting for you' }), M3.countBadge({ count: waits.length, role: 'warn' })),
+    waits.map(row)] }), 'waiting', { class: 'w-96 p-2', role: 'dialog', 'aria-label': 'Waiting for you' });
+  S.closeWaiting = M3.popover(panel, $('#bell'), { align: 'end', onClose: () => { S.closeWaiting = null; } });
+  return panel.querySelector('button').focus();
 }
 
 function page(way) {
@@ -1138,7 +1160,8 @@ function onInputKey(e, empty) {
 function wire() {
   document.addEventListener('keydown', onKey);
   for (const part of [wirePad, wireSkills, wirePeek,wireTasks, wireComposer, wireSuggest, wireShell]) part();
-  $('#bell').addEventListener('click', goWaiting);
+  $('#bell').addEventListener('click', toggleWaiting);
+  $('#bell').addEventListener('mousedown', (e) => e.preventDefault());  // focus stays in the open popup, so this click closes it rather than reopening it
   $('#new-hint').addEventListener('click', () => toBottom());
   $('#chat').addEventListener('scroll', () => { S.stick = atBottom($('#chat')); paintNewHint(false); });
   // the input growing, a picture loading or a note arriving changes the chat's height: stay at the newest line
