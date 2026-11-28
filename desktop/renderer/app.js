@@ -234,7 +234,7 @@ function paintTop() {
   keyed($('#alerts'), [roles, S.team?.ok, S.team?.team?.coordinator?.state, !S.team, restart, notices, st.settings_problem, S.restartAsk], () => [
     st.settings_problem ? h('div', { class: 'alert-amber', title: 'ai_sloth settings says where the settings file is and what it may hold', text: `⚠ A setting cannot be used, so the usual steps and side bar show. ${st.settings_problem}` }) : null,
     notices.map((text) => h('div', { class: 'alert-amber', text })),
-    roles.map((r) => withId(M3.statusChip({ role: 'warn', icon: 'hourglass_top', label: `The ${r} waits for your answer.`, onClick: () => showPeek(r) }), null, { title: 'Click to see it', class: 'self-start' })),
+    roles.map((r) => withId(M3.statusChip({ role: 'warn', label: `The ${r} waits for your answer.`, onClick: () => showPeek(r) }), null, { title: 'Click to see it', class: 'self-start' })),
     !S.team ? h('div', { class: 'alert-dim', text: '… checking the team' })
       : !S.team.ok ? h('div', { class: 'alert-red', text: '⚠ The sessions cannot be reached: the team\'s state is unknown and lines cannot be sent.' })
         : S.team.team.coordinator?.state === 'stopped' && h('div', { class: 'alert-red' }, ...(S.restartAsk?.role === 'coordinator'
@@ -490,7 +490,7 @@ function paintNewHint(came) {
   S.newBelow = !S.stick && (came || !!S.newBelow);
   b.hidden = S.stick;
   b.classList.toggle('new', S.newBelow);
-  b.querySelector('span').textContent = S.newBelow ? 'New messages' : 'Latest';
+  b.querySelector('.label').textContent = S.newBelow ? 'New messages' : 'Latest';
 }
 
 // A question that waits is answered in its own message: the choices it offers (one, or several) and a box to type in.

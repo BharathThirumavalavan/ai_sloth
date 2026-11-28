@@ -206,9 +206,12 @@ section.group[data-group="team"] .side-title { position: relative; }
 #alerts:empty { display: none; }  /* an empty row still takes a gap */
 /* what comes and goes with a poll (the alerts) floats over the top of the chat: the header never changes height */
 #chat-box { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }  /* the chat, with the alert strip floating over its top: under the plan, never over it */
-#top-float { position: absolute; top: 0; left: 0; right: 0; z-index: 4; padding: 6px 24px 8px; display: flex; flex-direction: column; gap: 8px;
+#top-float { position: absolute; top: 0; left: 0; right: 0; z-index: 4; padding: 8px 24px; display: flex; flex-direction: column; gap: 8px;
   background: var(--bg); border-bottom: 1px solid var(--line); box-shadow: 0 6px 16px #0006; }
 #top-float:has(> #alerts:empty) { display: none; }
+/* only chips: they float on their own, centred above the message box, with no band behind them */
+#top-float:not(:has(#alerts > div)) { top: auto; bottom: 0; align-items: center; background: none; border: 0; box-shadow: none; pointer-events: none; }
+#alerts > button { pointer-events: auto; box-shadow: var(--shadow-level-1); }
 /* hidden, not removed, so the title bar never moves */
 #bell.none { visibility: hidden; }
 #bell.ring { animation: ring 1.2s var(--ease); }
@@ -216,7 +219,7 @@ section.group[data-group="team"] .side-title { position: relative; }
 #alerts { display: flex; flex-direction: column; font-size: 13px; --ctl-h: 24px; }  /* a dense bar: its buttons are 24px rows */
 .alert-restart { margin: 0 var(--gap) 0 6px; color: var(--text); font-size: 12px; }
 .alert-red .icon-btn { margin-left: 6px; }
-#alerts > * { padding: 1px 0; min-height: 24px; display: flex; align-items: center; overflow-wrap: anywhere; }
+#alerts > div { padding: 1px 0; min-height: 24px; display: flex; align-items: center; overflow-wrap: anywhere; }
 /* a command in a line of words: a small code box a space after the words, a click copies it */
 .alert-cmd { margin-left: 6px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--btn-line); border-radius: 6px; padding: 0 6px; font: inherit; font-size: 13px; color: var(--text); cursor: pointer; }
 .alert-cmd:hover { color: #fff; background: var(--band); }
@@ -290,10 +293,10 @@ section.group[data-group="team"] .side-title { position: relative; }
 .thumb .play { position: absolute; left: 6px; bottom: 4px; font-size: 11px; background: #000a; border-radius: 4px; padding: 0 5px; color: #fff; }
 /* scrolled up from the newest message: "Latest" (or "New messages" once more came) floats at the chat's bottom right,
    over the chat, so it takes no room and moves nothing; at the bottom it hides */
-#new-hint { position: absolute; bottom: 10px; right: var(--page-x); z-index: 4; display: inline-flex; align-items: center; gap: 6px; height: var(--ctl-h); padding: 0 var(--btn-px);
-  background: var(--band); color: var(--text); border: 1px solid var(--edge); border-radius: 6px; font-size: 12px; box-shadow: 0 2px 10px #0008; }
-#new-hint:hover { background: #3a3d42; }
-#new-hint.new { color: var(--accent-text); }
+#new-hint { position: absolute; bottom: 12px; right: var(--page-x); z-index: 4; display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 12px 0 8px;
+  background: var(--color-surface-container-high); color: var(--color-on-surface); border: 0; border-radius: var(--radius-small);
+  font: var(--text-label-medium--font-weight) var(--text-label-medium)/var(--text-label-medium--line-height) var(--font-sans); box-shadow: var(--shadow-level-2); }
+#new-hint.new { color: var(--color-primary); }
 
 /* the plan: one foldable row */
 #step-notes:empty { display: none; }
