@@ -78,17 +78,20 @@
   }
 
   // popover(panel, anchor, { onClose, side: 'below'|'above', align: 'start'|'center'|'end', box }) -> close()
-  // Springs a floating panel open by its anchor (or by `box`, a rect); Escape, a click outside or a scroll closes it.
+  // Springs a panel open by its anchor (or by `box`, a rect); Escape, a click outside, focus leaving or a scroll closes it.
   function popover(panel, anchor, { onClose, side = 'below', align = 'start', box } = {}) {
     panel.classList.add('fixed', 'z-50');
     document.body.append(panel);
     place(panel, box || anchor.getBoundingClientRect(), side, align);
     const outside = (e) => { if (!panel.contains(e.target) && !anchor.contains(e.target)) close(); };
     const escape = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+    // Focus moved on, by Tab or a click, while the window kept focus: switching windows leaves it open.
+    const leave = () => setTimeout(() => { if (document.hasFocus() && !panel.contains(document.activeElement)) close(); }, 0);
     const listen = (on) => {
       const method = on ? 'addEventListener' : 'removeEventListener';
       document[method]('scroll', close, true);
       panel[method]('keydown', escape);
+      panel[method]('focusout', leave);
       anchor[method]('keydown', escape);
     };
     let closed = false;

@@ -263,13 +263,13 @@ app.whenReady().then(async () => {
         'mode,folder,step,branch,linear,board,ports,limits,errors', ['branch']]);
     });
 
-    await step('search field: typing and each toggle report the text and the three options', async () => {
+    await step('search field: off toggles are plain icons, on ones a tinted box; typing and each toggle report the text and the three options', async () => {
       const r = await js(`const seen = [], f = M3.searchField({ wholeWord: true, onChange: (q) => seen.push(q) }), [mc, ww, re] = f.querySelectorAll('button');
         const before = [mc, ww, re].map((b) => b.getAttribute('aria-pressed'));
         f.input.value = 'retry'; f.input.dispatchEvent(new Event('input')); ww.click(); re.click();
-        document.body.append(f); const box = getComputedStyle(re).backgroundColor; f.remove();
-        return [before, [mc, ww, re].map((b) => b.getAttribute('aria-label') + ' ' + b.getAttribute('aria-pressed')), box, seen]`);
-      assert.deepEqual(r, [['false', 'true', 'false'], ['Match case false', 'Whole word false', 'Regular expression true'], 'rgb(51, 74, 80)', [
+        document.body.append(f); const boxes = [getComputedStyle(mc).backgroundColor, getComputedStyle(re).backgroundColor]; f.remove();
+        return [before, [mc, ww, re].map((b) => b.getAttribute('aria-label') + ' ' + b.getAttribute('aria-pressed')), boxes, seen]`);
+      assert.deepEqual(r, [['false', 'true', 'false'], ['Match case false', 'Whole word false', 'Regular expression true'], ['rgba(0, 0, 0, 0)', 'rgb(51, 74, 80)'], [
         { text: 'retry', matchCase: false, wholeWord: true, regex: false },
         { text: 'retry', matchCase: false, wholeWord: false, regex: false },
         { text: 'retry', matchCase: false, wholeWord: false, regex: true }]]);
@@ -308,8 +308,17 @@ app.whenReady().then(async () => {
       if (!win.webContents.debugger.isAttached()) win.webContents.debugger.attach();
       await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });  // an offscreen page never has focus
       const r = await js(`return [M3.approvalTick({ label: 'ok' }), M3.switchControl({ label: 'Wrap' })].map((el) => {
-        document.body.append(el); el.focus({ focusVisible: true }); const st = getComputedStyle(el), ring = [st.outlineStyle, st.outlineWidth]; el.remove(); return ring; })`);
+        document.body.append(el); el.focus({ focusVisible: true, preventScroll: true }); const st = getComputedStyle(el), ring = [st.outlineStyle, st.outlineWidth]; el.remove(); return ring; })`);
       assert.deepEqual(r, [['solid', '2px'], ['solid', '3px']]);
+    });
+
+    await step('popover: when focus leaves it, by Tab past its last row, it closes as Escape does', async () => {
+      const r = await js(`const chip = document.querySelector('#agents-chip-demo button'), dialog = () => document.querySelector('[role=dialog][aria-label=Agents]');
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        chip.click(); await wait(50); const rows = dialog().querySelectorAll('button'); rows[rows.length - 1].focus(); await wait(50);
+        const stillOpen = chip.getAttribute('aria-expanded'); document.querySelector('#sec-button button').focus({ preventScroll: true }); await wait(${SETTLE});
+        return [stillOpen, !!dialog(), chip.getAttribute('aria-expanded')]`);
+      assert.deepEqual(r, ['true', false, 'false']);
     });
 
     await step('reduced motion: the press morph, list selection and switch change at once', async () => {

@@ -180,7 +180,7 @@
       class: 'm-0 min-w-0 flex-1 border-0 bg-transparent p-0 font-mono text-code text-on-surface outline-none placeholder:font-sans placeholder:text-on-surface-variant' });
     const options = { matchCase, wholeWord, regex };
     const report = () => onChange?.({ text: input.value, ...options });
-    const toggle = (key, glyph, label) => iconButton({ icon: glyph, label, variant: 'tonal', toggle: true, selected: options[key], onClick: () => { options[key] = !options[key]; report(); } });
+    const toggle = (key, glyph, label) => iconButton({ icon: glyph, label, variant: 'quiet', toggle: true, selected: options[key], onClick: () => { options[key] = !options[key]; report(); } });
     input.addEventListener('input', report);
     const el = h('div', { role: 'search', class: 'flex h-8 items-center gap-1 rounded-full bg-surface-container-high pl-3 pr-0.5 font-sans outline-primary transition duration-150 ease-effects-fast focus-within:outline-2' },
       icon('search', { size: 18, cls: 'text-on-surface-variant' }), input,

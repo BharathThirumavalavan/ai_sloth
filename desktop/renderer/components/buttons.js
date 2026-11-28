@@ -30,13 +30,14 @@
     return pressMorph(el);
   }
 
-  // iconButton({ icon, label, variant: 'standard'|'filled'|'tonal'|'outlined', toggle, selected, size: 28|32, disabled, onClick })
-  // With `toggle` it keeps a selected state: its colours, a filled glyph and medium (12px) corners instead of a circle.
+  // iconButton({ icon, label, variant: 'standard'|'filled'|'tonal'|'outlined'|'quiet', toggle, selected, size: 28|32, disabled, onClick })
+  // A toggle shows its state by colour, a filled glyph and 12px corners; quiet is a plain icon until selected, then tonal.
   const ICON_BUTTON = {
     standard: { off: 'border-0 bg-transparent text-on-surface-variant', on: 'border-0 bg-transparent text-primary', disabled: 'disabled:border-on-surface/12' },
     filled: { off: 'border-0 bg-surface-container-highest text-primary', on: 'border-0 bg-primary text-on-primary', plain: 'border-0 bg-primary text-on-primary', disabled: FILLED_DISABLED },
     tonal: { off: 'border-0 bg-surface-container-highest text-on-surface-variant', on: 'border-0 bg-secondary-container text-on-secondary-container', plain: 'border-0 bg-secondary-container text-on-secondary-container', disabled: FILLED_DISABLED },
     outlined: { off: 'border border-outline-variant bg-transparent text-on-surface-variant', on: 'border-0 bg-inverse-surface text-inverse-on-surface', disabled: 'disabled:border-on-surface/12' },
+    quiet: { off: 'border-0 bg-transparent text-on-surface-variant', on: 'border-0 bg-secondary-container text-on-secondary-container', disabled: 'disabled:border-on-surface/12' },
   };
   function iconButton({ icon: name, label, variant = 'standard', toggle = false, selected = false, size = 28, disabled, onClick } = {}) {
     const look = ICON_BUTTON[variant];
