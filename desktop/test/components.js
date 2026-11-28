@@ -9,7 +9,7 @@ const { driver, sleep } = require('./drive');
 const GALLERY = path.join(__dirname, '../renderer/components/gallery.html');
 const SECTIONS = ['bubble', 'approval', 'link-chip', 'table', 'chat-input', 'reply', 'badges', 'button', 'icon-button', 'fab', 'extended-fab', 'fab-menu',
   'chip-filter', 'chip-assist', 'chip-status', 'switch', 'checkbox', 'list', 'rail', 'tabs', 'header', 'brand', 'card', 'floating-card', 'menu',
-  'dialog', 'tooltip', 'divider', 'avatar', 'elevation', 'agent-row', 'agents-chip', 'stage-list', 'stage-card'];
+  'dialog', 'tooltip', 'divider', 'avatar', 'elevation', 'agent-row', 'agents-chip', 'stage-list', 'stage-card', 'board'];
 const SETTLE = 900;
 // a colour read back from a canvas: alpha exact, each channel within 8 (the canvas stores colours premultiplied: at alpha 31 a step is 255 / 31)
 const sameColour = (got, want) => assert.ok(got[3] === want[3] && got.slice(0, 3).every((v, i) => Math.abs(v - want[i]) <= 8), `${got} is not ${want}`);  // the slowest spring here (spatial default: 380, damping 0.8) is within 1% of its end by then
@@ -27,7 +27,7 @@ app.whenReady().then(async () => {
     await js(`window.__rgba = (c) => { const x = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data]; }`);
 
     await step('every component is on the page, with no errors', async () => {
-      assert.deepEqual(await js(`return [...document.querySelectorAll('section')].map((s) => s.dataset.component)`), SECTIONS);
+      assert.deepEqual(await js(`return [...document.querySelectorAll('#gallery > section')].map((s) => s.dataset.component)`), SECTIONS);
       assert.deepEqual(errors, []);
     });
 
@@ -190,6 +190,15 @@ app.whenReady().then(async () => {
         return [strip, heading, [...c.querySelectorAll('ul li')].map((li) => li.textContent), badges, calls]`);
       assert.deepEqual(r, [['check', 'step', '3'], 'BuildStage 2 of 3', ['check_circleTests pass', 'radio_button_uncheckedPull request'],
         ['neutral radio_button_uncheckedYou: Pending', 'success checkAgent: Signed'], ['approve', 'back: 503 not retried']]);
+    });
+
+    await step('board: a column counts its cards; a card shows id, title, agent avatars and status, and a click reaches onClick', async () => {
+      const r = await js(`const opened = [], c = M3.taskCard({ id: 'PLA-1', title: 'Calendar sync tests', agents: ['T', 'B'], status: { role: 'info', label: 'Working' }, onClick: () => opened.push('PLA-1') });
+        const col = M3.boardColumn({ title: 'Testing', cards: [c] }); c.click();
+        return [col.getAttribute('aria-label'), col.querySelector('[role=status]').textContent, c.textContent,
+          [...c.querySelectorAll('[role=img]')].map((a) => a.classList.contains('text-primary-container')), c.querySelector('[data-role]').dataset.role, opened,
+          M3.boardColumn({ title: 'Revisions' }).querySelector('[role=status]').textContent]`);
+      assert.deepEqual(r, ['Testing', '1', 'PLA-1Calendar sync testsTBWorking', [true, true], 'info', ['PLA-1'], '0']);
     });
 
     await step('reduced motion: the press morph, list selection and switch change at once', async () => {

@@ -93,7 +93,7 @@ functions.
 | `dialog` | `icon`. `headline`. `body`. `actions`. `onClose`. `el.openDialog()` and `el.closeDialog()`. `el.panel` is the dialog box alone | `const d = M3.dialog({ headline: 'Delete?', actions }); d.openDialog()` |
 | `tooltip` | `(target, text, { side })`: adds a plain tooltip to `target` on hover and focus, below it or (`side: 'right'`) beside it. `tooltipEl(text)` is the bubble alone | `M3.tooltip(button, 'Refresh')` |
 | `divider` | `vertical`. `inset` | `M3.divider({ inset: true })` |
-| `avatar` | `initials`. `shape`: `'cookie9'`, `'sunny'` or `'arch'`. `size`: 32 or 40. `label` | `M3.avatar({ initials: 'AS' })` |
+| `avatar` | `initials`. `shape`: `'cookie9'`, `'sunny'` or `'arch'`. `size`: 24, 32 or 40. `agent`: teal instead of the user's lime. `label` | `M3.avatar({ initials: 'AS' })` |
 | `shape` | `(name, cls)`: a MaterialShape that fills its box, coloured by the text colour | `h('span', { class: 'relative size-7 text-primary-container' }, M3.shape('sunny'))` |
 | `elevation` | `level`: 0 to 5. A sample surface | `M3.elevation({ level: 3 })` |
 
@@ -105,6 +105,8 @@ functions.
 | `agentsChip` | `agents`: a list of `{ name, doing, status }`. `onSelect(agent)`. A click opens the popup of agent rows; `el.open()` and `el.close()` do it too | `M3.agentsChip({ agents: team, onSelect: show })` |
 | `stageList` | `stages`: a list of `{ name, you, agent }`, where `you` and `agent` say who has signed it off. `current`: the index of the current stage. `backReason`: a line under the current stage saying why the work came back | `M3.stageList({ stages, current: 2, backReason: 'Back from Testing: 503 not retried' })` |
 | `stageCard` | `stages` and `current`, as for `stageList`. `needs`: a list of `{ label, done }`. `onApprove()`. `onSendBack(reason)`: Send back opens a reason box, and sending it calls this | `M3.stageCard({ stages, current: 2, needs, onApprove, onSendBack })` |
+| `taskCard` | `id`. `title` (shown whole, wrapped at word ends). `agents`: a list of initials, shown as agent avatars. `status`: `{ role, label }`, a status pill. `onClick` | `M3.taskCard({ id: 'PLA-2216', title: 'Brief posting retry', agents: ['B', 'T'], status: { role: 'info', label: 'Working' } })` |
+| `boardColumn` | `title`. `cards`: a list of task cards; their count shows beside the title | `M3.boardColumn({ title: 'Plan', cards: [card] })` |
 
 ### Shared helpers (`core.js`)
 

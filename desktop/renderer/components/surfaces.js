@@ -154,11 +154,12 @@
   const divider = ({ vertical = false, inset = false } = {}) => h('div', { role: 'separator', 'aria-orientation': vertical ? 'vertical' : null,
     class: vertical ? 'w-px shrink-0 self-stretch bg-outline-variant' : `h-px shrink-0 bg-outline-variant ${inset ? 'ml-4' : ''}` });
 
-  // avatar({ initials, shape: 'cookie9'|'sunny'|'arch', size: 32|40 }): initials on a MaterialShape in tertiary
-  // (DESIGN.md: the lime cookie, the one playful element).
-  function avatar({ initials = '', shape: name = 'cookie9', size = 32, label } = {}) {
-    return h('span', { role: 'img', 'aria-label': label || initials, class: `relative inline-flex shrink-0 items-center justify-center font-sans text-tertiary ${size >= 40 ? 'size-10 text-label-large-emphasized' : 'size-8 text-label-medium-emphasized'}` },
-      shape(name), h('span', { class: 'relative text-on-tertiary', text: initials }));
+  // avatar({ initials, shape: 'cookie9'|'sunny'|'arch', size: 24|32|40, agent, label }): initials on a MaterialShape.
+  // The user's is lime (tertiary), the one playful colour; an agent's is teal (primary-container).
+  const AVATAR_SIZE = { 24: 'size-6 text-label-small-emphasized', 32: 'size-8 text-label-medium-emphasized', 40: 'size-10 text-label-large-emphasized' };
+  function avatar({ initials = '', shape: name = 'cookie9', size = 32, agent = false, label } = {}) {
+    return h('span', { role: 'img', 'aria-label': label || initials, class: `relative inline-flex shrink-0 items-center justify-center font-sans ${AVATAR_SIZE[size]} ${agent ? 'text-primary-container' : 'text-tertiary'}` },
+      shape(name), h('span', { class: `relative ${agent ? 'text-on-primary-container' : 'text-on-tertiary'}`, text: initials }));
   }
 
   // elevation({ level: 0..5 }): a sample surface at one M3 level, its tone (bg-level-N) and its shadow (shadow-level-N).

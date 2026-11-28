@@ -176,4 +176,13 @@
   section('stage-card', 'Stage card',
     row(h('div', { id: 'stage-card-demo', class: 'w-xl' }, M3.stageCard({ stages: STAGES, current: 2, needs: NEEDS, onApprove: () => console.log('approve'), onSendBack: (r) => console.log('send back', r) })),
       cell('send back clicked', h('div', { class: 'w-xl' }, (() => { const c = M3.stageCard({ stages: STAGES, current: 2, needs: NEEDS }); [...c.querySelectorAll('button')].at(-1).click(); return c; })()))));
+  const task = (id, title, agents, role, label) => M3.taskCard({ id, title, agents, status: { role, label }, onClick: () => console.log('task', id) });
+  section('board', 'Board column and task card',
+    h('div', { id: 'board-demo', class: 'flex items-start gap-2 overflow-x-auto' },
+      M3.boardColumn({ title: 'Gaps and dependencies', cards: [task('PLA-2230', 'Map webhook retries', ['C'], 'neutral', 'Waiting')] }),
+      M3.boardColumn({ title: 'Plan', cards: [task('PLA-2228', 'Split brief schema', ['C', 'B'], 'info', 'Working')] }),
+      M3.boardColumn({ title: 'Implementation', cards: [inState(task('PLA-2216', 'Brief posting retry', ['B', 'T'], 'info', 'Working'), 'hover'),
+        task('PLA-2221', 'Rate limit banner', ['B'], 'fail', 'Blocked')] }),
+      M3.boardColumn({ title: 'Revisions' })),
+    row(cell('agent avatar 24', M3.avatar({ initials: 'B', size: 24, agent: true })), cell('agent avatar 32', M3.avatar({ initials: 'B', agent: true }))));
 })(window.M3);
