@@ -1786,7 +1786,7 @@ step('files open as tabs in VS Code\'s editor: a .js and a .yaml file are two ta
   // a markdown file opens as VS Code's preview, its code block coloured as the editor colours it; "Show source" shows its words in the editor
   await click('#grp-files .ft-file[data-path="GUIDE.md"]');
   await until('the preview, its code coloured', `!!document.querySelector('#file-body .fv-md pre.coloured span') && !!document.querySelector('${ACT('md-source')}')`, 10000);
-  assert.deepEqual(await js(`const c = (w) => [...document.querySelectorAll('#file-body pre.coloured span')].find((s) => s.textContent === w); return [document.querySelector('#file-body .fv-md h1, #file-body .fv-md h4, #file-body .fv-md strong')?.textContent, getComputedStyle(c('const')).color, getComputedStyle(c("'crew'")).color, document.querySelector('${ACT('md-source')}').title]`),
+  assert.deepEqual(await js(`const c = (w) => [...document.querySelectorAll('#file-body pre.coloured span')].find((s) => s.textContent === w); return [document.querySelector('#file-body .fv-md h1, #file-body .fv-md h4, #file-body .fv-md strong')?.textContent, getComputedStyle(c('const')).color, getComputedStyle(c("'crew'")).color, document.querySelector('${ACT('md-source')}').dataset.tip]`),
     ['Guide', 'rgb(198, 120, 221)', 'rgb(152, 195, 121)', 'Show source']);
   assert.equal(await js(`return getComputedStyle(document.querySelector('#file-body pre.coloured')).fontFamily.startsWith('"JetBrains Mono"')`), true, 'code in the window\'s monospace');
   await shot('md-preview');

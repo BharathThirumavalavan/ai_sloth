@@ -18,6 +18,7 @@ module.exports = (step, T) => {
   step('w26 message times are hidden; a click on a message shows its time and a second click hides it; messages are closer together', async () => {
     await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
     await T.until('notes are in the chat', `document.querySelectorAll('#chat .item.note').length >= 2`, 15000);
+    await T.js(`document.querySelectorAll('#chat .item.show-time').forEach((e) => e.classList.remove('show-time'))`);  // clicks on messages in earlier parts
     assert.equal(await T.js(`return [...document.querySelectorAll('#chat .item .msg-time')].filter((e) => e.getClientRects().length).length`), 0, 'no time shows');
     assert.ok(await T.js(`return document.querySelectorAll('#chat .item.note .msg-time').length > 0`), 'the times are there, only hidden');
     await T.js(`const i = [...document.querySelectorAll('#chat .item.note')].find((e) => e.textContent.includes('${WORDS}')); i.scrollIntoView({ block: 'center' }); i.querySelector('.note-body').click()`);
