@@ -9,7 +9,7 @@ const { driver, sleep } = require('./drive');
 const GALLERY = path.join(__dirname, '../renderer/components/gallery.html');
 const SECTIONS = ['bubble', 'approval', 'link-chip', 'table', 'chat-input', 'reply', 'badges', 'button', 'icon-button', 'fab', 'extended-fab', 'fab-menu',
   'chip-filter', 'chip-assist', 'chip-status', 'switch', 'checkbox', 'list', 'rail', 'tabs', 'header', 'brand', 'card', 'floating-card', 'menu',
-  'dialog', 'tooltip', 'divider', 'avatar', 'elevation'];
+  'dialog', 'tooltip', 'divider', 'avatar', 'elevation', 'agent-row', 'agents-chip'];
 const SETTLE = 900;
 // a colour read back from a canvas: alpha exact, each channel within 8 (the canvas stores colours premultiplied: at alpha 31 a step is 255 / 31)
 const sameColour = (got, want) => assert.ok(got[3] === want[3] && got.slice(0, 3).every((v, i) => Math.abs(v - want[i]) <= 8), `${got} is not ${want}`);  // the slowest spring here (spatial default: 380, damping 0.8) is within 1% of its end by then
@@ -148,6 +148,26 @@ app.whenReady().then(async () => {
       win.webContents.sendInputEvent({ type: 'mouseMove', x: 1, y: 1 });
     });
 
+    await step('agent rows: a dot per status, a blinking glow only while working, and a click reaches onClick', async () => {
+      const r = await js(`const rows = [...document.querySelectorAll('#sec-agent-row button')].slice(0, 3);
+        const clicked = []; M3.agentRow({ name: 'Tester', onClick: () => clicked.push('Tester') }).click();
+        return [rows.map((b) => [b.dataset.status, b.getAttribute('aria-label'), b.querySelectorAll('[data-glow]').length]),
+          getComputedStyle(rows[1].querySelector('[data-glow]')).animationName, clicked]`);
+      assert.deepEqual(r, [[['idle', 'Coordinator, Idle', 0], ['working', 'Builder, Working, Add retry loop', 1], ['closed', 'Tester, Closed', 0]], 'ping', ['Tester']]);
+    });
+
+    await step('agents chip: opens a popup of agent rows; picking one closes it and reaches onSelect; Escape closes it too', async () => {
+      const r = await js(`const picked = [], chip = M3.agentsChip({ agents: [{ name: 'Builder', status: 'working' }, { name: 'Tester', status: 'closed' }], onSelect: (a) => picked.push(a.name) });
+        document.body.append(chip); chip.click();
+        const dialog = () => document.querySelector('[role=dialog][aria-label=Agents]');
+        const opened = [chip.textContent, chip.getAttribute('aria-expanded'), [...dialog().querySelectorAll('button')].map((b) => b.dataset.status)];
+        dialog().querySelectorAll('button')[1].click(); await new Promise((r) => setTimeout(r, ${SETTLE}));
+        const afterPick = [picked, !!dialog(), chip.getAttribute('aria-expanded')];
+        chip.click(); dialog().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, ${SETTLE}));
+        const afterEscape = !!dialog(); chip.remove(); return [opened, afterPick, afterEscape]`);
+      assert.deepEqual(r, [['groups2 agents', 'true', ['working', 'closed']], [['Tester'], false, 'false'], false]);
+    });
+
     await step('reduced motion: the press morph, list selection and switch change at once', async () => {
       await win.webContents.debugger.attach();
       await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
@@ -158,6 +178,9 @@ app.whenReady().then(async () => {
         const s = document.querySelectorAll('#sec-switch [role=switch]')[1]; s.click();
         return [M3.still(), radius, pill, s.firstElementChild.style.left, getComputedStyle(b, '::before').transitionDuration]`);
       assert.deepEqual(r, [true, '8px', '100%', '4px', '0s']);
+    });
+    await step('reduced motion: the glow of a working agent stands still', async () => {
+      assert.equal(await js(`return getComputedStyle(document.querySelector('#sec-agent-row [data-glow]')).animationName`), 'none');
     });
     console.log('components: all passed');
     app.exit(0);

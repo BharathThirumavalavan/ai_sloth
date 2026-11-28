@@ -67,6 +67,32 @@
       actions.length > 0 && h('div', { class: 'mt-1 flex gap-2' }, ...actions));
   }
 
+  // popover(panel, anchor, { onClose }) -> close(): springs a floating panel open under its anchor, inside the window.
+  // It closes on Escape or a click outside it and the anchor; close() also closes it.
+  function popover(panel, anchor, { onClose } = {}) {
+    const r = anchor.getBoundingClientRect();
+    panel.classList.add('fixed', 'z-50');
+    document.body.append(panel);
+    const left = Math.max(4, Math.min(r.left, innerWidth - panel.offsetWidth - 4));
+    Object.assign(panel.style, { left: `${left}px`, top: `${r.bottom + 4}px`, transformOrigin: left < r.left ? 'top right' : 'top left' });
+    const outside = (e) => { if (!panel.contains(e.target) && !anchor.contains(e.target)) close(); };
+    const escape = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+    setTimeout(() => document.addEventListener('pointerdown', outside), 0);
+    panel.addEventListener('keydown', escape);
+    let closed = false;
+    function close() {
+      if (closed) return;
+      closed = true;
+      document.removeEventListener('pointerdown', outside);
+      panel.removeEventListener('keydown', escape);
+      animate(panel, { opacity: 0 }, 'effects-fast').then(() => { panel.remove(); panel.style.opacity = ''; });
+      anchor.focus?.();
+      onClose?.();
+    }
+    animate(panel, { transform: ['scaleY(0.6)', 'scaleY(1)'], opacity: [0, 1] }, 'spatial-fast', { opacity: 'effects-fast' });
+    return close;
+  }
+
   // menu({ items: [{ label, icon, shortcut, selected, disabled, onClick } | 'divider'], onClose }): the M3 Expressive
   // menu: 16px corners, 4px padding, 12px item corners, level 2. open(anchor) springs it open under the anchor (and
   // closes on a pick, Escape or a click outside); the element alone is the static menu.
@@ -87,22 +113,9 @@
     el.addEventListener('keydown', (e) => {
       const live = rows.filter((r) => !r.disabled), i = live.indexOf(document.activeElement);
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); live[(i + (e.key === 'ArrowDown' ? 1 : -1) + live.length) % live.length]?.focus(); }
-      else if (e.key === 'Escape') { e.preventDefault(); el.close?.(); }
     });
     el.open = (anchor) => {
-      const r = anchor.getBoundingClientRect();
-      el.classList.add('fixed', 'z-50');
-      Object.assign(el.style, { left: `${r.left}px`, top: `${r.bottom + 4}px`, transformOrigin: 'top left' });
-      document.body.append(el);
-      const outside = (e) => { if (!el.contains(e.target) && e.target !== anchor) el.close(); };
-      setTimeout(() => document.addEventListener('pointerdown', outside), 0);
-      el.close = () => {
-        document.removeEventListener('pointerdown', outside);
-        Promise.resolve(animate(el, { opacity: 0 }, 'effects-fast')).then(() => { el.remove(); el.style.opacity = ''; });
-        anchor.focus?.();
-        onClose?.();
-      };
-      animate(el, { transform: ['scaleY(0.6)', 'scaleY(1)'], opacity: [0, 1] }, 'spatial-fast', { opacity: 'effects-fast' });
+      el.close = popover(el, anchor, { onClose });
       rows.find((x) => !x.disabled)?.focus();
     };
     return el;
@@ -154,5 +167,5 @@
   const elevation = ({ level = 0 } = {}) => h('div', { class: `box-border flex size-24 flex-col items-center justify-center gap-0.5 rounded-medium font-sans ${LEVEL[level]}` },
     h('span', { class: 'text-title-small-emphasized text-on-surface', text: `Level ${level}` }), h('span', { class: 'text-label-small text-on-surface-variant', text: `${DP[level]} dp` }));
 
-  Object.assign(root.M3, { SHAPES, shape, header, brandTitle, card, floatingCard, menu, dialog, divider, avatar, elevation });
+  Object.assign(root.M3, { SHAPES, shape, header, brandTitle, card, floatingCard, popover, menu, dialog, divider, avatar, elevation });
 })(window);

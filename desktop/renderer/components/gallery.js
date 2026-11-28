@@ -155,4 +155,16 @@
     h('div', { class: 'flex flex-wrap gap-6 rounded-large bg-surface p-6' }, ...[0, 1, 2, 3, 4, 5].map((l) => M3.elevation({ level: l }))),
     row(cell('card: hover me', M3.card({ variant: 'elevated', title: 'Level 1', body: 'Hover: level 2', onClick: () => {} })),
       cell('FAB: level 3, hover 4', M3.fab({ icon: 'edit', label: 'New task' }))));
+
+  // ai_sloth's own parts
+  const team = [{ name: 'Coordinator', status: 'idle' }, { name: 'Builder', doing: 'Add retry loop', status: 'working' }, { name: 'Tester', status: 'closed' }];
+  const panel = (...kids) => h('div', { class: 'flex w-80 flex-col gap-0.5 rounded-large bg-surface-container-low p-1' }, ...kids);
+  const inState = (el, st) => { el.dataset.state = st; return el; };
+  section('agent-row', 'Agent rows',
+    row(panel(...team.map((a) => M3.agentRow({ ...a, onClick: () => console.log('agent', a.name) }))),
+      panel(...['hover', 'focus', 'pressed'].map((st) => inState(M3.agentRow({ name: `Builder, ${st}`, doing: 'Add retry loop', status: 'working' }), st)))));
+  section('agents-chip', 'Agents chip',
+    row(cell('closed: click to open', h('div', { id: 'agents-chip-demo', class: 'flex h-40 w-md items-start justify-end rounded-large bg-surface-container p-2' },
+      M3.agentsChip({ agents: team, onSelect: (a) => console.log('agent', a.name) }))),
+    cell('hover', inState(M3.agentsChip({ agents: team }), 'hover')), cell('focus', inState(M3.agentsChip({ agents: team }), 'focus'))));
 })(window.M3);
