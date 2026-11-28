@@ -1862,6 +1862,13 @@ step('Search: a word found in the task\'s files, by file; Match Case, Whole Word
   const results = () => js(`return [...document.querySelectorAll('#search-panel .sr-group')].map((g) => [g.querySelector('.sr-name').textContent, g.querySelector('.sr-dir').textContent, g.querySelector('.sr-count').textContent, [...g.querySelectorAll('.sr-hit')].map((x) => x.dataset.line + ':' + x.querySelector('.sr-text').textContent)])`);
   const search = (q) => js(`const i = document.querySelector('#search-panel .sr-q'); i.value = ${JSON.stringify(q)}; i.dispatchEvent(new Event('input', { bubbles: true }))`);
   const toggle = (opt) => click(`#search-panel [data-opt="${opt}"]`);
+  const details = `[document.querySelector('#search-panel .sr-inc').getClientRects().length > 0, document.querySelector('#search-panel .sr-exc').getClientRects().length > 0, document.querySelector('#search-panel .sr-more').getAttribute('aria-expanded'), JSON.parse(localStorage.getItem('sloth-prefs')).searchDetails ?? null]`;
+  assert.deepEqual(await js(`return ${details}`), [false, false, 'false', null], 'the include and exclude boxes folded behind "…" at first');
+  assert.equal(await js(`return document.querySelector('#search-panel .sr-more').dataset.tip`), 'Toggle Search Details');
+  await click('#search-panel .sr-more');
+  assert.deepEqual(await js(`return ${details}`), [true, true, 'true', true], '"…" shows them, and the window remembers');
+  await click('#search-panel .sr-more');
+  assert.deepEqual(await js(`return ${details}`), [false, false, 'false', false], 'and folds them again');
   await search('quokka');
   await until('found in two files', `${said} === '4 results in 2 files'`);
   assert.deepEqual(await results(), [['animals.txt', 'zoo', '3', ['1:a quokka here', '2:Quokka there', '3:quokkas everywhere']], ['more.txt', 'zoo', '1', ['1:one QUOKKA']]], 'each file once, its matching lines under it');
@@ -2296,17 +2303,18 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await until('kept in the small box', `!document.querySelector('.st-big') && document.querySelector('[data-card="tester"]').value === 'Test the api folder only.'`);
   await type2('[data-card="tester"]', card);  // typed back as it was: nothing of the card is sent
   await click('[data-row="2"]');
-  // At every width the menu is at the window's left edge and the page right beside it, growing to 1100px at most; Save
+  // At every width the menu is at the window's left edge and the page beside it, at least 40px in, centred and 800px wide at most; Save
   // sits whole at the page's left under its rows, its hint at the page's right, on the page's own colour (no strip); scrolled
   // anywhere it stays in the view and the page's last row stays above it. Checked at the window's own size, 2000x1080 and 900x800.
   const layout = `const b = document.querySelector('.st-savebar'), v = document.querySelector('#view-settings').getBoundingClientRect(), r = b.getBoundingClientRect(), s = b.querySelector('[data-save]').getBoundingClientRect();
     const pg = b.closest('.st-page').getBoundingClientRect(), hint = b.lastElementChild.getBoundingClientRect();
-    const m = document.querySelector('.st-main'); m.scrollTop = 1e6; const rows = [...b.closest('.st-page').children].filter((x) => x !== b && x.getBoundingClientRect().height);
+    const m = document.querySelector('.st-main'), mr = m.getBoundingClientRect(), centred = Math.abs((pg.left - mr.left) - (mr.left + m.clientWidth - pg.right)) <= 1;
+    m.scrollTop = 1e6; const rows = [...b.closest('.st-page').children].filter((x) => x !== b && x.getBoundingClientRect().height);
     const last = rows[rows.length - 1].getBoundingClientRect(), end = b.getBoundingClientRect(); m.scrollTop = 0;
-    return [Math.round(pg.left - v.left), pg.width <= 1100, Math.round(s.left - pg.left), Math.round(pg.right - hint.right), b.firstElementChild.matches('[data-save]'),
+    return [Math.round(pg.left - v.left) >= 40 && centred, pg.width <= 800, Math.round(s.left - pg.left), Math.round(pg.right - hint.right), b.firstElementChild.matches('[data-save]'),
       r.top >= v.top && r.bottom <= v.bottom && r.right <= innerWidth, last.bottom <= end.top, getComputedStyle(b).backgroundColor === getComputedStyle(document.querySelector('#view-settings')).backgroundColor]`;
   const bw = require('electron').BrowserWindow.fromWebContents(wc), size = bw.getContentSize();
-  const want = [40, true, 0, 0, true, true, true, true];
+  const want = [true, true, 0, 0, true, true, true, true];
   const atWidths = async (page) => {
     assert.deepEqual(await js(layout), want, `${page}: the page in the tab, Save at its left under the rows`);
     const sideWas = await js(`return S.layout.sideOpen`);
