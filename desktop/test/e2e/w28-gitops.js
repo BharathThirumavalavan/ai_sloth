@@ -57,6 +57,60 @@ module.exports = (step, T) => {
     await T.until('no changes left, the box empty', `document.querySelectorAll('#grp-changes .scm-file').length === 0 && document.querySelector('#scm-message').value === ''`, 10000);
   });
 
+  step('w28 a file row under the pointer: Stage moves it to Staged Changes, Unstage back; Discard asks first (Cancel keeps, Discard restores, an untracked file is deleted); Commit with something staged commits only that', async () => {
+    const file = (rel, stage = 'changes') => `#grp-changes .scm-file[data-stage="${stage}"][data-path="${rel}"]`;
+    const labels = (rel, stage) => T.js(`return [...document.querySelectorAll('${file(rel, stage)} .scm-act')].map((b) => b.getAttribute('aria-label'))`);
+    const hoverAct = async (rel, stage, label) => {
+      const [x, y] = await T.js(`const r = document.querySelector('${file(rel, stage)}').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]`);
+      T.wc.sendInputEvent({ type: 'mouseMove', x, y });
+      await T.until(`${label} shown under the pointer`, `[...document.querySelectorAll('${file(rel, stage)} .scm-act')].some((b) => b.getAttribute('aria-label') === '${label}' && b.getBoundingClientRect().width > 0)`);
+      await T.js(`[...document.querySelectorAll('${file(rel, stage)} .scm-act')].find((b) => b.getAttribute('aria-label') === '${label}').click()`);
+    };
+    const tracked = path.join(fx.repo, 'app', 'w28.txt'), loose = path.join(fx.repo, 'app', 'w28-loose.txt');
+    fs.writeFileSync(tracked, 'w28 changed\n');
+    fs.writeFileSync(loose, 'loose\n');
+    await T.js(`dispatchEvent(new Event('focus'))`);
+    await T.until('both in Changes', `!!document.querySelector('${file('app/w28.txt')}') && !!document.querySelector('${file('app/w28-loose.txt')}')`, 10000);
+    assert.deepEqual(await labels('app/w28.txt'), ['Open File', 'Discard Changes', 'Stage Changes'], 'VS Code\'s three, in its order');
+    await hoverAct('app/w28.txt', 'changes', 'Stage Changes');
+    await T.until('under Staged Changes, above Changes', `!!document.querySelector('${file('app/w28.txt', 'staged')}') && !document.querySelector('${file('app/w28.txt')}')
+      && [...document.querySelectorAll('#grp-changes .scm-part')].map((p) => p.querySelector('span.flex-1').textContent).join() === 'Repositories,Changes,Staged Changes,Changes'`, 10000);
+    assert.equal(git(fx.repo, 'diff', '--cached', '--name-only'), 'app/w28.txt');
+    assert.deepEqual(await labels('app/w28.txt', 'staged'), ['Open File', 'Unstage Changes']);
+    await T.shot('w28-staged');
+    await hoverAct('app/w28.txt', 'staged', 'Unstage Changes');
+    await T.until('back in Changes, no Staged Changes', `!!document.querySelector('${file('app/w28.txt')}') && !document.querySelector('[data-fold="scm:staged"]')`, 10000);
+    assert.equal(git(fx.repo, 'diff', '--cached', '--name-only'), '');
+    await hoverAct('app/w28.txt', 'changes', 'Discard Changes');
+    await T.until('Discard asks first, naming the file', `${dialog('discard')}?.querySelector('h2').textContent === 'Discard changes in w28.txt?' && ${dialog('discard')}.textContent.includes("can't be undone")`);
+    await T.shot('w28-discard');
+    await T.js(`[...${dialog('discard')}.querySelectorAll('button')].find((b) => b.textContent === 'Cancel').click()`);
+    await T.until('closed', `!${dialog('discard')}`);
+    assert.equal(fs.readFileSync(tracked, 'utf8'), 'w28 changed\n', 'Cancel keeps the change');
+    await hoverAct('app/w28.txt', 'changes', 'Discard Changes');
+    await T.until('asked again', `!!${dialog('discard')}`);
+    await press('discard', 'data-discard="yes"');
+    await statusSays('✓ work: discarded.');
+    assert.equal(fs.readFileSync(tracked, 'utf8'), 'w28\n', 'Discard restores the committed file');
+    await hoverAct('app/w28-loose.txt', 'changes', 'Discard Changes');
+    await T.until('an untracked file: Delete', `${dialog('discard')}?.querySelector('h2').textContent === 'Delete w28-loose.txt?'`);
+    await press('discard', 'data-discard="yes"');
+    await T.until('gone from Changes', `!document.querySelector('${file('app/w28-loose.txt')}')`, 10000);
+    assert.equal(fs.existsSync(loose), false, 'the untracked file is deleted');
+    fs.writeFileSync(tracked, 'w28 staged\n');
+    fs.writeFileSync(loose, 'not staged\n');
+    await T.js(`dispatchEvent(new Event('focus'))`);
+    await T.until('both in Changes again', `!!document.querySelector('${file('app/w28.txt')}') && !!document.querySelector('${file('app/w28-loose.txt')}')`, 10000);
+    await hoverAct('app/w28.txt', 'changes', 'Stage Changes');
+    await T.until('staged', `!!document.querySelector('${file('app/w28.txt', 'staged')}')`, 10000);
+    await T.js(`const m = document.querySelector('#scm-message'); m.value = 'w28 staged only'; m.dispatchEvent(new Event('input', { bubbles: true }))`);
+    await T.click('#scm-commit-button');
+    await statusSays('✓ work: committed.');
+    assert.deepEqual([git(fx.repo, 'log', '-1', '--format=%s'), git(fx.repo, 'show', '--name-only', '--format=', 'HEAD')], ['w28 staged only', 'app/w28.txt'], 'only the staged file went in');
+    await T.until('the other file still in Changes, nothing staged', `!!document.querySelector('${file('app/w28-loose.txt')}') && !document.querySelector('[data-fold="scm:staged"]')`, 10000);
+    fs.rmSync(loose);
+  });
+
   step('w28 Push is a plain git push: with no upstream it fails with git\'s words and offers Publish, which pushes and tracks it; Fetch reports', async () => {
     await menu('Push');
     await T.until('the error dialog with git\'s words and Publish', `${dialog('publish')}?.querySelector('h2').textContent === 'Push did not go through' && ${dialog('publish')}.querySelector('.scm-said').textContent.includes('has no upstream branch')`, 10000);

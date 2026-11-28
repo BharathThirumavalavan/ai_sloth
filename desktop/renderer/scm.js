@@ -22,19 +22,22 @@ async function scmRefresh() {
 
 // Files as VS Code's tree: folders first, then files, a folder with one folder in it shown as one row ("src/lib").
 // key: the list they are in; a folder is folded under it ("<key>:<folder>"), as its row's click sets.
-function scmTree(files, key, depth, fileRow) {
+// dirActs(files): the buttons a folder's row shows under the pointer, for every file in it.
+function scmTree(files, key, depth, fileRow, dirActs) {
   const top = { dirs: {}, files: [] };
   for (const f of files) {
     let at = top;
     for (const d of f.path.split('/').slice(0, -1)) at = at.dirs[d] = at.dirs[d] || { dirs: {}, files: [] };
     at.files.push(f);
   }
+  const under = (node) => [...node.files, ...Object.values(node.dirs).flatMap(under)];
   const rows = (node, d, prefix) => [
     ...Object.keys(node.dirs).sort().flatMap((name) => {
       let label = name, sub = node.dirs[name], path = `${prefix}${name}`;
       while (!sub.files.length && Object.keys(sub.dirs).length === 1) { const [only] = Object.keys(sub.dirs); label += `/${only}`; path += `/${only}`; sub = sub.dirs[only]; }
       const fold = `${key}:${path}`, open = !prefs.foldedDirs[fold];
-      return [Tree.row(h('div', { class: 'scm-dir-row text-on-surface', role: 'button', tabindex: 0, 'data-fold': fold }, Files.iconFor(label.split('/').pop(), true, open), h('span', { class: 'min-w-0 flex-1 truncate', text: label })), d, open),
+      return [Tree.row(h('div', { class: 'scm-dir-row group/row text-on-surface', role: 'button', tabindex: 0, 'data-fold': fold }, Files.iconFor(label.split('/').pop(), true, open),
+        h('span', { class: 'min-w-0 flex-1 truncate', text: label }), dirActs(under(sub))), d, open),
         open && Tree.kids(h('div', {}, rows(sub, d + 1, `${path}/`)), d + 1)];
     }),
     ...node.files.sort((a, b) => a.path.localeCompare(b.path)).map((f) => fileRow(f, d))];
@@ -50,14 +53,34 @@ function taskPath(repo, path) {
 
 const scmShown = (repos) => repos.find((r) => r.repo === prefs.scmRepo) || repos[0];
 
-// A part of the view, as VS Code's Repositories and Changes: a row that folds, its count, then what leads its rows
-// (the commit box), outside the tree's guide line, which runs only beside its rows.
-function scmSection(key, title, count, rows, lead = () => null) {
+// A part of the view, as VS Code's Repositories and Changes, or a group in Changes: a row that folds, the buttons it
+// shows under the pointer, its count, then what leads its rows (the commit box), outside the tree's guide line, which
+// runs only beside its rows.
+function scmSection(key, title, count, rows, { lead = () => null, acts = null, depth = 0 } = {}) {
   const open = !prefs.foldedDirs[key], kids = open ? rows() : [];
-  return [Tree.row(h('div', { class: 'scm-part text-label-large-emphasized text-on-surface', role: 'button', tabindex: 0, 'data-fold': key }, h('span', { class: 'min-w-0 flex-1 truncate', text: title }),
-    count != null && withId(M3.countBadge({ count, role: 'neutral', label: plural(count, 'file') }), null, { class: 'scm-count' })), 0, open),
-  open && lead(), kids.length > 0 && Tree.kids(h('div', {}, kids), 1)];
+  return [Tree.row(h('div', { class: 'scm-part group/row text-label-large-emphasized text-on-surface', role: 'button', tabindex: 0, 'data-fold': key }, h('span', { class: 'min-w-0 flex-1 truncate', text: title }),
+    acts, count != null && withId(M3.countBadge({ count, role: 'neutral', label: plural(count, 'file') }), null, { class: 'scm-count' })), depth, open),
+  open && lead(), kids.length > 0 && Tree.kids(h('div', {}, kids), depth + 1)];
 }
+
+// ---- a file's buttons under the pointer, as VS Code's: Open File, Discard, Stage; Unstage for a staged one --------
+const rowActs = (...buttons) => h('span', { class: 'scm-acts hidden shrink-0 group-hover/row:flex group-focus-within/row:flex' }, ...buttons);
+const rowAct = (icon, label, onClick) => withId(M3.iconButton({ icon, label, onClick: (e) => { e.stopPropagation(); onClick(); } }), null, { class: 'scm-act' });
+const pathsOf = (files) => files.map((f) => f.path);
+const stageFiles = (repo, files) => gitDo(repo.repo, 'scm_stage', { paths: pathsOf(files) }, 'Stage');
+const unstageFiles = (repo, files) => gitDo(repo.repo, 'scm_unstage', { paths: pathsOf(files) }, 'Unstage');
+
+// Discard asks first, naming the file; an untracked file is deleted, so it says Delete.
+function discardAsk(repo, files) {
+  const [one] = files, loose = files.filter((f) => f.letter === 'U').length, deletes = files.length === 1 && loose === 1;
+  const body = files.length > 1 ? `The changes in ${plural(files.length, 'file')} are lost${loose ? `, and ${plural(loose, 'untracked file')} deleted` : ''}. This can't be undone.`
+    : deletes ? `${one.path} is not tracked by git, so it is deleted. This can't be undone.` : `Your changes to ${one.path} are lost. This can't be undone.`;
+  const d = scmDialog({ icon: 'warning', hook: 'discard', body,
+    headline: files.length > 1 ? `Discard all changes in ${plural(files.length, 'file')}?` : `${deletes ? 'Delete' : 'Discard changes in'} ${one.path.split('/').pop()}?`,
+    actions: [cancelButton(() => d), filledButton(deletes ? 'Delete file' : files.length > 1 ? 'Discard all' : 'Discard', () => { d.closeDialog(); gitDo(repo.repo, 'scm_discard', { paths: pathsOf(files) }, 'Discard'); }, { 'data-discard': 'yes' })] });
+}
+const changesActs = (repo, files) => rowActs(rowAct('undo', 'Discard All Changes', () => discardAsk(repo, files)), rowAct('add', 'Stage All Changes', () => stageFiles(repo, files)));
+const stagedActs = (repo, files) => rowActs(rowAct('remove', 'Unstage All Changes', () => unstageFiles(repo, files)));
 
 function repoRow(repo, shown) {
   const sync = repo.ahead + repo.behind > 0;
@@ -66,7 +89,7 @@ function repoRow(repo, shown) {
   M3.icon('folder', { size: 18 }), h('span', { class: 'scm-repo-name max-w-28 shrink-0 truncate', text: repo.name }),
   h('span', { class: 'scm-repo-path min-w-8 flex-1 truncate text-label-small text-on-surface-variant', text: repo.short }),
   h('span', { class: 'flex min-w-0 shrink items-center gap-1 overflow-hidden' },
-    withId(M3.statusBadge({ role: 'info', label: `${repo.branch}${repo.files.length ? '*' : ''}`, icon: 'fork_right', small: true }), null, { class: 'scm-branch' }),
+    withId(M3.statusBadge({ role: 'info', label: `${repo.branch}${repo.files.length + repo.staged.length ? '*' : ''}`, icon: 'fork_right', small: true }), null, { class: 'scm-branch' }),
     sync && withId(M3.statusBadge({ role: 'neutral', label: [repo.behind && `${repo.behind}↓`, repo.ahead && `${repo.ahead}↑`].filter(Boolean).join(' '), icon: null, small: true }), null, { class: 'scm-sync' })),
   h('span', { class: `scm-more shrink-0 ${shown ? 'flex' : 'hidden group-hover/row:flex group-focus-within/row:flex'}` },
     withId(M3.iconButton({ icon: 'more_horiz', label: 'More Actions…' }), null, { 'data-repo-menu': repo.repo }))), 1);
@@ -207,28 +230,37 @@ function repoMenu(repo, anchor) {
 
 function paintScm() {
   const repos = SC.repos, list = !!prefs.scmList, box = $('#grp-changes');
-  const all = Array.isArray(repos) ? repos.reduce((n, r) => n + r.files.length, 0) : 0;
+  const all = Array.isArray(repos) ? repos.reduce((n, r) => n + r.files.length + r.staged.length, 0) : 0;
   railBadge('scm', all && M3.countBadge({ count: all, role: 'info', label: plural(all, 'change') }));
   keyed($('#scm-view'), list, () => M3.icon(list ? 'account_tree' : 'list', { size: 18 }));
   $('#scm-view').title = $('#scm-view').ariaLabel = list ? 'View as Tree' : 'View as List';
-  const act = (icon, label, data) => withId(M3.iconButton({ icon, label }), null, { class: 'scm-act', ...data });
-  const fileRow = (repo, f, depth) => {
+  const fileRow = (repo, f, depth, staged) => {
     const name = f.path.split('/').pop(), dir = f.path.slice(0, -name.length - 1), there = f.letter !== 'D' && taskPath(repo.repo, f.path);
     return Tree.row(h('div', { class: `scm-file group/row s-${f.letter} text-on-surface current:bg-primary-container current:text-on-primary-container`, role: 'button', tabindex: 0, 'data-repo': repo.repo, 'data-path': f.path, 'data-letter': f.letter,
-      'data-file': `${repo.repo}\n${f.path}`, title: `${f.path}${f.from ? ` (from ${f.from})` : ''} · ${LETTERS[f.letter] || f.letter}` },
+      'data-stage': staged ? 'staged' : 'changes', 'data-file': `${repo.repo}\n${f.path}`, title: `${f.path}${f.from ? ` (from ${f.from})` : ''} · ${LETTERS[f.letter] || f.letter}` },
     Files.iconFor(name), h('span', { class: 'scm-name min-w-0 shrink truncate', text: name }), list && dir && h('span', { class: 'scm-dir min-w-0 flex-1 truncate text-label-small text-on-surface-variant', text: dir }),
     h('span', { class: 'ml-auto flex shrink-0 items-center gap-1' },
-      h('span', { class: 'scm-acts hidden group-hover/row:flex group-focus-within/row:flex' }, there && act('description', 'Open File', { 'data-open': there }), act('difference', 'Open Changes', { 'data-changes': '' })),
+      rowActs(there && rowAct('description', 'Open File', () => openFile(there)),
+        ...(staged ? [rowAct('remove', 'Unstage Changes', () => unstageFiles(repo, [f]))]
+          : [rowAct('undo', 'Discard Changes', () => discardAsk(repo, [f])), rowAct('add', 'Stage Changes', () => stageFiles(repo, [f]))])),
       letterBadge(f.letter))), depth);
   };
-  const changes = (repo) => (list ? repo.files.map((f) => fileRow(repo, f, 1)) : scmTree(repo.files, repo.repo, 1, (f, d) => fileRow(repo, f, d)));
+  const group = (repo, staged, depth) => {
+    const files = staged ? repo.staged : repo.files, row = (f, d) => fileRow(repo, f, d, staged);
+    return list ? files.map((f) => row(f, depth)) : scmTree(files, staged ? `staged:${repo.repo}` : repo.repo, depth, row, (under) => (staged ? stagedActs : changesActs)(repo, under));
+  };
+  // with something staged, Changes holds VS Code's two groups, Staged Changes first
+  const changes = (repo) => (!repo.staged.length ? group(repo, false, 1) : [
+    scmSection('scm:staged', 'Staged Changes', repo.staged.length, () => group(repo, true, 2), { acts: stagedActs(repo, repo.staged), depth: 1 }),
+    repo.files.length > 0 && scmSection('scm:unstaged', 'Changes', repo.files.length, () => group(repo, false, 2), { acts: changesActs(repo, repo.files), depth: 1 })]);
   keyed(box, [repos, list, prefs.foldedDirs, prefs.scmRepo, S.st?.cwd], () => {
     if (!repos) return scmNote('Reading…');
     if (repos.error) return scmNote(repos.error);
     if (!repos.length) return scmNote('No repository in this task\'s folder.');
-    const shown = scmShown(repos);
+    const shown = scmShown(repos), count = shown.files.length + shown.staged.length;
     return [scmSection('scm:repositories', 'Repositories', null, () => repos.map((r) => repoRow(r, r === shown))),
-      scmSection('scm:changes', 'Changes', shown.files.length, () => changes(shown), () => [commitBox(shown), !shown.files.length && scmNote('No changes.')])];
+      scmSection('scm:changes', 'Changes', count, () => changes(shown), { lead: () => [commitBox(shown), !count && scmNote('No changes.')],
+        acts: !shown.staged.length && shown.files.length > 0 && changesActs(shown, shown.files) })];
   });
   markCurrent();
 }
@@ -362,13 +394,12 @@ Tabs.register('graph', { view: 'graph', name: () => 'Git Graph', title: () => 'G
   paint: (t, { host }) => mountGraph(host) });
 
 async function onScmClick(e) {
-  const open = e.target.closest('[data-open]'), pick = e.target.closest('[data-pick]'), fold = e.target.closest('[data-fold]'), file = e.target.closest('.scm-file'), commit = e.target.closest('.scm-commit');
+  const pick = e.target.closest('[data-pick]'), fold = e.target.closest('[data-fold]'), file = e.target.closest('.scm-file'), commit = e.target.closest('.scm-commit');
   const more = e.target.closest('[data-repo-menu]');
   if (more) { e.stopPropagation(); return repoMenu(repoOf(more.dataset.repoMenu), more); }
-  if (open) { e.stopPropagation(); return openFile(open.dataset.open); }
   if (pick) { prefs.scmRepo = pick.dataset.pick; savePrefs(); return paintScm(); }
   if (fold) { prefs.foldedDirs[fold.dataset.fold] = !prefs.foldedDirs[fold.dataset.fold]; savePrefs(); return paintScm(); }
-  if (file) return showDiff({ repo: file.dataset.repo, path: file.dataset.path, letter: file.dataset.letter, commit: file.dataset.commit || null });
+  if (file) return showDiff({ repo: file.dataset.repo, path: file.dataset.path, letter: file.dataset.letter, stage: file.dataset.stage || null, commit: file.dataset.commit || null });
   if (!commit) return null;
   const key = `${commit.dataset.repo}@${commit.dataset.commit}`;
   SC.open = { ...SC.open, [key]: !SC.open[key] };
