@@ -145,12 +145,13 @@
   }
 
   const CLOSE_SHOWS = {
+    hover: { close: 'inline-flex opacity-0 transition-opacity duration-150 ease-effects-fast group-hover:opacity-100 group-focus-within:opacity-100 group-aria-selected:opacity-100', tab: 'pr-1' },
     active: { close: 'hidden group-aria-selected:inline-flex', tab: 'pr-3 aria-selected:pr-1' },
     always: { close: 'inline-flex', tab: 'pr-1' },
     never: { close: 'hidden', tab: 'pr-3' },
   };
 
-  function tabPill({ label, icon: glyph, picture, note, active = false, closeLabel, closeIcon = 'close', closeShows = 'always', onClick, onClose }) {
+  function tabPill({ label, icon: glyph, picture, note, active = false, closeLabel, closeIcon = 'close', closeShows = 'hover', onClick, onClose }) {
     const shows = CLOSE_SHOWS[closeShows];
     const close = h('button', { type: 'button', 'aria-label': closeLabel, 'data-part': 'close',
       class: `state-layer m-0 size-5 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-current ${shows.close}` },
@@ -172,14 +173,14 @@
 
   // The × only hides the tab and whatever runs in it keeps running, unless onClose takes the × over.
   // picture: a file's own picture (an element) in place of a Material Symbol named by icon
-  function editorTab({ label, icon: glyph, picture, note, active, closeLabel = 'Hide (keeps running)', closeIcon, onSelect, onHide, onClose } = {}) {
+  function editorTab({ label, icon: glyph, picture, note, active, closeLabel = 'Hide (keeps running)', closeIcon, closeShows, onSelect, onHide, onClose } = {}) {
     const hide = () => {
       const neighbour = [el.nextElementSibling, el.previousElementSibling].find((x) => x?.getAttribute('role') === 'tab');
       el.remove();
       neighbour?.focus();  // keyboard users stay in the strip
       onHide?.();
     };
-    const el = tabPill({ label, icon: glyph, picture, note, active, closeLabel, closeIcon, onClick: () => onSelect?.(), onClose: onClose || hide });
+    const el = tabPill({ label, icon: glyph, picture, note, active, closeLabel, closeIcon, closeShows, onClick: () => onSelect?.(), onClose: onClose || hide });
     return el;
   }
 
