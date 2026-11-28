@@ -56,6 +56,12 @@ module.exports = (step, T) => {
     await T.click('#nt-start');
     await T.until('it asks for a name', `document.querySelector('#nt-said').textContent === 'Not started: give the task a name or its Linear link.'`, 10000);
     await T.js(`const i = document.querySelector('#nt-task'); i.value = 'PLA-4242'; i.dispatchEvent(new Event('input', { bubbles: true }))`);
+    // a saved group may have chosen repositories already (an earlier part saves some): each chip's × takes it off
+    for (let i = 0; i < 20 && await T.js(`return !!document.querySelector('#nt-repos [data-repo] button[aria-label^="Remove"]')`); i++) {
+      await T.js(`document.querySelector('#nt-repos [data-repo] button[aria-label^="Remove"]').click()`);
+      await T.sleep(100);
+    }
+    assert.equal(await T.js(`return document.querySelectorAll('#nt-repos [data-repo]').length`), 0, 'no repository chosen');
     await T.click('#nt-start');
     await T.until('it asks for a repository', `document.querySelector('#nt-said').textContent === 'Not started: choose at least one repository or group.'`, 10000);
     assert.equal(tasks(), kept, 'no task folder was made');
