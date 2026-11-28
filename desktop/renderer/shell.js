@@ -143,7 +143,7 @@ const RAIL = [
   { id: 'team', icon: 'groups', label: 'Team: the agents of this task' },
   { id: 'steps', icon: 'checklist', label: 'Steps: what the plan has done' },
   { id: 'notes', icon: 'description', label: 'Notes: notepad and secrets' },
-  { id: 'rules', icon: 'gavel', label: 'Rules: the notepads every task follows, and their rules' },
+  { id: 'rules', icon: 'gavel', label: 'Rules: the lint rules, and the notepads every task follows' },
   { id: 'skills', icon: 'psychology', label: 'Skills: what the team\'s sessions know how to do' },
 ];
 // ---- the user's avatar at the rail's foot: a click shows their name and details, kept in the settings (settings.py user)

@@ -8,7 +8,7 @@
 // pane below an open one stays on screen. A folded pane is its header, in its place. A pane opening or closing springs
 // to its new height (M3's spatial-fast) and the rows it opens fade in (effects-fast); with reduced motion, at once.
 const Panes = (() => {
-  const MIN_BODY = 120, MAIN = { code: 'files', scm: 'changes', notes: 'taskdocs', rules: 'rules' };
+  const MIN_BODY = 120, MAIN = { code: 'files', scm: 'changes', notes: 'taskdocs', rules: 'notepads' };
   const box = document.getElementById('side-scroll');
   let part = null, shown = [], open = [], auto = null, frame = 0, moving = 0;  // moving: the paint whose panes are springing
   const body = (g) => g.querySelector(':scope > .pane-body');

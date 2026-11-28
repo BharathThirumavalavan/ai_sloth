@@ -265,9 +265,10 @@ function deviationPinned(c) {
 
 // A lint rule the user said in chat: their words, each language, and the linter rule it maps to there.
 const lintMaps = (e) => `${e.linter} ${[e.rule].flat().join(', ')}`;
+const languageName = (lang) => ({ javascript: 'JavaScript', typescript: 'TypeScript' })[lang] || capital(lang);
 function rulePinned(c) {
   const enforce = Object.entries(c.exact.enforce || {});
-  return M3.ruleProposalCard({ rule: c.exact.words, language: enforce.map(([lang]) => lang).join(', '), maps: enforce.map(([, e]) => lintMaps(e)).join('; '),
+  return M3.ruleProposalCard({ rule: c.exact.words, language: enforce.map(([lang]) => languageName(lang)).join(', '), maps: enforce.map(([, e]) => lintMaps(e)).join('; '),
     onApprove: () => answerCard(c, 'approve'), onReject: () => answerCard(c, 'reject') });
 }
 

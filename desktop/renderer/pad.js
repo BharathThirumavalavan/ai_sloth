@@ -10,7 +10,7 @@ const globalName = (id) => (String(id || '').startsWith(GLOBAL) ? id.slice(GLOBA
 const globalTitle = (name) => name.replace(/\.(md|html)$/, '');
 // list: [{ name, title, kind, rules }] A to Z (null until read); rules: rules.py show ({ rules, problems }); shown: the
 // text read last, { name, kind, text } or { name, error }
-const GP = { list: null, folder: '', rules: null, shown: null, reading: null, making: false };
+const GP = { list: null, folder: '', rules: null, shown: null, reading: null, making: false, cards: '' };
 
 function paintPad() {
   const pad = S.st.pad, words = S.st.words || [];
@@ -20,25 +20,34 @@ function paintPad() {
     : []).concat(words.length ? h('button', { class: 'row pad-row', 'data-pad': 'words', title: `What each of the team's own words means in this task · ${plural(words.length, 'word')}` },
     h('span', { class: 'grow', text: 'Words used in this task' })) : []), true);
   paintPadView();
+  followLintCards();
 }
 
-// ---- the Rules part: the global notepads (A to Z, + makes one) and the rules the engine reads in them ---------------
+// ---- the Rules part: one Lint rules entry, which opens the Rules page, then the global notepads (A to Z, + makes one) --
 function paintGlobals() {
-  const globals = GP.list || [], rules = GP.rules?.rules || [], problems = GP.rules?.problems || [];
+  const globals = GP.list || [];
   foldSum('notepads', globals.length ? plural(globals.length, 'notepad') : '', true, globals.length);
-  paintNotepadList();
-  foldSum('rules', rules.length ? plural(rules.length, 'rule') : '', true, rules.length);
-  const unchecked = problems.length ? [{ id: 'problems', label: `${plural(problems.length, 'line')} not checked: see why`, title: problems.join('\n'), icon: 'warning', iconClass: 'text-warn-icon' }] : [];
-  sideList($('#grp-rules'), { label: 'Rules', onPick: openRules,
-    items: [...unchecked, ...rules.map((r) => ({ id: r.id, label: `${r.id} ${r.words}`, title: `${r.id} (${r.notepad}): ${r.words}`, icon: 'rule' }))],
-    empty: GP.rules ? h('div', { class: 'quiet pad-none', text: 'No rules: a notepad line that ends in a check: tag is one.' }) : null });
+  paintRulesSide();
   if (S.layout?.groups.some((g) => g.active === 'rules')) Tabs.repaint('rules');
 }
 
-function paintNotepadList() {
+function paintRulesSide() {
+  const lint = GP.rules?.lint?.rules.length || 0;
+  sideList($('#grp-rules'), { label: 'Rules', selected: S.view === 'rules' ? 'lint' : null, onPick: openRules,
+    items: [{ id: 'lint', label: 'Lint rules', icon: 'gavel', title: `${plural(lint, 'lint rule')}: each in your words, its language and the linter rule it maps to`,
+      trailing: lint ? M3.countBadge({ count: lint, role: 'neutral', label: plural(lint, 'lint rule') }) : null }] });
   sideList($('#grp-notepads'), { label: 'Notepads', selected: S.view === 'pad' ? S.padId : null, onPick: (id) => { GP.shown = null; showPad(id); },  // read again: the file may have changed
     items: (GP.list || []).map((n) => ({ id: GLOBAL + n.name, label: n.title, icon: n.kind === 'html' ? 'html' : 'description', title: `${n.name}: shared by every task${n.rules ? ` · ${plural(n.rules, 'rule')}` : ''}` })),
     empty: GP.list ? h('div', { class: 'quiet pad-none', title: GP.folder, text: 'No notepads yet.' }) : null });
+}
+
+// A lint rule the user said in chat waits on the Rules page too; once answered, the lint rules are read again.
+const lintCards = () => waitingCards().filter((c) => c.kind === 'lint-rule' && !c.invalid);
+function followLintCards() {
+  const key = lintCards().map((c) => `${c.id}.${c.version}`).join();
+  if (key === GP.cards) return;
+  GP.cards = key;
+  refreshGlobals();
 }
 
 async function refreshGlobals() {
@@ -63,7 +72,6 @@ function paintRulesTab(host) {
           rows: rules.map((r) => [r.id, notepad(r), r.words, [r.check, ...(r.args || [])].join(' ') + (r.langs ? ` (${r.langs.join(', ')})` : ''), r.target,
             h('span', { class: 'whitespace-nowrap', text: [r.when].flat().join(', ') })]) }))));
 }
-const LANGUAGES = { javascript: 'JavaScript', typescript: 'TypeScript' };
 // rules.py names a lint tool's install command in backticks ("Install it with `pipx install ruff`."): a chip copies it
 function warnBanner(text) {
   const m = /^(.*?)\s*Install (?:it )?with `([^`]+)`\s*(.*)$/.exec(text), command = m?.[2];
@@ -78,7 +86,7 @@ function lintSection(lint) {
   if (!lint) return null;
   const rules = lint.rules || [], warnings = lint.problems || [];
   const row = (r, lang, e) => {
-    const el = M3.ruleRow({ rule: r.words, language: LANGUAGES[lang] || capital(lang), maps: lintMaps(e) });
+    const el = M3.ruleRow({ rule: r.words, language: languageName(lang), maps: lintMaps(e) });
     el.dataset.lint = el.title = r.id;
     return el;
   };
@@ -87,9 +95,10 @@ function lintSection(lint) {
       h('div', { class: 'flex h-8 items-center gap-4 px-3 text-label-medium-emphasized text-on-surface-variant' }, h('span', { class: 'flex-1', text: 'Rule' }), h('span', { class: 'w-32', text: 'Language' }), h('span', { class: 'w-56', text: 'Maps to' })),
       rules.flatMap((r) => Object.entries(r.enforce || {}).map(([lang, e]) => row(r, lang, e))))
       : quietLine('No lint rules yet: a card asks you before a new one is kept.'),
+    S.st ? lintCards().map(rulePinned) : null,
     warnings.length ? h('div', { class: 'lint-warnings flex flex-col gap-2' }, warnings.map(warnBanner)) : null);
 }
-Tabs.register('rules', { view: 'rules', glyph: 'gavel', name: () => 'Rules', title: () => 'Every rule of the global notepads', icon: () => Files.icon('list'), paint: (t, { host }) => paintRulesTab(host) });
+Tabs.register('rules', { view: 'rules', glyph: 'gavel', name: () => 'Rules', title: () => 'The lint rules and every rule of the global notepads', icon: () => Files.icon('list'), paint: (t, { host }) => paintRulesTab(host) });
 const openRules = () => Tabs.open({ kind: 'rules', key: 'rules' });
 
 async function readGlobal(name) {
@@ -137,7 +146,7 @@ function paintPadView() {
   if (padFresh) S.finds?.pad.run();  // the text on the page changed: find again in what shows now
   if (S.view === 'pad') paintSuggest();  // the entry's waiting suggestions: their marks, and Share with team beside the find box
   for (const r of document.querySelectorAll('#grp-pad .pad-row')) r.classList.toggle('current', S.view === 'pad' && r.dataset.pad === S.padId);
-  paintNotepadList();
+  paintRulesSide();
   Tabs.paint();  // the tab's name and its title actions follow the entry shown, the delete question and the box
 }
 
@@ -278,7 +287,6 @@ function wirePad() {
   $('#pad-add').addEventListener('click', () => togglePadNew(true));
   $('#notepad-add').addEventListener('click', () => togglePadNew(true, null, true));
   $('#grp-pad').addEventListener('click', (e) => { const r = e.target.closest('[data-pad]'); if (r) showPad(r.dataset.pad); });
-  $('#rules-open').addEventListener('click', openRules);
   $('#activity [data-id="rules"]').addEventListener('click', refreshGlobals);  // read again: the notepads may have changed on disk
   $('#pad-box').addEventListener('submit', savePad);
   $('#pad-cancel').addEventListener('click', () => togglePadNew(false));
