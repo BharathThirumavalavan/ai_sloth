@@ -315,7 +315,7 @@ permissions() {  # permissions <role> → settings JSON
   if sloth; then
     [ ! -e "$USER_SETTINGS" ] || user="$(jq -ce '{hooks: (.hooks // {}), deny: (.permissions.deny // [])}' "$USER_SETTINGS")" \
       || die "$USER_SETTINGS could not be read, so its hooks and deny rules cannot be carried into $role's settings; nothing was started for $role"
-    skoff="$("$PY" "$SKILL/scripts/skills.py" overrides "$G")" || die "the bundled skills to turn off could not be worked out (said above)"
+    skoff="$("$PY" "$SKILL/scripts/skills.py" overrides "$G" "$role")" || die "the skills to turn off for $role could not be worked out (said above)"
   fi
   jq -nc --argjson n "${#allow[@]}" --argjson user "$user" --argjson skoff "$skoff" --arg g "$G" --arg h "$hook" --arg f "$fwd" --arg gate "$gate" --arg release "$release" --arg perm "$perm" --arg seen "$seen" --arg posted "$posted" \
     --arg dev "$dev" --arg rc "$rc" --arg nudge "$nudge" --arg act "$act" --argjson stopt "$stopt" \

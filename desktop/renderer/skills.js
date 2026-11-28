@@ -2,13 +2,15 @@
 // The Skills part: the skills the team's sessions load, one folder of plugin folders beside the settings file
 // (skill/scripts/skills.py, asked through the bridge's skills_* calls). The side bar has a section per plugin folder,
 // the user's own first (its + makes a skill), then Claude Code's bundled skills a preset turns on, read only. A skill
-// opens as a tab: who uses it at the top, then its SKILL.md as a preview, or its text while Edit is pressed. The side
-// bar's "Import from Claude Code" opens what ~/.claude has as a list to tick. Loaded after app.js and docs.js.
+// opens as a tab: who uses it at the top, a chip per member of the team to give it to, then its SKILL.md as a preview,
+// or its text while Edit is pressed. The side bar's "Import from Claude Code" opens what ~/.claude has as a list to
+// tick. Loaded after app.js and docs.js.
 
 // list: skills.py list as the bridge gives it, null until read: { folder, own (the user's own plugin), plugins:
 //   [{ plugin, folder, skills: [{ name, full, description, file, roles }] }], builtin: [{ name, on, by: [{ preset, role }] }] }
-// open: an open skill's page by its full name (plugin:name): { text, file, usage, problems, draft (the text being
-//   written, null while the preview shows), said (why a save was refused), asking (Remove waits for its yes) }
+// open: an open skill's page by its full name (plugin:name): { text, file, usage, team (the preset its chips save
+//   into, as settings_get gives it), saving, problems, draft (the text being written, null while the preview shows),
+//   said (why a save was refused), asking (Remove waits for its yes) }
 // naming: the name a new skill is being given, { value, problem }, else null
 // imports: skills.py import --list, each row with its tick; null until read
 const SK = { list: null, open: new Map(), naming: null, imports: null, importing: false };
@@ -127,23 +129,41 @@ function openSkill(full, edit = false) {
 }
 
 // ---- a skill's tab -----------------------------------------------------------------------------------------------
+// The team a skill is given to on its page: the open task's preset, else the one new tasks start with.
+const teamOf = (d) => [d.task?.preset, d.default].map((n) => d.presets?.find((p) => p.name === n && !p.problem)).find(Boolean) || null;
+
 async function readSkill(full, s) {
-  const [r, u] = await Promise.all([api.call('skill_read', { skill: full }), api.call('skill_usage', { skill: full })]);
-  Object.assign(s, { text: r.text ?? null, file: r.file, problems: r.problems || null, usage: u.problems ? null : u, read: true });
+  const [r, u, d] = await Promise.all([api.call('skill_read', { skill: full }), api.call('skill_usage', { skill: full }), api.call('settings_get')]);
+  Object.assign(s, { text: r.text ?? null, file: r.file, problems: r.problems || null, usage: u.problems ? null : u, team: teamOf(d), read: true });
   if (s.edit && s.text != null) s.draft = s.text;
   Tabs.repaint(skillKey(full));
 }
 
-// Worked out by the engine when the tab opens, never written into the SKILL.md.
+// A member's chip gives the skill to that member or takes it away, saved into the preset as the Team page saves it.
+async function giveSkill(full, member, on) {
+  const s = SK.open.get(full), p = s.team;
+  const agents = p.agents.map(({ role_text, instructions_full, instructions_changed, ...a }) => (a.name !== member ? a : { ...a, skills: on ? [...a.skills, full] : a.skills.filter((x) => x !== full) }));
+  s.saving = true;
+  Tabs.repaint(skillKey(full));
+  const r = await api.call('settings_do', { action: 'preset_save', data: { name: p.name, agents, steps: p.steps } });
+  status(`${r.ok ? '✓' : '✗'} ${r.status || r.error}`, r.ok ? 'ok' : 'bad');
+  s.saving = false;
+  await readSkill(full, s);
+  refreshSkills();
+}
+
+// Worked out by the engine from the saved presets when the tab opens, never written into the SKILL.md.
 function usesBox(full, s) {
-  const u = s.usage, line = (cls, text) => h('p', { class: `${cls} m-0 text-body-medium text-on-surface-variant`, text });
+  const u = s.usage, p = s.team, line = (cls, text) => h('p', { class: `${cls} m-0 text-body-medium text-on-surface-variant`, text });
+  const others = byPreset((u?.named_by || []).filter((r) => r.preset !== p?.name));
   return h('div', { class: 'skill-uses flex shrink-0 flex-col gap-2 border-b border-outline-variant px-6 py-4 font-sans', 'aria-label': 'Who uses it' },
     h('div', { class: 'skill-named flex flex-wrap items-center gap-2' }, h('span', { class: 'text-label-large-emphasized text-on-surface', text: 'Who uses it' }),
-      !u ? line('', 'Who uses it could not be read.') : u.named_by.length ? byPreset(u.named_by).map((label) => M3.assistChip({ label, icon: 'groups', onClick: () => Settings.open('team') }))
-        : line('', 'No preset names it.')),
-    u ? [line('skill-required', u.required_by.length ? `Required by ${u.required_by.map((r) => `${r.preset}: ${r.reports.join(', ')} must name it`).join(' · ')}` : 'No report rule requires it.'),
-      u.used.length ? h('div', { class: 'skill-used' }, M3.inlineTable({ columns: ['Task', 'Session', 'Calls', 'Last'], rows: u.used.map((c) => [c.task, c.role, String(c.calls), c.last ? hm(c.last) : '']) }))
-        : line('skill-called', 'No session of a task here has called it yet.')] : null,
+      p ? [p.agents.map((a) => withId(M3.filterChip({ label: capital(a.name), selected: a.skills.includes(full), disabled: !!s.saving, onChange: (on) => giveSkill(full, a.name, on) }), null, { 'data-member': a.name })),
+        h('span', { class: 'skill-team text-label-medium text-on-surface-variant', text: `Team of ${p.name}` })] : null,
+      !u ? line('', 'Who uses it could not be read.') : !p && !others.length ? line('', 'No preset names it.') : null),
+    others.length ? h('div', { class: 'skill-others flex flex-wrap items-center gap-2' }, h('span', { class: 'text-label-medium text-on-surface-variant', text: 'Also named by' }),
+      others.map((label) => M3.assistChip({ label, icon: 'groups', onClick: () => Settings.open('team') }))) : null,
+    u ? line('skill-required', u.required_by.length ? `Required by ${u.required_by.map((r) => `${r.preset}: ${r.reports.join(', ')} must name it`).join(' · ')}` : 'No report rule requires it.') : null,
     line('skill-when', SAYS_WHEN));
 }
 
