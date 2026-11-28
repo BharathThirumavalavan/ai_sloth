@@ -223,7 +223,6 @@ const refreshTeam = () => once('team', async () => {
 });
 
 const refreshPeek = () => once('peek', async () => {
-  if (S.terms.get(S.role)?.live) return;  // its live terminal is on screen already
   const role = S.role, asked = S.peekAsked;
   if (!watchingSession() || !isSession(role)) return null;  // a plain shell has no screen to read: only its live terminal
   const r = await api.call('peek', { role });

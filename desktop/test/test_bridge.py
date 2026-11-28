@@ -23,6 +23,10 @@ import bridge  # noqa: E402  after HC is set: group_read.py reads it once, when 
 
 RULE = "─" * 40
 TRUST = f"{RULE}\n Accessing workspace:\n /home/someone/project\n Is this a project you trust?\n\n ❯ No, exit\n   Yes, I trust this folder\n\n Enter to confirm · Esc to cancel\n"
+REAL_TRUST = (f"\n{'─' * 200}\n Accessing workspace:\n\n /home/someone/project\n\n Quick safety check: Is this a project you created or one you trust? "
+              "(Like your own code, a well-known open source project, or work from your team). If not, take a moment to review what's in this\n folder first.\n\n"
+              " Claude Code'll be able to read, edit, and execute files here.\n\n Security guide\n\n ❯ No, exit\n   Yes, I trust this folder\n\n"
+              " Enter to confirm · Esc to cancel\n")
 THREE = f"{RULE}\n Pick a model\n   Opus\n ❯ Sonnet\n   Haiku\n   Enter to confirm · Esc to exit\n"
 NUMBERED = "● Bash(npm install date-fns)\n  Do you want to proceed?\n  ❯ 1. Yes\n    2. Yes, and don't ask again for npm install\n    3. No\n"
 LIST_ABOVE = ("● Here is what I will do:\n  1. Delete the old table\n  2. Rename the column\n  3. Rebuild the index\n  4. Drop the backups\n\n"
@@ -89,6 +93,13 @@ screen("tester", THREE)
 check("a matching answer presses exactly the keys that reach it",
       (bridge.answer("g", D, "tester", "3", bridge.prompt_on("g", "tester")[1]["id"]), calls()),
       ({"ok": True, "status": "You answered: 3. Haiku"}, [["keys", "g-tester", "down", "enter"]]))
+screen("tester", REAL_TRUST)
+p = bridge.prompt_on("g", "tester")[1]
+check("Claude Code's own trust screen (read from a real session): its question, both choices, and Down then Enter for Yes",
+      (p["question"].splitlines()[:3], p["options"], p["keys"]),
+      (["Accessing workspace:", "/home/someone/project", "Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open "
+        "source project, or work from your team). If not, take a moment to review what's in this"], [("1", "No, exit"), ("2", "Yes, I trust this folder")],
+       {"1": ["enter"], "2": ["down", "enter"]}))
 screen("coordinator", INPUT_BOX, "idle")
 check("no prompt while the session shows its input line", bridge.prompt_on("g", "coordinator")[1], None)
 (D / "g-tester.screen").write_text(TRUST)  # herdr still hands out the last screen of a session that has ended

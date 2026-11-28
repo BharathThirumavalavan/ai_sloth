@@ -81,13 +81,14 @@ async function attachTerm(name) {
   await api.term.open(name, ...w.termSize());
 }
 
+// While the session asks something, its read screen and answer card stand in for its terminal.
 function paintTerms() {
-  const live = (name) => !!S.terms.get(name)?.live, on = watchingSession() && live(S.role), view = $('#view-peek');
+  const asking = watchingSession() && !!S.peek?.prompt, live = (name) => !!S.terms.get(name)?.live, on = watchingSession() && live(S.role) && !asking, view = $('#view-peek');
   view.classList.toggle('term-live', on);
   view.hidden = on;
   for (const f of document.querySelectorAll('iframe[data-term]')) {
     const session = !!f.closest('#page-session'), mine = !session || f.dataset.term === S.role;
-    f.hidden = !mine || !live(f.dataset.term);
+    f.hidden = !mine || !live(f.dataset.term) || (session && asking);
     if (session && mine) f.id = 'peek-term'; else f.removeAttribute('id');
   }
   for (const note of document.querySelectorAll('[data-shell-note]')) note.hidden = live(note.dataset.shellNote);
@@ -189,6 +190,7 @@ const choiceLook = (label, i) => CHOICE_LOOK[/^no\b/i.test(label) ? 'stop' : i =
 function paintPrompt() {
   const p = watchingSession() ? S.peek?.prompt : null, card = $('#prompt-card'), role = S.role;
   card.hidden = !p;
+  paintTerms();
   if (S.promptId !== (p?.id ?? null)) Object.assign(S, { promptId: p?.id ?? null, promptSince: Date.now() });
   if (p) {
     keyed(card, [role, p], () => [

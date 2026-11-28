@@ -17,6 +17,8 @@ module.exports = (step, T) => {
     await T.until('ctrl+j shuts it', `document.querySelector('#panel').hidden && !S.layout.panelOpen`);
 
     attach('TERMINAL OF THE BUILDER\r\nthe run log is at https://example.com/run/77 now\r\n');
+    T.screen('builder', '● Edit app/names.js\n  +9 −2\n');  // nothing asked: a question on its screen would bring the read screen and its card instead
+    T.states({ builder: 'working' });
     await T.openTab('team');
     await T.click('#grp-team .card[data-role="builder"]:not(.smith)');
     await T.until('the builder\'s live terminal on its tab', `!!document.querySelector('${tabOf('builder')}[aria-selected="true"]') && document.querySelector('#view-peek').classList.contains('term-live') && ${rows}.includes('TERMINAL OF THE BUILDER')`, 15000);
@@ -48,6 +50,22 @@ module.exports = (step, T) => {
     assert.equal(await T.js(`return S.team.team.builder.state !== 'stopped'`), true, 'the builder still runs');
     await T.click('#grp-team .card[data-role="builder"]:not(.smith)');
     await T.until('open again on its live terminal', `activeTab()?.key === 'session:builder' && ${rows}.includes('TERMINAL OF THE BUILDER')`, 15000);
+  });
+
+  step('W14 Claude Code\'s "trust this folder?" on a session with a live terminal brings the answer card; the choice goes to that session only, then its terminal is back', async () => {
+    const sf = path.join(fx.hcDir, `${fx.issue}-builder.screen`), was = fs.existsSync(sf) ? fs.readFileSync(sf, 'utf8') : '', states = fs.readFileSync(path.join(fx.hcDir, 'states.json'), 'utf8');
+    T.screen('builder', `${'─'.repeat(80)}\n Accessing workspace:\n\n /home/someone/project\n\n Quick safety check: Is this a project you created or one you trust? (Like your own code, a well-known open source project, or work from your team). If not, take a moment to review what's in this\n folder first.\n\n Claude Code'll be able to read, edit, and execute files here.\n\n Security guide\n\n ❯ No, exit\n   Yes, I trust this folder\n\n Enter to confirm · Esc to cancel\n`);
+    T.states({ builder: 'blocked' });
+    await T.until('the card beside the builder\'s page', `S.terms.get('builder')?.live && !document.querySelector('#prompt-card').hidden && document.querySelector('#prompt-card').getClientRects().length > 0 && document.querySelectorAll('#prompt-card .choices button').length === 2`, 15000);
+    assert.match(await T.text('#prompt-card'), /builder asks you to choose.*Is this a project you created or one you trust\?.*1 No, exit.*2 Yes, I trust this folder/s);
+    await T.shot('w14-trust-card');
+    await T.sleep(900);
+    await T.click('#prompt-card .choices button[data-choice="2"]');
+    await T.statusIs('answered', '✓ You answered: 2. Yes, I trust this folder');
+    assert.deepEqual(T.lastCall(), ['keys', `${fx.issue}-builder`, 'down', 'enter'], 'the keys that reach "Yes", to the builder only');
+    fs.writeFileSync(sf, was);
+    fs.writeFileSync(path.join(fx.hcDir, 'states.json'), states);
+    await T.until('the prompt gone: the builder\'s live terminal again', `document.querySelector('#prompt-card').hidden && document.querySelector('#view-peek').classList.contains('term-live') && !document.querySelector('#peek-term').hidden`, 8000);
   });
 
   step('W14 a stopped session\'s page has Restart and its models over it; a running one\'s has none', async () => {
