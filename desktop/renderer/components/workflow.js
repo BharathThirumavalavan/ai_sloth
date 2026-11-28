@@ -308,7 +308,7 @@
     return h('article', { 'aria-label': `Comment by ${author}`,
       class: `box-border flex flex-col gap-2 rounded-large border border-outline-variant bg-surface-container-low p-3 font-sans ${blocking ? 'border-l-4 border-l-fail-icon' : ''}` },
     h('div', { class: 'flex items-center gap-2' },
-      h('span', { class: 'inline-flex h-6 items-center gap-1 rounded-full bg-surface-container-highest px-2 text-label-medium-emphasized text-on-surface' }, icon(glyph, { size: 14 }), author),
+      h('span', { class: 'inline-flex h-6 items-center gap-1 rounded-full bg-surface-container-highest px-2 text-label-medium text-on-surface' }, icon(glyph, { size: 14, cls: 'text-primary' }), author),
       badge,
       line != null && h('span', { class: 'ml-auto font-mono text-label-small text-on-surface-variant', text: `line ${line}` })),
     h('p', { class: 'm-0 text-body-medium text-on-surface', text }), actions);

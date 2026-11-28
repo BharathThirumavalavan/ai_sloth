@@ -36,7 +36,7 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('${CARD('k1')} article > div:first-child > :nth-child(2), ${CARD('k3')} article > div:first-child > :nth-child(2)')].map((b) => b.textContent)`), ['Blocking', 'Fixed by AI'], 'its severity, or that an agent fixed it');
     assert.deepEqual(await buttons('k4'), ['Delete'], 'an information comment: delete only');
     assert.equal(await T.js(`return [...document.querySelectorAll('.monaco-editor .cgmr.rounded-full')].map((m) => m.classList.contains('bg-red')).sort().join()`), 'false,false,true,true', 'a mark per comment, red for the two that block');
-    assert.equal(await T.text(`${CARD('k3')} .border-l-2`), 'builder: Renamed to total.', 'a reply');
+    assert.equal(await T.text(`${CARD('k3')} .border-l-2`), 'Builder: Renamed to total.', 'a reply');
     await T.shot('w21-comments-editor');
   });
 
