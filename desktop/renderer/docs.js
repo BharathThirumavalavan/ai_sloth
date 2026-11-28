@@ -36,7 +36,7 @@ const TABS = {
     path: (t) => t.path && `${S.st?.cwd || ''}/${t.path}`, rel: (t) => t.path, crumbs: (t) => (t.path ? crumbsOf(t.path) : null), reveal: (t) => t.path && revealInFiles(t.path) },
   doc: { view: 'file', name: (t) => base(t.href), title: (t) => t.href, icon: (t) => Files.iconFor(base(t.href)), paint: (t, at) => paintFileTab(t, at),
     path: (t) => t.href, rel: (t) => inFolder(t.href) || t.href, crumbs: (t) => t.href.split('/').filter(Boolean).slice(-3).map((text) => ({ text })) },
-  diff: { view: 'diff', page: '#view-diff', name: (t) => base(t.path), note: (t) => (t.commit ? t.commit.slice(0, 7) : STAGES[t.stage] || 'changes'),
+  diff: { view: 'diff', page: '#view-diff', name: (t) => base(t.path), note: (t) => (t.commit ? t.commit.slice(0, 7) : STAGES[t.stage || 'changes']),
     title: (t) => `${base(t.repo)}/${t.path}`, icon: (t) => Files.iconFor(base(t.path)), paint: (t) => paintDiffTab(t),
     path: (t) => `${t.repo}/${t.path}`, rel: (t) => diffRel(t) || `${base(t.repo)}/${t.path}`,
     crumbs: (t) => (diffRel(t) ? crumbsOf(diffRel(t)) : [base(t.repo), ...t.path.split('/')].map((text) => ({ text }))), reveal: (t) => diffRel(t) && revealInFiles(diffRel(t)) },
@@ -690,11 +690,10 @@ function paintSettingsTab() {
 }
 
 // ---- a change: Monaco's diff editor, with the review's comments under their lines ----------------------------------
-// From Source Control (scm.js): a file's change against the last commit, in the index (stage "staged"), in the
-// working tree only (stage "changes"), or in one commit. Read again each time it is opened from there.
-function showDiff({ repo, path, letter, stage = null, commit = null }) {
-  const tab = { kind: 'diff', key: `diff:${repo}|${path}|${stage || ''}|${commit || ''}`, repo, path, letter: { U: 'A', R: 'M', C: 'M' }[letter] || letter,
-    ...(stage && { stage }), ...(commit && { commit }) };
+// A file's change against the last commit, or in one commit. Read again each time it is opened.
+function showDiff({ repo, path, letter, commit = null }) {
+  const tab = { kind: 'diff', key: `diff:${repo}|${path}||${commit || ''}`, repo, path, letter: { U: 'A', R: 'M', C: 'M' }[letter] || letter,
+    ...(commit && { commit }) };
   drop(tab.key);
   return openTab(tab, { preview: true });
 }

@@ -467,7 +467,7 @@ step('the side bar: steps, Source Control\'s changes as a tree with their status
   await openTab('scm');
   await until('changes listed', `document.querySelectorAll('#grp-changes .scm-file').length === 2`);
   assert.equal(await js(`return ${rowWords('#grp-changes')}`),
-    'Changes2 / app / names.jsU / reminders.jsM', 'one repository: no repository row; its Changes, a folder, the files with their letters');
+    `Repositories / ${path.basename(fx.repo)}…/${path.basename(path.dirname(fx.repo))}master* / Changes2 / app / names.jsU / reminders.jsM`, 'the repository with its branch, marked as changed; its Changes, a folder, the files with their letters');
   assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-changes .scm-file')].map((r) => [r.title, r.dataset.letter, getComputedStyle(r.querySelector('.scm-letter')).color])`),
     [['app/names.js · Untracked', 'U', 'rgb(188, 238, 205)'], ['app/reminders.js · Modified', 'M', 'rgb(242, 227, 158)']], 'each letter in a badge of its status colour, its word in the tooltip');
   assert.equal(await js(`return document.querySelector('#activity [data-badge=\"scm\"]').textContent`), '2', 'the Source Control icon counts the changes');
@@ -480,7 +480,7 @@ step('the side bar: steps, Source Control\'s changes as a tree with their status
   await click('.group[data-group="changes"] .fold');
   await until('Changes open again', `!document.querySelector('.group[data-group="changes"]').classList.contains('is-folded')`);
   assert.deepEqual(await js(`return [...document.querySelectorAll('.group[data-group] .fold-sum')].filter((x) => x.textContent && !x.classList.contains('when-folded')).map((x) => x.textContent)`), [], 'every group\'s sum is for folded groups only');
-  assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-changes [aria-expanded] > .tree-twisty')].map((a) => getComputedStyle(a, '::before').content)`), ['"chevron_right"', '"chevron_right"']);
+  assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-changes [aria-expanded] > .tree-twisty')].map((a) => getComputedStyle(a, '::before').content)`), ['"chevron_right"', '"chevron_right"', '"chevron_right"'], 'Repositories, Changes and the folder fold');
   // a folder row folds: its files go and its chevron turns back; a second click brings them back
   await click('#grp-changes .scm-dir-row');
   await until('the folder folded', `!document.querySelector('#grp-changes .scm-file') && document.querySelector('#grp-changes .scm-dir-row').getAttribute('aria-expanded') === 'false'`);
@@ -1932,7 +1932,7 @@ step('Search: a word found in the task\'s files, by file; Match Case, Whole Word
   fs.rmSync(dir, { recursive: true });
 });
 
-step('Source Control: staged and other changes as a tree or a list with their letters; the Graph lists the commits, a commit\'s files, and a file\'s change in it', async () => {
+step('Source Control: every changed file once, staged or not, as a tree or a list with their letters; the Graph lists the commits, a commit\'s files, and a file\'s change in it', async () => {
   const git = (...a) => execFileSync('git', ['-C', fx.repo, '-c', 'user.name=test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' });
   fs.mkdirSync(path.join(fx.repo, 'docs', 'plan'), { recursive: true });
   fs.writeFileSync(path.join(fx.repo, 'docs', 'guide.txt'), 'how crews are named\n');
@@ -1944,18 +1944,18 @@ step('Source Control: staged and other changes as a tree or a list with their le
   try {
     await openTab('scm');
     await js(`dispatchEvent(new Event('focus'))`);  // a commit made in a terminal shows when the window is back in front
-    const rows = rowWords('#grp-changes');
-    await until('the staged file and the commit', `${rows} === 'Staged Changes1 / docs/plan / steps.txtA / Changes2 / app / names.jsU / reminders.jsM' && document.querySelectorAll('#grp-graph .scm-commit').length === 2`, 10000);
+    const rows = rowWords('#grp-changes'), repoLine = `Repositories / ${path.basename(fx.repo)}…/${path.basename(path.dirname(fx.repo))}master*`;
+    await until('the staged file among the others, and the commit', `${rows} === ${JSON.stringify(`${repoLine} / Changes3 / app / names.jsU / reminders.jsM / docs/plan / steps.txtA`)} && document.querySelectorAll('#grp-graph .scm-commit').length === 2`, 10000);
     assert.equal(await js(`return document.querySelector('#activity [data-badge=\"scm\"]').textContent`), '3');
     await shot('scm-tree');
     // as a list: each file with its folder beside it
     await click('#scm-view');
-    await until('a list', `${rows} === 'Staged Changes1 / steps.txtdocs/planA / Changes2 / reminders.jsappM / names.jsappU' && document.querySelector('#scm-view').title === 'View as Tree'`);
+    await until('a list', `${rows} === ${JSON.stringify(`${repoLine} / Changes3 / reminders.jsappM / steps.txtdocs/planA / names.jsappU`)} && document.querySelector('#scm-view').title === 'View as Tree'`);
     await click('#scm-view');
     await until('a tree again', `document.querySelector('#scm-view').title === 'View as List' && !!document.querySelector('#grp-changes .scm-dir-row')`);
-    // the staged file's change is the index against the last commit
-    await click('#grp-changes .scm-file[data-stage="staged"]');
-    await until('its change, in the index', `document.querySelector('.doc-tab:not([data-tab-kind="chat"]).on .doc-note')?.textContent === 'Index' && ${diffEd()}?.getModel()?.getValue() === 'one\\n'`, 10000);
+    // a staged file's change is the disk against the last commit, as every other file's
+    await click('#grp-changes .scm-file[data-path="docs/plan/steps.txt"]');
+    await until('its change', `document.querySelector('.doc-tab:not([data-tab-kind="chat"]).on .doc-note')?.textContent === 'Working Tree' && ${diffEd()}?.getModel()?.getValue() === 'one\\n'`, 10000);
     // the Graph: newest first, each a dot on its line, the branch's name on the newest; the author in the tooltip
     assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-graph .scm-commit')].map((c) => [c.querySelector('.scm-subject').textContent, c.querySelector('.scm-ref-name')?.textContent ?? null, c.title.split('\\n')[1].split(' · ')[0], !!c.querySelector('svg.scm-lanes circle')])`),
       [['add the guide', 'master', 'test', true], ['start', null, 'test', true]]);
