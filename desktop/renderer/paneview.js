@@ -10,7 +10,7 @@
 const Panes = (() => {
   const MIN_BODY = 120, MAIN = { code: 'files', scm: 'changes', notes: 'taskdocs', rules: 'notepads' };
   const box = document.getElementById('side-scroll');
-  let part = null, shown = [], open = [], auto = null, frame = 0, moving = 0, active = [];  // moving: the paint whose panes are easing, active: their runs
+  let part = null, shown = [], open = [], auto = null, frame = 0, moving = 0, active = [], drawn = new Map();  // moving: the paint whose panes are easing, active: their runs, drawn: the heights fit last laid out
   const body = (g) => g.querySelector(':scope > .pane-body');
   const isOpen = (g) => !g.classList.contains('is-folded');
   const sizes = () => { prefs.paneSizes ||= {}; return (prefs.paneSizes[part] ||= {}); };
@@ -29,6 +29,7 @@ const Panes = (() => {
     }
     // more rows below a pane's edge: its last rows fade out, none at the end
     for (const b of document.querySelectorAll('#side .pane-body')) b.classList.toggle('more', b.scrollTop + b.clientHeight < b.scrollHeight - 1);
+    drawn = new Map(shown.map((g) => [g, g.offsetHeight]));
   }
   const later = () => { if (!frame && !moving) frame = requestAnimationFrame(fit); };
 
@@ -55,8 +56,8 @@ const Panes = (() => {
 
   // groups: the sections the part shows, in the settings' order, which is the order they are drawn in.
   function paint(groups, tab) {
-    const was = tab === part ? new Map(shown.map((g) => [g, g.offsetHeight])) : new Map(), wasOpen = open;
-    // a paint while panes still ease: they stop where they are, and the new run starts there toward the new heights
+    // from the heights last drawn (a fold's click has already changed its class), or, while panes still ease, where they are now
+    const was = tab === part ? new Map(shown.map((g) => [g, (!moving && drawn.get(g)) || g.offsetHeight])) : new Map(), wasOpen = open;
     for (const run of active) run.stop?.();
     for (const g of shown) g.style.height = '';
     part = tab;
