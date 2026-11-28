@@ -369,6 +369,8 @@ section.group[data-group="team"] .side-title { position: relative; }
 
 /* ---- diff ---- */
 #diff-body { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; font-size: 13px; }  /* Monaco's diff editor fills it (docs.js) */
+#diff-body .gutter-insert { box-shadow: inset 2px 0 0 var(--color-success-icon); }
+#diff-body .gutter-delete { box-shadow: inset 2px 0 0 var(--color-fail-icon); }
 
 /* a line can be clicked to comment on it; the picked one is marked until it is sent */
 .empty { padding: 8px 24px; color: var(--dim); }

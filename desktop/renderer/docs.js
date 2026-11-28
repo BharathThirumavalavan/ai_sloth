@@ -710,7 +710,7 @@ function diffEditor(monaco) {
   // long lines wrap, never a sideways scroll; the unchanged stretches fold away, as the old page showed only the changes
   D.diff = monaco.editor.createDiffEditor(D.diffEl, { ...Editor.OPTIONS, readOnly: true, originalEditable: false, renderSideBySide: prefs.split,
     useInlineViewWhenSpaceIsLimited: false, glyphMargin: true, wordWrap: 'on', diffWordWrap: 'on', hideUnchangedRegions: { enabled: true },
-    renderMarginRevertIcon: false, renderGutterMenu: false, renderOverviewRuler: false, ignoreTrimWhitespace: false });
+    renderMarginRevertIcon: false, renderGutterMenu: false, renderOverviewRuler: false, renderIndicators: false, minimap: { enabled: false }, ignoreTrimWhitespace: false });
   for (const [ed, before] of [[D.diff.getOriginalEditor(), true], [D.diff.getModifiedEditor(), false]]) wireComments(monaco, ed, before);
   D.diff.onDidUpdateDiff(() => { paintComments(); paintReviewComments(); });
   for (const [ed, side] of [[D.diff.getOriginalEditor(), 'old'], [D.diff.getModifiedEditor(), 'new']]) {  // comments.js
