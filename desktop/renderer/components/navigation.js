@@ -77,9 +77,9 @@
     const entries = new Map();
     for (const it of items) {
       const on = it.id === active;
-      const [layer, pill] = indicator('bg-primary', on);
+      const [layer, pill] = indicator('bg-primary-container', on);
       const glyph = icon(it.icon, { size: 20, filled: on });
-      const box = h('span', { class: `state-layer relative flex h-7 w-10 items-center justify-center rounded-full transition-colors duration-150 ease-effects-fast group-focus-visible:outline-3 group-focus-visible:outline-offset-2 group-focus-visible:outline-secondary ${on ? 'text-on-primary' : 'text-on-surface-variant'}` },
+      const box = h('span', { class: `state-layer relative flex h-7 w-10 items-center justify-center rounded-full transition-colors duration-150 ease-effects-fast group-focus-visible:outline-3 group-focus-visible:outline-offset-2 group-focus-visible:outline-secondary ${on ? 'text-on-primary-container' : 'text-on-surface-variant'}` },
         layer, glyph, it.badge && h('span', { class: 'absolute left-1/2 -top-1 flex' }, it.badge));
       const btn = h('button', { type: 'button', 'aria-label': it.label, 'aria-current': on ? 'page' : null, 'data-id': it.id,
         class: 'group m-0 flex cursor-pointer flex-col items-center gap-1 border-0 bg-transparent p-0 font-sans outline-none' },
@@ -94,14 +94,14 @@
       const was = entries.get(active), now = entries.get(id);
       if (was) {
         was.btn.removeAttribute('aria-current');
-        was.box.classList.replace('text-on-primary', 'text-on-surface-variant');
+        was.box.classList.replace('text-on-primary-container', 'text-on-surface-variant');
         was.glyph.classList.remove('icon-filled');
         grow(was.pill, false);
       }
       active = id;
       if (!now) return;
       now.btn.setAttribute('aria-current', 'page');
-      now.box.classList.replace('text-on-surface-variant', 'text-on-primary');
+      now.box.classList.replace('text-on-surface-variant', 'text-on-primary-container');
       now.glyph.classList.add('icon-filled');
       grow(now.pill, true);
       onChange?.(id);
