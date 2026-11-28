@@ -63,7 +63,7 @@
     row(...ROLES.map((role, i) => cell(`${role} small`,
       M3.statusBadge({ role, small: true, label: ['main', '0 errors', '1 warning', 'PASS', 'Indexed'][i] })))),
     row(cell('count', M3.countBadge({ count: 3 })), cell('count 2 digits', M3.countBadge({ count: 42 })), cell('999+', M3.countBadge({ count: 1200 })),
-      cell('M3 error', M3.countBadge({ count: 3, role: 'error' })), cell('dot', M3.countBadge({ role: 'error' }))));
+      cell('M3 error', M3.countBadge({ count: 3, role: 'error' })), cell('waits for you', M3.countBadge({ count: 2, role: 'tertiary' })), cell('dot', M3.countBadge({ role: 'error' }))));
 
   section('button', 'Buttons',
     ...['filled', 'tonal', 'elevated', 'outlined', 'text', 'quiet', 'floating']
