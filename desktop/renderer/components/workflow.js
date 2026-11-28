@@ -165,11 +165,18 @@
     return card({ variant: 'filled-high', children: [body] });
   }
 
-  function taskCard({ id, title, agents = [], status, current = false, onClick } = {}) {
+  // One line cut in the middle: the start gives way first, the last folder stays; the whole path in the tooltip.
+  function pathLine(path) {
+    const p = path.replace(/\/+$/, ''), cut = p.lastIndexOf('/') + 1;
+    return tooltip(h('span', { 'data-path': '', class: 'flex min-w-0 whitespace-nowrap text-body-large text-on-surface' },
+      h('span', { class: 'truncate', text: p.slice(0, cut) }), h('span', { class: 'max-w-full shrink-0 truncate', text: p.slice(cut) })), path);
+  }
+
+  function taskCard({ id, title, path, agents = [], status, current = false, onClick } = {}) {
     return card({ variant: 'filled-high', selected: current, onClick, children: [
       h('div', { class: 'flex items-center' }, h('span', { class: 'flex-1 font-mono text-label-medium text-primary', text: id }),
         current && h('span', { role: 'img', 'aria-label': 'Current task', class: 'size-2 rounded-full bg-primary' })),
-      h('span', { class: 'text-pretty text-body-large text-on-surface', text: title }),
+      title ? h('span', { class: 'text-pretty text-body-large text-on-surface', text: title }) : path && pathLine(path),
       h('div', { class: 'mt-2 flex items-center gap-2' },
         h('span', { class: 'flex -space-x-1.5' }, agents.map((a) => avatar({ initials: a, size: 24, agent: true }))),
         status && h('span', { class: 'ml-auto' }, statusBadge({ ...status, small: true, icon: null }))),
