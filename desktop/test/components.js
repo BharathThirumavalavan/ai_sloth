@@ -195,9 +195,9 @@ app.whenReady().then(async () => {
       assert.deepEqual(r, [[['Ship it', 'Tests pass']], 1]);
     });
 
-    await step('linkify finds path:line, comment:id, note:id, msg:id and doc:slug, and leaves a trailing full stop', async () => {
-      const r = await js(`return M3.linkify('See src/a.ts:4, comment:12, note:ab, msg:u12 and doc:release-steps.').map((x) => typeof x === 'string' ? x : x.dataset.kind + '=' + x.title)`);
-      assert.deepEqual(r, ['See ', 'path=src/a.ts:4', ', ', 'comment=comment:12', ', ', 'note=note:ab', ', ', 'msg=msg:u12', ' and ', 'doc=doc:release-steps', '.']);
+    await step('linkify finds path:line and a range, comment:id, note:id, msg:id and doc:slug, as the chat does, and leaves a trailing full stop', async () => {
+      const r = await js(`return M3.linkify('See src/a.ts:4, b.py:2-3, comment:k12, note:n4, comment:12, msg:u12 and doc:release-steps.').map((x) => typeof x === 'string' ? x : x.dataset.kind + '=' + x.title)`);
+      assert.deepEqual(r, ['See ', 'path=src/a.ts:4', ', ', 'path=b.py:2-3', ', ', 'comment=comment:k12', ', ', 'note=note:n4', ', comment:12, ', 'msg=msg:u12', ' and ', 'doc=doc:release-steps', '.']);
     });
 
     await step('dialog: opens modal on the 32% scrim and closes on Escape', async () => {
