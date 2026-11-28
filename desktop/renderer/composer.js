@@ -25,9 +25,9 @@ function paintTray() {
   tray.hidden = !S.attachments.length;
   tray.replaceChildren(...S.attachments.map((a) => h('div', { class: `chip${a.busy ? ' busy' : ''}` },
     a.preview ? h('img', { src: a.preview, alt: '' }) : h('span', { class: 'icon', text: a.kind === 'video' ? '▶' : a.kind === 'image' ? '▣' : '▤' }),
-    h('span', {}, h('div', { class: 'chip-name', title: a.name, text: a.name }),
+    h('span', {}, M3.tooltip(h('div', { class: 'chip-name', text: a.name }), a.name),
       h('div', { class: 'chip-kind', text: a.busy ? 'preparing…' : a.kind === 'video' ? `video · ${plural(a.frames.length, 'still')}` : a.kind })),
-    h('button', { class: 'remove', 'aria-label': `Remove ${a.name}`, title: `Remove ${a.name}`, onclick: () => removeAttachment(a) }, Files.icon('close')))));
+    M3.tooltip(h('button', { class: 'remove', 'aria-label': `Remove ${a.name}`, onclick: () => removeAttachment(a) }, Files.icon('close')), `Remove ${a.name}`))));
 }
 
 // An attachment that will not be sent: its copies in the group folder go, and so does its preview.

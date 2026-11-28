@@ -196,7 +196,7 @@ app.whenReady().then(async () => {
     });
 
     await step('linkify finds path:line and a range, comment:id, note:id, msg:id and doc:slug, as the chat does, and leaves a trailing full stop', async () => {
-      const r = await js(`return M3.linkify('See src/a.ts:4, b.py:2-3, comment:k12, note:n4, comment:12, msg:u12 and doc:release-steps.').map((x) => typeof x === 'string' ? x : x.dataset.kind + '=' + x.title)`);
+      const r = await js(`return M3.linkify('See src/a.ts:4, b.py:2-3, comment:k12, note:n4, comment:12, msg:u12 and doc:release-steps.').map((x) => typeof x === 'string' ? x : x.dataset.kind + '=' + x.dataset.tip)`);
       assert.deepEqual(r, ['See ', 'path=src/a.ts:4', ', ', 'path=b.py:2-3', ', ', 'comment=comment:k12', ', ', 'note=note:n4', ', comment:12, ', 'msg=msg:u12', ' and ', 'doc=doc:release-steps', '.']);
     });
 
@@ -217,6 +217,40 @@ app.whenReady().then(async () => {
       await sleep(400);
       assert.ok((await shadow()).endsWith('rgba(0, 0, 0, 0.3) 0px 2px 3px 0px, rgba(0, 0, 0, 0.15) 0px 6px 10px 4px'), `level 4 on hover: ${await shadow()}`);
       win.webContents.sendInputEvent({ type: 'mouseMove', x: 1, y: 1 });
+    });
+
+    await step('tooltip: only a pointer resting 1.5 s on an icon button shows it, leaving first shows none; keyboard focus shows it at once, a click\'s focus does not', async () => {
+      const shown = () => js(`return [...document.querySelectorAll('body > [role=tooltip]')].map((t) => t.textContent)`);
+      const [x, y] = await js(`window.__ib = document.querySelector('#sec-icon-button button'); __ib.scrollIntoView({ block: 'center' }); const r = __ib.getBoundingClientRect(); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)]`);
+      const move = (to) => win.webContents.sendInputEvent({ type: 'mouseMove', ...to });
+      await js(`window.__ev = []; __ib.addEventListener('focus', () => __ev.push('focus:' + __ib.matches(':focus-visible')))`);
+      move({ x, y });
+      await sleep(1000);
+      assert.deepEqual(await shown(), [], 'nothing at 1 s');
+      await sleep(600);
+      assert.deepEqual(await shown(), ['Refresh'], 'shown by 1.6 s');
+      move({ x: 1, y: 1 });
+      await sleep(100);
+      assert.deepEqual(await shown(), [], 'gone once the pointer leaves');
+      move({ x, y });
+      await sleep(1000);
+      move({ x: 1, y: 1 });
+      await sleep(1000);
+      assert.deepEqual(await shown(), [], 'left after 1 s: none, then or later');
+      move({ x, y });
+      win.webContents.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
+      win.webContents.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
+      await sleep(300);
+      assert.deepEqual([await js('return document.activeElement === __ib'), await shown()], [true, []], 'a click focuses it and shows no tooltip');
+      move({ x: 1, y: 1 });
+      await js(`const i = document.createElement('input'); i.id = 'tip-before'; __ib.before(i); i.focus()`);
+      win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Tab' });
+      win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Tab' });
+      await sleep(50);
+      console.log('PROBE', await js(`return [document.hasFocus(), __ib.matches(':focus-visible'), window.__ev]`));
+      assert.deepEqual([await js('return document.activeElement === __ib'), await shown()], [true, ['Refresh']], 'Tab onto it shows it at once');
+      await js(`__ib.blur(); document.getElementById('tip-before').remove()`);
+      assert.deepEqual(await shown(), []);
     });
 
     await step('agent rows: a dot per status, a blinking glow only while working, and a click reaches onClick', async () => {
@@ -481,7 +515,7 @@ app.whenReady().then(async () => {
         document.body.append(line); const st = getComputedStyle(line), look = [__rgb(st.color), __rgb(st.backgroundColor), st.whiteSpace === 'nowrap' || getComputedStyle(line.children[2]).whiteSpace];
         line.querySelector('[data-kind=msg]').click(); const text = line.textContent; line.remove();
         const thread = M3.chatThread([M3.messageBubble({ from: 'user', content: 'a' }), M3.statusLine({ author: 'b', text: 'c' })]);
-        return [text, look, opened, line.dataset.from, thread.lastElementChild.classList.contains('mt-2'), M3.messageLink('u3').title]`);
+        return [text, look, opened, line.dataset.from, thread.lastElementChild.classList.contains('mt-2'), M3.messageLink('u3').dataset.tip]`);
       assert.deepEqual(r, ['updatebuilder/retry-testsWriting the 429 test (chatu12)10:44', ['rgb(191, 200, 203)', 'rgba(0, 0, 0, 0)', 'nowrap'], ['u12'], 'status', true, 'msg:u3']);
     });
 

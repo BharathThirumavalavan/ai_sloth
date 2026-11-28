@@ -244,7 +244,7 @@ function buildPadBox() {
       field('pad-new-kind', { options: [['md', '.md: Markdown'], ['html', '.html: HTML']] }, { 'aria-label': 'Kind of notepad' })),
     field('pad-new-text', { rows: 12 }, { wrap: 'soft', 'aria-label': 'Text' }),
     h('div', { class: 'flex flex-wrap items-center gap-2' }, h('div', { id: 'pad-files', class: 'contents' }),
-      withId(M3.assistChip({ label: 'Attach', icon: 'attach_file', onClick: () => pick.click() }), 'pad-attach', { title: 'Attach pictures or files (or paste them)' }), pick),
+      M3.tooltip(withId(M3.assistChip({ label: 'Attach', icon: 'attach_file', onClick: () => pick.click() }), 'pad-attach'), 'Attach pictures or files (or paste them)'), pick),
     h('div', { id: 'pad-foot', class: 'flex items-center justify-end gap-2 border-0 border-t border-solid border-outline-variant pt-4' },
       h('span', { id: 'pad-error', class: 'fv-said-line bad', role: 'alert' }), h('span', { class: 'mr-2 text-label-medium text-on-surface-variant', text: 'ctrl+s' }),
       withId(M3.button({ label: 'Cancel', variant: 'quiet' }), 'pad-cancel', { title: 'Cancel (Esc)' }),

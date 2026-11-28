@@ -232,7 +232,7 @@ function paintScm() {
   const all = Array.isArray(repos) ? repos.reduce((n, r) => n + r.files.length + r.staged.length, 0) : 0;
   railBadge('scm', all && M3.countBadge({ count: all, role: 'info', label: plural(all, 'change') }));
   keyed($('#scm-view'), list, () => M3.icon(list ? 'account_tree' : 'list', { size: 18 }));
-  $('#scm-view').title = $('#scm-view').ariaLabel = list ? 'View as Tree' : 'View as List';
+  M3.tooltip($('#scm-view'), $('#scm-view').ariaLabel = list ? 'View as Tree' : 'View as List');
   const fileRow = (repo, f, depth, staged) => {
     const name = f.path.split('/').pop(), dir = f.path.slice(0, -name.length - 1), there = f.letter !== 'D' && taskPath(repo.repo, f.path);
     return Tree.row(h('div', { class: `scm-file group/row s-${f.letter} text-on-surface current:bg-primary-container current:text-on-primary-container`, role: 'button', tabindex: 0, 'data-repo': repo.repo, 'data-path': f.path, 'data-letter': f.letter,
@@ -422,7 +422,7 @@ addEventListener('DOMContentLoaded', () => {
   }
   $('#scm-view').addEventListener('click', () => { prefs.scmList = !prefs.scmList; savePrefs(); paintScm(); });
   // beside the part's other title actions, where VS Code shows Git Graph's own
-  $('#scm-view').after(h('button', { type: 'button', class: 'add', id: 'scm-graph-open', 'aria-label': 'Open Graph', title: 'Open Graph: every commit as a table, in a tab', onclick: openGraph }, M3.icon('commit', { size: 18 })));
+  $('#scm-view').after(M3.tooltip(h('button', { type: 'button', class: 'add', id: 'scm-graph-open', 'aria-label': 'Open Graph', onclick: openGraph }, M3.icon('commit', { size: 18 })), 'Open Graph: every commit as a table, in a tab'));
   $('#scm-more').addEventListener('click', (e) => { if (Array.isArray(SC.repos) && SC.repos.length) repoMenu(scmShown(SC.repos), e.currentTarget); });
   addEventListener('focus', scmRefresh);  // a commit made in a terminal shows when the window is back in front
 });

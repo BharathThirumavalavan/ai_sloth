@@ -154,9 +154,9 @@ const Settings = (() => {
   function chips(list, kind, what, locked) {
     const missing = (n) => !have(kind).includes(n);
     return h('div', { class: 'st-chips', 'data-chips': kind },
-      list.map((n, i) => h('span', { class: `st-chip${missing(n) ? ' missing' : ''}`, title: missing(n) ? 'Not installed on this computer' : null },
+      list.map((n, i) => M3.tooltip(h('span', { class: `st-chip${missing(n) ? ' missing' : ''}` },
         n, missing(n) ? h('span', { class: 'st-chip-note', text: 'not installed' }) : null,
-        locked ? null : h('button', { type: 'button', 'aria-label': `Remove ${n}`, title: `Remove ${n}`, onclick: repaint(() => { list.splice(i, 1); }) }, Files.icon('close')))),
+        locked ? null : M3.tooltip(h('button', { type: 'button', 'aria-label': `Remove ${n}`, onclick: repaint(() => { list.splice(i, 1); }) }, Files.icon('close')), `Remove ${n}`)), missing(n) ? 'Not installed on this computer' : '')),
       locked ? null : iconed('add', select('', [['', `Add ${what}`], ...have(kind).filter((n) => !list.includes(n)).map((n) => [n, n])], (v) => { if (v) { list.push(v); paint(); } },
         { class: 'st-in st-add', 'aria-label': `Add a ${what}`, 'data-add-chip': kind })));
   }
