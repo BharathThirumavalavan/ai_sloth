@@ -212,6 +212,7 @@ section.group[data-group="team"] .side-title { position: relative; }
 /* only chips: they float on their own, centred above the message box, with no band behind them */
 #top-float:not(:has(#alerts > div)) { top: auto; bottom: 0; align-items: center; background: none; border: 0; box-shadow: none; pointer-events: none; }
 #alerts > button { pointer-events: auto; box-shadow: var(--shadow-level-1); }
+#chat-box:has(#alerts > button) #chat { padding-bottom: 48px; }  /* the newest line ends above the chips */
 /* hidden, not removed, so the title bar never moves */
 #bell.none { visibility: hidden; }
 #bell.ring { animation: ring 1.2s var(--ease); }
