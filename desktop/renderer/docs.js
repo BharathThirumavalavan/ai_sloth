@@ -280,26 +280,26 @@ function chatHead(gid, on) {
   const lg = Layout.group(S.layout, gid), next = lg.mru.find((k) => k !== 'chat') || lg.tabs.find((t) => t.key !== 'chat')?.key;
   const other = Layout.order(S.layout).find((id) => id !== gid);
   const close = () => (next ? showTab(next, gid) : setLayout(Layout.activate(Layout.move(S.layout, 'chat', gid, other, 0), other, Layout.group(S.layout, other).active)));
-  return withId(M3.chatChip({ open: on, closable: !!(next || other), onToggle: (open) => (open ? go('chat') : close()) }), null, { ...pillAttrs({ key: 'chat', kind: 'chat' }, on), title: TABS.chat.title() });
+  return withId(M3.chatChip({ open: on, closable: !!(next || other), tip: TABS.chat.title(), onToggle: (open) => (open ? go('chat') : close()) }), null, pillAttrs({ key: 'chat', kind: 'chat' }, on));
 }
 const pillAttrs = (t, on) => ({ 'data-key': t.key, 'data-tab-kind': t.kind, draggable: 'true', class: `mx-1 self-center${on ? ' on' : ''}` });
 function tabOnStrip({ t, gid, T, name, note, cls, on, dirty, preview }) {
   if (T.hides) return withId(M3.editorTab({ label: name, icon: T.glyph, active: on, onHide: () => closeTab(t.key, gid) }), null, pillAttrs(t, on));
   if (t.kind === 'chat') return chatHead(gid, on);
-  const tab = M3.editorTab({ label: name, ...(T.glyph ? { icon: T.glyph } : { picture: Files.picture(name) }), note, active: on,
+  const tab = M3.editorTab({ label: name, ...(T.glyph ? { icon: T.glyph } : { picture: Files.picture(name) }), note, tip: T.title(t), active: on,
     closeLabel: t.pinned ? `Pinned. Unpin ${name}` : dirty ? `Close ${name}: not saved, asks first` : `Close ${name} (ctrl+w)`,
     closeIcon: t.pinned ? 'keep' : dirty ? 'circle' : 'close', closeShows: t.pinned || dirty ? 'always' : 'hover',
     onClose: () => (t.pinned ? setLayout(Layout.pin(S.layout, gid, t.key, false)) : closeTab(t.key, gid)) });
   const attrs = pillAttrs(t, on);
-  return withId(tab, null, { ...attrs, class: [attrs.class, 'doc-tab', cls, dirty && 'dirty', preview && 'preview', t.pinned && 'pinned'].filter(Boolean).join(' '), title: T.title(t) });
+  return withId(tab, null, { ...attrs, class: [attrs.class, 'doc-tab', cls, dirty && 'dirty', preview && 'preview', t.pinned && 'pinned'].filter(Boolean).join(' ') });
 }
 const actionsFor = (tab, gid) => ACTIONS.filter((a) => (a.kind === '*' || a.kind === tab.kind) && (!a.when || a.when(tab, gid))).sort((a, b) => a.order - b.order);
 function paintActions(g, tab) {
   const list = tab ? actionsFor(tab, g.id).map((a) => ({ a, title: typeof a.title === 'function' ? a.title(tab, g.id) : a.title, pressed: a.pressed ? !!a.pressed(tab, g.id) : null, off: !!a.disabled?.(tab, g.id) })) : [];
-  keyed(g.actions, [tab?.key, list.map(({ a, title, pressed, off }) => [a.id, title, a.text, a.icon, pressed, off])], () => list.map(({ a, title, pressed, off }) => (a.text
-    ? withId(M3.button({ label: a.text, variant: 'tonal', disabled: off }), null, { class: 'worded', 'data-action': a.id, 'aria-label': title, title })
-    : h('button', { type: 'button', 'data-action': a.id, 'aria-label': title, title, 'aria-pressed': pressed === null ? null : String(pressed), disabled: off },
-      a.icon && (SHELL_ICONS[a.icon] ? shellIcon(a.icon) : Files.icon(a.icon))))));
+  keyed(g.actions, [tab?.key, list.map(({ a, title, pressed, off }) => [a.id, title, a.text, a.icon, pressed, off])], () => list.map(({ a, title, pressed, off }) => M3.tooltip(a.text
+    ? withId(M3.button({ label: a.text, variant: 'tonal', disabled: off }), null, { class: 'worded', 'data-action': a.id, 'aria-label': title })
+    : h('button', { type: 'button', 'data-action': a.id, 'aria-label': title, 'aria-pressed': pressed === null ? null : String(pressed), disabled: off },
+      a.icon && (SHELL_ICONS[a.icon] ? shellIcon(a.icon) : Files.icon(a.icon))), title)));
 }
 function paintCrumbs(g, tab) {
   const segs = (tab && tabKind(tab).crumbs?.(tab)) || null;

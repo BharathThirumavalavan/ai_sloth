@@ -278,7 +278,7 @@
   function finder(body) {
     const input = h('input', { class: 'fv-find-text', type: 'text', spellcheck: 'false', placeholder: 'Find (Ctrl+F)', 'aria-label': 'Find on this page' });
     const count = h('span', { class: 'fv-find-count' });
-    const btn = (label, text, title) => h('button', { type: 'button', 'aria-label': label, title }, text);
+    const btn = (label, text, tip) => root.M3.tooltip(h('button', { type: 'button', 'aria-label': label }, text), tip);
     const prev = btn('The match before', icon(ICONS.up), 'The match before (Shift+Enter)'), next = btn('The next match', icon(ICONS.down), 'The next match (Enter)');
     const cased = btn('Match upper and lower case', 'Aa', 'Match upper and lower case');
     cased.setAttribute('aria-pressed', 'false');

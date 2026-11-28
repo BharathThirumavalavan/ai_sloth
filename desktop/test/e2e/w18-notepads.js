@@ -57,7 +57,7 @@ module.exports = (step, T) => {
     await T.until('the preview renders its heading and table', `${H1}?.textContent === 'Planning' && document.querySelectorAll('#pad-body .pad-text td').length === 4`);
     assert.deepEqual(await T.js(`const s = getComputedStyle(${H1}); return [s.fontSize, s.fontWeight, s.color]`), ['14px', '600', 'oklch(0.914 0.00205381 219.773)'], 'the heading reads as one, as in a Markdown file\'s preview');
     assert.deepEqual(await T.js(`return [document.querySelector(${JSON.stringify(NAME)}).textContent, [...document.querySelectorAll('#pad-body td')].map((c) => c.textContent),
-      document.querySelector('#grp-notepads [aria-selected=true]')?.dataset.id, document.querySelector('.egroup:has(#view-pad) .doc-tab.on').title]`),
+      document.querySelector('#grp-notepads [aria-selected=true]')?.dataset.id, document.querySelector('.egroup:has(#view-pad) .doc-tab.on').dataset.tip]`),
       ['Planning guidelines', ['Scope', 'One issue at a time', 'Tests', 'Each row has one'], 'global:Planning guidelines.md', 'Planning guidelines.md: a global notepad, shared by every task']);
   });
 

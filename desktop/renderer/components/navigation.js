@@ -151,7 +151,7 @@
     never: { close: 'hidden', tab: 'pr-3' },
   };
 
-  function tabPill({ label, icon: glyph, picture, note, active = false, closeLabel, closeIcon = 'close', closeShows = 'hover', onClick, onClose }) {
+  function tabPill({ label, icon: glyph, picture, note, tip, active = false, closeLabel, closeIcon = 'close', closeShows = 'hover', onClick, onClose }) {
     const shows = CLOSE_SHOWS[closeShows];
     const close = h('button', { type: 'button', 'aria-label': closeLabel, 'data-part': 'close',
       class: `state-layer m-0 size-5 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-current ${shows.close}` },
@@ -168,31 +168,32 @@
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } else if (e.key === 'Delete') onClose();
     });
     el.setActive = (on) => el.setAttribute('aria-selected', String(on));
+    if (tip) tooltip(el, tip);
     return el;
   }
 
   // The × only hides the tab and whatever runs in it keeps running, unless onClose takes the × over.
   // picture: a file's own picture (an element) in place of a Material Symbol named by icon
-  function editorTab({ label, icon: glyph, picture, note, active, closeLabel = 'Hide (keeps running)', closeIcon, closeShows, onSelect, onHide, onClose } = {}) {
+  function editorTab({ label, icon: glyph, picture, note, tip, active, closeLabel = 'Hide (keeps running)', closeIcon, closeShows, onSelect, onHide, onClose } = {}) {
     const hide = () => {
       const neighbour = [el.nextElementSibling, el.previousElementSibling].find((x) => x?.getAttribute('role') === 'tab');
       el.remove();
       neighbour?.focus();  // keyboard users stay in the strip
       onHide?.();
     };
-    const el = tabPill({ label, icon: glyph, picture, note, active, closeLabel, closeIcon, closeShows, onClick: () => onSelect?.(), onClose: onClose || hide });
+    const el = tabPill({ label, icon: glyph, picture, note, tip, active, closeLabel, closeIcon, closeShows, onClick: () => onSelect?.(), onClose: onClose || hide });
     return el;
   }
 
   // closable false: the chat is the only tab and has nowhere to go, so it has no ×
-  function chatChip({ open = true, closable = true, onToggle } = {}) {
+  function chatChip({ open = true, closable = true, tip, onToggle } = {}) {
     const set = (on) => {
       if (on === open) return;
       open = on;
       el.setActive(on);
       onToggle?.(on);
     };
-    const el = tabPill({ label: 'Chat', icon: 'forum', active: open, closeLabel: 'Close the chat', closeShows: closable ? 'active' : 'never', onClick: () => set(true), onClose: () => set(false) });
+    const el = tabPill({ label: 'Chat', icon: 'forum', tip, active: open, closeLabel: 'Close the chat', closeShows: closable ? 'active' : 'never', onClick: () => set(true), onClose: () => set(false) });
     return el;
   }
 

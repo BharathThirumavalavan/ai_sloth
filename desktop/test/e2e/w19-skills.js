@@ -142,7 +142,7 @@ module.exports = (step, T) => {
     await openSkill('aisloth:review-notes');
     await T.click(ACT('skill-remove'));
     await T.until('asks first', `!!document.querySelector(${JSON.stringify(ACT('skill-remove-yes'))}) && !document.querySelector(${JSON.stringify(ACT('skill-remove'))})`);
-    assert.deepEqual(await T.js(`return [document.querySelector(${JSON.stringify(`${PAGE} .skill-asking`)}).textContent, document.querySelector(${JSON.stringify(ACT('skill-remove-yes'))}).title]`),
+    assert.deepEqual(await T.js(`return [document.querySelector(${JSON.stringify(`${PAGE} .skill-asking`)}).textContent, document.querySelector(${JSON.stringify(ACT('skill-remove-yes'))}).dataset.tip]`),
       ['Remove aisloth:review-notes? Still named by w19team (tester): those sessions start without it.', 'Yes, remove it: still named by w19team (tester)']);
     assert.equal(fs.existsSync(path.join(SKD, 'aisloth/skills/review-notes/SKILL.md')), true, 'nothing removed before the yes');
     await T.click(ACT('skill-remove-yes'));

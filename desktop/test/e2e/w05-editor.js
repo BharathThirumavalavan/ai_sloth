@@ -13,7 +13,7 @@ module.exports = (step, T) => {
     for (const [sw, sh] of [[1600, 1000], [1100, 800]]) { await T.size(sw, sh); await T.shot(`${name}-${sw}`); }
     await T.size(w, h);
   };
-  const actions = () => T.js(`return [...document.querySelectorAll('${GROUP} .group-actions [data-action]')].map((b) => [b.dataset.action, b.title, b.textContent, b.disabled])`);
+  const actions = () => T.js(`return [...document.querySelectorAll('${GROUP} .group-actions [data-action]')].map((b) => [b.dataset.action, b.dataset.tip, b.textContent, b.disabled])`);
   const crumbs = () => T.js(`return [...document.querySelectorAll('${GROUP} .crumbs .crumb')].map((c) => c.textContent)`);
   const facts = () => T.js(`const e = document.querySelector('#sb-file-facts'); return e && [e.parentElement.id, e.textContent]`);
   const openFile = async (file) => {
