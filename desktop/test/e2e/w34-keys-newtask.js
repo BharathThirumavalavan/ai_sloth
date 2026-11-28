@@ -50,22 +50,34 @@ module.exports = (step, T) => {
 
   step('w34 New task: Start with no name says to give one; with a name but no repository says to choose one; nothing is made', async () => {
     const tasks = () => fs.readdirSync(fx.root).sort().join();
-    const kept = tasks();
-    await T.js(`openNewTask()`);
-    await T.until('the New task page', `!!document.querySelector('#nt-task') && !!document.querySelector('#nt-start') && document.querySelector('#nt-start').getClientRects().length > 0`, 10000);
-    await T.click('#nt-start');
-    await T.until('it asks for a name', `document.querySelector('#nt-said').textContent === 'Not started: give the task a name or its Linear link.'`, 10000);
-    await T.js(`const i = document.querySelector('#nt-task'); i.value = 'PLA-4242'; i.dispatchEvent(new Event('input', { bubbles: true }))`);
-    // a saved group may have chosen repositories already (an earlier part saves some): each chip's × takes it off
-    for (let i = 0; i < 20 && await T.js(`return !!document.querySelector('#nt-repos [data-repo] button[aria-label^="Remove"]')`); i++) {
-      await T.js(`document.querySelector('#nt-repos [data-repo] button[aria-label^="Remove"]').click()`);
-      await T.sleep(100);
+    // a saved group of two repositories, as the full run leaves one (e2e.js's tasks step): the page chooses it by itself
+    const wtc = path.join(fx.root, 'worktree'), made = !fs.existsSync(path.join(wtc, 'groups'));
+    if (made) {
+      fs.mkdirSync(path.join(wtc, 'repos'), { recursive: true });
+      fs.writeFileSync(path.join(wtc, 'groups'), 'grp web api\n');
+      for (const r of ['web', 'api']) fs.writeFileSync(path.join(wtc, 'repos', `${r}.conf`), `URL=/nowhere/${r}.git\n`);
     }
-    assert.equal(await T.js(`return document.querySelectorAll('#nt-repos [data-repo]').length`), 0, 'no repository chosen');
-    await T.click('#nt-start');
-    await T.until('it asks for a repository', `document.querySelector('#nt-said').textContent === 'Not started: choose at least one repository or group.'`, 10000);
-    assert.equal(tasks(), kept, 'no task folder was made');
-    await T.shot('w34-new-task-refused');
-    await T.js(`S.layout.groups.filter((g) => g.tabs.some((t) => t.key === 'newtask')).forEach((g) => closeTab('newtask', g.id)); go('chat')`);
+    const kept = tasks();
+    try {
+      await T.js(`openNewTask()`);
+      await T.until('the New task page', `!!document.querySelector('#nt-task') && !!document.querySelector('#nt-start') && document.querySelector('#nt-start').getClientRects().length > 0`, 10000);
+      // its saved groups and folder arrive after it shows (the folder line is written then): wait, or they land after the chips are taken off
+      await T.until('the page has read its saved groups', `document.querySelector('#nt-root').textContent !== ''`, 10000);
+      await T.until('the saved group chosen', `document.querySelectorAll('#nt-repos [data-repo]').length > 0`, 5000);
+      await T.click('#nt-start');
+      await T.until('it asks for a name', `document.querySelector('#nt-said').textContent === 'Not started: give the task a name or its Linear link.'`, 10000);
+      await T.js(`const i = document.querySelector('#nt-task'); i.value = 'PLA-4242'; i.dispatchEvent(new Event('input', { bubbles: true }))`);
+      // each chosen repository's × takes it off
+      for (let i = 0; i < 20 && await T.js(`return !!document.querySelector('#nt-repos [data-repo] button[aria-label^="Remove"]')`); i++) {
+        await T.js(`document.querySelector('#nt-repos [data-repo] button[aria-label^="Remove"]').click()`);
+        await T.sleep(100);
+      }
+      assert.equal(await T.js(`return document.querySelectorAll('#nt-repos [data-repo]').length`), 0, 'no repository chosen');
+      await T.click('#nt-start');
+      await T.until('it asks for a repository', `document.querySelector('#nt-said').textContent === 'Not started: choose at least one repository or group.'`, 10000);
+      assert.equal(tasks(), kept, 'no task folder was made');
+      await T.shot('w34-new-task-refused');
+      await T.js(`S.layout.groups.filter((g) => g.tabs.some((t) => t.key === 'newtask')).forEach((g) => closeTab('newtask', g.id)); go('chat')`);
+    } finally { if (made) fs.rmSync(wtc, { recursive: true, force: true }); }
   });
 };
