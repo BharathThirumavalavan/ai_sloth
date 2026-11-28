@@ -215,14 +215,14 @@
       const no = choiceButton('no', `Reject: ${step}`, () => pick(false));
       return h('li', { class: 'flex h-9 items-center gap-1 pl-4 text-body-large text-on-surface' }, h('span', { class: 'min-w-0 flex-1', text: step }), yes, no);
     });
-    return card({ variant: 'elevated', children: [h('div', { class: 'flex flex-col gap-2' },
+    return card({ variant: 'filled-high', children: [h('div', { class: 'flex flex-col gap-2' },
       cardHead({ icon: 'checklist', title }),
       h('ol', { class: 'm-0 flex list-none flex-col p-0' }, rows),
       h('div', { class: 'flex justify-end gap-2' }, ...actions, button({ label: 'Send', icon: 'send', size: 32, onClick: () => onSend?.([...decisions]) })))] });
   }
 
   function deviationCard({ title = 'Deviation', findings = [], details = [], paused = true, onAccept, onReject } = {}) {
-    return card({ variant: 'elevated', children: [h('div', { class: 'flex flex-col gap-2' },
+    return card({ variant: 'filled-high', children: [h('div', { class: 'flex flex-col gap-2' },
       cardHead({ icon: 'warning', title, trailing: paused && statusBadge({ role: 'warn', label: 'Paused', icon: null, small: true }) }),
       inlineTable({ columns: ['Kind', 'What', 'File'], alignEnd: [2], rows: findings.map((f) => [f.kind, f.what, mono(f.file, 'text-on-primary-container')]) }),
       ...details,
