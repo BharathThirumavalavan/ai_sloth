@@ -11,7 +11,7 @@ module.exports = (step, T) => {
   const H1 = `document.querySelector('#pad-body .pad-text h4[data-level="1"]')`;  // md.js draws a "# " heading as h4 with its level
   const PLANNING = '# Planning\n\nEvery plan names its rows.\n\n| Part | Rule |\n|---|---|\n| Scope | One issue at a time |\n| Tests | Each row has one |\n';
   const shots = async (name) => { for (const [w, h] of [[1600, 1000], [1100, 800]]) { await T.size(w, h); await T.shot(`${name}-${w}`); } await T.size(1600, 1000); };
-  const sideRows = () => T.js(`return [...document.querySelectorAll('#grp-notepads > *')].map((r) => (r.querySelector('.grow') || r).textContent.trim())`);
+  const sideRows = () => T.js(`return [...document.querySelectorAll('#grp-notepads [role=option] .truncate')].map((r) => r.textContent)`);
   // the Rules part opened by a click on its icon (which reads the folder again)
   const openRulesPart = async () => { await T.openTab('steps'); await T.openTab('rules'); };
 
@@ -33,9 +33,9 @@ module.exports = (step, T) => {
     fs.writeFileSync(path.join(NP, 'not a notepad.txt'), 'left out');
     fs.appendFileSync(path.join(fx.g, 'notepad.jsonl'), `${JSON.stringify({ id: 'w18', at: fx.at(0), by: 'builder', title: 'A task note', text: 'only this task' })}\n`);
     await openRulesPart();
-    await T.until('the notepads are listed', `document.querySelectorAll('#grp-notepads .pad-row').length === 3`, 5000);
+    await T.until('the notepads are listed', `document.querySelectorAll('#grp-notepads [role=option]').length === 3`, 5000);
     assert.deepEqual(await sideRows(), ['Agent rules', 'code guidelines', 'Planning guidelines'], 'A to Z whatever the case');
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#grp-rules .rule-row')].map((r) => r.textContent)`), ['C3No debugging output left in.'], 'each rule: its id and its words');
+    await T.until('each rule: its id and its words', `[...document.querySelectorAll('#grp-rules [role=option] .truncate')].map((r) => r.textContent).join() === 'C3 No debugging output left in.'`, 5000);
     await T.openTab('notes');
     await T.until('the task\'s own note is in Notes, and no notepad is', `!!document.querySelector('#grp-pad [data-pad="w18"]') && !document.querySelector('#grp-pad [data-pad^="global:"]')`, 5000);
     await T.openTab('rules');
@@ -45,13 +45,13 @@ module.exports = (step, T) => {
     assert.deepEqual([table[0], table[1].slice(0, 5), table[1][5].length > 0],
       [['Rule', 'Notepad', 'What it says', 'Checker', 'Checks', 'When'], ['C3', 'code guidelines', 'No debugging output left in.', 'debug-print', 'code'], true], 'id, notepad, words, checker, target, and when it is checked');
     await shots('w18-rules');
-    await T.click('.view-rules tbody .link');
+    await T.click('.view-rules tbody button');
     await T.until('the notepad named in the table opens', `document.querySelector(${JSON.stringify(NAME)})?.textContent === 'code guidelines'`);
-    await T.click('#grp-notepads [data-pad="global:Planning guidelines.md"]');
+    await T.click('#grp-notepads [data-id="global:Planning guidelines.md"]');
     await T.until('the preview renders its heading and table', `${H1}?.textContent === 'Planning' && document.querySelectorAll('#pad-body .pad-text td').length === 4`);
     assert.deepEqual(await T.js(`const s = getComputedStyle(${H1}); return [s.fontSize, s.fontWeight, s.color]`), ['14px', '600', 'rgb(230, 230, 230)'], 'the heading reads as one, as in a Markdown file\'s preview');
     assert.deepEqual(await T.js(`return [document.querySelector(${JSON.stringify(NAME)}).textContent, [...document.querySelectorAll('#pad-body td')].map((c) => c.textContent),
-      document.querySelector('#grp-notepads .pad-row.current')?.dataset.pad, document.querySelector('.egroup:has(#view-pad) .doc-tab.on').title]`),
+      document.querySelector('#grp-notepads [aria-selected=true]')?.dataset.id, document.querySelector('.egroup:has(#view-pad) .doc-tab.on').title]`),
       ['Planning guidelines', ['Scope', 'One issue at a time', 'Tests', 'Each row has one'], 'global:Planning guidelines.md', 'Planning guidelines.md: a global notepad, shared by every task']);
   });
 
@@ -70,7 +70,7 @@ module.exports = (step, T) => {
     await T.until('saved; the engine gave the new rule its id', `document.querySelector('#pad-box').hidden && [...document.querySelectorAll('#pad-body .pad-text li')].some((l) => l.textContent.startsWith('P1 Every plan says its effort.'))`);
     assert.equal(fs.readFileSync(path.join(NP, 'Planning guidelines.md'), 'utf8'), `${PLANNING}- P1 Every plan says its effort. \`check: effort-reason\`\n| Review | Two people read it |\n`);
     assert.equal(await T.text('#status'), '✓ Saved the notepad Planning guidelines. New rules got the ids P1.');
-    await T.until('the rules list has the new rule', `[...document.querySelectorAll('#grp-rules .rule-id')].map((r) => r.textContent).join() === 'C3,P1'`);
+    await T.until('the rules list has the new rule', `[...document.querySelectorAll('#grp-rules [role=option]')].map((r) => r.dataset.id).join() === 'C3,P1'`);
   });
 
   step('W18 a new notepad from the + of Notepads: a name that is a path is refused, a good one is made and opened', async () => {
@@ -91,7 +91,7 @@ module.exports = (step, T) => {
   step('W18 an .html notepad renders in a frame where nothing runs', async () => {
     await T.js(`window.__said = []; window.addEventListener('message', (e) => __said.push(String(e.data))); return 1`);
     const title = await T.js(`return document.title`);
-    await T.click('#grp-notepads [data-pad="global:Agent rules.html"]');
+    await T.click('#grp-notepads [data-id="global:Agent rules.html"]');
     await T.until('the frame shows', `!!document.querySelector('#pad-body iframe.pad-html')`);
     await sleep(800);
     assert.deepEqual(await T.js(`const f = document.querySelector('#pad-body iframe.pad-html'); return [f.getAttribute('sandbox'), f.contentDocument, __said, document.title]`),
@@ -123,7 +123,7 @@ module.exports = (step, T) => {
   });
 
   step('W18 a note page has no header row; copy, delete and Edit are its tab\'s title icons; delete asks first', async () => {
-    await T.click('#grp-notepads [data-pad="global:Review checklist.md"]');
+    await T.click('#grp-notepads [data-id="global:Review checklist.md"]');
     await T.until('the notepad shows', `${H1}?.textContent === 'Review'`);
     assert.deepEqual(await T.js(`return [document.querySelector('#view-pad .view-head'), [...document.querySelectorAll('.egroup:has(#view-pad) .group-actions button')].map((b) => [b.dataset.action, b.getAttribute('aria-label'), b.textContent]).filter(([a]) => a.startsWith('note-'))]`),
       [null, [['note-copy', 'Copy this note', ''], ['note-delete', 'Delete this note', ''], ['note-edit', 'Edit this note', '']]]);
@@ -134,7 +134,7 @@ module.exports = (step, T) => {
     await T.until('asks first', `!!document.querySelector(${JSON.stringify(ACT('note-delete-yes'))}) && !document.querySelector(${JSON.stringify(ACT('note-delete'))})`);
     assert.equal(fs.existsSync(path.join(NP, 'Review checklist.md')), true, 'nothing deleted before the yes');
     await T.click(ACT('note-delete-yes'));
-    await T.until('deleted: its tab and row are gone', `!document.querySelector('#grp-notepads [data-pad="global:Review checklist.md"]') && !document.querySelector('.doc-tab[data-key="note:global:Review checklist.md"]')`);
+    await T.until('deleted: its tab and row are gone', `!document.querySelector('#grp-notepads [data-id="global:Review checklist.md"]') && !document.querySelector('.doc-tab[data-key="note:global:Review checklist.md"]')`);
     assert.equal(fs.existsSync(path.join(NP, 'Review checklist.md')), false);
   });
 

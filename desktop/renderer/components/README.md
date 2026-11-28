@@ -76,7 +76,7 @@ functions.
 
 | Component | Options | Example |
 |---|---|---|
-| `list` | `items`: a list of `{ id, label, icon, iconClass, depth, folder, expanded, trailing }`. `selected` (an id). `tree`. `label`. `onSelect(id, item)`. `onToggle(id, open)`. `el.select(id)` selects a row | `M3.list({ items: files, selected: 'app', tree: true, onSelect: open })` |
+| `list` | `items`: a list of `{ id, label, title, icon, iconClass, depth, folder, expanded, trailing }` (`title` is the row's tooltip). `selected` (an id). `tree`. `label`. `onSelect(id, item)`, also when the selected row is picked again. `onToggle(id, open)`. `el.select(id)` selects a row | `M3.list({ items: files, selected: 'app', tree: true, onSelect: open })` |
 | `rail` | `items`: a list of `{ id, icon, label, badge }`. `active`. `labels`. `onChange(id)`. `el.setActive(id)`, `null` for none | `M3.rail({ items: views, active: 'files', onChange: show })` |
 | `tabs` | `items`: a list of `{ id, label, icon, badge }`. `active`. `onChange(id)`. `el.setActive(id)` | `M3.tabs({ items: [{ id: 't', label: 'Terminal' }], active: 't' })` |
 
