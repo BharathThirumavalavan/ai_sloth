@@ -52,7 +52,9 @@ module.exports = (step, T) => {
     await T.openTab('scm');
     await T.until('changes listed', `document.querySelectorAll('#grp-changes .scm-file').length >= 2`, 10000);
     assert.deepEqual([await T.js(`return ${pad('#grp-changes .scm-part')}`), await T.js(`return ${pad('#grp-changes .scm-repo')}`), await T.js(`return ${pad('#grp-changes .scm-dir-row')}`), await T.js(`return ${pad('#grp-changes .scm-file')}`)], [12, 28, 28, 44]);
-    assert.deepEqual(await T.js(`return ['repositories', 'changes'].map((s) => getComputedStyle(document.querySelector('#grp-changes [data-fold="scm:' + s + '"] + .tree-kids'), '::before').left).concat(getComputedStyle(document.querySelector('#grp-changes .scm-dir-row + .tree-kids'), '::before').left)`), ['29px', '29px', '45px']);
+    assert.deepEqual(await T.js(`return ['repositories', 'changes'].map((s) => getComputedStyle(document.querySelector('#grp-changes [data-fold="scm:' + s + '"] ~ .tree-kids'), '::before').left).concat(getComputedStyle(document.querySelector('#grp-changes .scm-dir-row + .tree-kids'), '::before').left)`), ['29px', '29px', '45px']);
+    assert.deepEqual(await T.js(`const box = document.querySelector('#scm-message').parentElement, kids = document.querySelector('#grp-changes [data-fold="scm:changes"] ~ .tree-kids');
+      return [!!box.closest('.tree-kids'), kids.getBoundingClientRect().top >= box.getBoundingClientRect().bottom]`), [false, true], 'no guide line beside the commit box: it runs only beside the changed files under it');
     await T.openTab('code');
     await shots('w06-tree');
   });
