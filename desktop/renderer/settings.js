@@ -101,7 +101,6 @@ const Settings = (() => {
     return s;
   }
   const row = (i, parts, expanded, on) => h('button', { class: `st-row${expanded ? ' open' : ''}`, type: 'button', 'aria-expanded': String(!!expanded), 'data-row': String(i), onclick: on }, parts);
-  const head = (title, sub) => h('div', { class: '-mx-4' }, M3.header({ title, size: 'large', level: 1 }), h('p', { class: 'm-0 px-4 text-body-medium text-on-surface-variant', text: sub }));
   const btn = (label, onClick, hooks, variant = 'outlined') => withId(M3.button({ label, variant, onClick }), null, hooks);
   const tool = (icon, label, onClick, hooks, disabled) => withId(M3.iconButton({ icon, label, onClick, disabled }), null, hooks);
   // M3's own checkbox and switch take their words from the label around them, so a click on the words works too
@@ -214,7 +213,7 @@ const Settings = (() => {
           a.instructions_changed && !a.edited ? tool('restart_alt', 'Reset to built in', () => act('instructions_reset', { name: SS.preset, role: a.role }), { 'data-card-reset': a.role }) : null,
           i > 0 ? h('span', { class: 'ml-auto' }, tool('delete', `Remove ${a.name || 'this session'}`, repaint(() => { d.agents.splice(i, 1); SS.open = null; }), { 'data-remove': String(i) })) : null)) : null]);
     const nameBox = (key, placeholder) => input(SS[key] || '', (v) => { SS[key] = v; }, { maxlength: 24, placeholder, 'data-name': key });
-    return [head('Team', 'Who works on a task that starts with this preset.'), SS.big && d.agents[SS.open] ? bigEditor(d.agents[SS.open]) : null,
+    return [pageHead('Team', 'Who works on a task that starts with this preset.'), SS.big && d.agents[SS.open] ? bigEditor(d.agents[SS.open]) : null,
       p.problem ? h('div', { class: 'st-alert', role: 'alert', text: `This preset cannot be used as it is written in the settings file: ${p.problem}` }) : null,
       h('div', { class: 'st-list' }, sessions),
       h('datalist', { id: 'st-models' }, ['opus', 'sonnet', 'haiku'].map((m) => h('option', { value: m }))),
@@ -255,7 +254,7 @@ const Settings = (() => {
     const conn = inUse();
     // The position shown is the strictest one the kinds fit (LEVELS runs from strict to wide); with every kind denied, none.
     const level = live.length ? LEVELS.find((l) => live.every((k) => mine[k] === l.want(k))) : null;
-    return [head('Human intervention', 'The most a task may do without asking you.'), scopeSwitch('Every task'),
+    return [pageHead('Human intervention', 'The most a task may do without asking you.'), scopeSwitch('Every task'),
       // one slider with three stops; a mix of your own has no stop, so the slider is dimmed and the line under it says so
       h('div', { class: `st-slider${level ? '' : ' mix'}` },
         h('input', { type: 'range', min: '0', max: String(LEVELS.length - 1), step: '1', value: String(level ? LEVELS.indexOf(level) : 0), 'data-level-slider': '', 'data-level': level ? level.id : 'none',
@@ -278,7 +277,7 @@ const Settings = (() => {
     const signOf = (s) => (typeof s.when === 'string' ? s.when : 'file');
     const stepWords = (s) => SIGN_WORDS[signOf(s)] + (signOf(s) === 'file' ? `: ${s.when.file || ''}` : '');
     const move = (i, by) => repaint(() => { const [x] = list.splice(i, 1); list.splice(i + by, 0, x); SS.open = i + by; });
-    return [head('Steps', 'The stages a task moves through, in order.'), scopeSwitch(`Preset ${presetWords(cur())}`),
+    return [pageHead('Steps', 'The stages a task moves through, in order.'), scopeSwitch(`Preset ${presetWords(cur())}`),
       h('div', { class: 'st-list' }, list.flatMap((s, i) => [
         row(i, [h('span', { class: 'st-n', text: String(i + 1) }), h('b', { text: s.name || '(no name)' }), h('span', { class: 'st-v', text: stepWords(s) })],
           SS.open === i, repaint(() => { SS.open = SS.open === i ? null : i; })),
@@ -304,21 +303,21 @@ const Settings = (() => {
     const offered = (g) => g !== 'tasks', shown = bar.filter(offered), groups = SS.data.groups.filter(offered);
     const order = [...shown, ...groups.filter((g) => !bar.includes(g))];
     const shift = (g, by) => repaint(() => { const i = bar.indexOf(g), j = bar.indexOf(shown[shown.indexOf(g) + by]); [bar[i], bar[j]] = [bar[j], bar[i]]; });
-    const sideBar = h('div', { class: 'st-edit' }, scopeSwitch('Every task'), h('div', { class: 'st-groups' }, order.map((g) => {
+    const sideBar = h('div', { class: 'st-groups' }, order.map((g) => {
       const on = bar.includes(g), i = shown.indexOf(g);
       return h('div', { class: `flex items-center gap-2 ${on ? 'text-on-surface' : 'text-on-surface-variant'}` },
         labelled(M3.checkbox({ checked: on, label: GROUP_WORDS[g], onChange: repaint(() => { if (on) bar.splice(bar.indexOf(g), 1); else bar.push(g); }) }), GROUP_WORDS[g], { 'data-group-toggle': g }),
-        on ? h('span', { class: 'ml-auto flex gap-1' }, tool('arrow_upward', `Move ${GROUP_WORDS[g]} up`, shift(g, -1), {}, i === 0),
-          tool('arrow_downward', `Move ${GROUP_WORDS[g]} down`, shift(g, 1), {}, i === shown.length - 1)) : null);
-    })));
+        on ? h('span', { class: 'ml-auto flex gap-1' }, tool('keyboard_arrow_up', `Move ${GROUP_WORDS[g]} up`, shift(g, -1), {}, i === 0),
+          tool('keyboard_arrow_down', `Move ${GROUP_WORDS[g]} down`, shift(g, 1), {}, i === shown.length - 1)) : null);
+    }));
     const pr = e.pull_requests;
-    return [head('Tasks', 'For every task.'),
+    return [pageHead('Tasks', 'For every task.'), scopeSwitch('Every task'),
       h('div', { class: 'st-list' },
         h('div', { class: 'st-row static' }, h('span', { text: 'New tasks start with' }),
           select(e.default, SS.data.presets.map((p) => [p.name, presetWords(p)]), (v) => { e.default = v; }, { class: 'st-in st-narrow mono', 'aria-label': 'New tasks start with', 'data-default': '' })),
-        row('bar', [h('span', { text: 'Side bar shows' }), h('span', { class: 'st-v', text: `${shown.length} of ${groups.length} groups` })], SS.sub === 'bar', repaint(() => { SS.sub = SS.sub === 'bar' ? null : 'bar'; })),
+        row('bar', [h('span', { text: 'Side bar shows' }), h('span', { class: 'st-v st-pill', text: `${shown.length} of ${groups.length} groups` })], SS.sub === 'bar', repaint(() => { SS.sub = SS.sub === 'bar' ? null : 'bar'; })),
         SS.sub === 'bar' ? sideBar : null,
-        row('pr', [h('span', { text: 'Pull requests shown for a task' }), h('span', { class: 'st-v', text: pr.match_task_id ? 'Ones that name the task' : 'Only ones made in the task' })], SS.sub === 'pr', repaint(() => { SS.sub = SS.sub === 'pr' ? null : 'pr'; })),
+        row('pr', [h('span', { text: 'Pull requests shown for a task' }), h('span', { class: 'st-v st-pill', text: pr.match_task_id ? 'Ones that name the task' : 'Only ones made in the task' })], SS.sub === 'pr', repaint(() => { SS.sub = SS.sub === 'pr' ? null : 'pr'; })),
         SS.sub === 'pr' ? h('div', { class: 'st-edit' },
           labelled(M3.switchControl({ selected: pr.match_task_id, label: 'Pull requests that name the task', onChange: (on) => { pr.match_task_id = on; } }), 'Pull requests that name the task'),
           h('div', { class: 'st-grid3' },
@@ -342,7 +341,7 @@ const Settings = (() => {
     const c = SS.draft.connections;  // every preset may take connections; a built-in keeps them in the settings file
     const choice = (key, label, options) => h('div', { class: 'st-row static' }, h('span', { text: label }),
       select(c[key] || '', [['', 'None'], ...options], (v) => { c[key] = v || null; }, { class: 'st-in st-narrow', 'aria-label': label, 'data-connection': key }));
-    return [head('Connections', 'Outside services this team may use.'),
+    return [pageHead('Connections', 'Outside services this team may use.'),
       h('div', { class: 'st-list' }, choice('task_platform', 'Task platform', [['linear', 'Linear']]), choice('messages', 'Messages', [['slack', 'Slack']]),
         h('div', { class: 'st-row static flex-col items-start gap-2 py-3' }, field('Other tools', chips(c.tools, 'tools', 'tool'), 'w-full'))),
       saveBar('Applies to tasks you start next.', () => act('preset_save', { name: SS.preset, agents: agentsOut(SS.draft.agents), steps: SS.draft.steps, connections: c }))];

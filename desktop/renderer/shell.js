@@ -190,6 +190,7 @@ const withId = (el, id, attrs = {}) => {
   for (const [k, v] of Object.entries(attrs)) if (v != null) { if (k === 'class') el.classList.add(...v.split(' ')); else el.setAttribute(k, v); }
   return el;
 };
+const pageHead = (title, sub) => M3.h('div', { class: '-mx-4' }, M3.header({ title, size: 'large', level: 1 }), sub && M3.h('p', { class: 'm-0 px-4 text-body-medium text-on-surface-variant', text: sub }));
 
 function buildShell() {
   $('#brand').replaceChildren(M3.brandTitle({ title: S.info?.app || 'ai_sloth' }));
