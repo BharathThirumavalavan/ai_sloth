@@ -99,4 +99,15 @@ module.exports = (step, T) => {
     await tabsAre('as it was', ['Chat*']);
     await T.openTab(activity);
   });
+
+  step('W2 the user\'s avatar sits above the gear; a click shows their profile, and Save keeps the name and details in the settings', async () => {
+    await T.until('the avatar', `!!document.querySelector('#user-slot #user-open')`);
+    assert.deepEqual(await T.js(`return [...document.querySelector('#activity').children].slice(1).map((c) => c.id)`), ['user-slot', 'settings-open'], 'the avatar, then the gear');
+    await T.click('#user-open');
+    await T.until('the profile card', `!!document.querySelector('#profile [data-field="name"]')`);
+    await T.js(`for (const [k, v] of [['name', 'Ada Lovelace'], ['email', 'ada@example.com'], ['about', 'Reviews the plans']]) { const i = document.querySelector('#profile [data-field="' + k + '"]'); i.value = v; i.dispatchEvent(new InputEvent('input', { bubbles: true })); }
+      [...document.querySelectorAll('#profile button')].find((b) => b.textContent === 'Save').click()`);
+    await T.until('saved: the card shut, the avatar shows the initials', `!document.querySelector('#profile') && document.querySelector('#user-open').textContent === 'AL' && document.querySelector('#user-open').getAttribute('aria-label') === 'Ada Lovelace: your profile'`);
+    assert.deepEqual(await T.js(`return window.sloth.call('settings_get', {}).then((o) => o.user)`), { name: 'Ada Lovelace', email: 'ada@example.com', about: 'Reviews the plans' }, 'kept in the settings');
+  });
 };
