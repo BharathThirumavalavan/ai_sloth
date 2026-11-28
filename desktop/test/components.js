@@ -299,14 +299,14 @@ app.whenReady().then(async () => {
         [['done', 'check_circleReminderDone'], ['now', 'radio_button_checkedRetryTestingT— Writing the 429 test']]]);
     });
 
-    await step('board: a column counts its cards; a card shows id, title, agent avatars and status, and a click reaches onClick', async () => {
+    await step('board: a column counts its cards; a card shows id, title, agent avatars and status, and a click reaches onClick; the current task\'s dot is orange', async () => {
       const r = await js(`const opened = [], c = M3.taskCard({ id: 'PLA-1', title: 'Calendar sync tests', agents: ['T', 'B'], status: { role: 'info', label: 'Working' }, onClick: () => opened.push('PLA-1') });
         const col = M3.boardColumn({ title: 'Testing', cards: [c] }); c.click();
         const current = M3.taskCard({ id: 'PLA-2', title: 'Brief posting retry', current: true });
         return [col.getAttribute('aria-label'), col.querySelector('[role=status]').textContent, c.textContent,
           [...c.querySelectorAll('[role=img]')].map((a) => a.classList.contains('text-primary-container') && a.querySelector('path').getAttribute('d') === M3.SHAPES.circle),
           c.querySelector('[data-role]').dataset.role, opened, M3.boardColumn({ title: 'Revisions' }).querySelector('[role=status]').textContent,
-          [!!c.querySelector('[aria-label="Current task"]'), !!current.querySelector('[aria-label="Current task"]'), current.classList.contains('ring-1')]]`);
+          [!!c.querySelector('[aria-label="Current task"]'), !!current.querySelector('[aria-label="Current task"]')?.classList.contains('bg-tertiary'), current.classList.contains('ring-1')]]`);
       assert.deepEqual(r, ['Testing', '1', 'PLA-1Calendar sync testsTBWorking', [true, true], 'info', ['PLA-1'], '0', [false, true, true]]);
     });
 
