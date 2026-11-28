@@ -1,7 +1,6 @@
 /* The Skills part (skills.js) is styled with Tailwind classes there; what is left needs a selector a class cannot be, or must beat an older rule. */
-.skill-row[hidden] { display: none; }  /* a hidden row stays hidden whatever display class it has */
-.skill-used table { font-size: var(--fs-small); }
-.skill-form { flex: 1; min-height: 0; height: auto; margin-top: 14px; border-top: 1px solid var(--line); }  /* beats .fv's own height */
+.skill-row[hidden], [data-group^="skills:"] [role=option][hidden] { display: none; }  /* a row the filter hides stays hidden whatever display class it has */
+.skill-form { flex: 1; min-height: 0; height: auto; }  /* beats .fv's own height */
 
 /* the delete question in the title actions: the bin and its yes are red, as everywhere a click deletes */
 .group-actions [data-action="skill-remove"], .group-actions [data-action="skill-remove-yes"],
