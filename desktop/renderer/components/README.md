@@ -25,6 +25,7 @@ The page needs `tailwind.css`, Motion and the component files, in this order:
 <script src="components/selection.js"></script>
 <script src="components/navigation.js"></script>
 <script src="components/surfaces.js"></script>
+<script src="components/workflow.js"></script>         <!-- last: built from the others -->
 ```
 
 The fonts come from `sloth://app/fonts/`. `main.js` serves `@fontsource` and `@material-symbols/font-400` there.
@@ -87,6 +88,7 @@ functions.
 | `brandTitle` | `title`. `src`: the icon's url from the page (by default `components/brand/icon-original.png`, the app's original square icon) | `M3.brandTitle({ title: 'ai_sloth' })` |
 | `card` | `variant`: `'elevated'`, `'filled'` or `'outlined'`. `title`. `body`. `actions`. `children`. `onClick` (makes it interactive, and it rises one level on hover) | `M3.card({ variant: 'elevated', title: 'Release', body: '2 of 6 done' })` |
 | `floatingCard` | `icon`. `title`. `body`. `actions` | `M3.floatingCard({ title: 'Sloth suggests', body, actions: [apply, dismiss] })` |
+| `popover` | `(panel, anchor, { onClose })`: springs `panel` open under `anchor`, kept inside the window; Escape or a click outside closes it. Returns `close()` | `const close = M3.popover(panel, button)` |
 | `menu` | `items`: a list of `{ label, icon, shortcut, selected, disabled, onClick }` or `'divider'`. `label`. `onClose`. `el.open(anchor)` springs it open under the anchor | `M3.menu({ items }).open(button)` |
 | `dialog` | `icon`. `headline`. `body`. `actions`. `onClose`. `el.openDialog()` and `el.closeDialog()`. `el.panel` is the dialog box alone | `const d = M3.dialog({ headline: 'Delete?', actions }); d.openDialog()` |
 | `tooltip` | `(target, text, { side })`: adds a plain tooltip to `target` on hover and focus, below it or (`side: 'right'`) beside it. `tooltipEl(text)` is the bubble alone | `M3.tooltip(button, 'Refresh')` |
@@ -94,6 +96,13 @@ functions.
 | `avatar` | `initials`. `shape`: `'cookie9'`, `'sunny'` or `'arch'`. `size`: 32 or 40. `label` | `M3.avatar({ initials: 'AS' })` |
 | `shape` | `(name, cls)`: a MaterialShape that fills its box, coloured by the text colour | `h('span', { class: 'relative size-7 text-primary-container' }, M3.shape('sunny'))` |
 | `elevation` | `level`: 0 to 5. A sample surface | `M3.elevation({ level: 3 })` |
+
+### ai_sloth's parts (`workflow.js`)
+
+| Component | Options | Example |
+|---|---|---|
+| `agentRow` | `name`. `doing` (with none, the status shows). `status`: `'working'` (green dot with a blinking glow), `'idle'` (hollow ring) or `'closed'` (red dot). `onClick` | `M3.agentRow({ name: 'Builder', doing: 'Add retry loop', status: 'working', onClick })` |
+| `agentsChip` | `agents`: a list of `{ name, doing, status }`. `onSelect(agent)`. A click opens the popup of agent rows; `el.open()` and `el.close()` do it too | `M3.agentsChip({ agents: team, onSelect: show })` |
 
 ### Shared helpers (`core.js`)
 
