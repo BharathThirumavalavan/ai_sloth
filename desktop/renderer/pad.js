@@ -215,7 +215,7 @@ function togglePadNew(show, entry = null, makeGlobal = false) {
   const title = $('#pad-new-title'), named = GP.making ? 'Name: letters, digits, spaces, - and _' : 'Title (optional)';
   $('#pad-head').replaceChildren(pageHead(GP.making ? 'New notepad' : entry ? `Edit ${entry.global ? 'notepad' : 'note'}` : 'New note'));
   $('#pad-box .pad-name').hidden = !!entry?.global;
-  $('#pad-new-kind').closest('label').hidden = !GP.making;
+  $('#pad-new-kind').hidden = !GP.making;
   $('#pad-new-kind').value = 'md';
   $('#pad-attach').hidden = !!entry || GP.making;  // only a new task note keeps files beside it
   title.placeholder = GP.making ? 'e.g. Review checklist' : 'e.g. 429 retry backoff and its edge cases';
@@ -241,7 +241,7 @@ function buildPadBox() {
   const pick = h('input', { type: 'file', multiple: true, hidden: true, onchange: (e) => { padTakeFiles([...e.target.files]); e.target.value = ''; } });
   $('#pad-box').replaceChildren(h('div', { id: 'pad-head' }),
     h('div', { class: 'pad-name flex items-end gap-2' }, withId(field('pad-new-title', { label: 'Title (optional)' }), null, { class: 'flex-1' }),
-      field('pad-new-kind', { options: [['md', '.md: Markdown'], ['html', '.html: HTML']] }, { 'aria-label': 'Kind of notepad' })),
+      withId(M3.dropdown({ variant: 'outlined', label: 'Kind of notepad', options: [['md', '.md: Markdown'], ['html', '.html: HTML']] }), 'pad-new-kind')),
     field('pad-new-text', { rows: 12 }, { wrap: 'soft', 'aria-label': 'Text' }),
     h('div', { class: 'flex flex-wrap items-center gap-2' }, h('div', { id: 'pad-files', class: 'contents' }),
       withId(M3.assistChip({ label: 'Attach', icon: 'attach_file', onClick: () => pick.click() }), 'pad-attach', { title: 'Attach pictures or files (or paste them)' }), pick),

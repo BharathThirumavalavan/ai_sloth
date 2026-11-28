@@ -36,14 +36,13 @@
   }
 
   // M3's outlined text field with its label above it, as desktop forms show it; the filled one is a pill with its label inside.
-  function textField({ label, value = '', placeholder, icon: name, rows = 1, mono = false, maxlength, variant = 'outlined', options, onInput } = {}) {
+  function textField({ label, value = '', placeholder, icon: name, rows = 1, mono = false, maxlength, variant = 'outlined', onInput } = {}) {
     const filled = variant === 'filled';
     const look = filled ? 'border-0 bg-transparent p-0 placeholder:text-on-surface-variant/70'
       : `rounded-extra-small border border-outline bg-transparent px-3 py-2 placeholder:text-on-surface-variant hover:border-on-surface focus:border-primary focus:outline-1 focus:outline-primary ${name ? 'pr-10' : ''}`;
-    const input = h(options ? 'select' : rows > 1 ? 'textarea' : 'input', { rows: rows > 1 ? String(rows) : null, placeholder, maxlength, spellcheck: 'false', 'aria-label': label,
-      class: `box-border w-full text-on-surface outline-none ${look} ${mono ? 'font-mono text-code' : 'font-sans text-body-large'} ${rows > 1 ? 'resize-none' : ''}` },
-    options?.map(([v, words]) => h('option', { value: v, text: words })));
-    input.value = value || input.value;
+    const input = h(rows > 1 ? 'textarea' : 'input', { rows: rows > 1 ? String(rows) : null, placeholder, maxlength, spellcheck: 'false', 'aria-label': label,
+      class: `box-border w-full text-on-surface outline-none ${look} ${mono ? 'font-mono text-code' : 'font-sans text-body-large'} ${rows > 1 ? 'resize-none' : ''}` });
+    input.value = value;
     if (onInput) input.addEventListener('input', () => onInput(input.value));
     const end = name && icon(name, { cls: `pointer-events-none text-on-surface-variant ${filled ? '' : 'absolute right-3'}` });
     const el = filled
@@ -51,6 +50,48 @@
         h('span', { class: 'flex min-w-0 flex-1 flex-col gap-0.5 text-label-small text-on-surface-variant focus-within:text-primary' }, label, input), end)
       : h('label', { class: 'flex flex-col gap-2 font-sans text-label-large text-on-surface' }, label, h('span', { class: 'relative flex items-center' }, input, end));
     el.input = input;
+    return el;
+  }
+
+  // M3's exposed dropdown menu. compact sits in a settings form, pill in a settings row, outlined beside an outlined text field, filled in a dialog.
+  const DROPDOWN = {
+    compact: 'h-8 rounded-small border-0 bg-surface-container-highest pl-3 pr-2 text-label-large',
+    pill: 'h-7 min-w-35 rounded-full border border-solid border-outline-variant bg-transparent pl-3 pr-2 text-label-large',
+    outlined: 'rounded-extra-small border border-solid border-outline bg-transparent py-2 pl-3 pr-2 text-body-large hover:border-on-surface aria-expanded:border-primary',
+    filled: 'rounded-extra-large border-0 bg-surface-container-highest py-2 pl-4 pr-3 text-body-large',
+  };
+  // A form reads el.value and hears 'change'; a value not among the options reads '' and shows the placeholder.
+  function dropdown({ label, options = [], value, variant = 'compact', icon: name, placeholder = '', disabled, onChange } = {}) {
+    const words = h('span', { class: 'min-w-0 flex-1 truncate' });
+    const el = h('button', { type: 'button', disabled, 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': label,
+      class: `group state-layer m-0 box-border inline-flex min-w-0 cursor-pointer items-center gap-2 text-left font-sans text-on-surface outline-primary focus-visible:outline-2 disabled:cursor-default disabled:text-on-surface/38 ${DROPDOWN[variant]}` },
+    name && icon(name, { size: 18, cls: 'shrink-0 text-primary' }),
+    variant === 'filled' ? h('span', { class: 'flex min-w-0 flex-1 flex-col gap-0.5' }, h('span', { class: 'text-label-small text-on-surface-variant group-aria-expanded:text-primary', text: label }), words) : words,
+    icon('expand_more', { cls: 'shrink-0 text-on-surface-variant transition-transform duration-150 ease-effects-fast group-aria-expanded:rotate-180' }));
+    const find = (v) => options.find(([x]) => String(x) === String(v));
+    let current, open = null;
+    Object.defineProperty(el, 'value', { get: () => current, set: (v) => {
+      current = find(v)?.[0] ?? '';
+      words.textContent = find(current)?.[1] ?? placeholder;
+      words.classList.toggle('text-on-surface-variant', !find(current));
+    } });
+    el.value = value === undefined ? options[0]?.[0] : value;
+    const choose = (v) => {
+      if (String(v) === String(current)) return;
+      el.value = v;
+      for (const type of ['input', 'change']) el.dispatchEvent(new Event(type, { bubbles: true }));
+      onChange?.(current);
+    };
+    const show = () => {
+      if (open) return open.close();
+      open = root.M3.menu({ label, items: options.map(([v, w]) => ({ label: w, value: String(v), selected: String(v) === String(current), onClick: () => choose(v) })),
+        onClose: () => { open = null; el.setAttribute('aria-expanded', 'false'); } });
+      open.style.minWidth = `${el.offsetWidth}px`;
+      el.setAttribute('aria-expanded', 'true');
+      open.open(el);
+    };
+    el.addEventListener('click', show);
+    el.addEventListener('keydown', (e) => { if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !open) { e.preventDefault(); show(); } });
     return el;
   }
 
@@ -108,5 +149,5 @@
     return el;
   }
 
-  Object.assign(root.M3, { filterChip, assistChip, inputChip, textField, statusChip, switchControl, checkbox });
+  Object.assign(root.M3, { filterChip, assistChip, inputChip, textField, dropdown, statusChip, switchControl, checkbox });
 })(window);
