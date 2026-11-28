@@ -53,8 +53,8 @@ function openRef(ref) {
 // a link chip a component made ({ kind, ref }, as linkify gives it): a path:line, or one of the words above
 function openChip({ kind, ref }) {
   if (kind !== 'path') return openRef(`${kind}:${ref}`);
-  const [, path, line] = /^(.*):(\d+)$/.exec(ref);
-  return openFileBeside(path, Number(line));
+  const [, path, line, end] = /^(.*):(\d+)(?:-(\d+))?$/.exec(ref);
+  return openFileBeside(path, Number(line), Number(end) || null);
 }
 const inChat = (ref) => !ref.startsWith('msg:') || !!document.querySelector(`#items [data-msg="${ref.slice(4)}"]`);
 

@@ -27,7 +27,7 @@
       M3.messageBubble({ from: 'agent', content: 'Shall I start with it?', time: '10:42' }),
       M3.messageBubble({ from: 'user', content: 'Looks good, go ahead with the first one.', time: '10:43' }),
       M3.messageBubble({ from: 'agent', time: '10:45',
-        content: M3.linkify('Changed src/jobs/reminder.ts:42 as in note:3f2a, see comment:118 and doc:release-steps.', open) })])));
+        content: M3.linkify('Changed src/jobs/reminder.ts:42 as in note:n4, see comment:k118 and doc:release-steps.', open) })])));
   section('approval', 'Approval tick',
     row(cell('enabled', M3.approvalTick({ label: 'Approved by you at 10:43' })),
       cell('tooltip', h('div', { class: 'flex flex-col items-center gap-1' },
