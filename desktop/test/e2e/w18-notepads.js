@@ -75,8 +75,8 @@ module.exports = (step, T) => {
 
   step('W18 a new notepad from the + of Notepads: a name that is a path is refused, a good one is made and opened', async () => {
     await T.click('#notepad-add');
-    await T.until('the box asks for a name and a kind', `!document.querySelector('#pad-box').hidden && document.activeElement.id === 'pad-new-title' && !document.querySelector('#pad-new-kind').hidden`);
-    assert.equal(await T.js(`return document.querySelector('#pad-new-title').placeholder`), 'Name: letters, digits, spaces, - and _');
+    await T.until('the box asks for a name and a kind', `!document.querySelector('#pad-box').hidden && document.activeElement.id === 'pad-new-title' && !!document.querySelector('#pad-new-kind').offsetParent`);
+    assert.equal(await T.js(`return document.querySelector('#pad-new-title').getAttribute('aria-label')`), 'Name: letters, digits, spaces, - and _');
     await T.js(`document.querySelector('#pad-new-title').value = '../escape'; document.querySelector('#pad-new-text').value = '# Out'; return 1`);
     await T.click('#pad-save');
     await T.until('refused in words', `document.querySelector('#pad-error').textContent === "A notepad's name is letters, digits, spaces, - and _, then .md or .html."`);

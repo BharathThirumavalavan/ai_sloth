@@ -11,13 +11,6 @@
 .group-actions [data-action="note-delete"], .group-actions [data-action="note-delete-yes"],
 .group-actions [data-action="note-delete"]:hover:not(:disabled), .group-actions [data-action="note-delete-yes"]:hover:not(:disabled) { color: var(--red); }
 
-/* the box: the title (or a new global notepad's name and kind) is one slim line above the text */
-.pad-name { display: flex; align-items: center; gap: var(--gap); padding: 6px var(--page-x); border-bottom: 1px solid var(--line); }
-.pad-name[hidden] { display: none; }
-.pad-name #pad-new-title { flex: 1; max-width: none; }
-#pad-new-kind { height: var(--ctl-h); background-color: var(--bg); border: 1px solid var(--edge); border-radius: 6px; color: var(--text); font: inherit; font-size: var(--fs-small); padding: 0 8px; outline: none; }
-#pad-new-kind:focus { border-color: var(--accent); }
-
 /* a global notepad reads as a Markdown file's preview (files.css .fv-md: headings by level), inside the page's padding */
 #pad-body .pad-text.fv-md { padding: 0 0 10px; }
 
