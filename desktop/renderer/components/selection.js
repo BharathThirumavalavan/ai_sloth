@@ -26,6 +26,26 @@
     return el;
   }
 
+  function inputChip({ label, icon: name, onRemove } = {}) {
+    const remove = h('button', { type: 'button', 'aria-label': `Remove ${label}`, onclick: onRemove,
+      class: 'state-layer m-0 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-on-surface-variant' },
+    icon('close', { size: 14 }));
+    return h('span', { class: 'm-0 inline-flex h-6 shrink-0 select-none items-center gap-1 rounded-small border border-outline-variant pl-2 pr-1 font-sans text-label-medium text-on-surface-variant' },
+      name && icon(name, { size: 14 }), h('span', { class: 'px-1 text-on-surface', text: label }), remove);
+  }
+
+  // M3's outlined text field with its label above it, as desktop forms show it.
+  function textField({ label, value = '', placeholder, icon: name, rows = 1, mono = false, maxlength, onInput } = {}) {
+    const input = h(rows > 1 ? 'textarea' : 'input', { rows: rows > 1 ? String(rows) : null, placeholder, maxlength, spellcheck: 'false', 'aria-label': label,
+      class: `box-border w-full rounded-extra-small border border-outline bg-transparent px-3 py-2 text-on-surface outline-none placeholder:text-on-surface-variant hover:border-on-surface focus:border-primary focus:outline-1 focus:outline-primary ${mono ? 'font-mono text-code' : 'font-sans text-body-large'} ${rows > 1 ? 'resize-y' : ''} ${name ? 'pr-10' : ''}` });
+    input.value = value;
+    if (onInput) input.addEventListener('input', () => onInput(input.value));
+    const el = h('label', { class: 'flex flex-col gap-2 font-sans text-label-large text-on-surface' }, label,
+      h('span', { class: 'relative flex items-center' }, input, name && icon(name, { cls: 'pointer-events-none absolute right-3 text-on-surface-variant' })));
+    el.input = input;
+    return el;
+  }
+
   function statusChip({ role = 'neutral', label, icon: name, onClick } = {}) {
     const { box, tint, glyph } = STATUS_ROLES[role];
     const el = h('button', { type: 'button', onclick: onClick, 'data-role': role, class: `${CHIP} gap-1 border-0 pl-2 pr-3 text-label-medium-emphasized ${box}` },
@@ -80,5 +100,5 @@
     return el;
   }
 
-  Object.assign(root.M3, { filterChip, assistChip, statusChip, switchControl, checkbox });
+  Object.assign(root.M3, { filterChip, assistChip, inputChip, textField, statusChip, switchControl, checkbox });
 })(window);

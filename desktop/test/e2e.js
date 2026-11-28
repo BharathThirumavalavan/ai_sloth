@@ -2652,19 +2652,34 @@ step('tasks: the side bar lists the tasks opened in this app; the Tasks box list
   fs.writeFileSync(path.join(wtc, 'repos', 'web.conf'), 'URL=/nowhere/web.git\nFRONTEND=yes\nSECRETS="\napp.cfg|saved/web.cfg\n"\n');
   fs.writeFileSync(path.join(wtc, 'repos', 'api.conf'), 'URL=/nowhere/api.git\nSECRETS="\n.env|\n"\n');
   fs.writeFileSync(fake, `#!/bin/sh\necho "$@ no_window=$AI_SLOTH_NO_WINDOW" >> ${log}\ncat > ${log}.stdin\n`, { mode: 0o755 });
-  await js(`document.querySelector('#wt-form').open = true`);
-  await until('the saved groups, then the repositories, to choose from', `[...document.querySelectorAll('#wt-repos label')].map((l) => l.textContent).join() === 'grp (group),api,web'`, 8000);
-  await js(`document.querySelector('#wt-repos input[value="grp"]').click()`);
-  await until('each chosen repository\'s settings files, copied by default from where its preset says', `[...document.querySelectorAll('#wt-files .wt-file')].map((r) => r.dataset.key + ':' + r.querySelector('select').value).join() === 'web/app.cfg:copy,api/.env:skip'`, 8000);
-  await js(`const r = document.querySelector('#wt-files [data-key="api/.env"]'), s = r.querySelector('select'); s.value = 'paste'; s.dispatchEvent(new Event('change')); r.querySelector('textarea').value = 'K=1'`);
-  await js(`document.querySelector('#wt-task').value = 'https://linear.app/x/issue/PLA-77/thing'`);
-  await click('#wt-root-pick');
-  await until('the folder that holds tasks/', `document.querySelector('#wt-root').textContent === ${JSON.stringify(fx.repo)}`);
-  await click('#wt-start');
+  await click('#task-make');
+  await until('the New task page opens as a tab, the Tasks box gone', `document.querySelector('[data-tab-kind="newtask"]')?.getAttribute('aria-selected') === 'true' && document.querySelector('#tasks').hidden && document.querySelector('.view-newtask h1')?.textContent === 'New task'`);
+  const repos = `[[...document.querySelectorAll('#nt-groups [data-group]')].map((c) => c.dataset.group + (c.getAttribute('aria-pressed') === 'true' ? '*' : '')).join('+'), [...document.querySelectorAll('#nt-repos [data-repo]')].map((c) => c.dataset.repo).join('+'), document.querySelector('#nt-add')?.disabled].join()`;
+  await until('the first saved group chosen, its repositories as chips, nothing more to add', `${repos} === 'grp*,web+api,true'`, 8000);
+  const howOf = `[...document.querySelectorAll('#nt-files .nt-file')].map((r) => r.dataset.key + ':' + r.dataset.how + ':' + r.querySelector('[data-how][aria-pressed="true"]').dataset.how).join()`;
+  await until('each chosen repository\'s settings files, copied by default from where its preset says', `${howOf} === 'web/app.cfg:copy:copy,api/.env:skip:skip'`, 8000);
+  await click('#nt-repos [data-repo="api"] button');
+  await until('a repository taken away: the group lets go, its files go', `${repos} === 'grp,web,false' && ${howOf} === 'web/app.cfg:copy:copy'`, 8000);
+  await click('#nt-add');
+  await until('Add lists the repositories not chosen', `[...document.querySelectorAll('[role="menu"][aria-label="Add a repository"] [role="menuitem"]')].map((m) => m.textContent).join() === 'folderapi'`);
+  await click('[role="menu"][aria-label="Add a repository"] [role="menuitem"]');
+  await until('added back: the group is whole again', `${repos} === 'grp*,web+api,true' && ${howOf} === 'web/app.cfg:copy:copy,api/.env:skip:skip'`, 8000);
+  await click('#nt-files [data-key="api/.env"] [data-how="paste"]');
+  await until('pasted: its box shows, the other choices let go', `${howOf} === 'web/app.cfg:copy:copy,api/.env:paste:paste' && !document.querySelector('#nt-files [data-key="api/.env"] textarea').closest('label').hidden`);
+  await js(`document.querySelector('#nt-files [data-key="api/.env"] textarea').value = 'K=1'`);
+  await js(`document.querySelector('#nt-task').value = 'https://linear.app/x/issue/PLA-77/thing'`);
+  await click('#nt-root-pick');
+  await until('the folder that holds tasks/', `document.querySelector('#nt-root').textContent === ${JSON.stringify(fx.repo)}`);
+  await shot('new-task-page');
+  await click('#nt-start');
   for (let i = 0; i < 100 && !last().startsWith('start https://'); i++) await sleep(100);
   assert.equal(last(), `start https://linear.app/x/issue/PLA-77/thing --repos grp --services yes --root ${fs.realpathSync(fx.repo)} --preset medium --answers - no_window=1`);
+  for (let i = 0; i < 50 && !fs.readFileSync(`${log}.stdin`, 'utf8').endsWith('}'); i++) await sleep(100);
   assert.deepEqual(JSON.parse(fs.readFileSync(`${log}.stdin`, 'utf8')), { 'web/app.cfg': { from: 'saved/web.cfg' }, 'api/.env': { text: 'K=1' } }, 'the settings files\' answers go on its stdin, a pasted one never on its command line');
-  key('Escape');
+  await click('[data-close="newtask"]');
+  await until('the page closed', `!document.querySelector('[data-tab-kind="newtask"]')`);
+  // the settings tab shown after it reads the settings and takes the focus once, so the chat is asked for until it stays
+  await until('back in the chat', `go('chat') && document.querySelector('#view-chat').getClientRects().length > 0 && S.view === 'chat'`);
 });
 
 step('T036: a session\'s permission prompt shows as a card in the chat: which session, the command as given, Deny and Allow; the answer goes to its hook once', async () => {
@@ -2709,12 +2724,12 @@ step('a control changing state moves nothing around it and keeps its own size', 
   await until('pinned again', `!!document.querySelector('#plan .plan-head')`);
   // a dialog over the page moves nothing under it
   await steady('help', ['#box', '#bell', '#chat'], () => js(`toggleHelp(true)`), () => js(`toggleHelp(false)`));
-  // the footer's mode chip: one width whatever it says, so the links beside it never move
+  // the footer's mode chip: one width whatever it says, so the item beside it never moves
   const chips = await js(`const c = document.querySelector('#mode-chip'), was = c.textContent;
-    const out = MODE_LEVELS.map((l) => { c.textContent = l.chip; return [c.getBoundingClientRect().width, document.querySelector('#links').getBoundingClientRect().left].map(Math.round); });
+    const out = MODE_LEVELS.map((l) => { c.textContent = l.chip; return [c.getBoundingClientRect().width, c.nextElementSibling.getBoundingClientRect().left].map(Math.round); });
     c.textContent = was; return out;`);
   assert.equal(chips.length, 3);
-  for (const [w, l] of chips) { near(w, chips[0][0], 1, 'the mode chip\'s width'); near(l, chips[0][1], 1, 'the links beside the mode chip'); }
+  for (const [w, l] of chips) { near(w, chips[0][0], 1, 'the mode chip\'s width'); near(l, chips[0][1], 1, 'the item beside the mode chip'); }
   // the changes page: the switch on either side, the find bar open, a pointer over a button
   await js(`[...document.querySelectorAll('#grp-changes .scm-file')].find((f) => f.dataset.path === 'app/reminders.js').click()`);
   await until('the diff', `!document.querySelector('#view-diff').hidden && ${DIFF}?.getLineChanges()?.length === 2`, 10000);

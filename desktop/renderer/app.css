@@ -29,7 +29,7 @@
 }
 /* the buttons with words: one height, one padding, words centred */
 .rv-submit, .tiny, .choices button, #mode-box button.go, #mode-box button.stay, #secret-box .buttons button, #member-box .buttons button,
-#tasks-box button:not(.icon-btn), .ask-send, .ask-reject, .st-btn, .st-save, .alert-restart, .fv-act {
+:is(#tasks-list, #tasks-pages) button:not(.icon-btn), .ask-send, .ask-reject, .st-btn, .st-save, .alert-restart, .fv-act {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--ctl-h); height: var(--ctl-h); padding: 0 var(--btn-px);
   border: 1px solid var(--btn-line); border-radius: 6px; white-space: nowrap; flex-shrink: 0; text-align: center; }
 .choices button { height: auto; white-space: normal; }  /* an answer may be long: it wraps, never shorter than the others */
@@ -538,25 +538,10 @@ section.group[data-group="team"] .side-title { position: relative; }
 #task-folder { flex: 1; min-width: 120px; color: var(--body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #task-preset { height: var(--ctl-h); background-color: var(--bg); border: 1px solid var(--edge); border-radius: 6px; color: var(--text); font: inherit; padding: 0 8px; outline: none; }
 #task-preset:focus { border-color: var(--accent); }
-#task-id { width: 230px; height: var(--ctl-h); background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; color: var(--text); font: inherit; padding: 4px 10px; outline: none; }
+#task-id { width: 160px; height: var(--ctl-h); background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; color: var(--text); font: inherit; padding: 4px 10px; outline: none; }
 #task-id:focus { border-color: var(--accent); }
-/* init_worktree's four questions as a form: the task, its repositories (groups are presets), settings files, services */
-#wt-form { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
-#wt-form[open] { gap: 8px; }
-#wt-form summary { cursor: pointer; color: var(--body); }
-#wt-form input[type="text"], #wt-form input:not([type]), #wt-form textarea { height: var(--ctl-h); background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; color: var(--text); font: inherit; padding: 4px 10px; outline: none; }
-#wt-form textarea { height: 64px; font-family: var(--mono, monospace); }
-#wt-form input:focus, #wt-form textarea:focus { border-color: var(--accent); }
-.wt-q { color: var(--faint); }
-#wt-repos { display: flex; flex-wrap: wrap; gap: 6px 14px; }
-#wt-repos:empty::before { content: 'No repositories or groups saved yet.'; color: var(--faint); }
-#wt-files { display: flex; flex-direction: column; gap: 6px; }
-#wt-files:empty::before { content: 'Choose repositories first; their settings files are asked here.'; color: var(--faint); }
-.wt-file { display: grid; grid-template-columns: minmax(140px, 220px) auto 1fr; gap: 8px; align-items: center; }
-.wt-root { display: flex; gap: 8px; align-items: center; }
-#wt-root { color: var(--body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#tasks-box button { font-size: 12px; color: var(--body); }
-#tasks-box button:hover { background: var(--band); color: var(--text); }
+:is(#tasks-list, #tasks-pages) button { font-size: 12px; color: var(--body); }
+:is(#tasks-list, #tasks-pages) button:hover { background: var(--band); color: var(--text); }
 #tasks-said:empty { display: none; }
 #tasks-said.bad { color: var(--red); } #tasks-said.ok { color: var(--green); }
 #tasks-list { overflow-y: auto; display: flex; flex-direction: column; }
@@ -569,7 +554,7 @@ section.group[data-group="team"] .side-title { position: relative; }
 #tasks-box .buttons { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
 #tasks-pages { margin-right: auto; display: flex; gap: 8px; align-items: center; color: var(--dim); font-size: 12px; }
 #tasks-pages:empty, #tasks-box .buttons:has(> #tasks-pages:empty) { display: none; }  /* no pages: no empty row at the foot */
-#tasks-box button:disabled { opacity: .35; cursor: default; }
+:is(#tasks-list, #tasks-pages) button:disabled { opacity: .35; cursor: default; }
 #peek-session:empty { display: none; }
 .tiny { font-size: 12px; color: var(--body); }
 .tiny:hover { background: var(--band); color: var(--text); }

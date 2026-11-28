@@ -148,7 +148,7 @@
 
   const BAR_LOOK = {
     plain: 'bg-transparent text-on-surface-variant',
-    mode: 'bg-primary-container text-label-small-emphasized text-on-primary-container',
+    mode: 'w-24 justify-center bg-primary-container text-label-small-emphasized text-on-primary-container',
     link: 'bg-info-container text-on-info-container',
     errors: 'bg-fail-container text-label-small-emphasized text-on-fail-container',
   };
