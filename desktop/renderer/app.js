@@ -1083,7 +1083,7 @@ function onInputKey(e, empty) {
 
 function wire() {
   document.addEventListener('keydown', onKey);
-  for (const part of [wirePlan, wirePad, wireSkills, wirePeek,wireTasks, wireComposer, wireSuggest, wireShell]) part();
+  for (const part of [wirePad, wireSkills, wirePeek,wireTasks, wireComposer, wireSuggest, wireShell]) part();
   $('#bell').addEventListener('click', goWaiting);
   $('#new-hint').addEventListener('click', () => toBottom());
   $('#chat').addEventListener('scroll', () => { S.stick = atBottom($('#chat')); paintNewHint(false); });

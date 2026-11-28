@@ -62,22 +62,25 @@
 
   const SIGNER = { you: { label: 'You', glyph: 'person' }, agent: { label: 'Agent', glyph: 'smart_toy' } };
   // signMark(who, signed): a green tick once signed; until then, a ring with the signer's icon. Neither is a Tab stop.
+  // A signed mark given as text shows it as its tooltip, such as when it was signed.
   function signMark(who, signed) {
     const { label, glyph } = SIGNER[who];
     const look = signed ? 'bg-success-container text-success-icon' : 'border border-outline-variant text-on-surface-variant';
-    return h('span', { role: 'img', 'aria-label': `${label}: ${signed ? 'signed' : 'not signed yet'}`, class: `box-border flex size-5 shrink-0 items-center justify-center rounded-full ${look}` },
+    return h('span', { role: 'img', 'aria-label': `${label}: ${signed ? 'signed' : 'not signed yet'}`, title: typeof signed === 'string' ? signed : null, class: `box-border flex size-5 shrink-0 items-center justify-center rounded-full ${look}` },
       icon(signed ? 'check' : glyph, { size: 14 }));
   }
   const markPair = (a, b) => h('span', { class: 'flex shrink-0' }, ...[a, b].map((m) => h('span', { class: 'flex w-12 justify-center' }, m)));
 
-  const STAGE_ROW = { done: 'text-on-surface', current: 'bg-primary-container text-label-large-emphasized text-on-primary-container', next: 'text-on-surface-variant' };
-  // stageList({ stages: [{ name, you, agent }], current, backReason }): the stages on a line with both sign-offs, the
-  // current one a pill; backReason says why a later stage sent the work back.
-  function stageList({ stages = [], current = 0, backReason } = {}) {
+  const STAGE_ROW = { done: 'bg-transparent text-on-surface', current: 'bg-primary-container text-label-large-emphasized text-on-primary-container', next: 'bg-transparent text-on-surface-variant' };
+  // stageList({ stages: [{ name, you, agent, title }], current, backReason, onSelect(i) }): the stages on a line with
+  // both sign-offs, the current one a pill; backReason says why a later stage sent the work back. With onSelect, the
+  // stages reached so far are buttons.
+  function stageList({ stages = [], current = 0, backReason, onSelect } = {}) {
     const rows = stages.map((stage, i) => {
-      const state = stageState(stage, i, current);
+      const state = stageState(stage, i, current), reached = onSelect && i <= current;
       return h('li', { 'aria-current': state === 'current' ? 'step' : null, 'data-state': state },
-        h('div', { class: `flex h-7 items-center gap-3 rounded-full px-1 text-label-large ${STAGE_ROW[state]}` },
+        h(reached ? 'button' : 'div', { type: reached ? 'button' : null, 'data-step': reached ? i : null, title: stage.title, onclick: reached ? () => onSelect(i) : null,
+          class: `flex h-7 w-full items-center gap-3 rounded-full border-0 px-1 text-left font-sans text-label-large ${reached ? 'state-layer relative cursor-pointer' : ''} ${STAGE_ROW[state]}` },
           stageDot(i, state), h('span', { class: 'min-w-0 flex-1 truncate', text: stage.name }), markPair(signMark('you', stage.you), signMark('agent', stage.agent))),
         state === 'current' && backReason && h('div', { class: 'flex h-6 items-center gap-2 pl-9 text-label-medium text-warn-icon' }, icon('arrow_back', { size: 14 }), backReason));
     });

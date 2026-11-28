@@ -84,7 +84,7 @@ module.exports = (step, T) => {
       assert.equal(await T.js(`return getComputedStyle(document.querySelector('#grp-changes .scm-file[data-path="app/reminders.js"] .scm-acts')).display`), 'none', 'hidden at rest');
       await hover('#grp-changes .scm-file[data-path="app/reminders.js"]');
       assert.deepEqual(await T.js(`return ${acts}.map((b) => [b.getAttribute('aria-label'), b.getBoundingClientRect().width > 0])`), [['Open File', true], ['Open Changes', true]]);
-      assert.equal(await T.js(`return document.querySelectorAll('#side [aria-label*="Stage"], #side [aria-label*="Discard"], #side [aria-label*="Commit"]').length`), 0, 'view only');
+      assert.equal(await T.js(`return document.querySelectorAll('#side button[aria-label*="Stage"], #side button[aria-label*="Discard"], #side button[aria-label*="Commit"]').length`), 0, 'view only');
       await T.js(`${acts}[0].click()`);
       await T.until('Open File: the file itself in the editor', `D.code?.getModel()?.uri.path === '/app/reminders.js'`, 10000);
       await hover('#grp-changes .scm-file[data-path="app/reminders.js"]');

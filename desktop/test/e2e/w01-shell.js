@@ -144,7 +144,7 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`const ids = [...document.querySelectorAll('#statusbar [data-item]')].map((x) => x.id); return [ids, document.querySelector('#statusbar').textContent.includes('help')]`),
       [['mode-chip', 'sb-folder', 'step-chip', 'sb-branch', 'sb-linear', 'sb-problems'], false]);
     const sb = await box('#statusbar');
-    const stepNow = await T.js(`return document.querySelector('#grp-steps .step.current').children[1].textContent`);
+    const stepNow = await T.js(`return document.querySelector('#grp-steps [aria-current=step] > button').children[1].textContent`);
     assert.deepEqual([sb.height, sb.left, Math.round(sb.right - (await T.js(`return innerWidth`))), Math.round(sb.bottom - (await T.js(`return innerHeight`))), /^(HANDS-ON|MODERATE|VIBE FRENZY)$/.test(await T.text('#mode-chip')), await T.text('#step-chip')], [24, 0, 0, 0, true, stepNow]);
     await T.click('#mode-chip');
     await T.until('the mode chip opens the mode box, as before', `!document.querySelector('#mode').hidden`);
@@ -375,7 +375,7 @@ module.exports = (step, T) => {
     const size = async (sel, ...more) => css(sel, 'fontSize', ...more);
     assert.deepEqual({ window: await size('body'), chat: await size('#items .note-body', 'lineHeight'), chat_title: await size('#items .head .title', 'fontWeight'), title_bar: await size('#command-center'), status: await size('#sb-folder'),
       tab: await size('.doc-tab .doc-name'), side_title: await size('#side-head', 'textTransform', 'fontWeight'), section: await size('.group[data-group="files"] .fold-name', 'textTransform', 'fontWeight'), mode: await size('#mode-chip') },
-    { window: ['13px'], chat: ['13px', '19.5px'], chat_title: ['13px', '600'], title_bar: ['13px'], status: ['11px'], tab: ['13px'], side_title: ['11px', 'uppercase', '600'], section: ['11px', 'uppercase', '600'], mode: ['11px'] });
+    { window: ['13px'], chat: ['13px', '19.5px'], chat_title: ['13px', '600'], title_bar: ['13px'], status: ['11px'], tab: ['13px'], side_title: ['13px', 'none', '700'], section: ['13px', 'none', '700'], mode: ['11px'] });
     assert.match((await css('body', 'fontFamily'))[0], /^"JetBrains Mono"/, 'the window keeps its own font');
     await T.click(`${FILE_TAB}[data-key="file:app/names.js"]`);
     await T.until('the file\'s breadcrumbs', `document.querySelector('.egroup .crumbs').textContent === 'app›names.js'`);

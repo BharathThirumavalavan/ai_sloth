@@ -3,19 +3,24 @@
 
 function paintStages() {
   const { stages, stage, plan } = S.st;
-  const cls = (i) => (i < stage ? 'done' : i === stage ? 'now' : 'later');
-  const mark = (i) => (i < stage ? '✓' : i === stage ? '●' : '○');
   const isPlan = (i) => S.st.stage_when?.[i] === 'plan_agreed';  // the steps are the user's to set: Plan is found by its sign, not its place
   const go_ = (i) => (i > stage ? null : isPlan(i) ? 'Go to the plan in the chat' : i === 0 ? 'Go to the start of the chat' : `Go to where ${name_(i)} began in the chat`), name_ = (i) => stages[i].toLowerCase();
-  // names only: "now" and the plan's version are in the tooltip
-  const where = (i) => [i === stage ? 'The step now' : isPlan(i) && plan ? `Plan version ${plan.version}` : null, go_(i)].filter(Boolean).join(' · ') || null;
   const tags = stages.map((_, i) => approvalTag(S.st.stage_when?.[i]));
-  keyed($('#grp-steps'), [stages, stage, plan?.version, S.st.stage_when, tags], () => stages.map((name, i) => h(i <= stage ? 'button' : 'div', { class: `row step ${cls(i)}${i === stage ? ' current' : ''}`, 'data-step': i <= stage ? i : null, title: where(i) },
-    // an approved step says so by its green check and its tooltip; only "needs you" stays as words, since it asks for action
-    h('span', { class: `mark${tags[i] && tags[i].cls !== 'needs' && i < stage ? ' approved' : ''}`, text: mark(i), title: tags[i] && tags[i].cls !== 'needs' ? tags[i].said : null }), h('span', { text: name }),
-    tags[i]?.cls === 'needs' ? h('span', { class: 'step-needs s-waiting', text: '●', title: tags[i].title, 'aria-label': tags[i].title }) : null)));
+  // names only: "now", the plan's version and a card waiting for you are in the tooltip
+  const where = (i) => [i === stage ? 'The step now' : isPlan(i) && plan ? `Plan version ${plan.version}` : null, tags[i]?.cls === 'needs' ? tags[i].title : null, go_(i)].filter(Boolean).join(' · ') || null;
+  keyed($('#grp-steps'), [stages, stage, plan?.version, S.st.stage_when, tags], () => M3.stageList({ stages: stageMarks().map((m, i) => ({ ...m, title: where(i) })), current: stage, onSelect: openStep }));
   foldSum('steps', `${stage} of ${stages.length} done · ${stages[stage]} now`, true);
   Statusbar.paintBar();
+}
+
+// Each step and its sign-offs: yours by an approval on record (its words are the mark's tooltip) or the step being
+// behind you, the agent's once the step is behind it.
+function stageMarks() {
+  const { stages, stage, stage_when: when = [] } = S.st;
+  return stages.map((name, k) => {
+    const t = approvalTag(when[k]);
+    return { name, you: (t && t.cls !== 'needs' && (t.said || t.title)) || k < stage, agent: k < stage };
+  });
 }
 
 // Asked for (design board 8): who let a step happen, read only from what is on record. Only two signs are an approval:
@@ -54,10 +59,8 @@ function showRow(row) {
 
 // A step that was reached: Plan goes to the plan's message in the chat, opened; the others go to the place in the chat
 // where that step began and show the step's own card (what was said during it).
-function onStepClick(e) {
-  const el = e.target.closest('[data-step]');
-  if (!el) return;
-  const i = Number(el.dataset.step), at = S.st.stage_at?.[i], chat = $('#chat'), away = S.view !== 'chat';
+function openStep(i) {
+  const at = S.st.stage_at?.[i], chat = $('#chat'), away = S.view !== 'chat';
   back();
   if (away) return;  // from another page a step only brings the chat back; a step opens only when clicked on the chat
   if (S.st.stage_when?.[i] === 'plan_agreed' && S.st.plan) {
@@ -100,12 +103,11 @@ function paintStep() {
 function paintStageCard(box) {
   const { stages, stage, stage_when: when = [], plan } = S.st;
   const sign = when[stage], waiting = ['plan_agreed', 'building'].includes(sign) ? stepCards(sign).find((c) => c.state === 'waiting') : null;
-  const signed = (k) => k < stage || ['you', 'auto'].includes(approvalTag(when[k])?.cls);
   const rows = sign === 'building' && plan?.agreed ? plan.rows.map((r, n) => ({ label: r[0], done: plan.steps?.[n]?.step === 'done' })) : [];
   const needs = [waiting && { label: `Your approval: ${waiting.title}`, done: false }, ...rows].filter(Boolean);
   const none = () => status('Nothing in this step waits for your approval.');
   keyed(box, ['stage', stages, stage, when, waiting && `${waiting.id}.${waiting.version}`, needs], () => h('div', { class: 'relative min-h-0 overflow-y-auto' },
-    M3.stageCard({ stages: stages.map((name, k) => ({ name, you: signed(k), agent: k < stage })), current: stage,
+    M3.stageCard({ stages: stageMarks(), current: stage,
       needs: needs.length ? needs : [{ label: 'Nothing waits for your approval', done: true }],
       onApprove: waiting ? () => answerCard(waiting, 'approve') : none,
       onSendBack: waiting ? (reason) => answerCard(waiting, 'change', undefined, reason) : none }),
@@ -223,8 +225,4 @@ function planParts(p, open, toggle, current) {
   // the plan is one box, its line and (opened) its detail inside, coloured as it stands: waiting amber, agreed green
   return h('div', { class: `plan-box${!current ? '' : p.agreed ? ' approved' : ' waits'}` }, h('div', { class: 'plan-line' }, head, current ? pinButton() : null),
     open ? h('div', { class: 'plan-detail' }, h('div', { class: 'md' }, md(p.lead)), n ? h('div', { class: 'plan-hint', text: 'Changes · click a row for why' }) : null, table) : null);
-}
-
-function wirePlan() {
-  $('#grp-steps').addEventListener('click', onStepClick);
 }

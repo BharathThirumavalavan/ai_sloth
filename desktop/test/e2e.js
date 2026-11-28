@@ -494,8 +494,8 @@ step('the side bar: steps, Source Control\'s changes as a tree with their status
   // a member shows its state and nothing else; what it is doing is in its own view
   assert.equal(await js(`return document.querySelectorAll('#grp-team .member')[2].textContent`), 'tester○');
   assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-team .member-line .dot-only')].map((d) => [d.title, d.className.match(/s-\\w+/)[0]])`), [['running', 's-working'], ['asks you', 's-waiting'], ['idle', 's-idle']], 'each state is a coloured dot; its word is the tooltip');
-  assert.match(await text('#grp-steps .current'), /^●Build$/);
-  assert.match(await js(`return document.querySelector('#grp-steps .current').title`), /^The step now/, '"now" is in the tooltip');
+  assert.deepEqual(await js(`const r = document.querySelector('#grp-steps [aria-current=step] > button'); return [r.children[0].textContent, r.children[1].textContent]`), ['3', 'Build'], 'the step now: its number and name');
+  assert.match(await js(`return document.querySelector('#grp-steps [aria-current=step] > button').title`), /^The step now/, '"now" is in the tooltip');
   await shot('5-side-bar');
 });
 
@@ -546,14 +546,14 @@ step('a changed file opens its diff, side by side by default or one column; a cl
   await js(`const m = ${diffEd()}.getModel(); m.applyEdits([{ range: new monaco.Range(2, 1, 2, m.getLineContent(2).length + 1), text: ${JSON.stringify(was)} }])`);
   await shot('7-diff-side-by-side');
   // a step that was reached is a button: Plan goes to the plan's message, the others go to their place in the chat; one not reached yet is not
-  assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-steps .step')].map((s) => s.tagName)`), ['BUTTON', 'BUTTON', 'BUTTON', 'DIV', 'DIV', 'DIV']);
+  assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-steps li > :first-child')].map((s) => s.tagName)`), ['BUTTON', 'BUTTON', 'BUTTON', 'DIV', 'DIV', 'DIV']);
   // from another page a step only brings the chat back; it opens only when clicked on the chat
-  await click('#grp-steps .step[data-step="0"]');
+  await click('#grp-steps [data-step="0"]');
   await until('the chat, with no step box opened', `document.querySelector('#view-chat').getClientRects().length > 0 && document.querySelector('#view-diff').hidden && !document.querySelector('#step-notes').childElementCount`);
-  await click('#grp-steps .step[data-step="1"]');
+  await click('#grp-steps [data-step="1"]');
   await until('the chat, at the plan\'s own message, opened', `document.querySelector('#items .plan-item .plan-head').getAttribute('aria-expanded') === 'true'`);
   await click('#items .plan-item .plan-head');
-  await click('#grp-steps .step[data-step="0"]');
+  await click('#grp-steps [data-step="0"]');
   await until('the start of the chat', `document.querySelector('#chat').scrollTop === 0`);
   // the step's own card: what was said during it, each line going to its message; "close" takes it away
   // in the plan's own box, folded to its head line; a click on the head opens its list, and folds it again
@@ -827,12 +827,12 @@ step('yes agrees a plan only while that plan is on the screen, and only the vers
   assert.equal(await js(`return document.querySelector('#msg').placeholder`), 'Type yes to agree the plan, or say what to change');
   await shot('9-plan-waiting');
   // a step's card stays neutral while the plan waits: green comes only with the agreed plan
-  await js(`document.querySelector('#grp-steps .step[data-step="0"]').click()`);
+  await js(`document.querySelector('#grp-steps [data-step="0"]').click()`);
   await until('the step card, neutral while the plan waits', `document.querySelector('#step-notes .plan-box') && !document.querySelector('#step-notes .plan-box').classList.contains('approved')`);
   await js(`document.querySelector('#step-notes .pin').click()`);
   await until('the step card closed', `!document.querySelector('#step-notes').childElementCount`);
   // a session's page opens in the panel under the chat: the chat, and a step box open on it, stay as they are
-  await js(`document.querySelector('#grp-steps .step[data-step="0"]').click()`);
+  await js(`document.querySelector('#grp-steps [data-step="0"]').click()`);
   await until('the step card again', `document.querySelector('#step-notes .plan-box')`);
   await click('#grp-team .card[data-role="coordinator"]');
   await until('the coordinator\'s page in the panel', `Panel.shown() === 'term:coordinator' && document.querySelector('#view-chat').getClientRects().length > 0`);
@@ -1083,10 +1083,10 @@ step('a changed card is a new version; Approve counts for exactly that version, 
   assert.deepEqual(await js(`const s = getComputedStyle([...document.querySelectorAll('#items .card-row')].at(-1)); return [s.borderRadius, s.borderColor, s.backgroundColor]`), ['8px', 'rgb(44, 63, 49)', 'rgb(28, 35, 30)']);
   await shot('card-approved');
   // each step the user let happen says so, from the record: Plan and Build by the plan's card, approved by the user
-  await until('Plan and Build show a green check whose tooltip says when you approved them, and no "you · time" words', `(() => { const r = [...document.querySelectorAll('#grp-steps .step')];
-    const m = r.map((x) => x.querySelector('.mark.approved')?.title || '');
-    return /^You've approved at \\d\\d:\\d\\d$/.test(m[1]) && /^You've approved at \\d\\d:\\d\\d$/.test(m[2]) && m.filter(Boolean).length === 2 && !r.some((x) => x.querySelector('.step-tag'))
-      && getComputedStyle(r[1].querySelector('.mark')).borderRadius === '50%' && getComputedStyle(r[1].querySelector('.mark')).backgroundColor !== 'rgba(0, 0, 0, 0)'; })()`);
+  await until('Plan and Build show a green check whose tooltip says when you approved them, and no "you · time" words', `(() => { const r = [...document.querySelectorAll('#grp-steps li')];
+    const m = r.map((x) => x.querySelector('[role=img]')?.title || '');
+    return /^You've approved at \\d\\d:\\d\\d$/.test(m[1]) && /^You've approved at \\d\\d:\\d\\d$/.test(m[2]) && m.filter(Boolean).length === 2
+      && getComputedStyle(r[1].querySelector('[role=img]')).backgroundColor !== 'rgba(0, 0, 0, 0)'; })()`);
   // and the other two kinds of tag, from cards made up here: one waiting, one approved by the window by itself
   assert.deepEqual(await js(`const real = S.st.cards, card = (o) => ({ kind: 'implement', newest: true, exact: {}, ...o });
     S.st.cards = [card({ id: 'x1', state: 'waiting' })]; const waiting = [approvalTag('plan_agreed'), approvalTag('building')].map((t) => t?.text);
@@ -2199,7 +2199,7 @@ print(out)
 step('settings: the steps and the side bar groups are the task\'s to set; the settings file sets them for every task; a mistake is said and the usual ones show', async () => {
   const record = path.join(fx.g, 'e2e.json'), config = process.env.CLAUDE_GROUP_CONFIG, staging = path.join(fx.g, 'reports/staging.md');
   const groups = () => js(`return [...document.querySelectorAll('#side .group')].filter((g) => !g.classList.contains('off')).sort((a, b) => a.style.order - b.style.order).map((g) => g.dataset.group)`);
-  const stepNames = `[...document.querySelectorAll('#grp-steps .step')].map((x) => x.children[1].textContent).join()`;
+  const stepNames = `[...document.querySelectorAll('#grp-steps li > :first-child')].map((x) => x.children[1].textContent).join()`;
   const always = ['search', 'notepads', 'taskdocs', 'rules', 'tasknotes', 'skills:aisloth', 'skills:ponytail', 'builtin'];  // Search, the task's Docs and notes, the Rules part and the Skills part (one section per skills folder)
   assert.deepEqual(await groups(), [...always, 'steps', 'changes', 'graph', 'team', 'secrets', 'pad', 'editors', 'files'], 'no setting: every group, in the usual order (Search, the Rules and Skills parts always; the Graph after Changes, Open Editors before Files; the tasks are in the title bar)');
   assert.equal(await js(`return ${stepNames}`), 'Pre-plan,Plan,Build,Test,Review,Done');
@@ -2208,12 +2208,12 @@ step('settings: the steps and the side bar groups are the task\'s to set; the se
   await until('the side bar and the steps follow the task\'s own setting', `document.querySelector('#side .group[data-group="files"]').classList.contains('off') && ${stepNames} === 'Plan,Staging,Done'`, 8000);
   assert.deepEqual(await groups(), [...always, 'team', 'steps']);
   await openTab('team');  // Team is a part of its own now: its one group is the first shown
-  assert.deepEqual(await js(`return [document.querySelector('#side .group[data-group="team"]').classList.contains('first'), getComputedStyle(document.querySelector('#side .group[data-group="files"]')).display, document.querySelector('#grp-steps .step.current').children[1].textContent]`),
+  assert.deepEqual(await js(`return [document.querySelector('#side .group[data-group="team"]').classList.contains('first'), getComputedStyle(document.querySelector('#side .group[data-group="files"]')).display, document.querySelector('#grp-steps [aria-current=step] > button').children[1].textContent]`),
     [true, 'none', 'Plan'], 'the first group shown has no line above it; a group left out is not drawn; the plan is agreed, so Plan is the step now');
   fs.writeFileSync(staging, 'on staging\n');
-  await until('a step of the task\'s own is reached when its file is there', `document.querySelector('#grp-steps .step.current')?.children[1].textContent === 'Staging' && document.querySelector('#step-chip').textContent === 'Staging'`, 8000);
+  await until('a step of the task\'s own is reached when its file is there', `document.querySelector('#grp-steps [aria-current=step] > button')?.children[1].textContent === 'Staging' && document.querySelector('#step-chip').textContent === 'Staging'`, 8000);
   // the Plan step is found by its sign, not its place: it still opens the plan's message in the chat
-  await js(`document.querySelector('#grp-steps .step[data-step="0"]').click()`);
+  await js(`document.querySelector('#grp-steps [data-step="0"]').click()`);
   await until('the plan step opens the plan in the chat', `document.querySelector('#items .plan-item .plan-head')?.getAttribute('aria-expanded') === 'true'`);
   await js(`document.querySelector('#items .plan-item .plan-head').click()`);
   // every task: the preset the settings file names
@@ -2223,7 +2223,7 @@ step('settings: the steps and the side bar groups are the task\'s to set; the se
   assert.deepEqual(await groups(), [...always, 'editors', 'files', 'team']);
   // a mistake never breaks the window: it is said at the top, and the usual steps and side bar show
   fs.writeFileSync(config, '{not json');
-  await until('a settings file that cannot be read is said', `document.querySelector('#alerts').textContent.includes('A setting cannot be used') && document.querySelectorAll('#grp-steps .step').length === 6`, 8000);
+  await until('a settings file that cannot be read is said', `document.querySelector('#alerts').textContent.includes('A setting cannot be used') && document.querySelectorAll('#grp-steps li').length === 6`, 8000);
   assert.match(await text('#alerts'), /is not valid JSON: the mistake is at line \d+, character \d+\./, 'where the mistake is, in a reader\'s words');
   assert.equal((await groups()).length, always.length + 8);
   await shot('settings-mistake');
@@ -2814,9 +2814,9 @@ step('every bar has one centre line: each icon and word within 1px of it; the ti
   // a border is for words: every button that is only a drawing has none
   assert.deepEqual(await js(`return [...document.querySelectorAll('button')].filter((b) => b.getClientRects().length && b.querySelector('svg') && !b.textContent.trim() && getComputedStyle(b).borderTopWidth !== '0px').map((b) => b.id || b.getAttribute('aria-label'))`), [], 'icon-only buttons with a border');
   assert.equal(await js(`return document.querySelector('#mode-chip').classList.contains('bg-primary-container')`), true, 'the mode is the status bar\'s filled pill');
-  // a side bar section header is VS Code's: small capitals, 600; the plan bar is 12px and not bold
+  // a side bar section header is M3's emphasized title in sentence case; the plan bar is 12px and not bold
   const look = (sel) => js(`const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const c = getComputedStyle(e); return [c.textTransform, c.fontSize, c.fontWeight]`);
-  assert.deepEqual(await look('.group[data-group="secrets"] .fold-name'), ['uppercase', '11px', '600'], 'a side bar header');
+  assert.deepEqual(await look('.group[data-group="secrets"] .fold-name'), ['none', '13px', '700'], 'a side bar header');
   assert.deepEqual((await look('.plan-head'))?.slice(1), ['12px', '400'], 'the plan bar');
   // the boxes over the chat are solid and end above the message box
   assert.deepEqual(await js(`return ['#plan', '#build-pin', '#step-notes'].map((s) => getComputedStyle(document.querySelector(s)).backgroundColor)`), Array(3).fill('rgb(26, 27, 30)'));
