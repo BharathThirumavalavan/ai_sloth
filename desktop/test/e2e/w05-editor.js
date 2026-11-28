@@ -137,10 +137,10 @@ module.exports = (step, T) => {
     await T.until('the cursor on the problem\'s line', `D.code.getModel()?.uri.path === '/${name}' && D.code.getPosition().lineNumber === 2`);
     // fixed in the editor: the tab, the row, the status bar count and the Problems tab all clear once typing pauses
     await T.js(`const m = D.code.getModel(); m.pushEditOperations([], [{ range: new monaco.Range(2, 1, 2, m.getLineMaxColumn(2)), text: 'const list = [1, 2, 3];' }], () => null)`);
-    await T.until('all four clear', `!${tab}.classList.contains('has-errors') && !${tab}.querySelector('[data-part=note]') && !${row}.classList.contains('ft-problem') && document.querySelector('#sb-problems').textContent === 'cancel0 errors'
+    await T.until('all four clear', `!${tab}.classList.contains('has-errors') && !${tab}.querySelector('[data-part=note]') && !${row}.classList.contains('ft-problem') && !document.querySelector('#sb-problems')
       && !document.querySelector('.panel-view[data-panel="problems"] .pr-row') && document.querySelector('.panel-view[data-panel="problems"] .empty')?.textContent === 'No problems in the open files.'`, 5000);
     await T.js(`D.code.getModel().undo()`);
-    await T.until('undone: back', `document.querySelector('#sb-problems').textContent === 'cancel1 error'`, 5000);
+    await T.until('undone: back', `document.querySelector('#sb-problems')?.textContent === 'cancel1 error'`, 5000);
     await T.js(`D.code.getModel().redo()`);
     await T.until('redone: gone', `!document.querySelector('#sb-problems')`, 5000);
     await T.js(`Panel.toggle(false)`);
