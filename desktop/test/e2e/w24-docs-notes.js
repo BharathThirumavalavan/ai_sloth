@@ -89,11 +89,11 @@ module.exports = (step, T) => {
     const text = ['**ai_sloth: where things are**', '**What happened:**', '- See note:n4 and doc:design-notes.', '**Nothing needed**'].join('\n');
     fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), from: 'coordinator', kind: 'info', text, report: null, by: 'test' })}\n`);
     await T.js(`document.querySelector('.doc-tab[data-tab-kind="chat"]')?.click()`);
-    await T.until('the links show', `document.querySelectorAll('#chat .ref.link').length >= 2`, 20000);
-    await T.js(`[...document.querySelectorAll('#chat .ref.link')].find((e) => e.dataset.ref === 'doc:design-notes').click()`);
+    await T.until('the links show', `document.querySelectorAll('#chat button.ref').length >= 2`, 20000);
+    await T.js(`[...document.querySelectorAll('#chat button.ref')].find((e) => e.dataset.ref === 'doc:design-notes').click()`);
     await T.until('the doc is in front', `document.querySelector('.egroup.focus .doc-tab.on')?.dataset.key === '${TABKEY}'`, 10000);
     await T.js(`document.querySelector('.doc-tab[data-tab-kind="chat"]')?.click()`);
-    await T.js(`[...document.querySelectorAll('#chat .ref.link')].find((e) => e.dataset.ref === 'note:n4').click()`);
+    await T.js(`[...document.querySelectorAll('#chat button.ref')].find((e) => e.dataset.ref === 'note:n4').click()`);
     await T.until('the note\'s file is open at its line', `[...G.values()].find((g) => g.codeKey === 'file:${FILE}')?.code?.getPosition().lineNumber === 6`, 15000);
   });
 };

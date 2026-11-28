@@ -12,7 +12,7 @@ function placeholder() {
   if (S.view === 'diff') return 'Ask the coordinator about this change, e.g. "why line 14?"';
   if (waitingCards().length) return 'Answer the card above with its buttons, or ask anything';
   if (st?.plan && !st.plan.agreed && !st.sloth) return 'Type yes to agree the plan, or say what to change';
-  return st?.waiting.length ? 'Reply to the question, or ask anything' : 'Tell the coordinator what you need';
+  return st?.waiting.length ? 'Reply to the question, or ask anything' : 'Write a message…';
 }
 
 function grow() {
@@ -205,7 +205,8 @@ async function submit() {
 function wireComposer() {
   msg.addEventListener('input', (e) => { grow(); if (e.isTrusted && S.statusKind === 'bad') status(''); });
   msg.addEventListener('paste', onPaste);
-  $('#attach').addEventListener('click', () => $('#file').click());
+  $('#box-tools').replaceChildren(withId(M3.iconButton({ icon: 'add', label: 'Attach images, videos or files (or paste, or drop them here)', onClick: () => $('#file').click() }), 'attach'),
+    withId(M3.iconButton({ icon: 'arrow_upward', label: 'Send (Enter)', variant: 'filled', size: 32, onClick: () => { submit(); msg.focus(); } }), 'send'));
   $('#file').addEventListener('change', (e) => { addFiles([...e.target.files]); e.target.value = ''; });
   let depth = 0;  // dragenter and dragleave fire for every element the pointer crosses
   const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');

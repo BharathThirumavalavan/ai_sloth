@@ -21,7 +21,7 @@ const CARD_STATES = { waiting: ['●', 'waiting for you'], approved: ['✅', 'Ap
 const SETTLE_MS = 700;
 const HELP = [
   ['Enter', 'send · Shift+Enter: new line'],
-  ['Paste, drop or the clip', 'attach files'],
+  ['Paste, drop or the +', 'attach files'],
   ['↑ / ↓', 'bring back something you sent'],
   ['ctrl+g', 'jump to what waits for you'],
   ['ctrl+b / ctrl+j', 'side bar / panel'],
@@ -310,8 +310,10 @@ function buildItem(it) {
   if (it.type === 'you') {
     const ticks = h('span', { class: 'ticks', 'data-at': it.at || '' }), noReply = h('div', { class: 'no-reply', role: 'status', hidden: true });
     const { quote, rest } = splitQuote(it.text);  // a reply starts with the words it quotes (reply.js)
-    return { noReply, el: h('div', { class: 'item you', 'data-at': it.at || null, 'data-time': it.at ? hm(it.at) : null }, it.files?.length ? thumbs(it.files) : null, h('div', { class: 'bubble' }, quote ? quoteNode(quote) : null,
-      ...rest.split(/(https?:\/\/[^\s<>)\]]+)/).map((part, i) => (i % 2 ? inline(part).map((n) => dom(n)) : part)).flat(), ticks), noReply) };
+    const bubble = M3.messageBubble({ from: 'user', content: [quote ? quoteNode(quote) : null,
+      ...rest.split(/(https?:\/\/[^\s<>)\]]+)/).map((part, i) => (i % 2 ? inline(part).map((n) => dom(n)) : part)).flat(), ticks] });
+    bubble.firstChild.classList.add('bubble');
+    return { noReply, el: h('div', { class: 'item you', 'data-at': it.at || null, 'data-time': it.at ? hm(it.at) : null }, it.files?.length ? thumbs(it.files) : null, bubble, noReply) };
   }
   if (it.type === 'card') return buildCardRow();
   if (it.type === 'permission') return buildPermRow();
@@ -323,8 +325,8 @@ function buildItem(it) {
   }
   // the coordinator answered in its own terminal, not with a note (bridge.py add_said): its words, quietly
   if (it.type === 'said') {
-    return { el: h('div', { class: 'item said', 'data-at': it.at || null }, h('div', { class: 'said-label' }, 'The coordinator said in its terminal', h('span', { class: 'msg-time', text: ` · ${hm(it.at)}` })),
-      h('div', { class: 'note-body md' }, md(it.text))) };
+    return { el: h('div', { class: 'item said', 'data-at': it.at || null }, h('div', { class: 'said-label px-1 text-label-small text-on-surface-variant' }, 'The coordinator said in its terminal', h('span', { class: 'msg-time', text: ` · ${hm(it.at)}` })),
+      M3.messageBubble({ from: 'agent', content: h('div', { class: 'note-body md' }, md(it.text)) })) };
   }
   const head = h('div', { class: 'head' }, h('span', { class: 'dot' }), h('span', { class: 'title' }, h('span', { class: 'pill question' }), it.title), h('span', { class: 'meta' }),
     h('button', { class: 'pin', 'data-pin': it.at }, pinIcon()));

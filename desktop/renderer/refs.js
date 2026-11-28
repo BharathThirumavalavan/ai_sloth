@@ -45,20 +45,29 @@ function openRef(ref) {
   return status(`✗ ${kind === 'note' ? 'Notes' : 'Docs'} cannot be opened here yet.`, 'bad');
 }
 
-// the words drawn in the page that are links: every comment:, note: and doc: word now, a path once its file is known to be there
+// the words drawn in the page that are links become link chips: every comment:, note: and doc: word now, a path once its
+// file is known to be there
 let marking = 0;
 function markRefs() {
   const paths = [];
-  for (const el of document.querySelectorAll('.ref:not([data-marked]), .fileref:not([data-marked])')) {
-    if (el.classList.contains('ref')) { el.dataset.marked = ''; makeLink(el, `Open ${el.dataset.ref}`); continue; }
+  for (const el of document.querySelectorAll('span.ref, span.fileref:not([data-marked])')) {
+    if (el.classList.contains('ref')) { makeLink(el); continue; }
     const have = REFS.exists.get(el.dataset.path);
     if (have === undefined) { paths.push(el.dataset.path); continue; }
     el.dataset.marked = '';
-    if (have) makeLink(el, `Open ${el.dataset.path}, line ${el.dataset.line}`);
+    if (have) makeLink(el);
   }
   if (paths.length) askExists(paths);
 }
-function makeLink(el, title) { el.classList.add('link'); el.setAttribute('role', 'link'); el.tabIndex = 0; el.title = title; }
+// the chip keeps the word's class and data, by which the page and its tests find it
+function makeLink(el) {
+  const { ref, path, line, end } = el.dataset, kind = ref ? ref.slice(0, ref.indexOf(':')) : 'path';
+  const chip = M3.linkChip({ kind, ref: ref ? ref.slice(kind.length + 1) : el.textContent,
+    onClick: () => (ref ? openRef(ref) : openFileBeside(path, Number(line), Number(end) || null)) });
+  chip.classList.add(el.className);
+  Object.assign(chip.dataset, el.dataset);
+  el.replaceWith(chip);
+}
 async function askExists(paths) {
   for (const p of paths) REFS.queued.add(p);
   if (REFS.asking) return;
@@ -75,12 +84,5 @@ async function askExists(paths) {
 
 addEventListener('DOMContentLoaded', () => {
   new MutationObserver(() => { cancelAnimationFrame(marking); marking = requestAnimationFrame(markRefs); }).observe(document.body, { childList: true, subtree: true });
-  const go = (e) => {
-    const file = e.target.closest?.('.fileref.link'), ref = e.target.closest?.('.ref.link');
-    if (file) { e.preventDefault(); openFileBeside(file.dataset.path, Number(file.dataset.line), Number(file.dataset.end) || null); }
-    else if (ref) { e.preventDefault(); openRef(ref.dataset.ref); }
-  };
-  document.addEventListener('click', go);
-  document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches?.('.fileref.link, .ref.link')) go(e); });
   markRefs();
 });

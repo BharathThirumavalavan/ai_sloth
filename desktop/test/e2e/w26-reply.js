@@ -5,6 +5,7 @@
 module.exports = (step, T) => {
   const { assert, fs, path, fx } = T;
   const WORDS = 'Built on this machine.';
+  const CLEAR = '#reply-strip button[aria-label="Clear the quote"]';
   // scrolled to first (its scroll event hides a pill, so it is let go before the words are selected), then selected as a mouse would
   const select = async (inside, words) => {
     await T.js(`[...document.querySelectorAll(${JSON.stringify(inside)})].find((e) => e.textContent.includes(${JSON.stringify(words)})).scrollIntoView({ block: 'center' })`);
@@ -15,7 +16,7 @@ module.exports = (step, T) => {
       getSelection().setBaseAndExtent(n, at, n, at + ${JSON.stringify(words)}.length); host.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
       return true`);
   };
-  const pill = () => T.js(`const p = document.getElementById('reply-pill'); if (!p) return null; const r = p.getBoundingClientRect(), s = getSelection().rangeCount ? getSelection().getRangeAt(0).getBoundingClientRect() : null; return [p.textContent, r.bottom <= (s ? s.top : 1e9) + 1, !!p.querySelector('svg')]`);
+  const pill = () => T.js(`const p = document.getElementById('reply-pill'); if (!p) return null; const r = p.getBoundingClientRect(), s = getSelection().rangeCount ? getSelection().getRangeAt(0).getBoundingClientRect() : null; return [p.textContent.endsWith('Reply'), r.bottom <= (s ? s.top : 1e9) + 1, !!p.querySelector('.icon')]`);
 
   step('w26 message times are hidden; a click on a message shows its time and a second click hides it; messages are closer together', async () => {
     await T.js(`document.querySelector('.doc-tab[data-tab-kind="chat"]')?.click()`);
@@ -39,7 +40,7 @@ module.exports = (step, T) => {
   step('w26 selecting words in a note shows the Reply pill above them; Esc hides it', async () => {
     await select('#chat .item.note', WORDS);
     await T.until('the pill shows', `!!document.getElementById('reply-pill')`);
-    assert.deepEqual(await pill(), ['Reply', true, true], 'a Reply pill with an arrow, above the words');
+    assert.deepEqual(await pill(), [true, true, true], 'a Reply pill with its icon, above the words');
     await T.shot('w26-reply-pill');
     await T.js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
     await T.until('Esc hides it', `!document.getElementById('reply-pill')`);
@@ -50,11 +51,11 @@ module.exports = (step, T) => {
     await T.until('the pill shows', `!!document.getElementById('reply-pill')`);
     await T.click('#reply-pill');
     await T.until('the strip shows', `!document.getElementById('reply-strip').hidden`);
-    assert.equal(await T.text('#reply-strip .reply-words'), `“${WORDS}”`);
+    assert.ok(await T.js(`return [...document.querySelectorAll('#reply-strip span')].some((s) => s.textContent === '“${WORDS}”')`), 'the words in quotation marks');
     assert.deepEqual(await T.js(`const s = document.getElementById('reply-strip').getBoundingClientRect(), b = document.getElementById('box').getBoundingClientRect(), m = document.getElementById('msg').getBoundingClientRect();
-      return [!!document.querySelector('#reply-strip svg'), !!document.querySelector('#reply-strip .reply-x'), s.top >= b.top, s.bottom <= m.top + 1, document.activeElement.id]`), [true, true, true, true, 'msg'], 'inside the top of the box, above the input, the input has the keys');
+      return [!!document.querySelector('#reply-strip .icon'), !!document.querySelector(${JSON.stringify(CLEAR)}), s.top >= b.top, s.bottom <= m.top + 1, document.activeElement.id]`), [true, true, true, true, 'msg'], 'inside the top of the box, above the input, the input has the keys');
     await T.shot('w26-reply-strip');
-    await T.click('#reply-strip .reply-x');
+    await T.click(CLEAR);
     await T.until('the x takes it away', `document.getElementById('reply-strip').hidden`);
   });
 
