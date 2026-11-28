@@ -2,7 +2,7 @@
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { app, BrowserWindow } = require('electron');
-const { driver, sleep } = require('./drive');
+const { driver, sleep, drawnRgb } = require('./drive');
 
 const GALLERY = path.join(__dirname, '../renderer/components/gallery.html');
 const SECTIONS = ['bubble', 'approval', 'link-chip', 'table', 'chat-input', 'reply', 'badges', 'button', 'icon-button', 'fab', 'extended-fab', 'fab-menu',
@@ -23,10 +23,24 @@ app.whenReady().then(async () => {
     await js('await document.fonts.ready');
     // read back through a canvas: Tailwind writes the /12 forms in oklab
     await js(`window.__rgba = (c) => { const x = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data]; }`);
+    await js(`window.__rgb = ${drawnRgb}`);
 
     await step('every component is on the page, with no errors', async () => {
       assert.deepEqual(await js(`return [...document.querySelectorAll('#gallery > section')].map((s) => s.dataset.component)`), SECTIONS);
       assert.deepEqual(errors, []);
+    });
+
+    await step('theme: the default four base colours give today\'s roles; a new primary and background remake the roles made from them', async () => {
+      const shown = (attr, value, prop) => js(`const p = document.body.appendChild(document.createElement('i')); p.setAttribute('${attr}', '${value}'); const c = __rgb(getComputedStyle(p).${prop}); p.remove(); return c`);
+      const roles = (names) => Promise.all(names.map((n) => shown('style', `color: var(--color-${n})`, 'color')));
+      const hex = (list) => list.map((x) => `rgb(${[0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16)).join(', ')})`);
+      const TODAY = { surface: '111415', 'surface-container-low': '191c1d', 'surface-container-highest': '323536', 'on-surface': 'e1e3e3', outline: '8a9295', primary: '51d7ef',
+        'on-primary': '003740', 'primary-container': '004e5a', 'on-primary-container': 'a1efff', 'secondary-container': '36484d', tertiary: 'c1f369', 'on-tertiary': '243600' };
+      assert.deepEqual(await roles(Object.keys(TODAY)), hex(Object.values(TODAY)));
+      await js(`document.documentElement.style.setProperty('--theme-primary', '#6750a4'); document.documentElement.style.setProperty('--theme-background', '#1c1b1f')`);
+      const alt = [await roles(['on-primary', 'primary-container', 'on-primary-container', 'surface-container-low', 'on-surface', 'secondary']), await shown('class', 'bg-primary-container', 'backgroundColor')];
+      await js(`document.documentElement.removeAttribute('style')`);
+      assert.deepEqual(alt, [hex(['f0e7ff', '473c69', 'e3d6ff', '252328', 'e3e2e4', 'b1cbd1']), hex(['473c69'])[0]], 'a dark primary takes light text; secondary stays as it was');
     });
 
     await step('state layers: 8% hover, 10% focus and pressed, none when disabled; focus ring 3px secondary', async () => {
@@ -83,8 +97,8 @@ app.whenReady().then(async () => {
 
     await step('filter chip: selecting it fills it with secondary-container and grows its check', async () => {
       const r = await js(`const c = document.querySelector('#sec-chip-filter button'); c.click(); await new Promise((r) => setTimeout(r, ${SETTLE}));
-        return [c.getAttribute('aria-pressed'), getComputedStyle(c).backgroundColor, c.firstElementChild.getBoundingClientRect().width]`);
-      assert.deepEqual(r, ['true', 'rgb(51, 74, 80)', 18]);
+        return [c.getAttribute('aria-pressed'), __rgb(getComputedStyle(c).backgroundColor), c.firstElementChild.getBoundingClientRect().width]`);
+      assert.deepEqual(r, ['true', 'rgb(54, 72, 77)', 18]);
     });
 
     await step('input chip: its icon, its label, and a × that reaches onRemove only', async () => {
@@ -154,7 +168,7 @@ app.whenReady().then(async () => {
         const range = document.createRange(); range.selectNodeContents(bubble.firstElementChild);
         getSelection().removeAllRanges(); getSelection().addRange(range);
         bubble.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
-        const pill = document.body.lastElementChild, shown = [pill.classList.contains('fixed') && pill.textContent, getComputedStyle(pill).color];
+        const pill = document.body.lastElementChild, shown = [pill.classList.contains('fixed') && pill.textContent, __rgb(getComputedStyle(pill).color)];
         const above = pill.getBoundingClientRect().bottom <= range.getBoundingClientRect().top;
         pill.click(); await new Promise((r) => setTimeout(r, ${SETTLE}));
         const quoted = form.firstElementChild.textContent, gone = !pill.isConnected;
@@ -312,9 +326,9 @@ app.whenReady().then(async () => {
       const r = await js(`const seen = [], f = M3.searchField({ wholeWord: true, onChange: (q) => seen.push(q) }), [mc, ww, re] = f.querySelectorAll('button');
         const before = [mc, ww, re].map((b) => b.getAttribute('aria-pressed'));
         f.input.value = 'retry'; f.input.dispatchEvent(new Event('input')); ww.click(); re.click();
-        document.body.append(f); const boxes = [getComputedStyle(mc).backgroundColor, getComputedStyle(re).backgroundColor]; f.remove();
+        document.body.append(f); const boxes = [__rgb(getComputedStyle(mc).backgroundColor), __rgb(getComputedStyle(re).backgroundColor)]; f.remove();
         return [before, [mc, ww, re].map((b) => b.getAttribute('aria-label') + ' ' + b.getAttribute('aria-pressed')), boxes, seen]`);
-      assert.deepEqual(r, [['false', 'true', 'false'], ['Match case false', 'Whole word false', 'Regular expression true'], ['rgba(0, 0, 0, 0)', 'rgb(51, 74, 80)'], [
+      assert.deepEqual(r, [['false', 'true', 'false'], ['Match case false', 'Whole word false', 'Regular expression true'], ['rgba(0, 0, 0, 0)', 'rgb(54, 72, 77)'], [
         { text: 'retry', matchCase: false, wholeWord: true, regex: false },
         { text: 'retry', matchCase: false, wholeWord: false, regex: false },
         { text: 'retry', matchCase: false, wholeWord: false, regex: true }]]);
@@ -334,10 +348,10 @@ app.whenReady().then(async () => {
       const r = await js(`const calls = [], c = M3.deviationCard({ findings: [{ kind: 'Rule', what: 'console.log added', file: 'src/app.ts' }],
         onAccept: () => calls.push('accept'), onReject: () => calls.push('reject') });
         const [reject, accept] = c.querySelectorAll('button'); accept.click(); reject.click();
-        document.body.append(c); const grey = getComputedStyle(reject).color, fileAlign = getComputedStyle(c.querySelector('td:last-child')).textAlign; c.remove();
+        document.body.append(c); const grey = __rgb(getComputedStyle(reject).color), fileAlign = getComputedStyle(c.querySelector('td:last-child')).textAlign; c.remove();
         return [[...c.querySelectorAll('tr')].map((tr) => tr.textContent), c.querySelector('[data-role=warn]')?.textContent, calls,
           !!M3.deviationCard({ paused: false }).querySelector('[data-role=warn]'), grey, fileAlign]`);
-      assert.deepEqual(r, [['KindWhatFile', 'Ruleconsole.log addedsrc/app.ts'], 'Paused', ['accept', 'reject'], false, 'rgb(191, 200, 202)', 'right']);
+      assert.deepEqual(r, [['KindWhatFile', 'Ruleconsole.log addedsrc/app.ts'], 'Paused', ['accept', 'reject'], false, 'rgb(191, 200, 203)', 'right']);
     });
 
     await step('lint rules: a row shows the rule, its language chip and linter rule; the proposal card reaches onApprove and onReject', async () => {
@@ -372,12 +386,12 @@ app.whenReady().then(async () => {
         const tab = M3.editorTab({ label: 'Builder', icon: 'terminal', active: true, onSelect: () => calls.push('select'), onHide: () => calls.push('hide') });
         const quiet = M3.editorTab({ label: 'app.ts', chip: { text: 'TS', role: 'info' }, onSelect: () => calls.push('select app') });
         strip.append(quiet, tab);
-        const look = [getComputedStyle(tab).backgroundColor, getComputedStyle(quiet).backgroundColor, getComputedStyle(tab.lastElementChild).opacity, getComputedStyle(quiet.lastElementChild).opacity];
+        const look = [__rgb(getComputedStyle(tab).backgroundColor), __rgb(getComputedStyle(quiet).backgroundColor), getComputedStyle(tab.lastElementChild).opacity, getComputedStyle(quiet.lastElementChild).opacity];
         quiet.click(); quiet.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
         const x = tab.lastElementChild, label = x.getAttribute('aria-label'); x.click();
         const left = [...strip.children].map((c) => c.textContent); strip.remove();
         return [look, label, calls, left]`);
-      assert.deepEqual(r, [['rgb(51, 74, 80)', 'rgba(0, 0, 0, 0)', '1', '0'], 'Hide (keeps running)', ['select app', 'select app', 'hide'], ['TSapp.tsclose']]);
+      assert.deepEqual(r, [['rgb(54, 72, 77)', 'rgba(0, 0, 0, 0)', '1', '0'], 'Hide (keeps running)', ['select app', 'select app', 'hide'], ['TSapp.tsclose']]);
     });
 
     await step('editor tab with onClose: a note after the name; a dot shown at rest in place of the ×; the × fires onClose and the tab stays for the page to redraw', async () => {
@@ -463,11 +477,11 @@ app.whenReady().then(async () => {
 
     await step('status line: a dim one-line update with its author, time and msg: link, kept apart from the bubbles', async () => {
       const r = await js(`const opened = [], line = M3.statusLine({ author: 'builder/retry-tests', time: '10:44', text: 'Writing the 429 test (msg:u12)', onLink: (x) => opened.push(x.ref) });
-        document.body.append(line); const st = getComputedStyle(line), look = [st.color, st.backgroundColor, st.whiteSpace === 'nowrap' || getComputedStyle(line.children[2]).whiteSpace];
+        document.body.append(line); const st = getComputedStyle(line), look = [__rgb(st.color), __rgb(st.backgroundColor), st.whiteSpace === 'nowrap' || getComputedStyle(line.children[2]).whiteSpace];
         line.querySelector('[data-kind=msg]').click(); const text = line.textContent; line.remove();
         const thread = M3.chatThread([M3.messageBubble({ from: 'user', content: 'a' }), M3.statusLine({ author: 'b', text: 'c' })]);
         return [text, look, opened, line.dataset.from, thread.lastElementChild.classList.contains('mt-2'), M3.messageLink('u3').title]`);
-      assert.deepEqual(r, ['updatebuilder/retry-testsWriting the 429 test (chatu12)10:44', ['rgb(191, 200, 202)', 'rgba(0, 0, 0, 0)', 'nowrap'], ['u12'], 'status', true, 'msg:u3']);
+      assert.deepEqual(r, ['updatebuilder/retry-testsWriting the 429 test (chatu12)10:44', ['rgb(191, 200, 203)', 'rgba(0, 0, 0, 0)', 'nowrap'], ['u12'], 'status', true, 'msg:u3']);
     });
 
     await step('editor tab: after × or Delete hides a tab, focus moves to the next tab, or the previous one at the end', async () => {

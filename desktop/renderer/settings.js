@@ -4,6 +4,7 @@
 //   Steps      the steps the window lists, each with the sign that the task reached it
 //   Connections  the task platform, the messages and the other tools a preset's sessions may use
 //   Tasks      what holds for every task: the preset new tasks start with, the side bar, pull requests, page links
+//   Appearance  the window's four base colours, a preview of them, and a way back to the default
 // Every rule is checked where the settings are read (settings.py, through the bridge): a change that is wrong in one
 // part saves nothing, and the page says which part. This file only draws, and keeps what is being typed until Save.
 // It uses app.js's own helpers (h, $, api, status); it is loaded before app.js and runs only when a page is opened.
@@ -374,6 +375,39 @@ const Settings = (() => {
       saveBar('Applies to tasks you start next.', () => act('preset_save', { name: SS.preset, agents: agentsOut(SS.draft.agents), steps: SS.draft.steps, connections: c }))];
   }
 
+  // ---- Appearance: the window's four base colours; a change shows at once and is kept when the picker closes --------
+  const COLOURS = [['primary', 'Primary'], ['secondary', 'Secondary'], ['tertiary', 'Tertiary (accent)'], ['background', 'Background (neutral)']];
+  const HEX = /^#[0-9a-f]{6}$/i;
+  function applyTheme(theme = {}) {
+    for (const [k] of COLOURS) {
+      if (theme[k]) document.documentElement.style.setProperty(`--theme-${k}`, theme[k]);
+      else document.documentElement.style.removeProperty(`--theme-${k}`);
+    }
+  }
+  const colourOf = (k) => getComputedStyle(document.documentElement).getPropertyValue(`--theme-${k}`).trim();
+  function pageAppearance() {
+    const chosen = { ...SS.data.theme };
+    const save = () => act('theme', chosen);
+    const pick = (k, v) => {
+      const ok = HEX.test(v);
+      if (ok) { chosen[k] = v.toLowerCase(); applyTheme(chosen); }
+      return ok;
+    };
+    const colourRow = ([k, words]) => {
+      const picker = h('input', { type: 'color', value: colourOf(k), 'aria-label': words, 'data-colour': k, onchange: save,
+        class: 'm-0 h-8 w-12 cursor-pointer rounded-small border-0 bg-transparent p-0' });
+      const hex = input(colourOf(k), (v) => { if (pick(k, v)) picker.value = v.toLowerCase(); }, { class: 'st-in mono', maxlength: 7, 'aria-label': `${words}, hex`, 'data-hex': k, onchange: save });
+      picker.addEventListener('input', () => { pick(k, picker.value); hex.value = picker.value; });
+      return h('div', { class: 'st-row static' }, h('span', { text: words }), h('span', { class: 'flex w-48 items-center gap-3' }, hex, picker));
+    };
+    const preview = h('div', { class: 'flex flex-wrap items-center gap-4 rounded-large bg-surface p-4', 'data-preview': '' },
+      M3.button({ label: 'Filled button' }), M3.filterChip({ label: 'Tonal chip', selected: true }),
+      M3.card({ variant: 'filled', title: 'A card', body: 'On the background' }), M3.messageBubble({ from: 'user', content: 'Your chat message' }));
+    return [pageHead('Appearance', 'The window\'s four base colours. Every other colour is made from them, and text keeps a readable contrast.'),
+      h('div', { class: 'st-list' }, COLOURS.map(colourRow)), preview,
+      h('div', { class: 'st-actions' }, btn('Reset to default', () => { applyTheme(); act('theme', {}); }, { 'data-reset-theme': '' }))];
+  }
+
   function paint() {
     if (!SS.data) return;
     if (!hasTask()) SS.scope = 'all';
@@ -384,11 +418,11 @@ const Settings = (() => {
       field('Preset', select(SS.preset, SS.data.presets.map((p) => [p.name, presetWords(p) + (p.name === SS.data.default ? ' · new tasks' : '')]), (v) => { SS.preset = v; Object.assign(SS, { open: null, sub: null, said: null }); drafts(); paint(); },
         { class: 'st-in mono', 'data-preset-pick': '', disabled: !usesPreset, title: usesPreset ? 'The preset these pages show' : 'This page is not about one preset' })),
       links(PAGES, 'Settings for a preset'),
-      h('div', { class: 'st-menu-label px-4 pt-4 text-label-medium text-on-surface-variant', text: 'For every task' }), links([['tasks', 'Tasks', 'task_alt']], 'Settings for every task'));
+      h('div', { class: 'st-menu-label px-4 pt-4 text-label-medium text-on-surface-variant', text: 'For every task' }), links([['tasks', 'Tasks', 'task_alt'], ['appearance', 'Appearance', 'palette']], 'Settings for every task'));
     $('#view-settings').replaceChildren(
       h('main', { class: 'st-main' }, h('div', { class: 'st-page' },
         SS.data.problem ? h('div', { class: 'st-alert', role: 'alert', text: `The settings file cannot be used as it is, so the usual settings show. ${SS.data.problem}` }) : null,
-        { team: pageTeam, part: pagePart, steps: pageSteps, connections: pageConnections, tasks: pageTasks }[SS.page](),
+        { team: pageTeam, part: pagePart, steps: pageSteps, connections: pageConnections, tasks: pageTasks, appearance: pageAppearance }[SS.page](),
         SS.said ? h('div', { class: SS.said.ok ? 'st-said ok' : 'st-said bad', role: SS.said.ok ? 'status' : 'alert', text: SS.said.text }) : null)));
     const bar = $('#view-settings .st-savebar'), said = $('#view-settings .st-said');
     if (bar) bar.parentElement.append(bar);  // last on the page
@@ -405,5 +439,5 @@ const Settings = (() => {
   }
   const pickedPreset = () => document.querySelector('#task-preset')?.value || null;
 
-  return { open, paint, dirty, presetChoices, pickedPreset, sessionsChanged };
+  return { open, paint, dirty, presetChoices, pickedPreset, sessionsChanged, applyTheme };
 })();

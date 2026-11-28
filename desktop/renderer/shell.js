@@ -208,7 +208,7 @@ function buildShell() {
   rail.classList.add('flex-1', 'min-h-0', 'overflow-y-auto');  // a short window scrolls the parts, never pushes the avatar and gear out
   $('#activity').replaceChildren(rail, M3.h('span', { id: 'user-slot', class: 'mb-2 flex' }), withId(M3.iconButton({ icon: 'settings', label: 'Settings (ctrl+,)', onClick: () => Settings.open() }), 'settings-open'));
   paintUser({ name: '', email: '', about: '' });
-  api.call('settings_get').then((o) => { if (o?.user) paintUser(o.user); });
+  api.call('settings_get').then((o) => { if (o?.user) paintUser(o.user); Settings.applyTheme(o?.theme); });
 }
 
 const tasksButton = (open) => withId(M3.button({ label: 'Tasks', icon: 'view_kanban', variant: open ? 'tonal' : 'text', onClick: () => Board.toggle() }), 'tasks-open', { 'aria-pressed': String(open) });
