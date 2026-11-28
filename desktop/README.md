@@ -508,12 +508,28 @@ The end-to-end test opens a window that must stay in front (it copies a test pic
 clipboard and pastes them).
 
 `test/e2e.js` runs its own steps, then one part file per part of the window from `test/e2e/` (`w01-shell.js`,
-`w13-status.js` and so on), in name order. Two switches help while working on one part:
+`w13-status.js` and so on), in name order. These switches pick what runs:
 
 | Variable | What it does |
 |---|---|
 | `E2E_ONLY=w13-status,w14-panel` | Runs only those part files' steps, none of `e2e.js`'s own, and keeps the shots folder as it is |
 | `E2E_SHOTS=<folder>` | Puts the pictures there instead of `test/shots/`, for a run beside another |
+| `E2E_STEP=<words>\|<words>` | Keeps only the steps whose name holds those words |
+| `E2E_ALL=1` | Runs every part in one window; a failure skips the rest of its own part only, and the run ends with the list of failed steps |
+
+### How to run the whole window test, from time to time
+
+```
+cd desktop
+npm run test:all                          # every step of e2e.js and every part in test/e2e/, one window
+E2E_ONLY=w31-review npm run test:all      # one part alone
+```
+
+`test:all` is `E2E_ALL=1` with a hidden window. It ends with `all N steps passed`, or with `M of N steps passed;
+failed:` and one line per failed step (`<part>: <step>`); its picture is `test/shots/failed-<part>.png`. Run one
+window test at a time: two windows fight over the keyboard focus and the clipboard. The list of every user action and
+the step that checks it is report T038 (`T038-catalogue.md` in the shared space's reports); a new feature gets its
+row there and a step in the part for its page (`test/e2e/wNN-<page>.js`).
 
 No test reaches a real model or your own settings:
 
