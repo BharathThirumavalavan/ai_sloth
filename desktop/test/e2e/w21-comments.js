@@ -114,7 +114,7 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('.lint-warnings [data-role]')].map((b) => [b.dataset.role, b.lastChild.textContent])`),
       [['warn', 'lint rules were not checked for app/a.js: eslint is not installed']], 'a missing linter only warns');
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('.lint-rules [data-lint="L1"]')].map((r) => r.textContent)`),
-      ['No var, use constjavascripteslint no-var', 'No var, use constpythonruff E701, E702'], 'one row for each language: the rule, its language, the linter rule');
+      ['No var, use constJavaScripteslint no-var', 'No var, use constPythonruff E701, E702'], 'one row for each language: the rule, its language, the linter rule');
     assert.equal(await T.js(`return document.querySelectorAll('.lint-rules .error, .lint-rules [data-comment]').length`), 0, 'no errors in the Lint section');
     await T.shot('w21-rules-lint');
   });
