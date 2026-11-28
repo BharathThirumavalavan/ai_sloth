@@ -294,7 +294,7 @@ function tabOnStrip({ t, gid, T, name, note, cls, on, dirty, preview }) {
   if (t.kind === 'chat') return chatHead(gid, on);
   const tab = M3.editorTab({ label: name, ...tabLead(T, name), note, active: on,
     closeLabel: t.pinned ? `Pinned. Unpin ${name}` : dirty ? `Close ${name}: not saved, asks first` : `Close ${name} (ctrl+w)`,
-    closeIcon: t.pinned ? 'keep' : dirty ? 'circle' : 'close', closeShows: t.pinned || dirty ? 'always' : 'hover',
+    closeIcon: t.pinned ? 'keep' : dirty ? 'circle' : 'close',
     onClose: () => (t.pinned ? setLayout(Layout.pin(S.layout, gid, t.key, false)) : closeTab(t.key, gid)) });
   const attrs = pillAttrs(t, on);
   return withId(tab, null, { ...attrs, class: [attrs.class, 'doc-tab', cls, dirty && 'dirty', preview && 'preview', t.pinned && 'pinned'].filter(Boolean).join(' '), title: T.title(t) });
