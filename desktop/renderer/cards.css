@@ -1,12 +1,7 @@
-/* Approach and deviation cards (cards.js): their parts, and an approach's steps answered one by one. */
+/* Approach and deviation cards (cards.js): their parts, and where an answered approach's steps stand. */
 .ap-field { display: flex; flex-direction: column; gap: 4px; }
 .ap-field ul { margin: 0; padding-left: 22px; color: var(--body); }
 .ap-exact:has(.ap-field) .kv .k { min-width: 13ch; }  /* "Blast radius" is the longest name: every value starts on one line */
-/* a step's tick and cross: the one picked is lit (green yes, red no), the other stays grey */
-.ap-decide { white-space: nowrap; }
-.ap-decide .icon-btn { color: var(--dim); }
-.ap-decide .step-approve[aria-pressed="true"] { color: var(--green); }
-.ap-decide .step-reject[aria-pressed="true"] { color: var(--red); }
 .ap-state { white-space: nowrap; color: var(--dim); }
 .ap-state.st-approved { color: var(--green); }
 .ap-state.st-rejected { color: var(--red); }

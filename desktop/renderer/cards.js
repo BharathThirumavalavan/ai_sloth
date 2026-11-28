@@ -34,24 +34,22 @@ function field(label, v, cols = []) {
   return h('div', { class: 'ap-field' }, h('span', { class: 'section-label', text: label }), body);
 }
 const stepId = (s, n) => String(s?.step ?? n);
-// An approach card's steps; `decide(id)`: the tick and cross of each step, while the user answers them one by one;
-// `states`: once the card is answered, where each step stands as the engine reads the answer (cards.py step_states)
+// An approach card's steps; `states`: once the card is answered, where each step stands as the engine reads the answer
+// (cards.py step_states)
 const STEP_STATES = { approved: '✓ approved', rejected: '✗ rejected', waiting: 'waiting' };
-function stepsTable(steps, decide, states) {
-  const answer = decide || states;
+function stepsTable(steps, states) {
   return h('div', { class: 'table-scroll md' }, h('table', {},
-    h('thead', {}, h('tr', {}, h('th', { text: 'Step' }), h('th', { text: 'What' }), h('th', { text: 'How' }), answer ? h('th', { text: 'Your answer' }) : null)),
+    h('thead', {}, h('tr', {}, h('th', { text: 'Step' }), h('th', { text: 'What' }), h('th', { text: 'How' }), states ? h('th', { text: 'Your answer' }) : null)),
     h('tbody', {}, steps.map((s, n) => h('tr', { 'data-step-id': stepId(s, n + 1) }, h('td', { text: stepId(s, n + 1) }), h('td', { text: s.what }), h('td', { text: s.how }),
-      decide ? h('td', { class: 'ap-decide' }, decide(stepId(s, n + 1)))
-        : states ? h('td', { class: `ap-state st-${states[stepId(s, n + 1)] || 'waiting'}`, text: STEP_STATES[states[stepId(s, n + 1)]] || 'waiting' }) : null)))));
+      states ? h('td', { class: `ap-state st-${states[stepId(s, n + 1)] || 'waiting'}`, text: STEP_STATES[states[stepId(s, n + 1)]] || 'waiting' }) : null)))));
 }
 
-function exactBlock(c, decide) {
+function exactBlock(c) {
   const e = c.exact || {};
   if (c.kind === 'approach') {
     return [kv('Plan', `version ${e.plan_version}, point ${e.point}, rows ${(e.rows || []).join(', ')}`),
       h('div', { class: 'ap-field' }, h('span', { class: 'section-label', text: 'Steps: what is done and how' }),
-        stepsTable(e.steps || [], decide, c.state !== 'waiting' && c.step_states ? c.step_states : null)),
+        stepsTable(e.steps || [], c.state !== 'waiting' && c.step_states ? c.step_states : null)),
       field('Files touched', e.files, [['repo', 'Repository'], ['path', 'File'], ['change', 'Change'], ['why', 'Why'], ['step', 'Step']]),
       field('Tools and commands', e.commands, [['cmd', 'Command'], ['where', 'Where'], ['effect', 'Effect'], ['count', 'Times'], ['ids_saved_to', 'Ids saved to']]),
       field('Systems', e.systems, [['name', 'System'], ['shared_with', 'Shared with'], ['access', 'Access']]),
@@ -84,16 +82,17 @@ function exactBlock(c, decide) {
   return [];
 }
 
-function cardBody(c, decide) {
+// what two models found when they read the card against the notepads: for the user to weigh, never a stop
+const ruleNotes = (c) => (c.rule_notes?.items?.length ? h('div', { class: 'ap-part ap-notes' }, h('span', { class: 'section-label', text: 'Rule notes' }),
+  h('div', { class: 'label', text: 'Read against your notepads. They do not stop the card.' }), c.rule_notes.items.map((x) => ruleItem(x, 'Rule'))) : null);
+
+function cardBody(c) {
   if (c.invalid) return [h('div', { class: 'ap-why', text: 'This card is not a valid card (its file was changed or is damaged), so it cannot be answered.' })];
   const part = (label, lines, tag) => (lines?.length ? h('div', { class: 'ap-part' }, h('span', { class: 'section-label', text: label }), h(tag, {}, lines.map((l) => h('li', { text: l })))) : null);
   return [h('div', { class: 'ap-why', text: c.why }), part('What will happen', c.what_will_happen, 'ol'),
     c.what_else_changes?.length ? part('What else changes', c.what_else_changes, 'ul') : null,
     part('Asked next', c.after_approve_you_will_be_asked, 'ul'),
-    h('div', { class: 'ap-exact' }, exactBlock(c, decide)),
-    // what two models found when they read the card against the notepads: for the user to weigh, never a stop
-    c.rule_notes?.items?.length ? h('div', { class: 'ap-part ap-notes' }, h('span', { class: 'section-label', text: 'Rule notes' }),
-      h('div', { class: 'label', text: 'Read against your notepads. They do not stop the card.' }), c.rule_notes.items.map((x) => ruleItem(x, 'Rule'))) : null];
+    h('div', { class: 'ap-exact' }, exactBlock(c)), ruleNotes(c)];
 }
 
 // The words of the notepads' rules by id (bridge rules_show), read the first time a card names a rule, and again for
@@ -229,40 +228,51 @@ const CONFIRM = {
 
 // What the pinned card shows under its text at each step of answering it: the choices first, then the chosen one's
 // own step. `mode(m)` gives the click that goes to step m (null: back to the choices). `mayAlways`: vibe mode offers
-// "Approve always" for this card's kind.
-const cardInput = (placeholder) => h('textarea', { class: 'ap-input', id: 'card-text', rows: 2, placeholder });
-const cardBack = (mode) => h('button', { type: 'button', class: 'back-step', text: 'Back', title: 'Back to the choices', onclick: mode(null) });  // a word beside a word button
-const CARD_STEPS = {
-  choose: (c, mode, mayAlways) => h('div', { class: 'ap-buttons' },
-    h('button', { class: 'approve', 'data-step': 'approve', text: mayAlways ? 'Approve this once' : 'Approve', onclick: () => (c.confirm ? mode('confirm')() : answerCard(c, 'approve')) }),
-    mayAlways ? h('button', { class: 'always', 'data-step': 'always', text: 'Approve always', title: 'Vibe frenzy: approve this, and later cards of this kind without asking', onclick: mode('always') }) : null,
-    c.kind === 'approach' ? h('button', { 'data-step': 'steps', text: 'Answer each step', title: 'Approve or reject the steps one by one', onclick: mode('steps') }) : null,
-    h('button', { 'data-step': 'change', text: 'Change', onclick: mode('change') }), h('button', { class: 'reject', 'data-step': 'reject', text: 'Reject', onclick: mode('reject') }),
-    ),
-  // an approach card opened step by step: each step has its tick and cross in the table, and one answer carries them all
-  steps: (c, mode) => h('div', { class: 'ap-buttons' }, h('button', { class: 'approve', 'data-answer': 'steps', text: 'Send decisions', onclick: () => answerSteps(c) }), cardBack(mode)),
-  // a deviation card: Accept keeps what differs; Reject leaves the work paused for the coordinator to fix
-  deviation: (c) => h('div', { class: 'ap-buttons' }, h('button', { class: 'approve', 'data-answer': 'approve', text: 'Accept', onclick: () => answerCard(c, 'approve') }),
-    h('button', { class: 'reject', 'data-answer': 'reject', text: 'Reject', onclick: () => answerCard(c, 'reject') })),
-  // a waiver card: the finding stands as a false alarm, or not; there is nothing to change in it, and never "always"
-  waiver: (c, mode) => h('div', { class: 'ap-buttons' }, h('button', { class: 'approve', 'data-step': 'approve', text: 'Approve', onclick: () => answerCard(c, 'approve') }),
-    h('button', { class: 'reject', 'data-step': 'reject', text: 'Reject', onclick: mode('reject') })),
-  always: (c, mode) => [h('div', { class: 'ap-confirm', text: `Approve this one, and every later ${KIND_WORDS[c.kind]} of this task without asking, until the task is restarted or you switch back to hands-on?` }),
-    h('div', { class: 'ap-buttons' }, h('button', { class: 'always', 'data-answer': 'always', text: 'Yes, approve always', onclick: () => answerCard(c, 'always') }), cardBack(mode))],
-  confirm: (c, mode) => [h('div', { class: 'ap-confirm', text: CONFIRM[c.kind](c.exact) }),
-    h('div', { class: 'ap-buttons' }, h('button', { class: 'approve', 'data-answer': 'approve', text: 'Confirm', onclick: () => answerCard(c, 'approve') }), cardBack(mode))],
-  change: (c, mode) => [cardInput('What should change? Your words go to the coordinator, which must show a new version.'),
-    h('div', { class: 'ap-buttons' }, h('button', { 'data-answer': 'change', text: 'Send the change', onclick: () => answerCard(c, 'change') }), cardBack(mode))],
-  reject: (c, mode) => [cardInput('Why not? (you can leave this empty)'),
-    h('div', { class: 'ap-buttons' }, h('button', { class: 'reject', 'data-answer': 'reject', text: 'Reject', onclick: () => answerCard(c, 'reject') }), cardBack(mode))],
+// "Approve always" for this card's kind. A button's data (data-step, data-answer) is what the page's tests press.
+const cardAct = (label, variant, data, onClick, title) => {
+  const b = M3.button({ label, variant, size: 32, onClick });
+  Object.assign(b.dataset, data);
+  if (title) b.title = title;
+  return b;
 };
+const cardActs = (...buttons) => h('div', { class: 'ap-buttons shrink-0' }, buttons);
+const cardInput = (placeholder) => h('textarea', { class: 'ap-input', id: 'card-text', rows: 2, placeholder });
+const cardBack = (mode) => cardAct('Back', 'text', {}, mode(null), 'Back to the choices');
+const CARD_STEPS = {
+  choose: (c, mode, mayAlways) => cardActs(
+    cardAct(mayAlways ? 'Approve this once' : 'Approve', 'filled', { step: 'approve' }, () => (c.confirm ? mode('confirm')() : answerCard(c, 'approve'))),
+    mayAlways && cardAct('Approve always', 'tonal', { step: 'always' }, mode('always'), 'Vibe frenzy: approve this, and later cards of this kind without asking'),
+    c.kind === 'approach' && cardAct('Answer each step', 'outlined', { step: 'steps' }, mode('steps'), 'Approve or reject the steps one by one'),
+    cardAct('Change', 'outlined', { step: 'change' }, mode('change')), cardAct('Reject', 'text', { step: 'reject' }, mode('reject'))),
+  // a waiver card: the finding stands as a false alarm, or not; there is nothing to change in it, and never "always"
+  waiver: (c, mode) => cardActs(cardAct('Approve', 'filled', { step: 'approve' }, () => answerCard(c, 'approve')), cardAct('Reject', 'text', { step: 'reject' }, mode('reject'))),
+  always: (c, mode) => [h('div', { class: 'ap-confirm', text: `Approve this one, and every later ${KIND_WORDS[c.kind]} of this task without asking, until the task is restarted or you switch back to hands-on?` }),
+    cardActs(cardAct('Yes, approve always', 'tonal', { answer: 'always' }, () => answerCard(c, 'always')), cardBack(mode))],
+  confirm: (c, mode) => [h('div', { class: 'ap-confirm', text: CONFIRM[c.kind](c.exact) }),
+    cardActs(cardAct('Confirm', 'filled', { answer: 'approve' }, () => answerCard(c, 'approve')), cardBack(mode))],
+  change: (c, mode) => [cardInput('What should change? Your words go to the coordinator, which must show a new version.'),
+    cardActs(cardAct('Send the change', 'filled', { answer: 'change' }, () => answerCard(c, 'change')), cardBack(mode))],
+  reject: (c, mode) => [cardInput('Why not? (you can leave this empty)'),
+    cardActs(cardAct('Reject', 'filled', { answer: 'reject' }, () => answerCard(c, 'reject')), cardBack(mode))],
+};
+
+// A deviation card: what differs from the approved approach as a table (a broken rule of the notepads is one item each,
+// read as a whole under it), Accept to keep it, Reject to leave the work paused for the coordinator to fix.
+function deviationPinned(c) {
+  const e = c.exact || {}, items = Array.isArray(e.items) ? e.items : [], what = (x) => (x.approach_row && x.approach_row !== 'none' ? `${x.what} (approach: ${x.approach_row})` : x.what);
+  return M3.deviationCard({ title: c.title,
+    findings: items.filter((x) => x && x.kind !== 'rule').map((x) => ({ kind: String(x.kind ?? '').replace(/^./, (k) => k.toUpperCase()), what: what(x), file: x.evidence || '' })),
+    details: [h('div', { class: 'ap-why', text: c.why }), h('div', { class: 'ap-exact' }, Array.isArray(e.items) ? null : field('What differs from the approved approach', e.items),
+      items.filter((x) => x?.kind === 'rule').map((x) => ruleItem(x, 'Breaks'))), ruleNotes(c)].filter((x) => x?.childNodes.length),
+    onAccept: () => answerCard(c, 'approve'), onReject: () => answerCard(c, 'reject') });
+}
 
 // The card waiting for the user, pinned above the input. Approve, Change or Reject; what leaves this machine asks once more.
 function paintCard() {
   const box = $('#card'), all = waitingCards(), c = all[0];
   box.hidden = !c || !chatShown();
   const key = c ? `${c.id}.${c.version}.${c.hash}` : null;
-  if (S.cardKey !== key) Object.assign(S, { cardKey: key, cardSince: Date.now(), cardMode: null, cardSteps: {} });
+  if (S.cardKey !== key) Object.assign(S, { cardKey: key, cardSince: Date.now(), cardMode: null });
   if (!c) return;
   const mode = (m) => () => { S.cardMode = m; paintCard(); $('#card-text')?.focus(); };
   const covered = S.mode.always.includes(c.kind);  // a kind the window approves by itself in this run
@@ -275,21 +285,25 @@ function paintCard() {
       if (r.ok) await refreshState(true);
     });
   }
-  // a step's tick or cross: approved until the user picks its cross
-  const decide = (id) => ['approve', 'reject'].map((a) => iconBtn(a === 'approve' ? 'tick' : 'close', { class: `icon-btn step-${a}`, 'data-step-answer': a,
-    'aria-pressed': String((S.cardSteps[id] || 'approve') === a), onclick: () => { S.cardSteps[id] = a; paintCard(); } }, `${a === 'approve' ? 'Approve' : 'Reject'} step ${id}`));
-  keyed(box, [c, S.cardMode, all.length, mayAlways, S.cardSteps, CR.words], () => [
-    h('div', { class: 'ap-head' }, h('span', { class: 'pill approval', text: 'Approval' }), h('span', { class: 'title', text: c.title }),
-      h('span', { class: 'right', text: `card ${c.id} · version ${c.version} · ${c.scope}${all.length > 1 ? ` · ${all.length - 1} more after this` : ''}` })),
-    // only the body scrolls in the card's capped height: its title and its buttons always show
-    h('div', { class: 'ap-body' }, cardBody(c, S.cardMode === 'steps' ? decide : null)),
-    c.invalid ? null : CARD_STEPS[S.cardMode || (['deviation', 'waiver'].includes(c.kind) ? c.kind : 'choose')](c, mode, mayAlways),
-  ]);
+  keyed(box, [c, S.cardMode, all.length, mayAlways, CR.words], () => {
+    if (S.cardMode === 'steps') {
+      return [M3.approvalCard({ title: c.title, steps: (c.exact.steps || []).map((s, n) => `${stepId(s, n + 1)}. ${s.what}`), onSend: (picked) => answerSteps(c, picked) }), cardActs(cardBack(mode))];
+    }
+    if (c.kind === 'deviation' && !c.invalid) return deviationPinned(c);
+    const card = M3.card({ variant: 'elevated', children: [h('div', { class: 'flex min-h-0 flex-col gap-2' },
+      h('div', { class: 'ap-head shrink-0' }, M3.statusBadge({ role: 'warn', label: 'Approval', icon: null, small: true }), h('h3', { class: 'title m-0 text-title-medium-emphasized text-on-surface', text: c.title }),
+        h('span', { class: 'right', text: `card ${c.id} · version ${c.version} · ${c.scope}${all.length > 1 ? ` · ${all.length - 1} more after this` : ''}` })),
+      // only the body scrolls in the card's capped height: its title and its buttons always show
+      h('div', { class: 'ap-body' }, cardBody(c)),
+      c.invalid ? null : CARD_STEPS[S.cardMode || (c.kind === 'waiver' ? 'waiver' : 'choose')](c, mode, mayAlways))] });
+    card.classList.add('min-h-0');
+    return card;
+  });
 }
 
-// Send decisions: every step's answer; the card counts as approved when any step is, rejected when every step is
-function answerSteps(c) {
-  const steps = Object.fromEntries((c.exact.steps || []).map((s, n) => [stepId(s, n + 1), S.cardSteps[stepId(s, n + 1)] || 'approve']));
+// Send: every step's answer, a step left unpicked approved; the card counts as approved when any step is, rejected when every step is
+function answerSteps(c, picked) {
+  const steps = Object.fromEntries((c.exact.steps || []).map((s, n) => [stepId(s, n + 1), picked[n] === false ? 'reject' : 'approve']));
   return answerCard(c, Object.values(steps).includes('approve') ? 'approve' : 'reject', steps);
 }
 
