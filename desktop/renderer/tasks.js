@@ -181,8 +181,8 @@ function paintRepos() {
 
 function settingsFileRow(f) {
   const key = `${f.repo}/${f.file}`;
-  const from = M3.textField({ label: 'The file to copy, from the folder that holds tasks', value: f.from || '' });
-  const text = M3.textField({ label: 'Its content, kept only in the task folder and never shown again', rows: 3, mono: true });
+  const from = M3.textField({ label: 'File to copy, from the tasks folder', value: f.from || '' });
+  const text = M3.textField({ label: 'Content, kept only in the task folder', rows: 3, mono: true });
   const choices = h('span', { class: 'flex gap-1', role: 'group', 'aria-label': `How to get ${key}` });
   const row = h('div', { class: 'nt-file flex flex-col gap-3 rounded-small bg-surface-container px-3 py-2', 'data-key': key },
     h('div', { class: 'flex items-center gap-3' }, h('span', { class: 'size-1.5 shrink-0 rounded-full bg-primary' }),

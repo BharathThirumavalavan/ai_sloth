@@ -9,7 +9,7 @@ module.exports = (step, T) => {
   const TAB = '.egroup.focus .doc-tab.on';
   const PAGE = '.egroup.focus .view-skill';
   const REVIEW = '---\nname: review-notes\ndescription: Read the task\'s notes before a review.\n---\n# Review notes\n\nRead the notes first.\n';
-  const WHEN = 'A save or an import reaches a session when it starts or restarts.';
+  const WHEN = 'Sessions get changes when they restart.';
   const put = (f, text) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
   const shots = async (name) => { for (const [w, h] of [[1600, 1000], [1100, 800]]) { await T.size(w, h); await T.shot(`${name}-${w}`); } await T.size(1600, 1000); };
   const shownGroups = () => T.js(`return [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length)
@@ -127,8 +127,8 @@ module.exports = (step, T) => {
     await T.click('#skills-import-open');
     await T.until('the list of what Claude Code has', `document.querySelectorAll('.egroup.focus .view-skill-import .import-row').length === 2`);
     assert.deepEqual(await T.js(`return [document.querySelector(${JSON.stringify(TAB)}).querySelector('[data-part=label]').textContent, [...document.querySelectorAll('.egroup.focus .import-row')].map((r) => [r.dataset.import, r.querySelector('[role=checkbox]').getAttribute('aria-checked') === 'true', r.querySelector('.import-desc').textContent]),
-      document.querySelector('.egroup.focus .view-skill-import .import-foot button').lastChild.textContent, document.querySelector('.egroup.focus .view-skill-import .import-said').textContent.endsWith(${JSON.stringify(WHEN)})]`),
-    ['Import from Claude Code', [['graphify', false, 'Draws a graph.'], ['kickoff', true, 'Starts a session.']], 'Import 1', true]);
+      document.querySelector('.egroup.focus .view-skill-import .import-foot button').lastChild.textContent, [...document.querySelectorAll('.egroup.focus .view-skill-import :is(.-mx-4 > p, .import-said)')].map((x) => x.textContent.split(/\\s+/).length <= 8 && x.classList.contains('text-body-small'))]`),
+    ['Import from Claude Code', [['graphify', false, 'Draws a graph.'], ['kickoff', true, 'Starts a session.']], 'Import 1', [true, true]], 'its help lines are short M3 supporting text, at most 8 words');
     await T.click('.egroup.focus .view-skill-import .import-foot button');
     await T.until('copied: the skill is in the user\'s own section', `!!document.querySelector(${JSON.stringify(ROW('aisloth:kickoff'))})`);
     assert.equal(fs.readFileSync(path.join(SKD, 'aisloth/skills/kickoff/SKILL.md'), 'utf8'), '---\nname: kickoff\ndescription: Starts a session.\n---\n');
