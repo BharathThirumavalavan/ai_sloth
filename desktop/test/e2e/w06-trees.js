@@ -81,12 +81,13 @@ module.exports = (step, T) => {
       await T.until('Repositories: the repository, its short path, its branch with the changed mark, one commit to push; Changes: staged or not, each file once in folders, a lone folder\'s folder on its row',
         `${rows} === ${JSON.stringify(`Repositories / ${repoLine} / Changes3 / app / names.jsU / reminders.jsM / docs/plan / steps.txtA`)}`, 10000);
       assert.ok(await T.js(`return document.querySelector('#grp-changes .scm-repo').classList.contains('current')`), 'the one repository is the one shown');
-      // Open File and Open Changes show under the pointer only; nothing that stages, discards or commits
+      // Open File and Open Changes show under the pointer only; nothing stages or discards a file; one Commit for the repository
       const acts = `[...document.querySelectorAll('#grp-changes .scm-file[data-path="app/reminders.js"] .scm-act')]`;
       assert.equal(await T.js(`return getComputedStyle(document.querySelector('#grp-changes .scm-file[data-path="app/reminders.js"] .scm-acts')).display`), 'none', 'hidden at rest');
       await hover('#grp-changes .scm-file[data-path="app/reminders.js"]');
       assert.deepEqual(await T.js(`return ${acts}.map((b) => [b.getAttribute('aria-label'), b.getBoundingClientRect().width > 0])`), [['Open File', true], ['Open Changes', true]]);
-      assert.equal(await T.js(`return document.querySelectorAll('#side button[aria-label*="Stage"], #side button[aria-label*="Discard"], #side button[aria-label*="Commit"]').length`), 0, 'view only');
+      assert.deepEqual(await T.js(`return [document.querySelectorAll('#side button[aria-label*="Stage"], #side button[aria-label*="Discard"]').length, [...document.querySelectorAll('#side button')].filter((b) => b.textContent.endsWith('Commit')).length]`),
+        [0, 1], 'no file is staged or discarded here; the repository has its one Commit');
       await T.js(`${acts}[0].click()`);
       await T.until('Open File: the file itself in the editor', `D.code?.getModel()?.uri.path === '/app/reminders.js'`, 10000);
       await hover('#grp-changes .scm-file[data-path="app/reminders.js"]');

@@ -36,5 +36,9 @@ elif cmd == "attach" and (D / "attach.txt").exists():  # a session's own termina
     for line in sys.stdin:
         sys.stdout.write(f"got:{line.strip()}\n")
         sys.stdout.flush()
+elif cmd == "kill":  # that session's terminal is gone: it reads as stopped
+    states = json.loads((D / "states.json").read_text())
+    states.pop(args[1].rsplit("-", 1)[1], None)
+    (D / "states.json").write_text(json.dumps(states))
 else:
     sys.exit(2)
