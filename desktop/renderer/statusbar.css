@@ -1,39 +1,4 @@
-/* What each session is on (statusbar.js), and the progress line's states, after VS Code's statusbarpart.css and
-   progressbar.css (MIT). The bar itself and the line's slot are in groups.css. */
-.sb-agent > svg, .sb-agent > img { color: var(--dim); }  /* the session's kind icon: its colour is the state */
-.sb-agent.s-working > svg { color: var(--accent-text); }
-.sb-agent.s-waiting > svg { color: var(--amber); }
-.sb-agent.s-question > svg { color: var(--ask-red); }
-.sb-helper { color: var(--dim); }
-/* many sessions on a narrow window: each item is cut with an ellipsis, and the right side keeps its width */
-.sb-agent { flex-shrink: 1; min-width: 0; }
-/* an item with a count (3 of 5) shrinks no further than its icon and count: only its words are cut. The words' column
-   is minmax(0, auto), so the item's min-content leaves them out */
-.sb-agent:has(> .sb-count) { display: inline-grid; grid-auto-flow: column; grid-template-columns: auto minmax(0, auto) auto; column-gap: 4px; min-width: min-content; }
-#sb-right { flex-shrink: 0; }
-.sb-agent[aria-expanded] { background: var(--band); color: var(--text); }
-
-#sb-tip { position: fixed; z-index: 60; max-width: 60vw; padding: 2px 8px; font-size: var(--fs-small); line-height: 20px; color: var(--text);
-  background: var(--ask); border: 1px solid var(--edge); border-radius: 4px; box-shadow: 0 2px 8px #0006; white-space: nowrap; overflow: hidden;
-  text-overflow: ellipsis; pointer-events: none; }
-
-/* the box above an item: a grey box, small grey labels, then the words (DESIGN: one look for every box) */
-.sb-pop { position: fixed; z-index: 60; width: 340px; max-width: calc(100vw - 16px); padding: 10px 12px; font-size: var(--fs-small);
-  background: var(--ask); border: 1px solid var(--edge); border-radius: var(--card-r); box-shadow: 0 4px 16px #0008; --ctl-h: 24px; }
-.sb-pop::before, .sb-pop::after { content: ''; position: absolute; left: var(--beak, 50%); width: 0; height: 0; transform: translateX(-50%);
-  border-left: 5px solid transparent; border-right: 5px solid transparent; }  /* VS Code's has-beak: 10 wide, 5 high */
-.sb-pop::before { top: 100%; border-top: 5px solid var(--edge); }
-.sb-pop::after { top: calc(100% - 1px); border-top: 5px solid var(--ask); }
-.sb-pop-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: var(--fs); font-weight: 600; color: var(--text); }
-.sb-pop-head .role-dot { display: inline-flex; color: var(--dim); }
-.sb-pop-head .role-dot.s-working { color: var(--accent-text); }
-.sb-pop-head .role-dot.s-waiting { color: var(--amber); }
-.sb-pop-head .role-dot.s-question { color: var(--ask-red); }
-.sb-pop dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; }
-.sb-pop dt { color: var(--dim); }
-.sb-pop dd { margin: 0; color: var(--body); overflow-wrap: anywhere; }
-.sb-pop-foot { display: flex; justify-content: flex-end; margin-top: 10px; }
-
+/* The progress line's states, after VS Code's progressbar.css (MIT). The line's slot is in groups.css. */
 /* the line: running is a 2% bit crossing the width (4 s), a count is a width of step/total, done fills and fades */
 .progress-line .progress-bit { position: absolute; left: 0; top: 0; }
 .progress-line.infinite .progress-bit { width: 2%; animation: progress 4s linear infinite; transform: translate3d(0, 0, 0); }
@@ -46,14 +11,7 @@
   .progress-line .progress-bit { transition: none !important; }
 }
 
-/* the bar's own items (statusbar.js paintBar, problems.js): the errors in the fail colour, Linear and the board as link chips.
-   The older .sb-item colour is not in a layer, so these say it again here rather than through a utility class. */
-.sb-fail { color: var(--red); }
-.sb-link { color: var(--accent-text); text-decoration: underline; }
-
-/* the Team part: a running agent's dot blinks gently (not with reduced motion); the "N agents" box under its chip */
+/* the Team part: a running agent's dot blinks gently (not with reduced motion) */
 @keyframes agent-blink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
-.member .row .right.dot-only.s-working, .agent-dot.s-working { animation: agent-blink 1.6s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .member .row .right.dot-only.s-working, .agent-dot.s-working { animation: none; } }
-.agents-pop { width: 320px; }
-.agents-pop::before, .agents-pop::after { display: none; }  /* it opens downward: no beak */
+.member .row .right.dot-only.s-working { animation: agent-blink 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .member .row .right.dot-only.s-working { animation: none; } }

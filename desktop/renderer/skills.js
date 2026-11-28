@@ -265,6 +265,6 @@ function wireSkills() {
     if (add) { SK.naming = { value: '', problem: '' }; paintSkills(); } else if (row) openSkill(row.dataset.skill);
   });
   $('#skills-import-open').addEventListener('click', () => { SK.imports = null; Tabs.open({ kind: 'skill-import', key: 'skill-import' }); });
-  $('#activity [data-activity="skills"]').addEventListener('click', refreshSkills);  // read again: the folder may have changed on disk
+  $('#activity [data-id="skills"]').addEventListener('click', refreshSkills);  // read again: the folder may have changed on disk
   refreshSkills();
 }

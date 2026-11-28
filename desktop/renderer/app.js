@@ -233,7 +233,7 @@ function paintTop() {
   const bell = $('#bell');
   const named = [...st.waiting.map((q) => `Q${q}`), ...cards.map((c) => `card ${c.id}`), ...perms.map((p) => `the ${p.role}'s permission`)];
   const said = n ? `${n} wait${n === 1 ? 's' : ''} for you${named.length ? `: ${named.join(', ')}` : ''}. Click to go to it` : 'Nothing waits for you';
-  bell.querySelector('.count').textContent = n ? String(n) : '';
+  bell.querySelector('.count').replaceChildren(...(n ? [M3.countBadge({ count: n, role: 'warn', label: said })] : []));
   bell.setAttribute('aria-label', said);
   bell.title = said;
   bell.classList.toggle('waits', n > 0);
@@ -521,11 +521,7 @@ const showSideTab = (tab) => setLayout(Layout.pick(S.layout, tab));
 
 function paintSideBar() {
   const order = S.st.side_bar || [], [tab, shown] = sideTab();
-  for (const b of document.querySelectorAll('#activity [data-activity]')) {
-    b.hidden = !shown.includes(b.dataset.activity);
-    b.classList.toggle('on', S.layout.sideOpen && b.dataset.activity === tab);
-    b.setAttribute('aria-pressed', String(S.layout.sideOpen && b.dataset.activity === tab));
-  }
+  paintRail(tab, shown);
   $('#side-name').textContent = SIDE_NAMES[tab] || '';
   for (const b of $('#side-tools').children) b.hidden = b.dataset.part !== tab;
   const at = (n) => (order.includes(n) ? order.indexOf(n) * 10 + 5 : -1);
@@ -605,9 +601,8 @@ function sideWidth(w) {
 
 function paintCards() {
   const team = S.team.team, states = Object.values(team).map((m) => m.state);
-  $('#activity [data-activity="team"] .tab-dot').hidden = !Object.values(team).some((m) => m.state === 'working' || m.helpers?.some((x) => x.running));  // Team: someone is at work
-  const n = Object.keys(team).length;
-  $('#agents-chip').textContent = `${n} agent${n === 1 ? '' : 's'}`;
+  const working = Object.values(team).some((m) => m.state === 'working' || m.helpers?.some((x) => x.running));
+  railBadge('team', working && M3.countBadge({ role: 'success', label: 'a session is running' }));
   foldSum('team', Object.keys(STATES).filter((s) => states.includes(s)).map((s) => `${states.filter((x) => x === s).length} ${STATES[s][1]}`).join(' · '), true);  // only while folded
   // The three sessions sit side by side at one level, set in under the Team title. A line opens that session's own
   // terminal. Under a session, as a small tree: the helper agents it started and its Agent Smith chat.
@@ -641,7 +636,6 @@ function paintLinks() {
   const sections = Object.fromEntries(S.team.links), of = (name) => sections[name] || [];
   const one = Object.keys(S.team.team).length === 1;
   const named = (text, url) => (url ? link(text, url) : h('span', { class: 'none', text }));
-  $('#links').hidden = true;  // Linear, the board and the ports are items of their own in the status bar (statusbar.js)
   keyed($('#links-panel'), S.team.links, () => [iconBtn('close', { class: 'icon-btn close', onclick: () => toggleLinks(false) }, 'Close the links (Esc)'),
   ...S.team.links.filter(([, items]) => items.length).flatMap(([name, items]) => [
     h('div', { class: 'section-label', text: name[0] + name.slice(1).toLowerCase() }),
@@ -1088,23 +1082,17 @@ function onInputKey(e, empty) {
 function wire() {
   document.addEventListener('keydown', onKey);
   for (const part of [wirePlan, wirePad, wireSkills, wirePeek,wireTasks, wireComposer, wireSuggest, wireShell]) part();
-  Statusbar.wireAgents();
-  $('#step-chip').addEventListener('click', () => setLayout({ ...S.layout, activity: 'steps', sideOpen: true }));
   $('#bell').addEventListener('click', goWaiting);
   $('#new-hint').addEventListener('click', () => toBottom());
   $('#chat').addEventListener('scroll', () => { S.stick = atBottom($('#chat')); paintNewHint(false); });
   // the input growing, a picture loading or a note arriving changes the chat's height: stay at the newest line
   const pin = new ResizeObserver(() => S.stick && chatShown() && toBottom());
   for (const el of ['#chat', '#items', '#pending', '#working']) pin.observe($(el));
-  $('#links-open').addEventListener('click', () => toggleLinks());  // only a real button opens the links, not any click on the status bar
-  $('#mode-chip').addEventListener('click', () => toggleMode(true));
   $('#mode').addEventListener('click', (e) => { if (e.target === $('#mode')) toggleMode(false); });
   $('#help').addEventListener('click', () => toggleHelp(false));
   $('#viewer').addEventListener('click', () => { $('#viewer').hidden = true; });
-  $('#activity').addEventListener('click', (e) => { const b = e.target.closest('[data-activity]'); if (b) showSideTab(b.dataset.activity); });
   $('#resizer').addEventListener('mousedown', dragSide);
   $('#resizer').addEventListener('dblclick', () => { sideWidth(Layout.SIDE.start); setLayout(S.layout); });
-  document.querySelectorAll('#win-ctl [data-win]').forEach((b) => b.addEventListener('click', () => api.win(b.dataset.win)));
   for (const id of ['#secret-name', '#secret-value']) $(id).addEventListener('input', () => { $('#secret-error').textContent = ''; });  // an old refusal must not sit under a corrected name
   // a click on a member opens its tab in the panel; on the one the panel shows already, shuts the panel
   $('#grp-team').addEventListener('click', (e) => {
@@ -1175,12 +1163,9 @@ function wire() {
 
 async function start() {
   S.info = await api.info();
-  // a copy run under another name (ai_sloth_beta) shows "ai_sloth" with that name's last part as a badge
-  const badge = /^ai_sloth_(\w+)$/.exec(S.info.app || '')?.[1];  // the logo is the name; only the badge is words
-  $('#brand').replaceChildren(...(badge ? [h('span', { class: 'brand-badge', text: badge })] : []));
+  buildShell();
   S.layout = Layout.layoutOf(prefs.layout[S.info.issue], { activity: prefs.sideTab?.[S.info.issue], sideOpen: prefs.side, sideWidth: prefs.sideW });  // a task seen before this version starts from its old side bar
   wire();
-  Statusbar.wire();
   applyLayout();  // the groups and tabs as they were left
   try {  // "logs" in the Tasks box of another task brought the window here: open the coordinator's screen
     if (localStorage.getItem('sloth-open-screen') === S.info.issue) showPeek('coordinator');

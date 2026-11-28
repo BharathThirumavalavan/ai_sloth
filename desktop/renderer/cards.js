@@ -186,13 +186,7 @@ const MODE_LEVELS = [
   { id: 'vibe', words: 'Vibe frenzy', chip: 'VIBE FRENZY', about: 'Approves the plan and commits for you; how each point is built still waits for your click. Sends outside after you approve the first of each kind.', risky: true }];
 const modeLevel = () => MODE_LEVELS.find((l) => l.id === S.mode.level) || MODE_LEVELS[0];
 
-function paintMode() {
-  const chip = $('#mode-chip'), m = S.mode, l = modeLevel();
-  chip.textContent = l.chip;
-  chip.classList.toggle('vibe', m.vibe);
-  chip.title = `${l.words}: ${l.about}${m.vibe ? ` Since ${hm(m.agreed_at)}.` : ''} Click to change`;
-  chip.setAttribute('aria-label', `${l.words}. Change how much the team does by itself`);
-}
+const paintMode = () => Statusbar.paintBar();
 
 async function setMode(level, agreed) {
   const r = await api.mode.set(level, agreed);

@@ -8,11 +8,11 @@
   --bg: #1a1b1e; --side: #17181b; --band: #2b2d31; --btn-line: #5a5d63; --ask: #222327; --line: #2b2d31; --edge: #33353a; --screen: #141517;
   --text: #e6e6e6; --body: #b8bbc0; --dim: #8a8d93; --dim2: #9699a0; --faint: #85888e;
   --accent: #167d8d; --accent-text: #2ba3b7; --aqua: #b9e4e8; --amber: #d9b25f; --amber-bg: #24211a; --green: #7fbf8f; --red: #e08a7a; --ask-red: #f0998a; --ask-bg: #2a1f1f;
-  --side-w: 300px; --act-w: 44px; --ease: cubic-bezier(.2, .7, .2, 1);
+  --side-w: 300px; --ease: cubic-bezier(.2, .7, .2, 1);
   /* VS Code's layout sizes: the title bar, a tab row, the breadcrumbs under it, the side bar's title band, a section
      header, the status bar; the parts are cards --card-gap apart with --card-r corners, on --screen. */
-  --title-h: 35px; --tab-h: 35px; --crumb-h: 22px; --side-head-h: 35px; --sec-h: 22px; --status-h: 22px; --panel-h: 240px;
-  --card-gap: 4px; --card-r: 8px; --tab-px: 10px; --sb-gap: 10px; --icon: 16px; --icon-box: 22px;
+  --title-h: 35px; --tab-h: 35px; --crumb-h: 22px; --side-head-h: 35px; --sec-h: 22px; --status-h: 24px; --panel-h: 240px;
+  --card-gap: 4px; --card-r: 8px; --tab-px: 10px; --icon: 16px; --icon-box: 22px;
   /* VS Code's type sizes in JetBrains Mono: the window's text, small words (status bar, breadcrumbs, the title bar),
      capital section headers; one line height for running text, the chat's too. */
   --fs: 13px; --fs-small: 12px; --fs-caps: 11px; --lh: 1.5;
@@ -54,8 +54,11 @@
 html, body { height: 100%; margin: 0; }
 /* the window is a column: the title bar, the cards (#app), the status bar; --screen shows between the cards */
 body { background: var(--screen); color: var(--text); font: var(--fs)/var(--lh) 'JetBrains Mono', 'DejaVu Sans Mono', ui-monospace, monospace; overflow: hidden; display: flex; flex-direction: column; }
-button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
-button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+/* the element resets sit in a layer of their own, declared before Tailwind's, so a component's utility classes win */
+@layer reset {
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+  button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+}
 #chat:focus-visible, #diff-body:focus-visible, #peek-screen:focus-visible, #msg:focus-visible, #help-box:focus-visible { outline: none; }
 .link { color: var(--aqua); cursor: pointer; }
 .link:hover { color: #fff; text-decoration: underline; }
@@ -69,9 +72,6 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-
 #titlebar { height: var(--title-h); flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 0 8px; position: relative;
   font-size: var(--fs-small); -webkit-app-region: drag; user-select: none; }
 #win-ctl { display: flex; gap: 2px; -webkit-app-region: no-drag; flex-shrink: 0; }
-#win-ctl button { width: 30px; height: 24px; display: grid; place-items: center; border-radius: 5px; color: var(--dim); }
-#win-ctl button:hover { color: var(--text); background: var(--band); }
-#win-ctl button[data-win="close"]:hover { color: #fff; background: #c42b1c; }
 /* The parts as cards, as VS Code's newer look: the side bar, each editor group and the panel are --card-gap apart and
    from the window's right and bottom edges, with --card-r corners and a 1px --line edge; a sash sits in the gap. */
 #app { flex: 1; min-height: 0; display: flex; padding: 0 var(--card-gap) var(--card-gap) 0; }
@@ -102,34 +102,27 @@ button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-
 /* Each section of the side bar is a pane: a --sec-h header in small capitals that never scrolls away, its rows in their
    own scrolling box under it. Open panes share the height (paneview.js sets each one's share and limits); a folded one
    is its header alone, docked at the bottom. */
-.group { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
-.group > :first-child { flex-shrink: 0; }
-.group.docked { flex: none; }
-.group.dock-first { margin-top: auto; }
+section.group { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
+section.group > :first-child { flex-shrink: 0; }
+section.group.docked { flex: none; }
+section.group.dock-first { margin-top: auto; }
 .pane-body { flex: 1; min-height: 0; overflow-y: auto; }
 .pane-body.more { mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }  /* more below: its last rows fade out */
-.group.is-folded > .pane-body { display: none; }
+section.group.is-folded > .pane-body { display: none; }
 /* the line between two open panes drags (a sash on it); it sits above every pane but the first shown */
 #side .pane-sash { position: absolute; left: 0; right: 0; top: -2px; display: none; }
 #side .group.sash-above > .pane-sash { display: block; }
 /* a header's tools (three at most) show only while the pointer is on its pane or the keyboard is in it, as VS Code's */
 .side-title > button.add { visibility: hidden; }
-.group:is(:hover, :focus-within):not(.is-folded) > .side-title > button.add, .side-title > button.add[aria-expanded="true"] { visibility: visible; }
+section.group:is(:hover, :focus-within):not(.is-folded) > .side-title > button.add, .side-title > button.add[aria-expanded="true"] { visibility: visible; }
 /* the groups' order and which show is a setting (app.js paintSideBar): the line sits above every group but the first shown */
-.group { border-top: 1px solid var(--line); }
-.group.first { border-top: 0; }
-.group.off, .group.tab-off { display: none; }
-/* The activity strip, as VS Code's: a narrow column at the window's left edge, flat on --screen (no card), one icon per
-   part of the side bar, the one picked with the menu's 3px teal line on its left; the Manage gear at its foot. */
-#activity { width: var(--act-w); flex-shrink: 0; display: flex; flex-direction: column; padding: 0 0 4px; position: relative; z-index: 7; }
-#activity button { position: relative; height: 44px; display: grid; place-items: center; color: var(--dim); border-radius: 0; }
-#activity button:hover, #activity button.on, #settings-open[aria-expanded="true"] { color: var(--text); }
-#activity button.on { box-shadow: inset 3px 0 0 var(--accent); }
-#settings-open { margin-top: auto; }
-.tab-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); flex-shrink: 0; }
-#activity .tab-dot { position: absolute; top: 11px; right: 10px; }
-.act-count { position: absolute; bottom: 7px; right: 6px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--accent); color: #fff;
-  font-size: 10px; line-height: 16px; text-align: center; }
+section.group { border-top: 1px solid var(--line); }
+section.group.first { border-top: 0; }
+section.group.off, section.group.tab-off { display: none; }
+/* The rail (shell.js): M3's navigation rail at the window's left edge, the Manage gear at its foot. */
+#activity { flex-shrink: 0; display: flex; flex-direction: column; align-items: center; padding-bottom: 8px; position: relative; z-index: 7; }
+/* the task board takes everything right of the rail */
+#app.board-open > :not(#activity, #board) { display: none !important; }
 .row.show-all { color: var(--accent-text); padding-left: 22px; }
 .row.show-all:hover { background: var(--ask); }
 .side-title { display: flex; gap: 4px; align-items: center; height: var(--sec-h); padding: 0 8px 0 0; }  /* 8px: the + ends where every row's own button ends */
@@ -215,7 +208,7 @@ button.row:hover { background: var(--ask); }
 .team-ask { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; padding-left: 32px; color: var(--body); font-size: 13px; }  /* the row's 8px + its 14px icon + 10px gap: the words start where the name did */
 #side .team-ask .icon-btn { color: var(--body); } #side .team-ask .icon-btn.danger { color: var(--red); }  /* the window's confirm look: a red tick and a plain cross, as on every page */
 /* the Team's + opens a small menu over the rows under it: it floats, so nothing moves */
-.group[data-group="team"] .side-title { position: relative; }
+section.group[data-group="team"] .side-title { position: relative; }
 #team-menu { position: absolute; top: 100%; right: 8px; z-index: 6; min-width: 180px; display: flex; flex-direction: column; gap: 2px; padding: 4px;
   background: var(--side); border: 1px solid var(--edge); border-radius: 8px; font-size: 13px; }
 #team-menu .row { padding: 3px 8px; }
@@ -228,12 +221,8 @@ button.row:hover { background: var(--ask); }
 #top-float { position: absolute; top: 0; left: 0; right: 0; z-index: 4; padding: 6px 24px 8px; display: flex; flex-direction: column; gap: 8px;
   background: var(--bg); border-bottom: 1px solid var(--line); box-shadow: 0 6px 16px #0006; }
 #top-float:has(> #alerts:empty) { display: none; }
-#logo { width: 20px; height: 20px; flex-shrink: 0; }
-#brand:empty { display: none; }  /* the logo is the name; only a copy's badge (beta, alpha) shows in words */
-#brand .brand-badge { padding: 0 5px; border: 1px solid var(--edge); border-radius: 4px; color: var(--dim2); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; }
-/* the bell, last on the status bar's right: an icon and a count; what waits is in its hint. Nothing waits: its place stays */
+/* the bell in the title bar: what waits is in its hint and its count. Nothing waits: its place stays */
 #bell.none { visibility: hidden; }
-#bell.waits { color: var(--amber); }
 #bell.ring { animation: ring 1.2s var(--ease); }
 @keyframes ring { 0%, 40% { background: #d9b25f33; } 100% { background: transparent; } }
 #alerts { display: flex; flex-direction: column; font-size: 13px; --ctl-h: 24px; }  /* a dense bar: its buttons are 24px rows */
@@ -463,17 +452,11 @@ button.row:hover { background: var(--ask); }
 #caret { padding-top: 3px; }
 #msg { flex: 1; background: none; border: 0; outline: none; color: var(--text); font: inherit; resize: none; padding: 3px 0;  /* its first line on the attach button's centre line */ max-height: 180px; overflow-y: auto; }
 #msg::placeholder { color: var(--faint); }
-/* what an action answered ("Copied.", "Not sent: …") is a line on the status bar's right, before the usage and the
-   bell: never over the chat (an answer form's Send and Reject sit just above the box) nor over what is typed */
-#status { order: 60; max-width: 44vw; padding: 0 8px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; transition: opacity .2s; }
+/* what an action answered ("Copied.", "Not sent: …") is a line on the status bar, before the limits: never over the
+   chat (an answer form's Send and Reject sit just above the box) nor over what is typed */
+#status { max-width: 44vw; padding: 0 8px; font-family: var(--font-sans); color: var(--color-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; transition: opacity .2s; }
 #status:empty { opacity: 0; padding: 0; }
-#status.ok { color: var(--green); } #status.bad { color: var(--red); } #status b { color: var(--text); font-weight: 400; }
-/* the task's links on the status bar's left: a link that does not fit is left out whole, not cut in half */
-#links { display: flex; gap: var(--sb-gap); flex-wrap: wrap; height: var(--status-h); overflow: hidden; min-width: 0; flex-shrink: 1; }
-#links > * { flex-shrink: 0; }
-#links .link { color: var(--accent-text); display: inline-block; white-space: pre; }  /* pre: a name's own last space stays */ #links .none { color: var(--faint); }
-#links .up { color: var(--green); }
-#statusbar.no-links #links-open { visibility: hidden; }  /* nothing to list: its place stays */
+#status.ok { color: var(--color-success-icon); } #status.bad { color: var(--color-fail-icon); } #status b { color: var(--color-on-surface); font-weight: 400; }
 /* all the links, opened from the status bar: a box that floats over the cards' bottom left, above the bar */
 #links-panel { position: fixed; left: var(--card-gap); bottom: calc(var(--status-h) + var(--card-gap)); z-index: 8; width: min(640px, calc(100vw - 2 * var(--card-gap)));
   background: var(--ask); border: 1px solid var(--edge); border-radius: var(--card-r); box-shadow: 0 6px 20px #0008; padding: 10px 14px; font-size: 13px; display: flex; flex-direction: column; gap: 2px;
@@ -500,15 +483,7 @@ button.row:hover { background: var(--ask); }
   display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; font-size: 13px; }
 #help-box .k { color: var(--aqua); white-space: nowrap; } #help-box .d { color: var(--body); }
 #help-box h2 { grid-column: 1 / -1; margin: 0 0 6px; font-size: var(--fs); font-weight: 600; }
-/* hands-on or vibe mode: the first item of the status bar, filled as VS Code's remote indicator is, and the warning the
-   user agrees to before vibe mode */
-#mode-chip { font-size: var(--fs-caps); letter-spacing: .08em; color: #fff; background: var(--accent); padding: 0 10px; margin: 0;
-  min-width: calc(11 * (1ch + .08em) + 20px); justify-content: center; }  /* as wide as its longest word, VIBE FRENZY: the items beside it never move */
-#statusbar #mode-chip:hover { background: #1a93a6; }
-#statusbar #mode-chip.vibe, #statusbar #mode-chip.vibe:hover { color: var(--amber); background: var(--amber-bg); }
-/* the step now, beside the mode: all the steps are a click away in the side bar */
-#step-chip { font-size: var(--fs-caps); letter-spacing: .08em; color: var(--aqua); }
-#step-chip:empty { display: none; }
+/* the warning the user agrees to before vibe mode */
 #mode-box { background: var(--side); border: 1px solid var(--edge); border-radius: 10px; width: min(680px, 92vw); max-height: 86%; overflow-y: auto;
   display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--body); }
 #mode-box h2 { margin: 0; font-size: var(--fs); font-weight: 600; color: var(--text); }
@@ -644,8 +619,6 @@ button.row:hover { background: var(--ask); }
 #tasks-pages { margin-right: auto; display: flex; gap: 8px; align-items: center; color: var(--dim); font-size: 12px; }
 #tasks-pages:empty, #tasks-box .buttons:has(> #tasks-pages:empty) { display: none; }  /* no pages: no empty row at the foot */
 #tasks-box button:disabled { opacity: .35; cursor: default; }
-#usage { order: 80; color: var(--dim2); cursor: default; }
-#usage:empty { display: none; }
 #peek-session { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; font-size: 12px; }
 #peek-session:empty { display: none; }
 #peek-session .sid { color: var(--body); font-size: 12px; border-radius: 5px; padding: 0 4px; }

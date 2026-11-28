@@ -77,7 +77,7 @@ module.exports = (step, T) => {
     const [e1, f1] = [await box(editors), await box(files)];
     assert.ok(Math.abs(e1.height - (e0.height - 80)) <= 2 && Math.abs(f1.height - (f0.height + 80)) <= 2, `Open Editors 80px shorter, Files 80px taller (${e0.height}→${e1.height}, ${f0.height}→${f1.height})`);
     await T.js(`location.reload()`);
-    await T.until('the window back, on Code', `document.querySelector('#activity [data-activity="code"]')?.classList.contains('on') && document.querySelectorAll('#grp-editors .ed-row').length >= 12 && !!document.querySelector('#grp-files .ft-row')`, 15000);
+    await T.until('the window back, on Code', `document.querySelector('#activity [data-id="code"]')?.getAttribute('aria-current') === 'page' && document.querySelectorAll('#grp-editors .ed-row').length >= 12 && !!document.querySelector('#grp-files .ft-row')`, 15000);
     await T.sleep(300);
     const [e2, f2] = [await box(editors), await box(files)];
     assert.ok(Math.abs(e2.height - e1.height) <= 2 && Math.abs(f2.height - f1.height) <= 2, `the same sizes after the reload (${e1.height}/${f1.height} then ${e2.height}/${f2.height})`);

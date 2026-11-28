@@ -306,7 +306,7 @@ def state(issue, g, since=None):
     shown = R.SET.for_task(g)  # the steps and side bar of the task's preset, changed by the task's own overrides
     return {"stamp": now_stamp, "brand": brand, "name": name, "issue": issue, "task": task,
             "cwd": cwds.get("coordinator"), "stages": [x["name"] for x in shown["steps"]], "stage_when": [x["when"] if isinstance(x["when"], str) else "file" for x in shown["steps"]],
-            "stage_at": stage_times(g, agreed and agreed.get("at"), shown["steps"]), "stage": R.stage_of(g, bool(agreed), shown["steps"]) if started(g) else 0,
+            "stage_at": stage_times(g, agreed and agreed.get("at"), shown["steps"]), "stage": stage_now(g, agreed, shown["steps"]),
             "preset": shown["preset"], "side_bar": shown["side_bar"], "permissions": shown["permissions"], "settings_problem": shown["problem"], "plan": plan, "plans": plans,
             "items": items, "waiting": sorted(pinned), "asks": pinned, "terms": words if sloth else [[t, TERMS[t]] for t in TERM_LIST],
             "words": [{k: r.get(k) for k in ("term", "meaning", "status", "source")} for r in TM.store(g).values() if r.get("status") != "dropped"] if sloth else [],
@@ -1131,19 +1131,27 @@ def doc_read(issue, g, path):
     return {"error": said}
 
 
+def stage_now(g, agreed, steps):
+    return R.stage_of(g, bool(agreed), steps) if started(g) else 0
+
+
 def tasks(issue, g):
-    """Every ai_sloth task kept beside this one: its id, the folder it works in, and where its sessions stand:
-    stopped (none runs), asks (one waits at a question of its own), running (one is working) or idle."""
+    """Every ai_sloth task kept beside this one: its id, the folder it works in, its step now, the first letters of its
+    live sessions, and where they stand: stopped (none runs), asks (one waits at a question), running or idle."""
     out = []
     for d in sorted(g.parent.glob("sloth-*")):
         j = R.load(d / "group.json", {})
         if not isinstance(j, dict) or j.get("front") != "ai_sloth":
             continue
         shells = {f"{d.name}-{t}" for t in j.get("terminals") or []}  # the user's plain shells say nothing of where the sessions stand
-        states = [st for n, st in R.live_terminals(d.name)[1].items() if n not in shells]
+        live = {n: st for n, st in R.live_terminals(d.name)[1].items() if n not in shells}
+        states = list(live.values())
+        plan, steps = R.read_plan(d / "plan.md"), R.SET.for_task(d)["steps"]
+        agreed = R.approval(d, plan["version"]) if plan else None
         out.append({"issue": d.name, "id": j.get("name") or d.name[len("sloth-"):], "folder": str(d), "cwd": (j.get("cwd") or {}).get("coordinator"),
                     "title": j.get("task_title"),
-                    "state": "stopped" if not states else "asks" if "blocked" in states else "running" if "working" in states else "idle"})
+                    "state": "stopped" if not states else "asks" if "blocked" in states else "running" if "working" in states else "idle",
+                    "stage": steps[stage_now(d, agreed, steps)]["name"] if steps else None, "agents": [n.rsplit("-", 1)[-1][:1].upper() for n in live]})
     return {"tasks": out}
 
 

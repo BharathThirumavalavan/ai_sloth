@@ -53,9 +53,7 @@ function taskPath(repo, path) {
 function paintScm() {
   const repos = SC.repos, list = !!prefs.scmList, box = $('#grp-changes');
   const all = Array.isArray(repos) ? repos.reduce((n, r) => n + r.staged.length + r.changes.length, 0) : 0;
-  const badge = $('#activity [data-activity="scm"] .act-count');
-  badge.hidden = !all;
-  badge.textContent = all > 99 ? '99+' : String(all);
+  railBadge('scm', all && M3.countBadge({ count: all, role: 'info', label: plural(all, 'change') }));
   foldSum('changes', all ? plural(all, 'change') : '', true);
   keyed($('#scm-view'), list, () => Files.icon(list ? 'branch' : 'list'));
   $('#scm-view').title = $('#scm-view').ariaLabel = list ? 'View as Tree' : 'View as List';
