@@ -10,3 +10,4 @@ desktop/test/shots-diff/
 /python/
 desktop/dist/
 desktop/renderer/tw.css
+desktop/renderer/vendor/whiteboard/

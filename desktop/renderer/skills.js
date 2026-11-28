@@ -48,7 +48,7 @@ function namingRow() {
   });
   input.addEventListener('blur', () => { if (input.isConnected && SK.naming && !input.value.trim()) { SK.naming = null; paintSkills(); } });
   requestAnimationFrame(() => input.focus());
-  return h('div', { class: 'skill-naming' }, input, SK.naming.problem ? h('div', { class: 'skill-problem', role: 'alert', text: SK.naming.problem }) : null);
+  return h('div', { class: 'skill-naming flex flex-col gap-1 pt-0.5 pr-2 pb-1 pl-6.5' }, input, SK.naming.problem ? h('div', { class: 'skill-problem text-xs text-red', role: 'alert', text: SK.naming.problem }) : null);
 }
 
 function paintSkills() {
@@ -65,7 +65,7 @@ function paintSkills() {
     const naming = own ? SK.naming : null;
     keyed(g.querySelector('.fold-inner'), [p.skills, naming], () => [naming ? namingRow() : null,
       p.skills.map((s) => h('button', { class: 'row skill-row', 'data-skill': s.full, title: s.description ? `${s.full}: ${s.description}` : s.full },
-        h('span', { class: 'grow', text: s.name }), s.roles ? h('span', { class: 'skill-roles', text: plural(s.roles, 'role') }) : null)),
+        h('span', { class: 'grow', text: s.name }), s.roles ? h('span', { class: 'skill-roles shrink-0 text-xs text-dim', text: plural(s.roles, 'role') }) : null)),
       p.skills.length || naming ? null : h('div', { class: 'quiet pad-none', text: own ? 'None yet: + makes one.' : 'No skills in this folder.' })]);
   }
   // Claude Code's own skills are no files: a session gets one only when its preset names it
@@ -73,12 +73,35 @@ function paintSkills() {
   foldSum('builtin', on.length ? `${on.length} on` : '', true);
   keyed($('#grp-builtin'), [on, problems, !!SK.list], () => [
     problems.map((p) => h('div', { class: 'quiet rule-problems', text: p })),
-    on.map((b) => h('div', { class: 'row skill-row', 'data-builtin': b.name, title: `${b.name}: turned on by ${byPreset(b.by).join(' · ')}. Read only` },
-      h('span', { class: 'grow', text: b.name }), h('span', { class: 'skill-roles', text: plural(b.by.length, 'role') }))),
+    on.map((b) => h('div', { class: 'row skill-row cursor-default', 'data-builtin': b.name, title: `${b.name}: turned on by ${byPreset(b.by).join(' · ')}. Read only` },
+      h('span', { class: 'grow', text: b.name }), h('span', { class: 'skill-roles shrink-0 text-xs text-dim', text: plural(b.by.length, 'role') }))),
     SK.list && !on.length && !problems.length ? h('div', { class: 'quiet pad-none', text: 'None is on: a preset turns one on by naming it.' }) : null]);
+  skillExtras();
   markSkill();
   if (S.st) paintSideBar();
 }
+
+// The filter box above the first skills section, "Read only" on Claude Code's section, and Import from Claude Code under the last one:
+// each lives inside a section, so each shows and hides with the Skills part.
+function skillExtras() {
+  const first = $('#side-scroll .group[data-group^="skills:"]'), builtin = $('#side-scroll .group[data-group="builtin"]');
+  if (first && !$('#skills-filter')) {
+    const box = h('input', { id: 'skills-filter', type: 'text', class: 'mx-2 mt-1.5 mb-1 h-6.5 rounded-md border border-edge bg-ground px-2 text-ink outline-none focus:border-teal', spellcheck: 'false', autocomplete: 'off', placeholder: 'Filter skills…', 'aria-label': 'Filter skills' });
+    box.addEventListener('input', filterSkills);
+    first.prepend(box);
+  } else if (first && $('#skills-filter').parentElement !== first) first.prepend($('#skills-filter'));
+  if (!builtin.querySelector('.skill-readonly')) builtin.querySelector('.fold-name').after(h('span', { class: 'skill-readonly ml-2 rounded-sm bg-band px-1.5 text-xs uppercase text-dim', text: 'Read only' }));
+  if (!$('#skills-import-foot')) {
+    const b = h('button', { id: 'skills-import-foot', type: 'button', class: 'mx-2 my-2 h-7 rounded-md border border-edge text-xs text-body hover:bg-band hover:text-ink', text: 'Import from Claude Code' });
+    b.addEventListener('click', () => $('#skills-import-open').click());
+    builtin.append(b);
+  }
+  filterSkills();
+}
+const filterSkills = () => {
+  const q = ($('#skills-filter')?.value || '').trim().toLowerCase();
+  for (const r of document.querySelectorAll('#side-scroll .skill-row')) r.hidden = !!q && !`${r.dataset.skill || r.dataset.builtin} ${r.title}`.toLowerCase().includes(q);
+};
 
 const markSkill = () => { const f = shownSkill(); for (const r of document.querySelectorAll('#side-scroll [data-skill]')) r.classList.toggle('current', r.dataset.skill === f); };
 
@@ -107,22 +130,22 @@ async function readSkill(full, s) {
 
 // Who uses it, worked out by the engine when the tab opens: never written into the SKILL.md.
 function usesBox(full, s) {
-  const u = s.usage, kv = (k, v) => h('div', { class: 'kv' }, h('span', { class: 'k', text: k }), h('span', { text: v }));
-  return h('div', { class: 'skill-uses', 'aria-label': 'Who uses it' }, h('span', { class: 'section-label', text: 'Who uses it' }),
-    !u ? h('div', { text: 'Who uses it could not be read.' }) : [
+  const u = s.usage, kv = (k, v) => h('div', { class: 'kv flex min-w-0 flex-col gap-1' }, h('span', { class: 'k text-xs uppercase text-dim', text: k }), h('span', { class: 'text-body', text: v }));
+  return h('div', { class: 'skill-uses mx-6 mt-3.5 grid shrink-0 grid-cols-3 gap-x-4 gap-y-2 rounded-lg bg-card px-3.5 py-2.5 text-xs text-body', 'aria-label': 'Who uses it' }, h('span', { class: 'section-label col-span-3', text: 'Who uses it' }),
+    !u ? h('div', { class: 'col-span-3', text: 'Who uses it could not be read.' }) : [
       kv('Named by', u.named_by.length ? byPreset(u.named_by).join(' · ') : 'No preset names it.'),
       kv('Required by', u.required_by.length ? u.required_by.map((r) => `${r.preset}: ${r.reports.join(', ')} must name it`).join(' · ') : 'No report rule requires it.'),
-      u.used.length ? h('div', { class: 'md skill-used' }, h('table', {}, h('thead', {}, h('tr', {}, ['Task', 'Session', 'Calls', 'Last'].map((t) => h('th', { text: t })))),
+      u.used.length ? h('div', { class: 'md skill-used col-span-3' }, h('table', {}, h('thead', {}, h('tr', {}, ['Task', 'Session', 'Calls', 'Last'].map((t) => h('th', { text: t })))),
         h('tbody', {}, u.used.map((c) => h('tr', {}, [c.task, c.role, String(c.calls), c.last ? hm(c.last) : ''].map((t) => h('td', { text: t })))))))
         : kv('Called', 'No session of a task here has called it yet.')],
-    h('div', { class: 'skill-when', text: SAYS_WHEN }));
+    h('div', { class: 'skill-when col-span-3 text-dim', text: SAYS_WHEN }));
 }
 
 // The front matter shows as what it is, a block of YAML, as GitHub shows it.
 function skillPreview(text) {
   const el = h('div', { class: 'fv-md md' }, MD.markdown(text.replace(/^---\n([\s\S]*?)\n---\n?/, '```yaml\n$1\n```\n')).map((n) => Files.dom(n)));
   colourPreview(el);
-  return h('div', { class: 'skill-body' }, el);
+  return h('div', { class: 'skill-body min-h-0 flex-1 overflow-auto' }, el);
 }
 
 function skillWriter(full, s) {
@@ -155,7 +178,7 @@ function paintSkillTab(t, host) {
   if (!s.read && !s.reading) { s.reading = true; readSkill(t.full, s); }
   markSkill();
   if (s.text == null) return host.replaceChildren(h('div', { class: 'empty', text: s.problems ? s.problems.join(' ') : '' }));
-  return host.replaceChildren(h('div', { class: 'skill-page' }, s.asking ? h('div', { class: 'skill-asking', role: 'alert', text: removeQuestion(t.full, s) }) : null,
+  return host.replaceChildren(h('div', { class: 'skill-page flex min-h-0 flex-1 flex-col' }, s.asking ? h('div', { class: 'skill-asking mx-6 mt-3.5 shrink-0 text-xs text-red', role: 'alert', text: removeQuestion(t.full, s) }) : null,
     usesBox(t.full, s), s.draft == null ? skillPreview(s.text) : skillWriter(t.full, s)));
 }
 
@@ -214,10 +237,10 @@ function paintImport(host) {
   if (SK.imports.problems) return host.replaceChildren(h('div', { class: 'empty', text: SK.imports.problems.join(' ') }));
   const rows = SK.imports, go = h('button', { type: 'button', class: 'st-btn st-save', onclick: () => importSkills() });
   const count = () => { const n = rows.filter((r) => r.tick).length; go.textContent = n ? `Import ${n}` : 'Import'; go.disabled = !n; };
-  const tick = (r) => h('input', { type: 'checkbox', checked: r.tick, onchange: (e) => { r.tick = e.target.checked; count(); } });
-  host.replaceChildren(h('div', { class: 'skill-import' },
-    h('div', { class: 'import-list plain-list' }, rows.length ? rows.map((r) => h('label', { class: 'row import-row', 'data-import': r.name, title: `${r.name}, copied as ${r.skill}` }, tick(r),
-      h('span', { class: 'import-name', text: r.name }), h('span', { class: 'import-desc', text: r.description }), r.here ? h('span', { class: 'skill-roles', text: 'here already' }) : null))
+  const tick = (r) => h('input', { type: 'checkbox', class: 'm-0 size-3.75 shrink-0 accent-teal', checked: r.tick, onchange: (e) => { r.tick = e.target.checked; count(); } });
+  host.replaceChildren(h('div', { class: 'skill-import flex min-h-0 flex-1 flex-col' },
+    h('div', { class: 'import-list plain-list min-h-0 flex-1 overflow-auto px-4 py-2.5' }, rows.length ? rows.map((r) => h('label', { class: 'row import-row cursor-pointer hover:bg-card', 'data-import': r.name, title: `${r.name}, copied as ${r.skill}` }, tick(r),
+      h('span', { class: 'import-name shrink-0 grow-0 basis-1/3 truncate text-ink', text: r.name }), h('span', { class: 'import-desc min-w-0 flex-1 truncate text-xs text-dim', text: r.description }), r.here ? h('span', { class: 'skill-roles shrink-0 text-xs text-dim', text: 'here already' }) : null))
       : h('div', { class: 'empty', text: 'Claude Code has no skills here: none in ~/.claude/skills or its plugins.' })),
     h('div', { class: 'fv-foot' }, h('span', { class: 'fv-said-line', text: `One already here is kept as it is. ${SAYS_WHEN}` }), go)));
   return count();

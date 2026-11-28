@@ -233,3 +233,22 @@ test('the progress line: a count fills to step of total, work without one runs, 
   assert.deepEqual(Statusbar.lineState([row('tester', 'idle', '', { step: 1, total: 4 }), row('builder', 'stopped', '')]), { state: 'done' });
   assert.deepEqual(Statusbar.lineState([row('coordinator', 'working', '', { step: 2, total: 5 })]), { state: 'infinite' }, 'the coordinator\'s plan count is not a step');
 });
+
+test('a path with a line becomes a file link: one line, a range, never a web address or a bare host', () => {
+  const ref = (t) => inline(t).filter((n) => Array.isArray(n) && n[1].class === 'fileref').map((n) => [n[1]['data-path'], n[1]['data-line'], n[1]['data-end'], n[2]]);
+  assert.deepEqual(ref('see src/a.ts:234 and (app/names.js:12-15).'), [['src/a.ts', '234', undefined, 'src/a.ts:234'], ['app/names.js', '12', '15', 'app/names.js:12-15']]);
+  assert.deepEqual(ref('a.ts:12-3'), [['a.ts', '12', undefined, 'a.ts:12-3']], 'a range that runs backwards is the first line');
+  assert.deepEqual(ref('https://example.com:8080/a.js:12 localhost:3000 v1.2:3 x/y.ts:abc'), [], 'not a web address, a host or a version');
+});
+
+test('comment:, note: and doc: become links to the thing they name', () => {
+  const ref = (t) => inline(t).filter((n) => Array.isArray(n) && n[1].class === 'ref').map((n) => n[1]['data-ref']);
+  assert.deepEqual(ref('comment:k12, note:n4 and doc:design-notes.'), ['comment:k12', 'note:n4', 'doc:design-notes']);
+  assert.deepEqual(ref('x/comment:k1 comment:12 doc:Upper doc:-a'), [], 'a word inside a path, a bad id or a bad slug is plain text');
+});
+
+test('an old saved Work part opens Steps; Steps and Team are parts of their own', () => {
+  const Layout = require('../renderer/layout.js');
+  assert.deepEqual([Layout.layoutOf({ activity: 'work' }).activity, Layout.layoutOf({ activity: 'team' }).activity, Layout.layoutOf({}).activity], ['steps', 'team', 'steps']);
+  assert.ok(Layout.ACTIVITIES.includes('steps') && Layout.ACTIVITIES.includes('team') && !Layout.ACTIVITIES.includes('work'));
+});

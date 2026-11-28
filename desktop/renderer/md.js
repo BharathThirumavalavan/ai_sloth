@@ -1,7 +1,9 @@
 // Notes, plans and session screens as plain trees: ['tag', {attributes}, ...children], a string being text. The
 // window turns a tree into elements with textContent only, so nothing a session writes can ever run as markup.
 (function (root) {
-  const INLINE = /\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<>)\]]+)/g;
+  // bold, code, [text](address), a bare web address, then the task's own links: path/to/file.ts:234 and :234-236 (6 to 8), and
+  // comment:k12 or note:n4 (9, 10) and doc:the-slug (11). The window makes a path a link only when the file exists.
+  const INLINE = /\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<>)\]]+)|(?<![\w/.:-])((?:[\w.-]+\/)*[\w.-]*[\w-]\.[A-Za-z][A-Za-z0-9]{0,7}):(\d+)(?:-(\d+))?(?![\w:])|(?<![\w/-])(comment|note):([a-z]\d+)(?![\w-])|(?<![\w/-])doc:([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)(?![\w-])/g;
 
   function inline(text) {
     const out = [];
@@ -13,9 +15,13 @@
       else if (m[3] !== undefined) {
         out.push(m[4].startsWith('term:') ? ['span', { class: 'term', 'data-term': m[4].slice(5) }, m[3]]
           : ['a', { href: m[4] }, ...inline(m[3])]);
-      } else {
+      } else if (m[5] !== undefined) {
         const url = m[5].replace(/[.,;:!?]+$/, '');
         out.push(['a', { href: url }, url], m[5].slice(url.length));
+      } else if (m[6] !== undefined) {
+        out.push(['span', { class: 'fileref', 'data-path': m[6], 'data-line': m[7], ...(m[8] && Number(m[8]) >= Number(m[7]) ? { 'data-end': m[8] } : {}) }, m[0]]);
+      } else {
+        out.push(['span', { class: 'ref', 'data-ref': m[9] !== undefined ? `${m[9]}:${m[10]}` : `doc:${m[11]}` }, m[0]]);
       }
       pos = m.index + m[0].length;
     }

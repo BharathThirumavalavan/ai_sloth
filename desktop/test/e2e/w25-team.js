@@ -1,0 +1,63 @@
+// W25: Steps and Team are two parts of the side bar, each with its own icon and its own list. The Team part lists the agents,
+// each with a dot: a running one green and blinking (not with reduced motion), an idle one a hollow ring, a stopped one red; a click
+// opens that agent's terminal (as before). At its top an "N agents" chip opens a small box listing each agent and what it is doing.
+// The stand-in for the agents' states is the file the fake herdr reads (states.json), as the older tests do.
+module.exports = (step, T) => {
+  const { assert, fs, path, fx } = T;
+  const SF = path.join(fx.hcDir, 'states.json');
+  const states = (change) => fs.writeFileSync(SF, JSON.stringify({ ...JSON.parse(fs.readFileSync(SF)), ...change }));
+  const stop = (role) => { const st = JSON.parse(fs.readFileSync(SF)); delete st[role]; fs.writeFileSync(SF, JSON.stringify(st)); };  // its terminal gone: stopped
+  const dot = (role) => T.js(`const d = document.querySelector('#grp-team .card[data-role="${role}"]:not(.smith) .right'); const c = getComputedStyle(d); return [d.textContent, c.color, c.animationName]`);
+
+  step('w25 Steps and Team are two icons, each opening only its own list', async () => {
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#activity [data-activity]')].slice(0, 2).map((b) => [b.dataset.activity, b.title])`), [['steps', 'Steps'], ['team', 'Team']]);
+    await T.openTab('team');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group)`), ['team'], 'the Team part: the team only');
+    assert.equal(await T.text('#side-name'), 'Team');
+    await T.openTab('steps');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group)`), ['steps'], 'the Steps part: the steps only');
+    await T.click('#step-chip');
+    assert.equal(await T.js(`return S.layout.activity`), 'steps', 'the status bar\'s step opens Steps');
+  });
+
+  step('w25 a running agent has a green blinking dot, an idle one a hollow ring, a stopped one a red dot', async () => {
+    states({ coordinator: 'working', tester: 'idle' });
+    stop('builder');
+    await T.openTab('team');
+    await T.until('the dots follow the states', `(() => { const b = document.querySelector('#grp-team .card[data-role="builder"]:not(.smith) .right'), c = document.querySelector('#grp-team .card[data-role="coordinator"]:not(.smith) .right'), t = document.querySelector('#grp-team .card[data-role="tester"]:not(.smith) .right'); return !!b && !!c && !!t && getComputedStyle(b).color === 'rgb(224, 138, 122)' && c.textContent === '●' && t.textContent === '○'; })()`, 15000);
+    const [working, idle, stopped] = [await dot('coordinator'), await dot('tester'), await dot('builder')];
+    assert.deepEqual([working[0], working[1], working[2]], ['●', 'rgb(127, 191, 143)', 'agent-blink'], 'running: a green dot that blinks');
+    assert.deepEqual([idle[0], idle[2]], ['○', 'none'], 'idle: a hollow ring, still');
+    assert.deepEqual([stopped[0], stopped[1], stopped[2]], ['●', 'rgb(224, 138, 122)', 'none'], 'stopped: a red dot, still');
+    await T.shot('w25-team');
+    // reduced motion: no blinking
+    if (!T.wc.debugger.isAttached()) T.wc.debugger.attach('1.3');
+    await T.wc.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    assert.equal((await dot('coordinator'))[2], 'none', 'with reduced motion the dot does not blink');
+    await T.wc.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [] });
+    states({ builder: 'idle' });  // its terminal back
+  });
+
+  step('w25 the chip names how many agents there are; a click lists each one and what it is doing, one line each', async () => {
+    assert.equal(await T.text('#agents-chip'), '3 agents');
+    assert.equal(await T.js(`return document.querySelector('#side-tools .head-tools, #side-tools') && document.getElementById('agents-chip').getClientRects().length > 0`), true, 'at the top of the Team part');
+    await T.click('#agents-chip');
+    await T.until('the box is open', `!!document.getElementById('agents-pop') && document.getElementById('agents-chip').getAttribute('aria-expanded') === 'true'`);
+    const lines = await T.js(`return [...document.querySelectorAll('#agents-pop .agent-line')].map((l) => [l.dataset.role, l.textContent.replace(/^[●○]/, ''), l.getClientRects()[0].height < 30])`);
+    assert.deepEqual(lines.map((l) => l[0]), ['coordinator', 'builder', 'tester'], 'every agent');
+    assert.ok(lines.every(([role, text, oneLine]) => text.toLowerCase().includes(role) && oneLine), `each says who it is and fits one line: ${JSON.stringify(lines)}`);
+    await T.shot('w25-agents-box');
+    await T.js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+    await T.until('Esc closes it', `!document.getElementById('agents-pop')`);
+    await T.click('#agents-chip');
+    await T.click('#side-name');
+    await T.until('a click elsewhere closes it', `!document.getElementById('agents-pop')`);
+  });
+
+  step('w25 the chip is only in the Team part, and the Team icon has the dot while someone works', async () => {
+    assert.equal(await T.js(`return document.getElementById('agents-chip').getClientRects().length > 0`), true);
+    await T.openTab('steps');
+    assert.equal(await T.js(`return document.getElementById('agents-chip').getClientRects().length`), 0, 'not in the other parts');
+    assert.equal(await T.js(`return document.querySelector('#activity [data-activity="team"] .tab-dot').hidden`), false, 'someone is working');
+  });
+};

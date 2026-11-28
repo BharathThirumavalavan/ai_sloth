@@ -23,14 +23,6 @@
 .tree-sticky .tree-row:hover { background: var(--ask); }
 
 /* ---- Files ---- */
-.ft-row { color: var(--body); }
-.ft-row:hover { background: var(--ask); }
-.ft-row.current { background: var(--band); color: var(--text); }
-.ft-dir { color: var(--text); }
-.ft-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ft-size { margin-left: auto; padding-left: 8px; color: var(--faint); font-size: 12px; white-space: nowrap; flex-shrink: 0; }
-.ft-dir .ft-git { margin-left: auto; }
-.ft-git { width: 16px; flex-shrink: 0; text-align: center; font-size: 12px; }
 .ft-dir[data-git] .ft-git::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; vertical-align: middle; }
 .ft-dir[data-git="ignored"] .ft-git::before { display: none; }
 /* git's colours, as Source Control's (DESIGN.md) */
@@ -45,8 +37,6 @@
   padding: 0 8px 0 calc(24px + var(--depth, 0) * 8px); }
 .ft-error { color: var(--red); padding-top: 3px; padding-bottom: 3px; overflow-wrap: anywhere; }
 /* a file with syntax errors, as VS Code's Explorer: its name and its count in red (over git's colour) */
-.ft-count { padding-left: 6px; font-size: 12px; flex-shrink: 0; }
-.ft-count:empty { display: none; }
 .ft-row.ft-problem :is(.ft-name, .ft-count) { color: var(--red); }
 /* and its tab: the name and the count after it in red */
 .doc-tab.has-errors :is(.doc-name, .doc-note) { color: var(--red); }

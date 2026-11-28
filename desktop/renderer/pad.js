@@ -53,6 +53,7 @@ function paintRulesTab(host) {
   const cell = (text, cls) => h('td', { class: cls, text: String(text ?? '') });
   host.replaceChildren(h('div', { class: 'rules-page' },
     problems.length ? h('div', { class: 'rules-problems' }, h('span', { class: 'section-label', text: 'Not checked' }), h('ul', {}, problems.map((p) => h('li', { text: p })))) : null,
+    lintSection(GP.rules?.lint),
     !GP.rules ? null : !rules.length ? h('div', { class: 'empty', text: 'No rules yet: a notepad line that ends in a check: tag is one.' })
       : h('div', { class: 'table-scroll md' }, h('table', {},
         h('thead', {}, h('tr', {}, ['Rule', 'Notepad', 'What it says', 'Checker', 'Checks', 'When'].map((t) => h('th', { text: t })))),
@@ -60,6 +61,18 @@ function paintRulesTab(host) {
           h('td', {}, fileOf(r.notepad) ? h('button', { type: 'button', class: 'link', 'data-pad': GLOBAL + fileOf(r.notepad), title: `Open ${r.notepad}, line ${r.line}`, text: r.notepad,
             onclick: () => { GP.shown = null; showPad(GLOBAL + fileOf(r.notepad)); } }) : r.notepad),
           cell(r.words), cell([r.check, ...(r.args || [])].join(' ') + (r.langs ? ` (${r.langs.join(', ')})` : '')), cell(r.target), cell([r.when].flat().join(', ')))))))));
+}
+// The Lint section: only the user's lint rules (Lint rules.json, rules.py show "lint") and the warnings about them, such as a linter
+// that is not installed. Errors of the code are review comments (comments.js), never rows here.
+function lintSection(lint) {
+  if (!lint) return null;
+  const rules = lint.rules || [], warnings = lint.problems || [];
+  const how = (r) => Object.entries(r.enforce || {}).map(([lang, e]) => `${lang}: ${e.linter} ${[e.rule].flat().join(', ')}`).join('; ');
+  return h('section', { class: 'lint-rules mb-4 flex flex-col gap-2', 'aria-label': 'Lint' }, h('span', { class: 'section-label', text: 'Lint' }),
+    warnings.length ? h('ul', { class: 'lint-warnings flex flex-col gap-1 text-xs text-amber' }, warnings.map((w) => h('li', { text: w }))) : null,
+    rules.length ? h('div', { class: 'table-scroll md' }, h('table', {}, h('thead', {}, h('tr', {}, ['Rule', 'What it says', 'Enforced by'].map((t) => h('th', { text: t })))),
+      h('tbody', {}, rules.map((r) => h('tr', { 'data-lint': r.id }, h('td', { class: 'rule-id', text: r.id }), h('td', { text: r.words }), h('td', { text: how(r) }))))))
+      : h('div', { class: 'quiet', text: 'No lint rules yet: a card asks you before a new one is kept.' }));
 }
 Tabs.register('rules', { view: 'rules', name: () => 'Rules', title: () => 'Every rule of the global notepads', icon: () => Files.icon('list'), paint: (t, { host }) => paintRulesTab(host) });
 const openRules = () => Tabs.open({ kind: 'rules', key: 'rules' });

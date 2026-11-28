@@ -55,6 +55,43 @@
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(el))}`;
   }
 
+  // ---- the whiteboard: a flowchart, state, class or entity-relationship diagram can be opened as an editable board
+  // (Excalidraw, vendor/whiteboard, loaded only now). Its edits are kept in the task's folder with a short text outline,
+  // which is all an agent reads. A diagram of steps stays a picture, as does every other type.
+  const BOARD = /^\s*(?:%%[^\n]*\n\s*)*(flowchart|graph|stateDiagram(?:-v2)?|classDiagram(?:-v2)?|erDiagram)\b/;
+  // 16 hex characters from the diagram's text: the key its board is kept under (two 32-bit FNV-1a hashes with different starts)
+  function key16(text) {
+    let a = 0x811c9dc5, b = 0x01000193;
+    for (let i = 0; i < text.length; i++) { a = Math.imul(a ^ text.charCodeAt(i), 0x01000193) >>> 0; b = Math.imul(b ^ text.charCodeAt(i), 0x85ebca6b) >>> 0; }
+    return a.toString(16).padStart(8, '0') + b.toString(16).padStart(8, '0');
+  }
+  let board = null;
+  // Excalidraw reads where its fonts are when it loads, so the place is set before it does: ours, never the network
+  const loadBoard = () => (board ||= Promise.resolve((root.EXCALIDRAW_ASSET_PATH = new URL('vendor/whiteboard/', document.baseURI).href)).then(() => import('./vendor/whiteboard/whiteboard.js')).then((m) => {
+    document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'vendor/whiteboard/whiteboard.css' }));
+    return m;
+  }).catch((e) => { board = null; throw e; }));
+
+  async function openBoard(fig, source) {
+    const key = key16(source), host = make('div', 'fig-board h-120 w-full');
+    fig.replaceChildren(host);
+    try {
+      const [{ open }, kept] = await Promise.all([loadBoard(), root.sloth.call('whiteboard_load', { key })]);
+      let timer = null, last = '';
+      const save = (els) => {
+        const scene = { elements: els.filter((e) => !e.isDeleted) }, text = JSON.stringify(scene);
+        if (text === last) return;  // a board only looked at is not saved again
+        last = text;
+        clearTimeout(timer);
+        timer = setTimeout(() => root.sloth.call('whiteboard_save', { key, scene, outline: root.Outline.outline(scene.elements) }), 800);
+      };
+      fig.board = await open(host, { source, saved: kept.scene, onChange: save });
+      fig.dataset.board = key;
+    } catch (e) {
+      fig.replaceChildren(make('pre', 'fig-source', [source]), make('p', 'fig-error', [`The whiteboard could not open: ${String(e?.message || e).split('\n')[0]}`]));
+    }
+  }
+
   const make = (tag, cls, kids = []) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
   const button = (label, onclick) => Object.assign(make('button', 'tiny', [label]), { type: 'button', onclick });
 
@@ -100,7 +137,10 @@
       }
       fig.replaceChildren(make('div', 'fig-stage', imgs));
       if (imgs.length > 1) fig.append(steps(imgs));
-      else imgs[0].classList.add('on');
+      else {
+        imgs[0].classList.add('on');
+        if (BOARD.test(source) && root.sloth) fig.append(make('div', 'fig-bar mt-2', [button('Open as whiteboard', () => openBoard(fig, source))]));
+      }
     } catch (e) {
       const why = String(e?.message || e).split('\n')[0].replace(/:$/, '');
       fig.replaceChildren(make('pre', 'fig-source', [source]), make('p', 'fig-error', [`This diagram could not be drawn: ${why}`]));
