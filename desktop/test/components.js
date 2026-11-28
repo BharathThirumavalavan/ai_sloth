@@ -225,6 +225,10 @@ app.whenReady().then(async () => {
           [...items[2].querySelectorAll('[role=img]')].map((m) => m.getAttribute('aria-label')), list.querySelectorAll('[tabindex], button').length]`);
       assert.deepEqual(r, ['done,done,current,next,next,next,next,next,next', '3Implementationpersoncheckarrow_backBack from Testing: 503 not retried',
         ['You: not signed yet', 'Agent: signed'], 0]);
+      const picked = await js(`const got = [], list = M3.stageList({ stages: ['Plan', 'Build', 'Test'].map((name) => ({ name, you: 'Signed at 10:43' })), current: 1, onSelect: (i) => got.push(i) });
+        list.querySelectorAll('button').forEach((b) => b.click());
+        return [[...list.querySelectorAll('button')].map((b) => b.dataset.step).join(), got.join(), list.querySelector('[role=img]').title]`);
+      assert.deepEqual(picked, ['0,1', '0,1', 'Signed at 10:43'], 'with onSelect the stages reached are buttons; a signed mark given as text is its tooltip');
     });
 
     await step('stage card: the strip, what is needed and the sign-offs; Approve and Send back with its reason reach their callbacks', async () => {

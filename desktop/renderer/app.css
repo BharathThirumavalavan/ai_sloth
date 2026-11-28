@@ -80,9 +80,9 @@ body { background: var(--screen); color: var(--text); font: var(--fs)/var(--lh) 
 #side { width: var(--side-w); flex-shrink: 0; background: var(--side); border: 1px solid var(--line); border-radius: var(--card-r); margin-left: var(--card-gap);
   padding: 0 4px 8px 10px;  /* a narrow right edge: the rows' dots end near the page, no gap */
   display: flex; flex-direction: column; gap: 0; font-size: var(--fs); overflow: hidden; }
-/* the card's title band: the part picked in the activity strip, in small capitals; its action icons at the right */
+/* the card's title band: the part picked in the rail, in M3's emphasized title; its action icons at the right */
 #side-head { height: var(--side-head-h); flex-shrink: 0; display: flex; align-items: center; margin: 0 -4px 0 -10px; padding: 0 12px;
-  font-size: var(--fs-caps); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--dim2); white-space: nowrap; }
+  font: 700 13px/20px var(--font-sans); color: var(--color-on-surface); white-space: nowrap; }
 #side-tools { gap: 4px; }
 /* The sections under the title band, as VS Code's pane view (paneview.js): each scrolls its own rows under its header.
    The box itself scrolls only when even the smallest panes do not fit (a very short window). */
@@ -99,7 +99,7 @@ body { background: var(--screen); color: var(--text); font: var(--fs)/var(--lh) 
 .dragging.rows, .dragging.rows * { cursor: row-resize !important; }
 .side-hidden #resizer { display: none; }
 .side-hidden #main { margin-left: var(--card-gap); }
-/* Each section of the side bar is a pane: a --sec-h header in small capitals that never scrolls away, its rows in their
+/* Each section of the side bar is a pane: a --sec-h header that never scrolls away, its rows in their
    own scrolling box under it. Open panes share the height (paneview.js sets each one's share and limits); a folded one
    is its header alone, docked at the bottom. */
 section.group { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -128,7 +128,7 @@ section.group.off, section.group.tab-off { display: none; }
 .side-title { display: flex; gap: 4px; align-items: center; height: var(--sec-h); padding: 0 8px 0 0; }  /* 8px: the + ends where every row's own button ends */
 .side-title .fold { flex: 1; min-width: 0; }
 .side-title button.add { margin: -1px 0; }  /* a 24px target in a 22px header */
-.side-title .fold-name, .fold .fold-name { font-size: var(--fs-caps); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--dim2); }  /* asked for: VS Code's section header */
+.side-title .fold-name, .fold .fold-name { font: 700 13px/20px var(--font-sans); color: var(--color-on-surface); }
 /* every section header off the side bar too (a panel's, a box's, a card's parts): the side bar title's look; .label stays for a field's name */
 .section-label { font-size: 12px; font-weight: 400; color: var(--dim); }
 .side-title .fold-sum { margin-left: auto; font-size: 12px; }
@@ -146,11 +146,7 @@ section.group.off, section.group.tab-off { display: none; }
 .arrow::before, .member-line button.twist::before { content: '›'; }  /* every fold arrow: the side bar's, the plan's, the changes tree's, the team's */
 .secret .mark { display: inline-flex; align-self: center; justify-content: center; width: 8px; flex-shrink: 0; color: var(--dim2); }  /* the drawing is 15px, centred on the 8px every mark has */
 .secret .mark svg { flex-shrink: 0; }
-/* asked for (design board 8): who let a step happen. Green: you; amber: the window by itself; red outline: waits for you */
-.step-tag { font-size: 11px; border-radius: 4px; padding: 0 5px; white-space: nowrap; flex-shrink: 0; margin-left: 6px; }
-.step-tag.you { color: var(--green); background: #1c231e; } .step-tag.auto { color: var(--amber); background: var(--amber-bg); }
-.step-tag.needs { color: var(--red); background: var(--ask-bg); }
-.step .mark, .helper .tree { display: inline-block; width: 8px; flex-shrink: 0; text-align: center; }
+.helper .tree { display: inline-block; width: 8px; flex-shrink: 0; text-align: center; }
 .fold-sum { margin-left: auto; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fold[aria-expanded="true"] .fold-sum.when-folded { display: none; }
 .fold-inner { display: flex; flex-direction: column; gap: 2px; }
@@ -159,15 +155,6 @@ section.group.off, section.group.tab-off { display: none; }
 .row .right { margin-left: auto; color: var(--faint); white-space: nowrap; flex-shrink: 0; }
 button.row:hover { background: var(--ask); }
 .row.current { background: var(--band); }
-.step { padding-left: 26px; }  /* steps sit under their title the way team members sit under theirs */
-/* where the task is now: the one row of Steps that must be found at a glance */
-.step.current { background: #167d8d55; color: #fff; font-weight: 600; box-shadow: inset 3px 0 0 #2fb3c7; }
-.step.current .right { color: #d5eef2; font-weight: 400; }
-.step.done { color: var(--dim2); } .step.later { color: var(--faint); cursor: default; }
-.step.now .mark { color: #5fd0e0; }
-/* a step the user approved: a round green badge with a dark check, its time in the tooltip */
-.step .mark.approved { width: 14px; height: 14px; margin: 0 -3px; border-radius: 50%; background: var(--green); color: #0d1f14;
-  font-size: 9px; font-weight: 700; line-height: 14px; text-align: center; cursor: help; align-self: center; }
 .repo { color: var(--aqua); padding-left: 26px; }  /* the Changes group starts where every other group's rows start */
 .folder { color: var(--dim2); }
 .file .letter { width: 8px; flex-shrink: 0; text-align: center; }
@@ -718,7 +705,6 @@ section.group[data-group="team"] .side-title { position: relative; }
 .you .bubble .ticks.seen { color: var(--green); } .you .bubble .ticks.seen::after { content: '✓✓'; }
 .row .right.dot-only { min-width: 14px; text-align: center; cursor: default; }  /* a state is its dot; the word is the tooltip */
 .answer-label { color: var(--dim2); font-size: 12px; }  /* normal case, quiet: the form is the point */
-.step .step-needs { margin-left: 6px; font-size: 10px; }
 .sg-plus { position: absolute; z-index: 7; width: 22px; height: 22px; padding: 0; background: var(--accent); color: #fff; border-radius: 50%; }  /* the one way to start a suggestion */
 
 .member-says { margin: -2px 0 6px; color: var(--dim2); font-size: 12px; line-height: 1.5; }
