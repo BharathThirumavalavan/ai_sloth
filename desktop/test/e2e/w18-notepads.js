@@ -44,6 +44,8 @@ module.exports = (step, T) => {
     const table = await T.js(`return [[...document.querySelectorAll('.view-rules th')].map((c) => c.textContent), [...document.querySelectorAll('.view-rules tbody td')].map((c) => c.textContent)]`);
     assert.deepEqual([table[0], table[1].slice(0, 5), table[1][5].length > 0],
       [['Rule', 'Notepad', 'What it says', 'Checker', 'Checks', 'When'], ['C3', 'code guidelines', 'No debugging output left in.', 'debug-print', 'code'], true], 'id, notepad, words, checker, target, and when it is checked');
+    assert.equal(await T.js(`const left = (el) => { const r = document.createRange(); r.selectNodeContents(el); return Math.round(r.getBoundingClientRect().left); };
+      return left(document.querySelectorAll('.view-rules th')[1]) - left(document.querySelector('.view-rules tbody button'))`), 0, 'the Notepad column\'s link on its head\'s left edge');
     await shots('w18-rules');
     await T.click('.view-rules tbody button');
     await T.until('the notepad named in the table opens', `document.querySelector(${JSON.stringify(NAME)})?.textContent === 'code guidelines'`);
