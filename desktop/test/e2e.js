@@ -2177,16 +2177,16 @@ print(out)
   await until('its panel tab opens on its live terminal', `document.querySelector('#panel-tabs .panel-tab.on .panel-name')?.textContent === 'terminal' && !${frame}.hidden && (${rows}).includes('A PLAIN SHELL')`, 15000);
   assert.deepEqual(runs().at(-1), [['terminal', fx.issue], '']);
   await until('its row under Team', `document.querySelector('#grp-team .card.shell[data-role="terminal"]') !== null`, 8000);
-  assert.deepEqual(await js(`const r = document.querySelector('#grp-team .card.shell[data-role="terminal"]'), box = ${frame}.closest('.panel-view'); return [!!r.querySelector('.role-icon svg'), r.textContent, r.classList.contains('current'), box.dataset.panel, box.querySelector('[data-shell-note]').hidden, !!box.querySelector('.progress-line')]`),
+  assert.deepEqual(await js(`const r = document.querySelector('#grp-team .card.shell[data-role="terminal"]'), box = ${frame}.closest('.panel-view'); return [!!r.querySelector('.role-icon'), r.querySelector('.who').textContent, r.classList.contains('current'), box.dataset.panel, box.querySelector('[data-shell-note]').hidden, !!box.querySelector('.progress-line')]`),
     [true, 'terminal', true, 'term:terminal', true, false], 'a terminal shows no state: no dot on its row, its panel tab holds its terminal alone, no progress line');
   await js(`${frame}.contentWindow.onTermInput('ls\\r')`);
   await until('what is typed reaches the shell', `(${rows}).includes('got:ls')`, 8000);
   await shot('t030-terminal');
   await click('#panel-close');
   await until('back to the chat alone', PANEL_SHUT);
-  // T033 f-h: every row starts with its kind's icon; only sessions have a state dot; only what the user added has a bin
-  assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-team .member-line')].map((l) => [l.querySelector('.card .who').textContent, !!l.querySelector('.card .role-icon svg'), !!l.querySelector('.card .dot-only'), !!l.querySelector('.icon-btn[data-ask]')])`),
-    [['coordinator', true, true, false], ['builder', true, true, false], ['tester', true, true, false], ['docs', true, true, true], ['terminal', true, false, true]]);
+  // a session's row starts with its state dot, a terminal's with its icon; only what the user added has a bin
+  assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-team .member-line')].map((l) => [l.querySelector('.card .who').textContent, !!l.querySelector('.card .role-icon'), !!l.querySelector('.card .dot-only'), !!l.querySelector('.icon-btn[data-ask]')])`),
+    [['coordinator', false, true, false], ['builder', false, true, false], ['tester', false, true, false], ['docs', false, true, true], ['terminal', true, false, true]]);
   await shot('t033-team-rows');
   // the bin asks first, in the row; the cross keeps it, the tick deletes it
   await click('#grp-team .icon-btn[data-ask="terminal"]');
