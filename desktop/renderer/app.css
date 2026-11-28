@@ -87,6 +87,7 @@ pre, code, kbd, samp { font-family: var(--font-mono); }
 /* The sections under the title band, as VS Code's pane view (paneview.js): each scrolls its own rows under its header.
    The box itself scrolls only when even the smallest panes do not fit (a very short window). */
 #side-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; margin: 0 -4px 0 -10px; padding: 0 4px 0 10px; }
+#side-scroll.settling { overflow-y: hidden; }  /* a spring's overshoot while panes open or close is no reason for a scroll bar */
 .side-hidden #side { display: none; }
 #side.solo #side-head { display: none; }
 section.group.solo > .fold, section.group.solo > .side-title { height: var(--side-head-h); }
@@ -104,25 +105,27 @@ section.group.solo > .side-title > button.add { visibility: visible; }
 .side-hidden #resizer { display: none; }
 .side-hidden #main { margin-left: var(--card-gap); }
 /* Each section of the side bar is a pane: a --sec-h header that never scrolls away, its rows in their
-   own scrolling box under it. Open panes share the height (paneview.js sets each one's share and limits); a folded one
-   is its header alone, in its place. */
+   own scrolling box under it. paneview.js sets each open pane's height and limits; a folded one is its header alone,
+   in its place. An empty pane says so (its data-empty). */
 section.group { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
 section.group > :first-child { flex-shrink: 0; }
 section.group.docked { flex: none; }
 .pane-body { flex: 1; min-height: 0; overflow-y: auto; }
 .pane-body.more { mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }  /* more below: its last rows fade out */
+.fold-inner[data-empty]:empty::before { content: attr(data-empty); display: block; padding: 4px 20px; color: var(--color-on-surface-variant); font-size: var(--fs-small); }
 section.group.is-folded > .pane-body { display: none; }
 /* the line between two open panes drags (a sash on it); it sits above every pane but the first shown */
 #side .pane-sash { position: absolute; left: 0; right: 0; top: -2px; display: none; }
 #side .group.sash-above > .pane-sash { display: block; }
 /* a header's tools (three at most) show only while the pointer is on its pane or the keyboard is in it, as VS Code's */
-.side-title > button.add { visibility: hidden; }
-section.group:is(:hover, :focus-within):not(.is-folded) > .side-title > button.add, .side-title > button.add[aria-expanded="true"] { visibility: visible; }
+.side-title > .add { visibility: hidden; }
+section.group:is(:hover, :focus-within):not(.is-folded) > .side-title > .add, .side-title > button.add[aria-expanded="true"] { visibility: visible; }
+.side-title > .add > .scm-acts { display: flex; }
 /* the groups' order and which show is a setting (app.js paintSideBar): a gap, no line, above every group but the first shown */
 section.group:not(.first) { padding-top: 12px; }
 /* an open pane's + takes the place of its count at the header's right edge; with no + showing the count sits there */
-section.group:not(.solo) > .side-title > button.add { position: absolute; right: 8px; }
-section.group:is(:hover, :focus-within):not(.is-folded, .solo) > .side-title:has(> button.add) .fold-count { visibility: hidden; }
+section.group:not(.solo) > .side-title > .add { position: absolute; right: 8px; }
+section.group:is(:hover, :focus-within):not(.is-folded, .solo) > .side-title:has(> .add:not(:empty)) .fold-count { visibility: hidden; }
 section.group.off, section.group.tab-off { display: none; }
 #activity { flex-shrink: 0; display: flex; flex-direction: column; align-items: center; padding-bottom: 8px; position: relative; z-index: 7; }
 #board { position: fixed; left: 0; right: 0; top: var(--title-h); bottom: var(--status-h); z-index: 9; }
@@ -143,7 +146,7 @@ section.group.off, section.group.tab-off { display: none; }
 .fold:hover { color: var(--dim2); }
 /* One arrow for everything that opens and closes: › when closed, turned down when open. In the side bar a mark
    (an arrow, a tick, a letter) is 8px wide with 10px after it, so text starts at the same place in every part. */
-.arrow { display: inline-block; width: 8px; flex-shrink: 0; text-align: center; color: var(--dim2); transition: transform .15s var(--ease); }
+.arrow { display: inline-block; width: 8px; flex-shrink: 0; text-align: center; color: var(--dim2); transition: transform 350ms var(--ease-spatial-fast); }
 .arrow.open, [aria-expanded="true"] > .arrow { transform: rotate(90deg); }
 .plan-head .arrow { width: 12px; }
 .arrow::before, .member-line button.twist::before { content: '›'; }  /* every fold arrow: the side bar's, the plan's, the changes tree's, the team's */

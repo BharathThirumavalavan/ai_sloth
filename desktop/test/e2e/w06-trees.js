@@ -90,8 +90,8 @@ module.exports = (step, T) => {
     } finally { fs.rmSync(path.join(deep, 'chain'), { recursive: true, force: true }); }
     await T.openTab('scm');
     await T.until('changes listed', `document.querySelectorAll('#grp-changes .scm-file').length >= 2`, 10000);
-    assert.deepEqual([await T.js(`return ${pad('#grp-changes .scm-part')}`), await T.js(`return ${pad('#grp-changes .scm-repo')}`), await T.js(`return ${pad('#grp-changes .scm-dir-row')}`), await T.js(`return ${pad('#grp-changes .scm-file')}`)], [12, 20, 20, 28]);
-    assert.deepEqual(await T.js(`${GUIDE} return ['[data-fold="scm:repositories"]', '[data-fold="scm:changes"]', '.scm-dir-row'].map((s) => guide('#grp-changes ' + s).slice(0, 2))`), Array(3).fill([true, true]), 'Source Control\'s guides under their chevrons');
+    assert.deepEqual([await T.js(`return ${pad('#grp-repos .scm-repo')}`), await T.js(`return ${pad('#grp-changes .scm-dir-row')}`), await T.js(`return ${pad('#grp-changes .scm-file')}`)], [12, 12, 20]);
+    assert.deepEqual(await T.js(`${GUIDE} return guide('#grp-changes .scm-dir-row').slice(0, 2)`), [true, true], 'Source Control\'s folder guide under its chevron');
     assert.deepEqual(await T.js(`const box = document.querySelector('#scm-message').parentElement;
       return [!!box.closest('.tree-kids'), getComputedStyle(box).backgroundImage, [...document.querySelectorAll('#grp-changes .tree-kids')].filter((g) => getComputedStyle(g, '::before').content !== 'none').length]`),
       [false, 'none', 0], 'no guide line beside the commit box: only the changed files\' rows under it draw one');
@@ -135,11 +135,11 @@ module.exports = (step, T) => {
     try {
       await T.openTab('scm');
       await T.js(`dispatchEvent(new Event('focus'))`);
-      const rows = `[...document.querySelectorAll('#grp-changes .tree-row')].map((r) => { const c = r.cloneNode(true); c.querySelectorAll('.icon, .ft-chip').forEach((i) => i.remove()); return c.textContent; }).join(' / ')`;
+      const rows = (box) => `[...document.querySelectorAll('${box} .tree-row')].map((r) => { const c = r.cloneNode(true); c.querySelectorAll('.icon, .ft-chip').forEach((i) => i.remove()); return c.textContent; }).join(' / ')`;
       const repoLine = `${path.basename(fx.repo)}…/${path.basename(path.dirname(fx.repo))}${branch}*1↑`;
-      await T.until('Repositories: the repository, its short path, its branch with the changed mark, one commit to push; Changes: the staged file in Staged Changes, then the others, in folders, a lone folder\'s folder on its row',
-        `${rows} === ${JSON.stringify(`Repositories / ${repoLine} / Changes3 / Staged Changes1 / docs/plan / steps.txtA / Changes2 / app / names.jsU / reminders.jsM`)}`, 10000);
-      assert.ok(await T.js(`return document.querySelector('#grp-changes .scm-repo').classList.contains('current')`), 'the one repository is the one shown');
+      await T.until('Repositories: the repository, its short path, its branch with the changed mark, one commit to push; Changes, its count: the staged file in Staged Changes, then the others, in folders, a lone folder\'s folder on its row',
+        `[${rows('#grp-repos')}, document.querySelector('.group[data-group="changes"] .fold-count')?.textContent, ${rows('#grp-changes')}].join(' | ') === ${JSON.stringify(`${repoLine} | 3 | Staged Changes1 / docs/plan / steps.txtA / Changes2 / app / names.jsU / reminders.jsM`)}`, 10000);
+      assert.ok(await T.js(`return document.querySelector('#grp-repos .scm-repo').classList.contains('current')`), 'the one repository is the one shown');
       // Open File, Discard and Stage show under the pointer only; one Commit for the repository
       const acts = `[...document.querySelectorAll('#grp-changes .scm-file[data-path="app/reminders.js"] .scm-act')]`;
       assert.equal(await T.js(`return getComputedStyle(document.querySelector('#grp-changes .scm-file[data-path="app/reminders.js"] .scm-acts')).display`), 'none', 'hidden at rest');

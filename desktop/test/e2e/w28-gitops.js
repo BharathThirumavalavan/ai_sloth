@@ -18,7 +18,7 @@ module.exports = (step, T) => {
   const statusSays = (start) => T.until(`the status line says ${start}`, `document.querySelector('#status').textContent.startsWith(${JSON.stringify(start)})`, 20000);
   const MENU = `[role=menu][aria-label="Git actions on work"]`;
   const menu = async (label) => {
-    await T.js(`document.querySelector('#grp-changes [data-repo-menu]').click()`);
+    await T.js(`document.querySelector('#grp-repos [data-repo-menu]').click()`);
     await T.until('the menu', `!!document.querySelector('${MENU}')`);
     await T.js(`[...document.querySelectorAll('${MENU} [role=menuitem]')].find((b) => b.textContent.endsWith(${JSON.stringify(label)})).click()`);
     await T.until('the menu closes once an action is picked', `!document.querySelector('${MENU}')`);
@@ -35,9 +35,9 @@ module.exports = (step, T) => {
     git(fx.repo, 'remote', 'add', 'origin', bare);
     await T.openTab('scm');
     await T.js(`dispatchEvent(new Event('focus'))`);
-    await T.until('the repository row and its commit box', `!!document.querySelector('#grp-changes [data-repo-menu]') && !!document.querySelector('#scm-message')`, 10000);
+    await T.until('the repository row and its commit box', `!!document.querySelector('#grp-repos [data-repo-menu]') && !!document.querySelector('#scm-message')`, 10000);
     assert.equal(await T.js(`return document.querySelector('#scm-message').placeholder`), `Message (Ctrl+Enter to commit on ${branch})`);
-    await T.js(`document.querySelector('#grp-changes [data-repo-menu]').click()`);
+    await T.js(`document.querySelector('#grp-repos [data-repo-menu]').click()`);
     await T.until('the menu', `!!document.querySelector('${MENU}')`);
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('${MENU} [role=menuitem]')].map((b) => b.querySelector('span.flex-1').textContent)`),
       ['Pull', 'Pull (Rebase)', 'Pull (Fast-forward Only)', 'Push', 'Force Push…', 'Fetch', 'Fetch (Prune)', 'Fetch From All Remotes', 'Checkout to…', 'Create Branch…', 'Stash…']);
@@ -72,9 +72,10 @@ module.exports = (step, T) => {
     await T.js(`dispatchEvent(new Event('focus'))`);
     await T.until('both in Changes', `!!document.querySelector('${file('app/w28.txt')}') && !!document.querySelector('${file('app/w28-loose.txt')}')`, 10000);
     assert.deepEqual(await labels('app/w28.txt'), ['Open File', 'Discard Changes', 'Stage Changes'], 'VS Code\'s three, in its order');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#changes-acts .scm-act')].map((b) => b.getAttribute('aria-label'))`), ['Discard All Changes', 'Stage All Changes'], 'the Changes header has Discard All and Stage All');
     await hoverAct('app/w28.txt', 'changes', 'Stage Changes');
     await T.until('under Staged Changes, above Changes', `!!document.querySelector('${file('app/w28.txt', 'staged')}') && !document.querySelector('${file('app/w28.txt')}')
-      && [...document.querySelectorAll('#grp-changes .scm-part')].map((p) => p.querySelector('span.flex-1').textContent).join() === 'Repositories,Changes,Staged Changes,Changes'`, 10000);
+      && [...document.querySelectorAll('#grp-changes .scm-part')].map((p) => p.querySelector('span.flex-1').textContent).join() === 'Staged Changes,Changes'`, 10000);
     assert.equal(git(fx.repo, 'diff', '--cached', '--name-only'), 'app/w28.txt');
     assert.deepEqual(await labels('app/w28.txt', 'staged'), ['Open File', 'Unstage Changes']);
     await T.shot('w28-staged');
