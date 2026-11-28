@@ -456,6 +456,10 @@ step('the side bar: steps, Source Control\'s changes as a tree with their status
   assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-changes .scm-file')].map((r) => [r.title, r.dataset.letter, getComputedStyle(r.querySelector('.scm-letter')).color])`),
     [['app/names.js · Untracked', 'U', 'oklch(0.907 0.0793209 211.699)'], ['app/reminders.js · Modified', 'M', 'rgb(255, 218, 214)']], 'each letter in a round badge, M red and U teal as E13 draws them, its word in the tooltip');
   assert.equal(await js(`return document.querySelector('#activity [data-badge=\"scm\"]').textContent`), '2', 'the Source Control icon counts the changes');
+  assert.deepEqual(await js(`const b = document.querySelector('#activity [data-badge="scm"] [role=status]').getBoundingClientRect(), i = document.querySelector('#activity [data-id="scm"] .icon').getBoundingClientRect();
+    const sizes = [...document.querySelectorAll('#grp-changes .scm-letter, #grp-changes [role=status]')].map((x) => Math.round(x.getBoundingClientRect().height));
+    return [Math.round(b.height), b.left > i.left + i.width / 2 - 1 && b.left < i.right, b.top < i.top && b.bottom > i.top, getComputedStyle(document.querySelector('#activity [data-badge="scm"] [role=status]')).fontWeight, [...new Set(sizes)]]`),
+  [16, true, true, '500', [16]], 'M3\'s small count badge: 16px high, on the icon\'s top-right corner; the rows\' counts and letters the same 16px');
   assert.deepEqual(await js(`return [document.querySelector('#side-name').textContent, !!document.querySelector('.group[data-group="changes"] .fold')]`), ['Source Control', false], 'Source Control named once, by the side bar\'s title (E13)');
   // a group's sum shows only while it is folded; open, its title's tooltip still says it (Graph: its commits)
   const sum = () => js(`const f = document.querySelector('.group[data-group="graph"] .fold'); return [getComputedStyle(f.querySelector('.fold-sum')).display !== 'none', f.title]`);
