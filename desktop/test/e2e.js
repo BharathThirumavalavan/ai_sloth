@@ -828,9 +828,8 @@ step('yes agrees a plan only while that plan is on the screen, and only the vers
   await click('#grp-team .card[data-role="coordinator"]');
   await until('the coordinator\'s page in the chat\'s group', `activeTab()?.key === 'session:coordinator' && document.querySelectorAll('.egroup').length === 1`);
   await noBackButton('#view-peek');
-  assert.deepEqual(await js(`return [document.querySelector('#view-peek .view-head'), !!document.querySelector('#step-notes .plan-box')]`), [null, true], 'a running session\'s page has no header; the chat keeps its step box');
+  assert.deepEqual(await js(`return [document.querySelector('#view-peek .view-head'), !!document.querySelector('#step-notes .plan-box')]`), [null, false], 'a running session\'s page has no header; it takes the chat\'s place, so the step box closes');
   await click(SESSION_X);
-  await js(`document.querySelector('#step-notes .pin').click()`);
   await until('back on the chat alone with no step box', `${PANEL_SHUT} && !document.querySelector('#step-notes').childElementCount`);
   await shot('9b-back-from-team-no-step-box');
   // a file's diff is a page for reading: no message box and no pinned question there, so nothing can be answered unseen
