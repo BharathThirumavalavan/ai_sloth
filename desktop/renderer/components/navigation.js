@@ -1,5 +1,3 @@
-// List and tree rows, the navigation rail and tabs, each showing its selection as a pill that grows from its centre:
-// 28px rows inset 8px, a 40x28 rail indicator, 28px tab pills in a 40px strip.
 (function (root) {
   const { h, icon, STATUS_ROLES, animate, arrowTarget, onArrows, tooltip } = root.M3;
 
@@ -13,15 +11,12 @@
     ? animate(pill, { width: ['0%', '100%'], opacity: [0, 1] }, 'spatial-fast', { opacity: 'effects-fast' })
     : animate(pill, { width: '0%', opacity: 0 }, 'effects-fast');
 
-  // focusRow(all, target): the one tab stop of a list moves to `target`, which takes focus.
   function focusRow(all, target) {
     for (const r of all) r.row.tabIndex = -1;
     target.row.tabIndex = 0;
     target.row.focus();
   }
 
-  // listKey(key, all, i, { select, toggle }): Up and Down move, stopping at the ends; Enter or Space selects; Right and
-  // Left open and close a folder. False for any other key.
   function listKey(key, all, i, { select, toggle }) {
     const here = all[i], open = here.row.getAttribute('aria-expanded');
     if (key === 'ArrowDown' || key === 'ArrowUp') focusRow(all, arrowTarget(all, i, key === 'ArrowDown' ? 1 : -1, false));
@@ -31,9 +26,7 @@
     return true;
   }
 
-  // list({ items: [{ id, label, title, icon, iconClass, depth, folder, expanded, trailing }], selected, tree, label, onSelect(id, item), onToggle(id, open) }); el.select(id)
-  // A list, or with tree a tree. The selected row takes primary-container and a bold label; picked again, it reaches
-  // onSelect again, so a page closed since opens again.
+  // A row picked again reaches onSelect again, so a page closed since opens again.
   function list({ items = [], selected = null, tree = false, label, onSelect, onToggle } = {}) {
     const el = h('div', { role: tree ? 'tree' : 'listbox', 'aria-label': label, class: 'flex flex-col gap-0.5 py-1 font-sans' });
     const rows = new Map();
@@ -79,8 +72,6 @@
     return el;
   }
 
-  // rail({ items: [{ id, icon, label, badge }], active, labels, onChange(id) }); el.setActive(id), null for none
-  // 56px wide; the active item has a primary pill and a filled icon. A label sits under its pill, or is the tooltip.
   function rail({ items = [], active = null, labels = false, onChange } = {}) {
     const el = h('nav', { class: 'flex w-14 flex-col items-center gap-2 py-3 font-sans' });
     const entries = new Map();
@@ -108,7 +99,7 @@
         grow(was.pill, false);
       }
       active = id;
-      if (!now) return;  // null: none is active
+      if (!now) return;
       now.btn.setAttribute('aria-current', 'page');
       now.box.classList.replace('text-on-surface-variant', 'text-on-primary');
       now.glyph.classList.add('icon-filled');
@@ -119,8 +110,6 @@
     return el;
   }
 
-  // tabs({ items: [{ id, label, icon, badge }], active, onChange(id) }); el.setActive(id)
-  // One pill slides and stretches to the active tab, whose label is bold. Left and Right move between tabs.
   function tabs({ items = [], active = null, onChange } = {}) {
     const pill = h('span', { class: 'pointer-events-none absolute left-0 top-1.5 -z-20 h-7 rounded-full bg-secondary-container' });
     const el = h('div', { role: 'tablist', class: 'relative isolate flex h-10 items-center gap-1 px-1 font-sans' }, pill);
@@ -155,14 +144,11 @@
     return el;
   }
 
-  // When a tab's × shows: on hover, focus or while active; or only while active, for a × that only closes the active one.
   const CLOSE_SHOWS = {
     hover: { close: 'inline-flex opacity-0 transition-opacity duration-150 ease-effects-fast group-hover:opacity-100 group-focus-within:opacity-100 group-aria-selected:opacity-100', tab: 'pr-1' },
     active: { close: 'hidden group-aria-selected:inline-flex', tab: 'pr-3 aria-selected:pr-1' },
   };
 
-  // tabPill({ label, icon, chip: { text, role }, active, closeLabel, closeShows, onClick, onClose }); el.setActive(on)
-  // A tab as a pill: an icon or a short text chip, the label and a ×. Active, it fills.
   function tabPill({ label, icon: glyph, chip, active = false, closeLabel, closeShows = 'hover', onClick, onClose }) {
     const shows = CLOSE_SHOWS[closeShows];
     const close = h('button', { type: 'button', 'aria-label': closeLabel,
@@ -184,8 +170,7 @@
     return el;
   }
 
-  // editorTab({ label, icon, chip: { text, role }, active, onSelect, onHide }); el.setActive(on)
-  // An editor tab whose × only hides it, whatever runs in it keeps running: the tab leaves the strip and onHide fires.
+  // The × only hides the tab; whatever runs in it keeps running.
   function editorTab({ label, icon: glyph, chip, active, onSelect, onHide } = {}) {
     const hide = () => {
       const neighbour = [el.nextElementSibling, el.previousElementSibling].find((x) => x?.getAttribute('role') === 'tab');
@@ -197,7 +182,6 @@
     return el;
   }
 
-  // chatChip({ open, onToggle(open) }): "Chat" heading the chat pane; a click opens the chat, and the ×, shown while open, closes it.
   function chatChip({ open = true, onToggle } = {}) {
     const set = (on) => {
       if (on === open) return;

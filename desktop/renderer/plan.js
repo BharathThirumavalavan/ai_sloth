@@ -97,9 +97,7 @@ function paintStep() {
       : h('div', { class: 'plan-hint', text: 'Nothing was said during this step yet.' })) : null));
 }
 
-// The step now, as a card: every step in a strip, what this one needs, both sign-offs, Approve and Send back. Only a
-// plan card waiting for this step can be approved or sent back (with the reason as the change asked); with none the
-// buttons say that nothing waits.
+// Only a plan card waiting for this step can be approved or sent back; with none the buttons say that nothing waits.
 function paintStageCard(box) {
   const { stages, stage, stage_when: when = [], plan } = S.st;
   const sign = when[stage], waiting = ['plan_agreed', 'building'].includes(sign) ? stepCards(sign).find((c) => c.state === 'waiting') : null;

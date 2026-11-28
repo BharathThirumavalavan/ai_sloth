@@ -22,25 +22,22 @@ def locked(g):
 
 
 def background(role, agent):
-    """Is agent a background agent this session started, named <role>/<short-name>?"""
     return bool(re.fullmatch(rf"{re.escape(role)}/[\w.-]+", str(agent)))
 
 
 def waiting(g):
-    """The user's messages with no reply yet that the coordinator has not been pinged about: {n, at, waited, late}."""
     done = {r.get("n") for r in R.jsonl(g / DONE)}
     notes, sent, updates = (R.jsonl(g / f) for f in ("inbox.jsonl", "talk-sent.jsonl", "progress.jsonl"))
     return [u for u in R.unanswered(notes, sent, R.now(), updates=updates) if u["n"] not in done]
 
 
 def later(g, issue, secs):
-    """Ping again in secs seconds, from a process of its own that outlives the hook."""
+    """A process of its own, so the ping outlives the hook."""
     subprocess.Popen(["sh", "-c", f'sleep {int(secs)}; exec "$0" "$@"', sys.executable, __file__, "ping", str(g), issue],
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 def retry(g, issue):
-    """Ping again in RETRY_S seconds, unless a retry already waits."""
     stamp = g / "notes" / "ping-retry"
     if stamp.exists() and time.time() - stamp.stat().st_mtime < RETRY_S:
         return
@@ -50,7 +47,6 @@ def retry(g, issue):
 
 
 def ping(g, issue):
-    """Type a reminder into the coordinator's terminal for each message waiting past the limit, once per message."""
     if not any(u["late"] for u in waiting(g)):
         return
     if R.at_prompt(R.hc("read", f"{issue}-coordinator") or ""):
@@ -67,7 +63,7 @@ def ping(g, issue):
 
 
 def on_stop(g, issue):
-    """The coordinator ended its turn: words in its terminal are no reply, so a message still waiting keeps its timer."""
+    """Words in the coordinator's terminal are no reply, so a message still waiting keeps its timer."""
     left = waiting(g)
     if left:
         later(g, issue, max(1, int(R.REPLY_LIMIT) + 1 - max(u["waited"] for u in left)))
@@ -78,8 +74,6 @@ def reminders(g):
 
 
 def update(g, role, agent, working_on, progress=None, from_message=None, state="working"):
-    """Add a row to the progress board for the session or for a background agent it started. The row puts off the
-    agent's next reminder; a done or closed agent is reminded no more."""
     agent, working_on = str(agent), " ".join(str(working_on).split())
     if agent != role and not background(role, agent):
         return False, f"Write rows for {role}, or for {role}/<short-name>: a background agent you started."
@@ -106,12 +100,11 @@ def update(g, role, agent, working_on, progress=None, from_message=None, state="
 
 
 def board(g):
-    """The progress board: each agent's last row, in the order the agents first showed up."""
+    """Each agent's last row, in the order the agents first showed up."""
     return list({r.get("agent"): r for r in R.jsonl(g / "progress.jsonl")}.values())
 
 
 def set_reminder(g, role, agent, every_minutes):
-    """Remind a background agent the session starts to update its progress, every so many minutes (1 at least)."""
     if not background(role, agent):
         return False, f"Reminders are for a background agent you start, named {role}/<short-name>; a session gets none."
     if type(every_minutes) not in (int, float) or not math.isfinite(every_minutes) or every_minutes < 1:
@@ -125,7 +118,6 @@ def set_reminder(g, role, agent, every_minutes):
 
 
 def list_messages(g, since_id=None, limit=50):
-    """The chat's messages after since_id, the last limit of them."""
     ms = R.messages(g)
     ids = [m["id"] for m in ms]
     if since_id and since_id not in ids:
@@ -136,7 +128,6 @@ def list_messages(g, since_id=None, limit=50):
 
 
 def tool(g, role, name, a):
-    """One of the sessions' activity tools: (ok, its answer as text)."""
     if name == "progress_update":
         return update(g, role, a.get("agent", ""), a.get("working_on", ""), a.get("progress"), a.get("from_message"), a.get("state") or "working")
     if name == "progress_board":
@@ -149,7 +140,6 @@ def tool(g, role, name, a):
 
 
 def tie(rems, agent, aid):
-    """Tie a reminder to its agent's hook id, once; an id already tied to another agent is never moved."""
     if "agent_id" in rems[agent] or aid in {r.get("agent_id") for r in rems.values()}:
         return False
     rems[agent]["agent_id"] = aid
@@ -157,8 +147,7 @@ def tie(rems, agent, aid):
 
 
 def tied_now(rems, event):
-    """Tie the reminder this tool call names: the session starting a background agent whose prompt names it (the
-    call's answer carries the new agent's id), or a background agent naming itself in progress_update."""
+    """An agent's hook id arrives only in the answer to the Agent call that starts it, or in its own progress_update."""
     args, aid = event.get("tool_input") or {}, event.get("agent_id")
     if aid:
         return event.get("tool_name") == "mcp__notepad__progress_update" and args.get("agent") in rems and tie(rems, args["agent"], aid)
@@ -169,8 +158,7 @@ def tied_now(rems, event):
 
 
 def remind(g, role, event):
-    """Words for the background agent making this tool call: each progress update due from it, once per every_s. A
-    reminder not tied yet reaches only a subagent not tied to another agent."""
+    """A reminder not tied to a hook id yet reaches any subagent not tied to another agent."""
     if not (g / "reminders.json").exists():
         return ""
     aid, t = event.get("agent_id"), time.time()
@@ -190,7 +178,6 @@ def remind(g, role, event):
 
 
 def hook(g, issue, role, event):
-    """What a session's hook does with one event; returns the hook's output (empty: nothing to say)."""
     if role == "coordinator" and (g / "talk-sent.jsonl").exists():
         if event.get("hook_event_name") == "Stop":
             on_stop(g, issue)

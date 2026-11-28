@@ -1,4 +1,3 @@
-/* The settings pages (settings.js), in the theme's tokens (components/theme.css). */
 /* Settings are a tab: the page fills its group's body (app.css .view), its section list on its left. */
 #view-settings { background: var(--color-surface); min-height: 0; font-family: var(--font-sans); font-size: 13px; color: var(--color-on-surface); --st-toc: clamp(100px, var(--st-toc-w, 200px), calc(100% - 500px)); }
 .st-body { flex: 1; min-height: 0; display: flex; }
@@ -8,18 +7,16 @@
 .st-menu { width: var(--st-toc); flex-shrink: 0; box-sizing: border-box; padding: 12px 0; display: flex; flex-direction: column; overflow-y: auto; background: var(--color-surface-container-low); }
 .st-menu .st-fld { padding: 0 16px 8px; }
 .st-main { flex: 1; min-width: 0; overflow-y: auto; padding: 24px 40px 0; }
-.st-page { max-width: 1100px; display: flex; flex-direction: column; gap: 16px; }  /* asked for: beside the menu at every width, growing to 1100px */
+.st-page { max-width: 1100px; display: flex; flex-direction: column; gap: 16px; }
 .st-sub { margin: 4px 0 0; color: var(--color-on-surface-variant); }
 .st-sub.small { font-size: 12px; margin: 0; }
 .st-dim { color: var(--color-on-surface-variant); } .st-amber { color: var(--color-warn-icon); }
-/* Human intervention: one slider with three stops, their names under it, and one line for the stop chosen */
-.st-slider { display: flex; flex-direction: column; gap: 8px; }  /* full page width, as asked */
+.st-slider { display: flex; flex-direction: column; gap: 8px; }
 .st-slider input[type="range"] { width: 100%; margin: 0; accent-color: var(--color-primary); cursor: pointer; }
 .st-slider.mix input[type="range"] { opacity: .45; }
 .st-stops { display: grid; grid-template-columns: 1fr 1fr 1fr; color: var(--color-on-surface-variant); font-size: 12px; }
 .st-stops > :nth-child(2) { text-align: center; } .st-stops > :last-child { text-align: right; }
 .st-stops .on { color: var(--color-on-surface); }
-/* a list: a filled container, its rows apart by a hairline; a row with › opens its fields under it */
 .st-list { background: var(--color-surface-container-low); border-radius: var(--radius-large); overflow: hidden; }
 .st-row { display: flex; align-items: center; gap: 16px; width: 100%; box-sizing: border-box; min-height: 40px; padding: 4px 16px; border: 0; border-top: 1px solid var(--color-outline-variant); background: none; color: var(--color-on-surface); font: inherit; text-align: left; }
 .st-list > :first-child { border-top: 0; }
@@ -62,9 +59,8 @@ textarea.st-text[readonly] { color: var(--color-on-surface-variant); }
 .st-savebar .st-said { margin-left: auto; min-width: 0; font-size: 12px; }  /* in the bar it wraps beside Save, never under it */
 .mono { font-family: inherit; }
 .st-import { min-height: 150px; }
-/* names as chips: a skill or a tool; warn colours when this computer does not have it */
-.st-chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }  /* asked for: 8px between rows of chips */
-.st-edit > .st-actions { margin-top: 8px; }  /* and a little room above the buttons under them */
+.st-chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.st-edit > .st-actions { margin-top: 8px; }
 .st-chip { display: inline-flex; align-items: center; gap: 4px; background: var(--color-surface-container-highest); border-radius: var(--radius-small); padding: 0 4px 0 12px; min-height: 28px; color: var(--color-on-surface); }
 .st-chip.missing { background: var(--color-warn-container); color: var(--color-on-warn-container); }
 .st-chip-note { font-size: 12px; }
@@ -72,8 +68,7 @@ textarea.st-text[readonly] { color: var(--color-on-surface-variant); }
 .st-chip button:hover { background: var(--color-surface-bright); color: var(--color-on-surface); }
 .st-chip button svg { width: 12px; height: 12px; }
 
-/* the buttons with words the rest of the window still draws by hand (cards, comments, docs, skills) */
-.st-btn { color: var(--text); }  /* its size: app.css's button rule */
+.st-btn { color: var(--text); }
 .st-btn:hover:not(:disabled) { background: var(--band); }
 .st-btn:disabled { color: var(--faint); cursor: default; }
 .st-btn.small { width: var(--icon-w); padding: 0; }
@@ -82,7 +77,6 @@ textarea.st-text[readonly] { color: var(--color-on-surface-variant); }
 .st-save:hover { filter: brightness(1.15); }
 .st-save:disabled { background: none; border-color: var(--btn-line); color: var(--dim2); cursor: default; filter: none; }  /* the same look as a disabled Submit review */
 
-/* the new-task form (tasks.js): which team the task starts with, and what this computer lacks */
 .st-opt { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 4px 12px; border-top: 1px solid var(--line); cursor: pointer; }
 .st-opt input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; flex-shrink: 0; }
 .st-opt:has(input:checked) { background: var(--ask); box-shadow: inset 3px 0 0 var(--accent); }

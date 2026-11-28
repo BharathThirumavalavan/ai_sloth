@@ -1,6 +1,3 @@
-/* Source Control (scm.js): its rows are Tailwind's and tree.js's; what is left is a deleted file's name struck
-   through, the Graph's lanes (the ring of the commit checked out is cut out of the row's own colour) and the Git
-   Graph table in a tab, all in the theme's colours. */
 .s-D .scm-name { text-decoration: line-through; }
 #grp-graph { gap: 0; }  /* rows touching, so the lanes run on */
 .scm-lanes { flex-shrink: 0; overflow: visible; --lane-bg: var(--side); }

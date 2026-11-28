@@ -1,14 +1,7 @@
 'use strict';
-// Reply to a selected part of a chat message, and the times of messages shown on a click. Select words inside one message (an
-// agent's note or the user's own line): a small Reply pill appears by the selection (Esc or a click elsewhere hides it). Reply puts the
-// words in a strip inside the top of the chat box, an arrow, the words in quotation marks, an x. A message sent with
-// the strip carries the quote first ("> words" lines, then the user's own); the chat shows that quote as a small block, and a click on
-// it scrolls to the message it quotes and lights it. A message's time is hidden until the message is clicked, and hidden again by a
-// second click. Loaded after composer.js, whose submit() asks for the quote.
 
 const REPLY = { quote: null, QUOTE_MAX: 400, closePill: null };
 
-// the quote as lines of a message ("> words"), and a message's leading quote lines read back
 const quoteBlock = (text) => text.split('\n').map((l) => `> ${l}`).join('\n');
 function splitQuote(text) {
   const lines = String(text || '').split('\n'), quoted = [];
@@ -17,7 +10,6 @@ function splitQuote(text) {
 }
 const cut = (text, n) => (text.length > n ? `${text.slice(0, n).trimEnd()}…` : text);
 
-// ---- the strip inside the top of the box
 function paintStrip() {
   const strip = $('#reply-strip');
   strip.hidden = !REPLY.quote;
@@ -27,7 +19,6 @@ function paintStrip() {
 REPLY.take = () => REPLY.quote;
 REPLY.clear = () => { REPLY.quote = null; paintStrip(); };
 
-// ---- the pill by a selection
 function hidePill() { REPLY.closePill?.(); REPLY.closePill = null; }
 function showPill(range, item) {
   hidePill();
@@ -46,7 +37,6 @@ function checkSelection() {
   showPill(range, host);
 }
 
-// ---- the quote in a sent message: a click goes to the message it quotes
 function scrollToQuote(text) {
   const flat = (s) => s.replace(/\s+/g, ' ').trim(), want = flat(text);
   const target = [...document.querySelectorAll('#chat .item.note, #chat .item.said, #chat .item.you')].find((el) => !el.querySelector('.reply-quote') && flat(el.textContent).includes(want))
@@ -57,7 +47,6 @@ function scrollToQuote(text) {
 const quoteNode = (quote) => h('div', { class: 'reply-quote my-1 cursor-pointer border-0 border-l-2 border-solid border-primary px-2 text-body-small text-on-primary-container/80 hover:text-on-primary-container', role: 'button', tabindex: 0, title: 'Go to the message it quotes',
   onclick: () => scrollToQuote(quote), onkeydown: (e) => { if (e.key === 'Enter') scrollToQuote(quote); } }, h('span', { class: 'line-clamp-2', text: cut(quote.replace(/\s+/g, ' '), 200) }));
 
-// ---- times: hidden, a click on a message shows its time and a second click hides it
 function toggleTime(e) {
   if (String(getSelection()).trim() || e.target.closest('a, button, input, textarea, select, [data-href], .reply-quote, .pin, .answer, .ap-head, .term, .fileref, .ref, [role="button"]')) return;
   e.target.closest('#chat .item.note, #chat .item.you, #chat .item.said')?.classList.toggle('show-time');

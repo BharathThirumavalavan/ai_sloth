@@ -1,6 +1,5 @@
-// W14: a session's live terminal is its editor tab beside the chat (E02, E12): a Team row click opens its tab, the
-// tab's × only hides it, a stopped session's Restart sits over its page. The panel under the groups holds the plain
-// terminals: ctrl+j opens and shuts it, its height drags. Shots at 1600x1000 and 1100x800: w14-panel.
+// W14: a session's live terminal is its editor tab beside the chat; the panel holds the plain terminals.
+// Shots at 1600x1000 and 1100x800: w14-panel.
 module.exports = (step, T) => {
   const { fx, assert, fs, path } = T;
   const attach = (text) => fs.writeFileSync(path.join(fx.hcDir, 'attach.txt'), text);

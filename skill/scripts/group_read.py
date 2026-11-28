@@ -80,7 +80,7 @@ def load(path, default):
 
 
 def save_json(path, data):
-    """Write a JSON file whole or not at all: a temporary file beside it, renamed over it."""
+    """Whole or not at all, so a reader never sees half a file."""
     fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
     with os.fdopen(fd, "w") as fh:
         fh.write(json.dumps(data, indent=1) + "\n")
@@ -643,20 +643,17 @@ def progress(g, issue, roles, snap=None):
     return out
 
 
-REPLY_LIMIT = float(os.environ.get("CLAUDE_GROUP_REPLY_LIMIT", "30"))  # seconds a user's message may wait for its reply
+REPLY_LIMIT = float(os.environ.get("CLAUDE_GROUP_REPLY_LIMIT", "30"))  # seconds
 
 
 def replied(notes, sent, updates=()):
-    """Numbers of the user's messages (talk-sent.jsonl row i is message i) answered in the chat: by an inbox row with
-    re: i or a progress row from message u<i>, or by any session's note after it. A script's row is no reply."""
+    """A message is answered by an inbox or progress row naming it, or by any session's note after it."""
     answered = {n.get("re") for n in notes} | {int(m[1]) for u in updates if (m := re.fullmatch(r"u(\d+)", str(u.get("from_message"))))}
     last = max((str(n["at"]) for n in notes if n.get("by") != "script"), default="")
     return {i for i, s in enumerate(sent, 1) if i in answered or str(s.get("at", "")) < last}
 
 
 def unanswered(notes, sent, now, limit=REPLY_LIMIT, updates=()):
-    """[{n, at, waited, late}] for each message the user typed that has no reply yet. waited: whole seconds since it
-    was sent, at now; late: it waited longer than limit seconds."""
     done = replied(notes, sent, updates)
     t = epoch(now)
     out = []
@@ -668,10 +665,6 @@ def unanswered(notes, sent, now, limit=REPLY_LIMIT, updates=()):
 
 
 def messages(g):
-    """Every message the chat shows, in time order: the user's lines (id u<N>, talk-sent.jsonl row N), the notes and
-    cards of inbox.jsonl (n<K>, row K) and the status lines, progress rows that answer a message (p<K>, row K of
-    progress.jsonl). Each is {id, author, time, type, step, reply_to, is_replied, text}; step is the task's stage
-    when it was written, and is_replied is set on the user's lines only."""
     import cards
     import stages
     notes, sent, updates, stage = jsonl(g / "inbox.jsonl"), jsonl(g / "talk-sent.jsonl"), jsonl(g / "progress.jsonl"), stages.load(g)

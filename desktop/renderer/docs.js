@@ -26,7 +26,7 @@ const crumbsOf = (rel) => rel.split('/').map((text, i, all) => ({ text, reveal: 
 // Each kind of tab. view: the name the window knows its page by (S.view). page: the one element of the window that
 // shows it, moved into the group whose tab is shown; without one the group makes a page of its own for the kind.
 // name, note (grey words after the name), cls (classes on its tab: a file with errors is red), title (its tooltip),
-// icon. hides: its tab is an M3 editor tab whose × only hides it, with glyph as its icon. paint(tab, { group, host }): draws it. path and
+// icon. hides: its × only hides the tab; glyph is then its icon. paint(tab, { group, host }): draws it. path and
 // rel: what Copy Path and Copy Relative Path copy. crumbs: its breadcrumbs, [{ text, reveal (a path in Files) }].
 // reveal(tab): Reveal in Side Bar. dirty(tab): edits not saved, for a kind that is not a Monaco model (settings).
 const TABS = {
@@ -273,8 +273,6 @@ function paintTabs() {
     : h('div', { class: 'px-5 py-1 text-body-small text-on-surface-variant', text: 'No open editors' })));
 }
 const closeMark = (t, name, dirty) => h('button', { type: 'button', class: 'doc-x', 'data-close': t.key, 'aria-label': `Close ${name}`, title: dirty ? 'Not saved. Close (asks first)' : 'Close (ctrl+w)' }, Files.icon('close'));
-// The chat heads its group as a chip. Its × shows the group's other tab last seen; alone in its group, the chat moves
-// behind the next group's tab and its pane goes. Alone in the window, it has no ×.
 function chatHead(gid, on) {
   const lg = Layout.group(S.layout, gid), next = lg.mru.find((k) => k !== 'chat') || lg.tabs.find((t) => t.key !== 'chat')?.key;
   const other = Layout.order(S.layout).find((id) => id !== gid);
@@ -583,8 +581,7 @@ function paintNamer(g) {
   }));
 }
 
-// ---- the Files tree's right-click menu and drag (files.js). A move or a delete leaves alone a file open with edits
-// not saved; the tabs of what moved or went are closed, and a renamed file opens again under its new name.
+// A move or a delete leaves alone a file open with unsaved edits, so no typing is lost.
 const filesUnder = (path) => S.layout.groups.flatMap((g) => g.tabs.filter((t) => t.key === `file:${path}` || t.key.startsWith(`file:${path}/`)).map((t) => [g.id, t.key]));
 const unsaved = (path) => filesUnder(path).some(([, key]) => isDirty(key)) && `${path} has edits that are not saved. Save or close it first.`;
 function closeUnder(path) {
@@ -606,8 +603,7 @@ async function moveFile(path, to) {
 }
 const dropFile = async (path, folder) => { const r = await moveFile(path, `${folder}/${base(path)}`); if (r.error) status(`Not moved: ${r.error}`, 'bad'); };
 
-// A name asked in a dialog, the file's own name picked (Rename) or the folder's path offered (New folder); run(name)
-// answers { error } to keep the dialog open with it.
+// run(name) answers { error } to keep the dialog open with it.
 function askName(headline, value, done, run) {
   const input = h('input', { type: 'text', value, spellcheck: 'false', 'aria-label': headline, class: 'h-10 rounded-small border-0 bg-surface-container-highest px-3 font-mono text-code text-on-surface outline-primary focus:outline-2' });
   const said = h('div', { class: 'text-body-small text-error empty:hidden', role: 'status' });

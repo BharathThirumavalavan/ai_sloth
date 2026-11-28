@@ -40,8 +40,7 @@ const HELP = [
 
 const S = {
   info: null, st: null, team: null,
-  // view: the page of the focused group's tab ('chat', 'file', 'diff', 'pad', 'settings', 'peek'); role and smith: the
-  // session whose tab shows (peek.js), else null; all set only by applyLayout()
+  // view, role and smith are set only by applyLayout(), so they always match the tab on screen
   view: 'chat', role: null, smith: false, diff: null, peek: null,
   rows: [],                                                         // the chat as painted: {key, el, head, it}
   mode: { vibe: false, level: 'hands', agreed_at: null, always: [] }, autoTried: {},
@@ -129,10 +128,10 @@ function sideList(el, { items, selected = null, label, onPick, empty = null }) {
   keyed(el, [items, selected, empty?.outerHTML], () => (items.length ? M3.list({ items, selected, label, onSelect: onPick }) : empty));
 }
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-const capital = (word) => word.charAt(0).toUpperCase() + word.slice(1);  // a role or severity as a name: builder → Builder
+const capital = (word) => word.charAt(0).toUpperCase() + word.slice(1);
 const atBottom = (el) => el.scrollHeight - el.scrollTop - el.clientHeight < 24;
 const rolesAtPrompt = () => Object.entries(S.team?.team || {}).filter(([, t]) => t.state === 'waiting').map(([r]) => r);
-const watchingSession = () => !!S.role && !S.smith;  // a team member's tab shows its live screen, not its Agent Smith chat
+const watchingSession = () => !!S.role && !S.smith;
 const isSession = (role) => !!S.team?.team?.[role];  // a Claude session of the team, not one of the user's plain shells
 const shellOf = (name) => (S.team?.terminals || []).find((t) => t.name === name);
 // The task's Linear issue as its key (ABC-12), read from its link; null without one.
@@ -217,7 +216,7 @@ const refreshTeam = () => once('team', async () => {
 });
 
 const refreshPeek = () => once('peek', async () => {
-  if (S.terms.get(S.role)?.live) return;  // the session's own terminal is on screen: no need to read its screen as text as well
+  if (S.terms.get(S.role)?.live) return;  // its live terminal is on screen already
   const role = S.role, asked = S.peekAsked;
   if (!watchingSession() || !isSession(role)) return null;  // a plain shell has no screen to read: only its live terminal
   const r = await api.call('peek', { role });
@@ -314,7 +313,7 @@ const reportSaid = (it) => `The ${it.who} ${it.did} piece of work ${it.point}${i
 function buildItem(it) {
   if (it.type === 'you') {
     const ticks = h('span', { class: 'ticks', 'data-at': it.at || '' }), noReply = h('div', { class: 'no-reply', role: 'status', hidden: true });
-    const { quote, rest } = splitQuote(it.text);  // a reply starts with the words it quotes (reply.js)
+    const { quote, rest } = splitQuote(it.text);
     const bubble = M3.messageBubble({ from: 'user', content: [quote ? quoteNode(quote) : null,
       ...rest.split(/(https?:\/\/[^\s<>)\]]+)/).map((part, i) => (i % 2 ? inline(part).map((n) => dom(n)) : part)).flat(), ticks] });
     bubble.firstChild.classList.add('bubble');
@@ -351,7 +350,7 @@ function paintHead({ head, it, el }) {
   head.children[0].textContent = it.q && !waiting ? '✓' : '●';
   head.querySelector('.pill').textContent = waiting ? `Question ${it.q}` : '';
   keyed(head.children[2], [it.q, waiting, hm(it.at)], () => (it.q
-    ? [`Q${it.q} · `, waiting ? h('b', { text: 'waiting for you' }) : '✓ answered', h('span', { class: 'msg-time', text: ` · ${hm(it.at)}` })] : h('span', { class: 'msg-time', text: hm(it.at) })));  // the time shows on a click (reply.js)
+    ? [`Q${it.q} · `, waiting ? h('b', { text: 'waiting for you' }) : '✓ answered', h('span', { class: 'msg-time', text: ` · ${hm(it.at)}` })] : h('span', { class: 'msg-time', text: hm(it.at) })));
   const pinned = S.st.pad.some((e) => e.source?.note === it.at);
   head.children[3].classList.toggle('on', pinned);
   for (const [k, v] of [['aria-label', pinned ? 'Pinned on the notepad' : 'Pin this note to the notepad'], ['aria-pressed', String(pinned)],
@@ -718,7 +717,7 @@ function paintTeam() {
   paintLinks();
   paintTop();
   markCurrent();
-  syncPeekTabs();  // a panel tab per plain terminal; the tabs of members who left close
+  syncPeekTabs();
   if (S.role) (S.smith ? paintSmith : paintPeek)();
 }
 
@@ -886,8 +885,7 @@ const VIEWS = {
   peek: { scroll: '#peek-screen' },
 };
 
-// A page asked for by its name, by the parts that know pages and not tabs: each is a tab (docs.js); a team member's
-// is its session's tab (peek.js).
+// For the parts that know pages but not tabs; a team member's page is its session's tab.
 function go(view, { role = null, smith = false } = {}) {
   if (view === 'settings') openTab({ kind: 'settings', key: 'settings' });
   else if (view === 'pad') { if (S.view !== 'pad') openTab({ kind: 'note', key: 'note:', id: '' }); }
@@ -1128,7 +1126,7 @@ function wire() {
   $('#resizer').addEventListener('mousedown', dragSide);
   $('#resizer').addEventListener('dblclick', () => { sideWidth(Layout.SIDE.start); setLayout(S.layout); });
   for (const id of ['#secret-name', '#secret-value']) $(id).addEventListener('input', () => { $('#secret-error').textContent = ''; });  // an old refusal must not sit under a corrected name
-  // a click on a member opens its session's tab; on the one shown already, hides that tab (the session keeps running)
+  // hiding a member's tab leaves its session running
   $('#grp-team').addEventListener('click', (e) => {
     const d = e.target.closest('[data-ask], [data-keep], [data-remove]')?.dataset;
     if (d) {

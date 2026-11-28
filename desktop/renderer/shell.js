@@ -1,6 +1,4 @@
 'use strict';
-// The window's shell around the editor groups: the title bar, the rail, small menus, the panel, the task switcher, the
-// Manage gear and the task board.
 
 // The shell's own drawings, in the look of the window's others (files.js icon): 16px, a thin round stroke.
 const SHELL_ICONS = {
@@ -131,7 +129,7 @@ function toggleTaskQuick(show = $('#task-quick').hidden) {
   $('#command-center').setAttribute('aria-expanded', String(show));
   if (!show) return;
   const cc = $('#command-center').getBoundingClientRect();
-  $('#task-quick').style.left = `${cc.left + cc.width / 2}px`;  // centred under the command center
+  $('#task-quick').style.left = `${cc.left + cc.width / 2}px`;
   const aim = () => { if (!$('#task-quick').hidden) ($('#task-quick .row.current') || $('#task-quick .row')).focus(); };
   aim();
   refreshTasks().then(aim);  // the list as it is now: the task this window is on has the keys

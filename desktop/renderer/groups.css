@@ -1,6 +1,3 @@
-/* The window's shell, as VS Code lays it out: the title bar's command center, the editor groups (cards with their tabs,
-   breadcrumbs and title actions), the panel under them and the small menus. */
-
 /* ---- title bar: its buttons must not drag the window ---- */
 #title-center { -webkit-app-region: no-drag; }
 #command-center { max-width: min(40vw, 560px); white-space: nowrap; }

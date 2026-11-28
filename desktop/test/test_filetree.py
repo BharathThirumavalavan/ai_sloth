@@ -246,7 +246,6 @@ for name, why in (("b_dir/.env.staging", "b_dir/.env.staging is already there.")
 check("create: nothing was made outside the folder", (D / "escape.txt").exists() or (OUTSIDE / "x.txt").exists() or (OUTSIDE / "new.txt").exists(), False)
 check("command line: wrong use", run("read", str(ROOT)).returncode, 2)
 
-# ---- the Files tree's New Folder, Rename, move and Delete: inside the folder only, a private file stays private, Delete keeps it ----
 M = D / "moves"
 for name, data in {"src/retry.ts": "r", "tests/a.test.ts": "t", "credentials/token.txt": "FAKE", ".env": "FAKE=1", "keep.txt": "k"}.items():
     put(M / name, data)

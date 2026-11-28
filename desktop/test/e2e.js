@@ -130,11 +130,10 @@ async function noBackButton(page) {
       chat?.querySelector('.doc-name').textContent, !!chat && chat.getClientRects().length > 0]`);
   assert.deepEqual(got, [true, true, null, 'Chat', true], `${page}: no back in the page, no "Back to chat"; the Chat chip is the way back`);
 }
-const CHAT_TAB = '.egroup [data-key="chat"]';  // a click on the chat's chip shows the chat
+const CHAT_TAB = '.egroup [data-key="chat"]';
 // A session's page is its editor tab beside the chat: hidden, the chat is all there is again, with its own message box.
 const PANEL_SHUT = `document.querySelector('#panel').hidden && document.querySelector('#view-chat').getClientRects().length > 0 && !document.querySelector('#composer').hidden && !document.querySelector('.egroup [data-key^="session:"], .egroup [data-key^="smith:"]')`;
-const SESSION_X = '.egroup [data-key^="session:"][aria-selected="true"] button, .egroup [data-key^="smith:"][aria-selected="true"] button';  // the shown session tab's ×: it hides the tab
-// the words of a side bar's tree rows, without the names of their Material icons, joined by ' / '
+const SESSION_X = '.egroup [data-key^="session:"][aria-selected="true"] button, .egroup [data-key^="smith:"][aria-selected="true"] button';
 const rowWords = (sel) => `[...document.querySelectorAll('${sel} .tree-row')].map((r) => { const c = r.cloneNode(true); c.querySelectorAll('.icon').forEach((i) => i.remove()); return c.textContent; }).join(' / ')`;
 const typeTo = (sel, line) => js(`const m = document.querySelector(${JSON.stringify(sel)}); m.focus(); m.value = ${JSON.stringify(line)}`);  // type() is the chat's box only
 // Settings, the way a user gets there: the gear at the activity strip's foot opens a menu, Settings is its first line
@@ -171,8 +170,7 @@ step('the header says the app, the task, where it runs and what waits', async ()
   assert.equal(await text('#folder'), 'work', 'the folder the session works in shows');
   assert.equal(await text('#brand'), 'ai_sloth', 'the square icon, then the app\'s name');
   await until('the bell counts the question and the builder at a prompt', `document.querySelector('#bell').getAttribute('aria-label').startsWith('2 wait for you: Q2') && document.querySelector('#bell .count').textContent === '2'`);
-  // the step now is on the status bar, after the mode and the folder; the row of steps is in the side bar only
-  assert.deepEqual(await js(`const c = document.querySelector('#step-chip'); return [c.textContent, getComputedStyle(c).display !== 'none', c.closest('#statusbar') !== null, c.previousElementSibling.id]`), ['Build', true, true, 'sb-folder']);  // steps follow every piece: point 1 has its reports, points 2 and 3 none yet
+  assert.deepEqual(await js(`const c = document.querySelector('#step-chip'); return [c.textContent, getComputedStyle(c).display !== 'none', c.closest('#statusbar') !== null, c.previousElementSibling.id]`), ['Build', true, true, 'sb-folder']);
   assert.match(await text('#alerts'), /The builder waits for your answer\./);
   // no session line at the top (who works is in the side bar); the chat still says an answer is on its way
   // what runs now is inside the pinned plan bar: one bar at the top, no separate NOW box
@@ -215,7 +213,6 @@ step('notes render: titles, tables, bullets, links, answered and waiting questio
   const [items, box, pin] = await boxes(['#items', '#box', '#items .plan-item .pin']);
   near(items[2], box[2], 2, 'messages and message box right edges');
   near(pin[2], box[2], 2, 'the plan line pin and message box right edges');
-  // the bell is the last thing of the title bar's tools, before the layout toggles
   assert.deepEqual(await js(`const b = document.querySelector('#bell'); return [b.parentElement.id, b === b.parentElement.lastElementChild]`), ['title-tools', true]);
   await js(`S.team.team.coordinator.state = 'stopped'; paintTop()`);
   await until('the stopped line', `!!document.querySelector('#alerts .alert-cmd')`);
@@ -483,7 +480,6 @@ step('the side bar: steps, Source Control\'s changes as a tree with their status
   await click('.group[data-group="changes"] .fold');
   await until('Changes open again', `!document.querySelector('.group[data-group="changes"]').classList.contains('is-folded')`);
   assert.deepEqual(await js(`return [...document.querySelectorAll('.group[data-group] .fold-sum')].filter((x) => x.textContent && !x.classList.contains('when-folded')).map((x) => x.textContent)`), [], 'every group\'s sum is for folded groups only');
-  // the fold chevrons are the trees' own (tree.js), the same Material glyph as the Files tree's
   assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-changes [aria-expanded] > .tree-twisty')].map((a) => getComputedStyle(a, '::before').content)`), ['"chevron_right"', '"chevron_right"']);
   // a folder row folds: its files go and its chevron turns back; a second click brings them back
   await click('#grp-changes .scm-dir-row');
@@ -748,12 +744,11 @@ step('a team member\'s live screen shows in colour, and typing there goes to tha
     ['session:coordinator', 'Message Coordinator…', true, true], 'its page is its editor tab beside the chat; the panel stays shut');
   assert.equal(await js(`return document.querySelector('#peek-label').hidden`), true);
   assert.match(await text('#peek-info'), /^Last task given.*Doing now.*Helper agents.*review the change for mistakes/s);
-  await click('#grp-team .card[data-role="coordinator"]');  // the member already open: its tab hides
+  await click('#grp-team .card[data-role="coordinator"]');
   await until('back to the chat alone', PANEL_SHUT);
   await click('#grp-team .card[data-role="tester"]');
   await until('the tester\'s screen', `document.querySelector('#peek-screen').textContent.includes('6 passed, 0 failed')`);
   assert.ok(!(await text('#peek-info')).includes('Helper agents'), 'no helper agents: no empty block saying so');
-  // what the session is doing can be closed, and stays closed; the Team part still shows it
   await click('#peek-info-close');
   await until('closed', `!document.querySelector('#peek-info').childElementCount && prefs.peekInfoClosed === true`);
   await js(`prefs.peekInfoClosed = false; savePrefs(); paintPeek()`);
@@ -855,7 +850,6 @@ step('yes agrees a plan only while that plan is on the screen, and only the vers
   await until('the step card, neutral while the plan waits', `document.querySelector('#step-notes .plan-box') && !document.querySelector('#step-notes .plan-box').classList.contains('approved')`);
   await js(`document.querySelector('#step-notes .pin').click()`);
   await until('the step card closed', `!document.querySelector('#step-notes').childElementCount`);
-  // a session's page opens as its tab beside the chat: the chat, and a step box open on it, stay as they are
   await js(`document.querySelector('#grp-steps [data-step="0"]').click()`);
   await until('the step card again', `document.querySelector('#step-notes .plan-box')`);
   await click('#grp-team .card[data-role="coordinator"]');
@@ -2319,7 +2313,6 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await type2('.st-edit [data-add-chip="skills"]', 'ponytail:ponytail');
   await until('the skill as a chip', `[...document.querySelectorAll('.st-edit .st-chip')].map((x) => x.firstChild.textContent).join() === 'ponytail:ponytail' && !document.querySelector('.st-edit .st-chip.missing')`);
   assert.deepEqual(await js(`return [getComputedStyle(document.querySelector('.st-edit .st-chips')).rowGap, getComputedStyle(document.querySelector('.st-edit > .st-actions')).marginTop]`), ['8px', '8px'], 'rows of chips apart, buttons a little below');
-  // a border is for words: the icon that opens the big editor has none, a button with words is M3's outlined one
   assert.deepEqual(await js(`return [getComputedStyle(document.querySelector('[data-big="open"]')).borderTopWidth, document.querySelector('[data-add="session"]').dataset.variant]`), ['0px', 'outlined'], 'plain buttons are outlined');
   await shot('settings-skills');
   // a member's instructions in full, its role card, in a large editor: Escape leaves what was typed there behind, its own button keeps it
@@ -2831,13 +2824,11 @@ step('every bar has one centre line: each icon and word within 1px of it; the ti
   const [bar, logo, close] = await boxes(['#titlebar', '#brand img', '#win-ctl [data-win="close"]']);
   near(logo[0] - bar[0], bar[2] - close[2], 1, 'the title bar\'s left and right padding');
   near(logo[1] - bar[1], logo[0] - bar[0], 1, 'the title bar\'s top and side padding');
-  // the status bar: 24px under every card, the whole window wide, the mode first and the errors last, 8px in from its edges
   const [sb, mode, errors] = await boxes(['#statusbar', '#mode-chip', '#sb-problems']);
   assert.deepEqual([sb[4], sb[0], mode[0] - sb[0], sb[2] - errors[2], await js(`return [innerWidth - ${sb[2]}, innerHeight - ${sb[3]}]`)], [24, 0, 8, 8, [0, 0]]);
   // a border is for words: every button that is only a drawing has none
   assert.deepEqual(await js(`return [...document.querySelectorAll('button')].filter((b) => b.getClientRects().length && b.querySelector('svg') && !b.textContent.trim() && getComputedStyle(b).borderTopWidth !== '0px').map((b) => b.id || b.getAttribute('aria-label'))`), [], 'icon-only buttons with a border');
   assert.equal(await js(`return document.querySelector('#mode-chip').classList.contains('bg-primary-container')`), true, 'the mode is the status bar\'s filled pill');
-  // a side bar section header is M3's emphasized title in sentence case; the plan bar is 12px and not bold
   const look = (sel) => js(`const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const c = getComputedStyle(e); return [c.textTransform, c.fontSize, c.fontWeight]`);
   assert.deepEqual(await look('.group[data-group="secrets"] .fold-name'), ['none', '13px', '700'], 'a side bar header');
   assert.deepEqual((await look('.plan-head'))?.slice(1), ['12px', '400'], 'the plan bar');

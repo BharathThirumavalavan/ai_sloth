@@ -38,7 +38,6 @@ module.exports = (step, T) => {
     assert.equal(await T.js(`return document.querySelectorAll('${LIT}').length`), 1, 'it stays lit while the caret is on it');
     await T.js(`${editorOf}.setPosition({ lineNumber: 1, column: 1 })`);
     await T.until('the caret moved away: it goes out', `document.querySelectorAll('${LIT}').length === 0`, 3000);
-    // the chat's chip heads its pane; its × closes the pane, the chat goes behind the file's tab, and a click shows it again
     await T.click('.egroup [data-key="chat"] button');
     await T.until('the chat\'s pane gone', `S.layout.groups.length === 1 && !document.querySelector('#view-chat').getClientRects().length && activeTab()?.key === 'file:${FILE}'`);
     await T.click('.egroup [data-key="chat"]');

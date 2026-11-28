@@ -44,12 +44,10 @@ module.exports = (step, T) => {
       return [s.left, s.borderLeftWidth, s.borderLeftColor, g.getBoundingClientRect().height > 28 * 3]; })`);
     assert.deepEqual(guides, [['29px', '1px', 'rgb(63, 72, 74)', true], ['45px', '1px', 'rgb(63, 72, 74)', true], ['61px', '1px', 'rgb(63, 72, 74)', true]], 'a guide down each open folder, outline-variant, shown without the pointer on it');
     assert.equal(await T.js(`return document.querySelector('#grp-files .ft-file').getBoundingClientRect().height`), 28, 'rows 28px');
-    // the row with the keyboard: its folder's guide is outline, the others stay outline-variant
     await T.js(`document.querySelector('#grp-files [data-path="deep/one/two/two-01.txt"]').focus()`);
     await T.until('the row has the keyboard', `document.activeElement?.dataset?.path === 'deep/one/two/two-01.txt'`);
     await T.until('the guide of the folder holding the row lit', `getComputedStyle(document.querySelector('#grp-files [data-path="deep/one/two"] + .tree-kids'), '::before').borderLeftColor === 'rgb(137, 146, 149)'`);
     assert.equal(await T.js(`return getComputedStyle(document.querySelector('#grp-files [data-path="deep/one"] + .tree-kids'), '::before').borderLeftColor`), 'rgb(63, 72, 74)', 'only that one');
-    // Source Control: Changes, its folder, its files, each 16px deeper with a guide under the chevron above
     await T.openTab('scm');
     await T.until('changes listed', `document.querySelectorAll('#grp-changes .scm-file').length >= 2`, 10000);
     assert.deepEqual([await T.js(`return ${pad('#grp-changes .scm-part')}`), await T.js(`return ${pad('#grp-changes .scm-dir-row')}`), await T.js(`return ${pad('#grp-changes .scm-file')}`)], [12, 28, 44]);
@@ -90,7 +88,6 @@ module.exports = (step, T) => {
       await hover('#grp-changes .scm-file[data-path="app/reminders.js"]');
       await T.js(`${acts}[1].click()`);
       await T.until('Open Changes: its change', `document.querySelector('.doc-tab.on .doc-note, [role="tab"][aria-selected="true"] .doc-note')?.textContent === 'Working Tree'`, 10000);
-      // the Graph: 28px rows as every tree's, lanes 12px apart on the 4px grid, a 4px dot with its 2px edge, the merge on two lanes
       await T.until('the graph', `document.querySelectorAll('#grp-graph .scm-commit').length === ${commits}`, 10000);
       const graph = await T.js(`return [...document.querySelectorAll('#grp-graph .scm-commit')].map((c) => { const dots = [...c.querySelectorAll('svg.scm-lanes circle')];
         return [c.querySelector('.scm-subject').textContent, [...c.querySelectorAll('.scm-ref')].map((r) => r.querySelector('.scm-ref-name')?.textContent || '').join(), c.getBoundingClientRect().height, Number(dots.at(-1).getAttribute('cx')), c.querySelector('svg').getAttribute('height')]; })`);
@@ -227,7 +224,6 @@ module.exports = (step, T) => {
       await T.js(`document.querySelector('dialog[open] input').value = 'acts/tests/more'`);
       await press('Create');
       await T.until('the folder made', () => fs.existsSync(path.join(acts, 'tests', 'more')));
-      // a drag: the row dimmed, the folder under it lit, the file moved on the drop
       const drag = (type, p) => `${row(p)}.dispatchEvent(new DragEvent('${type}', { bubbles: true, cancelable: true, dataTransfer: window.dt }))`;
       await T.js(`window.dt = new DataTransfer(); ${drag('dragstart', 'acts/src/retry.ts')}; ${drag('dragover', 'acts/tests')}`);
       assert.deepEqual(await T.js(`return [${row('acts/src/retry.ts')}.classList.contains('opacity-38'), ${row('acts/tests')}.hasAttribute('data-drop'), ${row('acts/src')}.hasAttribute('data-drop')]`), [true, true, false]);

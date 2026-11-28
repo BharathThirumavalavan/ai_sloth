@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The window tools (window.py through notepad_mcp.py) against a stand-in task with a git repository, the real group.sh
-and a stand-in small model. Nothing outside a temp folder."""
+"""The window tools against a stand-in task with a git repository, the real group.sh and a stand-in small model.
+Nothing outside a temp folder."""
 import json
 import os
 import subprocess

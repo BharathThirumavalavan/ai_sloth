@@ -1,12 +1,6 @@
 'use strict';
-// The Source Control part of the side bar in Material 3 rows: a row per repository with its branch when the task has
-// two or more, then each one's Staged Changes and Changes (a count badge each), the files as a tree of folders
-// (tree.js) or as a list, each file's letter in a badge of its status colour; under the pointer, Open File and Open
-// Changes. A click opens the change in the diff editor. Under it, the Graph: the branch's commits on VS Code's lanes
-// (scmHistory.ts) in the theme's colours, each with its subject and its branch and tag labels; a click shows the
-// commit's files. "Open Graph" at the part's title opens all of it as a Git Graph table in a tab (mountGraph). It only
-// shows: no stage, commit, push or discard here, because the sessions work in these folders and commits go through
-// approval cards. Read through the bridge (scm, graph, commit_files). Loaded after app.js and docs.js.
+// It only shows: no stage, commit, push or discard here, because the sessions work in these folders and commits go
+// through approval cards.
 
 const SC = { repos: null, graphs: {}, open: {}, files: {}, asked: 0, tables: new Set() };
 const LETTERS = { M: 'Modified', A: 'Added', D: 'Deleted', R: 'Renamed', U: 'Untracked', C: 'Conflict' };
@@ -94,7 +88,6 @@ function paintScm() {
 }
 
 // ---- the graph: VS Code's Source Control Graph (scmHistory.ts), its lanes and sizes ------------------------------
-// Each commit's lanes in and out: the commit each lane waits for and the lane's colour, from the theme.
 const LANE_W = 12, LANE_H = 28, CURVE = 5, DOT = 4, LANE_COLOURS = ['--color-primary', '--color-warn-icon', '--color-success-icon', '--color-tertiary', '--color-fail-icon', '--color-outline'];
 function swimlanes(commits) {
   let colour = -1;
@@ -161,8 +154,6 @@ function laneRest({ output }) {
   return svg;
 }
 
-// A branch or tag label: local branches on the info colour, remote ones on the tertiary. In the side bar, as VS Code
-// does, the first one is named and the others are their icon alone (the name in the tooltip); the table names them all.
 // shortcut: the bridge gives refs as bare names, so a remote is told by its usual names and a tag looks like a local
 // branch; the graph call should return each ref's kind when this matters.
 const REF_LOOK = { local: 'bg-info-container text-on-info-container', remote: 'bg-tertiary-container text-on-tertiary-container' };

@@ -1,12 +1,4 @@
 'use strict';
-// The Search part of the side bar: Material's search field with its three toggles (match case, whole word, regular
-// expression) and Replace, the replace box it opens, the files to include and exclude, the line that counts the results
-// with "Open in editor", all of it staying at the top while the results scroll under it; then the results by file as a
-// tree (tree.js), each file with its count and each matching line with its match lit, Replace and Dismiss under the
-// pointer. A click opens the file at that line. The bridge searches the task's folder with the Files tree's rules
-// (filetree.py search): nothing outside it, nothing that looks like a secret; a replace is written as the editor's save
-// is (a backup kept, a file changed on disk meanwhile is not written over). "Open in editor" shows the results in a tab
-// (mountResults). Loaded after app.js and docs.js, whose names it uses.
 
 const SR = { q: '', rep: '', case: false, word: false, regex: false, include: '', exclude: '', replacing: false, at: null, res: null, folded: {}, gone: new Set(),
   timer: 0, asked: 0, editors: new Set() };
@@ -106,7 +98,6 @@ function shown() {
 }
 const resultsSaid = (r, { files, count }) => (count ? `${plural(count, 'result')} in ${plural(files.length, 'file')}${r.truncated ? ' (the first ones only)' : ''}` : 'No results found.');
 
-// an icon button of a result row, shown under the pointer; its data names what it does to which file or match
 const tool = (glyph, label, data) => withId(M3.iconButton({ icon: glyph, label }), null, { class: 'sr-act', ...data });
 
 function paintResults() {

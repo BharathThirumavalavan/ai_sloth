@@ -1,5 +1,4 @@
-// The Material components in the gallery, in a hidden window: each is there, looks as M3 says, moves where it should,
-// and stands still with reduced motion. Run with: electron --no-sandbox --ozone-platform=x11 test/components.js
+// Run with: electron --no-sandbox --ozone-platform=x11 test/components.js
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { app, BrowserWindow } = require('electron');
@@ -10,7 +9,7 @@ const SECTIONS = ['bubble', 'approval', 'link-chip', 'table', 'chat-input', 'rep
   'chip-filter', 'chip-assist', 'chip-status', 'switch', 'checkbox', 'list', 'rail', 'tabs', 'editor-tab', 'header', 'brand', 'card', 'floating-card', 'menu',
   'dialog', 'tooltip', 'divider', 'avatar', 'elevation', 'agent-row', 'agents-chip', 'stage-list', 'stage-card', 'board', 'status-bar', 'search-field', 'approval-card', 'rules', 'review-comment', 'status-line'];
 const SETTLE = 900;  // the slowest spring here (spatial default: 380, damping 0.8) is within 1% of its end by then
-// a colour read back from a canvas: alpha exact, each channel within 8 (the canvas stores colours premultiplied)
+// each channel within 8: the canvas stores colours premultiplied
 const sameColour = (got, want) => assert.ok(got[3] === want[3] && got.slice(0, 3).every((v, i) => Math.abs(v - want[i]) <= 8), `${got} is not ${want}`);
 
 app.whenReady().then(async () => {
@@ -22,7 +21,7 @@ app.whenReady().then(async () => {
   const step = async (name, fn) => { await fn(); console.log(`ok  ${name}`); };
   try {
     await js('await document.fonts.ready');
-    // a computed colour as the screen gets it, [r, g, b, a] in 0..255: Tailwind writes the /12 forms in oklab
+    // read back through a canvas: Tailwind writes the /12 forms in oklab
     await js(`window.__rgba = (c) => { const x = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data]; }`);
 
     await step('every component is on the page, with no errors', async () => {

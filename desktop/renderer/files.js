@@ -28,7 +28,6 @@
   }
 
   const GIT_WORDS = { M: 'Modified', A: 'Added', D: 'Deleted', R: 'Renamed', U: 'Untracked', C: 'Conflict', ignored: 'Ignored by git' };
-  // onMenu(path, isFolder, row): a right-click on a row. onMove(path, folder): a row dragged onto another folder.
   function tree(container, { load, onOpen, onLocked, onMenu, onMove }) {
     const open = new Set();        // paths of the folders that are open
     const loaded = new WeakSet();  // child lists already filled
@@ -141,8 +140,6 @@
       onMenu(r.dataset.path, r.classList.contains('ft-dir'), r);
     });
 
-    // A drag, as in the approved page: the row dimmed in place, a small pill with its name under the pointer, the
-    // folder under it lit; never into itself or the folder it is already in.
     let dragged = null, lit = null;
     const light = (r) => { if (r === lit) return; lit?.removeAttribute('data-drop'); lit = r; r?.setAttribute('data-drop', ''); };
     const into = (e) => {

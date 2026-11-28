@@ -1,5 +1,4 @@
-// One section per component (id sec-<name>), each state side by side. data-state shows a state without the pointer,
-// so a screenshot can hold hover, focus and pressed at once.
+// data-state shows a state without the pointer, so a screenshot can hold hover, focus and pressed at once.
 (function (M3) {
   const { h } = M3;
   const main = document.getElementById('gallery');
@@ -14,7 +13,6 @@
   const withClass = (el, ...classes) => { el.classList.add(...classes); return el; };
   const FOCUS_RING = ['outline-2', 'outline-offset-2', 'outline-secondary'];
   const ROLES = ['neutral', 'fail', 'warn', 'success', 'info'];
-  // the same control in each state; pressed also shows the pressed corner
   const states = (make, pressedRadius = 8) => row(...STATES.map((s) => {
     const el = make(s === 'disabled');
     if (s !== 'enabled' && s !== 'disabled') el.dataset.state = s;
@@ -22,7 +20,6 @@
     return cell(s, el);
   }));
 
-  // the chat page's parts
   const open = (x) => console.log('open', x.kind, x.ref);
   section('bubble', 'Message bubble',
     h('div', { class: 'w-full max-w-xl rounded-large bg-surface-container-low p-4' }, M3.chatThread([
@@ -68,7 +65,6 @@
     row(cell('count', M3.countBadge({ count: 3 })), cell('count 2 digits', M3.countBadge({ count: 42 })), cell('999+', M3.countBadge({ count: 1200 })),
       cell('M3 error', M3.countBadge({ count: 3, role: 'error' })), cell('dot', M3.countBadge({ role: 'error' }))));
 
-  // buttons
   section('button', 'Buttons',
     ...['filled', 'tonal', 'elevated', 'outlined', 'text', 'quiet', 'floating']
       .map((v) => states((d) => M3.button({ label: v[0].toUpperCase() + v.slice(1), variant: v, disabled: d }))),
@@ -93,7 +89,6 @@
   section('fab-menu', 'FAB menu',
     row(cell('closed', h('div', { class: 'flex h-48 items-end' }, M3.fabMenu({ items: menuItems }))),
       cell('open', h('div', { class: 'flex h-48 items-end', id: 'fab-menu-open' }, M3.fabMenu({ items: menuItems, open: true })))));
-  // selection controls
   section('chip-filter', 'Filter chips',
     states((d) => M3.filterChip({ label: 'Terminal', disabled: d }), null),
     states((d) => M3.filterChip({ label: 'Terminal', selected: true, disabled: d }), null));
@@ -112,7 +107,6 @@
     states((d) => M3.checkbox({ label: 'Include tests', disabled: d }), null),
     states((d) => M3.checkbox({ label: 'Include tests', checked: true, disabled: d }), null));
 
-  // navigation
   const files = [
     { id: 'ws', label: 'ai_sloth_workbench', icon: 'folder_open', iconClass: 'text-mist', folder: true, expanded: true },
     { id: 'src', label: 'src', icon: 'folder_open', iconClass: 'text-mist', folder: true, expanded: true, depth: 1 },
@@ -167,7 +161,6 @@
       cell('the × tooltip', M3.tooltipEl('Hide (keeps running)')),
       cell('chat open', M3.chatChip({ onToggle: (on) => console.log('chat', on) })), cell('chat closed', M3.chatChip({ open: false }))));
 
-  // surfaces
   section('header', 'Headers',
     h('div', { class: 'flex max-w-xl flex-col gap-2 rounded-large bg-surface-container-low py-2' },
       M3.header({ title: 'Explorer', actions: ['note_add', 'create_new_folder', 'refresh', 'unfold_less'].map((i) => M3.iconButton({ icon: i, label: i })) }),
@@ -233,7 +226,6 @@
     row(cell('card: hover me', M3.card({ variant: 'elevated', title: 'Level 1', body: 'Hover: level 2', onClick: () => {} })),
       cell('FAB: level 3, hover 4', M3.fab({ icon: 'edit', label: 'New task' }))));
 
-  // ai_sloth's own parts
   const team = [{ name: 'Coordinator', status: 'idle' }, { name: 'Builder', doing: 'Add retry loop', status: 'working' }, { name: 'Tester', status: 'closed' }];
   const background = [{ agent: 'builder/retry-tests', working_on: 'Writing the 429 test', progress: 40, from_message: 'u12' },
     { agent: 'builder/docs', working_on: 'Updating stages.md', progress: null, from_message: 'n3' }];

@@ -82,16 +82,13 @@ async function act(id, action, extra = {}) {
   await refreshComments();
 }
 
-// Assign, Resolve and Close from the comment's composer; the bridge's actions take no words, so what was typed there is
-// kept as a reply first. Resolve on a fix an agent made accepts that fix.
+// The bridge's review actions take no words, so what was typed is kept as a reply first.
 async function onReview(c, { action, comment, assignee }) {
   if (action === 'reply') { CM.replying = CM.replying === c.id ? null : c.id; CM.key = ''; return refreshComments(); }
   if (comment) await act(c.id, 'reply', { text: comment });
   return act(c.id, action === 'resolve' && c.status === 'resolved_by_ai' ? 'accept' : action, action === 'assign' ? { assignee } : {});
 }
 
-// A comment as the Material card: a review comment with its actions, an information one with Delete only. Its words are
-// markdown; its replies, who it is assigned to and the reply box follow them.
 function commentCard(c) {
   const roles = Object.keys(S.team?.team || {}), names = roles.map(capital), author = who(c.by), icon = c.by === 'user' ? 'person' : 'smart_toy';
   const severity = c.status === 'resolved_by_ai' ? 'Fixed by AI' : c.blocking ? 'Blocking' : capital(c.severity || 'minor');

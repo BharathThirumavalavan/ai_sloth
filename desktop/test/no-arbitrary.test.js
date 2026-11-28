@@ -24,7 +24,7 @@ test('the check finds a bracket class and passes the standard scale', () => {
 });
 
 test('no file in the window uses an arbitrary Tailwind value', () => {
-  const files = [...fs.readdirSync(RENDERER), ...fs.readdirSync(path.join(RENDERER, 'components')).map((f) => `components/${f}`)];  // and the Material components
+  const files = [...fs.readdirSync(RENDERER), ...fs.readdirSync(path.join(RENDERER, 'components')).map((f) => `components/${f}`)];
   const bad = files.filter((f) => own(path.basename(f))).flatMap((f) => arbitrary(fs.readFileSync(path.join(RENDERER, f), 'utf8')).map((l) => `${f}:${l}`));
   assert.deepEqual(bad, []);
 });
