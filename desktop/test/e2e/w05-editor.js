@@ -30,7 +30,7 @@ module.exports = (step, T) => {
   const OPEN = `document.querySelectorAll('.doc-tab:not([data-tab-kind="chat"])').length`;
   const closeAll = async () => {
     for (let n = await T.js(`return ${OPEN}`); n > 0; n--) {
-      await T.js(`const ask = window.confirm; window.confirm = () => true; document.querySelector('.doc-tab:not([data-tab-kind="chat"]) .doc-x').click(); window.confirm = ask`);
+      await T.js(`const ask = window.confirm; window.confirm = () => true; document.querySelector('.doc-tab:not([data-tab-kind="chat"]) [data-part=close]').click(); window.confirm = ask`);
       await T.until('one tab fewer', `${OPEN} === ${n - 1}`);
     }
   };
@@ -91,6 +91,10 @@ module.exports = (step, T) => {
     await T.click('#grp-changes .scm-file[data-path="w05dir/greet.js"]');
     await T.until('the change in the diff editor', `!!document.querySelector('#diff-body .monaco-diff-editor')?.getClientRects().length && D.diff?.getLineChanges()?.length === 1`, 15000);
     assert.equal(await T.js(`return !!document.querySelector('#view-diff > .view-head')?.getClientRects().length`), false, 'no header row over the change');
+    assert.deepEqual(await T.js(`const bg = (s) => getComputedStyle(document.querySelector('#diff-body ' + s)).backgroundColor, mark = (s) => getComputedStyle(document.querySelector('#diff-body ' + s)).boxShadow;
+      return [bg('.line-insert'), bg('.line-delete'), mark('.gutter-insert'), mark('.gutter-delete'), D.diff.getModifiedEditor().getOption(monaco.editor.EditorOption.occurrencesHighlight)]`),
+    ['rgba(34, 79, 55, 0.4)', 'rgba(106, 56, 63, 0.4)', 'rgb(82, 223, 154) 2px 0px 0px 0px inset', 'rgb(255, 178, 187) 2px 0px 0px 0px inset', 'off'],
+    'a soft success or fail tint with a thin gutter mark; no box round every copy of the word under the cursor');
     assert.deepEqual(await crumbs(), ['w05dir', 'greet.js']);
     assert.deepEqual(await facts(), ['statusbar', '+1 −1']);
     const split = await T.js(`return prefs.split`);
@@ -117,9 +121,9 @@ module.exports = (step, T) => {
     await openFile(name);
     await inEditor(name);
     const tab = `document.querySelector('${GROUP} .doc-tab[data-key="file:${name}"]')`, row = `document.querySelector('#grp-files .ft-file[data-path="${name}"]')`;
-    await T.until('the tab in red with its count', `${tab}.classList.contains('has-errors') && ${tab}.querySelector('.doc-note')?.textContent === '1'`, 10000);
+    await T.until('the tab in red with its count', `${tab}.classList.contains('has-errors') && ${tab}.querySelector('[data-part=note]')?.textContent === '1'`, 10000);
     const red = 'rgb(224, 138, 122)';
-    assert.deepEqual(await T.js(`return [getComputedStyle(${tab}.querySelector('.doc-name')).color, getComputedStyle(${tab}.querySelector('.doc-note')).color]`), [red, red]);
+    assert.deepEqual(await T.js(`return [getComputedStyle(${tab}.querySelector('[data-part=label]')).color, getComputedStyle(${tab}.querySelector('[data-part=note]')).color]`), [red, red]);
     await T.until('the Files row in red with its count', `${row}.classList.contains('ft-problem') && ${row}.querySelector('.ft-count').textContent === '1'`);
     assert.equal(await T.js(`return getComputedStyle(${row}.querySelector('.ft-name')).color`), red);
     assert.deepEqual(await T.js(`const e = document.querySelector('#sb-problems'); return e && [e.parentElement.id, e.textContent, e.localName]`), ['statusbar', 'cancel1 error', 'button'], 'the count at the status bar\'s right end');
@@ -133,7 +137,7 @@ module.exports = (step, T) => {
     await T.until('the cursor on the problem\'s line', `D.code.getModel()?.uri.path === '/${name}' && D.code.getPosition().lineNumber === 2`);
     // fixed in the editor: the tab, the row, the status bar count and the Problems tab all clear once typing pauses
     await T.js(`const m = D.code.getModel(); m.pushEditOperations([], [{ range: new monaco.Range(2, 1, 2, m.getLineMaxColumn(2)), text: 'const list = [1, 2, 3];' }], () => null)`);
-    await T.until('all four clear', `!${tab}.classList.contains('has-errors') && !${tab}.querySelector('.doc-note') && !${row}.classList.contains('ft-problem') && document.querySelector('#sb-problems').textContent === 'cancel0 errors'
+    await T.until('all four clear', `!${tab}.classList.contains('has-errors') && !${tab}.querySelector('[data-part=note]') && !${row}.classList.contains('ft-problem') && document.querySelector('#sb-problems').textContent === 'cancel0 errors'
       && !document.querySelector('.panel-view[data-panel="problems"] .pr-row') && document.querySelector('.panel-view[data-panel="problems"] .empty')?.textContent === 'No problems in the open files.'`, 5000);
     await T.js(`D.code.getModel().undo()`);
     await T.until('undone: back', `document.querySelector('#sb-problems').textContent === 'cancel1 error'`, 5000);

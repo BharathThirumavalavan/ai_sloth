@@ -14,38 +14,22 @@
 .gsplit-col > .sash, .sash-h { width: auto; height: var(--card-gap); cursor: row-resize; }
 .egroup { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; background: var(--bg);
   border: 1px solid var(--line); border-radius: var(--card-r); overflow: hidden; }
-/* The tab row on the card's top edge, as VS Code's: tabs from the left, each a picture, the name, a grey note (a
-   change's kind) and × (a dot while not saved, × under the pointer; a pin on a pinned tab; none on the chat). The tab
-   shown has the page's fill and a top edge, teal in the group that has the keys. The group's actions sit at the right. */
-.tab-bar { height: var(--tab-h); flex-shrink: 0; display: flex; align-items: stretch; background: var(--side); border-bottom: 1px solid var(--line); }
-.doc-tabs { flex: 1; min-width: 0; display: flex; overflow-x: auto; }
-.doc-tab { position: relative; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 var(--tab-px); max-width: 280px; flex-shrink: 0; font-size: var(--fs); color: var(--dim);
-  border-right: 1px solid var(--line); cursor: pointer; white-space: nowrap; }
-.doc-tab:hover { color: var(--body); }
-.doc-tab.on { background: var(--bg); color: var(--body); box-shadow: inset 0 1px 0 var(--btn-line); margin-bottom: -1px; }
-.egroup.focus .doc-tab.on { color: var(--text); box-shadow: inset 0 1px 0 var(--accent); }
-.doc-tab > svg, .doc-tab > .ft-icon { width: var(--icon); height: var(--icon); flex-shrink: 0; }
-.doc-name { overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; max-width: 180px; }
-.doc-tab.preview .doc-name { font-style: italic; }  /* a preview tab: the next single click in a tree takes its place */
-.doc-note { font-size: var(--fs-small); color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.doc-x { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 4px; color: var(--dim); visibility: hidden; flex-shrink: 0; }
-.doc-tab.on .doc-x, .doc-tab:hover .doc-x, .doc-tab.pinned .doc-x { visibility: visible; }
-.doc-x:hover { background: var(--band); color: var(--text); }
-.dirty > .doc-x { visibility: visible; }
-.dirty > .doc-x svg { display: none; }
-.dirty > .doc-x::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--body); }
-.dirty:hover > .doc-x svg { display: block; } .dirty:hover > .doc-x::before { display: none; }
+/* The tab row on the card's top edge: Material editor tabs, the group's actions at the right. Outside the group that
+   has the keys, the shown tab's pill is the quieter surface tone. */
+.tab-bar { height: var(--tab-h); flex-shrink: 0; display: flex; align-items: stretch; background: var(--side); }
+.doc-tabs { flex: 1; min-width: 0; display: flex; overflow-x: auto; padding: 0 4px; }
+.egroup:not(.focus) .doc-tabs > [aria-selected="true"] { background: var(--color-surface-container-highest); color: var(--color-on-surface); }
+.doc-tab.preview [data-part="label"] { font-style: italic; }  /* a preview tab: the next single click in a tree takes its place */
 /* where a dragged tab would land in a strip: a teal line before that tab, or after the last one */
-.doc-tab.drop-before::before, .doc-tab.drop-after::after { content: ''; position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); }
-.doc-tab.drop-before::before { left: -1px; } .doc-tab.drop-after::after { right: -1px; }
+.doc-tabs > .drop-before { box-shadow: -2px 0 0 var(--accent); }
+.doc-tabs > .drop-after { box-shadow: 2px 0 0 var(--accent); }
 .group-actions { display: flex; align-items: center; gap: 4px; padding: 0 8px; flex-shrink: 0; }
-.group-actions button { height: var(--icon-box); min-width: var(--icon-box); display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 5px; color: var(--body); font-size: var(--fs-small); white-space: nowrap; }
-.group-actions button.worded { padding: 0 8px; border: 1px solid var(--btn-line); }
-.group-actions button:hover:not(:disabled) { background: var(--band); color: var(--text); }
-.group-actions button[aria-pressed="true"] { color: var(--accent-text); }
-.group-actions button:disabled { opacity: .4; cursor: default; }
+.group-actions > button:not(.worded) { height: var(--icon-box); min-width: var(--icon-box); display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 5px; color: var(--body); font-size: var(--fs-small); white-space: nowrap; }
+.group-actions > button:not(.worded):hover:not(:disabled) { background: var(--band); color: var(--text); }
+.group-actions > button[aria-pressed="true"] { color: var(--accent-text); }
+.group-actions > button:not(.worded):disabled { opacity: .4; cursor: default; }
 /* the path of the file or change shown, under the tabs: a click on a folder shows it in Files */
-.crumbs { height: var(--crumb-h); flex-shrink: 0; display: flex; align-items: center; padding: 0 12px; font-size: var(--fs-small); color: var(--dim); white-space: nowrap; overflow: hidden; }
+.crumbs { height: var(--crumb-h); flex-shrink: 0; display: flex; align-items: center; padding: 0 12px; font-family: var(--font-sans); font-size: var(--fs-small); color: var(--dim); white-space: nowrap; overflow: hidden; }
 .crumb { padding: 0 2px; border-radius: 3px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; min-width: 0; }
 .crumb.last { color: var(--body); flex-shrink: 0; }
 button.crumb:hover { color: var(--text); background: var(--band); }

@@ -8,7 +8,7 @@ module.exports = (step, T) => {
   const TAB = '.doc-tab', FILE_TAB = '.doc-tab:not([data-tab-kind="chat"])', CHAT = '.egroup [data-key="chat"]';
   const row = (p) => `#grp-files [data-path="${p}"]`;
   // every group's tabs as one line each: the name, then * shown, ~ preview, ^ pinned, ! not saved
-  const groups = () => T.js(`return [...document.querySelectorAll('.egroup')].map((g) => [...g.querySelectorAll('[role=tab]')].map((t) => t.querySelector('.doc-name').textContent
+  const groups = () => T.js(`return [...document.querySelectorAll('.egroup')].map((g) => [...g.querySelectorAll('[role=tab]')].map((t) => t.querySelector('[data-part=label]').textContent
     + ['on', 'preview', 'pinned', 'dirty'].map((c, i) => (t.classList.contains(c) ? '*~^!'[i] : '')).join('')).join(' '))`);
   const groupsAre = (what, want) => T.until(`${what}: ${JSON.stringify(want)}`, async () => JSON.stringify(await groups()) === JSON.stringify(want)).catch(async (e) => { throw new Error(`${e.message}; the groups are ${JSON.stringify(await groups())}`); });
   // a file opened from the Files tree: one click (a preview tab), or a double click (it stays)
@@ -25,7 +25,7 @@ module.exports = (step, T) => {
   // the chat alone in one group, the Code part of the side bar open, nothing open over the page
   const fresh = async () => {
     await T.js(`window.confirm = () => true; Menu.close(); if (!document.querySelector('#task-quick').hidden) toggleTaskQuick(false); if (S.layout.panelOpen) Panel.toggle(false)`);
-    while (await T.js(`const x = document.querySelector('${FILE_TAB} .doc-x'); if (x) x.click(); return !!x`)) await T.sleep(30);
+    while (await T.js(`const x = document.querySelector('${FILE_TAB} [data-part=close]'); if (x) x.click(); return !!x`)) await T.sleep(30);
     await T.click(CHAT);
     await T.openTab('code');
     await T.js(`dispatchEvent(new Event('focus'))`);
@@ -38,7 +38,7 @@ module.exports = (step, T) => {
   };
   // a tab's right-click menu: open it on the tab named, in the nth group; its lines as words ("-" a divider); pick one
   const menuOn = async (name, group = 0) => {
-    await T.js(`const t = [...document.querySelectorAll('.egroup')[${group}].querySelectorAll('[role=tab]')].find((x) => x.querySelector('.doc-name').textContent === ${JSON.stringify(name)}), r = t.getBoundingClientRect();
+    await T.js(`const t = [...document.querySelectorAll('.egroup')[${group}].querySelectorAll('[role=tab]')].find((x) => x.querySelector('[data-part=label]').textContent === ${JSON.stringify(name)}), r = t.getBoundingClientRect();
       t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 20 }))`);
     await T.until(`the menu of ${name}`, `!!document.querySelector('.menu')`);
   };
@@ -72,7 +72,7 @@ module.exports = (step, T) => {
   const write = (files) => { for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(fx.repo, name), text); };
   const remove = (names) => { for (const name of names) fs.rmSync(path.join(fx.repo, name), { force: true }); };
 
-  step('W1 VS Code\'s layout: the title bar names the task once and switches it, the gear opens a menu, the chat is the pinned first tab, a click previews a file, settings is a tab beside the side bar, the status bar and the panel hold what the footer and the header held', async () => {
+  step('W1 VS Code\'s layout: the title bar names the task once and switches it, the gear opens Settings, the chat is the pinned first tab, a click previews a file, settings is a tab beside the side bar, the status bar and the panel hold what the footer and the header held', async () => {
     await T.until('notes shown', `document.querySelectorAll('#items .item').length >= 1 && document.querySelector('#issue-key').textContent === 'PLA-9999'`, 15000);
     write({ 'GUIDE.md': '# Guide\n\nRun it:\n\n```js\nconst answer = greet(\'crew\');\n```\n' });
     const group = path.join(fx.g, 'group.json');  // a task of this app is one ai_sloth started: only those are listed
@@ -100,13 +100,10 @@ module.exports = (step, T) => {
     await T.js(`document.querySelector('#task-manage').click()`);
     await T.until('Manage tasks… opens the Tasks box, the list gone', `!document.querySelector('#tasks').hidden && document.querySelector('#task-quick').hidden`);
     await T.click('#tasks-close');
-    // the gear at the activity strip's foot opens a menu: Settings, Help
-    await T.click('#settings-open');
-    await T.until('the gear\'s menu', `!!document.querySelector('.menu')`);
-    assert.deepEqual(await T.js(`return [[...document.querySelectorAll('.menu .menu-item')].map((b) => [b.querySelector('.menu-name').textContent, b.querySelector('.menu-key').textContent]), document.querySelector('#settings-open').getAttribute('aria-expanded')]`),
-      [[['Settings', 'Ctrl+,'], ['Help', '?']], 'true']);
-    await T.click('.menu [data-cmd="help"]');
-    await T.until('Help, from the gear', `!document.querySelector('#help').hidden && !document.querySelector('.menu')`);
+    // the gear at the activity strip's foot is Settings only; Help is F1
+    assert.deepEqual(await T.js(`const g = document.querySelector('#settings-open'); return [g.getAttribute('aria-label'), g.hasAttribute('aria-haspopup')]`), ['Settings (ctrl+,)', false]);
+    T.key('F1');
+    await T.until('Help, from F1', `!document.querySelector('#help').hidden`);
     T.key('Escape');
     await T.until('help closed', `document.querySelector('#help').hidden`);
     assert.deepEqual(await T.js(`const t = document.querySelector('.egroup [role=tab]'); return [t.dataset.key, t.querySelector('button').hidden, t.getAttribute('aria-selected'), t.querySelector('.icon')?.textContent]`), ['chat', true, 'true', 'forum']);
@@ -119,7 +116,7 @@ module.exports = (step, T) => {
     // a single click in a tree opens a preview tab (italic); the next one takes its place; a double click keeps it
     await open('app/names.js', false);
     await groupsAre('a preview tab', ['Chat names.js*~']);
-    assert.equal((await css(`${FILE_TAB} .doc-name`, 'fontStyle'))[0], 'italic');
+    assert.equal((await css(`${FILE_TAB} [data-part=label]`, 'fontStyle'))[0], 'italic');
     await open('app/reminders.js', false);
     await groupsAre('the next click replaced it in its place', ['Chat reminders.js*~']);
     await T.js(`document.querySelector('${FILE_TAB}').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
@@ -167,7 +164,6 @@ module.exports = (step, T) => {
     // settings is a tab: the side bar stays as it is (here on Source Control), the chat's tab still in reach
     await T.openTab('scm');
     await T.click('#settings-open');
-    await T.click('.menu [data-cmd="settings"]');
     await T.until('settings, as a tab', `document.querySelector('.doc-tab.on')?.dataset.key === 'settings' && !!document.querySelector('#view-settings h1') && document.querySelector('#view-settings').getClientRects().length > 0`);
     const [st, side] = [await box('#view-settings'), await box('#side')];
     assert.ok(side.width > 0 && st.left >= side.right && (await T.text('#side-name')) === 'Source Control', 'the side bar is beside the settings page, still on its part');
@@ -206,14 +202,14 @@ module.exports = (step, T) => {
       T.key(String(n), ['control']);
       await T.until(`ctrl+${n}: group ${n} has the keys`, `[...document.querySelectorAll('.egroup')].findIndex((g) => g.classList.contains('focus')) === ${n - 1}`);
     }
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('.egroup')].map((g) => getComputedStyle(g.querySelector('.doc-tab.on')).boxShadow.includes('${TEAL}'))`), [false, true, false], 'only the group with the keys has the teal tab edge');
+    assert.deepEqual(await T.js(`const fill = (g) => getComputedStyle(g.querySelector('.doc-tab.on')).backgroundColor, all = [...document.querySelectorAll('.egroup')]; return all.map((g) => fill(g) === fill(all[1]))`), [false, true, false], 'only the group with the keys has the secondary-container pill');
     await T.click(CHAT);
     await T.js(`if (!S.layout.panelOpen) Panel.toggle(true)`);
     await T.until('the chat beside two files, over the panel', `document.querySelector('#view-chat').getClientRects().length > 0 && [...document.querySelectorAll('.egroup .view-file')].filter((v) => v.getClientRects().length).length === 2 && !document.querySelector('#panel').hidden`);
     await shots('w03-groups');  // mockup 2: the chat and two files, the panel open
     await T.js(`Panel.toggle(false)`);
     await T.click('.egroup .doc-tab[data-key="file:app/names.js"]');
-    await T.js(`document.querySelectorAll('.egroup')[2].querySelector('.doc-x').click()`);
+    await T.js(`document.querySelectorAll('.egroup')[2].querySelector('.doc-tab [data-part=close]').click()`);
     await groupsAre('a group goes with its last tab', ['Chat names.js*', 'names.js reminders.js*']);
     // drag the chat's tab onto the right edge of the second group: a teal half shows where, and a new group is made there
     assert.deepEqual(await drag('.egroup [data-key="chat"]', '.gsplit > .egroup:last-child .group-body', 0.97, 0.5), ['right', TEAL]);
@@ -262,7 +258,7 @@ module.exports = (step, T) => {
     // Pin: the tab moves left, after the chat, with a pin in place of its ×
     await pick('c.txt', 'Pin');
     await groupsAre('pinned', ['Chat c.txt^ a.txt b.txt d.txt*']);
-    assert.deepEqual(await T.js(`const x = document.querySelector('${FILE_TAB}[data-key="file:c.txt"] .doc-x'); return [x.dataset.unpin, x.dataset.close, getComputedStyle(x).visibility]`), ['file:c.txt', undefined, 'visible']);
+    assert.deepEqual(await T.js(`const x = document.querySelector('${FILE_TAB}[data-key="file:c.txt"] [data-part=close]'); return [x.textContent, x.getAttribute('aria-label'), getComputedStyle(x).opacity]`), ['keep', 'Pinned. Unpin c.txt', '1']);
     // the bulk closes skip the pinned tab (and the chat)
     await pick('a.txt', 'Close Others');
     await groupsAre('Close Others', ['Chat c.txt^ a.txt*']);
@@ -371,13 +367,13 @@ module.exports = (step, T) => {
     await T.click(CHAT);
     const size = async (sel, ...more) => css(sel, 'fontSize', ...more);
     assert.deepEqual({ window: await size('body'), chat: await size('#items .note-body', 'lineHeight'), chat_title: await size('#items .head .title', 'fontWeight'), title_bar: await size('#command-center'), status: await size('#sb-folder'),
-      tab: await size('.doc-tab .doc-name'), side_title: await size('#side-head', 'textTransform', 'fontWeight'), section: await size('.group[data-group="files"] .fold-name', 'textTransform', 'fontWeight'), mode: await size('#mode-chip') },
+      tab: await size('.doc-tab [data-part=label]'), side_title: await size('#side-head', 'textTransform', 'fontWeight'), section: await size('.group[data-group="files"] .fold-name', 'textTransform', 'fontWeight'), mode: await size('#mode-chip') },
     { window: ['13px'], chat: ['13px', '19.5px'], chat_title: ['13px', '600'], title_bar: ['13px'], status: ['11px'], tab: ['13px'], side_title: ['13px', 'none', '700'], section: ['13px', 'none', '700'], mode: ['11px'] });
     assert.match((await css('body', 'fontFamily'))[0], /^"JetBrains Mono"/, 'the window keeps its own font');
     await T.click(`${FILE_TAB}[data-key="file:app/names.js"]`);
     await T.until('the file\'s breadcrumbs', `document.querySelector('.egroup .crumbs').textContent === 'app›names.js'`);
     assert.deepEqual([await size('.egroup .crumbs'), await T.js(`return [...new Set([...document.querySelectorAll('.doc-tab > svg, .doc-tab > img, .group-actions svg')].map((i) => Math.round(i.getBoundingClientRect().width) + 'x' + Math.round(i.getBoundingClientRect().height)))]`)], [['12px'], ['16x16']], 'breadcrumbs 12px; every tab and title action icon 16px');
-    assert.deepEqual(await css(`${FILE_TAB}`, 'paddingLeft', 'height'), ['10px', '35px']);
+    assert.deepEqual(await css(`${FILE_TAB}`, 'paddingLeft', 'height'), ['12px', '28px'], 'a tab is the Material pill');
     // a dialog's title is 13px 600
     await T.js(`toggleHelp(true)`);
     assert.deepEqual(await size('#help-box h2', 'fontWeight'), ['13px', '600']);

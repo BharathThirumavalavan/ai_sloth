@@ -135,13 +135,6 @@ function toggleTaskQuick(show = $('#task-quick').hidden) {
   refreshTasks().then(aim);  // the list as it is now: the task this window is on has the keys
 }
 
-function openManage() {
-  const gear = $('#settings-open'), r = gear.getBoundingClientRect();
-  if (gear.getAttribute('aria-expanded') === 'true') return Menu.close();
-  gear.setAttribute('aria-expanded', 'true');
-  return Menu.open([{ id: 'settings', label: 'Settings', key: 'Ctrl+,', run: () => Settings.open() }, { id: 'help', label: 'Help', key: '?', run: () => toggleHelp(true) }],
-    { x: r.right + 4, y: r.bottom, up: true }, { label: 'Manage', anchor: gear, closed: () => gear.setAttribute('aria-expanded', 'false') });
-}
 
 const RAIL = [
   { id: 'code', icon: 'folder_open', label: 'Code: changes and files' },
@@ -153,6 +146,37 @@ const RAIL = [
   { id: 'rules', icon: 'gavel', label: 'Rules: the notepads every task follows, and their rules' },
   { id: 'skills', icon: 'psychology', label: 'Skills: what the team\'s sessions know how to do' },
 ];
+// ---- the user's avatar at the rail's foot: a click shows their name and details, kept in the settings (settings.py user)
+const initialsOf = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
+function paintUser(user) {
+  S.user = user;
+  const open = (e) => openProfile(e.currentTarget);
+  $('#user-slot').replaceChildren(withId(M3.avatar({ initials: initialsOf(user.name), label: user.name ? `${user.name}: your profile` : 'Your profile', onClick: open }), 'user-open', { 'aria-haspopup': 'dialog' }));
+}
+function openProfile(anchor) {
+  const u = { ...S.user };
+  const field = (key, label, type) => M3.h('label', { class: 'flex flex-col gap-1 text-label-medium text-on-surface-variant' }, label,
+    M3.h('input', { type, value: u[key], 'data-field': key, spellcheck: 'false', oninput: (e) => { u[key] = e.target.value; },
+      class: 'm-0 h-9 rounded-small border border-solid border-outline-variant bg-transparent px-3 font-sans text-body-medium text-on-surface outline-primary focus:outline-2' }));
+  const said = M3.h('div', { role: 'status', class: 'text-body-small text-error empty:hidden' });
+  let close = () => {};
+  const save = async () => {
+    const r = await api.call('settings_do', { action: 'user', data: u });
+    if (!r.ok) { said.textContent = r.status; return; }
+    paintUser(r.settings.user);
+    close();
+  };
+  const panel = M3.card({ variant: 'elevated', children: [
+    M3.h('div', { class: 'flex items-center gap-3' }, M3.avatar({ initials: initialsOf(u.name), size: 40 }),
+      M3.h('div', { class: 'min-w-0' }, M3.h('div', { class: 'truncate text-title-medium text-on-surface', text: u.name || 'Your name' }),
+        M3.h('div', { class: 'truncate text-body-small text-on-surface-variant', text: u.email }))),
+    M3.h('div', { class: 'mt-3 flex flex-col gap-3' }, field('name', 'Name', 'text'), field('email', 'Email', 'email'), field('about', 'About you', 'text'), said)],
+  actions: [M3.button({ label: 'Cancel', variant: 'text', onClick: () => close() }), M3.button({ label: 'Save', onClick: save })] });
+  withId(panel, 'profile', { class: 'w-72' });
+  close = M3.popover(panel, anchor, { side: 'above', align: 'start' });
+  panel.querySelector('input').focus();
+}
+
 const withId = (el, id, attrs = {}) => {
   if (id) el.id = id;
   for (const [k, v] of Object.entries(attrs)) if (v != null) { if (k === 'class') el.classList.add(...v.split(' ')); else el.setAttribute(k, v); }
@@ -172,8 +196,10 @@ function buildShell() {
   $('#win-ctl').replaceChildren(...[['min', 'remove', 'Minimise'], ['max', 'crop_square', 'Maximise or restore'], ['close', 'close', 'Close']]
     .map(([win, icon, label]) => withId(M3.iconButton({ icon, label, onClick: () => api.win(win) }), `win-${win}`, { 'data-win': win })));
   const rail = M3.rail({ items: RAIL.map((it) => ({ ...it, badge: M3.h('span', { 'data-badge': it.id }) })) });
-  rail.classList.add('flex-1');
-  $('#activity').replaceChildren(rail, withId(M3.iconButton({ icon: 'settings', label: 'Manage: settings and help' }), 'settings-open', { 'aria-haspopup': 'menu', 'aria-expanded': 'false' }));
+  rail.classList.add('flex-1', 'min-h-0', 'overflow-y-auto');  // a short window scrolls the parts, never pushes the avatar and gear out
+  $('#activity').replaceChildren(rail, M3.h('span', { id: 'user-slot', class: 'mb-2 flex' }), withId(M3.iconButton({ icon: 'settings', label: 'Settings (ctrl+,)', onClick: () => Settings.open() }), 'settings-open'));
+  paintUser({ name: '', email: '', about: '' });
+  api.call('settings_get').then((o) => { if (o?.user) paintUser(o.user); });
 }
 
 const tasksButton = (open) => withId(M3.button({ label: 'Tasks', icon: 'view_kanban', variant: open ? 'tonal' : 'text', onClick: () => Board.toggle() }), 'tasks-open', { 'aria-pressed': String(open) });
@@ -237,7 +263,6 @@ function wireShell() {
   $('#task-quick').addEventListener('click', (e) => { if (e.target.closest('.row')) toggleTaskQuick(false); });
   $('#task-quick').addEventListener('keydown', (e) => arrowKeys(e, $('#task-quick'), '.row'));
   document.addEventListener('mousedown', (e) => { if (!$('#task-quick').hidden && !e.target.closest('#task-quick, #command-center')) toggleTaskQuick(false); });
-  $('#settings-open').addEventListener('click', openManage);
   // a click on the picked part again folds the side bar, so the rail's own clicks are read here
   $('#activity').addEventListener('click', (e) => { const b = e.target.closest('nav [data-id]'); if (b) showSideTab(b.dataset.id); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && Board.isOpen() && !e.defaultPrevented) Board.toggle(false); });

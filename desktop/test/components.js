@@ -351,6 +351,24 @@ app.whenReady().then(async () => {
       assert.deepEqual(r, [['rgb(51, 74, 80)', 'rgba(0, 0, 0, 0)', '1', '0'], 'Hide (keeps running)', ['select app', 'select app', 'hide'], ['TSapp.tsclose']]);
     });
 
+    await step('editor tab with onClose: a note after the name; a dot shown at rest in place of the ×; the × fires onClose and the tab stays for the page to redraw', async () => {
+      const r = await js(`const calls = [], strip = document.createElement('div'); document.body.append(strip);
+        const tab = M3.editorTab({ label: 'names.js', chip: { text: 'JS', role: 'warn' }, note: 'Working Tree', closeLabel: 'Close names.js', closeIcon: 'circle', closeShows: 'always', onClose: () => calls.push('close') });
+        strip.append(tab);
+        const x = tab.querySelector('[data-part=close]'), shown = [tab.querySelector('[data-part=label]').textContent, tab.querySelector('[data-part=note]').textContent, x.textContent, getComputedStyle(x).opacity, x.getAttribute('aria-label')];
+        x.click(); tab.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete' }));
+        const left = strip.children.length; strip.remove();
+        return [shown, calls, left]`);
+      assert.deepEqual(r, [['names.js', 'Working Tree', 'circle', '1', 'Close names.js'], ['close', 'close'], 1]);
+    });
+
+    await step('avatar: alone it is a picture; with onClick it is a button named by its label that reports the click', async () => {
+      const r = await js(`const seen = [], still = M3.avatar({ initials: 'AS' }), live = M3.avatar({ initials: 'AL', label: 'Ada: your profile', onClick: () => seen.push('open') });
+        document.body.append(live); live.click(); live.remove();
+        return [still.tagName, still.getAttribute('role'), live.tagName, live.getAttribute('aria-label'), live.textContent, seen]`);
+      assert.deepEqual(r, ['SPAN', 'img', 'BUTTON', 'Ada: your profile', 'AL', ['open']]);
+    });
+
     await step('chat chip: the × closes the chat and a click opens it again, each reported once', async () => {
       const r = await js(`const seen = [], c = M3.chatChip({ onToggle: (on) => seen.push(on) }); document.body.append(c);
         c.lastElementChild.click(); const closed = c.getAttribute('aria-selected'); c.click(); c.click(); const opened = c.getAttribute('aria-selected'); c.remove();

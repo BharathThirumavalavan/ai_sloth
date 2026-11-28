@@ -127,7 +127,7 @@ async function headerControls(head, sels) {
 async function noBackButton(page) {
   const got = await js(`const p = document.querySelector(${JSON.stringify(page)}), chat = document.querySelector('.egroup [data-key="chat"]');
     return [!!p && p.getClientRects().length > 0, !p?.querySelector('.back, [aria-label="Back to the chat"], [data-page="back"], .head-tools [aria-label="Close"]'), document.querySelector('#back-chat'),
-      chat?.querySelector('.doc-name').textContent, !!chat && chat.getClientRects().length > 0]`);
+      chat?.querySelector('[data-part=label]').textContent, !!chat && chat.getClientRects().length > 0]`);
   assert.deepEqual(got, [true, true, null, 'Chat', true], `${page}: no back in the page, no "Back to chat"; the Chat chip is the way back`);
 }
 const CHAT_TAB = '.egroup [data-key="chat"]';
@@ -136,8 +136,8 @@ const PANEL_SHUT = `document.querySelector('#panel').hidden && document.querySel
 const SESSION_X = '.egroup [data-key^="session:"][aria-selected="true"] button, .egroup [data-key^="smith:"][aria-selected="true"] button';
 const rowWords = (sel) => `[...document.querySelectorAll('${sel} .tree-row')].map((r) => { const c = r.cloneNode(true); c.querySelectorAll('.icon').forEach((i) => i.remove()); return c.textContent; }).join(' / ')`;
 const typeTo = (sel, line) => js(`const m = document.querySelector(${JSON.stringify(sel)}); m.focus(); m.value = ${JSON.stringify(line)}`);  // type() is the chat's box only
-// Settings, the way a user gets there: the gear at the activity strip's foot opens a menu, Settings is its first line
-const openSettings = async () => { await click('#settings-open'); await until('the gear\'s menu', `!!document.querySelector('.menu [data-cmd="settings"]')`); await click('.menu [data-cmd="settings"]'); };
+// Settings, the way a user gets there: the gear at the activity strip's foot
+const openSettings = () => click('#settings-open');
 // A control changes state: everything named keeps its place and size (±1px; [selector, [fields]] checks only those
 // fields of boxes()), and a picture of each state is kept as state-<name>-a / -b.
 const FIELDS = ['left', 'top', 'right', 'bottom', 'height', 'centre', 'width'];
@@ -199,10 +199,12 @@ step('notes render: titles, tables, bullets, links, answered and waiting questio
   assert.match(heads[1], /^✓The plan is ready for your yesQ1 · ✓ answered/);
   assert.match(heads[3], /^●Question 2The change is ready, one decision for youQ2 · waiting for you/);
   assert.equal(await js(`return document.querySelectorAll('#items table').length`), 2);
-  // a question still waiting reads apart: a soft red dot and the word Question; an answered one has the green tick
-  const look = (i) => js(`const h = document.querySelectorAll('#items .head')[${i}]; return [getComputedStyle(h.querySelector('.dot')).color, h.querySelector('.pill').textContent, getComputedStyle(h.querySelector('.pill')).display]`);
-  assert.deepEqual(await look(3), ['rgb(240, 153, 138)', 'Question 2', 'inline']);
-  assert.deepEqual(await look(1), ['rgb(127, 191, 143)', '', 'none']);
+  // plain text with no dot; a question still waiting has the Question badge, an answered one none
+  const look = (i) => js(`const h = document.querySelectorAll('#items .head')[${i}], b = h.querySelector('[data-role]'); return [getComputedStyle(h.querySelector('.dot')).display, b.textContent, getComputedStyle(b).display, b.dataset.role]`);
+  assert.deepEqual(await look(3), ['none', 'Question 2', 'inline-flex', 'fail']);
+  assert.deepEqual(await look(1), ['none', '', 'none', 'fail']);
+  assert.deepEqual(await js(`const b = document.querySelectorAll('#items .item.note .note-body')[3]; return [[...b.querySelectorAll('h4')].map((x) => x.textContent), getComputedStyle(b.querySelector('ul')).listStyleType, !!b.querySelector('.table-scroll.rounded-medium table')]`),
+    [[], 'none', true], 'no form labels, no bullet marks, the table is the Material inline table');
   // the waiting question's top line has no coloured band, and its answer form sits in its own message, once
   assert.equal(await js(`return getComputedStyle(document.querySelectorAll('#items .head')[3]).backgroundColor`), 'rgba(0, 0, 0, 0)');
   assert.equal(await js(`return document.querySelector('#items [data-href="https://example.com/run/42"]')?.textContent`), 'https://example.com/run/42');
@@ -513,7 +515,7 @@ step('the side bar: steps, Source Control\'s changes as a tree with their status
 });
 
 step('a changed file opens its diff, side by side by default or one column; a click on a step goes back to the chat', async () => {
-  assert.deepEqual(await js(`return [...document.querySelectorAll('.egroup [role=tab]')].map((t) => [t.querySelector('.doc-name').textContent, t.classList.contains('on'), t.querySelector('button').hidden])`), [['Chat', true, true]], 'the chat\'s chip heads the strip, alone at first: no × with nothing else to show');
+  assert.deepEqual(await js(`return [...document.querySelectorAll('.egroup [role=tab]')].map((t) => [t.querySelector('[data-part=label]').textContent, t.classList.contains('on'), t.querySelector('button').hidden])`), [['Chat', true, true]], 'the chat\'s chip heads the strip, alone at first: no × with nothing else to show');
   const [bellOnChat] = await boxes(['#bell']);
   await js(`[...document.querySelectorAll('#grp-changes .scm-file')].find((f) => f.dataset.path === 'app/reminders.js').click()`);
   // VS Code's diff editor, side by side at first: 3 lines added and 2 taken out, in its own two editors
@@ -525,7 +527,7 @@ step('a changed file opens its diff, side by side by default or one column; a cl
   assert.deepEqual(await js(`return [...document.querySelectorAll('.egroup.focus .group-actions [data-action]')].map((b) => [b.dataset.action, b.textContent])`),
     [['review', 'Submit review'], ['diff-inline', ''], ['split', ''], ['tabs', '']], 'Submit review, worded, then the switch\'s icon');
   // the change's tab says the file and where its change is (the working tree); opened by one click in the tree, it is a preview tab (italic)
-  assert.deepEqual(await js(`return [...document.querySelectorAll('.doc-tab:not([data-tab-kind="chat"])')].map((t) => [t.querySelector('.doc-name').textContent, t.querySelector('.doc-note').textContent, t.classList.contains('on'), getComputedStyle(t.querySelector('.doc-name')).fontStyle])`), [['reminders.js', 'Working Tree', true, 'italic']]);
+  assert.deepEqual(await js(`return [...document.querySelectorAll('.doc-tab:not([data-tab-kind="chat"])')].map((t) => [t.querySelector('[data-part=label]').textContent, t.querySelector('[data-part=note]').textContent, t.classList.contains('on'), getComputedStyle(t.querySelector('[data-part=label]')).fontStyle])`), [['reminders.js', 'Working Tree', true, 'italic']]);
   await click(ACT('diff-inline'));
   await until('one column', `!document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side') && !!document.querySelector('${ACT('diff-split')}')`);
   assert.equal(await js(`return ${CRUMBS}`), 'app/reminders.js', 'its path inside the task\'s folder is the breadcrumbs');
@@ -921,7 +923,7 @@ step('a new question arrives by itself and is answered in its own box: one choic
   await js(`document.querySelectorAll('#items .answer-form .ask-choice input')[1].click(); document.querySelector('#items .answer-form .ask-text').focus()`);
   for (const k of ['o', 'k']) { key(k); await sleep(60); }
   assert.deepEqual(await js(`return [...document.querySelectorAll('#items .answer-form .ask-choice input')].map((i) => i.checked).concat(document.querySelector('#items .answer-form .ask-text').value)`), [false, true, 'ok']);
-  assert.deepEqual(await js(`const b = document.querySelector('#items .answer-form .ask-reject'); const s = document.querySelector('#items .answer-form .ask-send'); return [b.textContent, !!b.querySelector('svg'), b.previousElementSibling.className, b.offsetHeight === s.offsetHeight]`), ['Reject', false, 'ask-send', true], 'two text buttons, one height, words only');
+  assert.deepEqual(await js(`const b = document.querySelector('#items .answer-form .ask-reject'); const s = document.querySelector('#items .answer-form .ask-send'); return [b.textContent, !!b.querySelector('.icon'), b.previousElementSibling === s, b.offsetHeight === s.offsetHeight]`), ['Reject', false, true, true], 'two Material buttons, one height, words only');
   // T037: a toast never covers the answer form's buttons
   assert.equal(await js(`status('✓ Plan version 1 agreed.', 'ok'); const t = document.querySelector('#status').getBoundingClientRect(); return [...document.querySelectorAll('#items .answer-form button, #items .answer-form')].some((x) => { const r = x.getBoundingClientRect(); return r.left < t.right && t.left < r.right && r.top < t.bottom && t.top < r.bottom; })`), false, 'the toast is clear of the answer form and its buttons');
   await shot('12b-question-reject-button');
@@ -1239,7 +1241,7 @@ step('three positions for a run: Hands on is the start; Moderate does work on th
 
 // The note page has no header: its name is its tab's, its actions are the title icons of the group that shows it.
 const NOTE_ACT = (id) => `.egroup:has(#view-pad) .group-actions [data-action="${id}"]`;
-const NOTE_NAME = '.egroup:has(#view-pad) .doc-tab.on .doc-name';
+const NOTE_NAME = '.egroup:has(#view-pad) .doc-tab.on [data-part=label]';
 step('the notepad: you write on it, pin a note from the chat, a session adds to it, and an entry can be removed', async () => {
   // the cards that post are done: the settings the fixture made for them go, so the steps below start from the defaults
   fs.rmSync(path.join(fx.root, 'presets'), { recursive: true, force: true });
@@ -1521,7 +1523,7 @@ step('files: the task folder as a tree that starts closed, with VS Code\'s file 
     ['icons/javascript.svg', 'icons/readme.svg', 'icons/document.svg', 'icons/folder-app-open.svg', true]);
   await shot('files-icons');
   await click('#grp-files .ft-file[data-path="app/names.js"]');
-  await until('the file in the editor, as a tab', `!!document.querySelector('#view-file')?.getClientRects().length && ${CRUMBS} === 'app/names.js' && D.code?.getModel()?.uri.path === '/app/names.js' && document.querySelector('.doc-tab:not([data-tab-kind="chat"]).on')?.textContent === 'names.js'`, 15000);
+  await until('the file in the editor, as a tab', `!!document.querySelector('#view-file')?.getClientRects().length && ${CRUMBS} === 'app/names.js' && D.code?.getModel()?.uri.path === '/app/names.js' && document.querySelector('.doc-tab:not([data-tab-kind="chat"]).on [data-part=label]')?.textContent === 'names.js'`, 15000);
   await noBackButton('#view-file');
   assert.equal(await js(`return D.code.getModel().getValue()`), names);
   assert.equal(await js(`return !document.querySelector('#composer').getClientRects().length`), true);
@@ -1663,7 +1665,7 @@ step('file editing: a made-up environment file opens for the user in the editor,
   assert.equal(fs.existsSync(path.join(fx.repo, 'deploy2.pem')), false);
   await js(`document.querySelector('.fv-name').value = 'notes-new.txt'`);
   await press('Create');
-  await until('made, and open in the editor as a tab', `D.code?.getModel()?.uri.path === '/notes-new.txt' && D.code.getModel().getValue() === '' && ${tab}?.textContent === 'notes-new.txt' && ${CRUMBS} === 'notes-new.txt'`);
+  await until('made, and open in the editor as a tab', `D.code?.getModel()?.uri.path === '/notes-new.txt' && D.code.getModel().getValue() === '' && ${tab}?.querySelector('[data-part=label]').textContent === 'notes-new.txt' && ${CRUMBS} === 'notes-new.txt'`);
   assert.equal(fs.readFileSync(path.join(fx.repo, 'notes-new.txt'), 'utf8'), '');
   // a key file stays locked: not opened, not written
   assert.match((await call('files_write', { path: 'deploy.pem', text: 'x', hash: null, force: true })).error, /deploy\.pem is not shown/);
@@ -1751,14 +1753,14 @@ step('suggestions on a report: selected words open a box, each suggestion is mar
 const OPEN_TABS = `document.querySelectorAll('.doc-tab:not([data-tab-kind="chat"])').length`;
 const closeAllTabs = async () => {
   for (let n = await js(`return ${OPEN_TABS}`); n > 0; n--) {
-    await js(`document.querySelector('.doc-tab:not([data-tab-kind="chat"]) .doc-x').click()`);
+    await js(`document.querySelector('.doc-tab:not([data-tab-kind="chat"]) [data-part=close]').click()`);
     await until('one tab fewer', `${OPEN_TABS} === ${n - 1}`);
   }
   await until('one group, the chat\'s', `document.querySelectorAll('.egroup').length === 1`);
 };
 // a double click on a file in the tree: its tab stays (a single click opens a preview tab the next one replaces)
 const openKept = (file) => js(`const r = document.querySelector('#grp-files .ft-file[data-path="${file}"]'); r.click(); r.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
-const tabsSay = () => js(`return [...document.querySelectorAll('.doc-tab:not([data-tab-kind="chat"])')].map((t) => [t.querySelector('.doc-name').textContent, t.classList.contains('on'), t.classList.contains('dirty')])`);
+const tabsSay = () => js(`return [...document.querySelectorAll('.doc-tab:not([data-tab-kind="chat"])')].map((t) => [t.querySelector('[data-part=label]').textContent, t.classList.contains('on'), t.classList.contains('dirty')])`);
 // the colour a word is drawn in on the editor's screen
 const wordColour = (host, word) => js(`const s = [...document.querySelectorAll('${host} .view-line span span')].find((x) => x.textContent === ${JSON.stringify(word)}); return s ? getComputedStyle(s).color : null`);
 
@@ -1870,7 +1872,7 @@ step('the chat beside the file: Split Right puts the file in a second group and 
   await until('the usual width again', async () => JSON.stringify(await side()) === '[300,300]');
   wc.sendInputEvent({ type: 'mouseMove', x: 5, y: 400 });
   // the second group goes with its last tab: the chat's group has the window again
-  await js(`document.querySelectorAll('.egroup')[1].querySelector('.doc-x').click()`);
+  await js(`document.querySelectorAll('.egroup')[1].querySelector('.doc-tab [data-part=close]').click()`);
   await until('one group again, no sash', `document.querySelectorAll('.egroup').length === 1 && !document.querySelector('#groups .sash') && S.layout.grid.group === 'g1'`);
   await closeAllTabs();
 });
@@ -1955,14 +1957,14 @@ step('Source Control: every changed file once, staged or not, as a tree or a lis
     await until('a tree again', `document.querySelector('#scm-view').title === 'View as List' && !!document.querySelector('#grp-changes .scm-dir-row')`);
     // a staged file's change is the disk against the last commit, as every other file's
     await click('#grp-changes .scm-file[data-path="docs/plan/steps.txt"]');
-    await until('its change', `document.querySelector('.doc-tab:not([data-tab-kind="chat"]).on .doc-note')?.textContent === 'Working Tree' && ${diffEd()}?.getModel()?.getValue() === 'one\\n'`, 10000);
+    await until('its change', `document.querySelector('.doc-tab:not([data-tab-kind="chat"]).on [data-part=note]')?.textContent === 'Working Tree' && ${diffEd()}?.getModel()?.getValue() === 'one\\n'`, 10000);
     // the Graph: newest first, each a dot on its line, the branch's name on the newest; the author in the tooltip
     assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-graph .scm-commit')].map((c) => [c.querySelector('.scm-subject').textContent, c.querySelector('.scm-ref-name')?.textContent ?? null, c.title.split('\\n')[1].split(' · ')[0], !!c.querySelector('svg.scm-lanes circle')])`),
       [['add the guide', 'master', 'test', true], ['start', null, 'test', true]]);
     await click(`#grp-graph .scm-commit[data-commit="${hash}"]`);
     await until('the commit\'s files under it', `[...document.querySelectorAll('#grp-graph .scm-file')].map((f) => f.querySelector('.scm-name').textContent + f.querySelector('.scm-letter').textContent).join() === 'guide.txtA'`);
     await click('#grp-graph .scm-file');
-    await until('the file\'s change in that commit, its tab named by the short hash', `document.querySelector('.doc-tab:not([data-tab-kind="chat"]).on .doc-note')?.textContent === ${JSON.stringify(hash.slice(0, 7))} && ${diffEd()}?.getModel()?.getValue() === 'how crews are named\\n' && ${diffEd(true)}.getModel().getValue() === ''`, 10000);
+    await until('the file\'s change in that commit, its tab named by the short hash', `document.querySelector('.doc-tab:not([data-tab-kind="chat"]).on [data-part=note]')?.textContent === ${JSON.stringify(hash.slice(0, 7))} && ${diffEd()}?.getModel()?.getValue() === 'how crews are named\\n' && ${diffEd(true)}.getModel().getValue() === ''`, 10000);
     await shot('scm-graph');
     await click(`#grp-graph .scm-commit[data-commit="${hash}"]`);
     await until('folded again', `!document.querySelector('#grp-graph .scm-file')`);
@@ -2866,7 +2868,7 @@ step('every bar has one centre line: each icon and word within 1px of it; the ti
 // ---- 1.1.0: the activity strip, as VS Code's: one icon per part of the side bar ----
 step('the activity strip picks the side bar\'s part, each a drawing with its name in the tooltip: a part shows its own groups only, switching moves nothing else, a click on the part shown folds the side bar, Team has a dot while a session works, Source Control counts every change, and the part is kept for the task', async () => {
   assert.deepEqual(await js(`return [...document.querySelectorAll('#activity [data-id], #settings-open')].map((b) => [b.dataset.id || b.id, b.getAttribute('aria-label').split(':')[0], b.querySelector('.icon').textContent])`),
-    [['code', 'Code', 'folder_open'], ['search', 'Search', 'search'], ['scm', 'Source control', 'fork_right'], ['team', 'Team', 'groups'], ['steps', 'Steps', 'checklist'], ['notes', 'Notes', 'description'], ['rules', 'Rules', 'gavel'], ['skills', 'Skills', 'psychology'], ['settings-open', 'Manage', 'settings']], 'eight parts, then the gear');
+    [['code', 'Code', 'folder_open'], ['search', 'Search', 'search'], ['scm', 'Source control', 'fork_right'], ['team', 'Team', 'groups'], ['steps', 'Steps', 'checklist'], ['notes', 'Notes', 'description'], ['rules', 'Rules', 'gavel'], ['skills', 'Skills', 'psychology'], ['settings-open', 'Settings (ctrl+,)', 'settings']], 'eight parts, then the gear');
   const shownGroups = () => js(`return [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group).sort()`);
   const fixed = ['#main', '#activity', '#settings-open', '#side-head', '#side'];
   const before = await boxes(fixed);

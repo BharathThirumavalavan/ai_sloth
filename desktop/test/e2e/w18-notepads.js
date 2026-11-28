@@ -6,7 +6,7 @@ module.exports = (step, T) => {
   const { fx, assert, sleep, fs, path } = T;
   const NP = path.join(fx.root, 'notepads');
   const ACT = (id) => `.egroup:has(#view-pad) .group-actions [data-action="${id}"]`;
-  const NAME = '.egroup:has(#view-pad) .doc-tab.on .doc-name';
+  const NAME = '.egroup:has(#view-pad) .doc-tab.on [data-part=label]';
   const CHAT_TAB = '.egroup [data-key="chat"]';
   const H1 = `document.querySelector('#pad-body .pad-text h4[data-level="1"]')`;  // md.js draws a "# " heading as h4 with its level
   const PLANNING = '# Planning\n\nEvery plan names its rows.\n\n| Part | Rule |\n|---|---|\n| Scope | One issue at a time |\n| Tests | Each row has one |\n';
