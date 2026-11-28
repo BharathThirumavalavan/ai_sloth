@@ -12,7 +12,7 @@
     return el;
   }
 
-  // el becomes the list of a folder's rows, which sit at depth: its guide runs down its left, under the folder's chevron.
+  // el becomes the list of a folder's rows, which sit at depth; each of them draws the folder's guide (files.css).
   function kids(el, depth) {
     el.classList.add('tree-kids');
     el.setAttribute('role', 'group');

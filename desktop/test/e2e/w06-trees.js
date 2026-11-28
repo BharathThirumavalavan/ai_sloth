@@ -9,6 +9,17 @@ module.exports = (step, T) => {
   // the box that scrolls a tree, whichever part of the side bar holds it
   const SCROLLER = `const scroller = (el) => { for (let p = el.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight) return p; return null; };`;
   const pad = (sel) => `parseFloat(getComputedStyle(document.querySelector(${JSON.stringify(sel)})).paddingLeft)`;
+  // a folder row's guide as the first row inside it draws it: [under the folder's chevron, drawn that far in, its colour,
+  // its lit colour ('' when not lit, 'misplaced' when lit off the chevron)]
+  const GUIDE = `const guide = (sel) => {
+    const f = document.querySelector(sel); let g = f.nextElementSibling;
+    while (!g.classList.contains('tree-kids')) g = g.nextElementSibling;
+    const kid = g.querySelector('.tree-row'), s = getComputedStyle(kid), k = parseFloat(getComputedStyle(f).getPropertyValue('--depth')), t = f.querySelector('.tree-twisty').getBoundingClientRect();
+    const chevron = t.left + t.width / 2, [litX, lineX] = s.backgroundPositionX.split(',').map((v) => kid.getBoundingClientRect().left + parseFloat(v));
+    const [lit, line] = [/^linear-gradient\\(([a-z-]+\\([^)]*\\)|[a-z]+)/, /repeating-linear-gradient\\(to right, ([a-z-]+\\([^)]*\\)|[a-z]+)/].map((re) => ${drawnRgb}(re.exec(s.backgroundImage)[1]));
+    return [Math.abs(lineX + 16 * k - chevron) <= 1, parseFloat(s.backgroundSize.split(',').at(-1)) > 16 * k, line,
+      lit === 'rgba(0, 0, 0, 0)' ? '' : Math.abs(litX - chevron) <= 1 ? lit : 'misplaced'];
+  };`;
   const shots = async (name) => {
     for (const [w, h] of [[1600, 1000], [1100, 800]]) { await T.size(w, h); await T.shot(`${name}-${w}`); }
     await T.size(1600, 1000);
@@ -38,23 +49,35 @@ module.exports = (step, T) => {
       await T.click(`#grp-files .ft-dir[data-path="${folder}"]`);
       await T.until(`${folder} open`, `!!document.querySelector('#grp-files .ft-dir[data-path="${folder}"] + .ft-kids .ft-row')`);
     }
-    // each level 16px further in, from 12px; each open folder's guide 1px, under its chevron, at 29, 45, 61 ... px
+    // each level 16px further in, from 12px; each open folder's guide 1px, drawn by every row in it, under its chevron
     assert.deepEqual(await T.js(`return ['deep', 'deep/one', 'deep/one/two', 'deep/one/two/three'].map((p) => parseFloat(getComputedStyle(document.querySelector('#grp-files [data-path="' + p + '"]')).paddingLeft))`),
       [12, 28, 44, 60], 'rows 16px deeper each level');
-    const guides = await T.js(`return ['deep', 'deep/one', 'deep/one/two'].map((p) => { const g = document.querySelector('#grp-files [data-path="' + p + '"] + .tree-kids'), s = getComputedStyle(g, '::before');
-      return [s.left, s.borderLeftWidth, ${drawnRgb}(s.borderLeftColor), g.getBoundingClientRect().height > 28 * 3]; })`);
-    assert.deepEqual(guides, [['29px', '1px', 'rgb(64, 71, 74)', true], ['45px', '1px', 'rgb(64, 71, 74)', true], ['61px', '1px', 'rgb(64, 71, 74)', true]], 'a guide down each open folder, outline-variant, shown without the pointer on it');
+    const guides = await T.js(`${GUIDE} return ['deep', 'deep/one', 'deep/one/two'].map((p) => guide('#grp-files [data-path="' + p + '"]'))`);
+    assert.deepEqual(guides, Array(3).fill([true, true, 'rgb(64, 71, 74)', '']), 'a guide down each open folder in every row it holds, under the folder\'s chevron, outline-variant, shown without the pointer on it');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#grp-files .tree-kids')].filter((g) => getComputedStyle(g, '::before').content !== 'none').length`), 0, 'no guide but the rows\' own');
     assert.equal(await T.js(`return document.querySelector('#grp-files .ft-file').getBoundingClientRect().height`), 28, 'rows 28px');
     await T.js(`document.querySelector('#grp-files [data-path="deep/one/two/two-01.txt"]').focus()`);
     await T.until('the row has the keyboard', `document.activeElement?.dataset?.path === 'deep/one/two/two-01.txt'`);
-    await T.until('the guide of the folder holding the row lit', `${drawnRgb}(getComputedStyle(document.querySelector('#grp-files [data-path="deep/one/two"] + .tree-kids'), '::before').borderLeftColor) === 'rgb(138, 146, 149)'`);
-    assert.equal(await T.js(`return ${drawnRgb}(getComputedStyle(document.querySelector('#grp-files [data-path="deep/one"] + .tree-kids'), '::before').borderLeftColor)`), 'rgb(64, 71, 74)', 'only that one');
+    await T.until('the guide of the folder holding the row lit', async () => (await T.js(`${GUIDE} return guide('#grp-files [data-path="deep/one/two"]')[3]`)) === 'rgb(138, 146, 149)');
+    assert.deepEqual(await T.js(`${GUIDE} return [guide('#grp-files [data-path="deep/one/two"]'), guide('#grp-files [data-path="deep/one"]')[3]]`), [[true, true, 'rgb(64, 71, 74)', 'rgb(138, 146, 149)'], ''], 'only that one, lit under its own chevron');
+    // a folder with nothing in it: its note is no row, so no guide beside it
+    fs.mkdirSync(path.join(fx.repo, 'w06-empty'));
+    try {
+      await T.js(`dispatchEvent(new Event('focus'))`);
+      await T.until('the empty folder listed', `!!document.querySelector('#grp-files .ft-dir[data-path="w06-empty"]')`, 10000);
+      await T.click('#grp-files .ft-dir[data-path="w06-empty"]');
+      await T.until('its note', `document.querySelector('#grp-files .ft-dir[data-path="w06-empty"] + .tree-kids .ft-note')?.textContent === 'empty'`);
+      assert.deepEqual(await T.js(`const note = document.querySelector('#grp-files .ft-dir[data-path="w06-empty"] + .tree-kids .ft-note'); return [getComputedStyle(note).backgroundImage, getComputedStyle(note.parentElement, '::before').content]`),
+        ['none', 'none'], 'no guide beside an empty folder\'s note');
+      await T.click('#grp-files .ft-dir[data-path="w06-empty"]');
+    } finally { fs.rmSync(path.join(fx.repo, 'w06-empty'), { recursive: true, force: true }); }
     await T.openTab('scm');
     await T.until('changes listed', `document.querySelectorAll('#grp-changes .scm-file').length >= 2`, 10000);
     assert.deepEqual([await T.js(`return ${pad('#grp-changes .scm-part')}`), await T.js(`return ${pad('#grp-changes .scm-repo')}`), await T.js(`return ${pad('#grp-changes .scm-dir-row')}`), await T.js(`return ${pad('#grp-changes .scm-file')}`)], [12, 28, 28, 44]);
-    assert.deepEqual(await T.js(`return ['repositories', 'changes'].map((s) => getComputedStyle(document.querySelector('#grp-changes [data-fold="scm:' + s + '"] ~ .tree-kids'), '::before').left).concat(getComputedStyle(document.querySelector('#grp-changes .scm-dir-row + .tree-kids'), '::before').left)`), ['29px', '29px', '45px']);
-    assert.deepEqual(await T.js(`const box = document.querySelector('#scm-message').parentElement, kids = document.querySelector('#grp-changes [data-fold="scm:changes"] ~ .tree-kids');
-      return [!!box.closest('.tree-kids'), kids.getBoundingClientRect().top >= box.getBoundingClientRect().bottom]`), [false, true], 'no guide line beside the commit box: it runs only beside the changed files under it');
+    assert.deepEqual(await T.js(`${GUIDE} return ['[data-fold="scm:repositories"]', '[data-fold="scm:changes"]', '.scm-dir-row'].map((s) => guide('#grp-changes ' + s).slice(0, 2))`), Array(3).fill([true, true]), 'Source Control\'s guides under their chevrons');
+    assert.deepEqual(await T.js(`const box = document.querySelector('#scm-message').parentElement;
+      return [!!box.closest('.tree-kids'), getComputedStyle(box).backgroundImage, [...document.querySelectorAll('#grp-changes .tree-kids')].filter((g) => getComputedStyle(g, '::before').content !== 'none').length]`),
+      [false, 'none', 0], 'no guide line beside the commit box: only the changed files\' rows under it draw one');
     await T.openTab('code');
     await shots('w06-tree');
   });
