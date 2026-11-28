@@ -25,7 +25,7 @@
 
   function brandTitle({ title = 'ai_sloth', src = 'components/brand/icon-original.png' } = {}) {
     return h('span', { class: 'inline-flex items-center gap-2 font-sans text-title-small-emphasized text-on-surface' },
-      h('img', { src, alt: '', width: '20', height: '20', class: 'size-5 shrink-0' }), title);
+      h('img', { src, alt: '', width: '20', height: '20', class: 'size-5 shrink-0 rounded-full' }), title);
   }
 
   // filled-high is one tone lower, so neutral pills on it show.
