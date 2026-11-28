@@ -315,7 +315,8 @@ const ago = (iso) => {
 const commitTitle = (c) => `${c.short} · ${c.subject}\n${c.author} · ${new Date(c.at).toLocaleString()} (${ago(c.at)})`;
 
 function paintGraph() {
-  const repos = Array.isArray(SC.repos) ? SC.repos : [];
+  const repos = Array.isArray(SC.repos) ? SC.repos : [], count = repos.reduce((n, r) => n + (SC.graphs[r.repo]?.length || 0), 0);
+  foldSum('graph', count ? plural(count, 'commit') : '', true);
   keyed($('#grp-graph'), [repos.map((r) => r.repo), SC.graphs, SC.open, SC.files], () => repos.map((repo) => {
     const commits = SC.graphs[repo.repo];
     if (!commits) return null;
