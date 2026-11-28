@@ -479,10 +479,10 @@ module.exports = (step, T) => {
       const line = `document.querySelector('#board-sloth-w01long [data-path]')`;
       await T.until('the task without a title on the board', `!!${line}`);
       const cut = () => T.js(`const l = ${line}, [head, tail] = l.children;
-        return [Math.round(l.getBoundingClientRect().height), head.textContent.startsWith('/home/someone/'), head.scrollWidth > head.clientWidth, tail.textContent, tail.scrollWidth <= tail.clientWidth, l.dataset.tip]`);
+        return [Math.round(l.getBoundingClientRect().height) === parseFloat(getComputedStyle(l).lineHeight), head.textContent.startsWith('/home/someone/'), head.scrollWidth > head.clientWidth, tail.textContent, tail.scrollWidth <= tail.clientWidth, l.dataset.tip]`);
       for (const [w, hgt] of [[1600, 1000], [1100, 800]]) {
         await T.size(w, hgt);
-        assert.deepEqual(await cut(), [24, true, true, 'alpha-int', true, cwd], `at ${w}: one line, its start cut, the last folder whole, the whole path in the tooltip`);
+        assert.deepEqual(await cut(), [true, true, true, 'alpha-int', true, cwd], `at ${w}: one line, its start cut, the last folder whole, the whole path in the tooltip`);
         await T.shot(`w01-board-path-${w}`);
       }
       await T.click('#board-close');
