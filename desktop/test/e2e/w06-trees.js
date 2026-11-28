@@ -104,9 +104,9 @@ module.exports = (step, T) => {
     try {
       await T.js(`dispatchEvent(new Event('focus'))`);
       const chain = `[...document.querySelectorAll('#grp-changes .scm-dir-row')].find((r) => r.textContent.includes('basic-languages'))`;
-      await T.until('desktop/monaco/vs/basic-languages as one row', `${chain}?.textContent.endsWith('desktop/monaco/vs/basic-languages')`, 10000);
+      await T.until('desktop/monaco/vs/basic-languages as one row', `${chain}?.querySelector('.truncate').textContent === 'desktop/monaco/vs/basic-languages'`, 10000);
       assert.deepEqual(await T.js(`${GUIDE} const c = ${chain}; return [getComputedStyle(c).paddingLeft, guide('#grp-changes [data-fold="' + c.dataset.fold + '"]').slice(0, 2), getComputedStyle(c.nextElementSibling.querySelector('.scm-dir-row')).paddingLeft]`),
-        ['20px', [true, true], '28px'], 'the chain one level in, its language folders one more, their guide under its chevron');
+        ['12px', [true, true], '20px'], 'the chain at the top of Changes, its language folders one level in, their guide under its chevron');
       await shots('w06-scm-deep');
     } finally { fs.rmSync(monaco, { recursive: true, force: true }); }
     await T.js(`dispatchEvent(new Event('focus'))`);
