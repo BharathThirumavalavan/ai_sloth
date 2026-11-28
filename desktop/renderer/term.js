@@ -4,10 +4,17 @@
 // cursor that does not blink, links that open on a click, Ctrl+F to find, wide characters measured right.
 (function () {
   // VS Code's terminal colours (its dark theme), on the window's own background, text and teal (app.css :root)
-  const token = (name, fallback) => (parent === window ? fallback : parent.cssHex(name));
-  const theme = { background: token('bg', '#1a1b1e'), foreground: '#cccccc', cursor: '#2fb3c7', cursorAccent: token('bg', '#1a1b1e'), selectionBackground: '#167d8d88',
+  // The window's colours, also set on this page for term.css; a page opened on its own keeps term.css's fallbacks.
+  const colours = () => {
+    if (parent === window) return {};
+    const c = Object.fromEntries(['bg', 'side', 'band', 'edge', 'text', 'body', 'dim', 'accent'].map((n) => [n, parent.cssHex(n)]));
+    for (const [n, v] of Object.entries(c)) document.documentElement.style.setProperty(`--${n}`, v);
+    return c;
+  };
+  const themeOf = (c) => ({ background: c.bg || '#1a1b1e', foreground: '#cccccc', cursor: '#2fb3c7', cursorAccent: c.bg || '#1a1b1e', selectionBackground: '#167d8d88',
     black: '#000000', red: '#cd3131', green: '#0dbc79', yellow: '#e5e510', blue: '#2472c8', magenta: '#bc3fbc', cyan: '#11a8cd', white: '#e5e5e5',
-    brightBlack: '#666666', brightRed: '#f14c4c', brightGreen: '#23d18b', brightYellow: '#f5f543', brightBlue: '#3b8eea', brightMagenta: '#d670d6', brightCyan: '#29b8db', brightWhite: '#e5e5e5' };
+    brightBlack: '#666666', brightRed: '#f14c4c', brightGreen: '#23d18b', brightYellow: '#f5f543', brightBlue: '#3b8eea', brightMagenta: '#d670d6', brightCyan: '#29b8db', brightWhite: '#e5e5e5' });
+  const theme = themeOf(colours());
   const open = (uri) => window.onTermLink && window.onTermLink(uri);
   const term = new Terminal({ fontFamily: '"JetBrains Mono", monospace', fontSize: 14, lineHeight: 1, scrollback: 5000, allowProposedApi: true, theme,
     cursorBlink: false, cursorStyle: 'block', cursorInactiveStyle: 'outline', drawBoldTextInBrightColors: true, minimumContrastRatio: 4.5,
@@ -66,6 +73,7 @@
   window.termWrite = (bytes) => term.write(bytes);
   window.termReset = () => { term.reset(); size(); };
   window.termFocus = () => term.focus();
+  window.termTheme = () => { term.options.theme = themeOf(colours()); };
   window.termSize = () => [term.cols, term.rows];
   window.termText = () => {  // what the terminal holds, as text (a test reads it: the graphics card draws no page elements)
     const b = term.buffer.active, out = [];

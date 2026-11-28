@@ -1,5 +1,5 @@
 // W9: the side bar's sections as VS Code's panes. Each scrolls its own rows under a header that stays; a folded one
-// docks at the bottom; the line between two open ones drags and the sizes are kept; a header's tools show on hover.
+// stays in its place as its header; the line between two open ones drags and the sizes are kept; a header's tools show on hover.
 module.exports = (step, T) => {
   const { fx, assert, fs, path } = T;
   const files = '.group[data-group="files"]', editors = '.group[data-group="editors"]';
@@ -24,6 +24,7 @@ module.exports = (step, T) => {
     await T.until('the many folder in Files', `!!document.querySelector('#grp-files .ft-dir[data-path="many"]')`, 10000);
     if (await T.js(`return document.querySelector('#grp-files .ft-dir[data-path="many"]').getAttribute('aria-expanded') !== 'true'`)) await T.click('#grp-files .ft-dir[data-path="many"]');
     await T.until('its rows', `document.querySelectorAll('#grp-files .ft-dir[data-path="many"] + .ft-kids .ft-row').length === 80`);
+    assert.ok(await T.js(`const b = document.querySelector('${editors} > .pane-body'); return b.querySelector('.fold-inner').offsetHeight >= b.clientHeight - 1`), 'Open Editors is only as tall as its rows, as in VS Code');
     const body = `document.querySelector('${files} > .pane-body')`;
     await T.until('Files longer than its pane', `${body}.scrollHeight > ${body}.clientHeight + 200`);
     const [head, eHead] = [await box(`${files} .side-title`), await box(`${editors} > .fold`)];
@@ -52,14 +53,26 @@ module.exports = (step, T) => {
     await shots('w09-panes');
   });
 
-  step('W9 a folded section docks at the bottom of the side bar as its one-line header; unfolded, it is back on top', async () => {
+  step('W9 a folded section stays in its place as its one-line header, the next section right under it; the open ones take the free height', async () => {
     await T.click(`${editors} .fold`);
     await T.until('Open Editors folded', `document.querySelector('${editors}').classList.contains('is-folded')`);
     await T.sleep(200);
     const [g, f, side] = [await box(editors), await box(files), await box('#side-scroll')];
-    assert.deepEqual([g.height <= 24, g.bottom, g.top >= f.bottom], [true, side.bottom, true], 'its header alone, at the side bar\'s bottom, under Files');
-    assert.ok(f.top < g.top && f.height > side.height - 60, 'Files takes the rest of the height');
+    assert.deepEqual([g.height <= 24, g.top <= side.top + 1, Math.abs(f.top - g.bottom) <= 2], [true, true, true], 'its header alone, still on top, Files right under it');
+    assert.ok(Math.abs(f.bottom - side.bottom) <= 1 && f.height > side.height - 60, 'Files takes the rest of the height');
     await shots('w09-docked');
+    // Notes: a closed section between open ones sits right under the one before it, never at the bottom
+    await T.openTab('notes');
+    const notes = ['taskdocs', 'tasknotes', 'secrets'].map((n) => `.group[data-group="${n}"]`);
+    for (const n of notes) await unfold(n);
+    await T.click(`${notes[1]} .fold`);
+    await T.until('Task notes folded', `document.querySelector('${notes[1]}').classList.contains('is-folded')`);
+    await T.sleep(200);
+    const [docs, tn, sec] = [await box(notes[0]), await box(notes[1]), await box(notes[2])];
+    assert.deepEqual([Math.abs(tn.top - docs.bottom) <= 2, tn.height <= 24, Math.abs(sec.top - tn.bottom) <= 2], [true, true, true], 'Task notes\' header right under Docs, Secrets right under it');
+    await T.click(`${notes[1]} .fold`);
+    await T.until('Task notes open', `!document.querySelector('${notes[1]}').classList.contains('is-folded')`);
+    await T.openTab('code');
     await T.click(`${editors} .fold`);
     await T.until('Open Editors open again', `!document.querySelector('${editors}').classList.contains('is-folded')`);
     await T.sleep(200);
@@ -83,19 +96,25 @@ module.exports = (step, T) => {
     assert.ok(Math.abs(e2.height - e1.height) <= 2 && Math.abs(f2.height - f1.height) <= 2, `the same sizes after the reload (${e1.height}/${f1.height} then ${e2.height}/${f2.height})`);
   });
 
-  step('W9 a section header\'s tools (three at most) show only while the pointer is on its pane or the keyboard is in it', async () => {
+  step('W9 the Explorer\'s title holds New File, New Folder, Refresh and Collapse Folders, always shown (E01, E16); a section header\'s tools (three at most) show only while the pointer is on its pane or the keyboard is in it', async () => {
     await away();
     await T.js(`document.activeElement?.blur()`);
-    const seen = () => T.js(`return ['#files-add', '#files-refresh', '#files-collapse'].map((s) => getComputedStyle(document.querySelector(s)).visibility)`);
-    assert.deepEqual(await seen(), ['hidden', 'hidden', 'hidden'], 'hidden with the pointer elsewhere');
+    const shown = (sels) => T.js(`return ${JSON.stringify(sels)}.map((s) => { const b = document.querySelector(s); return !!b.getClientRects().length && getComputedStyle(b).visibility; })`);
+    assert.deepEqual(await shown(['#files-add', '#files-folder', '#files-refresh', '#files-collapse']), ['visible', 'visible', 'visible', 'visible'], 'the Explorer\'s tools, with the pointer elsewhere');
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#side .side-title')].map((t) => t.querySelectorAll(':scope > button.add').length).filter((n) => n > 3)`), [], 'no header has more than three');
-    const head = await box(`${files} .side-title`);
+    await T.openTab('notes');
+    await away();
+    const secrets = '.group[data-group="secrets"]';
+    assert.deepEqual(await shown(['#secret-add']), ['hidden'], 'a section\'s tool hidden with the pointer elsewhere');
+    const head = await box(`${secrets} .side-title`);
     T.wc.sendInputEvent({ type: 'mouseMove', x: head.x, y: head.y });
     await T.sleep(150);
-    assert.deepEqual(await seen(), ['visible', 'visible', 'visible'], 'shown under the pointer');
+    assert.deepEqual(await shown(['#secret-add']), ['visible'], 'shown under the pointer');
     await away();
-    await T.js(`document.querySelector('${files} .fold').focus()`);
-    assert.deepEqual(await seen(), ['visible', 'visible', 'visible'], 'shown with the keyboard in the pane');
+    await T.js(`document.querySelector('${secrets} .fold').focus()`);
+    assert.deepEqual(await shown(['#secret-add']), ['visible'], 'shown with the keyboard in the pane');
+    await T.js(`document.activeElement?.blur()`);
+    await T.openTab('code');
     // collapse all closes every folder, refresh keeps the rows
     await T.click('#files-collapse');
     await T.until('no folder open', `!document.querySelector('#grp-files .ft-dir[aria-expanded="true"]:not(.tree-sticky *)')`);

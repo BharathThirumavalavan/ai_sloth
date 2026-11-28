@@ -46,7 +46,7 @@
       'editorLineNumber.foreground': t('faint'), 'editorLineNumber.activeForeground': t('text'),
       'editor.lineHighlightBackground': t('ask'), 'editor.lineHighlightBorder': '#00000000',
       'editor.selectionBackground': '#167d8d88', 'editor.inactiveSelectionBackground': '#167d8d44', 'editor.selectionHighlightBackground': '#167d8d33',
-      'editor.findMatchBackground': '#167d8d99', 'editor.findMatchHighlightBackground': '#167d8d44', 'editorCursor.foreground': '#2fb3c7',
+      'editor.findMatchBackground': t('color-warn-container'), 'editor.findMatchHighlightBackground': `${t('color-warn-container')}99`, 'editorCursor.foreground': '#2fb3c7',
       'editorIndentGuide.background1': t('line'), 'editorIndentGuide.activeBackground1': t('edge'), 'editorWhitespace.foreground': t('edge'),
       'editorWidget.background': t('side'), 'editorWidget.border': t('edge'), 'editorHoverWidget.background': t('side'), 'editorHoverWidget.border': t('edge'),
       'menu.background': t('side'), 'menu.border': t('edge'), 'menu.selectionBackground': t('band'),
@@ -157,5 +157,8 @@
     return true;
   }
 
-  root.Editor = { load, OPTIONS, colourBlock, styleOf, problems, onProblems };
+  // the theme's colours changed: every open editor takes them at once
+  const retheme = () => loading?.then((monaco) => { theme(monaco); monaco.editor.setTheme('sloth'); });
+
+  root.Editor = { load, OPTIONS, colourBlock, styleOf, problems, onProblems, retheme };
 })(window);

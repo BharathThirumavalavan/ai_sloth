@@ -51,10 +51,11 @@ module.exports = (step, T) => {
       return [document.querySelector(${JSON.stringify(TAB)}).querySelector('[data-part=label]').textContent, document.querySelector(${JSON.stringify(TAB)}).querySelector('[data-part=note]').textContent,
         p.querySelector('.skill-page').firstElementChild === u, u.getBoundingClientRect().bottom <= p.querySelector('.skill-body').getBoundingClientRect().top,
         [...u.querySelectorAll('.skill-named button')].map((b) => b.lastChild.textContent), u.querySelector('.skill-required').textContent, u.querySelector('.skill-called').textContent,
-        u.querySelector('.skill-when').textContent, p.querySelector('pre[data-lang="yaml"]')?.textContent.split('\\n')[0],
+        u.querySelector('.skill-when').textContent, [...p.querySelectorAll('.skill-head h1, .skill-head p')].map((x) => x.textContent), p.querySelector('.skill-body').textContent.includes('name:'),
         document.querySelector(${JSON.stringify(ROW('aisloth:review-notes'))}).getAttribute('aria-selected')]`),
-    ['review-notes', 'aisloth', true, true, ['w19team (builder)'], 'Required by w19team: *-build.md must name it', 'No session of a task here has called it yet.', WHEN, 'name: review-notes', 'true'],
-    'its name and folder on the tab; who uses it first, each preset a chip; the front matter as YAML; its row lit');
+    ['review-notes', 'aisloth', true, true, ['w19team (builder)'], 'Required by w19team: *-build.md must name it', 'No session of a task here has called it yet.', WHEN,
+      ['review-notes', 'Read the task\'s notes before a review.'], false, 'true'],
+    'its name and folder on the tab; who uses it first, each preset a chip; the front matter as the title and the line under it, never as YAML; its row lit');
     assert.deepEqual(await T.js(`return [...document.querySelectorAll(${JSON.stringify('.egroup.focus .group-actions button')})].map((b) => b.dataset.action).filter((a) => a.startsWith('skill-'))`),
       ['skill-remove', 'skill-edit']);
     await shots('w19-skill-tab');
@@ -116,14 +117,14 @@ module.exports = (step, T) => {
     await T.click('#skills-import-open');
     await T.until('the list of what Claude Code has', `document.querySelectorAll('.egroup.focus .view-skill-import .import-row').length === 2`);
     assert.deepEqual(await T.js(`return [document.querySelector(${JSON.stringify(TAB)}).querySelector('[data-part=label]').textContent, [...document.querySelectorAll('.egroup.focus .import-row')].map((r) => [r.dataset.import, r.querySelector('[role=checkbox]').getAttribute('aria-checked') === 'true', r.querySelector('.import-desc').textContent]),
-      document.querySelector('.egroup.focus .view-skill-import .fv-foot button').lastChild.textContent, document.querySelector('.egroup.focus .view-skill-import .fv-said-line').textContent.endsWith(${JSON.stringify(WHEN)})]`),
+      document.querySelector('.egroup.focus .view-skill-import .import-foot button').lastChild.textContent, document.querySelector('.egroup.focus .view-skill-import .import-said').textContent.endsWith(${JSON.stringify(WHEN)})]`),
     ['Import from Claude Code', [['graphify', false, 'Draws a graph.'], ['kickoff', true, 'Starts a session.']], 'Import 1', true]);
-    await T.click('.egroup.focus .view-skill-import .fv-foot button');
+    await T.click('.egroup.focus .view-skill-import .import-foot button');
     await T.until('copied: the skill is in the user\'s own section', `!!document.querySelector(${JSON.stringify(ROW('aisloth:kickoff'))})`);
     assert.equal(fs.readFileSync(path.join(SKD, 'aisloth/skills/kickoff/SKILL.md'), 'utf8'), '---\nname: kickoff\ndescription: Starts a session.\n---\n');
     assert.equal(fs.existsSync(path.join(SKD, 'aisloth/skills/graphify')), false, 'only the ticked one');
     assert.equal(await T.text('#status'), `✓ Import: copied 1 skill. ${WHEN}`);
-    await T.until('the list says it is here now, its tick taken and fixed', `((r) => r?.querySelector('[data-here]')?.lastChild.textContent === 'Here' && r.querySelector('[role=checkbox]:disabled')?.getAttribute('aria-checked') === 'true')
+    await T.until('the list says it is here now, its tick taken and fixed', `((r) => r?.querySelector('[data-here]')?.lastChild.textContent === 'Here' && r.querySelector('[data-here]').disabled && getComputedStyle(r.querySelector('.import-name')).opacity === '0.38' && r.querySelector('[role=checkbox]:disabled')?.getAttribute('aria-checked') === 'true')
       ([...document.querySelectorAll('.egroup.focus .import-row')].find((x) => x.dataset.import === 'kickoff'))`);
   });
 

@@ -72,12 +72,12 @@ module.exports = (step, T) => {
   step('w24 a note on a line has a mark in the margin; Add note in the editor menu makes one; Done and × close and delete', async () => {
     await T.openTab('code');
     await T.js(`openFile(${JSON.stringify(FILE)}, 1, { preview: false })`);
-    await T.until('the file shows its note mark', `document.querySelectorAll('.monaco-editor .cgmr.rounded-full.bg-teal').length === 1`, 15000);
+    await T.until('the file shows its note mark', `document.querySelectorAll('.monaco-editor .cgmr.cm-mark.text-primary').length === 1`, 15000);
     await T.js(`const ed = [...CM.editors.keys()].find((e) => e.getModel() && /notes-target/.test(e.getModel().uri.path)); ed.setPosition({ lineNumber: 15, column: 1 }); ed.getAction('sloth.note-add').run();`);
     await T.until('the box under line 15', `!!document.querySelector('.monaco-editor .rv-edit textarea')`);
     await T.js(`const t = document.querySelector('.monaco-editor .rv-edit textarea'); t.value = 'Check the bounds'; [...document.querySelectorAll('.monaco-editor .rv-edit .rv-ok')].at(-1).click()`);
     await wait('the note on a line kept', () => rows().some((r) => r.body === 'Check the bounds' && r.file === FILE && r.line === 15 && r.by === 'user'));
-    await T.until('two marks now', `document.querySelectorAll('.monaco-editor .cgmr.rounded-full.bg-teal').length === 2`, 10000);
+    await T.until('two marks now', `document.querySelectorAll('.monaco-editor .cgmr.cm-mark.text-primary').length === 2`, 10000);
     await T.openTab('notes');
     await T.js(`document.querySelector('#grp-tasknotes [data-note="n1"] [aria-label="It is dealt with"]').click()`);
     await wait('n1 done', () => now('n1').status === 'done');
