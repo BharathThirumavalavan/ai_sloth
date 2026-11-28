@@ -272,8 +272,8 @@
   const languageChip = (language) => statusBadge({ role: 'neutral', label: language, icon: null, small: true });
 
   function ruleRow({ rule, language, maps } = {}) {
-    return h('div', { class: 'flex min-h-10 items-center gap-4 border-b border-outline-variant px-3 font-sans text-body-medium text-on-surface' },
-      h('span', { class: 'min-w-0 flex-1', text: rule }),
+    return h('div', { class: 'flex h-10 items-center gap-4 border-b border-outline-variant px-3 font-sans text-body-medium text-on-surface' },
+      tooltip(h('span', { class: 'min-w-0 flex-1 truncate', text: rule }), rule),
       h('span', { class: 'w-32 shrink-0' }, languageChip(language)),
       h('span', { class: 'w-56 shrink-0 truncate' }, mono(maps)));
   }
