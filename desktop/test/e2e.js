@@ -2229,7 +2229,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   const title = `document.querySelector('#view-settings h1')?.textContent`;
   await openSettings();
   await until('the Team page, on the preset new tasks start with',`!document.querySelector('#view-settings').hidden && ${title} === 'Team' && document.querySelector('[data-preset-pick]').value === 'medium'`);
-  assert.deepEqual(await js(`return [!document.querySelector('#composer').getClientRects().length, [...document.querySelectorAll('#view-settings .st-list')[0].querySelectorAll('.st-row b')].map((b) => b.textContent)]`),
+  assert.deepEqual(await js(`return [!document.querySelector('#composer').getClientRects().length, [...document.querySelectorAll('#view-settings .st-list:not([data-sessions])')[0].querySelectorAll('.st-row b')].map((b) => b.textContent)]`),
     [true, ['coordinator', 'builder', 'tester']], 'no message box on a settings page; the preset\'s sessions are listed');
   // settings are a tab: their page fills the body of the group that shows it, the side bar stays as it was; the way in
   // is the gear at the strip's foot, as in VS Code
@@ -2357,7 +2357,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await click('[data-preset="import"]');
   await until('a name that is taken imports nothing', `document.querySelector('.st-said.bad')?.textContent.includes('there is already a preset named shared')`);
   await type2('[data-preset-pick]', 'pair');
-  await until('back on my own preset', `document.querySelector('[data-preset-pick]').value === 'pair' && [...document.querySelectorAll('#view-settings .st-list')[0].querySelectorAll('.st-row b')].length === 3`);
+  await until('back on my own preset', `document.querySelector('[data-preset-pick]').value === 'pair' && [...document.querySelectorAll('#view-settings .st-list:not([data-sessions])')[0].querySelectorAll('.st-row b')].length === 3`);
   // the steps of that preset: one more, reached when a file of the task appears
   await click('.st-menu [data-id="steps"]');
   await until('the Steps page', `${title} === 'Steps'`);
