@@ -50,3 +50,10 @@
    The older .sb-item colour is not in a layer, so these say it again here rather than through a utility class. */
 .sb-fail { color: var(--red); }
 .sb-link { color: var(--accent-text); text-decoration: underline; }
+
+/* the Team part: a running agent's dot blinks gently (not with reduced motion); the "N agents" box under its chip */
+@keyframes agent-blink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+.member .row .right.dot-only.s-working, .agent-dot.s-working { animation: agent-blink 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .member .row .right.dot-only.s-working, .agent-dot.s-working { animation: none; } }
+.agents-pop { width: 320px; }
+.agents-pop::before, .agents-pop::after { display: none; }  /* it opens downward: no beak */
