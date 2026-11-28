@@ -1,7 +1,7 @@
 // ai_sloth's own parts: agents, stages, the task board, the status bar, search, plan approval and lint rules.
 // Each is built from the Material components and helpers of the other files.
 (function (root) {
-  const { h, icon, button, popover, approvalTick, statusBadge, countBadge, chatInput, card, avatar } = root.M3;
+  const { h, icon, button, iconButton, popover, approvalTick, statusBadge, countBadge, chatInput, card, avatar } = root.M3;
 
   const AGENT_STATUS = {
     working: { label: 'Working', dot: 'bg-success-icon', glow: true },
@@ -173,5 +173,21 @@
       errors != null && item('errors', `${errors} ${errors === 1 ? 'error' : 'errors'}`, [icon('cancel', { size: 14, filled: true, cls: 'text-fail-icon' }), `${errors} ${errors === 1 ? 'error' : 'errors'}`], 'errors'));
   }
 
-  Object.assign(root.M3, { agentRow, agentsChip, stageList, stageCard, taskCard, boardColumn, statusBar });
+  // searchField({ placeholder, value, matchCase, wholeWord, regex, onChange({ text, matchCase, wholeWord, regex }) }); el.input
+  // A search box with toggles for match case, whole word and regular expression. Typing or a toggle calls onChange.
+  function searchField({ placeholder = 'Search', value = '', matchCase = false, wholeWord = false, regex = false, onChange } = {}) {
+    const input = h('input', { type: 'text', value, placeholder, 'aria-label': placeholder, spellcheck: 'false',
+      class: 'm-0 min-w-0 flex-1 border-0 bg-transparent p-0 font-mono text-code text-on-surface outline-none placeholder:font-sans placeholder:text-on-surface-variant' });
+    const options = { matchCase, wholeWord, regex };
+    const report = () => onChange?.({ text: input.value, ...options });
+    const toggle = (key, glyph, label) => iconButton({ icon: glyph, label, toggle: true, selected: options[key], onClick: () => { options[key] = !options[key]; report(); } });
+    input.addEventListener('input', report);
+    const el = h('div', { role: 'search', class: 'flex h-8 items-center gap-1 rounded-full bg-surface-container-high pl-3 pr-0.5 font-sans outline-primary transition duration-150 ease-effects-fast focus-within:outline-2' },
+      icon('search', { size: 18, cls: 'text-on-surface-variant' }), input,
+      toggle('matchCase', 'match_case', 'Match case'), toggle('wholeWord', 'match_word', 'Whole word'), toggle('regex', 'regular_expression', 'Regular expression'));
+    el.input = input;
+    return el;
+  }
+
+  Object.assign(root.M3, { agentRow, agentsChip, stageList, stageCard, taskCard, boardColumn, statusBar, searchField });
 })(window);
