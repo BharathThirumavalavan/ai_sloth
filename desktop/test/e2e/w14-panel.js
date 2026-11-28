@@ -74,7 +74,7 @@ module.exports = (step, T) => {
     fs.writeFileSync(sf, JSON.stringify(st));
     fs.rmSync(path.join(fx.hcDir, 'attach.txt'));
     await T.click(tabOf('tester'));
-    await T.until('stopped: the Resume card, the tester\'s sonnet picked', `activeTab()?.key === 'session:tester' && document.querySelector('#resume-card select')?.value === 'sonnet'`, 8000);
+    await T.until('stopped: the Resume card, the tester\'s sonnet picked', `activeTab()?.key === 'session:tester' && document.querySelector('#resume-card [aria-haspopup=menu]')?.value === 'sonnet'`, 8000);
     assert.equal(await T.js(`return document.querySelector('#view-peek .view-head, #view-peek #resume-card')`), null, 'no header on the screen itself, the card beside it');
     await T.shot('w14-stopped');
     await T.click(tabOf('builder'));
