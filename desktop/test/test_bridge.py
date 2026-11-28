@@ -642,6 +642,13 @@ check("chat_items: a line no note answers is marked with how long it waited and 
 check("chat_items: once its note comes, nothing is marked, and the note passes its form on",
       said(REPLY, "2026-11-27T14:04:00Z"), [("you", None, None, None, None), ("note", None, None, None, None), ("you", None, None, None, None), ("note", None, None, None, "detail")])
 check("chat_items: with no time given (a task not started with ai_sloth) no line is marked", said([], None)[1][1:4], (None, None, None))
+UPDATES = [{"at": "2026-11-27T14:01:10Z", "agent": "builder/retry", "working_on": "Writing the test", "from_message": "u2"},
+           {"at": "2026-11-27T14:01:20Z", "agent": "builder", "working_on": "No message behind it", "from_message": None}]
+ITEMS = bridge.chat_items(REPLY[:1] + [{**REPLY[0], "at": "2026-11-27T14:00:40Z", "re": None, "mermaid": "flowchart LR\n  a --> b"}], SENT, [], [], None,
+                          lambda b, t: b, now="2026-11-27T14:04:00Z", updates=UPDATES)
+check("chat_items: every message carries its id (u, n, p); a progress row that answers a message is a status line; a diagram note keeps its Mermaid",
+      [(i["type"], i.get("msg"), i.get("unanswered"), i.get("text") if i["type"] == "status" else i.get("mermaid")) for i in ITEMS],
+      [("you", "u1", None, None), ("note", "n1", None, None), ("note", "n2", None, "flowchart LR\n  a --> b"), ("you", "u2", None, None), ("status", "p1", None, "Writing the test")])
 first = ev[0]["at"]
 (E / "reports" / "point-1-check.md").write_text("## For the human\n\n- **Point 1:** 12 of 12 pass.\n")
 os.utime(E / "reports" / "point-1-check.md", (2_000_000_000, 2_000_000_000))  # rewritten much later

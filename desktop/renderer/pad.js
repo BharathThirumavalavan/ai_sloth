@@ -67,7 +67,7 @@ function lintSection(lint) {
   if (!lint) return null;
   const rules = lint.rules || [], warnings = lint.problems || [];
   const row = (r, lang, e) => {
-    const el = M3.ruleRow({ rule: r.words, language: lang, maps: `${e.linter} ${[e.rule].flat().join(', ')}` });
+    const el = M3.ruleRow({ rule: r.words, language: lang, maps: lintMaps(e) });
     el.dataset.lint = el.title = r.id;
     return el;
   };

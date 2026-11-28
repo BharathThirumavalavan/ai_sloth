@@ -696,6 +696,6 @@ select { appearance: none; -webkit-appearance: none; padding-right: 28px !import
 /* Reply and times (reply.js): a message's time shows on a click; the quoted message lights up */
 .msg-time { display: none; }
 .item.show-time .msg-time { display: inline; }
-.item.lit { animation: none; outline: 1px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+.item.lit, .note-row.lit { animation: none; outline: 1px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
 #chat { gap: 8px; }  /* messages closer together (were 14px) */
 .item.you.show-time[data-time]::after { content: attr(data-time); align-self: flex-end; font-size: 11px; color: var(--dim); }  /* the user's own line: its time on a click, drawn here so the line's text stays its own */

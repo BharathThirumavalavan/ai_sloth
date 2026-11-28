@@ -617,7 +617,7 @@ readable() {
     || p+=("It points to something the user may not have seen ('above', 'as discussed', 'the earlier note'). Say that part again in a few words.")
   ! grep -qE '\|[[:space:]]*(✅|❌|⏳|➖|⚠️)[[:space:]]*\|' <<<"$text" || p+=("A table cell holds a status icon alone. Give every status an icon plus a word: ✅ passed, ❌ failed.")
   if [ -f "$READABLE" ]; then
-    tf="$(mktemp)"; printf '%s\n' "$text" >"$tf"
+    tf="$(mktemp)"; printf '%s\n' "$text" | sed -E 's/(^|[^[:alnum:]_])msg:[a-z][0-9]+/\1/g' >"$tf"  # a msg: link is the chat's own word
     t="$("$PY" "$READABLE" lint "$tf" 2>&1)" || p+=("Unexplained terms: ${t#labels a reader cannot look up: }. Say what each is where it first appears, for example 'ABC-12 (the login timeout bug)', or leave it out.")
     rm -f "$tf"
   fi

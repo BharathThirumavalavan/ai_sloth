@@ -291,7 +291,7 @@ function announceWaiting() {
 
 // ---- the chat: notes and the user's own lines, in time order ---------------------------------------------------
 const itemKey = (it) => (it.type === 'plan' ? `plan|${it.at}|${it.version}` : it.type === 'permission' ? `permission|${it.at}|${it.id}` : it.type === 'card' ? `card|${it.at}|${it.card}|${it.version}` : it.type === 'report' ? `report|${it.at}|${it.report}`
-  : it.type === 'said' ? `said|${it.at}|${it.text.length}` : `${it.type}|${it.at}|${it.type === 'you' ? it.text : `${it.title}|${it.body.length}`}|${(it.files || []).length}`);
+  : it.type === 'said' ? `said|${it.at}|${it.text.length}` : it.type === 'status' ? `status|${it.msg}` : `${it.type}|${it.at}|${it.type === 'you' ? it.text : `${it.title}|${it.body.length}`}|${(it.files || []).length}`);
 
 function attachmentUrl(p) {
   const dir = `${S.info.folder}/attachments/`;
@@ -323,6 +323,7 @@ function buildItem(it) {
   if (it.type === 'card') return buildCardRow();
   if (it.type === 'permission') return buildPermRow();
   if (it.type === 'plan') return { planRow: true, el: h('div', { class: 'item plan-item' }) };
+  if (it.type === 'status') return { el: h('div', { class: 'item status' }, M3.statusLine({ author: it.author, time: hm(it.at), text: `${it.text} msg:${it.reply_to}`, onLink: openChip })) };
   // a point report the builder or tester just wrote (bridge.py report_events): one quiet line, the report a click away
   if (it.type === 'report') {
     const what = h('span', { class: 'what' });
@@ -336,7 +337,8 @@ function buildItem(it) {
   const head = h('div', { class: 'head' }, h('span', { class: 'dot' }), h('span', { class: 'title' }, h('span', { class: 'pill question' }), it.title), h('span', { class: 'meta' }),
     h('button', { class: 'pin', 'data-pin': it.at }, pinIcon()));
   return { head, el: h('div', { class: 'item note', 'data-at': it.at || null }, it.asked && h('div', { class: 'asked', text: `You asked: "${it.asked}"` }), head,
-    h('div', { class: 'note-body md' }, md(it.body), it.picture && h('div', { class: 'note-picture', role: 'button', tabindex: 0, title: 'Click to see it larger' }),
+    h('div', { class: 'note-body md' }, md(it.body), it.mermaid && md(`\`\`\`mermaid\n${it.mermaid}\n\`\`\``),
+      it.picture && h('div', { class: 'note-picture', role: 'button', tabindex: 0, title: 'Click to see it larger' }),
       it.files?.length ? thumbs(it.files) : null, it.report && h('p', {}, 'Full report: ', link(it.report, it.report))),
     h('div', { class: 'answer' })) };
 }
@@ -394,8 +396,8 @@ function paintUnanswered() {
   S.rows.forEach((r, i) => {
     const it = S.st.items[i];
     if (!r.noReply || !it) return;
-    const late = it.unanswered && Date.now() >= Date.parse(it.late_at), mins = Math.floor((Date.now() - Date.parse(it.at)) / 60000);
-    const text = !late ? '' : `no reply yet · ${stopped ? 'the coordinator is not running' : mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${mins % 60} min`}`;
+    const late = it.unanswered && Date.now() >= Date.parse(it.late_at), secs = Math.floor((Date.now() - Date.parse(it.at)) / 1000), mins = Math.floor(secs / 60);
+    const text = !late ? '' : `no reply yet · ${stopped ? 'the coordinator is not running' : secs < 60 ? `${secs} s` : mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${mins % 60} min`}`;
     if (r.noReply.textContent !== text) { r.noReply.textContent = text; r.noReply.hidden = !text; }
   });
 }
@@ -424,6 +426,27 @@ function openBesideChat(tab) {
   }
   Tabs.show('chat', chat.id);  // beside the chat: the chat shows too, whatever its group showed before
 }
+// An agent's show_file: each new row opens its file at the line beside the chat, once (remembered per task)
+function openShownFiles() {
+  const rows = S.st.files_shown || [], seen = prefs.filesShown?.[S.st.issue];
+  if (seen === rows.length) return;
+  prefs.filesShown = { ...prefs.filesShown, [S.st.issue]: rows.length };
+  savePrefs();
+  if (seen !== undefined) for (const e of rows.slice(seen)) openFileBeside(e.path, e.line);
+}
+
+// A message the chat holds, scrolled to and lit for a moment, as a quote or a msg: link reaches it
+function lightUp(el) {
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  el.classList.add('lit');
+  setTimeout(() => el.classList.remove('lit'), 1800);
+}
+function goToMessage(id) {
+  const el = $(`#items [data-msg="${id}"]`);
+  if (!el) return status(`That message (${id}) is not in the chat.`);
+  go('chat');
+  lightUp(el);
+}
 
 function paintItems() {
   paintBuildPin();
@@ -435,6 +458,7 @@ function paintItems() {
     const fresh = items.slice(from).map((it, i) => ({ key: keys[from + i], it, ...buildItem(it) }));
     $('#items').append(...fresh.map((r) => r.el));
     for (const r of fresh) {  // a note's picture is drawn once the note is on the page: its width decides the layout
+      if (r.it.msg) r.el.dataset.msg = r.it.msg;
       const box = r.it.picture && r.el.querySelector('.note-picture');
       if (box) Viz.draw(box, r.it.picture);  // a flow of boxes and arrows, or a bar or line chart
       if (r.head) Figure.drawAll(r.el);  // its Mermaid diagrams and charts
@@ -447,6 +471,7 @@ function paintItems() {
     : r.what && (r.what.textContent = reportSaid(items[i]))));  // a rewritten report: its summary changes where it stands
   paintUnanswered();
   openReports(firstPaint);
+  openShownFiles();
   paintStep();
 }
 

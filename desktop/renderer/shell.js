@@ -197,13 +197,16 @@ function placeAgentsChip() {
 
 function paintAgentsChip() {
   const lines = Statusbar.agentLines(S.team?.progress || [], (S.st?.waiting.length || 0) > 0);
-  const agents = lines.map((l) => ({ role: l.role, name: capital(l.role), doing: l.doing, status: { working: 'working', waiting: 'working', question: 'working', stopped: 'closed' }[l.state] || 'idle' }));
+  const background = (role) => (S.team?.board || []).filter((r) => r.parent === role && !['done', 'closed'].includes(r.state));
+  const agents = lines.map((l) => ({ role: l.role, name: capital(l.role), doing: l.doing, children: background(l.role),
+    status: { working: 'working', waiting: 'working', question: 'working', stopped: 'closed' }[l.state] || 'idle' }));
   const key = JSON.stringify(agents), slot = S.agentsSlot;
   if (!agents.length || slot.dataset.key === key) return;
   slot.dataset.key = key;
   const open = $('#agents-chip')?.getAttribute('aria-expanded') === 'true';
   $('#agents-chip')?.close();
-  slot.replaceChildren(withId(M3.agentsChip({ agents, onSelect: (a) => go('peek', { role: a.role }) }), 'agents-chip'));
+  const session = (a) => go('peek', { role: a.role });
+  slot.replaceChildren(withId(M3.agentsChip({ agents, onSelect: session, onDetail: session, onLink: openChip }), 'agents-chip'));
   placeAgentsChip();
   if (open) $('#agents-chip').open();
 }

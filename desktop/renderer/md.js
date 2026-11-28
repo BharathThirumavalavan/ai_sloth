@@ -2,8 +2,8 @@
 // window turns a tree into elements with textContent only, so nothing a session writes can ever run as markup.
 (function (root) {
   // bold, code, [text](address), a bare web address, then the task's own links: path/to/file.ts:234 and :234-236 (6 to 8), and
-  // comment:k12 or note:n4 (9, 10) and doc:the-slug (11). The window makes a path a link only when the file exists.
-  const INLINE = /\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<>)\]]+)|(?<![\w/.:-])((?:[\w.-]+\/)*[\w.-]*[\w-]\.[A-Za-z][A-Za-z0-9]{0,7}):(\d+)(?:-(\d+))?(?![\w:])|(?<![\w/-])(comment|note):([a-z]\d+)(?![\w-])|(?<![\w/-])doc:([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)(?![\w-])/g;
+  // comment:k12, note:n4 or msg:u12 (9, 10) and doc:the-slug (11). The window makes a path a link only when the file exists.
+  const INLINE = /\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<>)\]]+)|(?<![\w/.:-])((?:[\w.-]+\/)*[\w.-]*[\w-]\.[A-Za-z][A-Za-z0-9]{0,7}):(\d+)(?:-(\d+))?(?![\w:])|(?<![\w/-])(comment|note|msg):([a-z]\d+)(?![\w-])|(?<![\w/-])doc:([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)(?![\w-])/g;
 
   function inline(text) {
     const out = [];

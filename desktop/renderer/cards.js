@@ -267,6 +267,14 @@ function deviationPinned(c) {
     onAccept: () => answerCard(c, 'approve'), onReject: () => answerCard(c, 'reject') });
 }
 
+// A lint rule the user said in chat: their words, each language, and the linter rule it maps to there.
+const lintMaps = (e) => `${e.linter} ${[e.rule].flat().join(', ')}`;
+function rulePinned(c) {
+  const enforce = Object.entries(c.exact.enforce || {});
+  return M3.ruleProposalCard({ rule: c.exact.words, language: enforce.map(([lang]) => lang).join(', '), maps: enforce.map(([, e]) => lintMaps(e)).join('; '),
+    onApprove: () => answerCard(c, 'approve'), onReject: () => answerCard(c, 'reject') });
+}
+
 // The card waiting for the user, pinned above the input. Approve, Change or Reject; what leaves this machine asks once more.
 function paintCard() {
   const box = $('#card'), all = waitingCards(), c = all[0];
@@ -290,6 +298,7 @@ function paintCard() {
       return [M3.approvalCard({ title: c.title, steps: (c.exact.steps || []).map((s, n) => `${stepId(s, n + 1)}. ${s.what}`), actions: [cardBack(mode)], onSend: (picked) => answerSteps(c, picked) })];
     }
     if (c.kind === 'deviation' && !c.invalid) return deviationPinned(c);
+    if (c.kind === 'lint-rule' && !c.invalid) return rulePinned(c);
     const card = M3.card({ variant: 'elevated', children: [h('div', { class: 'flex min-h-0 flex-col gap-2' },
       h('div', { class: 'ap-head shrink-0' }, M3.statusBadge({ role: 'warn', label: 'Approval', icon: null, small: true }), h('h3', { class: 'title m-0 text-title-medium-emphasized text-on-surface', text: c.title }),
         h('span', { class: 'right', text: `card ${c.id} · version ${c.version} · ${c.scope}${all.length > 1 ? ` · ${all.length - 1} more after this` : ''}` })),
