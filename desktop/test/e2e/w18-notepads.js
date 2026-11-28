@@ -53,12 +53,12 @@ module.exports = (step, T) => {
     assert.equal(await T.js(`const left = (el) => { const r = document.createRange(); r.selectNodeContents(el); return Math.round(r.getBoundingClientRect().left); };
       return left(${head}.children[2]) - left(${row}.querySelector('button'))`), 0, 'the Notepad column\'s link on its head\'s left edge');
     fs.writeFileSync(path.join(NP, 'code guidelines.md'), `# Code\n\n- C3 No debugging output left in, ${'and nothing printed to the console in any file of the task '.repeat(4)}\`check: debug-print\`\n`);
-    await T.js(`dispatchEvent(new Event('focus'))`);
+    await T.js(`refreshGlobals()`);
     await T.until('the long rule',`${row}?.children[1].textContent.length > 200`, 10000);
     assert.deepEqual(await T.js(`const r = ${row}, words = r.children[1]; return [Math.round(r.getBoundingClientRect().height), words.scrollWidth > words.clientWidth, getComputedStyle(words).textOverflow, words.firstChild.dataset.tip?.length > 200]`),
       [40, true, 'ellipsis', true], 'a long rule stays one 40px line, its words cut with an ellipsis and all of them in its tooltip');
     fs.writeFileSync(path.join(NP, 'code guidelines.md'), '# Code\n\n- C3 No debugging output left in. `check: debug-print`\n');
-    await T.js(`dispatchEvent(new Event('focus'))`);
+    await T.js(`refreshGlobals()`);
     await T.until('the rule as it was',`${row}?.children[1].textContent === 'No debugging output left in.'`, 10000);
     await shots('w18-rules');
     fs.rmSync(path.join(NP, 'Lint rules.json'));  // the folder is shared with later parts, whose edits this rule would check
