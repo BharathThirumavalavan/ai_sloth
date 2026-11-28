@@ -968,6 +968,36 @@ check("commit refuses when a key file the view hides is staged with the rest; no
       (row("scm_commit", message="with key"), ggit(RA, "log", "-1", "--format=%s")),
       ({"ok": False, "status": "Not committed: a key file is staged. Unstage it in a terminal first."}, "everything"))
 
+# ---- a file named * is only that file, never a pattern that reaches the others (or the key files the view hides) ----
+ST = D / "star" / "repo"
+ST.mkdir(parents=True)
+(ST / "a.txt").write_text("a\n")
+ggit(ST, "init", "-q", "-b", "main")
+ggit(ST, "add", ".")
+ggit(ST, "commit", "-q", "-m", "start")
+TG = D / "sloth-star"
+TG.mkdir()
+(TG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(ST)}}))
+star = lambda cmd, **a: bridge.call("g", TG, cmd, {"repo": str(ST), **a})  # noqa: E731
+star_groups = lambda: {k: [f["letter"] + " " + f["path"] for f in bridge.scm("g", TG)["repos"][0][k]] for k in ("staged", "files")}  # noqa: E731
+(ST / "*").write_text("star\n")
+(ST / "a.txt").write_text("a2\n")
+(ST / "deploy.pem").write_text("not a real key\n")
+check("a file named *: Stage stages only it",
+      (star("scm_stage", paths=["*"])["ok"], star_groups()), (True, {"staged": ["A *"], "files": ["M a.txt"]}))
+star("scm_stage", paths=["a.txt"])
+check("a file named *: Unstage unstages only it",
+      (star("scm_unstage", paths=["*"])["ok"], star_groups()), (True, {"staged": ["M a.txt"], "files": ["U *"]}))
+star("scm_unstage", paths=["a.txt"])
+check("a file named *: Commit of everything takes it and a.txt, never the key file",
+      (star("scm_commit", message="star")["ok"], sorted(ggit(ST, "show", "--name-only", "--format=", "HEAD").split("\n")), ggit(ST, "status", "--porcelain")),
+      (True, ["*", "a.txt"], "?? deploy.pem"))
+(ST / "*").write_text("star 2\n")
+(ST / "a.txt").write_text("a3\n")
+check("a file named *: its diff is its own; Discard restores only it",
+      (bridge.diff("g", TG, str(ST), "*", stage="changes")["add"], star("scm_discard", paths=["*"])["ok"], (ST / "*").read_text(), (ST / "a.txt").read_text()),
+      (1, True, "star\n", "a3\n"))
+
 # ---- the global notepads: one folder beside config.json, a throwaway one here ------------------------------------
 REAL_CONFIG = bridge.R.SET.CONFIG
 bridge.R.SET.CONFIG = D / "settings" / "config.json"

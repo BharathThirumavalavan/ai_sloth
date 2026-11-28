@@ -576,6 +576,7 @@ NEXT_STEP = ((re.compile(r"authentication failed|could not read username|permiss
              (re.compile(r"conflict|unmerged", re.I), "Resolve the files marked C in Changes, then commit."),
              (re.compile(r"would be overwritten|commit your changes or stash them", re.I), "Commit or stash your changes, then try again."))
 NO_UPSTREAM = re.compile(r"has no upstream branch", re.I)
+LITERAL = "--literal-pathspecs"  # file names given to git are names, never patterns: a file named * is only itself
 
 
 def git_act(repo, done, *args):
@@ -639,8 +640,8 @@ def scm_commit(issue, g, repo, message=""):
         return git_act(repo, "committed", "commit", "-q", "-m", str(message))
     if not paths:
         return {"ok": False, "status": "Not committed: nothing has changed."}
-    added = git_act(repo, "committed", "add", "-A", "--", *paths)
-    return git_act(repo, "committed", "commit", "-q", "-m", str(message), "--", *paths) if added["ok"] else added
+    added = git_act(repo, "committed", LITERAL, "add", "-A", "--", *paths)
+    return git_act(repo, "committed", LITERAL, "commit", "-q", "-m", str(message), "--", *paths) if added["ok"] else added
 
 
 def picked(files, paths):
@@ -654,7 +655,7 @@ def scm_stage(issue, g, repo, paths):
     files = picked((changes_of(repo) or {"files": []})["files"], paths)
     if files is None:
         return {"ok": False, "status": "Not staged: that file is no longer in Changes."}
-    return git_act(repo, "staged", "add", "-A", "--", *[f["path"] for f in files])
+    return git_act(repo, "staged", LITERAL, "add", "-A", "--", *[f["path"] for f in files])
 
 
 def scm_unstage(issue, g, repo, paths):
@@ -662,7 +663,7 @@ def scm_unstage(issue, g, repo, paths):
     files = picked((changes_of(repo) or {"staged": []})["staged"], paths)
     if files is None:
         return {"ok": False, "status": "Not unstaged: that file is no longer in Staged Changes."}
-    return git_act(repo, "unstaged", "restore", "--staged", "--", *[p for f in files for p in (f["path"], f.get("from")) if p])
+    return git_act(repo, "unstaged", LITERAL, "restore", "--staged", "--", *[p for f in files for p in (f["path"], f.get("from")) if p])
 
 
 def scm_discard(issue, g, repo, paths):
@@ -675,7 +676,7 @@ def scm_discard(issue, g, repo, paths):
         if f["letter"] == "U":
             (Path(repo) / f["path"]).unlink()
     tracked = [f["path"] for f in files if f["letter"] != "U"]
-    return git_act(repo, "discarded", "restore", "--", *tracked) if tracked else {"ok": True, "status": f"{Path(repo).name}: discarded."}
+    return git_act(repo, "discarded", LITERAL, "restore", "--", *tracked) if tracked else {"ok": True, "status": f"{Path(repo).name}: discarded."}
 
 
 def scm_branches(issue, g, repo):
@@ -774,12 +775,12 @@ def diff(issue, g, repo, path, letter="M", stage=None, commit=None):
         found = commit_of(repo, commit)
         if not found:
             return {"error": "not a commit of this repository"}
-        text, before, after = R.git(repo, "diff", found[1], found[0], "--", path), blob(repo, f"{found[1]}:{path}"), blob(repo, f"{found[0]}:{path}")
+        text, before, after = R.git(repo, LITERAL, "diff", found[1], found[0], "--", path), blob(repo, f"{found[1]}:{path}"), blob(repo, f"{found[0]}:{path}")
     elif stage == "staged":
-        text, before, after = R.git(repo, "diff", "--cached", "--", path), blob(repo, f"HEAD:{path}"), blob(repo, f":{path}")
+        text, before, after = R.git(repo, LITERAL, "diff", "--cached", "--", path), blob(repo, f"HEAD:{path}"), blob(repo, f":{path}")
     elif stage == "changes":
         before, after = blob(repo, f":{path}"), disk(repo, path)
-        text = R.git(repo, "diff", "--", path) if before is not None else R.git(repo, "diff", "--no-index", "--", "/dev/null", path, ok=(0, 1))
+        text = R.git(repo, LITERAL, "diff", "--", path) if before is not None else R.git(repo, "diff", "--no-index", "--", "/dev/null", path, ok=(0, 1))
     else:
         text, before, after = R.file_diff(repo, path, DIFF_LETTER[letter]), blob(repo, f"HEAD:{path}"), disk(repo, path)
     rows = R.diff_lines(text or "")  # as it is: only the user sees the window
