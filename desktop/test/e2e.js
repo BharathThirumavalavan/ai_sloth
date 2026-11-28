@@ -131,7 +131,7 @@ async function noBackButton(page) {
   assert.deepEqual(got, [true, true, null, 'Chat', true], `${page}: no back in the page, no "Back to chat"; the Chat chip is the way back`);
 }
 const CHAT_TAB = '.egroup [data-key="chat"]';
-// A session's page is its editor tab beside the chat: hidden, the chat is all there is again, with its own message box.
+// A session's page is an editor tab in the group it opens in: hidden, the chat is all there is again, with its own message box.
 const PANEL_SHUT = `document.querySelector('#panel').hidden && document.querySelector('#view-chat').getClientRects().length > 0 && !document.querySelector('#composer').hidden && !document.querySelector('.egroup [data-key^="session:"], .egroup [data-key^="smith:"]')`;
 const SESSION_X = '.egroup [data-key^="session:"][aria-selected="true"] button, .egroup [data-key^="smith:"][aria-selected="true"] button';
 const rowWords = (sel) => `[...document.querySelectorAll('${sel} .tree-row')].map((r) => { const c = r.cloneNode(true); c.querySelectorAll('.icon, .ft-chip').forEach((i) => i.remove()); return c.textContent; }).join(' / ')`;
@@ -716,7 +716,7 @@ step('a team member\'s live screen shows in colour, with no message box: its own
   await until('its screen', `document.querySelectorAll('#peek-screen .sl').length >= 6`);
   assert.equal(await js(`return [...document.querySelectorAll('#peek-screen .sl span')].find((s) => s.textContent === '3 files changed')?.style.color`), 'rgb(127, 191, 143)');
   assert.deepEqual(await js(`return [activeTab()?.key, document.querySelector('#peek-say').getClientRects().length, document.querySelector('#view-chat').getClientRects().length > 0, document.querySelector('#panel').hidden]`),
-    ['session:coordinator', 0, true, true], 'its page is its editor tab beside the chat, without a message box; the panel stays shut');
+    ['session:coordinator', 0, false, true], 'its page is a tab in the chat\'s own group, filling it, without a message box; the panel stays shut');
   assert.equal(await js(`return !document.querySelector('#peek-label').hidden && document.querySelector('#peek-label-left').textContent.split(' · ')[0]`), 'coordinator', 'the screen\'s header names its session');
   assert.match(await text('#peek-info'), /^Last task given.*Doing now.*Helper agents.*review the change for mistakes/s);
   await click('#grp-team .card[data-role="coordinator"]');
@@ -817,7 +817,7 @@ step('yes agrees a plan only while that plan is on the screen, and only the vers
   await js(`document.querySelector('#grp-steps [data-step="0"]').click()`);
   await until('the step card again', `document.querySelector('#step-notes .plan-box')`);
   await click('#grp-team .card[data-role="coordinator"]');
-  await until('the coordinator\'s page beside the chat', `activeTab()?.key === 'session:coordinator' && document.querySelector('#view-chat').getClientRects().length > 0`);
+  await until('the coordinator\'s page in the chat\'s group', `activeTab()?.key === 'session:coordinator' && document.querySelectorAll('.egroup').length === 1`);
   await noBackButton('#view-peek');
   assert.deepEqual(await js(`return [document.querySelector('#view-peek .view-head'), !!document.querySelector('#step-notes .plan-box')]`), [null, true], 'a running session\'s page has no header; the chat keeps its step box');
   await click(SESSION_X);

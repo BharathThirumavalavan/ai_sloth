@@ -1,4 +1,4 @@
-// W14: a session's live terminal is its editor tab beside the chat; the panel holds the plain terminals.
+// W14: a session's live terminal is an editor tab in the group it opens in; the panel holds the plain terminals.
 // Shots at 1600x1000 and 1100x800: w14-panel.
 module.exports = (step, T) => {
   const { fx, assert, fs, path } = T;
@@ -7,7 +7,7 @@ module.exports = (step, T) => {
   const ctrlJ = async () => { await T.js('msg.focus()'); T.key('j', ['control']); };  // the keys on the window's page, not in a terminal
   const tabOf = (role) => `.egroup [data-key="session:${role}"]`;
 
-  step('W14 ctrl+j opens and shuts the panel, which holds no session; a Team row opens that session\'s live terminal as its editor tab beside the chat; what is typed there goes to that session only', async () => {
+  step('W14 ctrl+j opens and shuts the panel, which holds no session; a Team row opens that session\'s live terminal as a tab in the chat\'s group, filling the window; what is typed there goes to that session only', async () => {
     await T.until('the team', `!!document.querySelector('#grp-team .card[data-role="builder"]')`, 15000);
     await T.js('if (S.layout.panelOpen) Panel.toggle(false)');
     await ctrlJ();
@@ -24,7 +24,7 @@ module.exports = (step, T) => {
     await T.until('the builder\'s live terminal on its tab', `!!document.querySelector('${tabOf('builder')}[aria-selected="true"]') && document.querySelector('#view-peek').classList.contains('term-live') && ${rows}.includes('TERMINAL OF THE BUILDER')`, 15000);
     assert.deepEqual(await T.js(`return [document.querySelector('${tabOf('builder')} span:not(.icon)').textContent, document.querySelector('#peek-term').closest('#page-session') !== null, document.querySelector('#grp-team .card.current')?.dataset.role,
       document.querySelector('#view-chat').getClientRects().length > 0, document.querySelector('#panel').hidden, document.querySelectorAll('.egroup').length]`),
-    ['Builder', true, 'builder', true, true, 2], 'its tab named Builder in a group beside the chat, its terminal on the page; the panel stays shut');
+    ['Builder', true, 'builder', false, true, 1], 'its tab named Builder in the chat\'s own group, filling the window, its terminal on the page; the panel stays shut');
     const sent = fx.rows('talk-sent.jsonl').length;
     await T.until('the terminal has the keys', `document.activeElement === document.querySelector('#peek-term')`);
     for (const k of ['o', 'k', 'Enter']) T.key(k);
