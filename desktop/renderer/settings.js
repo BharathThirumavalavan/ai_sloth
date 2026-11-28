@@ -208,6 +208,12 @@ const Settings = (() => {
     }))];
   }
 
+  // A session that stops or starts by itself turns its switch too: only the list is drawn again, and only on a change.
+  function sessionsChanged() {
+    const box = document.querySelector('#view-settings [data-sessions]'), fresh = box && taskSessions()?.[1];
+    if (fresh && fresh.innerHTML !== box.innerHTML) box.replaceWith(fresh);
+  }
+
   function pageTeam() {
     const p = cur(), d = SS.draft;
     const sessions = d.agents.flatMap((a, i) => [
@@ -400,5 +406,5 @@ const Settings = (() => {
   }
   const pickedPreset = () => document.querySelector('#task-preset')?.value || null;
 
-  return { open, paint, dirty, presetChoices, pickedPreset };
+  return { open, paint, dirty, presetChoices, pickedPreset, sessionsChanged };
 })();

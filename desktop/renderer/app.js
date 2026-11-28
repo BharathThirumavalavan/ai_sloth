@@ -699,6 +699,7 @@ function paintNow() {
 function paintTeam() {
   paintNow();
   Statusbar.paint();
+  Settings.sessionsChanged();
   paintUnanswered();
   const changed = JSON.stringify(S.team?.changes ?? null);  // a file was changed, added or removed: read the tree again
   if (changed !== S.changedKey) { S.changedKey = changed; S.filesTree?.refresh(); Scm.refresh(); }
