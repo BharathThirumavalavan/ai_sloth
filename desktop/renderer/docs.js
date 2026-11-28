@@ -711,10 +711,11 @@ function paintSettingsTab() {
 }
 
 // ---- a change: Monaco's diff editor, with the review's comments under their lines ----------------------------------
-// A file's change against the last commit, or in one commit. Read again each time it is opened.
-function showDiff({ repo, path, letter, commit = null }) {
-  const tab = { kind: 'diff', key: `diff:${repo}|${path}||${commit || ''}`, repo, path, letter: { U: 'A', R: 'M', C: 'M' }[letter] || letter,
-    ...(commit && { commit }) };
+// A file's change: staged or on disk (stage "staged" or "changes"), against the last commit, or in one commit. Read
+// again each time it is opened.
+function showDiff({ repo, path, letter, stage = null, commit = null }) {
+  const tab = { kind: 'diff', key: `diff:${repo}|${path}|${stage || ''}|${commit || ''}`, repo, path, letter: { U: 'A', R: 'M', C: 'M' }[letter] || letter,
+    ...(stage && { stage }), ...(commit && { commit }) };
   drop(tab.key);
   return openTab(tab, { preview: true });
 }
