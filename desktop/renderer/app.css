@@ -182,7 +182,7 @@ button.row:hover { background: var(--ask); }
 .member-line .twist.none { visibility: hidden; }
 .member .card .tree { color: var(--faint); width: 10px; flex-shrink: 0; }
 /* with the terminal on, the page is the terminal: only the session line (its id, restart) stays above it */
-.term-live #peek-info .info-block { display: none; }
+.term-live #peek-info > * { display: none; }
 .member.state-stopped .card > .who { color: var(--dim); }
 .member.state-stopped .member-kids { opacity: .55; }
 .member.state-working .card > .who { color: #fff; }
@@ -385,7 +385,7 @@ section.group[data-group="team"] .side-title { position: relative; }
 #peek-name { font-weight: 600; }
 #peek-mode { color: var(--dim); font-size: 12px; }
 #peek-state { min-width: 10ch; white-space: nowrap; }  /* "▲ asks you" and "○ idle" take one width */
-#peek-info { padding: 12px 24px 0; display: flex; flex-direction: column; gap: 10px; }
+#peek-info { position: relative; padding: 12px 24px 0; display: flex; flex-direction: column; gap: 10px; }
 .info-block { display: flex; flex-direction: column; gap: 2px; }
 .label { color: var(--dim); font-size: 12px; }
 .info-line { display: flex; gap: 10px; align-items: baseline; color: var(--body); }

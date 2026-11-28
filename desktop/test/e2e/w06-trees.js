@@ -77,7 +77,7 @@ module.exports = (step, T) => {
     try {
       await T.openTab('scm');
       await T.js(`dispatchEvent(new Event('focus'))`);
-      const rows = `[...document.querySelectorAll('#grp-changes .row')].map((r) => r.textContent).join(' / ')`;
+      const rows = `[...document.querySelectorAll('#grp-changes .tree-row')].map((r) => { const c = r.cloneNode(true); c.querySelectorAll('.icon').forEach((i) => i.remove()); return c.textContent; }).join(' / ')`;
       await T.until('both sections, each with its count, folders as a tree', `${rows} === 'Staged Changes1 / docs/plan / steps.txtA / Changes2 / app / names.jsU / reminders.jsM'`, 10000);
       // Open File and Open Changes show under the pointer only; nothing that stages, discards or commits
       const acts = `[...document.querySelectorAll('#grp-changes .scm-file[data-path="app/reminders.js"] .scm-act')]`;
@@ -90,23 +90,23 @@ module.exports = (step, T) => {
       await hover('#grp-changes .scm-file[data-path="app/reminders.js"]');
       await T.js(`${acts}[1].click()`);
       await T.until('Open Changes: its change', `document.querySelector('.doc-tab.on .doc-note, [role="tab"][aria-selected="true"] .doc-note')?.textContent === 'Working Tree'`, 10000);
-      // the Graph: VS Code's sizes (22px rows, lanes 11px apart, a 4px dot with its 2px edge), the merge on two lanes
+      // the Graph: 28px rows as every tree's, VS Code's lanes 11px apart, a 4px dot with its 2px edge, the merge on two lanes
       await T.until('the graph', `document.querySelectorAll('#grp-graph .scm-commit').length === ${commits}`, 10000);
       const graph = await T.js(`return [...document.querySelectorAll('#grp-graph .scm-commit')].map((c) => { const dots = [...c.querySelectorAll('svg.scm-lanes circle')];
-        return [c.querySelector('.scm-subject').textContent, [...c.querySelectorAll('.scm-ref')].map((r) => r.textContent).join(), c.getBoundingClientRect().height, Number(dots.at(-1).getAttribute('cx')), c.querySelector('svg').getAttribute('height')]; })`);
+        return [c.querySelector('.scm-subject').textContent, [...c.querySelectorAll('.scm-ref')].map((r) => r.querySelector('.scm-ref-name')?.textContent || '').join(), c.getBoundingClientRect().height, Number(dots.at(-1).getAttribute('cx')), c.querySelector('svg').getAttribute('height')]; })`);
       assert.deepEqual([graph[0][0], graph[0][1], graph.at(-1)[0], graph.some((g) => g[0] === 'side work')], ['merge the side work', branch, 'start', true], 'newest first, the branch\'s label on its newest commit');
-      assert.ok(graph.every((g) => g[2] === 22 && g[4] === '22'), '22px rows');
+      assert.ok(graph.every((g) => g[2] === 28 && g[4] === '28'), '28px rows');
       assert.ok(graph.some((g) => g[3] === 22) && graph.some((g) => g[3] === 11), `dots on the first and the second lane: ${JSON.stringify(graph)}`);
       assert.deepEqual(await T.js(`const c = document.querySelector('#grp-graph .scm-commit:nth-child(2) circle:last-of-type') || document.querySelector('#grp-graph .scm-commit circle'); return [c.getAttribute('r'), c.getAttribute('stroke-width')]`), ['5', '2'], 'a 4px dot inside its 2px edge (VS Code: r 5, stroke 2)');
       assert.ok(await T.js(`return [...document.querySelectorAll('#grp-graph path')].some((p) => / A 5 5 /.test(p.getAttribute('d')) || / A 11 11 /.test(p.getAttribute('d')))`), 'the lanes curve into each other');
-      assert.equal(await T.js(`return getComputedStyle(document.querySelector('#grp-graph .scm-ref')).backgroundColor`), 'rgb(55, 148, 255)', 'a local branch\'s label in VS Code\'s blue');
+      assert.equal(await T.js(`return getComputedStyle(document.querySelector('#grp-graph .scm-ref')).backgroundColor`), 'rgb(32, 75, 100)', 'a local branch\'s label on the info container');
       assert.ok(await T.js(`return !document.querySelector('#grp-graph .scm-author') && document.querySelector('#grp-graph .scm-commit').title.includes('test')`), 'the side bar shows the subject and the label; the author is in the tooltip');
       await shots('w07-scm');
       // Open Graph: the table in a tab, its five columns, a row per commit with its lanes
       await T.click('#scm-graph-open');
       await T.until('the Git Graph table in a tab', `[...document.querySelectorAll('.gg-table')].some((t) => t.getBoundingClientRect().width > 0)`, 10000);
       assert.deepEqual(await T.js(`const t = [...document.querySelectorAll('.gg-table')].find((x) => x.getBoundingClientRect().width > 0); return [[...t.querySelectorAll('th')].map((x) => x.textContent), t.querySelectorAll('tbody tr').length,
-        t.querySelector('tbody tr .gg-desc').textContent, !!t.querySelector('tbody tr .gg-graph svg circle'), t.querySelector('tbody tr .gg-author').textContent, /^[0-9a-f]{7}$/.test(t.querySelector('tbody tr .gg-hash').textContent)]`),
+        t.querySelector('tbody tr .gg-desc .scm-ref-name').textContent + t.querySelector('tbody tr .gg-subject').textContent, !!t.querySelector('tbody tr .gg-graph svg circle'), t.querySelector('tbody tr .gg-author').textContent, /^[0-9a-f]{7}$/.test(t.querySelector('tbody tr .gg-hash').textContent)]`),
       [['Graph', 'Description', 'Date', 'Author', 'Commit'], commits, `${branch}merge the side work`, true, 'test', true]);
       await shots('w07-graph-table');
     } finally {

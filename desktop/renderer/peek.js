@@ -160,7 +160,9 @@ function paintPeek() {
     : [h('button', { class: 'tiny', 'data-restart': role, title: 'Restart this session (asks first)', text: 'Restart' }),
       h('span', { class: 'label', text: 'on' }),
       ['opus', 'sonnet', 'haiku'].map((x) => h('button', { class: 'tiny', 'data-restart': role, 'data-model': x, text: x }))]));
-  keyed($('#peek-info'), [role, m, !!shell], () => (shell ? [] : infoBlocks(role)));  // a plain shell: its terminal only
+  // a plain shell: its terminal only. What a session is doing can be closed; the Team part still shows it
+  keyed($('#peek-info'), [role, m, !!shell, !!prefs.peekInfoClosed], () => (shell || prefs.peekInfoClosed ? [] : [...infoBlocks(role),
+    withId(M3.iconButton({ icon: 'close', label: 'Close what the session is doing (the Team part still shows it)', onClick: () => { prefs.peekInfoClosed = true; savePrefs(); paintPeek(); } }), 'peek-info-close', { class: 'absolute top-2 right-4' })]));
   $('#peek-label').hidden = true;
   $('#peek-say').hidden = !!shell;
   $('#peek-say').placeholder = `Message the ${role} directly`;
