@@ -58,7 +58,7 @@ functions.
 
 | Component | Options | Example |
 |---|---|---|
-| `button` | `label`. `variant`: `'filled'`, `'tonal'`, `'elevated'`, `'outlined'`, `'text'`, `'quiet'` (a grey text button) or `'floating'` (a neutral pill over content). `icon`. `size`: 28 or 32. `disabled`. `onClick`. `type` | `M3.button({ label: 'Run', variant: 'tonal', icon: 'play_arrow' })` |
+| `button` | `label`. `variant`: `'filled'`, `'tonal'`, `'elevated'`, `'outlined'`, `'text'`, `'quiet'` (a grey text button) or `'floating'` (a neutral pill over content). `icon`. `size`: 28 or 32. `disabled`. `onClick`. `type`. `el.setLabel(text)` renames it | `M3.button({ label: 'Run', variant: 'tonal', icon: 'play_arrow' })` |
 | `iconButton` | `icon` (required). `label` (the aria label and tooltip). `variant`: `'standard'`, `'filled'`, `'tonal'`, `'outlined'` or `'quiet'` (a plain icon that turns tonal when selected). `toggle`. `selected`. `size`: 28 or 32. `disabled`. `onClick` | `M3.iconButton({ icon: 'refresh', label: 'Refresh' })` |
 | `fab` | `icon`. `label`. `size`: `'fab'` (40), `'medium'` (56) or `'large'` (72). `color`: `'primary-container'`, `'secondary-container'`, `'tertiary-container'` or `'primary'`. `disabled`. `onClick` | `M3.fab({ icon: 'edit', label: 'New task' })` |
 | `extendedFab` | `icon`. `label`. `color`. `disabled`. `onClick` | `M3.extendedFab({ icon: 'edit', label: 'New task' })` |
@@ -81,8 +81,8 @@ functions.
 | `list` | `items`: a list of `{ id, label, icon, iconClass, depth, folder, expanded, trailing }`. `selected` (an id). `tree`. `label`. `onSelect(id, item)`. `onToggle(id, open)`. `el.select(id)` selects a row | `M3.list({ items: files, selected: 'app', tree: true, onSelect: open })` |
 | `rail` | `items`: a list of `{ id, icon, label, badge }`. `active`. `labels`. `onChange(id)`. `el.setActive(id)` | `M3.rail({ items: views, active: 'files', onChange: show })` |
 | `tabs` | `items`: a list of `{ id, label, icon, badge }`. `active`. `onChange(id)`. `el.setActive(id)` | `M3.tabs({ items: [{ id: 't', label: 'Terminal' }], active: 't' })` |
-| `editorTab` | `label`. `icon` (a Material Symbol) or `chip`: `{ text, role }`, a short text chip such as `'TS'` in a status role. `active`. `onSelect`. `onHide`: the × (tooltip "Hide (keeps running)", or the Delete key) takes the tab out of the strip; what runs in it keeps running. `el.setActive(on)` | `M3.editorTab({ label: 'Builder', icon: 'terminal', active: true, onHide })` |
-| `chatChip` | `open`. `onToggle(open)`: a click opens the chat, the × closes it | `M3.chatChip({ onToggle: showChat })` |
+| `editorTab` | `label`. `icon` (a Material Symbol) or `chip`: `{ text, role }`, a short text chip such as `'TS'` in a status role. `active`. `onSelect`. `onHide`: the × (tooltip "Hide (keeps running)", or the Delete key) takes the tab out of the strip and moves focus to the next tab; what runs in it keeps running. `el.setActive(on)` | `M3.editorTab({ label: 'Builder', icon: 'terminal', active: true, onHide })` |
+| `chatChip` | `open`. `onToggle(open)`: a click opens the chat; the ×, shown only while open, closes it | `M3.chatChip({ onToggle: showChat })` |
 
 ### Surfaces
 
@@ -132,6 +132,7 @@ functions.
 | `morphCorners(el, change, also)` | Runs `change()`, which swaps corner classes, and springs the corners from the old radius to the new one |
 | `pressMorph(el, px)` | The Expressive press. Corners go to `px` while held and spring back |
 | `enter(el)` | A new element rises 8 px and fades in |
+| `onArrows(el, items, choose)` | Left and Right move focus along `items` inside `el`, wrapping round, and call `choose(item)` |
 | `arrowTarget(items, i, step, wrap)` | The item an arrow key moves to from index `i`, wrapping round (the default) or stopping at the ends |
 | `still()` | True when the system asks for reduced motion |
 

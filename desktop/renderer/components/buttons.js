@@ -21,12 +21,15 @@
   const BUTTON_SIZE = { 28: { box: 'h-7 px-3', withIcon: 'pl-2.5' }, 32: { box: 'h-8 px-4', withIcon: 'pl-3' } };
 
   // button({ label, variant: 'filled'|'tonal'|'elevated'|'outlined'|'text'|'quiet'|'floating', icon, size: 28|32, disabled, onClick, type })
+  // el.setLabel(text) renames it.
   function button({ label, variant = 'filled', icon: name, size = 28, disabled, onClick, type = 'button' } = {}) {
     const sized = BUTTON_SIZE[size >= 32 ? 32 : 28];
     const disabledLook = ['outlined', 'text', 'quiet'].includes(variant) ? '' : FILLED_DISABLED;
+    const text = document.createTextNode(label ?? '');
     const el = h('button', { type, disabled, onclick: onClick, 'data-variant': variant,
       class: `${BASE} ${BUTTON[variant]} ${disabledLook} gap-2 text-label-large ${sized.box} ${name ? sized.withIcon : ''}` },
-    name && icon(name, { size: 18 }), label);
+    name && icon(name, { size: 18 }), text);
+    el.setLabel = (next) => { text.textContent = next; };
     return pressMorph(el);
   }
 

@@ -94,6 +94,17 @@
     return items[wrap ? (j + items.length) % items.length : Math.max(0, Math.min(items.length - 1, j))];
   }
 
+  // onArrows(el, items, choose): Left and Right move focus along `items`, wrapping round, and choose the item reached.
+  function onArrows(el, items, choose) {
+    el.addEventListener('keydown', (e) => {
+      const i = items.indexOf(document.activeElement);
+      if (i < 0 || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return;
+      const next = arrowTarget(items, i, e.key === 'ArrowRight' ? 1 : -1);
+      next.focus();
+      choose(next);
+    });
+  }
+
   // tooltip(target, text, { side: 'below'|'right' }): M3's plain tooltip on hover or keyboard focus of `target`.
   // tooltipEl(text) is the bubble alone.
   function tooltipEl(text) {
@@ -130,5 +141,5 @@
     return target;
   }
 
-  Object.assign(M3, { h, icon, STATUS_ROLES, still, spring, animate, cornerRadius, morphCorners, pressMorph, enter, arrowTarget, tooltip, tooltipEl });
+  Object.assign(M3, { h, icon, STATUS_ROLES, still, spring, animate, cornerRadius, morphCorners, pressMorph, enter, arrowTarget, onArrows, tooltip, tooltipEl });
 })(window);

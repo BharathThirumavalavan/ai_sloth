@@ -407,6 +407,35 @@ app.whenReady().then(async () => {
       assert.deepEqual(r, ['updatebuilder/retry-testsWriting the 429 test (chatu12)10:44', ['rgb(191, 200, 202)', 'rgba(0, 0, 0, 0)', 'nowrap'], ['u12'], 'status', true, 'msg:u3']);
     });
 
+    await step('editor tab: after × or Delete hides a tab, focus moves to the next tab, or the previous one at the end', async () => {
+      const r = await js(`const strip = document.createElement('div'); document.body.append(strip);
+        const [a, b, c] = ['a.ts', 'b.ts', 'c.ts'].map((label) => M3.editorTab({ label, chip: { text: 'TS' } }));
+        strip.append(a, b, c); const focused = () => document.activeElement.textContent;
+        b.focus(); b.lastElementChild.click(); const afterMiddle = focused();
+        c.focus(); c.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete' })); const afterLast = focused();
+        strip.remove(); return [afterMiddle, afterLast]`);
+      assert.deepEqual(r, ['TSc.tsclose', 'TSa.tsclose']);
+    });
+
+    await step('chat chip: the × shows only while the chat is open', async () => {
+      const r = await js(`const c = M3.chatChip(); document.body.append(c); const x = () => getComputedStyle(c.lastElementChild).display;
+        const open = x(); c.lastElementChild.click(); const closed = x(); c.remove(); return [open, closed]`);
+      assert.deepEqual(r, ['flex', 'none']);
+    });
+
+    await step('review box: confirm, Cancel and Escape close it and give focus back to the button that opened it', async () => {
+      const r = await js(`const c = M3.reviewComment({ text: 'x', assignees: ['Builder'] }); document.body.append(c);
+        const press = (label) => { const b = [...c.querySelectorAll('button')].find((x) => x.textContent === label); b.click(); return b; };
+        const focused = () => document.activeElement.textContent;
+        press('Resolve'); press('Resolve'); const afterConfirm = focused();
+        press('Close'); press('Cancel'); const afterCancel = focused();
+        press('Assign'); c.querySelector('textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        const afterEscape = [focused(), !!c.querySelector('textarea')];
+        press('Assign'); const tabStops = [...c.querySelectorAll('[role=radio]')].map((b) => b.tabIndex); c.remove();
+        return [afterConfirm, afterCancel, afterEscape, tabStops]`);
+      assert.deepEqual(r, ['Resolve', 'Close', ['Assign', false], [0, -1, -1]]);
+    });
+
     await step('reduced motion: the press morph, list selection and switch change at once', async () => {
       if (!win.webContents.debugger.isAttached()) win.webContents.debugger.attach();
       await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
