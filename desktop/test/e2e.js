@@ -1919,13 +1919,13 @@ step('Source Control: every changed file once, staged or not, as a tree or a lis
   try {
     await openTab('scm');
     await js(`dispatchEvent(new Event('focus'))`);  // a commit made in a terminal shows when the window is back in front
-    const rows = rowWords('#grp-changes'), repoLine = `Repositories / ${path.basename(fx.repo)}…/${path.basename(path.dirname(fx.repo))}master*`;
-    await until('the staged file in Staged Changes above the others, and the commit', `${rows} === ${JSON.stringify(`${repoLine} / Changes3 / Staged Changes1 / docs/plan / steps.txtA / Changes2 / app / names.jsU / reminders.jsM`)} && document.querySelectorAll('#grp-graph .scm-commit').length === 2`, 10000);
+    const rows = rowWords(':is(#grp-repos, #grp-changes)'), repoLine = `${path.basename(fx.repo)}…/${path.basename(path.dirname(fx.repo))}master*`;
+    await until('the staged file in Staged Changes above the others, and the commit', `${rows} === ${JSON.stringify(`${repoLine} / Staged Changes1 / docs/plan / steps.txtA / Changes2 / app / names.jsU / reminders.jsM`)} && document.querySelectorAll('#grp-graph .scm-commit').length === 2`, 10000);
     assert.equal(await js(`return document.querySelector('#activity [data-badge=\"scm\"]').textContent`), '3');
     await shot('scm-tree');
     // as a list: each file with its folder beside it
     await click('#scm-view');
-    await until('a list', `${rows} === ${JSON.stringify(`${repoLine} / Changes3 / Staged Changes1 / steps.txtdocs/planA / Changes2 / reminders.jsappM / names.jsappU`)} && document.querySelector('#scm-view').title === 'View as Tree'`);
+    await until('a list', `${rows} === ${JSON.stringify(`${repoLine} / Staged Changes1 / steps.txtdocs/planA / Changes2 / reminders.jsappM / names.jsappU`)} && document.querySelector('#scm-view').title === 'View as Tree'`);
     await click('#scm-view');
     await until('a tree again', `document.querySelector('#scm-view').title === 'View as List' && !!document.querySelector('#grp-changes .scm-dir-row')`);
     // a staged file's change is the index against the last commit, as in VS Code
