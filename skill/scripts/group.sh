@@ -284,12 +284,13 @@ permissions() {  # permissions <role> → settings JSON
   local fwd=""; case "$k" in builder|tester|readonly) fwd="$SKILL/scripts/forward-reply.sh $issue $role" ;; esac
   # ai_sloth tasks: at the end of every turn the deviation check compares the code with the approved approach
   # (deviation.py: two models, up to 4 minutes, so the hook gets 330 s). A worker's runs inside forward-reply.sh, which
-  # then says PAUSED; the coordinator's has a Stop hook of its own (it catches a helper's edits). The coordinator's
-  # tool calls and turn ends also run the reply timer on the user's messages (activity.py).
-  local stopt=0 dev="" nudge="" rc=""
+  # then says PAUSED; the coordinator's has a Stop hook of its own (it catches a helper's edits). Every session's tool
+  # calls hand due progress reminders to its background agents; the coordinator's tool calls and turn ends also run
+  # the reply timer on the user's messages (activity.py).
+  local stopt=0 dev="" act="" nudge="" rc=""
   if sloth; then
-    stopt=330
-    [ "$k" != coordinator ] || { dev="$PY $SKILL/scripts/deviation.py check $G --hook"; nudge="$PY $SKILL/scripts/activity.py hook $G $issue $role"
+    stopt=330; act="$PY $SKILL/scripts/activity.py hook $G $issue $role"
+    [ "$k" != coordinator ] || { dev="$PY $SKILL/scripts/deviation.py check $G --hook"; nudge="$act"
       rc="$SKILL/scripts/group.sh reply-check $issue"; }  # its chat reply is read like a note (group.sh reply-check)
   fi
   # ai_sloth tasks: the approval guard reads every shell command, file write, Linear and Slack tool call and Agent
@@ -318,7 +319,7 @@ permissions() {  # permissions <role> → settings JSON
     skoff="$("$PY" "$SKILL/scripts/skills.py" overrides "$G")" || die "the bundled skills to turn off could not be worked out (said above)"
   fi
   jq -nc --argjson n "${#allow[@]}" --argjson user "$user" --argjson skoff "$skoff" --arg g "$G" --arg h "$hook" --arg f "$fwd" --arg gate "$gate" --arg release "$release" --arg perm "$perm" --arg seen "$seen" --arg posted "$posted" \
-    --arg dev "$dev" --arg rc "$rc" --arg nudge "$nudge" --argjson stopt "$stopt" \
+    --arg dev "$dev" --arg rc "$rc" --arg nudge "$nudge" --arg act "$act" --argjson stopt "$stopt" \
     --argjson own "$(jq -c '.hooks' <<<"$PJ")" '$ARGS.positional as $a | ([$f, $dev, $rc, $nudge] | map(select(. != "")
       | {type: "command", command: .} + (if $stopt > 0 then {timeout: $stopt} else {} end))) as $stop
     | {permissions: {allow: $a[:$n], deny: ($a[$n:] + $user.deny | reduce .[] as $x ([]; if any(.[]; . == $x) then . else . + [$x] end)), additionalDirectories: [$g]},
@@ -326,7 +327,7 @@ permissions() {  # permissions <role> → settings JSON
       hooks: [{type: "command", command: $h}]}] end) + (if $gate == "" then [] else [{matcher: $seen,
       hooks: [{type: "command", command: $gate}]}] end))} + (if $release == "" then {} else {PostToolUseFailure: [{matcher: $posted,
       hooks: [{type: "command", command: $release}]}]} end) + (if $stop == [] then {} else {Stop: [{hooks: $stop}]} end)
-      + (if $nudge == "" then {} else {PostToolUse: [{hooks: [{type: "command", command: $nudge}]}]} end)
+      + (if $act == "" then {} else {PostToolUse: [{hooks: [{type: "command", command: $act}]}]} end)
       + (if $perm == "" then {} else {PermissionRequest: [{hooks: [{type: "command", command: $perm, timeout: 60}]}]} end))
       | reduce ($own, $user.hooks | to_entries[]) as $e (.; .[$e.key] = ((.[$e.key] // []) + $e.value)))}
     + (if $skoff == {} then {} else {skillOverrides: $skoff} end)' \
