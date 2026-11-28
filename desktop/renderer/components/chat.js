@@ -38,19 +38,12 @@
 
   // linkChip({ kind: 'path'|'comment'|'note'|'doc'|'msg', ref, onClick({ kind, ref }) })
   // A 20px assist chip linking to what the chat names: path:line (a file), comment:id, note:id, doc:slug or msg:id.
-  const LINK = {
-    path: { icon: 'description', mono: true },
-    comment: { icon: 'chat_bubble' },
-    note: { icon: 'sticky_note_2' },
-    doc: { icon: 'article' },
-    msg: { icon: 'chat' },
-  };
+  const LINK_ICON = { path: 'description', comment: 'chat_bubble', note: 'sticky_note_2', doc: 'article', msg: 'chat' };
   function linkChip({ kind, ref, onClick } = {}) {
-    const k = LINK[kind];
     const shown = kind === 'path' ? ref.split('/').pop() : ref;
     return h('button', { type: 'button', title: kind === 'path' ? ref : `${kind}:${ref}`, 'data-kind': kind, onclick: onClick && (() => onClick({ kind, ref })),
-      class: `state-layer mx-0.5 my-0 inline-flex h-5 max-w-full cursor-pointer select-none items-center gap-1 rounded-small border border-outline-variant bg-transparent px-1.5 align-middle text-on-surface transition duration-150 ease-effects-fast ${k.mono ? 'font-mono text-label-small font-normal' : 'font-sans text-label-medium'}` },
-    icon(k.icon, { size: 12, cls: 'text-primary' }), h('span', { class: 'truncate', text: shown }));
+      class: 'state-layer mx-0.5 my-0 inline-flex h-5 max-w-full cursor-pointer select-none items-center gap-1 rounded-small border border-outline-variant bg-transparent px-1.5 align-middle font-mono text-label-small font-normal text-on-surface transition duration-150 ease-effects-fast' },
+    icon(LINK_ICON[kind], { size: 12, cls: 'text-primary' }), h('span', { class: 'truncate', text: shown }));
   }
 
   // linkify(text, onClick) -> [strings and link chips]: the references in a line made into link chips. path:line

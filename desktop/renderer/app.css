@@ -278,8 +278,8 @@ section.group[data-group="team"] .side-title { position: relative; }
 .md li::marker { color: var(--dim); }
 .md strong { color: var(--text); font-weight: 400; }
 .md h4, .plan-hint { font-size: 12px; font-weight: 400; color: var(--dim); }  /* every header: .section-label's look */
-.md code { background: var(--band); border-radius: 4px; padding: 0 4px; font-size: 13px; }
-.md pre { background: var(--screen); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; overflow-x: auto; font-family: inherit; font-size: 13px; }  /* a pre takes the browser's monospace otherwise: one font everywhere */
+.md code { background: var(--band); border-radius: 4px; padding: 0 4px; font-family: var(--font-mono); font-size: 13px; }
+.md pre { background: var(--screen); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; overflow-x: auto; font-family: var(--font-mono); font-size: 13px; }
 .table-scroll { overflow-x: auto; max-width: 100%; }
 .md table { border-collapse: collapse; font-size: 13px; }
 .md th, .md td { border: 1px solid var(--edge); padding: 3px 10px; text-align: left; vertical-align: top; }
