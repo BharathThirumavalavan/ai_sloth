@@ -167,4 +167,9 @@
     row(cell('closed: click to open', h('div', { id: 'agents-chip-demo', class: 'flex h-40 w-md items-start justify-end rounded-large bg-surface-container p-2' },
       M3.agentsChip({ agents: team, onSelect: (a) => console.log('agent', a.name) }))),
     cell('hover', inState(M3.agentsChip({ agents: team }), 'hover')), cell('focus', inState(M3.agentsChip({ agents: team }), 'focus'))));
+  const STAGES = ['Gaps and dependencies', 'Plan', 'Implementation', 'Testing', 'Revisions', 'Review', 'Publish', 'Deploy to staging', 'Deploy to live']
+    .map((name, i) => ({ name, you: i < 2, agent: i < 3 }));
+  section('stage-list', 'Stage list',
+    row(h('div', { id: 'stage-list-demo', class: 'w-80 rounded-large bg-surface-container-low p-3' }, M3.stageList({ stages: STAGES, current: 2, backReason: 'Back from Testing: 503 not retried' })),
+      h('div', { class: 'w-80 rounded-large bg-surface-container-low p-3' }, M3.stageList({ stages: STAGES.slice(0, 4), current: 0 }))));
 })(window.M3);
