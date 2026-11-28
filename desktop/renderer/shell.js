@@ -206,7 +206,7 @@ function placeAgentsChip() {
 // The "3 agents" chip: a click lists each agent and what it does now; picking one opens its live screen.
 function paintAgentsChip() {
   const lines = Statusbar.agentLines(S.team?.progress || [], (S.st?.waiting.length || 0) > 0);
-  const agents = lines.map((l) => ({ role: l.role, name: l.role.charAt(0).toUpperCase() + l.role.slice(1), doing: l.doing, status: { working: 'working', waiting: 'working', question: 'working', stopped: 'closed' }[l.state] || 'idle' }));
+  const agents = lines.map((l) => ({ role: l.role, name: capital(l.role), doing: l.doing, status: { working: 'working', waiting: 'working', question: 'working', stopped: 'closed' }[l.state] || 'idle' }));
   const key = JSON.stringify(agents), slot = S.agentsSlot;
   if (!agents.length || slot.dataset.key === key) return;
   slot.dataset.key = key;

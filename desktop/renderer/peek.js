@@ -6,12 +6,11 @@
 // Each session or terminal shown has a terminal of its own (S.terms). Loaded after docs.js and shell.js.
 
 const peekSession = document.getElementById('peek-session');  // a stopped session's Restart bar, over its page
-const roleName = (role) => role.charAt(0).toUpperCase() + role.slice(1);
 const sessionTab = (role, smith = false) => ({ kind: smith ? 'smith' : 'session', key: `${smith ? 'smith' : 'session'}:${role}`, role });
 const isSessionTab = (t) => t?.kind === 'session' || t?.kind === 'smith';
 for (const [kind, smith] of [['session', false], ['smith', true]]) {
   Tabs.register(kind, { view: 'peek', page: '#page-session', hides: true, glyph: smith ? 'smart_toy' : 'terminal', paint: () => {},
-    name: (t) => (smith ? 'Agent Smith' : roleName(t.role)), title: (t) => (smith ? `Agent Smith, asked by the ${t.role}` : `The ${t.role}'s Claude Code session`),
+    name: (t) => (smith ? 'Agent Smith' : capital(t.role)), title: (t) => (smith ? `Agent Smith, asked by the ${t.role}` : `The ${t.role}'s Claude Code session`),
     icon: () => M3.icon(smith ? 'smart_toy' : 'terminal', { size: 16 }) });
 }
 
@@ -181,7 +180,7 @@ function paintPeek() {
   keyed($('#peek-info'), [role, m, !!prefs.peekInfoClosed], () => (prefs.peekInfoClosed ? [] : [...infoBlocks(role),
     withId(M3.iconButton({ icon: 'close', label: 'Close what the session is doing (the Team part still shows it)', onClick: () => { prefs.peekInfoClosed = true; savePrefs(); paintPeek(); } }), 'peek-info-close', { class: 'absolute right-2 top-2' })]));
   $('#peek-label').hidden = true;
-  sayTo(`Message ${roleName(role)}…`);
+  sayTo(`Message ${capital(role)}…`);
   const box = $('#peek-screen'), follow = atBottom(box);
   const fresh = keyed(box, [role, S.peek ? S.peek.lines : null], () => (!S.peek ? h('div', { class: 'label', text: 'Reading its screen…' })
     : S.peek.lines.length ? screenLines(S.peek.lines) : h('div', { class: 'label', text: 'Nothing on its screen yet.' })));
