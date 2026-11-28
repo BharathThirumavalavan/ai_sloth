@@ -22,25 +22,27 @@ module.exports = (step, T) => {
     fs.writeFileSync(NOTES, [{ id: 'n1', at: '2026-11-28T03:31:00Z', by: 'agent:builder', body: 'Remember the retry waits twice', status: 'open' },
       { id: 'n4', at: '2026-11-28T03:32:00Z', by: 'agent:tester', body: 'Look at this line', file: FILE, line: 6, status: 'open' }].map((r) => JSON.stringify(r)).join('\n') + '\n');
     await T.openTab('notes');
-    await T.until('the doc and both notes are listed', `!!document.querySelector('#grp-taskdocs [data-doc="design-notes"]') && document.querySelectorAll('#grp-tasknotes .note-row').length === 2`, 15000);
-    assert.match(await T.text('#grp-taskdocs [data-doc="design-notes"]'), /^Design notes.*builder · 11-28 03:30$/);
-    assert.equal(await T.text('#grp-tasknotes [data-note="n4"]'), 'Look at this linenotes-target.js:6DoneReopen'.replace('Reopen', '') + '×', 'a note on a line names its file and line');
+    await T.until('the doc and both notes are listed', `!!document.querySelector('#grp-taskdocs [data-id="design-notes"]') && document.querySelectorAll('#grp-tasknotes .note-row').length === 2`, 15000);
+    assert.match(await T.text('#grp-taskdocs [data-id="design-notes"]'), /Design notes.*builder · 11-28 03:30$/);
+    assert.deepEqual(await T.js(`const r = document.querySelector('#grp-tasknotes [data-note="n4"]'); return [r.querySelector('button').textContent, r.querySelector('.font-mono').textContent, [...r.querySelectorAll('[aria-label]')].map((b) => b.getAttribute('aria-label'))]`),
+      ['Look at this line', 'notes-target.js:6', ['It is dealt with', 'Delete the note']], 'a note on a line names its file and line, then Done and Delete');
     await T.shot('w24-notes-part');
   });
 
   step('w24 a doc opens as a tab, rendered, its Mermaid drawn', async () => {
-    await T.click('#grp-taskdocs [data-doc="design-notes"]');
+    await T.click('#grp-taskdocs [data-id="design-notes"]');
     await T.until('the doc is open', `!!document.querySelector('.doc-tab[data-key="${TABKEY}"]') && !!document.querySelector('.view-taskdoc .fv-md h4')`, 15000);
     assert.equal(await T.text('.view-taskdoc .fv-md h4'), 'Design notes');
     await T.until('its diagram is drawn', `document.querySelector('.view-taskdoc figure.mermaid img.on')?.naturalWidth > 0`, 20000);
-    assert.match(await T.text('.view-taskdoc .fv-md .text-dim'), /builder · 11-28 03:30/);
+    assert.match(await T.text('.view-taskdoc .fv-md .doc-meta'), /builder · 11-28 03:30/);
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('.view-taskdoc [role=tab]')].map((t) => t.dataset.id + ':' + t.getAttribute('aria-selected'))`), ['preview:true', 'edit:false'], 'Preview and Edit above the doc, Preview on');
     await T.shot('w24-doc-tab');
   });
 
   step('w24 Edit shows the source, Save writes it back and says who changed it', async () => {
-    await T.click('.egroup.focus .group-actions [data-action="taskdoc-edit"]');
+    await T.click('.view-taskdoc [role=tab][data-id="edit"]');
     await T.until('the source is in a box', `document.querySelector('.view-taskdoc textarea')?.value.startsWith('# Design notes')`);
-    await T.js(`const t = document.querySelector('.view-taskdoc textarea'); t.value = t.value.replace('twice', 'three times'); t.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('.view-taskdoc .st-save').click()`);
+    await T.js(`const t = document.querySelector('.view-taskdoc textarea'); t.value = t.value.replace('twice', 'three times'); t.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('.view-taskdoc button[type=submit]').click()`);
     await wait('saved', () => fs.readFileSync(path.join(DOCS, 'design-notes.md'), 'utf8').includes('three times') && index()[0].updated_by === 'user');
     await T.until('the page shows the change', `document.querySelector('.view-taskdoc .fv-md')?.textContent.includes('three times')`, 10000);
   });
@@ -64,7 +66,7 @@ module.exports = (step, T) => {
     const idx = index();
     fs.writeFileSync(path.join(DOCS, 'late.md'), '# Late\n');
     fs.writeFileSync(path.join(DOCS, 'index.json'), JSON.stringify([...idx, { slug: 'late', title: 'Late doc', by: 'agent:tester', at: '2026-11-28T03:41:00Z', summary: '', updated_by: null, updated_at: null }]));
-    await T.until('the new doc shows', `!!document.querySelector('#grp-taskdocs [data-doc="late"]')`, 10000);
+    await T.until('the new doc shows', `!!document.querySelector('#grp-taskdocs [data-id="late"]')`, 10000);
   });
 
   step('w24 a note on a line has a mark in the margin; Add note in the editor menu makes one; Done and × close and delete', async () => {
@@ -77,9 +79,9 @@ module.exports = (step, T) => {
     await wait('the note on a line kept', () => rows().some((r) => r.body === 'Check the bounds' && r.file === FILE && r.line === 15 && r.by === 'user'));
     await T.until('two marks now', `document.querySelectorAll('.monaco-editor .cgmr.rounded-full.bg-teal').length === 2`, 10000);
     await T.openTab('notes');
-    await T.js(`[...document.querySelectorAll('#grp-tasknotes [data-note="n1"] button')].find((b) => b.textContent === 'Done').click()`);
+    await T.js(`document.querySelector('#grp-tasknotes [data-note="n1"] [aria-label="It is dealt with"]').click()`);
     await wait('n1 done', () => now('n1').status === 'done');
-    await T.js(`[...document.querySelectorAll('#grp-tasknotes [data-note="n9"] button')].find((b) => b.textContent === '×').click()`);
+    await T.js(`document.querySelector('#grp-tasknotes [data-note="n9"] [aria-label="Delete the note"]').click()`);
     await wait('n9 deleted', () => now('n9').status === 'deleted');
     await T.until('n9 is gone and n1 shows done', `!document.querySelector('#grp-tasknotes [data-note="n9"]') && document.querySelector('#grp-tasknotes [data-note="n1"]').dataset.status === 'done'`, 10000);
     assert.equal(rows().filter((r) => r.id === 'n9').length, 2, 'the history keeps the line that deleted it');

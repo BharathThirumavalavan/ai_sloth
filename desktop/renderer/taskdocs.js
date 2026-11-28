@@ -29,17 +29,20 @@ function paintTaskDocs() {
   foldSum('taskdocs', TD.docs.length ? plural(TD.docs.length, 'doc') : '', true);
   const openNotes = TD.notes.filter((n) => n.status !== 'done');
   foldSum('tasknotes', openNotes.length ? `${openNotes.length} open` : '', true);
-  keyed($('#grp-taskdocs'), [TD.docs, TD.naming], () => [TD.naming ? docNaming() : null,
-    TD.docs.map((d) => h('button', { type: 'button', class: 'row doc-row', 'data-doc': d.slug, title: `${d.title}${d.summary ? `: ${d.summary}` : ''}` },
-      h('span', { class: 'grow', text: d.title }), h('span', { class: 'shrink-0 text-xs text-dim', text: `${tdWho(d.updated_by || d.by)} · ${tdWhen(d.updated_at || d.at)}` }))),
-    TD.docs.length || TD.naming ? null : h('div', { class: 'quiet pad-none', text: 'None yet: + makes one.' })]);
+  const shown = Tabs.active()?.kind === 'taskdoc' ? Tabs.active().slug : null, dim = 'shrink-0 text-label-small text-on-surface-variant';
+  keyed($('#grp-taskdocs'), [TD.docs, TD.naming, shown], () => [TD.naming ? docNaming() : null,
+    TD.docs.length ? M3.list({ label: 'Docs', selected: shown, onSelect: (slug) => openDoc(slug), items: TD.docs.map((d) => ({ id: d.slug, label: d.title, icon: 'description',
+      title: `${d.title}${d.summary ? `: ${d.summary}` : ''}`, trailing: h('span', { class: dim, text: `${tdWho(d.updated_by || d.by)} · ${tdWhen(d.updated_at || d.at)}` }) })) })
+      : TD.naming ? null : h('div', { class: 'quiet pad-none', text: 'None yet: + makes one.' })]);
+  // a note row holds its own Done and Delete, so it is a row of buttons rather than one option of a list
   keyed($('#grp-tasknotes'), [TD.notes, TD.adding], () => [TD.adding ? noteAdding() : null,
-    TD.notes.map((n) => h('div', { class: 'row note-row', 'data-note': n.id, 'data-status': n.status, title: `${n.id}: ${n.body}` },
-      h('button', { type: 'button', class: `grow min-w-0 truncate text-left ${n.status === 'done' ? 'text-dim line-through' : ''}`, text: n.body.split('\n')[0], onclick: () => openNote(n.id) }),
-      n.file ? h('span', { class: 'shrink-0 text-xs text-dim', text: `${n.file.split('/').pop()}:${n.line}` }) : null,
-      h('button', { type: 'button', class: 'shrink-0 text-xs text-dim hover:text-ink', text: n.status === 'done' ? 'Reopen' : 'Done', title: n.status === 'done' ? 'Open it again' : 'It is dealt with',
-        onclick: () => noteAct(n.id, n.status === 'done' ? 'reopen' : 'done') }),
-      h('button', { type: 'button', class: 'shrink-0 text-xs text-dim hover:text-ink', text: '×', 'aria-label': 'Delete the note', title: 'Delete the note', onclick: () => noteAct(n.id, 'delete') }))),
+    TD.notes.map((n) => { const done = n.status === 'done';
+      return h('div', { class: 'note-row mx-2 flex h-7 shrink-0 items-center gap-2 rounded-full pl-3 font-sans text-label-large', 'data-note': n.id, 'data-status': n.status, title: `${n.id}: ${n.body}` },
+        M3.icon(done ? 'task_alt' : 'sticky_note_2', { size: 18, cls: done ? 'text-success-icon' : 'text-warn-icon' }),
+        h('button', { type: 'button', class: `min-w-0 flex-1 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-sans text-label-large ${done ? 'text-on-surface-variant line-through' : 'text-on-surface'}`, text: n.body.split('\n')[0], onclick: () => openNote(n.id) }),
+        n.file ? h('span', { class: `${dim} font-mono`, text: `${n.file.split('/').pop()}:${n.line}` }) : null,
+        M3.iconButton({ icon: done ? 'undo' : 'check', label: done ? 'Open it again' : 'It is dealt with', onClick: () => noteAct(n.id, done ? 'reopen' : 'done') }),
+        M3.iconButton({ icon: 'close', label: 'Delete the note', onClick: () => noteAct(n.id, 'delete') })); }),
     TD.notes.length || TD.adding ? null : h('div', { class: 'quiet pad-none', text: 'None yet: + makes one.' })]);
 }
 
@@ -99,13 +102,15 @@ function openNote(id) {
 }
 
 // ---- a doc's tab: rendered markdown with its Mermaid, or its source to write, Save and Cancel ----------------------------------
-const docState = (t) => TD.open.get(t.slug);
 function openDoc(slug, edit = false) {
   if (!tdDoc(slug)) return status(`✗ Doc ${slug} is not there.`, 'bad');
   TD.open.set(slug, { edit, draft: null, said: '' });
   Tabs.open({ kind: 'taskdoc', key: `taskdoc:${slug}`, slug });
 }
+const docModes = (slug, s) => h('div', { class: 'flex shrink-0 justify-end px-4' }, M3.tabs({ items: [{ id: 'preview', label: 'Preview', icon: 'visibility' }, { id: 'edit', label: 'Edit', icon: 'edit' }],
+  active: s.draft == null ? 'preview' : 'edit', onChange: (id) => editDoc(slug, id === 'edit') }));
 async function paintDocTab(t, host) {
+  paintTaskDocs();
   const s = TD.open.get(t.slug) || TD.open.set(t.slug, { edit: false, draft: null, said: '' }).get(t.slug);
   if (s.text == null) {
     host.replaceChildren(h('div', { class: 'empty', text: 'Reading the doc…' }));
@@ -116,11 +121,11 @@ async function paintDocTab(t, host) {
     Tabs.repaint(`taskdoc:${t.slug}`);  // the tab's actions (Edit) know the text is there now
     return;
   }
-  if (s.draft != null) { host.replaceChildren(docWriter(t.slug, s)); return; }
+  if (s.draft != null) { host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col' }, docModes(t.slug, s), docWriter(t.slug, s))); return; }
   const d = tdDoc(t.slug);
-  const page = h('div', { class: 'fv-md md min-h-0 flex-1 overflow-auto' }, h('div', { class: 'mb-2 text-xs text-dim', text: d ? `${tdWho(d.by)} · ${tdWhen(d.at)}${d.updated_by ? ` · changed by ${tdWho(d.updated_by)} ${tdWhen(d.updated_at)}` : ''}` : '' }),
+  const page = h('div', { class: 'fv-md md min-h-0 flex-1 overflow-auto' }, h('div', { class: 'doc-meta mb-2 font-sans text-label-small text-on-surface-variant', text: d ? `${tdWho(d.by)} · ${tdWhen(d.at)}${d.updated_by ? ` · changed by ${tdWho(d.updated_by)} ${tdWhen(d.updated_at)}` : ''}` : '' }),
     MD.markdown(s.text).map((n) => Files.dom(n)));
-  host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col' }, page));
+  host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col' }, docModes(t.slug, s), page));
   Figure.drawAll(page);  // its Mermaid fences: pictures, and boards for the four types
 }
 function docWriter(slug, s) {
@@ -132,8 +137,8 @@ function docWriter(slug, s) {
   return h('form', { class: 'fv fv-form', 'aria-label': `Edit the doc ${slug}`, onsubmit: (e) => { e.preventDefault(); saveDoc(slug); } },
     h('div', { class: 'fv-body fv-edit-box' }, text),
     h('div', { class: 'fv-foot' }, h('span', { class: 'fv-said-line bad', role: 'alert', text: s.said || '' }),
-      h('button', { type: 'button', class: 'st-btn', text: 'Cancel', onclick: () => editDoc(slug, false) }),
-      h('button', { type: 'submit', class: 'st-btn st-save', text: 'Save', title: 'Save (ctrl+s)' })));
+      M3.button({ label: 'Cancel', variant: 'quiet', onClick: () => editDoc(slug, false) }),
+      withId(M3.button({ label: 'Save', type: 'submit' }), null, { title: 'Save (ctrl+s)' })));
 }
 function editDoc(slug, on) {
   const s = TD.open.get(slug);
@@ -154,8 +159,6 @@ async function saveDoc(slug) {
 
 Tabs.register('taskdoc', { view: 'taskdoc', name: (t) => tdDoc(t.slug)?.title || t.slug, title: (t) => `The doc ${t.slug}`, icon: () => Files.iconFor('doc.md'), paint: (t, { host }) => paintDocTab(t, host),
   reveal: () => setLayout({ ...S.layout, activity: 'notes', sideOpen: true }) });
-Tabs.action({ id: 'taskdoc-edit', kind: 'taskdoc', order: 30, icon: 'edit', title: 'Edit this doc', pressed: (t) => docState(t)?.draft != null, disabled: (t) => docState(t)?.text == null,
-  run: (t) => editDoc(t.slug, docState(t).draft == null) });
 
 addEventListener('DOMContentLoaded', () => {
   for (const [id, f] of [['taskdoc-add', () => { TD.naming = !TD.naming; paintTaskDocs(); }], ['tasknote-add', () => { TD.adding = !TD.adding; paintTaskDocs(); }]]) {
@@ -163,7 +166,6 @@ addEventListener('DOMContentLoaded', () => {
     b.append(Files.icon('plus'));
     b.addEventListener('click', (e) => { e.stopPropagation(); f(); });
   }
-  $('#side-scroll').addEventListener('click', (e) => { const r = e.target.closest('[data-doc]'); if (r) openDoc(r.dataset.doc); });
   REFS.open.note = openNote;  // the chat's note:n4 and doc:the-slug
   REFS.open.doc = (slug) => openDoc(slug);
   refreshTaskDocs();
