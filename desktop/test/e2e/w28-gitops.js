@@ -158,7 +158,7 @@ module.exports = (step, T) => {
     await T.shot('w28-switches');
     await T.js(`${sw('builder')}.click()`);
     await statusSays('✓ The builder is stopped.');
-    await T.until('its switch off, its dot red', `${sw('builder')}?.getAttribute('aria-checked') === 'false' && getComputedStyle(document.querySelector('#grp-team .card[data-role="builder"]:not(.smith) .right')).color === 'rgb(224, 138, 122)'`, 15000);
+    await T.until('its switch off, its dot red', `${sw('builder')}?.getAttribute('aria-checked') === 'false' && getComputedStyle(document.querySelector('#grp-team .card[data-role="builder"]:not(.smith) .dot-only')).color === 'rgb(255, 178, 187)'`, 15000);
     await T.js(`${sw('builder')}.click()`);
     await statusSays('✓ The builder was restarted. It keeps its history.');
     await T.until('on again', `${sw('builder')}?.getAttribute('aria-checked') === 'true'`, 15000);
@@ -170,6 +170,8 @@ module.exports = (step, T) => {
     T.wc.sendInputEvent({ type: 'mouseMove', x, y });
     await T.until('the tooltip says why', `[...document.querySelectorAll('[role=tooltip]')].some((t) => t.textContent.startsWith('The coordinator is the only session running'))`);
     await T.shot('w28-coordinator-alone');
+    T.states({ builder: 'idle' });
+    await T.until('the builder back by itself: its switch follows without reopening the page', `${sw('builder')}?.getAttribute('aria-checked') === 'true'`, 15000);
     fs.writeFileSync(sf, was);
   });
 
