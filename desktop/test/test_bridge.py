@@ -782,11 +782,11 @@ SG.mkdir()
 (SG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(SR)}}))
 check("scm: no upstream, nothing ahead or behind", [bridge.scm("g", SG)["repos"][0][k] for k in ("ahead", "behind")], [0, 0])
 sgit("branch", "-q", "-u", "feature")
-check("scm: the branch, its short path, the commits ahead of its upstream, each file once against the last commit (a rename with its old name, a file staged and changed again once); a key file is left out",
+check("scm: the branch, its short path, the commits ahead of its upstream, the staged files (a rename with its old name) and the changes on disk (a file staged and changed again in both); a key file is left out",
       bridge.call("g", SG, "scm", {}),
       {"repos": [{"repo": str(SR), "name": "repo", "short": "…/scm", "branch": "main", "ahead": 2, "behind": 0,
-                  "files": [{"path": "gone.txt", "letter": "D"}, {"path": "mod.txt", "letter": "M"}, {"path": "renamed.txt", "letter": "R", "from": "old.txt"},
-                            {"path": "staged.txt", "letter": "M"}, {"path": "new.txt", "letter": "U"}]}]})
+                  "staged": [{"path": "renamed.txt", "letter": "R", "from": "old.txt"}, {"path": "staged.txt", "letter": "M"}],
+                  "files": [{"path": "gone.txt", "letter": "D"}, {"path": "mod.txt", "letter": "M"}, {"path": "staged.txt", "letter": "M"}, {"path": "new.txt", "letter": "U"}]}]})
 sgit("branch", "-q", "--unset-upstream")
 log = bridge.graph("g", SG, str(SR))["commits"]
 check("graph: newest first, a merge with both parents, refs as names, a short hash and an ISO time",
@@ -928,6 +928,87 @@ check("a failure: git's own words and a next step, never a login in a remote's a
       (fail["ok"], "tok123" in json.dumps(fail), fail["next"]), (False, False, "Fix it in a terminal, then try again."))
 check("a failure's next step follows what git said: a missing remote",
       bridge.git_act(str(MINE), "pushed", "push", str(GO / "none"))["next"], "Add a remote in a terminal (git remote add origin <address>), then try again.")
+
+# ---- Source Control's row actions: stage, unstage, discard, and Commit of what is staged ---------------------------
+RA = D / "rowacts" / "repo"
+RA.mkdir(parents=True)
+for name, text in {"one.txt": "1\n", "two.txt": "2\n", "three.txt": "3\n"}.items():
+    (RA / name).write_text(text)
+ggit(RA, "init", "-q", "-b", "main")
+ggit(RA, "add", ".")
+ggit(RA, "commit", "-q", "-m", "start")
+RG = D / "sloth-rowacts"
+RG.mkdir()
+(RG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(RA)}}))
+row = lambda cmd, **a: bridge.call("g", RG, cmd, {"repo": str(RA), **a})  # noqa: E731
+groups = lambda: {k: [f["letter"] + " " + f["path"] for f in bridge.scm("g", RG)["repos"][0][k]] for k in ("staged", "files")}  # noqa: E731
+(RA / "one.txt").write_text("1 changed\n")
+(RA / "two.txt").write_text("2 changed\n")
+(RA / "new.txt").write_text("new\n")
+(RA / "deploy.pem").write_text("not a real key\n")
+check("stage: a modified file and an untracked one move to Staged Changes; the rest stays in Changes",
+      (row("scm_stage", paths=["one.txt", "new.txt"]), groups()),
+      ({"ok": True, "status": "repo: staged."}, {"staged": ["A new.txt", "M one.txt"], "files": ["M two.txt"]}))
+check("stage, unstage and discard: only files of that group; a key file the view hides, a path not listed, or no list are refused",
+      [row("scm_stage", paths=["deploy.pem"])["status"], row("scm_unstage", paths=["two.txt"])["status"], row("scm_discard", paths="two.txt")["status"],
+       row("scm_discard", paths=[])["status"], (RA / "deploy.pem").exists()],
+      ["Not staged: that file is no longer in Changes.", "Not unstaged: that file is no longer in Staged Changes.",
+       "Not discarded: that file is no longer in Changes.", "Not discarded: that file is no longer in Changes.", True])
+check("unstage: back to Changes, the file on disk as it was",
+      (row("scm_unstage", paths=["new.txt"]), groups(), (RA / "new.txt").read_text()),
+      ({"ok": True, "status": "repo: unstaged."}, {"staged": ["M one.txt"], "files": ["M two.txt", "U new.txt"]}, "new\n"))
+check("commit with something staged commits only that; the other changes stay",
+      (row("scm_commit", message="one only")["ok"], ggit(RA, "log", "-1", "--format=%s"), ggit(RA, "show", "--name-only", "--format=", "HEAD"), groups()),
+      (True, "one only", "one.txt", {"staged": [], "files": ["M two.txt", "U new.txt"]}))
+(RA / "three.txt").write_text("3 changed\n")
+row("scm_stage", paths=["three.txt"])
+(RA / "three.txt").write_text("3 changed again\n")
+check("discard a modified file: the disk goes back to the index, so a staged change stays staged",
+      (row("scm_discard", paths=["two.txt", "three.txt"]), (RA / "two.txt").read_text(), (RA / "three.txt").read_text(), groups()),
+      ({"ok": True, "status": "repo: discarded."}, "2\n", "3 changed\n", {"staged": ["M three.txt"], "files": ["U new.txt"]}))
+check("discard an untracked file deletes it",
+      (row("scm_discard", paths=["new.txt"]), (RA / "new.txt").exists(), groups()),
+      ({"ok": True, "status": "repo: discarded."}, False, {"staged": ["M three.txt"], "files": []}))
+row("scm_unstage", paths=["three.txt"])
+(RA / "two.txt").write_text("2 again\n")
+check("commit with nothing staged commits every change the view shows, as before; the key file stays out",
+      (row("scm_commit", message="everything")["ok"], sorted(ggit(RA, "show", "--name-only", "--format=", "HEAD").split("\n")), ggit(RA, "status", "--porcelain")),
+      (True, ["three.txt", "two.txt"], "?? deploy.pem"))
+(RA / "one.txt").write_text("1 again\n")
+ggit(RA, "add", "one.txt", "deploy.pem")
+check("commit refuses when a key file the view hides is staged with the rest; nothing is committed",
+      (row("scm_commit", message="with key"), ggit(RA, "log", "-1", "--format=%s")),
+      ({"ok": False, "status": "Not committed: a key file is staged. Unstage it in a terminal first."}, "everything"))
+
+# ---- a file named * is only that file, never a pattern that reaches the others (or the key files the view hides) ----
+ST = D / "star" / "repo"
+ST.mkdir(parents=True)
+(ST / "a.txt").write_text("a\n")
+ggit(ST, "init", "-q", "-b", "main")
+ggit(ST, "add", ".")
+ggit(ST, "commit", "-q", "-m", "start")
+TG = D / "sloth-star"
+TG.mkdir()
+(TG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(ST)}}))
+star = lambda cmd, **a: bridge.call("g", TG, cmd, {"repo": str(ST), **a})  # noqa: E731
+star_groups = lambda: {k: [f["letter"] + " " + f["path"] for f in bridge.scm("g", TG)["repos"][0][k]] for k in ("staged", "files")}  # noqa: E731
+(ST / "*").write_text("star\n")
+(ST / "a.txt").write_text("a2\n")
+(ST / "deploy.pem").write_text("not a real key\n")
+check("a file named *: Stage stages only it",
+      (star("scm_stage", paths=["*"])["ok"], star_groups()), (True, {"staged": ["A *"], "files": ["M a.txt"]}))
+star("scm_stage", paths=["a.txt"])
+check("a file named *: Unstage unstages only it",
+      (star("scm_unstage", paths=["*"])["ok"], star_groups()), (True, {"staged": ["M a.txt"], "files": ["U *"]}))
+star("scm_unstage", paths=["a.txt"])
+check("a file named *: Commit of everything takes it and a.txt, never the key file",
+      (star("scm_commit", message="star")["ok"], sorted(ggit(ST, "show", "--name-only", "--format=", "HEAD").split("\n")), ggit(ST, "status", "--porcelain")),
+      (True, ["*", "a.txt"], "?? deploy.pem"))
+(ST / "*").write_text("star 2\n")
+(ST / "a.txt").write_text("a3\n")
+check("a file named *: its diff is its own; Discard restores only it",
+      (bridge.diff("g", TG, str(ST), "*", stage="changes")["add"], star("scm_discard", paths=["*"])["ok"], (ST / "*").read_text(), (ST / "a.txt").read_text()),
+      (1, True, "star\n", "a3\n"))
 
 # ---- the global notepads: one folder beside config.json, a throwaway one here ------------------------------------
 REAL_CONFIG = bridge.R.SET.CONFIG

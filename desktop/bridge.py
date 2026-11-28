@@ -488,42 +488,41 @@ GIT_LETTER = {"M": "M", "T": "M", "A": "A", "C": "A", "D": "D", "R": "R"}  # git
 CONFLICT = {"DD", "AU", "UD", "UA", "DU", "AA", "UU"}  # git status's both-sides letters of a merge conflict
 
 
-def head_change(xy, path, old):
-    """One file against the last commit, from git status's two letters: the index's, then the disk's."""
-    if xy in CONFLICT or xy == "??":
-        return change(path, "C" if xy in CONFLICT else "U")
-    if xy[1] == "D" or xy[0] not in GIT_LETTER:
-        return change(path, GIT_LETTER[xy[1]])
-    return change(path, GIT_LETTER[xy[0]], old if xy[0] in "RC" else None)
-
-
 def changes_of(repo):
-    """Each changed file the view shows against the last commit, {"path", "letter", "from" for a rename}; None when
-    the folder is not a repository. Letters: M, A, D, R, U untracked, C conflict."""
+    """The changed files the view shows, as VS Code's two groups: "staged", the index against the last commit, and
+    "files", the disk against the index; each {"path", "letter", "from" for a rename}. A file staged and changed again
+    is in both. None when the folder is not a repository. Letters: M, A, D, R, U untracked, C conflict (in "files")."""
     raw = R.git(repo, "status", "--porcelain=v1", "-z", "-uall")
     if raw is None:
         return None
-    files, it = [], iter(raw.split("\0"))
+    out, it = {"staged": [], "files": []}, iter(raw.split("\0"))
     for rec in it:
         xy, path = rec[:2], rec[3:]
         old = next(it, "") if "R" in xy or "C" in xy else None  # -z: the new name, then the old one
-        if len(rec) >= 4 and shown(repo, path, *([old] if old else [])):
-            files.append(head_change(xy, path, old))
-    return files
+        if len(rec) < 4 or not shown(repo, path, *([old] if old else [])):
+            continue
+        if xy in CONFLICT or xy == "??":
+            out["files"].append(change(path, "C" if xy in CONFLICT else "U"))
+            continue
+        if xy[0] in GIT_LETTER:
+            out["staged"].append(change(path, GIT_LETTER[xy[0]], old if xy[0] in "RC" else None))
+        if xy[1] in GIT_LETTER:
+            out["files"].append(change(path, GIT_LETTER[xy[1]]))
+    return out
 
 
 def scm(issue, g):
     """The Source Control view: per repository its branch (a short hash when detached), its short path, how many
-    commits it is ahead of and behind its upstream, and its changed files (changes_of)."""
+    commits it is ahead of and behind its upstream, and its changed files, staged and not (changes_of)."""
     out = []
     for repo in repos_of(g):
-        files = changes_of(repo)
-        if files is None:
+        changed = changes_of(repo)
+        if changed is None:
             continue
         branch = (R.git(repo, "branch", "--show-current") or "").strip() or (R.git(repo, "rev-parse", "--short", "HEAD") or "").strip()
         ahead, behind = (R.git(repo, "rev-list", "--left-right", "--count", "HEAD...@{upstream}") or "0 0").split()
         out.append({"repo": repo, "name": Path(repo).name, "short": f"…/{Path(repo).parent.name}", "branch": branch,
-                    "ahead": int(ahead), "behind": int(behind), "files": files})
+                    "ahead": int(ahead), "behind": int(behind), **changed})
     return {"repos": out}
 
 
@@ -577,6 +576,7 @@ NEXT_STEP = ((re.compile(r"authentication failed|could not read username|permiss
              (re.compile(r"conflict|unmerged", re.I), "Resolve the files marked C in Changes, then commit."),
              (re.compile(r"would be overwritten|commit your changes or stash them", re.I), "Commit or stash your changes, then try again."))
 NO_UPSTREAM = re.compile(r"has no upstream branch", re.I)
+LITERAL = "--literal-pathspecs"  # file names given to git are names, never patterns: a file named * is only itself
 
 
 def git_act(repo, done, *args):
@@ -626,17 +626,57 @@ def scm_push(issue, g, repo, remote=None, force=False, main_ok=False):
 
 
 def scm_commit(issue, g, repo, message=""):
-    """Commit every change the view shows with the user's message; a file it hides (a key) is never committed."""
-    files = changes_of(repo) or []
-    paths = [p for f in files for p in (f["path"], f.get("from")) if p]
+    """Commit what is staged with the user's message or, as VS Code does when nothing is, every change the view
+    shows; a file it hides (a key) is never committed."""
+    changed = changes_of(repo) or {"staged": [], "files": []}
+    paths = [f["path"] for f in changed["files"]]
     if not str(message).strip():
         return {"ok": False, "status": "Not committed: write a message first."}
-    if any(f["letter"] == "C" for f in files):
+    if any(f["letter"] == "C" for f in changed["files"]):
         return {"ok": False, "status": "Not committed: resolve the conflicts first."}
+    if changed["staged"]:
+        if not shown(repo, *(R.git(repo, "diff", "--cached", "--name-only", "-z") or "").split("\0")[:-1]):
+            return {"ok": False, "status": "Not committed: a key file is staged. Unstage it in a terminal first."}
+        return git_act(repo, "committed", "commit", "-q", "-m", str(message))
     if not paths:
         return {"ok": False, "status": "Not committed: nothing has changed."}
-    added = git_act(repo, "committed", "add", "-A", "--", *paths)
-    return git_act(repo, "committed", "commit", "-q", "-m", str(message), "--", *paths) if added["ok"] else added
+    added = git_act(repo, "committed", LITERAL, "add", "-A", "--", *paths)
+    return git_act(repo, "committed", LITERAL, "commit", "-q", "-m", str(message), "--", *paths) if added["ok"] else added
+
+
+def picked(files, paths):
+    """The files of a group the user picked by path; None when one of them is not in it (hidden, or gone since)."""
+    by = {f["path"]: f for f in files}
+    return [by[p] for p in paths] if isinstance(paths, list) and paths and all(isinstance(p, str) and p in by for p in paths) else None
+
+
+def scm_stage(issue, g, repo, paths):
+    """Stage files of Changes, as `git add`: a deleted one too, an untracked one starts being tracked."""
+    files = picked((changes_of(repo) or {"files": []})["files"], paths)
+    if files is None:
+        return {"ok": False, "status": "Not staged: that file is no longer in Changes."}
+    return git_act(repo, "staged", LITERAL, "add", "-A", "--", *[f["path"] for f in files])
+
+
+def scm_unstage(issue, g, repo, paths):
+    """Take files out of Staged Changes, keeping them on disk as they are; a rename's old name comes back too."""
+    files = picked((changes_of(repo) or {"staged": []})["staged"], paths)
+    if files is None:
+        return {"ok": False, "status": "Not unstaged: that file is no longer in Staged Changes."}
+    return git_act(repo, "unstaged", LITERAL, "restore", "--staged", "--", *[p for f in files for p in (f["path"], f.get("from")) if p])
+
+
+def scm_discard(issue, g, repo, paths):
+    """Discard files' changes in Changes: the disk goes back to the index, so what is staged stays; an untracked file
+    is deleted."""
+    files = picked((changes_of(repo) or {"files": []})["files"], paths)
+    if files is None:
+        return {"ok": False, "status": "Not discarded: that file is no longer in Changes."}
+    for f in files:
+        if f["letter"] == "U":
+            (Path(repo) / f["path"]).unlink()
+    tracked = [f["path"] for f in files if f["letter"] != "U"]
+    return git_act(repo, "discarded", LITERAL, "restore", "--", *tracked) if tracked else {"ok": True, "status": f"{Path(repo).name}: discarded."}
 
 
 def scm_branches(issue, g, repo):
@@ -735,12 +775,12 @@ def diff(issue, g, repo, path, letter="M", stage=None, commit=None):
         found = commit_of(repo, commit)
         if not found:
             return {"error": "not a commit of this repository"}
-        text, before, after = R.git(repo, "diff", found[1], found[0], "--", path), blob(repo, f"{found[1]}:{path}"), blob(repo, f"{found[0]}:{path}")
+        text, before, after = R.git(repo, LITERAL, "diff", found[1], found[0], "--", path), blob(repo, f"{found[1]}:{path}"), blob(repo, f"{found[0]}:{path}")
     elif stage == "staged":
-        text, before, after = R.git(repo, "diff", "--cached", "--", path), blob(repo, f"HEAD:{path}"), blob(repo, f":{path}")
+        text, before, after = R.git(repo, LITERAL, "diff", "--cached", "--", path), blob(repo, f"HEAD:{path}"), blob(repo, f":{path}")
     elif stage == "changes":
         before, after = blob(repo, f":{path}"), disk(repo, path)
-        text = R.git(repo, "diff", "--", path) if before is not None else R.git(repo, "diff", "--no-index", "--", "/dev/null", path, ok=(0, 1))
+        text = R.git(repo, LITERAL, "diff", "--", path) if before is not None else R.git(repo, "diff", "--no-index", "--", "/dev/null", path, ok=(0, 1))
     else:
         text, before, after = R.file_diff(repo, path, DIFF_LETTER[letter]), blob(repo, f"HEAD:{path}"), disk(repo, path)
     rows = R.diff_lines(text or "")  # as it is: only the user sees the window
@@ -1503,7 +1543,8 @@ COMMANDS = {"state": state, "team": team, "peek": peek, "diff": diff, "send": se
             "settings_get": settings_get, "settings_check": settings_check, "settings_card": settings_card, "settings_do": settings_do, "rules_show": rules_show, "notes_list": notes_list, "note_add": note_add, "note_do": note_do, "taskdocs_list": taskdocs_list, "taskdoc_read": taskdoc_read, "taskdoc_add": taskdoc_add, "taskdoc_save": taskdoc_save, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_exist": files_exist, "files_read": files_read, "files_write": files_write, "files_new": files_new, "files_move": files_move, "files_delete": files_delete, "doc_read": doc_read,
             "search": search, "replace": replace, "scm": scm, "graph": graph, "commit_files": commit_files, "tasks": tasks,
             "scm_pull": scm_pull, "scm_fetch": scm_fetch, "scm_remotes": scm_remotes, "scm_push": scm_push, "scm_commit": scm_commit, "scm_branches": scm_branches,
-            "scm_checkout": scm_checkout, "scm_stashes": scm_stashes, "scm_stash": scm_stash, "scm_stash_do": scm_stash_do}
+            "scm_checkout": scm_checkout, "scm_stashes": scm_stashes, "scm_stash": scm_stash, "scm_stash_do": scm_stash_do,
+            "scm_stage": scm_stage, "scm_unstage": scm_unstage, "scm_discard": scm_discard}
 
 
 def call(issue, g, cmd, args):
