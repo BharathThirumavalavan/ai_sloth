@@ -1,4 +1,4 @@
-// W6 to W9 (the tree half): every tree as VS Code draws it (guides always shown, 8px a level), Source Control and its
+// W6 to W9 (the tree half): every tree in Material 3 rows (guides always shown, 16px a level), Source Control and its
 // Graph, Search with its box staying put, a deep tree's folders sticking at the top, and git's word in Files.
 const { execFileSync } = require('node:child_process');
 
@@ -19,7 +19,7 @@ module.exports = (step, T) => {
   };
   const deep = path.join(fx.repo, 'deep');
 
-  step('W6 trees: Files and Source Control draw a guide down every open folder at 8px steps, always shown; the folder holding the row with the keyboard lights its guide', async () => {
+  step('W6 trees: Files and Source Control draw a guide down every open folder at 16px steps, always shown; the folder holding the row with the keyboard lights its guide', async () => {
     fs.appendFileSync(path.join(fx.repo, '.git', 'info', 'exclude'), '\n/deep/\n');  // a deep tree for the trees, not a change for Source Control
     let at = deep;
     for (const level of ['one', 'two', 'three', 'four', 'five']) {
@@ -37,23 +37,23 @@ module.exports = (step, T) => {
       await T.click(`#grp-files .ft-dir[data-path="${folder}"]`);
       await T.until(`${folder} open`, `!!document.querySelector('#grp-files .ft-dir[data-path="${folder}"] + .ft-kids .ft-row')`);
     }
-    // each level 8px further in, from 8px; each open folder's guide 1px, under its chevron, at 16, 24, 32 ... px
+    // each level 16px further in, from 12px; each open folder's guide 1px, under its chevron, at 29, 45, 61 ... px
     assert.deepEqual(await T.js(`return ['deep', 'deep/one', 'deep/one/two', 'deep/one/two/three'].map((p) => parseFloat(getComputedStyle(document.querySelector('#grp-files [data-path="' + p + '"]')).paddingLeft))`),
-      [8, 16, 24, 32], 'rows 8px deeper each level');
+      [12, 28, 44, 60], 'rows 16px deeper each level');
     const guides = await T.js(`return ['deep', 'deep/one', 'deep/one/two'].map((p) => { const g = document.querySelector('#grp-files [data-path="' + p + '"] + .tree-kids'), s = getComputedStyle(g, '::before');
-      return [s.left, s.borderLeftWidth, s.borderLeftColor, g.getBoundingClientRect().height > 22 * 3]; })`);
-    assert.deepEqual(guides, [['16px', '1px', 'rgb(51, 53, 58)', true], ['24px', '1px', 'rgb(51, 53, 58)', true], ['32px', '1px', 'rgb(51, 53, 58)', true]], 'a guide down each open folder, --edge, shown without the pointer on it');
-    assert.equal(await T.js(`return document.querySelector('#grp-files .ft-file').getBoundingClientRect().height`), 22, 'rows 22px');
-    // the row with the keyboard: its folder's guide is --btn-line, the others stay --edge
+      return [s.left, s.borderLeftWidth, s.borderLeftColor, g.getBoundingClientRect().height > 28 * 3]; })`);
+    assert.deepEqual(guides, [['29px', '1px', 'rgb(63, 72, 74)', true], ['45px', '1px', 'rgb(63, 72, 74)', true], ['61px', '1px', 'rgb(63, 72, 74)', true]], 'a guide down each open folder, outline-variant, shown without the pointer on it');
+    assert.equal(await T.js(`return document.querySelector('#grp-files .ft-file').getBoundingClientRect().height`), 28, 'rows 28px');
+    // the row with the keyboard: its folder's guide is outline, the others stay outline-variant
     await T.js(`document.querySelector('#grp-files [data-path="deep/one/two/two-01.txt"]').focus()`);
     await T.until('the row has the keyboard', `document.activeElement?.dataset?.path === 'deep/one/two/two-01.txt'`);
-    await T.until('the guide of the folder holding the row lit', `getComputedStyle(document.querySelector('#grp-files [data-path="deep/one/two"] + .tree-kids'), '::before').borderLeftColor === 'rgb(90, 93, 99)'`);
-    assert.equal(await T.js(`return getComputedStyle(document.querySelector('#grp-files [data-path="deep/one"] + .tree-kids'), '::before').borderLeftColor`), 'rgb(51, 53, 58)', 'only that one');
-    // Source Control: Changes, its folder, its files, each 8px deeper with a guide under the chevron above
+    await T.until('the guide of the folder holding the row lit', `getComputedStyle(document.querySelector('#grp-files [data-path="deep/one/two"] + .tree-kids'), '::before').borderLeftColor === 'rgb(137, 146, 149)'`);
+    assert.equal(await T.js(`return getComputedStyle(document.querySelector('#grp-files [data-path="deep/one"] + .tree-kids'), '::before').borderLeftColor`), 'rgb(63, 72, 74)', 'only that one');
+    // Source Control: Changes, its folder, its files, each 16px deeper with a guide under the chevron above
     await T.openTab('scm');
     await T.until('changes listed', `document.querySelectorAll('#grp-changes .scm-file').length >= 2`, 10000);
-    assert.deepEqual([await T.js(`return ${pad('#grp-changes .scm-part')}`), await T.js(`return ${pad('#grp-changes .scm-dir-row')}`), await T.js(`return ${pad('#grp-changes .scm-file')}`)], [8, 16, 24]);
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#grp-changes .tree-kids')].slice(0, 2).map((g) => getComputedStyle(g, '::before').left)`), ['16px', '24px']);
+    assert.deepEqual([await T.js(`return ${pad('#grp-changes .scm-part')}`), await T.js(`return ${pad('#grp-changes .scm-dir-row')}`), await T.js(`return ${pad('#grp-changes .scm-file')}`)], [12, 28, 44]);
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#grp-changes .tree-kids')].slice(0, 2).map((g) => getComputedStyle(g, '::before').left)`), ['29px', '45px']);
     await T.openTab('code');
     await shots('w06-tree');
   });
@@ -117,7 +117,7 @@ module.exports = (step, T) => {
     await T.until('only the two changes again', `document.querySelectorAll('#grp-changes .scm-file').length === 2`);
   });
 
-  step('W8 Search as VS Code\'s: the box and the count line stay put while the results scroll under them; file and match rows 22px, a match 8px deeper with its words lit; Dismiss under the pointer; Open in editor shows the results in a tab', async () => {
+  step('W8 Search: the box and the count line stay put while the results scroll under them; file and match rows 28px, a match 16px deeper with its words lit; Dismiss under the pointer; Open in editor shows the results in a tab', async () => {
     const dir = path.join(fx.repo, 'zoo');
     fs.mkdirSync(dir, { recursive: true });
     for (let f = 1; f <= 4; f++) fs.writeFileSync(path.join(dir, `pen-${f}.txt`), Array.from({ length: 20 }, (_, i) => `line ${i + 1} has a quokka in it\n`).join(''));
@@ -125,13 +125,14 @@ module.exports = (step, T) => {
     await T.js(`const i = document.querySelector('#search-panel .sr-q'); i.value = 'quokka'; i.dispatchEvent(new Event('input', { bubbles: true }))`);
     const said = `document.querySelector('#search-panel .sr-said').textContent`;
     await T.until('found', `${said} === '80 results in 4 files'`);
-    // a match row: 22px like its file, 8px deeper, its words starting 24px right of the file's chevron
+    // a match row: 28px like its file, 16px deeper, its line number 42px right of the file's chevron (under the name)
     const [file, hit] = await T.js(`const f = document.querySelector('#search-panel .sr-file'), m = document.querySelector('#search-panel .sr-hit');
       return [f, m].map((r) => [r.getBoundingClientRect().height, parseFloat(getComputedStyle(r).paddingLeft), Math.round(r.querySelector('.tree-twisty').getBoundingClientRect().left), Math.round((r.querySelector('.sr-n') || r.querySelector('.ft-icon')).getBoundingClientRect().left)])`);
-    assert.deepEqual([file[0], hit[0]], [22, 22], 'both rows 22px');
-    assert.equal(hit[1] - file[1], 8, 'a match 8px deeper than its file');
-    assert.equal(hit[3] - file[2], 24, `its words start 24px right of the file's chevron ${JSON.stringify([file, hit])}`);
-    assert.equal(await T.js(`return getComputedStyle(document.querySelector('#search-panel .sr-match')).backgroundColor`), 'rgb(7, 27, 43)', 'the match on the deep blue of the theme');
+    assert.deepEqual([file[0], hit[0]], [28, 28], 'both rows 28px');
+    assert.equal(hit[1] - file[1], 16, 'a match 16px deeper than its file');
+    assert.equal(hit[3] - file[2], 42, `its words start 42px right of the file's chevron ${JSON.stringify([file, hit])}`);
+    assert.equal(await T.js(`return getComputedStyle(document.querySelector('#search-panel .sr-match')).backgroundColor`), 'rgb(80, 71, 17)', 'the match on the warn container of the theme');
+    assert.equal(await T.js(`return document.querySelector('#search-panel .sr-count').textContent`), '20', 'a count badge per file');
     // scrolled: the results move, the box and the count line do not
     const place = `${SCROLLER} const head = document.querySelector('#search-panel .sr-head'), sc = scroller(head), first = document.querySelector('#search-panel .sr-hit');
       return [Math.round(head.getBoundingClientRect().top - sc.getBoundingClientRect().top), Math.round(document.querySelector('#search-panel .sr-said').getBoundingClientRect().top), Math.round(first.getBoundingClientRect().top), sc.scrollTop]`;
@@ -169,11 +170,11 @@ module.exports = (step, T) => {
       sc.scrollTop += r.getBoundingClientRect().top - sc.getBoundingClientRect().top - 300; sc.dispatchEvent(new Event('scroll'))`);
     await T.until('five folders stuck at the top', `[...document.querySelectorAll('#grp-files .tree-sticky .ft-name')].map((n) => n.textContent).join('/') === 'deep/one/two/three/four'`);
     assert.deepEqual(await T.js(`${SCROLLER} const s = document.querySelector('#grp-files .tree-sticky'), sc = scroller(s.parentElement); return [Math.round(s.getBoundingClientRect().top - sc.getBoundingClientRect().top), s.getBoundingClientRect().height, getComputedStyle(s, '::after').boxShadow]`),
-      [0, 110, 'rgba(0, 0, 0, 0.4) 0px 6px 6px -6px inset'], 'at the top of the scrolling box, 5 rows of 22px, VS Code\'s shadow under them');
+      [0, 140, 'rgba(0, 0, 0, 0.4) 0px 6px 6px -6px inset'], 'at the top of the scrolling box, 5 rows of 28px, a shadow under them');
     await shots('w09-sticky');
     await T.js(`[...document.querySelectorAll('#grp-files .tree-sticky .ft-row')].find((r) => r.dataset.path === 'deep/one/two').click()`);
     await T.until('the click goes back to that folder, right under its parents', () => T.js(`${SCROLLER} const r = document.querySelector('#grp-files .ft-row:not(.tree-sticky *)[data-path="deep/one/two"]'), sc = scroller(r);
-      return Math.abs(r.getBoundingClientRect().top - sc.getBoundingClientRect().top - 44) < 2 && document.activeElement === r`));
+      return Math.abs(r.getBoundingClientRect().top - sc.getBoundingClientRect().top - 56) < 2 && document.activeElement === r`));
     // git's word: app holds an untracked and a changed file; an ignored file is dimmed
     fs.writeFileSync(path.join(fx.repo, '.gitignore'), 'build.log\n');
     fs.writeFileSync(path.join(fx.repo, 'build.log'), 'noise\n');

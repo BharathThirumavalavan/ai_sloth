@@ -1,26 +1,23 @@
 /* The Files part: the folder tree (ft-), the view of one file (fv-) and its plain editor. Colours come from app.css. */
 
-/* ---- every tree (tree.js: Files, Source Control, Search), as VS Code's: 22px rows touching, 8px a level after an 8px
-   start, a 16px chevron column, the 16px picture 6px before the name. A guide line down each open folder's rows, always
-   shown, under the folder's chevron: --edge, and --btn-line for the folder holding the row with the keyboard. ---- */
-.tree { position: relative; display: flex; flex-direction: column; gap: 0; font-size: 13px; }
+/* ---- every tree (tree.js: Files, Source Control, Search), as Material 3 list rows: 28px pills 8px in from the side
+   bar's edges, 16px a level, an 18px chevron column, 8px between a row's parts. A guide line down each open folder's
+   rows under its chevron: outline-variant, and outline for the folder holding the row with the keyboard. ---- */
+.tree { position: relative; display: flex; flex-direction: column; gap: 0; }
 .tree-kids { position: relative; display: flex; flex-direction: column; }
-.tree-kids[hidden] { display: none; }
-.tree-kids::before { content: ''; position: absolute; top: 0; bottom: 0; left: calc(8px + var(--depth) * 8px); border-left: 1px solid var(--edge);
+.tree-kids::before { content: ''; position: absolute; top: 0; bottom: 0; left: calc(13px + var(--depth) * 16px); border-left: 1px solid var(--color-outline-variant);
   z-index: 1; pointer-events: none; }
-.tree-kids.lit::before { border-color: var(--btn-line); }
-.tree .tree-row { display: flex; align-items: center; gap: 0; height: 22px; min-height: 22px; padding: 0 12px 0 calc(8px + var(--depth) * 8px);
-  border-radius: 0; width: 100%; min-width: 0; flex-shrink: 0; }
-.tree-twisty { width: 16px; height: 16px; flex-shrink: 0; color: var(--dim2); }
-.tree-row[aria-expanded] > .tree-twisty { background: currentColor; -webkit-mask: url(chevron.svg) center / 16px no-repeat; transition: transform .15s var(--ease); }
-.tree-row[aria-expanded="false"] > .tree-twisty { transform: rotate(-90deg); }
-.tree-row > .ft-icon { width: 16px; height: 16px; margin-right: 6px; flex-shrink: 0; }
+.tree-kids.lit::before { border-color: var(--color-outline); }
+.tree .tree-row { display: flex; align-items: center; gap: 8px; height: 28px; margin: 0 8px; padding: 0 12px 0 calc(12px + var(--depth) * 16px);
+  border-radius: 9999px; min-width: 0; flex-shrink: 0; text-align: left; }
+.tree-twisty { width: 18px; flex-shrink: 0; color: var(--color-on-surface-variant); }
+.tree-row[aria-expanded] > .tree-twisty::before { content: 'chevron_right'; display: block; transition: transform .15s var(--ease); }
+.tree-row[aria-expanded="true"] > .tree-twisty::before { transform: rotate(90deg); }
+.tree-row > .ft-icon { width: 16px; height: 16px; flex-shrink: 0; }
 /* the folders the top row sits in, stuck over the rows while they scroll (tree.js places it) */
 .tree-sticky { position: absolute; left: 0; right: 0; z-index: 3; background: var(--side); display: flex; flex-direction: column; }
 .tree-sticky:empty { display: none; }
 .tree-sticky::after { content: ''; position: absolute; left: 0; right: 0; bottom: -3px; height: 3px; box-shadow: #00000066 0 6px 6px -6px inset; }
-.tree-sticky .tree-row { background: var(--side); cursor: pointer; }
-.tree-sticky .tree-row:hover { background: var(--ask); }
 
 /* ---- Files ---- */
 .ft-dir[data-git] .ft-git::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; vertical-align: middle; }
@@ -33,8 +30,8 @@
 .ft-row[data-git="C"] :is(.ft-name, .ft-git) { color: #e4676b; }
 .ft-row[data-git="ignored"] .ft-name { color: var(--faint); }
 .ft-row[data-git="ignored"] .ft-icon { opacity: .55; }
-.ft-note { min-height: 22px; display: flex; align-items: center; color: var(--faint); font-size: 12px;
-  padding: 0 8px 0 calc(24px + var(--depth, 0) * 8px); }
+.ft-note { min-height: 28px; display: flex; align-items: center; color: var(--faint); font-size: 12px;
+  padding: 0 8px 0 calc(46px + var(--depth, 0) * 16px); }
 .ft-error { color: var(--red); padding-top: 3px; padding-bottom: 3px; overflow-wrap: anywhere; }
 /* a file with syntax errors, as VS Code's Explorer: its name and its count in red (over git's colour) */
 .ft-row.ft-problem :is(.ft-name, .ft-count) { color: var(--red); }
@@ -76,7 +73,7 @@
 .ft-locked, .ft-locked .ft-size { color: var(--faint); }
 .ft-locked { cursor: default; }
 .ft-locked:hover { background: none; }
-.ft-locked .tree-twisty::before { content: '⚿'; font-size: 11px; display: block; text-align: center; line-height: 16px; }
+.ft-locked .tree-twisty::before { content: 'lock'; display: block; }
 .ft-lock { display: inline-flex; align-self: center; }
 
 /* Search inside the file: every match marked, the current one stronger. */

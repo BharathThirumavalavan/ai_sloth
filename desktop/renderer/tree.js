@@ -1,17 +1,17 @@
-// The window's one tree, drawn as VS Code draws its trees (base/browser/ui/tree): 22px rows, each level 8px further in
-// after an 8px start, a 16px column for the chevron, and a guide line down every open folder's rows, always shown; the
-// guide of the folder holding the row with the keyboard is lit. While a deep tree scrolls, the folders its top row sits
-// in stay at the top (5 at most, a shadow under them), and a click on one goes back to it. Files, Source Control and
-// Search make their rows with it; the look is in files.css.
+// The window's one tree, in Material 3's list row look: 28px pill rows, each level 16px further in, an 18px column for
+// the chevron, and a guide line down every open folder's rows, always shown; the guide of the folder holding the row
+// with the keyboard is lit. While a deep tree scrolls, the folders its top row sits in stay at the top (5 at most, a
+// shadow under them), and a click on one goes back to it. Files, Source Control and Search make their rows with it;
+// the look is in files.css.
 (function (root) {
-  const ROW = 22, MOST = 5;
+  const ROW = 28, MOST = 5;
 
   // el becomes a row at depth (0 at the top); open: true or false for a row that folds, null for one that does not.
   function row(el, depth, open = null) {
     const twisty = document.createElement('span');
-    twisty.className = 'tree-twisty';
+    twisty.className = 'tree-twisty icon text-lg';
     el.prepend(twisty);
-    el.classList.add('tree-row');
+    el.classList.add('tree-row', 'state-layer', 'cursor-pointer', 'select-none', 'text-label-large');
     el.style.setProperty('--depth', depth);
     if (open !== null) el.setAttribute('aria-expanded', String(open));
     return el;

@@ -454,8 +454,8 @@ step('the side bar: steps, Source Control\'s changes as a tree with their status
   await until('changes listed', `document.querySelectorAll('#grp-changes .scm-file').length === 2`);
   assert.equal(await js(`return [...document.querySelectorAll('#grp-changes .row')].map((r) => r.textContent).join(' / ')`),
     'Changes2 / app / names.jsU / reminders.jsM', 'one repository: no repository row; its Changes, a folder, the files with their letters');
-  assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-changes .scm-file')].map((r) => [r.title, r.className, getComputedStyle(r.querySelector('.scm-letter')).color])`),
-    [['app/names.js · Untracked', 'row scm-file s-U tree-row', 'rgb(115, 201, 145)'], ['app/reminders.js · Modified', 'row scm-file s-M tree-row', 'rgb(226, 192, 141)']], 'each letter in VS Code\'s colour for it, its word in the tooltip');
+  assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-changes .scm-file')].map((r) => [r.title, r.dataset.letter, getComputedStyle(r.querySelector('.scm-letter')).color])`),
+    [['app/names.js · Untracked', 'U', 'rgb(115, 201, 145)'], ['app/reminders.js · Modified', 'M', 'rgb(226, 192, 141)']], 'each letter in VS Code\'s colour for it, its word in the tooltip');
   assert.equal(await js(`return document.querySelector('#activity [data-badge=\"scm\"]').textContent`), '2', 'the Source Control icon counts the changes');
   // a group's sum shows only while it is folded (as Team's does); open, its title's tooltip still says it
   const sum = (g) => js(`const f = document.querySelector('.group[data-group="${g}"] .fold'); return [getComputedStyle(f.querySelector('.fold-sum')).display !== 'none', f.title]`);
@@ -466,8 +466,8 @@ step('the side bar: steps, Source Control\'s changes as a tree with their status
   await click('.group[data-group="changes"] .fold');
   await until('Changes open again', `!document.querySelector('.group[data-group="changes"]').classList.contains('is-folded')`);
   assert.deepEqual(await js(`return [...document.querySelectorAll('.group[data-group] .fold-sum')].filter((x) => x.textContent && !x.classList.contains('when-folded')).map((x) => x.textContent)`), [], 'every group\'s sum is for folded groups only');
-  // the fold chevrons are the trees' own (tree.js), the same drawing as the Files tree's
-  assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-changes .row[aria-expanded] > .tree-twisty')].map((a) => getComputedStyle(a).webkitMaskImage.includes('chevron.svg'))`), [true, true]);
+  // the fold chevrons are the trees' own (tree.js), the same Material glyph as the Files tree's
+  assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-changes [aria-expanded] > .tree-twisty')].map((a) => getComputedStyle(a, '::before').content)`), ['"chevron_right"', '"chevron_right"']);
   // a folder row folds: its files go and its chevron turns back; a second click brings them back
   await click('#grp-changes .scm-dir-row');
   await until('the folder folded', `!document.querySelector('#grp-changes .scm-file') && document.querySelector('#grp-changes .scm-dir-row').getAttribute('aria-expanded') === 'false'`);
