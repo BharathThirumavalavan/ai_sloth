@@ -9,7 +9,7 @@ const { driver, sleep } = require('./drive');
 const GALLERY = path.join(__dirname, '../renderer/components/gallery.html');
 const SECTIONS = ['bubble', 'approval', 'link-chip', 'table', 'chat-input', 'reply', 'badges', 'button', 'icon-button', 'fab', 'extended-fab', 'fab-menu',
   'chip-filter', 'chip-assist', 'chip-status', 'switch', 'checkbox', 'list', 'rail', 'tabs', 'header', 'brand', 'card', 'floating-card', 'menu',
-  'dialog', 'tooltip', 'divider', 'avatar', 'elevation', 'agent-row', 'agents-chip'];
+  'dialog', 'tooltip', 'divider', 'avatar', 'elevation', 'agent-row', 'agents-chip', 'stage-list'];
 const SETTLE = 900;
 // a colour read back from a canvas: alpha exact, each channel within 8 (the canvas stores colours premultiplied: at alpha 31 a step is 255 / 31)
 const sameColour = (got, want) => assert.ok(got[3] === want[3] && got.slice(0, 3).every((v, i) => Math.abs(v - want[i]) <= 8), `${got} is not ${want}`);  // the slowest spring here (spatial default: 380, damping 0.8) is within 1% of its end by then
@@ -166,6 +166,14 @@ app.whenReady().then(async () => {
         chip.click(); dialog().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, ${SETTLE}));
         const afterEscape = !!dialog(); chip.remove(); return [opened, afterPick, afterEscape]`);
       assert.deepEqual(r, [['groups2 agents', 'true', ['working', 'closed']], [['Tester'], false, 'false'], false]);
+    });
+
+    await step('stage list: done, current and later stages, the sign-off marks and the back-move reason', async () => {
+      const r = await js(`const list = document.querySelector('#stage-list-demo'), items = [...list.querySelectorAll('li')];
+        return [items.map((li) => li.dataset.state).join(), list.querySelector('[aria-current=step]').textContent,
+          [...items[2].querySelectorAll('[role=img]')].map((m) => m.getAttribute('aria-label'))]`);
+      assert.deepEqual(r, ['done,done,current,next,next,next,next,next,next', '3Implementationpersoncheckarrow_backBack from Testing: 503 not retried',
+        ['You: not signed yet', 'Agent: signed']]);
     });
 
     await step('reduced motion: the press morph, list selection and switch change at once', async () => {

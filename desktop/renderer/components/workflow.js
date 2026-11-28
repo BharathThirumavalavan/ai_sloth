@@ -1,7 +1,7 @@
 // ai_sloth's own parts: agents, stages, the task board, the status bar, search, plan approval and lint rules.
 // Each is built from the Material components and helpers of the other files.
 (function (root) {
-  const { h, button, popover } = root.M3;
+  const { h, icon, button, popover, approvalTick } = root.M3;
 
   const AGENT_STATUS = {
     working: { label: 'Working', dot: 'bg-success-icon', glow: true },
@@ -47,5 +47,44 @@
     return el;
   }
 
-  Object.assign(root.M3, { agentRow, agentsChip });
+  // A stage is done once you and the agent have both signed it off; the current stage is current whatever its marks.
+  const stageState = (stage, i, current) => (i === current ? 'current' : stage.you && stage.agent ? 'done' : 'next');
+  const STAGE_DOT = {
+    done: 'bg-success-container text-success-icon',
+    current: 'bg-primary text-on-primary',
+    next: 'border border-outline bg-surface-container-low text-on-surface-variant',  // filled, so the line behind it stops at its edge
+  };
+  // stageDot(i, state): the stage's number in a 20px circle; a done stage shows a tick instead.
+  const stageDot = (i, state) => h('span', { class: `relative box-border flex size-5 shrink-0 items-center justify-center rounded-full text-label-small-emphasized ${STAGE_DOT[state]}` },
+    state === 'done' ? icon('check', { size: 14 }) : String(i + 1));
+
+  const SIGNER = { you: { label: 'You', glyph: 'person' }, agent: { label: 'Agent', glyph: 'smart_toy' } };
+  // signMark(who, signed): a green tick once signed; until then, a ring with the signer's icon.
+  function signMark(who, signed) {
+    const { label, glyph } = SIGNER[who];
+    if (signed) return approvalTick({ label: `${label}: signed` });
+    return h('span', { role: 'img', 'aria-label': `${label}: not signed yet`, class: 'box-border flex size-5 shrink-0 items-center justify-center rounded-full border border-outline-variant text-on-surface-variant' },
+      icon(glyph, { size: 14 }));
+  }
+  const markPair = (a, b) => h('span', { class: 'flex shrink-0' }, ...[a, b].map((m) => h('span', { class: 'flex w-12 justify-center' }, m)));
+
+  const STAGE_ROW = { done: 'text-on-surface', current: 'bg-primary-container text-label-large-emphasized text-on-primary-container', next: 'text-on-surface-variant' };
+  // stageList({ stages: [{ name, you, agent }], current, backReason })
+  // The stages top to bottom on a line, each with its You and Agent sign-off; the current one is a pill. backReason
+  // says why a later stage sent the work back here.
+  function stageList({ stages = [], current = 0, backReason } = {}) {
+    const rows = stages.map((stage, i) => {
+      const state = stageState(stage, i, current);
+      return h('li', { 'aria-current': state === 'current' ? 'step' : null, 'data-state': state },
+        h('div', { class: `flex h-7 items-center gap-3 rounded-full px-1 text-label-large ${STAGE_ROW[state]}` },
+          stageDot(i, state), h('span', { class: 'min-w-0 flex-1 truncate', text: stage.name }), markPair(signMark('you', stage.you), signMark('agent', stage.agent))),
+        state === 'current' && backReason && h('div', { class: 'flex h-6 items-center gap-2 pl-9 text-label-medium text-warn-icon' }, icon('arrow_back', { size: 14 }), backReason));
+    });
+    return h('div', { class: 'flex flex-col gap-1 font-sans' },
+      h('div', { 'aria-hidden': 'true', class: 'flex justify-end px-1 text-label-small text-on-surface-variant' }, markPair('You', 'Agent')),
+      h('ol', { 'aria-label': 'Stages', class: 'relative isolate m-0 flex list-none flex-col gap-1 p-0' },
+        h('span', { class: 'absolute bottom-3.5 left-3.5 top-3.5 -z-10 w-px bg-outline-variant' }), ...rows));
+  }
+
+  Object.assign(root.M3, { agentRow, agentsChip, stageList });
 })(window);
