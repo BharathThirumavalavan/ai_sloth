@@ -70,19 +70,20 @@
       maxHeight: `${innerHeight - 8}px`, overflowY: 'auto', transformOrigin: `${side === 'above' ? 'bottom' : 'top'} ${ORIGIN_X[align]}` });
   }
 
-  function popover(panel, anchor, { onClose, side = 'below', align = 'start', box } = {}) {
+  // keep(el): an element that counts as inside, such as a submenu's own panel.
+  function popover(panel, anchor, { onClose, side = 'below', align = 'start', box, keep } = {}) {
     panel.classList.add('fixed', 'z-50');
     document.body.append(panel);
     const replace = () => place(panel, box || anchor.getBoundingClientRect(), side, align);
     replace();
     const grown = new ResizeObserver(replace);  // a panel that grows (a form unfolding) is placed again, never off the window
     grown.observe(panel);
-    const outside = (e) => { if (!panel.contains(e.target) && !anchor.contains(e.target)) close(); };
+    const outside = (e) => { if (!panel.contains(e.target) && !anchor.contains(e.target) && !keep?.(e.target)) close(); };
     const escape = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
     // A live terminal or the chat keeps scrolling while agents work; only a scroll that moves the anchor closes it.
     const scrolled = (e) => { if (e.target === document || e.target.contains?.(anchor)) close(); };
     // Focus moved on, by Tab or a click, while the window kept focus: switching windows leaves it open.
-    const leave = () => setTimeout(() => { if (document.hasFocus() && !panel.contains(document.activeElement) && !anchor.contains(document.activeElement)) close(); }, 0);
+    const leave = () => setTimeout(() => { const at = document.activeElement; if (document.hasFocus() && !panel.contains(at) && !anchor.contains(at) && !keep?.(at)) close(); }, 0);
     // a click on its own anchor closes it rather than opening it again (not for a menu at the pointer)
     const again = (e) => { e.stopImmediatePropagation(); e.preventDefault(); close(); };
     const listen = (on) => {
@@ -116,26 +117,50 @@
     return close;
   }
 
-  function menu({ items = [], label, onClose } = {}) {
+  // An item with items of its own opens them beside it, on hover, click or ArrowRight; picking one closes every level.
+  function menu({ items = [], label, onClose, onPick } = {}) {
     const el = h('div', { role: 'menu', 'aria-label': label, tabindex: '-1',
       class: 'box-border flex min-w-44 flex-col rounded-large bg-surface-container-highest p-1 font-sans shadow-level-2 outline-none' });
     const rows = [];
+    let sub = null;
+    const closeSub = () => { sub?.close?.(); sub = null; };
+    const picked = () => { el.close?.(); onPick?.(); };
+    const openSub = (row, it) => {
+      if (sub?.row === row) return;
+      closeSub();
+      const r = row.getBoundingClientRect();
+      sub = menu({ items: it.items, label: it.label, onPick: picked, onClose: () => row.setAttribute('aria-expanded', 'false') });
+      sub.row = row;
+      sub.open(row, { box: { left: r.right, right: r.right, top: r.top - 4, bottom: r.top - 4, width: 0, height: 0 } });
+      row.setAttribute('aria-expanded', 'true');
+    };
     for (const it of items) {
       if (it === 'divider') { el.append(h('div', { role: 'separator', class: 'mx-2 my-1 h-px shrink-0 bg-outline-variant' })); continue; }
-      const row = h('button', { type: 'button', role: 'menuitem', disabled: it.disabled, 'aria-checked': it.selected ? 'true' : null,
-        class: `state-layer m-0 flex h-7 shrink-0 cursor-pointer items-center gap-3 rounded-medium border-0 px-3 text-left font-sans text-label-large disabled:cursor-default disabled:text-on-surface/38 ${it.selected ? 'bg-secondary-container text-label-large-emphasized text-on-secondary-container' : 'bg-transparent text-on-surface'}` },
+      const row = h('button', { type: 'button', role: 'menuitem', disabled: it.disabled, 'aria-checked': it.selected ? 'true' : null, 'aria-haspopup': it.items ? 'menu' : null,
+        class: `state-layer m-0 flex h-7 shrink-0 cursor-pointer items-center gap-3 rounded-medium border-0 px-3 text-left font-sans text-label-large disabled:cursor-default disabled:text-on-surface/38 aria-expanded:bg-on-surface/8 ${it.selected ? 'bg-secondary-container text-label-large-emphasized text-on-secondary-container' : 'bg-transparent text-on-surface'}` },
       it.icon && icon(it.icon, { size: 18, cls: it.selected ? '' : 'text-on-surface-variant' }), h('span', { class: 'flex-1', text: it.label }),
-      it.shortcut && h('span', { class: 'text-label-medium text-on-surface-variant', text: it.shortcut }));
-      row.addEventListener('click', () => { it.onClick?.(); el.close?.(); });
+      it.shortcut && h('span', { class: 'text-label-medium text-on-surface-variant', text: it.shortcut }),
+      it.items && icon('chevron_right', { size: 18, cls: '-mr-1 text-on-surface-variant' }));
+      if (it.items) {
+        row.addEventListener('click', () => { openSub(row, it); sub?.querySelector('[role=menuitem]:not(:disabled)')?.focus(); });
+        row.addEventListener('pointerenter', () => openSub(row, it));
+      } else {
+        row.addEventListener('click', () => { it.onClick?.(); picked(); });
+        row.addEventListener('pointerenter', closeSub);
+      }
       rows.push(row);
       el.append(row);
     }
     el.addEventListener('keydown', (e) => {
       const live = rows.filter((r) => !r.disabled), i = live.indexOf(document.activeElement);
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); arrowTarget(live, i, e.key === 'ArrowDown' ? 1 : -1)?.focus(); }
+      if (e.key === 'ArrowRight' && document.activeElement?.getAttribute('aria-haspopup') === 'menu') { e.preventDefault(); document.activeElement.click(); }
+      if (e.key === 'ArrowLeft' && onPick) { e.preventDefault(); el.close?.(); }
     });
-    el.open = (anchor) => {
-      el.close = popover(el, anchor, { onClose });
+    // opts: popover's side, align and box (a menu at the pointer passes a box there)
+    el.open = (anchor, opts = {}) => {
+      el.keeps = (t) => !!sub && (sub.contains(t) || !!sub.keeps?.(t));
+      el.close = popover(el, anchor, { ...opts, onClose: () => { closeSub(); onClose?.(); }, keep: el.keeps });
       rows.find((x) => !x.disabled)?.focus();
     };
     return el;
