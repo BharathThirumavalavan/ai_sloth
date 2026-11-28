@@ -438,10 +438,13 @@ function openShownFiles() {
 }
 
 // A message the chat holds, scrolled to and lit for a moment, as a quote or a msg: link reaches it
-function lightUp(el) {
-  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+function lightUp(el, block = 'center') {
+  el.scrollIntoView({ block, behavior: 'smooth' });
+  el.classList.remove('lit');
+  void el.offsetWidth;  // restarts the animation
   el.classList.add('lit');
-  setTimeout(() => el.classList.remove('lit'), 1800);
+  clearTimeout(el.unlit);
+  el.unlit = setTimeout(() => el.classList.remove('lit'), 1800);
 }
 function goToMessage(id) {
   const el = $(`#items [data-msg="${id}"]`);
@@ -1039,7 +1042,7 @@ function showChart(box) {
 // What waits for the user, the first to go to first: a session's permission prompt (the oldest first), a question, an
 // approval card, a session at its own prompt. The bell counts them, its popup lists them and ctrl+g goes to the first.
 function waitingItems() {
-  const lightRow = (find, head = (r) => r.head) => () => { back(); const row = find(); if (row) light(head(row)); };
+  const lightRow = (find, head = (r) => r.head) => () => { back(); const row = find(); if (row) lightUp(head(row), 'start'); };
   return [
     ...waitingPerms().map((p) => ({ name: `the ${p.role}'s permission`, glyph: 'key', role: 'warn', title: `${p.role} asks permission`, detail: p.what, mono: true,
       go: lightRow(() => S.rows.find((r) => r.permRow && r.it.id === p.id), (r) => r.permRow.head) })),
