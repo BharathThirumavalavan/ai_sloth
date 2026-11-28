@@ -96,7 +96,7 @@ async function onReview(c, { action, comment, assignee }) {
 function commentCard(c) {
   const roles = Object.keys(S.team?.team || {}), names = roles.map(capital), author = who(c.by), icon = c.by === 'user' ? 'person' : 'smart_toy';
   const severity = c.status === 'resolved_by_ai' ? 'Fixed by AI' : c.blocking ? 'Blocking' : capital(c.severity || 'minor');
-  const card = c.kind === 'info' ? M3.infoComment({ author, text: '', line: c.line, onDelete: () => act(c.id, 'delete') })
+  const card = c.kind === 'info' ? M3.infoComment({ author, icon: c.by === 'reviewer:sonarqube' ? 'monitoring' : 'info', text: '', line: c.line, onDelete: () => act(c.id, 'delete') })
     : M3.reviewComment({ author, icon, severity, text: '', line: c.line, assignees: names, onAction: (a) => onReview(c, { ...a, assignee: roles[names.indexOf(a.assignee)] }) });
   const reply = h('textarea', { rows: 2, placeholder: 'Reply', 'aria-label': 'Reply',
     class: 'm-0 box-border min-h-16 w-full resize-y rounded-medium border-0 bg-surface-container-high p-3 font-sans text-body-medium text-on-surface outline-primary placeholder:text-on-surface-variant focus:outline-2' });
