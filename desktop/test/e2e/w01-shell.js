@@ -135,8 +135,8 @@ module.exports = (step, T) => {
     await groupsAre('ctrl+tab: the tab shown before', ['Chat reminders.js* names.js~']);
     await T.click(CHAT);
     await groupsAre('the chat again, by its tab', ['Chat* reminders.js names.js~']);
-    assert.deepEqual(await T.js(`const ids = [...document.querySelectorAll('#statusbar [data-item]')].map((x) => x.id); return [ids, document.querySelector('#statusbar').textContent.includes('help')]`),
-      [['mode-chip', 'sb-folder', 'step-chip', 'sb-branch', 'sb-linear', 'sb-problems'], false]);
+    assert.deepEqual(await T.js(`const ids = [...document.querySelectorAll('#statusbar [data-item]')].map((x) => x.id).filter((x) => x !== 'sb-problems'); return [ids, document.querySelector('#statusbar').textContent.includes('help')]`),
+      [['mode-chip', 'sb-folder', 'step-chip', 'sb-branch', 'sb-linear'], false]);
     const sb = await box('#statusbar');
     const stepNow = await T.js(`return document.querySelector('#grp-steps [aria-current=step] > button').children[1].textContent`);
     assert.deepEqual([sb.height, sb.left, Math.round(sb.right - (await T.js(`return innerWidth`))), Math.round(sb.bottom - (await T.js(`return innerHeight`))), /^(HANDS-ON|MODERATE|VIBE FRENZY)$/.test(await T.text('#mode-chip')), await T.text('#step-chip')], [24, 0, 0, 0, true, stepNow]);

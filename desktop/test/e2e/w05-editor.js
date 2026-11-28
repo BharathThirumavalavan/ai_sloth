@@ -142,7 +142,7 @@ module.exports = (step, T) => {
     await T.js(`D.code.getModel().undo()`);
     await T.until('undone: back', `document.querySelector('#sb-problems').textContent === 'cancel1 error'`, 5000);
     await T.js(`D.code.getModel().redo()`);
-    await T.until('redone: gone', `document.querySelector('#sb-problems').textContent === 'cancel0 errors'`, 5000);
+    await T.until('redone: gone', `!document.querySelector('#sb-problems')`, 5000);
     await T.js(`Panel.toggle(false)`);
     await closeAll();
     fs.rmSync(path.join(fx.repo, name));

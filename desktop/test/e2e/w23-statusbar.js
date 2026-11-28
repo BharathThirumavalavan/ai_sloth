@@ -15,7 +15,7 @@ module.exports = (step, T) => {
   // other parts of this run leave their own comments and files with errors in the task: the bar counts those too, so the tests
   // clear the comments and count the editors' errors themselves
   const errorsNow = () => T.js(`return PROBLEMS.list.filter((p) => p.error).length`);
-  const said = (n) => `cancel${n} error${n === 1 ? '' : 's'}`;  // the icon's name, then the count
+  const said = (n) => (n ? `cancel${n} error${n === 1 ? '' : 's'}` : null);  // the icon's name, then the count; none at all with no error
 
   step('w23 the folder, the step, the branch and the Linear task show; the board, the ports and the limits are left out with nothing behind them', async () => {
     fs.writeFileSync(path.join(fx.g, 'comments.jsonl'), '');
@@ -26,7 +26,7 @@ module.exports = (step, T) => {
     await wait('no comment errors left', async () => (await text('sb-problems')) === said(await errorsNow()));
     assert.deepEqual([await text('sb-board'), await text('sb-ports'), await text('sb-limits')], [null, null, null], 'nothing to show, nothing drawn: never a made-up number');
     assert.ok((await text('step-chip')).length > 0, 'the step');
-    assert.deepEqual(await items(), ['mode-chip', 'sb-folder', 'step-chip', 'sb-branch', 'sb-linear', 'sb-problems'], 'in the user\'s order');
+    assert.deepEqual(await items(), ['mode-chip', 'sb-folder', 'step-chip', 'sb-branch', 'sb-linear', ...(await errorsNow() ? ['sb-problems'] : [])], 'in the user\'s order, the errors only while there are some');
     await T.shot('w23-statusbar-basic');
   });
 
