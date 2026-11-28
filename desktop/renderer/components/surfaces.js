@@ -72,11 +72,13 @@
     place(panel, box || anchor.getBoundingClientRect(), side, align);
     const outside = (e) => { if (!panel.contains(e.target) && !anchor.contains(e.target)) close(); };
     const escape = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+    // A live terminal or the chat keeps scrolling while agents work; only a scroll that moves the anchor closes it.
+    const scrolled = (e) => { if (e.target === document || e.target.contains?.(anchor)) close(); };
     // Focus moved on, by Tab or a click, while the window kept focus: switching windows leaves it open.
     const leave = () => setTimeout(() => { if (document.hasFocus() && !panel.contains(document.activeElement)) close(); }, 0);
     const listen = (on) => {
       const method = on ? 'addEventListener' : 'removeEventListener';
-      document[method]('scroll', close, true);
+      document[method]('scroll', scrolled, true);
       panel[method]('keydown', escape);
       panel[method]('focusout', leave);
       anchor[method]('keydown', escape);
