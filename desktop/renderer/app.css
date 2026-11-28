@@ -173,11 +173,11 @@ button.row:hover { background: var(--ask); }
 .member-line:hover { background: color-mix(in srgb, var(--color-on-surface) 8%, transparent); }
 .member-line:has(.card.current) { background: var(--color-primary-container); }
 .member-line:has(.card.current) .who { color: var(--color-on-primary-container); font-weight: 700; }
-.member-line .dot-only { flex-shrink: 0; width: 10px; height: 10px; border-radius: 9999px; font-size: 0; background: currentColor; }
-.member-line .dot-only.s-working { color: var(--color-success-icon); }
-.member-line .dot-only.s-stopped { color: var(--color-fail-icon); }
-.member-line .dot-only.s-waiting { color: var(--color-warn-icon); }
-.member-line .dot-only.s-idle { color: var(--color-on-surface-variant); background: none; box-shadow: inset 0 0 0 2px currentColor; }
+:is(.member-line, #grp-tasks) .dot-only { flex-shrink: 0; width: 10px; height: 10px; border-radius: 9999px; font-size: 0; background: currentColor; }
+:is(.member-line, #grp-tasks) .dot-only.s-working { color: var(--color-success-icon); }
+:is(.member-line, #grp-tasks) .dot-only.s-stopped { color: var(--color-fail-icon); }
+:is(.member-line, #grp-tasks) .dot-only.s-waiting { color: var(--color-warn-icon); }
+:is(.member-line, #grp-tasks) .dot-only.s-idle { color: var(--color-on-surface-variant); background: none; box-shadow: inset 0 0 0 2px currentColor; }
 .member-line .card, .member-line .card:hover { background: none; }
 .member-line .twist { width: 24px; height: 24px; color: var(--dim2); text-align: center; border-radius: 5px; flex-shrink: 0; transition: transform .15s var(--ease); }
 .member-line .twist:hover { color: var(--text); }

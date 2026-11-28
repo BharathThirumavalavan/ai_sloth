@@ -170,12 +170,14 @@
   </div>
 
   <div id="links-panel" hidden></div>
-  <!-- The command center's list (shell.js): the tasks opened in this app (tasks.js paints #grp-tasks), then the two commands. -->
-  <div id="task-quick" role="dialog" aria-label="Switch task" hidden>
-    <div class="plain-list" id="grp-tasks"></div>
-    <div class="menu-sep"></div>
-    <button type="button" class="row" id="task-new" title="Start a new task from a folder">New task…</button>
-    <button type="button" class="row" id="task-manage" title="All tasks: stop, resume, logs, remove">Manage tasks…</button>
+  <!-- The command center's list (shell.js): the tasks opened in this app (tasks.js paints #grp-tasks), then the commands. -->
+  <div id="task-quick" role="dialog" aria-label="Switch task" class="box-border flex flex-col gap-0.5 overflow-y-auto rounded-large bg-surface-container-high p-2 font-sans shadow-level-2" hidden>
+    <div class="px-3 pb-1 pt-2 text-label-medium text-on-surface-variant">Switch task</div>
+    <div class="flex flex-col gap-0.5" id="grp-tasks"></div>
+    <div role="separator" class="mx-2 my-1 h-px shrink-0 bg-outline-variant"></div>
+    <button type="button" id="task-new" title="Start a new task from a folder">New task</button>
+    <button type="button" id="task-board" title="Every task by its stage">Task board</button>
+    <button type="button" id="task-manage" title="All tasks: stop, resume, logs, remove">Manage tasks</button>
   </div>
 
   <div id="drop" hidden><div>Drop to attach</div></div>
