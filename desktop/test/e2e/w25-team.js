@@ -40,6 +40,8 @@ module.exports = (step, T) => {
 
   step('w25 the chip beside the chat names how many agents there are; a click lists each one and what it is doing, one line each; picking one opens its screen', async () => {
     const pop = `document.querySelector('[role=dialog][aria-label=Agents]')`;
+    await T.js(`go('chat')`);  // a file left focused by an earlier part would take the focus back and close the box
+    await T.until('the chat in front', `S.view === 'chat'`);
     assert.equal(await T.text('#agents-chip'), 'groups3 agents', 'its icon, then the count');
     assert.deepEqual(await T.js(`const c = document.querySelector('#agents-chip'); return [!!c.closest('.tab-bar'), c.getClientRects().length > 0, !c.closest('#titlebar')]`), [true, true, true], 'beside the chat\'s tabs, not in the title bar');
     const chip = await T.js(`const r = document.querySelector('#agents-chip').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]`);
