@@ -2867,18 +2867,21 @@ step('the activity strip picks the side bar\'s part, each a drawing with its nam
 // More steps, one file per part of the window (test/e2e/<part>.js, run after these in name order). Each exports
 // (step, T) and reads the helpers from T when its steps run. E2E_ONLY=<part>,<part> runs only those files' steps, none
 // of the list above, and keeps the shots folder as it is. E2E_STEP=<words>|<words> keeps only the steps whose name holds them.
+// E2E_ALL=1 (npm run test:all) runs every part in one window: a failure skips the rest of its own part only, and the
+// run ends with the list of failed steps.
 const T ={ fx, assert, sleep, fs, path, call, tool, commentCard, buttonWords, pressOnComment, states, screen, boxes, near, steady, openTab, mouseClick, newCard, statusIs, pageDown, lastCall, keyringHolds };
 const only = process.env.E2E_ONLY ? process.env.E2E_ONLY.split(',') : null;
 if (only) steps.length = 0;
 const PARTS = path.join(__dirname, 'e2e');
 for (const f of fs.existsSync(PARTS) ? fs.readdirSync(PARTS).filter((n) => n.endsWith('.js')).sort() : []) {
-  if (!only || only.includes(f.slice(0, -3))) require(path.join(PARTS, f))(step, T);
+  if (!only || only.includes(f.slice(0, -3))) require(path.join(PARTS, f))((name, fn) => steps.push([name, fn, f.slice(0, -3)]), T);
 }
 if (process.env.E2E_STEP) steps.splice(0, Infinity, ...steps.filter(([n]) => process.env.E2E_STEP.split('|').some((s) => n.includes(s))));
 
 app.whenReady().then(async () => {
   if (!only) fs.rmSync(SHOTS, { recursive: true, force: true });
   let done = 0, failed = null;
+  const failures = [], keepGoing = !!process.env.E2E_ALL;
   try {
     const { win } = await firstWindow(windows);
     wc = win.webContents;
@@ -2886,20 +2889,24 @@ app.whenReady().then(async () => {
     ({ js, until, text, click, type, key, shot } = driver(wc, SHOTS));
     // the window's inner size, for pictures at more than one size
     Object.assign(T, { wc, win, js, until, text, click, type, key, shot, size: async (w, h) => { win.setContentSize(w, h); await sleep(400); } });
-    for (const [name, fn] of steps) {
+    for (const [name, fn, part = 'e2e'] of steps) {
+      if (failures.some((x) => x.part === part)) { console.log(`skip ${name}`); continue; }
       // the window may lose the keyboard to another window on the desktop; a page without it gets no focus events.
       // webContents.focus() does not bring it back to a hidden window, the window's own focus() does
       win.focus();
       try { await fn(); done++; console.log(`ok   ${name}`); } catch (e) {
         failed = name;
+        failures.push({ part, name });
         console.log(`FAIL ${name}\n     ${String(e.message).split('\n').join('\n     ')}`);
         console.log('  [debug] ' + await js(`return JSON.stringify(window.__debug())`).catch((x) => x.message));
-        await shot('failed').catch(() => {});
-        break;
+        await shot(keepGoing ? `failed-${part}` : 'failed').catch(() => {});
+        if (!keepGoing) break;
+        await js(`go('chat')`).catch(() => {});  // the next part starts from the chat, as a part run alone does
       }
     }
   } catch (e) { failed = 'setup'; console.log(`FAIL setup: ${e.stack}`); }
-  console.log(failed ? `\nstopped at the first failure: ${done} of ${steps.length} steps passed` : `\nall ${steps.length} steps passed`);
+  if (keepGoing) console.log(failures.length ? `\n${done} of ${steps.length} steps passed; failed:\n${failures.map((x) => `  ${x.part}: ${x.name}`).join('\n')}` : `\nall ${steps.length} steps passed`);
+  else console.log(failed ? `\nstopped at the first failure: ${done} of ${steps.length} steps passed` : `\nall ${steps.length} steps passed`);
   try { execFileSync('gpgconf', ['--homedir', fx.gnupg, '--kill', 'gpg-agent']); } catch { /* none was started */ }
   if (!process.env.KEEP) fs.rmSync(fx.root, { recursive: true, force: true });
   app.exit(failed ? 1 : 0);
