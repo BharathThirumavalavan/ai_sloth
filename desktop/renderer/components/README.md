@@ -79,6 +79,8 @@ functions.
 | `list` | `items`: a list of `{ id, label, icon, iconClass, depth, folder, expanded, trailing }`. `selected` (an id). `tree`. `label`. `onSelect(id, item)`. `onToggle(id, open)`. `el.select(id)` selects a row | `M3.list({ items: files, selected: 'app', tree: true, onSelect: open })` |
 | `rail` | `items`: a list of `{ id, icon, label, badge }`. `active`. `labels`. `onChange(id)`. `el.setActive(id)` | `M3.rail({ items: views, active: 'files', onChange: show })` |
 | `tabs` | `items`: a list of `{ id, label, icon, badge }`. `active`. `onChange(id)`. `el.setActive(id)` | `M3.tabs({ items: [{ id: 't', label: 'Terminal' }], active: 't' })` |
+| `editorTab` | `label`. `icon` (a Material Symbol) or `chip`: `{ text, role }`, a short text chip such as `'TS'` in a status role. `active`. `onSelect`. `onHide`: the × (tooltip "Hide (keeps running)", or the Delete key) takes the tab out of the strip; what runs in it keeps running. `el.setActive(on)` | `M3.editorTab({ label: 'Builder', icon: 'terminal', active: true, onHide })` |
+| `chatChip` | `open`. `onToggle(open)`: a click opens the chat, the × closes it | `M3.chatChip({ onToggle: showChat })` |
 
 ### Surfaces
 

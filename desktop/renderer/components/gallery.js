@@ -156,6 +156,17 @@
       return t;
     })()));
 
+  const hidden = (name) => () => console.log('hidden', name);
+  section('editor-tab', 'Editor tabs and chat chip',
+    h('div', { id: 'editor-tab-demo', role: 'tablist', class: 'flex h-10 max-w-xl items-center gap-1 rounded-large bg-surface-container px-1' },
+      M3.editorTab({ label: 'app.ts', chip: { text: 'TS', role: 'info' }, onHide: hidden('app.ts') }),
+      M3.editorTab({ label: 'stages.md', chip: { text: 'MD' }, onHide: hidden('stages.md') }),
+      M3.editorTab({ label: 'Builder', icon: 'terminal', active: true, onHide: hidden('Builder') })),
+    row(cell('hover', inState(M3.editorTab({ label: 'stages.md', chip: { text: 'MD' } }), 'hover')),
+      cell('focus', inState(M3.editorTab({ label: 'app.ts', chip: { text: 'TS', role: 'info' } }), 'focus')),
+      cell('the × tooltip', M3.tooltipEl('Hide (keeps running)')),
+      cell('chat open', M3.chatChip({ onToggle: (on) => console.log('chat', on) })), cell('chat closed', M3.chatChip({ open: false }))));
+
   // surfaces
   section('header', 'Headers',
     h('div', { class: 'flex max-w-xl flex-col gap-2 rounded-large bg-surface-container-low py-2' },

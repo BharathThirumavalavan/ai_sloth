@@ -1,7 +1,7 @@
 // List and tree rows, the navigation rail and tabs, each showing its selection as a pill that grows from its centre:
 // 28px rows inset 8px, a 40x28 rail indicator, 28px tab pills in a 40px strip.
 (function (root) {
-  const { h, icon, animate, arrowTarget, tooltip } = root.M3;
+  const { h, icon, STATUS_ROLES, animate, arrowTarget, tooltip } = root.M3;
 
   // The indicator: a centred pill whose width springs from 0 to 100% and back, so it grows from the middle with M3's
   // overshoot. It sits under the state layer, which is at z -1.
@@ -159,5 +159,47 @@
     return el;
   }
 
-  Object.assign(root.M3, { list, rail, tabs });
+  // tabPill({ label, icon, chip: { text, role }, active, closeLabel, onClick, onClose }); el.setActive(on)
+  // A tab as a pill: an icon or a short text chip, the label and a ×. Active, it fills; the × shows when active or hovered.
+  function tabPill({ label, icon: glyph, chip, active = false, closeLabel, onClick, onClose }) {
+    const close = h('button', { type: 'button', 'aria-label': closeLabel,
+      class: 'state-layer m-0 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-current opacity-0 transition-opacity duration-150 ease-effects-fast group-hover:opacity-100 group-focus-within:opacity-100 group-aria-selected:opacity-100' },
+    icon('close', { size: 14 }));
+    tooltip(close, closeLabel);
+    close.addEventListener('click', (e) => { e.stopPropagation(); onClose(); });
+    const lead = chip
+      ? h('span', { class: `rounded-extra-small px-1 font-mono text-label-small-emphasized ${STATUS_ROLES[chip.role || 'neutral'].box}`, text: chip.text })
+      : glyph && icon(glyph, { size: 16 });
+    const el = h('div', { role: 'tab', tabindex: '0', 'aria-selected': String(active), onclick: onClick,
+      class: 'group state-layer inline-flex h-7 shrink-0 cursor-pointer select-none items-center gap-2 rounded-full pl-3 pr-1 font-sans text-label-large text-on-surface-variant aria-selected:bg-secondary-container aria-selected:text-label-large-emphasized aria-selected:text-on-secondary-container' },
+    lead, h('span', { text: label }), close);
+    el.addEventListener('keydown', (e) => {
+      if (e.target !== el) return;
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } else if (e.key === 'Delete') onClose();
+    });
+    el.setActive = (on) => el.setAttribute('aria-selected', String(on));
+    return el;
+  }
+
+  // editorTab({ label, icon, chip: { text, role }, active, onSelect, onHide }); el.setActive(on)
+  // An editor tab whose × only hides it, whatever runs in it keeps running: the tab leaves the strip and onHide fires.
+  function editorTab({ label, icon: glyph, chip, active, onSelect, onHide } = {}) {
+    const el = tabPill({ label, icon: glyph, chip, active, closeLabel: 'Hide (keeps running)',
+      onClick: () => onSelect?.(), onClose: () => { el.remove(); onHide?.(); } });
+    return el;
+  }
+
+  // chatChip({ open, onToggle(open) }): "Chat" heading the chat pane; a click opens the chat and its × closes it.
+  function chatChip({ open = true, onToggle } = {}) {
+    const set = (on) => {
+      if (on === open) return;
+      open = on;
+      el.setActive(on);
+      onToggle?.(on);
+    };
+    const el = tabPill({ label: 'Chat', icon: 'forum', active: open, closeLabel: 'Close the chat', onClick: () => set(true), onClose: () => set(false) });
+    return el;
+  }
+
+  Object.assign(root.M3, { list, rail, tabs, editorTab, chatChip });
 })(window);
