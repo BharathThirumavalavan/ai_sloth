@@ -45,16 +45,9 @@ function stepCards(sign) {
   return sign === 'plan_agreed' ? all.filter((c) => !c.exact?.point) : piece.length ? piece : all;
 }
 
-function light(el) {
-  el.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  el.classList.remove('lit');
-  void el.offsetWidth;  // restarts the animation
-  el.classList.add('lit');
-}
-
 function showRow(row) {
   S.stick = false;
-  light(row.el);
+  lightUp(row.el, 'start');
 }
 
 // A step that was reached: Plan, and the step at work on the plan, go to the plan's stage card in the chat; the others go
