@@ -214,7 +214,7 @@ button.row:hover { background: var(--ask); }
 #bell.none { visibility: hidden; }
 #bell.ring { animation: ring 1.2s var(--ease); }
 #bell[aria-expanded="true"] { background: var(--color-secondary-container); color: var(--color-on-secondary-container); }
-@keyframes ring { 0%, 40% { background: #d9b25f33; } 100% { background: transparent; } }
+@keyframes ring { 0%, 40% { background: color-mix(in srgb, var(--color-tertiary) 20%, transparent); } 100% { background: transparent; } }
 #alerts { display: flex; flex-direction: column; font-size: var(--fs); --ctl-h: 24px; }  /* a dense bar: its buttons are 24px rows */
 .alert-restart { margin: 0 var(--gap) 0 6px; color: var(--text); font-size: var(--fs-small); }
 .alert-red .icon-btn { margin-left: 6px; }

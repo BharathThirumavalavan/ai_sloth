@@ -63,7 +63,7 @@
     row(...ROLES.map((role, i) => cell(`${role} small`,
       M3.statusBadge({ role, small: true, label: ['main', '0 errors', '1 warning', 'PASS', 'Indexed'][i] })))),
     row(cell('count', M3.countBadge({ count: 3 })), cell('count 2 digits', M3.countBadge({ count: 42 })), cell('999+', M3.countBadge({ count: 1200 })),
-      cell('M3 error', M3.countBadge({ count: 3, role: 'error' })), cell('dot', M3.countBadge({ role: 'error' }))));
+      cell('M3 error', M3.countBadge({ count: 3, role: 'error' })), cell('waits for you', M3.countBadge({ count: 2, role: 'tertiary' })), cell('dot', M3.countBadge({ role: 'error' }))));
 
   section('button', 'Buttons',
     ...['filled', 'tonal', 'elevated', 'outlined', 'text', 'quiet', 'floating']
@@ -74,21 +74,6 @@
     row(...['standard', 'filled', 'tonal', 'outlined'].flatMap((v) => [
       cell(`${v} off`, M3.iconButton({ icon: 'star', label: 'Star', variant: v, toggle: true })),
       cell(`${v} on`, M3.iconButton({ icon: 'star', label: 'Star', variant: v, toggle: true, selected: true }))])));
-  section('fab', 'Floating action buttons',
-    row(cell('fab', M3.fab({ icon: 'edit', label: 'New task' })), cell('medium', M3.fab({ icon: 'edit', label: 'New task', size: 'medium' })),
-      cell('large', M3.fab({ icon: 'edit', label: 'New task', size: 'large' })),
-      cell('tertiary', M3.fab({ icon: 'auto_awesome', label: 'Suggest', color: 'tertiary-container' })),
-      cell('secondary', M3.fab({ icon: 'add', label: 'Add', color: 'secondary-container' }))),
-    states((d) => M3.fab({ icon: 'edit', label: 'New task', disabled: d }), null));
-  section('extended-fab', 'Extended FAB',
-    row(cell('primary container', M3.extendedFab({ icon: 'edit', label: 'New task' })),
-      cell('tertiary container', M3.extendedFab({ icon: 'auto_awesome', label: 'Suggest', color: 'tertiary-container' })),
-      cell('secondary container', M3.extendedFab({ icon: 'add', label: 'Add a step', color: 'secondary-container' }))),
-    states((d) => M3.extendedFab({ icon: 'edit', label: 'New task', disabled: d }), null));
-  const menuItems = [{ icon: 'chat', label: 'New chat' }, { icon: 'description', label: 'New note' }, { icon: 'terminal', label: 'New terminal' }];
-  section('fab-menu', 'FAB menu',
-    row(cell('closed', h('div', { class: 'flex h-48 items-end' }, M3.fabMenu({ items: menuItems }))),
-      cell('open', h('div', { class: 'flex h-48 items-end', id: 'fab-menu-open' }, M3.fabMenu({ items: menuItems, open: true })))));
   section('chip-filter', 'Filter chips',
     states((d) => M3.filterChip({ label: 'Terminal', disabled: d }), null),
     states((d) => M3.filterChip({ label: 'Terminal', selected: true, disabled: d }), null));
@@ -232,8 +217,7 @@
       cell('arch', h('span', { class: 'relative block size-10 text-primary' }, M3.shape('arch')))));
   section('elevation', 'Elevation',
     h('div', { class: 'flex flex-wrap gap-6 rounded-large bg-surface p-6' }, ...[0, 1, 2, 3, 4, 5].map((l) => M3.elevation({ level: l }))),
-    row(cell('card: hover me', M3.card({ variant: 'elevated', title: 'Level 1', body: 'Hover: level 2', onClick: () => {} })),
-      cell('FAB: level 3, hover 4', M3.fab({ icon: 'edit', label: 'New task' }))));
+    row(cell('card: hover me', M3.card({ variant: 'elevated', title: 'Level 1', body: 'Hover: level 2', onClick: () => {} }))));
 
   const team = [{ name: 'Coordinator', status: 'idle' }, { name: 'Builder', doing: 'Add retry loop', status: 'working' }, { name: 'Tester', status: 'closed' }];
   const background = [{ agent: 'builder/retry-tests', working_on: 'Writing the 429 test', progress: 40, from_message: 'u12' },

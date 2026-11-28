@@ -259,7 +259,7 @@ function paintTop() {
   const bell = $('#bell');
   const named = waits.map((w) => w.name).filter(Boolean);
   const said = n ? `${n} wait${n === 1 ? 's' : ''} for you${named.length ? `: ${named.join(', ')}` : ''}. Click to see ${n === 1 ? 'it' : 'them'}` : 'Nothing waits for you';
-  bell.querySelector('.count').replaceChildren(...(n ? [M3.countBadge({ count: n, role: 'warn', label: said })] : []));
+  bell.querySelector('.count').replaceChildren(...(n ? [M3.countBadge({ count: n, role: 'tertiary', label: said })] : []));
   bell.setAttribute('aria-label', said);
   M3.tooltip(bell, said);
   bell.classList.toggle('waits', n > 0);
@@ -1088,7 +1088,7 @@ function toggleWaiting() {
     h('span', { class: `truncate text-on-surface-variant ${w.mono ? 'font-mono text-label-small' : 'text-body-small'}`, text: w.detail })),
   M3.icon('chevron_right', { size: 18, cls: 'text-on-surface-variant' }));
   const panel = withId(M3.card({ variant: 'elevated', children: [
-    h('div', { class: 'flex items-center justify-between px-2 pb-1' }, h('span', { class: 'text-title-small-emphasized text-on-surface', text: 'Waiting for you' }), M3.countBadge({ count: waits.length, role: 'warn' })),
+    h('div', { class: 'flex items-center justify-between px-2 pb-1' }, h('span', { class: 'text-title-small-emphasized text-on-surface', text: 'Waiting for you' }), M3.countBadge({ count: waits.length, role: 'tertiary' })),
     waits.map(row)] }), 'waiting', { class: 'w-96 p-2', role: 'dialog', 'aria-label': 'Waiting for you' });
   const lit = (on) => { $('#bell').setAttribute('aria-expanded', String(on)); $('#bell .icon').classList.toggle('icon-filled', on); };
   S.closeWaiting = M3.popover(panel, $('#bell'), { align: 'end', onClose: () => { S.closeWaiting = null; lit(false); } });

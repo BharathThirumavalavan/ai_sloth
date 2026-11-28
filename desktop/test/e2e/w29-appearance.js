@@ -21,14 +21,16 @@ module.exports = (step, T) => {
     const sideBefore = await drawn('#side', 'backgroundColor');
     await openAppearance();
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#view-settings [data-hex]')].map((x) => x.dataset.hex + ' ' + x.value)`),
-      ['primary #51d7ef', 'secondary #b1cbd1', 'tertiary #c1f369', 'background #111415'], 'each colour with its hex');
+      ['primary #51d7ef', 'secondary #b1cbd1', 'tertiary #fca675', 'background #111415'], 'each colour with its hex');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#view-settings [data-hex]')].map((x) => x.closest('.st-row').firstChild.textContent)`),
+      ['Primary (selection and buttons)', 'Secondary', 'Tertiary (indicators)', 'Background'], 'the colours named by what they do');
     assert.equal(await drawn('#view-settings [data-preview] button', 'backgroundColor'), 'rgb(81, 215, 239)', 'the preview\'s filled button in the default primary');
     assert.deepEqual(await T.js(`return [...document.querySelector('#view-settings [data-preview]').children].map((x) => { const r = x.getBoundingClientRect(); return [r.top + r.height / 2, Math.round(r.height)]; })`).then((r) => [Math.max(...r.map(([mid]) => mid)) - Math.min(...r.map(([mid]) => mid)) <= 1, r[0][1] === r[1][1]]),
       [true, true], 'the preview\'s button, chip, card and bubble on one centre line, the chip as tall as the button');
     await T.shot('w29-appearance-default');
 
     await T.js(`const p = document.querySelector('[data-colour=primary]'); p.value = '#6750a4'; p.dispatchEvent(new Event('input', { bubbles: true }));`);
-    await shows('the gear in the rail on the new primary, its icon light on the darker colour', '#settings-open', ['rgb(103, 80, 164)', 'rgb(240, 231, 255)']);
+    await shows('the open gear in the rail on the new primary\'s tonal container, its icon light', '#settings-open', ['rgb(71, 60, 105)', 'rgb(227, 214, 255)']);
     assert.equal(await T.js(`return document.querySelector('[data-hex=primary]').value`), '#6750a4', 'the hex follows the picker');
     await T.js(`document.querySelector('[data-colour=primary]').dispatchEvent(new Event('change', { bubbles: true }))`);
     await T.until('the colour kept', async () => (await saved()).primary === '#6750a4');
@@ -47,7 +49,7 @@ module.exports = (step, T) => {
     await openAppearance();
     await T.click('[data-reset-theme]');
     await T.until('the default colours kept', async () => JSON.stringify(await saved()) === '{}');
-    await shows('the gear back on the default primary', '#settings-open', ['rgb(81, 215, 239)', 'rgb(0, 55, 64)']);
+    await shows('the gear back on the default primary\'s tonal container', '#settings-open', ['rgb(0, 78, 90)', 'rgb(161, 239, 255)']);
     assert.deepEqual([await drawn('#view-settings', 'backgroundColor'), await T.js(`return document.querySelector('[data-hex=primary]').value`)],
       ['rgb(17, 20, 21)', '#51d7ef'], 'the default background is back, and the page shows the default hex');
   });
