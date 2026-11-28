@@ -22,6 +22,7 @@
 .st-list > :first-child { border-top: 0; }
 button.st-row { cursor: pointer; }
 button.st-row::after { content: 'chevron_right'; font-family: 'Material Symbols Rounded'; font-size: 18px; line-height: 1; color: var(--color-on-surface-variant); transition: transform .12s var(--ease); }
+button.st-row:not(:has(.st-v))::after { margin-left: auto; }
 button.st-row.open::after { transform: rotate(90deg); }
 button.st-row:hover, .st-row.open { background: var(--color-surface-container); }
 .st-row b { font-weight: 400; }
