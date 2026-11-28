@@ -1803,7 +1803,7 @@ step('the chat beside the file: Split Right puts the file in a second group and 
   await openTab('code');
   await click('#grp-files .ft-file[data-path="app/names.js"]');
   await until('the file alone, in the chat\'s group', `D.code?.getModel()?.uri.path === '/app/names.js' && !!document.querySelector('#view-file')?.getClientRects().length && document.querySelectorAll('.egroup').length === 1 && !document.querySelector('#view-chat').getClientRects().length`);
-  assert.deepEqual(await js(`const b = document.querySelector('.group-actions [data-action="split"]'); return [b.closest('.tab-bar') !== null, b.title, document.querySelector('#groups .sash')]`), [true, 'Split Right (ctrl+\\)', null]);
+  assert.deepEqual(await js(`const b = document.querySelector('.group-actions [data-action="split"]'); return [b.closest('.tab-bar') !== null, b.dataset.tip, document.querySelector('#groups .sash')]`), [true, 'Split Right (ctrl+\\)', null]);
   await click('.group-actions [data-action="split"]');
   await until('two groups, the file in both', `document.querySelectorAll('.egroup').length === 2 && document.querySelectorAll('.doc-tab[data-key="file:app/names.js"]').length === 2`);
   await click(CHAT_TAB);
@@ -1925,9 +1925,9 @@ step('Source Control: every changed file once, staged or not, as a tree or a lis
     await shot('scm-tree');
     // as a list: each file with its folder beside it
     await click('#scm-view');
-    await until('a list', `${rows} === ${JSON.stringify(`${repoLine} / Changes3 / Staged Changes1 / steps.txtdocs/planA / Changes2 / reminders.jsappM / names.jsappU`)} && document.querySelector('#scm-view').title === 'View as Tree'`);
+    await until('a list', `${rows} === ${JSON.stringify(`${repoLine} / Changes3 / Staged Changes1 / steps.txtdocs/planA / Changes2 / reminders.jsappM / names.jsappU`)} && document.querySelector('#scm-view').dataset.tip === 'View as Tree'`);
     await click('#scm-view');
-    await until('a tree again', `document.querySelector('#scm-view').title === 'View as List' && !!document.querySelector('#grp-changes .scm-dir-row')`);
+    await until('a tree again', `document.querySelector('#scm-view').dataset.tip === 'View as List' && !!document.querySelector('#grp-changes .scm-dir-row')`);
     // a staged file's change is the index against the last commit, as in VS Code
     await click('#grp-changes .scm-file[data-path="docs/plan/steps.txt"]');
     await until('its change', `document.querySelector('.doc-tab:not([data-tab-kind="chat"]).on [data-part=note]')?.textContent === 'Index' && ${diffEd()}?.getModel()?.getValue() === 'one\\n'`, 10000);
@@ -2548,10 +2548,10 @@ step('tasks: the side bar lists the tasks opened in this app; the Tasks box list
   assert.match(await text('#tasks-list [data-line="sloth-e2e"]'), /open here/);
   assert.equal(await js(`return document.querySelector('#tasks-list [data-line="sloth-e2e"] [data-act="ask"]')`), null, 'the task that is open cannot be removed from here');
   // stop and remove are drawn icons that still say what they do
-  assert.deepEqual(await js(`return ['stop', 'ask'].map((a) => { const b = document.querySelector('#tasks-list [data-line="sloth-two"] [data-act="' + a + '"]'); return [b.getAttribute('aria-label'), b.title === b.getAttribute('aria-label'), !!b.querySelector('svg'), b.textContent]; })`),
+  assert.deepEqual(await js(`return ['stop', 'ask'].map((a) => { const b = document.querySelector('#tasks-list [data-line="sloth-two"] [data-act="' + a + '"]'); return [b.getAttribute('aria-label'), b.dataset.tip === b.getAttribute('aria-label'), !!b.querySelector('svg'), b.textContent]; })`),
     [['Stop this task. Everything is kept', true, true, ''], ['Remove this task', true, true, '']]);
   // open, logs and show are drawn icons too, named in their label
-  assert.deepEqual(await js(`return ['open', 'logs', 'show'].map((a) => { const b = document.querySelector('#tasks-list [data-line="sloth-two"] [data-act="' + a + '"]'); return [b.getAttribute('aria-label'), b.title === b.getAttribute('aria-label'), !!b.querySelector('svg')]; })`),
+  assert.deepEqual(await js(`return ['open', 'logs', 'show'].map((a) => { const b = document.querySelector('#tasks-list [data-line="sloth-two"] [data-act="' + a + '"]'); return [b.getAttribute('aria-label'), b.dataset.tip === b.getAttribute('aria-label'), !!b.querySelector('svg')]; })`),
     [['Open this task here', true, true], ['Show its log', true, true], ['Show in the side bar', true, true]]);
   await click('#tasks-list [data-line="sloth-two"] [data-act="stop"]');
   await until('stopped through the command', `document.querySelector('#tasks-said').textContent === 'two: Stopped. Everything is kept; resume brings it back.'`);

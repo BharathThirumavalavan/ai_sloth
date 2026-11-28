@@ -84,7 +84,7 @@ function paintStep() {
       onclick: () => { S.stepOpen = !S.stepOpen; paintStep(); } }, h('span', { class: 'arrow' }), h('span', { class: 'eyebrow', text: S.st.stages[i] }),
       from ? h('span', { class: 'agreed', text: `began ${hm(from)}` }) : null, h('span', { class: 'sep', text: '·' }),
       h('span', { class: 'count', text: plural(rows.length, 'message') })),
-    h('button', { class: 'pin', 'aria-label': 'Close this step', title: 'Close this step', onclick: () => { S.stepShown = null; paintStep(); } }, Files.icon('close'))),
+    M3.tooltip(h('button', { class: 'pin', 'aria-label': 'Close this step', onclick: () => { S.stepShown = null; paintStep(); } }, Files.icon('close')), 'Close this step')),
     open ? h('div', { class: 'plan-detail' }, rows.length ? rows.map((r) => h('button', { class: 'step-note', title: 'Go to this message', onclick: () => showRow(r) },
       h('span', { class: 'when', text: hm(r.it.at) }), h('span', { class: 'said', text: says(r.it) })))
       : h('div', { class: 'plan-hint', text: 'Nothing was said during this step yet.' })) : null));
