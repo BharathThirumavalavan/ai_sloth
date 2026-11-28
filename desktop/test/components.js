@@ -76,16 +76,17 @@ app.whenReady().then(async () => {
       const r = await js(`const tree = document.querySelector('#tree-demo [role=tree]'); tree.select('types'); await new Promise((r) => setTimeout(r, ${SETTLE}));
         const row = (id) => tree.querySelector('[data-id=' + id + ']');
         const pill = (id) => row(id).querySelector('.rounded-full.h-full');
-        return [row('app').getAttribute('aria-selected'), row('types').getAttribute('aria-selected'), pill('app').getBoundingClientRect().width, pill('types').getBoundingClientRect().width === row('types').getBoundingClientRect().width]`);
-      assert.deepEqual(r, ['false', 'true', 0, true]);
+        return [row('app').getAttribute('aria-selected'), row('types').getAttribute('aria-selected'), pill('app').getBoundingClientRect().width, pill('types').getBoundingClientRect().width === row('types').getBoundingClientRect().width,
+          __rgb(getComputedStyle(pill('types')).backgroundColor)]`);
+      assert.deepEqual(r, ['false', 'true', 0, true, 'rgb(0, 78, 90)'], 'the selected row on the tonal teal');
     });
 
-    await step('the rail: the active pill moves to the clicked item and its icon fills', async () => {
+    await step('the rail: the active pill moves to the clicked item and its icon fills; the pill is the tonal teal, not the filled one', async () => {
       const r = await js(`const rail = document.querySelector('#rail-demo nav'); rail.querySelector('[data-id=search]').click(); await new Promise((r) => setTimeout(r, ${SETTLE}));
-        const it = rail.querySelector('[data-id=search]');
-        return [it.getAttribute('aria-current'), it.querySelector('.icon').classList.contains('icon-filled'), it.querySelector('.rounded-full.h-full').getBoundingClientRect().width,
-          rail.querySelector('[data-id=files] .rounded-full.h-full').getBoundingClientRect().width]`);
-      assert.deepEqual(r, ['page', true, 40, 0]);
+        const it = rail.querySelector('[data-id=search]'), pill = it.querySelector('.rounded-full.h-full');
+        return [it.getAttribute('aria-current'), it.querySelector('.icon').classList.contains('icon-filled'), pill.getBoundingClientRect().width,
+          rail.querySelector('[data-id=files] .rounded-full.h-full').getBoundingClientRect().width, __rgb(getComputedStyle(pill).backgroundColor), __rgb(getComputedStyle(it.querySelector('.icon')).color)]`);
+      assert.deepEqual(r, ['page', true, 40, 0, 'rgb(0, 78, 90)', 'rgb(161, 239, 255)']);
     });
 
     await step('tabs: the pill slides to the chosen tab and takes its width', async () => {
