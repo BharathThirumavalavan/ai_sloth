@@ -9,7 +9,7 @@ const { driver, sleep } = require('./drive');
 const GALLERY = path.join(__dirname, '../renderer/components/gallery.html');
 const SECTIONS = ['bubble', 'approval', 'link-chip', 'table', 'chat-input', 'reply', 'badges', 'button', 'icon-button', 'fab', 'extended-fab', 'fab-menu',
   'chip-filter', 'chip-assist', 'chip-status', 'switch', 'checkbox', 'list', 'rail', 'tabs', 'header', 'brand', 'card', 'floating-card', 'menu',
-  'dialog', 'tooltip', 'divider', 'avatar', 'elevation', 'agent-row', 'agents-chip', 'stage-list', 'stage-card', 'board'];
+  'dialog', 'tooltip', 'divider', 'avatar', 'elevation', 'agent-row', 'agents-chip', 'stage-list', 'stage-card', 'board', 'status-bar'];
 const SETTLE = 900;
 // a colour read back from a canvas: alpha exact, each channel within 8 (the canvas stores colours premultiplied: at alpha 31 a step is 255 / 31)
 const sameColour = (got, want) => assert.ok(got[3] === want[3] && got.slice(0, 3).every((v, i) => Math.abs(v - want[i]) <= 8), `${got} is not ${want}`);  // the slowest spring here (spatial default: 380, damping 0.8) is within 1% of its end by then
@@ -199,6 +199,15 @@ app.whenReady().then(async () => {
           [...c.querySelectorAll('[role=img]')].map((a) => a.classList.contains('text-primary-container')), c.querySelector('[data-role]').dataset.role, opened,
           M3.boardColumn({ title: 'Revisions' }).querySelector('[role=status]').textContent]`);
       assert.deepEqual(r, ['Testing', '1', 'PLA-1Calendar sync testsTBWorking', [true, true], 'info', ['PLA-1'], '0']);
+    });
+
+    await step('status bar: the items in order, only those given, each one clickable', async () => {
+      const r = await js(`const clicks = [], all = M3.statusBar({ mode: 'HANDS-ON', folder: 'ai_sloth', step: 'Implementation', branch: 'main', linear: 'PLA-1', board: 'Board',
+        ports: [3000, 5173], session: 42, week: 18, errors: 1, onClick: (n) => clicks.push(n) });
+        const items = [...all.querySelectorAll('button')]; items.forEach((b) => b.click());
+        return [items.map((b) => b.textContent), clicks.join(), [...M3.statusBar({ branch: 'main' }).querySelectorAll('button')].map((b) => b.dataset.item)]`);
+      assert.deepEqual(r, [['HANDS-ON', 'ai_sloth', 'Implementation', 'fork_rightmain', 'linkPLA-1', 'view_kanbanBoard', ':3000 :5173 up', 'Session 42% | Week 18%', 'cancel1 error'],
+        'mode,folder,step,branch,linear,board,ports,limits,errors', ['branch']]);
     });
 
     await step('reduced motion: the press morph, list selection and switch change at once', async () => {
