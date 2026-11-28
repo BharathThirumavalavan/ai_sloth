@@ -111,13 +111,13 @@
     return tree;
   }
 
-  // A folder's rows open or close with M3's springs: their height (spatial-fast) and their fade (effects-fast).
+  // A folder's rows open or close with no overshoot: their height (standard) and their fade (standard-fade).
   function fold(el, open) {
     el._open = open;
     el.hidden = false;
     const h = el.scrollHeight;
     el.style.overflow = 'hidden';
-    return root.M3.animate(el, { height: open ? ['0px', `${h}px`] : [`${h}px`, '0px'], opacity: open ? [0, 1] : [1, 0] }, 'spatial-fast', { opacity: 'effects-fast' }).then(() => {
+    return root.M3.animate(el, { height: open ? ['0px', `${h}px`] : [`${h}px`, '0px'], opacity: open ? [0, 1] : [1, 0] }, 'standard', { opacity: 'standard-fade' }).then(() => {
       if (el._open !== open) return;  // folded the other way meanwhile
       el.style.height = el.style.overflow = el.style.opacity = '';
       el.hidden = !open;

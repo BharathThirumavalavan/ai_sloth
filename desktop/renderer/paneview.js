@@ -5,8 +5,8 @@
 // bar, or the height its sash gave it (prefs.paneSizes, per part), and never shorter than 120px of rows (fewer rows: all
 // of them, its empty text included). The part's main pane (Files, Changes, …; the last open one when that is folded)
 // takes what is left. When even that does not fit, every pane shrinks to its minimum before the side bar scrolls, so a
-// pane below an open one stays on screen. A folded pane is its header, in its place. A pane opening or closing springs
-// to its new height (M3's spatial-fast) and the rows it opens fade in (effects-fast); with reduced motion, at once.
+// pane below an open one stays on screen. A folded pane is its header, in its place. A pane opening or closing eases
+// to its new height with no overshoot (standard) and the rows it opens fade in (standard-fade); with reduced motion, at once.
 const Panes = (() => {
   const MIN_BODY = 120, MAIN = { code: 'files', scm: 'changes', notes: 'taskdocs', rules: 'notepads' };
   const box = document.getElementById('side-scroll');
@@ -39,8 +39,8 @@ const Panes = (() => {
       const to = g.offsetHeight;
       if (!shown.includes(g) || Math.abs(to - from) < 1) continue;
       Object.assign(g.style, { flex: 'none', minHeight: '0', maxHeight: 'none' });
-      runs.push(M3.animate(g, { height: [`${from}px`, `${to}px`] }));
-      if (isOpen(g) && !wasOpen.includes(g) && body(g)) M3.animate(body(g), { opacity: [0, 1] }, 'effects-fast');
+      runs.push(M3.animate(g, { height: [`${from}px`, `${to}px`] }, 'standard'));
+      if (isOpen(g) && !wasOpen.includes(g) && body(g)) M3.animate(body(g), { opacity: [0, 1] }, 'standard-fade');
     }
     box.classList.toggle('settling', runs.length > 0);
     if (!runs.length) { moving = 0; return; }

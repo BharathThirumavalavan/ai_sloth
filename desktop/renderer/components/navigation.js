@@ -8,7 +8,7 @@
     return [h('span', { class: 'pointer-events-none absolute inset-0 -z-20 flex justify-center' }, pill), pill];
   };
   const grow = (pill, on) => on
-    ? animate(pill, { width: ['0%', '100%'], opacity: [0, 1] }, 'spatial-fast', { opacity: 'effects-fast' })
+    ? animate(pill, { width: ['0%', '100%'], opacity: [0, 1] }, 'standard', { opacity: 'standard-fade' })
     : animate(pill, { width: '0%', opacity: 0 }, 'effects-fast');
 
   function focusRow(all, target) {

@@ -38,7 +38,8 @@
     return { type: 'spring', stiffness, damping: 2 * ratio * Math.sqrt(stiffness), mass: 1 };
   }
 
-  function animate(el, keyframes, name = 'spatial-fast', per = {}) {
+  // The default is the smooth one; a bouncy spring is asked for by name, only where M3 Expressive means it (shape morphs, menus, dialogs).
+  function animate(el, keyframes, name = 'standard', per = {}) {
     if (still() || !root.Motion) {
       for (const [k, v] of Object.entries(keyframes)) el.style[k] = Array.isArray(v) ? v.at(-1) : v;
       return Promise.resolve();
@@ -55,7 +56,7 @@
   function morphCorners(el, change, also = {}) {
     const from = cornerRadius(el);
     change();
-    return animate(el, { borderRadius: [`${from}px`, `${cornerRadius(el)}px`], ...also }).then(() => { el.style.borderRadius = ''; });
+    return animate(el, { borderRadius: [`${from}px`, `${cornerRadius(el)}px`], ...also }, 'spatial-fast').then(() => { el.style.borderRadius = ''; });
   }
 
   function pressMorph(el, pressed = 8) {
@@ -64,12 +65,12 @@
       if (el.disabled || el.getAttribute('aria-disabled') === 'true' || held) return;
       held = true;
       if (!el.style.borderRadius) rest = cornerRadius(el);
-      animate(el, { borderRadius: [el.style.borderRadius || `${rest}px`, `${pressed}px`] });
+      animate(el, { borderRadius: [el.style.borderRadius || `${rest}px`, `${pressed}px`] }, 'spatial-fast');
     };
     const up = () => {
       if (!held) return;
       held = false;
-      animate(el, { borderRadius: `${rest}px` }).then(() => { if (!held) el.style.borderRadius = ''; });
+      animate(el, { borderRadius: `${rest}px` }, 'spatial-fast').then(() => { if (!held) el.style.borderRadius = ''; });
     };
     el.addEventListener('pointerdown', down);
     for (const e of ['pointerup', 'pointerleave', 'pointercancel', 'blur']) el.addEventListener(e, up);
@@ -78,7 +79,7 @@
     return el;
   }
 
-  const enter = (el) => animate(el, { transform: ['translateY(8px)', 'translateY(0)'], opacity: [0, 1] }, 'spatial-default', { opacity: 'effects-default' });
+  const enter = (el) => animate(el, { transform: ['translateY(8px)', 'translateY(0)'], opacity: [0, 1] }, 'standard', { opacity: 'standard-fade' });
 
   function arrowTarget(items, i, step, wrap = true) {
     const j = i + step;
