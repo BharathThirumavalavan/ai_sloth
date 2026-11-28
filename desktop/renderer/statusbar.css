@@ -11,5 +11,5 @@
 }
 
 @keyframes agent-blink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
-.member .row .right.dot-only.s-working { animation: agent-blink 1.6s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .member .row .right.dot-only.s-working { animation: none; } }
+.member .row .dot-only.s-working { animation: agent-blink 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .member .row .dot-only.s-working { animation: none; } }

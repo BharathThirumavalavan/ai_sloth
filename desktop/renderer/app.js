@@ -12,7 +12,6 @@ const msg = $('#msg');
 
 const STATES = { working: ['●', 'running'], idle: ['○', 'idle'], waiting: ['●', 'asks you'], stopped: ['●', 'stopped'] };
 // a Team row's small icon, by the card it works under (files.js ICONS); a solo session leads, as a coordinator does
-const ROLE_ICONS = { coordinator: 'flag', solo: 'flag', builder: 'code', tester: 'flask', readonly: 'eye', terminal: 'terminal' };
 // where an approval card stands: [mark, words]
 const CARD_STATES = { waiting: ['●', 'waiting for you'], approved: ['✅', 'Approved'], used: ['✅', 'Approved and done'], change: ['✏️', 'Change asked'],
   rejected: ['❌', 'Rejected'], replaced: ['○', 'Replaced'], invalid: ['○', 'Not a valid card'] };
@@ -162,8 +161,11 @@ function wireFold(g) {
 }
 
 // The few words beside a side bar group's title; `onlyFolded`: shown only while the group is folded.
-function foldSum(name, text, onlyFolded) {
+function foldSum(name, text, onlyFolded, count) {
   const el = document.querySelector(`.group[data-group="${name}"] .fold-sum`);
+  el.parentElement.querySelector('.fold-count')?.remove();
+  const badge = count && M3.countBadge({ count, role: 'neutral', label: text });
+  if (badge) { badge.classList.add('fold-count', 'ml-auto'); el.before(badge); }
   el.textContent = text;
   el.classList.toggle('when-folded', !!onlyFolded);
   el.closest('.fold').title = onlyFolded ? text : '';  // hidden while open: the title's tooltip still says it
@@ -558,7 +560,7 @@ const SIDE_TABS = { steps: 'steps', team: 'team', editors: 'code', files: 'code'
   notepads: 'rules', rules: 'rules', skills: 'skills', builtin: 'skills' };
 const WITH = { editors: 'files', graph: 'changes' };  // shown, just before or after, wherever that group is
 const ALWAYS = { search: 0, notepads: 0, rules: 1, skills: 2, builtin: 3, taskdocs: 1, tasknotes: 2 };  // groups no setting lists, and their place in their part
-const SIDE_NAMES = { steps: 'Steps', team: 'Team', code: 'Code', search: 'Search', scm: 'Source Control', notes: 'Notes', rules: 'Rules', skills: 'Skills' };  // the side bar card's title
+const SIDE_NAMES = { steps: 'Steps', team: 'Team', code: 'Explorer', search: 'Search', scm: 'Source Control', notes: 'Notes', rules: 'Rules', skills: 'Skills' };  // the side bar card's title
 const ALWAYS_SHOWN = ['search', 'rules', 'skills', 'notes'];  // the Notes part always has the task's docs and notes
 function sideTab() {
   const order = S.st.side_bar || [], shown = Layout.ACTIVITIES.filter((t) => ALWAYS_SHOWN.includes(t) || order.some((n) => SIDE_TABS[n] === t));
@@ -578,8 +580,13 @@ function paintSideBar() {
     g.classList.toggle('tab-off', name in SIDE_TABS && SIDE_TABS[name] !== tab);
     g.style.order = at < 0 ? '' : String(at);
   });
-  const [first] = Panes.paint([...document.querySelectorAll('#side-scroll .group')].filter((g) => !g.classList.contains('off') && !g.classList.contains('tab-off') && !g.hidden)
-    .sort((a, b) => a.style.order - b.style.order), tab);
+  const groups = [...document.querySelectorAll('#side-scroll .group')].filter((g) => !g.classList.contains('off') && !g.classList.contains('tab-off') && !g.hidden);
+  // a part of one section shows its header as the side bar's title, open, as VS Code does for a single view
+  const solo = groups.length === 1 && groups[0].querySelector(':scope > .fold, :scope > .side-title > .fold') ? groups[0] : null;
+  solo?.classList.remove('is-folded');
+  document.querySelectorAll('#side .group').forEach((g) => g.classList.toggle('solo', g === solo));
+  $('#side').classList.toggle('solo', !!solo);
+  const [first] = Panes.paint(groups.sort((a, b) => a.style.order - b.style.order), tab);
   document.querySelectorAll('#side .group').forEach((g) => g.classList.toggle('first', g === first));
   $('#side').classList.toggle('empty', !order.length);
 }
@@ -656,18 +663,17 @@ function paintCards() {
   // terminal. Under a session, as a small tree: the helper agents it started and its Agent Smith chat.
   // A member the user added reads like the others; its card and model are in its tooltip. The user's plain shells come last,
   // each with a terminal's mark where a fold arrow would be.
-  // Every row starts with its kind's small icon. Only what the user added (a member, a terminal) has a bin, asked first;
-  // a terminal shows no state, only a session does.
+  // A session's row starts with its state dot, a terminal's with a terminal icon. Only what the user added (a member, a
+  // terminal) has a bin, asked first.
   const shells = S.team.terminals || [];
-  const kindIcon = (kind) => h('span', { class: 'role-icon', 'aria-hidden': 'true' }, Files.icon(ROLE_ICONS[kind] || 'code'));
   const bin = (name, what, card) => (S.teamAsk === name  // asked: "Delete docs?" and its two answers take the row's place
     ? h('span', { class: 'team-ask' }, h('span', { class: 'grow', text: `Delete ${name}?` }), confirmBtns(`Yes, delete ${what}`, { 'data-remove': name }, { 'data-keep': name }))
     : [card, iconBtn('trash', { 'data-ask': name }, `Delete ${what} (asks first)`)]);
   keyed($('#grp-team'), [team, shells, prefs.foldedRoles, S.teamAsk], () => Object.entries(team).map(([role, m]) => h('div', { class: `member state-${m.state}${prefs.foldedRoles[role] ? ' folded' : ''}` },
     h('div', { class: 'member-line' },
       m.helpers.length || m.smith ? h('button', { class: 'twist', 'data-twist': role, 'aria-label': `Show or hide the ${role}'s own agents`, title: `Show or hide the ${role}'s own agents` }) : h('span', { class: 'twist none' }),
-      ((card) => (m.member ? bin(role, `the member ${role}`, card) : card))(h('button', { class: 'row card', 'data-role': role, title: `Open the ${role}'s terminal${m.member ? ` · allowed to: ${(BASES[m.kind] || m.kind).toLowerCase()}${m.model ? ` · ${m.model}` : ''}` : ''}` }, kindIcon(m.kind), h('span', { class: 'who', text: role }),
-        h('span', { class: `right dot-only s-${m.state}`, text: STATES[m.state][0], title: STATES[m.state][1], 'aria-label': STATES[m.state][1] })))),
+      ((card) => (m.member ? bin(role, `the member ${role}`, card) : card))(h('button', { class: 'row card', 'data-role': role, title: `Open the ${role}'s terminal${m.member ? ` · allowed to: ${(BASES[m.kind] || m.kind).toLowerCase()}${m.model ? ` · ${m.model}` : ''}` : ''}` },
+        h('span', { class: `dot-only s-${m.state}`, text: STATES[m.state][0], title: STATES[m.state][1], 'aria-label': STATES[m.state][1] }), h('span', { class: 'who', text: role })))),
     h('div', { class: 'member-kids' },
       m.helpers.map((x, i) => h('div', { class: 'row helper' }, h('span', { class: 'tree', text: i === m.helpers.length - 1 && !m.smith ? '└' : '├' }),
         h('span', { class: 'grow', title: x.what, text: `helper ${i + 1}` }),
@@ -677,7 +683,7 @@ function paintCards() {
     .concat(shells.map((t) => h('div', { class: 'member' }, h('div', { class: 'member-line' },
       h('span', { class: 'twist none' }),
       bin(t.name, `the terminal ${t.name}`, h('button', { class: 'row card shell', 'data-role': t.name, 'data-shell': t.state, title: t.state === 'running' ? `Open the terminal ${t.name}` : `Open the terminal ${t.name} again` },
-        kindIcon('terminal'), h('span', { class: 'who', text: t.name }))))))), true);
+        M3.icon('terminal', { size: 18, cls: 'role-icon' }), h('span', { class: 'who', text: t.name }))))))), true);
 }
 
 function paintLinks() {

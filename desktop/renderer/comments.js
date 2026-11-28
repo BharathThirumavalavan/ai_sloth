@@ -72,7 +72,11 @@ function addZone(ed, info, after, content) {
   info.zones.push({ id, ro });
 }
 
-const who = (by) => (by === 'user' ? 'You' : String(by).replace(/^(agent|reviewer):/, ''));
+const BRANDS = { sonarqube: 'SonarQube' };
+const who = (by) => {
+  const name = String(by).replace(/^(agent|reviewer):/, '');
+  return by === 'user' ? 'You' : BRANDS[name] || capital(name.replaceAll('-', ' '));
+};
 
 async function act(id, action, extra = {}) {
   const r = await api.call('comment_do', { id, action, ...extra });

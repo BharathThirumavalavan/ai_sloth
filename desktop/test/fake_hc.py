@@ -16,6 +16,13 @@ if cmd == "ls":
     gone = json.loads((D / "gone.json").read_text()) if (D / "gone.json").exists() else []  # tasks whose sessions are stopped
     print(json.dumps({"terminals": [] if issue in gone else [{"name": f"{issue}-{role}", "state": "live", "status": status}
                                                              for role, status in states.items()]}))
+elif cmd == "get":
+    states = json.loads((D / "states.json").read_text())
+    sys.exit(0 if args[1].rsplit("-", 1)[1] in states else 1)
+elif cmd == "run":  # a new plain shell (the terminal command): listed from now on as idle
+    states = json.loads((D / "states.json").read_text())
+    states[args[args.index("--name") + 1].rsplit("-", 1)[1]] = "idle"
+    (D / "states.json").write_text(json.dumps(states))
 elif cmd == "read":
     name = args[-1]
     screen = D / f"{name}.screen"

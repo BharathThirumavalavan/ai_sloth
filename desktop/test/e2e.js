@@ -170,7 +170,7 @@ step('the header says the app, the task, where it runs and what waits', async ()
   assert.equal(await text('#folder'), 'work', 'the folder the session works in shows');
   assert.equal(await text('#brand'), 'ai_sloth', 'the square icon, then the app\'s name');
   await until('the bell counts the question and the builder at a prompt', `document.querySelector('#bell').getAttribute('aria-label').startsWith('2 wait for you: Q2') && document.querySelector('#bell .count').textContent === '2'`);
-  assert.deepEqual(await js(`const c = document.querySelector('#step-chip'); return [c.textContent, getComputedStyle(c).display !== 'none', c.closest('#statusbar') !== null, c.previousElementSibling.id]`), ['Build', true, true, 'sb-folder']);
+  assert.deepEqual(await js(`const c = document.querySelector('#step-chip'); return [c.textContent, getComputedStyle(c).display !== 'none', c.closest('#statusbar') !== null, c.previousElementSibling.textContent, c.previousElementSibling.previousElementSibling.id]`), ['Build', true, true, '/', 'sb-folder']);
   assert.match(await text('#alerts'), /The builder waits for your answer\./);
   // no session line at the top (who works is in the side bar); the chat still says an answer is on its way
   // what runs now is inside the pinned plan bar: one bar at the top, no separate NOW box
@@ -493,11 +493,11 @@ step('the side bar: steps, Source Control\'s changes as a tree with their status
   await openTab('notes');
   assert.deepEqual(await small('#secret-add, #pad-add'), []);
   await openTab('team');
-  await until('the team as it is now (the screen the step before put back is read on the next poll)', `/coordinator●.*builder●.*tester○/s.test(document.querySelector('.group[data-group="team"]').textContent)`);
+  await until('the team as it is now (the screen the step before put back is read on the next poll)', `/●coordinator.*●builder.*○tester/s.test(document.querySelector('.group[data-group="team"]').textContent)`);
   // a running session reads green, an idle one grey, one that asks amber: never the same look
-  const colour = (role) => js(`return getComputedStyle(document.querySelector('#grp-team .card[data-role="${role}"] .right')).color`);
+  const colour = (role) => js(`return getComputedStyle(document.querySelector('#grp-team .card[data-role="${role}"] .dot-only')).color`);
   assert.deepEqual(await small('#team-add, #side-toggle, #panel-toggle, #command-center, #attach, #grp-team .twist:not(.none)'), []);
-  assert.deepEqual([await colour('coordinator'), await colour('builder'), await colour('tester')], ['rgb(127, 191, 143)', 'rgb(217, 178, 95)', 'rgb(150, 153, 160)']);
+  assert.deepEqual([await colour('coordinator'), await colour('builder'), await colour('tester')], ['rgb(82, 223, 154)', 'rgb(224, 199, 20)', 'rgb(191, 200, 202)']);
   // only a member with agents of its own under it (here the coordinator: a helper agent and Agent Smith) has an arrow;
   // it folds those, never the line that says what the member is doing
   assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-team button.twist')].map((b) => b.dataset.twist)`), ['coordinator']);
@@ -507,7 +507,7 @@ step('the side bar: steps, Source Control\'s changes as a tree with their status
   await click('#grp-team .twist[data-twist="coordinator"]');
   assert.equal(await kids(), 'block');
   // a member shows its state and nothing else; what it is doing is in its own view
-  assert.equal(await js(`return document.querySelectorAll('#grp-team .member')[2].textContent`), 'tester○');
+  assert.equal(await js(`return document.querySelectorAll('#grp-team .member')[2].textContent`), '○tester');
   assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-team .member-line .dot-only')].map((d) => [d.title, d.className.match(/s-\\w+/)[0]])`), [['running', 's-working'], ['asks you', 's-waiting'], ['idle', 's-idle']], 'each state is a coloured dot; its word is the tooltip');
   assert.deepEqual(await js(`const r = document.querySelector('#grp-steps [aria-current=step] > button'); return [r.children[0].textContent, r.children[1].textContent]`), ['3', 'Build'], 'the step now: its number and name');
   assert.match(await js(`return document.querySelector('#grp-steps [aria-current=step] > button').title`), /^The step now/, '"now" is in the tooltip');
@@ -764,7 +764,7 @@ step('a team member\'s live screen shows in colour, and typing there goes to tha
 });
 
 step('helper agents and the Agent Smith chat come from the session\'s saved transcript; a question there goes through that session', async () => {
-  assert.match(await text('#grp-team'), /^coordinator●├helper 1●└agent-smithbuilder[●○]tester[●○]$/);
+  assert.match(await text('#grp-team'), /^●coordinator├helper 1●└agent-smith[●○]builder[●○]tester$/);
   assert.equal(await js(`return document.querySelector('#grp-team .helper .grow').title`), 'review the change for mistakes', 'a helper\'s task is its tooltip');
   await click('#grp-team .card.smith');
   await until('the chat', `document.querySelector('#peek-screen').textContent.includes('3 of the last 5 runs never logged an end.')`);
@@ -942,8 +942,8 @@ step('a secret is saved in the desktop keyring, listed by name only, usable by a
   const secret = 'tok-4f9a-NOT-A-REAL-ONE', file = path.join(fx.g, 'credentials', 'ACCESS_TOKEN.keyring');
   const task = path.basename(fs.realpathSync(fx.g));
   await openTab('notes');
-  assert.match(await text('.group[data-group="secrets"]'), /Secrets\s*$/, 'an empty list shows only its + (nothing that cannot be acted on)');
-  assert.deepEqual(await js(`const b = document.querySelector('.group[data-group="secrets"] button.add'); return [b.getAttribute('aria-label'), !!b.querySelector('svg')]`), ['Add a secret', true], 'the + is a drawn icon named in its label');
+  assert.match(await text('.group[data-group="secrets"]'), /Secrets\s*add\s*$/, 'an empty list shows only its + (nothing that cannot be acted on)');
+  assert.deepEqual(await js(`const b = document.querySelector('.group[data-group="secrets"] button.add'); return [b.getAttribute('aria-label'), b.querySelector('.icon')?.textContent]`), ['Add a secret', 'add'], 'the + is a Material icon named in its label');
   await click('#secret-add');
   await until('the dialog', `!document.querySelector('#secret').hidden`);
   // Tab goes round inside the box (the ×, name, value, the tick box, Cancel, Save) and never to the window behind it
@@ -1246,7 +1246,7 @@ step('the notepad: you write on it, pin a note from the chat, a session adds to 
   // the cards that post are done: the settings the fixture made for them go, so the steps below start from the defaults
   fs.rmSync(path.join(fx.root, 'presets'), { recursive: true, force: true });
   fs.rmSync(process.env.CLAUDE_GROUP_CONFIG, { force: true });
-  assert.match(await text('.group[data-group="pad"]'), /Notepad\s*$/);
+  assert.match(await text('.group[data-group="pad"]'), /Notepad\s*add\s*$/);
   assert.equal(await js(`return document.querySelector('.group[data-group="pad"] button.add').getAttribute('aria-label')`), 'Write on the notepad');
   await click('#pad-add');
   await until('the notepad\'s own page, with a place to write', `!document.querySelector('#view-pad').hidden && !document.querySelector('#pad-box').hidden && document.activeElement.id === 'pad-new-text'`);
@@ -2170,7 +2170,7 @@ print(out)
   assert.deepEqual(runs().at(-1), [['member', fx.issue, 'add', 'docs', 'readonly', 'haiku'], 'Writes the release notes.\nShort, for customers.'], 'the role text went on stdin, not on the command line');
   assert.equal(sent() - before, 1, 'the coordinator got one message');
   assert.deepEqual(await js(`const r = document.querySelector('#grp-team .card[data-role="docs"]'); return [r.closest('.member').textContent, r.title]`),
-    ['docs○', 'Open the docs\'s terminal · allowed to: read and report · haiku · medium'], 'a name and a dot; its card and model in the tooltip');
+    ['○docs', 'Open the docs\'s terminal · allowed to: read and report · haiku · medium'], 'a name and a dot; its card and model in the tooltip');
   // a terminal: the command opens it, its row has a terminal's mark and its dot, and its page is its live terminal
   fs.writeFileSync(path.join(fx.hcDir, 'attach.txt'), 'A PLAIN SHELL\n');
   await click('#team-add');
@@ -2179,16 +2179,16 @@ print(out)
   await until('its panel tab opens on its live terminal', `document.querySelector('#panel-tabs .panel-tab.on .panel-name')?.textContent === 'terminal' && !${frame}.hidden && (${rows}).includes('A PLAIN SHELL')`, 15000);
   assert.deepEqual(runs().at(-1), [['terminal', fx.issue], '']);
   await until('its row under Team', `document.querySelector('#grp-team .card.shell[data-role="terminal"]') !== null`, 8000);
-  assert.deepEqual(await js(`const r = document.querySelector('#grp-team .card.shell[data-role="terminal"]'), box = ${frame}.closest('.panel-view'); return [!!r.querySelector('.role-icon svg'), r.textContent, r.classList.contains('current'), box.dataset.panel, box.querySelector('[data-shell-note]').hidden, !!box.querySelector('.progress-line')]`),
+  assert.deepEqual(await js(`const r = document.querySelector('#grp-team .card.shell[data-role="terminal"]'), box = ${frame}.closest('.panel-view'); return [!!r.querySelector('.role-icon'), r.querySelector('.who').textContent, r.classList.contains('current'), box.dataset.panel, box.querySelector('[data-shell-note]').hidden, !!box.querySelector('.progress-line')]`),
     [true, 'terminal', true, 'term:terminal', true, false], 'a terminal shows no state: no dot on its row, its panel tab holds its terminal alone, no progress line');
   await js(`${frame}.contentWindow.onTermInput('ls\\r')`);
   await until('what is typed reaches the shell', `(${rows}).includes('got:ls')`, 8000);
   await shot('t030-terminal');
   await click('#panel-close');
   await until('back to the chat alone', PANEL_SHUT);
-  // T033 f-h: every row starts with its kind's icon; only sessions have a state dot; only what the user added has a bin
-  assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-team .member-line')].map((l) => [l.querySelector('.card .who').textContent, !!l.querySelector('.card .role-icon svg'), !!l.querySelector('.card .dot-only'), !!l.querySelector('.icon-btn[data-ask]')])`),
-    [['coordinator', true, true, false], ['builder', true, true, false], ['tester', true, true, false], ['docs', true, true, true], ['terminal', true, false, true]]);
+  // a session's row starts with its state dot, a terminal's with its icon; only what the user added has a bin
+  assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-team .member-line')].map((l) => [l.querySelector('.card .who').textContent, !!l.querySelector('.card .role-icon'), !!l.querySelector('.card .dot-only'), !!l.querySelector('.icon-btn[data-ask]')])`),
+    [['coordinator', false, true, false], ['builder', false, true, false], ['tester', false, true, false], ['docs', false, true, true], ['terminal', true, false, true]]);
   await shot('t033-team-rows');
   // the bin asks first, in the row; the cross keeps it, the tick deletes it
   await click('#grp-team .icon-btn[data-ask="terminal"]');
@@ -2758,7 +2758,7 @@ step('the chat\'s top holds no empty rows: with nothing to warn about the alert 
     await until('nothing to warn about', `!document.querySelector('#alerts').childElementCount`, 10000);
     const [alerts, height] = await js(`return [getComputedStyle(document.querySelector('#alerts')).display, document.querySelector('.egroup').getBoundingClientRect().top]`);
     assert.equal(alerts, 'none', 'the empty rows take no space');
-    assert.equal(height, 35, `the chat's card, tabs first, starts right under the 35px title bar: no task header between them (${height}px)`);
+    assert.equal(height, 36, `the chat's card, tabs first, starts right under the 36px title bar: no task header between them (${height}px)`);
     await shot('header-no-alerts');
   } finally {
     for (const r of roles) fs.rmSync(file(r), { force: true });
@@ -2870,7 +2870,7 @@ step('the activity strip picks the side bar\'s part, each a drawing with its nam
   assert.deepEqual(await js(`return [...document.querySelectorAll('#activity [data-id], #settings-open')].map((b) => [b.dataset.id || b.id, b.getAttribute('aria-label').split(':')[0], b.querySelector('.icon').textContent])`),
     [['code', 'Code', 'folder_open'], ['search', 'Search', 'search'], ['scm', 'Source control', 'fork_right'], ['team', 'Team', 'groups'], ['steps', 'Steps', 'checklist'], ['notes', 'Notes', 'description'], ['rules', 'Rules', 'gavel'], ['skills', 'Skills', 'psychology'], ['settings-open', 'Settings (ctrl+,)', 'settings']], 'eight parts, then the gear');
   const shownGroups = () => js(`return [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group).sort()`);
-  const fixed = ['#main', '#activity', '#settings-open', '#side-head', '#side'];
+  const fixed = ['#main', '#activity', '#settings-open', '#side'];  // a part of one section shows that section's header in place of #side-head
   const before = await boxes(fixed);
   for (const [part, own] of [['code', ['editors', 'files']], ['search', ['search']], ['scm', ['changes', 'graph']], ['notes', ['pad', 'secrets']], ['rules', ['notepads', 'rules']], ['skills', ['builtin', 'skills:aisloth', 'skills:ponytail']], ['team', ['team']], ['steps', ['steps']]]) {  // Steps last: it is the part shown now
     await click(`#activity [data-id="${part}"]`);

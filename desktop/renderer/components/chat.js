@@ -64,7 +64,7 @@
 
   function inlineTable({ columns = [], rows = [], alignEnd = [] } = {}) {
     const align = (i) => (alignEnd.includes(i) ? 'text-right' : '');
-    return h('div', { class: 'my-1 max-w-full overflow-x-auto rounded-medium bg-surface-container-low font-sans' },
+    return h('div', { class: 'my-1 max-w-full overflow-x-auto font-sans' },
       h('table', { class: 'w-full border-collapse text-left' },
         h('thead', {}, h('tr', {}, columns.map((c, i) => h('th', { scope: 'col', class: `h-7 whitespace-nowrap px-3 text-label-medium-emphasized text-on-surface-variant ${align(i)}`, text: c })))),
         h('tbody', {}, rows.map((r) => h('tr', { class: 'border-t border-outline-variant' },
