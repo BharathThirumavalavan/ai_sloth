@@ -106,7 +106,53 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {
          "since_id": {**TEXT, "description": "Only the messages after this one, as u12"},
          "limit": {"type": "integer", "minimum": 1, "description": "The newest this many (50 if left out)"}}}},
+    {"name": "send_message",
+     "description": "Post a note in the chat, where the user reads it. With reply_to it answers that message of the user's.",
+     "inputSchema": {"type": "object", "required": ["text"], "properties": {
+         "text": {**TEXT, "description": "The note, in the note form"}, "reply_to": {**TEXT, "description": "As u12"}}}},
+    {"name": "send_diagram",
+     "description": "Post a note with a Mermaid diagram in the chat; flowchart, state, class and ER diagrams open as whiteboards.",
+     "inputSchema": {"type": "object", "required": ["mermaid", "caption"], "properties": {
+         "mermaid": {**TEXT, "description": "The diagram, starting with its type (flowchart TD ...)"},
+         "caption": {**TEXT, "description": "The note under it, in the note form"}, "reply_to": {**TEXT, "description": "As u12"}}}},
+    {"name": "ask_approval",
+     "description": "Put up an approval card in the chat; only the user can approve it. The card is the JSON the Approval cards section describes.",
+     "inputSchema": {"type": "object", "required": ["card"], "properties": {
+         "card": {"type": "object"}, "reply_to": {**TEXT, "description": "As u12"}}}},
+    {"name": "submit_review",
+     "description": "A review the user reads in the window: a summary, and one comment on diff lines per finding.",
+     "inputSchema": {"type": "object", "required": ["summary", "comments"], "properties": {
+         "summary": TEXT,
+         "comments": {"type": "array", "items": {"type": "object", "required": ["file", "line", "body"], "properties": {
+             "file": TEXT, "line": {"type": "integer"}, "end_line": {"type": "integer"}, "body": TEXT,
+             "severity": {"type": "string", "enum": ["blocker", "major", "minor", "info"]},
+             "kind": {"type": "string", "enum": ["review", "lint", "info"]}, "rule": TEXT}}}}}},
+    {"name": "write_report",
+     "description": "Write a report or a plan as a page the user reads and comments on line by line. Markdown with Mermaid blocks; "
+                    "it passes the chat notes' readability checks. Point to it as doc:<slug>.",
+     "inputSchema": {"type": "object", "required": ["title", "markdown"], "properties": {
+         "title": TEXT, "markdown": TEXT, "kind": {"type": "string", "enum": ["report", "plan"]}}}},
+    {"name": "read_comments",
+     "description": "The comments on a report or plan (doc:<slug>), on the code (code), or of one review (r2), with their replies.",
+     "inputSchema": {"type": "object", "properties": {"target": TEXT}}},
+    {"name": "run_lint",
+     "description": "Run the user's lint rules on the changed files (or the ones named); each finding becomes a lint comment.",
+     "inputSchema": {"type": "object", "properties": {"files": {"type": "array", "items": TEXT}}}},
+    {"name": "run_checks",
+     "description": "The Testing stage's check: lint, each changed repository's build script, and its changed test files.",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "show_file",
+     "description": "Open a file of the task in the window, at a line.",
+     "inputSchema": {"type": "object", "required": ["path"], "properties": {"path": {**TEXT, "description": "As app/src/a.ts"}, "line": {"type": "integer"}}}},
+    {"name": "stage_status",
+     "description": "The task's stage, its sign-off, whether code may be edited, and what still holds it.",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "sign_stage",
+     "description": "Sign off the stage the task is at, saying what you checked. The user's stage card moves it on.",
+     "inputSchema": {"type": "object", "required": ["stage", "what"], "properties": {"stage": {"type": "integer"}, "what": TEXT}}},
 ]
+WINDOW = {"send_message", "send_diagram", "ask_approval", "submit_review", "write_report", "read_comments", "run_lint", "run_checks",
+          "show_file", "stage_status", "sign_stage"}
 
 
 def pad(group, issue, *args, verb="pad"):
@@ -153,10 +199,14 @@ def call(group, issue, role, name, a):
         return comment(group, issue, "delete", str(a.get("id", "")), by)
     if name == "mark_resolved_by_ai":
         return comment(group, issue, "status", str(a.get("id", "")), f"agent:{role}", "resolved_by_ai", str(a.get("body", "")))
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    g = Path(os.environ.get("SHARED_SPACE_ROOT") or "~/.claude/shared-spaces").expanduser() / issue
     if name in ("progress_update", "progress_board", "set_reminder", "list_messages"):
-        sys.path.insert(0, str(Path(__file__).resolve().parent))
         import activity
-        return activity.tool(Path(os.environ.get("SHARED_SPACE_ROOT") or "~/.claude/shared-spaces").expanduser() / issue, role, name, a)
+        return activity.tool(g, role, name, a)
+    if name in WINDOW:
+        import window
+        return window.tool(g, role, by, name, a, lambda *args, verb: pad(group, issue, *args, verb=verb))
     if name == "read":
         return pad(group, issue)
     if name == "write":
