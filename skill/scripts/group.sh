@@ -8,6 +8,7 @@
 #   group.sh note    ... re:N [--form <kind> "<why>"]                ai_sloth: the reply's form follows the user's words (ask_kind.py); --form overrides it, logged
 #   group.sh doing   <issue> <role> <point> <step>/<total> "<what>"   say which step you are on (the window's and the status note's "3 of 5")
 #   group.sh unanswered <issue>                                      the user's messages no note answers yet
+#   group.sh report  <issue> <by> <report|plan> "<title>" <file.md>  ai_sloth: a report or plan page, checked like a note; Mermaid blocks drawn
 #   group.sh inbox   <issue> [--all]                                  print the last ten notes, or all of them
 #   group.sh inbox-new <issue>                                       print the notes not shown yet
 #   group.sh talk    <issue>                                         the user's terminal, no AI: the agreed plan on top, notes, a line to the coordinator
@@ -388,7 +389,7 @@ ENVIRONMENT
     fi
   done < <(jq -c --arg c "$card" '.includes[$c] // [] | .[]' <<<"$PJ")
   printf '\n' >>"$out"; cat "$(jq -r --arg d "$SKILL/roles/approvals.md" '.roles.approvals // $d' <<<"$PJ")" >>"$out"  # one definition of what needs a yes, for every role
-  ! sloth || { printf '\n'; cat "$SKILL/roles/activity.md"; } >>"$out"  # the progress board and its tools, for every role
+  ! sloth || { printf '\n'; sed -e "s|{task}|$issue|g; s|{role}|$role|g; s|{folder}|$(cfg "cwd.$role")|g" "$SKILL/roles/activity.md"; } >>"$out"
   # A group started by ai_sloth: its secrets are saved by the user in the ai_sloth window, encrypted in the group folder.
   if [ "$(jq -r '.front // empty' "$G/group.json")" = ai_sloth ]; then
     # The parts that name a connection appear only when the task's preset has it (settings.py parts).
@@ -628,6 +629,22 @@ readable() {
   if sloth && [ -z "${ASK_OK:-}" ] && grep -qiE '\b(say|type|reply|answer)[[:space:]]+(go|yes|ok)\b|\b(need|needs|want|await|awaiting|waiting for|give me|send me|on) your (go|yes|ok|approval)\b|\b(ok|okay) to (commit|push|post|build|start)\b|\b(shall|should|can|may) I (commit|push|post|build|start|go ahead)\b|\bwant me to\b|\bapprove\b' <<<"$text"; then
     p+=("It asks for a yes in words. An approval is asked only with an approval card: group.sh card $issue <spec.json>. Take the request out of this text.")
   fi
+}
+
+filler() {
+  ! grep -qiE "great question|i hope this helps|let me know if|feel free to|happy to help|certainly!" <<<"$1" \
+    || p+=("It has filler ('Great question', 'I hope this helps', 'Let me know if', 'Feel free to', 'Happy to help', 'Certainly!'). Take it out; say only what the user needs.")
+}
+
+# explained <text> [--term "<term>=<meaning>"]...: a term the reader cannot know goes to the array p; tj gets the
+# meanings, shown on a click.
+explained() {
+  local text="$1" r cand; shift
+  r="$(printf '%s' "$text" | "$PY" "$SKILL/scripts/terms.py" resolve "$G" "$@")"
+  while IFS= read -r l; do [ -z "$l" ] || p+=("$l"); done < <(jq -r '.problems[]' <<<"$r")
+  mapfile -t cand < <(jq -r '.candidates[]' <<<"$r")
+  [ "${#p[@]}" -gt 0 ] || [ "${#cand[@]}" -eq 0 ] || term_check "$text" "${cand[@]}"
+  tj="$(jq -c .terms <<<"$r")"
 }
 
 # term_check <text> <phrase>...: ONE small-model call for the phrases of a note that no list explains (ai_sloth tasks).
@@ -897,7 +914,7 @@ case "$cmd" in
       '{issue: $i, team: $tm, linear: $l, plan: $pl, done: $dn, scratch: $sc, board: $bd, copies: [$b, $t], updated: $at}' ;;
 
   note)  # the only way up to the user: one line in inbox.jsonl, printed by the talk app; refused unless the user can read it cold
-    from="${1:-}"; kind="${2:-}"; text="${3:-}"; rep="" re="" asked="" pic=""; imgs=()
+    from="${1:-}"; kind="${2:-}"; text="${3:-}"; rep="" re="" asked="" pic="" mmd=""; imgs=()
     atype=""; choices=(); targs=(); fform="" fwhy=""; set -- "${@:4}"
     while [ $# -gt 0 ]; do  # re:N, a report file, and (ai_sloth tasks) how the window lets the user answer a question
       case "$1" in
@@ -906,6 +923,7 @@ case "$cmd" in
         --choice) choices+=("${2:-}"); shift || true ;;
         --term) targs+=(--term "${2:-}"); shift || true ;;
         --with) pic="${2:-}"; shift || true ;;
+        --mermaid) mmd="${2:-}"; shift || true ;;
         --image) imgs+=("${2:-}"); shift || true ;;
         *) if [[ $1 =~ ^re:([0-9]+)$ ]]; then re="${BASH_REMATCH[1]}"; else rep="$1"; fi ;;
       esac
@@ -913,6 +931,7 @@ case "$cmd" in
     done
     [ "${#targs[@]}" -eq 0 ] || sloth || die "note: --term is for tasks started with ai_sloth"
     [ -z "$pic" ] || sloth || die "note: --with (a picture) is for tasks started with ai_sloth"
+    [ -z "$mmd" ] || sloth || die "note: --mermaid (a diagram) is for tasks started with ai_sloth"
     if [ "${#imgs[@]}" -gt 0 ]; then  # screenshots and other picture files, shown under the note the way the user's own are
       sloth || die "note: --image is for tasks started with ai_sloth"
       [ "${#imgs[@]}" -le 4 ] || die "note: 4 pictures at most with one note"
@@ -1063,11 +1082,7 @@ case "$cmd" in
       # An ai_sloth task: no "Words:" line. Each term's meaning for THIS task travels with the note and shows on a
       # click (terms.py). Free lookups first; the small model sees only phrases nothing explains, once per note.
       WORDS=""
-      r="$(printf '%s' "$text" | "$PY" "$SKILL/scripts/terms.py" resolve "$G" ${targs[@]+"${targs[@]}"})"
-      while IFS= read -r l; do [ -z "$l" ] || p+=("$l"); done < <(jq -r '.problems[]' <<<"$r")
-      mapfile -t cand < <(jq -r '.candidates[]' <<<"$r")
-      [ "${#p[@]}" -gt 0 ] || [ "${#cand[@]}" -eq 0 ] || term_check "$text" "${cand[@]}"
-      tj="$(jq -c .terms <<<"$r")"
+      explained "$text" ${targs[@]+"${targs[@]}"}
     else
     # The team's own words and the plan the note points at are joined in by value, under the note (not the writer's words).
     WORDS="$(words_for "$text" | jq -r .line)"
@@ -1084,6 +1099,11 @@ case "$cmd" in
         [ "${#p[@]}" -gt "$n0" ] || p+=("The picture ($(basename "$pic")) could not be checked: give --with a JSON file.")
       fi
     fi
+    mj=null
+    if [ -n "$mmd" ]; then
+      while IFS= read -r l; do [ -z "$l" ] || p+=("The diagram: $l"); done < <("$PY" "$SKILL/scripts/window.py" mermaid <"$mmd")
+      mj="$(jq -Rs . <"$mmd")"
+    fi
     if [ "${#p[@]}" -gt 0 ]; then
       jq -nc --arg at "$(now)" --arg f "$from" --arg k "$kind" --arg t "$text" '{at: $at, from: $f, kind: $k, text: $t, problems: $ARGS.positional}' \
         --args "${p[@]}" >>"$G/notes/refused.jsonl"
@@ -1097,8 +1117,9 @@ case "$cmd" in
       mkdir -p "$G/attachments"; d="$G/attachments/$(date +%s%N)-$(basename "$i" | tr -c 'A-Za-z0-9._-' '_')"; cp "$i" "$d"
       fj="$(jq -c --arg n "$(basename "$i")" --arg p "$d" '. + [{name: $n, path: $p, kind: "image"}]' <<<"$fj")"
     done
-    jq -nc --arg at "$(now)" --arg f "$from" --arg k "$kind" --arg t "$text${WORDS:+$'\n'$WORDS}" --arg r "$rep" --arg a "$asked" --arg n "$re" --argjson ans "$ans" --argjson terms "$tj" --argjson pic "$pj" --argjson files "$fj" --arg form "$form" \
+    jq -nc --arg at "$(now)" --arg f "$from" --arg k "$kind" --arg t "$text${WORDS:+$'\n'$WORDS}" --arg r "$rep" --arg a "$asked" --arg n "$re" --argjson ans "$ans" --argjson terms "$tj" --argjson pic "$pj" --argjson files "$fj" --arg form "$form" --argjson mmd "$mj" \
       '{at: $at, from: $f, kind: $k, text: $t, report: (if $r == "" then null else $r end)} + (if $pic == null then {} else {picture: $pic} end)
+       + (if $mmd == null then {} else {mermaid: $mmd} end)
        + (if $form == "" then {} else {form: $form} end)
        + (if $files == [] then {} else {files: $files} end)
        + (if $a == "" then {} else {re: ($n | tonumber), asked: $a} end) + (if $ans == null then {} else {answer: $ans} end)
@@ -1299,10 +1320,8 @@ $(awk '/^\| *What changes/{on=1} on && /^\|/{print} on && !/^\|/{on=0}' <<<"$tex
     # Only the hook's own copy of the reply: the transcript may still lack it, and its last text can be an older turn's.
     text="$(jq -r '.last_assistant_message // empty' <<<"$in" 2>/dev/null || true)"
     [ -n "${text// }" ] || exit 0
-    p=(); readable "$text" 1000000
-    found=(); for x in "${p[@]}"; do [[ "$x" == "Three or more bullets"* ]] || found+=("$x"); done  # tables are welcome, not required
-    ! grep -qiE "great question|i hope this helps|let me know if|feel free to|happy to help|certainly!" <<<"$text" \
-      || found+=("It has filler ('Great question', 'I hope this helps', 'Let me know if', 'Feel free to', 'Happy to help', 'Certainly!'). Take it out; say only what the user needs.")
+    p=(); readable "$text" 1000000; filler "$text"
+    found=(); for x in ${p[@]+"${p[@]}"}; do [[ "$x" == "Three or more bullets"* ]] || found+=("$x"); done  # tables are welcome, not required
     kind=plain
     if [ -s "$G/talk-sent.jsonl" ]; then
       pk="$("$PY" "$SKILL/scripts/ask_kind.py" "$(jq -rs '.[-2].text // empty' "$G/talk-sent.jsonl")")"
@@ -1368,6 +1387,21 @@ if max(words) > 60:
   doc)  # the task's documents (task_docs.py): the sessions' add_doc and update_doc tools, and the window, come through here
     sloth || die "doc: the task's documents are for tasks started with ai_sloth"
     exec "$PY" "$SKILL/scripts/task_docs.py" "${1:-}" "$G" "${@:2}" ;;
+
+  report)
+    sloth || die "report: reports are for tasks started with ai_sloth"
+    by="${1:-}"; kind="${2:-}"; title="${3:-}"; f="${4:-}"
+    case "$kind" in report|plan) ;; *) die "report: the kind is report or plan" ;; esac
+    [ -f "$f" ] || die "report: give the markdown in a file"
+    text="$(cat "$f")"; prose="$(awk '/^```mermaid/{m=1; next} m && /^```/{m=0; next} !m' <<<"$text")"
+    p=(); readable "$prose" 1000000; filler "$prose"; explained "$prose"
+    while IFS= read -r l; do [ -z "$l" ] || p+=("A diagram: $l"); done < <(awk '/^```mermaid/{m=1; print "%%next"; next} m && /^```/{m=0; next} m' <<<"$text" \
+      | "$PY" "$SKILL/scripts/window.py" mermaid --blocks)
+    if [ "${#p[@]}" -gt 0 ]; then
+      { echo "report refused; the user has not seen it. Fix every point below and write it again:"; printf -- '- %s\n' "${p[@]}"; } >&2
+      exit 1
+    fi
+    exec "$PY" "$SKILL/scripts/task_docs.py" add "$G" "$by" "$title" "$text" "" "$kind" ;;
 
   comment)  # review comments (comments.py): the sessions' tools (notepad_mcp.py) and the window come through here
     sloth || die "comment: review comments are for tasks started with ai_sloth"
