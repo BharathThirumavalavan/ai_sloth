@@ -401,6 +401,7 @@ section.group[data-group="team"] .side-title { position: relative; }
 /* the title is one control tall, so it shares the ×'s centre line, and never runs under it */
 :is(#help-box, #mode-box, #secret-view-box, #tasks-box) h2 { line-height: var(--ctl-h); padding-right: calc(var(--icon-w) + var(--gap)); }
 #help, #viewer, #secret, #member, #secret-view, #tasks, #mode { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 10; background: #0009; animation: fade .12s; }
+#secret, #member { background: color-mix(in srgb, var(--color-scrim) 32%, transparent); }
 @keyframes fade { from { opacity: 0; } }
 #drop { animation: fade .12s; }
 #help-box { background: var(--side); border: 1px solid var(--edge); border-radius: 10px; max-width: 760px; max-height: 84%; overflow-y: auto;
