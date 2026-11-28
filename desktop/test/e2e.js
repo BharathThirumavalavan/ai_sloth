@@ -861,7 +861,16 @@ step('a new question arrives by itself and is answered in its own box: one choic
   await ask('**Re-test passed**\n- 6 of 6 passed\n**What I need from you:**\n- Stop the test server?\n- It still runs on port 5199', { type: 'one', choices: ['Yes, stop it', 'No, leave it running'] });
   await until('the note shows without a click', `document.querySelectorAll('#items .note').length === ${before + 1}`, 3000);
   assert.match(await js(`return [...document.querySelectorAll('#items .head')].at(-1).textContent`), /^●Question 3Re-test passed · from the testerQ3 · waiting for you/);
-  await until('the bell and the answer form in the message', `document.querySelector('#bell').getAttribute('aria-label') === '1 waits for you: Q3. Click to go to it' && document.querySelector('#items > :last-child .answer-form')?.dataset.q === '3'`);
+  await until('the bell and the answer form in the message', `document.querySelector('#bell').getAttribute('aria-label') === '1 waits for you: Q3. Click to see it' && document.querySelector('#items > :last-child .answer-form')?.dataset.q === '3'`);
+  await click('#bell');
+  await until('the bell opens what waits: the question, as one row', `/^Waiting for you1helpQuestion 3.*chevron_right$/s.test(document.querySelector('#waiting')?.textContent) && document.querySelectorAll('#waiting button').length === 1`);
+  await shot('12a-bell-popup');
+  await click('#bell');
+  await until('a second click on the bell closes it', `!document.querySelector('#waiting')`);
+  await click('#bell');
+  await until('open again', `!!document.querySelector('#waiting button')`);
+  await click('#waiting button');
+  await until('its row goes to the question, lit, and the popup closes', `!document.querySelector('#waiting') && [...document.querySelectorAll('#items .head')].at(-1).classList.contains('lit')`);
   assert.deepEqual(await js(`return [...document.querySelectorAll('#items .answer-form .ask-choice')].map((l) => [l.querySelector('input').type, l.textContent])`), [['radio', 'Yes, stop it'], ['radio', 'No, leave it running']]);
   await click('#items .answer-form .ask-send');
   await until('nothing chosen yet: said inside the form, not under the message box', `document.querySelector('#items .answer-form .ask-error').textContent === '✗ Choose or type an answer first.' && !document.querySelector('#status').textContent.includes('Choose')`);
@@ -1029,7 +1038,7 @@ step('an approval card shows the action word for word; a typed yes approves noth
   await sleep(150);
   assert.equal(fx.rows('card-answers.jsonl').length, 0, 'a click in the card\'s first moment approves nothing');
   assert.match(await text('#card'), /^ApprovalBuild plan version 2: 1 changecard c1 · version 1 · main issueNothing is built before you approve the plan.*What will happen.*on this machine only.*Asked next.*#What changesWhyWhat else it changes1Reminder reads the current technicianThe saved copy goes stale on reassignmentLonger emails for crewsPlan version 2\. A changed plan asks again\.(Rule notesRead against your notepads\. They do not stop the card\..*)?ApproveChangeReject/s);  // rule notes: what the engine's models found, when they ran
-  await until('the bell names the card', `document.querySelector('#bell').getAttribute('aria-label') === '1 waits for you: card c1. Click to go to it'`);
+  await until('the bell names the card', `document.querySelector('#bell').getAttribute('aria-label') === '1 waits for you: card c1. Click to see it'`);
   assert.equal(await js(`return document.querySelector('#card .ap-head [data-role]').dataset.role`), 'warn', 'an approval is amber, never the questions\' red');
   await shot('14-approval-card');
   await type('yes');
