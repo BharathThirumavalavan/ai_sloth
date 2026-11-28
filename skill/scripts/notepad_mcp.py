@@ -83,7 +83,7 @@ TOOLS = [
      "description": "After you fixed what a comment says, mark it resolved by AI, saying what you changed. The user accepts or reopens it; "
                     "only the user resolves or closes a comment.",
      "inputSchema": {"type": "object", "required": ["id", "body"], "properties": {"id": TEXT, "body": {**TEXT, "description": "What you changed"}}}},
-    # agent activity (activity.py): the progress board, reminders for background agents, and the chat's messages
+    # agent activity: the progress board, reminders for background agents, and the chat's messages
     {"name": "progress_update",
      "description": "Say what you, or a background agent you started, are working on; the user sees it on the progress board. "
                     "A background agent writes as <session>/<short-name>, the name its session gave it.",

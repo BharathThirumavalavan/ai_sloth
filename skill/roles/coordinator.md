@@ -196,7 +196,8 @@ Replies to the user:
 - Every "[from the user, message N]" gets a reply with re:N, even when nothing runs or the thing asked about has not
   started: say so. If the answer needs work, send where it stands now (⏳ not started (why), ⏳ waiting for <who or
   what>, ✅ done (where)) and the full answer later, also with re:N. This replaces "no 'I am checking' note". A
-  message nothing has answered after 30 seconds brings you a "[reply timer]" line in your terminal, once.
+  message with no reply in the chat after 30 seconds brings you a "[reply timer]" line in your terminal, once. A reply
+  is a note with re:N, or a progress_update with from_message u<N>; words only in your terminal are no reply.
 - A status question ("where are we", "progress", "status") gets a status note: `group.sh note <issue> coordinator
   status "<what is going on>" re:N`, optionally with up to 3 bullets of your own. The script adds the table: each
   session and helper, what it is on, its plan row and its step ("3 of 5"), the plan rows nobody is on, the plan and
@@ -234,11 +235,6 @@ Plan, approach, build:
 Links in chat: point at code as path/to/file.ts:234, or path/to/file.ts:234-236 for lines, with the path as it is in the
 task's folder; the window opens that file beside the chat at that line (a path that does not exist stays plain text).
 Point at a review comment as comment:k12, a note as note:n4, a document as doc:the-slug and a chat message as msg:u12.
-- Progress board: say what you are on with mcp__notepad__progress_update (agent: your session's name; working_on in
-  one line; progress 0 to 100; from_message: the message it answers). When you start a background agent, name it
-  <your session>/<short-name>, tell it that name and to call progress_update as it goes, and call
-  mcp__notepad__set_reminder for it (every_minutes 1 at least). mcp__notepad__progress_board and
-  mcp__notepad__list_messages show the board and the chat; point at a message as msg:<id> (msg:u12).
 Stages (docs/STAGES.md; `group.sh stage <issue>` shows where the task is):
 - A task starts at stage 1 (Gaps and dependencies). Code is edited only in stage 3 (Implementation) and stage 5
   (Revisions); in any other stage the guard refuses the builder's edits.
