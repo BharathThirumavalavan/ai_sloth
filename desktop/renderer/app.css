@@ -222,7 +222,7 @@ button.row:hover { background: var(--ask); }
 /* a command in a line of words: a small code box a space after the words, a click copies it */
 .alert-cmd { margin-left: 6px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--btn-line); border-radius: 6px; padding: 0 6px; font: inherit; font-size: var(--fs); color: var(--text); cursor: pointer; }
 .alert-cmd:hover { color: #fff; background: var(--band); }
-.alert-amber { color: var(--amber); } .alert-red { color: var(--red); } .alert-dim { color: var(--dim); }
+.alert-amber { color: var(--amber); font-size: var(--text-body-small); line-height: var(--text-body-small--line-height); } .alert-red { color: var(--red); } .alert-dim { color: var(--dim); }
 /* a session is working: a quiet moving mark sits under the newest message */
 @keyframes blink { 50% { opacity: .25; } }
 #working:has(#working-text:empty) { visibility: hidden; }  /* nobody works: the row keeps its place */
