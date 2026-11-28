@@ -792,8 +792,8 @@ const dialogField = (id, options) => {
   f.input.id = id;
   return f;
 };
-const dialogHead = (glyph, title, line) => [M3.icon(glyph, { size: 24, cls: 'text-primary' }),
-  h('div', { class: 'flex flex-col gap-2' }, h('h2', { class: 'm-0 text-headline-small-emphasized text-on-surface', text: title }), h('p', { class: 'm-0 text-body-medium text-on-surface-variant', text: line }))];
+const dialogHead = (glyph, title, line) => [h('span', { class: 'flex size-10 items-center justify-center rounded-full bg-secondary-container text-primary' }, M3.icon(glyph, { size: 24, filled: true })),
+  h('div', { class: 'flex flex-col gap-2' }, h('h2', { class: 'm-0 text-headline-small text-on-surface', text: title }), h('p', { class: 'm-0 text-body-medium text-on-surface-variant', text: line }))];
 const dialogError = (id) => h('div', { id, role: 'alert', class: 'text-body-small text-error empty:hidden' });
 const dialogButtons = (prefix, cancel, label) => h('div', { class: 'buttons mt-2 flex justify-end gap-2' },
   withId(M3.button({ label: 'Cancel', variant: 'text', size: 32, onClick: cancel }), `${prefix}-no`), withId(M3.button({ label, type: 'submit', size: 32 }), `${prefix}-save`));

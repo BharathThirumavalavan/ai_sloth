@@ -154,7 +154,7 @@ function padTip(id) {
   if (name) return `${name}: a global notepad, shared by every task`;
   return e ? `${e.title}\n${e.by} · ${hm(e.at)}${e.source ? ' · pinned from the chat' : ''}${e.edited ? ` · changed ${hm(e.edited)}` : ''}` : noteTitle(id);
 }
-Tabs.register('note', { name: (t) => (globalName(t.id) ? globalTitle(globalName(t.id)) : noteTitle(t.id)), title: (t) => padTip(t.id),
+Tabs.register('note', { name: (t) => (padWriting() && !S.padEdit && activeTab()?.key === t.key ? (GP.making ? 'New notepad' : 'New note') : globalName(t.id) ? globalTitle(globalName(t.id)) : noteTitle(t.id)), title: (t) => padTip(t.id),
   icon: (t) => Files.iconFor(globalName(t.id) || 'note.md'), reveal: (t) => setLayout({ ...S.layout, activity: globalName(t.id) ? 'rules' : 'notes', sideOpen: true }) });
 
 // The tab's title actions: copy, delete (asks first: a red tick does it, a cross keeps it, in the same place) and
@@ -223,7 +223,7 @@ function togglePadNew(show, entry = null, makeGlobal = false) {
 }
 
 function paintPadFiles() {
-  $('#pad-files').replaceChildren(...S.padFiles.map((f) => M3.inputChip({ label: f.name, icon: f.kind === 'image' ? 'image' : 'description',
+  $('#pad-files').replaceChildren(...S.padFiles.map((f) => M3.inputChip({ label: f.name, icon: f.kind === 'image' ? 'image' : 'description', detail: Files.humanSize(f.size),
     onRemove: () => { S.padFiles = S.padFiles.filter((x) => x !== f); api.removeAttachment(f.path); paintPadFiles(); } })));
 }
 
@@ -238,7 +238,7 @@ function buildPadBox() {
       withId(M3.assistChip({ label: 'Attach', icon: 'attach_file', onClick: () => pick.click() }), 'pad-attach', { title: 'Attach pictures or files (or paste them)' }), pick),
     h('div', { id: 'pad-foot', class: 'flex items-center justify-end gap-2 border-0 border-t border-solid border-outline-variant pt-4' },
       h('span', { id: 'pad-error', class: 'fv-said-line bad', role: 'alert' }), h('span', { class: 'mr-2 text-label-medium text-on-surface-variant', text: 'ctrl+s' }),
-      withId(M3.button({ label: 'Cancel', variant: 'text' }), 'pad-cancel', { title: 'Cancel (Esc)' }),
+      withId(M3.button({ label: 'Cancel', variant: 'quiet' }), 'pad-cancel', { title: 'Cancel (Esc)' }),
       withId(M3.button({ label: 'Save', icon: 'check', type: 'submit' }), 'pad-save', { title: 'Save (ctrl+s)' })));
 }
 
@@ -247,7 +247,7 @@ async function padTakeFiles(files) {
   for (const f of files) {
     const saved = await saveFile(f);
     if (saved?.error) $('#pad-error').textContent = saved.error;
-    else S.padFiles.push(saved);
+    else S.padFiles.push({ ...saved, size: f.size });
   }
   paintPadFiles();
 }
