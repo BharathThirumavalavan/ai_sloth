@@ -47,7 +47,7 @@ function syncPeekTabs() {
 }
 function paintShells() {
   for (const note of document.querySelectorAll('[data-shell-note]')) {
-    note.textContent = shellOf(note.dataset.shellNote)?.state === 'running' ? 'Opening the terminal…' : 'This terminal is closed. Click it under Team to open it again.';
+    note.textContent = shellOf(note.dataset.shellNote)?.state === 'stopped' ? 'This terminal is closed. Click it under Team to open it again.' : 'Opening the terminal…';
   }
 }
 

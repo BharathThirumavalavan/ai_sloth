@@ -19,7 +19,9 @@ if cmd == "ls":
 elif cmd == "get":
     states = json.loads((D / "states.json").read_text())
     sys.exit(0 if args[1].rsplit("-", 1)[1] in states else 1)
-elif cmd == "run":  # a new plain shell (the terminal command): listed from now on as idle
+elif cmd == "run":  # a new plain shell (the Team's +): listed from now on as idle
+    with open(D / "calls.jsonl", "a") as fh:
+        fh.write(json.dumps(args) + "\n")
     states = json.loads((D / "states.json").read_text())
     states[args[args.index("--name") + 1].rsplit("-", 1)[1]] = "idle"
     (D / "states.json").write_text(json.dumps(states))
@@ -43,7 +45,10 @@ elif cmd == "attach" and (D / "attach.txt").exists():  # a session's own termina
     for line in sys.stdin:
         sys.stdout.write(f"got:{line.strip()}\n")
         sys.stdout.flush()
-elif cmd == "kill":  # that session's terminal is gone: it reads as stopped
+elif cmd in ("kill", "rm"):  # that session's terminal is gone: it reads as stopped
+    if cmd == "rm":
+        with open(D / "calls.jsonl", "a") as fh:
+            fh.write(json.dumps(args) + "\n")
     states = json.loads((D / "states.json").read_text())
     states.pop(args[1].rsplit("-", 1)[1], None)
     (D / "states.json").write_text(json.dumps(states))
