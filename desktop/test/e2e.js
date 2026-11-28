@@ -714,7 +714,7 @@ step('a team member\'s live screen shows in colour, and typing there goes to tha
   assert.equal(await js(`return [...document.querySelectorAll('#peek-screen .sl span')].find((s) => s.textContent === '3 files changed')?.style.color`), 'rgb(127, 191, 143)');
   assert.deepEqual(await js(`return [activeTab()?.key, document.querySelector('#peek-say').placeholder, document.querySelector('#view-chat').getClientRects().length > 0, document.querySelector('#panel').hidden]`),
     ['session:coordinator', 'Message Coordinator…', true, true], 'its page is its editor tab beside the chat; the panel stays shut');
-  assert.equal(await js(`return document.querySelector('#peek-label').hidden`), true);
+  assert.equal(await js(`return !document.querySelector('#peek-label').hidden && document.querySelector('#peek-label-left').textContent.split(' · ')[0]`), 'coordinator', 'E23: the screen\'s header names its session');
   assert.match(await text('#peek-info'), /^Last task given.*Doing now.*Helper agents.*review the change for mistakes/s);
   await click('#grp-team .card[data-role="coordinator"]');
   await until('back to the chat alone', PANEL_SHUT);

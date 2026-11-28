@@ -168,7 +168,9 @@ function paintPeek() {
       ['opus', 'sonnet', 'haiku'].map((x) => textBtn(x, { 'data-restart': role, 'data-model': x }))]));
   keyed($('#peek-info'), [role, m, !!prefs.peekInfoClosed], () => (prefs.peekInfoClosed ? [] : [...infoBlocks(role),
     withId(M3.iconButton({ icon: 'close', label: 'Close what the session is doing (the Team part still shows it)', onClick: () => { prefs.peekInfoClosed = true; savePrefs(); paintPeek(); } }), 'peek-info-close', { class: 'absolute right-2 top-2' })]));
-  $('#peek-label').hidden = true;
+  $('#peek-label').hidden = !m;
+  $('#peek-label-left').textContent = [role, m?.model].filter(Boolean).join(' · ');
+  $('#peek-label-right').textContent = m?.session ? `session ${m.session.slice(0, 8)}` : '';
   sayTo(`Message ${capital(role)}…`);
   const box = $('#peek-screen'), follow = atBottom(box);
   const fresh = keyed(box, [role, S.peek ? S.peek.lines : null], () => (!S.peek ? h('div', { class: 'label', text: 'Reading its screen…' })
@@ -191,9 +193,12 @@ function paintPrompt() {
   card.hidden = !p;
   if (S.promptId !== (p?.id ?? null)) Object.assign(S, { promptId: p?.id ?? null, promptSince: Date.now() });
   if (p) {
-    keyed(card, [role, p], () => [
+    // the command it asks to run: its permission on record, else the tool call on its screen just above the question
+    const command = !p.menu && (waitingPerms().find((x) => x.role === role)?.what || /^●\s*\w+\((.+)\)$/.exec(S.team?.team?.[role]?.glimpse || '')?.[1]);
+    keyed(card, [role, p, command], () => [
       h('div', { class: 'flex items-center gap-2 text-title-medium-emphasized' }, M3.icon('key', { size: 20 }), `${role} asks ${p.menu ? 'you to choose' : 'permission'}`),
       h('div', { class: 'card-text max-h-48 overflow-y-auto whitespace-pre-wrap text-body-large', text: p.question }),
+      command && h('code', { class: 'prompt-command block whitespace-pre-wrap break-words rounded-small bg-surface-container-lowest px-3 py-2 font-mono text-code text-on-surface', text: command }),
       h('div', { class: 'choices flex flex-col gap-2' }, p.options.map(([n, label], i) => {
         const [look, glyph] = choiceLook(label, i);
         return h('button', { type: 'button', 'data-choice': n, onclick: () => answer(n), class: `state-layer flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-full px-4 py-2 text-left font-sans text-label-large ${look}` },
