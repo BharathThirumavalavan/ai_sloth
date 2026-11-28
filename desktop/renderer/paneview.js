@@ -39,7 +39,7 @@ const Panes = (() => {
     for (const [g, from] of was) {
       const to = g.offsetHeight;
       if (!shown.includes(g) || Math.abs(to - from) < 1) continue;
-      Object.assign(g.style, { flex: 'none', minHeight: '0', maxHeight: 'none' });
+      Object.assign(g.style, { flex: 'none', minHeight: '0', maxHeight: 'none', height: `${from}px` });  // the frame before the run starts shows where it starts
       runs.push(M3.animate(g, { height: [`${from}px`, `${to}px`] }, 'standard'));
       if (isOpen(g) && !wasOpen.includes(g) && body(g)) M3.animate(body(g), { opacity: [0, 1] }, 'standard-fade');
     }
