@@ -307,9 +307,9 @@ function answerSteps(c, picked) {
   return answerCard(c, Object.values(steps).includes('approve') ? 'approve' : 'reject', steps);
 }
 
-async function answerCard(c, choice, steps) {
+async function answerCard(c, choice, steps, typed) {
   if (Date.now() - S.cardSince < SETTLE_MS) return;  // the card appeared this instant: a click already on its way is not an answer
-  const text = $('#card-text')?.value || '';
+  const text = typed ?? ($('#card-text')?.value || '');
   const r = choice === 'always' ? await api.cardAlways(c.id, c.version, c.hash) : await api.call('card_answer', { id: c.id, version: c.version, hash: c.hash, choice, text, steps });
   say(r);
   if (r.ok) { S.cardMode = null; await refreshState(true); }

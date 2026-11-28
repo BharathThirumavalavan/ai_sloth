@@ -24,14 +24,20 @@ function paintStages() {
 // the window under "Approve always": "auto · time". Any other step: no tag.
 function approvalTag(sign) {
   if (sign !== 'plan_agreed' && sign !== 'building') return null;
-  const all = (S.st.cards || []).filter((c) => c.kind === 'implement' && c.newest), piece = all.filter((c) => c.exact?.point);
-  const cards = sign === 'plan_agreed' ? all.filter((c) => !c.exact?.point) : piece.length ? piece : all;
+  const cards = stepCards(sign);
   if (cards.some((c) => c.state === 'waiting')) return { cls: 'needs', text: 'needs you', title: 'An approval card waits for you' };
   const ok = cards.filter((c) => (c.state === 'approved' || c.state === 'used') && c.answered_at).sort((a, b) => (a.answered_at < b.answered_at ? 1 : -1))[0];
   if (ok) return ok.auto ? { cls: 'auto', text: `auto · ${hm(ok.answered_at)}`, title: `Approved by the window (Approve always), card ${ok.id}`, said: `Approved by the window (Approve always) at ${hm(ok.answered_at)}` }
     : { cls: 'you', text: `you · ${hm(ok.answered_at)}`, title: `Approved by you, card ${ok.id}`, said: `You've approved at ${hm(ok.answered_at)}` };
   const p = S.st.plan;
   return sign === 'plan_agreed' && p?.agreed ? { cls: 'you', text: `you · ${hm(p.agreed)}`, title: 'You agreed to the plan' } : null;
+}
+
+// The newest plan cards that let the step with this sign happen: the plan's own card for Plan, the cards of each piece
+// (else the plan's card) for Build.
+function stepCards(sign) {
+  const all = (S.st.cards || []).filter((c) => c.kind === 'implement' && c.newest), piece = all.filter((c) => c.exact?.point);
+  return sign === 'plan_agreed' ? all.filter((c) => !c.exact?.point) : piece.length ? piece : all;
 }
 
 function light(el) {
@@ -72,6 +78,7 @@ function onStepClick(e) {
 function paintStep() {
   const i = S.stepShown, box = $('#step-notes'), at = S.st.stage_at || [];
   if (i == null || i > S.st.stage) { S.stepShown = null; keyed(box, 'none', () => []); return; }
+  if (i === S.st.stage) { paintStageCard(box); return; }
   const from = i === 0 ? '' : at[i], to = at.slice(i + 1).find(Boolean);
   const rows = from == null ? [] : S.rows.filter((r) => !r.planRow && r.it.at >= from && (!to || r.it.at < to));
   const says = (it) => (it.type === 'you' ? `You: ${it.text || plural((it.files || []).length, 'file')}` : it.type === 'card' ? 'An approval card' : it.title);
@@ -85,6 +92,24 @@ function paintStep() {
     open ? h('div', { class: 'plan-detail' }, rows.length ? rows.map((r) => h('button', { class: 'step-note', title: 'Go to this message', onclick: () => showRow(r) },
       h('span', { class: 'when', text: hm(r.it.at) }), h('span', { class: 'said', text: says(r.it) })))
       : h('div', { class: 'plan-hint', text: 'Nothing was said during this step yet.' })) : null));
+}
+
+// The step now, as a card: every step in a strip, what this one needs, both sign-offs, Approve and Send back. Only a
+// plan card waiting for this step can be approved or sent back (with the reason as the change asked); with none the
+// buttons say that nothing waits.
+function paintStageCard(box) {
+  const { stages, stage, stage_when: when = [], plan } = S.st;
+  const sign = when[stage], waiting = ['plan_agreed', 'building'].includes(sign) ? stepCards(sign).find((c) => c.state === 'waiting') : null;
+  const signed = (k) => k < stage || ['you', 'auto'].includes(approvalTag(when[k])?.cls);
+  const rows = sign === 'building' && plan?.agreed ? plan.rows.map((r, n) => ({ label: r[0], done: plan.steps?.[n]?.step === 'done' })) : [];
+  const needs = [waiting && { label: `Your approval: ${waiting.title}`, done: false }, ...rows].filter(Boolean);
+  const none = () => status('Nothing in this step waits for your approval.');
+  keyed(box, ['stage', stages, stage, when, waiting && `${waiting.id}.${waiting.version}`, needs], () => h('div', { class: 'relative min-h-0 overflow-y-auto' },
+    M3.stageCard({ stages: stages.map((name, k) => ({ name, you: signed(k), agent: k < stage })), current: stage,
+      needs: needs.length ? needs : [{ label: 'Nothing waits for your approval', done: true }],
+      onApprove: waiting ? () => answerCard(waiting, 'approve') : none,
+      onSendBack: waiting ? (reason) => answerCard(waiting, 'change', undefined, reason) : none }),
+    h('span', { class: 'absolute right-2 top-2' }, M3.iconButton({ icon: 'close', label: 'Close this step', onClick: () => { S.stepShown = null; paintStep(); } }))));
 }
 
 // ---- the plan: one foldable row, open by itself only while it waits for a yes ----------------------------------
