@@ -42,6 +42,7 @@ module.exports = (step, T) => {
     const pop = `document.querySelector('[role=dialog][aria-label=Agents]')`;
     await T.js(`go('chat')`);  // a file left focused by an earlier part would take the focus back and close the box
     await T.until('the chat in front', `S.view === 'chat'`);
+    await T.sleep(500);  // the chip is drawn again as the chat comes forward: a click on the one about to go is lost
     assert.equal(await T.text('#agents-chip'), 'groups3 agents', 'its icon, then the count');
     assert.deepEqual(await T.js(`const c = document.querySelector('#agents-chip'); return [!!c.closest('.tab-bar'), c.getClientRects().length > 0, !c.closest('#titlebar')]`), [true, true, true], 'beside the chat\'s tabs, not in the title bar');
     const chip = await T.js(`const r = document.querySelector('#agents-chip').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]`);
@@ -69,7 +70,9 @@ module.exports = (step, T) => {
 
   step('w25 the chip shows only beside the chat and on a team member\'s page', async () => {
     const shown = () => T.js(`const c = document.querySelector('#agents-chip'); return !!c && c.getClientRects().length > 0`);
-    await T.js(`hideSession('builder'); Settings.open()`);
+    await T.js(`hideSession('builder'); go('chat')`);
+    await T.until('the chat focused', `S.view === 'chat'`);
+    await T.js(`Settings.open()`);  // in the chat's own group, so the chat is out of sight
     await T.until('another tab, no session page: no chip', async () => !(await shown()));
     await T.js(`go('peek', { role: 'builder' })`);
     await T.until('a team member\'s page: the chip in its tab\'s bar', `!!document.querySelector('[data-key="session:builder"][aria-selected="true"]')?.closest('.tab-bar')?.querySelector('#agents-chip')?.getClientRects().length`);
