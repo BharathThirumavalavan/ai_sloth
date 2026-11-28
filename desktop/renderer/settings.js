@@ -1,11 +1,13 @@
 // The settings pages: one short page per topic, as a view of the window like the notepad or a file.
-//   Team       the sessions of a preset: name, role, model, effort, their instructions and skills
+//   Team       the open task's sessions, each on or off; the sessions of a preset: name, role, model, effort, their instructions and skills
 //   Human intervention  what you are asked to approve: one of three positions, or each kind of approval card by itself
 //   Steps      the steps the window lists, each with the sign that the task reached it
 //   Connections  the task platform, the messages and the other tools a preset's sessions may use
 //   Tasks      what holds for every task: the preset new tasks start with, the side bar, pull requests, page links// Every rule is checked where the settings are read (settings.py, through the bridge): a change that is wrong in one
 // part saves nothing, and the page says which part. This file only draws, and keeps what is being typed until Save.
 // It uses app.js's own helpers (h, $, api, status); it is loaded before app.js and runs only when a page is opened.
+// M3's own checkbox and switch take their words from the label around them, so a click on the words works too
+const labelled = (control, words, hooks) => h('label', { class: 'flex min-h-10 cursor-pointer items-center gap-3' }, withId(control, null, hooks), words);
 const Settings = (() => {
   const SS = { data: null, page: 'team', preset: null, open: null, big: false, scope: 'all', draft: null, every: null, task: null, said: null, sub: null };
   const PAGES = [['team', 'Team', 'groups'], ['part', 'Human intervention', 'back_hand'], ['steps', 'Steps', 'checklist'], ['connections', 'Connections', 'link']];
@@ -114,8 +116,6 @@ const Settings = (() => {
   const head = (title, sub) => h('div', { class: '-mx-4' }, M3.header({ title, size: 'large', level: 1 }), h('p', { class: 'm-0 px-4 text-body-medium text-on-surface-variant', text: sub }));
   const btn = (label, onClick, hooks, variant = 'outlined') => withId(M3.button({ label, variant, onClick }), null, hooks);
   const tool = (icon, label, onClick, hooks, disabled) => withId(M3.iconButton({ icon, label, onClick, disabled }), null, hooks);
-  // M3's own checkbox and switch take their words from the label around them, so a click on the words works too
-  const labelled = (control, words, hooks) => h('label', { class: 'flex min-h-10 cursor-pointer items-center gap-3' }, withId(control, null, hooks), words);
   const saveButton = (on) => btn('Save changes', on, { 'data-save': SS.page }, 'filled');
   const saveBar = (hint, on) => h('div', { class: 'st-actions st-savebar' }, h('span', { class: 'st-hint', text: hint }), saveButton(on));
   const repaint = (change) => () => { change(); paint(); };
@@ -196,7 +196,28 @@ const Settings = (() => {
     return act('preset_import', { preset }, () => { SS.preset = preset.name; SS.importText = ''; SS.sub = null; });
   }
 
-  // ---- Team: the sessions of a preset ----------------------------------------------------------------------------
+  // ---- Team: the open task's sessions, each on or off, then the sessions of a preset --------------------------------
+  async function switchSession(role, on) {
+    SS.switching = role;
+    paint();
+    say(await (on ? api.restartSession(role, null) : api.stopSession(role)));
+    await refreshTeam();
+    SS.switching = null;
+    paint();
+  }
+  function taskSessions() {
+    const team = S.team?.ok && S.team.team;
+    if (!hasTask() || !team) return null;
+    const on = (role) => team[role].state !== 'stopped';
+    return [h('p', { class: 'st-sub', text: `In this task (${SS.data.task.id})` }), h('div', { class: 'st-list', 'data-sessions': '' }, Object.keys(team).map((role) => {
+      const alone = role === 'coordinator' && on(role) && !Object.keys(team).some((r) => r !== role && on(r));
+      const row = h('div', { class: 'st-row static', 'data-session': role }, h('span', { text: capital(role) }),
+        withId(M3.switchControl({ selected: on(role), disabled: alone || !!SS.switching, label: `${capital(role)}: on or off`, onChange: (v) => switchSession(role, v) }), null, { 'data-session-switch': role }));
+      if (alone) M3.tooltip(row, 'The coordinator is the only session running: turned off, nobody would be left on the task. Stop the whole task from the task list instead.');
+      return row;
+    }))];
+  }
+
   function pageTeam() {
     const p = cur(), d = SS.draft;
     const sessions = d.agents.flatMap((a, i) => [
@@ -224,7 +245,7 @@ const Settings = (() => {
           a.instructions_changed && !a.edited ? tool('restart_alt', 'Reset to built in', () => act('instructions_reset', { name: SS.preset, role: a.role }), { 'data-card-reset': a.role }) : null,
           i > 0 ? h('span', { class: 'ml-auto' }, tool('delete', `Remove ${a.name || 'this session'}`, repaint(() => { d.agents.splice(i, 1); SS.open = null; }), { 'data-remove': String(i) })) : null)) : null]);
     const nameBox = (key, placeholder) => input(SS[key] || '', (v) => { SS[key] = v; }, { maxlength: 24, placeholder, 'data-name': key });
-    return [head('Team', 'Who works on a task that starts with this preset.'), SS.big && d.agents[SS.open] ? bigEditor(d.agents[SS.open]) : null,
+    return [head('Team', 'Who works on a task that starts with this preset.'), taskSessions(), SS.big && d.agents[SS.open] ? bigEditor(d.agents[SS.open]) : null,
       p.problem ? h('div', { class: 'st-alert', role: 'alert', text: `This preset cannot be used as it is written in the settings file: ${p.problem}` }) : null,
       h('div', { class: 'st-list' }, sessions),
       h('datalist', { id: 'st-models' }, ['opus', 'sonnet', 'haiku'].map((m) => h('option', { value: m }))),

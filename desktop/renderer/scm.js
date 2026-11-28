@@ -1,8 +1,7 @@
 'use strict';
-// It only shows: no stage, commit, push or discard here, because the sessions work in these folders and commits go
-// through approval cards.
+// The git actions here are the user's own clicks; the sessions still commit and push only through approval cards.
 
-const SC = { repos: null, graphs: {}, open: {}, files: {}, asked: 0, tables: new Set() };
+const SC = { repos: null, graphs: {}, open: {}, files: {}, asked: 0, tables: new Set(), message: {} };
 const LETTERS = { M: 'Modified', A: 'Added', D: 'Deleted', R: 'Renamed', U: 'Untracked', C: 'Conflict' };
 const LETTER_ROLE = { M: 'warn', A: 'success', U: 'success', D: 'fail', R: 'info', C: 'fail' };
 const letterBadge = (letter) => withId(M3.statusBadge({ role: LETTER_ROLE[letter] || 'neutral', label: letter, icon: null, small: true }), null, { class: 'scm-letter' });
@@ -60,13 +59,153 @@ function scmSection(key, title, count, rows) {
 
 function repoRow(repo, shown) {
   const sync = repo.ahead + repo.behind > 0;
-  return Tree.row(h('div', { class: `scm-repo text-on-surface current:bg-primary-container current:text-on-primary-container${shown ? ' current' : ''}`, role: 'button', tabindex: 0, 'data-pick': repo.repo,
+  return Tree.row(h('div', { class: `scm-repo group/row text-on-surface current:bg-primary-container current:text-on-primary-container${shown ? ' current' : ''}`, role: 'button', tabindex: 0, 'data-pick': repo.repo,
     title: `${repo.repo} · ${repo.branch}${sync ? ` · ${repo.behind} to pull, ${repo.ahead} to push` : ''}` },
   M3.icon('folder', { size: 18 }), h('span', { class: 'scm-repo-name max-w-28 shrink-0 truncate', text: repo.name }),
   h('span', { class: 'scm-repo-path min-w-8 flex-1 truncate text-label-small text-on-surface-variant', text: repo.short }),
   h('span', { class: 'flex min-w-0 shrink items-center gap-1 overflow-hidden' },
     withId(M3.statusBadge({ role: 'info', label: `${repo.branch}${repo.files.length ? '*' : ''}`, icon: 'fork_right', small: true }), null, { class: 'scm-branch' }),
-    sync && withId(M3.statusBadge({ role: 'neutral', label: [repo.behind && `${repo.behind}↓`, repo.ahead && `${repo.ahead}↑`].filter(Boolean).join(' '), icon: null, small: true }), null, { class: 'scm-sync' }))), 1);
+    sync && withId(M3.statusBadge({ role: 'neutral', label: [repo.behind && `${repo.behind}↓`, repo.ahead && `${repo.ahead}↑`].filter(Boolean).join(' '), icon: null, small: true }), null, { class: 'scm-sync' })),
+  h('span', { class: `scm-more shrink-0 ${shown ? 'flex' : 'hidden group-hover/row:flex group-focus-within/row:flex'}` },
+    withId(M3.iconButton({ icon: 'more_horiz', label: 'More Actions…' }), null, { 'data-repo-menu': repo.repo }))), 1);
+}
+
+function commitBox(repo) {
+  const message = h('textarea', { id: 'scm-message', rows: 2, spellcheck: 'false', 'aria-label': 'Commit message', placeholder: `Message (Ctrl+Enter to commit on ${repo.branch})`,
+    class: 'box-border w-full resize-y rounded-small border-0 bg-surface-container-highest px-3 py-2 font-sans text-body-medium text-on-surface outline-primary focus:outline-2',
+    oninput: (e) => { SC.message[repo.repo] = e.target.value; },
+    onkeydown: (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitShown(repo); } } });
+  message.value = SC.message[repo.repo] || '';
+  return h('div', { class: 'flex flex-col gap-2 px-5 py-2' }, message,
+    withId(M3.button({ label: 'Commit', icon: 'check', onClick: () => commitShown(repo) }), 'scm-commit-button', { class: 'w-full justify-center' }));
+}
+async function commitShown(repo) {
+  if ((await gitDo(repo.repo, 'scm_commit', { message: SC.message[repo.repo] || '' }, 'Commit')).ok) SC.message[repo.repo] = '';
+}
+
+// ---- git actions on a repository, from the "..." menu on its row ---------------------------------------------------
+const repoOf = (path) => (Array.isArray(SC.repos) ? SC.repos : []).find((r) => r.repo === path);
+const gitWords = (said) => h('pre', { class: 'scm-said m-0 max-h-60 overflow-auto whitespace-pre-wrap rounded-small bg-surface-container-highest p-3 font-mono text-code text-on-surface-variant', text: said });
+const dialogText = (text) => h('p', { class: 'm-0 text-body-medium text-on-surface', text });
+const filledButton = (label, onClick, attrs) => withId(M3.button({ label, onClick }), null, attrs);
+const textButton = (label, onClick, attrs) => withId(M3.button({ label, variant: 'text', onClick }), null, attrs);
+
+function scmDialog({ icon, headline, body, content = [], actions, hook }) {
+  const d = M3.dialog({ icon, headline, body, actions, onClose: () => d.remove() });
+  d.panel.lastElementChild.before(...content);
+  d.panel.dataset.scmDialog = hook;
+  d.openDialog();
+  return d;
+}
+
+async function gitDo(repo, cmd, args, title) {
+  status(`${title}…`);
+  const r = await api.call(cmd, { repo, ...args });
+  if (r.need === 'publish') publish(repo, r);
+  else say(r);
+  if (r.need === 'pull') pushRefused(repo, r);
+  else if (r.said) gitFailed(title, r);
+  scmRefresh();
+  return r;
+}
+
+function gitFailed(title, r) {
+  const d = scmDialog({ icon: 'error', headline: `${title} did not go through`, hook: 'failed', content: [gitWords(r.said), dialogText(r.next)],
+    actions: [filledButton('OK', () => d.closeDialog())] });
+}
+
+function publish(repo, r) {
+  let remote = r.remotes.includes('origin') ? 'origin' : r.remotes[0];
+  const go = (always) => {
+    if (always) { prefs.alwaysPublish = true; savePrefs(); }
+    return gitDo(repo, 'scm_push', { remote }, 'Publish');
+  };
+  if (prefs.alwaysPublish) return go();
+  const picker = r.remotes.length > 1 && M3.list({ label: 'Remote', selected: remote, items: r.remotes.map((x) => ({ id: x, label: x, icon: 'cloud' })), onSelect: (id) => { remote = id; } });
+  const d = scmDialog({ icon: 'cloud_upload', headline: `Publish ${r.branch} to ${r.remotes.length > 1 ? 'a remote' : remote}?`, hook: 'publish',
+    body: `${r.branch} has no branch on a remote yet. Publishing pushes it there under its own name and tracks it.`, content: picker ? [picker] : [],
+    actions: [textButton('Always publish', () => { d.closeDialog(); go(true); }, { 'data-publish': 'always' }), cancelButton(() => d), filledButton('Publish', () => { d.closeDialog(); go(); }, { 'data-publish': 'once' })] });
+  return d;
+}
+
+function pushRefused(repo, r) {
+  const d = scmDialog({ icon: 'sync_problem', headline: 'The remote has commits you do not have', hook: 'refused', body: 'Pull them first, then push. Or force push to overwrite them with your copy.',
+    content: [gitWords(r.said)], actions: [cancelButton(() => d), textButton('Force push…', () => { d.closeDialog(); forcePush(repo); }, { 'data-refused': 'force' }),
+      filledButton('Pull then push', async () => { d.closeDialog(); if ((await gitDo(repo, 'scm_pull', {}, 'Pull')).ok) gitDo(repo, 'scm_push', {}, 'Push'); }, { 'data-refused': 'pull' })] });
+}
+
+// Force push is --force-with-lease; main and master also need the box ticked, the user's second yes.
+function forcePush(repo) {
+  const branch = repoOf(repo)?.branch || '', guarded = ['main', 'master'].includes(branch);
+  const push = filledButton('Force push', () => { d.closeDialog(); gitDo(repo, 'scm_push', { force: true, main_ok: guarded }, 'Force push'); }, { 'data-force': 'push' });
+  push.disabled = guarded;
+  const sure = guarded ? [h('div', { class: 'text-body-medium text-on-surface' }, labelled(M3.checkbox({ label: `Yes, overwrite ${branch} on the remote`, onChange: (on) => { push.disabled = !on; } }), `Yes, overwrite ${branch} on the remote`, { 'data-force': 'sure' }))] : [];
+  const d = scmDialog({ icon: 'warning', headline: `Force push ${branch}?`, hook: 'force', content: sure,
+    body: `This overwrites ${branch} on the remote with your copy; commits there that you do not have are lost. If someone pushed since your last fetch, git refuses instead.`,
+    actions: [cancelButton(() => d), push] });
+}
+
+async function pickBranch(repo, create) {
+  const r = await api.call('scm_branches', { repo });
+  if (r.error) return say(r);
+  const name = withId(textField('New branch name', '', { placeholder: 'New branch name', 'data-new-branch': '' }), null, { class: 'min-w-0 flex-1' });
+  const said = h('div', { class: 'flex items-center gap-2 text-body-small text-error empty:hidden', role: 'status', 'data-branch-said': '' });
+  const done = (res) => {
+    if (res.dirty) said.replaceChildren(res.status, textButton('Stash…', () => { d.closeDialog(); stashes(repo); }, { 'data-branch-stash': '' }));
+    else if (res.ok || res.said) d.closeDialog();
+    else said.textContent = res.status;
+  };
+  const make = async () => done(await gitDo(repo, 'scm_checkout', { new: name.value }, 'Create branch'));
+  name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); make(); } });
+  const list = M3.list({ label: 'Branches', selected: r.current, onSelect: async (id) => { if (id !== r.current) done(await gitDo(repo, 'scm_checkout', { branch: id }, 'Checkout')); },
+    items: r.branches.map((b) => ({ id: b.name, label: b.name, icon: b.remote ? 'cloud' : 'fork_right', title: b.remote ? `${b.name}: checked out as a local branch that tracks it` : b.name })) });
+  const d = scmDialog({ headline: create ? 'Create branch' : 'Checkout to…', hook: 'branches', actions: [cancelButton(() => d)],
+    content: [h('div', { class: 'flex gap-2' }, name, textButton('Create branch', make, { 'data-branch-make': '' })), said, h('div', { class: 'max-h-72 overflow-auto' }, list)] });
+  (create ? name : list.querySelector('[tabindex="0"]'))?.focus();
+  return d;
+}
+
+function stashes(repo) {
+  const message = withId(textField('Stash message (optional)', '', { placeholder: 'Message (optional)', 'data-stash-message': '' }), null, { class: 'min-w-0 flex-1' });
+  const box = h('div', { class: 'max-h-72 overflow-auto' });
+  let untracked = false;
+  const use = async (s, action) => { await gitDo(repo, 'scm_stash_do', { hash: s.hash, action }, `${capital(action)} stash`); paint(); };
+  const drop = (s) => {
+    const c = scmDialog({ icon: 'delete', headline: `Drop ${s.ref}?`, hook: 'drop', body: `${s.subject}. Its changes are lost.`,
+      actions: [cancelButton(() => c), filledButton('Drop', async () => { c.closeDialog(); await use(s, 'drop'); }, { 'data-drop': 'yes' })] });
+  };
+  const paint = async () => {
+    const r = await api.call('scm_stashes', { repo });
+    box.replaceChildren(r.error || !r.stashes.length ? dialogText(r.error || 'No stashes.') : M3.list({ label: 'Stashes', items: r.stashes.map((s) => ({ id: s.hash, label: s.subject, title: `${s.ref}: ${s.subject}`, icon: 'inventory_2',
+      trailing: h('span', { class: 'flex shrink-0' }, [['apply', 'Apply', 'content_paste_go'], ['pop', 'Pop: apply, then drop', 'unarchive'], ['drop', 'Drop…', 'delete']].map(([action, label, icon]) =>
+        withId(M3.iconButton({ icon, label, onClick: () => (action === 'drop' ? drop(s) : use(s, action)) }), null, { 'data-stash-act': action }))) })) }));
+  };
+  const save = async () => { if ((await gitDo(repo, 'scm_stash', { message: message.value, untracked }, 'Stash')).ok) message.value = ''; paint(); };
+  message.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
+  const d = scmDialog({ headline: 'Stash', hook: 'stash', actions: [textButton('Done', () => d.closeDialog())],
+    content: [h('div', { class: 'flex gap-2' }, message, filledButton('Stash', save, { 'data-stash-save': '' })),
+      h('div', { class: 'text-body-medium text-on-surface' }, labelled(M3.checkbox({ label: 'Include untracked files', onChange: (on) => { untracked = on; } }), 'Include untracked files', { 'data-stash-untracked': '' })), box] });
+  paint();
+  message.focus();
+}
+
+function repoMenu(repo, anchor) {
+  const run = (cmd, args, title) => () => gitDo(repo.repo, cmd, args, title);
+  M3.menu({ label: `Git actions on ${repo.name}`, items: [
+    { label: 'Pull', icon: 'download', onClick: run('scm_pull', {}, 'Pull') },
+    { label: 'Pull (Rebase)', icon: 'download', onClick: run('scm_pull', { how: 'rebase' }, 'Pull') },
+    { label: 'Pull (Fast-forward Only)', icon: 'download', onClick: run('scm_pull', { how: 'ff-only' }, 'Pull') },
+    { label: 'Push', icon: 'upload', onClick: run('scm_push', {}, 'Push') },
+    { label: 'Force Push…', icon: 'upload', onClick: () => forcePush(repo.repo) },
+    { label: 'Fetch', icon: 'sync', onClick: run('scm_fetch', {}, 'Fetch') },
+    { label: 'Fetch (Prune)', icon: 'sync', onClick: run('scm_fetch', { prune: true }, 'Fetch') },
+    { label: 'Fetch From All Remotes', icon: 'sync', onClick: run('scm_fetch', { every: true }, 'Fetch') },
+    'divider',
+    { label: 'Checkout to…', icon: 'swap_horiz', onClick: () => pickBranch(repo.repo) },
+    { label: 'Create Branch…', icon: 'fork_right', onClick: () => pickBranch(repo.repo, true) },
+    'divider',
+    { label: 'Stash…', icon: 'inventory_2', onClick: () => stashes(repo.repo) },
+  ] }).open(anchor);
 }
 
 function paintScm() {
@@ -94,7 +233,7 @@ function paintScm() {
     if (!repos.length) return scmNote('No repository in this task\'s folder.');
     const shown = scmShown(repos);
     return [scmSection('scm:repositories', 'Repositories', null, () => repos.map((r) => repoRow(r, r === shown))),
-      scmSection('scm:changes', 'Changes', shown.files.length, () => changes(shown))];
+      scmSection('scm:changes', 'Changes', shown.files.length, () => [commitBox(shown), changes(shown)])];
   });
   markCurrent();
 }
@@ -228,6 +367,8 @@ Tabs.register('graph', { view: 'graph', name: () => 'Git Graph', title: () => 'G
 
 async function onScmClick(e) {
   const open = e.target.closest('[data-open]'), pick = e.target.closest('[data-pick]'), fold = e.target.closest('[data-fold]'), file = e.target.closest('.scm-file'), commit = e.target.closest('.scm-commit');
+  const more = e.target.closest('[data-repo-menu]');
+  if (more) { e.stopPropagation(); return repoMenu(repoOf(more.dataset.repoMenu), more); }
   if (open) { e.stopPropagation(); return openFile(open.dataset.open); }
   if (pick) { prefs.scmRepo = pick.dataset.pick; savePrefs(); return paintScm(); }
   if (fold) { prefs.foldedDirs[fold.dataset.fold] = !prefs.foldedDirs[fold.dataset.fold]; savePrefs(); return paintScm(); }
