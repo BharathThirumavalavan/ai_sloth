@@ -219,6 +219,7 @@ section.group[data-group="team"] .side-title { position: relative; }
 /* hidden, not removed, so the title bar never moves */
 #bell.none { visibility: hidden; }
 #bell.ring { animation: ring 1.2s var(--ease); }
+#bell[aria-expanded="true"] { background: var(--color-secondary-container); color: var(--color-on-secondary-container); }
 @keyframes ring { 0%, 40% { background: #d9b25f33; } 100% { background: transparent; } }
 #alerts { display: flex; flex-direction: column; font-size: 13px; --ctl-h: 24px; }  /* a dense bar: its buttons are 24px rows */
 .alert-restart { margin: 0 var(--gap) 0 6px; color: var(--text); font-size: 12px; }
