@@ -173,11 +173,11 @@ button.row:hover { background: var(--ask); }
 .member-line:hover { background: color-mix(in srgb, var(--color-on-surface) 8%, transparent); }
 .member-line:has(.card.current) { background: var(--color-primary-container); }
 .member-line:has(.card.current) .who { color: var(--color-on-primary-container); font-weight: 700; }
-.member-line .dot-only { flex-shrink: 0; width: 10px; height: 10px; border-radius: 9999px; font-size: 0; background: currentColor; }
-.member-line .dot-only.s-working { color: var(--color-success-icon); }
-.member-line .dot-only.s-stopped { color: var(--color-fail-icon); }
-.member-line .dot-only.s-waiting { color: var(--color-warn-icon); }
-.member-line .dot-only.s-idle { color: var(--color-on-surface-variant); background: none; box-shadow: inset 0 0 0 2px currentColor; }
+:is(.member-line, #grp-tasks) .dot-only { flex-shrink: 0; width: 10px; height: 10px; border-radius: 9999px; font-size: 0; background: currentColor; }
+:is(.member-line, #grp-tasks) .dot-only.s-working { color: var(--color-success-icon); }
+:is(.member-line, #grp-tasks) .dot-only.s-stopped { color: var(--color-fail-icon); }
+:is(.member-line, #grp-tasks) .dot-only.s-waiting { color: var(--color-warn-icon); }
+:is(.member-line, #grp-tasks) .dot-only.s-idle { color: var(--color-on-surface-variant); background: none; box-shadow: inset 0 0 0 2px currentColor; }
 .member-line .card, .member-line .card:hover { background: none; }
 .member-line .twist { width: 24px; height: 24px; color: var(--dim2); text-align: center; border-radius: 5px; flex-shrink: 0; transition: transform .15s var(--ease); }
 .member-line .twist:hover { color: var(--text); }
@@ -392,10 +392,9 @@ section.group[data-group="team"] .side-title { position: relative; }
 #help-box, #mode-box, #secret-view-box, #tasks-box { padding: var(--dlg-pad); }
 /* the title is one control tall, so it shares the ×'s centre line, and never runs under it */
 :is(#help-box, #mode-box, #secret-view-box, #tasks-box) h2 { line-height: var(--ctl-h); padding-right: calc(var(--icon-w) + var(--gap)); }
-#drop, #help, #viewer, #secret, #member, #secret-view, #tasks, #mode { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 10; background: #0009; animation: fade .12s; }
+#help, #viewer, #secret, #member, #secret-view, #tasks, #mode { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 10; background: #0009; animation: fade .12s; }
 @keyframes fade { from { opacity: 0; } }
-#drop { pointer-events: none; }
-#drop div { border: 1px dashed var(--accent); border-radius: 12px; padding: 28px 44px; background: var(--bg); color: var(--text); }
+#drop { animation: fade .12s; }
 #help-box { background: var(--side); border: 1px solid var(--edge); border-radius: 10px; max-width: 760px; max-height: 84%; overflow-y: auto;
   display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; font-size: 13px; }
 #help-box .k { color: var(--aqua); white-space: nowrap; } #help-box .d { color: var(--body); }
@@ -512,18 +511,6 @@ section.group[data-group="team"] .side-title { position: relative; }
 #pad-body { flex: 1; overflow-y: auto; padding: 14px 24px; display: flex; flex-direction: column; gap: 10px; }
 .pad-text { display: flex; padding: 0 0 10px;  /* starts under the page's title */ color: var(--body); flex-direction: column; gap: 10px; line-height: 1.7; }
 
-/* the notepad's own page: a place to write or paste anything */
-/* writing on the notepad is the Files editor (files.css .fv-edit, .fv-foot): it fills the page, the note list hidden;
-   the optional title is a slim line above the text, pasted pictures and files sit above the footer */
-#pad-box { flex: 1; min-height: 0; height: auto; }  /* under the page's header: not .fv's whole height */
-/* the title is typed in the page's own header, where the title stands: its look and place, "editing" beside it on one baseline */
-#pad-new-title { field-sizing: content; min-width: 18ch; max-width: 60%; height: var(--ctl-h); padding: 0; border: 0; border-radius: 0; background: none;
-  color: var(--text); font: inherit; font-weight: 600; outline: none; box-shadow: inset 0 -1px var(--edge); }
-#pad-new-title:focus { box-shadow: inset 0 -1px var(--accent); }  /* a quiet line under it says it can be typed in */
-#pad-new-title::placeholder { color: var(--faint); font-weight: 400; }
-#pad-new-text { white-space: pre-wrap; }  /* a note's lines wrap: it is prose, not code */
-#pad-files { display: flex; gap: 8px; flex-wrap: wrap; padding: 8px var(--page-x); border-top: 1px solid var(--line); }
-#pad-files:empty { display: none; }
 /* a note's own actions, on its top line */
 #pad-actions { display: inline-flex; gap: var(--gap); align-items: center; justify-content: flex-end; }  /* the delete question's two icons take copy and delete's place: nothing moves */
 #pad-actions:empty { display: none; }

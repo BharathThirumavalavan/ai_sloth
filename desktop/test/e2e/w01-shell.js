@@ -86,11 +86,11 @@ module.exports = (step, T) => {
     assert.deepEqual([Math.abs((mid.left + mid.right) / 2 - (bar.left + bar.right) / 2) <= 1, bar.height, await T.js(`return [...document.querySelectorAll('#command-center > span:not(.icon)')].map((s) => s.textContent).join('')`)],
       [true, 36, 'work·PLA-9999·Reminder emails name the wrong technician'], 'the command center and Tasks in the middle');
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#layout-ctl button')].map((b) => [b.id, b.getAttribute('aria-label'), b.getAttribute('aria-pressed')])`), [['side-toggle', 'Side bar (ctrl+b)', 'true'], ['panel-toggle', 'Panel (ctrl+j)', 'false']]);
-    // a click on it lists the tasks of this app, then New task… and Manage tasks…; Esc closes the list
+    // a click on it lists the tasks of this app, then New task, Task board and Manage tasks; Esc closes the list
     await T.click('#command-center');
     await T.until('the task list under the command center, the keys on the task this window is on', `!document.querySelector('#task-quick').hidden && document.querySelector('#command-center').getAttribute('aria-expanded') === 'true' && document.activeElement.matches('#grp-tasks .task-row.current')`);
-    assert.deepEqual(await T.js(`return [[...document.querySelectorAll('#grp-tasks .task-row')].map((r) => r.querySelector('.task-id').textContent), [...document.querySelectorAll('#task-quick > .row')].map((r) => r.textContent)]`),
-      [['e2e'], ['New task…', 'Manage tasks…']]);
+    assert.deepEqual(await T.js(`return [[...document.querySelectorAll('#grp-tasks .task-row')].map((r) => r.querySelector('.task-id').textContent), [...document.querySelectorAll('#task-quick > button')].map((r) => r.lastChild.textContent)]`),
+      [['e2e'], ['New task', 'Task board', 'Manage tasks']]);
     const quick = await box('#task-quick');
     assert.ok(quick.top >= cc.bottom - 4 && Math.abs((quick.left + quick.right) / 2 - (cc.left + cc.right) / 2) <= 1, 'the list hangs under the command center');
     await T.shot('w01-command-center');
@@ -98,8 +98,12 @@ module.exports = (step, T) => {
     await T.until('Esc closes the list', `document.querySelector('#task-quick').hidden && document.querySelector('#command-center').getAttribute('aria-expanded') === 'false'`);
     await T.click('#command-center');
     await T.js(`document.querySelector('#task-manage').click()`);
-    await T.until('Manage tasks… opens the Tasks box, the list gone', `!document.querySelector('#tasks').hidden && document.querySelector('#task-quick').hidden`);
+    await T.until('Manage tasks opens the Tasks box, the list gone', `!document.querySelector('#tasks').hidden && document.querySelector('#task-quick').hidden`);
     await T.click('#tasks-close');
+    await T.click('#command-center');
+    await T.js(`document.querySelector('#task-board').click()`);
+    await T.until('Task board opens the board, the list gone', `Board.isOpen() && document.querySelector('#task-quick').hidden`);
+    await T.js(`Board.toggle(false)`);
     // the gear at the activity strip's foot is Settings only; Help is F1
     assert.deepEqual(await T.js(`const g = document.querySelector('#settings-open'); return [g.getAttribute('aria-label'), g.hasAttribute('aria-haspopup')]`), ['Settings (ctrl+,)', false]);
     T.key('F1');

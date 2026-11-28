@@ -1233,24 +1233,24 @@ step('the notepad: you write on it, pin a note from the chat, a session adds to 
   assert.equal(await js(`return document.querySelector('.group[data-group="pad"] button.add').getAttribute('aria-label')`), 'Write on the notepad');
   await click('#pad-add');
   await until('the notepad\'s own page, with a place to write', `!document.querySelector('#view-pad').hidden && !document.querySelector('#pad-box').hidden && document.activeElement.id === 'pad-new-text'`);
-  // T035 item 8: writing is the Files editor's look: the page filled, the list hidden, the text on the darker fill with no
-  // border or resize grip, and a footer with what happened at its left and Cancel then Save at its right
-  assert.deepEqual(await js(`const t = document.querySelector('#pad-new-text'), c = getComputedStyle(t), f = getComputedStyle(t.parentElement), b = document.querySelector('#pad-box').getBoundingClientRect(), v = document.querySelector('#view-pad').getBoundingClientRect();
-    return [document.querySelector('#pad-body').hidden, t.matches('.fv-edit'), f.backgroundColor, c.borderTopWidth, c.resize, Math.abs(b.bottom - v.bottom) <= 1,
-      [...document.querySelectorAll('#pad-box .fv-foot > *')].map((x) => x.id)]`),
-    [true, true, 'rgb(20, 21, 23)', '0px', 'none', true, ['pad-error', 'pad-cancel', 'pad-save']]);
-  // no header row on the page (layout rule 3): the title is one slim line at the top of the box, empty with its
-  // placeholder for a new note; the tab's Edit is pressed while the box is open
-  assert.deepEqual(await js(`const i = document.querySelector('#pad-box > .pad-name > #pad-new-title');
-    return [!!i && !!i.offsetParent, i.value, i.placeholder, document.querySelector('#view-pad .view-head'), document.querySelectorAll('#pad-box input').length, getComputedStyle(i).fontWeight,
+  // E35: writing is a form in place of the note list: its title, an outlined text box, the files with Attach, and a
+  // footer with what happened at its left and Cancel then Save at its right
+  assert.deepEqual(await js(`const t = document.querySelector('#pad-new-text');
+    return [document.querySelector('#pad-body').hidden, document.querySelector('#pad-box h1').textContent, getComputedStyle(t).borderTopWidth, !!document.querySelector('#pad-attach').offsetParent,
+      [...document.querySelectorAll('#pad-foot > [id]')].map((x) => x.id)]`),
+    [true, 'New note', '1px', true, ['pad-error', 'pad-cancel', 'pad-save']]);
+  // no header row on the page (layout rule 3): the title field is the first in the box, empty for a new note; the
+  // tab's Edit is pressed while the box is open
+  assert.deepEqual(await js(`const i = document.querySelector('#pad-box .pad-name #pad-new-title');
+    return [!!i && !!i.offsetParent, i.value, i.getAttribute('aria-label'), document.querySelector('#view-pad .view-head'), document.querySelectorAll('#pad-box input:not([type=file])').length,
       document.querySelector(${JSON.stringify(NOTE_ACT('note-edit'))})?.getAttribute('aria-pressed')]`),
-    [true, '', 'Title (optional)', null, 1, '600', 'true']);
+    [true, '', 'Title (optional)', null, 1, 'true']);
   await shot('t035-pad-writing');
   // a picture pasted there is kept with the note; the title is left empty: the first line becomes it
   await js(`const c = document.createElement('canvas'); c.width = 60; c.height = 30; c.getContext('2d').fillRect(0, 0, 60, 30);
     const dt = new DataTransfer(); dt.items.add(new File([await new Promise((r) => c.toBlob(r, 'image/png'))], 'sketch.png', { type: 'image/png' }));
     document.querySelector('#pad-new-text').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))`);
-  await until('the pasted picture is listed', `document.querySelector('#pad-files .chip-name')?.textContent === 'sketch.png'`);
+  await until('the pasted picture is listed', `!!document.querySelector('#pad-files [aria-label="Remove sketch.png"]')`);
   await js(`document.querySelector('#pad-new-text').value = '## Why crews list every name\\nDecided on 18 Nov: a job can have a crew.\\n- first name first'`);
   await click('#pad-save');
   await until('the page shows the note, opened, with its picture', `document.querySelector('#pad-box').hidden && document.querySelector('.pad-entry.open .pad-text img') !== null`);
@@ -1280,7 +1280,7 @@ step('the notepad: you write on it, pin a note from the chat, a session adds to 
   assert.deepEqual(await js(`return [...document.querySelectorAll('.egroup:has(#view-pad) .group-actions button')].map((b) => [b.dataset.action, b.getAttribute('aria-label'), !!b.querySelector('svg'), b.textContent]).filter(([a]) => a.startsWith('note-'))`),
     [['note-copy', 'Copy this note', true, ''], ['note-delete', 'Delete this note', true, ''], ['note-edit', 'Edit this note', true, '']], 'the note\'s actions: three title icons');
   await click(NOTE_ACT('note-edit'));
-  await until('the box holds the entry', `!document.querySelector('#pad-box').hidden && document.querySelector('#pad-new-text').value === 'pnpm test reminders runs the six cases' && document.querySelector('#pad-save').textContent === 'Save' && document.querySelector(${JSON.stringify(NOTE_ACT('note-edit'))}).getAttribute('aria-pressed') === 'true'`);
+  await until('the box holds the entry', `!document.querySelector('#pad-box').hidden && document.querySelector('#pad-new-text').value === 'pnpm test reminders runs the six cases' && document.querySelector('#pad-save').lastChild.textContent === 'Save' && document.querySelector(${JSON.stringify(NOTE_ACT('note-edit'))}).getAttribute('aria-pressed') === 'true'`);
   assert.deepEqual(await js(`return [document.querySelector('#pad-new-title').value, [...document.querySelectorAll('#view-pad *')].filter((x) => x.offsetParent && x.childElementCount === 0 && (x.value || x.textContent) === 'Test command').length]`),
     ['Test command', 1], 'editing a note: its title once, in the box\'s title line');
   // Esc is Cancel, as in a file's editor

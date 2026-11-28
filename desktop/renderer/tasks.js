@@ -18,8 +18,10 @@ function paintTasks() {
   const listed = S.tasks.filter((t) => t.shown);
   keyed($('#grp-tasks'), listed.map((t) => [t.issue, t.state, t.current]), () => listed.map((t) => {
     const [mark, word, cls] = taskState(t);
-    return h('button', { class: `row task-row${t.current ? ' current' : ''}`, 'data-task': t.issue, title: [t.title, t.cwd].filter(Boolean).join('\n') || t.id },
-      h('span', { class: 'task-id', text: t.id }), h('span', { class: 'ed-dir', text: t.title || '' }), h('span', { class: `right dot-only ${cls}`, text: mark, title: word, 'aria-label': word }));
+    return h('button', { class: `${QUICK_ROW} task-row${t.current ? ' current' : ''}`, 'data-task': t.issue, title: [t.title, t.cwd].filter(Boolean).join('\n') || t.id },
+      h('span', { class: `dot-only ${cls}`, text: mark, title: word, 'aria-label': word }), h('span', { class: 'task-id w-28 shrink-0 truncate text-label-large-emphasized', text: t.id }),
+      h('span', { class: 'min-w-0 flex-1 truncate text-body-small text-on-surface-variant', text: t.title || '' }),
+      t.stage && M3.statusBadge({ role: t.current ? 'info' : 'neutral', label: t.stage, icon: null, small: true }), M3.icon('check', { size: 18, cls: t.current ? 'text-primary' : 'invisible' }));
   }), true);
   if (!$('#tasks').hidden) paintTasksBox();
 }

@@ -130,7 +130,7 @@ function toggleTaskQuick(show = $('#task-quick').hidden) {
   if (!show) return;
   const cc = $('#command-center').getBoundingClientRect();
   $('#task-quick').style.left = `${cc.left + cc.width / 2}px`;
-  const aim = () => { if (!$('#task-quick').hidden) ($('#task-quick .row.current') || $('#task-quick .row')).focus(); };
+  const aim = () => { if (!$('#task-quick').hidden) ($('#task-quick .current') || $('#task-quick button')).focus(); };
   aim();
   refreshTasks().then(aim);  // the list as it is now: the task this window is on has the keys
 }
@@ -190,6 +190,7 @@ const withId = (el, id, attrs = {}) => {
   for (const [k, v] of Object.entries(attrs)) if (v != null) { if (k === 'class') el.classList.add(...v.split(' ')); else el.setAttribute(k, v); }
   return el;
 };
+const pageHead = (title, sub) => M3.h('div', { class: '-mx-4' }, M3.header({ title, size: 'large', level: 1 }), sub && M3.h('p', { class: 'm-0 px-4 text-body-medium text-on-surface-variant', text: sub }));
 
 function buildShell() {
   $('#brand').replaceChildren(M3.brandTitle({ title: S.info?.app || 'ai_sloth' }));
@@ -266,10 +267,13 @@ const Board = (() => {
   return { toggle, paint, isOpen };
 })();
 
+const QUICK_ROW = 'state-layer m-0 flex min-h-10 w-full shrink-0 cursor-pointer items-center gap-3 rounded-medium border-0 bg-transparent px-3 text-left font-sans text-body-medium text-on-surface';
 function wireShell() {
+  for (const [id, name] of [['task-new', 'add'], ['task-board', 'view_kanban'], ['task-manage', 'tune']]) withId($(`#${id}`), null, { class: QUICK_ROW }).prepend(M3.icon(name, { cls: 'text-on-surface-variant' }));
+  $('#task-board').addEventListener('click', () => Board.toggle(true));
   $('#command-center').addEventListener('click', () => toggleTaskQuick());
-  $('#task-quick').addEventListener('click', (e) => { if (e.target.closest('.row')) toggleTaskQuick(false); });
-  $('#task-quick').addEventListener('keydown', (e) => arrowKeys(e, $('#task-quick'), '.row'));
+  $('#task-quick').addEventListener('click', (e) => { if (e.target.closest('button')) toggleTaskQuick(false); });
+  $('#task-quick').addEventListener('keydown', (e) => arrowKeys(e, $('#task-quick'), 'button'));
   document.addEventListener('mousedown', (e) => { if (!$('#task-quick').hidden && !e.target.closest('#task-quick, #command-center')) toggleTaskQuick(false); });
   // a click on the picked part again folds the side bar, so the rail's own clicks are read here
   $('#activity').addEventListener('click', (e) => { const b = e.target.closest('nav [data-id]'); if (b) showSideTab(b.dataset.id); });
