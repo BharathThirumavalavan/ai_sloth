@@ -148,17 +148,20 @@ function infoBlocks(role) {
 }
 
 const MODELS = ['opus', 'sonnet', 'haiku'];
-// A stopped session's one card: the model it last ran on picked (none when the bridge does not know it), and Resume.
+// A stopped session's one row: the model it last ran on picked (its own default when the bridge does not know it), and Resume.
 function resumeCard(role, model) {
-  let pick = MODELS.find((x) => model?.includes(x)) ?? null;
+  const known = MODELS.find((x) => model?.includes(x));
+  const pick = h('select', { class: 'h-8 rounded-small border-0 bg-surface-container-highest pl-3 font-sans text-label-large text-on-surface', 'aria-label': 'Model' },
+    !known && h('option', { value: '', text: 'Its model' }), MODELS.map((x) => h('option', { value: x, text: capital(x) })));
+  pick.value = known || '';
   const resume = async () => {
     status(`Resuming the ${role}…`);
-    say(await api.restartSession(role, pick));
+    say(await api.restartSession(role, pick.value || null));
     refreshTeam();
   };
-  return withId(M3.card({ variant: 'outlined', title: `The ${role} is stopped`, body: 'Resume it on a model. It keeps its history.',
-    children: [withId(M3.segmented({ options: MODELS.map((x) => ({ id: x, label: capital(x) })), selected: pick, label: 'Model', onChange: (x) => { pick = x; } }), null, { class: 'mt-3' })],
-    actions: [M3.button({ label: 'Resume', icon: 'play_arrow', onClick: resume })] }), 'resume-card', { class: 'w-96 self-start' });
+  return withId(h('div', { class: 'flex h-10 w-full items-center gap-3 font-sans text-body-large text-on-surface' },
+    M3.icon('stop_circle', { size: 20 }), h('span', { class: 'min-w-0 flex-1 truncate', text: `${capital(role)} is stopped` }), pick,
+    M3.button({ label: 'Resume', icon: 'play_arrow', variant: 'tonal', onClick: resume })), 'resume-card');
 }
 
 function paintPeek() {
@@ -167,12 +170,12 @@ function paintPeek() {
   keyed(peekSession, [role, stopped, m?.model], () => (stopped ? resumeCard(role, m.model) : []));
   keyed($('#peek-info'), [role, m, !!prefs.peekInfoClosed], () => (prefs.peekInfoClosed || stopped ? [] : [...infoBlocks(role),
     withId(M3.iconButton({ icon: 'close', label: 'Close what the session is doing (the Team part still shows it)', onClick: () => { prefs.peekInfoClosed = true; savePrefs(); paintPeek(); } }), 'peek-info-close', { class: 'absolute right-2 top-2' })]));
-  $('#peek-label').hidden = !m;
+  $('#peek-label').hidden = !m || stopped;
   $('#peek-label-left').textContent = [role, m?.model].filter(Boolean).join(' · ');
   $('#peek-label-right').textContent = m?.session ? `session ${m.session.slice(0, 8)}` : '';
   const box = $('#peek-screen'), follow = atBottom(box);
   const fresh = keyed(box, [role, S.peek ? S.peek.lines : null], () => (!S.peek ? h('div', { class: 'label', text: 'Reading its screen…' })
-    : S.peek.lines.length ? screenLines(S.peek.lines) : h('div', { class: 'label', text: 'Nothing on its screen yet.' })));
+    : S.peek.lines.length ? screenLines(S.peek.lines) : h('div', { class: 'font-sans text-on-surface-variant', text: 'Nothing on its screen yet.' })));
   if (fresh && follow) box.scrollTop = box.scrollHeight;
   paintPrompt();
 }

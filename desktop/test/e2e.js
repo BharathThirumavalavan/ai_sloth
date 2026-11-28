@@ -2006,17 +2006,18 @@ step('a session\'s page has no header while it runs; stopped, its last screen an
   const log = path.join(fx.root, 'restart.log'), fake = path.join(fx.root, 'fake-group.sh'), sf = path.join(fx.hcDir, 'states.json');
   fs.writeFileSync(fake, `#!/bin/sh\necho "$@ model=$CLAUDE_GROUP_MODEL_COORDINATOR" >> ${log}\n`, { mode: 0o755 });
   process.env.AI_SLOTH_GROUP_SH = fake;
-  const radios = `[...document.querySelectorAll('#resume-card [role="radio"]')].map((b) => \`\${b.textContent}:\${b.getAttribute('aria-checked')}\`).join('|')`;
+  const models = `(() => { const s = document.querySelector('#resume-card select'); return s && [...s.options].map((o) => o.text).join('|') + ':' + s.value; })()`;
   await click('#grp-team .card[data-role="coordinator"]:not(.smith)');
   await until('the coordinator\'s page, no header and no tools while it runs', `!document.querySelector('#view-peek').hidden && activeTab()?.key === 'session:coordinator' && !document.querySelector('#view-peek .view-head') && !document.querySelector('#peek-session').childElementCount`);
   const was = fs.readFileSync(sf, 'utf8'), st = JSON.parse(was);
   delete st.coordinator;  // its terminal gone: stopped
   fs.writeFileSync(sf, JSON.stringify(st));
-  await until('stopped: one card with the models, its own (opus) picked', `${radios} === 'checkOpus:true|checkSonnet:false|checkHaiku:false'`, 8000);
+  await until('stopped: one row with the models, its own (opus) picked', `${models} === 'Opus|Sonnet|Haiku:opus'`, 8000);
   assert.deepEqual(await js(`return [document.querySelectorAll('#peek-screen .sl').length > 0, document.querySelector('#peek-info').childElementCount, document.querySelector('#peek-say').getClientRects().length,
-    document.querySelector('#page-session .sid, #page-session [data-copy-id], #page-session [data-kill]')]`), [true, 0, 0, null], 'its last screen and the card only: no info, message box, session id, copy or stop');
+    document.querySelector('#page-session .sid, #page-session [data-copy-id], #page-session [data-kill]'), document.querySelector('#peek-label').hidden, Math.round(document.querySelector('#resume-card').getBoundingClientRect().height),
+    document.querySelector('#resume-card span.flex-1').textContent === 'Coordinator is stopped']`), [true, 0, 0, null, true, 40, true], 'its last screen and one 40px row only: no label, info, message box, session id, copy or stop');
   await shot('t035-session-stopped');
-  await click('#resume-card [role="radio"][data-id="haiku"]');
+  await js(`const s = document.querySelector('#resume-card select'); s.value = 'haiku'; s.dispatchEvent(new Event('change', { bubbles: true }))`);
   assert.equal(fs.existsSync(log), false, 'picking a model restarts nothing');
   await js(`[...document.querySelectorAll('#resume-card button')].find((b) => b.textContent.endsWith('Resume')).click()`);
   await statusIs('restarted', '✓ The coordinator was restarted on haiku. It keeps its history.');
