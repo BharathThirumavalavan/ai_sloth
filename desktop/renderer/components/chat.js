@@ -139,7 +139,7 @@
   }
 
   function countBadge({ count, role = 'fail', label } = {}) {
-    const look = { error: 'bg-error text-on-error', tertiary: 'bg-tertiary text-on-tertiary' }[role] || STATUS_ROLES[role].box;
+    const look = { error: 'bg-error text-on-error', tertiary: 'bg-tertiary-container text-on-tertiary-container' }[role] || STATUS_ROLES[role].box;
     if (count == null) return h('span', { role: 'status', 'aria-label': label, class: `inline-block size-1.5 shrink-0 rounded-full ${look}` });
     return h('span', { role: 'status', 'aria-label': label, class: `inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 font-sans text-label-small ${look}`,
       text: count > 999 ? '999+' : String(count) });
