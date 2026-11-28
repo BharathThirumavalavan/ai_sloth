@@ -18,23 +18,40 @@ const CARD_STATES = { waiting: ['●', 'waiting for you'], approved: ['✅', 'Ap
 // A question card or a plan that appeared this recently is not answered yet: a key already on its way (a digit or an
 // Enter meant for something else) must never count as the user's answer to it.
 const SETTLE_MS = 700;
-const HELP = [
+// The keys, VS Code's where the window has the same command. A row with a command id is a command: onKey runs it on its
+// key, the help lists it and the command palette runs it; its run answers false when it has nothing to do here.
+const KEYS = [
   ['Enter', 'send · Shift+Enter: new line'],
   ['Paste, drop or the +', 'attach files'],
   ['↑ / ↓', 'bring back something you sent'],
-  ['ctrl+g', 'jump to what waits for you'],
-  ['ctrl+b / ctrl+j', 'side bar / panel'],
-  ['ctrl+,', 'settings'],
+  ['ctrl+shift+p', 'Show all commands', 'commands', () => Palette.open('>')],
+  ['ctrl+p', 'Go to file', 'quickOpen', () => Palette.open('')],
+  ['ctrl+`', 'Toggle the terminal panel', 'terminal', () => Panel.toggle()],
+  ['ctrl+j', 'Toggle the panel', 'panel', () => Panel.toggle()],
+  ['ctrl+b', 'Toggle the side bar', 'sideBar', () => toggleSide()],
+  ['ctrl+shift+e', 'Show Explorer', 'explorer', () => showSidePart('code')],
+  ['ctrl+shift+f', 'Search in files', 'search', () => focusSearch()],
+  ['ctrl+shift+g', 'Show Source Control', 'scm', () => showSidePart('scm')],
+  ['ctrl+f', 'Find in the page', 'find', () => { const box = VIEWS[S.view]?.find?.(); return box ? box.focus() : false; }],
+  ['ctrl+s', 'Save the file', 'save', () => S.view === 'file' && save()],
+  ['ctrl+w', 'Close the tab', 'closeTab', () => { const tab = activeTab(); if (tab) closeTab(tab.key); Docs.focus(); }],
+  ['ctrl+shift+t', 'Reopen the closed tab', 'reopenTab', () => closedTabs.length > 0 && openTab(closedTabs.pop())],
+  ['ctrl+tab', 'Open the tab shown before', 'recentTab', () => { showTab(Layout.recent(S.layout, false)); Docs.focus(); }],
+  ['ctrl+shift+tab', 'Open the tab shown before, the other way', 'recentTabBack', () => { showTab(Layout.recent(S.layout, true)); Docs.focus(); }],
+  ['ctrl+pagedown', 'Open the next tab', 'nextTab', () => stepTab(1)],
+  ['ctrl+pageup', 'Open the previous tab', 'previousTab', () => stepTab(-1)],
+  ['ctrl+\\', 'Split: the tab in a new group at the right', 'split', () => splitTab(S.layout.focus, activeTab().key, 'right')],
+  ['ctrl+1', 'Focus the first group', 'group1', () => focusGroup(1)],
+  ['ctrl+2', 'Focus the second group', 'group2', () => focusGroup(2)],
+  ['ctrl+3', 'Focus the third group', 'group3', () => focusGroup(3)],
+  ['ctrl+,', 'Open settings', 'settings', () => Settings.open()],
+  ['ctrl+g', 'Jump to what waits for you', 'waiting', () => goWaiting()],
+  ['ctrl+l', 'Show links and servers', 'links', () => toggleLinks()],
+  ['f1', 'Show the keys (also ? in an empty message box)', 'help', () => toggleHelp()],
   ['click', 'open a file, a change or a session as a tab; the Chat tab is the way back'],
-  ['ctrl+w', 'close the tab'],
-  ['ctrl+\\', 'split: the tab in a new group at the right'],
-  ['ctrl+tab', 'the tab shown before; Shift: the other way'],
-  ['ctrl+1 / 2 / 3', 'the first, second or third group'],
   ['1, 2, 3', 'pick that answer'],
-  ['ctrl+l', 'links and servers'],
   ['PgUp / PgDn', 'scroll'],
   ['ctrl + / − / 0', 'larger, smaller or normal text'],
-  ['? or F1', 'this help'],
 ];
 
 const S = {
@@ -1043,7 +1060,7 @@ function toggleLinks(show) {
 function toggleHelp(show) {
   const box = $('#help');
   box.hidden = !(show ?? box.hidden);
-  keyed($('#help-box'), 'help', () => [h('h2', { text: 'ai_sloth · keys' }), iconBtn('close', { class: 'icon-btn dlg-x' }, 'Close (Esc)'), HELP.map(([k, d]) => [h('div', { class: 'k', text: k }), h('div', { class: 'd', text: d })])]);
+  keyed($('#help-box'), 'help', () => [h('h2', { text: 'ai_sloth · keys' }), iconBtn('close', { class: 'icon-btn dlg-x' }, 'Close (Esc)'), KEYS.map(([k, d]) => [h('div', { class: 'k', text: k }), h('div', { class: 'd', text: d })])]);
   (box.hidden ? msg : $('#help-box')).focus();
 }
 
@@ -1117,28 +1134,40 @@ function keepTabInside(e, box) {
   if (at < 0) (stops[0] || box).focus(); else next.focus();
 }
 
+// A key as VS Code writes it, by where it is on the keyboard: ctrl+shift+p, ctrl+`, ctrl+pagedown, f1.
+const KEY_NAMES = { Backquote: '`', Backslash: '\\', Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: '\'', BracketLeft: '[', BracketRight: ']',
+  Minus: '-', Equal: '=', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+function keyOf(e) {
+  const c = e.code || '', name = KEY_NAMES[c] || (/^(Key|Digit)./.test(c) ? c.at(-1) : c || e.key);
+  return [(e.ctrlKey || e.metaKey) && 'ctrl', e.shiftKey && 'shift', e.altKey && 'alt', name.toLowerCase()].filter(Boolean).join('+');
+}
+const commandOf = (e) => KEYS.find((k) => k[2] && k[0] === keyOf(e));
+// From a terminal: the shell keeps every key but these two, which no shell uses.
+function passKey(e) {
+  const c = commandOf(e);
+  if (!['terminal', 'commands'].includes(c?.[2])) return false;
+  c[3]();
+  return true;
+}
+function stepTab(by) {
+  const g = Layout.group(S.layout, S.layout.focus), i = g.tabs.findIndex((t) => t.key === g.active);
+  showTab(g.tabs[(i + by + g.tabs.length) % g.tabs.length].key);
+  Docs.focus();
+}
+function focusGroup(n) {
+  const id = Layout.nth(S.layout, n);
+  if (id) { setLayout({ ...S.layout, focus: id }); Docs.focus(); }
+}
+const showSidePart = (activity) => { S.sideSettings = false; setLayout({ ...S.layout, activity, sideOpen: true }); };
+
 function onKey(e) {
+  if (document.querySelector('dialog[open]')) return null;  // a dialog has the keyboard; its own Esc closes it
   const over = overlay();
   if (over && e.key === 'Tab') return keepTabInside(e, over);
   // Enter or Space presses what acts as a button but is not one: a card's title line, a plan row, a picture, a word with a meaning
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[role="button"], [data-term]')) { e.preventDefault(); return e.target.click(); }
-  const command = e.ctrlKey || e.metaKey, empty = !msg.value;
-  if (command && e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); return focusSearch(); }  // VS Code's Search
-  const find = VIEWS[S.view]?.find?.();
-  if (command && e.key.toLowerCase() === 'f' && find) { e.preventDefault(); return find.focus(); }
-  if (command && e.key === ',' && !over) { e.preventDefault(); return Settings.open(); }
-  const tab = activeTab(), groupKey = !over && command && !e.altKey;  // the editor groups' keys, VS Code's
-  if (groupKey && e.key.toLowerCase() === 's' && S.view === 'file') { e.preventDefault(); return save(); }  // the shown file, wherever the keys are
-  if (groupKey && e.key.toLowerCase() === 'w') { e.preventDefault(); if (tab) closeTab(tab.key); return Docs.focus(); }
-  if (groupKey && e.key === '\\') { e.preventDefault(); return splitTab(S.layout.focus, tab.key, 'right'); }
-  if (groupKey && e.key === 'Tab') { e.preventDefault(); showTab(Layout.recent(S.layout, e.shiftKey)); return Docs.focus(); }
-  if (groupKey && ['1', '2', '3'].includes(e.key)) {
-    e.preventDefault();
-    const id = Layout.nth(S.layout, Number(e.key));
-    if (id) { setLayout({ ...S.layout, focus: id }); Docs.focus(); }
-    return null;
-  }
-  if (groupKey && e.key.toLowerCase() === 'j') { e.preventDefault(); return Panel.toggle(); }
+  const command = e.ctrlKey || e.metaKey, empty = !msg.value, bound = commandOf(e);
+  if (bound && (!over || bound[2] === 'help') && bound[3]() !== false) return e.preventDefault();
   // Esc closes what is open over the page (a menu, a dialog, a box being written); it is no way back from a page: its tab is
   if (e.key === 'Escape') {
     if (Menu.isOpen()) Menu.close();
@@ -1156,11 +1185,7 @@ function onKey(e) {
     else if (S.linksOpen) toggleLinks(false);
     else if (document.querySelector('.rv-edit, .sg-note')) closeEditor();
     else return null;
-  } else if (command && e.key === 'b') toggleSide();
-  else if (command && e.key === 'g') goWaiting();
-  else if (command && e.key === 'l') toggleLinks();
-  else if (e.key === 'F1') toggleHelp();
-  else if (e.key === 'PageUp' || e.key === 'PageDown') page(e.key === 'PageUp' ? -1 : 1);
+  } else if (e.key === 'PageUp' || e.key === 'PageDown') page(e.key === 'PageUp' ? -1 : 1);
   else if (command && empty && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && S.layout.sideOpen) { sideWidth(S.layout.sideWidth + (e.key === 'ArrowLeft' ? -16 : 16)); setLayout(S.layout); }
   else return onInputKey(e, empty);
   return e.preventDefault();
