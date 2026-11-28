@@ -196,11 +196,14 @@ function togglePadNew(show, entry = null, makeGlobal = false) {
   paintPadView();
   if (!show) return;
   const title = $('#pad-new-title'), named = GP.making ? 'Name: letters, digits, spaces, - and _' : 'Title (optional)';
+  $('#pad-head').replaceChildren(pageHead(GP.making ? 'New notepad' : entry ? `Edit ${entry.global ? 'notepad' : 'note'}` : 'New note'));
   $('#pad-box .pad-name').hidden = !!entry?.global;
-  $('#pad-new-kind').hidden = !GP.making;
+  $('#pad-new-kind').closest('label').hidden = !GP.making;
   $('#pad-new-kind').value = 'md';
-  title.placeholder = named;
+  $('#pad-attach').hidden = !!entry || GP.making;  // only a new task note keeps files beside it
+  title.placeholder = GP.making ? 'e.g. Review checklist' : 'e.g. 429 retry backoff and its edge cases';
   title.setAttribute('aria-label', named);
+  title.closest('label').firstChild.textContent = named;
   title.value = entry && !entry.global ? entry.title : '';
   $('#pad-new-text').value = entry ? padText(entry) : '';
   $('#pad-new-text').placeholder = GP.making ? 'Guidelines and anything every task should follow: Markdown, or HTML when the kind is .html.'
@@ -212,11 +215,23 @@ function togglePadNew(show, entry = null, makeGlobal = false) {
 }
 
 function paintPadFiles() {
-  $('#pad-files').replaceChildren(...S.padFiles.map((f) => h('div', { class: 'chip' },
-    f.kind === 'image' ? h('img', { src: f.url, alt: '' }) : h('span', { class: 'icon', text: '▤' }),
-    h('span', {}, h('div', { class: 'chip-name', title: f.name, text: f.name }), h('div', { class: 'chip-kind', text: f.kind })),
-    h('button', { type: 'button', class: 'remove', 'aria-label': `Remove ${f.name}`, title: `Remove ${f.name}`,
-      onclick: () => { S.padFiles = S.padFiles.filter((x) => x !== f); api.removeAttachment(f.path); paintPadFiles(); } }, Files.icon('close')))));
+  $('#pad-files').replaceChildren(...S.padFiles.map((f) => M3.inputChip({ label: f.name, icon: f.kind === 'image' ? 'image' : 'description',
+    onRemove: () => { S.padFiles = S.padFiles.filter((x) => x !== f); api.removeAttachment(f.path); paintPadFiles(); } })));
+}
+
+function buildPadBox() {
+  const field = (id, options, attrs) => { const f = M3.textField(options); withId(f.input, id, attrs); return f; };
+  const pick = h('input', { type: 'file', multiple: true, hidden: true, onchange: (e) => { padTakeFiles([...e.target.files]); e.target.value = ''; } });
+  $('#pad-box').replaceChildren(h('div', { id: 'pad-head' }),
+    h('div', { class: 'pad-name flex items-end gap-2' }, withId(field('pad-new-title', { label: 'Title (optional)' }), null, { class: 'flex-1' }),
+      field('pad-new-kind', { options: [['md', '.md: Markdown'], ['html', '.html: HTML']] }, { 'aria-label': 'Kind of notepad' })),
+    field('pad-new-text', { rows: 12 }, { wrap: 'soft', 'aria-label': 'Text' }),
+    h('div', { class: 'flex flex-wrap items-center gap-2' }, h('div', { id: 'pad-files', class: 'contents' }),
+      withId(M3.assistChip({ label: 'Attach', icon: 'attach_file', onClick: () => pick.click() }), 'pad-attach', { title: 'Attach pictures or files (or paste them)' }), pick),
+    h('div', { id: 'pad-foot', class: 'flex items-center justify-end gap-2 border-0 border-t border-solid border-outline-variant pt-4' },
+      h('span', { id: 'pad-error', class: 'fv-said-line bad', role: 'alert' }), h('span', { class: 'mr-2 text-label-medium text-on-surface-variant', text: 'ctrl+s' }),
+      withId(M3.button({ label: 'Cancel', variant: 'text' }), 'pad-cancel', { title: 'Cancel (Esc)' }),
+      withId(M3.button({ label: 'Save', icon: 'check', type: 'submit' }), 'pad-save', { title: 'Save (ctrl+s)' })));
 }
 
 // Pictures and files pasted or dropped into the notepad page are kept with the note; pasted text goes in as text.
@@ -251,6 +266,7 @@ async function savePad(e) {
 }
 
 function wirePad() {
+  buildPadBox();
   $('#pad-add').addEventListener('click', () => togglePadNew(true));
   $('#notepad-add').addEventListener('click', () => togglePadNew(true, null, true));
   $('#grp-pad').addEventListener('click', (e) => { const r = e.target.closest('[data-pad]'); if (r) showPad(r.dataset.pad); });
