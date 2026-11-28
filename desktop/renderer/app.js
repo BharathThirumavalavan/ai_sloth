@@ -660,11 +660,11 @@ function paintCards() {
       ((card) => (m.member ? bin(role, `the member ${role}`, card) : card))(h('button', { class: 'row card', 'data-role': role, title: `Open the ${role}'s terminal${m.member ? ` · allowed to: ${(BASES[m.kind] || m.kind).toLowerCase()}${m.model ? ` · ${m.model}` : ''}` : ''}` },
         h('span', { class: `dot-only s-${m.state}`, text: STATES[m.state][0], title: STATES[m.state][1], 'aria-label': STATES[m.state][1] }), h('span', { class: 'who', text: role })))),
     h('div', { class: 'member-kids' },
-      m.helpers.map((x, i) => h('div', { class: 'row helper' }, M3.icon('subdirectory_arrow_right', { size: 14, cls: 'text-on-surface-variant' }),
-        h('span', { class: 'grow', title: x.what, text: `helper ${i + 1}` }),
-        h('span', { class: `right dot-only ${x.running ? 's-working' : 's-idle'}`, text: x.running ? '●' : '○', title: x.running ? `running${x.ago ? ` · ${x.ago}` : ''}` : 'done' }))),
+      m.helpers.map((x, i) => h('div', { class: 'row helper' },
+        h('span', { class: `dot-only ${x.running ? 's-working' : 's-idle'}`, text: x.running ? '●' : '○', title: x.running ? `running${x.ago ? ` · ${x.ago}` : ''}` : 'done' }),
+        h('span', { class: 'grow', title: x.what, text: `helper ${i + 1}` }))),
       m.smith && h('button', { class: 'row card smith', 'data-role': role, 'data-smith': 'yes' },
-        M3.icon('subdirectory_arrow_right', { size: 14, cls: 'text-on-surface-variant' }), h('span', { text: 'agent-smith', title: `Agent Smith, asked ${m.smith.length} time${m.smith.length === 1 ? '' : 's'}` })))))
+        h('span', { text: 'agent-smith', title: `Agent Smith, asked ${m.smith.length} time${m.smith.length === 1 ? '' : 's'}` })))))
     .concat(shells.map((t) => h('div', { class: 'member' }, h('div', { class: 'member-line' },
       h('span', { class: 'twist none' }),
       bin(t.name, `the terminal ${t.name}`, h('button', { class: 'row card shell', 'data-role': t.name, 'data-shell': t.state, title: t.state === 'running' ? `Open the terminal ${t.name}` : `Open the terminal ${t.name} again` },
