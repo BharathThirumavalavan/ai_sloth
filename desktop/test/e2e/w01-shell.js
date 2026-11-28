@@ -84,7 +84,7 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`return [...document.querySelector('#titlebar').children].filter((c) => c.getClientRects().length).map((c) => c.id)`), ['brand', 'title-center', 'title-tools', 'layout-ctl', 'win-ctl'], 'window-level things only');
     const cc = await box('#command-center'), mid = await box('#title-center'), bar = await box('#titlebar');
     assert.deepEqual([Math.abs((mid.left + mid.right) / 2 - (bar.left + bar.right) / 2) <= 1, bar.height, await T.js(`return [...document.querySelectorAll('#command-center > span:not(.icon)')].map((s) => s.textContent).join('')`)],
-      [true, 36, 'work·PLA-9999·Reminder emails name the wrong technician'], 'the command center and Board in the middle');
+      [true, 36, 'work·PLA-9999·Reminder emails name the wrong technician'], 'the command center and Tasks in the middle');
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#layout-ctl button')].map((b) => [b.id, b.getAttribute('aria-label'), b.getAttribute('aria-pressed')])`), [['side-toggle', 'Side bar (ctrl+b)', 'true'], ['panel-toggle', 'Panel (ctrl+j)', 'false']]);
     // a click on it lists the tasks of this app, then New task… and Manage tasks…; Esc closes the list
     await T.click('#command-center');
