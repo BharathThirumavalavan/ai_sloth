@@ -2799,6 +2799,9 @@ step('every bar has one centre line: each icon and word within 1px of it; the ti
         .filter(([, , off]) => Math.abs(off) > 1);
     }));`);
   assert.deepEqual(offCentre, [], 'items off their bar\'s centre line');
+  assert.deepEqual(await js(`const mid = (r) => (r.top + r.bottom) / 2; return [...document.querySelectorAll('#win-ctl button')].map((b) => { const g = b.querySelector('svg').getBoundingClientRect(), r = b.getBoundingClientRect();
+    return [b.dataset.win, Math.round(r.width), Math.round(r.height), Math.round(g.width), Math.round(g.height), Math.abs(mid(g) - mid(r)) <= 0.5]; })`),
+  [['min', 28, 28, 10, 10, true], ['max', 28, 28, 10, 10, true], ['close', 28, 28, 10, 10, true]], 'the window\'s buttons: one drawn set, each 10px in the same 28px button, on its centre');
   // the title bar: the logo as far from the left, the top and the bottom as the close button is from the right
   const [bar, logo, close] = await boxes(['#titlebar', '#brand img', '#win-ctl [data-win="close"]']);
   near(logo[0] - bar[0], bar[2] - close[2], 1, 'the title bar\'s left and right padding');

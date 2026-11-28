@@ -36,7 +36,7 @@
   };
   function iconButton({ icon: name, label, variant = 'standard', toggle = false, selected = false, size = 28, disabled, onClick } = {}) {
     const look = ICON_BUTTON[variant];
-    const glyph = icon(name, { size: size >= 32 ? 20 : 18 });
+    const glyph = typeof name === 'string' ? icon(name, { size: size >= 32 ? 20 : 18 }) : name;  // or a drawing of its own (the window's buttons)
     const el = h('button', { type: 'button', disabled, 'aria-label': label, 'data-variant': variant,
       class: `${BASE} ${size >= 32 ? 'size-8' : 'size-7'} ${look.disabled}` }, glyph);
     let painted = '';
