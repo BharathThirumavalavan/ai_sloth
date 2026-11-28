@@ -52,7 +52,12 @@ async function refreshGlobals() {
 const quietLine = (text) => h('p', { class: 'm-0 px-3 text-body-medium text-on-surface-variant', text });
 function paintRulesTab(host) {
   const rules = GP.rules?.rules || [], problems = GP.rules?.problems || [], fileOf = (pad) => (GP.list || []).find((n) => n.title === pad)?.name;
-  const notepad = (r) => (fileOf(r.notepad) ? M3.button({ label: r.notepad, variant: 'text', size: 28, onClick: () => { GP.shown = null; showPad(GLOBAL + fileOf(r.notepad)); } }) : r.notepad);
+  const notepad = (r) => {
+    if (!fileOf(r.notepad)) return r.notepad;
+    const link = M3.button({ label: r.notepad, variant: 'text', size: 28, onClick: () => { GP.shown = null; showPad(GLOBAL + fileOf(r.notepad)); } });
+    link.classList.add('-ml-3');  // its words on the column's edge, its padding in the cell's
+    return link;
+  };
   host.replaceChildren(h('div', { class: 'flex flex-col gap-6 p-6 font-sans' },
     problems.length ? h('section', { class: 'flex flex-col gap-2', 'aria-label': 'Not checked' }, M3.header({ title: 'Not checked' }),
       h('ul', { class: 'm-0 flex flex-col gap-1 pl-8 text-body-medium text-warn-icon' }, problems.map((p) => h('li', { text: p })))) : null,
