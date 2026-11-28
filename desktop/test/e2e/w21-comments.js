@@ -29,7 +29,7 @@ module.exports = (step, T) => {
     await T.click('#grp-files .ft-dir[data-path="review"]');
     await T.until('the file is listed', `!!document.querySelector('#grp-files .ft-file[data-path="review/target.js"]')`);
     await T.click('#grp-files .ft-file[data-path="review/target.js"]');
-    await T.until('the comments show under their lines', `document.querySelectorAll('.monaco-editor .cm-card').length >= 4`, 15000);
+    await T.until('the comments show under their lines', `[...document.querySelectorAll('.monaco-editor .cm-card')].filter((c) => c.getClientRects().length).length >= 4`, 15000);
     assert.deepEqual(await cards(), ['k1', 'k2', 'k3', 'k4'], 'the open and AI-fixed ones, not the closed one');
     assert.equal(await T.js(`return document.querySelector('${CARD('k1')} .md').textContent`), 'Why is line5 not awaited?', 'the words, formatted, never as markup');
     assert.deepEqual(await buttons('k1'), ['Resolve', 'Close', 'Cancel', 'Assign', 'Reply'], 'a review comment');
