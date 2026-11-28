@@ -115,6 +115,8 @@ functions.
 | `deviationCard` | `findings`: a list of `{ kind, what, file }`, shown as a table. `paused` (the default) shows the Paused pill. `onAccept()`. `onReject()` | `M3.deviationCard({ findings, onAccept, onReject })` |
 | `ruleRow` | `rule`: the rule in the user's words. `language`: shown as a chip. `maps`: the linter rule it maps to, in code type | `M3.ruleRow({ rule: 'No console.log', language: 'TypeScript', maps: 'eslint no-console' })` |
 | `ruleProposalCard` | `rule`, `language` and `maps`, as for `ruleRow`. `onApprove()`. `onReject()` | `M3.ruleProposalCard({ rule, language, maps, onApprove, onReject })` |
+| `reviewComment` | `author` (`'Code review'`). `icon`. `severity` (`'Blocking'`). `text`. `line`. `assignees`: names for the picker. `onAction({ action, comment, assignee })`: Assign, Resolve and Close open a composer (the choice, "How to fix (optional)", the assignee for Assign) whose button sends `'assign'`, `'resolve'` or `'close'` with the typed `comment`; Cancel and Reply send `'cancel'` and `'reply'` at once | `M3.reviewComment({ text, line: 44, assignees: ['Builder'], onAction })` |
+| `infoComment` | `author` (`'SonarQube'`). `icon`. `text`. `line`. `onDelete()`, its only action | `M3.infoComment({ text: 'Magic number 250.', line: 53, onDelete })` |
 
 ### Shared helpers (`core.js`)
 

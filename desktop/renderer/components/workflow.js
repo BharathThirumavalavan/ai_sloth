@@ -1,6 +1,6 @@
 // ai_sloth's own parts: agents, stages, the task board, the status bar, search, plan approval and lint rules.
 (function (root) {
-  const { h, icon, pressMorph, tooltip, button, iconButton, popover, statusBadge, countBadge, inlineTable, chatInput, card, avatar } = root.M3;
+  const { h, icon, arrowTarget, pressMorph, tooltip, button, iconButton, popover, menu, statusBadge, countBadge, inlineTable, chatInput, card, avatar } = root.M3;
 
   // count(n, word): "1 agent", "3 agents".
   const count = (n, word) => `${n} ${n === 1 ? word : `${word}s`}`;
@@ -260,5 +260,104 @@
         button({ label: 'Reject', variant: 'quiet', onClick: () => onReject?.() })))] });
   }
 
-  Object.assign(root.M3, { agentRow, agentsChip, stageList, stageCard, taskCard, boardColumn, statusBar, searchField, approvalCard, deviationCard, ruleRow, ruleProposalCard });
+  // segmented({ options: [{ id, label }], selected, label, onChange(id) }): M3 segmented buttons; the selected one fills
+  // and shows a check. Left and Right move the choice.
+  function segmented({ options, selected, label, onChange }) {
+    const buttons = options.map((o) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(o.id === selected), 'data-id': o.id,
+      class: 'group state-layer m-0 -ml-px inline-flex h-8 cursor-pointer items-center gap-1 border border-outline-variant bg-transparent px-3 font-sans text-label-large text-on-surface first:ml-0 first:rounded-l-full last:rounded-r-full aria-checked:bg-secondary-container aria-checked:text-on-secondary-container' },
+    icon('check', { size: 16, cls: 'hidden group-aria-checked:inline-block' }), o.label));
+    const choose = (b) => {
+      for (const x of buttons) x.setAttribute('aria-checked', String(x === b));
+      onChange(b.dataset.id);
+    };
+    for (const b of buttons) b.addEventListener('click', () => choose(b));
+    const el = h('div', { role: 'radiogroup', 'aria-label': label, class: 'inline-flex' }, buttons);
+    el.addEventListener('keydown', (e) => {
+      const i = buttons.indexOf(document.activeElement);
+      if (i < 0 || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return;
+      const next = arrowTarget(buttons, i, e.key === 'ArrowRight' ? 1 : -1);
+      next.focus();
+      choose(next);
+    });
+    return el;
+  }
+
+  // assigneePicker(names, onPick): a chip with the chosen agent's avatar and name that opens a menu of the others.
+  function assigneePicker(names, onPick) {
+    let current = names[0];
+    const el = h('button', { type: 'button', 'aria-haspopup': 'menu',
+      class: 'state-layer m-0 inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border-0 bg-surface-container-highest pl-1 pr-2 font-sans text-label-large text-on-surface' });
+    const show = () => {
+      el.setAttribute('aria-label', `Assignee: ${current}`);
+      el.replaceChildren(avatar({ initials: current[0], size: 24, agent: true }), current, icon('expand_more', { size: 18 }));
+    };
+    const pick = (name) => { current = name; show(); onPick(name); };
+    el.addEventListener('click', () => menu({ label: 'Assignee', items: names.map((n) => ({ label: n, selected: n === current, onClick: () => pick(n) })) }).open(el));
+    show();
+    return el;
+  }
+
+  const REVIEW_CHOICES = [{ id: 'assign', label: 'Assign' }, { id: 'resolve', label: 'Resolve' }, { id: 'close', label: 'Close' }];
+  const labelOf = (id) => REVIEW_CHOICES.find((c) => c.id === id).label;
+
+  // reviewComposer({ choice, assignees, onConfirm({ action, comment, assignee }), onCancel }): Assign, Resolve or Close,
+  // how to fix, and for Assign who does it. The confirm button is named after the choice.
+  function reviewComposer({ choice, assignees, onConfirm, onCancel }) {
+    let assignee = assignees[0] ?? null;
+    const fix = h('textarea', { rows: '2', placeholder: 'How to fix (optional)', 'aria-label': 'How to fix (optional)',
+      class: 'm-0 box-border min-h-16 w-full resize-y rounded-medium border-0 bg-surface-container-high p-3 font-sans text-body-medium text-on-surface outline-primary placeholder:text-on-surface-variant focus:outline-2' });
+    const picker = assignees.length > 0 && assigneePicker(assignees, (name) => { assignee = name; });
+    const confirm = button({ label: labelOf(choice), variant: 'tonal',
+      onClick: () => onConfirm({ action: choice, comment: fix.value.trim(), assignee: choice === 'assign' ? assignee : null }) });
+    const pick = (id) => {
+      choice = id;
+      confirm.lastChild.textContent = labelOf(id);
+      if (picker) picker.classList.toggle('invisible', id !== 'assign');
+    };
+    const el = h('div', { class: 'flex flex-col gap-3' },
+      segmented({ options: REVIEW_CHOICES, selected: choice, label: 'What to do', onChange: pick }), fix,
+      h('div', { class: 'flex items-center gap-2' }, picker, h('span', { class: 'flex-1' }), button({ label: 'Cancel', variant: 'quiet', onClick: onCancel }), confirm));
+    pick(choice);
+    return el;
+  }
+
+  // commentShell({ author, icon, badge, line, text, blocking }, actions): a comment card headed by its author chip, a
+  // severity pill and the line, then its text and actions; a blocking one has a red edge.
+  function commentShell({ author, icon: glyph, badge, line, text, blocking = false }, actions) {
+    return h('article', { 'aria-label': `Comment by ${author}`,
+      class: `box-border flex flex-col gap-2 rounded-large border border-outline-variant bg-surface-container-low p-3 font-sans ${blocking ? 'border-l-4 border-l-fail-icon' : ''}` },
+    h('div', { class: 'flex items-center gap-2' },
+      h('span', { class: 'inline-flex h-6 items-center gap-1 rounded-full bg-surface-container-highest px-2 text-label-medium-emphasized text-on-surface' }, icon(glyph, { size: 14 }), author),
+      badge,
+      line != null && h('span', { class: 'ml-auto font-mono text-label-small text-on-surface-variant', text: `line ${line}` })),
+    h('p', { class: 'm-0 text-body-medium text-on-surface', text }), actions);
+  }
+
+  // reviewComment({ author, icon, severity, text, line, assignees, onAction({ action, comment, assignee }) })
+  // A blocking review comment. Assign, Resolve and Close open the composer in its place; Cancel and Reply act at once.
+  function reviewComment({ author = 'Code review', icon: glyph = 'smart_toy', severity = 'Blocking', text = '', line, assignees = [], onAction } = {}) {
+    const act = (action, comment = '', assignee = null) => onAction?.({ action, comment, assignee });
+    const actions = h('div', { class: 'flex flex-wrap gap-1' }, ['Resolve', 'Close', 'Cancel', 'Assign', 'Reply'].map((label) => {
+      const id = label.toLowerCase();
+      const opensComposer = REVIEW_CHOICES.some((c) => c.id === id);
+      return button({ label, variant: 'quiet', onClick: () => (opensComposer ? openComposer(id) : act(id)) });
+    }));
+    let composer = null;
+    const closeComposer = () => { composer.replaceWith(actions); composer = null; };
+    function openComposer(choice) {
+      composer = reviewComposer({ choice, assignees, onCancel: closeComposer,
+        onConfirm: ({ action, comment, assignee }) => { closeComposer(); act(action, comment, assignee); } });
+      actions.replaceWith(composer);
+      composer.querySelector('textarea').focus();
+    }
+    return commentShell({ author, icon: glyph, line, text, blocking: true, badge: statusBadge({ role: 'fail', label: severity, icon: null, small: true }) }, actions);
+  }
+
+  // infoComment({ author, icon, text, line, onDelete }): a comment for information, such as SonarQube's; it can only be deleted.
+  function infoComment({ author = 'SonarQube', icon: glyph = 'monitoring', text = '', line, onDelete } = {}) {
+    return commentShell({ author, icon: glyph, line, text, badge: statusBadge({ role: 'info', label: 'Info', icon: null, small: true }) },
+      h('div', {}, button({ label: 'Delete', icon: 'delete', variant: 'quiet', onClick: () => onDelete?.() })));
+  }
+
+  Object.assign(root.M3, { agentRow, agentsChip, stageList, stageCard, taskCard, boardColumn, statusBar, searchField, approvalCard, deviationCard, ruleRow, ruleProposalCard, reviewComment, infoComment });
 })(window);
