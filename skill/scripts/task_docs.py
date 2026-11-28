@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """The task's documents (ai_sloth tasks): a design, a decision record, a how-to, as markdown the window shows (Mermaid
 blocks included, drawn by the window). <group>/docs/<slug>.md, listed in docs/index.json with {slug, title, by, at,
-summary, updated_by, updated_at}. Sessions write them only through their tools (notepad_mcp.py → group.sh doc), so
+summary, kind, updated_by, updated_at}; kind is doc, report or plan, and the user comments on a report's or plan's lines. Sessions write them only through their tools (notepad_mcp.py → group.sh doc), so
 every change says who made it and when.
 
   task_docs.py list <group>                                   the index (JSON)
-  task_docs.py add <group> <by> <title> <text> [<summary>]    a new document; prints its index entry
+  task_docs.py add <group> <by> <title> <text> [<summary> [<kind>]]   a new document; prints its index entry
   task_docs.py update <group> <by> <slug> <text> [<summary>]  replace a document's text; prints its index entry"""
 import fcntl
 import json
@@ -69,14 +69,14 @@ def problems(title, text):
            ([f"A document is {MAX} characters at most; split it."] if len(str(text or "")) > MAX else [])
 
 
-def add(g, by, title, text, summary=""):
+def add(g, by, title, text, summary="", kind="doc"):
     bad = problems(title, text)
     if bad:
         return None, " ".join(bad)
     with locked(g):
         idx = index(g)
         entry = {"slug": slug_for(str(title), {e.get("slug") for e in idx}), "title": str(title).strip()[:120], "by": by, "at": now(),
-                 "summary": str(summary or "").strip()[:300], "updated_by": None, "updated_at": None}
+                 "summary": str(summary or "").strip()[:300], "kind": kind, "updated_by": None, "updated_at": None}
         put(folder(g) / f"{entry['slug']}.md", str(text))
         put(folder(g) / "index.json", json.dumps(idx + [entry], indent=1) + "\n")
     return entry, None
@@ -102,8 +102,8 @@ def main(argv):
     if cmd == "list" and len(argv) == 2:
         print(json.dumps(index(g)))
         return 0
-    if cmd == "add" and len(argv) in (5, 6):
-        out, why = add(g, argv[2], argv[3], argv[4], argv[5] if len(argv) == 6 else "")
+    if cmd == "add" and len(argv) in (5, 6, 7):
+        out, why = add(g, argv[2], argv[3], argv[4], *argv[5:])
     elif cmd == "update" and len(argv) in (5, 6):
         out, why = update(g, argv[2], argv[3], argv[4], argv[5] if len(argv) == 6 else None)
     else:

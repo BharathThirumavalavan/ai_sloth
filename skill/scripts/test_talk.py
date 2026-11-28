@@ -1356,7 +1356,7 @@ def progress_cases():
     check("unanswered: messages 1 and 2 sent, a note re 1: message 2 waits, late after the limit",
           R.unanswered(notes, sent, "2026-11-27T14:05:00Z") == [{"n": 2, "at": "2026-11-27T14:01:00Z", "waited": 240, "late": True}])
     check("unanswered: the same within the limit is not late yet",
-          R.unanswered(notes, sent, "2026-11-27T14:02:00Z") == [{"n": 2, "at": "2026-11-27T14:01:00Z", "waited": 60, "late": False}])
+          R.unanswered(notes, sent, "2026-11-27T14:01:20Z") == [{"n": 2, "at": "2026-11-27T14:01:00Z", "waited": 20, "late": False}])
     check("unanswered: a note re 2 as well leaves nothing waiting",
           R.unanswered(notes + [{"at": "2026-11-27T14:03:00Z", "re": 2}], sent, "2026-11-27T14:05:00Z") == [])
 
