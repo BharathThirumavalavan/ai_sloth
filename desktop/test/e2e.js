@@ -505,7 +505,9 @@ step('the side bar: steps, Source Control\'s changes as a tree with their status
 });
 
 step('a changed file opens its diff, side by side by default or one column; a click on a step goes back to the chat', async () => {
-  assert.deepEqual(await js(`return [...document.querySelectorAll('.egroup [role=tab]')].map((t) => [t.querySelector('[data-part=label]').textContent, t.classList.contains('on'), t.querySelector('button').hidden])`), [['Chat', true, true]], 'the chat\'s chip heads the strip, alone at first: no × with nothing else to show');
+  assert.deepEqual(await js(`return [...document.querySelectorAll('.egroup [role=tab]')].map((t) => [t.querySelector('[data-part=label]').textContent, t.classList.contains('on'), !t.querySelector('button').getClientRects().length])`), [['Chat', true, true]], 'the chat\'s chip heads the strip, alone at first: no × with nothing else to show');
+  assert.deepEqual(await js(`const t = document.querySelector('.egroup [data-key="chat"]'), s = getComputedStyle(t); return [t.getBoundingClientRect().height, s.paddingLeft, s.paddingRight, !!t.closest('.egroup').querySelector('.crumbs:not(:empty)')?.getClientRects().length]`),
+    [28, '12px', '12px', false], 'alone it is an active editor tab: 28px, even padding, and no breadcrumbs row (the chat has no path)');
   const [bellOnChat] = await boxes(['#bell']);
   await js(`[...document.querySelectorAll('#grp-changes .scm-file')].find((f) => f.dataset.path === 'app/reminders.js').click()`);
   // VS Code's diff editor, side by side at first: 3 lines added and 2 taken out, in its own two editors

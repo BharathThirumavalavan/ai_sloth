@@ -147,6 +147,7 @@
   const CLOSE_SHOWS = {
     active: { close: 'hidden group-aria-selected:inline-flex', tab: 'pr-3 aria-selected:pr-1' },
     always: { close: 'inline-flex', tab: 'pr-1' },
+    never: { close: 'hidden', tab: 'pr-3' },
   };
 
   function tabPill({ label, icon: glyph, picture, note, active = false, closeLabel, closeIcon = 'close', closeShows = 'always', onClick, onClose }) {
@@ -182,14 +183,15 @@
     return el;
   }
 
-  function chatChip({ open = true, onToggle } = {}) {
+  // closable false: the chat is the only tab and has nowhere to go, so it has no ×
+  function chatChip({ open = true, closable = true, onToggle } = {}) {
     const set = (on) => {
       if (on === open) return;
       open = on;
       el.setActive(on);
       onToggle?.(on);
     };
-    const el = tabPill({ label: 'Chat', icon: 'forum', active: open, closeLabel: 'Close the chat', closeShows: 'active', onClick: () => set(true), onClose: () => set(false) });
+    const el = tabPill({ label: 'Chat', icon: 'forum', active: open, closeLabel: 'Close the chat', closeShows: closable ? 'active' : 'never', onClick: () => set(true), onClose: () => set(false) });
     return el;
   }
 
