@@ -5,7 +5,7 @@ const { app, BrowserWindow } = require('electron');
 const { driver, sleep, drawnRgb } = require('./drive');
 
 const GALLERY = path.join(__dirname, '../renderer/components/gallery.html');
-const SECTIONS = ['bubble', 'approval', 'link-chip', 'table', 'chat-input', 'reply', 'badges', 'button', 'icon-button', 'fab', 'extended-fab', 'fab-menu',
+const SECTIONS = ['bubble', 'approval', 'link-chip', 'table', 'chat-input', 'reply', 'badges', 'button', 'icon-button',
   'chip-filter', 'chip-assist', 'chip-input', 'text-field', 'chip-status', 'switch', 'checkbox', 'list', 'rail', 'tabs', 'editor-tab', 'header', 'brand', 'card', 'floating-card', 'menu',
   'dialog', 'tooltip', 'divider', 'avatar', 'elevation', 'agent-row', 'agents-chip', 'stage-list', 'stage-card', 'board', 'status-bar', 'search-field', 'approval-card', 'rules', 'review-comment', 'status-line'];
 const SETTLE = 900;  // the slowest spring here (spatial default: 380, damping 0.8) is within 1% of its end by then
@@ -144,16 +144,6 @@ app.whenReady().then(async () => {
       assert.deepEqual(r, [['true', true, '', 12], ['false', false, '', 14]]);
     });
 
-    await step('FAB menu: opening turns the button into a round close button and brings in its items; Escape closes it', async () => {
-      const r = await js(`const m = M3.fabMenu({ items: [{ icon: 'chat', label: 'New chat' }, { icon: 'description', label: 'New note' }] }); document.body.append(m);
-        const btn = m.lastElementChild; btn.click(); await new Promise((r) => setTimeout(r, ${SETTLE}));
-        const open = [btn.getAttribute('aria-expanded'), btn.textContent, M3.cornerRadius(btn), [...m.querySelectorAll('[role=menuitem]')].map((x) => getComputedStyle(x).opacity)];
-        m.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); await new Promise((r) => setTimeout(r, ${SETTLE}));
-        const closed = [btn.getAttribute('aria-expanded'), btn.textContent, M3.cornerRadius(btn), m.querySelectorAll('[role=menuitem]').length]; m.remove();
-        return [open, closed]`);
-      assert.deepEqual(r, [['true', 'close', 20, ['1', '1']], ['false', 'add', 12, 0]]);
-    });
-
     await step('chat input: send is off until there is text; Enter sends and clears', async () => {
       const r = await js(`const sent = [], f = M3.chatInput({ onSend: (t) => sent.push(t) }), send = f.querySelector('button');
         document.body.append(f);
@@ -209,13 +199,13 @@ app.whenReady().then(async () => {
       assert.deepEqual(r, [true, [0, 0, 0, 82], false]);
     });
 
-    await step('elevation: FAB rests at level 3 and hover is level 4', async () => {
-      const shadow = () => js(`return getComputedStyle(document.querySelector('#sec-elevation button')).boxShadow`);
-      assert.ok((await shadow()).endsWith('rgba(0, 0, 0, 0.3) 0px 1px 3px 0px, rgba(0, 0, 0, 0.15) 0px 4px 8px 3px'), 'level 3 at rest');
-      const [x, y] = await js(`const f = document.querySelector('#sec-elevation button'); f.scrollIntoView({ block: 'center' }); const r = f.getBoundingClientRect(); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)]`);
+    await step('elevation: an elevated card rests at level 1 and hover is level 2', async () => {
+      const shadow = () => js(`return getComputedStyle(document.querySelector('#sec-elevation [role=button]')).boxShadow`);
+      assert.ok((await shadow()).endsWith('rgba(0, 0, 0, 0.3) 0px 1px 2px 0px, rgba(0, 0, 0, 0.15) 0px 1px 3px 1px'), `level 1 at rest: ${await shadow()}`);
+      const [x, y] = await js(`const f = document.querySelector('#sec-elevation [role=button]'); f.scrollIntoView({ block: 'center' }); const r = f.getBoundingClientRect(); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)]`);
       win.webContents.sendInputEvent({ type: 'mouseMove', x, y });
       await sleep(400);
-      assert.ok((await shadow()).endsWith('rgba(0, 0, 0, 0.3) 0px 2px 3px 0px, rgba(0, 0, 0, 0.15) 0px 6px 10px 4px'), `level 4 on hover: ${await shadow()}`);
+      assert.ok((await shadow()).endsWith('rgba(0, 0, 0, 0.3) 0px 1px 2px 0px, rgba(0, 0, 0, 0.15) 0px 2px 6px 2px'), `level 2 on hover: ${await shadow()}`);
       win.webContents.sendInputEvent({ type: 'mouseMove', x: 1, y: 1 });
     });
 

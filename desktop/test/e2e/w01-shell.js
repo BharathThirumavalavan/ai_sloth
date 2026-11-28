@@ -440,9 +440,9 @@ module.exports = (step, T) => {
 
   step('W1 the board\'s New task closes the board and shows the New task page, in view', async () => {
     await T.click('#tasks-open');
-    const newTask = `[...document.querySelectorAll('#board button')].find((b) => b.textContent.includes('New task'))`;
-    await T.until('the board is open with its New task button', `!document.querySelector('#board').hidden && !!${newTask}`);
-    await T.js(`${newTask}.click()`);
+    await T.until('the board is open with New task in its header, beside Close', `!document.querySelector('#board').hidden && document.querySelector('#board-new').getAttribute('aria-label') === 'New task'
+      && document.querySelector('#board-new').nextElementSibling === document.querySelector('#board-close')`);
+    await T.click('#board-new');
     await T.until('the board closed, the New task page on screen with nothing over its title', `document.querySelector('#board').hidden && (() => { const t = document.querySelector('.view-newtask h1'), r = t?.getBoundingClientRect();
       return !!r && r.width > 0 && t.contains(document.elementFromPoint(r.left + 4, r.top + r.height / 2)); })()`);
     await T.shot('w01-board-new-task');
