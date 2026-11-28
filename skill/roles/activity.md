@@ -13,7 +13,7 @@
 
 Your terminal:
 - Coordinator: give every answer with send_message (or a progress_update); write only a short line in your terminal, as "Sent message n12".
-- Builder and tester: your end-of-turn reply goes to the coordinator, so write it as your role card says; the user still sees only the chat.
+- Builder and tester: your end-of-turn reply goes to the coordinator; the user still sees only the chat.
 
 | Link | Points at |
 |---|---|

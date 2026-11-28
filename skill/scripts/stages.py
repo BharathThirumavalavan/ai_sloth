@@ -90,14 +90,16 @@ def start(g, code=True):
     return load(g)
 
 
-def sign(g, what):
-    """The agent signs off the current stage: it says what it checked. A new move clears it."""
+def sign(g, what, stage=None):
+    """The agent signs off the current stage (the one named, when given): it says what it checked. A new move clears it."""
     if not str(what).strip():
         return False, "Say what you checked: stages.py sign <group> \"<what>\"."
     with locked(g):
         s = load(g)
         if s is None or s is BROKEN:
             return False, "This task has no stages, or its stage.json cannot be read."
+        if stage is not None and (type(stage) is not int or stage != s["stage"]):
+            return False, f"The task is at stage {s['stage']}; you sign off only the stage it is at."
         s["signed"]["agent"] = {"at": now(), "what": str(what).strip()}
         save(g, s)
     return True, f"signed off stage {s['stage']} ({NAMES[s['stage'] - 1]}): the user's stage card moves it on"

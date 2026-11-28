@@ -8,7 +8,7 @@
 #   group.sh note    ... re:N [--form <kind> "<why>"]                ai_sloth: the reply's form follows the user's words (ask_kind.py); --form overrides it, logged
 #   group.sh doing   <issue> <role> <point> <step>/<total> "<what>"   say which step you are on (the window's and the status note's "3 of 5")
 #   group.sh unanswered <issue>                                      the user's messages no note answers yet
-#   group.sh report  <issue> <by> <report|plan> "<title>" <file.md>  ai_sloth: a report or plan page, checked like a note; Mermaid blocks drawn
+#   group.sh report  <issue> <by> <report|plan|doc> "<title>" <file.md> [summary]   ai_sloth: a page, checked like a note; Mermaid blocks drawn
 #   group.sh inbox   <issue> [--all]                                  print the last ten notes, or all of them
 #   group.sh inbox-new <issue>                                       print the notes not shown yet
 #   group.sh talk    <issue>                                         the user's terminal, no AI: the agreed plan on top, notes, a line to the coordinator
@@ -389,7 +389,7 @@ ENVIRONMENT
     fi
   done < <(jq -c --arg c "$card" '.includes[$c] // [] | .[]' <<<"$PJ")
   printf '\n' >>"$out"; cat "$(jq -r --arg d "$SKILL/roles/approvals.md" '.roles.approvals // $d' <<<"$PJ")" >>"$out"  # one definition of what needs a yes, for every role
-  ! sloth || { printf '\n'; sed -e "s|{task}|$issue|g; s|{role}|$role|g; s|{folder}|$(cfg "cwd.$role")|g" "$SKILL/roles/activity.md"; } >>"$out"
+  ! sloth || { printf '\n'; "$PY" "$SKILL/scripts/window.py" guide "$issue" "$role" "$(cfg "cwd.$role")"; } >>"$out"
   # A group started by ai_sloth: its secrets are saved by the user in the ai_sloth window, encrypted in the group folder.
   if [ "$(jq -r '.front // empty' "$G/group.json")" = ai_sloth ]; then
     # The parts that name a connection appear only when the task's preset has it (settings.py parts).
@@ -1384,24 +1384,25 @@ if max(words) > 60:
       '.linear=$u | if (.task_title // "") == "" and $t != "" then .task_title=$t else . end'
     echo "$url" ;;
 
-  doc)  # the task's documents (task_docs.py): the sessions' add_doc and update_doc tools, and the window, come through here
+  doc)  # the task's documents (task_docs.py): the sessions' update_doc tool and the window come through here
     sloth || die "doc: the task's documents are for tasks started with ai_sloth"
     exec "$PY" "$SKILL/scripts/task_docs.py" "${1:-}" "$G" "${@:2}" ;;
 
   report)
     sloth || die "report: reports are for tasks started with ai_sloth"
-    by="${1:-}"; kind="${2:-}"; title="${3:-}"; f="${4:-}"
-    case "$kind" in report|plan) ;; *) die "report: the kind is report or plan" ;; esac
+    by="${1:-}"; kind="${2:-}"; title="${3:-}"; f="${4:-}"; summary="${5:-}"
+    case "$kind" in report|plan|doc) ;; *) die "report: the kind is report, plan or doc" ;; esac
     [ -f "$f" ] || die "report: give the markdown in a file"
     text="$(cat "$f")"; prose="$(awk '/^```mermaid/{m=1; next} m && /^```/{m=0; next} !m' <<<"$text")"
-    p=(); readable "$prose" 1000000; filler "$prose"; explained "$prose"
+    [ -n "$summary" ] || summary="$(grep -m1 '[^[:space:]]' <<<"$prose" | sed -E 's/^#+[[:space:]]*//')"
+    p=(); ASK_OK=1 readable "$prose" 1000000; filler "$prose"; explained "$prose"
     while IFS= read -r l; do [ -z "$l" ] || p+=("A diagram: $l"); done < <(awk '/^```mermaid/{m=1; print "%%next"; next} m && /^```/{m=0; next} m' <<<"$text" \
       | "$PY" "$SKILL/scripts/window.py" mermaid --blocks)
     if [ "${#p[@]}" -gt 0 ]; then
       { echo "report refused; the user has not seen it. Fix every point below and write it again:"; printf -- '- %s\n' "${p[@]}"; } >&2
       exit 1
     fi
-    exec "$PY" "$SKILL/scripts/task_docs.py" add "$G" "$by" "$title" "$text" "" "$kind" ;;
+    exec "$PY" "$SKILL/scripts/task_docs.py" add "$G" "$by" "$title" "$text" "$summary" "$kind" ;;
 
   comment)  # review comments (comments.py): the sessions' tools (notepad_mcp.py) and the window come through here
     sloth || die "comment: review comments are for tasks started with ai_sloth"

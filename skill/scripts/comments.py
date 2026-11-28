@@ -204,11 +204,16 @@ def assign(g, cid, role):
 
 
 def from_lint(g, findings, repo):
-    """rules.py lint findings (in code_findings' form) as blocking lint comments; repo is the repository folder."""
+    """rules.py lint findings (in code_findings' form) as blocking lint comments; repo is the repository folder. A finding
+    with an open lint comment on the same file, line and rule keeps that comment."""
     out = []
     w = cards.work(g)
+    still = {(r["file"], r["line"], r["rule"]): r for r in records(g) if r["kind"] == "lint" and r["status"] in ("open", "resolved_by_ai")}
     for f in findings:
         rel = str((Path(repo) / f["path"]).resolve().relative_to(w)) if w and cards.inside(Path(repo) / f["path"], w) else f["path"]
+        if (rel, f["lines"][0], f["rule"]) in still:
+            out.append(still[(rel, f["lines"][0], f["rule"])])
+            continue
         r, why = add(g, "lint", rel, f["lines"][0], f'{f["rule"]} "{f["words"]}": {f["what"]}', end_line=f["lines"][1], kind="lint", rule=f["rule"], severity="major")
         out.append(r or {"problem": why, "finding": f})
     return out

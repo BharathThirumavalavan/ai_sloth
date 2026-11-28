@@ -53,7 +53,6 @@ TOOLS = [
      "description": "Replace a task document's text (its slug comes from add_doc). The change is recorded with who made it.",
      "inputSchema": {"type": "object", "required": ["slug", "text"], "properties": {
          "slug": TEXT, "text": {**TEXT, "description": "The whole new text, as markdown"}, "summary": TEXT}}},
-    # review comments (comments.py): findings on the task's code lines, which the user resolves, closes or assigns in the window
     {"name": "add_comment",
      "description": "Put a review comment on lines of the task's code, where the user sees it on the diff in the ai_sloth window. "
                     "One comment per finding. A blocker or major finding, and every lint break, blocks the Review stage until the user resolves it. "
@@ -72,10 +71,6 @@ TOOLS = [
     {"name": "reply_to_comment",
      "description": "Answer a review comment: a question, or what you found.",
      "inputSchema": {"type": "object", "required": ["id", "body"], "properties": {"id": {**TEXT, "description": "As k12"}, "body": TEXT}}},
-    {"name": "list_comments",
-     "description": "The task's review comments, with their status (open, resolved, resolved_by_ai, closed) and who they are assigned to.",
-     "inputSchema": {"type": "object", "properties": {"file": TEXT, "status": {"type": "string", "enum": ["open", "resolved", "resolved_by_ai", "closed"]},
-                                                      "blocking": {"type": "boolean"}}}},
     {"name": "delete_comment",
      "description": "Delete an info comment you wrote, when it is no longer useful. Review comments are never deleted: they end resolved, closed or cancelled.",
      "inputSchema": {"type": "object", "required": ["id"], "properties": {"id": TEXT}}},
@@ -83,7 +78,6 @@ TOOLS = [
      "description": "After you fixed what a comment says, mark it resolved by AI, saying what you changed. The user accepts or reopens it; "
                     "only the user resolves or closes a comment.",
      "inputSchema": {"type": "object", "required": ["id", "body"], "properties": {"id": TEXT, "body": {**TEXT, "description": "What you changed"}}}},
-    # agent activity: the progress board, reminders for background agents, and the chat's messages
     {"name": "progress_update",
      "description": "Say what you, or a background agent you started, are working on; the user sees it on the progress board. "
                     "A background agent writes as <session>/<short-name>, the name its session gave it.",
@@ -133,8 +127,10 @@ TOOLS = [
      "inputSchema": {"type": "object", "required": ["title", "markdown"], "properties": {
          "title": TEXT, "markdown": TEXT, "kind": {"type": "string", "enum": ["report", "plan"]}}}},
     {"name": "read_comments",
-     "description": "The comments on a report or plan (doc:<slug>), on the code (code), or of one review (r2), with their replies.",
-     "inputSchema": {"type": "object", "properties": {"target": TEXT}}},
+     "description": "The comments with their replies, status and who they are assigned to: all, or those on a report or plan "
+                    "(doc:<slug>), on the code (code), or of one review (r2).",
+     "inputSchema": {"type": "object", "properties": {"target": TEXT, "blocking": {"type": "boolean"},
+                                                      "status": {"type": "string", "enum": ["open", "resolved", "resolved_by_ai", "closed"]}}}},
     {"name": "run_lint",
      "description": "Run the user's lint rules on the changed files (or the ones named); each finding becomes a lint comment.",
      "inputSchema": {"type": "object", "properties": {"files": {"type": "array", "items": TEXT}}}},
@@ -152,11 +148,11 @@ TOOLS = [
      "inputSchema": {"type": "object", "required": ["stage", "what"], "properties": {"stage": {"type": "integer"}, "what": TEXT}}},
 ]
 WINDOW = {"send_message", "send_diagram", "ask_approval", "submit_review", "write_report", "read_comments", "run_lint", "run_checks",
-          "show_file", "stage_status", "sign_stage"}
+          "show_file", "stage_status", "sign_stage", "add_comment", "add_doc"}
 
 
 def pad(group, issue, *args, verb="pad"):
-    done = subprocess.run([group, verb, issue, *args], capture_output=True, text=True, timeout=30)
+    done = subprocess.run([group, verb, issue, *args], capture_output=True, text=True, timeout=120)
     return done.returncode == 0, (done.stdout if done.returncode == 0 else done.stderr or done.stdout).strip()
 
 
@@ -182,19 +178,10 @@ def call(group, issue, role, name, a):
         return pad(group, issue, role, "note", str(a.get("text", "")), *pin)
     if name == "mark_note_done":
         return pad(group, issue, role, "done", str(a.get("id", "")))
-    if name == "add_doc":
-        return pad(group, issue, "add", f"agent:{role}", str(a.get("title", "")), str(a.get("text", "")), str(a.get("summary", "")), verb="doc")
     if name == "update_doc":
         return pad(group, issue, "update", f"agent:{role}", str(a.get("slug", "")), str(a.get("text", "")), *([str(a["summary"])] if a.get("summary") else []), verb="doc")
-    if name == "add_comment":
-        opts = [x for k in ("end_line", "severity", "kind", "rule", "commit") if a.get(k) not in (None, "")
-                for x in (f"--{'end' if k == 'end_line' else k}", str(a[k]))]
-        return comment(group, issue, "add", by, str(a.get("file", "")), str(a.get("line", "")), str(a.get("body", "")), *opts)
     if name == "reply_to_comment":
         return comment(group, issue, "reply", str(a.get("id", "")), f"agent:{role}", str(a.get("body", "")))
-    if name == "list_comments":
-        opts = [x for k in ("file", "status") if a.get(k) for x in (f"--{k}", str(a[k]))] + (["--blocking"] if a.get("blocking") else [])
-        return comment(group, issue, "list", *opts)
     if name == "delete_comment":
         return comment(group, issue, "delete", str(a.get("id", "")), by)
     if name == "mark_resolved_by_ai":

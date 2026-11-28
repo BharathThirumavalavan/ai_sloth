@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The ai_sloth window as a session's tools: answer, draw, ask, review, report, lint, check, point and stage.
-Usage: window.py mermaid [--blocks] < diagrams (split at %%next lines); prints each problem"""
+Usage: window.py mermaid [--blocks] < diagrams (split at %%next lines) | window.py guide <task> <role> <folder>"""
 import json
 import re
 import subprocess
@@ -17,14 +17,19 @@ DIAGRAMS = ("flowchart", "graph", "stateDiagram", "stateDiagram-v2", "classDiagr
             "journey", "mindmap", "timeline")
 MERMAID_MAX = 8000
 RUNNERS = {"pnpm-lock.yaml": "pnpm", "yarn.lock": "yarn", "package-lock.json": "npm"}
+GUIDE = Path(__file__).resolve().parents[1] / "roles" / "activity.md"
 
 
 def mermaid_problems(text):
     """What keeps a Mermaid diagram from being drawn; [] when nothing does."""
     first = next((line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith("%%")), "")
     kind = first.split()[0] if first else ""
-    return ([] if kind in DIAGRAMS else [f"It starts with its type ({', '.join(DIAGRAMS)}), not \"{first[:40]}\"."]) + \
-           ([f"It is {len(text)} characters; {MERMAID_MAX} at most."] if len(text) > MERMAID_MAX else [])
+    problems = [] if kind in DIAGRAMS else [f"It starts with its type ({', '.join(DIAGRAMS)}), not \"{first[:40]}\"."]
+    return problems + ([f"It is {len(text)} characters; {MERMAID_MAX} at most."] if len(text) > MERMAID_MAX else [])
+
+
+def guide(task, role, folder):
+    return GUIDE.read_text().replace("{task}", task).replace("{role}", role).replace("{folder}", folder)
 
 
 def draft(g, name, text):
@@ -49,8 +54,9 @@ def note(g, run, role, text, reply_to, *more):
     re_args, why = reply_args(g, reply_to)
     if why:
         return False, why
-    ok, out = run(role, "info", str(text), *re_args, *more, verb="note")
-    return (True, f"Sent message n{len(R.jsonl(g / 'inbox.jsonl'))}") if ok else (False, out)
+    with stages.locked(g, ".inbox.lock"):
+        ok, out = run(role, "info", str(text), *re_args, *more, verb="note")
+        return (True, f"Sent message n{len(R.jsonl(g / 'inbox.jsonl'))}") if ok else (False, out)
 
 
 def send_diagram(g, run, role, mermaid, caption, reply_to):
@@ -72,38 +78,51 @@ def ask_approval(g, run, card, reply_to):
         f.unlink()
 
 
+def place(g, by, c):
+    """One comment on lines of the task's code or a page: (record, None) or (None, why not)."""
+    c = c if isinstance(c, dict) else {}
+    return comments.add(g, by, str(c.get("file", "")), c.get("line"), c.get("body"), c.get("end_line"), commit=c.get("commit") or None,
+                        kind=c.get("kind") or "review", rule=c.get("rule"), severity=c.get("severity") or "minor")
+
+
+def add_comment(g, by, c):
+    r, why = place(g, by, c)
+    return (True, json.dumps(r, ensure_ascii=False)) if r else (False, why)
+
+
 def submit_review(g, by, summary, found):
     """A review the user reads in the window: a summary, and a comment on lines for each finding."""
     if not str(summary or "").strip() or not isinstance(found, list) or not found:
         return False, "A review has a summary and at least one comment."
     ids, bad = [], []
     for c in found:
-        c = c if isinstance(c, dict) else {}
-        r, why = comments.add(g, by, str(c.get("file", "")), c.get("line"), c.get("body"), c.get("end_line"), kind=c.get("kind") or "review",
-                              rule=c.get("rule"), severity=c.get("severity") or "minor")
+        r, why = place(g, by, c)
         if r:
             ids.append(r["id"])
         else:
-            bad.append(f"{c.get('file')}:{c.get('line')}: {why}")
+            bad.append(f"{c.get('file') if isinstance(c, dict) else c}: {why}")
     if not ids:
         return False, "No comment could be placed: " + " ".join(bad)
-    n = len(R.jsonl(g / "reviews.jsonl")) + 1
-    R.record(g, "reviews.jsonl", {"at": R.now(), "id": f"r{n}", "by": by, "summary": str(summary).strip(), "comments": ids})
+    with stages.locked(g, ".reviews.lock"):
+        n = len(R.jsonl(g / "reviews.jsonl")) + 1
+        R.record(g, "reviews.jsonl", {"at": R.now(), "id": f"r{n}", "by": by, "summary": str(summary).strip(), "comments": ids})
     return True, json.dumps({"review": f"r{n}", "comments": ids, "not_placed": bad})
 
 
-def write_report(g, run, role, title, markdown, kind):
+def write_report(g, run, role, title, markdown, kind, summary=""):
+    """A report, plan or document page, checked like a chat note; answers its index entry."""
     f = draft(g, "report", str(markdown))
     try:
-        ok, out = run(f"agent:{role}", str(kind), str(title), str(f), verb="report")
+        return run(f"agent:{role}", str(kind), str(title), str(f), *([str(summary)] if summary else []), verb="report")
     finally:
         f.unlink()
-    return (True, f"Written; point to it as doc:{json.loads(out)['slug']}") if ok else (False, out)
 
 
-def read_comments(g, target):
-    """The comments on a report or plan (doc:<slug>), on the code (code), or of one review (r<N>), with their replies."""
-    every = comments.listing(g)
+def read_comments(g, target=None, status=None, blocking=None):
+    """The comments with their replies: all, or those on a page (doc:<slug>), on the code (code) or of one review (r<N>)."""
+    every = comments.listing(g, status=status, blocking=blocking)
+    if target in (None, ""):
+        return True, json.dumps(every, ensure_ascii=False)
     if target == "code":
         return True, json.dumps([c for c in every if not c["file"].startswith("doc:")], ensure_ascii=False)
     if str(target).startswith("doc:"):
@@ -120,22 +139,50 @@ def run_lint(g, files=None):
     return True, json.dumps({"lint_comments": placed, "not_placed": [c for c in out["comments"] if "id" not in c], "not_checked": out["missing"]})
 
 
-def run_checks(g):
-    """The Testing stage's check: lint, then each changed repository's own build script and its changed test files."""
-    found = {"lint": json.loads(run_lint(g)[1]), "runs": []}
+def manifest(d):
+    return any((d / f).exists() for f in ("package.json", "pyproject.toml"))
+
+
+def projects(g):
+    """(project folder, its changed files by path in it) for each task repository and each folder one level down that
+    holds a package.json or pyproject.toml and has changes."""
+    seen = {}
     for repo in cards.folders(g):
-        names = comments.changed(repo) if (Path(repo) / ".git").exists() else []
-        scripts = R.load(Path(repo) / "package.json", {}).get("scripts") or {}
-        tool = next((t for f, t in RUNNERS.items() if (Path(repo) / f).exists()), "npm")
+        root = Path(repo)
+        if not (root / ".git").exists():
+            continue
+        names = comments.changed(repo)
+        subs = [d for d in sorted(root.iterdir()) if d.is_dir() and d.name not in (".git", "node_modules") and manifest(d)]
+        for p in ([root] if manifest(root) else []) + subs:
+            prefix = "" if p == root else p.name + "/"
+            mine = [n[len(prefix):] for n in names if n.startswith(prefix) and (prefix or not any(n.startswith(s.name + "/") for s in subs))]
+            seen.setdefault(p.resolve(), [n for n in mine if (p / n).exists()])
+    return [(p, names) for p, names in seen.items() if names]
+
+
+def steps(p, names):
+    """The build and test commands a project's own files name, for its changed test files."""
+    if (p / "package.json").exists():
+        scripts = R.load(p / "package.json", {}).get("scripts") or {}
+        tool = next((t for f, t in RUNNERS.items() if (p / f).exists()), "npm")
         tests = [n for n in names if re.search(r"\.(test|spec)\.\w+$", n)]
-        for step, cmd in (("build", [tool, "run", "build"]), ("test", [tool, "test", "--", *tests])):
-            if names and step in scripts and (step == "build" or tests):
-                try:
-                    r = subprocess.run(cmd, cwd=repo, capture_output=True, text=True, timeout=900)
-                    ok, tail = r.returncode == 0, (r.stdout + r.stderr)[-1500:]
-                except (OSError, subprocess.TimeoutExpired) as e:
-                    ok, tail = False, str(e)
-                found["runs"].append({"repo": repo, "step": step, "command": " ".join(cmd), "passed": ok, "output_end": tail})
+        return ([("build", [tool, "run", "build"])] if "build" in scripts else []) + \
+               ([("test", [tool, "test", "--", *tests])] if "test" in scripts and tests else [])
+    tests = [n for n in names if re.search(r"(^|/)test_\w+\.py$|_test\.py$", n)]
+    return [("test", ["python3", "-m", "pytest", *tests])] if tests else []
+
+
+def run_checks(g):
+    """The Testing stage's check: lint, then each changed project's own build and its changed test files."""
+    found = {"lint": json.loads(run_lint(g)[1]), "runs": []}
+    for p, names in projects(g):
+        for step, cmd in steps(p, names):
+            try:
+                r = subprocess.run(cmd, cwd=p, capture_output=True, text=True, timeout=900)
+                ok, tail = r.returncode == 0, (r.stdout + r.stderr)[-1500:]
+            except (OSError, subprocess.TimeoutExpired) as e:
+                ok, tail = False, str(e)
+            found["runs"].append({"folder": str(p), "step": step, "command": " ".join(cmd), "passed": ok, "output_end": tail})
     return True, json.dumps(found, ensure_ascii=False)
 
 
@@ -160,13 +207,6 @@ def stage_status(g):
                              "reasons_to_pick_up": [r["why"] for r in s.get("reopened") or [] if not r.get("done")]})
 
 
-def sign_stage(g, stage, what):
-    s = stages.load(g)
-    if s and s is not stages.BROKEN and stage != s["stage"]:
-        return False, f"The task is at stage {s['stage']}; you sign off only the stage it is at."
-    return stages.sign(g, what)
-
-
 def tool(g, role, by, name, a, run):
     """One window tool call: (ok, its answer as text). run calls group.sh as the session."""
     if name == "send_message":
@@ -175,12 +215,16 @@ def tool(g, role, by, name, a, run):
         return send_diagram(g, run, role, a.get("mermaid", ""), a.get("caption", ""), a.get("reply_to"))
     if name == "ask_approval":
         return ask_approval(g, run, a.get("card"), a.get("reply_to"))
+    if name == "add_comment":
+        return add_comment(g, by, a)
     if name == "submit_review":
         return submit_review(g, by, a.get("summary"), a.get("comments"))
     if name == "write_report":
         return write_report(g, run, role, a.get("title", ""), a.get("markdown", ""), a.get("kind") or "report")
+    if name == "add_doc":
+        return write_report(g, run, role, a.get("title", ""), a.get("text", ""), "doc", a.get("summary") or "")
     if name == "read_comments":
-        return read_comments(g, a.get("target", "code"))
+        return read_comments(g, a.get("target"), a.get("status"), True if a.get("blocking") else None)
     if name == "run_lint":
         return run_lint(g, a.get("files"))
     if name == "run_checks":
@@ -190,7 +234,7 @@ def tool(g, role, by, name, a, run):
     if name == "stage_status":
         return stage_status(g)
     if name == "sign_stage":
-        return sign_stage(g, a.get("stage"), a.get("what", ""))
+        return stages.sign(g, a.get("what", ""), a.get("stage"))
     return False, f"There is no window tool called {name}."
 
 
@@ -200,6 +244,9 @@ def main(argv):
         blocks = text.split("%%next\n") if "--blocks" in argv else [text]
         for problem in [p for block in blocks if block.strip() for p in mermaid_problems(block)]:
             print(problem)
+        return 0
+    if len(argv) == 4 and argv[0] == "guide":
+        sys.stdout.write(guide(*argv[1:]))
         return 0
     print(__doc__, file=sys.stderr)
     return 2
