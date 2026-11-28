@@ -114,7 +114,7 @@ async function startTask(e) {
 const WT_ROOT_KEY = 'sloth-wt-root';
 const WT_HOW = { copy: 'Copy from a file', paste: 'Paste it', skip: 'Skip' };
 const NT = { groups: [], repos: [], chosen: [] };
-const ntSection = (title, ...body) => h('section', { class: 'flex flex-col gap-3', 'aria-label': title }, h('h2', { class: 'm-0 text-title-medium text-on-surface', text: title }), ...body);
+const ntSection = (title, ...body) => h('section', { class: 'flex flex-col gap-3', 'aria-label': title }, h('h2', { class: 'm-0 text-title-small text-on-surface', text: title }), ...body);
 const ntEmpty = (text) => h('p', { class: 'm-0 text-body-medium text-on-surface-variant', text });
 const ntSaid = (text, bad = false) => { $('#nt-said').className = `text-body-medium ${bad ? 'text-error' : 'text-on-surface-variant'}`; $('#nt-said').textContent = text; };
 const openNewTask = () => Tabs.open({ kind: 'newtask', key: 'newtask' });
@@ -130,16 +130,16 @@ function paintNewTask(host) {
   const task = M3.textField({ label: 'Task name or Linear link', icon: 'link', maxlength: '200', placeholder: 'PLA-123 or https://linear.app/…/issue/PLA-123/…' });
   task.input.id = 'nt-task';
   host.replaceChildren(h('div', { class: 'min-h-0 flex-1 overflow-y-auto bg-surface' }, h('div', { class: 'flex max-w-2xl flex-col gap-6 p-6 font-sans' },
-    h('div', { class: '-mx-4' }, M3.header({ title: 'New task', size: 'headline', level: 1 })),
+    h('div', { class: '-mx-4' }, M3.header({ title: 'New task', size: 'large', level: 1 })),
     task,
     ntSection('Repositories', h('div', { id: 'nt-groups', class: 'flex flex-wrap gap-2', role: 'group', 'aria-label': 'Saved groups' }),
       h('div', { id: 'nt-repos', class: 'flex flex-wrap items-center gap-2', 'aria-label': 'The chosen repositories' })),
     ntSection('Settings files', h('div', { id: 'nt-files', class: 'flex flex-col gap-1' })),
-    h('div', { class: 'flex items-center justify-between px-2' }, h('span', { class: 'text-body-medium text-on-surface', text: 'Start services' }),
+    h('div', { class: 'flex items-center justify-between' }, h('span', { class: 'text-body-medium text-on-surface', text: 'Start services' }),
       withId(M3.switchControl({ selected: true, label: 'Start the services when ready' }), 'nt-services')),
-    h('div', { class: 'flex items-center gap-3' }, withId(M3.button({ label: 'The folder that holds tasks/…', icon: 'folder_open', variant: 'outlined', onClick: pickWorktreeRoot }), 'nt-root-pick'),
+    h('div', { class: 'flex items-center gap-3' }, withId(M3.button({ label: 'Choose the folder that holds tasks', icon: 'folder_open', variant: 'outlined', onClick: pickWorktreeRoot }), 'nt-root-pick'),
       h('span', { id: 'nt-root', class: 'min-w-0 truncate text-body-medium text-on-surface-variant' })),
-    h('div', { class: 'flex items-center gap-4 pt-4' }, withId(M3.button({ label: 'Start', icon: 'play_arrow', size: 32, onClick: makeTask }), 'nt-start'),
+    h('div', { class: 'flex items-center gap-4 pt-4' }, withId(M3.button({ label: 'Start', icon: 'play_arrow', size: 40, onClick: makeTask }), 'nt-start'),
       h('span', { id: 'nt-said', role: 'status' })))));
   loadNewTask();
 }
