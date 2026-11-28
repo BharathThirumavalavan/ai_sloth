@@ -4,6 +4,18 @@ Every version gets an entry here and a tag `v<version>` on its commit. The versi
 `desktop/package.json`; `ai_sloth version` prints it and the AppImage is named after it. How versions and stages
 work: [`docs/RELEASING.md`](docs/RELEASING.md).
 
+## Unreleased
+
+| Area | What changed |
+|---|---|
+| Source Control | No longer view only: a commit box, Pull, Push, Publish, Force push (with lease), Fetch, Checkout, Create branch and Stash, each on the user's own click, with Material dialogs. Changes show as a folder tree, a lone folder sharing its parent's row |
+| Plan | The plan lives in the stage card in the chat: waiting for a yes, its changes fold open to why and what else changes; agreed, each change says Done, Building, Testing or Next, who works on it and its latest line. The plan strip at the top of the chat is gone |
+| Settings | Its sections sit in the side bar while Settings is shown. Team turns each agent of the open task on or off, and the switches follow a session that stops or starts by itself. Human intervention, Steps, Connections and Tasks follow the Material designs |
+| Waiting | The bell opens a list of what waits for you (questions, approval cards, permissions); a session's permission card is a Material card; the answer box has Send answer and Reject under the field |
+| Dialogs and forms | The secret, new member and new note forms, the skills import list, the task switcher and the drop zone are Material |
+| Status bar | The errors item shows only when there is at least one error |
+| AppImage | `npm run appimage` builds the window, the engine and the bundled Python into one file |
+
 ## 1.1.0-alpha.1 (27 Nov 2026)
 
 The window works like VS Code around the chat: files, changes and the terminal look and behave as they do there, and
