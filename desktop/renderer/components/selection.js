@@ -45,7 +45,7 @@
     const glyph = icon('check', { size: 12, cls: 'opacity-0 transition-opacity duration-150 ease-effects-fast' });
     const handle = h('span', { class: 'absolute flex items-center justify-center rounded-full bg-outline text-on-primary-container transition-colors duration-150 ease-effects-fast' }, glyph);
     const el = h('button', { type: 'button', role: 'switch', disabled, 'aria-label': label,
-      class: 'relative m-0 box-border inline-block h-6 w-10 shrink-0 cursor-pointer rounded-full border-2 border-outline bg-surface-container-highest p-0 outline-none transition-colors duration-150 ease-effects-fast focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-secondary aria-checked:border-primary aria-checked:bg-primary disabled:cursor-default disabled:opacity-38' },
+      class: 'relative m-0 box-border inline-block h-6 w-10 shrink-0 cursor-pointer rounded-full border-2 border-outline bg-surface-container-highest p-0 outline-none transition-colors duration-150 ease-effects-fast focus-visible:outline-solid focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-secondary aria-checked:border-primary aria-checked:bg-primary disabled:cursor-default disabled:opacity-38' },
     handle);
     let on = selected, pressed = false;
     const place = (instant) => {

@@ -45,10 +45,10 @@ functions.
 | `approvalTick` | `label`: the tooltip text | `M3.approvalTick({ label: 'Approved by you at 10:43' })` |
 | `linkChip` | `kind`: `'path'`, `'comment'`, `'note'` or `'doc'`. `ref`, for example `src/app.ts:42` or `118`. `onClick({ kind, ref })` | `M3.linkChip({ kind: 'path', ref: 'src/app.ts:42', onClick: open })` |
 | `linkify` | `(text, onClick)`: returns the text split into strings and link chips | `M3.messageBubble({ content: M3.linkify(line, open) })` |
-| `inlineTable` | `columns`: a list of strings. `rows`: a list of rows, each a list of cells (a string or an element) | `M3.inlineTable({ columns: ['Check', 'Result'], rows: [['Lint', badge]] })` |
-| `replyPill` | `onReply(text)`. `el.watch(area)` shows the pill over text selected inside `area`; a click hands over that text | `M3.replyPill({ onReply: (t) => input.setQuote(t) }).watch(thread)` |
+| `inlineTable` | `columns`: a list of strings. `rows`: a list of rows, each a list of cells (a string or an element). `alignEnd`: the indexes of right-aligned columns | `M3.inlineTable({ columns: ['Check', 'Result'], rows: [['Lint', badge]] })` |
+| `replyPill` | `onReply(text)`. `el.watch(area)` shows the pill over text selected inside `area`; a click hands over that text, and a scroll or Escape hides it | `M3.replyPill({ onReply: (t) => input.setQuote(t) }).watch(thread)` |
 | `quoteStrip` | `text`. `onClear` (the × button) | `M3.quoteStrip({ text: 'Tests pass', onClear })` |
-| `chatInput` | `placeholder`. `quote`: text shown in a quote strip at the top. `onSend(text, quote)`. Enter sends and Shift+Enter starts a new line. `el.input` is the textarea. `el.setQuote(text)` sets or (`null`) clears the quote | `M3.chatInput({ placeholder: 'Message', onSend: send })` |
+| `chatInput` | `placeholder`. `quote`: text shown in a quote strip at the top. `sendIcon` (`'arrow_upward'`). `onSend(text, quote)`. Enter sends and Shift+Enter starts a new line. `el.input` is the textarea. `el.setQuote(text)` sets or (`null`) clears the quote | `M3.chatInput({ placeholder: 'Message', onSend: send })` |
 | `statusBadge` | `role`: `'neutral'`, `'fail'`, `'warn'`, `'success'` or `'info'`. `label`. `icon` (`null` for none). `small` (18 px instead of 24 px) | `M3.statusBadge({ role: 'success', label: 'Tests passed' })` |
 | `countBadge` | `count` (with none, a 6 px dot). `role`: `'fail'` (the default), `'error'` (M3's own error colours), `'info'` or `'neutral'`. `label` | `M3.countBadge({ count: 3 })` |
 
@@ -56,7 +56,7 @@ functions.
 
 | Component | Options | Example |
 |---|---|---|
-| `button` | `label`. `variant`: `'filled'`, `'tonal'`, `'elevated'`, `'outlined'` or `'text'`. `icon`. `size`: 28 or 32. `disabled`. `onClick`. `type` | `M3.button({ label: 'Run', variant: 'tonal', icon: 'play_arrow' })` |
+| `button` | `label`. `variant`: `'filled'`, `'tonal'`, `'elevated'`, `'outlined'`, `'text'`, `'quiet'` (a grey text button) or `'floating'` (a neutral pill over content). `icon`. `size`: 28 or 32. `disabled`. `onClick`. `type` | `M3.button({ label: 'Run', variant: 'tonal', icon: 'play_arrow' })` |
 | `iconButton` | `icon` (required). `label` (the aria label and tooltip). `variant`: `'standard'`, `'filled'`, `'tonal'` or `'outlined'`. `toggle`. `selected`. `size`: 28 or 32. `disabled`. `onClick` | `M3.iconButton({ icon: 'refresh', label: 'Refresh' })` |
 | `fab` | `icon`. `label`. `size`: `'fab'` (40), `'medium'` (56) or `'large'` (72). `color`: `'primary-container'`, `'secondary-container'`, `'tertiary-container'` or `'primary'`. `disabled`. `onClick` | `M3.fab({ icon: 'edit', label: 'New task' })` |
 | `extendedFab` | `icon`. `label`. `color`. `disabled`. `onClick` | `M3.extendedFab({ icon: 'edit', label: 'New task' })` |
@@ -86,14 +86,14 @@ functions.
 |---|---|---|
 | `header` | `title`. `size`: `'small'`, `'medium'`, `'large'` or `'headline'` (the emphasized styles). `actions`: a list of elements. `level` (h1 to h6) | `M3.header({ title: 'Explorer', actions: [refreshButton] })` |
 | `brandTitle` | `title`. `src`: the icon's url from the page (by default `components/brand/icon-original.png`, the app's original square icon) | `M3.brandTitle({ title: 'ai_sloth' })` |
-| `card` | `variant`: `'elevated'`, `'filled'` or `'outlined'`. `title`. `body`. `actions`. `children`. `onClick` (makes it interactive, and it rises one level on hover) | `M3.card({ variant: 'elevated', title: 'Release', body: '2 of 6 done' })` |
+| `card` | `variant`: `'elevated'`, `'filled'`, `'filled-high'` (one tone lower, so neutral pills show) or `'outlined'`. `title`. `body`. `actions`. `children`. `selected` (a primary ring). `onClick` (makes it interactive, and it rises one level on hover) | `M3.card({ variant: 'elevated', title: 'Release', body: '2 of 6 done' })` |
 | `floatingCard` | `icon`. `title`. `body`. `actions` | `M3.floatingCard({ title: 'Sloth suggests', body, actions: [apply, dismiss] })` |
-| `popover` | `(panel, anchor, { onClose })`: springs `panel` open under `anchor`, kept inside the window; Escape or a click outside closes it. Returns `close()` | `const close = M3.popover(panel, button)` |
+| `popover` | `(panel, anchor, { onClose, side, align, box })`: springs `panel` open `'below'` or `'above'` `anchor` (or the rect `box`), lined up with its `'start'`, `'center'` or `'end'`, inside the window. Escape, a click outside or a scroll closes it. Returns `close()` | `const close = M3.popover(panel, button)` |
 | `menu` | `items`: a list of `{ label, icon, shortcut, selected, disabled, onClick }` or `'divider'`. `label`. `onClose`. `el.open(anchor)` springs it open under the anchor | `M3.menu({ items }).open(button)` |
 | `dialog` | `icon`. `headline`. `body`. `actions`. `onClose`. `el.openDialog()` and `el.closeDialog()`. `el.panel` is the dialog box alone | `const d = M3.dialog({ headline: 'Delete?', actions }); d.openDialog()` |
 | `tooltip` | `(target, text, { side })`: adds a plain tooltip to `target` on hover and focus, below it or (`side: 'right'`) beside it. `tooltipEl(text)` is the bubble alone | `M3.tooltip(button, 'Refresh')` |
 | `divider` | `vertical`. `inset` | `M3.divider({ inset: true })` |
-| `avatar` | `initials`. `shape`: `'cookie9'`, `'sunny'` or `'arch'`. `size`: 24, 32 or 40. `agent`: teal instead of the user's lime. `label` | `M3.avatar({ initials: 'AS' })` |
+| `avatar` | `initials`. `shape`: `'cookie9'` (the user's, by default), `'sunny'`, `'arch'` or `'circle'` (an agent's, by default). `size`: 24, 32 or 40. `agent`: a teal circle instead of the user's lime cookie. `label` | `M3.avatar({ initials: 'AS' })` |
 | `shape` | `(name, cls)`: a MaterialShape that fills its box, coloured by the text colour | `h('span', { class: 'relative size-7 text-primary-container' }, M3.shape('sunny'))` |
 | `elevation` | `level`: 0 to 5. A sample surface | `M3.elevation({ level: 3 })` |
 
@@ -102,10 +102,10 @@ functions.
 | Component | Options | Example |
 |---|---|---|
 | `agentRow` | `name`. `doing` (with none, the status shows). `status`: `'working'` (green dot with a blinking glow), `'idle'` (hollow ring) or `'closed'` (red dot). `onClick` | `M3.agentRow({ name: 'Builder', doing: 'Add retry loop', status: 'working', onClick })` |
-| `agentsChip` | `agents`: a list of `{ name, doing, status }`. `onSelect(agent)`. A click opens the popup of agent rows; `el.open()` and `el.close()` do it too | `M3.agentsChip({ agents: team, onSelect: show })` |
+| `agentsChip` | `agents`: a list of `{ name, doing, status }`. `onSelect(agent)`. A click opens the popup of agent rows, lined up with the button's right edge; a scroll or Escape closes it. `el.open()` and `el.close()` do it too | `M3.agentsChip({ agents: team, onSelect: show })` |
 | `stageList` | `stages`: a list of `{ name, you, agent }`, where `you` and `agent` say who has signed it off. `current`: the index of the current stage. `backReason`: a line under the current stage saying why the work came back | `M3.stageList({ stages, current: 2, backReason: 'Back from Testing: 503 not retried' })` |
 | `stageCard` | `stages` and `current`, as for `stageList`. `needs`: a list of `{ label, done }`. `onApprove()`. `onSendBack(reason)`: Send back opens a reason box, and sending it calls this | `M3.stageCard({ stages, current: 2, needs, onApprove, onSendBack })` |
-| `taskCard` | `id`. `title` (shown whole, wrapped at word ends). `agents`: a list of initials, shown as agent avatars. `status`: `{ role, label }`, a status pill. `onClick` | `M3.taskCard({ id: 'PLA-2216', title: 'Brief posting retry', agents: ['B', 'T'], status: { role: 'info', label: 'Working' } })` |
+| `taskCard` | `id`. `title` (shown whole, wrapped at word ends). `agents`: a list of initials, shown as agent avatars. `status`: `{ role, label }`, a status pill. `current`: a dot and a primary ring. `onClick` | `M3.taskCard({ id: 'PLA-2216', title: 'Brief posting retry', agents: ['B', 'T'], status: { role: 'info', label: 'Working' } })` |
 | `boardColumn` | `title`. `cards`: a list of task cards; their count shows beside the title | `M3.boardColumn({ title: 'Plan', cards: [card] })` |
 | `statusBar` | In this order, each shown only when given: `mode` (`'HANDS-ON'`), `folder`, `step`, `branch`, `linear` (the issue key), `board` (the board chip's label), `ports` (a list of the ports that are up), `session` and `week` (limits used, in %), `errors` (a count). `onClick(name)`: the item's name, such as `'branch'` | `M3.statusBar({ mode: 'HANDS-ON', branch: 'main', errors: 0, onClick: go })` |
 | `searchField` | `placeholder`. `value`. `matchCase`, `wholeWord`, `regex`: the toggles' starting states. `onChange({ text, matchCase, wholeWord, regex })` on typing or a toggle. `el.input` is the input | `M3.searchField({ wholeWord: true, onChange: find })` |

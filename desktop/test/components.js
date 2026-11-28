@@ -131,17 +131,28 @@ app.whenReady().then(async () => {
       assert.deepEqual(r, [true, ['hello'], '', true]);
     });
 
-    await step('reply: a selection in a message shows the Reply pill; Reply quotes it in the input and the × clears it', async () => {
+    await step('reply: a selection shows a white Reply pill over it; Reply quotes it in the input and the × clears it', async () => {
       const r = await js(`const bubble = document.querySelector('#reply-demo [data-from]'), form = document.querySelectorAll('#reply-demo form')[1];
         const range = document.createRange(); range.selectNodeContents(bubble.firstElementChild);
         getSelection().removeAllRanges(); getSelection().addRange(range);
         bubble.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
-        const pill = document.body.lastElementChild, shown = pill.classList.contains('fixed') && pill.textContent;
-        pill.click();
+        const pill = document.body.lastElementChild, shown = [pill.classList.contains('fixed') && pill.textContent, getComputedStyle(pill).color];
+        const above = pill.getBoundingClientRect().bottom <= range.getBoundingClientRect().top;
+        pill.click(); await new Promise((r) => setTimeout(r, ${SETTLE}));
         const quoted = form.firstElementChild.textContent, gone = !pill.isConnected;
         form.firstElementChild.querySelector('button').click();
-        return [shown, quoted, gone, form.children.length]`);
-      assert.deepEqual(r, ['replyReply', 'reply“Opening pull request. Tests pass on all three retry cases.”close', true, 1]);
+        return [shown, above, quoted, gone, form.children.length]`);
+      assert.deepEqual(r, [['replyReply', 'rgb(225, 227, 227)'], true, 'reply“Opening pull request. Tests pass on all three retry cases.”close', true, 1]);
+    });
+
+    await step('reply: a scroll hides the pill, as it does for every popover', async () => {
+      const r = await js(`const bubble = document.querySelector('#reply-demo [data-from]'), range = document.createRange();
+        range.selectNodeContents(bubble.firstElementChild); getSelection().removeAllRanges(); getSelection().addRange(range);
+        bubble.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+        const pill = document.body.lastElementChild; await new Promise((r) => setTimeout(r, 50));
+        document.dispatchEvent(new Event('scroll')); await new Promise((r) => setTimeout(r, ${SETTLE}));
+        getSelection().removeAllRanges(); return [pill.textContent, pill.isConnected]`);
+      assert.deepEqual(r, ['replyReply', false]);
     });
 
     await step('chat input with a quote: Send hands over the text and the quote, then clears both', async () => {
@@ -195,12 +206,25 @@ app.whenReady().then(async () => {
       assert.deepEqual(r, [['groups2 agents', 'true', ['working', 'closed']], [['Tester'], false, 'false'], false]);
     });
 
+    await step('agents chip: the popup lines up with the chip\'s right edge inside the window; Escape on the chip and a scroll close it', async () => {
+      const r = await js(`const chip = document.querySelector('#agents-chip-demo button'), dialog = () => document.querySelector('[role=dialog][aria-label=Agents]');
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        chip.click(); await wait(50);
+        const c = chip.getBoundingClientRect(), d = dialog().getBoundingClientRect();
+        const lined = [Math.round(d.right - c.right), d.left >= 0 && d.right <= innerWidth];
+        chip.focus(); chip.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await wait(${SETTLE});
+        const escaped = !dialog();
+        chip.click(); await wait(50); document.dispatchEvent(new Event('scroll')); await wait(${SETTLE});
+        return [lined, escaped, !dialog(), chip.getAttribute('aria-expanded')]`);
+      assert.deepEqual(r, [[0, true], true, true, 'false']);
+    });
+
     await step('stage list: done, current and later stages, the sign-off marks and the back-move reason', async () => {
       const r = await js(`const list = document.querySelector('#stage-list-demo'), items = [...list.querySelectorAll('li')];
         return [items.map((li) => li.dataset.state).join(), list.querySelector('[aria-current=step]').textContent,
-          [...items[2].querySelectorAll('[role=img]')].map((m) => m.getAttribute('aria-label'))]`);
+          [...items[2].querySelectorAll('[role=img]')].map((m) => m.getAttribute('aria-label')), list.querySelectorAll('[tabindex], button').length]`);
       assert.deepEqual(r, ['done,done,current,next,next,next,next,next,next', '3Implementationpersoncheckarrow_backBack from Testing: 503 not retried',
-        ['You: not signed yet', 'Agent: signed']]);
+        ['You: not signed yet', 'Agent: signed'], 0]);
     });
 
     await step('stage card: the strip, what is needed and the sign-offs; Approve and Send back with its reason reach their callbacks', async () => {
@@ -213,19 +237,21 @@ app.whenReady().then(async () => {
         const [approve, back] = c.querySelectorAll('button');
         approve.click(); back.click();
         const form = c.querySelector('form'); form.input.value = '503 not retried'; form.input.dispatchEvent(new Event('input')); form.requestSubmit();
-        const heading = c.querySelector('h3').parentElement.textContent; c.remove();
-        return [strip, heading, [...c.querySelectorAll('ul li')].map((li) => li.textContent), badges, calls]`);
+        const heading = c.querySelector('h3').parentElement.textContent, looks = [back.dataset.variant, form.querySelector('button').textContent]; c.remove();
+        return [strip, heading, [...c.querySelectorAll('ul li')].map((li) => li.textContent), badges, looks, calls]`);
       assert.deepEqual(r, [['check', 'step', '3'], 'BuildStage 2 of 3', ['check_circleTests pass', 'radio_button_uncheckedPull request'],
-        ['neutral radio_button_uncheckedYou: Pending', 'success checkAgent: Signed'], ['approve', 'back: 503 not retried']]);
+        ['neutral radio_button_uncheckedYou:Pending', 'success checkAgent:Signed'], ['outlined', 'arrow_forward'], ['approve', 'back: 503 not retried']]);
     });
 
     await step('board: a column counts its cards; a card shows id, title, agent avatars and status, and a click reaches onClick', async () => {
       const r = await js(`const opened = [], c = M3.taskCard({ id: 'PLA-1', title: 'Calendar sync tests', agents: ['T', 'B'], status: { role: 'info', label: 'Working' }, onClick: () => opened.push('PLA-1') });
         const col = M3.boardColumn({ title: 'Testing', cards: [c] }); c.click();
+        const current = M3.taskCard({ id: 'PLA-2', title: 'Brief posting retry', current: true });
         return [col.getAttribute('aria-label'), col.querySelector('[role=status]').textContent, c.textContent,
-          [...c.querySelectorAll('[role=img]')].map((a) => a.classList.contains('text-primary-container')), c.querySelector('[data-role]').dataset.role, opened,
-          M3.boardColumn({ title: 'Revisions' }).querySelector('[role=status]').textContent]`);
-      assert.deepEqual(r, ['Testing', '1', 'PLA-1Calendar sync testsTBWorking', [true, true], 'info', ['PLA-1'], '0']);
+          [...c.querySelectorAll('[role=img]')].map((a) => a.classList.contains('text-primary-container') && a.querySelector('path').getAttribute('d') === M3.SHAPES.circle),
+          c.querySelector('[data-role]').dataset.role, opened, M3.boardColumn({ title: 'Revisions' }).querySelector('[role=status]').textContent,
+          [!!c.querySelector('[aria-label="Current task"]'), !!current.querySelector('[aria-label="Current task"]'), current.classList.contains('ring-1')]]`);
+      assert.deepEqual(r, ['Testing', '1', 'PLA-1Calendar sync testsTBWorking', [true, true], 'info', ['PLA-1'], '0', [false, true, true]]);
     });
 
     await step('status bar: the items in order, only those given, each one clickable', async () => {
@@ -241,8 +267,9 @@ app.whenReady().then(async () => {
       const r = await js(`const seen = [], f = M3.searchField({ wholeWord: true, onChange: (q) => seen.push(q) }), [mc, ww, re] = f.querySelectorAll('button');
         const before = [mc, ww, re].map((b) => b.getAttribute('aria-pressed'));
         f.input.value = 'retry'; f.input.dispatchEvent(new Event('input')); ww.click(); re.click();
-        return [before, [mc, ww, re].map((b) => b.getAttribute('aria-label') + ' ' + b.getAttribute('aria-pressed')), seen]`);
-      assert.deepEqual(r, [['false', 'true', 'false'], ['Match case false', 'Whole word false', 'Regular expression true'], [
+        document.body.append(f); const box = getComputedStyle(re).backgroundColor; f.remove();
+        return [before, [mc, ww, re].map((b) => b.getAttribute('aria-label') + ' ' + b.getAttribute('aria-pressed')), box, seen]`);
+      assert.deepEqual(r, [['false', 'true', 'false'], ['Match case false', 'Whole word false', 'Regular expression true'], 'rgb(51, 74, 80)', [
         { text: 'retry', matchCase: false, wholeWord: true, regex: false },
         { text: 'retry', matchCase: false, wholeWord: false, regex: false },
         { text: 'retry', matchCase: false, wholeWord: false, regex: true }]]);
@@ -262,9 +289,10 @@ app.whenReady().then(async () => {
       const r = await js(`const calls = [], c = M3.deviationCard({ findings: [{ kind: 'Rule', what: 'console.log added', file: 'src/app.ts' }],
         onAccept: () => calls.push('accept'), onReject: () => calls.push('reject') });
         const [reject, accept] = c.querySelectorAll('button'); accept.click(); reject.click();
+        document.body.append(c); const grey = getComputedStyle(reject).color, fileAlign = getComputedStyle(c.querySelector('td:last-child')).textAlign; c.remove();
         return [[...c.querySelectorAll('tr')].map((tr) => tr.textContent), c.querySelector('[data-role=warn]')?.textContent, calls,
-          !!M3.deviationCard({ paused: false }).querySelector('[data-role=warn]')]`);
-      assert.deepEqual(r, [['KindWhatFile', 'Ruleconsole.log addedsrc/app.ts'], 'Paused', ['accept', 'reject'], false]);
+          !!M3.deviationCard({ paused: false }).querySelector('[data-role=warn]'), grey, fileAlign]`);
+      assert.deepEqual(r, [['KindWhatFile', 'Ruleconsole.log addedsrc/app.ts'], 'Paused', ['accept', 'reject'], false, 'rgb(191, 200, 202)', 'right']);
     });
 
     await step('lint rules: a row shows the rule, its language chip and linter rule; the proposal card reaches onApprove and onReject', async () => {
@@ -276,8 +304,16 @@ app.whenReady().then(async () => {
         'New rule from chatNo default exports·TypeScript·eslint import/no-default-exportApproveReject', ['approve', 'reject']]);
     });
 
+    await step('keyboard focus shows the 3px or 2px secondary ring on the approval tick and the switch', async () => {
+      if (!win.webContents.debugger.isAttached()) win.webContents.debugger.attach();
+      await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });  // an offscreen page never has focus
+      const r = await js(`return [M3.approvalTick({ label: 'ok' }), M3.switchControl({ label: 'Wrap' })].map((el) => {
+        document.body.append(el); el.focus({ focusVisible: true }); const st = getComputedStyle(el), ring = [st.outlineStyle, st.outlineWidth]; el.remove(); return ring; })`);
+      assert.deepEqual(r, [['solid', '2px'], ['solid', '3px']]);
+    });
+
     await step('reduced motion: the press morph, list selection and switch change at once', async () => {
-      await win.webContents.debugger.attach();
+      if (!win.webContents.debugger.isAttached()) win.webContents.debugger.attach();
       await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
       const r = await js(`const b = document.querySelectorAll('#sec-button button')[6]; b.dispatchEvent(new PointerEvent('pointerdown'));
         const radius = getComputedStyle(b).borderTopLeftRadius; b.dispatchEvent(new PointerEvent('pointerup'));
