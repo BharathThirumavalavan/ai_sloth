@@ -4,7 +4,7 @@ and the user resolves, closes or assigns each one. One store, <group>/comments.j
 latest line per id wins. The window and the sessions' tools (notepad_mcp.py) both come through here.
 
 A record: {id, at, by, file, line, end_line, side, commit, text, kind, rule, severity, blocking, body, status, assignee,
-replies}. file is relative to the task's working folder, or doc:<slug> for a report or plan page; commit null means the working tree; text is the commented lines
+replies}. file is relative to the working folder, or doc:<slug> for a page; commit null means the working tree; text is the commented lines
 as they were, so the window finds them again after edits. Two sorts: a review comment (kind review or lint) needs an end
 state (resolved, resolved_by_ai accepted by the user, closed or cancelled) and may block the Review stage while open; an
 info comment (kind info) never blocks, needs no action, and may be deleted: a line with status "deleted" keeps the history.
@@ -204,8 +204,6 @@ def assign(g, cid, role):
 
 
 def from_lint(g, findings, repo):
-    """rules.py lint findings (in code_findings' form) as blocking lint comments; repo is the repository folder. A finding
-    with an open lint comment on the same file, line and rule keeps that comment."""
     out = []
     w = cards.work(g)
     still = {(r["file"], r["line"], r["rule"]): r for r in records(g) if r["kind"] == "lint" and r["status"] in ("open", "resolved_by_ai")}
@@ -220,15 +218,12 @@ def from_lint(g, findings, repo):
 
 
 def changed(repo):
-    """The repository's changed and new files, by their paths in it."""
     names = subprocess.run(["git", "-C", repo, "diff", "--name-only", "HEAD"], capture_output=True, text=True).stdout.split() + \
         subprocess.run(["git", "-C", repo, "ls-files", "--others", "--exclude-standard"], capture_output=True, text=True).stdout.split()
     return sorted(set(names))
 
 
 def lint_changed(g, only=None):
-    """Every changed file of every task repository (only: those of these task paths) against Lint rules.json, as lint
-    comments; and what could not be checked."""
     import rules
     out, missing = [], []
     for repo in cards.folders(g):

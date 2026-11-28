@@ -1,10 +1,8 @@
-// Headers, cards, menu, dialog, divider, MaterialShapes and the avatar. Elevation is tone first; only floating things
-// have a shadow, and hover lifts one level.
+// Elevation is tone first; only floating things have a shadow.
 (function (root) {
   const { h, icon, animate, arrowTarget } = root.M3;
   const svgEl = (tag, attrs) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
 
-  // MaterialShapes in a 0..1 box: circle and arch are exact; cookie9 (nine lobes) and sunny (an 8-point star) are drawn by eye.
   // shortcut: cookie9 and sunny are not M3's exact curves, port those if a shape must morph.
   const SHAPES = {
     circle: 'M0 0.5A0.5 0.5 0 1 1 1 0.5A0.5 0.5 0 1 1 0 0.5Z',
@@ -13,30 +11,24 @@
     sunny: 'M0.9784 0.4492Q1.0216 0.5000 0.9784 0.5508L0.9020 0.6404Q0.8855 0.6597 0.8835 0.6849L0.8741 0.8024Q0.8688 0.8688 0.8024 0.8741L0.6849 0.8835Q0.6597 0.8855 0.6404 0.9020L0.5508 0.9784Q0.5000 1.0216 0.4492 0.9784L0.3596 0.9020Q0.3403 0.8855 0.3151 0.8835L0.1976 0.8741Q0.1312 0.8688 0.1259 0.8024L0.1165 0.6849Q0.1145 0.6597 0.0980 0.6404L0.0216 0.5508Q-0.0216 0.5000 0.0216 0.4492L0.0980 0.3596Q0.1145 0.3403 0.1165 0.3151L0.1259 0.1976Q0.1312 0.1312 0.1976 0.1259L0.3151 0.1165Q0.3403 0.1145 0.3596 0.0980L0.4492 0.0216Q0.5000 -0.0216 0.5508 0.0216L0.6404 0.0980Q0.6597 0.1145 0.6849 0.1165L0.8024 0.1259Q0.8688 0.1312 0.8741 0.1976L0.8835 0.3151Q0.8855 0.3403 0.9020 0.3596L0.9784 0.4492Z',
   };
 
-  // shape(name, cls): an svg of a MaterialShape filling its box, coloured by its text colour (fill-current)
   function shape(name, cls = '') {
     const s = svgEl('svg', { viewBox: '0 0 1 1', class: `pointer-events-none absolute inset-0 size-full fill-current ${cls}`, 'aria-hidden': 'true' });
     s.append(svgEl('path', { d: SHAPES[name] }));
     return s;
   }
 
-  // header({ title, size: 'small'|'medium'|'large'|'headline', actions: [elements] }): a title in the emphasized type,
-  // with its actions at the end.
   const HEADER = { small: 'text-title-small-emphasized', medium: 'text-title-medium-emphasized', large: 'text-title-large-emphasized', headline: 'text-headline-small-emphasized' };
   function header({ title, size = 'small', actions = [], level = 2 } = {}) {
     return h('div', { class: `flex min-h-9 items-center gap-1 font-sans ${size === 'headline' || size === 'large' ? 'px-4' : 'px-3'}` },
       h(`h${level}`, { class: `m-0 min-w-0 flex-1 truncate text-on-surface ${HEADER[size]}`, text: title }), ...actions);
   }
 
-  // brandTitle({ title, src }): the top bar's name: the app's square icon at 20px, then the name in bold. src is the
-  // icon's url from the page.
   function brandTitle({ title = 'ai_sloth', src = 'components/brand/icon-original.png' } = {}) {
     return h('span', { class: 'inline-flex items-center gap-2 font-sans text-title-small-emphasized text-on-surface' },
       h('img', { src, alt: '', width: '20', height: '20', class: 'size-5 shrink-0' }), title);
   }
 
-  // card({ variant: 'elevated'|'filled'|'filled-high'|'outlined', title, body, actions, selected, onClick }): filled-high is
-  // one tone lower, so neutral pills on it show. With onClick it rises one level on hover; selected adds a primary ring.
+  // filled-high is one tone lower, so neutral pills on it show.
   const CARD = {
     elevated: 'bg-surface-container-low shadow-level-1',
     filled: 'bg-surface-container-highest',
@@ -56,7 +48,6 @@
     return el;
   }
 
-  // floatingCard({ icon, title, body, actions }): the one floating panel: 28px corners, level 3, a Sunny badge.
   function floatingCard({ icon: name = 'auto_awesome', title, body, actions = [] } = {}) {
     return h('div', { role: 'dialog', 'aria-label': title, class: 'box-border flex w-75 flex-col gap-2 rounded-extra-large bg-surface-container-highest p-4 font-sans shadow-level-3' },
       h('div', { class: 'flex items-center gap-3' },
@@ -67,8 +58,6 @@
   }
 
   const ORIGIN_X = { start: 'left', center: 'center', end: 'right' };
-  // place(panel, box, side, align): the panel above or below `box`, lined up with its start, centre or end, kept inside
-  // the window.
   function place(panel, box, side, align) {
     const w = panel.offsetWidth;
     const x = { start: box.left, center: box.left + box.width / 2 - w / 2, end: box.right - w }[align];
@@ -77,8 +66,6 @@
       transformOrigin: `${side === 'above' ? 'bottom' : 'top'} ${ORIGIN_X[align]}` });
   }
 
-  // popover(panel, anchor, { onClose, side: 'below'|'above', align: 'start'|'center'|'end', box }) -> close()
-  // Springs a panel open by its anchor (or by `box`, a rect); Escape, a click outside, focus leaving or a scroll closes it.
   function popover(panel, anchor, { onClose, side = 'below', align = 'start', box } = {}) {
     panel.classList.add('fixed', 'z-50');
     document.body.append(panel);
@@ -110,8 +97,6 @@
     return close;
   }
 
-  // menu({ items: [{ label, icon, shortcut, selected, disabled, onClick } | 'divider'], onClose }): 16px corners, 12px
-  // item corners, level 2. el.open(anchor) springs it open under the anchor; a pick closes it.
   function menu({ items = [], label, onClose } = {}) {
     const el = h('div', { role: 'menu', 'aria-label': label, tabindex: '-1',
       class: 'box-border flex min-w-44 flex-col rounded-large bg-surface-container-highest p-1 font-sans shadow-level-2 outline-none' });
@@ -137,8 +122,7 @@
     return el;
   }
 
-  // dialog({ icon, headline, body, actions, onClose }): M3's basic dialog over a 32% scrim; openDialog() springs it in.
-  // A native modal <dialog>, so focus stays inside and Escape closes it; its own open and close are left as they are.
+  // A native modal <dialog>, so focus stays inside and Escape closes it.
   function dialog({ icon: name, headline, body, actions = [], onClose } = {}) {
     const panel = h('div', { class: 'relative box-border flex w-full min-w-70 max-w-md flex-col gap-4 rounded-extra-large bg-surface-container-high p-6 font-sans shadow-level-3' },
       name && icon(name, { size: 24, cls: 'self-center text-secondary' }),
@@ -164,19 +148,15 @@
     return el;
   }
 
-  // divider({ vertical, inset }): M3's 1px outline-variant line; inset leaves 16px at the start.
   const divider = ({ vertical = false, inset = false } = {}) => h('div', { role: 'separator', 'aria-orientation': vertical ? 'vertical' : null,
     class: vertical ? 'w-px shrink-0 self-stretch bg-outline-variant' : `h-px shrink-0 bg-outline-variant ${inset ? 'ml-4' : ''}` });
 
-  // avatar({ initials, shape: 'cookie9'|'sunny'|'arch'|'circle', size: 24|32|40, agent, label }): initials on a MaterialShape.
-  // The user's is a lime cookie, the one playful element; an agent's is a teal circle.
   const AVATAR_SIZE = { 24: 'size-6 text-label-small-emphasized', 32: 'size-8 text-label-medium-emphasized', 40: 'size-10 text-label-large-emphasized' };
   function avatar({ initials = '', agent = false, shape: name = agent ? 'circle' : 'cookie9', size = 32, label } = {}) {
     return h('span', { role: 'img', 'aria-label': label || initials, class: `relative inline-flex shrink-0 items-center justify-center font-sans ${AVATAR_SIZE[size]} ${agent ? 'text-primary-container' : 'text-tertiary'}` },
       shape(name), h('span', { class: `relative ${agent ? 'text-on-primary-container' : 'text-on-tertiary'}`, text: initials }));
   }
 
-  // elevation({ level: 0..5 }): a sample surface at one M3 level, its tone (bg-level-N) and its shadow (shadow-level-N).
   const LEVEL = ['bg-level-0', 'bg-level-1 shadow-level-1', 'bg-level-2 shadow-level-2', 'bg-level-3 shadow-level-3', 'bg-level-4 shadow-level-4', 'bg-level-5 shadow-level-5'];
   const SHADOW_DP = [0, 1, 3, 6, 8, 12];
   const elevation = ({ level = 0 } = {}) => h('div', { class: `box-border flex size-24 flex-col items-center justify-center gap-0.5 rounded-medium font-sans ${LEVEL[level]}` },

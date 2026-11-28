@@ -62,7 +62,7 @@ function paintRulesTab(host) {
         : M3.inlineTable({ columns: ['Rule', 'Notepad', 'What it says', 'Checker', 'Checks', 'When'],
           rows: rules.map((r) => [r.id, notepad(r), r.words, [r.check, ...(r.args || [])].join(' ') + (r.langs ? ` (${r.langs.join(', ')})` : ''), r.target, [r.when].flat().join(', ')]) }))));
 }
-// Only the user's lint rules (rules.py show "lint") and warnings about them; errors of the code are review comments.
+// Only the user's lint rules and warnings about them; errors of the code are review comments.
 function lintSection(lint) {
   if (!lint) return null;
   const rules = lint.rules || [], warnings = lint.problems || [];

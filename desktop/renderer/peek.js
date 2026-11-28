@@ -1,11 +1,7 @@
 'use strict';
-// A team member's session is an editor tab (session:<role>, smith:<role> for its Agent Smith chat): its live
-// terminal, or until that shows its screen as read text, its question card and a box to message it. The tabs share
-// #page-session, each session with its own terminal frame there. The tab's × only hides it: the session keeps
-// running and its Team row opens it again. A plain terminal is a panel tab (term:<name>) holding its terminal alone.
-// Each session or terminal shown has a terminal of its own (S.terms). Loaded after docs.js and shell.js.
+// A session tab's × only hides it: the session keeps running and its Team row opens it again.
 
-const peekSession = document.getElementById('peek-session');  // a stopped session's Restart bar, over its page
+const peekSession = document.getElementById('peek-session');
 const sessionTab = (role, smith = false) => ({ kind: smith ? 'smith' : 'session', key: `${smith ? 'smith' : 'session'}:${role}`, role });
 const isSessionTab = (t) => t?.kind === 'session' || t?.kind === 'smith';
 for (const [kind, smith] of [['session', false], ['smith', true]]) {
@@ -14,7 +10,6 @@ for (const [kind, smith] of [['session', false], ['smith', true]]) {
     icon: () => M3.icon(smith ? 'smart_toy' : 'terminal', { size: 16 }) });
 }
 
-// The session the editor area shows: { role, smith }, or null. The page sits in the group whose tab shows it.
 function peekShown() {
   const page = $('#page-session'), g = !page.hidden && [...G.values()].find((x) => x.body === page.parentElement), t = g && activeTab(g.id);
   return isSessionTab(t) ? { role: t.role, smith: t.kind === 'smith' } : null;
@@ -22,7 +17,6 @@ function peekShown() {
 const shellShown = () => /^term:(.+)$/.exec(Panel.shown() || '')?.[1] ?? null;
 const teamNames = () => [...Object.keys(S.team?.team || {}), ...(S.team?.terminals || []).map((t) => t.name)];
 
-// A session opens as its tab beside the chat, or where it is open already; a plain terminal opens as its panel tab.
 function openSession(role, smith = false) {
   if (!smith && shellOf(role)) return Panel.show(shellPanelTab(role));
   const tab = sessionTab(role, smith), g = Layout.groupOf(S.layout, tab.key);
@@ -43,7 +37,6 @@ function shellPanelTab(name) {
 }
 const termFrame = (name) => h('iframe', { title: `The ${name}'s own terminal`, 'data-term': name, class: 'min-h-0 w-full flex-1 border-0 bg-surface-container-lowest', hidden: true });
 
-// On each team read: a panel tab per plain terminal, and the tabs of what left the team closed.
 function syncPeekTabs() {
   const names = teamNames(), shells = (S.team?.terminals || []).map((t) => t.name);
   for (const name of shells) shellPanelTab(name);
@@ -58,9 +51,8 @@ function paintShells() {
   }
 }
 
-// ---- the terminals: one per session or plain terminal shown, typed into directly ----------------------------------
-// Until a terminal shows its first bytes (or when it cannot start, or ends) a session's page shows its screen as read
-// text. S.terms: name → { live }. A terminal hidden is detached; shown again, it attaches anew.
+// Until a terminal shows its first bytes (or cannot start, or ends) the page shows the session's screen as text.
+// A hidden terminal is detached; shown again, it attaches anew.
 const frameOf = (name) => document.querySelector(`iframe[data-term="${CSS.escape(name)}"]`);
 function syncTerms() {
   if (!S.layout) return;
@@ -101,7 +93,6 @@ function paintTerms() {
   for (const note of document.querySelectorAll('[data-shell-note]')) note.hidden = live(note.dataset.shellNote);
 }
 
-// Another session shown, or none: its page is drawn. Called by applyLayout.
 function peekChanged() {
   S.peek = null;
   S.peekAsked++;
@@ -169,14 +160,12 @@ async function onSessionClick(e) {
 const textBtn = (label, data) => withId(M3.button({ label, variant: 'text' }), null, data);
 function paintPeek() {
   const role = S.role, m = S.team?.team?.[role], state = m?.state;
-  // only a stopped session has a bar over its page: Restart, on a chosen model, after a yes
   keyed(peekSession, [role, state, S.restartAsk], () => (state !== 'stopped' ? [] : S.restartAsk?.role === role
     ? h('span', { class: 'ask flex items-center gap-2 text-body-medium text-on-surface' }, `Restart the ${role}${S.restartAsk.model ? ` on ${S.restartAsk.model}` : ''}? It keeps its history.`,
       textBtn(`Yes, restart the ${role}`, { 'data-restart-yes': '1' }), textBtn('No', { 'data-restart-no': '1' }))
     : [textBtn('Restart', { 'data-restart': role, title: 'Restart this session (asks first)' }),
       h('span', { class: 'text-label-large text-on-surface-variant', text: 'on' }),
       ['opus', 'sonnet', 'haiku'].map((x) => textBtn(x, { 'data-restart': role, 'data-model': x }))]));
-  // what a session is doing can be closed; the Team part still shows it
   keyed($('#peek-info'), [role, m, !!prefs.peekInfoClosed], () => (prefs.peekInfoClosed ? [] : [...infoBlocks(role),
     withId(M3.iconButton({ icon: 'close', label: 'Close what the session is doing (the Team part still shows it)', onClick: () => { prefs.peekInfoClosed = true; savePrefs(); paintPeek(); } }), 'peek-info-close', { class: 'absolute right-2 top-2' })]));
   $('#peek-label').hidden = true;

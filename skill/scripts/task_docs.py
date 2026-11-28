@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The task's documents (ai_sloth tasks): a design, a decision record, a how-to, as markdown the window shows (Mermaid
 blocks included, drawn by the window). <group>/docs/<slug>.md, listed in docs/index.json with {slug, title, by, at,
-summary, kind, updated_by, updated_at}; kind is doc, report or plan, and the user comments on a report's or plan's lines. Sessions write them only through their tools (notepad_mcp.py → group.sh doc), so
+summary, kind, updated_by, updated_at}; kind is doc, report or plan. Sessions write them only through their tools, so
 every change says who made it and when. Also the task's notes, notes.jsonl: one line per change, the newest per id wins.
 
   task_docs.py list <group>                                   the index (JSON)

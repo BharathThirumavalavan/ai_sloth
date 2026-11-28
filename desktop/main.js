@@ -28,11 +28,11 @@ if (app.isPackaged && cliArgs.length && !cliArgs.some((a) => a.startsWith('--gro
 
 const HOME = os.homedir();
 const RENDERER = path.join(__dirname, 'renderer');
-const FONTS = [...['jetbrains-mono', 'quicksand'].map((f) => path.join(__dirname, 'node_modules/@fontsource', f, 'files')),  // the files' names say which family
-  path.join(__dirname, 'node_modules/@material-symbols/font-400')];  // Material Symbols Rounded, the interface icons (Apache 2.0)
+const FONTS = [...['jetbrains-mono', 'quicksand'].map((f) => path.join(__dirname, 'node_modules/@fontsource', f, 'files')),
+  path.join(__dirname, 'node_modules/@material-symbols/font-400')];
 const WHITEBOARD = path.join(RENDERER, 'vendor/whiteboard');  // the whiteboard's script, style and fonts (tools/build-whiteboard.js), loaded when one first opens
 const MONACO = path.join(__dirname, 'monaco');  // VS Code's editor (monaco-editor's min build), shipped in this folder: no network at run time
-const MOTION = path.join(__dirname, 'node_modules/motion/dist/motion.js');  // springs for the Material components (MIT), window.Motion
+const MOTION = path.join(__dirname, 'node_modules/motion/dist/motion.js');
 const MERMAID = path.join(__dirname, 'node_modules/mermaid/dist/mermaid.min.js');  // a report's diagrams and charts (MIT), offline, loaded on first use
 // The app's own parts, found from this file as skill/scripts/paths.sh finds them: this folder is <root>/desktop in a
 // checkout and <root>/app in the packaged app, whose <root> is its resources folder. Never this machine's other copies.
@@ -175,7 +175,6 @@ function watch(ctx) {  // a file of the group changed: the window re-reads now i
   ctx.watcher = { close: () => watchers.forEach((w) => w.close()) };
 }
 
-// A window's terminal on one session or terminal detached, or with no name all of them.
 function killTerm(ctx, role) {
   for (const [name, p] of ctx.terms) if (role == null || name === role) { ctx.terms.delete(name); p.kill(); }
 }
@@ -253,7 +252,7 @@ function serve(request) {
   else if (url.host === 'app' && parts.join('/') === 'vendor/motion.js') file = MOTION;
   else if (url.host === 'app' && parts[0] === 'components' && parts.length > 1) {
     const f = path.join(RENDERER, ...parts);
-    if (f.startsWith(path.join(RENDERER, 'components') + path.sep)) file = f;  // the Material components and their brand icons, never a step out
+    if (f.startsWith(path.join(RENDERER, 'components') + path.sep)) file = f;
   }
   else if (url.host === 'app' && parts[0] === 'vendor' && parts[1] === 'whiteboard' && parts.length > 2) {
     const f = path.join(WHITEBOARD, ...parts.slice(2));
@@ -736,8 +735,7 @@ function handlers() {
     return r.ok ? { ok: true, status: r.out } : { ok: false, status: refusal(r.said) };
   });
   // A team member's page is a real terminal on its session: the terminal command's "attach" (to the pty host, where
-  // the session lives) runs in a node-pty terminal of this window's own, and its bytes pass both ways. One per session
-  // or terminal shown; what the user types there goes to that one. Closing it detaches; the session runs on.
+  // the session lives) runs in a node-pty terminal of this window's own. Closing it detaches; the session runs on.
   handle('term:open', (e, role, cols, rows) => {
     const ctx = ctxOf(e), wc = e.sender;
     killTerm(ctx, role);

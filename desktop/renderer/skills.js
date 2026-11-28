@@ -77,7 +77,6 @@ function paintSkills() {
 }
 const skillRoles = (n) => h('span', { class: 'skill-roles shrink-0 text-label-small text-on-surface-variant', text: plural(n, 'role') });
 
-// Each folder's skills as list rows, the one shown selected; the user's own folder asks a new skill's name on top.
 function paintSkillLists() {
   const shown = shownSkill();
   for (const p of SK.list?.plugins || []) {
@@ -92,7 +91,7 @@ function paintSkillLists() {
   filterSkills();
 }
 
-// Import from Claude Code and the filter box sit at the top of the first skills section, so they show and hide with the part.
+// In the first skills section, so they show and hide with the part.
 function skillExtras() {
   const first = $('#side-scroll .group[data-group^="skills:"]'), builtin = $('#side-scroll .group[data-group="builtin"]');
   if (!builtin.querySelector('.skill-readonly')) builtin.querySelector('.fold-name').after(h('span', { class: 'skill-readonly ml-2' }, M3.statusBadge({ role: 'neutral', label: 'Read only', icon: null, small: true })));
@@ -135,8 +134,7 @@ async function readSkill(full, s) {
   Tabs.repaint(skillKey(full));
 }
 
-// Who uses it, worked out by the engine when the tab opens: never written into the SKILL.md. Each preset that names it
-// is a chip that opens the Team settings, where a session's skills are set.
+// Worked out by the engine when the tab opens, never written into the SKILL.md.
 function usesBox(full, s) {
   const u = s.usage, line = (cls, text) => h('p', { class: `${cls} m-0 text-body-medium text-on-surface-variant`, text });
   return h('div', { class: 'skill-uses flex shrink-0 flex-col gap-2 border-b border-outline-variant px-6 py-4 font-sans', 'aria-label': 'Who uses it' },

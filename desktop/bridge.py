@@ -6,7 +6,7 @@ JSON lines.
   stdin   {"id": 1, "cmd": "state", "args": {...}}   one request per line
   stdout  {"id": 1, "result": {...}}                 one answer per line, in any order
 
-Read only, except `send`, `answer`, the Files part's `files_write`, `files_new`, `files_move` and `files_delete`, and the Search view's `replace`:
+Read only, except `send`, `answer`, the `files_*` writes and `replace`:
 each runs only on the user's own action in the window. What a line does is
 decided where the terminal talk app's input line is decided (group_read user_line).
 """
@@ -1085,7 +1085,6 @@ def files_write(issue, g, path, text, hash=None, force=False):
 
 
 def files_new(issue, g, path, folder=False):
-    """A new, empty file (or folder) the user named in the window; never one over what is there."""
     root = task_folder(g)
     if not root:
         return {"error": "This task has no folder to show."}
@@ -1096,7 +1095,6 @@ def files_new(issue, g, path, folder=False):
 
 
 def files_move(issue, g, path, to):
-    """The user's rename or move of a file or folder in the Files tree, inside the task's folder."""
     folder = task_folder(g)
     if not folder:
         return {"error": "This task has no folder to show."}
@@ -1107,7 +1105,7 @@ def files_move(issue, g, path, to):
 
 
 def files_delete(issue, g, path):
-    """The user's Delete in the Files tree, after a yes: moved to the app's backups folder, not erased."""
+    """Moved to the app's backups folder, not erased, so a mistaken delete can be undone."""
     folder = task_folder(g)
     if not folder:
         return {"error": "This task has no folder to show."}
@@ -1169,8 +1167,8 @@ def stage_now(g, agreed, steps):
 
 
 def tasks(issue, g):
-    """Every ai_sloth task kept beside this one: its id, the folder it works in, its step now, the first letters of its
-    live sessions, and where they stand: stopped (none runs), asks (one waits at a question), running or idle."""
+    """Every ai_sloth task beside this one; its state is stopped (none runs), asks (one waits at a question), running
+    or idle."""
     out = []
     for d in sorted(g.parent.glob("sloth-*")):
         j = R.load(d / "group.json", {})

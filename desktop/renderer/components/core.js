@@ -1,5 +1,4 @@
-// What the Material components share: the element helper, icons, status roles, the M3 springs, the press morph and
-// tooltips. Size, place and corners move on springs through Motion; colours fade as CSS transitions.
+// Size, place and corners move on springs through Motion; colours fade as CSS transitions.
 (function (root) {
   const M3 = (root.M3 = root.M3 || {});
 
@@ -18,11 +17,9 @@
   }
 
   const ICON_SIZE = { 12: 'text-xs', 14: 'text-sm', 16: 'text-base', 18: 'text-lg', 20: 'text-xl', 24: 'text-2xl' };
-  // icon(name, { size: 12|14|16|18|20|24, filled, cls }): a Material Symbols Rounded glyph; filled is the selected form.
   const icon = (name, { size = 20, filled = false, cls = '' } = {}) =>
     h('span', { class: `icon leading-none ${ICON_SIZE[size]} ${filled ? 'icon-filled' : ''} ${cls}`, 'aria-hidden': 'true', text: name });
 
-  // The five status roles: container and text, the icon's tint, and the icon a badge or chip shows by default.
   const STATUS_ROLES = {
     neutral: { box: 'bg-neutral-container text-on-neutral-container', tint: 'text-neutral-icon', glyph: 'pause_circle' },
     fail: { box: 'bg-fail-container text-on-fail-container', tint: 'text-fail-icon', glyph: 'error' },
@@ -41,8 +38,6 @@
     return { type: 'spring', stiffness, damping: 2 * ratio * Math.sqrt(stiffness), mass: 1 };
   }
 
-  // Animate CSS properties on an M3 spring; `per` gives some properties their own spring ({ opacity: 'effects-fast' }).
-  // Reduced motion, or no Motion on the page: the end values at once.
   function animate(el, keyframes, name = 'spatial-fast', per = {}) {
     if (still() || !root.Motion) {
       for (const [k, v] of Object.entries(keyframes)) el.style[k] = Array.isArray(v) ? v.at(-1) : v;
@@ -56,15 +51,13 @@
   // The radius the corners show: a full pill's huge radius counts as half the height.
   const cornerRadius = (el) => Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius), el.offsetHeight / 2);
 
-  // morphCorners(el, change, also): change() swaps the corner classes; the corners spring from the old radius to the
-  // new one (with any other keyframes in `also`), then the classes own the radius again.
+  // The corners spring from the old radius to the new one, then the classes own the radius again.
   function morphCorners(el, change, also = {}) {
     const from = cornerRadius(el);
     change();
     return animate(el, { borderRadius: [`${from}px`, `${cornerRadius(el)}px`], ...also }).then(() => { el.style.borderRadius = ''; });
   }
 
-  // The Expressive press: the corners morph to `pressed` px while held, by pointer or Space and Enter, and spring back.
   function pressMorph(el, pressed = 8) {
     let rest = null, held = false;
     const down = () => {
@@ -85,16 +78,13 @@
     return el;
   }
 
-  // A new element arriving (a chat line, a card): rises 8px and fades in.
   const enter = (el) => animate(el, { transform: ['translateY(8px)', 'translateY(0)'], opacity: [0, 1] }, 'spatial-default', { opacity: 'effects-default' });
 
-  // arrowTarget(items, i, step, wrap): the item an arrow key moves to from index i, wrapping round or stopping at the ends.
   function arrowTarget(items, i, step, wrap = true) {
     const j = i + step;
     return items[wrap ? (j + items.length) % items.length : Math.max(0, Math.min(items.length - 1, j))];
   }
 
-  // onArrows(el, items, choose): Left and Right move focus along `items`, wrapping round, and choose the item reached.
   function onArrows(el, items, choose) {
     el.addEventListener('keydown', (e) => {
       const i = items.indexOf(document.activeElement);
@@ -105,8 +95,6 @@
     });
   }
 
-  // tooltip(target, text, { side: 'below'|'right' }): M3's plain tooltip on hover or keyboard focus of `target`.
-  // tooltipEl(text) is the bubble alone.
   function tooltipEl(text) {
     return h('div', { role: 'tooltip', class: 'pointer-events-none min-h-6 max-w-80 rounded-extra-small bg-inverse-surface px-2 py-1 font-sans text-body-small text-inverse-on-surface' }, text);
   }

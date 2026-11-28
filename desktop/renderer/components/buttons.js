@@ -1,10 +1,7 @@
-// Buttons sized for a desktop: 28px buttons and icon buttons, 40px FABs. Each is a pill or circle whose corners go to
-// 8px while pressed, with M3's state layer and its elevation per state.
+// M3 buttons scaled down for a desktop: 28px buttons and icon buttons, 40px FABs.
 (function (root) {
   const { h, icon, animate, morphCorners, pressMorph, tooltip } = root.M3;
 
-  // Container and label per variant; hover lifts the filled, tonal, elevated and floating ones a level, as M3 asks.
-  // quiet is a grey text button; floating is a neutral pill over content.
   const BUTTON = {
     filled: 'border-0 bg-primary text-on-primary hover:shadow-level-1',
     tonal: 'border-0 bg-secondary-container text-on-secondary-container hover:shadow-level-1',
@@ -17,11 +14,8 @@
   const FILLED_DISABLED = 'disabled:bg-on-surface/12 disabled:shadow-none';
   const BASE = 'state-layer m-0 inline-flex shrink-0 cursor-pointer select-none items-center justify-center rounded-full font-sans transition duration-200 ease-effects-default disabled:cursor-default disabled:text-on-surface/38';
 
-  // Height and side padding per size, and the shorter leading padding beside an icon.
   const BUTTON_SIZE = { 28: { box: 'h-7 px-3', withIcon: 'pl-2.5' }, 32: { box: 'h-8 px-4', withIcon: 'pl-3' } };
 
-  // button({ label, variant: 'filled'|'tonal'|'elevated'|'outlined'|'text'|'quiet'|'floating', icon, size: 28|32, disabled, onClick, type })
-  // el.setLabel(text) renames it.
   function button({ label, variant = 'filled', icon: name, size = 28, disabled, onClick, type = 'button' } = {}) {
     const sized = BUTTON_SIZE[size >= 32 ? 32 : 28];
     const disabledLook = ['outlined', 'text', 'quiet'].includes(variant) ? '' : FILLED_DISABLED;
@@ -33,8 +27,6 @@
     return pressMorph(el);
   }
 
-  // iconButton({ icon, label, variant: 'standard'|'filled'|'tonal'|'outlined'|'quiet', toggle, selected, size: 28|32, disabled, onClick })
-  // A toggle shows its state by colour, a filled glyph and 12px corners; quiet is a plain icon until selected, then tonal.
   const ICON_BUTTON = {
     standard: { off: 'border-0 bg-transparent text-on-surface-variant', on: 'border-0 bg-transparent text-primary', disabled: 'disabled:border-on-surface/12' },
     filled: { off: 'border-0 bg-surface-container-highest text-primary', on: 'border-0 bg-primary text-on-primary', plain: 'border-0 bg-primary text-on-primary', disabled: FILLED_DISABLED },
@@ -66,7 +58,6 @@
     return pressMorph(el);
   }
 
-  // FAB colours; it rests at level 3, hovers at 4 and drops back to 3 while pressed.
   const FAB_COLOR = {
     'primary-container': 'bg-primary-container text-on-primary-container',
     'secondary-container': 'bg-secondary-container text-on-secondary-container',
@@ -80,7 +71,6 @@
   // the pressed corner: one step down the scale
   const FAB_PRESSED = { fab: 8, medium: 12, large: 16 };
 
-  // fab({ icon, label, size: 'fab'|'medium'|'large', color: 'primary-container'|'secondary-container'|'tertiary-container'|'primary', disabled, onClick })
   function fab({ icon: name, label, size = 'fab', color = 'primary-container', disabled, onClick } = {}) {
     const el = h('button', { type: 'button', disabled, onclick: onClick, 'aria-label': label, 'data-size': size,
       class: `${FAB_BASE} ${FAB_SIZE[size]} ${FAB_COLOR[color]}` }, icon(name, { size: FAB_ICON[size], filled: true }));  // M3 draws FAB icons filled
@@ -88,7 +78,6 @@
     return pressMorph(el, FAB_PRESSED[size]);
   }
 
-  // extendedFab({ icon, label, color, disabled, onClick }): icon and label, 40px tall (M3: 56) with 12px corners.
   function extendedFab({ icon: name, label, color = 'primary-container', disabled, onClick } = {}) {
     const el = h('button', { type: 'button', disabled, onclick: onClick,
       class: `${FAB_BASE} ${FAB_COLOR[color]} h-10 gap-2 rounded-medium pl-3 pr-4 text-label-large-emphasized` },
@@ -96,8 +85,6 @@
     return pressMorph(el, 8);
   }
 
-  // fabMenu({ icon, label, items: [{ icon, label, onClick }], open }); el.setOpen(bool)
-  // The FAB turns into a round close button and its items, 40px pills, spring up from it one after another.
   function fabMenu({ icon: name = 'add', label = 'Open menu', items = [], open = false } = {}) {
     const list = h('div', { role: 'menu', class: 'flex flex-col items-end gap-1' });
     const glyph = icon(name, { size: 20 });
@@ -118,7 +105,6 @@
       toggleBtn.classList.toggle('rounded-medium', !on);
       glyph.textContent = on ? 'close' : name;
     };
-    // The items rise in one after another, the one nearest the button first, `gap` ms apart.
     const showItems = (gap) => {
       list.replaceChildren(...rows);
       rows.slice().reverse().forEach((row, i) => {

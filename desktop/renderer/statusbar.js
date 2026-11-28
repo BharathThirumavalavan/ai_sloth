@@ -1,5 +1,5 @@
 'use strict';
-// The status bar, what each session is on and the 2px progress lines (after VS Code's progressbar.ts, MIT).
+// The progress lines follow VS Code's progressbar.ts (MIT).
 (function (root) {
   const WORDS = 6, HELPERS = 2, DONE_MS = 200, LONG_MS = 10000;
   const STATES = { working: 'working', waiting: 'waiting for your approval', question: 'asks you a question', idle: 'idle', stopped: 'not running' };

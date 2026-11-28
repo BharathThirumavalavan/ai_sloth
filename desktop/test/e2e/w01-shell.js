@@ -109,7 +109,6 @@ module.exports = (step, T) => {
     await T.until('Help, from the gear', `!document.querySelector('#help').hidden && !document.querySelector('.menu')`);
     T.key('Escape');
     await T.until('help closed', `document.querySelector('#help').hidden`);
-    // the chat is a chip heading the first group: alone there it has no ×, and it is never closed
     assert.deepEqual(await T.js(`const t = document.querySelector('.egroup [role=tab]'); return [t.dataset.key, t.querySelector('button').hidden, t.getAttribute('aria-selected'), t.querySelector('.icon')?.textContent]`), ['chat', true, 'true', 'forum']);
     T.key('w', ['control']);
     await T.sleep(200);
@@ -139,8 +138,6 @@ module.exports = (step, T) => {
     await groupsAre('ctrl+tab: the tab shown before', ['Chat reminders.js* names.js~']);
     await T.click(CHAT);
     await groupsAre('the chat again, by its tab', ['Chat* reminders.js names.js~']);
-    // the status bar, the whole window wide under every card: the user's nine items in order, each left out when it has
-    // nothing to say (here no board and no ports); the limits and the errors at the right end. No hint text.
     assert.deepEqual(await T.js(`const ids = [...document.querySelectorAll('#statusbar [data-item]')].map((x) => x.id); return [ids, document.querySelector('#statusbar').textContent.includes('help')]`),
       [['mode-chip', 'sb-folder', 'step-chip', 'sb-branch', 'sb-linear', 'sb-problems'], false]);
     const sb = await box('#statusbar');

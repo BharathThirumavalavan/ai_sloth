@@ -1,12 +1,10 @@
-// Chips, switch and checkbox, sized for a desktop. Chips keep their 8px corners when pressed: M3 morphs buttons, not chips.
+// Chips keep their corners when pressed: M3 morphs buttons, not chips.
 (function (root) {
   const { h, icon, STATUS_ROLES, animate } = root.M3;
 
-  // M3 chips are 32px; here 24px. A selected filter chip takes secondary-container, loses its outline, grows a check
-  // and rises one level on hover.
+  // M3 chips are 32px; 24px here, for a desktop.
   const CHIP = 'state-layer m-0 inline-flex h-6 shrink-0 cursor-pointer select-none items-center rounded-small font-sans text-label-medium transition duration-150 ease-effects-fast disabled:cursor-default disabled:text-on-surface/38';
 
-  // filterChip({ label, selected, disabled, onChange(selected) })
   function filterChip({ label, selected = false, disabled, onChange } = {}) {
     const check = h('span', { class: 'inline-flex shrink-0 justify-start overflow-hidden', style: { width: selected ? '18px' : '0px' } }, icon('check', { size: 14 }));
     const el = h('button', { type: 'button', disabled, 'aria-pressed': String(selected),
@@ -21,8 +19,6 @@
     return el;
   }
 
-  // assistChip({ label, icon, elevated, disabled, onClick })
-  // An assist chip: a leading icon in primary; flat (outlined) or elevated (level 1, hover 2).
   function assistChip({ label, icon: name, elevated = false, disabled, onClick } = {}) {
     const el = h('button', { type: 'button', disabled, onclick: onClick,
       class: `${CHIP} gap-1 pl-2 pr-3 text-on-surface ${elevated ? 'border-0 bg-surface-container-low shadow-level-1 hover:shadow-level-2 disabled:bg-on-surface/12 disabled:shadow-none' : 'border border-outline-variant bg-transparent disabled:border-on-surface/12'}` },
@@ -30,7 +26,6 @@
     return el;
   }
 
-  // statusChip({ role: 'neutral'|'fail'|'warn'|'success'|'info', label, icon, onClick }): a chip in a status role.
   function statusChip({ role = 'neutral', label, icon: name, onClick } = {}) {
     const { box, tint, glyph } = STATUS_ROLES[role];
     const el = h('button', { type: 'button', onclick: onClick, 'data-role': role, class: `${CHIP} gap-1 border-0 pl-2 pr-3 text-label-medium-emphasized ${box}` },
@@ -38,7 +33,6 @@
     return el;
   }
 
-  // switchControl({ selected, disabled, label, onChange(selected) })
   // M3's 52x32 track with 16, 24 and 28px handles (off, on, pressed), here 40x24 with 12, 16 and 20.
   const SWITCH_SIZE = { inner: 20, off: 12, on: 16, pressed: 20, xOff: 10, xOn: 26 };
   function switchControl({ selected = false, disabled, label, onChange } = {}) {
@@ -65,12 +59,10 @@
     el.addEventListener('click', () => { on = !on; paint(); place(); onChange?.(on); });
     paint();
     place(true);
-    el.showPressed = () => { pressed = true; place(true); };  // the pressed look without a pointer
+    el.showPressed = () => { pressed = true; place(true); };  // lets the gallery show the pressed look without a pointer
     return el;
   }
 
-  // checkbox({ checked, disabled, label, onChange(checked) })
-  // An 18px box in a 28px round state layer; checked, it fills with primary and its tick springs in.
   function checkbox({ checked = false, disabled, label, onChange } = {}) {
     const tick = icon('check', { size: 14, cls: 'font-bold' });
     const box = h('span', { class: 'box-border flex size-4.5 items-center justify-center rounded-extra-small border-2 border-on-surface-variant text-on-primary transition-colors duration-150 ease-effects-fast group-hover:border-on-surface group-aria-checked:border-primary group-aria-checked:bg-primary group-disabled:border-on-surface/38 group-aria-checked:group-disabled:border-transparent group-aria-checked:group-disabled:bg-on-surface/38 group-aria-checked:group-disabled:text-surface' }, tick);

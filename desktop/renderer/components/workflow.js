@@ -1,8 +1,6 @@
-// ai_sloth's own parts: agents, stages, the task board, the status bar, search, plan approval and lint rules.
 (function (root) {
   const { h, icon, onArrows, pressMorph, tooltip, button, iconButton, linkChip, popover, menu, statusBadge, countBadge, inlineTable, chatInput, card, avatar } = root.M3;
 
-  // count(n, word): "1 agent", "3 agents".
   const count = (n, word) => `${n} ${n === 1 ? word : `${word}s`}`;
 
   const AGENT_STATUS = {
@@ -11,7 +9,6 @@
     closed: { label: 'Closed', dot: 'bg-fail-icon' },
   };
 
-  // statusDot(status): a 10px dot. A working agent's dot has a glow that blinks, still when reduced motion is asked for.
   function statusDot(status) {
     const { dot, glow } = AGENT_STATUS[status];
     return h('span', { class: 'relative flex size-2.5 shrink-0' },
@@ -19,8 +16,6 @@
       h('span', { class: `relative box-border size-2.5 rounded-full ${dot}` }));
   }
 
-  // backgroundLine({ agent, working_on, progress, from_message }, onLink): one background agent under its parent's row:
-  // its short name, what it works on, how far it is and a link to the message that started it.
   const backgroundLine = ({ agent, working_on, progress, from_message }, onLink) => h('div', { 'data-background': agent,
     class: 'flex h-6 min-w-0 items-center gap-2 pl-8 pr-3 font-sans text-label-medium text-on-surface-variant' },
   icon('subdirectory_arrow_right', { size: 14 }),
@@ -29,8 +24,6 @@
   progress != null && h('span', { class: 'shrink-0', text: `${progress}%` }),
   from_message && linkChip({ kind: 'msg', ref: from_message, onClick: onLink }));
 
-  // agentRow({ name, doing, status: 'working'|'idle'|'closed', children: [progress rows], onClick, onDetail, onLink({ kind, ref }) })
-  // An agent's status dot, name and what it does, a line per background agent it started, and More detail with onDetail.
   function agentRow({ name, doing, status = 'idle', children = [], onClick, onDetail, onLink } = {}) {
     const { label } = AGENT_STATUS[status];
     const row = h('button', { type: 'button', onclick: onClick, 'data-status': status, 'aria-label': `${name}, ${label}${doing ? `, ${doing}` : ''}`,
@@ -43,15 +36,13 @@
       ...children.map((c) => backgroundLine(c, onLink)));
   }
 
-  // agentsChip({ agents: [{ name, doing, status, children }], onSelect(agent), onDetail(agent), onLink({ kind, ref }) })
-  // A tonal "3 agents" button that springs open a popup of agent rows. Any pick in it closes it. el.open(), el.close()
   function agentsChip({ agents = [], onSelect, onDetail, onLink } = {}) {
     const el = button({ label: count(agents.length, 'agent'), icon: 'groups', variant: 'tonal' });
     el.setAttribute('aria-haspopup', 'dialog');
     el.setAttribute('aria-expanded', 'false');
     let close = null;
     el.open = () => {
-      // Each pick in the popup closes it first; a handler not given stays absent, so its button does not show.
+      // A handler not given stays absent, so its button does not show.
       const thenClose = (act) => act && ((...args) => { el.close(); act(...args); });
       const rowFor = (a) => {
         const detail = onDetail && (() => onDetail(a));
@@ -75,13 +66,10 @@
     current: 'bg-primary text-on-primary',
     next: 'border border-outline bg-surface-container-low text-on-surface-variant',  // filled, so the line behind it stops at its edge
   };
-  // stageDot(i, state): the stage's number in a 20px circle; a done stage shows a tick instead.
   const stageDot = (i, state) => h('span', { class: `relative box-border flex size-5 shrink-0 items-center justify-center rounded-full text-label-small-emphasized ${STAGE_DOT[state]}` },
     state === 'done' ? icon('check', { size: 14 }) : String(i + 1));
 
   const SIGNER = { you: { label: 'You', glyph: 'person' }, agent: { label: 'Agent', glyph: 'smart_toy' } };
-  // signMark(who, signed): a green tick once signed; until then, a ring with the signer's icon. Neither is a Tab stop.
-  // A signed mark given as text shows it as its tooltip, such as when it was signed.
   function signMark(who, signed) {
     const { label, glyph } = SIGNER[who];
     const look = signed ? 'bg-success-container text-success-icon' : 'border border-outline-variant text-on-surface-variant';
@@ -91,9 +79,6 @@
   const markPair = (a, b) => h('span', { class: 'flex shrink-0' }, ...[a, b].map((m) => h('span', { class: 'flex w-12 justify-center' }, m)));
 
   const STAGE_ROW = { done: 'bg-transparent text-on-surface', current: 'bg-primary-container text-label-large-emphasized text-on-primary-container', next: 'bg-transparent text-on-surface-variant' };
-  // stageList({ stages: [{ name, you, agent, title }], current, backReason, onSelect(i) }): the stages on a line with
-  // both sign-offs, the current one a pill; backReason says why a later stage sent the work back. With onSelect, the
-  // stages reached so far are buttons.
   function stageList({ stages = [], current = 0, backReason, onSelect } = {}) {
     const rows = stages.map((stage, i) => {
       const state = stageState(stage, i, current), reached = onSelect && i <= current;
@@ -109,7 +94,6 @@
         h('span', { class: 'absolute bottom-3.5 left-3.5 top-3.5 -z-10 w-px bg-outline-variant' }), ...rows));
   }
 
-  // stageStrip(stages, current): every stage in one row, the current one as an outlined pill with its name.
   function stageStrip(stages, current) {
     return h('ol', { 'aria-label': 'Stages', class: 'm-0 flex list-none flex-wrap items-center gap-y-1 p-0' }, stages.map((stage, i) => {
       const state = stageState(stage, i, current);
@@ -126,8 +110,6 @@
   const needLine = ({ label, done }) => h('li', { class: 'flex items-center gap-2 text-body-medium text-on-surface' },
     icon(done ? 'check_circle' : 'radio_button_unchecked', { size: 18, cls: done ? 'text-success-icon' : 'text-on-surface-variant' }), label);
 
-  // stageCard({ stages: [{ name, you, agent }], current, needs: [{ label, done }], onApprove(), onSendBack(reason) })
-  // The current stage: what it needs, both sign-offs, Approve, and Send back, which opens a box for the reason.
   function stageCard({ stages = [], current = 0, needs = [], onApprove, onSendBack } = {}) {
     const stage = stages[current];
     const reason = chatInput({ placeholder: 'Reason', sendIcon: 'arrow_forward', onSend: (text) => onSendBack?.(text) });
@@ -145,8 +127,6 @@
     return card({ variant: 'outlined', children: [body] });
   }
 
-  // taskCard({ id, title, agents: [initials], status: { role, label }, current, onClick })
-  // A task on the board: its id, its whole title, its agents' avatars and a status pill; the current task has a dot and a ring.
   function taskCard({ id, title, agents = [], status, current = false, onClick } = {}) {
     return card({ variant: 'filled-high', selected: current, onClick, children: [
       h('div', { class: 'flex items-center' }, h('span', { class: 'flex-1 font-mono text-label-medium text-primary', text: id }),
@@ -158,7 +138,6 @@
     ] });
   }
 
-  // boardColumn({ title, cards }): one stage of the task board: its name, how many tasks it holds, then their cards.
   function boardColumn({ title, cards = [] } = {}) {
     return h('section', { 'aria-label': title, class: 'box-border flex w-56 min-w-32 shrink flex-col gap-2 rounded-large bg-surface-container p-2 font-sans' },
       h('div', { class: 'flex min-h-8 items-start gap-2 py-1.5 pl-2 pr-1' },
@@ -173,12 +152,9 @@
     link: 'bg-info-container text-on-info-container',
     errors: 'bg-fail-container text-label-small-emphasized text-on-fail-container',
   };
-  // barItem(name, label, kids, look, onClick): one clickable item of the status bar, plain text or a pill.
   const barItem = (name, label, kids, look, onClick) => h('button', { type: 'button', 'aria-label': label, 'data-item': name, onclick: () => onClick?.(name),
     class: `state-layer m-0 inline-flex h-5 shrink-0 cursor-pointer select-none items-center gap-1 rounded-full border-0 px-2 font-sans text-label-small ${BAR_LOOK[look]}` }, kids);
 
-  // statusBar({ mode, folder, step, branch, linear, board, ports: [numbers], session, week, errors, onClick(name) })
-  // The 24px bar at the foot of the window. Each item shows only when given; a click calls onClick with its name.
   function statusBar({ mode, folder, step, branch, linear, board, ports = [], session, week, errors, onClick } = {}) {
     const limits = [session != null && `Session ${session}%`, week != null && `Week ${week}%`].filter(Boolean).join(' | ');
     const item = (name, label, kids, look = 'plain') => barItem(name, label, kids, look, onClick);
@@ -195,8 +171,6 @@
       errors != null && item('errors', count(errors, 'error'), [icon('cancel', { size: 14, filled: true, cls: 'text-fail-icon' }), count(errors, 'error')], 'errors'));
   }
 
-  // searchField({ placeholder, value, matchCase, wholeWord, regex, onChange({ text, matchCase, wholeWord, regex }) }); el.input
-  // A search box with toggles for match case, whole word and regular expression. Typing or a toggle calls onChange.
   function searchField({ placeholder = 'Search', value = '', matchCase = false, wholeWord = false, regex = false, onChange } = {}) {
     const input = h('input', { type: 'text', value, placeholder, 'aria-label': placeholder, spellcheck: 'false',
       class: 'm-0 min-w-0 flex-1 border-0 bg-transparent p-0 font-mono text-code text-on-surface outline-none placeholder:font-sans placeholder:text-on-surface-variant' });
@@ -211,7 +185,6 @@
     return el;
   }
 
-  // cardHead({ icon, title, trailing }): a card's title line: an icon, the title, and something at its end.
   const cardHead = ({ icon: glyph, title, trailing }) => h('div', { class: 'flex items-center gap-2' },
     icon(glyph, { size: 20, cls: 'text-on-surface-variant' }), h('h3', { class: 'm-0 flex-1 text-title-medium-emphasized text-on-surface', text: title }), trailing);
   const mono = (text, cls = '') => h('span', { class: `font-mono text-code ${cls}`, text });
@@ -220,7 +193,6 @@
     yes: { glyph: 'check', on: 'aria-pressed:bg-success-container aria-pressed:text-success-icon' },
     no: { glyph: 'close', on: 'aria-pressed:bg-fail-container aria-pressed:text-fail-icon' },
   };
-  // choiceButton(kind, label, onClick): a round tick or cross that fills with its status colour while picked.
   function choiceButton(kind, label, onClick) {
     const { glyph, on } = CHOICE[kind];
     const el = h('button', { type: 'button', 'aria-label': label, 'aria-pressed': 'false', onclick: onClick,
@@ -230,8 +202,7 @@
     return pressMorph(el);
   }
 
-  // approvalCard({ title, steps: [strings], actions: [elements], onSend(decisions) }): a tick or a cross per step, a
-  // second click undoes it. Send hands over one decision per step: true, false, or null where none was picked.
+  // onSend gets one decision per step: true, false, or null where none was picked.
   function approvalCard({ title = 'Approve plan', steps = [], actions = [], onSend } = {}) {
     const decisions = steps.map(() => null);
     const rows = steps.map((step, i) => {
@@ -250,9 +221,6 @@
       h('div', { class: 'flex justify-end gap-2' }, ...actions, button({ label: 'Send', icon: 'send', size: 32, onClick: () => onSend?.([...decisions]) })))] });
   }
 
-  // deviationCard({ title, findings: [{ kind, what, file }], details, paused, onAccept(), onReject() })
-  // Work that left the plan: a table of what changed and where, any details under it, a Paused pill while the agent
-  // waits, Accept and Reject.
   function deviationCard({ title = 'Deviation', findings = [], details = [], paused = true, onAccept, onReject } = {}) {
     return card({ variant: 'elevated', children: [h('div', { class: 'flex flex-col gap-2' },
       cardHead({ icon: 'warning', title, trailing: paused && statusBadge({ role: 'warn', label: 'Paused', icon: null, small: true }) }),
@@ -265,7 +233,6 @@
 
   const languageChip = (language) => statusBadge({ role: 'neutral', label: language, icon: null, small: true });
 
-  // ruleRow({ rule, language, maps }): a lint rule in the user's words, its language and the linter rule it maps to.
   function ruleRow({ rule, language, maps } = {}) {
     return h('div', { class: 'flex min-h-10 items-center gap-4 border-b border-outline-variant px-3 font-sans text-body-medium text-on-surface' },
       h('span', { class: 'min-w-0 flex-1', text: rule }),
@@ -273,7 +240,6 @@
       h('span', { class: 'w-56 shrink-0 truncate' }, mono(maps)));
   }
 
-  // ruleProposalCard({ rule, language, maps, onApprove(), onReject() }): a lint rule the chat suggested, to approve or reject.
   function ruleProposalCard({ rule, language, maps, onApprove, onReject } = {}) {
     const dot = () => h('span', { 'aria-hidden': 'true', class: 'text-on-surface-variant', text: '·' });
     return card({ variant: 'elevated', children: [h('div', { class: 'flex flex-col gap-3' },
@@ -284,8 +250,6 @@
         button({ label: 'Reject', variant: 'quiet', onClick: () => onReject?.() })))] });
   }
 
-  // segmented({ options: [{ id, label }], selected, label, onChange(id) }): one outlined pill of choices; the chosen one
-  // is a filled inner pill with a check. It is one Tab stop, and Left and Right move the choice.
   function segmented({ options, selected, label, onChange }) {
     const buttons = options.map((o) => h('button', { type: 'button', role: 'radio', 'data-id': o.id,
       class: 'group state-layer m-0 inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border-0 bg-transparent px-3 font-sans text-label-large text-on-surface aria-checked:bg-secondary-container aria-checked:text-on-secondary-container' },
@@ -304,7 +268,6 @@
     return el;
   }
 
-  // assigneePicker(names, onPick): a chip with the chosen agent's avatar and name that opens a menu of the others.
   function assigneePicker(names, onPick) {
     let current = names[0];
     const el = h('button', { type: 'button', 'aria-haspopup': 'menu',
@@ -322,8 +285,6 @@
   const REVIEW_CHOICES = [{ id: 'assign', label: 'Assign' }, { id: 'resolve', label: 'Resolve' }, { id: 'close', label: 'Close' }];
   const labelOf = (id) => REVIEW_CHOICES.find((c) => c.id === id).label;
 
-  // reviewComposer({ choice, assignees, onConfirm({ action, comment, assignee }), onCancel }): Assign, Resolve or Close,
-  // how to fix, and for Assign who does it. The confirm button is named after the choice.
   function reviewComposer({ choice, assignees, onConfirm, onCancel }) {
     let assignee = assignees[0] ?? null;
     const fix = h('textarea', { rows: '2', placeholder: 'How to fix (optional)', 'aria-label': 'How to fix (optional)',
@@ -343,8 +304,6 @@
     return el;
   }
 
-  // commentShell({ author, icon, badge, line, text, blocking }, actions): a comment card headed by its author chip, a
-  // severity pill and the line, then its text and actions; a blocking one has a red edge.
   function commentShell({ author, icon: glyph, badge, line, text, blocking = false }, actions) {
     return h('article', { 'aria-label': `Comment by ${author}`,
       class: `box-border flex flex-col gap-2 rounded-large border border-outline-variant bg-surface-container-low p-3 font-sans ${blocking ? 'border-l-4 border-l-fail-icon' : ''}` },
@@ -355,8 +314,6 @@
     h('p', { class: 'm-0 text-body-medium text-on-surface', text }), actions);
   }
 
-  // reviewComment({ author, icon, severity, text, line, assignees, onAction({ action, comment, assignee }) })
-  // Assign, Resolve and Close open the composer in place of the buttons (Escape closes it); Cancel and Reply act at once.
   function reviewComment({ author = 'Code review', icon: glyph = 'smart_toy', severity = 'Blocking', text = '', line, assignees = [], onAction } = {}) {
     const act = (action, comment = '', assignee = null) => onAction?.({ action, comment, assignee });
     const actions = h('div', { class: 'flex flex-wrap gap-1' }, ['Resolve', 'Close', 'Cancel', 'Assign', 'Reply'].map((label) => {
@@ -368,7 +325,7 @@
     const closeComposer = () => {
       composer.replaceWith(actions);
       composer = null;
-      opener.focus();  // back to the button that opened it
+      opener.focus();
     };
     function openComposer(choice, from) {
       opener = from;
@@ -380,7 +337,6 @@
     return commentShell({ author, icon: glyph, line, text, blocking: true, badge: statusBadge({ role: 'fail', label: severity, icon: null, small: true }) }, actions);
   }
 
-  // infoComment({ author, icon, text, line, onDelete }): a comment for information, such as SonarQube's; it can only be deleted.
   function infoComment({ author = 'SonarQube', icon: glyph = 'monitoring', text = '', line, onDelete } = {}) {
     return commentShell({ author, icon: glyph, line, text, badge: statusBadge({ role: 'info', label: 'Info', icon: null, small: true }) },
       h('div', {}, button({ label: 'Delete', icon: 'delete', variant: 'quiet', onClick: () => onDelete?.() })));

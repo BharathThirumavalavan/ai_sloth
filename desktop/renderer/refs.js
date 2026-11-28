@@ -1,13 +1,13 @@
 'use strict';
 // The task's own links in chat, notes and reports (md.js makes them): path/to/file.ts:234 and :234-236 open that file at that
-// line in the editor beside the chat, the lines lit with the caret on them; comment:k12 opens the file at that review comment; note:n4 and
+// line in the editor beside the chat; comment:k12 opens the file at that review comment; note:n4 and
 // doc:the-slug open a note or a doc (the Notes part registers how: REFS.open); msg:u12 goes to that chat message. A path is a link only
 // when the file exists in the task's folder (bridge files_exist), a msg: only when the chat holds that message; the other words are
 // links as soon as they are drawn. Text only: nothing is ever markup. Loaded after docs.js and comments.js, whose editors and comments it uses.
 
 const REFS = { exists: new Map(), asking: false, queued: new Set(), band: null, open: { msg: goToMessage } /* kind -> (id) => opens it */ };
 
-// a tab in the editor group beside the chat (the next group, else a new one to its right), so the chat stays in view
+// beside the chat, so the chat stays in view
 function openBeside(tab) {
   const chat = Layout.groupOf(S.layout, 'chat'), other = S.layout.groups.find((g) => g.id !== chat?.id);
   repaint(tab.key);
@@ -15,15 +15,12 @@ function openBeside(tab) {
   const split = Layout.split(Layout.open(S.layout, tab, { group: chat.id }), chat.id, tab.key, 'right', { moveIt: true });
   return setLayout({ ...Layout.activate(split, chat.id, chat.active), focus: split.focus });  // the chat's group shows what it showed
 }
-// the file beside the chat at its line, the lines lit
 function openFileBeside(path, line = null, end = null) {
   const key = `file:${path}`;
   D.reveal = line && { key, line };
   openBeside({ kind: 'file', key, path });
   if (line) lightLines(key, line, end || line);
 }
-// once the editor shows the file: the caret on the line, the line in the middle, a band over the lines until the caret
-// leaves them or another link lights others
 async function lightLines(key, line, end) {
   REFS.band?.();
   for (let i = 0; i < 40; i++) {
@@ -61,8 +58,7 @@ function openChip({ kind, ref }) {
 }
 const inChat = (ref) => !ref.startsWith('msg:') || !!document.querySelector(`#items [data-msg="${ref.slice(4)}"]`);
 
-// the words drawn in the page that are links become link chips: every comment:, note: and doc: word now, a path once its
-// file is known to be there
+// a path becomes a link chip only once its file is known to be there
 let marking = 0;
 function markRefs() {
   const paths = [];

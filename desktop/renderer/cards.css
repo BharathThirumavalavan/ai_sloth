@@ -1,4 +1,3 @@
-/* Approach and deviation cards (cards.js): their parts, and where an answered approach's steps stand. */
 .ap-field { display: flex; flex-direction: column; gap: 4px; }
 .ap-field ul { margin: 0; padding-left: 22px; color: var(--body); }
 .ap-exact:has(.ap-field) .kv .k { min-width: 13ch; }  /* "Blast radius" is the longest name: every value starts on one line */

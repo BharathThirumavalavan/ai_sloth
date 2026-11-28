@@ -21,7 +21,6 @@ GUIDE = Path(__file__).resolve().parents[1] / "roles" / "activity.md"
 
 
 def mermaid_problems(text):
-    """What keeps a Mermaid diagram from being drawn; [] when nothing does."""
     first = next((line.strip() for line in text.splitlines() if line.strip() and not line.strip().startswith("%%")), "")
     kind = first.split()[0] if first else ""
     problems = [] if kind in DIAGRAMS else [f"It starts with its type ({', '.join(DIAGRAMS)}), not \"{first[:40]}\"."]
@@ -33,7 +32,7 @@ def guide(task, role, folder):
 
 
 def draft(g, name, text):
-    """A file in the group folder for one group.sh call; the caller removes it."""
+    """The caller removes the file after its group.sh call."""
     (g / "notes").mkdir(exist_ok=True)
     f = g / "notes" / f".{name}-{time.time_ns()}"
     f.write_text(text)
@@ -41,7 +40,6 @@ def draft(g, name, text):
 
 
 def reply_args(g, reply_to):
-    """(["re:N"], None) for a reply to the user's chat message uN, ([], None) for none, (None, why) for anything else."""
     if reply_to in (None, ""):
         return [], None
     if not re.fullmatch(r"u\d+", str(reply_to)) or reply_to not in {m["id"] for m in R.messages(g)}:
@@ -50,7 +48,6 @@ def reply_args(g, reply_to):
 
 
 def note(g, run, role, text, reply_to, *more):
-    """A chat note through group.sh note and all its checks; it answers reply_to."""
     re_args, why = reply_args(g, reply_to)
     if why:
         return False, why
@@ -79,7 +76,6 @@ def ask_approval(g, run, card, reply_to):
 
 
 def place(g, by, c):
-    """One comment on lines of the task's code or a page: (record, None) or (None, why not)."""
     c = c if isinstance(c, dict) else {}
     return comments.add(g, by, str(c.get("file", "")), c.get("line"), c.get("body"), c.get("end_line"), commit=c.get("commit") or None,
                         kind=c.get("kind") or "review", rule=c.get("rule"), severity=c.get("severity") or "minor")
@@ -91,7 +87,6 @@ def add_comment(g, by, c):
 
 
 def submit_review(g, by, summary, found):
-    """A review the user reads in the window: a summary, and a comment on lines for each finding."""
     if not str(summary or "").strip() or not isinstance(found, list) or not found:
         return False, "A review has a summary and at least one comment."
     ids, bad = [], []
@@ -110,7 +105,6 @@ def submit_review(g, by, summary, found):
 
 
 def write_report(g, run, role, title, markdown, kind, summary=""):
-    """A report, plan or document page, checked like a chat note; answers its index entry."""
     f = draft(g, "report", str(markdown))
     try:
         return run(f"agent:{role}", str(kind), str(title), str(f), *([str(summary)] if summary else []), verb="report")
@@ -119,7 +113,7 @@ def write_report(g, run, role, title, markdown, kind, summary=""):
 
 
 def read_comments(g, target=None, status=None, blocking=None):
-    """The comments with their replies: all, or those on a page (doc:<slug>), on the code (code) or of one review (r<N>)."""
+    """target is doc:<slug> (a page), code, or r<N> (one review); None means all."""
     every = comments.listing(g, status=status, blocking=blocking)
     if target in (None, ""):
         return True, json.dumps(every, ensure_ascii=False)
@@ -144,8 +138,6 @@ def manifest(d):
 
 
 def projects(g):
-    """(project folder, its changed files by path in it) for each task repository and each folder one level down that
-    holds a package.json or pyproject.toml and has changes."""
     seen = {}
     for repo in cards.folders(g):
         root = Path(repo)
@@ -161,7 +153,6 @@ def projects(g):
 
 
 def steps(p, names):
-    """The build and test commands a project's own files name, for its changed test files."""
     if (p / "package.json").exists():
         scripts = R.load(p / "package.json", {}).get("scripts") or {}
         tool = next((t for f, t in RUNNERS.items() if (p / f).exists()), "npm")
@@ -173,7 +164,6 @@ def steps(p, names):
 
 
 def run_checks(g):
-    """The Testing stage's check: lint, then each changed project's own build and its changed test files."""
     found = {"lint": json.loads(run_lint(g)[1]), "runs": []}
     for p, names in projects(g):
         for step, cmd in steps(p, names):
@@ -187,7 +177,6 @@ def run_checks(g):
 
 
 def show_file(g, role, path, line=None):
-    """Ask the window to open a file of the task at a line: an event row the window reads."""
     lines, why = comments.lines_of(g, str(path), None)
     if why:
         return False, why
@@ -208,7 +197,6 @@ def stage_status(g):
 
 
 def tool(g, role, by, name, a, run):
-    """One window tool call: (ok, its answer as text). run calls group.sh as the session."""
     if name == "send_message":
         return note(g, run, role, a.get("text", ""), a.get("reply_to"))
     if name == "send_diagram":

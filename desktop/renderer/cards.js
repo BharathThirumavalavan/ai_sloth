@@ -34,8 +34,6 @@ function field(label, v, cols = []) {
   return h('div', { class: 'ap-field' }, h('span', { class: 'section-label', text: label }), body);
 }
 const stepId = (s, n) => String(s?.step ?? n);
-// An approach card's steps; `states`: once the card is answered, where each step stands as the engine reads the answer
-// (cards.py step_states)
 const STEP_STATES = { approved: '✓ approved', rejected: '✗ rejected', waiting: 'waiting' };
 function stepsTable(steps, states) {
   return h('div', { class: 'table-scroll md' }, h('table', {},
@@ -228,7 +226,7 @@ const CONFIRM = {
 
 // What the pinned card shows under its text at each step of answering it: the choices first, then the chosen one's
 // own step. `mode(m)` gives the click that goes to step m (null: back to the choices). `mayAlways`: vibe mode offers
-// "Approve always" for this card's kind. A button's data (data-step, data-answer) is what the page's tests press.
+// "Approve always" for this card's kind.
 const cardAct = (label, variant, data, onClick, title) => {
   const b = M3.button({ label, variant, size: 32, onClick });
   Object.assign(b.dataset, data);
@@ -256,8 +254,6 @@ const CARD_STEPS = {
     cardActs(cardAct('Reject', 'filled', { answer: 'reject' }, () => answerCard(c, 'reject')), cardBack(mode))],
 };
 
-// A deviation card: what differs from the approved approach as a table (a broken rule of the notepads is one item each,
-// read as a whole under it), Accept to keep it, Reject to leave the work paused for the coordinator to fix.
 function deviationPinned(c) {
   const e = c.exact || {}, items = Array.isArray(e.items) ? e.items : [], what = (x) => (x.approach_row && x.approach_row !== 'none' ? `${x.what} (approach: ${x.approach_row})` : x.what);
   return M3.deviationCard({ title: c.title,
@@ -310,7 +306,6 @@ function paintCard() {
   });
 }
 
-// Send: every step's answer, a step left unpicked approved; the card counts as approved when any step is, rejected when every step is
 function answerSteps(c, picked) {
   const steps = Object.fromEntries((c.exact.steps || []).map((s, n) => [stepId(s, n + 1), picked[n] === false ? 'reject' : 'approve']));
   return answerCard(c, Object.values(steps).includes('approve') ? 'approve' : 'reject', steps);

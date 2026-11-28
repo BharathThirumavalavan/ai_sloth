@@ -1,8 +1,3 @@
-// The window's one tree, in Material 3's list row look: 28px pill rows, each level 16px further in, an 18px column for
-// the chevron, and a guide line down every open folder's rows, always shown; the guide of the folder holding the row
-// with the keyboard is lit. While a deep tree scrolls, the folders its top row sits in stay at the top (5 at most, a
-// shadow under them), and a click on one goes back to it. Files, Source Control and Search make their rows with it;
-// the look is in files.css.
 (function (root) {
   const ROW = 28, MOST = 5;
 

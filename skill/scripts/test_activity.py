@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Agent activity against a stand-in task: the message record (group_read.messages), the reply timer, the progress
-board, reminders and their delivery by the PostToolUse hook (activity.py) and their tools (notepad_mcp.py), with a
-stand-in terminal command. Nothing outside a temp folder."""
+"""Agent activity against a stand-in task: the message record, reply timer, progress board and reminders.
+Nothing outside a temp folder."""
 import json
 import os
 import subprocess
@@ -65,7 +64,6 @@ ok("M6 unanswered: only the line no agent message follows, late after the limit,
    R.unanswered(R.jsonl(G / "inbox.jsonl"), R.jsonl(G / "talk-sent.jsonl"), "2026-11-28T10:20:31Z", 30) == [{"n": 3, "at": "2026-11-28T10:20:00Z", "waited": 31, "late": True}]
    and default == "30.0\n")
 
-# the reply timer: the coordinator's hooks, a stand-in terminal that records what is typed (hc.sent)
 sent = lambda: (T / "hc.sent").read_text().splitlines() if (T / "hc.sent").exists() else []  # noqa: E731
 say = lambda text, ago=0: rows(G / "talk-sent.jsonl", *R.jsonl(G / "talk-sent.jsonl"), {"at": R.utc(time.time() - ago), "text": text})  # noqa: E731
 rows(G / "talk-sent.jsonl", {"at": R.utc(time.time() - 120), "text": "plan the fix"})
@@ -108,7 +106,6 @@ A.hook(G, "t1", "coordinator", {"hook_event_name": "Stop", "last_assistant_messa
 ok("R5 timer: words only in the coordinator's terminal are no reply: the timer still pings",
    wait_sent(4) == 4 and "msg:u5" in sent()[3] and A.waiting(G) == [] and [m["is_replied"] for m in R.messages(G) if m["id"] == "u5"] == [False])
 
-# the progress board and reminders, through the tool server as a session calls them
 os.environ["SHARED_SPACE_ROOT"] = str(T)
 import notepad_mcp  # noqa: E402
 call = lambda role, name, **a: notepad_mcp.call("gs", G.name, role, name, a)  # noqa: E731
@@ -163,7 +160,7 @@ ok("P7 progress_update: an update puts the reminder off; done takes it away",
    A.reminders(G)["builder/tests"]["last_update"] > "2026-01-01T00:00:00Z"
    and call("builder", "progress_update", agent="builder/tests", working_on="All pass", state="done") == (True, "ok") and A.reminders(G) == {})
 
-# a due reminder reaches the background agent through its session's PostToolUse hook (agent_id: inside a subagent only)
+# a hook event carries agent_id only inside a subagent
 def overdue(agent):
     R.save_json(G / "reminders.json", {**A.reminders(G), agent: {**A.reminders(G)[agent], "last_update": "2026-01-01T00:00:00Z", "asked_at": ""}})
 

@@ -285,9 +285,7 @@ permissions() {  # permissions <role> → settings JSON
   local fwd=""; case "$k" in builder|tester|readonly) fwd="$SKILL/scripts/forward-reply.sh $issue $role" ;; esac
   # ai_sloth tasks: at the end of every turn the deviation check compares the code with the approved approach
   # (deviation.py: two models, up to 4 minutes, so the hook gets 330 s). A worker's runs inside forward-reply.sh, which
-  # then says PAUSED; the coordinator's has a Stop hook of its own (it catches a helper's edits). Every session's tool
-  # calls hand due progress reminders to its background agents; the coordinator's tool calls and turn ends also run
-  # the reply timer on the user's messages.
+  # then says PAUSED; the coordinator's has a Stop hook of its own, which catches a helper's edits.
   local stopt=0 dev="" act="" nudge="" rc=""
   if sloth; then
     stopt=330; act="$PY $SKILL/scripts/activity.py hook $G $issue $role"
@@ -1306,7 +1304,7 @@ $(awk '/^\| *What changes/{on=1} on && /^\|/{print} on && !/^\|/{on=0}' <<<"$tex
       '{at: $at, role: $r, point: $p, step: $s, total: $t, what: $w}' >"$G/doing/$role.json.tmp" && mv "$G/doing/$role.json.tmp" "$G/doing/$role.json"
     echo ok ;;
 
-  unanswered)  # the user's messages no note answers yet (a note or a card with re:N answers one, and so does any later note)
+  unanswered)
     [ -f "$G/group.json" ] && sloth || die "unanswered: for tasks started with ai_sloth"
     "$PY" "$SKILL/scripts/note_words.py" "$G" --unanswered \
       | jq -r 'if length == 0 then "every message of the user has a reply" else .[] | "message \(.n): no reply yet, waiting \(.waited / 60 | floor) min" end' ;;
@@ -1384,7 +1382,7 @@ if max(words) > 60:
       '.linear=$u | if (.task_title // "") == "" and $t != "" then .task_title=$t else . end'
     echo "$url" ;;
 
-  doc)  # the task's documents (task_docs.py): the sessions' update_doc tool and the window come through here
+  doc)
     sloth || die "doc: the task's documents are for tasks started with ai_sloth"
     exec "$PY" "$SKILL/scripts/task_docs.py" "${1:-}" "$G" "${@:2}" ;;
 

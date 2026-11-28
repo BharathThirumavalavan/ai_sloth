@@ -1,7 +1,4 @@
-// W26: reply to a selected part of a message, and times shown on a click (reply.js). Select words in a note (or in the user's own line):
-// a Reply pill appears by them, Esc hides it; Reply puts the words in a strip inside the top of the chat box; a message sent with it
-// carries the quote first; the chat shows the quote as a small block and a click on it goes to the quoted message. The coordinator's
-// notes are written by the stand-in the fixture already has; the line goes out through the fake terminal as any line does.
+// W26: reply to a selected part of a message, and times shown on a click.
 module.exports = (step, T) => {
   const { assert, fs, path, fx } = T;
   const WORDS = 'Built on this machine.';
@@ -27,7 +24,6 @@ module.exports = (step, T) => {
     await T.until('its time shows', `[...document.querySelectorAll('#chat .item.note')].find((e) => e.textContent.includes('${WORDS}')).querySelector('.msg-time').getClientRects().length > 0`);
     await T.js(`[...document.querySelectorAll('#chat .item.note')].find((e) => e.textContent.includes('${WORDS}')).querySelector('.note-body').click()`);
     await T.until('a second click hides it', `[...document.querySelectorAll('#chat .item.note')].find((e) => e.textContent.includes('${WORDS}')).querySelector('.msg-time').getClientRects().length === 0`);
-    // the user's own line too: its time is drawn after the bubble on a click, never inside the bubble's text
     await T.js(`const y = document.querySelector('#chat .item.you[data-time]'); y.scrollIntoView({ block: 'center' })`);
     assert.equal(await T.js(`return getComputedStyle(document.querySelector('#chat .item.you[data-time]'), '::after').content`), 'none', 'a line of yours shows no time');
     await T.js(`document.querySelector('#chat .item.you[data-time] .bubble').click()`);

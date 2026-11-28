@@ -1,8 +1,5 @@
 /* The Files part: the folder tree (ft-), the view of one file (fv-) and its plain editor. Colours come from app.css. */
 
-/* ---- every tree (tree.js: Files, Source Control, Search), as Material 3 list rows: 28px pills 8px in from the side
-   bar's edges, 16px a level, an 18px chevron column, 8px between a row's parts. A guide line down each open folder's
-   rows under its chevron: outline-variant, and outline for the folder holding the row with the keyboard. ---- */
 .tree { position: relative; display: flex; flex-direction: column; gap: 0; }
 .tree-kids { position: relative; display: flex; flex-direction: column; }
 .tree-kids::before { content: ''; position: absolute; top: 0; bottom: 0; left: calc(13px + var(--depth) * 16px); border-left: 1px solid var(--color-outline-variant);

@@ -29,7 +29,6 @@ module.exports = (step, T) => {
       return [document.querySelector('#side-name').textContent, S.layout.activity, S.layout.sideOpen, side.right <= r.left, [r.left, r.top, r.right, r.bottom].map(Math.round).join() === [body.left, body.top, body.right, body.bottom].map(Math.round).join()]`),
     ['Source Control', 'scm', true, true, true], 'the side bar still shows Source Control with its own title; the settings page fills its tab, right of the side bar');
 
-    // the section list: inside the tab at its left, 28px Material list rows, then the "For every task" label
     assert.deepEqual(await T.js(`const m = document.querySelector('.st-menu').getBoundingClientRect(), b = document.querySelector('#view-settings').getBoundingClientRect(), head = document.querySelector('.st-menu-label');
       return [Math.round(m.left - b.left), m.top >= b.top && m.bottom <= b.bottom, [...document.querySelectorAll('.st-menu [role=option]')].map((l) => l.querySelector('.truncate').textContent + ':' + Math.round(l.getBoundingClientRect().height)),
         head.textContent, getComputedStyle(head).fontSize]`),

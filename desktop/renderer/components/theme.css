@@ -1,5 +1,4 @@
-/* Material 3 Expressive as Tailwind theme values: the dark scheme of seed #167D8D, five status roles, and M3's corners,
-   elevation, type and motion, with type sized for a desktop. Font urls are relative to the built stylesheet. */
+/* Font urls are relative to the built stylesheet. */
 
 @font-face { font-family: 'Quicksand'; font-weight: 500; src: url('fonts/quicksand-latin-500-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Material Symbols Rounded'; font-weight: 400; font-display: block; src: url('fonts/material-symbols-rounded.woff2') format('woff2'); }
@@ -55,7 +54,7 @@
   --color-on-info-container: #c7e7ff;
   --color-info-icon: #86cfff;
 
-  /* elevation by tone: the surface a level sits on in a dark theme (bg-level-3); its shadow is shadow-level-3 */
+  /* in a dark theme a level is a lighter tone, not only a shadow */
   --color-level-0: #111415;
   --color-level-1: #191c1d;
   --color-level-2: #1d2021;
@@ -78,7 +77,6 @@
   --radius-extra-large-increased: 32px;
   --radius-extra-extra-large: 48px;
 
-  /* the type scale for a desktop (13px interface text); emphasized = the expressive set, one weight step up */
   --text-headline-small: 20px; --text-headline-small--line-height: 28px; --text-headline-small--font-weight: 400;
   --text-headline-small-emphasized: 20px; --text-headline-small-emphasized--line-height: 28px; --text-headline-small-emphasized--font-weight: 500;
   --text-title-large: 18px; --text-title-large--line-height: 24px; --text-title-large--font-weight: 500;
@@ -119,7 +117,6 @@
   --spring-effects-slow: 800 1;
 }
 
-/* A Material Symbols Rounded glyph; icon-filled is its selected form (the FILL axis). */
 @utility icon {
   font-family: 'Material Symbols Rounded';
   font-weight: 400;
@@ -136,7 +133,7 @@
 }
 @utility icon-filled { font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 20; }
 
-/* M3's state layer (8% hover, 10% focus and pressed, 16% dragged) under the content, and its 3px focus ring.
+/* M3's state layer under the content, and its 3px focus ring.
    data-state="hover|focus|pressed|dragged" shows a state without the pointer. */
 @utility state-layer {
   position: relative;

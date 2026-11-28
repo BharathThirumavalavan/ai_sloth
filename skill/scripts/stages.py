@@ -54,7 +54,7 @@ def save(g, s):
 
 @contextmanager
 def locked(g, name=".stage.lock"):
-    fd = os.open(Path(g) / name, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)  # never through a link
+    fd = os.open(Path(g) / name, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
         yield
@@ -63,7 +63,6 @@ def locked(g, name=".stage.lock"):
 
 
 def stage_at(s, at):
-    """The name of the stage a task was at, at that time, as a slug ('plan'); None for a task without stages."""
     if not s or "history" not in s:
         return None
     history = s["history"]
@@ -91,7 +90,7 @@ def start(g, code=True):
 
 
 def sign(g, what, stage=None):
-    """The agent signs off the current stage (the one named, when given): it says what it checked. A new move clears it."""
+    """A new move clears the sign-off, so it always speaks for the stage the task is at."""
     if not str(what).strip():
         return False, "Say what you checked: stages.py sign <group> \"<what>\"."
     with locked(g):

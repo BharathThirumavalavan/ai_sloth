@@ -41,7 +41,6 @@ module.exports = (step, T) => {
   });
 
   step('w21 Resolve, Accept AI fix and Delete write back and take the comment off its line', async () => {
-    // Resolve opens the composer: the choice, how it was fixed, then its own Resolve button
     await press('k1', 'Resolve');
     await T.until('the composer', `!!document.querySelector('${CARD('k1')} textarea[aria-label="How to fix (optional)"]')`);
     await T.js(`document.querySelector('${CARD('k1')} textarea[aria-label="How to fix (optional)"]').value = 'Awaited now'`);
@@ -64,7 +63,6 @@ module.exports = (step, T) => {
     await T.js(`const t = document.querySelector('${CARD('k2')} textarea'); t.value = 'Fixed in the next commit'; t.dispatchEvent(new Event('input', { bubbles: true })); [...document.querySelectorAll('${CARD('k2')} button')].find((b) => b.textContent === 'Send reply').click()`);
     await wait('the reply kept', () => now('k2').replies.at(-1)?.body === 'Fixed in the next commit' && now('k2').replies.at(-1).by === 'user');
     await T.until('the card shows the reply', `document.querySelector('${CARD('k2')}')?.textContent.includes('Fixed in the next commit')`, 10000);
-    // Assign opens the composer with the assignee chip, the team's first session picked
     await press('k2', 'Assign');
     await T.until('the composer with its assignee', `document.querySelector('${CARD('k2')} [aria-haspopup=menu]')?.getAttribute('aria-label') === 'Assignee: Coordinator'`);
     await T.js(`document.querySelector('${CARD('k2')} textarea[aria-label="How to fix (optional)"]').value = 'Rename it'`);
