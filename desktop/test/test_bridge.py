@@ -963,8 +963,8 @@ check("rules_show: the shipped notepads' rules in the test's settings folder, no
 check("a waiver card is never approved always: the user's own click answers each one", bridge.always_refused(SG, {"kind": "waiver"}),
       "Every waiver card is answered by you, in vibe mode too.")
 
-# ---- the skills sessions load: a settings folder, a ~/.claude and session histories of the test's own ---------------
-bridge.R.SET.CONFIG, REAL_PROJECTS, bridge.R.PROJECTS = D / "skillcfg" / "config.json", bridge.R.PROJECTS, D / "projects"
+# ---- the skills sessions load: a settings folder and a ~/.claude of the test's own -----------------------------------
+bridge.R.SET.CONFIG = D / "skillcfg" / "config.json"
 CH = D / "claude-home"
 os.environ["AI_SLOTH_CLAUDE_HOME"] = str(CH)
 SKD = D / "skillcfg" / "skills"
@@ -978,7 +978,7 @@ def put(f, text):
 for n in ("kickoff", "graphify"):
     put(CH / "skills" / n / "SKILL.md", f"---\nname: {n}\ndescription: Does {n}.\n---\n# {n}\n")
 put(CH / "plugins/cache/ponytail/ponytail/5.2.0/skills/ponytail/SKILL.md", "---\nname: ponytail\ndescription: Lazy.\n---\n")
-put(D / "skillcfg/presets/w/preset.json", json.dumps({"agents": [{"role": "coordinator"}, {"role": "builder", "skills": ["aisloth:kickoff"]}],
+put(D / "skillcfg/presets/w/preset.json", json.dumps({"agents": [{"role": "coordinator"}, {"role": "builder", "skills": ["aisloth:kickoff"]}, {"role": "tester"}],
                                                        "report_rules": [{"reports": ["*-build.md"], "pattern": "aisloth:kickoff", "say": "name kickoff"}]}))
 got = bridge.call("g", SG, "skills_list", {})
 check("skills_list: the first call copies the usual skills from ~/.claude; the user's own plugin first and named; the bundled ones",
@@ -1000,14 +1000,17 @@ check("skill_new: a skill of the user's own from the template; a bad name or one
        [bridge.skill_new("g", SG, n)["problems"][0][:20] for n in ("My Skill", "-x", "a/b", "", None, "my-skill")]),
       ({"made": "aisloth:my-skill", "file": str(SKD / "aisloth/skills/my-skill/SKILL.md")}, True,
        ["A skill's name is 1 ", "A skill's name is 1 ", "A skill's name is 1 ", "A skill's name is 1 ", "A skill's name is 1 ", "There is already a s"]))
-# a task of this app beside the open one: its builder called the skill twice
-put(D / "sloth-skilluse" / "group.json", json.dumps({"front": "ai_sloth", "sessions": {"builder": "5e55-b"}}))
-put(D / "projects" / "-work" / "5e55-b.jsonl", "".join(json.dumps({"timestamp": t, "message": {"content": [{"type": "tool_use", "name": "Skill", "input": {"skill": s}}]}}) + "\n"
-                                                      for t, s in (("2026-11-27T09:00:00Z", "aisloth:kickoff"), ("2026-11-27T10:30:00Z", "aisloth:kickoff"), ("2026-11-27T11:00:00Z", "ponytail:ponytail"))))
-check("skill_usage: the roles that name it, the report rules that require it, the sessions that called it",
+check("skill_usage: the team members that name it and the report rules that require it, read from the saved presets only",
       bridge.call("g", SG, "skill_usage", {"skill": "aisloth:kickoff"}),
-      {"skill": "aisloth:kickoff", "named_by": [{"preset": "w", "role": "builder"}], "required_by": [{"preset": "w", "reports": ["*-build.md"], "say": "name kickoff"}],
-       "used": [{"task": "skilluse", "role": "builder", "calls": 2, "last": "2026-11-27T10:30:00Z"}]})
+      {"skill": "aisloth:kickoff", "named_by": [{"preset": "w", "role": "builder"}], "required_by": [{"preset": "w", "reports": ["*-build.md"], "say": "name kickoff"}]})
+# the skill's page assigns it to the tester only: the preset as settings_get gives it, saved back with the skill moved
+w = next(p for p in bridge.call("g", SG, "settings_get", {})["presets"] if p["name"] == "w")
+team = [{**{k: v for k, v in a.items() if k not in ("role_text", "instructions_full", "instructions_changed")}, "skills": ["aisloth:kickoff"] if a["name"] == "tester" else []} for a in w["agents"]]
+check("the skill's page saves its members into the preset: tester only, the rest of the preset kept, and who uses it says tester",
+      (bridge.call("g", SG, "settings_do", {"action": "preset_save", "data": {"name": "w", "agents": team, "steps": w["steps"]}})["ok"],
+       [(a["name"], a.get("skills", [])) for a in json.loads((D / "skillcfg/presets/w/preset.json").read_text())["agents"]],
+       json.loads((D / "skillcfg/presets/w/preset.json").read_text())["report_rules"][0]["say"], bridge.call("g", SG, "skill_usage", {"skill": "aisloth:kickoff"})["named_by"]),
+      (True, [("coordinator", []), ("builder", []), ("tester", ["aisloth:kickoff"])], "name kickoff", [{"preset": "w", "role": "tester"}]))
 listed = bridge.call("g", SG, "skills_import_list", {})
 check("skills_import_list: what ~/.claude has, the usual ones ticked, which are here already",
       sorted((r["name"], r["skill"], r["ticked"], r["here"]) for r in listed),
@@ -1018,8 +1021,8 @@ check("skills_import: the ticked ones are copied, one here already kept; none ti
       ({"copied": ["aisloth:graphify"], "kept": ["aisloth:kickoff"], "missing": [], "presets_changed": []}, [{"problems": ["Tick at least one skill to import."]}] * 4, True, NEW_TEXT))
 check("skill_remove: out of what sessions load, saying which presets still name it",
       (bridge.call("g", SG, "skill_remove", {"skill": "aisloth:kickoff"}), (SKD / "aisloth/skills/kickoff").exists(), bridge.skill_remove("g", SG, "aisloth:kickoff")),
-      ({"removed": "aisloth:kickoff", "still_named_by": [{"preset": "w", "role": "builder"}]}, False, {"problems": ["There is no skill aisloth:kickoff."]}))
-bridge.R.SET.CONFIG, bridge.R.PROJECTS = REAL_CONFIG, REAL_PROJECTS
+      ({"removed": "aisloth:kickoff", "still_named_by": [{"preset": "w", "role": "tester"}]}, False, {"problems": ["There is no skill aisloth:kickoff."]}))
+bridge.R.SET.CONFIG = REAL_CONFIG
 
 # ---- a report's whiteboard: its edits and its outline kept in the task's folder, nothing outside it
 WB = D / "sloth-wb"
