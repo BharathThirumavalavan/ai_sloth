@@ -2,7 +2,7 @@
 
 .tree { position: relative; display: flex; flex-direction: column; gap: 0; }
 .tree-kids { position: relative; display: flex; flex-direction: column; }
-.tree-kids::before { content: ''; position: absolute; top: 0; bottom: 0; left: calc(13px + var(--depth) * 16px); border-left: 1px solid var(--color-outline-variant);
+.tree-kids:has(> .tree-row)::before { content: ''; position: absolute; top: 0; bottom: 0; left: calc(13px + var(--depth) * 16px); border-left: 1px solid var(--color-outline-variant);
   z-index: 1; pointer-events: none; }
 .tree-kids.lit::before { border-color: var(--color-outline); }
 .tree .tree-row { display: flex; align-items: center; gap: 8px; height: 28px; margin: 0 8px; padding: 0 12px 0 calc(12px + var(--depth) * 16px);

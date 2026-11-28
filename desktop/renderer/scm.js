@@ -50,12 +50,13 @@ function taskPath(repo, path) {
 
 const scmShown = (repos) => repos.find((r) => r.repo === prefs.scmRepo) || repos[0];
 
-// A part of the view, as VS Code's Repositories and Changes: a row that folds, its count, its rows under it.
-function scmSection(key, title, count, rows) {
-  const open = !prefs.foldedDirs[key];
+// A part of the view, as VS Code's Repositories and Changes: a row that folds, its count, then what leads its rows
+// (the commit box), outside the tree's guide line, which runs only beside its rows.
+function scmSection(key, title, count, rows, lead = () => null) {
+  const open = !prefs.foldedDirs[key], kids = open ? rows() : [];
   return [Tree.row(h('div', { class: 'scm-part text-label-large-emphasized text-on-surface', role: 'button', tabindex: 0, 'data-fold': key }, h('span', { class: 'min-w-0 flex-1 truncate', text: title }),
     count != null && withId(M3.countBadge({ count, role: 'neutral', label: plural(count, 'file') }), null, { class: 'scm-count' })), 0, open),
-  open && Tree.kids(h('div', {}, rows()), 1)];
+  open && lead(), kids.length > 0 && Tree.kids(h('div', {}, kids), 1)];
 }
 
 function repoRow(repo, shown) {
@@ -220,15 +221,14 @@ function paintScm() {
       h('span', { class: 'scm-acts hidden group-hover/row:flex group-focus-within/row:flex' }, there && act('description', 'Open File', { 'data-open': there }), act('difference', 'Open Changes', { 'data-changes': '' })),
       letterBadge(f.letter))), depth);
   };
-  const changes = (repo) => (!repo.files.length ? scmNote('No changes.')
-    : list ? repo.files.map((f) => fileRow(repo, f, 1)) : scmTree(repo.files, repo.repo, 1, (f, d) => fileRow(repo, f, d)));
+  const changes = (repo) => (list ? repo.files.map((f) => fileRow(repo, f, 1)) : scmTree(repo.files, repo.repo, 1, (f, d) => fileRow(repo, f, d)));
   keyed(box, [repos, list, prefs.foldedDirs, prefs.scmRepo, S.st?.cwd], () => {
     if (!repos) return scmNote('Reading…');
     if (repos.error) return scmNote(repos.error);
     if (!repos.length) return scmNote('No repository in this task\'s folder.');
     const shown = scmShown(repos);
     return [scmSection('scm:repositories', 'Repositories', null, () => repos.map((r) => repoRow(r, r === shown))),
-      scmSection('scm:changes', 'Changes', shown.files.length, () => [commitBox(shown), changes(shown)])];
+      scmSection('scm:changes', 'Changes', shown.files.length, () => changes(shown), () => [commitBox(shown), !shown.files.length && scmNote('No changes.')])];
   });
   markCurrent();
 }
