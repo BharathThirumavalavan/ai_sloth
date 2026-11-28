@@ -88,10 +88,8 @@
         if (want) open.add(entry.path); else open.delete(entry.path);
         el.setAttribute('aria-expanded', String(want));
         el.querySelector('.ft-icon')?.replaceWith(iconFor(leaf(entry), true, want));
-        kids.hidden = !want;
-        if (!want || loaded.has(kids)) return;
-        kids.replaceChildren(note('…', depth + 1));
-        await fill(kids, entry.path, depth + 1);
+        if (want && !loaded.has(kids)) await fill(kids, entry.path, depth + 1);
+        if (want === open.has(entry.path)) Tree.fold(kids, want);
       };
       el.addEventListener('click', () => show(!open.has(entry.path)));
       el.addEventListener('keydown', (e) => {

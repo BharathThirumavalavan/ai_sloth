@@ -53,14 +53,13 @@ function taskPath(repo, path) {
 
 const scmShown = (repos) => repos.find((r) => r.repo === prefs.scmRepo) || repos[0];
 
-// A part of the view, as VS Code's Repositories and Changes, or a group in Changes: a row that folds, the buttons it
-// shows under the pointer, its count, then what leads its rows (the commit box), outside the tree's guide line, which
-// runs only beside its rows.
-function scmSection(key, title, count, rows, { lead = () => null, acts = null, depth = 0 } = {}) {
+// A group in Changes, as VS Code's Staged Changes and Changes: a row that folds, the buttons it shows under the
+// pointer and its count.
+function scmSection(key, title, count, rows, acts) {
   const open = !prefs.foldedDirs[key], kids = open ? rows() : [];
   return [Tree.row(h('div', { class: 'scm-part group/row text-label-large-emphasized text-on-surface', role: 'button', tabindex: 0, 'data-fold': key }, h('span', { class: 'min-w-0 flex-1 truncate', text: title }),
-    acts, count != null && withId(M3.countBadge({ count, role: 'neutral', label: plural(count, 'file') }), null, { class: 'scm-count' })), depth, open),
-  open && lead(), kids.length > 0 && Tree.kids(h('div', {}, kids), depth + 1)];
+    acts, withId(M3.countBadge({ count, role: 'neutral', label: plural(count, 'file') }), null, { class: 'scm-count' })), 0, open),
+  kids.length > 0 && Tree.kids(h('div', {}, kids), 1)];
 }
 
 // ---- a file's buttons under the pointer, as VS Code's: Open File, Discard, Stage; Unstage for a staged one --------
@@ -92,7 +91,7 @@ function repoRow(repo, shown) {
     withId(M3.statusBadge({ role: 'info', label: `${repo.branch}${repo.files.length + repo.staged.length ? '*' : ''}`, icon: 'fork_right', small: true }), null, { class: 'scm-branch' }),
     sync && withId(M3.statusBadge({ role: 'neutral', label: [repo.behind && `${repo.behind}↓`, repo.ahead && `${repo.ahead}↑`].filter(Boolean).join(' '), icon: null, small: true }), null, { class: 'scm-sync' })),
   h('span', { class: `scm-more shrink-0 ${shown ? 'flex' : 'hidden group-hover/row:flex group-focus-within/row:flex'}` },
-    withId(M3.iconButton({ icon: 'more_horiz', label: 'More Actions…' }), null, { 'data-repo-menu': repo.repo }))), 1);
+    withId(M3.iconButton({ icon: 'more_horiz', label: 'More Actions…' }), null, { 'data-repo-menu': repo.repo }))), 0);
 }
 
 function commitBox(repo) {
@@ -250,17 +249,18 @@ function paintScm() {
     return list ? files.map((f) => row(f, depth)) : scmTree(files, staged ? `staged:${repo.repo}` : repo.repo, depth, row, (under) => (staged ? stagedActs : changesActs)(repo, under));
   };
   // with something staged, Changes holds VS Code's two groups, Staged Changes first
-  const changes = (repo) => (!repo.staged.length ? group(repo, false, 1) : [
-    scmSection('scm:staged', 'Staged Changes', repo.staged.length, () => group(repo, true, 2), { acts: stagedActs(repo, repo.staged), depth: 1 }),
-    repo.files.length > 0 && scmSection('scm:unstaged', 'Changes', repo.files.length, () => group(repo, false, 2), { acts: changesActs(repo, repo.files), depth: 1 })]);
+  const changes = (repo) => (!repo.staged.length ? group(repo, false, 0) : [
+    scmSection('scm:staged', 'Staged Changes', repo.staged.length, () => group(repo, true, 1), stagedActs(repo, repo.staged)),
+    repo.files.length > 0 && scmSection('scm:unstaged', 'Changes', repo.files.length, () => group(repo, false, 1), changesActs(repo, repo.files))]);
+  const shown = Array.isArray(repos) && repos.length ? scmShown(repos) : null, count = shown && shown.files.length + shown.staged.length;
+  keyed($('#grp-repos'), [repos, prefs.scmRepo], () => shown && repos.map((r) => repoRow(r, r === shown)));
+  foldSum('changes', count ? plural(count, 'changed file') : '', true, count);
+  keyed($('#changes-acts'), [repos, prefs.scmRepo], () => shown && !shown.staged.length && shown.files.length > 0 && changesActs(shown, shown.files));
   keyed(box, [repos, list, prefs.foldedDirs, prefs.scmRepo, S.st?.cwd], () => {
     if (!repos) return scmNote('Reading…');
     if (repos.error) return scmNote(repos.error);
-    if (!repos.length) return scmNote('No repository in this task\'s folder.');
-    const shown = scmShown(repos), count = shown.files.length + shown.staged.length;
-    return [scmSection('scm:repositories', 'Repositories', null, () => repos.map((r) => repoRow(r, r === shown))),
-      scmSection('scm:changes', 'Changes', count, () => changes(shown), { lead: () => [commitBox(shown), !count && scmNote('No changes.')],
-        acts: !shown.staged.length && shown.files.length > 0 && changesActs(shown, shown.files) })];
+    if (!shown) return scmNote('No repository in this task\'s folder.');
+    return [commitBox(shown), count ? changes(shown) : scmNote('No changes.')];
   });
   markCurrent();
 }
@@ -414,8 +414,9 @@ async function onScmClick(e) {
 
 const Scm = { refresh: scmRefresh, mountGraph, openGraph };
 addEventListener('DOMContentLoaded', () => {
+  Tree.mount($('#grp-repos'));
   Tree.mount($('#grp-changes'));
-  for (const el of [$('#grp-changes'), $('#grp-graph')]) {
+  for (const el of [$('#grp-repos'), $('#grp-changes'), $('#grp-graph')]) {
     el.addEventListener('click', onScmClick);
     el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[role="button"]')) { e.preventDefault(); e.target.click(); } });
   }

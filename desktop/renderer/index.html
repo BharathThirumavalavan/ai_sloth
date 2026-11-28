@@ -39,8 +39,12 @@
     <section class="group" data-group="search">
       <div id="search-panel" class="pane-body"></div>
     </section>
-    <!-- no header of its own: the side bar's title says Source Control, and Repositories and Changes fold inside -->
+    <section class="group" data-group="repos">
+      <button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Repositories</span><span class="fold-sum"></span></button>
+      <div class="fold-body pane-body"><div class="fold-inner" id="grp-repos"></div></div>
+    </section>
     <section class="group" data-group="changes">
+      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Changes</span><span class="fold-sum"></span></button><span class="add" id="changes-acts"></span></div>
       <div class="fold-body pane-body"><div class="fold-inner" id="grp-changes"></div></div>
     </section>
     <section class="group" data-group="graph">
@@ -57,11 +61,11 @@
     </section>
     <section class="group" data-group="secrets">
       <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Secrets</span><span class="fold-sum"></span></button><button class="add" id="secret-add" aria-label="Add a secret" title="Add a secret"><span class="icon leading-none text-lg" aria-hidden="true">add</span></button></div>
-      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-secrets"></div></div>
+      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-secrets" data-empty="No secrets saved: + adds one."></div></div>
     </section>
     <section class="group" data-group="pad">
       <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Notepad</span><span class="fold-sum"></span></button><button class="add" id="pad-add" aria-label="Write on the notepad" title="Write on the notepad"><span class="icon leading-none text-lg" aria-hidden="true">add</span></button></div>
-      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-pad"></div></div>
+      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-pad" data-empty="Nothing on the notepad yet: + writes on it."></div></div>
     </section>
     <section class="group" data-group="taskdocs">
       <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Docs</span><span class="fold-sum"></span></button><button class="add" id="taskdoc-add" aria-label="New doc" title="New doc"></button></div>
@@ -69,15 +73,15 @@
     </section>
     <section class="group" data-group="tasknotes">
       <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Task notes</span><span class="fold-sum"></span></button><button class="add" id="tasknote-add" aria-label="New note" title="New note"></button></div>
-      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-tasknotes"></div></div>
+      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-tasknotes" data-empty="None yet: + makes one."></div></div>
     </section>
     <section class="group" data-group="notepads">
       <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Notepads</span><span class="fold-sum"></span></button><button class="add" id="notepad-add" aria-label="New notepad" title="New notepad: guidelines every task follows"><span class="icon leading-none text-lg" aria-hidden="true">add</span></button></div>
-      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-notepads"></div></div>
+      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-notepads" data-empty="None yet: + makes one."></div></div>
     </section>
     <section class="group" data-group="rules">
       <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Rules</span><span class="fold-sum"></span></button><button class="add" id="rules-open" aria-label="Open rules" title="Open rules: every rule of the notepads, as a table"><span class="icon leading-none text-lg" aria-hidden="true">table</span></button></div>
-      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-rules"></div></div>
+      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-rules" data-empty="No rules yet: a notepad's lines are its rules."></div></div>
     </section>
     <!-- the Skills part: skills.js puts one section per skills folder (skills:<plugin>) before this one -->
     <section class="group" data-group="builtin">
