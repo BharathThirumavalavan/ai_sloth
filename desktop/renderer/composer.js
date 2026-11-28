@@ -208,9 +208,16 @@ function wireComposer() {
   $('#box-tools').replaceChildren(withId(M3.iconButton({ icon: 'add', label: 'Attach images, videos or files (or paste, or drop them here)', onClick: () => $('#file').click() }), 'attach'),
     withId(M3.iconButton({ icon: 'arrow_upward', label: 'Send (Enter)', variant: 'filled', size: 32, onClick: () => { submit(); msg.focus(); } }), 'send'));
   $('#file').addEventListener('change', (e) => { addFiles([...e.target.files]); e.target.value = ''; });
+  $('#drop').replaceChildren(h('span', { class: 'mb-2 flex size-14 items-center justify-center rounded-full bg-primary-container text-on-primary-container shadow-level-2' }, M3.icon('cloud_upload', { size: 24 })),
+    h('div', { class: 'text-title-large-emphasized text-on-surface', text: 'Drop to attach' }), h('div', { class: 'text-body-medium text-on-surface-variant', text: 'Pictures and files go with your next message.' }));
+  const cover = () => {
+    const chat = $('#page-chat'), r = chat.getClientRects().length ? chat.getBoundingClientRect() : null;
+    $('#drop').style.inset = r ? `${r.top}px ${innerWidth - r.right}px ${innerHeight - r.bottom}px ${r.left}px` : '';
+    $('#drop').hidden = false;
+  };
   let depth = 0;  // dragenter and dragleave fire for every element the pointer crosses
   const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
-  addEventListener('dragenter', (e) => { if (hasFiles(e)) { depth++; $('#drop').hidden = false; } });
+  addEventListener('dragenter', (e) => { if (hasFiles(e) && !depth++) cover(); });
   addEventListener('dragleave', (e) => { if (hasFiles(e) && --depth <= 0) { depth = 0; $('#drop').hidden = true; } });
   addEventListener('dragover', (e) => hasFiles(e) && e.preventDefault());
   addEventListener('drop', (e) => {
