@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Agent activity (ai_sloth tasks): the reply timer on the user's messages.
+"""Agent activity (ai_sloth tasks): the reply timer on the user's messages, the progress board and the reminders of
+background agents.
 
 A message of the user's waits for a reply (group_read.replied) for CLAUDE_GROUP_REPLY_LIMIT seconds. Past that, the
 coordinator is pinged once for it, typed into its terminal (`hc send`); notes/nudged.jsonl keeps the messages done with.
@@ -7,8 +8,14 @@ The coordinator's hooks drive the timer: during a turn each tool call checks it,
 leaves a timer behind for the time still left.
 
   activity.py hook <group> <issue> <role>   a session's PostToolUse or Stop hook (the hook's input on stdin)
-  activity.py ping <group> <issue>          ping the coordinator about each message waiting past the limit"""
+  activity.py ping <group> <issue>          ping the coordinator about each message waiting past the limit
+
+The progress board is progress.jsonl, one row per update: {at, agent, parent, working_on, progress, from_message,
+state}; the board is each agent's last row. A session is its role (builder); a background agent it starts is
+<role>/<short-name>. reminders.json holds {agent: {every_s, parent, set_at, last_update}}: only background agents
+have one, every 60 s at least, due once every_s passed since its last update."""
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -17,6 +24,8 @@ import group_read as R
 import stages
 
 DONE = "notes/nudged.jsonl"
+STATES = ("working", "idle", "done", "closed")
+MESSAGE_ID = re.compile(r"[un]\d+")
 
 
 def waiting(g):
@@ -56,6 +65,83 @@ def on_stop(g, issue, said):
         secs = max(1, int(R.REPLY_LIMIT) + 1 - max(u["waited"] for u in left))
         subprocess.Popen(["sh", "-c", f'sleep {secs}; exec "$0" "$@"', sys.executable, __file__, "ping", str(g), issue],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def reminders(g):
+    return R.load(g / "reminders.json", {})
+
+
+def save_reminders(g, rems):
+    (g / "reminders.json").write_text(json.dumps(rems, indent=1) + "\n")
+
+
+def update(g, role, agent, working_on, progress=None, from_message=None, state="working"):
+    """Add a row to the progress board for the session or for a background agent it started. The row puts off the
+    agent's next reminder; a done or closed agent is reminded no more."""
+    agent, working_on = str(agent), " ".join(str(working_on).split())
+    if agent != role and not re.fullmatch(rf"{role}/[\w.-]+", agent):
+        return False, f"Write rows for {role}, or for {role}/<short-name>: a background agent you started."
+    if not working_on:
+        return False, "Say in one line what the agent is working on."
+    if progress is not None and (type(progress) is not int or not 0 <= progress <= 100):
+        return False, "progress is a whole number from 0 to 100, or left out."
+    if from_message is not None and not MESSAGE_ID.fullmatch(str(from_message)):
+        return False, "from_message is a message id such as u12 or n3, or left out."
+    if state not in STATES:
+        return False, f"state is one of {', '.join(STATES)}."
+    at = R.now()
+    R.record(g, "progress.jsonl", {"at": at, "agent": agent, "parent": None if agent == role else role, "working_on": working_on,
+                                   "progress": progress, "from_message": from_message, "state": state})
+    with stages.locked(g, ".activity.lock"):
+        rems = reminders(g)
+        if agent in rems:
+            if state in ("done", "closed"):
+                del rems[agent]
+            else:
+                rems[agent]["last_update"] = at
+            save_reminders(g, rems)
+    return True, "ok"
+
+
+def board(g):
+    """The progress board: each agent's last row, in the order the agents first showed up."""
+    return list({r.get("agent"): r for r in R.jsonl(g / "progress.jsonl")}.values())
+
+
+def set_reminder(g, role, agent, every_minutes):
+    """Remind a background agent the session starts to update its progress, every so many minutes (1 at least)."""
+    if not re.fullmatch(rf"{role}/[\w.-]+", str(agent)):
+        return False, f"Reminders are for a background agent you start, named {role}/<short-name>; a session gets none."
+    if type(every_minutes) not in (int, float) or every_minutes < 1:
+        return False, "every_minutes is 1 at least."
+    at = R.now()
+    with stages.locked(g, ".activity.lock"):
+        rems = reminders(g)
+        rems[agent] = {"every_s": round(every_minutes * 60), "parent": role, "set_at": at, "last_update": at}
+        save_reminders(g, rems)
+    return True, f"{agent} is reminded every {every_minutes:g} min to call progress_update."
+
+
+def list_messages(g, since_id=None, limit=50):
+    """The chat's messages (group_read.messages) after since_id, the last limit of them."""
+    ms = R.messages(g)
+    ids = [m["id"] for m in ms]
+    if since_id and since_id not in ids:
+        return False, f"There is no message {since_id}."
+    if type(limit) is not int or limit < 1:
+        return False, "limit is a whole number, 1 at least."
+    return True, json.dumps(ms[ids.index(since_id) + 1 if since_id else 0:][-limit:], ensure_ascii=False)
+
+
+def tool(g, role, name, a):
+    """One of the sessions' activity tools (notepad_mcp.py): (ok, its answer as text)."""
+    if name == "progress_update":
+        return update(g, role, a.get("agent", ""), a.get("working_on", ""), a.get("progress"), a.get("from_message"), a.get("state") or "working")
+    if name == "progress_board":
+        return True, json.dumps({"board": board(g), "messages": R.messages(g)[-30:]}, ensure_ascii=False)
+    if name == "set_reminder":
+        return set_reminder(g, role, a.get("agent", ""), a.get("every_minutes"))
+    return list_messages(g, a.get("since_id"), a.get("limit", 50))
 
 
 def hook(g, issue, role, event):

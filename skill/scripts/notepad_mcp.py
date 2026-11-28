@@ -6,6 +6,7 @@ rules of its own: every task notepad call runs `group.sh pad`, so the shell comm
 
   notepad_mcp.py <group.sh> <issue> <role>"""
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -82,6 +83,29 @@ TOOLS = [
      "description": "After you fixed what a comment says, mark it resolved by AI, saying what you changed. The user accepts or reopens it; "
                     "only the user resolves or closes a comment.",
      "inputSchema": {"type": "object", "required": ["id", "body"], "properties": {"id": TEXT, "body": {**TEXT, "description": "What you changed"}}}},
+    # agent activity (activity.py): the progress board, reminders for background agents, and the chat's messages
+    {"name": "progress_update",
+     "description": "Say what you, or a background agent you started, are working on; the user sees it on the progress board. "
+                    "A background agent writes as <session>/<short-name>, the name its session gave it.",
+     "inputSchema": {"type": "object", "required": ["agent", "working_on"], "properties": {
+         "agent": {**TEXT, "description": "Your session's name (builder), or builder/<short-name> for a background agent"},
+         "working_on": {**TEXT, "description": "One line"},
+         "progress": {"type": "integer", "minimum": 0, "maximum": 100},
+         "from_message": {**TEXT, "description": "The message this work answers, as u12"},
+         "state": {"type": "string", "enum": ["working", "idle", "done", "closed"]}}}},
+    {"name": "progress_board",
+     "description": "The progress board (each agent's last row, with who started it) and the last 30 chat messages.",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "set_reminder",
+     "description": "When you start a background agent: remind it to call progress_update every so many minutes. Background agents only.",
+     "inputSchema": {"type": "object", "required": ["agent", "every_minutes"], "properties": {
+         "agent": {**TEXT, "description": "<your session>/<short-name>, the name you gave the background agent"},
+         "every_minutes": {"type": "number", "minimum": 1}}}},
+    {"name": "list_messages",
+     "description": "The chat's messages: {id, author, time, type, step, reply_to, is_replied, text}. Point to one as msg:<id>.",
+     "inputSchema": {"type": "object", "properties": {
+         "since_id": {**TEXT, "description": "Only the messages after this one, as u12"},
+         "limit": {"type": "integer", "minimum": 1, "description": "The newest this many (50 if left out)"}}}},
 ]
 
 
@@ -129,6 +153,10 @@ def call(group, issue, role, name, a):
         return comment(group, issue, "delete", str(a.get("id", "")), by)
     if name == "mark_resolved_by_ai":
         return comment(group, issue, "status", str(a.get("id", "")), f"agent:{role}", "resolved_by_ai", str(a.get("body", "")))
+    if name in ("progress_update", "progress_board", "set_reminder", "list_messages"):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import activity
+        return activity.tool(Path(os.environ.get("SHARED_SPACE_ROOT") or "~/.claude/shared-spaces").expanduser() / issue, role, name, a)
     if name == "read":
         return pad(group, issue)
     if name == "write":
