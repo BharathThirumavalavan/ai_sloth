@@ -161,7 +161,7 @@ const waitingPerms = () => (S.st?.perms || []).filter((p) => p.state === 'waitin
 
 // A button that is only an icon: its name is in its label and its hint, never left to the picture alone.
 function iconBtn(name, data, label) {
-  const b = h('button', { class: 'icon-btn', 'aria-label': label, title: label, ...data });
+  const b = M3.tooltip(h('button', { class: 'icon-btn', 'aria-label': label, ...data }), label);
   b.append(Files.icon(name));
   return b;
 }
@@ -260,7 +260,7 @@ function paintTop() {
   const said = n ? `${n} wait${n === 1 ? 's' : ''} for you${named.length ? `: ${named.join(', ')}` : ''}. Click to see ${n === 1 ? 'it' : 'them'}` : 'Nothing waits for you';
   bell.querySelector('.count').replaceChildren(...(n ? [M3.countBadge({ count: n, role: 'warn', label: said })] : []));
   bell.setAttribute('aria-label', said);
-  bell.title = said;
+  M3.tooltip(bell, said);
   bell.classList.toggle('waits', n > 0);
   bell.classList.toggle('none', !n);  // nothing waits: nothing to click, and its place stays so the title never moves
   const restart = { ai_sloth: `${S.info?.app || 'ai_sloth'} resume ${st.name}`, 'ai-plier': 'ai-plier (in its folder)' }[st.brand] || `claude-group resume ${st.issue}`;
@@ -268,7 +268,7 @@ function paintTop() {
   keyed($('#alerts'), [roles, S.team?.ok, S.team?.team?.coordinator?.state, !S.team, restart, notices, st.settings_problem, S.restartAsk], () => [
     st.settings_problem ? h('div', { class: 'alert-amber', title: 'ai_sloth settings says where the settings file is and what it may hold', text: `⚠ A setting cannot be used, so the usual steps and side bar show. ${st.settings_problem}` }) : null,
     notices.map((text) => h('div', { class: 'alert-amber', text })),
-    roles.map((r) => withId(M3.statusChip({ role: 'warn', label: `The ${r} waits for your answer.`, onClick: () => showPeek(r) }), null, { title: 'Click to see it', class: 'self-start' })),
+    roles.map((r) => M3.tooltip(withId(M3.statusChip({ role: 'warn', label: `The ${r} waits for your answer.`, onClick: () => showPeek(r) }), null, { class: 'self-start' }), 'Click to see it')),
     !S.team ? h('div', { class: 'alert-dim', text: '… checking the team' })
       : !S.team.ok ? h('div', { class: 'alert-red', text: '⚠ The sessions cannot be reached: the team\'s state is unknown and lines cannot be sent.' })
         : S.team.team.coordinator?.state === 'stopped' && h('div', { class: 'alert-red' }, ...(S.restartAsk?.role === 'coordinator'
@@ -390,8 +390,8 @@ function paintHead({ head, it, el }) {
     ? [`Q${it.q} · `, waiting ? h('b', { text: 'waiting for you' }) : '✓ answered', h('span', { class: 'msg-time', text: ` · ${hm(it.at)}` })] : h('span', { class: 'msg-time', text: hm(it.at) })));
   const pinned = S.st.pad.some((e) => e.source?.note === it.at);
   head.children[3].classList.toggle('on', pinned);
-  for (const [k, v] of [['aria-label', pinned ? 'Pinned on the notepad' : 'Pin this note to the notepad'], ['aria-pressed', String(pinned)],
-    ['title', pinned ? 'This note is on the notepad' : 'Keep this note on the notepad']]) head.children[3].setAttribute(k, v);
+  for (const [k, v] of [['aria-label', pinned ? 'Pinned on the notepad' : 'Pin this note to the notepad'], ['aria-pressed', String(pinned)]]) head.children[3].setAttribute(k, v);
+  M3.tooltip(head.children[3], pinned ? 'This note is on the notepad' : 'Keep this note on the notepad');
 }
 
 // The newest "Build: changed from the plan" note stays at the top of the chat, under the plan, until the user unpins
@@ -402,7 +402,7 @@ function paintBuildPin() {
   const unpin = () => { prefs.buildUnpinned = { ...prefs.buildUnpinned, [key]: true }; savePrefs(); paintBuildPin(); };
   keyed($('#build-pin'), on ? [it, S.st?.terms?.length] : 'none', () => (on ? h('div', { class: 'plan-box build-box' },
     h('div', { class: 'plan-line' }, h('div', { class: 'plan-head' }, h('span', { class: 'eyebrow', text: 'Build' }), h('span', { class: 'build-title', text: it.title.replace(/^Build:\s*/i, '') })),
-      h('button', { class: 'pin on', 'aria-label': 'Unpin the build message', 'aria-pressed': 'true', title: 'Unpin: the message stays in the chat, not at the top', onclick: unpin }, pinIcon())),
+      M3.tooltip(h('button', { class: 'pin on', 'aria-label': 'Unpin the build message', 'aria-pressed': 'true', onclick: unpin }, pinIcon()), 'Unpin: the message stays in the chat, not at the top')),
     h('div', { class: 'plan-detail md' }, md(it.body))) : []));
 }
 
@@ -1227,6 +1227,7 @@ function wire() {
   addEventListener('focus', () => S.filesTree.refresh());  // files change outside the window too
   addEventListener('focus', paintSecrets);  // the ai_sloth command or another window may have changed them
   document.querySelectorAll('.group').forEach(wireFold);
+  document.querySelectorAll('button.add[title], button.icon-btn[title]').forEach((b) => M3.tooltip(b, b.title));  // the page's own icon buttons
   $('#files-refresh').addEventListener('click', () => S.filesTree.refresh());
   // deepest first, so every folder is closed, not only the outer ones (a stuck copy of a row is not the row)
   $('#files-collapse').addEventListener('click', () => [...document.querySelectorAll('#grp-files .ft-dir[aria-expanded="true"]')].filter((r) => !r.closest('.tree-sticky')).reverse().forEach((r) => r.click()));

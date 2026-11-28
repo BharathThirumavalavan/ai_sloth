@@ -6,7 +6,7 @@ module.exports = (step, T) => {
   const note = (title, line) => `**${title}**\n**What happened:**\n- ${line}\n**Nothing needed**`;
   const sent = () => fx.rows('talk-sent.jsonl').length;
   const ok = (r) => assert.ok(!r.error, r.text);
-  const chip = (ref) => `[...document.querySelectorAll('#items button[data-kind]')].find((b) => b.title === ${JSON.stringify(ref)})`;
+  const chip = (ref) => `[...document.querySelectorAll('#items button[data-kind]')].find((b) => b.dataset.tip === ${JSON.stringify(ref)})`;
 
   step('w27 msg:u1 in a note is a link chip that scrolls to that message and lights it; an id not in the chat stays text', async () => {
     const group = path.join(fx.g, 'group.json');
@@ -34,7 +34,7 @@ module.exports = (step, T) => {
     await T.until('the chip knows the background agent', `JSON.parse(document.querySelector('#agents-slot').dataset.key || '[]').some((a) => a.role === 'builder' && a.children.some((c) => c.agent === 'builder/retry-tests'))`, 15000);
     await T.js(`document.querySelector('#agents-chip').open()`);
     await T.until('its line in the popup', `!!document.querySelector('[role="dialog"] [data-background="builder/retry-tests"]')`);
-    assert.equal(await T.js(`return document.querySelector('[data-background="builder/retry-tests"] button[data-kind="msg"]').title`), 'msg:u2');
+    assert.equal(await T.js(`return document.querySelector('[data-background="builder/retry-tests"] button[data-kind="msg"]').dataset.tip`), 'msg:u2');
     await T.shot('w27-agents-chip');
     await T.js(`document.querySelector('[role="dialog"] [data-agent="Builder"] button[aria-label="More detail"]').click()`);
     await T.until('the builder\'s session tab', `S.layout.groups.some((g) => g.active === 'session:builder')`, 5000);

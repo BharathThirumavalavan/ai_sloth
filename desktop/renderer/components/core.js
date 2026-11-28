@@ -99,12 +99,18 @@
   function tooltipEl(text) {
     return h('div', { role: 'tooltip', class: 'pointer-events-none min-h-6 max-w-80 rounded-extra-small bg-inverse-surface px-2 py-1 font-sans text-body-small text-inverse-on-surface' }, text);
   }
+  // The words live in data-tip: a caller changes them there or calls this again, and a test reads them there.
   function tooltip(target, text, { side = 'below' } = {}) {
+    const wired = 'tip' in target.dataset;
+    target.dataset.tip = text ?? '';
+    target.removeAttribute('title');  // the browser's own would show at once
+    if (wired) return target;
     let tip = null, timer = 0;
-    const show = () => {
+    const show = (ms) => {
       clearTimeout(timer);
       timer = setTimeout(() => {
-        tip = tooltipEl(text);
+        if (tip || !target.dataset.tip || !target.isConnected || target.querySelector('[data-tip]:hover')) return;  // a tab's × has its own
+        tip = tooltipEl(target.dataset.tip);
         tip.classList.add('fixed', 'z-50', 'transition-opacity', 'duration-150', 'ease-effects-fast');
         tip.style.opacity = '0';
         document.body.append(tip);
@@ -121,11 +127,11 @@
         }
         requestAnimationFrame(() => { if (tip) tip.style.opacity = '1'; });
         animate(tip, { transform: ['scale(0.8)', 'scale(1)'] });
-      }, 300);
+      }, ms);
     };
     const hide = () => { clearTimeout(timer); tip?.remove(); tip = null; };
-    target.addEventListener('pointerenter', show);
-    target.addEventListener('focus', show);
+    target.addEventListener('pointerenter', () => show(1500));  // only a pointer that rests on it
+    target.addEventListener('focus', () => { if (target.matches(':focus-visible')) show(0); });
     for (const e of ['pointerleave', 'blur', 'pointerdown']) target.addEventListener(e, hide);
     return target;
   }
