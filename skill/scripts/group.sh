@@ -961,7 +961,8 @@ case "$cmd" in
     fi
     # ai_sloth: the form of a reply follows the user's own words, by a fixed rule (ask_kind.py), never the writer's
     # choice: a fix gets one line, detail a report page, again the story start to finish, how the exact request,
-    # response and logs, a status question the status table. --form overrides a wrong reading, and is logged.
+    # response and logs. A status question takes any note: send_message, the coordinator's only way to the chat, must
+    # count as its reply (a status note's table stays on offer). --form overrides a wrong reading, and is logged.
     form=""
     if [ -n "$fform" ]; then
       sloth && [ -n "$re" ] || die "note: --form goes with re:N, in a task started with ai_sloth"
@@ -1028,8 +1029,6 @@ case "$cmd" in
     hint='The form (light markdown, one part per line):\n**<the task>: <the result>**\n**What happened:**\n- <up to 3 short bullets, or a small table>\n**What I need from you:**\n| Question | Why I ask | Answer changes | Default |\n|---|---|---|---|\n| <...> | <...> | <...> | <...> |\n(approve: | Action | Why I ask |; or instead the line **Nothing needed**)\n'
     [ "$kind" = info ] || form=""  # a question keeps the question form, whatever the message asked
     case "$form" in
-      status)
-        p+=("Message $re asks where things stand: answer it with a status note, which shows every session, its plan row and its progress: group.sh note $issue coordinator status \"<what is going on>\" re:$re. If the rule read the message wrongly, add --form plain \"<why>\".") ;;
       fix)  # only a fix was asked for: one line, nothing around it
         readable "$text" 25
         bold || p+=("$BOLD")
