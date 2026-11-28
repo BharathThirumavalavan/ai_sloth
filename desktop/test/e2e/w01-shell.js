@@ -418,7 +418,7 @@ module.exports = (step, T) => {
     await T.click(CHAT);
     await shots('w11-type');  // the chat's text at its new size, beside the side bar's headers
     await fresh();
-    await T.openTab('steps');  // the part the main steps end on
+    await T.openTab('chat');  // the part the main steps end on
   });
 
   step('W1 Tasks opens over the whole window between the bars, raised at level 3 on the scrim, headed "Tasks" with a close button; Esc, × and the Tasks button close it and the window behind is as the user left it', async () => {
@@ -461,7 +461,7 @@ module.exports = (step, T) => {
     await T.until('the Tasks button closes it', `document.querySelector('#board').hidden && document.querySelector('#tasks-open').getAttribute('aria-pressed') === 'false'`);
     assert.deepEqual(await where(), before, 'after the Tasks button: the same tab, the same side part');
     await fresh();
-    await T.openTab('steps');
+    await T.openTab('chat');
   });
 
   step('W1 the board\'s New task closes the board and shows the New task page, in view', async () => {
