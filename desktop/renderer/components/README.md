@@ -109,6 +109,8 @@ functions.
 | `boardColumn` | `title`. `cards`: a list of task cards; their count shows beside the title | `M3.boardColumn({ title: 'Plan', cards: [card] })` |
 | `statusBar` | In this order, each shown only when given: `mode` (`'HANDS-ON'`), `folder`, `step`, `branch`, `linear` (the issue key), `board` (the board chip's label), `ports` (a list of the ports that are up), `session` and `week` (limits used, in %), `errors` (a count). `onClick(name)`: the item's name, such as `'branch'` | `M3.statusBar({ mode: 'HANDS-ON', branch: 'main', errors: 0, onClick: go })` |
 | `searchField` | `placeholder`. `value`. `matchCase`, `wholeWord`, `regex`: the toggles' starting states. `onChange({ text, matchCase, wholeWord, regex })` on typing or a toggle. `el.input` is the input | `M3.searchField({ wholeWord: true, onChange: find })` |
+| `approvalCard` | `title` (`'Approve plan'`). `steps`: a list of strings, each with a tick and a cross; a second click undoes a pick. `onSend(decisions)`: one per step, `true`, `false` or `null` | `M3.approvalCard({ steps: plan, onSend: reply })` |
+| `deviationCard` | `findings`: a list of `{ kind, what, file }`, shown as a table. `paused` (the default) shows the Paused pill. `onAccept()`. `onReject()` | `M3.deviationCard({ findings, onAccept, onReject })` |
 
 ### Shared helpers (`core.js`)
 

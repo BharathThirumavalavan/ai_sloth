@@ -195,4 +195,16 @@
       M3.searchField({ placeholder: 'Search', onChange: (q) => console.log('search', q) }),
       M3.searchField({ placeholder: 'Search', value: 'retry', wholeWord: true }),
       M3.searchField({ placeholder: 'Search', value: 'retr(y|ies)', matchCase: true, regex: true })));
+  const PLAN = ['Add retry helper', 'Wrap postBrief in retry', 'Retry on 429 too', 'Add 3 tests'];
+  const FINDINGS = [{ kind: 'Scope', what: 'Edited config', file: 'tsconfig.json' }, { kind: 'Rule', what: 'console.log added', file: 'src/app.ts' }];
+  section('approval-card', 'Approval and deviation cards',
+    row(h('div', { id: 'approval-card-demo', class: 'w-xl' }, M3.approvalCard({ steps: PLAN, onSend: (d) => console.log('send', d) })),
+      cell('picked: two ticks, one cross', h('div', { class: 'w-xl' }, (() => {
+        const c = M3.approvalCard({ steps: PLAN });
+        const choices = c.querySelectorAll('li button');
+        [0, 2, 5].forEach((i) => choices[i].click());
+        return c;
+      })()))),
+    row(h('div', { id: 'deviation-card-demo', class: 'w-xl' }, M3.deviationCard({ findings: FINDINGS, onAccept: () => console.log('accept'), onReject: () => console.log('reject') })),
+      cell('not paused', h('div', { class: 'w-xl' }, M3.deviationCard({ findings: FINDINGS.slice(0, 1), paused: false })))));
 })(window.M3);

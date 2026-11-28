@@ -9,7 +9,7 @@ const { driver, sleep } = require('./drive');
 const GALLERY = path.join(__dirname, '../renderer/components/gallery.html');
 const SECTIONS = ['bubble', 'approval', 'link-chip', 'table', 'chat-input', 'reply', 'badges', 'button', 'icon-button', 'fab', 'extended-fab', 'fab-menu',
   'chip-filter', 'chip-assist', 'chip-status', 'switch', 'checkbox', 'list', 'rail', 'tabs', 'header', 'brand', 'card', 'floating-card', 'menu',
-  'dialog', 'tooltip', 'divider', 'avatar', 'elevation', 'agent-row', 'agents-chip', 'stage-list', 'stage-card', 'board', 'status-bar', 'search-field'];
+  'dialog', 'tooltip', 'divider', 'avatar', 'elevation', 'agent-row', 'agents-chip', 'stage-list', 'stage-card', 'board', 'status-bar', 'search-field', 'approval-card'];
 const SETTLE = 900;
 // a colour read back from a canvas: alpha exact, each channel within 8 (the canvas stores colours premultiplied: at alpha 31 a step is 255 / 31)
 const sameColour = (got, want) => assert.ok(got[3] === want[3] && got.slice(0, 3).every((v, i) => Math.abs(v - want[i]) <= 8), `${got} is not ${want}`);  // the slowest spring here (spatial default: 380, damping 0.8) is within 1% of its end by then
@@ -219,6 +219,25 @@ app.whenReady().then(async () => {
         { text: 'retry', matchCase: false, wholeWord: true, regex: false },
         { text: 'retry', matchCase: false, wholeWord: false, regex: false },
         { text: 'retry', matchCase: false, wholeWord: false, regex: true }]]);
+    });
+
+    await step('approval card: a tick or a cross per step, a second click undoes it, Send hands over the decisions', async () => {
+      const r = await js(`const sent = [], c = M3.approvalCard({ steps: ['A', 'B', 'C'], onSend: (d) => sent.push(d) });
+        const b = [...c.querySelectorAll('li button')];
+        b[0].click(); b[2].click(); b[2].click(); b[5].click(); b[4].click();
+        const pressed = b.map((x) => x.getAttribute('aria-pressed') === 'true' ? x.getAttribute('aria-label') : '').filter(Boolean);
+        [...c.querySelectorAll('button')].at(-1).click();
+        return [c.querySelector('h3').textContent, pressed, sent]`);
+      assert.deepEqual(r, ['Approve plan', ['Approve: A', 'Approve: C'], [[true, null, true]]]);
+    });
+
+    await step('deviation card: the findings table and the Paused pill; Accept and Reject reach their callbacks', async () => {
+      const r = await js(`const calls = [], c = M3.deviationCard({ findings: [{ kind: 'Rule', what: 'console.log added', file: 'src/app.ts' }],
+        onAccept: () => calls.push('accept'), onReject: () => calls.push('reject') });
+        const [reject, accept] = c.querySelectorAll('button'); accept.click(); reject.click();
+        return [[...c.querySelectorAll('tr')].map((tr) => tr.textContent), c.querySelector('[data-role=warn]')?.textContent, calls,
+          !!M3.deviationCard({ paused: false }).querySelector('[data-role=warn]')]`);
+      assert.deepEqual(r, [['KindWhatFile', 'Ruleconsole.log addedsrc/app.ts'], 'Paused', ['accept', 'reject'], false]);
     });
 
     await step('reduced motion: the press morph, list selection and switch change at once', async () => {
