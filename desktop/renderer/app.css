@@ -211,10 +211,8 @@ section.group[data-group="team"] .side-title { position: relative; }
 #top-float { position: absolute; top: 0; left: 0; right: 0; z-index: 4; padding: 8px 24px; display: flex; flex-direction: column; gap: 8px;
   background: var(--bg); border-bottom: 1px solid var(--line); box-shadow: 0 6px 16px #0006; }
 #top-float:has(> #alerts:empty) { display: none; }
-/* only chips: they float on their own, centred above the message box, with no band behind them */
-#top-float:not(:has(#alerts > div)) { top: auto; bottom: 0; align-items: center; background: none; border: 0; box-shadow: none; pointer-events: none; }
-#alerts > button { pointer-events: auto; box-shadow: var(--shadow-level-1); }
-#chat-box:has(#alerts > button) #chat { padding-bottom: 48px; }  /* the newest line ends above the chips */
+/* only chips: a row of their own just above the message box, centred, so they never cover the chat's text */
+#top-float:not(:has(#alerts > div)) { position: static; order: 1; align-items: center; padding-top: 4px; padding-bottom: 4px; background: none; border: 0; box-shadow: none; }
 /* hidden, not removed, so the title bar never moves */
 #bell.none { visibility: hidden; }
 #bell.ring { animation: ring 1.2s var(--ease); }

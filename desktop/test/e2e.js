@@ -172,6 +172,8 @@ step('the header says the app, the task, where it runs and what waits', async ()
   await until('the bell counts the question and the builder at a prompt', `document.querySelector('#bell').getAttribute('aria-label').startsWith('2 wait for you: Q2') && document.querySelector('#bell .count').textContent === '2'`);
   assert.deepEqual(await js(`const c = document.querySelector('#step-chip'); return [c.textContent, getComputedStyle(c).display !== 'none', c.closest('#statusbar') !== null, c.previousElementSibling.textContent, c.previousElementSibling.previousElementSibling.id]`), ['Build', true, true, '/', 'sb-folder']);
   assert.match(await text('#alerts'), /The builder waits for your answer\./);
+  assert.deepEqual(await js(`const c = document.querySelector('#alerts > button').getBoundingClientRect(), chat = document.querySelector('#chat').getBoundingClientRect(), box = document.querySelector('#composer').getBoundingClientRect();
+    return [c.top >= chat.bottom - 1, c.bottom <= box.top + 1]`), [true, true], 'the chip has its own row just above the message box, over none of the chat\'s text');
   // no session line at the top (who works is in the side bar); the chat still says an answer is on its way
   // no plan bar over the chat: the plan in force is its own message, drawn as the stage card
   assert.deepEqual(await js(`return [document.querySelector('#plan'), document.querySelector('#now')]`), [null, null], 'no plan bar and no floating "now" line: the status bar says what each session is on');
