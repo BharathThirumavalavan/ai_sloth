@@ -6,10 +6,10 @@
 
 /* the Git Graph table, in a tab */
 .gg { height: 100%; overflow: auto; padding-bottom: 8px; }
-.gg-repo { padding: 12px 12px 4px; font-size: 12px; color: var(--color-on-surface-variant); }
-.gg-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.gg-repo { padding: 12px 12px 4px; font-size: var(--fs-small); color: var(--color-on-surface-variant); }
+.gg-table { width: 100%; border-collapse: collapse; font-size: var(--fs); }
 .gg-table th { position: sticky; top: 0; z-index: 1; height: 28px; padding: 0 12px; background: var(--bg); border-bottom: 1px solid var(--color-outline-variant);
-  text-align: left; font-size: 12px; font-weight: 600; color: var(--color-on-surface-variant); white-space: nowrap; }
+  text-align: left; font-size: var(--fs-small); font-weight: 600; color: var(--color-on-surface-variant); white-space: nowrap; }
 .gg-table td { height: 28px; padding: 0 12px; white-space: nowrap; color: var(--color-on-surface-variant); }
 .gg-table tr:hover td { background: var(--color-surface-container-high); }
 .gg-table td.gg-graph { width: 1px; padding: 0 4px 0 8px; }
@@ -18,4 +18,4 @@
 .gg-desc { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .gg-desc .scm-ref { margin-right: 8px; }
 .gg-subject { color: var(--color-on-surface); }
-.gg-hash { font-family: var(--font-mono); font-size: 12px; }
+.gg-hash { font-family: var(--font-mono); font-size: var(--fs-small); }

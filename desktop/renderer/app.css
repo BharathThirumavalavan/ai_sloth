@@ -73,20 +73,20 @@ pre, code, kbd, samp { font-family: var(--font-mono); }
 #titlebar { height: var(--title-h); flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 0 8px; position: relative;
   font-size: var(--fs-small); -webkit-app-region: drag; user-select: none; }
 #brand { display: flex; }
-#win-ctl { display: flex; gap: 2px; -webkit-app-region: no-drag; flex-shrink: 0; }
+#win-ctl { display: flex; gap: 4px; -webkit-app-region: no-drag; flex-shrink: 0; }
 /* The parts as cards, as VS Code's newer look: the side bar, each editor group and the panel are --card-gap apart and
    from the window's right and bottom edges, with --card-r corners and a 1px --line edge; a sash sits in the gap. */
 #app { flex: 1; min-height: 0; display: flex; padding: 0 var(--card-gap) var(--card-gap) 0; }
 
 /* ---- side bar ---- */
 #side { width: var(--side-w); flex-shrink: 0; background: var(--side); border: 1px solid var(--line); border-radius: var(--card-r); margin-left: var(--card-gap);
-  padding: 0 4px 8px 10px;  /* a narrow right edge: the rows' dots end near the page, no gap */
+  padding: 0 4px 8px 8px;  /* a narrow right edge: the rows' dots end near the page, no gap */
   display: flex; flex-direction: column; gap: 0; font-size: var(--fs); overflow: hidden; }
-#side-head { height: var(--side-head-h); flex-shrink: 0; display: flex; align-items: center; margin: 0 -4px 0 -10px; padding: 0 12px;
+#side-head { height: var(--side-head-h); flex-shrink: 0; display: flex; align-items: center; margin: 0 -4px 0 -8px; padding: 0 12px;
   font: 700 13px/20px var(--font-sans); color: var(--color-on-surface); white-space: nowrap; }
 /* The sections under the title band, as VS Code's pane view (paneview.js): each scrolls its own rows under its header.
    The box itself scrolls only when even the smallest panes do not fit (a very short window). */
-#side-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; margin: 0 -4px 0 -10px; padding: 0 4px 0 10px; }
+#side-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; margin: 0 -4px 0 -8px; padding: 0 4px 0 8px; }
 #side-scroll.settling { overflow-y: hidden; }  /* a spring's overshoot while panes open or close is no reason for a scroll bar */
 .side-hidden #side { display: none; }
 #side.solo #side-head { display: none; }
@@ -107,7 +107,7 @@ section.group.solo > .side-title > button.add { visibility: visible; }
 /* Each section of the side bar is a pane: a --sec-h header that never scrolls away, its rows in their
    own scrolling box under it. paneview.js sets each open pane's height and limits; a folded one is its header alone,
    in its place. An empty pane says so (its data-empty). */
-section.group { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
+section.group { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
 section.group > :first-child { flex-shrink: 0; }
 section.group.docked { flex: none; }
 .pane-body { flex: 1; min-height: 0; overflow-y: auto; }
@@ -136,13 +136,13 @@ section.group.off, section.group.tab-off { display: none; }
 .side-title button.add { margin: -1px 0; }  /* a 24px target in a 22px header */
 .side-title .fold-name, .fold .fold-name { font: 700 13px/20px var(--font-sans); color: var(--color-on-surface); }
 /* every section header off the side bar too (a panel's, a box's, a card's parts): the side bar title's look; .label stays for a field's name */
-.section-label { font-size: 12px; font-weight: 400; color: var(--dim); }
-.side-title .fold-sum { margin-left: auto; font-size: 12px; }
+.section-label { font-size: var(--fs-small); font-weight: 400; color: var(--dim); }
+.side-title .fold-sum { margin-left: auto; font-size: var(--fs-small); }
 .plain-list { display: flex; flex-direction: column; gap: 2px; }
 /* every group's rows start where the team's names start */
 .plain-list .row { padding-left: 26px; }
-.quiet { color: var(--faint); padding: 2px 8px; font-size: 12px; }
-.fold { display: flex; gap: 10px; align-items: center; height: var(--sec-h); padding: 0 8px; font-size: 12px; color: var(--dim); width: 100%; border-radius: 6px; }
+.quiet { color: var(--faint); padding: 2px 8px; font-size: var(--fs-small); }
+.fold { display: flex; gap: 8px; align-items: center; height: var(--sec-h); padding: 0 8px; font-size: var(--fs-small); color: var(--dim); width: 100%; border-radius: 6px; }
 .fold:hover { color: var(--dim2); }
 /* One arrow for everything that opens and closes: › when closed, turned down when open. In the side bar a mark
    (an arrow, a tick, a letter) is 8px wide with 10px after it, so text starts at the same place in every part. */
@@ -164,9 +164,9 @@ button.row:hover { background: var(--ask); }
 .folder { color: var(--dim2); }
 .file .letter { width: 8px; flex-shrink: 0; text-align: center; }
 .M { color: var(--amber); } .A { color: var(--green); } .D { color: var(--red); }
-.plus { color: var(--green); font-size: 12px; } .minus { color: var(--red); font-size: 12px; }
+.plus { color: var(--green); font-size: var(--fs-small); } .minus { color: var(--red); font-size: var(--fs-small); }
 .helper { padding: 3px 8px 3px 46px; color: var(--body); }  /* its dot under the session's name */
-.tag { color: var(--dim); font-size: 11px; }
+.tag { color: var(--dim); font-size: var(--fs-caps); }
 .sl { min-height: 1.45em; }
 /* a session's state must read without the word: running is green, idle grey, asking amber, stopped red and dimmed */
 .s-working, .row .right.s-working { color: var(--green); } .s-idle, .row .right.s-idle { color: var(--dim2); }
@@ -197,7 +197,7 @@ button.row:hover { background: var(--ask); }
 .member .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-on-surface); text-transform: capitalize; }
 /* the bin of a member or terminal the user added, and its "Delete docs?" in its place */
 .member-line > .icon-btn { margin-right: 4px; }
-.team-ask { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; padding-left: 32px; color: var(--body); font-size: 13px; }  /* the row's 8px + its 14px icon + 10px gap: the words start where the name did */
+.team-ask { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; padding-left: 32px; color: var(--body); font-size: var(--fs); }  /* the row's 8px + its 14px icon + 10px gap: the words start where the name did */
 #side .team-ask .icon-btn { color: var(--body); } #side .team-ask .icon-btn.danger { color: var(--red); }  /* the window's confirm look: a red tick and a plain cross, as on every page */
 
 /* ---- the main column: the editor groups, then the panel (groups.css) ---- */
@@ -215,18 +215,18 @@ button.row:hover { background: var(--ask); }
 #bell.ring { animation: ring 1.2s var(--ease); }
 #bell[aria-expanded="true"] { background: var(--color-secondary-container); color: var(--color-on-secondary-container); }
 @keyframes ring { 0%, 40% { background: #d9b25f33; } 100% { background: transparent; } }
-#alerts { display: flex; flex-direction: column; font-size: 13px; --ctl-h: 24px; }  /* a dense bar: its buttons are 24px rows */
-.alert-restart { margin: 0 var(--gap) 0 6px; color: var(--text); font-size: 12px; }
+#alerts { display: flex; flex-direction: column; font-size: var(--fs); --ctl-h: 24px; }  /* a dense bar: its buttons are 24px rows */
+.alert-restart { margin: 0 var(--gap) 0 6px; color: var(--text); font-size: var(--fs-small); }
 .alert-red .icon-btn { margin-left: 6px; }
 #alerts > div { padding: 1px 0; min-height: 24px; display: flex; align-items: center; overflow-wrap: anywhere; }
 /* a command in a line of words: a small code box a space after the words, a click copies it */
-.alert-cmd { margin-left: 6px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--btn-line); border-radius: 6px; padding: 0 6px; font: inherit; font-size: 13px; color: var(--text); cursor: pointer; }
+.alert-cmd { margin-left: 6px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--btn-line); border-radius: 6px; padding: 0 6px; font: inherit; font-size: var(--fs); color: var(--text); cursor: pointer; }
 .alert-cmd:hover { color: #fff; background: var(--band); }
 .alert-amber { color: var(--amber); } .alert-red { color: var(--red); } .alert-dim { color: var(--dim); }
 /* a session is working: a quiet moving mark sits under the newest message */
 @keyframes blink { 50% { opacity: .25; } }
 #working:has(#working-text:empty) { visibility: hidden; }  /* nobody works: the row keeps its place */
-#working { min-height: 1.6em; display: flex; gap: 10px; align-items: center; color: var(--dim); font-size: 13px; }
+#working { min-height: 1.6em; display: flex; gap: 10px; align-items: center; color: var(--dim); font-size: var(--fs); }
 #working .dots { display: inline-flex; gap: 4px; width: 22px; }
 #working .dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--green); animation: dot 1.2s ease-in-out infinite; }
 #working .dots i:nth-child(2) { animation-delay: .15s; }
@@ -242,7 +242,7 @@ button.row:hover { background: var(--ask); }
 /* a header's title and its small grey labels ("editing", "read only", a count) share one baseline: centring boxes of two
    font sizes leaves the smaller one's letters higher. Each is a line of --ctl-h, so the row stays on the controls' centre */
 .fv-head > :not(.head-tools, button, .seg) { align-self: baseline; line-height: var(--ctl-h); }
-.seg { display: flex; gap: 2px; font-size: 12px; }
+.seg { display: flex; gap: 2px; font-size: var(--fs-small); }
 .seg:has(> button) { gap: 0; height: var(--ctl-h); border: 1px solid var(--btn-line); border-radius: 6px; overflow: hidden; flex-shrink: 0; }
 .seg button { padding: 0 var(--btn-px); height: 100%; color: var(--dim); text-align: center; }
 .seg button + button { border-left: 1px solid var(--btn-line); }
@@ -259,14 +259,14 @@ button.row:hover { background: var(--ask); }
 @keyframes item-in { from { opacity: 0; transform: translateY(6px); } }
 /* An agent's note is plain text on the left: its bold first line, then the body. A question still waiting has the
    Question badge and its state on the right; the dot stays only for the code that reads it. */
-.head { display: flex; align-items: baseline; gap: 10px; border-radius: 6px; }
+.head { display: flex; align-items: baseline; gap: 8px; border-radius: 6px; }
 .head .dot { display: none; }
 .head .title { font-weight: 600; }
-.head .meta { order: 1; margin-left: auto; color: var(--dim); font-size: 12px; white-space: nowrap; }
+.head .meta { order: 1; margin-left: auto; color: var(--dim); font-size: var(--fs-small); white-space: nowrap; }
 .head.waiting .meta b { color: var(--ask-red); font-weight: 400; }
 .head.lit { animation: ring 1.6s var(--ease); }
 .note-body { color: var(--body); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.asked { color: var(--dim); font-size: 13px; }
+.asked { color: var(--dim); font-size: var(--fs); }
 /* the coordinator's words from its own terminal (no note): smaller and dim, under a small label */
 .item.said .note-body { color: inherit; }
 .md p, .md ul, .md ol, .md h4, .md pre { margin: 0; }
@@ -274,22 +274,22 @@ button.row:hover { background: var(--ask); }
 .note-body > ul { list-style: none; padding-left: 0; }
 .md li::marker { color: var(--dim); }
 .md strong { color: var(--text); font-weight: 400; }
-.md h4, .plan-hint { font-size: 12px; font-weight: 400; color: var(--dim); }  /* every header: .section-label's look */
-.md code { background: var(--band); border-radius: 4px; padding: 0 4px; font-family: var(--font-mono); font-size: 13px; }
-.md pre { background: var(--screen); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; overflow-x: auto; font-family: var(--font-mono); font-size: 13px; }
+.md h4, .plan-hint { font-size: var(--fs-small); font-weight: 400; color: var(--dim); }  /* every header: .section-label's look */
+.md code { background: var(--band); border-radius: 4px; padding: 0 4px; font-family: var(--font-mono); font-size: var(--fs); }
+.md pre { background: var(--screen); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; overflow-x: auto; font-family: var(--font-mono); font-size: var(--fs); }
 .table-scroll { overflow-x: auto; max-width: 100%; }
-.md:not(.note-body) table { border-collapse: collapse; font-size: 13px; }  /* a note's tables are Material inline tables */
+.md:not(.note-body) table { border-collapse: collapse; font-size: var(--fs); }  /* a note's tables are Material inline tables */
 .md:not(.note-body) :is(th, td) { border: 1px solid var(--edge); padding: 3px 10px; text-align: left; vertical-align: top; }
 .md:not(.note-body) th { color: var(--aqua); font-weight: 400; white-space: nowrap; }
 .term { border-bottom: 1px dotted var(--dim); cursor: help; position: relative; }
-.you { align-self: flex-end; max-width: 72%; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.you { align-self: flex-end; max-width: 72%; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .you.sending { opacity: .55; }
 .you .no-reply { margin-top: -2px; font-size: var(--fs-small); color: var(--amber); }  /* no note answered it in time (paintUnanswered) */
 .thumbs { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .thumb { position: relative; border-radius: 6px; overflow: hidden; border: 1px solid var(--edge); background: var(--screen); display: flex; }
 .thumb img { max-height: 120px; max-width: 320px; width: auto; height: auto; display: block; }
-.thumb .file-name { padding: 6px 10px; font-size: 12px; color: var(--body); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.thumb .play { position: absolute; left: 6px; bottom: 4px; font-size: 11px; background: #000a; border-radius: 4px; padding: 0 5px; color: #fff; }
+.thumb .file-name { padding: 6px 10px; font-size: var(--fs-small); color: var(--body); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thumb .play { position: absolute; left: 6px; bottom: 4px; font-size: var(--fs-caps); background: #000a; border-radius: 4px; padding: 0 5px; color: #fff; }
 /* scrolled up from the newest message: "Latest" (or "New messages" once more came) floats at the chat's bottom right,
    over the chat, so it takes no room and moves nothing; at the bottom it hides */
 #new-hint { position: absolute; bottom: 12px; right: var(--page-x); z-index: 4; display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 12px 0 8px;
@@ -328,26 +328,26 @@ button.row:hover { background: var(--ask); }
 .step-note { display: flex; gap: 12px; padding: 2px 6px; border-radius: 4px; }
 .step-note:hover { background: var(--ask); }
 .step-note .when { color: var(--dim); flex-shrink: 0; } .step-note .said { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.plan-head { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px; padding: 4px 10px; border-radius: 8px; font-size: 12px; font-weight: 400;
+.plan-head { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px; padding: 4px 10px; border-radius: 8px; font-size: var(--fs-small); font-weight: 400;
   background: var(--ask); border: 1px solid var(--line); white-space: nowrap; overflow: hidden; }
 .plan-head:hover { border-color: var(--edge); }
 /* colour says a state only: amber while it needs approval, a green tint once approved; red is kept for a question */
 .plan-head .arrow { color: var(--dim); }
-.plan-head .eyebrow { color: var(--dim); font-size: 12px; }  /* the side bar title's look (.fold-name), normal case */
+.plan-head .eyebrow { color: var(--dim); font-size: var(--fs-small); }  /* the side bar title's look (.fold-name), normal case */
 .plan-head .sep { color: var(--faint); }
 .plan-head .count { color: var(--body); }
 /* text in the plan bar that does not fit ends in "…", never mid-word */
 .plan-head > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .plan-head > .arrow, .plan-head > .eyebrow, .plan-head > .sep, .plan-head > .dot, .plan-head > .ok, .plan-head > .wait, .plan-head > .agreed, .plan-head > .count { flex-shrink: 0; overflow: visible; }  /* only the piece and its latest give way */
 /* one bar per piece of work (folded line), or three parts per row: build, test, done */
-.plan-head .right { margin-left: auto; color: var(--dim); font-size: 12px; }
-.plan-detail { overflow-y: auto; max-height: 46vh; min-height: 0; max-width: 100%; padding-left: 22px; color: var(--body); font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
+.plan-head .right { margin-left: auto; color: var(--dim); font-size: var(--fs-small); }
+.plan-detail { overflow-y: auto; max-height: 46vh; min-height: 0; max-width: 100%; padding-left: 22px; color: var(--body); font-size: var(--fs); display: flex; flex-direction: column; gap: 6px; }
 .plan-detail > :first-child { margin-top: 2px; } .plan-detail > :last-child { margin-bottom: 4px; }
 .plan-detail table { width: 100%; max-width: 100%; }
 .plan-detail > * { flex-shrink: 0; }  /* the list scrolls (with its thin bar); a table squeezed to fit would clip its own rows */
 
 /* ---- diff ---- */
-#diff-body { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; font-size: 13px; }  /* Monaco's diff editor fills it (docs.js) */
+#diff-body { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; font-size: var(--fs); }  /* Monaco's diff editor fills it (docs.js) */
 #diff-body .gutter-insert { box-shadow: inset 2px 0 0 var(--color-success-icon); }
 #diff-body .gutter-delete { box-shadow: inset 2px 0 0 var(--color-fail-icon); }
 
@@ -355,19 +355,19 @@ button.row:hover { background: var(--ask); }
 .empty { padding: 8px 24px; color: var(--dim); }
 
 /* ---- a team member's view ---- */
-.label { color: var(--dim); font-size: 12px; }
+.label { color: var(--dim); font-size: var(--fs-small); }
 
 /* ---- what waits, the input, the footer ---- */
 /* a question's answer form sits in its own message: a grey box like every other bar, never a red one */
 .answer:empty { display: none; }
-.eyebrow { color: var(--dim); font-size: 12px; }  /* the side bar title's look (.fold-name), normal case */
+.eyebrow { color: var(--dim); font-size: var(--fs-small); }  /* the side bar title's look (.fold-name), normal case */
 .ask-error:empty { display: none; }
 #composer { margin: 8px 24px; display: flex; flex-direction: column; gap: 4px; position: relative; }
-#tray { display: flex; gap: 8px; flex-wrap: wrap; padding: 2px 0 4px; }
+#tray { display: flex; gap: 8px; flex-wrap: wrap; padding: 4px 0; }
 .chip { position: relative; display: flex; align-items: center; gap: 8px; border: 1px solid var(--edge); border-radius: 8px; padding: 4px 26px 4px 4px;
-  background: var(--ask); font-size: 12px; color: var(--body); max-width: 240px; animation: item-in .18s var(--ease); }
+  background: var(--ask); font-size: var(--fs-small); color: var(--body); max-width: 240px; animation: item-in .18s var(--ease); }
 .chip img { width: 44px; height: 44px; object-fit: cover; border-radius: 5px; display: block; }
-.chip .icon { width: 44px; height: 44px; border-radius: 5px; background: var(--band); display: flex; align-items: center; justify-content: center; color: var(--dim2); font-size: 11px; }
+.chip .icon { width: 44px; height: 44px; border-radius: 5px; background: var(--band); display: flex; align-items: center; justify-content: center; color: var(--dim2); font-size: var(--fs-caps); }
 .chip .chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip .chip-kind { color: var(--dim); }
 .chip.busy { opacity: .6; }
@@ -378,7 +378,7 @@ button.row:hover { background: var(--ask); }
 #status.ok { color: var(--color-success-icon); } #status.bad { color: var(--color-fail-icon); } #status b { color: var(--color-on-surface); font-weight: 400; }
 /* all the links, opened from the status bar: a box that floats over the cards' bottom left, above the bar */
 #links-panel { position: fixed; left: var(--card-gap); bottom: calc(var(--status-h) + var(--card-gap)); z-index: 8; width: min(640px, calc(100vw - 2 * var(--card-gap)));
-  background: var(--ask); border: 1px solid var(--edge); border-radius: var(--card-r); box-shadow: 0 6px 20px #0008; padding: 10px 14px; font-size: 13px; display: flex; flex-direction: column; gap: 2px;
+  background: var(--ask); border: 1px solid var(--edge); border-radius: var(--card-r); box-shadow: 0 6px 20px #0008; padding: 10px 14px; font-size: var(--fs); display: flex; flex-direction: column; gap: 2px;
   animation: item-in .18s var(--ease); max-height: 50vh; overflow-y: auto; }
 #links-panel .section-label { margin-top: 4px; }
 /* the close button stays in view while the list scrolls under it */
@@ -399,11 +399,11 @@ button.row:hover { background: var(--ask); }
 @keyframes fade { from { opacity: 0; } }
 #drop { animation: fade .12s; }
 #help-box { background: var(--side); border: 1px solid var(--edge); border-radius: 10px; max-width: 760px; max-height: 84%; overflow-y: auto;
-  display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; font-size: 13px; }
+  display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; font-size: var(--fs); }
 #help-box .k { color: var(--aqua); white-space: nowrap; } #help-box .d { color: var(--body); }
 #help-box h2 { grid-column: 1 / -1; margin: 0 0 6px; font-size: var(--fs); font-weight: 600; }
 #mode-box { background: var(--side); border: 1px solid var(--edge); border-radius: 10px; width: min(680px, 92vw); max-height: 86%; overflow-y: auto;
-  display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--body); }
+  display: flex; flex-direction: column; gap: 10px; font-size: var(--fs); color: var(--body); }
 #mode-box h2 { margin: 0; font-size: var(--fs); font-weight: 600; color: var(--text); }
 #mode-box ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
 #mode-box .label { color: var(--dim); }
@@ -417,12 +417,12 @@ button.row:hover { background: var(--ask); }
 #mode-box button.go:hover:not(:disabled) { background: #1a93a6; }
 #mode-box button.go:disabled { opacity: .4; cursor: not-allowed; }
 .card-row .right .auto { color: var(--amber); }
-#secret-view-box { background: var(--side); border: 1px solid var(--edge); border-radius: 10px; width: min(520px, 90%); display: flex; flex-direction: column; gap: 14px; font-size: 13px; }
+#secret-view-box { background: var(--side); border: 1px solid var(--edge); border-radius: 10px; width: min(520px, 90%); display: flex; flex-direction: column; gap: 14px; font-size: var(--fs); }
 #secret-view-box h2 { margin: 0; font-size: var(--fs); font-weight: 600; }
 #sv-facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 18px; margin: 0; }
-#sv-facts dt { color: var(--dim); font-size: 12px; } #sv-facts dd { margin: 0; color: var(--body); }
+#sv-facts dt { color: var(--dim); font-size: var(--fs-small); } #sv-facts dd { margin: 0; color: var(--body); }
 #sv-buttons { display: flex; justify-content: flex-end; align-items: center; gap: var(--gap); }
-#sv-buttons .ask { margin-right: auto; color: var(--amber); font-size: 12px; }
+#sv-buttons .ask { margin-right: auto; color: var(--amber); font-size: var(--fs-small); }
 #sv-buttons .st-btn.danger { margin-left: 0; }
 /* a row with an action: the name, then the button in a fixed column under the group's + */
 .row.secret { align-items: center; }
@@ -436,15 +436,15 @@ button.row:hover { background: var(--ask); }
 #card { margin: 8px 24px;  /* a gap above: the chat scrolled under its edge reads as cut by the edge, not covered by the card */ display: flex; flex-direction: column;
   max-height: 52vh; overflow-y: auto; animation: item-in .2s var(--ease); }
 #card .ap-body { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
-.pill { font-weight: 700; font-size: 12px; padding: 1px 7px; border-radius: 4px; margin-right: 2px; white-space: nowrap; }
+.pill { font-weight: 700; font-size: var(--fs-small); line-height: 20px; padding: 0 8px; border-radius: 4px; margin-right: 4px; white-space: nowrap; }
 .pill.approval { background: var(--amber); color: #1a1b1e; }
 .ap-head { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; }
 .ap-head .title { font-weight: 600; flex: 1 1 24ch; }  /* a narrow window puts the grey detail under the title, not the title in a column */
-.ap-head .right { margin-left: auto; color: var(--dim); font-size: 12px; white-space: nowrap; }
+.ap-head .right { margin-left: auto; color: var(--dim); font-size: var(--fs-small); white-space: nowrap; }
 .ap-why { color: var(--body); }
-.ap-part { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--body); }
+.ap-part { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs); color: var(--body); }
 .ap-part ol, .ap-part ul { margin: 0; padding-left: 22px; }
-.ap-exact { background: var(--screen); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
+.ap-exact { background: var(--screen); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: var(--fs); display: flex; flex-direction: column; gap: 6px; }
 .ap-exact .kv { display: flex; gap: 10px; } .ap-exact .kv .k { color: var(--dim); min-width: 84px; flex-shrink: 0; }
 .ap-exact pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font: inherit; font-family: var(--font-mono); background: var(--color-surface-container-lowest); border-radius: 6px; padding: 8px 10px; }
 .ap-buttons { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -454,7 +454,7 @@ button.row:hover { background: var(--ask); }
 /* asked for (design board 10): every approval card in the chat is one rounded box, coloured as it stands: waiting
    amber with a line at its left, approved green, rejected red. Folded it is one line; a click opens it. */
 .item.card-row { gap: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-.item.card-row .ap-head { padding: 6px 12px; cursor: pointer; }
+.item.card-row .ap-head { padding: 8px 12px; cursor: pointer; }
 .item.card-row .ap-head:hover { background: var(--ask); }
 .item.card-row .ap-details { padding: 4px 12px 10px 34px; display: flex; flex-direction: column; gap: 8px; }
 .item.card-row.state-waiting { border-color: #4a3f26; box-shadow: inset 3px 0 0 var(--amber); }
@@ -464,7 +464,7 @@ button.row:hover { background: var(--ask); }
 /* a permission card: open while it waits (the command must be seen before Allow), Deny then Allow at its bottom right; answered, one line */
 .item.card-row.perm-row.state-waiting .ap-head { cursor: default; } .item.card-row.perm-row.state-waiting .ap-head:hover { background: var(--amber-bg); }
 .perm-row .ap-details { padding-left: 34px; }
-.perm-what { margin: 0; padding: 8px 10px; background: var(--screen); border: 1px solid var(--line); border-radius: 6px; color: var(--text); font: inherit; font-size: 13px;
+.perm-what { margin: 0; padding: 8px 10px; background: var(--screen); border: 1px solid var(--line); border-radius: 6px; color: var(--text); font: inherit; font-size: var(--fs);
   white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow-y: auto; }
 .perm-acts { display: flex; justify-content: flex-end; gap: var(--gap); }
 .perm-acts:empty { display: none; }
@@ -472,12 +472,12 @@ button.row:hover { background: var(--ask); }
 .st-approved { color: var(--green); } .st-rejected { color: var(--red); } .st-change { color: var(--amber); } .st-replaced, .st-invalid { color: var(--dim); }
 
 /* ---- the notepad ---- */
-.pin { font-size: 12px; visibility: hidden; }
+.pin { font-size: var(--fs-small); visibility: hidden; }
 .head:hover .pin, .pin.on, .pin:focus-visible { visibility: visible; }
 .pin.on { color: var(--aqua); }
 .pin-icon { display: inline-flex; } .pin.on .pin-icon svg { fill: currentColor; }
 /* the Tasks box: start a task from a folder, and every task with what can be done to it */
-#tasks-box { background: var(--side); border: 1px solid var(--edge); border-radius: 10px; width: min(820px, 92%); max-height: 84vh; display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
+#tasks-box { background: var(--side); border: 1px solid var(--edge); border-radius: 10px; width: min(820px, 92%); max-height: 84vh; display: flex; flex-direction: column; gap: 10px; font-size: var(--fs); }
 #tasks-box h2 { margin: 0; font-size: var(--fs); font-weight: 600; }
 #task-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 #task-folder { flex: 1; min-width: 120px; color: var(--body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -485,7 +485,7 @@ button.row:hover { background: var(--ask); }
 #task-preset:focus { border-color: var(--accent); }
 #task-id { width: 160px; height: var(--ctl-h); background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; color: var(--text); font: inherit; padding: 4px 10px; outline: none; }
 #task-id:focus { border-color: var(--accent); }
-:is(#tasks-list, #tasks-pages) button { font-size: 12px; color: var(--body); }
+:is(#tasks-list, #tasks-pages) button { font-size: var(--fs-small); color: var(--body); }
 :is(#tasks-list, #tasks-pages) button:hover { background: var(--band); color: var(--text); }
 #tasks-said:empty { display: none; }
 #tasks-said.bad { color: var(--red); } #tasks-said.ok { color: var(--green); }
@@ -497,11 +497,11 @@ button.row:hover { background: var(--ask); }
 .task-acts { display: flex; gap: 6px; align-items: center; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; max-width: 60%; }
 .task-acts.ask { color: var(--amber); }
 #tasks-box .buttons { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
-#tasks-pages { margin-right: auto; display: flex; gap: 8px; align-items: center; color: var(--dim); font-size: 12px; }
+#tasks-pages { margin-right: auto; display: flex; gap: 8px; align-items: center; color: var(--dim); font-size: var(--fs-small); }
 #tasks-pages:empty, #tasks-box .buttons:has(> #tasks-pages:empty) { display: none; }  /* no pages: no empty row at the foot */
 :is(#tasks-list, #tasks-pages) button:disabled { opacity: .35; cursor: default; }
 #peek-session:empty { display: none; }
-.tiny { font-size: 12px; color: var(--body); }
+.tiny { font-size: var(--fs-small); color: var(--body); }
 .tiny:hover { background: var(--band); color: var(--text); }
 .note-picture { max-width: 760px; cursor: zoom-in; border-radius: 8px; }
 #viewer-box:empty { display: none; }
@@ -517,7 +517,7 @@ button.row:hover { background: var(--ask); }
 /* a note's own actions, on its top line */
 #pad-actions { display: inline-flex; gap: var(--gap); align-items: center; justify-content: flex-end; }  /* the delete question's two icons take copy and delete's place: nothing moves */
 #pad-actions:empty { display: none; }
-#pad-actions button:not(.fv-act) { font-size: 12px; color: var(--body); }
+#pad-actions button:not(.fv-act) { font-size: var(--fs-small); color: var(--body); }
 #pad-actions button:not(.fv-act):hover { background: var(--band); color: var(--text); }
 #pad-sub.asking { color: var(--amber); }
 
@@ -536,7 +536,7 @@ button.row:hover { background: var(--ask); }
 /* A word's meaning: one small card of the page's own, placed by app.js on the page itself so no scrolling table cuts it off. */
 #term-tip { position: fixed; z-index: 50; width: max-content; max-width: min(52ch, 60vw);
   white-space: normal; padding: 8px 12px; border-radius: 8px; background: var(--band); border: 1px solid var(--edge); color: var(--text);
-  font-size: 12px; font-weight: 400; line-height: 1.5; box-shadow: 0 6px 24px #0008; pointer-events: none; }
+  font-size: var(--fs-small); font-weight: 400; line-height: 1.5; box-shadow: 0 6px 24px #0008; pointer-events: none; }
 
 /* a code review on the diff: a commented line, its comments under it, and the button that sends them all */
 /* a comment in the diff editor sits in a view zone under its line (docs.js zone); the + in the margin starts one */
@@ -547,17 +547,17 @@ button.row:hover { background: var(--ask); }
 .rv-glyph::before { content: '+'; width: 16px; height: 16px; border-radius: 4px; background: var(--accent); color: #fff; font: 600 13px/16px 'JetBrains Mono', monospace; text-align: center; }
 /* the comment box, as on GitHub: the full width under its line, the words to type, then Cancel and Add to review at its bottom right */
 .rv-edit { display: flex; flex-direction: column; gap: var(--gap); margin: 2px 12px 6px 48px;  /* the saved comments' edges */ padding: 8px; border: 1px solid var(--edge); border-radius: 8px; background: var(--ask); }
-.rv-in { min-height: 72px; width: 100%; resize: vertical; background: var(--bg); color: var(--text); border: 1px solid var(--edge); border-radius: 6px; padding: 6px 10px; font: inherit; font-size: 12px; outline: none; white-space: pre-wrap; }
+.rv-in { min-height: 72px; width: 100%; resize: vertical; background: var(--bg); color: var(--text); border: 1px solid var(--edge); border-radius: 6px; padding: 6px 10px; font: inherit; font-size: var(--fs-small); outline: none; white-space: pre-wrap; }
 .rv-in:focus { border-color: var(--accent); }
 .rv-btns { display: flex; justify-content: flex-end; gap: var(--gap); }
-.rv-note { display: flex; align-items: flex-start; gap: 8px; margin: 2px 12px 6px 48px; padding: 6px 10px; border: 1px solid var(--edge); border-radius: 6px; background: var(--band); color: var(--text); font-size: 12px; cursor: pointer; }
+.rv-note { display: flex; align-items: flex-start; gap: 8px; margin: 2px 12px 6px 48px; padding: 6px 10px; border: 1px solid var(--edge); border-radius: 6px; background: var(--band); color: var(--text); font-size: var(--fs-small); cursor: pointer; }
 .rv-text { flex: 1; min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 4px; }
 /* a saved comment opened (savedCard): its words formatted, then Cancel, Edit, Delete and Save at its bottom right, as on GitHub */
-.rv-card { display: flex; flex-direction: column; gap: var(--gap); margin: 2px 12px 6px 48px; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 8px; background: var(--ask); color: var(--text); font-size: 12px; }
+.rv-card { display: flex; flex-direction: column; gap: var(--gap); margin: 2px 12px 6px 48px; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 8px; background: var(--ask); color: var(--text); font-size: var(--fs-small); }
 .rv-card .rv-text { cursor: text; }
 .rv-btns .st-btn.danger { margin-left: 0; }  /* every button of the box together at its bottom right */
 .rv-ask { margin-right: auto; align-self: center; color: var(--body); }
-.rv-submit { border-color: var(--accent); background: var(--accent); color: #fff; font-size: 12px; position: relative; }
+.rv-submit { border-color: var(--accent); background: var(--accent); color: #fff; font-size: var(--fs-small); position: relative; }
 .rv-submit[data-count]::after { content: attr(data-count); position: absolute; top: -7px; right: -7px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--text); color: var(--bg); font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; box-sizing: border-box; }  /* room for "Submit review (99)": its count never moves the find button */
 .rv-submit:hover { filter: brightness(1.15); }
 .rv-submit:disabled { background: none; border-color: var(--btn-line); color: var(--dim2); cursor: default; filter: none; }  /* a main button that cannot act yet: a plain one, its words still readable (settings' Save alike) */
@@ -566,12 +566,12 @@ button.row:hover { background: var(--ask); }
 .sg-box, .sg-note { position: absolute; z-index: 5; margin: 0; }
 .sg-box { width: min(420px, calc(100% - 16px)); }
 .sg-note { width: min(420px, calc(100% - 16px)); }
-.sg-quote { padding-left: 8px; border-left: 2px solid var(--accent); color: var(--dim); font-size: 12px; overflow-wrap: anywhere; }
+.sg-quote { padding-left: 8px; border-left: 2px solid var(--accent); color: var(--dim); font-size: var(--fs-small); overflow-wrap: anywhere; }
   /* room for "Share with team (99)": its count never moves the header */
 /* a suggested-on part: underlined in teal, then its number, a small tag the text keeps (drawn, so it is never copied) */
 ::highlight(sg-mark) { text-decoration: underline 2px var(--accent-text); text-underline-offset: 3px; }
 ::highlight(sg-pick) { background-color: #167d8d88; }  /* the words being suggested on stay lit as the selection was */
-.sg-mark { display: inline-block; margin-left: 2px; padding: 0 4px; border-radius: 4px; background: var(--band); color: var(--accent-text); font-size: 11px; line-height: 16px; vertical-align: 1px; cursor: pointer; user-select: none; }
+.sg-mark { display: inline-block; margin-left: 2px; padding: 0 4px; border-radius: 4px; background: var(--band); color: var(--accent-text); font-size: var(--fs-caps); line-height: 16px; vertical-align: 1px; cursor: pointer; user-select: none; }
 .sg-mark::after { content: attr(data-n); }
 .sg-mark:hover { color: var(--text); }
 /* GitHub's layout in the window's own colours: a number gutter with a rule, the sign, then the code */
@@ -580,7 +580,7 @@ button.row:hover { background: var(--ask); }
 .dl.add .n { background: #1f3527; } .dl.del .n { background: #3a2321; }
 
 .pin.on { color: var(--aqua); }
-.item.report-line { flex-direction: row; gap: 10px; align-items: baseline; color: var(--dim2); font-size: 13px; }
+.item.report-line { flex-direction: row; gap: 8px; align-items: baseline; color: var(--dim2); font-size: var(--fs); }
 .report-line .dot { width: 12px; flex-shrink: 0; color: var(--green); }
 
 /* the pinned build message: the plan box's look, under the plan */
@@ -590,11 +590,11 @@ button.row:hover { background: var(--ask); }
 #build-pin .plan-detail { max-height: 40vh; overflow: auto; }
 
 /* your line's ticks, as in WhatsApp: one grey = delivered, two green = the coordinator is working on it */
-.you .bubble .ticks { margin-left: 8px; font-size: 11px; line-height: 1; letter-spacing: -2px; user-select: none; }
+.you .bubble .ticks { margin-left: 8px; font-size: var(--fs-caps); line-height: 1; letter-spacing: -2px; user-select: none; }
 .you .bubble .ticks.sent { color: var(--dim2); } .you .bubble .ticks.sent::after { content: '✓'; }  /* drawn, not text: a copy of the line leaves it out */
 .you .bubble .ticks.seen { color: var(--green); } .you .bubble .ticks.seen::after { content: '✓✓'; }
 .row .right.dot-only { min-width: 14px; text-align: center; cursor: default; }  /* a state is its dot; the word is the tooltip */
-.answer-label { color: var(--dim2); font-size: 12px; }  /* normal case, quiet: the form is the point */
+.answer-label { color: var(--dim2); font-size: var(--fs-small); }  /* normal case, quiet: the form is the point */
 .sg-plus { position: absolute; z-index: 7; width: 22px; height: 22px; padding: 0; background: var(--accent); color: #fff; border-radius: 50%; }  /* the one way to start a suggestion */
 
 /* every dropdown: one thin chevron of the window's own, not the system's arrow. A file, not a data: address: the
@@ -613,4 +613,4 @@ select { appearance: none; -webkit-appearance: none; padding-right: 28px !import
 .item.show-time .msg-time { display: inline; }
 .item.lit, .note-row.lit { animation: none; outline: 1px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
 #chat { gap: 8px; }
-.item.you.show-time[data-time]::after { content: attr(data-time); align-self: flex-end; font-size: 11px; color: var(--dim); }  /* drawn as ::after so the line's text stays its own */
+.item.you.show-time[data-time]::after { content: attr(data-time); align-self: flex-end; font-size: var(--fs-caps); color: var(--dim); }  /* drawn as ::after so the line's text stays its own */

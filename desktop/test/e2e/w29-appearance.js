@@ -23,6 +23,8 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#view-settings [data-hex]')].map((x) => x.dataset.hex + ' ' + x.value)`),
       ['primary #51d7ef', 'secondary #b1cbd1', 'tertiary #c1f369', 'background #111415'], 'each colour with its hex');
     assert.equal(await drawn('#view-settings [data-preview] button', 'backgroundColor'), 'rgb(81, 215, 239)', 'the preview\'s filled button in the default primary');
+    assert.deepEqual(await T.js(`return [...document.querySelector('#view-settings [data-preview]').children].map((x) => { const r = x.getBoundingClientRect(); return [r.top + r.height / 2, Math.round(r.height)]; })`).then((r) => [Math.max(...r.map(([mid]) => mid)) - Math.min(...r.map(([mid]) => mid)) <= 1, r[0][1] === r[1][1]]),
+      [true, true], 'the preview\'s button, chip, card and bubble on one centre line, the chip as tall as the button');
     await T.shot('w29-appearance-default');
 
     await T.js(`const p = document.querySelector('[data-colour=primary]'); p.value = '#6750a4'; p.dispatchEvent(new Event('input', { bubbles: true }));`);

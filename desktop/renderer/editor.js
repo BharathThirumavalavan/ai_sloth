@@ -6,7 +6,7 @@
   let loading = null;
   const FONT = "'JetBrains Mono', 'DejaVu Sans Mono', ui-monospace, monospace";
   // What every editor and diff of the window shares: 13px on a 20px line; VS Code's minimap, as blocks, its slider on hover.
-  const OPTIONS = { theme: 'sloth', fontFamily: FONT, fontSize: 13, lineHeight: 20, automaticLayout: true, minimap: { enabled: true, renderCharacters: false, showSlider: 'mouseover' },
+  const OPTIONS = { theme: 'sloth', fontFamily: FONT, fontSize: 14, lineHeight: 20, automaticLayout: true, minimap: { enabled: true, renderCharacters: false, showSlider: 'mouseover' },
     scrollBeyondLastLine: false, fixedOverflowWidgets: true, padding: { top: 8, bottom: 8 }, renderLineHighlightOnlyWhenFocus: true, occurrencesHighlight: 'off',
     scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8, useShadows: false }, overviewRulerBorder: false };
   // The language services Monaco runs for TypeScript need a large helper this app does not ship (tsWorker.js, 5.7 MB):

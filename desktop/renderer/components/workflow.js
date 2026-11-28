@@ -178,7 +178,7 @@
 
   function boardColumn({ title, cards = [] } = {}) {
     return h('section', { 'aria-label': title, class: 'box-border flex min-w-32 flex-1 flex-col gap-2 rounded-large bg-surface-container p-2 font-sans' },
-      h('div', { class: 'flex min-h-8 items-start gap-2 py-1.5 pl-2 pr-1' },
+      h('div', { class: 'flex min-h-8 items-start gap-2 py-1 pl-2 pr-1' },
         h('h3', { class: 'm-0 min-w-0 flex-1 text-pretty text-title-small-emphasized text-on-surface', text: title }),
         countBadge({ count: cards.length, role: 'neutral', label: count(cards.length, 'task') })),
       ...cards);
@@ -199,7 +199,6 @@
     return h('footer', { class: 'flex h-6 items-center gap-1 bg-surface-container px-2' },
       mode && item('mode', `Mode: ${mode}`, mode, 'mode'),
       folder && item('folder', `Folder: ${folder}`, folder),
-      folder && step && h('span', { 'aria-hidden': 'true', class: 'text-label-small text-outline', text: '/' }),
       step && item('step', `Current step: ${step}`, step),
       branch && item('branch', `Branch: ${branch}`, [icon('fork_right', { size: 14 }), branch]),
       linear && item('linear', `Linear issue ${linear}`, [icon('link', { size: 14 }), linear], 'link'),

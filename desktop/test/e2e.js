@@ -2200,7 +2200,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await openSettings();
   await until('the Team page, on the preset new tasks start with',`!document.querySelector('#view-settings').hidden && ${title} === 'Team' && document.querySelector('[data-preset-pick]').value === 'medium'`);
   assert.deepEqual(await js(`return [!document.querySelector('#composer').getClientRects().length, [...document.querySelectorAll('#view-settings .st-list:not([data-sessions])')[0].querySelectorAll('.st-row b')].map((b) => b.textContent)]`),
-    [true, ['coordinator', 'builder', 'tester']], 'no message box on a settings page; the preset\'s sessions are listed');
+    [true, ['Coordinator', 'Builder', 'Tester']], 'no message box on a settings page; the preset\'s sessions are listed');
   // settings are a tab: their page fills the body of the group that shows it, the side bar stays as it was; the way in
   // is the gear at the strip's foot, as in VS Code
   await until('the page has finished sliding in (measured mid-way it sits 3 pixels low)', `document.querySelector('#view-settings').getAnimations().length === 0`);
@@ -2265,7 +2265,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await until('its instructions, in full', `document.querySelector('.st-edit [data-card="builder"]')?.value.length > 200 && !document.querySelector('.st-edit [data-card="builder"]').readOnly`);
   assert.equal(await js(`return document.querySelector('.st-edit [data-card="builder"]').value`), fs.readFileSync(path.join(__dirname, '..', '..', 'skill', 'roles', 'builder.md'), 'utf8'));
   await type2('.st-edit [data-extra]', 'Only the api folder.');
-  await until('the open row is titled as its fields say', `document.querySelector('.st-row.open .st-v')?.textContent.startsWith('builder · sonnet')`);
+  await until('the open row is titled as its fields say', `document.querySelector('.st-row.open .st-v')?.textContent.startsWith('Builder · sonnet')`);
   // its skills: only what this computer has can be added; the one it has is offered
   await type2('.st-edit [data-add-chip="skills"]', 'ponytail:ponytail');
   await until('the skill as a chip', `[...document.querySelectorAll('.st-edit .st-chip')].map((x) => x.firstChild.textContent).join() === 'ponytail:ponytail' && !document.querySelector('.st-edit .st-chip.missing')`);
