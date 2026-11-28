@@ -381,5 +381,5 @@
       h('div', {}, button({ label: 'Delete', icon: 'delete', variant: 'quiet', onClick: () => onDelete?.() })));
   }
 
-  Object.assign(root.M3, { agentRow, agentsChip, stageList, stageCard, planList,taskCard, boardColumn, statusBar, searchField, approvalCard, deviationCard, ruleRow, ruleProposalCard, reviewComment, infoComment });
+  Object.assign(root.M3, { agentRow, agentsChip, stageList, stageCard, planList,taskCard, boardColumn, statusBar, searchField, approvalCard, deviationCard, ruleRow, ruleProposalCard, reviewComment, infoComment, segmented });
 })(window);
