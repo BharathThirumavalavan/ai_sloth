@@ -28,11 +28,10 @@
   --ctl-h: 28px; --btn-px: 12px; --icon-w: 28px; --gap: 8px; --page-x: 24px; --dlg-pad: 20px; --side-act: 24px;
 }
 /* the buttons with words: one height, one padding, words centred */
-.rv-submit, .tiny, .choices button, #mode-box button.go, #mode-box button.stay, #secret-box .buttons button, #member-box .buttons button,
+.rv-submit, .tiny, #mode-box button.go, #mode-box button.stay, #secret-box .buttons button, #member-box .buttons button,
 :is(#tasks-list, #tasks-pages) button:not(.icon-btn), .st-btn, .st-save, .alert-restart, .fv-act {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--ctl-h); height: var(--ctl-h); padding: 0 var(--btn-px);
   border: 1px solid var(--btn-line); border-radius: 6px; white-space: nowrap; flex-shrink: 0; text-align: center; }
-.choices button { height: auto; white-space: normal; }  /* an answer may be long: it wraps, never shorter than the others */
 /* the buttons that are only an icon: one size everywhere, the name in the hint, and no border (a border is for words) */
 .icon-btn, button.add, .pin, .fv-find-open, .fv-copy {
   display: inline-flex; align-items: center; justify-content: center; width: var(--icon-w); min-width: 0; height: var(--ctl-h); padding: 0; margin: 0;
@@ -96,10 +95,9 @@ section.group.solo > .side-title > button.add { visibility: visible; }
 /* A sash, as in VS Code: a grip in the gap between two cards that turns teal under the pointer (after a moment, so
    passing over it does not flash) and while dragged; a double-click puts back the usual size. The side bar's, the
    editor groups', the panel's (.sash-h, groups.css), and the settings menu's. */
-.sash, .st-resizer { width: var(--card-gap); cursor: col-resize; z-index: 6; flex-shrink: 0; position: relative; border-radius: 2px; transition: background .1s ease-out 0s; }
-.st-resizer { margin: 0 -2px; }
-.sash:hover, .st-resizer:hover { background: var(--accent); transition-delay: .3s; }
-.sash.active, .dragging .st-resizer { background: var(--accent); transition: none; }
+.sash { width: var(--card-gap); cursor: col-resize; z-index: 6; flex-shrink: 0; position: relative; border-radius: 2px; transition: background .1s ease-out 0s; }
+.sash:hover { background: var(--accent); transition-delay: .3s; }
+.sash.active { background: var(--accent); transition: none; }
 .dragging, .dragging * { cursor: col-resize !important; user-select: none; }
 .dragging.rows, .dragging.rows * { cursor: row-resize !important; }
 .side-hidden #resizer { display: none; }
@@ -149,7 +147,6 @@ section.group.off, section.group.tab-off { display: none; }
 .arrow::before, .member-line button.twist::before { content: '›'; }  /* every fold arrow: the side bar's, the plan's, the changes tree's, the team's */
 .secret .mark { display: inline-flex; align-self: center; justify-content: center; width: 8px; flex-shrink: 0; color: var(--dim2); }  /* the drawing is 15px, centred on the 8px every mark has */
 .secret .mark svg { flex-shrink: 0; }
-.helper .tree { display: inline-block; width: 8px; flex-shrink: 0; text-align: center; }
 .fold-sum { margin-left: auto; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fold[aria-expanded="true"] .fold-sum.when-folded, .fold[aria-expanded="false"] .fold-count { display: none; }
 .fold-inner { display: flex; flex-direction: column; gap: 2px; }
@@ -164,7 +161,6 @@ button.row:hover { background: var(--ask); }
 .M { color: var(--amber); } .A { color: var(--green); } .D { color: var(--red); }
 .plus { color: var(--green); font-size: 12px; } .minus { color: var(--red); font-size: 12px; }
 .helper { padding: 3px 8px 3px 26px; color: var(--body); }
-.helper .tree { color: var(--faint); }
 .tag { color: var(--dim); font-size: 11px; }
 .sl { min-height: 1.45em; }
 /* a session's state must read without the word: running is green, idle grey, asking amber, stopped red and dimmed */
@@ -191,7 +187,6 @@ button.row:hover { background: var(--ask); }
 .member-kids:empty { display: none; }
 .member-kids .card.smith { padding-left: 26px; }
 .member-line .twist.none { visibility: hidden; }
-.member .card .tree { color: var(--faint); width: 10px; flex-shrink: 0; }
 .member.state-stopped .card > .who { color: var(--color-on-surface-variant); }
 .member.state-stopped .member-kids { opacity: .55; }
 .member .role-icon { color: var(--color-on-surface-variant); flex-shrink: 0; }
@@ -235,12 +230,6 @@ section.group[data-group="team"] .side-title { position: relative; }
 #working .dots i:nth-child(2) { animation-delay: .15s; }
 #working .dots i:nth-child(3) { animation-delay: .3s; }
 @keyframes dot { 0%, 60%, 100% { opacity: .25; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
-.plan-now { margin-left: auto; color: var(--dim2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 32%; text-align: right; }  /* its own share, whatever its text: the rest never jumps */
-#chat .plan-now { display: none; }  /* only the pinned bar says who works (app.js paintNow): in the chat it would only take room */
-.plan-now:empty { visibility: hidden; }  /* nobody at work: its share stays, so the rest does not jump when one starts */ .plan-now .dot { display: inline-block; margin-right: 8px; animation: blink 1.4s ease-in-out infinite; }
-.plan-head.plan-marker { background: none; border-color: transparent; color: var(--dim); font-size: 12px; min-height: 24px; padding: 0 10px; }
-.plan-head.plan-marker:hover { color: var(--body); border-color: transparent; }
-.plan-marker .rule { flex: 1; height: 1px; background: var(--line); }
 
 /* ---- views ---- */
 /* a page fills the body of the editor group that shows it (groups.css .group-body); the chat's page holds the chat
@@ -307,14 +296,13 @@ section.group[data-group="team"] .side-title { position: relative; }
 #new-hint.new { color: var(--accent-text); }
 
 /* the plan: one foldable row */
-#plan { display: flex; flex-direction: column; gap: 4px; padding: 10px 24px 6px; border-bottom: 1px solid var(--line); }
-#plan:empty, #step-notes:empty { display: none; }
+#step-notes:empty { display: none; }
 /* asked for: solid, never over the message box; an opened plan or Pre-plan list scrolls inside its own box */
 /* the boxes share what the chat leaves: each shrinks (never spills over the box below) and scrolls inside; the chat keeps a third */
-#plan, #build-pin, #step-notes { background: var(--bg); flex: 0 1 auto; max-height: 45%; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
-#plan > *, #step-notes > *, #plan .plan-box, #step-notes .plan-box { min-height: 0; }
-#plan .plan-box, #step-notes .plan-box { overflow: hidden; }
-#plan .plan-detail, #step-notes .plan-detail, #build-pin { overflow-y: auto; min-height: 0; }
+#build-pin, #step-notes { background: var(--bg); flex: 0 1 auto; max-height: 45%; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+#step-notes > *, #step-notes .plan-box { min-height: 0; }
+#step-notes .plan-box { overflow: hidden; }
+#step-notes .plan-detail, #build-pin { overflow-y: auto; min-height: 0; }
 #chat-box { min-height: 33%; }
 #view-chat { overflow: hidden; }
 #chat { min-height: 0; }
@@ -323,8 +311,6 @@ section.group[data-group="team"] .side-title { position: relative; }
    line at its left, agreed green. The line inside takes the box's colour, not a border of its own. */
 .plan-box { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--ask); overflow: hidden; }
 .plan-box .plan-head { border: 0; border-radius: 0; background: none; }
-.plan-box.waits { border-color: #4a3f26; box-shadow: inset 3px 0 0 var(--amber); }
-.plan-box.waits > .plan-line { background: var(--amber-bg); }
 .plan-box.approved { border-color: #2c3f31; background: #1c231e; }
 .plan-box .plan-detail { padding: 4px 12px 10px 32px; }
 /* the tables of a plan and of an approval card: a rounded border round the whole table */
@@ -336,7 +322,6 @@ section.group[data-group="team"] .side-title { position: relative; }
 .plan-line .plan-head { flex: 1; min-width: 0; padding-right: 38px; }
 /* the plan bar runs the full width of the notes; its pin sits inside it, at the right */
 .plan-line .pin { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); visibility: visible; }
-.plan-item .plan-line .pin { right: 0; }  /* the chat's plan line: its pin on the messages' right edge */
 .item.plan-item { gap: 4px; }
 .step-note { display: flex; gap: 12px; padding: 2px 6px; border-radius: 4px; }
 .step-note:hover { background: var(--ask); }
@@ -345,8 +330,6 @@ section.group[data-group="team"] .side-title { position: relative; }
   background: var(--ask); border: 1px solid var(--line); white-space: nowrap; overflow: hidden; }
 .plan-head:hover { border-color: var(--edge); }
 /* colour says a state only: amber while it needs approval, a green tint once approved; red is kept for a question */
-.plan-head.waits { background: var(--amber-bg); border-color: #4a3f26; }
-.plan-head.approved { background: #1c231e; border-color: #2c3f31; }
 .plan-head .arrow { color: var(--dim); }
 .plan-head .eyebrow { color: var(--dim); font-size: 12px; }  /* the side bar title's look (.fold-name), normal case */
 .plan-head .sep { color: var(--faint); }
@@ -354,25 +337,12 @@ section.group[data-group="team"] .side-title { position: relative; }
 /* text in the plan bar that does not fit ends in "…", never mid-word */
 .plan-head > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .plan-head > .arrow, .plan-head > .eyebrow, .plan-head > .sep, .plan-head > .dot, .plan-head > .ok, .plan-head > .wait, .plan-head > .agreed, .plan-head > .count { flex-shrink: 0; overflow: visible; }  /* only the piece and its latest give way */
-.plan-head .piece { color: var(--text); min-width: 6ch; flex-shrink: 1; }
-.plan-head .latest { color: var(--dim2); flex-shrink: 2; }
 /* one bar per piece of work (folded line), or three parts per row: build, test, done */
-.track { display: inline-flex; gap: 3px; flex-shrink: 0; }
-.track .seg { width: 22px; height: 6px; border-radius: 3px; background: var(--edge); }
-.track.bar .seg.done { background: var(--green); } .track.bar .seg.building, .track.bar .seg.testing { background: var(--accent); }
-.row-track .seg { width: 34px; } .row-track .seg.on { background: var(--green); } .row-track .seg.at { background: var(--accent); }
-.step-done { color: var(--green); } .step-building, .step-testing { color: var(--aqua); } .step-planned { color: var(--dim2); }
-.plan-detail td.latest { color: var(--dim2); }
-.plan-head .ok { color: var(--green); } .plan-head .wait { color: var(--amber); } .plan-head .agreed { color: var(--dim); }
 .plan-head .right { margin-left: auto; color: var(--dim); font-size: 12px; }
 .plan-detail { overflow-y: auto; max-height: 46vh; min-height: 0; max-width: 100%; padding-left: 22px; color: var(--body); font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
 .plan-detail > :first-child { margin-top: 2px; } .plan-detail > :last-child { margin-bottom: 4px; }
 .plan-detail table { width: 100%; max-width: 100%; }
 .plan-detail > * { flex-shrink: 0; }  /* the list scrolls (with its thin bar); a table squeezed to fit would clip its own rows */
-.plan-row { cursor: pointer; }
-.plan-row:hover td { background: var(--ask); }
-.plan-row td:first-child { color: var(--dim); white-space: nowrap; }
-.plan-why td { color: var(--dim2); background: var(--screen); }
 
 /* ---- diff ---- */
 #diff-body { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; font-size: 13px; }  /* Monaco's diff editor fills it (docs.js) */
@@ -384,16 +354,6 @@ section.group[data-group="team"] .side-title { position: relative; }
 
 /* ---- a team member's view ---- */
 .label { color: var(--dim); font-size: 12px; }
-#prompt-card { background: var(--amber-bg); border-radius: 8px; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px;
-  animation: item-in .2s var(--ease); }
-.card-head { display: flex; gap: 10px; align-items: baseline; }
-.card-head .dot { color: var(--amber); } .card-head .title { font-weight: 600; }
-.card-head .right { margin-left: auto; color: var(--dim); font-size: 12px; }
-.card-text { padding-left: 22px; color: var(--body); font-size: 13px; white-space: pre-wrap; max-height: 30vh; overflow-y: auto; }
-.choices { padding-left: 22px; display: flex; gap: 8px; flex-wrap: wrap; }
-.choices button { padding: 3px var(--btn-px); transition: background .12s; }
-.choices button:hover { background: #3a3d42; }
-.card-hint { padding-left: 22px; color: var(--dim); font-size: 12px; }
 
 /* ---- what waits, the input, the footer ---- */
 /* a question's answer form sits in its own message: a grey box like every other bar, never a red one */

@@ -173,12 +173,10 @@ step('the header says the app, the task, where it runs and what waits', async ()
   assert.deepEqual(await js(`const c = document.querySelector('#step-chip'); return [c.textContent, getComputedStyle(c).display !== 'none', c.closest('#statusbar') !== null, c.previousElementSibling.textContent, c.previousElementSibling.previousElementSibling.id]`), ['Build', true, true, '/', 'sb-folder']);
   assert.match(await text('#alerts'), /The builder waits for your answer\./);
   // no session line at the top (who works is in the side bar); the chat still says an answer is on its way
-  // what runs now is inside the pinned plan bar: one bar at the top, no separate NOW box
-  await until('now, inside the plan bar', `/^●now: /.test(document.querySelector('#plan .plan-now')?.textContent || '')`);
-  assert.equal(await js(`return document.querySelector('#plan .plan-head').getBoundingClientRect().left >= document.querySelector('#main').getBoundingClientRect().left`), true, 'the plan bar stays inside its pane');
-  assert.equal(await js(`return document.querySelector('#now')`), null, 'no floating "now" line: the status bar says what each session is on');
-  // the plan in force is pinned, so its message in the chat is a thin line, not a second bar
-  assert.match(await text('#items .plan-item .plan-marker'), /^Plan v1written \d\d:\d\d · pinned at the top$/);
+  // no plan bar over the chat: the plan in force is its own message, drawn as the stage card
+  assert.deepEqual(await js(`return [document.querySelector('#plan'), document.querySelector('#now')]`), [null, null], 'no plan bar and no floating "now" line: the status bar says what each session is on');
+  await until('the plan\'s stage card', `document.querySelector('#items .plan-item [aria-label="Stages"]')?.nextElementSibling.textContent === '0 of 3 done'`);
+  assert.equal(await text('#items .plan-item h3'), 'Build');
   assert.deepEqual(await js(`return [getComputedStyle(document.querySelector('#working .dots i')).animationName, getComputedStyle(document.querySelector('#working')).visibility, document.querySelector('#working-text').textContent]`),
     ['dot', 'visible', 'The coordinator is working']);
   assert.ok(await js(`const i = document.querySelector('#brand img'); return i.complete && i.naturalWidth > 0`), 'the app icon shows in the window\'s top bar');
@@ -211,10 +209,9 @@ step('notes render: titles, tables, bullets, links, answered and waiting questio
   assert.equal(await js(`return [...document.querySelectorAll('#items .you .bubble')].map((b) => b.textContent).join('|')`), 'yes|what does shared name lookup mean?');
   assert.deepEqual(await js(`return [document.querySelectorAll('#items .answer-form').length, document.querySelector('#items .answer-form').dataset.q, document.querySelector('#items .answer-form .answer-label').textContent]`), [1, '2', 'Your answer']);
   await shot('1-chat');
-  // one right edge for the page: the messages and the message box end on it, and so does the plan line's pin
-  const [items, box, pin] = await boxes(['#items', '#box', '#items .plan-item .pin']);
+  // one right edge for the page: the messages and the message box end on it
+  const [items, box] = await boxes(['#items', '#box']);
   near(items[2], box[2], 2, 'messages and message box right edges');
-  near(pin[2], box[2], 2, 'the plan line pin and message box right edges');
   assert.deepEqual(await js(`const b = document.querySelector('#bell'); return [b.parentElement.id, b === b.parentElement.lastElementChild]`), ['title-tools', true]);
   await js(`S.team.team.coordinator.state = 'stopped'; paintTop()`);
   await until('the stopped line', `!!document.querySelector('#alerts .alert-cmd')`);
@@ -229,48 +226,34 @@ step('notes render: titles, tables, bullets, links, answered and waiting questio
   await js(`S.team.team.coordinator.state = 'running'; paintTop()`);
 });
 
-step('the plan and its work are one bar that folds, and each change explains itself', async () => {
-  assert.equal(await js(`return document.querySelector('#plan .plan-head').getAttribute('aria-expanded')`), 'false');
-  // folded: the plan's state, one bar per change, and the change moving now with its step
-  assert.equal(await js(`return getComputedStyle(document.querySelector('#plan .plan-head > .arrow:first-child'), '::before').content`), '"›"', 'the plan folds with the same arrow as the side bar');
-  assert.match(await text('#plan .plan-head'), /^Plan v1✓ agreed \d\d:\d\d·0 of 3 done·Reminder reads the current technician \(1\)testing(●now: .+)?$/);
-  assert.deepEqual(await js(`return [...document.querySelectorAll('#plan .plan-head .bar .seg')].map((x) => x.className)`), ['seg testing', 'seg planned', 'seg planned']);
-  await click('#plan .plan-head');
-  // opened: each change's row says its step
-  assert.deepEqual(await js(`return [...document.querySelectorAll('#plan .plan-detail tbody tr td:nth-last-child(2)')].map((x) => x.textContent)`), ['testing', 'next', 'next']);
-  assert.equal(await js(`return document.querySelector('#plan .plan-head').getAttribute('aria-expanded')`), 'true');
-  await click('#plan .plan-row');
-  assert.match(await text('#plan .plan-why'), /asks the job for its technician at send time/);
-  // the same from the keyboard: Enter on the row closes its why and opens it again
-  await js(`document.querySelector('#plan .plan-row').focus()`);
-  key('Enter');
-  await until('Enter closes the why', `document.activeElement.matches('.plan-row') && !document.querySelector('#plan .plan-why')`);
-  key('Enter');
-  await until('Enter opens it again', `!!document.querySelector('#plan .plan-why')`);
+step('the plan in force is the stage card in the chat: each change says how far it got, and why in its tooltip', async () => {
+  const card = '#items .plan-item';
+  assert.equal(await text(`${card} h3 + [data-role]`), 'Plan v1');
+  assert.deepEqual(await js(`return [...document.querySelectorAll('${card} li[data-state]')].map((li) => [li.dataset.state, li.querySelector('[data-role]').textContent])`), [['now', 'Testing'], ['next', 'Next'], ['next', 'Next']]);
+  assert.equal(await js(`return document.querySelector('${card} li[data-state]').title`), 'The saved copy goes stale on reassignment');
+  assert.equal(await js(`return document.querySelectorAll('${card} [aria-hidden] > span.bg-primary').length`), 1, 'one dash per change, the one at work in primary');
+  await js(`document.querySelector('${card}').scrollIntoView()`);
   await shot('2-plan-open');
-  await click('#plan .plan-head');
-  assert.equal(await js(`return document.querySelector('#plan .plan-head').getAttribute('aria-expanded')`), 'false');
 });
 
 step('the plan\'s progress follows the sessions at work: a working session handed "TEST Point 1" shows that row testing, whatever the files say', async () => {
   // the stand-in team, changed in the page for one paint: only `role` works, handed `asked`; the files say every row is done
   const rowsSay = (role, asked, working = true) => js(`
-    const keep = [S.team, S.st.plan.steps, S.planOpen];
+    const keep = [S.team, S.st.plan.steps];
     S.team = { ...S.team, team: Object.fromEntries(Object.entries(S.team.team).map(([r, m]) => [r, r === ${JSON.stringify(role)}
       ? { ...m, state: ${working} ? 'working' : 'idle', asked: ['2026-01-01T00:00:00Z', ${JSON.stringify(asked)}] } : { ...m, state: 'idle', asked: null }])) };
     S.st.plan.steps = S.st.plan.rows.map((_, i) => ({ step: 'done', latest: '', point: i + 1 }));
-    S.planOpen = true;
     paintPlan();
-    const out = [...document.querySelectorAll('#plan .plan-detail tbody tr td:nth-last-child(2)')].map((x) => x.textContent);
-    [S.team, S.st.plan.steps, S.planOpen] = keep;
+    const out = [...document.querySelectorAll('#items .plan-item li[data-state]')].map((li) => [...li.querySelectorAll('[data-role], [role=img]')].map((x) => (x.dataset.role ? x.textContent : x.getAttribute('aria-label'))).join(' · '));
+    [S.team, S.st.plan.steps] = keep;
     paintPlan();
     return out;`);
-  assert.deepEqual(await rowsSay('tester', 'TEST Point 1 (reminder names)'), ['testing · tester', '✓ done', '✓ done']);
-  assert.deepEqual(await rowsSay('builder', 'FIX Point 2'), ['✓ done', 'building · builder', '✓ done']);
-  assert.deepEqual(await rowsSay('builder', 'BUILD Point 3 (crew emails)'), ['✓ done', '✓ done', 'building · builder']);
-  assert.deepEqual(await rowsSay('coordinator', 'REPLAN Point 1'), ['planning · coordinator', '✓ done', '✓ done']);
-  assert.deepEqual(await rowsSay('tester', 'TEST Point 1', false), ['✓ done', '✓ done', '✓ done'], 'a session that is not working moves nothing');
-  assert.equal(await js(`return document.querySelector('#plan .plan-head').getAttribute('aria-expanded')`), 'false', 'the plan is back as it was');
+  assert.deepEqual(await rowsSay('tester', 'TEST Point 1 (reminder names)'), ['Testing · tester', 'Done', 'Done']);
+  assert.deepEqual(await rowsSay('builder', 'FIX Point 2'), ['Done', 'Building · builder', 'Done']);
+  assert.deepEqual(await rowsSay('builder', 'BUILD Point 3 (crew emails)'), ['Done', 'Done', 'Building · builder']);
+  assert.deepEqual(await rowsSay('coordinator', 'REPLAN Point 1'), ['Planning · coordinator', 'Done', 'Done']);
+  assert.deepEqual(await rowsSay('tester', 'TEST Point 1', false), ['Done', 'Done', 'Done'], 'a session that is not working moves nothing');
+  assert.equal(await js(`return document.querySelector('#items .plan-item li[data-state]').dataset.state`), 'now', 'the plan is back as it was');
 });
 
 step('a typed line goes to the coordinator, numbered, and shows as the user\'s line', async () => {
@@ -566,38 +549,25 @@ step('a changed file opens its diff, side by side by default or one column; a cl
   await click('#grp-steps [data-step="0"]');
   await until('the chat, with no step box opened', `document.querySelector('#view-chat').getClientRects().length > 0 && document.querySelector('#view-diff').hidden && !document.querySelector('#step-notes').childElementCount`);
   await click('#grp-steps [data-step="1"]');
-  await until('the chat, at the plan\'s own message, opened', `document.querySelector('#items .plan-item .plan-head').getAttribute('aria-expanded') === 'true'`);
-  await click('#items .plan-item .plan-head');
+  await until('the chat, at the plan\'s stage card', `document.querySelector('#items .plan-item').classList.contains('lit')`);
   await click('#grp-steps [data-step="0"]');
   await until('the start of the chat', `document.querySelector('#chat').scrollTop === 0`);
   // the step's own card: what was said during it, each line going to its message; "close" takes it away
   // in the plan's own box, folded to its head line; a click on the head opens its list, and folds it again
   await until('the step card, folded', `document.querySelector('#step-notes .plan-box .plan-head')?.textContent.includes('message') && document.querySelector('#step-notes .plan-head').getAttribute('aria-expanded') === 'false' && !document.querySelector('#step-notes .step-note')`);
-  assert.deepEqual(await js(`const a = getComputedStyle(document.querySelector('#step-notes .plan-box')), b = getComputedStyle(document.querySelector('#plan .plan-box')); return [a.borderRadius === b.borderRadius, a.borderStyle === b.borderStyle, a.backgroundColor === b.backgroundColor, a.borderColor === b.borderColor]`), [true, true, true, true], 'drawn as the plan\'s box, green like the agreed plan');
+  assert.equal(await js(`return document.querySelector('#step-notes .plan-box').classList.contains('approved')`), true, 'green like the agreed plan');
   await shot('7b-step-card-folded');
   await click('#step-notes .plan-head');
   await until('the step card, opened', `document.querySelector('#step-notes .plan-head').getAttribute('aria-expanded') === 'true' && document.querySelectorAll('#step-notes .step-note').length > 0`);
-  // the plan and the step box open together: they share the space, scroll inside, and never cover the chat or the message box
-  if (!(await js(`return !!document.querySelector('#plan .plan-detail')`))) await click('#plan .plan-head');
-  await until('plan and step box both open, both above the message box, the chat keeps a third', `(() => { const c = document.querySelector('#composer').getBoundingClientRect().top, v = document.querySelector('#view-chat').getBoundingClientRect(), k = document.querySelector('#chat-box').getBoundingClientRect();
-    return !!document.querySelector('#plan .plan-detail') && ['#plan', '#step-notes'].every((x) => document.querySelector(x).getBoundingClientRect().bottom <= k.top + 1) && k.bottom <= c + 1 && k.height >= v.height * 0.32; })()`);
-  await click('#plan .plan-head');
+  // the step box scrolls inside and never covers the chat or the message box
+  await until('the step box above the message box, the chat keeps a third', `(() => { const c = document.querySelector('#composer').getBoundingClientRect().top, v = document.querySelector('#view-chat').getBoundingClientRect(), k = document.querySelector('#chat-box').getBoundingClientRect();
+    return document.querySelector('#step-notes').getBoundingClientRect().bottom <= k.top + 1 && k.bottom <= c + 1 && k.height >= v.height * 0.32; })()`);
   await shot('7b-step-card');  // twice: the hidden test window hands back the frame from before the chat faded in
   await shot('7b-step-card');
   await click('#step-notes .plan-head');
   await until('the step card, folded again', `!document.querySelector('#step-notes .step-note')`);
   await click('#step-notes .pin');
   await until('the step card closed', `!document.querySelector('#step-notes').childElementCount`);
-  // the plan is pinned at the top until the user unpins it; its message stays in the chat, and pins it back
-  await click('#plan .pin');
-  await until('unpinned', `!document.querySelector('#plan').childElementCount && document.querySelector('#items .plan-item .pin').getAttribute('aria-label') === 'Pin the plan' && !!document.querySelector('#items .plan-item .pin svg')`);
-  await shot('7c-plan-unpinned');
-  const planLine = (box) => js(`const p = (s) => document.querySelector('${box} .plan-head > ' + s);
-    return [/^✓ agreed \\d\\d:\\d\\d$/.test(p('.ok').textContent), /^\\d+ of \\d+ done$/.test(p('.count').textContent), ...['.ok', '.count'].map((s) => p(s).scrollWidth <= p(s).clientWidth)]`);
-  assert.deepEqual(await planLine('#items .plan-item'), [true, true, true, true], 'the folded plan line never cuts "agreed" or "of N done"');
-  await click('#items .plan-item .pin');
-  await until('pinned again', `document.querySelector('#plan .plan-head') && document.querySelector('#items .plan-item .pin').getAttribute('aria-label') === 'Unpin the plan'`);
-  assert.deepEqual(await planLine('#plan'), [true, true, true, true], 'nor does the pinned one');
   await js(`document.querySelector('#chat').scrollTop = document.querySelector('#chat').scrollHeight`);
   assert.equal(await js(`return document.querySelector('#grp-changes .scm-file.current')`), null);
 });
@@ -764,7 +734,7 @@ step('a team member\'s live screen shows in colour, and typing there goes to tha
 });
 
 step('helper agents and the Agent Smith chat come from the session\'s saved transcript; a question there goes through that session', async () => {
-  assert.match(await text('#grp-team'), /^●coordinator├helper 1●└agent-smith[●○]builder[●○]tester$/);
+  assert.match(await text('#grp-team'), /^●coordinatorsubdirectory_arrow_righthelper 1●subdirectory_arrow_rightagent-smith[●○]builder[●○]tester$/);
   assert.equal(await js(`return document.querySelector('#grp-team .helper .grow').title`), 'review the change for mistakes', 'a helper\'s task is its tooltip');
   await click('#grp-team .card.smith');
   await until('the chat', `document.querySelector('#peek-screen').textContent.includes('3 of the last 5 runs never logged an end.')`);
@@ -831,7 +801,7 @@ step('a choice list without numbers (trust this folder?) is answered with the ke
   states({ tester: 'blocked' });
   await click('#grp-team .card[data-role="tester"]');
   await until('the card', `!document.querySelector('#prompt-card').hidden && document.querySelectorAll('#prompt-card .choices button').length === 2`);
-  assert.match(await text('#prompt-card'), /tester asks you to choose.*Accessing workspace:.*\/home\/someone\/project.*Is this a project you created or one you trust\?.*1 No, exit2 Yes, I trust this folder/s);
+  assert.match(await text('#prompt-card'), /tester asks you to choose.*Accessing workspace:.*\/home\/someone\/project.*Is this a project you created or one you trust\?.*1 No, exit.*2 Yes, I trust this folder/s);
   await shot('8b-choice-list');
   await sleep(SETTLE);
   await click('#prompt-card .choices button[data-choice="2"]');
@@ -844,7 +814,7 @@ step('a choice list without numbers (trust this folder?) is answered with the ke
 step('yes agrees a plan only while that plan is on the screen, and only the version shown', async () => {
   const n = fx.calls().length;
   fs.rmSync(path.join(fx.g, 'plan-approvals.jsonl'));
-  await until('the plan waits and opens', `document.querySelector('#plan .plan-head')?.textContent.includes('⏳ waits for your yes') && document.querySelector('#plan .plan-head').getAttribute('aria-expanded') === 'true'`);
+  await until('the plan waits, its changes in the stage card', `!!document.querySelector('#items .plan-item [data-plan-step]') && document.querySelector('#items .plan-item').textContent.includes('Nothing is built until you approve')`);
   assert.equal(await js(`return document.querySelector('#msg').placeholder`), 'Type yes to agree the plan, or say what to change');
   await shot('9-plan-waiting');
   // a step's card stays neutral while the plan waits: green comes only with the agreed plan
@@ -879,7 +849,7 @@ step('yes agrees a plan only while that plan is on the screen, and only the vers
   await statusIs('agreed', '✓ Plan version 1 agreed and sent to the coordinator.');
   assert.match(lastCall()[2], /^\[from the user, message \d+\] yes — approves plan version 1 \(their words: "yes, go ahead"\)$/);
   assert.deepEqual(fx.rows('plan-approvals.jsonl').map((r) => [r.version, r.text]), [[1, 'yes, go ahead']]);
-  await until('the plan row says agreed and folds', `document.querySelector('#plan .plan-head').textContent.includes('agreed') && document.querySelector('#plan .plan-head').getAttribute('aria-expanded') === 'false'`);
+  await until('the plan\'s stage card shows the work', `!!document.querySelector('#items .plan-item li[data-state]')`);
 });
 
 step('a new question arrives by itself and is answered in its own box: one choice, several choices, or typed', async () => {
@@ -1043,7 +1013,7 @@ step('the app refuses what the user did not see, and what is not this group\'s',
   assert.equal((await call('diff', { repo: '/etc', path: 'hostname' })).error, 'not one of this group\'s repositories');
   assert.equal((await call('rm', {})).error, 'unknown request: rm');
   assert.equal(fx.calls().length, n, 'none of these reached a session');
-  await until('the window shows the new plan, waiting', `document.querySelector('#plan .plan-head')?.textContent.includes('Plan v2⏳ waits for your yes')`);
+  await until('the window shows the new plan, waiting', `(() => { const [old, now] = [...document.querySelectorAll('#items .plan-item')].slice(-2); return now?.querySelector('h3 + [data-role]')?.textContent === 'v2' && !!now.querySelector('[data-plan-step]') && old.textContent === 'chevron_rightPlan v1replaced by version 2'; })()`);
 });
 
 step('an approval card shows the action word for word; a typed yes approves nothing; Change sends your words back', async () => {
@@ -1090,7 +1060,7 @@ step('a changed card is a new version; Approve counts for exactly that version, 
   await statusIs('approved', '✓ Approved: Build plan version 2: the email only.');
   assert.deepEqual(lastCall(), ['send', 'sloth-e2e-coordinator', '[from the user, card c1 version 2 (implement)] Approve']);
   assert.deepEqual(fx.rows('plan-approvals.jsonl').map((r) => [r.version, r.text]).at(-1), [2, 'approved card c1 version 2']);
-  await until('the plan row says agreed', `document.querySelector('#plan .plan-head').textContent.includes('Plan v2✓ agreed')`);
+  await until('the plan\'s stage card says agreed', `[...document.querySelectorAll('#items .plan-item')].at(-1).querySelector('h3 + [data-role]')?.textContent === 'Plan v2'`);
   const again = await call('card_answer', { id: 'c1', version: 2, hash: v2.hash, choice: 'reject' });
   assert.equal(again.ok, false, 'a card is answered once');
   assert.equal(fx.rows('card-answers.jsonl').length, 2);
@@ -1335,17 +1305,6 @@ step('a note\'s own words carry their meaning for this task, and the notepad lis
   await js(`document.querySelector('#status').textContent = ''; const t = [...document.querySelectorAll('#items .note')].at(-1).querySelector('.term'); if (t.tabIndex !== 0) throw new Error('the word cannot be reached by Tab'); t.focus()`);
   key('Enter');
   await statusIs('the meaning on Enter', `scanner login: ${meaning}`);
-  // while the coordinator works, what it works on carries the word's meaning too, in the plan bar's "now"
-  fs.appendFileSync(path.join(fx.projects, fx.repo.replace(/[^A-Za-z0-9]/g, '-'), 'c0ffee00-0000-4000-8000-000000000001.jsonl'),
-    `${JSON.stringify({ type: 'user', message: { role: 'user', content: '[from the user, message 9] does the scanner login still work?' } })}\n`);
-  await until('the word is underlined in what the coordinator works on', `document.querySelector('#plan .plan-now .term')?.dataset.meaning === ${JSON.stringify(meaning)}`);
-  assert.equal(await text('#plan .plan-now'), '●now: Answering: does the scanner login still work?');
-  await js(`document.querySelector('#plan .plan-now .term').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))`);
-  assert.deepEqual(await js(`const t = document.querySelector('#term-tip'); return [t?.hidden, t?.textContent]`), [false, meaning], 'its card shows on hover');
-  const opened = await js(`return document.querySelector('#plan .plan-head').getAttribute('aria-expanded')`);
-  await js(`document.querySelector('#status').textContent = ''; document.querySelector('#plan .plan-now .term').click()`);
-  await statusIs('the meaning on a click in the plan bar', `scanner login: ${meaning}`);
-  assert.equal(await js(`return document.querySelector('#plan .plan-head').getAttribute('aria-expanded')`), opened, 'the click on the word did not also fold or open the plan');
   await until('the notepad\'s list in the side bar names the words', `document.querySelector('#grp-pad [data-pad="words"]')?.textContent === 'Words used in this task' && document.querySelector('#grp-pad [data-pad="words"]').title.endsWith('· 1 word')`);
   await click('#grp-pad [data-pad="words"]');
   await until('the notepad page lists the word with its meaning', `!document.querySelector('#view-pad').hidden && [...document.querySelectorAll('[data-entry="words"].open td')].map((c) => c.textContent).join('|') === ${JSON.stringify(`scanner login|${meaning}`)}`);
@@ -2339,22 +2298,22 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   // sits whole in the settings view's bottom right corner (24px in, 10px up) on a strip of its own, clear of the menu; the page's last row,
   // scrolled to the end, stays above the strip. Checked at the window's own size, 2000x1080 and 900x800.
   const layout = `const b = document.querySelector('.st-savebar'), v = document.querySelector('#view-settings').getBoundingClientRect(), r = b.getBoundingClientRect(), s = b.querySelector('[data-save]').getBoundingClientRect();
-    const menu = document.querySelector('.st-menu').getBoundingClientRect(), pg = b.closest('.st-page').getBoundingClientRect();
+    const pg = b.closest('.st-page').getBoundingClientRect();
     const m = document.querySelector('.st-main'); m.scrollTop = 1e6; const rows = [...b.closest('.st-page').children].filter((x) => x !== b && x.getBoundingClientRect().height);
     const last = rows[rows.length - 1].getBoundingClientRect(); m.scrollTop = 0;
-    return [Math.round(menu.left - v.left), Math.round(pg.left - menu.right), pg.width <= 1100, Math.round(v.right - s.right), Math.round(v.bottom - s.bottom),
-      r.top >= v.top && r.bottom <= innerHeight && r.right <= innerWidth, last.bottom <= r.top, r.left >= menu.right]`;
+    return [Math.round(pg.left - v.left), pg.width <= 1100, Math.round(v.right - s.right), Math.round(v.bottom - s.bottom),
+      r.top >= v.top && r.bottom <= innerHeight && r.right <= innerWidth, last.bottom <= r.top, Math.round(r.left - v.left)]`;
   const bw = require('electron').BrowserWindow.fromWebContents(wc), size = bw.getContentSize();
-  const want = [0, 40, true, 24, 10, true, true, true];
+  const want = [40, true, 24, 10, true, true, 0];
   const atWidths = async (page) => {
-    assert.deepEqual(await js(layout), want, `${page}: menu at the left, page beside it, Save whole in the corner`);
+    assert.deepEqual(await js(layout), want, `${page}: the page in the tab, Save whole in the corner`);
     const sideWas = await js(`return S.layout.sideOpen`);
     for (const [w, hgt, name] of [[2000, 1080, 'wide'], [900, 800, 'narrow']]) {
       bw.setContentSize(w, hgt);
       // settings is a tab beside the side bar now: in a narrow window the side bar is folded to read it, as for any tab
       await js(`setLayout({ ...S.layout, sideOpen: ${name === 'wide' && sideWas} })`);
       await until(`the window is ${w}x${hgt}`, `innerWidth === ${w} && innerHeight === ${hgt}`);
-      assert.deepEqual(await js(layout), want, `${page} at ${w}x${hgt}: menu at the left, page beside it, Save whole in the corner`);
+      assert.deepEqual(await js(layout), want, `${page} at ${w}x${hgt}: the page in the tab, Save whole in the corner`);
       await shot(`settings-${page}-${name}`);
     }
     await js(`setLayout({ ...S.layout, sideOpen: ${sideWas} })`);
@@ -2407,24 +2366,10 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await js(`Settings.open('part')`);
   await until('the Human intervention page: three positions, and the kinds of approval only on request', `${title} === 'Human intervention' && document.querySelector('[data-level-slider]')?.max === '2' && [...document.querySelectorAll('.st-stops span')].map((x) => x.textContent).join() === 'Hands on,Moderate,Vibe frenzy' && document.querySelectorAll('[data-kind]').length === 0`);
   await atWidths('part');
-  // the section list has a drag handle of its own (VS Code's settings TOC): a drag sets its width and leaves the side
-  // bar's alone, and the width is kept after settings close and reopen, and for the next window
-  const widths = `[Math.round(document.querySelector('.st-menu').getBoundingClientRect().width), Math.round(document.querySelector('#side').getBoundingClientRect().width)]`;
-  const was = await js(`return S.layout.sideWidth`);
-  assert.deepEqual(await js(`return ${widths}`), [200, was], 'the section list starts 200px wide, whatever the side bar\'s width');
-  const grip = await js(`const r = document.querySelector('.st-resizer').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + 200), Math.round(document.querySelector('.st-menu').getBoundingClientRect().left)]`);
-  wc.sendInputEvent({ type: 'mouseDown', x: grip[0], y: grip[1], button: 'left', clickCount: 1 });
-  wc.sendInputEvent({ type: 'mouseMove', x: grip[2] + 360, y: grip[1], button: 'left' });
-  wc.sendInputEvent({ type: 'mouseUp', x: grip[2] + 360, y: grip[1], button: 'left', clickCount: 1 });
-  await until('the section list is 360px wide, the side bar as it was', `JSON.stringify(${widths}) === '[360,${was}]' && S.layout.sideWidth === ${was}`);
-  assert.equal(await js(`return localStorage.getItem('sloth-settings-toc')`), '360', 'kept for the next window');
-  await shot('settings-dragged');
+  // the sections are in the side bar while Settings is shown; the chat gives the side bar its part back
+  assert.deepEqual(await js(`return [getComputedStyle(document.querySelector('#side-settings')).display, getComputedStyle(document.querySelector('#side-scroll')).display]`), ['flex', 'none']);
   await click(CHAT_TAB);
-  await until('back in the chat', `document.querySelector('#view-chat').getClientRects().length > 0`);
-  await js(`Settings.open('part')`);
-  await until('reopened, still 360px', `JSON.stringify(${widths}) === '[360,${was}]'`);
-  await js(`document.querySelector('.st-resizer').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
-  await until('a double click puts back 200px', `JSON.stringify(${widths}) === '[200,${was}]'`);
+  await until('back in the chat, the side bar\'s part again', `document.querySelector('#view-chat').getClientRects().length > 0 && getComputedStyle(document.querySelector('#side-settings')).display === 'none'`);
   // the Tasks page no longer shows where the settings are saved
   await js(`Settings.open('tasks')`);
   await until('the Tasks page, with no settings path row', `document.querySelector('.st-page h1')?.textContent === 'Tasks' && !document.querySelector('#view-settings').textContent.includes('Where settings are saved')`);
@@ -2719,11 +2664,6 @@ step('a control changing state moves nothing around it and keeps its own size', 
   await openTab('team');
   await steady('member-fold', ['#grp-team .member-line', '#grp-team .member-line .twist'],
     () => click('#grp-team .member-line .twist'), () => click('#grp-team .member-line .twist'));
-  // the pinned plan: open and folded, its line and pin stay; unpinned and pinned, the chat's pin keeps its size
-  await until('the plan is pinned', `!!document.querySelector('#plan .plan-head')`);
-  await steady('plan-fold', ['#plan .plan-line', '#plan .pin'], () => click('#plan .plan-head'), () => click('#plan .plan-head'));
-  await steady('plan-pin', [['#items .plan-item .pin', [4, 6]], ['#box', [1, 2, 3]]], () => click('#plan .pin'), () => click('#items .plan-item .pin'));
-  await until('pinned again', `!!document.querySelector('#plan .plan-head')`);
   // a dialog over the page moves nothing under it
   await steady('help', ['#box', '#bell', '#chat'], () => js(`toggleHelp(true)`), () => js(`toggleHelp(false)`));
   // the footer's mode chip: one width whatever it says, so the item beside it never moves
@@ -2848,21 +2788,11 @@ step('every bar has one centre line: each icon and word within 1px of it; the ti
   assert.equal(await js(`return document.querySelector('#mode-chip').classList.contains('bg-primary-container')`), true, 'the mode is the status bar\'s filled pill');
   const look = (sel) => js(`const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const c = getComputedStyle(e); return [c.textTransform, c.fontSize, c.fontWeight]`);
   assert.deepEqual(await look('.group[data-group="secrets"] .fold-name'), ['none', '13px', '700'], 'a side bar header');
-  assert.deepEqual((await look('.plan-head'))?.slice(1), ['12px', '400'], 'the plan bar');
   // the boxes over the chat are solid and end above the message box
-  assert.deepEqual(await js(`return ['#plan', '#build-pin', '#step-notes'].map((s) => getComputedStyle(document.querySelector(s)).backgroundColor)`), Array(3).fill('rgb(26, 27, 30)'));
+  assert.deepEqual(await js(`return ['#build-pin', '#step-notes'].map((s) => getComputedStyle(document.querySelector(s)).backgroundColor)`), Array(2).fill('rgb(26, 27, 30)'));
   const [boxTop] = (await boxes(['#composer']))[0].slice(1, 2);
-  for (const sel of ['#plan', '#build-pin', '#step-notes']) { const b = (await boxes([sel]))[0]; if (b && b[4]) assert.ok(b[3] <= boxTop, `${sel} ends above the message box`); }
+  for (const sel of ['#build-pin', '#step-notes']) { const b = (await boxes([sel]))[0]; if (b && b[4]) assert.ok(b[3] <= boxTop, `${sel} ends above the message box`); }
   await shot('t024-bars');
-  // the opened plan keeps every table row whole: its list scrolls, the table is never squeezed and cut
-  const wasOpen = await js(`return !!document.querySelector('#plan .plan-detail')`);
-  if (!wasOpen) await click('#plan .plan-head');
-  await until('the plan open', `!!document.querySelector('#plan .plan-detail table')`);
-  // T037: the plan box scrolls with no visible bar (thin bars only on the chat, a file, the diff and the notepad)
-  assert.deepEqual(await js(`const d = document.querySelector('#plan .plan-detail'), c = getComputedStyle(d); return [c.scrollbarWidth, d.offsetWidth - d.clientWidth]`), ['none', 0], 'no bar on the plan box');
-  assert.deepEqual(await js(`const t = document.querySelector('#plan .plan-detail table'); return t.scrollHeight <= t.clientHeight + 1`), true, 'the plan\'s table shows all its rows');
-  await shot('t024-plan-open');
-  if (!wasOpen) await click('#plan .plan-head');
 });
 
 // ---- 1.1.0: the activity strip, as VS Code's: one icon per part of the side bar ----

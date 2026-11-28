@@ -253,10 +253,29 @@ app.whenReady().then(async () => {
         const [approve, back] = c.querySelectorAll('button');
         approve.click(); back.click();
         const form = c.querySelector('form'); form.input.value = '503 not retried'; form.input.dispatchEvent(new Event('input')); form.requestSubmit();
-        const heading = c.querySelector('h3').parentElement.textContent, looks = [back.dataset.variant, form.querySelector('button').textContent]; c.remove();
+        const heading = [c.querySelector('h3').parentElement.textContent, c.querySelector('ol').nextElementSibling.textContent], looks = [back.dataset.variant, form.querySelector('button').textContent]; c.remove();
         return [strip, heading, [...c.querySelectorAll('ul li')].map((li) => li.textContent), badges, looks, calls]`);
-      assert.deepEqual(r, [['check', 'step', '3'], 'BuildStage 2 of 3', ['check_circleTests pass', 'radio_button_uncheckedPull request'],
+      assert.deepEqual(r, [['check', 'step', '3'], ['Build', 'Stage 2 of 3'], ['check_circleTests pass', 'radio_button_uncheckedPull request'],
         ['neutral radio_button_uncheckedYou:Pending', 'success checkAgent:Signed'], ['tonal', 'arrow_forward'], ['approve', 'back: 503 not retried']]);
+    });
+
+    await step('stage card with a plan: each change folds open to its why, a file chip opens its file; agreed, each change says how far it got', async () => {
+      const r = await js(`const opened = [], stages = ['Gaps', 'Plan', 'Build'].map((name, i) => ({ name, you: i < 1, agent: i < 1 }));
+        const c = M3.stageCard({ stages, current: 1, badge: 'v1', note: 'written 10:59', lead: 'Nothing is built until you approve', onFile: (f) => opened.push(f),
+          plan: [{ title: 'Reminder reads the technician', files: ['src/reminder.ts'], why: 'The copy goes stale', also: 'None' }, { title: 'Retry with backoff', files: [] }] });
+        document.body.append(c);
+        const row = c.querySelector('[data-plan-step="1"]'), fold = row.querySelector('button[aria-expanded]'), more = row.lastElementChild;
+        const shut = [fold.getAttribute('aria-expanded'), more.hidden];
+        fold.click();
+        row.querySelector('[data-kind="path"]').click();
+        const open = [fold.getAttribute('aria-expanded'), more.hidden, more.textContent];
+        const head = c.querySelector('h3').parentElement.textContent; c.remove();
+        const w = M3.stageCard({ stages, current: 2, meta: '1 of 2 done', badge: 'Plan v2', history: 'Replaced v1 at 11:05',
+          work: [{ title: 'Reminder', state: 'done', label: 'Done' }, { title: 'Retry', state: 'now', label: 'Testing', latest: 'Writing the 429 test', who: 'tester' }] });
+        const work = [...w.querySelectorAll('[data-state]')].map((li) => [li.dataset.state, li.textContent]);
+        return [c.querySelectorAll('[data-plan-step]').length, shut, open, opened, head, w.querySelector('ol').nextElementSibling.textContent, w.querySelector('[data-history]').textContent, work]`);
+      assert.deepEqual(r, [2, ['false', true], ['true', false, 'Why: The copy goes staleAlso changes: None'], ['src/reminder.ts'], 'Planv1written 10:59', '1 of 2 done', 'historyReplaced v1 at 11:05',
+        [['done', 'check_circleReminderDone'], ['now', 'radio_button_checkedRetryTestingT— Writing the 429 test']]]);
     });
 
     await step('board: a column counts its cards; a card shows id, title, agent avatars and status, and a click reaches onClick', async () => {
