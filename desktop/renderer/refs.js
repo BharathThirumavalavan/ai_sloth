@@ -1,9 +1,4 @@
 'use strict';
-// The task's own links in chat, notes and reports (md.js makes them): path/to/file.ts:234 and :234-236 open that file at that
-// line in the editor beside the chat; comment:k12 opens the file at that review comment; note:n4 and
-// doc:the-slug open a note or a doc (the Notes part registers how: REFS.open); msg:u12 goes to that chat message. A path is a link only
-// when the file exists in the task's folder (bridge files_exist), a msg: only when the chat holds that message; the other words are
-// links as soon as they are drawn. Text only: nothing is ever markup. Loaded after docs.js and comments.js, whose editors and comments it uses.
 
 const REFS = { exists: new Map(), asking: false, queued: new Set(), band: null, open: { msg: goToMessage } /* kind -> (id) => opens it */ };
 
@@ -56,11 +51,10 @@ function openRef(ref, how = {}) {
   if (REFS.open[kind]) return REFS.open[kind](id, how);
   return status(`✗ ${kind === 'note' ? 'Notes' : 'Docs'} cannot be opened here yet.`, 'bad');
 }
-// a link chip a component made ({ kind, ref }, as linkify gives it): a path:line, or one of the words above
 function openChip({ kind, ref }, e) {
   if (kind !== 'path') return openRef(`${kind}:${ref}`, howOpened(e));
-  const [, path, line] = /^(.*):(\d+)$/.exec(ref);
-  return openFileBeside(path, Number(line), null, howOpened(e));
+  const [, path, line, end] = /^(.*):(\d+)(?:-(\d+))?$/.exec(ref);
+  return openFileBeside(path, Number(line), Number(end) || null, howOpened(e));
 }
 const inChat = (ref) => !ref.startsWith('msg:') || !!document.querySelector(`#items [data-msg="${ref.slice(4)}"]`);
 

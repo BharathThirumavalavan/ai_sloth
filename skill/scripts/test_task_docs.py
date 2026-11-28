@@ -3,6 +3,8 @@
 import json
 import sys
 import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -45,6 +47,15 @@ try:
 except OSError:
     followed = False
 ok("D6 the lock never follows a link: the linked document is left as it was", not followed and "technician gets it" in (G / "docs" / f"{e['slug']}.md").read_text())
+
+N = Path(tempfile.mkdtemp())
+note, _ = D.note_add(N, "user", "first")
+with ThreadPoolExecutor(1) as pool, D.locked(N):
+    edit = pool.submit(D.note_do, N, note["id"], "edit", "second")
+    time.sleep(0.3)
+    D.note_write(N, {**note, "status": "done"})
+ok("D7 a change made while another writer holds the notes waits for it and keeps what it wrote", D.notes(N)[0] == edit.result()[0]
+   and (D.notes(N)[0]["status"], D.notes(N)[0]["body"]) == ("done", "second"))
 
 print(f"test_task_docs: {passed} passed, {len(failed)} failed")
 sys.exit(1 if failed else 0)

@@ -39,14 +39,12 @@
     icon(LINK_ICON[kind], { size: 12, cls: 'text-primary' }), h('span', { class: 'truncate', text: shown }));
   }
 
-  // path:line needs a file name with an extension.
-  const REF = /\b(comment|note|doc|msg):([\w-]+(?:\.[\w-]+)*)|((?:[\w.-]+\/)*[\w-][\w.-]*\.\w+:\d+)/g;
   function linkify(text, onClick) {
     const out = [];
     let at = 0;
-    for (const m of text.matchAll(REF)) {
+    for (const m of text.matchAll(root.MD.LINK)) {
       if (m.index > at) out.push(text.slice(at, m.index));
-      out.push(m[1] ? linkChip({ kind: m[1], ref: m[2], onClick }) : linkChip({ kind: 'path', ref: m[3], onClick }));
+      out.push(m[1] ? linkChip({ kind: 'path', ref: m[0], onClick }) : linkChip({ kind: m[4] || 'doc', ref: m[5] || m[6], onClick }));
       at = m.index + m[0].length;
     }
     if (at < text.length) out.push(text.slice(at));

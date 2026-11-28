@@ -48,6 +48,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import disk
+
 SETTINGS_DIR = Path.home() / ".config/ai_sloth"  # the one place that names the settings folder: config.json, presets/, apps/
 OLD_DIR = Path.home() / ".config/claude-group"  # where they were kept before; read until the first change, then copied
 
@@ -628,9 +630,7 @@ def save_folder(name, data):
             f.unlink(missing_ok=True)
         else:
             f.write_text(t)
-    tmp = d / "preset.json.tmp"
-    tmp.write_text(json.dumps(new, indent=2) + "\n")
-    tmp.replace(d / "preset.json")
+    disk.save(d / "preset.json", json.dumps(new, indent=2) + "\n")
 
 
 def act(action, data, g=None):
@@ -651,9 +651,7 @@ def act(action, data, g=None):
                 else:  # permissions keep only what the task itself says: the rest stays whatever holds for every task
                     over[key] = dict(data[key]) if check(data[key]) and key == "permissions" else check(data[key])
         record["overrides"] = over
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(record, indent=2) + "\n")
-        tmp.replace(path)
+        disk.save(path, json.dumps(record, indent=2) + "\n")
         return "Saved for this task only."
     own = own_file()
     presets = own.setdefault("presets", {})
@@ -811,9 +809,7 @@ def remove(name):
 def write(own):
     own_folder()
     CONFIG.parent.mkdir(parents=True, exist_ok=True)
-    tmp = CONFIG.with_suffix(".tmp")
-    tmp.write_text(json.dumps(own, indent=2) + "\n")
-    tmp.replace(CONFIG)
+    disk.save(CONFIG, json.dumps(own, indent=2) + "\n")
 
 
 def listing(cfg=None):

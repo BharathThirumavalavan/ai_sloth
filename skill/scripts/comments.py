@@ -18,18 +18,17 @@ Only the user resolves, closes, cancels, assigns, or accepts "resolved_by_ai"; a
   comments.py assign <group> <id> <role>                             the user only: prints the line to send the coordinator
   comments.py sonar <group> <changed-issues.json> [<repo folder in the task>]   sonar-review's findings as comments
   comments.py lint <group>                                           the changed files against Lint rules.json, as lint comments"""
-import fcntl
 import json
 import os
 import re
 import subprocess
 import sys
-from contextlib import contextmanager
-from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cards  # noqa: E402  the task's working folder
+import disk  # noqa: E402
+from disk import now  # noqa: E402
 
 KINDS = ("review", "lint", "info")  # review and lint need an end state and may block; info never blocks and may be deleted
 SEVERITIES = ("blocker", "major", "minor", "info")
@@ -38,22 +37,12 @@ SONAR = {"BLOCKER": "blocker", "CRITICAL": "major", "HIGH": "major", "MAJOR": "m
          "MINOR": "minor", "LOW": "minor", "INFO": "info"}
 
 
-def now():
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 def store(g):
     return Path(g) / "comments.jsonl"
 
 
-@contextmanager
 def locked(g):
-    fd = os.open(Path(g) / ".comments.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)  # never through a link
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        yield
-    finally:
-        os.close(fd)
+    return disk.locked(Path(g) / ".comments.lock")
 
 
 def records(g):

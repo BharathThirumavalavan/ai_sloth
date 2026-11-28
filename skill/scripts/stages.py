@@ -9,22 +9,16 @@ and 5. A task with no stage.json (started before the stages) has no stage gate.
   stages.py start <group> [--no-code]   make stage.json at stage 1 (a task with no code ends after stage 5)
   stages.py show <group>                the stage record and its line for the status (JSON)
   stages.py sign <group> "<what>"       the agent signs off the current stage, saying what it checked"""
-import fcntl
 import json
-import os
 import sys
-import tempfile
-from contextlib import contextmanager
-from datetime import datetime, timezone
 from pathlib import Path
+
+import disk
+from disk import now
 
 NAMES = ("Gaps and dependencies", "Plan", "Implementation", "Testing", "Revisions", "Review", "Publish", "Deploy to staging", "Deploy live")
 EDITS = (3, 5)  # Implementation and Revisions
 NO_CODE_LAST = 5
-
-
-def now():
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def path(g):
@@ -46,20 +40,11 @@ def load(g):
 
 
 def save(g, s):
-    fd, tmp = tempfile.mkstemp(prefix=".stage.", dir=g)  # a fresh file each time: nothing set up in advance is written through
-    with os.fdopen(fd, "w") as fh:
-        fh.write(json.dumps(s, indent=1) + "\n")
-    os.replace(tmp, path(g))
+    disk.save(path(g), json.dumps(s, indent=1) + "\n")
 
 
-@contextmanager
 def locked(g, name=".stage.lock"):
-    fd = os.open(Path(g) / name, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        yield
-    finally:
-        os.close(fd)
+    return disk.locked(Path(g) / name)
 
 
 def stage_at(s, at):
