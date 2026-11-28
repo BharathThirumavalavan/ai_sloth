@@ -44,7 +44,7 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`const c = document.querySelector('#agents-chip'); return [!!c.closest('.tab-bar'), c.getClientRects().length > 0, !c.closest('#titlebar')]`), [true, true, true], 'beside the chat\'s tabs, not in the title bar');
     await T.click('#agents-chip');
     await T.until('the box is open', `!!${pop} && document.getElementById('agents-chip').getAttribute('aria-expanded') === 'true'`);
-    const lines = await T.js(`return [...${pop}.querySelectorAll('button')].map((l) => [l.textContent, l.getClientRects()[0].height < 40])`);
+    const lines = await T.js(`return [...${pop}.querySelectorAll('button[data-status]')].map((l) => [l.textContent, l.getClientRects()[0].height < 40])`);
     assert.deepEqual(lines.map(([text]) => ['Coordinator', 'Builder', 'Tester'].find((n) => text.startsWith(n))), ['Coordinator', 'Builder', 'Tester'], `every agent: ${JSON.stringify(lines)}`);
     assert.ok(lines.every(([, oneLine]) => oneLine), 'each fits one line');
     await T.shot('w25-agents-box');
