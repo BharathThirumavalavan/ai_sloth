@@ -58,18 +58,22 @@
   }
 
   const ORIGIN_X = { start: 'left', center: 'center', end: 'right' };
+  // Always inside the window: a panel taller than it scrolls its own body.
   function place(panel, box, side, align) {
-    const w = panel.offsetWidth;
+    const w = panel.offsetWidth, h = Math.min(panel.offsetHeight, innerHeight - 8);
     const x = { start: box.left, center: box.left + box.width / 2 - w / 2, end: box.right - w }[align];
-    const top = side === 'above' ? box.top - panel.offsetHeight - 8 : box.bottom + 4;
-    Object.assign(panel.style, { left: `${Math.max(4, Math.min(x, innerWidth - w - 4))}px`, top: `${top}px`,
-      transformOrigin: `${side === 'above' ? 'bottom' : 'top'} ${ORIGIN_X[align]}` });
+    const top = side === 'above' ? box.top - h - 8 : box.bottom + 4;
+    Object.assign(panel.style, { left: `${Math.max(4, Math.min(x, innerWidth - w - 4))}px`, top: `${Math.max(4, Math.min(top, innerHeight - h - 4))}px`,
+      maxHeight: `${innerHeight - 8}px`, overflowY: 'auto', transformOrigin: `${side === 'above' ? 'bottom' : 'top'} ${ORIGIN_X[align]}` });
   }
 
   function popover(panel, anchor, { onClose, side = 'below', align = 'start', box } = {}) {
     panel.classList.add('fixed', 'z-50');
     document.body.append(panel);
-    place(panel, box || anchor.getBoundingClientRect(), side, align);
+    const replace = () => place(panel, box || anchor.getBoundingClientRect(), side, align);
+    replace();
+    const grown = new ResizeObserver(replace);  // a panel that grows (a form unfolding) is placed again, never off the window
+    grown.observe(panel);
     const outside = (e) => { if (!panel.contains(e.target) && !anchor.contains(e.target)) close(); };
     const escape = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
     // A live terminal or the chat keeps scrolling while agents work; only a scroll that moves the anchor closes it.
@@ -89,6 +93,7 @@
     function close() {
       if (closed) return;
       closed = true;
+      grown.disconnect();
       listen(false);
       document.removeEventListener('pointerdown', outside);
       if (panel.contains(document.activeElement)) anchor.focus?.({ preventScroll: true });

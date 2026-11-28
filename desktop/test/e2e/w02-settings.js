@@ -94,6 +94,9 @@ module.exports = (step, T) => {
     await T.until('the profile card: the name, then Edit profile and Secrets', `document.querySelector('#profile') && [...document.querySelectorAll('#profile [data-act]')].map((b) => b.dataset.act).join() === 'person,key'`);
     await T.click('#profile [data-act="person"]');
     await T.until('Edit profile opens the fields', `document.querySelector('#profile [data-field="name"]')?.getClientRects().length > 0`);
+    await T.size(1600, 1000);
+    await T.until('the whole card, Save included, inside the window, above the avatar', `(() => { const r = document.querySelector('#profile').getBoundingClientRect(), s = [...document.querySelectorAll('#profile button')].find((b) => b.textContent === 'Save').getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= innerHeight && s.bottom <= innerHeight && r.bottom <= document.querySelector('#user-open').getBoundingClientRect().top; })()`);
     await T.js(`for (const [k, v] of [['name', 'Ada Lovelace'], ['email', 'ada@example.com'], ['about', 'Reviews the plans']]) { const i = document.querySelector('#profile [data-field="' + k + '"]'); i.value = v; i.dispatchEvent(new InputEvent('input', { bubbles: true })); }
       [...document.querySelectorAll('#profile button')].find((b) => b.textContent === 'Save').click()`);
     await T.until('saved: the card shut, the avatar shows the initials', `!document.querySelector('#profile') && document.querySelector('#user-open').textContent === 'AL' && document.querySelector('#user-open').getAttribute('aria-label') === 'Ada Lovelace: your profile'`);
