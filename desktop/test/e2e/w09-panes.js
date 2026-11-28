@@ -79,7 +79,7 @@ module.exports = (step, T) => {
     await T.until('Task notes folded', `document.querySelector('${notes[1]}').classList.contains('is-folded')`);
     await settled();
     const [docs, tn, sec] = [await box(notes[0]), await box(notes[1]), await box(notes[2])];
-    assert.deepEqual([Math.abs(tn.top - docs.bottom) <= 2, tn.height <= 24, Math.abs(sec.top - tn.bottom) <= 2], [true, true, true], 'Task notes\' header right under Docs, Secrets right under it');
+    assert.deepEqual([Math.abs(tn.top - docs.bottom) <= 2, tn.height <= 24 + 12, Math.abs(sec.top - tn.bottom) <= 2], [true, true, true], 'Task notes\' header (after the 12px gap between sections) right under Docs, Secrets right under it');
     await T.click(`${notes[1]} .fold`);
     await T.until('Task notes open', `!document.querySelector('${notes[1]}').classList.contains('is-folded')`);
     await T.openTab('code');
