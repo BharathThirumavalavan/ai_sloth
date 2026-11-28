@@ -1481,7 +1481,7 @@ step('files: the task folder as a tree that starts closed, with VS Code\'s file 
   assert.equal(await js(`return document.querySelector('#grp-files .ft-file[data-path="README.md"] .ft-size').textContent`), `${Buffer.byteLength(readme)} B`);
   await click('#grp-files .ft-dir[data-path="app"]');
   await until('the folder opens to its files', `[...document.querySelectorAll('#grp-files .ft-dir[data-path="app"] + .ft-kids .ft-name')].map((r) => r.textContent).join('|') === 'names.js|reminders.js'`);
-  // each row's mark, as E16 draws them: a two-letter type its tab's chip (JS, MD), another file the Material Icon Theme's
+  // each row's mark, as E16 draws them: a two-letter type its chip (JS, MD), another file the Material Icon Theme's
   // picture VS Code shows (a .txt file), a folder Material's outline folder, open
   await openTab('code');
   assert.deepEqual(await js(`const icon = (p) => document.querySelector('#grp-files [data-path="' + p + '"] .ft-icon'); return [icon('app/names.js').textContent, icon('README.md').textContent, icon('long.txt').getAttribute('src'), icon('app').textContent, icon('long.txt').naturalWidth > 0]`),

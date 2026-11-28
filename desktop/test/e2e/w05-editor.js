@@ -48,6 +48,9 @@ module.exports = (step, T) => {
     await inEditor('w05dir/greet.js');
     assert.equal(await T.js(`return [...document.querySelectorAll('${GROUP} .group-body .fv-head, ${GROUP} .group-body .view-head')].filter((e) => e.getClientRects().length).length`), 0, 'no header row over the file');
     assert.deepEqual(await crumbs(), ['w05dir', 'greet.js'], 'its path is the breadcrumbs');
+    assert.deepEqual(await T.js(`const t = document.querySelector('${GROUP} .doc-tab[data-key="file:w05dir/greet.js"]'), x = t.querySelector('[data-part=close]');
+      return [t.firstElementChild.getAttribute('src'), t.textContent, getComputedStyle(x).display !== 'none' && getComputedStyle(x).opacity]`), ['icons/javascript.svg', 'greet.jsclose', '1'],
+    'its tab: the file\'s picture and name, no type chip, and its × shown');
     assert.deepEqual(await facts(), ['statusbar', `${Buffer.byteLength(js)} B · 3 lines`], 'size and lines at the status bar\'s right');
     assert.deepEqual((await actions()).map((a) => a[0]), ['split', 'tabs'], 'a file that is not markdown: Split and the tab list only (no find, copy or New file)');
     // the editor as VS Code's: 13px on a 20px line, line numbers in --faint (the cursor's line brighter), the minimap as blocks with its slider on hover
