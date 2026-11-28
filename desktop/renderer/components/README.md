@@ -43,8 +43,10 @@ functions.
 | `messageBubble` | `from`: `'user'` (right, primary-container) or `'agent'` (left, surface-container-high). `content`: a string, or a list of strings and elements. `time`: the small dim time under it | `M3.messageBubble({ from: 'user', content: 'Go ahead', time: '10:43' })` |
 | `chatThread` | a list of bubbles. `el.add(bubble, enter)` adds one, and with `enter` it rises in. Lines from one side are 8 px apart, 16 px where the side changes | `const t = M3.chatThread(); t.add(bubble, true)` |
 | `approvalTick` | `label`: the tooltip text | `M3.approvalTick({ label: 'Approved by you at 10:43' })` |
-| `linkChip` | `kind`: `'path'`, `'comment'`, `'note'` or `'doc'`. `ref`, for example `src/app.ts:42` or `118`. `onClick({ kind, ref })` | `M3.linkChip({ kind: 'path', ref: 'src/app.ts:42', onClick: open })` |
+| `linkChip` | `kind`: `'path'`, `'comment'`, `'note'`, `'doc'` or `'msg'` (a chat message by id, such as `u12`). `ref`, for example `src/app.ts:42` or `118`. `onClick({ kind, ref })` | `M3.linkChip({ kind: 'path', ref: 'src/app.ts:42', onClick: open })` |
 | `linkify` | `(text, onClick)`: returns the text split into strings and link chips | `M3.messageBubble({ content: M3.linkify(line, open) })` |
+| `messageLink` | `(ref, onClick)`: the link chip to a chat message, such as `'u12'` for `msg:u12`; `linkify` finds `msg:` links too | `M3.messageLink('u12', goTo)` |
+| `statusLine` | `author`. `time`. `text` (its references become link chips). `onLink({ kind, ref })`. A dim one-line progress update, not a bubble | `M3.statusLine({ author: 'builder/retry-tests', time: '10:44', text: 'Writing the 429 test (msg:u12)' })` |
 | `inlineTable` | `columns`: a list of strings. `rows`: a list of rows, each a list of cells (a string or an element). `alignEnd`: the indexes of right-aligned columns | `M3.inlineTable({ columns: ['Check', 'Result'], rows: [['Lint', badge]] })` |
 | `replyPill` | `onReply(text)`. `el.watch(area)` shows the pill over text selected inside `area`; a click hands over that text, and a scroll or Escape hides it | `M3.replyPill({ onReply: (t) => input.setQuote(t) }).watch(thread)` |
 | `quoteStrip` | `text`. `onClear` (the × button) | `M3.quoteStrip({ text: 'Tests pass', onClear })` |
@@ -56,7 +58,7 @@ functions.
 
 | Component | Options | Example |
 |---|---|---|
-| `button` | `label`. `variant`: `'filled'`, `'tonal'`, `'elevated'`, `'outlined'`, `'text'`, `'quiet'` (a grey text button) or `'floating'` (a neutral pill over content). `icon`. `size`: 28 or 32. `disabled`. `onClick`. `type` | `M3.button({ label: 'Run', variant: 'tonal', icon: 'play_arrow' })` |
+| `button` | `label`. `variant`: `'filled'`, `'tonal'`, `'elevated'`, `'outlined'`, `'text'`, `'quiet'` (a grey text button) or `'floating'` (a neutral pill over content). `icon`. `size`: 28 or 32. `disabled`. `onClick`. `type`. `el.setLabel(text)` renames it | `M3.button({ label: 'Run', variant: 'tonal', icon: 'play_arrow' })` |
 | `iconButton` | `icon` (required). `label` (the aria label and tooltip). `variant`: `'standard'`, `'filled'`, `'tonal'`, `'outlined'` or `'quiet'` (a plain icon that turns tonal when selected). `toggle`. `selected`. `size`: 28 or 32. `disabled`. `onClick` | `M3.iconButton({ icon: 'refresh', label: 'Refresh' })` |
 | `fab` | `icon`. `label`. `size`: `'fab'` (40), `'medium'` (56) or `'large'` (72). `color`: `'primary-container'`, `'secondary-container'`, `'tertiary-container'` or `'primary'`. `disabled`. `onClick` | `M3.fab({ icon: 'edit', label: 'New task' })` |
 | `extendedFab` | `icon`. `label`. `color`. `disabled`. `onClick` | `M3.extendedFab({ icon: 'edit', label: 'New task' })` |
@@ -79,6 +81,8 @@ functions.
 | `list` | `items`: a list of `{ id, label, title, icon, iconClass, depth, folder, expanded, trailing }` (`title` is the row's tooltip). `selected` (an id). `tree`. `label`. `onSelect(id, item)`, also when the selected row is picked again. `onToggle(id, open)`. `el.select(id)` selects a row | `M3.list({ items: files, selected: 'app', tree: true, onSelect: open })` |
 | `rail` | `items`: a list of `{ id, icon, label, badge }`. `active`. `labels`. `onChange(id)`. `el.setActive(id)`, `null` for none | `M3.rail({ items: views, active: 'files', onChange: show })` |
 | `tabs` | `items`: a list of `{ id, label, icon, badge }`. `active`. `onChange(id)`. `el.setActive(id)` | `M3.tabs({ items: [{ id: 't', label: 'Terminal' }], active: 't' })` |
+| `editorTab` | `label`. `icon` (a Material Symbol) or `chip`: `{ text, role }`, a short text chip such as `'TS'` in a status role. `active`. `onSelect`. `onHide`: the × (tooltip "Hide (keeps running)", or the Delete key) takes the tab out of the strip and moves focus to the next tab; what runs in it keeps running. `el.setActive(on)` | `M3.editorTab({ label: 'Builder', icon: 'terminal', active: true, onHide })` |
+| `chatChip` | `open`. `onToggle(open)`: a click opens the chat; the ×, shown only while open, closes it | `M3.chatChip({ onToggle: showChat })` |
 
 ### Surfaces
 
@@ -101,9 +105,9 @@ functions.
 
 | Component | Options | Example |
 |---|---|---|
-| `agentRow` | `name`. `doing` (with none, the status shows). `status`: `'working'` (green dot with a blinking glow), `'idle'` (hollow ring) or `'closed'` (red dot). `onClick` | `M3.agentRow({ name: 'Builder', doing: 'Add retry loop', status: 'working', onClick })` |
-| `agentsChip` | `agents`: a list of `{ name, doing, status }`. `onSelect(agent)`. A click opens the popup of agent rows, lined up with the button's right edge; a scroll or Escape closes it. `el.open()` and `el.close()` do it too | `M3.agentsChip({ agents: team, onSelect: show })` |
 | `stageList` | `stages`: a list of `{ name, you, agent, title }`, where `you` and `agent` say who has signed it off (a text is the mark's tooltip) and `title` is the row's tooltip. `current`: the index of the current stage. `backReason`: a line under the current stage saying why the work came back. `onSelect(i)`: the stages reached so far become buttons (`data-step` is their index) | `M3.stageList({ stages, current: 2, backReason: 'Back from Testing: 503 not retried' })` |
+| `agentRow` | `name`. `doing` (with none, the status shows). `status`: `'working'` (green dot with a blinking glow), `'idle'` (hollow ring) or `'closed'` (red dot). `children`: the background agents it started, rows of the progress board `{ agent, working_on, progress, from_message }`, one indented line each. `onClick`. `onDetail()` adds a More detail button. `onLink({ kind, ref })` for the `msg:` link | `M3.agentRow({ name: 'Builder', doing: 'Add retry loop', status: 'working', onClick })` |
+| `agentsChip` | `agents`: a list of `{ name, doing, status, children }`. `onSelect(agent)`. `onDetail(agent)`. `onLink({ kind, ref })`. A click opens the popup of agent rows, lined up with the button's right edge; a scroll or Escape closes it. `el.open()` and `el.close()` do it too | `M3.agentsChip({ agents: team, onSelect: show })` |
 | `stageCard` | `stages` and `current`, as for `stageList`. `needs`: a list of `{ label, done }`. `onApprove()`. `onSendBack(reason)`: Send back opens a reason box, and sending it calls this | `M3.stageCard({ stages, current: 2, needs, onApprove, onSendBack })` |
 | `taskCard` | `id`. `title` (shown whole, wrapped at word ends). `agents`: a list of initials, shown as agent avatars. `status`: `{ role, label }`, a status pill. `current`: a dot and a primary ring. `onClick` | `M3.taskCard({ id: 'PLA-2216', title: 'Brief posting retry', agents: ['B', 'T'], status: { role: 'info', label: 'Working' } })` |
 | `boardColumn` | `title`. `cards`: a list of task cards; their count shows beside the title | `M3.boardColumn({ title: 'Plan', cards: [card] })` |
@@ -113,6 +117,8 @@ functions.
 | `deviationCard` | `title` (`'Deviation'`). `findings`: a list of `{ kind, what, file }`, shown as a table. `details`: a list of elements shown under it. `paused` (the default) shows the Paused pill. `onAccept()`. `onReject()` | `M3.deviationCard({ findings, onAccept, onReject })` |
 | `ruleRow` | `rule`: the rule in the user's words. `language`: shown as a chip. `maps`: the linter rule it maps to, in code type | `M3.ruleRow({ rule: 'No console.log', language: 'TypeScript', maps: 'eslint no-console' })` |
 | `ruleProposalCard` | `rule`, `language` and `maps`, as for `ruleRow`. `onApprove()`. `onReject()` | `M3.ruleProposalCard({ rule, language, maps, onApprove, onReject })` |
+| `reviewComment` | `author` (`'Code review'`). `icon`. `severity` (`'Blocking'`). `text`. `line`. `assignees`: names for the picker. `onAction({ action, comment, assignee })`: Assign, Resolve and Close open a composer (the choice, "How to fix (optional)", the assignee for Assign) whose button sends `'assign'`, `'resolve'` or `'close'` with the typed `comment`; Cancel and Reply send `'cancel'` and `'reply'` at once | `M3.reviewComment({ text, line: 44, assignees: ['Builder'], onAction })` |
+| `infoComment` | `author` (`'SonarQube'`). `icon`. `text`. `line`. `onDelete()`, its only action | `M3.infoComment({ text: 'Magic number 250.', line: 53, onDelete })` |
 
 ### Shared helpers (`core.js`)
 
@@ -126,6 +132,7 @@ functions.
 | `morphCorners(el, change, also)` | Runs `change()`, which swaps corner classes, and springs the corners from the old radius to the new one |
 | `pressMorph(el, px)` | The Expressive press. Corners go to `px` while held and spring back |
 | `enter(el)` | A new element rises 8 px and fades in |
+| `onArrows(el, items, choose)` | Left and Right move focus along `items` inside `el`, wrapping round, and call `choose(item)` |
 | `arrowTarget(items, i, step, wrap)` | The item an arrow key moves to from index `i`, wrapping round (the default) or stopping at the ends |
 | `still()` | True when the system asks for reduced motion |
 

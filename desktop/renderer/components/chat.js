@@ -36,13 +36,14 @@
     icon('check', { size: 12, cls: 'font-bold' })), label);
   }
 
-  // linkChip({ kind: 'path'|'comment'|'note'|'doc', ref, onClick({ kind, ref }) })
-  // A 20px assist chip linking to what the chat names: path:line (a file), comment:id, note:id or doc:slug.
+  // linkChip({ kind: 'path'|'comment'|'note'|'doc'|'msg', ref, onClick({ kind, ref }) })
+  // A 20px assist chip linking to what the chat names: path:line (a file), comment:id, note:id, doc:slug or msg:id.
   const LINK = {
     path: { icon: 'description', mono: true },
     comment: { icon: 'chat_bubble' },
     note: { icon: 'sticky_note_2' },
     doc: { icon: 'article' },
+    msg: { icon: 'chat' },
   };
   function linkChip({ kind, ref, onClick } = {}) {
     const k = LINK[kind];
@@ -54,7 +55,7 @@
 
   // linkify(text, onClick) -> [strings and link chips]: the references in a line made into link chips. path:line
   // needs a file name with an extension.
-  const REF = /\b(comment|note|doc):([\w-]+(?:\.[\w-]+)*)|((?:[\w.-]+\/)*[\w-][\w.-]*\.\w+:\d+)/g;
+  const REF = /\b(comment|note|doc|msg):([\w-]+(?:\.[\w-]+)*)|((?:[\w.-]+\/)*[\w-][\w.-]*\.\w+:\d+)/g;
   function linkify(text, onClick) {
     const out = [];
     let at = 0;
@@ -65,6 +66,19 @@
     }
     if (at < text.length) out.push(text.slice(at));
     return out;
+  }
+
+  // messageLink(ref, onClick): a link chip to a chat message by its id, such as u12 for msg:u12.
+  const messageLink = (ref, onClick) => linkChip({ kind: 'msg', ref, onClick });
+
+  // statusLine({ author, time, text, onLink }): a dim one-line progress update in the chat, not a bubble; its
+  // references are link chips.
+  function statusLine({ author, time, text = '', onLink } = {}) {
+    return h('div', { 'data-from': 'status', class: 'flex min-w-0 items-center gap-2 self-stretch px-1 font-sans text-body-small text-on-surface-variant' },
+      icon('update', { size: 14 }),
+      h('span', { class: 'shrink-0 text-label-small-emphasized', text: author }),
+      h('span', { class: 'min-w-0 flex-1 truncate' }, linkify(text, onLink)),
+      time && h('time', { class: 'shrink-0 text-label-small text-on-surface-variant/60', text: time }));
   }
 
   // inlineTable({ columns: [strings], rows: [[cells: string or element]], alignEnd: [column indexes] })
@@ -162,5 +176,5 @@
       text: count > 999 ? '999+' : String(count) });
   }
 
-  Object.assign(root.M3, { messageBubble, chatThread, approvalTick, linkChip, linkify, inlineTable, replyPill, quoteStrip, chatInput, statusBadge, countBadge });
+  Object.assign(root.M3, { messageBubble, chatThread, approvalTick, linkChip, linkify, messageLink, statusLine, inlineTable, replyPill, quoteStrip, chatInput, statusBadge, countBadge });
 })(window);
