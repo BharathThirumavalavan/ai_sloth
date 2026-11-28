@@ -2013,6 +2013,7 @@ step('a session\'s page has no header while it runs; stopped, its last screen an
   delete st.coordinator;  // its terminal gone: stopped
   fs.writeFileSync(sf, JSON.stringify(st));
   await until('stopped: one row with the models, its own (opus) picked', `${models} === 'Opus|Sonnet|Haiku:opus'`, 8000);
+  await until('its last screen under the row', `document.querySelectorAll('#peek-screen .sl').length > 0`, 8000);
   assert.deepEqual(await js(`return [document.querySelectorAll('#peek-screen .sl').length > 0, document.querySelector('#peek-info').childElementCount, document.querySelector('#peek-say').getClientRects().length,
     document.querySelector('#page-session .sid, #page-session [data-copy-id], #page-session [data-kill]'), document.querySelector('#peek-label').hidden, Math.round(document.querySelector('#resume-card').getBoundingClientRect().height),
     document.querySelector('#resume-card span.flex-1').textContent === 'Coordinator is stopped']`), [true, 0, 0, null, true, 40, true], 'its last screen and one 40px row only: no label, info, message box, session id, copy or stop');
