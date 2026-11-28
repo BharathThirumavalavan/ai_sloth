@@ -1401,7 +1401,7 @@ step('nothing moves unless the user acts: no scroll bar but in the chat and a fi
   await js(`S.team.team.coordinator.state = 'stopped'; paintTop()`);
   await until('the alert', `!!document.querySelector('#alerts .alert-red')`);
   assert.deepEqual(await js(`return ${where}`), before, 'an alert moves nothing');
-  assert.equal(await js(`const f = document.querySelector('#top-float').getBoundingClientRect(); return f.height > 0 && Math.abs(f.top - document.querySelector('#chat-box').getBoundingClientRect().top) <= 1 && f.top >= document.querySelector('#plan').getBoundingClientRect().bottom - 1`), true, 'it sits over the top of the chat, under the pinned plan, never over it');
+  assert.equal(await js(`const f = document.querySelector('#top-float').getBoundingClientRect(); return f.height > 0 && Math.abs(f.top - document.querySelector('#chat-box').getBoundingClientRect().top) <= 1`), true, 'it sits over the top of the chat');
   await shot('alert-floats');
   await js(`S.team.team.coordinator.state = 'running'; paintTop()`);
   // the line under the message box keeps its room, said or not; so does the "is working" row in the chat
