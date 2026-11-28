@@ -98,9 +98,9 @@
     return h('ol', { 'aria-label': 'Stages', class: 'm-0 flex list-none flex-wrap items-center gap-y-1 p-0' }, stages.map((stage, i) => {
       const state = stageState(stage, i, current);
       return h('li', { title: stage.name, 'aria-label': `Stage ${i + 1}, ${stage.name}`, 'aria-current': state === 'current' ? 'step' : null, class: 'flex items-center' },
-        i > 0 && h('span', { class: 'h-px w-2 bg-outline-variant' }),
+        i > 0 && h('span', { class: 'h-px w-3 bg-outline-variant' }),
         state === 'current'
-          ? h('span', { class: 'flex items-center gap-2 rounded-full border border-primary py-0.5 pl-0.5 pr-3 text-label-large-emphasized text-primary' }, stageDot(i, state), stage.name)
+          ? h('span', { class: 'flex items-center gap-2 rounded-full border border-primary bg-primary-container py-0.5 pl-0.5 pr-3 text-label-large-emphasized text-primary' }, stageDot(i, state), stage.name)
           : stageDot(i, state));
     }));
   }
@@ -123,8 +123,8 @@
       h('div', { class: 'flex flex-wrap gap-2' }, signBadge('you', stage.you), signBadge('agent', stage.agent)),
       h('div', { class: 'flex flex-wrap gap-2' },
         button({ label: 'Approve', icon: 'check', size: 32, onClick: () => onApprove?.() }),
-        button({ label: 'Send back', icon: 'undo', variant: 'outlined', size: 32, onClick: () => { body.append(reason); reason.input.focus(); } })));
-    return card({ variant: 'outlined', children: [body] });
+        button({ label: 'Send back', icon: 'undo', variant: 'tonal', size: 32, onClick: () => { body.append(reason); reason.input.focus(); } })));
+    return card({ variant: 'filled-high', children: [body] });
   }
 
   function taskCard({ id, title, agents = [], status, current = false, onClick } = {}) {

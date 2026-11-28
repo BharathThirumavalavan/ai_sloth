@@ -243,7 +243,7 @@ app.whenReady().then(async () => {
         const heading = c.querySelector('h3').parentElement.textContent, looks = [back.dataset.variant, form.querySelector('button').textContent]; c.remove();
         return [strip, heading, [...c.querySelectorAll('ul li')].map((li) => li.textContent), badges, looks, calls]`);
       assert.deepEqual(r, [['check', 'step', '3'], 'BuildStage 2 of 3', ['check_circleTests pass', 'radio_button_uncheckedPull request'],
-        ['neutral radio_button_uncheckedYou:Pending', 'success checkAgent:Signed'], ['outlined', 'arrow_forward'], ['approve', 'back: 503 not retried']]);
+        ['neutral radio_button_uncheckedYou:Pending', 'success checkAgent:Signed'], ['tonal', 'arrow_forward'], ['approve', 'back: 503 not retried']]);
     });
 
     await step('board: a column counts its cards; a card shows id, title, agent avatars and status, and a click reaches onClick', async () => {
