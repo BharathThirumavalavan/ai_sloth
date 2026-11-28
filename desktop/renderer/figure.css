@@ -2,6 +2,7 @@
    drawn, or when it cannot be, the figure shows its source. */
 figure.mermaid { margin: 0; width: fit-content; max-width: 100%; box-sizing: border-box; padding: 16px; background: var(--color-surface-container-high); border-radius: 16px;
   font-size: 13px; white-space: pre-wrap; overflow-x: auto; }
+figure.mermaid:has(> .fig-board) { width: 100%; }  /* a board has no size of its own: it takes the column's width */
 .fig-stage { display: grid; justify-items: center; white-space: normal; }
 .fig-stage > img { grid-area: 1 / 1; max-width: 100%; height: auto; }  /* every step in one cell: the box is the largest step's size, so the controls never move */
 .fig-stage > img:not(.on) { visibility: hidden; }
