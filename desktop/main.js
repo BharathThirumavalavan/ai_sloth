@@ -175,6 +175,11 @@ function watch(ctx) {  // a file of the group changed: the window re-reads now i
   ctx.watcher = { close: () => watchers.forEach((w) => w.close()) };
 }
 
+// A window's terminal on one session or terminal detached, or with no name all of them.
+function killTerm(ctx, role) {
+  for (const [name, p] of ctx.terms) if (role == null || name === role) { ctx.terms.delete(name); p.kill(); }
+}
+
 // The same window on another task: its bridge and its file watcher are replaced, and the page is loaded again.
 function switchTo(ctx, folder) {
   const open = byFolder(folder);
@@ -183,8 +188,7 @@ function switchTo(ctx, folder) {
   if (!fs.existsSync(path.join(folder, 'group.json'))) return false;
   ctx.bridge.close();
   ctx.watcher?.close();
-  ctx.term?.kill();
-  ctx.term = null;
+  killTerm(ctx);
   const issue = path.basename(folder);
   Object.assign(ctx, { folder, issue, bridge: new Bridge(issue, folder), attachments: path.join(folder, 'attachments') });
   watch(ctx);
@@ -219,7 +223,7 @@ function openGroup(folder) {
   });
   win.removeMenu();
   const wc = win.webContents;
-  const ctx = { win, folder, issue, bridge: new Bridge(issue, folder), attachments: path.join(folder, 'attachments') };
+  const ctx = { win, folder, issue, bridge: new Bridge(issue, folder), attachments: path.join(folder, 'attachments'), terms: new Map() };
   windows.set(wc.id, ctx);
   watch(ctx);
   setShown(folder, true);
@@ -234,7 +238,7 @@ function openGroup(folder) {
   // A test run keeps its window off the screen: shown, it takes the user's own clicks and keys, and they break its steps.
   win.once('ready-to-show', () => process.env.AI_SLOTH_HIDDEN || win.show());
   win.on('close', () => { try { fs.writeFileSync(boundsFile(), JSON.stringify(win.getNormalBounds())); } catch { /* next time: the default size */ } });
-  win.on('closed', () => { ctx.bridge.close(); ctx.watcher?.close(); ctx.term?.kill(); windows.delete(wc.id); });
+  win.on('closed', () => { ctx.bridge.close(); ctx.watcher?.close(); killTerm(ctx); windows.delete(wc.id); });
   win.loadURL('sloth://app/index.html');
   return win;
 }
@@ -732,12 +736,11 @@ function handlers() {
     return r.ok ? { ok: true, status: r.out } : { ok: false, status: refusal(r.said) };
   });
   // A team member's page is a real terminal on its session: the terminal command's "attach" (to the pty host, where
-  // the session lives) runs in a node-pty terminal of this window's own, and its bytes pass both ways. One at a time
-  // per window; what the user types there goes to the session. Closing it detaches; the session runs on.
+  // the session lives) runs in a node-pty terminal of this window's own, and its bytes pass both ways. One per session
+  // or terminal shown; what the user types there goes to that one. Closing it detaches; the session runs on.
   handle('term:open', (e, role, cols, rows) => {
     const ctx = ctxOf(e), wc = e.sender;
-    ctx.term?.kill();
-    ctx.term = null;
+    killTerm(ctx, role);
     if (!rolesIn(ctx.folder).includes(role) && !terminalsIn(ctx.folder).includes(role)) return { ok: false };
     const size = Number.isInteger(cols) && Number.isInteger(rows) ? { cols: Math.max(2, cols), rows: Math.max(2, rows) } : { cols: 80, rows: 24 };
     let p;
@@ -745,12 +748,12 @@ function handlers() {
       p = require('@lydell/node-pty').spawn(HC, ['attach', '--history', '2000', `${ctx.issue}-${role}`],
         { name: 'xterm-256color', ...size, cwd: os.homedir(), env: { ...process.env, TERM: 'xterm-256color' } });
     } catch { return { ok: false }; }
-    ctx.term = p;
-    p.onData((d) => ctx.term === p && !wc.isDestroyed() && wc.send('term:data', d));
-    p.onExit(() => { if (ctx.term === p) { ctx.term = null; if (!wc.isDestroyed()) wc.send('term:end'); } });
+    ctx.terms.set(role, p);
+    p.onData((d) => ctx.terms.get(role) === p && !wc.isDestroyed() && wc.send('term:data', role, d));
+    p.onExit(() => { if (ctx.terms.get(role) === p) { ctx.terms.delete(role); if (!wc.isDestroyed()) wc.send('term:end', role); } });
     return { ok: true };
   });
-  ipcMain.on('term:input', (e, data) => ctxOf(e)?.term?.write(String(data)));
+  ipcMain.on('term:input', (e, role, data) => ctxOf(e)?.terms.get(role)?.write(String(data)));
   ipcMain.on('win', (e, what) => {  // the page's own window buttons
     const w = BrowserWindow.fromWebContents(e.sender);
     if (!w) return;
@@ -758,11 +761,11 @@ function handlers() {
     else if (what === 'max') { if (w.isMaximized()) w.unmaximize(); else w.maximize(); }
     else if (what === 'close') w.close();
   });
-  ipcMain.on('term:size', (e, cols, rows) => {
-    const t = ctxOf(e)?.term;
+  ipcMain.on('term:size', (e, role, cols, rows) => {
+    const t = ctxOf(e)?.terms.get(role);
     if (t && Number.isInteger(cols) && Number.isInteger(rows)) { try { t.resize(Math.max(2, cols), Math.max(2, rows)); } catch { /* it just ended */ } }
   });
-  handle('term:close', (e) => { const ctx = ctxOf(e); ctx?.term?.kill(); if (ctx) ctx.term = null; });
+  handle('term:close', (e, role) => { const ctx = ctxOf(e); if (ctx) killTerm(ctx, role); });
   handle('notify', (e, title, body) => {
     const ctx = ctxOf(e);
     if (!ctx || ctx.win.isFocused() || process.env.AI_SLOTH_HIDDEN) return;  // a hidden test run sends no notice to the user's desktop

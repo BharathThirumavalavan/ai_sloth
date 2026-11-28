@@ -63,11 +63,11 @@ module.exports = (step, T) => {
 
   step('w25 the chip shows only beside the chat and on a team member\'s page', async () => {
     const shown = () => T.js(`const c = document.querySelector('#agents-chip'); return !!c && c.getClientRects().length > 0`);
-    await T.js(`Panel.toggle(false); Settings.open()`);
+    await T.js(`hideSession('builder'); Settings.open()`);
     await T.until('another tab, no session page: no chip', async () => !(await shown()));
     await T.js(`go('peek', { role: 'builder' })`);
-    await T.until('a team member\'s page: the chip in the panel\'s bar', `!!document.querySelector('#panel-bar #agents-chip')?.getClientRects().length`);
-    await T.js(`Panel.toggle(false); go('chat')`);
+    await T.until('a team member\'s page: the chip in its tab\'s bar', `!!document.querySelector('[data-key="session:builder"][aria-selected="true"]')?.closest('.tab-bar')?.querySelector('#agents-chip')?.getClientRects().length`);
+    await T.js(`hideSession('builder'); go('chat')`);
     await T.until('the chat again: the chip by its tabs', `!!document.querySelector('.tab-bar #agents-chip')?.getClientRects().length`);
   });
 

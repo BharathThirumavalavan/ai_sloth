@@ -64,7 +64,7 @@ const Menu = (() => {
 })();
 
 // ---- the panel under the editor groups (ctrl+j): terminals, problems ---------------------------------------------
-// register(tab) adds or changes a tab: { id (letters, digits, : . - only: the layout keeps the one shown), title,
+// register(tab) adds or changes a tab: { id (letters, digits, : . - only: the layout keeps the one shown), title, icon,
 // order, mount(el) called once with the tab's own box the first time it shows, toolbar(el) called each time it shows
 // with the panel's emptied tools slot, shown(el) called each time it shows }. show(id) opens the panel on that tab.
 const Panel = (() => {
@@ -78,16 +78,17 @@ const Panel = (() => {
     $('#panel').hidden = $('#panel-sash').hidden = !l.panelOpen;
     $('#panel-toggle').setAttribute('aria-pressed', String(l.panelOpen));
     document.documentElement.style.setProperty('--panel-h', `${l.panelHeight}px`);
-    keyed($('#panel-tabs'), [list.map((t) => [t.id, t.title]), shown?.id], () => list.map((t) => h('button', { type: 'button', class: `panel-tab${t === shown ? ' on' : ''}`, role: 'tab',
-      'aria-selected': String(t === shown), 'data-panel': t.id, text: t.title })));
-    if (!l.panelOpen) { painted = null; placeAgentsChip(); return; }
+    keyed($('#panel-tabs'), [list.map((t) => [t.id, t.title]), shown?.id], () => [...list.map((t) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(t === shown), 'data-panel': t.id,
+      class: `panel-tab state-layer relative inline-flex h-7 shrink-0 cursor-pointer items-center gap-2 rounded-full border-0 bg-transparent px-3 font-sans text-label-large text-on-surface-variant aria-selected:bg-secondary-container aria-selected:text-label-large-emphasized aria-selected:text-on-secondary-container${t === shown ? ' on' : ''}` },
+    t.icon && M3.icon(t.icon, { size: 16 }), h('span', { class: 'panel-name', text: t.title }))),
+    withId(M3.iconButton({ icon: 'add', label: 'New terminal', onClick: () => openShell() }), 'panel-add')]);
+    if (!l.panelOpen) { painted = null; return; }
     if (shown && !shown.el) {
       shown.el = h('div', { class: 'panel-view', 'data-panel': shown.id });
       $('#panel-body').append(shown.el);
       shown.mount?.(shown.el);
     }
     for (const t of list) if (t.el) t.el.hidden = t !== shown;
-    placeAgentsChip();
     if (painted === (shown?.id ?? '')) return;
     painted = shown?.id ?? '';
     $('#panel-tools').replaceChildren();
@@ -193,11 +194,11 @@ function paintRail(tab, shown) {
 }
 const railBadge = (part, badge) => $(`#activity [data-badge="${part}"]`).replaceChildren(...(badge ? [badge] : []));
 
-// The "3 agents" chip shows only beside the chat (its group's tab bar) and on a team member's page (the panel's bar).
-// Elsewhere it waits, hidden, in the title bar: a group that closes must not take it along.
+// The "3 agents" chip shows only in the tab bar of the group showing the chat or a team member's session. Elsewhere it
+// waits, hidden, in the title bar: a group that closes must not take it along.
 function placeAgentsChip() {
-  const slot = S.agentsSlot, chat = [...G.values()].find((g) => activeTab(g.id)?.key === 'chat'), session = peekShown();
-  const before = (chat ? chat.actions : session && !session.smith ? $('#panel-tools') : null) || $('#bell');
+  const slot = S.agentsSlot, g = [...G.values()].find((x) => ['chat', 'session'].includes(activeTab(x.id)?.kind));
+  const before = g?.actions || $('#bell');
   slot.hidden = before === $('#bell') || !slot.firstChild;
   if (slot.nextElementSibling !== before) before.before(slot);
 }

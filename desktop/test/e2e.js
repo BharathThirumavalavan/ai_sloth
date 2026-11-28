@@ -117,8 +117,9 @@ async function noBackButton(page) {
   assert.deepEqual(got, [true, true, null, 'Chat', null, true], `${page}: no back in the page, no "Back to chat"; the Chat tab is the way back`);
 }
 const CHAT_TAB = '.doc-tab[data-key="chat"]';  // a click on it shows the chat
-// A session's page is its tab in the panel: shut, the chat is all there is again, with its own message box.
-const PANEL_SHUT = `document.querySelector('#panel').hidden && document.querySelector('#view-chat').getClientRects().length > 0 && !document.querySelector('#composer').hidden`;
+// A session's page is its editor tab beside the chat: hidden, the chat is all there is again, with its own message box.
+const PANEL_SHUT = `document.querySelector('#panel').hidden && document.querySelector('#view-chat').getClientRects().length > 0 && !document.querySelector('#composer').hidden && !document.querySelector('.egroup [data-key^="session:"], .egroup [data-key^="smith:"]')`;
+const SESSION_X = '.egroup [data-key^="session:"][aria-selected="true"] button, .egroup [data-key^="smith:"][aria-selected="true"] button';  // the shown session tab's ×: it hides the tab
 // the words of a side bar's tree rows, without the names of their Material icons, joined by ' / '
 const rowWords = (sel) => `[...document.querySelectorAll('${sel} .tree-row')].map((r) => { const c = r.cloneNode(true); c.querySelectorAll('.icon').forEach((i) => i.remove()); return c.textContent; }).join(' / ')`;
 const typeTo = (sel, line) => js(`const m = document.querySelector(${JSON.stringify(sel)}); m.focus(); m.value = ${JSON.stringify(line)}`);  // type() is the chat's box only
@@ -729,11 +730,11 @@ step('a team member\'s live screen shows in colour, and typing there goes to tha
   await click('#grp-team .card[data-role="coordinator"]');
   await until('its screen', `document.querySelectorAll('#peek-screen .sl').length >= 6`);
   assert.equal(await js(`return [...document.querySelectorAll('#peek-screen .sl span')].find((s) => s.textContent === '3 files changed')?.style.color`), 'rgb(127, 191, 143)');
-  assert.deepEqual(await js(`return [Panel.shown(), document.querySelector('#peek-say').placeholder, document.querySelector('#view-chat').getClientRects().length > 0]`),
-    ['term:coordinator', 'Message the coordinator directly', true], 'its page is its tab in the panel, under the chat');
+  assert.deepEqual(await js(`return [activeTab()?.key, document.querySelector('#peek-say').placeholder, document.querySelector('#view-chat').getClientRects().length > 0, document.querySelector('#panel').hidden]`),
+    ['session:coordinator', 'Message Coordinator…', true, true], 'its page is its editor tab beside the chat; the panel stays shut');
   assert.equal(await js(`return document.querySelector('#peek-label').hidden`), true);
   assert.match(await text('#peek-info'), /^Last task given.*Doing now.*Helper agents.*review the change for mistakes/s);
-  await click('#grp-team .card[data-role="coordinator"]');  // the member already open: the panel shuts
+  await click('#grp-team .card[data-role="coordinator"]');  // the member already open: its tab hides
   await until('back to the chat alone', PANEL_SHUT);
   await click('#grp-team .card[data-role="tester"]');
   await until('the tester\'s screen', `document.querySelector('#peek-screen').textContent.includes('6 passed, 0 failed')`);
@@ -747,6 +748,8 @@ step('a team member\'s live screen shows in colour, and typing there goes to tha
   await statusIs('sent', '✓ Sent to the tester');
   assert.deepEqual(lastCall(), ['send', 'sloth-e2e-tester', '[from the user] run the crew case again']);
   assert.ok(!fx.rows('talk-sent.jsonl').some((r) => r.text === 'run the crew case again'), 'a line to a team member is not a line to the coordinator');
+  await click(SESSION_X);
+  await until('its tab hidden: the chat alone', PANEL_SHUT);
 });
 
 step('helper agents and the Agent Smith chat come from the session\'s saved transcript; a question there goes through that session', async () => {
@@ -755,7 +758,8 @@ step('helper agents and the Agent Smith chat come from the session\'s saved tran
   await click('#grp-team .card.smith');
   await until('the chat', `document.querySelector('#peek-screen').textContent.includes('3 of the last 5 runs never logged an end.')`);
   assert.equal(await text('#status'), '', 'another page: the word about the line sent to the tester stays behind');
-  assert.deepEqual([await text('#panel-tabs .panel-tab.on'), await js(`return document.querySelector('#view-peek .view-head')`)], ['agent-smith', null], 'the Agent Smith page is its own panel tab, with no header (T037)');
+  assert.deepEqual(await js(`return [activeTab()?.key, document.querySelector('.egroup [data-key="smith:coordinator"] span:not(.icon)')?.textContent, document.querySelector('#view-peek .view-head')]`),
+    ['smith:coordinator', 'Agent Smith', null], 'the Agent Smith page is its own editor tab, with no header (T037)');
   assert.match(await text('#peek-screen'), /❯ Do brief runs for Maven show a start but no end event\?\s+⎿ {2}Yes\. 3 of the last 5 runs/);
   assert.equal(await js(`return document.querySelector('#grp-team .card.current')?.classList.contains('smith')`), true);
   await shot('8a-agent-smith');
@@ -763,7 +767,7 @@ step('helper agents and the Agent Smith chat come from the session\'s saved tran
   key('Enter');
   await statusIs('sent', '✓ Sent to the coordinator for Agent Smith.');
   assert.deepEqual(lastCall(), ['send', 'sloth-e2e-coordinator', '[from the user] ask Agent Smith: and for company 1?']);
-  await click('#panel-close');
+  await click(SESSION_X);
   await until('back to the chat alone', PANEL_SHUT);
 });
 
@@ -805,7 +809,7 @@ step('two questions in a row with the same choices: an answer reaches only the o
   await until('the card goes away and stays away', `document.querySelector('#prompt-card').hidden`);
   await sleep(1500);
   assert.equal(await js(`return document.querySelector('#prompt-card').hidden`), true);
-  await click('#panel-close');
+  await click(SESSION_X);
   await until('back to the chat alone', PANEL_SHUT);
   // question 2 was answered by the plain reply sent earlier, so with the builder moving again nothing waits
   await until('the bell no longer counts the builder', `document.querySelector('#bell').getAttribute('aria-label') === 'Nothing waits for you' && getComputedStyle(document.querySelector('#bell')).visibility === 'hidden'`);
@@ -822,7 +826,7 @@ step('a choice list without numbers (trust this folder?) is answered with the ke
   await click('#prompt-card .choices button[data-choice="2"]');
   await statusIs('answered', '✓ You answered: 2. Yes, I trust this folder');
   assert.deepEqual(lastCall(), ['keys', 'sloth-e2e-tester', 'down', 'enter']);
-  await click('#panel-close');
+  await click(SESSION_X);
   await until('back to the chat alone', PANEL_SHUT);
 });
 
@@ -837,14 +841,14 @@ step('yes agrees a plan only while that plan is on the screen, and only the vers
   await until('the step card, neutral while the plan waits', `document.querySelector('#step-notes .plan-box') && !document.querySelector('#step-notes .plan-box').classList.contains('approved')`);
   await js(`document.querySelector('#step-notes .pin').click()`);
   await until('the step card closed', `!document.querySelector('#step-notes').childElementCount`);
-  // a session's page opens in the panel under the chat: the chat, and a step box open on it, stay as they are
+  // a session's page opens as its tab beside the chat: the chat, and a step box open on it, stay as they are
   await js(`document.querySelector('#grp-steps [data-step="0"]').click()`);
   await until('the step card again', `document.querySelector('#step-notes .plan-box')`);
   await click('#grp-team .card[data-role="coordinator"]');
-  await until('the coordinator\'s page in the panel', `Panel.shown() === 'term:coordinator' && document.querySelector('#view-chat').getClientRects().length > 0`);
+  await until('the coordinator\'s page beside the chat', `activeTab()?.key === 'session:coordinator' && document.querySelector('#view-chat').getClientRects().length > 0`);
   await noBackButton('#view-peek');
   assert.deepEqual(await js(`return [document.querySelector('#view-peek .view-head'), !!document.querySelector('#step-notes .plan-box')]`), [null, true], 'a running session\'s page has no header; the chat keeps its step box');
-  await click('#panel-close');
+  await click(SESSION_X);
   await js(`document.querySelector('#step-notes .pin').click()`);
   await until('back on the chat alone with no step box', `${PANEL_SHUT} && !document.querySelector('#step-notes').childElementCount`);
   await shot('9b-back-from-team-no-step-box');
@@ -2015,18 +2019,18 @@ step('a note can carry a flow chart, drawn under its text', async () => {
   await until('closed', `document.querySelector('#viewer').hidden`);
 });
 
-step('a session\'s page has no header while it runs; stopped, the panel\'s toolbar restarts it on a chosen model after a yes', async () => {
+step('a session\'s page has no header while it runs; stopped, a bar over its page restarts it on a chosen model after a yes', async () => {
   const log = path.join(fx.root, 'restart.log'), fake = path.join(fx.root, 'fake-group.sh'), sf = path.join(fx.hcDir, 'states.json');
   fs.writeFileSync(fake, `#!/bin/sh\necho "$@ model=$CLAUDE_GROUP_MODEL_COORDINATOR" >> ${log}\n`, { mode: 0o755 });
   process.env.AI_SLOTH_GROUP_SH = fake;
   await click('#grp-team .card[data-role="coordinator"]:not(.smith)');
-  await until('the coordinator\'s page, no header and no tools while it runs', `!document.querySelector('#view-peek').hidden && Panel.shown() === 'term:coordinator' && !document.querySelector('#view-peek .view-head') && !document.querySelector('#panel-tools #peek-session').childElementCount`);
+  await until('the coordinator\'s page, no header and no tools while it runs', `!document.querySelector('#view-peek').hidden && activeTab()?.key === 'session:coordinator' && !document.querySelector('#view-peek .view-head') && !document.querySelector('#peek-session').childElementCount`);
   const was = fs.readFileSync(sf, 'utf8'), st = JSON.parse(was);
   delete st.coordinator;  // its terminal gone: stopped
   fs.writeFileSync(sf, JSON.stringify(st));
-  await until('stopped: Restart and the models in the panel\'s toolbar', `[...document.querySelectorAll('#panel-tools #peek-session button')].map((b) => b.textContent).join('|') === 'Restart|opus|sonnet|haiku'`, 8000);
-  assert.deepEqual(await js(`return [document.querySelector('#view-peek .sid, #view-peek [data-copy-id], #view-peek [data-resume], #view-peek [data-kill], #panel-tools .sid'), document.querySelector('#peek-session').closest('#panel-bar') !== null]`),
-    [null, true], 'no session id, copy or stop; the tools sit in the panel\'s own tab row');
+  await until('stopped: Restart and the models over its page', `[...document.querySelectorAll('#peek-session button')].map((b) => b.textContent).join('|') === 'Restart|opus|sonnet|haiku'`, 8000);
+  assert.deepEqual(await js(`return [document.querySelector('#page-session .sid, #page-session [data-copy-id], #page-session [data-resume], #page-session [data-kill]'), document.querySelector('#peek-session').closest('#page-session') !== null]`),
+    [null, true], 'no session id, copy or stop; the tools sit over the session\'s own page');
   await shot('t035-session-stopped');
   await click('#peek-session [data-restart][data-model="sonnet"]');
   await until('it asks first', `document.querySelector('#peek-session .ask')?.textContent.startsWith('Restart the coordinator on sonnet? It keeps its history')`);
@@ -2037,7 +2041,7 @@ step('a session\'s page has no header while it runs; stopped, the panel\'s toolb
   fs.writeFileSync(sf, was);
   await until('running again: no tools', `!document.querySelector('#peek-session').childElementCount`, 8000);
   assert.deepEqual(await js(`return window.sloth.restartSession('coordinator', 'gpt')`), { ok: false, status: 'Not restarted: this window does not know that session or model.' });
-  await click('#panel-close');
+  await click(SESSION_X);
   await until('back to the chat alone', PANEL_SHUT);
 });
 
@@ -2046,8 +2050,8 @@ step('a team member\'s page is a real terminal on its session: it shows what the
   const rows = `(document.querySelector('#peek-term').contentWindow.termText?.() || '')`, term = `document.querySelector('#peek-term').contentWindow`;
   await click('#grp-team .card[data-role="builder"]:not(.smith)');
   await until('the terminal shows the session\'s own words', `document.querySelector('#view-peek').classList.contains('term-live') && (${rows}).includes('TERMINAL OF THE BUILDER')`, 15000);
-  assert.deepEqual(await js(`return [document.querySelector('#peek-term').hidden, document.querySelector('#peek-term').closest('.panel-view')?.dataset.panel, document.querySelector('#view-peek').getClientRects().length]`), [false, 'term:builder', 0],
-    'its terminal in its panel tab, in place of the read screen and its message line');
+  assert.deepEqual(await js(`return [document.querySelector('#peek-term').hidden, document.querySelector('#peek-term').closest('#page-session') !== null, document.querySelector('#view-peek').getClientRects().length]`), [false, true, 0],
+    'its terminal on its tab\'s page, in place of the read screen');
   console.log(`     note: the terminal is drawn by ${await js(`return document.querySelector('#peek-term').contentWindow.termDrawnBy`)}`);
   await js(`document.querySelector('#peek-term').contentWindow.onTermInput('hello\\r')`);
   await until('what is typed reaches the session', `(${rows}).includes('got:hello')`, 8000);
@@ -2064,13 +2068,13 @@ step('a team member\'s page is a real terminal on its session: it shows what the
   await shot('terminal');
   key('Escape');
   await until('Esc closes the find box, the keys back on the terminal', `${term}.document.querySelector('#find').hidden`);
-  await click('#panel-close');  // Escape belongs to the session while its terminal has the keys
-  await until('back to the chat alone, the terminal let go', `${PANEL_SHUT} && S.term === null`);
+  await click(SESSION_X);  // Escape belongs to the session while its terminal has the keys
+  await until('back to the chat alone, the terminal let go', `${PANEL_SHUT} && !S.terms.size`);
   fs.rmSync(path.join(fx.hcDir, 'attach.txt'));
   await click('#grp-team .card[data-role="builder"]:not(.smith)');
   await until('no terminal to be had: the read screen, as before', `document.querySelectorAll('#peek-screen .sl').length > 0 && !document.querySelector('#view-peek').classList.contains('term-live') && !document.querySelector('#peek-say').hidden`, 15000);
-  assert.equal(await js(`return document.querySelector('#peek-say').placeholder`), 'Message the builder directly');
-  await click('#panel-close');
+  assert.equal(await js(`return document.querySelector('#peek-say').placeholder`), 'Message Builder…');
+  await click(SESSION_X);
   await until('back to the chat alone', PANEL_SHUT);
 });
 
@@ -2161,15 +2165,14 @@ print(out)
   fs.writeFileSync(path.join(fx.hcDir, 'attach.txt'), 'A PLAIN SHELL\n');
   await click('#team-add');
   await click('#team-menu [data-add="terminal"]');
-  const rows = `(document.querySelector('#peek-term').contentWindow.termText?.() || '')`;
-  await until('its panel tab opens on its live terminal', `document.querySelector('#panel-tabs .panel-tab.on')?.textContent === 'terminal' && document.querySelector('#view-peek').classList.contains('term-live') && (${rows}).includes('A PLAIN SHELL')`, 15000);
+  const frame = `document.querySelector('iframe[data-term="terminal"]')`, rows = `(${frame}?.contentWindow.termText?.() || '')`;
+  await until('its panel tab opens on its live terminal', `document.querySelector('#panel-tabs .panel-tab.on .panel-name')?.textContent === 'terminal' && !${frame}.hidden && (${rows}).includes('A PLAIN SHELL')`, 15000);
   assert.deepEqual(runs().at(-1), [['terminal', fx.issue], '']);
   await until('its row under Team', `document.querySelector('#grp-team .card.shell[data-role="terminal"]') !== null`, 8000);
-  assert.deepEqual(await js(`const r = document.querySelector('#grp-team .card.shell[data-role="terminal"]'); return [!!r.querySelector('.role-icon svg'), r.textContent, r.classList.contains('current'), document.querySelector('#peek-say').hidden, document.querySelector('#peek-info').textContent, document.querySelector('#peek-session').textContent, !!document.querySelector('.panel-view[data-panel="term:terminal"] .progress-line')]`),
-    [true, 'terminal', true, true, '', '', false], 'a terminal shows no state: no dot on its row, nothing but its name on its tab, no progress line');
-  await js(`document.querySelector('#peek-term').contentWindow.onTermInput('ls\\r')`);
+  assert.deepEqual(await js(`const r = document.querySelector('#grp-team .card.shell[data-role="terminal"]'), box = ${frame}.closest('.panel-view'); return [!!r.querySelector('.role-icon svg'), r.textContent, r.classList.contains('current'), box.dataset.panel, box.querySelector('[data-shell-note]').hidden, !!box.querySelector('.progress-line')]`),
+    [true, 'terminal', true, 'term:terminal', true, false], 'a terminal shows no state: no dot on its row, its panel tab holds its terminal alone, no progress line');
+  await js(`${frame}.contentWindow.onTermInput('ls\\r')`);
   await until('what is typed reaches the shell', `(${rows}).includes('got:ls')`, 8000);
-  assert.equal(await js(`return document.querySelector('#view-peek .view-head')`), null, 'a terminal\'s page has no header');
   await shot('t030-terminal');
   await click('#panel-close');
   await until('back to the chat alone', PANEL_SHUT);
@@ -2504,7 +2507,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'preset.json'), 'utf8')).connections, { task_platform: 'linear', messages: null, tools: ['agent-smith'] });
   // a built-in preset takes connections too, kept in the settings file; set back to none after
   await type2('[data-preset-pick]', 'medium');
-  await until('built in, and open to change', `!document.querySelector('[data-connection="messages"]').disabled && document.querySelector('[data-save="connections"]')`);
+  await until('built in, and open to change', `!document.querySelector('[data-connection="messages"]').disabled && !!document.querySelector('[data-save="connections"]')`);
   for (const slack of ['slack', '']) {
     await type2('[data-connection="messages"]', slack);
     await click('[data-save="connections"]');
