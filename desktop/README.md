@@ -254,7 +254,7 @@ has the foundations and the rules every part follows.
 | Activity strip | The side bar's parts: Work (Steps, Team), Code (Open Editors, Files), Search, Source Control, Notes (Notepad, Secrets), Rules (Notepads, Rules). The Manage gear at its foot opens Settings and Help. A click on the picked part folds the side bar |
 | Side bar | The part's sections as panes (`renderer/paneview.js`): each header stays put while its rows scroll, a folded section docks at the bottom, and a sash between two open sections resizes both |
 | Editor groups | Everything read or edited is a tab: the chat (pinned, first, never closed), files, changes, notes, reports, Settings, the Rules table, the Git Graph, search results (`renderer/docs.js`, `renderer/layout.js`) |
-| Panel | Under the groups (Ctrl+J): one tab per session or plain terminal, an agent-smith tab when that chat is opened, and Problems |
+| Panel | Under the groups (Ctrl+J): one tab per plain terminal, and Problems. Ctrl+` toggles the terminal (opening one when there is none), its + opens another, its bin kills the one shown |
 | Status bar | Full width at the bottom (`renderer/shell.js` Status, `renderer/statusbar.js`) |
 
 Editor groups work as VS Code's:
@@ -369,19 +369,27 @@ not running), from `bridge.py chat_items`.
 
 ## A session's own page
 
-Terminals live in the panel only (`renderer/peek.js`). A click on a team member opens its tab in the panel: its screen,
-and its question if it asks one. The screen is a real terminal (xterm.js, VS Code's terminal engine) and behaves as
+A click on a team member opens its session as a tab in the editor group (`renderer/peek.js`): its screen, and its
+question if it asks one. The screen is a real terminal (xterm.js, VS Code's terminal engine) and behaves as
 VS Code's: its colours, a steady block cursor, web addresses that open on a click, Ctrl+F to find, wide characters
 measured right. A stopped session shows Restart in the panel's tools (on its model, or on Opus, Sonnet or Haiku); a
 restart asks first and keeps the session's history. Its Claude session id is in `ai_sloth status`. A usage limit shows
 as a notice in the session's own words. A session's item on the status bar opens the same tab with "Open live screen".
 
-The "+" on Team adds to this task only (never to a preset): a new team member (a name, what it starts from (read-only,
-tester or builder), a model, and its role in your own words; the coordinator is told it exists and hands it work), or a
-plain terminal in the task's folder, whose row opens its live terminal. Both stay through stop and resume and go with
-`ai_sloth rm`. A member or terminal you added has a bin on its row that removes it (asked first); the coordinator,
-builder and tester have none. Commands: `ai_sloth member <id> add <name> <readonly|tester|builder> <model>` (role text
-on stdin), `ai_sloth member <id> remove <name>`, `ai_sloth terminal <id> [name]` and `ai_sloth terminal <id> close <name>`.
+The "+" on Team is Add member, for this task only (never a preset): a name, what it starts from (read-only, tester or
+builder), a model, and its role in your own words. The engine starts it as a new Claude session and the coordinator is
+told it exists and hands it work. It stays through stop and resume and goes with `ai_sloth rm`. A member you added has a
+bin on its row that removes it (asked first); the coordinator, builder and tester have none. Commands:
+`ai_sloth member <id> add <name> <readonly|tester|builder> <model>` (role text on stdin) and `ai_sloth member <id> remove <name>`.
+The Team lists sessions only, and only sessions count as agents.
+
+## Plain terminals
+
+A plain terminal is the window's own, as in VS Code, and lives only in the bottom panel: Ctrl+` toggles it (opening a new
+one when there is none), the panel's + opens another (Terminal, Terminal 2 …) in the task's folder, and the bin in the
+panel's tools kills the one shown. `main.js` opens them in the terminal host directly under the label `shell=<task>`
+(`shell:list`, `shell:new`, `shell:close`), never through the engine, and they survive a reload of the window. One whose
+shell exits leaves the panel. Quitting the app or removing the task ends them.
 
 ## Tasks in the window
 
@@ -462,7 +470,7 @@ The page, `renderer/`:
 | `editor.js` | Monaco, its colours, and the syntax error marks |
 | `tree.js`, `paneview.js` | The one tree; the side bar's sections as panes |
 | `files.js`, `search.js`, `scm.js` | Files, Search, Source Control and the Git Graph |
-| `statusbar.js`, `problems.js`, `peek.js` | What each session is on and the progress lines; the Problems tab; a session's terminal tab in the panel |
+| `statusbar.js`, `problems.js`, `peek.js` | What each session is on and the progress lines; the Problems tab; a session's tab and the panel's plain terminals |
 | `cards.js`, `plan.js`, `composer.js`, `suggest.js` | Approval cards; the steps and the plan; the message box; suggestions on a report |
 | `pad.js`, `figure.js` | The notepad and the Rules part; a report's Mermaid diagrams |
 | `md.js`, `viz.js`, `settings.js`, `tasks.js`, `term.js` | Notes as plain data, a note's chart, the settings tab, the tasks, the terminal |

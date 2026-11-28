@@ -53,7 +53,7 @@ flowchart LR
 | Bridge | `desktop/bridge.py` | Answers the page's calls as JSON. A call is a name in `COMMANDS`, in both `bridge.py` and `main.js` |
 | Page | `desktop/renderer/` | What you see. Plain scripts, no modules, Tailwind classes built into `tailwind.css` |
 | Components | `desktop/renderer/components/` | The Material 3 parts every page is built from ([README](../desktop/renderer/components/README.md)) |
-| Terminal host | `desktop/ptyhost.js`, `skill/scripts/ptyctl.py` | Keeps the sessions' terminals alive; `skill/scripts/hc` is its command |
+| Terminal host | `desktop/ptyhost.js`, `skill/scripts/ptyctl.py` | Keeps the sessions' terminals alive; `skill/scripts/hc` is its command. It also keeps the bottom panel's plain terminals, which `main.js` opens and closes itself under the label `shell=<task>`: no engine run, never part of the team or its agent count |
 | File reader | `desktop/filetree.py` | Lists one folder level and reads one file, read-only; hides secrets |
 | Whiteboard | `desktop/tools/build-whiteboard.js` | Builds the Excalidraw bundle into `renderer/vendor/whiteboard/` on `npm install` |
 

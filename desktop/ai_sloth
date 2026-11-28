@@ -56,8 +56,6 @@ to them. It works in a folder you name, or makes the task's folder with a git wo
                                  add a session to the running task, for this task only (no file: the role text
                                  on stdin, 4000 characters at most). It reports to the coordinator, who is told.
   ai_sloth member <id> remove <name>   stop a member you added and take it off the task (the coordinator is told)
-  ai_sloth terminal <id> [name]  open a plain shell in the task's folder (terminal, terminal2 ...), or a kept one again
-  ai_sloth terminal <id> close <name>  stop that shell and take it off the task
   ai_sloth secrets [id]          the names of the task's saved secrets, never the values (add them in the window)
   ai_sloth env-add <id> [NAME]   save a token or setting for the task: you paste it hidden (NAME=value also works,
                                  but stays in your shell history). -g instead of <id>: saved for every task
@@ -139,7 +137,6 @@ resume() {  # resume <group folder>: coordinator first, the others are started a
   for r in $(jq -r '.roles // ["coordinator"] | .[]' "$1/group.json"); do
     [ "$(state "$issue-$r")" != stopped ] || "$GROUP" restart "$issue" "$r"
   done
-  for r in $(jq -r '.terminals // [] | .[]' "$1/group.json"); do "$GROUP" terminal "$issue" "$r" >/dev/null; done  # the user's plain shells
 }
 
 # A new task's folder with its worktrees (worktree.sh, init_worktree's way): asked in a terminal, given by the window.
@@ -367,7 +364,6 @@ SETTINGS_HELP
     ;;
   member) [ $# -ge 3 ] || die "member needs the task: $ME member <id> add <name> <readonly|tester|builder> <opus|sonnet|haiku> [role-file]"
     g="$(task "$2")"; shift 2; "$GROUP" member "$(basename "$g")" "$@" ;;
-  terminal) g="$(task "${2:-}")"; shift; [ $# -eq 0 ] || shift; "$GROUP" terminal "$(basename "$g")" "$@" ;;
   secrets)
     g="$(task "${2:-}")"
     # in the desktop keyring (a <NAME>.keyring file says so) or a gpg file; the ones saved for every task sit beside
@@ -385,7 +381,8 @@ SETTINGS_HELP
     confirm "Delete ${issue#sloth-}? This stops its sessions and deletes its notes, plan, attachments and saved secrets ($g). Your folder $(folder_of "$g") is not touched." \
       || { echo "nothing deleted"; exit 0; }
     "$GROUP" stop "$issue" >/dev/null 2>&1 || true
-    for r in $(roles_of "$g") conversation $(jq -r '.terminals // [] | .[]' "$g/group.json"); do "$HC" rm "$issue-$r" >/dev/null 2>&1 || true; done
+    for r in $(roles_of "$g") conversation; do "$HC" rm "$issue-$r" >/dev/null 2>&1 || true; done
+    for t in $("$HC" ls --all --label "shell=$issue" 2>/dev/null | jq -r '.terminals[].name' 2>/dev/null); do "$HC" rm "$t" >/dev/null 2>&1 || true; done  # the window's plain terminals
     d="$(folder_of "$g")"
     case "$g" in "$SPACES"/?*) rm -rf -- "$g" ;; *) die "refusing to delete $g: not under $SPACES" ;; esac
     echo "deleted ${issue#sloth-}; your folder $d is as it was" ;;

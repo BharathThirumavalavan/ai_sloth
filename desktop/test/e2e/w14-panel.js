@@ -32,6 +32,36 @@ module.exports = (step, T) => {
     assert.deepEqual([fx.rows('talk-sent.jsonl').length, await T.js('return msg.value')], [sent, ''], 'nothing went to the coordinator, nor into the chat\'s box');
   });
 
+  step('W14 the panel\'s + opens a plain terminal in the task\'s folder straight from the pty host (no engine, not in the Team); Kill the terminal ends it', async () => {
+    attach('A PLAIN SHELL\r\n');
+    const team = `[...document.querySelectorAll('#grp-team .card:not(.smith)')].map((c) => c.dataset.role).join()`, team0 = await T.js(`return ${team}`);
+    await T.js('Panel.toggle(true)');
+    await T.click('#panel-add');
+    const frame = (n) => `document.querySelector('iframe[data-term="terminal-${n}"]')`, text = `(${frame(1)}?.contentWindow.termText?.() || '')`;
+    const on = `document.querySelector('#panel-tabs .panel-tab.on')`, name = `${on}?.querySelector('.panel-name').textContent`;
+    await T.until('its tab opens on its live terminal', `${on}?.dataset.panel === 'term:terminal-1' && !${frame(1)}.hidden && ${text}.includes('A PLAIN SHELL')`, 15000);
+    await T.js('return refreshTeam()');
+    const cwd = JSON.parse(fs.readFileSync(path.join(fx.g, 'group.json'))).cwd.coordinator;
+    assert.deepEqual([fx.calls().filter((c) => c[0] === 'run').at(-1), await T.js(`return [${name}, document.querySelector('[data-shell-note="terminal-1"]').hidden, ${team}, S.team.terminals]`)],
+      [['run', '--bg', '--no-parent', '--name', `${fx.issue}-terminal-1`, '--label', `shell=${fx.issue}`, '--cwd', cwd, process.env.SHELL || 'bash'], ['Terminal', true, team0, undefined]],
+      'a shell in the task\'s folder under its own label, its tab named Terminal; the Team and its read unchanged');
+    await T.js(`${frame(1)}.contentWindow.onTermInput('ls\\r')`);
+    await T.until('what is typed reaches the shell', `${text}.includes('got:ls')`, 8000);
+    await T.click('#panel-add');
+    await T.until('a second one: Terminal 2, shown', `${on}?.dataset.panel === 'term:terminal-2' && ${name} === 'Terminal 2'`, 8000);
+    await T.shot('w14-terminals');
+    await T.click('#shell-kill');
+    await T.until('Kill the terminal: its tab gone', `!document.querySelector('[data-panel="term:terminal-2"]')`);
+    assert.deepEqual(fx.calls().at(-1), ['rm', `${fx.issue}-terminal-2`], 'the shell is ended in the pty host');
+    await T.js(`Panel.unregister('term:terminal-1'); return syncShells()`);
+    await T.until('the pty host still lists the first: its tab back', `!!document.querySelector('[data-panel="term:terminal-1"]')`);
+    assert.deepEqual(await T.js(`return Promise.all([window.sloth.term.open('nobody', 80, 24), window.sloth.shells.close('builder')])`), [{ ok: false }, { ok: false, status: 'There is no such terminal.' }],
+      'only a session of the task or a panel terminal opens; a session is never ended from the panel');
+    await T.js(`closeShell('terminal-1'); Panel.toggle(false)`);
+    await T.until('no terminal left', `!document.querySelector('#panel-tabs [data-panel^="term:"]') && document.querySelector('#panel').hidden`);
+    fs.rmSync(path.join(fx.hcDir, 'attach.txt'));
+  });
+
   step('W14 the tabs switch between the builder and the tester: each has its own terminal, the one shown is attached', async () => {
     attach('TERMINAL OF THE TESTER\r\n');
     await T.click('#grp-team .card[data-role="tester"]:not(.smith)');

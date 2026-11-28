@@ -194,17 +194,11 @@ button.row:hover { background: var(--ask); }
 .member-line .twist.none { visibility: hidden; }
 .member.state-stopped .card > .who { color: var(--color-on-surface-variant); }
 .member.state-stopped .member-kids { opacity: .55; }
-.member .role-icon { color: var(--color-on-surface-variant); flex-shrink: 0; }
 .member .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-on-surface); text-transform: capitalize; }
 /* the bin of a member or terminal the user added, and its "Delete docs?" in its place */
 .member-line > .icon-btn { margin-right: 4px; }
 .team-ask { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; padding-left: 32px; color: var(--body); font-size: 13px; }  /* the row's 8px + its 14px icon + 10px gap: the words start where the name did */
 #side .team-ask .icon-btn { color: var(--body); } #side .team-ask .icon-btn.danger { color: var(--red); }  /* the window's confirm look: a red tick and a plain cross, as on every page */
-/* the Team's + opens a small menu over the rows under it: it floats, so nothing moves */
-section.group[data-group="team"] .side-title { position: relative; }
-#team-menu { position: absolute; top: 100%; right: 8px; z-index: 6; min-width: 180px; display: flex; flex-direction: column; gap: 2px; padding: 4px;
-  background: var(--side); border: 1px solid var(--edge); border-radius: 8px; font-size: 13px; }
-#team-menu .row { padding: 3px 8px; }
 
 /* ---- the main column: the editor groups, then the panel (groups.css) ---- */
 #main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
