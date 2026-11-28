@@ -1,7 +1,6 @@
 'use strict';
-// The window's shell around the editor groups: the title bar, the rail, small menus, the panel under the groups, the
-// command center (the task switcher), the Manage gear and the task board. Other parts put their things in through Menu
-// and Panel. Loaded after app.js, whose names it uses; docs.js draws the groups, statusbar.js the status bar.
+// The window's shell around the editor groups: the title bar, the rail, small menus, the panel, the task switcher, the
+// Manage gear and the task board.
 
 // The shell's own drawings, in the look of the window's others (files.js icon): 16px, a thin round stroke.
 const SHELL_ICONS = {
@@ -138,7 +137,6 @@ function toggleTaskQuick(show = $('#task-quick').hidden) {
   refreshTasks().then(aim);  // the list as it is now: the task this window is on has the keys
 }
 
-// The gear at the rail's foot, as VS Code's Manage: a menu, not a page.
 function openManage() {
   const gear = $('#settings-open'), r = gear.getBoundingClientRect();
   if (gear.getAttribute('aria-expanded') === 'true') return Menu.close();
@@ -147,7 +145,6 @@ function openManage() {
     { x: r.right + 4, y: r.bottom, up: true }, { label: 'Manage', anchor: gear, closed: () => gear.setAttribute('aria-expanded', 'false') });
 }
 
-// ---- the title bar and the rail, made of the Material components ---------------------------------------------------
 const RAIL = [
   { id: 'code', icon: 'folder_open', label: 'Code: changes and files' },
   { id: 'search', icon: 'search', label: 'Search: find and replace in the task\'s files (ctrl+shift+f)' },
@@ -158,7 +155,6 @@ const RAIL = [
   { id: 'rules', icon: 'gavel', label: 'Rules: the notepads every task follows, and their rules' },
   { id: 'skills', icon: 'psychology', label: 'Skills: what the team\'s sessions know how to do' },
 ];
-// an M3 component with the id (or other attributes) the rest of the window finds it by; a class is added to its own
 const withId = (el, id, attrs = {}) => {
   if (id) el.id = id;
   for (const [k, v] of Object.entries(attrs)) if (v != null) { if (k === 'class') el.classList.add(...v.split(' ')); else el.setAttribute(k, v); }
@@ -182,11 +178,8 @@ function buildShell() {
   $('#activity').replaceChildren(rail, withId(M3.iconButton({ icon: 'settings', label: 'Manage: settings and help' }), 'settings-open', { 'aria-haspopup': 'menu', 'aria-expanded': 'false' }));
 }
 
-// "Tasks" opens the task board; tonal while the board shows.
 const tasksButton = (open) => withId(M3.button({ label: 'Tasks', icon: 'view_kanban', variant: open ? 'tonal' : 'text', onClick: () => Board.toggle() }), 'tasks-open', { 'aria-pressed': String(open) });
 
-// The rail shows the parts this task has, the picked one lit while the side bar is open; badges: the Source Control
-// count and the Team's dot while someone works.
 function paintRail(tab, shown) {
   const rail = $('#activity nav');
   for (const b of rail.querySelectorAll('[data-id]')) b.hidden = !shown.includes(b.dataset.id);
@@ -194,8 +187,7 @@ function paintRail(tab, shown) {
 }
 const railBadge = (part, badge) => $(`#activity [data-badge="${part}"]`).replaceChildren(...(badge ? [badge] : []));
 
-// The "3 agents" chip shows only in the tab bar of the group showing the chat or a team member's session. Elsewhere it
-// waits, hidden, in the title bar: a group that closes must not take it along.
+// Away from the chat and the sessions the chip waits hidden in the title bar: a group that closes must not take it along.
 function placeAgentsChip() {
   const slot = S.agentsSlot, g = [...G.values()].find((x) => ['chat', 'session'].includes(activeTab(x.id)?.kind));
   const before = g?.actions || $('#bell');
@@ -203,7 +195,6 @@ function placeAgentsChip() {
   if (slot.nextElementSibling !== before) before.before(slot);
 }
 
-// The "3 agents" chip: a click lists each agent and what it does now; picking one opens its live screen.
 function paintAgentsChip() {
   const lines = Statusbar.agentLines(S.team?.progress || [], (S.st?.waiting.length || 0) > 0);
   const agents = lines.map((l) => ({ role: l.role, name: capital(l.role), doing: l.doing, status: { working: 'working', waiting: 'working', question: 'working', stopped: 'closed' }[l.state] || 'idle' }));
@@ -214,10 +205,9 @@ function paintAgentsChip() {
   $('#agents-chip')?.close();
   slot.replaceChildren(withId(M3.agentsChip({ agents, onSelect: (a) => go('peek', { role: a.role }) }), 'agents-chip'));
   placeAgentsChip();
-  if (open) $('#agents-chip').open();  // the list stays open and true while the team changes
+  if (open) $('#agents-chip').open();
 }
 
-// ---- the task board: every task of this app in the column of its step, over everything right of the rail ----------
 const TASK_STATUS = { running: { role: 'info', label: 'Working' }, asks: { role: 'warn', label: 'Waiting' }, stopped: { role: 'neutral', label: 'Stopped' }, idle: { role: 'neutral', label: 'Idle' } };
 const Board = (() => {
   const isOpen = () => !$('#board').hidden;

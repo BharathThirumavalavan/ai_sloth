@@ -1,7 +1,5 @@
 'use strict';
-// The status bar, what each session is on (for the agents chip) and the 2px progress lines. After VS Code (MIT):
-// progressbar.css and progressbar.ts for the line. The rows are group_read.progress's, read with the team every 2.5 s
-// (bridge.py team). Loaded after shell.js.
+// The status bar, what each session is on and the 2px progress lines (after VS Code's progressbar.ts, MIT).
 (function (root) {
   const WORDS = 6, HELPERS = 2, DONE_MS = 200, LONG_MS = 10000;
   const STATES = { working: 'working', waiting: 'waiting for your approval', question: 'asks you a question', idle: 'idle', stopped: 'not running' };
@@ -73,15 +71,11 @@
     el.dataset.state = next.state;
   }
 
-
-  // One line per session for the "N agents" chip: who, its state and what it is doing now (helpers left out).
   const agentLines = (progress, asks = false) => statusItems(progress, asks).left.filter((it) => !it.helper).map((it) => ({ role: it.role, state: it.state, doing: it.doing }));
 
-  // ---- the bar: M3's status bar with the user's nine items, in order; an item with nothing to say is left out. Before
-  // the limits sit what an action answered (#status) and the shown file's facts (docs.js). -------------------------------
   const USAGE = /session\s+(\d+)%.*?weekly\s+(\d+)%/i;
   const limitsOf = (usage) => { const m = USAGE.exec(usage || ''); return m ? { session: Number(m[1]), week: Number(m[2]) } : {}; };
-  // services is the links' SERVICES: [[label, address, up]]; a label ends with its port
+  // services: [[label, address, up]], each label ending with its port
   const portsOf = (services) => (services || []).filter(([, , up]) => up).map(([label]) => /(\d{2,5})$/.exec(String(label).trim())?.[1]).filter(Boolean);
   const IDS = { mode: 'mode-chip', step: 'step-chip', errors: 'sb-problems' };
 
@@ -103,7 +97,6 @@
     bar.replaceChildren(...made.childNodes);
   }
 
-  // The bar, the progress lines over the chat and each session's page, and the agents chip.
   function paint() {
     const progress = S.team?.progress || [];
     paintBar();

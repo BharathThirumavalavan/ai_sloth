@@ -474,8 +474,6 @@ function filePage(g, draw) {
   theFilePage();
   paintTabs();  // the file is read now: its title actions (preview or source) and its facts
 }
-// The shown tab's facts on the status bar, before the limits: a file's size and lines, a change's count of lines added
-// and taken out. Gone while a tab without them shows.
 function paintFacts() {
   const tab = activeTab(), rt = tab && D.open.get(tab.key), r = tab && viewOf(tab) === 'file' && rt?.r, d = tab?.kind === 'diff' && rt?.data;
   const lines = r && plural(r.lines, 'line');
