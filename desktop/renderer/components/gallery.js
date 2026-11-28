@@ -99,8 +99,11 @@
     row(cell('with icon', M3.inputChip({ label: 'agent-builder', icon: 'folder' })), cell('plain', M3.inputChip({ label: 'sense-frontend' }))));
   section('text-field', 'Text field',
     row(cell('empty', M3.textField({ label: 'Task name or Linear link', placeholder: 'PLA-123', icon: 'link' })),
-      cell('filled', M3.textField({ label: 'File to copy', value: 'saved/app.cfg' })),
-      cell('multiline, code', M3.textField({ label: 'Its content', rows: 3, mono: true, value: 'TOKEN_NAME=x' }))));
+      cell('with a value', M3.textField({ label: 'File to copy', value: 'saved/app.cfg' })),
+      cell('multiline, code', M3.textField({ label: 'Its content', rows: 3, mono: true, value: 'TOKEN_NAME=x' }))),
+    row(cell('filled', M3.textField({ variant: 'filled', label: 'Name', placeholder: 'docs' })),
+      cell('filled select', M3.textField({ variant: 'filled', label: 'Model', options: [['opus', 'Opus'], ['sonnet', 'Sonnet']], value: 'sonnet' })),
+      cell('filled multiline', M3.textField({ variant: 'filled', label: 'Its job, in your words', rows: 3, placeholder: 'What this member is for' }))));
   section('chip-status', 'Status chips',
     row(...ROLES.map((role, i) => cell(role, M3.statusChip({ role, label: ['Idle', 'Failing', '1 warning', 'Tests passed', 'Watching'][i] })))));
   section('switch', 'Switch',

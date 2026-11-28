@@ -99,6 +99,12 @@ app.whenReady().then(async () => {
         const out = [f.input.getAttribute('aria-label'), typed, t.input.tagName, t.input.rows, getComputedStyle(t.input).fontFamily.startsWith('"JetBrains Mono"')]; f.remove(); t.remove(); return out`);
       assert.deepEqual(r, ['Task', ['ab'], 'TEXTAREA', 3, true]);
     });
+    await step('filled text field: a pill with its label inside; with options it is a select on the given value', async () => {
+      const r = await js(`const picked = []; const f = M3.textField({ variant: 'filled', label: 'Model', options: [['opus', 'Opus'], ['sonnet', 'Sonnet']], value: 'sonnet', onInput: (v) => picked.push(v) });
+        document.body.append(f); const was = f.input.value; f.input.value = 'opus'; f.input.dispatchEvent(new Event('input'));
+        const out = [f.input.tagName, was, picked, f.firstElementChild.firstChild.textContent, getComputedStyle(f).borderTopLeftRadius]; f.remove(); return out`);
+      assert.deepEqual(r, ['SELECT', 'sonnet', ['opus'], 'Model', '28px']);
+    });
 
     await step('switch: on moves the handle to the end and grows it to 16px', async () => {
       const r = await js(`const s = document.querySelector('#sec-switch [role=switch]'); s.click(); await new Promise((r) => setTimeout(r, ${SETTLE}));
