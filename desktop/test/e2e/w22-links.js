@@ -71,5 +71,6 @@ module.exports = (step, T) => {
     await T.js(`const ed = ${editorOf}; ed.setSelection(new monaco.Selection(5, 1, 7, 8)); msg.value = 'why'; ed.getAction('sloth.ask-chat').run();`);
     assert.equal(await T.js(`return msg.value`), `why ${FILE}:5-7 `);
     await T.js(`msg.value = ''; msg.dispatchEvent(new Event('input', { bubbles: true }))`);
+    fs.rmSync(path.join(fx.repo, 'review'), { recursive: true, force: true });  // later parts count the repository's changes
   });
 };

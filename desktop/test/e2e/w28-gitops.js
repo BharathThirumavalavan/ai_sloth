@@ -24,11 +24,12 @@ module.exports = (step, T) => {
     await T.until('the menu closes once an action is picked', `!document.querySelector('${MENU}')`);
   };
   const press = (hook, attr) => T.js(`${dialog(hook)}.querySelector('[${attr}]').click()`);
-  let branch, first;
+  let branch, first, changesBefore;
 
   step('w28 the "..." on a repository row opens VS Code\'s git actions; Commit and Push are the user\'s own clicks', async () => {
     for (const [k, v] of [['user.name', 'test'], ['user.email', 'test@example.com'], ['commit.gpgsign', 'false']]) git(fx.repo, 'config', k, v);
     first = git(fx.repo, 'rev-parse', 'HEAD');
+    changesBefore = git(fx.repo, 'status', '--porcelain').split('\n').map((l) => l.trim()).sort();
     branch = git(fx.repo, 'branch', '--show-current');
     git(fx.root, 'init', '-q', '--bare', bare);
     git(fx.repo, 'remote', 'add', 'origin', bare);
@@ -191,6 +192,6 @@ module.exports = (step, T) => {
     for (const f of ['mine.txt', 'teammate.txt', 'teammate-0.txt', 'teammate-2.txt', 'app/w28.txt', 'app/w28-new.txt']) fs.rmSync(path.join(fx.repo, f), { force: true });
     const reminders = path.join(fx.repo, 'app', 'reminders.js');
     fs.writeFileSync(reminders, fs.readFileSync(reminders, 'utf8').replace(/\/\/ w28\n$/, ''));
-    assert.deepEqual(git(fx.repo, 'status', '--porcelain').split('\n').map((l) => l.trim()).sort(), ['?? app/names.js', 'M app/reminders.js']);
+    assert.deepEqual(git(fx.repo, 'status', '--porcelain').split('\n').map((l) => l.trim()).sort(), changesBefore, 'the changes it found, earlier parts\' included');
   });
 };
