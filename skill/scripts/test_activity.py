@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Agent activity against a stand-in task: the message record (group_read.messages) and the reply timer (activity.py),
-with a stand-in terminal command. Nothing outside a temp folder."""
+"""Agent activity against a stand-in task: the message record (group_read.messages), the reply timer, the progress
+board and reminders (activity.py) and their tools (notepad_mcp.py), with a stand-in terminal command. Nothing outside
+a temp folder."""
 import json
 import os
 import subprocess
@@ -97,6 +98,43 @@ A.hook(G, "t1", "coordinator", {"hook_event_name": "Stop", "last_assistant_messa
 time.sleep(3.5)
 ok("R5 timer: words at the end of the turn answer it, so the timer is cleared and nothing is pinged",
    len(sent()) == 3 and A.waiting(G) == [] and R.jsonl(G / "notes" / "nudged.jsonl")[-1]["said"] is True)
+
+# the progress board and reminders, through the tool server as a session calls them
+os.environ["SHARED_SPACE_ROOT"] = str(T)
+import notepad_mcp  # noqa: E402
+call = lambda role, name, **a: notepad_mcp.call("gs", G.name, role, name, a)  # noqa: E731
+ok("P1 tools: the four activity tools are listed beside the notepad ones",
+   {"progress_update", "progress_board", "set_reminder", "list_messages"} <= {t["name"] for t in notepad_mcp.TOOLS})
+ok("P2 progress_update: a session and its background agent write rows; another session's name or a bad field is refused",
+   call("builder", "progress_update", agent="builder", working_on="Adding the retry", progress=40, from_message="u2") == (True, "ok")
+   and call("builder", "progress_update", agent="builder/tests", working_on="Running   the\nunit tests") == (True, "ok")
+   and not call("builder", "progress_update", agent="tester", working_on="x")[0]
+   and not call("builder", "progress_update", agent="builder", working_on="x", progress=101)[0]
+   and not call("builder", "progress_update", agent="builder", working_on="x", from_message="msg:u2")[0]
+   and not call("builder", "progress_update", agent="builder", working_on="x", state="busy")[0]
+   and not call("builder", "progress_update", agent="builder", working_on="  ")[0])
+call("builder", "progress_update", agent="builder", working_on="Retry added", progress=100, state="done")
+got = json.loads(call("tester", "progress_board")[1])
+ok("P3 progress_board: the last row per agent, with its parent, and the last messages",
+   [(r["agent"], r["parent"], r["working_on"], r["progress"], r["state"]) for r in got["board"]]
+   == [("builder", None, "Retry added", 100, "done"), ("builder/tests", "builder", "Running the unit tests", None, "working")]
+   and [m["id"] for m in got["messages"]] == ["u1", "n1", "u2", "u3", "u4", "u5"])
+ok("P4 list_messages: after an id, the newest few; an unknown id is refused",
+   [m["id"] for m in json.loads(call("builder", "list_messages", since_id="n1")[1])] == ["u2", "u3", "u4", "u5"]
+   and [m["id"] for m in json.loads(call("builder", "list_messages", limit=2)[1])] == ["u4", "u5"]
+   and call("builder", "list_messages", since_id="u99") == (False, "There is no message u99."))
+ok("P5 set_reminder: under 1 minute, a session, or another session's agent is refused",
+   not call("builder", "set_reminder", agent="builder/tests", every_minutes=0.5)[0]
+   and not call("builder", "set_reminder", agent="builder", every_minutes=2)[0]
+   and not call("builder", "set_reminder", agent="tester/x", every_minutes=2)[0] and not (G / "reminders.json").exists())
+ok("P6 set_reminder: a background agent gets one, every_s at least 60, its parent named",
+   call("builder", "set_reminder", agent="builder/tests", every_minutes=2) == (True, "builder/tests is reminded every 2 min to call progress_update.")
+   and {k: v for k, v in A.reminders(G)["builder/tests"].items() if k not in ("set_at", "last_update")} == {"every_s": 120, "parent": "builder"})
+A.save_reminders(G, {"builder/tests": {**A.reminders(G)["builder/tests"], "last_update": "2026-01-01T00:00:00Z"}})
+call("builder", "progress_update", agent="builder/tests", working_on="Half the tests pass", progress=50)
+ok("P7 progress_update: an update puts the reminder off; done takes it away",
+   A.reminders(G)["builder/tests"]["last_update"] > "2026-01-01T00:00:00Z"
+   and call("builder", "progress_update", agent="builder/tests", working_on="All pass", state="done") == (True, "ok") and A.reminders(G) == {})
 
 print(f"{passed} of {passed + len(failed)} pass")
 sys.exit(1 if failed else 0)
