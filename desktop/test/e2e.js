@@ -451,12 +451,12 @@ step('the side bar: steps, Source Control\'s changes as a tree with their status
   await until('side bar shown', `!document.querySelector('#app').classList.contains('side-hidden')`);
   await openTab('scm');
   await until('changes listed', `document.querySelectorAll('#grp-changes .scm-file').length === 2`);
-  assert.equal(await js(`return ${rowWords('#grp-changes')}`),
-    `Repositories / ${path.basename(fx.repo)}…/${path.basename(path.dirname(fx.repo))}master* / Changes2 / app / names.jsU / reminders.jsM`, 'the repository with its branch, marked as changed; its Changes, a folder, the files with their letters');
+  assert.deepEqual(await js(`return [${rowWords('#grp-repos')}, document.querySelector('.group[data-group="changes"] .fold-count').textContent, ${rowWords('#grp-changes')}]`),
+    [`${path.basename(fx.repo)}…/${path.basename(path.dirname(fx.repo))}master*`, '2', 'app / names.jsU / reminders.jsM'], 'Repositories: the repository with its branch, marked as changed; Changes with its count: a folder, the files with their letters');
   assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-changes .scm-file')].map((r) => [r.title, r.dataset.letter, getComputedStyle(r.querySelector('.scm-letter')).color])`),
     [['app/names.js · Untracked', 'U', 'oklch(0.907 0.0793209 211.699)'], ['app/reminders.js · Modified', 'M', 'rgb(255, 218, 214)']], 'each letter in a round badge, M red and U teal as E13 draws them, its word in the tooltip');
   assert.equal(await js(`return document.querySelector('#activity [data-badge=\"scm\"]').textContent`), '2', 'the Source Control icon counts the changes');
-  assert.deepEqual(await js(`return [document.querySelector('#side-name').textContent, !!document.querySelector('.group[data-group="changes"] .fold')]`), ['Source Control', false], 'Source Control named once, by the side bar\'s title (E13)');
+  assert.deepEqual(await js(`return [document.querySelector('#side-name').textContent, [...document.querySelectorAll('#side .group:not(.off, .tab-off) .fold-name')].map((n) => n.textContent)]`), ['Source Control', ['Repositories', 'Changes', 'Graph']], 'Source Control named once, by the side bar\'s title (E13); its sections Repositories, Changes and Graph, as VS Code\'s');
   // a group's sum shows only while it is folded; open, its title's tooltip still says it (Graph: its commits)
   const sum = () => js(`const f = document.querySelector('.group[data-group="graph"] .fold'); return [getComputedStyle(f.querySelector('.fold-sum')).display !== 'none', f.title]`);
   const said = await js(`return document.querySelector('.group[data-group="graph"] .fold-sum').textContent`);
@@ -468,7 +468,7 @@ step('the side bar: steps, Source Control\'s changes as a tree with their status
   await click('.group[data-group="graph"] .fold');
   await until('open again', `!document.querySelector('.group[data-group="graph"]').classList.contains('is-folded')`);
   assert.deepEqual(await js(`return [...document.querySelectorAll('.group[data-group] .fold-sum')].filter((x) => x.textContent && !x.classList.contains('when-folded')).map((x) => x.textContent)`), [], 'every group\'s sum is for folded groups only');
-  assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-changes [aria-expanded] > .tree-twisty')].map((a) => getComputedStyle(a, '::before').content)`), ['"chevron_right"', '"chevron_right"', '"chevron_right"'], 'Repositories, Changes and the folder fold');
+  assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-changes [aria-expanded] > .tree-twisty')].map((a) => getComputedStyle(a, '::before').content)`), ['"chevron_right"'], 'the folder folds');
   // a folder row folds: its files go and its chevron turns back; a second click brings them back
   await click('#grp-changes .scm-dir-row');
   await until('the folder folded', `!document.querySelector('#grp-changes .scm-file') && document.querySelector('#grp-changes .scm-dir-row').getAttribute('aria-expanded') === 'false'`);
