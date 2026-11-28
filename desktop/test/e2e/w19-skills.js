@@ -51,10 +51,11 @@ module.exports = (step, T) => {
       return [document.querySelector(${JSON.stringify(TAB)}).querySelector('[data-part=label]').textContent, document.querySelector(${JSON.stringify(TAB)}).querySelector('[data-part=note]').textContent,
         p.querySelector('.skill-page').firstElementChild === u, u.getBoundingClientRect().bottom <= p.querySelector('.skill-body').getBoundingClientRect().top,
         [...u.querySelectorAll('.skill-named button')].map((b) => b.lastChild.textContent), u.querySelector('.skill-required').textContent, u.querySelector('.skill-called').textContent,
-        u.querySelector('.skill-when').textContent, p.querySelector('pre[data-lang="yaml"]')?.textContent.split('\\n')[0],
+        u.querySelector('.skill-when').textContent, [...p.querySelectorAll('.skill-head h1, .skill-head p')].map((x) => x.textContent), p.querySelector('.skill-body').textContent.includes('name:'),
         document.querySelector(${JSON.stringify(ROW('aisloth:review-notes'))}).getAttribute('aria-selected')]`),
-    ['review-notes', 'aisloth', true, true, ['w19team (builder)'], 'Required by w19team: *-build.md must name it', 'No session of a task here has called it yet.', WHEN, 'name: review-notes', 'true'],
-    'its name and folder on the tab; who uses it first, each preset a chip; the front matter as YAML; its row lit');
+    ['review-notes', 'aisloth', true, true, ['w19team (builder)'], 'Required by w19team: *-build.md must name it', 'No session of a task here has called it yet.', WHEN,
+      ['review-notes', 'Read the task\'s notes before a review.'], false, 'true'],
+    'its name and folder on the tab; who uses it first, each preset a chip; the front matter as the title and the line under it, never as YAML; its row lit');
     assert.deepEqual(await T.js(`return [...document.querySelectorAll(${JSON.stringify('.egroup.focus .group-actions button')})].map((b) => b.dataset.action).filter((a) => a.startsWith('skill-'))`),
       ['skill-remove', 'skill-edit']);
     await shots('w19-skill-tab');

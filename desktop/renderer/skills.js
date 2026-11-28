@@ -147,11 +147,12 @@ function usesBox(full, s) {
     line('skill-when', SAYS_WHEN));
 }
 
-// The front matter shows as what it is, a block of YAML, as GitHub shows it.
-function skillPreview(text) {
-  const el = h('div', { class: 'fv-md md' }, MD.markdown(text.replace(/^---\n([\s\S]*?)\n---\n?/, '```yaml\n$1\n```\n')).map((n) => Files.dom(n)));
+// The front matter as the page's title: its name, its description under it (as skills.py reads them), then the body.
+function skillPreview(full, text) {
+  const s = SK.list?.plugins.flatMap((p) => p.skills).find((x) => x.full === full);
+  const el = h('div', { class: 'fv-md md' }, MD.markdown(text.replace(/^---\n[\s\S]*?\n---\n?/, '')).map((n) => Files.dom(n)));
   colourPreview(el);
-  return h('div', { class: 'skill-body min-h-0 flex-1 overflow-auto' }, el);
+  return h('div', { class: 'skill-body min-h-0 flex-1 overflow-auto' }, h('div', { class: 'skill-head px-6 pt-4' }, pageHead(s?.name || full.split(':')[1], s?.description)), el);
 }
 
 function skillWriter(full, s) {
@@ -185,7 +186,7 @@ function paintSkillTab(t, host) {
   paintSkillLists();
   if (s.text == null) return host.replaceChildren(h('div', { class: 'empty', text: s.problems ? s.problems.join(' ') : '' }));
   return host.replaceChildren(h('div', { class: 'skill-page flex min-h-0 flex-1 flex-col' }, s.asking ? h('div', { class: 'skill-asking mx-6 mt-4 shrink-0 font-sans text-body-medium text-fail-icon', role: 'alert', text: removeQuestion(t.full, s) }) : null,
-    usesBox(t.full, s), s.draft == null ? skillPreview(s.text) : skillWriter(t.full, s)));
+    usesBox(t.full, s), s.draft == null ? skillPreview(t.full, s.text) : skillWriter(t.full, s)));
 }
 
 function editSkill(full, on) {
@@ -202,7 +203,8 @@ async function saveSkill(full) {
   Object.assign(s, { text: s.draft, draft: null, said: '' });
   status(`✓ Saved ${full}. ${SAYS_WHEN}`, 'ok');
   Tabs.repaint(skillKey(full));
-  refreshSkills();  // its description may have changed
+  await refreshSkills();  // its description may have changed, and the preview's title shows it
+  Tabs.repaint(skillKey(full));
 }
 
 async function removeSkill(full) {
