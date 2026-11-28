@@ -14,12 +14,13 @@
 
 /* ---- the editor groups: a grid of cards, a sash in each gap ---- */
 #groups { flex: 1; min-height: 0; display: flex; }
-/* The main screen window reads one type step bigger than the bars round it: its own values of the type tokens */
+/* The main screen window reads one type step bigger than the bars round it, and its body text at 500: Quicksand at
+   400 reads thin on the dark surface. Its own values of the type tokens. */
 #groups {
   --fs: 14px; --fs-small: 13px; --fs-caps: 12px;
   --text-body-small: 13px; --text-body-small--line-height: 20px;
-  --text-body-medium: 14px; --text-body-medium--line-height: 20px;
-  --text-body-large: 16px; --text-body-large--line-height: 24px;
+  --text-body-medium: 14px; --text-body-medium--line-height: 20px; --text-body-medium--font-weight: 500;
+  --text-body-large: 16px; --text-body-large--line-height: 24px; --text-body-large--font-weight: 500;
   --text-label-small: 12px; --text-label-small--line-height: 16px;
   --text-label-small-emphasized: 12px; --text-label-small-emphasized--line-height: 16px;
   --text-label-medium: 13px; --text-label-medium--line-height: 20px;
