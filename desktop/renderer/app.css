@@ -80,10 +80,9 @@ body { background: var(--screen); color: var(--text); font: var(--fs)/var(--lh) 
 #side { width: var(--side-w); flex-shrink: 0; background: var(--side); border: 1px solid var(--line); border-radius: var(--card-r); margin-left: var(--card-gap);
   padding: 0 4px 8px 10px;  /* a narrow right edge: the rows' dots end near the page, no gap */
   display: flex; flex-direction: column; gap: 0; font-size: var(--fs); overflow: hidden; }
-/* the card's title band: the part picked in the rail, in M3's emphasized title; its action icons at the right */
+/* the card's title band: the part picked in the rail, in M3's emphasized title */
 #side-head { height: var(--side-head-h); flex-shrink: 0; display: flex; align-items: center; margin: 0 -4px 0 -10px; padding: 0 12px;
   font: 700 13px/20px var(--font-sans); color: var(--color-on-surface); white-space: nowrap; }
-#side-tools { gap: 4px; }
 /* The sections under the title band, as VS Code's pane view (paneview.js): each scrolls its own rows under its header.
    The box itself scrolls only when even the smallest panes do not fit (a very short window). */
 #side-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; margin: 0 -4px 0 -10px; padding: 0 4px 0 10px; }

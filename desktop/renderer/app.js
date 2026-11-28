@@ -529,7 +529,6 @@ function paintSideBar() {
   const order = S.st.side_bar || [], [tab, shown] = sideTab();
   paintRail(tab, shown);
   $('#side-name').textContent = SIDE_NAMES[tab] || '';
-  for (const b of $('#side-tools').children) b.hidden = b.dataset.part !== tab;
   const at = (n) => (order.includes(n) ? order.indexOf(n) * 10 + 5 : -1);
   const place = (name) => (name in ALWAYS ? ALWAYS[name] : !(name in WITH) ? at(name) : at(WITH[name]) < 0 ? -1 : at(WITH[name]) + (name === 'editors' ? -1 : 1));
   document.querySelectorAll('#side .group').forEach((g) => {
