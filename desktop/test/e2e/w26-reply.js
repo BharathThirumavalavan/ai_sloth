@@ -19,7 +19,7 @@ module.exports = (step, T) => {
   const pill = () => T.js(`const p = document.getElementById('reply-pill'); if (!p) return null; const r = p.getBoundingClientRect(), s = getSelection().rangeCount ? getSelection().getRangeAt(0).getBoundingClientRect() : null; return [p.textContent.endsWith('Reply'), r.bottom <= (s ? s.top : 1e9) + 1, !!p.querySelector('.icon')]`);
 
   step('w26 message times are hidden; a click on a message shows its time and a second click hides it; messages are closer together', async () => {
-    await T.js(`document.querySelector('.doc-tab[data-tab-kind="chat"]')?.click()`);
+    await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
     await T.until('notes are in the chat', `document.querySelectorAll('#chat .item.note').length >= 2`, 15000);
     assert.equal(await T.js(`return [...document.querySelectorAll('#chat .item .msg-time')].filter((e) => e.getClientRects().length).length`), 0, 'no time shows');
     assert.ok(await T.js(`return document.querySelectorAll('#chat .item.note .msg-time').length > 0`), 'the times are there, only hidden');

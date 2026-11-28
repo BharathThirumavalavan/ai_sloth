@@ -3,8 +3,8 @@
 // tab shows a dot while changes are not saved. Shots at 1600x1000 and 1100x800 are named w02-settings-….
 module.exports = (step, T) => {
   const { assert } = T;
-  const TAB = '.doc-tab[data-key="settings"]', CHAT = '.doc-tab[data-key="chat"]';
-  const tabs = () => T.js(`return [...document.querySelectorAll('.egroup.focus .doc-tab')].map((t) => t.querySelector('.doc-name').textContent + (t.classList.contains('on') ? '*' : '') + (t.classList.contains('dirty') ? '!' : ''))`);
+  const TAB = '.doc-tab[data-key="settings"]', CHAT = '.egroup [data-key="chat"]';
+  const tabs = () => T.js(`return [...document.querySelectorAll('.egroup.focus [role=tab]')].map((t) => t.querySelector('.doc-name').textContent + (t.classList.contains('on') ? '*' : '') + (t.classList.contains('dirty') ? '!' : ''))`);
   const tabsAre = (what, want) => T.until(`${what}: ${JSON.stringify(want)}`, async () => JSON.stringify(await tabs()) === JSON.stringify(want)).catch(async (e) => { throw new Error(`${e.message}; the tabs are ${JSON.stringify(await tabs())}`); });
   const title = `document.querySelector('#view-settings h1')?.textContent`;
   const widths = `[Math.round(document.querySelector('.st-menu').getBoundingClientRect().width), Math.round(document.querySelector('.st-main').getBoundingClientRect().width)]`;

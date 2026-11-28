@@ -7,7 +7,7 @@ module.exports = (step, T) => {
   const NP = path.join(fx.root, 'notepads');
   const ACT = (id) => `.egroup:has(#view-pad) .group-actions [data-action="${id}"]`;
   const NAME = '.egroup:has(#view-pad) .doc-tab.on .doc-name';
-  const CHAT_TAB = '.doc-tab[data-key="chat"]';
+  const CHAT_TAB = '.egroup [data-key="chat"]';
   const H1 = `document.querySelector('#pad-body .pad-text h4[data-level="1"]')`;  // md.js draws a "# " heading as h4 with its level
   const PLANNING = '# Planning\n\nEvery plan names its rows.\n\n| Part | Rule |\n|---|---|\n| Scope | One issue at a time |\n| Tests | Each row has one |\n';
   const shots = async (name) => { for (const [w, h] of [[1600, 1000], [1100, 800]]) { await T.size(w, h); await T.shot(`${name}-${w}`); } await T.size(1600, 1000); };

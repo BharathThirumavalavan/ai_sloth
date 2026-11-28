@@ -1,11 +1,11 @@
 'use strict';
 // The task's own links in chat, notes and reports (md.js makes them): path/to/file.ts:234 and :234-236 open that file at that
-// line in the editor beside the chat, the lines lit for a moment; comment:k12 opens the file at that review comment; note:n4 and
+// line in the editor beside the chat, the lines lit with the caret on them; comment:k12 opens the file at that review comment; note:n4 and
 // doc:the-slug open a note or a doc (the Notes part registers how: REFS.open). A path is a link only when the file exists in
 // the task's folder (bridge files_exist); the other words are links as soon as they are drawn. Text only: nothing is ever markup.
 // Loaded after docs.js and comments.js, whose editors and comments it uses.
 
-const REFS = { exists: new Map(), asking: false, queued: new Set(), open: {} /* kind -> (id) => opens it, by the Notes part */ };
+const REFS = { exists: new Map(), asking: false, queued: new Set(), band: null, open: {} /* kind -> (id) => opens it, by the Notes part */ };
 
 // a tab in the editor group beside the chat (the next group, else a new one to its right), so the chat stays in view
 function openBeside(tab) {
@@ -22,16 +22,20 @@ function openFileBeside(path, line = null, end = null) {
   openBeside({ kind: 'file', key, path });
   if (line) lightLines(key, line, end || line);
 }
-// once the editor shows the file: the cursor on the line, the line in the middle, a band over the lines for two seconds
+// once the editor shows the file: the caret on the line, the line in the middle, a band over the lines until the caret
+// leaves them or another link lights others
 async function lightLines(key, line, end) {
+  REFS.band?.();
   for (let i = 0; i < 40; i++) {
-    const g = [...G.values()].find((x) => x.codeKey === key && x.code?.getModel());
+    const g = [...G.values()].find((x) => x.codeKey === key && x.code?.getModel() && activeTab(x.id)?.key === key);
     if (g) {
       const ed = g.code, last = Math.min(end, ed.getModel().getLineCount());
       ed.setPosition({ lineNumber: Math.min(line, last), column: 1 });
       ed.revealLineInCenter(Math.min(line, last));
+      ed.focus();
       const band = ed.createDecorationsCollection([{ range: new monaco.Range(line, 1, last, 1), options: { isWholeLine: true, className: 'bg-deep' } }]);
-      setTimeout(() => band.clear(), 2000);
+      const moved = ed.onDidChangeCursorPosition((e) => { if (e.position.lineNumber < line || e.position.lineNumber > last) REFS.band(); });
+      REFS.band = () => { band.clear(); moved.dispose(); REFS.band = null; };
       return;
     }
     await new Promise((r) => setTimeout(r, 100));

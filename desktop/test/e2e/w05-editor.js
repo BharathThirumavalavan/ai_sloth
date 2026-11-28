@@ -71,7 +71,7 @@ module.exports = (step, T) => {
     assert.equal(fx.rows('notepad.jsonl').length, before + 1);
     assert.deepEqual((({ title, text }) => [title, text])(fx.rows('notepad.jsonl').at(-1)), ['From greet.js', '```\nreturn \'hi \' + name;\n```']);
     // another tab shows: the file's facts leave the status bar
-    await T.click('.doc-tab[data-key="chat"]');
+    await T.click('.egroup [data-key="chat"]');
     await T.until('the chat shows: no file facts', `document.querySelector('#sb-file-facts').textContent === ''`);
     // a markdown file: its preview, then its source and back by one title icon, as VS Code's markdown preview
     await openFile('w05-guide.md');

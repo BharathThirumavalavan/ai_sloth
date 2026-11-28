@@ -258,7 +258,7 @@ function paintTabs() {
     const g = G.get(id), lg = Layout.group(l, id);
     if (!g) continue;
     const tabs = lg.tabs.map((t) => ({ t, gid: id, T: tabKind(t), name: tabKind(t).name(t), note: tabKind(t).note?.(t), cls: tabKind(t).cls?.(t), on: t.key === lg.active, dirty: isDirty(t.key), preview: lg.preview === t.key }));
-    keyed(g.strip, tabs.map((r) => [r.t.key, r.name, r.note, r.cls, r.on, r.dirty, r.preview, !!r.t.pinned]), () => tabs.map(tabOnStrip));
+    keyed(g.strip, [l.groups.length, tabs.map((r) => [r.t.key, r.name, r.note, r.cls, r.on, r.dirty, r.preview, !!r.t.pinned])], () => tabs.map(tabOnStrip));
     paintActions(g, activeTab(id));
     rows.push(...tabs.filter((r) => r.t.kind !== 'chat'));
   }
@@ -273,11 +273,23 @@ function paintTabs() {
     : h('div', { class: 'px-5 py-1 text-body-small text-on-surface-variant', text: 'No open editors' })));
 }
 const closeMark = (t, name, dirty) => h('button', { type: 'button', class: 'doc-x', 'data-close': t.key, 'aria-label': `Close ${name}`, title: dirty ? 'Not saved. Close (asks first)' : 'Close (ctrl+w)' }, Files.icon('close'));
+// The chat heads its group as a chip. Its × shows the group's other tab last seen; alone in its group, the chat moves
+// behind the next group's tab and its pane goes. Alone in the window, it has no ×.
+function chatHead(gid, on) {
+  const lg = Layout.group(S.layout, gid), next = lg.mru.find((k) => k !== 'chat') || lg.tabs.find((t) => t.key !== 'chat')?.key;
+  const other = Layout.order(S.layout).find((id) => id !== gid);
+  const close = () => (next ? showTab(next, gid) : setLayout(Layout.activate(Layout.move(S.layout, 'chat', gid, other, 0), other, Layout.group(S.layout, other).active)));
+  const chip = withId(M3.chatChip({ open: on, onToggle: (open) => (open ? go('chat') : close()) }), null, { ...pillAttrs({ key: 'chat', kind: 'chat' }, on), title: TABS.chat.title() });
+  chip.querySelector('span:not(.icon)').classList.add('doc-name');
+  chip.querySelector('button').hidden = !next && !other;
+  return chip;
+}
+const pillAttrs = (t, on) => ({ 'data-key': t.key, 'data-tab-kind': t.kind, draggable: 'true', class: `mx-1 self-center${on ? ' on' : ''}` });
 function tabOnStrip({ t, gid, T, name, note, cls, on, dirty, preview }) {
-  if (T.hides) return withId(M3.editorTab({ label: name, icon: T.glyph, active: on, onHide: () => closeTab(t.key, gid) }), null, { 'data-key': t.key, 'data-tab-kind': t.kind, draggable: 'true', class: 'mx-1 self-center' });
-  const chat = t.kind === 'chat';
-  const mark = chat ? null : t.pinned ? h('button', { type: 'button', class: 'doc-x', 'data-unpin': t.key, 'aria-label': `Unpin ${name}`, title: 'Pinned. Click to unpin' }, Files.icon('pin')) : closeMark(t, name, dirty);
-  return h('div', { class: ['doc-tab', cls, on && 'on', dirty && 'dirty', preview && 'preview', t.pinned && !chat && 'pinned', chat && 'no-x'].filter(Boolean).join(' '), role: 'tab', tabindex: 0, draggable: 'true',
+  if (T.hides) return withId(M3.editorTab({ label: name, icon: T.glyph, active: on, onHide: () => closeTab(t.key, gid) }), null, pillAttrs(t, on));
+  if (t.kind === 'chat') return chatHead(gid, on);
+  const mark = t.pinned ? h('button', { type: 'button', class: 'doc-x', 'data-unpin': t.key, 'aria-label': `Unpin ${name}`, title: 'Pinned. Click to unpin' }, Files.icon('pin')) : closeMark(t, name, dirty);
+  return h('div', { class: ['doc-tab', cls, on && 'on', dirty && 'dirty', preview && 'preview', t.pinned && 'pinned'].filter(Boolean).join(' '), role: 'tab', tabindex: 0, draggable: 'true',
     'aria-selected': String(on), 'data-key': t.key, 'data-tab-kind': t.kind, title: T.title(t) }, T.icon(t), h('span', { class: 'doc-name', text: name }), note && h('span', { class: 'doc-note', text: note }), mark);
 }
 const actionsFor = (tab, gid) => ACTIONS.filter((a) => (a.kind === '*' || a.kind === tab.kind) && (!a.when || a.when(tab, gid))).sort((a, b) => a.order - b.order);

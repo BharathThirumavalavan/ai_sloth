@@ -5,10 +5,10 @@ const { clipboard } = require('electron');
 
 module.exports = (step, T) => {
   const { fx, assert, fs, path } = T;
-  const TAB = '.doc-tab', FILE_TAB = '.doc-tab:not([data-tab-kind="chat"])';
+  const TAB = '.doc-tab', FILE_TAB = '.doc-tab:not([data-tab-kind="chat"])', CHAT = '.egroup [data-key="chat"]';
   const row = (p) => `#grp-files [data-path="${p}"]`;
   // every group's tabs as one line each: the name, then * shown, ~ preview, ^ pinned, ! not saved
-  const groups = () => T.js(`return [...document.querySelectorAll('.egroup')].map((g) => [...g.querySelectorAll('.doc-tab')].map((t) => t.querySelector('.doc-name').textContent
+  const groups = () => T.js(`return [...document.querySelectorAll('.egroup')].map((g) => [...g.querySelectorAll('[role=tab]')].map((t) => t.querySelector('.doc-name').textContent
     + ['on', 'preview', 'pinned', 'dirty'].map((c, i) => (t.classList.contains(c) ? '*~^!'[i] : '')).join('')).join(' '))`);
   const groupsAre = (what, want) => T.until(`${what}: ${JSON.stringify(want)}`, async () => JSON.stringify(await groups()) === JSON.stringify(want)).catch(async (e) => { throw new Error(`${e.message}; the groups are ${JSON.stringify(await groups())}`); });
   // a file opened from the Files tree: one click (a preview tab), or a double click (it stays)
@@ -26,7 +26,7 @@ module.exports = (step, T) => {
   const fresh = async () => {
     await T.js(`window.confirm = () => true; Menu.close(); if (!document.querySelector('#task-quick').hidden) toggleTaskQuick(false); if (S.layout.panelOpen) Panel.toggle(false)`);
     while (await T.js(`const x = document.querySelector('${FILE_TAB} .doc-x'); if (x) x.click(); return !!x`)) await T.sleep(30);
-    await T.click(`${TAB}[data-key="chat"]`);
+    await T.click(CHAT);
     await T.openTab('code');
     await T.js(`dispatchEvent(new Event('focus'))`);
     await groupsAre('the chat alone', ['Chat*']);
@@ -38,7 +38,7 @@ module.exports = (step, T) => {
   };
   // a tab's right-click menu: open it on the tab named, in the nth group; its lines as words ("-" a divider); pick one
   const menuOn = async (name, group = 0) => {
-    await T.js(`const t = [...document.querySelectorAll('.egroup')[${group}].querySelectorAll('.doc-tab')].find((x) => x.querySelector('.doc-name').textContent === ${JSON.stringify(name)}), r = t.getBoundingClientRect();
+    await T.js(`const t = [...document.querySelectorAll('.egroup')[${group}].querySelectorAll('[role=tab]')].find((x) => x.querySelector('.doc-name').textContent === ${JSON.stringify(name)}), r = t.getBoundingClientRect();
       t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 20 }))`);
     await T.until(`the menu of ${name}`, `!!document.querySelector('.menu')`);
   };
@@ -109,8 +109,8 @@ module.exports = (step, T) => {
     await T.until('Help, from the gear', `!document.querySelector('#help').hidden && !document.querySelector('.menu')`);
     T.key('Escape');
     await T.until('help closed', `document.querySelector('#help').hidden`);
-    // the chat is the first tab of the first group: pinned, no ×, never closed
-    assert.deepEqual(await T.js(`const t = document.querySelector('.egroup .doc-tab'); return [t.dataset.key, t.querySelector('.doc-x'), t.getAttribute('aria-selected'), !!t.querySelector('svg')]`), ['chat', null, 'true', true]);
+    // the chat is a chip heading the first group: alone there it has no ×, and it is never closed
+    assert.deepEqual(await T.js(`const t = document.querySelector('.egroup [role=tab]'); return [t.dataset.key, t.querySelector('button').hidden, t.getAttribute('aria-selected'), t.querySelector('.icon')?.textContent]`), ['chat', true, 'true', 'forum']);
     T.key('w', ['control']);
     await T.sleep(200);
     await groupsAre('ctrl+w does not close the chat', ['Chat*']);
@@ -137,7 +137,7 @@ module.exports = (step, T) => {
     // ctrl+tab goes to the tab shown before; the Chat tab is the way back to the chat
     T.key('Tab', ['control']);
     await groupsAre('ctrl+tab: the tab shown before', ['Chat reminders.js* names.js~']);
-    await T.click(`${TAB}[data-key="chat"]`);
+    await T.click(CHAT);
     await groupsAre('the chat again, by its tab', ['Chat* reminders.js names.js~']);
     // the status bar, the whole window wide under every card: the user's nine items in order, each left out when it has
     // nothing to say (here no board and no ports); the limits and the errors at the right end. No hint text.
@@ -210,7 +210,7 @@ module.exports = (step, T) => {
       await T.until(`ctrl+${n}: group ${n} has the keys`, `[...document.querySelectorAll('.egroup')].findIndex((g) => g.classList.contains('focus')) === ${n - 1}`);
     }
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('.egroup')].map((g) => getComputedStyle(g.querySelector('.doc-tab.on')).boxShadow.includes('${TEAL}'))`), [false, true, false], 'only the group with the keys has the teal tab edge');
-    await T.click(`${TAB}[data-key="chat"]`);
+    await T.click(CHAT);
     await T.js(`if (!S.layout.panelOpen) Panel.toggle(true)`);
     await T.until('the chat beside two files, over the panel', `document.querySelector('#view-chat').getClientRects().length > 0 && [...document.querySelectorAll('.egroup .view-file')].filter((v) => v.getClientRects().length).length === 2 && !document.querySelector('#panel').hidden`);
     await shots('w03-groups');  // mockup 2: the chat and two files, the panel open
@@ -219,11 +219,11 @@ module.exports = (step, T) => {
     await T.js(`document.querySelectorAll('.egroup')[2].querySelector('.doc-x').click()`);
     await groupsAre('a group goes with its last tab', ['Chat names.js*', 'names.js reminders.js*']);
     // drag the chat's tab onto the right edge of the second group: a teal half shows where, and a new group is made there
-    assert.deepEqual(await drag('.egroup .doc-tab[data-key="chat"]', '.gsplit > .egroup:last-child .group-body', 0.97, 0.5), ['right', TEAL]);
+    assert.deepEqual(await drag('.egroup [data-key="chat"]', '.gsplit > .egroup:last-child .group-body', 0.97, 0.5), ['right', TEAL]);
     await groupsAre('the chat moved to a new group on that edge', ['names.js*', 'names.js reminders.js*', 'Chat*']);
     assert.deepEqual(await T.js(`return [document.querySelector('.drop-overlay'), document.body.classList.contains('tab-dragging'), document.querySelector('#view-chat').getClientRects().length > 0]`), [null, false, true], 'the mark goes with the drop; the chat shows in its new group');
     // onto a strip: it lands at the drop point (the chat, pinned, first), and the group it left goes
-    assert.deepEqual((await drag('.egroup:last-child .doc-tab[data-key="chat"]', '.egroup .doc-tabs', 0.9, 0.5))[0], 'strip');
+    assert.deepEqual((await drag('.egroup:last-child [data-key="chat"]', '.egroup .doc-tabs', 0.9, 0.5))[0], 'strip');
     await groupsAre('the chat in the first group again, its own group gone', ['Chat* names.js', 'names.js reminders.js*']);
     // onto the middle of a group: the tab moves into it
     assert.deepEqual(await drag('.gsplit > .egroup:last-child .doc-tab[data-key="file:app/reminders.js"]', '.egroup .group-body', 0.5, 0.5), ['centre', TEAL]);
@@ -371,7 +371,7 @@ module.exports = (step, T) => {
   step('W11 VS Code\'s sizes: 13px text with the chat at 13px / 1.5, a 13px command center, 11px status bar items, 12px breadcrumbs, 11px capital 600 side bar headers, 13px tabs with 16px icons, 13px 600 titles; every size is a token', async () => {
     await fresh();
     await open('app/names.js');
-    await T.click(`${TAB}[data-key="chat"]`);
+    await T.click(CHAT);
     const size = async (sel, ...more) => css(sel, 'fontSize', ...more);
     assert.deepEqual({ window: await size('body'), chat: await size('#items .note-body', 'lineHeight'), chat_title: await size('#items .head .title', 'fontWeight'), title_bar: await size('#command-center'), status: await size('#sb-folder'),
       tab: await size('.doc-tab .doc-name'), side_title: await size('#side-head', 'textTransform', 'fontWeight'), section: await size('.group[data-group="files"] .fold-name', 'textTransform', 'fontWeight'), mode: await size('#mode-chip') },
@@ -392,7 +392,7 @@ module.exports = (step, T) => {
     assert.deepEqual(sheet.match(/font-size:\s*\d+px/g) || [], [], 'no text size is a bare number in the shell\'s own sheet');
     await T.openTab('code');
     await T.js(`setLayout({ ...S.layout, sideWidth: 300 })`);
-    await T.click(`${TAB}[data-key="chat"]`);
+    await T.click(CHAT);
     await shots('w11-type');  // the chat's text at its new size, beside the side bar's headers
     await fresh();
     await T.openTab('steps');  // the part the main steps end on
