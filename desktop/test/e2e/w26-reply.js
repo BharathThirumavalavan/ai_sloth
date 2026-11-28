@@ -77,4 +77,22 @@ module.exports = (step, T) => {
     await T.until('the pill shows', `!!document.getElementById('reply-pill')`);
     await T.js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   });
+
+  step('w26 the chat box in focus has a thin, soft outline; Send is off while the box is empty or only spaces, and Enter sends nothing', async () => {
+    const set = (v) => T.js(`const m = document.querySelector('#msg'); m.focus(); m.value = ${JSON.stringify(v)}; m.dispatchEvent(new Event('input', { bubbles: true }))`);
+    await set('');
+    assert.deepEqual(await T.js(`const s = getComputedStyle(document.querySelector('#box')); return [s.outlineWidth, s.outlineStyle, /0\\.4\\)$/.test(s.outlineColor)]`), ['1px', 'solid', true], 'focus: 1px of primary at 40%, no thick ring');
+    const calls = fx.calls().length;
+    for (const v of ['', '   ']) {
+      await set(v);
+      assert.equal(await T.js(`return document.querySelector('#send').disabled`), true, `Send off for ${JSON.stringify(v)}`);
+      T.key('Enter');
+      await T.sleep(300);
+      assert.deepEqual([fx.calls().length, await T.js(`return document.querySelector('#pending').childElementCount`)], [calls, 0], 'Enter sends nothing');
+    }
+    await set('a line');
+    assert.equal(await T.js(`return document.querySelector('#send').disabled`), false, 'Send on once there is text');
+    await set('');
+    assert.equal(await T.js(`return document.querySelector('#send').disabled`), true);
+  });
 };
