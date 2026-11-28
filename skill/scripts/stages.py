@@ -53,13 +53,22 @@ def save(g, s):
 
 
 @contextmanager
-def locked(g):
-    fd = os.open(Path(g) / ".stage.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)  # never through a link
+def locked(g, name=".stage.lock"):
+    fd = os.open(Path(g) / name, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)  # never through a link
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
         yield
     finally:
         os.close(fd)
+
+
+def stage_at(s, at):
+    """The name of the stage a task was at, at that time, as a slug ('plan'); None for a task without stages."""
+    if not s or "history" not in s:
+        return None
+    history = s["history"]
+    n = next((h["to"] for h in reversed(history) if h["at"] <= at), history[0]["from"] if history else s["stage"])
+    return NAMES[n - 1].lower().replace(" ", "-")
 
 
 def last(s):
@@ -81,14 +90,16 @@ def start(g, code=True):
     return load(g)
 
 
-def sign(g, what):
-    """The agent signs off the current stage: it says what it checked. A new move clears it."""
+def sign(g, what, stage=None):
+    """The agent signs off the current stage (the one named, when given): it says what it checked. A new move clears it."""
     if not str(what).strip():
         return False, "Say what you checked: stages.py sign <group> \"<what>\"."
     with locked(g):
         s = load(g)
         if s is None or s is BROKEN:
             return False, "This task has no stages, or its stage.json cannot be read."
+        if stage is not None and (type(stage) is not int or stage != s["stage"]):
+            return False, f"The task is at stage {s['stage']}; you sign off only the stage it is at."
         s["signed"]["agent"] = {"at": now(), "what": str(what).strip()}
         save(g, s)
     return True, f"signed off stage {s['stage']} ({NAMES[s['stage'] - 1]}): the user's stage card moves it on"

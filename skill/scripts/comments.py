@@ -4,7 +4,7 @@ and the user resolves, closes or assigns each one. One store, <group>/comments.j
 latest line per id wins. The window and the sessions' tools (notepad_mcp.py) both come through here.
 
 A record: {id, at, by, file, line, end_line, side, commit, text, kind, rule, severity, blocking, body, status, assignee,
-replies}. file is relative to the task's working folder; commit null means the working tree; text is the commented lines
+replies}. file is relative to the task's working folder, or doc:<slug> for a report or plan page; commit null means the working tree; text is the commented lines
 as they were, so the window finds them again after edits. Two sorts: a review comment (kind review or lint) needs an end
 state (resolved, resolved_by_ai accepted by the user, closed or cancelled) and may block the Review stage while open; an
 info comment (kind info) never blocks, needs no action, and may be deleted: a line with status "deleted" keeps the history.
@@ -94,6 +94,12 @@ def open_blocking(g):
 
 def lines_of(g, file, commit):
     """The file's lines at that commit (None: the working tree); (lines, None) or (None, why not)."""
+    if str(file).startswith("doc:"):
+        import task_docs
+        slug = file[4:]
+        if commit is not None or slug not in {e.get("slug") for e in task_docs.index(g)}:
+            return None, f"There is no page {file} (a report, plan or document, as doc:<slug>, with no commit)."
+        return (Path(g) / "docs" / f"{slug}.md").read_text(errors="replace").splitlines(), None
     w = cards.work(g)
     if not w:
         return None, "This task names no working folder."
@@ -198,28 +204,39 @@ def assign(g, cid, role):
 
 
 def from_lint(g, findings, repo):
-    """rules.py lint findings (in code_findings' form) as blocking lint comments; repo is the repository folder."""
+    """rules.py lint findings (in code_findings' form) as blocking lint comments; repo is the repository folder. A finding
+    with an open lint comment on the same file, line and rule keeps that comment."""
     out = []
     w = cards.work(g)
+    still = {(r["file"], r["line"], r["rule"]): r for r in records(g) if r["kind"] == "lint" and r["status"] in ("open", "resolved_by_ai")}
     for f in findings:
         rel = str((Path(repo) / f["path"]).resolve().relative_to(w)) if w and cards.inside(Path(repo) / f["path"], w) else f["path"]
+        if (rel, f["lines"][0], f["rule"]) in still:
+            out.append(still[(rel, f["lines"][0], f["rule"])])
+            continue
         r, why = add(g, "lint", rel, f["lines"][0], f'{f["rule"]} "{f["words"]}": {f["what"]}', end_line=f["lines"][1], kind="lint", rule=f["rule"], severity="major")
         out.append(r or {"problem": why, "finding": f})
     return out
 
 
-def lint_changed(g):
-    """Every changed file of every task repository against Lint rules.json (rules.py), as lint comments; and what could not be checked."""
+def changed(repo):
+    """The repository's changed and new files, by their paths in it."""
+    names = subprocess.run(["git", "-C", repo, "diff", "--name-only", "HEAD"], capture_output=True, text=True).stdout.split() + \
+        subprocess.run(["git", "-C", repo, "ls-files", "--others", "--exclude-standard"], capture_output=True, text=True).stdout.split()
+    return sorted(set(names))
+
+
+def lint_changed(g, only=None):
+    """Every changed file of every task repository (only: those of these task paths) against Lint rules.json, as lint
+    comments; and what could not be checked."""
     import rules
     out, missing = [], []
     for repo in cards.folders(g):
         if not (Path(repo) / ".git").exists():
             continue
-        names = subprocess.run(["git", "-C", repo, "diff", "--name-only", "HEAD"], capture_output=True, text=True).stdout.split() + \
-            subprocess.run(["git", "-C", repo, "ls-files", "--others", "--exclude-standard"], capture_output=True, text=True).stdout.split()
-        for name in sorted(set(names)):
+        for name in changed(repo):
             f = Path(repo, name)
-            if not f.is_file():
+            if not f.is_file() or (only is not None and str(f.resolve().relative_to(cards.work(g))) not in only):
                 continue
             old = subprocess.run(["git", "-C", repo, "show", f"HEAD:{name}"], capture_output=True, text=True)
             found, miss = rules.lint_findings(repo, name, old.stdout if old.returncode == 0 else "", f.read_text(errors="replace"))
