@@ -110,16 +110,53 @@
   const needLine = ({ label, done }) => h('li', { class: 'flex items-center gap-2 text-body-medium text-on-surface' },
     icon(done ? 'check_circle' : 'radio_button_unchecked', { size: 18, cls: done ? 'text-success-icon' : 'text-on-surface-variant' }), label);
 
-  function stageCard({ stages = [], current = 0, needs = [], onApprove, onSendBack } = {}) {
+  const fileChip = (ref, onFile) => linkChip({ kind: 'path', ref, onClick: onFile && (() => onFile(ref)) });
+  const labelled = (label, text) => text && h('p', { class: 'm-0' }, h('span', { class: 'text-label-medium-emphasized text-on-surface', text: `${label}: ` }), text);
+  function planStep({ title, files = [], detail, why, also }, i, onFile) {
+    const more = h('div', { hidden: true, class: 'flex flex-col gap-1 pb-3 pl-14 pr-3 text-body-small text-on-surface-variant' },
+      detail && h('p', { class: 'm-0', text: detail }), labelled('Why', why), labelled('Also changes', also));
+    const arrow = icon('chevron_right', { size: 20, cls: 'text-on-surface-variant' });
+    const head = h('button', { type: 'button', 'aria-expanded': 'false', class: 'state-layer flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-medium border-0 bg-transparent px-2 text-left font-sans text-label-large-emphasized text-on-surface',
+      onclick: () => { more.hidden = !more.hidden; head.setAttribute('aria-expanded', String(!more.hidden)); arrow.textContent = more.hidden ? 'chevron_right' : 'expand_more'; } },
+    arrow, h('span', { class: 'flex size-5 shrink-0 items-center justify-center rounded-full bg-surface-container-highest text-label-small text-on-surface-variant', text: String(i + 1) }),
+    h('span', { class: 'min-w-0 flex-1', text: title }));
+    return h('li', { 'data-plan-step': i + 1, class: 'flex flex-col rounded-medium bg-surface-container-highest' },
+      h('div', { class: 'flex items-center gap-2 pr-3' }, head, h('span', { class: 'flex shrink-0 flex-wrap justify-end gap-1' }, files.map((f) => fileChip(f, onFile)))), more);
+  }
+  const planList = ({ rows = [], onFile } = {}) => h('ol', { 'aria-label': 'The plan\'s changes', class: 'm-0 flex list-none flex-col gap-2 p-0' }, rows.map((r, i) => planStep(r, i, onFile)));
+
+  const WORK = {
+    done: { glyph: 'check_circle', tint: 'text-success-icon', role: 'success', seg: 'bg-success-icon' },
+    now: { glyph: 'radio_button_checked', tint: 'text-primary', role: 'info', seg: 'bg-primary' },
+    next: { glyph: 'radio_button_unchecked', tint: 'text-outline', role: 'neutral', seg: 'bg-outline-variant' },
+  };
+  const workStep = ({ title, state, label, latest, who, why }) => h('li', { 'data-state': state, title: why || null, class: 'flex flex-col gap-0.5 rounded-medium bg-surface-container-highest px-3 py-2.5' },
+    h('div', { class: 'flex items-center gap-2' }, icon(WORK[state].glyph, { size: 20, filled: state === 'done', cls: WORK[state].tint }),
+      h('span', { class: 'min-w-0 flex-1 text-body-medium text-on-surface', text: title }),
+      statusBadge({ role: WORK[state].role, label, icon: null, small: true }),
+      who && avatar({ initials: who[0].toUpperCase(), agent: true, size: 24, label: who })),
+    latest && h('span', { class: 'pl-7 text-body-small text-on-surface-variant', text: `— ${latest}` }));
+
+  // plan: the changes of a plan waiting for a yes, each folding open; work: the agreed plan's changes and how far each got.
+  // Neither: what the stage needs.
+  function stageCard({ stages = [], current = 0, meta, badge, note, history, lead, plan, work, needs = [], onApprove, onSendBack, onFile } = {}) {
     const stage = stages[current];
     const reason = chatInput({ placeholder: 'Reason', sendIcon: 'arrow_forward', onSend: (text) => onSendBack?.(text) });
     const body = h('div', { class: 'flex flex-col gap-4' },
-      stageStrip(stages, current),
-      h('div', { class: 'flex items-baseline gap-2' },
-        h('h3', { class: 'm-0 flex-1 text-title-large-emphasized text-on-surface', text: stage.name }),
-        h('span', { class: 'text-label-large text-on-surface-variant', text: `Stage ${current + 1} of ${stages.length}` })),
-      h('div', { class: 'flex flex-col gap-2' }, h('span', { class: 'text-label-large-emphasized text-on-surface-variant', text: 'Needed' }),
-        h('ul', { class: 'm-0 flex list-none flex-col gap-1 p-0' }, needs.map(needLine))),
+      h('div', { class: 'flex items-center gap-3' }, stageStrip(stages, current),
+        h('span', { class: 'ml-auto shrink-0 text-label-medium text-on-surface-variant', text: meta || `Stage ${current + 1} of ${stages.length}` })),
+      h('div', { class: 'flex flex-col gap-1' },
+        h('div', { class: 'flex flex-wrap items-center gap-2' },
+          h('h3', { class: 'm-0 text-title-large-emphasized text-on-surface', text: stage.name }),
+          badge && statusBadge({ role: work ? 'success' : 'neutral', label: badge, icon: null, small: true }),
+          note && h('span', { class: 'text-label-medium text-on-surface-variant', text: note }),
+          history && h('span', { 'data-history': '', class: 'inline-flex h-6 items-center gap-1 rounded-small bg-surface-container-highest px-2 text-label-medium text-on-surface-variant' }, icon('history', { size: 14 }), history)),
+        lead && h('p', { class: 'm-0 text-body-small text-on-surface-variant', text: lead }),
+        work && h('div', { 'aria-hidden': 'true', class: 'mt-1 flex gap-1' }, work.map((w) => h('span', { class: `h-1 w-12 rounded-full ${WORK[w.state].seg}` })))),
+      plan ? planList({ rows: plan, onFile })
+        : work ? h('ol', { 'aria-label': 'Work on the plan', class: 'm-0 flex list-none flex-col gap-2 p-0' }, work.map(workStep))
+          : h('div', { class: 'flex flex-col gap-2' }, h('span', { class: 'text-label-large-emphasized text-on-surface-variant', text: 'Needed' }),
+            h('ul', { class: 'm-0 flex list-none flex-col gap-1 p-0' }, needs.map(needLine))),
       h('div', { class: 'flex flex-wrap gap-2' }, signBadge('you', stage.you), signBadge('agent', stage.agent)),
       h('div', { class: 'flex flex-wrap gap-2' },
         button({ label: 'Approve', icon: 'check', size: 32, onClick: () => onApprove?.() }),
@@ -343,5 +380,5 @@
       h('div', {}, button({ label: 'Delete', icon: 'delete', variant: 'quiet', onClick: () => onDelete?.() })));
   }
 
-  Object.assign(root.M3, { agentRow, agentsChip, stageList, stageCard, taskCard, boardColumn, statusBar, searchField, approvalCard, deviationCard, ruleRow, ruleProposalCard, reviewComment, infoComment });
+  Object.assign(root.M3, { agentRow, agentsChip, stageList, stageCard, planList,taskCard, boardColumn, statusBar, searchField, approvalCard, deviationCard, ruleRow, ruleProposalCard, reviewComment, infoComment });
 })(window);

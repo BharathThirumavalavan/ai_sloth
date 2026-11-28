@@ -177,18 +177,29 @@ function paintPeek() {
   paintPrompt();
 }
 
-// The amber card of a session waiting at a question of its own: the question and one button per option. An answer
-// is sent only on a click or the option's own number key on its page, and only for the very question this card shows.
+// The card of a session waiting at a question of its own: the question and one button per option, the first filled,
+// a No outlined. An answer is sent only on a click or the option's own number key on its page, and only for the very
+// question this card shows.
+const CHOICE_LOOK = {
+  go: ['bg-primary text-on-primary', 'arrow_forward'],
+  also: ['bg-secondary-container text-on-secondary-container', 'done_all'],
+  stop: ['border border-solid border-outline bg-transparent text-error', 'close'],
+};
+const choiceLook = (label, i) => CHOICE_LOOK[/^no\b/i.test(label) ? 'stop' : i === 0 ? 'go' : 'also'];
 function paintPrompt() {
   const p = watchingSession() ? S.peek?.prompt : null, card = $('#prompt-card'), role = S.role;
   card.hidden = !p;
   if (S.promptId !== (p?.id ?? null)) Object.assign(S, { promptId: p?.id ?? null, promptSince: Date.now() });
   if (p) {
     keyed(card, [role, p], () => [
-      h('div', { class: 'card-head' }, h('span', { class: 'dot', text: '●' }), h('span', { class: 'title', text: `${role} asks ${p.menu ? 'you to choose' : 'permission'}` })),
-      h('div', { class: 'card-text', text: p.question }),
-      h('div', { class: 'choices' }, p.options.map(([n, label]) => h('button', { 'data-choice': n, onclick: () => answer(n), text: `${n} ${label}` }))),
-      h('div', { class: 'card-hint', text: `or press ${p.options.map(([n]) => n).join(', ')}` }),
+      h('div', { class: 'flex items-center gap-2 text-title-medium-emphasized' }, M3.icon('key', { size: 20 }), `${role} asks ${p.menu ? 'you to choose' : 'permission'}`),
+      h('div', { class: 'card-text max-h-48 overflow-y-auto whitespace-pre-wrap text-body-large', text: p.question }),
+      h('div', { class: 'choices flex flex-col gap-2' }, p.options.map(([n, label], i) => {
+        const [look, glyph] = choiceLook(label, i);
+        return h('button', { type: 'button', 'data-choice': n, onclick: () => answer(n), class: `state-layer flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-full px-4 py-2 text-left font-sans text-label-large ${look}` },
+          h('span', { class: 'min-w-0 flex-1', text: `${n} ${label}` }), M3.icon(glyph, { size: 18 }));
+      })),
+      h('div', { class: 'text-center text-label-medium opacity-80', text: `or press ${p.options.map(([n]) => n).join(', ')}` }),
     ]);
   }
 }

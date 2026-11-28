@@ -291,7 +291,7 @@ function paintCard() {
   }
   keyed(box, [c, S.cardMode, all.length, mayAlways, CR.words], () => {
     if (S.cardMode === 'steps') {
-      return [M3.approvalCard({ title: c.title, steps: (c.exact.steps || []).map((s, n) => `${stepId(s, n + 1)}. ${s.what}`), actions: [cardBack(mode)], onSend: (picked) => answerSteps(c, picked) })];
+      return [M3.approvalCard({ title: c.title, steps: (c.exact.steps || []).map((s) => s.what), actions: [cardBack(mode)], onSend: (picked) => answerSteps(c, picked) })];
     }
     if (c.kind === 'deviation' && !c.invalid) return deviationPinned(c);
     if (c.kind === 'lint-rule' && !c.invalid) return rulePinned(c);

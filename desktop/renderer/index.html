@@ -29,6 +29,7 @@
 
   <aside id="side" aria-label="Side bar">
     <div id="side-head"><span id="side-name"></span></div>
+    <nav id="side-settings" class="st-menu" aria-label="Settings sections"></nav>
     <div id="side-scroll">
     <section class="group" data-group="steps">
       <button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Steps</span><span class="fold-sum"></span></button>
@@ -110,7 +111,6 @@
     <div id="views">
       <section id="view-chat" class="view font-sans">
         <div class="progress-line" aria-hidden="true"><div class="progress-bit"></div></div>
-        <div id="plan"></div>
         <div id="build-pin"></div>
         <div id="step-notes"></div>
         <div id="chat-box">
@@ -163,7 +163,7 @@
           <div id="peek-label" class="flex text-label-medium text-on-surface-variant"><span id="peek-label-left"></span><span id="peek-label-right" class="ml-auto"></span></div>
           <div id="peek-screen" class="min-h-0 overflow-auto whitespace-pre rounded-large bg-surface-container-lowest p-4 font-mono text-body-medium text-on-surface" tabindex="-1"></div>
           <div id="peek-info" class="relative flex flex-col gap-3 rounded-large bg-surface-container p-4 font-sans text-body-medium text-on-surface"></div>
-          <section id="prompt-card" aria-label="Permission asked" hidden></section>
+          <section id="prompt-card" class="flex flex-col gap-3 rounded-large bg-warn-container p-4 font-sans text-on-warn-container" aria-label="Permission asked" hidden></section>
         </section>
       </div>
 

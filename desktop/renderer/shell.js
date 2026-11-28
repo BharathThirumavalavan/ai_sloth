@@ -166,15 +166,23 @@ function openProfile(anchor) {
     paintUser(r.settings.user);
     close();
   };
+  const row = (glyph, label, onClick, trailing) => M3.h('button', { type: 'button', onclick: onClick, 'data-act': glyph,
+    class: 'state-layer m-0 flex h-10 w-full cursor-pointer items-center gap-3 rounded-medium border-0 bg-transparent px-3 text-left font-sans text-label-large text-on-surface' },
+  M3.icon(glyph, { size: 20, cls: 'text-on-surface-variant' }), M3.h('span', { class: 'flex-1', text: label }), trailing);
+  const edit = M3.h('div', { hidden: true, class: 'flex flex-col gap-3 px-1' }, field('name', 'Name', 'text'), field('email', 'Email', 'email'), field('about', 'About you', 'text'), said,
+    M3.h('div', { class: 'flex justify-end gap-2' }, M3.button({ label: 'Cancel', variant: 'text', onClick: () => close() }), M3.button({ label: 'Save', onClick: save })));
+  const saved = M3.h('span', { class: 'rounded-small bg-surface-container-highest px-2 font-mono text-label-small text-on-surface-variant empty:hidden' });
+  api.secrets().then((list) => { saved.textContent = list.length ? `${list.length} saved` : ''; });
   const panel = M3.card({ variant: 'elevated', children: [
     M3.h('div', { class: 'flex items-center gap-3' }, M3.avatar({ initials: initialsOf(u.name), size: 40 }),
       M3.h('div', { class: 'min-w-0' }, M3.h('div', { class: 'truncate text-title-medium text-on-surface', text: u.name || 'Your name' }),
         M3.h('div', { class: 'truncate text-body-small text-on-surface-variant', text: u.email }))),
-    M3.h('div', { class: 'mt-3 flex flex-col gap-3' }, field('name', 'Name', 'text'), field('email', 'Email', 'email'), field('about', 'About you', 'text'), said)],
-  actions: [M3.button({ label: 'Cancel', variant: 'text', onClick: () => close() }), M3.button({ label: 'Save', onClick: save })] });
+    M3.divider(),
+    row('person', 'Edit profile', () => { edit.hidden = !edit.hidden; if (!edit.hidden) edit.querySelector('input').focus(); }), edit,
+    row('key', 'Secrets', () => { close(); showSideTab('notes'); }, saved)] });
   withId(panel, 'profile', { class: 'w-72' });
   close = M3.popover(panel, anchor, { side: 'above', align: 'start' });
-  panel.querySelector('input').focus();
+  panel.querySelector('button').focus();
 }
 
 const withId = (el, id, attrs = {}) => {

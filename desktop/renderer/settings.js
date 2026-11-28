@@ -3,7 +3,8 @@
 //   Human intervention  what you are asked to approve: one of three positions, or each kind of approval card by itself
 //   Steps      the steps the window lists, each with the sign that the task reached it
 //   Connections  the task platform, the messages and the other tools a preset's sessions may use
-//   Tasks      what holds for every task: the preset new tasks start with, the side bar, pull requests, page links// Every rule is checked where the settings are read (settings.py, through the bridge): a change that is wrong in one
+//   Tasks      what holds for every task: the preset new tasks start with, the side bar, pull requests, page links
+// Every rule is checked where the settings are read (settings.py, through the bridge): a change that is wrong in one
 // part saves nothing, and the page says which part. This file only draws, and keeps what is being typed until Save.
 // It uses app.js's own helpers (h, $, api, status); it is loaded before app.js and runs only when a page is opened.
 const Settings = (() => {
@@ -44,18 +45,6 @@ const Settings = (() => {
     document.querySelectorAll('#view-settings [data-save]').forEach((b) => { b.disabled = same; b.title = same ? 'Nothing changed yet' : ''; });
     if (SS.dotShown !== !same) { SS.dotShown = !same; Tabs.paint(); }
   }
-  // The section list's width: one for every task, kept as VS Code keeps its own (settingsEditor2's splitViewWidth)
-  const TOC_KEY = 'sloth-settings-toc', TOC_START = 200;
-  const tocWidth = () => { try { return Number(localStorage.getItem(TOC_KEY)) || TOC_START; } catch { return TOC_START; } };
-  function setToc(w) {
-    $('#view-settings').style.setProperty('--st-toc-w', `${w}px`);
-    try { localStorage.setItem(TOC_KEY, String(w)); } catch { /* only the width is lost */ }
-  }
-  // 100px at the narrowest; the page beside it keeps 500px (settings.css .st-menu says the same for a window made smaller)
-  const dragToc = (e) => {
-    const r = e.currentTarget.previousElementSibling.getBoundingClientRect(), grip = e.clientX - r.right, most = $('#view-settings').getBoundingClientRect().width - 500;
-    drag(e, (x) => setToc(Math.round(Math.max(100, Math.min(most, x - grip - r.left)))));
-  };
   for (const kind of ['input', 'change', 'click']) document.addEventListener(kind, (e) => { if (e.target.closest?.('#view-settings')) queueMicrotask(markSave); });
   const cur = () => SS.data.presets.find((p) => p.name === SS.preset) || SS.data.presets[0];
   const hasTask = () => !!SS.data.task;
@@ -77,6 +66,7 @@ const Settings = (() => {
     Object.assign(SS, { page: page || SS.page, open: null, sub: null, said: null, big: false });
     if (!SS.data.presets.some((p) => p.name === SS.preset)) SS.preset = SS.data.task?.preset && SS.data.presets.some((p) => p.name === SS.data.task.preset) ? SS.data.task.preset : SS.data.default;
     drafts();
+    if (!S.layout.sideOpen) setLayout({ ...S.layout, sideOpen: true });  // its sections are in the side bar
     go('settings');
   }
 
@@ -274,11 +264,11 @@ const Settings = (() => {
         h('div', { class: 'st-stops', 'aria-hidden': 'true' }, LEVELS.map((l) => h('span', { class: level === l ? 'on' : null, text: l.words }))),
         h('p', { class: 'st-sub', text: level ? level.about : live.length ? 'Your own mix, set for each kind below.' : 'Nothing is allowed.' })),
       h('div', { class: 'st-list' },
-        row('kinds', [h('span', { text: 'For each kind of approval' }), h('span', { class: 'st-v', 'data-level-words': '', text: level ? level.words : live.length ? 'Your own mix' : 'Nothing is allowed' })], SS.sub === 'kinds', repaint(() => { SS.sub = SS.sub === 'kinds' ? null : 'kinds'; })),
+        row('kinds', [M3.icon('tune', { size: 20, cls: 'text-primary' }), h('span', { text: 'For each kind of approval' }), h('span', { class: 'st-v st-badge', 'data-level-words': '', text: level ? level.words : live.length ? 'Your own mix' : 'Nothing is allowed' })], SS.sub === 'kinds', repaint(() => { SS.sub = SS.sub === 'kinds' ? null : 'kinds'; })),
         SS.sub === 'kinds' ? [SS.data.kinds.filter((k) => kindShown(k, conn)).map((k) => h('div', { class: 'st-row static' }, h('span', { text: kindWords(k, conn) }),
           select(mine[k], SS.data.permission_values.map((v) => [v, PERMISSION_WORDS[v]]), (v) => { mine[k] = v; paint(); document.querySelector(`[data-kind="${k}"]`)?.focus(); }, { class: 'st-in st-narrow', 'aria-label': kindWords(k, conn), 'data-kind': k }))),
         ] : null,
-        h('div', { class: 'st-row static locked' }, h('span', { text: 'A push to a repository\'s main branch' }), h('span', { class: 'st-amber', text: 'Always asks you' }))),
+        h('div', { class: 'st-row static locked' }, M3.icon('lock', { size: 18, cls: 'text-warn-icon' }), h('span', { text: 'A push to a repository\'s main branch' }), M3.statusBadge({ role: 'warn', label: 'Always asks you', icon: 'shield' }))),
       saveBar('Can change while a task runs.', () => act(SS.scope === 'task' ? 'task' : 'every_task', { permissions: SS.scope === 'task' ? Object.fromEntries(Object.entries(mine).filter(([k, v]) => v !== SS.data.permissions[k])) : mine }))];
   }
 
@@ -302,7 +292,7 @@ const Settings = (() => {
             tool('arrow_downward', 'Move down', move(i, 1), {}, i === list.length - 1),
             h('span', { class: 'ml-auto' }, tool('delete', 'Remove step', repaint(() => { list.splice(i, 1); SS.open = null; }), { 'data-remove': String(i) }, list.length === 1)))) : null])),
       h('div', { class: 'st-actions' },
-        btn('Add a step', repaint(() => { list.push({ name: 'New step', when: { file: 'reports/' } }); SS.open = list.length - 1; }), { 'data-add': 'step' }),
+        withId(M3.button({ label: 'Add a step', icon: 'add', variant: 'tonal', onClick: repaint(() => { list.push({ name: 'New step', when: { file: 'reports/' } }); SS.open = list.length - 1; }) }), null, { 'data-add': 'step' }),
         btn('Reset the steps', repaint(() => { list.splice(0, list.length, ...copy(SS.data.usual_steps)); SS.open = null; }), { 'data-usual': 'steps' })),
       saveBar('Can change while a task runs.', () => (SS.scope === 'task' ? act('task', { steps: list }) : act('preset_save', { name: SS.preset, agents: agentsOut(SS.draft.agents), steps: list })))];
   }
@@ -364,18 +354,16 @@ const Settings = (() => {
     const usesPreset = SS.page === 'team' || SS.page === 'connections' || (SS.page === 'steps' && SS.scope !== 'task');
     const links = (pages, label) => M3.list({ label, selected: SS.page, items: pages.map(([id, words, icon]) => ({ id, label: words, icon })),
       onSelect: (id) => { Object.assign(SS, { page: id, open: null, sub: null, said: null, big: false, scope: 'all' }); paint(); } });
-    $('#view-settings').style.setProperty('--st-toc-w', `${tocWidth()}px`);
+    $('#side-settings').replaceChildren(h('div', { class: 'flex h-9 items-center px-3 text-title-small-emphasized text-on-surface', text: 'Settings' }),
+      field('Preset', select(SS.preset, SS.data.presets.map((p) => [p.name, presetWords(p) + (p.name === SS.data.default ? ' · new tasks' : '')]), (v) => { SS.preset = v; Object.assign(SS, { open: null, sub: null, said: null }); drafts(); paint(); },
+        { class: 'st-in mono', 'data-preset-pick': '', disabled: !usesPreset, title: usesPreset ? 'The preset these pages show' : 'This page is not about one preset' })),
+      links(PAGES, 'Settings for a preset'),
+      h('div', { class: 'st-menu-label px-4 pt-4 text-label-medium text-on-surface-variant', text: 'For every task' }), links([['tasks', 'Tasks', 'task_alt']], 'Settings for every task'));
     $('#view-settings').replaceChildren(
-      h('div', { class: 'st-body' }, h('nav', { class: 'st-menu', 'aria-label': 'Settings sections' },
-        field('Preset', select(SS.preset, SS.data.presets.map((p) => [p.name, presetWords(p) + (p.name === SS.data.default ? ' · new tasks' : '')]), (v) => { SS.preset = v; Object.assign(SS, { open: null, sub: null, said: null }); drafts(); paint(); },
-          { class: 'st-in mono', 'data-preset-pick': '', disabled: !usesPreset, title: usesPreset ? 'The preset these pages show' : 'This page is not about one preset' })),
-        links(PAGES, 'Settings for a preset'),
-        h('div', { class: 'st-menu-label px-4 pt-2 text-label-medium text-on-surface-variant', text: 'For every task' }), links([['tasks', 'Tasks', 'task_alt']], 'Settings for every task')),
-      h('div', { class: 'st-resizer', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Section list width', onmousedown: dragToc, ondblclick: () => setToc(TOC_START) }),
       h('main', { class: 'st-main' }, h('div', { class: 'st-page' },
         SS.data.problem ? h('div', { class: 'st-alert', role: 'alert', text: `The settings file cannot be used as it is, so the usual settings show. ${SS.data.problem}` }) : null,
         { team: pageTeam, part: pagePart, steps: pageSteps, connections: pageConnections, tasks: pageTasks }[SS.page](),
-        SS.said ? h('div', { class: SS.said.ok ? 'st-said ok' : 'st-said bad', role: SS.said.ok ? 'status' : 'alert', text: SS.said.text }) : null))));
+        SS.said ? h('div', { class: SS.said.ok ? 'st-said ok' : 'st-said bad', role: SS.said.ok ? 'status' : 'alert', text: SS.said.text }) : null)));
     const bar = $('#view-settings .st-savebar'), said = $('#view-settings .st-said');
     if (bar) bar.parentElement.append(bar);  // last on the page
     if (bar && said) bar.firstChild.replaceWith(said);  // the bar floats over the page's foot: what the save said goes in it, in view

@@ -43,7 +43,7 @@ const S = {
   view: 'chat', role: null, smith: false, diff: null, peek: null,
   rows: [],                                                         // the chat as painted: {key, el, head, it}
   mode: { vibe: false, level: 'hands', agreed_at: null, always: [] }, autoTried: {},
-  planOpen: null, planRowOpen: {}, stepShown: null, stepOpen: false, planKey: null, planSince: 0, promptId: null, promptSince: 0,
+  planRowOpen: {}, stepShown: null, stepOpen: false, planKey: null, planSince: 0, promptId: null, promptSince: 0,
   announced: null, linksOpen: false, stick: true, statusKind: '',
   cardKey: null, cardSince: 0, cardMode: null,  // the approval card pinned above the input, and which step of answering it shows
   padId: null, padEdit: null, padAsk: null, padFiles: [], restartAsk: null, terms: new Map(), termFocus: null, tasks: [], taskAsk: null, taskPage: 0, newFolder: null,
@@ -64,25 +64,11 @@ function withMeaning(el, attrs) {
   if (term) { el.dataset.term = attrs['data-term']; el.dataset.meaning = term[1]; el.setAttribute('aria-description', term[1]); el.tabIndex = 0; }
 }
 const md = (text) => markdown(text).map((node) => dom(node, withMeaning));
-// A line the window writes itself (what a session works on now): the task's words in it carry their meaning, as in a
-// note (first use only). A click on the word says its meaning and does not also press the bar it sits in.
-function withWords(text) {
-  const terms = S.st?.terms || [];
-  if (!terms.length || !text) return [text];
-  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), byName = new Map(terms.map(([w], i) => [w.toLowerCase(), i]));
-  const re = new RegExp(`(?<![\\w\\[/-])(${[...byName.keys()].sort((a, b) => b.length - a.length).map(esc).join('|')})(?![\\w\\]-])`, 'gi');
-  const out = [], seen = new Set();
-  let at = 0;
-  for (const m of text.matchAll(re)) {
-    const i = byName.get(m[1].toLowerCase());
-    if (seen.has(i)) continue;
-    seen.add(i);
-    const el = h('span', { class: 'term', text: m[0], onclick: (e) => { e.stopPropagation(); status([h('b', { text: `${terms[i][0]}: ` }), terms[i][1]]); } });
-    withMeaning(el, { 'data-term': String(i) });
-    out.push(text.slice(at, m.index), el);
-    at = m.index + m[0].length;
-  }
-  return [...out, text.slice(at)];
+// A pin drawn as a pin: outlined when off, filled when on. Its words are in the button's label and tooltip.
+function pinIcon() {
+  const s = h('span', { class: 'pin-icon', 'aria-hidden': 'true' });
+  s.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"><path d="M5.5 1.8h5l-.7 4.4 2.4 2.6H3.8l2.4-2.6z"/><path d="M8 8.8v5.4"/></svg>';
+  return s;
 }
 function showMeaning(e) {  // under the word, or above it when there is no room below; always inside the window, never over the "…is working" line or the message box
   const word = e.target.closest?.('[data-meaning]');
@@ -511,18 +497,18 @@ function paintNewHint(came) {
 // A question that waits is answered in its own message: the choices it offers (one, or several) and a box to type in.
 // It is not repeated anywhere else; a plain reply in the message box still answers the newest one.
 function paintAnswer(slot, q, a) {
-  keyed(slot, a ? [q, a.answer] : 'none', () => (!a ? [] : h('div', { class: 'answer-form mt-2 flex max-w-3xl flex-col gap-2 rounded-large bg-surface-container-high p-3 font-sans', 'data-q': String(q) },
+  keyed(slot, a ? [q, a.answer] : 'none', () => (!a ? [] : h('div', { class: 'answer-form mt-2 flex max-w-3xl flex-col gap-3 rounded-large bg-surface-container-high p-4 font-sans', 'data-q': String(q) },
     h('div', { class: 'answer-label text-label-medium text-on-surface-variant', text: 'Your answer' }),
     a.answer.choices.length ? h('div', { class: 'flex flex-col gap-0.5' }, a.answer.choices.map((c) => h('label', { class: 'ask-choice state-layer flex min-h-7 cursor-pointer items-center gap-2 rounded-full px-3 text-body-medium text-on-surface' },
       h('input', { type: a.answer.type === 'many' ? 'checkbox' : 'radio', name: `ask-${q}`, value: c, class: 'm-0 size-4 accent-primary',
         onmousedown: (e) => { e.target.dataset.was = String(e.target.checked); },
         onclick: (e) => { if (e.target.type === 'radio' && e.target.dataset.was === 'true') e.target.checked = false; } }), h('span', { text: c })))) : null,
-    h('div', { class: 'flex items-end gap-2' },
-      h('textarea', { class: 'ask-text field-sizing-content m-0 max-h-40 min-w-0 flex-1 resize-none rounded-large border-0 bg-surface-container-highest px-3 py-1.5 font-sans text-body-medium text-on-surface outline-primary placeholder:text-on-surface-variant focus:outline-2',
-        rows: 1, 'aria-label': `Your answer to question ${q}`, placeholder: a.answer.choices.length ? 'Add a note to your answer (optional)' : 'Type your answer here',
-        onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!e.repeat) answerQuestion(q); } } }),
-      withId(M3.button({ label: 'Send answer', onClick: () => answerQuestion(q) }), null, { class: 'ask-send' }),
-      withId(M3.button({ label: 'Reject', variant: 'text', onClick: () => answerQuestion(q, true) }), null, { class: 'ask-reject', title: 'Not answering this one: the team stops waiting for it and carries on' })),
+    h('textarea', { class: 'ask-text field-sizing-content m-0 max-h-40 min-h-10 w-full resize-none rounded-extra-large border-0 bg-surface-container-highest px-4 py-2.5 font-sans text-body-large text-on-surface outline-primary placeholder:text-on-surface-variant focus:outline-2',
+      rows: 1, 'aria-label': `Your answer to question ${q}`, placeholder: a.answer.choices.length ? 'Add a note to your answer (optional)' : 'Type your answer here',
+      onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!e.repeat) answerQuestion(q); } } }),
+    h('div', { class: 'flex gap-2' },
+      withId(M3.button({ label: 'Send answer', icon: 'check', size: 32, onClick: () => answerQuestion(q) }), null, { class: 'ask-send' }),
+      withId(M3.button({ label: 'Reject', icon: 'close', variant: 'outlined', size: 32, onClick: () => answerQuestion(q, true) }), null, { class: 'ask-reject', title: 'Not answering this one: the team stops waiting for it and carries on' })),
     h('div', { class: 'ask-error text-body-small text-error', role: 'alert' }))));  // what went wrong with this answer shows in its own form
 }
 
@@ -675,11 +661,11 @@ function paintCards() {
       ((card) => (m.member ? bin(role, `the member ${role}`, card) : card))(h('button', { class: 'row card', 'data-role': role, title: `Open the ${role}'s terminal${m.member ? ` · allowed to: ${(BASES[m.kind] || m.kind).toLowerCase()}${m.model ? ` · ${m.model}` : ''}` : ''}` },
         h('span', { class: `dot-only s-${m.state}`, text: STATES[m.state][0], title: STATES[m.state][1], 'aria-label': STATES[m.state][1] }), h('span', { class: 'who', text: role })))),
     h('div', { class: 'member-kids' },
-      m.helpers.map((x, i) => h('div', { class: 'row helper' }, h('span', { class: 'tree', text: i === m.helpers.length - 1 && !m.smith ? '└' : '├' }),
+      m.helpers.map((x, i) => h('div', { class: 'row helper' }, M3.icon('subdirectory_arrow_right', { size: 14, cls: 'text-on-surface-variant' }),
         h('span', { class: 'grow', title: x.what, text: `helper ${i + 1}` }),
         h('span', { class: `right dot-only ${x.running ? 's-working' : 's-idle'}`, text: x.running ? '●' : '○', title: x.running ? `running${x.ago ? ` · ${x.ago}` : ''}` : 'done' }))),
       m.smith && h('button', { class: 'row card smith', 'data-role': role, 'data-smith': 'yes' },
-        h('span', { class: 'tree', text: '└' }), h('span', { text: 'agent-smith', title: `Agent Smith, asked ${m.smith.length} time${m.smith.length === 1 ? '' : 's'}` })))))
+        M3.icon('subdirectory_arrow_right', { size: 14, cls: 'text-on-surface-variant' }), h('span', { text: 'agent-smith', title: `Agent Smith, asked ${m.smith.length} time${m.smith.length === 1 ? '' : 's'}` })))))
     .concat(shells.map((t) => h('div', { class: 'member' }, h('div', { class: 'member-line' },
       h('span', { class: 'twist none' }),
       bin(t.name, `the terminal ${t.name}`, h('button', { class: 'row card shell', 'data-role': t.name, 'data-shell': t.state, title: t.state === 'running' ? `Open the terminal ${t.name}` : `Open the terminal ${t.name} again` },
@@ -701,18 +687,7 @@ function paintLinks() {
   if (!any) toggleLinks(false);
 }
 
-// A session's last hand-off, said as work: "BUILD Point 2 (job links fix) …" reads "Building: job links fix (2)"; the
-// coordinator handed the user's own words is answering them; nothing handed yet is starting up.
-const HANDOFF = { PLAN: 'Planning', REPLAN: 'Planning again', BUILD: 'Building', FIX: 'Fixing', TEST: 'Testing' };
-function workSaid(role, asked) {
-  if (!asked) return role === 'coordinator' ? 'Starting up' : `The ${role} is starting up`;
-  const m = /^(PLAN|REPLAN|BUILD|FIX|TEST) Point (\d+)(?: \(([^)]*)\))?/.exec(asked[1]);
-  if (m) return `${HANDOFF[m[1]]}: ${m[3] ? `${m[3]} (${m[2]})` : `piece of work ${m[2]}`}`;
-  return `${role === 'coordinator' ? 'Answering' : 'Working on'}: ${asked[1]}`;
-}
-
-// What each session is on is in the status bar (statusbar.js); here only the line under the newest message and the
-// plan bar's "now:".
+// What each session is on is in the status bar (statusbar.js); here only the line under the newest message.
 function paintNow() {
   const team = S.team?.team || {};
   const rows = Object.entries(team).filter(([, m]) => m.state === 'working').map(([role]) => ({ role }));
@@ -720,11 +695,6 @@ function paintNow() {
   const names = rows.map((r) => `the ${r.role}`), listed = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] || '',
     said = listed ? `${listed.replace(/^t/, 'T')} ${names.length > 1 ? 'are' : 'is'} working` : '';
   if ($('#working-text').textContent !== said) $('#working-text').textContent = said;  // empty, the row keeps its place (app.css)
-  // the plan bar's "now:": the working session's last hand-off, said as work
-  const handed = rows.filter((r) => team[r.role].asked), busy = handed.find((r) => r.role !== 'coordinator') || handed[0] || rows[0];
-  const text = busy ? workSaid(busy.role, team[busy.role].asked) : null;
-  const slot = $('#plan .plan-now');
-  if (slot) keyed(slot, busy ? [text, S.st?.terms?.length] : 'none', () => (busy ? [h('span', { class: 'dot s-working', text: '●' }), 'now: ', withWords(text)] : []));
 }
 
 function paintTeam() {
@@ -1068,7 +1038,7 @@ function onKey(e) {
   const over = overlay();
   if (over && e.key === 'Tab') return keepTabInside(e, over);
   // Enter or Space presses what acts as a button but is not one: a card's title line, a plan row, a picture, a word with a meaning
-  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[role="button"], .plan-row, [data-term]')) { e.preventDefault(); return e.target.click(); }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[role="button"], [data-term]')) { e.preventDefault(); return e.target.click(); }
   const command = e.ctrlKey || e.metaKey, empty = !msg.value;
   if (command && e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); return focusSearch(); }  // VS Code's Search
   const find = VIEWS[S.view]?.find?.();
@@ -1207,7 +1177,7 @@ function wire() {
   // text selected in the chat, a note or a file is copied at once, as in a terminal
   document.addEventListener('mouseup', (e) => {
     const sel = String(getSelection()).trim();
-    if (sel && e.target.closest?.('#chat, .view-file, #view-pad, #plan, #build-pin') && !e.target.closest('textarea, input')) { api.copy(sel); status('✓ Copied.', 'ok'); }
+    if (sel && e.target.closest?.('#chat, .view-file, #view-pad, #build-pin') && !e.target.closest('textarea, input')) { api.copy(sel); status('✓ Copied.', 'ok'); }
   });
   // on the chat's side only: another tab's page, the panel and the bars keep the keyboard where the user clicked
   document.addEventListener('mouseup', (e) => {
