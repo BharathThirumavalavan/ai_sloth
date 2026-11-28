@@ -29,6 +29,7 @@ const KEYS = [
   ['ctrl+`', 'Toggle the terminal panel', 'terminal', () => Panel.toggle()],
   ['ctrl+j', 'Toggle the panel', 'panel', () => Panel.toggle()],
   ['ctrl+b', 'Toggle the side bar', 'sideBar', () => toggleSide()],
+  ['ctrl+alt+i', 'Show Chat', 'chat', () => showChat()],
   ['ctrl+shift+e', 'Show Explorer', 'explorer', () => showSidePart('code')],
   ['ctrl+shift+f', 'Search in files', 'search', () => focusSearch()],
   ['ctrl+shift+g', 'Show Source Control', 'scm', () => showSidePart('scm')],
@@ -40,7 +41,7 @@ const KEYS = [
   ['ctrl+shift+tab', 'Open the tab shown before, the other way', 'recentTabBack', () => { showTab(Layout.recent(S.layout, true)); Docs.focus(); }],
   ['ctrl+pagedown', 'Open the next tab', 'nextTab', () => stepTab(1)],
   ['ctrl+pageup', 'Open the previous tab', 'previousTab', () => stepTab(-1)],
-  ['ctrl+\\', 'Split: the tab in a new group at the right', 'split', () => splitTab(S.layout.focus, activeTab().key, 'right')],
+  ['ctrl+\\', 'Split: the tab in a new group at the right', 'split', () => { const tab = activeTab(); return tab ? splitTab(S.layout.focus, tab.key, 'right') : false; }],
   ['ctrl+1', 'Focus the first group', 'group1', () => focusGroup(1)],
   ['ctrl+2', 'Focus the second group', 'group2', () => focusGroup(2)],
   ['ctrl+3', 'Focus the third group', 'group3', () => focusGroup(3)],
@@ -48,7 +49,7 @@ const KEYS = [
   ['ctrl+g', 'Jump to what waits for you', 'waiting', () => goWaiting()],
   ['ctrl+l', 'Show links and servers', 'links', () => toggleLinks()],
   ['f1', 'Show the keys (also ? in an empty message box)', 'help', () => toggleHelp()],
-  ['click', 'open a file, a change or a session as a tab; the Chat tab is the way back'],
+  ['click', 'open a file, a change or a session as a tab; Chat, the first sidebar tab, opens the chat again'],
   ['1, 2, 3', 'pick that answer'],
   ['PgUp / PgDn', 'scroll'],
   ['ctrl + / − / 0', 'larger, smaller or normal text'],
@@ -456,7 +457,8 @@ function openReports(firstPaint) {
   }
 }
 function openBesideChat(tab) {
-  const chat = S.layout.groups.find((g) => g.tabs.some((t) => t.kind === 'chat')), other = S.layout.groups.find((g) => g !== chat);
+  const chat = Layout.groupOf(S.layout, 'chat'), other = S.layout.groups.find((g) => g !== chat);
+  if (!chat) return Tabs.open(tab);  // the chat is closed: nothing to stay beside
   if (other) Tabs.open(tab, { group: other.id });
   else {
     Tabs.open(tab, { group: chat.id });
@@ -580,12 +582,12 @@ function paintState() {
 // Editors, Search and the commit graph are not settings: they come with Files, the Search part and Changes. Nor is the
 // Rules part (the global notepads and their rules), nor the Skills part (one section per skills folder, skills:<plugin>,
 // then Claude Code's own): they are every task's, so they always show.
-const SIDE_TABS = { steps: 'steps', team: 'team', editors: 'code', files: 'code', search: 'search', repos: 'scm', changes: 'scm', graph: 'scm', pad: 'notes', secrets: 'notes', taskdocs: 'notes', tasknotes: 'notes',
+const SIDE_TABS = { steps: 'chat', team: 'team', editors: 'code', files: 'code', search: 'search', repos: 'scm', changes: 'scm', graph: 'scm', pad: 'notes', secrets: 'notes', taskdocs: 'notes', tasknotes: 'notes',
   notepads: 'rules', rules: 'rules', skills: 'skills', builtin: 'skills' };
 const WITH = { editors: ['files', -1], repos: ['changes', -1], graph: ['changes', 1] };  // shown, just before or after, wherever that group is
 const ALWAYS = { search: 0, notepads: 0, rules: 1, skills: 2, builtin: 3, taskdocs: 1, tasknotes: 2 };  // groups no setting lists, and their place in their part
-const SIDE_NAMES = { steps: 'Steps', team: 'Team', code: 'Explorer', search: 'Search', scm: 'Source Control', notes: 'Notes', rules: 'Rules', skills: 'Skills' };  // the side bar card's title
-const ALWAYS_SHOWN = ['search', 'rules', 'skills', 'notes'];  // the Notes part always has the task's docs and notes
+const SIDE_NAMES = { chat: 'Chat', team: 'Team', code: 'Explorer', search: 'Search', scm: 'Source Control', notes: 'Notes', rules: 'Rules', skills: 'Skills' };  // the side bar card's title
+const ALWAYS_SHOWN = ['chat', 'search', 'rules', 'skills', 'notes'];  // Chat opens the chat's tab; the Notes part always has the task's docs and notes
 function sideTab() {
   const order = S.st.side_bar || [], shown = Layout.ACTIVITIES.filter((t) => ALWAYS_SHOWN.includes(t) || order.some((n) => SIDE_TABS[n] === t));
   return [shown.includes(S.layout.activity) ? S.layout.activity : shown[0], shown];
@@ -593,8 +595,11 @@ function sideTab() {
 const showSideTab = (tab) => {  // over Settings' side bar, the part under it shows rather than folding, as another part would
   const l = S.sideSettings ? { ...S.layout, sideOpen: false } : S.layout;
   S.sideSettings = false;
-  setLayout(Layout.pick(l, tab));
+  if (tab === 'chat' && !chatShown()) showChat();  // the chat closed or behind another tab: Chat brings it, and only then folds as the others
+  else setLayout(Layout.pick(l, tab));
 };
+const CHAT_TAB = { kind: 'chat', key: 'chat' };
+const showChat = () => { S.sideSettings = false; setLayout(Layout.open({ ...S.layout, activity: 'chat', sideOpen: true }, CHAT_TAB)); };
 
 function paintSideBar() {
   const order = S.st.side_bar || [], [tab, shown] = sideTab();
@@ -960,7 +965,7 @@ function go(view, { role = null, smith = false } = {}) {
   if (view === 'settings') openTab({ kind: 'settings', key: 'settings' });
   else if (view === 'pad') { if (S.view !== 'pad') openTab({ kind: 'note', key: 'note:', id: '' }); }
   else if (view === 'peek') openSession(role, smith);
-  else setLayout(Layout.activate(S.layout, Layout.groupOf(S.layout, 'chat').id, 'chat'));
+  else setLayout(Layout.open(S.layout, CHAT_TAB));  // where it is, or opened again when it was closed
   return true;
 }
 const back = () => go('chat');  // the chat shown: what its tab does
@@ -1151,6 +1156,7 @@ function passKey(e) {
 }
 function stepTab(by) {
   const g = Layout.group(S.layout, S.layout.focus), i = g.tabs.findIndex((t) => t.key === g.active);
+  if (i < 0) return;
   showTab(g.tabs[(i + by + g.tabs.length) % g.tabs.length].key);
   Docs.focus();
 }

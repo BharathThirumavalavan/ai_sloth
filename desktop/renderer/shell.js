@@ -137,11 +137,11 @@ function toggleTaskQuick(show = $('#task-quick').hidden) {
 
 
 const RAIL = [
+  { id: 'chat', icon: 'forum', label: 'Chat: the chat with the coordinator, and the task\'s steps (ctrl+alt+i)' },
   { id: 'code', icon: 'folder_open', label: 'Code: changes and files' },
   { id: 'search', icon: 'search', label: 'Search: find and replace in the task\'s files (ctrl+shift+f)' },
   { id: 'scm', icon: 'fork_right', label: 'Source control: changes and commits' },
   { id: 'team', icon: 'groups', label: 'Team: the agents of this task' },
-  { id: 'steps', icon: 'checklist', label: 'Steps: what the plan has done' },
   { id: 'notes', icon: 'description', label: 'Notes: notepad and secrets' },
   { id: 'rules', icon: 'gavel', label: 'Rules: the notepads every task follows, and their rules' },
   { id: 'skills', icon: 'psychology', label: 'Skills: what the team\'s sessions know how to do' },
