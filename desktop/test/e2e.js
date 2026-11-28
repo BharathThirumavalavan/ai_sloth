@@ -2192,7 +2192,7 @@ step('settings: the steps and the side bar groups are the task\'s to set; the se
   const record = path.join(fx.g, 'e2e.json'), config = process.env.CLAUDE_GROUP_CONFIG, staging = path.join(fx.g, 'reports/staging.md');
   const groups = () => js(`return [...document.querySelectorAll('#side .group')].filter((g) => !g.classList.contains('off')).sort((a, b) => a.style.order - b.style.order).map((g) => g.dataset.group)`);
   const stepNames = `[...document.querySelectorAll('#grp-steps li > :first-child')].map((x) => x.children[1].textContent).join()`;
-  const always = ['search', 'notepads', 'taskdocs', 'rules', 'tasknotes', 'skills:aisloth', 'skills:ponytail', 'builtin'];  // Search, the task's Docs and notes, the Rules part and the Skills part (one section per skills folder)
+  const always = ['search', 'rules', 'taskdocs', 'notepads', 'tasknotes', 'skills:aisloth', 'skills:ponytail', 'builtin'];  // Search, the task's Docs and notes, the Rules part and the Skills part (one section per skills folder)
   assert.deepEqual(await groups(), [...always, 'steps', 'changes', 'graph', 'team', 'secrets', 'pad', 'editors', 'files'], 'no setting: every group, in the usual order (Search, the Rules and Skills parts always; the Graph after Changes, Open Editors before Files; the tasks are in the title bar)');
   assert.equal(await js(`return ${stepNames}`), 'Pre-plan,Plan,Build,Test,Review,Done');
   // this task only: two groups in another order, and steps of its own, one reached by a file of its own

@@ -25,26 +25,32 @@ module.exports = (step, T) => {
     await T.until('the list says there are none', `document.querySelector('#grp-notepads .pad-none')?.textContent === 'No notepads yet.'`);
     assert.equal(await T.js(`return document.querySelector('#grp-notepads .pad-none').title`), NP, 'its tooltip names the folder');
     assert.deepEqual(await T.js(`return [document.querySelector('#side-name').textContent, [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group)]`),
-      ['Rules', ['notepads', 'rules']], 'the part holds the notepads and the rules');
+      ['Rules', ['rules', 'notepads']], 'the part holds the Lint rules entry, then the notepads');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#grp-rules [role=option]')].map((r) => r.textContent)`), ['gavelLint rules'], 'no lint rules yet: the entry, with no count');
     fs.writeFileSync(path.join(NP, 'Planning guidelines.md'), PLANNING);
     fs.writeFileSync(path.join(NP, 'code guidelines.md'), '# Code\n\n- C3 No debugging output left in. `check: debug-print`\n');
     fs.writeFileSync(path.join(NP, 'Agent rules.html'), '<h1>Agent rules</h1><p id="said">nothing ran</p><table><tr><th>Rule</th></tr><tr><td>Ask first</td></tr></table>'
       + '<script>parent.postMessage("script ran", "*"); document.getElementById("said").textContent = "a script ran"</script><img src="x" onerror="parent.postMessage(\'onerror ran\', \'*\')">');
     fs.writeFileSync(path.join(NP, 'not a notepad.txt'), 'left out');
+    fs.writeFileSync(path.join(NP, 'Lint rules.json'), JSON.stringify({ version: 1, rules: [{ id: 'L1', words: 'No print calls', approved: 'w18', enforce: { python: { linter: 'ruff', rule: 'T201' } } }] }));
     fs.appendFileSync(path.join(fx.g, 'notepad.jsonl'), `${JSON.stringify({ id: 'w18', at: fx.at(0), by: 'builder', title: 'A task note', text: 'only this task' })}\n`);
     await openRulesPart();
     await T.until('the notepads are listed', `document.querySelectorAll('#grp-notepads [role=option]').length === 3`, 5000);
     assert.deepEqual(await sideRows(), ['Agent rules', 'code guidelines', 'Planning guidelines'], 'A to Z whatever the case');
-    await T.until('each rule: its id and its words', `[...document.querySelectorAll('#grp-rules [role=option] .truncate')].map((r) => r.textContent).join() === 'C3 No debugging output left in.'`, 5000);
+    await T.until('one Lint rules entry with its count, no row per rule', `[...document.querySelectorAll('#grp-rules [role=option]')].map((r) => [r.dataset.id, r.textContent, r.getAttribute('aria-selected')]).join() === 'lint,gavelLint rules1,false'`, 5000);
     await T.openTab('notes');
     await T.until('the task\'s own note is in Notes, and no notepad is', `!!document.querySelector('#grp-pad [data-pad="w18"]') && !document.querySelector('#grp-pad [data-pad^="global:"]')`, 5000);
     await T.openTab('rules');
-    await T.click('#rules-open');
+    await T.click('#grp-rules [data-id="lint"]');
     await T.until('the rules tab shows the table', `document.querySelector('.doc-tab.on[data-tab-kind="rules"]') && document.querySelectorAll('.view-rules tbody tr').length === 1`);
+    await T.until('the entry is lit while its page shows', `document.querySelector('#grp-rules [data-id="lint"]').getAttribute('aria-selected') === 'true'`, 5000);
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('.view-rules .lint-rules [data-lint]')].map((r) => [r.dataset.lint, r.textContent])`),
+      [['L1', 'No print callsPythonruff T201']], 'the lint rules file first: the rule in the user\'s words, its language, the linter rule');
     const table = await T.js(`return [[...document.querySelectorAll('.view-rules th')].map((c) => c.textContent), [...document.querySelectorAll('.view-rules tbody td')].map((c) => c.textContent)]`);
     assert.deepEqual([table[0], table[1].slice(0, 5), table[1][5].length > 0],
       [['Rule', 'Notepad', 'What it says', 'Checker', 'Checks', 'When'], ['C3', 'code guidelines', 'No debugging output left in.', 'debug-print', 'code'], true], 'id, notepad, words, checker, target, and when it is checked');
     await shots('w18-rules');
+    fs.rmSync(path.join(NP, 'Lint rules.json'));  // the folder is shared with later parts, whose edits this rule would check
     await T.click('.view-rules tbody button');
     await T.until('the notepad named in the table opens', `document.querySelector(${JSON.stringify(NAME)})?.textContent === 'code guidelines'`);
     await T.click('#grp-notepads [data-id="global:Planning guidelines.md"]');
@@ -70,7 +76,7 @@ module.exports = (step, T) => {
     await T.until('saved; the engine gave the new rule its id', `document.querySelector('#pad-box').hidden && [...document.querySelectorAll('#pad-body .pad-text li')].some((l) => l.textContent.startsWith('P1 Every plan says its effort.'))`);
     assert.equal(fs.readFileSync(path.join(NP, 'Planning guidelines.md'), 'utf8'), `${PLANNING}- P1 Every plan says its effort. \`check: effort-reason\`\n| Review | Two people read it |\n`);
     assert.equal(await T.text('#status'), '✓ Saved the notepad Planning guidelines. New rules got the ids P1.');
-    await T.until('the rules list has the new rule', `[...document.querySelectorAll('#grp-rules [role=option]')].map((r) => r.dataset.id).join() === 'C3,P1'`);
+    await T.until('the notepad counts its new rule', `document.querySelector('#grp-notepads [data-id="global:Planning guidelines.md"]')?.title === 'Planning guidelines.md: shared by every task · 1 rule'`);
   });
 
   step('W18 a new notepad from the + of Notepads: a name that is a path is refused, a good one is made and opened', async () => {
