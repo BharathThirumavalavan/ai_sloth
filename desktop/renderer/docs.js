@@ -678,15 +678,16 @@ async function pinFile(f, picked) {
 }
 
 // A link to a text file of this task (a report) opens inside the window, read only; every other link opens as before.
+// how: a link in the chat (refs.js openBeside), so beside the chat, maybe in the background.
 const TEXT_FILE = /\.(md|txt|log|json|jsonl|csv|diff|patch)$/i;
-async function openLink(href) {
+async function openLink(href, how = null) {
   if (!/^https?:\/\//i.test(href) && TEXT_FILE.test(href)) {
     const r = await api.call('doc_read', { path: href });
     if (!r.error && !r.binary) {
       const key = `doc:${href}`;
       drop(key);  // read again: the report may have changed
       D.open.set(key, { r });
-      return openTab({ kind: 'doc', key, href });
+      return how ? openBeside({ kind: 'doc', key, href }, how) : openTab({ kind: 'doc', key, href });
     }
   }
   return api.open(href);

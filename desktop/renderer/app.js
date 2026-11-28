@@ -1247,7 +1247,7 @@ function wire() {
   // links in notes, the footer and the panel; a known term shows its meaning under the input
   const follow = (e) => {
     const linked = e.target.closest?.('[data-href]'), term = e.target.closest?.('[data-term]');
-    if (linked) { e.preventDefault(); openLink(linked.dataset.href); }
+    if (linked) { e.preventDefault(); openLink(linked.dataset.href, linked.closest('#chat') ? howOpened(e) : null); }
     else if (term) { const [word, meaning] = S.st.terms[Number(term.dataset.term)]; status([h('b', { text: `${word}: ` }), meaning]); }
   };
   document.addEventListener('click', follow);
