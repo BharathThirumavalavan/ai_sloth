@@ -575,12 +575,12 @@ function paintState() {
 // that has nothing to show (no changed files) still hides itself.
 // The side bar's parts, picked in the activity strip at the window's left edge (as in VS Code), and the groups each
 // holds. A part shows only its own groups; a part none of whose groups the side bar setting shows has no icon. Open
-// Editors, Search and the commit graph are not settings: they come with Files, the Search part and Changes. Nor is the
+// Editors, Search and Repositories are not settings: they come with Files, the Search part and Changes. Nor is the
 // Rules part (the lint rules and the global notepads), nor the Skills part (one section per skills folder, skills:<plugin>,
 // then Claude Code's own): they are every task's, so they always show.
-const SIDE_TABS = { steps: 'steps', team: 'team', editors: 'code', files: 'code', search: 'search', repos: 'scm', changes: 'scm', graph: 'scm', pad: 'notes', secrets: 'notes', taskdocs: 'notes', tasknotes: 'notes',
+const SIDE_TABS = { steps: 'steps', team: 'team', editors: 'code', files: 'code', search: 'search', repos: 'scm', changes: 'scm', pad: 'notes', secrets: 'notes', taskdocs: 'notes', tasknotes: 'notes',
   notepads: 'rules', rules: 'rules', skills: 'skills', builtin: 'skills' };
-const WITH = { editors: ['files', -1], repos: ['changes', -1], graph: ['changes', 1] };  // shown, just before or after, wherever that group is
+const WITH = { editors: ['files', -1], repos: ['changes', -1] };  // shown, just before or after, wherever that group is
 const ALWAYS = { search: 0, rules: 0, notepads: 1, skills: 2, builtin: 3, taskdocs: 1, tasknotes: 2 };  // groups no setting lists, and their place in their part
 const SIDE_NAMES = { steps: 'Steps', team: 'Team', code: 'Explorer', search: 'Search', scm: 'Source Control', notes: 'Notes', rules: 'Rules', skills: 'Skills' };  // the side bar card's title
 const ALWAYS_SHOWN = ['search', 'rules', 'skills', 'notes'];  // the Notes part always has the task's docs and notes

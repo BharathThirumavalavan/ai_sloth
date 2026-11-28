@@ -242,7 +242,6 @@
     play: [['path', { d: 'M5.5 3.5l7 4.5-7 4.5z' }]],
     compare: [['circle', { cx: 4, cy: 4, r: 1.5 }], ['circle', { cx: 12, cy: 12, r: 1.5 }], ['path', { d: 'M4 5.5V10a2 2 0 0 0 2 2h3.5M12 10.5V6a2 2 0 0 0-2-2H6.5' }]],
     'go-file': [['path', { d: 'M9 1.5H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V5.5L9 1.5zM9 1.5v4h4M6 10h4M8.5 8.5L10 10l-1.5 1.5' }]],
-    graph: [['circle', { cx: 4.5, cy: 3.5, r: 1.5 }], ['circle', { cx: 4.5, cy: 12.5, r: 1.5 }], ['circle', { cx: 11.5, cy: 8, r: 1.5 }], ['path', { d: 'M4.5 5v6M10 8H8a3.5 3.5 0 0 1-3.5-3' }]],
     flag: [['path', { d: 'M4 14V2.5M4 3h8l-2 2.5L12 8H4' }]],  // the Team's roles: coordinator, builder, tester
     code: [['path', { d: 'M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5' }]],
     flask: [['path', { d: 'M6.5 2.5h3M7 2.5v4l-3.5 6.1a1 1 0 0 0 .9 1.4h7.2a1 1 0 0 0 .9-1.4L9 6.5v-4M5 10.5h6' }]],

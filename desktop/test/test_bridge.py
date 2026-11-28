@@ -741,7 +741,7 @@ check("permission cards: Deny, and a card whose hook stopped waiting takes no an
 check("permission cards: the hook's answer to Claude Code", (bridge.C.permission_output("allow"), bridge.C.permission_output("deny")["hookSpecificOutput"]["decision"]["behavior"]),
       ({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}}, "deny"))
 
-# ---- the Source Control view, its graph, a commit's files, and a diff of each part, on a throwaway repository ----
+# ---- the Source Control view, a commit's files, and a diff of each part, on a throwaway repository ----
 SR = D / "scm" / "repo"
 SR.mkdir(parents=True)
 sgit = lambda *a: subprocess.run(["git", "-C", str(SR), "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", *a],  # noqa: E731
@@ -757,7 +757,6 @@ sgit("checkout", "-q", "-b", "feature")
 (SR / "side.txt").write_text("side\n")
 sgit("add", ".")
 sgit("commit", "-q", "-m", "side")
-SIDE = sgit("rev-parse", "HEAD")
 sgit("checkout", "-q", "main")
 (SR / "keep.txt").write_text("k\nmore\n")
 sgit("mv", "a.txt", "b.txt")
@@ -785,12 +784,6 @@ check("scm: the branch, its short path, the commits ahead of its upstream, the s
                   "staged": [{"path": "renamed.txt", "letter": "R", "from": "old.txt"}, {"path": "staged.txt", "letter": "M"}],
                   "files": [{"path": "gone.txt", "letter": "D"}, {"path": "mod.txt", "letter": "M"}, {"path": "staged.txt", "letter": "M"}, {"path": "new.txt", "letter": "U"}]}]})
 sgit("branch", "-q", "--unset-upstream")
-log = bridge.graph("g", SG, str(SR))["commits"]
-check("graph: newest first, a merge with both parents, refs as names, a short hash and an ISO time",
-      ([c["subject"] for c in log][0::3], log[0]["parents"], log[0]["refs"], MERGE.startswith(log[0]["short"]), log[0]["at"][:2], log[0]["author"]),
-      (["merge feature", "start"], [WORK, SIDE], ["main", "v1"], True, "20", "t"))
-check("graph: the limit, and only a repository of the task", (len(bridge.graph("g", SG, str(SR), limit=2)["commits"]), bridge.graph("g", SG, str(D))),
-      (2, {"error": "not one of this group's repositories"}))
 check("commit_files: against the first parent (a merge shows what it brought in; a rename names its old file)",
       [bridge.commit_files("g", SG, str(SR), c)["files"] for c in (MERGE, WORK[:7])],
       [[{"path": "side.txt", "letter": "A"}], [{"path": "b.txt", "letter": "R", "from": "a.txt"}, {"path": "keep.txt", "letter": "M"}]])

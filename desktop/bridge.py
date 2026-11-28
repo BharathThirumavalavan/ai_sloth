@@ -534,21 +534,6 @@ def commit_of(repo, commit):
     return found[0], found[1] if len(found) > 1 else (R.git(repo, "hash-object", "-t", "tree", "/dev/null") or "").strip()
 
 
-def graph(issue, g, repo, limit=60):
-    """The newest commits of the current branch, newest first, for the Source Control Graph: [{"hash", "short",
-    "parents", "subject", "author", "at", "refs"}]."""
-    if repo not in repos_of(g):
-        return {"error": "not one of this group's repositories"}
-    raw = R.git(repo, "log", "--topo-order", f"-n{max(1, min(int(limit), 1000))}", "--format=%H%x1f%h%x1f%P%x1f%s%x1f%an%x1f%aI%x1f%D%x1e", "HEAD", "--")
-    commits = []
-    for rec in (raw or "").split("\x1e"):
-        f = rec.strip("\n").split("\x1f")
-        if len(f) == 7:
-            refs = [r.removeprefix("HEAD -> ").removeprefix("tag: ") for r in f[6].split(", ") if r and r != "HEAD"]
-            commits.append({"hash": f[0], "short": f[1], "parents": f[2].split(), "subject": f[3], "author": f[4], "at": f[5], "refs": refs})
-    return {"commits": commits}
-
-
 def commit_files(issue, g, repo, commit):
     """The files one commit changed, against its first parent (a first commit: against nothing)."""
     if repo not in repos_of(g):
@@ -1512,7 +1497,7 @@ COMMANDS = {"state": state, "team": team, "peek": peek, "diff": diff, "send": se
             "notepad_check": notepad_check, "skills_list": skills_list, "skill_read": skill_read, "skill_save": skill_save, "skill_new": skill_new,
             "skill_remove": skill_remove, "skill_usage": skill_usage, "skills_import_list": skills_import_list, "skills_import": skills_import,
             "settings_get": settings_get, "settings_check": settings_check, "settings_card": settings_card, "settings_do": settings_do, "rules_show": rules_show, "notes_list": notes_list, "note_add": note_add, "note_do": note_do, "taskdocs_list": taskdocs_list, "taskdoc_read": taskdoc_read, "taskdoc_add": taskdoc_add, "taskdoc_save": taskdoc_save, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_paths": files_paths,"files_exist": files_exist, "files_read": files_read, "files_write": files_write, "files_new": files_new, "files_move": files_move, "files_delete": files_delete, "doc_read": doc_read,
-            "search": search, "replace": replace, "scm": scm, "graph": graph, "commit_files": commit_files, "tasks": tasks,
+            "search": search, "replace": replace, "scm": scm, "commit_files": commit_files, "tasks": tasks,
             "scm_pull": scm_pull, "scm_fetch": scm_fetch, "scm_remotes": scm_remotes, "scm_push": scm_push, "scm_commit": scm_commit, "scm_branches": scm_branches,
             "scm_checkout": scm_checkout, "scm_stashes": scm_stashes, "scm_stash": scm_stash, "scm_stash_do": scm_stash_do,
             "scm_stage": scm_stage, "scm_unstage": scm_unstage, "scm_discard": scm_discard}

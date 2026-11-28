@@ -463,17 +463,17 @@ step('the side bar: steps, Source Control\'s changes as a tree with their status
     const sizes = [...document.querySelectorAll('#grp-changes .scm-letter, .group[data-group="changes"] [role=status]')].map((x) => Math.round(x.getBoundingClientRect().height));
     return [Math.round(b.height), b.left > i.left + i.width / 2 - 1 && b.left < i.right, b.top < i.top && b.bottom > i.top, getComputedStyle(document.querySelector('#activity [data-badge="scm"] [role=status]')).fontWeight, [...new Set(sizes)]]`),
   [16, true, true, '500', [16]], 'M3\'s small count badge: 16px high, on the icon\'s top-right corner; the rows\' counts and letters the same 16px');
-  assert.deepEqual(await js(`return [document.querySelector('#side-name').textContent, [...document.querySelectorAll('#side .group:not(.off, .tab-off) .fold-name')].map((n) => n.textContent)]`), ['Source Control', ['Repositories', 'Changes', 'Graph']], 'Source Control named once, by the side bar\'s title (E13); its sections Repositories, Changes and Graph, as VS Code\'s');
-  // a group's sum shows only while it is folded; open, its title's tooltip still says it (Graph: its commits)
-  const sum = () => js(`const f = document.querySelector('.group[data-group="graph"] .fold'); return [getComputedStyle(f.querySelector('.fold-sum')).display !== 'none', f.title]`);
-  const said = await js(`return document.querySelector('.group[data-group="graph"] .fold-sum').textContent`);
-  assert.match(said, /^\d+ commits?$/, 'Graph sums its commits');
+  assert.deepEqual(await js(`return [document.querySelector('#side-name').textContent, [...document.querySelectorAll('#side .group:not(.off, .tab-off) .fold-name')].map((n) => n.textContent)]`), ['Source Control', ['Repositories', 'Changes']], 'Source Control named once, by the side bar\'s title (E13); its sections Repositories, Changes and Graph, as VS Code\'s');
+  // a group's sum shows only while it is folded; open, its title's tooltip still says it (Changes: its files)
+  const sum = () => js(`const f = document.querySelector('.group[data-group="changes"] .fold'); return [getComputedStyle(f.querySelector('.fold-sum')).display !== 'none', f.title]`);
+  const said = await js(`return document.querySelector('.group[data-group="changes"] .fold-sum').textContent`);
+  assert.match(said, /^\d+ changed files?$/, 'Changes sums its files');
   assert.deepEqual(await sum(), [false, said], 'open: no sum beside the title');
-  await click('.group[data-group="graph"] .fold');
-  await until('folded', `document.querySelector('.group[data-group="graph"]').classList.contains('is-folded')`);
+  await click('.group[data-group="changes"] .fold');
+  await until('folded', `document.querySelector('.group[data-group="changes"]').classList.contains('is-folded')`);
   assert.deepEqual(await sum(), [true, said], 'folded: the sum shows');
-  await click('.group[data-group="graph"] .fold');
-  await until('open again', `!document.querySelector('.group[data-group="graph"]').classList.contains('is-folded')`);
+  await click('.group[data-group="changes"] .fold');
+  await until('open again', `!document.querySelector('.group[data-group="changes"]').classList.contains('is-folded')`);
   assert.deepEqual(await js(`return [...document.querySelectorAll('.group[data-group] .fold-sum')].filter((x) => x.textContent && !x.classList.contains('when-folded')).map((x) => x.textContent)`), [], 'every group\'s sum is for folded groups only');
   assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-changes [aria-expanded] > .tree-twisty')].map((a) => getComputedStyle(a, '::before').content)`), ['"chevron_right"'], 'the folder folds');
   // a folder row folds: its files go and its chevron turns back; a second click brings them back
@@ -1907,20 +1907,19 @@ step('Search: a word found in the task\'s files, by file; Match Case, Whole Word
   fs.rmSync(dir, { recursive: true });
 });
 
-step('Source Control: every changed file once, staged or not, as a tree or a list with their letters; the Graph lists the commits, a commit\'s files, and a file\'s change in it', async () => {
+step('Source Control: every changed file once, staged or not, as a tree or a list with their letters; a staged file opens its change against the last commit', async () => {
   const git = (...a) => execFileSync('git', ['-C', fx.repo, '-c', 'user.name=test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' });
   fs.mkdirSync(path.join(fx.repo, 'docs', 'plan'), { recursive: true });
   fs.writeFileSync(path.join(fx.repo, 'docs', 'guide.txt'), 'how crews are named\n');
   git('add', 'docs/guide.txt');
   git('commit', '-q', '-m', 'add the guide');
-  const hash = git('rev-parse', 'HEAD').trim();
   fs.writeFileSync(path.join(fx.repo, 'docs', 'plan', 'steps.txt'), 'one\n');
   git('add', 'docs/plan/steps.txt');
   try {
     await openTab('scm');
     await js(`dispatchEvent(new Event('focus'))`);  // a commit made in a terminal shows when the window is back in front
     const rows = rowWords(':is(#grp-repos, #grp-changes)'), repoLine = `${path.basename(fx.repo)}…/${path.basename(path.dirname(fx.repo))}master*`;
-    await until('the staged file in Staged Changes above the others, and the commit', `${rows} === ${JSON.stringify(`${repoLine} / Staged Changes1 / docs/plan / steps.txtA / Changes2 / app / names.jsU / reminders.jsM`)} && document.querySelectorAll('#grp-graph .scm-commit').length === 2`, 10000);
+    await until('the staged file in Staged Changes above the others', `${rows} === ${JSON.stringify(`${repoLine} / Staged Changes1 / docs/plan / steps.txtA / Changes2 / app / names.jsU / reminders.jsM`)}`, 10000);
     assert.equal(await js(`return document.querySelector('#activity [data-badge=\"scm\"]').textContent`), '3');
     await shot('scm-tree');
     // as a list: each file with its folder beside it
@@ -1931,16 +1930,6 @@ step('Source Control: every changed file once, staged or not, as a tree or a lis
     // a staged file's change is the index against the last commit, as in VS Code
     await click('#grp-changes .scm-file[data-path="docs/plan/steps.txt"]');
     await until('its change', `document.querySelector('.doc-tab:not([data-tab-kind="chat"]).on [data-part=note]')?.textContent === 'Index' && ${diffEd()}?.getModel()?.getValue() === 'one\\n'`, 10000);
-    // the Graph: newest first, each a dot on its line, the branch's name on the newest; the author in the tooltip
-    assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-graph .scm-commit')].map((c) => [c.querySelector('.scm-subject').textContent, c.querySelector('.scm-ref-name')?.textContent ?? null, c.title.split('\\n')[1].split(' · ')[0], !!c.querySelector('svg.scm-lanes circle')])`),
-      [['add the guide', 'master', 'test', true], ['start', null, 'test', true]]);
-    await click(`#grp-graph .scm-commit[data-commit="${hash}"]`);
-    await until('the commit\'s files under it', `[...document.querySelectorAll('#grp-graph .scm-file')].map((f) => f.querySelector('.scm-name').textContent + f.querySelector('.scm-letter').textContent).join() === 'guide.txtA'`);
-    await click('#grp-graph .scm-file');
-    await until('the file\'s change in that commit, its tab named by the short hash', `document.querySelector('.doc-tab:not([data-tab-kind="chat"]).on [data-part=note]')?.textContent === ${JSON.stringify(hash.slice(0, 7))} && ${diffEd()}?.getModel()?.getValue() === 'how crews are named\\n' && ${diffEd(true)}.getModel().getValue() === ''`, 10000);
-    await shot('scm-graph');
-    await click(`#grp-graph .scm-commit[data-commit="${hash}"]`);
-    await until('folded again', `!document.querySelector('#grp-graph .scm-file')`);
   } finally {
     git('rm', '-q', '--cached', 'docs/plan/steps.txt');
     fs.rmSync(path.join(fx.repo, 'docs', 'plan'), { recursive: true });
@@ -2162,7 +2151,7 @@ step('settings: the steps and the side bar groups are the task\'s to set; the se
   const groups = () => js(`return [...document.querySelectorAll('#side .group')].filter((g) => !g.classList.contains('off')).sort((a, b) => a.style.order - b.style.order).map((g) => g.dataset.group)`);
   const stepNames = `[...document.querySelectorAll('#grp-steps li > :first-child')].map((x) => x.children[1].textContent).join()`;
   const always = ['search', 'rules', 'taskdocs', 'notepads', 'tasknotes', 'skills:aisloth', 'skills:ponytail', 'builtin'];  // Search, the task's Docs and notes, the Rules part and the Skills part (one section per skills folder)
-  assert.deepEqual(await groups(), [...always, 'steps', 'changes', 'graph', 'team', 'secrets', 'pad', 'editors', 'files'], 'no setting: every group, in the usual order (Search, the Rules and Skills parts always; the Graph after Changes, Open Editors before Files; the tasks are in the title bar)');
+  assert.deepEqual(await groups(), [...always, 'steps', 'changes', 'team', 'secrets', 'pad', 'editors', 'files'], 'no setting: every group, in the usual order (Search, the Rules and Skills parts always; Open Editors before Files; the tasks are in the title bar)');
   assert.equal(await js(`return ${stepNames}`), 'Pre-plan,Plan,Build,Test,Review,Done');
   // this task only: two groups in another order, and steps of its own, one reached by a file of its own
   fs.writeFileSync(record, JSON.stringify({ overrides: { side_bar: ['team', 'steps'], steps: ['Plan', { name: 'Staging', when: { file: 'reports/staging.md' } }, 'Done'] } }));
@@ -2801,7 +2790,7 @@ step('the activity strip picks the side bar\'s part, each a drawing with its nam
   const shownGroups = () => js(`return [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group).sort()`);
   const fixed = ['#main', '#activity', '#settings-open', '#side'];  // a part of one section shows that section's header in place of #side-head
   const before = await boxes(fixed);
-  for (const [part, own] of [['code', ['editors', 'files']], ['search', ['search']], ['scm', ['changes', 'graph']], ['notes', ['pad', 'secrets', 'taskdocs', 'tasknotes']], ['rules', ['notepads', 'rules']], ['skills', ['builtin', 'skills:aisloth', 'skills:ponytail']], ['team', ['team']], ['steps', ['steps']]]) {  // Steps last: it is the part shown now
+  for (const [part, own] of [['code', ['editors', 'files']], ['search', ['search']], ['scm', ['changes']], ['notes', ['pad', 'secrets', 'taskdocs', 'tasknotes']], ['rules', ['notepads', 'rules']], ['skills', ['builtin', 'skills:aisloth', 'skills:ponytail']], ['team', ['team']], ['steps', ['steps']]]) {  // Steps last: it is the part shown now
     await click(`#activity [data-id="${part}"]`);
     await until(`the ${part} part`, `document.querySelector('#activity [data-id="${part}"]').getAttribute('aria-current') === 'page'`);
     assert.deepEqual(await js(`return [...document.querySelectorAll('#activity [data-id]')].map((b) => [b.dataset.id, b.getAttribute('aria-current')])`),
