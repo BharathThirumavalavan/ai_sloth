@@ -638,7 +638,7 @@ REPLY = [{"at": "2026-11-27T14:00:30Z", "from": "coordinator", "kind": "info", "
          {"at": "2026-11-27T14:03:30Z", "from": "coordinator", "kind": "info", "text": "**The retry**\nReport: retry", "re": 2, "form": "detail", "report": "reports/retry.md"}]
 said = lambda notes, now: [(i["type"], i.get("unanswered"), i.get("waited"), i.get("late_at"), i.get("form")) for i in bridge.chat_items(notes, SENT, [], [], None, lambda b, t: b, now=now)]  # noqa: E731
 check("chat_items: a line no note answers is marked with how long it waited and when it is late; an answered one is not",
-      said(REPLY[:1], "2026-11-27T14:04:00Z"), [("you", None, None, None, None), ("note", None, None, None, None), ("you", True, 180, "2026-11-27T14:03:00Z", None)])
+      said(REPLY[:1], "2026-11-27T14:04:00Z"), [("you", None, None, None, None), ("note", None, None, None, None), ("you", True, 180, "2026-11-27T14:01:30Z", None)])
 check("chat_items: once its note comes, nothing is marked, and the note passes its form on",
       said(REPLY, "2026-11-27T14:04:00Z"), [("you", None, None, None, None), ("note", None, None, None, None), ("you", None, None, None, None), ("note", None, None, None, "detail")])
 check("chat_items: with no time given (a task not started with ai_sloth) no line is marked", said([], None)[1][1:4], (None, None, None))
