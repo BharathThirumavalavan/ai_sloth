@@ -246,6 +246,33 @@ for name, why in (("b_dir/.env.staging", "b_dir/.env.staging is already there.")
 check("create: nothing was made outside the folder", (D / "escape.txt").exists() or (OUTSIDE / "x.txt").exists() or (OUTSIDE / "new.txt").exists(), False)
 check("command line: wrong use", run("read", str(ROOT)).returncode, 2)
 
+# ---- the Files tree's New Folder, Rename, move and Delete: inside the folder only, a private file stays private, Delete keeps it ----
+M = D / "moves"
+for name, data in {"src/retry.ts": "r", "tests/a.test.ts": "t", "credentials/token.txt": "FAKE", ".env": "FAKE=1", "keep.txt": "k"}.items():
+    put(M / name, data)
+os.symlink(OUTSIDE, M / "out_dir")
+check("New Folder: an empty folder", (filetree.create(M, "scripts", folder_too=True), (M / "scripts").is_dir()), ({"ok": True, "path": "scripts"}, True))
+for name, why in (("scripts", "scripts is already there."), ("../up", "Name the folder with a path inside this folder, like app/settings.yml."),
+                  ("out_dir/new", "out_dir is outside this folder, so it is not shown."), (".ssh", f".ssh cannot be made here: {SECRET}.")):
+    refused(f"New Folder refused: {name!r}", lambda: filetree.create(M, name, folder_too=True), why)
+check("move: a file dropped on a folder", (filetree.move(M, "src/retry.ts", "tests/retry.ts"), (M / "tests/retry.ts").read_text(), (M / "src/retry.ts").exists()),
+      ({"ok": True, "path": "tests/retry.ts"}, "r", False))
+check("rename: a folder and what it holds", (filetree.move(M, "tests", "specs"), sorted(p.name for p in (M / "specs").iterdir())), ({"ok": True, "path": "specs"}, ["a.test.ts", "retry.ts"]))
+check("move: an environment file stays private wherever it goes", filetree.move(M, ".env", "specs/.env")["path"], "specs/.env")
+for (name, to), why in ((("keep.txt", "specs/a.test.ts"), "specs/a.test.ts is already there."),
+                        (("keep.txt", "out_dir/keep.txt"), "out_dir is outside this folder, so it is not shown."),
+                        (("../outside/private.txt", "stolen.txt"), "../outside/private.txt is outside this folder, so it is not shown."),
+                        (("credentials/token.txt", "token.txt"), "credentials/token.txt is private, so it is not moved where the team's sessions could read it."),
+                        (("credentials", "creds"), "credentials/token.txt is private, so it is not moved where the team's sessions could read it."),
+                        (("specs", "specs/inner"), "specs could not be moved: Invalid argument."),
+                        (("nope.txt", "here.txt"), "nope.txt is not a file or folder in this folder.")):
+    refused(f"move refused: {name!r} to {to!r}", lambda: filetree.move(M, name, to), why)
+gone = filetree.delete(M, "specs", BACKUPS)
+check("Delete: out of the folder, kept whole in the backups, never erased",
+      (gone["path"], (M / "specs").exists(), (Path(gone["kept"]) / "a.test.ts").read_text(), Path(gone["kept"]).parent.parent == BACKUPS / "deleted"), ("specs", False, "t", True))
+refused("Delete refused: outside the folder", lambda: filetree.delete(M, "out_dir/private.txt", BACKUPS), "out_dir/private.txt is outside this folder, so it is not shown.")
+check("Delete and move: nothing outside the folder was touched", (OUTSIDE / "private.txt").read_text(), "not for the window\n")
+
 # ---- the Search view: what search opens is what the Files tree shows unlocked, never private, never through a link ----
 S = D / "search"
 for name, data in {

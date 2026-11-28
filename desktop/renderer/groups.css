@@ -31,9 +31,9 @@
 .doc-tab > svg, .doc-tab > .ft-icon { width: var(--icon); height: var(--icon); flex-shrink: 0; }
 .doc-name { overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; max-width: 180px; }
 .doc-tab.preview .doc-name { font-style: italic; }  /* a preview tab: the next single click in a tree takes its place */
-.doc-note, .ed-dir { font-size: var(--fs-small); color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-note { font-size: var(--fs-small); color: var(--faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .doc-x { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 4px; color: var(--dim); visibility: hidden; flex-shrink: 0; }
-.doc-tab.on .doc-x, .doc-tab:hover .doc-x, .doc-tab.pinned .doc-x, .ed-row:hover .doc-x { visibility: visible; }
+.doc-tab.on .doc-x, .doc-tab:hover .doc-x, .doc-tab.pinned .doc-x { visibility: visible; }
 .doc-x:hover { background: var(--band); color: var(--text); }
 .dirty > .doc-x { visibility: visible; }
 .dirty > .doc-x svg { display: none; }

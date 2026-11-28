@@ -266,9 +266,11 @@ function paintTabs() {
   placeAgentsChip();
   foldSum('editors', rows.length ? `${rows.length} open` : '', true);
   keyed($('#grp-editors'), rows.map((r) => [r.gid, r.t.key, r.name, r.on && r.gid === l.focus, r.dirty]), () => (rows.length ? rows.map(({ t, gid, T, name, on, dirty }) => h('div', {
-    class: `row ed-row${on && gid === l.focus ? ' current' : ''}${dirty ? ' dirty' : ''}`, role: 'button', tabindex: 0, 'data-key': t.key, 'data-group': gid, title: T.title(t) }, T.icon(t), h('span', { class: 'ed-name', text: name }),
-  h('span', { class: 'ed-dir', text: t.kind === 'note' ? 'notepad' : t.kind === 'diff' ? `${base(t.repo)} · ${T.note(t)}` : T.path ? folderOf(T.title(t)).replace(/\/$/, '') : '' }), closeMark(t, name, dirty)))
-    : h('div', { class: 'quiet', text: 'No open editors' })));
+    class: `ed-row group/ed state-layer mx-2 flex h-7 shrink-0 cursor-pointer select-none items-center gap-2 rounded-full pr-0.5 pl-3 text-label-large text-on-surface current:bg-primary-container current:text-label-large-emphasized current:text-on-primary-container${on && gid === l.focus ? ' current' : ''}${dirty ? ' dirty' : ''}`,
+    role: 'button', tabindex: 0, 'data-key': t.key, 'data-group': gid, title: T.title(t) }, T.icon(t), h('span', { class: 'ed-name min-w-0 shrink truncate', text: name }),
+  h('span', { class: 'ed-dir min-w-0 flex-1 truncate text-label-small text-on-surface-variant', text: t.kind === 'note' ? 'notepad' : t.kind === 'diff' ? `${base(t.repo)} · ${T.note(t)}` : T.path ? folderOf(T.title(t)).replace(/\/$/, '') : '' }),
+  withId(M3.iconButton({ icon: dirty ? 'circle' : 'close', label: dirty ? `Close ${name}: not saved, asks first` : `Close ${name} (ctrl+w)` }), null, { 'data-close': t.key, class: dirty ? null : 'invisible group-hover/ed:visible group-focus-within/ed:visible' })))
+    : h('div', { class: 'px-5 py-1 text-body-small text-on-surface-variant', text: 'No open editors' })));
 }
 const closeMark = (t, name, dirty) => h('button', { type: 'button', class: 'doc-x', 'data-close': t.key, 'aria-label': `Close ${name}`, title: dirty ? 'Not saved. Close (asks first)' : 'Close (ctrl+w)' }, Files.icon('close'));
 function tabOnStrip({ t, T, name, note, cls, on, dirty, preview }) {
@@ -568,6 +570,73 @@ function paintNamer(g) {
     },
     onCancel: () => closeTab(NEW_FILE.key, g.id),
   }));
+}
+
+// ---- the Files tree's right-click menu and drag (files.js). A move or a delete leaves alone a file open with edits
+// not saved; the tabs of what moved or went are closed, and a renamed file opens again under its new name.
+const filesUnder = (path) => S.layout.groups.flatMap((g) => g.tabs.filter((t) => t.key === `file:${path}` || t.key.startsWith(`file:${path}/`)).map((t) => [g.id, t.key]));
+const unsaved = (path) => filesUnder(path).some(([, key]) => isDirty(key)) && `${path} has edits that are not saved. Save or close it first.`;
+function closeUnder(path) {
+  const shut = filesUnder(path);
+  if (shut.length) setLayout(shut.reduce((l, [gid, key]) => Layout.close(l, gid, key), S.layout));
+}
+const cancelButton = (dialog) => M3.button({ label: 'Cancel', variant: 'text', onClick: () => dialog().closeDialog() });
+
+async function moveFile(path, to) {
+  const busy = unsaved(path);
+  if (busy) return { error: busy };
+  const r = await api.call('files_move', { path, to });
+  if (r.error) return r;
+  const wasOpen = filesUnder(path).some(([, key]) => key === `file:${path}`);
+  closeUnder(path);
+  if (wasOpen) openFile(r.path);
+  S.filesTree.refresh();
+  return r;
+}
+const dropFile = async (path, folder) => { const r = await moveFile(path, `${folder}/${base(path)}`); if (r.error) status(`Not moved: ${r.error}`, 'bad'); };
+
+// A name asked in a dialog, the file's own name picked (Rename) or the folder's path offered (New folder); run(name)
+// answers { error } to keep the dialog open with it.
+function askName(headline, value, done, run) {
+  const input = h('input', { type: 'text', value, spellcheck: 'false', 'aria-label': headline, class: 'h-10 rounded-small border-0 bg-surface-container-highest px-3 font-mono text-code text-on-surface outline-primary focus:outline-2' });
+  const said = h('div', { class: 'text-body-small text-error empty:hidden', role: 'status' });
+  const go = async () => { const r = await run(input.value.trim()); if (r.error) said.textContent = r.error; else { d.closeDialog(); S.filesTree.refresh(); } };
+  const d = M3.dialog({ headline, actions: [cancelButton(() => d), M3.button({ label: done, onClick: go })], onClose: () => d.remove() });
+  d.panel.lastElementChild.before(h('div', { class: 'flex flex-col gap-2' }, input, said));
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+  d.openDialog();
+  const name = value.lastIndexOf('/') + 1, dot = value.lastIndexOf('.');
+  input.setSelectionRange(name, dot > name ? dot : value.length);
+}
+
+function deleteFile(path, folder) {
+  const busy = unsaved(path);
+  if (busy) return status(`Not deleted: ${busy}`, 'bad');
+  const d = M3.dialog({ icon: 'delete', headline: `Delete ${base(path)}?`, onClose: () => d.remove(),
+    body: `${folder ? 'The folder and all it holds go' : 'It goes'} to ai_sloth's backups folder, out of the task's folder; nothing is erased.`,
+    actions: [cancelButton(() => d), M3.button({ label: 'Delete', onClick: async () => {
+      const r = await api.call('files_delete', { path });
+      d.closeDialog();
+      if (r.error) return status(`Not deleted: ${r.error}`, 'bad');
+      closeUnder(path);
+      S.filesTree.refresh();
+      return status(`✓ Deleted ${path}. Kept in ${r.kept}.`, 'ok');
+    } })] });
+  d.openDialog();
+}
+
+function fileMenu(path, folder, row) {
+  const copy = (text) => { api.copy(text); status('✓ Copied.', 'ok'); }, at = folder ? `${path}/` : folderOf(path);
+  M3.menu({ label: `Actions on ${path}`, items: [
+    { label: 'New File', icon: 'note_add', onClick: () => newFile(at) },
+    { label: 'New Folder', icon: 'create_new_folder', onClick: () => askName('New folder', at, 'Create', (name) => api.call('files_new', { path: name, folder: true })) },
+    'divider',
+    { label: 'Copy Path', icon: 'content_copy', onClick: () => copy(`${S.st?.cwd || ''}/${path}`) },
+    { label: 'Copy Relative Path', icon: 'link', onClick: () => copy(path) },
+    'divider',
+    { label: 'Rename', icon: 'edit', onClick: () => askName('Rename', path, 'Rename', (to) => moveFile(path, to)) },
+    { label: 'Delete', icon: 'delete', onClick: () => deleteFile(path, folder) },
+  ] }).open(row);
 }
 
 // "Add to notepad" (the editor's right-click menu, a preview's): the words picked go on the notepad, named after the

@@ -72,8 +72,6 @@
 /* A file or folder that looks like a secret: named, so the user knows it is there, and closed. */
 .ft-locked, .ft-locked .ft-size { color: var(--faint); }
 .ft-locked { cursor: default; }
-.ft-locked:hover { background: none; }
-.ft-locked .tree-twisty::before { content: 'lock'; display: block; }
 .ft-lock { display: inline-flex; align-self: center; }
 
 /* Search inside the file: every match marked, the current one stronger. */

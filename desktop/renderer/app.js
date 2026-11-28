@@ -1137,7 +1137,7 @@ function wire() {
   S.finds = { pad: Files.finder($('#pad-body')) };
   // first in the header's group: opened, it grows to the left and nothing else in the header moves
   $('#view-pad .head-tools').prepend(S.finds.pad.bar);
-  S.filesTree = Files.tree($('#grp-files'), { load: filesLevel, onOpen: (path) => openFile(path) });
+  S.filesTree = Files.tree($('#grp-files'), { load: filesLevel, onOpen: (path) => openFile(path), onMenu: fileMenu, onMove: dropFile });
   addEventListener('focus', () => S.filesTree.refresh());  // files change outside the window too
   addEventListener('focus', paintSecrets);  // the ai_sloth command or another window may have changed them
   document.querySelectorAll('.group').forEach(wireFold);

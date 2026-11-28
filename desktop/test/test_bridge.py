@@ -531,6 +531,10 @@ check("a key file is never saved", bridge.files_write("sloth-files", F, "deploy.
       {"error": "deploy.pem is not shown: it looks like a key (a key file, or something in .ssh, .aws or .gnupg)."})
 check("New file makes an empty file and opens it raw", (lambda r: (r["path"], r["text"]))(bridge.files_new("sloth-files", F, "app/new.yml")), ("app/new.yml", ""))
 check("New file never replaces a file", bridge.files_new("sloth-files", F, "app/a.txt"), {"error": "app/a.txt is already there."})
+check("New Folder, then a file moved into it", (bridge.files_new("sloth-files", F, "app/old", folder=True), bridge.files_move("sloth-files", F, "app/new.yml", "app/old/new.yml")),
+      ({"ok": True, "path": "app/old"}, {"ok": True, "path": "app/old/new.yml"}))
+check("a move never leaves the task's folder", bridge.files_move("sloth-files", F, "app/old", "../old"), {"error": "Name the folder with a path inside this folder, like app/settings.yml."})
+check("Delete moves it to the backups", (bridge.files_delete("sloth-files", F, "app/old")["path"], (W / "app/old").exists(), any((D / "backups/sloth-files/deleted").rglob("new.yml"))), ("app/old", False, True))
 (F / "reports").mkdir()
 (F / "reports" / "summary.md").write_text("# Summary\nAll six cases pass.\n")
 check("a report a note links to is read from the task's notes folder, by a short or a full path",

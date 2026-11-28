@@ -199,4 +199,56 @@ module.exports = (step, T) => {
       await T.js(`dispatchEvent(new Event('focus'))`);
     }
   });
+
+  step('W10 Files actions: a folder\'s right-click menu (New File, New Folder, Copy Path, Copy Relative Path, Rename, Delete); New Folder and Rename ask a name; a file dragged onto a folder moves there; Delete asks first', async () => {
+    const acts = path.join(fx.repo, 'acts');
+    fs.mkdirSync(path.join(acts, 'src'), { recursive: true });
+    fs.mkdirSync(path.join(acts, 'tests'), { recursive: true });
+    fs.writeFileSync(path.join(acts, 'src', 'retry.ts'), 'export {};\n');
+    fs.writeFileSync(path.join(acts, 'tests', 'a.test.ts'), 'test\n');
+    const row = (p) => `document.querySelector('#grp-files .ft-row:not(.tree-sticky *)[data-path="${p}"]')`;
+    const open = async (p) => { await T.until(`${p} listed`, `!!${row(p)}`, 10000); if (await T.js(`return ${row(p)}.getAttribute('aria-expanded') !== 'true'`)) await T.click(`#grp-files [data-path="${p}"]`); };
+    let newest = '';  // the menu just opened for that row (a closed one fades out first)
+    const menu = async (p) => {
+      await T.js(`const r = ${row(p)}.getBoundingClientRect(); ${row(p)}.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 10 }))`);
+      newest = `[...document.querySelectorAll('[role=menu][aria-label="Actions on ${p}"]')].at(-1)`;
+      await T.until('the menu', `!!${newest}`);
+      return T.js(`return [...${newest}.querySelectorAll('[role=menuitem] span.flex-1')].map((s) => s.textContent)`);
+    };
+    const pick = (label) => T.js(`[...${newest}.querySelectorAll('[role=menuitem]')].find((b) => b.querySelector('span.flex-1')?.textContent === ${JSON.stringify(label)}).click()`);
+    const press = (label) => T.js(`[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent === ${JSON.stringify(label)}).click()`);
+    try {
+      await T.openTab('code');
+      await T.js(`dispatchEvent(new Event('focus'))`);
+      for (const p of ['acts', 'acts/src', 'acts/tests']) await open(p);
+      assert.deepEqual(await menu('acts/tests'), ['New File', 'New Folder', 'Copy Path', 'Copy Relative Path', 'Rename', 'Delete']);
+      await pick('New Folder');
+      await T.until('a name asked, the folder offered', `document.querySelector('dialog[open] input')?.value === 'acts/tests/'`);
+      await T.js(`document.querySelector('dialog[open] input').value = 'acts/tests/more'`);
+      await press('Create');
+      await T.until('the folder made', () => fs.existsSync(path.join(acts, 'tests', 'more')));
+      // a drag: the row dimmed, the folder under it lit, the file moved on the drop
+      const drag = (type, p) => `${row(p)}.dispatchEvent(new DragEvent('${type}', { bubbles: true, cancelable: true, dataTransfer: window.dt }))`;
+      await T.js(`window.dt = new DataTransfer(); ${drag('dragstart', 'acts/src/retry.ts')}; ${drag('dragover', 'acts/tests')}`);
+      assert.deepEqual(await T.js(`return [${row('acts/src/retry.ts')}.classList.contains('opacity-38'), ${row('acts/tests')}.hasAttribute('data-drop'), ${row('acts/src')}.hasAttribute('data-drop')]`), [true, true, false]);
+      await T.js(`${drag('drop', 'acts/tests')}; ${drag('dragend', 'acts/src/retry.ts')}`);
+      await T.until('moved into the folder', () => fs.existsSync(path.join(acts, 'tests', 'retry.ts')) && !fs.existsSync(path.join(acts, 'src', 'retry.ts')));
+      await T.until('the tree shows it there', `!!${row('acts/tests/retry.ts')} && !${row('acts/src/retry.ts')} && !document.querySelector('#grp-files [data-drop]')`);
+      await menu('acts/tests/retry.ts');
+      await pick('Rename');
+      await T.until('its name picked', `(() => { const i = document.querySelector('dialog[open] input'); return i && i.value.slice(i.selectionStart, i.selectionEnd) === 'retry'; })()`);
+      await T.js(`document.querySelector('dialog[open] input').value = 'acts/tests/backoff.ts'`);
+      await press('Rename');
+      await T.until('renamed', () => fs.existsSync(path.join(acts, 'tests', 'backoff.ts')));
+      await menu('acts/tests');
+      await pick('Delete');
+      await T.until('asked first', `document.querySelector('dialog[open] h2')?.textContent === 'Delete tests?'`);
+      assert.ok(fs.existsSync(path.join(acts, 'tests')), 'nothing gone before the yes');
+      await press('Delete');
+      await T.until('deleted', () => !fs.existsSync(path.join(acts, 'tests')));
+    } finally {
+      fs.rmSync(acts, { recursive: true, force: true });
+      await T.js(`dispatchEvent(new Event('focus'))`);
+    }
+  });
 };
