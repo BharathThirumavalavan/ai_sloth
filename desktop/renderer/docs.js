@@ -609,9 +609,12 @@ async function moveFile(path, to) {
 }
 const dropFile = async (path, folder) => { const r = await moveFile(path, `${folder}/${base(path)}`); if (r.error) status(`Not moved: ${r.error}`, 'bad'); };
 
+const textField = (label, value = '', attrs = {}) => h('input', { type: 'text', value, spellcheck: 'false', 'aria-label': label, ...attrs,
+  class: 'h-10 rounded-small border-0 bg-surface-container-highest px-3 font-mono text-code text-on-surface outline-primary focus:outline-2' });
+
 // run(name) answers { error } to keep the dialog open with it.
 function askName(headline, value, done, run) {
-  const input = h('input', { type: 'text', value, spellcheck: 'false', 'aria-label': headline, class: 'h-10 rounded-small border-0 bg-surface-container-highest px-3 font-mono text-code text-on-surface outline-primary focus:outline-2' });
+  const input = textField(headline, value);
   const said = h('div', { class: 'text-body-small text-error empty:hidden', role: 'status' });
   const go = async () => { const r = await run(input.value.trim()); if (r.error) said.textContent = r.error; else { d.closeDialog(); S.filesTree.refresh(); } };
   const d = M3.dialog({ headline, actions: [cancelButton(() => d), M3.button({ label: done, onClick: go })], onClose: () => d.remove() });
