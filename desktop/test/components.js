@@ -1,6 +1,5 @@
-// The Material components (renderer/components/), rendered in the gallery page in a hidden window: every component is
-// there, its states look as M3 says, its motion lands where it should, and with reduced motion asked for nothing moves.
-// Run with: electron --no-sandbox --ozone-platform=x11 test/components.js
+// The Material components in the gallery, in a hidden window: each is there, looks as M3 says, moves where it should,
+// and stands still with reduced motion. Run with: electron --no-sandbox --ozone-platform=x11 test/components.js
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { app, BrowserWindow } = require('electron');
@@ -10,9 +9,9 @@ const GALLERY = path.join(__dirname, '../renderer/components/gallery.html');
 const SECTIONS = ['bubble', 'approval', 'link-chip', 'table', 'chat-input', 'reply', 'badges', 'button', 'icon-button', 'fab', 'extended-fab', 'fab-menu',
   'chip-filter', 'chip-assist', 'chip-status', 'switch', 'checkbox', 'list', 'rail', 'tabs', 'header', 'brand', 'card', 'floating-card', 'menu',
   'dialog', 'tooltip', 'divider', 'avatar', 'elevation', 'agent-row', 'agents-chip', 'stage-list', 'stage-card', 'board', 'status-bar', 'search-field', 'approval-card', 'rules'];
-const SETTLE = 900;
-// a colour read back from a canvas: alpha exact, each channel within 8 (the canvas stores colours premultiplied: at alpha 31 a step is 255 / 31)
-const sameColour = (got, want) => assert.ok(got[3] === want[3] && got.slice(0, 3).every((v, i) => Math.abs(v - want[i]) <= 8), `${got} is not ${want}`);  // the slowest spring here (spatial default: 380, damping 0.8) is within 1% of its end by then
+const SETTLE = 900;  // the slowest spring here (spatial default: 380, damping 0.8) is within 1% of its end by then
+// a colour read back from a canvas: alpha exact, each channel within 8 (the canvas stores colours premultiplied)
+const sameColour = (got, want) => assert.ok(got[3] === want[3] && got.slice(0, 3).every((v, i) => Math.abs(v - want[i]) <= 8), `${got} is not ${want}`);
 
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ width: 1200, height: 900, show: false, webPreferences: { offscreen: true, backgroundThrottling: false } });  // offscreen: a hidden window still draws frames, so springs run
@@ -93,6 +92,34 @@ app.whenReady().then(async () => {
       const r = await js(`const s = document.querySelector('#sec-switch [role=switch]'); s.click(); await new Promise((r) => setTimeout(r, ${SETTLE}));
         const h = s.firstElementChild; return [s.getAttribute('aria-checked'), h.style.left, h.style.width]`);
       assert.deepEqual(r, ['true', '18px', '16px']);
+    });
+
+    await step('checkbox: a click checks it, its Material Symbols tick springs in, and a second click hides it', async () => {
+      const r = await js(`const c = M3.checkbox({ label: 'x' }); document.body.append(c); const tick = c.querySelector('.icon');
+        const before = getComputedStyle(tick).opacity; c.click(); await new Promise((r) => setTimeout(r, ${SETTLE}));
+        const on = [c.getAttribute('aria-checked'), getComputedStyle(tick).opacity, tick.textContent]; c.click(); await new Promise((r) => setTimeout(r, ${SETTLE}));
+        const off = [c.getAttribute('aria-checked'), getComputedStyle(tick).opacity, getComputedStyle(c.firstElementChild).borderTopLeftRadius]; c.remove();
+        return [before, on, off]`);
+      assert.deepEqual(r, ['0', ['true', '1', 'check'], ['false', '0', '4px']]);
+    });
+
+    await step('icon button toggle: selecting fills the glyph and morphs the circle to 12px corners, and back', async () => {
+      const r = await js(`const b = M3.iconButton({ icon: 'star', label: 'Star', variant: 'tonal', toggle: true }); document.body.append(b);
+        const shape = () => [b.getAttribute('aria-pressed'), b.querySelector('.icon').classList.contains('icon-filled'), b.style.borderRadius, M3.cornerRadius(b)];
+        b.click(); await new Promise((r) => setTimeout(r, ${SETTLE})); const on = shape();
+        b.click(); await new Promise((r) => setTimeout(r, ${SETTLE})); const off = shape(); b.remove();
+        return [on, off]`);
+      assert.deepEqual(r, [['true', true, '', 12], ['false', false, '', 14]]);
+    });
+
+    await step('FAB menu: opening turns the button into a round close button and brings in its items; Escape closes it', async () => {
+      const r = await js(`const m = M3.fabMenu({ items: [{ icon: 'chat', label: 'New chat' }, { icon: 'description', label: 'New note' }] }); document.body.append(m);
+        const btn = m.lastElementChild; btn.click(); await new Promise((r) => setTimeout(r, ${SETTLE}));
+        const open = [btn.getAttribute('aria-expanded'), btn.textContent, M3.cornerRadius(btn), [...m.querySelectorAll('[role=menuitem]')].map((x) => getComputedStyle(x).opacity)];
+        m.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); await new Promise((r) => setTimeout(r, ${SETTLE}));
+        const closed = [btn.getAttribute('aria-expanded'), btn.textContent, M3.cornerRadius(btn), m.querySelectorAll('[role=menuitem]').length]; m.remove();
+        return [open, closed]`);
+      assert.deepEqual(r, [['true', 'close', 20, ['1', '1']], ['false', 'add', 12, 0]]);
     });
 
     await step('chat input: send is off until there is text; Enter sends and clears', async () => {

@@ -1,13 +1,10 @@
-// The chat page's parts: message bubble, approval tick, link chip (and linkify, which finds them in a line), inline
-// table, chat input, status badge and count badge. M3 has no chat bubble or table component, so these are built from
-// its roles, corner scale and type: bubbles take the large-increased corner with one extra-small corner on the
-// sender's side; the table is an M3 list surface.
+// The chat page's parts. M3 has no chat bubble or table, so these are built from its colour roles, corner scale and
+// type: a bubble has large-increased corners, extra-small on the sender's side; the table is a list surface.
 (function (root) {
-  const { h, icon, tooltip, button, iconButton } = root.M3;
+  const { h, icon, STATUS_ROLES, tooltip, button, iconButton } = root.M3;
 
   // messageBubble({ from: 'user'|'agent', content: string | [strings and elements], time })
-  // One message: the user's on the right in primary-container, an agent's on the left in surface-container-high.
-  // No name; a tiny dim time under it. `content` is a string or a list of strings and elements (link chips, tables).
+  // The user's on the right in primary-container, an agent's on the left; no name, a tiny dim time under it.
   function messageBubble({ from = 'agent', content = '', time } = {}) {
     const user = from === 'user';
     return h('div', { 'data-from': from, class: `flex max-w-4/5 flex-col gap-0.5 font-sans ${user ? 'self-end items-end' : 'self-start items-start'}` },
@@ -17,9 +14,8 @@
       time && h('time', { class: 'px-1 text-label-small text-on-surface-variant/60', text: time }));
   }
 
-  // chatThread([bubbles]); el.add(bubble, enter)
-  // The messages of one chat: 8px between lines from the same side, 16px where the side changes. `add` appends one
-  // (with enter, the line rises in as it arrives).
+  // chatThread([bubbles]); el.add(bubble, enter): 8px between lines from one side, 16px where the side changes.
+  // With enter, an added line rises in.
   function chatThread(messages = []) {
     const el = h('div', { class: 'flex flex-col gap-2' });
     el.add = (bubble, enter = false) => {
@@ -33,8 +29,7 @@
     return el;
   }
 
-  // approvalTick({ label })
-  // A small green tick in a circle: something the user approved; the tooltip says what.
+  // approvalTick({ label }): a small green tick in a circle for something the user approved; the tooltip says what.
   function approvalTick({ label = 'Approved' } = {}) {
     return tooltip(h('span', { role: 'img', 'aria-label': label, tabindex: '0',
       class: 'inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-success-container text-success-icon outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary' },
@@ -42,7 +37,7 @@
   }
 
   // linkChip({ kind: 'path'|'comment'|'note'|'doc', ref, onClick({ kind, ref }) })
-  // A link to something the chat names: path:line (a file), comment:id, note:id, doc:slug. An M3 assist chip, 20px here (11px code, 12px words).
+  // A 20px assist chip linking to what the chat names: path:line (a file), comment:id, note:id or doc:slug.
   const LINK = {
     path: { icon: 'description', mono: true },
     comment: { icon: 'chat_bubble' },
@@ -57,8 +52,8 @@
     icon(k.icon, { size: 12, cls: 'text-primary' }), h('span', { class: 'truncate', text: shown }));
   }
 
-  // linkify(text, onClick) -> [strings and link chips]
-  // A line of chat text with its references made into link chips. path:line needs a file name with an extension.
+  // linkify(text, onClick) -> [strings and link chips]: the references in a line made into link chips. path:line
+  // needs a file name with an extension.
   const REF = /\b(comment|note|doc):([\w-]+(?:\.[\w-]+)*)|((?:[\w.-]+\/)*[\w-][\w.-]*\.\w+:\d+)/g;
   function linkify(text, onClick) {
     const out = [];
@@ -73,7 +68,7 @@
   }
 
   // inlineTable({ columns: [strings], rows: [[cells: string or element]] })
-  // A small table inside a message: 28px rows, a quiet header, hairlines between rows, on surface-container-low.
+  // A small table inside a message: 28px rows, a quiet header, hairlines between rows.
   function inlineTable({ columns = [], rows = [] } = {}) {
     return h('div', { class: 'my-1 max-w-full overflow-x-auto rounded-medium bg-surface-container-low font-sans' },
       h('table', { class: 'w-full border-collapse text-left' },
@@ -151,27 +146,19 @@
   }
 
   // statusBadge({ role: 'neutral'|'fail'|'warn'|'success'|'info', label, icon (null for none), small })
-  // A status pill in one of the five status roles: neutral, fail, warn, success, info.
-  const ROLE = {
-    neutral: { box: 'bg-neutral-container text-on-neutral-container', icon: 'text-neutral-icon', glyph: 'pause_circle' },
-    fail: { box: 'bg-fail-container text-on-fail-container', icon: 'text-fail-icon', glyph: 'error' },
-    warn: { box: 'bg-warn-container text-on-warn-container', icon: 'text-warn-icon', glyph: 'warning' },
-    success: { box: 'bg-success-container text-on-success-container', icon: 'text-success-icon', glyph: 'check_circle' },
-    info: { box: 'bg-info-container text-on-info-container', icon: 'text-info-icon', glyph: 'info' },
-  };
+  // A status pill in one of the five status roles.
   function statusBadge({ role = 'neutral', label, icon: name, small = false } = {}) {
-    const r = ROLE[role];
+    const r = STATUS_ROLES[role];
     return h('span', { 'data-role': role, class: `inline-flex shrink-0 items-center rounded-full font-sans ${r.box} ${small ? 'h-4.5 gap-1 px-2 text-label-small' : 'h-6 gap-1 px-2.5 text-label-medium-emphasized'}` },
-      name !== null && icon(name || r.glyph, { size: small ? 12 : 14, filled: true, cls: r.icon }), label);
+      name !== null && icon(name || r.glyph, { size: small ? 12 : 14, filled: true, cls: r.tint }), label);
   }
 
   // countBadge({ count (none: a dot), role: 'fail'|'error'|'info'|'neutral', label })
-  // M3's badge: a 16px pill with a count (999+ past 999), or a 6px dot with no count. Fail role by default
-  // (DESIGN.md's Problems count); 'error' is M3's own error colours.
-  const COUNT = { fail: 'bg-fail-container text-on-fail-container', error: 'bg-error text-on-error', info: 'bg-info-container text-on-info-container', neutral: 'bg-neutral-container text-on-neutral-container' };
+  // M3's badge: a 16px pill with a count (999+ past 999), or a 6px dot. 'error' is M3's own error colours.
   function countBadge({ count, role = 'fail', label } = {}) {
-    if (count == null) return h('span', { role: 'status', 'aria-label': label, class: `inline-block size-1.5 shrink-0 rounded-full ${COUNT[role]}` });
-    return h('span', { role: 'status', 'aria-label': label, class: `inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 font-sans text-label-small-emphasized ${COUNT[role]}`,
+    const look = role === 'error' ? 'bg-error text-on-error' : STATUS_ROLES[role].box;
+    if (count == null) return h('span', { role: 'status', 'aria-label': label, class: `inline-block size-1.5 shrink-0 rounded-full ${look}` });
+    return h('span', { role: 'status', 'aria-label': label, class: `inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 font-sans text-label-small-emphasized ${look}`,
       text: count > 999 ? '999+' : String(count) });
   }
 

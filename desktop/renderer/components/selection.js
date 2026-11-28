@@ -1,10 +1,9 @@
-// Chips, switch and checkbox (FilterChipTokens, AssistChipTokens, SwitchTokens, CheckboxTokens), sized for a desktop.
-// Chips keep their 8px corners when pressed: M3 morphs buttons, not chips.
+// Chips, switch and checkbox, sized for a desktop. Chips keep their 8px corners when pressed: M3 morphs buttons, not chips.
 (function (root) {
-  const { h, icon, animate } = root.M3;
+  const { h, icon, STATUS_ROLES, animate } = root.M3;
 
-  // M3 chips are 32px with 8px corners; here 24px. Selected filter chips take secondary-container, lose their outline,
-  // gain a check that grows in from nothing, and rise one level on hover (FlatSelectedHoverContainerElevation).
+  // M3 chips are 32px; here 24px. A selected filter chip takes secondary-container, loses its outline, grows a check
+  // and rises one level on hover.
   const CHIP = 'state-layer m-0 inline-flex h-6 shrink-0 cursor-pointer select-none items-center rounded-small font-sans text-label-medium transition duration-150 ease-effects-fast disabled:cursor-default disabled:text-on-surface/38';
 
   // filterChip({ label, selected, disabled, onChange(selected) })
@@ -31,26 +30,17 @@
     return el;
   }
 
-  // statusChip({ role: 'neutral'|'fail'|'warn'|'success'|'info', label, icon, onClick })
-  // A status chip: a chip in one of the five status roles (the pill form is M3.statusBadge).
-  const STATUS = {
-    neutral: ['bg-neutral-container text-on-neutral-container', 'text-neutral-icon', 'pause_circle'],
-    fail: ['bg-fail-container text-on-fail-container', 'text-fail-icon', 'error'],
-    warn: ['bg-warn-container text-on-warn-container', 'text-warn-icon', 'warning'],
-    success: ['bg-success-container text-on-success-container', 'text-success-icon', 'check_circle'],
-    info: ['bg-info-container text-on-info-container', 'text-info-icon', 'info'],
-  };
+  // statusChip({ role: 'neutral'|'fail'|'warn'|'success'|'info', label, icon, onClick }): a chip in a status role.
   function statusChip({ role = 'neutral', label, icon: name, onClick } = {}) {
-    const [box, tint, glyph] = STATUS[role];
+    const { box, tint, glyph } = STATUS_ROLES[role];
     const el = h('button', { type: 'button', onclick: onClick, 'data-role': role, class: `${CHIP} gap-1 border-0 pl-2 pr-3 text-label-medium-emphasized ${box}` },
       icon(name || glyph, { size: 14, filled: true, cls: tint }), label);
     return el;
   }
 
   // switchControl({ selected, disabled, label, onChange(selected) })
-  // The switch: M3's 52x32 track with 16 / 24 / 28px handles (off, on, pressed), here 40x24 with 12 / 16 / 20. The
-  // handle's place and size move on the fast spatial spring; its colours fade on the effects curve.
-  const SW = { inner: 20, off: 12, on: 16, pressed: 20, xOff: 10, xOn: 26 };
+  // M3's 52x32 track with 16, 24 and 28px handles (off, on, pressed), here 40x24 with 12, 16 and 20.
+  const SWITCH_SIZE = { inner: 20, off: 12, on: 16, pressed: 20, xOff: 10, xOn: 26 };
   function switchControl({ selected = false, disabled, label, onChange } = {}) {
     const glyph = icon('check', { size: 12, cls: 'opacity-0 transition-opacity duration-150 ease-effects-fast' });
     const handle = h('span', { class: 'absolute flex items-center justify-center rounded-full bg-outline text-on-primary-container transition-colors duration-150 ease-effects-fast' }, glyph);
@@ -59,8 +49,9 @@
     handle);
     let on = selected, pressed = false;
     const place = (instant) => {
-      const d = pressed ? SW.pressed : on ? SW.on : SW.off, x = on ? SW.xOn : SW.xOff;
-      const to = { left: `${x - d / 2}px`, top: `${SW.inner / 2 - d / 2}px`, width: `${d}px`, height: `${d}px` };
+      const d = pressed ? SWITCH_SIZE.pressed : on ? SWITCH_SIZE.on : SWITCH_SIZE.off;
+      const x = on ? SWITCH_SIZE.xOn : SWITCH_SIZE.xOff;
+      const to = { left: `${x - d / 2}px`, top: `${SWITCH_SIZE.inner / 2 - d / 2}px`, width: `${d}px`, height: `${d}px` };
       if (instant) Object.assign(handle.style, to); else animate(handle, to);
     };
     const paint = () => {
@@ -74,28 +65,23 @@
     el.addEventListener('click', () => { on = !on; paint(); place(); onChange?.(on); });
     paint();
     place(true);
-    el.showPressed = () => { pressed = true; place(true); };  // the gallery's pressed sample
+    el.showPressed = () => { pressed = true; place(true); };  // the pressed look without a pointer
     return el;
   }
 
   // checkbox({ checked, disabled, label, onChange(checked) })
-  // The checkbox: an 18px box with 2px corners in a 28px round state layer (M3: 40px); checked, it fills with primary
-  // and its tick is drawn in on the effects spring.
+  // An 18px box in a 28px round state layer; checked, it fills with primary and its tick springs in.
   function checkbox({ checked = false, disabled, label, onChange } = {}) {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('viewBox', '0 0 18 18');
-    svg.setAttribute('class', 'size-4');
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    for (const [k, v] of Object.entries({ d: 'M4 9.4l3.2 3.1L14 5.6', pathLength: '1', fill: 'none', stroke: 'currentColor', 'stroke-width': '2.2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-dasharray': '1' })) path.setAttribute(k, v);
-    svg.append(path);
-    const box = h('span', { class: 'box-border flex size-4.5 items-center justify-center rounded-xs border-2 border-on-surface-variant text-on-primary transition-colors duration-150 ease-effects-fast group-hover:border-on-surface group-aria-checked:border-primary group-aria-checked:bg-primary group-disabled:border-on-surface/38 group-aria-checked:group-disabled:border-transparent group-aria-checked:group-disabled:bg-on-surface/38 group-aria-checked:group-disabled:text-surface' }, svg);
+    const tick = icon('check', { size: 14, cls: 'font-bold' });
+    const box = h('span', { class: 'box-border flex size-4.5 items-center justify-center rounded-extra-small border-2 border-on-surface-variant text-on-primary transition-colors duration-150 ease-effects-fast group-hover:border-on-surface group-aria-checked:border-primary group-aria-checked:bg-primary group-disabled:border-on-surface/38 group-aria-checked:group-disabled:border-transparent group-aria-checked:group-disabled:bg-on-surface/38 group-aria-checked:group-disabled:text-surface' }, tick);
     const el = h('button', { type: 'button', role: 'checkbox', disabled, 'aria-label': label,
       class: 'group state-layer m-0 inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-on-surface aria-checked:text-primary disabled:cursor-default' }, box);
     let on = checked;
     const paint = (instant) => {
       el.setAttribute('aria-checked', String(on));
-      if (instant) path.style.strokeDashoffset = on ? '0' : '1';
-      else animate(path, { strokeDashoffset: on ? [1, 0] : 1 }, 'effects-default');
+      if (instant) tick.style.opacity = on ? '1' : '0';
+      else if (on) animate(tick, { transform: ['scale(0.4)', 'scale(1)'], opacity: [0, 1] }, 'spatial-fast', { opacity: 'effects-fast' });
+      else animate(tick, { opacity: 0 }, 'effects-fast');
     };
     el.addEventListener('click', () => { on = !on; paint(); onChange?.(on); });
     paint(true);

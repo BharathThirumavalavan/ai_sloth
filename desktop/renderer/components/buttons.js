@@ -1,11 +1,9 @@
-// Buttons (M3 Expressive, ButtonSmallTokens / IconButtonSmallTokens / Fab*Tokens), sized for a desktop: 28px common
-// buttons and icon buttons, 40px FAB. Every one is a full pill or circle that morphs to 8px corners while pressed and
-// springs back, with the state layer of theme.css and M3's elevation per state.
+// Buttons sized for a desktop: 28px buttons and icon buttons, 40px FABs. Each is a pill or circle whose corners go to
+// 8px while pressed, with M3's state layer and its elevation per state.
 (function (root) {
-  const { h, icon, animate, pressMorph, tooltip } = root.M3;
+  const { h, icon, animate, morphCorners, pressMorph, tooltip } = root.M3;
 
-  // container + label per variant; hover lifts the elevated, filled and tonal buttons one level (M3: "All Material
-  // buttons increase elevation by 1 level when hovered")
+  // Container and label per variant; hover lifts the elevated, filled and tonal buttons one level, as M3 asks.
   const BUTTON = {
     filled: 'border-0 bg-primary text-on-primary hover:shadow-level-1',
     tonal: 'border-0 bg-secondary-container text-on-secondary-container hover:shadow-level-1',
@@ -16,52 +14,52 @@
   const FILLED_DISABLED = 'disabled:bg-on-surface/12 disabled:shadow-none';
   const BASE = 'state-layer m-0 inline-flex shrink-0 cursor-pointer select-none items-center justify-center rounded-full font-sans transition duration-200 ease-effects-default disabled:cursor-default disabled:text-on-surface/38';
 
+  // Height and side padding per size, and the shorter leading padding beside an icon.
+  const BUTTON_SIZE = { 28: { box: 'h-7 px-3', withIcon: 'pl-2.5' }, 32: { box: 'h-8 px-4', withIcon: 'pl-3' } };
+
   // button({ label, variant: 'filled'|'tonal'|'elevated'|'outlined'|'text', icon, size: 28|32, disabled, onClick, type })
-  // A common button; `icon` is a leading Material Symbol.
   function button({ label, variant = 'filled', icon: name, size = 28, disabled, onClick, type = 'button' } = {}) {
+    const sized = BUTTON_SIZE[size >= 32 ? 32 : 28];
+    const disabledLook = variant === 'outlined' || variant === 'text' ? '' : FILLED_DISABLED;
     const el = h('button', { type, disabled, onclick: onClick, 'data-variant': variant,
-      class: `${BASE} ${BUTTON[variant]} ${variant === 'outlined' || variant === 'text' ? '' : FILLED_DISABLED} gap-2 text-label-large ${size >= 32 ? 'h-8 px-4' : 'h-7 px-3'} ${name ? (size >= 32 ? 'pl-3' : 'pl-2.5') : ''}` },
+      class: `${BASE} ${BUTTON[variant]} ${disabledLook} gap-2 text-label-large ${sized.box} ${name ? sized.withIcon : ''}` },
     name && icon(name, { size: 18 }), label);
     return pressMorph(el);
   }
 
   // iconButton({ icon, label, variant: 'standard'|'filled'|'tonal'|'outlined', toggle, selected, size: 28|32, disabled, onClick })
-  // An icon button; with `toggle` it keeps a selected state, shown by its colours,
-  // a filled glyph and the square-ish selected shape (SelectedContainerShapeRound = CornerMedium).
+  // With `toggle` it keeps a selected state: its colours, a filled glyph and medium (12px) corners instead of a circle.
   const ICON_BUTTON = {
-    standard: { off: 'border-0 bg-transparent text-on-surface-variant', on: 'border-0 bg-transparent text-primary' },
-    filled: { off: 'border-0 bg-surface-container-highest text-primary', on: 'border-0 bg-primary text-on-primary', plain: 'border-0 bg-primary text-on-primary' },
-    tonal: { off: 'border-0 bg-surface-container-highest text-on-surface-variant', on: 'border-0 bg-secondary-container text-on-secondary-container', plain: 'border-0 bg-secondary-container text-on-secondary-container' },
-    outlined: { off: 'border border-outline-variant bg-transparent text-on-surface-variant', on: 'border-0 bg-inverse-surface text-inverse-on-surface' },
+    standard: { off: 'border-0 bg-transparent text-on-surface-variant', on: 'border-0 bg-transparent text-primary', disabled: 'disabled:border-on-surface/12' },
+    filled: { off: 'border-0 bg-surface-container-highest text-primary', on: 'border-0 bg-primary text-on-primary', plain: 'border-0 bg-primary text-on-primary', disabled: FILLED_DISABLED },
+    tonal: { off: 'border-0 bg-surface-container-highest text-on-surface-variant', on: 'border-0 bg-secondary-container text-on-secondary-container', plain: 'border-0 bg-secondary-container text-on-secondary-container', disabled: FILLED_DISABLED },
+    outlined: { off: 'border border-outline-variant bg-transparent text-on-surface-variant', on: 'border-0 bg-inverse-surface text-inverse-on-surface', disabled: 'disabled:border-on-surface/12' },
   };
   function iconButton({ icon: name, label, variant = 'standard', toggle = false, selected = false, size = 28, disabled, onClick } = {}) {
     const look = ICON_BUTTON[variant];
     const glyph = icon(name, { size: size >= 32 ? 20 : 18 });
     const el = h('button', { type: 'button', disabled, 'aria-label': label, 'data-variant': variant,
-      class: `${BASE} ${size >= 32 ? 'size-8' : 'size-7'} ${variant !== 'standard' && variant !== 'outlined' ? FILLED_DISABLED : 'disabled:border-on-surface/12'}` }, glyph);
+      class: `${BASE} ${size >= 32 ? 'size-8' : 'size-7'} ${look.disabled}` }, glyph);
+    let painted = '';
     const paint = (on) => {
-      for (const c of [look.off, look.on, look.plain].filter(Boolean).join(' ').split(' ')) el.classList.remove(c);
-      el.classList.add(...(toggle ? (on ? look.on : look.off) : (look.plain || look.off)).split(' '));
-      el.classList.toggle('rounded-medium', toggle && on);
-      el.classList.toggle('rounded-full', !(toggle && on));
-      glyph.classList.toggle('icon-filled', toggle && on);
+      const picked = toggle && on;
+      const classes = `${toggle ? (on ? look.on : look.off) : (look.plain || look.off)} ${picked ? 'rounded-medium' : 'rounded-full'}`;
+      if (painted) el.classList.remove(...painted.split(' '));
+      el.classList.add(...classes.split(' '));
+      painted = classes;
+      glyph.classList.toggle('icon-filled', picked);
       if (toggle) el.setAttribute('aria-pressed', String(on));
     };
     paint(selected);
     el.addEventListener('click', (e) => {
-      if (toggle) {
-        const from = getComputedStyle(el).borderTopLeftRadius;
-        paint(el.getAttribute('aria-pressed') !== 'true');
-        const to = Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius), el.offsetHeight / 2);
-        animate(el, { borderRadius: [`${Math.min(parseFloat(from), el.offsetHeight / 2)}px`, `${to}px`] }).then?.(() => { el.style.borderRadius = ''; });
-      }
+      if (toggle) morphCorners(el, () => paint(el.getAttribute('aria-pressed') !== 'true'));
       onClick?.(e);
     });
     if (label) tooltip(el, label);
     return pressMorph(el);
   }
 
-  // FAB colours (FabPrimaryContainerTokens and its siblings); resting level 3, hover 4, pressed back to 3.
+  // FAB colours; it rests at level 3, hovers at 4 and drops back to 3 while pressed.
   const FAB_COLOR = {
     'primary-container': 'bg-primary-container text-on-primary-container',
     'secondary-container': 'bg-secondary-container text-on-secondary-container',
@@ -83,7 +81,7 @@
     return pressMorph(el, FAB_PRESSED[size]);
   }
 
-  // extendedFab({ icon, label, color, disabled, onClick }): icon and label, 40px tall (ExtendedFabSmall 56), 12px corners, label large emphasized.
+  // extendedFab({ icon, label, color, disabled, onClick }): icon and label, 40px tall (M3: 56) with 12px corners.
   function extendedFab({ icon: name, label, color = 'primary-container', disabled, onClick } = {}) {
     const el = h('button', { type: 'button', disabled, onclick: onClick,
       class: `${FAB_BASE} ${FAB_COLOR[color]} h-10 gap-2 rounded-medium pl-3 pr-4 text-label-large-emphasized` },
@@ -91,9 +89,8 @@
     return pressMorph(el, 8);
   }
 
-  // fabMenu({ icon, label, items: [{ icon, label, onClick }], open }); el.setOpen(bool). The FAB menu (M3 Expressive): the FAB turns into a round close button in primary and its items, pills in
-  // primary-container, spring up from it one after another. FabMenuBaselineTokens: close button 56 (here 40),
-  // items 56 tall (here 40) with 24 leading and trailing space (here 16), 4px between, title medium labels.
+  // fabMenu({ icon, label, items: [{ icon, label, onClick }], open }); el.setOpen(bool)
+  // The FAB turns into a round close button and its items, 40px pills, spring up from it one after another.
   function fabMenu({ icon: name = 'add', label = 'Open menu', items = [], open = false } = {}) {
     const list = h('div', { role: 'menu', class: 'flex flex-col items-end gap-1' });
     const glyph = icon(name, { size: 20 });
@@ -102,30 +99,34 @@
     const el = h('div', { class: 'inline-flex flex-col items-end gap-2 font-sans' }, list, toggleBtn);
     const rows = items.map((it) => {
       const row = h('button', { type: 'button', role: 'menuitem', onclick: () => { it.onClick?.(); set(false); },
-        class: 'state-layer m-0 inline-flex h-10 cursor-pointer select-none items-center gap-2 rounded-full border-0 bg-primary-container px-4 text-title-medium text-on-primary-container' },
+        class: 'state-layer m-0 inline-flex h-10 cursor-pointer select-none items-center gap-2 rounded-full border-0 bg-primary-container px-4 font-sans text-title-medium text-on-primary-container' },
       icon(it.icon, { size: 20, filled: true }), it.label);
       return pressMorph(row);
     });
+    const paintToggle = (on) => {
+      toggleBtn.setAttribute('aria-expanded', String(on));
+      toggleBtn.classList.remove(...FAB_COLOR[on ? 'primary-container' : 'primary'].split(' '));
+      toggleBtn.classList.add(...FAB_COLOR[on ? 'primary' : 'primary-container'].split(' '));
+      toggleBtn.classList.toggle('rounded-full', on);
+      toggleBtn.classList.toggle('rounded-medium', !on);
+      glyph.textContent = on ? 'close' : name;
+    };
+    // The items rise in one after another, the one nearest the button first, `gap` ms apart.
+    const showItems = (gap) => {
+      list.replaceChildren(...rows);
+      rows.slice().reverse().forEach((row, i) => {
+        row.style.opacity = '0';
+        setTimeout(() => animate(row, { transform: ['translateY(12px) scale(0.6)', 'translateY(0) scale(1)'], opacity: [0, 1] }, 'spatial-fast', { opacity: 'effects-fast' }), i * gap);
+      });
+    };
     let isOpen = null;
     function set(on, instant = false) {
       if (on === isOpen) return;
       isOpen = on;
-      toggleBtn.setAttribute('aria-expanded', String(on));
-      toggleBtn.classList.remove(...FAB_COLOR[on ? 'primary-container' : 'primary'].split(' '));
-      toggleBtn.classList.add(...FAB_COLOR[on ? 'primary' : 'primary-container'].split(' '));
-      glyph.textContent = on ? 'close' : name;
-      const from = parseFloat(getComputedStyle(toggleBtn).borderTopLeftRadius);
-      toggleBtn.classList.toggle('rounded-full', on);
-      toggleBtn.classList.toggle('rounded-medium', !on);
-      if (!instant) animate(toggleBtn, { borderRadius: [`${Math.min(from, 20)}px`, on ? '20px' : '12px'], transform: ['rotate(-45deg)', 'rotate(0deg)'] }).then?.(() => { toggleBtn.style.borderRadius = ''; });
-      if (on) {
-        list.replaceChildren(...rows);
-        rows.slice().reverse().forEach((row, i) => {
-          row.style.opacity = '0';
-          setTimeout(() => animate(row, { transform: ['translateY(12px) scale(0.6)', 'translateY(0) scale(1)'], opacity: [0, 1] }, 'spatial-fast', { opacity: 'effects-fast' }), instant ? 0 : i * 30);
-        });
-        if (instant) rows.forEach((r) => { r.style.opacity = '1'; r.style.transform = 'none'; });
-      } else list.replaceChildren();
+      if (instant) paintToggle(on);
+      else morphCorners(toggleBtn, () => paintToggle(on), { transform: ['rotate(-45deg)', 'rotate(0deg)'] });
+      if (on) showItems(instant ? 0 : 30);
+      else list.replaceChildren();
     }
     toggleBtn.addEventListener('click', () => set(!isOpen));
     el.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOpen) { set(false); toggleBtn.focus(); } });

@@ -120,9 +120,13 @@ functions.
 |---|---|
 | `h(tag, props, ...kids)` | Builds an element. `class`, `text`, `style` and `on*` are treated specially, and every other prop is an attribute |
 | `icon(name, { size, filled, cls })` | A Material Symbols Rounded glyph, at 12, 14, 16, 18, 20 or 24 px |
+| `STATUS_ROLES` | The five status roles, each `{ box, tint, glyph }`: container and text classes, the icon's tint and its default icon |
 | `animate(el, keyframes, spring, per)` | Animates CSS properties on an M3 spring (`'spatial-fast'`, `'effects-default'` and so on). `per` gives a property its own spring |
+| `cornerRadius(el)` | The radius the corners show, a full pill counting as half its height |
+| `morphCorners(el, change, also)` | Runs `change()`, which swaps corner classes, and springs the corners from the old radius to the new one |
 | `pressMorph(el, px)` | The Expressive press. Corners go to `px` while held and spring back |
 | `enter(el)` | A new element rises 8 px and fades in |
+| `arrowTarget(items, i, step, wrap)` | The item an arrow key moves to from index `i`, wrapping round (the default) or stopping at the ends |
 | `still()` | True when the system asks for reduced motion |
 
 ## Theme names

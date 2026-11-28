@@ -1,5 +1,5 @@
-// The gallery's content: one section per component (id sec-<name>), each state side by side. data-state shows a state
-// without the pointer (theme.css), so a screenshot can hold hover, focus and pressed at once.
+// One section per component (id sec-<name>), each state side by side. data-state shows a state without the pointer,
+// so a screenshot can hold hover, focus and pressed at once.
 (function (M3) {
   const { h } = M3;
   const main = document.getElementById('gallery');
@@ -8,7 +8,12 @@
   const section = (name, title, ...rows) => main.append(h('section', { id: `sec-${name}`, 'data-component': name, class: 'flex flex-col gap-3' },
     h('h2', { class: 'text-title-medium-emphasized text-on-surface', text: title }), ...rows));
   const row = (...kids) => h('div', { class: 'flex flex-wrap items-center gap-4' }, ...kids);
-  const cell = (caption, el) => h('div', { class: 'flex flex-col items-center gap-1.5' }, el, h('span', { class: 'text-label-small text-on-surface-variant', text: caption }));
+  const cell = (caption, el) => h('div', { class: 'flex flex-col items-center gap-1.5' }, el,
+    h('span', { class: 'text-label-small text-on-surface-variant', text: caption }));
+  const inState = (el, st) => { el.dataset.state = st; return el; };
+  const withClass = (el, ...classes) => { el.classList.add(...classes); return el; };
+  const FOCUS_RING = ['outline-2', 'outline-offset-2', 'outline-secondary'];
+  const ROLES = ['neutral', 'fail', 'warn', 'success', 'info'];
   // the same control in each state; pressed also shows the pressed corner
   const states = (make, pressedRadius = 8) => row(...STATES.map((s) => {
     const el = make(s === 'disabled');
@@ -28,9 +33,10 @@
   section('approval', 'Approval tick',
     row(cell('enabled', M3.approvalTick({ label: 'Approved by you at 10:43' })),
       cell('tooltip', h('div', { class: 'flex flex-col items-center gap-1' }, M3.approvalTick({ label: 'Approved by you at 10:43' }), M3.tooltipEl('Approved by you at 10:43'))),
-      cell('focus', (() => { const t = M3.approvalTick({ label: 'Approved' }); t.classList.add('outline-2', 'outline-offset-2', 'outline-secondary'); return t; })())));
+      cell('focus', withClass(M3.approvalTick({ label: 'Approved' }), ...FOCUS_RING))));
   section('link-chip', 'Link chips',
-    row(...['path', 'comment', 'note', 'doc'].map((k) => cell(k, M3.linkChip({ kind: k, ref: { path: 'src/jobs/reminder.ts:42', comment: '118', note: '3f2a', doc: 'release-steps' }[k], onClick: open })))),
+    row(...Object.entries({ path: 'src/jobs/reminder.ts:42', comment: '118', note: '3f2a', doc: 'release-steps' })
+      .map(([kind, ref]) => cell(kind, M3.linkChip({ kind, ref, onClick: open })))),
     states(() => M3.linkChip({ kind: 'path', ref: 'src/app.ts:7' }), null));
   section('table', 'Inline table',
     h('div', { class: 'max-w-xl' }, M3.inlineTable({ columns: ['Check', 'Result', 'Time'], rows: [
@@ -49,8 +55,8 @@
     h('div', { id: 'reply-demo', class: 'flex max-w-xl flex-col gap-3' }, M3.chatThread([selectable]),
       M3.chatInput({ placeholder: 'Write a message…', quote: 'Tests pass on all three retry cases. Opening the pull request' }), quoted));
   section('badges', 'Status and count badges',
-    row(...['neutral', 'fail', 'warn', 'success', 'info'].map((r) => cell(r, M3.statusBadge({ role: r, label: { neutral: 'main', fail: '2 errors', warn: '1 warning', success: 'Tests passed', info: 'Indexing' }[r] })))),
-    row(...['neutral', 'fail', 'warn', 'success', 'info'].map((r) => cell(`${r} small`, M3.statusBadge({ role: r, small: true, label: { neutral: 'main', fail: '0 errors', warn: '1 warning', success: 'PASS', info: 'Indexed' }[r] })))),
+    row(...ROLES.map((role, i) => cell(role, M3.statusBadge({ role, label: ['main', '2 errors', '1 warning', 'Tests passed', 'Indexing'][i] })))),
+    row(...ROLES.map((role, i) => cell(`${role} small`, M3.statusBadge({ role, small: true, label: ['main', '0 errors', '1 warning', 'PASS', 'Indexed'][i] })))),
     row(cell('count', M3.countBadge({ count: 3 })), cell('count 2 digits', M3.countBadge({ count: 42 })), cell('999+', M3.countBadge({ count: 1200 })),
       cell('M3 error', M3.countBadge({ count: 3, role: 'error' })), cell('dot', M3.countBadge({ role: 'error' }))));
 
@@ -68,7 +74,8 @@
       cell('secondary', M3.fab({ icon: 'add', label: 'Add', color: 'secondary-container' }))),
     states((d) => M3.fab({ icon: 'edit', label: 'New task', disabled: d }), null));
   section('extended-fab', 'Extended FAB',
-    row(cell('primary container', M3.extendedFab({ icon: 'edit', label: 'New task' })), cell('tertiary container', M3.extendedFab({ icon: 'auto_awesome', label: 'Suggest', color: 'tertiary-container' })),
+    row(cell('primary container', M3.extendedFab({ icon: 'edit', label: 'New task' })),
+      cell('tertiary container', M3.extendedFab({ icon: 'auto_awesome', label: 'Suggest', color: 'tertiary-container' })),
       cell('secondary container', M3.extendedFab({ icon: 'add', label: 'Add a step', color: 'secondary-container' }))),
     states((d) => M3.extendedFab({ icon: 'edit', label: 'New task', disabled: d }), null));
   const menuItems = [{ icon: 'chat', label: 'New chat' }, { icon: 'description', label: 'New note' }, { icon: 'terminal', label: 'New terminal' }];
@@ -83,11 +90,11 @@
     states((d) => M3.assistChip({ label: 'Open file', icon: 'description', disabled: d }), null),
     states((d) => M3.assistChip({ label: 'Open file', icon: 'description', elevated: true, disabled: d }), null));
   section('chip-status', 'Status chips',
-    row(...['neutral', 'fail', 'warn', 'success', 'info'].map((r) => cell(r, M3.statusChip({ role: r, label: { neutral: 'Idle', fail: 'Failing', warn: '1 warning', success: 'Tests passed', info: 'Watching' }[r] })))));
+    row(...ROLES.map((role, i) => cell(role, M3.statusChip({ role, label: ['Idle', 'Failing', '1 warning', 'Tests passed', 'Watching'][i] })))));
   section('switch', 'Switch',
     row(cell('off', M3.switchControl({ label: 'Wrap lines' })), cell('on', M3.switchControl({ label: 'Wrap lines', selected: true })),
       cell('pressed', (() => { const s = M3.switchControl({ label: 'Wrap lines', selected: true }); s.showPressed(); return s; })()),
-      cell('focus', (() => { const s = M3.switchControl({ label: 'Wrap lines', selected: true }); s.classList.add('outline-3', 'outline-offset-2', 'outline-secondary'); return s; })()),
+      cell('focus', withClass(M3.switchControl({ label: 'Wrap lines', selected: true }), 'outline-3', 'outline-offset-2', 'outline-secondary')),
       cell('off disabled', M3.switchControl({ label: 'Wrap lines', disabled: true })), cell('on disabled', M3.switchControl({ label: 'Wrap lines', selected: true, disabled: true }))));
   section('checkbox', 'Checkbox',
     states((d) => M3.checkbox({ label: 'Include tests', disabled: d }), null),
@@ -106,19 +113,33 @@
   section('list', 'List and tree rows',
     row(h('div', { class: 'w-64 rounded-large bg-surface-container-low', id: 'tree-demo' }, M3.list({ items: files, selected: 'app', tree: true, label: 'Files' })),
       h('div', { class: 'w-64 rounded-large bg-surface-container-low' }, (() => {
-        const l = M3.list({ items: [{ id: 'a', label: 'Enabled row', icon: 'chat' }, { id: 'b', label: 'Hover row', icon: 'chat' }, { id: 'c', label: 'Focus row', icon: 'chat' }, { id: 'd', label: 'Pressed row', icon: 'chat' }, { id: 'e', label: 'Selected row', icon: 'chat' }], selected: 'e', label: 'States' });
+        const items = ['Enabled', 'Hover', 'Focus', 'Pressed', 'Selected'].map((name) => ({ id: name, label: `${name} row`, icon: 'chat' }));
+        const l = M3.list({ items, selected: 'Selected', label: 'States' });
         ['', 'hover', 'focus', 'pressed'].forEach((st, i) => { if (st) l.children[i].dataset.state = st; });
         return l;
       })())));
   const railItems = [{ id: 'files', icon: 'folder', label: 'Files' }, { id: 'search', icon: 'search', label: 'Search' },
-    { id: 'scm', icon: 'commit', label: 'Source control', badge: M3.countBadge({ role: 'error', label: 'Changes' }) }, { id: 'run', icon: 'play_circle', label: 'Run' }, { id: 'ext', icon: 'extension', label: 'Extensions' }];
+    { id: 'scm', icon: 'commit', label: 'Source control', badge: M3.countBadge({ role: 'error', label: 'Changes' }) },
+    { id: 'run', icon: 'play_circle', label: 'Run' }, { id: 'ext', icon: 'extension', label: 'Extensions' }];
   section('rail', 'Navigation rail',
     row(h('div', { class: 'rounded-large bg-surface-container-high', id: 'rail-demo' }, M3.rail({ items: railItems, active: 'files' })),
       h('div', { class: 'rounded-large bg-surface-container-high' }, M3.rail({ items: railItems, active: 'search', labels: true })),
-      h('div', { class: 'rounded-large bg-surface-container-high' }, (() => { const r = M3.rail({ items: railItems.slice(0, 3), active: 'files' }); r.children[1].firstChild.dataset.state = 'hover'; r.children[2].firstChild.dataset.state = 'focus'; return r; })())));
+      h('div', { class: 'rounded-large bg-surface-container-high' }, (() => {
+        const r = M3.rail({ items: railItems.slice(0, 3), active: 'files' });
+        inState(r.children[1].firstChild, 'hover');
+        inState(r.children[2].firstChild, 'focus');
+        return r;
+      })())));
   section('tabs', 'Tabs',
-    h('div', { class: 'max-w-xl rounded-large bg-surface-container', id: 'tabs-demo' }, M3.tabs({ items: [{ id: 'app', label: 'app.ts', icon: 'description' }, { id: 'engine', label: 'engine.py', icon: 'description' }, { id: 'tokens', label: 'tokens.json', icon: 'data_object' }, { id: 'design', label: 'DESIGN.md', icon: 'article' }], active: 'app' })),
-    h('div', { class: 'max-w-xl rounded-large bg-surface-container' }, (() => { const t = M3.tabs({ items: [{ id: 't', label: 'Terminal', icon: 'terminal' }, { id: 'p', label: 'Problems', badge: M3.countBadge({ count: 1 }) }, { id: 'o', label: 'Output' }, { id: 'd', label: 'Debug console' }], active: 't' }); t.children[2].dataset.state = 'hover'; return t; })()));
+    h('div', { class: 'max-w-xl rounded-large bg-surface-container', id: 'tabs-demo' }, M3.tabs({ active: 'app', items: [
+      { id: 'app', label: 'app.ts', icon: 'description' }, { id: 'engine', label: 'engine.py', icon: 'description' },
+      { id: 'tokens', label: 'tokens.json', icon: 'data_object' }, { id: 'design', label: 'DESIGN.md', icon: 'article' }] })),
+    h('div', { class: 'max-w-xl rounded-large bg-surface-container' }, (() => {
+      const t = M3.tabs({ active: 't', items: [{ id: 't', label: 'Terminal', icon: 'terminal' }, { id: 'p', label: 'Problems', badge: M3.countBadge({ count: 1 }) },
+        { id: 'o', label: 'Output' }, { id: 'd', label: 'Debug console' }] });
+      inState(t.children[2], 'hover');
+      return t;
+    })()));
 
   // surfaces
   section('header', 'Headers',
@@ -129,27 +150,50 @@
     row(h('div', { class: 'flex h-10 items-center rounded-large bg-surface px-3 outline outline-outline-variant' }, M3.brandTitle({ src: 'brand/icon-original.png' }))));
   section('card', 'Cards',
     row(...['elevated', 'filled', 'outlined'].map((v) => cell(v, M3.card({ variant: v, title: 'Release steps', body: 'Six steps, two done.', onClick: () => {} }))),
-      ...['elevated', 'filled', 'outlined'].map((v) => cell(`${v} hover`, (() => { const c = M3.card({ variant: v, title: 'Release steps', body: 'Six steps, two done.', onClick: () => {} }); c.dataset.state = 'hover'; c.classList.add({ elevated: 'shadow-level-2', filled: 'shadow-level-1', outlined: 'shadow-level-1' }[v]); return c; })())),
-      cell('dragged', (() => { const c = M3.card({ variant: 'elevated', title: 'Release steps', body: 'Six steps, two done.', onClick: () => {} }); c.dataset.state = 'dragged'; c.dataset.dragged = ''; return c; })())));
+      ...['elevated', 'filled', 'outlined'].map((v) => cell(`${v} hover`, (() => {
+        const c = inState(M3.card({ variant: v, title: 'Release steps', body: 'Six steps, two done.', onClick: () => {} }), 'hover');
+        c.dataset.hovered = '';
+        return c;
+      })())),
+      cell('dragged', (() => {
+        const c = inState(M3.card({ variant: 'elevated', title: 'Release steps', body: 'Six steps, two done.', onClick: () => {} }), 'dragged');
+        c.dataset.dragged = '';
+        return c;
+      })())));
   section('floating-card', 'Floating card',
-    M3.floatingCard({ title: 'Sloth suggests', body: 'Extract the palette into tokens.ts', actions: [M3.button({ label: 'Apply', variant: 'tonal' }), M3.button({ label: 'Dismiss', variant: 'text' })] }));
+    M3.floatingCard({ title: 'Sloth suggests', body: 'Extract the palette into tokens.ts',
+      actions: [M3.button({ label: 'Apply', variant: 'tonal' }), M3.button({ label: 'Dismiss', variant: 'text' })] }));
   section('menu', 'Menu',
-    row(M3.menu({ label: 'File', items: [{ icon: 'visibility', label: 'Preview' }, { icon: 'content_copy', label: 'Copy path', shortcut: 'Ctrl+C' }, { icon: 'edit', label: 'Rename', selected: true }, 'divider', { icon: 'delete', label: 'Delete', disabled: true }] }),
-      (() => { const m = M3.menu({ label: 'States', items: [{ label: 'Enabled' }, { label: 'Hover' }, { label: 'Focus' }, { label: 'Pressed' }] }); ['hover', 'focus', 'pressed'].forEach((st, i) => { m.children[i + 1].dataset.state = st; }); return m; })(),
-      h('div', { id: 'menu-anchor' }, M3.button({ label: 'Open menu', variant: 'outlined', icon: 'expand_more', onClick: (e) => M3.menu({ label: 'Demo', items: [{ icon: 'chat', label: 'New chat' }, { icon: 'description', label: 'New note' }] }).open(e.currentTarget) }))));
+    row(M3.menu({ label: 'File', items: [{ icon: 'visibility', label: 'Preview' }, { icon: 'content_copy', label: 'Copy path', shortcut: 'Ctrl+C' },
+      { icon: 'edit', label: 'Rename', selected: true }, 'divider', { icon: 'delete', label: 'Delete', disabled: true }] }),
+    (() => {
+      const m = M3.menu({ label: 'States', items: [{ label: 'Enabled' }, { label: 'Hover' }, { label: 'Focus' }, { label: 'Pressed' }] });
+      ['hover', 'focus', 'pressed'].forEach((st, i) => inState(m.children[i + 1], st));
+      return m;
+    })(),
+    h('div', { id: 'menu-anchor' }, M3.button({ label: 'Open menu', variant: 'outlined', icon: 'expand_more',
+      onClick: (e) => M3.menu({ label: 'Demo', items: [{ icon: 'chat', label: 'New chat' }, { icon: 'description', label: 'New note' }] }).open(e.currentTarget) }))));
+  const deleteDialog = (close) => M3.dialog({ icon: 'delete', headline: 'Delete this note?', body: 'The note and its comments go to the bin.',
+    actions: [M3.button({ label: 'Cancel', variant: 'text', onClick: close }), M3.button({ label: 'Delete', variant: 'text', onClick: close })] });
   section('dialog', 'Dialog',
     row(h('div', { class: 'relative flex h-80 w-md items-center justify-center overflow-hidden rounded-large bg-surface-container-lowest' },
       h('div', { class: 'absolute inset-0 bg-scrim/32' }),
-      (() => { const d = M3.dialog({ icon: 'delete', headline: 'Delete this note?', body: 'The note and its comments go to the bin.', actions: [M3.button({ label: 'Cancel', variant: 'text' }), M3.button({ label: 'Delete', variant: 'text' })] }); return d.panel; })()),
-    M3.button({ label: 'Open dialog', variant: 'tonal', onClick: () => { const d = M3.dialog({ icon: 'delete', headline: 'Delete this note?', body: 'The note and its comments go to the bin.', actions: [M3.button({ label: 'Cancel', variant: 'text', onClick: () => d.closeDialog() }), M3.button({ label: 'Delete', variant: 'text', onClick: () => d.closeDialog() })] }); d.id = 'live-dialog'; d.openDialog(); } })));
+      deleteDialog().panel),
+    M3.button({ label: 'Open dialog', variant: 'tonal', onClick: () => {
+      const d = deleteDialog(() => d.closeDialog());
+      d.id = 'live-dialog';
+      d.openDialog();
+    } })));
   section('tooltip', 'Tooltip', row(cell('plain', M3.tooltipEl('Refresh the tree')), cell('on hover', M3.iconButton({ icon: 'refresh', label: 'Refresh the tree' }))));
   section('divider', 'Divider',
     h('div', { class: 'flex h-24 w-md gap-4 rounded-large bg-surface-container-low p-4' },
-      h('div', { class: 'flex flex-1 flex-col justify-around' }, h('span', { class: 'text-body-medium', text: 'Full width' }), M3.divider(), h('span', { class: 'text-body-medium', text: 'Inset' }), M3.divider({ inset: true })),
+      h('div', { class: 'flex flex-1 flex-col justify-around' },
+        h('span', { class: 'text-body-medium', text: 'Full width' }), M3.divider(), h('span', { class: 'text-body-medium', text: 'Inset' }), M3.divider({ inset: true })),
       M3.divider({ vertical: true }), h('span', { class: 'self-center text-body-medium', text: 'Vertical' })));
   section('avatar', 'Avatar (MaterialShapes)',
     row(cell('cookie 32', M3.avatar({ initials: 'AS', label: 'Account' })), cell('cookie 40', M3.avatar({ initials: 'AS', size: 40 })),
-      cell('sunny badge', h('span', { class: 'relative flex size-7 items-center justify-center text-primary-container' }, M3.shape('sunny'), M3.icon('auto_awesome', { size: 16, cls: 'relative text-on-primary-container' }))),
+      cell('sunny badge', h('span', { class: 'relative flex size-7 items-center justify-center text-primary-container' },
+        M3.shape('sunny'), M3.icon('auto_awesome', { size: 16, cls: 'relative text-on-primary-container' }))),
       cell('arch', h('span', { class: 'relative block size-10 text-primary' }, M3.shape('arch')))));
   section('elevation', 'Elevation',
     h('div', { class: 'flex flex-wrap gap-6 rounded-large bg-surface p-6' }, ...[0, 1, 2, 3, 4, 5].map((l) => M3.elevation({ level: l }))),
@@ -159,7 +203,6 @@
   // ai_sloth's own parts
   const team = [{ name: 'Coordinator', status: 'idle' }, { name: 'Builder', doing: 'Add retry loop', status: 'working' }, { name: 'Tester', status: 'closed' }];
   const panel = (...kids) => h('div', { class: 'flex w-80 flex-col gap-0.5 rounded-large bg-surface-container-low p-1' }, ...kids);
-  const inState = (el, st) => { el.dataset.state = st; return el; };
   section('agent-row', 'Agent rows',
     row(panel(...team.map((a) => M3.agentRow({ ...a, onClick: () => console.log('agent', a.name) }))),
       panel(...['hover', 'focus', 'pressed'].map((st) => inState(M3.agentRow({ name: `Builder, ${st}`, doing: 'Add retry loop', status: 'working' }), st)))));
@@ -174,8 +217,13 @@
       h('div', { class: 'w-80 rounded-large bg-surface-container-low p-3' }, M3.stageList({ stages: STAGES.slice(0, 4), current: 0 }))));
   const NEEDS = [{ label: 'Retry loop added', done: true }, { label: 'Unit tests pass', done: true }, { label: 'Draft pull request' }];
   section('stage-card', 'Stage card',
-    row(h('div', { id: 'stage-card-demo', class: 'w-xl' }, M3.stageCard({ stages: STAGES, current: 2, needs: NEEDS, onApprove: () => console.log('approve'), onSendBack: (r) => console.log('send back', r) })),
-      cell('send back clicked', h('div', { class: 'w-xl' }, (() => { const c = M3.stageCard({ stages: STAGES, current: 2, needs: NEEDS }); [...c.querySelectorAll('button')].at(-1).click(); return c; })()))));
+    row(h('div', { id: 'stage-card-demo', class: 'w-xl' }, M3.stageCard({ stages: STAGES, current: 2, needs: NEEDS,
+      onApprove: () => console.log('approve'), onSendBack: (r) => console.log('send back', r) })),
+    cell('send back clicked', h('div', { class: 'w-xl' }, (() => {
+      const c = M3.stageCard({ stages: STAGES, current: 2, needs: NEEDS });
+      [...c.querySelectorAll('button')].at(-1).click();
+      return c;
+    })()))));
   const task = (id, title, agents, role, label) => M3.taskCard({ id, title, agents, status: { role, label }, onClick: () => console.log('task', id) });
   section('board', 'Board column and task card',
     h('div', { id: 'board-demo', class: 'flex items-start gap-2 overflow-x-auto' },

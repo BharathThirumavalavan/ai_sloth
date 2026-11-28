@@ -69,9 +69,8 @@
   const markPair = (a, b) => h('span', { class: 'flex shrink-0' }, ...[a, b].map((m) => h('span', { class: 'flex w-12 justify-center' }, m)));
 
   const STAGE_ROW = { done: 'text-on-surface', current: 'bg-primary-container text-label-large-emphasized text-on-primary-container', next: 'text-on-surface-variant' };
-  // stageList({ stages: [{ name, you, agent }], current, backReason })
-  // The stages top to bottom on a line, each with its You and Agent sign-off; the current one is a pill. backReason
-  // says why a later stage sent the work back here.
+  // stageList({ stages: [{ name, you, agent }], current, backReason }): the stages on a line with both sign-offs, the
+  // current one a pill; backReason says why a later stage sent the work back.
   function stageList({ stages = [], current = 0, backReason } = {}) {
     const rows = stages.map((stage, i) => {
       const state = stageState(stage, i, current);
@@ -103,8 +102,7 @@
     icon(done ? 'check_circle' : 'radio_button_unchecked', { size: 18, cls: done ? 'text-success-icon' : 'text-on-surface-variant' }), label);
 
   // stageCard({ stages: [{ name, you, agent }], current, needs: [{ label, done }], onApprove(), onSendBack(reason) })
-  // The current stage in the chat: the strip of stages, what it needs, both sign-offs, then Approve or Send back,
-  // which opens a box for the reason.
+  // The current stage: what it needs, both sign-offs, Approve, and Send back, which opens a box for the reason.
   function stageCard({ stages = [], current = 0, needs = [], onApprove, onSendBack } = {}) {
     const stage = stages[current];
     const reason = chatInput({ placeholder: 'Reason', onSend: (text) => onSendBack?.(text) });
@@ -203,9 +201,8 @@
     class: `state-layer m-0 inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-on-surface-variant ${CHOICE[kind].on}` },
   icon(CHOICE[kind].glyph, { size: 18 }))), label);
 
-  // approvalCard({ title, steps: [strings], onSend(decisions) })
-  // A plan to approve step by step: a tick or a cross on each, a second click undoes it. Send hands over one decision
-  // per step: true, false, or null where none was picked.
+  // approvalCard({ title, steps: [strings], onSend(decisions) }): a tick or a cross per step, a second click undoes
+  // it. Send hands over one decision per step: true, false, or null where none was picked.
   function approvalCard({ title = 'Approve plan', steps = [], onSend } = {}) {
     const decisions = steps.map(() => null);
     const rows = steps.map((step, i) => {

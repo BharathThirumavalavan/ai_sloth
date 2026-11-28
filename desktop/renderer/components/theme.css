@@ -1,6 +1,5 @@
-/* Material 3 Expressive for the window, as Tailwind theme values (imported by tw.src.css; font urls are relative to the built tailwind.css). Colours are the dark scheme of
-   seed #167D8D (material-color-utilities 0.3.0) and the five status roles of DESIGN.md; corners, elevation, type and
-   motion are the M3 tokens (androidx Compose Material3 tokens, m3.material.io/styles), type sized for a desktop. */
+/* Material 3 Expressive as Tailwind theme values: the dark scheme of seed #167D8D, five status roles, and M3's corners,
+   elevation, type and motion, with type sized for a desktop. Font urls are relative to the built stylesheet. */
 
 @font-face { font-family: 'Quicksand'; font-weight: 500; src: url('fonts/quicksand-latin-500-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Material Symbols Rounded'; font-weight: 400; font-display: block; src: url('fonts/material-symbols-rounded.woff2') format('woff2'); }
@@ -69,7 +68,7 @@
   --shadow-level-4: 0 2px 3px rgb(0 0 0 / 0.3), 0 6px 10px 4px rgb(0 0 0 / 0.15);
   --shadow-level-5: 0 4px 4px rgb(0 0 0 / 0.3), 0 8px 12px 6px rgb(0 0 0 / 0.15);
 
-  /* the corner scale (ShapeTokens.kt); rounded-full is Tailwind's own */
+  /* M3's corner scale; rounded-full is Tailwind's own */
   --radius-extra-small: 4px;
   --radius-small: 8px;
   --radius-medium: 12px;
@@ -99,7 +98,7 @@
   --text-body-small: 12px; --text-body-small--line-height: 16px; --text-body-small--font-weight: 400;
   --text-code: 13px; --text-code--line-height: 20px; --text-code--font-weight: 400;
 
-  /* M3's web curves for its springs (styles/motion/overview/specs), each with the duration beside it: ease-spatial-fast duration-350 */
+  /* M3's web curves for its springs; pair each with its duration: ease-spatial-fast duration-350 */
   --ease-spatial-fast: cubic-bezier(0.42, 1.67, 0.21, 0.9);
   --ease-spatial-default: cubic-bezier(0.38, 1.21, 0.22, 1);
   --ease-spatial-slow: cubic-bezier(0.39, 1.29, 0.35, 0.98);
@@ -110,7 +109,7 @@
   --ease-emphasized-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
 }
 
-/* the springs themselves (ExpressiveMotionTokens.kt: stiffness, damping ratio), read by components/core.js */
+/* M3's Expressive springs: stiffness and damping ratio */
 @theme static {
   --spring-spatial-fast: 800 0.6;
   --spring-spatial-default: 380 0.8;
@@ -137,9 +136,8 @@
 }
 @utility icon-filled { font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 20; }
 
-/* M3's state layer: the content colour over the container, 8% hover, 10% focus and pressed, 16% dragged, none when
-   disabled; and its focus ring (3px secondary, 2px out). data-state="hover|focus|pressed|dragged" shows a state
-   without the pointer, for the gallery. The layer sits under the content (isolate + z -1), so text keeps its colour. */
+/* M3's state layer (8% hover, 10% focus and pressed, 16% dragged) under the content, and its 3px focus ring.
+   data-state="hover|focus|pressed|dragged" shows a state without the pointer. */
 @utility state-layer {
   position: relative;
   isolation: isolate;
