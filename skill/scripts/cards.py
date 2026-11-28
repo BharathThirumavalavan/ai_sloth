@@ -1051,8 +1051,8 @@ def kept_refusal(cmd, name, rest, cwd, g):
     raw = cmd["w"][len(cmd["w"]) - len(rest) - 1] if name else ""
     run = (shutil.which(raw) if "/" not in raw else str((stands_for(raw, cwd) or [""])[0])) or ""
     if run and kept(run, g) == ENGINE_WHY:  # one of ai_sloth's own commands: a session runs those that are its own to run
-        if name == "group.sh":  # the talk app types as the user, "you" on the notepad is the user, and only the user adds a member or a terminal
-            return ENGINE_WHY if rest[:1] in (["talk"], ["member"], ["terminal"]) else (
+        if name == "group.sh":  # the talk app types as the user, "you" on the notepad is the user, and only the user adds a member
+            return ENGINE_WHY if rest[:1] in (["talk"], ["member"]) else (
                 "Only the window writes on the notepad as the user. Write under your own name: group.sh pad <issue> <your role> \"<title>\" \"<text>\"."
             ) if rest[:1] == ["pad"] and rest[2:3] == ["you"] else (
                 "A session changes review comments only with its tools (add_comment, reply_to_comment, delete_comment, "

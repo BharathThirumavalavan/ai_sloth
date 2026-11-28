@@ -28,10 +28,11 @@ contextBridge.exposeInMainWorld('sloth', {
   cardAuto: (id, version, hash) => ipcRenderer.invoke('card:auto', id, version, hash),
   restartSession: (role, model) => ipcRenderer.invoke('session:restart', role, model),
   stopSession: (role) => ipcRenderer.invoke('session:stop', role),
-  // the Team's +: a member for this task only (its role text goes to the command's stdin), or a plain shell
+  // the Team's +: a member for this task only (its role text goes to the command's stdin)
   addMember: (name, base, model, text) => ipcRenderer.invoke('team:add', name, base, model, text),
-  openShell: (name) => ipcRenderer.invoke('team:terminal', name ?? null),
-  removeFromTeam: (name) => ipcRenderer.invoke('team:remove', name),  // a member or a terminal the user added
+  removeFromTeam: (name) => ipcRenderer.invoke('team:remove', name),  // a member the user added
+  // the bottom panel's plain terminals (no session, not in the Team)
+  shells: { list: () => ipcRenderer.invoke('shell:list'), add: () => ipcRenderer.invoke('shell:new'), close: (name) => ipcRenderer.invoke('shell:close', name) },
   term: {
     open: (role, cols, rows) => ipcRenderer.invoke('term:open', role, cols, rows),
     close: (role) => ipcRenderer.invoke('term:close', role),

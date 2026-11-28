@@ -31,8 +31,6 @@
 #   group.sh pad     <issue> [<role> [write] "<title>" "<text>" | <role> edit <id> "<title>" "<text>" | <role> pin <note number|last>]   ai_sloth tasks: read the task's notepad, write on it, change an entry of your own, or pin a note to it
 #   group.sh member  <issue> add <name> <readonly|tester|builder> <opus|sonnet|haiku> [role-file]   ai_sloth tasks: the user adds a session to the RUNNING task (this task only); no file: the role text on stdin
 #   group.sh member  <issue> remove <name>                           ai_sloth tasks: stop a member the user added and take it off the task (the coordinator is told)
-#   group.sh terminal <issue> [name]                                 ai_sloth tasks: open a plain shell in the task's folder (terminal, terminal2 ...), or open a kept one again
-#   group.sh terminal <issue> close <name>                           ai_sloth tasks: stop that shell and take it off the task
 #   group.sh status  <issue>  |  group.sh stop <issue>
 # The application (group.json app_conf, set by claude-group) is settings only; app.sh does the work from them.
 set -euo pipefail
@@ -87,7 +85,7 @@ is_role() {
   local all; all="conversation $(roles | tr '\n' ' ')"
   case " $all " in *" ${1:-} "*) ;; *) die "role must be one of: ${all% }" ;; esac
 }
-taken() { jq -e --arg n "$1" '[(.roles // ["coordinator", "builder", "tester"])[], (.terminals // [])[], "conversation"] | index($n)' "$G/group.json" >/dev/null; }  # taken <name>: a session or terminal of this task has it
+taken() { jq -e --arg n "$1" '[(.roles // ["coordinator", "builder", "tester"])[], "conversation"] | index($n)' "$G/group.json" >/dev/null; }  # taken <name>: a session of this task has it
 is_worker() {  # is <name> a session that works (not the user's talk terminal)? Only answers; the caller says what is wrong
   case " $(roles | tr '\n' ' ') " in *" ${1:-} "*) return 0 ;; *) return 1 ;; esac
 }
@@ -1540,24 +1538,6 @@ if max(words) > 60:
     "$HC" send "$issue-coordinator" "[from the user] I added a team member to this task: $name (starts from the $base card, model $model). It reports to you; hand it work with: $HC send $issue-$name \"[group $issue] <the work>\". Its role, in my words: $(tr -s '[:space:]' ' ' <<<"$text")" >/dev/null
     echo "added $name ($base, $model) to $issue" ;;
 
-  terminal)  # ai_sloth tasks: a plain shell in the task's folder for the user. Not a Claude session and told to nobody;
-    # kept in group.json "terminals" so the window lists it; stop and rm close it, resume opens it again.
-    sloth || die "terminal: only an ai_sloth task has terminals"
-    if [ "${1:-}" = close ]; then  # terminal <issue> close <name>: the shell stops and leaves group.json
-      name="${2:-}"
-      jq -e --arg n "$name" '.terminals // [] | index($n)' "$G/group.json" >/dev/null || die "terminal: this task has no terminal named '$name'"
-      "$HC" kill "$issue-$name" >/dev/null 2>&1 || true; "$HC" rm "$issue-$name" >/dev/null 2>&1 || true
-      jq --arg n "$name" '.terminals -= [$n]' "$G/group.json" >"$G/group.json.tmp" && mv "$G/group.json.tmp" "$G/group.json"
-      echo "closed $issue-$name"; exit 0
-    fi
-    name="${1:-}"
-    if [ -z "$name" ]; then name=terminal; i=2; while taken "$name"; do name="terminal$i"; i=$((i + 1)); done
-    else jq -e --arg n "$name" '.terminals // [] | index($n)' "$G/group.json" >/dev/null || die "terminal: this task has no terminal named $name"; fi
-    "$HC" get "$issue-$name" >/dev/null 2>&1 && { echo "$issue-$name is already open"; exit 0; }
-    "$HC" run --bg --no-parent --name "$issue-$name" --label "group=$issue" --label "role=terminal" --cwd "$(cfg cwd.coordinator)" "${SHELL:-bash}" >/dev/null
-    jq --arg n "$name" '.terminals = ((.terminals // []) - [$n] + [$n])' "$G/group.json" >"$G/group.json.tmp" && mv "$G/group.json.tmp" "$G/group.json"
-    echo "opened $issue-$name" ;;
-
   status)
     for r in conversation $(roles); do
       "$HC" get "$issue-$r" 2>/dev/null | jq -r --arg r "$r" '"\($r)\t\(.state // "?")\t\(.status // "?")"' || echo -e "$r\tnot running"
@@ -1567,7 +1547,7 @@ if max(words) > 60:
   stop)
     # the coordinator last among the workers: the others are its children
     # (builder and tester are named too: a group whose file is gone or unreadable still has them stopped)
-    for r in $(jq -r '.terminals // [] | .[]' "$G/group.json" 2>/dev/null) $({ roles | grep -vx coordinator; printf '%s\n' builder tester; } | awk '!seen[$0]++') coordinator conversation; do
+    for r in $({ roles | grep -vx coordinator; printf '%s\n' builder tester; } | awk '!seen[$0]++') coordinator conversation; do
       "$HC" kill "$issue-$r" >/dev/null 2>&1 && echo "stopped $issue-$r" || true
     done ;;
 

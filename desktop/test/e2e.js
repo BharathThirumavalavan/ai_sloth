@@ -2064,7 +2064,7 @@ step('a team member\'s page is a real terminal on its session: it shows what the
   await until('back to the chat alone', PANEL_SHUT);
 });
 
-step('the Team\'s +: a new member for this task only (its role text goes to the command\'s stdin) and a plain terminal with its own live page', async () => {
+step('the Team\'s + is Add member: a new member for this task only (its role text goes to the command\'s stdin); the Team lists sessions only', async () => {
   const kept = [path.join(fx.g, 'group.json'), path.join(fx.hcDir, 'states.json')].map((f) => [f, fs.readFileSync(f)]);
   const fake = path.join(fx.root, 'fake-member.py'), log = path.join(fx.root, 'member.log');
   // a stand-in for the ai_sloth command's member: what the engine does, done to the test's own files
@@ -2100,17 +2100,10 @@ print(out)
 `, { mode: 0o755 });
   process.env.AI_SLOTH_CLI = fake;
   const sent = () => fx.calls().filter((c) => c[0] === 'send' && c[1] === `${fx.issue}-coordinator`).length, before = sent();
-  // the + is borderless, like Notepad's, and opens a small menu of two
+  // the + is borderless, like Notepad's, and is one action: Add member, no menu
+  assert.deepEqual(await js(`const b = document.querySelector('#team-add'); return [b.getAttribute('aria-label'), getComputedStyle(b).borderTopWidth, !!document.querySelector('#team-menu')]`), ['Add member', '0px', false]);
   await click('#team-add');
-  await until('the menu', `!document.querySelector('#team-menu').hidden`);
-  assert.deepEqual(await js(`return [[...document.querySelectorAll('#team-menu [data-add]')].map((b) => b.textContent), getComputedStyle(document.querySelector('#team-add')).borderTopWidth, document.querySelector('#team-add').getAttribute('aria-expanded')]`),
-    [['New team member', 'Terminal'], '0px', 'true']);
-  await shot('t030-team-menu');
-  key('Escape');
-  await until('Escape closes the menu', `document.querySelector('#team-menu').hidden`);
-  await click('#team-add');
-  await click('#team-menu [data-add="member"]');
-  await until('the dialog, on its defaults', `!document.querySelector('#member').hidden && document.querySelector('#team-menu').hidden`);
+  await until('the dialog, on its defaults', `!document.querySelector('#member').hidden`);
   assert.deepEqual(await js(`return [document.querySelector('#member-base').value, [...document.querySelectorAll('#member-base option')].map((o) => o.textContent), [...document.querySelectorAll('#member-model option')].map((o) => o.textContent), document.querySelector('#member-role').maxLength, [...document.querySelectorAll('#member-box .buttons button')].map((b) => [b.textContent, !!b.querySelector('.icon')]), getComputedStyle(document.querySelector('#member-base')).backgroundImage.includes('chevron.svg')]`),
     ['readonly', ['Read and report', 'Test', 'Change code (after your approval)'], ['Opus', 'Sonnet', 'Haiku'], 4000, [['Cancel', false], ['Add member', false]], true]);
   await shot('t030-member-dialog');
@@ -2139,54 +2132,29 @@ print(out)
   assert.equal(sent() - before, 1, 'the coordinator got one message');
   assert.deepEqual(await js(`const r = document.querySelector('#grp-team .card[data-role="docs"]'); return [r.closest('.member').textContent, r.title]`),
     ['○docs', 'Open the docs\'s terminal · allowed to: read and report · haiku · medium'], 'a name and a dot; its card and model in the tooltip');
-  // a terminal: the pty host opens it straight away, no engine run; its tab shows at once, its page is its live terminal
-  fs.writeFileSync(path.join(fx.hcDir, 'attach.txt'), 'A PLAIN SHELL\n');
-  await click('#team-add');
-  const tabAfter = await js(`const t0 = performance.now(), on = () => document.querySelector('#panel-tabs .panel-tab.on .panel-name')?.textContent === 'terminal';
-    document.querySelector('#team-menu [data-add="terminal"]').click();
-    return new Promise((done) => { const tick = () => (on() ? done(performance.now() - t0) : performance.now() - t0 > 5000 ? done(null) : requestAnimationFrame(tick)); tick(); })`);
-  assert.ok(tabAfter !== null && tabAfter < 300, `its panel tab shows within 300 ms of the + (took ${tabAfter} ms)`);
-  const frame = `document.querySelector('iframe[data-term="terminal"]')`, rows = `(${frame}?.contentWindow.termText?.() || '')`;
-  await until('its panel tab opens on its live terminal', `document.querySelector('#panel-tabs .panel-tab.on .panel-name')?.textContent === 'terminal' && !${frame}.hidden && (${rows}).includes('A PLAIN SHELL')`, 15000);
-  const cwd = JSON.parse(kept[0][1]).cwd.coordinator;
-  assert.deepEqual([fx.calls().filter((c) => c[0] === 'run').at(-1), runs().at(-1)[0][0], JSON.parse(fs.readFileSync(path.join(fx.g, 'group.json'))).terminals],
-    [['run', '--bg', '--no-parent', '--name', `${fx.issue}-terminal`, '--label', `group=${fx.issue}`, '--label', 'role=terminal', '--cwd', cwd, process.env.SHELL || 'bash'], 'member', ['terminal']],
-    'a shell in the task\'s folder, listed in group.json; the ai_sloth command did not run');
-  await until('its row under Team', `document.querySelector('#grp-team .card.shell[data-role="terminal"]') !== null`, 8000);
-  assert.deepEqual(await js(`const r = document.querySelector('#grp-team .card.shell[data-role="terminal"]'), box = ${frame}.closest('.panel-view'); return [!!r.querySelector('.role-icon'), r.querySelector('.who').textContent, r.classList.contains('current'), box.dataset.panel, box.querySelector('[data-shell-note]').hidden, !!box.querySelector('.progress-line')]`),
-    [true, 'terminal', true, 'term:terminal', true, false], 'a terminal shows no state: no dot on its row, its panel tab holds its terminal alone, no progress line');
-  await js(`${frame}.contentWindow.onTermInput('ls\\r')`);
-  await until('what is typed reaches the shell', `(${rows}).includes('got:ls')`, 8000);
-  await shot('t030-terminal');
-  await click('#panel-close');
-  await until('back to the chat alone', PANEL_SHUT);
-  // a session's row starts with its state dot, a terminal's with its icon; only what the user added has a bin
-  assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-team .member-line')].map((l) => [l.querySelector('.card .who').textContent, !!l.querySelector('.card .role-icon'), !!l.querySelector('.card .dot-only'), !!l.querySelector('.icon-btn[data-ask]')])`),
-    [['coordinator', false, true, false], ['builder', false, true, false], ['tester', false, true, false], ['docs', false, true, true], ['terminal', true, false, true]]);
+  // a row starts with its state dot; only a member the user added has a bin; a plain terminal open in the panel is not listed
+  await js('openShell()');
+  await until('a panel terminal open', `!!document.querySelector('#panel-tabs [data-panel^="term:"]')`, 8000);
+  assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-team .member-line')].map((l) => [l.querySelector('.card .who').textContent, !!l.querySelector('.card .dot-only'), !!l.querySelector('.icon-btn[data-ask]')])`),
+    [['coordinator', true, false], ['builder', true, false], ['tester', true, false], ['docs', true, true]], 'sessions only, never the panel\'s terminal');
+  assert.deepEqual(runs().map((r) => r[0][0]), ['member', 'member'], 'the panel\'s terminal ran no engine command');
+  await js(`closeShell(${JSON.stringify(await js(`return document.querySelector('#panel-tabs [data-panel^="term:"]').dataset.panel.slice(5)`))}); Panel.toggle(false)`);
   await shot('t033-team-rows');
   // the bin asks first, in the row; the cross keeps it, the tick deletes it
-  await click('#grp-team .icon-btn[data-ask="terminal"]');
-  await until('asked first, in the row', `document.querySelector('#grp-team .team-ask')?.textContent === 'Delete terminal?'`);
+  await click('#grp-team .icon-btn[data-ask="docs"]');
+  await until('asked first, in the row', `document.querySelector('#grp-team .team-ask')?.textContent === 'Delete docs?'`);
   await shot('t033-team-delete-ask');
-  await click('#grp-team [data-keep="terminal"]');
-  await until('the cross keeps it', `!document.querySelector('#grp-team .team-ask') && !!document.querySelector('#grp-team .card.shell[data-role="terminal"]')`);
-  await click('#grp-team .icon-btn[data-ask="terminal"]');
-  await click('#grp-team [data-remove="terminal"]');
-  await until('the terminal is gone', `!document.querySelector('#grp-team .card.shell')`, 8000);
-  assert.deepEqual([fx.calls().at(-1), JSON.parse(fs.readFileSync(path.join(fx.g, 'group.json'))).terminals], [['rm', `${fx.issue}-terminal`], []], 'the shell ended and off group.json');
+  await click('#grp-team [data-keep="docs"]');
+  await until('the cross keeps it', `!document.querySelector('#grp-team .team-ask') && !!document.querySelector('#grp-team .card[data-role="docs"]')`);
   await click('#grp-team .icon-btn[data-ask="docs"]');
   await click('#grp-team [data-remove="docs"]');
   await until('the member is gone', `!document.querySelector('#grp-team .card[data-role="docs"]')`, 8000);
   assert.deepEqual(runs().at(-1), [['member', fx.issue, 'remove', 'docs'], '']);
   assert.deepEqual(await js(`return window.sloth.removeFromTeam('coordinator')`), { ok: false, status: "this task has no member named 'coordinator' that you added" }, 'the three sessions are never deleted');
-  assert.deepEqual(await js(`return window.sloth.removeFromTeam('nobody')`), { ok: false, status: 'This task has no such member or terminal.' });
-  // only names the task lists open a terminal page or a shell
-  assert.deepEqual(await js(`return window.sloth.openShell('nobody')`), { ok: false, status: 'This task has no such terminal.' });
-  assert.deepEqual(await js(`return window.sloth.term.open('nobody', 80, 24)`), { ok: false });
-  fs.rmSync(path.join(fx.hcDir, 'attach.txt'));
+  assert.deepEqual(await js(`return window.sloth.removeFromTeam('nobody')`), { ok: false, status: 'This task has no such member.' });
   for (const [f, was] of kept) fs.writeFileSync(f, was);
   delete process.env.AI_SLOTH_CLI;
-  await until('the team as it was', `!document.querySelector('#grp-team .card[data-role="docs"], #grp-team .card.shell')`, 8000);
+  await until('the team as it was', `!document.querySelector('#grp-team .card[data-role="docs"]')`, 8000);
 });
 
 step('settings: the steps and the side bar groups are the task\'s to set; the settings file sets them for every task; a mistake is said and the usual ones show', async () => {
