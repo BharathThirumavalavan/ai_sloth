@@ -1,6 +1,6 @@
 // ai_sloth's own parts: agents, stages, the task board, the status bar, search, plan approval and lint rules.
 (function (root) {
-  const { h, icon, pressMorph, tooltip, button, iconButton, popover, statusBadge, countBadge, inlineTable, chatInput, card, avatar } = root.M3;
+  const { h, icon, onArrows, pressMorph, tooltip, button, iconButton, linkChip, popover, menu, statusBadge, countBadge, inlineTable, chatInput, card, avatar } = root.M3;
 
   // count(n, word): "1 agent", "3 agents".
   const count = (n, word) => `${n} ${n === 1 ? word : `${word}s`}`;
@@ -19,27 +19,46 @@
       h('span', { class: `relative box-border size-2.5 rounded-full ${dot}` }));
   }
 
-  // agentRow({ name, doing, status: 'working'|'idle'|'closed', onClick })
-  // One agent: its status dot, its name (bold while working) and what it is doing, or its status when it does nothing.
-  function agentRow({ name, doing, status = 'idle', onClick } = {}) {
+  // backgroundLine({ agent, working_on, progress, from_message }, onLink): one background agent under its parent's row:
+  // its short name, what it works on, how far it is and a link to the message that started it.
+  const backgroundLine = ({ agent, working_on, progress, from_message }, onLink) => h('div', { 'data-background': agent,
+    class: 'flex h-6 min-w-0 items-center gap-2 pl-8 pr-3 font-sans text-label-medium text-on-surface-variant' },
+  icon('subdirectory_arrow_right', { size: 14 }),
+  h('span', { class: 'shrink-0 text-label-medium-emphasized text-on-surface', text: agent.split('/').pop() }),
+  h('span', { class: 'min-w-0 flex-1 truncate', text: working_on }),
+  progress != null && h('span', { class: 'shrink-0', text: `${progress}%` }),
+  from_message && linkChip({ kind: 'msg', ref: from_message, onClick: onLink }));
+
+  // agentRow({ name, doing, status: 'working'|'idle'|'closed', children: [progress rows], onClick, onDetail, onLink({ kind, ref }) })
+  // An agent's status dot, name and what it does, a line per background agent it started, and More detail with onDetail.
+  function agentRow({ name, doing, status = 'idle', children = [], onClick, onDetail, onLink } = {}) {
     const { label } = AGENT_STATUS[status];
-    return h('button', { type: 'button', onclick: onClick, 'data-status': status, 'aria-label': `${name}, ${label}${doing ? `, ${doing}` : ''}`,
-      class: `state-layer m-0 flex h-7 w-full shrink-0 cursor-pointer select-none items-center gap-2 rounded-full border-0 bg-transparent px-3 text-left font-sans ${status === 'closed' ? 'text-on-surface-variant' : 'text-on-surface'}` },
+    const row = h('button', { type: 'button', onclick: onClick, 'data-status': status, 'aria-label': `${name}, ${label}${doing ? `, ${doing}` : ''}`,
+      class: `state-layer m-0 flex h-7 min-w-0 flex-1 cursor-pointer select-none items-center gap-2 rounded-full border-0 bg-transparent px-3 text-left font-sans ${status === 'closed' ? 'text-on-surface-variant' : 'text-on-surface'}` },
     statusDot(status),
     h('span', { class: `truncate ${status === 'working' ? 'text-label-large-emphasized' : 'text-label-large'}`, text: name }),
     h('span', { class: 'ml-auto truncate pl-4 text-label-medium text-on-surface-variant', text: doing || label }));
+    return h('div', { 'data-agent': name, class: 'flex shrink-0 flex-col' },
+      h('div', { class: 'flex items-center gap-1' }, row, onDetail && iconButton({ icon: 'info', label: 'More detail', onClick: () => onDetail() })),
+      ...children.map((c) => backgroundLine(c, onLink)));
   }
 
-  // agentsChip({ agents: [{ name, doing, status }], onSelect(agent) }); el.open() and el.close()
-  // A tonal "3 agents" button that springs open a popup with a row per agent. Picking a row closes it.
-  function agentsChip({ agents = [], onSelect } = {}) {
+  // agentsChip({ agents: [{ name, doing, status, children }], onSelect(agent), onDetail(agent), onLink({ kind, ref }) })
+  // A tonal "3 agents" button that springs open a popup of agent rows. Any pick in it closes it. el.open(), el.close()
+  function agentsChip({ agents = [], onSelect, onDetail, onLink } = {}) {
     const el = button({ label: count(agents.length, 'agent'), icon: 'groups', variant: 'tonal' });
     el.setAttribute('aria-haspopup', 'dialog');
     el.setAttribute('aria-expanded', 'false');
     let close = null;
     el.open = () => {
-      const panel = h('div', { role: 'dialog', 'aria-label': 'Agents', class: 'box-border flex w-72 flex-col gap-0.5 rounded-large bg-surface-container-highest p-1 font-sans shadow-level-2' },
-        agents.map((a) => agentRow({ ...a, onClick: () => { el.close(); onSelect?.(a); } })));
+      // Each pick in the popup closes it first; a handler not given stays absent, so its button does not show.
+      const thenClose = (act) => act && ((...args) => { el.close(); act(...args); });
+      const rowFor = (a) => {
+        const detail = onDetail && (() => onDetail(a));
+        return agentRow({ ...a, onClick: thenClose(() => onSelect?.(a)), onDetail: thenClose(detail), onLink: thenClose(onLink) });
+      };
+      const panel = h('div', { role: 'dialog', 'aria-label': 'Agents', class: 'box-border flex w-80 flex-col gap-0.5 rounded-large bg-surface-container-highest p-1 font-sans shadow-level-2' },
+        agents.map(rowFor));
       el.setAttribute('aria-expanded', 'true');
       close = popover(panel, el, { align: 'end', onClose: () => { close = null; el.setAttribute('aria-expanded', 'false'); } });
       panel.querySelector('button')?.focus();
@@ -266,5 +285,107 @@
         button({ label: 'Reject', variant: 'quiet', onClick: () => onReject?.() })))] });
   }
 
-  Object.assign(root.M3, { agentRow, agentsChip, stageList, stageCard, taskCard, boardColumn, statusBar, searchField, approvalCard, deviationCard, ruleRow, ruleProposalCard });
+  // segmented({ options: [{ id, label }], selected, label, onChange(id) }): one outlined pill of choices; the chosen one
+  // is a filled inner pill with a check. It is one Tab stop, and Left and Right move the choice.
+  function segmented({ options, selected, label, onChange }) {
+    const buttons = options.map((o) => h('button', { type: 'button', role: 'radio', 'data-id': o.id,
+      class: 'group state-layer m-0 inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border-0 bg-transparent px-3 font-sans text-label-large text-on-surface aria-checked:bg-secondary-container aria-checked:text-on-secondary-container' },
+    icon('check', { size: 16, cls: 'hidden group-aria-checked:inline-block' }), o.label));
+    const mark = (b) => {
+      for (const x of buttons) {
+        x.setAttribute('aria-checked', String(x === b));
+        x.tabIndex = x === b ? 0 : -1;
+      }
+    };
+    const choose = (b) => { mark(b); onChange(b.dataset.id); };
+    for (const b of buttons) b.addEventListener('click', () => choose(b));
+    mark(buttons.find((b) => b.dataset.id === selected));
+    const el = h('div', { role: 'radiogroup', 'aria-label': label, class: 'inline-flex self-start rounded-full border border-outline-variant p-0.5' }, buttons);
+    onArrows(el, buttons, choose);
+    return el;
+  }
+
+  // assigneePicker(names, onPick): a chip with the chosen agent's avatar and name that opens a menu of the others.
+  function assigneePicker(names, onPick) {
+    let current = names[0];
+    const el = h('button', { type: 'button', 'aria-haspopup': 'menu',
+      class: 'state-layer m-0 inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border-0 bg-surface-container-highest pl-1 pr-2 font-sans text-label-large text-on-surface' });
+    const show = () => {
+      el.setAttribute('aria-label', `Assignee: ${current}`);
+      el.replaceChildren(avatar({ initials: current[0], size: 24, agent: true }), current, icon('expand_more', { size: 18 }));
+    };
+    const pick = (name) => { current = name; show(); onPick(name); };
+    el.addEventListener('click', () => menu({ label: 'Assignee', items: names.map((n) => ({ label: n, selected: n === current, onClick: () => pick(n) })) }).open(el));
+    show();
+    return el;
+  }
+
+  const REVIEW_CHOICES = [{ id: 'assign', label: 'Assign' }, { id: 'resolve', label: 'Resolve' }, { id: 'close', label: 'Close' }];
+  const labelOf = (id) => REVIEW_CHOICES.find((c) => c.id === id).label;
+
+  // reviewComposer({ choice, assignees, onConfirm({ action, comment, assignee }), onCancel }): Assign, Resolve or Close,
+  // how to fix, and for Assign who does it. The confirm button is named after the choice.
+  function reviewComposer({ choice, assignees, onConfirm, onCancel }) {
+    let assignee = assignees[0] ?? null;
+    const fix = h('textarea', { rows: '2', placeholder: 'How to fix (optional)', 'aria-label': 'How to fix (optional)',
+      class: 'm-0 box-border min-h-16 w-full resize-y rounded-medium border-0 bg-surface-container-high p-3 font-sans text-body-medium text-on-surface outline-primary placeholder:text-on-surface-variant focus:outline-2' });
+    const picker = assignees.length > 0 && assigneePicker(assignees, (name) => { assignee = name; });
+    const confirm = button({ label: labelOf(choice), variant: 'tonal',
+      onClick: () => onConfirm({ action: choice, comment: fix.value.trim(), assignee: choice === 'assign' ? assignee : null }) });
+    const pick = (id) => {
+      choice = id;
+      confirm.setLabel(labelOf(id));
+      if (picker) picker.classList.toggle('invisible', id !== 'assign');
+    };
+    const el = h('div', { class: 'flex flex-col gap-3', onkeydown: (e) => { if (e.key === 'Escape') onCancel(); } },
+      segmented({ options: REVIEW_CHOICES, selected: choice, label: 'What to do', onChange: pick }), fix,
+      h('div', { class: 'flex items-center gap-2' }, picker, h('span', { class: 'flex-1' }), button({ label: 'Cancel', variant: 'quiet', onClick: onCancel }), confirm));
+    pick(choice);
+    return el;
+  }
+
+  // commentShell({ author, icon, badge, line, text, blocking }, actions): a comment card headed by its author chip, a
+  // severity pill and the line, then its text and actions; a blocking one has a red edge.
+  function commentShell({ author, icon: glyph, badge, line, text, blocking = false }, actions) {
+    return h('article', { 'aria-label': `Comment by ${author}`,
+      class: `box-border flex flex-col gap-2 rounded-large border border-outline-variant bg-surface-container-low p-3 font-sans ${blocking ? 'border-l-4 border-l-fail-icon' : ''}` },
+    h('div', { class: 'flex items-center gap-2' },
+      h('span', { class: 'inline-flex h-6 items-center gap-1 rounded-full bg-surface-container-highest px-2 text-label-medium-emphasized text-on-surface' }, icon(glyph, { size: 14 }), author),
+      badge,
+      line != null && h('span', { class: 'ml-auto font-mono text-label-small text-on-surface-variant', text: `line ${line}` })),
+    h('p', { class: 'm-0 text-body-medium text-on-surface', text }), actions);
+  }
+
+  // reviewComment({ author, icon, severity, text, line, assignees, onAction({ action, comment, assignee }) })
+  // Assign, Resolve and Close open the composer in place of the buttons (Escape closes it); Cancel and Reply act at once.
+  function reviewComment({ author = 'Code review', icon: glyph = 'smart_toy', severity = 'Blocking', text = '', line, assignees = [], onAction } = {}) {
+    const act = (action, comment = '', assignee = null) => onAction?.({ action, comment, assignee });
+    const actions = h('div', { class: 'flex flex-wrap gap-1' }, ['Resolve', 'Close', 'Cancel', 'Assign', 'Reply'].map((label) => {
+      const id = label.toLowerCase();
+      const opensComposer = REVIEW_CHOICES.some((c) => c.id === id);
+      return button({ label, variant: 'quiet', onClick: (e) => (opensComposer ? openComposer(id, e.currentTarget) : act(id)) });
+    }));
+    let composer = null, opener = null;
+    const closeComposer = () => {
+      composer.replaceWith(actions);
+      composer = null;
+      opener.focus();  // back to the button that opened it
+    };
+    function openComposer(choice, from) {
+      opener = from;
+      composer = reviewComposer({ choice, assignees, onCancel: closeComposer,
+        onConfirm: ({ action, comment, assignee }) => { closeComposer(); act(action, comment, assignee); } });
+      actions.replaceWith(composer);
+      composer.querySelector('textarea').focus();
+    }
+    return commentShell({ author, icon: glyph, line, text, blocking: true, badge: statusBadge({ role: 'fail', label: severity, icon: null, small: true }) }, actions);
+  }
+
+  // infoComment({ author, icon, text, line, onDelete }): a comment for information, such as SonarQube's; it can only be deleted.
+  function infoComment({ author = 'SonarQube', icon: glyph = 'monitoring', text = '', line, onDelete } = {}) {
+    return commentShell({ author, icon: glyph, line, text, badge: statusBadge({ role: 'info', label: 'Info', icon: null, small: true }) },
+      h('div', {}, button({ label: 'Delete', icon: 'delete', variant: 'quiet', onClick: () => onDelete?.() })));
+  }
+
+  Object.assign(root.M3, { agentRow, agentsChip, stageList, stageCard, taskCard, boardColumn, statusBar, searchField, approvalCard, deviationCard, ruleRow, ruleProposalCard, reviewComment, infoComment });
 })(window);
