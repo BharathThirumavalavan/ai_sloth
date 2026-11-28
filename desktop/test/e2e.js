@@ -734,7 +734,7 @@ step('a team member\'s live screen shows in colour, and typing there goes to tha
 });
 
 step('helper agents and the Agent Smith chat come from the session\'s saved transcript; a question there goes through that session', async () => {
-  assert.match(await text('#grp-team'), /^●coordinatorsubdirectory_arrow_righthelper 1●subdirectory_arrow_rightagent-smith[●○]builder[●○]tester$/);
+  assert.match(await text('#grp-team'), /^●coordinator●helper 1agent-smith[●○]builder[●○]tester$/);
   assert.equal(await js(`return document.querySelector('#grp-team .helper .grow').title`), 'review the change for mistakes', 'a helper\'s task is its tooltip');
   await click('#grp-team .card.smith');
   await until('the chat', `document.querySelector('#peek-screen').textContent.includes('3 of the last 5 runs never logged an end.')`);
