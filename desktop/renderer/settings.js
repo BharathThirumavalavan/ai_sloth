@@ -343,8 +343,8 @@ const Settings = (() => {
     const choice = (key, label, options) => h('div', { class: 'st-row static' }, h('span', { text: label }),
       select(c[key] || '', [['', 'None'], ...options], (v) => { c[key] = v || null; }, { class: 'st-in st-narrow', 'aria-label': label, 'data-connection': key }));
     return [head('Connections', 'Outside services this team may use.'),
-      h('div', { class: 'st-list' }, choice('task_platform', 'Task platform', [['linear', 'Linear']]), choice('messages', 'Messages', [['slack', 'Slack']])),
-      field('Other tools', chips(c.tools, 'tools', 'tool')),
+      h('div', { class: 'st-list' }, choice('task_platform', 'Task platform', [['linear', 'Linear']]), choice('messages', 'Messages', [['slack', 'Slack']]),
+        h('div', { class: 'st-row static flex-col items-start gap-2 py-3' }, field('Other tools', chips(c.tools, 'tools', 'tool'), 'w-full'))),
       saveBar('Applies to tasks you start next.', () => act('preset_save', { name: SS.preset, agents: agentsOut(SS.draft.agents), steps: SS.draft.steps, connections: c }))];
   }
 

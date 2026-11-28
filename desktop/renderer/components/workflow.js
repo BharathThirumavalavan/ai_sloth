@@ -16,13 +16,14 @@
       h('span', { class: `relative box-border size-2.5 rounded-full ${dot}` }));
   }
 
-  const backgroundLine = ({ agent, working_on, progress, from_message }, onLink) => h('div', { 'data-background': agent,
-    class: 'flex h-6 min-w-0 items-center gap-2 pl-8 pr-3 font-sans text-label-medium text-on-surface-variant' },
-  icon('subdirectory_arrow_right', { size: 14 }),
-  h('span', { class: 'shrink-0 text-label-medium-emphasized text-on-surface', text: agent.split('/').pop() }),
-  h('span', { class: 'min-w-0 flex-1 truncate', text: working_on }),
-  progress != null && h('span', { class: 'shrink-0', text: `${progress}%` }),
-  from_message && linkChip({ kind: 'msg', ref: from_message, onClick: onLink }));
+  const backgroundLine = ({ agent, working_on, progress, from_message }, onLink) => h('div', { 'data-background': agent, class: 'flex flex-col' },
+    h('div', { class: 'flex h-6 min-w-0 items-center gap-2 pl-8 pr-3 font-sans text-label-medium text-on-surface-variant' },
+      icon('subdirectory_arrow_right', { size: 14 }),
+      h('span', { class: 'shrink-0 text-label-medium-emphasized text-on-surface', text: agent.split('/').pop() }),
+      h('span', { class: 'min-w-0 flex-1 truncate', text: working_on }),
+      from_message && linkChip({ kind: 'msg', ref: from_message, onClick: onLink })),
+    progress != null && h('div', { role: 'progressbar', 'aria-valuenow': progress, 'aria-label': `${agent.split('/').pop()}: ${progress}%`, class: 'ml-14 mr-3 h-0.5 overflow-hidden rounded-full bg-outline-variant' },
+      h('div', { class: 'h-full rounded-full bg-primary', style: { width: `${progress}%` } })));
 
   function agentRow({ name, doing, status = 'idle', children = [], onClick, onDetail, onLink } = {}) {
     const { label } = AGENT_STATUS[status];
@@ -49,7 +50,7 @@
         return agentRow({ ...a, onClick: thenClose(() => onSelect?.(a)), onDetail: thenClose(detail), onLink: thenClose(onLink) });
       };
       const panel = h('div', { role: 'dialog', 'aria-label': 'Agents', class: 'box-border flex w-80 flex-col gap-0.5 rounded-large bg-surface-container-highest p-1 font-sans shadow-level-2' },
-        agents.map(rowFor));
+        h('div', { class: 'flex h-9 items-center gap-2 px-3 text-title-small-emphasized text-on-surface' }, icon('groups', { size: 18, cls: 'text-primary' }), 'Agents'), agents.map(rowFor));
       el.setAttribute('aria-expanded', 'true');
       close = popover(panel, el, { align: 'end', onClose: () => { close = null; el.setAttribute('aria-expanded', 'false'); } });
       panel.querySelector('button')?.focus();
