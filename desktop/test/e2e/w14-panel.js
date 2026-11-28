@@ -19,7 +19,7 @@ module.exports = (step, T) => {
     await T.until('ctrl+j shuts it', `document.querySelector('#panel').hidden && !S.layout.panelOpen`);
 
     attach('TERMINAL OF THE BUILDER\r\nthe run log is at https://example.com/run/77 now\r\n');
-    await T.openTab('work');
+    await T.openTab('team');
     await T.click('#grp-team .card[data-role="builder"]:not(.smith)');
     await T.until('the builder\'s live terminal in the panel', `!document.querySelector('#panel').hidden && Panel.shown() === 'term:builder' && document.querySelector('#view-peek').classList.contains('term-live') && ${rows}.includes('TERMINAL OF THE BUILDER')`, 15000);
     assert.deepEqual(await T.js(`const box = document.querySelector('.panel-view[data-panel="term:builder"]'), top = box.firstElementChild;

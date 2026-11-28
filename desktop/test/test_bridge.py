@@ -506,6 +506,9 @@ check("the tree's top level lists the folder, and names a key file as locked",
       [(e["name"], e["dir"], e.get("locked", False)) for e in bridge.files_list("sloth-files", F)["entries"]], [("app", True, False), ("deploy.pem", False, True)])
 check("one level down", [(e["path"], e["size"]) for e in bridge.files_list("sloth-files", F, "app")["entries"]], [("app/a.txt", 8)])
 check("a file comes with its text", (lambda r: (r["text"], r["lines"], r["binary"]))(bridge.files_read("sloth-files", F, "app/a.txt")), ("one\ntwo\n", 2, False))
+check("a chat link is a link only for a file that is there: not a folder, a missing file, a key file or a path outside",
+      bridge.files_exist("sloth-files", F, ["app/a.txt", "app", "app/none.txt", "deploy.pem", "../sloth-files/group.json", "", 7])["exist"],
+      {"app/a.txt": True, "app": False, "app/none.txt": False, "deploy.pem": False, "../sloth-files/group.json": False})
 check("a path outside the folder is refused in words", bridge.files_read("sloth-files", F, "../sloth-files/group.json"),
       {"error": "../sloth-files/group.json is outside this folder, so it is not shown."})
 check("a key file is refused in words", bridge.files_list("sloth-files", F, "deploy.pem"),
@@ -900,6 +903,67 @@ check("skill_remove: out of what sessions load, saying which presets still name 
       (bridge.call("g", SG, "skill_remove", {"skill": "aisloth:kickoff"}), (SKD / "aisloth/skills/kickoff").exists(), bridge.skill_remove("g", SG, "aisloth:kickoff")),
       ({"removed": "aisloth:kickoff", "still_named_by": [{"preset": "w", "role": "builder"}]}, False, {"problems": ["There is no skill aisloth:kickoff."]}))
 bridge.R.SET.CONFIG, bridge.R.PROJECTS = REAL_CONFIG, REAL_PROJECTS
+
+# ---- a report's whiteboard: its edits and its outline kept in the task's folder, nothing outside it
+WB = D / "sloth-wb"
+WB.mkdir()
+KEY = "0123456789abcdef"
+check("a whiteboard never kept is none, not an error", bridge.whiteboard_load("g", WB, KEY), {"ok": True, "scene": None})
+check("a save keeps the board and its outline", (bridge.whiteboard_save("g", WB, KEY, {"elements": [{"id": "a"}]}, "Boxes:\n- A"),
+      bridge.whiteboard_load("g", WB, KEY)["scene"], (WB / "whiteboards" / f"{KEY}.txt").read_text()),
+      ({"ok": True}, {"elements": [{"id": "a"}]}, "Boxes:\n- A\n"))
+check("a key that is not 16 hex characters touches nothing", [bridge.whiteboard_save("g", WB, k, {}, "x")["ok"] for k in ("../x", "short", "0123456789ABCDEF", "")], [False] * 4)
+(WB / "whiteboards" / f"{KEY}.json").write_text("{not json")
+check("a board file that is not a board starts the diagram again", bridge.whiteboard_load("g", WB, KEY), {"ok": True, "scene": None})
+
+# ---- review comments: comments.jsonl, the latest line per id wins; a review comment ends resolved, closed or cancelled, an info one is deleted
+CM = D / "sloth-cm"
+CM.mkdir()
+check("no comments yet", bridge.comments_list("g", CM), {"ok": True, "comments": []})
+a = bridge.comment_add("g", CM, "src/a.ts", 12, "  Why is this not awaited?  ", severity="major", blocking=True)["comment"]
+i = bridge.comment_add("g", CM, "src/a.ts", 3, "Generated file.", kind="info", severity="blocker", blocking=True)["comment"]
+check("a review comment keeps its severity and block; an info one is neither", (a["id"], a["body"], a["severity"], a["blocking"], a["status"], i["id"], i["severity"], i["blocking"]),
+      ("k1", "Why is this not awaited?", "major", True, "open", "k2", "info", False))
+check("bad input is refused in words and writes nothing", [bridge.comment_add("g", CM, f, n, b)["ok"] for f, n, b in
+      (("../x", 1, "a"), ("/etc/x", 1, "a"), ("a.ts", 0, "a"), ("a.ts", True, "a"), ("a.ts", 1, "  "), ("", 1, "a"))] + [len(bridge.comments_list("g", CM)["comments"])], [False] * 6 + [2])
+check("a reply is kept on the comment", bridge.comment_do("g", CM, "k1", "reply", "Please check")["comment"]["replies"][0]["body"], "Please check")
+check("an agent's fix (a line written by the engine) can be accepted, and only then", (
+      bridge.comment_do("g", CM, "k1", "accept")["ok"],
+      (_comment := dict(bridge._comment_rows(CM)[0], status="resolved_by_ai"), bridge._comment_write(CM, _comment))[1],
+      bridge.comment_do("g", CM, "k1", "accept")["comment"]["status"]), (False, None, "resolved"))
+check("a resolved one is not resolved again, and leaves the list of open ones' work", bridge.comment_do("g", CM, "k1", "close")["error"], "That comment is already resolved.")
+check("an info comment takes no review action, and can be deleted; history keeps the line", (
+      bridge.comment_do("g", CM, "k2", "resolve")["ok"], bridge.comment_do("g", CM, "k2", "delete")["ok"],
+      [c["id"] for c in bridge.comments_list("g", CM)["comments"]], sum(1 for _ in (CM / "comments.jsonl").open())), (False, True, ["k1"], 6))
+b = bridge.comment_add("g", CM, "src/b.ts", 7, "Name this.")["comment"]
+check("a review comment is never deleted; it is closed or cancelled", (bridge.comment_do("g", CM, b["id"], "delete")["ok"], bridge.comment_do("g", CM, b["id"], "cancel")["comment"]["status"]), (False, "cancelled"))
+c = bridge.comment_add("g", CM, "src/c.ts", 1, "Unused import.")["comment"]
+check("assigning names the session and tells it the usual way", (lambda r: (r["comment"]["assignee"], r["told"] == "Sent to the builder.", bridge.comment_do("g", CM, c["id"], "assign", assignee="../x")["ok"]))(
+      bridge.comment_do("g", CM, c["id"], "assign", assignee="builder")), ("builder", True, False))
+(CM / "comments.jsonl").open("a").write("not json\n")
+check("a damaged line is skipped, the rest still read", [x["id"] for x in bridge.comments_list("g", CM)["comments"]], ["k1", "k3", "k4"])
+
+# ---- task notes (notes.jsonl) and docs (docs/index.json and docs/<slug>.md), as the engine's tools write them
+ND = D / "sloth-nd"
+ND.mkdir()
+check("no notes, no docs yet", (bridge.notes_list("g", ND), bridge.taskdocs_list("g", ND)), ({"ok": True, "notes": []}, {"ok": True, "docs": []}))
+n1 = bridge.note_add("g", ND, "  Remember the retry  ")["note"]
+n2 = bridge.note_add("g", ND, "Look at this", file="src/a.ts", line=12)["note"]
+check("a note is task-wide or on a line, by the user, open", (n1["id"], n1["body"], n1["by"], n1["status"], "file" in n1, n2["id"], n2["file"], n2["line"]), ("n1", "Remember the retry", "user", "open", False, "n2", "src/a.ts", 12))
+check("bad notes are refused", [bridge.note_add("g", ND, b, file=f, line=l)["ok"] for b, f, l in (("", None, None), ("x", "../a", 1), ("x", "/a", 1), ("x", "a", 0), ("x", "a", None))], [False] * 5)
+check("done, reopen, edit and delete write lines; delete keeps the history", (bridge.note_do("g", ND, "n1", "done")["note"]["status"], bridge.note_do("g", ND, "n1", "reopen")["note"]["status"],
+      bridge.note_do("g", ND, "n1", "edit", "Remember the retry, twice")["note"]["body"], bridge.note_do("g", ND, "n2", "delete")["ok"],
+      [n["id"] for n in bridge.notes_list("g", ND)["notes"]], sum(1 for _ in (ND / "notes.jsonl").open()), bridge.note_do("g", ND, "n2", "done")["ok"]),
+      ("done", "open", "Remember the retry, twice", True, ["n1"], 6, False))
+d1 = bridge.taskdoc_add("g", ND, "Design: the retry", "# Retry\n\n```mermaid\nflowchart LR\n  a --> b\n```\n", "How the retry works")["doc"]
+d2 = bridge.taskdoc_add("g", ND, "Design: the retry", "second")["doc"]
+check("a doc gets a slug from its title, a second one a number; the index and the files agree", (d1["slug"], d2["slug"], d1["by"], [e["slug"] for e in bridge.taskdocs_list("g", ND)["docs"]],
+      bridge.taskdoc_read("g", ND, "design-the-retry")["text"].startswith("# Retry")), ("design-the-retry", "design-the-retry-2", "user", ["design-the-retry", "design-the-retry-2"], True))
+check("a save replaces the text and says who and when; a missing or odd slug writes nothing", (bridge.taskdoc_save("g", ND, "design-the-retry-2", "changed")["doc"]["updated_by"], bridge.taskdoc_read("g", ND, "design-the-retry-2")["text"],
+      bridge.taskdoc_save("g", ND, "nope", "x")["ok"], bridge.taskdoc_save("g", ND, "../x", "x")["ok"], bridge.taskdoc_read("g", ND, "../index")["ok"], bridge.taskdoc_add("g", ND, "", "x")["ok"]),
+      ("user", "changed", False, False, False, False))
+(ND / "docs" / "index.json").write_text("{broken")
+check("a broken index is an empty list, not a crash", bridge.taskdocs_list("g", ND), {"ok": True, "docs": []})
 
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

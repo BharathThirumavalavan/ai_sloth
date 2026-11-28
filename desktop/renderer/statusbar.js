@@ -78,6 +78,36 @@
     return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ${m % 60} min ago`;
   };
 
+  // One line per session for the Team part's "N agents" popup: who and what it is doing now (statusItems' own words, helpers left out).
+  const agentLines = (progress, asks = false) => statusItems(progress, asks).left.filter((it) => !it.helper).map((it) => ({ role: it.role, state: it.state, line: it.tip }));
+
+  // ---- the bar's own items, in the user's order: HANDS-ON · folder · step · branch · Linear · board · ports on the left; the
+  // limits and the errors on the right. Each is at most three words and is left out when there is nothing to say (the limits
+  // say "unknown" instead: never a made-up number). The words are made here, apart from the page, so a test can read them.
+  const USAGE = /session\s+(\d+)%.*?weekly\s+(\d+)%/i;
+  const limitsText = (usage) => { const m = USAGE.exec(usage || ''); return m ? `Session ${m[1]}% | Week ${m[2]}%` : 'Limits unknown'; };
+  // one ":12002 up", two ":12002 :14002 up", more "3 ports up"; services is the links' SERVICES: [[label, address, up]]
+  function portsText(services) {
+    const ports = (services || []).filter(([, , up]) => up).map(([label]) => /(\d{2,5})$/.exec(String(label).trim())?.[1]).filter(Boolean);
+    return !ports.length ? '' : ports.length > 2 ? `${ports.length} ports up` : `${ports.map((p) => `:${p}`).join(' ')} up`;
+  }
+  const errorsText = (n) => (n ? `${n} error${n === 1 ? '' : 's'}` : '');
+
+  function paintBar() {
+    const sections = Object.fromEntries(S.team?.links || []), of = (name) => sections[name] || [];
+    const set = (id, text, item = {}) => (text ? Status.set(id, { text, ...item }) : Status.remove(id));
+    const cwd = S.st?.cwd || '';
+    set('folder', cwd.split('/').filter(Boolean).at(-1), { order: 10, title: cwd });
+    const branch = Array.isArray(SC?.repos) && SC.repos[0]?.branch;
+    set('branch', branch, { order: 30, icon: 'branch', title: `The branch of ${SC?.repos?.[0]?.name || 'the folder'}` });
+    const chip = (url, title) => ({ cls: 'sb-link text-teal-text underline', title, onClick: () => openLink(url) });
+    const linear = of('LINEAR')[0], board = of('ARTIFACTS').find(([l]) => l === 'board');
+    set('linear', linear && `Linear ${issueKey() || 'issue'}`, { order: 40, ...(linear && chip(linear[1], 'Open the Linear issue')) });
+    set('board', board && 'Board', { order: 50, ...(board && chip(board[1], 'Open the task board')) });
+    set('ports', portsText(of('SERVICES')), { order: 60, title: 'The task servers that are up' });
+    $('#usage').textContent = limitsText(S.team?.usage);
+  }
+
   // ---- the window ------------------------------------------------------------------------------------------------
   let ids = [], tip = null, tipTimer = null, pop = null, popAnchor = null;
 
@@ -86,7 +116,7 @@
     const { left, plan } = statusItems(progress, (S.st?.waiting.length || 0) > 0);
     left.forEach((it, i) => {
       const kind = S.team?.team?.[it.role]?.kind;
-      const el = Status.set(it.id, { order: 40 + i, text: it.text, count: it.count, ariaLabel: it.label, compact: !!it.helper,
+      const el = Status.set(it.id, { order: 70 + i, text: it.text, count: it.count, ariaLabel: it.label, compact: !!it.helper,
         icon: it.helper ? null : ROLE_ICONS[kind] || 'code', cls: it.helper ? 'sb-agent sb-helper' : `sb-agent s-${it.state}`,
         onClick: (e) => togglePop(it.role, e.currentTarget) });
       el.dataset.tip = it.tip;
@@ -96,11 +126,14 @@
     ids = left.map((it) => it.id);
     if (plan) Status.set('plan', { side: 'right', order: 70, text: plan, title: 'Plan rows checked, out of all rows' });
     else Status.remove('plan');
+    paintBar();
     paintLine(document.querySelector('#view-chat > .progress-line'), lineState(progress));
     for (const el of document.querySelectorAll('.progress-line[data-role]')) {
       paintLine(el, lineState(progress.filter((r) => (r.kind === 'session' && r.who === el.dataset.role) || (r.kind === 'helper' && r.parent === el.dataset.role))));
     }
     if (pop) fillPop(pop.dataset.role);
+    const agents = document.getElementById('agents-pop');
+    if (agents) agentsFill(agents);  // the box stays true while it is open
   }
 
   // A one-line tooltip after 500 ms, as VS Code's hover delegate.
@@ -178,7 +211,31 @@
     addEventListener('resize', () => { hideTip(); if (pop) placePop(); });
   }
 
-  const api = { statusItems, lineState, paint, wire };
+  // The chip at the top of the Team part: "3 agents". A click opens a small box under it listing each agent and what it is doing now.
+  const agentsFill = (pop) => {
+    const lines = agentLines(S.team?.progress || [], (S.st?.waiting.length || 0) > 0);
+    pop.replaceChildren(h('div', { class: 'sb-pop-head' }, `${lines.length} agent${lines.length === 1 ? '' : 's'}`),
+      ...lines.map((l) => h('div', { class: 'agent-line flex items-center gap-2 py-0.5 text-xs', 'data-role': l.role },
+        h('span', { class: `agent-dot s-${l.state}`, text: l.state === 'idle' ? '○' : '●' }), h('span', { class: 'min-w-0 truncate text-body', title: l.line, text: l.line }))));
+  };
+  function agentsClose() { document.getElementById('agents-pop')?.remove(); document.getElementById('agents-chip')?.setAttribute('aria-expanded', 'false'); }
+  function agentsToggle(chip) {
+    if (document.getElementById('agents-pop')) return agentsClose();
+    const pop = document.body.appendChild(h('div', { id: 'agents-pop', class: 'sb-pop agents-pop', role: 'dialog', 'aria-label': 'What each agent is doing now' }));
+    agentsFill(pop);
+    const r = chip.getBoundingClientRect();
+    pop.style.left = `${Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8))}px`;
+    pop.style.top = `${r.bottom + 6}px`;
+    chip.setAttribute('aria-expanded', 'true');
+  }
+  function wireAgents() {
+    const chip = document.getElementById('agents-chip');
+    chip.addEventListener('click', () => agentsToggle(chip));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.getElementById('agents-pop')) { e.stopPropagation(); agentsClose(); chip.focus(); } }, true);
+    for (const kind of ['mousedown', 'click']) document.addEventListener(kind, (e) => { if (document.getElementById('agents-pop') && !e.target.closest('#agents-pop, #agents-chip')) agentsClose(); }, true);
+  }
+
+  const api = { statusItems, lineState, paint, wire, limitsText, portsText, errorsText, agentLines, wireAgents, agentsFill };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Statusbar = api;
 })(typeof window !== 'undefined' ? window : globalThis);

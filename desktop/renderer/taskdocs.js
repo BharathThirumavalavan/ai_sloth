@@ -1,0 +1,171 @@
+'use strict';
+// The task's docs and notes, as the engine's tools write them (<group>/docs/<slug>.md with docs/index.json, and notes.jsonl; bridge
+// taskdocs_*, notes_*): two sections of the Notes part. Docs are listed (title, who, when) and a click opens one in an editor tab, the
+// markdown drawn with its Mermaid, an Edit toggle showing the source; + makes one. Task notes are listed, task-wide or on a file's
+// line (a click on those opens the file at the line, a marker sits in the margin); + makes one, and the editor menu's Add note does
+// the same on a line; a note is marked done or deleted. note:n4 and doc:the-slug in the chat open them (refs.js). The lists are read
+// again every few seconds, so what agents add shows without a reload. Loaded after refs.js and comments.js.
+
+const TD = { docs: [], notes: [], key: '', open: new Map(), naming: false, adding: false, timer: 0 };
+const tdWho = (by) => (by === 'user' ? 'You' : String(by).replace(/^(agent|reviewer):/, ''));
+const tdWhen = (at) => String(at || '').slice(5, 16).replace('T', ' ');
+const tdDoc = (slug) => TD.docs.find((d) => d.slug === slug);
+
+async function refreshTaskDocs() {
+  if (document.hidden) return;
+  const [d, n] = await Promise.all([api.call('taskdocs_list', {}), api.call('notes_list', {})]);
+  if (!d?.ok || !n?.ok) return;
+  const key = JSON.stringify([d.docs, n.notes]);
+  if (key === TD.key) return;  // nothing new: nothing is drawn again, so what is being typed stays
+  TD.key = key;
+  TD.docs = d.docs;
+  TD.notes = n.notes;
+  paintTaskDocs();
+  paintReviewComments();  // the notes' marks in the editors' margins
+  for (const t of TD.open.keys()) Tabs.repaint(`taskdoc:${t}`);
+}
+
+function paintTaskDocs() {
+  foldSum('taskdocs', TD.docs.length ? plural(TD.docs.length, 'doc') : '', true);
+  const openNotes = TD.notes.filter((n) => n.status !== 'done');
+  foldSum('tasknotes', openNotes.length ? `${openNotes.length} open` : '', true);
+  keyed($('#grp-taskdocs'), [TD.docs, TD.naming], () => [TD.naming ? docNaming() : null,
+    TD.docs.map((d) => h('button', { type: 'button', class: 'row doc-row', 'data-doc': d.slug, title: `${d.title}${d.summary ? `: ${d.summary}` : ''}` },
+      h('span', { class: 'grow', text: d.title }), h('span', { class: 'shrink-0 text-xs text-dim', text: `${tdWho(d.updated_by || d.by)} · ${tdWhen(d.updated_at || d.at)}` }))),
+    TD.docs.length || TD.naming ? null : h('div', { class: 'quiet pad-none', text: 'None yet: + makes one.' })]);
+  keyed($('#grp-tasknotes'), [TD.notes, TD.adding], () => [TD.adding ? noteAdding() : null,
+    TD.notes.map((n) => h('div', { class: 'row note-row', 'data-note': n.id, 'data-status': n.status, title: `${n.id}: ${n.body}` },
+      h('button', { type: 'button', class: `grow min-w-0 truncate text-left ${n.status === 'done' ? 'text-dim line-through' : ''}`, text: n.body.split('\n')[0], onclick: () => openNote(n.id) }),
+      n.file ? h('span', { class: 'shrink-0 text-xs text-dim', text: `${n.file.split('/').pop()}:${n.line}` }) : null,
+      h('button', { type: 'button', class: 'shrink-0 text-xs text-dim hover:text-ink', text: n.status === 'done' ? 'Reopen' : 'Done', title: n.status === 'done' ? 'Open it again' : 'It is dealt with',
+        onclick: () => noteAct(n.id, n.status === 'done' ? 'reopen' : 'done') }),
+      h('button', { type: 'button', class: 'shrink-0 text-xs text-dim hover:text-ink', text: '×', 'aria-label': 'Delete the note', title: 'Delete the note', onclick: () => noteAct(n.id, 'delete') }))),
+    TD.notes.length || TD.adding ? null : h('div', { class: 'quiet pad-none', text: 'None yet: + makes one.' })]);
+}
+
+// + on Docs: the title asked in place; Enter makes the doc and opens it for writing, Esc gives up
+function docNaming() {
+  const input = h('input', { class: 'mx-2 my-1 h-6.5 rounded-md border border-edge bg-ground px-2 text-ink outline-none focus:border-teal', type: 'text', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Title of the new doc', placeholder: 'Title of the doc' });
+  input.addEventListener('keydown', async (e) => {
+    e.stopPropagation();
+    if (e.key === 'Escape') { TD.naming = false; paintTaskDocs(); return; }
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const title = input.value.trim();
+    if (!title) return;
+    const r = await api.call('taskdoc_add', { title, text: `# ${title}\n\n` });
+    if (!r?.ok) { status(`✗ ${r?.error || 'The doc was not kept.'}`, 'bad'); return; }
+    TD.naming = false;
+    TD.key = '';
+    await refreshTaskDocs();
+    openDoc(r.doc.slug, true);
+  });
+  requestAnimationFrame(() => input.focus());
+  return input;
+}
+function noteAdding() {
+  const box = h('textarea', { class: 'rv-in mx-2 my-1', rows: 2, placeholder: 'A note for this task. Enter adds it', 'aria-label': 'New note' });
+  box.addEventListener('keydown', async (e) => {
+    e.stopPropagation();
+    if (e.key === 'Escape') { TD.adding = false; paintTaskDocs(); return; }
+    if (e.key !== 'Enter' || e.shiftKey) return;
+    e.preventDefault();
+    const body = box.value.trim();
+    if (!body) return;
+    const r = await api.call('note_add', { body });
+    if (!r?.ok) { status(`✗ ${r?.error || 'The note was not kept.'}`, 'bad'); return; }
+    TD.adding = false;
+    TD.key = '';
+    await refreshTaskDocs();
+    status(`✓ Note ${r.note.id} added.`, 'ok');
+  });
+  requestAnimationFrame(() => box.focus());
+  return box;
+}
+async function noteAct(id, action) {
+  const r = await api.call('note_do', { id, action });
+  if (!r?.ok) { status(`✗ ${r?.error || 'That did not work.'}`, 'bad'); return; }
+  TD.key = '';
+  refreshTaskDocs();
+}
+
+// a note's link or click: a note on a line opens the file there; any note says its words and shows the Notes part
+function openNote(id) {
+  const n = TD.notes.find((x) => x.id === id);
+  if (!n) return status(`✗ Note ${id} is not there.`, 'bad');
+  if (n.file) openFileBeside(n.file, n.line);
+  else setLayout({ ...S.layout, activity: 'notes', sideOpen: true });
+  status(`${n.id}${n.file ? ` (${n.file}:${n.line})` : ''}: ${n.body}`);
+}
+
+// ---- a doc's tab: rendered markdown with its Mermaid, or its source to write, Save and Cancel ----------------------------------
+const docState = (t) => TD.open.get(t.slug);
+function openDoc(slug, edit = false) {
+  if (!tdDoc(slug)) return status(`✗ Doc ${slug} is not there.`, 'bad');
+  TD.open.set(slug, { edit, draft: null, said: '' });
+  Tabs.open({ kind: 'taskdoc', key: `taskdoc:${slug}`, slug });
+}
+async function paintDocTab(t, host) {
+  const s = TD.open.get(t.slug) || TD.open.set(t.slug, { edit: false, draft: null, said: '' }).get(t.slug);
+  if (s.text == null) {
+    host.replaceChildren(h('div', { class: 'empty', text: 'Reading the doc…' }));
+    const r = await api.call('taskdoc_read', { slug: t.slug });
+    if (!r?.ok) { host.replaceChildren(h('div', { class: 'empty', text: r?.error || 'That doc is not there.' })); return; }
+    s.text = r.text;
+    if (s.edit) s.draft = r.text;
+    Tabs.repaint(`taskdoc:${t.slug}`);  // the tab's actions (Edit) know the text is there now
+    return;
+  }
+  if (s.draft != null) { host.replaceChildren(docWriter(t.slug, s)); return; }
+  const d = tdDoc(t.slug);
+  const page = h('div', { class: 'fv-md md min-h-0 flex-1 overflow-auto' }, h('div', { class: 'mb-2 text-xs text-dim', text: d ? `${tdWho(d.by)} · ${tdWhen(d.at)}${d.updated_by ? ` · changed by ${tdWho(d.updated_by)} ${tdWhen(d.updated_at)}` : ''}` : '' }),
+    MD.markdown(s.text).map((n) => Files.dom(n)));
+  host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col' }, page));
+  Figure.drawAll(page);  // its Mermaid fences: pictures, and boards for the four types
+}
+function docWriter(slug, s) {
+  const text = h('textarea', { class: 'fv-edit', spellcheck: 'false', wrap: 'soft', 'aria-label': `The text of the doc ${slug}` });
+  text.value = s.draft;
+  text.addEventListener('input', () => { s.draft = text.value; });
+  text.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); e.stopPropagation(); saveDoc(slug); } });
+  requestAnimationFrame(() => text.focus({ preventScroll: true }));
+  return h('form', { class: 'fv fv-form', 'aria-label': `Edit the doc ${slug}`, onsubmit: (e) => { e.preventDefault(); saveDoc(slug); } },
+    h('div', { class: 'fv-body fv-edit-box' }, text),
+    h('div', { class: 'fv-foot' }, h('span', { class: 'fv-said-line bad', role: 'alert', text: s.said || '' }),
+      h('button', { type: 'button', class: 'st-btn', text: 'Cancel', onclick: () => editDoc(slug, false) }),
+      h('button', { type: 'submit', class: 'st-btn st-save', text: 'Save', title: 'Save (ctrl+s)' })));
+}
+function editDoc(slug, on) {
+  const s = TD.open.get(slug);
+  Object.assign(s, { draft: on ? s.text : null, said: '' });
+  Tabs.repaint(`taskdoc:${slug}`);
+}
+async function saveDoc(slug) {
+  const s = TD.open.get(slug);
+  if (s?.draft == null) return;
+  const r = await api.call('taskdoc_save', { slug, text: s.draft });
+  if (!r?.ok) { s.said = `Not saved: ${r?.error || 'it could not be written.'}`; Tabs.repaint(`taskdoc:${slug}`); return; }
+  Object.assign(s, { text: s.draft, draft: null, said: '' });
+  status(`✓ Saved ${slug}.`, 'ok');
+  Tabs.repaint(`taskdoc:${slug}`);
+  TD.key = '';
+  refreshTaskDocs();
+}
+
+Tabs.register('taskdoc', { view: 'taskdoc', name: (t) => tdDoc(t.slug)?.title || t.slug, title: (t) => `The doc ${t.slug}`, icon: () => Files.iconFor('doc.md'), paint: (t, { host }) => paintDocTab(t, host),
+  reveal: () => setLayout({ ...S.layout, activity: 'notes', sideOpen: true }) });
+Tabs.action({ id: 'taskdoc-edit', kind: 'taskdoc', order: 30, icon: 'edit', title: 'Edit this doc', pressed: (t) => docState(t)?.draft != null, disabled: (t) => docState(t)?.text == null,
+  run: (t) => editDoc(t.slug, docState(t).draft == null) });
+
+addEventListener('DOMContentLoaded', () => {
+  for (const [id, f] of [['taskdoc-add', () => { TD.naming = !TD.naming; paintTaskDocs(); }], ['tasknote-add', () => { TD.adding = !TD.adding; paintTaskDocs(); }]]) {
+    const b = $(`#${id}`);
+    b.append(Files.icon('plus'));
+    b.addEventListener('click', (e) => { e.stopPropagation(); f(); });
+  }
+  $('#side-scroll').addEventListener('click', (e) => { const r = e.target.closest('[data-doc]'); if (r) openDoc(r.dataset.doc); });
+  REFS.open.note = openNote;  // the chat's note:n4 and doc:the-slug
+  REFS.open.doc = (slug) => openDoc(slug);
+  refreshTaskDocs();
+  TD.timer = setInterval(refreshTaskDocs, 3000);
+});
