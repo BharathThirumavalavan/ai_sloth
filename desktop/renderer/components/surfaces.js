@@ -3,8 +3,9 @@
   const { h, icon, animate, arrowTarget } = root.M3;
   const svgEl = (tag, attrs) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
 
-  // shortcut: cookie9 and sunny are not M3's exact curves, port those if a shape must morph.
+  // shortcut: cookie9, sunny and gem are not M3's exact curves, port those if a shape must morph.
   const SHAPES = {
+    gem: 'M0.2799 0.9226L0.1841 0.8787Q-0.0050 0.7920 0.0251 0.5862L0.0400 0.4836Q0.0730 0.2580 0.2530 0.1290Q0.4330 0.0000 0.5000 0.0000Q0.5670 0.0000 0.7470 0.1290Q0.9270 0.2580 0.9600 0.4836L0.9749 0.5862Q1.0050 0.7920 0.8158 0.8784L0.7182 0.9229Q0.4990 1.0230 0.2799 0.9226Z',
     circle: 'M0 0.5A0.5 0.5 0 1 1 1 0.5A0.5 0.5 0 1 1 0 0.5Z',
     arch: 'M0 0.5A0.5 0.5 0 0 1 1 0.5V0.8586A0.1414 0.1414 0 0 1 0.8586 1H0.1414A0.1414 0.1414 0 0 1 0 0.8586Z',
     cookie9: 'M0.3823 0.0665A0.1375 0.1375 0 0 1 0.6177 0.0665A0.0600 0.0600 0 0 0 0.6885 0.0922A0.1375 0.1375 0 0 1 0.8688 0.2435A0.0600 0.0600 0 0 0 0.9065 0.3088A0.1375 0.1375 0 0 1 0.9474 0.5406A0.0600 0.0600 0 0 0 0.9343 0.6148A0.1375 0.1375 0 0 1 0.8166 0.8187A0.0600 0.0600 0 0 0 0.7589 0.8671A0.1375 0.1375 0 0 1 0.5377 0.9477A0.0600 0.0600 0 0 0 0.4623 0.9477A0.1375 0.1375 0 0 1 0.2411 0.8671A0.0600 0.0600 0 0 0 0.1834 0.8187A0.1375 0.1375 0 0 1 0.0657 0.6148A0.0600 0.0600 0 0 0 0.0526 0.5406A0.1375 0.1375 0 0 1 0.0935 0.3088A0.0600 0.0600 0 0 0 0.1312 0.2435A0.1375 0.1375 0 0 1 0.3115 0.0922A0.0600 0.0600 0 0 0 0.3823 0.0665Z',
@@ -24,8 +25,10 @@
   }
 
   function brandTitle({ title = 'ai_sloth', src = 'components/brand/icon-original.png' } = {}) {
-    return h('span', { class: 'inline-flex items-center gap-2 font-sans text-title-small-emphasized text-on-surface' },
-      h('img', { src, alt: '', width: '20', height: '20', class: 'size-5 shrink-0 rounded-full' }), title);
+    const logo = svgEl('svg', { viewBox: '0 0 1 1', class: 'size-5 shrink-0', 'aria-hidden': 'true' }), clip = svgEl('clipPath', { id: 'brand-gem', clipPathUnits: 'objectBoundingBox' });
+    clip.append(svgEl('path', { d: SHAPES.gem }));
+    logo.append(clip, svgEl('image', { href: src, width: 1, height: 1, 'clip-path': 'url(#brand-gem)' }));
+    return h('span', { class: 'inline-flex items-center gap-2 font-sans text-title-small-emphasized text-on-surface' }, logo, title);
   }
 
   // filled-high is one tone lower, so neutral pills on it show.
