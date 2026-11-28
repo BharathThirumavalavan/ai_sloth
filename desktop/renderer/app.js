@@ -617,8 +617,9 @@ function applyLayout() {
   document.documentElement.style.setProperty('--side-w', `${l.sideWidth}px`);
   $('#app').dataset.view = S.view;
   paintGroups();
-  // Settings is a side bar view as the rail's parts are (docs.js openTab, showTab): a rail part replaces it, its tab stays
-  S.sideSettings &&= !!document.querySelector('.egroup [data-key="settings"]');
+  // Settings is a side bar view as the rail's parts are (docs.js openTab, showTab): a rail part replaces it, its tab
+  // stays; another tab shown (the chat) gives the side bar its part back
+  S.sideSettings &&= S.view === 'settings';
   $('#app').dataset.side = S.sideSettings ? 'settings' : '';
   Panel.paint();
   const shown = peekShown();
