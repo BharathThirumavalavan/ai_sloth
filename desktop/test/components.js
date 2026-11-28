@@ -349,6 +349,13 @@ app.whenReady().then(async () => {
       assert.deepEqual(r, [['names.js', 'Working Tree', 'circle', '1', 'Close names.js'], ['close', 'close'], 1]);
     });
 
+    await step('avatar: alone it is a picture; with onClick it is a button named by its label that reports the click', async () => {
+      const r = await js(`const seen = [], still = M3.avatar({ initials: 'AS' }), live = M3.avatar({ initials: 'AL', label: 'Ada: your profile', onClick: () => seen.push('open') });
+        document.body.append(live); live.click(); live.remove();
+        return [still.tagName, still.getAttribute('role'), live.tagName, live.getAttribute('aria-label'), live.textContent, seen]`);
+      assert.deepEqual(r, ['SPAN', 'img', 'BUTTON', 'Ada: your profile', 'AL', ['open']]);
+    });
+
     await step('chat chip: the × closes the chat and a click opens it again, each reported once', async () => {
       const r = await js(`const seen = [], c = M3.chatChip({ onToggle: (on) => seen.push(on) }); document.body.append(c);
         c.lastElementChild.click(); const closed = c.getAttribute('aria-selected'); c.click(); c.click(); const opened = c.getAttribute('aria-selected'); c.remove();

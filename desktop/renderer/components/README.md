@@ -97,7 +97,7 @@ functions.
 | `dialog` | `icon`. `headline`. `body`. `actions`. `onClose`. `el.openDialog()` and `el.closeDialog()`. `el.panel` is the dialog box alone | `const d = M3.dialog({ headline: 'Delete?', actions }); d.openDialog()` |
 | `tooltip` | `(target, text, { side })`: adds a plain tooltip to `target` on hover and focus, below it or (`side: 'right'`) beside it. `tooltipEl(text)` is the bubble alone | `M3.tooltip(button, 'Refresh')` |
 | `divider` | `vertical`. `inset` | `M3.divider({ inset: true })` |
-| `avatar` | `initials`. `shape`: `'cookie9'` (the user's, by default), `'sunny'`, `'arch'` or `'circle'` (an agent's, by default). `size`: 24, 32 or 40. `agent`: a teal circle instead of the user's lime cookie. `label` | `M3.avatar({ initials: 'AS' })` |
+| `avatar` | `initials`. `shape`: `'cookie9'` (the user's, by default), `'sunny'`, `'arch'` or `'circle'` (an agent's, by default). `size`: 24, 32 or 40. `agent`: a teal circle instead of the user's lime cookie. `label`. `onClick`: makes it a button, its label the tooltip | `M3.avatar({ initials: 'AS' })` |
 | `shape` | `(name, cls)`: a MaterialShape that fills its box, coloured by the text colour | `h('span', { class: 'relative size-7 text-primary-container' }, M3.shape('sunny'))` |
 | `elevation` | `level`: 0 to 5. A sample surface | `M3.elevation({ level: 3 })` |
 

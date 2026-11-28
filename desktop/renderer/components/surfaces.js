@@ -152,9 +152,13 @@
     class: vertical ? 'w-px shrink-0 self-stretch bg-outline-variant' : `h-px shrink-0 bg-outline-variant ${inset ? 'ml-4' : ''}` });
 
   const AVATAR_SIZE = { 24: 'size-6 text-label-small-emphasized', 32: 'size-8 text-label-medium-emphasized', 40: 'size-10 text-label-large-emphasized' };
-  function avatar({ initials = '', agent = false, shape: name = agent ? 'circle' : 'cookie9', size = 32, label } = {}) {
-    return h('span', { role: 'img', 'aria-label': label || initials, class: `relative inline-flex shrink-0 items-center justify-center font-sans ${AVATAR_SIZE[size]} ${agent ? 'text-primary-container' : 'text-tertiary'}` },
-      shape(name), h('span', { class: `relative ${agent ? 'text-on-primary-container' : 'text-on-tertiary'}`, text: initials }));
+  // With onClick the avatar is a button with its label as the tooltip.
+  function avatar({ initials = '', agent = false, shape: name = agent ? 'circle' : 'cookie9', size = 32, label, onClick } = {}) {
+    const look = `relative inline-flex shrink-0 items-center justify-center font-sans ${AVATAR_SIZE[size]} ${agent ? 'text-primary-container' : 'text-tertiary'}`;
+    const kids = [shape(name), h('span', { class: `relative ${agent ? 'text-on-primary-container' : 'text-on-tertiary'}`, text: initials })];
+    if (!onClick) return h('span', { role: 'img', 'aria-label': label || initials, class: look }, kids);
+    return root.M3.tooltip(h('button', { type: 'button', 'aria-label': label || initials, onclick: onClick,
+      class: `state-layer m-0 cursor-pointer rounded-full border-0 bg-transparent p-0 ${look}` }, kids), label || initials, { side: 'right' });
   }
 
   const LEVEL = ['bg-level-0', 'bg-level-1 shadow-level-1', 'bg-level-2 shadow-level-2', 'bg-level-3 shadow-level-3', 'bg-level-4 shadow-level-4', 'bg-level-5 shadow-level-5'];

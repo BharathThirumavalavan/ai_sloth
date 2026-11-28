@@ -146,6 +146,37 @@ const RAIL = [
   { id: 'rules', icon: 'gavel', label: 'Rules: the notepads every task follows, and their rules' },
   { id: 'skills', icon: 'psychology', label: 'Skills: what the team\'s sessions know how to do' },
 ];
+// ---- the user's avatar at the rail's foot: a click shows their name and details, kept in the settings (settings.py user)
+const initialsOf = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
+function paintUser(user) {
+  S.user = user;
+  const open = (e) => openProfile(e.currentTarget);
+  $('#user-slot').replaceChildren(withId(M3.avatar({ initials: initialsOf(user.name), label: user.name ? `${user.name}: your profile` : 'Your profile', onClick: open }), 'user-open', { 'aria-haspopup': 'dialog' }));
+}
+function openProfile(anchor) {
+  const u = { ...S.user };
+  const field = (key, label, type) => M3.h('label', { class: 'flex flex-col gap-1 text-label-medium text-on-surface-variant' }, label,
+    M3.h('input', { type, value: u[key], 'data-field': key, spellcheck: 'false', oninput: (e) => { u[key] = e.target.value; },
+      class: 'm-0 h-9 rounded-small border border-solid border-outline-variant bg-transparent px-3 font-sans text-body-medium text-on-surface outline-primary focus:outline-2' }));
+  const said = M3.h('div', { role: 'status', class: 'text-body-small text-error empty:hidden' });
+  let close = () => {};
+  const save = async () => {
+    const r = await api.call('settings_do', { action: 'user', data: u });
+    if (!r.ok) { said.textContent = r.status; return; }
+    paintUser(r.settings.user);
+    close();
+  };
+  const panel = M3.card({ variant: 'elevated', children: [
+    M3.h('div', { class: 'flex items-center gap-3' }, M3.avatar({ initials: initialsOf(u.name), size: 40 }),
+      M3.h('div', { class: 'min-w-0' }, M3.h('div', { class: 'truncate text-title-medium text-on-surface', text: u.name || 'Your name' }),
+        M3.h('div', { class: 'truncate text-body-small text-on-surface-variant', text: u.email }))),
+    M3.h('div', { class: 'mt-3 flex flex-col gap-3' }, field('name', 'Name', 'text'), field('email', 'Email', 'email'), field('about', 'About you', 'text'), said)],
+  actions: [M3.button({ label: 'Cancel', variant: 'text', onClick: () => close() }), M3.button({ label: 'Save', onClick: save })] });
+  withId(panel, 'profile', { class: 'w-72' });
+  close = M3.popover(panel, anchor, { side: 'above', align: 'start' });
+  panel.querySelector('input').focus();
+}
+
 const withId = (el, id, attrs = {}) => {
   if (id) el.id = id;
   for (const [k, v] of Object.entries(attrs)) if (v != null) { if (k === 'class') el.classList.add(...v.split(' ')); else el.setAttribute(k, v); }
@@ -166,7 +197,9 @@ function buildShell() {
     .map(([win, icon, label]) => withId(M3.iconButton({ icon, label, onClick: () => api.win(win) }), `win-${win}`, { 'data-win': win })));
   const rail = M3.rail({ items: RAIL.map((it) => ({ ...it, badge: M3.h('span', { 'data-badge': it.id }) })) });
   rail.classList.add('flex-1');
-  $('#activity').replaceChildren(rail, withId(M3.iconButton({ icon: 'settings', label: 'Settings (ctrl+,)', onClick: () => Settings.open() }), 'settings-open'));
+  $('#activity').replaceChildren(rail, M3.h('span', { id: 'user-slot', class: 'mb-2 flex' }), withId(M3.iconButton({ icon: 'settings', label: 'Settings (ctrl+,)', onClick: () => Settings.open() }), 'settings-open'));
+  paintUser({ name: '', email: '', about: '' });
+  api.call('settings_get').then((o) => { if (o?.user) paintUser(o.user); });
 }
 
 const tasksButton = (open) => withId(M3.button({ label: 'Tasks', icon: 'view_kanban', variant: open ? 'tonal' : 'text', onClick: () => Board.toggle() }), 'tasks-open', { 'aria-pressed': String(open) });
