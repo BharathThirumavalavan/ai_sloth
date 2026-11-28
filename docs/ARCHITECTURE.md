@@ -130,6 +130,32 @@ All in the task folder.
 | A secret's value is never shown | Encrypted storage (gpg); a session loads one inside the single command that needs it |
 | A session never writes your answers | The guard refuses writes to the answer files |
 
+## Keeping it light
+
+The window should cost about what three terminals cost while nothing happens. Four rules keep it there:
+
+- **One socket to the pty host.** The bridge asks the pty host (`skill/scripts/ptyctl.py`) over its socket from its own
+  process. Listing the sessions or reading a screen starts no program.
+- **git status only when it can have changed.** The Changes tree reads git status while a session works, when a session's
+  state or the window's own change moves, and otherwise every 30 s. A change made in a plain terminal shows within
+  30 s, or at once with Refresh.
+- **Paused while minimised.** A minimised window reads only the state and the team, every 10 s. Its page is told it is
+  hidden.
+- **group.sh only for what changes the team.** The window runs the engine to start, resume and delete a task and to add
+  a member. Everything else, the notepad included (`skill/scripts/task_pad.py`), is a direct call.
+
+Measured on the e2e fixture in 8 task folders with 3 stand-in sessions in the real pty host
+(`reports/T038-lite.md` in the shared folder):
+
+| Measure | Before | After |
+|---|---|---|
+| CPU at rest (share of one core) | 61% | 5.5% |
+| CPU while minimised | 33% | 0.9% |
+| CPU with a session page printing 50 lines a second | 132 to 158% | 63 to 65% |
+| Programs started per minute at rest | about 1600 | 3 |
+| Memory (PSS) at rest | 292 to 308 MB | 284 to 285 MB |
+| Start, to the chat and team painted | 3.3 s | 2.1 to 2.8 s |
+
 ## Safety of the page
 
 The page has no access to the disk or to programs; it makes only the requests `preload.js` names. Its content policy

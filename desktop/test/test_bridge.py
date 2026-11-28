@@ -167,6 +167,7 @@ screen("coordinator", INPUT_BOX, "idle")
 check("the folder the task was started in: a repository with changes shows, one with none is left out",
       bridge.team("g", G)["changes"], [("repo", "backend", 1), ("file", str(W / "backend"), "a.txt", "M", "1", "0", 0)])
 (W / "backend" / "a.txt").write_text("one\n")
+screen("coordinator", INPUT_BOX, "working")  # git runs again once a session works (or its state moves, or the window wrote)
 check("no repository has changes: an empty list, not the repositories' names", bridge.team("g", G)["changes"], [])
 # ---- one changed file's diff: only a file of the repository, by the file page's own rules for secrets
 B = str(W / "backend")

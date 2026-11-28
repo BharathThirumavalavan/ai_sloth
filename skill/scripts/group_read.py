@@ -16,8 +16,10 @@ from pathlib import Path
 from disk import now, save
 from plan import plan_parts, read_plan  # noqa: F401  plan.md has one reader; both names are part of reading a group
 import settings as SET  # what the user may set: presets, the steps and their signs, the side bar
+import ptyctl  # the pty host's socket: the terminal command's own client
 
 HC = os.environ.get("HC") or str(Path(__file__).resolve().parent / "hc")  # the app's own terminal command (paths.sh)
+HC_OWN = os.path.realpath(Path(__file__).resolve().parent / "hc")
 HC_TIMEOUT = float(os.environ.get("CLAUDE_GROUP_HC_TIMEOUT", "5"))  # seconds one terminal call may take
 
 # Icon plus word, never the icon alone. Notes that wait for the user say so.
@@ -293,21 +295,28 @@ def at_prompt(raw):
     return any(PROMPT.search(l) and not l.lstrip().startswith("●") for l in tail)
 
 
-def hc(*args):
-    """One herdr call's output; '' when it fails, None when herdr is missing or does not answer in time."""
+def hc_run(args):
+    """(exit code, output) of one terminal call; None when the host is missing or does not answer in time. The app's
+    own command is asked in this process over the host's socket: no bash and Python started per question."""
     try:
+        if os.path.realpath(HC) == HC_OWN:
+            return ptyctl.call(list(args), timeout=HC_TIMEOUT)[:2]
         r = subprocess.run([HC, *args], capture_output=True, text=True, errors="replace", timeout=HC_TIMEOUT)
     except (OSError, subprocess.TimeoutExpired):
         return None
-    return r.stdout if r.returncode == 0 else ""
+    return r.returncode, r.stdout
+
+
+def hc(*args):
+    """One terminal call's output; '' when it fails, None when the host is missing or does not answer in time."""
+    r = hc_run(args)
+    return None if r is None else r[1] if r[0] == 0 else ""
 
 
 def hc_ok(*args):
-    """Did one herdr call succeed? (send, keys)"""
-    try:
-        return subprocess.run([HC, *args], capture_output=True, timeout=HC_TIMEOUT).returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        return False
+    """Did one terminal call succeed? (send, keys)"""
+    r = hc_run(args)
+    return r is not None and r[0] == 0
 
 
 def live_terminals(issue):

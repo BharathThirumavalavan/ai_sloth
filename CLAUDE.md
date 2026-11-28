@@ -41,6 +41,8 @@ with a throwaway `CLAUDE_GROUP_CONFIG`. A change ships with its test; a window p
 - Renderer scripts are classic scripts sharing one global scope: a new top-level function name must not exist in
   another script already.
 - A new bridge call needs its name in `COMMANDS` in both `bridge.py` and `main.js`.
+- Never start a program on a timer (no `git`, `bash` or Python per poll): ask the pty host over its socket, read a file,
+  or run the program only when something can have changed. See "Keeping it light" in `docs/ARCHITECTURE.md`.
 - Older unlayered CSS beats Tailwind utilities; a leftover rule stays plain CSS until its area is replaced.
 - Never read, print or edit environment files or anything in a credentials folder.
 - No commit message or pull request text carries AI attribution.
