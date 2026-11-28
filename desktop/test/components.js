@@ -9,7 +9,7 @@ const { driver, sleep } = require('./drive');
 const GALLERY = path.join(__dirname, '../renderer/components/gallery.html');
 const SECTIONS = ['bubble', 'approval', 'link-chip', 'table', 'chat-input', 'reply', 'badges', 'button', 'icon-button', 'fab', 'extended-fab', 'fab-menu',
   'chip-filter', 'chip-assist', 'chip-status', 'switch', 'checkbox', 'list', 'rail', 'tabs', 'header', 'brand', 'card', 'floating-card', 'menu',
-  'dialog', 'tooltip', 'divider', 'avatar', 'elevation', 'agent-row', 'agents-chip', 'stage-list'];
+  'dialog', 'tooltip', 'divider', 'avatar', 'elevation', 'agent-row', 'agents-chip', 'stage-list', 'stage-card'];
 const SETTLE = 900;
 // a colour read back from a canvas: alpha exact, each channel within 8 (the canvas stores colours premultiplied: at alpha 31 a step is 255 / 31)
 const sameColour = (got, want) => assert.ok(got[3] === want[3] && got.slice(0, 3).every((v, i) => Math.abs(v - want[i]) <= 8), `${got} is not ${want}`);  // the slowest spring here (spatial default: 380, damping 0.8) is within 1% of its end by then
@@ -174,6 +174,22 @@ app.whenReady().then(async () => {
           [...items[2].querySelectorAll('[role=img]')].map((m) => m.getAttribute('aria-label'))]`);
       assert.deepEqual(r, ['done,done,current,next,next,next,next,next,next', '3Implementationpersoncheckarrow_backBack from Testing: 503 not retried',
         ['You: not signed yet', 'Agent: signed']]);
+    });
+
+    await step('stage card: the strip, what is needed and the sign-offs; Approve and Send back with its reason reach their callbacks', async () => {
+      const r = await js(`const calls = [], stages = ['Plan', 'Build', 'Test'].map((name, i) => ({ name, you: i < 1, agent: i < 2 }));
+        const c = M3.stageCard({ stages, current: 1, needs: [{ label: 'Tests pass', done: true }, { label: 'Pull request' }],
+          onApprove: () => calls.push('approve'), onSendBack: (why) => calls.push('back: ' + why) });
+        document.body.append(c);
+        const strip = [...c.querySelectorAll('ol li')].map((li) => li.getAttribute('aria-current') || li.textContent);
+        const badges = [...c.querySelectorAll('[data-role]')].map((b) => b.dataset.role + ' ' + b.textContent);
+        const [approve, back] = c.querySelectorAll('button');
+        approve.click(); back.click();
+        const form = c.querySelector('form'); form.input.value = '503 not retried'; form.input.dispatchEvent(new Event('input')); form.requestSubmit();
+        const heading = c.querySelector('h3').parentElement.textContent; c.remove();
+        return [strip, heading, [...c.querySelectorAll('ul li')].map((li) => li.textContent), badges, calls]`);
+      assert.deepEqual(r, [['check', 'step', '3'], 'BuildStage 2 of 3', ['check_circleTests pass', 'radio_button_uncheckedPull request'],
+        ['neutral radio_button_uncheckedYou: Pending', 'success checkAgent: Signed'], ['approve', 'back: 503 not retried']]);
     });
 
     await step('reduced motion: the press morph, list selection and switch change at once', async () => {
