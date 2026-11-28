@@ -65,13 +65,8 @@ const rolesIn = (folder) => {
   } catch { /* an older task, or none yet */ }
   return ['coordinator', 'builder', 'tester'];
 };
-// The user's plain shells in the task (group.json "terminals", group.sh terminal): their pages open like a session's.
-const terminalsIn = (folder) => {
-  try {
-    const t = JSON.parse(fs.readFileSync(path.join(folder, 'group.json'), 'utf8')).terminals;
-    return Array.isArray(t) ? t.filter((x) => typeof x === 'string' && /^[a-z][a-z0-9]{0,10}$/.test(x)) : [];
-  } catch { return []; }
-};
+// A plain terminal of the bottom panel: no session can have this name (a session's has no hyphen).
+const SHELL = /^terminal-[1-9][0-9]{0,3}$/;
 const groupOf = (argv) => {
   const a = argv.find((x) => x.startsWith('--group='));
   return a ? path.resolve(a.slice(8)) : null;
@@ -705,21 +700,15 @@ function handlers() {
     if (byFolder(f)) return { ok: false, status: `${named(f)} is open in a window. Switch to another task first.` };
     await cli(ctx, ['stop', path.basename(f)]);
     for (const role of [...rolesIn(f), 'conversation']) await run(HC, ['rm', `${path.basename(f)}-${role}`]);
+    for (const t of await shellsOf(path.basename(f))) await run(HC, ['rm', t.name]);
     const cwd = groupOf(f)?.cwd?.coordinator || 'it worked in';
     await fs.promises.rm(f, { recursive: true, force: true });
     setShown(f, false);
     return { ok: true, status: `Removed ${named(f)}. The folder ${cwd} is as it was.` };
   });
   // ---- the Team's +: a member added to this running task (the ai_sloth command, the role text on its stdin, never on
-  // its command line; its own refusal said back without its prefix), or a plain shell, which is no session: the pty
-  // host opens it at once, and group.json "terminals" lists it for the Team part and the engine's stop, resume and rm.
-  const setTerminals = (ctx, change) => {
-    const f = path.join(ctx.folder, 'group.json'), g = JSON.parse(fs.readFileSync(f, 'utf8'));
-    g.terminals = change(g.terminals || []);
-    fs.writeFileSync(`${f}.tmp`, `${JSON.stringify(g, null, 2)}\n`);
-    fs.renameSync(`${f}.tmp`, f);
-  };
-  const refusal = (said) => said.replace(/^((error|member|terminal|ai_sloth\w*): )+/, '');
+  // its command line; its own refusal said back without its prefix)
+  const refusal = (said) => said.replace(/^((error|member|ai_sloth\w*): )+/, '');
   handle('team:add', async (e, name, base, model, text) => {
     const ctx = ctxOf(e);
     if (!/^[a-z][a-z0-9]{0,10}$/.test(String(name))) return { ok: false, status: 'A name is 1 to 11 small letters and digits, starting with a letter.' };
@@ -727,35 +716,46 @@ function handlers() {
     const r = await cli(ctx, ['member', ctx.issue, 'add', name, base, model], text);
     return r.ok ? { ok: true, status: r.out } : { ok: false, status: refusal(r.said) };
   });
-  handle('team:terminal', async (e, name) => {  // no name: a new one (terminal, terminal2…); a name: that closed one again
-    const ctx = ctxOf(e), shells = terminalsIn(ctx.folder), taken = [...rolesIn(ctx.folder), ...shells, 'conversation'];
-    if (name != null && !shells.includes(name)) return { ok: false, status: 'This task has no such terminal.' };
-    let shell = name ?? 'terminal';
-    for (let i = 2; name == null && taken.includes(shell); i++) shell = `terminal${i}`;
-    const id = `${ctx.issue}-${shell}`, cwd = groupOf(ctx.folder)?.cwd?.coordinator || ctx.folder;
-    const r = await run(HC, ['run', '--bg', '--no-parent', '--name', id, '--label', `group=${ctx.issue}`, '--label', 'role=terminal', '--cwd', cwd, process.env.SHELL || 'bash']);
-    if (!r.ok && !(await run(HC, ['get', id])).ok) return { ok: false, status: r.said };  // one still running is opened as it is
-    setTerminals(ctx, (t) => [...t.filter((x) => x !== shell), shell]);
-    return { ok: true, name: shell };
-  });
-  // The bin on a member's or a terminal's row (asked first in the window): only what the user added goes; the command refuses the rest.
+  // The bin on a member's row (asked first in the window): only what the user added goes; the command refuses the rest.
   handle('team:remove', async (e, name) => {
-    const ctx = ctxOf(e), shell = terminalsIn(ctx.folder).includes(name);
-    if (!shell && !rolesIn(ctx.folder).includes(name)) return { ok: false, status: 'This task has no such member or terminal.' };
-    if (shell) {
-      await run(HC, ['rm', `${ctx.issue}-${name}`]);  // rm ends it first; one already gone leaves only its name to drop
-      setTerminals(ctx, (t) => t.filter((x) => x !== name));
-      return { ok: true };
-    }
+    const ctx = ctxOf(e);
+    if (!rolesIn(ctx.folder).includes(name)) return { ok: false, status: 'This task has no such member.' };
     const r = await cli(ctx, ['member', ctx.issue, 'remove', name]);
     return r.ok ? { ok: true, status: r.out } : { ok: false, status: refusal(r.said) };
   });
-  // A team member's page is a real terminal on its session: the terminal command's "attach" (to the pty host, where
-  // the session lives) runs in a node-pty terminal of this window's own. Closing it detaches; the session runs on.
+  // ---- the bottom panel's plain terminals: the window's own, kept by the pty host under the label shell=<task>. No
+  // session of the team, so no engine run, and the bridge's team never sees them.
+  const shellsOf = async (issue) => {
+    let list = [];
+    try { list = JSON.parse((await run(HC, ['ls', '--all', '--label', `shell=${issue}`])).out).terminals; } catch { /* no host yet: none */ }
+    return (Array.isArray(list) ? list : []).filter((t) => String(t.name).startsWith(`${issue}-`) && SHELL.test(t.name.slice(issue.length + 1)));
+  };
+  handle('shell:list', async (e) => {  // the live ones; one whose shell ended goes from the host
+    const ctx = ctxOf(e), all = await shellsOf(ctx.issue);
+    for (const t of all) if (t.state !== 'live') await run(HC, ['rm', t.name]);
+    return all.filter((t) => t.state === 'live').map((t) => t.name.slice(ctx.issue.length + 1));
+  });
+  handle('shell:new', async (e) => {
+    const ctx = ctxOf(e), taken = (await shellsOf(ctx.issue)).map((t) => t.name);
+    let n = 1;
+    while (taken.includes(`${ctx.issue}-terminal-${n}`)) n++;
+    const cwd = groupOf(ctx.folder)?.cwd?.coordinator || ctx.folder;
+    const r = await run(HC, ['run', '--bg', '--no-parent', '--name', `${ctx.issue}-terminal-${n}`, '--label', `shell=${ctx.issue}`, '--cwd', cwd, process.env.SHELL || 'bash']);
+    return r.ok ? { ok: true, name: `terminal-${n}` } : { ok: false, status: r.said };
+  });
+  handle('shell:close', async (e, name) => {
+    const ctx = ctxOf(e);
+    if (!SHELL.test(String(name))) return { ok: false, status: 'There is no such terminal.' };
+    killTerm(ctx, name);
+    await run(HC, ['rm', `${ctx.issue}-${name}`]);  // rm ends it first; one already gone is the same
+    return { ok: true };
+  });
+  // A team member's page, or a panel terminal, is a real terminal: the terminal command's "attach" (to the pty host, where
+  // the session or shell lives) runs in a node-pty terminal of this window's own. Closing it detaches; the session runs on.
   handle('term:open', (e, role, cols, rows) => {
     const ctx = ctxOf(e), wc = e.sender;
     killTerm(ctx, role);
-    if (!rolesIn(ctx.folder).includes(role) && !terminalsIn(ctx.folder).includes(role)) return { ok: false };
+    if (!rolesIn(ctx.folder).includes(role) && !SHELL.test(String(role))) return { ok: false };
     const size = Number.isInteger(cols) && Number.isInteger(rows) ? { cols: Math.max(2, cols), rows: Math.max(2, rows) } : { cols: 80, rows: 24 };
     let p;
     try {

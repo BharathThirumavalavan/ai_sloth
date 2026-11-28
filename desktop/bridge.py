@@ -417,15 +417,11 @@ def team(issue, g):
                   # kind: the role card it works under (readonly, tester, builder ...); member: the user added it to this running task
                   "kind": "coordinator" if j.get("card") == "solo" and r == "coordinator" else str((agents.get(r) or {}).get("role") or r),
                   "member": bool((agents.get(r) or {}).get("member"))}
-    # the user's plain shells in the task's folder (group.sh terminal): not Claude sessions, so only their name and whether open
-    names = [t for t in j.get("terminals") or [] if isinstance(t, str) and re.fullmatch(r"[a-z][a-z0-9]{0,10}", t)]
-    live = R.live_terminals(issue)[1] if names else {}
-    terminals = [{"name": t, "kind": "terminal", "state": "running" if f"{issue}-{t}" in live else "stopped"} for t in names]
     usage = usage_of(issue) if snap.get("coordinator", ("stopped",))[0] != "stopped" else None
     changes = R.changed_files(R.session_dir(j))
     # the tree of files not committed yet; a repository with none is left out. None: the folder holds no repository.
     tree = None if changes is None else R.tree_rows([(r, f) for r, f in changes if f])
-    return {"ok": ok, "team": out, "terminals": terminals, "links": R.group_links(g), "changes": tree, "usage": usage,
+    return {"ok": ok, "team": out, "links": R.group_links(g), "changes": tree, "usage": usage,
             "progress": R.progress(g, issue, R.roles_of(j), snap),  # what each session is on: the status bar's items
             "board": A.board(g)}
 
@@ -1357,8 +1353,7 @@ def tasks(issue, g):
         j = R.load(d / "group.json", {})
         if not isinstance(j, dict) or j.get("front") != "ai_sloth":
             continue
-        shells = {f"{d.name}-{t}" for t in j.get("terminals") or []}  # the user's plain shells say nothing of where the sessions stand
-        live = {n: st for n, st in R.live_terminals(d.name)[1].items() if n not in shells}
+        live = R.live_terminals(d.name)[1]
         states = list(live.values())
         plan, steps = R.read_plan(d / "plan.md"), R.SET.for_task(d)["steps"]
         agreed = R.approval(d, plan["version"]) if plan else None

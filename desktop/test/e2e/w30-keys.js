@@ -7,22 +7,28 @@ module.exports = (step, T) => {
   const rows = `[...document.querySelectorAll('#palette [role="option"]')].map((r) => r.textContent)`;
   const typeIn = (text) => { for (const c of text) T.key(c); };
 
-  step('W30 ctrl+` opens and shuts the panel, from a terminal too, as in VS Code', async () => {
+  step('W30 ctrl+` toggles the terminal as in VS Code: with none it opens the panel on a new one; from a terminal too', async () => {
+    const shells = `[...document.querySelectorAll('#panel-tabs [data-panel^="term:"]')].map((b) => b.dataset.panel)`;
     await T.js('if (S.layout.panelOpen) Panel.toggle(false)');
+    assert.deepEqual(await T.js(`return ${shells}`), [], 'no terminal yet');
     await onPage('`');
-    await T.until('ctrl+` opens the panel', `!document.querySelector('#panel').hidden && S.layout.panelOpen`);
+    await T.until('ctrl+` opens the panel on a new terminal', `S.layout.panelOpen && Panel.shown() === 'term:terminal-1' && ${shells}.length === 1`, 8000);
     await onPage('`');
     await T.until('ctrl+` shuts it', `document.querySelector('#panel').hidden && !S.layout.panelOpen`);
+    await T.js(`Panel.show('problems')`);
+    await onPage('`');
+    await T.until('from another panel tab: ctrl+` shows the terminal, no new one', `Panel.shown() === 'term:terminal-1' && ${shells}.length === 1`);
+    await T.js('Panel.toggle(false)');
     const fromTerminal = (code, shift) => `passKey(new KeyboardEvent('keydown', { code: '${code}', ctrlKey: true, shiftKey: ${shift} }))`;
     assert.deepEqual(await T.js(`return [${fromTerminal('Backquote', false)}, S.layout.panelOpen, ${fromTerminal('KeyP', false)}, ${fromTerminal('KeyW', false)}]`), [true, true, false, false],
       'a terminal hands ctrl+` to the window and keeps ctrl+p and ctrl+w for its shell');
-    await T.js('Panel.toggle(false)');
+    await T.js(`closeShell('terminal-1'); Panel.toggle(false)`);
   });
 
   step('W30 ctrl+shift+p lists every command with its key; typing filters, Enter runs the first, Esc closes without running', async () => {
     await onPage('p', ['control', 'shift']);
     await T.until('the palette, on commands', `${palette} && document.activeElement === document.querySelector('#palette input') && document.querySelector('#palette input').value === '>' && ${rows}.length > 0`);
-    assert.deepEqual(await T.js(`return ${rows}.length === KEYS.filter((k) => k[2]).length && ${rows}.slice(0, 3)`), ['Show all commandsctrl+shift+p', 'Go to filectrl+p', 'Toggle the terminal panelctrl+`'],
+    assert.deepEqual(await T.js(`return ${rows}.length === KEYS.filter((k) => k[2]).length && ${rows}.slice(0, 3)`), ['Show all commandsctrl+shift+p', 'Go to filectrl+p', 'Toggle the terminalctrl+`'],
       'every command, each with its key');
     await T.shot('w30-palette');
     const side = await T.js('return S.layout.sideOpen');
