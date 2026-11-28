@@ -78,11 +78,13 @@ let ACTIONS = [
 // opts.preview: as the group's one preview tab (a single click in a tree), which the next preview replaces.
 function openTab(tab, opts = {}) {
   repaint(tab.key);
+  if (tab.key === 'settings') S.sideSettings = true;  // Settings' tab brings its side bar, as a rail part does
   setLayout(Layout.open(S.layout, tab, opts));
   return null;
 }
 function showTab(key, gid = S.layout.focus) {
   if (key === 'chat') return go('chat');  // the chat's tab is the way back from a session's page too
+  if (key === 'settings') S.sideSettings = true;
   return setLayout(Layout.activate(S.layout, gid, key));
 }
 // The page that shows a tab is drawn again the next time the layout reaches the page.

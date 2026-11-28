@@ -216,7 +216,7 @@ const tasksButton = (open) => withId(M3.button({ label: 'Tasks', icon: 'view_kan
 function paintRail(tab, shown) {
   const rail = $('#activity nav');
   for (const b of rail.querySelectorAll('[data-id]')) b.hidden = !shown.includes(b.dataset.id);
-  rail.setActive(S.layout.sideOpen && !Board.isOpen() ? tab : null);
+  rail.setActive(S.layout.sideOpen && !Board.isOpen() && !S.sideSettings ? tab : null);
 }
 const railBadge = (part, badge) => $(`#activity [data-badge="${part}"]`).replaceChildren(...(badge ? [badge] : []));
 
