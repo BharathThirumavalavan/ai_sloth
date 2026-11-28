@@ -469,6 +469,24 @@ module.exports = (step, T) => {
     await T.js(`toggleTasks(true)`);
     await T.until('the Tasks box opened over the board closes the board', `JSON.stringify(${shown}) === '[true,false]'`);
     await T.js(`toggleTasks(false)`);
+    // a task with no title shows its folder on one line, cut in the middle: the start, then the last folder whole
+    const other = path.join(path.dirname(fx.g), 'sloth-w01long'), cwd = '/home/someone/Development/personal/worktree/projects/a/very/deep/folder/alpha-int';
+    fs.mkdirSync(other, { recursive: true });
+    fs.writeFileSync(path.join(other, 'group.json'), JSON.stringify({ front: 'ai_sloth', name: 'w01long', cwd: { coordinator: cwd } }));
+    const was = T.win.getContentSize();
+    try {
+      await T.click('#tasks-open');
+      const line = `document.querySelector('#board-sloth-w01long [data-path]')`;
+      await T.until('the task without a title on the board', `!!${line}`);
+      const cut = () => T.js(`const l = ${line}, [head, tail] = l.children;
+        return [Math.round(l.getBoundingClientRect().height), head.textContent.startsWith('/home/someone/'), head.scrollWidth > head.clientWidth, tail.textContent, tail.scrollWidth <= tail.clientWidth, l.dataset.tip]`);
+      for (const [w, hgt] of [[1600, 1000], [1100, 800]]) {
+        await T.size(w, hgt);
+        assert.deepEqual(await cut(), [24, true, true, 'alpha-int', true, cwd], `at ${w}: one line, its start cut, the last folder whole, the whole path in the tooltip`);
+        await T.shot(`w01-board-path-${w}`);
+      }
+      await T.click('#board-close');
+    } finally { fs.rmSync(other, { recursive: true }); await T.size(...was); }
     await fresh();
     await T.openTab('chat');
   });
