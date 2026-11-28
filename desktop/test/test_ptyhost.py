@@ -60,6 +60,13 @@ try:
     check("send pastes a line and presses Enter", (hc("send", "g1-builder", "hello there")[0], until(lambda: "got:hello there" in hc("read", "g1-builder")[1])), (0, True))
     check("keys types a character and Enter", (hc("keys", "g1-builder", "7", "enter")[0], until(lambda: "key:7" in hc("read", "g1-builder")[1])), (0, True))
     check("read --lines 1 gives only the last line", hc("read", "--lines", "1", "g1-builder")[1], "key:7\n")
+    os.environ["AI_SLOTH_PTY_SOCK"] = ENV["AI_SLOTH_PTY_SOCK"]
+    os.environ.pop("HC", None)
+    sys.path.insert(0, str(Path(HC).parent))
+    import group_read as R
+    asks = (("ls", "--json", "--label", "group=g1"), ("read", "--lines", "1", "g1-builder"), ("get", "g1-builder"))
+    check("the bridge asks the host in its own process (group_read.hc) and gets what hc prints; a missing one is '' and not ok",
+          ([R.hc(*a) for a in asks], R.hc("read", "nope"), R.hc_ok("keys", "nope", "x")), ([hc(*a)[1] for a in asks], "", False))
     check("a second run under a live name is refused", hc("run", "--bg", "--name", "g1-builder", "true")[0], 1)
 
     # attach: the screen so far comes first, then what is typed goes in (stdin here is a pipe, not a terminal)

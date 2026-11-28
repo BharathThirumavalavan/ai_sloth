@@ -18,6 +18,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
@@ -33,6 +34,7 @@ import group_read as R  # noqa: E402  how notes, plans, steps and diffs are read
 import activity as A  # noqa: E402
 import task_docs as TD  # noqa: E402
 import comments as RC  # noqa: E402
+import task_pad as TP  # noqa: E402  the task's notepad: its rules, shared with group.sh pad
 import skills as SK  # noqa: E402  only its names: what a skill may be called, and which plugin folder is the user's own
 from note_words import known_terms  # noqa: E402
 from talk_render import blocks  # noqa: E402  notes are one part per line; this keeps them apart in markdown
@@ -77,18 +79,19 @@ def cards_of(g):
     return [{k: c.get(k) for k in CARD_KEYS} for c in C.listing(g)]
 
 
-def pad(g, *args):
-    """One `group.sh pad` call for this task: (it worked, what it said). The notepad's rules live there, one set for
-    the window and the sessions: which id a new entry gets, how a change and a removal are read, one writer at a time."""
-    r = subprocess.run([str(SKILL / "scripts" / "group.sh"), "pad", g.name, *args], capture_output=True, text=True, timeout=30,
-                       env={**os.environ, "SHARED_SPACE_ROOT": str(g.parent)})
-    return r.returncode == 0, (r.stdout if r.returncode == 0 else r.stderr or r.stdout).strip()
+def pad(g, who, *args):
+    """One change to this task's notepad as the user: (it worked, what it said). The notepad's rules live in
+    task_pad.py, one set for the window and the sessions' group.sh pad: which id a new entry gets, how a change and a
+    removal are read, one writer at a time."""
+    try:
+        return True, TP.change(g, who, list(args))
+    except ValueError as e:
+        return False, f"error: {e}"
 
 
 def pad_entries(g):
     """The task's notepad: what the user and the sessions wrote or pinned for later, newest last; removed ones left out."""
-    ok, out = pad(g, "json")
-    return [{k: r.get(k) for k in ("id", "at", "by", "title", "text", "source", "files", "edited")} for r in json.loads(out)] if ok else []
+    return [{k: r.get(k) for k in ("id", "at", "by", "title", "text", "source", "files", "edited")} for r in TP.entries(g)]
 
 
 GONE = "That notepad entry is gone already."
@@ -418,12 +421,27 @@ def team(issue, g):
                   "kind": "coordinator" if j.get("card") == "solo" and r == "coordinator" else str((agents.get(r) or {}).get("role") or r),
                   "member": bool((agents.get(r) or {}).get("member"))}
     usage = usage_of(issue) if snap.get("coordinator", ("stopped",))[0] != "stopped" else None
-    changes = R.changed_files(R.session_dir(j))
+    changes = changes_now(R.session_dir(j), [st for st, _ in snap.values()])
     # the tree of files not committed yet; a repository with none is left out. None: the folder holds no repository.
     tree = None if changes is None else R.tree_rows([(r, f) for r, f in changes if f])
     return {"ok": ok, "team": out, "links": R.group_links(g), "changes": tree, "usage": usage,
             "progress": R.progress(g, issue, R.roles_of(j), snap),  # what each session is on: the status bar's items
             "board": A.board(g)}
+
+
+CHANGES = {}  # folder -> (when it was read, its changed files)
+WROTE = [0]  # the window's own changes so far: each one makes the next team read run git again
+
+
+def changes_now(folder, states):
+    """The folder's files not committed yet (group_read changed_files), with git run only while a session works,
+    when a session's state or the window's own changes move, and every 30 s otherwise.
+    shortcut: an edit made in the user's own plain terminal shows within 30 s; upgrade to a file watcher if that is slow."""
+    key = (WROTE[0], int(time.time() // 30), tuple(states))
+    hit = CHANGES.get(folder)
+    if "working" in states or not hit or hit[0] != key:
+        CHANGES[folder] = hit = (key, R.changed_files(folder))
+    return hit[1]
 
 
 def running(issue, role):
@@ -1526,6 +1544,8 @@ def call(issue, g, cmd, args):
         return {"ok": False, "error": "this task has no session of that name."}
     if cmd.startswith("scm_") and args.get("repo") not in repos_of(g):
         return {"error": "not one of this group's repositories"}
+    if cmd.startswith("scm_") or cmd in ("files_write", "files_new", "files_move", "files_delete", "replace", "card_answer", "permission_answer", "send", "answer", "answer_question"):
+        WROTE[0] += 1
     return COMMANDS[cmd](issue, g, **args)
 
 

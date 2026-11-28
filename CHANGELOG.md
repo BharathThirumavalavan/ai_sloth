@@ -8,6 +8,7 @@ work: [`docs/RELEASING.md`](docs/RELEASING.md).
 
 | Area | What changed |
 |---|---|
+| Lighter | At rest the window uses about 5% of a core instead of 61% and starts 3 programs a minute instead of about 1600: one socket to the pty host, git status only when it can have changed, paused while minimised |
 | Source Control | No longer view only: a commit box, Pull, Push, Publish, Force push (with lease), Fetch, Checkout, Create branch and Stash, each on the user's own click, with Material dialogs. Changes show as a folder tree, a lone folder sharing its parent's row |
 | Plan | The plan lives in the stage card in the chat: waiting for a yes, its changes fold open to why and what else changes; agreed, each change says Done, Building, Testing or Next, who works on it and its latest line. The plan strip at the top of the chat is gone |
 | Settings | Its sections sit in the side bar while Settings is shown. Team turns each agent of the open task on or off, and the switches follow a session that stops or starts by itself. Human intervention, Steps, Connections and Tasks follow the Material designs |
