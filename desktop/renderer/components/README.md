@@ -57,7 +57,7 @@ functions.
 | Component | Options | Example |
 |---|---|---|
 | `button` | `label`. `variant`: `'filled'`, `'tonal'`, `'elevated'`, `'outlined'`, `'text'`, `'quiet'` (a grey text button) or `'floating'` (a neutral pill over content). `icon`. `size`: 28 or 32. `disabled`. `onClick`. `type` | `M3.button({ label: 'Run', variant: 'tonal', icon: 'play_arrow' })` |
-| `iconButton` | `icon` (required). `label` (the aria label and tooltip). `variant`: `'standard'`, `'filled'`, `'tonal'` or `'outlined'`. `toggle`. `selected`. `size`: 28 or 32. `disabled`. `onClick` | `M3.iconButton({ icon: 'refresh', label: 'Refresh' })` |
+| `iconButton` | `icon` (required). `label` (the aria label and tooltip). `variant`: `'standard'`, `'filled'`, `'tonal'`, `'outlined'` or `'quiet'` (a plain icon that turns tonal when selected). `toggle`. `selected`. `size`: 28 or 32. `disabled`. `onClick` | `M3.iconButton({ icon: 'refresh', label: 'Refresh' })` |
 | `fab` | `icon`. `label`. `size`: `'fab'` (40), `'medium'` (56) or `'large'` (72). `color`: `'primary-container'`, `'secondary-container'`, `'tertiary-container'` or `'primary'`. `disabled`. `onClick` | `M3.fab({ icon: 'edit', label: 'New task' })` |
 | `extendedFab` | `icon`. `label`. `color`. `disabled`. `onClick` | `M3.extendedFab({ icon: 'edit', label: 'New task' })` |
 | `fabMenu` | `icon`. `label`. `items`: a list of `{ icon, label, onClick }`. `open`. `el.setOpen(bool)` opens or closes it | `M3.fabMenu({ items: [{ icon: 'chat', label: 'New chat', onClick }] })` |
@@ -88,7 +88,7 @@ functions.
 | `brandTitle` | `title`. `src`: the icon's url from the page (by default `components/brand/icon-original.png`, the app's original square icon) | `M3.brandTitle({ title: 'ai_sloth' })` |
 | `card` | `variant`: `'elevated'`, `'filled'`, `'filled-high'` (one tone lower, so neutral pills show) or `'outlined'`. `title`. `body`. `actions`. `children`. `selected` (a primary ring). `onClick` (makes it interactive, and it rises one level on hover) | `M3.card({ variant: 'elevated', title: 'Release', body: '2 of 6 done' })` |
 | `floatingCard` | `icon`. `title`. `body`. `actions` | `M3.floatingCard({ title: 'Sloth suggests', body, actions: [apply, dismiss] })` |
-| `popover` | `(panel, anchor, { onClose, side, align, box })`: springs `panel` open `'below'` or `'above'` `anchor` (or the rect `box`), lined up with its `'start'`, `'center'` or `'end'`, inside the window. Escape, a click outside or a scroll closes it. Returns `close()` | `const close = M3.popover(panel, button)` |
+| `popover` | `(panel, anchor, { onClose, side, align, box })`: springs `panel` open `'below'` or `'above'` `anchor` (or the rect `box`), lined up with its `'start'`, `'center'` or `'end'`, inside the window. Escape, a click outside, focus leaving it or a scroll closes it. Returns `close()` | `const close = M3.popover(panel, button)` |
 | `menu` | `items`: a list of `{ label, icon, shortcut, selected, disabled, onClick }` or `'divider'`. `label`. `onClose`. `el.open(anchor)` springs it open under the anchor | `M3.menu({ items }).open(button)` |
 | `dialog` | `icon`. `headline`. `body`. `actions`. `onClose`. `el.openDialog()` and `el.closeDialog()`. `el.panel` is the dialog box alone | `const d = M3.dialog({ headline: 'Delete?', actions }); d.openDialog()` |
 | `tooltip` | `(target, text, { side })`: adds a plain tooltip to `target` on hover and focus, below it or (`side: 'right'`) beside it. `tooltipEl(text)` is the bubble alone | `M3.tooltip(button, 'Refresh')` |
