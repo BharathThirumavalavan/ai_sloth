@@ -263,6 +263,7 @@ function paintTabs() {
     rows.push(...tabs.filter((r) => r.t.kind !== 'chat'));
   }
   paintFacts();
+  placeAgentsChip();
   foldSum('editors', rows.length ? `${rows.length} open` : '', true);
   keyed($('#grp-editors'), rows.map((r) => [r.gid, r.t.key, r.name, r.on && r.gid === l.focus, r.dirty]), () => (rows.length ? rows.map(({ t, gid, T, name, on, dirty }) => h('div', {
     class: `row ed-row${on && gid === l.focus ? ' current' : ''}${dirty ? ' dirty' : ''}`, role: 'button', tabindex: 0, 'data-key': t.key, 'data-group': gid, title: T.title(t) }, T.icon(t), h('span', { class: 'ed-name', text: name }),
@@ -458,15 +459,16 @@ function filePage(g, draw) {
   theFilePage();
   paintTabs();  // the file is read now: its title actions (preview or source) and its facts
 }
-// The shown tab's facts at the status bar's right, as VS Code shows the active editor's: a file's size and lines, a
-// change's count of lines added and taken out. Gone while a tab without them shows.
+// The shown tab's facts on the status bar, before the limits: a file's size and lines, a change's count of lines added
+// and taken out. Gone while a tab without them shows.
 function paintFacts() {
   const tab = activeTab(), rt = tab && D.open.get(tab.key), r = tab && viewOf(tab) === 'file' && rt?.r, d = tab?.kind === 'diff' && rt?.data;
   const lines = r && plural(r.lines, 'line');
   const text = r && !r.error ? [Files.humanSize(r.size), !r.binary && (r.truncated ? `the first ${lines} shown` : lines), r.env ? 'environment file, never shown to a session' : !rt.editable && 'read only'].filter(Boolean).join(' · ')
     : d && !d.error && !d.binary ? `+${d.add} −${d.rem}` : '';
-  if (text) Status.set('file-facts', { side: 'right', order: 70, text, title: d ? 'Lines added and taken out' : 'Size and lines of this file' });
-  else Status.remove('file-facts');
+  const el = $('#sb-file-facts');
+  el.textContent = text;
+  el.title = d ? 'Lines added and taken out' : 'Size and lines of this file';
 }
 // The file page the window goes by: the focused group's when it shows a file, else the one that was it before. It has
 // the ids the other parts look for (#view-file, #file-body), S.doc and S.fileFind are its file and find box, and its

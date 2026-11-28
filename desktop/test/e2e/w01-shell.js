@@ -81,10 +81,11 @@ module.exports = (step, T) => {
     // one bar names the task: the title bar's command center, in its middle; the old task header, the footer, "Back to
     // chat" and the chat-beside-the-file switch are gone
     assert.deepEqual(await T.js(`return ['#top', '#foot', '#back-chat', '#split-toggle', '#split-sash', '#hints', '#side [data-group="tasks"]'].filter((s) => document.querySelector(s))`), [], 'none of the removed parts is on the page');
-    assert.deepEqual(await T.js(`return [...document.querySelector('#titlebar').children].filter((c) => c.getClientRects().length).map((c) => c.id)`), ['logo', 'command-center', 'layout-ctl', 'win-ctl'], 'window-level things only');
-    const cc = await box('#command-center'), bar = await box('#titlebar');
-    assert.deepEqual([Math.abs((cc.left + cc.right) / 2 - (bar.left + bar.right) / 2) <= 1, bar.height, await T.text('#command-center')], [true, 35, 'work·PLA-9999·Reminder emails name the wrong technician']);
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#layout-ctl button')].map((b) => [b.id, b.title, b.getAttribute('aria-pressed')])`), [['side-toggle', 'Side bar (ctrl+b)', 'true'], ['panel-toggle', 'Panel (ctrl+j)', 'false']]);
+    assert.deepEqual(await T.js(`return [...document.querySelector('#titlebar').children].filter((c) => c.getClientRects().length).map((c) => c.id)`), ['brand', 'title-center', 'title-tools', 'layout-ctl', 'win-ctl'], 'window-level things only');
+    const cc = await box('#command-center'), mid = await box('#title-center'), bar = await box('#titlebar');
+    assert.deepEqual([Math.abs((mid.left + mid.right) / 2 - (bar.left + bar.right) / 2) <= 1, bar.height, await T.js(`return [...document.querySelectorAll('#command-center > span:not(.icon)')].map((s) => s.textContent).join('')`)],
+      [true, 35, 'work·PLA-9999·Reminder emails name the wrong technician'], 'the command center and Tasks in the middle');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#layout-ctl button')].map((b) => [b.id, b.getAttribute('aria-label'), b.getAttribute('aria-pressed')])`), [['side-toggle', 'Side bar (ctrl+b)', 'true'], ['panel-toggle', 'Panel (ctrl+j)', 'false']]);
     // a click on it lists the tasks of this app, then New task… and Manage tasks…; Esc closes the list
     await T.click('#command-center');
     await T.until('the task list under the command center, the keys on the task this window is on', `!document.querySelector('#task-quick').hidden && document.querySelector('#command-center').getAttribute('aria-expanded') === 'true' && document.activeElement.matches('#grp-tasks .task-row.current')`);
@@ -138,27 +139,17 @@ module.exports = (step, T) => {
     await groupsAre('ctrl+tab: the tab shown before', ['Chat reminders.js* names.js~']);
     await T.click(`${TAB}[data-key="chat"]`);
     await groupsAre('the chat again, by its tab', ['Chat* reminders.js names.js~']);
-    // the status bar, the whole window wide under every card: the mode first, the folder, the step, the branch, Linear (the board and the ports when there are any); then what an action
-    // said, the usage and the bell last. No hint text.
-    assert.deepEqual(await T.js(`const own = ['mode-chip', 'sb-folder', 'step-chip', 'sb-branch', 'sb-linear', 'sb-board', 'sb-ports', 'links-open', 'usage', 'sb-problems', 'bell'], byPlace = (s) => [...document.querySelectorAll(s)].filter((x) => x.getClientRects().length).sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map((x) => x.id);
-      const left = byPlace('#sb-left > *'), right = byPlace('#sb-right > *'); return [left.filter((id) => own.includes(id)), right.filter((id) => own.includes(id)), left[0], right.at(-1), document.querySelector('#statusbar').textContent.includes('help')]`),
-    [['mode-chip', 'sb-folder', 'step-chip', 'sb-branch', 'sb-linear', 'links-open'], ['usage', 'bell'], 'mode-chip', 'bell', false]);
+    // the status bar, the whole window wide under every card: the user's nine items in order, each left out when it has
+    // nothing to say (here no board and no ports); the limits and the errors at the right end. No hint text.
+    assert.deepEqual(await T.js(`const ids = [...document.querySelectorAll('#statusbar [data-item]')].map((x) => x.id); return [ids, document.querySelector('#statusbar').textContent.includes('help')]`),
+      [['mode-chip', 'sb-folder', 'step-chip', 'sb-branch', 'sb-linear', 'sb-problems'], false]);
     const sb = await box('#statusbar');
-    const stepNow = await T.js(`return document.querySelector('#grp-steps .step.current').children[1].textContent.toUpperCase()`);
-    assert.deepEqual([sb.height, sb.left, Math.round(sb.right - (await T.js(`return innerWidth`))), Math.round(sb.bottom - (await T.js(`return innerHeight`))), /^(HANDS-ON|MODERATE|VIBE FRENZY)$/.test(await T.text('#mode-chip')), await T.text('#step-chip')], [22, 0, 0, 0, true, stepNow]);
+    const stepNow = await T.js(`return document.querySelector('#grp-steps .step.current').children[1].textContent`);
+    assert.deepEqual([sb.height, sb.left, Math.round(sb.right - (await T.js(`return innerWidth`))), Math.round(sb.bottom - (await T.js(`return innerHeight`))), /^(HANDS-ON|MODERATE|VIBE FRENZY)$/.test(await T.text('#mode-chip')), await T.text('#step-chip')], [24, 0, 0, 0, true, stepNow]);
     await T.click('#mode-chip');
     await T.until('the mode chip opens the mode box, as before', `!document.querySelector('#mode').hidden`);
     T.key('Escape');
     await T.until('closed', `document.querySelector('#mode').hidden`);
-    // another part puts an item on the bar, changes it and takes it away
-    await T.js(`window.w01 = 0; Status.set('w01', { side: 'right', order: 70, text: 'Ln 2, Col 9', title: 'Go to a line', onClick: () => { w01++; } })`);
-    assert.deepEqual(await T.js(`const el = document.querySelector('#sb-w01'); el.click(); return [el.tagName, el.textContent, el.title, w01]`), ['BUTTON', 'Ln 2, Col 9', 'Go to a line', 1]);
-    const [item, bell] = [await box('#sb-w01'), await box('#bell')];
-    assert.ok(item.right <= bell.left, 'the item sits before the bell');
-    await T.js(`Status.set('w01', { text: 'Ln 7, Col 1' })`);
-    assert.deepEqual(await T.js(`return [document.querySelector('#sb-w01').textContent, document.querySelector('#sb-w01').title]`), ['Ln 7, Col 1', 'Go to a line'], 'only what was given changed');
-    await T.js(`Status.remove('w01')`);
-    assert.equal(await T.js(`return document.querySelector('#sb-w01')`), null);
     // ctrl+j opens the panel: a card under the editor groups, above the status bar; a part's tab shows in it
     T.key('j', ['control']);
     await T.until('the panel', `!document.querySelector('#panel').hidden && document.querySelector('#panel-toggle').getAttribute('aria-pressed') === 'true'`);
@@ -324,7 +315,7 @@ module.exports = (step, T) => {
     await T.until('the folder folded', `document.querySelector('${row('app')}').getAttribute('aria-expanded') === 'false'`);
     await T.openTab('team');
     await pick('names.js', 'Reveal in Side Bar');
-    await T.until('the Code part, the file\'s row with the keys', `document.querySelector('#activity [data-activity="code"]').classList.contains('on') && document.activeElement.dataset.path === 'app/names.js'`);
+    await T.until('the Code part, the file\'s row with the keys', `document.querySelector('#activity [data-id="code"]').getAttribute('aria-current') === 'page' && document.activeElement.dataset.path === 'app/names.js'`);
     // Split Right and Split Down
     await pick('names.js', 'Split Right');
     await groupsAre('Split Right', ['Chat a.txt names.js*', 'names.js*']);
@@ -356,12 +347,12 @@ module.exports = (step, T) => {
     const w = await T.js(`return innerWidth`), gap = (x) => Math.round(x * 10) / 10;
     assert.deepEqual({ strip_to_side: gap(side.left - act.right), side_to_group: gap(g1.left - side.right), group_to_group: gap(g2.left - g1.right), group_to_panel: gap(panel.top - g1.bottom), panel_to_status: gap(sb.top - panel.bottom),
       side_to_status: gap(sb.top - side.bottom), right_edge: gap(w - g2.right), panel_right_edge: gap(w - panel.right), strip_width: act.width },
-    { strip_to_side: 4, side_to_group: 4, group_to_group: 4, group_to_panel: 4, panel_to_status: 4, side_to_status: 4, right_edge: 4, panel_right_edge: 4, strip_width: 44 });
+    { strip_to_side: 4, side_to_group: 4, group_to_group: 4, group_to_panel: 4, panel_to_status: 4, side_to_status: 4, right_edge: 4, panel_right_edge: 4, strip_width: 56 });
     assert.deepEqual([gap(sash.left - side.right), sash.width, gap(psash.top - g1.bottom), psash.height], [0, 4, 0, 4], 'each sash is the gap it sits in');
     // the heights of the bars and bands, VS Code's
     assert.deepEqual({ title: (await box('#titlebar')).height, side_title: (await box('#side-head')).height, tabs: (await box('.tab-bar')).height, crumbs: (await box('.egroup.focus .crumbs')).height,
       section: (await box('.group[data-group="files"] .side-title')).height, panel_tabs: (await box('#panel-bar')).height, status: sb.height },
-    { title: 35, side_title: 35, tabs: 35, crumbs: 22, section: 22, panel_tabs: 35, status: 22 });
+    { title: 35, side_title: 35, tabs: 35, crumbs: 22, section: 22, panel_tabs: 35, status: 24 });
     // a sash turns teal while dragged, and the panel's drag sets its height
     const y = Math.round(psash.top + 2), x = Math.round(psash.left + 300);
     T.wc.sendInputEvent({ type: 'mouseMove', x, y });
@@ -377,14 +368,14 @@ module.exports = (step, T) => {
     await fresh();
   });
 
-  step('W11 VS Code\'s sizes: 13px text with the chat at 13px / 1.5, a 12px title bar, status bar and breadcrumbs, 11px capital 600 side bar headers, 13px tabs with 16px icons, 13px 600 titles; every size is a token', async () => {
+  step('W11 VS Code\'s sizes: 13px text with the chat at 13px / 1.5, a 13px command center, 11px status bar items, 12px breadcrumbs, 11px capital 600 side bar headers, 13px tabs with 16px icons, 13px 600 titles; every size is a token', async () => {
     await fresh();
     await open('app/names.js');
     await T.click(`${TAB}[data-key="chat"]`);
     const size = async (sel, ...more) => css(sel, 'fontSize', ...more);
-    assert.deepEqual({ window: await size('body'), chat: await size('#items .note-body', 'lineHeight'), chat_title: await size('#items .head .title', 'fontWeight'), title_bar: await size('#command-center'), status: await size('#statusbar', 'lineHeight'),
+    assert.deepEqual({ window: await size('body'), chat: await size('#items .note-body', 'lineHeight'), chat_title: await size('#items .head .title', 'fontWeight'), title_bar: await size('#command-center'), status: await size('#sb-folder'),
       tab: await size('.doc-tab .doc-name'), side_title: await size('#side-head', 'textTransform', 'fontWeight'), section: await size('.group[data-group="files"] .fold-name', 'textTransform', 'fontWeight'), mode: await size('#mode-chip') },
-    { window: ['13px'], chat: ['13px', '19.5px'], chat_title: ['13px', '600'], title_bar: ['12px'], status: ['12px', '21px'], tab: ['13px'], side_title: ['11px', 'uppercase', '600'], section: ['11px', 'uppercase', '600'], mode: ['11px'] });
+    { window: ['13px'], chat: ['13px', '19.5px'], chat_title: ['13px', '600'], title_bar: ['13px'], status: ['11px'], tab: ['13px'], side_title: ['11px', 'uppercase', '600'], section: ['11px', 'uppercase', '600'], mode: ['11px'] });
     assert.match((await css('body', 'fontFamily'))[0], /^"JetBrains Mono"/, 'the window keeps its own font');
     await T.click(`${FILE_TAB}[data-key="file:app/names.js"]`);
     await T.until('the file\'s breadcrumbs', `document.querySelector('.egroup .crumbs').textContent === 'app›names.js'`);
@@ -395,8 +386,8 @@ module.exports = (step, T) => {
     assert.deepEqual(await size('#help-box h2', 'fontWeight'), ['13px', '600']);
     await T.js(`toggleHelp(false)`);
     // the sizes come from :root tokens (app.css), not from numbers in the rules
-    assert.deepEqual(await T.js(`const r = getComputedStyle(document.documentElement); return Object.fromEntries(['--title-h', '--tab-h', '--crumb-h', '--side-head-h', '--sec-h', '--status-h', '--card-gap', '--card-r', '--tab-px', '--sb-gap', '--icon', '--fs', '--fs-small', '--fs-caps', '--lh'].map((t) => [t, r.getPropertyValue(t).trim()]))`),
-      { '--title-h': '35px', '--tab-h': '35px', '--crumb-h': '22px', '--side-head-h': '35px', '--sec-h': '22px', '--status-h': '22px', '--card-gap': '4px', '--card-r': '8px', '--tab-px': '10px', '--sb-gap': '10px', '--icon': '16px', '--fs': '13px', '--fs-small': '12px', '--fs-caps': '11px', '--lh': '1.5' });
+    assert.deepEqual(await T.js(`const r = getComputedStyle(document.documentElement); return Object.fromEntries(['--title-h', '--tab-h', '--crumb-h', '--side-head-h', '--sec-h', '--status-h', '--card-gap', '--card-r', '--tab-px', '--icon', '--fs', '--fs-small', '--fs-caps', '--lh'].map((t) => [t, r.getPropertyValue(t).trim()]))`),
+      { '--title-h': '35px', '--tab-h': '35px', '--crumb-h': '22px', '--side-head-h': '35px', '--sec-h': '22px', '--status-h': '24px', '--card-gap': '4px', '--card-r': '8px', '--tab-px': '10px', '--icon': '16px', '--fs': '13px', '--fs-small': '12px', '--fs-caps': '11px', '--lh': '1.5' });
     const sheet = fs.readFileSync(path.join(__dirname, '../../renderer/groups.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     assert.deepEqual(sheet.match(/font-size:\s*\d+px/g) || [], [], 'no text size is a bare number in the shell\'s own sheet');
     await T.openTab('code');

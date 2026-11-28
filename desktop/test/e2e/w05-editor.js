@@ -48,7 +48,7 @@ module.exports = (step, T) => {
     await inEditor('w05dir/greet.js');
     assert.equal(await T.js(`return [...document.querySelectorAll('${GROUP} .group-body .fv-head, ${GROUP} .group-body .view-head')].filter((e) => e.getClientRects().length).length`), 0, 'no header row over the file');
     assert.deepEqual(await crumbs(), ['w05dir', 'greet.js'], 'its path is the breadcrumbs');
-    assert.deepEqual(await facts(), ['sb-right', `${Buffer.byteLength(js)} B · 3 lines`], 'size and lines at the status bar\'s right');
+    assert.deepEqual(await facts(), ['statusbar', `${Buffer.byteLength(js)} B · 3 lines`], 'size and lines at the status bar\'s right');
     assert.deepEqual((await actions()).map((a) => a[0]), ['split', 'tabs'], 'a file that is not markdown: Split and the tab list only (no find, copy or New file)');
     // the editor as VS Code's: 13px on a 20px line, line numbers in --faint (the cursor's line brighter), the minimap as blocks with its slider on hover
     assert.deepEqual(await T.js(`const o = monaco.editor.EditorOption, m = D.code.getOption(o.minimap); return [D.code.getOption(o.fontSize), D.code.getOption(o.lineHeight), m.enabled, m.renderCharacters, m.showSlider, getComputedStyle(document.querySelector('#view-file .line-numbers:not(.active-line-number)')).color]`),
@@ -72,7 +72,7 @@ module.exports = (step, T) => {
     assert.deepEqual((({ title, text }) => [title, text])(fx.rows('notepad.jsonl').at(-1)), ['From greet.js', '```\nreturn \'hi \' + name;\n```']);
     // another tab shows: the file's facts leave the status bar
     await T.click('.doc-tab[data-key="chat"]');
-    await T.until('the chat shows: no file facts', `!document.querySelector('#sb-file-facts')`);
+    await T.until('the chat shows: no file facts', `document.querySelector('#sb-file-facts').textContent === ''`);
     // a markdown file: its preview, then its source and back by one title icon, as VS Code's markdown preview
     await openFile('w05-guide.md');
     await T.until('the preview', `document.querySelector('#view-file .fv-md strong')?.textContent === 'it'`);
@@ -92,7 +92,7 @@ module.exports = (step, T) => {
     await T.until('the change in the diff editor', `!!document.querySelector('#diff-body .monaco-diff-editor')?.getClientRects().length && D.diff?.getLineChanges()?.length === 1`, 15000);
     assert.equal(await T.js(`return !!document.querySelector('#view-diff > .view-head')?.getClientRects().length`), false, 'no header row over the change');
     assert.deepEqual(await crumbs(), ['w05dir', 'greet.js']);
-    assert.deepEqual(await facts(), ['sb-right', '+1 −1']);
+    assert.deepEqual(await facts(), ['statusbar', '+1 −1']);
     const split = await T.js(`return prefs.split`);
     assert.deepEqual((await actions()).map((a) => a.slice(0, 3)), [['review', 'Add a comment with the + beside a line first', 'Submit review'], split ? ['diff-inline', 'One column', ''] : ['diff-split', 'Side by side', ''], ['split', 'Split Right (ctrl+\\)', ''], ['tabs', 'Show the open tabs', '']]);
     assert.equal((await actions())[0][3], true, 'Submit review is off with no comment');
@@ -122,7 +122,7 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`return [getComputedStyle(${tab}.querySelector('.doc-name')).color, getComputedStyle(${tab}.querySelector('.doc-note')).color]`), [red, red]);
     await T.until('the Files row in red with its count', `${row}.classList.contains('ft-problem') && ${row}.querySelector('.ft-count').textContent === '1'`);
     assert.equal(await T.js(`return getComputedStyle(${row}.querySelector('.ft-name')).color`), red);
-    assert.deepEqual(await T.js(`const e = document.querySelector('#sb-problems'); return e && [e.parentElement.id, e.textContent, e.localName]`), ['sb-right', '1 error', 'button'], 'the count on the status bar\'s right');
+    assert.deepEqual(await T.js(`const e = document.querySelector('#sb-problems'); return e && [e.parentElement.id, e.textContent, e.localName]`), ['statusbar', 'cancel1 error', 'button'], 'the count at the status bar\'s right end');
     await T.click('#sb-problems');
     await T.until('the Problems tab of the panel lists it', `Panel.shown() === 'problems' && document.querySelectorAll('.panel-view[data-panel="problems"] .pr-row').length === 1`);
     assert.match(await T.text('.panel-view[data-panel="problems"] .pr-row'), new RegExp(`^.+${name.replace('.', '\\.')} \\[Ln 2, Col \\d+\\]$`));
@@ -133,12 +133,12 @@ module.exports = (step, T) => {
     await T.until('the cursor on the problem\'s line', `D.code.getModel()?.uri.path === '/${name}' && D.code.getPosition().lineNumber === 2`);
     // fixed in the editor: the tab, the row, the status bar count and the Problems tab all clear once typing pauses
     await T.js(`const m = D.code.getModel(); m.pushEditOperations([], [{ range: new monaco.Range(2, 1, 2, m.getLineMaxColumn(2)), text: 'const list = [1, 2, 3];' }], () => null)`);
-    await T.until('all four clear', `!${tab}.classList.contains('has-errors') && !${tab}.querySelector('.doc-note') && !${row}.classList.contains('ft-problem') && !document.querySelector('#sb-problems')
+    await T.until('all four clear', `!${tab}.classList.contains('has-errors') && !${tab}.querySelector('.doc-note') && !${row}.classList.contains('ft-problem') && document.querySelector('#sb-problems').textContent === 'cancel0 errors'
       && !document.querySelector('.panel-view[data-panel="problems"] .pr-row') && document.querySelector('.panel-view[data-panel="problems"] .empty')?.textContent === 'No problems in the open files.'`, 5000);
     await T.js(`D.code.getModel().undo()`);
-    await T.until('undone: back', `!!document.querySelector('#sb-problems')`, 5000);
+    await T.until('undone: back', `document.querySelector('#sb-problems').textContent === 'cancel1 error'`, 5000);
     await T.js(`D.code.getModel().redo()`);
-    await T.until('redone: gone', `!document.querySelector('#sb-problems')`, 5000);
+    await T.until('redone: gone', `document.querySelector('#sb-problems').textContent === 'cancel0 errors'`, 5000);
     await T.js(`Panel.toggle(false)`);
     await closeAll();
     fs.rmSync(path.join(fx.repo, name));

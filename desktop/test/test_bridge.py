@@ -472,6 +472,8 @@ for name, extra in (("sloth-one", {"task_title": "First"}), ("sloth-two", {})):
 mine = {t["id"]: (t["cwd"], t["title"], t["state"]) for t in bridge.tasks("sloth-t", S)["tasks"]}
 check("tasks: each ai_sloth task with its folder and state; one whose sessions are gone is stopped; other groups are left out",
       (mine.get("one"), mine.get("two"), "old" in mine), (("/work/sloth-one", "First", "running"), ("/work/sloth-two", None, "stopped"), False))
+check("tasks: each one's step now and the first letters of its live sessions", [(t["stage"], t["agents"]) for t in bridge.tasks("sloth-t", S)["tasks"] if t["id"] == "one"],
+      [(bridge.R.SET.for_task(D / "sloth-one")["steps"][0]["name"], ["C", "B"])])
 (D / "states.json").write_text(json.dumps({"coordinator": "blocked", "builder": "working"}))
 check("tasks: a session at a question of its own makes the task ask", bridge.tasks("sloth-t", S)["tasks"][0]["state"] if False else
       {t["id"]: t["state"] for t in bridge.tasks("sloth-t", S)["tasks"]}.get("one"), "asks")

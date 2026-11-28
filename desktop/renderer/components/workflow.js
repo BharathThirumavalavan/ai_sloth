@@ -137,10 +137,11 @@
   }
 
   // boardColumn({ title, cards }): one stage of the task board: its name, how many tasks it holds, then their cards.
+  // Columns shrink to share the width, and a long name wraps.
   function boardColumn({ title, cards = [] } = {}) {
-    return h('section', { 'aria-label': title, class: 'box-border flex w-56 shrink-0 flex-col gap-2 rounded-large bg-surface-container p-2 font-sans' },
-      h('div', { class: 'flex h-8 items-center gap-2 pl-2 pr-1' },
-        h('h3', { class: 'm-0 min-w-0 flex-1 truncate text-title-small-emphasized text-on-surface', text: title }),
+    return h('section', { 'aria-label': title, class: 'box-border flex w-56 min-w-32 shrink flex-col gap-2 rounded-large bg-surface-container p-2 font-sans' },
+      h('div', { class: 'flex min-h-8 items-start gap-2 py-1.5 pl-2 pr-1' },
+        h('h3', { class: 'm-0 min-w-0 flex-1 text-pretty text-title-small-emphasized text-on-surface', text: title }),
         countBadge({ count: cards.length, role: 'neutral', label: count(cards.length, 'task') })),
       ...cards);
   }

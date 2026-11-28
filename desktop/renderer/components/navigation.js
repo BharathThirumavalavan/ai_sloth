@@ -78,7 +78,7 @@
     return el;
   }
 
-  // rail({ items: [{ id, icon, label, badge }], active, labels, onChange(id) }); el.setActive(id)
+  // rail({ items: [{ id, icon, label, badge }], active, labels, onChange(id) }); el.setActive(id), null for none
   // 56px wide; the active item has a primary pill and a filled icon. A label sits under its pill, or is the tooltip.
   function rail({ items = [], active = null, labels = false, onChange } = {}) {
     const el = h('nav', { class: 'flex w-14 flex-col items-center gap-2 py-3 font-sans' });
@@ -106,11 +106,12 @@
         was.glyph.classList.remove('icon-filled');
         grow(was.pill, false);
       }
+      active = id;
+      if (!now) return;  // null: none is active
       now.btn.setAttribute('aria-current', 'page');
       now.box.classList.replace('text-on-surface-variant', 'text-on-primary');
       now.glyph.classList.add('icon-filled');
       grow(now.pill, true);
-      active = id;
       onChange?.(id);
     }
     el.setActive = set;

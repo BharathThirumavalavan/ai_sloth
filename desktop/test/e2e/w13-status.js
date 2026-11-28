@@ -1,4 +1,4 @@
-// W13: what each session is on, in the status bar, and the progress line over the chat. W15: "no reply yet" under a
+// W13: what each session is on, in the agents chip, and the progress line over the chat. W15: "no reply yet" under a
 // line of the user's no note answered. W16: a detail answer's report opens beside the chat, its figures drawn.
 module.exports = (step, T) => {
   const { assert, fx, fs, path } = T;
@@ -11,7 +11,7 @@ module.exports = (step, T) => {
   const sloth = () => fs.writeFileSync(path.join(fx.g, 'group.json'), JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(fx.g, 'group.json'))), front: 'ai_sloth' }));
   const builderScreen = path.join(fx.hcDir, `${fx.issue}-builder.screen`);
 
-  step('W13 the status bar says what each session is on, a click opens its details above it, and the chat\'s line fills to 3 of 5', async () => {
+  step('W13 the agents chip says what each session is on, and the chat\'s line fills to 3 of 5', async () => {
     const meta = path.join(fx.projects, fx.repo.replace(/[^A-Za-z0-9]/g, '-'), 'c0ffee00-0000-4000-8000-000000000001/subagents/agent-a1.meta.json'), metaWas = fs.readFileSync(meta, 'utf8');
     const statesWas = fs.readFileSync(path.join(fx.hcDir, 'states.json'), 'utf8'), screenWas = fs.existsSync(builderScreen) ? fs.readFileSync(builderScreen, 'utf8') : null;
     fs.mkdirSync(path.join(fx.g, 'doing'), { recursive: true });
@@ -21,54 +21,15 @@ module.exports = (step, T) => {
     T.states({ coordinator: 'idle', builder: 'working', tester: 'idle' });
     try {
       await T.js(`go('chat')`);
-      await T.until('the builder\'s item, working', `document.querySelector('#sb-agent-builder')?.textContent === 'Builder · Adding the retry to job updates · 3 of 5' && document.querySelector('#sb-agent-builder').classList.contains('s-working')`, 10000);
-      assert.deepEqual(await T.js(`const b = document.querySelector('#sb-agent-builder'), s = getComputedStyle(b.querySelector('svg'));
-        return [b.localName, b.getAttribute('aria-label'), s.color, b.closest('#sb-left') !== null]`),
-      ['button', 'Builder, working, Adding the retry to job updates, step 3 of 5', 'rgb(43, 163, 183)', true], 'a button, named for a screen reader, its icon teal while it works');
-      assert.deepEqual(await T.js(`const h = document.querySelector('#sb-agent-builder-0'), b = document.querySelector('#sb-agent-builder');
-        return [h.textContent, h.classList.contains('compact'), h.previousElementSibling === b || getComputedStyle(h).order - getComputedStyle(b).order === 1]`),
-      ['↳ Run unit tests', true, true], 'the helper is a compact item right after its session');
-      assert.equal(await T.text('#sb-agent-tester'), 'Tester · idle');
+      await T.until('the chip lists the builder at work', `JSON.parse(document.querySelector('#agents-slot').dataset.key || '[]').some((a) => a.role === 'builder' && a.status === 'working' && a.doing === 'Adding the retry to job updates')`, 10000);
       await T.until('the chat\'s line is at 3 of 5', `(() => { const l = document.querySelector('#view-chat > .progress-line'); return l.classList.contains('discrete') && l.querySelector('.progress-bit').style.width === '60%'; })()`);
       await T.until('drawn 60% wide, after its 100 ms move', `(() => { const l = document.querySelector('#view-chat > .progress-line'); return Math.round(l.querySelector('.progress-bit').getBoundingClientRect().width / l.getBoundingClientRect().width * 100) === 60; })()`, 2000);
-      assert.equal(await T.js(`return document.querySelector('#statusbar').getBoundingClientRect().height`), 22);
-      // what is drawn, not the text: the glyphs of "3 of 5" lie inside the item and the bar, and their element is not cut
-      const countDrawn = `const b = document.querySelector('#sb-agent-builder'), w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
-        let n; while ((n = w.nextNode()) && !n.data.includes('3 of 5'));
-        if (!n) return 'no 3 of 5';
-        const r = document.createRange(); r.setStart(n, n.data.indexOf('3 of 5')); r.setEnd(n, n.data.indexOf('3 of 5') + 6);
-        const c = r.getBoundingClientRect(), i = b.getBoundingClientRect(), bar = document.querySelector('#sb-left').getBoundingClientRect(), p = n.parentElement;
-        return { inside: c.width > 0 && c.left >= i.left && c.right <= i.right && c.right <= bar.right, whole: p.scrollWidth <= p.clientWidth }`;
-      const [w0, h0] = T.win.getContentSize();
-      for (const [w, h] of [[1600, 1000], [1100, 800]]) {
-        await T.size(w, h);
-        assert.deepEqual(await T.js(countDrawn), { inside: true, whole: true }, `"3 of 5" is drawn whole at ${w} wide, beside three sessions and their helpers`);
-      }
-      await T.size(w0, h0);
+      assert.equal(await T.js(`return document.querySelector('#statusbar').getBoundingClientRect().height`), 24);
       await shots('w13-statusbar');
-
-      await T.click('#sb-agent-builder');
-      await T.until('the details box', `!!document.querySelector('#sb-pop')`);
-      assert.deepEqual(await T.js(`const p = document.querySelector('#sb-pop');
-        return [p.querySelector('.sb-pop-head').textContent, [...p.querySelectorAll('dt')].map((d) => [d.textContent, d.nextElementSibling.textContent]).filter(([k]) => k !== 'Last update'),
-          /^\\d\\d:\\d\\d \\((just now|\\d+ min ago)\\)$/.test([...p.querySelectorAll('dt')].find((d) => d.textContent === 'Last update').nextElementSibling.textContent), p.querySelector('button').textContent]`),
-      ['Builder · working', [['Doing', 'Adding the retry to job updates'], ['Plan row', '1 · Reminder reads the current technician'], ['Step', '3 of 5'], ['Helpers', '↳ Run unit tests']], true, 'Open live screen']);
-      assert.ok(await T.js(`const p = document.querySelector('#sb-pop').getBoundingClientRect(), b = document.querySelector('#sb-agent-builder').getBoundingClientRect();
-        return p.bottom <= b.top && p.left <= b.left + b.width / 2 && p.right >= b.left + b.width / 2`), 'the box sits above the item, its beak over the item');
-      await shots('w13-popover');
-      T.key('Escape');
-      await T.until('Esc closes it', `!document.querySelector('#sb-pop')`);
-      await T.click('#sb-agent-builder');
-      await T.until('opened again', `!!document.querySelector('#sb-pop')`);
-      T.wc.sendInputEvent({ type: 'mouseDown', x: 400, y: 300, button: 'left', clickCount: 1 });
-      T.wc.sendInputEvent({ type: 'mouseUp', x: 400, y: 300, button: 'left', clickCount: 1 });
-      await T.until('a click outside closes it', `!document.querySelector('#sb-pop')`);
-
       T.screen('builder', '● Done.\n');
       fs.writeFileSync(meta, JSON.stringify({ ...JSON.parse(metaWas), finished: true }));  // the coordinator's helper is done too
       T.states({ builder: 'idle' });
       await T.until('nobody works: the line fills, then hides', `document.querySelector('#view-chat > .progress-line').dataset.state === 'off'`, 8000);
-      assert.equal(await T.text('#sb-agent-builder'), 'Builder · idle · 3 of 5', 'idle, it still says where it stopped');
     } finally {
       fs.rmSync(path.join(fx.g, 'doing'), { recursive: true, force: true });
       if (screenWas === null) fs.rmSync(builderScreen, { force: true }); else fs.writeFileSync(builderScreen, screenWas);

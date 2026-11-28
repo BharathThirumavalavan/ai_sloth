@@ -1,21 +1,14 @@
-/* The window's shell, as VS Code lays it out: the title bar's command center and layout toggles, the editor groups
-   (cards with their tabs, breadcrumbs and title actions), the panel under them, the status bar under every card, and
-   the small menus (shell.js, docs.js). Every size and colour is a :root token of app.css. */
+/* The window's shell, as VS Code lays it out: the title bar's command center, the editor groups (cards with their tabs,
+   breadcrumbs and title actions), the panel under them and the small menus (shell.js, docs.js). */
 
-/* ---- title bar: the task switcher in the middle, the layout toggles before the window's buttons ---- */
-#command-center { position: absolute; left: 50%; transform: translateX(-50%); max-width: min(46vw, 640px); height: 24px; display: flex; align-items: center; gap: 6px;
-  padding: 0 6px 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--side); color: var(--body); white-space: nowrap; -webkit-app-region: no-drag; }
-#command-center:hover, #command-center[aria-expanded="true"] { background: var(--band); color: var(--text); border-color: var(--edge); }
+/* ---- title bar: the task switcher in the middle; the window's own buttons do not drag it ---- */
+#title-center { -webkit-app-region: no-drag; }
+#command-center { max-width: min(40vw, 560px); white-space: nowrap; }
 #command-center > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-#command-center > svg { flex-shrink: 0; color: var(--dim); }
-#folder { color: var(--dim2); flex-shrink: 2; }
-#issue-key { color: var(--aqua); flex-shrink: 0; }
-#task { flex-shrink: 1; }
-.cc-dot { color: var(--faint); flex-shrink: 0; }
-#layout-ctl { margin-left: auto; display: flex; gap: 2px; flex-shrink: 0; -webkit-app-region: no-drag; }
-#layout-ctl button { width: 28px; height: 24px; display: grid; place-items: center; border-radius: 5px; color: var(--dim); }
-#layout-ctl button:hover { color: var(--text); background: var(--band); }
-#layout-ctl button[aria-pressed="true"] { color: var(--text); }
+#folder { flex-shrink: 2; }
+#issue-key, .cc-dot { flex-shrink: 0; }
+#layout-ctl, #title-tools { -webkit-app-region: no-drag; }
+#layout-ctl { display: flex; gap: 2px; }
 
 /* ---- the editor groups: a grid of cards, a sash in each gap ---- */
 #groups { flex: 1; min-height: 0; display: flex; }
@@ -84,19 +77,6 @@ button.crumb:hover { color: var(--text); background: var(--band); }
 .panel-view { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: auto; }
 #panel-body:empty::before { content: 'Nothing to show here yet.'; display: block; padding: 10px 14px; color: var(--faint); font-size: var(--fs-small); }
 
-/* ---- the status bar, as VS Code's statusbarpart.css: 22px, 12px text, the left list grows, the right list ends at the edge ---- */
-#statusbar { height: var(--status-h); flex-shrink: 0; display: flex; align-items: stretch; background: var(--side); border-top: 1px solid var(--line);
-  font-size: var(--fs-small); line-height: calc(var(--status-h) - 1px); color: var(--dim); font-variant-numeric: tabular-nums; user-select: none; }
-.sb-side { display: flex; align-items: stretch; min-width: 0; }
-#sb-left { flex: 1 1 auto; overflow: hidden; }
-#sb-right { flex: 0 1 auto; justify-content: flex-end; }
-.sb-item { display: inline-flex; align-items: center; gap: 4px; height: 100%; padding: 0 calc(var(--sb-gap) / 2); max-width: 40vw; flex-shrink: 0; color: inherit; font-size: inherit; line-height: inherit;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 0; }
-.sb-item.compact { padding: 0 3px; }  /* attached to the item before it: a session's helper */
-.sb-item > svg { flex-shrink: 0; }
-.sb-text { overflow: hidden; text-overflow: ellipsis; }
-button.sb-item { cursor: pointer; }
-button.sb-item:hover { background: var(--band); color: var(--text); }
 
 /* ---- small menus: a tab's right-click menu, a group's list of tabs, the Manage gear's, the command center's tasks ---- */
 .menu, #task-quick { position: fixed; z-index: 30; min-width: 220px; max-width: min(520px, 92vw); max-height: 70vh; overflow-y: auto; display: flex; flex-direction: column; padding: 4px;
@@ -108,6 +88,6 @@ button.sb-item:hover { background: var(--band); color: var(--text); }
 .menu-item .menu-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .menu-key { margin-left: auto; padding-left: 16px; color: var(--faint); font-size: var(--fs-small); }
 .menu-sep { height: 1px; margin: 4px 0; background: var(--line); flex-shrink: 0; }
-#task-quick { top: calc(var(--title-h) - 3px); left: 50%; transform: translateX(-50%); width: min(520px, 92vw); }
+#task-quick { top: calc(var(--title-h) - 3px); transform: translateX(-50%); width: min(520px, 92vw); }
 #task-quick .plain-list:empty::before { content: 'No other task is open in this app.'; padding: 4px 10px; color: var(--faint); font-size: var(--fs-small); }
 #task-quick .row.current { background: none; color: var(--text); box-shadow: inset 2px 0 0 var(--accent); }

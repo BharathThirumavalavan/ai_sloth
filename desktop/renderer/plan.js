@@ -15,9 +15,7 @@ function paintStages() {
     h('span', { class: `mark${tags[i] && tags[i].cls !== 'needs' && i < stage ? ' approved' : ''}`, text: mark(i), title: tags[i] && tags[i].cls !== 'needs' ? tags[i].said : null }), h('span', { text: name }),
     tags[i]?.cls === 'needs' ? h('span', { class: 'step-needs s-waiting', text: '●', title: tags[i].title, 'aria-label': tags[i].title }) : null)));
   foldSum('steps', `${stage} of ${stages.length} done · ${stages[stage]} now`, true);
-  const chip = $('#step-chip');
-  chip.textContent = stages[stage].toUpperCase();
-  chip.setAttribute('aria-label', `Step now: ${stages[stage]}. Show all steps in the side bar`);
+  Statusbar.paintBar();
 }
 
 // Asked for (design board 8): who let a step happen, read only from what is on record. Only two signs are an approval:

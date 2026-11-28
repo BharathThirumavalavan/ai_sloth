@@ -255,7 +255,7 @@ function wirePad() {
   }
   $('#grp-rules').addEventListener('click', (e) => { if (e.target.closest('[data-rules]')) openRules(); });
   $('#rules-open').addEventListener('click', openRules);
-  $('#activity [data-activity="rules"]').addEventListener('click', refreshGlobals);  // read again: the notepads may have changed on disk
+  $('#activity [data-id="rules"]').addEventListener('click', refreshGlobals);  // read again: the notepads may have changed on disk
   $('#pad-box').addEventListener('submit', savePad);
   $('#pad-cancel').addEventListener('click', () => togglePadNew(false));
   for (const el of [$('#pad-new-title'), $('#pad-new-text')]) {
