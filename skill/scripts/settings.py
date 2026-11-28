@@ -554,6 +554,7 @@ def overview(g=None):
             out[key], out["problem"] = usual, out["problem"] or str(e)
     out["artifacts"] = {"record": bool((cfg.get("artifacts") or {}).get("record", True))}
     out["user"] = user_of(cfg)
+    out["theme"] = theme_of(cfg)
     if g is not None:
         g = Path(g)
         shown = for_task(g)
@@ -581,6 +582,16 @@ def user_of(cfg):
     own = cfg.get("user") if isinstance(cfg.get("user"), dict) else {}
     found = {"name": own.get("name") or git_user("user.name"), "email": own.get("email") or git_user("user.email"), "about": own.get("about")}
     return {k: str(found[k] or "")[:n] for k, n in USER_FIELDS.items()}
+
+
+THEME_COLOURS = ("primary", "secondary", "tertiary", "background")
+HEX_COLOUR = re.compile(r"#[0-9a-f]{6}")
+
+
+def theme_of(cfg):
+    """The window's base colours the user chose, each #rrggbb; one left out is the window's own."""
+    own = cfg.get("theme") if isinstance(cfg.get("theme"), dict) else {}
+    return {k: own[k] for k in THEME_COLOURS if isinstance(own.get(k), str) and HEX_COLOUR.fullmatch(own[k])}
 
 
 def instructions_of(a, folder):
@@ -746,6 +757,15 @@ def act(action, data, g=None):
                 raise Wrong(f"your {k} is text, {n} characters at most")
         own["user"] = {k: data.get(k, "").strip() for k in USER_FIELDS}
         said = "Saved your profile."
+    elif action == "theme":  # {} is the window's own colours again
+        colours = {k: str(v).lower() for k, v in data.items()}
+        for k, v in colours.items():
+            if k not in THEME_COLOURS or not HEX_COLOUR.fullmatch(v):
+                raise Wrong(f"a colour is one of {', '.join(THEME_COLOURS)} with a value like #51d7ef, not: {k} {v}")
+        own["theme"] = colours
+        if not colours:
+            own.pop("theme")
+        said = "Saved the colours." if colours else "The colours are the default again."
     else:
         raise Wrong(f"unknown change: {action}")
     if not presets:
@@ -935,6 +955,16 @@ def selftest():
         assert set(o["user"]) == {"name", "email", "about"} and o["user"]["about"] == "", "with nothing saved the profile is git's name and email"
         assert act("user", {"name": " Ada Lovelace ", "email": "ada@example.com", "about": "Reviews the plans"}) == "Saved your profile."
         assert overview()["user"] == {"name": "Ada Lovelace", "email": "ada@example.com", "about": "Reviews the plans"}
+        assert overview()["theme"] == {}, "with nothing saved the window keeps its own colours"
+        assert act("theme", {"primary": "#6750A4", "background": "#1c1b1f"}) == "Saved the colours."
+        assert overview()["theme"] == {"primary": "#6750a4", "background": "#1c1b1f"}
+        for bad in ({"primary": "red"}, {"accent": "#ffffff"}, {"secondary": "#fff"}):
+            try:
+                act("theme", bad)
+                raise AssertionError(f"saved: {bad}")
+            except Wrong as e:
+                assert "like #51d7ef" in str(e), str(e)
+        assert act("theme", {}) == "The colours are the default again." and "theme" not in own_file() and overview()["theme"] == {}
         try:
             act("user", {"name": "x" * 81})
             raise AssertionError("a name of 81 characters was saved")

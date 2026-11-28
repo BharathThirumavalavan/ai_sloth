@@ -18,7 +18,7 @@ from Material 3 Expressive components. The components and their options are in
 
 | Topic | Rule | Where |
 |---|---|---|
-| Colour | The M3 dark scheme of seed `#167D8D`: `bg-surface-container-high`, `text-on-surface`, `bg-primary-container` | `theme.css` `--color-*` |
+| Colour | The M3 dark scheme of seed `#167D8D`, every role made from four base colours the user can change in Settings, Appearance: `bg-surface-container-high`, `text-on-surface`, `bg-primary-container` | `theme.css` `--theme-*` and `--color-*` |
 | Fonts | Quicksand for the interface, chat included; JetBrains Mono only for code, code blocks, link chips and terminals | `tw.src.css` `--font-sans`, `--font-mono` |
 | Icons | Material Symbols Rounded, by name | `components/core.js` `icon()` |
 | Corners | `rounded-extra-small` 4, `small` 8, `medium` 12, `large` 16, `large-increased` 20, `extra-large` 28, up to `extra-extra-large` 48 px | `theme.css` `--radius-*` |

@@ -3,38 +3,48 @@
 @font-face { font-family: 'Quicksand'; font-weight: 500; src: url('fonts/quicksand-latin-500-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Material Symbols Rounded'; font-weight: 400; font-display: block; src: url('fonts/material-symbols-rounded.woff2') format('woff2'); }
 
+/* The four base colours (Settings, Appearance) make every role below. Text on a colour is dark when the colour
+   is lighter than OKLCH 0.6 and light otherwise, so it stays readable. */
+:root {
+  --theme-primary: #51d7ef;
+  --theme-secondary: #b1cbd1;
+  --theme-tertiary: #c1f369;
+  --theme-background: #111415;
+  --tone-on-accent: clamp(0.305, (0.6 - l) * 1000, 0.95);
+}
+
 @theme {
-  --color-surface: #111415;
-  --color-surface-dim: #111415;
-  --color-surface-bright: #363a3b;
-  --color-surface-container-lowest: #0b0f10;
-  --color-surface-container-low: #191c1d;
-  --color-surface-container: #1d2021;
-  --color-surface-container-high: #272b2b;
-  --color-surface-container-highest: #323536;
-  --color-on-surface: #e1e3e3;
-  --color-on-surface-variant: #bfc8ca;
-  --color-outline: #899295;
-  --color-outline-variant: #3f484a;
-  --color-primary: #51d7ef;
-  --color-on-primary: #00363e;
-  --color-primary-container: #004e5a;
-  --color-on-primary-container: #a1efff;
-  --color-secondary: #b1cbd1;
-  --color-on-secondary: #1c3439;
-  --color-secondary-container: #334a50;
-  --color-on-secondary-container: #cde7ed;
-  --color-tertiary: #c1f369;
-  --color-on-tertiary: #233600;
-  --color-tertiary-container: #354e00;
-  --color-on-tertiary-container: #c1f369;
+  --color-surface: var(--theme-background);
+  --color-surface-dim: var(--theme-background);
+  --color-surface-bright: oklch(from var(--theme-background) calc(l + 0.157) c h);
+  --color-surface-container-lowest: oklch(from var(--theme-background) calc(l - 0.024) c h);
+  --color-surface-container-low: oklch(from var(--theme-background) calc(l + 0.036) c h);
+  --color-surface-container: oklch(from var(--theme-background) calc(l + 0.053) c h);
+  --color-surface-container-high: oklch(from var(--theme-background) calc(l + 0.097) c h);
+  --color-surface-container-highest: oklch(from var(--theme-background) calc(l + 0.138) c h);
+  --color-on-surface: oklch(from var(--theme-background) clamp(0.2, (0.6 - l) * 1000, 0.914) calc(c * 0.4) h);
+  --color-on-surface-variant: oklch(from var(--theme-background) clamp(0.35, (0.6 - l) * 1000, 0.826) calc(c * 2) h);
+  --color-outline: oklch(from var(--theme-background) 0.654 calc(c * 2) h);
+  --color-outline-variant: oklch(from var(--theme-background) 0.394 calc(c * 2) h);
+  --color-primary: var(--theme-primary);
+  --color-on-primary: oklch(from var(--theme-primary) var(--tone-on-accent) calc(c * 0.4 + 0.012) h);
+  --color-primary-container: oklch(from var(--theme-primary) 0.389 calc(c * 0.5 + 0.01) h);
+  --color-on-primary-container: oklch(from var(--theme-primary) 0.907 calc(c * 0.6 + 0.008) h);
+  --color-secondary: var(--theme-secondary);
+  --color-on-secondary: oklch(from var(--theme-secondary) var(--tone-on-accent) calc(c * 0.4 + 0.012) h);
+  --color-secondary-container: oklch(from var(--theme-secondary) 0.389 calc(c * 0.5 + 0.01) h);
+  --color-on-secondary-container: oklch(from var(--theme-secondary) 0.907 calc(c * 0.6 + 0.008) h);
+  --color-tertiary: var(--theme-tertiary);
+  --color-on-tertiary: oklch(from var(--theme-tertiary) var(--tone-on-accent) calc(c * 0.4 + 0.012) h);
+  --color-tertiary-container: oklch(from var(--theme-tertiary) 0.389 calc(c * 0.5 + 0.01) h);
+  --color-on-tertiary-container: oklch(from var(--theme-tertiary) 0.907 calc(c * 0.6 + 0.008) h);
   --color-error: #ffb4ab;
   --color-on-error: #690005;
   --color-error-container: #93000a;
   --color-on-error-container: #ffdad6;
-  --color-inverse-surface: #e1e3e3;
-  --color-inverse-on-surface: #2e3132;
-  --color-inverse-primary: #006876;
+  --color-inverse-surface: var(--color-on-surface);
+  --color-inverse-on-surface: oklch(from var(--theme-background) calc(l + 0.123) c h);
+  --color-inverse-primary: oklch(from var(--theme-primary) 0.474 calc(c * 0.7) h);
   --color-scrim: #000000;
 
   /* the five status roles: container (tone 30), its text (tone 90), the icon or dot (tone 80) */
@@ -55,12 +65,12 @@
   --color-info-icon: #86cfff;
 
   /* in a dark theme a level is a lighter tone, not only a shadow */
-  --color-level-0: #111415;
-  --color-level-1: #191c1d;
-  --color-level-2: #1d2021;
-  --color-level-3: #272b2b;
-  --color-level-4: #323536;
-  --color-level-5: #323536;
+  --color-level-0: var(--color-surface);
+  --color-level-1: var(--color-surface-container-low);
+  --color-level-2: var(--color-surface-container);
+  --color-level-3: var(--color-surface-container-high);
+  --color-level-4: var(--color-surface-container-highest);
+  --color-level-5: var(--color-surface-container-highest);
   --shadow-level-1: 0 1px 2px rgb(0 0 0 / 0.3), 0 1px 3px 1px rgb(0 0 0 / 0.15);
   --shadow-level-2: 0 1px 2px rgb(0 0 0 / 0.3), 0 2px 6px 2px rgb(0 0 0 / 0.15);
   --shadow-level-3: 0 1px 3px rgb(0 0 0 / 0.3), 0 4px 8px 3px rgb(0 0 0 / 0.15);

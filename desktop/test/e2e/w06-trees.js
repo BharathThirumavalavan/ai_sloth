@@ -1,6 +1,7 @@
 // W6 to W9 (the tree half): every tree in Material 3 rows (guides always shown, 16px a level), Source Control and its
 // Graph, Search with its box staying put, a deep tree's folders sticking at the top, and git's word in Files.
 const { execFileSync } = require('node:child_process');
+const { drawnRgb } = require('../drive');
 
 module.exports = (step, T) => {
   const { fx, assert, fs, path } = T;
@@ -41,13 +42,13 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`return ['deep', 'deep/one', 'deep/one/two', 'deep/one/two/three'].map((p) => parseFloat(getComputedStyle(document.querySelector('#grp-files [data-path="' + p + '"]')).paddingLeft))`),
       [12, 28, 44, 60], 'rows 16px deeper each level');
     const guides = await T.js(`return ['deep', 'deep/one', 'deep/one/two'].map((p) => { const g = document.querySelector('#grp-files [data-path="' + p + '"] + .tree-kids'), s = getComputedStyle(g, '::before');
-      return [s.left, s.borderLeftWidth, s.borderLeftColor, g.getBoundingClientRect().height > 28 * 3]; })`);
-    assert.deepEqual(guides, [['29px', '1px', 'rgb(63, 72, 74)', true], ['45px', '1px', 'rgb(63, 72, 74)', true], ['61px', '1px', 'rgb(63, 72, 74)', true]], 'a guide down each open folder, outline-variant, shown without the pointer on it');
+      return [s.left, s.borderLeftWidth, ${drawnRgb}(s.borderLeftColor), g.getBoundingClientRect().height > 28 * 3]; })`);
+    assert.deepEqual(guides, [['29px', '1px', 'rgb(64, 71, 74)', true], ['45px', '1px', 'rgb(64, 71, 74)', true], ['61px', '1px', 'rgb(64, 71, 74)', true]], 'a guide down each open folder, outline-variant, shown without the pointer on it');
     assert.equal(await T.js(`return document.querySelector('#grp-files .ft-file').getBoundingClientRect().height`), 28, 'rows 28px');
     await T.js(`document.querySelector('#grp-files [data-path="deep/one/two/two-01.txt"]').focus()`);
     await T.until('the row has the keyboard', `document.activeElement?.dataset?.path === 'deep/one/two/two-01.txt'`);
-    await T.until('the guide of the folder holding the row lit', `getComputedStyle(document.querySelector('#grp-files [data-path="deep/one/two"] + .tree-kids'), '::before').borderLeftColor === 'rgb(137, 146, 149)'`);
-    assert.equal(await T.js(`return getComputedStyle(document.querySelector('#grp-files [data-path="deep/one"] + .tree-kids'), '::before').borderLeftColor`), 'rgb(63, 72, 74)', 'only that one');
+    await T.until('the guide of the folder holding the row lit', `${drawnRgb}(getComputedStyle(document.querySelector('#grp-files [data-path="deep/one/two"] + .tree-kids'), '::before').borderLeftColor) === 'rgb(138, 146, 149)'`);
+    assert.equal(await T.js(`return ${drawnRgb}(getComputedStyle(document.querySelector('#grp-files [data-path="deep/one"] + .tree-kids'), '::before').borderLeftColor)`), 'rgb(64, 71, 74)', 'only that one');
     await T.openTab('scm');
     await T.until('changes listed', `document.querySelectorAll('#grp-changes .scm-file').length >= 2`, 10000);
     assert.deepEqual([await T.js(`return ${pad('#grp-changes .scm-part')}`), await T.js(`return ${pad('#grp-changes .scm-repo')}`), await T.js(`return ${pad('#grp-changes .scm-dir-row')}`), await T.js(`return ${pad('#grp-changes .scm-file')}`)], [12, 28, 28, 44]);
