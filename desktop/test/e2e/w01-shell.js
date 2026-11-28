@@ -110,7 +110,7 @@ module.exports = (step, T) => {
     await T.until('Help, from F1', `!document.querySelector('#help').hidden`);
     T.key('Escape');
     await T.until('help closed', `document.querySelector('#help').hidden`);
-    assert.deepEqual(await T.js(`const t = document.querySelector('.egroup [role=tab]'); return [t.dataset.key, t.querySelector('button').hidden, t.getAttribute('aria-selected'), t.querySelector('.icon')?.textContent]`), ['chat', true, 'true', 'forum']);
+    assert.deepEqual(await T.js(`const t = document.querySelector('.egroup [role=tab]'); return [t.dataset.key, !t.querySelector('button').getClientRects().length, t.getAttribute('aria-selected'), t.querySelector('.icon')?.textContent]`), ['chat', true, 'true', 'forum']);
     T.key('w', ['control']);
     await T.sleep(200);
     await groupsAre('ctrl+w does not close the chat', ['Chat*']);

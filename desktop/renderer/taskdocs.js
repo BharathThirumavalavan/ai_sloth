@@ -96,10 +96,10 @@ async function noteAct(id, action) {
 }
 
 // a note's link or click: a note on a line opens the file there; a note with no file is lit in the Notes part
-function openNote(id) {
+function openNote(id, how = {}) {
   const n = TD.notes.find((x) => x.id === id);
   if (!n) return status(`✗ Note ${id} is not there.`, 'bad');
-  if (n.file) openFileBeside(n.file, n.line);
+  if (n.file) openFileBeside(n.file, n.line, null, how);
   else {
     setLayout({ ...S.layout, activity: 'notes', sideOpen: true });
     requestAnimationFrame(() => { const row = $(`#grp-tasknotes [data-note="${id}"]`); if (row) lightUp(row); });
@@ -108,10 +108,12 @@ function openNote(id) {
 }
 
 // ---- a doc's tab: rendered markdown with its Mermaid, or its source to write, Save and Cancel ----------------------------------
-function openDoc(slug, edit = false) {
+// how: opened from a link (refs.js openRef), so beside the chat, maybe in the background
+function openDoc(slug, edit = false, how = null) {
   if (!tdDoc(slug)) return status(`✗ Doc ${slug} is not there.`, 'bad');
   TD.open.set(slug, { edit, draft: null, said: '' });
-  Tabs.open({ kind: 'taskdoc', key: `taskdoc:${slug}`, slug });
+  const tab = { kind: 'taskdoc', key: `taskdoc:${slug}`, slug };
+  return how ? openBeside(tab, how) : Tabs.open(tab);
 }
 const docModes = (slug, s) => h('div', { class: 'flex shrink-0 justify-end px-4' }, M3.tabs({
   items: [{ id: 'preview', label: 'Preview', icon: 'visibility' }, { id: 'comments', label: 'Comments', icon: 'comment' }, { id: 'edit', label: 'Edit', icon: 'edit' }],
@@ -188,7 +190,7 @@ addEventListener('DOMContentLoaded', () => {
     b.addEventListener('click', (e) => { e.stopPropagation(); f(); });
   }
   REFS.open.note = openNote;  // the chat's note:n4 and doc:the-slug
-  REFS.open.doc = (slug) => openDoc(slug);
+  REFS.open.doc = (slug, how) => openDoc(slug, false, how);
   refreshTaskDocs();
   TD.timer = setInterval(refreshTaskDocs, 3000);
 });

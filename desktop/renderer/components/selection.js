@@ -26,12 +26,13 @@
     return el;
   }
 
-  function inputChip({ label, icon: name, onRemove } = {}) {
+  function inputChip({ label, icon: name, detail, onRemove } = {}) {
     const remove = h('button', { type: 'button', 'aria-label': `Remove ${label}`, onclick: onRemove,
       class: 'state-layer m-0 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-on-surface-variant' },
     icon('close', { size: 14 }));
-    return h('span', { class: 'm-0 inline-flex h-6 shrink-0 select-none items-center gap-1 rounded-small border border-outline-variant pl-2 pr-1 font-sans text-label-medium text-on-surface-variant' },
-      name && icon(name, { size: 14 }), h('span', { class: 'px-1 text-on-surface', text: label }), remove);
+    return h('span', { class: 'm-0 inline-flex h-6 shrink-0 select-none items-center gap-1 rounded-full bg-surface-container-highest pl-2 pr-1 font-sans text-label-medium text-on-surface-variant' },
+      name && icon(name, { size: 14 }), h('span', { class: 'px-1 text-on-surface', text: label }),
+      detail && h('span', { class: 'font-mono text-label-small', text: detail }), remove);
   }
 
   // M3's outlined text field with its label above it, as desktop forms show it; the filled one is a pill with its label inside.
@@ -40,7 +41,7 @@
     const look = filled ? 'border-0 bg-transparent p-0 placeholder:text-on-surface-variant/70'
       : `rounded-extra-small border border-outline bg-transparent px-3 py-2 placeholder:text-on-surface-variant hover:border-on-surface focus:border-primary focus:outline-1 focus:outline-primary ${name ? 'pr-10' : ''}`;
     const input = h(options ? 'select' : rows > 1 ? 'textarea' : 'input', { rows: rows > 1 ? String(rows) : null, placeholder, maxlength, spellcheck: 'false', 'aria-label': label,
-      class: `box-border w-full text-on-surface outline-none ${look} ${mono ? 'font-mono text-code' : 'font-sans text-body-large'} ${rows > 1 ? 'resize-y' : ''}` },
+      class: `box-border w-full text-on-surface outline-none ${look} ${mono ? 'font-mono text-code' : 'font-sans text-body-large'} ${rows > 1 ? 'resize-none' : ''}` },
     options?.map(([v, words]) => h('option', { value: v, text: words })));
     input.value = value || input.value;
     if (onInput) input.addEventListener('input', () => onInput(input.value));

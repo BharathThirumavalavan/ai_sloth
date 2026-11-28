@@ -1,4 +1,4 @@
-// W14: a session's live terminal is its editor tab beside the chat; the panel holds the plain terminals.
+// W14: a session's live terminal is an editor tab in the group it opens in; the panel holds the plain terminals.
 // Shots at 1600x1000 and 1100x800: w14-panel.
 module.exports = (step, T) => {
   const { fx, assert, fs, path } = T;
@@ -7,7 +7,7 @@ module.exports = (step, T) => {
   const ctrlJ = async () => { await T.js('msg.focus()'); T.key('j', ['control']); };  // the keys on the window's page, not in a terminal
   const tabOf = (role) => `.egroup [data-key="session:${role}"]`;
 
-  step('W14 ctrl+j opens and shuts the panel, which holds no session; a Team row opens that session\'s live terminal as its editor tab beside the chat; what is typed there goes to that session only', async () => {
+  step('W14 ctrl+j opens and shuts the panel, which holds no session; a Team row opens that session\'s live terminal as a tab in the chat\'s group, filling the window; what is typed there goes to that session only', async () => {
     await T.until('the team', `!!document.querySelector('#grp-team .card[data-role="builder"]')`, 15000);
     await T.js('if (S.layout.panelOpen) Panel.toggle(false)');
     await ctrlJ();
@@ -24,7 +24,7 @@ module.exports = (step, T) => {
     await T.until('the builder\'s live terminal on its tab', `!!document.querySelector('${tabOf('builder')}[aria-selected="true"]') && document.querySelector('#view-peek').classList.contains('term-live') && ${rows}.includes('TERMINAL OF THE BUILDER')`, 15000);
     assert.deepEqual(await T.js(`return [document.querySelector('${tabOf('builder')} span:not(.icon)').textContent, document.querySelector('#peek-term').closest('#page-session') !== null, document.querySelector('#grp-team .card.current')?.dataset.role,
       document.querySelector('#view-chat').getClientRects().length > 0, document.querySelector('#panel').hidden, document.querySelectorAll('.egroup').length]`),
-    ['Builder', true, 'builder', true, true, 2], 'its tab named Builder in a group beside the chat, its terminal on the page; the panel stays shut');
+    ['Builder', true, 'builder', false, true, 1], 'its tab named Builder in the chat\'s own group, filling the window, its terminal on the page; the panel stays shut');
     const sent = fx.rows('talk-sent.jsonl').length;
     await T.until('the terminal has the keys', `document.activeElement === document.querySelector('#peek-term')`);
     for (const k of ['o', 'k', 'Enter']) T.key(k);
@@ -68,21 +68,18 @@ module.exports = (step, T) => {
     await T.until('the prompt gone: the builder\'s live terminal again', `document.querySelector('#prompt-card').hidden && document.querySelector('#view-peek').classList.contains('term-live') && !document.querySelector('#peek-term').hidden`, 8000);
   });
 
-  step('W14 a stopped session\'s page has Restart and its models over it; a running one\'s has none', async () => {
+  step('W14 a stopped session\'s page has a Resume card with its own model picked; a running one\'s is its terminal alone', async () => {
     const sf = path.join(fx.hcDir, 'states.json'), was = fs.readFileSync(sf, 'utf8'), st = JSON.parse(was);
     delete st.tester;  // its terminal gone: stopped
     fs.writeFileSync(sf, JSON.stringify(st));
     fs.rmSync(path.join(fx.hcDir, 'attach.txt'));
     await T.click(tabOf('tester'));
-    await T.until('stopped: Restart and the models over its page', `activeTab()?.key === 'session:tester' && [...document.querySelectorAll('#peek-session button')].map((b) => b.textContent).join('|') === 'Restart|opus|sonnet|haiku'`, 8000);
-    assert.equal(await T.js(`return document.querySelector('#view-peek .view-head, #view-peek [data-restart]')`), null, 'no header on the screen itself');
+    await T.until('stopped: the Resume card, the tester\'s sonnet picked', `activeTab()?.key === 'session:tester' && document.querySelector('#resume-card [aria-checked="true"]')?.dataset.id === 'sonnet'`, 8000);
+    assert.equal(await T.js(`return document.querySelector('#view-peek .view-head, #view-peek #resume-card')`), null, 'no header on the screen itself, the card beside it');
     await T.shot('w14-stopped');
-    await T.click('#peek-session [data-restart][data-model="haiku"]');
-    await T.until('it asks first', `document.querySelector('#peek-session .ask')?.textContent.startsWith('Restart the tester on haiku? It keeps its history')`);
-    await T.click('#peek-session [data-restart-no]');
-    await T.until('not restarted: the buttons again', `!!document.querySelector('#peek-session [data-restart]') && !S.restartAsk`);
     await T.click(tabOf('builder'));
-    await T.until('a running session\'s page: no Restart', `activeTab()?.key === 'session:builder' && !document.querySelector('#peek-session [data-restart]')`);
+    await T.until('a running session\'s page: no card', `activeTab()?.key === 'session:builder' && !document.querySelector('#resume-card')`);
+    assert.equal(await T.js(`return document.querySelector('#peek-say').getClientRects().length`), 0, 'no message box');
     fs.writeFileSync(sf, was);
   });
 

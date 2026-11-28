@@ -539,7 +539,7 @@ async function answerQuestion(q, reject = false) {
   const picked = [...form.querySelectorAll('.ask-choice input:checked')].map((i) => i.value);
   const r = await api.call('answer_question', reject ? { q, reject } : { q, picked, text: form.querySelector('.ask-text').value });
   form.querySelector('.ask-error').textContent = r.ok ? '' : `✗ ${r.error || r.status}`;
-  if (r.ok) { await refreshState(true); toBottom(); refreshTeam(); msg.focus(); }
+  if (r.ok) { await refreshState(true); toBottom(); refreshTeam(); }
 }
 
 function paintState() {
@@ -645,8 +645,6 @@ function viewChanged(was, peekMoved) {
   if (peekMoved) peekChanged();
   paintPrompt();
   if (S.st) { paintCard(); paintComposer(); }
-  // a file's page keeps the keyboard where the user clicks (its editor); a session's page just opened takes it
-  if (S.view === 'chat' && !(peekMoved && S.role)) msg.focus();
 }
 const chatShown = () => shownPage('#page-chat');
 
@@ -764,7 +762,7 @@ function secretMark(shared) {
 
 async function paintSecrets() {
   const list = await api.secrets();
-  foldSum('secrets', list.length ? `${list.length} saved` : '', true);
+  foldSum('secrets', list.length ? `${list.length} saved` : '', true, list.length);
   S.secretList = list;
   keyed($('#grp-secrets'), [list], () => list.map((s) => h('div', { class: `row secret${s.shared ? ' shared' : ''}`, title: `Sessions use it as $${s.name}` },
     secretMark(s.shared), h('span', { class: 'grow', text: s.name }), iconBtn('eye', { 'data-view': `${s.shared ? 'all' : 'one'}:${s.name}` }, `Show ${s.name}`))));
@@ -793,7 +791,7 @@ function openSecret(key) {
 
 function toggleSecretView(show) {
   $('#secret-view').hidden = !show;
-  if (!show) { $('#sv-facts').replaceChildren(); msg.focus(); }
+  if (!show) $('#sv-facts').replaceChildren();
 }
 
 async function deleteSecret(s) {
@@ -809,8 +807,8 @@ const dialogField = (id, options) => {
   f.input.id = id;
   return f;
 };
-const dialogHead = (glyph, title, line) => [M3.icon(glyph, { size: 24, cls: 'text-primary' }),
-  h('div', { class: 'flex flex-col gap-2' }, h('h2', { class: 'm-0 text-headline-small-emphasized text-on-surface', text: title }), h('p', { class: 'm-0 text-body-medium text-on-surface-variant', text: line }))];
+const dialogHead = (glyph, title, line) => [h('span', { class: 'flex size-10 items-center justify-center rounded-full bg-secondary-container text-primary' }, M3.icon(glyph, { size: 24, filled: true })),
+  h('div', { class: 'flex flex-col gap-2' }, h('h2', { class: 'm-0 text-headline-small text-on-surface', text: title }), h('p', { class: 'm-0 text-body-medium text-on-surface-variant', text: line }))];
 const dialogError = (id) => h('div', { id, role: 'alert', class: 'text-body-small text-error empty:hidden' });
 const dialogButtons = (prefix, cancel, label) => h('div', { class: 'buttons mt-2 flex justify-end gap-2' },
   withId(M3.button({ label: 'Cancel', variant: 'text', size: 32, onClick: cancel }), `${prefix}-no`), withId(M3.button({ label, type: 'submit', size: 32 }), `${prefix}-save`));
@@ -945,10 +943,7 @@ function go(view, { role = null, smith = false } = {}) {
   if (view === 'settings') openTab({ kind: 'settings', key: 'settings' });
   else if (view === 'pad') { if (S.view !== 'pad') openTab({ kind: 'note', key: 'note:', id: '' }); }
   else if (view === 'peek') openSession(role, smith);
-  else {
-    setLayout(Layout.activate(S.layout, Layout.groupOf(S.layout, 'chat').id, 'chat'));
-    msg.focus();
-  }
+  else setLayout(Layout.activate(S.layout, Layout.groupOf(S.layout, 'chat').id, 'chat'));
   return true;
 }
 const back = () => go('chat');  // the chat shown: what its tab does
@@ -1101,7 +1096,9 @@ function toggleWaiting() {
   const panel = withId(M3.card({ variant: 'elevated', children: [
     h('div', { class: 'flex items-center justify-between px-2 pb-1' }, h('span', { class: 'text-title-small-emphasized text-on-surface', text: 'Waiting for you' }), M3.countBadge({ count: waits.length, role: 'warn' })),
     waits.map(row)] }), 'waiting', { class: 'w-96 p-2', role: 'dialog', 'aria-label': 'Waiting for you' });
-  S.closeWaiting = M3.popover(panel, $('#bell'), { align: 'end', onClose: () => { S.closeWaiting = null; } });
+  const lit = (on) => { $('#bell').setAttribute('aria-expanded', String(on)); $('#bell .icon').classList.toggle('icon-filled', on); };
+  S.closeWaiting = M3.popover(panel, $('#bell'), { align: 'end', onClose: () => { S.closeWaiting = null; lit(false); } });
+  lit(true);
   return panel.querySelector('button').focus();
 }
 
@@ -1158,7 +1155,6 @@ function onKey(e) {
     else if (Board.isOpen()) Board.toggle(false);
     else if (S.linksOpen) toggleLinks(false);
     else if (document.querySelector('.rv-edit, .sg-note')) closeEditor();
-    else if (S.view === 'chat' && !e.target.closest?.('#panel')) msg.focus();
     else return null;
   } else if (command && e.key === 'b') toggleSide();
   else if (command && e.key === 'g') goWaiting();
@@ -1172,8 +1168,8 @@ function onKey(e) {
 
 function onInputKey(e, empty) {
   const modified = e.ctrlKey || e.metaKey || e.altKey;
-  if (e.target !== msg) {  // typing anywhere lands in the input; Enter and Space still press a focused button
-    if (e.key.length === 1 && e.key !== ' ' && !modified && !overlay() && S.view === 'chat' && !e.target.closest?.('textarea, input, select, .monaco-editor, .menu, #panel')) msg.focus();
+  if (e.target !== msg) {  // typing with nothing focused lands in the input; a focused button, link or field keeps its keys
+    if (e.key.length === 1 && e.key !== ' ' && !modified && !overlay() && S.view === 'chat' && !e.target.closest?.('textarea, input, select, button, a[href], [tabindex]:not([tabindex="-1"]), .monaco-editor, .menu, #panel')) msg.focus();
     else return;
   }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!e.repeat) submit(); return; }
@@ -1249,21 +1245,15 @@ function wire() {
   // links in notes, the footer and the panel; a known term shows its meaning under the input
   const follow = (e) => {
     const linked = e.target.closest?.('[data-href]'), term = e.target.closest?.('[data-term]');
-    if (linked) { e.preventDefault(); openLink(linked.dataset.href); }
+    if (linked) { e.preventDefault(); openLink(linked.dataset.href, linked.closest('#chat') ? howOpened(e) : null); }
     else if (term) { const [word, meaning] = S.st.terms[Number(term.dataset.term)]; status([h('b', { text: `${word}: ` }), meaning]); }
   };
   document.addEventListener('click', follow);
   document.addEventListener('keydown', (e) => e.key === 'Enter' && e.target.dataset?.href && follow(e));
-  // a click that selects nothing gives the input its focus back, so typing always works
   // text selected in the chat, a note or a file is copied at once, as in a terminal
   document.addEventListener('mouseup', (e) => {
     const sel = String(getSelection()).trim();
     if (sel && e.target.closest?.('#chat, .view-file, #view-pad, #build-pin') && !e.target.closest('textarea, input')) { api.copy(sel); status('✓ Copied.', 'ok'); }
-  });
-  // on the chat's side only: another tab's page, the panel and the bars keep the keyboard where the user clicked
-  document.addEventListener('mouseup', (e) => {
-    const elsewhere = e.target.closest('.group-body, .tab-bar, .crumbs, #panel, #statusbar, #titlebar, .menu, #task-quick') && !e.target.closest('#page-chat');
-    if (!String(getSelection()) && !overlay() && S.view === 'chat' && !elsewhere && !e.target.closest('button, textarea, input, select, label, [tabindex="0"], #search-panel')) msg.focus();
   });
 
 }

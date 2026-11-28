@@ -148,8 +148,9 @@
   }
   const keepOpen = (l, id, key) => { const g = group(l, id); return g && g.preview === key ? putGroup(l, { ...g, preview: null }) : l; };
 
-  // Tabs taken out of one group. The one shown passes to its right neighbour, else its left one, as in VS Code's tab
-  // order. A group left empty goes, unless it is the last one.
+  // Tabs taken out of one group. The one shown passes to the tab shown before it, as VS Code does (a session opened
+  // from the chat and closed gives the chat back); with none on record, to its right neighbour, else its left one.
+  // A group left empty goes, unless it is the last one.
   function take(l, id, keys) {
     const g = group(l, id), gone = new Set(keys);
     if (!g || !g.tabs.some((t) => gone.has(t.key))) return l;
@@ -157,7 +158,8 @@
     let active = g.active;
     if (gone.has(g.active)) {
       const at = g.tabs.findIndex((t) => t.key === g.active);
-      active = (g.tabs.slice(at + 1).find((t) => !gone.has(t.key)) || g.tabs.slice(0, at).reverse().find((t) => !gone.has(t.key)))?.key ?? null;
+      active = g.mru.find((k) => tabs.some((t) => t.key === k))
+        ?? (g.tabs.slice(at + 1).find((t) => !gone.has(t.key)) || g.tabs.slice(0, at).reverse().find((t) => !gone.has(t.key)))?.key ?? null;
     }
     const next = { ...g, tabs, active, preview: gone.has(g.preview) ? null : g.preview, mru: g.mru.filter((k) => !gone.has(k)) };
     if (tabs.length || l.groups.length === 1) return putGroup(l, next);

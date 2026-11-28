@@ -78,7 +78,7 @@
   }
   const markPair = (a, b) => h('span', { class: 'flex shrink-0' }, ...[a, b].map((m) => h('span', { class: 'flex w-12 justify-center' }, m)));
 
-  const STAGE_ROW = { done: 'bg-transparent text-on-surface', current: 'bg-primary-container text-label-large-emphasized text-on-primary-container', next: 'bg-transparent text-on-surface-variant' };
+  const STAGE_ROW = { done: 'bg-transparent text-on-surface', current: 'bg-primary-container text-label-large-emphasized text-on-primary-container', next: 'bg-transparent text-on-surface-variant opacity-70' };
   function stageList({ stages = [], current = 0, backReason, onSelect } = {}) {
     const rows = stages.map((stage, i) => {
       const state = stageState(stage, i, current), reached = onSelect && i <= current;
@@ -144,13 +144,14 @@
     const reason = chatInput({ placeholder: 'Reason', sendIcon: 'arrow_forward', onSend: (text) => onSendBack?.(text) });
     const body = h('div', { class: 'flex flex-col gap-4' },
       h('div', { class: 'flex items-center gap-3' }, stageStrip(stages, current),
-        h('span', { class: 'ml-auto shrink-0 text-label-medium text-on-surface-variant', text: meta || `Stage ${current + 1} of ${stages.length}` })),
+        meta && h('span', { class: 'ml-auto shrink-0 text-label-medium text-on-surface-variant', text: meta })),
       h('div', { class: 'flex flex-col gap-1' },
         h('div', { class: 'flex flex-wrap items-center gap-2' },
           h('h3', { class: 'm-0 text-title-large-emphasized text-on-surface', text: stage.name }),
           badge && statusBadge({ role: work ? 'success' : 'neutral', label: badge, icon: null, small: true }),
           note && h('span', { class: 'text-label-medium text-on-surface-variant', text: note }),
-          history && h('span', { 'data-history': '', class: 'inline-flex h-6 items-center gap-1 rounded-small bg-surface-container-highest px-2 text-label-medium text-on-surface-variant' }, icon('history', { size: 14 }), history)),
+          history && h('span', { 'data-history': '', class: 'inline-flex h-6 items-center gap-1 rounded-small bg-surface-container-highest px-2 text-label-medium text-on-surface-variant' }, icon('history', { size: 14 }), history),
+          h('span', { 'data-stage-of': '', class: 'ml-auto text-body-medium text-on-surface-variant', text: `Stage ${current + 1} of ${stages.length}` })),
         lead && h('p', { class: 'm-0 text-body-small text-on-surface-variant', text: lead }),
         work && h('div', { 'aria-hidden': 'true', class: 'mt-1 flex gap-1' }, work.map((w) => h('span', { class: `h-1 w-12 rounded-full ${WORK[w.state].seg}` })))),
       plan ? planList({ rows: plan, onFile })
@@ -380,5 +381,5 @@
       h('div', {}, button({ label: 'Delete', icon: 'delete', variant: 'quiet', onClick: () => onDelete?.() })));
   }
 
-  Object.assign(root.M3, { agentRow, agentsChip, stageList, stageCard, planList,taskCard, boardColumn, statusBar, searchField, approvalCard, deviationCard, ruleRow, ruleProposalCard, reviewComment, infoComment });
+  Object.assign(root.M3, { agentRow, agentsChip, stageList, stageCard, planList,taskCard, boardColumn, statusBar, searchField, approvalCard, deviationCard, ruleRow, ruleProposalCard, reviewComment, infoComment, segmented });
 })(window);

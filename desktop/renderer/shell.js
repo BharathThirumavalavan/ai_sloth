@@ -185,6 +185,14 @@ function openProfile(anchor) {
   panel.querySelector('button').focus();
 }
 
+// The window's three buttons drawn as one set, as desktop title bars draw them: each 10px square with a 1px line
+const WIN_SHAPE = { min: '<path d="M0 5.5h10"/>', max: '<rect x=".5" y=".5" width="9" height="9"/>', close: '<path d="M.5.5l9 9m0-9l-9 9"/>' };
+function winGlyph(win) {
+  const box = M3.h('span', { class: 'flex', 'aria-hidden': 'true' });
+  box.innerHTML = `<svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1">${WIN_SHAPE[win]}</svg>`;
+  return box.firstChild;
+}
+
 const withId = (el, id, attrs = {}) => {
   if (id) el.id = id;
   for (const [k, v] of Object.entries(attrs)) if (v != null) { if (k === 'class') el.classList.add(...v.split(' ')); else el.setAttribute(k, v); }
@@ -202,8 +210,8 @@ function buildShell() {
   $('#title-tools').replaceChildren(S.agentsSlot, bell);
   $('#layout-ctl').replaceChildren(withId(M3.iconButton({ icon: 'left_panel_open', label: 'Side bar (ctrl+b)' }), 'side-toggle', { 'aria-pressed': 'false' }),
     withId(M3.iconButton({ icon: 'bottom_panel_open', label: 'Panel (ctrl+j)' }), 'panel-toggle', { 'aria-pressed': 'false' }));
-  $('#win-ctl').replaceChildren(...[['min', 'remove', 'Minimise'], ['max', 'crop_square', 'Maximise or restore'], ['close', 'close', 'Close']]
-    .map(([win, icon, label]) => withId(M3.iconButton({ icon, label, onClick: () => api.win(win) }), `win-${win}`, { 'data-win': win })));
+  $('#win-ctl').replaceChildren(...[['min', 'Minimise'], ['max', 'Maximise or restore'], ['close', 'Close']]
+    .map(([win, label]) => withId(M3.iconButton({ icon: winGlyph(win), label, onClick: () => api.win(win) }), `win-${win}`, { 'data-win': win })));
   const rail = M3.rail({ items: RAIL.map((it) => ({ ...it, badge: M3.h('span', { 'data-badge': it.id }) })) });
   rail.classList.add('flex-1', 'min-h-0', 'overflow-y-auto');  // a short window scrolls the parts, never pushes the avatar and gear out
   $('#activity').replaceChildren(rail, M3.h('span', { id: 'user-slot', class: 'mb-2 flex' }), withId(M3.iconButton({ icon: 'settings', label: 'Settings (ctrl+,)', onClick: () => Settings.open() }), 'settings-open'));

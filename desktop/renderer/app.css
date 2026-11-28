@@ -118,16 +118,18 @@ section.group.is-folded > .pane-body { display: none; }
 /* a header's tools (three at most) show only while the pointer is on its pane or the keyboard is in it, as VS Code's */
 .side-title > button.add { visibility: hidden; }
 section.group:is(:hover, :focus-within):not(.is-folded) > .side-title > button.add, .side-title > button.add[aria-expanded="true"] { visibility: visible; }
-/* the groups' order and which show is a setting (app.js paintSideBar): the line sits above every group but the first shown */
-section.group { border-top: 1px solid var(--line); }
-section.group.first { border-top: 0; }
+/* the groups' order and which show is a setting (app.js paintSideBar): a gap, no line, above every group but the first shown */
+section.group:not(.first) { padding-top: 12px; }
+/* an open pane's + takes the place of its count at the header's right edge; with no + showing the count sits there */
+section.group:not(.solo) > .side-title > button.add { position: absolute; right: 8px; }
+section.group:is(:hover, :focus-within):not(.is-folded, .solo) > .side-title:has(> button.add) .fold-count { visibility: hidden; }
 section.group.off, section.group.tab-off { display: none; }
 #activity { flex-shrink: 0; display: flex; flex-direction: column; align-items: center; padding-bottom: 8px; position: relative; z-index: 7; }
 #board { position: fixed; left: 0; right: 0; top: var(--title-h); bottom: var(--status-h); z-index: 9; }
 .row.show-all { color: var(--accent-text); padding-left: 22px; }
 .row.show-all:hover { background: var(--ask); }
-.side-title { display: flex; gap: 4px; align-items: center; height: var(--sec-h); padding: 0 8px 0 0; }  /* 8px: the + ends where every row's own button ends */
-.side-title .fold { flex: 1; min-width: 0; }
+.side-title { position: relative; display: flex; gap: 4px; align-items: center; height: var(--sec-h); padding: 0 8px 0 0; }  /* 8px: the + ends where every row's own button ends */
+.side-title .fold { flex: 1; min-width: 0; padding-right: 0; }
 .side-title button.add { margin: -1px 0; }  /* a 24px target in a 22px header */
 .side-title .fold-name, .fold .fold-name { font: 700 13px/20px var(--font-sans); color: var(--color-on-surface); }
 /* every section header off the side bar too (a panel's, a box's, a card's parts): the side bar title's look; .label stays for a field's name */
@@ -209,13 +211,12 @@ section.group[data-group="team"] .side-title { position: relative; }
 #top-float { position: absolute; top: 0; left: 0; right: 0; z-index: 4; padding: 8px 24px; display: flex; flex-direction: column; gap: 8px;
   background: var(--bg); border-bottom: 1px solid var(--line); box-shadow: 0 6px 16px #0006; }
 #top-float:has(> #alerts:empty) { display: none; }
-/* only chips: they float on their own, centred above the message box, with no band behind them */
-#top-float:not(:has(#alerts > div)) { top: auto; bottom: 0; align-items: center; background: none; border: 0; box-shadow: none; pointer-events: none; }
-#alerts > button { pointer-events: auto; box-shadow: var(--shadow-level-1); }
-#chat-box:has(#alerts > button) #chat { padding-bottom: 48px; }  /* the newest line ends above the chips */
+/* only chips: a row of their own just above the message box, centred, so they never cover the chat's text */
+#top-float:not(:has(#alerts > div)) { position: static; order: 1; align-items: center; padding-top: 4px; padding-bottom: 4px; background: none; border: 0; box-shadow: none; }
 /* hidden, not removed, so the title bar never moves */
 #bell.none { visibility: hidden; }
 #bell.ring { animation: ring 1.2s var(--ease); }
+#bell[aria-expanded="true"] { background: var(--color-secondary-container); color: var(--color-on-secondary-container); }
 @keyframes ring { 0%, 40% { background: #d9b25f33; } 100% { background: transparent; } }
 #alerts { display: flex; flex-direction: column; font-size: 13px; --ctl-h: 24px; }  /* a dense bar: its buttons are 24px rows */
 .alert-restart { margin: 0 var(--gap) 0 6px; color: var(--text); font-size: 12px; }
@@ -397,6 +398,7 @@ section.group[data-group="team"] .side-title { position: relative; }
 /* the title is one control tall, so it shares the ×'s centre line, and never runs under it */
 :is(#help-box, #mode-box, #secret-view-box, #tasks-box) h2 { line-height: var(--ctl-h); padding-right: calc(var(--icon-w) + var(--gap)); }
 #help, #viewer, #secret, #member, #secret-view, #tasks, #mode { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 10; background: #0009; animation: fade .12s; }
+#secret, #member { background: color-mix(in srgb, var(--color-scrim) 32%, transparent); }
 @keyframes fade { from { opacity: 0; } }
 #drop { animation: fade .12s; }
 #help-box { background: var(--side); border: 1px solid var(--edge); border-radius: 10px; max-width: 760px; max-height: 84%; overflow-y: auto;
