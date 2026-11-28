@@ -2190,10 +2190,10 @@ step('settings: the steps and the side bar groups are the task\'s to set; the se
     [true, 'none', 'Plan'], 'the first group shown has no line above it; a group left out is not drawn; the plan is agreed, so Plan is the step now');
   fs.writeFileSync(staging, 'on staging\n');
   await until('a step of the task\'s own is reached when its file is there', `document.querySelector('#grp-steps [aria-current=step] > button')?.children[1].textContent === 'Staging' && document.querySelector('#step-chip').textContent === 'Staging'`, 8000);
-  // the Plan step is found by its sign, not its place: it still opens the plan's message in the chat
+  // the Plan step is found by its sign, not its place: it still goes to the plan's message in the chat
+  await js(`[...document.querySelectorAll('#items .plan-item')].at(-1).classList.remove('lit')`);
   await js(`document.querySelector('#grp-steps [data-step="0"]').click()`);
-  await until('the plan step opens the plan in the chat', `document.querySelector('#items .plan-item .plan-head')?.getAttribute('aria-expanded') === 'true'`);
-  await js(`document.querySelector('#items .plan-item .plan-head').click()`);
+  await until('the plan step goes to the plan\'s stage card in the chat', `[...document.querySelectorAll('#items .plan-item')].at(-1).classList.contains('lit')`);
   // every task: the preset the settings file names
   fs.rmSync(record);
   fs.writeFileSync(config, JSON.stringify({ preset: 'lean', presets: { lean: { side_bar: ['files', 'team'], steps: ['Plan', 'Build', 'Done'] } } }));
