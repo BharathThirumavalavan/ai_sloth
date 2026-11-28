@@ -15,8 +15,8 @@ function paintProblems() {
     .sort((a, b) => b.error - a.error || a.path.localeCompare(b.path) || a.line - b.line);
   // the bar's last item: the editors' errors and the review comments that block, as "2 errors"; none, no item
   const errors = PROBLEMS.list.filter((p) => p.error).length + (typeof commentRows === 'function' ? commentRows().filter((c) => c.error).length : 0);
-  if (errors) Status.set('problems', { side: 'right', order: 90, icon: 'error', text: Statusbar.errorsText(errors), cls: 'sb-fail text-red', title: 'Errors and blocking review comments: show them in the panel', onClick: () => Panel.show('problems') });
-  else Status.remove('problems');
+  S.errors = errors;
+  Statusbar.paintBar();
   S.filesTree?.problems(errorsIn);
   Tabs.paint();
   paintProblemRows();
@@ -34,7 +34,7 @@ function paintProblemRows() {
 }
 
 Tabs.register('file', { note: (t) => errorsIn(t.path) || null, cls: (t) => (errorsIn(t.path) ? 'has-errors' : null) });
-Panel.register({ id: 'problems', title: 'Problems', order: 10, mount(el) {
+Panel.register({ id: 'problems', title: 'Problems', order: 90, mount(el) {
   PROBLEMS.box = el;
   el.addEventListener('click', (e) => { const r = e.target.closest('.pr-row'); if (r) openFile(r.dataset.path, Number(r.dataset.line), { preview: false }); });
   paintProblemRows();

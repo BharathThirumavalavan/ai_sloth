@@ -11,7 +11,6 @@
 <link rel="stylesheet" href="groups.css">
 <link rel="stylesheet" href="files.css">
 <link rel="stylesheet" href="scm.css">
-<link rel="stylesheet" href="search.css">
 <link rel="stylesheet" href="settings.css">
 <link rel="stylesheet" href="viz.css">
 <link rel="stylesheet" href="figure.css">
@@ -23,23 +22,13 @@
 <link rel="stylesheet" href="tailwind.css">
 </head>
 <body>
-<div id="titlebar"><img id="logo" src="icon.png" alt=""><span id="brand" class="font-sans text-paper"></span><button type="button" id="command-center" aria-haspopup="dialog" aria-expanded="false" aria-label="Switch task" title="Switch task"><span id="folder"></span><span class="cc-dot" aria-hidden="true">·</span><span id="issue-key"></span><span class="cc-dot" aria-hidden="true">·</span><span id="task"></span><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg></button><span id="layout-ctl"><button type="button" id="side-toggle" aria-pressed="false" aria-label="Show or hide the side bar" title="Side bar (ctrl+b)"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M6 2.5v11"/></svg></button><button type="button" id="panel-toggle" aria-pressed="false" aria-label="Show or hide the panel" title="Panel (ctrl+j)"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M1.5 9.5h13"/></svg></button></span><span id="win-ctl"><button type="button" data-win="min" aria-label="Minimise" title="Minimise"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M4 8.5h8"/></svg></button><button type="button" data-win="max" aria-label="Maximise" title="Maximise or restore"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><rect x="4" y="4" width="8" height="8" rx="1.2"/></svg></button><button type="button" data-win="close" aria-label="Close" title="Close"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg></button></span></div>
+<div id="titlebar"><span id="brand"></span><span id="title-center" class="absolute left-1/2 flex -translate-x-1/2 items-center gap-2"><button type="button" id="command-center" class="state-layer flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-surface-container-high pl-3 pr-2 font-sans text-label-large text-on-surface-variant" aria-haspopup="dialog" aria-expanded="false" aria-label="Switch task" title="Switch task"><span id="folder"></span><span class="cc-dot" aria-hidden="true">·</span><span id="issue-key" class="text-on-surface"></span><span class="cc-dot" aria-hidden="true">·</span><span id="task"></span><span class="icon text-lg leading-none" aria-hidden="true">expand_more</span></button></span><span id="title-tools" class="ml-auto flex items-center gap-2"></span><span id="layout-ctl"></span><span id="win-ctl"></span></div>
 <div id="app" class="side-hidden">
 
-  <nav id="activity" aria-label="Side bar parts">
-    <button type="button" data-activity="steps" aria-label="Steps: what the plan has done" title="Steps"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5l1.2 1.2 2-2M8 4.5h5.5M2.5 10.5l1.2 1.2 2-2M8 10.5h5.5"/></svg></button>
-    <button type="button" data-activity="team" aria-label="Team: the agents of this task" title="Team"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5.5" r="2.2"/><path d="M2 13c.4-2.4 2-3.7 4-3.7s3.6 1.3 4 3.7M10.5 3.6a2.2 2.2 0 0 1 0 3.8M11.5 9.5c1.6.3 2.5 1.5 2.8 3.5"/></svg><span class="tab-dot" hidden aria-label="a session is running"></span></button>
-    <button type="button" data-activity="code" aria-label="Code: changes and files" title="Code"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5"/></svg></button>
-    <button type="button" data-activity="search" aria-label="Search: find and replace in the task's files" title="Search (ctrl+shift+f)"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg></button>
-    <button type="button" data-activity="scm" aria-label="Source control: changes and commits" title="Source Control"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 2.5-2 3-7 4"/></svg><span class="act-count" hidden></span></button>
-    <button type="button" data-activity="notes" aria-label="Notes: notepad and secrets" title="Notes"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.5h5.5L12 5v8.5H4zM6 7.5h4M6 10h4"/></svg></button>
-    <button type="button" data-activity="rules" aria-label="Rules: the notepads every task follows, and their rules" title="Rules"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2 11.5L11.5 2 14 4.5 4.5 14zM5 9.5l1.2 1.2M7 7.5l1.2 1.2M9 5.5l1.2 1.2"/></svg></button>
-    <button type="button" data-activity="skills" aria-label="Skills: what the team's sessions know how to do" title="Skills"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 2.5l1.1 3.4L11 7l-3.4 1.1L6.5 11.5 5.4 8.1 2 7l3.4-1.1zM12 10l.6 1.4L14 12l-1.4.6L12 14l-.6-1.4L10 12l1.4-.6z"/></svg></button>
-    <button type="button" id="settings-open" aria-label="Manage: settings and help" title="Manage" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M2 4.5h7M12 4.5h2M2 11.5h2M7 11.5h7"/><circle cx="10.5" cy="4.5" r="1.5"/><circle cx="5.5" cy="11.5" r="1.5"/></svg></button>
-  </nav>
+  <nav id="activity" aria-label="Side bar parts"></nav>
 
   <aside id="side" aria-label="Side bar">
-    <div id="side-head"><span id="side-name"></span><span id="side-tools" class="head-tools"><button type="button" id="agents-chip" class="tiny" data-part="team" hidden aria-haspopup="dialog" aria-expanded="false" title="What each agent is doing now"></button><button type="button" class="add" id="skills-import-open" data-part="skills" aria-label="Import from Claude Code" title="Import from Claude Code: copy skills it has installed" hidden><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v8M4.5 7L8 10.5 11.5 7M3 13.5h10"/></svg></button></span></div>
+    <div id="side-head"><span id="side-name"></span></div>
     <div id="side-scroll">
     <section class="group" data-group="steps">
       <button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Steps</span><span class="fold-sum"></span></button>
@@ -108,19 +97,11 @@
     <div id="panel-sash" class="sash sash-h" role="separator" aria-orientation="horizontal" aria-label="Panel height" title="Drag to resize; double-click for the usual height" hidden></div>
     <section id="panel" aria-label="Panel" hidden>
       <div id="panel-bar"><div id="panel-tabs" role="tablist" aria-label="Panel"></div><span id="panel-tools" class="head-tools"></span><button type="button" id="panel-close" class="icon-btn" aria-label="Close the panel" title="Close the panel (ctrl+j)"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
-      <div id="panel-body">
-        <!-- A session's page (peek.js): moved into the panel tab that shows it, before that tab's own terminal. -->
-        <section id="view-peek" class="view" hidden>
-          <span id="peek-session"></span>
-          <div id="peek-label"><span id="peek-label-left"></span><span id="peek-label-right"></span></div>
-          <div id="peek-screen" tabindex="-1"></div>
-          <div id="peek-info"></div>
-          <section id="prompt-card" aria-label="Permission asked" hidden></section>
-          <input id="peek-say" type="text" spellcheck="false" autocomplete="off" aria-label="Message this session" hidden>
-        </section>
-      </div>
+      <div id="panel-body"></div>
     </section>
   </div>
+
+  <section id="board" class="flex min-w-0 flex-1 flex-col bg-surface" aria-label="Task board" hidden></section>
 
   <!-- The pages there is one of in the window (the chat, settings, a change, a note): each waits here and is moved
        into the editor group whose tab shows it (docs.js). A file's page is made per group, so two groups show two files. -->
@@ -150,12 +131,10 @@
 
     <div id="composer">
       <div id="tray" hidden></div>
-      <div id="box">
-        <label for="msg" id="caret">❯</label>
-        <textarea id="msg" rows="1" autofocus></textarea>
-        <button id="attach" aria-label="Attach images, videos or files" title="Attach images, videos or files (or paste, or drop them here)">
-          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M13.5 7.5 8 13a3.2 3.2 0 0 1-4.6-4.5l5.8-5.8a2.1 2.1 0 0 1 3 3L6.6 11.3a1 1 0 0 1-1.5-1.4l5-5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
-        </button>
+      <div id="box" class="flex flex-col gap-2 rounded-extra-large bg-surface-container-high p-3 outline-primary transition duration-150 ease-effects-fast focus-within:outline-2">
+        <div id="reply-strip" hidden></div>
+        <textarea id="msg" rows="1" autofocus aria-label="Message" class="m-0 max-h-45 min-w-0 resize-none overflow-y-auto border-0 bg-transparent px-1 py-1 font-sans text-body-medium text-on-surface outline-none placeholder:text-on-surface-variant"></textarea>
+        <div id="box-tools" class="flex items-center justify-between"></div>
         <input type="file" id="file" multiple hidden>
       </div>
     </div>
@@ -177,6 +156,18 @@
         </form>
         <div id="pad-body" tabindex="-1"></div>
       </section>
+
+      <!-- A team member's session (peek.js), shown by its editor tab: a stopped session's Restart bar, its own terminal
+           (peek.js adds one per session before the message box) or until that shows, its screen as read text. -->
+      <div id="page-session" class="view gap-4 p-4">
+        <span id="peek-session" class="flex flex-wrap items-center gap-2"></span>
+        <section id="view-peek" class="min-h-0 flex-1 gap-4" aria-label="The session's screen">
+          <div id="peek-label" class="flex text-label-medium text-on-surface-variant"><span id="peek-label-left"></span><span id="peek-label-right" class="ml-auto"></span></div>
+          <div id="peek-screen" class="min-h-0 overflow-auto whitespace-pre rounded-large bg-surface-container-lowest p-4 font-mono text-body-medium text-on-surface" tabindex="-1"></div>
+          <div id="peek-info" class="relative flex flex-col gap-3 rounded-large bg-surface-container p-4 font-sans text-body-medium text-on-surface"></div>
+          <section id="prompt-card" aria-label="Permission asked" hidden></section>
+        </section>
+      </div>
 
   </div>
 
@@ -265,11 +256,15 @@
     </div>
   </div>
 </div>
-<!-- The status bar, full width under every card (shell.js Status): the task's state on the left, the shown tab's facts and the bell on the right. -->
-<footer id="statusbar" aria-label="Status bar">
-  <div id="sb-left" class="sb-side"><button type="button" id="mode-chip" class="sb-item" style="order: 0" title="How much the team does by itself"></button><button type="button" id="step-chip" class="sb-item" style="order: 20" title="The step now. Click for all steps in the side bar"></button><span id="links" class="sb-item" style="order: 20"></span><button type="button" id="links-open" class="sb-item" style="order: 65" aria-label="All links" title="All links (ctrl+l)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M7 9a2.8 2.8 0 0 0 4 0l2-2a2.8 2.8 0 0 0-4-4l-1 1M9 7a2.8 2.8 0 0 0-4 0l-2 2a2.8 2.8 0 0 0 4 4l1-1"/></svg></button></div>
-  <div id="sb-right" class="sb-side"><span id="status" role="status"></span><span id="usage" class="sb-item" style="order: 80" title="How much of your Claude allowance is used, from the coordinator's own status line"></span><button type="button" id="bell" class="sb-item none" style="order: 100" aria-label="Nothing waits for you" title="Nothing waits for you"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.5V7a4 4 0 0 1 8 0v4.5l1 1H3z"/><path d="M6.5 14a1.5 1.5 0 0 0 3 0"/></svg><span class="count"></span></button></div>
-</footer>
+<footer id="statusbar" aria-label="Status bar"><span id="status" role="status"></span><span id="sb-file-facts" class="px-2 font-sans text-label-small text-on-surface-variant empty:hidden"></span></footer>
+<script src="vendor/motion.js"></script>
+<script src="components/core.js"></script>
+<script src="components/buttons.js"></script>
+<script src="components/chat.js"></script>
+<script src="components/selection.js"></script>
+<script src="components/navigation.js"></script>
+<script src="components/surfaces.js"></script>
+<script src="components/workflow.js"></script>
 <script src="md.js"></script>
 <script src="outline.js"></script>
 <script src="figure.js"></script>
@@ -288,6 +283,7 @@
 <script src="comments.js"></script>
 <script src="refs.js"></script>
 <script src="taskdocs.js"></script>
+<script src="reply.js"></script>
 <script src="statusbar.js"></script>
 <script src="search.js"></script>
 <script src="scm.js"></script>

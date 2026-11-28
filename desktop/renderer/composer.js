@@ -12,7 +12,7 @@ function placeholder() {
   if (S.view === 'diff') return 'Ask the coordinator about this change, e.g. "why line 14?"';
   if (waitingCards().length) return 'Answer the card above with its buttons, or ask anything';
   if (st?.plan && !st.plan.agreed && !st.sloth) return 'Type yes to agree the plan, or say what to change';
-  return st?.waiting.length ? 'Reply to the question, or ask anything' : 'Tell the coordinator what you need';
+  return st?.waiting.length ? 'Reply to the question, or ask anything' : 'Write a message…';
 }
 
 function grow() {
@@ -163,7 +163,7 @@ function submitReview() {
 }
 
 async function submit() {
-  const typed = msg.value.trim(), text = typed;
+  const typed = msg.value.trim(), quoted = REPLY.take(), text = quoted && typed ? `${quoteBlock(quoted.text)}\n${typed}` : typed;  // a reply: the quoted words first
   if (S.attachments.some((a) => a.busy)) return status('One moment: an attachment is still being prepared.');
   if (!text && !S.attachments.length) return null;
   // the plan row changed a moment ago (a new version, or it now waits): an Enter already on its way is not a yes to it
@@ -172,6 +172,7 @@ async function submit() {
   const draft = { text: msg.value, attachments: S.attachments };
   const files = draft.attachments.map((a) => ({ path: a.entry.path, name: a.entry.name, kind: a.kind, frames: a.frames.map((f) => f.path) }));
   remember(typed);
+  REPLY.clear();
   msg.value = '';
   S.attachments = [];
   paintTray();
@@ -190,6 +191,8 @@ async function submit() {
     refreshPeek();
   } else if (!msg.value && !S.attachments.length) {  // not sent: the line and its files are back in the input
     msg.value = draft.text;
+    REPLY.quote ||= quoted;  // and its quote
+    paintStrip();
     S.attachments = draft.attachments;
     paintTray();
     grow();
@@ -202,7 +205,8 @@ async function submit() {
 function wireComposer() {
   msg.addEventListener('input', (e) => { grow(); if (e.isTrusted && S.statusKind === 'bad') status(''); });
   msg.addEventListener('paste', onPaste);
-  $('#attach').addEventListener('click', () => $('#file').click());
+  $('#box-tools').replaceChildren(withId(M3.iconButton({ icon: 'add', label: 'Attach images, videos or files (or paste, or drop them here)', onClick: () => $('#file').click() }), 'attach'),
+    withId(M3.iconButton({ icon: 'arrow_upward', label: 'Send (Enter)', variant: 'filled', size: 32, onClick: () => { submit(); msg.focus(); } }), 'send'));
   $('#file').addEventListener('change', (e) => { addFiles([...e.target.files]); e.target.value = ''; });
   let depth = 0;  // dragenter and dragleave fire for every element the pointer crosses
   const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');

@@ -3,20 +3,9 @@
 #view-pad > .pad-float { position: absolute; top: 8px; right: var(--page-x); z-index: 3; }
 #view-pad:has(#pad-box:not([hidden])) > .pad-float, #view-pad:has(.pad-html) > .pad-float { display: none; }  /* writing, or HTML in its frame: nothing the page's find reaches */
 
-/* the Rules part: the notepads A to Z, then each rule as its id and words; a click opens the rules tab */
-.pad-kind { font-size: var(--fs-caps); color: var(--faint); flex-shrink: 0; }
 .pad-none { padding-left: 26px; }
-.rule-row .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--body); }
-.rule-id { color: var(--aqua); flex-shrink: 0; font-variant-numeric: tabular-nums; }
 .rule-problems { color: var(--amber); }
-
-/* the rules tab: one table, what cannot be checked above it */
 .view-rules { overflow: auto; }
-.rules-page { padding: 14px var(--page-x); display: flex; flex-direction: column; gap: 12px; }
-.rules-problems { color: var(--amber); }
-.rules-problems ul { margin: 4px 0 0; padding-left: 18px; }
-.rules-page td.rule-id { white-space: nowrap; }
-.rules-page .link { color: var(--accent-text); }
 
 /* the delete question in the title actions: the bin and its yes are red, as everywhere a click deletes */
 .group-actions [data-action="note-delete"], .group-actions [data-action="note-delete-yes"],

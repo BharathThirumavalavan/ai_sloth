@@ -1,59 +1,24 @@
-/* Source Control (scm.js), as VS Code's: the rows are tree.js's; a file's name and letter in git's colours;
-   Open File and Open Changes under the pointer; the Graph on VS Code's lanes (11px apart, 22px rows) with its branch
-   labels; the Git Graph table in a tab. */
-.scm-part, .scm-repo, .scm-dir-row, .scm-file, .scm-commit { cursor: pointer; }
-.scm-part:hover, .scm-repo:hover, .scm-dir-row:hover, .scm-file:hover, .scm-commit:hover { background: var(--ask); }
-.scm-file.current { background: var(--band); }
-.scm-part { font-size: 12px; color: var(--dim2); }
-.scm-part .grow, .scm-repo .grow, .scm-dir-row .grow { margin-right: 6px; }
-.scm-name { margin-right: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; }
-.scm-dir { font-size: 12px; color: var(--faint); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.scm-count { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--band); color: var(--body); font-size: 11px; line-height: 18px; text-align: center; flex-shrink: 0; }
-.scm-letter { margin-left: auto; width: 14px; text-align: center; font-size: 12px; flex-shrink: 0; }
-.s-M .scm-name, .s-M .scm-letter { color: #e2c08d; } .s-A .scm-name, .s-A .scm-letter, .s-U .scm-name, .s-U .scm-letter { color: #73c991; }
-.s-D .scm-name, .s-D .scm-letter { color: #c74e39; } .s-D .scm-name { text-decoration: line-through; }
-.s-R .scm-name, .s-R .scm-letter { color: #4ec9b0; } .s-C .scm-name, .s-C .scm-letter { color: #e4676b; }
-.scm-graph-repo { padding: 6px 8px 2px; }
-.scm-acts { display: none; gap: 2px; flex-shrink: 0; }
-.scm-file:is(:hover, :focus-within) .scm-acts { display: flex; margin-left: auto; }
-.scm-file:is(:hover, :focus-within) .scm-acts + .scm-letter { margin-left: 4px; }
-.scm-act { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 4px; color: var(--body); }
-.scm-act:hover { background: var(--band); color: var(--text); }
-.scm-branch { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--faint); white-space: nowrap; flex-shrink: 0; }
-.scm-branch svg { width: 12px; height: 12px; }
-
-/* the Graph: rows touching so the lanes run on, no chevron, the lanes from the row's start; a commit's files keep the
-   lanes passing by them */
-#grp-graph { gap: 0; }
-.scm-commit, .scm-commit-file { height: 22px; min-height: 22px; padding: 0 12px 0 8px; gap: 0; border-radius: 0; font-size: 13px; }
+/* Source Control (scm.js): its rows are Tailwind's and tree.js's; what is left is a deleted file's name struck
+   through, the Graph's lanes (the ring of the commit checked out is cut out of the row's own colour) and the Git
+   Graph table in a tab, all in the theme's colours. */
+.s-D .scm-name { text-decoration: line-through; }
+#grp-graph { gap: 0; }  /* rows touching, so the lanes run on */
 .scm-lanes { flex-shrink: 0; overflow: visible; --lane-bg: var(--side); }
 .scm-lanes circle { stroke: var(--lane-bg); }
-.scm-commit:hover .scm-lanes, .scm-commit-file:hover .scm-lanes { --lane-bg: var(--ask); }
-.scm-commit.current .scm-lanes { --lane-bg: var(--band); }
-.scm-subject { flex: 1; min-width: 0; margin-left: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--body); }
-.scm-commit-file .ft-icon { width: 16px; height: 16px; margin: 0 6px 0 4px; flex-shrink: 0; }
-.scm-commit-file .scm-dir { margin-left: 0; }
-/* a branch label as VS Code's: its colour as the fill (local blue, remote purple), the text dark, round ends */
-.scm-ref { display: inline-flex; align-items: center; gap: 2px; height: 18px; max-width: 120px; margin-left: 4px; padding: 0 6px 0 3px; border-radius: 10px;
-  background: #3794ff; color: var(--side); font-size: 12px; line-height: 18px; flex-shrink: 0; }
-.scm-ref.remote { background: #b180d7; }
-.scm-ref:not(:has(span)) { padding: 0 3px; }
-.scm-ref svg { width: 12px; height: 12px; flex-shrink: 0; }
-.scm-ref span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scm-commit.current .scm-lanes { --lane-bg: var(--color-primary-container); }
 
 /* the Git Graph table, in a tab */
 .gg { height: 100%; overflow: auto; padding-bottom: 8px; }
-.gg-repo { padding: 12px 12px 4px; font-size: 12px; color: var(--dim); }
+.gg-repo { padding: 12px 12px 4px; font-size: 12px; color: var(--color-on-surface-variant); }
 .gg-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.gg-table th { position: sticky; top: 0; z-index: 1; height: 26px; padding: 0 12px; background: var(--bg); border-bottom: 1px solid var(--line);
-  text-align: left; font-size: 12px; font-weight: 400; color: var(--dim); white-space: nowrap; }
-.gg-table td { height: 22px; padding: 0 12px; white-space: nowrap; color: var(--body); }
-.gg-table tr:hover td { background: var(--ask); }
+.gg-table th { position: sticky; top: 0; z-index: 1; height: 28px; padding: 0 12px; background: var(--bg); border-bottom: 1px solid var(--color-outline-variant);
+  text-align: left; font-size: 12px; font-weight: 600; color: var(--color-on-surface-variant); white-space: nowrap; }
+.gg-table td { height: 28px; padding: 0 12px; white-space: nowrap; color: var(--color-on-surface-variant); }
+.gg-table tr:hover td { background: var(--color-surface-container-high); }
 .gg-table td.gg-graph { width: 1px; padding: 0 4px 0 8px; }
 .gg-graph .scm-lanes { display: block; --lane-bg: var(--bg); }
-.gg-table tr:hover .scm-lanes { --lane-bg: var(--ask); }
+.gg-table tr:hover .scm-lanes { --lane-bg: var(--color-surface-container-high); }
 .gg-desc { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.gg-desc .scm-ref { margin: 0 6px 0 0; vertical-align: middle; }
-.gg-subject { color: var(--text); }
-.gg-date, .gg-author { color: var(--dim); }
-.gg-hash { color: var(--faint); font-size: 12px; }
+.gg-desc .scm-ref { margin-right: 8px; }
+.gg-subject { color: var(--color-on-surface); }
+.gg-hash { font-family: var(--font-mono); font-size: 12px; }

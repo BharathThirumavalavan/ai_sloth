@@ -1,15 +1,19 @@
 'use strict';
-// The Source Control part of the side bar, as VS Code's: a row per repository when the task has two or more, then
-// each one's Staged Changes and Changes (a count each), the files as a tree of folders (tree.js) or as a list, each
-// file's name in its status colour and its letter at its right; under the pointer, Open File and Open Changes. A click
-// opens the change in the diff editor. Under it, the Graph: the branch's commits on VS Code's lanes (scmHistory.ts),
-// each with its subject and its branch and tag labels; a click shows the commit's files. "Open Graph" at the part's
-// title opens all of it as a Git Graph table in a tab (mountGraph). It only shows: no stage, commit, push or discard
-// here, because the sessions work in these folders. Read through the bridge (scm, graph, commit_files). Loaded after
-// app.js and docs.js.
+// The Source Control part of the side bar in Material 3 rows: a row per repository with its branch when the task has
+// two or more, then each one's Staged Changes and Changes (a count badge each), the files as a tree of folders
+// (tree.js) or as a list, each file's letter in a badge of its status colour; under the pointer, Open File and Open
+// Changes. A click opens the change in the diff editor. Under it, the Graph: the branch's commits on VS Code's lanes
+// (scmHistory.ts) in the theme's colours, each with its subject and its branch and tag labels; a click shows the
+// commit's files. "Open Graph" at the part's title opens all of it as a Git Graph table in a tab (mountGraph). It only
+// shows: no stage, commit, push or discard here, because the sessions work in these folders and commits go through
+// approval cards. Read through the bridge (scm, graph, commit_files). Loaded after app.js and docs.js.
 
 const SC = { repos: null, graphs: {}, open: {}, files: {}, asked: 0, tables: new Set() };
 const LETTERS = { M: 'Modified', A: 'Added', D: 'Deleted', R: 'Renamed', U: 'Untracked', C: 'Conflict' };
+const LETTER_ROLE = { M: 'warn', A: 'success', U: 'success', D: 'fail', R: 'info', C: 'fail' };
+const letterBadge = (letter) => h('span', { class: `scm-letter inline-flex size-5 shrink-0 items-center justify-center rounded-full text-label-small-emphasized ${M3.STATUS_ROLES[LETTER_ROLE[letter] || 'neutral'].box}`, text: letter });
+const scmNote = (text) => h('div', { class: 'px-5 py-1 text-body-small text-on-surface-variant', text });
+const GRAPH_ROW = 'state-layer mx-2 flex h-7 shrink-0 cursor-pointer select-none items-center gap-1 rounded-full pr-3 font-sans text-label-large text-on-surface-variant current:bg-primary-container current:text-on-primary-container';
 
 async function scmRefresh() {
   const asked = ++SC.asked, r = await api.call('scm');
@@ -36,7 +40,7 @@ function scmTree(files, key, depth, fileRow) {
       let label = name, sub = node.dirs[name], path = `${prefix}${name}`;
       while (!sub.files.length && Object.keys(sub.dirs).length === 1) { const [only] = Object.keys(sub.dirs); label += `/${only}`; path += `/${only}`; sub = sub.dirs[only]; }
       const fold = `${key}:${path}`, open = !prefs.foldedDirs[fold];
-      return [Tree.row(h('div', { class: 'row scm-dir-row', role: 'button', tabindex: 0, 'data-fold': fold }, Files.iconFor(label.split('/').pop(), true, open), h('span', { class: 'grow', text: label })), d, open),
+      return [Tree.row(h('div', { class: 'scm-dir-row text-on-surface', role: 'button', tabindex: 0, 'data-fold': fold }, Files.iconFor(label.split('/').pop(), true, open), h('span', { class: 'min-w-0 flex-1 truncate', text: label })), d, open),
         open && Tree.kids(h('div', {}, rows(sub, d + 1, `${path}/`)), d + 1)];
     }),
     ...node.files.sort((a, b) => a.path.localeCompare(b.path)).map((f) => fileRow(f, d))];
@@ -53,44 +57,45 @@ function taskPath(repo, path) {
 function paintScm() {
   const repos = SC.repos, list = !!prefs.scmList, box = $('#grp-changes');
   const all = Array.isArray(repos) ? repos.reduce((n, r) => n + r.staged.length + r.changes.length, 0) : 0;
-  const badge = $('#activity [data-activity="scm"] .act-count');
-  badge.hidden = !all;
-  badge.textContent = all > 99 ? '99+' : String(all);
+  railBadge('scm', all && M3.countBadge({ count: all, role: 'info', label: plural(all, 'change') }));
   foldSum('changes', all ? plural(all, 'change') : '', true);
-  keyed($('#scm-view'), list, () => Files.icon(list ? 'branch' : 'list'));
+  keyed($('#scm-view'), list, () => M3.icon(list ? 'account_tree' : 'list', { size: 16 }));
   $('#scm-view').title = $('#scm-view').ariaLabel = list ? 'View as Tree' : 'View as List';
-  const act = (icon, label, data) => h('button', { type: 'button', class: 'scm-act', 'aria-label': label, title: label, ...data }, Files.icon(icon));
+  const act = (icon, label, data) => withId(M3.iconButton({ icon, label }), null, { class: 'scm-act', ...data });
   const fileRow = (repo, f, stage, depth) => {
     const name = f.path.split('/').pop(), dir = f.path.slice(0, -name.length - 1), there = f.letter !== 'D' && taskPath(repo.repo, f.path);
-    return Tree.row(h('div', { class: `row scm-file s-${f.letter}`, role: 'button', tabindex: 0, 'data-repo': repo.repo, 'data-path': f.path, 'data-letter': f.letter, 'data-stage': stage,
+    return Tree.row(h('div', { class: `scm-file group/row s-${f.letter} text-on-surface current:bg-primary-container current:text-on-primary-container`, role: 'button', tabindex: 0, 'data-repo': repo.repo, 'data-path': f.path, 'data-letter': f.letter, 'data-stage': stage,
       'data-file': `${repo.repo}\n${f.path}`, title: `${f.path}${f.from ? ` (from ${f.from})` : ''} · ${LETTERS[f.letter] || f.letter}` },
-    Files.iconFor(name), h('span', { class: 'scm-name', text: name }), list && dir && h('span', { class: 'scm-dir', text: dir }),
-    h('span', { class: 'scm-acts' }, there && act('go-file', 'Open File', { 'data-open': there }), act('compare', 'Open Changes', { 'data-changes': '' })),
-    h('span', { class: 'scm-letter', text: f.letter })), depth);
+    Files.iconFor(name), h('span', { class: 'scm-name min-w-0 shrink truncate', text: name }), list && dir && h('span', { class: 'scm-dir min-w-0 flex-1 truncate text-label-small text-on-surface-variant', text: dir }),
+    h('span', { class: 'ml-auto flex shrink-0 items-center gap-1' },
+      h('span', { class: 'scm-acts hidden group-hover/row:flex group-focus-within/row:flex' }, there && act('description', 'Open File', { 'data-open': there }), act('difference', 'Open Changes', { 'data-changes': '' })),
+      letterBadge(f.letter))), depth);
   };
   const part = (repo, title, files, stage, depth) => {
     const key = `${repo.repo}#${stage}`, open = !prefs.foldedDirs[key];
-    return files.length ? [Tree.row(h('div', { class: 'row scm-part', role: 'button', tabindex: 0, 'data-fold': key }, h('span', { class: 'grow', text: title }), h('span', { class: 'scm-count', text: String(files.length) })), depth, open),
-      open && Tree.kids(h('div', {}, list ? files.map((f) => fileRow(repo, f, stage, depth + 1)) : scmTree(files, key, depth + 1, (f, d) => fileRow(repo, f, stage, d))), depth + 1)] : [];
+    return files.length ? [Tree.row(h('div', { class: 'scm-part text-label-large-emphasized text-on-surface', role: 'button', tabindex: 0, 'data-fold': key }, h('span', { class: 'min-w-0 flex-1 truncate', text: title }),
+      withId(M3.countBadge({ count: files.length, role: 'neutral', label: plural(files.length, 'file') }), null, { class: 'scm-count' })), depth, open),
+    open && Tree.kids(h('div', {}, list ? files.map((f) => fileRow(repo, f, stage, depth + 1)) : scmTree(files, key, depth + 1, (f, d) => fileRow(repo, f, stage, d))), depth + 1)] : [];
   };
   const parts = (repo, depth) => [part(repo, 'Staged Changes', repo.staged, 'staged', depth), part(repo, 'Changes', repo.changes, 'changes', depth),
-    !repo.staged.length && !repo.changes.length && h('div', { class: 'quiet', text: 'No changes.' })];
-  keyed(box, [repos, list, prefs.foldedDirs, S.st?.cwd], () => (!repos ? h('div', { class: 'quiet', text: 'Reading…' })
-    : repos.error ? h('div', { class: 'quiet', text: repos.error })
-      : !repos.length ? h('div', { class: 'quiet', text: 'No repository in this task\'s folder.' })
+    !repo.staged.length && !repo.changes.length && scmNote('No changes.')];
+  keyed(box, [repos, list, prefs.foldedDirs, S.st?.cwd], () => (!repos ? scmNote('Reading…')
+    : repos.error ? scmNote(repos.error)
+      : !repos.length ? scmNote('No repository in this task\'s folder.')
         : repos.length === 1 ? parts(repos[0], 0)
           : repos.map((repo) => {
             const open = !prefs.foldedDirs[repo.repo];
-            return [Tree.row(h('div', { class: 'row scm-repo', role: 'button', tabindex: 0, 'data-fold': repo.repo, title: repo.repo },
-              Files.iconFor(repo.name, true, open), h('span', { class: 'grow', text: repo.name }), h('span', { class: 'scm-branch' }, Files.icon('branch'), repo.branch)), 0, open),
+            return [Tree.row(h('div', { class: 'scm-repo text-label-large-emphasized text-on-surface', role: 'button', tabindex: 0, 'data-fold': repo.repo, title: repo.repo },
+              Files.iconFor(repo.name, true, open), h('span', { class: 'min-w-0 flex-1 truncate', text: repo.name }),
+              h('span', { class: 'scm-branch inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-surface-container-high px-2 text-label-small text-on-surface-variant' }, M3.icon('fork_right', { size: 14 }), repo.branch)), 0, open),
             open && Tree.kids(h('div', {}, parts(repo, 1)), 1)];
           })));
   markCurrent();
 }
 
 // ---- the graph: VS Code's Source Control Graph (scmHistory.ts), its lanes and sizes ------------------------------
-// Each commit's lanes in and out: the commit each lane waits for and the lane's colour. Lane colours from DESIGN.md.
-const LANE_W = 11, LANE_H = 22, CURVE = 5, DOT = 4, LANE_COLOURS = ['--accent-text', '--amber', '--green', '--aqua', '--red', '--dim2'];
+// Each commit's lanes in and out: the commit each lane waits for and the lane's colour, from the theme.
+const LANE_W = 12, LANE_H = 28, CURVE = 5, DOT = 4, LANE_COLOURS = ['--color-primary', '--color-warn-icon', '--color-success-icon', '--color-tertiary', '--color-fail-icon', '--color-outline'];
 function swimlanes(commits) {
   let colour = -1;
   const rows = [];
@@ -156,12 +161,16 @@ function laneRest({ output }) {
   return svg;
 }
 
-// A branch or tag label in VS Code's colours: local branches blue, remote ones purple. In the side bar, as there, the
-// first one is named and the others are their icon alone (the name in the tooltip); the table names them all.
+// A branch or tag label: local branches on the info colour, remote ones on the tertiary. In the side bar, as VS Code
+// does, the first one is named and the others are their icon alone (the name in the tooltip); the table names them all.
 // shortcut: the bridge gives refs as bare names, so a remote is told by its usual names and a tag looks like a local
 // branch; the graph call should return each ref's kind when this matters.
-const refKind = (ref) => (/^(origin|upstream)\//.test(ref) ? 'remote' : 'local');
-const refLabels = (refs, all = false) => (refs || []).map((ref, i) => h('span', { class: `scm-ref ${refKind(ref)}`, title: ref }, Files.icon('branch'), (all || !i) && h('span', { text: ref })));
+const REF_LOOK = { local: 'bg-info-container text-on-info-container', remote: 'bg-tertiary-container text-on-tertiary-container' };
+const refLabels = (refs, all = false) => (refs || []).map((ref, i) => {
+  const kind = /^(origin|upstream)\//.test(ref) ? 'remote' : 'local';
+  return h('span', { class: `scm-ref ${kind} inline-flex h-5 max-w-30 shrink-0 items-center gap-0.5 rounded-full px-1.5 align-middle text-label-small ${REF_LOOK[kind]}`, title: ref },
+    M3.icon('fork_right', { size: 14 }), (all || !i) && h('span', { class: 'scm-ref-name truncate', text: ref }));
+});
 const ago = (iso) => {
   const s = (Date.now() - Date.parse(iso)) / 1000;
   return s < 3600 ? `${Math.max(1, Math.round(s / 60))} min` : s < 86400 ? `${Math.round(s / 3600)} h` : s < 86400 * 30 ? `${Math.round(s / 86400)} d` : new Date(iso).toLocaleDateString();
@@ -173,16 +182,16 @@ function paintGraph() {
   keyed($('#grp-graph'), [repos.map((r) => r.repo), SC.graphs, SC.open, SC.files], () => repos.map((repo) => {
     const commits = SC.graphs[repo.repo];
     if (!commits) return null;
-    if (commits.error) return h('div', { class: 'quiet', text: commits.error });
-    return [repos.length > 1 && h('div', { class: 'section-label scm-graph-repo', text: repo.name }),
+    if (commits.error) return scmNote(commits.error);
+    return [repos.length > 1 && h('div', { class: 'px-5 pt-2 pb-1 text-label-medium text-on-surface-variant', text: repo.name }),
       swimlanes(commits).map((r) => {
         const key = `${repo.repo}@${r.c.hash}`, opened = SC.open[key], files = SC.files[key];
-        return [h('div', { class: `row scm-commit${opened ? ' current' : ''}`, role: 'button', tabindex: 0, 'aria-expanded': String(!!opened), 'data-commit': r.c.hash, 'data-repo': repo.repo, title: commitTitle(r.c) },
-          laneSvg(r), h('span', { class: 'scm-subject', text: r.c.subject }), refLabels(r.c.refs)),
-        opened && (!files ? h('div', { class: 'quiet', text: 'Reading…' }) : files.error ? h('div', { class: 'quiet', text: files.error })
-          : files.map((f) => h('div', { class: `row scm-file scm-commit-file s-${f.letter}`, role: 'button', tabindex: 0, 'data-repo': repo.repo, 'data-path': f.path, 'data-letter': f.letter,
-            'data-commit': r.c.hash, title: f.path }, laneRest(r), Files.iconFor(f.path.split('/').pop()), h('span', { class: 'scm-name', text: f.path.split('/').pop() }),
-          h('span', { class: 'scm-dir', text: f.path.split('/').slice(0, -1).join('/') }), h('span', { class: 'scm-letter', text: f.letter }))))];
+        return [h('div', { class: `scm-commit ${GRAPH_ROW}${opened ? ' current' : ''}`, role: 'button', tabindex: 0, 'aria-expanded': String(!!opened), 'data-commit': r.c.hash, 'data-repo': repo.repo, title: commitTitle(r.c) },
+          laneSvg(r), h('span', { class: 'scm-subject min-w-0 flex-1 truncate', text: r.c.subject }), refLabels(r.c.refs)),
+        opened && (!files ? scmNote('Reading…') : files.error ? scmNote(files.error)
+          : files.map((f) => h('div', { class: `scm-file scm-commit-file ${GRAPH_ROW} s-${f.letter}`, role: 'button', tabindex: 0, 'data-repo': repo.repo, 'data-path': f.path, 'data-letter': f.letter,
+            'data-commit': r.c.hash, title: f.path }, laneRest(r), Files.iconFor(f.path.split('/').pop()), h('span', { class: 'scm-name min-w-0 shrink truncate text-on-surface', text: f.path.split('/').pop() }),
+          h('span', { class: 'scm-dir min-w-0 flex-1 truncate text-label-small', text: f.path.split('/').slice(0, -1).join('/') }), letterBadge(f.letter))))];
       })];
   }));
   for (const el of SC.tables) if (el.isConnected) paintTable(el); else SC.tables.delete(el);
@@ -193,9 +202,9 @@ function paintGraph() {
 function paintTable(el) {
   const repos = Array.isArray(SC.repos) ? SC.repos : [];
   const cell = (cls, ...kids) => h('td', { class: cls }, ...kids);
-  keyed(el, [repos.map((r) => r.repo), SC.graphs], () => h('div', { class: 'gg' }, !repos.length ? h('div', { class: 'quiet', text: SC.repos?.error || 'Reading…' }) : repos.map((repo) => {
+  keyed(el, [repos.map((r) => r.repo), SC.graphs], () => h('div', { class: 'gg' }, !repos.length ? scmNote(SC.repos?.error || 'Reading…') : repos.map((repo) => {
     const commits = SC.graphs[repo.repo];
-    if (!commits || commits.error) return h('div', { class: 'quiet', text: commits?.error || 'Reading…' });
+    if (!commits || commits.error) return scmNote(commits?.error || 'Reading…');
     return [repos.length > 1 && h('div', { class: 'gg-repo', text: `${repo.name} · ${repo.branch}` }),
       h('table', { class: 'gg-table' },
         h('thead', {}, h('tr', {}, ['Graph', 'Description', 'Date', 'Author', 'Commit'].map((t) => h('th', { text: t })))),
@@ -240,6 +249,6 @@ addEventListener('DOMContentLoaded', () => {
   }
   $('#scm-view').addEventListener('click', () => { prefs.scmList = !prefs.scmList; savePrefs(); paintScm(); });
   // beside the part's other title action, where VS Code shows Git Graph's own
-  $('#scm-view').after(h('button', { type: 'button', class: 'add', id: 'scm-graph-open', 'aria-label': 'Open Graph', title: 'Open Graph: every commit as a table, in a tab', onclick: openGraph }, Files.icon('graph')));
+  $('#scm-view').after(h('button', { type: 'button', class: 'add', id: 'scm-graph-open', 'aria-label': 'Open Graph', title: 'Open Graph: every commit as a table, in a tab', onclick: openGraph }, M3.icon('commit', { size: 16 })));
   addEventListener('focus', scmRefresh);  // a commit made in a terminal shows when the window is back in front
 });

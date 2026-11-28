@@ -6,7 +6,7 @@ JSON lines.
   stdin   {"id": 1, "cmd": "state", "args": {...}}   one request per line
   stdout  {"id": 1, "result": {...}}                 one answer per line, in any order
 
-Read only, except `send`, `answer`, the Files editor's `files_write` and `files_new`, and the Search view's `replace`:
+Read only, except `send`, `answer`, the Files part's `files_write`, `files_new`, `files_move` and `files_delete`, and the Search view's `replace`:
 each runs only on the user's own action in the window. What a line does is
 decided where the terminal talk app's input line is decided (group_read user_line).
 """
@@ -306,7 +306,7 @@ def state(issue, g, since=None):
     shown = R.SET.for_task(g)  # the steps and side bar of the task's preset, changed by the task's own overrides
     return {"stamp": now_stamp, "brand": brand, "name": name, "issue": issue, "task": task,
             "cwd": cwds.get("coordinator"), "stages": [x["name"] for x in shown["steps"]], "stage_when": [x["when"] if isinstance(x["when"], str) else "file" for x in shown["steps"]],
-            "stage_at": stage_times(g, agreed and agreed.get("at"), shown["steps"]), "stage": R.stage_of(g, bool(agreed), shown["steps"]) if started(g) else 0,
+            "stage_at": stage_times(g, agreed and agreed.get("at"), shown["steps"]), "stage": stage_now(g, agreed, shown["steps"]),
             "preset": shown["preset"], "side_bar": shown["side_bar"], "permissions": shown["permissions"], "settings_problem": shown["problem"], "plan": plan, "plans": plans,
             "items": items, "waiting": sorted(pinned), "asks": pinned, "terms": words if sloth else [[t, TERMS[t]] for t in TERM_LIST],
             "words": [{k: r.get(k) for k in ("term", "meaning", "status", "source")} for r in TM.store(g).values() if r.get("status") != "dropped"] if sloth else [],
@@ -1073,13 +1073,35 @@ def files_write(issue, g, path, text, hash=None, force=False):
         return {"error": f"{path} could not be saved: {e.strerror}."}
 
 
-def files_new(issue, g, path):
-    """A new, empty file the user named in the window; never one over a file that is there."""
+def files_new(issue, g, path, folder=False):
+    """A new, empty file (or folder) the user named in the window; never one over what is there."""
+    root = task_folder(g)
+    if not root:
+        return {"error": "This task has no folder to show."}
+    try:
+        return FT.create(root, path, bool(folder))
+    except ValueError as e:
+        return {"error": str(e)}
+
+
+def files_move(issue, g, path, to):
+    """The user's rename or move of a file or folder in the Files tree, inside the task's folder."""
     folder = task_folder(g)
     if not folder:
         return {"error": "This task has no folder to show."}
     try:
-        return FT.create(folder, path)
+        return FT.move(folder, path, to)
+    except ValueError as e:
+        return {"error": str(e)}
+
+
+def files_delete(issue, g, path):
+    """The user's Delete in the Files tree, after a yes: moved to the app's backups folder, not erased."""
+    folder = task_folder(g)
+    if not folder:
+        return {"error": "This task has no folder to show."}
+    try:
+        return FT.delete(folder, path, backups(issue))
     except ValueError as e:
         return {"error": str(e)}
 
@@ -1131,19 +1153,27 @@ def doc_read(issue, g, path):
     return {"error": said}
 
 
+def stage_now(g, agreed, steps):
+    return R.stage_of(g, bool(agreed), steps) if started(g) else 0
+
+
 def tasks(issue, g):
-    """Every ai_sloth task kept beside this one: its id, the folder it works in, and where its sessions stand:
-    stopped (none runs), asks (one waits at a question of its own), running (one is working) or idle."""
+    """Every ai_sloth task kept beside this one: its id, the folder it works in, its step now, the first letters of its
+    live sessions, and where they stand: stopped (none runs), asks (one waits at a question), running or idle."""
     out = []
     for d in sorted(g.parent.glob("sloth-*")):
         j = R.load(d / "group.json", {})
         if not isinstance(j, dict) or j.get("front") != "ai_sloth":
             continue
         shells = {f"{d.name}-{t}" for t in j.get("terminals") or []}  # the user's plain shells say nothing of where the sessions stand
-        states = [st for n, st in R.live_terminals(d.name)[1].items() if n not in shells]
+        live = {n: st for n, st in R.live_terminals(d.name)[1].items() if n not in shells}
+        states = list(live.values())
+        plan, steps = R.read_plan(d / "plan.md"), R.SET.for_task(d)["steps"]
+        agreed = R.approval(d, plan["version"]) if plan else None
         out.append({"issue": d.name, "id": j.get("name") or d.name[len("sloth-"):], "folder": str(d), "cwd": (j.get("cwd") or {}).get("coordinator"),
                     "title": j.get("task_title"),
-                    "state": "stopped" if not states else "asks" if "blocked" in states else "running" if "working" in states else "idle"})
+                    "state": "stopped" if not states else "asks" if "blocked" in states else "running" if "working" in states else "idle",
+                    "stage": steps[stage_now(d, agreed, steps)]["name"] if steps else None, "agents": [n.rsplit("-", 1)[-1][:1].upper() for n in live]})
     return {"tasks": out}
 
 
@@ -1411,7 +1441,7 @@ COMMANDS = {"state": state, "team": team, "peek": peek, "diff": diff, "send": se
             "notepads_list": notepads_list, "notepad_read": notepad_read, "notepad_write": notepad_write, "notepad_new": notepad_new, "notepad_remove": notepad_remove,
             "notepad_check": notepad_check, "skills_list": skills_list, "skill_read": skill_read, "skill_save": skill_save, "skill_new": skill_new,
             "skill_remove": skill_remove, "skill_usage": skill_usage, "skills_import_list": skills_import_list, "skills_import": skills_import,
-            "settings_get": settings_get, "settings_check": settings_check, "settings_card": settings_card, "settings_do": settings_do, "rules_show": rules_show, "notes_list": notes_list, "note_add": note_add, "note_do": note_do, "taskdocs_list": taskdocs_list, "taskdoc_read": taskdoc_read, "taskdoc_add": taskdoc_add, "taskdoc_save": taskdoc_save, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_exist": files_exist, "files_read": files_read, "files_write": files_write, "files_new": files_new, "doc_read": doc_read,
+            "settings_get": settings_get, "settings_check": settings_check, "settings_card": settings_card, "settings_do": settings_do, "rules_show": rules_show, "notes_list": notes_list, "note_add": note_add, "note_do": note_do, "taskdocs_list": taskdocs_list, "taskdoc_read": taskdoc_read, "taskdoc_add": taskdoc_add, "taskdoc_save": taskdoc_save, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_exist": files_exist, "files_read": files_read, "files_write": files_write, "files_new": files_new, "files_move": files_move, "files_delete": files_delete, "doc_read": doc_read,
             "search": search, "replace": replace, "scm": scm, "graph": graph, "commit_files": commit_files, "tasks": tasks}
 
 

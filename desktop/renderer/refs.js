@@ -1,32 +1,41 @@
 'use strict';
 // The task's own links in chat, notes and reports (md.js makes them): path/to/file.ts:234 and :234-236 open that file at that
-// line in the editor beside the chat, the lines lit for a moment; comment:k12 opens the file at that review comment; note:n4 and
+// line in the editor beside the chat, the lines lit with the caret on them; comment:k12 opens the file at that review comment; note:n4 and
 // doc:the-slug open a note or a doc (the Notes part registers how: REFS.open). A path is a link only when the file exists in
 // the task's folder (bridge files_exist); the other words are links as soon as they are drawn. Text only: nothing is ever markup.
 // Loaded after docs.js and comments.js, whose editors and comments it uses.
 
-const REFS = { exists: new Map(), asking: false, queued: new Set(), open: {} /* kind -> (id) => opens it, by the Notes part */ };
+const REFS = { exists: new Map(), asking: false, queued: new Set(), band: null, open: {} /* kind -> (id) => opens it, by the Notes part */ };
 
-// the file in the editor group beside the chat (the next group, else a new one to its right), at its line, the lines lit
+// a tab in the editor group beside the chat (the next group, else a new one to its right), so the chat stays in view
+function openBeside(tab) {
+  const chat = Layout.groupOf(S.layout, 'chat'), other = S.layout.groups.find((g) => g.id !== chat?.id);
+  repaint(tab.key);
+  if (other || !chat) return setLayout(Layout.open(S.layout, tab, other ? { group: other.id } : {}));
+  const split = Layout.split(Layout.open(S.layout, tab, { group: chat.id }), chat.id, tab.key, 'right', { moveIt: true });
+  return setLayout({ ...Layout.activate(split, chat.id, chat.active), focus: split.focus });  // the chat's group shows what it showed
+}
+// the file beside the chat at its line, the lines lit
 function openFileBeside(path, line = null, end = null) {
-  const key = `file:${path}`, tab = { kind: 'file', key, path }, chat = Layout.groupOf(S.layout, 'chat');
-  const other = S.layout.groups.find((g) => g.id !== chat?.id);
+  const key = `file:${path}`;
   D.reveal = line && { key, line };
-  repaint(key);
-  if (other || !chat) setLayout(Layout.open(S.layout, tab, other ? { group: other.id } : {}));
-  else setLayout(Layout.split(Layout.open(S.layout, tab, { group: chat.id }), chat.id, key, 'right', { moveIt: true }));
+  openBeside({ kind: 'file', key, path });
   if (line) lightLines(key, line, end || line);
 }
-// once the editor shows the file: the cursor on the line, the line in the middle, a band over the lines for two seconds
+// once the editor shows the file: the caret on the line, the line in the middle, a band over the lines until the caret
+// leaves them or another link lights others
 async function lightLines(key, line, end) {
+  REFS.band?.();
   for (let i = 0; i < 40; i++) {
-    const g = [...G.values()].find((x) => x.codeKey === key && x.code?.getModel());
+    const g = [...G.values()].find((x) => x.codeKey === key && x.code?.getModel() && activeTab(x.id)?.key === key);
     if (g) {
       const ed = g.code, last = Math.min(end, ed.getModel().getLineCount());
       ed.setPosition({ lineNumber: Math.min(line, last), column: 1 });
       ed.revealLineInCenter(Math.min(line, last));
+      ed.focus();
       const band = ed.createDecorationsCollection([{ range: new monaco.Range(line, 1, last, 1), options: { isWholeLine: true, className: 'bg-deep' } }]);
-      setTimeout(() => band.clear(), 2000);
+      const moved = ed.onDidChangeCursorPosition((e) => { if (e.position.lineNumber < line || e.position.lineNumber > last) REFS.band(); });
+      REFS.band = () => { band.clear(); moved.dispose(); REFS.band = null; };
       return;
     }
     await new Promise((r) => setTimeout(r, 100));
@@ -45,20 +54,29 @@ function openRef(ref) {
   return status(`✗ ${kind === 'note' ? 'Notes' : 'Docs'} cannot be opened here yet.`, 'bad');
 }
 
-// the words drawn in the page that are links: every comment:, note: and doc: word now, a path once its file is known to be there
+// the words drawn in the page that are links become link chips: every comment:, note: and doc: word now, a path once its
+// file is known to be there
 let marking = 0;
 function markRefs() {
   const paths = [];
-  for (const el of document.querySelectorAll('.ref:not([data-marked]), .fileref:not([data-marked])')) {
-    if (el.classList.contains('ref')) { el.dataset.marked = ''; makeLink(el, `Open ${el.dataset.ref}`); continue; }
+  for (const el of document.querySelectorAll('span.ref, span.fileref:not([data-marked])')) {
+    if (el.classList.contains('ref')) { makeLink(el); continue; }
     const have = REFS.exists.get(el.dataset.path);
     if (have === undefined) { paths.push(el.dataset.path); continue; }
     el.dataset.marked = '';
-    if (have) makeLink(el, `Open ${el.dataset.path}, line ${el.dataset.line}`);
+    if (have) makeLink(el);
   }
   if (paths.length) askExists(paths);
 }
-function makeLink(el, title) { el.classList.add('link'); el.setAttribute('role', 'link'); el.tabIndex = 0; el.title = title; }
+// the chip keeps the word's class and data, by which the page and its tests find it
+function makeLink(el) {
+  const { ref, path, line, end } = el.dataset, kind = ref ? ref.slice(0, ref.indexOf(':')) : 'path';
+  const chip = M3.linkChip({ kind, ref: ref ? ref.slice(kind.length + 1) : el.textContent,
+    onClick: () => (ref ? openRef(ref) : openFileBeside(path, Number(line), Number(end) || null)) });
+  chip.classList.add(el.className);
+  Object.assign(chip.dataset, el.dataset);
+  el.replaceWith(chip);
+}
 async function askExists(paths) {
   for (const p of paths) REFS.queued.add(p);
   if (REFS.asking) return;
@@ -75,12 +93,5 @@ async function askExists(paths) {
 
 addEventListener('DOMContentLoaded', () => {
   new MutationObserver(() => { cancelAnimationFrame(marking); marking = requestAnimationFrame(markRefs); }).observe(document.body, { childList: true, subtree: true });
-  const go = (e) => {
-    const file = e.target.closest?.('.fileref.link'), ref = e.target.closest?.('.ref.link');
-    if (file) { e.preventDefault(); openFileBeside(file.dataset.path, Number(file.dataset.line), Number(file.dataset.end) || null); }
-    else if (ref) { e.preventDefault(); openRef(ref.dataset.ref); }
-  };
-  document.addEventListener('click', go);
-  document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches?.('.fileref.link, .ref.link')) go(e); });
   markRefs();
 });

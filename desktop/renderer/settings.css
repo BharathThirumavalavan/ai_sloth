@@ -1,66 +1,78 @@
-/* The settings pages (settings.js). Only the app's own colours and sizes (app.css :root): nothing here names a colour
-   of its own, so a change to the app's look reaches these pages too. */
+/* The settings pages (settings.js), in the theme's tokens (components/theme.css). */
 /* Settings are a tab: the page fills its group's body (app.css .view), its section list on its left. */
-#view-settings { background: var(--bg); min-height: 0; font-size: 13px; --st-toc: clamp(100px, var(--st-toc-w, 200px), calc(100% - 500px)); }
-.st-actions > .icon-btn.danger { margin-left: auto; }  /* a remove button at the right end */
+#view-settings { background: var(--color-surface); min-height: 0; font-family: var(--font-sans); font-size: 13px; color: var(--color-on-surface); --st-toc: clamp(100px, var(--st-toc-w, 200px), calc(100% - 500px)); }
 .st-body { flex: 1; min-height: 0; display: flex; }
 #view-settings[hidden] { display: none; }
 /* the section list, VS Code's settings TOC (settingsEditor2.ts TOC_MIN_WIDTH, TOC_RESET_WIDTH): 200px to start, 100px
    at the narrowest, and it never leaves the page less than 500px (EDITOR_MIN_WIDTH) */
-.st-menu { width: var(--st-toc); flex-shrink: 0; box-sizing: border-box; border-right: 1px solid var(--line); padding: 12px 0; display: flex; flex-direction: column; overflow-y: auto; }
-.st-menu .st-fld { padding: 0 8px 8px; }
-.st-link { display: block; width: 100%; box-sizing: border-box; height: 22px; line-height: 22px; padding: 0 8px; border-radius: 0; color: var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }  /* a tree row */
-.st-link:hover { background: var(--ask); color: var(--text); }
-.st-link.on { background: var(--band); color: var(--text); box-shadow: inset 3px 0 0 var(--accent); }
-.st-menu-label { height: 22px; line-height: 22px; margin-top: 4px; padding: 0 8px; font-size: var(--fs-caps); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--dim2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }  /* a side bar section header's look */
+.st-menu { width: var(--st-toc); flex-shrink: 0; box-sizing: border-box; padding: 12px 0; display: flex; flex-direction: column; overflow-y: auto; background: var(--color-surface-container-low); }
+.st-menu .st-fld { padding: 0 16px 8px; }
 .st-main { flex: 1; min-width: 0; overflow-y: auto; padding: 24px 40px 0; }
-.st-page { max-width: 1100px; display: flex; flex-direction: column; gap: 14px; }  /* asked for: beside the menu at every width, growing to 1100px */
-.st-page h1 { margin: 0; font: inherit; font-size: 14px; font-weight: 600; color: var(--text); }  /* as #tasks-box h2 */
-.st-sub { margin: 4px 0 0; color: var(--body); }
-.st-sub.small { font-size: 12px; color: var(--dim); margin: 0; } .st-sub b { color: var(--body); font-weight: 400; }
-.st-note { border: 1px solid var(--line); background: var(--ask); border-radius: 8px; padding: 8px 12px; color: var(--body); }
-.st-note b { color: var(--text); font-weight: 400; }
-.st-dim { color: var(--dim2); } .st-amber { color: var(--amber); }
-/* Your part: one slider with three stops, their names under it, and one line for the stop chosen */
-.st-slider { display: flex; flex-direction: column; gap: 6px; }  /* full page width, as asked */
-.st-slider input[type="range"] { width: 100%; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.st-page { max-width: 1100px; display: flex; flex-direction: column; gap: 16px; }  /* asked for: beside the menu at every width, growing to 1100px */
+.st-sub { margin: 4px 0 0; color: var(--color-on-surface-variant); }
+.st-sub.small { font-size: 12px; margin: 0; }
+.st-dim { color: var(--color-on-surface-variant); } .st-amber { color: var(--color-warn-icon); }
+/* Human intervention: one slider with three stops, their names under it, and one line for the stop chosen */
+.st-slider { display: flex; flex-direction: column; gap: 8px; }  /* full page width, as asked */
+.st-slider input[type="range"] { width: 100%; margin: 0; accent-color: var(--color-primary); cursor: pointer; }
 .st-slider.mix input[type="range"] { opacity: .45; }
-.st-stops { display: grid; grid-template-columns: 1fr 1fr 1fr; color: var(--dim); font-size: 12px; }
+.st-stops { display: grid; grid-template-columns: 1fr 1fr 1fr; color: var(--color-on-surface-variant); font-size: 12px; }
 .st-stops > :nth-child(2) { text-align: center; } .st-stops > :last-child { text-align: right; }
-.st-stops .on { color: var(--text); }
-.st-list { border: 1px solid var(--edge); border-radius: 8px; overflow: hidden; }
-.st-row { display: flex; align-items: center; gap: 14px; width: 100%; box-sizing: border-box; min-height: 40px; padding: 4px 14px; border-top: 1px solid var(--line); color: var(--text); }
+.st-stops .on { color: var(--color-on-surface); }
+/* a list: a filled container, its rows apart by a hairline; a row with › opens its fields under it */
+.st-list { background: var(--color-surface-container-low); border-radius: var(--radius-large); overflow: hidden; }
+.st-row { display: flex; align-items: center; gap: 16px; width: 100%; box-sizing: border-box; min-height: 40px; padding: 4px 16px; border: 0; border-top: 1px solid var(--color-outline-variant); background: none; color: var(--color-on-surface); font: inherit; text-align: left; }
 .st-list > :first-child { border-top: 0; }
-button.st-row::after { content: '›'; color: var(--dim); font-size: 16px; line-height: 1; transition: transform .12s var(--ease); }
+button.st-row { cursor: pointer; }
+button.st-row::after { content: 'chevron_right'; font-family: 'Material Symbols Rounded'; font-size: 18px; line-height: 1; color: var(--color-on-surface-variant); transition: transform .12s var(--ease); }
 button.st-row.open::after { transform: rotate(90deg); }
-button.st-row:hover, .st-row.open { background: var(--ask); }
-.st-row b { font-weight: 400; } .st-row .st-n { color: var(--dim); width: 14px; }
-.st-row .st-v { margin-left: auto; color: var(--body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+button.st-row:hover, .st-row.open { background: var(--color-surface-container); }
+.st-row b { font-weight: 400; } .st-row .st-n { color: var(--color-on-surface-variant); width: 16px; }
+.st-row .st-v { margin-left: auto; color: var(--color-on-surface-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .st-row.static > :last-child:not(:first-child) { margin-left: auto; }
 .st-row > span:first-child, .st-row > b { white-space: nowrap; }
-.st-row.locked { background: var(--amber-bg); }
-.st-edit { background: var(--ask); border-top: 1px solid var(--line); padding: 10px 14px 14px; display: flex; flex-direction: column; gap: 12px; }
+.st-row.locked { background: var(--color-warn-container); }
+.st-edit { background: var(--color-surface-container); border-top: 1px solid var(--color-outline-variant); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .st-grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .st-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: end; } .st-grid3 .wide { grid-column: span 2; }
-.st-fld { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.st-fld label { color: var(--dim); font-size: 12px; }
-.st-in { height: 30px; box-sizing: border-box; background-color: var(--bg); border: 1px solid var(--edge); border-radius: 6px; color: var(--text); font: inherit; padding: 0 8px; width: 100%; }
-.st-in:disabled { color: var(--dim); }
-.st-in:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+.st-fld { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.st-fld label { color: var(--color-on-surface-variant); font-size: 12px; }
+.st-in { height: 32px; box-sizing: border-box; background-color: var(--color-surface-container-highest); border: 0; border-radius: var(--radius-small); color: var(--color-on-surface); font: inherit; padding: 0 12px; width: 100%; }
+.st-in:disabled { color: var(--color-on-surface-variant); }
+.st-in:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 0; }
 .st-in.st-narrow { width: 220px; }
-textarea.st-text { height: auto; padding: 6px 8px; line-height: 1.5; resize: vertical; }
+textarea.st-text { height: auto; padding: 8px 12px; line-height: 1.5; resize: vertical; }
+textarea.st-text[readonly] { color: var(--color-on-surface-variant); }
 /* the large editor: over the whole settings view, its buttons always in sight */
 .st-big { position: absolute; inset: 0; z-index: 5; background: #0009; display: flex; align-items: center; justify-content: center; }
-.st-big-box { width: min(860px, 92%); height: min(640px, 88%); box-sizing: border-box; background: var(--side); border: 1px solid var(--edge); border-radius: 10px; padding: var(--dlg-pad); display: flex; flex-direction: column; gap: 12px; }
-.st-big-box textarea.st-text { flex: 1; resize: none; padding: 10px 12px; }
+.st-big-box { width: min(860px, 92%); height: min(640px, 88%); box-sizing: border-box; background: var(--color-surface-container-high); border-radius: var(--radius-extra-large); box-shadow: var(--shadow-level-3); padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+.st-big-box textarea.st-text { flex: 1; resize: none; }
 .st-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .st-actions .st-hint { margin-left: auto; }
 /* asked for: Save in the settings view's bottom right corner on every page, whatever the page's length or the window's
    size. Placed against #view-settings (the tab's page), so it neither scrolls nor gets cut off. */
 .st-savebar { position: absolute; left: var(--st-toc); right: 0; bottom: 0; z-index: 5; flex-wrap: nowrap; justify-content: flex-end; box-sizing: border-box;  /* a strip of its own: the page scrolls under it, never beside its words */
-  background: var(--bg); border-top: 1px solid var(--line); padding: 10px var(--page-x); }
+  background: var(--color-surface-container); padding: 10px var(--page-x); }
 .st-page:has(.st-savebar) { padding-bottom: 72px; }  /* no row hides behind the bar */
-.st-hint { color: var(--dim); font-size: 12px; }
+.st-hint { color: var(--color-on-surface-variant); font-size: 12px; }
+.st-scope { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.st-groups { display: flex; flex-direction: column; gap: 4px; }
+.st-alert { background: var(--color-fail-container); border-radius: var(--radius-medium); padding: 12px 16px; color: var(--color-on-fail-container); }
+.st-said.ok { color: var(--color-success-icon); } .st-said.bad { color: var(--color-fail-icon); }
+.st-savebar .st-said { margin-left: auto; min-width: 0; font-size: 12px; }  /* in the bar it wraps beside Save, never under it */
+.mono { font-family: inherit; }
+.st-import { min-height: 150px; }
+/* names as chips: a skill or a tool; warn colours when this computer does not have it */
+.st-chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }  /* asked for: 8px between rows of chips */
+.st-edit > .st-actions { margin-top: 8px; }  /* and a little room above the buttons under them */
+.st-chip { display: inline-flex; align-items: center; gap: 4px; background: var(--color-surface-container-highest); border-radius: var(--radius-small); padding: 0 4px 0 12px; min-height: 28px; color: var(--color-on-surface); }
+.st-chip.missing { background: var(--color-warn-container); color: var(--color-on-warn-container); }
+.st-chip-note { font-size: 12px; }
+.st-chip button { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 999px; color: var(--color-on-surface-variant); }
+.st-chip button:hover { background: var(--color-surface-bright); color: var(--color-on-surface); }
+.st-chip button svg { width: 12px; height: 12px; }
+
+/* the buttons with words the rest of the window still draws by hand (cards, comments, docs, skills) */
 .st-btn { color: var(--text); }  /* its size: app.css's button rule */
 .st-btn:hover:not(:disabled) { background: var(--band); }
 .st-btn:disabled { color: var(--faint); cursor: default; }
@@ -69,38 +81,16 @@ textarea.st-text { height: auto; padding: 6px 8px; line-height: 1.5; resize: ver
 .st-save { background: var(--accent); border-color: var(--accent); color: #fff; }
 .st-save:hover { filter: brightness(1.15); }
 .st-save:disabled { background: none; border-color: var(--btn-line); color: var(--dim2); cursor: default; filter: none; }  /* the same look as a disabled Submit review */
-.st-scope { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.st-groups { display: flex; flex-direction: column; gap: 2px; }
-.st-group { display: flex; align-items: center; gap: 10px; min-height: 30px; } .st-group.off { color: var(--dim2); }
-.st-order { margin-left: auto; display: flex; gap: 4px; }
-.st-chk { display: flex; align-items: center; gap: 10px; cursor: pointer; min-height: 26px; }
-.st-chk input, .st-opt input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; flex-shrink: 0; }
-.st-alert { border: 1px solid var(--red); border-radius: 8px; padding: 8px 12px; color: var(--red); }
-.st-said.ok { color: var(--green); } .st-said.bad { color: var(--red); }
-.st-savebar .st-said { margin-left: auto; min-width: 0; font-size: 12px; }  /* in the bar it wraps beside Save, never under it */
-.mono { font-family: inherit; }
-/* the new-task form: which team the task starts with */
+
+/* the new-task form (tasks.js): which team the task starts with, and what this computer lacks */
 .st-opt { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 4px 12px; border-top: 1px solid var(--line); cursor: pointer; }
+.st-opt input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; flex-shrink: 0; }
 .st-opt:has(input:checked) { background: var(--ask); box-shadow: inset 3px 0 0 var(--accent); }
 .st-opt-words { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .st-opt-words > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-opt-words > .st-facts { color: var(--text); }
 .st-opt-words > .st-dim { font-size: 12px; color: var(--dim); }
-.st-import { min-height: 150px; }
-.st-file { display: inline-flex; align-items: center; cursor: pointer; }
+.st-opt .st-btn { flex-shrink: 0; }
 .st-agents { display: flex; flex-direction: column; }
-/* names as chips: a skill or a tool; amber when this computer does not have it */
-.st-chips { display: flex; flex-wrap: wrap; gap: 8px 6px; align-items: center; }  /* asked for: 8px between rows of chips */
-.st-edit > .st-actions { margin-top: 6px; }  /* and a little room above the buttons under them */
-.st-chip { display: inline-flex; align-items: center; gap: 6px; background: var(--band); border-radius: 4px; padding: 0 4px 0 10px; min-height: 24px; color: var(--text); }
-.st-chip.missing { background: var(--amber-bg); color: var(--amber); }
-.st-chip-note { font-size: 12px; }
-.st-chip button { width: 20px; height: 20px; border-radius: 999px; color: var(--dim); text-align: center; }
-.st-chip button:hover { background: var(--band); color: var(--text); }
-textarea.st-text[readonly] { color: var(--body); }
 .st-warn { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--amber); background: var(--amber-bg); border-radius: 8px; padding: 10px 12px; color: var(--amber); }
 .st-warn .st-actions { justify-content: flex-end; }  /* asked for: one agent per line */
-.st-opt .st-btn { flex-shrink: 0; }
-.st-actions .icon-btn.danger { margin-left: auto; }  /* a remove button sits at the right end */
-.st-chip button { display: inline-flex; align-items: center; justify-content: center; }
-.st-chip button svg { width: 12px; height: 12px; }

@@ -26,17 +26,19 @@ function paintPad() {
 function paintGlobals() {
   const globals = GP.list || [], rules = GP.rules?.rules || [], problems = GP.rules?.problems || [];
   foldSum('notepads', globals.length ? plural(globals.length, 'notepad') : '', true);
-  keyed($('#grp-notepads'), [globals, GP.folder, GP.list === null], () => [
-    globals.map((n) => h('button', { class: 'row pad-row', 'data-pad': GLOBAL + n.name, title: `${n.name}: shared by every task${n.rules ? ` · ${plural(n.rules, 'rule')}` : ''}` },
-      h('span', { class: 'grow', text: n.title }), n.kind === 'html' ? h('span', { class: 'pad-kind', text: 'html' }) : null)),
-    GP.list && !globals.length ? h('div', { class: 'quiet pad-none', title: GP.folder, text: 'No notepads yet.' }) : null]);
+  paintNotepadList();
   foldSum('rules', rules.length ? plural(rules.length, 'rule') : '', true);
-  keyed($('#grp-rules'), [rules, problems, !!GP.rules], () => [
-    problems.length ? h('button', { class: 'row rule-problems', 'data-rules': '', title: problems.join('\n') }, h('span', { class: 'grow', text: `${plural(problems.length, 'line')} not checked: see why` })) : null,
-    rules.map((r) => h('button', { class: 'row rule-row', 'data-rules': r.id, title: `${r.id} (${r.notepad}): ${r.words}` },
-      h('span', { class: 'rule-id', text: r.id }), h('span', { class: 'grow', text: r.words }))),
-    GP.rules && !rules.length && !problems.length ? h('div', { class: 'quiet pad-none', text: 'No rules: a notepad line that ends in a check: tag is one.' }) : null]);
+  const unchecked = problems.length ? [{ id: 'problems', label: `${plural(problems.length, 'line')} not checked: see why`, title: problems.join('\n'), icon: 'warning', iconClass: 'text-warn-icon' }] : [];
+  sideList($('#grp-rules'), { label: 'Rules', onPick: openRules,
+    items: [...unchecked, ...rules.map((r) => ({ id: r.id, label: `${r.id} ${r.words}`, title: `${r.id} (${r.notepad}): ${r.words}`, icon: 'rule' }))],
+    empty: GP.rules ? h('div', { class: 'quiet pad-none', text: 'No rules: a notepad line that ends in a check: tag is one.' }) : null });
   if (S.layout?.groups.some((g) => g.active === 'rules')) Tabs.repaint('rules');
+}
+
+function paintNotepadList() {
+  sideList($('#grp-notepads'), { label: 'Notepads', selected: S.view === 'pad' ? S.padId : null, onPick: (id) => { GP.shown = null; showPad(id); },  // read again: the file may have changed
+    items: (GP.list || []).map((n) => ({ id: GLOBAL + n.name, label: n.title, icon: n.kind === 'html' ? 'html' : 'description', title: `${n.name}: shared by every task${n.rules ? ` · ${plural(n.rules, 'rule')}` : ''}` })),
+    empty: GP.list ? h('div', { class: 'quiet pad-none', title: GP.folder, text: 'No notepads yet.' }) : null });
 }
 
 async function refreshGlobals() {
@@ -47,32 +49,34 @@ async function refreshGlobals() {
   paintGlobals();
 }
 
-// The rules tab: every rule of the notepads as one table (bridge rules_show, rules.py show), what cannot be checked above it.
+const quietLine = (text) => h('p', { class: 'm-0 px-3 text-body-medium text-on-surface-variant', text });
 function paintRulesTab(host) {
   const rules = GP.rules?.rules || [], problems = GP.rules?.problems || [], fileOf = (pad) => (GP.list || []).find((n) => n.title === pad)?.name;
-  const cell = (text, cls) => h('td', { class: cls, text: String(text ?? '') });
-  host.replaceChildren(h('div', { class: 'rules-page' },
-    problems.length ? h('div', { class: 'rules-problems' }, h('span', { class: 'section-label', text: 'Not checked' }), h('ul', {}, problems.map((p) => h('li', { text: p })))) : null,
+  const notepad = (r) => (fileOf(r.notepad) ? M3.button({ label: r.notepad, variant: 'text', size: 28, onClick: () => { GP.shown = null; showPad(GLOBAL + fileOf(r.notepad)); } }) : r.notepad);
+  host.replaceChildren(h('div', { class: 'flex flex-col gap-6 p-6 font-sans' },
+    problems.length ? h('section', { class: 'flex flex-col gap-2', 'aria-label': 'Not checked' }, M3.header({ title: 'Not checked' }),
+      h('ul', { class: 'm-0 flex flex-col gap-1 pl-8 text-body-medium text-warn-icon' }, problems.map((p) => h('li', { text: p })))) : null,
     lintSection(GP.rules?.lint),
-    !GP.rules ? null : !rules.length ? h('div', { class: 'empty', text: 'No rules yet: a notepad line that ends in a check: tag is one.' })
-      : h('div', { class: 'table-scroll md' }, h('table', {},
-        h('thead', {}, h('tr', {}, ['Rule', 'Notepad', 'What it says', 'Checker', 'Checks', 'When'].map((t) => h('th', { text: t })))),
-        h('tbody', {}, rules.map((r) => h('tr', { 'data-rule': r.id }, cell(r.id, 'rule-id'),
-          h('td', {}, fileOf(r.notepad) ? h('button', { type: 'button', class: 'link', 'data-pad': GLOBAL + fileOf(r.notepad), title: `Open ${r.notepad}, line ${r.line}`, text: r.notepad,
-            onclick: () => { GP.shown = null; showPad(GLOBAL + fileOf(r.notepad)); } }) : r.notepad),
-          cell(r.words), cell([r.check, ...(r.args || [])].join(' ') + (r.langs ? ` (${r.langs.join(', ')})` : '')), cell(r.target), cell([r.when].flat().join(', ')))))))));
+    !GP.rules ? null : h('section', { class: 'flex flex-col gap-2', 'aria-label': 'Notepad rules' }, M3.header({ title: 'Notepad rules' }),
+      !rules.length ? quietLine('No rules yet: a notepad line that ends in a check: tag is one.')
+        : M3.inlineTable({ columns: ['Rule', 'Notepad', 'What it says', 'Checker', 'Checks', 'When'],
+          rows: rules.map((r) => [r.id, notepad(r), r.words, [r.check, ...(r.args || [])].join(' ') + (r.langs ? ` (${r.langs.join(', ')})` : ''), r.target, [r.when].flat().join(', ')]) }))));
 }
-// The Lint section: only the user's lint rules (Lint rules.json, rules.py show "lint") and the warnings about them, such as a linter
-// that is not installed. Errors of the code are review comments (comments.js), never rows here.
+// Only the user's lint rules (rules.py show "lint") and warnings about them; errors of the code are review comments.
 function lintSection(lint) {
   if (!lint) return null;
   const rules = lint.rules || [], warnings = lint.problems || [];
-  const how = (r) => Object.entries(r.enforce || {}).map(([lang, e]) => `${lang}: ${e.linter} ${[e.rule].flat().join(', ')}`).join('; ');
-  return h('section', { class: 'lint-rules mb-4 flex flex-col gap-2', 'aria-label': 'Lint' }, h('span', { class: 'section-label', text: 'Lint' }),
-    warnings.length ? h('ul', { class: 'lint-warnings flex flex-col gap-1 text-xs text-amber' }, warnings.map((w) => h('li', { text: w }))) : null,
-    rules.length ? h('div', { class: 'table-scroll md' }, h('table', {}, h('thead', {}, h('tr', {}, ['Rule', 'What it says', 'Enforced by'].map((t) => h('th', { text: t })))),
-      h('tbody', {}, rules.map((r) => h('tr', { 'data-lint': r.id }, h('td', { class: 'rule-id', text: r.id }), h('td', { text: r.words }), h('td', { text: how(r) }))))))
-      : h('div', { class: 'quiet', text: 'No lint rules yet: a card asks you before a new one is kept.' }));
+  const row = (r, lang, e) => {
+    const el = M3.ruleRow({ rule: r.words, language: lang, maps: `${e.linter} ${[e.rule].flat().join(', ')}` });
+    el.dataset.lint = el.title = r.id;
+    return el;
+  };
+  return h('section', { class: 'lint-rules flex flex-col gap-2', 'aria-label': 'Lint' }, M3.header({ title: 'Lint' }),
+    rules.length ? h('div', { class: 'flex flex-col' },
+      h('div', { class: 'flex h-8 items-center gap-4 px-3 text-label-medium-emphasized text-on-surface-variant' }, h('span', { class: 'flex-1', text: 'Rule' }), h('span', { class: 'w-32', text: 'Language' }), h('span', { class: 'w-56', text: 'Maps to' })),
+      rules.flatMap((r) => Object.entries(r.enforce || {}).map(([lang, e]) => row(r, lang, e))))
+      : quietLine('No lint rules yet: a card asks you before a new one is kept.'),
+    warnings.length ? h('div', { class: 'lint-warnings flex flex-col items-start gap-2' }, warnings.map((w) => M3.statusBadge({ role: 'warn', label: w }))) : null);
 }
 Tabs.register('rules', { view: 'rules', name: () => 'Rules', title: () => 'Every rule of the global notepads', icon: () => Files.icon('list'), paint: (t, { host }) => paintRulesTab(host) });
 const openRules = () => Tabs.open({ kind: 'rules', key: 'rules' });
@@ -121,7 +125,8 @@ function paintPadView() {
           h('div', { class: 'pad-text md' }, md(e.text), e.files?.length ? thumbs(e.files) : null))));
   if (padFresh) S.finds?.pad.run();  // the text on the page changed: find again in what shows now
   if (S.view === 'pad') paintSuggest();  // the entry's waiting suggestions: their marks, and Share with team beside the find box
-  for (const r of document.querySelectorAll('#grp-pad .pad-row, #grp-notepads .pad-row')) r.classList.toggle('current', S.view === 'pad' && r.dataset.pad === S.padId);
+  for (const r of document.querySelectorAll('#grp-pad .pad-row')) r.classList.toggle('current', S.view === 'pad' && r.dataset.pad === S.padId);
+  paintNotepadList();
   Tabs.paint();  // the tab's name and its title actions follow the entry shown, the delete question and the box
 }
 
@@ -245,17 +250,9 @@ async function savePad(e) {
 function wirePad() {
   $('#pad-add').addEventListener('click', () => togglePadNew(true));
   $('#notepad-add').addEventListener('click', () => togglePadNew(true, null, true));
-  for (const list of [$('#grp-pad'), $('#grp-notepads')]) {
-    list.addEventListener('click', (e) => {
-      const r = e.target.closest('[data-pad]');
-      if (!r) return;
-      if (globalName(r.dataset.pad)) GP.shown = null;  // read again: the file may have changed since
-      showPad(r.dataset.pad);
-    });
-  }
-  $('#grp-rules').addEventListener('click', (e) => { if (e.target.closest('[data-rules]')) openRules(); });
+  $('#grp-pad').addEventListener('click', (e) => { const r = e.target.closest('[data-pad]'); if (r) showPad(r.dataset.pad); });
   $('#rules-open').addEventListener('click', openRules);
-  $('#activity [data-activity="rules"]').addEventListener('click', refreshGlobals);  // read again: the notepads may have changed on disk
+  $('#activity [data-id="rules"]').addEventListener('click', refreshGlobals);  // read again: the notepads may have changed on disk
   $('#pad-box').addEventListener('submit', savePad);
   $('#pad-cancel').addEventListener('click', () => togglePadNew(false));
   for (const el of [$('#pad-new-title'), $('#pad-new-text')]) {
