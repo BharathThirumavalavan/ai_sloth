@@ -183,8 +183,8 @@ step('the header says the app, the task, where it runs and what waits', async ()
     ['dot', 'visible', 'The coordinator is working']);
   assert.ok(await js(`const i = document.querySelector('#brand img'); return i.complete && i.naturalWidth > 0`), 'the app icon shows in the window\'s top bar');
   // the page owns the top bar and draws the window's own minimise, maximise and close at its right end
-  assert.deepEqual(await js(`return [...document.querySelectorAll('#win-ctl [data-win]')].map((b) => [b.dataset.win, b.getAttribute('aria-label'), b.querySelector('.icon').textContent, b.getBoundingClientRect().right <= innerWidth])`),
-    [['min', 'Minimise', 'remove', true], ['max', 'Maximise or restore', 'crop_square', true], ['close', 'Close', 'close', true]]);
+  assert.deepEqual(await js(`return [...document.querySelectorAll('#win-ctl [data-win]')].map((b) => [b.dataset.win, b.getAttribute('aria-label'), b.querySelector('svg path, svg rect')?.tagName, b.getBoundingClientRect().right <= innerWidth])`),
+    [['min', 'Minimise', 'path', true], ['max', 'Maximise or restore', 'rect', true], ['close', 'Close', 'path', true]], 'drawn as one set (their sizes: the centre line step)');
   // minimise reaches the window without an error; the hidden test window is not really minimised (it would show on the desktop)
   const win = [...windows.values()][0].win, asked = [];
   win.minimize = () => asked.push('min');
