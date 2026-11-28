@@ -435,8 +435,8 @@ app.whenReady().then(async () => {
         children: [{ agent: 'builder/retry-tests', working_on: 'Writing the 429 test', progress: 40, from_message: 'u12' }, { agent: 'builder/docs', working_on: 'Docs', progress: null, from_message: null }] });
         const lines = [...row.querySelectorAll('[data-background]')].map((l) => l.textContent);
         row.querySelector('[aria-label="More detail"]').click(); row.querySelector('[data-kind=msg]').click();
-        return [lines, calls]`);
-      assert.deepEqual(r, [['subdirectory_arrow_rightretry-testsWriting the 429 test40%chatu12', 'subdirectory_arrow_rightdocsDocs'], ['detail', 'msg:u12']]);
+        return [lines, [...row.querySelectorAll('[role=progressbar]')].map((b) => b.firstChild.style.width), calls]`);
+      assert.deepEqual(r, [['subdirectory_arrow_rightretry-testsWriting the 429 testchatu12', 'subdirectory_arrow_rightdocsDocs'], ['40%'], ['detail', 'msg:u12']]);
     });
 
     await step('agents chip: the popup shows background agents; a msg: link or More detail in it closes it and reaches its callback', async () => {
