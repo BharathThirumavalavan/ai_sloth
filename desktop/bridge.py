@@ -514,12 +514,13 @@ def changes_of(repo):
 
 def scm(issue, g):
     """The Source Control view: per repository its branch (a short hash when detached), its short path, how many
-    commits it is ahead of and behind its upstream, and its changed files, staged and not (changes_of)."""
+    commits it is ahead of and behind its upstream, and its changed files, staged and not (changes_of). An error when
+    git cannot read one of them, so the view says so rather than leaving it out."""
     out = []
     for repo in repos_of(g):
         changed = changes_of(repo)
         if changed is None:
-            continue
+            return {"error": f"git cannot read {Path(repo).name}."}
         branch = (R.git(repo, "branch", "--show-current") or "").strip() or (R.git(repo, "rev-parse", "--short", "HEAD") or "").strip()
         ahead, behind = (R.git(repo, "rev-list", "--left-right", "--count", "HEAD...@{upstream}") or "0 0").split()
         out.append({"repo": repo, "name": Path(repo).name, "short": f"…/{Path(repo).parent.name}", "branch": branch,

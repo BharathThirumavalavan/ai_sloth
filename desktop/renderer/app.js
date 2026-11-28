@@ -231,6 +231,7 @@ async function refreshState(force) {
 
 const refreshTeam = () => once('team', async () => {
   const asked = ++S.teamAsked, r = await api.call('team');
+  Panes.said('team', r.error);
   if (r.error) return status(`Could not read the team: ${r.error}`, 'bad');
   if (asked <= S.teamStale) return null;  // asked before a terminal opened: it would close that terminal's tab
   S.team = r;
@@ -968,6 +969,7 @@ const back = () => go('chat');  // the chat shown: what its tab does
 // ---- files: the task's folder as a tree (one level read at a time), and one file shown read-only ----------------
 async function filesLevel(sub) {
   const r = await api.call('files_list', { sub, compact: prefs.compactFolders });
+  if (!sub) Panes.said('files', r.error);
   if (r.error) throw new Error(r.error);
   return r.entries;
 }
@@ -1264,7 +1266,9 @@ function wire() {
   addEventListener('focus', () => S.filesTree.refresh());  // files change outside the window too
   addEventListener('focus', paintSecrets);  // the ai_sloth command or another window may have changed them
   document.querySelectorAll('.group').forEach(wireFold);
-  $('#files-refresh').addEventListener('click', () => S.filesTree.refresh());
+  $('#files-refresh').dataset.refresh = 'files';
+  Panes.reloads('files', () => S.filesTree.refresh());
+  Panes.reloads('team', refreshTeam);
   // deepest first, so every folder is closed, not only the outer ones (a stuck copy of a row is not the row)
   $('#files-collapse').addEventListener('click', () => [...document.querySelectorAll('#grp-files .ft-dir[aria-expanded="true"]')].filter((r) => !r.closest('.tree-sticky')).reverse().forEach((r) => r.click()));
   // links in notes, the footer and the panel; a known term shows its meaning under the input

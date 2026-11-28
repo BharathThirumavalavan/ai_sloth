@@ -10,6 +10,8 @@ function taskState(t) {
 
 async function refreshTasks() {
   const r = await api.tasks.list();
+  Panes.said('tasks', r.error);
+  if (r.error) return;
   S.tasks = r.tasks || [];
   paintTasks();
 }

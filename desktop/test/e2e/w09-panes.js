@@ -142,7 +142,7 @@ module.exports = (step, T) => {
       await settled();
       const body = `document.querySelector('${pane('changes')} > .pane-body')`;
       assert.ok(await T.js(`return ${body}.scrollHeight > ${body}.clientHeight + 200`), 'Changes is longer than its pane');
-      const heads = () => Promise.all([box(`${pane('repos')} > .fold`), box(`${pane('changes')} > .fold`), box(`${pane('graph')} > .fold`)]);
+      const heads = () => Promise.all(['repos', 'changes', 'graph'].map((n) => box(`${pane(n)} > .side-title > .fold`)));
       const [before, side] = [await heads(), await box('#side-scroll')];
       await T.js(`${body}.scrollTop = 400`);
       await T.sleep(150);
