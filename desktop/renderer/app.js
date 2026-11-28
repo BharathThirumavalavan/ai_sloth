@@ -68,6 +68,15 @@ function cssHex(name) {
   ctx.fillRect(0, 0, 1, 1);
   return `#${[...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
 }
+// Appearance sets the four theme colours on the page: open editors and terminals take them at once.
+const themeKey = () => ['primary', 'secondary', 'tertiary', 'background'].map((k) => document.documentElement.style.getPropertyValue(`--theme-${k}`)).join();
+let themeWas = themeKey();
+new MutationObserver(() => {
+  if (themeKey() === themeWas) return;
+  themeWas = themeKey();
+  Editor.retheme();
+  for (const f of document.querySelectorAll('iframe[src="term.html"]')) f.contentWindow?.termTheme?.();
+}).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
 // A word the task gave a meaning: the meaning is shown by the page's own small card, not the desktop's tooltip.
 function withMeaning(el, attrs) {
   const term = attrs['data-term'] !== undefined && S.st?.terms?.[Number(attrs['data-term'])];
