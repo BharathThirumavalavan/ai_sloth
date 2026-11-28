@@ -30,7 +30,8 @@ const crumbsOf = (rel) => rel.split('/').map((text, i, all) => ({ text, reveal: 
 // rel: what Copy Path and Copy Relative Path copy. crumbs: its breadcrumbs, [{ text, reveal (a path in Files) }].
 // reveal(tab): Reveal in Side Bar. dirty(tab): edits not saved, for a kind that is not a Monaco model (settings).
 const TABS = {
-  chat: { view: 'chat', page: '#page-chat', name: () => 'Chat', title: () => 'The chat with the coordinator (ctrl+1 when it is the first group)', icon: () => shellIcon('chat'), paint: () => {} },
+  chat: { view: 'chat', page: '#page-chat', name: () => 'Chat', title: () => 'The chat with the coordinator (ctrl+1 when it is the first group)', icon: () => shellIcon('chat'), paint: () => {},
+    crumbs: () => (S.st ? [base(S.st.cwd || ''), issueKey() || S.st.name, S.st.task].filter(Boolean).map((text) => ({ text })) : null) },
   settings: { view: 'settings', page: '#view-settings', glyph: 'settings', name: () => 'Settings', title: () => 'Settings (ctrl+,)', icon: () => shellIcon('settings'), paint: () => paintSettingsTab(), dirty: () => Settings.dirty() },
   file: { view: 'file', name: (t) => (t.path ? base(t.path) : 'New file'), title: (t) => t.path || 'New file', icon: (t) => Files.iconFor(t.path ? base(t.path) : 'new.txt'), paint: (t, at) => paintFileTab(t, at),
     path: (t) => t.path && `${S.st?.cwd || ''}/${t.path}`, rel: (t) => t.path, crumbs: (t) => (t.path ? crumbsOf(t.path) : null), reveal: (t) => t.path && revealInFiles(t.path) },
@@ -260,6 +261,7 @@ function paintTabs() {
     const tabs = lg.tabs.map((t) => ({ t, gid: id, T: tabKind(t), name: tabKind(t).name(t), note: tabKind(t).note?.(t), cls: tabKind(t).cls?.(t), on: t.key === lg.active, dirty: isDirty(t.key), preview: lg.preview === t.key }));
     keyed(g.strip, [l.groups.length, tabs.map((r) => [r.t.key, r.name, r.note, r.cls, r.on, r.dirty, r.preview, !!r.t.pinned])], () => tabs.map(tabOnStrip));
     paintActions(g, activeTab(id));
+    paintCrumbs(g, activeTab(id));  // the chat's follow the task's name
     rows.push(...tabs.filter((r) => r.t.kind !== 'chat'));
   }
   paintFacts();
@@ -281,11 +283,9 @@ function chatHead(gid, on) {
   return chip;
 }
 const pillAttrs = (t, on) => ({ 'data-key': t.key, 'data-tab-kind': t.kind, draggable: 'true', class: `mx-1 self-center${on ? ' on' : ''}` });
-const CHIP_ROLE = { ts: 'info', tsx: 'info', py: 'info', go: 'info', js: 'warn', jsx: 'warn', json: 'warn', html: 'fail', rs: 'fail', css: 'success', sh: 'success' };
 function tabLead(T, name) {
-  const ext = /\.(\w{1,4})$/.exec(name)?.[1].toLowerCase();
-  if (T.glyph || !ext) return { icon: T.glyph || 'description' };
-  return { chip: { text: ext.toUpperCase(), role: CHIP_ROLE[ext] || 'neutral' } };
+  const chip = Files.typeChip(name);
+  return T.glyph || !chip ? { icon: T.glyph || 'description' } : { chip };
 }
 function tabOnStrip({ t, gid, T, name, note, cls, on, dirty, preview }) {
   if (T.hides) return withId(M3.editorTab({ label: name, icon: T.glyph, active: on, onHide: () => closeTab(t.key, gid) }), null, pillAttrs(t, on));
@@ -455,8 +455,17 @@ async function mountCode(g, body, tab, rt) {
   if (g.viewStates[tab.key]) ed.restoreViewState(g.viewStates[tab.key]);
   g.codeFor = rt;
   g.codeKey = tab.key;
-  if (D.reveal?.key === tab.key) { ed.setPosition({ lineNumber: D.reveal.line, column: 1 }); ed.revealLineInCenter(D.reveal.line); D.reveal = null; ed.focus(); }
+  const line = D.reveal?.key === tab.key && D.reveal.line;
   ed.layout();
+  if (line) {
+    D.reveal = null;
+    ed.setPosition({ lineNumber: line, column: 1 });
+    ed.revealLineInCenter(line);
+    const top = ed.getVisibleRanges()[0]?.startLineNumber;
+    if (top > 1) ed.setScrollTop(ed.getTopForLineNumber(top));  // the first line shown whole, not cut by the editor's top edge
+    ed.focus();
+  }
+  markMatches(ed);  // search.js
   paintReviewComments();  // comments.js: the cards of the file now shown
 }
 
@@ -624,6 +633,7 @@ function askName(headline, value, done, run) {
   const name = value.lastIndexOf('/') + 1, dot = value.lastIndexOf('.');
   input.setSelectionRange(name, dot > name ? dot : value.length);
 }
+const newFolder = (at) => askName('New folder', at, 'Create', (name) => api.call('files_new', { path: name, folder: true }));
 
 function deleteFile(path, folder) {
   const busy = unsaved(path);
@@ -645,7 +655,7 @@ function fileMenu(path, folder, row) {
   const copy = (text) => { api.copy(text); status('✓ Copied.', 'ok'); }, at = folder ? `${path}/` : folderOf(path);
   M3.menu({ label: `Actions on ${path}`, items: [
     { label: 'New File', icon: 'note_add', onClick: () => newFile(at) },
-    { label: 'New Folder', icon: 'create_new_folder', onClick: () => askName('New folder', at, 'Create', (name) => api.call('files_new', { path: name, folder: true })) },
+    { label: 'New Folder', icon: 'create_new_folder', onClick: () => newFolder(at) },
     'divider',
     { label: 'Copy Path', icon: 'content_copy', onClick: () => copy(`${S.st?.cwd || ''}/${path}`) },
     { label: 'Copy Relative Path', icon: 'link', onClick: () => copy(path) },
@@ -883,5 +893,6 @@ function wireDocs() {
   $('#side-scroll').addEventListener('dblclick', (e) => { const t = activeTab(); if (t && e.target.closest('[data-path]:not([aria-expanded])')) setLayout(Layout.keepOpen(S.layout, S.layout.focus, t.key)); });
   document.addEventListener('dragend', endDrag);
   $('#files-add').addEventListener('click', () => newFile());
+  $('#files-folder').addEventListener('click', () => newFolder(''));
 }
 addEventListener('DOMContentLoaded', wireDocs);

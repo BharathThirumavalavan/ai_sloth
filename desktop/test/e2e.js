@@ -134,7 +134,7 @@ const CHAT_TAB = '.egroup [data-key="chat"]';
 // A session's page is its editor tab beside the chat: hidden, the chat is all there is again, with its own message box.
 const PANEL_SHUT = `document.querySelector('#panel').hidden && document.querySelector('#view-chat').getClientRects().length > 0 && !document.querySelector('#composer').hidden && !document.querySelector('.egroup [data-key^="session:"], .egroup [data-key^="smith:"]')`;
 const SESSION_X = '.egroup [data-key^="session:"][aria-selected="true"] button, .egroup [data-key^="smith:"][aria-selected="true"] button';
-const rowWords = (sel) => `[...document.querySelectorAll('${sel} .tree-row')].map((r) => { const c = r.cloneNode(true); c.querySelectorAll('.icon').forEach((i) => i.remove()); return c.textContent; }).join(' / ')`;
+const rowWords = (sel) => `[...document.querySelectorAll('${sel} .tree-row')].map((r) => { const c = r.cloneNode(true); c.querySelectorAll('.icon, .ft-chip').forEach((i) => i.remove()); return c.textContent; }).join(' / ')`;
 const typeTo = (sel, line) => js(`const m = document.querySelector(${JSON.stringify(sel)}); m.focus(); m.value = ${JSON.stringify(line)}`);  // type() is the chat's box only
 // Settings, the way a user gets there: the gear at the activity strip's foot
 const openSettings = () => click('#settings-open');
@@ -454,16 +454,19 @@ step('the side bar: steps, Source Control\'s changes as a tree with their status
   assert.equal(await js(`return ${rowWords('#grp-changes')}`),
     `Repositories / ${path.basename(fx.repo)}…/${path.basename(path.dirname(fx.repo))}master* / Changes2 / app / names.jsU / reminders.jsM`, 'the repository with its branch, marked as changed; its Changes, a folder, the files with their letters');
   assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-changes .scm-file')].map((r) => [r.title, r.dataset.letter, getComputedStyle(r.querySelector('.scm-letter')).color])`),
-    [['app/names.js · Untracked', 'U', 'rgb(188, 238, 205)'], ['app/reminders.js · Modified', 'M', 'rgb(242, 227, 158)']], 'each letter in a badge of its status colour, its word in the tooltip');
+    [['app/names.js · Untracked', 'U', 'oklch(0.907 0.0793209 211.699)'], ['app/reminders.js · Modified', 'M', 'rgb(255, 218, 214)']], 'each letter in a round badge, M red and U teal as E13 draws them, its word in the tooltip');
   assert.equal(await js(`return document.querySelector('#activity [data-badge=\"scm\"]').textContent`), '2', 'the Source Control icon counts the changes');
-  // a group's sum shows only while it is folded (as Team's does); open, its title's tooltip still says it
-  const sum = (g) => js(`const f = document.querySelector('.group[data-group="${g}"] .fold'); return [getComputedStyle(f.querySelector('.fold-sum')).display !== 'none', f.title]`);
-  assert.deepEqual(await sum('changes'), [false, '2 changes'], 'open: no sum beside the title');
-  await click('.group[data-group="changes"] .fold');
-  await until('Changes folded', `document.querySelector('.group[data-group="changes"]').classList.contains('is-folded')`);
-  assert.deepEqual(await sum('changes'), [true, '2 changes'], 'folded: the sum shows');
-  await click('.group[data-group="changes"] .fold');
-  await until('Changes open again', `!document.querySelector('.group[data-group="changes"]').classList.contains('is-folded')`);
+  assert.deepEqual(await js(`return [document.querySelector('#side-name').textContent, !!document.querySelector('.group[data-group="changes"] .fold')]`), ['Source Control', false], 'Source Control named once, by the side bar\'s title (E13)');
+  // a group's sum shows only while it is folded; open, its title's tooltip still says it (Graph: its commits)
+  const sum = () => js(`const f = document.querySelector('.group[data-group="graph"] .fold'); return [getComputedStyle(f.querySelector('.fold-sum')).display !== 'none', f.title]`);
+  const said = await js(`return document.querySelector('.group[data-group="graph"] .fold-sum').textContent`);
+  assert.match(said, /^\d+ commits?$/, 'Graph sums its commits');
+  assert.deepEqual(await sum(), [false, said], 'open: no sum beside the title');
+  await click('.group[data-group="graph"] .fold');
+  await until('folded', `document.querySelector('.group[data-group="graph"]').classList.contains('is-folded')`);
+  assert.deepEqual(await sum(), [true, said], 'folded: the sum shows');
+  await click('.group[data-group="graph"] .fold');
+  await until('open again', `!document.querySelector('.group[data-group="graph"]').classList.contains('is-folded')`);
   assert.deepEqual(await js(`return [...document.querySelectorAll('.group[data-group] .fold-sum')].filter((x) => x.textContent && !x.classList.contains('when-folded')).map((x) => x.textContent)`), [], 'every group\'s sum is for folded groups only');
   assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-changes [aria-expanded] > .tree-twisty')].map((a) => getComputedStyle(a, '::before').content)`), ['"chevron_right"', '"chevron_right"', '"chevron_right"'], 'Repositories, Changes and the folder fold');
   // a folder row folds: its files go and its chevron turns back; a second click brings them back
@@ -1489,10 +1492,11 @@ step('files: the task folder as a tree that starts closed, with VS Code\'s file 
   assert.equal(await js(`return document.querySelector('#grp-files .ft-file[data-path="README.md"] .ft-size').textContent`), `${Buffer.byteLength(readme)} B`);
   await click('#grp-files .ft-dir[data-path="app"]');
   await until('the folder opens to its files', `[...document.querySelectorAll('#grp-files .ft-dir[data-path="app"] + .ft-kids .ft-name')].map((r) => r.textContent).join('|') === 'names.js|reminders.js'`);
-  // each row has the Material Icon Theme's picture VS Code shows: a .js file, a README, a .txt file, an open folder named app
+  // each row's mark, as E16 draws them: a two-letter type its tab's chip (JS, MD), another file the Material Icon Theme's
+  // picture VS Code shows (a .txt file), a folder Material's outline folder, open
   await openTab('code');
-  assert.deepEqual(await js(`const src = (p) => document.querySelector('#grp-files [data-path="' + p + '"] img.ft-icon')?.getAttribute('src'); return [src('app/names.js'), src('README.md'), src('long.txt'), src('app'), document.querySelector('#grp-files [data-path="app/names.js"] img.ft-icon').naturalWidth > 0]`),
-    ['icons/javascript.svg', 'icons/readme.svg', 'icons/document.svg', 'icons/folder-app-open.svg', true]);
+  assert.deepEqual(await js(`const icon = (p) => document.querySelector('#grp-files [data-path="' + p + '"] .ft-icon'); return [icon('app/names.js').textContent, icon('README.md').textContent, icon('long.txt').getAttribute('src'), icon('app').textContent, icon('long.txt').naturalWidth > 0]`),
+    ['JS', 'MD', 'icons/document.svg', 'folder_open', true]);
   await shot('files-icons');
   await click('#grp-files .ft-file[data-path="app/names.js"]');
   await until('the file in the editor, as a tab', `!!document.querySelector('#view-file')?.getClientRects().length && ${CRUMBS} === 'app/names.js' && D.code?.getModel()?.uri.path === '/app/names.js' && document.querySelector('.doc-tab:not([data-tab-kind="chat"]).on [data-part=label]')?.textContent === 'names.js'`, 15000);

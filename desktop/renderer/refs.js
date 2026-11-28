@@ -30,7 +30,7 @@ async function lightLines(key, line, end) {
       ed.setPosition({ lineNumber: Math.min(line, last), column: 1 });
       ed.revealLineInCenter(Math.min(line, last));
       ed.focus();
-      const band = ed.createDecorationsCollection([{ range: new monaco.Range(line, 1, last, 1), options: { isWholeLine: true, className: 'bg-deep' } }]);
+      const band = ed.createDecorationsCollection([{ range: new monaco.Range(line, 1, last, 1), options: { isWholeLine: true, className: 'bg-deep', marginClassName: 'bg-deep border-l-3 border-primary' } }]);
       const moved = ed.onDidChangeCursorPosition((e) => { if (e.position.lineNumber < line || e.position.lineNumber > last) REFS.band(); });
       REFS.band = () => { band.clear(); moved.dispose(); REFS.band = null; };
       return;
