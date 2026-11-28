@@ -7,7 +7,7 @@ figure.mermaid:has(> .fig-board) { width: 100%; }  /* a board has no size of its
 .fig-stage > img { grid-area: 1 / 1; max-width: 100%; height: auto; }  /* every step in one cell: the box is the largest step's size, so the controls never move */
 .fig-stage > img:not(.on) { visibility: hidden; }
 .fig-steps { display: flex; align-items: center; justify-content: center; gap: var(--gap); margin-top: 12px; white-space: normal; }
-.fig-count { min-width: 7ch; font-size: 12px; color: var(--dim); text-align: center; }
+.fig-count { min-width: 7ch; font-size: var(--fs-small); color: var(--dim); text-align: center; }
 .fig-steps .tiny:disabled { background: none; color: var(--dim2); cursor: default; }
 .fig-source { margin: 0; color: var(--body); font: inherit; white-space: pre-wrap; }
-.fig-error { margin: 8px 0 0; font-size: 12px; color: var(--red); }
+.fig-error { margin: 8px 0 0; font-size: var(--fs-small); color: var(--red); }

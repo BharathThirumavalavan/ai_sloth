@@ -35,7 +35,7 @@
 /* a file's type as its tab shows it, a small rounded chip (Files.iconFor): 20px wide in the 16px slot, so every name starts in line */
 .ft-icon.ft-chip { width: 20px; height: 16px; margin: 0 -2px; display: inline-flex; align-items: center; justify-content: center; }
 .ft-row[data-git="ignored"] .ft-icon { opacity: .55; }
-.ft-note { min-height: 28px; display: flex; align-items: center; color: var(--faint); font-size: 12px;
+.ft-note { min-height: 28px; display: flex; align-items: center; color: var(--faint); font-size: var(--fs-small);
   padding: 0 8px 0 calc(46px + var(--depth, 0) * var(--tree-indent)); }
 .ft-error { color: var(--red); padding-top: 3px; padding-bottom: 3px; overflow-wrap: anywhere; }
 /* a file with syntax errors, as VS Code's Explorer: its name and its count in red (over git's colour) */
@@ -57,7 +57,7 @@
 /* the New file form's header (a file itself has none) */
 .fv-head { display: flex; align-items: center; gap: var(--gap); padding: 8px var(--page-x); min-height: 44px; border-bottom: 1px solid var(--line); min-width: 0; }
 .fv-path { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fv-meta { font-size: 12px; white-space: nowrap; color: var(--dim); }
+.fv-meta { font-size: var(--fs-small); white-space: nowrap; color: var(--dim); }
 /* a preview's find box (Ctrl+F) and a report's Share with team, floating at its top right as the editor's find does */
 .fv-float { position: absolute; top: 6px; right: 20px; z-index: 4; display: flex; align-items: center; gap: 6px; }
 .fv-float .fv-find:not(.open) { display: none; }
@@ -66,7 +66,7 @@
 .fv-quiet { padding: 14px 24px; color: var(--faint); }
 /* The text: one row per line, as wide as the longest, so long lines scroll sideways. The line number is drawn here,
    not in the page, so selecting and copying gives the text alone; it stays in place while the text scrolls under it. */
-.fv-lines { min-width: max-content; padding: 8px 0; counter-reset: fv-line; font-size: 13px; line-height: 1.7; color: var(--body); tab-size: 4; }
+.fv-lines { min-width: max-content; padding: 8px 0; counter-reset: fv-line; font-size: var(--fs); line-height: 1.7; color: var(--body); tab-size: 4; }
 .fv-l { white-space: pre; height: 1.7em; padding-right: 24px; }
 .fv-l::before { counter-increment: fv-line; content: counter(fv-line); display: inline-block; position: sticky; left: 0;
   width: calc(var(--digits, 3) * 1ch + 40px); padding: 0 16px 0 24px; text-align: right; color: var(--faint); background: var(--bg);
@@ -81,11 +81,11 @@
 
 /* Search inside the file: every match marked, the current one stronger. */
 .fv-find { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }  /* one control of its page's .head-tools */
-.fv-find-text { width: 190px; height: var(--ctl-h); box-sizing: border-box; background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; color: var(--text); font: inherit; font-size: 12px; padding: 0 8px; outline: none; }
+.fv-find-text { width: 190px; height: var(--ctl-h); box-sizing: border-box; background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; color: var(--text); font: inherit; font-size: var(--fs-small); padding: 0 8px; outline: none; }
 .fv-find-text:focus { border-color: var(--accent); }
 .fv-find.none .fv-find-text { border-color: var(--red); }
-.fv-find-count { min-width: 62px; font-size: 12px; color: var(--dim); white-space: nowrap; text-align: right; }
-.fv-find button { height: var(--ctl-h); min-width: var(--icon-w); border: 1px solid var(--btn-line); border-radius: 6px; font-size: 12px; color: var(--body); padding: 0 6px; }
+.fv-find-count { min-width: 62px; font-size: var(--fs-small); color: var(--dim); white-space: nowrap; text-align: right; }
+.fv-find button { height: var(--ctl-h); min-width: var(--icon-w); border: 1px solid var(--btn-line); border-radius: 6px; font-size: var(--fs-small); color: var(--body); padding: 0 6px; }
 .fv-find button:has(> svg) { border: 0; }  /* an icon has no border; Aa, a word, keeps it */
 .fv-find button:hover { background: var(--band); color: var(--text); }
 .fv-find button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
@@ -108,24 +108,24 @@
 
 /* ---- the plain editor and New file: the text on the terminal's darker fill, so editing never looks like reading;
    a footer with what happened at its left and the words-only buttons at its right (Cancel, then the main one) ---- */
-.fv-act { color: var(--text); font-size: 12px; }
+.fv-act { color: var(--text); font-size: var(--fs-small); }
 .fv-act:hover { background: var(--band); }
 .fv-edit-box { display: flex; background: var(--screen); }
 .fv-edit { flex: 1; min-height: 100%; margin: 0; padding: 8px var(--page-x); border: 0; outline: none; resize: none; background: transparent;
-  color: var(--text); font-family: inherit; font-size: 13px; line-height: 1.7; tab-size: 4; white-space: pre; caret-color: var(--accent-text); }
+  color: var(--text); font-family: inherit; font-size: var(--fs); line-height: 1.7; tab-size: 4; white-space: pre; caret-color: var(--accent-text); }
 .fv-edit:focus-visible { outline: none; }
 .fv-foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--gap); padding: 10px var(--page-x); border-top: 1px solid var(--line); }
-.fv-said-line { margin-right: auto; min-width: 0; font-size: 12px; color: var(--dim); overflow-wrap: anywhere; }
+.fv-said-line { margin-right: auto; min-width: 0; font-size: var(--fs-small); color: var(--dim); overflow-wrap: anywhere; }
 .fv-said-line.bad { color: var(--red); }
 .fv-new { padding: 18px var(--page-x); display: flex; flex-direction: column; gap: 6px; }
-.fv-label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--dim); max-width: 560px; }
-.fv-name { height: var(--ctl-h); background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; color: var(--text); font: inherit; font-size: 13px; padding: 0 8px; outline: none; }
+.fv-label { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-small); color: var(--dim); max-width: 560px; }
+.fv-name { height: var(--ctl-h); background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; color: var(--text); font: inherit; font-size: var(--fs); padding: 0 8px; outline: none; }
 .fv-name:focus { border-color: var(--accent); }
-.fv-hint { font-size: 12px; color: var(--dim); }
+.fv-hint { font-size: var(--fs-small); color: var(--dim); }
 /* A markdown file's preview, as VS Code's Markdown Preview: headings by level (weight and a line under the two first,
    never above 14px), links in One Dark Pro's blue, inline code in a grey box, code blocks coloured by language (editor.js). */
-.fv-md h4[data-level] { color: var(--text); font-weight: 600; font-size: 14px; margin-top: 12px; }
+.fv-md h4[data-level] { color: var(--text); font-weight: 600; font-size: var(--text-title-medium); margin-top: 12px; }
 .fv-md h4[data-level="1"], .fv-md h4[data-level="2"] { padding-bottom: 4px; border-bottom: 1px solid var(--line); }
-.fv-md h4[data-level="3"], .fv-md h4[data-level="4"] { font-size: 13px; }
+.fv-md h4[data-level="3"], .fv-md h4[data-level="4"] { font-size: var(--fs); }
 .fv-md .link { color: #61afef; }
 .fv-md pre { color: #abb2bf; line-height: 1.5; tab-size: 4; }
