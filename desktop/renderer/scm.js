@@ -106,8 +106,8 @@ function commitBox(repo) {
     { label: 'Commit & Push', icon: 'upload', onClick: async () => { if ((await commitShown(repo)).ok) gitDo(repo.repo, 'scm_push', {}, 'Push'); } },
   ] }).open(e.currentTarget);
   return h('div', { class: 'flex flex-col gap-2 px-5 py-2' }, message, h('div', { class: 'flex gap-0.5' },
-    withId(M3.button({ label: 'Commit', icon: 'check', variant: 'tonal', onClick: () => commitShown(repo) }), 'scm-commit-button', { class: 'flex-1 justify-center rounded-r-extra-small' }),
-    withId(M3.iconButton({ icon: 'arrow_drop_down', label: 'Commit actions', variant: 'tonal', onClick: commitAnd }), 'scm-commit-more', { class: 'rounded-l-extra-small', 'aria-haspopup': 'menu' })));
+    withId(M3.button({ label: 'Commit', icon: 'check', variant: 'filled', onClick: () => commitShown(repo) }), 'scm-commit-button', { class: 'flex-1 justify-center rounded-r-extra-small' }),
+    withId(M3.iconButton({ icon: 'arrow_drop_down', label: 'Commit actions', variant: 'filled', onClick: commitAnd }), 'scm-commit-more', { class: 'rounded-l-extra-small', 'aria-haspopup': 'menu' })));
 }
 async function commitShown(repo) {
   const r = await gitDo(repo.repo, 'scm_commit', { message: SC.message[repo.repo] || '' }, 'Commit');
