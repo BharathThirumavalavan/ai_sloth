@@ -124,9 +124,10 @@
     return el;
   }
 
+  const DIALOG_PANEL = 'relative box-border flex w-full min-w-70 max-w-md flex-col gap-4 rounded-extra-large bg-surface-container-high p-6 font-sans shadow-level-3';
   // A native modal <dialog>, so focus stays inside and Escape closes it.
   function dialog({ icon: name, headline, body, actions = [], onClose } = {}) {
-    const panel = h('div', { class: 'relative box-border flex w-full min-w-70 max-w-md flex-col gap-4 rounded-extra-large bg-surface-container-high p-6 font-sans shadow-level-3' },
+    const panel = h('div', { class: DIALOG_PANEL },
       name && icon(name, { size: 24, cls: 'self-center text-secondary' }),
       headline && h('h2', { class: `m-0 text-headline-small text-on-surface ${name ? 'text-center' : ''}`, text: headline }),
       body && h('div', { class: 'text-body-medium text-on-surface-variant', text: body }),
@@ -168,5 +169,5 @@
   const elevation = ({ level = 0 } = {}) => h('div', { class: `box-border flex size-24 flex-col items-center justify-center gap-0.5 rounded-medium font-sans ${LEVEL[level]}` },
     h('span', { class: 'text-title-small-emphasized text-on-surface', text: `Level ${level}` }), h('span', { class: 'text-label-small text-on-surface-variant', text: `${SHADOW_DP[level]} dp` }));
 
-  Object.assign(root.M3, { SHAPES, shape, header, brandTitle, card, floatingCard, popover, menu, dialog, divider, avatar, elevation });
+  Object.assign(root.M3, { SHAPES, shape, header, brandTitle, card, floatingCard, popover, menu, dialog, DIALOG_PANEL, divider, avatar, elevation });
 })(window);

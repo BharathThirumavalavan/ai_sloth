@@ -71,7 +71,7 @@ functions.
 | `filterChip` | `label`. `selected`. `disabled`. `onChange(selected)` | `M3.filterChip({ label: 'Errors', onChange: filter })` |
 | `assistChip` | `label`. `icon`. `elevated`. `disabled`. `onClick` | `M3.assistChip({ label: 'Open file', icon: 'description' })` |
 | `inputChip` | `label`. `icon`. `onRemove` (its ×) | `M3.inputChip({ label: 'agent-builder', icon: 'folder', onRemove })` |
-| `textField` | `label` (shown above it and naming it). `value`. `placeholder`. `icon` (at its end). `rows` (more than 1 makes it a textarea). `mono`. `maxlength`. `onInput(value)`. `el.input` is the input | `M3.textField({ label: 'Task name or Linear link', icon: 'link' })` |
+| `textField` | `label` (shown above it and naming it). `value`. `placeholder`. `icon` (at its end). `rows` (more than 1 makes it a textarea). `mono`. `maxlength`. `variant`: `'outlined'` or `'filled'` (a pill with its label inside, for dialogs; `el.append(x)` puts `x` at its end). `options`: a list of `[value, words]`, making it a select. `onInput(value)`. `el.input` is the input | `M3.textField({ label: 'Task name or Linear link', icon: 'link' })` |
 | `statusChip` | `role` (one of the five status roles). `label`. `icon`. `onClick` | `M3.statusChip({ role: 'warn', label: '1 warning' })` |
 | `switchControl` | `selected`. `disabled`. `label`. `onChange(selected)` | `M3.switchControl({ label: 'Wrap lines', onChange: wrap })` |
 | `checkbox` | `checked`. `disabled`. `label`. `onChange(checked)` | `M3.checkbox({ label: 'Include tests' })` |
@@ -96,7 +96,7 @@ functions.
 | `floatingCard` | `icon`. `title`. `body`. `actions` | `M3.floatingCard({ title: 'Sloth suggests', body, actions: [apply, dismiss] })` |
 | `popover` | `(panel, anchor, { onClose, side, align, box })`: springs `panel` open `'below'` or `'above'` `anchor` (or the rect `box`), lined up with its `'start'`, `'center'` or `'end'`, inside the window. Escape, a click outside, focus leaving it or a scroll that moves the anchor closes it. Returns `close()` | `const close = M3.popover(panel, button)` |
 | `menu` | `items`: a list of `{ label, icon, shortcut, selected, disabled, onClick }` or `'divider'`. `label`. `onClose`. `el.open(anchor)` springs it open under the anchor | `M3.menu({ items }).open(button)` |
-| `dialog` | `icon`. `headline`. `body`. `actions`. `onClose`. `el.openDialog()` and `el.closeDialog()`. `el.panel` is the dialog box alone | `const d = M3.dialog({ headline: 'Delete?', actions }); d.openDialog()` |
+| `dialog` | `icon`. `headline`. `body`. `actions`. `onClose`. `el.openDialog()` and `el.closeDialog()`. `el.panel` is the dialog box alone. `DIALOG_PANEL` is that box's classes, for a dialog the page keeps in its own overlay (a form) | `const d = M3.dialog({ headline: 'Delete?', actions }); d.openDialog()` |
 | `tooltip` | `(target, text, { side })`: adds a plain tooltip to `target` on hover and focus, below it or (`side: 'right'`) beside it. `tooltipEl(text)` is the bubble alone | `M3.tooltip(button, 'Refresh')` |
 | `divider` | `vertical`. `inset` | `M3.divider({ inset: true })` |
 | `avatar` | `initials`. `shape`: `'cookie9'` (the user's, by default), `'sunny'`, `'arch'` or `'circle'` (an agent's, by default). `size`: 24, 32 or 40. `agent`: a teal circle instead of the user's lime cookie. `label`. `onClick`: makes it a button, its label the tooltip | `M3.avatar({ initials: 'AS' })` |
