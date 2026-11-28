@@ -212,7 +212,8 @@ function wireComposer() {
     h('div', { class: 'text-title-large-emphasized text-on-surface', text: 'Drop to attach' }), h('div', { class: 'text-body-medium text-on-surface-variant', text: 'Pictures and files go with your next message.' }));
   const cover = () => {
     const chat = $('#page-chat'), r = chat.getClientRects().length ? chat.getBoundingClientRect() : null;
-    $('#drop').style.inset = r ? `${r.top}px ${innerWidth - r.right}px ${innerHeight - r.bottom}px ${r.left}px` : '';
+    const bottom = r && ($('#composer').getClientRects().length ? $('#composer').getBoundingClientRect().top : r.bottom - 16);
+    $('#drop').style.inset = r ? `${r.top + 16}px ${innerWidth - r.right + 16}px ${innerHeight - bottom}px ${r.left + 16}px` : '';
     $('#drop').hidden = false;
   };
   let depth = 0;  // dragenter and dragleave fire for every element the pointer crosses
