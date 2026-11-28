@@ -105,11 +105,10 @@ section.group.solo > .side-title > button.add { visibility: visible; }
 .side-hidden #main { margin-left: var(--card-gap); }
 /* Each section of the side bar is a pane: a --sec-h header that never scrolls away, its rows in their
    own scrolling box under it. Open panes share the height (paneview.js sets each one's share and limits); a folded one
-   is its header alone, docked at the bottom. */
+   is its header alone, in its place. */
 section.group { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
 section.group > :first-child { flex-shrink: 0; }
 section.group.docked { flex: none; }
-section.group.dock-first { margin-top: auto; }
 .pane-body { flex: 1; min-height: 0; overflow-y: auto; }
 .pane-body.more { mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }  /* more below: its last rows fade out */
 section.group.is-folded > .pane-body { display: none; }
@@ -126,7 +125,7 @@ section.group:not(.solo) > .side-title > button.add { position: absolute; right:
 section.group:is(:hover, :focus-within):not(.is-folded, .solo) > .side-title:has(> button.add) .fold-count { visibility: hidden; }
 section.group.off, section.group.tab-off { display: none; }
 #activity { flex-shrink: 0; display: flex; flex-direction: column; align-items: center; padding-bottom: 8px; position: relative; z-index: 7; }
-#app.board-open > :not(#activity, #board) { display: none !important; }
+#board { position: fixed; left: 0; right: 0; top: var(--title-h); bottom: var(--status-h); z-index: 9; }
 .row.show-all { color: var(--accent-text); padding-left: 22px; }
 .row.show-all:hover { background: var(--ask); }
 .side-title { position: relative; display: flex; gap: 4px; align-items: center; height: var(--sec-h); padding: 0 8px 0 0; }  /* 8px: the + ends where every row's own button ends */

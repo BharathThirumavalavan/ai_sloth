@@ -16,6 +16,9 @@ module.exports = (step, T) => {
   step('W29 appearance: a colour picked in Settings recolours the window at once and is kept; Reset to default brings the default back', async () => {
     await T.click(CHAT);
     await T.shot('w29-window-default');
+    await T.js(`openFile('app/names.js', 1, { preview: false })`);
+    await T.until('an editor open', `!!document.querySelector('#view-file .monaco-editor-background')`, 15000);
+    const sideBefore = await drawn('#side', 'backgroundColor');
     await openAppearance();
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#view-settings [data-hex]')].map((x) => x.dataset.hex + ' ' + x.value)`),
       ['primary #51d7ef', 'secondary #b1cbd1', 'tertiary #c1f369', 'background #111415'], 'each colour with its hex');
@@ -33,6 +36,8 @@ module.exports = (step, T) => {
       await T.until(`${k} kept`, async () => (await saved())[k] === v);
     }
     assert.equal(await drawn('#view-settings', 'backgroundColor'), 'rgb(28, 27, 31)', 'the page on the new background');
+    assert.equal(await drawn('.monaco-editor-background', 'backgroundColor'), 'rgb(28, 27, 31)', 'the open editor recoloured at once');
+    assert.notEqual(await drawn('#side', 'backgroundColor'), sideBefore, 'the side bar follows the background too');
     await T.shot('w29-appearance-alt');
     await T.click(CHAT);
     await T.shot('w29-window-alt');

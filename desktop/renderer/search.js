@@ -83,7 +83,7 @@ function hitLine(m, replacing = SR.replacing) {
   const out = [];
   let at = Math.min(m.text.length - m.text.trimStart().length, m.ranges[0]?.[0] ?? 0);  // the line's indent is not shown, as in VS Code
   for (const [a, b] of m.ranges) {
-    out.push(m.text.slice(at, a), h('span', { class: replacing ? 'sr-match sr-old rounded-extra-small bg-fail-container text-on-fail-container line-through' : 'sr-match rounded-extra-small bg-warn-container text-on-warn-container outline outline-warn-icon', text: m.text.slice(a, b) }));
+    out.push(m.text.slice(at, a), h('span', { class: replacing ? 'sr-match sr-old rounded-extra-small bg-fail-container text-on-fail-container line-through' : 'sr-match rounded-extra-small bg-warn-container font-bold text-on-warn-container', text: m.text.slice(a, b) }));
     if (replacing) out.push(h('span', { class: 'sr-new rounded-extra-small bg-success-container text-on-success-container', text: SR.rep }));
     at = b;
   }
@@ -98,6 +98,18 @@ function shown() {
 }
 const resultsSaid = (r, { files, count }) => (count ? `${plural(count, 'result')} in ${plural(files.length, 'file')}${r.truncated ? ' (the first ones only)' : ''}` : 'No results found.');
 
+// The matches in a file's editor while the file is among the results, marked as in the list (files.css .sr-mark).
+const WORD_SEPARATORS = '`~!@#$%^&*()-=+[{]}\\|;:\'",.<>/?';  // Monaco's own, for Match Whole Word
+function markMatches(ed) {
+  const model = ed.getModel(), path = model?.uri.path.slice(1);
+  let found = [];
+  if (SR.q && SR.res?.results?.some((f) => f.path === path)) {
+    try { found = model.findMatches(SR.q, false, SR.regex, SR.case, SR.word ? WORD_SEPARATORS : null, false); } catch { /* a pattern JavaScript cannot read: no marks */ }
+  }
+  ed.searchMarks ??= ed.createDecorationsCollection();
+  ed.searchMarks.set(found.map((m) => ({ range: m.range, options: { inlineClassName: 'sr-mark' } })));
+}
+
 const tool = (glyph, label, data) => withId(M3.iconButton({ icon: glyph, label }), null, { class: 'sr-act', ...data });
 
 function paintResults() {
@@ -106,6 +118,7 @@ function paintResults() {
   $('#search-panel .sr-all').disabled = !now.count;
   for (const el of SR.editors) if (el.isConnected) paintEditor(el); else SR.editors.delete(el);
   if (SR.editors.size) Tabs.paint();  // its tab is named by what was searched
+  for (const g of G.values()) if (g.code) markMatches(g.code);
   message.hidden = !r;
   $('#search-panel .sr-open').hidden = !now.count;
   if (!r) { said.textContent = ''; list.replaceChildren(); return; }

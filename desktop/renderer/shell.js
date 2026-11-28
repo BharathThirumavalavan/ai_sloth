@@ -216,7 +216,7 @@ const tasksButton = (open) => withId(M3.button({ label: 'Tasks', icon: 'view_kan
 function paintRail(tab, shown) {
   const rail = $('#activity nav');
   for (const b of rail.querySelectorAll('[data-id]')) b.hidden = !shown.includes(b.dataset.id);
-  rail.setActive(S.layout.sideOpen && !Board.isOpen() ? tab : null);
+  rail.setActive(S.layout.sideOpen && !S.sideSettings ? tab : null);
 }
 const railBadge = (part, badge) => $(`#activity [data-badge="${part}"]`).replaceChildren(...(badge ? [badge] : []));
 
@@ -247,24 +247,36 @@ function paintAgentsChip() {
 const TASK_STATUS = { running: { role: 'info', label: 'Working' }, asks: { role: 'warn', label: 'Waiting' }, stopped: { role: 'neutral', label: 'Stopped' }, idle: { role: 'neutral', label: 'Idle' } };
 const Board = (() => {
   const isOpen = () => !$('#board').hidden;
+  let back = null;
+  function frame() {
+    $('#board').replaceChildren(M3.h('div', { class: 'absolute inset-0 bg-scrim/32' }),
+      M3.h('div', { class: 'relative flex min-w-0 flex-1 flex-col rounded-large bg-surface-container-low font-sans shadow-level-3' },
+        M3.h('div', { class: 'flex shrink-0 items-center gap-2 py-2 pl-6 pr-3' }, M3.h('h2', { class: 'm-0 flex-1 text-title-large text-on-surface', text: 'Tasks' }),
+          withId(M3.iconButton({ icon: 'close', label: 'Close (Esc)', onClick: () => toggle(false) }), 'board-close')),
+        M3.h('div', { id: 'board-columns', class: 'flex min-h-0 flex-1 gap-2 overflow-x-auto px-2 pb-2' }),
+        M3.h('div', { class: 'absolute bottom-6 right-6' }, M3.extendedFab({ icon: 'add', label: 'New task', color: 'primary', onClick: () => { toggle(false); openNewTask(); } }))));
+  }
   function paint() {
     const stages = S.st?.stages || [], tasks = S.tasks || [];
     const stageOf = (t) => (stages.includes(t.stage) ? t.stage : stages[0]);
     const open = (t) => (t.current ? toggle(false) : Docs.leaveOk() && api.tasks.switch(t.issue));
-    $('#board').replaceChildren(
-      M3.h('div', { class: 'flex min-h-0 flex-1 gap-2 overflow-x-auto p-2' }, stages.map((name) => M3.boardColumn({ title: name,
-        cards: tasks.filter((t) => stageOf(t) === name).map((t) => withId(M3.taskCard({ id: t.id, title: t.title || t.cwd || '', agents: t.agents || [], status: TASK_STATUS[t.state] || TASK_STATUS.idle,
-          current: t.current, onClick: () => open(t) }), `board-${t.issue}`)) }))),
-      M3.h('div', { class: 'absolute bottom-6 right-6' }, M3.extendedFab({ icon: 'add', label: 'New task', color: 'primary', onClick: () => { toggle(false); openNewTask(); } })));
+    $('#board-columns').replaceChildren(...stages.map((name) => M3.boardColumn({ title: name,
+      cards: tasks.filter((t) => stageOf(t) === name).map((t) => withId(M3.taskCard({ id: t.id, title: t.title || t.cwd || '', agents: t.agents || [], status: TASK_STATUS[t.state] || TASK_STATUS.idle,
+        current: t.current, onClick: () => open(t) }), `board-${t.issue}`)) })));
   }
   function toggle(show = !isOpen()) {
+    const was = isOpen();
+    if (show && !was) back = document.activeElement;
     $('#board').hidden = !show;
-    $('#app').classList.toggle('board-open', show);
     $('#tasks-open').replaceWith(tasksButton(show));
-    paintSideBar();
-    if (show) { paint(); refreshTasks().then(paint); }
+    if (show) {
+      if (!$('#board-columns')) frame();
+      paint();
+      $('#board').focus();
+      refreshTasks().then(paint);
+    } else if (was && back?.isConnected) back.focus();
   }
-  return { toggle, paint, isOpen };
+  return { toggle, isOpen };
 })();
 
 const QUICK_ROW = 'state-layer m-0 flex min-h-10 w-full shrink-0 cursor-pointer items-center gap-3 rounded-medium border-0 bg-transparent px-3 text-left font-sans text-body-medium text-on-surface';
@@ -277,7 +289,6 @@ function wireShell() {
   document.addEventListener('mousedown', (e) => { if (!$('#task-quick').hidden && !e.target.closest('#task-quick, #command-center')) toggleTaskQuick(false); });
   // a click on the picked part again folds the side bar, so the rail's own clicks are read here
   $('#activity').addEventListener('click', (e) => { const b = e.target.closest('nav [data-id]'); if (b) showSideTab(b.dataset.id); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && Board.isOpen() && !e.defaultPrevented) Board.toggle(false); });
   $('#side-toggle').addEventListener('click', () => toggleSide());
   $('#panel-toggle').addEventListener('click', () => Panel.toggle());
   $('#panel-close').addEventListener('click', () => Panel.toggle(false));

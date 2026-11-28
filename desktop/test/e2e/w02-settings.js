@@ -42,8 +42,8 @@ module.exports = (step, T) => {
     await tabsAre('a change not saved shows the dot', ['Chat', 'Settings*!']);
     assert.deepEqual(await T.js(`const x = document.querySelector('${TAB} [data-part=close]'); return [x.textContent, x.getAttribute('aria-label'), getComputedStyle(x).opacity]`),
       ['circle', 'Close Settings: not saved, asks first', '1'], 'a dot in place of the ×');
-    assert.deepEqual(await T.js(`const s = document.querySelector('.st-savebar').getBoundingClientRect(), v = document.querySelector('#view-settings').getBoundingClientRect();
-      return [Math.round(v.bottom - s.bottom), Math.round(s.left - v.left), Math.round(v.right - s.right)]`), [0, 0, 0], 'the Save bar spans the page, at the tab\'s bottom');
+    assert.deepEqual(await T.js(`const b = document.querySelector('.st-savebar'), s = b.getBoundingClientRect(), p = b.closest('.st-page').getBoundingClientRect(), v = document.querySelector('#view-settings').getBoundingClientRect();
+      return [s.bottom <= v.bottom, Math.round(s.left - p.left), Math.round(p.right - s.right), b.firstElementChild.textContent]`), [true, 0, 0, 'checkSave changes'], 'Save with its tick first, at the page\'s left under its rows');
     await T.click('[data-save="tasks"]');
     await T.until('saved', `document.querySelector('.st-said.ok')`);
     await tabsAre('Save clears the dot', ['Chat', 'Settings*']);
@@ -94,6 +94,9 @@ module.exports = (step, T) => {
     await T.until('the profile card: the name, then Edit profile and Secrets', `document.querySelector('#profile') && [...document.querySelectorAll('#profile [data-act]')].map((b) => b.dataset.act).join() === 'person,key'`);
     await T.click('#profile [data-act="person"]');
     await T.until('Edit profile opens the fields', `document.querySelector('#profile [data-field="name"]')?.getClientRects().length > 0`);
+    await T.size(1600, 1000);
+    await T.until('the whole card, Save included, inside the window, above the avatar', `(() => { const r = document.querySelector('#profile').getBoundingClientRect(), s = [...document.querySelectorAll('#profile button')].find((b) => b.textContent === 'Save').getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= innerHeight && s.bottom <= innerHeight && r.bottom <= document.querySelector('#user-open').getBoundingClientRect().top; })()`);
     await T.js(`for (const [k, v] of [['name', 'Ada Lovelace'], ['email', 'ada@example.com'], ['about', 'Reviews the plans']]) { const i = document.querySelector('#profile [data-field="' + k + '"]'); i.value = v; i.dispatchEvent(new InputEvent('input', { bubbles: true })); }
       [...document.querySelectorAll('#profile button')].find((b) => b.textContent === 'Save').click()`);
     await T.until('saved: the card shut, the avatar shows the initials', `!document.querySelector('#profile') && document.querySelector('#user-open').textContent === 'AL' && document.querySelector('#user-open').getAttribute('aria-label') === 'Ada Lovelace: your profile'`);

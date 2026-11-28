@@ -147,11 +147,12 @@ function usesBox(full, s) {
     line('skill-when', SAYS_WHEN));
 }
 
-// The front matter shows as what it is, a block of YAML, as GitHub shows it.
-function skillPreview(text) {
-  const el = h('div', { class: 'fv-md md' }, MD.markdown(text.replace(/^---\n([\s\S]*?)\n---\n?/, '```yaml\n$1\n```\n')).map((n) => Files.dom(n)));
+// The front matter as the page's title: its name, its description under it (as skills.py reads them), then the body.
+function skillPreview(full, text) {
+  const s = SK.list?.plugins.flatMap((p) => p.skills).find((x) => x.full === full);
+  const el = h('div', { class: 'fv-md md' }, MD.markdown(text.replace(/^---\n[\s\S]*?\n---\n?/, '')).map((n) => Files.dom(n)));
   colourPreview(el);
-  return h('div', { class: 'skill-body min-h-0 flex-1 overflow-auto' }, el);
+  return h('div', { class: 'skill-body min-h-0 flex-1 overflow-auto' }, h('div', { class: 'skill-head px-6 pt-4' }, pageHead(s?.name || full.split(':')[1], s?.description)), el);
 }
 
 function skillWriter(full, s) {
@@ -185,7 +186,7 @@ function paintSkillTab(t, host) {
   paintSkillLists();
   if (s.text == null) return host.replaceChildren(h('div', { class: 'empty', text: s.problems ? s.problems.join(' ') : '' }));
   return host.replaceChildren(h('div', { class: 'skill-page flex min-h-0 flex-1 flex-col' }, s.asking ? h('div', { class: 'skill-asking mx-6 mt-4 shrink-0 font-sans text-body-medium text-fail-icon', role: 'alert', text: removeQuestion(t.full, s) }) : null,
-    usesBox(t.full, s), s.draft == null ? skillPreview(s.text) : skillWriter(t.full, s)));
+    usesBox(t.full, s), s.draft == null ? skillPreview(t.full, s.text) : skillWriter(t.full, s)));
 }
 
 function editSkill(full, on) {
@@ -202,7 +203,8 @@ async function saveSkill(full) {
   Object.assign(s, { text: s.draft, draft: null, said: '' });
   status(`✓ Saved ${full}. ${SAYS_WHEN}`, 'ok');
   Tabs.repaint(skillKey(full));
-  refreshSkills();  // its description may have changed
+  await refreshSkills();  // its description may have changed, and the preview's title shows it
+  Tabs.repaint(skillKey(full));
 }
 
 async function removeSkill(full) {
@@ -241,16 +243,17 @@ async function readImports() {
 function paintImport(host) {
   if (!SK.imports) { readImports(); return host.replaceChildren(h('div', { class: 'empty', text: 'Reading what Claude Code has…' })); }
   if (SK.imports.problems) return host.replaceChildren(h('div', { class: 'empty', text: SK.imports.problems.join(' ') }));
-  const rows = SK.imports, go = M3.button({ label: 'Import', icon: 'download', onClick: () => importSkills() });
+  const rows = SK.imports, go = M3.button({ label: 'Import', icon: 'download', size: 32, onClick: () => importSkills() });
   const count = () => { const n = rows.filter((r) => r.tick).length; go.setLabel(n ? `Import ${n}` : 'Import'); go.disabled = !n; };
   const tick = (r) => M3.checkbox({ checked: r.tick || r.here, disabled: r.here, label: r.here ? `${r.name} is here already` : `Import ${r.name}`, onChange: (on) => { r.tick = on; count(); } });
   host.replaceChildren(h('div', { class: 'skill-import flex min-h-0 flex-1 flex-col' },
     h('div', { class: 'flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-10 pb-4 pt-6 font-sans' }, pageHead('Import from Claude Code', 'The skills Claude Code has, to copy into the ones sessions use.'),
       rows.length ? h('div', { class: 'import-list flex max-w-5xl flex-col gap-1 rounded-large bg-surface-container-low p-2' }, rows.map((r) => h('label', { class: `import-row flex min-h-12 items-center gap-4 rounded-medium px-3 text-body-medium ${r.here ? 'text-on-surface-variant' : 'cursor-pointer bg-surface-container text-on-surface hover:bg-surface-container-high'}`, 'data-import': r.name, title: `${r.name}, copied as ${r.skill}` }, tick(r),
-        h('span', { class: 'import-name w-48 shrink-0 truncate', text: r.name }), h('span', { class: 'import-desc min-w-0 flex-1 truncate text-on-surface-variant', text: r.description }),
-        r.here ? withId(M3.statusBadge({ role: 'success', label: 'Here', icon: 'check_circle' }), null, { 'data-here': '' }) : null)))
+        h('span', { class: `import-name w-48 shrink-0 truncate ${r.here ? 'opacity-38' : ''}`, text: r.name }), h('span', { class: `import-desc min-w-0 flex-1 truncate text-on-surface-variant ${r.here ? 'opacity-38' : ''}`, text: r.description }),
+        r.here ? withId(M3.assistChip({ label: 'Here', icon: 'check_circle', disabled: true }), null, { 'data-here': '' }) : null)))
         : h('div', { class: 'empty', text: 'Claude Code has no skills here: none in ~/.claude/skills or its plugins.' })),
-    h('div', { class: 'fv-foot' }, h('span', { class: 'fv-said-line', text: `One already here is kept as it is. ${SAYS_WHEN}` }), go)));
+    h('div', { class: 'px-10 pb-6 pt-4 font-sans' }, h('div', { class: 'import-foot flex max-w-5xl items-center gap-4' },
+      h('span', { class: 'import-said min-w-0 flex-1 text-body-medium text-on-surface-variant', text: `One already here is kept as it is. ${SAYS_WHEN}` }), go))));
   return count();
 }
 Tabs.register('skill-import', { view: 'skill-import', glyph: 'download', name: () => 'Import from Claude Code', title: () => 'The skills Claude Code has (~/.claude), to copy into the ones sessions load',

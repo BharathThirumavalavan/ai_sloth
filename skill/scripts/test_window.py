@@ -137,5 +137,12 @@ ok("W13 ids under a lock: reviews and messages sent at the same moment each get 
 ok("W14 the guide fills in a folder whose name holds & and | as it is",
    "| Folder | /w/a&b|c |" in window.guide("t1", "builder", "/w/a&b|c") and "| You | builder |" in window.guide("t1", "builder", "/w/a&b|c"))
 
+with (G / "talk-sent.jsonl").open("a") as f:
+    f.write(json.dumps({"at": "2026-11-28T10:05:00Z", "text": "what's the progress on the links?"}) + "\n")
+got = call("coordinator", "send_message", text=NOTE, reply_to="u2")
+u2 = next(m for m in json.loads(call("coordinator", "list_messages")[1]) if m["id"] == "u2")
+ok("W15 a progress question answered with send_message is the reply: accepted, and the message reads as answered",
+   got == (True, "Sent message n6") and inbox()[-1]["re"] == 2 and u2["is_replied"] is True)
+
 print(f"{passed} of {passed + len(failed)} pass")
 sys.exit(1 if failed else 0)

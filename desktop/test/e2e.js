@@ -134,7 +134,7 @@ const CHAT_TAB = '.egroup [data-key="chat"]';
 // A session's page is its editor tab beside the chat: hidden, the chat is all there is again, with its own message box.
 const PANEL_SHUT = `document.querySelector('#panel').hidden && document.querySelector('#view-chat').getClientRects().length > 0 && !document.querySelector('#composer').hidden && !document.querySelector('.egroup [data-key^="session:"], .egroup [data-key^="smith:"]')`;
 const SESSION_X = '.egroup [data-key^="session:"][aria-selected="true"] button, .egroup [data-key^="smith:"][aria-selected="true"] button';
-const rowWords = (sel) => `[...document.querySelectorAll('${sel} .tree-row')].map((r) => { const c = r.cloneNode(true); c.querySelectorAll('.icon').forEach((i) => i.remove()); return c.textContent; }).join(' / ')`;
+const rowWords = (sel) => `[...document.querySelectorAll('${sel} .tree-row')].map((r) => { const c = r.cloneNode(true); c.querySelectorAll('.icon, .ft-chip').forEach((i) => i.remove()); return c.textContent; }).join(' / ')`;
 const typeTo = (sel, line) => js(`const m = document.querySelector(${JSON.stringify(sel)}); m.focus(); m.value = ${JSON.stringify(line)}`);  // type() is the chat's box only
 // Settings, the way a user gets there: the gear at the activity strip's foot
 const openSettings = () => click('#settings-open');
@@ -454,16 +454,19 @@ step('the side bar: steps, Source Control\'s changes as a tree with their status
   assert.equal(await js(`return ${rowWords('#grp-changes')}`),
     `Repositories / ${path.basename(fx.repo)}…/${path.basename(path.dirname(fx.repo))}master* / Changes2 / app / names.jsU / reminders.jsM`, 'the repository with its branch, marked as changed; its Changes, a folder, the files with their letters');
   assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-changes .scm-file')].map((r) => [r.title, r.dataset.letter, getComputedStyle(r.querySelector('.scm-letter')).color])`),
-    [['app/names.js · Untracked', 'U', 'rgb(188, 238, 205)'], ['app/reminders.js · Modified', 'M', 'rgb(242, 227, 158)']], 'each letter in a badge of its status colour, its word in the tooltip');
+    [['app/names.js · Untracked', 'U', 'oklch(0.907 0.0793209 211.699)'], ['app/reminders.js · Modified', 'M', 'rgb(255, 218, 214)']], 'each letter in a round badge, M red and U teal as E13 draws them, its word in the tooltip');
   assert.equal(await js(`return document.querySelector('#activity [data-badge=\"scm\"]').textContent`), '2', 'the Source Control icon counts the changes');
-  // a group's sum shows only while it is folded (as Team's does); open, its title's tooltip still says it
-  const sum = (g) => js(`const f = document.querySelector('.group[data-group="${g}"] .fold'); return [getComputedStyle(f.querySelector('.fold-sum')).display !== 'none', f.title]`);
-  assert.deepEqual(await sum('changes'), [false, '2 changes'], 'open: no sum beside the title');
-  await click('.group[data-group="changes"] .fold');
-  await until('Changes folded', `document.querySelector('.group[data-group="changes"]').classList.contains('is-folded')`);
-  assert.deepEqual(await sum('changes'), [true, '2 changes'], 'folded: the sum shows');
-  await click('.group[data-group="changes"] .fold');
-  await until('Changes open again', `!document.querySelector('.group[data-group="changes"]').classList.contains('is-folded')`);
+  assert.deepEqual(await js(`return [document.querySelector('#side-name').textContent, !!document.querySelector('.group[data-group="changes"] .fold')]`), ['Source Control', false], 'Source Control named once, by the side bar\'s title (E13)');
+  // a group's sum shows only while it is folded; open, its title's tooltip still says it (Graph: its commits)
+  const sum = () => js(`const f = document.querySelector('.group[data-group="graph"] .fold'); return [getComputedStyle(f.querySelector('.fold-sum')).display !== 'none', f.title]`);
+  const said = await js(`return document.querySelector('.group[data-group="graph"] .fold-sum').textContent`);
+  assert.match(said, /^\d+ commits?$/, 'Graph sums its commits');
+  assert.deepEqual(await sum(), [false, said], 'open: no sum beside the title');
+  await click('.group[data-group="graph"] .fold');
+  await until('folded', `document.querySelector('.group[data-group="graph"]').classList.contains('is-folded')`);
+  assert.deepEqual(await sum(), [true, said], 'folded: the sum shows');
+  await click('.group[data-group="graph"] .fold');
+  await until('open again', `!document.querySelector('.group[data-group="graph"]').classList.contains('is-folded')`);
   assert.deepEqual(await js(`return [...document.querySelectorAll('.group[data-group] .fold-sum')].filter((x) => x.textContent && !x.classList.contains('when-folded')).map((x) => x.textContent)`), [], 'every group\'s sum is for folded groups only');
   assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-changes [aria-expanded] > .tree-twisty')].map((a) => getComputedStyle(a, '::before').content)`), ['"chevron_right"', '"chevron_right"', '"chevron_right"'], 'Repositories, Changes and the folder fold');
   // a folder row folds: its files go and its chevron turns back; a second click brings them back
@@ -1489,10 +1492,11 @@ step('files: the task folder as a tree that starts closed, with VS Code\'s file 
   assert.equal(await js(`return document.querySelector('#grp-files .ft-file[data-path="README.md"] .ft-size').textContent`), `${Buffer.byteLength(readme)} B`);
   await click('#grp-files .ft-dir[data-path="app"]');
   await until('the folder opens to its files', `[...document.querySelectorAll('#grp-files .ft-dir[data-path="app"] + .ft-kids .ft-name')].map((r) => r.textContent).join('|') === 'names.js|reminders.js'`);
-  // each row has the Material Icon Theme's picture VS Code shows: a .js file, a README, a .txt file, an open folder named app
+  // each row's mark, as E16 draws them: a two-letter type its tab's chip (JS, MD), another file the Material Icon Theme's
+  // picture VS Code shows (a .txt file), a folder Material's outline folder, open
   await openTab('code');
-  assert.deepEqual(await js(`const src = (p) => document.querySelector('#grp-files [data-path="' + p + '"] img.ft-icon')?.getAttribute('src'); return [src('app/names.js'), src('README.md'), src('long.txt'), src('app'), document.querySelector('#grp-files [data-path="app/names.js"] img.ft-icon').naturalWidth > 0]`),
-    ['icons/javascript.svg', 'icons/readme.svg', 'icons/document.svg', 'icons/folder-app-open.svg', true]);
+  assert.deepEqual(await js(`const icon = (p) => document.querySelector('#grp-files [data-path="' + p + '"] .ft-icon'); return [icon('app/names.js').textContent, icon('README.md').textContent, icon('long.txt').getAttribute('src'), icon('app').textContent, icon('long.txt').naturalWidth > 0]`),
+    ['JS', 'MD', 'icons/document.svg', 'folder_open', true]);
   await shot('files-icons');
   await click('#grp-files .ft-file[data-path="app/names.js"]');
   await until('the file in the editor, as a tab', `!!document.querySelector('#view-file')?.getClientRects().length && ${CRUMBS} === 'app/names.js' && D.code?.getModel()?.uri.path === '/app/names.js' && document.querySelector('.doc-tab:not([data-tab-kind="chat"]).on [data-part=label]')?.textContent === 'names.js'`, 15000);
@@ -2063,7 +2067,7 @@ step('a team member\'s page is a real terminal on its session: it shows what the
 step('the Team\'s +: a new member for this task only (its role text goes to the command\'s stdin) and a plain terminal with its own live page', async () => {
   const kept = [path.join(fx.g, 'group.json'), path.join(fx.hcDir, 'states.json')].map((f) => [f, fs.readFileSync(f)]);
   const fake = path.join(fx.root, 'fake-member.py'), log = path.join(fx.root, 'member.log');
-  // a stand-in for the ai_sloth command's member and terminal: what the engine does, done to the test's own files
+  // a stand-in for the ai_sloth command's member: what the engine does, done to the test's own files
   fs.writeFileSync(fake, `#!/usr/bin/env python3
 import json, os, subprocess, sys
 from pathlib import Path
@@ -2080,11 +2084,7 @@ if a[0] == "member" and a[2] == "remove":
     del j["agents"][name]
     st.pop(name, None)
     out = "removed %s from %s" % (name, a[1])
-elif a[0] == "terminal" and a[2:3] == ["close"]:
-    j["terminals"].remove(a[3])
-    st.pop(a[3], None)
-    out = "closed %s-%s" % (a[1], a[3])
-elif a[0] == "member":
+else:
     name, base, model = a[3:6]
     if name == "late":
         sys.exit("error: member: " + a[1] + " is not running; resume it first, then add the member")
@@ -2094,10 +2094,6 @@ elif a[0] == "member":
     st[name] = "idle"
     subprocess.run([os.environ["HC"], "send", a[1] + "-coordinator", "[from the user] I added a team member to this task: " + name], check=True)
     out = "added %s (%s, %s) to %s" % (name, base, model, a[1])
-else:
-    j["terminals"] = j.get("terminals", []) + ["terminal"]
-    st["terminal"] = "idle"
-    out = "opened " + a[1] + "-terminal"
 (g / "group.json").write_text(json.dumps(j))
 (hc / "states.json").write_text(json.dumps(st))
 print(out)
@@ -2143,13 +2139,19 @@ print(out)
   assert.equal(sent() - before, 1, 'the coordinator got one message');
   assert.deepEqual(await js(`const r = document.querySelector('#grp-team .card[data-role="docs"]'); return [r.closest('.member').textContent, r.title]`),
     ['○docs', 'Open the docs\'s terminal · allowed to: read and report · haiku · medium'], 'a name and a dot; its card and model in the tooltip');
-  // a terminal: the command opens it, its row has a terminal's mark and its dot, and its page is its live terminal
+  // a terminal: the pty host opens it straight away, no engine run; its tab shows at once, its page is its live terminal
   fs.writeFileSync(path.join(fx.hcDir, 'attach.txt'), 'A PLAIN SHELL\n');
   await click('#team-add');
-  await click('#team-menu [data-add="terminal"]');
+  const tabAfter = await js(`const t0 = performance.now(), on = () => document.querySelector('#panel-tabs .panel-tab.on .panel-name')?.textContent === 'terminal';
+    document.querySelector('#team-menu [data-add="terminal"]').click();
+    return new Promise((done) => { const tick = () => (on() ? done(performance.now() - t0) : performance.now() - t0 > 5000 ? done(null) : requestAnimationFrame(tick)); tick(); })`);
+  assert.ok(tabAfter !== null && tabAfter < 300, `its panel tab shows within 300 ms of the + (took ${tabAfter} ms)`);
   const frame = `document.querySelector('iframe[data-term="terminal"]')`, rows = `(${frame}?.contentWindow.termText?.() || '')`;
   await until('its panel tab opens on its live terminal', `document.querySelector('#panel-tabs .panel-tab.on .panel-name')?.textContent === 'terminal' && !${frame}.hidden && (${rows}).includes('A PLAIN SHELL')`, 15000);
-  assert.deepEqual(runs().at(-1), [['terminal', fx.issue], '']);
+  const cwd = JSON.parse(kept[0][1]).cwd.coordinator;
+  assert.deepEqual([fx.calls().filter((c) => c[0] === 'run').at(-1), runs().at(-1)[0][0], JSON.parse(fs.readFileSync(path.join(fx.g, 'group.json'))).terminals],
+    [['run', '--bg', '--no-parent', '--name', `${fx.issue}-terminal`, '--label', `group=${fx.issue}`, '--label', 'role=terminal', '--cwd', cwd, process.env.SHELL || 'bash'], 'member', ['terminal']],
+    'a shell in the task\'s folder, listed in group.json; the ai_sloth command did not run');
   await until('its row under Team', `document.querySelector('#grp-team .card.shell[data-role="terminal"]') !== null`, 8000);
   assert.deepEqual(await js(`const r = document.querySelector('#grp-team .card.shell[data-role="terminal"]'), box = ${frame}.closest('.panel-view'); return [!!r.querySelector('.role-icon'), r.querySelector('.who').textContent, r.classList.contains('current'), box.dataset.panel, box.querySelector('[data-shell-note]').hidden, !!box.querySelector('.progress-line')]`),
     [true, 'terminal', true, 'term:terminal', true, false], 'a terminal shows no state: no dot on its row, its panel tab holds its terminal alone, no progress line');
@@ -2171,7 +2173,7 @@ print(out)
   await click('#grp-team .icon-btn[data-ask="terminal"]');
   await click('#grp-team [data-remove="terminal"]');
   await until('the terminal is gone', `!document.querySelector('#grp-team .card.shell')`, 8000);
-  assert.deepEqual(runs().at(-1), [['terminal', fx.issue, 'close', 'terminal'], '']);
+  assert.deepEqual([fx.calls().at(-1), JSON.parse(fs.readFileSync(path.join(fx.g, 'group.json'))).terminals], [['rm', `${fx.issue}-terminal`], []], 'the shell ended and off group.json');
   await click('#grp-team .icon-btn[data-ask="docs"]');
   await click('#grp-team [data-remove="docs"]');
   await until('the member is gone', `!document.querySelector('#grp-team .card[data-role="docs"]')`, 8000);
@@ -2238,9 +2240,18 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
     return [...['left', 'right', 'top', 'bottom'].map((k) => Math.abs(v[k] - b[k]) <= 1), document.querySelector('.doc-tab.on').dataset.key, getComputedStyle(p).position, o.parentElement.id, o === o.parentElement.lastElementChild]`),
     [true, true, true, true, 'settings', 'absolute', 'activity', true]);
   await noBackButton('#view-settings');
-  assert.deepEqual(await js(`return [document.querySelectorAll('#activity [aria-current]').length === (S.layout.sideOpen ? 1 : 0), getComputedStyle(document.querySelector('#settings-open')).boxShadow.includes('inset'),
-    document.querySelector('#side').getBoundingClientRect().right <= document.querySelector('#view-settings').getBoundingClientRect().left]`),
-    [true, false, true], 'Settings are a tab, not a part of the side bar: the strip and the side bar stay as they were, beside the page');
+  // Settings is a side bar view as the rail's parts are: one lit item at a time, matching the side bar
+  const sideNow = () => js(`const shows = (s) => !!document.querySelector(s)?.getClientRects().length;
+    return [shows('#side-settings') ? 'settings' : document.querySelector('#side-name').textContent, [...document.querySelectorAll('#activity [aria-current]')].map((b) => b.dataset.id),
+      getComputedStyle(document.querySelector('#settings-open')).backgroundColor !== 'rgba(0, 0, 0, 0)', !!document.querySelector('.egroup [data-key="settings"]')]`);
+  assert.deepEqual(await sideNow(), ['settings', [], true, true], 'the gear: Settings\' side bar, the gear alone lit');
+  assert.ok(await js(`return document.querySelector('#side').getBoundingClientRect().right <= document.querySelector('#view-settings').getBoundingClientRect().left`), 'the side bar beside the page');
+  await click('#activity nav [data-id="rules"]');
+  await until('Rules in the side bar', async () => JSON.stringify(await sideNow()) === JSON.stringify(['Rules', ['rules'], false, true]));
+  await click('#activity nav [data-id="code"]');
+  await until('then Explorer, the Settings tab still open', async () => JSON.stringify(await sideNow()) === JSON.stringify(['Explorer', ['code'], false, true]));
+  await click('.egroup [data-key="settings"]');
+  await until('the Settings tab clicked again brings its side bar back', async () => JSON.stringify(await sideNow()) === JSON.stringify(['settings', [], true, true]));
   // T035: every dropdown draws the window's chevron: a file the page's rules allow (a data: image was refused, so none showed)
   assert.deepEqual(await js(`const bg = [...document.querySelectorAll('#view-settings select, #side-settings select')].map((x) => getComputedStyle(x).backgroundImage);
     const url = bg[0]?.match(/url\\("?([^")]+)"?\\)/)?.[1], loads = url && await new Promise((r) => { const i = new Image(); i.onload = () => r(i.naturalWidth > 0); i.onerror = () => r(false); i.src = url; });
@@ -2264,7 +2275,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await click('[data-save="team"]');
   await until('not saved, with the reason', `document.querySelector('.st-said.bad')?.textContent.includes('needs at least one session with role builder')`);
   assert.deepEqual(await js(`const s = document.querySelector('.st-said').getBoundingClientRect(), b = document.querySelector('[data-save="team"]').getBoundingClientRect(), v = document.querySelector('#view-settings').getBoundingClientRect();
-    return [s.bottom <= v.bottom, s.right <= b.left, !!document.elementFromPoint(s.left + 2, s.top + s.height / 2)?.closest('.st-said')]`), [true, true, true], 'the reason is in view beside Save, not under the save bar');
+    return [s.bottom <= v.bottom, s.left >= b.right, !!document.elementFromPoint(s.left + 2, s.top + s.height / 2)?.closest('.st-said')]`), [true, true, true], 'the reason is in view beside Save, at its right');
   assert.deepEqual(read().presets.pair.agents.map((a) => a.name), ['coordinator', 'builder', 'tester'], 'a change that is wrong saves nothing');
   // a builder again, with instructions of its own
   await click('[data-add="session"]');
@@ -2308,25 +2319,25 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await type2('[data-card="tester"]', card);  // typed back as it was: nothing of the card is sent
   await click('[data-row="2"]');
   // At every width the menu is at the window's left edge and the page right beside it, growing to 1100px at most; Save
-  // sits whole in the settings view's bottom right corner (24px in, 10px up) on a strip of its own, clear of the menu; the page's last row,
-  // scrolled to the end, stays above the strip. Checked at the window's own size, 2000x1080 and 900x800.
+  // sits whole at the page's left under its rows, its hint at the page's right, on the page's own colour (no strip); scrolled
+  // anywhere it stays in the view and the page's last row stays above it. Checked at the window's own size, 2000x1080 and 900x800.
   const layout = `const b = document.querySelector('.st-savebar'), v = document.querySelector('#view-settings').getBoundingClientRect(), r = b.getBoundingClientRect(), s = b.querySelector('[data-save]').getBoundingClientRect();
-    const pg = b.closest('.st-page').getBoundingClientRect();
+    const pg = b.closest('.st-page').getBoundingClientRect(), hint = b.lastElementChild.getBoundingClientRect();
     const m = document.querySelector('.st-main'); m.scrollTop = 1e6; const rows = [...b.closest('.st-page').children].filter((x) => x !== b && x.getBoundingClientRect().height);
-    const last = rows[rows.length - 1].getBoundingClientRect(); m.scrollTop = 0;
-    return [Math.round(pg.left - v.left), pg.width <= 1100, Math.round(v.right - s.right), Math.round(v.bottom - s.bottom),
-      r.top >= v.top && r.bottom <= innerHeight && r.right <= innerWidth, last.bottom <= r.top, Math.round(r.left - v.left)]`;
+    const last = rows[rows.length - 1].getBoundingClientRect(), end = b.getBoundingClientRect(); m.scrollTop = 0;
+    return [Math.round(pg.left - v.left), pg.width <= 1100, Math.round(s.left - pg.left), Math.round(pg.right - hint.right), b.firstElementChild.matches('[data-save]'),
+      r.top >= v.top && r.bottom <= v.bottom && r.right <= innerWidth, last.bottom <= end.top, getComputedStyle(b).backgroundColor === getComputedStyle(document.querySelector('#view-settings')).backgroundColor]`;
   const bw = require('electron').BrowserWindow.fromWebContents(wc), size = bw.getContentSize();
-  const want = [40, true, 24, 10, true, true, 0];
+  const want = [40, true, 0, 0, true, true, true, true];
   const atWidths = async (page) => {
-    assert.deepEqual(await js(layout), want, `${page}: the page in the tab, Save whole in the corner`);
+    assert.deepEqual(await js(layout), want, `${page}: the page in the tab, Save at its left under the rows`);
     const sideWas = await js(`return S.layout.sideOpen`);
     for (const [w, hgt, name] of [[2000, 1080, 'wide'], [900, 800, 'narrow']]) {
       bw.setContentSize(w, hgt);
       // settings is a tab beside the side bar now: in a narrow window the side bar is folded to read it, as for any tab
       await js(`setLayout({ ...S.layout, sideOpen: ${name === 'wide' && sideWas} })`);
       await until(`the window is ${w}x${hgt}`, `innerWidth === ${w} && innerHeight === ${hgt}`);
-      assert.deepEqual(await js(layout), want, `${page} at ${w}x${hgt}: the page in the tab, Save whole in the corner`);
+      assert.deepEqual(await js(layout), want, `${page} at ${w}x${hgt}: the page in the tab, Save at its left under the rows`);
       await shot(`settings-${page}-${name}`);
     }
     await js(`setLayout({ ...S.layout, sideOpen: ${sideWas} })`);
@@ -2668,7 +2679,7 @@ step('a control changing state moves nothing around it and keeps its own size', 
   const hidden = () => js(`return document.querySelector('#app').classList.contains('side-hidden')`);
   if (await hidden()) { await click('#side-toggle'); await until('side bar shown', async () => !(await hidden())); }
   // the side bar: shown and hidden, the header's switch, bell and height stay; folding a group keeps its + and the width
-  // (a folded group docks at the side bar's bottom, so its header may move down, never sideways nor in size)
+  // (a folded group's header may move up or down as the open ones take the height, never sideways nor in size)
   await steady('side-bar', [['#side-toggle', [1, 3, 4, 6]], ['#bell', [1, 2, 3, 4, 6]], ['.tab-bar', [1, 4]]], () => click('#side-toggle'), () => click('#side-toggle'));
   await until('side bar shown', async () => !(await hidden()));
   await openTab('notes');
@@ -2855,7 +2866,7 @@ step('the activity strip picks the side bar\'s part, each a drawing with its nam
 
 // More steps, one file per part of the window (test/e2e/<part>.js, run after these in name order). Each exports
 // (step, T) and reads the helpers from T when its steps run. E2E_ONLY=<part>,<part> runs only those files' steps, none
-// of the list above, and keeps the shots folder as it is.
+// of the list above, and keeps the shots folder as it is. E2E_STEP=<words>|<words> keeps only the steps whose name holds them.
 const T ={ fx, assert, sleep, fs, path, call, tool, commentCard, buttonWords, pressOnComment, states, screen, boxes, near, steady, openTab, mouseClick, newCard, statusIs, pageDown, lastCall, keyringHolds };
 const only = process.env.E2E_ONLY ? process.env.E2E_ONLY.split(',') : null;
 if (only) steps.length = 0;
@@ -2863,6 +2874,7 @@ const PARTS = path.join(__dirname, 'e2e');
 for (const f of fs.existsSync(PARTS) ? fs.readdirSync(PARTS).filter((n) => n.endsWith('.js')).sort() : []) {
   if (!only || only.includes(f.slice(0, -3))) require(path.join(PARTS, f))(step, T);
 }
+if (process.env.E2E_STEP) steps.splice(0, Infinity, ...steps.filter(([n]) => process.env.E2E_STEP.split('|').some((s) => n.includes(s))));
 
 app.whenReady().then(async () => {
   if (!only) fs.rmSync(SHOTS, { recursive: true, force: true });

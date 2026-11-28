@@ -395,6 +395,49 @@ module.exports = (step, T) => {
     await T.openTab('steps');  // the part the main steps end on
   });
 
+  step('W1 Tasks opens over the whole window between the bars, raised at level 3 on the scrim, headed "Tasks" with a close button; Esc, × and the Tasks button close it and the window behind is as the user left it', async () => {
+    await fresh();
+    await T.openTab('scm');
+    await open('app/names.js');
+    const where = () => T.js(`return { tabs: [...document.querySelectorAll('.egroup')].map((g) => g.querySelector('.doc-tab.on')?.dataset.key),
+      part: document.querySelector('#activity nav [aria-current="page"]')?.dataset.id, side: !document.querySelector('#app').classList.contains('side-hidden'),
+      shown: ['#activity', '#side', '#groups'].map((s) => document.querySelector(s).getClientRects().length > 0), groups: document.querySelector('#groups').getBoundingClientRect().toJSON() }`);
+    const before = await where();
+    assert.deepEqual([before.tabs, before.part, before.side, before.shown], [['file:app/names.js'], 'scm', true, [true, true, true]]);
+    const isOpen = `!document.querySelector('#board').hidden && document.querySelectorAll('#board-columns > section').length > 0`;
+    await T.click('#tasks-open');
+    await T.until('the Tasks overlay is open with its columns', isOpen);
+    assert.deepEqual(await T.js(`const b = document.querySelector('#board').getBoundingClientRect(), top = document.querySelector('#titlebar').getBoundingClientRect().bottom, foot = document.querySelector('#statusbar').getBoundingClientRect().top;
+      const g = document.querySelector('#groups').getBoundingClientRect(), s = document.querySelector('#side').getBoundingClientRect(), t = document.querySelector('#tasks-open').getBoundingClientRect();
+      const on = (r) => document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return [b.left, b.top === top, b.right === innerWidth, b.bottom === foot, on(g).closest('#board') !== null, on(s).closest('#board') !== null, on(t).closest('#tasks-open') !== null]`),
+    [0, true, true, true, true, true, true], 'the overlay covers the rail, side bar and editor from the top bar to the status bar; the top bar stays reachable');
+    assert.deepEqual(await T.js(`const [scrim, panel] = document.querySelector('#board').children, probe = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'bg-surface-container-low' }));
+      const want = getComputedStyle(probe).backgroundColor; probe.remove();
+      const p = getComputedStyle(panel), e = document.elementFromPoint(document.querySelector('#board').getBoundingClientRect().left + 4, innerHeight / 2);
+      return [getComputedStyle(scrim).backgroundColor, e === scrim, p.backgroundColor === want, p.boxShadow.replace(/^(rgba\\(0, 0, 0, 0\\) 0px 0px 0px 0px, )+/, ''), panel.querySelector('h2').textContent,
+        document.querySelector('#board-close').getAttribute('aria-label'), document.activeElement.id, document.querySelector('#tasks-open').getAttribute('aria-pressed'), document.querySelector('#board').getAttribute('role')]`),
+    ['oklab(0 0 0 / 0.32)', true, true, 'rgba(0, 0, 0, 0.3) 0px 1px 3px 0px, rgba(0, 0, 0, 0.15) 0px 4px 8px 3px', 'Tasks', 'Close (Esc)', 'board', 'true', 'dialog'],
+    'the scrim at 32% shows round the panel; the panel is surface-container-low at shadow level 3, headed Tasks, the keyboard inside it');
+    assert.deepEqual(await where(), before, 'open, the window behind is neither hidden nor laid out again');
+    await T.shot('w01-board-overlay');
+    T.key('Escape');
+    await T.until('Esc closes the overlay', `document.querySelector('#board').hidden && document.querySelector('#tasks-open').getAttribute('aria-pressed') === 'false'`);
+    assert.deepEqual(await where(), before, 'after Esc: the same tab, the same side part');
+    await T.click('#tasks-open');
+    await T.until('open again', isOpen);
+    await T.click('#board-close');
+    await T.until('× closes the overlay', `document.querySelector('#board').hidden`);
+    assert.deepEqual(await where(), before, 'after ×: the same tab, the same side part');
+    await T.click('#tasks-open');
+    await T.until('the Tasks button opens it', isOpen);
+    await T.click('#tasks-open');
+    await T.until('the Tasks button closes it', `document.querySelector('#board').hidden && document.querySelector('#tasks-open').getAttribute('aria-pressed') === 'false'`);
+    assert.deepEqual(await where(), before, 'after the Tasks button: the same tab, the same side part');
+    await fresh();
+    await T.openTab('steps');
+  });
+
   step('W1 the board\'s New task closes the board and shows the New task page, in view', async () => {
     await T.click('#tasks-open');
     const newTask = `[...document.querySelectorAll('#board button')].find((b) => b.textContent.includes('New task'))`;

@@ -28,7 +28,7 @@
   <nav id="activity" aria-label="Side bar parts"></nav>
 
   <aside id="side" aria-label="Side bar">
-    <div id="side-head"><span id="side-name"></span></div>
+    <div id="side-head"><span id="side-name"></span><span class="part-tools" data-part="code"><button class="add" id="files-add" aria-label="New File" title="New File in the task's folder"><span class="icon leading-none text-lg" aria-hidden="true">note_add</span></button><button class="add" id="files-folder" aria-label="New Folder" title="New Folder in the task's folder"><span class="icon leading-none text-lg" aria-hidden="true">create_new_folder</span></button><button class="add" id="files-refresh" aria-label="Refresh" title="Refresh the files"><span class="icon leading-none text-lg" aria-hidden="true">refresh</span></button><button class="add" id="files-collapse" aria-label="Collapse Folders" title="Collapse all folders"><span class="icon leading-none text-lg" aria-hidden="true">unfold_less</span></button></span><span class="part-tools" data-part="scm"><button class="add" id="scm-view" aria-label="View as list" title="View as list"></button><button class="add" id="scm-more" aria-label="More Actions…" title="More Actions…" aria-haspopup="menu"><span class="icon leading-none text-lg" aria-hidden="true">more_horiz</span></button></span></div>
     <nav id="side-settings" class="st-menu" aria-label="Settings sections"></nav>
     <div id="side-scroll">
     <section class="group" data-group="steps">
@@ -39,8 +39,8 @@
     <section class="group" data-group="search">
       <div id="search-panel" class="pane-body"></div>
     </section>
+    <!-- no header of its own: the side bar's title says Source Control, and Repositories and Changes fold inside -->
     <section class="group" data-group="changes">
-      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Source Control</span><span class="fold-sum"></span></button><button class="add" id="scm-view" aria-label="View as list" title="View as list"></button></div>
       <div class="fold-body pane-body"><div class="fold-inner" id="grp-changes"></div></div>
     </section>
     <section class="group" data-group="graph">
@@ -85,7 +85,7 @@
       <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-builtin"></div></div>
     </section>
     <section class="group" data-group="files">
-      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Files</span><span class="fold-sum"></span></button><button class="add" id="files-add" aria-label="New file" title="New file in the task's folder"><span class="icon leading-none text-lg" aria-hidden="true">add</span></button><button class="add" id="files-refresh" aria-label="Refresh" title="Refresh the files"><span class="icon leading-none text-lg" aria-hidden="true">refresh</span></button><button class="add" id="files-collapse" aria-label="Collapse folders" title="Collapse all folders"><span class="icon leading-none text-lg" aria-hidden="true">unfold_less</span></button></div>
+      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Files</span><span class="fold-sum"></span></button></div>
       <div class="fold-body pane-body"><div class="fold-inner" id="grp-files"></div></div>
     </section>
     </div>
@@ -102,7 +102,7 @@
     </section>
   </div>
 
-  <section id="board" class="flex min-w-0 flex-1 flex-col bg-surface" aria-label="Task board" hidden></section>
+  <section id="board" class="flex p-4 outline-none" role="dialog" aria-label="Tasks" tabindex="-1" hidden></section>
 
   <!-- The pages there is one of in the window (the chat, settings, a change, a note): each waits here and is moved
        into the editor group whose tab shows it (docs.js). A file's page is made per group, so two groups show two files. -->

@@ -3,8 +3,9 @@
 
 const SC = { repos: null, graphs: {}, open: {}, files: {}, asked: 0, tables: new Set(), message: {} };
 const LETTERS = { M: 'Modified', A: 'Added', D: 'Deleted', R: 'Renamed', U: 'Untracked', C: 'Conflict' };
-const LETTER_ROLE = { M: 'warn', A: 'success', U: 'success', D: 'fail', R: 'info', C: 'fail' };
-const letterBadge = (letter) => withId(M3.statusBadge({ role: LETTER_ROLE[letter] || 'neutral', label: letter, icon: null, small: true }), null, { class: 'scm-letter' });
+const LETTER_LOOK = { M: 'bg-error-container text-on-error-container', A: 'bg-primary-container text-on-primary-container', U: 'bg-primary-container text-on-primary-container',
+  D: 'bg-fail-container text-on-fail-container', R: 'bg-info-container text-on-info-container', C: 'bg-fail-container text-on-fail-container' };
+const letterBadge = (letter) => h('span', { class: `scm-letter inline-flex size-4.5 shrink-0 items-center justify-center rounded-full font-sans text-label-small-emphasized ${LETTER_LOOK[letter] || 'bg-neutral-container text-on-neutral-container'}`, text: letter });
 const scmNote = (text) => h('div', { class: 'px-5 py-1 text-body-small text-on-surface-variant', text });
 const GRAPH_ROW = 'state-layer mx-2 flex h-7 shrink-0 cursor-pointer select-none items-center gap-1 rounded-full pr-3 font-sans text-label-large text-on-surface-variant current:bg-primary-container current:text-on-primary-container';
 
@@ -49,12 +50,13 @@ function taskPath(repo, path) {
 
 const scmShown = (repos) => repos.find((r) => r.repo === prefs.scmRepo) || repos[0];
 
-// A part of the view, as VS Code's Repositories and Changes: a row that folds, its count, its rows under it.
-function scmSection(key, title, count, rows) {
-  const open = !prefs.foldedDirs[key];
+// A part of the view, as VS Code's Repositories and Changes: a row that folds, its count, then what leads its rows
+// (the commit box), outside the tree's guide line, which runs only beside its rows.
+function scmSection(key, title, count, rows, lead = () => null) {
+  const open = !prefs.foldedDirs[key], kids = open ? rows() : [];
   return [Tree.row(h('div', { class: 'scm-part text-label-large-emphasized text-on-surface', role: 'button', tabindex: 0, 'data-fold': key }, h('span', { class: 'min-w-0 flex-1 truncate', text: title }),
     count != null && withId(M3.countBadge({ count, role: 'neutral', label: plural(count, 'file') }), null, { class: 'scm-count' })), 0, open),
-  open && Tree.kids(h('div', {}, rows()), 1)];
+  open && lead(), kids.length > 0 && Tree.kids(h('div', {}, kids), 1)];
 }
 
 function repoRow(repo, shown) {
@@ -76,11 +78,18 @@ function commitBox(repo) {
     oninput: (e) => { SC.message[repo.repo] = e.target.value; },
     onkeydown: (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitShown(repo); } } });
   message.value = SC.message[repo.repo] || '';
-  return h('div', { class: 'flex flex-col gap-2 px-5 py-2' }, message,
-    withId(M3.button({ label: 'Commit', icon: 'check', onClick: () => commitShown(repo) }), 'scm-commit-button', { class: 'w-full justify-center' }));
+  // M3's split button: Commit, and beside it the menu of what else a commit can do
+  const commitAnd = (e) => M3.menu({ label: 'Commit actions', items: [
+    { label: 'Commit & Push', icon: 'upload', onClick: async () => { if ((await commitShown(repo)).ok) gitDo(repo.repo, 'scm_push', {}, 'Push'); } },
+  ] }).open(e.currentTarget);
+  return h('div', { class: 'flex flex-col gap-2 px-5 py-2' }, message, h('div', { class: 'flex gap-0.5' },
+    withId(M3.button({ label: 'Commit', icon: 'check', variant: 'tonal', onClick: () => commitShown(repo) }), 'scm-commit-button', { class: 'flex-1 justify-center rounded-r-extra-small' }),
+    withId(M3.iconButton({ icon: 'arrow_drop_down', label: 'Commit actions', variant: 'tonal', onClick: commitAnd }), 'scm-commit-more', { class: 'rounded-l-extra-small', 'aria-haspopup': 'menu' })));
 }
 async function commitShown(repo) {
-  if ((await gitDo(repo.repo, 'scm_commit', { message: SC.message[repo.repo] || '' }, 'Commit')).ok) SC.message[repo.repo] = '';
+  const r = await gitDo(repo.repo, 'scm_commit', { message: SC.message[repo.repo] || '' }, 'Commit');
+  if (r.ok) SC.message[repo.repo] = '';
+  return r;
 }
 
 // ---- git actions on a repository, from the "..." menu on its row ---------------------------------------------------
@@ -200,8 +209,7 @@ function paintScm() {
   const repos = SC.repos, list = !!prefs.scmList, box = $('#grp-changes');
   const all = Array.isArray(repos) ? repos.reduce((n, r) => n + r.files.length, 0) : 0;
   railBadge('scm', all && M3.countBadge({ count: all, role: 'info', label: plural(all, 'change') }));
-  foldSum('changes', all ? plural(all, 'change') : '', true);
-  keyed($('#scm-view'), list, () => M3.icon(list ? 'account_tree' : 'list', { size: 16 }));
+  keyed($('#scm-view'), list, () => M3.icon(list ? 'account_tree' : 'list', { size: 18 }));
   $('#scm-view').title = $('#scm-view').ariaLabel = list ? 'View as Tree' : 'View as List';
   const act = (icon, label, data) => withId(M3.iconButton({ icon, label }), null, { class: 'scm-act', ...data });
   const fileRow = (repo, f, depth) => {
@@ -213,15 +221,14 @@ function paintScm() {
       h('span', { class: 'scm-acts hidden group-hover/row:flex group-focus-within/row:flex' }, there && act('description', 'Open File', { 'data-open': there }), act('difference', 'Open Changes', { 'data-changes': '' })),
       letterBadge(f.letter))), depth);
   };
-  const changes = (repo) => (!repo.files.length ? scmNote('No changes.')
-    : list ? repo.files.map((f) => fileRow(repo, f, 1)) : scmTree(repo.files, repo.repo, 1, (f, d) => fileRow(repo, f, d)));
+  const changes = (repo) => (list ? repo.files.map((f) => fileRow(repo, f, 1)) : scmTree(repo.files, repo.repo, 1, (f, d) => fileRow(repo, f, d)));
   keyed(box, [repos, list, prefs.foldedDirs, prefs.scmRepo, S.st?.cwd], () => {
     if (!repos) return scmNote('Reading…');
     if (repos.error) return scmNote(repos.error);
     if (!repos.length) return scmNote('No repository in this task\'s folder.');
     const shown = scmShown(repos);
     return [scmSection('scm:repositories', 'Repositories', null, () => repos.map((r) => repoRow(r, r === shown))),
-      scmSection('scm:changes', 'Changes', shown.files.length, () => [commitBox(shown), changes(shown)])];
+      scmSection('scm:changes', 'Changes', shown.files.length, () => changes(shown), () => [commitBox(shown), !shown.files.length && scmNote('No changes.')])];
   });
   markCurrent();
 }
@@ -308,7 +315,8 @@ const ago = (iso) => {
 const commitTitle = (c) => `${c.short} · ${c.subject}\n${c.author} · ${new Date(c.at).toLocaleString()} (${ago(c.at)})`;
 
 function paintGraph() {
-  const repos = Array.isArray(SC.repos) ? SC.repos : [];
+  const repos = Array.isArray(SC.repos) ? SC.repos : [], count = repos.reduce((n, r) => n + (SC.graphs[r.repo]?.length || 0), 0);
+  foldSum('graph', count ? plural(count, 'commit') : '', true);
   keyed($('#grp-graph'), [repos.map((r) => r.repo), SC.graphs, SC.open, SC.files], () => repos.map((repo) => {
     const commits = SC.graphs[repo.repo];
     if (!commits) return null;
@@ -381,7 +389,8 @@ addEventListener('DOMContentLoaded', () => {
     el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[role="button"]')) { e.preventDefault(); e.target.click(); } });
   }
   $('#scm-view').addEventListener('click', () => { prefs.scmList = !prefs.scmList; savePrefs(); paintScm(); });
-  // beside the part's other title action, where VS Code shows Git Graph's own
-  $('#scm-view').after(h('button', { type: 'button', class: 'add', id: 'scm-graph-open', 'aria-label': 'Open Graph', title: 'Open Graph: every commit as a table, in a tab', onclick: openGraph }, M3.icon('commit', { size: 16 })));
+  // beside the part's other title actions, where VS Code shows Git Graph's own
+  $('#scm-view').after(h('button', { type: 'button', class: 'add', id: 'scm-graph-open', 'aria-label': 'Open Graph', title: 'Open Graph: every commit as a table, in a tab', onclick: openGraph }, M3.icon('commit', { size: 18 })));
+  $('#scm-more').addEventListener('click', (e) => { if (Array.isArray(SC.repos) && SC.repos.length) repoMenu(scmShown(SC.repos), e.currentTarget); });
   addEventListener('focus', scmRefresh);  // a commit made in a terminal shows when the window is back in front
 });

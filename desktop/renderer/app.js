@@ -47,7 +47,7 @@ const S = {
   announced: null, linksOpen: false, stick: true, statusKind: '',
   cardKey: null, cardSince: 0, cardMode: null,  // the approval card pinned above the input, and which step of answering it shows
   padId: null, padEdit: null, padAsk: null, padFiles: [], restartAsk: null, terms: new Map(), termFocus: null, tasks: [], taskAsk: null, taskPage: 0, newFolder: null,
-  attachments: [], history: [], histPos: 0, busy: {}, stateAsked: 0, stateShown: 0, peekAsked: 0, teamAsked: 0, statusOf: null,
+  attachments: [], history: [], histPos: 0, busy: {}, stateAsked: 0, stateShown: 0, peekAsked: 0, teamAsked: 0, teamStale: 0, statusOf: null,
   held: {},  // the lists that wait to be sent, by kind and task (see held)
   doc: null, fileFind: null, finds: null, filesTree: null, changedKey: null,  // the file on the file page and its find box; the pad's and the diff's find boxes; the Files tree
 };
@@ -68,6 +68,15 @@ function cssHex(name) {
   ctx.fillRect(0, 0, 1, 1);
   return `#${[...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
 }
+// Appearance sets the four theme colours on the page: open editors and terminals take them at once.
+const themeKey = () => ['primary', 'secondary', 'tertiary', 'background'].map((k) => document.documentElement.style.getPropertyValue(`--theme-${k}`)).join();
+let themeWas = themeKey();
+new MutationObserver(() => {
+  if (themeKey() === themeWas) return;
+  themeWas = themeKey();
+  Editor.retheme();
+  for (const f of document.querySelectorAll('iframe[src="term.html"]')) f.contentWindow?.termTheme?.();
+}).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
 // A word the task gave a meaning: the meaning is shown by the page's own small card, not the desktop's tooltip.
 function withMeaning(el, attrs) {
   const term = attrs['data-term'] !== undefined && S.st?.terms?.[Number(attrs['data-term'])];
@@ -153,7 +162,7 @@ function wireFold(g) {
   if (!fold) return;  // Search has no fold
   const show = () => { fold.setAttribute('aria-expanded', String(!prefs.folded[name])); g.classList.toggle('is-folded', !!prefs.folded[name]); };
   show();
-  fold.addEventListener('click', () => { prefs.folded[name] = !prefs.folded[name]; show(); savePrefs(); if (S.st) paintSideBar(); });  // a folded one docks at the bottom
+  fold.addEventListener('click', () => { prefs.folded[name] = !prefs.folded[name]; show(); savePrefs(); if (S.st) paintSideBar(); });
 }
 
 // The few words beside a side bar group's title; `onlyFolded`: shown only while the group is folded.
@@ -206,6 +215,7 @@ async function refreshState(force) {
 const refreshTeam = () => once('team', async () => {
   const asked = ++S.teamAsked, r = await api.call('team');
   if (r.error) return status(`Could not read the team: ${r.error}`, 'bad');
+  if (asked <= S.teamStale) return null;  // asked before a terminal opened: it would close that terminal's tab
   S.team = r;
   // "not sent: answer its question first" goes once a team read asked after it shows that question gone
   if (S.statusOf && asked > S.statusOf.after && !rolesAtPrompt().includes(S.statusOf.role)) status('');
@@ -214,7 +224,6 @@ const refreshTeam = () => once('team', async () => {
 });
 
 const refreshPeek = () => once('peek', async () => {
-  if (S.terms.get(S.role)?.live) return;  // its live terminal is on screen already
   const role = S.role, asked = S.peekAsked;
   if (!watchingSession() || !isSession(role)) return null;  // a plain shell has no screen to read: only its live terminal
   const r = await api.call('peek', { role });
@@ -564,7 +573,7 @@ function sideTab() {
   const order = S.st.side_bar || [], shown = Layout.ACTIVITIES.filter((t) => ALWAYS_SHOWN.includes(t) || order.some((n) => SIDE_TABS[n] === t));
   return [shown.includes(S.layout.activity) ? S.layout.activity : shown[0], shown];
 }
-const showSideTab = (tab) => setLayout(Layout.pick(S.layout, tab));
+const showSideTab = (tab) => { S.sideSettings = false; setLayout(Layout.pick(S.layout, tab)); };
 
 function paintSideBar() {
   const order = S.st.side_bar || [], [tab, shown] = sideTab();
@@ -607,6 +616,10 @@ function applyLayout() {
   document.documentElement.style.setProperty('--side-w', `${l.sideWidth}px`);
   $('#app').dataset.view = S.view;
   paintGroups();
+  // Settings is a side bar view as the rail's parts are (docs.js openTab, showTab): a rail part replaces it, its tab
+  // stays; another tab shown (the chat) gives the side bar its part back
+  S.sideSettings &&= S.view === 'settings';
+  $('#app').dataset.side = S.sideSettings ? 'settings' : '';
   Panel.paint();
   const shown = peekShown();
   Object.assign(S, { role: shown?.role ?? null, smith: !!shown?.smith });
@@ -899,11 +912,12 @@ async function removeFromTeam(name) {
   return refreshTeam();
 }
 
-async function openShell(name) {  // no name: a new terminal; a name: that closed one again. Its page opens once it runs.
+async function openShell(name) {  // no name: a new terminal; a name: that closed one again. Its panel tab opens at once.
   const r = await api.openShell(name);
   if (!r.ok) return status(`Not opened: ${r.status}`, 'bad');
-  await refreshTeam();
-  return r.name && showPeek(r.name);
+  S.teamStale = S.teamAsked;
+  Panel.show(shellPanelTab(r.name));
+  return refreshTeam();
 }
 
 async function onSecretsClick(e) {
@@ -1096,7 +1110,7 @@ function page(way) {
 }
 
 // The box open over the window, if any. While one is open the keyboard stays inside it.
-const overlay = () => ['#tasks', '#secret', '#member', '#secret-view', '#mode', '#help', '#viewer'].map($).find((m) => !m.hidden);
+const overlay = () => ['#tasks', '#secret', '#member', '#secret-view', '#mode', '#help', '#viewer', '#board'].map($).find((m) => !m.hidden);
 function keepTabInside(e, box) {
   const stops = [...box.querySelectorAll('button, input, select, textarea, [tabindex="0"]')].filter((x) => !x.disabled && x.getClientRects().length);
   const at = stops.indexOf(document.activeElement), next = stops[(at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length];
@@ -1139,6 +1153,7 @@ function onKey(e) {
     else if (!$('#mode').hidden) toggleMode(false);
     else if (!$('#help').hidden) toggleHelp(false);
     else if (!$('#viewer').hidden) $('#viewer').hidden = true;
+    else if (Board.isOpen()) Board.toggle(false);
     else if (S.linksOpen) toggleLinks(false);
     else if (document.querySelector('.rv-edit, .sg-note')) closeEditor();
     else if (S.view === 'chat' && !e.target.closest?.('#panel')) msg.focus();

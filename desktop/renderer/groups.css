@@ -7,6 +7,11 @@
 #layout-ctl, #title-tools { -webkit-app-region: no-drag; }
 #layout-ctl { display: flex; gap: 2px; }
 
+/* ---- the side bar's title: the shown part's own tools at its right, always shown (the Explorer's, Source Control's) ---- */
+#side-head .part-tools { display: none; gap: 4px; margin-left: auto; }
+#side:has(.group[data-group="files"]:not(.off, .tab-off)) .part-tools[data-part="code"],
+#side:has(.group[data-group="changes"]:not(.off, .tab-off)) .part-tools[data-part="scm"] { display: flex; }
+
 /* ---- the editor groups: a grid of cards, a sash in each gap ---- */
 #groups { flex: 1; min-height: 0; display: flex; }
 .gsplit { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; }
