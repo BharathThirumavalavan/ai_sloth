@@ -563,9 +563,9 @@ function paintState() {
 // Editors, Search and the commit graph are not settings: they come with Files, the Search part and Changes. Nor is the
 // Rules part (the global notepads and their rules), nor the Skills part (one section per skills folder, skills:<plugin>,
 // then Claude Code's own): they are every task's, so they always show.
-const SIDE_TABS = { steps: 'steps', team: 'team', editors: 'code', files: 'code', search: 'search', changes: 'scm', graph: 'scm', pad: 'notes', secrets: 'notes', taskdocs: 'notes', tasknotes: 'notes',
+const SIDE_TABS = { steps: 'steps', team: 'team', editors: 'code', files: 'code', search: 'search', repos: 'scm', changes: 'scm', graph: 'scm', pad: 'notes', secrets: 'notes', taskdocs: 'notes', tasknotes: 'notes',
   notepads: 'rules', rules: 'rules', skills: 'skills', builtin: 'skills' };
-const WITH = { editors: 'files', graph: 'changes' };  // shown, just before or after, wherever that group is
+const WITH = { editors: ['files', -1], repos: ['changes', -1], graph: ['changes', 1] };  // shown, just before or after, wherever that group is
 const ALWAYS = { search: 0, notepads: 0, rules: 1, skills: 2, builtin: 3, taskdocs: 1, tasknotes: 2 };  // groups no setting lists, and their place in their part
 const SIDE_NAMES = { steps: 'Steps', team: 'Team', code: 'Explorer', search: 'Search', scm: 'Source Control', notes: 'Notes', rules: 'Rules', skills: 'Skills' };  // the side bar card's title
 const ALWAYS_SHOWN = ['search', 'rules', 'skills', 'notes'];  // the Notes part always has the task's docs and notes
@@ -580,7 +580,7 @@ function paintSideBar() {
   paintRail(tab, shown);
   $('#side-name').textContent = SIDE_NAMES[tab] || '';
   const at = (n) => (order.includes(n) ? order.indexOf(n) * 10 + 5 : -1);
-  const place = (name) => (name in ALWAYS ? ALWAYS[name] : !(name in WITH) ? at(name) : at(WITH[name]) < 0 ? -1 : at(WITH[name]) + (name === 'editors' ? -1 : 1));
+  const place = (name) => (name in ALWAYS ? ALWAYS[name] : !(name in WITH) ? at(name) : at(WITH[name][0]) < 0 ? -1 : at(WITH[name][0]) + WITH[name][1]);
   document.querySelectorAll('#side .group').forEach((g) => {
     const name = g.dataset.group.split(':')[0], at = place(name);
     g.classList.toggle('off', at < 0);

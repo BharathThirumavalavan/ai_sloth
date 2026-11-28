@@ -1,69 +1,95 @@
 'use strict';
-// The side bar's sections as VS Code's pane view (base/browser/ui/splitview/paneview.ts, splitview.ts): every section is
-// a pane, its 22px header on top and its rows scrolling in their own box under it, so a header never scrolls away.
-// The sections stack from the top in their order; a folded one is its one-line header there, and the open panes share
-// the rest of the height, none shorter than 120px of rows (VS Code's minimumBodySize); the line between two open panes
-// drags to resize both, the sizes kept for each part of the side bar (prefs.paneSizes).
+// The side bar's sections as VS Code's pane view (base/browser/ui/splitview/paneview.ts, splitview.ts), the one layout
+// every part of the side bar uses: each section is a pane, its 22px header on top and its rows scrolling in their own
+// box under it, so a header never scrolls away. An open pane is as tall as its rows up to an even share of the side
+// bar, or the height its sash gave it (prefs.paneSizes, per part), and never shorter than 120px of rows (fewer rows: all
+// of them, its empty text included). The part's main pane (Files, Changes, …; the last open one when that is folded)
+// takes what is left. When even that does not fit, every pane shrinks to its minimum before the side bar scrolls, so a
+// pane below an open one stays on screen. A folded pane is its header, in its place. A pane opening or closing springs
+// to its new height (M3's spatial-fast) and the rows it opens fade in (effects-fast); with reduced motion, at once.
 const Panes = (() => {
-  const MIN_BODY = 120;
-  let part = null, open = [], frame = 0;
+  const MIN_BODY = 120, MAIN = { code: 'files', scm: 'changes', notes: 'taskdocs', rules: 'rules' };
+  const box = document.getElementById('side-scroll');
+  let part = null, shown = [], open = [], auto = null, frame = 0, moving = 0;  // moving: the paint whose panes are springing
   const body = (g) => g.querySelector(':scope > .pane-body');
   const isOpen = (g) => !g.classList.contains('is-folded');
   const sizes = () => { prefs.paneSizes ||= {}; return (prefs.paneSizes[part] ||= {}); };
 
-  // An open pane is never shorter than 120px of its rows (fewer rows: all of them); Open Editors, as VS Code's, is
-  // never taller than its rows.
   function fit() {
     frame = 0;
+    const own = sizes(), free = box.clientHeight - shown.filter((g) => !isOpen(g)).reduce((n, g) => n + g.offsetHeight, 0);
     for (const g of open) {
-      const inner = g.querySelector('.fold-inner'), b = body(g);
-      if (!inner || !b) continue;
-      const fixed = g.offsetHeight - b.offsetHeight, rows = inner.offsetHeight;
+      const b = body(g), inner = g.querySelector('.fold-inner');
+      if (!b) continue;
+      const fixed = g.offsetHeight - b.offsetHeight, rows = inner ? inner.offsetHeight : b.scrollHeight, all = fixed + rows;
+      const capped = g.dataset.group === 'editors' || (g !== auto && !(own[g.dataset.group] > 0));  // Open Editors, as VS Code's, is never taller than its rows
       g.style.minHeight = `${fixed + Math.min(MIN_BODY, rows)}px`;
-      g.style.maxHeight = g.dataset.group === 'editors' ? `${fixed + rows}px` : '';
+      g.style.maxHeight = capped ? `${all}px` : '';
+      g.style.flex = g === auto ? '1 1 0' : `0 1 ${own[g.dataset.group] > 0 ? own[g.dataset.group] : Math.min(all, free / open.length)}px`;
     }
     // more rows below a pane's edge: its last rows fade out, none at the end
     for (const b of document.querySelectorAll('#side .pane-body')) b.classList.toggle('more', b.scrollTop + b.clientHeight < b.scrollHeight - 1);
   }
-  const later = () => { if (!frame) frame = requestAnimationFrame(fit); };
+  const later = () => { if (!frame && !moving) frame = requestAnimationFrame(fit); };
+
+  // Each pane of the part whose height the paint changed springs there from the height it had; then fit takes over.
+  function settle(was, wasOpen) {
+    const mine = ++moving, runs = [];
+    for (const [g, from] of was) {
+      const to = g.offsetHeight;
+      if (!shown.includes(g) || Math.abs(to - from) < 1) continue;
+      Object.assign(g.style, { flex: 'none', minHeight: '0', maxHeight: 'none' });
+      runs.push(M3.animate(g, { height: [`${from}px`, `${to}px`] }));
+      if (isOpen(g) && !wasOpen.includes(g) && body(g)) M3.animate(body(g), { opacity: [0, 1] }, 'effects-fast');
+    }
+    box.classList.toggle('settling', runs.length > 0);
+    if (!runs.length) { moving = 0; return; }
+    Promise.all(runs).then(() => {
+      if (mine !== moving) return;  // a later paint took over
+      moving = 0;
+      box.classList.remove('settling');
+      for (const g of shown) g.style.height = '';
+      fit();
+    });
+  }
 
   // groups: the sections the part shows, in the settings' order, which is the order they are drawn in.
   function paint(groups, tab) {
+    const was = tab === part ? new Map(shown.map((g) => [g, g.offsetHeight])) : new Map(), wasOpen = open;
     part = tab;
-    const opened = groups.filter(isOpen), folded = groups.filter((g) => !isOpen(g)), own = sizes();
-    const known = opened.map((g) => own[g.dataset.group]).filter((n) => n > 0);
-    const usual = known.length ? known.reduce((a, b) => a + b) / known.length : 1;  // a pane not sized yet: as big as the others
-    opened.forEach((g, i) => {
-      g.style.flexGrow = String(own[g.dataset.group] > 0 ? own[g.dataset.group] : usual);
-      g.classList.remove('docked');
-      g.classList.toggle('sash-above', i > 0);
-    });
-    for (const g of folded) {
-      g.style.flexGrow = g.style.minHeight = g.style.maxHeight = '';
-      g.classList.add('docked');
-      g.classList.remove('sash-above');
+    shown = groups;
+    open = groups.filter(isOpen);
+    auto = open.find((g) => g.dataset.group === MAIN[tab]) || open.at(-1);
+    for (const g of groups) {
+      g.classList.toggle('docked', !isOpen(g));
+      g.classList.toggle('sash-above', open.indexOf(g) > 0);
+      if (!isOpen(g)) g.style.flex = g.style.minHeight = g.style.maxHeight = '';
     }
-    open = opened;
     fit();  // now, not on the next frame: a part is never drawn with its panes at the wrong heights, even once
+    settle(was, wasOpen);
     return groups;
   }
 
-  // The line above an open pane: dragged, it and the open pane above it change height, each within its limits;
-  // every open pane's height is kept, so the next paint draws them as they are now.
+  // The line above an open pane: dragged, it and the open pane above it change height, each within its limits, and
+  // keep that height (taller than their rows too, as in VS Code; Open Editors never is).
   function grab(e, g) {
-    const list = open.slice(), i = list.indexOf(g);
+    const i = open.indexOf(g);
     if (i < 1) return;
-    const h = list.map((x) => x.getBoundingClientRect().height), y0 = e.clientY, total = h[i - 1] + h[i];
+    const a = open[i - 1], [ha, hg] = [a, g].map((x) => x.getBoundingClientRect().height), y0 = e.clientY;
     const min = (x) => parseFloat(x.style.minHeight) || x.firstElementChild.offsetHeight;
-    const [minA, minB] = [min(list[i - 1]), min(g)];
+    const max = (x) => (x.dataset.group === 'editors' ? parseFloat(x.style.maxHeight) : Infinity);
+    const lo = Math.max(min(a) - ha, hg - max(g)), hi = Math.min(max(a) - ha, hg - min(g));
     drag(e, (x, y) => {
-      const a = Math.min(Math.max(h[i - 1] + y - y0, minA), total - minB), own = sizes();
-      list.forEach((p, k) => { own[p.dataset.group] = Math.round(k === i - 1 ? a : k === i ? total - a : h[k]); p.style.flexGrow = String(own[p.dataset.group]); });
+      const d = Math.min(Math.max(y - y0, lo), hi), own = sizes();
+      own[a.dataset.group] = Math.round(ha + d);
+      own[g.dataset.group] = Math.round(hg - d);
+      fit();
     }, true);
   }
 
   // A section on the side bar is a pane: its sash, and its sizes followed. One a part adds later (a skills folder) too.
   const watch = new ResizeObserver(later);
+  watch.observe(box);
   function adopt(g) {
     const sash = document.createElement('div');
     sash.className = 'sash sash-h pane-sash';

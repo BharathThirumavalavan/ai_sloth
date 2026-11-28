@@ -50,15 +50,6 @@ function taskPath(repo, path) {
 
 const scmShown = (repos) => repos.find((r) => r.repo === prefs.scmRepo) || repos[0];
 
-// A part of the view, as VS Code's Repositories and Changes: a row that folds, its count, then what leads its rows
-// (the commit box), outside the tree's guide line, which runs only beside its rows.
-function scmSection(key, title, count, rows, lead = () => null) {
-  const open = !prefs.foldedDirs[key], kids = open ? rows() : [];
-  return [Tree.row(h('div', { class: 'scm-part text-label-large-emphasized text-on-surface', role: 'button', tabindex: 0, 'data-fold': key }, h('span', { class: 'min-w-0 flex-1 truncate', text: title }),
-    count != null && withId(M3.countBadge({ count, role: 'neutral', label: plural(count, 'file') }), null, { class: 'scm-count' })), 0, open),
-  open && lead(), kids.length > 0 && Tree.kids(h('div', {}, kids), 1)];
-}
-
 function repoRow(repo, shown) {
   const sync = repo.ahead + repo.behind > 0;
   return Tree.row(h('div', { class: `scm-repo group/row text-on-surface current:bg-primary-container current:text-on-primary-container${shown ? ' current' : ''}`, role: 'button', tabindex: 0, 'data-pick': repo.repo,
@@ -69,7 +60,7 @@ function repoRow(repo, shown) {
     withId(M3.statusBadge({ role: 'info', label: `${repo.branch}${repo.files.length ? '*' : ''}`, icon: 'fork_right', small: true }), null, { class: 'scm-branch' }),
     sync && withId(M3.statusBadge({ role: 'neutral', label: [repo.behind && `${repo.behind}↓`, repo.ahead && `${repo.ahead}↑`].filter(Boolean).join(' '), icon: null, small: true }), null, { class: 'scm-sync' })),
   h('span', { class: `scm-more shrink-0 ${shown ? 'flex' : 'hidden group-hover/row:flex group-focus-within/row:flex'}` },
-    withId(M3.iconButton({ icon: 'more_horiz', label: 'More Actions…' }), null, { 'data-repo-menu': repo.repo }))), 1);
+    withId(M3.iconButton({ icon: 'more_horiz', label: 'More Actions…' }), null, { 'data-repo-menu': repo.repo }))), 0);
 }
 
 function commitBox(repo) {
@@ -221,14 +212,15 @@ function paintScm() {
       h('span', { class: 'scm-acts hidden group-hover/row:flex group-focus-within/row:flex' }, there && act('description', 'Open File', { 'data-open': there }), act('difference', 'Open Changes', { 'data-changes': '' })),
       letterBadge(f.letter))), depth);
   };
-  const changes = (repo) => (list ? repo.files.map((f) => fileRow(repo, f, 1)) : scmTree(repo.files, repo.repo, 1, (f, d) => fileRow(repo, f, d)));
+  const changes = (repo) => (list ? repo.files.map((f) => fileRow(repo, f, 0)) : scmTree(repo.files, repo.repo, 0, (f, d) => fileRow(repo, f, d)));
+  const shown = Array.isArray(repos) && repos.length ? scmShown(repos) : null, count = shown?.files.length;
+  keyed($('#grp-repos'), [repos, prefs.scmRepo], () => shown && repos.map((r) => repoRow(r, r === shown)));
+  foldSum('changes', count ? plural(count, 'changed file') : '', true, count);
   keyed(box, [repos, list, prefs.foldedDirs, prefs.scmRepo, S.st?.cwd], () => {
     if (!repos) return scmNote('Reading…');
     if (repos.error) return scmNote(repos.error);
-    if (!repos.length) return scmNote('No repository in this task\'s folder.');
-    const shown = scmShown(repos);
-    return [scmSection('scm:repositories', 'Repositories', null, () => repos.map((r) => repoRow(r, r === shown))),
-      scmSection('scm:changes', 'Changes', shown.files.length, () => changes(shown), () => [commitBox(shown), !shown.files.length && scmNote('No changes.')])];
+    if (!shown) return scmNote('No repository in this task\'s folder.');
+    return [commitBox(shown), count ? changes(shown) : scmNote('No changes.')];
   });
   markCurrent();
 }
@@ -383,8 +375,9 @@ async function onScmClick(e) {
 
 const Scm = { refresh: scmRefresh, mountGraph, openGraph };
 addEventListener('DOMContentLoaded', () => {
+  Tree.mount($('#grp-repos'));
   Tree.mount($('#grp-changes'));
-  for (const el of [$('#grp-changes'), $('#grp-graph')]) {
+  for (const el of [$('#grp-repos'), $('#grp-changes'), $('#grp-graph')]) {
     el.addEventListener('click', onScmClick);
     el.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('[role="button"]')) { e.preventDefault(); e.target.click(); } });
   }

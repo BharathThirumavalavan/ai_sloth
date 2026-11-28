@@ -111,7 +111,20 @@
     return tree;
   }
 
-  const api = { row, kids, mount, ROW };
+  // A folder's rows open or close with M3's springs: their height (spatial-fast) and their fade (effects-fast).
+  function fold(el, open) {
+    el._open = open;
+    el.hidden = false;
+    const h = el.scrollHeight;
+    el.style.overflow = 'hidden';
+    return root.M3.animate(el, { height: open ? ['0px', `${h}px`] : [`${h}px`, '0px'], opacity: open ? [0, 1] : [1, 0] }, 'spatial-fast', { opacity: 'effects-fast' }).then(() => {
+      if (el._open !== open) return;  // folded the other way meanwhile
+      el.style.height = el.style.overflow = el.style.opacity = '';
+      el.hidden = !open;
+    });
+  }
+
+  const api = { row, kids, mount, fold, ROW };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Tree = api;
 })(typeof window !== 'undefined' ? window : globalThis);

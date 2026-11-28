@@ -1,8 +1,18 @@
 // W9: the side bar's sections as VS Code's panes. Each scrolls its own rows under a header that stays; a folded one
-// stays in its place as its header; the line between two open ones drags and the sizes are kept; a header's tools show on hover.
+// stays in its place as its header; the line between two open ones drags and the sizes are kept; an open one is never
+// shorter than its empty text; opening and closing spring; a header's tools show on hover.
 module.exports = (step, T) => {
   const { fx, assert, fs, path } = T;
   const files = '.group[data-group="files"]', editors = '.group[data-group="editors"]';
+  const settled = () => T.until('the panes settled', `!document.querySelector('#side-scroll').classList.contains('settling')`);
+  const dragSash = async (pane, dy) => {
+    const sash = await box(`${pane} > .pane-sash`);
+    T.wc.sendInputEvent({ type: 'mouseDown', x: sash.x, y: sash.y, button: 'left', clickCount: 1 });
+    for (let d = 10; d <= Math.abs(dy); d += 10) { T.wc.sendInputEvent({ type: 'mouseMove', x: sash.x, y: sash.y + Math.sign(dy) * d, button: 'left' }); await T.sleep(20); }
+    T.wc.sendInputEvent({ type: 'mouseUp', x: sash.x, y: sash.y + dy, button: 'left', clickCount: 1 });
+    await T.sleep(200);
+    return sash;
+  };
   const box = (sel) => T.js(`const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), height: Math.round(r.height), x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }`);
   const unfold = async (g) => { if (await T.js(`return document.querySelector('${g}').classList.contains('is-folded')`)) await T.click(`${g} .fold`); };
   const shots = async (name) => {
@@ -56,7 +66,7 @@ module.exports = (step, T) => {
   step('W9 a folded section stays in its place as its one-line header, the next section right under it; the open ones take the free height', async () => {
     await T.click(`${editors} .fold`);
     await T.until('Open Editors folded', `document.querySelector('${editors}').classList.contains('is-folded')`);
-    await T.sleep(200);
+    await settled();
     const [g, f, side] = [await box(editors), await box(files), await box('#side-scroll')];
     assert.deepEqual([g.height <= 24, g.top <= side.top + 1, Math.abs(f.top - g.bottom) <= 2], [true, true, true], 'its header alone, still on top, Files right under it');
     assert.ok(Math.abs(f.bottom - side.bottom) <= 1 && f.height > side.height - 60, 'Files takes the rest of the height');
@@ -67,7 +77,7 @@ module.exports = (step, T) => {
     for (const n of notes) await unfold(n);
     await T.click(`${notes[1]} .fold`);
     await T.until('Task notes folded', `document.querySelector('${notes[1]}').classList.contains('is-folded')`);
-    await T.sleep(200);
+    await settled();
     const [docs, tn, sec] = [await box(notes[0]), await box(notes[1]), await box(notes[2])];
     assert.deepEqual([Math.abs(tn.top - docs.bottom) <= 2, tn.height <= 24, Math.abs(sec.top - tn.bottom) <= 2], [true, true, true], 'Task notes\' header right under Docs, Secrets right under it');
     await T.click(`${notes[1]} .fold`);
@@ -75,18 +85,15 @@ module.exports = (step, T) => {
     await T.openTab('code');
     await T.click(`${editors} .fold`);
     await T.until('Open Editors open again', `!document.querySelector('${editors}').classList.contains('is-folded')`);
-    await T.sleep(200);
+    await settled();
     assert.ok((await box(editors)).bottom <= (await box(files)).top + 1, 'back above Files');
   });
 
   step('W9 the line between two open sections drags to resize both, and the sizes survive a reload', async () => {
     await away();
-    const sash = await box(`${files} > .pane-sash`), [e0, f0] = [await box(editors), await box(files)];
+    const [e0, f0] = [await box(editors), await box(files)];
+    const sash = await dragSash(files, -80);
     assert.ok(Math.abs(sash.y - f0.top) <= 2, 'the sash is on the line above Files');
-    T.wc.sendInputEvent({ type: 'mouseDown', x: sash.x, y: sash.y, button: 'left', clickCount: 1 });
-    for (let dy = 10; dy <= 80; dy += 10) { T.wc.sendInputEvent({ type: 'mouseMove', x: sash.x, y: sash.y - dy, button: 'left' }); await T.sleep(20); }
-    T.wc.sendInputEvent({ type: 'mouseUp', x: sash.x, y: sash.y - 80, button: 'left', clickCount: 1 });
-    await T.sleep(200);
     const [e1, f1] = [await box(editors), await box(files)];
     assert.ok(Math.abs(e1.height - (e0.height - 80)) <= 2 && Math.abs(f1.height - (f0.height + 80)) <= 2, `Open Editors 80px shorter, Files 80px taller (${e0.height}→${e1.height}, ${f0.height}→${f1.height})`);
     await T.js(`location.reload()`);
@@ -121,5 +128,86 @@ module.exports = (step, T) => {
     await T.click('#files-refresh');
     await T.until('the rows still there', `!!document.querySelector('#grp-files .ft-dir[data-path="many"]')`);
     await T.js(`document.activeElement?.blur()`);
+  });
+
+  step('W9 Source Control\'s Repositories, Changes and Graph are panes: a long Changes list scrolls inside its pane, its header and the Graph below stay on screen; the sash between Changes and Graph drags and is kept after a reload', async () => {
+    const long = path.join(fx.repo, 'w09long'), pane = (n) => `.group[data-group="${n}"]`, rows = `document.querySelectorAll('#grp-changes .scm-file[data-path^="w09long/"]').length`;
+    fs.mkdirSync(long);
+    for (let i = 1; i <= 40; i++) fs.writeFileSync(path.join(long, `f-${String(i).padStart(2, '0')}.txt`), `${i}\n`);
+    try {
+      await T.openTab('scm');
+      for (const n of ['repos', 'changes', 'graph']) await unfold(pane(n));
+      await T.js(`dispatchEvent(new Event('focus'))`);
+      await T.until('the 40 new files listed', `${rows} === 40`, 10000);
+      await settled();
+      const body = `document.querySelector('${pane('changes')} > .pane-body')`;
+      assert.ok(await T.js(`return ${body}.scrollHeight > ${body}.clientHeight + 200`), 'Changes is longer than its pane');
+      const heads = () => Promise.all([box(`${pane('repos')} > .fold`), box(`${pane('changes')} > .fold`), box(`${pane('graph')} > .fold`)]);
+      const [before, side] = [await heads(), await box('#side-scroll')];
+      await T.js(`${body}.scrollTop = 400`);
+      await T.sleep(150);
+      assert.ok(await T.js(`return ${body}.scrollTop`) > 0, 'the Changes pane scrolled');
+      assert.deepEqual(await heads(), before, 'every header stayed where it was');
+      assert.deepEqual([before[2].bottom <= side.bottom, (await box(pane('graph'))).bottom <= side.bottom + 1, await T.js(`return document.querySelector('#side-scroll').scrollTop`)], [true, true, 0], 'the Graph pane is on screen under Changes; the side bar itself did not scroll');
+      await T.js(`${body}.scrollTop = 0`);
+      await away();
+      const [c0, g0] = [await box(pane('changes')), await box(pane('graph'))];
+      await dragSash(pane('graph'), -60);
+      const [c1, g1] = [await box(pane('changes')), await box(pane('graph'))];
+      assert.ok(Math.abs(c1.height - (c0.height - 60)) <= 2 && Math.abs(g1.height - (g0.height + 60)) <= 2, `Changes 60px shorter, Graph 60px taller (${c0.height}→${c1.height}, ${g0.height}→${g1.height})`);
+      await T.shot('w09-scm');
+      await T.js(`location.reload()`);
+      await T.until('the window back, on Source Control', `document.querySelector('#activity [data-id="scm"]')?.getAttribute('aria-current') === 'page' && ${rows} === 40`, 15000);
+      await T.sleep(300);
+      const [c2, g2] = [await box(pane('changes')), await box(pane('graph'))];
+      assert.ok(Math.abs(c2.height - c1.height) <= 2 && Math.abs(g2.height - g1.height) <= 2, `the same sizes after the reload (${c1.height}/${g1.height} then ${c2.height}/${g2.height})`);
+    } finally {
+      fs.rmSync(long, { recursive: true, force: true });
+      await T.js(`dispatchEvent(new Event('focus'))`);
+      await T.until('the new files gone', `${rows} === 0`, 10000);
+    }
+  });
+
+  step('W9 an open section is never shorter than its rows up to 120px, so an empty one shows its empty text, even in a short window', async () => {
+    await T.size(1100, 600);
+    const seen = [];
+    for (const part of ['notes', 'rules']) {
+      await T.openTab(part);
+      for (const g of await T.js(`return [...document.querySelectorAll('#side-scroll > .group.is-folded:not(.off, .tab-off)')].map((g) => g.dataset.group)`)) await unfold(`.group[data-group="${g}"]`);
+      await settled();
+      const panes = await T.js(`const side = document.querySelector('#side-scroll'), s = side.getBoundingClientRect();
+        return [...side.querySelectorAll(':scope > .group:not(.off, .tab-off)')].filter((g) => g.offsetParent).map((g) => { const b = g.querySelector('.pane-body'), i = b.querySelector('.fold-inner'), r = b.getBoundingClientRect();
+          return { name: g.dataset.group, empty: i.matches(':empty') ? getComputedStyle(i, '::before').content : null, shows: b.clientHeight >= Math.min(120, i.offsetHeight) - 1 && i.offsetHeight > 0, onScreen: r.bottom <= s.bottom + 1 && side.scrollTop === 0 }; })`);
+      for (const p of panes) assert.deepEqual([p.name, p.shows, p.onScreen], [p.name, true, true], `${part}: ${p.name} shows its rows up to 120px, on screen`);
+      seen.push(...panes.filter((p) => p.empty).map((p) => p.empty));
+    }
+    assert.ok(seen.length && seen.every((t) => /^".+"$/.test(t)), `an empty section says so (${seen.join(', ')})`);
+    await T.shot('w09-empty');
+    await T.size(1600, 1000);
+  });
+
+  step('W9 a section opens and closes on M3\'s spring, and so does a folder in Files; with reduced motion both change at once', async () => {
+    await T.openTab('code');
+    await settled();
+    const fold = (sel, wait) => T.js(`const g = document.querySelector('${sel}'), from = g.offsetHeight; g.querySelector('.fold').click(); const now = g.offsetHeight; await new Promise((r) => setTimeout(r, ${wait})); return [from, now, g.offsetHeight]`);
+    const [from, , mid] = await fold(editors, 60);
+    await settled();
+    const shut = (await box(editors)).height;
+    assert.ok(shut < 30 && mid < from && mid > shut, `Open Editors springs shut (${from} → ${mid} → ${shut})`);
+    await T.click(`${editors} .fold`);
+    await settled();
+    const dir = `document.querySelector('#grp-files .ft-dir[data-path="many"]')`;
+    const opening = await T.js(`const k = ${dir}.nextElementSibling; ${dir}.click(); await new Promise((r) => setTimeout(r, 60)); return [k.offsetHeight, k.scrollHeight]`);
+    assert.ok(opening[0] > 0 && opening[0] < opening[1], `the folder's rows spring open (${opening[0]} of ${opening[1]}px at 60ms)`);
+    await T.until('the folder open', `!${dir}.nextElementSibling.style.height && ${dir}.nextElementSibling.offsetHeight > 2000`);
+    if (!T.wc.debugger.isAttached()) T.wc.debugger.attach('1.3');
+    await T.wc.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    try {
+      const [, now] = await fold(editors, 0);
+      assert.ok(now < 30, `with reduced motion Open Editors is shut at once (${now}px)`);
+      assert.equal(await T.js(`const k = ${dir}.nextElementSibling; ${dir}.click(); return k.offsetHeight`), 0, 'with reduced motion the folder shuts at once');
+      await T.click(`${editors} .fold`);
+      await settled();
+    } finally { await T.wc.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [] }); }
   });
 };
