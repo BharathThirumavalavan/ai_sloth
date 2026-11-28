@@ -1,6 +1,6 @@
 // ai_sloth's own parts: agents, stages, the task board, the status bar, search, plan approval and lint rules.
 (function (root) {
-  const { h, icon, arrowTarget, pressMorph, tooltip, button, iconButton, popover, menu, statusBadge, countBadge, inlineTable, chatInput, card, avatar } = root.M3;
+  const { h, icon, arrowTarget, pressMorph, tooltip, button, iconButton, linkChip, popover, menu, statusBadge, countBadge, inlineTable, chatInput, card, avatar } = root.M3;
 
   // count(n, word): "1 agent", "3 agents".
   const count = (n, word) => `${n} ${n === 1 ? word : `${word}s`}`;
@@ -19,27 +19,41 @@
       h('span', { class: `relative box-border size-2.5 rounded-full ${dot}` }));
   }
 
-  // agentRow({ name, doing, status: 'working'|'idle'|'closed', onClick })
-  // One agent: its status dot, its name (bold while working) and what it is doing, or its status when it does nothing.
-  function agentRow({ name, doing, status = 'idle', onClick } = {}) {
+  // backgroundLine({ agent, working_on, progress, from_message }, onLink): one background agent under its parent's row:
+  // its short name, what it works on, how far it is and a link to the message that started it.
+  const backgroundLine = ({ agent, working_on, progress, from_message }, onLink) => h('div', { 'data-background': agent,
+    class: 'flex h-6 min-w-0 items-center gap-2 pl-8 pr-3 font-sans text-label-medium text-on-surface-variant' },
+  icon('subdirectory_arrow_right', { size: 14 }),
+  h('span', { class: 'shrink-0 text-label-medium-emphasized text-on-surface', text: agent.split('/').pop() }),
+  h('span', { class: 'min-w-0 flex-1 truncate', text: working_on }),
+  progress != null && h('span', { class: 'shrink-0', text: `${progress}%` }),
+  from_message && linkChip({ kind: 'msg', ref: from_message, onClick: onLink }));
+
+  // agentRow({ name, doing, status: 'working'|'idle'|'closed', children: [progress rows], onClick, onDetail, onLink({ kind, ref }) })
+  // An agent's status dot, name and what it does, a line per background agent it started, and More detail with onDetail.
+  function agentRow({ name, doing, status = 'idle', children = [], onClick, onDetail, onLink } = {}) {
     const { label } = AGENT_STATUS[status];
-    return h('button', { type: 'button', onclick: onClick, 'data-status': status, 'aria-label': `${name}, ${label}${doing ? `, ${doing}` : ''}`,
-      class: `state-layer m-0 flex h-7 w-full shrink-0 cursor-pointer select-none items-center gap-2 rounded-full border-0 bg-transparent px-3 text-left font-sans ${status === 'closed' ? 'text-on-surface-variant' : 'text-on-surface'}` },
+    const row = h('button', { type: 'button', onclick: onClick, 'data-status': status, 'aria-label': `${name}, ${label}${doing ? `, ${doing}` : ''}`,
+      class: `state-layer m-0 flex h-7 min-w-0 flex-1 cursor-pointer select-none items-center gap-2 rounded-full border-0 bg-transparent px-3 text-left font-sans ${status === 'closed' ? 'text-on-surface-variant' : 'text-on-surface'}` },
     statusDot(status),
     h('span', { class: `truncate ${status === 'working' ? 'text-label-large-emphasized' : 'text-label-large'}`, text: name }),
     h('span', { class: 'ml-auto truncate pl-4 text-label-medium text-on-surface-variant', text: doing || label }));
+    return h('div', { 'data-agent': name, class: 'flex shrink-0 flex-col' },
+      h('div', { class: 'flex items-center gap-1' }, row, onDetail && iconButton({ icon: 'info', label: 'More detail', onClick: () => onDetail() })),
+      ...children.map((c) => backgroundLine(c, onLink)));
   }
 
-  // agentsChip({ agents: [{ name, doing, status }], onSelect(agent) }); el.open() and el.close()
-  // A tonal "3 agents" button that springs open a popup with a row per agent. Picking a row closes it.
-  function agentsChip({ agents = [], onSelect } = {}) {
+  // agentsChip({ agents: [{ name, doing, status, children }], onSelect(agent), onDetail(agent), onLink({ kind, ref }) })
+  // A tonal "3 agents" button that springs open a popup of agent rows. Any pick in it closes it. el.open(), el.close()
+  function agentsChip({ agents = [], onSelect, onDetail, onLink } = {}) {
     const el = button({ label: count(agents.length, 'agent'), icon: 'groups', variant: 'tonal' });
     el.setAttribute('aria-haspopup', 'dialog');
     el.setAttribute('aria-expanded', 'false');
     let close = null;
     el.open = () => {
-      const panel = h('div', { role: 'dialog', 'aria-label': 'Agents', class: 'box-border flex w-72 flex-col gap-0.5 rounded-large bg-surface-container-highest p-1 font-sans shadow-level-2' },
-        agents.map((a) => agentRow({ ...a, onClick: () => { el.close(); onSelect?.(a); } })));
+      const thenClose = (act) => act && ((...args) => { el.close(); act(...args); });
+      const panel = h('div', { role: 'dialog', 'aria-label': 'Agents', class: 'box-border flex w-80 flex-col gap-0.5 rounded-large bg-surface-container-highest p-1 font-sans shadow-level-2' },
+        agents.map((a) => agentRow({ ...a, onClick: thenClose(() => onSelect?.(a)), onDetail: thenClose(onDetail && (() => onDetail(a))), onLink: thenClose(onLink) })));
       el.setAttribute('aria-expanded', 'true');
       close = popover(panel, el, { align: 'end', onClose: () => { close = null; el.setAttribute('aria-expanded', 'false'); } });
       panel.querySelector('button')?.focus();

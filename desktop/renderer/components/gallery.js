@@ -37,7 +37,7 @@
         M3.approvalTick({ label: 'Approved by you at 10:43' }), M3.tooltipEl('Approved by you at 10:43'))),
       cell('focus', withClass(M3.approvalTick({ label: 'Approved' }), ...FOCUS_RING))));
   section('link-chip', 'Link chips',
-    row(...Object.entries({ path: 'src/jobs/reminder.ts:42', comment: '118', note: '3f2a', doc: 'release-steps' })
+    row(...Object.entries({ path: 'src/jobs/reminder.ts:42', comment: '118', note: '3f2a', doc: 'release-steps', msg: 'u12' })
       .map(([kind, ref]) => cell(kind, M3.linkChip({ kind, ref, onClick: open })))),
     states(() => M3.linkChip({ kind: 'path', ref: 'src/app.ts:7' }), null));
   section('table', 'Inline table',
@@ -235,14 +235,23 @@
 
   // ai_sloth's own parts
   const team = [{ name: 'Coordinator', status: 'idle' }, { name: 'Builder', doing: 'Add retry loop', status: 'working' }, { name: 'Tester', status: 'closed' }];
+  const background = [{ agent: 'builder/retry-tests', working_on: 'Writing the 429 test', progress: 40, from_message: 'u12' },
+    { agent: 'builder/docs', working_on: 'Updating stages.md', progress: null, from_message: 'n3' }];
+  const busyTeam = team.map((a) => (a.name === 'Builder' ? { ...a, children: background } : a));
   const panel = (...kids) => h('div', { class: 'flex w-80 flex-col gap-0.5 rounded-large bg-surface-container-low p-1' }, ...kids);
   section('agent-row', 'Agent rows',
     row(panel(...team.map((a) => M3.agentRow({ ...a, onClick: () => console.log('agent', a.name) }))),
-      panel(...['hover', 'focus', 'pressed'].map((st) => inState(M3.agentRow({ name: `Builder, ${st}`, doing: 'Add retry loop', status: 'working' }), st)))));
+      panel(...['hover', 'focus', 'pressed'].map((st) => {
+        const r = M3.agentRow({ name: `Builder, ${st}`, doing: 'Add retry loop', status: 'working' });
+        inState(r.querySelector('button'), st);
+        return r;
+      })),
+      h('div', { id: 'agent-row-background', class: 'flex w-96 flex-col gap-0.5 rounded-large bg-surface-container-low p-1' },
+        M3.agentRow({ ...busyTeam[1], onDetail: () => console.log('detail'), onLink: (x) => console.log('open', x.ref) }))));
   section('agents-chip', 'Agents chip',
     row(cell('closed: click to open', h('div', { id: 'agents-chip-demo',
       class: 'flex h-40 w-md items-start justify-end rounded-large bg-surface-container p-2' },
-      M3.agentsChip({ agents: team, onSelect: (a) => console.log('agent', a.name) }))),
+      M3.agentsChip({ agents: busyTeam, onSelect: (a) => console.log('agent', a.name), onDetail: (a) => console.log('detail', a.name), onLink: open }))),
     cell('hover', inState(M3.agentsChip({ agents: team }), 'hover')), cell('focus', inState(M3.agentsChip({ agents: team }), 'focus'))));
   const STAGES = ['Gaps and dependencies', 'Plan', 'Implementation', 'Testing', 'Revisions', 'Review', 'Publish', 'Deploy to staging', 'Deploy to live']
     .map((name, i) => ({ name, you: i < 2, agent: i < 3 }));
@@ -315,4 +324,10 @@
         return c;
       })(),
       M3.infoComment({ text: 'Magic number 250.', line: 53, onDelete: () => console.log('delete') })));
+  section('status-line', 'Status line and message link',
+    h('div', { id: 'status-line-demo', class: 'flex max-w-xl flex-col gap-3 rounded-large bg-surface-container-low p-4' }, M3.chatThread([
+      M3.messageBubble({ from: 'user', content: 'Add retry with backoff to brief posting', time: '10:41' }),
+      M3.statusLine({ author: 'builder/retry-tests', time: '10:44', text: 'Writing the 429 test, 40% (from msg:u12)', onLink: open }),
+      M3.messageBubble({ from: 'agent', content: M3.linkify('Done, as asked in msg:u12.', open), time: '10:46' })])),
+    row(cell('message link', M3.messageLink('u12', open))));
 })(window.M3);
