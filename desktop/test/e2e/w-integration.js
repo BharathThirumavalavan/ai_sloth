@@ -4,23 +4,14 @@
 // back what the user does, which the engine then acts on. Run alone: E2E_ONLY=w-integration electron --no-sandbox
 // --ozone-platform=x11 test/e2e.js
 module.exports = (step, T) => {
-  const { assert, fs, path, fx } = T;
-  const { execFileSync, spawnSync } = require('node:child_process');
+  const { assert, fs, path, fx, tool } = T;
+  const { execFileSync } = require('node:child_process');
   const SKILL = path.join(__dirname, '..', '..', '..', 'skill', 'scripts');
   const GS = path.join(SKILL, 'group.sh');
   const env = () => ({ ...process.env, SHARED_SPACE_ROOT: fx.root });
   const FILE = 'review/int.tsx';
   const GROUP = path.join(fx.g, 'group.json');
   let keptGroup = null;
-
-  // The stand-in session: one tool call through the session's own tool server, as Claude Code makes it.
-  const tool = (role, name, args) => {
-    const msgs = [{ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } },
-      { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: args } }].map((m) => JSON.stringify(m)).join('\n') + '\n';
-    const out = spawnSync('python3', [path.join(SKILL, 'notepad_mcp.py'), GS, fx.issue, role], { input: msgs, env: env(), encoding: 'utf8', timeout: 30000 });
-    const res = JSON.parse(out.stdout.trim().split('\n')[1]).result;
-    return { error: res.isError, text: res.content[0].text };
-  };
   const json = (r) => JSON.parse(r.text);
   const gs = (...a) => execFileSync(GS, a, { env: env(), encoding: 'utf8' });
   const py = (code) => execFileSync('python3', ['-c', `import sys; sys.path.insert(0, ${JSON.stringify(SKILL)})\n${code}`], { env: env(), encoding: 'utf8' }).trim();
@@ -28,8 +19,7 @@ module.exports = (step, T) => {
     ?? fs.readFileSync(path.join(fx.g, 'comments.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((c) => c.id === id).at(-1);
   const guard = (kind, call) => JSON.parse(execFileSync('python3', [path.join(SKILL, 'cards.py'), 'gate', fx.g, fx.issue, GS, kind],
     { input: JSON.stringify(call), env: env(), encoding: 'utf8' }) || '{}').hookSpecificOutput?.permissionDecisionReason ?? '';
-  const CARD = (id) => `.monaco-editor .cm-card[data-comment="${id}"]`;
-  const press = (id, label) => T.js(`[...document.querySelectorAll('${CARD(id)} button')].find((b) => b.textContent === ${JSON.stringify(label)}).click()`);
+  const { commentCard: CARD, pressOnComment: press } = T;
   const wait = async (what, f) => { for (let i = 0; i < 100; i++) { if (f()) return; await T.sleep(100); } assert.fail(`timed out: ${what}`); };
   let review, info;
 
@@ -57,6 +47,8 @@ module.exports = (step, T) => {
     const held = py(`import stages\ng = ${JSON.stringify(fx.g)}\nprint(" ".join(stages.problems(stages.load(g), 6, 7, "reviewed", [], g)))`);
     assert.match(held, new RegExp(`blocking review comment is still open \\(${review.id}\\)`));
     await press(review.id, 'Resolve');
+    await T.until('the composer', `!!document.querySelector('${CARD(review.id)} textarea[aria-label="How to fix (optional)"]')`);
+    await press(review.id, 'Resolve');
     await wait('the window wrote the user\'s Resolve', () => comment(review.id)?.status === 'resolved');
     assert.equal(py(`import stages\ng = ${JSON.stringify(fx.g)}\nprint(stages.problems(stages.load(g), 6, 7, "reviewed", [], g))`), '[]');
   });
@@ -66,8 +58,10 @@ module.exports = (step, T) => {
     const marked = json(tool('builder', 'mark_resolved_by_ai', { id: k.id, body: 'Added [] as its dependencies.' }));
     assert.equal(marked.status, 'resolved_by_ai');
     assert.equal(py(`import comments\nprint([c["id"] for c in comments.open_blocking(${JSON.stringify(fx.g)})])`), `['${k.id}']`, 'it still holds Review');
-    await T.until('the window offers to accept the AI fix', `[...document.querySelectorAll('${CARD(k.id)} button')].some((b) => b.textContent === 'Accept AI fix')`, 15000);
-    await press(k.id, 'Accept AI fix');
+    await T.until('the window shows the comment', `[...document.querySelectorAll('${CARD(k.id)} button')].some((b) => b.textContent === 'Resolve')`, 15000);
+    await press(k.id, 'Resolve');
+    await T.until('the composer', `!!document.querySelector('${CARD(k.id)} textarea[aria-label="How to fix (optional)"]')`);
+    await press(k.id, 'Resolve');
     await wait('accepted', () => comment(k.id)?.status === 'resolved');
     assert.equal(py(`import comments\nprint(comments.open_blocking(${JSON.stringify(fx.g)}))`), '[]');
   });
@@ -109,12 +103,12 @@ module.exports = (step, T) => {
   step('integration: a doc the stand-in adds with add_doc appears in the window without a reload, and doc: and file links in chat are links', async () => {
     const d = json(tool('coordinator', 'add_doc', { title: 'Integration notes', text: '# Integration notes\n\nThe stages and the window agree.\n', summary: 'What the integration test found' }));
     await T.openTab('notes');
-    await T.until('the doc is listed', `!!document.querySelector('#grp-taskdocs [data-doc="${d.slug}"]')`, 15000);
+    await T.until('the doc is listed', `!!document.querySelector('#grp-taskdocs [data-id="${d.slug}"]')`, 15000);
     const text = ['**Integration: where to look**', '**What happened:**', `- The hook is at ${FILE}:3 and the export at ${FILE}:2-4.`, `- See comment:${review.id} and doc:${d.slug}.`, '**Nothing needed**'].join('\n');
     fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), from: 'coordinator', kind: 'info', text, report: null, by: 'test' })}\n`);
     await T.js(`document.querySelector('.doc-tab[data-tab-kind="chat"]')?.click()`);
-    await T.until('the file links are looked up', `[...document.querySelectorAll('#chat .fileref.link')].filter((e) => e.dataset.path === '${FILE}').length === 2`, 20000);
-    await T.until('comment: and doc: are links', `['comment:${review.id}', 'doc:${d.slug}'].every((r) => [...document.querySelectorAll('#chat .ref.link')].some((e) => e.dataset.ref === r))`, 10000);
+    await T.until('the file links are looked up', `[...document.querySelectorAll('#chat button.fileref')].filter((e) => e.dataset.path === '${FILE}').length === 2`, 20000);
+    await T.until('comment: and doc: are links', `['comment:${review.id}', 'doc:${d.slug}'].every((r) => [...document.querySelectorAll('#chat button.ref')].some((e) => e.dataset.ref === r))`, 10000);
     await T.shot('wi-links');
   });
 
