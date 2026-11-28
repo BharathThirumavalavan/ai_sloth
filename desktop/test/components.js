@@ -165,6 +165,7 @@ app.whenReady().then(async () => {
 
     await step('reply: a selection shows a white Reply pill over it; Reply quotes it in the input and the × clears it', async () => {
       const r = await js(`const bubble = document.querySelector('#reply-demo [data-from]'), form = document.querySelectorAll('#reply-demo form')[1];
+        bubble.scrollIntoView({ block: 'center' });
         const range = document.createRange(); range.selectNodeContents(bubble.firstElementChild);
         getSelection().removeAllRanges(); getSelection().addRange(range);
         bubble.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
