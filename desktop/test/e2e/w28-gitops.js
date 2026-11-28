@@ -1,0 +1,186 @@
+// W28: Source Control's git actions, the user's own clicks: the commit box, the "..." menu on a repository (pull, push,
+// fetch, publish, force push, checkout, create branch, stash) with its dialogs, and each agent's switch in Settings.
+// The task's repository gets a bare remote beside it and a second clone that pushes, as a teammate would.
+const { execFileSync } = require('node:child_process');
+
+module.exports = (step, T) => {
+  const { fx, assert, fs, path } = T;
+  const bare = path.join(fx.root, 'w28-remote.git'), other = path.join(fx.root, 'w28-other');
+  const git = (repo, ...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' }).trim();
+  const otherPushes = (name) => {
+    git(other, 'pull', '-q', '--no-rebase', '--no-edit');
+    fs.writeFileSync(path.join(other, name), `${name}\n`);
+    git(other, 'add', name);
+    git(other, 'commit', '-q', '-m', name);
+    git(other, 'push', '-q');
+  };
+  const dialog = (hook) => `document.querySelector('[data-scm-dialog="${hook}"]')`;
+  const statusSays = (start) => T.until(`the status line says ${start}`, `document.querySelector('#status').textContent.startsWith(${JSON.stringify(start)})`, 20000);
+  const MENU = `[role=menu][aria-label="Git actions on work"]`;
+  const menu = async (label) => {
+    await T.js(`document.querySelector('#grp-changes [data-repo-menu]').click()`);
+    await T.until('the menu', `!!document.querySelector('${MENU}')`);
+    await T.js(`[...document.querySelectorAll('${MENU} [role=menuitem]')].find((b) => b.textContent.endsWith(${JSON.stringify(label)})).click()`);
+    await T.until('the menu closes once an action is picked', `!document.querySelector('${MENU}')`);
+  };
+  const press = (hook, attr) => T.js(`${dialog(hook)}.querySelector('[${attr}]').click()`);
+  let branch, first;
+
+  step('w28 the "..." on a repository row opens VS Code\'s git actions; Commit and Push are the user\'s own clicks', async () => {
+    for (const [k, v] of [['user.name', 'test'], ['user.email', 'test@example.com'], ['commit.gpgsign', 'false']]) git(fx.repo, 'config', k, v);
+    first = git(fx.repo, 'rev-parse', 'HEAD');
+    branch = git(fx.repo, 'branch', '--show-current');
+    git(fx.root, 'init', '-q', '--bare', bare);
+    git(fx.repo, 'remote', 'add', 'origin', bare);
+    await T.openTab('scm');
+    await T.js(`dispatchEvent(new Event('focus'))`);
+    await T.until('the repository row and its commit box', `!!document.querySelector('#grp-changes [data-repo-menu]') && !!document.querySelector('#scm-message')`, 10000);
+    assert.equal(await T.js(`return document.querySelector('#scm-message').placeholder`), `Message (Ctrl+Enter to commit on ${branch})`);
+    await T.js(`document.querySelector('#grp-changes [data-repo-menu]').click()`);
+    await T.until('the menu', `!!document.querySelector('${MENU}')`);
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('${MENU} [role=menuitem]')].map((b) => b.querySelector('span.flex-1').textContent)`),
+      ['Pull', 'Pull (Rebase)', 'Pull (Fast-forward Only)', 'Push', 'Force Push…', 'Fetch', 'Fetch (Prune)', 'Fetch From All Remotes', 'Checkout to…', 'Create Branch…', 'Stash…']);
+    await T.shot('w28-menu');
+    T.key('Escape');
+    await T.until('closed', `!document.querySelector('${MENU}')`);
+  });
+
+  step('w28 Commit: an empty message is refused with its reason; Ctrl+Enter commits every change listed with the message', async () => {
+    await T.click('#scm-commit-button');
+    await statusSays('✗ Not committed: write a message first.');
+    fs.writeFileSync(path.join(fx.repo, 'app', 'w28.txt'), 'w28\n');
+    await T.js(`const m = document.querySelector('#scm-message'); m.value = 'w28 work'; m.dispatchEvent(new Event('input', { bubbles: true }));
+      m.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }))`);
+    await statusSays('✓ work: committed.');
+    assert.equal(git(fx.repo, 'log', '-1', '--format=%s'), 'w28 work');
+    await T.until('no changes left, the box empty', `document.querySelectorAll('#grp-changes .scm-file').length === 0 && document.querySelector('#scm-message').value === ''`, 10000);
+  });
+
+  step('w28 Push of a branch with no remote branch asks to publish it to origin; Publish pushes it and tracks it; Fetch reports', async () => {
+    await menu('Push');
+    await T.until('the publish dialog', `${dialog('publish')}?.querySelector('h2').textContent === 'Publish ${branch} to origin?'`, 10000);
+    await T.shot('w28-publish');
+    await press('publish', 'data-publish="once"');
+    await statusSays('✓ work: pushed.');
+    assert.equal(git(fx.repo, 'rev-parse', '--abbrev-ref', '@{upstream}'), `origin/${branch}`);
+    git(fx.root, 'clone', '-q', bare, other);
+    await menu('Fetch (Prune)');
+    await statusSays('✓ work: fetched.');
+  });
+
+  step('w28 a push the remote refuses for its new commits offers Pull then Push, which does both', async () => {
+    otherPushes('teammate.txt');
+    fs.writeFileSync(path.join(fx.repo, 'mine.txt'), 'mine\n');
+    git(fx.repo, 'add', 'mine.txt');
+    git(fx.repo, 'commit', '-q', '-m', 'mine');
+    await menu('Push');
+    await T.until('the refused dialog with git\'s words', `${dialog('refused')}?.querySelector('.scm-said').textContent.includes('rejected')`, 20000);
+    await T.shot('w28-push-refused');
+    await press('refused', 'data-refused="pull"');
+    await statusSays('✓ work: pushed.');
+    assert.equal(git(bare, 'log', '-1', '--format=%P', branch).split(' ').length, 2, 'the merge of both went up');
+  });
+
+  step('w28 Force push asks first, names the branch and says it overwrites the remote; main or master also needs the box ticked', async () => {
+    git(fx.repo, 'commit', '-q', '--amend', '-m', 'mine, reworded');
+    await menu('Force Push…');
+    await T.until('the force dialog', `${dialog('force')}?.querySelector('h2').textContent === 'Force push ${branch}?' && ${dialog('force')}.textContent.includes('overwrites ${branch} on the remote')`);
+    const guarded = ['main', 'master'].includes(branch);
+    assert.equal(await T.js(`return ${dialog('force')}.querySelector('[data-force="push"]').disabled`), guarded, 'on main or master the button waits for the box');
+    if (guarded) await T.js(`${dialog('force')}.querySelector('[data-force="sure"]').click()`);
+    await T.shot('w28-force');
+    await press('force', 'data-force="push"');
+    await statusSays('✓ work: force pushed.');
+    assert.equal(git(bare, 'rev-parse', branch), git(fx.repo, 'rev-parse', 'HEAD'));
+  });
+
+  step('w28 what git refuses shows its own words and a next step in a dialog', async () => {
+    otherPushes('teammate-2.txt');
+    git(fx.repo, 'commit', '-q', '--allow-empty', '-m', 'mine again');
+    await menu('Pull (Fast-forward Only)');
+    await T.until('the failure dialog', `!!${dialog('failed')}?.querySelector('.scm-said').textContent`, 20000);
+    assert.ok(await T.js(`return ${dialog('failed')}.textContent.includes('try again')`), 'a next step');
+    await T.shot('w28-failed');
+    await T.js(`[...${dialog('failed')}.querySelectorAll('button')].find((b) => b.textContent === 'OK').click()`);
+    await T.until('closed', `!${dialog('failed')}`);
+    await menu('Pull');
+    await statusSays('✓ work: pulled.');
+  });
+
+  step('w28 Create Branch makes and checks out a branch; Checkout refuses over changes not committed and offers Stash', async () => {
+    fs.writeFileSync(path.join(fx.repo, 'app', 'reminders.js'), `${fs.readFileSync(path.join(fx.repo, 'app', 'reminders.js'), 'utf8')}// w28\n`);
+    await menu('Create Branch…');
+    await T.until('the picker, the name field first', `document.activeElement?.hasAttribute('data-new-branch')`);
+    await T.js(`const f = document.activeElement; f.value = 'w28-side'; f.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
+    await statusSays('✓ work: made w28-side.');
+    assert.equal(git(fx.repo, 'branch', '--show-current'), 'w28-side');
+    await menu('Checkout to…');
+    await T.until('every branch, local and remote', `[...${dialog('branches')}?.querySelectorAll('[role=option]') || []].map((o) => o.dataset.id).join() === ${JSON.stringify([branch, 'w28-side', `origin/${branch}`].join())}`, 10000);
+    await T.shot('w28-checkout');
+    await T.js(`${dialog('branches')}.querySelector('[data-id="${branch}"]').click()`);
+    await T.until('refused, with Stash offered', `${dialog('branches')}.querySelector('[data-branch-said]').textContent.startsWith('Not checked out: work has changes not committed') && !!${dialog('branches')}.querySelector('[data-branch-stash]')`);
+    await press('branches', 'data-branch-stash');
+    await T.until('the stash dialog', `!!${dialog('stash')}?.querySelector('[data-stash-message]')`);
+  });
+
+  step('w28 Stash saves the changes with a message; the list pops, applies and drops (drop asks first in the window)', async () => {
+    await T.js(`const m = ${dialog('stash')}.querySelector('[data-stash-message]'); m.value = 'w28 wip'; ${dialog('stash')}.querySelector('[data-stash-save]').click()`);
+    await statusSays('✓ work: stashed.');
+    await T.until('listed', `${dialog('stash')}.querySelector('[role=option]')?.textContent.includes('On w28-side: w28 wip')`);
+    await T.shot('w28-stash');
+    await T.js(`${dialog('stash')}.querySelector('[data-stash-act="pop"]').click()`);
+    await statusSays('✓ work: popped stash@{0}.');
+    await T.until('none left', `${dialog('stash')}.textContent.includes('No stashes.')`);
+    assert.ok(fs.readFileSync(path.join(fx.repo, 'app', 'reminders.js'), 'utf8').endsWith('// w28\n'), 'the change is back');
+    const loose = path.join(fx.repo, 'app', 'w28-new.txt');
+    fs.writeFileSync(loose, 'not tracked\n');
+    await T.js(`${dialog('stash')}.querySelector('[data-stash-untracked]').click(); ${dialog('stash')}.querySelector('[data-stash-save]').click()`);
+    await T.until('one stash, with the untracked files', `${dialog('stash')}.querySelectorAll('[role=option]').length === 1`, 10000);
+    assert.equal(fs.existsSync(loose), false, 'the untracked file went into it');
+    await T.js(`${dialog('stash')}.querySelector('[data-stash-act="apply"]').click()`);
+    await statusSays('✓ work: applied stash@{0}.');
+    assert.ok(fs.existsSync(loose), 'apply brings it back');
+    await T.js(`${dialog('stash')}.querySelector('[data-stash-act="drop"]').click()`);
+    await T.until('drop asks first', `${dialog('drop')}?.querySelector('h2').textContent === 'Drop stash@{0}?'`);
+    await press('drop', 'data-drop="yes"');
+    await T.until('dropped', `!${dialog('drop')} && ${dialog('stash')}.textContent.includes('No stashes.')`, 10000);
+    await T.js(`[...${dialog('stash')}.querySelectorAll('button')].find((b) => b.textContent === 'Done').click()`);
+    await T.until('closed', `!${dialog('stash')}`);
+  });
+
+  step('w28 Settings, Team: a switch per agent; off stops it and its dot turns red, on brings it back; the coordinator alone cannot be turned off', async () => {
+    const sf = path.join(fx.hcDir, 'states.json'), was = fs.readFileSync(sf, 'utf8'), fake = path.join(fx.root, 'w28-group.sh');
+    fs.writeFileSync(fake, `#!/usr/bin/env python3\nimport json, sys\nf = ${JSON.stringify(sf)}\ns = json.load(open(f))\ns[sys.argv[3]] = 'idle'\njson.dump(s, open(f, 'w'))\n`, { mode: 0o755 });
+    process.env.AI_SLOTH_GROUP_SH = fake;
+    const sw = (role) => `document.querySelector('#view-settings [data-session-switch="${role}"]')`;
+    await T.js(`Settings.open('team')`);
+    await T.until('a switch per agent, each on', `[...document.querySelectorAll('#view-settings [data-session-switch]')].map((s) => s.dataset.sessionSwitch + ':' + s.getAttribute('aria-checked')).join() === 'coordinator:true,builder:true,tester:true'`, 10000);
+    await T.shot('w28-switches');
+    await T.js(`${sw('builder')}.click()`);
+    await statusSays('✓ The builder is stopped.');
+    await T.until('its switch off, its dot red', `${sw('builder')}?.getAttribute('aria-checked') === 'false' && getComputedStyle(document.querySelector('#grp-team .card[data-role="builder"]:not(.smith) .right')).color === 'rgb(224, 138, 122)'`, 15000);
+    await T.js(`${sw('builder')}.click()`);
+    await statusSays('✓ The builder was restarted. It keeps its history.');
+    await T.until('on again', `${sw('builder')}?.getAttribute('aria-checked') === 'true'`, 15000);
+    await T.js(`${sw('builder')}.click()`);
+    await T.until('builder off', `${sw('builder')}?.getAttribute('aria-checked') === 'false'`, 15000);
+    await T.js(`${sw('tester')}.click()`);
+    await T.until('tester off; the coordinator, alone, cannot be turned off', `${sw('tester')}?.getAttribute('aria-checked') === 'false' && ${sw('coordinator')}.disabled`, 15000);
+    const [x, y] = await T.js(`const r = document.querySelector('#view-settings [data-session="coordinator"]').getBoundingClientRect(); return [Math.round(r.left + 20), Math.round(r.top + r.height / 2)]`);
+    T.wc.sendInputEvent({ type: 'mouseMove', x, y });
+    await T.until('the tooltip says why', `[...document.querySelectorAll('[role=tooltip]')].some((t) => t.textContent.startsWith('The coordinator is the only session running'))`);
+    await T.shot('w28-coordinator-alone');
+    fs.writeFileSync(sf, was);
+  });
+
+  step('w28 the task\'s repository as it was: its branch, its first commit, no remote, its two changes', async () => {
+    git(fx.repo, 'checkout', '-q', branch);
+    git(fx.repo, 'reset', '-q', first);
+    git(fx.repo, 'remote', 'remove', 'origin');
+    git(fx.repo, 'branch', '-q', '-D', 'w28-side');
+    for (const f of ['mine.txt', 'teammate.txt', 'teammate-2.txt', 'app/w28.txt', 'app/w28-new.txt']) fs.rmSync(path.join(fx.repo, f), { force: true });
+    const reminders = path.join(fx.repo, 'app', 'reminders.js');
+    fs.writeFileSync(reminders, fs.readFileSync(reminders, 'utf8').replace(/\/\/ w28\n$/, ''));
+    assert.deepEqual(git(fx.repo, 'status', '--porcelain').split('\n').map((l) => l.trim()).sort(), ['?? app/names.js', 'M app/reminders.js']);
+  });
+};

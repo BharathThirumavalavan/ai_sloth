@@ -798,6 +798,106 @@ check("search and replace reach the task's folder through the bridge",
        (SR / "mod.txt").read_text(), bridge.call("g", SG, "search", {"query": "x", "include": ".git"})["count"]),
       ([{"path": "staged.txt", "matches": [{"line": 3, "text": "s3", "start": 0, "ranges": [[0, 2]]}]}], {"ok": True, "path": "mod.txt", "count": 1}, "one\n2\n", 0))
 
+# ---- Source Control's git actions, on a throwaway repository and a local bare remote another clone also pushes to --
+os.environ.update(GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com",
+                  GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="commit.gpgsign", GIT_CONFIG_VALUE_0="false")
+GO = D / "gitops"
+BARE, MINE, OTHER = GO / "remote.git", GO / "mine", GO / "other"
+ggit = lambda repo, *a: subprocess.run(["git", "-C", str(repo), *a], check=True, capture_output=True, text=True).stdout.strip()  # noqa: E731
+GO.mkdir()
+ggit(GO, "init", "-q", "--bare", "-b", "main", str(BARE))
+ggit(GO, "clone", "-q", str(BARE), str(MINE))
+(MINE / "a.txt").write_text("a\n")
+ggit(MINE, "add", ".")
+ggit(MINE, "commit", "-q", "-m", "start")
+ggit(MINE, "push", "-q", "-u", "origin", "main")
+ggit(GO, "clone", "-q", str(BARE), str(OTHER))
+GG = D / "sloth-gitops"
+GG.mkdir()
+(GG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(MINE)}}))
+act = lambda cmd, **a: bridge.call("g", GG, cmd, {"repo": str(MINE), **a})  # noqa: E731
+
+
+def other_commits(subject, branch="main"):
+    ggit(OTHER, "fetch", "-q")
+    ggit(OTHER, "checkout", "-q", "--detach", "origin/main")
+    (OTHER / f"{subject}.txt").write_text(subject)
+    ggit(OTHER, "add", ".")
+    ggit(OTHER, "commit", "-q", "-m", subject)
+    ggit(OTHER, "push", "-q", "origin", f"HEAD:refs/heads/{branch}")
+
+
+check("git actions: only a repository of the task", bridge.call("g", GG, "scm_pull", {"repo": str(OTHER)}), {"error": "not one of this group's repositories"})
+check("commit: an empty message and nothing changed are refused with a reason",
+      [act("scm_commit", message=" ")["status"], act("scm_commit", message="nothing")["status"]],
+      ["Not committed: write a message first.", "Not committed: nothing has changed."])
+(MINE / "b.txt").write_text("b\n")
+(MINE / "a.txt").write_text("a2\n")
+(MINE / "deploy.pem").write_text("not a real key\n")
+check("commit: every change the view shows, with the message; a key file it hides stays out",
+      (act("scm_commit", message="add b"), ggit(MINE, "log", "-1", "--format=%s"), ggit(MINE, "status", "--porcelain")),
+      ({"ok": True, "status": "mine: committed."}, "add b", "?? deploy.pem"))
+check("push: to the branch's upstream, git's last line as the status", (act("scm_push")["status"].startswith("mine: pushed. "), ggit(BARE, "log", "-1", "--format=%s", "main")), (True, "add b"))
+other_commits("from-other")
+ggit(OTHER, "push", "-q", "origin", "HEAD:refs/heads/gone")
+check("fetch: the remote's new commit arrives, nothing is merged", (act("scm_fetch")["ok"], ggit(MINE, "rev-list", "--count", "HEAD..origin/main")), (True, "1"))
+ggit(OTHER, "push", "-q", "origin", "--delete", "gone")
+check("fetch with prune and from every remote: a branch deleted on the remote goes", (act("scm_fetch", prune=True, every=True)["ok"], ggit(MINE, "branch", "-r")),
+      (True, "origin/HEAD -> origin/main\n  origin/main"))
+check("pull fast-forward only; an unknown way is refused", (act("scm_pull", how="ff-only")["ok"], ggit(MINE, "log", "-1", "--format=%s"), act("scm_pull", how="octopus")),
+      (True, "from-other", {"error": "not a way of pulling this window knows"}))
+other_commits("other-2")
+(MINE / "a.txt").write_text("a3\n")
+act("scm_commit", message="mine-2")
+rejected = act("scm_push")
+check("push the remote refuses for its new commits: git's message and Pull then Push or Force push offered", (rejected["ok"], rejected["need"], "rejected" in rejected["said"]), (False, "pull", True))
+check("pull with rebase puts this branch's commit on top; the push then goes",
+      (act("scm_pull", how="rebase")["ok"], ggit(MINE, "log", "-3", "--format=%s").split("\n"), act("scm_push")["ok"]), (True, ["mine-2", "other-2", "from-other"], True))
+ggit(MINE, "commit", "-q", "--amend", "-m", "mine-2 again")
+check("force push: refused on main without the second yes; --force-with-lease with it",
+      (act("scm_push")["need"], act("scm_push", force=True), act("scm_push", force=True, main_ok=True)["status"].startswith("mine: force pushed."), ggit(BARE, "log", "-1", "--format=%s", "main")),
+      ("pull", {"ok": False, "need": "main", "status": "Not pushed: force pushing main needs your second yes."}, True, "mine-2 again"))
+other_commits("other-3")
+check("force with lease: a remote commit this clone never fetched is not overwritten",
+      (act("scm_push", force=True, main_ok=True)["ok"], ggit(BARE, "log", "-1", "--format=%s", "main")), (False, "other-3"))
+act("scm_fetch")
+act("scm_pull", how="rebase")
+check("create branch: a name git refuses is refused; a good one is made and checked out, keeping the changes",
+      ([act("scm_checkout", new=n)["status"] for n in ("-x", "a..b", " ")], act("scm_checkout", new="feature/x"), ggit(MINE, "branch", "--show-current")),
+      (["Not made: '-x' cannot be a branch name.", "Not made: 'a..b' cannot be a branch name.", "Not made: '' cannot be a branch name."], {"ok": True, "status": "mine: made feature/x."}, "feature/x"))
+check("push a new branch: asks to publish, naming the branch and the remotes; an unknown remote is refused; publish sets its upstream",
+      (act("scm_push"), act("scm_push", remote="nowhere")["status"], act("scm_push", remote="origin")["ok"], ggit(MINE, "rev-parse", "--abbrev-ref", "@{upstream}")),
+      ({"ok": False, "need": "publish", "branch": "feature/x", "remotes": ["origin"], "status": "feature/x has no branch on a remote yet."}, "Not pushed: mine has no remote named nowhere.", True, "origin/feature/x"))
+other_commits("side", "side")
+act("scm_fetch")
+check("branches: the one checked out, local ones then remote ones, no origin/HEAD",
+      act("scm_branches"), {"current": "feature/x", "branches": [{"name": "feature/x", "remote": False}, {"name": "main", "remote": False},
+                                                                {"name": "origin/feature/x", "remote": True}, {"name": "origin/main", "remote": True}, {"name": "origin/side", "remote": True}]})
+(MINE / "a.txt").write_text("wip\n")
+check("checkout: an unknown branch, and any over changes not committed, are refused; the changes stay",
+      (act("scm_checkout", branch="--orphan"), act("scm_checkout", branch="main"), (MINE / "a.txt").read_text()),
+      ({"ok": False, "status": "Not checked out: the repository has no such branch."},
+       {"ok": False, "dirty": True, "status": "Not checked out: mine has changes not committed. Stash them, then check out main."}, "wip\n"))
+check("stash with a message; listed by hash, newest first", (act("scm_stash", message="wip")["ok"], [s["subject"] for s in act("scm_stashes")["stashes"]]), (True, ["On feature/x: wip"]))
+check("checkout of a remote branch makes a local branch that tracks it",
+      (act("scm_checkout", branch="origin/side")["status"], ggit(MINE, "rev-parse", "--abbrev-ref", "@{upstream}")), ("mine: checked out side.", "origin/side"))
+(MINE / "u.txt").write_text("untracked\n")
+check("stash: an untracked file alone is nothing to stash, unless untracked files are included",
+      (act("scm_stash")["status"], act("scm_stash", untracked=True)["ok"], (MINE / "u.txt").exists()), ("mine: nothing to stash.", True, False))
+first, wip = act("scm_stashes")["stashes"]
+check("stash pop by hash: the files come back and the stash goes",
+      (act("scm_stash_do", hash=first["hash"], action="pop")["status"].startswith("mine: popped stash@{0}."), (MINE / "u.txt").exists(), len(act("scm_stashes")["stashes"])), (True, True, 1))
+check("stash apply keeps it; drop by hash removes it; a gone one and an unknown action are refused",
+      (act("scm_stash_do", hash=wip["hash"], action="apply")["ok"], (MINE / "a.txt").read_text(), act("scm_stash_do", hash=wip["hash"], action="drop")["ok"],
+       act("scm_stash_do", hash=wip["hash"], action="drop")["status"], act("scm_stash_do", hash=wip["hash"], action="clear")),
+      (True, "wip\n", True, "That stash is gone: it was used or dropped somewhere else.", {"error": "not something this window does to a stash"}))
+ggit(MINE, "remote", "add", "secret", "https://someone:tok123@127.0.0.1:9/x.git")
+fail = bridge.git_act(str(MINE), "fetched", "fetch", "secret")
+check("a failure: git's own words and a next step, never a login in a remote's address",
+      (fail["ok"], "tok123" in json.dumps(fail), fail["next"]), (False, False, "Fix it in a terminal, then try again."))
+check("a failure's next step follows what git said: a missing remote",
+      bridge.git_act(str(MINE), "pushed", "push", str(GO / "none"))["next"], "Add a remote in a terminal (git remote add origin <address>), then try again.")
+
 # ---- the global notepads: one folder beside config.json, a throwaway one here ------------------------------------
 REAL_CONFIG = bridge.R.SET.CONFIG
 bridge.R.SET.CONFIG = D / "settings" / "config.json"
