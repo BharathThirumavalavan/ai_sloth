@@ -2252,6 +2252,10 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await until('then Explorer, the Settings tab still open', async () => JSON.stringify(await sideNow()) === JSON.stringify(['Explorer', ['code'], false, true]));
   await click('.egroup [data-key="settings"]');
   await until('the Settings tab clicked again brings its side bar back', async () => JSON.stringify(await sideNow()) === JSON.stringify(['settings', [], true, true]));
+  await click('#activity nav [data-id="code"]');
+  await until('the part under Settings\' side bar, clicked, shows rather than folding the side bar', async () => JSON.stringify(await sideNow()) === JSON.stringify(['Explorer', ['code'], false, true]));
+  await click('.egroup [data-key="settings"]');
+  await until('and Settings again', async () => JSON.stringify(await sideNow()) === JSON.stringify(['settings', [], true, true]));
   // T035: every dropdown draws the window's chevron: a file the page's rules allow (a data: image was refused, so none showed)
   assert.deepEqual(await js(`const bg = [...document.querySelectorAll('#view-settings select, #side-settings select')].map((x) => getComputedStyle(x).backgroundImage);
     const url = bg[0]?.match(/url\\("?([^")]+)"?\\)/)?.[1], loads = url && await new Promise((r) => { const i = new Image(); i.onload = () => r(i.naturalWidth > 0); i.onerror = () => r(false); i.src = url; });

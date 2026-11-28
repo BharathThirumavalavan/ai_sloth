@@ -573,7 +573,11 @@ function sideTab() {
   const order = S.st.side_bar || [], shown = Layout.ACTIVITIES.filter((t) => ALWAYS_SHOWN.includes(t) || order.some((n) => SIDE_TABS[n] === t));
   return [shown.includes(S.layout.activity) ? S.layout.activity : shown[0], shown];
 }
-const showSideTab = (tab) => { S.sideSettings = false; setLayout(Layout.pick(S.layout, tab)); };
+const showSideTab = (tab) => {  // over Settings' side bar, the part under it shows rather than folding, as another part would
+  const l = S.sideSettings ? { ...S.layout, sideOpen: false } : S.layout;
+  S.sideSettings = false;
+  setLayout(Layout.pick(l, tab));
+};
 
 function paintSideBar() {
   const order = S.st.side_bar || [], [tab, shown] = sideTab();
