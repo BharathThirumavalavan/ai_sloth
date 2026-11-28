@@ -1157,7 +1157,7 @@ step('three positions for a run: Hands on is the start; Moderate does work on th
   const rows = ['Hands on', 'Moderate', 'Vibe frenzy'];
   assert.deepEqual(await js(`return [${boxSays}, document.querySelector('#mode-box [data-mode="hands"]').disabled]`), [[rows, ['Asks you for everything, every time.'], false, false], true]);
   await shot('mode-box-hands');
-  for (const [id, line] of [['moderate', 'Approves plan and commits; asks before sending out'], ['vibe', 'Approves plan and commits; sends out after one yes']]) {
+  for (const [id, line] of [['moderate', 'Approves plan and commits; asks before sending out'], ['vibe', 'Approves plan and commits; asks once per kind']]) {
     await click(`#mode-box input[value="${id}"]`);
     await until(`its one line for ${id}`, `document.querySelector('#mode-box .mode-about')?.textContent === ${JSON.stringify(line)}`);
     assert.deepEqual(await js(`return ${boxSays}`), [rows, [line], false, false]);
