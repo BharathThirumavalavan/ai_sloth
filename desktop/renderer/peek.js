@@ -20,7 +20,7 @@ const teamNames = () => [...Object.keys(S.team?.team || {}), ...(S.team?.termina
 function openSession(role, smith = false) {
   if (!smith && shellOf(role)) return Panel.show(shellPanelTab(role));
   const tab = sessionTab(role, smith), g = Layout.groupOf(S.layout, tab.key);
-  return g ? setLayout(Layout.activate(S.layout, g.id, tab.key)) : openBeside(tab);
+  return g ? setLayout(Layout.activate(S.layout, g.id, tab.key)) : openTab(tab);
 }
 function hideSession(role, smith = false) {
   const key = sessionTab(role, smith).key, g = Layout.groupOf(S.layout, key);
