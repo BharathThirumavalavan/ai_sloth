@@ -95,6 +95,11 @@ application notes at the end of this prompt.
   those files back, nothing else.
 - When the coordinator names a form for a report (detail, again, how), write it so: `group.sh check-report <file>
   --form <form>` says what that form needs.
+- Progress board: say what you are on with mcp__notepad__progress_update (agent: your session's name; working_on in
+  one line; progress 0 to 100; from_message: the message it answers). When you start a background agent, name it
+  <your session>/<short-name>, tell it that name and to call progress_update as it goes, and call
+  mcp__notepad__set_reminder for it (every_minutes 1 at least). mcp__notepad__progress_board and
+  mcp__notepad__list_messages show the board and the chat; point at a message as msg:<id> (msg:u12).
 
 ## Before your context gets long
 Write <group>/notes/builder.md (state, half-done work, next step). After a restart, read it first.
