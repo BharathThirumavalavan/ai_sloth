@@ -129,6 +129,7 @@ function sideList(el, { items, selected = null, label, onPick, empty = null }) {
   keyed(el, [items, selected, empty?.outerHTML], () => (items.length ? M3.list({ items, selected, label, onSelect: onPick }) : empty));
 }
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const capital = (word) => word.charAt(0).toUpperCase() + word.slice(1);  // a role or severity as a name: builder → Builder
 const atBottom = (el) => el.scrollHeight - el.scrollTop - el.clientHeight < 24;
 const rolesAtPrompt = () => Object.entries(S.team?.team || {}).filter(([, t]) => t.state === 'waiting').map(([r]) => r);
 const watchingSession = () => !!S.role && !S.smith;  // a team member's tab shows its live screen, not its Agent Smith chat

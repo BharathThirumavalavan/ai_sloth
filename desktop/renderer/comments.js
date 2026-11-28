@@ -72,9 +72,6 @@ function addZone(ed, info, after, content) {
   info.zones.push({ id, ro });
 }
 
-const CHIP = { blocker: 'bg-red/30 text-ink', major: 'bg-amber/30 text-ink', minor: 'bg-band text-body', info: 'bg-band text-dim' };
-const chip = (text, cls) => h('span', { class: `rounded-full px-2 text-xs ${cls}`, text });
-const button = (text, onclick, title = text) => h('button', { type: 'button', class: 'st-btn', text, title, onclick });
 const who = (by) => (by === 'user' ? 'You' : String(by).replace(/^(agent|reviewer):/, ''));
 
 async function act(id, action, extra = {}) {
@@ -85,27 +82,31 @@ async function act(id, action, extra = {}) {
   await refreshComments();
 }
 
+// Assign, Resolve and Close from the comment's composer; the bridge's actions take no words, so what was typed there is
+// kept as a reply first. Resolve on a fix an agent made accepts that fix.
+async function onReview(c, { action, comment, assignee }) {
+  if (action === 'reply') { CM.replying = CM.replying === c.id ? null : c.id; CM.key = ''; return refreshComments(); }
+  if (comment) await act(c.id, 'reply', { text: comment });
+  return act(c.id, action === 'resolve' && c.status === 'resolved_by_ai' ? 'accept' : action, action === 'assign' ? { assignee } : {});
+}
+
+// A comment as the Material card: a review comment with its actions, an information one with Delete only. Its words are
+// markdown; its replies, who it is assigned to and the reply box follow them.
 function commentCard(c) {
-  const info = c.kind === 'info', draft = CM.draft[c.id] || '';
-  const reply = h('textarea', { class: 'rv-in', rows: 2, placeholder: 'Reply', 'aria-label': 'Reply' });
-  reply.value = draft;
+  const roles = Object.keys(S.team?.team || {}), names = roles.map(capital), author = who(c.by), icon = c.by === 'user' ? 'person' : 'smart_toy';
+  const severity = c.status === 'resolved_by_ai' ? 'Fixed by AI' : c.blocking ? 'Blocking' : capital(c.severity || 'minor');
+  const card = c.kind === 'info' ? M3.infoComment({ author, text: '', line: c.line, onDelete: () => act(c.id, 'delete') })
+    : M3.reviewComment({ author, icon, severity, text: '', line: c.line, assignees: names, onAction: (a) => onReview(c, { ...a, assignee: roles[names.indexOf(a.assignee)] }) });
+  const reply = h('textarea', { rows: 2, placeholder: 'Reply', 'aria-label': 'Reply',
+    class: 'm-0 box-border min-h-16 w-full resize-y rounded-medium border-0 bg-surface-container-high p-3 font-sans text-body-medium text-on-surface outline-primary placeholder:text-on-surface-variant focus:outline-2' });
+  reply.value = CM.draft[c.id] || '';
   reply.addEventListener('input', () => { CM.draft[c.id] = reply.value; });
   const send = () => { const t = reply.value.trim(); if (t) { delete CM.draft[c.id]; CM.replying = null; act(c.id, 'reply', { text: t }); } };
-  const assign = h('select', { class: 'h-7 rounded-md border border-edge bg-ground px-2 text-xs text-body', 'aria-label': 'Assign to', title: 'Assign to a session',
-    onchange: (e) => { if (e.target.value) act(c.id, 'assign', { assignee: e.target.value }); } },
-  h('option', { value: '', text: c.assignee ? `Assigned: ${c.assignee}` : 'Assign to…' }), Object.keys(S.team?.team || {}).map((r) => h('option', { value: r, text: r })));
-  const buttons = info ? [button('Delete', () => act(c.id, 'delete'), 'Delete this information comment')]
-    : [c.status === 'resolved_by_ai' ? button('Accept AI fix', () => act(c.id, 'accept'), 'The fix is right: this comment is resolved') : button('Resolve', () => act(c.id, 'resolve')),
-      button('Close', () => act(c.id, 'close'), 'Close it without a fix'), button('Cancel', () => act(c.id, 'cancel'), 'It no longer applies'), assign,
-      button('Reply', () => { CM.replying = CM.replying === c.id ? null : c.id; CM.key = ''; refreshComments(); })];
-  return h('div', { class: 'cm-card my-1 mr-6 ml-12 flex min-w-0 flex-col gap-2 rounded-lg border border-edge bg-card p-3 text-xs text-body', 'data-comment': c.id, 'data-kind': c.kind, 'data-status': c.status },
-    h('div', { class: 'flex flex-wrap items-center gap-2 text-dim' }, h('span', { class: 'text-ink', text: who(c.by) }), h('span', { text: c.id }),
-      info ? chip('information', CHIP.info) : chip(c.severity || 'minor', CHIP[c.severity] || CHIP.minor), c.blocking ? chip('blocks the review', 'bg-red text-ink') : null,
-      c.status === 'resolved_by_ai' ? chip('fixed by AI', 'bg-teal text-ink') : null),
-    h('div', { class: 'md min-w-0' }, MD.markdown(c.body).map((n) => Files.dom(n))),
-    (c.replies || []).map((r) => h('div', { class: 'border-l-2 border-edge pl-2' }, h('span', { class: 'text-dim', text: `${who(r.by)}: ` }), h('span', { text: r.body }))),
-    CM.replying === c.id ? h('div', { class: 'flex flex-col gap-2' }, reply, h('div', { class: 'flex justify-end' }, h('button', { type: 'button', class: 'st-save rv-ok', text: 'Send reply', onclick: send }))) : null,
-    h('div', { class: 'flex flex-wrap items-center gap-2' }, buttons));
+  card.querySelector('p').replaceWith(h('div', { class: 'md min-w-0 text-body-medium text-on-surface' }, MD.markdown(c.body).map((n) => Files.dom(n))),
+    ...(c.replies || []).map((r) => h('div', { class: 'border-l-2 border-outline-variant pl-2 text-body-medium text-on-surface' }, h('span', { class: 'text-on-surface-variant', text: `${who(r.by)}: ` }), h('span', { text: r.body }))),
+    c.assignee ? h('div', { class: 'text-label-medium text-on-surface-variant', text: `Assigned to ${capital(c.assignee)}` }) : '',
+    CM.replying === c.id ? h('div', { class: 'flex flex-col gap-2' }, reply, h('div', { class: 'flex justify-end' }, M3.button({ label: 'Send reply', variant: 'tonal', onClick: send }))) : '');
+  return h('div', { class: 'cm-card my-1 mr-6 ml-12 min-w-0', 'data-comment': c.id, 'data-kind': c.kind, 'data-status': c.status }, card);
 }
 
 // "Add comment" in an editor's menu: a box under the line, then the comment is kept and shown there. A comment made in a change

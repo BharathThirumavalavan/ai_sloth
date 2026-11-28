@@ -10,8 +10,9 @@ module.exports = (step, T) => {
   const wait = async (what, f) => { for (let i = 0; i < 100; i++) { if (f()) return; await T.sleep(100); } assert.fail(`timed out: ${what}`); };
   const CARD = (id) => `.monaco-editor .cm-card[data-comment="${id}"]`;
   const cards = () => T.js(`return [...document.querySelectorAll('.monaco-editor .cm-card')].filter((c) => c.getClientRects().length).map((c) => c.dataset.comment).sort()`);
-  const buttons = (id) => T.js(`return [...document.querySelectorAll('${CARD(id)} button, ${CARD(id)} select')].map((b) => (b.localName === 'select' ? b.getAttribute('aria-label') : b.textContent.trim()))`);
-  const press = (id, label) => T.js(`[...document.querySelectorAll('${CARD(id)} button')].find((b) => b.textContent === ${JSON.stringify(label)}).click()`);
+  const words = `(b) => b.textContent.replace(b.querySelector('.icon')?.textContent || '', '')`;  // a button's words, without its icon's name
+  const buttons = (id) => T.js(`return [...document.querySelectorAll('${CARD(id)} button')].map(${words})`);
+  const press = (id, label) => T.js(`[...document.querySelectorAll('${CARD(id)} button')].filter((b) => (${words})(b) === ${JSON.stringify(label)}).at(-1).click()`);
   const target = path.join(fx.repo, 'review/target.js');
 
   step('w21 comments written by a reviewer, lint, an agent show under their lines with a mark, and each kind has its own buttons', async () => {
@@ -33,8 +34,8 @@ module.exports = (step, T) => {
     await T.until('the comments show under their lines', `document.querySelectorAll('.monaco-editor .cm-card').length >= 4`, 15000);
     assert.deepEqual(await cards(), ['k1', 'k2', 'k3', 'k4'], 'the open and AI-fixed ones, not the closed one');
     assert.equal(await T.js(`return document.querySelector('${CARD('k1')} .md').textContent`), 'Why is line5 not awaited?', 'the words, formatted, never as markup');
-    assert.deepEqual(await buttons('k1'), ['Resolve', 'Close', 'Cancel', 'Assign to', 'Reply'], 'a review comment');
-    assert.deepEqual(await buttons('k3'), ['Accept AI fix', 'Close', 'Cancel', 'Assign to', 'Reply'], 'a fix by an agent can be accepted');
+    assert.deepEqual(await buttons('k1'), ['Resolve', 'Close', 'Cancel', 'Assign', 'Reply'], 'a review comment');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('${CARD('k1')} article > div:first-child > :nth-child(2), ${CARD('k3')} article > div:first-child > :nth-child(2)')].map((b) => b.textContent)`), ['Blocking', 'Fixed by AI'], 'its severity, or that an agent fixed it');
     assert.deepEqual(await buttons('k4'), ['Delete'], 'an information comment: delete only');
     assert.equal(await T.js(`return [...document.querySelectorAll('.monaco-editor .cgmr.rounded-full')].map((m) => m.classList.contains('bg-red')).sort().join()`), 'false,false,true,true', 'a mark per comment, red for the two that block');
     assert.equal(await T.text(`${CARD('k3')} .border-l-2`), 'builder: Renamed to total.', 'a reply');
@@ -42,10 +43,16 @@ module.exports = (step, T) => {
   });
 
   step('w21 Resolve, Accept AI fix and Delete write back and take the comment off its line', async () => {
+    // Resolve opens the composer: the choice, how it was fixed, then its own Resolve button
     await press('k1', 'Resolve');
-    await wait('k1 resolved', () => now('k1').status === 'resolved');
-    await press('k3', 'Accept AI fix');
-    await wait('k3 resolved', () => now('k3').status === 'resolved');
+    await T.until('the composer', `!!document.querySelector('${CARD('k1')} textarea[aria-label="How to fix (optional)"]')`);
+    await T.js(`document.querySelector('${CARD('k1')} textarea[aria-label="How to fix (optional)"]').value = 'Awaited now'`);
+    await press('k1', 'Resolve');
+    await wait('k1 resolved, with what was typed kept as a reply', () => now('k1').status === 'resolved' && now('k1').replies.at(-1)?.body === 'Awaited now');
+    await press('k3', 'Resolve');
+    await T.until('the composer', `!!document.querySelector('${CARD('k3')} textarea[aria-label="How to fix (optional)"]')`);
+    await press('k3', 'Resolve');
+    await wait('k3: the agent\'s fix accepted', () => now('k3').status === 'resolved');
     await press('k4', 'Delete');
     await wait('k4 deleted', () => now('k4').status === 'deleted');
     await T.until('only k2 is left on its line', `document.querySelectorAll('.monaco-editor .cm-card').length === 1`, 10000);
@@ -59,11 +66,14 @@ module.exports = (step, T) => {
     await T.js(`const t = document.querySelector('${CARD('k2')} textarea'); t.value = 'Fixed in the next commit'; t.dispatchEvent(new Event('input', { bubbles: true })); [...document.querySelectorAll('${CARD('k2')} button')].find((b) => b.textContent === 'Send reply').click()`);
     await wait('the reply kept', () => now('k2').replies.at(-1)?.body === 'Fixed in the next commit' && now('k2').replies.at(-1).by === 'user');
     await T.until('the card shows the reply', `document.querySelector('${CARD('k2')}')?.textContent.includes('Fixed in the next commit')`, 10000);
-    const roles = await T.js(`return [...document.querySelectorAll('${CARD('k2')} select option')].map((o) => o.value).filter(Boolean)`);
-    assert.ok(roles.length > 0, `the team's sessions can be picked: ${roles}`);
-    await T.js(`const s = document.querySelector('${CARD('k2')} select'); s.value = ${JSON.stringify(roles[0])}; s.dispatchEvent(new Event('change'))`);
-    await wait('assigned', () => now('k2').assignee === roles[0]);
+    // Assign opens the composer with the assignee chip, the team's first session picked
+    await press('k2', 'Assign');
+    await T.until('the composer with its assignee', `document.querySelector('${CARD('k2')} [aria-haspopup=menu]')?.getAttribute('aria-label') === 'Assignee: Coordinator'`);
+    await T.js(`document.querySelector('${CARD('k2')} textarea[aria-label="How to fix (optional)"]').value = 'Rename it'`);
+    await press('k2', 'Assign');
+    await wait('assigned, how to fix kept', () => now('k2').assignee === 'coordinator' && now('k2').replies.at(-1)?.body === 'Rename it');
     assert.equal(now('k2').status, 'open', 'assigning does not close it');
+    await T.until('the card says who has it', `document.querySelector('${CARD('k2')}')?.textContent.includes('Assigned to Coordinator')`, 10000);
   });
 
   step('w21 Add comment in the editor menu keeps a comment by the user; the Problems tab lists the open ones, a click opens the line', async () => {
