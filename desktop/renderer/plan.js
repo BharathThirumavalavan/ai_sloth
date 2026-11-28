@@ -111,7 +111,7 @@ function paintStageCard(box) {
       needs: needs.length ? needs : [{ label: 'Nothing waits for your approval', done: true }],
       onApprove: waiting ? () => answerCard(waiting, 'approve') : none,
       onSendBack: waiting ? (reason) => answerCard(waiting, 'change', undefined, reason) : none }),
-    h('span', { class: 'absolute right-2 top-2' }, M3.iconButton({ icon: 'close', label: 'Close this step', onClick: () => { S.stepShown = null; paintStep(); } }))));
+    h('span', { class: 'absolute right-4 top-4' }, M3.iconButton({ icon: 'close', label: 'Close this step', onClick: () => { S.stepShown = null; paintStep(); } }))));
 }
 
 // ---- the plan: one foldable row, open by itself only while it waits for a yes ----------------------------------

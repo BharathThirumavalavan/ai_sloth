@@ -90,15 +90,15 @@ module.exports = (step, T) => {
       await hover('#grp-changes .scm-file[data-path="app/reminders.js"]');
       await T.js(`${acts}[1].click()`);
       await T.until('Open Changes: its change', `document.querySelector('.doc-tab.on .doc-note, [role="tab"][aria-selected="true"] .doc-note')?.textContent === 'Working Tree'`, 10000);
-      // the Graph: 28px rows as every tree's, VS Code's lanes 11px apart, a 4px dot with its 2px edge, the merge on two lanes
+      // the Graph: 28px rows as every tree's, lanes 12px apart on the 4px grid, a 4px dot with its 2px edge, the merge on two lanes
       await T.until('the graph', `document.querySelectorAll('#grp-graph .scm-commit').length === ${commits}`, 10000);
       const graph = await T.js(`return [...document.querySelectorAll('#grp-graph .scm-commit')].map((c) => { const dots = [...c.querySelectorAll('svg.scm-lanes circle')];
         return [c.querySelector('.scm-subject').textContent, [...c.querySelectorAll('.scm-ref')].map((r) => r.querySelector('.scm-ref-name')?.textContent || '').join(), c.getBoundingClientRect().height, Number(dots.at(-1).getAttribute('cx')), c.querySelector('svg').getAttribute('height')]; })`);
       assert.deepEqual([graph[0][0], graph[0][1], graph.at(-1)[0], graph.some((g) => g[0] === 'side work')], ['merge the side work', branch, 'start', true], 'newest first, the branch\'s label on its newest commit');
       assert.ok(graph.every((g) => g[2] === 28 && g[4] === '28'), '28px rows');
-      assert.ok(graph.some((g) => g[3] === 22) && graph.some((g) => g[3] === 11), `dots on the first and the second lane: ${JSON.stringify(graph)}`);
+      assert.ok(graph.some((g) => g[3] === 24) && graph.some((g) => g[3] === 12), `dots on the first and the second lane: ${JSON.stringify(graph)}`);
       assert.deepEqual(await T.js(`const c = document.querySelector('#grp-graph .scm-commit:nth-child(2) circle:last-of-type') || document.querySelector('#grp-graph .scm-commit circle'); return [c.getAttribute('r'), c.getAttribute('stroke-width')]`), ['5', '2'], 'a 4px dot inside its 2px edge (VS Code: r 5, stroke 2)');
-      assert.ok(await T.js(`return [...document.querySelectorAll('#grp-graph path')].some((p) => / A 5 5 /.test(p.getAttribute('d')) || / A 11 11 /.test(p.getAttribute('d')))`), 'the lanes curve into each other');
+      assert.ok(await T.js(`return [...document.querySelectorAll('#grp-graph path')].some((p) => / A 5 5 /.test(p.getAttribute('d')) || / A 12 12 /.test(p.getAttribute('d')))`), 'the lanes curve into each other');
       assert.equal(await T.js(`return getComputedStyle(document.querySelector('#grp-graph .scm-ref')).backgroundColor`), 'rgb(32, 75, 100)', 'a local branch\'s label on the info container');
       assert.ok(await T.js(`return !document.querySelector('#grp-graph .scm-author') && document.querySelector('#grp-graph .scm-commit').title.includes('test')`), 'the side bar shows the subject and the label; the author is in the tooltip');
       await shots('w07-scm');

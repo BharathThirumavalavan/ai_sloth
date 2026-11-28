@@ -83,7 +83,7 @@ module.exports = (step, T) => {
     await T.until('each step has its tick and cross', `document.querySelectorAll('#card li button').length === 6`);
     const names = ['1. Read the current technicians', '2. Name all of them in the email', '3. Fall back when there is none'];
     assert.deepEqual(await T.js(`return [[...document.querySelectorAll('#card button')].filter((b) => !b.closest('li')).map((b) => b.textContent), ${stepButtons}]`),
-      [['sendSend', 'Back'], names.flatMap((n) => [`Approve: ${n}:false`, `Reject: ${n}:false`])], 'nothing is picked yet: a step left unpicked is approved');
+      [['Back', 'sendSend'], names.flatMap((n) => [`Approve: ${n}:false`, `Reject: ${n}:false`])], 'nothing is picked yet: a step left unpicked is approved');
     await T.js(`document.querySelector('#card [aria-label="Reject: ${names[1]}"]').click(); return 1`);
     await T.until('step 2 shows its cross picked', `document.querySelector('#card [aria-label="Reject: ${names[1]}"]').getAttribute('aria-pressed') === 'true'`);
     for (const [w, h] of [[1600, 1000], [1100, 800]]) { await T.size(w, h); await T.shot(`w17-approach-steps-${w}`); }

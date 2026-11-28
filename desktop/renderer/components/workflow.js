@@ -204,7 +204,7 @@
     const report = () => onChange?.({ text: input.value, ...options });
     const toggle = (key, glyph, label) => iconButton({ icon: glyph, label, variant: 'quiet', toggle: true, selected: options[key], onClick: () => { options[key] = !options[key]; report(); } });
     input.addEventListener('input', report);
-    const el = h('div', { role: 'search', class: 'flex h-8 items-center gap-1 rounded-full bg-surface-container-high pl-3 pr-0.5 font-sans outline-primary transition duration-150 ease-effects-fast focus-within:outline-2' },
+    const el = h('div', { role: 'search', class: 'flex h-8 items-center gap-1 rounded-full bg-surface-container-high pl-3 pr-1 font-sans outline-primary transition duration-150 ease-effects-fast focus-within:outline-2' },
       icon('search', { size: 18, cls: 'text-on-surface-variant' }), input,
       toggle('matchCase', 'match_case', 'Match case'), toggle('wholeWord', 'match_word', 'Whole word'), toggle('regex', 'regular_expression', 'Regular expression'));
     el.input = input;
@@ -230,9 +230,9 @@
     return pressMorph(el);
   }
 
-  // approvalCard({ title, steps: [strings], onSend(decisions) }): a tick or a cross per step, a second click undoes
-  // it. Send hands over one decision per step: true, false, or null where none was picked.
-  function approvalCard({ title = 'Approve plan', steps = [], onSend } = {}) {
+  // approvalCard({ title, steps: [strings], actions: [elements], onSend(decisions) }): a tick or a cross per step, a
+  // second click undoes it. Send hands over one decision per step: true, false, or null where none was picked.
+  function approvalCard({ title = 'Approve plan', steps = [], actions = [], onSend } = {}) {
     const decisions = steps.map(() => null);
     const rows = steps.map((step, i) => {
       const pick = (value) => {
@@ -247,7 +247,7 @@
     return card({ variant: 'elevated', children: [h('div', { class: 'flex flex-col gap-2' },
       cardHead({ icon: 'checklist', title }),
       h('ol', { class: 'm-0 flex list-none flex-col p-0' }, rows),
-      h('div', { class: 'flex justify-end' }, button({ label: 'Send', icon: 'send', size: 32, onClick: () => onSend?.([...decisions]) })))] });
+      h('div', { class: 'flex justify-end gap-2' }, ...actions, button({ label: 'Send', icon: 'send', size: 32, onClick: () => onSend?.([...decisions]) })))] });
   }
 
   // deviationCard({ title, findings: [{ kind, what, file }], details, paused, onAccept(), onReject() })
@@ -267,7 +267,7 @@
 
   // ruleRow({ rule, language, maps }): a lint rule in the user's words, its language and the linter rule it maps to.
   function ruleRow({ rule, language, maps } = {}) {
-    return h('div', { class: 'flex min-h-10 items-center gap-4 border-b border-outline-variant px-2 font-sans text-body-medium text-on-surface' },
+    return h('div', { class: 'flex min-h-10 items-center gap-4 border-b border-outline-variant px-3 font-sans text-body-medium text-on-surface' },
       h('span', { class: 'min-w-0 flex-1', text: rule }),
       h('span', { class: 'w-32 shrink-0' }, languageChip(language)),
       h('span', { class: 'w-56 shrink-0 truncate' }, mono(maps)));
