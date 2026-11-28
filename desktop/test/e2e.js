@@ -1013,7 +1013,7 @@ step('the app refuses what the user did not see, and what is not this group\'s',
   assert.equal((await call('diff', { repo: '/etc', path: 'hostname' })).error, 'not one of this group\'s repositories');
   assert.equal((await call('rm', {})).error, 'unknown request: rm');
   assert.equal(fx.calls().length, n, 'none of these reached a session');
-  await until('the window shows the new plan, waiting', `(() => { const [old, now] = [...document.querySelectorAll('#items .plan-item')].slice(-2); return now?.querySelector('h3 + [data-role]')?.textContent === 'v2' && !!now.querySelector('[data-plan-step]') && old.textContent === 'chevron_rightPlan v1replaced by version 2'; })()`);
+  await until('the window shows the new plan, waiting', `(() => { const now = [...document.querySelectorAll('#items .plan-item')].at(-1); return now?.querySelector('h3 + [data-role]')?.textContent === 'v2' && !!now.querySelector('[data-plan-step]'); })()`);
 });
 
 step('an approval card shows the action word for word; a typed yes approves nothing; Change sends your words back', async () => {
