@@ -1,18 +1,4 @@
 'use strict';
-// The Skills part: the skills the team's sessions load, one folder of plugin folders beside the settings file
-// (skill/scripts/skills.py, asked through the bridge's skills_* calls). The side bar has a section per plugin folder,
-// the user's own first (its + makes a skill), then Claude Code's bundled skills a preset turns on, read only. A skill
-// opens as a tab: who uses it at the top, a chip per member of the team to give it to, then its SKILL.md as a preview,
-// or its text while Edit is pressed. The side bar's "Import from Claude Code" opens what ~/.claude has as a list to
-// tick. Loaded after app.js and docs.js.
-
-// list: skills.py list as the bridge gives it, null until read: { folder, own (the user's own plugin), plugins:
-//   [{ plugin, folder, skills: [{ name, full, description, file, roles }] }], builtin: [{ name, on, by: [{ preset, role }] }] }
-// open: an open skill's page by its full name (plugin:name): { text, file, usage, team (the preset its chips save
-//   into, as settings_get gives it), saving, problems, draft (the text being written, null while the preview shows),
-//   said (why a save was refused), asking (Remove waits for its yes) }
-// naming: the name a new skill is being given, { value, problem }, else null
-// imports: skills.py import --list, each row with its tick; null until read
 const SK = { list: null, open: new Map(), naming: null, imports: null, importing: false };
 const SAYS_WHEN = 'A save or an import reaches a session when it starts or restarts.';
 const skillKey = (full) => `skill:${full}`;
@@ -167,7 +153,7 @@ function usesBox(full, s) {
     line('skill-when', SAYS_WHEN));
 }
 
-// The front matter as the page's title: its name, its description under it (as skills.py reads them), then the body.
+// the front matter as the page's title: its name, its description under it, then the body
 function skillPreview(full, text) {
   const s = SK.list?.plugins.flatMap((p) => p.skills).find((x) => x.full === full);
   const el = h('div', { class: 'fv-md md' }, MD.markdown(text.replace(/^---\n[\s\S]*?\n---\n?/, '')).map((n) => Files.dom(n)));
