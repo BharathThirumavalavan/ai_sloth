@@ -281,11 +281,9 @@ function chatHead(gid, on) {
   return chip;
 }
 const pillAttrs = (t, on) => ({ 'data-key': t.key, 'data-tab-kind': t.kind, draggable: 'true', class: `mx-1 self-center${on ? ' on' : ''}` });
-const CHIP_ROLE = { ts: 'info', tsx: 'info', py: 'info', go: 'info', js: 'warn', jsx: 'warn', json: 'warn', html: 'fail', rs: 'fail', css: 'success', sh: 'success' };
 function tabLead(T, name) {
-  const ext = /\.(\w{1,4})$/.exec(name)?.[1].toLowerCase();
-  if (T.glyph || !ext) return { icon: T.glyph || 'description' };
-  return { chip: { text: ext.toUpperCase(), role: CHIP_ROLE[ext] || 'neutral' } };
+  const chip = Files.typeChip(name);
+  return T.glyph || !chip ? { icon: T.glyph || 'description' } : { chip };
 }
 function tabOnStrip({ t, gid, T, name, note, cls, on, dirty, preview }) {
   if (T.hides) return withId(M3.editorTab({ label: name, icon: T.glyph, active: on, onHide: () => closeTab(t.key, gid) }), null, pillAttrs(t, on));

@@ -134,7 +134,7 @@ const CHAT_TAB = '.egroup [data-key="chat"]';
 // A session's page is its editor tab beside the chat: hidden, the chat is all there is again, with its own message box.
 const PANEL_SHUT = `document.querySelector('#panel').hidden && document.querySelector('#view-chat').getClientRects().length > 0 && !document.querySelector('#composer').hidden && !document.querySelector('.egroup [data-key^="session:"], .egroup [data-key^="smith:"]')`;
 const SESSION_X = '.egroup [data-key^="session:"][aria-selected="true"] button, .egroup [data-key^="smith:"][aria-selected="true"] button';
-const rowWords = (sel) => `[...document.querySelectorAll('${sel} .tree-row')].map((r) => { const c = r.cloneNode(true); c.querySelectorAll('.icon').forEach((i) => i.remove()); return c.textContent; }).join(' / ')`;
+const rowWords = (sel) => `[...document.querySelectorAll('${sel} .tree-row')].map((r) => { const c = r.cloneNode(true); c.querySelectorAll('.icon, .ft-chip').forEach((i) => i.remove()); return c.textContent; }).join(' / ')`;
 const typeTo = (sel, line) => js(`const m = document.querySelector(${JSON.stringify(sel)}); m.focus(); m.value = ${JSON.stringify(line)}`);  // type() is the chat's box only
 // Settings, the way a user gets there: the gear at the activity strip's foot
 const openSettings = () => click('#settings-open');
@@ -1492,10 +1492,11 @@ step('files: the task folder as a tree that starts closed, with VS Code\'s file 
   assert.equal(await js(`return document.querySelector('#grp-files .ft-file[data-path="README.md"] .ft-size').textContent`), `${Buffer.byteLength(readme)} B`);
   await click('#grp-files .ft-dir[data-path="app"]');
   await until('the folder opens to its files', `[...document.querySelectorAll('#grp-files .ft-dir[data-path="app"] + .ft-kids .ft-name')].map((r) => r.textContent).join('|') === 'names.js|reminders.js'`);
-  // each row has the Material Icon Theme's picture VS Code shows: a .js file, a README, a .txt file, an open folder named app
+  // each row's mark, as E16 draws them: a two-letter type its tab's chip (JS, MD), another file the Material Icon Theme's
+  // picture VS Code shows (a .txt file), a folder Material's outline folder, open
   await openTab('code');
-  assert.deepEqual(await js(`const src = (p) => document.querySelector('#grp-files [data-path="' + p + '"] img.ft-icon')?.getAttribute('src'); return [src('app/names.js'), src('README.md'), src('long.txt'), src('app'), document.querySelector('#grp-files [data-path="app/names.js"] img.ft-icon').naturalWidth > 0]`),
-    ['icons/javascript.svg', 'icons/readme.svg', 'icons/document.svg', 'icons/folder-app-open.svg', true]);
+  assert.deepEqual(await js(`const icon = (p) => document.querySelector('#grp-files [data-path="' + p + '"] .ft-icon'); return [icon('app/names.js').textContent, icon('README.md').textContent, icon('long.txt').getAttribute('src'), icon('app').textContent, icon('long.txt').naturalWidth > 0]`),
+    ['JS', 'MD', 'icons/document.svg', 'folder_open', true]);
   await shot('files-icons');
   await click('#grp-files .ft-file[data-path="app/names.js"]');
   await until('the file in the editor, as a tab', `!!document.querySelector('#view-file')?.getClientRects().length && ${CRUMBS} === 'app/names.js' && D.code?.getModel()?.uri.path === '/app/names.js' && document.querySelector('.doc-tab:not([data-tab-kind="chat"]).on [data-part=label]')?.textContent === 'names.js'`, 15000);

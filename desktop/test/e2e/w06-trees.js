@@ -77,7 +77,7 @@ module.exports = (step, T) => {
     try {
       await T.openTab('scm');
       await T.js(`dispatchEvent(new Event('focus'))`);
-      const rows = `[...document.querySelectorAll('#grp-changes .tree-row')].map((r) => { const c = r.cloneNode(true); c.querySelectorAll('.icon').forEach((i) => i.remove()); return c.textContent; }).join(' / ')`;
+      const rows = `[...document.querySelectorAll('#grp-changes .tree-row')].map((r) => { const c = r.cloneNode(true); c.querySelectorAll('.icon, .ft-chip').forEach((i) => i.remove()); return c.textContent; }).join(' / ')`;
       const repoLine = `${path.basename(fx.repo)}…/${path.basename(path.dirname(fx.repo))}${branch}*1↑`;
       await T.until('Repositories: the repository, its short path, its branch with the changed mark, one commit to push; Changes: staged or not, each file once in folders, a lone folder\'s folder on its row',
         `${rows} === ${JSON.stringify(`Repositories / ${repoLine} / Changes3 / app / names.jsU / reminders.jsM / docs/plan / steps.txtA`)}`, 10000);

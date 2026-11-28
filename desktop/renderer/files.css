@@ -25,7 +25,10 @@
 .ft-row[data-git="D"] :is(.ft-name, .ft-git) { color: #c74e39; }
 .ft-row[data-git="R"] :is(.ft-name, .ft-git) { color: #4ec9b0; }
 .ft-row[data-git="C"] :is(.ft-name, .ft-git) { color: #e4676b; }
+.ft-row.ft-file .ft-git { color: var(--color-on-surface-variant); }  /* the letter stays quiet beside the size; the name has the colour */
 .ft-row[data-git="ignored"] .ft-name { color: var(--faint); }
+/* a file's type as its tab shows it, a small rounded chip (Files.iconFor): 20px wide in the 16px slot, so every name starts in line */
+.ft-icon.ft-chip { width: 20px; height: 16px; margin: 0 -2px; display: inline-flex; align-items: center; justify-content: center; }
 .ft-row[data-git="ignored"] .ft-icon { opacity: .55; }
 .ft-note { min-height: 28px; display: flex; align-items: center; color: var(--faint); font-size: 12px;
   padding: 0 8px 0 calc(46px + var(--depth, 0) * 16px); }
