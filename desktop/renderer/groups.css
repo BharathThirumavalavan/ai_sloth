@@ -5,7 +5,7 @@
 #folder { flex-shrink: 2; }
 #issue-key, .cc-dot { flex-shrink: 0; }
 #layout-ctl, #title-tools { -webkit-app-region: no-drag; }
-#layout-ctl { display: flex; gap: 2px; }
+#layout-ctl { display: flex; gap: 4px; }
 
 /* ---- the side bar's title: the shown part's own tools at its right, always shown (the Explorer's, Source Control's) ---- */
 #side-head .part-tools { display: none; gap: 4px; margin-left: auto; }

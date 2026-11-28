@@ -35,7 +35,7 @@
     const shown = kind === 'path' ? ref.split('/').pop() : ref;
     return h('button', { type: 'button', title: kind === 'path' ? ref : `${kind}:${ref}`, 'data-kind': kind, onclick: onClick && ((e) => onClick({ kind, ref }, e)),
       onmousedown: (e) => { if (e.ctrlKey || e.metaKey) e.preventDefault(); },  // a ctrl+click opens in the background: the keyboard stays where it was
-      class: 'state-layer mx-0.5 my-0 inline-flex h-5 max-w-full cursor-pointer select-none items-center gap-1 rounded-small border border-outline-variant bg-transparent px-1.5 align-middle font-mono text-label-small font-normal text-on-surface transition duration-150 ease-effects-fast' },
+      class: 'state-layer mx-0.5 my-0 inline-flex h-5 max-w-full cursor-pointer select-none items-center gap-1 rounded-small border border-outline-variant bg-transparent px-2 align-middle font-mono text-label-small font-normal text-on-surface transition duration-150 ease-effects-fast' },
     icon(LINK_ICON[kind], { size: 12, cls: 'text-primary' }), h('span', { class: 'truncate', text: shown }));
   }
 
