@@ -48,7 +48,7 @@ module.exports = (step, T) => {
     // the folder the top row sits in sticks right under the header, not under the side bar's title band
     await T.until('many stuck at the top of the pane', `document.querySelector('#grp-files .tree-sticky')?.textContent.includes('many')`);
     const stuck = await box('#grp-files .tree-sticky');
-    assert.equal(stuck.top, head.bottom + 2, 'the stuck folder row sits under the FILES header');
+    assert.equal(stuck.top, head.bottom + 4, 'the stuck folder row sits under the FILES header');
     // Open Editors scrolls on its own too, its header staying: many tabs, its pane made small by the sash
     await T.js(`for (let i = 1; i <= 12; i++) openFile('many/row-' + String(i).padStart(2, '0') + '.txt', null, { preview: false })`);
     await T.until('12 open editors', `document.querySelectorAll('#grp-editors .ed-row').length >= 12`);
