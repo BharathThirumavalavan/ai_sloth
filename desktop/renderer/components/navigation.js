@@ -1,11 +1,10 @@
-// List and tree rows, the navigation rail and tabs: each shows its selection as a full pill that grows out from its
-// centre on the fast spatial spring (NavigationDrawerTokens / ListTokens / NavigationRail*Tokens), sized for a
-// desktop: 28px rows inset 8px, a 40x28 rail indicator, 28px tab pills in a 40px strip.
+// List and tree rows, the navigation rail and tabs, each showing its selection as a pill that grows from its centre:
+// 28px rows inset 8px, a 40x28 rail indicator, 28px tab pills in a 40px strip.
 (function (root) {
-  const { h, icon, animate, tooltip } = root.M3;
+  const { h, icon, animate, arrowTarget, tooltip } = root.M3;
 
-  // The indicator: a pill centred in its box whose width springs from 0 to 100% (and back), so it grows from the middle
-  // with M3's overshoot. It sits under the state layer and the content (theme.css: the layer is z -1).
+  // The indicator: a centred pill whose width springs from 0 to 100% and back, so it grows from the middle with M3's
+  // overshoot. It sits under the state layer, which is at z -1.
   const indicator = (color, on) => {
     const pill = h('span', { class: `h-full shrink-0 rounded-full ${color}`, style: { width: on ? '100%' : '0%' } });
     return [h('span', { class: 'pointer-events-none absolute inset-0 -z-20 flex justify-center' }, pill), pill];
@@ -14,19 +13,36 @@
     ? animate(pill, { width: ['0%', '100%'], opacity: [0, 1] }, 'spatial-fast', { opacity: 'effects-fast' })
     : animate(pill, { width: '0%', opacity: 0 }, 'effects-fast');
 
+  // focusRow(all, target): the one tab stop of a list moves to `target`, which takes focus.
+  function focusRow(all, target) {
+    for (const r of all) r.row.tabIndex = -1;
+    target.row.tabIndex = 0;
+    target.row.focus();
+  }
+
+  // listKey(key, all, i, { select, toggle }): Up and Down move, stopping at the ends; Enter or Space selects; Right and
+  // Left open and close a folder. False for any other key.
+  function listKey(key, all, i, { select, toggle }) {
+    const here = all[i], open = here.row.getAttribute('aria-expanded');
+    if (key === 'ArrowDown' || key === 'ArrowUp') focusRow(all, arrowTarget(all, i, key === 'ArrowDown' ? 1 : -1, false));
+    else if (key === 'Enter' || key === ' ') select(here.it.id);
+    else if ((key === 'ArrowRight' && open === 'false') || (key === 'ArrowLeft' && open === 'true')) toggle(here.it.id);
+    else return false;
+    return true;
+  }
+
   // list({ items: [{ id, label, icon, iconClass, depth, folder, expanded, trailing }], selected, tree, label, onSelect(id, item), onToggle(id, open) }); el.select(id)
-  // A list (or, with tree, a tree): rows of { id, label, icon, iconClass, depth, folder, expanded, trailing }. One row
-  // is selected; it takes primary-container and a bold label (DESIGN.md 2.1). Up and Down move, Enter or Space
-  // selects, Right and Left open and close a folder.
+  // A list, or with tree a tree. The selected row takes primary-container and a bold label.
   function list({ items = [], selected = null, tree = false, label, onSelect, onToggle } = {}) {
     const el = h('div', { role: tree ? 'tree' : 'listbox', 'aria-label': label, class: 'flex flex-col gap-0.5 py-1 font-sans' });
     const rows = new Map();
     for (const it of items) {
       const on = it.id === selected;
+      const tabStop = on || (selected == null && it === items[0]);
       const [layer, pill] = indicator('bg-primary-container', on);
       const chevron = tree && it.folder ? icon('chevron_right', { size: 18, cls: 'shrink-0 text-on-surface-variant' }) : null;
       if (chevron && it.expanded) chevron.style.transform = 'rotate(90deg)';
-      const row = h('div', { role: tree ? 'treeitem' : 'option', 'aria-selected': String(on), tabindex: on || (selected == null && it === items[0]) ? '0' : '-1',
+      const row = h('div', { role: tree ? 'treeitem' : 'option', 'aria-selected': String(on), tabindex: tabStop ? '0' : '-1',
         'aria-expanded': tree && it.folder ? String(!!it.expanded) : null, 'data-id': it.id,
         class: 'state-layer relative mx-2 flex h-7 shrink-0 cursor-pointer select-none items-center gap-2 rounded-full pr-3 text-label-large text-on-surface-variant aria-selected:text-label-large-emphasized aria-selected:text-on-primary-container',
         style: { paddingLeft: `${(tree && !it.folder ? 30 : 12) + (it.depth || 0) * 16}px` } },
@@ -56,27 +72,17 @@
     }
     el.addEventListener('keydown', (e) => {
       const all = [...rows.values()], i = all.findIndex((r) => r.row === document.activeElement);
-      if (i < 0) return;
-      const go = (j) => { const r = all[Math.max(0, Math.min(all.length - 1, j))]; all.forEach((x) => { x.row.tabIndex = -1; }); r.row.tabIndex = 0; r.row.focus(); };
-      if (e.key === 'ArrowDown') go(i + 1);
-      else if (e.key === 'ArrowUp') go(i - 1);
-      else if (e.key === 'Enter' || e.key === ' ') select(all[i].it.id);
-      else if (e.key === 'ArrowRight' && all[i].row.getAttribute('aria-expanded') === 'false') toggle(all[i].it.id);
-      else if (e.key === 'ArrowLeft' && all[i].row.getAttribute('aria-expanded') === 'true') toggle(all[i].it.id);
-      else return;
-      e.preventDefault();
+      if (i >= 0 && listKey(e.key, all, i, { select, toggle })) e.preventDefault();
     });
     el.select = select;
     return el;
   }
 
   // rail({ items: [{ id, icon, label, badge }], active, labels, onChange(id) }); el.setActive(id)
-  // The navigation rail: 56px wide, items of { id, icon, label, badge }. The active one has a 40x28 primary pill that
-  // grows from its centre and a filled icon (DESIGN.md 2.2); the others show a hover pill (the state layer). With
-  // labels, each label sits under its pill; without, it is the tooltip.
+  // 56px wide; the active item has a primary pill and a filled icon. A label sits under its pill, or is the tooltip.
   function rail({ items = [], active = null, labels = false, onChange } = {}) {
     const el = h('nav', { class: 'flex w-14 flex-col items-center gap-2 py-3 font-sans' });
-    const its = new Map();
+    const entries = new Map();
     for (const it of items) {
       const on = it.id === active;
       const [layer, pill] = indicator('bg-primary', on);
@@ -88,12 +94,12 @@
       box, labels && h('span', { class: `text-label-small ${on ? 'text-label-small-emphasized text-on-surface' : 'text-on-surface-variant'}`, text: it.label }));
       if (!labels) tooltip(btn, it.label, { side: 'right' });
       btn.addEventListener('click', () => set(it.id));
-      its.set(it.id, { btn, box, pill, glyph });
+      entries.set(it.id, { btn, box, pill, glyph });
       el.append(btn);
     }
     function set(id) {
       if (id === active) return;
-      const was = its.get(active), now = its.get(id);
+      const was = entries.get(active), now = entries.get(id);
       if (was) {
         was.btn.removeAttribute('aria-current');
         was.box.classList.replace('text-on-primary', 'text-on-surface-variant');
@@ -112,8 +118,7 @@
   }
 
   // tabs({ items: [{ id, label, icon, badge }], active, onChange(id) }); el.setActive(id)
-  // Tabs as pills (DESIGN.md 2.3): one secondary-container pill slides and stretches to the active tab on the fast
-  // spatial spring; the active label is bold. Left and Right move between tabs.
+  // One pill slides and stretches to the active tab, whose label is bold. Left and Right move between tabs.
   function tabs({ items = [], active = null, onChange } = {}) {
     const pill = h('span', { class: 'pointer-events-none absolute left-0 top-1.5 -z-20 h-7 rounded-full bg-secondary-container' });
     const el = h('div', { role: 'tablist', class: 'relative isolate flex h-10 items-center gap-1 px-1 font-sans' }, pill);
@@ -131,7 +136,7 @@
       if (!b) { pill.style.width = '0px'; return; }
       const to = { transform: `translateX(${b.offsetLeft}px)`, width: `${b.offsetWidth}px` };
       if (instant) Object.assign(pill.style, to);
-      else { moving = true; Promise.resolve(animate(pill, to)).then(() => { moving = false; }); }
+      else { moving = true; animate(pill, to).then(() => { moving = false; }); }
     };
     let moving = false;
     function set(id) {
@@ -144,7 +149,7 @@
     el.addEventListener('keydown', (e) => {
       const i = btns.indexOf(document.activeElement);
       if (i < 0 || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return;
-      const b = btns[(i + (e.key === 'ArrowRight' ? 1 : -1) + btns.length) % btns.length];
+      const b = arrowTarget(btns, i, e.key === 'ArrowRight' ? 1 : -1);
       b.focus();
       set(b.dataset.id);
     });

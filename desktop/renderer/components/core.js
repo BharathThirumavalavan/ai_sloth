@@ -1,8 +1,5 @@
-// Material 3 Expressive components for the window: each is a function that returns a DOM element with its states and
-// motion wired in. This file holds what they share: the element helper, icons, the M3 springs and the press morph.
-// Spatial motion (size, position, corners) runs on M3's springs through Motion (window.Motion, node_modules/motion);
-// colour and opacity run as CSS transitions on M3's effects curves (theme.css). With reduced motion asked for, every
-// change is instant.
+// What the Material components share: the element helper, icons, status roles, the M3 springs, the press morph and
+// tooltips. Size, place and corners move on springs through Motion; colours fade as CSS transitions.
 (function (root) {
   const M3 = (root.M3 = root.M3 || {});
 
@@ -21,14 +18,22 @@
   }
 
   const ICON_SIZE = { 12: 'text-xs', 14: 'text-sm', 16: 'text-base', 18: 'text-lg', 20: 'text-xl', 24: 'text-2xl' };
-  // icon(name, { size: 12|14|16|18|20|24, filled, cls })
-  // A Material Symbols Rounded glyph by its name ('check', 'send'); filled is the selected form.
+  // icon(name, { size: 12|14|16|18|20|24, filled, cls }): a Material Symbols Rounded glyph; filled is the selected form.
   const icon = (name, { size = 20, filled = false, cls = '' } = {}) =>
     h('span', { class: `icon leading-none ${ICON_SIZE[size]} ${filled ? 'icon-filled' : ''} ${cls}`, 'aria-hidden': 'true', text: name });
 
+  // The five status roles: container and text, the icon's tint, and the icon a badge or chip shows by default.
+  const STATUS_ROLES = {
+    neutral: { box: 'bg-neutral-container text-on-neutral-container', tint: 'text-neutral-icon', glyph: 'pause_circle' },
+    fail: { box: 'bg-fail-container text-on-fail-container', tint: 'text-fail-icon', glyph: 'error' },
+    warn: { box: 'bg-warn-container text-on-warn-container', tint: 'text-warn-icon', glyph: 'warning' },
+    success: { box: 'bg-success-container text-on-success-container', tint: 'text-success-icon', glyph: 'check_circle' },
+    info: { box: 'bg-info-container text-on-info-container', tint: 'text-info-icon', glyph: 'info' },
+  };
+
   const still = () => !!root.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-  // An M3 spring token ('spatial-fast') as Motion's spring: theme.css gives stiffness and damping ratio, Motion takes
+  // An M3 spring token ('spatial-fast') as Motion's spring: the token holds stiffness and damping ratio, Motion takes
   // the damping coefficient (2 * ratio * sqrt(stiffness * mass), mass 1).
   function spring(name) {
     const [stiffness, ratio] = getComputedStyle(document.documentElement).getPropertyValue(`--spring-${name}`).trim().split(/\s+/).map(Number);
@@ -48,20 +53,30 @@
     return root.Motion.animate(el, keyframes, opts);
   }
 
-  // The Expressive press: the corners morph to `pressed` px while held and spring back on release (fast spatial
-  // spring). Works for pointer and for Space/Enter. The resting radius comes from the element's own classes.
+  // The radius the corners show: a full pill's huge radius counts as half the height.
+  const cornerRadius = (el) => Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius), el.offsetHeight / 2);
+
+  // morphCorners(el, change, also): change() swaps the corner classes; the corners spring from the old radius to the
+  // new one (with any other keyframes in `also`), then the classes own the radius again.
+  function morphCorners(el, change, also = {}) {
+    const from = cornerRadius(el);
+    change();
+    return animate(el, { borderRadius: [`${from}px`, `${cornerRadius(el)}px`], ...also }).then(() => { el.style.borderRadius = ''; });
+  }
+
+  // The Expressive press: the corners morph to `pressed` px while held, by pointer or Space and Enter, and spring back.
   function pressMorph(el, pressed = 8) {
     let rest = null, held = false;
     const down = () => {
       if (el.disabled || el.getAttribute('aria-disabled') === 'true' || held) return;
       held = true;
-      if (!el.style.borderRadius) rest = Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius), el.offsetHeight / 2);
+      if (!el.style.borderRadius) rest = cornerRadius(el);
       animate(el, { borderRadius: [el.style.borderRadius || `${rest}px`, `${pressed}px`] });
     };
     const up = () => {
       if (!held) return;
       held = false;
-      Promise.resolve(animate(el, { borderRadius: `${rest}px` })).then(() => { if (!held) el.style.borderRadius = ''; });
+      animate(el, { borderRadius: `${rest}px` }).then(() => { if (!held) el.style.borderRadius = ''; });
     };
     el.addEventListener('pointerdown', down);
     for (const e of ['pointerup', 'pointerleave', 'pointercancel', 'blur']) el.addEventListener(e, up);
@@ -73,8 +88,14 @@
   // A new element arriving (a chat line, a card): rises 8px and fades in.
   const enter = (el) => animate(el, { transform: ['translateY(8px)', 'translateY(0)'], opacity: [0, 1] }, 'spatial-default', { opacity: 'effects-default' });
 
-  // tooltip(target, text, { side: 'below'|'right' }) adds it to an element; tooltipEl(text) is the bubble alone
-  // M3's plain tooltip (inverse surface, 4px corners, body small) on hover or keyboard focus of `target`.
+  // arrowTarget(items, i, step, wrap): the item an arrow key moves to from index i, wrapping round or stopping at the ends.
+  function arrowTarget(items, i, step, wrap = true) {
+    const j = i + step;
+    return items[wrap ? (j + items.length) % items.length : Math.max(0, Math.min(items.length - 1, j))];
+  }
+
+  // tooltip(target, text, { side: 'below'|'right' }): M3's plain tooltip on hover or keyboard focus of `target`.
+  // tooltipEl(text) is the bubble alone.
   function tooltipEl(text) {
     return h('div', { role: 'tooltip', class: 'pointer-events-none min-h-6 max-w-80 rounded-extra-small bg-inverse-surface px-2 py-1 font-sans text-body-small text-inverse-on-surface' }, text);
   }
@@ -109,5 +130,5 @@
     return target;
   }
 
-  Object.assign(M3, { h, icon, still, spring, animate, pressMorph, enter, tooltip, tooltipEl });
+  Object.assign(M3, { h, icon, STATUS_ROLES, still, spring, animate, cornerRadius, morphCorners, pressMorph, enter, arrowTarget, tooltip, tooltipEl });
 })(window);
