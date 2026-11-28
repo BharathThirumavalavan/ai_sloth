@@ -411,7 +411,7 @@ def team(issue, g):
         out[r] = {"state": st, "glimpse": "not running" if st == "stopped" else R.glimpse(lines),
                   "helpers": [{"running": a, "what": b, "ago": None if c is None else R.ago(c)} for a, b, c in helpers[:5]],
                   "smith": R.smith_chat(cwds.get(r), sessions[r]) if sessions.get(r) else None,
-                  "model": None if st == "stopped" else model_of(issue, j, r), "notice": notice_of(lines), "session": sessions.get(r),
+                  "model": model_of(issue, j, r), "notice": notice_of(lines), "session": sessions.get(r),
                   "asked": R.last_asked(cwds[r], sessions[r]) if sessions.get(r) and cwds.get(r) else None,
                   # kind: the role card it works under (readonly, tester, builder ...); member: the user added it to this running task
                   "kind": "coordinator" if j.get("card") == "solo" and r == "coordinator" else str((agents.get(r) or {}).get("role") or r),

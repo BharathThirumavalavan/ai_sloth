@@ -1,5 +1,5 @@
 (function (root) {
-  const { h, icon, STATUS_ROLES, animate, arrowTarget, onArrows, tooltip } = root.M3;
+  const { h, icon, animate, arrowTarget, onArrows, tooltip } = root.M3;
 
   // The indicator: a centred pill whose width springs from 0 to 100% and back, so it grows from the middle with M3's
   // overshoot. It sits under the state layer, which is at z -1.
@@ -80,7 +80,7 @@
       const [layer, pill] = indicator('bg-primary', on);
       const glyph = icon(it.icon, { size: 20, filled: on });
       const box = h('span', { class: `state-layer relative flex h-7 w-10 items-center justify-center rounded-full transition-colors duration-150 ease-effects-fast group-focus-visible:outline-3 group-focus-visible:outline-offset-2 group-focus-visible:outline-secondary ${on ? 'text-on-primary' : 'text-on-surface-variant'}` },
-        layer, glyph, it.badge && h('span', { class: 'absolute right-1 top-0.5' }, it.badge));
+        layer, glyph, it.badge && h('span', { class: 'absolute left-1/2 -top-1 flex' }, it.badge));
       const btn = h('button', { type: 'button', 'aria-label': it.label, 'aria-current': on ? 'page' : null, 'data-id': it.id,
         class: 'group m-0 flex cursor-pointer flex-col items-center gap-1 border-0 bg-transparent p-0 font-sans outline-none' },
       box, labels && h('span', { class: `text-label-small ${on ? 'text-label-small-emphasized text-on-surface' : 'text-on-surface-variant'}`, text: it.label }));
@@ -148,18 +148,17 @@
     hover: { close: 'inline-flex opacity-0 transition-opacity duration-150 ease-effects-fast group-hover:opacity-100 group-focus-within:opacity-100 group-aria-selected:opacity-100', tab: 'pr-1' },
     active: { close: 'hidden group-aria-selected:inline-flex', tab: 'pr-3 aria-selected:pr-1' },
     always: { close: 'inline-flex', tab: 'pr-1' },
+    never: { close: 'hidden', tab: 'pr-3' },
   };
 
-  function tabPill({ label, icon: glyph, chip, note, active = false, closeLabel, closeIcon = 'close', closeShows = 'hover', onClick, onClose }) {
+  function tabPill({ label, icon: glyph, picture, note, active = false, closeLabel, closeIcon = 'close', closeShows = 'hover', onClick, onClose }) {
     const shows = CLOSE_SHOWS[closeShows];
     const close = h('button', { type: 'button', 'aria-label': closeLabel, 'data-part': 'close',
       class: `state-layer m-0 size-5 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-current ${shows.close}` },
     icon(closeIcon, { size: closeIcon === 'circle' ? 12 : 14, filled: closeIcon === 'circle' }));
     tooltip(close, closeLabel);
     close.addEventListener('click', (e) => { e.stopPropagation(); onClose(); });
-    const lead = chip
-      ? h('span', { class: `rounded-extra-small px-1 font-mono text-label-small-emphasized ${STATUS_ROLES[chip.role || 'neutral'].box}`, text: chip.text })
-      : glyph && icon(glyph, { size: 16 });
+    const lead = picture || (glyph && icon(glyph, { size: 16 }));
     const el = h('div', { role: 'tab', tabindex: '0', 'aria-selected': String(active), onclick: onClick,
       class: `group state-layer inline-flex h-7 shrink-0 cursor-pointer select-none items-center gap-2 rounded-full pl-3 font-sans text-label-large text-on-surface-variant aria-selected:bg-secondary-container aria-selected:text-label-large-emphasized aria-selected:text-on-secondary-container ${shows.tab}` },
     lead, h('span', { 'data-part': 'label', class: 'max-w-48 truncate', text: label }),
@@ -173,25 +172,27 @@
   }
 
   // The × only hides the tab and whatever runs in it keeps running, unless onClose takes the × over.
-  function editorTab({ label, icon: glyph, chip, note, active, closeLabel = 'Hide (keeps running)', closeIcon, closeShows, onSelect, onHide, onClose } = {}) {
+  // picture: a file's own picture (an element) in place of a Material Symbol named by icon
+  function editorTab({ label, icon: glyph, picture, note, active, closeLabel = 'Hide (keeps running)', closeIcon, closeShows, onSelect, onHide, onClose } = {}) {
     const hide = () => {
       const neighbour = [el.nextElementSibling, el.previousElementSibling].find((x) => x?.getAttribute('role') === 'tab');
       el.remove();
       neighbour?.focus();  // keyboard users stay in the strip
       onHide?.();
     };
-    const el = tabPill({ label, icon: glyph, chip, note, active, closeLabel, closeIcon, closeShows, onClick: () => onSelect?.(), onClose: onClose || hide });
+    const el = tabPill({ label, icon: glyph, picture, note, active, closeLabel, closeIcon, closeShows, onClick: () => onSelect?.(), onClose: onClose || hide });
     return el;
   }
 
-  function chatChip({ open = true, onToggle } = {}) {
+  // closable false: the chat is the only tab and has nowhere to go, so it has no ×
+  function chatChip({ open = true, closable = true, onToggle } = {}) {
     const set = (on) => {
       if (on === open) return;
       open = on;
       el.setActive(on);
       onToggle?.(on);
     };
-    const el = tabPill({ label: 'Chat', icon: 'forum', active: open, closeLabel: 'Close the chat', closeShows: 'active', onClick: () => set(true), onClose: () => set(false) });
+    const el = tabPill({ label: 'Chat', icon: 'forum', active: open, closeLabel: 'Close the chat', closeShows: closable ? 'active' : 'never', onClick: () => set(true), onClose: () => set(false) });
     return el;
   }
 

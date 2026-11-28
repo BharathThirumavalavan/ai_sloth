@@ -134,12 +134,14 @@ test('preview tabs: a single click replaces the preview in its place; opened aga
   assert.deepEqual([keys(l, 'g1'), Layout.group(l, 'g1').preview, Layout.group(l, 'g1').active], ['chat,b,c', 'c', 'c']);
 });
 
-test('close: never the chat; the shown tab passes right then left; close others, to the right, saved, all skip pinned', () => {
+test('close: never the chat; the shown tab passes to the one shown before it, else right then left; close others, to the right, saved, all skip pinned', () => {
   let l = Layout.layoutOf({});
   for (const k of ['a', 'b', 'c', 'd']) l = Layout.open(l, f(k));
   assert.equal(Layout.close(l, 'g1', 'chat'), l);
-  assert.equal(Layout.group(Layout.close(Layout.activate(l, 'g1', 'b'), 'g1', 'b'), 'g1').active, 'c');
+  assert.equal(Layout.group(Layout.close(Layout.activate(l, 'g1', 'b'), 'g1', 'b'), 'g1').active, 'd');
   assert.equal(Layout.group(Layout.close(l, 'g1', 'd'), 'g1').active, 'c');
+  assert.equal(Layout.group(Layout.close(Layout.open(Layout.activate(l, 'g1', 'chat'), f('s')), 'g1', 's'), 'g1').active, 'chat', 'a tab opened from the chat and closed gives the chat back');
+  assert.equal(Layout.group(Layout.close({ ...l, groups: l.groups.map((g) => ({ ...g, active: 'b', mru: [] })) }, 'g1', 'b'), 'g1').active, 'c', 'no record: the right neighbour');
   l = Layout.pin(l, 'g1', 'c', true);
   assert.equal(keys(l, 'g1'), 'chat,c,a,b,d');
   assert.equal(keys(Layout.closeMany(l, 'g1', 'others', 'a'), 'g1'), 'chat,c,a');

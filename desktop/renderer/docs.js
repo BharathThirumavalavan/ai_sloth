@@ -30,8 +30,7 @@ const crumbsOf = (rel) => rel.split('/').map((text, i, all) => ({ text, reveal: 
 // rel: what Copy Path and Copy Relative Path copy. crumbs: its breadcrumbs, [{ text, reveal (a path in Files) }].
 // reveal(tab): Reveal in Side Bar. dirty(tab): edits not saved, for a kind that is not a Monaco model (settings).
 const TABS = {
-  chat: { view: 'chat', page: '#page-chat', name: () => 'Chat', title: () => 'The chat with the coordinator (ctrl+1 when it is the first group)', icon: () => shellIcon('chat'), paint: () => {},
-    crumbs: () => (S.st ? [base(S.st.cwd || ''), issueKey() || S.st.name, S.st.task].filter(Boolean).map((text) => ({ text })) : null) },
+  chat: { view: 'chat', page: '#page-chat', name: () => 'Chat', title: () => 'The chat with the coordinator (ctrl+1 when it is the first group)', icon: () => shellIcon('chat'), paint: () => {} },
   settings: { view: 'settings', page: '#view-settings', glyph: 'settings', name: () => 'Settings', title: () => 'Settings (ctrl+,)', icon: () => shellIcon('settings'), paint: () => paintSettingsTab(), dirty: () => Settings.dirty() },
   file: { view: 'file', name: (t) => (t.path ? base(t.path) : 'New file'), title: (t) => t.path || 'New file', icon: (t) => Files.iconFor(t.path ? base(t.path) : 'new.txt'), paint: (t, at) => paintFileTab(t, at),
     path: (t) => t.path && `${S.st?.cwd || ''}/${t.path}`, rel: (t) => t.path, crumbs: (t) => (t.path ? crumbsOf(t.path) : null), reveal: (t) => t.path && revealInFiles(t.path) },
@@ -263,7 +262,6 @@ function paintTabs() {
     const tabs = lg.tabs.map((t) => ({ t, gid: id, T: tabKind(t), name: tabKind(t).name(t), note: tabKind(t).note?.(t), cls: tabKind(t).cls?.(t), on: t.key === lg.active, dirty: isDirty(t.key), preview: lg.preview === t.key }));
     keyed(g.strip, [l.groups.length, tabs.map((r) => [r.t.key, r.name, r.note, r.cls, r.on, r.dirty, r.preview, !!r.t.pinned])], () => tabs.map(tabOnStrip));
     paintActions(g, activeTab(id));
-    paintCrumbs(g, activeTab(id));  // the chat's follow the task's name
     rows.push(...tabs.filter((r) => r.t.kind !== 'chat'));
   }
   paintFacts();
@@ -280,19 +278,13 @@ function chatHead(gid, on) {
   const lg = Layout.group(S.layout, gid), next = lg.mru.find((k) => k !== 'chat') || lg.tabs.find((t) => t.key !== 'chat')?.key;
   const other = Layout.order(S.layout).find((id) => id !== gid);
   const close = () => (next ? showTab(next, gid) : setLayout(Layout.activate(Layout.move(S.layout, 'chat', gid, other, 0), other, Layout.group(S.layout, other).active)));
-  const chip = withId(M3.chatChip({ open: on, onToggle: (open) => (open ? go('chat') : close()) }), null, { ...pillAttrs({ key: 'chat', kind: 'chat' }, on), title: TABS.chat.title() });
-  chip.querySelector('[data-part=close]').hidden = !next && !other;
-  return chip;
+  return withId(M3.chatChip({ open: on, closable: !!(next || other), onToggle: (open) => (open ? go('chat') : close()) }), null, { ...pillAttrs({ key: 'chat', kind: 'chat' }, on), title: TABS.chat.title() });
 }
 const pillAttrs = (t, on) => ({ 'data-key': t.key, 'data-tab-kind': t.kind, draggable: 'true', class: `mx-1 self-center${on ? ' on' : ''}` });
-function tabLead(T, name) {
-  const chip = Files.typeChip(name);
-  return T.glyph || !chip ? { icon: T.glyph || 'description' } : { chip };
-}
 function tabOnStrip({ t, gid, T, name, note, cls, on, dirty, preview }) {
   if (T.hides) return withId(M3.editorTab({ label: name, icon: T.glyph, active: on, onHide: () => closeTab(t.key, gid) }), null, pillAttrs(t, on));
   if (t.kind === 'chat') return chatHead(gid, on);
-  const tab = M3.editorTab({ label: name, ...tabLead(T, name), note, active: on,
+  const tab = M3.editorTab({ label: name, ...(T.glyph ? { icon: T.glyph } : { picture: Files.picture(name) }), note, active: on,
     closeLabel: t.pinned ? `Pinned. Unpin ${name}` : dirty ? `Close ${name}: not saved, asks first` : `Close ${name} (ctrl+w)`,
     closeIcon: t.pinned ? 'keep' : dirty ? 'circle' : 'close', closeShows: t.pinned || dirty ? 'always' : 'hover',
     onClose: () => (t.pinned ? setLayout(Layout.pin(S.layout, gid, t.key, false)) : closeTab(t.key, gid)) });
@@ -678,15 +670,16 @@ async function pinFile(f, picked) {
 }
 
 // A link to a text file of this task (a report) opens inside the window, read only; every other link opens as before.
+// how: a link in the chat (refs.js openBeside), so beside the chat, maybe in the background.
 const TEXT_FILE = /\.(md|txt|log|json|jsonl|csv|diff|patch)$/i;
-async function openLink(href) {
+async function openLink(href, how = null) {
   if (!/^https?:\/\//i.test(href) && TEXT_FILE.test(href)) {
     const r = await api.call('doc_read', { path: href });
     if (!r.error && !r.binary) {
       const key = `doc:${href}`;
       drop(key);  // read again: the report may have changed
       D.open.set(key, { r });
-      return openTab({ kind: 'doc', key, href });
+      return how ? openBeside({ kind: 'doc', key, href }, how) : openTab({ kind: 'doc', key, href });
     }
   }
   return api.open(href);
@@ -867,8 +860,8 @@ const shownEditor = () => {
 const Docs = {
   page(way) { const ed = shownEditor(); if (ed) ed.setScrollTop(ed.getScrollTop() + way * ed.getLayoutInfo().height * 0.9); return !!ed; },
   find() { const ed = shownEditor(); return ed && { focus: () => { ed.focus(); ed.getAction('actions.find').run(); } }; },
-  // the keys go to what the focused group shows: the message box on the chat, the editor on a file or a change
-  focus() { const ed = shownEditor(); if (ed) ed.focus(); else if (chatShown() && Layout.groupOf(S.layout, 'chat').id === S.layout.focus) msg.focus(); },
+  // the keys go to the editor the focused group shows; the chat's message box takes them only from the user
+  focus() { shownEditor()?.focus(); },
   closeComment, leaveOk,
 };
 

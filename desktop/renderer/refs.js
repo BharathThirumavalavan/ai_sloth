@@ -7,19 +7,25 @@
 
 const REFS = { exists: new Map(), asking: false, queued: new Set(), band: null, open: { msg: goToMessage } /* kind -> (id) => opens it */ };
 
-// beside the chat, so the chat stays in view
-function openBeside(tab) {
-  const chat = Layout.groupOf(S.layout, 'chat'), other = S.layout.groups.find((g) => g.id !== chat?.id);
+// beside the chat, so the chat stays in view; background (a ctrl+click): a tab there that is not shown, the keyboard left where it was
+const howOpened = (e) => ({ background: !!(e?.ctrlKey || e?.metaKey) });
+function openBeside(tab, { background = false } = {}) {
+  const was = S.layout, chat = Layout.groupOf(was, 'chat'), other = was.groups.find((g) => g.id !== chat?.id);
   repaint(tab.key);
-  if (other || !chat) return setLayout(Layout.open(S.layout, tab, other ? { group: other.id } : {}));
-  const split = Layout.split(Layout.open(S.layout, tab, { group: chat.id }), chat.id, tab.key, 'right', { moveIt: true });
-  return setLayout({ ...Layout.activate(split, chat.id, chat.active), focus: split.focus });  // the chat's group shows what it showed
+  let next;
+  if (other || !chat) next = Layout.open(was, tab, other ? { group: other.id } : {});
+  else {
+    const split = Layout.split(Layout.open(was, tab, { group: chat.id }), chat.id, tab.key, 'right', { moveIt: true });
+    next = { ...Layout.activate(split, chat.id, chat.active), focus: split.focus };  // the chat's group shows what it showed
+  }
+  if (background) next = { ...(other ? Layout.activate(next, other.id, other.active) : next), focus: was.focus };
+  return setLayout(next);
 }
-function openFileBeside(path, line = null, end = null) {
+function openFileBeside(path, line = null, end = null, how = {}) {
   const key = `file:${path}`;
   D.reveal = line && { key, line };
-  openBeside({ kind: 'file', key, path });
-  if (line) lightLines(key, line, end || line);
+  openBeside({ kind: 'file', key, path }, how);
+  if (line && !how.background) lightLines(key, line, end || line);
 }
 async function lightLines(key, line, end) {
   REFS.band?.();
@@ -39,22 +45,22 @@ async function lightLines(key, line, end) {
   }
 }
 
-function openRef(ref) {
+function openRef(ref, how = {}) {
   const [kind, id] = [ref.slice(0, ref.indexOf(':')), ref.slice(ref.indexOf(':') + 1)];
   if (kind === 'comment') {
     const c = CM.list.find((x) => x.id === id);
     if (!c) return status(`✗ Comment ${id} is not there.`, 'bad');
     if (!CM_SHOWN.includes(c.status)) status(`Comment ${id} is ${c.status.replace('_', ' ')}: ${c.body.slice(0, 80)}`);  // no longer on its line, but its file opens
-    return openFileBeside(c.file, c.line, c.end_line);
+    return openFileBeside(c.file, c.line, c.end_line, how);
   }
-  if (REFS.open[kind]) return REFS.open[kind](id);
+  if (REFS.open[kind]) return REFS.open[kind](id, how);
   return status(`✗ ${kind === 'note' ? 'Notes' : 'Docs'} cannot be opened here yet.`, 'bad');
 }
 // a link chip a component made ({ kind, ref }, as linkify gives it): a path:line, or one of the words above
-function openChip({ kind, ref }) {
-  if (kind !== 'path') return openRef(`${kind}:${ref}`);
+function openChip({ kind, ref }, e) {
+  if (kind !== 'path') return openRef(`${kind}:${ref}`, howOpened(e));
   const [, path, line] = /^(.*):(\d+)$/.exec(ref);
-  return openFileBeside(path, Number(line));
+  return openFileBeside(path, Number(line), null, howOpened(e));
 }
 const inChat = (ref) => !ref.startsWith('msg:') || !!document.querySelector(`#items [data-msg="${ref.slice(4)}"]`);
 
@@ -75,7 +81,7 @@ function markRefs() {
 function makeLink(el) {
   const { ref, path, line, end } = el.dataset, kind = ref ? ref.slice(0, ref.indexOf(':')) : 'path';
   const chip = M3.linkChip({ kind, ref: ref ? ref.slice(kind.length + 1) : el.textContent,
-    onClick: () => (ref ? openRef(ref) : openFileBeside(path, Number(line), Number(end) || null)) });
+    onClick: (_, e) => (ref ? openRef(ref, howOpened(e)) : openFileBeside(path, Number(line), Number(end) || null, howOpened(e))) });
   chip.classList.add(el.className);
   Object.assign(chip.dataset, el.dataset);
   el.replaceWith(chip);

@@ -14,7 +14,7 @@ const GP = { list: null, folder: '', rules: null, shown: null, reading: null, ma
 
 function paintPad() {
   const pad = S.st.pad, words = S.st.words || [];
-  foldSum('pad', pad.length ? plural(pad.length, 'note') : '', true);
+  foldSum('pad', pad.length ? plural(pad.length, 'note') : '', true, pad.length);
   keyed($('#grp-pad'), [pad.map((e) => [e.id, e.title]), words.length], () => (pad.length ? [...pad].reverse().map((e) => h('button', { class: 'row pad-row', 'data-pad': e.id, title: e.title },
     h('span', { class: 'grow', text: e.title })))
     : []).concat(words.length ? h('button', { class: 'row pad-row', 'data-pad': 'words', title: `What each of the team's own words means in this task · ${plural(words.length, 'word')}` },
@@ -57,14 +57,22 @@ function paintRulesTab(host) {
     problems.length ? h('section', { class: 'flex flex-col gap-2', 'aria-label': 'Not checked' }, M3.header({ title: 'Not checked' }),
       h('ul', { class: 'm-0 flex flex-col gap-1 pl-8 text-body-medium text-warn-icon' }, problems.map((p) => h('li', { text: p })))) : null,
     lintSection(GP.rules?.lint),
-    !GP.rules ? null : h('section', { class: 'flex flex-col gap-2', 'aria-label': 'Notepad rules' }, M3.header({ title: 'Notepad rules' }),
+    !GP.rules ? null : h('section', { class: 'flex flex-col gap-2', 'aria-label': 'Notepad rules' }, M3.header({ title: 'Notepad rules', size: 'medium' }),
       !rules.length ? quietLine('No rules yet: a notepad line that ends in a check: tag is one.')
         : M3.inlineTable({ columns: ['Rule', 'Notepad', 'What it says', 'Checker', 'Checks', 'When'],
-          rows: rules.map((r) => [r.id, notepad(r), r.words, [r.check, ...(r.args || [])].join(' ') + (r.langs ? ` (${r.langs.join(', ')})` : ''), r.target, [r.when].flat().join(', ')]) }))));
+          rows: rules.map((r) => [r.id, notepad(r), r.words, [r.check, ...(r.args || [])].join(' ') + (r.langs ? ` (${r.langs.join(', ')})` : ''), r.target,
+            h('span', { class: 'whitespace-nowrap', text: [r.when].flat().join(', ') })]) }))));
 }
 const LANGUAGES = { javascript: 'JavaScript', typescript: 'TypeScript' };
-const warnBanner = (text) => h('div', { 'data-role': 'warn', class: 'flex min-h-10 w-full items-center gap-3 rounded-medium border border-warn-container bg-warn-container/40 px-4 py-2 text-body-medium text-on-warn-container' },
-  M3.icon('warning', { size: 18, cls: 'text-warn-icon' }), h('span', { text }));
+// rules.py names a lint tool's install command in backticks ("Install it with `pipx install ruff`."): a chip copies it
+function warnBanner(text) {
+  const m = /^(.*?)\s*Install (?:it )?with `([^`]+)`\s*(.*)$/.exec(text), command = m?.[2];
+  const said = m ? `${m[1]}${m[3].length > 1 ? ` Run it ${m[3]}` : ''}` : text;
+  const chip = command && M3.assistChip({ label: command, icon: 'content_copy', onClick: () => { api.copy(command); status('✓ Copied.', 'ok'); } });
+  chip?.classList.replace('font-sans', 'font-mono');
+  return h('div', { 'data-role': 'warn', class: 'flex min-h-10 w-full items-center gap-3 rounded-medium border border-warn-container bg-warn-container/40 px-4 py-2 text-body-medium text-on-warn-container' },
+    M3.icon('warning', { size: 18, cls: 'text-warn-icon' }), h('span', { class: 'flex-1', text: said }), chip);
+}
 // Only the user's lint rules and warnings about them; errors of the code are review comments.
 function lintSection(lint) {
   if (!lint) return null;
@@ -74,7 +82,7 @@ function lintSection(lint) {
     el.dataset.lint = el.title = r.id;
     return el;
   };
-  return h('section', { class: 'lint-rules flex flex-col gap-2', 'aria-label': 'Lint' }, M3.header({ title: 'Lint' }),
+  return h('section', { class: 'lint-rules flex flex-col gap-2', 'aria-label': 'Lint' }, M3.header({ title: 'Lint', size: 'medium' }),
     rules.length ? h('div', { class: 'flex flex-col' },
       h('div', { class: 'flex h-8 items-center gap-4 px-3 text-label-medium-emphasized text-on-surface-variant' }, h('span', { class: 'flex-1', text: 'Rule' }), h('span', { class: 'w-32', text: 'Language' }), h('span', { class: 'w-56', text: 'Maps to' })),
       rules.flatMap((r) => Object.entries(r.enforce || {}).map(([lang, e]) => row(r, lang, e))))
@@ -146,7 +154,7 @@ function padTip(id) {
   if (name) return `${name}: a global notepad, shared by every task`;
   return e ? `${e.title}\n${e.by} · ${hm(e.at)}${e.source ? ' · pinned from the chat' : ''}${e.edited ? ` · changed ${hm(e.edited)}` : ''}` : noteTitle(id);
 }
-Tabs.register('note', { name: (t) => (globalName(t.id) ? globalTitle(globalName(t.id)) : noteTitle(t.id)), title: (t) => padTip(t.id),
+Tabs.register('note', { name: (t) => (padWriting() && !S.padEdit && activeTab()?.key === t.key ? (GP.making ? 'New notepad' : 'New note') : globalName(t.id) ? globalTitle(globalName(t.id)) : noteTitle(t.id)), title: (t) => padTip(t.id),
   icon: (t) => Files.iconFor(globalName(t.id) || 'note.md'), reveal: (t) => setLayout({ ...S.layout, activity: globalName(t.id) ? 'rules' : 'notes', sideOpen: true }) });
 
 // The tab's title actions: copy, delete (asks first: a red tick does it, a cross keeps it, in the same place) and
@@ -215,7 +223,7 @@ function togglePadNew(show, entry = null, makeGlobal = false) {
 }
 
 function paintPadFiles() {
-  $('#pad-files').replaceChildren(...S.padFiles.map((f) => M3.inputChip({ label: f.name, icon: f.kind === 'image' ? 'image' : 'description',
+  $('#pad-files').replaceChildren(...S.padFiles.map((f) => M3.inputChip({ label: f.name, icon: f.kind === 'image' ? 'image' : 'description', detail: Files.humanSize(f.size),
     onRemove: () => { S.padFiles = S.padFiles.filter((x) => x !== f); api.removeAttachment(f.path); paintPadFiles(); } })));
 }
 
@@ -230,7 +238,7 @@ function buildPadBox() {
       withId(M3.assistChip({ label: 'Attach', icon: 'attach_file', onClick: () => pick.click() }), 'pad-attach', { title: 'Attach pictures or files (or paste them)' }), pick),
     h('div', { id: 'pad-foot', class: 'flex items-center justify-end gap-2 border-0 border-t border-solid border-outline-variant pt-4' },
       h('span', { id: 'pad-error', class: 'fv-said-line bad', role: 'alert' }), h('span', { class: 'mr-2 text-label-medium text-on-surface-variant', text: 'ctrl+s' }),
-      withId(M3.button({ label: 'Cancel', variant: 'text' }), 'pad-cancel', { title: 'Cancel (Esc)' }),
+      withId(M3.button({ label: 'Cancel', variant: 'quiet' }), 'pad-cancel', { title: 'Cancel (Esc)' }),
       withId(M3.button({ label: 'Save', icon: 'check', type: 'submit' }), 'pad-save', { title: 'Save (ctrl+s)' })));
 }
 
@@ -239,7 +247,7 @@ async function padTakeFiles(files) {
   for (const f of files) {
     const saved = await saveFile(f);
     if (saved?.error) $('#pad-error').textContent = saved.error;
-    else S.padFiles.push(saved);
+    else S.padFiles.push({ ...saved, size: f.size });
   }
   paintPadFiles();
 }
