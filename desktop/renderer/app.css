@@ -105,11 +105,10 @@ section.group.solo > .side-title > button.add { visibility: visible; }
 .side-hidden #main { margin-left: var(--card-gap); }
 /* Each section of the side bar is a pane: a --sec-h header that never scrolls away, its rows in their
    own scrolling box under it. Open panes share the height (paneview.js sets each one's share and limits); a folded one
-   is its header alone, docked at the bottom. */
+   is its header alone, in its place. */
 section.group { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
 section.group > :first-child { flex-shrink: 0; }
 section.group.docked { flex: none; }
-section.group.dock-first { margin-top: auto; }
 .pane-body { flex: 1; min-height: 0; overflow-y: auto; }
 .pane-body.more { mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }  /* more below: its last rows fade out */
 section.group.is-folded > .pane-body { display: none; }

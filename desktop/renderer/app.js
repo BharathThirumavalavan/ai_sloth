@@ -162,7 +162,7 @@ function wireFold(g) {
   if (!fold) return;  // Search has no fold
   const show = () => { fold.setAttribute('aria-expanded', String(!prefs.folded[name])); g.classList.toggle('is-folded', !!prefs.folded[name]); };
   show();
-  fold.addEventListener('click', () => { prefs.folded[name] = !prefs.folded[name]; show(); savePrefs(); if (S.st) paintSideBar(); });  // a folded one docks at the bottom
+  fold.addEventListener('click', () => { prefs.folded[name] = !prefs.folded[name]; show(); savePrefs(); if (S.st) paintSideBar(); });
 }
 
 // The few words beside a side bar group's title; `onlyFolded`: shown only while the group is folded.

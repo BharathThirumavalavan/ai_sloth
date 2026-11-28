@@ -1,5 +1,5 @@
 // W9: the side bar's sections as VS Code's panes. Each scrolls its own rows under a header that stays; a folded one
-// docks at the bottom; the line between two open ones drags and the sizes are kept; a header's tools show on hover.
+// stays in its place as its header; the line between two open ones drags and the sizes are kept; a header's tools show on hover.
 module.exports = (step, T) => {
   const { fx, assert, fs, path } = T;
   const files = '.group[data-group="files"]', editors = '.group[data-group="editors"]';
@@ -52,14 +52,26 @@ module.exports = (step, T) => {
     await shots('w09-panes');
   });
 
-  step('W9 a folded section docks at the bottom of the side bar as its one-line header; unfolded, it is back on top', async () => {
+  step('W9 a folded section stays in its place as its one-line header, the next section right under it; the open ones take the free height', async () => {
     await T.click(`${editors} .fold`);
     await T.until('Open Editors folded', `document.querySelector('${editors}').classList.contains('is-folded')`);
     await T.sleep(200);
     const [g, f, side] = [await box(editors), await box(files), await box('#side-scroll')];
-    assert.deepEqual([g.height <= 24, g.bottom, g.top >= f.bottom], [true, side.bottom, true], 'its header alone, at the side bar\'s bottom, under Files');
-    assert.ok(f.top < g.top && f.height > side.height - 60, 'Files takes the rest of the height');
+    assert.deepEqual([g.height <= 24, g.top <= side.top + 1, Math.abs(f.top - g.bottom) <= 2], [true, true, true], 'its header alone, still on top, Files right under it');
+    assert.ok(Math.abs(f.bottom - side.bottom) <= 1 && f.height > side.height - 60, 'Files takes the rest of the height');
     await shots('w09-docked');
+    // Notes: a closed section between open ones sits right under the one before it, never at the bottom
+    await T.openTab('notes');
+    const notes = ['taskdocs', 'tasknotes', 'secrets'].map((n) => `.group[data-group="${n}"]`);
+    for (const n of notes) await unfold(n);
+    await T.click(`${notes[1]} .fold`);
+    await T.until('Task notes folded', `document.querySelector('${notes[1]}').classList.contains('is-folded')`);
+    await T.sleep(200);
+    const [docs, tn, sec] = [await box(notes[0]), await box(notes[1]), await box(notes[2])];
+    assert.deepEqual([Math.abs(tn.top - docs.bottom) <= 2, tn.height <= 24, Math.abs(sec.top - tn.bottom) <= 2], [true, true, true], 'Task notes\' header right under Docs, Secrets right under it');
+    await T.click(`${notes[1]} .fold`);
+    await T.until('Task notes open', `!document.querySelector('${notes[1]}').classList.contains('is-folded')`);
+    await T.openTab('code');
     await T.click(`${editors} .fold`);
     await T.until('Open Editors open again', `!document.querySelector('${editors}').classList.contains('is-folded')`);
     await T.sleep(200);
