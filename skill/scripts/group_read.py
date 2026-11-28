@@ -9,6 +9,7 @@ import os
 import re
 import socket
 import subprocess
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
@@ -76,6 +77,14 @@ def load(path, default):
         return json.loads(path.read_text())
     except (OSError, ValueError):
         return default
+
+
+def save_json(path, data):
+    """Write a JSON file whole or not at all: a temporary file beside it, renamed over it."""
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    with os.fdopen(fd, "w") as fh:
+        fh.write(json.dumps(data, indent=1) + "\n")
+    os.replace(tmp, path)
 
 
 def is_approval(line):
@@ -637,17 +646,18 @@ def progress(g, issue, roles, snap=None):
 REPLY_LIMIT = float(os.environ.get("CLAUDE_GROUP_REPLY_LIMIT", "30"))  # seconds a user's message may wait for its reply
 
 
-def replied(notes, sent):
-    """Numbers of the user's messages (talk-sent.jsonl row i is message i) that an inbox row answers with re: i, or
-    that any inbox row comes after."""
-    answered, last = {n.get("re") for n in notes}, max((str(n["at"]) for n in notes), default="")
+def replied(notes, sent, updates=()):
+    """Numbers of the user's messages (talk-sent.jsonl row i is message i) answered in the chat: by an inbox row with
+    re: i or a progress row from message u<i>, or by any session's note after it. A script's row is no reply."""
+    answered = {n.get("re") for n in notes} | {int(m[1]) for u in updates if (m := re.fullmatch(r"u(\d+)", str(u.get("from_message"))))}
+    last = max((str(n["at"]) for n in notes if n.get("by") != "script"), default="")
     return {i for i, s in enumerate(sent, 1) if i in answered or str(s.get("at", "")) < last}
 
 
-def unanswered(notes, sent, now, limit=REPLY_LIMIT):
-    """[{n, at, waited, late}] for each message the user typed that has no reply yet (replied). waited: whole seconds
-    since it was sent, at now; late: it waited longer than limit seconds."""
-    done = replied(notes, sent)
+def unanswered(notes, sent, now, limit=REPLY_LIMIT, updates=()):
+    """[{n, at, waited, late}] for each message the user typed that has no reply yet. waited: whole seconds since it
+    was sent, at now; late: it waited longer than limit seconds."""
+    done = replied(notes, sent, updates)
     t = epoch(now)
     out = []
     for i, s in enumerate(sent, 1):
@@ -658,19 +668,22 @@ def unanswered(notes, sent, now, limit=REPLY_LIMIT):
 
 
 def messages(g):
-    """Every chat message in time order: the user's lines (id u<N>, talk-sent.jsonl row N) and the notes and cards of
-    inbox.jsonl (id n<K>, row K). Each is {id, author, time, type, step, reply_to, is_replied, text}; step is the
-    task's stage when it was written, and is_replied is set on the user's lines only."""
+    """Every message the chat shows, in time order: the user's lines (id u<N>, talk-sent.jsonl row N), the notes and
+    cards of inbox.jsonl (n<K>, row K) and the status lines, progress rows that answer a message (p<K>, row K of
+    progress.jsonl). Each is {id, author, time, type, step, reply_to, is_replied, text}; step is the task's stage
+    when it was written, and is_replied is set on the user's lines only."""
     import cards
     import stages
-    notes, sent, stage = jsonl(g / "inbox.jsonl"), jsonl(g / "talk-sent.jsonl"), stages.load(g)
+    notes, sent, updates, stage = jsonl(g / "inbox.jsonl"), jsonl(g / "talk-sent.jsonl"), jsonl(g / "progress.jsonl"), stages.load(g)
     titles = {cid: vs[-1].get("title") for cid, vs in cards.versions(g).items()}
-    done = replied(notes, sent)
+    done = replied(notes, sent, updates)
     out = [{"id": f"u{i}", "author": "user", "time": x["at"], "type": "normal", "reply_to": None, "is_replied": i in done,
             "text": str(x.get("text", ""))} for i, x in enumerate(sent, 1)]
     out += [{"id": f"n{k}", "author": x.get("from"), "time": x["at"], "type": "approval" if x.get("kind") in ("card", "approve") else "normal",
              "reply_to": f"u{x['re']}" if isinstance(x.get("re"), int) else None, "is_replied": None,
              "text": str(x.get("text") or f"Card {x.get('card')}: {titles.get(x.get('card')) or ''}")} for k, x in enumerate(notes, 1)]
+    out += [{"id": f"p{k}", "author": x.get("agent"), "time": x["at"], "type": "normal", "reply_to": x["from_message"], "is_replied": None,
+             "text": str(x.get("working_on", ""))} for k, x in enumerate(updates, 1) if x.get("from_message")]
     out.sort(key=lambda m: m["time"])  # stable: a line of the user's stays before a note of the same second
     return [{**m, "step": stages.stage_at(stage, m["time"])} for m in out]
 

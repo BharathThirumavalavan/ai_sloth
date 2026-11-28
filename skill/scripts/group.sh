@@ -286,7 +286,7 @@ permissions() {  # permissions <role> → settings JSON
   # (deviation.py: two models, up to 4 minutes, so the hook gets 330 s). A worker's runs inside forward-reply.sh, which
   # then says PAUSED; the coordinator's has a Stop hook of its own (it catches a helper's edits). Every session's tool
   # calls hand due progress reminders to its background agents; the coordinator's tool calls and turn ends also run
-  # the reply timer on the user's messages (activity.py).
+  # the reply timer on the user's messages.
   local stopt=0 dev="" act="" nudge="" rc=""
   if sloth; then
     stopt=330; act="$PY $SKILL/scripts/activity.py hook $G $issue $role"
@@ -388,6 +388,7 @@ ENVIRONMENT
     fi
   done < <(jq -c --arg c "$card" '.includes[$c] // [] | .[]' <<<"$PJ")
   printf '\n' >>"$out"; cat "$(jq -r --arg d "$SKILL/roles/approvals.md" '.roles.approvals // $d' <<<"$PJ")" >>"$out"  # one definition of what needs a yes, for every role
+  ! sloth || { printf '\n'; cat "$SKILL/roles/activity.md"; } >>"$out"  # the progress board and its tools, for every role
   # A group started by ai_sloth: its secrets are saved by the user in the ai_sloth window, encrypted in the group folder.
   if [ "$(jq -r '.front // empty' "$G/group.json")" = ai_sloth ]; then
     # The parts that name a connection appear only when the task's preset has it (settings.py parts).
