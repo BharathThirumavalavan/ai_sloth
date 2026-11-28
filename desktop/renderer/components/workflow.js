@@ -1,7 +1,7 @@
 // ai_sloth's own parts: agents, stages, the task board, the status bar, search, plan approval and lint rules.
 // Each is built from the Material components and helpers of the other files.
 (function (root) {
-  const { h, icon, button, iconButton, popover, approvalTick, statusBadge, countBadge, chatInput, card, avatar } = root.M3;
+  const { h, icon, pressMorph, tooltip, button, iconButton, popover, approvalTick, statusBadge, countBadge, inlineTable, chatInput, card, avatar } = root.M3;
 
   const AGENT_STATUS = {
     working: { label: 'Working', dot: 'bg-success-icon', glow: true },
@@ -189,5 +189,51 @@
     return el;
   }
 
-  Object.assign(root.M3, { agentRow, agentsChip, stageList, stageCard, taskCard, boardColumn, statusBar, searchField });
+  // cardHead({ icon, title, trailing }): a card's title line: an icon, the title, and something at its end.
+  const cardHead = ({ icon: glyph, title, trailing }) => h('div', { class: 'flex items-center gap-2' },
+    icon(glyph, { size: 20, cls: 'text-on-surface-variant' }), h('h3', { class: 'm-0 flex-1 text-title-medium-emphasized text-on-surface', text: title }), trailing);
+  const mono = (text) => h('span', { class: 'font-mono text-code', text });
+
+  const CHOICE = {
+    yes: { glyph: 'check', on: 'aria-pressed:bg-success-container aria-pressed:text-success-icon' },
+    no: { glyph: 'close', on: 'aria-pressed:bg-fail-container aria-pressed:text-fail-icon' },
+  };
+  // choiceButton(kind, label, onClick): a round tick or cross that fills with its status colour while picked.
+  const choiceButton = (kind, label, onClick) => tooltip(pressMorph(h('button', { type: 'button', 'aria-label': label, 'aria-pressed': 'false', onclick: onClick,
+    class: `state-layer m-0 inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-on-surface-variant ${CHOICE[kind].on}` },
+  icon(CHOICE[kind].glyph, { size: 18 }))), label);
+
+  // approvalCard({ title, steps: [strings], onSend(decisions) })
+  // A plan to approve step by step: a tick or a cross on each, a second click undoes it. Send hands over one decision
+  // per step: true, false, or null where none was picked.
+  function approvalCard({ title = 'Approve plan', steps = [], onSend } = {}) {
+    const decisions = steps.map(() => null);
+    const rows = steps.map((step, i) => {
+      const pick = (value) => {
+        decisions[i] = decisions[i] === value ? null : value;
+        yes.setAttribute('aria-pressed', String(decisions[i] === true));
+        no.setAttribute('aria-pressed', String(decisions[i] === false));
+      };
+      const yes = choiceButton('yes', `Approve: ${step}`, () => pick(true));
+      const no = choiceButton('no', `Reject: ${step}`, () => pick(false));
+      return h('li', { class: 'flex h-9 items-center gap-1 pl-4 text-body-large text-on-surface' }, h('span', { class: 'min-w-0 flex-1', text: step }), yes, no);
+    });
+    return card({ variant: 'elevated', children: [h('div', { class: 'flex flex-col gap-2' },
+      cardHead({ icon: 'checklist', title }),
+      h('ol', { class: 'm-0 flex list-none flex-col p-0' }, rows),
+      h('div', { class: 'flex justify-end' }, button({ label: 'Send', icon: 'send', size: 32, onClick: () => onSend?.([...decisions]) })))] });
+  }
+
+  // deviationCard({ findings: [{ kind, what, file }], paused, onAccept(), onReject() })
+  // Work that left the plan: a table of what changed and where, a Paused pill while the agent waits, Accept and Reject.
+  function deviationCard({ findings = [], paused = true, onAccept, onReject } = {}) {
+    return card({ variant: 'elevated', children: [h('div', { class: 'flex flex-col gap-2' },
+      cardHead({ icon: 'warning', title: 'Deviation', trailing: paused && statusBadge({ role: 'warn', label: 'Paused', icon: null, small: true }) }),
+      inlineTable({ columns: ['Kind', 'What', 'File'], rows: findings.map((f) => [f.kind, f.what, mono(f.file)]) }),
+      h('div', { class: 'flex justify-end gap-2' },
+        button({ label: 'Reject', variant: 'text', size: 32, onClick: () => onReject?.() }),
+        button({ label: 'Accept', icon: 'check', variant: 'tonal', size: 32, onClick: () => onAccept?.() })))] });
+  }
+
+  Object.assign(root.M3, { agentRow, agentsChip, stageList, stageCard, taskCard, boardColumn, statusBar, searchField, approvalCard, deviationCard });
 })(window);
