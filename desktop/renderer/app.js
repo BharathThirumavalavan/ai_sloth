@@ -51,7 +51,7 @@ const S = {
   held: {},  // the lists that wait to be sent, by kind and task (see held)
   doc: null, fileFind: null, finds: null, filesTree: null, changedKey: null,  // the file on the file page and its find box; the pad's and the diff's find boxes; the Files tree
 };
-const prefs = Object.assign({ side: false, sideW: 300, folded: {}, foldedRoles: {}, foldedDirs: {}, split: true, layout: {} }, (() => {
+const prefs = Object.assign({ side: false, sideW: 300, folded: {}, foldedRoles: {}, foldedDirs: {}, split: true, layout: {}, compactFolders: true }, (() => {
   try { return JSON.parse(localStorage.getItem('sloth-prefs')) || {}; } catch { return {}; }
 })());
 const savePrefs = () => { try { localStorage.setItem('sloth-prefs', JSON.stringify(prefs)); } catch { /* kept for this window only */ } };
@@ -951,7 +951,7 @@ const back = () => go('chat');  // the chat shown: what its tab does
 
 // ---- files: the task's folder as a tree (one level read at a time), and one file shown read-only ----------------
 async function filesLevel(sub) {
-  const r = await api.call('files_list', { sub });
+  const r = await api.call('files_list', { sub, compact: prefs.compactFolders });
   if (r.error) throw new Error(r.error);
   return r.entries;
 }

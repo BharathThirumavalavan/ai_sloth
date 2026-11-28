@@ -141,11 +141,31 @@ def locate(folder, rel):
 
 
 
-def entries(folder, sub=""):
+def entries(folder, sub="", compact=False):
     """The one directory level at folder/sub: [{"name", "path", "dir", "size"}], directories first, then files, each
     sorted by name without regard to case. "path" is relative to folder with "/" separators; "size" is bytes, None for
     a directory; "git" is git_marks' word on it, only when it has one. Left out: what _why_hidden names, links that
-    lead outside or nowhere, and anything that is neither a folder nor a plain file."""
+    lead outside or nowhere, and anything that is neither a folder nor a plain file. compact: as VS Code's compact
+    folders, a folder holding only one folder is one entry, named "a/b" with the inner one's path."""
+    real, out = _level(folder, sub)
+    marks, every = git_marks(real)
+    for e in out:
+        mark = None if e.get("locked") else marks.get(e["name"], every)
+        if mark:
+            e["git"] = mark
+        while compact and e["dir"] and not e.get("locked"):
+            try:
+                inner = _level(folder, e["path"])[1]
+            except ValueError:  # one it cannot list stays a folder of its own, which says why when opened
+                break
+            if len(inner) != 1 or not inner[0]["dir"] or inner[0].get("locked"):
+                break
+            e["name"], e["path"] = f"{e['name']}/{inner[0]['name']}", inner[0]["path"]
+    return sorted(out, key=lambda e: (not e["dir"], e["name"].casefold(), e["name"]))
+
+
+def _level(folder, sub):
+    """The real folder at folder/sub and its entries as entries() lists them, without git's word or order."""
     real = locate(folder, sub)
     if not real.is_dir():
         raise ValueError(f"{sub} is not a folder.")
@@ -168,12 +188,7 @@ def entries(folder, sub=""):
                 out.append({"name": entry.name, "path": path, "dir": is_dir, "size": size})
     except OSError as e:
         raise ValueError(f"{sub or 'This folder'} could not be listed: {e.strerror}.") from e
-    marks, every = git_marks(real)
-    for e in out:
-        mark = None if e.get("locked") else marks.get(e["name"], every)
-        if mark:
-            e["git"] = mark
-    return sorted(out, key=lambda e: (not e["dir"], e["name"].casefold(), e["name"]))
+    return real, out
 
 
 def read(folder, path, raw=False):

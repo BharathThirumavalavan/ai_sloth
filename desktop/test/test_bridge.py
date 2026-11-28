@@ -524,6 +524,13 @@ F.mkdir()
 check("the tree's top level lists the folder, and names a key file as locked",
       [(e["name"], e["dir"], e.get("locked", False)) for e in bridge.files_list("sloth-files", F)["entries"]], [("app", True, False), ("deploy.pem", False, True)])
 check("one level down", [(e["path"], e["size"]) for e in bridge.files_list("sloth-files", F, "app")["entries"]], [("app/a.txt", 8)])
+(W / "src" / "lib" / "deep").mkdir(parents=True)
+(W / "src" / "lib" / "deep" / "x.txt").write_text("x\n")
+(W / "keys" / ".ssh").mkdir(parents=True)
+check("compact folders: a folder holding only one folder is one entry, its inner path; not into a locked one; off as asked",
+      [[(e["name"], e["path"]) for e in bridge.files_list("sloth-files", F, compact=c)["entries"] if e["dir"]] for c in (True, False)],
+      [[("app", "app"), ("keys", "keys"), ("src/lib/deep", "src/lib/deep")], [("app", "app"), ("keys", "keys"), ("src", "src")]])
+shutil.rmtree(W / "src"), shutil.rmtree(W / "keys")
 check("a file comes with its text", (lambda r: (r["text"], r["lines"], r["binary"]))(bridge.files_read("sloth-files", F, "app/a.txt")), ("one\ntwo\n", 2, False))
 check("a chat link is a link only for a file that is there: not a folder, a missing file, a key file or a path outside",
       bridge.files_exist("sloth-files", F, ["app/a.txt", "app", "app/none.txt", "deploy.pem", "../sloth-files/group.json", "", 7])["exist"],

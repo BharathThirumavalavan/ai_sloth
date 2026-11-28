@@ -408,6 +408,8 @@ const Settings = (() => {
       M3.card({ variant: 'filled', title: 'A card', body: 'On the background' }), M3.messageBubble({ from: 'user', content: 'Your chat message' }));
     return [pageHead('Appearance', 'The window\'s four base colours. Every other colour is made from them, and text keeps a readable contrast.'),
       h('div', { class: 'st-list' }, COLOURS.map(colourRow)), preview,
+      h('div', { class: 'st-list' }, h('div', { class: 'st-row static' }, h('span', { text: 'Compact folders in Files: a folder that holds only one folder is one row (src/lib), as in VS Code' }),
+        withId(M3.switchControl({ selected: prefs.compactFolders, label: 'Compact folders in Files', onChange: (on) => { prefs.compactFolders = on; savePrefs(); S.filesTree?.refresh(); } }), null, { 'data-compact-folders': '' }))),
       h('div', { class: 'st-actions' }, btn('Reset to default', () => { applyTheme(); act('theme', {}); }, { 'data-reset-theme': '' }))];
   }
 

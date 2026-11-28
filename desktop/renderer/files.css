@@ -1,15 +1,17 @@
 /* The Files part: the folder tree (ft-), the view of one file (fv-) and its plain editor. Colours come from app.css. */
 
-.tree { position: relative; display: flex; flex-direction: column; gap: 0; }
+/* VS Code's tree: 8px a level (workbench.tree.indent) */
+.tree { position: relative; display: flex; flex-direction: column; gap: 0; --tree-indent: 8px; }
 .tree-kids { position: relative; display: flex; flex-direction: column; }
 /* Each row draws its own guides, as VS Code's indent guides: one per level it sits in, under that folder's chevron
-   (12px padding + 9px half a chevron, 16px a level), so nothing that is not a row has one. The folder holding the row
-   with the keyboard (tree.js, .lit) lights its level in every row inside it. */
+   (12px padding + 9px half a chevron, then a level each), so nothing that is not a row has one. The folder holding
+   the row with the keyboard (tree.js, .lit) lights its level in every row inside it. */
 .tree-kids.lit { --lit: var(--depth); --tree-lit: var(--color-outline); }
-.tree .tree-row { display: flex; align-items: center; gap: 8px; height: 28px; margin: 0 8px; padding: 0 12px 0 calc(12px + var(--depth) * 16px);
+.tree .tree-row { display: flex; align-items: center; gap: 8px; height: 28px; margin: 0 8px; padding: 0 12px 0 calc(12px + var(--depth) * var(--tree-indent));
   border-radius: 9999px; min-width: 0; flex-shrink: 0; text-align: left;
-  background-image: linear-gradient(var(--tree-lit, transparent), var(--tree-lit, transparent)), repeating-linear-gradient(to right, var(--color-outline-variant) 0 1px, transparent 1px 16px);
-  background-position: calc(var(--lit, 0) * 16px + 5px) 0, 21px 0; background-size: 1px 100%, calc(var(--depth) * 16px) 100%; background-repeat: no-repeat; }
+  background-image: linear-gradient(var(--tree-lit, transparent), var(--tree-lit, transparent)), repeating-linear-gradient(to right, var(--color-outline-variant) 0 1px, transparent 1px var(--tree-indent));
+  background-position: calc(21px + (var(--lit, 1) - 1) * var(--tree-indent)) 0, 21px 0; background-size: 1px 100%, calc(var(--depth) * var(--tree-indent)) 100%; background-repeat: no-repeat; }
+.tree-sticky .tree-row { background-image: none; }
 .tree-twisty { width: 18px; flex-shrink: 0; color: var(--color-on-surface-variant); }
 .tree-row[aria-expanded] > .tree-twisty::before { content: 'chevron_right'; display: block; transition: transform .15s var(--ease); }
 .tree-row[aria-expanded="true"] > .tree-twisty::before { transform: rotate(90deg); }
@@ -34,7 +36,7 @@
 .ft-icon.ft-chip { width: 20px; height: 16px; margin: 0 -2px; display: inline-flex; align-items: center; justify-content: center; }
 .ft-row[data-git="ignored"] .ft-icon { opacity: .55; }
 .ft-note { min-height: 28px; display: flex; align-items: center; color: var(--faint); font-size: 12px;
-  padding: 0 8px 0 calc(46px + var(--depth, 0) * 16px); }
+  padding: 0 8px 0 calc(46px + var(--depth, 0) * var(--tree-indent)); }
 .ft-error { color: var(--red); padding-top: 3px; padding-bottom: 3px; overflow-wrap: anywhere; }
 /* a file with syntax errors, as VS Code's Explorer: its name and its count in red (over git's colour) */
 .ft-row.ft-problem :is(.ft-name, .ft-count) { color: var(--red); }
