@@ -17,7 +17,7 @@ module.exports = (step, T) => {
   const put = (blocks) => T.js(`
     document.querySelector('${BOX}')?.remove();
     const box = Object.assign(document.createElement('div'), { id: 'w20-box', className: 'md' });
-    box.style.cssText = 'position: fixed; inset: 20px 40px auto 40px; max-height: calc(100vh - 40px); overflow: auto; z-index: 9999; display: grid; gap: 16px; padding: 16px; background: var(--bg); border: 1px solid var(--edge);';
+    box.style.cssText = 'position: fixed; inset: 20px 40px auto 40px; max-height: calc(100vh - 40px); overflow: auto; z-index: 9999; display: flex; flex-direction: column; gap: 16px; padding: 16px; background: var(--bg); border: 1px solid var(--edge);';
     for (const [tag, attrs, text] of MD.markdown(${JSON.stringify(blocks.map(fence).join('\n\n'))})) {
       const f = document.createElement(tag);
       f.className = attrs.class || '';
@@ -41,6 +41,7 @@ module.exports = (step, T) => {
       await T.js(`${board(i)}.scrollIntoView(); ${board(i)}.querySelector('.fig-bar button').click()`);
       await T.until(`the ${name} whiteboard is up`, `!!${board(i)}.board?.api && ${board(i)}.board.api.getSceneElements().length > 1 && !!${board(i)}.querySelector('.excalidraw canvas')`, 30000);
       assert.equal(await T.js(`return ${board(i)}.querySelector('img')`), null, 'the picture gives way to the board');
+      assert.ok(await T.js(`return ${board(i)}.querySelector('.fig-board').getBoundingClientRect().width > 600`), 'the board takes the width it sits in, as in a chat note\'s column');
       await T.sleep(500);
       await T.shot(`w20-whiteboard-${name}`);
     });
