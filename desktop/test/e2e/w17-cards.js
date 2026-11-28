@@ -7,6 +7,8 @@ module.exports = (step, T) => {
   const chip = `document.querySelector('#mode-chip').textContent`;
   const buttons = `[...document.querySelectorAll('#card .ap-buttons button')].map((b) => b.textContent)`;
   const answers = () => fx.rows('card-answers.jsonl');
+  const press = (words) => T.js(`[...document.querySelectorAll('#card button')].find((b) => b.textContent.endsWith(${JSON.stringify(words)})).click(); return 1`);
+  const stepButtons = `[...document.querySelectorAll('#card li button')].map((b) => b.getAttribute('aria-label') + ':' + b.getAttribute('aria-pressed'))`;
   const coordinator = `${fx.issue}-coordinator`;
   const issue = (spec) => {
     try { return newCard(spec); } catch (e) {
@@ -56,7 +58,7 @@ module.exports = (step, T) => {
     assert.equal(await T.js(`return [...document.querySelectorAll('#card .kv')].find((k) => k.firstChild.textContent === 'Test data')?.lastChild.textContent`), 'keep',
       'test data the card does not mention is kept');
     assert.deepEqual(await T.js(`return ${buttons}`), ['Approve', 'Answer each step', 'Change', 'Reject'], 'no Approve always on an approach card, in Vibe frenzy too');
-    assert.equal(await T.js(`return document.querySelectorAll('#card .ap-decide').length`), 0, 'folded, the steps have no tick or cross');
+    assert.equal(await T.js(`return document.querySelectorAll('#card li button').length`), 0, 'folded, the steps have no tick or cross');
     const buttonsShow = `(() => { const c = document.querySelector('#card').getBoundingClientRect(), b = document.querySelector('#card .ap-body');
       return [b.scrollHeight > b.clientHeight, [...document.querySelectorAll('#card .ap-buttons button')].every((x) => { const r = x.getBoundingClientRect(); return r.top >= c.top && r.bottom <= c.bottom; })]; })()`;
     for (const [w, h] of [[1600, 1000], [1100, 800]]) {
@@ -78,17 +80,15 @@ module.exports = (step, T) => {
     const a = issue(approach('Point 2: how the names are looked up', 'keep'));
     await T.until('the second approach card is pinned', `document.querySelector('#card .title')?.textContent === 'Point 2: how the names are looked up'`);
     await T.click('#card [data-step="steps"]');
-    await T.until('each step has its tick and cross', `document.querySelectorAll('#card .ap-decide').length === 3`);
-    assert.deepEqual(await T.js(`return [${buttons}, [...document.querySelectorAll('#card tr[data-step-id]')].map((r) => [r.dataset.stepId, ...[...r.querySelectorAll('.ap-decide button')].map((b) => b.getAttribute('aria-label') + ':' + b.getAttribute('aria-pressed'))])]`),
-      [['Send decisions', 'Back'], [['1', 'Approve step 1:true', 'Reject step 1:false'], ['2', 'Approve step 2:true', 'Reject step 2:false'], ['3', 'Approve step 3:true', 'Reject step 3:false']]],
-      'every step starts approved; the main button sends the decisions');
-    await T.click('#card tr[data-step-id="2"] [data-step-answer="reject"]');
-    await T.until('step 2 shows its cross picked', `document.querySelector('#card tr[data-step-id="2"] [data-step-answer="reject"]').getAttribute('aria-pressed') === 'true'`);
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#card .ap-decide [aria-pressed="true"]')].map((b) => [b.getAttribute('aria-label'), getComputedStyle(b).color])`),
-      [['Approve step 1', 'rgb(127, 191, 143)'], ['Reject step 2', 'rgb(224, 138, 122)'], ['Approve step 3', 'rgb(127, 191, 143)']], 'a picked tick is green, a picked cross red');
-    for (const [w, h] of [[1600, 1000], [1100, 800]]) { await T.size(w, h); await T.shot(`w17-approach-steps-${w}`); await T.js(`document.querySelector('#card .ap-body').scrollTop = 1e6; return 1`); await T.shot(`w17-approach-steps-${w}-end`); }
+    await T.until('each step has its tick and cross', `document.querySelectorAll('#card li button').length === 6`);
+    const names = ['1. Read the current technicians', '2. Name all of them in the email', '3. Fall back when there is none'];
+    assert.deepEqual(await T.js(`return [[...document.querySelectorAll('#card button')].filter((b) => !b.closest('li')).map((b) => b.textContent), ${stepButtons}]`),
+      [['sendSend', 'Back'], names.flatMap((n) => [`Approve: ${n}:false`, `Reject: ${n}:false`])], 'nothing is picked yet: a step left unpicked is approved');
+    await T.js(`document.querySelector('#card [aria-label="Reject: ${names[1]}"]').click(); return 1`);
+    await T.until('step 2 shows its cross picked', `document.querySelector('#card [aria-label="Reject: ${names[1]}"]').getAttribute('aria-pressed') === 'true'`);
+    for (const [w, h] of [[1600, 1000], [1100, 800]]) { await T.size(w, h); await T.shot(`w17-approach-steps-${w}`); }
     await T.size(1600, 1000);
-    await T.click('#card [data-answer="steps"]');
+    await press('Send');
     await statusIs('approved', '✓ Approved: Point 2: how the names are looked up.');
     const r = answers().at(-1);
     assert.deepEqual([r.id, r.choice, r.steps], [a.id, 'approve', { 1: 'approve', 2: 'reject', 3: 'approve' }]);
@@ -107,15 +107,15 @@ module.exports = (step, T) => {
       exact: { check: 1, approach: ['c1'], items: [
         { kind: 'file', what: 'app/names.js new, not on the approach', evidence: 'app/names.js', approach_row: 'none' },
         { kind: 'constant', what: 'the reminder lead time goes from 24 to 48 hours', evidence: 'app/reminders.js line 4', approach_row: 'step 2' }] } });
-    await T.until('the deviation card is pinned', `document.querySelector('#card .title')?.textContent === 'The build differs from the approved approach'`);
+    await T.until('the deviation card is pinned', `document.querySelector('#card h3')?.textContent === 'The build differs from the approved approach'`);
     const shown = await T.text('#card');
-    for (const words of ['What differs from the approved approach', 'Kind', 'What', 'Evidence', 'Approach row', 'app/names.js new, not on the approach',
-      'the reminder lead time goes from 24 to 48 hours', 'app/reminders.js line 4', 'step 2']) assert.ok(shown.includes(words), `the card shows "${words}"`);
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#card button')].map((b) => b.textContent)`), ['Accept', 'Reject'], 'exactly two buttons, in Vibe frenzy too');
+    for (const words of ['2 differences found after a build step', 'Kind', 'What', 'File', 'Paused', 'app/names.js new, not on the approach',
+      'the reminder lead time goes from 24 to 48 hours (approach: step 2)', 'app/reminders.js line 4']) assert.ok(shown.includes(words), `the card shows "${words}"`);
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#card button')].map((b) => b.textContent)`), ['Reject', 'checkAccept'], 'exactly two buttons, in Vibe frenzy too');
     for (const [w, h] of [[1600, 1000], [1100, 800]]) { await T.size(w, h); await T.shot(`w17-deviation-${w}`); }
     await T.size(1600, 1000);
     await sleep(SETTLE);
-    await T.click('#card [data-answer="reject"]');
+    await press('Reject');
     await statusIs('rejected', '✓ Rejected: The build differs from the approved approach. The builder is asked to put back the files listed; the work stays paused.');
     assert.deepEqual([answers().at(-1).id, answers().at(-1).choice], [d.id, 'reject']);
     assert.deepEqual(lastCall(), ['send', coordinator, `[from the user, card ${d.id} version 1 (deviation)] Reject`]);

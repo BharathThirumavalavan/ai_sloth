@@ -1036,7 +1036,7 @@ step('an approval card shows the action word for word; a typed yes approves noth
   assert.equal(fx.rows('card-answers.jsonl').length, 0, 'a click in the card\'s first moment approves nothing');
   assert.match(await text('#card'), /^ApprovalBuild plan version 2: 1 changecard c1 · version 1 · main issueNothing is built before you approve the plan.*What will happen.*on this machine only.*Asked next.*#What changesWhyWhat else it changes1Reminder reads the current technicianThe saved copy goes stale on reassignmentLonger emails for crewsPlan version 2\. A changed plan asks again\.(Rule notesRead against your notepads\. They do not stop the card\..*)?ApproveChangeReject/s);  // rule notes: what the engine's models found, when they ran
   await until('the bell names the card', `document.querySelector('#bell').getAttribute('aria-label') === '1 waits for you: card c1. Click to go to it'`);
-  assert.equal(await js(`return getComputedStyle(document.querySelector('#card .pill')).backgroundColor`), 'rgb(217, 178, 95)', 'an approval is amber, never the questions\' red');
+  assert.equal(await js(`return document.querySelector('#card .ap-head [data-role]').dataset.role`), 'warn', 'an approval is amber, never the questions\' red');
   await shot('14-approval-card');
   await type('yes');
   key('Enter');

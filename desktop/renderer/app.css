@@ -28,7 +28,7 @@
   --ctl-h: 28px; --btn-px: 12px; --icon-w: 28px; --gap: 8px; --page-x: 24px; --dlg-pad: 20px; --side-act: 24px;
 }
 /* the buttons with words: one height, one padding, words centred */
-.rv-submit, .tiny, .ap-buttons button:not(.icon-btn), .choices button, #mode-box button.go, #mode-box button.stay, #secret-box .buttons button, #member-box .buttons button,
+.rv-submit, .tiny, .choices button, #mode-box button.go, #mode-box button.stay, #secret-box .buttons button, #member-box .buttons button,
 #tasks-box button:not(.icon-btn), .ask-send, .ask-reject, .st-btn, .st-save, .alert-restart, .fv-act {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--ctl-h); height: var(--ctl-h); padding: 0 var(--btn-px);
   border: 1px solid var(--btn-line); border-radius: 6px; white-space: nowrap; flex-shrink: 0; text-align: center; }
@@ -490,7 +490,6 @@ section.group[data-group="team"] .side-title { position: relative; }
 #mode-box button.go { border-color: var(--accent); background: var(--accent); color: #fff; }
 #mode-box button.go:hover:not(:disabled) { background: #1a93a6; }
 #mode-box button.go:disabled { opacity: .4; cursor: not-allowed; }
-.ap-buttons button.always { border-color: #4a3f26; color: var(--amber); }
 .card-row .right .auto { color: var(--amber); }
 #secret-box, #member-box { background: var(--side); border: 1px solid var(--edge); border-radius: 10px; width: min(520px, 90%); display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 #secret-box h2, #member-box h2 { margin: 0; font-size: var(--fs); font-weight: 600; }
@@ -524,10 +523,9 @@ section.group[data-group="team"] .side-title { position: relative; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
 /* ---- approval cards: one exact action waiting for the user's Approve. Amber, never the questions' red. ---- */
-#card { margin: 10px 24px;  /* a gap above: the chat scrolled under its edge reads as cut by the edge, not covered by the card */ background: var(--amber-bg); border: 1px solid #4a3f26; border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
-  box-shadow: inset 3px 0 0 var(--amber); max-height: 52vh; overflow: hidden; animation: item-in .2s var(--ease); }
-#card > * { flex-shrink: 0; }
-#card > .ap-body { flex-shrink: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+#card { margin: 8px 24px;  /* a gap above: the chat scrolled under its edge reads as cut by the edge, not covered by the card */ display: flex; flex-direction: column;
+  max-height: 52vh; overflow-y: auto; animation: item-in .2s var(--ease); }
+#card .ap-body { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
 .pill { font-weight: 700; font-size: 12px; padding: 1px 7px; border-radius: 4px; margin-right: 2px; white-space: nowrap; }
 .pill.approval { background: var(--amber); color: #1a1b1e; }
 .ap-head { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; }
@@ -540,11 +538,8 @@ section.group[data-group="team"] .side-title { position: relative; }
 .ap-exact .kv { display: flex; gap: 10px; } .ap-exact .kv .k { color: var(--dim); min-width: 84px; flex-shrink: 0; }
 .ap-exact pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font: inherit; background: #101113; border-radius: 6px; padding: 8px 10px; }
 .ap-buttons { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.ap-buttons button:hover { background: #3a3d42; }
-.ap-buttons .approve { background: var(--accent); border-color: var(--accent); color: #fff; }
-.ap-buttons .approve:hover { background: #1a93a6; }
-.ap-buttons .reject, .ask-reject { color: var(--red); }
-.ap-buttons .hint { color: var(--dim); font-size: 12px; }
+#mode-box .ap-buttons button:hover { background: #3a3d42; }
+.ask-reject { color: var(--red); }
 .ap-input { background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; color: var(--text); font: inherit; padding: 6px 10px; outline: none; resize: vertical; width: 100%; }
 .ap-confirm { color: var(--text); font-weight: 600; }
 /* asked for (design board 10): every approval card in the chat is one rounded box, coloured as it stands: waiting

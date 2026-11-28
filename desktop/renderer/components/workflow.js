@@ -229,12 +229,14 @@
       h('div', { class: 'flex justify-end' }, button({ label: 'Send', icon: 'send', size: 32, onClick: () => onSend?.([...decisions]) })))] });
   }
 
-  // deviationCard({ findings: [{ kind, what, file }], paused, onAccept(), onReject() })
-  // Work that left the plan: a table of what changed and where, a Paused pill while the agent waits, Accept and Reject.
-  function deviationCard({ findings = [], paused = true, onAccept, onReject } = {}) {
+  // deviationCard({ title, findings: [{ kind, what, file }], details, paused, onAccept(), onReject() })
+  // Work that left the plan: a table of what changed and where, any details under it, a Paused pill while the agent
+  // waits, Accept and Reject.
+  function deviationCard({ title = 'Deviation', findings = [], details = [], paused = true, onAccept, onReject } = {}) {
     return card({ variant: 'elevated', children: [h('div', { class: 'flex flex-col gap-2' },
-      cardHead({ icon: 'warning', title: 'Deviation', trailing: paused && statusBadge({ role: 'warn', label: 'Paused', icon: null, small: true }) }),
+      cardHead({ icon: 'warning', title, trailing: paused && statusBadge({ role: 'warn', label: 'Paused', icon: null, small: true }) }),
       inlineTable({ columns: ['Kind', 'What', 'File'], alignEnd: [2], rows: findings.map((f) => [f.kind, f.what, mono(f.file, 'text-on-primary-container')]) }),
+      ...details,
       h('div', { class: 'flex justify-end gap-2' },
         button({ label: 'Reject', variant: 'quiet', size: 32, onClick: () => onReject?.() }),
         button({ label: 'Accept', icon: 'check', variant: 'tonal', size: 32, onClick: () => onAccept?.() })))] });

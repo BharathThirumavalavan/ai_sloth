@@ -167,7 +167,7 @@ module.exports = (step, T) => {
   step('W18 a deviation card names each broken rule with its file, lines and text; rule notes show on a card without stopping it', async () => {
     const pinned = async (card) => {
       await T.js(`S.st = { ...S.st, cards: [${JSON.stringify({ id: 'w18x', version: 1, hash: '0'.repeat(64), state: 'waiting', newest: true, invalid: false, scope: 'main issue', what_will_happen: [], ...card })}, ...S.st.cards] }; paintCard(); return 1`);
-      await T.until(`the ${card.kind} card is drawn`, `document.querySelector('#card .title')?.textContent === ${JSON.stringify(card.title)}`);
+      await T.until(`the ${card.kind} card is drawn`, `document.querySelector('#card h3')?.textContent === ${JSON.stringify(card.title)}`);
       return T.js(`return [...document.querySelectorAll('#card .ap-rule')].map((r) => [r.querySelector('.section-label').textContent, ...[...r.querySelectorAll('.kv')].map((k) => k.firstChild.textContent + ': ' + k.lastChild.textContent), r.querySelector('pre')?.textContent || null])`);
     };
     const rows = await pinned({ kind: 'deviation', title: 'The build broke a rule', why: 'A build step left debugging output',
@@ -177,7 +177,7 @@ module.exports = (step, T) => {
       ['Breaks C3: No debugging output left in.', 'What: debugging output: console.log', `File: app/reminders.js, line 4 in ${fx.repo}`, 'Found by: the rule check', "console.log('sent');"],
       ['Breaks C3: No debugging output left in.', 'What: a print left in', 'Evidence: names.js prints every technician', 'Found by: sonnet', null]], 'each broken rule readable: its id and words, where, the very lines');
     assert.equal(await T.js(`return [...document.querySelectorAll('#card table td')].map((c) => c.textContent).includes('names.js was not in the approach')`), true, 'the other differences stay in their table');
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#card .ap-buttons button')].map((b) => b.textContent)`), ['Accept', 'Reject']);
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#card button')].map((b) => b.textContent)`), ['Reject', 'checkAccept']);
     await T.shot('w18-deviation-rules-1600');
     const notes = await pinned({ kind: 'implement', title: 'Build plan version 3', why: 'Nothing is built before you approve the plan',
       exact: { plan_version: 3, areas: [{ change: 'Reminder reads the current technician', why: 'stale copy' }] },
