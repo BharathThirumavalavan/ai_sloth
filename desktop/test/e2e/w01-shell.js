@@ -373,7 +373,7 @@ module.exports = (step, T) => {
     assert.deepEqual({ window: await size('body'), chat: await size('#items .note-body', 'lineHeight'), chat_title: await size('#items .head .title', 'fontWeight'), title_bar: await size('#command-center'), status: await size('#sb-folder'),
       tab: await size('.doc-tab .doc-name'), side_title: await size('#side-head', 'textTransform', 'fontWeight'), section: await size('.group[data-group="files"] .fold-name', 'textTransform', 'fontWeight'), mode: await size('#mode-chip') },
     { window: ['13px'], chat: ['13px', '19.5px'], chat_title: ['13px', '600'], title_bar: ['13px'], status: ['11px'], tab: ['13px'], side_title: ['13px', 'none', '700'], section: ['13px', 'none', '700'], mode: ['11px'] });
-    assert.match((await css('body', 'fontFamily'))[0], /^"JetBrains Mono"/, 'the window keeps its own font');
+    assert.match((await css('body', 'fontFamily'))[0], /^Quicksand/, 'the interface is Quicksand');
     await T.click(`${FILE_TAB}[data-key="file:app/names.js"]`);
     await T.until('the file\'s breadcrumbs', `document.querySelector('.egroup .crumbs').textContent === 'app›names.js'`);
     assert.deepEqual([await size('.egroup .crumbs'), await T.js(`return [...new Set([...document.querySelectorAll('.doc-tab > svg, .doc-tab > img, .group-actions svg')].map((i) => Math.round(i.getBoundingClientRect().width) + 'x' + Math.round(i.getBoundingClientRect().height)))]`)], [['12px'], ['16x16']], 'breadcrumbs 12px; every tab and title action icon 16px');

@@ -53,7 +53,8 @@
 #chat::-webkit-scrollbar-button, .fv-body::-webkit-scrollbar-button, #diff-body::-webkit-scrollbar-button, #pad-body::-webkit-scrollbar-button, #chat::-webkit-scrollbar-corner, .fv-body::-webkit-scrollbar-corner, #diff-body::-webkit-scrollbar-corner, #pad-body::-webkit-scrollbar-corner { display: none; }
 html, body { height: 100%; margin: 0; }
 /* the window is a column: the title bar, the cards (#app), the status bar; --screen shows between the cards */
-body { background: var(--screen); color: var(--text); font: var(--fs)/var(--lh) 'JetBrains Mono', 'DejaVu Sans Mono', ui-monospace, monospace; overflow: hidden; display: flex; flex-direction: column; }
+body { background: var(--screen); color: var(--text); font: var(--fs)/var(--lh) var(--font-sans); overflow: hidden; display: flex; flex-direction: column; }
+pre, code, kbd, samp { font-family: var(--font-mono); }
 /* the element resets sit in a layer of their own, declared before Tailwind's, so a component's utility classes win */
 @layer reset {
   button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
