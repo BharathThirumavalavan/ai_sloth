@@ -511,7 +511,7 @@ section.group[data-group="team"] .side-title { position: relative; }
 .ap-part ol, .ap-part ul { margin: 0; padding-left: 22px; }
 .ap-exact { background: var(--screen); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
 .ap-exact .kv { display: flex; gap: 10px; } .ap-exact .kv .k { color: var(--dim); min-width: 84px; flex-shrink: 0; }
-.ap-exact pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font: inherit; background: #101113; border-radius: 6px; padding: 8px 10px; }
+.ap-exact pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font: inherit; font-family: var(--font-mono); background: #101113; border-radius: 6px; padding: 8px 10px; }
 .ap-buttons { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 #mode-box .ap-buttons button:hover { background: #3a3d42; }
 .ask-reject { color: var(--red); }
