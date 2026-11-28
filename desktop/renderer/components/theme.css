@@ -8,7 +8,7 @@
 :root {
   --theme-primary: #51d7ef;
   --theme-secondary: #b1cbd1;
-  --theme-tertiary: #c1f369;
+  --theme-tertiary: #fca675;
   --theme-background: #111415;
   --tone-on-accent: clamp(0.305, (0.6 - l) * 1000, 0.95);
 }
@@ -36,8 +36,9 @@
   --color-on-secondary-container: oklch(from var(--theme-secondary) 0.907 calc(c * 0.6 + 0.008) h);
   --color-tertiary: var(--theme-tertiary);
   --color-on-tertiary: oklch(from var(--theme-tertiary) var(--tone-on-accent) calc(c * 0.4 + 0.012) h);
-  --color-tertiary-container: oklch(from var(--theme-tertiary) 0.389 calc(c * 0.5 + 0.01) h);
-  --color-on-tertiary-container: oklch(from var(--theme-tertiary) 0.907 calc(c * 0.6 + 0.008) h);
+  /* tertiary is only for small indicators, never a fill; its container is a deep orange as light as near-white words at 4.5:1 allow */
+  --color-tertiary-container: oklch(from var(--theme-tertiary) 0.555 calc(c * 1.18) h);
+  --color-on-tertiary-container: oklch(from var(--theme-tertiary) 0.97 0.02 h);
   --color-error: #ffb4ab;
   --color-on-error: #690005;
   --color-error-container: #93000a;

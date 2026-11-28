@@ -35,7 +35,7 @@ app.whenReady().then(async () => {
       const roles = (names) => Promise.all(names.map((n) => shown('style', `color: var(--color-${n})`, 'color')));
       const hex = (list) => list.map((x) => `rgb(${[0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16)).join(', ')})`);
       const TODAY = { surface: '111415', 'surface-container-low': '191c1d', 'surface-container-highest': '323536', 'on-surface': 'e1e3e3', outline: '8a9295', primary: '51d7ef',
-        'on-primary': '003740', 'primary-container': '004e5a', 'on-primary-container': 'a1efff', 'secondary-container': '36484d', tertiary: 'c1f369', 'on-tertiary': '243600' };
+        'on-primary': '003740', 'primary-container': '004e5a', 'on-primary-container': 'a1efff', 'secondary-container': '36484d', tertiary: 'fca675', 'on-tertiary': '472511', 'tertiary-container': 'b2540c', 'on-tertiary-container': 'fff2e9' };
       assert.deepEqual(await roles(Object.keys(TODAY)), hex(Object.values(TODAY)));
       await js(`document.documentElement.style.setProperty('--theme-primary', '#6750a4'); document.documentElement.style.setProperty('--theme-background', '#1c1b1f')`);
       const alt = [await roles(['on-primary', 'primary-container', 'on-primary-container', 'surface-container-low', 'on-surface', 'secondary']), await shown('class', 'bg-primary-container', 'backgroundColor')];
