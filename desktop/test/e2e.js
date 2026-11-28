@@ -2264,7 +2264,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await click('[data-save="team"]');
   await until('not saved, with the reason', `document.querySelector('.st-said.bad')?.textContent.includes('needs at least one session with role builder')`);
   assert.deepEqual(await js(`const s = document.querySelector('.st-said').getBoundingClientRect(), b = document.querySelector('[data-save="team"]').getBoundingClientRect(), v = document.querySelector('#view-settings').getBoundingClientRect();
-    return [s.bottom <= v.bottom, s.right <= b.left, !!document.elementFromPoint(s.left + 2, s.top + s.height / 2)?.closest('.st-said')]`), [true, true, true], 'the reason is in view beside Save, not under the save bar');
+    return [s.bottom <= v.bottom, s.left >= b.right, !!document.elementFromPoint(s.left + 2, s.top + s.height / 2)?.closest('.st-said')]`), [true, true, true], 'the reason is in view beside Save, at its right');
   assert.deepEqual(read().presets.pair.agents.map((a) => a.name), ['coordinator', 'builder', 'tester'], 'a change that is wrong saves nothing');
   // a builder again, with instructions of its own
   await click('[data-add="session"]');
@@ -2308,25 +2308,25 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await type2('[data-card="tester"]', card);  // typed back as it was: nothing of the card is sent
   await click('[data-row="2"]');
   // At every width the menu is at the window's left edge and the page right beside it, growing to 1100px at most; Save
-  // sits whole in the settings view's bottom right corner (24px in, 10px up) on a strip of its own, clear of the menu; the page's last row,
-  // scrolled to the end, stays above the strip. Checked at the window's own size, 2000x1080 and 900x800.
+  // sits whole at the page's left under its rows, its hint at the page's right, on the page's own colour (no strip); scrolled
+  // anywhere it stays in the view and the page's last row stays above it. Checked at the window's own size, 2000x1080 and 900x800.
   const layout = `const b = document.querySelector('.st-savebar'), v = document.querySelector('#view-settings').getBoundingClientRect(), r = b.getBoundingClientRect(), s = b.querySelector('[data-save]').getBoundingClientRect();
-    const pg = b.closest('.st-page').getBoundingClientRect();
+    const pg = b.closest('.st-page').getBoundingClientRect(), hint = b.lastElementChild.getBoundingClientRect();
     const m = document.querySelector('.st-main'); m.scrollTop = 1e6; const rows = [...b.closest('.st-page').children].filter((x) => x !== b && x.getBoundingClientRect().height);
-    const last = rows[rows.length - 1].getBoundingClientRect(); m.scrollTop = 0;
-    return [Math.round(pg.left - v.left), pg.width <= 1100, Math.round(v.right - s.right), Math.round(v.bottom - s.bottom),
-      r.top >= v.top && r.bottom <= innerHeight && r.right <= innerWidth, last.bottom <= r.top, Math.round(r.left - v.left)]`;
+    const last = rows[rows.length - 1].getBoundingClientRect(), end = b.getBoundingClientRect(); m.scrollTop = 0;
+    return [Math.round(pg.left - v.left), pg.width <= 1100, Math.round(s.left - pg.left), Math.round(pg.right - hint.right), b.firstElementChild.matches('[data-save]'),
+      r.top >= v.top && r.bottom <= v.bottom && r.right <= innerWidth, last.bottom <= end.top, getComputedStyle(b).backgroundColor === getComputedStyle(document.querySelector('#view-settings')).backgroundColor]`;
   const bw = require('electron').BrowserWindow.fromWebContents(wc), size = bw.getContentSize();
-  const want = [40, true, 24, 10, true, true, 0];
+  const want = [40, true, 0, 0, true, true, true, true];
   const atWidths = async (page) => {
-    assert.deepEqual(await js(layout), want, `${page}: the page in the tab, Save whole in the corner`);
+    assert.deepEqual(await js(layout), want, `${page}: the page in the tab, Save at its left under the rows`);
     const sideWas = await js(`return S.layout.sideOpen`);
     for (const [w, hgt, name] of [[2000, 1080, 'wide'], [900, 800, 'narrow']]) {
       bw.setContentSize(w, hgt);
       // settings is a tab beside the side bar now: in a narrow window the side bar is folded to read it, as for any tab
       await js(`setLayout({ ...S.layout, sideOpen: ${name === 'wide' && sideWas} })`);
       await until(`the window is ${w}x${hgt}`, `innerWidth === ${w} && innerHeight === ${hgt}`);
-      assert.deepEqual(await js(layout), want, `${page} at ${w}x${hgt}: the page in the tab, Save whole in the corner`);
+      assert.deepEqual(await js(layout), want, `${page} at ${w}x${hgt}: the page in the tab, Save at its left under the rows`);
       await shot(`settings-${page}-${name}`);
     }
     await js(`setLayout({ ...S.layout, sideOpen: ${sideWas} })`);

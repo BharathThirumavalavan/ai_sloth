@@ -27,6 +27,7 @@ const Settings = (() => {
   const GROUP_WORDS = { steps: 'Steps', changes: 'Changed files', team: 'Team', secrets: 'Secrets', pad: 'Notepad', files: 'Files', tasks: 'Tasks' };
   const KIND_LABELS = { implement: 'Starting work on a plan', commit: 'A commit', push: 'A push', 'pull-request': 'Opening a pull request', 'pull-request-edit': 'Changing a pull request\'s title and description', 'linear-comment': 'A comment on the task platform', 'slack-message': 'A message' };
   const SERVICE_WORDS = { linear: 'Linear', slack: 'Slack' };
+  const SERVICE_ICONS = { linear: 'adjust', slack: 'tag' };
   // The two kinds that reach an outside service belong to the Connections of the preset in use (the open task's, else
   // the one new tasks start with): a row shows only when that service is connected, named after it. Only what is
   // shown changes; the kinds underneath, their values and the slider's reach stay as they are.
@@ -103,11 +104,12 @@ const Settings = (() => {
     s.value = value;
     return s;
   }
+  const iconed = (icon, control) => h('span', { class: 'st-iconed' }, icon ? M3.icon(icon, { size: 18 }) : null, control);
   const row = (i, parts, expanded, on) => h('button', { class: `st-row${expanded ? ' open' : ''}`, type: 'button', 'aria-expanded': String(!!expanded), 'data-row': String(i), onclick: on }, parts);
   const btn = (label, onClick, hooks, variant = 'outlined') => withId(M3.button({ label, variant, onClick }), null, hooks);
   const tool = (icon, label, onClick, hooks, disabled) => withId(M3.iconButton({ icon, label, onClick, disabled }), null, hooks);
-  const saveButton = (on) => btn('Save changes', on, { 'data-save': SS.page }, 'filled');
-  const saveBar = (hint, on) => h('div', { class: 'st-actions st-savebar' }, h('span', { class: 'st-hint', text: hint }), saveButton(on));
+  const saveBar = (hint, on) => h('div', { class: 'st-actions st-savebar' },
+    withId(M3.button({ label: 'Save changes', icon: 'check', size: 32, onClick: on }), null, { 'data-save': SS.page }), h('span', { class: 'st-hint', text: hint }));
   const repaint = (change) => () => { change(); paint(); };
   function scopeSwitch(allWords) {  // a page that may also be set for the open task only
     if (!hasTask()) return null;
@@ -170,8 +172,8 @@ const Settings = (() => {
       list.map((n, i) => h('span', { class: `st-chip${missing(n) ? ' missing' : ''}`, title: missing(n) ? 'Not installed on this computer' : null },
         n, missing(n) ? h('span', { class: 'st-chip-note', text: 'not installed' }) : null,
         locked ? null : h('button', { type: 'button', 'aria-label': `Remove ${n}`, title: `Remove ${n}`, onclick: repaint(() => { list.splice(i, 1); }) }, Files.icon('close')))),
-      locked ? null : select('', [['', `Add a ${what}…`], ...have(kind).filter((n) => !list.includes(n)).map((n) => [n, n])], (v) => { if (v) { list.push(v); paint(); } },
-        { class: 'st-in st-narrow', 'aria-label': `Add a ${what}`, 'data-add-chip': kind }));
+      locked ? null : iconed('add', select('', [['', `Add ${what}`], ...have(kind).filter((n) => !list.includes(n)).map((n) => [n, n])], (v) => { if (v) { list.push(v); paint(); } },
+        { class: 'st-in st-add', 'aria-label': `Add a ${what}`, 'data-add-chip': kind })));
   }
 
   // A preset as text: what Copy as JSON gives and Import takes. Only what a preset holds; the size word and where it
@@ -368,9 +370,10 @@ const Settings = (() => {
   function pageConnections() {
     const c = SS.draft.connections;  // every preset may take connections; a built-in keeps them in the settings file
     const choice = (key, label, options) => h('div', { class: 'st-row static' }, h('span', { text: label }),
-      select(c[key] || '', [['', 'None'], ...options], (v) => { c[key] = v || null; }, { class: 'st-in st-narrow', 'aria-label': label, 'data-connection': key }));
+      iconed(SERVICE_ICONS[c[key]], select(c[key] || '', [['', 'None'], ...options], (v) => { c[key] = v || null; paint(); document.querySelector(`[data-connection="${key}"]`).focus(); },
+        { class: 'st-in st-narrow', 'aria-label': label, 'data-connection': key })));
     return [pageHead('Connections', 'Outside services this team may use.'),
-      h('div', { class: 'st-list' }, choice('task_platform', 'Task platform', [['linear', 'Linear']]), choice('messages', 'Messages', [['slack', 'Slack']]),
+      h('div', { class: 'st-list st-conn' }, choice('task_platform', 'Task platform', [['linear', 'Linear']]), choice('messages', 'Messages', [['slack', 'Slack']]),
         h('div', { class: 'st-row static flex-col items-start gap-2 py-3' }, field('Other tools', chips(c.tools, 'tools', 'tool'), 'w-full'))),
       saveBar('Applies to tasks you start next.', () => act('preset_save', { name: SS.preset, agents: agentsOut(SS.draft.agents), steps: SS.draft.steps, connections: c }))];
   }
@@ -426,7 +429,7 @@ const Settings = (() => {
         SS.said ? h('div', { class: SS.said.ok ? 'st-said ok' : 'st-said bad', role: SS.said.ok ? 'status' : 'alert', text: SS.said.text }) : null)));
     const bar = $('#view-settings .st-savebar'), said = $('#view-settings .st-said');
     if (bar) bar.parentElement.append(bar);  // last on the page
-    if (bar && said) bar.firstChild.replaceWith(said);  // the bar floats over the page's foot: what the save said goes in it, in view
+    if (bar && said) bar.lastChild.replaceWith(said);  // the bar stays in view at the page's foot: what the save said goes in it
     markSave();
   }
 
