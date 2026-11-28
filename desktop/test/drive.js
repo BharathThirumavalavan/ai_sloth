@@ -47,4 +47,8 @@ async function firstWindow(windows) {
   return ctx;
 }
 
-module.exports = { driver, firstWindow, sleep };
+// Page script for a colour as drawn, in rgb() words: the theme's roles are made in oklch and compute as oklch.
+const drawnRgb = `((c) => { const x = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 1, 1);
+  const [r, g, b, a] = x.getImageData(0, 0, 1, 1).data; return a === 255 ? 'rgb(' + [r, g, b].join(', ') + ')' : 'rgba(' + [r, g, b, a / 255].join(', ') + ')'; })`;
+
+module.exports = { driver, firstWindow, sleep, drawnRgb };

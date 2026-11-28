@@ -12,7 +12,7 @@ const assert = require('node:assert/strict');
 const { execFileSync, spawnSync } = require('node:child_process');
 const { app, clipboard } = require('electron');
 const { makeFixture } = require('./fixture');
-const { driver, firstWindow, sleep } = require('./drive');
+const { driver, firstWindow, sleep, drawnRgb } = require('./drive');
 
 const fx = makeFixture();
 Object.assign(process.env, { HC: fx.fakeHc, FAKE_HC_DIR: fx.hcDir, CLAUDE_GROUP_PROJECTS: fx.projects, GNUPGHOME: fx.gnupg,
@@ -478,9 +478,9 @@ step('the side bar: steps, Source Control\'s changes as a tree with their status
   await openTab('team');
   await until('the team as it is now (the screen the step before put back is read on the next poll)', `/●coordinator.*●builder.*○tester/s.test(document.querySelector('.group[data-group="team"]').textContent)`);
   // a running session reads green, an idle one grey, one that asks amber: never the same look
-  const colour = (role) => js(`return getComputedStyle(document.querySelector('#grp-team .card[data-role="${role}"] .dot-only')).color`);
+  const colour = (role) => js(`return ${drawnRgb}(getComputedStyle(document.querySelector('#grp-team .card[data-role="${role}"] .dot-only')).color)`);
   assert.deepEqual(await small('#team-add, #side-toggle, #panel-toggle, #command-center, #attach, #grp-team .twist:not(.none)'), []);
-  assert.deepEqual([await colour('coordinator'), await colour('builder'), await colour('tester')], ['rgb(82, 223, 154)', 'rgb(224, 199, 20)', 'rgb(191, 200, 202)']);
+  assert.deepEqual([await colour('coordinator'), await colour('builder'), await colour('tester')], ['rgb(82, 223, 154)', 'rgb(224, 199, 20)', 'rgb(191, 200, 203)']);
   // only a member with agents of its own under it (here the coordinator: a helper agent and Agent Smith) has an arrow;
   // it folds those, never the line that says what the member is doing
   assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-team button.twist')].map((b) => b.dataset.twist)`), ['coordinator']);
@@ -2442,7 +2442,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await click('[data-task-reset="permissions"]');
   await until('the task follows every task again', `!document.querySelector('[data-task-reset]') && document.querySelector('[data-kind="slack-message"]').value === 'ask'`);
   // Skills and rules is gone: a member's instructions and skills are on the Team page
-  assert.deepEqual(await js(`return [...document.querySelectorAll('.st-menu [role=option]')].map((b) => b.dataset.id)`), ['team', 'part', 'steps', 'connections', 'tasks', 'back'].filter((x) => x !== 'back'));
+  assert.deepEqual(await js(`return [...document.querySelectorAll('.st-menu [role=option]')].map((b) => b.dataset.id)`), ['team', 'part', 'steps', 'connections', 'tasks', 'appearance', 'back'].filter((x) => x !== 'back'));
   // a copy of pair with a role card of its own becomes a folder; the card can be reset to the built-in one
   const dir = path.join(fx.root, 'presets', 'pairdir');
   await click('.st-menu [data-id="team"]');
