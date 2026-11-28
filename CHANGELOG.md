@@ -11,6 +11,7 @@ work: [`docs/RELEASING.md`](docs/RELEASING.md).
 | Source Control | No longer view only: a commit box, Pull, Push, Publish, Force push (with lease), Fetch, Checkout, Create branch and Stash, each on the user's own click, with Material dialogs. Changes show as a folder tree, a lone folder sharing its parent's row |
 | Plan | The plan lives in the stage card in the chat: waiting for a yes, its changes fold open to why and what else changes; agreed, each change says Done, Building, Testing or Next, who works on it and its latest line. The plan strip at the top of the chat is gone |
 | Settings | Its sections sit in the side bar while Settings is shown. Team turns each agent of the open task on or off, and the switches follow a session that stops or starts by itself. Human intervention, Steps, Connections and Tasks follow the Material designs |
+| Appearance | Settings, Appearance changes the window's four base colours (primary, secondary, tertiary, background) with a live preview and Reset to default; every Material colour role is made from them, kept in the settings file |
 | Waiting | The bell opens a list of what waits for you (questions, approval cards, permissions); a session's permission card is a Material card; the answer box has Send answer and Reject under the field |
 | Dialogs and forms | The secret, new member and new note forms, the skills import list, the task switcher and the drop zone are Material |
 | Status bar | The errors item shows only when there is at least one error |
