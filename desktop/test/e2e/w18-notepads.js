@@ -49,13 +49,15 @@ module.exports = (step, T) => {
     const table = await T.js(`return [[...document.querySelectorAll('.view-rules th')].map((c) => c.textContent), [...document.querySelectorAll('.view-rules tbody td')].map((c) => c.textContent)]`);
     assert.deepEqual([table[0], table[1].slice(0, 5), table[1][5].length > 0],
       [['Rule', 'Notepad', 'What it says', 'Checker', 'Checks', 'When'], ['C3', 'code guidelines', 'No debugging output left in.', 'debug-print', 'code'], true], 'id, notepad, words, checker, target, and when it is checked');
+    assert.equal(await T.js(`const left = (el) => { const r = document.createRange(); r.selectNodeContents(el); return Math.round(r.getBoundingClientRect().left); };
+      return left(document.querySelectorAll('.view-rules th')[1]) - left(document.querySelector('.view-rules tbody button'))`), 0, 'the Notepad column\'s link on its head\'s left edge');
     await shots('w18-rules');
     fs.rmSync(path.join(NP, 'Lint rules.json'));  // the folder is shared with later parts, whose edits this rule would check
     await T.click('.view-rules tbody button');
     await T.until('the notepad named in the table opens', `document.querySelector(${JSON.stringify(NAME)})?.textContent === 'code guidelines'`);
     await T.click('#grp-notepads [data-id="global:Planning guidelines.md"]');
     await T.until('the preview renders its heading and table', `${H1}?.textContent === 'Planning' && document.querySelectorAll('#pad-body .pad-text td').length === 4`);
-    assert.deepEqual(await T.js(`const s = getComputedStyle(${H1}); return [s.fontSize, s.fontWeight, s.color]`), ['14px', '600', 'oklch(0.914 0.00205381 219.773)'], 'the heading reads as one, as in a Markdown file\'s preview');
+    assert.deepEqual(await T.js(`const s = getComputedStyle(${H1}); return [s.fontSize, s.fontWeight, s.color]`), ['16px', '600', 'oklch(0.914 0.00205381 219.773)'], 'the heading reads as one, as in a Markdown file\'s preview');
     assert.deepEqual(await T.js(`return [document.querySelector(${JSON.stringify(NAME)}).textContent, [...document.querySelectorAll('#pad-body td')].map((c) => c.textContent),
       document.querySelector('#grp-notepads [aria-selected=true]')?.dataset.id, document.querySelector('.egroup:has(#view-pad) .doc-tab.on').dataset.tip]`),
       ['Planning guidelines', ['Scope', 'One issue at a time', 'Tests', 'Each row has one'], 'global:Planning guidelines.md', 'Planning guidelines.md: a global notepad, shared by every task']);
