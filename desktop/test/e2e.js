@@ -168,7 +168,7 @@ step('the header says the app, the task, where it runs and what waits', async ()
   assert.match(await js(`return document.querySelector('#command-center').title`), /^Task e2e: Reminder emails name the wrong technician\nWorks in .*\/sloth-test-[^/]+\/work\n/, 'the whole folder and the task\'s id are in its tooltip');
   assert.equal(await text('#task'), 'Reminder emails name the wrong technician');
   assert.equal(await text('#folder'), 'work', 'the folder the session works in shows');
-  assert.equal(await text('#brand'), 'ai_sloth', 'the square icon, then the app\'s name');
+  assert.equal(await text('#brand'), 'ai_sloth', 'the icon, then the app\'s name');
   await until('the bell counts the question and the builder at a prompt', `document.querySelector('#bell').getAttribute('aria-label').startsWith('2 wait for you: Q2') && document.querySelector('#bell .count').textContent === '2'`);
   assert.deepEqual(await js(`const c = document.querySelector('#step-chip'); return [c.textContent, getComputedStyle(c).display !== 'none', c.closest('#statusbar') !== null, c.previousElementSibling.textContent, c.previousElementSibling.previousElementSibling.id]`), ['Build', true, true, '/', 'sb-folder']);
   assert.match(await text('#alerts'), /The builder waits for your answer\./);
@@ -181,7 +181,8 @@ step('the header says the app, the task, where it runs and what waits', async ()
   assert.equal(await text('#items .plan-item h3'), 'Build');
   assert.deepEqual(await js(`return [getComputedStyle(document.querySelector('#working .dots i')).animationName, getComputedStyle(document.querySelector('#working')).visibility, document.querySelector('#working-text').textContent]`),
     ['dot', 'visible', 'The coordinator is working']);
-  assert.ok(await js(`const i = document.querySelector('#brand img'); return i.complete && i.naturalWidth > 0`), 'the app icon shows in the window\'s top bar');
+  assert.ok(await js(`const i = document.querySelector('#brand image'), img = new Image(); img.src = i.href.baseVal; await img.decode();
+    return img.naturalWidth > 0 && i.getAttribute('clip-path') === 'url(#brand-gem)'`), 'the app icon shows in the window\'s top bar, clipped to M3\'s Gem');
   // the page owns the top bar and draws the window's own minimise, maximise and close at its right end
   assert.deepEqual(await js(`return [...document.querySelectorAll('#win-ctl [data-win]')].map((b) => [b.dataset.win, b.getAttribute('aria-label'), b.querySelector('svg path, svg rect')?.tagName, b.getBoundingClientRect().right <= innerWidth])`),
     [['min', 'Minimise', 'path', true], ['max', 'Maximise or restore', 'rect', true], ['close', 'Close', 'path', true]], 'drawn as one set (their sizes: the centre line step)');
@@ -2807,7 +2808,7 @@ step('every bar has one centre line: each icon and word within 1px of it; the ti
     return [b.dataset.win, Math.round(r.width), Math.round(r.height), Math.round(g.width), Math.round(g.height), Math.abs(mid(g) - mid(r)) <= 0.5]; })`),
   [['min', 28, 28, 10, 10, true], ['max', 28, 28, 10, 10, true], ['close', 28, 28, 10, 10, true]], 'the window\'s buttons: one drawn set, each 10px in the same 28px button, on its centre');
   // the title bar: the logo as far from the left, the top and the bottom as the close button is from the right
-  const [bar, logo, close] = await boxes(['#titlebar', '#brand img', '#win-ctl [data-win="close"]']);
+  const [bar, logo, close] = await boxes(['#titlebar', '#brand svg', '#win-ctl [data-win="close"]']);
   near(logo[0] - bar[0], bar[2] - close[2], 1, 'the title bar\'s left and right padding');
   near(logo[1] - bar[1], logo[0] - bar[0], 1, 'the title bar\'s top and side padding');
   const [sb, mode] = await boxes(['#statusbar', '#mode-chip']), lastRight = await js(`return [...document.querySelectorAll('#statusbar [data-item]')].filter((x) => x.getClientRects().length).at(-1).getBoundingClientRect().right`);
