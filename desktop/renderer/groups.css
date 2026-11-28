@@ -46,6 +46,7 @@
 /* The tab row on the card's top edge: Material editor tabs, the group's actions at the right. Outside the group that
    has the keys, the shown tab's pill is the quieter surface tone. */
 .tab-bar { height: var(--tab-h); flex-shrink: 0; display: flex; align-items: stretch; background: var(--side); }
+.egroup.no-tabs > .tab-bar { display: none; }  /* every tab closed: the empty editor area has no tab row, as in VS Code */
 .doc-tabs { flex: 1; min-width: 0; display: flex; overflow-x: auto; padding: 0 4px; }
 .egroup:not(.focus) .doc-tabs > [aria-selected="true"] { background: var(--color-surface-container-highest); color: var(--color-on-surface); }
 .doc-tab.preview [data-part="label"] { font-style: italic; }  /* a preview tab: the next single click in a tree takes its place */

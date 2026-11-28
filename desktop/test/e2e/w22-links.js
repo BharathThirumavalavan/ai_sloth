@@ -40,10 +40,9 @@ module.exports = (step, T) => {
     await T.js(`${editorOf}.setPosition({ lineNumber: 1, column: 1 })`);
     await T.until('the caret moved away: it goes out', `document.querySelectorAll('${LIT}').length === 0`, 3000);
     await T.click('.egroup [data-key="chat"] button');
-    // other parts may have left tabs in the chat's group, so only the chat going and the file staying are checked
-    await T.until('the chat\'s pane gone', `!document.querySelector('#view-chat').getClientRects().length && !!document.querySelector('.doc-tab[data-key="file:${FILE}"]')`);
-    await T.click('.egroup [data-key="chat"]');
-    await T.until('the chat again', `activeTab()?.key === 'chat' && document.querySelector('#view-chat').getClientRects().length > 0`);
+    await T.until('the chat\'s × closed it; the file stays', `!Layout.groupOf(S.layout, 'chat') && !document.querySelector('#view-chat').getClientRects().length && !!document.querySelector('.doc-tab[data-key="file:${FILE}"]')`);
+    await T.click('#activity [data-id="chat"]');
+    await T.until('the Chat sidebar tab opens it again', `activeTab()?.key === 'chat' && document.querySelector('#view-chat').getClientRects().length > 0`);
   });
 
   step('w22 a range lights all its lines', async () => {

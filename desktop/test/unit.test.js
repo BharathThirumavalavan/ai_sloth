@@ -99,7 +99,7 @@ test('the Skills part is kept as the side bar\'s part; a skill\'s tab opens agai
   l = Layout.split(l, 'g1', 'skill-import', 'right');
   const back = Layout.layoutOf(JSON.parse(JSON.stringify(l)));
   assert.deepEqual([back.groups[0].tabs[1], keys(back, 'g2')], [{ kind: 'skill', key: 'skill:aisloth:review', full: 'aisloth:review' }, 'skill-import']);
-  assert.deepEqual(keys(Layout.layoutOf({ groups: [{ id: 'g1', tabs: [{ kind: 'skill', key: 'skill:x' }] }] }), 'g1'), 'chat', 'a skill tab without its skill is dropped');
+  assert.deepEqual(keys(Layout.layoutOf({ groups: [{ id: 'g1', tabs: [{ kind: 'skill', key: 'skill:x' }] }] }), 'g1'), '', 'a skill tab without its skill is dropped');
 });
 
 test('a session\'s tab and its Agent Smith chat\'s open again from a saved layout, each with its role', () => {
@@ -107,21 +107,26 @@ test('a session\'s tab and its Agent Smith chat\'s open again from a saved layou
   l = Layout.open(l, { kind: 'smith', key: 'smith:builder', role: 'builder', extra: 1 });
   assert.deepEqual(Layout.layoutOf(JSON.parse(JSON.stringify(l))).groups[0].tabs.slice(1),
     [{ kind: 'session', key: 'session:builder', role: 'builder' }, { kind: 'smith', key: 'smith:builder', role: 'builder' }]);
-  assert.deepEqual(keys(Layout.layoutOf({ groups: [{ id: 'g1', tabs: [{ kind: 'session', key: 'session:x' }] }] }), 'g1'), 'chat', 'a session tab without its role is dropped');
+  assert.deepEqual(keys(Layout.layoutOf({ groups: [{ id: 'g1', tabs: [{ kind: 'session', key: 'session:x' }] }] }), 'g1'), '', 'a session tab without its role is dropped');
 });
 
-test('an old layout becomes groups: the chat first and pinned; side by side gives a second group', () => {
+test('an old layout becomes groups: the chat first, a plain tab; side by side gives a second group', () => {
   const l = Layout.layoutOf({ split: true, splitRatio: 0.3, tabs: [f('a'), f('a'), { kind: 'diff', key: 'd' }], activeTab: 'a', sideOpen: true });
   assert.deepEqual([l.groups.map((g) => g.id), keys(l, 'g1'), keys(l, 'g2'), l.grid.sizes, l.focus, l.panelTab, l.panelOpen], [['g1', 'g2'], 'chat', 'a', [0.3, 0.7], 'g1', 'problems', false]);
-  assert.equal(Layout.group(l, 'g1').tabs[0].pinned, true);
+  assert.deepEqual(Layout.layoutOf({ groups: [{ id: 'g1', tabs: [{ kind: 'chat', key: 'chat', pinned: true }] }] }).groups[0].tabs, [{ kind: 'chat', key: 'chat' }], 'saved pinned, from when it could not be closed');
   const plain = Layout.layoutOf({ tabs: [f('a')] });
   assert.deepEqual([plain.groups.length, keys(plain, 'g1'), plain.grid], [1, 'chat,a', { group: 'g1' }]);
 });
 
-test('the chat is there once, even when a saved layout lost it or named it twice', () => {
+test('the chat opens in a first layout, is there once when a saved layout named it twice, and stays closed when it was closed', () => {
+  assert.equal(keys(Layout.layoutOf({}), 'g1'), 'chat');
   const l = Layout.layoutOf({ groups: [{ id: 'g1', tabs: [f('a')] }, { id: 'g2', tabs: [{ kind: 'chat', key: 'chat' }, { kind: 'chat', key: 'chat2' }] }] });
   assert.deepEqual([keys(l, 'g1'), keys(l, 'g2')], ['a', 'chat']);
-  assert.equal(keys(Layout.layoutOf({ groups: [{ id: 'g1', tabs: [f('a')] }] }), 'g1'), 'chat,a');
+  assert.equal(keys(Layout.layoutOf({ groups: [{ id: 'g1', tabs: [f('a')] }] }), 'g1'), 'a');
+  const none = Layout.layoutOf(JSON.parse(JSON.stringify(Layout.close(Layout.layoutOf({}), 'g1', 'chat'))));
+  assert.deepEqual([none.groups.map((g) => [g.id, g.tabs, g.active]), none.grid, none.focus], [[['g1', [], null]], { group: 'g1' }, 'g1'], 'every tab closed: one empty group');
+  const again = Layout.open(none, { kind: 'chat', key: 'chat' });
+  assert.deepEqual([keys(again, 'g1'), Layout.group(again, 'g1').active], ['chat', 'chat'], 'and the chat opens in it again');
 });
 
 test('preview tabs: a single click replaces the preview in its place; opened again it stays', () => {
@@ -134,22 +139,22 @@ test('preview tabs: a single click replaces the preview in its place; opened aga
   assert.deepEqual([keys(l, 'g1'), Layout.group(l, 'g1').preview, Layout.group(l, 'g1').active], ['chat,b,c', 'c', 'c']);
 });
 
-test('close: never the chat; the shown tab passes to the one shown before it, else right then left; close others, to the right, saved, all skip pinned', () => {
+test('close: the chat as any tab; the shown tab passes to the one shown before it, else right then left; close others, to the right, saved, all skip pinned', () => {
   let l = Layout.layoutOf({});
   for (const k of ['a', 'b', 'c', 'd']) l = Layout.open(l, f(k));
-  assert.equal(Layout.close(l, 'g1', 'chat'), l);
+  assert.equal(keys(Layout.close(l, 'g1', 'chat'), 'g1'), 'a,b,c,d');
   assert.equal(Layout.group(Layout.close(Layout.activate(l, 'g1', 'b'), 'g1', 'b'), 'g1').active, 'd');
   assert.equal(Layout.group(Layout.close(l, 'g1', 'd'), 'g1').active, 'c');
   assert.equal(Layout.group(Layout.close(Layout.open(Layout.activate(l, 'g1', 'chat'), f('s')), 'g1', 's'), 'g1').active, 'chat', 'a tab opened from the chat and closed gives the chat back');
   assert.equal(Layout.group(Layout.close({ ...l, groups: l.groups.map((g) => ({ ...g, active: 'b', mru: [] })) }, 'g1', 'b'), 'g1').active, 'c', 'no record: the right neighbour');
   l = Layout.pin(l, 'g1', 'c', true);
-  assert.equal(keys(l, 'g1'), 'chat,c,a,b,d');
-  assert.equal(keys(Layout.closeMany(l, 'g1', 'others', 'a'), 'g1'), 'chat,c,a');
-  assert.equal(keys(Layout.closeMany(l, 'g1', 'right', 'a'), 'g1'), 'chat,c,a');
-  assert.equal(keys(Layout.closeMany(l, 'g1', 'saved', 'a', (k) => k === 'b'), 'g1'), 'chat,c,b');
-  assert.equal(keys(Layout.closeMany(l, 'g1', 'all', 'a'), 'g1'), 'chat,c');
-  assert.equal(keys(Layout.pin(l, 'g1', 'c', false), 'g1'), 'chat,c,a,b,d');
-  assert.equal(Layout.pin(l, 'g1', 'chat', false), l);
+  assert.equal(keys(l, 'g1'), 'c,chat,a,b,d');
+  assert.equal(keys(Layout.closeMany(l, 'g1', 'others', 'a'), 'g1'), 'c,a');
+  assert.equal(keys(Layout.closeMany(l, 'g1', 'right', 'a'), 'g1'), 'c,chat,a');
+  assert.equal(keys(Layout.closeMany(l, 'g1', 'saved', 'a', (k) => k === 'b'), 'g1'), 'c,b');
+  assert.equal(keys(Layout.closeMany(l, 'g1', 'all', 'a'), 'g1'), 'c');
+  assert.equal(keys(Layout.pin(l, 'g1', 'c', false), 'g1'), 'c,chat,a,b,d');
+  assert.equal(Layout.pin(l, 'g1', 'chat', true), l, 'the chat is never pinned');
 });
 
 test('split right copies a file and moves the chat; three groups at most; an emptied group goes', () => {
@@ -180,12 +185,12 @@ test('drag: a tab onto another group moves there; the chat moves out and its emp
   let l = Layout.open(Layout.layoutOf({}), f('a'));
   l = Layout.split(l, 'g1', 'a', 'right');
   l = Layout.move(l, 'chat', 'g1', 'g2', 5);
-  assert.deepEqual([keys(l, 'g1'), keys(l, 'g2'), Layout.group(l, 'g2').active], ['a', 'chat,a', 'chat']);
+  assert.deepEqual([keys(l, 'g1'), keys(l, 'g2'), Layout.group(l, 'g2').active], ['a', 'a,chat', 'chat']);
   l = Layout.move(l, 'a', 'g1', 'g2', 0);
-  assert.deepEqual([l.groups.map((g) => g.id), keys(l, 'g2'), l.grid], [['g2'], 'chat,a', { group: 'g2' }]);
-  l = Layout.open(l, f('b'));
+  assert.deepEqual([l.groups.map((g) => g.id), keys(l, 'g2'), l.grid], [['g2'], 'a,chat', { group: 'g2' }]);
+  l = Layout.open(Layout.pin(l, 'g2', 'a', true), f('b'));
   l = Layout.move(l, 'b', 'g2', 'g2', 0);
-  assert.equal(keys(l, 'g2'), 'chat,b,a');
+  assert.equal(keys(l, 'g2'), 'a,b,chat');
 });
 
 test('ctrl+tab goes by how recently a tab was shown', () => {
@@ -257,8 +262,8 @@ test('comment:, note: and doc: become links to the thing they name', () => {
   assert.deepEqual(ref('x/comment:k1 comment:12 doc:Upper doc:-a'), [], 'a word inside a path, a bad id or a bad slug is plain text');
 });
 
-test('an old saved Work part opens Steps; Steps and Team are parts of their own', () => {
+test('an old saved Steps or Work part opens Chat, which has the steps; Chat and Team are parts of their own', () => {
   const Layout = require('../renderer/layout.js');
-  assert.deepEqual([Layout.layoutOf({ activity: 'work' }).activity, Layout.layoutOf({ activity: 'team' }).activity, Layout.layoutOf({}).activity], ['steps', 'team', 'steps']);
-  assert.ok(Layout.ACTIVITIES.includes('steps') && Layout.ACTIVITIES.includes('team') && !Layout.ACTIVITIES.includes('work'));
+  assert.deepEqual(['steps', 'work', 'team', undefined].map((activity) => Layout.layoutOf({ activity }).activity), ['chat', 'chat', 'team', 'chat']);
+  assert.ok(Layout.ACTIVITIES.includes('chat') && Layout.ACTIVITIES.includes('team') && !Layout.ACTIVITIES.includes('steps') && !Layout.ACTIVITIES.includes('work'));
 });

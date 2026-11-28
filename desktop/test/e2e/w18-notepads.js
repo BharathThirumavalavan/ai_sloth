@@ -13,7 +13,7 @@ module.exports = (step, T) => {
   const shots = async (name) => { for (const [w, h] of [[1600, 1000], [1100, 800]]) { await T.size(w, h); await T.shot(`${name}-${w}`); } await T.size(1600, 1000); };
   const sideRows = () => T.js(`return [...document.querySelectorAll('#grp-notepads [role=option] .truncate')].map((r) => r.textContent)`);
   // the Rules part opened by a click on its icon (which reads the folder again)
-  const openRulesPart = async () => { await T.openTab('steps'); await T.openTab('rules'); };
+  const openRulesPart = async () => { await T.openTab('code'); await T.openTab('rules'); };
 
   step('W18 the Rules part: an empty folder says so; then the notepads A to Z and their rules, the rules table, each notepad a rendered preview', async () => {
     fs.rmSync(NP, { recursive: true, force: true });

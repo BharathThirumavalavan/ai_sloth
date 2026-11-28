@@ -257,14 +257,18 @@ has the foundations and the rules every part follows.
 | Part | What it holds |
 |---|---|
 | Title bar | Window-level things only: the logo, the command center (folder · issue · task; a click lists the tasks opened in this app, then New task… and Manage tasks…), the side bar and panel toggles, the window's buttons |
-| Activity strip | The side bar's parts: Work (Steps, Team), Code (Open Editors, Files), Search, Source Control, Notes (Notepad, Secrets), Rules (Notepads, Rules). The Manage gear at its foot opens Settings and Help. A click on the picked part folds the side bar |
+| Activity strip | The side bar's parts: Chat (the task's steps; it also opens the chat's tab), Code (Open Editors, Files), Search, Source Control, Team, Notes (Notepad, Secrets), Rules (Notepads, Rules), Skills. The gear at its foot opens Settings. A click on the picked part folds the side bar |
 | Side bar | The part's sections as panes (`renderer/paneview.js`): each header stays put while its rows scroll, a folded section docks at the bottom, and a sash between two open sections resizes both |
-| Editor groups | Everything read or edited is a tab: the chat (pinned, first, never closed), files, changes, notes, reports, Settings, the Rules table, the Git Graph, search results (`renderer/docs.js`, `renderer/layout.js`) |
+| Editor groups | Everything read or edited is a tab: the chat (open at first, closed and opened again as any other), files, changes, notes, reports, Settings, the Rules table, the Git Graph, search results (`renderer/docs.js`, `renderer/layout.js`) |
 | Panel | Under the groups (Ctrl+J): one tab per plain terminal, and Problems. Ctrl+` toggles the terminal (opening one when there is none), its + opens another, its bin kills the one shown |
 | Status bar | Full width at the bottom (`renderer/shell.js` Status, `renderer/statusbar.js`) |
 
 Editor groups work as VS Code's:
 
+- The **chat** is a tab as any other: split it, drag it, close it with its × or Ctrl+W. **Chat**, the first part of
+  the activity strip, opens it again or brings it to the front (Ctrl+Alt+I) and shows the task's steps in the side bar:
+  each stage with your and the agent's sign-offs. Another part changes the side bar only; the chat's tab stays open.
+  With every tab closed the editor area is empty and lists the keys that open something.
 - A single click in a tree opens a **preview tab** (its name in italics), which the next single click replaces. A
   double click, an edit or Keep Open keeps it.
 - **Split** right or down, three groups at most. Drag a tab to move it; hold Ctrl to copy it. Drop it on a tab row to
@@ -277,7 +281,8 @@ Editor groups work as VS Code's:
   preview, a change's Submit review and One column or Side by side, a note's copy, delete and Edit, then Split Right
   and "…" (every tab of the group).
 - Keys: Ctrl+W closes the tab, Ctrl+\ splits it right, Ctrl+Tab goes to the tab used before (Ctrl+Shift+Tab the other
-  way), Ctrl+1, 2 or 3 gives that group the keys, Ctrl+B folds the side bar, Ctrl+J opens or closes the panel. Esc
+  way), Ctrl+1, 2 or 3 gives that group the keys, Ctrl+Alt+I shows the chat, Ctrl+B folds the side bar, Ctrl+J opens or
+  closes the panel. Esc
   closes what is open over the page; it is no way back from one. The way back to a page is its tab.
 
 The status bar: on the left the mode, the step, the links, the problems count, then one item per session with what it
