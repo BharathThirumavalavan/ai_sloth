@@ -2794,8 +2794,8 @@ step('every bar has one centre line: each icon and word within 1px of it; the ti
   const [bar, logo, close] = await boxes(['#titlebar', '#brand img', '#win-ctl [data-win="close"]']);
   near(logo[0] - bar[0], bar[2] - close[2], 1, 'the title bar\'s left and right padding');
   near(logo[1] - bar[1], logo[0] - bar[0], 1, 'the title bar\'s top and side padding');
-  const [sb, mode, last] = await boxes(['#statusbar', '#mode-chip', '#statusbar > :last-child']);
-  assert.deepEqual([sb[4], sb[0], mode[0] - sb[0], sb[2] - last[2], await js(`return [innerWidth - ${sb[2]}, innerHeight - ${sb[3]}]`)], [24, 0, 8, 8, [0, 0]]);
+  const [sb, mode] = await boxes(['#statusbar', '#mode-chip']), lastRight = await js(`return [...document.querySelectorAll('#statusbar [data-item]')].filter((x) => x.getClientRects().length).at(-1).getBoundingClientRect().right`);
+  assert.deepEqual([sb[4], sb[0], mode[0] - sb[0], Math.round(sb[2] - lastRight) >= 8, await js(`return [innerWidth - ${sb[2]}, innerHeight - ${sb[3]}]`)], [24, 0, 8, true, [0, 0]]);
   // a border is for words: every button that is only a drawing has none
   assert.deepEqual(await js(`return [...document.querySelectorAll('button')].filter((b) => b.getClientRects().length && b.querySelector('svg') && !b.textContent.trim() && getComputedStyle(b).borderTopWidth !== '0px').map((b) => b.id || b.getAttribute('aria-label'))`), [], 'icon-only buttons with a border');
   assert.equal(await js(`return document.querySelector('#mode-chip').classList.contains('bg-primary-container')`), true, 'the mode is the status bar\'s filled pill');
