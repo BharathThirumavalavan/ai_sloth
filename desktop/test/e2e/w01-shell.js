@@ -84,7 +84,7 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`return [...document.querySelector('#titlebar').children].filter((c) => c.getClientRects().length).map((c) => c.id)`), ['brand', 'title-center', 'title-tools', 'layout-ctl', 'win-ctl'], 'window-level things only');
     const cc = await box('#command-center'), mid = await box('#title-center'), bar = await box('#titlebar');
     assert.deepEqual([Math.abs((mid.left + mid.right) / 2 - (bar.left + bar.right) / 2) <= 1, bar.height, await T.js(`return [...document.querySelectorAll('#command-center > span:not(.icon)')].map((s) => s.textContent).join('')`)],
-      [true, 35, 'work·PLA-9999·Reminder emails name the wrong technician'], 'the command center and Tasks in the middle');
+      [true, 36, 'work·PLA-9999·Reminder emails name the wrong technician'], 'the command center and Board in the middle');
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#layout-ctl button')].map((b) => [b.id, b.getAttribute('aria-label'), b.getAttribute('aria-pressed')])`), [['side-toggle', 'Side bar (ctrl+b)', 'true'], ['panel-toggle', 'Panel (ctrl+j)', 'false']]);
     // a click on it lists the tasks of this app, then New task… and Manage tasks…; Esc closes the list
     await T.click('#command-center');
@@ -349,7 +349,7 @@ module.exports = (step, T) => {
     // the heights of the bars and bands, VS Code's
     assert.deepEqual({ title: (await box('#titlebar')).height, side_title: (await box('#side-head')).height, tabs: (await box('.tab-bar')).height, crumbs: (await box('.egroup.focus .crumbs')).height,
       section: (await box('.group[data-group="files"] .side-title')).height, panel_tabs: (await box('#panel-bar')).height, status: sb.height },
-    { title: 35, side_title: 35, tabs: 35, crumbs: 22, section: 22, panel_tabs: 35, status: 24 });
+    { title: 36, side_title: 35, tabs: 35, crumbs: 22, section: 22, panel_tabs: 35, status: 24 });
     // a sash turns teal while dragged, and the panel's drag sets its height
     const y = Math.round(psash.top + 2), x = Math.round(psash.left + 300);
     T.wc.sendInputEvent({ type: 'mouseMove', x, y });
@@ -384,7 +384,7 @@ module.exports = (step, T) => {
     await T.js(`toggleHelp(false)`);
     // the sizes come from :root tokens (app.css), not from numbers in the rules
     assert.deepEqual(await T.js(`const r = getComputedStyle(document.documentElement); return Object.fromEntries(['--title-h', '--tab-h', '--crumb-h', '--side-head-h', '--sec-h', '--status-h', '--card-gap', '--card-r', '--tab-px', '--icon', '--fs', '--fs-small', '--fs-caps', '--lh'].map((t) => [t, r.getPropertyValue(t).trim()]))`),
-      { '--title-h': '35px', '--tab-h': '35px', '--crumb-h': '22px', '--side-head-h': '35px', '--sec-h': '22px', '--status-h': '24px', '--card-gap': '4px', '--card-r': '8px', '--tab-px': '10px', '--icon': '16px', '--fs': '13px', '--fs-small': '12px', '--fs-caps': '11px', '--lh': '1.5' });
+      { '--title-h': '36px', '--tab-h': '35px', '--crumb-h': '22px', '--side-head-h': '35px', '--sec-h': '22px', '--status-h': '24px', '--card-gap': '4px', '--card-r': '8px', '--tab-px': '10px', '--icon': '16px', '--fs': '13px', '--fs-small': '12px', '--fs-caps': '11px', '--lh': '1.5' });
     const sheet = fs.readFileSync(path.join(__dirname, '../../renderer/groups.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     assert.deepEqual(sheet.match(/font-size:\s*\d+px/g) || [], [], 'no text size is a bare number in the shell\'s own sheet');
     await T.openTab('code');

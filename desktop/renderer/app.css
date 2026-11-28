@@ -11,7 +11,7 @@
   --side-w: 300px; --ease: cubic-bezier(.2, .7, .2, 1);
   /* VS Code's layout sizes: the title bar, a tab row, the breadcrumbs under it, the side bar's title band, a section
      header, the status bar; the parts are cards --card-gap apart with --card-r corners, on --screen. */
-  --title-h: 35px; --tab-h: 35px; --crumb-h: 22px; --side-head-h: 35px; --sec-h: 22px; --status-h: 24px; --panel-h: 240px;
+  --title-h: 36px; --tab-h: 35px; --crumb-h: 22px; --side-head-h: 35px; --sec-h: 22px; --status-h: 24px; --panel-h: 240px;
   --card-gap: 4px; --card-r: 8px; --tab-px: 10px; --icon: 16px; --icon-box: 22px;
   /* VS Code's type sizes in JetBrains Mono: the window's text, small words (status bar, breadcrumbs, the title bar),
      capital section headers; one line height for running text, the chat's too. */
@@ -72,6 +72,7 @@ pre, code, kbd, samp { font-family: var(--font-mono); }
    toggles and the window's buttons (groups.css). It sits flat on --screen, as the activity strip does. */
 #titlebar { height: var(--title-h); flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 0 8px; position: relative;
   font-size: var(--fs-small); -webkit-app-region: drag; user-select: none; }
+#brand { display: flex; }
 #win-ctl { display: flex; gap: 2px; -webkit-app-region: no-drag; flex-shrink: 0; }
 /* The parts as cards, as VS Code's newer look: the side bar, each editor group and the panel are --card-gap apart and
    from the window's right and bottom edges, with --card-r corners and a 1px --line edge; a sash sits in the gap. */
