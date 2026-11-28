@@ -69,5 +69,6 @@ module.exports = (step, T) => {
     await T.sleep(500);
     await T.shot('w20-whiteboard-edited');
     console.log(`  [w20 outline]\n${outline.split('\n').map((l) => `    ${l}`).join('\n')}`);
+    await T.js(`document.querySelector('${BOX}').remove()`);  // over the window, it would take the later parts' clicks
   });
 };
