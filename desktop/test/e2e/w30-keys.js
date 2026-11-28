@@ -39,7 +39,7 @@ module.exports = (step, T) => {
     await T.js(`toggleSide(${side})`);
   });
 
-  step('W30 ctrl+p finds a file by name and opens it; ctrl+w, ctrl+shift+t, ctrl+pageup and ctrl+shift+e/g work as in VS Code', async () => {
+  step('W30 ctrl+p finds a file by name and opens it; ctrl+w, ctrl+shift+t, ctrl+pageup, ctrl+shift+e/g and ctrl+alt+i (Chat) work as in VS Code', async () => {
     const { paths } = await T.call('files_paths', {});
     const file = paths.find((p) => p.includes('/')) || paths[0];
     await onPage('p');
@@ -62,6 +62,10 @@ module.exports = (step, T) => {
     await T.until('ctrl+shift+e: Explorer', `S.layout.sideOpen && S.layout.activity === 'code'`);
     await onPage('g', ['control', 'shift']);
     await T.until('ctrl+shift+g: Source Control', `S.layout.activity === 'scm'`);
+    await onPage('i', ['control', 'alt']);
+    await T.until('ctrl+alt+i: the Chat part, and the chat\'s tab in front of the file', `S.layout.activity === 'chat' && S.layout.sideOpen && activeTab()?.key === 'chat' && document.querySelector('#view-chat').getClientRects().length > 0`);
+    await T.js(`const key = ${JSON.stringify(`file:${file}`)}; showTab(key, Layout.groupOf(S.layout, key).id)`);
+    await T.until('the file in front again', shown);
     await onPage('w');
   });
 };

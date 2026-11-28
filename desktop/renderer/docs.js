@@ -1,6 +1,6 @@
 'use strict';
-// The editor groups, as in VS Code: everything read or edited is a tab in a group, the chat too (the Chat part of the
-// side bar opens it again). Each group is a card with its tab strip, its title actions at the strip's right, the breadcrumbs of the
+// The editor groups, as in VS Code: everything read or edited is a tab in a group, the chat too.
+// Each group is a card with its tab strip, its title actions at the strip's right, the breadcrumbs of the
 // file or change shown, and the page of the tab shown. The groups and their tabs are the task's layout (layout.js,
 // app.js setLayout); what a tab holds while open (its text, its model, its change) lives here, in D.open, by the tab's
 // key, shared by every group that shows it. A file opens in VS Code's editor (Monaco, editor.js), one editor per
