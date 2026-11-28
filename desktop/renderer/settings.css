@@ -2,9 +2,9 @@
 #view-settings { background: var(--color-surface); min-height: 0; font-family: var(--font-sans); font-size: 13px; color: var(--color-on-surface); }
 #view-settings[hidden] { display: none; }
 #side-settings { display: none; flex-direction: column; gap: 4px; overflow-y: auto; }
-#app[data-view="settings"] #side-settings { display: flex; }
-#app[data-view="settings"] #side-head, #app[data-view="settings"] #side-scroll { display: none; }
-#app[data-view="settings"] #settings-open { background: var(--color-primary); color: var(--color-on-primary); }
+#app[data-side="settings"] #side-settings { display: flex; }
+#app[data-side="settings"] #side-head, #app[data-side="settings"] #side-scroll { display: none; }
+#app[data-side="settings"] #settings-open { background: var(--color-primary); color: var(--color-on-primary); }
 .st-menu .st-fld { padding: 0 16px 8px; }
 .st-main { flex: 1; min-width: 0; overflow-y: auto; padding: 24px 40px 0; }
 .st-page { max-width: 1100px; display: flex; flex-direction: column; gap: 16px; }

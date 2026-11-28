@@ -2242,9 +2242,18 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
     return [...['left', 'right', 'top', 'bottom'].map((k) => Math.abs(v[k] - b[k]) <= 1), document.querySelector('.doc-tab.on').dataset.key, getComputedStyle(p).position, o.parentElement.id, o === o.parentElement.lastElementChild]`),
     [true, true, true, true, 'settings', 'absolute', 'activity', true]);
   await noBackButton('#view-settings');
-  assert.deepEqual(await js(`return [document.querySelectorAll('#activity [aria-current]').length === (S.layout.sideOpen ? 1 : 0), getComputedStyle(document.querySelector('#settings-open')).boxShadow.includes('inset'),
-    document.querySelector('#side').getBoundingClientRect().right <= document.querySelector('#view-settings').getBoundingClientRect().left]`),
-    [true, false, true], 'Settings are a tab, not a part of the side bar: the strip and the side bar stay as they were, beside the page');
+  // Settings is a side bar view as the rail's parts are: one lit item at a time, matching the side bar
+  const sideNow = () => js(`const shows = (s) => !!document.querySelector(s)?.getClientRects().length;
+    return [shows('#side-settings') ? 'settings' : document.querySelector('#side-name').textContent, [...document.querySelectorAll('#activity [aria-current]')].map((b) => b.dataset.id),
+      getComputedStyle(document.querySelector('#settings-open')).backgroundColor !== 'rgba(0, 0, 0, 0)', !!document.querySelector('.egroup [data-key="settings"]')]`);
+  assert.deepEqual(await sideNow(), ['settings', [], true, true], 'the gear: Settings\' side bar, the gear alone lit');
+  assert.ok(await js(`return document.querySelector('#side').getBoundingClientRect().right <= document.querySelector('#view-settings').getBoundingClientRect().left`), 'the side bar beside the page');
+  await click('#activity nav [data-id="rules"]');
+  await until('Rules in the side bar', async () => JSON.stringify(await sideNow()) === JSON.stringify(['Rules', ['rules'], false, true]));
+  await click('#activity nav [data-id="code"]');
+  await until('then Explorer, the Settings tab still open', async () => JSON.stringify(await sideNow()) === JSON.stringify(['Explorer', ['code'], false, true]));
+  await click('.egroup [data-key="settings"]');
+  await until('the Settings tab clicked again brings its side bar back', async () => JSON.stringify(await sideNow()) === JSON.stringify(['settings', [], true, true]));
   // T035: every dropdown draws the window's chevron: a file the page's rules allow (a data: image was refused, so none showed)
   assert.deepEqual(await js(`const bg = [...document.querySelectorAll('#view-settings select, #side-settings select')].map((x) => getComputedStyle(x).backgroundImage);
     const url = bg[0]?.match(/url\\("?([^")]+)"?\\)/)?.[1], loads = url && await new Promise((r) => { const i = new Image(); i.onload = () => r(i.naturalWidth > 0); i.onerror = () => r(false); i.src = url; });

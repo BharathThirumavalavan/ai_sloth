@@ -573,7 +573,7 @@ function sideTab() {
   const order = S.st.side_bar || [], shown = Layout.ACTIVITIES.filter((t) => ALWAYS_SHOWN.includes(t) || order.some((n) => SIDE_TABS[n] === t));
   return [shown.includes(S.layout.activity) ? S.layout.activity : shown[0], shown];
 }
-const showSideTab = (tab) => setLayout(Layout.pick(S.layout, tab));
+const showSideTab = (tab) => { S.sideSettings = false; setLayout(Layout.pick(S.layout, tab)); };
 
 function paintSideBar() {
   const order = S.st.side_bar || [], [tab, shown] = sideTab();
@@ -616,6 +616,9 @@ function applyLayout() {
   document.documentElement.style.setProperty('--side-w', `${l.sideWidth}px`);
   $('#app').dataset.view = S.view;
   paintGroups();
+  // Settings is a side bar view as the rail's parts are (docs.js openTab, showTab): a rail part replaces it, its tab stays
+  S.sideSettings &&= !!document.querySelector('.egroup [data-key="settings"]');
+  $('#app').dataset.side = S.sideSettings ? 'settings' : '';
   Panel.paint();
   const shown = peekShown();
   Object.assign(S, { role: shown?.role ?? null, smith: !!shown?.smith });
