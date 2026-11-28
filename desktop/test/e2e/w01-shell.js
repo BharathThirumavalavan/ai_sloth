@@ -335,7 +335,7 @@ module.exports = (step, T) => {
     await T.click('.egroup.focus [data-action="split"]');
     await T.js(`Panel.toggle(true)`);
     await T.until('two groups over the panel', `document.querySelectorAll('.egroup').length === 2 && !document.querySelector('#panel').hidden`);
-    const SCREEN = 'rgb(20, 21, 23)', LINE = 'rgb(43, 45, 49)', SIDE = 'rgb(23, 24, 27)', BG = 'rgb(26, 27, 30)', NONE = 'rgba(0, 0, 0, 0)';
+    const SCREEN = 'oklch(0.164405 0.00513452 219.773)', LINE = 'oklch(0.285405 0.00513452 219.773)', SIDE = 'oklch(0.224405 0.00513452 219.773)', BG = 'rgb(17, 20, 21)', NONE = 'rgba(0, 0, 0, 0)';
     for (const [sel, fill] of [['#side', SIDE], ['.egroup', BG], ['.gsplit > .egroup:last-child', BG], ['#panel', BG]]) {
       assert.deepEqual(await css(sel, 'borderTopLeftRadius', 'borderBottomRightRadius', 'borderTopWidth', 'borderTopColor', 'borderRightColor', 'backgroundColor', 'overflow'), ['8px', '8px', '1px', LINE, LINE, fill, 'hidden'], `${sel} is a card`);
     }

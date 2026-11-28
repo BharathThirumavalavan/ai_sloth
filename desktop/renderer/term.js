@@ -4,8 +4,7 @@
 // cursor that does not blink, links that open on a click, Ctrl+F to find, wide characters measured right.
 (function () {
   // VS Code's terminal colours (its dark theme), on the window's own background, text and teal (app.css :root)
-  const css = parent === window ? null : parent.getComputedStyle(parent.document.documentElement);
-  const token = (name, fallback) => css?.getPropertyValue(`--${name}`).trim() || fallback;
+  const token = (name, fallback) => (parent === window ? fallback : parent.cssHex(name));
   const theme = { background: token('bg', '#1a1b1e'), foreground: '#cccccc', cursor: '#2fb3c7', cursorAccent: token('bg', '#1a1b1e'), selectionBackground: '#167d8d88',
     black: '#000000', red: '#cd3131', green: '#0dbc79', yellow: '#e5e510', blue: '#2472c8', magenta: '#bc3fbc', cyan: '#11a8cd', white: '#e5e5e5',
     brightBlack: '#666666', brightRed: '#f14c4c', brightGreen: '#23d18b', brightYellow: '#f5f543', brightBlue: '#3b8eea', brightMagenta: '#d670d6', brightCyan: '#29b8db', brightWhite: '#e5e5e5' };

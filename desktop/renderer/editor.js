@@ -39,7 +39,7 @@
     'diffEditorGutter.insertedLineBackground': '#00000000', 'diffEditorGutter.removedLineBackground': '#00000000' });
 
   function theme(monaco) {
-    const css = getComputedStyle(document.documentElement), t = (name) => css.getPropertyValue(`--${name}`).trim();
+    const t = cssHex;
     const rules = Object.entries(RULES).map(([token, [colour, fontStyle]]) => ({ token, foreground: colour.slice(1), ...(fontStyle && { fontStyle }) }));
     monaco.editor.defineTheme('sloth', { base: 'vs-dark', inherit: true, rules, colors: { ...diffColours(t),
       'editor.background': t('bg'), 'editor.foreground': ONE.fg, 'editorGutter.background': t('bg'),

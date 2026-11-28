@@ -105,10 +105,10 @@ function padShown() {
 // HTML is never markup of this page: it is drawn in a frame that may run nothing (sandbox with no permission: no
 // scripts, forms, pop-ups or reach into the window), under the window's own content rules, so it loads nothing either.
 function htmlFrame(text) {
-  const css = getComputedStyle(document.documentElement), v = (n) => css.getPropertyValue(n).trim();
+  const v = cssHex;
   const frame = h('iframe', { class: 'pad-html', sandbox: '', title: 'The notepad as HTML: shown only, nothing in it runs' });
-  frame.srcdoc = `<!doctype html><meta charset="utf-8"><style>html{color-scheme:dark}body{margin:0;color:${v('--body')};font:13px/1.7 ${getComputedStyle(document.body).fontFamily}}`
-    + `h1,h2,h3,h4{font-size:14px}h1,h2,h3,h4,b,strong,th{color:${v('--text')}}a{color:${v('--accent-text')}}table{border-collapse:collapse}th,td{border:1px solid ${v('--edge')};padding:4px 10px;text-align:left}</style>${text}`;
+  frame.srcdoc = `<!doctype html><meta charset="utf-8"><style>html{color-scheme:dark}body{margin:0;color:${v('body')};font:13px/1.7 ${getComputedStyle(document.body).fontFamily}}`
+    + `h1,h2,h3,h4{font-size:14px}h1,h2,h3,h4,b,strong,th{color:${v('text')}}a{color:${v('accent-text')}}table{border-collapse:collapse}th,td{border:1px solid ${v('edge')};padding:4px 10px;text-align:left}</style>${text}`;
   return frame;
 }
 

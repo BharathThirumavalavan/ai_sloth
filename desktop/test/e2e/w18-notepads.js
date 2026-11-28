@@ -49,7 +49,7 @@ module.exports = (step, T) => {
     await T.until('the notepad named in the table opens', `document.querySelector(${JSON.stringify(NAME)})?.textContent === 'code guidelines'`);
     await T.click('#grp-notepads [data-id="global:Planning guidelines.md"]');
     await T.until('the preview renders its heading and table', `${H1}?.textContent === 'Planning' && document.querySelectorAll('#pad-body .pad-text td').length === 4`);
-    assert.deepEqual(await T.js(`const s = getComputedStyle(${H1}); return [s.fontSize, s.fontWeight, s.color]`), ['14px', '600', 'rgb(230, 230, 230)'], 'the heading reads as one, as in a Markdown file\'s preview');
+    assert.deepEqual(await T.js(`const s = getComputedStyle(${H1}); return [s.fontSize, s.fontWeight, s.color]`), ['14px', '600', 'oklch(0.914 0.00205381 219.773)'], 'the heading reads as one, as in a Markdown file\'s preview');
     assert.deepEqual(await T.js(`return [document.querySelector(${JSON.stringify(NAME)}).textContent, [...document.querySelectorAll('#pad-body td')].map((c) => c.textContent),
       document.querySelector('#grp-notepads [aria-selected=true]')?.dataset.id, document.querySelector('.egroup:has(#view-pad) .doc-tab.on').title]`),
       ['Planning guidelines', ['Scope', 'One issue at a time', 'Tests', 'Each row has one'], 'global:Planning guidelines.md', 'Planning guidelines.md: a global notepad, shared by every task']);
@@ -118,7 +118,7 @@ module.exports = (step, T) => {
     const colour = (await dbg.sendCommand('CSS.getComputedStyleForNode', { nodeId: body.nodeId }, session)).computedStyle.find((p) => p.name === 'color').value;
     dbg.detach();
     assert.deepEqual([textOf(inDoc.find((n) => n.nodeName === 'H1')), textOf(inDoc.find((n) => (n.attributes || []).includes('said'))), inDoc.filter((n) => n.nodeName === 'TD').length, colour],
-      ['Agent rules', 'nothing ran', 1, 'rgb(184, 187, 192)'], 'the heading and table render in the window\'s text colour; the script left the text as it was');
+      ['Agent rules', 'nothing ran', 1, 'rgb(191, 200, 203)'], 'the heading and table render in the window\'s text colour; the script left the text as it was');
     await T.shot('w18-html-1600');
   });
 
