@@ -30,6 +30,9 @@
     },
   };
 
+  // A diagram that opens as a whiteboard is drawn as a sketch on its card: the boxes take the card's tone, so only their pen lines show.
+  const SKETCH = { ...CONFIG, look: 'handDrawn', handDrawnSeed: 1, themeVariables: { ...CONFIG.themeVariables, primaryColor: '#272b2b', primaryBorderColor: C.text, lineColor: C.text } };
+
   let lib = null, font = null, seq = 0;
   const load = () => (lib ||= new Promise((ok, fail) => {
     const s = Object.assign(document.createElement('script'), { src: 'vendor/mermaid.min.js' });
@@ -45,6 +48,7 @@
 
   // Mermaid's drawing, read into a detached document (nothing in it runs), sized to its own box, as a data address.
   async function picture(mermaid, source) {
+    mermaid.initialize(BOARD.test(source) ? SKETCH : CONFIG);
     const { svg } = await mermaid.render(`fig-${++seq}`, source);
     const el = new DOMParser().parseFromString(svg, 'text/html').querySelector('svg');
     const [, , w, h] = (el.getAttribute('viewBox') || '').split(/[\s,]+/).map(Number);
@@ -139,7 +143,7 @@
       if (imgs.length > 1) fig.append(steps(imgs));
       else {
         imgs[0].classList.add('on');
-        if (BOARD.test(source) && root.sloth) fig.append(make('div', 'fig-bar mt-2', [button('Open as whiteboard', () => openBoard(fig, source))]));
+        if (BOARD.test(source) && root.sloth) fig.append(make('div', 'fig-bar mt-2', [root.M3.button({ label: 'Open as whiteboard', icon: 'draw', variant: 'tonal', onClick: () => openBoard(fig, source) })]));
       }
     } catch (e) {
       const why = String(e?.message || e).split('\n')[0].replace(/:$/, '');
