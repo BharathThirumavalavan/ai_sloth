@@ -42,18 +42,27 @@ module.exports = (step, T) => {
     await T.until('the task\'s own note is in Notes, and no notepad is', `!!document.querySelector('#grp-pad [data-pad="w18"]') && !document.querySelector('#grp-pad [data-pad^="global:"]')`, 5000);
     await T.openTab('rules');
     await T.click('#grp-rules [data-id="lint"]');
-    await T.until('the rules tab shows the table', `document.querySelector('.doc-tab.on[data-tab-kind="rules"]') && document.querySelectorAll('.view-rules tbody tr').length === 1`);
+    await T.until('the rules tab shows the table', `document.querySelector('.doc-tab.on[data-tab-kind="rules"]') && document.querySelectorAll('.view-rules [data-rule]').length === 1`);
     await T.until('the entry is lit while its page shows', `document.querySelector('#grp-rules [data-id="lint"]').getAttribute('aria-selected') === 'true'`, 5000);
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('.view-rules .lint-rules [data-lint]')].map((r) => [r.dataset.lint, r.textContent])`),
       [['L1', 'No print callsPythonruff T201']], 'the lint rules file first: the rule in the user\'s words, its language, the linter rule');
-    const table = await T.js(`return [[...document.querySelectorAll('.view-rules th')].map((c) => c.textContent), [...document.querySelectorAll('.view-rules tbody td')].map((c) => c.textContent)]`);
+    const row = `document.querySelector('.view-rules [data-rule="C3"]')`, head = `${row}.previousElementSibling`;
+    const table = await T.js(`return [[...${head}.children].map((c) => c.textContent), [...${row}.children].map((c) => c.textContent)]`);
     assert.deepEqual([table[0], table[1].slice(0, 5), table[1][5].length > 0],
-      [['Rule', 'Notepad', 'What it says', 'Checker', 'Checks', 'When'], ['C3', 'code guidelines', 'No debugging output left in.', 'debug-print', 'code'], true], 'id, notepad, words, checker, target, and when it is checked');
+      [['Rule', 'What it says', 'Notepad', 'Checker', 'Checks', 'When'], ['C3', 'No debugging output left in.', 'code guidelines', 'debug-print', 'code'], true], 'id, words, notepad, checker, target, and when it is checked');
     assert.equal(await T.js(`const left = (el) => { const r = document.createRange(); r.selectNodeContents(el); return Math.round(r.getBoundingClientRect().left); };
-      return left(document.querySelectorAll('.view-rules th')[1]) - left(document.querySelector('.view-rules tbody button'))`), 0, 'the Notepad column\'s link on its head\'s left edge');
+      return left(${head}.children[2]) - left(${row}.querySelector('button'))`), 0, 'the Notepad column\'s link on its head\'s left edge');
+    fs.writeFileSync(path.join(NP, 'code guidelines.md'), `# Code\n\n- C3 No debugging output left in, ${'and nothing printed to the console in any file of the task '.repeat(4)}\`check: debug-print\`\n`);
+    await T.js(`dispatchEvent(new Event('focus'))`);
+    await T.until('the long rule',`${row}?.children[1].textContent.length > 200`, 10000);
+    assert.deepEqual(await T.js(`const r = ${row}, words = r.children[1]; return [Math.round(r.getBoundingClientRect().height), words.scrollWidth > words.clientWidth, getComputedStyle(words).textOverflow, words.firstChild.dataset.tip?.length > 200]`),
+      [40, true, 'ellipsis', true], 'a long rule stays one 40px line, its words cut with an ellipsis and all of them in its tooltip');
+    fs.writeFileSync(path.join(NP, 'code guidelines.md'), '# Code\n\n- C3 No debugging output left in. `check: debug-print`\n');
+    await T.js(`dispatchEvent(new Event('focus'))`);
+    await T.until('the rule as it was',`${row}?.children[1].textContent === 'No debugging output left in.'`, 10000);
     await shots('w18-rules');
     fs.rmSync(path.join(NP, 'Lint rules.json'));  // the folder is shared with later parts, whose edits this rule would check
-    await T.click('.view-rules tbody button');
+    await T.click('.view-rules [data-rule="C3"] button');
     await T.until('the notepad named in the table opens', `document.querySelector(${JSON.stringify(NAME)})?.textContent === 'code guidelines'`);
     await T.click('#grp-notepads [data-id="global:Planning guidelines.md"]');
     await T.until('the preview renders its heading and table', `${H1}?.textContent === 'Planning' && document.querySelectorAll('#pad-body .pad-text td').length === 4`);

@@ -73,10 +73,15 @@ function paintRulesTab(host) {
     lintSection(GP.rules?.lint),
     !GP.rules ? null : h('section', { class: 'flex flex-col gap-2', 'aria-label': 'Notepad rules' }, M3.header({ title: 'Notepad rules', size: 'medium' }),
       !rules.length ? quietLine('No rules yet: a notepad line that ends in a check: tag is one.')
-        : M3.inlineTable({ columns: ['Rule', 'Notepad', 'What it says', 'Checker', 'Checks', 'When'],
-          rows: rules.map((r) => [r.id, notepad(r), r.words, [r.check, ...(r.args || [])].join(' ') + (r.langs ? ` (${r.langs.join(', ')})` : ''), r.target,
-            h('span', { class: 'whitespace-nowrap', text: [r.when].flat().join(', ') })]) }))));
+        : h('div', { class: 'flex flex-col' }, ruleLine(['Rule', 'What it says', 'Notepad', 'Checker', 'Checks', 'When'], 'h-8 text-label-medium-emphasized text-on-surface-variant'),
+          rules.map((r) => withId(ruleLine([r.id, M3.tooltip(h('span', { text: r.words }), r.words), notepad(r),
+            [r.check, ...(r.args || [])].join(' ') + (r.langs ? ` (${r.langs.join(', ')})` : ''), r.target, [r.when].flat().join(', ')],
+          'h-10 border-0 border-b border-solid border-outline-variant text-body-medium text-on-surface'), null, { 'data-rule': r.id }))))));
 }
+// One rule on one line: the id, its words cut with an ellipsis (all of them on hover), then short columns.
+const RULE_COLUMNS = ['w-12 font-mono', 'min-w-0 flex-1', 'w-36', 'w-44 font-mono', 'w-28', 'w-28'];
+const ruleLine = (cells, cls) => h('div', { class: `flex items-center gap-4 px-3 ${cls}` },
+  cells.map((c, i) => h('span', { class: `${RULE_COLUMNS[i]} shrink-0 truncate` }, c)));
 // rules.py names a lint tool's install command in backticks ("Install it with `pipx install ruff`."): a chip copies it
 function warnBanner(text) {
   const m = /^(.*?)\s*Install (?:it )?with `([^`]+)`\s*(.*)$/.exec(text), command = m?.[2];
