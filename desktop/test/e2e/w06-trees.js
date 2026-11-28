@@ -114,6 +114,7 @@ module.exports = (step, T) => {
     } finally {
       git('rm', '-q', '--cached', 'docs/plan/steps.txt');
       git('branch', '-q', '--unset-upstream');
+      git('branch', '-q', '-D', 'w07-side');
       fs.rmSync(path.join(fx.repo, 'docs', 'plan'), { recursive: true });
     }
     await T.js(`dispatchEvent(new Event('focus'))`);
