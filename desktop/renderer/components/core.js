@@ -79,7 +79,7 @@
     return el;
   }
 
-  const enter = (el) => animate(el, { transform: ['translateY(8px)', 'translateY(0)'], opacity: [0, 1] }, 'standard', { opacity: 'standard-fade' });
+  const enter = (el) => animate(el, { transform: ['translateY(8px)', 'translateY(0px)'], opacity: [0, 1] }, 'standard', { opacity: 'standard-fade' });
 
   function arrowTarget(items, i, step, wrap = true) {
     const j = i + step;
