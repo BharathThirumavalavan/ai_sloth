@@ -246,8 +246,8 @@ const refreshPeek = () => once('peek', async () => {
   const r = await api.call('peek', { role });
   if (asked !== S.peekAsked) return null;  // the user answered or moved on meanwhile: this screen is already old
   if (r.error) return status(`Could not read the ${role}'s screen: ${r.error}`, 'bad');
-  const stopped = S.team?.team?.[role]?.state === 'stopped';
-  if (!(stopped && !r.lines.length && S.peek?.role === role)) S.peek = { ...r, role };  // a session that stops keeps its last screen on show
+  // an empty read is a session no longer running (bridge.py prompt_on): it keeps its last screen on show
+  S.peek = r.lines.length || S.peek?.role !== role ? { ...r, role } : { ...S.peek, prompt: null };
   return paintPeek();
 });
 
