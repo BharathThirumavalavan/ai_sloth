@@ -157,6 +157,10 @@
   --color-info-container: #cce5ff;
   --color-on-info-container: #001e31;
   --color-info-icon: #00629b;
+  --color-error: #ba1a1a;
+  --color-on-error: #ffffff;
+  --color-error-container: #ffdad6;
+  --color-on-error-container: #410002;
 }
 
 /* M3's Expressive springs: stiffness and damping ratio */
