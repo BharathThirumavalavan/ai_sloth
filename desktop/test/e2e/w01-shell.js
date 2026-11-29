@@ -5,6 +5,7 @@ const { clipboard } = require('electron');
 
 module.exports = (step, T) => {
   const { fx, assert, fs, path } = T;
+  const MENU = '[role=menu][aria-label^="The tab "]';  // M3.menu, the shared one
   const TAB = '.doc-tab', FILE_TAB = '.doc-tab:not([data-tab-kind="chat"])', CHAT = '.egroup [data-key="chat"]';
   const row = (p) => `#grp-files [data-path="${p}"]`;
   // every group's tabs as one line each: the name, then * shown, ~ preview, ^ pinned, ! not saved
@@ -24,7 +25,7 @@ module.exports = (step, T) => {
   };
   // the chat alone in one group, the Code part of the side bar open, nothing open over the page
   const fresh = async () => {
-    await T.js(`window.confirm = () => true; Menu.close(); if (!document.querySelector('#task-quick').hidden) toggleTaskQuick(false); if (S.layout.panelOpen) Panel.toggle(false)`);
+    await T.js(`window.confirm = () => true; document.querySelectorAll('[role=menu]').forEach((m) => m.close?.()); if (!document.querySelector('#task-quick').hidden) toggleTaskQuick(false); if (S.layout.panelOpen) Panel.toggle(false)`);
     while (await T.js(`const x = document.querySelector('${FILE_TAB} [data-part=close]'); if (x) x.click(); return !!x`)) await T.sleep(30);
     await T.js(`go('chat')`);  // opened again when a step closed it
     await T.openTab('code');
@@ -40,14 +41,14 @@ module.exports = (step, T) => {
   const menuOn = async (name, group = 0) => {
     await T.js(`const t = [...document.querySelectorAll('.egroup')[${group}].querySelectorAll('[role=tab]')].find((x) => x.querySelector('[data-part=label]').textContent === ${JSON.stringify(name)}), r = t.getBoundingClientRect();
       t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 20 }))`);
-    await T.until(`the menu of ${name}`, `!!document.querySelector('.menu')`);
+    await T.until(`the menu of ${name}`, `!!document.querySelector('${MENU}')`);
   };
-  const menuSays = () => T.js(`return [...document.querySelector('.menu').children].map((c) => (c.classList.contains('menu-sep') ? '-' : c.querySelector('.menu-name').textContent))`);
-  const menuOff = () => T.js(`return [...document.querySelectorAll('.menu .menu-item:disabled')].map((c) => c.querySelector('.menu-name').textContent)`);
+  const menuSays = () => T.js(`return [...document.querySelector('${MENU}').children].map((c) => (c.getAttribute('role') === 'separator' ? '-' : c.querySelector('.flex-1').textContent))`);
+  const menuOff = () => T.js(`return [...document.querySelectorAll('${MENU} [role=menuitem]:disabled')].map((c) => c.querySelector('.flex-1').textContent)`);
   const pick = async (name, word, group = 0) => {
     await menuOn(name, group);
-    await T.js(`[...document.querySelectorAll('.menu .menu-item')].find((c) => c.querySelector('.menu-name').textContent === ${JSON.stringify(word)}).click()`);
-    await T.until('the menu closed', `!document.querySelector('.menu')`);
+    await T.js(`[...document.querySelectorAll('${MENU} [role=menuitem]')].find((c) => c.querySelector('.flex-1').textContent === ${JSON.stringify(word)}).click()`);
+    await T.until('the menu closed', `!document.querySelector('${MENU}')`);
   };
   // a tab dragged onto a place (a selector) at a share of its width and height: what the page showed while over it
   // ([the drop zone, the overlay's edge colour]), then the drop
@@ -275,16 +276,18 @@ module.exports = (step, T) => {
     await menuOn('b.txt');
     assert.deepEqual(await menuSays(), ['Close', 'Close Others', 'Close to the Right', 'Close Saved', 'Close All', '-', 'Copy Path', 'Copy Relative Path', '-', 'Reveal in Side Bar', '-', 'Keep Open', 'Pin', '-', 'Split Right', 'Split Down']);
     assert.deepEqual(await menuOff(), ['Keep Open'], 'a kept tab has nothing to keep');
-    assert.deepEqual(await T.js(`const m = document.querySelector('.menu'), r = m.getBoundingClientRect(), t = document.querySelector('${FILE_TAB}[data-key="file:b.txt"]').getBoundingClientRect();
-      return [m.getAttribute('role'), document.activeElement.textContent, r.left >= t.left && r.top >= t.top && r.bottom <= innerHeight, [...m.querySelectorAll('.menu-key')].map((k) => k.textContent)]`), ['menu', 'CloseCtrl+W', true, ['Ctrl+W', 'Ctrl+\\']]);
+    // at the pointer; rows have 4px corners, the first and last 12px
+    assert.deepEqual(await T.js(`const m = document.querySelector('${MENU}'), r = m.getBoundingClientRect(), t = document.querySelector('${FILE_TAB}[data-key="file:b.txt"]').getBoundingClientRect(), rows = [...m.querySelectorAll('[role=menuitem]')];
+      return [document.activeElement.textContent, r.left >= t.left && r.top >= t.top && r.bottom <= innerHeight, [...m.querySelectorAll('.text-label-medium')].map((k) => k.textContent), [rows[0], rows[1], rows.at(-1)].map((x) => getComputedStyle(x).borderTopLeftRadius)]`),
+      ['CloseCtrl+W', true, ['Ctrl+W', 'Ctrl+\\'], ['12px', '4px', '12px']]);
     await shots('w04-tab-menu');
     T.key('Escape');
-    await T.until('Esc closes the menu', `!document.querySelector('.menu')`);
+    await T.until('Esc closes the menu', `!document.querySelector('${MENU}')`);
     await groupsAre('and nothing else', ['Chat a.txt b.txt c.txt d.txt*']);
     await menuOn('Chat');
     assert.deepEqual(await menuOff(), ['Copy Path', 'Copy Relative Path', 'Reveal in Side Bar', 'Keep Open', 'Pin'], 'the chat closes as any tab; it has no path and is never pinned');
-    await T.js(`document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))`);
-    await T.until('a click elsewhere closes the menu', `!document.querySelector('.menu')`);
+    await T.js(`document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`);
+    await T.until('a click elsewhere closes the menu', `!document.querySelector('${MENU}')`);
     // Pin: the tab moves to the strip's start, with a pin in place of its ×
     await pick('c.txt', 'Pin');
     await groupsAre('pinned', ['c.txt^ Chat a.txt b.txt d.txt*']);
@@ -330,7 +333,7 @@ module.exports = (step, T) => {
     await menuOn('names.js');
     assert.deepEqual(await menuOff(), []);
     T.key('Escape');
-    await T.until('closed', `!document.querySelector('.menu')`);
+    await T.until('closed', `!document.querySelector('${MENU}')`);
     await pick('names.js', 'Keep Open');
     await groupsAre('kept', ['a.txt names.js*']);
     // Reveal in Side Bar: the file's row in Files, its folder opened
@@ -347,12 +350,30 @@ module.exports = (step, T) => {
     await menuOn('names.js', 2);
     assert.deepEqual(await menuOff(), ['Keep Open', 'Split Right', 'Split Down'], 'with three groups there is no room for another');
     T.key('Escape');
-    await T.until('closed', `!document.querySelector('.menu')`);
+    await T.until('closed', `!document.querySelector('${MENU}')`);
     // a middle click closes too, as in VS Code
     await T.js(`document.querySelectorAll('.egroup')[1].querySelector('.doc-tab').dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }))`);
     await groupsAre('the middle click closed it, and its group', ['a.txt names.js*', 'names.js*']);
     await fresh();
     remove(names);
+  });
+
+  step('W4 the strip\'s "..." lists the open tabs in the shared menu: the shown one checked, the button pressed while it is open, the menu at its end; a pick shows that tab', async () => {
+    write({ 'a.txt': 'a\n', 'b.txt': 'b\n' });
+    await fresh();
+    for (const n of ['a.txt', 'b.txt']) await open(n);
+    const more = '.egroup.focus .group-actions [data-action="tabs"]', LIST = '[role=menu][aria-label="Open tabs"]';
+    await T.click(more);
+    await T.until('the list', `!!document.querySelector('${LIST}')`);
+    await T.until('the list in place', `!document.querySelector('${LIST}').getAnimations().length`);
+    assert.deepEqual(await T.js(`const m = document.querySelector('${LIST}'), b = document.querySelector('${more}');
+      return [[...m.querySelectorAll('[role=menuitemradio]')].map((r) => r.querySelector('.flex-1').textContent + (r.getAttribute('aria-checked') === 'true' ? '*' : '')), b.dataset.state, Math.round(m.getBoundingClientRect().right - b.getBoundingClientRect().right)]`),
+      [['Chat', 'a.txt', 'b.txt*'], 'pressed', 0]);
+    await T.js(`[...document.querySelectorAll('${LIST} [role=menuitemradio]')].find((r) => r.querySelector('.flex-1').textContent === 'a.txt').click()`);
+    await T.until('the list closed, the button no longer pressed', `!document.querySelector('${LIST}') && !document.querySelector('${more}')?.hasAttribute('data-state')`);
+    await groupsAre('a.txt shown', ['Chat a.txt* b.txt']);
+    await fresh();
+    remove(['a.txt', 'b.txt']);
   });
 
   step('W10 the parts are cards: the side bar, each editor group and the panel 4px apart and from the window\'s edges, 8px corners, a 1px line, the window\'s darker colour between them; the activity strip and the bars lie flat', async () => {

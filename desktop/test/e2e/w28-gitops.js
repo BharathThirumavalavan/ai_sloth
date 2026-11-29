@@ -184,8 +184,13 @@ module.exports = (step, T) => {
     await T.click('#scm-commit-more');
     await T.until('the split menu', `!!document.querySelector('${MENU('Commit actions')}')`);
     assert.deepEqual(await labelsIn('Commit actions'), ['Commit', 'Commit & Push', 'Commit & Sync']);
+    // M3: the arrow looks pressed while its menu is open, and the menu lines up with the arrow's end, 4px below, inside the side bar
+    await T.until('the menu in place', `!document.querySelector('${MENU('Commit actions')}').getAnimations().length`);
+    assert.deepEqual(await T.js(`const m = document.querySelector('${MENU('Commit actions')}').getBoundingClientRect(), b = document.querySelector('#scm-commit-more'), r = b.getBoundingClientRect(), side = document.querySelector('#side').getBoundingClientRect();
+      return [b.dataset.state, Math.round(m.right - r.right), Math.round(m.top - r.bottom), m.left >= side.left && m.right <= side.right]`), ['pressed', 0, 4, true]);
     await T.shot('w28-split');
     await pickIn('Commit actions', 'Commit');
+    await T.until('the arrow no longer pressed once its menu closes', `!document.querySelector('#scm-commit-more').hasAttribute('data-state')`);
     await statusSays('✓ work: committed.');
     assert.equal(git(fx.repo, 'log', '-1', '--format=%s'), 'w28 staged only');
   });

@@ -129,30 +129,30 @@ function tabMenu(gid, key, e) {
   const l = S.layout, lg = Layout.group(l, gid), t = lg.tabs.find((x) => x.key === key), T = tabKind(t), chat = t.kind === 'chat';
   const path = T.path?.(t), stuck = !!splitStuck(gid, key);
   const copy = (text) => { api.copy(text); status('✓ Copied.', 'ok'); };
-  Menu.open([
-    { id: 'close', label: 'Close', key: 'Ctrl+W', run: () => closeTab(key, gid) },
-    { id: 'close-others', label: 'Close Others', run: () => closeMany(gid, 'others', key) },
-    { id: 'close-right', label: 'Close to the Right', run: () => closeMany(gid, 'right', key) },
-    { id: 'close-saved', label: 'Close Saved', run: () => closeMany(gid, 'saved', key) },
-    { id: 'close-all', label: 'Close All', run: () => closeMany(gid, 'all', key) },
-    'sep',
-    { id: 'copy-path', label: 'Copy Path', disabled: !path, run: () => copy(path) },
-    { id: 'copy-rel', label: 'Copy Relative Path', disabled: !path, run: () => copy(T.rel(t)) },
-    'sep',
-    { id: 'reveal', label: 'Reveal in Side Bar', disabled: !T.reveal || (T.path && !T.rel(t)), run: () => T.reveal(t) },
-    'sep',
-    { id: 'keep', label: 'Keep Open', disabled: lg.preview !== key, run: () => setLayout(Layout.keepOpen(S.layout, gid, key)) },
-    { id: 'pin', label: t.pinned ? 'Unpin' : 'Pin', disabled: chat, run: () => setLayout(Layout.pin(S.layout, gid, key, !t.pinned)) },
-    'sep',
-    { id: 'split-right', label: 'Split Right', key: 'Ctrl+\\', disabled: stuck, run: () => splitTab(gid, key, 'right') },
-    { id: 'split-down', label: 'Split Down', disabled: stuck, run: () => splitTab(gid, key, 'down') },
-  ], { x: e.clientX, y: e.clientY }, { label: `The tab ${T.name(t)}` });
+  M3.menu({ label: `The tab ${T.name(t)}`, items: [
+    { value: 'close', label: 'Close', shortcut: 'Ctrl+W', onClick: () => closeTab(key, gid) },
+    { value: 'close-others', label: 'Close Others', onClick: () => closeMany(gid, 'others', key) },
+    { value: 'close-right', label: 'Close to the Right', onClick: () => closeMany(gid, 'right', key) },
+    { value: 'close-saved', label: 'Close Saved', onClick: () => closeMany(gid, 'saved', key) },
+    { value: 'close-all', label: 'Close All', onClick: () => closeMany(gid, 'all', key) },
+    'divider',
+    { value: 'copy-path', label: 'Copy Path', disabled: !path, onClick: () => copy(path) },
+    { value: 'copy-rel', label: 'Copy Relative Path', disabled: !path, onClick: () => copy(T.rel(t)) },
+    'divider',
+    { value: 'reveal', label: 'Reveal in Side Bar', disabled: !T.reveal || (T.path && !T.rel(t)), onClick: () => T.reveal(t) },
+    'divider',
+    { value: 'keep', label: 'Keep Open', disabled: lg.preview !== key, onClick: () => setLayout(Layout.keepOpen(S.layout, gid, key)) },
+    { value: 'pin', label: t.pinned ? 'Unpin' : 'Pin', disabled: chat, onClick: () => setLayout(Layout.pin(S.layout, gid, key, !t.pinned)) },
+    'divider',
+    { value: 'split-right', label: 'Split Right', shortcut: 'Ctrl+\\', disabled: stuck, onClick: () => splitTab(gid, key, 'right') },
+    { value: 'split-down', label: 'Split Down', disabled: stuck, onClick: () => splitTab(gid, key, 'down') },
+  ] }).open(e.target.closest('[data-key]'), M3.atPointer(e));
 }
 // "..." at a strip's right: every tab of the group, also the ones scrolled out of the strip.
 function tabList(gid, button) {
-  const lg = Layout.group(S.layout, gid), r = button.getBoundingClientRect();
-  Menu.open(lg.tabs.map((t) => ({ id: t.key, label: tabKind(t).name(t), icon: tabKind(t).icon(t), on: t.key === lg.active, run: () => showTab(t.key, gid) })),
-    { x: r.right - 220, y: r.bottom + 4 }, { label: 'Open tabs', anchor: button });
+  const lg = Layout.group(S.layout, gid);
+  M3.menu({ label: 'Open tabs', items: lg.tabs.map((t) => ({ value: t.key, label: tabKind(t).name(t), icon: tabKind(t).icon(t), selected: t.key === lg.active, onClick: () => showTab(t.key, gid) })) })
+    .open(button, { align: 'end' });
 }
 
 // ---- a group on the page ---------------------------------------------------------------------------------------
@@ -507,7 +507,7 @@ function filePage(g, draw) {
       const picked = String(getSelection()).trim();
       if (!picked || !e.target.closest('.fv-md')) return;
       e.preventDefault();
-      Menu.open([{ id: 'pad', label: 'Add to notepad', run: () => pinFile(g.doc, picked) }], { x: e.clientX, y: e.clientY }, { label: 'The selection' });
+      M3.menu({ label: 'The selection', items: [{ value: 'pad', label: 'Add to notepad', onClick: () => pinFile(g.doc, picked) }] }).open(g.fileBody, M3.atPointer(e));
     });
   }
   g.doc = g.find = null;

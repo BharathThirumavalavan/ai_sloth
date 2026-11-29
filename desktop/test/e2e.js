@@ -1613,11 +1613,11 @@ step('files: the task folder as a tree that starts closed, with VS Code\'s file 
   // the selected words' right-click menu: Add to notepad (nothing selected, no menu)
   const rightClick = `const para = document.querySelector('#file-body .fv-md p'), at = para.getBoundingClientRect(); para.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: at.left + 10, clientY: at.top + 5 }))`;
   await js(`getSelection().removeAllRanges(); ${rightClick}`);
-  assert.equal(await js(`return !!document.querySelector('.menu [data-cmd="pad"]')`), false, 'with nothing selected no Add to notepad');
+  assert.equal(await js(`return !!document.querySelector('[role=menu] [data-value="pad"]')`), false, 'with nothing selected no Add to notepad');
   assert.equal(fx.rows('notepad.jsonl').length, before);
   await js(`const r = document.createRange(); r.selectNodeContents(document.querySelector('.fv-md p')); getSelection().removeAllRanges(); getSelection().addRange(r); ${rightClick}`);
-  await until('with text selected the right-click menu offers it', `document.querySelector('.menu [data-cmd="pad"]')?.textContent === 'Add to notepad'`);
-  await click('.menu [data-cmd="pad"]');
+  await until('with text selected the right-click menu offers it', `document.querySelector('[role=menu] [data-value="pad"]')?.textContent === 'Add to notepad'`);
+  await click('[role=menu] [data-value="pad"]');
   await until('it says added', `document.querySelector('#status').textContent === '✓ Added to the notepad.'`);
   assert.deepEqual((({ by, title, text }) => [by, title, text])(fx.rows('notepad.jsonl').at(-1)), ['you', 'From summary.md', 'All six cases pass.']);
   assert.equal(fx.rows('notepad.jsonl').length, before + 1);

@@ -1131,8 +1131,7 @@ function onKey(e) {
   if (bound && (!over || bound[2] === 'help') && bound[3]() !== false) return e.preventDefault();
   // Esc closes what is open over the page (a menu, a dialog, a box being written); it is no way back from a page: its tab is
   if (e.key === 'Escape') {
-    if (Menu.isOpen()) Menu.close();
-    else if (!$('#task-quick').hidden) toggleTaskQuick(false);
+    if (!$('#task-quick').hidden) toggleTaskQuick(false);
     else if (!$('#tasks').hidden) toggleTasks(false);
     else if (!$('#secret').hidden) toggleSecret(false);
     else if (!$('#member').hidden) toggleMember(false);
@@ -1223,7 +1222,9 @@ function wire() {
   // deepest first, so every folder is closed, not only the outer ones (a stuck copy of a row is not the row)
   const openDirs = () => [...document.querySelectorAll('#grp-files .ft-dir[aria-expanded="true"]')].filter((r) => !r.closest('.tree-sticky'));
   $('#files-collapse').addEventListener('click', () => openDirs().reverse().forEach((r) => r.click()));
-  $('#files-collapse').addEventListener('pointerenter', (e) => { e.currentTarget.dataset.tip = openDirs().length ? 'Collapse all folders' : 'No folder is open: nothing to collapse'; });
+  const collapseOff = () => { const off = !openDirs().length; $('#files-collapse').disabled = off; $('#files-collapse').dataset.tip = off ? 'No folder is open: nothing to collapse' : 'Collapse all folders'; };
+  new MutationObserver(collapseOff).observe($('#grp-files'), { childList: true, subtree: true, attributeFilter: ['aria-expanded'] });
+  collapseOff();
   // links in notes, the footer and the panel; a known term shows its meaning under the input
   const follow = (e) => {
     const linked = e.target.closest?.('[data-href]'), term = e.target.closest?.('[data-term]');
