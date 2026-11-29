@@ -10,6 +10,9 @@
   --theme-secondary: #b1cbd1;
   --theme-tertiary: #fca675;
   --theme-background: #111415;
+  /* M3's static colour: a green (reference #c1f369, OKLCH 0.902 0.174 126.4) whose hue moves up to 15 degrees toward
+     the primary, as Material Color Utilities' harmonize does. Only the user's avatar wears it. */
+  --green-h: calc(126.4 + clamp(-15, (mod(h - 126.4 + 540, 360) - 180) * 0.5, 15));
   --tone-on-accent: clamp(0.305, (0.6 - l) * 1000, 0.95);
 }
 
@@ -47,6 +50,10 @@
   --color-inverse-on-surface: oklch(from var(--theme-background) calc(l + 0.123) c h);
   --color-inverse-primary: oklch(from var(--theme-primary) 0.474 calc(c * 0.7) h);
   --color-scrim: #000000;
+  --color-green: oklch(from var(--theme-primary) 0.902 0.174 var(--green-h));
+  --color-on-green: oklch(from var(--theme-primary) 0.305 0.082 var(--green-h));
+  --color-green-container: oklch(from var(--theme-primary) 0.389 0.097 var(--green-h));
+  --color-on-green-container: oklch(from var(--theme-primary) 0.907 0.112 var(--green-h));
 
   /* the five status roles: container (tone 30), its text (tone 90), the icon or dot (tone 80) */
   --color-neutral-container: #323536;
@@ -157,6 +164,10 @@
   --color-info-container: #cce5ff;
   --color-on-info-container: #001e31;
   --color-info-icon: #00629b;
+  --color-green: oklch(from var(--theme-primary) 0.5 0.157 var(--green-h));
+  --color-on-green: oklch(from var(--theme-primary) 0.98 0.01 var(--green-h));
+  --color-green-container: oklch(from var(--theme-primary) 0.9 0.07 var(--green-h));
+  --color-on-green-container: oklch(from var(--theme-primary) 0.25 0.104 var(--green-h));
   --color-error: #ba1a1a;
   --color-on-error: #ffffff;
   --color-error-container: #ffdad6;
