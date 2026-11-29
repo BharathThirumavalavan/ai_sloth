@@ -731,13 +731,20 @@ def rules_show(issue, g):
     return {**out, "notepads": notepads_list(issue, g)["notepads"]}
 
 
-def lint_repo(issue, g, run=False):
-    """Check whole repo, from the Rules page: with run, every lint rule that holds over each task repository (rules.py
-    lint-repo, which keeps the answer); without, the last answer kept, from the page or a session's lint_repo tool."""
+def lint_repo(issue, g, run=False, report=False):
+    """Run a lint check, from the Rules page: with run, every lint rule that holds over each task repository (rules.py
+    lint-repo, which keeps the answer); without, the last answer kept, from the page or a session's lint_repo tool.
+    report: the answer is also kept as a new global notepad (rules.py lint-report), only for the user's own button."""
     if not run:
         return R.load(g / "lint-repo.json", {}) or {"repos": []}
     ok, out = rules_cli("lint-repo", str(g), timeout=600)
-    return out if ok and "repos" in out else {"error": " ".join(out.get("problems") or []) or "The repositories could not be checked."}
+    if not (ok and "repos" in out):
+        return {"error": " ".join(out.get("problems") or []) or "The repositories could not be checked."}
+    if report:
+        made, rep = rules_cli("lint-report", str(g))
+        there = made and (R.SET.notepads_dir() / f"{rep['name']}.md").exists()  # a second check in the same minute replaces it
+        out["report"] = notepad_save(f"{rep['name']}.md", rep["text"], new=not there) if made else {"ok": False, "status": "The lint report could not be written."}
+    return out
 
 
 def pad_add(issue, g, title="", text="", source=None, files=None):

@@ -198,10 +198,10 @@ function foldSum(name, text, onlyFolded, count) {
 // The line under the input. A "sent" fades after a few seconds; a "not sent" stays until the user types again.
 // A success is a snackbar instead, and any newer line takes its place.
 let statusTimer, snack;
-function status(text, kind = '') {
+function status(text, kind = '', action) {  // action: { action, onAction } puts a button on the snackbar
   if (kind === 'ok') {
     if (!snack) document.body.append(snack = withId(M3.snackbar(), 'snackbar'));
-    snack.show(text);
+    snack.show(text, action);
     return status('');
   }
   if (text) snack?.hide();

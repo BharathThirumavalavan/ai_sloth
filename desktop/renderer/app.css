@@ -594,3 +594,16 @@ button.row:hover { background: var(--ask); }
 .item.lit, .note-row.lit { animation: none; outline: 1px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
 #chat { gap: 8px; }
 .item.you.show-time[data-time]::after { content: attr(data-time); align-self: flex-end; font-size: var(--fs-caps); color: var(--dim); }  /* drawn as ::after so the line's text stays its own */
+/* the profile card (shell.js) is the user's own: the user-primary roles (their avatar's green) take the accent roles */
+#profile {
+  --color-primary: var(--color-user-primary);
+  --color-on-primary: var(--color-on-user-primary);
+  --color-primary-container: var(--color-user-primary-container);
+  --color-on-primary-container: var(--color-on-user-primary-container);
+  --color-secondary-container: var(--color-user-primary-container);
+  --color-on-secondary-container: var(--color-on-user-primary-container);
+  --accent: var(--color-user-primary);
+}
+/* the New task tab, when picked, wears the task colour, as the Settings tab wears Settings' */
+[data-tab-kind="newtask"] { --color-secondary-container: var(--color-task-primary-container); --color-on-secondary-container: var(--color-on-task-primary-container); }
+[data-tab-kind="newtask"] > .icon:first-child { color: var(--color-task-primary); }  /* its icon, picked or not, as every task icon */

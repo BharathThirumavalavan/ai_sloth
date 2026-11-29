@@ -19,6 +19,13 @@
   }
 
   const HEADER = { small: 'text-title-small-emphasized', medium: 'text-title-medium-emphasized', large: 'text-title-large-emphasized', headline: 'text-headline-medium-emphasized' };
+  // M3's circular progress indicator, indeterminate: three quarters of a ring in the primary, turning.
+  function progressCircle({ size = 24, label = 'Working' } = {}) {
+    const svg = svgEl('svg', { viewBox: '0 0 24 24', width: size, height: size, role: 'progressbar', 'aria-label': label, class: 'shrink-0 animate-spin text-primary' });
+    svg.append(svgEl('circle', { cx: 12, cy: 12, r: 9, fill: 'none', stroke: 'currentColor', 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-dasharray': '42 57' }));
+    return svg;
+  }
+
   function header({ title, size = 'small', actions = [], level = 2 } = {}) {
     return h('div', { class: `flex min-h-9 items-center gap-1 font-sans ${size === 'headline' || size === 'large' ? 'px-4' : 'px-3'}` },
       h(`h${level}`, { class: `m-0 min-w-0 flex-1 truncate text-on-surface ${HEADER[size]}`, text: title }), ...actions);
@@ -226,5 +233,5 @@
   const elevation = ({ level = 0 } = {}) => h('div', { class: `box-border flex size-24 flex-col items-center justify-center gap-0.5 rounded-medium font-sans ${LEVEL[level]}` },
     h('span', { class: 'text-title-small-emphasized text-on-surface', text: `Level ${level}` }), h('span', { class: 'text-label-small text-on-surface-variant', text: `${SHADOW_DP[level]} dp` }));
 
-  Object.assign(root.M3, { SHAPES, shape, header, brandTitle, card, floatingCard, popover, menu, atPointer, dialog, dialogHeader, DIALOG_PANEL, divider, avatar, elevation });
+  Object.assign(root.M3, { SHAPES, shape, header, progressCircle, brandTitle, card, floatingCard, popover, menu, atPointer, dialog, dialogHeader, DIALOG_PANEL, divider, avatar, elevation });
 })(window);
