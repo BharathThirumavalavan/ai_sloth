@@ -256,7 +256,7 @@ function showPage(g, tab, owner) {
   let host = null;
   if (page && owner.get(page) !== g.id) {
     host = g.busy || (g.busy = g.body.appendChild(h('section', { class: 'view view-busy' }, h('span', { text: 'This shows in another group.' }),
-      h('button', { type: 'button', class: 'st-btn', text: 'Show it here', onclick: () => setLayout({ ...S.layout, focus: g.id }) }))));
+      M3.button({ label: 'Show it here', variant: 'outlined', onClick: () => setLayout({ ...S.layout, focus: g.id }) }))));
   } else if (page) {
     if (page.parentElement !== g.body) g.body.append(page);
     host = page;
@@ -559,8 +559,8 @@ async function paintFileTab(tab, { group }) {
 // (drop these edits, read the file again) or Keep mine (save over it).
 function saveFoot(tab, rt, gid) {
   const said = h('span', { class: 'fv-said-line', role: 'status' });
-  const reload = h('button', { type: 'button', class: 'st-btn', text: 'Reload', title: 'Reload: drop your edits and show the file as it is now', onclick: () => reloadFile(tab, rt) });
-  const keep = h('button', { type: 'button', class: 'st-btn st-save', text: 'Keep mine', title: 'Keep mine: save your text over the file', onclick: () => save(true, gid) });
+  const reload = withId(M3.button({ label: 'Reload', variant: 'outlined', onClick: () => reloadFile(tab, rt) }), null, { title: 'Reload: drop your edits and show the file as it is now' });
+  const keep = withId(M3.button({ label: 'Keep mine', onClick: () => save(true, gid) }), null, { title: 'Keep mine: save your text over the file' });
   const foot = h('div', { class: 'fv-foot', hidden: true }, said, reload, keep);
   foot.tell = (text, bad = false, changed = false) => {
     said.textContent = text;

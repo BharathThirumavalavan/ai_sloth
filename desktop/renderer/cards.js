@@ -168,8 +168,8 @@ function paintPermRow({ el, it, permRow }) {
   why.hidden = !p?.description;
   what.textContent = p?.what || '';  // as the session gave it: nothing is read from any file
   keyed(acts, [it.id, state], () => (state !== 'waiting' ? [] : [
-    h('button', { type: 'button', class: 'st-btn', 'data-perm': 'deny', text: 'Deny', onclick: () => answerPerm(p, 'deny') }),
-    h('button', { type: 'button', class: 'st-btn st-save', 'data-perm': 'allow', text: 'Allow', onclick: () => answerPerm(p, 'allow') })]));
+    withId(M3.button({ label: 'Deny', variant: 'outlined', onClick: () => answerPerm(p, 'deny') }), null, { 'data-perm': 'deny' }),
+    withId(M3.button({ label: 'Allow', onClick: () => answerPerm(p, 'allow') }), null, { 'data-perm': 'allow' })]));
 }
 
 async function answerPerm(p, choice) {
@@ -213,7 +213,7 @@ function toggleMode(show) {
       h('div', { class: 'mode-levels', role: 'radiogroup', 'aria-label': 'How much the team does by itself' }, MODE_LEVELS.map((l) => h('label', { class: `mode-level${pick === l ? ' on' : ''}` },
         h('input', { type: 'radio', name: 'mode-level', value: l.id, checked: pick === l, onchange: () => { pick = l; paintBox(); } }), h('span', { class: 'mode-name', text: l.words })))),
       h('p', { class: 'mode-about text-body-small text-on-surface-variant', 'aria-live': 'polite', text: pick.about }),
-      h('div', { class: 'ap-buttons' }, h('button', { class: 'st-btn', type: 'button', 'data-mode': 'cancel', text: 'Cancel', onclick: () => toggleMode(false) }),
+      h('div', { class: 'ap-buttons' }, withId(M3.button({ label: 'Cancel', variant: 'outlined', onClick: () => toggleMode(false) }), null, { 'data-mode': 'cancel' }),
         M3.tooltip(h('button', { class: pick.risky ? 'go' : 'stay', 'data-mode': pick.id, disabled: pick === modeLevel(), text: pick.risky ? `I accept: use ${pick.words}` : `Use ${pick.words}`, onclick: () => setMode(pick.id, true) }),
           pick === modeLevel() ? `${pick.words} is the mode now: pick another level to switch` : null)));
     $('#mode-box input:checked').focus();

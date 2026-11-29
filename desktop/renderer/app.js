@@ -780,7 +780,7 @@ function openSecret(key) {
   const peek = s.hint ? `${s.hint}••••` : s.stuck ? 'could not be moved to the keyring (gpg could not unlock it)' : 'no preview';
   $('#sv-facts').replaceChildren(h('dt', { text: 'Value' }), h('dd', { 'data-peek': '', text: peek }),
     h('dt', { text: 'For' }), h('dd', { text: s.shared ? 'every task' : 'this task' }), h('dt', { text: 'Saved' }), h('dd', { text: hm(s.saved) }));
-  const btn = (sv, text, onclick, danger) => h('button', { type: 'button', class: `st-btn${danger ? ' danger' : ''}`, 'data-sv': sv, text, onclick });
+  const btn = (sv, text, onclick, danger) => withId(M3.button({ label: text, variant: danger ? 'error' : 'outlined', onClick: onclick }), null, { 'data-sv': sv });
   const paint = (asking) => {
     $('#sv-buttons').replaceChildren(...(asking
       ? [h('span', { class: 'ask', text: s.shared ? `Delete ${s.name} for every task?` : `Delete ${s.name}?` }), btn('keep', 'Cancel', () => paint(false)), btn('remove', 'Yes, delete', () => deleteSecret(s), true)]
@@ -971,8 +971,8 @@ function commentBox(placeholder, ok, onAdd, top = null) {
   const add = () => { const text = box.value.trim(); if (!text) return box.focus(); return onAdd(text); };
   box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); add(); } });
   return h('div', { class: 'rv-edit' }, top, box, h('div', { class: 'rv-btns' },
-    h('button', { type: 'button', class: 'st-btn', text: 'Cancel', title: 'Cancel (Esc)', onclick: closeEditor }),
-    h('button', { type: 'button', class: 'st-save rv-ok', text: ok, title: `${ok} (Enter)`, onclick: add })));
+    withId(M3.button({ label: 'Cancel', variant: 'outlined', onClick: closeEditor }), null, { title: 'Cancel (Esc)', 'data-act': 'cancel' }),
+    withId(M3.button({ label: ok, onClick: add }), null, { title: `${ok} (Enter)`, class: 'rv-ok' })));
 }
 
 // A saved comment opened, as on GitHub (a diff comment and a report's suggestion alike): its words formatted, and at its
@@ -983,12 +983,12 @@ function savedCard(text, on, cls = '') {
   const words = h('div', { class: 'rv-text md', title: 'Click to edit', onclick: (e) => { if (!e.target.closest('.link')) edit(); } },
     MD.markdown(text).map((n) => Files.dom(n)));
   const box = h('textarea', { class: 'rv-in', rows: 3, 'aria-label': 'Your comment' });
-  const btn = (cl, label, onclick, icon) => { const b = h('button', { type: 'button', class: cl, text: label, onclick }); if (icon) b.prepend(Files.icon(icon)); return b; };
-  const save = btn('st-save rv-ok', 'Save', () => { const t = box.value.trim(); if (t && t !== text) on.save(t); });
-  const editBtn = btn('st-btn', 'Edit', () => edit(), 'edit');
-  const plain = [btn('st-btn', 'Cancel', () => on.close()), editBtn, btn('st-btn danger', 'Delete', () => ask(true), 'trash'), save];
+  const btn = (act, label, onclick, variant = 'outlined', icon) => withId(M3.button({ label, variant, icon, onClick: onclick }), null, { 'data-act': act, class: act === 'save' ? 'rv-ok' : null });
+  const save = btn('save', 'Save', () => { const t = box.value.trim(); if (t && t !== text) on.save(t); }, 'filled');
+  const editBtn = btn('edit', 'Edit', () => edit(), 'outlined', 'edit');
+  const plain = [btn('cancel', 'Cancel', () => on.close()), editBtn, btn('delete', 'Delete', () => ask(true), 'error', 'delete'), save];
   const foot = h('div', { class: 'rv-btns' });
-  const ask = (yes) => foot.replaceChildren(...(yes ? [h('span', { class: 'rv-ask', text: 'Delete this comment?' }), btn('st-btn', 'Cancel', () => ask(false)), btn('st-btn danger', 'Yes, delete', () => on.remove(), 'trash')] : plain));
+  const ask = (yes) => foot.replaceChildren(...(yes ? [h('span', { class: 'rv-ask', text: 'Delete this comment?' }), btn('cancel', 'Cancel', () => ask(false)), btn('delete', 'Yes, delete', () => on.remove(), 'error', 'delete')] : plain));
   function edit() {
     if (!box.isConnected) { box.value = text; words.replaceWith(box); editBtn.disabled = true; }
     box.focus();
@@ -1216,7 +1216,7 @@ function wire() {
   addEventListener('focus', paintSecrets);  // the ai_sloth command or another window may have changed them
   document.querySelectorAll('.group').forEach(wireFold);
   document.querySelectorAll('button.add[title], button.icon-btn[title]').forEach((b) => M3.tooltip(b, b.title));  // the page's own icon buttons
-  M3.pressShapes(':is(.icon-btn, button.add, .pin, .st-btn, .st-save, .tiny, .alert-restart, #mode-box .ap-buttons button, #tasks-list button, #tasks-pages button, .group-actions > button, .member-line .twist, .plan-old):not(:disabled)');  // buttons made by hand
+  M3.pressShapes(':is(.icon-btn, button.add, .pin, .tiny, .alert-restart, #mode-box .ap-buttons button:not([data-variant]), #tasks-list button, #tasks-pages button, .group-actions > button, .member-line .twist, .plan-old):not(:disabled)');  // buttons made by hand
   $('#files-refresh').dataset.refresh = 'files';
   Panes.reloads('files', () => S.filesTree.refresh());
   Panes.reloads('team', refreshTeam);

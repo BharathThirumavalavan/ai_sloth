@@ -670,7 +670,7 @@ step('a code review on the diff, as on GitHub: a + beside a line (or "Comment on
   assert.deepEqual(await js(`const b = document.querySelector('#diff-body').getBoundingClientRect(), e = document.querySelector('.rv-edit').getBoundingClientRect(), t = document.querySelector('.rv-edit textarea').getBoundingClientRect(), btns = [...document.querySelectorAll('.rv-edit .rv-btns button')];
     return [btns.map((x) => x.textContent), btns.every((x) => { const r = x.getBoundingClientRect(); return r.top >= t.bottom && r.bottom <= b.bottom && r.top >= b.top && r.left >= b.left && r.right <= b.right; }), Math.abs(btns.at(-1).getBoundingClientRect().right - t.right) <= 1, e.width >= b.width * 0.8, ${diffEd()}.getScrollWidth() <= ${diffEd()}.getLayoutInfo().width]`),
   [['Cancel', 'Add to review'], true, true, true, true], 'Cancel and Add to review sit under the words at the bottom right, the box across the editor, all in view');
-  await click('.rv-edit .rv-btns .st-btn');
+  await click('.rv-edit .rv-btns [data-act="cancel"]');
   await until('Cancel closes the box', `!document.querySelector('.rv-edit')`);
   // Add to review adds too
   await actionOpens(3);
@@ -711,10 +711,10 @@ step('a code review on the diff, as on GitHub: a + beside a line (or "Comment on
   await until('its two comments are back on their lines', `document.querySelectorAll('#diff-body .rv-note').length === 2`);
   await click('#diff-body .rv-note');
   await until('the first opens as a card', `document.querySelector('#diff-body .rv-card .rv-text')?.textContent === 'why is this needed?'`);
-  assert.deepEqual(await js(`const c = document.querySelector('#diff-body .rv-card'); return [[...c.querySelectorAll('.rv-btns button')].map((b) => [b.textContent, !!b.querySelector('svg'), b.disabled]), !!c.querySelector('.icon-btn')]`),
+  assert.deepEqual(await js(`const c = document.querySelector('#diff-body .rv-card'); return [[...c.querySelectorAll('.rv-btns button')].map((b) => [(${buttonWords})(b), !!b.querySelector('.icon'), b.disabled]), !!c.querySelector('.icon-btn')]`),
     [[['Cancel', false, false], ['Edit', true, false], ['Delete', true, false], ['Save', false, true]], false], 'Save is off until the words change; no × on it');
   await shot('t033-saved-comment');
-  await click('#diff-body .rv-card .rv-btns .st-btn');
+  await click('#diff-body .rv-card .rv-btns [data-act="cancel"]');
   await until('Cancel closes it and changes nothing', `!document.querySelector('#diff-body .rv-card') && [...document.querySelectorAll('#diff-body .rv-note')].map((x) => x.textContent).join() === 'why is this needed?,rename this'`);
   // a click on its words puts them in a box; what is saved shows formatted
   await click('#diff-body .rv-note');
@@ -727,9 +727,9 @@ step('a code review on the diff, as on GitHub: a + beside a line (or "Comment on
   await until('saved and closed, its words formatted', `!document.querySelector('#diff-body .rv-card') && document.querySelector('#diff-body .rv-note strong')?.textContent === 'this'`);
   // Delete asks first; Yes, delete deletes it
   await click('#diff-body .rv-note');
-  await click('#diff-body .rv-card .st-btn.danger');
+  await click('#diff-body .rv-card [data-act="delete"]');
   await until('asked first', `document.querySelector('#diff-body .rv-card .rv-ask')?.textContent === 'Delete this comment?' && document.querySelectorAll('#diff-body .rv-note').length === 1`);
-  await click('#diff-body .rv-card .st-btn.danger');
+  await click('#diff-body .rv-card [data-act="delete"]');
   await until('the first is gone', `[...document.querySelectorAll('#diff-body .rv-note')].map((x) => x.textContent).join() === 'rename this' && document.querySelector('${SUBMIT}')?.textContent.endsWith('Submit review · 2')`);
   const sends = () => fx.calls().filter((c) => c[0] === 'send').length, before = sends();
   await click(SUBMIT);
@@ -1729,16 +1729,16 @@ step('suggestions on a report: selected words open a box, each suggestion is mar
   // a mark opens its suggestion as the same card as a saved diff comment: words formatted, Cancel, Edit, Delete, Save
   await click('#file-body .sg-mark[data-n="1"]');
   await until('the suggestion under its mark', `document.querySelector('.sg-note.rv-card .rv-text')?.textContent === 'say which six'`);
-  assert.deepEqual(await js(`return [[...document.querySelectorAll('.sg-note .rv-btns button')].map((b) => b.textContent), !!document.querySelector('.sg-note .icon-btn')]`), [['Cancel', 'Edit', 'Delete', 'Save'], false]);
+  assert.deepEqual(await js(`return [[...document.querySelectorAll('.sg-note .rv-btns button')].map((b) => (${buttonWords})(b)), !!document.querySelector('.sg-note .icon-btn')]`), [['Cancel', 'Edit', 'Delete', 'Save'], false]);
   await click('.sg-note .rv-btns button:nth-child(2)');  // Edit
   await js(`const t = document.querySelector('.sg-note textarea'); t.value = 'say which **six**'; t.dispatchEvent(new Event('input'))`);
   key('Enter');
   await until('Enter saves the change; its mark keeps it', `!document.querySelector('.sg-note') && document.querySelector('#file-body .sg-mark[data-n="1"]').title === 'say which **six**'`);
   await click('#file-body .sg-mark[data-n="1"]');
   await until('opened again, formatted', `document.querySelector('.sg-note .rv-text strong')?.textContent === 'six'`);
-  await click('.sg-note .st-btn.danger');
+  await click('.sg-note [data-act="delete"]');
   await until('Delete asks first', `document.querySelector('.sg-note .rv-ask')?.textContent === 'Delete this comment?'`);
-  await click('.sg-note .st-btn.danger');
+  await click('.sg-note [data-act="delete"]');
   await until('one left', `!document.querySelector('.sg-note') && document.querySelectorAll('#file-body .sg-mark').length === 1 && CSS.highlights.get('sg-mark').size === 1 && ${share} === 'Share with team · 1'`);
   const sends = () => fx.calls().filter((c) => c[0] === 'send').length, before = sends();
   await click(SHARE);
@@ -2343,7 +2343,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await until('the open row is titled as its fields say', `document.querySelector('.st-row.open .st-v')?.textContent.startsWith('Builder · sonnet')`);
   // its skills: only what this computer has can be added; the one it has is offered
   await choose('.st-edit [data-add-chip="skills"]', 'ponytail:ponytail');
-  await until('the skill as a chip', `[...document.querySelectorAll('.st-edit .st-chip')].map((x) => x.firstChild.textContent).join() === 'ponytail:ponytail' && !document.querySelector('.st-edit .st-chip.missing')`);
+  await until('the skill as a chip', `[...document.querySelectorAll('.st-edit [data-chip]')].map((x) => x.dataset.chip).join() === 'ponytail:ponytail' && !document.querySelector('.st-edit [data-chip][data-missing]')`);
   assert.deepEqual(await js(`return [getComputedStyle(document.querySelector('.st-edit .st-chips')).rowGap, getComputedStyle(document.querySelector('.st-edit > .st-actions')).marginTop]`), ['8px', '8px'], 'rows of chips apart, buttons a little below');
   assert.deepEqual(await js(`return [getComputedStyle(document.querySelector('[data-big="open"]')).borderTopWidth, document.querySelector('[data-add="session"]').dataset.variant]`), ['0px', 'outlined'], 'plain buttons are outlined');
   await shot('settings-skills');
@@ -2532,7 +2532,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await choose('[data-connection="task_platform"]', 'linear');
   await choose('[data-connection="messages"]', '');
   await choose('[data-add-chip="tools"]', 'agent-smith');
-  await until('the tool as a chip', `[...document.querySelectorAll('[data-chips="tools"] .st-chip')].map((x) => x.firstChild.textContent).join() === 'agent-smith'`);
+  await until('the tool as a chip', `[...document.querySelectorAll('[data-chips="tools"] [data-chip]')].map((x) => x.dataset.chip).join() === 'agent-smith'`);
   await shot('settings-connections');
   await click(SAVE);
   await until('saved', `document.querySelector('.st-said.ok')?.textContent === 'Saved preset pairdir. It applies to tasks you start next.'`);
