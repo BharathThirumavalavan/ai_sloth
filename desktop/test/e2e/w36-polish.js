@@ -74,6 +74,21 @@ module.exports = (step, T) => {
     for (const size of [16, 32, 48, 64, 128, 256, 512]) assert.deepEqual(nativeImage.createFromPath(path.join(desktop, 'build/icons', `${size}x${size}.png`)).getSize(), { width: size, height: size }, `${size}px icon`);
   });
 
+  step('W36 the task area (switcher pill and menu, Tasks board, New task) wears its own colour from one token; the rest of the window keeps the teal', async () => {
+    await T.click(CHAT);
+    const role = (n, sel = 'body') => T.js(`const s = Object.assign(document.createElement('span'), { style: 'color: var(--color-${n})' }); document.querySelector('${sel}').append(s); const c = getComputedStyle(s).color; s.remove(); return c`);
+    const [task, taskBox, teal, tealBox] = [await role('task'), await role('task-container'), await role('primary'), await role('primary-container')];
+    assert.notEqual(task, teal, 'the task colour is not the teal');
+    assert.equal(await T.js(`return getComputedStyle(document.querySelector('#command-center')).backgroundColor`), taskBox, 'the switcher pill is the task container');
+    for (const sel of ['#title-center', '#task-quick', '#board']) assert.equal(await role('primary', sel), task, `${sel} takes the task colour as its accent`);
+    await T.js(`openNewTask()`);
+    await T.until('the New task page', `!!document.querySelector('[data-task-area] #nt-task')`);
+    assert.equal(await role('primary', '[data-task-area]:has(#nt-task)'), task, 'the New task page takes it too');
+    assert.equal(await role('primary', '#chat-box'), teal, 'the chat keeps the teal');
+    assert.equal(await role('primary-container', '#activity'), tealBox, 'the rail keeps the teal container');
+    await T.js(`document.querySelector('.egroup [data-key="newtask"] [data-part=close]')?.click()`);
+  });
+
   step('W36 a narrow window: the folder name stays whole in the title, the active tab scrolls into view, and the Appearance preview wraps inside its page', async () => {
     await T.click(CHAT);
     const was = T.win.getContentSize();
