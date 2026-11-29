@@ -646,6 +646,7 @@ step('a code review on the diff, as on GitHub: a + beside a line (or "Comment on
   await until('one column', `!document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side')`);
   assert.equal(await js(`return ${submit}`), null, 'no Submit review with no comment');
   assert.equal(await js(`return ${diffEd()}.getAction('sloth.comment')?.label`), 'Comment on this line');
+  await sleep(SETTLE);  // the floating group has risen in
   const headBefore = await boxes([ACT('diff-view')]);
   // the + shows only beside the line under the pointer, and names its line
   const [n1, t1] = await cites(3);
@@ -1967,8 +1968,9 @@ step('scrolled up in the chat, a floating Latest goes back to the newest message
   await until('scrolled up: Latest shows', `!document.querySelector('#new-hint').hidden && document.querySelector('#new-hint .label').textContent === 'Latest' && document.querySelector('#new-hint .icon').textContent === 'arrow_downward'`);
   const after = await boxes(['#chat', '#composer']);
   assert.deepEqual(after, before.slice(0, 2), 'it floats: the chat and the message box keep their place');
-  assert.deepEqual(await js(`const b = document.querySelector('#new-hint').getBoundingClientRect(), c = ${chat}.getBoundingClientRect(), m = document.querySelector('#composer').getBoundingClientRect(); return [b.bottom <= m.top, c.right - b.right <= 40, c.bottom - b.bottom <= 40]`),
-    [true, true, true], 'at the chat\'s bottom right, above the message box');
+  assert.deepEqual(await js(`const b = document.querySelector('#new-hint').getBoundingClientRect(), c = ${chat}.getBoundingClientRect(), m = document.querySelector('#composer').getBoundingClientRect(); const chip = document.querySelector('#agents-chip'), shown = !!chip?.getClientRects().length;
+    return [b.bottom <= m.top, c.right - b.right <= 40, shown ? b.bottom <= chip.getBoundingClientRect().top : c.bottom - b.bottom <= 40]`),
+    [true, true, true], 'at the chat\'s bottom right, above the message box and the agents chip');
   await shot('t033-latest');
   await click('#new-hint');
   await until('at the newest message, and the button hides', `document.querySelector('#new-hint').hidden && ${chat}.scrollHeight - ${chat}.scrollTop - ${chat}.clientHeight < 24`);

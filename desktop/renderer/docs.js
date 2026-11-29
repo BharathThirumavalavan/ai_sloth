@@ -934,6 +934,7 @@ function wireDocs() {
   $('#side-scroll').addEventListener('dblclick', (e) => { const t = activeTab(); if (t && e.target.closest('[data-path]:not([aria-expanded])')) setLayout(Layout.keepOpen(S.layout, S.layout.focus, t.key)); });
   document.addEventListener('dragend', endDrag);
   document.addEventListener('selectionchange', paintSelectionPill);
+  new ResizeObserver(() => document.documentElement.style.setProperty('--composer-h', `${$('#composer').offsetHeight}px`)).observe($('#composer'));
   $('#files-add').addEventListener('click', () => newFile());
   $('#files-folder').addEventListener('click', () => newFolder(''));
 }

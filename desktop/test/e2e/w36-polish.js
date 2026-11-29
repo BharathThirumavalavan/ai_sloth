@@ -108,7 +108,7 @@ module.exports = (step, T) => {
     await T.until('the chat scrolls', `document.querySelector('#chat').scrollHeight > document.querySelector('#chat').clientHeight + 100`, 15000);
     await T.js(`const c = document.querySelector('#chat'); c.scrollTop = 0; c.dispatchEvent(new Event('scroll'))`);
     await T.until('the hint shows', `!document.querySelector('#new-hint').hidden`);
-    assert.equal(await T.js(`return getComputedStyle(document.querySelector('#chat')).paddingBottom`), '48px');
+    assert.equal(await T.js(`return getComputedStyle(document.querySelector('#chat')).paddingBottom`), await T.js(`return document.querySelector('#agents-chip')?.getClientRects().length ? '120px' : '48px'`), 'room for Latest, and for the agents chip when it shows');
     await T.click('#new-hint');
     await T.until('at the bottom the hint hides', `document.querySelector('#new-hint').hidden`);
     assert.ok(await T.js(`return !document.querySelector('#chat').classList.contains('hinted')`), 'the room goes');
