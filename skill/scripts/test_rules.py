@@ -480,5 +480,59 @@ subprocess.run([sys.executable, str(HERE / "rules.py"), "show"], capture_output=
 ok("F7 a broken Lint rules.json stops the fold: Lint guidelines stays a notepad, nothing is lost",
    (BROKEN / "notepads" / "Lint guidelines.md").read_text() == LINT_GUIDELINES and (BROKEN / "notepads" / "Lint rules.json").read_text() == "{ not json")
 
+# ---- Check whole repo: every rule that holds, over all of a repository's files ----
+(T / "notepads" / "Lint rules.json").write_text(json.dumps(SHIPPED))
+(REPO / ".gitignore").write_text("node_modules\ndist\n")
+(REPO / "web").mkdir(exist_ok=True)
+(REPO / "web" / "w.jsx").write_text("console.log(1);\nuseEffect(() => go(), []);\n")
+(REPO / "dist").mkdir()
+(REPO / "dist" / "bundle.js").write_text("console.log(1);\n")
+Path(f"{ES}.out").write_text(json.dumps([{"filePath": str(REPO / "web" / "w.jsx"), "messages": [
+    {"ruleId": "no-restricted-syntax", "message": "No debugging output left in.", "line": 1, "endLine": 1},
+    {"ruleId": "react-hooks/exhaustive-deps", "message": "React Hook useEffect has a missing dependency: 'go'", "line": 2, "endLine": 2}]}]))
+(FAKE / "ruff.out").write_text(json.dumps([{"filename": str(REPO / "api" / "a.py"), "code": "ERA001", "message": "Found commented-out code", "location": {"row": 3}}]))
+os.environ["PATH"] = f"{FAKE}:{real_path}"
+whole = rules.lint_repo(REPO)
+os.environ["PATH"] = real_path
+es_args = Path(f"{ES}.args").read_text().split("\n")
+ok("R1 every finding in the repository counts, not only changed lines, with its file, line and text",
+   [(f["rule"], f["path"], f["lines"], f["text"]) for f in whole["findings"]] == [
+       ("L4", "web/w.jsx", [1, 1], "console.log(1);"), ("L2", "web/w.jsx", [2, 2], "useEffect(() => go(), []);"), ("L5", "api/a.py", [3, 3], "# one note")]
+   and whole["missing"] == [] and whole["rules"] == ["L1", "L2", "L3", "L4", "L5", "L6", "L7"])
+ok("R2 the linter gets the repository's own files and none it ignores", "web/w.jsx" in es_args and "dist/bundle.js" not in es_args
+   and not any(a.startswith("node_modules") for a in es_args) and "--stdin" not in es_args)
+(NOBIN / "git").symlink_to(shutil.which("git"))
+os.environ["PATH"] = str(NOBIN)
+lacking = rules.lint_repo(REPO)
+os.environ["PATH"] = real_path
+ok("R3 a linter that is not installed is named with its install command; the other language still runs",
+   any("Install it with `pipx install ruff`" in m for m in lacking["missing"]) and [f["rule"] for f in lacking["findings"]] == ["L4", "L2"])
+os.environ["PATH"] = f"{FAKE}:{real_path}"
+os.environ["SHARED_SPACE_ROOT"] = str(T)
+ok_tool, said = notepad_mcp.call("group.sh", ISSUE, "builder", "lint_repo", {"repo": "app"})
+none_tool = notepad_mcp.call("group.sh", ISSUE, "builder", "lint_repo", {"repo": "nope"})
+os.environ["PATH"] = real_path
+kept = json.loads((G / "lint-repo.json").read_text())
+ok("R4 the agent's tool answers the findings per repository, and the Rules page reads the same, kept in the group folder",
+   ok_tool and json.loads(said)["repos"][0]["total"] == 3 and [r["repo"] for r in kept["repos"]] == [str(REPO.resolve())]
+   and len(kept["repos"][0]["findings"]) == 3 and none_tool == (False, "No task repository is called nope."))
+cli = subprocess.run([sys.executable, str(HERE / "rules.py"), "lint-repo", str(G)], capture_output=True, text=True, env={**os.environ, "PATH": f"{FAKE}:{real_path}"})
+ok("R5 rules.py lint-repo answers the same in JSON", [len(r["findings"]) for r in json.loads(cli.stdout)["repos"]] == [3])
+REAL = T / "real"
+(REAL / "src").mkdir(parents=True)
+(REAL / "package.json").write_text(json.dumps({"name": "real", "private": True, "dependencies": {"react": "18.3.1"}}))
+npm = shutil.which("npm") and subprocess.run(["npm", "install", "--offline", "--no-audit", "--no-fund", "--save-dev", "eslint@9", "eslint-plugin-react-hooks@5"],
+                                            cwd=REAL, capture_output=True, text=True, timeout=180)
+if not npm or npm.returncode:
+    print(f"skip R6 a real ESLint and eslint-plugin-react-hooks: npm could not install them offline ({'no npm' if not npm else next((x for x in npm.stderr.splitlines() if "error" in x.lower()), npm.stderr.strip()[:120] or "?")})")
+else:
+    (REAL / "src" / "a.jsx").write_text('import { useEffect } from "react";\nexport function A({ go }) {\n  useEffect(() => { go(); }, []);\n  return null;\n}\n')
+    (REAL / ".gitignore").write_text("node_modules\n")
+    git(REAL, "init", "-q")
+    (T / "notepads" / "Lint rules.json").write_text(json.dumps({**SHIPPED, "rules": SHIPPED["rules"][1:2]}))
+    real = rules.lint_repo(REAL)
+    ok("R6 a real ESLint with eslint-plugin-react-hooks finds the useEffect without its dependency",
+       [(f["rule"], f["path"], f["lines"]) for f in real["findings"]] == [("L2", "src/a.jsx", [3, 3])] and real["missing"] == [])
+
 print(f"test_rules: {passed} passed, {len(failed)} failed")
 sys.exit(1 if failed else 0)

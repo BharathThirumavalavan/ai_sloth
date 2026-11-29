@@ -91,6 +91,9 @@ application notes at the end of this prompt.
   rule, file and lines: fix every line it names in one retry. A false alarm is never worked around (no other wording,
   no shell write): message the coordinator `QUESTION Point <n> — rule <id> at <file>:<line> is a false alarm because
   <why>` with the refused lines word for word, and work on what the card names meanwhile.
+- The user's lint rules (Lint rules.json) run with the linter installed in each repository, on what each step adds.
+  Before BUILT, run mcp__notepad__lint_repo on the repositories you changed and fix what it finds in your lines. A
+  stop blocked with "Lint: ..." says a linter or package is missing: never install it; the user is told and decides.
 - While the work is paused nothing can be changed. A `FIX ... put back what deviation card c<m> lists`: change only
   those files back, nothing else.
 - When the coordinator names a form for a report (detail, again, how), write it so: `group.sh check-report <file>
