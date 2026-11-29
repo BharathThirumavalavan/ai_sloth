@@ -1502,7 +1502,9 @@ if max(words) > 60:
     # (builder and tester are named too: a group whose file is gone or unreadable still has them stopped)
     for r in $({ roles | grep -vx coordinator; printf '%s\n' builder tester; } | awk '!seen[$0]++') coordinator conversation; do
       "$HC" kill "$issue-$r" >/dev/null 2>&1 && echo "stopped $issue-$r" || true
-    done ;;
+    done
+    # plain shells a task opened before terminals moved to the window ("terminals"): nothing reopens them
+    for r in $(jq -r '.terminals // [] | .[]' "$G/group.json" 2>/dev/null); do "$HC" rm "$issue-$r" >/dev/null 2>&1 && echo "stopped $issue-$r" || true; done ;;
 
   *) sed -n '2,18p' "$0" ;;
 esac
