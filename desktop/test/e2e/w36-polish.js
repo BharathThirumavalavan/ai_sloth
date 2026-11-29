@@ -65,6 +65,15 @@ module.exports = (step, T) => {
     await T.until('the dark colours back', `[...document.querySelectorAll('#peek-screen .sl')].some((e) => e.style.color === 'rgb(230, 230, 230)')`, 8000);
   });
 
+  step('W36 the window, the dock entry and notifications use the logo clipped to the title bar\'s Gem: transparent outside it, the face whole inside; the build has every size', async () => {
+    const { nativeImage } = require('electron'), path = require('node:path'), desktop = path.join(__dirname, '..', '..');
+    const at = (img, x, y) => img.toBitmap()[(y * img.getSize().width + x) * 4 + 3];  // the alpha of one pixel
+    const icon = nativeImage.createFromPath(path.join(desktop, 'icon.png'));
+    assert.deepEqual(icon.getSize(), { width: 512, height: 512 });
+    assert.deepEqual([at(icon, 0, 0), at(icon, 511, 0), at(icon, 256, 256), at(icon, 256, 4), at(icon, 256, 508)], [0, 0, 255, 255, 0], 'corners clear, the middle and top tip opaque, below the Gem\'s base clear');
+    for (const size of [16, 32, 48, 64, 128, 256, 512]) assert.deepEqual(nativeImage.createFromPath(path.join(desktop, 'build/icons', `${size}x${size}.png`)).getSize(), { width: size, height: size }, `${size}px icon`);
+  });
+
   step('W36 a narrow window: the folder name stays whole in the title, the active tab scrolls into view, and the Appearance preview wraps inside its page', async () => {
     await T.click(CHAT);
     const was = T.win.getContentSize();
