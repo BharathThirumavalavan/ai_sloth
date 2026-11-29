@@ -57,7 +57,7 @@ module.exports = (step, T) => {
       ['review-notes', 'Read the task\'s notes before a review.'], false, 'true'],
     'its name and folder on the tab; who uses it first: no member of the team new tasks start with, another preset as a chip; the front matter as the title and the line under it, never as YAML; its row lit');
     assert.deepEqual(await T.js(`return [...document.querySelectorAll(${JSON.stringify('.egroup.focus .page-actions [data-act]')})].map((b) => b.dataset.act + ':' + b.dataset.variant)`),
-      ['skill-edit:fab'], 'the M3 FAB alone floats on the page, Edit; Remove only while editing');
+      ['skill-edit:fab'], 'the M3 FAB, Edit, floats on the page');
     await shots('w19-skill-tab');
   });
 
@@ -66,7 +66,7 @@ module.exports = (step, T) => {
     const BOX = `${PAGE} textarea`;
     await T.until('the box holds the file\'s text', `document.querySelector(${JSON.stringify(BOX)})?.value === ${JSON.stringify(REVIEW)}`);
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('.egroup.focus .page-actions [data-act]')].map((b) => b.dataset.act + ':' + b.dataset.variant)`),
-      ['skill-save:filled', 'skill-cancel:elevated', 'skill-remove:elevated', 'skill-close:fab'], 'the FAB menu opens: Save (the one filled item), Cancel and Remove above the close button');
+      ['skill-save:filled', 'skill-cancel:elevated', 'skill-close:fab'], 'the FAB menu opens: Save (the one filled item) and Cancel above the close button');
     const write = (text) => T.js(`const t = document.querySelector(${JSON.stringify(BOX)}); t.value = ${JSON.stringify(text)}; t.dispatchEvent(new Event('input')); t.focus(); return 1`);
     await write(REVIEW.replace('name: review-notes', 'name: other'));
     await T.until('the tab shows edits not saved', `document.querySelector(${JSON.stringify(TAB)}).classList.contains('dirty')`);

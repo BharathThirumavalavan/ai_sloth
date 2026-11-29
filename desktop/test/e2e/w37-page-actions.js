@@ -26,7 +26,7 @@ module.exports = (step, T) => {
     assert.deepEqual(await topBar(), ['split', 'tabs'], 'the chat');
     await openNote();
     assert.deepEqual(await topBar(), ['split', 'tabs'], 'a note');
-    assert.deepEqual([await floats(), await menu()], [[], ['note-edit:fab']], 'only the M3 FAB, Edit, floats on a note');
+    assert.deepEqual([await floats(), await menu()], [[['note-delete']], ['note-edit:fab']], 'the M3 FAB, Edit, and its own Delete beside it');
     await T.until('risen in', `((b, g) => Math.round(g.bottom - b.bottom) === 24)(document.querySelector('${ACT('note-edit')}').getBoundingClientRect(), document.querySelector('${G} .group-body').getBoundingClientRect())`);
     assert.deepEqual(await T.js(`const b = document.querySelector('${ACT('note-edit')}').getBoundingClientRect(), g = document.querySelector('${G} .group-body').getBoundingClientRect(); return [g.right - b.right, g.bottom - b.bottom, b.height].map(Math.round)`),
       [24, 24, 56], 'a 56px FAB at the page\'s bottom right');
@@ -44,20 +44,20 @@ module.exports = (step, T) => {
     await T.js(`hideSession('builder'); go('chat')`);
   });
 
-  step('W37 notepad: the M3 FAB menu: Edit at rest; open, Save, Cancel and Delete above the close button; Delete asks in place; Keep, Cancel, Esc and Save', async () => {
+  step('W37 notepad: the M3 FAB menu: Edit at rest; open, Save and Cancel above the close button; Delete apart, red, asks in words; Keep, Cancel, Esc and Save', async () => {
     await openNote();
     assert.deepEqual(await look('note-edit'), ['fab', 'edit', 'Edit this note']);
     assert.deepEqual(await filled(), [], 'nothing highlighted at rest');
     await T.click(ACT('note-edit'));
     await T.until('editing', `!document.querySelector('#pad-box').hidden && !!document.querySelector('${ACT('note-save')}')`);
-    assert.deepEqual(await menu(), ['note-save:filled', 'note-cancel:elevated', 'note-delete:elevated', 'note-close:fab'], 'the FAB turned into close, the items stacked above it');
-    assert.equal(await T.js(`const r = (s) => document.querySelector(s).getBoundingClientRect(); return r('${ACT('note-delete')}').bottom <= r('${ACT('note-close')}').top && Math.round(r('${ACT('note-save')}').right) === Math.round(r('${ACT('note-close')}').right)`), true, 'above it, right-aligned');
+    assert.deepEqual([await menu(), await floats()], [['note-save:filled', 'note-cancel:elevated', 'note-close:fab'], [['note-delete']]], 'the FAB turned into close, Save and Cancel above it; Delete apart');
+    assert.equal(await T.js(`const r = (s) => document.querySelector(s).getBoundingClientRect(); return r('${ACT('note-cancel')}').bottom <= r('${ACT('note-close')}').top && Math.round(r('${ACT('note-save')}').right) === Math.round(r('${ACT('note-close')}').right)`), true, 'above it, right-aligned');
     assert.deepEqual(await filled(), ['note-save'], 'Save is the only filled button');
     await T.shot('w37-note-editing');
     await T.click(ACT('note-delete'));
     await T.until('asks', `!!document.querySelector('${ACT('note-delete-yes')}')`);
-    assert.deepEqual(await menu(), ['note-delete-yes:filled', 'note-delete-no:text', 'note-close:fab'], 'while it asks, Save and Cancel are out of the way');
-    assert.equal(await T.text(`${G} [data-fab] [role=group]`), 'Delete this note?DeleteKeep', 'the question in words: a filled red Delete and a plain Keep');
+    assert.deepEqual([await floats(), await menu()], [[['note-delete-yes', 'note-delete-no']], []], 'while it asks, the FAB and its menu are out of the way');
+    assert.equal(await T.text(`${G} .page-actions [data-group="delete"]`), 'Delete this note?DeleteKeep', 'the question in words: a filled red Delete and a plain Keep');
     assert.deepEqual(await filled(), ['note-delete-yes'], 'Delete is the one filled button while it asks');
     await T.shot('w37-note-delete-ask');
     await T.click(ACT('note-delete-no'));
@@ -244,21 +244,21 @@ Saved from W37.`)}`);
     await T.until('a second click closes it', `!document.querySelector('[role=dialog][aria-label=Agents]')`);
   });
 
-  step('W37 skill: the M3 FAB menu: Edit at rest; open, Save, Cancel and Remove; Remove asks in place; Esc cancels', async () => {
+  step('W37 skill: the M3 FAB menu: Edit at rest; open, Save and Cancel; Remove apart, red, asks in words; Esc cancels', async () => {
     await T.openTab('skills');
     await T.js(`Tabs.open({ kind: 'skill', key: 'skill:ponytail:ponytail', full: 'ponytail:ponytail' })`);
     await T.until('the skill', `!!document.querySelector('${ACT('skill-edit')}') && !document.querySelector('${ACT('skill-edit')}').disabled`, 10000);
     assert.deepEqual(await topBar(), ['split', 'tabs']);
-    assert.deepEqual([await floats(), await menu()], [[], ['skill-edit:fab']]);
+    assert.deepEqual([await floats(), await menu()], [[['skill-remove']], ['skill-edit:fab']]);
     assert.deepEqual(await filled(), []);
     await T.click(ACT('skill-edit'));
     await T.until('editing', `!!document.querySelector('${ACT('skill-save')}')`);
-    assert.deepEqual(await menu(), ['skill-save:filled', 'skill-cancel:elevated', 'skill-remove:elevated', 'skill-close:fab']);
+    assert.deepEqual([await menu(), await floats()], [['skill-save:filled', 'skill-cancel:elevated', 'skill-close:fab'], [['skill-remove']]]);
     assert.deepEqual(await filled(), ['skill-save'], 'Save is the only filled button');
     await T.click(ACT('skill-remove'));
     await T.until('asks', `!!document.querySelector('${ACT('skill-remove-yes')}')`);
-    assert.deepEqual(await menu(), ['skill-remove-yes:filled', 'skill-remove-no:text', 'skill-close:fab'], 'while it asks, Save and Cancel are out of the way');
-    assert.equal(await T.text(`${G} [data-fab] [role=group]`), 'Remove this skill?RemoveKeep');
+    assert.deepEqual([await floats(), await menu()], [[['skill-remove-yes', 'skill-remove-no']], []], 'while it asks, the FAB and its menu are out of the way');
+    assert.equal(await T.text(`${G} .page-actions [data-group="remove"]`), 'Remove this skill?RemoveKeep');
     await T.shot('w37-skill-remove-ask');
     await T.click(ACT('skill-remove-no'));
     await T.until('Keep: back to editing', `!!document.querySelector('${ACT('skill-remove')}') && !!document.querySelector('${ACT('skill-save')}')`);
