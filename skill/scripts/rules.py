@@ -738,6 +738,8 @@ def lint_command(repo, lang, rules, typescript):
 def run_linter(cmd, text, repo, timeout=LINT_TIMEOUT):
     try:
         r = subprocess.run(cmd, input=text, cwd=repo, capture_output=True, text=True, timeout=timeout)
+        if r.returncode > 1:  # 0 clean, 1 findings; more is the linter failing (a bad config, a plugin that does not load)
+            return [], f"{Path(cmd[0]).name} failed: {(r.stderr.strip().splitlines() or ['no message'])[-1][:200]}"
         return json.loads(r.stdout or "[]"), None
     except subprocess.TimeoutExpired:
         return [], f"{Path(cmd[0]).name} took over {timeout:.0f} s"

@@ -518,6 +518,15 @@ ok("R4 the agent's tool answers the findings per repository, and the Rules page 
    and len(kept["repos"][0]["findings"]) == 3 and none_tool == (False, "No task repository is called nope."))
 cli = subprocess.run([sys.executable, str(HERE / "rules.py"), "lint-repo", str(G)], capture_output=True, text=True, env={**os.environ, "PATH": f"{FAKE}:{real_path}"})
 ok("R5 rules.py lint-repo answers the same in JSON", [len(r["findings"]) for r in json.loads(cli.stdout)["repos"]] == [3])
+CRASH = T / "crashbin"
+CRASH.mkdir()
+(CRASH / "ruff").write_text("#!/bin/sh\necho 'ruff failed: unknown rule selector' >&2\nexit 2\n")
+(CRASH / "ruff").chmod(0o755)
+os.environ["PATH"] = f"{CRASH}:{real_path}"
+crashed = rules.lint_findings(str(REPO), "api/z.py", "", "x = 1\n")
+os.environ["PATH"] = real_path
+ok("R7 a linter that fails is not a pass: what it said is the reason nothing was checked",
+   crashed[0] == [] and crashed[1] == ["lint rules were not checked for api/z.py: ruff failed: ruff failed: unknown rule selector"])
 REAL = T / "real"
 (REAL / "src").mkdir(parents=True)
 (REAL / "package.json").write_text(json.dumps({"name": "real", "private": True, "dependencies": {"react": "18.3.1"}}))
