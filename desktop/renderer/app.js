@@ -246,7 +246,8 @@ const refreshPeek = () => once('peek', async () => {
   const r = await api.call('peek', { role });
   if (asked !== S.peekAsked) return null;  // the user answered or moved on meanwhile: this screen is already old
   if (r.error) return status(`Could not read the ${role}'s screen: ${r.error}`, 'bad');
-  S.peek = r;
+  const stopped = S.team?.team?.[role]?.state === 'stopped';
+  if (!(stopped && !r.lines.length && S.peek?.role === role)) S.peek = { ...r, role };  // a session that stops keeps its last screen on show
   return paintPeek();
 });
 
