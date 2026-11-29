@@ -76,9 +76,9 @@ const statusIs = async (what, start) => {
   // a plain line to the coordinator says nothing under the box (its tick says it): wait for the send to finish instead
   if (start === '✓ Sent') return until(what, `!document.querySelector('#pending').children.length && !document.querySelector('#msg').value && !document.querySelector('#tray .chip')`, 30000);
   if (what === 'sent') {  // the line before may have left "✓ Sent" on screen: let this send take the status over first
-    for (let i = 0; i < 60 && await js(`return document.querySelector('#status').textContent.startsWith('✓ Sent')`); i++) await sleep(25);
+    for (let i = 0; i < 60 && await js(`return ((document.querySelector('#snackbar')?.textContent ?? '') + document.querySelector('#status').textContent).startsWith('✓ Sent')`); i++) await sleep(25);
   }
-  return until(what, `document.querySelector('#status').textContent.startsWith(${JSON.stringify(start)})`, 30000);
+  return until(what, `((document.querySelector('#snackbar')?.textContent ?? '') + document.querySelector('#status').textContent).startsWith(${JSON.stringify(start)})`, 30000);
 };
 
 // Page Down on the page that shows: the page must not throw, and its box scrolls when it holds more than fits (else it stays).
@@ -300,13 +300,13 @@ step('a typed line goes to the coordinator, numbered, and shows as the user\'s l
   // a mouse press in the chat takes the focus off the message box; a selection made by script alone would leave the box
   // focused with no caret, and the next paste would land nowhere
   await js(`document.activeElement.blur(); const t = [...document.querySelectorAll('#items .note .title')].find((x) => x.textContent.endsWith('The server is up')); const r = document.createRange(); r.selectNodeContents(t); getSelection().removeAllRanges(); getSelection().addRange(r); t.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))`);
-  await until('selected text is copied and said so', `document.querySelector('#status').textContent === '✓ Copied.'`);
+  await until('selected text is copied and said so', `document.querySelector('#snackbar').textContent === '✓ Copied.'`);
   for (let i = 0; i < 40 && (await clipboard.readText()) !== 'The server is up'; i++) await new Promise((r) => setTimeout(r, 50));  // the copy goes through the app: wait for it, so it cannot land on a later step's paste
   assert.equal(await clipboard.readText(), 'The server is up', 'the selection is on the clipboard');
   await js(`getSelection().removeAllRanges()`);
   // the message box never moves when the line under it changes, however long that line is
   assert.ok(await js(`const top = () => document.querySelector('#box').getBoundingClientRect().top, a = top(); status('Not sent. ' + 'a long reason that would wrap onto a second line '.repeat(8), 'bad'); const b = top(); status(''); const c = top(); return a === b && b === c && document.querySelector('#status').title === ''`), 'the box stays put while the line under it shows and clears');
-  assert.ok(await js(`status('✓ Copied.', 'ok'); const t = document.querySelector('#status').getBoundingClientRect(), b = document.querySelector('#box').getBoundingClientRect(), c = document.querySelector('#composer').getBoundingClientRect(), f = document.querySelector('#statusbar').getBoundingClientRect(); return t.width > 0 && t.top >= f.top && t.bottom <= f.bottom && t.top > b.bottom && Math.abs(c.bottom - b.bottom) <= 1`), 'what an action answered is a line on the status bar, never over the chat or the box; nothing moves');
+  assert.ok(await js(`const top = () => document.querySelector('#box').getBoundingClientRect().top, a = top(); status('✓ Copied.', 'ok'); const t = document.querySelector('#snackbar').getBoundingClientRect(), f = document.querySelector('#statusbar').getBoundingClientRect(); return t.width > 0 && t.bottom < f.top && Math.abs(t.left + t.width / 2 - innerWidth / 2) <= 1 && document.querySelector('#status').textContent === '' && top() === a`), 'what an action answered is a snackbar at the bottom centre, above the status bar; nothing moves');
   assert.equal(fx.rows('talk-sent.jsonl').at(-1).text, 'is the server up?');
   assert.equal(await js(`return [...document.querySelectorAll('#items .you .bubble')].at(-1).textContent`), 'is the server up?');
   assert.equal(await js(`return document.querySelector('#msg').value`), '');
@@ -940,7 +940,7 @@ step('a new question arrives by itself and is answered in its own box: one choic
   assert.deepEqual(await js(`return [...document.querySelectorAll('#items .answer-form .ask-choice input')].map((i) => i.checked).concat(document.querySelector('#items .answer-form .ask-text').value)`), [false, true, 'ok']);
   assert.deepEqual(await js(`const b = document.querySelector('#items .answer-form .ask-reject'); const s = document.querySelector('#items .answer-form .ask-send'); return [b.textContent, !!b.querySelector('.icon'), b.previousElementSibling === s, b.offsetHeight === s.offsetHeight]`), ['closeReject', true, true, true], 'two Material buttons, one height, each with its icon (E22)');
   // T037: a toast never covers the answer form's buttons
-  assert.equal(await js(`status('✓ Plan version 1 agreed.', 'ok'); const t = document.querySelector('#status').getBoundingClientRect(); return [...document.querySelectorAll('#items .answer-form button, #items .answer-form')].some((x) => { const r = x.getBoundingClientRect(); return r.left < t.right && t.left < r.right && r.top < t.bottom && t.top < r.bottom; })`), false, 'the toast is clear of the answer form and its buttons');
+  assert.equal(await js(`status('✓ Plan version 1 agreed.', 'ok'); const t = document.querySelector('#snackbar').getBoundingClientRect(); return [...document.querySelectorAll('#items .answer-form button, #items .answer-form')].some((x) => { const r = x.getBoundingClientRect(); return r.left < t.right && t.left < r.right && r.top < t.bottom && t.top < r.bottom; })`), false, 'the toast is clear of the answer form and its buttons');
   await shot('12b-question-reject-button');
   const sent = fx.calls().length;
   await click('#items .answer-form .ask-reject');
@@ -1618,7 +1618,7 @@ step('files: the task folder as a tree that starts closed, with VS Code\'s file 
   await js(`const r = document.createRange(); r.selectNodeContents(document.querySelector('.fv-md p')); getSelection().removeAllRanges(); getSelection().addRange(r); ${rightClick}`);
   await until('with text selected the right-click menu offers it', `document.querySelector('[role=menu] [data-value="pad"]')?.textContent === 'Add to notepad'`);
   await click('[role=menu] [data-value="pad"]');
-  await until('it says added', `document.querySelector('#status').textContent === '✓ Added to the notepad.'`);
+  await until('it says added', `document.querySelector('#snackbar').textContent === '✓ Added to the notepad.'`);
   assert.deepEqual((({ by, title, text }) => [by, title, text])(fx.rows('notepad.jsonl').at(-1)), ['you', 'From summary.md', 'All six cases pass.']);
   assert.equal(fx.rows('notepad.jsonl').length, before + 1);
   await shot('report-in-window');
@@ -1654,7 +1654,7 @@ step('file editing: a made-up environment file opens for the user in the editor,
   await typeOver('NAME=changed\n');
   await shot('t035-editing');
   key('S', ['control']);
-  await until('Ctrl+S saved it: the tab\'s dot goes', `!${tab}.classList.contains('dirty') && document.querySelector('#status').textContent === '✓ Saved.'`);
+  await until('Ctrl+S saved it: the tab\'s dot goes', `!${tab}.classList.contains('dirty') && document.querySelector('#snackbar').textContent === '✓ Saved.'`);
   assert.equal(fs.readFileSync(file, 'utf8'), 'NAME=changed\n');
   assert.deepEqual([fs.readFileSync(backup, 'utf8'), fs.statSync(backup).mode & 0o777], [first, 0o600], 'the old file is kept as one backup, for its owner only');
   // changed on disk while it is open: not saved over; Reload shows the file as it is now
@@ -2468,11 +2468,11 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await click(SAVE);
   await enforced(every('ask-each-time'), 'Hands on, saved for every task');
   // this task only: its position is kept as what differs from what is stored for every task
-  await click('[data-scope="task"]');
-  await until('this task only', `document.querySelector('[data-scope="task"]').getAttribute('aria-pressed') === 'true'`);
+  await click('.st-scope [data-id="task"]');
+  await until('this task only', `document.querySelector('.st-scope [data-id="task"]').getAttribute('aria-checked') === 'true'`);
   await click('#side-settings [data-id="part"]');
   await sleep(300);
-  assert.equal(await js(`return document.querySelector('[data-scope="task"]').getAttribute('aria-pressed')`), 'true', 'the page shown, picked again in the side bar, keeps "this task only"');
+  assert.equal(await js(`return document.querySelector('.st-scope [data-id="task"]').getAttribute('aria-checked')`), 'true', 'the page shown, picked again in the side bar, keeps "this task only"');
   await type2('[data-level-slider]', '1');
   await until('Moderate: on this machine by itself, outside every time', `${levelOn} === 'moderate' && ${kindValues} === 'ask,ask,${Array(5).fill('ask-each-time').join()}'`, 8000);
   await shot('settings-part');
@@ -2484,8 +2484,8 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await click('[data-task-reset="permissions"]');
   await until('the task follows every task again', `!document.querySelector('[data-task-reset]')`);
   // a mix of my own is no position; with every kind never allowed there is none either, and a position changes nothing
-  await click('[data-scope="all"]');
-  await until('every task', `document.querySelector('[data-scope="all"]').getAttribute('aria-pressed') === 'true' && ${levelOn} === 'hands'`);
+  await click('.st-scope [data-id="all"]');
+  await until('every task', `document.querySelector('.st-scope [data-id="all"]').getAttribute('aria-checked') === 'true' && ${levelOn} === 'hands'`);
   await choose('[data-kind="commit"]', 'ask');
   await until('a mix of my own', `${levelOn} === 'none' && document.querySelector('[data-level-words]').textContent === 'Your own mix' && document.activeElement.dataset.kind === 'commit'`);
   for (const k of KINDS) await choose(`[data-kind="${k}"]`, 'deny');
@@ -2500,8 +2500,8 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await until('back to the widest', `${levelOn} === 'vibe'`);
   await click(SAVE);
   await enforced(every('ask'), 'back to asking once, for every task');
-  await click('[data-scope="task"]');
-  await until('this task only', `document.querySelector('[data-scope="task"]').classList.contains('on')`);
+  await click('.st-scope [data-id="task"]');
+  await until('this task only', `document.querySelector('.st-scope [data-id="task"]').getAttribute('aria-checked') === 'true'`);
   await choose('[data-kind="slack-message"]', 'deny');
   await click(SAVE);
   await until('saved for this task', `document.querySelector('.st-said.ok')?.textContent === 'Saved for this task only.'`);
