@@ -72,6 +72,20 @@ const groupOf = (argv) => {
   const a = argv.find((x) => x.startsWith('--group='));
   return a ? path.resolve(a.slice(8)) : null;
 };
+// Opened with no task (the AppImage itself, double-clicked): the ai_sloth task changed last, else none.
+const SPACES = process.env.SHARED_SPACE_ROOT || path.join(HOME, '.claude/shared-spaces');
+function lastTask() {
+  const tasks = (fs.existsSync(SPACES) ? fs.readdirSync(SPACES) : []).filter((d) => d.startsWith('sloth-')).map((d) => path.join(SPACES, d, 'group.json')).filter((f) => {
+    try { return JSON.parse(fs.readFileSync(f, 'utf8')).front === 'ai_sloth'; } catch { return false; }
+  });
+  return tasks.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs).map(path.dirname)[0] ?? null;
+}
+// A folder the user picked: started as `ai_sloth start <folder>` starts it, then that task.
+function startIn(folder) {
+  if (!folder) return null;
+  require('node:child_process').spawnSync('bash', [path.join(__dirname, 'ai_sloth'), 'start', folder], { stdio: 'inherit', env: { ...process.env, AI_SLOTH_NO_WINDOW: '1' } });
+  return lastTask();
+}
 
 class Bridge {
   constructor(issue, folder) {
@@ -700,11 +714,12 @@ else {
     protocol.handle('sloth', serve);
     handlers();
     desktopEntry();
-    if (!first) {
-      dialog.showErrorBox('ai_sloth', 'Start ai_sloth with the folder to work in:\n\n  ai_sloth <folder>     (or: cd <folder>, then ai_sloth)');
+    const group = first || lastTask() || startIn(dialog.showOpenDialogSync({ title: `${APP_NAME}: choose the folder to work in`, properties: ['openDirectory'] })?.[0]);
+    if (!group) {
+      dialog.showErrorBox(APP_NAME, `No task started. Start one with the folder to work in:\n\n  ${APP_NAME} <folder>     (or: cd <folder>, then ${APP_NAME})`);
       return app.quit();
     }
-    if (!openGroup(first)) app.quit();
+    if (!openGroup(group)) app.quit();
   });
 }
 
