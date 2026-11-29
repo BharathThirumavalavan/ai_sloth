@@ -110,7 +110,7 @@ const Settings = (() => {
     r.querySelector('b').textContent = name;
     r.querySelector('.st-v').textContent = words;
   }
-  const sessionWords = (a) => (a.role ? `${capital(a.role)} ·${a.model || 'no model yet'}, ${a.effort} effort` : 'no role yet');
+  const sessionWords = (a) => (a.role ? `${capital(a.role)} · ${a.model || 'no model yet'}, ${a.effort} effort` : 'no role yet');
   // Members of one role share one card, so a change to one is a change to all of them.
   function setCard(a, text, edited) {
     for (const b of SS.draft.agents) if (b.role === a.role) Object.assign(b, { role_text: text, edited });
