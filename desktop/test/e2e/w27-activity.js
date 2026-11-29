@@ -85,7 +85,7 @@ module.exports = (step, T) => {
     assert.match(await T.text('#card'), /no print calls.*Python.*ruff T201/s);
     await T.shot('w27-rule-card');
     await T.openTab('rules');
-    await T.click('#grp-rules [data-id="lint"]');
+    await T.click('#grp-notepads [data-id="lint"]');
     const proposal = `[...document.querySelectorAll('.view-rules .lint-rules h3')].find((x) => x.textContent === 'New rule from chat')?.parentElement`;
     await T.until('the Rules page has the card too', `${proposal}?.textContent.includes('no print calls')`, 5000);
     await T.shot('w27-rule-card-rules-page');

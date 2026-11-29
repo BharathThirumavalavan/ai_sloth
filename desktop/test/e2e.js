@@ -2201,7 +2201,7 @@ step('settings: the steps and the side bar groups are the task\'s to set; the se
   const record = path.join(fx.g, 'e2e.json'), config = process.env.CLAUDE_GROUP_CONFIG, staging = path.join(fx.g, 'reports/staging.md');
   const groups = () => js(`return [...document.querySelectorAll('#side .group')].filter((g) => !g.classList.contains('off')).sort((a, b) => a.style.order - b.style.order).map((g) => g.dataset.group)`);
   const stepNames = `[...document.querySelectorAll('#grp-steps li > :first-child')].map((x) => x.children[1].textContent).join()`;
-  const always = ['search', 'rules', 'taskdocs', 'notepads', 'tasknotes', 'skills:aisloth', 'skills:ponytail', 'builtin'];  // Search, the task's Docs and notes, the Rules part and the Skills part (one section per skills folder)
+  const always = ['search', 'notepads', 'taskdocs', 'tasknotes', 'skills:aisloth', 'skills:ponytail', 'builtin'];  // Search, the task's Docs and notes, the Rules part and the Skills part (one section per skills folder)
   assert.deepEqual(await groups(), [...always, 'steps', 'repos', 'changes', 'team', 'secrets', 'pad', 'editors', 'files'], 'no setting: every group, in the usual order (Search, the Rules and Skills parts always; Repositories before Changes, Open Editors before Files; the tasks are in the title bar)');
   assert.equal(await js(`return ${stepNames}`), 'Pre-plan,Plan,Build,Test,Review,Done');
   // this task only: two groups in another order, and steps of its own, one reached by a file of its own
@@ -2853,7 +2853,7 @@ step('the activity strip picks the side bar\'s part, each a drawing with its nam
   const shownGroups = () => js(`return [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group).sort()`);
   const fixed = ['#main', '#activity', '#settings-open', '#side'];  // a part of one section shows that section's header in place of #side-head
   const before = await boxes(fixed);
-  for (const [part, own] of [['code', ['editors', 'files']], ['search', ['search']], ['scm', ['changes']], ['notes', ['pad', 'secrets', 'taskdocs', 'tasknotes']], ['rules', ['notepads', 'rules']], ['skills', ['builtin', 'skills:aisloth', 'skills:ponytail']], ['team', ['team']], ['chat', ['steps']]]) {  // Chat last: it is the part shown now, and its click brings the chat's tab to the front
+  for (const [part, own] of [['code', ['editors', 'files']], ['search', ['search']], ['scm', ['changes']], ['notes', ['pad', 'secrets', 'taskdocs', 'tasknotes']], ['rules', ['notepads']], ['skills', ['builtin', 'skills:aisloth', 'skills:ponytail']], ['team', ['team']], ['chat', ['steps']]]) {  // Chat last: it is the part shown now, and its click brings the chat's tab to the front
     await click(`#activity [data-id="${part}"]`);
     await until(`the ${part} part`, `document.querySelector('#activity [data-id="${part}"]').getAttribute('aria-current') === 'page'`);
     assert.deepEqual(await js(`return [...document.querySelectorAll('#activity [data-id]')].map((b) => [b.dataset.id, b.getAttribute('aria-current')])`),

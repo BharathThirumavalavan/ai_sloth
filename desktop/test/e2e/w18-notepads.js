@@ -11,7 +11,8 @@ module.exports = (step, T) => {
   const H1 = `document.querySelector('#pad-body .pad-text h4[data-level="1"]')`;  // md.js draws a "# " heading as h4 with its level
   const PLANNING = '# Planning\n\nEvery plan names its rows.\n\n| Part | Rule |\n|---|---|\n| Scope | One issue at a time |\n| Tests | Each row has one |\n';
   const shots = async (name) => { for (const [w, h] of [[1600, 1000], [1100, 800]]) { await T.size(w, h); await T.shot(`${name}-${w}`); } await T.size(1600, 1000); };
-  const sideRows = () => T.js(`return [...document.querySelectorAll('#grp-notepads [role=option] .truncate')].map((r) => r.textContent)`);
+  const sideRowsJs = `[...document.querySelectorAll('#grp-notepads [role=option] .truncate')].map((r) => r.textContent)`;
+  const sideRows = () => T.js(`return ${sideRowsJs}`);
   // the Rules part opened by a click on its icon (which reads the folder again)
   const openRulesPart = async () => { await T.openTab('code'); await T.openTab('rules'); };
 
@@ -22,11 +23,10 @@ module.exports = (step, T) => {
     const shipped = path.join(process.env.CLAUDE_GROUP_SKILL || path.join(__dirname, '../../../skill'), 'notepads');
     fs.writeFileSync(path.join(NP, '.shipped'), fs.readdirSync(shipped).map((n) => `${n}\n`).join(''));
     await openRulesPart();
-    await T.until('the list says there are none', `document.querySelector('#grp-notepads .pad-none')?.textContent === 'No notepads yet.'`);
-    assert.equal(await T.js(`return document.querySelector('#grp-notepads .pad-none').title`), NP, 'its tooltip names the folder');
-    assert.deepEqual(await T.js(`return [document.querySelector('#side-name').textContent, [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group)]`),
-      ['Rules', ['rules', 'notepads']], 'the part holds the Lint rules entry, then the notepads');
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#grp-rules [role=option]')].map((r) => r.textContent)`), ['gavelLint rules'], 'no lint rules yet: the entry, with no count');
+    await T.until('no notepad yet: the list holds Lint rules alone', `JSON.stringify(${sideRowsJs}) === '["Lint rules"]'`);
+    assert.deepEqual(await T.js(`return [document.querySelector('#side-name').textContent, [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group), document.querySelector('.group[data-group="notepads"] .fold-name').textContent]`),
+      ['Rules', ['notepads'], 'Notepads'], 'the part is one section, headed Notepads');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#grp-notepads [role=option]')].map((r) => r.textContent)`), ['gavelLint rules'], 'no lint rules yet: the row with its icon and no count');
     fs.writeFileSync(path.join(NP, 'Planning guidelines.md'), PLANNING);
     fs.writeFileSync(path.join(NP, 'code guidelines.md'), '# Code\n\n- C3 No debugging output left in. `check: debug-print`\n');
     fs.writeFileSync(path.join(NP, 'Agent rules.html'), '<h1>Agent rules</h1><p id="said">nothing ran</p><table><tr><th>Rule</th></tr><tr><td>Ask first</td></tr></table>'
@@ -35,15 +35,16 @@ module.exports = (step, T) => {
     fs.writeFileSync(path.join(NP, 'Lint rules.json'), JSON.stringify({ version: 1, rules: [{ id: 'L1', words: 'No print calls', approved: 'w18', enforce: { python: { linter: 'ruff', rule: 'T201' } } }] }));
     fs.appendFileSync(path.join(fx.g, 'notepad.jsonl'), `${JSON.stringify({ id: 'w18', at: fx.at(0), by: 'builder', title: 'A task note', text: 'only this task' })}\n`);
     await openRulesPart();
-    await T.until('the notepads are listed', `document.querySelectorAll('#grp-notepads [role=option]').length === 3`, 5000);
-    assert.deepEqual(await sideRows(), ['Agent rules', 'code guidelines', 'Planning guidelines'], 'A to Z whatever the case');
-    await T.until('one Lint rules entry with its count, no row per rule', `[...document.querySelectorAll('#grp-rules [role=option]')].map((r) => [r.dataset.id, r.textContent, r.getAttribute('aria-selected')]).join() === 'lint,gavelLint rules1,false'`, 5000);
+    await T.until('the notepads are listed', `document.querySelectorAll('#grp-notepads [role=option]').length === 4`, 5000);
+    assert.deepEqual(await sideRows(), ['Agent rules', 'code guidelines', 'Lint rules', 'Planning guidelines'], 'A to Z whatever the case, Lint rules an ordinary row among them');
+    await T.until('one Lint rules row with its count, no row per rule', `[...document.querySelectorAll('#grp-notepads [data-id="lint"]')].map((r) => [r.textContent, r.getAttribute('aria-selected')]).join() === 'gavelLint rules1,false'`, 5000);
     await T.openTab('notes');
     await T.until('the task\'s own note is in Notes, and no notepad is', `!!document.querySelector('#grp-pad [data-pad="w18"]') && !document.querySelector('#grp-pad [data-pad^="global:"]')`, 5000);
     await T.openTab('rules');
-    await T.click('#grp-rules [data-id="lint"]');
+    await T.click('#grp-notepads [data-id="lint"]');
     await T.until('the rules tab shows the table', `document.querySelector('.doc-tab.on[data-tab-kind="rules"]') && document.querySelectorAll('.view-rules [data-rule]').length === 1`);
-    await T.until('the entry is lit while its page shows', `document.querySelector('#grp-rules [data-id="lint"]').getAttribute('aria-selected') === 'true'`, 5000);
+    await T.until('the row is lit (teal) while its page shows', `document.querySelector('#grp-notepads [data-id="lint"]').getAttribute('aria-selected') === 'true'`, 5000);
+    assert.equal(await T.js(`return document.querySelectorAll('#grp-notepads [aria-selected="true"]').length`), 1, 'only the Lint rules row is selected');
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('.view-rules .lint-rules [data-lint]')].map((r) => [r.dataset.lint, r.textContent])`),
       [['L1', 'No print callsPythonruff T201']], 'the lint rules file first: the rule in the user\'s words, its language, the linter rule');
     const row = `document.querySelector('.view-rules [data-rule="C3"]')`, head = `${row}.previousElementSibling`;

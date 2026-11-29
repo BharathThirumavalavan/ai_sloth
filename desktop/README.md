@@ -216,8 +216,9 @@ chat note with "pin"; sessions read it with `group.sh pad <issue>` and write wit
 
 ## Rules: the lint rules and the global notepads
 
-The Rules part of the activity strip holds what every task shares: one **Lint rules** entry (with how many there are),
-which opens the Rules tab described below, then **Notepads**, the global notepads, A to Z:
+The Rules part of the activity strip holds what every task shares, in one **Notepads** section, A to Z: the global
+notepads, and among them one **Lint rules** row (with how many there are), which opens the Rules tab described below.
+The notepads are
 Markdown or HTML files in the settings folder's `notepads/` (the first run copies in the ones shipped in
 `skill/notepads/`), which you make and change in the window. Its `+` makes one
 (a name, and `.md` or `.html`). A notepad opens as a tab: Markdown as a preview, HTML in a sandboxed frame that runs
