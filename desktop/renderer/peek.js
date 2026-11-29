@@ -61,7 +61,9 @@ function toggleTerminal() {  // ctrl+`: shut from a terminal; else the last term
   const tabs = shellTabs(), id = tabs.includes(S.layout.panelTab) ? S.layout.panelTab : tabs.at(-1);
   return id ? Panel.show(id) : openShell();
 }
-const termFrame = (name) => h('iframe', { title: `The ${name}'s own terminal`, 'data-term': name, class: 'min-h-0 w-full flex-1 border-0 bg-surface-container-lowest', hidden: true });
+// A frame moved to another group loads its page anew: one still shown is attached again.
+const termFrame = (name) => h('iframe', { title: `The ${name}'s own terminal`, 'data-term': name, class: 'min-h-0 w-full flex-1 border-0 bg-surface-container-lowest', hidden: true,
+  onload: () => { if (S.terms.has(name)) attachTerm(name); } });
 
 function syncPeekTabs() {
   const names = Object.keys(S.team?.team || {});
@@ -86,12 +88,9 @@ async function attachTerm(name) {
   if (!frame) return;
   S.terms.set(name, mine);
   S.termFocus = name;
-  if (!frame.getAttribute('src')) {
-    frame.src = 'term.html';
-    await new Promise((done) => frame.addEventListener('load', done, { once: true }));
-  }
+  if (!frame.getAttribute('src')) frame.src = 'term.html';
   const w = frame.contentWindow;
-  if (!w.termWrite || S.terms.get(name) !== mine) return;
+  if (!w?.termWrite) return;  // still loading: its load attaches it
   w.termReset();
   w.onTermInput = (d) => api.term.input(name, d);
   w.onTermSize = (cols, rows) => api.term.size(name, cols, rows);
