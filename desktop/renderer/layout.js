@@ -15,7 +15,7 @@
 (function (root) {
   const ACTIVITIES = ['chat', 'team', 'code', 'search', 'scm', 'notes', 'rules', 'skills', 'settings'];
   // what each kind of tab needs to open again
-  const KINDS = { chat: [], settings: [], results: [], rules: [], 'skill-import': [], newtask: [], file: ['path'], doc: ['href'], diff: ['repo', 'path', 'letter'], note: ['id'], skill: ['full'], taskdoc: ['slug'], session: ['role'], smith: ['role'] };
+  const KINDS = { chat: [], settings: [], results: [], rules: [], 'skill-import': [], newtask: [], file: ['path'], doc: ['href'], diff: ['repo', 'path', 'letter'], note: ['id'], skill: ['full'], taskdoc: ['slug'], session: ['role'] };
   const MAYBE = { diff: ['stage', 'commit'], settings: ['page'] };  // and what it may carry
   const SINGLE = new Set(['chat', 'settings', 'results', 'rules', 'skill-import', 'newtask']);  // at most one tab of these in the window: a split moves it
   const CHAT = { kind: 'chat', key: 'chat' };

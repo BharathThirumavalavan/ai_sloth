@@ -57,8 +57,8 @@ const KEYS = [
 
 const S = {
   info: null, st: null, team: null,
-  // view, role and smith are set only by applyLayout(), so they always match the tab on screen
-  view: 'chat', role: null, smith: false, diff: null, peek: null,
+  // view and role are set only by applyLayout(), so they always match the tab on screen
+  view: 'chat', role: null, diff: null, peek: null,
   rows: [],                                                         // the chat as painted: {key, el, head, it}
   mode: { vibe: false, level: 'hands', agreed_at: null, always: [] }, autoTried: {},
   planRowOpen: {}, stepShown: null, stepOpen: false, planKey: null, planSince: 0, promptId: null, promptSince: 0,
@@ -153,7 +153,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const capital = (word) => word.charAt(0).toUpperCase() + word.slice(1);
 const atBottom = (el) => el.scrollHeight - el.scrollTop - el.clientHeight < 24;
 const rolesAtPrompt = () => Object.entries(S.team?.team || {}).filter(([, t]) => t.state === 'waiting').map(([r]) => r);
-const watchingSession = () => !!S.role && !S.smith;
+const watchingSession = () => !!S.role;
 const isSession = (role) => !!S.team?.team?.[role];  // still a session of the team (a member deleted is not)
 // The task's Linear issue as its key (ABC-12), read from its link; null without one.
 const issueKey = () => /\/issue\/([A-Za-z]+-\d+)/.exec((S.team?.links || []).find(([n]) => n === 'LINEAR')?.[1][0]?.[1] || '')?.[1].toUpperCase() ?? null;
@@ -314,7 +314,7 @@ function announceWaiting() {
 
 // ---- the chat: notes and the user's own lines, in time order ---------------------------------------------------
 const itemKey = (it) => (it.type === 'plan' ? `plan|${it.at}|${it.version}` : it.type === 'permission' ? `permission|${it.at}|${it.id}` : it.type === 'card' ? `card|${it.at}|${it.card}|${it.version}` : it.type === 'report' ? `report|${it.at}|${it.report}`
-  : it.type === 'said' ? `said|${it.at}|${it.text.length}` : it.type === 'status' ? `status|${it.msg}` : `${it.type}|${it.at}|${it.type === 'you' ? it.text : `${it.title}|${it.body.length}`}|${(it.files || []).length}`);
+  : it.type === 'status' ? `status|${it.msg}` : `${it.type}|${it.at}|${it.type === 'you' ? it.text : `${it.title}|${it.body.length}`}|${(it.files || []).length}`);
 
 function attachmentUrl(p) {
   const dir = `${S.info.folder}/attachments/`;
@@ -351,11 +351,6 @@ function buildItem(it) {
   if (it.type === 'report') {
     const what = h('span', { class: 'what' });
     return { what, el: h('div', { class: 'item report-line' }, h('span', { class: 'dot', text: '✓' }), what, link('report', it.report)) };
-  }
-  // the coordinator answered in its own terminal, not with a note (bridge.py add_said): its words, quietly
-  if (it.type === 'said') {
-    return { el: h('div', { class: 'item said', 'data-at': it.at || null }, h('div', { class: 'said-label px-1 text-label-small text-on-surface-variant' }, 'The coordinator said in its terminal', h('span', { class: 'msg-time', text: ` · ${hm(it.at)}` })),
-      M3.messageBubble({ from: 'agent', content: h('div', { class: 'note-body md text-body-small' }, md(it.text)) })) };
   }
   const badge = withId(M3.statusBadge({ role: 'fail', icon: null, small: true }), null, { class: 'mr-2', hidden: true });
   const head = h('div', { class: 'head' }, h('span', { class: 'dot' }), h('span', { class: 'title' }, badge, it.title), h('span', { class: 'meta' }),
@@ -637,11 +632,11 @@ function applyLayout() {
   $('#app').dataset.side = l.activity === 'settings' ? 'settings' : '';
   Panel.paint();
   const shown = peekShown();
-  Object.assign(S, { role: shown?.role ?? null, smith: !!shown?.smith });
+  S.role = shown?.role ?? null;
   syncTerms();
   markCurrent();
   if (S.st) paintSideBar();
-  const peek = shown ? `${S.role}|${S.smith}` : '', now = `${S.view}|${peek}`;
+  const peek = shown ? S.role : '', now = `${S.view}|${peek}`;
   if (now === shownAs) return;
   const peekMoved = peek !== shownAs.slice(shownAs.indexOf('|') + 1);
   shownAs = now;
@@ -683,22 +678,20 @@ function paintCards() {
   const working = Object.values(team).some((m) => m.state === 'working' || m.helpers?.some((x) => x.running));
   railBadge('team', working && M3.countBadge({ role: 'success', label: 'a session is running' }));
   foldSum('team', Object.keys(STATES).filter((s) => states.includes(s)).map((s) => `${states.filter((x) => x === s).length} ${STATES[s][1]}`).join(' · '), true);  // only while folded
-  // One row per session, opening its terminal, with its helper agents and Agent Smith chat under it as a small tree.
+  // One row per session, opening its terminal, with its helper agents under it as a small tree.
   // Only a member the user added has a bin, asked first.
   const bin = (name, what, card) => (S.teamAsk === name  // asked: "Delete docs?" and its two answers take the row's place
     ? h('span', { class: 'team-ask' }, h('span', { class: 'grow', text: `Delete ${name}?` }), confirmBtns(`Yes, delete ${what}`, { 'data-remove': name }, { 'data-keep': name }))
     : [card, iconBtn('trash', { 'data-ask': name }, `Delete ${what} (asks first)`)]);
   keyed($('#grp-team'), [team, prefs.foldedRoles, S.teamAsk], () => Object.entries(team).map(([role, m]) => h('div', { class: `member state-${m.state}${prefs.foldedRoles[role] ? ' folded' : ''}` },
     h('div', { class: 'member-line' },
-      m.helpers.length || m.smith ? h('button', { class: 'twist', 'data-twist': role, 'aria-label': `Show or hide the ${role}'s own agents`, title: `Show or hide the ${role}'s own agents` }) : h('span', { class: 'twist none' }),
+      m.helpers.length ? h('button', { class: 'twist', 'data-twist': role, 'aria-label': `Show or hide the ${role}'s own agents`, title: `Show or hide the ${role}'s own agents` }) : h('span', { class: 'twist none' }),
       ((card) => (m.member ? bin(role, `the member ${role}`, card) : card))(h('button', { class: 'row card', 'data-role': role, title: `Open the ${role}'s terminal${m.member ? ` · allowed to: ${(BASES[m.kind] || m.kind).toLowerCase()}${m.model ? ` · ${m.model}` : ''}` : ''}` },
         h('span', { class: `dot-only s-${m.state}`, text: STATES[m.state][0], title: STATES[m.state][1], 'aria-label': STATES[m.state][1] }), h('span', { class: 'who', text: role })))),
     h('div', { class: 'member-kids' },
       m.helpers.map((x, i) => h('div', { class: 'row helper' },
         h('span', { class: `dot-only ${x.running ? 's-working' : 's-idle'}`, text: x.running ? '●' : '○', title: x.running ? `running${x.ago ? ` · ${x.ago}` : ''}` : 'done' }),
-        h('span', { class: 'grow', title: x.what, text: `helper ${i + 1}` }))),
-      m.smith && h('button', { class: 'row card smith', 'data-role': role, 'data-smith': 'yes' },
-        h('span', { text: 'agent-smith', title: `Agent Smith, asked ${m.smith.length} time${m.smith.length === 1 ? '' : 's'}` }))))), true);
+        h('span', { class: 'grow', title: x.what, text: `helper ${i + 1}` })))))), true);
 }
 
 function paintLinks() {
@@ -740,13 +733,13 @@ function paintTeam() {
   paintTop();
   markCurrent();
   syncPeekTabs();
-  if (S.role) (S.smith ? paintSmith : paintPeek)();
+  if (S.role) paintPeek();
 }
 
 function markCurrent() {
   const file = shownPage('#view-diff') && S.diff && `${S.diff.repo}\n${S.diff.path}`;
   document.querySelectorAll('#side .scm-file').forEach((el) => el.classList.toggle('current', el.dataset.file === file));
-  document.querySelectorAll('#side .card').forEach((el) => el.classList.toggle('current', !!S.role && el.dataset.role === S.role && !!el.dataset.smith === S.smith));
+  document.querySelectorAll('#side .card').forEach((el) => el.classList.toggle('current', !!S.role && el.dataset.role === S.role));
 }
 
 // ---- secrets: names only. A value is typed once into a hidden field and goes straight to encrypted storage. --------
@@ -922,10 +915,10 @@ const VIEWS = {
 };
 
 // For the parts that know pages but not tabs; a team member's page is its session's tab.
-function go(view, { role = null, smith = false } = {}) {
+function go(view, { role = null } = {}) {
   if (view === 'settings') openTab({ kind: 'settings', key: 'settings' });
   else if (view === 'pad') { if (S.view !== 'pad') openTab({ kind: 'note', key: 'note:', id: '' }); }
-  else if (view === 'peek') openSession(role, smith);
+  else if (view === 'peek') openSession(role);
   else setLayout(Layout.open(S.layout, CHAT_TAB));  // where it is, or opened again when it was closed
   return true;
 }
@@ -1205,7 +1198,7 @@ function wire() {
     if (twist) { prefs.foldedRoles[twist.dataset.twist] = !prefs.foldedRoles[twist.dataset.twist]; savePrefs(); return paintCards(); }
     const c = e.target.closest('.card');
     if (!c) return null;
-    return c.classList.contains('current') ? hideSession(c.dataset.role, !!c.dataset.smith) : (c.dataset.smith ? showSmith : showPeek)(c.dataset.role);
+    return c.classList.contains('current') ? hideSession(c.dataset.role) : showPeek(c.dataset.role);
   });
   $('#grp-secrets').addEventListener('click', onSecretsClick);
   $('#secret-add').addEventListener('click', () => toggleSecret(true));

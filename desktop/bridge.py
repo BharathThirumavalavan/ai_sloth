@@ -206,62 +206,6 @@ def chat_items(notes, sent, versions, asks, task, decorate, reports=(), perms=()
     return items
 
 
-_said_cache = {}
-
-
-def coordinator_said(j, tail=131072):
-    """(at, text) of what the coordinator last wrote in its own terminal, when it has finished its turn: the newest
-    assistant text of its Claude transcript, read from the file's end only. None while it works, or with no transcript."""
-    sid, cwd = (j.get("sessions") or {}).get("coordinator"), (j.get("cwd") or {}).get("coordinator")
-    if not sid:
-        return None
-    path = R.PROJECTS / re.sub(r"[^A-Za-z0-9]", "-", str(cwd)) / f"{sid}.jsonl"
-    if not path.exists():
-        path = next(R.PROJECTS.glob(f"*/{sid}.jsonl"), path)
-    try:
-        st = path.stat()
-    except OSError:
-        return None
-    key = (str(path), st.st_mtime_ns, st.st_size)
-    if key not in _said_cache:
-        _said_cache.clear()
-        with open(path, "rb") as fh:
-            fh.seek(max(0, st.st_size - tail))
-            rows = fh.read().decode(errors="replace").splitlines()[1 if st.st_size > tail else 0:]
-        _said_cache[key] = _last_said(rows)
-    return _said_cache[key]
-
-
-def _last_said(rows):
-    for l in reversed(rows):
-        try:
-            d = json.loads(l)
-        except ValueError:
-            continue
-        if d.get("type") == "user" and not d.get("isMeta"):
-            return None  # handed something (a line or a tool result) after its last words: it is working
-        if d.get("type") != "assistant":
-            continue
-        m = d.get("message") or {}
-        text = "\n\n".join(x.get("text", "") for x in m.get("content") or [] if isinstance(x, dict) and x.get("type") == "text").strip()
-        if m.get("stop_reason") != "end_turn" or not text:
-            return None  # mid-turn (a tool call, or still streaming)
-        at = str(d.get("timestamp") or "")
-        return (at[:19] + "Z", text) if at else None
-    return None
-
-
-def add_said(items, said, notes, sent):
-    """The coordinator answered the user's newest line in its own terminal, not with a note: its words join the chat
-    after that line, so the user sees the answer. Nothing once a note came after the line."""
-    if not said or not sent:
-        return items
-    line = str(sent[-1].get("at", ""))
-    if said[0] <= line or any(str(n.get("at", "")) > line for n in notes):
-        return items
-    return sorted(items + [{"type": "said", "at": said[0], "text": blocks(said[1])}], key=lambda i: str(i["at"]))
-
-
 def waiting_questions(notes, sent, asks):
     """{question number: what the window shows for it} of the questions still waiting for the user."""
     pinned = {}
@@ -287,9 +231,7 @@ def plan_views(g, versions, plan, agreed, decorate, sloth):
 
 def state(issue, g, since=None):
     j = R.load(g / "group.json", {})
-    said = coordinator_said(j) if is_sloth(j) else None
-    # as text: a file time in nanoseconds is too large for the window's numbers; the coordinator's last words count too
-    now_stamp = json.dumps(R.files_stamp(g) + [said and said[0]])
+    now_stamp = json.dumps(R.files_stamp(g))  # as text: a file time in nanoseconds is too large for the window's numbers
     if since == now_stamp:
         return {"same": True}
     task = j.get("task_title")
@@ -306,8 +248,8 @@ def state(issue, g, since=None):
     decorate = task_words if sloth else team_words
     versions = plan_versions(g, plan)  # each version is a message in the chat, at the time it was written
     perms = C.permission_cards(g) if sloth else []
-    items = add_said(chat_items(notes, sent, versions, asks, task, decorate, report_events(g) if sloth else (), perms,
-                                 datetime.now(timezone.utc) if sloth else None, R.jsonl(g / "progress.jsonl")), said, notes, sent)
+    items = chat_items(notes, sent, versions, asks, task, decorate, report_events(g) if sloth else (), perms,
+                       datetime.now(timezone.utc) if sloth else None, R.jsonl(g / "progress.jsonl"))
     pinned = waiting_questions(notes, sent, asks)
     plans = plan_views(g, versions, plan, agreed, decorate, sloth)
     plan = next((v for v in plans if plan and v["version"] == plan["version"]), None)
@@ -407,16 +349,15 @@ def human_line(f):
 def team(issue, g):
     j = R.load(g / "group.json", {})
     ok, snap = R.team_snapshot(issue, R.roles_of(j))
-    sessions, cwds, agents = j.get("sessions") or {}, j.get("cwd") or {}, j.get("agents") or {}
+    sessions, agents = j.get("sessions") or {}, j.get("agents") or {}
     out = {}
     for r in R.roles_of(j):
         st, lines = snap[r]
-        helpers = (R.session_helpers(cwds[r], sessions[r]) if sessions.get(r) and cwds.get(r) else R.screen_helpers(lines))
+        asked = R.last_task(g, r)
         out[r] = {"state": st, "glimpse": "not running" if st == "stopped" else R.glimpse(lines),
-                  "helpers": [{"running": a, "what": b, "ago": None if c is None else R.ago(c)} for a, b, c in helpers[:5]],
-                  "smith": R.smith_chat(cwds.get(r), sessions[r]) if sessions.get(r) else None,
+                  "helpers": [{"running": a, "what": b, "ago": None if c is None else R.ago(c)} for a, b, c in R.screen_helpers(lines)[:5]],
                   "model": model_of(issue, j, r), "notice": notice_of(lines), "session": sessions.get(r),
-                  "asked": R.last_asked(cwds[r], sessions[r]) if sessions.get(r) and cwds.get(r) else None,
+                  "asked": asked and asked[:2],
                   # kind: the role card it works under (readonly, tester, builder ...); member: the user added it to this running task
                   "kind": "coordinator" if j.get("card") == "solo" and r == "coordinator" else str((agents.get(r) or {}).get("role") or r),
                   "member": bool((agents.get(r) or {}).get("member"))}
@@ -593,7 +534,7 @@ def attached(files):
 
 
 @wrote
-def send(issue, g, line, files=None, role=None, smith=False, plan_version=None):
+def send(issue, g, line, files=None, role=None, plan_version=None):
     """A line to a team member's session, a yes to the plan the user is looking at, or a message to the coordinator
     (group_read user_line decides which, as for the terminal talk app). Returns {"ok", "status"}; nothing is recorded
     unless herdr took the line."""
@@ -604,7 +545,7 @@ def send(issue, g, line, files=None, role=None, smith=False, plan_version=None):
             waiting = [c for c in C.listing(g) if c["state"] == "waiting" and c["newest"]]
             if waiting:
                 return {"ok": False, "status": f"Not sent: a typed yes approves nothing here. Use Approve on the card ({waiting[0]['title']})."}
-        act = R.user_line(g, line, role=role, smith=smith, asking=R.at_prompt(R.hc("read", f"{issue}-{to}") or ""),
+        act = R.user_line(g, line, role=role, asking=R.at_prompt(R.hc("read", f"{issue}-{to}") or ""),
                           shown=plan_version, waits=None if sloth else "disk", extra=attached(files), files=files)
         if act.get("refused") == "asking":
             return {"ok": False, "asking": to, "status": f"Not sent. Answer the {to}'s question first"
@@ -618,7 +559,7 @@ def send(issue, g, line, files=None, role=None, smith=False, plan_version=None):
             for name, row in act["rows"]:
                 R.record(g, name, row)
         if role:
-            return {"ok": ok, "status": (f"Sent to the {role}" + (" for Agent Smith." if smith else ".")) if ok else
+            return {"ok": ok, "status": f"Sent to the {role}." if ok else
                     f"Not sent: the {role} is not running, or its session could not be reached."}
         if act["agreed"] is not None:
             return {"ok": ok, "status": f"Plan version {act['agreed']} agreed and sent to the coordinator." if ok else

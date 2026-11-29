@@ -513,62 +513,13 @@ def smith_chat(cwd, sid):
     return out
 
 
-_asked_cache = {}
-_FROM = re.compile(r"^\s*(?:<hc\b[^>]*>)?\s*(?:\[group [^\]]*\]\s*)?(?:\[from the ([a-z]+)[^\]]*\]\s*)?")
-
-
-def last_asked(cwd, sid, tail=262144, when=False):
-    """(who, text) of the newest message a session was handed (the user's words, or another session's), from its own
-    transcript (read only; its end first, the whole file only when the end has none): the first line, without the
-    herdr tag or the [group ...] / [from ...] prefix. who is 'user', 'builder' ... or None when the prefix does not
-    say. None when it has been handed nothing yet: its start-up prompt and background-task notices do not count.
-    when: (who, text, the transcript's time of that message or None)."""
-    path = PROJECTS / re.sub(r"[^A-Za-z0-9]", "-", str(cwd)) / f"{sid}.jsonl"
-    try:
-        st = path.stat()
-    except OSError:
-        return None
-    key = (str(path), st.st_mtime_ns, st.st_size)
-    if key not in _asked_cache:
-        _asked_cache.clear()
-        with open(path, "rb") as fh:
-            fh.seek(max(0, st.st_size - tail))
-            out = _newest_asked(fh.read().decode(errors="replace").splitlines()[1 if st.st_size > tail else 0:])
-            if out is None and st.st_size > tail:
-                fh.seek(0)
-                out = _newest_asked(fh.read().decode(errors="replace").splitlines())
-        _asked_cache[key] = out
-    out = _asked_cache[key]
-    return out if when or out is None else out[:2]
-
-
-def _newest_asked(rows):
-    for l in reversed(rows):
-        flat = l.replace(" ", "")
-        if '"type":"user"' not in flat and '"operation":"enqueue"' not in flat:
-            continue
-        try:
-            d = json.loads(l)
-        except ValueError:
-            continue
-        if d.get("type") == "queue-operation":
-            c = d.get("content") if d.get("operation") == "enqueue" else None
-        elif d.get("type") == "user" and not d.get("isMeta"):
-            c = d.get("message", {}).get("content")
-        else:
-            continue
-        if isinstance(c, list):
-            c = next((x.get("text", "") for x in c if x.get("type") == "text"), "")
-        c = c.strip() if isinstance(c, str) else ""
-        if not c or c.startswith(("<command-", "<local-command", "<system-reminder", "<task-notification", "[Request interrupted", "You are the ")):
-            continue
-        m = _FROM.match(c)
-        lines = re.sub(r"</hc>\s*$", "", c[m.end():]).splitlines()
-        text = next((re.sub(r"^\[Image #\d+\]\s*", "", t).strip() for t in lines if t.strip() and not t.startswith("[Image: source") and not re.fullmatch(r"</?[\w-]+[^>]*>", t.strip())), "")
-        inner = _FROM.match(text)  # a message pasted inside a wrapper carries its own tag and prefix
-        if text[inner.end():].strip():
-            return (m[1] or inner[1] or None, re.sub(r"</hc>\s*$", "", text[inner.end():]).strip()[:200], d.get("timestamp"))
-    return None
+def last_task(g, role):
+    """(who, text, at) of what a session was last on, from the task's own records: its newest progress board row, or
+    for the coordinator the user's newest chat line when that is newer. None before either."""
+    rows = [("user", r.get("text"), r.get("at")) for r in jsonl(g / "talk-sent.jsonl")[-1:] if role == "coordinator"]
+    rows += [(role, r.get("working_on"), r.get("at")) for r in jsonl(g / "progress.jsonl") if r.get("agent") == role][-1:]
+    rows = [(w, str(t).strip().splitlines()[0][:200], at) for w, t, at in rows if str(t or "").strip()]
+    return max(rows, key=lambda x: epoch(x[2]) or 0) if rows else None
 
 
 def epoch(at):
@@ -593,24 +544,22 @@ HANDOFF = {"PLAN": "Planning", "REPLAN": "Planning again", "BUILD": "Building", 
 
 
 def work_said(role, asked):
-    """What a session is on, in words, from its last hand-off (last_asked): the window's workSaid (app.js)."""
+    """What a session is on, in words, from what it was last on (last_task)."""
     if not asked:
         return "Starting up" if role == "coordinator" else f"The {role} is starting up"
     if m := HANDED.match(asked[1]):
         return f"{HANDOFF[m[1]]}: " + (f"{m[3]} ({m[2]})" if m[3] else f"piece of work {m[2]}")
-    return f"{'Answering' if role == 'coordinator' else 'Working on'}: {asked[1]}"
+    return f"{'Answering' if asked[0] == 'user' else 'Working on'}: {asked[1]}"
 
 
 def progress(g, issue, roles, snap=None):
     """What each session is on, for the status bar and a status answer: one row per session, its running helpers after
     it. {who, kind: "session"|"helper", parent, state: working|waiting|idle|stopped, doing, rows: [[n, plan row]],
     step, total, at}. A session's doing/<role>.json ("step 3 of 5", written by group.sh doing) counts only while it
-    is newer than the session's last hand-off; else doing is the hand-off in words and step is None. The coordinator
+    is newer than what it was last on (last_task); else doing is that in words and step is None. The coordinator
     counts plan rows done (decisions.md: "point N checked") out of all. A helper carries its parent's plan rows and
     no count; its at is when it started. snap: team_snapshot's {role: (state, lines)}, read from herdr when None."""
     snap = team_snapshot(issue, roles)[1] if snap is None else snap
-    j = load(g / "group.json", {})
-    sessions, cwds = j.get("sessions") or {}, j.get("cwd") or {}
     plan = read_plan(g / "plan.md")
     whats = [re.sub(r"^\d+\.\s*", "", c[0]) for c in plan_parts(plan["body"])[1]] if plan else []
     points = row_points(g, len(whats))
@@ -622,8 +571,7 @@ def progress(g, issue, roles, snap=None):
     out, t = [], datetime.now().timestamp()
     for role in roles:
         state, lines = snap.get(role, ("stopped", []))
-        sid, cwd = sessions.get(role), cwds.get(role)
-        asked = last_asked(cwd, sid, when=True) if sid and cwd else None
+        asked = last_task(g, role)
         handed = epoch(asked[2]) if asked else None
         rec = load(g / "doing" / f"{role}.json", None)
         fresh = (role != "coordinator" and isinstance(rec, dict) and all(type(rec.get(k)) is int for k in ("point", "step", "total"))
@@ -637,7 +585,7 @@ def progress(g, issue, roles, snap=None):
         rows = [[r, whats[r - 1]] for r, p in points.items() if point is not None and p == point]
         out.append({"who": role, "kind": "session", "parent": None, "state": state, "doing": doing, "rows": rows,
                     "step": step, "total": total, "at": at})
-        for running, what, secs in session_helpers(cwd, sid) if sid and cwd else screen_helpers(lines):
+        for running, what, secs in screen_helpers(lines):
             if running:
                 out.append({"who": "helper", "kind": "helper", "parent": role, "state": "working", "doing": what, "rows": rows,
                             "step": None, "total": None, "at": None if secs is None else utc(round(t - secs))})  # start is whole seconds

@@ -701,33 +701,20 @@ V = D / "rowsbad"
 (V / "points" / "1.md").write_text("# Point 1\nRows: 1-100000000\n")
 (V / "points" / "2.md").write_text("# Point 2\nRows:\n3\n")
 check("a huge range stops at the plan's last row; a Rows line with nothing on it names nothing", bridge.R.row_points(V, 3), {1: 1, 2: 1, 3: 1})
-# ---- the coordinator's words in its own terminal join the chat when it answered there and wrote no note ----------
-bridge.R.PROJECTS = D / "projects"
+# ---- what each session was last on comes from the task's own records, never from a Claude transcript ------------
 W = D / "sloth-w"
 W.mkdir()
-(W / "group.json").write_text(json.dumps({"front": "ai_sloth", "roles": ["coordinator"], "cwd": {"coordinator": "/work/w"}, "sessions": {"coordinator": "s-1"}}))
+(W / "group.json").write_text(json.dumps({"front": "ai_sloth", "roles": ["coordinator", "builder"], "cwd": {"coordinator": "/work/w"}, "sessions": {"coordinator": "s-1"}}))
 (W / "talk-sent.jsonl").write_text(json.dumps({"at": "2026-11-24T10:00:00Z", "text": "what is left?"}) + "\n")
-(D / "projects" / "-work-w").mkdir(parents=True)
-LOG = D / "projects" / "-work-w" / "s-1.jsonl"
-
-
-def turn(*rows):
-    LOG.write_text("".join(json.dumps(r) + "\n" for r in rows))
-
-
-ASKED = {"type": "user", "timestamp": "2026-11-24T10:00:01.000Z", "message": {"content": "[from the user, message 1] what is left?"}}
-DONE = {"type": "assistant", "timestamp": "2026-11-24T10:00:09.500Z", "message": {"stop_reason": "end_turn", "content": [{"type": "text", "text": "Only **the tests** are left."}]}}
-turn(ASKED, DONE, {"type": "system", "subtype": "turn_duration"})
-said = [i for i in bridge.state("sloth-w", W)["items"] if i["type"] == "said"]
-check("idle after the user's line with no note: its last words in its terminal are a 'said' item after the line",
-      ([i["type"] for i in bridge.state("sloth-w", W)["items"]], said and said[0]["at"], said and "the tests" in said[0]["text"]), (["you", "said"], "2026-11-24T10:00:09Z", True))
-turn(ASKED, {**DONE, "message": {"stop_reason": "tool_use", "content": [{"type": "text", "text": "Checking."}, {"type": "tool_use"}]}})
-check("still working (mid-turn): nothing is added", [i["type"] for i in bridge.state("sloth-w", W)["items"]], ["you"])
-turn({**DONE, "timestamp": "2026-11-24T09:59:00.000Z"})
-check("words from before the user's line answer an earlier one: nothing is added", [i["type"] for i in bridge.state("sloth-w", W)["items"]], ["you"])
-turn(ASKED, DONE)
-(W / "inbox.jsonl").write_text(json.dumps({"at": "2026-11-24T10:00:05Z", "from": "coordinator", "kind": "info", "text": "**Left: tests**"}) + "\n")
-check("a note after the line is the answer: its terminal words are not added", [i["type"] for i in bridge.state("sloth-w", W)["items"]], ["you", "note"])
+(W / "progress.jsonl").write_text(json.dumps({"at": "2026-11-24T10:00:05Z", "agent": "builder", "working_on": "BUILD Point 2 (job links)"}) + "\n")
+check("last task: the coordinator's is the user's newest line, the builder's its newest progress board row, none before either",
+      [bridge.R.last_task(W, r) for r in ("coordinator", "builder", "tester")],
+      [("user", "what is left?", "2026-11-24T10:00:00Z"), ("builder", "BUILD Point 2 (job links)", "2026-11-24T10:00:05Z"), None])
+(W / "progress.jsonl").open("a").write(json.dumps({"at": "2026-11-24T10:00:09Z", "agent": "coordinator", "working_on": "Checking the tests"}) + "\n")
+check("last task: the coordinator's own newer board row wins over the user's line; the progress rows say it in words",
+      [(x["who"], x["doing"]) for x in bridge.R.progress(W, "sloth-w", ["coordinator", "builder"], {"coordinator": ("idle", []), "builder": ("working", [])})],
+      [("coordinator", "Working on: Checking the tests"), ("builder", "Building: job links (2)")])
+check("the coordinator's terminal words never join the chat: only the user's line shows", [i["type"] for i in bridge.state("sloth-w", W)["items"]], ["you"])
 
 # ---- permission cards: a session's own permission prompt, answered in the window (cards.py permission) ----
 P = D / "sloth-p"

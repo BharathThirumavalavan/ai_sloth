@@ -744,8 +744,8 @@ step('a team member\'s live screen shows in colour, with no message box: its own
   await click('#grp-team .card[data-role="coordinator"]');
   await until('its screen', `document.querySelectorAll('#peek-screen .sl').length >= 6`);
   assert.equal(await js(`return [...document.querySelectorAll('#peek-screen .sl span')].find((s) => s.textContent === '3 files changed')?.style.color`), 'rgb(127, 191, 143)');
-  assert.deepEqual(await js(`return [activeTab()?.key, document.querySelector('#peek-say').getClientRects().length, document.querySelector('#view-chat').getClientRects().length > 0, document.querySelector('#panel').hidden]`),
-    ['session:coordinator', 0, false, true], 'its page is a tab in the chat\'s own group, filling it, without a message box; the panel stays shut');
+  assert.deepEqual(await js(`return [activeTab()?.key, !!document.querySelector('#peek-say'), document.querySelector('#view-chat').getClientRects().length > 0, document.querySelector('#panel').hidden]`),
+    ['session:coordinator', false, false, true], 'its page is a tab in the chat\'s own group, filling it, without a message box; the panel stays shut');
   assert.equal(await js(`return !document.querySelector('#peek-label').hidden && document.querySelector('#peek-label-left').textContent.split(' · ')[0]`), 'coordinator', 'the screen\'s header names its session');
   assert.match(await text('#peek-info'), /^Last task given.*Doing now.*Helper agents.*review the change for mistakes/s);
   await click('#grp-team .card[data-role="coordinator"]');
@@ -760,22 +760,9 @@ step('a team member\'s live screen shows in colour, with no message box: its own
   await until('its tab hidden: the chat alone', PANEL_SHUT);
 });
 
-step('helper agents and the Agent Smith chat come from the session\'s saved transcript; a question there goes through that session', async () => {
-  assert.match(await text('#grp-team'), /^●coordinator●helper 1agent-smith[●○]builder[●○]tester$/);
+step('helper agents come from the session\'s own screen, never a saved transcript; there is no Agent Smith row', async () => {
+  assert.match(await text('#grp-team'), /^●coordinator●helper 1[●○]builder[●○]tester$/);
   assert.equal(await js(`return document.querySelector('#grp-team .helper .grow').title`), 'review the change for mistakes', 'a helper\'s task is its tooltip');
-  await click('#grp-team .card.smith');
-  await until('the chat', `document.querySelector('#peek-screen').textContent.includes('3 of the last 5 runs never logged an end.')`);
-  assert.deepEqual(await js(`return [activeTab()?.key, document.querySelector('.egroup [data-key="smith:coordinator"] span:not(.icon)')?.textContent, document.querySelector('#view-peek .view-head')]`),
-    ['smith:coordinator', 'Agent Smith', null], 'the Agent Smith page is its own editor tab, with no header (T037)');
-  assert.match(await text('#peek-screen'), /❯ Do brief runs for Maven show a start but no end event\?\s+⎿ {2}Yes\. 3 of the last 5 runs/);
-  assert.equal(await js(`return document.querySelector('#grp-team .card.current')?.classList.contains('smith')`), true);
-  await shot('8a-agent-smith');
-  await typeTo('#peek-say', 'and for company 1?');
-  key('Enter');
-  await statusIs('sent', '✓ Sent to the coordinator for Agent Smith.');
-  assert.deepEqual(lastCall(), ['send', 'sloth-e2e-coordinator', '[from the user] ask Agent Smith: and for company 1?']);
-  await click(SESSION_X);
-  await until('back to the chat alone', PANEL_SHUT);
 });
 
 step('a permission question shows as a card; nothing is sent until the user chooses', async () => {
@@ -1463,19 +1450,6 @@ step('a word\'s meaning card on the last row of a table stays whole inside the w
   await shot('meaning-card-last-row');
 });
 
-step('the coordinator answered in its own terminal and wrote no note: its words show in the chat, quietly, after your line', async () => {
-  const log = path.join(fx.projects, fx.repo.replace(/[^A-Za-z0-9]/g, '-'), 'c0ffee00-0000-4000-8000-000000000001.jsonl');
-  const sentFile = path.join(fx.g, 'talk-sent.jsonl'), [logWas, sentWas] = [fs.readFileSync(log, 'utf8'), fs.readFileSync(sentFile, 'utf8')];
-  fs.appendFileSync(sentFile, `${JSON.stringify({ at: fx.at(1), text: 'is the build done?' })}\n`);
-  fs.appendFileSync(log, `${JSON.stringify({ type: 'assistant', timestamp: fx.at(2), message: { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Yes, **all three** changes are built.' }] } })}\n`);
-  await until('the said line after the user\'s line', `document.querySelector('#items > :last-child')?.classList.contains('said') && document.querySelector('#items > :last-child').previousElementSibling?.classList.contains('you')`, 30000);
-  assert.deepEqual(await js(`const s = document.querySelector('#items .said'); return [s.querySelector('.said-label').textContent.startsWith('The coordinator said in its terminal'), s.querySelector('.md strong')?.textContent, parseFloat(getComputedStyle(s.querySelector('.note-body')).fontSize) < 14]`),
-    [true, 'all three', true], 'a small label, the words in the notes\' markdown, smaller than a note');
-  fs.writeFileSync(log, logWas);
-  fs.writeFileSync(sentFile, sentWas);
-  await until('gone with the line', `!document.querySelector('#items .said')`, 30000);
-});
-
 step('help opens and closes; the links panel lists what the status bar names', async () => {
   key('F1');
   await until('help', `!document.querySelector('#help').hidden && document.activeElement.id === 'help-box'`);
@@ -2040,7 +2014,7 @@ step('a session\'s page has no header while it runs; stopped, its last screen an
   fs.writeFileSync(sf, JSON.stringify(st));
   await until('stopped: one row with the model dropdown, its own (opus) picked', `${model} === 'opus'`, 8000);
   await until('its last screen under the row', `document.querySelectorAll('#peek-screen .sl').length > 0`, 8000);
-  assert.deepEqual(await js(`return [document.querySelectorAll('#peek-screen .sl').length > 0, document.querySelector('#peek-info').childElementCount, document.querySelector('#peek-say').getClientRects().length,
+  assert.deepEqual(await js(`return [document.querySelectorAll('#peek-screen .sl').length > 0, document.querySelector('#peek-info').childElementCount, document.querySelectorAll('#peek-say').length,
     document.querySelector('#page-session .sid, #page-session [data-copy-id], #page-session [data-kill]'), document.querySelector('#peek-label').hidden, Math.round(document.querySelector('#resume-card').getBoundingClientRect().height),
     document.querySelector('#resume-card span.flex-1').textContent === 'Coordinator is stopped']`), [true, 0, 0, null, true, 40, true], 'its last screen and one 40px row only: no label, info, message box, session id, copy or stop');
   await shot('t035-session-stopped');
