@@ -619,6 +619,37 @@ app.whenReady().then(async () => {
       assert.deepEqual(r, ['updatebuilder/retry-testsWriting the 429 test (chatu12)10:44', ['rgb(191, 200, 203)', 'rgba(0, 0, 0, 0)', 'nowrap'], ['u12'], 'status', true, 'msg:u3']);
     });
 
+    await step('snackbar: one line on the inverse surface at the bottom centre, 48px tall with 4px corners; only its action takes clicks, reaches its callback and hides it; it goes by itself', async () => {
+      const r = await js(`const wait = (ms) => new Promise((r) => setTimeout(r, ms)), role = (n) => { const p = document.body.appendChild(document.createElement('i')); p.style.color = 'var(--color-' + n + ')'; const c = __rgb(getComputedStyle(p).color); p.remove(); return c; };
+        const s = M3.snackbar(); document.body.append(s); let acted = 0;
+        s.show('Copied the preset as JSON.', { action: 'Undo', onAction: () => { acted++; } }); await wait(${SETTLE});
+        const box = s.getBoundingClientRect(), st = getComputedStyle(s), b = s.querySelector('button');
+        const shown = [st.visibility, s.textContent, box.height, parseFloat(st.borderTopLeftRadius), Math.round(box.left + box.width / 2 - innerWidth / 2), innerHeight - box.bottom,
+          __rgb(st.backgroundColor) === role('inverse-surface'), __rgb(st.color) === role('inverse-on-surface'), __rgb(getComputedStyle(b).color) === role('inverse-primary'), st.pointerEvents, getComputedStyle(b).pointerEvents];
+        b.click(); const acting = [acted, getComputedStyle(s).visibility, s.textContent];
+        s.show('Copied.', { ms: 200 }); const quick = [s.textContent, !!s.querySelector('button')]; await wait(400); quick.push(getComputedStyle(s).visibility, s.textContent); s.remove();
+        return [shown, acting, quick]`);
+      assert.deepEqual(r, [['visible', 'Copied the preset as JSON.Undo', 48, 4, 0, 40, true, true, true, 'none', 'auto'], [1, 'hidden', ''], ['Copied.', false, 'hidden', '']]);
+    });
+
+    await step('connected button group, extra small: 32px tonal buttons 2px apart with 8px inner corners; the picked one in the secondary colour and squarer; a click or an arrow key moves the pick', async () => {
+      const r = await js(`const wait = () => new Promise((r) => setTimeout(r, ${SETTLE})), role = (n) => { const p = document.body.appendChild(document.createElement('i')); p.style.color = 'var(--color-' + n + ')'; const c = __rgb(getComputedStyle(p).color); p.remove(); return c; };
+        const shape = (b) => { const s = getComputedStyle(b); return ['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius'].map((k) => Math.min(parseFloat(s[k]), b.offsetHeight / 2)).join(' '); };
+        const look = (b) => [b.getAttribute('role'), b.getAttribute('aria-checked'), b.offsetHeight, shape(b), __rgb(getComputedStyle(b).backgroundColor) === role(b.getAttribute('aria-checked') === 'true' ? 'secondary' : 'secondary-container'),
+          __rgb(getComputedStyle(b).color) === role(b.getAttribute('aria-checked') === 'true' ? 'on-secondary' : 'on-secondary-container')];
+        const got = [], g = M3.connectedGroup({ label: 'Where this applies', selected: 'all', options: [{ id: 'all', label: 'Every task' }, { id: 'task', label: 'This task only' }], onChange: (v) => got.push(v) });
+        document.body.append(g); const [a, b] = g.children;
+        const before = [g.getAttribute('role'), look(a), look(b), Math.round(b.getBoundingClientRect().left - a.getBoundingClientRect().right)];
+        b.click(); await wait(); const clicked = [look(a), look(b)];
+        b.focus(); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); await wait();
+        const arrowed = [a.getAttribute('aria-checked'), document.activeElement === a, got]; g.remove();
+        return [before, clicked, arrowed]`);
+      assert.deepEqual(r, [
+        ['radiogroup', ['radio', 'true', 32, '12 12 12 12', true, true], ['radio', 'false', 32, '8 16 16 8', true, true], 2],
+        [['radio', 'false', 32, '16 8 8 16', true, true], ['radio', 'true', 32, '12 12 12 12', true, true]],
+        ['true', true, ['task', 'all']]]);
+    });
+
     await step('editor tab: after × or Delete hides a tab, focus moves to the next tab, or the previous one at the end', async () => {
       const r = await js(`const strip = document.createElement('div'); document.body.append(strip);
         const [a, b, c] = ['a.ts', 'b.ts', 'c.ts'].map((label) => M3.editorTab({ label }));
