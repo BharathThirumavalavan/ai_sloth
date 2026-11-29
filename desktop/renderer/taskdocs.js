@@ -184,7 +184,6 @@ async function saveDoc(slug) {
   const r = await api.call('taskdoc_save', { slug, text: s.draft });
   if (!r?.ok) { s.said = `Not saved: ${r?.error || 'it could not be written.'}`; Tabs.repaint(`taskdoc:${slug}`); return; }
   Object.assign(s, { text: s.draft, draft: null, said: '' });
-  status(`✓ Saved ${slug}.`, 'ok');
   Tabs.repaint(`taskdoc:${slug}`);
   TD.key = '';
   refreshTaskDocs();

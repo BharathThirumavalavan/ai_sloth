@@ -32,16 +32,18 @@ module.exports = (step, T) => {
     await T.until('it goes by itself', `getComputedStyle(document.querySelector('#snackbar')).visibility === 'hidden'`, 5000);
   });
 
-  step('W39 Every task or This task only: an M3 connected button group, the pick in the secondary colour; a click moves it', async () => {
+  step('W39 Every task or This task only: an M3 connected button group, the pick filled in settings-primary with a check; a click moves it', async () => {
+    await T.js(`Settings.open()`);  // the part may start here, without the step before
+    await T.until('the Settings menu', `!!document.querySelector('#side-settings [data-id="part"]')?.offsetParent`);
     await T.click('#side-settings [data-id="part"]');
     await T.until('the switch', `!!document.querySelector('.st-scope [role=radiogroup] [data-id="task"]')`);
     const look = () => T.js(`${ROLE} return [...document.querySelectorAll('.st-scope [role=radio]')].map((b) => { const on = b.getAttribute('aria-checked') === 'true', st = getComputedStyle(b);
-      return [b.dataset.id, on, b.offsetHeight, st.backgroundColor === role(b, on ? 'secondary' : 'secondary-container'), st.color === role(b, on ? 'on-secondary' : 'on-secondary-container')]; })`);
-    assert.deepEqual(await look(), [['all', true, 32, true, true], ['task', false, 32, true, true]]);
+      return [b.dataset.id, on, b.offsetHeight, st.backgroundColor === role(b, on ? 'settings-primary' : 'settings-primary-container'), st.color === role(b, on ? 'on-settings-primary' : 'on-settings-primary-container'), !!b.querySelector('.icon')?.offsetWidth]; })`);
+    assert.deepEqual(await look(), [['all', true, 32, true, true, true], ['task', false, 32, true, true, false]]);
     await T.click('.st-scope [data-id="task"]');
     await T.until('this task only', `document.querySelector('.st-scope [data-id="task"]')?.getAttribute('aria-checked') === 'true' && !!document.querySelector('.st-scope .st-hint')`);
     await T.shot('w39-scope');
-    assert.deepEqual(await look(), [['all', false, 32, true, true], ['task', true, 32, true, true]]);
+    assert.deepEqual(await look(), [['all', false, 32, true, true, false], ['task', true, 32, true, true, true]]);
     await T.click('.st-scope [data-id="all"]');
     await T.until('every task again', `document.querySelector('.st-scope [data-id="all"]')?.getAttribute('aria-checked') === 'true'`);
     await T.openTab('chat');

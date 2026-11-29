@@ -13,7 +13,7 @@
   /* The task area's own M3 static colour (switcher menu, Tasks board, New task), apart from the current task's teal and
      orange; one line picks it. Harmonised candidates: rose #e6a5d7, warm yellow #deda6f, violet #b0aff5. */
   --theme-task: #deda6f;
-  --theme-settings: #e6a5d7;  /* Settings' own touch, already harmonised: its picked rail icon and its picked tab only */
+  --theme-settings: #e6a5d7;  /* Settings' own colour, already harmonised: the settings-primary roles */
   /* M3's static colour: a green (reference #c1f369, OKLCH 0.902 0.174 126.4) whose hue moves up to 15 degrees toward
      the primary, as Material Color Utilities' harmonize does. Only the user's avatar wears it. */
   --green-h: calc(126.4 + clamp(-15, (mod(h - 126.4 + 540, 360) - 180) * 0.5, 15));
@@ -54,14 +54,14 @@
   --color-inverse-on-surface: oklch(from var(--theme-background) calc(l + 0.123) c h);
   --color-inverse-primary: oklch(from var(--theme-primary) 0.474 calc(c * 0.7) h);
   --color-scrim: #000000;
-  --color-settings: var(--theme-settings);
-  --color-on-settings: oklch(from var(--theme-settings) var(--tone-on-accent) calc(c * 0.4 + 0.012) h);
-  --color-settings-container: oklch(from var(--theme-settings) 0.389 calc(c * 0.5 + 0.01) h);
-  --color-on-settings-container: oklch(from var(--theme-settings) 0.907 calc(c * 0.6 + 0.008) h);
-  --color-task: var(--theme-task);
-  --color-on-task: oklch(from var(--theme-task) var(--tone-on-accent) calc(c * 0.4 + 0.012) h);
-  --color-task-container: oklch(from var(--theme-task) 0.389 calc(c * 0.5 + 0.01) h);
-  --color-on-task-container: oklch(from var(--theme-task) 0.907 calc(c * 0.6 + 0.008) h);
+  --color-settings-primary: var(--theme-settings);
+  --color-on-settings-primary: oklch(from var(--theme-settings) var(--tone-on-accent) calc(c * 0.4 + 0.012) h);
+  --color-settings-primary-container: oklch(from var(--theme-settings) 0.389 calc(c * 0.5 + 0.01) h);
+  --color-on-settings-primary-container: oklch(from var(--theme-settings) 0.907 calc(c * 0.6 + 0.008) h);
+  --color-task-primary: var(--theme-task);
+  --color-on-task-primary: oklch(from var(--theme-task) var(--tone-on-accent) calc(c * 0.4 + 0.012) h);
+  --color-task-primary-container: oklch(from var(--theme-task) 0.389 calc(c * 0.5 + 0.01) h);
+  --color-on-task-primary-container: oklch(from var(--theme-task) 0.907 calc(c * 0.6 + 0.008) h);
   --color-green: oklch(from var(--theme-primary) 0.902 0.174 var(--green-h));
   --color-on-green: oklch(from var(--theme-primary) 0.305 0.082 var(--green-h));
   --color-green-container: oklch(from var(--theme-primary) 0.389 0.097 var(--green-h));
@@ -176,14 +176,14 @@
   --color-info-container: #cce5ff;
   --color-on-info-container: #001e31;
   --color-info-icon: #00629b;
-  --color-settings: oklch(from var(--theme-settings) 0.5 calc(c * 0.9) h);
-  --color-on-settings: oklch(from var(--theme-settings) 0.98 0.01 h);
-  --color-settings-container: oklch(from var(--theme-settings) 0.9 calc(c * 0.4) h);
-  --color-on-settings-container: oklch(from var(--theme-settings) 0.25 calc(c * 0.6) h);
-  --color-task: oklch(from var(--theme-task) 0.5 calc(c * 0.9) h);
-  --color-on-task: oklch(from var(--theme-task) 0.98 0.01 h);
-  --color-task-container: oklch(from var(--theme-task) 0.9 calc(c * 0.4) h);
-  --color-on-task-container: oklch(from var(--theme-task) 0.25 calc(c * 0.6) h);
+  --color-settings-primary: oklch(from var(--theme-settings) 0.5 calc(c * 0.9) h);
+  --color-on-settings-primary: oklch(from var(--theme-settings) 0.98 0.01 h);
+  --color-settings-primary-container: oklch(from var(--theme-settings) 0.9 calc(c * 0.4) h);
+  --color-on-settings-primary-container: oklch(from var(--theme-settings) 0.25 calc(c * 0.6) h);
+  --color-task-primary: oklch(from var(--theme-task) 0.5 calc(c * 0.9) h);
+  --color-on-task-primary: oklch(from var(--theme-task) 0.98 0.01 h);
+  --color-task-primary-container: oklch(from var(--theme-task) 0.9 calc(c * 0.4) h);
+  --color-on-task-primary-container: oklch(from var(--theme-task) 0.25 calc(c * 0.6) h);
   --color-green: oklch(from var(--theme-primary) 0.5 0.157 var(--green-h));
   --color-on-green: oklch(from var(--theme-primary) 0.98 0.01 var(--green-h));
   --color-green-container: oklch(from var(--theme-primary) 0.9 0.07 var(--green-h));
@@ -196,12 +196,12 @@
 
 /* Inside the task area its colour takes the accent roles, so its buttons, picks and rings are the task colour */
 [data-task-area] {
-  --color-primary: var(--color-task);
-  --color-on-primary: var(--color-on-task);
-  --color-primary-container: var(--color-task-container);
-  --color-on-primary-container: var(--color-on-task-container);
-  --color-secondary-container: var(--color-task-container);
-  --color-on-secondary-container: var(--color-on-task-container);
+  --color-primary: var(--color-task-primary);
+  --color-on-primary: var(--color-on-task-primary);
+  --color-primary-container: var(--color-task-primary-container);
+  --color-on-primary-container: var(--color-on-task-primary-container);
+  --color-secondary-container: var(--color-task-primary-container);
+  --color-on-secondary-container: var(--color-on-task-primary-container);
 }
 
 /* M3's Expressive springs: stiffness and damping ratio */
