@@ -147,8 +147,10 @@ const freshPreset = `(() => { const p = document.querySelector('#task-preset[ari
 // The row of the menu this very field has open (not a closing menu of another field); a repaint of the page between
 // opening the menu and the pick closes the menu: then it opens again.
 async function choose(sel, value) {
-  const row = `(() => { const f = document.querySelector(${JSON.stringify(sel)}); if (f?.getAttribute('aria-expanded') !== 'true') return null;
-    return [...document.querySelectorAll('[role=menu]')].filter((m) => m.getAttribute('aria-label') === f.getAttribute('aria-label')).at(-1)?.querySelector('[data-value=${JSON.stringify(String(value))}]'); })()`;
+  const row = `(() => { const f = document.querySelector(${JSON.stringify(sel)}), at = '[data-value=${JSON.stringify(String(value))}]';
+    if (!f?.hasAttribute('aria-haspopup')) return ${lastMenu}?.querySelector(at);  // a plain button that opens a menu
+    if (f.getAttribute('aria-expanded') !== 'true') return null;
+    return [...document.querySelectorAll('[role=menu]')].filter((m) => m.getAttribute('aria-label') === f.getAttribute('aria-label')).at(-1)?.querySelector(at); })()`;
   for (let tries = 3; tries > 0; tries--) {
     if (!await js(`return !!${row}`)) await click(sel);
     if (!await until(`${sel}'s menu offers ${value}`, `!!${row}`, 4000).then(() => true, () => tries === 1 && Promise.reject(new Error(`${sel}'s menu never offered ${value}`)))) continue;
