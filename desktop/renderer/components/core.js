@@ -51,26 +51,43 @@
 
   // The radius the corners show: a full pill's huge radius counts as half the height.
   const cornerRadius = (el) => Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius), el.offsetHeight / 2);
+  const CORNERS = ['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius'];
+  const corners = (el) => { const s = getComputedStyle(el); return CORNERS.map((k) => `${Math.min(parseFloat(s[k]), el.offsetHeight / 2)}px`); };
+  const cornersTo = (el, from, to) => animate(el, Object.fromEntries(CORNERS.map((k, i) => [k, [from[i], Array.isArray(to) ? to[i] : to]])), SHAPE.spring);
+  const loose = (el) => { el.style.borderRadius = ''; for (const k of CORNERS) el.style[k] = ''; };
 
-  // The corners spring from the old radius to the new one, then the classes own the radius again.
-  function morphCorners(el, change, also = {}) {
-    const from = cornerRadius(el);
+  // M3 Expressive's button shapes, one rule for every button: round at rest, the medium corner while a toggle is
+  // selected, the small corner while pressed, on a smooth spring with no bounce; a floating button keeps the large corner.
+  const SHAPE = { rest: 'rounded-full', selected: 'rounded-medium', floating: 'rounded-large', pressed: '8px', spring: 'standard' };
+  // A connected button group: the outer corners round, the inner ones tight; the selected one round all over.
+  const groupShape = (i, n, selected) => (selected || n === 1 ? 'rounded-full'
+    : i === 0 ? 'rounded-l-full rounded-r-extra-small' : i === n - 1 ? 'rounded-l-extra-small rounded-r-full' : 'rounded-extra-small');
+
+  // The corners of one element or several spring from the old shape to the new one, then the classes own it again.
+  function morphCorners(els, change) {
+    const list = [].concat(els), from = list.map(corners);
     change();
-    return animate(el, { borderRadius: [`${from}px`, `${cornerRadius(el)}px`], ...also }, 'spatial-fast').then(() => { el.style.borderRadius = ''; });
+    return Promise.all(list.map((el, i) => cornersTo(el, from[i], corners(el)).then(() => loose(el))));
   }
+  // A toggle's shape: round, or the medium corner while selected.
+  const selectShape = (el, on) => { el.classList.remove(SHAPE.rest, SHAPE.selected); el.classList.add(on ? SHAPE.selected : SHAPE.rest); };
 
-  function pressMorph(el, pressed = 8) {
-    let rest = null, held = false;
+  const pressing = new WeakSet();
+  function pressMorph(el, pressed = SHAPE.pressed) {
+    if (pressing.has(el)) return el;
+    pressing.add(el);
+    let held = false;
     const down = () => {
       if (el.disabled || el.getAttribute('aria-disabled') === 'true' || held) return;
       held = true;
-      if (!el.style.borderRadius) rest = cornerRadius(el);
-      animate(el, { borderRadius: [el.style.borderRadius || `${rest}px`, `${pressed}px`] }, 'spatial-fast');
+      cornersTo(el, corners(el), pressed);
     };
     const up = () => {
       if (!held) return;
       held = false;
-      animate(el, { borderRadius: `${rest}px` }, 'spatial-fast').then(() => { if (!held) el.style.borderRadius = ''; });
+      loose(el);
+      const to = corners(el);  // the shape the classes give now: a toggle pressed into selected rests square
+      cornersTo(el, [pressed, pressed, pressed, pressed], to).then(() => { if (!held) loose(el); });
     };
     el.addEventListener('pointerdown', down);
     for (const e of ['pointerup', 'pointerleave', 'pointercancel', 'blur']) el.addEventListener(e, up);
@@ -78,6 +95,8 @@
     el.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') up(); });
     return el;
   }
+  // Buttons made by hand rather than by M3.button take the same press, from their first touch.
+  const pressShapes = (selector) => document.addEventListener('pointerdown', (e) => { const el = e.target.closest?.(selector); if (el) pressMorph(el); }, true);
 
   const enter = (el) => animate(el, { transform: ['translateY(8px)', 'translateY(0px)'], opacity: [0, 1] }, 'standard', { opacity: 'standard-fade' });
 
@@ -136,5 +155,5 @@
     return target;
   }
 
-  Object.assign(M3, { h, icon, STATUS_ROLES, still, spring, animate, cornerRadius, morphCorners, pressMorph, enter, arrowTarget, onArrows, tooltip, tooltipEl });
+  Object.assign(M3, { h, icon, STATUS_ROLES, still, spring, animate, cornerRadius, SHAPE, groupShape, selectShape, morphCorners, pressMorph, pressShapes, enter, arrowTarget, onArrows, tooltip, tooltipEl });
 })(window);

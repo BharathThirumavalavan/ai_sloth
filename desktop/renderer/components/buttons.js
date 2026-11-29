@@ -1,6 +1,6 @@
 // M3 buttons scaled down for a desktop: 28px buttons and icon buttons; 48px ones only in a page's floating button groups.
 (function (root) {
-  const { h, icon, morphCorners, pressMorph, tooltip } = root.M3;
+  const { h, icon, morphCorners, pressMorph, tooltip, SHAPE } = root.M3;
 
   const BUTTON = {
     filled: 'border-0 bg-primary text-on-primary hover:shadow-level-1',
@@ -13,7 +13,7 @@
     floating: 'border-0 bg-surface-container-highest text-on-surface shadow-level-2 hover:shadow-level-3',
   };
   const FILLED_DISABLED = 'disabled:bg-on-surface/12 disabled:shadow-none';
-  const BASE = 'state-layer m-0 inline-flex shrink-0 cursor-pointer select-none items-center justify-center rounded-full font-sans transition duration-200 ease-effects-default disabled:cursor-default disabled:text-on-surface/38';
+  const BASE = 'state-layer m-0 inline-flex shrink-0 cursor-pointer select-none items-center justify-center font-sans transition duration-200 ease-effects-default disabled:cursor-default disabled:text-on-surface/38';
 
   const BUTTON_SIZE = { 28: { box: 'h-7 px-3', withIcon: 'pl-2' }, 32: { box: 'h-8 px-4', withIcon: 'pl-3' }, 40: { box: 'h-10 px-6', withIcon: 'pl-4' }, 48: { box: 'h-12 px-6', withIcon: 'pl-4' } };
 
@@ -22,10 +22,10 @@
     const disabledLook = ['outlined', 'error', 'text', 'quiet'].includes(variant) ? '' : FILLED_DISABLED;
     const text = document.createTextNode(label ?? '');
     const el = h('button', { type, disabled, onclick: onClick, 'data-variant': variant,
-      class: `${BASE} ${BUTTON[variant]} ${disabledLook} gap-2 text-label-large ${sized.box} ${name ? sized.withIcon : ''}` },
+      class: `${BASE} ${BUTTON[variant]} ${disabledLook} ${variant === 'floating' ? SHAPE.floating : SHAPE.rest} gap-2 text-label-large ${sized.box} ${name ? sized.withIcon : ''}` },
     name && icon(name, { size: 18 }), text);
     el.setLabel = (next) => { text.textContent = next; };
-    return pressMorph(el);
+    return variant === 'floating' ? el : pressMorph(el);  // a floating button keeps its shape, as a FAB does
   }
 
   const ICON_BUTTON = {
@@ -43,7 +43,7 @@
     let painted = '';
     const paint = (on) => {
       const picked = toggle && on;
-      const classes = `${toggle ? (on ? look.on : look.off) : (look.plain || look.off)} ${picked ? 'rounded-medium' : 'rounded-full'}`;
+      const classes = `${toggle ? (on ? look.on : look.off) : (look.plain || look.off)} ${picked ? SHAPE.selected : SHAPE.rest}`;
       if (painted) el.classList.remove(...painted.split(' '));
       el.classList.add(...classes.split(' '));
       painted = classes;

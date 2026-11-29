@@ -88,7 +88,9 @@ module.exports = (step, T) => {
         disabled: !!el.disabled || el.getAttribute('aria-disabled') === 'true', looksOff: ['default', 'not-allowed'].includes(getComputedStyle(el).cursor) || Number(getComputedStyle(el).opacity) < 0.6,
       }));
     }
-    let mo = null, muts = [], before = null, clicked = null;
+    let mo = null, muts = [], before = null, clicked = null, scrolled = false;
+    // a box scrolled that does not hold the control (scrolling the control into view is the test's own)
+    addEventListener('scroll', (e) => { if (clicked && e.target.nodeType === 1 && !e.target.contains(clicked)) scrolled = true; }, true);
     function surfaces() {
       return [...document.querySelectorAll('[role=menu], [role=listbox], dialog[open], [role=dialog], #tasks, #secret, #member, #secret-view, #mode, #help, #viewer, #links-panel')]
         .filter((el) => shown(el)).map(pathOf);
@@ -98,6 +100,7 @@ module.exports = (step, T) => {
     const sig = (m) => m.type + '|' + pathOf(m.target) + '|' + (m.attributeName || '');
     function watch(el) {
       muts = [];
+      scrolled = false;
       clicked = el || null;
       before = snap();
       mo?.disconnect();
@@ -114,7 +117,7 @@ module.exports = (step, T) => {
     function take() {
       mo?.disconnect();
       const now = snap();
-      return { muts, focus: now.focus !== before.focus ? pathOf(now.focus) : null, ls: now.ls !== before.ls, lsMore: now.more !== before.more, layout: now.tabs !== before.tabs,
+      return { muts, focus: now.focus !== before.focus ? pathOf(now.focus) : null, scrolled, ls: now.ls !== before.ls, lsMore: now.more !== before.more, layout: now.tabs !== before.tabs,
         said: log.slice(before.log), opened: now.surfaces.filter((s) => !before.surfaces.includes(s)) };
     }
     const peek = () => muts.map((m) => m.sig);
@@ -201,11 +204,12 @@ module.exports = (step, T) => {
     if (seen.said.length) effects.push(seen.said.join('; '));
     if (seen.focus) effects.push(`focus ${seen.focus}`);
     if (seen.layout) effects.push('layout');
+    if (seen.scrolled) effects.push('scrolls');
     if (seen.ls) effects.push('storage');
     if (other.length) effects.push(`page (${other.length}: ${[...new Set(other.map((m) => m.sig))].slice(0, 3).join(' ; ')})`);
     if (self.length) effects.push(`itself (${[...new Set(self.map((m) => m.sig.split('|').pop() || m.sig.split('|')[0]))].join(',')})`);
     const busy = self.some((m) => /\|aria-(busy|expanded)$/.test(m.sig));  // a Refresh that shows it reads again, or a box it unfolds
-    const real = busy || asked().length || seen.opened.length || seen.said.length || seen.layout || seen.ls || other.length;
+    const real = busy || seen.scrolled || asked().length || seen.opened.length || seen.said.length || seen.layout || seen.ls || other.length;
     const field = /^(switch|checkbox|radio)$/.test(c.role) || /^(input|select|label)$/.test(c.tag);  // a form's value, read when it is sent
     const native = c.tag === 'input' && /^(color|file)$/.test(c.type);  // the system's own picker opens, outside the page
     const result = errors.length ? 'throws' : real || (field && self.length) || native ? 'alive' : c.picked ? 'picked' : self.length ? 'self-only' : seen.focus ? 'focus-only' : 'dead';
@@ -360,6 +364,23 @@ module.exports = (step, T) => {
     const got = await js(`return ${buttons}.map((b) => [b.disabled, b.dataset.tip])`);
     assert.deepEqual(got.map(([off]) => off), [true, true]);
     for (const [, tip] of got) assert.match(tip, /^(Nothing in this step waits for your approval|Type yes in the message box to agree the plan)$/);
+  });
+
+  step('w36 buttons made by hand take the M3 shape: round at rest, 8px corners while pressed', async () => {
+    const shape = (sel) => js(`const b = document.querySelector(${JSON.stringify(sel)}); return [Math.min(parseFloat(getComputedStyle(b).borderTopLeftRadius), b.offsetHeight / 2), b.offsetHeight / 2]`);
+    const press = async (sel, on) => { await js(`document.querySelector(${JSON.stringify(sel)}).dispatchEvent(new PointerEvent(${JSON.stringify(on ? 'pointerdown' : 'pointerup')}, { bubbles: true }))`); await T.sleep(900); };
+    await T.openTab('code');
+    await T.click('#mode-chip');
+    await T.until('the mode box', `!document.querySelector('#mode').hidden`);
+    for (const sel of ['#files-add', '#mode-box [data-mode="cancel"]']) {
+      const [rest, half] = await shape(sel);
+      assert.equal(rest, half, `${sel} is round at rest`);
+      await press(sel, true);
+      assert.equal((await shape(sel))[0], 8, `${sel} takes 8px corners while pressed`);
+      await press(sel, false);
+      assert.equal((await shape(sel))[0], half, `${sel} is round again`);
+    }
+    await T.click('#mode-box [data-mode="cancel"]');
   });
 
   step('w36 every button, chip, tab, row and menu item does something', async () => {
