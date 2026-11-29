@@ -145,5 +145,28 @@
       text: count > 999 ? '999+' : String(count) });
   }
 
-  Object.assign(root.M3, { messageBubble, chatThread, approvalTick, linkChip, linkify, messageLink, statusLine, inlineTable, replyPill, quoteStrip, chatInput, statusBadge, countBadge });
+  // M3's snackbar: one line on the inverse surface at the window's bottom centre, gone after a few seconds. Only its
+  // action takes clicks, so a passing message never eats one meant for the page under it.
+  function snackbar() {
+    const words = h('span', { class: 'min-w-0 flex-1 truncate py-3' });
+    const el = h('div', { role: 'status', class: 'pointer-events-none invisible fixed bottom-10 left-1/2 z-50 box-border flex min-h-12 w-max max-w-xl -translate-x-1/2 items-center gap-2 rounded-extra-small bg-inverse-surface pl-4 pr-2 font-sans text-body-medium text-inverse-on-surface shadow-level-3' }, words);
+    let timer;
+    el.hide = () => { clearTimeout(timer); el.classList.add('invisible'); words.textContent = ''; el.querySelector('button')?.remove(); };
+    el.show = (text, { action, onAction, ms = 3000 } = {}) => {
+      el.hide();
+      el.classList.remove('invisible');  // shown first, so a screen reader hears the words arrive
+      words.textContent = text;
+      if (action) {
+        const b = button({ label: action, variant: 'text', onClick: () => { el.hide(); onAction?.(); } });
+        b.classList.replace('text-primary', 'text-inverse-primary');
+        b.classList.add('pointer-events-auto');
+        el.append(b);
+      }
+      root.M3.enter(el);
+      timer = setTimeout(el.hide, ms);
+    };
+    return el;
+  }
+
+  Object.assign(root.M3, { messageBubble, chatThread, approvalTick, linkChip, linkify, messageLink, statusLine, inlineTable, replyPill, quoteStrip, chatInput, statusBadge, countBadge, snackbar });
 })(window);

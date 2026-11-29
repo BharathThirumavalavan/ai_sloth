@@ -387,7 +387,7 @@ button.row:hover { background: var(--ask); }
 .chip .remove:hover { color: var(--text); background: var(--band); }
 #status { max-width: 44vw; padding: 0 8px; font-family: var(--font-sans); color: var(--color-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; transition: opacity .2s; }
 #status:empty { opacity: 0; padding: 0; }
-#status.ok { color: var(--color-success-icon); } #status.bad { color: var(--color-fail-icon); } #status b { color: var(--color-on-surface); font-weight: 400; }
+#status.bad { color: var(--color-fail-icon); } #status b { color: var(--color-on-surface); font-weight: 400; }
 /* all the links, opened from the status bar: a box that floats over the cards' bottom left, above the bar */
 #links-panel { position: fixed; left: var(--card-gap); bottom: calc(var(--status-h) + var(--card-gap)); z-index: 8; width: min(640px, calc(100vw - 2 * var(--card-gap)));
   background: var(--ask); border: 1px solid var(--edge); border-radius: var(--card-r); box-shadow: 0 6px 20px #0008; padding: 10px 14px; font-size: var(--fs); display: flex; flex-direction: column; gap: 2px;

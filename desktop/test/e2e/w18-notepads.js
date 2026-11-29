@@ -87,7 +87,7 @@ module.exports = (step, T) => {
     T.key('s', ['control']);
     await T.until('saved; the engine gave the new rule its id', `document.querySelector('#pad-box').hidden && [...document.querySelectorAll('#pad-body .pad-text li')].some((l) => l.textContent.startsWith('P1 Every plan says its effort.'))`);
     assert.equal(fs.readFileSync(path.join(NP, 'Planning guidelines.md'), 'utf8'), `${PLANNING}- P1 Every plan says its effort. \`check: effort-reason\`\n| Review | Two people read it |\n`);
-    assert.equal(await T.text('#status'), '✓ Saved the notepad Planning guidelines. New rules got the ids P1.');
+    assert.equal(await T.text('#snackbar'), '✓ Saved the notepad Planning guidelines. New rules got the ids P1.');
     await T.until('the notepad counts its new rule', `document.querySelector('#grp-notepads [data-id="global:Planning guidelines.md"]')?.title === 'Planning guidelines.md: shared by every task · 1 rule'`);
   });
 
