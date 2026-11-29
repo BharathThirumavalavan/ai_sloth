@@ -71,8 +71,7 @@ button.crumb:hover { color: var(--text); background: var(--band); }
 .group-body:has(> .page-over #agents-slot:not([hidden])) #new-hint { bottom: 76px; }
 .group-body:has(> .page-over #agents-slot:not([hidden])) #chat { padding-bottom: 72px; }
 .group-body:has(> .page-over #agents-slot:not([hidden])) #chat.hinted { padding-bottom: 120px; }
-/* docs.js tone: a delete button and its yes in M3's error colours, as everywhere a click deletes; what sends is green */
-.page-actions [data-tone="danger"] { background: var(--color-error-container); color: var(--color-on-error-container); }
+/* docs.js tone: a delete's yes in M3's error colour, as everywhere a click deletes; what sends is green */
 .page-actions [data-tone="yes"] { background: var(--color-error); color: var(--color-on-error); }
 .page-actions [data-tone="send"] { background: var(--color-green); color: var(--color-on-green); }
 .view-busy { align-items: center; justify-content: center; gap: 10px; color: var(--dim); padding: var(--page-x); text-align: center; }

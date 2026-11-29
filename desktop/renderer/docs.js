@@ -51,7 +51,7 @@ const isDirty = (key) => {
 const shownPage = (sel) => !$(sel).hidden && !!$(sel).closest('.group-body');
 
 // A tab's actions: { id, kind, place ('top' on the strip, 'float' in a bottom-right group, 'centre' worded), group, title, icon, text,
-// variant ('filled' only for Save), tone, question (a group asked in words), menu (place 'fab'), order, run, when, pressed, disabled }; nothing is highlighted at rest.
+// variant ('filled' only for Save), tone, question (a group asked in words), edit (place 'edit'), order, run, when, pressed, disabled }; nothing is highlighted at rest.
 let ACTIONS = [
   // VS Code's markdown preview: one plain button, its icon the view shown
   { id: 'md-view', kind: '*', place: 'float', group: 'view', order: 30, when: (t) => !!mdMode(t),
@@ -329,9 +329,9 @@ function paintActions(g, tab) {
   }))) {
     for (const el of g.groups.children) if (!was.has(el.dataset.group)) M3.enter(el);
   }
-  // place 'fab': the page's M3 FAB menu (menu(tab) gives its icon, labels, open state and items)
-  const menu = list.find((x) => x.a.place === 'fab'), spec = menu && { ...menu.a.menu(tab, g.id), disabled: menu.off };
-  keyed(g.fab, [tab?.key, spec ?? null], () => (spec ? withId(M3.fabMenu(spec), null, { 'data-fab': menu.a.id }) : []));
+  // place 'edit': the page's edit spot (edit(tab) gives its state, Save, the ⋮ menu's items and a question)
+  const spot = list.find((x) => x.a.place === 'edit'), spec = spot && { ...spot.a.edit(tab, g.id), disabled: spot.off };
+  keyed(g.fab, [tab?.key, spec ?? null], () => (spec ? withId(M3.editActions(spec), null, { 'data-edit': spot.a.id }) : []));
   for (const { a, title, icon, text, pressed, off } of float) if (!text) g.groups.querySelector(`[data-action="${a.id}"]`).set({ selected: pressed ?? undefined, icon, label: title, disabled: off });
 }
 function paintCrumbs(g, tab) {

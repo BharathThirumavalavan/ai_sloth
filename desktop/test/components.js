@@ -222,13 +222,15 @@ app.whenReady().then(async () => {
       assert.deepEqual(r, [['true', true, '', 12], ['false', false, '', 14]]);
     });
 
-    await step('FAB menu: a 56px FAB with the large corner; open, it is a close button and the items stack above it, right-aligned; a click reaches onToggle', async () => {
-      const r = await js(`let got = 0; const shut = M3.fabMenu({ icon: 'edit', label: 'Edit', onToggle: () => { got++; } }), f = shut.querySelector('button');
-        document.body.append(shut); f.click(); const rest = [f.offsetHeight, parseFloat(getComputedStyle(f).borderTopLeftRadius), f.querySelector('.icon').textContent, f.getAttribute('aria-expanded'), got]; shut.remove();
-        const m = document.querySelector('#fab-menu-demo'), items = [...m.querySelectorAll('[role=menuitem]')], close = m.querySelector('[aria-expanded]');
-        const rights = items.map((b) => Math.round(b.getBoundingClientRect().right)), cr = close.getBoundingClientRect();
-        return [rest, close.querySelector('.icon').textContent, close.getAttribute('aria-expanded'), items.map((b) => b.dataset.act + ':' + b.dataset.variant), rights.every((x) => x === rights[0]), items.every((b) => b.getBoundingClientRect().bottom <= cr.top)]`);
-      assert.deepEqual(r, [[56, 16, 'edit', 'false', 1], 'close', 'true', ['save:filled', 'cancel:elevated', 'delete:elevated'], true, true]);
+    await step('edit spot: a 56px FAB with the large corner at rest; editing, a filled Save and a ⋮ whose menu opens above it, every row plain', async () => {
+      const r = await js(`let got = 0; const rest = M3.editActions({ id: 'x', label: 'Edit', onEdit: () => { got++; } }); document.body.append(rest); rest.click();
+        const a = [rest.offsetHeight, parseFloat(getComputedStyle(rest).borderTopLeftRadius), rest.dataset.act, got]; rest.remove();
+        const spot = document.querySelector('#edit-spot-demo'), save = spot.querySelector('[data-act=demo-save]'), more = spot.querySelector('[data-act=demo-more]');
+        more.click(); await new Promise((r) => setTimeout(r, 300)); const menu = document.querySelector('[role=menu][aria-label="More actions"]');
+        const rows = [...menu.querySelectorAll('[role=menuitem]')].map((x) => x.dataset.value + ':' + x.classList.contains('text-error'));
+        const above = menu.getBoundingClientRect().bottom <= more.getBoundingClientRect().top; more.click(); await new Promise((r) => setTimeout(r, 300));
+        return [a, save.dataset.variant, save.lastChild.textContent, more.getAttribute('aria-haspopup'), rows, !!menu.querySelector('[role=separator]'), above, !document.querySelector('[role=menu][aria-label="More actions"]')]`);
+      assert.deepEqual(r, [[56, 16, 'x-edit', 1], 'filled', 'Save', 'menu', ['revert:false', 'delete:false'], true, true, true]);
     });
 
     await step('button group: one elevated pill of 48px buttons that touch; outer corners round, inner ones 8px, a selected one 12px all round', async () => {
