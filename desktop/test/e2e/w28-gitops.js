@@ -1,6 +1,7 @@
-// W28: Source Control's git actions, the user's own clicks: the commit box, the "..." menu on a repository (pull, push,
-// fetch, publish, force push, checkout, create branch, stash) with its dialogs, and each agent's switch in Settings.
-// The task's repository gets a bare remote beside it and a second clone that pushes, as a teammate would.
+// W28: Source Control as VS Code lays it out, drawn with the window's own components: the title bar (Commit, Refresh,
+// More Actions with its submenus), the Repositories row (branch, Sync, Publish, "..."), the commit input that grows,
+// the action button under it with its split menu, inline row actions, right-click menus and the git actions behind
+// them; and each agent's switch in Settings. The task's repository gets a bare remote and a teammate's clone.
 const { execFileSync } = require('node:child_process');
 
 module.exports = (step, T) => {
@@ -16,17 +17,39 @@ module.exports = (step, T) => {
   };
   const dialog = (hook) => `document.querySelector('[data-scm-dialog="${hook}"]')`;
   const statusSays = (start) => T.until(`the status line says ${start}`, `document.querySelector('#status').textContent.startsWith(${JSON.stringify(start)})`, 20000);
-  const MENU = `[role=menu][aria-label="Git actions on work"]`;
-  const menu = async (label) => {
-    await T.js(`document.querySelector('#grp-repos [data-repo-menu]').click()`);
-    await T.until('the menu', `!!document.querySelector('${MENU}')`);
-    await T.js(`[...document.querySelectorAll('${MENU} [role=menuitem]')].find((b) => b.textContent.endsWith(${JSON.stringify(label)})).click()`);
-    await T.until('the menu closes once an action is picked', `!document.querySelector('${MENU}')`);
+  const MENU = (label) => `[role=menu][aria-label=${JSON.stringify(label)}]`;
+  const labelsIn = (label) => T.js(`return [...document.querySelector('${MENU(label)}').children].map((c) => c.getAttribute('role') === 'separator' ? '-' : c.querySelector('span.flex-1').textContent)`);
+  const pickIn = async (label, item) => {
+    await T.until(`the ${label} menu`, `!!document.querySelector('${MENU(label)}')`);
+    await T.js(`[...document.querySelectorAll('${MENU(label)} [role=menuitem]')].find((b) => b.querySelector('span.flex-1').textContent === ${JSON.stringify(item)}).click()`);
   };
-  const press = (hook, attr) => T.js(`${dialog(hook)}.querySelector('[${attr}]').click()`);
+  // the repository row's "...", then a submenu's row when given, then the item
+  const menu = async (...items) => {
+    await T.js(`document.querySelector('#grp-repos [data-repo-menu]').click()`);
+    let at = 'Git actions on work';
+    for (const item of items) { await pickIn(at, item); at = item; }
+    await T.until('every menu closes once an action is picked', `!document.querySelector('[role=menu]')`);
+  };
+  const yes = (hook) => T.js(`${dialog(hook)}.querySelector('[data-yes]').click()`);
+  const pick = async (hook, id) => {
+    await T.until(`the ${hook} picker`, `!!${dialog(hook)}?.querySelector('[data-id=${JSON.stringify(id)}]')`, 10000);
+    await T.js(`${dialog(hook)}.querySelector('[data-id=${JSON.stringify(id)}]').click()`);
+  };
+  const words = async (hook, ...texts) => {
+    await T.until(`the ${hook} dialog`, `!!${dialog(hook)}?.querySelector('[data-word]')`);
+    await T.js(`${dialog(hook)}.querySelectorAll('[data-word]').forEach((f, i) => { f.value = ${JSON.stringify(texts)}[i] ?? f.value; }); ${dialog(hook)}.querySelector('[data-yes]').click()`);
+  };
+  const file = (rel, stage = 'changes') => `#grp-changes .scm-file[data-stage="${stage}"][data-path="${rel}"]`;
+  const rightClick = async (sel) => {
+    await T.until('the last menu gone', `!document.querySelector('[role=menu]')`);
+    await T.js(`const el = document.querySelector('${sel}'), r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + r.height / 2 }))`);
+    await T.until('the right-click menu', `!!document.querySelector('${MENU('Source Control actions')}')`);
+    return labelsIn('Source Control actions');
+  };
+  const focusWindow = () => T.js(`dispatchEvent(new Event('focus'))`);
   let branch, first, changesBefore;
 
-  step('w28 the "..." on a repository row opens VS Code\'s git actions; Commit and Push are the user\'s own clicks', async () => {
+  step('w28 the title bar has Commit, Refresh and More Actions; "..." holds VS Code\'s header and submenus in its order, View & Sort first; the row\'s "..." the same without View & Sort', async () => {
     for (const [k, v] of [['user.name', 'test'], ['user.email', 'test@example.com'], ['commit.gpgsign', 'false']]) git(fx.repo, 'config', k, v);
     first = git(fx.repo, 'rev-parse', 'HEAD');
     changesBefore = git(fx.repo, 'status', '--porcelain').split('\n').map((l) => l.trim()).sort();
@@ -34,31 +57,59 @@ module.exports = (step, T) => {
     git(fx.root, 'init', '-q', '--bare', bare);
     git(fx.repo, 'remote', 'add', 'origin', bare);
     await T.openTab('scm');
-    await T.js(`dispatchEvent(new Event('focus'))`);
-    await T.until('the repository row and its commit box', `!!document.querySelector('#grp-repos [data-repo-menu]') && !!document.querySelector('#scm-message')`, 10000);
-    assert.equal(await T.js(`return document.querySelector('#scm-message').placeholder`), `Message (Ctrl+Enter to commit on ${branch})`);
-    await T.js(`document.querySelector('#grp-repos [data-repo-menu]').click()`);
-    await T.until('the menu', `!!document.querySelector('${MENU}')`);
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('${MENU} [role=menuitem]')].map((b) => b.querySelector('span.flex-1').textContent)`),
-      ['Pull', 'Pull (Rebase)', 'Pull (Fast-forward Only)', 'Push', 'Force Push…', 'Fetch', 'Fetch (Prune)', 'Fetch From All Remotes', 'Checkout to…', 'Create Branch…', 'Stash…']);
-    await T.shot('w28-menu');
+    await focusWindow();
+    await T.until('the repository row and its commit input', `!!document.querySelector('#grp-repos [data-repo-menu]') && !!document.querySelector('#scm-message')`, 10000);
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('.part-tools[data-part="scm"] button')].map((b) => b.getAttribute('aria-label'))`), ['Commit', 'Refresh', 'More Actions…']);
+    const SUBS = ['Commit', 'Changes', 'Pull, Push', 'Branch', 'Remote', 'Stash', 'Tags', 'Worktrees'];
+    await T.click('#scm-more');
+    await T.until('the title\'s menu', `!!document.querySelector('${MENU('Git actions on work')}')`);
+    assert.deepEqual(await labelsIn('Git actions on work'), ['View & Sort', '-', 'Pull', 'Push', 'Checkout to…', 'Fetch', '-', ...SUBS]);
+    assert.ok(await T.js(`return [...document.querySelectorAll('${MENU('Git actions on work')} [aria-haspopup="menu"]')].length === 9`), 'View & Sort and the eight submenus open menus of their own');
+    const [x, y] = await T.js(`const r = [...document.querySelectorAll('${MENU('Git actions on work')} [role=menuitem]')].find((b) => b.querySelector('span.flex-1').textContent === 'Pull, Push').getBoundingClientRect(); return [Math.round(r.left + 30), Math.round(r.top + r.height / 2)]`);
+    T.wc.sendInputEvent({ type: 'mouseMove', x, y });
+    await T.until('the pointer on Pull, Push opens it beside its row', `!!document.querySelector('${MENU('Pull, Push')}')`);
+    assert.deepEqual(await labelsIn('Pull, Push'), ['Sync', 'Sync (Rebase)', '-', 'Pull', 'Pull (Rebase)', 'Pull from…', '-', 'Push', 'Push (Force)…', 'Push to…', 'Push to… (Force)', '-', 'Fetch', 'Fetch (Prune)', 'Fetch From All Remotes']);
+    assert.ok(await T.js(`const s = document.querySelector('${MENU('Pull, Push')}').getBoundingClientRect(), p = document.querySelector('${MENU('Git actions on work')}').getBoundingClientRect(); return s.left >= p.right - 8`), 'beside its parent, not over it');
+    await T.shot('w28-submenu');
     T.key('Escape');
-    await T.until('closed', `!document.querySelector('${MENU}')`);
+    await T.until('Escape closes the menu and its submenu', `!document.querySelector('[role=menu]')`);
+    await T.js(`document.querySelector('#grp-repos [data-repo-menu]').click()`);
+    await T.until('the row\'s menu', `!!document.querySelector('${MENU('Git actions on work')}')`);
+    assert.deepEqual(await labelsIn('Git actions on work'), ['Pull', 'Push', 'Checkout to…', 'Fetch', '-', ...SUBS]);
+    for (const [sub, want] of [['Commit', ['Commit', 'Commit Staged', 'Commit All', 'Undo Last Commit', 'Abort Rebase', '-', 'Commit (Amend)', 'Commit Staged (Amend)', 'Commit All (Amend)', '-', 'Commit (Signed Off)', 'Commit Staged (Signed Off)', 'Commit All (Signed Off)']],
+      ['Branch', ['Merge…', 'Rebase Branch…', '-', 'Create Branch…', 'Create Branch From…', '-', 'Rename Branch…', 'Delete Branch…', 'Delete Remote Branch…', '-', 'Publish Branch…']],
+      ['Stash', ['Stash', 'Stash (Include Untracked)', 'Stash Staged', '-', 'Apply Latest Stash', 'Apply Stash…', '-', 'Pop Latest Stash', 'Pop Stash…', '-', 'Drop Stash…', 'Drop All Stashes…', '-', 'View Stash…']],
+      ['Tags', ['Create Tag…', 'Delete Tag…', 'Delete Remote Tag…', '-', 'Push Tags']], ['Remote', ['Add Remote…', 'Remove Remote']], ['Worktrees', ['Create Worktree…', 'Open Worktree…', 'Delete Worktree…']]]) {
+      await T.js(`[...document.querySelectorAll('${MENU('Git actions on work')} [role=menuitem]')].find((b) => b.querySelector('span.flex-1').textContent === ${JSON.stringify(sub)}).click()`);
+      await T.until(`the ${sub} submenu`, `!!document.querySelector('${MENU(sub)}')`);
+      assert.deepEqual(await labelsIn(sub), want, `${sub}: VS Code's items, groups and order`);
+    }
+    assert.equal(await T.js(`return [...document.querySelectorAll('${MENU('Commit')} [role=menuitem]')].find((b) => b.textContent === 'Abort Rebase').disabled`), true, 'Abort Rebase is off with no rebase stopped');
+    T.key('Escape');
+    T.key('Escape');
+    await T.until('closed', `!document.querySelector('[role=menu]')`);
   });
 
-  step('w28 Commit: an empty message is refused with its reason; Ctrl+Enter commits every change listed with the message', async () => {
+  step('w28 the commit input is one filled line that grows with its text up to six lines, then scrolls; an empty message is refused; Ctrl+Enter commits every change listed', async () => {
+    const input = `document.querySelector('#scm-message')`;
+    assert.deepEqual(await T.js(`const m = ${input}, f = m.closest('label'); return [m.tagName, m.rows, m.placeholder, getComputedStyle(m).resize, getComputedStyle(f).backgroundColor !== 'rgba(0, 0, 0, 0)', parseFloat(getComputedStyle(f).borderTopLeftRadius) >= 16]`),
+      ['TEXTAREA', 1, `Message (Ctrl+Enter to commit on ${branch})`, 'none', true, true], 'one row, no resize handle, a rounded filled field');
+    const height = (text) => T.js(`const m = ${input}; m.value = ${JSON.stringify(text)}; m.dispatchEvent(new Event('input', { bubbles: true })); return [Math.round(m.getBoundingClientRect().height), m.scrollHeight > m.clientHeight + 1]`);
+    const [one, three, six, ten] = [await height('one'), await height('1\n2\n3'), await height('1\n2\n3\n4\n5\n6'), await height('1\n2\n3\n4\n5\n6\n7\n8\n9\n10')];
+    assert.deepEqual([one, three[0] - one[0], six[0], ten], [[20, false], 40, 120, [120, true]], 'a 20px line; it grows a line at a time to six, then scrolls');
+    await T.shot('w28-input-grown');
+    await height('');
     await T.click('#scm-commit-button');
     await statusSays('✗ Not committed: write a message first.');
     fs.writeFileSync(path.join(fx.repo, 'app', 'w28.txt'), 'w28\n');
-    await T.js(`const m = document.querySelector('#scm-message'); m.value = 'w28 work'; m.dispatchEvent(new Event('input', { bubbles: true }));
+    await T.js(`const m = ${input}; m.value = 'w28 work'; m.dispatchEvent(new Event('input', { bubbles: true }));
       m.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }))`);
     await statusSays('✓ work: committed.');
     assert.equal(git(fx.repo, 'log', '-1', '--format=%s'), 'w28 work');
-    await T.until('no changes left, the box empty', `document.querySelectorAll('#grp-changes .scm-file').length === 0 && document.querySelector('#scm-message').value === ''`, 10000);
+    await T.until('no changes left, the input empty', `document.querySelectorAll('#grp-changes .scm-file').length === 0 && ${input}.value === ''`, 10000);
   });
 
-  step('w28 a file row under the pointer: Stage moves it to Staged Changes, Unstage back; Discard asks first (Cancel keeps, Discard restores, an untracked file is deleted); Commit with something staged commits only that', async () => {
-    const file = (rel, stage = 'changes') => `#grp-changes .scm-file[data-stage="${stage}"][data-path="${rel}"]`;
+  step('w28 a file row: Open File, Discard and Stage under the pointer, Unstage when staged; right-click menus on a file, a folder and a group as VS Code\'s; Discard asks first; Commit with something staged commits only that', async () => {
     const labels = (rel, stage) => T.js(`return [...document.querySelectorAll('${file(rel, stage)} .scm-act')].map((b) => b.getAttribute('aria-label'))`);
     const hoverAct = async (rel, stage, label) => {
       const [x, y] = await T.js(`const r = document.querySelector('${file(rel, stage)}').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]`);
@@ -69,15 +120,26 @@ module.exports = (step, T) => {
     const tracked = path.join(fx.repo, 'app', 'w28.txt'), loose = path.join(fx.repo, 'app', 'w28-loose.txt');
     fs.writeFileSync(tracked, 'w28 changed\n');
     fs.writeFileSync(loose, 'loose\n');
-    await T.js(`dispatchEvent(new Event('focus'))`);
+    await focusWindow();
     await T.until('both in Changes', `!!document.querySelector('${file('app/w28.txt')}') && !!document.querySelector('${file('app/w28-loose.txt')}')`, 10000);
     assert.deepEqual(await labels('app/w28.txt'), ['Open File', 'Discard Changes', 'Stage Changes'], 'VS Code\'s three, in its order');
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#changes-acts .scm-act')].map((b) => b.getAttribute('aria-label'))`), ['Discard All Changes', 'Stage All Changes'], 'the Changes header has Discard All and Stage All');
-    await hoverAct('app/w28.txt', 'changes', 'Stage Changes');
+    assert.deepEqual(await rightClick(file('app/w28.txt')), ['Open Changes', 'Open File', '-', 'Stage Changes', 'Discard Changes', 'Add to .gitignore', '-', 'Open Containing Folder', 'Reveal in Explorer View'], 'a changed file\'s right-click menu');
+    await T.shot('w28-file-menu');
+    await pickIn('Source Control actions', 'Stage Changes');
     await T.until('under Staged Changes, above Changes', `!!document.querySelector('${file('app/w28.txt', 'staged')}') && !document.querySelector('${file('app/w28.txt')}')
       && [...document.querySelectorAll('#grp-changes .scm-part')].map((p) => p.querySelector('span.flex-1').textContent).join() === 'Staged Changes,Changes'`, 10000);
     assert.equal(git(fx.repo, 'diff', '--cached', '--name-only'), 'app/w28.txt');
     assert.deepEqual(await labels('app/w28.txt', 'staged'), ['Open File', 'Unstage Changes']);
+    assert.deepEqual(await rightClick(file('app/w28.txt', 'staged')), ['Open Changes', 'Open File', '-', 'Unstage Changes', '-', 'Open Containing Folder', 'Reveal in Explorer View'], 'a staged file\'s right-click menu');
+    T.key('Escape');
+    assert.deepEqual(await rightClick('#grp-changes [data-fold="scm:staged"]'), ['Unstage All Changes'], 'the Staged Changes group');
+    T.key('Escape');
+    assert.deepEqual(await rightClick('#grp-changes [data-fold="scm:unstaged"]'), ['Stage All Changes', 'Discard All Changes'], 'the Changes group');
+    T.key('Escape');
+    assert.deepEqual(await rightClick(`#grp-changes .scm-dir-row[data-fold^="${fx.repo}:"]`), ['Stage Changes', 'Discard Changes', 'Add to .gitignore'], 'a folder in Changes');
+    T.key('Escape');
+    await T.until('closed', `!document.querySelector('[role=menu]')`);
     await T.shot('w28-staged');
     await hoverAct('app/w28.txt', 'staged', 'Unstage Changes');
     await T.until('back in Changes, no Staged Changes', `!!document.querySelector('${file('app/w28.txt')}') && !document.querySelector('[data-fold="scm:staged"]')`, 10000);
@@ -90,17 +152,17 @@ module.exports = (step, T) => {
     assert.equal(fs.readFileSync(tracked, 'utf8'), 'w28 changed\n', 'Cancel keeps the change');
     await hoverAct('app/w28.txt', 'changes', 'Discard Changes');
     await T.until('asked again', `!!${dialog('discard')}`);
-    await press('discard', 'data-discard="yes"');
+    await yes('discard');
     await statusSays('✓ work: discarded.');
     assert.equal(fs.readFileSync(tracked, 'utf8'), 'w28\n', 'Discard restores the committed file');
     await hoverAct('app/w28-loose.txt', 'changes', 'Discard Changes');
     await T.until('an untracked file: Delete', `${dialog('discard')}?.querySelector('h2').textContent === 'Delete w28-loose.txt?'`);
-    await press('discard', 'data-discard="yes"');
+    await yes('discard');
     await T.until('gone from Changes', `!document.querySelector('${file('app/w28-loose.txt')}')`, 10000);
     assert.equal(fs.existsSync(loose), false, 'the untracked file is deleted');
     fs.writeFileSync(tracked, 'w28 staged\n');
     fs.writeFileSync(loose, 'not staged\n');
-    await T.js(`dispatchEvent(new Event('focus'))`);
+    await focusWindow();
     await T.until('both in Changes again', `!!document.querySelector('${file('app/w28.txt')}') && !!document.querySelector('${file('app/w28-loose.txt')}')`, 10000);
     await hoverAct('app/w28.txt', 'changes', 'Stage Changes');
     await T.until('staged', `!!document.querySelector('${file('app/w28.txt', 'staged')}')`, 10000);
@@ -112,23 +174,41 @@ module.exports = (step, T) => {
     fs.rmSync(loose);
   });
 
-  step('w28 Push is a plain git push: with no upstream it fails with git\'s words and offers Publish, which pushes and tracks it; Fetch reports', async () => {
+  step('w28 Undo Last Commit puts the commit back in Staged Changes and its message in the input; the split arrow offers Commit, Commit & Push and Commit & Sync', async () => {
+    await menu('Commit', 'Undo Last Commit');
+    await statusSays('✓ work: undid the last commit.');
+    await T.until('the message back, the file staged', `document.querySelector('#scm-message').value === 'w28 staged only' && !!document.querySelector('${file('app/w28.txt', 'staged')}')`, 10000);
+    await T.click('#scm-commit-more');
+    await T.until('the split menu', `!!document.querySelector('${MENU('Commit actions')}')`);
+    assert.deepEqual(await labelsIn('Commit actions'), ['Commit', 'Commit & Push', 'Commit & Sync']);
+    await T.shot('w28-split');
+    await pickIn('Commit actions', 'Commit');
+    await statusSays('✓ work: committed.');
+    assert.equal(git(fx.repo, 'log', '-1', '--format=%s'), 'w28 staged only');
+  });
+
+  step('w28 Push is a plain git push: with no upstream the row and the button offer Publish, a push fails with git\'s words and offers Publish too; then Sync shows the counts and syncs', async () => {
+    await T.until('the row\'s Publish, and Publish Branch under the input', `!!document.querySelector('#grp-repos .scm-publish') && document.querySelector('#scm-commit-button').textContent.includes('Publish Branch')`, 10000);
     await menu('Push');
     await T.until('the error dialog with git\'s words and Publish', `${dialog('publish')}?.querySelector('h2').textContent === 'Push did not go through' && ${dialog('publish')}.querySelector('.scm-said').textContent.includes('has no upstream branch')`, 10000);
     await T.shot('w28-publish');
-    await press('publish', 'data-publish="once"');
+    await T.js(`${dialog('publish')}.querySelector('[data-publish="once"]').click()`);
     await statusSays('✓ work: pushed.');
     assert.equal(git(fx.repo, 'rev-parse', '--abbrev-ref', '@{upstream}'), `origin/${branch}`);
+    await T.until('the row now has Sync in place of Publish', `!!document.querySelector('#grp-repos .scm-sync') && !document.querySelector('#grp-repos .scm-publish')`, 10000);
     git(fx.root, 'clone', '-q', bare, other);
-    await menu('Fetch (Prune)');
+    await menu('Pull, Push', 'Fetch (Prune)');
     await statusSays('✓ work: fetched.');
     otherPushes('teammate-0.txt');
-    await menu('Pull');
-    await statusSays('✓ work: pulled.');
+    await menu('Fetch');
+    await T.until('one to pull: the row\'s Sync and the button count it', `document.querySelector('#grp-repos .scm-sync').textContent.endsWith('1↓') && document.querySelector('#scm-commit-button').textContent.includes('Sync Changes 1↓')`, 10000);
+    await T.shot('w28-sync');
+    await T.click('#scm-commit-button');
+    await statusSays('✓ work: synced.');
     assert.equal(git(fx.repo, 'log', '-1', '--format=%s'), 'teammate-0.txt', 'a plain git pull brought the teammate\'s commit');
   });
 
-  step('w28 a push the remote refuses fails with git\'s words and only Close; Pull (Rebase) then Push go through', async () => {
+  step('w28 a push the remote refuses fails with git\'s words and only Close; Pull (Rebase) then Push go through; Sync over branches that went apart fails with git\'s words, Sync (Rebase) goes', async () => {
     otherPushes('teammate.txt');
     fs.writeFileSync(path.join(fx.repo, 'mine.txt'), 'mine\n');
     git(fx.repo, 'add', 'mine.txt');
@@ -138,78 +218,123 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`return [...${dialog('failed')}.querySelectorAll('button')].map((b) => b.textContent)`), ['Close'], 'nothing done for the user: only Close');
     await T.shot('w28-push-refused');
     await T.js(`${dialog('failed')}.querySelector('button').click()`);
-    await menu('Pull (Rebase)');
+    await menu('Pull, Push', 'Pull (Rebase)');
     await statusSays('✓ work: pulled.');
     await menu('Push');
     await statusSays('✓ work: pushed.');
     assert.deepEqual(git(bare, 'log', '-2', '--format=%s', branch).trim().split('\n'), ['mine', 'teammate.txt'], 'mine went up on top of the teammate\'s commit');
+    otherPushes('teammate-2.txt');
+    git(fx.repo, 'commit', '-q', '--allow-empty', '-m', 'mine again');
+    await menu('Pull, Push', 'Sync');
+    await T.until('the failure dialog with git\'s words', `${dialog('failed')}?.querySelector('h2').textContent === 'Sync did not go through' && !!${dialog('failed')}.querySelector('.scm-said').textContent`, 20000);
+    await T.js(`${dialog('failed')}.querySelector('button').click()`);
+    await T.until('closed', `!${dialog('failed')}`);
+    await menu('Pull, Push', 'Sync (Rebase)');
+    await statusSays('✓ work: synced.');
+    assert.equal(git(bare, 'log', '-1', '--format=%s', branch), 'mine again');
   });
 
-  step('w28 Force push asks first, names the branch and says it overwrites the remote; main or master also needs the box ticked', async () => {
-    git(fx.repo, 'commit', '-q', '--amend', '-m', 'mine, reworded');
-    await menu('Force Push…');
+  step('w28 Push (Force) asks first, names the branch and says it overwrites the remote; main or master also needs the box ticked', async () => {
+    git(fx.repo, 'commit', '-q', '--amend', '--allow-empty', '-m', 'mine, reworded');
+    await menu('Pull, Push', 'Push (Force)…');
     await T.until('the force dialog', `${dialog('force')}?.querySelector('h2').textContent === 'Force push ${branch}?' && ${dialog('force')}.textContent.includes('overwrites ${branch} on the remote')`);
     const guarded = ['main', 'master'].includes(branch);
-    assert.equal(await T.js(`return ${dialog('force')}.querySelector('[data-force="push"]').disabled`), guarded, 'on main or master the button waits for the box');
+    assert.equal(await T.js(`return ${dialog('force')}.querySelector('[data-yes]').disabled`), guarded, 'on main or master the button waits for the box');
     if (guarded) await T.js(`${dialog('force')}.querySelector('[data-force="sure"]').click()`);
     await T.shot('w28-force');
-    await press('force', 'data-force="push"');
+    await yes('force');
     await statusSays('✓ work: force pushed.');
     assert.equal(git(bare, 'rev-parse', branch), git(fx.repo, 'rev-parse', 'HEAD'));
   });
 
-  step('w28 what git refuses shows its own words and a next step in a dialog', async () => {
-    otherPushes('teammate-2.txt');
-    git(fx.repo, 'commit', '-q', '--allow-empty', '-m', 'mine again');
-    await menu('Pull (Fast-forward Only)');
-    await T.until('the failure dialog', `!!${dialog('failed')}?.querySelector('.scm-said').textContent`, 20000);
-    assert.deepEqual(await T.js(`return [...${dialog('failed')}.querySelectorAll('button')].map((b) => b.textContent)`), ['Close'], 'git\'s words and Close');
-    await T.shot('w28-failed');
-    await T.js(`${dialog('failed')}.querySelector('button').click()`);
-    await T.until('closed', `!${dialog('failed')}`);
-    await menu('Pull (Rebase)');
-    await statusSays('✓ work: pulled.');
-  });
-
-  step('w28 Create Branch makes and checks out a branch; Checkout refuses over changes not committed and offers Stash', async () => {
+  step('w28 Branch: Create Branch makes and checks out a branch; Checkout refuses over changes not committed and offers Stash; Delete Branch asks first; Create Tag and Add Remote take their words', async () => {
+    git(fx.repo, 'branch', 'w28-gone');
+    await menu('Branch', 'Delete Branch…');
+    await pick('ref', 'w28-gone');
+    await T.until('Delete Branch asks first', `${dialog('delete-branch')}?.querySelector('h2').textContent === 'Delete w28-gone?'`);
+    await yes('delete-branch');
+    await statusSays('✓ work: deleted w28-gone.');
+    await menu('Tags', 'Create Tag…');
+    await words('tag', 'w28-tag', 'a tag of w28');
+    await statusSays('✓ work: tagged w28-tag.');
+    assert.equal(git(fx.repo, 'cat-file', '-t', 'w28-tag'), 'tag', 'with a message: an annotated tag');
+    await menu('Remote', 'Add Remote…');
+    await words('add-remote', 'w28-second', bare);
+    await statusSays('✓ work: added the remote w28-second.');
+    await menu('Remote', 'Remove Remote');
+    await pick('remote', 'w28-second');
+    await statusSays('✓ work: removed the remote w28-second.');
     fs.writeFileSync(path.join(fx.repo, 'app', 'reminders.js'), `${fs.readFileSync(path.join(fx.repo, 'app', 'reminders.js'), 'utf8')}// w28\n`);
-    await menu('Create Branch…');
+    await menu('Branch', 'Create Branch…');
     await T.until('the picker, the name field first', `document.activeElement?.hasAttribute('data-new-branch')`);
     await T.js(`const f = document.activeElement; f.value = 'w28-side'; f.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
     await statusSays('✓ work: made w28-side.');
     assert.equal(git(fx.repo, 'branch', '--show-current'), 'w28-side');
     await menu('Checkout to…');
-    await T.until('every branch, local and remote', `[...${dialog('branches')}?.querySelectorAll('[role=option]') || []].map((o) => o.dataset.id).join() === ${JSON.stringify([branch, 'w28-side', `origin/${branch}`].join())}`, 10000);
+    await T.until('every branch, local and remote, then the tags', `[...${dialog('branches')}?.querySelectorAll('[role=option]') || []].map((o) => o.dataset.id).join() === ${JSON.stringify([branch, 'w28-side', `origin/${branch}`, 'w28-tag'].join())}`, 10000);
     await T.shot('w28-checkout');
     await T.js(`${dialog('branches')}.querySelector('[data-id="${branch}"]').click()`);
     await T.until('refused, with Stash offered', `${dialog('branches')}.querySelector('[data-branch-said]').textContent.startsWith('Not checked out: work has changes not committed') && !!${dialog('branches')}.querySelector('[data-branch-stash]')`);
-    await press('branches', 'data-branch-stash');
-    await T.until('the stash dialog', `!!${dialog('stash')}?.querySelector('[data-stash-message]')`);
+    await T.js(`${dialog('branches')}.querySelector('[data-branch-stash]').click()`);
+    await T.until('the stash dialog', `!!${dialog('stash')}?.querySelector('[data-word]')`);
   });
 
-  step('w28 Stash saves the changes with a message; the list pops, applies and drops (drop asks first in the window)', async () => {
-    await T.js(`const m = ${dialog('stash')}.querySelector('[data-stash-message]'); m.value = 'w28 wip'; ${dialog('stash')}.querySelector('[data-stash-save]').click()`);
+  step('w28 Stash saves the changes with a message; Pop Latest, Include Untracked, View, Apply and Drop (asking first) from the Stash submenu; Drop All with none says so', async () => {
+    await words('stash', 'w28 wip');
     await statusSays('✓ work: stashed.');
-    await T.until('listed', `${dialog('stash')}.querySelector('[role=option]')?.textContent.includes('On w28-side: w28 wip')`);
-    await T.shot('w28-stash');
-    await T.js(`${dialog('stash')}.querySelector('[data-stash-act="pop"]').click()`);
+    assert.equal(git(fx.repo, 'stash', 'list', '--format=%gs'), 'On w28-side: w28 wip');
+    await menu('Stash', 'Pop Latest Stash');
     await statusSays('✓ work: popped stash@{0}.');
-    await T.until('none left', `${dialog('stash')}.textContent.includes('No stashes.')`);
     assert.ok(fs.readFileSync(path.join(fx.repo, 'app', 'reminders.js'), 'utf8').endsWith('// w28\n'), 'the change is back');
     const loose = path.join(fx.repo, 'app', 'w28-new.txt');
     fs.writeFileSync(loose, 'not tracked\n');
-    await T.js(`${dialog('stash')}.querySelector('[data-stash-untracked]').click(); ${dialog('stash')}.querySelector('[data-stash-save]').click()`);
-    await T.until('one stash, with the untracked files', `${dialog('stash')}.querySelectorAll('[role=option]').length === 1`, 10000);
+    await menu('Stash', 'Stash (Include Untracked)');
+    await words('stash', '');
+    await statusSays('✓ work: stashed.');
     assert.equal(fs.existsSync(loose), false, 'the untracked file went into it');
-    await T.js(`${dialog('stash')}.querySelector('[data-stash-act="apply"]').click()`);
+    const hash = git(fx.repo, 'rev-parse', 'stash@{0}');
+    await menu('Stash', 'View Stash…');
+    await pick('stash-pick', hash);
+    await T.until('the stash\'s files', `[...${dialog('stash-view')}?.querySelectorAll('[role=option]') || []].map((o) => o.dataset.id).join() === 'app/reminders.js'`);
+    await T.shot('w28-stash-view');
+    await T.js(`${dialog('stash-view')}.querySelector('[role=option]').click()`);
+    await T.until('its diff, named by the stash\'s short hash', `document.querySelector('.doc-tab:not([data-tab-kind="chat"]).on [data-part=note]')?.textContent === ${JSON.stringify(hash.slice(0, 7))}`, 10000);
+    await T.openTab('scm');
+    await menu('Stash', 'Apply Stash…');
+    await pick('stash-pick', hash);
     await statusSays('✓ work: applied stash@{0}.');
     assert.ok(fs.existsSync(loose), 'apply brings it back');
-    await T.js(`${dialog('stash')}.querySelector('[data-stash-act="drop"]').click()`);
+    await menu('Stash', 'Drop Stash…');
+    await pick('stash-pick', hash);
     await T.until('drop asks first', `${dialog('drop')}?.querySelector('h2').textContent === 'Drop stash@{0}?'`);
-    await press('drop', 'data-drop="yes"');
-    await T.until('dropped', `!${dialog('drop')} && ${dialog('stash')}.textContent.includes('No stashes.')`, 10000);
-    await T.js(`[...${dialog('stash')}.querySelectorAll('button')].find((b) => b.textContent === 'Done').click()`);
-    await T.until('closed', `!${dialog('stash')}`);
+    await yes('drop');
+    await statusSays('✓ work: dropped stash@{0}.');
+    await menu('Stash', 'Drop All Stashes…');
+    await statusSays('There are no stashes in the repository.');
+  });
+
+  step('w28 Worktrees: Create Worktree on a new branch in the folder offered, Open says where one outside the task is, Delete asks first (again with force when it has changes)', async () => {
+    const tree = path.join(path.dirname(fx.repo), `${path.basename(fx.repo)}.worktrees`, 'w28-tree');
+    await menu('Worktrees', 'Create Worktree…');
+    await pick('worktree-ref', ' new');
+    await words('worktree-branch', 'w28-tree');
+    await T.until('the folder offered: beside the repository, as VS Code\'s', `${dialog('worktree-path')}?.querySelector('[data-word]').value === ${JSON.stringify(tree)}`);
+    await yes('worktree-path');
+    await statusSays('✓ work: created the worktree w28-tree.');
+    assert.equal(git(tree, 'branch', '--show-current'), 'w28-tree');
+    await menu('Worktrees', 'Open Worktree…');
+    await pick('worktree-pick', tree);
+    await statusSays(`${tree} is outside this task's folder`);
+    fs.writeFileSync(path.join(tree, 'dirty.txt'), 'x\n');
+    await menu('Worktrees', 'Delete Worktree…');
+    await pick('worktree-pick', tree);
+    await T.until('Delete asks first', `${dialog('delete-worktree')}?.querySelector('h2').textContent === 'Delete the worktree w28-tree?'`);
+    await yes('delete-worktree');
+    await T.until('it has changes: asked again', `!!${dialog('delete-worktree-force')}`, 10000);
+    await yes('delete-worktree-force');
+    await statusSays('✓ work: deleted the worktree w28-tree.');
+    assert.equal(fs.existsSync(tree), false);
+    git(fx.repo, 'branch', '-q', '-D', 'w28-tree');
   });
 
   step('w28 Settings, Team: a switch per agent; off stops it and its dot turns red, on brings it back; the coordinator alone cannot be turned off', async () => {
@@ -239,11 +364,13 @@ module.exports = (step, T) => {
     fs.writeFileSync(sf, was);
   });
 
-  step('w28 the task\'s repository as it was: its branch, its first commit, no remote, its two changes', async () => {
+  step('w28 the task\'s repository as it was: its branch, its first commit, no remote, no tag, its two changes', async () => {
     git(fx.repo, 'checkout', '-q', branch);
     git(fx.repo, 'reset', '-q', first);
     git(fx.repo, 'remote', 'remove', 'origin');
     git(fx.repo, 'branch', '-q', '-D', 'w28-side');
+    git(fx.repo, 'tag', '-d', 'w28-tag');
+    fs.rmSync(path.join(path.dirname(fx.repo), `${path.basename(fx.repo)}.worktrees`), { recursive: true, force: true });
     for (const f of ['mine.txt', 'teammate.txt', 'teammate-0.txt', 'teammate-2.txt', 'app/w28.txt', 'app/w28-new.txt']) fs.rmSync(path.join(fx.repo, f), { force: true });
     const reminders = path.join(fx.repo, 'app', 'reminders.js');
     fs.writeFileSync(reminders, fs.readFileSync(reminders, 'utf8').replace(/\/\/ w28\n$/, ''));

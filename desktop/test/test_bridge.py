@@ -749,7 +749,7 @@ check("permission cards: Deny, and a card whose hook stopped waiting takes no an
 check("permission cards: the hook's answer to Claude Code", (bridge.C.permission_output("allow"), bridge.C.permission_output("deny")["hookSpecificOutput"]["decision"]["behavior"]),
       ({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}}, "deny"))
 
-# ---- the Source Control view, its graph, a commit's files, and a diff of each part, on a throwaway repository ----
+# ---- the Source Control view, a commit's files, and a diff of each part, on a throwaway repository ----
 SR = D / "scm" / "repo"
 SR.mkdir(parents=True)
 sgit = lambda *a: subprocess.run(["git", "-C", str(SR), "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", *a],  # noqa: E731
@@ -765,7 +765,6 @@ sgit("checkout", "-q", "-b", "feature")
 (SR / "side.txt").write_text("side\n")
 sgit("add", ".")
 sgit("commit", "-q", "-m", "side")
-SIDE = sgit("rev-parse", "HEAD")
 sgit("checkout", "-q", "main")
 (SR / "keep.txt").write_text("k\nmore\n")
 sgit("mv", "a.txt", "b.txt")
@@ -789,16 +788,10 @@ check("scm: no upstream, nothing ahead or behind", [bridge.scm("g", SG)["repos"]
 sgit("branch", "-q", "-u", "feature")
 check("scm: the branch, its short path, the commits ahead of its upstream, the staged files (a rename with its old name) and the changes on disk (a file staged and changed again in both); a key file is left out",
       bridge.call("g", SG, "scm", {}),
-      {"repos": [{"repo": str(SR), "name": "repo", "short": "…/scm", "branch": "main", "ahead": 2, "behind": 0,
+      {"repos": [{"repo": str(SR), "name": "repo", "short": "…/scm", "branch": "main", "detached": False, "upstream": "feature", "state": "", "worktree": False, "ahead": 2, "behind": 0,
                   "staged": [{"path": "renamed.txt", "letter": "R", "from": "old.txt"}, {"path": "staged.txt", "letter": "M"}],
                   "files": [{"path": "gone.txt", "letter": "D"}, {"path": "mod.txt", "letter": "M"}, {"path": "staged.txt", "letter": "M"}, {"path": "new.txt", "letter": "U"}]}]})
 sgit("branch", "-q", "--unset-upstream")
-log = bridge.graph("g", SG, str(SR))["commits"]
-check("graph: newest first, a merge with both parents, refs as names, a short hash and an ISO time",
-      ([c["subject"] for c in log][0::3], log[0]["parents"], log[0]["refs"], MERGE.startswith(log[0]["short"]), log[0]["at"][:2], log[0]["author"]),
-      (["merge feature", "start"], [WORK, SIDE], ["main", "v1"], True, "20", "t"))
-check("graph: the limit, and only a repository of the task", (len(bridge.graph("g", SG, str(SR), limit=2)["commits"]), bridge.graph("g", SG, str(D))),
-      (2, {"error": "not one of this group's repositories"}))
 check("commit_files: against the first parent (a merge shows what it brought in; a rename names its old file)",
       [bridge.commit_files("g", SG, str(SR), c)["files"] for c in (MERGE, WORK[:7])],
       [[{"path": "side.txt", "letter": "A"}], [{"path": "b.txt", "letter": "R", "from": "a.txt"}, {"path": "keep.txt", "letter": "M"}]])
@@ -885,7 +878,6 @@ other_commits("other-2")
 act("scm_commit", message="mine-2")
 rejected = act("scm_push")
 check("push the remote refuses for its new commits: it fails with git's own message and offers nothing", (rejected["ok"], "need" in rejected, "rejected" in rejected["said"]), (False, False, True))
-check("pull fast-forward only fails over branches that went apart, with git's own words", act("scm_pull", how="ff-only")["ok"], False)
 check("pull with rebase puts this branch's commit on top; the push then goes",
       (act("scm_pull", how="rebase")["ok"], ggit(MINE, "log", "-3", "--format=%s").split("\n"), act("scm_push")["ok"]), (True, ["mine-2", "other-2", "from-other"], True))
 ggit(MINE, "commit", "-q", "--amend", "-m", "mine-2 again")
@@ -908,7 +900,7 @@ other_commits("side", "side")
 act("scm_fetch")
 check("branches: the one checked out, local ones then remote ones, no origin/HEAD",
       act("scm_branches"), {"current": "feature/x", "branches": [{"name": "feature/x", "remote": False}, {"name": "main", "remote": False},
-                                                                {"name": "origin/feature/x", "remote": True}, {"name": "origin/main", "remote": True}, {"name": "origin/side", "remote": True}]})
+                                                                {"name": "origin/feature/x", "remote": True}, {"name": "origin/main", "remote": True}, {"name": "origin/side", "remote": True}], "tags": []})
 (MINE / "a.txt").write_text("wip\n")
 check("checkout: an unknown branch, and any over changes not committed, are refused; the changes stay",
       (act("scm_checkout", branch="--orphan"), act("scm_checkout", branch="main"), (MINE / "a.txt").read_text()),
@@ -933,6 +925,192 @@ check("a failure: git's own words and a next step, never a login in a remote's a
       (fail["ok"], "tok123" in json.dumps(fail), fail["next"]), (False, False, "Fix it in a terminal, then try again."))
 check("a failure's next step follows what git said: a missing remote",
       bridge.git_act(str(MINE), "pushed", "push", str(GO / "none"))["next"], "Add a remote in a terminal (git remote add origin <address>), then try again.")
+
+# ---- the rest of VS Code's git actions, on a fresh clone of a fresh bare remote: commit variants, undo, sync, pull
+# from, push to, branches, merge, rebase, remotes, tags, stashes, worktrees, .gitignore, and a merge or rebase stopped
+WB, WM, WO, SB = GO / "w.git", GO / "w", GO / "w-other", GO / "second.git"
+ggit(GO, "init", "-q", "--bare", "-b", "main", str(WB))
+ggit(GO, "init", "-q", "--bare", "-b", "main", str(SB))
+ggit(GO, "clone", "-q", str(WB), str(WM))
+(WM / "f.txt").write_text("1\n")
+ggit(WM, "add", ".")
+ggit(WM, "commit", "-q", "-m", "one")
+ggit(WM, "push", "-q", "-u", "origin", "main")
+ggit(GO, "clone", "-q", str(WB), str(WO))
+WG = D / "sloth-gitmore"
+WG.mkdir()
+(WG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(WM)}}))
+w = lambda cmd, **a: bridge.call("g", WG, cmd, {"repo": str(WM), **a})  # noqa: E731
+log = lambda repo=WM, ref="HEAD", n=1: ggit(repo, "log", f"-{n}", "--format=%s", ref).split("\n")  # noqa: E731
+names = lambda ref="HEAD": sorted(ggit(WM, "show", "--name-only", "--format=", ref).split("\n"))  # noqa: E731
+view = lambda: bridge.scm("g", WG)["repos"][0]  # noqa: E731
+
+
+def write(repo, name, text):
+    (repo / name).write_text(text)
+
+
+def other_pushes(name):
+    ggit(WO, "pull", "-q", "--rebase")
+    write(WO, name, name)
+    ggit(WO, "add", ".")
+    ggit(WO, "commit", "-q", "-m", name)
+    ggit(WO, "push", "-q")
+
+
+write(WM, "f.txt", "2\n")
+write(WM, "g.txt", "g\n")
+w("scm_stage", paths=["g.txt"])
+check("Commit Staged: only the index, the other change stays; with nothing staged it is refused",
+      (w("scm_commit", message="g only", only="staged")["ok"], names(), ggit(WM, "status", "--porcelain"), w("scm_commit", message="x", only="staged")["status"]),
+      (True, ["g.txt"], "M f.txt", "Not committed: nothing is staged."))
+write(WM, "h.txt", "h\n")
+w("scm_stage", paths=["h.txt"])
+check("Commit All: what is staged and every other change; an unknown way is refused",
+      (w("scm_commit", message="all", only="all")["ok"], names(), ggit(WM, "status", "--porcelain"), w("scm_commit", message="x", only="some")),
+      (True, ["f.txt", "h.txt"], "", {"error": "not a way of committing this window knows"}))
+write(WM, "i.txt", "i\n")
+check("Commit (Amend) with no message keeps the last one; Commit All (Amend) takes the new message and the changes, no new commit",
+      (w("scm_commit", amend=True)["ok"], log(), w("scm_commit", message="all, amended", only="all", amend=True)["ok"], log(), names(), ggit(WM, "rev-list", "--count", "HEAD")),
+      (True, ["all"], True, ["all, amended"], ["f.txt", "h.txt", "i.txt"], "3"))
+write(WM, "j.txt", "j\n")
+check("Commit (Signed Off) adds the trailer", (w("scm_commit", message="signed", signoff=True)["ok"], ggit(WM, "log", "-1", "--format=%(trailers:key=Signed-off-by,valueonly)")), (True, "t <t@example.com>"))
+undone = w("scm_undo_commit")
+check("Undo Last Commit: the commit's changes back in Staged Changes, its message back for the input",
+      (undone["ok"], undone["message"].split("\n")[0], log(), [f["path"] for f in view()["staged"]]), (True, "signed", ["all, amended"], ["j.txt"]))
+w("scm_commit", message="j")
+other_pushes("o1.txt")
+diverged = w("scm_sync")
+check("Sync is a plain git pull, then push: branches that went apart fail with git's own words, nothing pushed",
+      (diverged["ok"], "divergent" in diverged["said"], log(WB, "main")), (False, True, ["o1.txt"]))
+check("Sync (Rebase): this branch's commits land on top of the remote's, in a line; nothing left ahead or behind",
+      (w("scm_sync", rebase=True)["ok"], log(WB, "main", 4), [view()[k] for k in ("ahead", "behind")]), (True, ["j", "all, amended", "g only", "o1.txt"], [0, 0]))
+write(WM, "k.txt", "k\n")
+w("scm_commit", message="k")
+check("Sync with only commits to push pushes them", (w("scm_sync")["ok"], log(WB, "main")), (True, ["k"]))
+ggit(WM, "remote", "add", "second", str(SB))
+check("Push to: the remote named; the branch keeps tracking its upstream", (w("scm_push", remote="second")["ok"], log(SB, "main"), view()["upstream"]), (True, ["k"], "origin/main"))
+ggit(WO, "pull", "-q", "--rebase")
+ggit(WO, "checkout", "-q", "-b", "feat")
+write(WO, "feat.txt", "feat\n")
+ggit(WO, "add", ".")
+ggit(WO, "commit", "-q", "-m", "feat-1")
+ggit(WO, "push", "-q", "-u", "origin", "feat")
+ggit(WO, "checkout", "-q", "main")
+w("scm_fetch")
+check("Pull from: a branch of a remote; an unknown branch or an option is refused",
+      (w("scm_pull", remote="origin", branch="nope")["status"], w("scm_pull", remote="origin", branch="--all")["status"], w("scm_pull", remote="origin", branch="feat")["ok"], log()),
+      ("Not pulled: that remote has no such branch.", "Not pulled: that remote has no such branch.", True, ["feat-1"]))
+w("scm_checkout", branch="main")
+check("Create Tag: lightweight without a message, annotated with one; a name git refuses is refused",
+      (w("scm_tag", name="v1")["ok"], w("scm_tag", name="v2", message="second")["ok"], ggit(WM, "cat-file", "-t", "v1"), ggit(WM, "cat-file", "-t", "v2"), w("scm_tag", name="a..b")["status"]),
+      (True, True, "commit", "tag", "Not tagged: 'a..b' cannot be a tag name."))
+check("Create Branch From: from a tag; a start that is no branch or tag is refused",
+      (w("scm_checkout", new="topic", start="nope")["status"], w("scm_checkout", new="topic", start="v1")["ok"], view()["branch"]),
+      ("Not made: the repository has no such branch or tag.", True, "topic"))
+check("Rename Branch: the branch checked out; a name git refuses is refused",
+      (w("scm_rename_branch", new="-x")["status"], w("scm_rename_branch", new="topic2")["ok"], view()["branch"]), ("Not renamed: '-x' cannot be a branch name.", True, "topic2"))
+write(WM, "t.txt", "t\n")
+w("scm_commit", message="t")
+w("scm_checkout", branch="main")
+check("Merge: the branch picked comes in; an unknown one is refused", (w("scm_merge", ref="nope")["status"], w("scm_merge", ref="topic2")["ok"], log()),
+      ("Not merged: the repository has no such branch or tag.", True, ["t"]))
+w("scm_checkout", new="later", start="v1")
+write(WM, "l.txt", "l\n")
+w("scm_commit", message="l")
+check("Rebase Branch: the branch checked out goes on top of the one picked", (w("scm_rebase", ref="main")["ok"], log(n=2)), (True, ["l", "t"]))
+w("scm_checkout", branch="main")
+not_merged = w("scm_delete_branch", name="later")
+check("Delete Branch: never the one checked out; one not fully merged asks for force, then goes; a merged one goes at once",
+      (w("scm_delete_branch", name="main")["status"], not_merged["ok"], not_merged.get("need"), "later" in ggit(WM, "branch"),
+       w("scm_delete_branch", name="later", force=True)["ok"], w("scm_delete_branch", name="topic2")["ok"], ggit(WM, "branch", "--format=%(refname:short)")),
+      ("Not deleted: pick a local branch that is not checked out.", False, "force", True, True, True, "main"))
+check("Delete Remote Branch: gone on the remote; a name that is no remote branch is refused",
+      (w("scm_delete_remote_branch", name="main")["status"], w("scm_delete_remote_branch", name="origin/feat")["ok"], ggit(WB, "branch", "--list", "feat")),
+      ("Not deleted: the repository has no such remote branch.", True, ""))
+check("Add Remote and Remove Remote; an odd name or address is refused, and an unknown remote",
+      (w("scm_remote_add", name="third", url=str(SB))["ok"], w("scm_remote_add", name="-x", url=str(SB))["ok"], w("scm_remote_add", name="x", url="--upload-pack=x")["ok"],
+       w("scm_remote_add", name="x", url="a b")["ok"], w("scm_remote_remove", name="third")["ok"], w("scm_remotes")["remotes"], w("scm_remote_remove", name="third")["ok"]),
+      (True, False, False, False, True, ["origin", "second"], False))
+check("Push Tags, then Delete Remote Tag and Delete Tag; a tag that is not there is refused",
+      (w("scm_push_tags")["ok"], ggit(WB, "tag"), w("scm_tag_delete", name="v2", remote="origin")["ok"], ggit(WB, "tag"), w("scm_tag_delete", name="v2")["ok"],
+       w("scm_tag_delete", name="v2")["status"], w("scm_tag_delete", name="v1", remote="nowhere")["ok"], w("scm_branches")["tags"]),
+      (True, "v1\nv2", True, "v1", True, "Not deleted: the repository has no such tag.", False, ["v1"]))
+check("Checkout to a tag: detached at it", (w("scm_checkout", branch="v1")["ok"], view()["detached"], w("scm_checkout", branch="main")["ok"]), (True, True, True))
+write(WM, "f.txt", "s1\n")
+write(WM, "s.txt", "staged\n")
+w("scm_stage", paths=["s.txt"])
+check("Stash Staged: only the index goes; the other change stays", (w("scm_stash", staged=True, message="only staged")["ok"], (WM / "s.txt").exists(), ggit(WM, "status", "--porcelain")),
+      (True, False, "M f.txt"))
+check("Stash Staged with nothing staged is refused; Stash takes the rest", (w("scm_stash", staged=True)["status"], w("scm_stash", message="rest")["ok"],
+      [s["subject"] for s in w("scm_stashes")["stashes"]]), ("w: nothing staged to stash.", True, ["On main: rest", "On main: only staged"]))
+latest = lambda: w("scm_stashes")["stashes"][0]  # noqa: E731
+stash_files = bridge.commit_files("g", WG, str(WM), latest()["hash"])["files"]
+check("View Stash: the files a stash changed, each with its diff", (stash_files, bridge.diff("g", WG, str(WM), "f.txt", commit=latest()["hash"])["after"]), ([{"path": "f.txt", "letter": "M"}], "s1\n"))
+check("Apply Latest Stash keeps it", (w("scm_stash_do", hash=latest()["hash"], action="apply")["ok"], (WM / "f.txt").read_text(), len(w("scm_stashes")["stashes"])), (True, "s1\n", 2))
+w("scm_discard", paths=["f.txt"])
+check("Pop Latest Stash applies it and drops it", (w("scm_stash_do", hash=latest()["hash"], action="pop")["ok"], (WM / "f.txt").read_text(), len(w("scm_stashes")["stashes"])), (True, "s1\n", 1))
+w("scm_discard", paths=["f.txt"])
+check("Drop All Stashes", (w("scm_stash_clear")["ok"], w("scm_stashes")["stashes"]), (True, []))
+WT, WT2 = GO / "w.worktrees" / "wt1", GO / "w.worktrees" / "wt2"
+check("Create Worktree: a new folder on a new branch, or on a tag; a relative path, a folder that exists, or no branch is refused",
+      (w("scm_worktree_add", path="rel/wt", new="x")["ok"], w("scm_worktree_add", path=str(WM), new="x")["ok"], w("scm_worktree_add", path=str(WT))["ok"],
+       w("scm_worktree_add", path=str(WT), new="wt-branch")["ok"], w("scm_worktree_add", path=str(WT2), ref="v1")["ok"],
+       [(x["path"], x["branch"], x["main"]) for x in w("scm_worktrees")["worktrees"]]),
+      (False, False, False, True, True, [(str(WM), "main", True), (str(WT), "wt-branch", False), (str(WT2), "", False)]))
+WTG = D / "sloth-gitmore-wt"
+WTG.mkdir()
+(WTG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(WT2)}}))
+check("a worktree's repository says it is one; the main one does not", (bridge.scm("g", WTG)["repos"][0]["worktree"], view()["worktree"]), (True, False))
+write(WT, "dirty.txt", "x\n")
+dirty = w("scm_worktree_remove", path=str(WT))
+check("Delete Worktree: one with changes asks for force, then goes; the main one is never deleted",
+      (dirty.get("need"), WT.exists(), w("scm_worktree_remove", path=str(WT), force=True)["ok"], WT.exists(), w("scm_worktree_remove", path=str(WM))["ok"],
+       bridge.call("g", WTG, "scm_worktree_remove", {"repo": str(WT2), "path": str(WT2)})["ok"], WT2.exists()),
+      ("force", True, True, False, False, True, False))
+write(WM, "*.log", "x\n")
+write(WM, "a.log", "x\n")
+check("Add to .gitignore: the file's own name, never a pattern; a file not in Changes is refused",
+      (w("scm_ignore", paths=["*.log"])["ok"], (WM / ".gitignore").read_text(), sorted(f["path"] for f in view()["files"]), w("scm_ignore", paths=["nope.txt"])["ok"]),
+      (True, "\\*.log\n", [".gitignore", "a.log"], False))
+(WM / "a.log").unlink()
+w("scm_commit", message="ignore")
+ggit(WM, "checkout", "-q", "-b", "clash")
+write(WM, "f.txt", "clash\n")
+w("scm_commit", message="clash")
+ggit(WM, "checkout", "-q", "main")
+write(WM, "f.txt", "main\n")
+w("scm_commit", message="main side")
+ggit(WM, "checkout", "-q", "clash")
+w("scm_rebase", ref="main")
+check("a rebase stopped for conflicts: the state says so, Commit waits for the conflict, Abort Rebase ends it",
+      (view()["state"], w("scm_commit", message="x")["status"], w("scm_rebase_abort")["ok"], view()["state"], w("scm_rebase_abort")["status"]),
+      ("rebase", "Not committed: resolve the conflicts first.", True, "", "Not aborted: no rebase is in progress."))
+w("scm_rebase", ref="main")
+write(WM, "f.txt", "both\n")
+w("scm_stage", paths=["f.txt"])
+check("Commit continues a rebase once the conflict is staged", (w("scm_commit")["status"].startswith("w: continued the rebase."), view()["state"], log(n=2)), (True, "", ["clash", "main side"]))
+ggit(WM, "checkout", "-q", "main")
+write(WM, "f.txt", "main again\n")
+w("scm_commit", message="main again")
+w("scm_merge", ref="clash")
+write(WM, "f.txt", "merged\n")
+w("scm_stage", paths=["f.txt"])
+check("Commit ends a merge with git's own merge message", (view()["state"], w("scm_commit")["ok"], log()[0].startswith("Merge branch 'clash'"), view()["state"]), ("merge", True, True, ""))
+check("Undo Last Commit on a merge asks first, then undoes it",
+      (w("scm_undo_commit").get("need"), w("scm_undo_commit", merge_ok=True)["ok"], log()), ("merge", True, ["main again"]))
+FR = GO / "first"
+FR.mkdir()
+ggit(FR, "init", "-q", "-b", "main")
+write(FR, "x.txt", "x\n")
+ggit(FR, "add", ".")
+ggit(FR, "commit", "-q", "-m", "first")
+FG = D / "sloth-gitmore-first"
+FG.mkdir()
+(FG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(FR)}}))
+check("Undo Last Commit on a first commit leaves no commit and the file staged; with no commit it is refused",
+      (bridge.call("g", FG, "scm_undo_commit", {"repo": str(FR)})["message"], ggit(FR, "status", "--porcelain"), bridge.call("g", FG, "scm_undo_commit", {"repo": str(FR)})["status"]),
+      ("first", "A  x.txt", "Not undone: there is no commit yet."))
 
 # ---- Source Control's row actions: stage, unstage, discard, and Commit of what is staged ---------------------------
 RA = D / "rowacts" / "repo"

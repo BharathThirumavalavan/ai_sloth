@@ -14,9 +14,9 @@
 (function (root) {
   const ACTIVITIES = ['chat', 'team', 'code', 'search', 'scm', 'notes', 'rules', 'skills'];
   // what each kind of tab needs to open again
-  const KINDS = { chat: [], settings: [], results: [], graph: [], rules: [], 'skill-import': [], newtask: [], file: ['path'], doc: ['href'], diff: ['repo', 'path', 'letter'], note: ['id'], skill: ['full'], taskdoc: ['slug'], session: ['role'], smith: ['role'] };
+  const KINDS = { chat: [], settings: [], results: [], rules: [], 'skill-import': [], newtask: [], file: ['path'], doc: ['href'], diff: ['repo', 'path', 'letter'], note: ['id'], skill: ['full'], taskdoc: ['slug'], session: ['role'], smith: ['role'] };
   const MAYBE = { diff: ['stage', 'commit'], settings: ['page'] };  // and what it may carry
-  const SINGLE = new Set(['chat', 'settings', 'results', 'graph', 'rules', 'skill-import', 'newtask']);  // at most one tab of these in the window: a split moves it
+  const SINGLE = new Set(['chat', 'settings', 'results', 'rules', 'skill-import', 'newtask']);  // at most one tab of these in the window: a split moves it
   const CHAT = { kind: 'chat', key: 'chat' };
   const MAX_GROUPS = 3;
   const SIDE = { min: 200, max: 560, start: 300 };
@@ -126,7 +126,7 @@
   }
 
   // A tab opened, as VS Code opens an editor: in the focused group (or the one named), shown there. One already open in
-  // that group is shown; a chat, settings, results or graph tab open in another group is shown where it is. preview:
+  // that group is shown; a chat, settings or results tab open in another group is shown where it is. preview:
   // the group's one preview tab, which the next preview replaces in its place; opened again without preview it stays.
   function open(l, tab, { group: id = l.focus, preview = false } = {}) {
     if (!isTab(tab)) return l;
