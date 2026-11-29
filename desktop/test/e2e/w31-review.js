@@ -92,7 +92,7 @@ module.exports = (step, T) => {
   step('w31 Cancel in the box under a line keeps nothing and closes the box', async () => {
     const before = rows().length;
     await fromMenu('sloth.comment-add', 5, null);
-    await T.js(`document.querySelector('.monaco-diff-editor .rv-edit textarea').value = 'Never kept'; document.querySelector('.monaco-diff-editor .rv-edit .st-btn').click()`);
+    await T.js(`document.querySelector('.monaco-diff-editor .rv-edit textarea').value = 'Never kept'; document.querySelector('.monaco-diff-editor .rv-edit [data-act="cancel"]').click()`);
     await T.until('the box is gone', `!document.querySelector('.monaco-diff-editor .rv-edit')`, 5000);
     await T.sleep(800);
     assert.equal(rows().length, before, 'nothing written');

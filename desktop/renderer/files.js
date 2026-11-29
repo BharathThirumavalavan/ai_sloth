@@ -348,7 +348,7 @@
   function namer(container, start, { onCreate, onCancel }) {
     const input = h('input', { class: 'fv-name', type: 'text', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Name of the new file', placeholder: 'app/settings.yml' });
     input.value = start;
-    const cancel = named('st-btn', null, 'Cancel'), make = named('st-btn st-save', null, 'Create');
+    const cancel = M3.button({ label: 'Cancel', variant: 'outlined' }), make = M3.button({ label: 'Create' });
     const body = h('div', { class: 'fv-body fv-new' }, h('label', { class: 'fv-label' }, 'Name', input),
       h('div', { class: 'fv-hint' }, 'A path inside the task\'s folder. The file starts empty and opens in the editor.'));
     const tell = form(container, 'New file', 'in the task\'s folder', body, [cancel, make]);

@@ -150,9 +150,8 @@ const Settings = (() => {
   function chips(list, kind, what, locked) {
     const missing = (n) => !have(kind).includes(n);
     return h('div', { class: 'st-chips', 'data-chips': kind },
-      list.map((n, i) => M3.tooltip(h('span', { class: `st-chip${missing(n) ? ' missing' : ''}` },
-        n, missing(n) ? h('span', { class: 'st-chip-note', text: 'not installed' }) : null,
-        locked ? null : M3.tooltip(h('button', { type: 'button', 'aria-label': `Remove ${n}`, onclick: repaint(() => { list.splice(i, 1); }) }, Files.icon('close')), `Remove ${n}`)), missing(n) ? 'Not installed on this computer' : '')),
+      list.map((n, i) => M3.tooltip(withId(M3.inputChip({ label: n, detail: missing(n) ? 'not installed' : null, warn: missing(n), onRemove: locked ? null : repaint(() => { list.splice(i, 1); }) }),
+        null, { 'data-chip': n, 'data-missing': missing(n) ? '' : null }), missing(n) ? 'Not installed on this computer' : '')),
       locked ? null : addChip(kind, what, list));
   }
   function addChip(kind, what, list) {
