@@ -272,7 +272,8 @@ button.row:hover { background: var(--ask); }
 .head.lit { animation: ring 1.6s var(--ease); }
 .note-body { color: var(--text); font-weight: var(--text-body-medium--font-weight); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .asked { color: var(--dim); font-size: var(--fs); }
-/* the coordinator's words from its own terminal (no note): smaller and dim, under a small label */
+/* the coordinator's said words (its say tool): smaller and dim, under a small label */
+.item.said .note-body { color: inherit; }
 .md p, .md ul, .md ol, .md h4, .md pre { margin: 0; }
 .md ul, .md ol { padding-left: 20px; }
 .note-body > ul { list-style: none; padding-left: 0; }

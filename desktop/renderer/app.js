@@ -314,7 +314,7 @@ function announceWaiting() {
 
 // ---- the chat: notes and the user's own lines, in time order ---------------------------------------------------
 const itemKey = (it) => (it.type === 'plan' ? `plan|${it.at}|${it.version}` : it.type === 'permission' ? `permission|${it.at}|${it.id}` : it.type === 'card' ? `card|${it.at}|${it.card}|${it.version}` : it.type === 'report' ? `report|${it.at}|${it.report}`
-  : it.type === 'status' ? `status|${it.msg}` : `${it.type}|${it.at}|${it.type === 'you' ? it.text : `${it.title}|${it.body.length}`}|${(it.files || []).length}`);
+  : it.type === 'said' ? `said|${it.at}|${it.text.length}` : it.type === 'status' ? `status|${it.msg}` : `${it.type}|${it.at}|${it.type === 'you' ? it.text : `${it.title}|${it.body.length}`}|${(it.files || []).length}`);
 
 function attachmentUrl(p) {
   const dir = `${S.info.folder}/attachments/`;
@@ -351,6 +351,11 @@ function buildItem(it) {
   if (it.type === 'report') {
     const what = h('span', { class: 'what' });
     return { what, el: h('div', { class: 'item report-line' }, h('span', { class: 'dot', text: '✓' }), what, link('report', it.report)) };
+  }
+  // the coordinator's own words for the user, posted with its say tool: quietly, under a small label
+  if (it.type === 'said') {
+    return { el: h('div', { class: 'item said', 'data-at': it.at || null }, h('div', { class: 'said-label px-1 text-label-small text-on-surface-variant' }, 'The coordinator said', h('span', { class: 'msg-time', text: ` · ${hm(it.at)}` })),
+      M3.messageBubble({ from: 'agent', content: h('div', { class: 'note-body md text-body-small' }, md(it.text)) })) };
   }
   const badge = withId(M3.statusBadge({ role: 'fail', icon: null, small: true }), null, { class: 'mr-2', hidden: true });
   const head = h('div', { class: 'head' }, h('span', { class: 'dot' }), h('span', { class: 'title' }, badge, it.title), h('span', { class: 'meta' }),

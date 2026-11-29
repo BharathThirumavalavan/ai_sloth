@@ -107,6 +107,12 @@ TOOLS = [
      "description": "Post a note in the chat, where the user reads it. With reply_to it answers that message of the user's.",
      "inputSchema": {"type": "object", "required": ["text"], "properties": {
          "text": {**TEXT, "description": "The note, in the note form"}, "reply_to": {**TEXT, "description": "As u12"}}}},
+    {"name": "say",
+     "description": "Coordinator: put words you would type in your terminal where the user sees them, in the chat as a quiet line "
+                    "under 'The coordinator said'. Any markdown, no note form. It is not the answer to a message: that is still a note.",
+     "inputSchema": {"type": "object", "required": ["text"], "properties": {
+         "text": {**TEXT, "description": "Your words, as markdown, 4000 characters at most"},
+         "reply_to": {**TEXT, "description": "The user's message they follow, as u12"}}}},
     {"name": "send_diagram",
      "description": "Post a note with a Mermaid diagram in the chat; flowchart, state, class and ER diagrams open as whiteboards.",
      "inputSchema": {"type": "object", "required": ["mermaid", "caption"], "properties": {
@@ -167,7 +173,7 @@ TOOLS = [
      "description": "Sign off the stage the task is at, saying what you checked. The user's stage card moves it on.",
      "inputSchema": {"type": "object", "required": ["stage", "what"], "properties": {"stage": {"type": "integer"}, "what": TEXT}}},
 ]
-WINDOW = {"send_message", "send_diagram", "ask_approval", "submit_review", "write_report", "read_comments", "run_lint", "run_checks", "lint_repo",
+WINDOW = {"send_message", "say", "send_diagram", "ask_approval", "submit_review", "write_report", "read_comments", "run_lint", "run_checks", "lint_repo",
           "show_file", "stage_status", "sign_stage", "add_comment", "add_doc"}
 
 

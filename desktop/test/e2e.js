@@ -1469,6 +1469,21 @@ step('help opens and closes; the links panel lists what the status bar names', a
 
 step('files: the task folder as a tree that starts closed, with VS Code\'s file pictures; a file opens in the editor and can be copied; a key file is never shown', async () => {
   const readme = '# Reminders\n\nHow **crews** are named.\n', names = fs.readFileSync(path.join(fx.repo, 'app/names.js'), 'utf8');
+step('the coordinator\'s say tool puts its words in the chat, quietly, after your line; they are no reply', async () => {
+  const [inbox, sentFile] = [path.join(fx.g, 'inbox.jsonl'), path.join(fx.g, 'talk-sent.jsonl')], [inboxWas, sentWas] = [fs.readFileSync(inbox, 'utf8'), fs.readFileSync(sentFile, 'utf8')];
+  fs.appendFileSync(sentFile, `${JSON.stringify({ at: fx.at(-0.05), text: 'is the build done?' })}\n`);  // 3 s ago: before the said row of now
+  const r = tool('coordinator', 'say', { text: 'Yes, **all three** changes are built.', reply_to: `u${fx.rows('talk-sent.jsonl').length}` });
+  assert.ok(!r.error, r.text);
+  assert.equal(tool('builder', 'say', { text: 'not mine to say' }).error, true, 'only the coordinator says');
+  await until('the said line after the user\'s line', `[...document.querySelectorAll('#items > .said, #items > .you')].map((e) => (e.matches('.said') ? 'said' : e.textContent.includes('is the build done?') ? 'line' : 'you')).join().endsWith('line,said')`, 30000);
+  assert.deepEqual(await js(`const s = document.querySelector('#items .said'); return [s.querySelector('.said-label').textContent.startsWith('The coordinator said'), s.querySelector('.md strong')?.textContent, parseFloat(getComputedStyle(s.querySelector('.note-body')).fontSize) < 14]`),
+    [true, 'all three', true], 'a small label, the words in the notes\' markdown, smaller than a note');
+  await shot('coordinator-said');
+  fs.writeFileSync(inbox, inboxWas);
+  fs.writeFileSync(sentFile, sentWas);
+  await until('gone with the line', `!document.querySelector('#items .said')`, 30000);
+});
+
   fs.writeFileSync(path.join(fx.repo, 'deploy.pem'), 'not a real key\n');
   fs.writeFileSync(path.join(fx.repo, 'README.md'), readme);
   fs.writeFileSync(path.join(fx.repo, 'long.txt'), 'one line\n'.repeat(400));

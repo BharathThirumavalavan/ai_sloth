@@ -49,7 +49,7 @@ NOTE = "**Job links in reminder emails: tested**\n**What happened:**\n- The fix 
 inbox = lambda: [json.loads(line) for line in (G / "inbox.jsonl").read_text().splitlines()] if (G / "inbox.jsonl").exists() else []  # noqa: E731
 
 ok("W0 the window tools are listed (lint_repo among them), with add_comment and add_doc on the same code; list_comments is gone",
-   notepad_mcp.WINDOW <= {t["name"] for t in notepad_mcp.TOOLS} and len(notepad_mcp.WINDOW) == 14
+   notepad_mcp.WINDOW <= {t["name"] for t in notepad_mcp.TOOLS} and len(notepad_mcp.WINDOW) == 15
    and "list_comments" not in {t["name"] for t in notepad_mcp.TOOLS})
 
 got = call("coordinator", "send_message", text=NOTE, reply_to="u1")
@@ -143,6 +143,17 @@ got = call("coordinator", "send_message", text=NOTE, reply_to="u2")
 u2 = next(m for m in json.loads(call("coordinator", "list_messages")[1]) if m["id"] == "u2")
 ok("W15 a progress question answered with send_message is the reply: accepted, and the message reads as answered",
    got == (True, "Sent message n6") and inbox()[-1]["re"] == 2 and u2["is_replied"] is True)
+
+with (G / "talk-sent.jsonl").open("a") as f:
+    f.write(json.dumps({"at": window.R.now(), "text": "and the tests?"}) + "\n")  # after every note so far
+got = call("coordinator", "say", text="Running the **tests** now; the answer follows as a note.", reply_to="u3")
+u3 = next(m for m in json.loads(call("coordinator", "list_messages")[1]) if m["id"] == "u3")
+ok("W16 say: the coordinator's words land in the chat record as a said row, any markdown, tied to u3; they are no reply",
+   got == (True, "Sent message n7") and {k: inbox()[-1][k] for k in ("from", "kind", "text", "re")}
+   == {"from": "coordinator", "kind": "said", "text": "Running the **tests** now; the answer follows as a note.", "re": 3} and u3["is_replied"] is False)
+ok("W16b say: only the coordinator, with text of 1 to 4000 characters and a reply_to that is a user message",
+   not call("builder", "say", text="hi")[0] and not call("coordinator", "say", text=" ")[0] and not call("coordinator", "say", text="x" * 4001)[0]
+   and not call("coordinator", "say", text="hi", reply_to="n1")[0] and len(inbox()) == 7)
 
 # ---- saved secrets: names only, used with an approval per program, every value masked in what comes back ---------
 import base64  # noqa: E402

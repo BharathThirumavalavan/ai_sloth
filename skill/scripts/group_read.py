@@ -596,7 +596,9 @@ REPLY_LIMIT = float(os.environ.get("CLAUDE_GROUP_REPLY_LIMIT", "30"))  # seconds
 
 
 def replied(notes, sent, updates=()):
-    """A message is answered by an inbox or progress row naming it, or by any session's note after it."""
+    """A message is answered by an inbox or progress row naming it, or by any session's note after it; the
+    coordinator's said words (window.say) answer nothing."""
+    notes = [n for n in notes if n.get("kind") != "said"]
     answered = {n.get("re") for n in notes} | {int(m[1]) for u in updates if (m := re.fullmatch(r"u(\d+)", str(u.get("from_message"))))}
     last = max((str(n["at"]) for n in notes if n.get("by") != "script"), default="")
     return {i for i, s in enumerate(sent, 1) if i in answered or str(s.get("at", "")) < last}
