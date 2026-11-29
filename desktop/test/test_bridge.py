@@ -507,6 +507,10 @@ check("tasks: each one's step now and the first letters of its live sessions", [
 (D / "states.json").write_text(json.dumps({"coordinator": "blocked", "builder": "working"}))
 check("tasks: a session at a question of its own makes the task ask", bridge.tasks("sloth-t", S)["tasks"][0]["state"] if False else
       {t["id"]: t["state"] for t in bridge.tasks("sloth-t", S)["tasks"]}.get("one"), "asks")
+(D / "sloth-one" / "group.json").write_text(json.dumps({"front": "ai_sloth", "terminals": ["terminal"]}))
+(D / "states.json").write_text(json.dumps({"coordinator": "idle", "terminal": "working"}))
+check("tasks: a plain shell of an older task (group.json terminals) is no session: the task is idle, with only C",
+      [(t["state"], t["agents"]) for t in bridge.tasks("sloth-t", S)["tasks"] if t["id"] == "one"], [("idle", ["C"])])
 (D / "gone.json").unlink()
 (D / "states.json").write_text(json.dumps({"coordinator": "idle"}))
 for name in ("sloth-one", "sloth-two", "sloth-old"):

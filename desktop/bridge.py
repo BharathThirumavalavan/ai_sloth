@@ -1175,7 +1175,8 @@ def tasks(issue, g):
         j = R.load(d / "group.json", {})
         if not isinstance(j, dict) or j.get("front") != "ai_sloth":
             continue
-        live = R.live_terminals(d.name)[1]
+        shells = {f"{d.name}-{t}" for t in j.get("terminals") or []}  # plain shells of an older task are no sessions
+        live = {n: st for n, st in R.live_terminals(d.name)[1].items() if n not in shells}
         states = list(live.values())
         plan, steps = R.read_plan(d / "plan.md"), R.SET.for_task(d)["steps"]
         agreed = R.approval(d, plan["version"]) if plan else None
