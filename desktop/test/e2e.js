@@ -109,7 +109,7 @@ const ACT = (id) => `.egroup.focus [data-action="${id}"]`;
 const SUBMIT = ACT('review');
 // Settings' Save: it floats at the page's bottom right only while something is not saved
 const SAVE = '.egroup.focus [data-action="settings-save"]';
-const sideBySide = (on) => `document.querySelector('${ACT('diff-view')}')?.getAttribute('aria-pressed') === '${on}'`;
+const sideBySide = (on) => `document.querySelector('${ACT('diff-view')} .icon')?.textContent === '${on ? 'vertical_split' : 'view_agenda'}'`;
 // the focused group's breadcrumbs, joined as a path
 const CRUMBS = `[...document.querySelectorAll('.egroup.focus .crumbs .crumb')].map((c) => c.textContent).join('/')`;
 const linePlace = (n, before = false) => js(`const ed = ${diffEd(before)}; ed.revealLine(${n}); await new Promise((r) => requestAnimationFrame(r)); const p = ed.getScrolledVisiblePosition({ lineNumber: ${n}, column: 1 }), b = ed.getDomNode().getBoundingClientRect(), L = ed.getLayoutInfo();
@@ -1249,13 +1249,13 @@ step('the notepad: you write on it, pin a note from the chat, a session adds to 
   assert.deepEqual(await js(`const t = document.querySelector('#pad-new-text');
     return [document.querySelector('#pad-body').hidden, document.querySelector('#pad-box h1').textContent, getComputedStyle(t).borderTopWidth, !!document.querySelector('#pad-attach').offsetParent,
       [...document.querySelectorAll('#pad-foot > [id]')].map((x) => x.id)]`),
-    [true, 'New note', '1px', true, ['pad-error', 'pad-cancel', 'pad-save']]);
+    [true, 'New note', '1px', true, ['pad-error']]);
   // no header row on the page (layout rule 3): the title field is the first in the box, empty for a new note; the
-  // tab's Edit is pressed while the box is open
+  // page's Edit is Save and Cancel while the box is open
   assert.deepEqual(await js(`const i = document.querySelector('#pad-box .pad-name #pad-new-title');
     return [!!i && !!i.offsetParent, i.value, i.getAttribute('aria-label'), document.querySelector('#view-pad .view-head'), document.querySelectorAll('#pad-box input:not([type=file])').length,
-      document.querySelector(${JSON.stringify(NOTE_ACT('note-edit'))})?.getAttribute('aria-pressed')]`),
-    [true, '', 'Title (optional)', null, 1, 'true']);
+      [...document.querySelectorAll('.egroup:has(#view-pad) .page-actions [data-action]')].map((b) => b.dataset.action + ':' + b.dataset.variant)]`),
+    [true, '', 'Title (optional)', null, 1, ['note-cancel:standard', 'note-save:filled']]);
   await shot('t035-pad-writing');
   // a picture pasted there is kept with the note; the title is left empty: the first line becomes it
   await js(`const c = document.createElement('canvas'); c.width = 60; c.height = 30; c.getContext('2d').fillRect(0, 0, 60, 30);
@@ -1263,7 +1263,7 @@ step('the notepad: you write on it, pin a note from the chat, a session adds to 
     document.querySelector('#pad-new-text').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))`);
   await until('the pasted picture is listed', `!!document.querySelector('#pad-files [aria-label="Remove sketch.png"]')`);
   await js(`document.querySelector('#pad-new-text').value = '## Why crews list every name\\nDecided on 18 Nov: a job can have a crew.\\n- first name first'`);
-  await click('#pad-save');
+  await click(NOTE_ACT('note-save'));
   await until('the page shows the note, opened, with its picture', `document.querySelector('#pad-box').hidden && document.querySelector('.pad-entry.open .pad-text img') !== null`);
   await until('listed in the side bar', `document.querySelector('#grp-pad .pad-row')?.textContent === 'Why crews list every name'`);
   await js(`document.querySelector('#items .head .pin').click()`);
@@ -1291,7 +1291,7 @@ step('the notepad: you write on it, pin a note from the chat, a session adds to 
   assert.deepEqual(await js(`return [...document.querySelectorAll('.egroup:has(#view-pad) [data-action]')].map((b) => [b.dataset.action, b.getAttribute('aria-label'), b.textContent]).filter(([a]) => a.startsWith('note-'))`),
     [['note-edit', 'Edit this note', 'edit']], 'the note\'s one action: Edit');
   await click(NOTE_ACT('note-edit'));
-  await until('the box holds the entry', `!document.querySelector('#pad-box').hidden && document.querySelector('#pad-new-text').value === 'pnpm test reminders runs the six cases' && document.querySelector('#pad-save').lastChild.textContent === 'Save' && document.querySelector(${JSON.stringify(NOTE_ACT('note-edit'))}).getAttribute('aria-pressed') === 'true'`);
+  await until('the box holds the entry', `!document.querySelector('#pad-box').hidden && document.querySelector('#pad-new-text').value === 'pnpm test reminders runs the six cases' && !!document.querySelector(${JSON.stringify(NOTE_ACT('note-save'))}) && !document.querySelector(${JSON.stringify(NOTE_ACT('note-edit'))})`);
   assert.deepEqual(await js(`return [document.querySelector('#pad-new-title').value, [...document.querySelectorAll('#view-pad *')].filter((x) => x.offsetParent && x.childElementCount === 0 && (x.value || x.textContent) === 'Test command').length]`),
     ['Test command', 1], 'editing a note: its title once, in the box\'s title line');
   // Esc is Cancel, as in a file's editor
@@ -1300,13 +1300,13 @@ step('the notepad: you write on it, pin a note from the chat, a session adds to 
   await click(NOTE_ACT('note-edit'));
   await until('the box again', `!document.querySelector('#pad-box').hidden && document.querySelector('#pad-new-text').value === 'pnpm test reminders runs the six cases'`);
   await js(`document.querySelector('#pad-new-text').value = 'pnpm test reminders runs the seven cases'`);
-  await click('#pad-save');
+  await click(NOTE_ACT('note-save'));
   await until('the entry shows the change', `document.querySelector('#pad-box').hidden && document.querySelector('.pad-entry.open .pad-text')?.textContent.startsWith('pnpm test reminders runs the seven cases') && document.querySelector(${JSON.stringify(NOTE_NAME)})?.textContent === 'Test command'`);
   assert.equal(fx.rows('notepad.jsonl').at(-1).edited_by, 'you');
-  // Delete shows only while editing, apart from Edit; its question's tick and cross take its place, and Edit does not move
+  // Delete shows only while editing, beside Save and Cancel; its question's tick and cross take its place, and Save does not move
   await click(NOTE_ACT('note-edit'));
   await until('editing: Delete shows', `!!document.querySelector(${JSON.stringify(NOTE_ACT('note-delete'))})`);
-  await steady('pad-confirm', [[NOTE_ACT('note-edit'), [0, 2, 5]]], () => click(NOTE_ACT('note-delete')));
+  await steady('pad-confirm', [[NOTE_ACT('note-save'), [0, 2, 5]]], () => click(NOTE_ACT('note-delete')));
   await until('asks first', `!!document.querySelector(${JSON.stringify(NOTE_ACT('note-delete-yes'))}) && document.querySelector(${JSON.stringify(NOTE_ACT('note-delete-yes'))}).getAttribute('aria-label') === 'Yes, delete this note'`);
   assert.equal(fx.rows('notepad.jsonl').length, 4);
   await click(NOTE_ACT('note-delete-yes'));

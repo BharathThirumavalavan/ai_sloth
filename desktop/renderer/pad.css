@@ -13,3 +13,6 @@
 /* an HTML notepad: a frame that fills the page (pad.js htmlFrame) */
 #pad-body:has(> .pad-html) { padding-right: 0; }
 .pad-html { flex: 1; width: 100%; min-height: 0; border: 0; background: transparent; }
+
+/* the box's foot shows only while it has something to say (Save and Cancel float on the page) */
+#pad-foot:has(#pad-error:empty) { display: none; }

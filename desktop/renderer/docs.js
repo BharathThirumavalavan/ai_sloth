@@ -53,15 +53,16 @@ const shownPage = (sel) => !$(sel).hidden && !!$(sel).closest('.group-body');
 // A tab's actions. place 'top': an icon at the right of its group's tab strip; 'float': a button in the floating group
 // named by group, at the page's bottom right; 'centre': a worded button at the page's bottom centre.
 // One: { id, kind (a tab kind, or '*' for every tab), place, group, title, icon and text (each a value or (tab, group) => value: a files.js or shell.js
-// icon on top, a Material Symbol name below), tone ('danger' or 'yes'), order (low first), run(tab, group, button), when(tab, group), pressed(tab, group), disabled(tab, group) }.
+// icon on top, a Material Symbol name below), variant (an icon button's; 'filled' only for Save), tone ('yes'), order (low first), run(tab, group, button), when(tab, group), pressed(tab, group), disabled(tab, group) }.
+// Nothing is highlighted at rest: an edit-like action turns in place into Save (the one filled button) and Cancel.
 let ACTIONS = [
-  // VS Code's markdown preview: one toggle, pressed while the preview shows
-  { id: 'md-view', kind: '*', place: 'float', group: 'view', order: 30, when: (t) => !!mdMode(t), pressed: (t) => mdMode(t) === 'rendered',
+  // VS Code's markdown preview: one plain button, its icon the view shown
+  { id: 'md-view', kind: '*', place: 'float', group: 'view', order: 30, when: (t) => !!mdMode(t),
     icon: (t) => (mdMode(t) === 'rendered' ? 'visibility' : 'code'), title: (t) => (mdMode(t) === 'rendered' ? 'Preview: click for the source' : 'Source: click for the preview'),
     run: (t) => mdShow(t, mdMode(t) === 'rendered' ? 'raw' : 'rendered') },
   { id: 'review', kind: 'diff', place: 'centre', order: 20, icon: 'send', run: () => submitReview(), when: () => review().length > 0, disabled: () => !review().length,
     text: () => `Submit review · ${review().length}`, title: 'Send every comment to the coordinator, to be fixed' },
-  { id: 'diff-view', kind: 'diff', place: 'float', group: 'view', order: 30, pressed: () => prefs.split, icon: () => (prefs.split ? 'vertical_split' : 'view_agenda'),
+  { id: 'diff-view', kind: 'diff', place: 'float', group: 'view', order: 30, icon: () => (prefs.split ? 'vertical_split' : 'view_agenda'),
     title: () => (prefs.split ? 'Side by side: click for one column' : 'One column: click for side by side'), run: () => diffSplit(!prefs.split) },
   // Settings' Save shows only while something is not saved, and saves the page shown
   { id: 'settings-save', kind: 'settings', place: 'float', group: 'save', order: 10, icon: 'save', text: 'Save', title: 'Save your changes', when: () => Settings.canSave(), run: () => Settings.save() },
@@ -314,7 +315,7 @@ function paintActions(g, tab) {
   const names = [...new Set(float.map((x) => x.a.group))], was = new Set([...g.groups.children].map((el) => el.dataset.group));
   if (keyed(g.groups, [tab?.key, float.map(({ a, pressed, text }) => [a.id, a.group, pressed !== null, text])], () => names.map((name) => {
     const mine = float.filter((x) => x.a.group === name);
-    return withId(mine[0].text ? extended(mine[0]) : M3.buttonGroup({ buttons: mine.map(({ a, title, icon, pressed, off }) => withId(M3.iconButton({ icon, label: title, toggle: pressed !== null, selected: !!pressed, size: 48, disabled: off }),
+    return withId(mine[0].text ? extended(mine[0]) : M3.buttonGroup({ buttons: mine.map(({ a, title, icon, pressed, off }) => withId(M3.iconButton({ icon, label: title, variant: a.variant, toggle: pressed !== null, selected: !!pressed, size: 48, disabled: off }),
       null, { 'data-action': a.id, 'data-tone': a.tone })) }), null, { 'data-group': name });
   }))) {
     for (const el of g.groups.children) if (!was.has(el.dataset.group)) M3.enter(el);
