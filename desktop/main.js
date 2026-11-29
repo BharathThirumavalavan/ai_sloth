@@ -20,7 +20,7 @@ if (process.argv.includes('--pty-host')) {
 if (app.isPackaged) process.env.AI_SLOTH_ELECTRON ||= process.env.APPIMAGE || process.execPath;
 // The packaged app's command line: `ai_sloth.AppImage start .` (any command but a window's --group=) runs the app's
 // own command, desktop/ai_sloth, as a checkout runs it from a terminal, then exits with its status.
-const cliArgs = process.argv.slice(1).filter((a) => a !== '--no-sandbox');
+const cliArgs = process.argv.slice(1).filter((a) => !/^--(no-sandbox|remote-debugging-port=\d+|ozone-platform=[a-z]+)$/.test(a));
 if (app.isPackaged && cliArgs.length && !cliArgs.some((a) => a.startsWith('--group='))) {
   const r = require('node:child_process').spawnSync('bash', [path.join(__dirname, 'ai_sloth'), ...cliArgs], { stdio: 'inherit' });
   process.exit(r.status ?? 1);
