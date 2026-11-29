@@ -122,6 +122,16 @@
     return { spans: out, style: s };
   }
 
+  // A terminal colour made for a dark screen, darkened until it reads on a light one (WCAG 4.5:1 on white).
+  function onLight(colour) {
+    const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(colour || '') || /^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/.exec(colour || '');
+    if (!m) return colour;
+    let rgb = m.slice(1).map((x) => (colour[0] === '#' ? parseInt(x, 16) : Number(x)));
+    const lum = (c) => c.map((v) => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+    while (lum(rgb) > 0.183) rgb = rgb.map((v) => Math.floor(v * 0.9));
+    return `rgb(${rgb.join(',')})`;
+  }
+
   // A screen that came without colour codes: colour by the mark a Claude Code line starts with.
   function markColour(line) {
     const s = line.trimStart();
@@ -145,7 +155,7 @@
     return i;
   }
 
-  const api = { markdown, inline, ansi, markColour, hm, firstChange, LINK };
+  const api = { markdown, inline, ansi, markColour, onLight, hm, firstChange, LINK };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.MD = api;
 })(typeof window !== 'undefined' ? window : globalThis);
