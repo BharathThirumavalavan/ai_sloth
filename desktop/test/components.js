@@ -64,12 +64,37 @@ app.whenReady().then(async () => {
       assert.equal(await js('return [__b.style.borderRadius, Math.min(parseFloat(getComputedStyle(__b).borderTopLeftRadius), __b.offsetHeight / 2)].join()'), ',14');
     });
 
-    await step('the press overshoots past 8px on its way (expressive fast spatial spring, damping 0.6)', async () => {
+    await step('the press is smooth: it never dips under 8px on its way (no bounce)', async () => {
       const low = await js(`const b = document.querySelectorAll('#sec-button button')[5]; b.dispatchEvent(new PointerEvent('pointerdown'));
         let low = 99; const t0 = performance.now();
         while (performance.now() - t0 < 500) { low = Math.min(low, parseFloat(getComputedStyle(b).borderTopLeftRadius)); await new Promise((r) => requestAnimationFrame(r)); }
         b.dispatchEvent(new PointerEvent('pointerup')); return low`);
-      assert.ok(low < 7.8 && low > 6.8, `lowest radius ${low}: 14 to 8 with damping 0.6 dips about 9.5% of 6px under 8`);
+      assert.ok(low >= 7.95 && low <= 8.05, `lowest radius ${low}: 14 to 8 on a critically damped spring stops at 8`);
+    });
+
+    await step('button shapes, M3 Expressive: round at rest, medium corners while selected, small ones while pressed; a floating button keeps its large corners; a connected group tightens its inner corners to 8px and squares the picked one', async () => {
+      const got = await js(`const wait = () => new Promise((r) => setTimeout(r, ${SETTLE}));
+        const shape = (b) => { const s = getComputedStyle(b); return ['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius'].map((k) => Math.min(parseFloat(s[k]), b.offsetHeight / 2)).join(' '); };
+        const held = async (b) => { b.dispatchEvent(new PointerEvent('pointerdown')); await wait(); const s = shape(b); b.dispatchEvent(new PointerEvent('pointerup')); await wait(); return s; };
+        const states = async (b, toggle) => { document.body.append(b); const out = [shape(b), await held(b)]; if (toggle) { b.click(); await wait(); out.push(shape(b), await held(b)); } b.remove(); return out.join(' | '); };
+        const out = {};
+        for (const variant of ['filled', 'tonal', 'elevated', 'outlined', 'error', 'text', 'quiet', 'floating']) for (const size of [28, 32, 40]) out[variant + ' ' + size] = await states(M3.button({ label: 'Go', variant, size }));
+        for (const variant of ['standard', 'filled', 'tonal', 'outlined', 'quiet']) {
+          out['icon ' + variant] = await states(M3.iconButton({ icon: 'star', label: 'Star', variant }));
+          out['icon toggle ' + variant] = await states(M3.iconButton({ icon: 'star', label: 'Star', variant, toggle: true }), true);
+        }
+        const card = M3.approvalCard({ steps: ['One'] }); document.body.append(card);
+        const yes = card.querySelector('[aria-pressed]'); out.choice = [shape(yes), await held(yes)].join(' | '); yes.click(); await wait(); out.choice += ' | ' + shape(yes); card.remove();
+        const group = M3.segmented({ options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }, { id: 'c', label: 'C' }], selected: 'a', label: 'Pick', onChange: () => {} }); document.body.append(group);
+        const g = [...group.children], all = () => g.map(shape).join(' / ');
+        out.group = all(); out.groupHeld = await held(g[1]); g[2].click(); await wait(); out.groupPicked = all(); group.remove();
+        return out`);
+      const want = {};
+      for (const v of ['filled', 'tonal', 'elevated', 'outlined', 'error', 'text', 'quiet']) for (const [size, r] of [[28, 14], [32, 16], [40, 20]]) want[`${v} ${size}`] = `${r} ${r} ${r} ${r} | 8 8 8 8`;
+      for (const [size, r] of [[28, 14], [32, 16], [40, 16]]) want[`floating ${size}`] = `${r} ${r} ${r} ${r} | ${r} ${r} ${r} ${r}`;  // 16px, the large corner, where the button is tall enough to show it
+      for (const v of ['standard', 'filled', 'tonal', 'outlined', 'quiet']) { want[`icon ${v}`] = '14 14 14 14 | 8 8 8 8'; want[`icon toggle ${v}`] = '14 14 14 14 | 8 8 8 8 | 12 12 12 12 | 8 8 8 8'; }
+      Object.assign(want, { choice: '14 14 14 14 | 8 8 8 8 | 12 12 12 12', group: '12 12 12 12 / 8 8 8 8 / 8 14 14 8', groupHeld: '8 8 8 8', groupPicked: '14 8 8 14 / 8 8 8 8 / 12 12 12 12' });
+      assert.deepEqual(got, want);
     });
 
     await step('a list row selected: the old pill shrinks away, the new one grows to the full row', async () => {
