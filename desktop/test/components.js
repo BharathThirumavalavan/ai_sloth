@@ -191,13 +191,13 @@ app.whenReady().then(async () => {
       assert.deepEqual(r, ['See ', 'path=src/a.ts:4', ', ', 'path=b.py:2-3', ', ', 'comment=comment:k12', ', ', 'note=note:n4', ', comment:12, ', 'msg=msg:u12', ' and ', 'doc=doc:release-steps', '.']);
     });
 
-    await step('dialog: opens modal on the 32% scrim and closes on Escape', async () => {
+    await step('dialog: opens modal on the 60% scrim and closes on Escape', async () => {
       const r = await js(`[...document.querySelectorAll('#sec-dialog button')].find((b) => b.textContent === 'Open dialog').click();
         await new Promise((r) => setTimeout(r, ${SETTLE}));
-        const d = document.getElementById('live-dialog'), open = d.open, scrim = __rgba(getComputedStyle(d.querySelector('.bg-scrim\\\\/32')).backgroundColor);
+        const d = document.getElementById('live-dialog'), open = d.open, scrim = __rgba(getComputedStyle(d.querySelector('.bg-scrim\\\\/60')).backgroundColor);
         d.dispatchEvent(new Event('cancel', { cancelable: true })); await new Promise((r) => setTimeout(r, ${SETTLE}));
         return [open, scrim, d.open]`);
-      assert.deepEqual(r, [true, [0, 0, 0, 82], false]);
+      assert.deepEqual(r, [true, [0, 0, 0, 153], false]);
     });
 
     await step('elevation: an elevated card rests at level 1 and hover is level 2', async () => {

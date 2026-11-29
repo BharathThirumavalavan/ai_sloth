@@ -128,7 +128,7 @@ function ntSpec() {
 }
 
 function paintNewTask(host) {
-  const task = M3.textField({ label: 'Task name or Linear link', icon: 'link', maxlength: '200', placeholder: 'PLA-123 or https://linear.app/…/issue/PLA-123/…' });
+  const task = M3.textField({ variant: 'filled', label: 'Task name or Linear link', icon: 'link', maxlength: '200', placeholder: 'PLA-123 or https://linear.app/…/issue/PLA-123/…' });
   task.input.id = 'nt-task';
   host.replaceChildren(h('div', { class: 'min-h-0 flex-1 overflow-y-auto bg-surface' }, h('div', { class: 'flex max-w-2xl flex-col gap-6 p-6 font-sans' },
     h('div', { class: '-mx-4' }, M3.header({ title: 'New task', size: 'large', level: 1 })),
@@ -138,7 +138,7 @@ function paintNewTask(host) {
     ntSection('Settings files', h('div', { id: 'nt-files', class: 'flex flex-col gap-1' })),
     h('div', { class: 'flex items-center justify-between' }, h('span', { class: 'text-body-medium text-on-surface', text: 'Start services' }),
       withId(M3.switchControl({ selected: true, label: 'Start the services when ready' }), 'nt-services')),
-    h('div', { class: 'flex items-center gap-3' }, withId(M3.button({ label: 'Choose the folder that holds tasks', icon: 'folder_open', variant: 'outlined', onClick: pickWorktreeRoot }), 'nt-root-pick'),
+    h('div', { class: 'flex items-center gap-3' }, withId(M3.button({ label: 'Choose the folder that holds tasks', icon: 'folder_open', variant: 'outlined', size: 40, onClick: pickWorktreeRoot }), 'nt-root-pick'),
       h('span', { id: 'nt-root', class: 'min-w-0 truncate text-body-medium text-on-surface-variant' })),
     h('div', { class: 'flex items-center gap-4 pt-4' }, withId(M3.button({ label: 'Start', icon: 'play_arrow', size: 40, onClick: makeTask }), 'nt-start'),
       h('span', { id: 'nt-said', role: 'status' })))));
@@ -224,7 +224,7 @@ function wireTasks() {
   addEventListener('focus', refreshTasks);
   $('#grp-tasks').addEventListener('click', (e) => { const r = e.target.closest('[data-task]'); if (r && !r.classList.contains('current') && Docs.leaveOk()) api.tasks.switch(r.dataset.task); });
   $('#task-manage').addEventListener('click', () => toggleTasks(true));
-  $('#task-new').addEventListener('click', () => { toggleTasks(true); pickTaskFolder(); });
+  $('#task-new').addEventListener('click', openNewTask);
   $('#task-form').addEventListener('submit', startTask);
   $('#tasks-list').addEventListener('click', onTasksClick);
   $('#tasks-close').addEventListener('click', () => toggleTasks(false));

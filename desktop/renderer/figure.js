@@ -10,13 +10,13 @@
     return [...marks.slice(1).map((i) => lines.slice(0, i).join('\n')), String(source)];
   }
 
-  const FONT = "'JetBrains Mono', 'DejaVu Sans Mono', monospace";
+  const FONT = "Quicksand, sans-serif";
   const C = { bg: '#141517', box: '#222327', band: '#2b2d31', edge: '#5a5d63', line: '#33353a', text: '#e6e6e6', body: '#b8bbc0', dim: '#8a8d93' };
   const PALETTE = ['#2ba3b7', '#d9b25f', '#7fbf8f', '#e08a7a', '#b9e4e8', '#9699a0'];
   const CONFIG = {
     startOnLoad: false, securityLevel: 'strict', htmlLabels: false, flowchart: { htmlLabels: false }, suppressErrorRendering: true,
     fontFamily: FONT, theme: 'base', xyChart: { titleFontSize: 14 },
-    themeCSS: '.flowchart-link { stroke-width: 1.5px; }',  // a 1px line between two pixel rows reads as dotted
+    themeCSS: '.flowchart-link { stroke-width: 1.5px; } .node rect { rx: 12px; ry: 12px; } .edgeLabel rect { opacity: 1; }',  // a 1px line between two pixel rows reads as dotted
     themeVariables: {
       darkMode: true, background: C.bg, fontFamily: FONT, fontSize: '13px',
       primaryColor: C.box, primaryTextColor: C.text, primaryBorderColor: C.edge, secondaryColor: C.band, tertiaryColor: C.bg,
@@ -30,8 +30,9 @@
     },
   };
 
-  // A diagram that opens as a whiteboard is drawn as a sketch on its card: the boxes take the card's tone, so only their pen lines show.
-  const SKETCH = { ...CONFIG, look: 'handDrawn', handDrawnSeed: 1, themeVariables: { ...CONFIG.themeVariables, primaryColor: '#272b2b', primaryBorderColor: C.text, lineColor: C.text } };
+  // A diagram that opens as a whiteboard is drawn on its card: the boxes and the edge labels take the card's tone, so only their lines show.
+  const CARD = '#272b2b';
+  const ON_CARD = { ...CONFIG, themeVariables: { ...CONFIG.themeVariables, primaryColor: CARD, primaryBorderColor: C.text, lineColor: C.text, edgeLabelBackground: CARD } };
 
   let lib = null, font = null, seq = 0;
   const load = () => (lib ||= new Promise((ok, fail) => {
@@ -41,14 +42,14 @@
     document.head.append(s);
   }));
   // A picture is a document of its own and cannot reach the page's fonts, so the window's font goes inside it.
-  const fontFace = () => (font ||= fetch('fonts/jetbrains-mono-latin-400-normal.woff2')
+  const fontFace = () => (font ||= fetch('fonts/quicksand-latin-400-normal.woff2')
     .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
-    .then((b) => `@font-face { font-family: 'JetBrains Mono'; src: url(data:font/woff2;base64,${btoa(String.fromCharCode(...new Uint8Array(b)))}); }`)
+    .then((b) => `@font-face { font-family: 'Quicksand'; src: url(data:font/woff2;base64,${btoa(String.fromCharCode(...new Uint8Array(b)))}); }`)
     .catch(() => ''));
 
   // Mermaid's drawing, read into a detached document (nothing in it runs), sized to its own box, as a data address.
   async function picture(mermaid, source) {
-    mermaid.initialize(BOARD.test(source) ? SKETCH : CONFIG);
+    mermaid.initialize(BOARD.test(source) ? ON_CARD : CONFIG);
     const { svg } = await mermaid.render(`fig-${++seq}`, source);
     const el = new DOMParser().parseFromString(svg, 'text/html').querySelector('svg');
     const [, , w, h] = (el.getAttribute('viewBox') || '').split(/[\s,]+/).map(Number);

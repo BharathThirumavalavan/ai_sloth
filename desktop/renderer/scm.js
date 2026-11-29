@@ -116,7 +116,7 @@ async function commitShown(repo) {
 
 // ---- git actions on a repository, from the "..." menu on its row ---------------------------------------------------
 const repoOf = (path) => (Array.isArray(SC.repos) ? SC.repos : []).find((r) => r.repo === path);
-const gitWords = (said) => h('pre', { class: 'scm-said m-0 max-h-60 overflow-auto whitespace-pre-wrap rounded-small bg-surface-container-highest p-3 font-mono text-code text-on-surface-variant', text: said });
+const gitWords = (said) => h('pre', { class: 'scm-said m-0 max-h-60 overflow-auto whitespace-pre-wrap rounded-small bg-surface-container-highest p-3 font-mono text-code text-on-surface-variant', text: said.replace(/(?<!\n)\n(?!\n)/g, ' ') });  // git breaks lines at its own width: the box wraps them, paragraphs stay
 const dialogText = (text) => h('p', { class: 'm-0 text-body-medium text-on-surface', text });
 const filledButton = (label, onClick, attrs) => withId(M3.button({ label, onClick }), null, attrs);
 const textButton = (label, onClick, attrs) => withId(M3.button({ label, variant: 'text', onClick }), null, attrs);
@@ -185,7 +185,7 @@ async function pickBranch(repo, create) {
 }
 
 function stashes(repo) {
-  const message = withId(textField('Stash message (optional)', '', { placeholder: 'Message (optional)', 'data-stash-message': '' }), null, { class: 'min-w-0 flex-1' });
+  const field = M3.textField({ variant: 'filled', label: 'Message (optional)' }), message = withId(field.input, null, { 'data-stash-message': '' });
   const box = h('div', { class: 'max-h-72 overflow-auto' });
   let untracked = false;
   const use = async (s, action) => { await gitDo(repo, 'scm_stash_do', { hash: s.hash, action }, `${capital(action)} stash`); paint(); };
@@ -201,8 +201,8 @@ function stashes(repo) {
   };
   const save = async () => { if ((await gitDo(repo, 'scm_stash', { message: message.value, untracked }, 'Stash')).ok) message.value = ''; paint(); };
   message.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
-  const d = scmDialog({ headline: 'Stash', hook: 'stash', actions: [textButton('Done', () => d.closeDialog())],
-    content: [h('div', { class: 'flex gap-2' }, message, filledButton('Stash', save, { 'data-stash-save': '' })),
+  const d = scmDialog({ headline: 'Stash', hook: 'stash', actions: [textButton('Done', () => d.closeDialog()), filledButton('Stash', save, { 'data-stash-save': '' })],
+    content: [field,
       h('div', { class: 'text-body-medium text-on-surface' }, labelled(M3.checkbox({ label: 'Include untracked files', onChange: (on) => { untracked = on; } }), 'Include untracked files', { 'data-stash-untracked': '' })), box] });
   paint();
   message.focus();

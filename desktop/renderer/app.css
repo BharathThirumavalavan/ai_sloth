@@ -277,6 +277,7 @@ button.row:hover { background: var(--ask); }
 .md li::marker { color: var(--dim); }
 .md strong { color: var(--text); font-weight: 700; }
 .md h4 { font-size: var(--fs-small); font-weight: 600; color: var(--dim); }
+.note-body > h4 { margin-top: 8px; font-size: var(--text-title-small); line-height: var(--text-title-small--line-height); font-weight: 600; color: var(--color-on-surface); }
 .plan-hint { font-size: var(--fs-small); font-weight: 400; color: var(--dim); }
 .md code { background: var(--band); border-radius: 4px; padding: 0 4px; font-family: var(--font-mono); font-size: var(--fs); }
 .md pre { background: var(--screen); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; overflow-x: auto; font-family: var(--font-mono); font-size: var(--fs); }
@@ -397,9 +398,7 @@ button.row:hover { background: var(--ask); }
 #help-box, #mode-box, #secret-view-box, #tasks-box { padding: var(--dlg-pad); }
 /* the title is one control tall, so it shares the ×'s centre line, and never runs under it */
 :is(#help-box, #mode-box, #secret-view-box, #tasks-box) h2 { line-height: var(--ctl-h); padding-right: calc(var(--icon-w) + var(--gap)); }
-#help, #viewer, #secret, #member, #secret-view, #tasks, #mode { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 10; background: #0009; animation: fade .12s; }
-#secret, #member { background: color-mix(in srgb, var(--color-scrim) 32%, transparent); }
-@keyframes fade { from { opacity: 0; } }
+#help, #viewer, #secret, #member, #secret-view, #tasks, #mode { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 10; background: #0009; animation: fade .12s; }@keyframes fade { from { opacity: 0; } }
 #drop { animation: fade .12s; }
 #help-box { background: var(--side); border: 1px solid var(--edge); border-radius: 10px; max-width: 760px; max-height: 84%; overflow-y: auto;
   display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; font-size: var(--fs); }
@@ -439,8 +438,6 @@ button.row:hover { background: var(--ask); }
 #card { margin: 8px max(24px, (100% - var(--read-w)) / 2);  /* a gap above: the chat scrolled under its edge reads as cut by the edge, not covered by the card */ display: flex; flex-direction: column;
   max-height: 52vh; overflow-y: auto; animation: item-in .2s var(--ease); }
 #card .ap-body { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
-.pill { font-weight: 700; font-size: var(--fs-small); line-height: 20px; padding: 0 8px; border-radius: 4px; margin-right: 4px; white-space: nowrap; }
-.pill.approval { background: var(--amber); color: #1a1b1e; }
 .ap-head { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; }
 .ap-head .title { font-weight: 600; flex: 1 1 24ch; }  /* a narrow window puts the grey detail under the title, not the title in a column */
 .ap-head .right { margin-left: auto; color: var(--dim); font-size: var(--fs-small); white-space: nowrap; }

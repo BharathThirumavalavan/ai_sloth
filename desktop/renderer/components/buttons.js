@@ -7,6 +7,7 @@
     tonal: 'border-0 bg-secondary-container text-on-secondary-container hover:shadow-level-1',
     elevated: 'border-0 bg-surface-container-low text-primary shadow-level-1 hover:shadow-level-2',
     outlined: 'border border-outline-variant bg-transparent text-on-surface-variant disabled:border-on-surface/12',
+    error: 'border border-error bg-transparent text-error disabled:border-on-surface/12',
     text: 'border-0 bg-transparent text-primary',
     quiet: 'border-0 bg-transparent text-on-surface-variant',
     floating: 'border-0 bg-surface-container-highest text-on-surface shadow-level-2 hover:shadow-level-3',
@@ -18,7 +19,7 @@
 
   function button({ label, variant = 'filled', icon: name, size = 28, disabled, onClick, type = 'button' } = {}) {
     const sized = BUTTON_SIZE[size >= 40 ? 40 : size >= 32 ? 32 : 28];
-    const disabledLook = ['outlined', 'text', 'quiet'].includes(variant) ? '' : FILLED_DISABLED;
+    const disabledLook = ['outlined', 'error', 'text', 'quiet'].includes(variant) ? '' : FILLED_DISABLED;
     const text = document.createTextNode(label ?? '');
     const el = h('button', { type, disabled, onclick: onClick, 'data-variant': variant,
       class: `${BASE} ${BUTTON[variant]} ${disabledLook} gap-2 text-label-large ${sized.box} ${name ? sized.withIcon : ''}` },

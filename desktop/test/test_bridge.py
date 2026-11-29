@@ -148,6 +148,13 @@ check("once the user has agreed a plan, a merged pull request means Done", bridg
 check("the window is told when each step that has begun did so (here only Build: edits were approved; no plan file, no reports)",
       [bool(t) for t in bridge.state("sloth-g", G)["stage_at"]], [False, False, True, False, False, False])
 check("an ai_sloth task is named without its prefix", [bridge.state("sloth-g", G)[k] for k in ("brand", "name")], ["ai_sloth", "g"])
+bridge.ST.start(G)
+before = bridge.state("sloth-g", G)
+bridge.ST.sign(G, "gaps listed, none blocks the plan")
+check("the agent's sign-off of the engine's stage reaches the window at once, for the Agent mark of the step now",
+      [before["agent_sign"], bridge.state("sloth-g", G, before["stamp"]).get("agent_sign")],
+      [None, "Signed off stage 1 (Gaps and dependencies): gaps listed, none blocks the plan"])
+(G / "stage.json").unlink()
 
 # ---- which repositories show as changed ------------------------------------------------------------------------
 W = D / "work"

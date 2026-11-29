@@ -53,6 +53,17 @@ module.exports = (step, T) => {
     assert.equal(py(`import stages\ng = ${JSON.stringify(fx.g)}\nprint(stages.problems(stages.load(g), 6, 7, "reviewed", [], g))`), '[]');
   });
 
+  step('integration: the agent\'s sign_stage shows on the step now: its Agent mark and the stage card say signed, with what it checked', async () => {
+    const signed = tool('coordinator', 'sign_stage', { stage: 6, what: 'every finding fixed' });
+    assert.equal(signed.error, false, signed.text);
+    const mark = '#grp-steps [aria-current=step] [role=img][aria-label="Agent: signed"]';
+    await T.until('the Agent mark of the step now is signed', `document.querySelector('${mark}')?.title === 'Signed off stage 6 (Review): every finding fixed'`, 10000);
+    for (let i = 0; i < 2; i++) await T.js(`document.querySelector('#grp-steps [aria-current=step] > button').click()`);  // the first brings the chat back
+    await T.until('the stage card\'s Agent badge says Signed', `[...document.querySelectorAll('#chat, #step-notes')].some((e) => /Agent:\\s*Signed/.test(e.textContent))`);
+    await T.shot('wi-agent-signed');
+    await T.js(`S.stepShown = null; paintStep()`);
+  });
+
   step('integration: an agent\'s resolved_by_ai shows as an AI fix to accept; Accept in the window ends it for the engine', async () => {
     const k = json(tool('tester', 'add_comment', { file: FILE, line: 3, body: 'useEffect has no dependency list', severity: 'major', reviewer: 'thermos' }));
     const marked = json(tool('builder', 'mark_resolved_by_ai', { id: k.id, body: 'Added [] as its dependencies.' }));
