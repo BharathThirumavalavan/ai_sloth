@@ -349,7 +349,7 @@ module.exports = (step, T) => {
     await T.openTab('chat');
     await js(`setLayout(Layout.layoutOf(null))`);
     const split = '.egroup.focus .group-actions [data-action="split"]';
-    await T.until('the chat alone', `document.querySelectorAll('.egroup.focus [role=tab]').length === 1 && !!document.querySelector(${JSON.stringify(split)})`);
+    await T.until('the chat alone', `Layout.group(S.layout, S.layout.focus)?.tabs.length === 1 && !!document.querySelector(${JSON.stringify(split)})`);
     assert.deepEqual([await js(`return document.querySelector(${JSON.stringify(split)}).disabled`), await tipOf(split)], [true, 'Split Right: Chat is the only tab here, so it stays']);
     await js(`openFile('app/reminders.js', null, { preview: false })`);
     await T.until('a file beside it, Split Right on', `document.querySelector(${JSON.stringify(split)})?.disabled === false`, 10000);
