@@ -537,7 +537,7 @@ button.row:hover { background: var(--ask); }
    column under the +; a bin turns red only under the pointer. Only colours change on hover, so no row moves. */
 #side .icon-btn, #side button.add { width: var(--side-act); height: var(--side-act); min-height: 0; border: 0; color: var(--dim); }
 #side .icon-btn:hover, #side button.add:hover { background: var(--band); color: var(--text); }
-#side:not(:has(#grp-files .ft-dir[aria-expanded="true"])) #files-collapse { opacity: .38; cursor: default; background: none; }  /* no folder open: nothing to collapse */
+#side #files-collapse:disabled { opacity: .38; cursor: default; background: none; }
 #side .icon-btn[data-ask] { color: var(--dim); } #side .icon-btn[data-ask]:hover, #side .icon-btn.danger { color: var(--red); }
 
 /* A word's meaning: one small card of the page's own, placed by app.js on the page itself so no scrolling table cuts it off. */

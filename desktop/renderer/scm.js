@@ -455,7 +455,6 @@ function moreItems(repo, withView) {
 const repoMenu = (repo, anchor, withView = false) => M3.menu({ label: `Git actions on ${repo.name}`, items: moreItems(repo, withView) }).open(anchor);
 
 // ---- right-click menus, as VS Code's scm/resourceState, scm/resourceFolder, scm/resourceGroup and scm/sourceControl
-const atPointer = (e) => ({ box: { left: e.clientX, right: e.clientX, top: e.clientY - 4, bottom: e.clientY - 4, width: 0, height: 0 } });
 // What can be done to files of one group, in the row's order: Discard and Stage in Changes, Unstage when staged.
 const fileActs = (repo, files, staged, all = '') => (staged ? [{ label: `Unstage ${all}Changes`, icon: 'remove', onClick: () => unstageFiles(repo, files) }]
   : [{ label: `Discard ${all}Changes`, icon: 'undo', onClick: () => discardAsk(repo, files) }, { label: `Stage ${all}Changes`, icon: 'add', onClick: () => stageFiles(repo, files) }]);
@@ -488,7 +487,7 @@ function onScmMenu(e) {
   const found = menuItemsAt(e.target);
   if (!found) return;
   e.preventDefault();
-  M3.menu({ label: 'Source Control actions', items: found[1] }).open(found[0], atPointer(e));
+  M3.menu({ label: 'Source Control actions', items: found[1] }).open(found[0], M3.atPointer(e));
 }
 
 // ---- the rows ---------------------------------------------------------------------------------------------------
@@ -544,7 +543,7 @@ function actionButton(repo) {
     { label: 'Commit', icon: 'check', onClick: () => commitShown(repo) },
     { label: 'Commit & Push', icon: 'upload', onClick: async () => { if ((await commitShown(repo)).ok) gitDo(repo.repo, 'scm_push', {}, 'Push'); } },
     { label: 'Commit & Sync', icon: 'sync', onClick: async () => { if ((await commitShown(repo)).ok) sync(repo); } },
-  ] }).open(e.currentTarget);
+  ] }).open(e.currentTarget, { align: 'end' });
   return h('div', { class: 'flex gap-0.5' }, commit,
     withId(M3.iconButton({ icon: 'arrow_drop_down', label: 'Commit actions', variant: 'filled', disabled: idle, onClick: commitAnd }), 'scm-commit-more', { class: 'rounded-l-extra-small', 'aria-haspopup': 'menu' }));
 }

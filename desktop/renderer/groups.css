@@ -94,15 +94,6 @@ button.crumb:hover { color: var(--text); background: var(--band); }
 #panel-body:empty::before { content: 'Nothing to show here yet.'; display: block; padding: 10px 14px; color: var(--faint); font-size: var(--fs-small); }
 
 
-/* ---- small menus: a tab's right-click menu, a group's list of tabs, the Manage gear's; then the command center's tasks ---- */
-.menu { position: fixed; z-index: 30; min-width: 220px; max-width: min(520px, 92vw); max-height: 70vh; overflow-y: auto; display: flex; flex-direction: column; padding: 4px;
-  background: var(--side); border: 1px solid var(--edge); border-radius: var(--card-r); box-shadow: 0 6px 20px #0008; font-size: var(--fs); }
-.menu-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 26px; padding: 0 10px; border-radius: 5px; color: var(--body); white-space: nowrap; flex-shrink: 0; }
-.menu-item:hover:not(:disabled), .menu-item:focus-visible { background: var(--band); color: var(--text); outline: none; }
-.menu-item:disabled { color: var(--faint); cursor: default; }
-.menu-item.on { color: var(--text); }
-.menu-item .menu-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.menu-key { margin-left: auto; padding-left: 16px; color: var(--faint); font-size: var(--fs-small); }
-.menu-sep { height: 1px; margin: 4px 0; background: var(--line); flex-shrink: 0; }
+/* ---- the command center's tasks ---------------------------------------------------------------------------------- */
 #task-quick { position: fixed; z-index: 30; top: calc(var(--title-h) + 2px); transform: translateX(-50%); width: min(480px, 92vw); max-height: 70vh; }
 #grp-tasks:empty::before { content: 'No other task is open in this app.'; padding: 8px 12px; color: var(--color-on-surface-variant); font-size: var(--fs-small); }

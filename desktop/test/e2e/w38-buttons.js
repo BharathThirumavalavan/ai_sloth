@@ -330,17 +330,14 @@ module.exports = (step, T) => {
     await T.until('the picker closed', `!document.querySelector('dialog[open]')`);
   });
 
-  step('w38 Collapse Folders looks off and says why while no folder is open, and folds an open one', async () => {
+  step('w38 Collapse Folders is disabled and says why while no folder is open, as VS Code\'s, and on once one is, folding it', async () => {
     await T.openTab('code');
     await js(`[...document.querySelectorAll('#grp-files .ft-dir[aria-expanded="true"]')].reverse().forEach((r) => r.click())`);
     await T.until('every folder closed', `!document.querySelector('#grp-files .ft-dir[aria-expanded="true"]')`);
-    const hover = () => js(`document.querySelector('#files-collapse').dispatchEvent(new PointerEvent('pointerenter'))`);
-    await hover();
-    assert.deepEqual([await opacity('#files-collapse'), await tipOf('#files-collapse')], ['0.38', 'No folder is open: nothing to collapse']);
+    assert.deepEqual([await js(`return document.querySelector('#files-collapse').disabled`), await opacity('#files-collapse'), await tipOf('#files-collapse')], [true, '0.38', 'No folder is open: nothing to collapse']);
     await T.click('#grp-files .ft-dir');
     await T.until('a folder open', `!!document.querySelector('#grp-files .ft-dir[aria-expanded="true"]')`, 8000);
-    await hover();
-    assert.deepEqual([await opacity('#files-collapse'), await tipOf('#files-collapse')], ['1', 'Collapse all folders']);
+    assert.deepEqual([await js(`return document.querySelector('#files-collapse').disabled`), await opacity('#files-collapse'), await tipOf('#files-collapse')], [false, '1', 'Collapse all folders']);
     await T.click('#files-collapse');
     await T.until('folded again', `!document.querySelector('#grp-files .ft-dir[aria-expanded="true"]')`);
   });
