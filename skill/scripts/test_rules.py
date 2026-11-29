@@ -3,6 +3,7 @@
 it reads, the gate before an edit, waivers, plan rules on cards and the session tools. Nothing outside a temp folder."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -310,8 +311,8 @@ shown = json.loads(subprocess.run([sys.executable, str(HERE / "rules.py"), "show
 ok("K12 rules.py show lists the lint rules for the window", [r["id"] for r in shown["rules"]] == ["L1", "L2"] and shown["problems"] == [])
 lspec = {"type": "approval", "kind": "lint-rule", "title": "Add the user's rule: no print calls", "why": "The user asked for it in chat",
          "scope": "main issue", "what_will_happen": ["Edits that add a print call are refused"], "what_else_changes": [], "after_approve_you_will_be_asked": [],
-         "exact": {"words": "no print calls", "enforce": {"python": {"linter": "ruff", "rule": "T201"}}}}
-bad_card = cards.new(G, {**lspec, "exact": {"words": "no print calls", "enforce": {"python": {"linter": "eslint", "rule": "T201"}}}})
+         "exact": {"words": "no print calls", "scope": "global", "enforce": {"python": {"linter": "ruff", "rule": "T201"}}}}
+bad_card = cards.new(G, {**lspec, "exact": {"words": "no print calls", "scope": "global", "enforce": {"python": {"linter": "eslint", "rule": "T201"}}}})
 ok("K13 a lint-rule card with a broken entry is refused, saying what is wrong", any("lint rule" in p for p in bad_card.get("problems", [])))
 made = cards.new(G, lspec)
 card = json.loads((G / "cards" / f"{made['id']}.v1.json").read_text())
@@ -323,6 +324,25 @@ saved = rules.lint_rules()[0]
 ok("K15 on Approve the rule is saved as L3 with the user's words, and the card says so", done[0] and "lint rule L3" in done[1]
    and (saved[-1]["id"], saved[-1]["words"], saved[-1]["enforce"]) == ("L3", "no print calls", lspec["exact"]["enforce"]))
 ok("K16 Approve always never answers a lint-rule card", "lint-rule" in cards.NEVER_ALWAYS)
+said = "react: useEffect shouldn't be used without dependencies"
+react_card = {**lspec, "title": "Add the user's rule: useEffect needs dependencies", "exact": {"words": said, "scope": "react", "enforce": {
+    "javascript": {"linter": "eslint", "plugin": "eslint-plugin-react-hooks", "rule": "react-hooks/exhaustive-deps", "options": [{"additionalHooks": "useMyEffect"}]}}}}
+no_scope = cards.new(G, {**react_card, "exact": {k: v for k, v in react_card["exact"].items() if k != "scope"}})
+ok("K17 a lint-rule card names its scope; one without is refused", any("scope" in p for p in no_scope.get("problems", [])))
+wrong = cards.new(G, {**react_card, "exact": {**react_card["exact"], "enforce": {"python": {"linter": "ruff", "rule": "T201"}}}})
+ok("K18 a react rule enforced for Python is refused, with an example of a react rule", any("javascript only" in p and "eslint-plugin-react-hooks" in p for p in wrong.get("problems", [])))
+made = cards.new(G, react_card)
+card = json.loads((G / "cards" / f"{made['id']}.v1.json").read_text())
+with open(G / "card-answers.jsonl", "a") as fh:
+    fh.write(json.dumps({"id": card["id"], "version": 1, "hash": card["hash"], "choice": "approve", "at": "now"}) + "\n")
+done = cards.do(G, card["id"])
+saved = rules.lint_rules()[0][-1]
+ok("K19 said in chat, approved on the card: the react rule lands in Lint rules.json with its scope, plugin and options",
+   done[0] and "every repository that uses react" in done[1] and (saved["id"], saved["words"], saved["scope"]) == ("L4", said, "react")
+   and saved["enforce"] == react_card["exact"]["enforce"])
+prompt_row = (HERE / "group.sh").read_text()
+ok("K20 the coordinator is told how to turn a rule said in chat into a lint-rule card", "| lint-rule |" in prompt_row
+   and "react: useEffect shouldn't be used without dependencies" in (HERE.parent / "roles" / "coordinator.md").read_text())
 
 # ---- scopes: global rules, and framework rules for the repositories that use the framework ----
 ES_RULE = {"linter": "eslint", "rule": "react-hooks/exhaustive-deps", "plugin": "eslint-plugin-react-hooks"}
@@ -357,6 +377,52 @@ missing_vue, missing_web = rules.lint_findings(str(FW / "vue"), "a.jsx", "", "x(
 os.environ["PATH"] = real_path
 ok("S5 only a repository that uses react is asked to install the react rule's plugin",
    "eslint-plugin-react-hooks" not in missing_vue[0] and "npm install --save-dev eslint @typescript-eslint/eslint-plugin eslint-plugin-react-hooks" in missing_web[0])
+
+# ---- after a build step: the lint run as one chat note; a missing package said once ----
+GL, WEB = T / "sloth-lint", FW / "web"
+(GL / "approach").mkdir(parents=True)
+notes = lambda: [json.loads(x)["text"] for x in (GL / "inbox.jsonl").read_text().splitlines()] if (GL / "inbox.jsonl").exists() else []
+
+
+def step(path="src/a.jsx", new="x()\n"):
+    os.environ["PATH"] = str(NOBIN)
+    try:
+        items, lint = rules.diff_findings(GL, [(str(WEB), path, "", new)], [])
+        return items, rules.lint_note(GL, lint)
+    finally:
+        os.environ["PATH"] = real_path
+
+
+INSTALL = f"Install with `npm install --save-dev eslint @typescript-eslint/eslint-plugin eslint-plugin-react-hooks` in {WEB}."
+_, tell = step()
+ok("B1 a react repository without ESLint and its plugins: the note says so with the exact install command, and the builder is told",
+   INSTALL in notes()[-1] and notes()[-1].startswith("**Lint after the build step: not all checked**") and "**What I need from you:**" in notes()[-1]
+   and INSTALL in tell)
+_, tell = step()
+ok("B2 the next step does not repeat it: a short line, and nothing new for the builder",
+   len(notes()) == 2 and "still not checked; the install command was given earlier" in notes()[-1] and INSTALL not in notes()[-1] and tell == "")
+for pkg in ("@typescript-eslint/eslint-plugin", "eslint-plugin-react-hooks"):
+    (WEB / "node_modules" / pkg).mkdir(parents=True)
+(WEB / "node_modules" / ".bin").mkdir()
+WES = WEB / "node_modules" / ".bin" / "eslint"
+WES.write_text(fake)
+WES.chmod(0o755)
+Path(f"{WES}.out").write_text("[]")
+_, tell = step()
+ok("B3 once installed the rules run by themselves: the note says the changed files pass, naming the rules",
+   notes()[-1].startswith("**Lint after the build step: passed**") and "web: 1 changed JavaScript file pass lint rules L1, L2, L3, L4, L6, L7." in notes()[-1]
+   and "--config" in Path(f"{WES}.args").read_text() and tell == "")
+Path(f"{WES}.out").write_text(json.dumps([{"filePath": "src/a.jsx", "messages": [
+    {"ruleId": "react-hooks/exhaustive-deps", "message": "React Hook useEffect has a missing dependency: 'go'", "line": 1, "endLine": 1}]}]))
+items, _ = step()
+ok("B4 a finding goes to the deviation items (the builder's fix path) and the note names it",
+   [i["rule"] for i in items] == ["L2"] and notes()[-1].startswith("**Lint after the build step: 1 finding**") and "web/src/a.jsx line 1" in notes()[-1])
+shutil.rmtree(WEB / "node_modules" / "eslint-plugin-react-hooks")
+_, tell = step()
+ok("B5 a package that goes missing again is said again, once", "eslint-plugin-react-hooks is not installed" in tell and "eslint-plugin-react-hooks" in notes()[-1])
+before = len(notes())
+_, tell = step("README.md", "# x\n")
+ok("B6 a step with no file a lint rule holds for posts nothing", len(notes()) == before and tell == "")
 
 # ---- Lint guidelines folded into Lint rules.json, in an install made before ----
 OLD = T / "old"
