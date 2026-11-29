@@ -91,34 +91,28 @@
     if (label) tooltip(el, label);
     return el;
   }
-  // M3's FAB menu: open, the FAB turns into a close button and the items stack above it, right-aligned, each a pill
-  // with its icon and label. An item { question, answers } asks in its place: its words, then worded answers.
-  function fabMenu({ id, icon: name, label, closeLabel = 'Close', open = false, disabled, items = [], onToggle } = {}) {
-    const answer = (a) => {
-      const b = button({ label: a.label, variant: a.variant || 'filled', size: 40, onClick: a.onClick });
-      Object.assign(b.dataset, { act: a.id, ...(a.tone ? { tone: a.tone } : {}) });
-      if (a.title) { b.setAttribute('aria-label', a.title); tooltip(b, a.title); }
-      return b;
-    };
-    const item = (it) => {
-      if (it.question) {
-        return h('div', { role: 'group', 'aria-label': it.question, class: 'flex items-center gap-2 rounded-full bg-surface-container-high py-1 pl-5 pr-1 shadow-level-3' },
-          h('span', { class: 'font-sans text-label-large text-on-surface', text: it.question }), it.answers.map(answer));
-      }
-      const b = button({ label: it.label, icon: it.icon, variant: it.variant || 'elevated', size: 48, onClick: it.onClick });
-      b.dataset.act = it.id;
-      b.setAttribute('role', 'menuitem');
-      if (it.variant === 'filled') b.classList.add('shadow-level-3');
-      return b;
-    };
-    const trigger = fab({ icon: open ? 'close' : name, label: open ? closeLabel : label, disabled, onClick: onToggle });
-    trigger.setAttribute('aria-expanded', String(open));
-    if (id) trigger.dataset.act = open ? `${id}-close` : `${id}-edit`;
-    const menu = open ? h('div', { role: 'menu', 'aria-label': label, class: 'flex flex-col items-end gap-2' }, items.map(item)) : null;
-    const el = h('div', { class: 'flex flex-col items-end gap-3' }, menu, trigger);
-    if (menu) root.M3.enter(menu);
-    return el;
+  // A page's edit spot (M3 menus): at rest the edit FAB; editing, a filled Save and a ⋮ whose menu (M3.menu items) opens
+  // upward; a question { text, answers } asks in the same spot. id names the buttons' data-act: <id>-edit, -save, -more.
+  function editActions({ id, label, editing = false, disabled, saveTitle, onEdit, onSave, menu: items = [], question } = {}) {
+    if (question) {
+      return h('div', { role: 'group', 'aria-label': question.text, class: 'flex items-center gap-2 rounded-full bg-surface-container-high py-1 pl-5 pr-1 shadow-level-3' },
+        h('span', { class: 'font-sans text-label-large text-on-surface', text: question.text }), question.answers.map((a) => {
+          const b = button({ label: a.label, variant: a.variant || 'filled', size: 40, onClick: a.onClick });
+          Object.assign(b.dataset, { act: a.id, ...(a.tone ? { tone: a.tone } : {}) });
+          if (a.title) { b.setAttribute('aria-label', a.title); tooltip(b, a.title); }
+          return b;
+        }));
+    }
+    if (!editing) { const f = fab({ icon: 'edit', label, disabled, onClick: onEdit }); f.dataset.act = `${id}-edit`; return f; }
+    const save = button({ label: 'Save', icon: 'check', size: 48, onClick: onSave });
+    save.dataset.act = `${id}-save`;
+    save.classList.add('shadow-level-3');
+    if (saveTitle) tooltip(save, saveTitle);
+    const more = iconButton({ icon: 'more_vert', label: 'More actions', size: 48, onClick: () => root.M3.menu({ label: 'More actions', items }).open(more, { side: 'above', align: 'end' }) });
+    more.dataset.act = `${id}-more`;
+    more.setAttribute('aria-haspopup', 'menu');
+    return h('div', { class: 'flex items-center gap-3' }, save, buttonGroup({ buttons: [more] }));
   }
 
-  Object.assign(root.M3, { button, iconButton, buttonGroup, actionPill, fab, fabMenu });
+  Object.assign(root.M3, { button, iconButton, buttonGroup, actionPill, fab, editActions });
 })(window);
