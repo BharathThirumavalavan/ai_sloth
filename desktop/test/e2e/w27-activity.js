@@ -77,17 +77,19 @@ module.exports = (step, T) => {
     await T.shot('w27-report-comments');
   });
 
-  step('w27 ask_approval with a lint rule shows the New rule from chat card, in the chat and on the Rules page; Reject there answers it', async () => {
-    ok(tool('coordinator', 'ask_approval', { card: { type: 'approval', kind: 'lint-rule', title: 'Add the user\'s rule: no print calls', why: 'The user asked for it in chat',
-      scope: 'main issue', what_will_happen: ['Edits that add a print call are refused'], what_else_changes: [], after_approve_you_will_be_asked: [],
-      exact: { words: 'no print calls', enforce: { python: { linter: 'ruff', rule: 'T201' } } } } }));
+  step('w27 ask_approval with a lint rule said in chat shows the New rule from chat card with its scope, plugin and options, in the chat and on the Rules page; Reject there answers it', async () => {
+    const said = 'react: useEffect shouldn\'t be used without dependencies';
+    ok(tool('coordinator', 'ask_approval', { card: { type: 'approval', kind: 'lint-rule', title: 'Add the user\'s rule: useEffect needs dependencies', why: 'The user asked for it in chat',
+      scope: 'main issue', what_will_happen: ['Edits in react repositories that leave out a dependency are refused'], what_else_changes: [], after_approve_you_will_be_asked: [],
+      exact: { words: said, scope: 'react', enforce: { javascript: { linter: 'eslint', plugin: 'eslint-plugin-react-hooks', rule: 'react-hooks/exhaustive-deps', options: [{ additionalHooks: 'useMyEffect' }] } } } } }));
     await T.until('the rule card', `document.querySelector('#card')?.textContent.includes('New rule from chat') && !document.querySelector('#card').hidden`, 15000);
-    assert.match(await T.text('#card'), /no print calls.*Python.*ruff T201/s);
+    assert.equal(await T.text('#card .flex-wrap'), `${said}·React·JavaScript·eslint react-hooks/exhaustive-deps from eslint-plugin-react-hooks [{"additionalHooks":"useMyEffect"}]`,
+      'the user\'s words, the scope, the language, and the linter rule with its plugin and options');
     await T.shot('w27-rule-card');
     await T.openTab('rules');
     await T.click('#grp-notepads [data-id="lint"]');
     const proposal = `[...document.querySelectorAll('.view-rules .lint-rules h3')].find((x) => x.textContent === 'New rule from chat')?.parentElement`;
-    await T.until('the Rules page has the card too', `${proposal}?.textContent.includes('no print calls')`, 5000);
+    await T.until('the Rules page has the card too', `${proposal}?.textContent.includes(${JSON.stringify(said)})`, 5000);
     await T.shot('w27-rule-card-rules-page');
     await T.sleep(900);
     await T.js(`[...${proposal}.querySelectorAll('button')].find((b) => b.textContent === 'Reject').click()`);

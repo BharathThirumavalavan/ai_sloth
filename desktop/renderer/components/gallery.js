@@ -305,7 +305,7 @@
   section('rules', 'Lint rules',
     h('div', { id: 'rules-demo', class: 'flex max-w-3xl flex-col gap-4' },
       h('div', {}, ...RULES.map(([rule, language, maps]) => M3.ruleRow({ rule, language, maps }))),
-      M3.ruleProposalCard({ rule: 'No default exports', language: 'TypeScript', maps: 'eslint import/no-default-export',
+      M3.ruleProposalCard({ rule: 'No default exports', scope: 'Global', language: 'TypeScript', maps: 'eslint import/no-default-export from eslint-plugin-import',
         onApprove: () => console.log('approve rule'), onReject: () => console.log('reject rule') })));
   const REVIEW = { text: 'Retry also fires on 400. Limit to 5xx.', line: 44, assignees: ['Builder', 'Tester'] };
   section('review-comment', 'Review comments',

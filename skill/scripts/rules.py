@@ -820,7 +820,7 @@ def repo_check(g, only=None):
     """Check whole repo: every lint rule that holds, over each task repository (or the one named), not only changed
     lines; the answer is kept as lint-repo.json in the group folder, where the Rules page reads the last one."""
     repos = [f for f in cards.folders(g) if (Path(f) / ".git").exists() and only in (None, "", Path(f).name)]
-    out = {"at": cards.now(), "repos": [lint_repo(r) for r in repos]}
+    out = {"at": cards.now(), "repos": [{**lint_repo(r), "folder": os.path.relpath(r, cards.folders(g)[0])} for r in repos]}
     if repos:
         disk.save(g / "lint-repo.json", json.dumps(out, ensure_ascii=False))
     return out
