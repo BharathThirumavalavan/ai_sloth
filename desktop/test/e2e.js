@@ -1328,7 +1328,7 @@ step('the notepad: you write on it, pin a note from the chat, a session adds to 
   await click(NOTE_ACT('note-save'));
   await until('the entry shows the change', `document.querySelector('#pad-box').hidden && document.querySelector('.pad-entry.open .pad-text')?.textContent.startsWith('pnpm test reminders runs the seven cases') && document.querySelector(${JSON.stringify(NOTE_NAME)})?.textContent === 'Test command'`);
   assert.equal(fx.rows('notepad.jsonl').at(-1).edited_by, 'you');
-  // Delete shows only while editing, beside Save and Cancel; it asks in words, Save and Cancel out of the way meanwhile
+  // Delete, its own red button, asks in words; the FAB and its Save and Cancel step aside meanwhile
   await click(NOTE_ACT('note-edit'));
   await until('editing: Delete shows', `!!document.querySelector(${JSON.stringify(NOTE_ACT('note-delete'))})`);
   await click(NOTE_ACT('note-delete'));
