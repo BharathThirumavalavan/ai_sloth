@@ -140,8 +140,8 @@
       if (it === 'divider') { el.append(h('div', { role: 'separator', class: 'mx-2 my-1 h-px shrink-0 bg-outline-variant' })); continue; }
       const radio = it.selected != null;
       const row = h('button', { type: 'button', role: radio ? 'menuitemradio' : 'menuitem', disabled: it.disabled, 'aria-checked': radio ? String(it.selected) : null, 'data-value': it.value, 'aria-haspopup': it.items ? 'menu' : null,
-        class: `state-layer m-0 flex h-7 shrink-0 cursor-pointer items-center gap-3 rounded-medium border-0 bg-transparent px-3 text-left font-sans text-label-large disabled:cursor-default disabled:text-on-surface/38 aria-expanded:bg-on-surface/8 ${it.selected ? 'text-label-large-emphasized text-primary' : it.danger ? 'text-error' : 'text-on-surface'}` },
-      it.icon && icon(it.icon, { size: 18, cls: it.selected || it.danger ? '' : 'text-on-surface-variant' }), h('span', { class: 'flex-1', text: it.label }),
+        class: `state-layer m-0 flex h-7 shrink-0 cursor-pointer items-center gap-3 rounded-medium border-0 bg-transparent px-3 text-left font-sans text-label-large disabled:cursor-default disabled:text-on-surface/38 aria-expanded:bg-on-surface/8 ${it.selected ? 'text-label-large-emphasized text-primary' : 'text-on-surface'}` },
+      it.icon && icon(it.icon, { size: 18, cls: it.selected ? '' : 'text-on-surface-variant' }), h('span', { class: 'flex-1', text: it.label }),
       it.shortcut && h('span', { class: 'text-label-medium text-on-surface-variant', text: it.shortcut }),
       it.selected && icon('check', { size: 18 }),
       it.items && icon('chevron_right', { size: 18, cls: '-mr-1 text-on-surface-variant' }));

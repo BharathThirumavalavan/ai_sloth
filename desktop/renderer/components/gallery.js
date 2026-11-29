@@ -77,7 +77,7 @@
   section('fab-menu', 'Floating action button and the edit spot',
     row(cell('FAB at rest', M3.fab({ icon: 'edit', label: 'Edit this note' })),
       cell('editing', h('div', { id: 'edit-spot-demo' }, M3.editActions({ id: 'demo', label: 'Edit this note', editing: true, saveTitle: 'Save (ctrl+s)',
-        menu: [{ value: 'revert', icon: 'undo', label: 'Revert changes' }, 'divider', { value: 'delete', icon: 'delete', label: 'Delete', danger: true }] }))),
+        menu: [{ value: 'revert', icon: 'undo', label: 'Revert changes' }, 'divider', { value: 'delete', icon: 'delete', label: 'Delete' }] }))),
       cell('asking', M3.editActions({ id: 'demo', question: { text: 'Delete this note?', answers: [{ id: 'yes', label: 'Delete', tone: 'yes' }, { id: 'no', label: 'Keep', variant: 'text' }] } }))));
   section('button-group', 'Button groups and the action pill',
     row(cell('one toggle', M3.buttonGroup({ buttons: [M3.iconButton({ icon: 'edit', label: 'Edit this note', toggle: true, size: 48 })] })),

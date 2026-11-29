@@ -47,7 +47,7 @@ module.exports = (step, T) => {
     await T.js(`hideSession('builder'); go('chat')`);
   });
 
-  step('W37 notepad: the edit FAB at rest; editing, a filled Save and a ⋮ menu with Revert changes and Delete (error colour); Delete asks in words; Keep, Revert, Esc and Save', async () => {
+  step('W37 notepad: the edit FAB at rest; editing, a filled Save and a ⋮ menu with Revert changes and Delete, both plain; Delete asks in words with a red yes; Keep, Revert, Esc and Save', async () => {
     await openNote();
     assert.deepEqual(await look('note-edit'), ['fab', 'edit', 'Edit this note']);
     assert.deepEqual(await filled(), [], 'nothing highlighted at rest');
@@ -58,7 +58,7 @@ module.exports = (step, T) => {
     await T.click(ACT('note-more'));
     await T.until('the ⋮ menu, above it', `((m, b) => m && m.getBoundingClientRect().bottom <= b.getBoundingClientRect().top)(document.querySelector('[role=menu][aria-label="More actions"]'), document.querySelector('${ACT('note-more')}'))`);
     assert.deepEqual(await T.js(`const m = document.querySelector('[role=menu][aria-label="More actions"]'); return [[...m.querySelectorAll('[role=menuitem]')].map((r) => r.dataset.value + ':' + r.textContent + ':' + r.classList.contains('text-error')), !!m.querySelector('[role=separator]')]`),
-      [['note-revert:undoRevert changesEsc:false', 'note-delete:deleteDelete:true'], true], 'Revert changes, then Delete in the error colour below a divider');
+      [['note-revert:undoRevert changesEsc:false', 'note-delete:deleteDelete:false'], true], 'Revert changes, then Delete below a divider, both plain: only the question\'s yes is red');
     await T.shot('w37-note-editing');
     await T.click(ROW('note-delete'));
     await T.until('asks', `!!document.querySelector('${ACT('note-delete-yes')}')`);
