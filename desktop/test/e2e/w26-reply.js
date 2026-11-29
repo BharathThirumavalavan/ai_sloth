@@ -113,7 +113,7 @@ module.exports = (step, T) => {
     const warn = `S.team.team.coordinator.notice = ${JSON.stringify(notice)}; paintTop();`;  // again before each look: a team poll drops it
     assert.deepEqual(await T.js(`${warn}
       const a = document.querySelector('#alerts .alert-amber'), s = getComputedStyle(a), r = a.getBoundingClientRect(), items = document.querySelector('#items').getBoundingClientRect();
-      return [s.fontSize, s.lineHeight, a.textContent.endsWith('future transcripts'), a.scrollWidth <= a.clientWidth, Math.round(r.left - items.left)]`),
+      return [s.fontSize, s.lineHeight, a.firstChild.textContent.endsWith('future transcripts'), a.scrollWidth <= a.clientWidth, Math.round(r.left - items.left)]`),
     ['13px', '20px', true, true, 0], 'the warning in the main screen window\'s body-small (a step under its 14px text), whole, inside the column');
     await T.shot('w26-chat-1600');
     await T.size(1100, 800);
@@ -121,5 +121,19 @@ module.exports = (step, T) => {
     await T.shot('w26-chat-1100');
     await T.js(`delete S.team.team.coordinator.notice; paintTop(); setLayout({ ...S.layout, sideOpen: ${side} })`);
     await T.size(size[0], size[1]);
+  });
+
+  step('W26 a session\'s warning has a × ("Hide this warning"): it hides that warning, the same text stays hidden on the next refresh, and a new text shows again', async () => {
+    const LINE = '#alerts [data-notice="coordinator"]';
+    const warn = (text) => T.js(`S.team.team.coordinator.notice = ${JSON.stringify(text)}; paintTop(); return !!document.querySelector('${LINE}')`);
+    assert.equal(await warn('Transcript saving is off'), true, 'the warning shows');
+    assert.equal(await T.js(`return document.querySelector('${LINE} button').dataset.tip`), 'Hide this warning');
+    await T.click(`${LINE} button`);
+    await T.until('the warning hidden', `!document.querySelector('${LINE}')`);
+    await T.js(`refreshTeam()`);
+    await T.sleep(800);
+    assert.equal(await warn('Transcript saving is off'), false, 'the same text stays hidden after a refresh');
+    assert.equal(await warn('Transcript saving is off again'), true, 'a new text shows again');
+    await T.js(`delete S.team.team.coordinator.notice; paintTop()`);
   });
 };

@@ -208,7 +208,6 @@ async function saveSkill(full) {
   const r = await api.call('skill_save', { skill: full, text: s.draft });
   if (r.problems) { s.said = `Not saved: ${r.problems.join(' ')}`; Tabs.repaint(skillKey(full)); return; }
   Object.assign(s, { text: s.draft, draft: null, said: '' });
-  status(`✓ Saved ${full}. ${SAYS_WHEN}`, 'ok');
   Tabs.repaint(skillKey(full));
   await refreshSkills();  // its description may have changed, and the preview's title shows it
   Tabs.repaint(skillKey(full));

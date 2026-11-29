@@ -68,6 +68,7 @@ const S = {
   padId: null, padEdit: null, padAsk: null, padFiles: [], restartAsk: null, terms: new Map(), termFocus: null, tasks: [], taskAsk: null, taskPage: 0, newFolder: null,
   attachments: [], history: [], histPos: 0, busy: {}, stateAsked: 0, stateShown: 0, peekAsked: 0, teamAsked: 0, statusOf: null,
   held: {},  // the lists that wait to be sent, by kind and task (see held)
+  noticeHidden: {},  // a session's warning hidden by its ×, by task and role: its text, so a new text shows again
   doc: null, fileFind: null, finds: null, filesTree: null, changedKey: null,  // the file on the file page and its find box; the pad's and the diff's find boxes; the Files tree
 };
 const prefs = Object.assign({ side: false, sideW: 300, folded: {}, foldedRoles: {}, foldedDirs: {}, split: true, layout: {}, compactFolders: true }, (() => {
@@ -275,10 +276,11 @@ function paintTop() {
   bell.classList.toggle('waits', n > 0);
   bell.classList.toggle('none', !n);  // nothing waits: nothing to click, and its place stays so the title never moves
   const restart = { ai_sloth: `${S.info?.app || 'ai_sloth'} resume ${st.name}`, 'ai-plier': 'ai-plier (in its folder)' }[st.brand] || `claude-group resume ${st.issue}`;
-  const notices = Object.entries(S.team?.team || {}).filter(([, m]) => m.notice).map(([r, m]) => `⚠ The ${r}'s own screen says: ${m.notice}`);
+  const notices = Object.entries(S.team?.team || {}).filter(([r, m]) => m.notice && S.noticeHidden[`${st.issue}:${r}`] !== m.notice).map(([r, m]) => [r, m.notice]);
   keyed($('#alerts'), [roles, S.team?.ok, S.team?.team?.coordinator?.state, !S.team, restart, notices, st.settings_problem, S.restartAsk], () => [
     st.settings_problem ? h('div', { class: 'alert-amber', title: 'ai_sloth settings says where the settings file is and what it may hold', text: `⚠ A setting cannot be used, so the usual steps and side bar show. ${st.settings_problem}` }) : null,
-    notices.map((text) => h('div', { class: 'alert-amber', text })),
+    notices.map(([r, notice]) => h('div', { class: 'alert-amber gap-1', 'data-notice': r }, h('span', { class: 'min-w-0 flex-1', text: `⚠ The ${r}'s own screen says: ${notice}` }),
+      M3.iconButton({ icon: 'close', label: 'Hide this warning', onClick: () => { S.noticeHidden[`${st.issue}:${r}`] = notice; paintTop(); } }))),
     roles.map((r) => M3.tooltip(withId(M3.statusChip({ role: 'warn', label: `The ${r} waits for your answer.`, onClick: () => showPeek(r) }), null, { class: 'self-start' }), 'Click to see it')),
     !S.team ? h('div', { class: 'alert-dim', text: '… checking the team' })
       : !S.team.ok ? h('div', { class: 'alert-red', text: '⚠ The sessions cannot be reached: the team\'s state is unknown and lines cannot be sent.' })

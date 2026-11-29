@@ -4,11 +4,20 @@
 #side-settings { display: none; flex-direction: column; gap: 4px; overflow-y: auto; }
 #app[data-side="settings"] #side-settings { display: flex; }
 #app[data-side="settings"] #side-head, #app[data-side="settings"] #side-scroll { display: none; }
-#app[data-side="settings"] #settings-open { background: var(--color-settings-container); color: var(--color-on-settings-container); }
+#app[data-side="settings"] #settings-open { background: var(--color-settings-primary-container); color: var(--color-on-settings-primary-container); }
 /* the Settings tab, when picked, wears the same touch */
-[data-tab-kind="settings"] { --color-secondary-container: var(--color-settings-container); --color-on-secondary-container: var(--color-on-settings-container); }
-/* the picked page in Settings' own side bar menu wears Settings' pink */
-#side-settings [role="listbox"] { --color-primary-container: var(--color-settings-container); --color-on-primary-container: var(--color-on-settings-container); }
+[data-tab-kind="settings"] { --color-secondary-container: var(--color-settings-primary-container); --color-on-secondary-container: var(--color-on-settings-primary-container); }
+/* In Settings' side bar menu and its pages the settings-primary roles take the accent roles; the Appearance preview
+   keeps the theme's own, as it shows them */
+#side-settings [role="listbox"], .st-page > :not([data-preview]) {
+  --color-primary: var(--color-settings-primary);
+  --color-on-primary: var(--color-on-settings-primary);
+  --color-primary-container: var(--color-settings-primary-container);
+  --color-on-primary-container: var(--color-on-settings-primary-container);
+  --color-secondary-container: var(--color-settings-primary-container);
+  --color-on-secondary-container: var(--color-on-settings-primary-container);
+  --accent: var(--color-settings-primary);
+}
 .st-menu .st-fld { padding: 0 16px 8px; }
 .st-main { flex: 1; min-width: 0; overflow-y: auto; padding: 24px 40px 0; }
 .st-page { max-width: var(--read-w); margin-inline: auto; display: flex; flex-direction: column; gap: 16px; }
