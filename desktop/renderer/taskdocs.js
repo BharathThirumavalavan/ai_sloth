@@ -119,9 +119,12 @@ function openDoc(slug, edit = false, how = null) {
   const tab = { kind: 'taskdoc', key: `taskdoc:${slug}`, slug };
   return how ? openBeside(tab, how) : Tabs.open(tab);
 }
-const docModes = (slug, s) => h('div', { class: 'flex shrink-0 justify-end px-4' }, M3.tabs({
-  items: [{ id: 'preview', label: 'Preview', icon: 'visibility' }, { id: 'comments', label: 'Comments', icon: 'comment' }, { id: 'edit', label: 'Edit', icon: 'edit' }],
-  active: s.draft != null ? 'edit' : s.comments ? 'comments' : 'preview', onChange: (id) => { s.comments = id === 'comments'; editDoc(slug, id === 'edit'); } }));
+// Preview, Comments and Edit: one connected group floating at the page's bottom right, the mode shown pressed
+const docMode = (t) => { const s = TD.open.get(t.slug); return s?.draft != null ? 'edit' : s?.comments ? 'comments' : 'preview'; };
+for (const [id, title, icon] of [['preview', 'Preview', 'visibility'], ['comments', 'Comments', 'comment'], ['edit', 'Edit', 'edit']]) {
+  Tabs.action({ id: `taskdoc-${id}`, kind: 'taskdoc', place: 'float', group: 'mode', order: 10, icon, title, when: (t) => TD.open.get(t.slug)?.text != null, pressed: (t) => docMode(t) === id,
+    run: (t) => { TD.open.get(t.slug).comments = id === 'comments'; editDoc(t.slug, id === 'edit'); } });
+}
 // the doc's markdown lines, read only, with the user's comments under their lines (Add comment is on the right-click menu)
 async function docLines(slug, text) {
   if (!TD.lines.has(slug)) {
@@ -147,12 +150,12 @@ async function paintDocTab(t, host) {
     Tabs.repaint(`taskdoc:${t.slug}`);  // the tab's actions (Edit) know the text is there now
     return;
   }
-  if (s.draft != null) { host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col' }, docModes(t.slug, s), docWriter(t.slug, s))); return; }
-  if (s.comments) { host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col' }, docModes(t.slug, s), await docLines(t.slug, s.text))); return; }
+  if (s.draft != null) { host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col' }, docWriter(t.slug, s))); return; }
+  if (s.comments) { host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col' }, await docLines(t.slug, s.text))); return; }
   const d = tdDoc(t.slug);
   const page = h('div', { class: 'fv-md md min-h-0 flex-1 overflow-auto' }, h('div', { class: 'doc-meta mb-2 font-sans text-label-small text-on-surface-variant', text: d ? `${tdWho(d.by)} · ${tdWhen(d.at)}${d.updated_by ? ` · changed by ${tdWho(d.updated_by)} ${tdWhen(d.updated_at)}` : ''}` : '' }),
     MD.markdown(s.text).map((n) => Files.dom(n)));
-  host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col' }, docModes(t.slug, s), page));
+  host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col' }, page));
   Figure.drawAll(page);  // its Mermaid fences: pictures, and boards for the four types
 }
 function docWriter(slug, s) {

@@ -55,10 +55,10 @@
 .doc-tabs > .drop-before { box-shadow: -2px 0 0 var(--accent); }
 .doc-tabs > .drop-after { box-shadow: 2px 0 0 var(--accent); }
 .group-actions { display: flex; align-items: center; gap: 4px; padding: 0 8px; flex-shrink: 0; }
-.group-actions > button:not(.worded) { height: var(--icon-box); min-width: var(--icon-box); display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 5px; color: var(--body); font-size: var(--fs-small); white-space: nowrap; }
-.group-actions > button:not(.worded):hover:not(:disabled) { background: var(--band); color: var(--text); }
+.group-actions > button { height: var(--icon-box); min-width: var(--icon-box); display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 5px; color: var(--body); font-size: var(--fs-small); white-space: nowrap; }
+.group-actions > button:hover:not(:disabled) { background: var(--band); color: var(--text); }
 .group-actions > button[aria-pressed="true"] { color: var(--accent-text); }
-.group-actions > button:not(.worded):disabled { opacity: .4; cursor: default; }
+.group-actions > button:disabled { opacity: .4; cursor: default; }
 /* the path of the file or change shown, under the tabs: a click on a folder shows it in Files */
 .crumbs { height: var(--crumb-h); flex-shrink: 0; display: flex; align-items: center; padding: 0 12px; font-family: var(--font-sans); font-size: var(--fs-small); color: var(--dim); white-space: nowrap; overflow: hidden; }
 .crumb { padding: 0 2px; border-radius: 3px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; min-width: 0; }
@@ -66,6 +66,9 @@
 button.crumb:hover { color: var(--text); background: var(--band); }
 .crumb-sep { color: var(--faint); padding: 0 3px; flex-shrink: 0; }
 .group-body { flex: 1; min-height: 0; position: relative; }
+/* a page's floating delete question (docs.js tone): the bin is red, its yes filled red, as everywhere a click deletes */
+.page-actions [data-tone="danger"] { color: var(--color-error); }
+.page-actions [data-tone="yes"] { background: var(--color-error); color: var(--color-on-error); }
 .view-busy { align-items: center; justify-content: center; gap: 10px; color: var(--dim); padding: var(--page-x); text-align: center; }
 /* where a dragged tab would land on a group: the whole body (into the group) or the half at an edge (a new group there) */
 .drop-overlay { position: absolute; z-index: 9; inset: 0; background: #167d8d44; border: 1px solid var(--accent); pointer-events: none; transition: inset .08s ease-out; }

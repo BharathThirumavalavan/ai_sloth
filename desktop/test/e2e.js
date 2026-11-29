@@ -103,10 +103,13 @@ async function openTab(name) {
 // middle, x inside its text]. before: the side before the change.
 const DIFF = 'D.diff';  // the window's one diff editor (docs.js)
 const diffEd = (before) => `${DIFF}?.${before ? 'getOriginalEditor' : 'getModifiedEditor'}()`;
-// a title action of the focused group (docs.js ACTIONS): a change's Submit review ('review'), and its view switch,
-// 'diff-inline' (One column) while side by side shows and 'diff-split' (Side by side) while one column shows
-const ACT = (id) => `.egroup.focus .group-actions [data-action="${id}"]`;
+// an action of the focused group (docs.js ACTIONS): Split and the tab list on the strip; a change's Submit review
+// ('review', at the page's bottom centre once a comment exists) and its view toggle ('diff-view', pressed while side by side)
+const ACT = (id) => `.egroup.focus [data-action="${id}"]`;
 const SUBMIT = ACT('review');
+// Settings' Save: it floats at the page's bottom right only while something is not saved
+const SAVE = '.egroup.focus [data-action="settings-save"]';
+const sideBySide = (on) => `document.querySelector('${ACT('diff-view')}')?.getAttribute('aria-pressed') === '${on}'`;
 // the focused group's breadcrumbs, joined as a path
 const CRUMBS = `[...document.querySelectorAll('.egroup.focus .crumbs .crumb')].map((c) => c.textContent).join('/')`;
 const linePlace = (n, before = false) => js(`const ed = ${diffEd(before)}; ed.revealLine(${n}); await new Promise((r) => requestAnimationFrame(r)); const p = ed.getScrolledVisiblePosition({ lineNumber: ${n}, column: 1 }), b = ed.getDomNode().getBoundingClientRect(), L = ed.getLayoutInfo();
@@ -535,17 +538,17 @@ step('a changed file opens its diff, side by side by default or one column; a cl
   const [bellOnChat] = await boxes(['#bell']);
   await js(`[...document.querySelectorAll('#grp-changes .scm-file')].find((f) => f.dataset.path === 'app/reminders.js').click()`);
   // VS Code's diff editor, side by side at first: 3 lines added and 2 taken out, in its own two editors
-  await until('the diff editor, side by side at first', `typeof monaco !== 'undefined' && ${DIFF}?.getLineChanges()?.length === 2 && document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side') && !!document.querySelector('${ACT('diff-inline')}')`, 15000);
+  await until('the diff editor, side by side at first', `typeof monaco !== 'undefined' && ${DIFF}?.getLineChanges()?.length === 2 && document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side') && ${sideBySide(true)}`, 15000);
   await noBackButton('#view-diff');
   assert.deepEqual((await boxes(['#bell']))[0], bellOnChat, 'another tab showing moves not the bell');
-  // no header row: Submit review then the view switch are the group's title actions, before Split and the tab list
+  // no header row: Split and the tab list on the strip; the view toggle floats on the page, Submit review not yet (no comment)
   assert.equal(await js(`return !!document.querySelector('#view-diff > .view-head')?.getClientRects().length`), false, 'no header over the change');
-  assert.deepEqual(await js(`return [...document.querySelectorAll('.egroup.focus .group-actions [data-action]')].map((b) => [b.dataset.action, b.textContent])`),
-    [['review', 'Submit review'], ['diff-inline', ''], ['split', ''], ['tabs', '']], 'Submit review, worded, then the switch\'s icon');
+  assert.deepEqual(await js(`return [...document.querySelectorAll('.egroup.focus [data-action]')].map((b) => [b.dataset.action, b.textContent, !!b.closest('.tab-bar')])`),
+    [['split', '', true], ['tabs', '', true], ['diff-view', 'vertical_split', false]], 'the strip holds Split and the tab list only; the toggle shows side by side\'s icon');
   // the change's tab says the file and where its change is (the working tree); opened by one click in the tree, it is a preview tab (italic)
   assert.deepEqual(await js(`return [...document.querySelectorAll('.doc-tab:not([data-tab-kind="chat"])')].map((t) => [t.querySelector('[data-part=label]').textContent, t.querySelector('[data-part=note]').textContent, t.classList.contains('on'), getComputedStyle(t.querySelector('[data-part=label]')).fontStyle])`), [['reminders.js', 'Working Tree', true, 'italic']]);
-  await click(ACT('diff-inline'));
-  await until('one column', `!document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side') && !!document.querySelector('${ACT('diff-split')}')`);
+  await click(ACT('diff-view'));
+  await until('one column', `!document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side') && ${sideBySide(false)}`);
   assert.equal(await js(`return ${CRUMBS}`), 'app/reminders.js', 'its path inside the task\'s folder is the breadcrumbs');
   assert.equal(await text('#statusbar #sb-file-facts'), '+3 −2', 'its count is the status bar\'s');
   assert.equal(await js(`return ${DIFF}.getLineChanges().map((c) => (c.modifiedEndLineNumber - c.modifiedStartLineNumber + 1) + '/' + (c.originalEndLineNumber - c.originalStartLineNumber + 1)).join(' ')`), '2/1 1/1', 'lines 2-3 replace line 2, line 5 replaces line 4');
@@ -564,11 +567,11 @@ step('a changed file opens its diff, side by side by default or one column; a cl
   key('Escape');
   await until('Esc closes the find', `!document.querySelector('#diff-body .find-widget.visible') && !document.querySelector('#view-diff').hidden`);
   await shot('6-diff-one-column');
-  const diffHead = [SUBMIT, ACT('split'), ACT('tabs')];
+  const diffHead = [ACT('diff-view'), ACT('split'), ACT('tabs')];
   const one = await boxes(diffHead);
-  await click(ACT('diff-split'));
-  await until('side by side', `document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side') && !!document.querySelector('${ACT('diff-inline')}')`);
-  assert.deepEqual(await boxes(diffHead), one, 'switching to side by side moves no other title action');
+  await click(ACT('diff-view'));
+  await until('side by side', `document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side') && ${sideBySide(true)}`);
+  assert.deepEqual(await boxes(diffHead), one, 'switching to side by side moves neither the toggle nor the strip\'s icons');
   // a long line wraps (no sideways scroll): it takes more than two rows of its editor
   const long = 'const reminder = ' + 'technician_follow_up_window '.repeat(30) + ';';
   const was = await js(`const m = ${diffEd()}.getModel(), old = m.getLineContent(2); m.applyEdits([{ range: new monaco.Range(2, 1, 2, old.length + 1), text: ${JSON.stringify(long)} }]); return old`);
@@ -637,13 +640,13 @@ step('a code review on the diff, as on GitHub: a + beside a line (or "Comment on
     await boxUnder(n, before);
   };
   const cites = (n) => js(`return [${n}, ${diffEd()}.getModel().getLineContent(${n}).trim()]`);
-  const submit = `[document.querySelector('${SUBMIT}').disabled, document.querySelector('${SUBMIT}').textContent]`;
+  const submit = `((b) => b && [b.disabled, b.textContent.replace(b.querySelector('.icon')?.textContent || '', ''), b.getAttribute('aria-label')])(document.querySelector('${SUBMIT}'))`;
   await open('app/reminders.js');
-  await click(ACT('diff-inline'));
+  await click(ACT('diff-view'));
   await until('one column', `!document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side')`);
-  assert.deepEqual(await js(`return ${submit}`), [true, 'Submit review'], 'Submit review is always in the change\'s title actions, off with no comment');
+  assert.equal(await js(`return ${submit}`), null, 'no Submit review with no comment');
   assert.equal(await js(`return ${diffEd()}.getAction('sloth.comment')?.label`), 'Comment on this line');
-  const headBefore = await boxes([SUBMIT, ACT('diff-split')]);
+  const headBefore = await boxes([ACT('diff-view')]);
   // the + shows only beside the line under the pointer, and names its line
   const [n1, t1] = await cites(3);
   wc.sendInputEvent({ type: 'mouseMove', x: 5, y: 400 });
@@ -657,7 +660,9 @@ step('a code review on the diff, as on GitHub: a + beside a line (or "Comment on
   key('Enter');
   await until('Enter adds it under its line', `!document.querySelector('.rv-edit') && !!document.querySelector('${side()} .rv-zone .rv-note')`);
   await notesAre([[2, 'why is this needed?']]);
-  assert.deepEqual(await js(`return ${submit}`), [false, 'Submit review (1)']);
+  assert.deepEqual(await js(`return ${submit}`), [false, 'Submit review · 1', 'Send every comment to the coordinator, to be fixed'], 'the first comment brings Submit review, with its count');
+  assert.deepEqual(await js(`const b = document.querySelector('${SUBMIT}').getBoundingClientRect(), g = document.querySelector('.egroup.focus .group-body').getBoundingClientRect();
+    return [Math.abs((b.left + b.right) / 2 - (g.left + g.right) / 2) <= 1, g.bottom - b.bottom, getComputedStyle(document.querySelector('${SUBMIT}')).boxShadow !== 'none']`), [true, 24, true], 'at the page\'s bottom centre, raised');
   await shot('monaco-diff-comment');
   // the box, as on GitHub: the words to type, then Cancel and Add to review at its bottom right, all in view without scrolling
   await actionOpens(3);
@@ -677,22 +682,20 @@ step('a code review on the diff, as on GitHub: a + beside a line (or "Comment on
   await js(`document.querySelector('.rv-in').value = 'never sent'`);
   await hover(5);
   await shot('diff-review');
-  // Submit on (with its count) grows to its left only: its right edge and line stay; the switch stays exactly where it was
-  const headAfter = await boxes([SUBMIT, ACT('diff-split')]);
-  for (const k of [1, 2, 3, 4]) near(headAfter[0][k], headBefore[0][k], 1, `Submit review on: its ${FIELDS[k]}`);
-  assert.deepEqual(headAfter[1], headBefore[1], 'Submit review on does not move the switch');
+  // Submit review showing does not move the view toggle
+  assert.deepEqual(await boxes([ACT('diff-view')]), headBefore, 'Submit review on does not move the toggle');
   key('Escape');
   await until('Esc cancels the box only', `!document.querySelector('.rv-edit') && !document.querySelector('#view-diff').hidden`);
-  assert.deepEqual(await js(`return [document.querySelectorAll('#diff-body .rv-note').length, ...${submit}]`), [2, false, 'Submit review (2)']);
+  assert.deepEqual(await js(`return [document.querySelectorAll('#diff-body .rv-note').length, ...${submit}.slice(0, 2)]`), [2, false, 'Submit review · 2']);
   wc.sendInputEvent({ type: 'mouseMove', x: 5, y: 400 });
   // side by side: a comment on a line before the change opens under that line, on the before side
-  await click(ACT('diff-split'));
+  await click(ACT('diff-view'));
   await until('side by side', `document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side')`);
   await actionOpens(2, true);
   assert.match(await js(`return document.querySelector('.rv-edit textarea').placeholder`), /^Comment on line 2 \(before the change\)/);
   key('Escape');
   await until('closed', `!document.querySelector('.rv-edit')`);
-  await click(ACT('diff-inline'));
+  await click(ACT('diff-view'));
   await until('one column again', `!document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side')`);
   // a comment in another file joins the same review
   await open('app/names.js');
@@ -700,7 +703,7 @@ step('a code review on the diff, as on GitHub: a + beside a line (or "Comment on
   await actionOpens(1);
   await js(`document.querySelector('.rv-in').value = 'needs a test'`);
   key('Enter');
-  await until('three comments', `document.querySelector('${SUBMIT}')?.textContent === 'Submit review (3)'`);
+  await until('three comments', `document.querySelector('${SUBMIT}')?.textContent.endsWith('Submit review · 3')`);
   // T033 i: a saved comment opens as a card, as on GitHub: its words formatted, then Cancel, Edit, Delete and Save at its
   // bottom right (words, with an icon where it helps), and no lone ×
   await open('app/reminders.js');
@@ -726,7 +729,7 @@ step('a code review on the diff, as on GitHub: a + beside a line (or "Comment on
   await click('#diff-body .rv-card .st-btn.danger');
   await until('asked first', `document.querySelector('#diff-body .rv-card .rv-ask')?.textContent === 'Delete this comment?' && document.querySelectorAll('#diff-body .rv-note').length === 1`);
   await click('#diff-body .rv-card .st-btn.danger');
-  await until('the first is gone', `[...document.querySelectorAll('#diff-body .rv-note')].map((x) => x.textContent).join() === 'rename this' && document.querySelector('${SUBMIT}')?.textContent === 'Submit review (2)'`);
+  await until('the first is gone', `[...document.querySelectorAll('#diff-body .rv-note')].map((x) => x.textContent).join() === 'rename this' && document.querySelector('${SUBMIT}')?.textContent.endsWith('Submit review · 2')`);
   const sends = () => fx.calls().filter((c) => c[0] === 'send').length, before = sends();
   await click(SUBMIT);
   await statusIs('sent', '✓ Review sent to the coordinator: 2 comments.');
@@ -736,7 +739,7 @@ step('a code review on the diff, as on GitHub: a + beside a line (or "Comment on
   const want = ['Code review: 2 comments to fix.', `1. work/app/reminders.js:${n1} \`${t1}\` — rename this`, `2. work/app/names.js:${n2} \`${t2}\` — needs a test`].join('\n');
   assert.equal(/^\[from the user, message \d+\] (.*)$/s.exec(sent)?.[1], want);
   assert.equal(fx.rows('talk-sent.jsonl').at(-1).text, want);
-  await until('the notes are gone and Submit is off again', `!document.querySelector('#diff-body .rv-note') && !document.querySelector('#diff-body .has-comment') && document.querySelector('${SUBMIT}')?.disabled && document.querySelector('${SUBMIT}').textContent === 'Submit review'`);
+  await until('the notes are gone and Submit review with them', `!document.querySelector('#diff-body .rv-note') && !document.querySelector('#diff-body .has-comment') && !document.querySelector('${SUBMIT}')`);
   await click(CHAT_TAB);
   await until('back in the chat, the review as the user\'s line',`document.querySelector('#view-chat').getClientRects().length > 0 && [...document.querySelectorAll('#items .you .bubble')].at(-1)?.textContent.startsWith('Code review: 2 comments to fix.')`);
 });
@@ -1231,7 +1234,7 @@ step('three positions for a run: Hands on is the start; Moderate does work on th
 });
 
 // The note page has no header: its name is its tab's, its actions are the title icons of the group that shows it.
-const NOTE_ACT = (id) => `.egroup:has(#view-pad) .group-actions [data-action="${id}"]`;
+const NOTE_ACT = (id) => `.egroup:has(#view-pad) .page-actions [data-action="${id}"]`;
 const NOTE_NAME = '.egroup:has(#view-pad) .doc-tab.on [data-part=label]';
 step('the notepad: you write on it, pin a note from the chat, a session adds to it, and an entry can be removed', async () => {
   // the cards that post are done: the settings the fixture made for them go, so the steps below start from the defaults
@@ -1279,14 +1282,14 @@ step('the notepad: you write on it, pin a note from the chat, a session adds to 
   await pageDown('#pad-body');
   // the notepad page has the same find box: Ctrl+F, a count, marks on the matches
   key('f', ['control']);
-  await until('Ctrl+F on the notepad page', `document.activeElement.closest('#view-pad .pad-float .fv-find') !== null`);
+  await until('Ctrl+F on the notepad page', `document.activeElement.closest('#view-pad .fv-float .fv-find.open') !== null`);
   await js(`const i = document.querySelector('#view-pad .fv-find-text'); i.value = 'cases'; i.dispatchEvent(new Event('input'))`);
   assert.deepEqual(await js(`return [document.querySelector('#view-pad .fv-find-count').textContent, CSS.highlights.get('fv-hit').size]`), ['1 of 1', 1]);
   await js(`const i = document.querySelector('#view-pad .fv-find-text'); i.value = ''; i.dispatchEvent(new Event('input')); document.querySelector('#msg').focus()`);
   // an entry can be changed in place: the box opens with its text, and the page shows the new text after saving
-  // copy, delete and Edit are the tab's title icons, Edit (the pencil) last of the note's own
-  assert.deepEqual(await js(`return [...document.querySelectorAll('.egroup:has(#view-pad) .group-actions button')].map((b) => [b.dataset.action, b.getAttribute('aria-label'), !!b.querySelector('svg'), b.textContent]).filter(([a]) => a.startsWith('note-'))`),
-    [['note-copy', 'Copy this note', true, ''], ['note-delete', 'Delete this note', true, ''], ['note-edit', 'Edit this note', true, '']], 'the note\'s actions: three title icons');
+  // Edit (the pencil) alone floats on the page; select-all and the selection's Copy all replace a Copy button
+  assert.deepEqual(await js(`return [...document.querySelectorAll('.egroup:has(#view-pad) [data-action]')].map((b) => [b.dataset.action, b.getAttribute('aria-label'), b.textContent]).filter(([a]) => a.startsWith('note-'))`),
+    [['note-edit', 'Edit this note', 'edit']], 'the note\'s one action: Edit');
   await click(NOTE_ACT('note-edit'));
   await until('the box holds the entry', `!document.querySelector('#pad-box').hidden && document.querySelector('#pad-new-text').value === 'pnpm test reminders runs the six cases' && document.querySelector('#pad-save').lastChild.textContent === 'Save' && document.querySelector(${JSON.stringify(NOTE_ACT('note-edit'))}).getAttribute('aria-pressed') === 'true'`);
   assert.deepEqual(await js(`return [document.querySelector('#pad-new-title').value, [...document.querySelectorAll('#view-pad *')].filter((x) => x.offsetParent && x.childElementCount === 0 && (x.value || x.textContent) === 'Test command').length]`),
@@ -1300,12 +1303,14 @@ step('the notepad: you write on it, pin a note from the chat, a session adds to 
   await click('#pad-save');
   await until('the entry shows the change', `document.querySelector('#pad-box').hidden && document.querySelector('.pad-entry.open .pad-text')?.textContent.startsWith('pnpm test reminders runs the seven cases') && document.querySelector(${JSON.stringify(NOTE_NAME)})?.textContent === 'Test command'`);
   assert.equal(fx.rows('notepad.jsonl').at(-1).edited_by, 'you');
-  // the delete question: its tick and cross take copy and delete's place; Edit and the find box do not move
-  await steady('pad-confirm', [[NOTE_ACT('note-edit'), [0, 2, 5]], ['.egroup:has(#view-pad) .group-actions', [2]], ['#view-pad .fv-find', [0, 2, 6]]], () => click(NOTE_ACT('note-delete')));
+  // Delete shows only while editing, apart from Edit; its question's tick and cross take its place, and Edit does not move
+  await click(NOTE_ACT('note-edit'));
+  await until('editing: Delete shows', `!!document.querySelector(${JSON.stringify(NOTE_ACT('note-delete'))})`);
+  await steady('pad-confirm', [[NOTE_ACT('note-edit'), [0, 2, 5]]], () => click(NOTE_ACT('note-delete')));
   await until('asks first', `!!document.querySelector(${JSON.stringify(NOTE_ACT('note-delete-yes'))}) && document.querySelector(${JSON.stringify(NOTE_ACT('note-delete-yes'))}).getAttribute('aria-label') === 'Yes, delete this note'`);
   assert.equal(fx.rows('notepad.jsonl').length, 4);
   await click(NOTE_ACT('note-delete-yes'));
-  await until('removed', `document.querySelector('#pad-body .pad-entry')?.dataset.entry !== 'n3' && document.querySelectorAll('#grp-pad .pad-row').length === 2`);
+  await until('removed, and the box closed', `document.querySelector('#pad-box').hidden && document.querySelector('#pad-body .pad-entry')?.dataset.entry !== 'n3' && document.querySelectorAll('#grp-pad .pad-row').length === 2`);
   assert.deepEqual(fx.rows('notepad.jsonl').at(-1).removed, true);
   await click(CHAT_TAB);
   await until('back in the chat',`document.querySelector('#view-chat').getClientRects().length > 0`);
@@ -1518,7 +1523,7 @@ step('files: the task folder as a tree that starts closed, with VS Code\'s file 
   key('C', ['control']);
   await until('the whole file copied', async () => (await clipboard.readText()) === names);
   await click('#grp-files .ft-file[data-path="README.md"]');
-  await until('a markdown file is shown as a preview', `document.querySelector('.fv-md strong')?.textContent === 'crews' && !!document.querySelector('${ACT('md-source')}')`);
+  await until('a markdown file is shown as a preview', `document.querySelector('.fv-md strong')?.textContent === 'crews' && !!document.querySelector('${ACT('md-view')}')`);
   await shot('files');
   await click('#grp-files .ft-file[data-path="long.txt"]');
   await until('a long file is shown', `${CRUMBS} === 'long.txt' && D.code.getModel()?.uri.path === '/long.txt'`);
@@ -1648,10 +1653,10 @@ step('suggestions on a report: selected words open a box, each suggestion is mar
   await js(`[...document.querySelectorAll('#items [data-href]')].find((l) => l.dataset.href === 'reports/summary.md').click()`);
   await until('the report, rendered', `!!document.querySelector('#view-file')?.getClientRects().length && document.querySelectorAll('#file-body .fv-md p').length === 2`);
   const words = `[...document.querySelectorAll('#file-body .fv-md p')].map((p) => p.textContent).join('|')`, report = await js(`return ${words}`);
-  const share = `[document.querySelector('#suggest-share').disabled, document.querySelector('#suggest-share').getAttribute('aria-label')]`;
-  const head = ['#suggest-share', ACT('md-source')];
-  assert.deepEqual(await js(`return [...${share}, !!document.querySelector('#view-file .fv-float #suggest-share'), !!document.querySelector('#view-file .fv-head')]`), [true, 'Share with team', true, false],
-    'no header: Share with team floats at the report\'s top right, off with no suggestion');
+  const SHARE = ACT('share'), share = `((b) => b && b.lastChild.textContent)(document.querySelector('${SHARE}'))`;
+  const head = [ACT('md-view')];
+  assert.deepEqual(await js(`return [${share}, !!document.querySelector('#view-file .fv-head')]`), [null, false],
+    'no header, and no Share with team before a suggestion');
   await noBackButton('#view-file');
   const headBefore = await boxes(head);
   // selected words (as a drag leaves them) get only a + beside them; the + opens a box with the quote, then Cancel and Add
@@ -1667,14 +1672,16 @@ step('suggestions on a report: selected words open a box, each suggestion is mar
   assert.deepEqual(await js(`return [document.querySelector('.sg-box textarea').placeholder, [...document.querySelectorAll('.sg-box .rv-btns button')].map((b) => b.textContent)]`), ['Your comment or answer', ['Cancel', 'Add']]);
   await js(`document.querySelector('.sg-box textarea').value = 'say which six'`);
   await click('.sg-box .rv-ok');
-  await until('Add marks the words in place', `!document.querySelector('.sg-box') && document.querySelectorAll('#file-body .sg-mark').length === 1 && document.querySelector('#suggest-share').getAttribute('aria-label') === 'Share with team (1)'`);
+  await until('Add marks the words in place', `!document.querySelector('.sg-box') && document.querySelectorAll('#file-body .sg-mark').length === 1 && ${share} === 'Share with team · 1'`);
+  assert.deepEqual(await js(`const b = document.querySelector('${SHARE}'), r = b.getBoundingClientRect(), g = b.closest('.group-body').getBoundingClientRect();
+    return [b.getAttribute('aria-label'), Math.abs((r.left + r.right) / 2 - (g.left + g.right) / 2) <= 1]`), ['Send every comment on this page to the coordinator, in one message', true], 'Share with team floats at the page\'s bottom centre');
   // a second one, an answer to the question further down; Enter adds it
   await pick(1, 'crew lead');
   await until('a second box', `document.querySelector('.sg-box .sg-quote')?.textContent === 'crew lead'`);
   await js(`document.querySelector('.sg-box textarea').value = 'yes, the crew lead too'`);
   key('Enter');
   await until('two marks, one in each place', `[...document.querySelectorAll('#file-body .sg-mark')].map((m) => [...document.querySelectorAll('#file-body .fv-md p')].indexOf(m.closest('p'))).join() === '0,1' && CSS.highlights.get('sg-mark').size === 2`);
-  assert.deepEqual(await js(`return [${words}, ...${share}]`), [report, false, 'Share with team (2)'], 'the report\'s words are not changed; the count is on');
+  assert.deepEqual(await js(`return [${words}, ${share}]`), [report, 'Share with team · 2'], 'the report\'s words are not changed; the count is on');
   await shot('report-suggestions');
   const headOn = await boxes(head);
   headBefore.forEach((b, i) => { for (const k of [0, 1, 2, 3, 4]) near(headOn[i][k], b[k], 1, `${head[i]} with a count: its ${FIELDS[k]}`); });
@@ -1691,15 +1698,15 @@ step('suggestions on a report: selected words open a box, each suggestion is mar
   await click('.sg-note .st-btn.danger');
   await until('Delete asks first', `document.querySelector('.sg-note .rv-ask')?.textContent === 'Delete this comment?'`);
   await click('.sg-note .st-btn.danger');
-  await until('one left', `!document.querySelector('.sg-note') && document.querySelectorAll('#file-body .sg-mark').length === 1 && CSS.highlights.get('sg-mark').size === 1 && document.querySelector('#suggest-share').getAttribute('aria-label') === 'Share with team (1)'`);
+  await until('one left', `!document.querySelector('.sg-note') && document.querySelectorAll('#file-body .sg-mark').length === 1 && CSS.highlights.get('sg-mark').size === 1 && ${share} === 'Share with team · 1'`);
   const sends = () => fx.calls().filter((c) => c[0] === 'send').length, before = sends();
-  await click('#suggest-share');
+  await click(SHARE);
   await statusIs('sent', '✓ Comments sent to the coordinator: 1 comment.');
   assert.equal(sends(), before + 1, 'one message for every suggestion on the report');
   const [cmd, to, sent] = lastCall(), want = ['Comments on reports/summary.md: 1', '1. "crew lead" — yes, the crew lead too'].join('\n');
   assert.deepEqual([cmd, to], ['send', 'sloth-e2e-coordinator']);
   assert.equal(/^\[from the user, message \d+\] (.*)$/s.exec(sent)?.[1], want);
-  await until('the marks are gone and Share is off again', `!document.querySelector('#file-body .sg-mark') && CSS.highlights.get('sg-mark').size === 0 && document.querySelector('#suggest-share').disabled && document.querySelector('#suggest-share').getAttribute('aria-label') === 'Share with team'`);
+  await until('the marks are gone and Share with them', `!document.querySelector('#file-body .sg-mark') && CSS.highlights.get('sg-mark').size === 0 && ${share} === null`);
   assert.deepEqual(await boxes(head), headBefore, 'nothing in the header moved');
   await click(CHAT_TAB);
   await until('back in the chat, the suggestions as the user\'s line',`document.querySelector('#view-chat').getClientRects().length > 0 && [...document.querySelectorAll('#items .you .bubble')].at(-1)?.textContent.startsWith('Comments on reports/summary.md: 1')`);
@@ -1707,7 +1714,7 @@ step('suggestions on a report: selected words open a box, each suggestion is mar
   fs.writeFileSync(path.join(fx.repo, 'NOTES.md'), '# Notes\n\nOur own readme words.\n');
   await js(`openLink('NOTES.md')`);
   await until('the file, rendered', `!!document.querySelector('#view-file')?.getClientRects().length && document.querySelector('#file-body .fv-md p')?.textContent === 'Our own readme words.'`);
-  assert.equal(await js(`return document.querySelector('#suggest-share').hidden`), true, 'no Share with team on a file the team did not write');
+  assert.equal(await js(`return ${share}`), null, 'no Share with team on a file the team did not write');
   await js(`const p = document.querySelector('#file-body .fv-md p'), r = document.createRange(); r.selectNodeContents(p); getSelection().removeAllRanges(); getSelection().addRange(r); p.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))`);
   await sleep(300);
   assert.equal(await js(`return !!document.querySelector('.sg-plus')`), false, 'and no + beside selected words');
@@ -1780,14 +1787,14 @@ step('files open as tabs in VS Code\'s editor: a .js and a .yaml file are two ta
   await until('the middle click closed it', async () => JSON.stringify(await tabsSay()) === JSON.stringify([['greet.js', true, false]]));
   // a markdown file opens as VS Code's preview, its code block coloured as the editor colours it; "Show source" shows its words in the editor
   await click('#grp-files .ft-file[data-path="GUIDE.md"]');
-  await until('the preview, its code coloured', `!!document.querySelector('#file-body .fv-md pre.coloured span') && !!document.querySelector('${ACT('md-source')}')`, 10000);
-  assert.deepEqual(await js(`const c = (w) => [...document.querySelectorAll('#file-body pre.coloured span')].find((s) => s.textContent === w); return [document.querySelector('#file-body .fv-md h1, #file-body .fv-md h4, #file-body .fv-md strong')?.textContent, getComputedStyle(c('const')).color, getComputedStyle(c("'crew'")).color, document.querySelector('${ACT('md-source')}').dataset.tip]`),
-    ['Guide', 'rgb(198, 120, 221)', 'rgb(152, 195, 121)', 'Show source']);
+  await until('the preview, its code coloured', `!!document.querySelector('#file-body .fv-md pre.coloured span') && !!document.querySelector('${ACT('md-view')}')`, 10000);
+  assert.deepEqual(await js(`const c = (w) => [...document.querySelectorAll('#file-body pre.coloured span')].find((s) => s.textContent === w); return [document.querySelector('#file-body .fv-md h1, #file-body .fv-md h4, #file-body .fv-md strong')?.textContent, getComputedStyle(c('const')).color, getComputedStyle(c("'crew'")).color, document.querySelector('${ACT('md-view')}').dataset.tip]`),
+    ['Guide', 'rgb(198, 120, 221)', 'rgb(152, 195, 121)', 'Preview: click for the source']);
   assert.equal(await js(`return getComputedStyle(document.querySelector('#file-body pre.coloured')).fontFamily.startsWith('"JetBrains Mono"')`), true, 'code in the window\'s monospace');
   await shot('md-preview');
-  await click(ACT('md-source'));
+  await click(ACT('md-view'));
   await until('its text in the editor', `D.code.getModel()?.uri.path === '/GUIDE.md' && !!document.querySelector('#file-body .monaco-editor')`);
-  await click(ACT('md-preview'));
+  await click(ACT('md-view'));
   await until('the preview again', `!!document.querySelector('#file-body .fv-md pre.coloured')`);
   await closeAllTabs();
   await until('no tab but the chat\'s, the chat on screen', `document.querySelector('#view-chat').getClientRects().length > 0 && document.querySelectorAll('.egroup [role=tab]').length === 1`);
@@ -2250,7 +2257,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await until('and Settings again', async () => JSON.stringify(await sideNow()) === JSON.stringify(['settings', [], true, true]));
   assert.deepEqual(await js(`const dd = [...document.querySelectorAll('#view-settings [aria-haspopup=menu], #side-settings [aria-haspopup=menu]')];
     return [document.querySelectorAll('select').length, dd.length >= 1, dd.every((x) => x.lastElementChild.textContent === 'expand_more')]`), [0, true, true], 'no native select: every dropdown is the Material field with its chevron');
-  assert.equal(await js(`return document.querySelector('[data-save="team"]').disabled`), true, 'Save is off when the page opens');
+  assert.equal(await js(`return !!document.querySelector('${SAVE}')`), false, 'no Save when the page opens: nothing changed');
   // a preset of my own, copied from medium
   await click('[data-row="manage"]');
   await type2('[data-name="newName"]', 'pair');
@@ -2258,18 +2265,18 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await until('copied, and now shown', `document.querySelector('[data-preset-pick]').value === 'pair' && document.querySelector('.st-said.ok')?.textContent === 'Copied medium to pair.'`);
   // a team without a builder cannot be saved: nothing is written, and the page says which rule
   await click('[data-row="1"]');
-  // Save is off until a value differs from the saved one, and off again once it is put back
-  const save = `document.querySelector('[data-save="team"]').disabled`, extra = await js(`return document.querySelector('.st-edit [data-extra]').value`);
-  assert.equal(await js(`return ${save}`), true, 'nothing changed: Save is off');
+  // Save shows only while a value differs from the saved one, and hides again once it is put back
+  const save = `!document.querySelector('${SAVE}')`, extra = await js(`return document.querySelector('.st-edit [data-extra]').value`);
+  assert.equal(await js(`return ${save}`), true, 'nothing changed: no Save');
   await type2('.st-edit [data-extra]', `${extra} More.`);
-  await until('a change: Save is on', `!${save}`);
+  await until('a change: Save shows', `!${save}`);
   await type2('.st-edit [data-extra]', extra);
-  await until('put back: Save is off again', `${save}`);
+  await until('put back: Save hides again', `${save}`);
   await click('[data-remove="1"]');
-  await click('[data-save="team"]');
+  await click(SAVE);
   await until('not saved, with the reason', `document.querySelector('.st-said.bad')?.textContent.includes('needs at least one session with role builder')`);
-  assert.deepEqual(await js(`const s = document.querySelector('.st-said').getBoundingClientRect(), b = document.querySelector('[data-save="team"]').getBoundingClientRect(), v = document.querySelector('#view-settings').getBoundingClientRect();
-    return [s.bottom <= v.bottom, s.left >= b.right, !!document.elementFromPoint(s.left + 2, s.top + s.height / 2)?.closest('.st-said')]`), [true, true, true], 'the reason is in view beside Save, at its right');
+  assert.deepEqual(await js(`const s = document.querySelector('.st-said').getBoundingClientRect(), v = document.querySelector('#view-settings').getBoundingClientRect();
+    return [s.bottom <= v.bottom, !!document.elementFromPoint(s.left + 2, s.top + s.height / 2)?.closest('.st-said')]`), [true, true], 'the reason is in view at the page\'s foot');
   assert.deepEqual(read().presets.pair.agents.map((a) => a.name), ['coordinator', 'builder', 'tester'], 'a change that is wrong saves nothing');
   // a builder again, with instructions of its own
   await click('[data-add="session"]');
@@ -2278,7 +2285,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   assert.deepEqual(await js(`return [[...document.querySelectorAll('.st-edit .st-grid4 input, .st-edit .st-grid4 [aria-haspopup=menu]')].map((x) => x.value), document.querySelector('.st-edit .st-grid4 [aria-haspopup=menu]').textContent]`),
     [['', '', '', 'medium'], 'Choose a role…expand_more'], 'no role: the Role dropdown shows its placeholder');
   await shot('settings-new-member');
-  await click('[data-save="team"]');
+  await click(SAVE);
   await until('not saved, and says what is missing', `document.querySelector('.st-said.bad')?.textContent === 'Not saved: a new session needs a name and a role.'`);
   await type2('.st-edit .st-grid4 input', 'builder');
   await click('.st-edit .st-grid4 [aria-haspopup=menu]');
@@ -2316,27 +2323,27 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await until('kept in the small box', `!document.querySelector('.st-big') && document.querySelector('[data-card="tester"]').value === 'Test the api folder only.'`);
   await type2('[data-card="tester"]', card);  // typed back as it was: nothing of the card is sent
   await click('[data-row="2"]');
-  // At every width the menu is at the window's left edge and the page beside it, at least 40px in, centred and 800px wide at most; Save
-  // sits whole at the page's left under its rows, its hint at the page's right, on the page's own colour (no strip); scrolled
-  // anywhere it stays in the view and the page's last row stays above it. Checked at the window's own size, 2000x1080 and 900x800.
-  const layout = `const b = document.querySelector('.st-savebar'), v = document.querySelector('#view-settings').getBoundingClientRect(), r = b.getBoundingClientRect(), s = b.querySelector('[data-save]').getBoundingClientRect();
+  // At every width the menu is at the window's left edge and the page beside it, at least 40px in, centred and 800px wide at most; the
+  // foot's hint sits at the page's left under its rows, on the page's own colour (no strip); scrolled anywhere it stays in the view and
+  // the page's last row stays above it; Save floats whole inside the page. Checked at the window's own size, 2000x1080 and 900x800.
+  const layout = `const b = document.querySelector('.st-savebar'), v = document.querySelector('#view-settings').getBoundingClientRect(), r = b.getBoundingClientRect(), s = document.querySelector('${SAVE}').getBoundingClientRect();
     const pg = b.closest('.st-page').getBoundingClientRect(), hint = b.lastElementChild.getBoundingClientRect();
     const m = document.querySelector('.st-main'), mr = m.getBoundingClientRect(), centred = Math.abs((pg.left - mr.left) - (mr.left + m.clientWidth - pg.right)) <= 1;
     m.scrollTop = 1e6; const rows = [...b.closest('.st-page').children].filter((x) => x !== b && x.getBoundingClientRect().height);
     const last = rows[rows.length - 1].getBoundingClientRect(), end = b.getBoundingClientRect(); m.scrollTop = 0;
-    return [Math.round(pg.left - v.left) >= 40 && centred, pg.width <= 800, Math.round(s.left - pg.left), Math.round(pg.right - hint.right), b.firstElementChild.matches('[data-save]'),
+    return [Math.round(pg.left - v.left) >= 40 && centred, pg.width <= 800, Math.round(hint.left - pg.left), s.right <= v.right && s.bottom <= v.bottom && s.left >= v.left, true,
       r.top >= v.top && r.bottom <= v.bottom && r.right <= innerWidth, last.bottom <= end.top, getComputedStyle(b).backgroundColor === getComputedStyle(document.querySelector('#view-settings')).backgroundColor]`;
   const bw = require('electron').BrowserWindow.fromWebContents(wc), size = bw.getContentSize();
-  const want = [true, true, 0, 0, true, true, true, true];
+  const want = [true, true, 0, true, true, true, true, true];
   const atWidths = async (page) => {
-    assert.deepEqual(await js(layout), want, `${page}: the page in the tab, Save at its left under the rows`);
+    assert.deepEqual(await js(layout), want, `${page}: the page in the tab, its foot under the rows, Save floating inside it`);
     const sideWas = await js(`return S.layout.sideOpen`);
     for (const [w, hgt, name] of [[2000, 1080, 'wide'], [900, 800, 'narrow']]) {
       bw.setContentSize(w, hgt);
       // settings is a tab beside the side bar now: in a narrow window the side bar is folded to read it, as for any tab
       await js(`setLayout({ ...S.layout, sideOpen: ${name === 'wide' && sideWas} })`);
       await until(`the window is ${w}x${hgt}`, `innerWidth === ${w} && innerHeight === ${hgt}`);
-      assert.deepEqual(await js(layout), want, `${page} at ${w}x${hgt}: the page in the tab, Save at its left under the rows`);
+      assert.deepEqual(await js(layout), want, `${page} at ${w}x${hgt}: the page in the tab, its foot under the rows, Save floating inside it`);
       await shot(`settings-${page}-${name}`);
     }
     await js(`setLayout({ ...S.layout, sideOpen: ${sideWas} })`);
@@ -2348,7 +2355,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await js(`document.querySelector('.st-main').scrollTop = 1e6`);
   await shot('settings-team-bottom');
   await js(`document.querySelector('.st-main').scrollTop = 0`);
-  await click('[data-save="team"]');
+  await click(SAVE);
   await until('saved', `document.querySelector('.st-said.ok')?.textContent === 'Saved preset pair. It applies to tasks you start next.'`);
   assert.deepEqual(read().presets.pair.agents.map((a) => [a.name, a.role, a.instructions || '', a.skills || []]), [['coordinator', 'coordinator', '', []], ['tester', 'tester', '', []], ['builder', 'builder', 'Only the api folder.', ['ponytail:ponytail']]]);
   assert.equal(fs.existsSync(path.join(fx.root, 'presets', 'pair')), false, 'a card typed back as it was keeps the preset in the settings file');
@@ -2376,7 +2383,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await js(`const [n, f] = [...document.querySelectorAll('.st-edit input')]; n.value = 'Staging'; n.dispatchEvent(new Event('input', { bubbles: true })); f.value = 'reports/staging.md'; f.dispatchEvent(new Event('input', { bubbles: true }))`);
   await until('the open step is titled as its fields say', `document.querySelector('.st-row.open b').textContent === 'Staging' && document.querySelector('.st-row.open .st-v').textContent === 'When a file appears: reports/staging.md'`);
   await shot('settings-steps');
-  await click('[data-save="steps"]');
+  await click(SAVE);
   await until('steps saved', `document.querySelector('.st-said.ok')`);
   assert.deepEqual([read().presets.pair.steps.length, read().presets.pair.steps.at(-1)], [7, { name: 'Staging', when: { file: 'reports/staging.md' } }]);
   // what you approve, for this task only: no Slack message at all; then back to what holds for every task
@@ -2412,7 +2419,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   // a position is saved like any other setting, and holds for the open task at once
   await type2('[data-level-slider]', '0');
   await until('Hands on: every kind asks every time', `${levelOn} === 'hands' && ${kindValues} === '${Array(7).fill('ask-each-time').join()}'`);
-  await click('[data-save="part"]');
+  await click(SAVE);
   await enforced(every('ask-each-time'), 'Hands on, saved for every task');
   // this task only: its position is kept as what differs from what is stored for every task
   await click('[data-scope="task"]');
@@ -2423,7 +2430,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await type2('[data-level-slider]', '1');
   await until('Moderate: on this machine by itself, outside every time', `${levelOn} === 'moderate' && ${kindValues} === 'ask,ask,${Array(5).fill('ask-each-time').join()}'`, 8000);
   await shot('settings-part');
-  await click('[data-save="part"]');
+  await click(SAVE);
   await enforced({ ...every('ask-each-time'), implement: 'ask', commit: 'ask' }, 'Moderate, saved for this task only');
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(fx.g, 'e2e.json'), 'utf8')).overrides.permissions, { implement: 'ask', commit: 'ask' });
   await click('[data-task-reset="permissions"]');
@@ -2443,12 +2450,12 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await until('the strictest fitting position', `${levelOn} === 'moderate'`);
   for (const k of KINDS) await choose(`[data-kind="${k}"]`, 'ask');
   await until('back to the widest', `${levelOn} === 'vibe'`);
-  await click('[data-save="part"]');
+  await click(SAVE);
   await enforced(every('ask'), 'back to asking once, for every task');
   await click('[data-scope="task"]');
   await until('this task only', `document.querySelector('[data-scope="task"]').classList.contains('on')`);
   await choose('[data-kind="slack-message"]', 'deny');
-  await click('[data-save="part"]');
+  await click(SAVE);
   await until('saved for this task', `document.querySelector('.st-said.ok')?.textContent === 'Saved for this task only.'`);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(fx.g, 'e2e.json'), 'utf8')).overrides.permissions, { 'slack-message': 'deny' }, 'only what this task itself says is kept');
   assert.equal((await call('state', { since: null })).permissions['slack-message'], 'deny');
@@ -2467,7 +2474,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await click('[data-row="1"]');
   await until('its tester', `document.querySelector('[data-card="tester"]')`);
   await type2('[data-card="tester"]', 'Test the api folder only.\n');
-  await click('[data-save="team"]');
+  await click(SAVE);
   for (let i = 0; i < 80 && !fs.existsSync(path.join(dir, 'roles', 'tester.md')); i++) await sleep(100);
   assert.equal(fs.readFileSync(path.join(dir, 'roles', 'tester.md'), 'utf8'), 'Test the api folder only.\n');
   await until('the card can be reset', `document.querySelector('[data-card-reset="tester"]')`);
@@ -2482,15 +2489,15 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await choose('[data-add-chip="tools"]', 'agent-smith');
   await until('the tool as a chip', `[...document.querySelectorAll('[data-chips="tools"] .st-chip')].map((x) => x.firstChild.textContent).join() === 'agent-smith'`);
   await shot('settings-connections');
-  await click('[data-save="connections"]');
+  await click(SAVE);
   await until('saved', `document.querySelector('.st-said.ok')?.textContent === 'Saved preset pairdir. It applies to tasks you start next.'`);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'preset.json'), 'utf8')).connections, { task_platform: 'linear', messages: null, tools: ['agent-smith'] });
   // a built-in preset takes connections too, kept in the settings file; set back to none after
   await choose('[data-preset-pick]', 'medium');
-  await until('built in, and open to change', `!document.querySelector('[data-connection="messages"]').disabled && !!document.querySelector('[data-save="connections"]')`);
+  await until('built in, and open to change', `!document.querySelector('[data-connection="messages"]').disabled && !!document.querySelector(SAVE)`);
   for (const slack of ['slack', '']) {
     await choose('[data-connection="messages"]', slack);
-    await click('[data-save="connections"]');
+    await click(SAVE);
     await until('saved', `document.querySelector('.st-said.ok')?.textContent.startsWith('Saved preset medium.')`);
     await until('Medium keeps its connections in the settings file', async () => read().presets.medium.connections.messages === (slack || null));
     await js(`document.querySelector('.st-said').remove()`);  // so the next save's line is the one waited for
@@ -2524,7 +2531,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await click('[data-group-toggle="files"]');
   await choose('[data-default]', 'pair');
   await shot('settings-tasks');
-  await click('[data-save="tasks"]');
+  await click(SAVE);
   await until('saved for every task, and this window\'s side bar follows', `document.querySelector('#side .group[data-group="files"]').classList.contains('off')`, 8000);
   assert.deepEqual([read().preset, read().side_bar.includes('files'), read().side_bar.length], ['pair', false, 6]);
   await click(CHAT_TAB);
@@ -2710,8 +2717,8 @@ step('a control changing state moves nothing around it and keeps its own size', 
   // the changes page: the switch on either side, the find bar open, a pointer over a button
   await js(`[...document.querySelectorAll('#grp-changes .scm-file')].find((f) => f.dataset.path === 'app/reminders.js').click()`);
   await until('the diff', `!document.querySelector('#view-diff').hidden && ${DIFF}?.getLineChanges()?.length === 2`, 10000);
-  // the title actions: the switch is one icon that changes in place, nothing beside it moves
-  const SWITCH = '.egroup.focus .group-actions [data-action^="diff-"]';
+  // the view toggle is one button that changes in place, nothing beside it moves
+  const SWITCH = ACT('diff-view');
   const head = [SUBMIT, SWITCH, ACT('split'), ACT('tabs'), '.egroup.focus .tab-bar'];
   const flip = () => click(SWITCH);
   await steady('diff-switch', head, flip, flip);

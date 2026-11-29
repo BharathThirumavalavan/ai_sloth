@@ -33,6 +33,7 @@ const KEYS = [
   ['ctrl+shift+e', 'Show Explorer', 'explorer', () => showSidePart('code')],
   ['ctrl+shift+f', 'Search in files', 'search', () => focusSearch()],
   ['ctrl+shift+g', 'Show Source Control', 'scm', () => showSidePart('scm')],
+  ['ctrl+a', 'Select all of the page', 'selectAll', () => selectPage()],
   ['ctrl+f', 'Find in the page', 'find', () => { const box = VIEWS[S.view]?.find?.(); return box ? box.focus() : false; }],
   ['ctrl+s', 'Save the file', 'save', () => S.view === 'file' && save()],
   ['ctrl+w', 'Close the tab', 'closeTab', () => { const tab = activeTab(); if (tab) closeTab(tab.key); Docs.focus(); }],
@@ -907,7 +908,7 @@ async function onSecretsClick(e) {
 // ---- pages: the chat, one file's diff, one team member -------------------------------------------------------
 // The pages a tab can show, listed once: the box Page Up and Page Down scroll, and the page's own find box.
 const VIEWS = {
-  chat: { scroll: '#chat' },
+  chat: { scroll: '#chat', find: () => S.finds.chat },
   diff: { page: (way) => Docs.page(way), find: () => Docs.find() },
   pad: { scroll: '#pad-body', find: () => S.finds.pad },
   file: { scroll: '#file-body .fv-body', page: (way) => Docs.page(way), find: () => Docs.find() || S.fileFind },
@@ -956,15 +957,6 @@ function addComment(p, comment) {
   review().push({ where: p.where, n: p.n, before: !!p.before, text: p.text, comment });
   saveHeld('review');
 }
-// The button that sends a held list: off and without a count while the list is empty; its room is kept by its style.
-function paintCount(b, n, words, on, off) {
-  b.disabled = !n;
-  b.textContent = words;  // the count is a badge on its corner (data-count): the button never changes width
-  if (n) b.dataset.count = n > 99 ? '99+' : String(n); else delete b.dataset.count;
-  b.title = n ? `${on} (${n})` : off;
-  b.setAttribute('aria-label', n ? `${words} (${n})` : words);
-}
-
 // A box to write one comment in: the words, then Cancel and the main action at its bottom right. Enter adds,
 // Shift+Enter is a new line, Esc cancels. `top`: what shows above the words (the quoted text of a suggestion).
 function commentBox(placeholder, ok, onAdd, top = null) {
@@ -1208,10 +1200,10 @@ function wire() {
   $('#secret').addEventListener('mousedown', (e) => e.target === $('#secret') && toggleSecret(false));
   $('#sv-close').addEventListener('click', () => toggleSecretView(false));
   $('#secret-view').addEventListener('mousedown', (e) => e.target === $('#secret-view') && toggleSecretView(false));
-  // the notepad page and the changes page search the same way the file page does
-  S.finds = { pad: Files.finder($('#pad-body')) };
-  // first in the header's group: opened, it grows to the left and nothing else in the header moves
-  $('#view-pad .head-tools').prepend(S.finds.pad.bar);
+  // the notepad page and the chat search the same way a preview does
+  S.finds = { pad: Files.finder($('#pad-body')), chat: Files.finder($('#items')) };
+  $('#view-pad .fv-float').append(S.finds.pad.bar);
+  $('#chat-find').append(S.finds.chat.bar);
   S.filesTree = Files.tree($('#grp-files'), { load: filesLevel, onOpen: (path) => openFile(path), onMenu: fileMenu, onMove: dropFile });
   addEventListener('focus', () => S.filesTree.refresh());  // files change outside the window too
   addEventListener('focus', paintSecrets);  // the ai_sloth command or another window may have changed them
