@@ -53,8 +53,8 @@ module.exports = (step, T) => {
     await T.until('the chat in front', `S.view === 'chat'`);
     await T.sleep(500);  // the chip is drawn again as the chat comes forward: a click on the one about to go is lost
     assert.equal(await T.text('#agents-chip'), 'groups3 agents', 'its icon, then the count');
-    assert.deepEqual(await T.js(`const c = document.querySelector('#agents-chip'), r = c.getBoundingClientRect(), g = c.closest('.group-body')?.getBoundingClientRect();
-      return [!!c.closest('.page-actions [role=group]'), c.getClientRects().length > 0, !c.closest('.tab-bar, #titlebar'), !!g && g.bottom - r.bottom === 28]`), [true, true, true, true], 'floating at the chat\'s bottom in its own group pill, not on the top bar');
+    assert.deepEqual(await T.js(`const c = document.querySelector('#agents-chip'), r = c.getBoundingClientRect(), m = document.querySelector('#composer').getBoundingClientRect();
+      return [!!c.closest('.page-actions [role=group]'), c.getClientRects().length > 0, !c.closest('.tab-bar, #titlebar'), r.bottom <= m.top && m.top - r.bottom <= 24]`), [true, true, true, true], 'floating at the chat\'s bottom in its own group pill, just above the message box, not on the top bar');
     const chip = await T.js(`const r = document.querySelector('#agents-chip').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]`);
     T.mouseClick(...chip);
     await T.until('a click opens the box', `!!${pop} && document.getElementById('agents-chip').getAttribute('aria-expanded') === 'true'`);
