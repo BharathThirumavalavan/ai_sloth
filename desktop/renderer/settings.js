@@ -373,6 +373,14 @@ const Settings = (() => {
       if (theme[k]) document.documentElement.style.setProperty(`--theme-${k}`, theme[k]);
       else document.documentElement.style.removeProperty(`--theme-${k}`);
     }
+    if (isLight(theme.background)) document.documentElement.dataset.scheme = 'light';
+    else delete document.documentElement.dataset.scheme;
+  }
+  // Lighter than OKLCH 0.6, where theme.css flips its words: relative luminance above 0.216 (0.6 cubed).
+  function isLight(hex) {
+    if (!HEX.test(hex || '')) return false;
+    const lin = (i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+    return 0.2126 * lin(1) + 0.7152 * lin(3) + 0.0722 * lin(5) > 0.216;
   }
   const colourOf = (k) => getComputedStyle(document.documentElement).getPropertyValue(`--theme-${k}`).trim();
   function pageAppearance() {
