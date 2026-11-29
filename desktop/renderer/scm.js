@@ -543,7 +543,7 @@ function actionButton(repo) {
     { label: 'Commit', icon: 'check', onClick: () => commitShown(repo) },
     { label: 'Commit & Push', icon: 'upload', onClick: async () => { if ((await commitShown(repo)).ok) gitDo(repo.repo, 'scm_push', {}, 'Push'); } },
     { label: 'Commit & Sync', icon: 'sync', onClick: async () => { if ((await commitShown(repo)).ok) sync(repo); } },
-  ] }).open(e.currentTarget);
+  ] }).open(e.currentTarget, { align: 'end' });
   return h('div', { class: 'flex gap-0.5' }, commit,
     withId(M3.iconButton({ icon: 'arrow_drop_down', label: 'Commit actions', variant: 'filled', disabled: idle, onClick: commitAnd }), 'scm-commit-more', { class: 'rounded-l-extra-small', 'aria-haspopup': 'menu' }));
 }
