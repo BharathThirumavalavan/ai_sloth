@@ -269,6 +269,7 @@ function paintTabs() {
     if (!g) continue;
     const tabs = lg.tabs.map((t) => ({ t, gid: id, T: tabKind(t), name: tabKind(t).name(t), note: tabKind(t).note?.(t), cls: tabKind(t).cls?.(t), on: t.key === lg.active, dirty: isDirty(t.key), preview: lg.preview === t.key }));
     keyed(g.strip, [l.groups.length, tabs.map((r) => [r.t.key, r.name, r.note, r.cls, r.on, r.dirty, r.preview, !!r.t.pinned])], () => tabs.map(tabOnStrip));
+    if (g.shownTab !== lg.active) { g.shownTab = lg.active; g.strip.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
     paintActions(g, activeTab(id));
     rows.push(...tabs.filter((r) => r.t.kind !== 'chat'));
   }

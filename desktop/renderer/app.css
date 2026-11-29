@@ -304,6 +304,8 @@ button.row:hover { background: var(--ask); }
   background: var(--color-surface-container-high); color: var(--color-on-surface); border: 0; border-radius: var(--radius-small);
   font: var(--text-label-medium--font-weight) var(--text-label-medium)/var(--text-label-medium--line-height) var(--font-sans); box-shadow: var(--shadow-level-2); }
 #new-hint.new { color: var(--color-primary); }
+/* while it shows, the thread can scroll its last message above it */
+#chat.hinted { padding-bottom: 48px; }
 
 /* the plan: one foldable row */
 #step-notes:empty { display: none; }
