@@ -797,14 +797,28 @@ try:
     check("scm: a repository git cannot read is an error, not a repository left out", bridge.scm("g", SG), {"error": "git cannot read repo."})
 finally:
     (SR / ".git").chmod(0o755)
+TWO = D / "scm-two"
+for name in ("good", "bad"):
+    subprocess.run(["git", "init", "-q", str(TWO / name)], check=True)
+(TWO / "good" / "x.txt").write_text("x\n")
+TG = D / "sloth-scm-two"
+TG.mkdir()
+(TG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(TWO)}}))
+(TWO / "bad" / ".git").chmod(0)
+try:
+    two = bridge.call("g", TG, "scm", {})["repos"]
+    check("scm: one repository git cannot read is its own row with the error; the others still show",
+          [(r["name"], r.get("error"), [f["path"] for f in r["files"]]) for r in two], [("bad", "git cannot read bad.", []), ("good", None, ["x.txt"])])
+finally:
+    (TWO / "bad" / ".git").chmod(0o755)
 check("commit_files: against the first parent (a merge shows what it brought in; a rename names its old file)",
-      [bridge.commit_files("g", SG, str(SR), c)["files"] for c in (MERGE, WORK[:7])],
+      [bridge.SCM.commit_files(str(SR), c)["files"] for c in (MERGE, WORK[:7])],
       [[{"path": "side.txt", "letter": "A"}], [{"path": "b.txt", "letter": "R", "from": "a.txt"}, {"path": "keep.txt", "letter": "M"}]])
 check("commit_files: a first commit against nothing",
-      [f["letter"] + " " + f["path"] for f in bridge.commit_files("g", SG, str(SR), ROOT_C)["files"]],
+      [f["letter"] + " " + f["path"] for f in bridge.SCM.commit_files(str(SR), ROOT_C)["files"]],
       ["A a.txt", "A bin.dat", "A gone.txt", "A keep.txt", "A mod.txt", "A old.txt", "A staged.txt"])
 check("commit_files: only a 4 to 40 digit hash of a commit there",
-      [bridge.commit_files("g", SG, str(SR), c) for c in ("HEAD", "abc", "--all", "deadbeef")], [{"error": "not a commit of this repository"}] * 4)
+      [bridge.SCM.commit_files(str(SR), c) for c in ("HEAD", "abc", "--all", "deadbeef")], [{"error": "not a commit of this repository"}] * 4)
 sides = lambda r: (r["before"], r["after"], r["add"], r["rem"], r["binary"])  # noqa: E731
 check("diff: HEAD against the disk, as before, now with the whole file on each side",
       sides(bridge.diff("g", SG, str(SR), "staged.txt")), ("s1\n", "s1\ns2\ns3\n", 2, 0, False))
@@ -925,11 +939,11 @@ check("stash apply keeps it; drop by hash removes it; a gone one and an unknown 
        act("scm_stash_do", hash=wip["hash"], action="drop")["status"], act("scm_stash_do", hash=wip["hash"], action="clear")),
       (True, "wip\n", True, "That stash is gone: it was used or dropped somewhere else.", {"error": "not something this window does to a stash"}))
 ggit(MINE, "remote", "add", "secret", "https://someone:tok123@127.0.0.1:9/x.git")
-fail = bridge.git_act(str(MINE), "fetched", "fetch", "secret")
+fail = bridge.SCM.git_act(str(MINE), "fetched", "fetch", "secret")
 check("a failure: git's own words and a next step, never a login in a remote's address",
       (fail["ok"], "tok123" in json.dumps(fail), fail["next"]), (False, False, "Fix it in a terminal, then try again."))
 check("a failure's next step follows what git said: a missing remote",
-      bridge.git_act(str(MINE), "pushed", "push", str(GO / "none"))["next"], "Add a remote in a terminal (git remote add origin <address>), then try again.")
+      bridge.SCM.git_act(str(MINE), "pushed", "push", str(GO / "none"))["next"], "Add a remote in a terminal (git remote add origin <address>), then try again.")
 
 # ---- the rest of VS Code's git actions, on a fresh clone of a fresh bare remote: commit variants, undo, sync, pull
 # from, push to, branches, merge, rebase, remotes, tags, stashes, worktrees, .gitignore, and a merge or rebase stopped
@@ -1050,7 +1064,7 @@ check("Stash Staged: only the index goes; the other change stays", (w("scm_stash
 check("Stash Staged with nothing staged is refused; Stash takes the rest", (w("scm_stash", staged=True)["status"], w("scm_stash", message="rest")["ok"],
       [s["subject"] for s in w("scm_stashes")["stashes"]]), ("w: nothing staged to stash.", True, ["On main: rest", "On main: only staged"]))
 latest = lambda: w("scm_stashes")["stashes"][0]  # noqa: E731
-stash_files = bridge.commit_files("g", WG, str(WM), latest()["hash"])["files"]
+stash_files = bridge.SCM.commit_files(str(WM), latest()["hash"])["files"]
 check("View Stash: the files a stash changed, each with its diff", (stash_files, bridge.diff("g", WG, str(WM), "f.txt", commit=latest()["hash"])["after"]), ([{"path": "f.txt", "letter": "M"}], "s1\n"))
 check("Apply Latest Stash keeps it", (w("scm_stash_do", hash=latest()["hash"], action="apply")["ok"], (WM / "f.txt").read_text(), len(w("scm_stashes")["stashes"])), (True, "s1\n", 2))
 w("scm_discard", paths=["f.txt"])
@@ -1070,9 +1084,15 @@ check("a worktree's repository says it is one; the main one does not", (bridge.s
 write(WT, "dirty.txt", "x\n")
 dirty = w("scm_worktree_remove", path=str(WT))
 check("Delete Worktree: one with changes asks for force, then goes; the main one is never deleted",
-      (dirty.get("need"), WT.exists(), w("scm_worktree_remove", path=str(WT), force=True)["ok"], WT.exists(), w("scm_worktree_remove", path=str(WM))["ok"],
-       bridge.call("g", WTG, "scm_worktree_remove", {"repo": str(WT2), "path": str(WT2)})["ok"], WT2.exists()),
-      ("force", True, True, False, False, True, False))
+      (dirty.get("need"), WT.exists(), w("scm_worktree_remove", path=str(WT), force=True)["ok"], WT.exists(), w("scm_worktree_remove", path=str(WM))["ok"]),
+      ("force", True, True, False, False))
+OTHER_TASK = D / "sloth-other-task"
+OTHER_TASK.mkdir()
+(OTHER_TASK / "group.json").write_text(json.dumps({"front": "ai_sloth", "roles": ["builder"], "cwd": {"builder": str(WT2)}}))
+check("Delete Worktree: never the folder this task works in, nor one another ai_sloth task works in; once no task works there it goes",
+      (bridge.call("g", WTG, "scm_worktree_remove", {"repo": str(WT2), "path": str(WT2)})["status"], w("scm_worktree_remove", path=str(WT2))["status"],
+       shutil.rmtree(OTHER_TASK), w("scm_worktree_remove", path=str(WT2))["ok"], WT2.exists()),
+      (f"Not deleted: an ai_sloth task works in {WT2}.", f"Not deleted: an ai_sloth task works in {WT2}.", None, True, False))
 write(WM, "*.log", "x\n")
 write(WM, "a.log", "x\n")
 check("Add to .gitignore: the file's own name, never a pattern; a file not in Changes is refused",

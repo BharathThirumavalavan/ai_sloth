@@ -36,6 +36,7 @@ import task_docs as TD  # noqa: E402
 import comments as RC  # noqa: E402
 import task_pad as TP  # noqa: E402  the task's notepad: its rules, shared with group.sh pad
 import stages as ST  # noqa: E402
+import scm as SCM  # noqa: E402  Source Control on one repository: its view and its git actions
 import skills as SK  # noqa: E402  only its names: what a skill may be called, and which plugin folder is the user's own
 from note_words import known_terms  # noqa: E402
 from talk_render import blocks  # noqa: E402  notes are one part per line; this keeps them apart in markdown
@@ -431,14 +432,22 @@ def team(issue, g):
 
 
 CHANGES = {}  # folder -> (when it was read, its changed files)
-WROTE = [0]  # the window's own changes so far: each one makes the next team read run git again
+WROTE = [0]  # the window's own changes so far, Source Control's aside: each one makes the next team read run git again
+
+
+def wrote(fn):
+    """A request that changes files or makes a session work: the next team read runs git again."""
+    def run(*args, **kwargs):
+        WROTE[0] += 1
+        return fn(*args, **kwargs)
+    return run
 
 
 def changes_now(folder, states):
     """The folder's files not committed yet (group_read changed_files), with git run only while a session works,
     when a session's state or the window's own changes move, and every 30 s otherwise.
     shortcut: an edit made in the user's own plain terminal shows within 30 s; upgrade to a file watcher if that is slow."""
-    key = (WROTE[0], int(time.time() // 30), tuple(states))
+    key = (WROTE[0], SCM.WROTE[0], int(time.time() // 30), tuple(states))
     hit = CHANGES.get(folder)
     if "working" in states or not hit or hit[0] != key:
         CHANGES[folder] = hit = (key, R.changed_files(folder))
@@ -486,463 +495,33 @@ def repos_of(g):
     return [str(r) for r in R.repositories(R.session_dir(R.load(g / "group.json", {})))]
 
 
-def shown(repo, *paths):
-    """Do the file page's rules let each path show (nothing outside the repository, nothing named like a secret)?"""
-    try:
-        for p in paths:
-            FT.locate(repo, p)
-    except ValueError:
-        return False
-    return True
-
-
-def change(path, letter, old=None):
-    return {"path": path, "letter": letter, **({"from": old} if old else {})}
-
-
-GIT_LETTER = {"M": "M", "T": "M", "A": "A", "C": "A", "D": "D", "R": "R"}  # git's letter for a file as VS Code's Source Control shows it
-CONFLICT = {"DD", "AU", "UD", "UA", "DU", "AA", "UU"}  # git status's both-sides letters of a merge conflict
-
-
-def changes_of(repo):
-    """The changed files the view shows, as VS Code's two groups: "staged", the index against the last commit, and
-    "files", the disk against the index; each {"path", "letter", "from" for a rename}. A file staged and changed again
-    is in both. None when the folder is not a repository. Letters: M, A, D, R, U untracked, C conflict (in "files")."""
-    raw = R.git(repo, "status", "--porcelain=v1", "-z", "-uall")
-    if raw is None:
-        return None
-    out, it = {"staged": [], "files": []}, iter(raw.split("\0"))
-    for rec in it:
-        xy, path = rec[:2], rec[3:]
-        old = next(it, "") if "R" in xy or "C" in xy else None  # -z: the new name, then the old one
-        if len(rec) < 4 or not shown(repo, path, *([old] if old else [])):
-            continue
-        if xy in CONFLICT or xy == "??":
-            out["files"].append(change(path, "C" if xy in CONFLICT else "U"))
-            continue
-        if xy[0] in GIT_LETTER:
-            out["staged"].append(change(path, GIT_LETTER[xy[0]], old if xy[0] in "RC" else None))
-        if xy[1] in GIT_LETTER:
-            out["files"].append(change(path, GIT_LETTER[xy[1]]))
-    return out
-
-
 def scm(issue, g):
-    """The Source Control view: per repository its branch (a short hash when detached), its short path, its upstream
-    ("" for none), a merge or rebase stopped ("state"), whether it is a linked worktree, how many commits it is ahead
-    of and behind its upstream, and its changed files, staged and not (changes_of). An error when git cannot read one
-    of them, so the view says so rather than leaving it out."""
-    out = []
-    for repo in repos_of(g):
-        changed = changes_of(repo)
-        if changed is None:
-            return {"error": f"git cannot read {Path(repo).name}."}
-        branch = (R.git(repo, "branch", "--show-current") or "").strip() or (R.git(repo, "rev-parse", "--short", "HEAD") or "").strip()
-        ahead, behind = (R.git(repo, "rev-list", "--left-right", "--count", "HEAD...@{upstream}") or "0 0").split()
-        common = Path(repo, (R.git(repo, "rev-parse", "--git-common-dir") or ".git").strip()).resolve()
-        out.append({"repo": repo, "name": Path(repo).name, "short": f"…/{Path(repo).parent.name}", "branch": branch,
-                    "detached": not branch_of(repo), "upstream": upstream_of(repo), "state": state_of(repo),
-                    "worktree": common != (Path(repo) / ".git").resolve(), "ahead": int(ahead), "behind": int(behind), **changed})
-    return {"repos": out}
-
-
-def commit_of(repo, commit):
-    """(the commit's full hash, what it is compared with: its first parent, or the empty tree for a first commit); None
-    when commit is not a 4 to 40 digit hash of one commit of the repository."""
-    if not re.fullmatch(r"[0-9a-fA-F]{4,40}", str(commit)):
-        return None
-    found = (R.git(repo, "rev-list", "--parents", "-n", "1", str(commit), "--") or "").split()
-    if not found:
-        return None
-    return found[0], found[1] if len(found) > 1 else (R.git(repo, "hash-object", "-t", "tree", "/dev/null") or "").strip()
-
-
-def commit_files(issue, g, repo, commit):
-    """The files one commit changed, against its first parent (a first commit: against nothing)."""
-    if repo not in repos_of(g):
-        return {"error": "not one of this group's repositories"}
-    found = commit_of(repo, commit)
-    if not found:
-        return {"error": "not a commit of this repository"}
-    files, it = [], iter((R.git(repo, "diff", "--name-status", "-z", "-M", found[1], found[0]) or "").split("\0"))
-    for status in it:
-        old = next(it, "") if status[:1] in ("R", "C") else None  # -z: the old name, then the new one
-        path = next(it, "")
-        if status and shown(repo, path, *([old] if old else [])):
-            files.append(change(path, GIT_LETTER.get(status[0], "M"), old))
-    return {"files": files}
-
-
-LOGIN_IN_LINK = re.compile(r"(\w+://)[^/@\s]+@")  # https://user:token@host: a remote's address may carry a password
-NEXT_STEP = ((re.compile(r"authentication failed|could not read username|permission denied \(publickey\)|terminal prompts disabled", re.I),
-              "Sign in to the remote with git in a terminal once, then try again."),
-             (re.compile(r"no configured push destination|does not appear to be a git repository|no remote repository specified|no such remote", re.I),
-              "Add a remote in a terminal (git remote add origin <address>), then try again."),
-             (re.compile(r"conflict|unmerged", re.I), "Resolve the files marked C in Changes, then commit."),
-             (re.compile(r"would be overwritten|commit your changes or stash them", re.I), "Commit or stash your changes, then try again."))
-NO_UPSTREAM = re.compile(r"has no upstream branch", re.I)
-LITERAL = "--literal-pathspecs"  # file names given to git are names, never patterns: a file named * is only itself
-
-
-def git_act(repo, done, *args):
-    """A git command the user clicked in Source Control, as a status line: git's last line after what was done; when
-    it failed, all git said ("said") and the next step to take. Never a login a remote's address carries."""
-    code, out, err = R.git_run(repo, *args, timeout=120)
-    said = LOGIN_IN_LINK.sub(r"\1", (out.strip() or err.strip()) if code == 0 else (err.strip() or out.strip()))
-    if code != 0:
-        said = said or "git failed and said nothing."
-        return {"ok": False, "status": f"{Path(repo).name}: not {done}. {said}", "said": said,
-                "next": next((step for found, step in NEXT_STEP if found.search(said)), "Fix it in a terminal, then try again.")}
-    return {"ok": True, "status": f"{Path(repo).name}: {done}." + (f" {said.splitlines()[-1]}" if said else "")}
-
-
-PULL_HOW = {None: (), "rebase": ("--rebase",)}
-
-
-def named(word):
-    """A name the user picked or typed that git can only read as a name: never empty, never an option."""
-    return isinstance(word, str) and bool(word.strip()) and not word.startswith("-")
-
-
-def branch_of(repo):
-    return (R.git(repo, "branch", "--show-current") or "").strip()
-
-
-def upstream_of(repo):
-    return (R.git(repo, "rev-parse", "--abbrev-ref", "@{upstream}") or "").strip()
-
-
-def state_of(repo):
-    """"rebase" or "merge" while one stopped for conflicts, else ""."""
-    gd = Path((R.git(repo, "rev-parse", "--absolute-git-dir") or "").strip() or repo)
-    return "rebase" if (gd / "rebase-merge").is_dir() or (gd / "rebase-apply").is_dir() else "merge" if (gd / "MERGE_HEAD").is_file() else ""
-
-
-def publish_needed(repo, done, remotes):
-    """git's failure for a branch with no upstream, offering Publish: it pushes to the remote picked and tracks it."""
-    return {**done, "need": "publish", "branch": branch_of(repo), "remotes": remotes}
-
-
-def scm_pull(issue, g, repo, how=None, remote=None, branch=None):
-    """Pull is exactly `git pull`; Rebase is an item of its own; Pull from names a remote and one of its branches."""
-    if how not in PULL_HOW:
-        return {"error": "not a way of pulling this window knows"}
-    if remote is None:
-        return git_act(repo, "pulled", "pull", *PULL_HOW[how])
-    names = {b["name"] for b in scm_branches(issue, g, repo)["branches"] if b["remote"]}
-    if not (named(remote) and named(branch) and f"{remote}/{branch}" in names):
-        return {"ok": False, "status": "Not pulled: that remote has no such branch."}
-    return git_act(repo, "pulled", "pull", *PULL_HOW[how], remote, branch)
-
-
-def scm_sync(issue, g, repo, rebase=False):
-    """Sync is a pull, then a push, as VS Code's; a branch with no upstream is offered Publish instead."""
-    remotes = scm_remotes(issue, g, repo)["remotes"]
-    if not upstream_of(repo):
-        said = f"The branch '{branch_of(repo)}' has no upstream branch."
-        return publish_needed(repo, {"ok": False, "status": f"Not synced: {said}", "said": said}, remotes)
-    pulled = scm_pull(issue, g, repo, "rebase" if rebase else None)
-    return git_act(repo, "synced", "push") if pulled["ok"] else pulled
-
-
-def scm_fetch(issue, g, repo, prune=False, every=False):
-    return git_act(repo, "fetched", "fetch", *(["--prune"] if prune else []), *(["--all"] if every else []))
-
-
-def scm_remotes(issue, g, repo):
-    return {"remotes": (R.git(repo, "remote") or "").split()}
-
-
-def scm_push(issue, g, repo, remote=None, force=False, main_ok=False):
-    """Push is exactly `git push`. When git says the branch has no upstream, the failure offers Publish (need
-    "publish"). Push to names the remote, and tracks it when the branch tracks none. Force is --force-with-lease, and
-    on main or master only with main_ok, the user's second yes."""
-    branch, remotes = branch_of(repo), scm_remotes(issue, g, repo)["remotes"]
-    if remote is not None and remote not in remotes:
-        return {"ok": False, "status": f"Not pushed: {Path(repo).name} has no remote named {remote}."}
-    if force and branch in ("main", "master") and not main_ok:
-        return {"ok": False, "need": "main", "status": f"Not pushed: force pushing {branch} needs your second yes."}
-    to = [*([] if upstream_of(repo) else ["-u"]), remote, branch] if remote else []
-    done = git_act(repo, "force pushed" if force else "pushed", "push", *(["--force-with-lease"] if force else []), *to)
-    if not done["ok"] and remote is None and remotes and NO_UPSTREAM.search(done["said"]):
-        return publish_needed(repo, done, remotes)
-    return done
-
-
-def scm_commit(issue, g, repo, message="", only=None, amend=False, signoff=False):
-    """Commit with the user's message: only "staged" the index, "all" every change the view shows, neither the index
-    when something is staged, else every change (VS Code's smart commit). A file the view hides (a key) is never
-    committed. Amend with no message keeps the last one. While a merge or a rebase stops for conflicts, it continues."""
-    if only not in (None, "staged", "all"):
-        return {"error": "not a way of committing this window knows"}
-    changed, state, message = changes_of(repo) or {"staged": [], "files": []}, state_of(repo), str(message)
-    if not message.strip() and not amend and not state:
-        return {"ok": False, "status": "Not committed: write a message first."}
-    if any(f["letter"] == "C" for f in changed["files"]):
-        return {"ok": False, "status": "Not committed: resolve the conflicts first."}
-    if not shown(repo, *(R.git(repo, "diff", "--cached", "--name-only", "-z") or "").split("\0")[:-1]):
-        return {"ok": False, "status": "Not committed: a key file is staged. Unstage it in a terminal first."}
-    staged_only = only == "staged" or (only is None and changed["staged"])
-    paths = [] if staged_only else [f["path"] for f in changed["files"]]
-    if not changed["staged"] and not paths and not amend and not state:
-        return {"ok": False, "status": f"Not committed: {'nothing is staged' if staged_only else 'nothing has changed'}."}
-    if paths and not (added := git_act(repo, "committed", LITERAL, "add", "-A", "--", *paths))["ok"]:
-        return added
-    if state == "rebase":
-        return git_act(repo, "continued the rebase", "-c", "core.editor=true", "rebase", "--continue")
-    words = ["-m", message] if message.strip() else ["--no-edit"]
-    return git_act(repo, "committed", "commit", "-q", *words, *(["--amend"] if amend else []), *(["--signoff"] if signoff else []))
-
-
-def scm_undo_commit(issue, g, repo, merge_ok=False):
-    """Undo Last Commit: its changes go back to Staged Changes and its message comes back ("message"); a merge commit
-    only with merge_ok, the user's yes."""
-    found = (R.git(repo, "rev-list", "--parents", "-n", "1", "HEAD", "--") or "").split()
-    if not found:
-        return {"ok": False, "status": "Not undone: there is no commit yet."}
-    if len(found) > 2 and not merge_ok:
-        return {"ok": False, "need": "merge", "status": "Not undone: the last commit is a merge; undoing it needs your yes."}
-    message = (R.git(repo, "log", "-1", "--format=%B") or "").strip()
-    done = git_act(repo, "undid the last commit", *(["reset", "-q", "--soft", "HEAD~"] if len(found) > 1 else ["update-ref", "-d", "HEAD"]))
-    return {**done, "message": message} if done["ok"] else done
-
-
-def scm_rebase_abort(issue, g, repo):
-    if state_of(repo) != "rebase":
-        return {"ok": False, "status": "Not aborted: no rebase is in progress."}
-    return git_act(repo, "aborted the rebase", "rebase", "--abort")
-
-
-def picked(files, paths):
-    """The files of a group the user picked by path; None when one of them is not in it (hidden, or gone since)."""
-    by = {f["path"]: f for f in files}
-    return [by[p] for p in paths] if isinstance(paths, list) and paths and all(isinstance(p, str) and p in by for p in paths) else None
-
-
-def scm_stage(issue, g, repo, paths):
-    """Stage files of Changes, as `git add`: a deleted one too, an untracked one starts being tracked."""
-    files = picked((changes_of(repo) or {"files": []})["files"], paths)
-    if files is None:
-        return {"ok": False, "status": "Not staged: that file is no longer in Changes."}
-    return git_act(repo, "staged", LITERAL, "add", "-A", "--", *[f["path"] for f in files])
-
-
-def scm_unstage(issue, g, repo, paths):
-    """Take files out of Staged Changes, keeping them on disk as they are; a rename's old name comes back too."""
-    files = picked((changes_of(repo) or {"staged": []})["staged"], paths)
-    if files is None:
-        return {"ok": False, "status": "Not unstaged: that file is no longer in Staged Changes."}
-    return git_act(repo, "unstaged", LITERAL, "restore", "--staged", "--", *[p for f in files for p in (f["path"], f.get("from")) if p])
-
-
-def scm_discard(issue, g, repo, paths):
-    """Discard files' changes in Changes: the disk goes back to the index, so what is staged stays; an untracked file
-    is deleted."""
-    files = picked((changes_of(repo) or {"files": []})["files"], paths)
-    if files is None:
-        return {"ok": False, "status": "Not discarded: that file is no longer in Changes."}
-    for f in files:
-        if f["letter"] == "U":
-            (Path(repo) / f["path"]).unlink()
-    tracked = [f["path"] for f in files if f["letter"] != "U"]
-    return git_act(repo, "discarded", LITERAL, "restore", "--", *tracked) if tracked else {"ok": True, "status": f"{Path(repo).name}: discarded."}
-
-
-GLOB = re.compile(r"([*?\[\]\\])")
-
-
-def scm_ignore(issue, g, repo, paths):
-    """Add to .gitignore: each file of Changes picked, as its own name, never a pattern."""
-    files = picked((changes_of(repo) or {"files": []})["files"], paths)
-    if files is None:
-        return {"ok": False, "status": "Not ignored: that file is no longer in Changes."}
-    gi = Path(repo) / ".gitignore"
-    text = gi.read_text() if gi.is_file() else ""
-    lines = [("\\" if p[0] in "!#" else "") + GLOB.sub(r"\\\1", p) for p in (f["path"] for f in files)]
-    gi.write_text(text + ("\n" if text and not text.endswith("\n") else "") + "\n".join(lines) + "\n")
-    return {"ok": True, "status": f"{Path(repo).name}: added to .gitignore."}
-
-
-def scm_branches(issue, g, repo):
-    """Checkout's list: the branch checked out, every branch, local ones first, [{"name", "remote"}], and the tags."""
-    raw = R.git(repo, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes") or ""
-    return {"current": branch_of(repo),
-            "branches": [{"name": ref.split("/", 2)[2], "remote": ref.startswith("refs/remotes/")} for ref in raw.split() if not ref.endswith("/HEAD")],
-            "tags": (R.git(repo, "for-each-ref", "--format=%(refname:short)", "refs/tags") or "").split()}
-
-
-def refs_of(repo):
-    """Every branch and tag name, the only names a branch action may start from."""
-    found = scm_branches(None, None, repo)
-    return {b["name"] for b in found["branches"]} | set(found["tags"])
-
-
-def branch_name_ok(repo, new):
-    return named(new) and R.git(repo, "check-ref-format", "--branch", new) is not None
-
-
-def scm_checkout(issue, g, repo, branch=None, new=None, start=None):
-    """Check out a listed branch (a remote one as a local branch that tracks it, a tag detached), never over changes
-    not committed; or make the new branch here, from start when given, which keeps them."""
-    if new is not None:
-        new = str(new).strip()
-        if not branch_name_ok(repo, new):
-            return {"ok": False, "status": f"Not made: '{new}' cannot be a branch name."}
-        if start is not None and start not in refs_of(repo):
-            return {"ok": False, "status": "Not made: the repository has no such branch or tag."}
-        return git_act(repo, f"made {new}", "checkout", "-q", "-b", new, *([start] if start else []))
-    found = scm_branches(issue, g, repo)
-    remote = {b["name"]: b["remote"] for b in found["branches"]}
-    if branch not in remote and branch not in found["tags"]:
-        return {"ok": False, "status": "Not checked out: the repository has no such branch."}
-    if R.git(repo, "status", "--porcelain", "--untracked-files=no"):
-        return {"ok": False, "dirty": True, "status": f"Not checked out: {Path(repo).name} has changes not committed. Stash them, then check out {branch}."}
-    if branch not in remote:
-        return git_act(repo, f"checked out {branch}", "checkout", "-q", "--detach", f"refs/tags/{branch}")
-    local = branch.split("/", 1)[1] if remote[branch] else branch
-    if remote[branch] and remote.get(local) is not False:
-        return git_act(repo, f"checked out {local}", "checkout", "-q", "--track", branch)
-    return git_act(repo, f"checked out {local}", "checkout", "-q", local, "--")
-
-
-def scm_rename_branch(issue, g, repo, new):
-    if not branch_of(repo):
-        return {"ok": False, "status": "Not renamed: no branch is checked out."}
-    if not branch_name_ok(repo, new):
-        return {"ok": False, "status": f"Not renamed: '{new}' cannot be a branch name."}
-    return git_act(repo, f"renamed the branch to {new}", "branch", "-m", new)
-
-
-def scm_delete_branch(issue, g, repo, name, force=False):
-    """Delete a local branch other than the one checked out; one not fully merged needs force, the user's second yes."""
-    found = scm_branches(issue, g, repo)
-    if name == found["current"] or name not in {b["name"] for b in found["branches"] if not b["remote"]}:
-        return {"ok": False, "status": "Not deleted: pick a local branch that is not checked out."}
-    done = git_act(repo, f"deleted {name}", "branch", "-D" if force else "-d", name)
-    return {**done, "need": "force"} if not done["ok"] and "not fully merged" in done["said"] else done
-
-
-def scm_delete_remote_branch(issue, g, repo, name):
-    if name not in {b["name"] for b in scm_branches(issue, g, repo)["branches"] if b["remote"]}:
-        return {"ok": False, "status": "Not deleted: the repository has no such remote branch."}
-    remote, branch = name.split("/", 1)
-    return git_act(repo, f"deleted {name}", "push", remote, "--delete", branch)
-
-
-def scm_merge(issue, g, repo, ref):
-    if ref not in refs_of(repo):
-        return {"ok": False, "status": "Not merged: the repository has no such branch or tag."}
-    return git_act(repo, f"merged {ref}", "merge", "--no-edit", ref)
-
-
-def scm_rebase(issue, g, repo, ref):
-    if ref not in refs_of(repo):
-        return {"ok": False, "status": "Not rebased: the repository has no such branch."}
-    return git_act(repo, f"rebased onto {ref}", "rebase", ref)
-
-
-REMOTE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
-
-
-def scm_remote_add(issue, g, repo, name, url):
-    if not (isinstance(name, str) and REMOTE_NAME.fullmatch(name)) or not named(url) or any(c.isspace() for c in url):
-        return {"ok": False, "status": "Not added: a remote needs a name of letters, digits, . _ - and an address."}
-    return git_act(repo, f"added the remote {name}", "remote", "add", name, url)
-
-
-def scm_remote_remove(issue, g, repo, name):
-    if name not in scm_remotes(issue, g, repo)["remotes"]:
-        return {"ok": False, "status": f"Not removed: {Path(repo).name} has no remote named {name}."}
-    return git_act(repo, f"removed the remote {name}", "remote", "remove", name)
-
-
-def scm_tag(issue, g, repo, name, message=""):
-    """Create Tag on the commit checked out: annotated when a message is given, as VS Code's."""
-    if not named(name) or R.git(repo, "check-ref-format", f"refs/tags/{name}") is None:
-        return {"ok": False, "status": f"Not tagged: '{name}' cannot be a tag name."}
-    message = str(message).strip()
-    return git_act(repo, f"tagged {name}", "tag", *(["-a", "-m", message] if message else []), name)
-
-
-def scm_tag_delete(issue, g, repo, name, remote=None):
-    """Delete a tag here, or with remote on that remote."""
-    if name not in scm_branches(issue, g, repo)["tags"]:
-        return {"ok": False, "status": "Not deleted: the repository has no such tag."}
-    if remote is None:
-        return git_act(repo, f"deleted the tag {name}", "tag", "-d", name)
-    if remote not in scm_remotes(issue, g, repo)["remotes"]:
-        return {"ok": False, "status": f"Not deleted: {Path(repo).name} has no remote named {remote}."}
-    return git_act(repo, f"deleted the tag {name} on {remote}", "push", remote, "--delete", f"refs/tags/{name}")
-
-
-def scm_push_tags(issue, g, repo):
-    return git_act(repo, "pushed the tags", "push", "--tags")
-
-
-def scm_stashes(issue, g, repo):
-    """The stashes, newest first, [{"hash", "ref", "subject"}]. Every worktree of a repository shares them, so a
-    stash's stash@{n} moves while its hash stays."""
-    raw = R.git(repo, "stash", "list", "--format=%H%x1f%gd%x1f%gs") or ""
-    return {"stashes": [dict(zip(("hash", "ref", "subject"), line.split("\x1f"))) for line in raw.splitlines() if line.count("\x1f") == 2]}
-
-
-def scm_stash(issue, g, repo, message="", untracked=False, staged=False):
-    """Stash the changes (untracked files too when asked), or only what is staged."""
-    if staged and not R.git(repo, "diff", "--cached", "--name-only"):
-        return {"ok": False, "status": f"{Path(repo).name}: nothing staged to stash."}
-    if not R.git(repo, "status", "--porcelain", f"--untracked-files={'all' if untracked else 'no'}"):
-        return {"ok": False, "status": f"{Path(repo).name}: nothing to stash."}
-    message = str(message).strip()
-    return git_act(repo, "stashed", "stash", "push", "-q", *(["-u"] if untracked else []), *(["--staged"] if staged else []), *(["-m", message] if message else []))
-
-
-STASH_DONE = {"apply": "applied", "pop": "popped", "drop": "dropped"}
-
-
-def scm_stash_do(issue, g, repo, hash, action):
-    """Apply, pop or drop one stash, found by its hash where it is now."""
-    if action not in STASH_DONE:
-        return {"error": "not something this window does to a stash"}
-    ref = next((s["ref"] for s in scm_stashes(issue, g, repo)["stashes"] if s["hash"] == hash), None)
-    if not ref:
-        return {"ok": False, "status": "That stash is gone: it was used or dropped somewhere else."}
-    return git_act(repo, f"{STASH_DONE[action]} {ref}", "stash", action, "-q", ref)
-
-
-def scm_stash_clear(issue, g, repo):
-    return git_act(repo, "dropped every stash", "stash", "clear")
-
-
-def scm_worktrees(issue, g, repo):
-    """The repository's worktrees, the main one first, [{"path", "branch", "main"}]; branch "" when detached."""
-    trees = []
-    for block in (R.git(repo, "worktree", "list", "--porcelain") or "").split("\n\n"):
-        f = dict(line.split(" ", 1) if " " in line else (line, "") for line in block.splitlines())
-        if "worktree" in f and "bare" not in f:
-            trees.append({"path": f["worktree"], "branch": f.get("branch", "").removeprefix("refs/heads/"), "main": not trees})
-    return {"worktrees": trees}
-
-
-def scm_worktree_add(issue, g, repo, path, ref=None, new=None):
-    """Create Worktree in a new folder: on a new branch (from ref when given), or on a branch or tag as it is."""
-    if not named(path) or not Path(path).is_absolute() or Path(path).exists():
-        return {"ok": False, "status": "Not created: the worktree needs a new folder, as a full path."}
-    if ref is not None and ref not in refs_of(repo):
-        return {"ok": False, "status": "Not created: the repository has no such branch or tag."}
-    if new is not None and not branch_name_ok(repo, new):
-        return {"ok": False, "status": f"Not created: '{new}' cannot be a branch name."}
-    if new is None and ref is None:
-        return {"ok": False, "status": "Not created: pick a branch or name a new one."}
-    return git_act(repo, f"created the worktree {Path(path).name}", "worktree", "add", *(["-b", new] if new else []), "--", path, *([ref] if ref else []))
+    """The Source Control view: each repository of the task as scm.py view reads it, in the same order. A repository git
+    cannot read is the one row with an error; only when none can be read is the whole view an error."""
+    repos = repos_of(g)
+    with ThreadPoolExecutor(max(1, len(repos))) as pool:  # a slow repository holds up only its own row
+        views = list(pool.map(SCM.view, repos))
+    if repos and all(v.get("error") for v in views):
+        return {"error": " ".join(v["error"] for v in views)}
+    return {"repos": views}
+
+
+def task_folders(g):
+    """The folders ai_sloth tasks work in, this one's too, wherever their sessions run."""
+    found = set()
+    for d in [g, *g.parent.glob("sloth-*")]:
+        j = R.load(d / "group.json", {})
+        if isinstance(j, dict) and (d == g or j.get("front") == "ai_sloth"):
+            found |= {Path(c).resolve() for c in (j.get("cwd") or {}).values() if c}
+    return found
 
 
 def scm_worktree_remove(issue, g, repo, path, force=False):
-    """Delete a worktree other than the main one; one with changes needs force, the user's second yes."""
-    trees = scm_worktrees(issue, g, repo)["worktrees"]
-    if path not in {w["path"] for w in trees if not w["main"]}:
-        return {"ok": False, "status": "Not deleted: that is not one of the repository's worktrees."}
-    done = git_act(trees[0]["path"], f"deleted the worktree {Path(path).name}", "worktree", "remove", *(["--force"] if force else []), "--", path)
-    return {**done, "need": "force"} if not done["ok"] and re.search(r"modified or untracked|use --force", done["said"]) else done
+    """Delete Worktree, never a folder an ai_sloth task works in, nor one that holds such a folder."""
+    gone = Path(str(path)).resolve()
+    if any(gone == f or gone in f.parents for f in task_folders(g)):
+        return {"ok": False, "status": f"Not deleted: an ai_sloth task works in {path}."}
+    return SCM.worktree_remove(repo, path, force)
 
 
 def blob(repo, spec):
@@ -985,15 +564,15 @@ def diff(issue, g, repo, path, letter="M", stage=None, commit=None):
     except ValueError as e:
         return {"error": str(e)}
     if commit is not None:
-        found = commit_of(repo, commit)
+        found = SCM.commit_of(repo, commit)
         if not found:
             return {"error": "not a commit of this repository"}
-        text, before, after = R.git(repo, LITERAL, "diff", found[1], found[0], "--", path), blob(repo, f"{found[1]}:{path}"), blob(repo, f"{found[0]}:{path}")
+        text, before, after = R.git(repo, SCM.LITERAL, "diff", found[1], found[0], "--", path), blob(repo, f"{found[1]}:{path}"), blob(repo, f"{found[0]}:{path}")
     elif stage == "staged":
-        text, before, after = R.git(repo, LITERAL, "diff", "--cached", "--", path), blob(repo, f"HEAD:{path}"), blob(repo, f":{path}")
+        text, before, after = R.git(repo, SCM.LITERAL, "diff", "--cached", "--", path), blob(repo, f"HEAD:{path}"), blob(repo, f":{path}")
     elif stage == "changes":
         before, after = blob(repo, f":{path}"), disk(repo, path)
-        text = R.git(repo, LITERAL, "diff", "--", path) if before is not None else R.git(repo, "diff", "--no-index", "--", "/dev/null", path, ok=(0, 1))
+        text = R.git(repo, SCM.LITERAL, "diff", "--", path) if before is not None else R.git(repo, "diff", "--no-index", "--", "/dev/null", path, ok=(0, 1))
     else:
         text, before, after = R.file_diff(repo, path, DIFF_LETTER[letter]), blob(repo, f"HEAD:{path}"), disk(repo, path)
     rows = R.diff_lines(text or "")  # as it is: only the user sees the window
@@ -1016,6 +595,7 @@ def attached(files):
     return f"\n[attached by the user, open each with the Read tool: {'; '.join(parts)}]" if parts else ""
 
 
+@wrote
 def send(issue, g, line, files=None, role=None, smith=False, plan_version=None):
     """A line to a team member's session, a yes to the plan the user is looking at, or a message to the coordinator
     (group_read user_line decides which, as for the terminal talk app). Returns {"ok", "status"}; nothing is recorded
@@ -1050,6 +630,7 @@ def send(issue, g, line, files=None, role=None, smith=False, plan_version=None):
                 "Not sent: the coordinator is not running, or its session could not be reached."}
 
 
+@wrote
 def answer_question(issue, g, q, picked=None, text="", reject=False):
     """The user answers a waiting question in its own box: the choices they ticked and what they typed go to the
     coordinator as one line that names the question (Q2: ...), which is what marks it answered. `reject`: the user
@@ -1087,6 +668,7 @@ def always_refused(g, card):
     return None
 
 
+@wrote
 def card_answer(issue, g, id, version, hash, choice, text="", vibe=None, steps=None):
     """The user's own click on a card: Approve, Change or Reject. Recorded only for the newest version, with the very
     content that was on screen (hash), and only once. The record is the user's act: it stays even when the coordinator
@@ -1146,6 +728,7 @@ def card_answer(issue, g, id, version, hash, choice, text="", vibe=None, steps=N
             "" if told else " Your answer is recorded, but the coordinator could not be told right now; it sees it when it lists the cards.")}
 
 
+@wrote
 def permission_answer(issue, g, id, choice):
     """The user's Allow or Deny on a session's permission card: recorded once, only while its hook still waits."""
     if choice not in ("allow", "deny"):
@@ -1398,6 +981,7 @@ def skills_import(issue, g, names):
     return skills_cli("import", *names)
 
 
+@wrote
 def answer(issue, g, role, n, prompt_id):
     """The user's own click on one choice of a session's prompt. Sent only while the very prompt the window showed
     (prompt_id) is still on that session's screen."""
@@ -1464,6 +1048,7 @@ def backups(issue):
     return Path(os.environ.get("AI_SLOTH_BACKUPS") or Path.home() / ".config/ai_sloth/backups") / issue
 
 
+@wrote
 def files_write(issue, g, path, text, hash=None, force=False):
     """The user's own save from the window's editor. "changed": the file changed on disk since it was opened."""
     folder = task_folder(g)
@@ -1479,6 +1064,7 @@ def files_write(issue, g, path, text, hash=None, force=False):
         return {"error": f"{path} could not be saved: {e.strerror}."}
 
 
+@wrote
 def files_new(issue, g, path, folder=False):
     root = task_folder(g)
     if not root:
@@ -1489,6 +1075,7 @@ def files_new(issue, g, path, folder=False):
         return {"error": str(e)}
 
 
+@wrote
 def files_move(issue, g, path, to):
     folder = task_folder(g)
     if not folder:
@@ -1499,6 +1086,7 @@ def files_move(issue, g, path, to):
         return {"error": str(e)}
 
 
+@wrote
 def files_delete(issue, g, path):
     """Moved to the app's backups folder, not erased, so a mistaken delete can be undone."""
     folder = task_folder(g)
@@ -1521,6 +1109,7 @@ def search(issue, g, query, regex=False, case=False, word=False, include="", exc
         return {"error": str(e)}
 
 
+@wrote
 def replace(issue, g, path, query, replacement, regex=False, case=False, word=False, line=None, start=None):
     """The user's own Replace from the Search view: every match in one file, or the one at line and start. Saved
     as the editor saves. "changed": the file changed on disk meanwhile."""
@@ -1736,11 +1325,9 @@ COMMANDS = {"state": state, "team": team, "peek": peek, "diff": diff, "send": se
             "notepad_check": notepad_check, "skills_list": skills_list, "skill_read": skill_read, "skill_save": skill_save, "skill_new": skill_new,
             "skill_remove": skill_remove, "skill_usage": skill_usage, "skills_import_list": skills_import_list, "skills_import": skills_import,
             "settings_get": settings_get, "settings_check": settings_check, "settings_card": settings_card, "settings_do": settings_do, "rules_show": rules_show, "notes_list": notes_list, "note_add": note_add, "note_do": note_do, "taskdocs_list": taskdocs_list, "taskdoc_read": taskdoc_read, "taskdoc_add": taskdoc_add, "taskdoc_save": taskdoc_save, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_paths": files_paths,"files_exist": files_exist, "files_read": files_read, "files_write": files_write, "files_new": files_new, "files_move": files_move, "files_delete": files_delete, "doc_read": doc_read,
-            "search": search, "replace": replace, "scm": scm, "commit_files": commit_files, "tasks": tasks,
-            **{f.__name__: f for f in (scm_pull, scm_sync, scm_fetch, scm_remotes, scm_push, scm_commit, scm_undo_commit, scm_rebase_abort, scm_branches,
-                                       scm_checkout, scm_rename_branch, scm_delete_branch, scm_delete_remote_branch, scm_merge, scm_rebase,
-                                       scm_remote_add, scm_remote_remove, scm_tag, scm_tag_delete, scm_push_tags, scm_stashes, scm_stash, scm_stash_do,
-                                       scm_stash_clear, scm_worktrees, scm_worktree_add, scm_worktree_remove, scm_stage, scm_unstage, scm_discard, scm_ignore)}}
+            "search": search, "replace": replace, "scm": scm, "scm_worktree_remove": scm_worktree_remove, "tasks": tasks}
+# Source Control's own requests need only the repository, which call checks is one of the task's
+REPO_ONLY = {"commit_files": SCM.commit_files, **{f"scm_{f.__name__}": f for f in SCM.ACTIONS}}
 
 
 def call(issue, g, cmd, args):
@@ -1749,10 +1336,10 @@ def call(issue, g, cmd, args):
     role = args.get("role")
     if role is not None and role not in R.roles_of(R.load(g / "group.json", {})):
         return {"ok": False, "error": "this task has no session of that name."}
-    if cmd.startswith("scm_") and args.get("repo") not in repos_of(g):
+    if (cmd.startswith("scm_") or cmd in REPO_ONLY) and args.get("repo") not in repos_of(g):
         return {"error": "not one of this group's repositories"}
-    if cmd.startswith("scm_") or cmd in ("files_write", "files_new", "files_move", "files_delete", "replace", "card_answer", "permission_answer", "send", "answer", "answer_question"):
-        WROTE[0] += 1
+    if cmd in REPO_ONLY:
+        return REPO_ONLY[cmd](**args)
     return COMMANDS[cmd](issue, g, **args)
 
 
