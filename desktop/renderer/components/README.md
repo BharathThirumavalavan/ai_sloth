@@ -53,6 +53,7 @@ functions.
 | `chatInput` | `placeholder`. `quote`: text shown in a quote strip at the top. `sendIcon` (`'arrow_upward'`). `onSend(text, quote)`. Enter sends and Shift+Enter starts a new line. `el.input` is the textarea. `el.setQuote(text)` sets or (`null`) clears the quote | `M3.chatInput({ placeholder: 'Message', onSend: send })` |
 | `statusBadge` | `role`: `'neutral'`, `'fail'`, `'warn'`, `'success'` or `'info'`. `label`. `icon` (`null` for none). `small` (18 px instead of 24 px) | `M3.statusBadge({ role: 'success', label: 'Tests passed' })` |
 | `countBadge` | `count` (with none, a 6 px dot). `role`: `'fail'` (the default), `'error'` (M3's own error colours), `'tertiary'` (the deep orange of what waits for you), `'info'` or `'neutral'`. `label` | `M3.countBadge({ count: 3 })` |
+| `snackbar` | none. `el.show(text, { action, onAction, ms })`: one line on the inverse surface at the window's bottom centre, gone after `ms` (3000); only the action takes clicks. `el.hide()` | `document.body.append(s = M3.snackbar()); s.show('Copied.')` |
 
 ### Buttons
 
@@ -124,6 +125,7 @@ functions.
 | `ruleProposalCard` | `rule`, `language` and `maps`, as for `ruleRow`. `onApprove()`. `onReject()` | `M3.ruleProposalCard({ rule, language, maps, onApprove, onReject })` |
 | `reviewComment` | `author` (`'Code review'`). `icon`. `severity` (`'Blocking'`). `text`. `line`. `assignees`: names for the picker. `onAction({ action, comment, assignee })`: Assign, Resolve and Close open a composer (the choice, "How to fix (optional)", the assignee for Assign) whose button sends `'assign'`, `'resolve'` or `'close'` with the typed `comment`; Cancel and Reply send `'cancel'` and `'reply'` at once | `M3.reviewComment({ text, line: 44, assignees: ['Builder'], onAction })` |
 | `infoComment` | `author` (`'SonarQube'`). `icon`. `text`. `line`. `onDelete()`, its only action | `M3.infoComment({ text: 'Magic number 250.', line: 53, onDelete })` |
+| `connectedGroup` | `options`: `[{ id, label }]`. `selected` (an id). `label`. `onChange(id)`. M3 Expressive's connected button group, extra small: 32 px tonal buttons 2 px apart, the pick in the secondary colour; arrows move it | `M3.connectedGroup({ label: 'Where', selected: 'all', options: [{ id: 'all', label: 'Every task' }, { id: 'task', label: 'This task only' }], onChange })` |
 
 ### Shared helpers (`core.js`)
 
