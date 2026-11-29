@@ -64,10 +64,10 @@
   function dropdown({ label, options = [], value, variant = 'compact', icon: name, placeholder = '', disabled, onChange } = {}) {
     const words = h('span', { class: 'min-w-0 flex-1 truncate' });
     const el = h('button', { type: 'button', disabled, 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': label,
-      class: `group state-layer m-0 box-border inline-flex min-w-0 cursor-pointer items-center gap-2 text-left font-sans text-on-surface outline-primary focus-visible:outline-2 disabled:cursor-default disabled:text-on-surface/38 ${DROPDOWN[variant]}` },
+      class: `group/dropdown state-layer m-0 box-border inline-flex min-w-0 cursor-pointer items-center gap-2 text-left font-sans text-on-surface outline-primary focus-visible:outline-2 disabled:cursor-default disabled:text-on-surface/38 ${DROPDOWN[variant]}` },
     name && icon(name, { size: 18, cls: 'shrink-0 text-primary' }),
-    variant === 'filled' ? h('span', { class: 'flex min-w-0 flex-1 flex-col gap-0.5' }, h('span', { class: 'text-label-small text-on-surface-variant group-aria-expanded:text-primary', text: label }), words) : words,
-    icon('expand_more', { cls: 'shrink-0 text-on-surface-variant transition-transform duration-150 ease-effects-fast group-aria-expanded:rotate-180' }));
+    variant === 'filled' ? h('span', { class: 'flex min-w-0 flex-1 flex-col gap-0.5' }, h('span', { class: 'text-label-small text-on-surface-variant group-aria-expanded/dropdown:text-primary', text: label }), words) : words,
+    icon('expand_more', { cls: 'shrink-0 text-on-surface-variant transition-transform duration-150 ease-effects-fast group-aria-expanded/dropdown:rotate-180' }));
     const find = (v) => options.find(([x]) => String(x) === String(v));
     let current, open = null;
     Object.defineProperty(el, 'value', { get: () => current, set: (v) => {
