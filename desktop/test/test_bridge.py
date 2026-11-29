@@ -715,6 +715,21 @@ check("last task: the coordinator's own newer board row wins over the user's lin
       [(x["who"], x["doing"]) for x in bridge.R.progress(W, "sloth-w", ["coordinator", "builder"], {"coordinator": ("idle", []), "builder": ("working", [])})],
       [("coordinator", "Working on: Checking the tests"), ("builder", "Building: job links (2)")])
 check("the coordinator's terminal words never join the chat: only the user's line shows", [i["type"] for i in bridge.state("sloth-w", W)["items"]], ["you"])
+(W / "inbox.jsonl").write_text(json.dumps({"at": "2026-11-24T10:00:07Z", "from": "coordinator", "kind": "said", "text": "Only **the tests** are left.", "re": 1}) + "\n")
+said = [i for i in bridge.state("sloth-w", W)["items"] if i["type"] == "said"]
+check("words the coordinator posts with say (inbox.jsonl, kind said) are a 'said' item after the user's line; they leave the line unanswered",
+      ([i["type"] for i in bridge.state("sloth-w", W)["items"]], said and said[0]["msg"], said and "the tests" in said[0]["text"],
+       [m["is_replied"] for m in bridge.R.messages(W) if m["id"] == "u1"]), (["you", "said"], "n1", True, [False]))
+# ---- the Agent Smith chat comes from the task's own smith.jsonl, never a transcript ---------------------------------
+screen("coordinator", "● Done.\n", "idle")
+check("before anyone asked Agent Smith, a session has no Agent Smith chat", bridge.team("sloth-w", W)["team"]["coordinator"]["smith"], None)
+got = bridge.send("sloth-w", W, "and for company 1?", role="coordinator", smith=True)
+check("a question to Agent Smith from the window goes through the session and is logged by the app, waiting",
+      (got["status"], [c for c in calls() if c[0] == "send"][-1:], bridge.team("sloth-w", W)["team"]["coordinator"]["smith"]),
+      ("Sent to the coordinator for Agent Smith.", [["send", "sloth-w-coordinator", "[from the user] ask Agent Smith: and for company 1?"]], [["and for company 1?", None]]))
+bridge.R.record(W, "smith.jsonl", {"at": bridge.R.now(), "role": "coordinator", "q": "Company 1: runs with no end?", "a": "None."})
+check("the session's answered question (its PostToolUse hook's row) takes the waiting one's place",
+      bridge.team("sloth-w", W)["team"]["coordinator"]["smith"], [["Company 1: runs with no end?", "None."]])
 
 # ---- permission cards: a session's own permission prompt, answered in the window (cards.py permission) ----
 P = D / "sloth-p"

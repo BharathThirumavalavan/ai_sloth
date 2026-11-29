@@ -190,5 +190,22 @@ ok("D4 reminder: set before the agent starts, it is tied when the session starts
    A.reminders(G)["builder/docs"]["agent_id"] == "a9" and told("builder", "a4") == ""
    and told("builder", "a9") == "Progress update due for builder/docs: call progress_update.")
 
+# ---- the Agent Smith log: the user's question from the window, then the session's asked question and its answer ----
+S = T / "smith"
+S.mkdir()
+R.record(S, "smith.jsonl", R.user_line(S, "and for company 1?", role="builder", smith=True)["rows"][0][1])
+ok("E1 a question the user asks from the window is logged for its session, waiting",
+   R.smith_log(S, "builder") == [["and for company 1?", None]] and R.smith_log(S, "coordinator") is None)
+SMITH = "mcp__agent-smith__ask_agent_smith"
+A.hook(S, "t1", "builder", {"hook_event_name": "PostToolUse", "tool_name": SMITH, "tool_input": {"message": "Company 1: brief runs with no end?"},
+                            "tool_response": [{"type": "text", "text": "None:"}, {"type": "text", "text": "all ended."}]})
+A.hook(S, "t1", "builder", {"hook_event_name": "PostToolUse", "tool_name": SMITH, "agent_id": "a1", "tool_input": {"message": "Who owns it?"},
+                            "tool_response": {"content": [{"type": "text", "text": "The jobs team."}]}})
+A.hook(S, "t1", "builder", {"hook_event_name": "PostToolUseFailure", "tool_name": SMITH, "tool_input": {"message": "lost"}})
+A.hook(S, "t1", "builder", {"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"command": "ls"}})
+ok("E2 the PostToolUse hook logs each Agent Smith answer, a helper's too, in the tool's own words; the answer takes the waiting question's place",
+   R.smith_log(S, "builder") == [["Company 1: brief runs with no end?", "None:\n\nall ended."], ["Who owns it?", "The jobs team."]]
+   and len(R.jsonl(S / "smith.jsonl")) == 3)
+
 print(f"{passed} of {passed + len(failed)} pass")
 sys.exit(1 if failed else 0)
