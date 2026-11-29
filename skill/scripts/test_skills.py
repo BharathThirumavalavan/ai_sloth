@@ -141,6 +141,10 @@ every = {s["full"] for p in run("list")[1]["plugins"] for s in p["skills"]} | {x
 on = {r: sorted(every - set(run("overrides", str(T / "g"), r)[1])) for r in ("coordinator", "builder", "tester", "nobody")}
 ok("S15b a session's overrides turn on exactly its member's skills: a tester-only skill is on for the tester and off for the builder and coordinator",
    "pstack:thermos" in every and on == {"coordinator": ["aisloth:kickoff"], "builder": [], "tester": ["claude-in-chrome", "pstack:thermos"], "nobody": []})
+put(T / "g/group.json", json.dumps({"agents": {"coordinator": {"role": "coordinator", "skills": ["kickoff"]}, "tester": {"role": "tester", "skills": ["pstack:thermos"]},
+                                         "qa": {"role": "tester", "model": "haiku", "member": True}, "ro": {"role": "readonly", "member": True}}}))
+ok("S15d a member added in the window has the skills of the preset agents its card came from",
+   sorted(every - set(run("overrides", str(T / "g"), "qa")[1])) == ["pstack:thermos"] and sorted(every - set(run("overrides", str(T / "g"), "ro")[1])) == [])
 put(T / "g0/group.json", json.dumps({"sessions": {"builder": "x"}}))
 ok("S15c a task started without a preset has no members: only Claude Code's bundled skills are off", run("overrides", str(T / "g0"), "builder")[1] == {x["name"]: "off" for x in b})
 
