@@ -48,8 +48,10 @@ module.exports = (step, T) => {
   };
   const focusWindow = () => T.js(`dispatchEvent(new Event('focus'))`);
   let branch, first, changesBefore;
+  const keyframeWarnings = [];
 
   step('w28 the title bar has Commit, Refresh and More Actions; "..." holds VS Code\'s header and submenus in its order, View & Sort first; the row\'s "..." the same without View & Sort', async () => {
+    T.wc.on('console-message', (e) => { if (/Invalid keyframe/.test(e.message)) keyframeWarnings.push(e.message); });
     for (const [k, v] of [['user.name', 'test'], ['user.email', 'test@example.com'], ['commit.gpgsign', 'false']]) git(fx.repo, 'config', k, v);
     first = git(fx.repo, 'rev-parse', 'HEAD');
     changesBefore = git(fx.repo, 'status', '--porcelain').split('\n').map((l) => l.trim()).sort();
@@ -295,7 +297,7 @@ module.exports = (step, T) => {
     const hash = git(fx.repo, 'rev-parse', 'stash@{0}');
     await menu('Stash', 'View Stash…');
     await pick('stash-pick', hash);
-    await T.until('the stash\'s files', `[...${dialog('stash-view')}?.querySelectorAll('[role=option]') || []].map((o) => o.dataset.id).join() === 'app/reminders.js'`);
+    await T.until('the stash\'s files, its untracked one too', `[...${dialog('stash-view')}?.querySelectorAll('[role=option]') || []].map((o) => o.dataset.id + ':' + o.querySelector('.scm-letter').textContent).join() === 'app/reminders.js:M,app/w28-new.txt:U'`);
     await T.shot('w28-stash-view');
     await T.js(`${dialog('stash-view')}.querySelector('[role=option]').click()`);
     await T.until('its diff, named by the stash\'s short hash', `document.querySelector('.doc-tab:not([data-tab-kind="chat"]).on [data-part=note]')?.textContent === ${JSON.stringify(hash.slice(0, 7))}`, 10000);
@@ -335,6 +337,79 @@ module.exports = (step, T) => {
     await statusSays('✓ work: deleted the worktree w28-tree.');
     assert.equal(fs.existsSync(tree), false);
     git(fx.repo, 'branch', '-q', '-D', 'w28-tree');
+  });
+
+  step('w28 a merge that stops: git\'s words keep their lines, the input holds git\'s merge message and Continue ends it; a rebase that stops shows "<branch> (Rebasing)"; Checkout to (Detached) takes a commit hash; the row\'s right-click opens a terminal there; a repository git cannot read is its own row', async () => {
+    const chip = `document.querySelector('#grp-repos .scm-branch')`, input = `document.querySelector('#scm-message')`, x = path.join(fx.repo, 'app', 'w28.txt');
+    const commitX = (text, msg) => { fs.writeFileSync(x, text); git(fx.repo, 'add', 'app/w28.txt'); git(fx.repo, 'commit', '-q', '-m', msg); };
+    git(fx.repo, 'stash', '-q', '-u');
+    try {
+      git(fx.repo, 'branch', 'w28-clash');
+      commitX('side\n', 'w28 side');
+      git(fx.repo, 'checkout', '-q', 'w28-clash');
+      commitX('clash\n', 'w28 clash');
+      git(fx.repo, 'checkout', '-q', 'w28-side');
+      await focusWindow();
+      await menu('Branch', 'Merge…');
+      await pick('ref', 'w28-clash');
+      await T.until('the failure keeps git\'s line breaks', `${dialog('failed')}?.querySelector('.scm-said').textContent.includes('\\nCONFLICT')`, 20000);
+      await T.shot('w28-merge-failed');
+      await T.js(`${dialog('failed')}.querySelector('button').click()`);
+      await T.until('git\'s merge message in the input, Continue under it', `${input}.value.startsWith("Merge branch 'w28-clash'") && !${input}.value.includes('#') && document.querySelector('#scm-commit-button').textContent.includes('Continue')`, 10000);
+      fs.writeFileSync(x, 'both\n');
+      git(fx.repo, 'add', 'app/w28.txt');
+      await focusWindow();
+      await T.until('the conflict resolved', `!document.querySelector('#grp-changes .scm-file[data-letter="C"]')`, 10000);
+      await T.click('#scm-commit-button');
+      await statusSays('✓ work: committed.');
+      assert.equal(git(fx.repo, 'log', '-1', '--format=%s'), "Merge branch 'w28-clash' into w28-side");
+      await T.until('the input empty again', `${input}.value === ''`, 10000);
+      git(fx.repo, 'branch', 'w28-onto');
+      commitX('side 2\n', 'w28 side 2');
+      git(fx.repo, 'checkout', '-q', 'w28-onto');
+      commitX('onto\n', 'w28 onto');
+      git(fx.repo, 'checkout', '-q', 'w28-side');
+      try { git(fx.repo, 'rebase', 'w28-onto'); } catch { /* it stops for the conflict */ }
+      await focusWindow();
+      await T.until('the branch chip names the branch being rebased', `${chip}.textContent.includes('w28-side* (Rebasing)')`, 10000);
+      await T.shot('w28-rebasing');
+      git(fx.repo, 'rebase', '--abort');
+      await focusWindow();
+      await T.until('the chip as before', `${chip}.textContent.endsWith('w28-side')`, 10000);
+      await T.js(`SC.repos[0].name = 'agent-builder-frontend'; paintScm()`);
+      assert.equal(await T.js(`return S.layout.sideWidth`), 300, 'the side bar at its usual width');
+      assert.deepEqual(await T.js(`const l = document.querySelector('#grp-repos .scm-branch-name'); return [l.textContent, l.scrollWidth <= l.clientWidth]`), ['w28-side', true],
+        'beside a long repository name, the branch\'s name shows whole');
+      await T.shot('w28-branch-whole');
+      await T.js(`await Scm.refresh()`);
+      await T.until('the row\'s own name back', `document.querySelector('#grp-repos .scm-repo-name').textContent === 'work'`);
+      const back = git(fx.repo, 'rev-parse', 'HEAD~2');
+      await menu('Checkout to…');
+      await T.until('Checkout detached… in the picker', `!!${dialog('branches')}?.querySelector('[data-branch-detached]')`);
+      await T.js(`${dialog('branches')}.querySelector('[data-branch-detached]').click()`);
+      await T.until('the detached picker, the field first', `${dialog('branches')}?.querySelector('h2').textContent === 'Checkout to (Detached)…' && document.activeElement?.hasAttribute('data-new-branch')`);
+      await T.js(`const f = document.activeElement; f.value = ${JSON.stringify(back.slice(0, 8))}; f.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
+      await statusSays(`✓ work: checked out ${back.slice(0, 8)} detached.`);
+      assert.deepEqual([git(fx.repo, 'rev-parse', 'HEAD'), git(fx.repo, 'branch', '--show-current')], [back, '']);
+      git(fx.repo, 'checkout', '-q', 'w28-side');
+      await focusWindow();
+      assert.deepEqual(await rightClick('#grp-repos .scm-repo'), ['Open in Integrated Terminal'], 'VS Code\'s repository menu, the items that work here');
+      await pickIn('Source Control actions', 'Open in Integrated Terminal');
+      await T.until('a terminal opened in the repository', `Panel.shown()?.startsWith('term:terminal-')`, 8000);
+      const run = T.lastCall();
+      assert.deepEqual([run[0], run[run.indexOf('--cwd') + 1]], ['run', fx.repo]);
+      await T.js(`closeShell(${JSON.stringify(run[run.indexOf('--name') + 1].slice(fx.issue.length + 1))}); Panel.toggle(false)`);
+      await T.js(`SC.repos = [{ repo: '/w28/gone', name: 'gone', short: '…/w28', error: 'git cannot read gone.', files: [], staged: [] }, ...SC.repos]; paintScm()`);
+      assert.deepEqual(await T.js(`return [...document.querySelectorAll('#grp-repos .scm-repo')].map((r) => r.querySelector('.scm-repo-error')?.textContent || r.querySelector('.scm-repo-name').textContent)`),
+        ['git cannot read gone.', 'work'], 'the unreadable repository says so on its row; the others show as ever');
+      await T.shot('w28-repo-error');
+      await T.js(`Scm.refresh()`);
+      await T.until('the rows as git reads them', `document.querySelectorAll('#grp-repos .scm-repo').length === 1`);
+      assert.deepEqual(keyframeWarnings, [], 'no animation keyframe without its unit');
+    } finally {
+      for (const b of ['w28-clash', 'w28-onto']) try { git(fx.repo, 'branch', '-q', '-D', b); } catch { /* not made */ }
+      git(fx.repo, 'stash', 'pop', '-q');
+    }
   });
 
   step('w28 Settings, Team: a switch per agent; off stops it and its dot turns red, on brings it back; the coordinator alone cannot be turned off', async () => {

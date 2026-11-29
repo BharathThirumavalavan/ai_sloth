@@ -33,7 +33,7 @@ contextBridge.exposeInMainWorld('sloth', {
   addMember: (name, base, model, text) => ipcRenderer.invoke('team:add', name, base, model, text),
   removeFromTeam: (name) => ipcRenderer.invoke('team:remove', name),  // a member the user added
   // the bottom panel's plain terminals (no session, not in the Team)
-  shells: { list: () => ipcRenderer.invoke('shell:list'), add: () => ipcRenderer.invoke('shell:new'), close: (name) => ipcRenderer.invoke('shell:close', name) },
+  shells: { list: () => ipcRenderer.invoke('shell:list'), add: (folder) => ipcRenderer.invoke('shell:new', folder), close: (name) => ipcRenderer.invoke('shell:close', name) },
   term: {
     open: (role, cols, rows) => ipcRenderer.invoke('term:open', role, cols, rows),
     close: (role) => ipcRenderer.invoke('term:close', role),

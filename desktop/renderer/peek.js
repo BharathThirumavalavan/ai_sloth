@@ -43,8 +43,8 @@ async function syncShells() {
   for (const id of shellTabs()) if (!names.includes(id.slice(5))) Panel.unregister(id);
   syncTerms();
 }
-async function openShell() {
-  const r = await api.shells.add();
+async function openShell(folder) {
+  const r = await api.shells.add(folder);
   if (!r.ok) return status(`Not opened: ${r.status}`, 'bad');
   return Panel.show(shellPanelTab(r.name));
 }
