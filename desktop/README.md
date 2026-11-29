@@ -485,6 +485,7 @@ any other way (its tools, its bus, code that uses it), and judges use_secret's c
 | `main.js` | Electron main process: one window and one bridge per group folder, attachments, secrets, links, notifications, the dock entry, the syntax checks (`syntax:check`), and Monaco and Mermaid served from the app's own folder |
 | `preload.js` | The few requests the page may make |
 | `bridge.py` | Reads the group through the terminal talk app's own functions (`talk.py`), answers as JSON lines. `send` and `answer` run only on a user action. Also Source Control, the global notepads and the rules table (through `rules.py`) |
+| `scm.py` | Source Control on one repository: what the view shows of it and every git action clicked there |
 | `filetree.py` | Lists one level of the task's folder with git's letters, reads one file, writes the user's own save or new file, searches and replaces; refuses key files and anything outside the folder |
 | `secrets.sh` | The helper every task's `secrets.sh` links to; use_secret runs it |
 | `secret_store.js` | Saves, lists and deletes secrets, for the window and `ai_sloth secret` alike |

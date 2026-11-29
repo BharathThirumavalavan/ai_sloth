@@ -42,7 +42,7 @@ const PYTHON = process.env.AI_SLOTH_PY || [path.join(ROOT, 'python/bin/python3')
 const GROUP_SH = path.join(SKILL, 'scripts/group.sh');
 const secrets = require('./secret_store')(PYTHON);
 const HC = process.env.HC || path.join(SKILL, 'scripts/hc');  // the engine's terminal command (the pty host's)
-const COMMANDS = new Set(['notes_list', 'note_add', 'note_do', 'taskdocs_list', 'taskdoc_read', 'taskdoc_add', 'taskdoc_save', 'files_exist', 'comments_list', 'comment_add', 'comment_do', 'whiteboard_load', 'whiteboard_save', 'state', 'team', 'peek', 'diff', 'send', 'answer', 'card_answer', 'permission_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'notepads_list', 'notepad_read', 'notepad_write', 'notepad_new', 'notepad_remove', 'notepad_check', 'rules_show', 'lint_repo', 'skills_list', 'skill_read', 'skill_save', 'skill_new', 'skill_remove', 'skill_usage', 'skills_import_list', 'skills_import','files_list', 'files_paths', 'files_read', 'files_write', 'files_new', 'files_move', 'files_delete', 'doc_read', 'search', 'replace', 'scm', 'commit_files', 'scm_pull', 'scm_sync', 'scm_fetch', 'scm_remotes', 'scm_push', 'scm_commit', 'scm_undo_commit', 'scm_rebase_abort', 'scm_branches', 'scm_checkout', 'scm_rename_branch', 'scm_delete_branch', 'scm_delete_remote_branch', 'scm_merge', 'scm_rebase', 'scm_remote_add', 'scm_remote_remove', 'scm_tag', 'scm_tag_delete', 'scm_push_tags', 'scm_stashes', 'scm_stash', 'scm_stash_do', 'scm_stash_clear', 'scm_worktrees', 'scm_worktree_add', 'scm_worktree_remove', 'scm_stage', 'scm_unstage', 'scm_discard', 'scm_ignore', 'settings_get', 'settings_check', 'settings_card', 'settings_do']);
+const COMMANDS = new Set(['notes_list', 'note_add', 'note_do', 'taskdocs_list', 'taskdoc_read', 'taskdoc_add', 'taskdoc_save', 'files_exist', 'comments_list', 'comment_add', 'comment_do', 'whiteboard_load', 'whiteboard_save', 'state', 'team', 'peek', 'diff', 'send', 'answer', 'card_answer', 'permission_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'notepads_list', 'notepad_read', 'notepad_write', 'notepad_new', 'notepad_remove', 'notepad_check', 'rules_show', 'lint_repo', 'skills_list', 'skill_read', 'skill_save', 'skill_new', 'skill_remove', 'skill_usage', 'skills_import_list', 'skills_import','files_list', 'files_paths', 'files_read', 'files_write', 'files_new', 'files_move', 'files_delete', 'doc_read', 'search', 'replace', 'scm', 'commit_files', 'scm_pull', 'scm_sync', 'scm_fetch', 'scm_remotes', 'scm_push', 'scm_commit', 'scm_undo_commit', 'scm_rebase_abort', 'scm_branches', 'scm_checkout', 'scm_rename_branch', 'scm_delete_branch', 'scm_delete_remote_branch', 'scm_merge', 'scm_rebase', 'scm_remote_add', 'scm_remote_remove', 'scm_tag', 'scm_tag_delete', 'scm_push_tags', 'scm_stashes', 'scm_stash', 'scm_stash_do', 'scm_stash_clear', 'scm_stash_files', 'scm_worktrees', 'scm_worktree_add', 'scm_worktree_remove', 'scm_stage', 'scm_unstage', 'scm_discard', 'scm_ignore', 'settings_get', 'settings_check', 'settings_card', 'settings_do']);
 const ICON = path.join(__dirname, 'icon.png');
 // Kinds of file that open in a viewer. Anything else a note links to is shown in its folder, never run.
 const OPENABLE = /\.(md|txt|log|json|jsonl|csv|diff|patch|html?|pdf|png|jpe?g|gif|webp|bmp|mp4|m4v|mov|webm|mkv|avi|ogv)$/i;
@@ -476,9 +476,10 @@ function handlers() {
       return OPENABLE.test(file) ? shell.openPath(file) : shell.showItemInFolder(file);
     } catch { return null; }
   });
+  const taskRepo = async (ctx, repo) => ((await ctx.bridge.call('scm', {})).repos || []).some((x) => x.repo === repo);
   handle('reveal', async (e, repo, file) => {  // Source Control's Open Containing Folder: a file of one of the task's repositories only
-    const r = await ctxOf(e).bridge.call('scm', {}), full = path.resolve(String(repo), String(file));
-    return (r.repos || []).some((x) => x.repo === repo) && inside(repo, full) ? shell.showItemInFolder(full) : null;
+    const full = path.resolve(String(repo), String(file));
+    return await taskRepo(ctxOf(e), repo) && inside(repo, full) ? shell.showItemInFolder(full) : null;
   });
   handle('copy', (e, text) => clipboard.writeText(String(text)));
   handle('syntax:check', (e, lang, text) => (typeof text === 'string' && text.length <= CHECK_MAX && Object.hasOwn(CHECKS, lang) ? CHECKS[lang](text) : { markers: [] }));
@@ -637,11 +638,12 @@ function handlers() {
     for (const t of all) if (t.state !== 'live') await run(HC, ['rm', t.name]);
     return all.filter((t) => t.state === 'live').map((t) => t.name.slice(ctx.issue.length + 1));
   });
-  handle('shell:new', async (e) => {
+  handle('shell:new', async (e, folder) => {  // folder: Source Control's Open in Integrated Terminal, one of the task's repositories only
     const ctx = ctxOf(e), taken = (await shellsOf(ctx.issue)).map((t) => t.name);
+    if (folder != null && !await taskRepo(ctx, folder)) return { ok: false, status: 'that folder is not one of the task\'s repositories.' };
     let n = 1;
     while (taken.includes(`${ctx.issue}-terminal-${n}`)) n++;
-    const cwd = groupOf(ctx.folder)?.cwd?.coordinator || ctx.folder;
+    const cwd = folder ?? (groupOf(ctx.folder)?.cwd?.coordinator || ctx.folder);
     const r = await run(HC, ['run', '--bg', '--no-parent', '--name', `${ctx.issue}-terminal-${n}`, '--label', `shell=${ctx.issue}`, '--cwd', cwd, process.env.SHELL || 'bash']);
     return r.ok ? { ok: true, name: `terminal-${n}` } : { ok: false, status: r.said };
   });

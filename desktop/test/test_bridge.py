@@ -788,7 +788,7 @@ check("scm: no upstream, nothing ahead or behind", [bridge.scm("g", SG)["repos"]
 sgit("branch", "-q", "-u", "feature")
 check("scm: the branch, its short path, the commits ahead of its upstream, the staged files (a rename with its old name) and the changes on disk (a file staged and changed again in both); a key file is left out",
       bridge.call("g", SG, "scm", {}),
-      {"repos": [{"repo": str(SR), "name": "repo", "short": "…/scm", "branch": "main", "detached": False, "upstream": "feature", "state": "", "worktree": False, "ahead": 2, "behind": 0,
+      {"repos": [{"repo": str(SR), "name": "repo", "short": "…/scm", "branch": "main", "detached": False, "upstream": "feature", "state": "", "message": "", "worktree": False, "ahead": 2, "behind": 0,
                   "staged": [{"path": "renamed.txt", "letter": "R", "from": "old.txt"}, {"path": "staged.txt", "letter": "M"}],
                   "files": [{"path": "gone.txt", "letter": "D"}, {"path": "mod.txt", "letter": "M"}, {"path": "staged.txt", "letter": "M"}, {"path": "new.txt", "letter": "U"}]}]})
 sgit("branch", "-q", "--unset-upstream")
@@ -797,14 +797,28 @@ try:
     check("scm: a repository git cannot read is an error, not a repository left out", bridge.scm("g", SG), {"error": "git cannot read repo."})
 finally:
     (SR / ".git").chmod(0o755)
+TWO = D / "scm-two"
+for name in ("good", "bad"):
+    subprocess.run(["git", "init", "-q", str(TWO / name)], check=True)
+(TWO / "good" / "x.txt").write_text("x\n")
+TG = D / "sloth-scm-two"
+TG.mkdir()
+(TG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(TWO)}}))
+(TWO / "bad" / ".git").chmod(0)
+try:
+    two = bridge.call("g", TG, "scm", {})["repos"]
+    check("scm: one repository git cannot read is its own row with the error; the others still show",
+          [(r["name"], r.get("error"), [f["path"] for f in r["files"]]) for r in two], [("bad", "git cannot read bad.", []), ("good", None, ["x.txt"])])
+finally:
+    (TWO / "bad" / ".git").chmod(0o755)
 check("commit_files: against the first parent (a merge shows what it brought in; a rename names its old file)",
-      [bridge.commit_files("g", SG, str(SR), c)["files"] for c in (MERGE, WORK[:7])],
+      [bridge.SCM.commit_files(str(SR), c)["files"] for c in (MERGE, WORK[:7])],
       [[{"path": "side.txt", "letter": "A"}], [{"path": "b.txt", "letter": "R", "from": "a.txt"}, {"path": "keep.txt", "letter": "M"}]])
 check("commit_files: a first commit against nothing",
-      [f["letter"] + " " + f["path"] for f in bridge.commit_files("g", SG, str(SR), ROOT_C)["files"]],
+      [f["letter"] + " " + f["path"] for f in bridge.SCM.commit_files(str(SR), ROOT_C)["files"]],
       ["A a.txt", "A bin.dat", "A gone.txt", "A keep.txt", "A mod.txt", "A old.txt", "A staged.txt"])
 check("commit_files: only a 4 to 40 digit hash of a commit there",
-      [bridge.commit_files("g", SG, str(SR), c) for c in ("HEAD", "abc", "--all", "deadbeef")], [{"error": "not a commit of this repository"}] * 4)
+      [bridge.SCM.commit_files(str(SR), c) for c in ("HEAD", "abc", "--all", "deadbeef")], [{"error": "not a commit of this repository"}] * 4)
 sides = lambda r: (r["before"], r["after"], r["add"], r["rem"], r["binary"])  # noqa: E731
 check("diff: HEAD against the disk, as before, now with the whole file on each side",
       sides(bridge.diff("g", SG, str(SR), "staged.txt")), ("s1\n", "s1\ns2\ns3\n", 2, 0, False))
@@ -925,11 +939,11 @@ check("stash apply keeps it; drop by hash removes it; a gone one and an unknown 
        act("scm_stash_do", hash=wip["hash"], action="drop")["status"], act("scm_stash_do", hash=wip["hash"], action="clear")),
       (True, "wip\n", True, "That stash is gone: it was used or dropped somewhere else.", {"error": "not something this window does to a stash"}))
 ggit(MINE, "remote", "add", "secret", "https://someone:tok123@127.0.0.1:9/x.git")
-fail = bridge.git_act(str(MINE), "fetched", "fetch", "secret")
+fail = bridge.SCM.git_act(str(MINE), "fetched", "fetch", "secret")
 check("a failure: git's own words and a next step, never a login in a remote's address",
       (fail["ok"], "tok123" in json.dumps(fail), fail["next"]), (False, False, "Fix it in a terminal, then try again."))
 check("a failure's next step follows what git said: a missing remote",
-      bridge.git_act(str(MINE), "pushed", "push", str(GO / "none"))["next"], "Add a remote in a terminal (git remote add origin <address>), then try again.")
+      bridge.SCM.git_act(str(MINE), "pushed", "push", str(GO / "none"))["next"], "Add a remote in a terminal (git remote add origin <address>), then try again.")
 
 # ---- the rest of VS Code's git actions, on a fresh clone of a fresh bare remote: commit variants, undo, sync, pull
 # from, push to, branches, merge, rebase, remotes, tags, stashes, worktrees, .gitignore, and a merge or rebase stopped
@@ -1050,13 +1064,27 @@ check("Stash Staged: only the index goes; the other change stays", (w("scm_stash
 check("Stash Staged with nothing staged is refused; Stash takes the rest", (w("scm_stash", staged=True)["status"], w("scm_stash", message="rest")["ok"],
       [s["subject"] for s in w("scm_stashes")["stashes"]]), ("w: nothing staged to stash.", True, ["On main: rest", "On main: only staged"]))
 latest = lambda: w("scm_stashes")["stashes"][0]  # noqa: E731
-stash_files = bridge.commit_files("g", WG, str(WM), latest()["hash"])["files"]
+stash_files = bridge.SCM.commit_files(str(WM), latest()["hash"])["files"]
 check("View Stash: the files a stash changed, each with its diff", (stash_files, bridge.diff("g", WG, str(WM), "f.txt", commit=latest()["hash"])["after"]), ([{"path": "f.txt", "letter": "M"}], "s1\n"))
 check("Apply Latest Stash keeps it", (w("scm_stash_do", hash=latest()["hash"], action="apply")["ok"], (WM / "f.txt").read_text(), len(w("scm_stashes")["stashes"])), (True, "s1\n", 2))
 w("scm_discard", paths=["f.txt"])
 check("Pop Latest Stash applies it and drops it", (w("scm_stash_do", hash=latest()["hash"], action="pop")["ok"], (WM / "f.txt").read_text(), len(w("scm_stashes")["stashes"])), (True, "s1\n", 1))
 w("scm_discard", paths=["f.txt"])
 check("Drop All Stashes", (w("scm_stash_clear")["ok"], w("scm_stashes")["stashes"]), (True, []))
+write(WM, "f.txt", "with loose\n")
+write(WM, "loose.txt", "loose\n")
+w("scm_stash", untracked=True)
+held = w("scm_stash_files", hash=latest()["hash"])["files"]
+check("View Stash of one made with Include Untracked: its untracked files too, as U, each diff read from the commit named",
+      ([(f["letter"], f["path"]) for f in held], bridge.diff("g", WG, str(WM), "loose.txt", "U", commit=held[1]["commit"])["after"], w("scm_stash_files", hash="0" * 40)["ok"]),
+      ([("M", "f.txt"), ("U", "loose.txt")], "loose\n", False))
+w("scm_stash_clear")
+here = ggit(WM, "rev-parse", "HEAD~1")
+check("Checkout to (Detached): a commit by its short hash, then a branch as it is; an unknown name or an option is refused",
+      (w("scm_checkout", branch=here[:8], detached=True)["ok"], ggit(WM, "rev-parse", "HEAD"), view()["detached"], w("scm_checkout", branch="main", detached=True)["ok"],
+       ggit(WM, "rev-parse", "HEAD") == ggit(WM, "rev-parse", "main"), w("scm_checkout", branch="nope", detached=True)["status"], w("scm_checkout", branch="--orphan=x", detached=True)["ok"],
+       w("scm_checkout", branch="main")["ok"], view()["detached"]),
+      (True, here, True, True, True, "Not checked out: w has no branch, tag or commit 'nope'.", False, True, False))
 WT, WT2 = GO / "w.worktrees" / "wt1", GO / "w.worktrees" / "wt2"
 check("Create Worktree: a new folder on a new branch, or on a tag; a relative path, a folder that exists, or no branch is refused",
       (w("scm_worktree_add", path="rel/wt", new="x")["ok"], w("scm_worktree_add", path=str(WM), new="x")["ok"], w("scm_worktree_add", path=str(WT))["ok"],
@@ -1070,9 +1098,15 @@ check("a worktree's repository says it is one; the main one does not", (bridge.s
 write(WT, "dirty.txt", "x\n")
 dirty = w("scm_worktree_remove", path=str(WT))
 check("Delete Worktree: one with changes asks for force, then goes; the main one is never deleted",
-      (dirty.get("need"), WT.exists(), w("scm_worktree_remove", path=str(WT), force=True)["ok"], WT.exists(), w("scm_worktree_remove", path=str(WM))["ok"],
-       bridge.call("g", WTG, "scm_worktree_remove", {"repo": str(WT2), "path": str(WT2)})["ok"], WT2.exists()),
-      ("force", True, True, False, False, True, False))
+      (dirty.get("need"), WT.exists(), w("scm_worktree_remove", path=str(WT), force=True)["ok"], WT.exists(), w("scm_worktree_remove", path=str(WM))["ok"]),
+      ("force", True, True, False, False))
+OTHER_TASK = D / "sloth-other-task"
+OTHER_TASK.mkdir()
+(OTHER_TASK / "group.json").write_text(json.dumps({"front": "ai_sloth", "roles": ["builder"], "cwd": {"builder": str(WT2)}}))
+check("Delete Worktree: never the folder this task works in, nor one another ai_sloth task works in; once no task works there it goes",
+      (bridge.call("g", WTG, "scm_worktree_remove", {"repo": str(WT2), "path": str(WT2)})["status"], w("scm_worktree_remove", path=str(WT2))["status"],
+       shutil.rmtree(OTHER_TASK), w("scm_worktree_remove", path=str(WT2))["ok"], WT2.exists()),
+      (f"Not deleted: an ai_sloth task works in {WT2}.", f"Not deleted: an ai_sloth task works in {WT2}.", None, True, False))
 write(WM, "*.log", "x\n")
 write(WM, "a.log", "x\n")
 check("Add to .gitignore: the file's own name, never a pattern; a file not in Changes is refused",
@@ -1088,19 +1122,25 @@ write(WM, "f.txt", "main\n")
 w("scm_commit", message="main side")
 ggit(WM, "checkout", "-q", "clash")
 w("scm_rebase", ref="main")
-check("a rebase stopped for conflicts: the state says so, Commit waits for the conflict, Abort Rebase ends it",
-      (view()["state"], w("scm_commit", message="x")["status"], w("scm_rebase_abort")["ok"], view()["state"], w("scm_rebase_abort")["status"]),
-      ("rebase", "Not committed: resolve the conflicts first.", True, "", "Not aborted: no rebase is in progress."))
+check("a rebase stopped for conflicts: the state and the branch it is on say so, Commit waits for the conflict, Abort Rebase ends it",
+      ((view()["state"], view()["branch"], view()["detached"]), w("scm_commit", message="x")["status"], w("scm_rebase_abort")["ok"], view()["state"], w("scm_rebase_abort")["status"]),
+      (("rebase", "clash", True), "Not committed: resolve the conflicts first.", True, "", "Not aborted: no rebase is in progress."))
 w("scm_rebase", ref="main")
 write(WM, "f.txt", "both\n")
 w("scm_stage", paths=["f.txt"])
-check("Commit continues a rebase once the conflict is staged", (w("scm_commit")["status"].startswith("w: continued the rebase."), view()["state"], log(n=2)), (True, "", ["clash", "main side"]))
+os.environ["GIT_EDITOR"] = "false"  # an editor that fails: the continue never opens one
+try:
+    check("Commit continues a rebase once the conflict is staged, never opening an editor", (w("scm_commit")["status"].startswith("w: continued the rebase."), view()["state"], log(n=2)), (True, "", ["clash", "main side"]))
+finally:
+    del os.environ["GIT_EDITOR"]
 ggit(WM, "checkout", "-q", "main")
 write(WM, "f.txt", "main again\n")
 w("scm_commit", message="main again")
 w("scm_merge", ref="clash")
 write(WM, "f.txt", "merged\n")
 w("scm_stage", paths=["f.txt"])
+check("a merge stopped: its message is git's MERGE_MSG without the comment lines", (view()["message"], "#" in (WM / ".git" / "MERGE_MSG").read_text()),
+      ("Merge branch 'clash'", True))
 check("Commit ends a merge with git's own merge message", (view()["state"], w("scm_commit")["ok"], log()[0].startswith("Merge branch 'clash'"), view()["state"]), ("merge", True, True, ""))
 check("Undo Last Commit on a merge asks first, then undoes it",
       (w("scm_undo_commit").get("need"), w("scm_undo_commit", merge_ok=True)["ok"], log()), ("merge", True, ["main again"]))
@@ -1166,7 +1206,23 @@ check("commit with nothing staged commits every change the view shows, as before
 ggit(RA, "add", "one.txt", "deploy.pem")
 check("commit refuses when a key file the view hides is staged with the rest; nothing is committed",
       (row("scm_commit", message="with key"), ggit(RA, "log", "-1", "--format=%s")),
-      ({"ok": False, "status": "Not committed: a key file is staged. Unstage it in a terminal first."}, "everything"))
+      ({"ok": False, "status": "Not committed: deploy.pem looks like a key and is staged. Unstage it in a terminal first."}, "everything"))
+ggit(RA, "reset", "-q")
+(RA / "node_modules").mkdir()
+(RA / "node_modules" / "dep.js").write_text("dep\n")
+(RA / "outside").symlink_to(D)
+ggit(RA, "add", "one.txt", "node_modules/dep.js", "outside")
+check("commit's key check is the name rule alone: a staged node_modules file and a link leading outside go in with the rest",
+      (row("scm_commit", message="deps", only="staged")["ok"], sorted(ggit(RA, "show", "--name-only", "--format=", "HEAD").split("\n"))), (True, ["node_modules/dep.js", "one.txt", "outside"]))
+(RA / "one.txt").write_text("1 changed\n")
+(RA / "loose.txt").write_text("loose\n")
+subprocess.run(["git", "init", "-q", str(RA / "nested")], check=True)
+(RA / "nested" / "n.txt").write_text("n\n")
+check("Discard All with a repository of its own among the files: refused in plain words, nothing touched",
+      (row("scm_discard", paths=["one.txt", "loose.txt", "nested/"])["status"], (RA / "one.txt").read_text(), (RA / "loose.txt").exists(), (RA / "nested" / "n.txt").exists()),
+      ("Not discarded: nested is a folder with a git repository of its own. Delete it yourself if you mean to.", "1 changed\n", True, True))
+shutil.rmtree(RA / "nested")
+(RA / "loose.txt").unlink()
 
 # ---- a file named * is only that file, never a pattern that reaches the others (or the key files the view hides) ----
 ST = D / "star" / "repo"

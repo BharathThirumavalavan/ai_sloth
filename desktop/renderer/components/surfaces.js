@@ -193,7 +193,7 @@
       el.showModal();
       panel.focus();  // not its first control, whose focus ring would show however the dialog was opened; Tab reaches the controls
       animate(scrim, { opacity: [0, 1] }, 'effects-default');
-      animate(panel, { transform: ['translateY(-12px) scale(0.85)', 'translateY(0) scale(1)'], opacity: [0, 1] }, 'spatial-default', { opacity: 'effects-default' });
+      animate(panel, { transform: ['translateY(-12px) scale(0.85)', 'translateY(0px) scale(1)'], opacity: [0, 1] }, 'spatial-default', { opacity: 'effects-default' });
     };
     el.closeDialog = () => {
       animate(scrim, { opacity: 0 }, 'effects-fast');

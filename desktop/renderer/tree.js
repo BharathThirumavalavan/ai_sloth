@@ -2,10 +2,9 @@
   const ROW = 28, MOST = 5;
 
   // el becomes a row at depth (0 at the top); open: true or false for a row that folds, null for one that does not.
-  function row(el, depth, open = null) {
-    const twisty = document.createElement('span');
-    twisty.className = 'tree-twisty icon text-lg';
-    el.prepend(twisty);
+  // arrow: false for a row of a list that never folds, which keeps no room for the fold arrow.
+  function row(el, depth, open = null, arrow = true) {
+    if (arrow) el.prepend(Object.assign(document.createElement('span'), { className: 'tree-twisty icon text-lg' }));
     el.classList.add('tree-row', 'state-layer', 'cursor-pointer', 'select-none', 'font-sans', 'text-label-large');
     el.style.setProperty('--depth', depth);
     if (open !== null) el.setAttribute('aria-expanded', String(open));
