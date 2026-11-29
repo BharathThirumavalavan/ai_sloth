@@ -52,6 +52,11 @@ def _why_hidden(name):
     return ""
 
 
+def is_key(rel):
+    """Does a part of the path look like a key (a key file, or something in .ssh, .aws or .gnupg), by its name alone?"""
+    return any(_why_hidden(part) == LOCKED_WHY for part in PurePosixPath(rel).parts)
+
+
 class Changed(ValueError):
     """The file on disk is not the one the user opened: a save would lose what changed there."""
 
