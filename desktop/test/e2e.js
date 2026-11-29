@@ -2465,11 +2465,11 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await click(SAVE);
   await enforced(every('ask-each-time'), 'Hands on, saved for every task');
   // this task only: its position is kept as what differs from what is stored for every task
-  await click('[data-scope="task"]');
-  await until('this task only', `document.querySelector('[data-scope="task"]').getAttribute('aria-pressed') === 'true'`);
+  await click('.st-scope [data-id="task"]');
+  await until('this task only', `document.querySelector('.st-scope [data-id="task"]').getAttribute('aria-checked') === 'true'`);
   await click('#side-settings [data-id="part"]');
   await sleep(300);
-  assert.equal(await js(`return document.querySelector('[data-scope="task"]').getAttribute('aria-pressed')`), 'true', 'the page shown, picked again in the side bar, keeps "this task only"');
+  assert.equal(await js(`return document.querySelector('.st-scope [data-id="task"]').getAttribute('aria-checked')`), 'true', 'the page shown, picked again in the side bar, keeps "this task only"');
   await type2('[data-level-slider]', '1');
   await until('Moderate: on this machine by itself, outside every time', `${levelOn} === 'moderate' && ${kindValues} === 'ask,ask,${Array(5).fill('ask-each-time').join()}'`, 8000);
   await shot('settings-part');
@@ -2481,8 +2481,8 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await click('[data-task-reset="permissions"]');
   await until('the task follows every task again', `!document.querySelector('[data-task-reset]')`);
   // a mix of my own is no position; with every kind never allowed there is none either, and a position changes nothing
-  await click('[data-scope="all"]');
-  await until('every task', `document.querySelector('[data-scope="all"]').getAttribute('aria-pressed') === 'true' && ${levelOn} === 'hands'`);
+  await click('.st-scope [data-id="all"]');
+  await until('every task', `document.querySelector('.st-scope [data-id="all"]').getAttribute('aria-checked') === 'true' && ${levelOn} === 'hands'`);
   await choose('[data-kind="commit"]', 'ask');
   await until('a mix of my own', `${levelOn} === 'none' && document.querySelector('[data-level-words]').textContent === 'Your own mix' && document.activeElement.dataset.kind === 'commit'`);
   for (const k of KINDS) await choose(`[data-kind="${k}"]`, 'deny');
@@ -2497,8 +2497,8 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await until('back to the widest', `${levelOn} === 'vibe'`);
   await click(SAVE);
   await enforced(every('ask'), 'back to asking once, for every task');
-  await click('[data-scope="task"]');
-  await until('this task only', `document.querySelector('[data-scope="task"]').classList.contains('on')`);
+  await click('.st-scope [data-id="task"]');
+  await until('this task only', `document.querySelector('.st-scope [data-id="task"]').getAttribute('aria-checked') === 'true'`);
   await choose('[data-kind="slack-message"]', 'deny');
   await click(SAVE);
   await until('saved for this task', `document.querySelector('.st-said.ok')?.textContent === 'Saved for this task only.'`);

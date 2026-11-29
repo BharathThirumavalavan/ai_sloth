@@ -296,23 +296,38 @@
         button({ label: 'Reject', variant: 'quiet', onClick: () => onReject?.() })))] });
   }
 
-  function segmented({ options, selected, label, onChange }) {
-    const buttons = options.map((o) => h('button', { type: 'button', role: 'radio', 'data-id': o.id,
-      class: `group state-layer m-0 inline-flex h-7 cursor-pointer items-center gap-1 ${SHAPE.rest} border-0 bg-transparent px-3 font-sans text-label-large text-on-surface aria-checked:bg-secondary-container aria-checked:text-on-secondary-container` },
-    icon('check', { size: 16, cls: 'hidden group-aria-checked:inline-block' }), o.label));
+  // One of several buttons picked: a click or an arrow key moves the pick, and the corners move with it.
+  function pickOne(el, buttons, selected, onChange) {
     const set = (b) => {
       for (const x of buttons) {
+        x.setAttribute('role', 'radio');
         x.setAttribute('aria-checked', String(x === b));
         x.tabIndex = x === b ? 0 : -1;
       }
     };
-    buttons.forEach((b) => pressMorph(b));
     const choose = (b) => { morphCorners(buttons, () => set(b)); onChange(b.dataset.id); };
     for (const b of buttons) b.addEventListener('click', () => choose(b));
     set(buttons.find((b) => b.dataset.id === selected));
-    const el = h('div', { role: 'radiogroup', 'aria-label': label, class: 'button-group inline-flex self-start gap-0.5 rounded-full border border-outline-variant p-0.5' }, buttons);
     onArrows(el, buttons, choose);
     return el;
+  }
+
+  function segmented({ options, selected, label, onChange }) {
+    const buttons = options.map((o) => pressMorph(h('button', { type: 'button', 'data-id': o.id,
+      class: `group state-layer m-0 inline-flex h-7 cursor-pointer items-center gap-1 ${SHAPE.rest} border-0 bg-transparent px-3 font-sans text-label-large text-on-surface aria-checked:bg-secondary-container aria-checked:text-on-secondary-container` },
+    icon('check', { size: 16, cls: 'hidden group-aria-checked:inline-block' }), o.label)));
+    return pickOne(h('div', { role: 'radiogroup', 'aria-label': label, class: 'button-group inline-flex self-start gap-0.5 rounded-full border border-outline-variant p-0.5' }, buttons), buttons, selected, onChange);
+  }
+
+  // M3 Expressive's connected button group, extra small: tonal buttons 2px apart, the picked one in the secondary colour.
+  function connectedGroup({ options, selected, label, onChange }) {
+    const buttons = options.map((o) => {
+      const b = button({ label: o.label, variant: 'tonal', size: 32 });
+      b.dataset.id = o.id;
+      b.classList.add('aria-checked:bg-secondary', 'aria-checked:text-on-secondary');
+      return b;
+    });
+    return pickOne(h('div', { role: 'radiogroup', 'aria-label': label, class: 'button-group inline-flex self-start gap-0.5' }, buttons), buttons, selected, onChange);
   }
 
   function assigneePicker(names, onPick) {
@@ -389,5 +404,5 @@
       h('div', {}, button({ label: 'Delete', icon: 'delete', variant: 'quiet', onClick: () => onDelete?.() })));
   }
 
-  Object.assign(root.M3, { agentRow, agentsChip, stageList, stageCard, planList,taskCard, boardColumn, statusBar, searchField, approvalCard, deviationCard, ruleRow, ruleProposalCard, reviewComment, infoComment, segmented });
+  Object.assign(root.M3, { agentRow, agentsChip, stageList, stageCard, planList,taskCard, boardColumn, statusBar, searchField, approvalCard, deviationCard, ruleRow, ruleProposalCard, reviewComment, infoComment, segmented, connectedGroup });
 })(window);

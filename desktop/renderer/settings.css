@@ -46,9 +46,6 @@ button.st-row:hover, .st-row.open { background: var(--color-surface-container); 
 .st-row .st-v.st-pill::after { content: 'expand_more'; font-family: 'Material Symbols Rounded'; font-size: 18px; line-height: 1; color: var(--color-on-surface-variant); }
 .st-row.open .st-v.st-pill::after { content: 'expand_less'; }
 button.st-row:has(.st-pill)::after { content: none; }
-.st-scope .seg { height: 32px; padding: 2px; gap: 2px; border: 0; border-radius: 9999px; background: var(--color-surface-container-low); }
-.st-scope .seg button { border: 0; border-radius: 9999px; color: var(--color-on-surface-variant); }
-.st-scope .seg button.on { background: var(--color-secondary-container); color: var(--color-on-secondary-container); }
 .st-row .st-v { margin-left: auto; color: var(--color-on-surface-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .st-row.static > :last-child:not(:first-child) { margin-left: auto; }
 .st-row > span:first-child, .st-row > b { white-space: nowrap; }
