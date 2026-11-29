@@ -36,12 +36,13 @@
   }
 
   // M3's outlined text field with its label above it, as desktop forms show it; the filled one is a pill with its label inside.
-  function textField({ label, value = '', placeholder, icon: name, rows = 1, mono = false, maxlength, variant = 'outlined', onInput } = {}) {
+  // grow: one line that grows as the text does, up to six, then scrolls.
+  function textField({ label, value = '', placeholder, icon: name, rows = 1, grow = false, mono = false, maxlength, variant = 'outlined', onInput } = {}) {
     const filled = variant === 'filled';
     const look = filled ? 'border-0 bg-transparent p-0 placeholder:text-on-surface-variant/70'
       : `rounded-extra-small border border-outline bg-transparent px-3 py-2 placeholder:text-on-surface-variant hover:border-on-surface focus:border-primary focus:outline-1 focus:outline-primary ${name ? 'pr-10' : ''}`;
-    const input = h(rows > 1 ? 'textarea' : 'input', { rows: rows > 1 ? String(rows) : null, placeholder, maxlength, spellcheck: 'false', 'aria-label': label,
-      class: `box-border w-full text-on-surface outline-none ${look} ${mono ? 'font-mono text-code' : 'font-sans text-body-large'} ${rows > 1 ? 'resize-none' : ''}` });
+    const input = h(rows > 1 || grow ? 'textarea' : 'input', { rows: grow ? '1' : rows > 1 ? String(rows) : null, placeholder, maxlength, spellcheck: 'false', 'aria-label': label || placeholder,
+      class: `box-border w-full text-on-surface outline-none ${look} ${mono ? 'font-mono text-code' : 'font-sans text-body-large'} ${rows > 1 || grow ? 'resize-none' : ''} ${grow ? 'field-sizing-content max-h-30 overflow-y-auto placeholder:truncate placeholder-shown:max-h-5 placeholder-shown:overflow-hidden' : ''}` });
     input.value = value;
     if (onInput) input.addEventListener('input', () => onInput(input.value));
     const end = name && icon(name, { cls: `pointer-events-none text-on-surface-variant ${filled ? '' : 'absolute right-3'}` });

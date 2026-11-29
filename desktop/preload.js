@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('sloth', {
   clipboardImage: () => ipcRenderer.invoke('clipboard:image'),
   open: (link) => ipcRenderer.invoke('open', link),
   copy: (text) => ipcRenderer.invoke('copy', text),
+  reveal: (repo, file) => ipcRenderer.invoke('reveal', repo, file),
   // the editor's text and its language, for its syntax errors: the app parses it and never runs it
   checkSyntax: (lang, text) => ipcRenderer.invoke('syntax:check', lang, text),
   win: (what) => ipcRenderer.send('win', what === 'min' || what === 'max' ? what : 'close'),
