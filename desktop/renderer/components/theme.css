@@ -120,6 +120,45 @@
   --ease-standard-decelerate: cubic-bezier(0, 0, 0, 1);
 }
 
+/* A light background (Settings, Appearance) takes M3's light tones: tone 90 containers with tone 10 words, accents
+   dark enough to read on near-white, containers a step darker than the page. */
+:root[data-scheme="light"] {
+  --color-surface-bright: var(--theme-background);
+  --color-surface-container-lowest: oklch(from var(--theme-background) calc(l + 0.03) c h);
+  --color-surface-container-low: oklch(from var(--theme-background) calc(l - 0.02) c h);
+  --color-surface-container: oklch(from var(--theme-background) calc(l - 0.035) c h);
+  --color-surface-container-high: oklch(from var(--theme-background) calc(l - 0.05) c h);
+  --color-surface-container-highest: oklch(from var(--theme-background) calc(l - 0.07) c h);
+  --color-outline: oklch(from var(--theme-background) 0.55 calc(c * 2) h);
+  --color-outline-variant: oklch(from var(--theme-background) 0.82 calc(c * 2) h);
+  --color-primary: oklch(from var(--theme-primary) 0.5 calc(c * 0.9) h);
+  --color-on-primary: oklch(from var(--theme-primary) 0.98 0.01 h);
+  --color-primary-container: oklch(from var(--theme-primary) 0.9 calc(c * 0.4) h);
+  --color-on-primary-container: oklch(from var(--theme-primary) 0.25 calc(c * 0.6) h);
+  --color-secondary: oklch(from var(--theme-secondary) 0.45 c h);
+  --color-on-secondary: oklch(from var(--theme-secondary) 0.98 0.01 h);
+  --color-secondary-container: oklch(from var(--theme-secondary) 0.9 calc(c * 0.6) h);
+  --color-on-secondary-container: oklch(from var(--theme-secondary) 0.25 c h);
+  --color-tertiary: oklch(from var(--theme-tertiary) 0.6 calc(c * 1.1) h);
+  --color-on-tertiary: oklch(from var(--theme-tertiary) 0.98 0.01 h);
+  --color-inverse-primary: oklch(from var(--theme-primary) 0.8 c h);
+  --color-neutral-container: oklch(from var(--theme-background) calc(l - 0.08) c h);
+  --color-on-neutral-container: var(--color-on-surface);
+  --color-neutral-icon: var(--color-on-surface-variant);
+  --color-fail-container: #ffdadb;
+  --color-on-fail-container: #40000e;
+  --color-fail-icon: #b3261e;
+  --color-warn-container: #f6e388;
+  --color-on-warn-container: #221b00;
+  --color-warn-icon: #6d5e00;
+  --color-success-container: #b8f0cf;
+  --color-on-success-container: #00210f;
+  --color-success-icon: #006d3d;
+  --color-info-container: #cce5ff;
+  --color-on-info-container: #001e31;
+  --color-info-icon: #00629b;
+}
+
 /* M3's Expressive springs: stiffness and damping ratio */
 @theme static {
   --spring-spatial-fast: 800 0.6;
