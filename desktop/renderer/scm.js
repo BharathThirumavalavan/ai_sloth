@@ -244,7 +244,7 @@ async function checkoutTo(repo, mode) {
   const make = async () => (detached ? checkout(name.value.trim()) : done(await gitDo(repo.repo, 'scm_checkout', { new: name.value }, 'Create branch')));
   name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); make(); } });
   const tip = { cloud: (id) => `${id}: ${detached ? 'checked out detached' : 'checked out as a local branch that tracks it'}`, sell: (id) => `${id}: checked out detached` };
-  const list = M3.list({ label: 'Branches', selected: r.current, onSelect: (id) => { if (detached || id !== r.current) checkout(id); },
+  const list = M3.list({ label: 'Branches', selected: r.current, onSelect: (id) => (detached || id !== r.current ? checkout(id) : d.closeDialog()),  // the branch it is on: nothing to do, as VS Code's picker
     items: refItems(r, () => true, !detached).map((it) => ({ ...it, title: tip[it.icon]?.(it.id) || it.id })) });
   const other = !detached && textButton('Checkout detached…', () => { d.closeDialog(); checkoutTo(repo, 'detached'); }, { 'data-branch-detached': '' });
   const d = scmDialog({ headline: { create: 'Create branch', detached: 'Checkout to (Detached)…' }[mode] || 'Checkout to…', hook: 'branches', actions: [...(other ? [other] : []), cancelButton(() => d)],

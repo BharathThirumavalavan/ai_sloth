@@ -610,7 +610,7 @@ function paintSideBar() {
   // a part of one section shows its header as the side bar's title, open, as VS Code does for a single view
   const solo = groups.length === 1 && groups[0].querySelector(':scope > .fold, :scope > .side-title > .fold') ? groups[0] : null;
   solo?.classList.remove('is-folded');
-  document.querySelectorAll('#side .group').forEach((g) => g.classList.toggle('solo', g === solo));
+  document.querySelectorAll('#side .group').forEach((g) => { g.classList.toggle('solo', g === solo); g.querySelector('.fold')?.setAttribute('tabindex', g === solo ? '-1' : '0'); });  // solo: a heading, never folded
   $('#side').classList.toggle('solo', !!solo);
   const [first] = Panes.paint(groups.sort((a, b) => a.style.order - b.style.order), tab);
   document.querySelectorAll('#side .group').forEach((g) => g.classList.toggle('first', g === first));
@@ -1220,7 +1220,9 @@ function wire() {
   Panes.reloads('files', () => S.filesTree.refresh());
   Panes.reloads('team', refreshTeam);
   // deepest first, so every folder is closed, not only the outer ones (a stuck copy of a row is not the row)
-  $('#files-collapse').addEventListener('click', () => [...document.querySelectorAll('#grp-files .ft-dir[aria-expanded="true"]')].filter((r) => !r.closest('.tree-sticky')).reverse().forEach((r) => r.click()));
+  const openDirs = () => [...document.querySelectorAll('#grp-files .ft-dir[aria-expanded="true"]')].filter((r) => !r.closest('.tree-sticky'));
+  $('#files-collapse').addEventListener('click', () => openDirs().reverse().forEach((r) => r.click()));
+  $('#files-collapse').addEventListener('pointerenter', (e) => { e.currentTarget.dataset.tip = openDirs().length ? 'Collapse all folders' : 'No folder is open: nothing to collapse'; });
   // links in notes, the footer and the panel; a known term shows its meaning under the input
   const follow = (e) => {
     const linked = e.target.closest?.('[data-href]'), term = e.target.closest?.('[data-term]');
