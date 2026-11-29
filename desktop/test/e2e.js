@@ -2298,7 +2298,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await until('not saved, and says what is missing', `document.querySelector('.st-said.bad')?.textContent === 'Not saved: a new session needs a name and a role.'`);
   await type2('.st-edit .st-grid4 input', 'builder');
   await click('.st-edit .st-grid4 [aria-haspopup=menu]');
-  await until('the Role menu: the two roles a helper session may have, none checked', `${menuWords}.join('|') === 'builder|tester'`);
+  await until('the Role menu: the two roles a helper session may have, none checked', `${menuWords}.join('|') === 'Builder|Tester'`);
   await shot('t037-settings-role-menu');
   await js(`${lastMenu}.querySelector('[data-value="builder"]').click()`);
   await type2('.st-edit .st-grid4 input[list]', 'sonnet');
