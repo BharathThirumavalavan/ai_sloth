@@ -107,7 +107,7 @@ module.exports = (step, T) => {
       return [Math.round(items.width), Math.round(items.left - box.left), Math.round(items.right - box.right), Math.round((items.left - c.left) - (c.right - items.right))]`;
     const notice = 'Transcript saving is off, inherited CLAUDE_CODE_CHILD_SESSION marker · restart with CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1 to keep future transcripts';
     await T.size(1600, 1000);
-    await T.js(`setLayout({ ...S.layout, sideOpen: false })`);
+    await T.js(`setLayout(Layout.layoutOf({ activity: S.layout.activity, sideOpen: false }))`);  // the chat alone in one group, whatever earlier parts split
     await T.until('the chat wider than the column', `document.querySelector('#chat-box').getBoundingClientRect().width > 900`);
     assert.deepEqual(await T.js(column), [800, 0, 0, 0], 'at 1600: the messages 800px wide, centred, the message box under them edge to edge');
     const warn = `S.team.team.coordinator.notice = ${JSON.stringify(notice)}; paintTop();`;  // again before each look: a team poll drops it
