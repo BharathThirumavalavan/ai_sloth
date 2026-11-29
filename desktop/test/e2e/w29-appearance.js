@@ -25,8 +25,10 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#view-settings [data-hex]')].map((x) => x.closest('.st-row').firstChild.textContent)`),
       ['Primary (selection and buttons)', 'Secondary', 'Tertiary (indicators)', 'Background'], 'the colours named by what they do');
     assert.equal(await drawn('#view-settings [data-preview] button', 'backgroundColor'), 'rgb(81, 215, 239)', 'the preview\'s filled button in the default primary');
-    assert.deepEqual(await T.js(`return [...document.querySelector('#view-settings [data-preview]').children].map((x) => { const r = x.getBoundingClientRect(); return [r.top + r.height / 2, Math.round(r.height)]; })`).then((r) => [Math.max(...r.map(([mid]) => mid)) - Math.min(...r.map(([mid]) => mid)) <= 1, r[0][1] === r[1][1]]),
-      [true, true], 'the preview\'s button, chip, card and bubble on one centre line, the chip as tall as the button');
+    // a narrow group wraps the preview: the parts that share its first row are on one centre line
+    assert.deepEqual(await T.js(`return [...document.querySelector('#view-settings [data-preview]').children].map((x) => { const r = x.getBoundingClientRect(); return [r.top + r.height / 2, Math.round(r.height), r.top, r.bottom]; })`)
+      .then((r) => { const row = r.filter(([, , top]) => top < r[0][3]); return [Math.max(...row.map(([mid]) => mid)) - Math.min(...row.map(([mid]) => mid)) <= 1, r[0][1] === r[1][1]]; }),
+      [true, true], 'the preview\'s button, chip, card and bubble on one centre line per row, the chip as tall as the button');
     await T.shot('w29-appearance-default');
 
     await T.js(`const p = document.querySelector('[data-colour=primary]'); p.value = '#6750a4'; p.dispatchEvent(new Event('input', { bubbles: true }));`);
