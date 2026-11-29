@@ -90,14 +90,19 @@ module.exports = (step, T) => {
     await T.js(`document.querySelector('.egroup [data-key="newtask"] [data-part=close]')?.click()`);
   });
 
-  step('W36 Settings wears its own pink only where it is picked: the Settings icon of the sidebar tabs and the Settings tab; the Chat tab keeps the teal', async () => {
-    const role = (n) => T.js(`const s = Object.assign(document.createElement('span'), { style: 'background: var(--color-${n})' }); document.body.append(s); const c = getComputedStyle(s).backgroundColor; s.remove(); return c`);
-    const pink = await role('settings-container');
+  step('W36 Settings wears its own pink only where it is picked: the Settings icon of the sidebar tabs, the Settings tab and its picked page in its side bar menu; the Chat tab, other side bar menus and the Settings pages keep the teal', async () => {
+    const role = (n, sel = 'body') => T.js(`const s = Object.assign(document.createElement('span'), { style: 'background: var(--color-${n})' }); document.querySelector('${sel}').append(s); const c = getComputedStyle(s).backgroundColor; s.remove(); return c`);
+    const pink = await role('settings-container'), tealBox = await role('primary-container');
+    assert.notEqual(pink, tealBox, 'the Settings pink is not the teal');
     await T.js(`Settings.open()`);
     await T.until('the Settings tab picked', `!!document.querySelector('.egroup [data-tab-kind="settings"][aria-selected="true"]')`);
     await T.sleep(400);
     assert.equal(await T.js(`return getComputedStyle(document.querySelector('#settings-open')).backgroundColor`), pink, 'the picked Settings icon is pink');
     assert.equal(await T.js(`return getComputedStyle(document.querySelector('.egroup [data-tab-kind="settings"][aria-selected="true"]')).backgroundColor`), pink, 'the picked Settings tab is pink');
+    const pickedPage = '#side-settings [role="listbox"] [aria-selected="true"] > span > span';
+    await T.until('a picked Settings page row', `!!document.querySelector('${pickedPage}')`);
+    assert.equal(await T.js(`return getComputedStyle(document.querySelector('${pickedPage}')).backgroundColor`), pink, 'the picked Settings page row is pink');
+    for (const sel of ['#side-scroll', '#view-settings']) assert.equal(await role('primary-container', sel), tealBox, `${sel} keeps the teal`);
     await T.shot('w36-settings-pink');
     await T.click(CHAT);
     await T.until('the Chat tab picked', `!!document.querySelector('.egroup [data-tab-kind="chat"][aria-selected="true"]')`);
