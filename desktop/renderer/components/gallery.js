@@ -78,7 +78,7 @@
     row(cell('FAB at rest', M3.fab({ icon: 'edit', label: 'Edit this note' })),
       cell('editing', h('div', { id: 'edit-spot-demo' }, M3.editActions({ id: 'demo', label: 'Edit this note', editing: true, saveTitle: 'Save (ctrl+s)',
         menu: [{ value: 'revert', icon: 'undo', label: 'Revert changes' }, 'divider', { value: 'delete', icon: 'delete', label: 'Delete' }] }))),
-      cell('asking', M3.editActions({ id: 'demo', question: { text: 'Delete this note?', answers: [{ id: 'yes', label: 'Delete', tone: 'yes' }, { id: 'no', label: 'Keep', variant: 'text' }] } }))));
+      cell('asking', M3.editActions({ id: 'demo', question: { text: 'Delete this note?', answers: [{ id: 'yes', icon: 'check', tone: 'yes', title: 'Yes, delete this note' }, { id: 'no', icon: 'close', title: 'No, keep it' }] } }))));
   section('button-group', 'Button groups and the action pill',
     row(cell('one toggle', M3.buttonGroup({ buttons: [M3.iconButton({ icon: 'edit', label: 'Edit this note', toggle: true, size: 48 })] })),
       cell('connected, one selected', M3.buttonGroup({ label: 'View', buttons: [M3.iconButton({ icon: 'code', label: 'Source', toggle: true, size: 48 }),
