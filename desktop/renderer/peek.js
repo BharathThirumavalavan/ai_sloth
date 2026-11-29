@@ -14,7 +14,7 @@ function peekShown() {
   const page = $('#page-session'), g = !page.hidden && [...G.values()].find((x) => x.body === page.parentElement), t = g && activeTab(g.id);
   return isSessionTab(t) ? { role: t.role, smith: t.kind === 'smith' } : null;
 }
-const shellShown = () => /^term:(.+)$/.exec(Panel.shown() || '')?.[1] ?? null;
+const shellShown = () => (Panel.shown() || '').startsWith(SHELL_TAB) ? shellName(Panel.shown()) : null;
 
 function openSession(role, smith = false) {
   const tab = sessionTab(role, smith), g = Layout.groupOf(S.layout, tab.key);
@@ -25,11 +25,14 @@ function hideSession(role, smith = false) {
   if (g) closeTab(key, g.id);
 }
 
-// ---- the bottom panel's plain terminals (terminal-1, terminal-2 …): the window's own (main.js shell:*), not the Team's.
-// Its tool is VS Code's Kill Terminal; one whose shell ends leaves the panel.
-const shellTabs = () => [...document.querySelectorAll('#panel-tabs [data-panel^="term:"]')].map((b) => b.dataset.panel);
+// ---- the bottom panel's plain terminals (terminal-1, terminal-2 …): the window's own, not the Team's.
+// Its tool kills the terminal; one whose shell ends leaves the panel.
+const SHELL_PREFIX = 'terminal-', SHELL_TAB = 'term:';
+const shellId = (name) => SHELL_TAB + name;
+const shellName = (id) => id.slice(SHELL_TAB.length);
+const shellTabs = () => [...document.querySelectorAll(`#panel-tabs [data-panel^="${SHELL_TAB}"]`)].map((b) => b.dataset.panel);
 function shellPanelTab(name) {
-  const id = `term:${name}`, n = Number(name.slice(9));
+  const id = shellId(name), n = Number(name.slice(SHELL_PREFIX.length));
   if (!Panel.has(id)) {
     Panel.register({ id, title: n > 1 ? `Terminal ${n}` : 'Terminal', icon: 'terminal', order: 20 + n,
       toolbar: (el) => el.append(withId(M3.iconButton({ icon: 'delete', label: 'Kill the terminal', onClick: () => closeShell(name) }), 'shell-kill')),
@@ -40,7 +43,7 @@ function shellPanelTab(name) {
 async function syncShells() {
   const names = await api.shells.list();
   for (const name of names) shellPanelTab(name);
-  for (const id of shellTabs()) if (!names.includes(id.slice(5))) Panel.unregister(id);
+  for (const id of shellTabs()) if (!names.includes(shellName(id))) Panel.unregister(id);
   syncTerms();
 }
 async function openShell(folder) {
@@ -50,7 +53,7 @@ async function openShell(folder) {
 }
 async function closeShell(name) {
   S.terms.delete(name);
-  Panel.unregister(`term:${name}`);
+  Panel.unregister(shellId(name));
   await api.shells.close(name);
 }
 function toggleTerminal() {  // ctrl+`: shut from a terminal; else the last terminal shown, or a new one when there is none
@@ -287,7 +290,7 @@ function wirePeek() {
   api.term.onEnd((name) => {
     const t = S.terms.get(name);
     if (t) { t.live = false; paintTerms(); }
-    if (name.startsWith('terminal-')) syncShells();
+    if (name.startsWith(SHELL_PREFIX)) syncShells();
   });
   // the card's number keys, on the page that shows it (the chat's own box keeps its digits)
   $('#page-session').addEventListener('keydown', (e) => {
