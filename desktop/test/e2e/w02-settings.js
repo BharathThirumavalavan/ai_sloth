@@ -43,6 +43,7 @@ module.exports = (step, T) => {
     await tabsAre('a change not saved shows the dot', ['Chat', 'Settings*!']);
     assert.deepEqual(await T.js(`const x = document.querySelector('${TAB} [data-part=close]'); return [x.textContent, x.getAttribute('aria-label'), getComputedStyle(x).opacity]`),
       ['circle', 'Close Settings: not saved, asks first', '1'], 'a dot in place of the ×');
+    await T.until('Save risen in', `((b) => b && Math.round(b.closest('.group-body').getBoundingClientRect().bottom - b.getBoundingClientRect().bottom) === 24)(document.querySelector('${SAVE}'))`);
     assert.deepEqual(await T.js(`const b = document.querySelector('${SAVE}'), r = b.getBoundingClientRect(), g = b.closest('.group-body').getBoundingClientRect();
       return [b.textContent, b.getAttribute('aria-label'), Math.round(g.right - r.right), Math.round(g.bottom - r.bottom), getComputedStyle(b).boxShadow !== 'none']`),
     ['saveSave', 'Save your changes', 24, 24, true], 'a change brings Save: an extended button with its icon, raised, at the page\'s bottom right');
