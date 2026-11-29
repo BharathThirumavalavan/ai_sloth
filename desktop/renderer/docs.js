@@ -51,7 +51,7 @@ const isDirty = (key) => {
 const shownPage = (sel) => !$(sel).hidden && !!$(sel).closest('.group-body');
 
 // A tab's actions: { id, kind, place ('top' on the strip, 'float' in a bottom-right group, 'centre' worded), group, title, icon, text,
-// variant ('filled' only for Save), tone, order, run, when, pressed, disabled }; nothing is highlighted at rest.
+// variant ('filled' only for Save), tone, question (a group asked in words), order, run, when, pressed, disabled }; nothing is highlighted at rest.
 let ACTIONS = [
   // VS Code's markdown preview: one plain button, its icon the view shown
   { id: 'md-view', kind: '*', place: 'float', group: 'view', order: 30, when: (t) => !!mdMode(t),
@@ -317,7 +317,12 @@ function paintActions(g, tab) {
   // the buttons stay while only their state changes, so a toggle morphs into its new state
   const names = [...new Set(float.map((x) => x.a.group))], was = new Set([...g.groups.children].map((el) => el.dataset.group));
   if (keyed(g.groups, [tab?.key, float.map(({ a, pressed, text }) => [a.id, a.group, pressed !== null, text])], () => names.map((name) => {
-    const mine = float.filter((x) => x.a.group === name);
+    const mine = float.filter((x) => x.a.group === name), ask = mine[0].a.question;
+    // a question asked in place: its words, then its worded answers in one pill
+    if (ask) {
+      return withId(M3.buttonGroup({ label: ask, buttons: [h('span', { class: 'px-4 font-sans text-label-large text-on-surface', text: ask }),
+        ...mine.map(({ a, title, text, off }) => M3.tooltip(withId(M3.button({ label: text, variant: a.variant || 'filled', size: 48, disabled: off }), null, { 'data-action': a.id, 'data-tone': a.tone, 'aria-label': title }), title))] }), null, { 'data-group': name });
+    }
     return withId(mine[0].text ? extended(mine[0]) : M3.buttonGroup({ buttons: mine.map(({ a, title, icon, pressed, off }) => withId(M3.iconButton({ icon, label: title, variant: a.variant, toggle: pressed !== null, selected: !!pressed, size: 48, disabled: off }),
       null, { 'data-action': a.id, 'data-tone': a.tone })) }), null, { 'data-group': name });
   }))) {
