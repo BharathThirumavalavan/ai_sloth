@@ -125,6 +125,7 @@ functions.
 | `ruleProposalCard` | `rule`, `language` and `maps`, as for `ruleRow`. `onApprove()`. `onReject()` | `M3.ruleProposalCard({ rule, language, maps, onApprove, onReject })` |
 | `reviewComment` | `author` (`'Code review'`). `icon`. `severity` (`'Blocking'`). `text`. `line`. `assignees`: names for the picker. `onAction({ action, comment, assignee })`: Assign, Resolve and Close open a composer (the choice, "How to fix (optional)", the assignee for Assign) whose button sends `'assign'`, `'resolve'` or `'close'` with the typed `comment`; Cancel and Reply send `'cancel'` and `'reply'` at once | `M3.reviewComment({ text, line: 44, assignees: ['Builder'], onAction })` |
 | `infoComment` | `author` (`'SonarQube'`). `icon`. `text`. `line`. `onDelete()`, its only action | `M3.infoComment({ text: 'Magic number 250.', line: 53, onDelete })` |
+| `progressCircle` | `size` (24). `label`. M3's circular progress indicator, indeterminate: an arc in the primary that turns | `M3.progressCircle({ label: 'Checking' })` |
 | `connectedGroup` | `options`: `[{ id, label }]`. `selected` (an id). `label`. `onChange(id)`. M3 Expressive's connected button group, extra small: 32 px tonal buttons 2 px apart, the pick filled in the primary with a check before its label; arrows move it | `M3.connectedGroup({ label: 'Where', selected: 'all', options: [{ id: 'all', label: 'Every task' }, { id: 'task', label: 'This task only' }], onChange })` |
 
 ### Shared helpers (`core.js`)
@@ -150,9 +151,10 @@ functions.
   `secondary`, `tertiary` and `error`, each with its `on-`, `-container` and `on-...-container` forms; `inverse-surface`,
   `inverse-on-surface`, `inverse-primary`, `scrim`. The status roles are `neutral`, `fail`, `warn`, `success` and
   `info`, each as `X-container`, `on-X-container` and `X-icon`.
-- Area colours: `settings-primary` (Settings' pink, from `--theme-settings`) and `task-primary` (the task area's warm
-  yellow, from `--theme-task`), each with its `on-`, `-container` and `on-...-container` forms, made with the primary's
-  tones. Inside Settings and inside `[data-task-area]` they take the primary roles, so components there need no change.
+- Area colours: `settings-primary` (Settings' pink, from `--theme-settings`), `task-primary` (the task area's warm
+  yellow, from `--theme-task`) and `user-primary` (the avatar's green), each with its `on-`, `-container` and
+  `on-...-container` forms, made with the primary's tones. Inside Settings, `[data-task-area]` and the profile card they
+  take the primary roles, so components there need no change.
 - Elevation: `shadow-level-1` to `shadow-level-5`, and the tone of each level as `bg-level-0` to `bg-level-5`.
 - Corners: `rounded-extra-small` (4), `small` (8), `medium` (12), `large` (16), `large-increased` (20),
   `extra-large` (28), `extra-large-increased` (32), `extra-extra-large` (48), and `rounded-full`.
