@@ -2026,6 +2026,7 @@ step('a session\'s page has no header while it runs; stopped, its last screen an
   const model = `document.querySelector('#resume-card [aria-haspopup=menu]')?.value`;
   await click('#grp-team .card[data-role="coordinator"]:not(.smith)');
   await until('the coordinator\'s page, no header and no tools while it runs', `!document.querySelector('#view-peek').hidden && activeTab()?.key === 'session:coordinator' && !document.querySelector('#view-peek .view-head') && !document.querySelector('#peek-session').childElementCount`);
+  await until('its screen read while it runs', `document.querySelectorAll('#peek-screen .sl').length > 0`, 8000);
   const was = fs.readFileSync(sf, 'utf8'), st = JSON.parse(was);
   delete st.coordinator;  // its terminal gone: stopped
   fs.writeFileSync(sf, JSON.stringify(st));
