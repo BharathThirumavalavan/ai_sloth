@@ -54,10 +54,13 @@ module.exports = (step, T) => {
     await T.shot('w37-note-editing');
     await T.click(ACT('note-delete'));
     await T.until('asks', `!!document.querySelector('${ACT('note-delete-yes')}')`);
-    assert.deepEqual(await floats(), [['note-delete-yes', 'note-delete-no'], ['note-cancel', 'note-save']]);
+    assert.deepEqual(await floats(), [['note-delete-yes', 'note-delete-no']], 'while it asks, Cancel and Save are out of the way');
+    assert.deepEqual(await T.js(`const g = document.querySelector('${G} .page-actions [data-group="delete"]'); return [g.textContent, [...g.querySelectorAll('[data-action]')].map((b) => b.dataset.variant)]`),
+      ['Delete this note?DeleteKeep', ['filled', 'quiet']], 'the question in words: a filled red Delete and a plain Keep');
+    assert.deepEqual(await filled(), ['note-delete-yes'], 'Delete is the one filled button while it asks');
     await T.shot('w37-note-delete-ask');
     await T.click(ACT('note-delete-no'));
-    await T.until('kept, Delete back', `!!document.querySelector('${ACT('note-delete')}')`);
+    await T.until('Keep: back to editing with Cancel and Save', `!!document.querySelector('${ACT('note-delete')}') && !!document.querySelector('${ACT('note-save')}') && !!document.querySelector('${ACT('note-cancel')}') && !document.querySelector('#pad-box').hidden`);
     await T.js(`document.querySelector('#pad-new-text').value = 'thrown away'`);
     await T.click(ACT('note-cancel'));
     await T.until('Cancel: the text as it was, Edit back', `document.querySelector('#pad-box').hidden && !!document.querySelector('${ACT('note-edit')}') && document.querySelector('#pad-body .pad-text').textContent.startsWith('Lay the nodes')`);
@@ -253,9 +256,11 @@ Saved from W37.`)}`);
     assert.deepEqual(await filled(), ['skill-save'], 'Save is the only filled button');
     await T.click(ACT('skill-remove'));
     await T.until('asks', `!!document.querySelector('${ACT('skill-remove-yes')}')`);
+    assert.deepEqual(await floats(), [['skill-remove-yes', 'skill-remove-no']], 'while it asks, Cancel and Save are out of the way');
+    assert.equal(await T.text(`${G} .page-actions [data-group="remove"]`), 'Remove this skill?RemoveKeep');
     await T.shot('w37-skill-remove-ask');
     await T.click(ACT('skill-remove-no'));
-    await T.until('Remove back', `!!document.querySelector('${ACT('skill-remove')}')`);
+    await T.until('Keep: back to editing', `!!document.querySelector('${ACT('skill-remove')}') && !!document.querySelector('${ACT('skill-save')}')`);
     await T.js(`document.querySelector('${G} .skill-form textarea').focus()`);
     T.key('Escape');
     await T.until('Esc cancels: Edit alone again', `!!document.querySelector('${ACT('skill-edit')}') && !document.querySelector('${ACT('skill-remove')}') && !document.querySelector('${G} .skill-form')`);

@@ -1322,11 +1322,12 @@ step('the notepad: you write on it, pin a note from the chat, a session adds to 
   await click(NOTE_ACT('note-save'));
   await until('the entry shows the change', `document.querySelector('#pad-box').hidden && document.querySelector('.pad-entry.open .pad-text')?.textContent.startsWith('pnpm test reminders runs the seven cases') && document.querySelector(${JSON.stringify(NOTE_NAME)})?.textContent === 'Test command'`);
   assert.equal(fx.rows('notepad.jsonl').at(-1).edited_by, 'you');
-  // Delete shows only while editing, beside Save and Cancel; its question's tick and cross take its place, and Save does not move
+  // Delete shows only while editing, beside Save and Cancel; it asks in words, Save and Cancel out of the way meanwhile
   await click(NOTE_ACT('note-edit'));
   await until('editing: Delete shows', `!!document.querySelector(${JSON.stringify(NOTE_ACT('note-delete'))})`);
-  await steady('pad-confirm', [[NOTE_ACT('note-save'), [0, 2, 5]]], () => click(NOTE_ACT('note-delete')));
-  await until('asks first', `!!document.querySelector(${JSON.stringify(NOTE_ACT('note-delete-yes'))}) && document.querySelector(${JSON.stringify(NOTE_ACT('note-delete-yes'))}).getAttribute('aria-label') === 'Yes, delete this note'`);
+  await click(NOTE_ACT('note-delete'));
+  await until('asks first', `document.querySelector(${JSON.stringify(NOTE_ACT('note-delete-yes'))})?.getAttribute('aria-label') === 'Yes, delete this note' && !document.querySelector(${JSON.stringify(NOTE_ACT('note-save'))})`);
+  await shot('pad-confirm');
   assert.equal(fx.rows('notepad.jsonl').length, 4);
   await click(NOTE_ACT('note-delete-yes'));
   await until('removed, and the box closed', `document.querySelector('#pad-box').hidden && document.querySelector('#pad-body .pad-entry')?.dataset.entry !== 'n3' && document.querySelectorAll('#grp-pad .pad-row').length === 2`);
