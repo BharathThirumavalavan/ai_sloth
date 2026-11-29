@@ -9,7 +9,7 @@ export AI_SLOTH_DESKTOP="$APP"
 . "$APP/../skill/scripts/paths.sh"
 GROUP="$CLAUDE_GROUP_SKILL/scripts/group.sh"
 PY="$AI_SLOTH_PY"
-SPACES="$(readlink -f "${SHARED_SPACE_ROOT:-$HOME/.claude/shared-spaces}")"
+SPACES="$(readlink -m "${SHARED_SPACE_ROOT:-$HOME/.claude/shared-spaces}")"  # -m: a new machine has no such folder yet
 LOG="${XDG_STATE_HOME:-$HOME/.local/state}/ai_sloth/desktop.log"
 ELECTRON="$AI_SLOTH_ELECTRON"  # Electron from npm, or the AppImage file itself
 SETTINGS="$(dirname "$GROUP")/settings.py"  # presets: how many sessions a task starts with, their models, the steps, the side bar
@@ -37,11 +37,11 @@ to them. It works in a folder you name, or makes the task's folder with a git wo
                                  low = one session that plans and builds, medium = the three (the default),
                                  high = the three on the strongest model, custom or a name = one of your own.
                                  In a terminal with no folder named and no task here yet, it first asks: the task
-                                 name or Linear link, the repositories or groups (blank: this folder as it is), each
+                                 name or issue link, the repositories or groups (blank: this folder as it is), each
                                  repository's settings files, and whether to start the services. Repositories make
                                  tasks/<ID> here with a worktree each on branch <id>: a frontend's port is the task
                                  number, the others +1000 each.
-  ai_sloth start <name or Linear link> --repos <repositories or groups> [--services yes|no] [--root <folder>]
+  ai_sloth start <name or issue link> --repos <repositories or groups> [--services yes|no] [--root <folder>]
                                  the same without questions (settings files: skipped, or --answers - with JSON on stdin)
   ai_sloth [folder]              the same as start, for that folder:  ai_sloth .   ai_sloth ~/work/abc-123
   ai_sloth ls                    every task: its sessions' state and its folder

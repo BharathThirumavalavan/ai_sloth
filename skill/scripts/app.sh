@@ -39,7 +39,7 @@ app_do() {  # app_do <setup|start|stop|status|urls> <task folder>
 app_record() {
   local dir="$1" root g="" role="" f entries
   [ -n "$URLS" ] || return 0
-  root="$(readlink -f "${SHARED_SPACE_ROOT:-$HOME/.claude/shared-spaces}")"
+  root="$(readlink -m "${SHARED_SPACE_ROOT:-$HOME/.claude/shared-spaces}")"
   for f in "$root"/*/group.json; do
     role="$(jq -r --arg d "$dir" 'if .cwd.builder == $d then "builder" elif .cwd.tester == $d then "tester" else empty end' "$f" 2>/dev/null)"
     [ -z "$role" ] || { g="$(dirname "$f")"; break; }
