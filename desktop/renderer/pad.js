@@ -23,7 +23,7 @@ function paintPad() {
   followLintCards();
 }
 
-// ---- the Rules part: one Lint rules entry, which opens the Rules page, then the global notepads (A to Z, + makes one) --
+// ---- the Rules part: the global notepads (A to Z, + makes one), Lint rules among them as the row that opens the Rules page --
 function paintGlobals() {
   const globals = GP.list || [];
   foldSum('notepads', globals.length ? plural(globals.length, 'notepad') : '', true, globals.length);
@@ -33,11 +33,12 @@ function paintGlobals() {
 
 function paintRulesSide() {
   const lint = GP.rules?.lint?.rules.length || 0;
-  sideList($('#grp-rules'), { label: 'Rules', selected: S.view === 'rules' ? 'lint' : null, onPick: openRules,
-    items: [{ id: 'lint', label: 'Lint rules', icon: 'gavel', title: `${plural(lint, 'lint rule')}: each in your words, its language and the linter rule it maps to`,
-      trailing: lint ? M3.countBadge({ count: lint, role: 'neutral', label: plural(lint, 'lint rule') }) : null }] });
-  sideList($('#grp-notepads'), { label: 'Notepads', selected: S.view === 'pad' ? S.padId : null, onPick: (id) => { GP.shown = null; showPad(id); },  // read again: the file may have changed
-    items: (GP.list || []).map((n) => ({ id: GLOBAL + n.name, label: n.title, icon: n.kind === 'html' ? 'html' : 'description', title: `${n.name}: shared by every task${n.rules ? ` · ${plural(n.rules, 'rule')}` : ''}` })),
+  const lintRow = { id: 'lint', label: 'Lint rules', icon: 'gavel', title: `${plural(lint, 'lint rule')}: each in your words, its language and the linter rule it maps to`,
+    trailing: lint ? M3.countBadge({ count: lint, role: 'neutral', label: plural(lint, 'lint rule') }) : null };
+  const pads = (GP.list || []).map((n) => ({ id: GLOBAL + n.name, label: n.title, icon: n.kind === 'html' ? 'html' : 'description', title: `${n.name}: shared by every task${n.rules ? ` · ${plural(n.rules, 'rule')}` : ''}` }));
+  sideList($('#grp-notepads'), { label: 'Notepads', selected: S.view === 'rules' ? 'lint' : S.view === 'pad' ? S.padId : null,
+    onPick: (id) => { if (id === 'lint') return openRules(); GP.shown = null; showPad(id); },  // read again: the file may have changed
+    items: [...pads, lintRow].sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' })),
     empty: GP.list ? h('div', { class: 'quiet pad-none', title: GP.folder, text: 'No notepads yet.' }) : null });
 }
 
@@ -53,7 +54,6 @@ function followLintCards() {
 async function refreshGlobals() {
   const [list, rules] = await Promise.all([api.call('notepads_list', {}), api.call('rules_show', {})]);
   Panes.said('notepads', list.error);
-  Panes.said('rules', rules.error);
   GP.list = list.notepads || [];
   GP.folder = list.folder || '';
   GP.rules = rules.error ? { rules: [], problems: [rules.error] } : rules;
@@ -321,6 +321,6 @@ function wirePad() {
     const files = pastedFiles(e.clipboardData);
     if (files.length) { e.preventDefault(); padTakeFiles(files); }
   });
-  Panes.reloads(['notepads', 'rules'], refreshGlobals);
+  Panes.reloads('notepads', refreshGlobals);
   refreshGlobals();
 }

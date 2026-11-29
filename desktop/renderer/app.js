@@ -580,9 +580,9 @@ function paintState() {
 // Rules part (the lint rules and the global notepads), nor the Skills part (one section per skills folder, skills:<plugin>,
 // then Claude Code's own): they are every task's, so they always show.
 const SIDE_TABS = { steps: 'chat', team: 'team', editors: 'code', files: 'code', search: 'search', repos: 'scm', changes: 'scm', pad: 'notes', secrets: 'notes', taskdocs: 'notes', tasknotes: 'notes',
-  notepads: 'rules', rules: 'rules', skills: 'skills', builtin: 'skills' };
+  notepads: 'rules', skills: 'skills', builtin: 'skills' };
 const WITH = { editors: ['files', -1], repos: ['changes', -1] };  // shown, just before or after, wherever that group is
-const ALWAYS = { search: 0, rules: 0, notepads: 1, skills: 2, builtin: 3, taskdocs: 1, tasknotes: 2 };  // groups no setting lists, and their place in their part
+const ALWAYS = { search: 0, notepads: 0, skills: 2, builtin: 3, taskdocs: 1, tasknotes: 2 };  // groups no setting lists, and their place in their part
 const SIDE_NAMES = { chat: 'Chat', team: 'Team', code: 'Explorer', search: 'Search', scm: 'Source Control', notes: 'Notes', rules: 'Rules', skills: 'Skills' };  // the side bar card's title
 const ALWAYS_SHOWN = ['chat', 'search', 'rules', 'skills', 'notes'];  // Chat opens the chat's tab; the Notes part always has the task's docs and notes
 function sideTab() {
