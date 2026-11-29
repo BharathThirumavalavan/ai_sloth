@@ -132,7 +132,7 @@ function ntSpec() {
 function paintNewTask(host) {
   const task = M3.textField({ variant: 'filled', label: 'Task name or Linear link', icon: 'link', maxlength: '200', placeholder: 'PLA-123 or https://linear.app/…/issue/PLA-123/…' });
   task.input.id = 'nt-task';
-  host.replaceChildren(h('div', { class: 'min-h-0 flex-1 overflow-y-auto bg-surface' }, h('div', { class: 'flex max-w-2xl flex-col gap-6 p-6 font-sans' },
+  host.replaceChildren(h('div', { class: 'min-h-0 flex-1 overflow-y-auto bg-surface', 'data-task-area': '' }, h('div', { class: 'flex max-w-2xl flex-col gap-6 p-6 font-sans' },
     h('div', { class: '-mx-4' }, M3.header({ title: 'New task', size: 'large', level: 1 })),
     task,
     ntSection('Repositories', h('div', { id: 'nt-groups', class: 'flex flex-wrap gap-2', role: 'group', 'aria-label': 'Saved groups' }),
