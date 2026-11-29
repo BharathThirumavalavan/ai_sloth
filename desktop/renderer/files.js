@@ -118,9 +118,8 @@
       }
     }
 
-    // Loads the top level and every open folder again, off screen, then swaps the rows in one go: nothing closes,
-    // nothing flickers, and the keyboard stays on the row it was on. Asked while one runs, it runs once more after it:
-    // the one running may have listed a folder before what changed.
+    // Lists every open folder again off screen, then swaps the rows in one go, so nothing flickers. Asked while one
+    // runs, it runs once more after it: the running one may have listed a folder before the change.
     function refresh() {
       if (refreshing) return (queued ||= refreshing.catch(() => {}).then(() => { queued = null; return refresh(); }));
       refreshing = (async () => {
@@ -201,9 +200,8 @@
     return ext ? { text: ext.toUpperCase(), role: TYPE_ROLE[ext] || 'neutral' } : null;
   }
 
-  // A folder is Material's outline folder, an open one in the primary colour. In the tree a file with a two-letter ending
-  // shows its type chip; any other file, and every file's tab, the picture VS Code's explorer shows (Material Icon Theme,
-  // vendored by tools/vendor_icons.py): by its whole name first, then by its longest known ending (a.test.json: test.json, then json).
+  // A file with a two-letter ending shows its type chip in the tree; any other file, and every tab, its picture: by its
+  // whole name first, then by its longest known ending (a.test.json: test.json, then json).
   const SETTINGS_FILE = /^\.env(\.|$)|\.env$/;  // an environment file: the picture VS Code gives one
   function iconFor(name, dir = false, open = false) {
     if (dir) return root.M3.icon(open ? 'folder_open' : 'folder', { size: 16, cls: `ft-icon ${open ? 'text-primary' : 'text-on-surface-variant'}` });

@@ -1,7 +1,6 @@
 'use strict';
-// The command palette, VS Code's: ctrl+shift+p lists the window's commands (app.js KEYS) with their keys, ctrl+p the
-// task's files. What is typed filters the list; a leading ">" asks for commands, as in VS Code. ↑ and ↓ pick a row,
-// Enter runs it, Esc closes the palette.
+// The command palette: ctrl+shift+p lists the window's commands with their keys, ctrl+p the task's files; a leading
+// ">" asks for commands. ↑ and ↓ pick a row, Enter runs it, Esc closes it.
 const Palette = (() => {
   // The query's letters in order in the text; lower is better: where the match starts, and the letters skipped inside it.
   function fuzzy(text, query) {

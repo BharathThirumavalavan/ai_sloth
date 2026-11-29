@@ -1,12 +1,6 @@
 'use strict';
-// The side bar's sections as VS Code's pane view (base/browser/ui/splitview/paneview.ts, splitview.ts), the one layout
-// every part of the side bar uses: each section is a pane, its 22px header on top and its rows scrolling in their own
-// box under it, so a header never scrolls away. An open pane is as tall as its rows up to an even share of the side
-// bar, or the height its sash gave it (prefs.paneSizes, per part), and never shorter than 120px of rows (fewer rows: all
-// of them, its empty text included). Only an open pane marked data-fills (Changes, Files) takes what is left.
-// When even that does not fit, every pane shrinks to its minimum before the side bar scrolls, so a
-// pane below an open one stays on screen. A folded pane is its header, in its place. A pane opening or closing eases
-// to its new height with no overshoot (standard) and the rows it opens fade in (standard-fade); with reduced motion, at once.
+// The side bar's sections as panes: a fixed header over rows that scroll in their own box. Open panes share the height
+// (at least 120px of rows), an open pane marked data-fills takes the rest, and every pane shrinks before the side bar scrolls.
 const Panes = (() => {
   const MIN_BODY = 120;
   const box = document.getElementById('side-scroll');

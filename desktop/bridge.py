@@ -82,9 +82,7 @@ def cards_of(g):
 
 
 def pad(g, who, *args):
-    """One change to this task's notepad as the user: (it worked, what it said). The notepad's rules live in
-    task_pad.py, one set for the window and the sessions' group.sh pad: which id a new entry gets, how a change and a
-    removal are read, one writer at a time."""
+    """One change to this task's notepad as the user: (it worked, what it said)."""
     try:
         return True, TP.change(g, who, list(args))
     except ValueError as e:
@@ -444,9 +442,8 @@ def wrote(fn):
 
 
 def changes_now(folder, states):
-    """The folder's files not committed yet (group_read changed_files), with git run only while a session works,
-    when a session's state or the window's own changes move, and every 30 s otherwise.
-    shortcut: an edit made in the user's own plain terminal shows within 30 s; upgrade to a file watcher if that is slow."""
+    """The folder's uncommitted files: git runs only while a session works, when a state or the window's own changes
+    move, and every 30 s otherwise, so an edit in the user's own terminal shows within 30 s."""
     key = (WROTE[0], SCM.WROTE[0], int(time.time() // 30), tuple(states))
     hit = CHANGES.get(folder)
     if "working" in states or not hit or hit[0] != key:
@@ -1160,8 +1157,8 @@ def stage_now(g, agreed, steps):
 
 
 def agent_sign(g):
-    """The agent's sign-off of the stage the engine has the task at (stages.py sign, the sign_stage tool), for the Agent
-    mark of the step now; None until it signs, or in a task without stages."""
+    """The agent's sign-off of the task's current stage, for the Agent mark of the step now; None until it signs, or in a
+    task without stages."""
     s = ST.load(g)
     signed = s and s is not ST.BROKEN and (s.get("signed") or {}).get("agent")
     return f"Signed off stage {s['stage']} ({ST.NAMES[s['stage'] - 1]}): {signed['what']}" if signed else None
