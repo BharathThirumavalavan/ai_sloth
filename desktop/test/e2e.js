@@ -1201,7 +1201,7 @@ step('three positions for a run: Hands on is the start; Moderate does work on th
     await shot(`mode-box-${id}`);
   }
   await until('its button', `document.querySelector('#mode-box [data-mode="vibe"]').textContent === 'I accept: use Vibe frenzy'`);
-  await click('#mode-box [data-mode="stay"]');
+  await click('#mode-box [data-mode="cancel"]');
   await until('closed, still hands on', `document.querySelector('#mode').hidden && ${chip} === 'HANDS-ON'`);
   assert.deepEqual(await js(`return Promise.all([window.sloth.mode.set('moderate', false), window.sloth.mode.set('nonsense', true)]).then((r) => r.map((x) => [x.ok, x.level]))`), [[false, 'hands'], [false, 'hands']], 'the app itself refuses a switch that was not accepted, and a position it does not know');
   assert.equal(await js(`return window.sloth.cardAlways('${a.id}', 1, '${a.hash}').then((r) => r.ok)`), false, 'nothing is approved always while hands on');
