@@ -40,13 +40,12 @@ const ROOT = path.join(__dirname, '..');
 const SKILL = process.env.CLAUDE_GROUP_SKILL || path.join(ROOT, 'skill');
 const PYTHON = process.env.AI_SLOTH_PY || [path.join(ROOT, 'python/bin/python3'), path.join(ROOT, '.venv/bin/python')].find((p) => fs.existsSync(p)) || path.join(ROOT, 'python/bin/python3');
 const GROUP_SH = path.join(SKILL, 'scripts/group.sh');
+const secrets = require('./secret_store')(PYTHON);
 const HC = process.env.HC || path.join(SKILL, 'scripts/hc');  // the engine's terminal command (the pty host's)
 const COMMANDS = new Set(['notes_list', 'note_add', 'note_do', 'taskdocs_list', 'taskdoc_read', 'taskdoc_add', 'taskdoc_save', 'files_exist', 'comments_list', 'comment_add', 'comment_do', 'whiteboard_load', 'whiteboard_save', 'state', 'team', 'peek', 'diff', 'send', 'answer', 'card_answer', 'permission_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'notepads_list', 'notepad_read', 'notepad_write', 'notepad_new', 'notepad_remove', 'notepad_check', 'rules_show', 'skills_list', 'skill_read', 'skill_save', 'skill_new', 'skill_remove', 'skill_usage', 'skills_import_list', 'skills_import','files_list', 'files_paths', 'files_read', 'files_write', 'files_new', 'files_move', 'files_delete', 'doc_read', 'search', 'replace', 'scm', 'commit_files', 'scm_pull', 'scm_sync', 'scm_fetch', 'scm_remotes', 'scm_push', 'scm_commit', 'scm_undo_commit', 'scm_rebase_abort', 'scm_branches', 'scm_checkout', 'scm_rename_branch', 'scm_delete_branch', 'scm_delete_remote_branch', 'scm_merge', 'scm_rebase', 'scm_remote_add', 'scm_remote_remove', 'scm_tag', 'scm_tag_delete', 'scm_push_tags', 'scm_stashes', 'scm_stash', 'scm_stash_do', 'scm_stash_clear', 'scm_worktrees', 'scm_worktree_add', 'scm_worktree_remove', 'scm_stage', 'scm_unstage', 'scm_discard', 'scm_ignore', 'settings_get', 'settings_check', 'settings_card', 'settings_do']);
 const ICON = path.join(__dirname, 'icon.png');
 // Kinds of file that open in a viewer. Anything else a note links to is shown in its folder, never run.
 const OPENABLE = /\.(md|txt|log|json|jsonl|csv|diff|patch|html?|pdf|png|jpe?g|gif|webp|bmp|mp4|m4v|mov|webm|mkv|avi|ogv)$/i;
-const VAULT_KEY = 'claude-vault';  // the gpg key the token vault (token-vault) already uses on this machine
-const SECRET_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const KINDS = { image: /\.(png|jpe?g|gif|webp|bmp|svg|avif|heic)$/i, video: /\.(mp4|m4v|mov|webm|mkv|avi|ogv)$/i };
 
 // The app's name. A second copy installed beside the first (ai_sloth_beta) runs under its own name, so it is its own
@@ -274,92 +273,6 @@ function entry(ctx, file) {
   return { path: file, name: name.replace(/^\d+-\d+-/, ''), kind, size, url: `sloth://att/${encodeURIComponent(ctx.issue)}/${encodeURIComponent(name)}` };
 }
 
-// gpg with the value on its standard input: a secret never sits in a file, an argument or a log unencrypted.
-function gpg(args, input) {
-  return new Promise((resolve) => {
-    const p = spawn('gpg', args, { stdio: ['pipe', 'ignore', 'pipe'] });
-    let err = '';
-    p.stderr.on('data', (d) => { err += d; });
-    p.on('error', (e) => resolve({ ok: false, err: e.message }));
-    p.on('exit', (code) => resolve({ ok: code === 0, err: err.trim().split('\n').pop() || '' }));
-    p.stdin.on('error', () => {});
-    p.stdin.end(input || '');
-  });
-}
-
-// A secret is kept for one task (in the task's own folder) or for every task (in one folder beside the tasks).
-const secretDir = (ctx, shared) => (shared ? path.join(path.dirname(ctx.folder), 'shared-secrets') : path.join(ctx.folder, 'credentials'));
-
-// The desktop keyring (the Secret Service, unlocked by the desktop login) through keyring_helper.py. A value goes in on
-// standard input and comes back on standard output, to this process only: never an argument, a log or the page. A
-// task's own secret is the account "<task folder>/<NAME>", one for every task "shared/<NAME>", its preview "<account>#hint".
-// Beside each one a <NAME>.keyring file holds only when it was saved, so the secret can be listed without the keyring.
-function keyring(args, input) {
-  return new Promise((resolve) => {
-    const p = spawn(PYTHON, [path.join(__dirname, 'keyring_helper.py'), ...args], { stdio: ['pipe', 'pipe', 'ignore'] }), out = [];
-    const stop = setTimeout(() => p.kill(), 20000);  // a keyring that never answers is no keyring
-    p.stdout.on('data', (d) => out.push(d));
-    p.on('error', () => { clearTimeout(stop); resolve({ ok: false, out: '' }); });
-    p.on('exit', (code) => { clearTimeout(stop); resolve({ ok: code === 0, out: Buffer.concat(out).toString() }); });
-    p.stdin.on('error', () => {});
-    p.stdin.end(input || '');
-  });
-}
-let keyringUp = null;  // asked once a run: with no desktop keyring, secrets are kept in gpg files as before
-const hasKeyring = () => (keyringUp ??= keyring(['available']).then((r) => r.ok));
-const account = (ctx, shared, name) => `${shared ? 'shared' : path.basename(ctx.folder)}/${name}`;
-const HINT_FROM = 12;  // a preview only for a value this long: 4 characters of a short one give too much away
-
-// A value into the keyring, read back before it counts, with its preview. True once it is stored.
-async function toKeyring(ctx, shared, name, value, saved = new Date().toISOString()) {
-  const acct = account(ctx, shared, name);
-  if (!(await keyring(['set', acct], value)).ok || (await keyring(['get', acct])).out !== value) return false;
-  if (value.length >= HINT_FROM) await keyring(['set', `${acct}#hint`], value.slice(0, 4));
-  else await keyring(['delete', `${acct}#hint`]);
-  await fs.promises.writeFile(path.join(secretDir(ctx, shared), `${name}.keyring`), JSON.stringify({ saved }), { mode: 0o600 });
-  return true;
-}
-
-// The value gpg decrypts, only to move it into the keyring once: held in this process, never written, logged or sent.
-function decrypt(file) {
-  return new Promise((resolve) => {
-    const p = spawn('gpg', ['--quiet', '--batch', '--decrypt', file], { stdio: ['ignore', 'pipe', 'ignore'] }), out = [];
-    const stop = setTimeout(() => p.kill(), 20000);
-    p.stdout.on('data', (d) => out.push(d));
-    p.on('error', () => { clearTimeout(stop); resolve(null); });
-    p.on('exit', (code) => { clearTimeout(stop); resolve(code === 0 ? Buffer.concat(out).toString() : null); });
-  });
-}
-
-const moveTried = new Set();  // a gpg secret is moved into the keyring the first time it is listed in a run, tried once
-async function secretsOf(ctx) {
-  const up = await hasKeyring();
-  const list = async (shared) => {
-    const dir = secretDir(ctx, shared), files = await fs.promises.readdir(dir).catch(() => []);
-    const names = [...new Set(files.filter((f) => /\.(gpg|keyring)$/.test(f)).map((f) => f.replace(/\.(gpg|keyring)$/, '')))].filter((n) => SECRET_NAME.test(n)).sort();
-    return Promise.all(names.map(async (name) => {
-      const old = path.join(dir, `${name}.gpg`), mark = path.join(dir, `${name}.keyring`);
-      let stuck = false;
-      if (up && files.includes(`${name}.gpg`) && !files.includes(`${name}.keyring`)) {
-        if (!moveTried.has(old)) {
-          moveTried.add(old);
-          const value = await decrypt(old), saved = (await fs.promises.stat(old)).mtime.toISOString();
-          // shortcut: the gpg file stays after the copy (read back) into the keyring, because the installed app's
-          // sessions still load secrets from gpg files only. Remove it here once every installed copy reads the keyring.
-          if (value) await toKeyring(ctx, shared, name, value, saved);
-        }
-        stuck = !fs.existsSync(mark);
-      }
-      const inKeyring = fs.existsSync(mark);
-      let saved = null;
-      try { saved = inKeyring ? JSON.parse(await fs.promises.readFile(mark, 'utf8')).saved : (await fs.promises.stat(old)).mtime.toISOString(); } catch { /* listed without a date */ }
-      const hint = inKeyring && up ? (await keyring(['get', `${account(ctx, shared, name)}#hint`])).out.slice(0, 4) : '';
-      return { name, saved, shared, hint, stuck };
-    }));
-  };
-  return [...await list(false), ...await list(true)];
-}
-
 // Syntax errors of a file open in the editor, for the languages Monaco cannot check here (editor.js). The page sends
 // the text and its language, never a path: the text goes to the checker's stdin and is only parsed, never run. Each
 // check has 2 seconds and 1 MB at most. An error is { line, col, endLine, endCol, message, source } (1-based).
@@ -555,41 +468,10 @@ function handlers() {
   });
   handle('copy', (e, text) => clipboard.writeText(String(text)));
   handle('syntax:check', (e, lang, text) => (typeof text === 'string' && text.length <= CHECK_MAX && Object.hasOwn(CHECKS, lang) ? CHECKS[lang](text) : { markers: [] }));
-  // Secrets of the task: in the desktop keyring (gpg files where there is none), listed by name, date and a 4-character
-  // preview. A value goes one way: from the user's hidden input into the keyring. Sessions load them with secrets.sh;
-  // the page never gets a value.
-  handle('secrets:list', (e) => secretsOf(ctxOf(e)));
-  handle('secrets:save', async (e, name, value, shared) => {
-    const ctx = ctxOf(e), dir = secretDir(ctx, !!shared);
-    name = String(name || '').trim();
-    value = String(value ?? '').replace(/\r?\n$/, '');
-    if (!SECRET_NAME.test(name)) return { error: 'Use letters, digits and _ only, starting with a letter.' };
-    if (!value) return { error: 'Nothing to save: the value is empty.' };
-    await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 });
-    const file = path.join(dir, `${name}.gpg`), keyed = await hasKeyring();
-    if (keyed && !(await toKeyring(ctx, !!shared, name, value))) return { error: 'The desktop keyring did not keep it, so nothing was saved. Is the keyring unlocked?' };
-    // shortcut: a gpg copy is written beside the keyring's too, because the installed app's sessions still load secrets
-    // from gpg files only. Write it only without a keyring once every installed copy reads the keyring.
-    if (!(await gpg(['--list-keys', VAULT_KEY])).ok) {  // first secret on this machine: gpg asks for a passphrase in its own window
-      const made = await gpg(['--quick-gen-key', VAULT_KEY, 'default', 'default', 'never']);
-      if (!made.ok) return { error: `Could not make the encryption key: ${made.err}` };
-    }
-    const tmp = `${file}.${process.pid}.tmp`;
-    const done = await gpg(['--batch', '--yes', '--trust-model', 'always', '-e', '-r', VAULT_KEY, '-o', tmp], value);
-    if (!done.ok) { await fs.promises.rm(tmp, { force: true }); return { error: `Could not encrypt it: ${done.err}` }; }
-    await fs.promises.chmod(tmp, 0o600);
-    await fs.promises.rename(tmp, file);
-    if (!keyed) await fs.promises.rm(path.join(dir, `${name}.keyring`), { force: true });  // the gpg copy is the only one now
-    await fs.promises.symlink(path.join(__dirname, 'secrets.sh'), path.join(ctx.folder, 'secrets.sh')).catch(() => {});  // there already
-    return { ok: true, use: `source ${path.join(ctx.folder, 'secrets.sh')}` };
-  });
-  handle('secrets:remove', async (e, name, shared) => {
-    if (!SECRET_NAME.test(String(name))) return { error: 'No such secret.' };
-    const ctx = ctxOf(e), dir = secretDir(ctx, !!shared), acct = account(ctx, !!shared, name);
-    if (await hasKeyring()) { await keyring(['delete', acct]); await keyring(['delete', `${acct}#hint`]); }
-    for (const f of [`${name}.gpg`, `${name}.keyring`]) await fs.promises.rm(path.join(dir, f), { force: true });
-    return { ok: true };
-  });
+  // Secrets of the task (secret_store.js): names, dates and a 4-character preview reach the page, never a value.
+  handle('secrets:list', (e) => secrets.list(ctxOf(e)));
+  handle('secrets:save', (e, name, value, shared) => secrets.save(ctxOf(e), name, value, shared));
+  handle('secrets:remove', (e, name, shared) => secrets.remove(ctxOf(e), name, shared));
   // The user restarts one session from its page, on the model it has or on another. This runs the engine's own
   // restart (the one `ai_sloth restart` runs after its yes); the page asks "are you sure" first.
   // The user stops one session from its page (the page asked first). Its history stays; a restart brings it back.

@@ -7,7 +7,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/unit.test.js test/viz.test.js test/no-arbitrary.test.js test/outline.test.js && ~/.local/share/claude-group/venv/bin/python test/test_bridge.py && python3 test/test_filetree.py && python3 test/test_viz.py && AI_SLOTH_HIDDEN=1 electron --no-sandbox --ozone-platform=x11 test/components.js && AI_SLOTH_HIDDEN=1 electron --no-sandbox --ozone-platform=x11 test/e2e.js",
+    "test": "node --test test/unit.test.js test/viz.test.js test/no-arbitrary.test.js test/outline.test.js && ../python/bin/python3 test/test_bridge.py && python3 test/test_filetree.py && python3 test/test_viz.py && AI_SLOTH_HIDDEN=1 electron --no-sandbox --ozone-platform=x11 test/components.js && AI_SLOTH_HIDDEN=1 electron --no-sandbox --ozone-platform=x11 test/e2e.js",
     "test:all": "AI_SLOTH_HIDDEN=1 E2E_ALL=1 electron --no-sandbox --ozone-platform=x11 test/e2e.js",
     "css": "tailwindcss -i renderer/tw.src.css -o renderer/tailwind.css --minify",
     "whiteboard": "node tools/build-whiteboard.js",

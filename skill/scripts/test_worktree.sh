@@ -8,7 +8,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 T="$(mktemp -d "${SLOTH_TEST_TMP:-/tmp}/wt.XXXX")"; [ -n "${SLOTH_TEST_KEEP:-}" ] && echo "kept: $T" || trap 'rm -rf "$T"' EXIT
 export INIT_WORKTREE_CONFIG="$T/oldconf" CLAUDE_GROUP_CONFIG="$T/config/config.json" SHARED_SPACE_ROOT="$T/spaces" AI_SLOTH_NO_WINDOW=1
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t CLAUDE_GROUP_NO_LINEAR=1 CLAUDE_GROUP_CHECK_CMD=true
-export PYTHON_KEYRING_BACKEND=fake_keyring.Keyring PYTHONPATH="$HERE/../../desktop/test" FAKE_KEYRING_FILE="$T/keyring.json"
+export PYTHON_KEYRING_BACKEND=fake_keyring.Keyring PYTHONPATH="$HERE/../../desktop/test" FAKE_KEYRING_FILE="$T/keyring.json" GNUPGHOME="$T/gnupg"
+mkdir -m 700 "$GNUPGHOME"; gpg --batch --passphrase '' --quick-gen-key ai_sloth-secrets default default never 2>/dev/null  # the test's own key, no passphrase
 WT="$HERE/worktree.sh"; SL="$HERE/../../desktop/ai_sloth"
 pass=0; fail=0
 check() { if (eval "$2"); then echo "✅ $1"; pass=$((pass + 1)); else echo "❌ $1"; fail=$((fail + 1)); fi; }
@@ -86,6 +87,10 @@ printf '%s' "$V-shared" | "$SL" env-add -g SHARED_KEY >"$T/e2.log" 2>&1
 check "env-add saves for the task and for every task; env-list names them; no command prints a value" 'grep -q "saved API_TOKEN for t-2" "$T/e1.log" && grep -q "API_TOKEN" "$T/e3.log" && grep -q "SHARED_KEY  (for every task)" "$T/e4.log" && ! cat "$T"/e*.log | grep -q "$V"'
 check "the task's sessions load them by name (its secrets.sh); env-pull made the shared one the task's own" 'out="$(bash -c "source \"$T/spaces/sloth-t-2/secrets.sh\" && [ \"\$API_TOKEN\" = \"$V\" ] && [ \"\$SHARED_KEY\" = \"$V-shared\" ] && echo ok")" && [ "$out" = ok ] && [ -f "$T/spaces/sloth-t-2/credentials/SHARED_KEY.keyring" ]'
 check "env-rm asks first: with no one to answer, nothing is deleted" '! "$SL" env-rm t-2 API_TOKEN </dev/null >/dev/null 2>&1; [ -f "$T/spaces/sloth-t-2/credentials/API_TOKEN.keyring" ]'
+( cd "$T/root/tasks/T-2" && printf '%s' "$V-2" | "$SL" secret add SECOND_TOKEN && "$SL" secret list ) >"$T/e6.log" 2>&1
+C2="$T/spaces/sloth-t-2/credentials"
+check "secret add, for the task of this folder, goes to the window's store (keyring and a gpg copy with the app's key); secret list names only" 'grep -q "saved SECOND_TOKEN for t-2" "$T/e6.log" && grep -qx SECOND_TOKEN "$T/e6.log" && grep -qx "SHARED_KEY  (for every task)" "$T/e6.log" && [ -f "$C2/SECOND_TOKEN.keyring" ] && [ "$(gpg --batch --quiet --decrypt "$C2/SECOND_TOKEN.gpg" 2>/dev/null)" = "$V-2" ] && ! grep -q "$V" "$T/e6.log" "$C2/SECOND_TOKEN.gpg"'
+check "secret rm asks first: with no one to answer, nothing is deleted" '! ( cd "$T/root/tasks/T-2" && "$SL" secret rm SECOND_TOKEN </dev/null >/dev/null 2>&1 ); [ -f "$C2/SECOND_TOKEN.keyring" ]'
 
 echo "worktree: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

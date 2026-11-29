@@ -955,7 +955,7 @@ step('a secret is saved in the desktop keyring, listed by name only, usable by a
   assert.ok(!fs.readFileSync(file).includes(secret.slice(0, 4)), 'the file beside it holds only when it was saved');
   assert.equal(fs.statSync(file).mode & 0o777, 0o600);
   assert.deepEqual([keyringHolds()[`ai_sloth|${task}/ACCESS_TOKEN`], keyringHolds()[`ai_sloth|${task}/ACCESS_TOKEN#hint`]], [secret, 'tok-'], 'the value and its 4-character preview are in the keyring');
-  // shortcut (main.js secrets:save): a gpg copy too, while the installed app's sessions load gpg files only
+  // shortcut (secret_store.js save): a gpg copy too, while the installed app's sessions load gpg files only
   assert.ok(!fs.readFileSync(path.join(fx.g, 'credentials', 'ACCESS_TOKEN.gpg')).includes(secret), 'the gpg copy is encrypted');
   assert.ok(!(await js(`return document.documentElement.innerHTML`)).includes(secret), 'the value is nowhere in the window');
   assert.deepEqual((await js(`return window.sloth.secrets()`)).map((s) => [Object.keys(s).sort((a, b) => a.localeCompare(b)).join(), s.hint]), [['hint,name,saved,shared,stuck', 'tok-']], 'names, dates and previews only');
@@ -1005,8 +1005,8 @@ step('a secret is saved in the desktop keyring, listed by name only, usable by a
   // a secret saved before the keyring (a gpg file) moves into it the first time the list is read, and its gpg file goes
   // only once the keyring gives the value back; one gpg cannot unlock stays where it is and says so
   const creds = path.join(fx.g, 'credentials');
-  // (shortcut, main.js secretsOf: the gpg file is kept after the copy while the installed app still reads gpg files)
-  execFileSync('gpg', ['--batch', '--yes', '--trust-model', 'always', '-e', '-r', 'claude-vault', '-o', path.join(creds, 'OLD_TOKEN.gpg')], { input: 'old-token-value-123' });
+  // (shortcut, secret_store.js secretsOf: the gpg file is kept after the copy while the installed app still reads gpg files)
+  execFileSync('gpg', ['--batch', '--yes', '--trust-model', 'always', '-e', '-r', 'ai_sloth-secrets', '-o', path.join(creds, 'OLD_TOKEN.gpg')], { input: 'old-token-value-123' });
   fs.writeFileSync(path.join(creds, 'BROKEN.gpg'), 'not gpg at all');
   await js(`paintSecrets()`);  // the list is read again, as when the window opens
   await until('both listed', `document.querySelectorAll('#grp-secrets .secret').length === 2`);

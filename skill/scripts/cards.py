@@ -68,9 +68,11 @@ EXACT = {
     "lint-rule": (("words", "enforce"), ()),
     # move the task to a stage (stages.py, docs/STAGES.md), marking any stage it passes over not needed; why is kept
     "stage": (("from", "to", "why"), ("not_needed",)),
+    # saved secrets a session may load for these programs (use_secret); the command is the one that first asked
+    "secret-use": (("secrets", "programs", "command"), ()),
 }
 APPROACH_LISTS = {"commands": ("cmd", "where", "effect", "count"), "systems": ("name", "shared_with", "access"), "constants": ("name", "old", "new")}
-NEVER_ALWAYS = ("approach", "deviation", "waiver", "lint-rule", "stage")  # the user's own click every time: "Approve always" never answers these
+NEVER_ALWAYS = ("approach", "deviation", "waiver", "lint-rule", "stage", "secret-use")  # the user's own click every time: "Approve always" never answers these
 TOP = ("type", "kind", "title", "why", "scope", "what_will_happen", "what_else_changes", "after_approve_you_will_be_asked", "exact")
 CAPS = {"title": 12, "why": 25}  # words
 LISTS = {"what_will_happen": (1, 4), "what_else_changes": (0, 3), "after_approve_you_will_be_asked": (0, 3)}
@@ -159,6 +161,8 @@ def problems(spec):
                                 and isinstance(exact.get("not_needed", []), list) and all(whole(n) for n in exact.get("not_needed", []))):
         p.append('"exact" for a stage card: "from" (the stage the task is at now), "to" (the stage number), "why" (the reason, in words), '
                  'and "not_needed" (stage numbers it passes over, if any).')
+    if kind == "secret-use" and not all(isinstance(exact.get(k), list) and all(isinstance(x, str) and x for x in exact[k]) for k in ("secrets", "programs")):
+        p.append('"exact.secrets" and "exact.programs" are lists of names.')
     return p + (approach_problems(exact) if kind == "approach" else [])
 
 
@@ -791,15 +795,15 @@ ENV_FILE = re.compile(r"""(?:^|[\s/'"=<>(:,])((?:\.env(?:\.[\w-]+)*|[\w-]+\.env|
 ENV_NAMES = (".env", ".env.local", "prod.env", "env.yml", "env.yaml", "env.json", "env.toml", "env.ini")
 # The user's private files, closed the same way: anything inside a folder named credentials (at any depth), and a data
 # or settings file named for a secret or a credential (client_secret.json, db-credentials.yml). Code named so
-# (credentials.service.ts, SecretService.py), ai_sloth's own secrets.sh (every session sources it), a picture and a
+# (credentials.service.ts, SecretService.py), ai_sloth's own secrets.sh (use_secret runs it), a picture and a
 # sample that only lists the names stay open. The window's rule is the same (desktop/filetree.py is_private).
 DATA_EXT = r"(?:json|ya?ml|toml|ini|txt|conf|cfg|properties|xml|csv|env|key|pem|p12|pfx|jks|keystore|gpg|asc)"
 CRED_DIR = re.compile(r"""(?:^|[\s/'"=<>(:,])(credentials/[^\s'";|&)<>]+)""", re.I)
 SECRET_NAME = re.compile(rf"""(?:^|[\s/'"=<>(:,])([\w.-]*(?:secret|credential)[\w.-]*\.{DATA_EXT})(?=$|[\s'";|&)<>])""", re.I)
 NOT_PRIVATE = re.compile(r"\.(?:example|sample|template)\b", re.I)
 ENV_WHY = ("Environment files are not opened in this task, nor any file in a credentials folder or a data file named for a secret or a credential. "
-           "Values reach a session only through the task's encrypted secrets "
-           "(source <group folder>/secrets.sh inside the command that needs one). You may check that the file is there (ls, test -e), nothing more.")
+           "Values reach a command only through the task's saved secrets, with the use_secret tool. "
+           "You may check that the file is there (ls, test -e), nothing more.")
 SEARCH_HOW = ("Search a folder that holds none, or say which files to search (grep --include='*.ts', rg -g '*.ts', the Grep tool's glob), "
               "or leave them out (grep --exclude='*.env*' --exclude='env.*', rg -g '!*.env*' -g '!env.*').")
 FIND_ACTS = ("-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprintf", "-fls")
@@ -954,12 +958,14 @@ def env_refusal(cmd, name, rest, piped_to, cwd):
     return search_refusal(searched(name, rest, cwd), how) if how else None
 
 
-# Saved secrets: a value reaches a command only through the task's secrets.sh, and is never shown to a session. Each
-# rule closes one way of seeing a value: the keyring's own tools and its bus, code that uses the keyring, printing the
-# environment, tracing a command, and a secret's variable anywhere but in a command that sends it on.
-SECRET_WHY = ("Saved secrets are never shown to a session, in any form. Use one only inside the command that needs it: "
-              "source <group folder>/secrets.sh && curl -H \"Authorization: Bearer $NAME\" ... Never echo, print, trace (set -x, -v), "
-              "list the environment, or write a secret to a file, and never read the keyring yourself.")
+# Saved secrets: a value reaches a command only through use_secret (notepad_mcp.py), which masks it in what it hands
+# back, and is never shown to a session. Each rule closes one way of seeing a value: loading them in a shell, the
+# keyring's own tools and its bus, gpg, code that uses the keyring, printing the environment, tracing a command, and a
+# secret's variable anywhere but in a command that sends it on.
+SECRET_WHY = ("Saved secrets are never shown to a session, in any form, and a session never loads them itself. Use the use_secret tool: "
+              "use_secret(names=[\"NAME\"], command=\"curl -H 'Authorization: Bearer $NAME' https://...\") runs the command in the task's folder "
+              "with only those secrets loaded and hands back its output with every value masked; list_secrets() gives the names. "
+              "Never echo, print, trace (set -x, -v), list the environment, or write a secret to a file, and never read the keyring or decrypt a secret yourself.")
 KEYRING_TOOLS = {"secret-tool", "seahorse", "keyring", "gnome-keyring", "gnome-keyring-daemon", "kwallet-query", "kwalletcli", "ksecretsservice"}
 BUS_TOOLS = {"gdbus", "dbus-send", "busctl", "qdbus", "dbus-monitor"}
 KEYRING_WORDS = re.compile(r"\b(?:import|from)\s+keyring\b|\bkeyring\.\w+_password\b|-m\s*keyring\b|secretstorage|freedesktop[./]secrets|"
@@ -974,9 +980,19 @@ def secret_names(g):
     return {p.stem for d in dirs if d.is_dir() for p in d.iterdir() if p.suffix in (".gpg", ".keyring")}
 
 
+def programs(command):
+    """The programs a command line runs itself (a quoted part is words, not a program): what a secret-use card names."""
+    return sorted({program(x["w"])[0] for x in commands(command) if not x["nested"]} - {""})
+
+
+def secret_uses(g, states=("approved", "used")):
+    """The (secret, program) pairs of this task's secret-use cards in these states: approved ones are remembered for good."""
+    return {(s, p) for c in listing(g) if c.get("kind") == "secret-use" and c["state"] in states for s in c["exact"]["secrets"] for p in c["exact"]["programs"]}
+
+
 def secret_refusal(cmd, name, rest, cwd, g, loaded):
-    """Why a command may not run because it could show a saved secret; None when it cannot. `loaded`: the command line
-    loads the task's secrets (source secrets.sh), so every value is in its environment."""
+    """Why a command may not run because it could show a saved secret; None when it cannot. `loaded`: use_secret runs
+    it, so values are in its environment."""
     text = " ".join(cmd["w"] + cmd["out"] + cmd["in"])
     lang = re.sub(r"[\d.]+$", "", name or "")
     script = next((a for a in rest if not a.startswith("-")), None) if lang in INLINE else None
@@ -985,6 +1001,8 @@ def secret_refusal(cmd, name, rest, cwd, g, loaded):
     except OSError:
         code = ""
     if name in KEYRING_TOOLS or (name in BUS_TOOLS and re.search(r"secret", text, re.I)) or KEYRING_WORDS.search(text) or KEYRING_WORDS.search(code):
+        return SECRET_WHY
+    if re.fullmatch(r"gpg2?", name or "") and (flags(rest, "d", "--decrypt") or any(re.search(r"\.(gpg|asc)$", a) for a in rest if not a.startswith("-"))):
         return SECRET_WHY
     plain = lambda a: re.fullmatch(r"-.*|[A-Za-z_]\w*=.*", a)  # an option, or a VAR=value setting: no command to run
     shows = (name in ("printenv", "compgen") or (name == "env" and all(plain(a) for a in rest))
@@ -1069,9 +1087,6 @@ def kept_refusal(cmd, name, rest, cwd, g):
                 "ai_sloth commands that start, stop, delete or set something are the user's own; a session only reads with it "
                 "(ls, status, logs, secrets, preset list). Tell the user in a note.")
         return ENGINE_WHY
-    if name in ("source", ".") and len(rest) == 1 and all(Path(p).resolve().name == "secrets.sh" and Path(p).resolve().parent in engine()
-                                                        for p in stands_for(rest[0], cwd) or [rest[0]]):
-        return None  # loading the task's saved secrets, as every prompt says: the one ai_sloth helper a session runs itself
     if name in READS or (name == "find" and not any(a in FIND_ACTS for a in rest)) or (name == "sed" and not any(re.match(r"-[A-Za-z]*i|--in-place", a) for a in rest)):
         return None
     if cwd and kept(cwd, g) == ENGINE_WHY:  # inside ai_sloth's own folders a helper can be run with no path in the command
@@ -1176,10 +1191,12 @@ def code_refusal(g, p, kind):
             "user as a new version of the approach card. Keep working on what the card names.")
 
 
-def shell_refusal(c, how, cwd, g, kind=None):
-    """Why this shell command may not run; None when it may. cwd is the folder the command starts in."""
+def shell_refusal(c, how, cwd, g, kind=None, loaded=False):
+    """Why this shell command may not run; None when it may. cwd is the folder the command starts in; loaded: use_secret
+    runs it with saved secrets in its environment."""
     every = commands(c)
-    loaded = any(program(x["w"])[0] in ("source", ".") and "secrets.sh" in " ".join(x["w"]) for x in every)
+    if "secrets.sh" in c and any(program(x["w"])[0] in ("source", ".") for x in every):
+        return SECRET_WHY
     for n, cmd in enumerate(every):
         name, rest = program(cmd["w"])
         if name in ("cd", "pushd"):  # the folder the next commands run in; one that cannot be worked out is unknown from here on
@@ -1242,6 +1259,8 @@ def refuse(g, issue, group_sh, tool, ti, cwd, call=None, kind=None):
         if re.fullmatch(rf"\s*{re.escape(group_sh)} do {re.escape(issue)} c\d+\s*", c):
             return None
         return shell_refusal(c, how, cwd, g, kind)
+    if tool.endswith("__use_secret"):
+        return shell_refusal(str(ti.get("command", "")), how, cwd, g, kind, loaded=True)
     if tool in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
         p = Path(cwd, str(ti.get("file_path") or ti.get("notebook_path") or "")).resolve()
         if kind == "readonly" and g.resolve() not in (p, *p.parents):

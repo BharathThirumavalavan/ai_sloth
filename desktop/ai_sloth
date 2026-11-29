@@ -57,6 +57,9 @@ to them. It works in a folder you name, or makes the task's folder with a git wo
                                  on stdin, 4000 characters at most). It reports to the coordinator, who is told.
   ai_sloth member <id> remove <name>   stop a member you added and take it off the task (the coordinator is told)
   ai_sloth secrets [id]          the names of the task's saved secrets, never the values (add them in the window)
+  ai_sloth secret add NAME [--shared]   save a secret for the task of this folder (--shared: for every task): you
+                                 paste it hidden. Sessions use it with their use_secret tool and never see the value
+  ai_sloth secret list           the names this task can use;  ai_sloth secret rm NAME [--shared]  delete one (asks first)
   ai_sloth env-add <id> [NAME]   save a token or setting for the task: you paste it hidden (NAME=value also works,
                                  but stays in your shell history). -g instead of <id>: saved for every task
   ai_sloth env-list <id> | -g    the names saved for the task (and for every task), never the values
@@ -77,8 +80,8 @@ to them. It works in a folder you name, or makes the task's folder with a git wo
   ai_sloth help                  this text
 
 No id: the task of the folder you are in. An id may be any short name (an issue key such as abc-123 works; nothing
-is changed in the issue). Secrets are saved in the window or with env-add, stored encrypted, and shared with all of a
-task's sessions. Each session runs in a terminal kept by the app; quitting the app stops them, and the next start
+is changed in the issue). Secrets are saved in the window or with secret add, kept in the desktop keyring, and used by
+a task's sessions only through their use_secret tool, which masks every value in what it hands back. Each session runs in a terminal kept by the app; quitting the app stops them, and the next start
 brings each back with its history.
 EOF
 }
@@ -222,31 +225,31 @@ start() {  # start [id] [folder]
   open_window "$g"
 }
 
-# ---- secrets from the terminal (claude-group's env-add, env-list, env-pull, env-rm): the store the window's Secrets
-# screen uses. -g is the store for every task. A value is read hidden and goes to the store on stdin, never printed.
+# ---- secrets from the terminal (secret add, list, rm; env-add, env-list, env-pull, env-rm): the window's own store
+# (secret_store.js). --shared or -g is the store for every task. A value is read hidden and goes in on stdin, never printed.
 GLOBAL=""; rest=()
-for a in "$@"; do case "$a" in -g|--global) GLOBAL=1 ;; *) rest+=("$a") ;; esac; done
+for a in "$@"; do case "$a" in -g|--global|--shared) GLOBAL=1 ;; *) rest+=("$a") ;; esac; done
 set -- ${rest[@]+"${rest[@]}"}
 secret_dir() { if [ -n "$GLOBAL" ]; then echo "$SPACES/shared-secrets"; else echo "$1/credentials"; fi; }  # <group folder>
 secret_acct() { if [ -n "$GLOBAL" ]; then echo "shared/$2"; else echo "$(basename "$1")/$2"; fi; }  # <group folder> <NAME>
 keyring() { "$PY" "$APP/keyring_helper.py" "$@"; }
+store() {  # store <add|list|rm> <group folder> [NAME]
+  local verb="$1" g="$2"; shift 2
+  if [ -n "$GLOBAL" ]; then set -- "$SPACES/shared-secrets" "$@" --shared; else set -- "$g" "$@"; fi
+  ELECTRON_RUN_AS_NODE=1 "$ELECTRON" "$APP/secret_store.js" "$verb" "$@"
+}
 save_secret() {  # save_secret <group folder> <NAME>: the value on stdin
-  local dir acct v
-  [[ $2 =~ ^[A-Za-z_][A-Za-z0-9_]{0,63}$ ]] || die "a name is letters, digits and _ only, starting with a letter or _: $2"
-  dir="$(secret_dir "$1")"; acct="$(secret_acct "$1" "$2")"; v="$(cat)"
-  [ -n "$v" ] || die "nothing saved: the value is empty"
-  mkdir -p "$dir"; chmod 700 "$dir"
-  if keyring available 2>/dev/null; then
-    printf '%s' "$v" | keyring set "$acct" && [ "$(keyring get "$acct")" = "$v" ] || die "the desktop keyring did not keep it, so nothing was saved. Is it unlocked?"
-    if [ "${#v}" -ge 12 ]; then printf '%s' "${v:0:4}" | keyring set "$acct#hint"; else keyring delete "$acct#hint" 2>/dev/null || true; fi
-    (umask 077; printf '{"saved": "%s"}' "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" >"$dir/$2.keyring")
-  else  # no desktop keyring: a gpg file, as the window keeps one
-    gpg --list-keys claude-vault >/dev/null 2>&1 || die "no desktop keyring here, and no encryption key yet: save the first secret in the window (Secrets), which makes one"
-    (umask 077; printf '%s' "$v" | gpg --batch --yes --trust-model always -e -r claude-vault -o "$dir/$2.gpg.tmp") && mv "$dir/$2.gpg.tmp" "$dir/$2.gpg" || die "could not encrypt it"
-    rm -f "$dir/$2.keyring"
-  fi
-  [ -n "$GLOBAL" ] || secrets_file "$1"
-  echo "saved $2 $([ -n "$GLOBAL" ] && echo "for every task" || echo "for $(named "$1")"); sessions load it with: source <task folder>/secrets.sh"
+  store add "$1" "$2" || exit 1
+  echo "saved $2 $([ -n "$GLOBAL" ] && echo "for every task" || echo "for $(named "$1")"); sessions use it with their use_secret tool"
+}
+paste_secret() {  # paste_secret <group folder> <NAME>: hidden from a terminal, else from a pipe
+  if [ -t 0 ]; then read -rsp "Paste $2 (hidden), then Enter: " v; echo >&2; printf '%s' "$v" | save_secret "$1" "$2"; unset v
+  else save_secret "$1" "$2"; fi
+}
+remove_secret() {  # remove_secret <group folder> <NAME>: asks first
+  [[ $2 =~ ^[A-Za-z_][A-Za-z0-9_]{0,63}$ ]] && secret_names "$1" | grep -qx "$2" || die "no secret named ${2:-(none given)} here ($ME secret list$([ -n "$GLOBAL" ] && echo " --shared"))"
+  confirm "Delete $2$([ -n "$GLOBAL" ] && echo ", saved for every task" || echo " of $(named "$1")")? Tasks that copied it keep their copy." || { echo "nothing deleted"; exit 0; }
+  store rm "$1" "$2" && echo "deleted $2"
 }
 read_secret() {  # read_secret <group folder> <NAME>: the value, into a pipe only
   local dir; dir="$(secret_dir "$1")"
@@ -269,8 +272,7 @@ case "${1:-}" in
     if [[ $name == *=* ]]; then
       printf '%s' "${name#*=}" | save_secret "$g" "${name%%=*}"
       echo "note: a value typed on the command line stays in your shell history; next time leave out =value to paste it hidden" >&2
-    elif [ -t 0 ]; then read -rsp "Paste $name (hidden), then Enter: " v; echo >&2; printf '%s' "$v" | save_secret "$g" "$name"; unset v
-    else save_secret "$g" "$name"; fi ;;  # from a pipe
+    else paste_secret "$g" "$name"; fi ;;
   env-list)  # names and when each was saved, never a value
     if [ -n "$GLOBAL" ]; then for n in $(secret_names ""); do echo "$n  (for every task)"; done; [ -n "$(secret_names "")" ] || echo "no secrets saved for every task"
     else exec "$0" secrets "${2:-}"; fi ;;
@@ -281,10 +283,15 @@ case "${1:-}" in
     (GLOBAL=1; read_secret "" "$name") | save_secret "$g" "$name" || die "$name is not saved for every task ($ME env-list -g)" ;;
   env-rm)  # env-rm -g NAME, env-rm <id> NAME
     if [ -n "$GLOBAL" ]; then g=""; name="${2:-}"; else g="$(task "${2:-}")"; name="${3:-}"; fi
-    [[ $name =~ ^[A-Za-z_][A-Za-z0-9_]{0,63}$ ]] && secret_names "$g" | grep -qx "$name" || die "no secret named ${name:-(none given)} here ($ME env-list$([ -n "$GLOBAL" ] && echo " -g"))"
-    confirm "Delete $name$([ -n "$GLOBAL" ] && echo ", saved for every task" || echo " of $(named "$g")")? Tasks that copied it keep their copy." || { echo "nothing deleted"; exit 0; }
-    if keyring available 2>/dev/null; then keyring delete "$(secret_acct "$g" "$name")" 2>/dev/null || true; keyring delete "$(secret_acct "$g" "$name")#hint" 2>/dev/null || true; fi
-    rm -f "$(secret_dir "$g")/$name.gpg" "$(secret_dir "$g")/$name.keyring"; echo "deleted $name" ;;
+    remove_secret "$g" "$name" ;;
+  secret)  # secret add NAME | secret rm NAME | secret list, for the task of the folder you are in (--shared: for every task)
+    if [ -n "$GLOBAL" ]; then g=""; else g="$(task "")"; fi
+    case "${2:-}" in
+      add) [ -n "${3:-}" ] || die "name it: $ME secret add NAME [--shared]"; paste_secret "$g" "$3" ;;
+      rm) remove_secret "$g" "${3:-}" ;;
+      list) store list "$g" ;;
+      *) die "secret takes add NAME, list or rm NAME (--shared: the ones for every task)" ;;
+    esac ;;
   servers)  # servers <id> <start|stop|status>: the services of the task's folder
     g="$(task "${2:-}")"; act="${3:-status}"; d="$(folder_of "$g")"
     case "$act" in start|stop|status) ;; *) die "servers takes start, stop or status" ;; esac
