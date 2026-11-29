@@ -1,7 +1,7 @@
 // The pure parts of the window: notes as trees, terminal colours, times, and which chat rows to repaint.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { markdown, inline, ansi, hm, firstChange } = require('../renderer/md.js');
+const { markdown, inline, ansi, onLight, hm, firstChange } = require('../renderer/md.js');
 
 test('a note line becomes text with bold, code, links and known terms', () => {
   assert.deepEqual(inline('**Done:** see [the run](https://x.test/1), `npm test` and the [plan](term:3).'), [
@@ -266,4 +266,11 @@ test('an old saved Steps or Work part opens Chat, which has the steps; Chat and 
   const Layout = require('../renderer/layout.js');
   assert.deepEqual(['steps', 'work', 'team', undefined].map((activity) => Layout.layoutOf({ activity }).activity), ['chat', 'chat', 'team', 'chat']);
   assert.ok(Layout.ACTIVITIES.includes('chat') && Layout.ACTIVITIES.includes('team') && !Layout.ACTIVITIES.includes('steps') && !Layout.ACTIVITIES.includes('work'));
+});
+
+test('terminal colours on a light screen: a light one darkens to 4.5:1 on white, a dark one and a colour name stay', () => {
+  assert.equal(onLight('#e6e6e6'), 'rgb(108,108,108)');
+  assert.equal(onLight('rgb(255,175,95)'), 'rgb(149,101,54)');
+  assert.equal(onLight('#3b3d42'), 'rgb(59,61,66)');
+  assert.equal(onLight('var(--screen)'), 'var(--screen)');
 });

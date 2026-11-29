@@ -126,6 +126,7 @@ function showPeek(role) {
 }
 
 function screenLines(lines) {
+  const light = document.documentElement.dataset.scheme === 'light', fit = (c) => (light ? onLight(c) : c);
   let style = {};
   return lines.map((l) => {
     const row = h('div', { class: 'sl' });
@@ -134,12 +135,12 @@ function screenLines(lines) {
       style = r.style;
       for (const s of r.spans) {
         const fg = s.inverse ? s.bg || 'var(--screen)' : s.fg, bg = s.inverse ? s.fg || 'var(--body)' : s.bg;
-        row.append(h('span', { text: s.text, style: { color: fg || '', background: bg || '', fontWeight: s.bold ? '600' : '', opacity: s.dim ? '.65' : '',
+        row.append(h('span', { text: s.text, style: { color: (bg ? fg : fit(fg)) || '', background: bg || '', fontWeight: s.bold ? '600' : '', opacity: s.dim ? '.65' : '',
           fontStyle: s.italic ? 'italic' : '', textDecoration: s.underline ? 'underline' : '' } }));
       }
     } else {
       row.textContent = l;
-      row.style.color = markColour(l);
+      row.style.color = fit(markColour(l));
     }
     if (!row.textContent) row.textContent = ' ';
     return row;
@@ -187,7 +188,7 @@ function paintPeek() {
   $('#peek-label-left').textContent = [role, m?.model].filter(Boolean).join(' · ');
   $('#peek-label-right').textContent = m?.session ? `session ${m.session.slice(0, 8)}` : '';
   const box = $('#peek-screen'), follow = atBottom(box);
-  const fresh = keyed(box, [role, S.peek ? S.peek.lines : null], () => (!S.peek ? h('div', { class: 'label', text: 'Reading its screen…' })
+  const fresh = keyed(box, [role, S.peek ? S.peek.lines : null, document.documentElement.dataset.scheme], () => (!S.peek ? h('div', { class: 'label', text: 'Reading its screen…' })
     : S.peek.lines.length ? screenLines(S.peek.lines) : h('div', { class: 'font-sans text-on-surface-variant', text: 'Nothing on its screen yet.' })));
   if (fresh && follow) box.scrollTop = box.scrollHeight;
   paintPrompt();
@@ -267,7 +268,7 @@ function paintSmith() {
   $('#peek-label-right').textContent = plural(chat.length, 'question');
   sayBox.hidden = false;
   Object.assign(sayBox.input, { placeholder: 'Ask Agent Smith something', ariaLabel: 'Ask Agent Smith something' });
-  keyed($('#peek-screen'), ['smith', role, chat], () => (chat.length ? screenLines(chat.flatMap(([q, a]) => [
+  keyed($('#peek-screen'), ['smith', role, chat, document.documentElement.dataset.scheme], () => (chat.length ? screenLines(chat.flatMap(([q, a]) => [
     ...(q.split('\n').map((l, i) => (i ? `  ${l}` : `❯ ${l}`))),
     ...((a || '… waiting for the answer').split('\n').map((l, i) => (i ? `     ${l}` : `  ⎿  ${l}`))), '']))
     : h('div', { class: 'label', text: 'No chat yet.' })));

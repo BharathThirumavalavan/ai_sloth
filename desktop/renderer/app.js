@@ -6,7 +6,7 @@
 // status bar, the panel, the menus), docs.js (the editor groups and their tabs), plan.js, cards.js, pad.js, skills.js, peek.js,
 // tasks.js, composer.js, suggest.js.
 const api = window.sloth;
-const { markdown, inline, ansi, markColour, hm, firstChange } = window.MD;
+const { markdown, inline, ansi, markColour, onLight, hm, firstChange } = window.MD;
 const $ = (s) => document.querySelector(s);
 const msg = $('#msg');
 

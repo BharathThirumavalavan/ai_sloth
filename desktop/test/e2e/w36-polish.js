@@ -9,10 +9,11 @@ module.exports = (step, T) => {
     return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255`);
   const within = (inner, outer) => T.js(`const a = document.querySelector('${inner}').getBoundingClientRect(), b = document.querySelector('${outer}').getBoundingClientRect();
     return a.left >= b.left - 1 && a.right <= b.right + 1`);
-  const builderAsks = async () => {
-    T.screen('builder', '● Bash(npm install date-fns)\n  Do you want to proceed?\n  ❯ 1. Yes\n    2. Yes, and don\'t ask again for npm install\n    3. No\n');
+  const ASKS = '● Bash(npm install date-fns)\n  Do you want to proceed?\n  ❯ 1. Yes\n    2. Yes, and don\'t ask again for npm install\n    3. No\n';
+  const builderAsks = async (before = '') => {
+    T.screen('builder', before + ASKS);
     T.states({ builder: 'blocked' });
-    await T.js(`document.querySelector('#activity [data-id="team"]').click()`);
+    await T.js(`if (!document.querySelector('#grp-team')?.offsetParent) document.querySelector('#activity [data-id="team"]').click()`);  // a click on the part shown folds the side bar
     await T.until('the team list', `!!document.querySelector('#grp-team .card[data-role="builder"]:not(.smith)')`);
     await T.click('#grp-team .card[data-role="builder"]:not(.smith)');
     await T.until('the permission card', `!document.querySelector('#prompt-card').hidden`, 15000);
@@ -44,10 +45,24 @@ module.exports = (step, T) => {
     await T.shot('w36-permission-wide');
     const was = T.win.getContentSize();
     await T.size(860, 700);
-    assert.ok(await T.js(`const s = document.querySelector('#peek-screen').getBoundingClientRect(), c = document.querySelector('#prompt-card').getBoundingClientRect();
-      return c.top >= s.bottom - 1 && Math.abs(c.left - s.left) < 2 && s.height >= 150`), 'the card is under the screen, as wide as it, and the screen keeps room to read');
+    assert.deepEqual(await T.js(`const s = document.querySelector('#peek-screen').getBoundingClientRect(), c = document.querySelector('#prompt-card').getBoundingClientRect();
+      return { under: c.top >= s.bottom - 1, aligned: Math.abs(c.left - s.left) < 2, roomy: s.height >= 150, s: [s.left, s.top, s.width, s.height], c: [c.left, c.top, c.width, c.height] }`)
+      .then(({ under, aligned, roomy, s, c }) => (under && aligned && roomy ? 'stacked' : JSON.stringify({ s, c }))), 'stacked', 'the card is under the screen, as wide as it, and the screen keeps room to read');
     await T.shot('w36-permission-narrow');
     await T.size(...was);
+  });
+
+  step('W36 on a light background the session\'s screen reads: every coloured line is at least 4.5:1 on it; the dark background keeps the dark colours', async () => {
+    await T.click(CHAT);
+    await builderAsks('\x1b[38;5;215m✻ Writing the summary…\x1b[0m\n\x1b[32m3 files changed\x1b[0m\n● Edit app/names.js\n  ⎿  done\n');
+    const contrasts = `const lum = (c) => { const [r, g, b] = c.match(/\\d+/g).map(Number).map((v) => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      const bg = lum(getComputedStyle(document.querySelector('#peek-screen')).backgroundColor);
+      return [...document.querySelectorAll('#peek-screen .sl, #peek-screen .sl span')].filter((e) => e.textContent.trim()).map((e) => { const f = lum(getComputedStyle(e).color); return (Math.max(f, bg) + 0.05) / (Math.min(f, bg) + 0.05); })`;
+    await T.js(`Settings.applyTheme({ background: '#f4f7f7' })`);
+    await T.until('the screen repainted light', async () => (await T.js(contrasts)).length > 0 && Math.min(...await T.js(contrasts)) >= 4.5, 8000);
+    await T.shot('w36-light-session');
+    await T.js(`Settings.applyTheme({})`);
+    await T.until('the dark colours back', `[...document.querySelectorAll('#peek-screen .sl')].some((e) => e.style.color === 'rgb(230, 230, 230)')`, 8000);
   });
 
   step('W36 a narrow window: the folder name stays whole in the title, the active tab scrolls into view, and the Appearance preview wraps inside its page', async () => {
