@@ -1,0 +1,77 @@
+// W36: look fixes from the UI review: a light background takes light tones, the permission card is a neutral card,
+// and a narrow window keeps the session page, the title, the tabs, the Appearance preview and the chat readable.
+const { drawnRgb } = require('../drive');
+
+module.exports = (step, T) => {
+  const { assert } = T;
+  const CHAT = '.egroup [data-key="chat"]';
+  const lightness = (sel, prop) => T.js(`const m = ${drawnRgb}(getComputedStyle(document.querySelector('${sel}')).${prop}).match(/\\d+/g).map(Number);
+    return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255`);
+  const within = (inner, outer) => T.js(`const a = document.querySelector('${inner}').getBoundingClientRect(), b = document.querySelector('${outer}').getBoundingClientRect();
+    return a.left >= b.left - 1 && a.right <= b.right + 1`);
+  const builderAsks = async () => {
+    T.screen('builder', '● Bash(npm install date-fns)\n  Do you want to proceed?\n  ❯ 1. Yes\n    2. Yes, and don\'t ask again for npm install\n    3. No\n');
+    T.states({ builder: 'blocked' });
+    await T.js(`document.querySelector('#activity [data-id="team"]').click()`);
+    await T.until('the team list', `!!document.querySelector('#grp-team .card[data-role="builder"]:not(.smith)')`);
+    await T.click('#grp-team .card[data-role="builder"]:not(.smith)');
+    await T.until('the permission card', `!document.querySelector('#prompt-card').hidden`, 15000);
+  };
+
+  step('W36 a light background takes M3 light tones: tonal buttons and status pills turn light with dark words, the accent darkens to read on it, and the default background brings the dark tones back', async () => {
+    await T.click(CHAT);
+    await T.until('the stage card', `!!document.querySelector('#chat .item, #step-notes')`, 15000);
+    await T.js(`Settings.applyTheme({ background: '#f4f7f7' })`);
+    assert.equal(await T.js(`return document.documentElement.dataset.scheme`), 'light');
+    await T.js(`document.body.append(Object.assign(document.createElement('span'), { id: 'w36-probe', className: 'bg-secondary-container text-on-secondary-container' }), Object.assign(document.createElement('span'), { id: 'w36-pill', className: 'bg-neutral-container text-primary' }))`);
+    assert.ok(await lightness('#w36-probe', 'backgroundColor') > 0.7, 'a tonal container is light');
+    assert.ok(await lightness('#w36-probe', 'color') < 0.25, 'its words are dark');
+    assert.ok(await lightness('#w36-pill', 'backgroundColor') > 0.7, 'a neutral pill is light');
+    assert.ok(await lightness('#w36-pill', 'color') < 0.45, 'the accent as words is dark enough to read on the light page');
+    await T.shot('w36-light-chat');
+    await T.js(`Settings.applyTheme({})`);
+    assert.equal(await T.js(`return document.documentElement.dataset.scheme ?? null`), null, 'the default background is dark again');
+    assert.ok(await lightness('#w36-probe', 'backgroundColor') < 0.3, 'the tonal container is dark again');
+    await T.js(`document.getElementById('w36-probe').remove(); document.getElementById('w36-pill').remove()`);
+  });
+
+  step('W36 the permission card is a neutral card: only its key and its thin edge are amber; on a narrow page it sits under the session\'s screen', async () => {
+    await builderAsks();
+    const [bg, high] = [await T.js(`return getComputedStyle(document.querySelector('#prompt-card')).backgroundColor`),
+      await T.js(`const s = Object.assign(document.createElement('span'), { className: 'bg-surface-container-high' }); document.body.append(s); const c = getComputedStyle(s).backgroundColor; s.remove(); return c`)];
+    assert.equal(bg, high, 'the card is the neutral surface, not a filled amber');
+    assert.ok(await T.js(`return document.querySelector('#prompt-card .icon').classList.contains('text-warn-icon')`), 'the key is the amber hint');
+    await T.shot('w36-permission-wide');
+    const was = T.win.getContentSize();
+    await T.size(860, 700);
+    assert.ok(await T.js(`const s = document.querySelector('#peek-screen').getBoundingClientRect(), c = document.querySelector('#prompt-card').getBoundingClientRect();
+      return c.top >= s.bottom - 1 && Math.abs(c.left - s.left) < 2 && s.height >= 150`), 'the card is under the screen, as wide as it, and the screen keeps room to read');
+    await T.shot('w36-permission-narrow');
+    await T.size(...was);
+  });
+
+  step('W36 a narrow window: the folder name stays whole in the title, the active tab scrolls into view, and the Appearance preview wraps inside its page', async () => {
+    await T.click(CHAT);
+    const was = T.win.getContentSize();
+    await T.size(860, 700);
+    assert.ok(await T.js(`const f = document.querySelector('#folder'); return f.textContent.length > 0 && f.scrollWidth <= f.clientWidth`), 'the folder name is not cut');
+    await T.js(`Settings.open('appearance')`);
+    await T.until('the Appearance page', `document.querySelector('#view-settings h1')?.textContent === 'Appearance'`);
+    await T.sleep(400);
+    assert.ok(await within('.egroup.focus .doc-tabs > .on', '.egroup.focus .doc-tabs'), 'the active tab is whole in the strip');
+    assert.ok(await T.js(`const p = document.querySelector('[data-preview]'), r = p.getBoundingClientRect(); return [...p.children].every((c) => c.getBoundingClientRect().right <= r.right + 1)`), 'every preview part is inside its box');
+    await T.shot('w36-narrow-appearance');
+    await T.size(...was);
+  });
+
+  step('W36 scrolled up, the chat leaves room under its last message for "Latest"; at the bottom the room goes with it', async () => {
+    await T.click(CHAT);
+    await T.until('the chat scrolls', `document.querySelector('#chat').scrollHeight > document.querySelector('#chat').clientHeight + 100`, 15000);
+    await T.js(`const c = document.querySelector('#chat'); c.scrollTop = 0; c.dispatchEvent(new Event('scroll'))`);
+    await T.until('the hint shows', `!document.querySelector('#new-hint').hidden`);
+    assert.equal(await T.js(`return getComputedStyle(document.querySelector('#chat')).paddingBottom`), '48px');
+    await T.click('#new-hint');
+    await T.until('at the bottom the hint hides', `document.querySelector('#new-hint').hidden`);
+    assert.ok(await T.js(`return !document.querySelector('#chat').classList.contains('hinted')`), 'the room goes');
+  });
+};
