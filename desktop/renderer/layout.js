@@ -1,6 +1,7 @@
 // One task's window layout as plain data, and the pure steps that change it. app.js keeps one per task
 // (prefs.layout[task]) and its applyLayout() is the one place a layout reaches the page.
-//   activity     the side bar's part picked in the activity strip: 'chat' | 'team' | 'code' | 'search' | 'scm' | 'notes' | 'rules' | 'skills'
+//   activity     the side bar's part picked in the activity strip: 'chat' | 'team' | 'code' | 'search' | 'scm' | 'notes' | 'rules' | 'skills',
+//                or 'settings' while Settings' tab is shown; under: the part Settings covers
 //   sideOpen     whether the side bar shows (a click on the picked icon, or ctrl+b, folds it)
 //   sideWidth    the side bar's width in px
 //   panelOpen    whether the bottom panel shows (ctrl+j); panelHeight its height in px; panelTab what it shows:
@@ -12,7 +13,7 @@
 //   focus        the id of the group the keys go to
 // A tab: { kind, key, pinned?, ...where }. The chat is a tab too: open in a task's first layout, then closed and opened as any other.
 (function (root) {
-  const ACTIVITIES = ['chat', 'team', 'code', 'search', 'scm', 'notes', 'rules', 'skills'];
+  const ACTIVITIES = ['chat', 'team', 'code', 'search', 'scm', 'notes', 'rules', 'skills', 'settings'];
   // what each kind of tab needs to open again
   const KINDS = { chat: [], settings: [], results: [], rules: [], 'skill-import': [], newtask: [], file: ['path'], doc: ['href'], diff: ['repo', 'path', 'letter'], note: ['id'], skill: ['full'], taskdoc: ['slug'], session: ['role'], smith: ['role'] };
   const MAYBE = { diff: ['stage', 'commit'], settings: ['page'] };  // and what it may carry
@@ -72,10 +73,8 @@
   const shown = (g, key) => ({ ...g, active: key, mru: key ? [key, ...g.mru.filter((k) => k !== key)] : g.mru });
   const freshId = (l) => ['g1', 'g2', 'g3', 'g4'].find((id) => !group(l, id));
 
-  // The window's layout read back from storage, made whole: anything missing or not understood takes its starting
-  // value. A task's first layout opens the chat; a saved one without it keeps it closed. A layout from before editor
-  // groups (tabs, activeTab, split) becomes the chat's group, with the file area's tabs in a second group beside it
-  // when it was side by side.
+  // The saved layout made whole: anything missing takes its starting value. One from before editor groups (tabs,
+  // activeTab, split) becomes the chat's group, with the file tabs in a second group when it was side by side.
   function layoutOf(saved, start = {}) {
     const s = { ...start, ...(saved && typeof saved === 'object' ? saved : {}) };
     let groups = Array.isArray(s.groups) ? s.groups : null;
@@ -104,6 +103,7 @@
     const groupIds = groups.map((g) => g.id);
     return {
       activity: ACTIVITIES.includes(s.activity) ? s.activity : 'chat',  // an old saved 'steps' or 'work' opens Chat, which has the steps now
+      under: ACTIVITIES.includes(s.under) && s.under !== 'settings' ? s.under : 'chat',
       sideOpen: s.sideOpen === true,
       sideWidth: sideWidth(s.sideWidth),
       panelOpen: s.panelOpen === true,
@@ -117,6 +117,8 @@
 
   // A click on an activity icon, as in VS Code: the picked one again folds the side bar; any other opens it there.
   const pick = (l, activity) => (l.sideOpen && l.activity === activity ? { ...l, sideOpen: false } : { ...l, activity, sideOpen: true });
+  // Settings' side bar covers the part picked before it; off gives that part back, and off on another part changes nothing.
+  const settingsSide = (l, on) => (on === (l.activity === 'settings') ? l : on ? { ...l, activity: 'settings', under: l.activity } : { ...l, activity: l.under });
 
   // A tab shown in its group, and that group given the keys.
   function activate(l, id, key) {
@@ -147,8 +149,7 @@
   }
   const keepOpen = (l, id, key) => { const g = group(l, id); return g && g.preview === key ? putGroup(l, { ...g, preview: null }) : l; };
 
-  // Tabs taken out of one group. The one shown passes to the tab shown before it, as VS Code does (a session opened
-  // from the chat and closed gives the chat back); with none on record, to its right neighbour, else its left one.
+  // Tabs taken out of one group: the tab shown before takes over, else the right neighbour, else the left one.
   // A group left empty goes, unless it is the last one.
   function take(l, id, keys) {
     const g = group(l, id), gone = new Set(keys);
@@ -237,7 +238,7 @@
     return n + delta;
   }
 
-  const api = { ACTIVITIES, KINDS, SINGLE, MAX_GROUPS, SIDE, PANEL, layoutOf, pick, sideWidth, panelHeight, group, groupOf, order, nth,
+  const api = { ACTIVITIES, KINDS, SINGLE, MAX_GROUPS, SIDE, PANEL, layoutOf, pick, settingsSide, sideWidth, panelHeight, group, groupOf, order, nth,
     open, activate, keepOpen, close, closeMany, pin, move, split, recent, withSizes, toModified };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Layout = api;

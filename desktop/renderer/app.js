@@ -246,7 +246,7 @@ const refreshPeek = () => once('peek', async () => {
   const r = await api.call('peek', { role });
   if (asked !== S.peekAsked) return null;  // the user answered or moved on meanwhile: this screen is already old
   if (r.error) return status(`Could not read the ${role}'s screen: ${r.error}`, 'bad');
-  // an empty read is a session no longer running (bridge.py prompt_on): it keeps its last screen on show
+  // an empty read is a session no longer running: it keeps its last screen on show
   S.peek = r.lines.length || S.peek?.role !== role ? { ...r, role } : { ...S.peek, prompt: null };
   return paintPeek();
 });
@@ -573,13 +573,8 @@ function paintState() {
 }
 
 // ---- the side bar: changes and the team ------------------------------------------------------------------------
-// The side bar shows the groups the task's settings list, in that order. A group left out is not drawn at all; one
-// that has nothing to show (no changed files) still hides itself.
-// The side bar's parts, picked in the activity strip at the window's left edge (as in VS Code), and the groups each
-// holds. A part shows only its own groups; a part none of whose groups the side bar setting shows has no icon. Open
-// Editors, Search and Repositories are not settings: they come with Files, the Search part and Changes. Nor is the
-// Rules part (the lint rules and the global notepads), nor the Skills part (one section per skills folder, skills:<plugin>,
-// then Claude Code's own): they are every task's, so they always show.
+// Each side bar group and the rail part that holds it; a part none of whose groups the task's settings show has no
+// icon. Rules and Skills are every task's, so they always show.
 const SIDE_TABS = { steps: 'chat', team: 'team', editors: 'code', files: 'code', search: 'search', repos: 'scm', changes: 'scm', pad: 'notes', secrets: 'notes', taskdocs: 'notes', tasknotes: 'notes',
   notepads: 'rules', skills: 'skills', builtin: 'skills' };
 const WITH = { editors: ['files', -1], repos: ['changes', -1] };  // shown, just before or after, wherever that group is
@@ -590,14 +585,12 @@ function sideTab() {
   const order = S.st.side_bar || [], shown = Layout.ACTIVITIES.filter((t) => ALWAYS_SHOWN.includes(t) || order.some((n) => SIDE_TABS[n] === t));
   return [shown.includes(S.layout.activity) ? S.layout.activity : shown[0], shown];
 }
-const showSideTab = (tab) => {  // over Settings' side bar, the part under it shows rather than folding, as another part would
-  const l = S.sideSettings ? { ...S.layout, sideOpen: false } : S.layout;
-  S.sideSettings = false;
+const showSideTab = (tab) => {
   if (tab === 'chat' && !chatShown()) showChat();  // the chat closed or behind another tab: Chat brings it, and only then folds as the others
-  else setLayout(Layout.pick(l, tab));
+  else setLayout(Layout.pick(S.layout, tab));
 };
 const CHAT_TAB = { kind: 'chat', key: 'chat' };
-const showChat = () => { S.sideSettings = false; setLayout(Layout.open({ ...S.layout, activity: 'chat', sideOpen: true }, CHAT_TAB)); };
+const showChat = () => { setLayout(Layout.open({ ...S.layout, activity: 'chat', sideOpen: true }, CHAT_TAB)); };
 
 function paintSideBar() {
   const order = S.st.side_bar || [], [tab, shown] = sideTab();
@@ -635,15 +628,13 @@ let shownAs = '';
 function applyLayout() {
   const l = S.layout, tab = activeTab(), was = shownAs.split('|')[0];
   S.view = viewOf(tab);
+  if (l.activity === 'settings' && S.view !== 'settings') return setLayout(Layout.settingsSide(l, false));
   $('#app').classList.toggle('side-hidden', !l.sideOpen);
   $('#side-toggle').setAttribute('aria-pressed', String(l.sideOpen));
   document.documentElement.style.setProperty('--side-w', `${l.sideWidth}px`);
   $('#app').dataset.view = S.view;
   paintGroups();
-  // Settings is a side bar view as the rail's parts are (docs.js openTab, showTab): a rail part replaces it, its tab
-  // stays; another tab shown (the chat) gives the side bar its part back
-  S.sideSettings &&= S.view === 'settings';
-  $('#app').dataset.side = S.sideSettings ? 'settings' : '';
+  $('#app').dataset.side = l.activity === 'settings' ? 'settings' : '';
   Panel.paint();
   const shown = peekShown();
   Object.assign(S, { role: shown?.role ?? null, smith: !!shown?.smith });
@@ -692,10 +683,8 @@ function paintCards() {
   const working = Object.values(team).some((m) => m.state === 'working' || m.helpers?.some((x) => x.running));
   railBadge('team', working && M3.countBadge({ role: 'success', label: 'a session is running' }));
   foldSum('team', Object.keys(STATES).filter((s) => states.includes(s)).map((s) => `${states.filter((x) => x === s).length} ${STATES[s][1]}`).join(' · '), true);  // only while folded
-  // The three sessions sit side by side at one level, set in under the Team title. A line opens that session's own
-  // terminal. Under a session, as a small tree: the helper agents it started and its Agent Smith chat.
-  // A member the user added reads like the others; its card and model are in its tooltip. A row starts with its state
-  // dot. Only a member the user added has a bin, asked first. Plain terminals are the bottom panel's, never listed here.
+  // One row per session, opening its terminal, with its helper agents and Agent Smith chat under it as a small tree.
+  // Only a member the user added has a bin, asked first.
   const bin = (name, what, card) => (S.teamAsk === name  // asked: "Delete docs?" and its two answers take the row's place
     ? h('span', { class: 'team-ask' }, h('span', { class: 'grow', text: `Delete ${name}?` }), confirmBtns(`Yes, delete ${what}`, { 'data-remove': name }, { 'data-keep': name }))
     : [card, iconBtn('trash', { 'data-ask': name }, `Delete ${what} (asks first)`)]);
@@ -1137,7 +1126,7 @@ function focusGroup(n) {
   const id = Layout.nth(S.layout, n);
   if (id) { setLayout({ ...S.layout, focus: id }); Docs.focus(); }
 }
-const showSidePart = (activity) => { S.sideSettings = false; setLayout({ ...S.layout, activity, sideOpen: true }); };
+const showSidePart = (activity) => setLayout({ ...S.layout, activity, sideOpen: true });
 
 function onKey(e) {
   if (document.querySelector('dialog[open]')) return null;  // a dialog has the keyboard; its own Esc closes it

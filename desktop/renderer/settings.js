@@ -398,9 +398,7 @@ const Settings = (() => {
       picker.addEventListener('input', () => { pick(k, picker.value); hex.value = picker.value; });
       return h('div', { class: 'st-row static' }, h('span', { text: words }), h('span', { class: 'flex w-48 items-center gap-3' }, hex, picker));
     };
-    const chip = M3.filterChip({ label: 'Tonal chip', selected: true }), bubble = M3.messageBubble({ from: 'user', content: 'Your chat message' });
-    chip.classList.replace('h-6', 'h-7');  // as tall as the button beside it
-    bubble.classList.replace('self-end', 'self-center');
+    const chip = M3.filterChip({ label: 'Tonal chip', selected: true, size: 'medium' }), bubble = M3.messageBubble({ from: 'user', content: 'Your chat message', align: 'center' });
     const preview = h('div', { class: 'flex items-center gap-4 overflow-x-auto rounded-large bg-surface p-4', 'data-preview': '' },
       M3.button({ label: 'Filled button' }), chip, M3.card({ variant: 'filled', title: 'A card', body: 'On the background' }), bubble);
     return [pageHead('Appearance', 'Four base colours; every other comes from them'),
