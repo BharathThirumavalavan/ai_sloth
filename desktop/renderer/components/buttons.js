@@ -1,4 +1,4 @@
-// M3 buttons scaled down for a desktop: 28px buttons and icon buttons. No floating action buttons: create actions are header icons.
+// M3 buttons scaled down for a desktop: 28px buttons and icon buttons; 48px ones only in a page's floating button groups.
 (function (root) {
   const { h, icon, morphCorners, pressMorph, tooltip } = root.M3;
 
@@ -37,9 +37,9 @@
   };
   function iconButton({ icon: name, label, variant = 'standard', toggle = false, selected = false, size = 28, disabled, onClick } = {}) {
     const look = ICON_BUTTON[variant];
-    const glyph = typeof name === 'string' ? icon(name, { size: size >= 32 ? 20 : 18 }) : name;  // or a drawing of its own (the window's buttons)
+    const glyph = typeof name === 'string' ? icon(name, { size: size >= 48 ? 24 : size >= 32 ? 20 : 18 }) : name;  // or a drawing of its own (the window's buttons)
     const el = h('button', { type: 'button', disabled, 'aria-label': label, 'data-variant': variant,
-      class: `${BASE} ${size >= 32 ? 'size-8' : 'size-7'} ${look.disabled}` }, glyph);
+      class: `${BASE} ${size >= 48 ? 'size-12' : size >= 32 ? 'size-8' : 'size-7'} ${look.disabled}` }, glyph);
     let painted = '';
     const paint = (on) => {
       const picked = toggle && on;
@@ -55,9 +55,30 @@
       if (toggle) morphCorners(el, () => paint(el.getAttribute('aria-pressed') !== 'true'));
       onClick?.(e);
     });
+    // the same button in a new state: its corners and colours move there instead of a new button jumping in
+    el.set = ({ selected: on, icon: next, label: words, disabled: off } = {}) => {
+      if (next != null) glyph.textContent = next;
+      if (words != null) { el.setAttribute('aria-label', words); tooltip(el, words); }
+      if (off != null) el.disabled = off;
+      if (toggle && on != null && String(on) !== el.getAttribute('aria-pressed')) morphCorners(el, () => paint(on));
+    };
     if (label) tooltip(el, label);
     return pressMorph(el);
   }
 
-  Object.assign(root.M3, { button, iconButton });
+  // M3 Expressive's connected button group: one elevated pill; the buttons touch, their inner corners tighter (theme.css).
+  const buttonGroup = ({ buttons = [], label } = {}) =>
+    h('div', { role: 'group', 'aria-label': label, class: 'button-group inline-flex items-center gap-0.5 rounded-full bg-surface-container-high p-1 shadow-level-2' }, buttons);
+
+  // A small floating bar of worded actions, the chat's Latest pill's look (a selection's Copy all and Copy to notepad).
+  // A press keeps the page's selection.
+  function actionPill({ actions = [], label } = {}) {
+    const el = h('div', { role: 'toolbar', 'aria-label': label, class: 'inline-flex h-8 items-center gap-0.5 rounded-small bg-surface-container-high px-1 font-sans text-label-medium text-on-surface shadow-level-2' },
+      actions.flatMap((a, i) => [i ? h('span', { class: 'h-4 w-px bg-outline-variant', 'aria-hidden': 'true' }) : null,
+        h('button', { type: 'button', 'data-act': a.id, onclick: a.onClick, onmousedown: (e) => e.preventDefault(),
+          class: 'state-layer m-0 inline-flex h-6 cursor-pointer items-center gap-1 rounded-extra-small border-0 bg-transparent pl-2 pr-2.5 font-sans text-label-medium text-on-surface' }, icon(a.icon, { size: 16 }), a.label)]));
+    return el;
+  }
+
+  Object.assign(root.M3, { button, iconButton, buttonGroup, actionPill });
 })(window);

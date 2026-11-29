@@ -248,6 +248,11 @@
   &:focus-visible, &[data-state~='focus'] { outline: 3px solid var(--color-secondary); outline-offset: 2px; }
 }
 
+/* a connected button group (buttons.js buttonGroup): outer corners round, inner ones tighter; a selected one squarer */
+.button-group > button:not(:first-child) { border-top-left-radius: var(--radius-small); border-bottom-left-radius: var(--radius-small); }
+.button-group > button:not(:last-child) { border-top-right-radius: var(--radius-small); border-bottom-right-radius: var(--radius-small); }
+.button-group > button[aria-pressed='true'] { border-radius: var(--radius-medium); }
+
 @media (prefers-reduced-motion: reduce) {
   .icon, .state-layer, .state-layer::before { transition: none; }
 }

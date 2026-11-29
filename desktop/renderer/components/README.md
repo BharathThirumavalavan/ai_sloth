@@ -59,7 +59,9 @@ functions.
 | Component | Options | Example |
 |---|---|---|
 | `button` | `label`. `variant`: `'filled'`, `'tonal'`, `'elevated'`, `'outlined'`, `'text'`, `'quiet'` (a grey text button) or `'floating'` (a neutral pill over content). `icon`. `size`: 28 or 32. `disabled`. `onClick`. `type`. `el.setLabel(text)` renames it | `M3.button({ label: 'Run', variant: 'tonal', icon: 'play_arrow' })` |
-| `iconButton` | `icon` (required). `label` (the aria label and tooltip). `variant`: `'standard'`, `'filled'`, `'tonal'`, `'outlined'` or `'quiet'` (a plain icon that turns tonal when selected). `toggle`. `selected`. `size`: 28 or 32. `disabled`. `onClick` | `M3.iconButton({ icon: 'refresh', label: 'Refresh' })` |
+| `iconButton` | `icon` (required). `label` (the aria label and tooltip). `variant`: `'standard'`, `'filled'`, `'tonal'`, `'outlined'` or `'quiet'` (a plain icon that turns tonal when selected). `toggle`. `selected`. `size`: 28, 32 or 48 (only in a button group). `disabled`. `onClick`. `el.set({ selected, icon, label, disabled })` moves the same button to a new state | `M3.iconButton({ icon: 'refresh', label: 'Refresh' })` |
+| `buttonGroup` | `buttons`: 48 px icon buttons. `label`. M3 Expressive's connected group: one elevated pill, inner corners tighter, a selected toggle squarer | `M3.buttonGroup({ buttons: [M3.iconButton({ icon: 'edit', label: 'Edit', toggle: true, size: 48 })] })` |
+| `actionPill` | `actions`: `[{ id, icon, label, onClick }]`. `label`. A small floating bar of worded actions; a press keeps the page's selection | `M3.actionPill({ actions: [{ id: 'all', icon: 'content_copy', label: 'Copy all', onClick }] })` |
 
 ### Selection
 

@@ -5,7 +5,7 @@ const { app, BrowserWindow } = require('electron');
 const { driver, sleep, drawnRgb } = require('./drive');
 
 const GALLERY = path.join(__dirname, '../renderer/components/gallery.html');
-const SECTIONS = ['bubble', 'approval', 'link-chip', 'table', 'chat-input', 'reply', 'badges', 'button', 'icon-button',
+const SECTIONS = ['bubble', 'approval', 'link-chip', 'table', 'chat-input', 'reply', 'badges', 'button', 'icon-button', 'button-group',
   'chip-filter', 'chip-assist', 'chip-input', 'text-field', 'dropdown', 'chip-status', 'switch', 'checkbox', 'list', 'rail', 'tabs', 'editor-tab', 'header', 'brand', 'card', 'floating-card', 'menu',
   'dialog', 'tooltip', 'divider', 'avatar', 'elevation', 'agent-row', 'agents-chip', 'stage-list', 'stage-card', 'board', 'status-bar', 'search-field', 'approval-card', 'rules', 'review-comment', 'status-line'];
 const SETTLE = 900;  // the slowest spring here (spatial default: 380, damping 0.8) is within 1% of its end by then
@@ -195,6 +195,28 @@ app.whenReady().then(async () => {
         b.click(); await new Promise((r) => setTimeout(r, ${SETTLE})); const off = shape(); b.remove();
         return [on, off]`);
       assert.deepEqual(r, [['true', true, '', 12], ['false', false, '', 14]]);
+    });
+
+    await step('button group: one elevated pill of 48px buttons that touch; outer corners round, inner ones 8px, a selected one 12px all round', async () => {
+      const r = await js(`const g = document.querySelector('#sec-button-group [role=group][aria-label=View]'), [a, b, c] = g.querySelectorAll('button');
+        const corners = (x) => ['borderTopLeftRadius', 'borderTopRightRadius'].map((k) => Math.min(parseFloat(getComputedStyle(x)[k]), x.offsetHeight / 2));
+        return [a.offsetHeight, b.getBoundingClientRect().left - a.getBoundingClientRect().right, getComputedStyle(g).boxShadow !== 'none', corners(a), corners(b), corners(c)]`);
+      assert.deepEqual(r, [48, 2, true, [24, 8], [12, 12], [8, 24]]);
+    });
+
+    await step('icon button set: a new state moves the same button there (pressed, icon, label, disabled), with no new element', async () => {
+      const r = await js(`const b = M3.iconButton({ icon: 'code', label: 'Source', toggle: true, size: 48 }); document.body.append(b);
+        b.set({ selected: true, icon: 'visibility', label: 'Preview', disabled: false }); await new Promise((r) => setTimeout(r, ${SETTLE}));
+        const out = [b.isConnected, b.getAttribute('aria-pressed'), b.querySelector('.icon').textContent, b.getAttribute('aria-label'), b.dataset.tip, M3.cornerRadius(b)]; b.remove(); return out`);
+      assert.deepEqual(r, [true, 'true', 'visibility', 'Preview', 'Preview', 12]);
+    });
+
+    await step('action pill: worded buttons with their icons, a divider between; a press keeps the selection and reaches onClick', async () => {
+      const r = await js(`let got = ''; const p = M3.actionPill({ label: 'The selection', actions: [{ id: 'a', icon: 'content_copy', label: 'Copy all', onClick: () => { got += 'a'; } }, { id: 'b', icon: 'note_stack_add', label: 'Copy to notepad', onClick: () => { got += 'b'; } }] });
+        document.body.append(p); const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true }); p.querySelector('[data-act=b]').dispatchEvent(down);
+        p.querySelector('[data-act=a]').click(); p.querySelector('[data-act=b]').click();
+        const out = [p.getAttribute('role'), [...p.querySelectorAll('button')].map((x) => x.textContent), p.querySelectorAll('[aria-hidden=true].w-px').length, down.defaultPrevented, got]; p.remove(); return out`);
+      assert.deepEqual(r, ['toolbar', ['content_copyCopy all', 'note_stack_addCopy to notepad'], 1, true, 'ab']);
     });
 
     await step('chat input: send is off until there is text; Enter sends and clears', async () => {
