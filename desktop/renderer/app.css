@@ -423,7 +423,7 @@ button.row:hover { background: var(--ask); }
 #mode-box .ap-buttons { padding-left: 0; justify-content: flex-end; }
 #mode-box button.go { border-color: var(--accent); background: var(--accent); color: #fff; }
 #mode-box button.go:hover:not(:disabled) { background: #1a93a6; }
-#mode-box button.go:disabled { opacity: .4; cursor: not-allowed; }
+#mode-box button:is(.go, .stay):disabled { opacity: .4; cursor: not-allowed; }
 .card-row .right .auto { color: var(--amber); }
 #secret-view-box { background: var(--side); border: 1px solid var(--edge); border-radius: 10px; width: min(520px, 90%); display: flex; flex-direction: column; gap: 14px; font-size: var(--fs); }
 #secret-view-box h2 { margin: 0; font-size: var(--fs); font-weight: 600; }
@@ -454,7 +454,7 @@ button.row:hover { background: var(--ask); }
 .ap-exact .kv { display: flex; gap: 10px; } .ap-exact .kv .k { color: var(--dim); min-width: 84px; flex-shrink: 0; }
 .ap-exact pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font: inherit; font-family: var(--font-mono); background: var(--color-surface-container-lowest); border-radius: 6px; padding: 8px 10px; }
 .ap-buttons { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-#mode-box .ap-buttons button:hover { background: var(--color-surface-container-highest); }
+#mode-box .ap-buttons button:hover:not(:disabled) { background: var(--color-surface-container-highest); }
 .ap-input { background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; color: var(--text); font: inherit; padding: 6px 10px; outline: none; resize: vertical; width: 100%; }
 .ap-confirm { color: var(--text); font-weight: 600; }
 /* asked for (design board 10): every approval card in the chat is one rounded box, coloured as it stands: waiting
@@ -535,6 +535,7 @@ button.row:hover { background: var(--ask); }
    column under the +; a bin turns red only under the pointer. Only colours change on hover, so no row moves. */
 #side .icon-btn, #side button.add { width: var(--side-act); height: var(--side-act); min-height: 0; border: 0; color: var(--dim); }
 #side .icon-btn:hover, #side button.add:hover { background: var(--band); color: var(--text); }
+#side:not(:has(#grp-files .ft-dir[aria-expanded="true"])) #files-collapse { opacity: .38; cursor: default; background: none; }  /* no folder open: nothing to collapse */
 #side .icon-btn[data-ask] { color: var(--dim); } #side .icon-btn[data-ask]:hover, #side .icon-btn.danger { color: var(--red); }
 
 /* A word's meaning: one small card of the page's own, placed by app.js on the page itself so no scrolling table cuts it off. */

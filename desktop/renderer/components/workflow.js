@@ -138,8 +138,8 @@
     latest && h('span', { class: 'pl-7 text-body-small text-on-surface-variant', text: `— ${latest}` }));
 
   // plan: the changes of a plan waiting for a yes, each folding open; work: the agreed plan's changes and how far each got.
-  // Neither: what the stage needs.
-  function stageCard({ stages = [], current = 0, meta, badge, note, history, lead, plan, work, needs = [], onApprove, onSendBack, onFile } = {}) {
+  // Neither: what the stage needs. blocked: why nothing can be approved now; both buttons are then off and say so.
+  function stageCard({ stages = [], current = 0, meta, badge, note, history, lead, plan, work, needs = [], onApprove, onSendBack, onFile, blocked } = {}) {
     const stage = stages[current];
     const reason = chatInput({ placeholder: 'Reason', sendIcon: 'arrow_forward', onSend: (text) => onSendBack?.(text) });
     const body = h('div', { class: 'flex flex-col gap-4' },
@@ -160,8 +160,9 @@
             h('ul', { class: 'm-0 flex list-none flex-col gap-1 p-0' }, needs.map(needLine))),
       h('div', { class: 'flex flex-wrap gap-2' }, signBadge('you', stage.you), signBadge('agent', stage.agent)),
       h('div', { class: 'flex flex-wrap gap-2' },
-        button({ label: 'Approve', icon: 'check', size: 32, onClick: () => onApprove?.() }),
-        button({ label: 'Send back', icon: 'undo', variant: 'tonal', size: 32, onClick: () => { body.append(reason); reason.input.focus(); } })));
+        [button({ label: 'Approve', icon: 'check', size: 32, disabled: !!blocked, onClick: () => onApprove?.() }),
+          button({ label: 'Send back', icon: 'undo', variant: 'tonal', size: 32, disabled: !!blocked, onClick: () => { body.append(reason); reason.input.focus(); } })]
+          .map((b) => (blocked ? tooltip(b, blocked) : b))));
     return card({ variant: 'filled-high', children: [body] });
   }
 
