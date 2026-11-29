@@ -103,7 +103,7 @@ module.exports = (step, T) => {
     await T.click('#pad-save');
     await T.until('made and opened', `document.querySelector(${JSON.stringify(NAME)})?.textContent === 'Review checklist' && ${H1}?.textContent === 'Review'`);
     assert.equal(fs.readFileSync(path.join(NP, 'Review checklist.md'), 'utf8'), '# Review\n- tests pass');
-    assert.deepEqual(await sideRows(), ['Agent rules', 'code guidelines', 'Planning guidelines', 'Review checklist']);
+    assert.deepEqual(await sideRows(), ['Agent rules', 'code guidelines', 'Lint rules', 'Planning guidelines', 'Review checklist']);
   });
 
   step('W18 an .html notepad renders in a frame where nothing runs', async () => {
