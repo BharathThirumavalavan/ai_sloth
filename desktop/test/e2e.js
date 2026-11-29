@@ -2065,7 +2065,7 @@ step('a team member\'s page is a real terminal on its session: it shows what the
   await until('back to the chat alone, the terminal let go', `${PANEL_SHUT} && !S.terms.size`);
   fs.rmSync(path.join(fx.hcDir, 'attach.txt'));
   await click('#grp-team .card[data-role="builder"]:not(.smith)');
-  await until('no terminal to be had: the read screen, as before', `document.querySelectorAll('#peek-screen .sl').length > 0 && !document.querySelector('#view-peek').classList.contains('term-live') && !document.querySelector('#peek-say').getClientRects().length`, 15000);
+  await until('no terminal to be had: the read screen, as before', `document.querySelectorAll('#peek-screen .sl').length > 0 && !document.querySelector('#view-peek').classList.contains('term-live') && !document.querySelector('#peek-say')`, 15000);
   await click(SESSION_X);
   await until('back to the chat alone', PANEL_SHUT);
 });
