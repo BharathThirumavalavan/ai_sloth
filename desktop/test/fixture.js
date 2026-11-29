@@ -77,7 +77,7 @@ function makeFixture() {
   // an encryption key of the test's own (no passphrase), so saving a secret never touches the user's keys
   const gnupg = path.join(root, 'gnupg');
   fs.mkdirSync(gnupg, { mode: 0o700 });
-  execFileSync('gpg', ['--homedir', gnupg, '--batch', '--passphrase', '', '--quick-gen-key', 'claude-vault', 'default', 'default', 'never'], { stdio: 'ignore' });
+  execFileSync('gpg', ['--homedir', gnupg, '--batch', '--passphrase', '', '--quick-gen-key', 'ai_sloth-secrets', 'default', 'default', 'never'], { stdio: 'ignore' });
   const calls = () => (fs.existsSync(path.join(hc, 'calls.jsonl')) ? fs.readFileSync(path.join(hc, 'calls.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
   const rows = (name) => (fs.existsSync(path.join(g, name)) ? fs.readFileSync(path.join(g, name), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
   return { root, issue, g, repo, projects, gnupg, hcDir: hc, fakeHc: path.join(__dirname, 'fake_hc.py'), calls, rows, at };

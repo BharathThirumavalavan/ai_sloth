@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
-"""The task's notepad as tools of a session's own (ai_sloth tasks): read it, write an entry, change an entry; and the
-user's global notepads (rules.py), which a session only reads.
+"""The task's notepad as tools of a session's own (ai_sloth tasks): read it, write an entry, change an entry; the
+user's global notepads (rules.py), which a session only reads; and the task's saved secrets, used but never shown.
 A small tool server over standard input and output (Model Context Protocol: one JSON message per line). It holds no
 rules of its own: every task notepad call runs `group.sh pad`, so the shell command and the tools can never disagree.
 
   notepad_mcp.py <group.sh> <issue> <role>"""
+import base64
 import json
 import os
+import signal
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import quote, quote_plus
 
 TEXT = {"type": "string"}
 TOOLS = [
@@ -143,6 +146,18 @@ TOOLS = [
     {"name": "stage_status",
      "description": "The task's stage, its sign-off, whether code may be edited, and what still holds it.",
      "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "list_secrets",
+     "description": "The names of the secrets the user saved for this task (tokens, passwords, API keys), never their values. Use one with use_secret.",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "use_secret",
+     "description": "Run one shell command in the task's folder with only the named saved secrets loaded, each as a variable of its own name "
+                    "(curl -H \"Authorization: Bearer $API_TOKEN\" https://...). It hands back the exit code and the output with every value "
+                    "masked as [secret]; you never see a value. The first time a secret is used with a program, the user is asked with "
+                    "an approval card and the call is refused until they approve; then call it again.",
+     "inputSchema": {"type": "object", "required": ["names", "command"], "properties": {
+         "names": {"type": "array", "items": TEXT, "description": "Saved secret names, from list_secrets"},
+         "command": {**TEXT, "description": "One shell command line that uses them as $NAME"},
+         "timeout": {"type": "integer", "minimum": 1, "maximum": 600, "description": "Seconds before it is stopped (120 if left out)"}}}},
     {"name": "sign_stage",
      "description": "Sign off the stage the task is at, saying what you checked. The user's stage card moves it on.",
      "inputSchema": {"type": "object", "required": ["stage", "what"], "properties": {"stage": {"type": "integer"}, "what": TEXT}}},
@@ -164,6 +179,74 @@ def guidelines(name):
         return True, "The user's global notepads, A to Z:\n" + "\n".join(f"- {p['name']}" for p in pads)
     pad = next((p for p in pads if p["name"] == name), None)
     return (True, rules.text_of(pad)) if pad else (False, f"There is no global notepad called {name}. There are: {', '.join(p['name'] for p in pads)}.")
+
+
+def forms(value):
+    """A value as a command's output may carry it: plain, base64 (with and without padding, URL-safe too), URL-encoded,
+    hex and JSON-escaped."""
+    b = value.encode()
+    out = {value, quote(value), quote(value, safe=""), quote_plus(value), b.hex(), b.hex().upper(), json.dumps(value)[1:-1]}
+    for enc in (base64.b64encode(b).decode(), base64.urlsafe_b64encode(b).decode()):
+        out |= {enc, enc.rstrip("=")}
+    return out - {""}
+
+
+def mask(text, values):
+    for f in sorted({f for v in values if v for f in forms(v)}, key=len, reverse=True):
+        text = text.replace(f, "[secret]")
+    return text
+
+
+def secret_values(g, names):
+    """{name: value} as the task's secrets.sh loads them, held in this process only; an unreadable one is empty."""
+    done = subprocess.run(["bash", "-c", 'source "$1" >/dev/null 2>&1; shift; for n; do printf "%s\\0" "${!n-}"; done', "_", str(g / "secrets.sh"), *names],
+                          capture_output=True, text=True, timeout=60)
+    return dict(zip(names, done.stdout.split("\0")))
+
+
+def use_secret(group, issue, role, g, a):
+    import cards
+    names, command = a.get("names"), str(a.get("command") or "")
+    if not isinstance(names, list) or not names or not all(isinstance(n, str) for n in names) or not command.strip():
+        return False, "use_secret needs names (saved secret names, from list_secrets) and command (one shell command line using them as $NAME)."
+    names, known = sorted(set(names)), cards.secret_names(g)
+    if set(names) - known:
+        return False, (f"No saved secret named {', '.join(sorted(set(names) - known))}. list_secrets gives the names; "
+                       "ask the user in a note to add it (the window's Secrets, or ai_sloth secret add NAME).")
+    cwd = (json.loads((g / "group.json").read_text()).get("cwd") or {})
+    cwd = cwd.get(role) or cwd.get("coordinator")
+    why = cards.shell_refusal(command, "", cwd, g, loaded=True)
+    if why:
+        return False, why
+    ask = {(n, p) for n in names for p in cards.programs(command)} - cards.secret_uses(g)
+    if ask & cards.secret_uses(g, ("rejected",)):
+        return False, "The user rejected using these secrets with this program. Do not ask again; say in a note what you needed them for."
+    if ask:
+        import window
+        card = {"type": "approval", "kind": "secret-use", "title": "Let a command use saved secrets",
+                "why": "A session asks to run a program with saved secrets loaded. You see the names and the command, never the values.",
+                "scope": "main issue", "what_will_happen": ["The program runs in the task folder with only the named secrets loaded.",
+                                                            "Its output comes back with every secret value masked."],
+                "exact": {"secrets": sorted({n for n, _ in ask}), "programs": sorted({p for _, p in ask}), "command": command}}
+        ok, said = window.ask_approval(g, lambda *args, verb: pad(group, issue, *args, verb=verb), card, None)
+        return False, (f"Not run yet: the user is asked to approve these secrets with {', '.join(card['exact']['programs'])} ({said.split(' is on')[0]}). "
+                       "Call use_secret again once they approve." if ok else f"Not run: the approval card could not be shown. {said}")
+    values = secret_values(g, names)
+    if not all(values.get(n) for n in names):
+        return False, f"Not run: {', '.join(n for n in names if not values.get(n))} could not be read. Ask the user in a note to check it in the window's Secrets."
+    env = {k: v for k, v in os.environ.items() if k not in known} | values
+    limit = min(max(int(a.get("timeout") or 120), 1), 600)
+    try:
+        p = subprocess.Popen(["bash", "-c", command], cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            out, said = p.communicate(timeout=limit)[0], f"exit {p.returncode}"
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, signal.SIGKILL)
+            out, said = p.communicate()[0], f"stopped after {limit} s"
+    except Exception as e:  # noqa: BLE001  only its kind: a message could carry what the command printed
+        return False, f"use_secret could not run the command ({type(e).__name__})."
+    text = mask(out.decode(errors="replace"), values.values())
+    return p.returncode == 0, f"{said}\n{text[-20000:]}"
 
 
 def comment(group, issue, *args):
@@ -191,6 +274,13 @@ def call(group, issue, role, name, a):
         row, why = (task_docs.note_add(g, f"agent:{role}", a.get("text"), a.get("file"), a.get("line")) if name == "add_note"
                     else task_docs.note_do(g, str(a.get("id", "")), "done"))
         return (True, f"note {row['id']} is {row['status']}: the user sees it under Notes") if row else (False, why)
+    if name == "list_secrets":
+        import cards
+        found = sorted(cards.secret_names(g))
+        return True, (f"Saved secrets you can use with use_secret: {', '.join(found)}" if found else
+                      "No secrets are saved for this task. Ask the user in a note to add one (the window's Secrets, or ai_sloth secret add NAME).")
+    if name == "use_secret":
+        return use_secret(group, issue, role, g, a)
     if name in WINDOW:
         import window
         return window.tool(g, role, by, name, a, lambda *args, verb: pad(group, issue, *args, verb=verb))

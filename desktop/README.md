@@ -431,27 +431,32 @@ page ("Words used in this task"); a click on such a word in a note shows its mea
 
 ## Secrets
 
-Saved in the window (Secrets, in the side bar): a name and a value typed into a hidden field. The value goes into the
+Saved in the window (Secrets, in the side bar), or with `ai_sloth secret add NAME [--shared]` (a hidden paste; `secret
+list` and `secret rm NAME` too): a name and a value typed into a hidden field. Both use one store (`secret_store.js`). The value goes into the
 desktop keyring (the Secret Service, unlocked when you log in; service `ai_sloth`, account `<task folder>/<NAME>` or
 `shared/<NAME>`), with its first 4 characters as a preview when it is 12 characters or longer. A file
 `<NAME>.keyring` beside the task holds only the date it was saved. The value is never shown again: the eye shows the
 name, the preview, whom it is for, the date, and Delete. With no desktop keyring the value is encrypted with gpg as
-before (the key `claude-vault`, into `<group folder>/credentials/<NAME>.gpg`); a secret saved that way is copied into the
+before (the app's own key `ai_sloth-secrets`, made with the first secret saved, into `<group folder>/credentials/<NAME>.gpg`); a secret saved that way is copied into the
 keyring the first time the window lists it, once the keyring gives the value back. For now every secret also keeps a
 gpg copy, because an installed ai_sloth older than this one loads secrets from gpg files only.
 
 The keyring is reached with Python's `keyring` package (`desktop/keyring_helper.py`). A copy run from its folder
 (`. ./dev.sh`) uses `.venv` beside it (`uv venv .venv && uv pip install --python .venv/bin/python keyring`); an
-installed one uses `~/.local/share/claude-group/venv`. `AI_SLOTH_PY` names another Python.
+installed one uses its bundled `python/`. `AI_SLOTH_PY` names another Python.
 
-Sessions use a secret inside the one command that needs it:
+Sessions use a secret only with their `use_secret` tool (`skill/scripts/notepad_mcp.py`; `list_secrets` gives the names):
 
 ```
-source <group folder>/secrets.sh && curl -H "Authorization: Bearer $ACCESS_TOKEN" ...
+use_secret(names=["ACCESS_TOKEN"], command="curl -H 'Authorization: Bearer $ACCESS_TOKEN' https://...")
 ```
 
-Every session's prompt says so. No session sees a value: the guard refuses printing, tracing or writing one, listing
-the environment, and reading the keyring by any other way (its tools, its bus, code that uses it).
+It runs the command in the task's folder with only those secrets loaded (through `secrets.sh`), with a timeout, and
+hands back its output with every value replaced by `[secret]`: plain, base64, URL-encoded, hex and JSON-escaped. The
+first time a secret is used with a program (curl, git ...) it puts up an approval card and refuses until the user
+approves; an approval holds for the rest of the task. No session sees a value: the guard refuses loading secrets in
+its own shell, printing, tracing or writing one, listing the environment, gpg decryption, and reading the keyring by
+any other way (its tools, its bus, code that uses it), and judges use_secret's command by the same rules.
 
 ## Files
 
@@ -462,7 +467,8 @@ the environment, and reading the keyring by any other way (its tools, its bus, c
 | `preload.js` | The few requests the page may make |
 | `bridge.py` | Reads the group through the terminal talk app's own functions (`talk.py`), answers as JSON lines. `send` and `answer` run only on a user action. Also Source Control, the global notepads and the rules table (through `rules.py`) |
 | `filetree.py` | Lists one level of the task's folder with git's letters, reads one file, writes the user's own save or new file, searches and replaces; refuses key files and anything outside the folder |
-| `secrets.sh` | The helper every task's `secrets.sh` links to |
+| `secrets.sh` | The helper every task's `secrets.sh` links to; use_secret runs it |
+| `secret_store.js` | Saves, lists and deletes secrets, for the window and `ai_sloth secret` alike |
 | `renderer/` | The page; its files in the table below |
 | `monaco/` | Monaco Editor 0.52.2 (MIT), the min build, trimmed |
 | `tools/vendor_icons.py` | Picks the file pictures in `renderer/icons/` from the Material Icon Theme |
