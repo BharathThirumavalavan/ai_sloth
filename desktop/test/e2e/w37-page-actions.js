@@ -95,7 +95,7 @@ Saved from W37.`)}`);
     [['Copy all', 'Copy to notepad'], true, 12], 'its two actions, at the top centre');
     await T.shot('w37-selection');
     await T.click(`${PILL} [data-act="copy-all"]`);
-    await T.until('copied', `document.querySelector('#status').textContent === '✓ Copied the whole page.'`);
+    await T.until('copied', `document.querySelector('#snackbar').textContent === '✓ Copied the whole page.'`);
     assert.equal(await clipboard.readText(), NOTE.text, 'the whole note, as Markdown');
     const rows = fx.rows('notepad.jsonl').length;
     await T.click(`${PILL} [data-act="copy-pad"]`);
