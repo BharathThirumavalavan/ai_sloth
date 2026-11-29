@@ -261,6 +261,8 @@ function togglePadNew(show, entry = null, makeGlobal = false) {
   S.padEdit = show && entry ? entry.id : null;
   GP.making = show && makeGlobal;
   S.padAsk = null;
+  S.padText?.dispose();
+  S.padText = null;
   paintPadView();
   if (!show) return;
   const title = $('#pad-new-title'), named = GP.making ? 'Name: letters, digits, spaces, - and _' : 'Title (optional)';
@@ -273,13 +275,13 @@ function togglePadNew(show, entry = null, makeGlobal = false) {
   title.setAttribute('aria-label', named);
   title.closest('label').firstChild.textContent = named;
   title.value = entry && !entry.global ? entry.title : '';
-  $('#pad-new-text').value = entry ? padText(entry) : '';
-  $('#pad-new-text').placeholder = GP.making ? 'Guidelines and anything every task should follow: Markdown, or HTML when the kind is .html.'
-    : 'Write or paste anything here: text, markdown, pictures, files.';
+  S.padText = Editor.writer($('#pad-new-text'), entry ? padText(entry) : '', { label: 'Text', focus: !GP.making,
+    placeholder: GP.making ? 'Guidelines and anything every task should follow: Markdown, or HTML when the kind is .html.' : 'Write or paste anything here: text, markdown, pictures, files.',
+    onChange: () => $('#pad-new-text').dispatchEvent(new Event('input')), onSave: () => $('#pad-box').requestSubmit(), onRevert: () => togglePadNew(false) });
   $('#pad-error').textContent = '';
   S.padFiles = [];
   paintPadFiles();
-  (GP.making ? title : $('#pad-new-text')).focus();
+  if (GP.making) title.focus();
 }
 
 function paintPadFiles() {
@@ -293,7 +295,7 @@ function buildPadBox() {
   $('#pad-box').replaceChildren(h('div', { id: 'pad-head' }),
     h('div', { class: 'pad-name flex items-end gap-2' }, withId(field('pad-new-title', { label: 'Title (optional)' }), null, { class: 'flex-1' }),
       withId(M3.dropdown({ variant: 'outlined', label: 'Kind of notepad', options: [['md', '.md: Markdown'], ['html', '.html: HTML']] }), 'pad-new-kind')),
-    field('pad-new-text', { rows: 12 }, { wrap: 'soft', 'aria-label': 'Text' }),
+    h('div', { id: 'pad-new-text', class: 'box-border min-h-64 flex-1 overflow-hidden rounded-extra-small border border-solid border-outline' }),
     h('div', { class: 'flex flex-wrap items-center gap-2' }, h('div', { id: 'pad-files', class: 'contents' }),
       M3.tooltip(withId(M3.assistChip({ label: 'Attach', icon: 'attach_file', onClick: () => pick.click() }), 'pad-attach'), 'Attach pictures or files (or paste them)'), pick),
     h('div', { id: 'pad-foot', class: 'flex items-center justify-end gap-2 border-0 border-t border-solid border-outline-variant pt-4' },
@@ -312,7 +314,7 @@ async function padTakeFiles(files) {
 
 async function savePad(e) {
   e.preventDefault();
-  const title = $('#pad-new-title').value, text = $('#pad-new-text').value, name = globalName(S.padEdit), made = GP.making;
+  const title = $('#pad-new-title').value, text = S.padText.value, name = globalName(S.padEdit), made = GP.making;
   const r = made ? await api.call('notepad_new', { name: `${title.trim()}.${$('#pad-new-kind').value}`, text })
     : name ? await api.call('notepad_write', { name, text })
       : S.padEdit ? await api.call('pad_edit', { id: S.padEdit, title, text })
@@ -338,16 +340,14 @@ function wirePad() {
   $('#grp-pad').addEventListener('click', (e) => { const r = e.target.closest('[data-pad]'); if (r) showPad(r.dataset.pad); });
   $('#activity [data-id="rules"]').addEventListener('click', refreshGlobals);  // read again: the notepads may have changed on disk
   $('#pad-box').addEventListener('submit', savePad);
-  for (const el of [$('#pad-new-title'), $('#pad-new-text')]) {
-    el.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); $('#pad-box').requestSubmit(); } });
-  }
+  $('#pad-new-title').addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); $('#pad-box').requestSubmit(); } });
   // while a global notepad is written, the engine reads its rule lines as they would be saved: what is wrong shows
   // at the box's foot at once (rules.py check, nothing written)
   let checking = 0;
   const check = async () => {
     const name = globalName(S.padEdit) || (GP.making && `${$('#pad-new-title').value.trim()}.${$('#pad-new-kind').value}`);
     if (!name) return;
-    const asked = ++checking, r = await api.call('notepad_check', { name, text: $('#pad-new-text').value });
+    const asked = ++checking, r = await api.call('notepad_check', { name, text: S.padText?.value ?? '' });
     if (asked === checking && !$('#pad-box').hidden) $('#pad-error').textContent = (r.problems || []).join(' ');
   };
   let wait;
@@ -355,8 +355,8 @@ function wirePad() {
   $('#pad-new-text').addEventListener('paste', (e) => {
     if (GP.making || globalName(S.padEdit)) return;  // a global notepad is one text file: nothing is kept beside it
     const files = pastedFiles(e.clipboardData);
-    if (files.length) { e.preventDefault(); padTakeFiles(files); }
-  });
+    if (files.length) { e.preventDefault(); e.stopPropagation(); padTakeFiles(files); }
+  }, true);  // before the editor takes it as text
   Panes.reloads('notepads', refreshGlobals);
   refreshGlobals();
 }

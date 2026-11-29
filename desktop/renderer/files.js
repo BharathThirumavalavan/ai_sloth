@@ -269,28 +269,31 @@
     pin: [['path', { d: 'M5.5 1.8h5l-.7 4.4 2.4 2.6H3.8l2.4-2.6zM8 8.8v5.4' }]],
     share: [['circle', { cx: 4, cy: 8, r: 1.8 }], ['circle', { cx: 12, cy: 4, r: 1.8 }], ['circle', { cx: 12, cy: 12, r: 1.8 }], ['path', { d: 'M5.6 7.2l4.8-2.4M5.6 8.8l4.8 2.4' }]] };
 
-  // Search inside the file on screen, the way an editor does it: every match is marked, one is the current one,
-  // Enter and the arrows move through them. The marks are the browser's own text highlights (CSS.highlights), so the
-  // file's elements are not rewritten: a file of thousands of lines stays as fast as before.
+  // Search inside the page as Monaco's find widget does (case, whole word and regex toggles in its box); the marks are
+  // the browser's own text highlights (CSS.highlights), so a page of thousands of lines is not rewritten and stays fast.
   function finder(body) {
     const M3 = root.M3;
-    const input = h('input', { class: 'fv-find-text h-8 w-44 min-w-0 border-0 bg-transparent p-0 font-sans text-body-medium text-on-surface outline-none placeholder:text-on-surface-variant',
+    const input = h('input', { class: 'fv-find-text h-full w-44 min-w-0 border-0 bg-transparent p-0 font-sans text-body-small text-on-surface outline-none placeholder:text-on-surface-variant',
       type: 'text', spellcheck: 'false', placeholder: 'Find', 'aria-label': 'Find on this page' });
-    const count = h('span', { class: 'fv-find-count min-w-16 whitespace-nowrap pr-1.5 text-right font-sans text-label-medium text-on-surface-variant' });
-    const sep = () => h('span', { class: 'mx-1 h-5 w-px bg-outline-variant', 'aria-hidden': 'true' });
-    const prev = M3.iconButton({ icon: 'keyboard_arrow_up', label: 'The match before (Shift+Enter)', size: 32 }), next = M3.iconButton({ icon: 'keyboard_arrow_down', label: 'The next match (Enter)', size: 32 });
-    const cased = M3.iconButton({ icon: h('span', { class: 'font-sans text-label-large', text: 'Aa' }), label: 'Match upper and lower case', toggle: true, size: 32 });
-    const close = M3.iconButton({ icon: 'close', label: 'Close (Esc)', size: 32 });
-    // Closed, nothing shows; Ctrl+F opens the pill. Clicking away from an empty box closes it again.
-    const bar = h('div', { role: 'search', class: 'fv-find h-11 items-center gap-0.5 rounded-full bg-surface-container-high pl-3.5 pr-1 shadow-level-2 outline-2 -outline-offset-2 outline-transparent focus-within:outline-primary' },
-      M3.icon('search', { cls: 'mr-2 text-on-surface-variant' }), input, count, sep(), cased, sep(), prev, next, close);
+    const count = h('span', { class: 'fv-find-count min-w-16 whitespace-nowrap px-1 font-sans text-label-small text-on-surface-variant' });
+    const option = (glyph, label, key) => { const b = M3.tooltip(h('button', { type: 'button', 'aria-label': label, 'aria-pressed': 'false', 'data-key': key,
+      class: 'state-layer m-0 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-extra-small border border-solid border-transparent bg-transparent p-0 font-mono text-label-small text-on-surface-variant aria-pressed:border-primary aria-pressed:bg-primary-container aria-pressed:text-on-primary-container' }, glyph), label);
+    b.addEventListener('click', () => { b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); run(); }); return b; };
+    const cased = option('Aa', 'Match case (Alt+C)', 'c'), word = option(h('span', { class: 'underline', text: 'ab' }), 'Match whole word (Alt+W)', 'w'), regex = option('.*', 'Use regular expression (Alt+R)', 'r');
+    const small = (name, label) => M3.tooltip(h('button', { type: 'button', 'aria-label': label,
+      class: 'state-layer m-0 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-extra-small border-0 bg-transparent p-0 text-on-surface-variant' }, M3.icon(name, { size: 18 })), label);
+    const prev = small('arrow_upward', 'The match before (Shift+Enter)'), next = small('arrow_downward', 'The next match (Enter)'), close = small('close', 'Close (Esc)');
+    const box = h('div', { class: 'fv-find-box flex h-6 items-center gap-0.5 rounded-extra-small border border-solid border-outline-variant bg-surface-container-lowest pl-1.5 pr-0.5 focus-within:border-primary' },
+      input, cased, word, regex);
+    // Closed, nothing shows; Ctrl+F opens it. Clicking away from an empty box closes it again.
+    const bar = h('div', { role: 'search', class: 'fv-find h-8 items-center gap-0.5 rounded-extra-small bg-surface-container-high px-1 shadow-level-2' }, box, count, prev, next, close);
     for (const b of [prev, next]) b.dataset.step = '';
     const open = (on) => bar.classList.toggle('open', on);
     bar.addEventListener('focusout', (e) => { if (!input.value && !bar.contains(e.relatedTarget)) open(false); });
     let hits = [], at = 0;
     const marks = typeof CSS !== 'undefined' && CSS.highlights;
     const show = () => {
-      count.textContent = !input.value ? '' : hits.length ? `${at + 1} of ${hits.length}` : 'No matches';
+      count.textContent = !input.value ? '' : hits.length ? `${at + 1} of ${hits.length}` : 'No results';
       bar.classList.toggle('none', !!input.value && !hits.length);
       if (!marks) return;
       marks.delete('fv-cur');
@@ -298,19 +301,26 @@
       marks.set('fv-cur', new Highlight(hits[at]));
       hits[at].startContainer.parentElement.scrollIntoView({ block: 'center', inline: 'nearest' });
     };
+    const on = (b) => b.getAttribute('aria-pressed') === 'true';
+    // the box's words as a pattern; a regular expression that cannot be read finds nothing
+    const pattern = () => {
+      const src = on(regex) ? input.value : input.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      try { return new RegExp(on(word) ? `\\b(?:${src})\\b` : src, on(cased) ? 'g' : 'gi'); } catch { return null; }
+    };
     const run = () => {
       hits = [];
       at = 0;
       if (marks) marks.delete('fv-hit');
-      const exact = cased.getAttribute('aria-pressed') === 'true', q = exact ? input.value : input.value.toLowerCase();
-      if (q) {
+      const re = input.value && pattern();
+      if (re) {
         const walk = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
         for (let node = walk.nextNode(); node && hits.length < 5000; node = walk.nextNode()) {
-          const text = exact ? node.data : node.data.toLowerCase();
-          for (let i = text.indexOf(q); i !== -1 && hits.length < 5000; i = text.indexOf(q, i + q.length)) {
+          re.lastIndex = 0;
+          for (let m = re.exec(node.data); m && hits.length < 5000; m = re.exec(node.data)) {
+            if (!m[0]) { re.lastIndex++; continue; }  // an empty match marks nothing
             const r = document.createRange();
-            r.setStart(node, i);
-            r.setEnd(node, i + q.length);
+            r.setStart(node, m.index);
+            r.setEnd(node, m.index + m[0].length);
             hits.push(r);
           }
         }
@@ -320,13 +330,15 @@
     };
     const step = (by) => { if (hits.length) { at = (at + by + hits.length) % hits.length; show(); } };
     input.addEventListener('input', run);
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); step(e.shiftKey ? -1 : 1); }
+    bar.addEventListener('keydown', (e) => {
+      const toggle = e.altKey && [cased, word, regex].find((b) => b.dataset.key === e.key.toLowerCase());
+      if (toggle) { e.preventDefault(); toggle.click(); }
+      else if (e.target !== input) return;
+      else if (e.key === 'Enter') { e.preventDefault(); step(e.shiftKey ? -1 : 1); }
       else if (e.key === 'Escape') { e.stopPropagation(); if (input.value) { input.value = ''; run(); } else { open(false); input.blur(); } }  // Escape clears, then folds the bar; the next one leaves the page
     });
     prev.addEventListener('click', () => step(-1));
     next.addEventListener('click', () => step(1));
-    cased.addEventListener('click', run);  // the toggle flips its own aria-pressed first
     close.addEventListener('click', () => { input.value = ''; run(); open(false); });
     return { bar, run, focus: () => { open(true); input.focus(); input.select(); } };
   }

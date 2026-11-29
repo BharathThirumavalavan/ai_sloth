@@ -112,7 +112,7 @@ async function makeSkill(name) {
 
 // A click opens the skill's tab, read again unless edits wait there. edit: opened with its text in the box.
 function openSkill(full, edit = false) {
-  if (SK.open.get(full)?.draft == null || !Layout.groupOf(S.layout, skillKey(full))) SK.open.set(full, { edit });
+  if (SK.open.get(full)?.draft == null || !Layout.groupOf(S.layout, skillKey(full))) { endWriter(SK.open.get(full)); SK.open.set(full, { edit }); }
   Tabs.open({ kind: 'skill', key: skillKey(full), full });
 }
 
@@ -163,23 +163,19 @@ function skillPreview(full, text) {
   return h('div', { class: 'skill-body min-h-0 flex-1 overflow-auto' }, h('div', { class: 'skill-head px-6 pt-4' }, pageHead(s?.name || full.split(':')[1], s?.description)), el);
 }
 
+// the editor lives as long as the editing, so a repaint of the tab moves it instead of making another
 function skillWriter(full, s) {
-  const text = h('textarea', { class: 'fv-edit', spellcheck: 'false', wrap: 'soft', 'aria-label': `The text of ${full}` });
-  text.value = s.draft;
-  text.addEventListener('input', () => { const was = skillDirty(s); s.draft = text.value; if (was !== skillDirty(s)) Tabs.paint(); });
-  text.addEventListener('keydown', (e) => {
-    const save = (e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's';
-    if (!save && e.key !== 'Escape') return;
-    e.preventDefault();
-    e.stopPropagation();
-    if (save) saveSkill(full); else editSkill(full, false);
-  });
-  requestAnimationFrame(() => text.focus({ preventScroll: true }));
+  if (!s.writer) {
+    s.host = h('div', { class: 'fv-body fv-edit-box' });
+    s.writer = Editor.writer(s.host, s.draft, { label: `The text of ${full}`, onSave: () => saveSkill(full), onRevert: () => editSkill(full, false),
+      onChange: (text) => { const was = skillDirty(s); s.draft = text; if (was !== skillDirty(s)) Tabs.paint(); } });
+  }
   return h('form', { class: 'fv fv-form skill-form', 'aria-label': `Edit ${full}`, onsubmit: (e) => { e.preventDefault(); saveSkill(full); } },
-    h('div', { class: 'fv-body fv-edit-box' }, text),
+    s.host,
     h('div', { class: 'fv-foot' }, h('span', { class: 'fv-said-line bad', role: 'alert', text: s.said || '' })));  // Save and Cancel float on the page
 }
 const skillDirty = (s) => s?.draft != null && s.draft !== s.text;
+const endWriter = (s) => { s?.writer?.dispose(); if (s) s.writer = s.host = null; };
 
 function removeQuestion(full, s) {
   const named = byPreset(s.usage?.named_by || []);
@@ -198,6 +194,7 @@ function paintSkillTab(t, host) {
 
 function editSkill(full, on) {
   const s = SK.open.get(full);
+  endWriter(s);
   Object.assign(s, { draft: on ? s.text : null, said: '', asking: false });
   Tabs.repaint(skillKey(full));
 }
@@ -208,6 +205,7 @@ async function saveSkill(full) {
   const r = await api.call('skill_save', { skill: full, text: s.draft });
   if (r.problems) { s.said = `Not saved: ${r.problems.join(' ')}`; Tabs.repaint(skillKey(full)); return; }
   Object.assign(s, { text: s.draft, draft: null, said: '' });
+  endWriter(s);
   Tabs.repaint(skillKey(full));
   await refreshSkills();  // its description may have changed, and the preview's title shows it
   Tabs.repaint(skillKey(full));
