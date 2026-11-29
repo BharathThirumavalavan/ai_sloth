@@ -29,7 +29,9 @@ function searchPanel() {
     h('div', { class: 'flex justify-end' }, more), details,
     h('div', { class: 'sr-message flex h-7 min-w-0 items-center gap-2 whitespace-nowrap text-label-medium text-on-surface-variant', hidden: true },
       h('span', { class: 'sr-said min-w-0 truncate', role: 'status' }), h('span', { class: 'flex-1' }), open));
-  const results = h('div', { class: 'sr-results m-0' });
+  const results = h('div', { class: 'sr-results m-0', 'data-loads': 'results' });
+  $('#side-head').append(h('span', { class: 'part-tools', 'data-part': 'search' }, Panes.tool('results', 'add')));
+  Panes.reloads('results', runSearch);
   panel.replaceChildren(head, Tree.mount(results, { below: () => head.getBoundingClientRect().bottom }));
   panel.addEventListener('input', (e) => {
     const map = { 'sr-rep': 'rep', 'sr-inc': 'include', 'sr-exc': 'exclude' }, key = Object.keys(map).find((c) => e.target.classList.contains(c));
@@ -123,11 +125,10 @@ function paintResults() {
   for (const el of SR.editors) if (el.isConnected) paintEditor(el); else SR.editors.delete(el);
   if (SR.editors.size) Tabs.paint();  // its tab is named by what was searched
   for (const g of G.values()) if (g.code) markMatches(g.code);
-  message.hidden = !r;
+  message.hidden = !r || !!r.error;
   $('#search-panel .sr-open').hidden = !now.count;
-  if (!r) { said.textContent = ''; list.replaceChildren(); return; }
-  if (r.error) { said.textContent = r.error; said.classList.add('text-error'); list.replaceChildren(); return; }
-  said.classList.remove('text-error');
+  Panes.said('results', r?.error);
+  if (!r || r.error) { said.textContent = ''; list.replaceChildren(); return; }
   said.textContent = resultsSaid(r, now);
   const acts = (...kids) => h('span', { class: 'sr-acts hidden shrink-0 group-hover/row:flex group-focus-within/row:flex' }, kids);
   list.replaceChildren(...now.files.map((f) => {

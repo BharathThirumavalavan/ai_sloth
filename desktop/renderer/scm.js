@@ -12,6 +12,7 @@ const scmNote = (text) => h('div', { class: 'px-5 py-1 text-body-small text-on-s
 async function scmRefresh() {
   const asked = ++SC.asked, r = await api.call('scm');
   if (asked !== SC.asked) return;
+  Panes.said(['repos', 'changes'], r.error);
   SC.repos = r.error ? { error: r.error } : r.repos;
   paintScm();
 }
@@ -589,4 +590,5 @@ addEventListener('DOMContentLoaded', () => {
   $('#scm-refresh').addEventListener('click', scmRefresh);
   $('#scm-more').addEventListener('click', (e) => { const r = shownRepo(); if (r) repoMenu(r, e.currentTarget, true); });
   addEventListener('focus', scmRefresh);  // a commit made in a terminal shows when the window is back in front
+  Panes.reloads(['repos', 'changes'], scmRefresh);
 });

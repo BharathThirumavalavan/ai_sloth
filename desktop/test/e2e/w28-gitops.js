@@ -364,6 +364,41 @@ module.exports = (step, T) => {
     fs.writeFileSync(sf, was);
   });
 
+  step('w28 Refresh in a Source Control header reads the repository again at once: a file changed outside the window shows after the click alone; a read git fails shows its error with Retry in place of the rows, and Retry works once the cause is gone', async () => {
+    const changes = '.group[data-group="changes"]', tool = `${changes} [data-refresh="changes"]`, dotGit = path.join(fx.repo, '.git');
+    const row = `!!document.querySelector('#grp-changes .scm-file[data-path="app/w28-outside.txt"]')`, outside = path.join(fx.repo, 'app', 'w28-outside.txt');
+    const center = (sel) => T.js(`const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]`);
+    await T.openTab('scm');
+    await T.js(`window.w28ScmRefresh = Scm.refresh; Scm.refresh = () => {}`);  // the team poll's own re-read kept out: only the click reads
+    try {
+      assert.deepEqual(await T.js(`return ['repos', 'changes'].map((n) => document.querySelectorAll('.group[data-group="' + n + '"] > .side-title > [data-refresh]').length)`), [1, 1], 'Repositories and Changes each have Refresh in their header');
+      fs.writeFileSync(outside, 'outside\n');
+      await T.sleep(1500);
+      assert.equal(await T.js(`return ${row}`), false, 'not listed before the click: nothing else read the repository');
+      const [hx, hy] = await center(`${changes} .fold-name`);
+      T.wc.sendInputEvent({ type: 'mouseMove', x: hx, y: hy });
+      await T.until('Refresh shown with the pointer on the pane', `getComputedStyle(document.querySelector('${tool}')).visibility === 'visible'`);
+      T.mouseClick(...await center(tool));
+      await T.until('the icon turns while it reads', `document.querySelector('${tool}').classList.contains('spinning')`, 2000);
+      await T.until('the file changed outside listed', row, 10000);
+      await T.until('the turning stops', `!document.querySelector('${tool}').classList.contains('spinning')`, 5000);
+      await T.shot('w28-refresh');
+      fs.rmSync(outside);
+      fs.chmodSync(dotGit, 0);
+      await T.js(`document.querySelector('${tool}').click()`);
+      await T.until('the error in one line with Retry, the rows hidden', `document.querySelector('${changes} > .load-error')?.textContent === 'git cannot read ${path.basename(fx.repo)}.Retry'
+        && getComputedStyle(document.querySelector('${changes} > .pane-body')).display === 'none' && !!document.querySelector('.group[data-group="repos"] > .load-error')`, 10000);
+      await T.shot('w28-refresh-failed');
+      fs.chmodSync(dotGit, 0o755);
+      await T.js(`document.querySelector('${changes} > .load-error [data-retry]').click()`);
+      await T.until('Retry reads again: the rows back, no error line', `!document.querySelector('#side .load-error') && getComputedStyle(document.querySelector('${changes} > .pane-body')).display !== 'none'
+        && !${row} && document.querySelectorAll('#grp-repos [data-repo-menu]').length === 1`, 10000);
+    } finally {
+      fs.chmodSync(dotGit, 0o755);
+      await T.js(`Scm.refresh = window.w28ScmRefresh`);
+    }
+  });
+
   step('w28 the task\'s repository as it was: its branch, its first commit, no remote, no tag, its two changes', async () => {
     git(fx.repo, 'checkout', '-q', branch);
     git(fx.repo, 'reset', '-q', first);

@@ -260,9 +260,10 @@ const Board = (() => {
     $('#board').replaceChildren(M3.h('div', { class: 'absolute inset-0 bg-scrim/32' }),
       M3.h('div', { class: 'relative flex min-w-0 flex-1 flex-col rounded-large bg-surface-container-low font-sans shadow-level-3' },
         M3.h('div', { class: 'flex shrink-0 items-center gap-2 py-2 pl-6 pr-3' }, M3.h('h2', { class: 'm-0 flex-1 text-title-large text-on-surface', text: 'Tasks' }),
+          Panes.tool('tasks'),
           withId(M3.iconButton({ icon: 'add', label: 'New task', onClick: () => { toggle(false); openNewTask(); } }), 'board-new'),
           withId(M3.iconButton({ icon: 'close', label: 'Close (Esc)', onClick: () => toggle(false) }), 'board-close')),
-        M3.h('div', { id: 'board-columns', class: 'flex min-h-0 flex-1 gap-2 overflow-x-auto px-2 pb-2' })));
+        M3.h('div', { id: 'board-columns', 'data-loads': 'tasks', class: 'flex min-h-0 flex-1 gap-2 overflow-x-auto px-2 pb-2' })));
   }
   function paint() {
     const stages = S.st?.stages || [], tasks = S.tasks || [];
@@ -285,6 +286,7 @@ const Board = (() => {
       refreshTasks().then(paint);
     } else if (was && back?.isConnected) back.focus();
   }
+  Panes.reloads('tasks', () => refreshTasks().then(paint));
   return { toggle, isOpen };
 })();
 

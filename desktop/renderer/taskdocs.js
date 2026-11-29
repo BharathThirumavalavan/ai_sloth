@@ -14,6 +14,8 @@ const tdDoc = (slug) => TD.docs.find((d) => d.slug === slug);
 async function refreshTaskDocs() {
   if (document.hidden) return;
   const [d, n] = await Promise.all([api.call('taskdocs_list', {}), api.call('notes_list', {})]);
+  Panes.said('taskdocs', d?.ok ? null : d?.error || 'Could not read the docs.');
+  Panes.said('tasknotes', n?.ok ? null : n?.error || 'Could not read the notes.');
   if (!d?.ok || !n?.ok) return;
   const key = JSON.stringify([d.docs, n.notes]);
   if (key === TD.key) return;  // nothing new: nothing is drawn again, so what is being typed stays
@@ -193,6 +195,7 @@ addEventListener('DOMContentLoaded', () => {
   }
   REFS.open.note = openNote;  // the chat's note:n4 and doc:the-slug
   REFS.open.doc = (slug, how) => openDoc(slug, false, how);
+  Panes.reloads(['taskdocs', 'tasknotes'], refreshTaskDocs);
   refreshTaskDocs();
   TD.timer = setInterval(refreshTaskDocs, 3000);
 });

@@ -12,6 +12,8 @@ const byPreset = (rows) => [...new Set(rows.map((r) => r.preset))].map((p) => `$
 // ---- the side bar ----------------------------------------------------------------------------------------------
 async function refreshSkills() {
   const r = await api.call('skills_list', {});
+  Panes.said(['skills', 'builtin'], r.error);
+  if (r.error) return;
   SK.list = r.problems ? { plugins: [], builtin: [], problems: r.problems } : r;
   paintSkills();
 }
@@ -279,5 +281,6 @@ async function importSkills() {
 function wireSkills() {
   $('#side-scroll').addEventListener('click', (e) => { if (e.target.closest('[data-skill-new]')) { SK.naming = { value: '', problem: '' }; paintSkills(); } });
   $('#activity [data-id="skills"]').addEventListener('click', refreshSkills);  // read again: the folder may have changed on disk
+  Panes.reloads(['skills', 'builtin'], refreshSkills);
   refreshSkills();
 }
