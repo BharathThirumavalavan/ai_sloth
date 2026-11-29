@@ -181,14 +181,15 @@ const step = (name, fn) => steps.push([name, fn]);
 
 step('the header says the app, the task, where it runs and what waits', async () => {
   await until('notes shown', `document.querySelectorAll('#items .item').length === 7`);
-  assert.equal(await js(`return document.title`), 'ai_sloth · e2e');
+  const appName = /^[a-z][a-z0-9_]{0,31}$/.test(process.env.AI_SLOTH_APP_NAME || '') ? process.env.AI_SLOTH_APP_NAME : 'ai_sloth';  // a test run's own name
+  assert.equal(await js(`return document.title`), `${appName} · e2e`);
   // the title bar names the task once, in its command center: the folder it works in, its issue, its title
   await until('the command center names the task', `document.querySelector('#issue-key').textContent === 'PLA-9999'`);
   assert.equal(await js(`return [...document.querySelectorAll('#command-center > span:not(.icon)')].map((s) => s.textContent).join('')`), 'work·PLA-9999·Reminder emails name the wrong technician');
   assert.match(await js(`return document.querySelector('#command-center').title`), /^Task e2e: Reminder emails name the wrong technician\nWorks in .*\/sloth-test-[^/]+\/work\n/, 'the whole folder and the task\'s id are in its tooltip');
   assert.equal(await text('#task'), 'Reminder emails name the wrong technician');
   assert.equal(await text('#folder'), 'work', 'the folder the session works in shows');
-  assert.equal(await text('#brand'), 'ai_sloth', 'the icon, then the app\'s name');
+  assert.equal(await text('#brand'), appName, 'the icon, then the app\'s name');
   await until('the bell counts the question and the builder at a prompt', `document.querySelector('#bell').getAttribute('aria-label').startsWith('2 wait for you: Q2') && document.querySelector('#bell .count').textContent === '2'`);
   assert.deepEqual(await js(`const c = document.querySelector('#step-chip'); return [c.textContent, getComputedStyle(c).display !== 'none', c.closest('#statusbar') !== null, c.previousElementSibling.textContent, c.previousElementSibling.previousElementSibling.id]`), ['Build', true, true, 'work', 'mode-chip'], 'the step right after the folder, no "/" between');
   assert.match(await text('#alerts'), /The builder waits for your answer\./);
