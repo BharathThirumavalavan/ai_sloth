@@ -331,7 +331,7 @@ function paintActions(g, tab) {
   }
   // place 'edit': the page's edit spot (edit(tab) gives its state, Save, the ⋮ menu's items and a question)
   const spot = list.find((x) => x.a.place === 'edit'), spec = spot && { ...spot.a.edit(tab, g.id), disabled: spot.off };
-  keyed(g.fab, [tab?.key, spec ?? null], () => (spec ? withId(M3.editActions(spec), null, { 'data-edit': spot.a.id }) : []));
+  keyed(g.fab, [tab?.key, spec ?? null], () => (spec ? h('div', { class: 'contents', 'data-edit': spot.a.id }, M3.editActions(spec)) : []));
   for (const { a, title, icon, text, pressed, off } of float) if (!text) g.groups.querySelector(`[data-action="${a.id}"]`).set({ selected: pressed ?? undefined, icon, label: title, disabled: off });
 }
 function paintCrumbs(g, tab) {
