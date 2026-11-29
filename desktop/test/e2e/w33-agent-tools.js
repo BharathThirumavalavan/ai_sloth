@@ -45,7 +45,7 @@ module.exports = (step, T) => {
       ok(tool('coordinator', 'sign_stage', { stage: 1, what: 'The open questions are answered' }));
       assert.match(ok(tool('coordinator', 'stage_status', {})), /agent sign-off: yes/);
       await T.js(`go('chat')`);
-      await T.until('the stage card says the agent signed', `[...document.querySelectorAll('#items .plan-item span')].some((s) => /^Agent:\\s*Signed$/.test(s.textContent.trim()))`, 15000);
+      await T.until('the stage card says the agent signed', `[...document.querySelectorAll('#items .plan-item span')].some((s) => /^(check)?Agent:\\s*Signed$/.test(s.textContent.trim()))`, 15000);  // the badge's text after its check icon's ligature
     } finally { fs.rmSync(path.join(fx.g, 'stage.json'), { force: true }); }
   });
 };
