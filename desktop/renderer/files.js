@@ -368,7 +368,7 @@
     input.setSelectionRange(input.value.length, input.value.length);
   }
 
-  // A markdown file with text: it shows as a preview, as in VS Code, with its source one title action away.
+  // A markdown file with text: it shows as a preview, as in VS Code, with its source one page action away.
   const previews = (file) => !file.binary && /\.md$/i.test(file.name) && !!root.MD && !!file.text;
 
   // One file's page: its text alone, no header (its path is the group's breadcrumbs, its size the status bar's).

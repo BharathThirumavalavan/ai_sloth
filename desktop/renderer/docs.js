@@ -50,11 +50,8 @@ const isDirty = (key) => {
 // a page of the window (the chat's, a change's) is on screen: in a group, as that group's shown tab
 const shownPage = (sel) => !$(sel).hidden && !!$(sel).closest('.group-body');
 
-// A tab's actions. place 'top': an icon at the right of its group's tab strip; 'float': a button in the floating group
-// named by group, at the page's bottom right; 'centre': a worded button at the page's bottom centre.
-// One: { id, kind (a tab kind, or '*' for every tab), place, group, title, icon and text (each a value or (tab, group) => value: a files.js or shell.js
-// icon on top, a Material Symbol name below), variant (an icon button's; 'filled' only for Save), tone ('yes'), order (low first), run(tab, group, button), when(tab, group), pressed(tab, group), disabled(tab, group) }.
-// Nothing is highlighted at rest: an edit-like action turns in place into Save (the one filled button) and Cancel.
+// A tab's actions: { id, kind, place ('top' on the strip, 'float' in a bottom-right group, 'centre' worded), group, title, icon, text,
+// variant ('filled' only for Save), tone, order, run, when, pressed, disabled }; nothing is highlighted at rest.
 let ACTIONS = [
   // VS Code's markdown preview: one plain button, its icon the view shown
   { id: 'md-view', kind: '*', place: 'float', group: 'view', order: 30, when: (t) => !!mdMode(t),
@@ -266,7 +263,7 @@ function showPage(g, tab, owner) {
   T.paint(tab, { group: g.id, host });
 }
 
-// Every strip, each group's title actions, and the side bar's Open Editors: the tabs, drawn where they show.
+// Every strip, each group's page actions, and the side bar's Open Editors: the tabs, drawn where they show.
 function paintTabs() {
   const l = S.layout, rows = [];
   for (const id of Layout.order(l)) {
@@ -502,7 +499,7 @@ function filePage(g, draw) {
   draw();
   D.fileShown = null;
   theFilePage();
-  paintTabs();  // the file is read now: its title actions (preview or source) and its facts
+  paintTabs();  // the file is read now: its page actions (preview or source) and its facts
 }
 function paintFacts() {
   const tab = activeTab(), rt = tab && D.open.get(tab.key), r = tab && viewOf(tab) === 'file' && rt?.r, d = tab?.kind === 'diff' && rt?.data;
@@ -777,7 +774,7 @@ function diffEditor(monaco) {
 }
 
 // A change has no header: its path is the breadcrumbs, its count the status bar's, Submit review and the view switch
-// its title actions (they read the review and prefs.split when drawn).
+// its page actions (they read the review and prefs.split when drawn).
 function paintDiffHead() {
   if (S.diff && S.layout) paintTabs();
 }
@@ -918,7 +915,7 @@ const Docs = {
 //   Tabs.open(tab, { preview, group })   a tab opened from anywhere (openTab); a tab is { kind, key, ...its fields }
 //   Tabs.register(kind, def)            how a kind of tab is named, drawn and shown (see TABS); adds to a kind there already
 //   Tabs.action(action)                 an action of a kind of tab, on the strip or floating on its page (see ACTIONS); the same id replaces
-//   Tabs.paint()                        strips, title actions and Open Editors drawn again (a name, a dirty dot or a pressed icon changed)
+//   Tabs.paint()                        strips, page actions and Open Editors drawn again (a name, a dirty dot or a pressed icon changed)
 //   Tabs.repaint(key)                   that tab's page drawn again where it shows
 const Tabs = {
   open: openTab, show: showTab, close: closeTab, split: splitTab, active: activeTab, isDirty, reveal: revealInFiles, paint: () => S.layout && paintTabs(),
