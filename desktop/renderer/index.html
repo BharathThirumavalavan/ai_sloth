@@ -22,7 +22,7 @@
 <link rel="stylesheet" href="tailwind.css">
 </head>
 <body>
-<div id="titlebar"><span id="brand"></span><span id="title-center" class="absolute left-1/2 flex -translate-x-1/2 items-center gap-2"><button type="button" id="command-center" class="state-layer flex h-7 cursor-pointer items-center gap-2 rounded-full bg-surface-container-high pl-3 pr-2 font-sans text-label-large text-on-surface-variant" aria-haspopup="dialog" aria-expanded="false" aria-label="Switch task" title="Switch task"><span id="folder"></span><span class="cc-dot" aria-hidden="true">·</span><span id="issue-key" class="text-on-surface"></span><span class="cc-dot" aria-hidden="true">·</span><span id="task"></span><span class="icon text-lg leading-none" aria-hidden="true">expand_more</span></button></span><span id="title-tools" class="ml-auto flex items-center gap-2"></span><span id="layout-ctl"></span><span id="win-ctl"></span></div>
+<div id="titlebar"><span id="brand"></span><span id="title-center" data-task-area class="absolute left-1/2 flex -translate-x-1/2 items-center gap-2"><button type="button" id="command-center" class="state-layer flex h-7 cursor-pointer items-center gap-2 rounded-full bg-task-container pl-3 pr-2 font-sans text-label-large text-on-task-container" aria-haspopup="dialog" aria-expanded="false" aria-label="Switch task" title="Switch task"><span id="folder"></span><span class="cc-dot" aria-hidden="true">·</span><span id="issue-key"></span><span class="cc-dot" aria-hidden="true">·</span><span id="task"></span><span class="icon text-lg leading-none" aria-hidden="true">expand_more</span></button></span><span id="title-tools" class="ml-auto flex items-center gap-2"></span><span id="layout-ctl"></span><span id="win-ctl"></span></div>
 <div id="app" class="side-hidden">
 
   <nav id="activity" aria-label="Side bar parts"></nav>
@@ -99,7 +99,7 @@
     </section>
   </div>
 
-  <section id="board" class="flex p-4 outline-none" role="dialog" aria-label="Tasks" tabindex="-1" hidden></section>
+  <section id="board" data-task-area class="flex p-4 outline-none" role="dialog" aria-label="Tasks" tabindex="-1" hidden></section>
 
   <!-- The pages there is one of in the window (the chat, settings, a change, a note): each waits here and is moved
        into the editor group whose tab shows it (docs.js). A file's page is made per group, so two groups show two files. -->
@@ -163,7 +163,7 @@
 
   <div id="links-panel" hidden></div>
   <!-- The command center's list (shell.js): the tasks opened in this app (tasks.js paints #grp-tasks), then the commands. -->
-  <div id="task-quick" role="dialog" aria-label="Switch task" class="box-border flex flex-col gap-0.5 overflow-y-auto rounded-large bg-surface-container-high p-2 font-sans shadow-level-2" hidden>
+  <div id="task-quick" data-task-area role="dialog" aria-label="Switch task" class="box-border flex flex-col gap-0.5 overflow-y-auto rounded-large bg-surface-container-high p-2 font-sans shadow-level-2" hidden>
     <div class="px-3 pb-1 pt-2 text-label-medium text-on-surface-variant">Switch task</div>
     <div class="flex flex-col gap-0.5" id="grp-tasks"></div>
     <div role="separator" class="mx-2 my-1 h-px shrink-0 bg-outline-variant"></div>

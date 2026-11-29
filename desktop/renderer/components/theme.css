@@ -10,6 +10,9 @@
   --theme-secondary: #b1cbd1;
   --theme-tertiary: #fca675;
   --theme-background: #111415;
+  /* The task area's own M3 static colour (switcher, Tasks board, New task), apart from the current task's teal and
+     orange; one line picks it. Harmonised candidates: rose #e6a5d7, warm yellow #deda6f, violet #b0aff5. */
+  --theme-task: #e6a5d7;
   /* M3's static colour: a green (reference #c1f369, OKLCH 0.902 0.174 126.4) whose hue moves up to 15 degrees toward
      the primary, as Material Color Utilities' harmonize does. Only the user's avatar wears it. */
   --green-h: calc(126.4 + clamp(-15, (mod(h - 126.4 + 540, 360) - 180) * 0.5, 15));
@@ -50,6 +53,10 @@
   --color-inverse-on-surface: oklch(from var(--theme-background) calc(l + 0.123) c h);
   --color-inverse-primary: oklch(from var(--theme-primary) 0.474 calc(c * 0.7) h);
   --color-scrim: #000000;
+  --color-task: var(--theme-task);
+  --color-on-task: oklch(from var(--theme-task) var(--tone-on-accent) calc(c * 0.4 + 0.012) h);
+  --color-task-container: oklch(from var(--theme-task) 0.389 calc(c * 0.5 + 0.01) h);
+  --color-on-task-container: oklch(from var(--theme-task) 0.907 calc(c * 0.6 + 0.008) h);
   --color-green: oklch(from var(--theme-primary) 0.902 0.174 var(--green-h));
   --color-on-green: oklch(from var(--theme-primary) 0.305 0.082 var(--green-h));
   --color-green-container: oklch(from var(--theme-primary) 0.389 0.097 var(--green-h));
@@ -164,6 +171,10 @@
   --color-info-container: #cce5ff;
   --color-on-info-container: #001e31;
   --color-info-icon: #00629b;
+  --color-task: oklch(from var(--theme-task) 0.5 calc(c * 0.9) h);
+  --color-on-task: oklch(from var(--theme-task) 0.98 0.01 h);
+  --color-task-container: oklch(from var(--theme-task) 0.9 calc(c * 0.4) h);
+  --color-on-task-container: oklch(from var(--theme-task) 0.25 calc(c * 0.6) h);
   --color-green: oklch(from var(--theme-primary) 0.5 0.157 var(--green-h));
   --color-on-green: oklch(from var(--theme-primary) 0.98 0.01 var(--green-h));
   --color-green-container: oklch(from var(--theme-primary) 0.9 0.07 var(--green-h));
@@ -172,6 +183,16 @@
   --color-on-error: #ffffff;
   --color-error-container: #ffdad6;
   --color-on-error-container: #410002;
+}
+
+/* Inside the task area its colour takes the accent roles, so its buttons, picks and rings are the task colour */
+[data-task-area] {
+  --color-primary: var(--color-task);
+  --color-on-primary: var(--color-on-task);
+  --color-primary-container: var(--color-task-container);
+  --color-on-primary-container: var(--color-on-task-container);
+  --color-secondary-container: var(--color-task-container);
+  --color-on-secondary-container: var(--color-on-task-container);
 }
 
 /* M3's Expressive springs: stiffness and damping ratio */
