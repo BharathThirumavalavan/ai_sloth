@@ -94,6 +94,8 @@ const Panes = (() => {
   // A section on the side bar is a pane: its sash, and its sizes followed. One a part adds later (a skills folder) too.
   const watch = new ResizeObserver(later);
   watch.observe(box);
+  // a fold eases from the heights on screen as it is clicked, not from the last fit's (a resize or new rows since)
+  box.addEventListener('click', () => { if (!moving) drawn = new Map(shown.map((g) => [g, g.offsetHeight])); }, true);
   // Refresh, as VS Code's: a section whose rows come from outside the window registers its loader once (reloads); its
   // header gets the Refresh tool, and a load that failed (said) shows its error in one line with Retry, not its rows.
   const loaders = {}, running = new Set();

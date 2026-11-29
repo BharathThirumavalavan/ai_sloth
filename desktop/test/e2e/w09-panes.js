@@ -227,6 +227,13 @@ module.exports = (step, T) => {
     const end = seen.at(-1);
     assert.ok(seen.every((v, i) => v <= end + 0.5 && (i === 0 || v >= seen[i - 1] - 0.5)), `Open Editors opens without a bounce: ${seen.join(' ')}`);
     await settled();
+    const jump = await T.js(`const side = document.querySelector('#side-scroll'), g = document.querySelector('${editors}'), was = g.offsetHeight; side.style.maxHeight = '260px';
+      const from = g.offsetHeight, at = []; g.querySelector('.fold').click(); const t0 = performance.now();
+      while (performance.now() - t0 < 300) { at.push(g.offsetHeight); await new Promise(requestAnimationFrame); } side.style.maxHeight = ''; return [was, from, ...at]`);
+    assert.ok(jump[1] < jump[0] && jump.slice(2).every((v) => v <= jump[1] + 0.5), `right after the side bar shrinks, Open Editors eases shut from the height on screen (${jump[0]} before, then ${jump.slice(1).join(' ')})`);
+    await settled();
+    await T.click(`${editors} .fold`);
+    await settled();
     const dir = `document.querySelector('#grp-files .ft-dir[data-path="many"]')`;
     const opening = await T.js(`const k = ${dir}.nextElementSibling; ${dir}.click(); await new Promise((r) => setTimeout(r, 60)); return [k.offsetHeight, k.scrollHeight]`);
     assert.ok(opening[0] > 0 && opening[0] < opening[1], `the folder's rows ease open (${opening[0]} of ${opening[1]}px at 60ms)`);
