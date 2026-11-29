@@ -228,17 +228,17 @@ async function removeSkill(full) {
 Tabs.register('skill', { view: 'skill', glyph: 'psychology', name: (t) => t.full.split(':')[1], note: (t) => t.full.split(':')[0], title: (t) => `${t.full}: its SKILL.md`,
   icon: () => Files.iconFor('SKILL.md'), paint: (t, { host }) => paintSkillTab(t, host), dirty: (t) => skillDirty(skillState(t)),
   reveal: () => setLayout({ ...S.layout, activity: 'skills', sideOpen: true }) });
-// Edit floats on the page and turns in place into Save and Cancel while editing, with Remove beside them, which asks
-// in words (Remove or Keep) with the other buttons out of the way; its tooltip names the presets that still name it.
-Tabs.action({ id: 'skill-remove', kind: 'skill', place: 'float', group: 'remove', order: 5, icon: 'delete', title: 'Remove this skill',
-  when: (t) => skillState(t)?.text != null && skillWriting(t) && !skillAsking(t), run: (t) => { skillState(t).asking = true; Tabs.repaint(t.key); } });
-Tabs.action({ id: 'skill-remove-yes', kind: 'skill', place: 'float', group: 'remove', order: 5, question: 'Remove this skill?', text: 'Remove', tone: 'yes', when: skillAsking, run: (t) => removeSkill(t.full),
-  title: (t) => { const named = byPreset(skillState(t)?.usage?.named_by || []); return `Yes, remove it${named.length ? `: still named by ${named.join(' · ')}` : ''}`; } });
-Tabs.action({ id: 'skill-remove-no', kind: 'skill', place: 'float', group: 'remove', order: 6, text: 'Keep', variant: 'quiet', title: 'No, keep it as it is', when: skillAsking, run: (t) => { skillState(t).asking = false; Tabs.repaint(t.key); } });
-Tabs.action({ id: 'skill-edit', kind: 'skill', place: 'float', group: 'edit', order: 10, icon: 'edit', title: 'Edit this skill', when: (t) => !skillWriting(t),
-  disabled: (t) => skillState(t)?.text == null, run: (t) => editSkill(t.full, true) });
-Tabs.action({ id: 'skill-cancel', kind: 'skill', place: 'float', group: 'edit', order: 10, icon: 'close', title: 'Cancel: drop the edits (Esc)', when: (t) => skillWriting(t) && !skillAsking(t), run: (t) => editSkill(t.full, false) });
-Tabs.action({ id: 'skill-save', kind: 'skill', place: 'float', group: 'edit', order: 11, icon: 'check', variant: 'filled', title: 'Save (ctrl+s)', when: (t) => skillWriting(t) && !skillAsking(t), run: (t) => saveSkill(t.full) });
+// The page's M3 FAB menu: Edit at rest; open while editing, with Save and Cancel above its close (Cancel too).
+// Remove is its own red button beside it; it asks in words, the FAB out of the way meanwhile, its yes naming the presets.
+const removeTitle = (t) => { const named = byPreset(skillState(t)?.usage?.named_by || []); return `Yes, remove it${named.length ? `: still named by ${named.join(' · ')}` : ''}`; };
+const asked = (t, on) => { skillState(t).asking = on; Tabs.repaint(t.key); };
+Tabs.action({ id: 'skill-fab', kind: 'skill', place: 'fab', when: (t) => !skillAsking(t), disabled: (t) => skillState(t)?.text == null,
+  menu: (t) => ({ id: 'skill', icon: 'edit', label: 'Edit this skill', closeLabel: 'Cancel: drop the edits (Esc)', open: skillWriting(t), onToggle: () => editSkill(t.full, !skillWriting(t)),
+    items: [{ id: 'skill-save', icon: 'check', label: 'Save', variant: 'filled', onClick: () => saveSkill(t.full) }, { id: 'skill-cancel', icon: 'close', label: 'Cancel', onClick: () => editSkill(t.full, false) }] }) });
+Tabs.action({ id: 'skill-remove', kind: 'skill', place: 'float', group: 'remove', order: 5, icon: 'delete', tone: 'danger', title: 'Remove this skill',
+  when: (t) => skillState(t)?.text != null && !skillAsking(t), run: (t) => asked(t, true) });
+Tabs.action({ id: 'skill-remove-yes', kind: 'skill', place: 'float', group: 'remove', order: 5, question: 'Remove this skill?', text: 'Remove', tone: 'yes', when: skillAsking, run: (t) => removeSkill(t.full), title: removeTitle });
+Tabs.action({ id: 'skill-remove-no', kind: 'skill', place: 'float', group: 'remove', order: 6, text: 'Keep', variant: 'quiet', title: 'No, keep it as it is', when: skillAsking, run: (t) => asked(t, false) });
 
 // ---- Import from Claude Code: what ~/.claude has, the usual ones not here yet ticked -------------------------------
 async function readImports() {
