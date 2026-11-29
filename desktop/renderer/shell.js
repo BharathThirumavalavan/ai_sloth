@@ -25,41 +25,6 @@ function arrowKeys(e, box, rows) {
   all[(at + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus();
 }
 
-// ---- a small menu: a tab's right-click menu, a group's list of tabs, the gear's ---------------------------------
-// One at a time. items: { id, label, key (its shortcut, shown), icon, on (the current one), disabled, run } or 'sep'.
-// at: { x, y } the corner it opens from; up: it opens above that point. anchor: the button that opened it (a press on
-// it is the button's own to answer, so it can shut the menu). closed(): told when it goes.
-const Menu = (() => {
-  let box = null, onClosed = null, opener = null, before = null;
-  function close() {
-    if (!box) return;
-    const held = box.contains(document.activeElement);
-    box.remove();
-    if (held && before?.isConnected) before.focus();  // the keys go back to where they were (an editor), not to nothing
-    box = opener = before = null;
-    const told = onClosed;
-    onClosed = null;
-    told?.();
-  }
-  function open(items, at, { up = false, label = 'Menu', anchor = null, closed = null } = {}) {
-    close();
-    opener = anchor;
-    before = document.activeElement;
-    box = h('div', { class: 'menu', role: 'menu', 'aria-label': label }, items.map((it) => (it === 'sep' ? h('div', { class: 'menu-sep', role: 'separator' })
-      : h('button', { type: 'button', class: `menu-item${it.on ? ' on' : ''}`, role: 'menuitem', 'data-cmd': it.id, disabled: !!it.disabled, onclick: () => { close(); it.run(); } },
-        it.icon, h('span', { class: 'menu-name', text: it.label }), it.key && h('span', { class: 'menu-key', text: it.key })))));
-    box.addEventListener('keydown', (e) => arrowKeys(e, box, '.menu-item'));
-    document.body.append(box);
-    const r = box.getBoundingClientRect();
-    box.style.left = `${Math.max(4, Math.min(at.x, innerWidth - r.width - 4))}px`;
-    box.style.top = `${Math.max(4, Math.min(up ? at.y - r.height : at.y, innerHeight - r.height - 4))}px`;
-    onClosed = closed;
-    box.querySelector('.menu-item:not(:disabled)')?.focus();
-  }
-  document.addEventListener('mousedown', (e) => { if (box && !box.contains(e.target) && !opener?.contains(e.target)) close(); }, true);
-  return { open, close, isOpen: () => !!box };
-})();
-
 // ---- the panel under the editor groups (ctrl+j): terminals, problems ---------------------------------------------
 // register(tab) adds or changes a tab: { id (letters, digits, : . - only: the layout keeps the one shown), title, icon,
 // order, mount(el) called once with the tab's own box the first time it shows, toolbar(el) called each time it shows

@@ -10,7 +10,7 @@ module.exports = (step, T) => {
   const page = `Math.round(document.querySelector('.st-main').getBoundingClientRect().width)`;
 
   step('W2 settings: Ctrl+, opens a Settings tab beside Chat, the side bar lists its sections while it is shown; a change shows a dot on the tab until saved', async () => {
-    await T.js(`window.asked = []; window.confirm = (q) => { asked.push(q); return true; }; Menu.close(); document.querySelector('${TAB} [data-part=close]')?.click()`);
+    await T.js(`window.asked = []; window.confirm = (q) => { asked.push(q); return true; }; document.querySelectorAll('[role=menu]').forEach((m) => m.close?.()); document.querySelector('${TAB} [data-part=close]')?.click()`);
     await T.click(CHAT);
     const activity = await T.js(`return S.layout.activity`);
     await T.openTab('scm');

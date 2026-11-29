@@ -1131,8 +1131,7 @@ function onKey(e) {
   if (bound && (!over || bound[2] === 'help') && bound[3]() !== false) return e.preventDefault();
   // Esc closes what is open over the page (a menu, a dialog, a box being written); it is no way back from a page: its tab is
   if (e.key === 'Escape') {
-    if (Menu.isOpen()) Menu.close();
-    else if (!$('#task-quick').hidden) toggleTaskQuick(false);
+    if (!$('#task-quick').hidden) toggleTaskQuick(false);
     else if (!$('#tasks').hidden) toggleTasks(false);
     else if (!$('#secret').hidden) toggleSecret(false);
     else if (!$('#member').hidden) toggleMember(false);

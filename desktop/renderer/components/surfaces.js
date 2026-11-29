@@ -143,7 +143,7 @@
       const radio = it.selected != null;
       const row = h('button', { type: 'button', role: radio ? 'menuitemradio' : 'menuitem', disabled: it.disabled, 'aria-checked': radio ? String(it.selected) : null, 'data-value': it.value, 'aria-haspopup': it.items ? 'menu' : null,
         class: `state-layer m-0 flex h-7 shrink-0 cursor-pointer items-center gap-3 rounded-extra-small border-0 first-of-type:rounded-medium last-of-type:rounded-medium bg-transparent px-3 text-left font-sans text-label-large disabled:cursor-default disabled:text-on-surface/38 aria-expanded:bg-on-surface/8 ${it.selected ? 'text-label-large-emphasized text-primary' : 'text-on-surface'}` },
-      it.icon && icon(it.icon, { size: 18, cls: it.selected ? '' : 'text-on-surface-variant' }), h('span', { class: 'flex-1', text: it.label }),
+      it.icon instanceof Node ? it.icon : it.icon && icon(it.icon, { size: 18, cls: it.selected ? '' : 'text-on-surface-variant' }),  // a node: a file's own picture h('span', { class: 'flex-1', text: it.label }),
       it.shortcut && h('span', { class: 'text-label-medium text-on-surface-variant', text: it.shortcut }),
       it.selected && icon('check', { size: 18 }),
       it.items && icon('chevron_right', { size: 18, cls: '-mr-1 text-on-surface-variant' }));
@@ -167,7 +167,7 @@
         [...live.slice(i + 1), ...live.slice(0, i + 1)].find((r) => r.querySelector('.flex-1').textContent.toLowerCase().startsWith(letter))?.focus();
       }
     });
-    // opts: popover's side, align and box (a menu at the pointer passes a box there)
+    // opts: popover's side, align and box (a menu at the pointer passes atPointer(e))
     el.open = (anchor, opts = {}) => {
       el.keeps = (t) => !!sub && (sub.contains(t) || !!sub.keeps?.(t));
       el.close = popover(el, anchor, { ...opts, onClose: () => { closeSub(); onClose?.(); }, keep: el.keeps });
@@ -175,6 +175,8 @@
     };
     return el;
   }
+
+  const atPointer = (e) => ({ box: { left: e.clientX, right: e.clientX, top: e.clientY - 4, bottom: e.clientY - 4, width: 0, height: 0 } });
 
   const DIALOG_PANEL = 'relative box-border flex w-full min-w-70 max-w-md flex-col gap-4 rounded-extra-large bg-surface-container-high p-6 font-sans shadow-level-3';
   const dialogHeader = ({ icon: name, headline }) => h('div', { class: 'flex items-center gap-3' },
@@ -224,5 +226,5 @@
   const elevation = ({ level = 0 } = {}) => h('div', { class: `box-border flex size-24 flex-col items-center justify-center gap-0.5 rounded-medium font-sans ${LEVEL[level]}` },
     h('span', { class: 'text-title-small-emphasized text-on-surface', text: `Level ${level}` }), h('span', { class: 'text-label-small text-on-surface-variant', text: `${SHADOW_DP[level]} dp` }));
 
-  Object.assign(root.M3, { SHAPES, shape, header, brandTitle, card, floatingCard, popover, menu, dialog, dialogHeader, DIALOG_PANEL, divider, avatar, elevation });
+  Object.assign(root.M3, { SHAPES, shape, header, brandTitle, card, floatingCard, popover, menu, atPointer, dialog, dialogHeader, DIALOG_PANEL, divider, avatar, elevation });
 })(window);
