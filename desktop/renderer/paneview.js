@@ -8,7 +8,7 @@
 // pane below an open one stays on screen. A folded pane is its header, in its place. A pane opening or closing eases
 // to its new height with no overshoot (standard) and the rows it opens fade in (standard-fade); with reduced motion, at once.
 const Panes = (() => {
-  const MIN_BODY = 120, MAIN = { code: 'files', scm: 'changes', notes: 'taskdocs', rules: 'notepads' };
+  const MIN_BODY = 120;
   const box = document.getElementById('side-scroll');
   let part = null, shown = [], open = [], auto = null, frame = 0, moving = 0, active = [], drawn = new Map();  // moving: the paint whose panes are easing, active: their runs, drawn: the heights fit last laid out
   const body = (g) => g.querySelector(':scope > .pane-body');
@@ -25,7 +25,7 @@ const Panes = (() => {
       const capped = g.dataset.group === 'editors' || (g !== auto && !(own[g.dataset.group] > 0));  // Open Editors, as VS Code's, is never taller than its rows
       g.style.minHeight = `${fixed + Math.min(MIN_BODY, rows)}px`;
       g.style.maxHeight = capped ? `${all}px` : '';
-      g.style.flex = g === auto ? '1 1 0' : `0 1 ${own[g.dataset.group] > 0 ? own[g.dataset.group] : Math.min(all, free / open.length)}px`;
+      g.style.flex = g === auto ? '1 1 0' : `${!auto && capped ? 1 : 0} 1 ${own[g.dataset.group] > 0 ? own[g.dataset.group] : Math.min(all, free / open.length)}px`;  // with no pane filling, one grows to its rows
     }
     // more rows below a pane's edge: its last rows fade out, none at the end
     for (const b of document.querySelectorAll('#side .pane-body')) b.classList.toggle('more', b.scrollTop + b.clientHeight < b.scrollHeight - 1);
@@ -63,7 +63,7 @@ const Panes = (() => {
     part = tab;
     shown = groups;
     open = groups.filter(isOpen);
-    auto = open.find((g) => g.dataset.group === MAIN[tab]) || open.at(-1);
+    auto = open.find((g) => 'fills' in g.dataset) || null;  // only a section marked data-fills (Changes, Files) takes the height left
     for (const g of groups) {
       g.classList.toggle('docked', !isOpen(g));
       g.classList.toggle('sash-above', open.indexOf(g) > 0);

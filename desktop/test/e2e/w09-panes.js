@@ -130,6 +130,34 @@ module.exports = (step, T) => {
     await T.js(`document.activeElement?.blur()`);
   });
 
+  step('W9 only Changes and Files take the height left; every other open section is as tall as its rows and the space under them stays empty; Repositories lists the repository', async () => {
+    const pane = (n) => `.group[data-group="${n}"]`;
+    const rowsHigh = (n) => `(() => { const b = document.querySelector('${pane(n)} > .pane-body'); return b.clientHeight <= b.querySelector('.fold-inner').offsetHeight + 2; })()`;
+    const shape = (n) => T.js(`const g = document.querySelector('${pane(n)}'), b = g.querySelector('.pane-body'); return JSON.stringify([g.offsetHeight, b.clientHeight, b.scrollHeight, b.querySelector('.fold-inner').offsetHeight, g.style.flex, g.style.minHeight, g.style.maxHeight])`);
+    const fits = async (n, what) => { try { await T.until(what, rowsHigh(n), 3000); } catch { assert.fail(`${what}: ${await shape(n)}`); } };
+    await T.openTab('scm');
+    for (const n of ['repos', 'changes']) await unfold(pane(n));
+    await settled();
+    assert.ok(await T.js(`return document.querySelectorAll('#grp-repos .scm-repo[data-pick]').length`) >= 1, 'Repositories shows the repository\'s row');
+    await fits('repos', 'Repositories is its rows high');
+    let side = await box('#side-scroll');
+    assert.ok(Math.abs((await box(pane('changes'))).bottom - side.bottom) <= 1, 'Changes open fills to the bottom');
+    await T.click(`${pane('changes')} .fold`);
+    await T.until('Changes folded', `document.querySelector('${pane('changes')}').classList.contains('is-folded')`);
+    await settled();
+    await fits('repos', 'with Changes folded, Repositories stays its rows high');
+    side = await box('#side-scroll');
+    assert.ok((await box(pane('changes'))).bottom < side.bottom - 100, 'the space under the folded Changes is empty');
+    await T.shot('w09-scm-folded');
+    await unfold(pane('changes'));
+    await T.openTab('notes');
+    for (const n of ['taskdocs', 'tasknotes', 'secrets']) await unfold(pane(n));
+    await settled();
+    for (const n of ['taskdocs', 'tasknotes', 'secrets']) await fits(n, `Notes: ${n} is never taller than its rows (a long one scrolls inside its share), none fills`);
+    await T.openTab('code');
+    await settled();
+  });
+
   step('W9 Source Control\'s Repositories and Changes are panes: a long Changes list scrolls inside its pane, the headers stay where they are and Changes ends on screen; the sash between Repositories and Changes drags and is kept after a reload', async () => {
     const long = path.join(fx.repo, 'w09long'), pane = (n) => `.group[data-group="${n}"]`, rows = `document.querySelectorAll('#grp-changes .scm-file[data-path^="w09long/"]').length`;
     fs.mkdirSync(long);
