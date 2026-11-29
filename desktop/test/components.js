@@ -6,7 +6,7 @@ const { driver, sleep, drawnRgb } = require('./drive');
 
 const GALLERY = path.join(__dirname, '../renderer/components/gallery.html');
 const SECTIONS = ['bubble', 'approval', 'link-chip', 'table', 'chat-input', 'reply', 'badges', 'button', 'icon-button',
-  'chip-filter', 'chip-assist', 'chip-input', 'text-field', 'chip-status', 'switch', 'checkbox', 'list', 'rail', 'tabs', 'editor-tab', 'header', 'brand', 'card', 'floating-card', 'menu',
+  'chip-filter', 'chip-assist', 'chip-input', 'text-field', 'dropdown', 'chip-status', 'switch', 'checkbox', 'list', 'rail', 'tabs', 'editor-tab', 'header', 'brand', 'card', 'floating-card', 'menu',
   'dialog', 'tooltip', 'divider', 'avatar', 'elevation', 'agent-row', 'agents-chip', 'stage-list', 'stage-card', 'board', 'status-bar', 'search-field', 'approval-card', 'rules', 'review-comment', 'status-line'];
 const SETTLE = 900;  // the slowest spring here (spatial default: 380, damping 0.8) is within 1% of its end by then
 // each channel within 8: the canvas stores colours premultiplied
@@ -17,7 +17,7 @@ app.whenReady().then(async () => {
   const errors = [];
   win.webContents.on('console-message', (e) => { if (e.level === 'error') errors.push(e.message); });
   await win.loadFile(GALLERY);
-  const { js } = driver(win.webContents);
+  const { js, key, until } = driver(win.webContents);
   const step = async (name, fn) => { await fn(); console.log(`ok  ${name}`); };
   try {
     await js('await document.fonts.ready');
@@ -114,11 +114,56 @@ app.whenReady().then(async () => {
         const out = [f.input.getAttribute('aria-label'), typed, t.input.tagName, t.input.rows, getComputedStyle(t.input).fontFamily.startsWith('"JetBrains Mono"')]; f.remove(); t.remove(); return out`);
       assert.deepEqual(r, ['Task', ['ab'], 'TEXTAREA', 3, true]);
     });
-    await step('filled text field: a pill with its label inside; with options it is a select on the given value', async () => {
-      const r = await js(`const picked = []; const f = M3.textField({ variant: 'filled', label: 'Model', options: [['opus', 'Opus'], ['sonnet', 'Sonnet']], value: 'sonnet', onInput: (v) => picked.push(v) });
-        document.body.append(f); const was = f.input.value; f.input.value = 'opus'; f.input.dispatchEvent(new Event('input'));
-        const out = [f.input.tagName, was, picked, f.firstElementChild.firstChild.textContent, getComputedStyle(f).borderTopLeftRadius]; f.remove(); return out`);
-      assert.deepEqual(r, ['SELECT', 'sonnet', ['opus'], 'Model', '28px']);
+    await step('filled text field: a pill with its label inside', async () => {
+      const r = await js(`const f = M3.textField({ variant: 'filled', label: 'Name', value: 'docs' });
+        document.body.append(f); const out = [f.input.tagName, f.input.value, f.firstElementChild.firstChild.textContent, getComputedStyle(f).borderTopLeftRadius]; f.remove(); return out`);
+      assert.deepEqual(r, ['INPUT', 'docs', 'Name', '28px']);
+    });
+
+    const MODEL_MENU = `const menu = () => document.querySelector('[role=menu][aria-label=Model]'), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const rows = () => [...menu().querySelectorAll('[role=menuitemradio]')].map((x) => [x.querySelector('.flex-1').textContent, x.getAttribute('aria-checked'), !!x.querySelector('.icon'), document.activeElement === x]);`;
+    await step('dropdown: a click opens the menu under it, as wide, the value\'s row in primary with a check and the keyboard on it', async () => {
+      const r = await js(`${MODEL_MENU}
+        const f = M3.dropdown({ variant: 'filled', label: 'Model', options: [['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']], value: 'sonnet', onChange: (v) => __dd.push('onChange ' + v) });
+        f.id = 'dd-test'; Object.assign(f.style, { position: 'fixed', top: '40px', left: '40px', width: '240px', zIndex: 60 }); document.body.append(f);
+        const shown = [f.value, f.textContent, f.getAttribute('aria-expanded')];
+        f.click(); await wait(${SETTLE});
+        const fr = f.getBoundingClientRect(), mr = menu().getBoundingClientRect(), picked = menu().querySelector('[aria-checked=true]');
+        return [shown, f.getAttribute('aria-expanded'), rows(), __rgb(getComputedStyle(picked).color), Math.round(mr.top - fr.bottom), Math.round(mr.width) >= 240]`);
+      assert.deepEqual(r, [['sonnet', 'ModelSonnetexpand_more', 'false'], 'true',
+        [['Opus', 'false', false, false], ['Sonnet', 'true', true, true], ['Haiku', 'false', false, false]], 'rgb(81, 215, 239)', 4, true]);
+    });
+    await step('dropdown: Down moves, a letter jumps, Enter picks (value, change event, onChange) and the keyboard goes back to the field', async () => {
+      await js(`window.__dd = []; const f = document.getElementById('dd-test'); f.addEventListener('change', () => __dd.push('change ' + f.value))`);
+      win.webContents.focus();
+      await sleep(200);  // keys sent before the page has focus are lost
+      const focused = () => js(`${MODEL_MENU} return rows().findIndex((x) => x[3])`);
+      key('Down');
+      await until('Down moves to Haiku', async () => (await focused()) === 2);
+      key('o');
+      await until('o jumps to Opus', async () => (await focused()) === 0);
+      key('Enter');
+      await sleep(SETTLE);
+      const r = await js(`const f = document.getElementById('dd-test'); return [f.value, f.textContent, __dd, f.getAttribute('aria-expanded'), document.activeElement === f, !!document.querySelector('[role=menu][aria-label=Model]')]`);
+      assert.deepEqual(r, ['opus', 'ModelOpusexpand_more', ['change opus', 'onChange opus'], 'false', true, false]);
+    });
+    await step('dropdown: Down on the field opens it on the value; Escape closes it and keeps the value', async () => {
+      key('Down');
+      await until('open, the keyboard on Opus', `document.activeElement === document.querySelector('[role=menu][aria-label=Model] [aria-checked=true]')`);
+      key('Escape');
+      await sleep(SETTLE);
+      const r = await js(`const f = document.getElementById('dd-test'); return [f.value, !!document.querySelector('[role=menu][aria-label=Model]'), document.activeElement === f, f.getAttribute('aria-expanded')]`);
+      assert.deepEqual(r, ['opus', false, true, 'false']);
+    });
+    await step('dropdown: near the window\'s foot the menu opens above the field, inside the window; a value not offered reads empty and shows the placeholder', async () => {
+      const r = await js(`${MODEL_MENU} const f = document.getElementById('dd-test'); Object.assign(f.style, { top: 'auto', bottom: '8px' });
+        f.click(); await wait(${SETTLE});
+        const fr = f.getBoundingClientRect(), mr = menu().getBoundingClientRect(), placed = [mr.bottom <= fr.top, mr.top >= 0, mr.bottom <= innerHeight];
+        f.click(); await wait(${SETTLE});
+        const closedByField = !menu();
+        const p = M3.dropdown({ label: 'Role', options: [['builder', 'builder']], value: 'x', placeholder: 'Choose a role…' });
+        f.remove(); return [placed, closedByField, p.value, p.textContent]`);
+      assert.deepEqual(r, [[true, true, true], true, '', 'Choose a role…expand_more']);
     });
 
     await step('switch: on moves the handle to the end and grows it to 16px', async () => {
@@ -195,9 +240,11 @@ app.whenReady().then(async () => {
       const r = await js(`[...document.querySelectorAll('#sec-dialog button')].find((b) => b.textContent === 'Open dialog').click();
         await new Promise((r) => setTimeout(r, ${SETTLE}));
         const d = document.getElementById('live-dialog'), open = d.open, scrim = __rgba(getComputedStyle(d.querySelector('.bg-scrim\\\\/60')).backgroundColor);
+        const icon = d.querySelector('.icon').getBoundingClientRect(), title = d.querySelector('h2').getBoundingClientRect();
+        const head = [Math.round(icon.width), icon.right < title.left, Math.abs((icon.top + icon.bottom) / 2 - (title.top + title.bottom) / 2) < 2];
         d.dispatchEvent(new Event('cancel', { cancelable: true })); await new Promise((r) => setTimeout(r, ${SETTLE}));
-        return [open, scrim, d.open]`);
-      assert.deepEqual(r, [true, [0, 0, 0, 153], false]);
+        return [open, scrim, head, d.open]`);
+      assert.deepEqual(r, [true, [0, 0, 0, 153], [24, true, true], false], 'the icon, 24px, sits left of the headline on its row, on the 60% scrim');
     });
 
     await step('elevation: an elevated card rests at level 1 and hover is level 2', async () => {
@@ -471,7 +518,7 @@ app.whenReady().then(async () => {
       const r = await js(`const sent = [], c = M3.reviewComment({ text: 'x', assignees: ['Builder', 'Tester'], onAction: (a) => sent.push(a) }); document.body.append(c);
         [...c.querySelectorAll('button')].find((b) => b.textContent === 'Assign').click();
         c.querySelector('[aria-haspopup=menu]').click();
-        [...document.querySelectorAll('[role=menu][aria-label=Assignee] [role=menuitem]')].find((m) => m.textContent === 'Tester').click();
+        [...document.querySelectorAll('[role=menu][aria-label=Assignee] [role=menuitemradio]')].find((m) => m.textContent === 'Tester').click();
         [...c.querySelectorAll('button')].at(-1).click(); c.remove();
         const deleted = [], info = M3.infoComment({ text: 'Magic number 250.', line: 53, onDelete: () => deleted.push(1) });
         const infoButtons = [...info.querySelectorAll('button')].map((b) => b.textContent); info.querySelector('button').click();

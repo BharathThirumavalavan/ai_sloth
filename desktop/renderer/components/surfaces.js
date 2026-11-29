@@ -61,9 +61,11 @@
   }
 
   const ORIGIN_X = { start: 'left', center: 'center', end: 'right' };
-  // Always inside the window: a panel taller than it scrolls its own body.
+  // Always inside the window: a panel taller than it scrolls its own body; one that does not fit its side takes the roomier other side.
   function place(panel, box, side, align) {
     const w = panel.offsetWidth, h = Math.min(panel.offsetHeight, innerHeight - 8);
+    const room = { below: innerHeight - box.bottom, above: box.top }, other = side === 'above' ? 'below' : 'above';
+    if (room[side] < h + 8 && room[other] > room[side]) side = other;
     const x = { start: box.left, center: box.left + box.width / 2 - w / 2, end: box.right - w }[align];
     const top = side === 'above' ? box.top - h - 8 : box.bottom + 4;
     Object.assign(panel.style, { left: `${Math.max(4, Math.min(x, innerWidth - w - 4))}px`, top: `${Math.max(4, Math.min(top, innerHeight - h - 4))}px`,
@@ -78,7 +80,7 @@
     const grown = new ResizeObserver(replace);  // a panel that grows (a form unfolding) is placed again, never off the window
     grown.observe(panel);
     const outside = (e) => { if (!panel.contains(e.target) && !anchor.contains(e.target)) close(); };
-    const escape = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
+    const escape = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };  // the box under it stays open
     // A live terminal or the chat keeps scrolling while agents work; only a scroll that moves the anchor closes it.
     const scrolled = (e) => { if (e.target === document || e.target.contains?.(anchor)) close(); };
     // Focus moved on, by Tab or a click, while the window kept focus: switching windows leaves it open.
@@ -122,10 +124,12 @@
     const rows = [];
     for (const it of items) {
       if (it === 'divider') { el.append(h('div', { role: 'separator', class: 'mx-2 my-1 h-px shrink-0 bg-outline-variant' })); continue; }
-      const row = h('button', { type: 'button', role: 'menuitem', disabled: it.disabled, 'aria-checked': it.selected ? 'true' : null,
-        class: `state-layer m-0 flex h-7 shrink-0 cursor-pointer items-center gap-3 rounded-medium border-0 px-3 text-left font-sans text-label-large disabled:cursor-default disabled:text-on-surface/38 ${it.selected ? 'bg-secondary-container text-label-large-emphasized text-on-secondary-container' : 'bg-transparent text-on-surface'}` },
+      const radio = it.selected != null;
+      const row = h('button', { type: 'button', role: radio ? 'menuitemradio' : 'menuitem', disabled: it.disabled, 'aria-checked': radio ? String(it.selected) : null, 'data-value': it.value,
+        class: `state-layer m-0 flex h-7 shrink-0 cursor-pointer items-center gap-3 rounded-medium border-0 bg-transparent px-3 text-left font-sans text-label-large disabled:cursor-default disabled:text-on-surface/38 ${it.selected ? 'text-label-large-emphasized text-primary' : 'text-on-surface'}` },
       it.icon && icon(it.icon, { size: 18, cls: it.selected ? '' : 'text-on-surface-variant' }), h('span', { class: 'flex-1', text: it.label }),
-      it.shortcut && h('span', { class: 'text-label-medium text-on-surface-variant', text: it.shortcut }));
+      it.shortcut && h('span', { class: 'text-label-medium text-on-surface-variant', text: it.shortcut }),
+      it.selected && icon('check', { size: 18 }));
       row.addEventListener('click', () => { it.onClick?.(); el.close?.(); });
       rows.push(row);
       el.append(row);
@@ -133,20 +137,26 @@
     el.addEventListener('keydown', (e) => {
       const live = rows.filter((r) => !r.disabled), i = live.indexOf(document.activeElement);
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); arrowTarget(live, i, e.key === 'ArrowDown' ? 1 : -1)?.focus(); }
+      else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {  // a letter jumps to the next row starting with it
+        const letter = e.key.toLowerCase();
+        [...live.slice(i + 1), ...live.slice(0, i + 1)].find((r) => r.querySelector('.flex-1').textContent.toLowerCase().startsWith(letter))?.focus();
+      }
     });
     el.open = (anchor) => {
       el.close = popover(el, anchor, { onClose });
-      rows.find((x) => !x.disabled)?.focus();
+      (rows.find((x) => !x.disabled && x.getAttribute('aria-checked') === 'true') || rows.find((x) => !x.disabled))?.focus();
     };
     return el;
   }
 
   const DIALOG_PANEL = 'relative box-border flex w-full min-w-70 max-w-md flex-col gap-4 rounded-extra-large bg-surface-container-high p-6 font-sans shadow-level-3';
+  const dialogHeader = ({ icon: name, headline }) => h('div', { class: 'flex items-center gap-3' },
+    name && icon(name, { size: 24, cls: 'shrink-0 text-secondary' }),
+    headline && h('h2', { class: 'm-0 text-headline-small font-semibold text-on-surface', text: headline }));
   // A native modal <dialog>, so focus stays inside and Escape closes it.
   function dialog({ icon: name, headline, body, actions = [], onClose } = {}) {
     const panel = h('div', { class: `${DIALOG_PANEL} outline-none`, tabindex: '-1' },
-      name && icon(name, { size: 24, cls: 'self-center text-secondary' }),
-      headline && h('h2', { class: `m-0 text-headline-small font-semibold text-on-surface ${name ? 'text-center' : ''}`, text: headline }),
+      (name || headline) && dialogHeader({ icon: name, headline }),
       body && h('div', { class: 'text-body-medium text-on-surface-variant', text: body }),
       actions.length > 0 && h('div', { class: 'mt-2 flex justify-end gap-2' }, ...actions));
     const scrim = h('div', { class: 'absolute inset-0 bg-scrim/60' });
@@ -187,5 +197,5 @@
   const elevation = ({ level = 0 } = {}) => h('div', { class: `box-border flex size-24 flex-col items-center justify-center gap-0.5 rounded-medium font-sans ${LEVEL[level]}` },
     h('span', { class: 'text-title-small-emphasized text-on-surface', text: `Level ${level}` }), h('span', { class: 'text-label-small text-on-surface-variant', text: `${SHADOW_DP[level]} dp` }));
 
-  Object.assign(root.M3, { SHAPES, shape, header, brandTitle, card, floatingCard, popover, menu, dialog, DIALOG_PANEL, divider, avatar, elevation });
+  Object.assign(root.M3, { SHAPES, shape, header, brandTitle, card, floatingCard, popover, menu, dialog, dialogHeader, DIALOG_PANEL, divider, avatar, elevation });
 })(window);

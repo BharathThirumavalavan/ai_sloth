@@ -17,7 +17,7 @@
   /* VS Code's type sizes in JetBrains Mono: the window's text, small words (status bar, breadcrumbs, the title bar),
      capital section headers; one line height for running text, the chat's too. */
   --fs: 13px; --fs-small: 12px; --fs-caps: 11px; --lh: 1.5;
-  color-scheme: dark;  /* checkboxes, radios, sliders and selects drawn dark, not white */
+  color-scheme: dark;  /* checkboxes, radios and sliders drawn dark, not white */
   /* RULE: every button, switch and icon button is --ctl-h tall (dense bars set it to 24px), words padded --btn-px, icons --icon-w wide, --gap apart.
      Anything read or edited is a tab in an editor group; the one way back to it is its tab, so no page has a back button.
      A header: the title, then ONE .head-tools group pushed right; no × at the right end. Page content ends --page-x from the right edge.
@@ -59,7 +59,7 @@ pre, code, kbd, samp { font-family: var(--font-mono); }
 /* the element resets sit in a layer of their own, declared before Tailwind's, so a component's utility classes win */
 @layer reset {
   button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
-  button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+  button:focus-visible, textarea:focus-visible, input:focus-visible, [tabindex]:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 }
 #chat:focus-visible, #diff-body:focus-visible, #peek-screen:focus-visible, #help-box:focus-visible { outline: none; }
 .link { color: var(--aqua); cursor: pointer; }
@@ -481,8 +481,6 @@ button.row:hover { background: var(--ask); }
 #tasks-box h2 { margin: 0; font-size: var(--fs); font-weight: 600; }
 #task-form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 #task-folder { flex: 1; min-width: 120px; color: var(--body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#task-preset { height: var(--ctl-h); background-color: var(--bg); border: 1px solid var(--edge); border-radius: 6px; color: var(--text); font: inherit; padding: 0 8px; outline: none; }
-#task-preset:focus { border-color: var(--accent); }
 #task-id { width: 160px; height: var(--ctl-h); background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; color: var(--text); font: inherit; padding: 4px 10px; outline: none; }
 #task-id:focus { border-color: var(--accent); }
 :is(#tasks-list, #tasks-pages) button { font-size: var(--fs-small); color: var(--body); }
@@ -596,12 +594,6 @@ button.row:hover { background: var(--ask); }
 .row .right.dot-only { min-width: 14px; text-align: center; cursor: default; }  /* a state is its dot; the word is the tooltip */
 .answer-label { color: var(--dim2); font-size: var(--fs-small); }  /* normal case, quiet: the form is the point */
 .sg-plus { position: absolute; z-index: 7; width: 22px; height: 22px; padding: 0; background: var(--accent); color: #fff; border-radius: 50%; }  /* the one way to start a suggestion */
-
-/* every dropdown: one thin chevron of the window's own, not the system's arrow. A file, not a data: address: the
-   page's Content-Security-Policy (img-src 'self' sloth: blob:) refuses data: images, so the chevron never drew */
-select { appearance: none; -webkit-appearance: none; padding-right: 28px !important; cursor: pointer;
-  background-image: url("chevron.svg");
-  background-repeat: no-repeat; background-position: right 10px center; background-size: 12px 12px; }
 
 /* ---- the editor groups, their tabs, the panel, the status bar: groups.css ---- */
 .code-host { position: absolute; inset: 0; }
