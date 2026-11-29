@@ -236,8 +236,8 @@ Tabs.action({ id: 'skill-edit-spot', kind: 'skill', place: 'edit', disabled: (t)
   edit: (t) => ({ id: 'skill', label: 'Edit this skill', editing: skillWriting(t), saveTitle: 'Save (ctrl+s)', onEdit: () => editSkill(t.full, true), onSave: () => saveSkill(t.full),
     menu: [{ value: 'skill-revert', icon: 'undo', label: 'Revert changes', shortcut: 'Esc', onClick: () => editSkill(t.full, false) }, 'divider',
       { value: 'skill-remove', icon: 'delete', label: 'Remove', onClick: () => askRemoveSkill(t, true) }],
-    question: skillAsking(t) && { text: 'Remove this skill?', answers: [{ id: 'skill-remove-yes', label: 'Remove', tone: 'yes', title: removeTitle(t), onClick: () => removeSkill(t.full) },
-      { id: 'skill-remove-no', label: 'Keep', variant: 'text', title: 'No, keep it as it is', onClick: () => askRemoveSkill(t, false) }] } }) });
+    question: skillAsking(t) && { text: 'Remove this skill?', answers: [{ id: 'skill-remove-yes', icon: 'check', tone: 'yes', title: removeTitle(t), onClick: () => removeSkill(t.full) },
+      { id: 'skill-remove-no', icon: 'close', title: 'No, keep it', onClick: () => askRemoveSkill(t, false) }] } }) });
 
 // ---- Import from Claude Code: what ~/.claude has, the usual ones not here yet ticked -------------------------------
 async function readImports() {
