@@ -231,13 +231,13 @@ Tabs.register('skill', { view: 'skill', glyph: 'psychology', name: (t) => t.full
 // The page's edit spot: the edit FAB at rest; while editing, a filled Save and a ⋮ menu with Revert changes and
 // Remove, which asks in words in the same spot, its yes naming the presets that still name the skill. Esc reverts.
 const removeTitle = (t) => { const named = byPreset(skillState(t)?.usage?.named_by || []); return `Yes, remove it${named.length ? `: still named by ${named.join(' · ')}` : ''}`; };
-const asked = (t, on) => { skillState(t).asking = on; Tabs.repaint(t.key); };
+const askRemoveSkill = (t, on) => { skillState(t).asking = on; Tabs.repaint(t.key); };
 Tabs.action({ id: 'skill-edit-spot', kind: 'skill', place: 'edit', disabled: (t) => skillState(t)?.text == null,
   edit: (t) => ({ id: 'skill', label: 'Edit this skill', editing: skillWriting(t), saveTitle: 'Save (ctrl+s)', onEdit: () => editSkill(t.full, true), onSave: () => saveSkill(t.full),
     menu: [{ value: 'skill-revert', icon: 'undo', label: 'Revert changes', shortcut: 'Esc', onClick: () => editSkill(t.full, false) }, 'divider',
-      { value: 'skill-remove', icon: 'delete', label: 'Remove', onClick: () => asked(t, true) }],
+      { value: 'skill-remove', icon: 'delete', label: 'Remove', onClick: () => askRemoveSkill(t, true) }],
     question: skillAsking(t) && { text: 'Remove this skill?', answers: [{ id: 'skill-remove-yes', label: 'Remove', tone: 'yes', title: removeTitle(t), onClick: () => removeSkill(t.full) },
-      { id: 'skill-remove-no', label: 'Keep', variant: 'text', title: 'No, keep it as it is', onClick: () => asked(t, false) }] } }) });
+      { id: 'skill-remove-no', label: 'Keep', variant: 'text', title: 'No, keep it as it is', onClick: () => askRemoveSkill(t, false) }] } }) });
 
 // ---- Import from Claude Code: what ~/.claude has, the usual ones not here yet ticked -------------------------------
 async function readImports() {

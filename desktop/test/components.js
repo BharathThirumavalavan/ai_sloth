@@ -327,6 +327,7 @@ app.whenReady().then(async () => {
       const [x, y] = await js(`window.__ib = document.querySelector('#sec-icon-button button'); __ib.scrollIntoView({ block: 'center' }); const r = __ib.getBoundingClientRect(); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)]`);
       const move = (to) => win.webContents.sendInputEvent({ type: 'mouseMove', ...to });
       win.focus();  // a hidden window gets no focus events until it has the keyboard
+      await js('document.activeElement?.blur()');  // a button an earlier step left focused shows its tooltip
       move({ x, y });
       await sleep(1000);
       assert.deepEqual(await shown(), [], 'nothing at 1 s');
