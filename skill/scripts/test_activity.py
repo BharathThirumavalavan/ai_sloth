@@ -195,17 +195,28 @@ S = T / "smith"
 S.mkdir()
 R.record(S, "smith.jsonl", R.user_line(S, "and for company 1?", role="builder", smith=True)["rows"][0][1])
 ok("E1 a question the user asks from the window is logged for its session, waiting",
-   R.smith_log(S, "builder") == [["and for company 1?", None]] and R.smith_log(S, "coordinator") is None)
+   R.smith_log(S, "builder") == [["and for company 1?", None, None]] and R.smith_log(S, "coordinator") is None
+   and R.smith_log(S, "coordinator", on=True) == [])
 SMITH = "mcp__agent-smith__ask_agent_smith"
 A.hook(S, "t1", "builder", {"hook_event_name": "PostToolUse", "tool_name": SMITH, "tool_input": {"message": "Company 1: brief runs with no end?"},
                             "tool_response": [{"type": "text", "text": "None:"}, {"type": "text", "text": "all ended."}]})
 A.hook(S, "t1", "builder", {"hook_event_name": "PostToolUse", "tool_name": SMITH, "agent_id": "a1", "tool_input": {"message": "Who owns it?"},
                             "tool_response": {"content": [{"type": "text", "text": "The jobs team."}]}})
-A.hook(S, "t1", "builder", {"hook_event_name": "PostToolUseFailure", "tool_name": SMITH, "tool_input": {"message": "lost"}})
 A.hook(S, "t1", "builder", {"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"command": "ls"}})
 ok("E2 the PostToolUse hook logs each Agent Smith answer, a helper's too, in the tool's own words; the answer takes the waiting question's place",
-   R.smith_log(S, "builder") == [["Company 1: brief runs with no end?", "None:\n\nall ended."], ["Who owns it?", "The jobs team."]]
+   R.smith_log(S, "builder") == [["Company 1: brief runs with no end?", "None:\n\nall ended.", None], ["Who owns it?", "The jobs team.", None]]
    and len(R.jsonl(S / "smith.jsonl")) == 3)
+R.record(S, "smith.jsonl", R.user_line(S, "and the logs?", role="builder", smith=True)["rows"][0][1])
+A.hook(S, "t1", "builder", {"hook_event_name": "PostToolUseFailure", "tool_name": SMITH, "tool_input": {"message": "Find the logs."},
+                            "error": "MCP error -32001: Request timed out\nat call()"})
+A.hook(S, "t1", "builder", {"hook_event_name": "PostToolUseFailure", "tool_name": SMITH, "tool_input": {"message": "Again?"}})
+ok("E3 a failed call takes the waiting question's place as failed, with the error's first line; one with no error says the call failed",
+   R.smith_log(S, "builder")[2:] == [["Find the logs.", None, "Failed: MCP error -32001: Request timed out"], ["Again?", None, "Failed: the call failed"]])
+R.record(S, "smith.jsonl", {"at": "2026-01-01T00:00:00Z", "role": "tester", "q": "old one", "a": None})
+R.record(S, "smith.jsonl", {"at": R.now(), "role": "tester", "q": "new one", "a": None})
+ok("E4 a question waiting longer than the wait shows no answer yet; a newer one still waits; a late answer still fills the old one",
+   R.smith_log(S, "tester") == [["old one", None, "No answer yet"], ["new one", None, None]]
+   and (R.record(S, "smith.jsonl", {"at": R.now(), "role": "tester", "q": "old one", "a": "Here."}) or R.smith_log(S, "tester")[0] == ["old one", "Here.", None]))
 
 print(f"{passed} of {passed + len(failed)} pass")
 sys.exit(1 if failed else 0)

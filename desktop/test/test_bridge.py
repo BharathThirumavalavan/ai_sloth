@@ -726,10 +726,15 @@ check("before anyone asked Agent Smith, a session has no Agent Smith chat", brid
 got = bridge.send("sloth-w", W, "and for company 1?", role="coordinator", smith=True)
 check("a question to Agent Smith from the window goes through the session and is logged by the app, waiting",
       (got["status"], [c for c in calls() if c[0] == "send"][-1:], bridge.team("sloth-w", W)["team"]["coordinator"]["smith"]),
-      ("Sent to the coordinator for Agent Smith.", [["send", "sloth-w-coordinator", "[from the user] ask Agent Smith: and for company 1?"]], [["and for company 1?", None]]))
+      ("Sent to the coordinator for Agent Smith.", [["send", "sloth-w-coordinator", "[from the user] ask Agent Smith: and for company 1?"]], [["and for company 1?", None, None]]))
 bridge.R.record(W, "smith.jsonl", {"at": bridge.R.now(), "role": "coordinator", "q": "Company 1: runs with no end?", "a": "None."})
 check("the session's answered question (its PostToolUse hook's row) takes the waiting one's place",
-      bridge.team("sloth-w", W)["team"]["coordinator"]["smith"], [["Company 1: runs with no end?", "None."]])
+      bridge.team("sloth-w", W)["team"]["coordinator"]["smith"], [["Company 1: runs with no end?", "None.", None]])
+(bridge.R.SET.presets_dir() / "smithy").mkdir(parents=True)
+(bridge.R.SET.presets_dir() / "smithy" / "preset.json").write_text(json.dumps({"connections": {"tools": ["agent-smith"]}}))
+(W / "group.json").write_text(json.dumps({**json.loads((W / "group.json").read_text()), "preset": "smithy"}))
+check("a preset that gives its sessions the agent-smith tool: a session nobody asked through yet has an empty chat, so the user can ask first",
+      bridge.team("sloth-w", W)["team"]["builder"]["smith"], [])
 
 # ---- permission cards: a session's own permission prompt, answered in the window (cards.py permission) ----
 P = D / "sloth-p"

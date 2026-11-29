@@ -179,18 +179,22 @@ def remind(g, role, event):
 
 
 def smith_answered(g, role, event):
-    """An Agent Smith question a session or its helper asked, with the answer the tool handed back: smith.jsonl."""
+    """An Agent Smith question a session or its helper asked, with the answer the tool handed back, or why the call
+    failed: smith.jsonl."""
     if not str(event.get("tool_name", "")).endswith("__ask_agent_smith"):
         return
+    row = {"at": R.now(), "role": role, "q": str((event.get("tool_input") or {}).get("message", ""))}
+    if event.get("hook_event_name") == "PostToolUseFailure":
+        why = (str(event.get("error") or "").strip().splitlines() or ["the call failed"])[0]
+        return R.record(g, "smith.jsonl", {**row, "a": None, "failed": why[:200]})
     a = event.get("tool_response")
     a = a.get("content", a) if isinstance(a, dict) else a
     a = "\n\n".join(str(x.get("text", "")) for x in a if isinstance(x, dict)) if isinstance(a, list) else a
-    R.record(g, "smith.jsonl", {"at": R.now(), "role": role, "q": str((event.get("tool_input") or {}).get("message", "")),
-                                "a": a if isinstance(a, str) else json.dumps(a)})
+    R.record(g, "smith.jsonl", {**row, "a": a if isinstance(a, str) else json.dumps(a)})
 
 
 def hook(g, issue, role, event):
-    if event.get("hook_event_name") == "PostToolUse":
+    if event.get("hook_event_name") in ("PostToolUse", "PostToolUseFailure"):
         smith_answered(g, role, event)
     if role == "coordinator" and (g / "talk-sent.jsonl").exists():
         if event.get("hook_event_name") == "Stop":

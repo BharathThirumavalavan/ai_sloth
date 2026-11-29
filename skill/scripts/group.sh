@@ -324,8 +324,9 @@ permissions() {  # permissions <role> → settings JSON
     | {permissions: {allow: $a[:$n], deny: ($a[$n:] + $user.deny | reduce .[] as $x ([]; if any(.[]; . == $x) then . else . + [$x] end)), additionalDirectories: [$g]},
     hooks: (({PreToolUse: ((if $h == "" then [] else [{matcher: "mcp__claude_ai_Linear__(save|create|delete|update|merge|submit|resolve|share|unshare)_.*",
       hooks: [{type: "command", command: $h}]}] end) + (if $gate == "" then [] else [{matcher: $seen,
-      hooks: [{type: "command", command: $gate}]}] end))} + (if $release == "" then {} else {PostToolUseFailure: [{matcher: $posted,
-      hooks: [{type: "command", command: $release}]}]} end) + (if $stop == [] then {} else {Stop: [{hooks: $stop}]} end)
+      hooks: [{type: "command", command: $gate}]}] end))} + ((if $release == "" then [] else [{matcher: $posted,
+      hooks: [{type: "command", command: $release}]}] end) + (if $act == "" then [] else [{hooks: [{type: "command", command: $act}]}] end)
+      | if . == [] then {} else {PostToolUseFailure: .} end) + (if $stop == [] then {} else {Stop: [{hooks: $stop}]} end)
       + (if $act == "" then {} else {PostToolUse: [{hooks: [{type: "command", command: $act}]}]} end)
       + (if $perm == "" then {} else {PermissionRequest: [{hooks: [{type: "command", command: $perm, timeout: 60}]}]} end))
       | reduce ($own, $user.hooks | to_entries[]) as $e (.; .[$e.key] = ((.[$e.key] // []) + $e.value)))}
