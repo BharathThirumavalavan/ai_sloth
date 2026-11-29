@@ -168,17 +168,16 @@ function skillWriter(full, s) {
   text.value = s.draft;
   text.addEventListener('input', () => { const was = skillDirty(s); s.draft = text.value; if (was !== skillDirty(s)) Tabs.paint(); });
   text.addEventListener('keydown', (e) => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== 's') return;
+    const save = (e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's';
+    if (!save && e.key !== 'Escape') return;
     e.preventDefault();
     e.stopPropagation();
-    saveSkill(full);
+    if (save) saveSkill(full); else editSkill(full, false);
   });
   requestAnimationFrame(() => text.focus({ preventScroll: true }));
   return h('form', { class: 'fv fv-form skill-form', 'aria-label': `Edit ${full}`, onsubmit: (e) => { e.preventDefault(); saveSkill(full); } },
     h('div', { class: 'fv-body fv-edit-box' }, text),
-    h('div', { class: 'fv-foot' }, h('span', { class: 'fv-said-line bad', role: 'alert', text: s.said || '' }),
-      withId(M3.button({ label: 'Cancel', variant: 'quiet', onClick: () => editSkill(full, false) }), null, { title: 'Cancel: drop the edits' }),
-      withId(M3.button({ label: 'Save', type: 'submit' }), null, { title: 'Save (ctrl+s)' })));
+    h('div', { class: 'fv-foot' }, h('span', { class: 'fv-said-line bad', role: 'alert', text: s.said || '' })));  // Save and Cancel float on the page
 }
 const skillDirty = (s) => s?.draft != null && s.draft !== s.text;
 
@@ -229,14 +228,17 @@ async function removeSkill(full) {
 Tabs.register('skill', { view: 'skill', glyph: 'psychology', name: (t) => t.full.split(':')[1], note: (t) => t.full.split(':')[0], title: (t) => `${t.full}: its SKILL.md`,
   icon: () => Files.iconFor('SKILL.md'), paint: (t, { host }) => paintSkillTab(t, host), dirty: (t) => skillDirty(skillState(t)),
   reveal: () => setLayout({ ...S.layout, activity: 'skills', sideOpen: true }) });
-// Remove asks first: a red tick does it, a cross keeps it, in the same place; the yes names the presets that still name it.
-Tabs.action({ id: 'skill-remove', kind: 'skill', order: 20, icon: 'trash', title: 'Remove this skill', when: (t) => skillState(t)?.text != null && !skillWriting(t) && !skillAsking(t),
-  run: (t) => { skillState(t).asking = true; Tabs.repaint(t.key); } });
-Tabs.action({ id: 'skill-remove-yes', kind: 'skill', order: 20, icon: 'tick', when: skillAsking, run: (t) => removeSkill(t.full),
+// Edit floats on the page and turns in place into Save and Cancel while editing, with Remove beside them, which asks
+// first: a red tick does it, a cross keeps it, in the same place, and the yes names the presets that still name it.
+Tabs.action({ id: 'skill-remove', kind: 'skill', place: 'float', group: 'remove', order: 5, icon: 'delete', title: 'Remove this skill',
+  when: (t) => skillState(t)?.text != null && skillWriting(t) && !skillAsking(t), run: (t) => { skillState(t).asking = true; Tabs.repaint(t.key); } });
+Tabs.action({ id: 'skill-remove-yes', kind: 'skill', place: 'float', group: 'remove', order: 5, icon: 'check', tone: 'yes', when: skillAsking, run: (t) => removeSkill(t.full),
   title: (t) => { const named = byPreset(skillState(t)?.usage?.named_by || []); return `Yes, remove it${named.length ? `: still named by ${named.join(' · ')}` : ''}`; } });
-Tabs.action({ id: 'skill-remove-no', kind: 'skill', order: 21, icon: 'close', title: 'No, keep it as it is', when: skillAsking, run: (t) => { skillState(t).asking = false; Tabs.repaint(t.key); } });
-Tabs.action({ id: 'skill-edit', kind: 'skill', order: 30, icon: 'edit', title: 'Edit this skill', when: (t) => !skillAsking(t), pressed: skillWriting,
-  disabled: (t) => skillState(t)?.text == null, run: (t) => editSkill(t.full, !skillWriting(t)) });
+Tabs.action({ id: 'skill-remove-no', kind: 'skill', place: 'float', group: 'remove', order: 6, icon: 'close', title: 'No, keep it as it is', when: skillAsking, run: (t) => { skillState(t).asking = false; Tabs.repaint(t.key); } });
+Tabs.action({ id: 'skill-edit', kind: 'skill', place: 'float', group: 'edit', order: 10, icon: 'edit', title: 'Edit this skill', when: (t) => !skillWriting(t),
+  disabled: (t) => skillState(t)?.text == null, run: (t) => editSkill(t.full, true) });
+Tabs.action({ id: 'skill-cancel', kind: 'skill', place: 'float', group: 'edit', order: 10, icon: 'close', title: 'Cancel: drop the edits (Esc)', when: skillWriting, run: (t) => editSkill(t.full, false) });
+Tabs.action({ id: 'skill-save', kind: 'skill', place: 'float', group: 'edit', order: 11, icon: 'check', variant: 'filled', title: 'Save (ctrl+s)', when: skillWriting, run: (t) => saveSkill(t.full) });
 
 // ---- Import from Claude Code: what ~/.claude has, the usual ones not here yet ticked -------------------------------
 async function readImports() {

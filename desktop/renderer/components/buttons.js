@@ -1,4 +1,4 @@
-// M3 buttons scaled down for a desktop: 28px buttons and icon buttons. No floating action buttons: create actions are header icons.
+// M3 buttons scaled down for a desktop: 28px buttons and icon buttons; 48px ones only in a page's floating button groups.
 (function (root) {
   const { h, icon, morphCorners, pressMorph, tooltip } = root.M3;
 
@@ -15,10 +15,10 @@
   const FILLED_DISABLED = 'disabled:bg-on-surface/12 disabled:shadow-none';
   const BASE = 'state-layer m-0 inline-flex shrink-0 cursor-pointer select-none items-center justify-center rounded-full font-sans transition duration-200 ease-effects-default disabled:cursor-default disabled:text-on-surface/38';
 
-  const BUTTON_SIZE = { 28: { box: 'h-7 px-3', withIcon: 'pl-2' }, 32: { box: 'h-8 px-4', withIcon: 'pl-3' }, 40: { box: 'h-10 px-6', withIcon: 'pl-4' } };
+  const BUTTON_SIZE = { 28: { box: 'h-7 px-3', withIcon: 'pl-2' }, 32: { box: 'h-8 px-4', withIcon: 'pl-3' }, 40: { box: 'h-10 px-6', withIcon: 'pl-4' }, 48: { box: 'h-12 px-6', withIcon: 'pl-4' } };
 
   function button({ label, variant = 'filled', icon: name, size = 28, disabled, onClick, type = 'button' } = {}) {
-    const sized = BUTTON_SIZE[size >= 40 ? 40 : size >= 32 ? 32 : 28];
+    const sized = BUTTON_SIZE[size >= 48 ? 48 : size >= 40 ? 40 : size >= 32 ? 32 : 28];
     const disabledLook = ['outlined', 'error', 'text', 'quiet'].includes(variant) ? '' : FILLED_DISABLED;
     const text = document.createTextNode(label ?? '');
     const el = h('button', { type, disabled, onclick: onClick, 'data-variant': variant,
@@ -37,9 +37,9 @@
   };
   function iconButton({ icon: name, label, variant = 'standard', toggle = false, selected = false, size = 28, disabled, onClick } = {}) {
     const look = ICON_BUTTON[variant];
-    const glyph = typeof name === 'string' ? icon(name, { size: size >= 32 ? 20 : 18 }) : name;  // or a drawing of its own (the window's buttons)
+    const glyph = typeof name === 'string' ? icon(name, { size: size >= 48 ? 24 : size >= 32 ? 20 : 18 }) : name;  // or a drawing of its own (the window's buttons)
     const el = h('button', { type: 'button', disabled, 'aria-label': label, 'data-variant': variant,
-      class: `${BASE} ${size >= 32 ? 'size-8' : 'size-7'} ${look.disabled}` }, glyph);
+      class: `${BASE} ${size >= 48 ? 'size-12' : size >= 32 ? 'size-8' : 'size-7'} ${look.disabled}` }, glyph);
     let painted = '';
     const paint = (on) => {
       const picked = toggle && on;
@@ -55,9 +55,33 @@
       if (toggle) morphCorners(el, () => paint(el.getAttribute('aria-pressed') !== 'true'));
       onClick?.(e);
     });
+    // the same button in a new state: its corners and colours move there instead of a new button jumping in
+    el.set = ({ selected: on, icon: next, label: words, disabled: off } = {}) => {
+      if (next != null) glyph.textContent = next;
+      if (words != null) { el.setAttribute('aria-label', words); tooltip(el, words); }
+      if (off != null) el.disabled = off;
+      if (toggle && on != null && String(on) !== el.getAttribute('aria-pressed')) morphCorners(el, () => paint(on));
+    };
     if (label) tooltip(el, label);
     return pressMorph(el);
   }
 
-  Object.assign(root.M3, { button, iconButton });
+  // M3 Expressive's connected button group: one elevated pill; the buttons touch, their inner corners tighter (theme.css).
+  const buttonGroup = ({ buttons = [], label } = {}) =>
+    h('div', { role: 'group', 'aria-label': label, class: 'button-group inline-flex items-center gap-0.5 rounded-full bg-surface-container-high p-1 shadow-level-2' }, buttons);
+
+  // A small floating bar of worded actions, the chat's Latest pill's look (a selection's Copy all and Copy to notepad).
+  // A press keeps the page's selection.
+  function actionPill({ actions = [], label } = {}) {
+    const el = h('div', { role: 'toolbar', 'aria-label': label, class: 'inline-flex h-8 items-center gap-0.5 rounded-small bg-surface-container-high px-1 font-sans shadow-level-2' },
+      actions.flatMap((a, i) => {
+        const b = button({ label: a.label, icon: a.icon, variant: 'quiet', onClick: a.onClick });
+        b.dataset.act = a.id;
+        b.addEventListener('mousedown', (e) => e.preventDefault());
+        return [i ? h('span', { class: 'h-4 w-px bg-outline-variant', 'aria-hidden': 'true' }) : null, b];
+      }));
+    return el;
+  }
+
+  Object.assign(root.M3, { button, iconButton, buttonGroup, actionPill });
 })(window);

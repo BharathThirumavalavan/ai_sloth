@@ -119,9 +119,14 @@ function openDoc(slug, edit = false, how = null) {
   const tab = { kind: 'taskdoc', key: `taskdoc:${slug}`, slug };
   return how ? openBeside(tab, how) : Tabs.open(tab);
 }
-const docModes = (slug, s) => h('div', { class: 'flex shrink-0 justify-end px-4' }, M3.tabs({
-  items: [{ id: 'preview', label: 'Preview', icon: 'visibility' }, { id: 'comments', label: 'Comments', icon: 'comment' }, { id: 'edit', label: 'Edit', icon: 'edit' }],
-  active: s.draft != null ? 'edit' : s.comments ? 'comments' : 'preview', onChange: (id) => { s.comments = id === 'comments'; editDoc(slug, id === 'edit'); } }));
+// The doc's floating actions: its comments on and off, and Edit, which turns in place into Save and Cancel
+const tdState = (t) => TD.open.get(t.slug);
+Tabs.action({ id: 'taskdoc-comments', kind: 'taskdoc', place: 'float', group: 'view', order: 10, when: (t) => tdState(t)?.text != null && tdState(t).draft == null,
+  icon: (t) => (tdState(t).comments ? 'comment' : 'visibility'), title: (t) => (tdState(t).comments ? 'Comments: click for the preview' : 'Preview: click for the comments'),
+  run: (t) => { tdState(t).comments = !tdState(t).comments; Tabs.repaint(`taskdoc:${t.slug}`); } });
+Tabs.action({ id: 'taskdoc-edit', kind: 'taskdoc', place: 'float', group: 'edit', order: 20, icon: 'edit', title: 'Edit this doc', when: (t) => tdState(t)?.text != null && tdState(t).draft == null, run: (t) => editDoc(t.slug, true) });
+Tabs.action({ id: 'taskdoc-cancel', kind: 'taskdoc', place: 'float', group: 'edit', order: 20, icon: 'close', title: 'Cancel: drop the edits (Esc)', when: (t) => tdState(t)?.draft != null, run: (t) => editDoc(t.slug, false) });
+Tabs.action({ id: 'taskdoc-save', kind: 'taskdoc', place: 'float', group: 'edit', order: 21, icon: 'check', variant: 'filled', title: 'Save (ctrl+s)', when: (t) => tdState(t)?.draft != null, run: (t) => saveDoc(t.slug) });
 // the doc's markdown lines, read only, with the user's comments under their lines (Add comment is on the right-click menu)
 async function docLines(slug, text) {
   if (!TD.lines.has(slug)) {
@@ -147,25 +152,26 @@ async function paintDocTab(t, host) {
     Tabs.repaint(`taskdoc:${t.slug}`);  // the tab's actions (Edit) know the text is there now
     return;
   }
-  if (s.draft != null) { host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col' }, docModes(t.slug, s), docWriter(t.slug, s))); return; }
-  if (s.comments) { host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col' }, docModes(t.slug, s), await docLines(t.slug, s.text))); return; }
+  if (s.draft != null) { host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col' }, docWriter(t.slug, s))); return; }
+  if (s.comments) { host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col' }, await docLines(t.slug, s.text))); return; }
   const d = tdDoc(t.slug);
   const page = h('div', { class: 'fv-md md min-h-0 flex-1 overflow-auto' }, h('div', { class: 'doc-meta mb-2 font-sans text-label-small text-on-surface-variant', text: d ? `${tdWho(d.by)} · ${tdWhen(d.at)}${d.updated_by ? ` · changed by ${tdWho(d.updated_by)} ${tdWhen(d.updated_at)}` : ''}` : '' }),
     MD.markdown(s.text).map((n) => Files.dom(n)));
-  host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col' }, docModes(t.slug, s), page));
+  host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col' }, page));
   Figure.drawAll(page);  // its Mermaid fences: pictures, and boards for the four types
 }
 function docWriter(slug, s) {
   const text = h('textarea', { class: 'fv-edit', spellcheck: 'false', wrap: 'soft', 'aria-label': `The text of the doc ${slug}` });
   text.value = s.draft;
   text.addEventListener('input', () => { s.draft = text.value; });
-  text.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); e.stopPropagation(); saveDoc(slug); } });
+  text.addEventListener('keydown', (e) => {
+    const save = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's';
+    if (save || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (save) saveDoc(slug); else editDoc(slug, false); }
+  });
   requestAnimationFrame(() => text.focus({ preventScroll: true }));
   return h('form', { class: 'fv fv-form', 'aria-label': `Edit the doc ${slug}`, onsubmit: (e) => { e.preventDefault(); saveDoc(slug); } },
     h('div', { class: 'fv-body fv-edit-box' }, text),
-    h('div', { class: 'fv-foot' }, h('span', { class: 'fv-said-line bad', role: 'alert', text: s.said || '' }),
-      M3.button({ label: 'Cancel', variant: 'quiet', onClick: () => editDoc(slug, false) }),
-      withId(M3.button({ label: 'Save', type: 'submit' }), null, { title: 'Save (ctrl+s)' })));
+    h('div', { class: 'fv-foot' }, h('span', { class: 'fv-said-line bad', role: 'alert', text: s.said || '' })));  // Save and Cancel float on the page
 }
 function editDoc(slug, on) {
   const s = TD.open.get(slug);

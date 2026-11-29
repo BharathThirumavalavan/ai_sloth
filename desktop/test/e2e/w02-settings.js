@@ -3,6 +3,7 @@
 module.exports = (step, T) => {
   const { assert } = T;
   const TAB = '.doc-tab[data-key="settings"]', CHAT = '.egroup [data-key="chat"]';
+  const SAVE = '.egroup [data-action="settings-save"]';
   const tabs = () => T.js(`return [...document.querySelectorAll('.egroup.focus [role=tab]')].map((t) => t.querySelector('[data-part=label]').textContent + (t.classList.contains('on') ? '*' : '') + (t.classList.contains('dirty') ? '!' : ''))`);
   const tabsAre = (what, want) => T.until(`${what}: ${JSON.stringify(want)}`, async () => JSON.stringify(await tabs()) === JSON.stringify(want)).catch(async (e) => { throw new Error(`${e.message}; the tabs are ${JSON.stringify(await tabs())}`); });
   const title = `document.querySelector('#view-settings h1')?.textContent`;
@@ -42,15 +43,17 @@ module.exports = (step, T) => {
     await tabsAre('a change not saved shows the dot', ['Chat', 'Settings*!']);
     assert.deepEqual(await T.js(`const x = document.querySelector('${TAB} [data-part=close]'); return [x.textContent, x.getAttribute('aria-label'), getComputedStyle(x).opacity]`),
       ['circle', 'Close Settings: not saved, asks first', '1'], 'a dot in place of the ×');
-    assert.deepEqual(await T.js(`const b = document.querySelector('.st-savebar'), s = b.getBoundingClientRect(), p = b.closest('.st-page').getBoundingClientRect(), v = document.querySelector('#view-settings').getBoundingClientRect();
-      return [s.bottom <= v.bottom, Math.round(s.left - p.left), Math.round(p.right - s.right), b.firstElementChild.textContent]`), [true, 0, 0, 'checkSave changes'], 'Save with its tick first, at the page\'s left under its rows');
-    await T.click('[data-save="tasks"]');
-    await T.until('saved', `document.querySelector('.st-said.ok')`);
+    await T.until('Save risen in', `((b) => b && Math.round(b.closest('.group-body').getBoundingClientRect().bottom - b.getBoundingClientRect().bottom) === 24)(document.querySelector('${SAVE}'))`);
+    assert.deepEqual(await T.js(`const b = document.querySelector('${SAVE}'), r = b.getBoundingClientRect(), g = b.closest('.group-body').getBoundingClientRect();
+      return [b.textContent, b.getAttribute('aria-label'), Math.round(g.right - r.right), Math.round(g.bottom - r.bottom), getComputedStyle(b).boxShadow !== 'none']`),
+    ['saveSave', 'Save your changes', 24, 24, true], 'a change brings Save: an extended button with its icon, raised, at the page\'s bottom right');
+    await T.click(SAVE);
+    await T.until('saved: Save hides', `document.querySelector('.st-said.ok') && !document.querySelector('${SAVE}')`);
     await tabsAre('Save clears the dot', ['Chat', 'Settings*']);
     // put back as it was, and the dot comes and goes again
     await T.click(box);
     await tabsAre('the dot again', ['Chat', 'Settings*!']);
-    await T.click('[data-save="tasks"]');
+    await T.click(SAVE);
     await tabsAre('saved again', ['Chat', 'Settings*']);
     assert.equal(await T.js(`return document.querySelector('${box}').getAttribute('aria-checked')`), was);
 

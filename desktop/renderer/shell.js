@@ -206,7 +206,8 @@ function buildShell() {
   bell.classList.add('none', 'relative');
   bell.append(M3.h('span', { class: 'count absolute -right-1 -top-1' }));
   $('#title-center').append(tasksButton(false));
-  S.agentsSlot = M3.h('span', { id: 'agents-slot', class: 'flex items-center px-1', hidden: true });
+  S.agentsSlot = withId(M3.buttonGroup({ label: 'Agents' }), 'agents-slot');
+  S.agentsSlot.hidden = true;
   $('#title-tools').replaceChildren(S.agentsSlot, bell);
   $('#layout-ctl').replaceChildren(withId(M3.iconButton({ icon: 'left_panel_open', label: 'Side bar (ctrl+b)' }), 'side-toggle', { 'aria-pressed': 'false' }),
     withId(M3.iconButton({ icon: 'bottom_panel_open', label: 'Panel (ctrl+j)' }), 'panel-toggle', { 'aria-pressed': 'false' }));
@@ -228,10 +229,11 @@ function paintRail(tab, shown) {
 }
 const railBadge = (part, badge) => $(`#activity [data-badge="${part}"]`).replaceChildren(...(badge ? [badge] : []));
 
-// Away from the chat and the sessions the chip waits hidden in the title bar: a group that closes must not take it along.
+// On the chat and the sessions the chip floats with the page's actions; away from them it waits hidden in the title bar,
+// so a group that closes does not take it along.
 function placeAgentsChip() {
   const slot = S.agentsSlot, g = [...G.values()].find((x) => ['chat', 'session'].includes(activeTab(x.id)?.kind));
-  const before = g?.actions || $('#bell');
+  const before = g?.groups || $('#bell');
   slot.hidden = before === $('#bell') || !slot.firstChild;
   if (slot.nextElementSibling !== before) before.before(slot);
 }
@@ -247,7 +249,7 @@ function paintAgentsChip() {
   const open = $('#agents-chip')?.getAttribute('aria-expanded') === 'true';
   $('#agents-chip')?.close();
   const session = (a) => go('peek', { role: a.role });
-  slot.replaceChildren(withId(M3.agentsChip({ agents, onSelect: session, onDetail: session, onLink: openChip }), 'agents-chip'));
+  slot.replaceChildren(withId(M3.agentsChip({ agents, size: 48, onSelect: session, onDetail: session, onLink: openChip }), 'agents-chip'));
   placeAgentsChip();
   if (open) $('#agents-chip').open();
 }

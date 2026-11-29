@@ -58,10 +58,8 @@
 .fv-head { display: flex; align-items: center; gap: var(--gap); padding: 8px var(--page-x); min-height: 44px; border-bottom: 1px solid var(--line); min-width: 0; }
 .fv-path { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fv-meta { font-size: var(--fs-small); white-space: nowrap; color: var(--dim); }
-/* a preview's find box (Ctrl+F) and a report's Share with team, floating at its top right as the editor's find does */
-.fv-float { position: absolute; top: 6px; right: 20px; z-index: 4; display: flex; align-items: center; gap: 6px; }
-.fv-float .fv-find:not(.open) { display: none; }
-.fv-float .fv-find { padding: 4px 6px; background: var(--side); border: 1px solid var(--edge); border-radius: 6px; box-shadow: 0 2px 8px #00000066; }
+/* a page's find pill (Ctrl+F: the notepad's, a preview's, the chat's) and a report's Share with team, at its top right */
+.fv-float { position: absolute; top: 12px; right: 24px; z-index: 11; display: flex; align-items: center; gap: 6px; }
 .fv-body { flex: 1; min-height: 0; overflow: auto; }
 .fv-quiet { padding: 14px 24px; color: var(--faint); }
 /* The text: one row per line, as wide as the longest, so long lines scroll sideways. The line number is drawn here,
@@ -79,32 +77,20 @@
 .ft-locked { cursor: default; }
 .ft-lock { display: inline-flex; align-self: center; }
 
-/* Search inside the file: every match marked, the current one stronger. */
-.fv-find { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }  /* one control of its page's .head-tools */
-.fv-find-text { width: 190px; height: var(--ctl-h); box-sizing: border-box; background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; color: var(--text); font: inherit; font-size: var(--fs-small); padding: 0 8px; outline: none; }
-.fv-find-text:focus { border-color: var(--accent); }
-.fv-find.none .fv-find-text { border-color: var(--red); }
-.fv-find-count { min-width: 62px; font-size: var(--fs-small); color: var(--dim); white-space: nowrap; text-align: right; }
-.fv-find button { height: var(--ctl-h); min-width: var(--icon-w); border: 1px solid var(--btn-line); border-radius: 6px; font-size: var(--fs-small); color: var(--body); padding: 0 6px; }
-.fv-find button:has(> svg) { border: 0; }  /* an icon has no border; Aa, a word, keeps it */
-.fv-find button:hover { background: var(--band); color: var(--text); }
-.fv-find button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
-::highlight(fv-hit) { background-color: #d9b25f55; }
-::highlight(fv-cur) { background-color: #d9b25f; color: #1a1b1e; }
+/* Search inside the page (files.js finder): an M3 pill; every match tinted teal, the current one filled. */
+.fv-find { display: inline-flex; }
+.fv-find:not(.open) { display: none; }
+.fv-find.none { outline-color: var(--color-error); }
+.fv-find.none .fv-find-count { color: var(--color-error); }
+.fv-find.none [data-step] { opacity: .38; }
+::highlight(fv-hit) { background-color: color-mix(in srgb, var(--color-primary) 22%, transparent); }
+::highlight(fv-cur) { background-color: var(--color-primary); color: var(--color-on-primary); }
 
 /* Marks in VS Code's editor (search.js, comments.js): the Search part's matches as its list shows them, a comment's
    small dot beside its line number. */
 .monaco-editor .sr-mark { background: var(--color-warn-container); color: var(--color-on-warn-container); font-weight: 700; border-radius: 2px; }
 .monaco-editor .cm-mark { display: grid !important; place-items: center; }  /* Monaco sizes the margin's box; the dot sits in its middle */
 .monaco-editor .cm-mark::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-
-/* The search at rest is one icon (the notepad's; a preview's has none); opened, it is the bar. */
-.fv-find > :not(.fv-find-open) { display: none; }
-.fv-find.open > * { display: revert; }
-.fv-find.open > .fv-find-open { display: none; }
-.fv-find.open .fv-find-count:empty { display: none; }
-.fv-find button svg { display: block; margin: 0 auto; }  /* the up and down arrows, centred in their button */
-.fv-find .fv-find-open { padding: 0; }  /* sized with every icon button (app.css) */
 
 /* ---- the plain editor and New file: the text on the terminal's darker fill, so editing never looks like reading;
    a footer with what happened at its left and the words-only buttons at its right (Cancel, then the main one) ---- */
