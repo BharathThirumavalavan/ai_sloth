@@ -2691,7 +2691,7 @@ step('T036: a session\'s permission prompt shows as a card in the chat: which se
   const ask = (id, role, what, description) => fs.writeFileSync(path.join(dir, `${id}.json`), JSON.stringify({ id, role, tool: 'Bash', what, description, at: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), wait: 45 }));
   ask('p900-builder', 'builder', 'npm run e2e -- --grep reminders', 'Run the end-to-end tests');
   await until('the card in the chat, waiting, with the command as given', `(() => { const r = [...document.querySelectorAll('#items .perm-row')].at(-1); return r && r.classList.contains('state-waiting') && r.querySelector('.title').textContent === 'The builder asks to use Bash' && r.querySelector('.perm-what').textContent === 'npm run e2e -- --grep reminders' && r.querySelector('.ap-why').textContent === 'Run the end-to-end tests'; })()`, 6000);
-  assert.deepEqual(await js(`const r = [...document.querySelectorAll('#items .perm-row')].at(-1); return [[...r.querySelectorAll('.perm-acts button')].map((b) => b.textContent), r.querySelector('.pill').textContent, document.querySelector('#bell').getAttribute('aria-label').includes("the builder's permission")]`),
+  assert.deepEqual(await js(`const r = [...document.querySelectorAll('#items .perm-row')].at(-1); return [[...r.querySelectorAll('.perm-acts button')].map((b) => b.textContent), r.querySelector('[data-role="warn"]').textContent, document.querySelector('#bell').getAttribute('aria-label').includes("the builder's permission")]`),
     [['Deny', 'Allow'], 'Permission', true], 'two text buttons, Deny then Allow; the bell counts it');
   await shot('t036-permission-waiting');
   await js(`[...document.querySelectorAll('#items .perm-row')].at(-1).querySelector('[data-perm="allow"]').click()`);
