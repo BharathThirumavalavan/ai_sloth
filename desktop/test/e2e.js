@@ -515,16 +515,16 @@ step('the side bar: steps, Source Control\'s changes as a tree with their status
   const colour = (role) => js(`return ${drawnRgb}(getComputedStyle(document.querySelector('#grp-team .card[data-role="${role}"] .dot-only')).color)`);
   assert.deepEqual(await small('#team-add, #side-toggle, #panel-toggle, #command-center, #attach, #grp-team .twist:not(.none)'), []);
   assert.deepEqual([await colour('coordinator'), await colour('builder'), await colour('tester')], ['rgb(82, 223, 154)', 'rgb(224, 199, 20)', 'rgb(191, 200, 203)']);
-  // only a member with agents of its own under it (here the coordinator: a helper agent and Agent Smith) has an arrow;
+  // only a member with agents of its own under it has an arrow (here each: the preset gives every session Agent Smith);
   // it folds those, never the line that says what the member is doing
-  assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-team button.twist')].map((b) => b.dataset.twist)`), ['coordinator']);
+  assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-team button.twist')].map((b) => b.dataset.twist)`), ['coordinator', 'builder', 'tester']);
   const kids = () => js(`return getComputedStyle(document.querySelector('#grp-team .member .member-kids')).display`);
   await click('#grp-team .twist[data-twist="coordinator"]');
   assert.equal(await kids(), 'none');
   await click('#grp-team .twist[data-twist="coordinator"]');
   assert.equal(await kids(), 'block');
   // a member shows its state and nothing else; what it is doing is in its own view
-  assert.equal(await js(`return document.querySelectorAll('#grp-team .member')[2].textContent`), '○tester');
+  assert.equal(await js(`return document.querySelectorAll('#grp-team .member')[2].textContent`), '○testeragent-smith');
   assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-team .member-line .dot-only')].map((d) => [d.title, d.className.match(/s-\\w+/)[0]])`), [['running', 's-working'], ['asks you', 's-waiting'], ['idle', 's-idle']], 'each state is a coloured dot; its word is the tooltip');
   assert.deepEqual(await js(`const r = document.querySelector('#grp-steps [aria-current=step] > button'); return [r.children[0].textContent, r.children[1].textContent]`), ['3', 'Build'], 'the step now: its number and name');
   assert.match(await js(`return document.querySelector('#grp-steps [aria-current=step] > button').title`), /^The step now/, '"now" is in the tooltip');
@@ -766,9 +766,9 @@ step('a team member\'s live screen shows in colour, with no message box: its own
 });
 
 step('helper agents come from the session\'s screen and the Agent Smith chat from the task\'s own smith.jsonl; a question there goes through that session', async () => {
-  assert.match(await text('#grp-team'), /^●coordinator●helper 1agent-smith[●○]builder[●○]tester$/);
+  assert.match(await text('#grp-team'), /^●coordinator●helper 1agent-smith[●○]builderagent-smith[●○]testeragent-smith$/, 'the preset gives every session Agent Smith: each has its row, asked or not');
   assert.equal(await js(`return document.querySelector('#grp-team .helper .grow').title`), 'review the change for mistakes', 'a helper\'s task is its tooltip');
-  await click('#grp-team .card.smith');
+  await click('#grp-team .card.smith[data-role="coordinator"]');
   await until('the chat', `document.querySelector('#peek-screen').textContent.includes('3 of the last 5 runs never logged an end.')`);
   assert.deepEqual(await js(`return [activeTab()?.key, document.querySelector('.egroup [data-key="smith:coordinator"] span:not(.icon)')?.textContent, document.querySelector('#view-peek .view-head')]`),
     ['smith:coordinator', 'Agent Smith', null], 'the Agent Smith page is its own editor tab, with no header (T037)');
@@ -783,7 +783,13 @@ step('helper agents come from the session\'s screen and the Agent Smith chat fro
   await until('waiting under the question', `/❯ and for company 1\\?\\s+⎿ {2}… waiting for the answer/.test(document.querySelector('#peek-screen').innerText)`, 15000);
   fs.appendFileSync(path.join(fx.g, 'smith.jsonl'), `${JSON.stringify({ at: fx.at(0), role: 'coordinator', q: 'For company 1: do brief runs show a start but no end?', a: 'No: every run there logged both.' })}\n`);
   await until('the answer takes its place', `/❯ For company 1: do brief runs show a start but no end\\?\\s+⎿ {2}No: every run there logged both\\./.test(document.querySelector('#peek-screen').innerText) && !document.querySelector('#peek-screen').textContent.includes('waiting for the answer')`, 15000);
+  fs.appendFileSync(path.join(fx.g, 'smith.jsonl'), `${JSON.stringify({ at: fx.at(0), role: 'coordinator', q: 'Find the run logs.', a: null, failed: 'MCP error -32001: Request timed out' })}\n`);
+  await until('a failed call says so, with its reason', `/❯ Find the run logs\\.\\s+⎿ {2}Failed: MCP error -32001: Request timed out/.test(document.querySelector('#peek-screen').innerText)`, 15000);
   fs.writeFileSync(path.join(fx.g, 'smith.jsonl'), `${JSON.stringify(fx.rows('smith.jsonl')[0])}\n`);
+  await click(SESSION_X);
+  await until('the coordinator\'s Agent Smith tab closed', PANEL_SHUT);
+  await click('#grp-team .card.smith[data-role="builder"]');
+  await until('a session nobody asked through yet: its own empty chat, ready for a question', `activeTab()?.key === 'smith:builder' && document.querySelector('#peek-screen').textContent === 'No chat yet.' && document.querySelector('#peek-say').getClientRects().length > 0`, 15000);
   await click(SESSION_X);
   await until('back to the chat alone', PANEL_SHUT);
 });

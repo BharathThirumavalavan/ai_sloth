@@ -353,13 +353,17 @@ def team(issue, g):
     j = R.load(g / "group.json", {})
     ok, snap = R.team_snapshot(issue, R.roles_of(j))
     sessions, agents = j.get("sessions") or {}, j.get("agents") or {}
+    try:
+        smith_on = "agent-smith" in R.SET.parts(g)["connections"]["tools"]  # the tools the engine gives the sessions
+    except R.SET.Wrong:
+        smith_on = False
     out = {}
     for r in R.roles_of(j):
         st, lines = snap[r]
         asked = R.last_task(g, r)
         out[r] = {"state": st, "glimpse": "not running" if st == "stopped" else R.glimpse(lines),
                   "helpers": [{"running": a, "what": b, "ago": None if c is None else R.ago(c)} for a, b, c in R.screen_helpers(lines)[:5]],
-                  "smith": R.smith_log(g, r),
+                  "smith": R.smith_log(g, r, smith_on),
                   "model": model_of(issue, j, r), "notice": notice_of(lines), "session": sessions.get(r),
                   "asked": asked and asked[:2],
                   # kind: the role card it works under (readonly, tester, builder ...); member: the user added it to this running task
