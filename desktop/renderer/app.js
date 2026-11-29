@@ -578,7 +578,8 @@ const SIDE_NAMES = { chat: 'Chat', team: 'Team', code: 'Explorer', search: 'Sear
 const ALWAYS_SHOWN = ['chat', 'search', 'rules', 'skills', 'notes'];  // Chat opens the chat's tab; the Notes part always has the task's docs and notes
 function sideTab() {
   const order = S.st.side_bar || [], shown = Layout.ACTIVITIES.filter((t) => ALWAYS_SHOWN.includes(t) || order.some((n) => SIDE_TABS[n] === t));
-  return [shown.includes(S.layout.activity) ? S.layout.activity : shown[0], shown];
+  const part = S.layout.activity === 'settings' ? S.layout.under : S.layout.activity;
+  return [shown.includes(part) ? part : shown[0], shown];
 }
 const showSideTab = (tab) => {
   if (tab === 'chat' && !chatShown()) showChat();  // the chat closed or behind another tab: Chat brings it, and only then folds as the others
