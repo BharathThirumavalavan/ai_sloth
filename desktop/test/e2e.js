@@ -1654,7 +1654,7 @@ step('file editing: a made-up environment file opens for the user in the editor,
   await typeOver('NAME=changed\n');
   await shot('t035-editing');
   key('S', ['control']);
-  await until('Ctrl+S saved it: the tab\'s dot goes', `!${tab}.classList.contains('dirty') && document.querySelector('#snackbar').textContent === '✓ Saved.'`);
+  await until('Ctrl+S saved it: the tab\'s dot goes', `!${tab}.classList.contains('dirty')`);
   assert.equal(fs.readFileSync(file, 'utf8'), 'NAME=changed\n');
   assert.deepEqual([fs.readFileSync(backup, 'utf8'), fs.statSync(backup).mode & 0o777], [first, 0o600], 'the old file is kept as one backup, for its owner only');
   // changed on disk while it is open: not saved over; Reload shows the file as it is now

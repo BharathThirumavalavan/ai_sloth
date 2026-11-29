@@ -185,7 +185,8 @@ function buildShell() {
   api.call('settings_get').then((o) => { if (o?.user) paintUser(o.user); Settings.applyTheme(o?.theme); });
 }
 
-const tasksButton = (open) => withId(M3.button({ label: 'Tasks', icon: 'view_kanban', variant: open ? 'tonal' : 'text', onClick: () => Board.toggle() }), 'tasks-open', { 'aria-pressed': String(open) });
+const taskIcon = (b) => { b.querySelector('.icon').classList.add('text-task-primary'); return b; };  // a task's icon in the task colour, its words as they are
+const tasksButton = (open) => taskIcon(withId(M3.button({ label: 'Tasks', icon: 'view_kanban', variant: open ? 'tonal' : 'text', onClick: () => Board.toggle() }), 'tasks-open', { 'aria-pressed': String(open) }));
 
 function paintRail(tab, shown) {
   const rail = $('#activity nav');
@@ -228,7 +229,7 @@ const Board = (() => {
       M3.h('div', { class: 'relative flex min-w-0 flex-1 flex-col rounded-large bg-surface-container-low font-sans shadow-level-3' },
         M3.h('div', { class: 'flex shrink-0 items-center gap-2 py-2 pl-6 pr-3' }, M3.h('h2', { class: 'm-0 flex-1 text-title-large text-on-surface', text: 'Tasks' }),
           Panes.tool('tasks'),
-          withId(M3.iconButton({ icon: 'add', label: 'New task', onClick: () => { toggle(false); openNewTask(); } }), 'board-new'),
+          taskIcon(withId(M3.iconButton({ icon: 'add', label: 'New task', onClick: () => { toggle(false); openNewTask(); } }), 'board-new')),
           withId(M3.iconButton({ icon: 'close', label: 'Close (Esc)', onClick: () => toggle(false) }), 'board-close')),
         M3.h('div', { id: 'board-columns', 'data-loads': 'tasks', class: 'flex min-h-0 flex-1 gap-2 overflow-x-auto px-2 pb-2' })));
   }
@@ -259,7 +260,7 @@ const Board = (() => {
 
 const QUICK_ROW = 'state-layer m-0 flex min-h-10 w-full shrink-0 cursor-pointer items-center gap-3 rounded-medium border-0 bg-transparent px-3 text-left font-sans text-body-medium text-on-surface';
 function wireShell() {
-  for (const [id, name] of [['task-new', 'add'], ['task-board', 'view_kanban'], ['task-manage', 'tune']]) withId($(`#${id}`), null, { class: QUICK_ROW }).prepend(M3.icon(name, { cls: 'text-on-surface-variant' }));
+  for (const [id, name] of [['task-new', 'add'], ['task-board', 'view_kanban'], ['task-manage', 'tune']]) withId($(`#${id}`), null, { class: QUICK_ROW }).prepend(M3.icon(name, { cls: 'text-task-primary' }));
   $('#task-board').addEventListener('click', () => Board.toggle(true));
   $('#command-center').addEventListener('click', () => toggleTaskQuick());
   $('#task-quick').addEventListener('click', (e) => { if (e.target.closest('button')) toggleTaskQuick(false); });

@@ -319,12 +319,13 @@
     return pickOne(h('div', { role: 'radiogroup', 'aria-label': label, class: 'button-group inline-flex self-start gap-0.5 rounded-full border border-outline-variant p-0.5' }, buttons), buttons, selected, onChange);
   }
 
-  // M3 Expressive's connected button group, extra small: tonal buttons 2px apart, the picked one in the secondary colour.
+  // M3 Expressive's connected button group, extra small: tonal buttons 2px apart, the picked one filled in the primary with a check.
   function connectedGroup({ options, selected, label, onChange }) {
     const buttons = options.map((o) => {
       const b = button({ label: o.label, variant: 'tonal', size: 32 });
       b.dataset.id = o.id;
-      b.classList.add('aria-checked:bg-secondary', 'aria-checked:text-on-secondary');
+      b.classList.add('group', 'aria-checked:bg-primary', 'aria-checked:text-on-primary');
+      b.prepend(icon('check', { size: 18, cls: 'hidden group-aria-checked:inline-block' }));
       return b;
     });
     return pickOne(h('div', { role: 'radiogroup', 'aria-label': label, class: 'button-group inline-flex self-start gap-0.5' }, buttons), buttons, selected, onChange);
