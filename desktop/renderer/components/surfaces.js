@@ -143,7 +143,7 @@
       const radio = it.selected != null;
       const row = h('button', { type: 'button', role: radio ? 'menuitemradio' : 'menuitem', disabled: it.disabled, 'aria-checked': radio ? String(it.selected) : null, 'data-value': it.value, 'aria-haspopup': it.items ? 'menu' : null,
         class: `state-layer m-0 flex h-7 shrink-0 cursor-pointer items-center gap-3 rounded-extra-small border-0 first-of-type:rounded-medium last-of-type:rounded-medium bg-transparent px-3 text-left font-sans text-label-large disabled:cursor-default disabled:text-on-surface/38 aria-expanded:bg-on-surface/8 ${it.selected ? 'text-label-large-emphasized text-primary' : 'text-on-surface'}` },
-      it.icon instanceof Node ? it.icon : it.icon && icon(it.icon, { size: 18, cls: it.selected ? '' : 'text-on-surface-variant' }),  // a node: a file's own picture h('span', { class: 'flex-1', text: it.label }),
+      it.icon instanceof Node ? it.icon : it.icon && icon(it.icon, { size: 18, cls: it.selected ? '' : 'text-on-surface-variant' }), h('span', { class: 'flex-1', text: it.label }),
       it.shortcut && h('span', { class: 'text-label-medium text-on-surface-variant', text: it.shortcut }),
       it.selected && icon('check', { size: 18 }),
       it.items && icon('chevron_right', { size: 18, cls: '-mr-1 text-on-surface-variant' }));
