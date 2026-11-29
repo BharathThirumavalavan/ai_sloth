@@ -285,11 +285,12 @@
       h('span', { class: 'w-56 shrink-0 truncate' }, mono(maps)));
   }
 
-  function ruleProposalCard({ rule, language, maps, onApprove, onReject } = {}) {
+  function ruleProposalCard({ rule, scope, language, maps, onApprove, onReject } = {}) {
     const dot = () => h('span', { 'aria-hidden': 'true', class: 'text-on-surface-variant', text: '·' });
     return card({ variant: 'elevated', children: [h('div', { class: 'flex flex-col gap-3' },
       h('h3', { class: 'm-0 text-label-large-emphasized text-primary', text: 'New rule from chat' }),
-      h('div', { class: 'flex flex-wrap items-center gap-2 text-body-medium text-on-surface' }, rule, dot(), languageChip(language), dot(), mono(maps)),
+      h('div', { class: 'flex flex-wrap items-center gap-2 text-body-medium text-on-surface' }, rule, scope && dot(), scope && languageChip(scope), dot(), languageChip(language),
+        h('span', { class: 'min-w-0 break-words' }, h('span', { 'aria-hidden': 'true', class: 'mr-2 text-on-surface-variant', text: '·' }), mono(maps))),
       h('div', { class: 'flex gap-2' },
         button({ label: 'Approve', onClick: () => onApprove?.() }),
         button({ label: 'Reject', variant: 'quiet', onClick: () => onReject?.() })))] });

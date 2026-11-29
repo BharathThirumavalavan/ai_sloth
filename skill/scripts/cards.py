@@ -64,8 +64,8 @@ EXACT = {
     "deviation": (("check", "items"), ("approach",)),
     # one exact text that breaks a rule of the user's notepads (rules.py), let through because the user says it is a false alarm
     "waiver": (("rule", "repo", "path", "text", "why"), ()),
-    # a lint rule the user said in chat, drafted for Lint rules.json (rules.py): the user's words, and per language the linter's rule
-    "lint-rule": (("words", "enforce"), ()),
+    # a lint rule the user said in chat, drafted for Lint rules.json (rules.py): the user's words, its scope, and per language the linter's rule
+    "lint-rule": (("words", "scope", "enforce"), ()),
     # move the task to a stage (stages.py, docs/STAGES.md), marking any stage it passes over not needed; why is kept
     "stage": (("from", "to", "why"), ("not_needed",)),
     # saved secrets a session may load for these programs (use_secret); the command is the one that first asked
@@ -156,7 +156,8 @@ def problems(spec):
         import rules
         bad = rules.lint_problem(exact)
         if bad:
-            p.append(f'"exact" for a lint rule: {bad}. Example: {{"words": "<the user\'s own words>", "enforce": {{"python": {{"linter": "ruff", "rule": "N806"}}}}}}.')
+            p.append(f'"exact" for a lint rule: {bad}. Example: {{"words": "<the user\'s own words>", "scope": "react", "enforce": {{"javascript": '
+                     f'{{"linter": "eslint", "plugin": "eslint-plugin-react-hooks", "rule": "react-hooks/exhaustive-deps"}}}}}}.')
     if kind == "stage" and not (whole(exact.get("from")) and whole(exact.get("to")) and isinstance(exact.get("why"), str) and exact["why"].strip()
                                 and isinstance(exact.get("not_needed", []), list) and all(whole(n) for n in exact.get("not_needed", []))):
         p.append('"exact" for a stage card: "from" (the stage the task is at now), "to" (the stage number), "why" (the reason, in words), '
@@ -533,7 +534,8 @@ def do(g, cid):
     elif kind == "lint-rule":
         import rules
         rid = rules.add_lint_rule(e, f"card {cid} version {card['version']}, {now()}")
-        done = f"lint rule {rid} \"{e['words']}\" is saved in {rules.LINT_FILE}: every task's edits are checked against it from now on"
+        where = "every repository" if e["scope"] == "global" else f"every repository that uses {e['scope']}"
+        done = f"lint rule {rid} \"{e['words']}\" is saved in {rules.LINT_FILE}: edits in {where} are checked against it from now on"
     elif kind == "stage":
         import stages
         moved, done = stages.move(g, e["from"], e["to"], e["why"], cid, e.get("not_needed") or [])

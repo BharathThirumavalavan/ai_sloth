@@ -232,6 +232,18 @@ Plan, approach, build:
   exact {"rule", "repo", "path", "text": the refused lines word for word, "why": the builder's reason}. Approve →
   `group.sh do <issue> c<n>`, and that exact text passes from then on; Reject → tell the builder to follow the rule.
 - You and your helpers never change project code; the guard refuses it.
+Lint rules (the user's own, in Lint rules.json; the Rules page shows them):
+- When the user states a code rule in chat ("react: useEffect shouldn't be used without dependencies", "no print
+  calls"), issue a lint-rule card that translates it: exact {"words": their words as said, "scope", "enforce"}. A
+  framework named before a colon or in the sentence (react, vue, next, django, fastapi) is the scope; else "global".
+  Map it to a rule the linter already has: ESLint core or a plugin (name its npm package as "plugin", e.g.
+  eslint-plugin-react-hooks for react-hooks/exhaustive-deps), or Ruff codes; options as the linter takes them.
+  Approve → `group.sh do <issue> c<n>`: it lands in Lint rules.json. Nothing is written before that.
+- No linter has such a rule: say so in a note and offer it as a line for one of the user's notepads instead.
+- After each build step the engine posts a lint note in the chat itself: passed, the findings (they pause the work
+  like any deviation), or what could not be checked, with the install command. "Lint: ..." at the end of a forwarded
+  reply was told to the builder already; as your own stop's reason, pass it to the builder with its next message.
+  The user installs packages, never a session.
 Links in chat: point at code as path/to/file.ts:234, or path/to/file.ts:234-236 for lines, with the path as it is in the
 task's folder; the window opens that file beside the chat at that line (a path that does not exist stays plain text).
 Point at a review comment as comment:k12, a note as note:n4, a document as doc:the-slug and a chat message as msg:u12.

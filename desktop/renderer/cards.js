@@ -268,11 +268,12 @@ function deviationPinned(c) {
 }
 
 // A lint rule the user said in chat: their words, each language, and the linter rule it maps to there.
-const lintMaps = (e) => `${e.linter} ${[e.rule].flat().join(', ')}`;
+const lintMaps = (e, whole = false) => [e.linter, [e.rule].flat().join(', '), whole && e.plugin && `from ${e.plugin}`, whole && e.options?.length && JSON.stringify(e.options)].filter(Boolean).join(' ');
 const languageName = (lang) => ({ javascript: 'JavaScript', typescript: 'TypeScript' })[lang] || capital(lang);
+const scopeName = (scope) => ({ global: 'Global', next: 'Next.js', fastapi: 'FastAPI' })[scope || 'global'] || capital(scope);
 function rulePinned(c) {
   const enforce = Object.entries(c.exact.enforce || {});
-  return M3.ruleProposalCard({ rule: c.exact.words, language: enforce.map(([lang]) => languageName(lang)).join(', '), maps: enforce.map(([, e]) => lintMaps(e)).join('; '),
+  return M3.ruleProposalCard({ rule: c.exact.words, scope: scopeName(c.exact.scope), language: enforce.map(([lang]) => languageName(lang)).join(', '), maps: enforce.map(([, e]) => lintMaps(e, true)).join('; '),
     onApprove: () => answerCard(c, 'approve'), onReject: () => answerCard(c, 'reject') });
 }
 

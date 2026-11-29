@@ -1202,6 +1202,15 @@ def rules_show(issue, g):
     return {**out, "notepads": notepads_list(issue, g)["notepads"]}
 
 
+def lint_repo(issue, g, run=False):
+    """Check whole repo, from the Rules page: with run, every lint rule that holds over each task repository (rules.py
+    lint-repo, which keeps the answer); without, the last answer kept, from the page or a session's lint_repo tool."""
+    if not run:
+        return R.load(g / "lint-repo.json", {}) or {"repos": []}
+    ok, out = rules_cli("lint-repo", str(g), timeout=600)
+    return out if ok and "repos" in out else {"error": " ".join(out.get("problems") or []) or "The repositories could not be checked."}
+
+
 def pad_add(issue, g, title="", text="", source=None, files=None):
     """The user writes or pastes on the task's notepad, or pins a chat note to it. With no title, the first line of
     the text is the title; pictures and files pasted with it are kept beside it."""
@@ -1236,9 +1245,9 @@ NOTEPAD_KINDS = ("md", "html")
 NOTEPAD_MAX = 512 * 1024
 
 
-def rules_cli(*args, text=None):
+def rules_cli(*args, text=None, timeout=30):
     """One `rules.py` call: (it worked, what it answered as JSON). A refusal is {"problems": [sentences]}."""
-    r = subprocess.run([sys.executable, str(SKILL / "scripts" / "rules.py"), *args], input=text, capture_output=True, text=True, timeout=30,
+    r = subprocess.run([sys.executable, str(SKILL / "scripts" / "rules.py"), *args], input=text, capture_output=True, text=True, timeout=timeout,
                        env={**os.environ, "CLAUDE_GROUP_CONFIG": str(R.SET.CONFIG)})  # the settings folder this bridge reads
     try:
         return r.returncode == 0, json.loads(r.stdout)
@@ -1735,7 +1744,7 @@ COMMANDS = {"state": state, "team": team, "peek": peek, "diff": diff, "send": se
             "notepads_list": notepads_list, "notepad_read": notepad_read, "notepad_write": notepad_write, "notepad_new": notepad_new, "notepad_remove": notepad_remove,
             "notepad_check": notepad_check, "skills_list": skills_list, "skill_read": skill_read, "skill_save": skill_save, "skill_new": skill_new,
             "skill_remove": skill_remove, "skill_usage": skill_usage, "skills_import_list": skills_import_list, "skills_import": skills_import,
-            "settings_get": settings_get, "settings_check": settings_check, "settings_card": settings_card, "settings_do": settings_do, "rules_show": rules_show, "notes_list": notes_list, "note_add": note_add, "note_do": note_do, "taskdocs_list": taskdocs_list, "taskdoc_read": taskdoc_read, "taskdoc_add": taskdoc_add, "taskdoc_save": taskdoc_save, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_paths": files_paths,"files_exist": files_exist, "files_read": files_read, "files_write": files_write, "files_new": files_new, "files_move": files_move, "files_delete": files_delete, "doc_read": doc_read,
+            "settings_get": settings_get, "settings_check": settings_check, "settings_card": settings_card, "settings_do": settings_do, "rules_show": rules_show, "lint_repo": lint_repo, "notes_list": notes_list, "note_add": note_add, "note_do": note_do, "taskdocs_list": taskdocs_list, "taskdoc_read": taskdoc_read, "taskdoc_add": taskdoc_add, "taskdoc_save": taskdoc_save, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_paths": files_paths,"files_exist": files_exist, "files_read": files_read, "files_write": files_write, "files_new": files_new, "files_move": files_move, "files_delete": files_delete, "doc_read": doc_read,
             "search": search, "replace": replace, "scm": scm, "commit_files": commit_files, "tasks": tasks,
             **{f.__name__: f for f in (scm_pull, scm_sync, scm_fetch, scm_remotes, scm_push, scm_commit, scm_undo_commit, scm_rebase_abort, scm_branches,
                                        scm_checkout, scm_rename_branch, scm_delete_branch, scm_delete_remote_branch, scm_merge, scm_rebase,

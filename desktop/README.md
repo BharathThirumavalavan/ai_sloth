@@ -227,8 +227,26 @@ Save (`rules.py check`, nothing written).
 
 The Rules tab reads `rules.py show` through the bridge's `rules_show`. **Lint** lists the lint rules file the engine
 keeps (`Lint rules.json` in the notepads folder, ids L1, L2, ...): each rule in your own words, its language and the
-linter rule it maps to, one row per language. A lint rule waiting for your answer ("New rule from chat") shows under
-them with the same Approve and Reject as in the chat, and a missing linter shows as a warning with its install command.
+linter rule it maps to, one row per language, grouped by scope: **Global** first (every repository where the
+language's linter is installed; a rule with no scope counts as global), then one group per framework (react, vue,
+next, django, fastapi), which holds only in repositories whose `package.json` dependencies or `pyproject.toml` and
+requirements files name it. The app ships no linter: rules run with the ESLint or Ruff installed in each repository,
+through a config kept in the settings folder's `lint/`, never in the repository. A missing linter or plugin shows as a
+warning with its install command.
+
+A rule you say in chat ("react: useEffect shouldn't be used without dependencies") comes back as a lint-rule card,
+"New rule from chat": your words, its scope, its language and the linter rule with its plugin and options. It shows
+here too, with the same Approve and Reject as in the chat; Approve saves it into `Lint rules.json`. After each build
+step the lint rules run on the changed files of each repository and the chat gets one note: passed, the findings
+(they pause the work like any deviation, so the builder fixes them), or what could not be checked; a missing package
+is said in full once per repository and language until it changes, and the builder is told too. **Check whole repo**,
+at the Lint header, runs every rule that holds over all files of each task repository (git's tracked and new ones,
+never ignored ones; `rules.py lint-repo`, the bridge's `lint_repo`) and lists its findings under it, a click opening
+the file at the line; sessions run the same with their `lint_repo` tool, and the page shows the last check either way.
+
+The **Lint guidelines** notepad is no longer shipped: Lint guidelines and Lint rules are one list. In an install made
+before, the first read moves each of its rules a linter has into `Lint rules.json` and the rest, still checked by
+machine, into a "Moved from Lint guidelines" part of Code guidelines; the old file stays as `Lint guidelines.md.moved`.
 **Notepad rules** is one table of the rules found in the notepads (a notepad line that ends in a `check:` tag is one)
 with the columns Rule, Notepad, What it says, Checker, Checks and When; the lines that cannot be checked are listed
 above it. The engine reads the same rules when it checks the work (`deviation.py`).
