@@ -220,6 +220,9 @@ ok "F1 a broken check pauses" '[ "$RC" = 3 ] && items | grep -q "check could not
 # The code rules of the user's notepads (rules.py): what a step added by any means, and the guidelines for the models
 fresh; sed -i 's#^export const a = 1#// a\n// b\nexport const a = 1#' "$R/api/a.ts"; check
 ok "D13 a two-line comment made by sed: rule C1 found, paused" '[ "$RC" = 3 ] && items | grep -q "^rules rule api/a.ts rule C1 \"A comment is one line at most, a /\*\* \*/ doc block or a Python docstring too.\": app/api/a.ts lines 1-2"'
+ok "D13b the step's lint run is a chat note, and what could not be checked comes back for the builder once" 'grep -q "Lint after the build step: not all checked" "$G/inbox.jsonl" && jq -e ".lint_tell | startswith(\"Lint: \")" <<<"$OUT" >/dev/null'
+fresh; echo 'export const a3 = 3' >>"$R/api/a.ts"; HOOK="$(echo '{}' | python3 "$DEV" check "$G" --hook)"
+ok "D13c the coordinator's own Stop hook blocks with that lint reason once; the next check is quiet" 'jq -e ".decision == \"block\" and (.reason | contains(\"npm install --save-dev eslint\"))" <<<"$HOOK" >/dev/null && echo "{}" | python3 "$DEV" check "$G" --hook | jq -e "has(\"decision\") | not" >/dev/null'
 fresh; echo 'export const a2 = 2' >>"$R/api/a.ts"
 echo '{"verdict": "mismatch", "items": [{"kind": "rule", "rule": "C7", "what": "a2 repeats a", "evidence": "api/a.ts:2", "approach_row": "1"}]}' >"$DSTATE/sonnet.out"
 check

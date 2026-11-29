@@ -537,7 +537,8 @@ for a yes is refused; \`group.sh go\` and approve notes do not exist here.
 | pull-request | "repo", "base" (the branch it goes into), "head" (the pushed branch it comes from, on origin), "title", "body" (the whole description), optional "draft": true |
 | pull-request-edit | "repo", "number" (the open pull request), "title", "body" (the new title and the whole new description) |
 | approach | "plan_version", "point", "rows" (plan rows it covers), "steps": [{"step", "what", "how"}], "files": [{"repo", "path", "change": edit/new/delete, "why", "step"}], "commands": [{"cmd", "where", "effect": write/delete/migrate/start, "count"}] or "none", "systems": [{"name", "shared_with", "access"}] or "none", "constants": [{"name", "old", "new"}] or "none", "data_changed" and "data_deleted" (lines with counts, or "none"), "test_data": keep or delete, "undo", "check": [{"case", "input", "expected"}] (one per step at least: how the code will be confirmed), "effort" ("S, M or L: why"), "blast_radius" ("who: what"), "untouched" |
-| waiver | "rule" (its id), "repo", "path" (inside the repo), "text" (the lines the rule refused, word for word), "why" (why it is a false alarm) |${l_rows}
+| waiver | "rule" (its id), "repo", "path" (inside the repo), "text" (the lines the rule refused, word for word), "why" (why it is a false alarm) |
+| lint-rule | "words" (the user's rule as they said it), "scope" ("global", or the framework it is for: react, vue, next, django, fastapi), "enforce": per language it is for, {"javascript": {"linter": "eslint", "rule", "plugin" (its npm package, when not core), "options" (a list)}} or {"python": {"linter": "ruff", "rule" (a code or a list)}} |${l_rows}
 ${l_names}
 The ai_sloth commands, for reference:
 SECRETS

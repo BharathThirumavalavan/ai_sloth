@@ -288,7 +288,8 @@ def check(g, staged=False, transcript=None):
     listed = [c["cmd"] for c in [c for a in approved if isinstance(a["exact"]["commands"], list) for c in a["exact"]["commands"]] + extra
               if isinstance(c, dict) and c.get("cmd")]
     findings += command_findings(cmds, listed)
-    findings += rules.diff_findings(g, texts, extra)  # the code rules on what the step added, made by any means (sed -i, a script)
+    found, lint = rules.diff_findings(g, texts, extra)  # the code rules on what the step added, made by any means (sed -i, a script)
+    findings += found
     records = [load(f, {}) for f in (g / "approach" / "checks").glob("*.json")]
     n = max([x.get("n", 0) for x in records] or [0]) + 1
     last = max((x for x in records if x.get("staged") == staged), key=lambda x: x.get("n", 0), default=None)
@@ -305,7 +306,8 @@ def check(g, staged=False, transcript=None):
         with ThreadPoolExecutor(len(MODELS)) as pool:
             models = dict(zip(MODELS, pool.map(lambda m: ask_model(m, text), MODELS)))
         findings += [i for a in models.values() for i in a["items"]]
-    record = {"n": n, "at": cards.now(), "staged": staged, "transcript": transcript, "trees": trees,
+    tell = rules.lint_note(g, lint) if changed and not staged else ""
+    record = {"n": n, "at": cards.now(), "staged": staged, "transcript": transcript, "trees": trees, "lint_tell": tell,
               "repos": {r: {"base": v["base"], "changes": v["changes"]} for r, v in per_repo.items()},
               "approach": [a["id"] for a in approved], "commands": cmds, "diff_lines": len(diff),
               "models": {m: {k: v for k, v in a.items() if k != "items"} for m, a in models.items()}, "items": findings}
@@ -340,6 +342,8 @@ def run_check(g, staged, transcript):
     paused = load(g / "approach" / "paused.json", None)
     return {"check": rec["n"], "clean": not rec["items"], "paused": bool(paused), "card": (paused or {}).get("card"),
             "items": rec["items"], "record": str(g / "approach" / "checks" / f"{rec['n']}.json"),
+            **({"lint_tell": f"Lint: {rec['lint_tell']} The user is told in the chat and installs it; never install a package yourself. "
+                              "Until then those rules are not checked there: carry on."} if rec.get("lint_tell") else {}),
             **({"message": f"PAUSED: deviation card {paused.get('card') or '(not issued)'}; send no BUILD or FIX"} if paused else {})}
 
 
@@ -420,6 +424,8 @@ def main(argv):
                 return 0
             transcript = hook.get("transcript_path") or transcript
         out = run_check(g, "--staged" in argv, transcript)
+        if "--hook" in argv and out.get("lint_tell"):  # a Stop hook's block: the session reads the reason and goes on
+            out = {**out, "decision": "block", "reason": out["lint_tell"]}
         print(json.dumps(out, ensure_ascii=False))
         return 0 if "--hook" in argv else 3 if out["paused"] else 0
     (g / "approach").mkdir(parents=True, exist_ok=True)

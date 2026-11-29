@@ -8,21 +8,23 @@ in="$(cat)"
 [ "$(jq -r '.stop_hook_active // false' <<<"$in" 2>/dev/null)" = true ] && exit 0
 G="$(readlink -f "${SHARED_SPACE_ROOT:-$HOME/.claude/shared-spaces}")/$issue"
 tp="$(jq -r '.transcript_path // empty' <<<"$in" 2>/dev/null)"
-# ai_sloth tasks: the deviation check first. A turn that changed anything the approved approach does not name ends in a
-# pause and a deviation card for the user, and the coordinator is told so with the reply.
-pause=""
+# ai_sloth tasks: the deviation check first. A change the approved approach does not name pauses the work (a card); a lint
+# rule that could not be checked is told once, to the coordinator with the reply and to the builder by blocking its stop.
+pause="" lint=""
 if [ "$(jq -r '.front // empty' "$G/group.json" 2>/dev/null)" = ai_sloth ]; then
-  pause="$("$AI_SLOTH_PY" "$(dirname "$0")/deviation.py" check "$G" ${tp:+--transcript "$tp"} 2>/dev/null | jq -r '.message // empty' 2>/dev/null)"
+  dev="$("$AI_SLOTH_PY" "$(dirname "$0")/deviation.py" check "$G" ${tp:+--transcript "$tp"} 2>/dev/null)"
+  pause="$(jq -r '.message // empty' <<<"$dev" 2>/dev/null)"; lint="$(jq -r '.lint_tell // empty' <<<"$dev" 2>/dev/null)"
 fi
+[ -z "$lint" ] || [ "$role" != builder ] || jq -nc --arg r "$lint" '{decision: "block", reason: $r}'
 msg="$(jq -r '.last_assistant_message // empty' <<<"$in" 2>/dev/null)"
 if [ -z "$msg" ]; then
   [ -f "$tp" ] && msg="$(tac "$tp" | jq -c 'select(.type == "assistant") | [.message.content[]? | select(.type == "text") | .text]
     | join("\n") | select(length > 0)' 2>/dev/null | head -1 | jq -r . 2>/dev/null)"
 fi
 msg="$(tr -s '[:space:]' ' ' <<<"$msg" | sed 's/^ //; s/ $//')"
-[ -n "$msg$pause" ] || exit 0
+[ -n "$msg$pause$lint" ] || exit 0
 [ "${#msg}" -le "$max" ] || msg="${msg:0:$max}…"
-msg="${pause:+$pause. Its reply: }$msg"
+msg="${pause:+$pause. Its reply: }$msg${lint:+ $lint}"
 # The line is typed into the coordinator's terminal and ends with Enter. While a question waits there (a permission
 # prompt), that Enter would answer it: so the line waits for the question to go. One that cannot be sent is kept, and
 # goes first the next time a reply is forwarded.

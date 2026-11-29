@@ -518,16 +518,63 @@ def edit_refusal(g, tool, ti, cwd, kind=None):
 
 
 def diff_findings(g, pairs, extra):
-    """Deviation items for what a build step's files break: pairs are (repository, path, text before, text after)."""
-    rules, out = load()[0], []
+    """(deviation items for what a build step's files break, the lint run per repository and language): pairs are
+    (repository, path, text before, text after); the lint run is {(repo, lang): {"rules", "files", "found", "missing"}}."""
+    rules, out, lint = load()[0], [], {}
     for repo, path, old, new in pairs:
         if old is None or new is None:
             continue
-        for f in code_findings(path, old, new, rules) + lint_findings(repo, path, old, new)[0]:
+        linted, missing = lint_findings(repo, path, old, new)
+        lang = lint_lang(path)
+        held = rules_for(repo, lang) if lang else []
+        if held:
+            run = lint.setdefault((repo, lang), {"rules": [r["id"] for r in held], "files": 0, "found": [], "missing": []})
+            run["files"] += 1
+            run["missing"] += [m for m in missing if m not in run["missing"]]
+        for f in code_findings(path, old, new, rules) + linted:
             if not waived(g, {**f, "repo": repo}, extra):
                 out.append({"kind": "rule", "rule": f["rule"], "what": f'rule {f["rule"]} "{f["words"]}": {Path(repo).name}/{path} {where(f)}, {f["what"]}',
                             "repo": repo, "path": path, "lines": f["lines"], "text": f["text"], "source": "rules"})
-    return out
+                if f["notepad"] == LINT_FILE and held:
+                    lint[(repo, lang)]["found"].append(out[-1]["what"])
+    return out, lint
+
+
+def lint_note(g, lint):
+    """After a build step: one short chat note of the lint run (passed, the findings, or what could not be checked). A
+    missing linter or package is said in full once per repository and language until its message changes; that new
+    text comes back, for the session that built. Nothing is posted when no lint rule held for the changed files."""
+    if not lint:
+        return ""
+    told_file = g / "approach" / "lint-told.json"
+    told = cards.load(told_file, {})
+    lines, new, found = [], [], 0
+    for (repo, lang), run in sorted(lint.items()):
+        name, key = Path(repo).name, f"{repo}\t{lang}"
+        install = next((m for m in run["missing"] if "Install" in m), None)
+        others = [m for m in run["missing"] if m != install]
+        if install and told.get(key) != install:
+            new.append(install)
+            lines.append(f"- {name}: {install}")
+        elif install:
+            lines.append(f"- {name}: lint rules {', '.join(run['rules'])} still not checked; the install command was given earlier.")
+        if not install:
+            told.pop(key, None)
+            found += len(run["found"])
+            lines += [f"- {w}" for w in run["found"][:3]] + ([f"- ...and {len(run['found']) - 3} more, on the deviation card."] if len(run["found"]) > 3 else [])
+            if not run["found"] and not others:
+                lines.append(f"- {name}: {run['files']} changed {LINT_LANGS_NAME[lang]} file{'s' if run['files'] != 1 else ''} pass lint rules {', '.join(run['rules'])}.")
+        else:
+            told[key] = install
+        lines += [f"- {name}: {m}" for m in others]
+    result = f"{found} finding{'s' if found != 1 else ''}" if found else "not all checked" if any(r["missing"] for r in lint.values()) else "passed"
+    need = "**What I need from you:**\n- Install what is named above in that repository; until then those rules are not checked there." if new else "**Nothing needed**"
+    text = f"**Lint after the build step: {result}**\n**What happened:**\n" + "\n".join(lines) + f"\n{need}"
+    with disk.locked(g / ".inbox.lock"):
+        with open(g / "inbox.jsonl", "a") as fh:
+            fh.write(json.dumps({"at": cards.now(), "from": "coordinator", "kind": "info", "text": text, "report": None, "by": "script"}, ensure_ascii=False) + "\n")
+    disk.save(told_file, json.dumps(told, ensure_ascii=False))
+    return " ".join(new)
 
 
 # ---- lint rules: one JSON file of the user's rules, enforced by the linters the user installed ------------------
@@ -537,6 +584,7 @@ def diff_findings(g, pairs, extra):
 LINT_FILE = "Lint rules.json"
 LINT_LANGS = {"javascript": JS, "python": {"py"}}
 LINTERS = {"javascript": "eslint", "python": "ruff"}
+LINT_LANGS_NAME = {"javascript": "JavaScript", "python": "Python"}
 LINT_ID = re.compile(r"L\d+")
 LINT_TIMEOUT = float(os.environ.get("SLOTH_LINT_TIMEOUT", "30"))
 REPO_TIMEOUT = float(os.environ.get("SLOTH_LINT_REPO_TIMEOUT", "300"))
