@@ -71,6 +71,7 @@ module.exports = (step, T) => {
     assert.deepEqual(await labelsIn('Pull, Push'), ['Sync', 'Sync (Rebase)', '-', 'Pull', 'Pull (Rebase)', 'Pull from…', '-', 'Push', 'Push (Force)…', 'Push to…', 'Push to… (Force)', '-', 'Fetch', 'Fetch (Prune)', 'Fetch From All Remotes']);
     assert.ok(await T.js(`const s = document.querySelector('${MENU('Pull, Push')}').getBoundingClientRect(), p = document.querySelector('${MENU('Git actions on work')}').getBoundingClientRect(); return s.left >= p.right - 8`), 'beside its parent, not over it');
     await T.shot('w28-submenu');
+    await T.js(`document.querySelector('${MENU('Git actions on work')} [aria-haspopup="menu"][aria-expanded="true"]')?.focus()`);  // the keys where a user's are: in the menu (the full run's window may have lost them)
     T.key('Escape');
     await T.until('Escape closes the menu and its submenu', `!document.querySelector('[role=menu]')`);
     await T.js(`document.querySelector('#grp-repos [data-repo-menu]').click()`);
