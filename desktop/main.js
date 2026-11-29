@@ -67,7 +67,8 @@ const rolesIn = (folder) => {
   return ['coordinator', 'builder', 'tester'];
 };
 // A plain terminal of the bottom panel: no session can have this name (a session's has no hyphen).
-const SHELL = /^terminal-[1-9][0-9]{0,3}$/;
+const SHELL_PREFIX = 'terminal-', SHELL = new RegExp(`^${SHELL_PREFIX}[1-9][0-9]{0,3}$`);
+const shellName = (n) => SHELL_PREFIX + n;
 const groupOf = (argv) => {
   const a = argv.find((x) => x.startsWith('--group='));
   return a ? path.resolve(a.slice(8)) : null;
@@ -642,10 +643,10 @@ function handlers() {
     const ctx = ctxOf(e), taken = (await shellsOf(ctx.issue)).map((t) => t.name);
     if (folder != null && !await taskRepo(ctx, folder)) return { ok: false, status: 'that folder is not one of the task\'s repositories.' };
     let n = 1;
-    while (taken.includes(`${ctx.issue}-terminal-${n}`)) n++;
+    while (taken.includes(`${ctx.issue}-${shellName(n)}`)) n++;
     const cwd = folder ?? (groupOf(ctx.folder)?.cwd?.coordinator || ctx.folder);
-    const r = await run(HC, ['run', '--bg', '--no-parent', '--name', `${ctx.issue}-terminal-${n}`, '--label', `shell=${ctx.issue}`, '--cwd', cwd, process.env.SHELL || 'bash']);
-    return r.ok ? { ok: true, name: `terminal-${n}` } : { ok: false, status: r.said };
+    const r = await run(HC, ['run', '--bg', '--no-parent', '--name', `${ctx.issue}-${shellName(n)}`, '--label', `shell=${ctx.issue}`, '--cwd', cwd, process.env.SHELL || 'bash']);
+    return r.ok ? { ok: true, name: shellName(n) } : { ok: false, status: r.said };
   });
   handle('shell:close', async (e, name) => {
     const ctx = ctxOf(e);

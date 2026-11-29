@@ -1,5 +1,7 @@
-"""The time every record carries, the lock around a read and rewrite, and the save a reader never sees half of."""
+"""The time every record carries, the lock around a read and rewrite, the save a reader never sees half of, and the
+rows of a .jsonl record."""
 import fcntl
+import json
 import os
 import tempfile
 from contextlib import contextmanager
@@ -27,3 +29,29 @@ def save(path, text):
     with os.fdopen(fd, "w") as fh:
         fh.write(text)
     os.replace(tmp, path)
+
+
+def rows(path):
+    """The object lines of a .jsonl file, oldest first; a cut-off line (a crash, a full disk) hides only itself."""
+    try:
+        lines = Path(path).read_text(errors="replace").splitlines()
+    except OSError:
+        return []
+    out = []
+    for line in lines:
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(r, dict):
+            out.append(r)
+    return out
+
+
+def latest_rows(path, merge=lambda old, new: new):
+    """One row per id, in the order the ids first came; a later row with the same id replaces it, or merges into it."""
+    by = {}
+    for r in rows(path):
+        if isinstance(r.get("id"), str):
+            by[r["id"]] = merge(by[r["id"]], r) if r["id"] in by else r
+    return list(by.values())

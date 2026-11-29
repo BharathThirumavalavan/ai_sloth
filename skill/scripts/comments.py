@@ -47,20 +47,7 @@ def locked(g):
 
 def records(g):
     """Every comment, oldest first; a later line with the same id is its newest state."""
-    by, order = {}, []
-    try:
-        lines = store(g).read_text(errors="replace").splitlines()
-    except OSError:
-        lines = []
-    for line in lines:
-        try:
-            r = json.loads(line)
-        except ValueError:
-            continue  # a cut-off line (a crash, a full disk) hides only itself
-        if isinstance(r, dict) and isinstance(r.get("id"), str) and isinstance(r.get("status"), str):
-            order += [] if r["id"] in by else [r["id"]]
-            by[r["id"]] = r
-    return [by[i] for i in order]
+    return [r for r in disk.latest_rows(store(g)) if isinstance(r.get("status"), str)]
 
 
 def write(g, r):
