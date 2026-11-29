@@ -407,7 +407,7 @@ const Settings = (() => {
     if (!hasTask()) SS.scope = 'all';
     const usesPreset = SS.page === 'team' || SS.page === 'connections' || (SS.page === 'steps' && SS.scope !== 'task');
     const links = (pages, label) => M3.list({ label, selected: SS.page, items: pages.map(([id, words, icon]) => ({ id, label: words, icon })),
-      onSelect: (id) => { Object.assign(SS, { page: id, open: null, sub: null, said: null, big: false, scope: 'all' }); paint(); } });
+      onSelect: (id) => { if (id === SS.page) return; Object.assign(SS, { page: id, open: null, sub: null, said: null, big: false, scope: 'all' }); paint(); } });  // the page shown, picked again, keeps its scope
     $('#side-settings').replaceChildren(h('div', { class: 'flex h-9 items-center px-3 text-title-small-emphasized text-on-surface', text: 'Settings' }),
       field('Preset', select(SS.preset, SS.data.presets.map((p) => [p.name, presetWords(p) + (p.name === SS.data.default ? ' · new tasks' : '')]), (v) => { SS.preset = v; Object.assign(SS, { open: null, sub: null, said: null }); drafts(); paint(); },
         { 'aria-label': 'Preset', 'data-preset-pick': '', disabled: !usesPreset, title: usesPreset ? 'The preset these pages show' : 'This page is not about one preset' })),

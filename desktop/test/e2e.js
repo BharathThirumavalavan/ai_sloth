@@ -2441,6 +2441,9 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   // this task only: its position is kept as what differs from what is stored for every task
   await click('[data-scope="task"]');
   await until('this task only', `document.querySelector('[data-scope="task"]').getAttribute('aria-pressed') === 'true'`);
+  await click('#side-settings [data-id="part"]');
+  await sleep(300);
+  assert.equal(await js(`return document.querySelector('[data-scope="task"]').getAttribute('aria-pressed')`), 'true', 'the page shown, picked again in the side bar, keeps "this task only"');
   await type2('[data-level-slider]', '1');
   await until('Moderate: on this machine by itself, outside every time', `${levelOn} === 'moderate' && ${kindValues} === 'ask,ask,${Array(5).fill('ask-each-time').join()}'`, 8000);
   await shot('settings-part');
