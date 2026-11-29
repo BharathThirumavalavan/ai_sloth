@@ -128,7 +128,7 @@ const leaveOk = () => ![...D.open.keys()].some(isDirty) || confirm('Some open fi
 function tabMenu(gid, key, e) {
   const l = S.layout, lg = Layout.group(l, gid), t = lg.tabs.find((x) => x.key === key), T = tabKind(t), chat = t.kind === 'chat';
   const path = T.path?.(t), stuck = !!splitStuck(gid, key);
-  const copy = (text) => { api.copy(text); status('✓ Copied.', 'ok'); };
+  const copy = (text) => api.copy(text);
   M3.menu({ label: `The tab ${T.name(t)}`, items: [
     { value: 'close', label: 'Close', shortcut: 'Ctrl+W', onClick: () => closeTab(key, gid) },
     { value: 'close-others', label: 'Close Others', onClick: () => closeMany(gid, 'others', key) },
@@ -678,7 +678,7 @@ function deleteFile(path, folder) {
 }
 
 function fileMenu(path, folder, row) {
-  const copy = (text) => { api.copy(text); status('✓ Copied.', 'ok'); }, at = folder ? `${path}/` : folderOf(path);
+  const copy = (text) => api.copy(text), at = folder ? `${path}/` : folderOf(path);
   M3.menu({ label: `Actions on ${path}`, items: [
     { label: 'New File', icon: 'note_add', onClick: () => newFile(at) },
     { label: 'New Folder', icon: 'create_new_folder', onClick: () => newFolder(at) },
@@ -717,7 +717,6 @@ function selectPage() {
 function copyAll(gid) {
   const tab = activeTab(gid), el = pageText(gid);
   api.copy(tabKind(tab).text?.(tab) ?? el?.innerText ?? '');
-  status('✓ Copied the whole page.', 'ok');
 }
 const copyToPad = (gid) => { const tab = activeTab(gid); pinFile(viewOf(tab) === 'file' ? G.get(gid).doc : { name: tabKind(tab).name(tab), prose: true }, String(getSelection()).trim()); };
 // Text selected on a page shows that group's Copy all and Copy to notepad at the page's top centre, until it clears.

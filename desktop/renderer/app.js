@@ -289,7 +289,7 @@ function paintTop() {
           : ['■ The coordinator is stopped. ',
             st.brand === 'ai-plier' ? null : h('button', { class: 'alert-restart', text: 'Restart', title: 'Restart the coordinator (asks first)', onclick: () => restartCoordinator() }),
             st.brand === 'ai-plier' ? 'Start a new one with: ' : ' or in a terminal: ',
-          h('code', { class: 'alert-cmd', title: 'Copy the command', onclick: () => { api.copy(restart); status('Copied the command.', 'ok'); }, text: restart }, Files.icon('copy'))])),
+          h('code', { class: 'alert-cmd', title: 'Copy the command', onclick: () => api.copy(restart), text: restart }, Files.icon('copy'))])),
   ]);
 }
 
@@ -1245,7 +1245,7 @@ function wire() {
   // text selected in the chat, a note or a file is copied at once, as in a terminal
   document.addEventListener('mouseup', (e) => {
     const sel = String(getSelection()).trim();
-    if (sel && e.target.closest?.('#chat, .view-file, #view-pad, #build-pin') && !e.target.closest('textarea, input')) { api.copy(sel); status('✓ Copied.', 'ok'); }
+    if (sel && e.target.closest?.('#chat, .view-file, #view-pad, #build-pin') && !e.target.closest('textarea, input')) api.copy(sel);
   });
 
 }

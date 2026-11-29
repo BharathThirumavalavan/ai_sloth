@@ -90,7 +90,7 @@ const ruleLine = (cells, cls) => h('div', { class: `flex items-center gap-4 px-3
 function warnBanner(text) {
   const m = /^(.*?)\s*(Install it(?: in .+?)? with) `([^`]+)`\.?$/.exec(text), command = m?.[3];
   const said = m ? `${m[1]} ${m[2]}:` : text;
-  const chip = command && M3.assistChip({ label: command, icon: 'content_copy', onClick: () => { api.copy(command); status('✓ Copied.', 'ok'); } });
+  const chip = command && M3.assistChip({ label: command, icon: 'content_copy', onClick: () => api.copy(command) });
   chip?.classList.replace('font-sans', 'font-mono');
   return h('div', { 'data-role': 'warn', class: 'flex min-h-10 w-full items-center gap-3 rounded-medium border border-warn-container bg-warn-container/40 px-4 py-2 text-body-medium text-on-warn-container' },
     M3.icon('warning', { size: 18, cls: 'text-warn-icon' }), h('span', { class: 'flex-1', text: said }), chip);
