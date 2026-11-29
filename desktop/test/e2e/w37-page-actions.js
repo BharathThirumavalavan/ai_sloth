@@ -203,7 +203,7 @@ module.exports = (step, T) => {
       await T.click(ACT('diff-view'));
       const line = await T.js(`return D.diff.getLineChanges()[0].modifiedStartLineNumber`);
       await T.js(`const ed = D.diff.getModifiedEditor(); ed.setPosition({ lineNumber: ${line}, column: 1 }); ed.focus(); return ed.getAction('sloth.comment').run()`);
-      await T.until('the box', `!!document.querySelector('.rv-in')`);
+      await T.until('the box, with the keyboard in it', `!!document.querySelector('.rv-in') && document.activeElement === document.querySelector('.rv-in')`);
       await T.js(`document.querySelector('.rv-in').value = 'w37 note'`);
       T.key('Enter');
       await T.until('Submit review shows', `!!document.querySelector('${ACT('review')}')`);
