@@ -190,6 +190,9 @@ def chat_items(notes, sent, versions, asks, task, decorate, reports=(), perms=()
             if u := waits.get(id(x)):  # late_at, not a flag: the window's state is read again only when a file changes
                 items[-1].update(unanswered=True, waited=u["waited"], late_at=R.utc(R.epoch(now) - u["waited"] + R.REPLY_LIMIT))
             continue
+        if x.get("kind") == "said":  # the coordinator's own words for the user (window.say), shown quietly
+            items.append({"type": "said", "at": x["at"], "msg": msg, "text": blocks(str(x.get("text", "")))})
+            continue
         if x.get("kind") == "card":  # an approval card was put up here; where it stands now is in "cards"
             items.append({"type": "card", "at": x["at"], "msg": msg, "card": x.get("card"), "version": x.get("version")})
             continue

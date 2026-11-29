@@ -715,6 +715,11 @@ check("last task: the coordinator's own newer board row wins over the user's lin
       [(x["who"], x["doing"]) for x in bridge.R.progress(W, "sloth-w", ["coordinator", "builder"], {"coordinator": ("idle", []), "builder": ("working", [])})],
       [("coordinator", "Working on: Checking the tests"), ("builder", "Building: job links (2)")])
 check("the coordinator's terminal words never join the chat: only the user's line shows", [i["type"] for i in bridge.state("sloth-w", W)["items"]], ["you"])
+(W / "inbox.jsonl").write_text(json.dumps({"at": "2026-11-24T10:00:07Z", "from": "coordinator", "kind": "said", "text": "Only **the tests** are left.", "re": 1}) + "\n")
+said = [i for i in bridge.state("sloth-w", W)["items"] if i["type"] == "said"]
+check("words the coordinator posts with say (inbox.jsonl, kind said) are a 'said' item after the user's line; they leave the line unanswered",
+      ([i["type"] for i in bridge.state("sloth-w", W)["items"]], said and said[0]["msg"], said and "the tests" in said[0]["text"],
+       [m["is_replied"] for m in bridge.R.messages(W) if m["id"] == "u1"]), (["you", "said"], "n1", True, [False]))
 
 # ---- permission cards: a session's own permission prompt, answered in the window (cards.py permission) ----
 P = D / "sloth-p"

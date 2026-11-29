@@ -17,6 +17,7 @@ import stages
 DIAGRAMS = ("flowchart", "graph", "stateDiagram", "stateDiagram-v2", "classDiagram", "erDiagram", "sequenceDiagram", "gantt", "pie",
             "journey", "mindmap", "timeline")
 MERMAID_MAX = 8000
+SAID_MAX = 4000
 RUNNERS = {"pnpm-lock.yaml": "pnpm", "yarn.lock": "yarn", "package-lock.json": "npm"}
 GUIDE = Path(__file__).resolve().parents[1] / "roles" / "activity.md"
 
@@ -55,6 +56,19 @@ def note(g, run, role, text, reply_to, *more):
     with stages.locked(g, ".inbox.lock"):
         ok, out = run(role, "info", str(text), *re_args, *more, verb="note")
         return (True, f"Sent message n{len(R.jsonl(g / 'inbox.jsonl'))}") if ok else (False, out)
+
+
+def say(g, role, text, reply_to):
+    """The coordinator's own words for the user, outside the note form: a quiet 'said' row in the chat."""
+    text = str(text or "").strip()
+    if role != "coordinator" or not text or len(text) > SAID_MAX:
+        return False, f"say is the coordinator's, with text of 1 to {SAID_MAX} characters."
+    re_args, why = reply_args(g, reply_to)
+    if why:
+        return False, why
+    with stages.locked(g, ".inbox.lock"):
+        R.record(g, "inbox.jsonl", {"at": R.now(), "from": role, "kind": "said", "text": text, **({"re": int(reply_to[1:])} if re_args else {})})
+        return True, f"Sent message n{len(R.jsonl(g / 'inbox.jsonl'))}"
 
 
 def send_diagram(g, run, role, mermaid, caption, reply_to):
@@ -208,6 +222,8 @@ def stage_status(g):
 def tool(g, role, by, name, a, run):
     if name == "send_message":
         return note(g, run, role, a.get("text", ""), a.get("reply_to"))
+    if name == "say":
+        return say(g, role, a.get("text"), a.get("reply_to"))
     if name == "send_diagram":
         return send_diagram(g, run, role, a.get("mermaid", ""), a.get("caption", ""), a.get("reply_to"))
     if name == "ask_approval":

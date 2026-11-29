@@ -12,7 +12,8 @@
 | the chat (notes, cards, status lines), the Tasks board, Team, diffs with review comments, notes, docs and reports, the status bar | your terminal: it is a black box |
 
 Your terminal:
-- Coordinator: give every answer with send_message (or a progress_update); write only a short line in your terminal, as "Sent message n12".
+- Coordinator: give every answer with send_message (or a progress_update); anything else you want the user to read goes
+  through say. Write only a short line in your terminal, as "Sent message n12".
 - Builder and tester: your end-of-turn reply goes to the coordinator; the user still sees only the chat.
 
 | Link | Points at |
@@ -26,6 +27,7 @@ Your terminal:
 | Tool (mcp__notepad__) | Use it to |
 |---|---|
 | send_message | answer in the chat (reply_to u12 makes it the reply) |
+| say | coordinator: words you would type in your terminal, shown in the chat as "The coordinator said" |
 | send_diagram | show a Mermaid diagram in the chat |
 | ask_approval | put up an approval card |
 | submit_review | leave a review: a summary and comments on diff lines |
