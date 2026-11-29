@@ -70,7 +70,7 @@ module.exports = (step, T) => {
     await T.shot('w37-note-delete-ask');
     await T.click(ACT('note-delete-no'));
     await T.until('Keep: back to editing', `!!document.querySelector('${ACT('note-save')}') && !document.querySelector('#pad-box').hidden`);
-    await T.js(`document.querySelector('#pad-new-text').value = 'thrown away'`);
+    await T.js(`${T.writer('#pad-new-text')}.setValue('thrown away')`);
     await pick('note', 'note-revert');
     await T.until('Revert: the text as it was, Edit back', `document.querySelector('#pad-box').hidden && !!document.querySelector('${ACT('note-edit')}') && document.querySelector('#pad-body .pad-text').textContent.startsWith('Lay the nodes')`);
     await T.click(ACT('note-edit'));
@@ -79,13 +79,13 @@ module.exports = (step, T) => {
     await T.until('Esc reverts too', `document.querySelector('#pad-box').hidden && !!document.querySelector('${ACT('note-edit')}')`);
     await T.click(ACT('note-edit'));
     await T.until('editing once more', `!!document.querySelector('${ACT('note-save')}')`);
-    await T.js(`document.querySelector('#pad-new-text').value = ${JSON.stringify(`${NOTE.text}\n\nSaved from W37.`)}`);
+    await T.js(`${T.writer('#pad-new-text')}.setValue(${JSON.stringify(`${NOTE.text}\n\nSaved from W37.`)})`);
     await T.click(ACT('note-save'));
     await T.until('saved: Edit back', `document.querySelector('#pad-box').hidden && !!document.querySelector('${ACT('note-edit')}') && document.querySelector('#pad-body .pad-text').textContent.includes('Saved from W37.')`);
     assert.equal(fx.rows('notepad.jsonl').filter((r) => r.id === NOTE.id).at(-1).text.endsWith('Saved from W37.'), true);
     await T.click(ACT('note-edit'));
     await T.until('editing', `!!document.querySelector('${ACT('note-save')}')`);
-    await T.js(`document.querySelector('#pad-new-text').value = ${JSON.stringify(NOTE.text)}`);
+    await T.js(`${T.writer('#pad-new-text')}.setValue(${JSON.stringify(NOTE.text)}); ${T.writer('#pad-new-text')}.focus()`);
     T.key('s', ['control']);
     await T.until('Ctrl+S saves: put back', `document.querySelector('#pad-box').hidden && !document.querySelector('#pad-body .pad-text').textContent.includes('Saved from W37.')`);
   });
@@ -133,8 +133,25 @@ module.exports = (step, T) => {
     await T.js(`document.querySelector('${BAR} .fv-find-text').focus()`);
     await T.shot('w37-find-open');
     await type('zoom level');
-    assert.deepEqual([await count(), await T.js(`return document.querySelector('${BAR}').classList.contains('none')`)], ['No matches', true]);
+    assert.deepEqual([await count(), await T.js(`return document.querySelector('${BAR}').classList.contains('none')`)], ['No results', true]);
     await T.shot('w37-find-none');
+    // Monaco's toggles inside the box: case, whole word, regular expression (also Alt+C, Alt+W, Alt+R)
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('${BAR} .fv-find-box button')].map((b) => [b.textContent, b.getAttribute('aria-label'), b.getAttribute('aria-pressed')])`),
+      [['Aa', 'Match case (Alt+C)', 'false'], ['ab', 'Match whole word (Alt+W)', 'false'], ['.*', 'Use regular expression (Alt+R)', 'false']]);
+    await type('o');
+    const words = Number((await count()).split(' of ')[1]);
+    await T.js(`document.querySelector('${BAR} .fv-find-text').focus()`);
+    T.key('w', ['alt']);
+    await T.until('whole word on', `document.querySelector('${BAR} [data-key="w"]').getAttribute('aria-pressed') === 'true'`);
+    assert.ok(/^1 of \d+$|^No results$/.test(await count()) && (await count()) !== `1 of ${words}`, 'a whole word "o" finds fewer than every "o"');
+    T.key('w', ['alt']);
+    await T.click(`${BAR} [data-key="r"]`);
+    await type('l[ao]y');
+    assert.match(await count(), /^1 of \d+$/, 'a regular expression finds');
+    await type('l[ao');
+    assert.equal(await count(), 'No results', 'one that cannot be read finds nothing');
+    await T.click(`${BAR} [data-key="r"]`);
+    await T.shot('w37-find-options');
     T.key('Escape');
     await T.until('the first Esc clears', `document.querySelector('${BAR} .fv-find-text').value === '' && document.querySelector('${BAR}').classList.contains('open')`);
     T.key('Escape');

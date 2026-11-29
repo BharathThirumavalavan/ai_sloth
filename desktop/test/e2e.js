@@ -1269,7 +1269,7 @@ step('the notepad: you write on it, pin a note from the chat, a session adds to 
   assert.match(await text('.group[data-group="pad"]'), /Notepad\s*add\s*$/);
   assert.equal(await js(`return document.querySelector('.group[data-group="pad"] button.add').getAttribute('aria-label')`), 'Write on the notepad');
   await click('#pad-add');
-  await until('the notepad\'s own page, with a place to write', `!document.querySelector('#view-pad').hidden && !document.querySelector('#pad-box').hidden && document.activeElement.id === 'pad-new-text'`);
+  await until('the notepad\'s own page, with a place to write', `!document.querySelector('#view-pad').hidden && !document.querySelector('#pad-box').hidden && !!document.activeElement.closest('#pad-new-text .monaco-editor')`);
   // E35: writing is a form in place of the note list: its title, an outlined text box, the files with Attach, and a
   // footer with what happened at its left and Cancel then Save at its right
   assert.deepEqual(await js(`const t = document.querySelector('#pad-new-text');
@@ -1288,7 +1288,7 @@ step('the notepad: you write on it, pin a note from the chat, a session adds to 
     const dt = new DataTransfer(); dt.items.add(new File([await new Promise((r) => c.toBlob(r, 'image/png'))], 'sketch.png', { type: 'image/png' }));
     document.querySelector('#pad-new-text').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))`);
   await until('the pasted picture is listed', `!!document.querySelector('#pad-files [aria-label="Remove sketch.png"]')`);
-  await js(`document.querySelector('#pad-new-text').value = '## Why crews list every name\\nDecided on 18 Nov: a job can have a crew.\\n- first name first'`);
+  await js(`${writer('#pad-new-text')}.setValue('## Why crews list every name\\nDecided on 18 Nov: a job can have a crew.\\n- first name first')`);
   await click(NOTE_ACT('note-save'));
   await until('the page shows the note, opened, with its picture', `document.querySelector('#pad-box').hidden && document.querySelector('.pad-entry.open .pad-text img') !== null`);
   await until('listed in the side bar', `document.querySelector('#grp-pad .pad-row')?.textContent === 'Why crews list every name'`);
@@ -1317,15 +1317,15 @@ step('the notepad: you write on it, pin a note from the chat, a session adds to 
   assert.deepEqual(await js(`return [...document.querySelectorAll('.egroup:has(#view-pad) [data-act]')].map((b) => [b.dataset.act, b.getAttribute('aria-label'), b.textContent]).filter(([a]) => a.startsWith('note-'))`),
     [['note-edit', 'Edit this note', 'edit']], 'the note\'s one action: Edit');
   await click(NOTE_ACT('note-edit'));
-  await until('the box holds the entry', `!document.querySelector('#pad-box').hidden && document.querySelector('#pad-new-text').value === 'pnpm test reminders runs the six cases' && !!document.querySelector(${JSON.stringify(NOTE_ACT('note-save'))}) && !document.querySelector(${JSON.stringify(NOTE_ACT('note-edit'))})`);
+  await until('the box holds the entry', `!document.querySelector('#pad-box').hidden && ${writer('#pad-new-text')}?.getValue() === 'pnpm test reminders runs the six cases' && !!document.querySelector(${JSON.stringify(NOTE_ACT('note-save'))}) && !document.querySelector(${JSON.stringify(NOTE_ACT('note-edit'))})`);
   assert.deepEqual(await js(`return [document.querySelector('#pad-new-title').value, [...document.querySelectorAll('#view-pad *')].filter((x) => x.offsetParent && x.childElementCount === 0 && (x.value || x.textContent) === 'Test command').length]`),
     ['Test command', 1], 'editing a note: its title once, in the box\'s title line');
   // Esc is Cancel, as in a file's editor
   key('Escape');
   await until('Esc closed the box, nothing changed', `document.querySelector('#pad-box').hidden && document.querySelector('.pad-entry.open .pad-text')?.textContent.startsWith('pnpm test reminders runs the six cases')`);
   await click(NOTE_ACT('note-edit'));
-  await until('the box again', `!document.querySelector('#pad-box').hidden && document.querySelector('#pad-new-text').value === 'pnpm test reminders runs the six cases'`);
-  await js(`document.querySelector('#pad-new-text').value = 'pnpm test reminders runs the seven cases'`);
+  await until('the box again', `!document.querySelector('#pad-box').hidden && ${writer('#pad-new-text')}?.getValue() === 'pnpm test reminders runs the six cases'`);
+  await js(`${writer('#pad-new-text')}.setValue('pnpm test reminders runs the seven cases')`);
   await click(NOTE_ACT('note-save'));
   await until('the entry shows the change', `document.querySelector('#pad-box').hidden && document.querySelector('.pad-entry.open .pad-text')?.textContent.startsWith('pnpm test reminders runs the seven cases') && document.querySelector(${JSON.stringify(NOTE_NAME)})?.textContent === 'Test command'`);
   assert.equal(fx.rows('notepad.jsonl').at(-1).edited_by, 'you');
@@ -2939,7 +2939,9 @@ step('the activity strip picks the side bar\'s part, each a drawing with its nam
 // of the list above, and keeps the shots folder as it is. E2E_STEP=<words>|<words> keeps only the steps whose name holds them.
 // E2E_ALL=1 (npm run test:all) runs every part in one window: a failure skips the rest of its own part only, and the
 // run ends with the list of failed steps.
-const T ={ fx, assert, sleep, fs, path, call, tool, commentCard, buttonWords, pressOnComment, states, screen, boxes, near, steady, openTab, mouseClick, newCard, statusIs, pageDown, lastCall, keyringHolds };
+// the Monaco editor inside the element sel, as a script expression (a note's or a skill's text being written)
+const writer = (sel) => `(window.monaco?.editor.getEditors() || []).find((e) => document.querySelector(${JSON.stringify(sel)})?.contains(e.getDomNode()))`;
+const T ={ writer, fx, assert, sleep, fs, path, call, tool, commentCard, buttonWords, pressOnComment, states, screen, boxes, near, steady, openTab, mouseClick, newCard, statusIs, pageDown, lastCall, keyringHolds };
 const only = process.env.E2E_ONLY ? process.env.E2E_ONLY.split(',') : null;
 if (only) steps.length = 0;
 const PARTS = path.join(__dirname, 'e2e');
