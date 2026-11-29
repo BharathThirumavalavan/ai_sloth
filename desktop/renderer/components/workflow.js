@@ -1,5 +1,5 @@
 (function (root) {
-  const { h, icon, onArrows, pressMorph, morphCorners, groupShape, selectShape, SHAPE, tooltip, button, iconButton, linkChip, popover, menu, statusBadge, countBadge, inlineTable, chatInput, card, avatar } = root.M3;
+  const { h, icon, onArrows, pressMorph, morphCorners, selectShape, SHAPE, tooltip, button, iconButton, linkChip, popover, menu, statusBadge, countBadge, inlineTable, chatInput, card, avatar } = root.M3;
 
   const count = (n, word) => `${n} ${n === 1 ? word : `${word}s`}`;
 
@@ -298,26 +298,19 @@
 
   function segmented({ options, selected, label, onChange }) {
     const buttons = options.map((o) => h('button', { type: 'button', role: 'radio', 'data-id': o.id,
-      class: 'group state-layer m-0 inline-flex h-7 cursor-pointer items-center gap-1 border-0 bg-transparent px-3 font-sans text-label-large text-on-surface aria-checked:bg-secondary-container aria-checked:text-on-secondary-container' },
+      class: `group state-layer m-0 inline-flex h-7 cursor-pointer items-center gap-1 ${SHAPE.rest} border-0 bg-transparent px-3 font-sans text-label-large text-on-surface aria-checked:bg-secondary-container aria-checked:text-on-secondary-container` },
     icon('check', { size: 16, cls: 'hidden group-aria-checked:inline-block' }), o.label));
-    let shapes = buttons.map(() => '');
-    const shape = (b) => buttons.forEach((x, i) => {
-      if (shapes[i]) x.classList.remove(...shapes[i].split(' '));
-      shapes[i] = groupShape(i, buttons.length, x === b);
-      x.classList.add(...shapes[i].split(' '));
-    });
-    const mark = (b) => {
+    const set = (b) => {
       for (const x of buttons) {
         x.setAttribute('aria-checked', String(x === b));
         x.tabIndex = x === b ? 0 : -1;
       }
-      if (shapes[0]) morphCorners(buttons, () => shape(b)); else shape(b);
     };
     buttons.forEach((b) => pressMorph(b));
-    const choose = (b) => { mark(b); onChange(b.dataset.id); };
+    const choose = (b) => { morphCorners(buttons, () => set(b)); onChange(b.dataset.id); };
     for (const b of buttons) b.addEventListener('click', () => choose(b));
-    mark(buttons.find((b) => b.dataset.id === selected));
-    const el = h('div', { role: 'radiogroup', 'aria-label': label, class: 'inline-flex self-start gap-0.5 rounded-full border border-outline-variant p-0.5' }, buttons);
+    set(buttons.find((b) => b.dataset.id === selected));
+    const el = h('div', { role: 'radiogroup', 'aria-label': label, class: 'button-group inline-flex self-start gap-0.5 rounded-full border border-outline-variant p-0.5' }, buttons);
     onArrows(el, buttons, choose);
     return el;
   }

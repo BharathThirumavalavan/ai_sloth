@@ -1,4 +1,4 @@
-// W37: every control on every page does something. Each scene opens a page; each visible control in it is clicked
+// W38: every control on every page does something. Each scene opens a page; each visible control in it is clicked
 // with the mouse from that scene, and counts as alive when within 1.5 s the page changes, the app is asked something,
 // focus moves, a dialog asks, or storage changes. A menu or dialog a click opens is swept the same way.
 const { ipcMain, shell, dialog } = require('electron');
@@ -136,7 +136,7 @@ module.exports = (step, T) => {
 
   const js = (code) => T.js(code);
   let LS = null, LAYOUT = null;
-  const snapRepo = path.join(fx.root, 'w37-repo'), snapGroup = path.join(fx.root, 'w37-group'), snapHc = path.join(fx.root, 'w37-hc');
+  const snapRepo = path.join(fx.root, 'w38-repo'), snapGroup = path.join(fx.root, 'w38-group'), snapHc = path.join(fx.root, 'w38-hc');
   const copyDir = (from, to) => { fs.rmSync(to, { recursive: true, force: true }); fs.cpSync(from, to, { recursive: true }); };
 
   async function hardReset() {
@@ -221,12 +221,12 @@ module.exports = (step, T) => {
   const keyOf = (c) => `${c.path}|${c.label}`;
   // the whole sweep, menus and dialogs too, takes about 11 minutes: a run of this part or of every part makes it; the
   // usual run clicks each page's own controls only
-  const DEPTH = process.env.E2E_ALL || process.env.E2E_ONLY?.split(',').includes('w37-buttons') ? 2 : 0;
+  const DEPTH = process.env.E2E_ALL || process.env.E2E_ONLY?.split(',').includes('w38-buttons') ? 2 : 0;
 
   async function sweep(scene, depth = 0) {
     await base();
     try { await scene.open(); } catch (e) {
-      console.log(`  [w37] ${scene.name}: the scene did not open: ${e.message}`);
+      console.log(`  [w38] ${scene.name}: the scene did not open: ${e.message}`);
       results.push({ scene: scene.name, path: '', label: '(scene)', result: 'no-scene', effects: [e.message] });
       return;
     }
@@ -235,7 +235,7 @@ module.exports = (step, T) => {
     const noise = new Set([...GLOBAL, ...await idle(1500)]);
     const controls = (await js(`return __bt.list(${JSON.stringify(scene.within || null)})`)).filter((c) => !done.has(keyOf(c)));
     controls.forEach((c) => done.add(keyOf(c)));
-    console.log(`  [w37] ${scene.name}: ${controls.length} controls (${Math.round((Date.now() - START) / 1000)} s in)`);
+    console.log(`  [w38] ${scene.name}: ${controls.length} controls (${Math.round((Date.now() - START) / 1000)} s in)`);
     const children = [];
     const again = async (r) => {
       if (r?.changed) { copyDir(snapRepo, fx.repo); copyDir(snapGroup, fx.g); copyDir(snapHc, fx.hcDir); await js(`scmRefresh?.()`).catch(() => {}); }
@@ -306,7 +306,7 @@ module.exports = (step, T) => {
   const tipOf = (sel) => js(`return document.querySelector(${JSON.stringify(sel)})?.dataset.tip ?? null`);
   const opacity = (sel) => js(`return getComputedStyle(document.querySelector(${JSON.stringify(sel)})).opacity`);
 
-  step('w37 the mode box: Use for the level in use is off and says why; another level turns it on', async () => {
+  step('w38 the mode box: Use for the level in use is off and says why; another level turns it on', async () => {
     await T.openTab('chat');
     await T.click('#mode-chip');
     const use = '#mode-box .ap-buttons button:last-child';
@@ -320,7 +320,7 @@ module.exports = (step, T) => {
     await T.until('the mode box closed', `document.querySelector('#mode').hidden`);
   });
 
-  step('w37 Checkout to…: picking the branch it is on closes the picker, as VS Code\'s does', async () => {
+  step('w38 Checkout to…: picking the branch it is on closes the picker, as VS Code\'s does', async () => {
     await T.openTab('scm');
     await T.until('the repository row', `!!document.querySelector('#grp-repos .scm-branch')`, 10000);
     await T.click('#grp-repos .scm-branch');
@@ -330,7 +330,7 @@ module.exports = (step, T) => {
     await T.until('the picker closed', `!document.querySelector('dialog[open]')`);
   });
 
-  step('w37 Collapse Folders looks off and says why while no folder is open, and folds an open one', async () => {
+  step('w38 Collapse Folders looks off and says why while no folder is open, and folds an open one', async () => {
     await T.openTab('code');
     await js(`[...document.querySelectorAll('#grp-files .ft-dir[aria-expanded="true"]')].reverse().forEach((r) => r.click())`);
     await T.until('every folder closed', `!document.querySelector('#grp-files .ft-dir[aria-expanded="true"]')`);
@@ -345,7 +345,7 @@ module.exports = (step, T) => {
     await T.until('folded again', `!document.querySelector('#grp-files .ft-dir[aria-expanded="true"]')`);
   });
 
-  step('w37 Split Right is off with the reason while the chat is its group\'s only tab, and on beside a file', async () => {
+  step('w38 Split Right is off with the reason while the chat is its group\'s only tab, and on beside a file', async () => {
     await T.openTab('chat');
     await js(`setLayout(Layout.layoutOf(null))`);
     const split = '.egroup.focus .group-actions [data-action="split"]';
@@ -357,7 +357,7 @@ module.exports = (step, T) => {
     await js(`closeTab('file:app/reminders.js')`);
   });
 
-  step('w37 the stage card: with nothing waiting, Approve and Send back are off and say why', async () => {
+  step('w38 the stage card: with nothing waiting, Approve and Send back are off and say why', async () => {
     await T.openTab('chat');
     const buttons = `[...document.querySelectorAll('#items .plan-item button')].filter((b) => ['Approve', 'Send back'].includes(b.textContent.replace(b.querySelector('.icon')?.textContent || '', '')))`;
     await T.until('the stage card', `${buttons}.length === 2`, 10000);
@@ -366,7 +366,7 @@ module.exports = (step, T) => {
     for (const [, tip] of got) assert.match(tip, /^(Nothing in this step waits for your approval|Type yes in the message box to agree the plan)$/);
   });
 
-  step('w37 buttons made by hand take the M3 shape: round at rest, 8px corners while pressed', async () => {
+  step('w38 buttons made by hand take the M3 shape: round at rest, 8px corners while pressed', async () => {
     const shape = (sel) => js(`const b = document.querySelector(${JSON.stringify(sel)}); return [Math.min(parseFloat(getComputedStyle(b).borderTopLeftRadius), b.offsetHeight / 2), b.offsetHeight / 2]`);
     const press = async (sel, on) => { await js(`document.querySelector(${JSON.stringify(sel)}).dispatchEvent(new PointerEvent(${JSON.stringify(on ? 'pointerdown' : 'pointerup')}, { bubbles: true }))`); await T.sleep(900); };
     await T.openTab('code');
@@ -383,14 +383,14 @@ module.exports = (step, T) => {
     await T.click('#mode-box [data-mode="cancel"]');
   });
 
-  step('w37 every button, chip, tab, row and menu item does something', async () => {
+  step('w38 every button, chip, tab, row and menu item does something', async () => {
     wireMain();
     START = Date.now();
     await T.until('the task read', '!!S.st');
     await js(PAGE);
     LS = await js(`return JSON.stringify(Object.entries(localStorage))`);
     LAYOUT = await js(`return JSON.stringify(S.layout)`);
-    for (const [cmd, args] of [['pad_add', { title: 'w37 note', text: 'A note to open' }], ['taskdoc_add', { title: 'w37 doc', text: '# w37 doc\n\nA doc to open\n' }], ['note_add', { body: 'A task note to open' }]]) await T.call(cmd, args);
+    for (const [cmd, args] of [['pad_add', { title: 'w38 note', text: 'A note to open' }], ['taskdoc_add', { title: 'w38 doc', text: '# w38 doc\n\nA doc to open\n' }], ['note_add', { body: 'A task note to open' }]]) await T.call(cmd, args);
     await js(`await refreshState(true); await refreshTaskDocs?.()`).catch(() => {});
     copyDir(fx.repo, snapRepo);
     copyDir(fx.g, snapGroup);
@@ -400,7 +400,7 @@ module.exports = (step, T) => {
     for (const s of SCENES) if (!only || only.some((o) => s.name.startsWith(o))) await sweep(s);
     if (OUT) fs.writeFileSync(OUT, JSON.stringify(results, null, 1));
     const dead = results.filter((r) => ['dead', 'throws', 'disabled-looks-on', 'self-only', 'focus-only'].includes(r.result) && !ALLOWED.some(([scene, label]) => scene.test(r.scene) && r.label === label));
-    console.log(`  [w37] ${results.length} controls, ${results.filter((r) => !['disabled', 'disabled-looks-on', 'gone', 'covered'].includes(r.result)).length} clicked, ${dead.length} dead`);
+    console.log(`  [w38] ${results.length} controls, ${results.filter((r) => !['disabled', 'disabled-looks-on', 'gone', 'covered'].includes(r.result)).length} clicked, ${dead.length} dead`);
     assert.deepEqual(dead.map((r) => `${r.scene} | ${r.label || r.icon} | ${r.path} | ${r.result}`), [], 'controls that do nothing');
   });
 };
