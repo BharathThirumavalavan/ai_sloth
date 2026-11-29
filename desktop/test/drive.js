@@ -20,7 +20,7 @@ function driver(wc, shots) {
   return {
     js, until,
     text: (sel) => js(`return document.querySelector(${JSON.stringify(sel)})?.textContent ?? null`),
-    click: (sel) => js(`document.querySelector(${JSON.stringify(sel)}).click()`),
+    click: (sel) => js(`const el = document.querySelector(${JSON.stringify(sel)}); if (!el) throw new Error('nothing to click: ' + ${JSON.stringify(sel)}); el.click()`),
     type: (line) => js(`const m = document.querySelector('#msg'); m.focus(); m.value = ${JSON.stringify(line)}; m.dispatchEvent(new Event('input'))`),
     // A key press as the keyboard sends it: down, the character it types (Enter types a line break), up.
     key(keyCode, modifiers = []) {
