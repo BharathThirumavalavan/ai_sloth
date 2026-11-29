@@ -126,7 +126,7 @@ function startComment(ed, kind) {
     await refreshComments();
     status(`✓ ${kind === 'info' ? 'Information comment' : 'Comment'} ${r.comment.id} added.`, 'ok');
   });
-  box.querySelector('.st-btn').onclick = stop;  // Cancel
+  box.querySelector('[data-act="cancel"]').onclick = stop;
   CM.adding = { ed, line, box };
   paintReviewComments();
   requestAnimationFrame(() => box.querySelector('textarea')?.focus({ preventScroll: true }));

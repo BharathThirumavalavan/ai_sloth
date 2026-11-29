@@ -168,8 +168,8 @@ function paintPermRow({ el, it, permRow }) {
   why.hidden = !p?.description;
   what.textContent = p?.what || '';  // as the session gave it: nothing is read from any file
   keyed(acts, [it.id, state], () => (state !== 'waiting' ? [] : [
-    h('button', { type: 'button', class: 'st-btn', 'data-perm': 'deny', text: 'Deny', onclick: () => answerPerm(p, 'deny') }),
-    h('button', { type: 'button', class: 'st-btn st-save', 'data-perm': 'allow', text: 'Allow', onclick: () => answerPerm(p, 'allow') })]));
+    withId(M3.button({ label: 'Deny', variant: 'outlined', onClick: () => answerPerm(p, 'deny') }), null, { 'data-perm': 'deny' }),
+    withId(M3.button({ label: 'Allow', onClick: () => answerPerm(p, 'allow') }), null, { 'data-perm': 'allow' })]));
 }
 
 async function answerPerm(p, choice) {
