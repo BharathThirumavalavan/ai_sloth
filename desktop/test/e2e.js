@@ -300,7 +300,7 @@ step('a typed line goes to the coordinator, numbered, and shows as the user\'s l
   // a mouse press in the chat takes the focus off the message box; a selection made by script alone would leave the box
   // focused with no caret, and the next paste would land nowhere
   await js(`document.activeElement.blur(); const t = [...document.querySelectorAll('#items .note .title')].find((x) => x.textContent.endsWith('The server is up')); const r = document.createRange(); r.selectNodeContents(t); getSelection().removeAllRanges(); getSelection().addRange(r); t.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))`);
-  await until('selected text is copied and said so', `document.querySelector('#snackbar').textContent === '✓ Copied.'`);
+  await until('selected text is copied, with nothing popping up', `!document.querySelector('#snackbar')?.textContent`);
   for (let i = 0; i < 40 && (await clipboard.readText()) !== 'The server is up'; i++) await new Promise((r) => setTimeout(r, 50));  // the copy goes through the app: wait for it, so it cannot land on a later step's paste
   assert.equal(await clipboard.readText(), 'The server is up', 'the selection is on the clipboard');
   await js(`getSelection().removeAllRanges()`);
