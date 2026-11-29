@@ -2368,7 +2368,8 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   // At every width the menu is at the window's left edge and the page beside it, at least 40px in, centred and 800px wide at most; the
   // foot's hint sits at the page's left under its rows, on the page's own colour (no strip); scrolled anywhere it stays in the view and
   // the page's last row stays above it; Save floats whole inside the page. Checked at the window's own size, 2000x1080 and 900x800.
-  const layout = `const b = document.querySelector('.st-savebar'), v = document.querySelector('#view-settings').getBoundingClientRect(), r = b.getBoundingClientRect(), s = document.querySelector('${SAVE}').getBoundingClientRect();
+  // Save shows only while something is unsaved
+  const layout = `const b = document.querySelector('.st-savebar'), v = document.querySelector('#view-settings').getBoundingClientRect(), r = b.getBoundingClientRect(), s = document.querySelector('${SAVE}')?.getBoundingClientRect() ?? v;
     const pg = b.closest('.st-page').getBoundingClientRect(), hint = b.lastElementChild.getBoundingClientRect();
     const m = document.querySelector('.st-main'), mr = m.getBoundingClientRect(), centred = Math.abs((pg.left - mr.left) - (mr.left + m.clientWidth - pg.right)) <= 1;
     m.scrollTop = 1e6; const rows = [...b.closest('.st-page').children].filter((x) => x !== b && x.getBoundingClientRect().height);
