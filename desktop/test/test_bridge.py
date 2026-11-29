@@ -788,7 +788,7 @@ check("scm: no upstream, nothing ahead or behind", [bridge.scm("g", SG)["repos"]
 sgit("branch", "-q", "-u", "feature")
 check("scm: the branch, its short path, the commits ahead of its upstream, the staged files (a rename with its old name) and the changes on disk (a file staged and changed again in both); a key file is left out",
       bridge.call("g", SG, "scm", {}),
-      {"repos": [{"repo": str(SR), "name": "repo", "short": "…/scm", "branch": "main", "detached": False, "upstream": "feature", "state": "", "worktree": False, "ahead": 2, "behind": 0,
+      {"repos": [{"repo": str(SR), "name": "repo", "short": "…/scm", "branch": "main", "detached": False, "upstream": "feature", "state": "", "message": "", "worktree": False, "ahead": 2, "behind": 0,
                   "staged": [{"path": "renamed.txt", "letter": "R", "from": "old.txt"}, {"path": "staged.txt", "letter": "M"}],
                   "files": [{"path": "gone.txt", "letter": "D"}, {"path": "mod.txt", "letter": "M"}, {"path": "staged.txt", "letter": "M"}, {"path": "new.txt", "letter": "U"}]}]})
 sgit("branch", "-q", "--unset-upstream")
@@ -1071,6 +1071,20 @@ w("scm_discard", paths=["f.txt"])
 check("Pop Latest Stash applies it and drops it", (w("scm_stash_do", hash=latest()["hash"], action="pop")["ok"], (WM / "f.txt").read_text(), len(w("scm_stashes")["stashes"])), (True, "s1\n", 1))
 w("scm_discard", paths=["f.txt"])
 check("Drop All Stashes", (w("scm_stash_clear")["ok"], w("scm_stashes")["stashes"]), (True, []))
+write(WM, "f.txt", "with loose\n")
+write(WM, "loose.txt", "loose\n")
+w("scm_stash", untracked=True)
+held = w("scm_stash_files", hash=latest()["hash"])["files"]
+check("View Stash of one made with Include Untracked: its untracked files too, as U, each diff read from the commit named",
+      ([(f["letter"], f["path"]) for f in held], bridge.diff("g", WG, str(WM), "loose.txt", "U", commit=held[1]["commit"])["after"], w("scm_stash_files", hash="0" * 40)["ok"]),
+      ([("M", "f.txt"), ("U", "loose.txt")], "loose\n", False))
+w("scm_stash_clear")
+here = ggit(WM, "rev-parse", "HEAD~1")
+check("Checkout to (Detached): a commit by its short hash, then a branch as it is; an unknown name or an option is refused",
+      (w("scm_checkout", branch=here[:8], detached=True)["ok"], ggit(WM, "rev-parse", "HEAD"), view()["detached"], w("scm_checkout", branch="main", detached=True)["ok"],
+       ggit(WM, "rev-parse", "HEAD") == ggit(WM, "rev-parse", "main"), w("scm_checkout", branch="nope", detached=True)["status"], w("scm_checkout", branch="--orphan=x", detached=True)["ok"],
+       w("scm_checkout", branch="main")["ok"], view()["detached"]),
+      (True, here, True, True, True, "Not checked out: w has no branch, tag or commit 'nope'.", False, True, False))
 WT, WT2 = GO / "w.worktrees" / "wt1", GO / "w.worktrees" / "wt2"
 check("Create Worktree: a new folder on a new branch, or on a tag; a relative path, a folder that exists, or no branch is refused",
       (w("scm_worktree_add", path="rel/wt", new="x")["ok"], w("scm_worktree_add", path=str(WM), new="x")["ok"], w("scm_worktree_add", path=str(WT))["ok"],
@@ -1108,19 +1122,25 @@ write(WM, "f.txt", "main\n")
 w("scm_commit", message="main side")
 ggit(WM, "checkout", "-q", "clash")
 w("scm_rebase", ref="main")
-check("a rebase stopped for conflicts: the state says so, Commit waits for the conflict, Abort Rebase ends it",
-      (view()["state"], w("scm_commit", message="x")["status"], w("scm_rebase_abort")["ok"], view()["state"], w("scm_rebase_abort")["status"]),
-      ("rebase", "Not committed: resolve the conflicts first.", True, "", "Not aborted: no rebase is in progress."))
+check("a rebase stopped for conflicts: the state and the branch it is on say so, Commit waits for the conflict, Abort Rebase ends it",
+      ((view()["state"], view()["branch"], view()["detached"]), w("scm_commit", message="x")["status"], w("scm_rebase_abort")["ok"], view()["state"], w("scm_rebase_abort")["status"]),
+      (("rebase", "clash", True), "Not committed: resolve the conflicts first.", True, "", "Not aborted: no rebase is in progress."))
 w("scm_rebase", ref="main")
 write(WM, "f.txt", "both\n")
 w("scm_stage", paths=["f.txt"])
-check("Commit continues a rebase once the conflict is staged", (w("scm_commit")["status"].startswith("w: continued the rebase."), view()["state"], log(n=2)), (True, "", ["clash", "main side"]))
+os.environ["GIT_EDITOR"] = "false"  # an editor that fails: the continue never opens one
+try:
+    check("Commit continues a rebase once the conflict is staged, never opening an editor", (w("scm_commit")["status"].startswith("w: continued the rebase."), view()["state"], log(n=2)), (True, "", ["clash", "main side"]))
+finally:
+    del os.environ["GIT_EDITOR"]
 ggit(WM, "checkout", "-q", "main")
 write(WM, "f.txt", "main again\n")
 w("scm_commit", message="main again")
 w("scm_merge", ref="clash")
 write(WM, "f.txt", "merged\n")
 w("scm_stage", paths=["f.txt"])
+check("a merge stopped: its message is git's MERGE_MSG without the comment lines", (view()["message"], "#" in (WM / ".git" / "MERGE_MSG").read_text()),
+      ("Merge branch 'clash'", True))
 check("Commit ends a merge with git's own merge message", (view()["state"], w("scm_commit")["ok"], log()[0].startswith("Merge branch 'clash'"), view()["state"]), ("merge", True, True, ""))
 check("Undo Last Commit on a merge asks first, then undoes it",
       (w("scm_undo_commit").get("need"), w("scm_undo_commit", merge_ok=True)["ok"], log()), ("merge", True, ["main again"]))
@@ -1186,7 +1206,23 @@ check("commit with nothing staged commits every change the view shows, as before
 ggit(RA, "add", "one.txt", "deploy.pem")
 check("commit refuses when a key file the view hides is staged with the rest; nothing is committed",
       (row("scm_commit", message="with key"), ggit(RA, "log", "-1", "--format=%s")),
-      ({"ok": False, "status": "Not committed: a key file is staged. Unstage it in a terminal first."}, "everything"))
+      ({"ok": False, "status": "Not committed: deploy.pem looks like a key and is staged. Unstage it in a terminal first."}, "everything"))
+ggit(RA, "reset", "-q")
+(RA / "node_modules").mkdir()
+(RA / "node_modules" / "dep.js").write_text("dep\n")
+(RA / "outside").symlink_to(D)
+ggit(RA, "add", "one.txt", "node_modules/dep.js", "outside")
+check("commit's key check is the name rule alone: a staged node_modules file and a link leading outside go in with the rest",
+      (row("scm_commit", message="deps", only="staged")["ok"], sorted(ggit(RA, "show", "--name-only", "--format=", "HEAD").split("\n"))), (True, ["node_modules/dep.js", "one.txt", "outside"]))
+(RA / "one.txt").write_text("1 changed\n")
+(RA / "loose.txt").write_text("loose\n")
+subprocess.run(["git", "init", "-q", str(RA / "nested")], check=True)
+(RA / "nested" / "n.txt").write_text("n\n")
+check("Discard All with a repository of its own among the files: refused in plain words, nothing touched",
+      (row("scm_discard", paths=["one.txt", "loose.txt", "nested/"])["status"], (RA / "one.txt").read_text(), (RA / "loose.txt").exists(), (RA / "nested" / "n.txt").exists()),
+      ("Not discarded: nested is a folder with a git repository of its own. Delete it yourself if you mean to.", "1 changed\n", True, True))
+shutil.rmtree(RA / "nested")
+(RA / "loose.txt").unlink()
 
 # ---- a file named * is only that file, never a pattern that reaches the others (or the key files the view hides) ----
 ST = D / "star" / "repo"

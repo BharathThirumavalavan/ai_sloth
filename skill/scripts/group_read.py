@@ -762,12 +762,12 @@ def question_parts(text):
 
 
 # --- the diff of one file, read only ----------------------------------------------------------------------------------
-def git_run(cwd, *args, timeout=5):
-    """(git's exit code, its output, its errors) in a folder, never asking for a password; the code is None when git
-    could not run or did not finish in time."""
+def git_run(cwd, *args, timeout=5, env=None):
+    """(git's exit code, its output, its errors) in a folder, never asking for a password, with env's variables added;
+    the code is None when git could not run or did not finish in time."""
     try:
         r = subprocess.run(["git", "--no-optional-locks", "-C", str(cwd), *args], capture_output=True, text=True, errors="replace",
-                           timeout=timeout, stdin=subprocess.DEVNULL, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+                           timeout=timeout, stdin=subprocess.DEVNULL, env={**os.environ, "GIT_TERMINAL_PROMPT": "0", **(env or {})})
     except OSError as e:
         return None, "", str(e)
     except subprocess.TimeoutExpired:
