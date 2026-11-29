@@ -586,7 +586,6 @@ async function save(force = false, gid = S.layout.focus) {
     tellFoot(rt, '');
     paintTabs();
     S.filesTree.refresh();
-    status('✓ Saved.', 'ok');
     return;
   }
   tellFoot(rt, w.changed ? `${w.error || 'The file changed on disk.'} Reload it, or keep yours?` : w.error || 'Not saved.', true, !!w.changed);

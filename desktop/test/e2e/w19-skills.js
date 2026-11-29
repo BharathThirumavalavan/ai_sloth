@@ -79,8 +79,8 @@ module.exports = (step, T) => {
     T.key('s', ['control']);
     await T.until('saved: the preview shows the new line', `!document.querySelector(${JSON.stringify(BOX)}) && [...document.querySelectorAll(${JSON.stringify(`${PAGE} .fv-md li`)})].some((l) => l.textContent === 'Then the plan.')`);
     assert.equal(fs.readFileSync(path.join(SKD, 'aisloth/skills/review-notes/SKILL.md'), 'utf8'), changed);
-    assert.deepEqual(await T.js(`return [document.querySelector('#snackbar').textContent, document.querySelector(${JSON.stringify(TAB)}).classList.contains('dirty')]`),
-      [`✓ Saved aisloth:review-notes. ${WHEN}`, false]);
+    assert.deepEqual(await T.js(`return [(document.querySelector('#snackbar')?.textContent || '').includes('review-notes'), document.querySelector(${JSON.stringify(TAB)}).classList.contains('dirty')]`),
+      [false, false], 'a plain save pops nothing up: the tab\'s dot going says it');
   });
 
   step('W19 the + of the user\'s own section asks a name: a bad one is refused in words, a good one is made and opens to be written', async () => {
