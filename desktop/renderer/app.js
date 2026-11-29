@@ -585,7 +585,7 @@ const showSideTab = (tab) => {
   else setLayout(Layout.pick(S.layout, tab));
 };
 const CHAT_TAB = { kind: 'chat', key: 'chat' };
-const showChat = () => { setLayout(Layout.open({ ...S.layout, activity: 'chat', sideOpen: true }, CHAT_TAB)); };
+const showChat = () => setLayout(Layout.open({ ...S.layout, activity: 'chat', sideOpen: true }, CHAT_TAB));
 
 function paintSideBar() {
   const order = S.st.side_bar || [], [tab, shown] = sideTab();
