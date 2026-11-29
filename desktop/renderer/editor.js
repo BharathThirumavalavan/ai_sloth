@@ -160,5 +160,22 @@
   // the theme's colours changed: every open editor takes them at once
   const retheme = () => loading?.then((monaco) => { theme(monaco); monaco.editor.setTheme('sloth'); });
 
-  root.Editor = { load, OPTIONS, colourBlock, styleOf, problems, onProblems, retheme };
+  // A Markdown text being written (a note, a skill): an editor of its own on the files' options, with no minimap.
+  // Ctrl+S and Esc (no find or suggestion open) call onSave and onRevert; dispose() ends it with its model.
+  function writer(host, text, { label, placeholder, focus = true, onChange, onSave, onRevert } = {}) {
+    const w = { model: null, ed: null, gone: false, get value() { return w.model ? w.model.getValue() : text; },
+      dispose() { w.gone = true; w.ed?.dispose(); w.model?.dispose(); } };
+    load().then((monaco) => {
+      if (w.gone) return;
+      w.model = monaco.editor.createModel(text, 'markdown');
+      w.ed = monaco.editor.create(host, { ...OPTIONS, model: w.model, minimap: { enabled: false }, wordWrap: 'on', ariaLabel: label, placeholder });
+      w.ed.addAction({ id: 'sloth.save', label: 'Save', keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS], run: () => onSave?.() });
+      w.ed.addAction({ id: 'sloth.revert', label: 'Revert changes', keybindings: [monaco.KeyCode.Escape], precondition: '!findWidgetVisible && !suggestWidgetVisible', run: () => onRevert?.() });
+      w.model.onDidChangeContent(() => onChange?.(w.model.getValue()));
+      if (focus) w.ed.focus();
+    });
+    return w;
+  }
+
+  root.Editor = { load, OPTIONS, colourBlock, styleOf, problems, onProblems, retheme, writer };
 })(window);
