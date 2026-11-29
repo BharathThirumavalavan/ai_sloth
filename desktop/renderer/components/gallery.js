@@ -74,6 +74,12 @@
     row(...['standard', 'filled', 'tonal', 'outlined'].flatMap((v) => [
       cell(`${v} off`, M3.iconButton({ icon: 'star', label: 'Star', variant: v, toggle: true })),
       cell(`${v} on`, M3.iconButton({ icon: 'star', label: 'Star', variant: v, toggle: true, selected: true }))])));
+  section('fab-menu', 'Floating action button and FAB menu',
+    row(cell('FAB at rest', M3.fab({ icon: 'edit', label: 'Edit this note' })),
+      cell('menu open', h('div', { id: 'fab-menu-demo' }, M3.fabMenu({ icon: 'edit', label: 'Edit this note', closeLabel: 'Cancel', open: true,
+        items: [{ id: 'save', icon: 'check', label: 'Save', variant: 'filled' }, { id: 'cancel', icon: 'close', label: 'Cancel' }, { id: 'delete', icon: 'delete', label: 'Delete' }] }))),
+      cell('asking', M3.fabMenu({ icon: 'edit', label: 'Edit this note', open: true,
+        items: [{ question: 'Delete this note?', answers: [{ id: 'yes', label: 'Delete', tone: 'yes' }, { id: 'no', label: 'Keep', variant: 'text' }] }] }))));
   section('button-group', 'Button groups and the action pill',
     row(cell('one toggle', M3.buttonGroup({ buttons: [M3.iconButton({ icon: 'edit', label: 'Edit this note', toggle: true, size: 48 })] })),
       cell('connected, one selected', M3.buttonGroup({ label: 'View', buttons: [M3.iconButton({ icon: 'code', label: 'Source', toggle: true, size: 48 }),

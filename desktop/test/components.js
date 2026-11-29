@@ -5,7 +5,7 @@ const { app, BrowserWindow } = require('electron');
 const { driver, sleep, drawnRgb } = require('./drive');
 
 const GALLERY = path.join(__dirname, '../renderer/components/gallery.html');
-const SECTIONS = ['bubble', 'approval', 'link-chip', 'table', 'chat-input', 'reply', 'badges', 'button', 'icon-button', 'button-group',
+const SECTIONS = ['bubble', 'approval', 'link-chip', 'table', 'chat-input', 'reply', 'badges', 'button', 'icon-button', 'fab-menu', 'button-group',
   'chip-filter', 'chip-assist', 'chip-input', 'text-field', 'dropdown', 'chip-status', 'switch', 'checkbox', 'list', 'rail', 'tabs', 'editor-tab', 'header', 'brand', 'card', 'floating-card', 'menu',
   'dialog', 'tooltip', 'divider', 'avatar', 'elevation', 'agent-row', 'agents-chip', 'stage-list', 'stage-card', 'board', 'status-bar', 'search-field', 'approval-card', 'rules', 'review-comment', 'status-line'];
 const SETTLE = 900;  // the slowest spring here (spatial default: 380, damping 0.8) is within 1% of its end by then
@@ -220,6 +220,15 @@ app.whenReady().then(async () => {
         b.click(); await new Promise((r) => setTimeout(r, ${SETTLE})); const off = shape(); b.remove();
         return [on, off]`);
       assert.deepEqual(r, [['true', true, '', 12], ['false', false, '', 14]]);
+    });
+
+    await step('FAB menu: a 56px FAB with the large corner; open, it is a close button and the items stack above it, right-aligned; a click reaches onToggle', async () => {
+      const r = await js(`let got = 0; const shut = M3.fabMenu({ icon: 'edit', label: 'Edit', onToggle: () => { got++; } }), f = shut.querySelector('button');
+        document.body.append(shut); f.click(); const rest = [f.offsetHeight, parseFloat(getComputedStyle(f).borderTopLeftRadius), f.querySelector('.icon').textContent, f.getAttribute('aria-expanded'), got]; shut.remove();
+        const m = document.querySelector('#fab-menu-demo'), items = [...m.querySelectorAll('[role=menuitem]')], close = m.querySelector('[aria-expanded]');
+        const rights = items.map((b) => Math.round(b.getBoundingClientRect().right)), cr = close.getBoundingClientRect();
+        return [rest, close.querySelector('.icon').textContent, close.getAttribute('aria-expanded'), items.map((b) => b.dataset.act + ':' + b.dataset.variant), rights.every((x) => x === rights[0]), items.every((b) => b.getBoundingClientRect().bottom <= cr.top)]`);
+      assert.deepEqual(r, [[56, 16, 'edit', 'false', 1], 'close', 'true', ['save:filled', 'cancel:elevated', 'delete:elevated'], true, true]);
     });
 
     await step('button group: one elevated pill of 48px buttons that touch; outer corners round, inner ones 8px, a selected one 12px all round', async () => {
