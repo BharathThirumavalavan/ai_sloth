@@ -47,7 +47,7 @@ module.exports = (step, T) => {
     await T.js(`hideSession('builder'); go('chat')`);
   });
 
-  step('W37 notepad: the edit FAB at rest; editing, a filled Save and a ⋮ menu with Revert changes and Delete, both plain; Delete asks in words with a red yes; Keep, Revert, Esc and Save', async () => {
+  step('W37 notepad: the edit FAB at rest; editing, a filled Save and a ⋮ menu with Revert changes and Delete, both plain; Delete asks above a red ✓ and a plain ×; Keep, Revert, Esc and Save', async () => {
     await openNote();
     assert.deepEqual(await look('note-edit'), ['fab', 'edit', 'Edit this note']);
     assert.deepEqual(await filled(), [], 'nothing highlighted at rest');
@@ -58,13 +58,15 @@ module.exports = (step, T) => {
     await T.click(ACT('note-more'));
     await T.until('the ⋮ menu, above it', `((m, b) => m && m.getBoundingClientRect().bottom <= b.getBoundingClientRect().top)(document.querySelector('[role=menu][aria-label="More actions"]'), document.querySelector('${ACT('note-more')}'))`);
     assert.deepEqual(await T.js(`const m = document.querySelector('[role=menu][aria-label="More actions"]'); return [[...m.querySelectorAll('[role=menuitem]')].map((r) => r.dataset.value + ':' + r.textContent + ':' + r.classList.contains('text-error')), !!m.querySelector('[role=separator]')]`),
-      [['note-revert:undoRevert changesEsc:false', 'note-delete:deleteDelete:false'], true], 'Revert changes, then Delete below a divider, both plain: only the question\'s yes is red');
+      [['note-revert:undoRevert changesEsc:false', 'note-delete:deleteDelete:false'], true], 'Revert changes, then Delete below a divider, both plain: only the question\'s ✓ is red');
     await T.shot('w37-note-editing');
     await T.click(ROW('note-delete'));
     await T.until('asks', `!!document.querySelector('${ACT('note-delete-yes')}')`);
-    assert.deepEqual(await menu(), ['note-delete-yes:filled', 'note-delete-no:text'], 'it asks in the same spot, Save out of the way');
-    assert.equal(await T.text(`${G} [data-edit] [role=group]`), 'Delete this note?DeleteKeep', 'the question in words: a filled red Delete and a plain Keep');
-    assert.deepEqual(await filled(), ['note-delete-yes'], 'Delete is the one filled button while it asks');
+    assert.deepEqual(await T.js(`const q = document.querySelector('${G} [data-edit] [role=group]'), [yes, no] = q.querySelectorAll('.button-group button'), bg = (b) => getComputedStyle(b).backgroundColor;
+      return [q.firstElementChild.textContent, q.firstElementChild.getBoundingClientRect().bottom <= yes.getBoundingClientRect().top, [yes, no].map((b) => [b.dataset.act, b.querySelector('.icon').textContent, b.getAttribute('aria-label'), b.dataset.tip]),
+        bg(yes) !== 'rgba(0, 0, 0, 0)', bg(no) === 'rgba(0, 0, 0, 0)', document.querySelectorAll('${G} [data-edit] button').length]`),
+      ['Delete this note?', true, [['note-delete-yes', 'check', 'Yes, delete this note', 'Yes, delete this note'], ['note-delete-no', 'close', 'No, keep it', 'No, keep it']], true, true, 2],
+      'the question\'s words above one joined pill: a filled red ✓ and a plain ×, nothing else in the spot');
     await T.shot('w37-note-delete-ask');
     await T.click(ACT('note-delete-no'));
     await T.until('Keep: back to editing', `!!document.querySelector('${ACT('note-save')}') && !document.querySelector('#pad-box').hidden`);
@@ -261,8 +263,8 @@ module.exports = (step, T) => {
     assert.deepEqual(await filled(), ['skill-save'], 'Save is the only filled button');
     await pick('skill', 'skill-remove');
     await T.until('asks', `!!document.querySelector('${ACT('skill-remove-yes')}')`);
-    assert.deepEqual(await menu(), ['skill-remove-yes:filled', 'skill-remove-no:text']);
-    assert.equal(await T.text(`${G} [data-edit] [role=group]`), 'Remove this skill?RemoveKeep');
+    assert.deepEqual(await T.js(`const q = document.querySelector('${G} [data-edit] [role=group]'); return [q.firstElementChild.textContent, [...q.querySelectorAll('.button-group button')].map((b) => b.dataset.act + ':' + b.querySelector('.icon').textContent), document.querySelectorAll('${G} [data-edit] button').length]`),
+      ['Remove this skill?', ['skill-remove-yes:check', 'skill-remove-no:close'], 2]);
     await T.shot('w37-skill-remove-ask');
     await T.click(ACT('skill-remove-no'));
     await T.until('Keep: back to editing', `!!document.querySelector('${ACT('skill-save')}')`);
