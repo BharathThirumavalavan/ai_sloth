@@ -59,9 +59,7 @@
   // M3 Expressive's button shapes, one rule for every button: round at rest, the medium corner while a toggle is
   // selected, the small corner while pressed, on a smooth spring with no bounce; a floating button keeps the large corner.
   const SHAPE = { rest: 'rounded-full', selected: 'rounded-medium', floating: 'rounded-large', pressed: '8px', spring: 'standard' };
-  // A connected button group: the outer corners round, the inner ones tight; the selected one round all over.
-  const groupShape = (i, n, selected) => (selected || n === 1 ? 'rounded-full'
-    : i === 0 ? 'rounded-l-full rounded-r-extra-small' : i === n - 1 ? 'rounded-l-extra-small rounded-r-full' : 'rounded-extra-small');
+  // A connected button group (.button-group) tightens its buttons' inner corners: theme.css.
 
   // The corners of one element or several spring from the old shape to the new one, then the classes own it again.
   function morphCorners(els, change) {
@@ -155,5 +153,5 @@
     return target;
   }
 
-  Object.assign(M3, { h, icon, STATUS_ROLES, still, spring, animate, cornerRadius, SHAPE, groupShape, selectShape, morphCorners, pressMorph, pressShapes, enter, arrowTarget, onArrows, tooltip, tooltipEl });
+  Object.assign(M3, { h, icon, STATUS_ROLES, still, spring, animate, cornerRadius, SHAPE, selectShape, morphCorners, pressMorph, pressShapes, enter, arrowTarget, onArrows, tooltip, tooltipEl });
 })(window);

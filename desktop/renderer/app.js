@@ -1216,7 +1216,7 @@ function wire() {
   addEventListener('focus', paintSecrets);  // the ai_sloth command or another window may have changed them
   document.querySelectorAll('.group').forEach(wireFold);
   document.querySelectorAll('button.add[title], button.icon-btn[title]').forEach((b) => M3.tooltip(b, b.title));  // the page's own icon buttons
-  M3.pressShapes(':is(.icon-btn, button.add, .pin, .st-btn, .st-save, .rv-submit, .tiny, .alert-restart, .fv-act, .fv-find-open, .fv-copy, .fv-find button, #mode-box .ap-buttons button, #tasks-list button, #tasks-pages button, .group-actions > button, .member-line .twist, .plan-old):not(:disabled)');  // buttons made by hand
+  M3.pressShapes(':is(.icon-btn, button.add, .pin, .st-btn, .st-save, .tiny, .alert-restart, #mode-box .ap-buttons button, #tasks-list button, #tasks-pages button, .group-actions > button, .member-line .twist, .plan-old):not(:disabled)');  // buttons made by hand
   $('#files-refresh').dataset.refresh = 'files';
   Panes.reloads('files', () => S.filesTree.refresh());
   Panes.reloads('team', refreshTeam);
