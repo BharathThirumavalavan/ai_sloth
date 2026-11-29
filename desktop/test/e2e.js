@@ -2539,9 +2539,10 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'preset.json'), 'utf8')).connections, { task_platform: 'linear', messages: null, tools: ['agent-smith'] });
   // a built-in preset takes connections too, kept in the settings file; set back to none after
   await choose('[data-preset-pick]', 'medium');
-  await until('built in, and open to change', `!document.querySelector('[data-connection="messages"]').disabled && !!document.querySelector(SAVE)`);
+  await until('built in, and open to change', `!document.querySelector('[data-connection="messages"]').disabled`);
   for (const slack of ['slack', '']) {
     await choose('[data-connection="messages"]', slack);
+    await until('changed: Save shows', `!!document.querySelector('${SAVE}')`);
     await click(SAVE);
     await until('saved', `document.querySelector('.st-said.ok')?.textContent.startsWith('Saved preset medium.')`);
     await until('Medium keeps its connections in the settings file', async () => read().presets.medium.connections.messages === (slack || null));
