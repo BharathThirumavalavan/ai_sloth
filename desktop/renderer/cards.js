@@ -76,6 +76,7 @@ function exactBlock(c) {
   if (c.kind === 'pull-request') return [kv('Repository', e.repo), kv('From the branch', e.head), kv('Into the branch', e.base), e.draft ? kv('Opened as', 'a draft') : null, boxed('The title, exactly', e.title), boxed('The description, exactly', e.body)];
   if (c.kind === 'pull-request-edit') return [kv('Repository', e.repo), kv('Pull request', `#${e.number}`), boxed('The new title, exactly', e.title), boxed('The new description, exactly', e.body)];
   if (c.kind === 'linear-comment') return [kv('Issue', e.issue), called(e.issue_title, 'the issue is the one with the key above'), kv('Posted from', e.account), boxed('The comment, exactly', e.body)];
+  if (c.kind === 'secret-use') return [kv('Secrets', (e.secrets || []).join(', ')), kv('Programs', (e.programs || []).join(', ')), boxed('The command that asked, exactly', e.command)];
   if (c.kind === 'slack-message') return [kv('Sent to', `the channel with the id ${e.channel}`), called(e.channel_name, 'the message goes to the id above'), kv('Sent from', e.account), e.thread_ts ? kv('In the thread', e.thread_ts) : null, boxed('The message, exactly', e.text)];
   return [];
 }
@@ -178,7 +179,7 @@ async function answerPerm(p, choice) {
 }
 
 // ---- hands-on and vibe mode: the chip in the footer, and the warning the user agrees to ---------------------------
-const KIND_WORDS = { implement: 'start of work on a plan', commit: 'commit', push: 'push', 'pull-request': 'pull request', 'pull-request-edit': 'pull request change', 'linear-comment': 'Linear comment', 'slack-message': 'Slack message' };
+const KIND_WORDS = { 'secret-use': 'use of saved secrets', implement: 'start of work on a plan', commit: 'commit', push: 'push', 'pull-request': 'pull request', 'pull-request-edit': 'pull request change', 'linear-comment': 'Linear comment', 'slack-message': 'Slack message' };
 
 // The three positions, from asking everything to asking almost nothing. One line each: this box must read at a glance.
 const MODE_LEVELS = [

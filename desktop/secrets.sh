@@ -1,5 +1,5 @@
-# Use a task's saved secrets inside one command. Each task's folder links to this file as secrets.sh:
-#   source <task folder>/secrets.sh && curl -H "Authorization: Bearer $ACCESS_TOKEN" ...
+# A task's saved secrets as variables. Each task's folder links to this file as secrets.sh; a session's use_secret
+# tool (skill/scripts/notepad_mcp.py) loads it for one command, and the guard refuses a session sourcing it itself.
 # Every secret the user saved in the ai_sloth window becomes a variable of its own name, for that command only:
 # first the ones saved for every task, then this task's own, so a task's own secret wins over a shared one of the
 # same name. The values are in the desktop keyring (a <NAME>.keyring file says so), or in a gpg file where there was
