@@ -633,21 +633,29 @@ def messages(g):
     return [{**m, "step": stages.stage_at(stage, m["time"])} for m in out]
 
 
-def smith_log(g, role):
-    """[[question, answer or None]] a session asked Agent Smith, from the task's smith.jsonl; None before any. An answered
-    row takes the place of the oldest question still waiting: the user's from the window, until its session asks."""
-    out = []
+SMITH_WAIT = float(os.environ.get("AI_SLOTH_SMITH_WAIT", "600"))  # seconds before a waiting question shows no answer yet
+
+
+def smith_log(g, role, on=False):
+    """[[question, answer or None, what shows in its place: None (waiting), "Failed: <why>" or "No answer yet"]] a
+    session asked Agent Smith, from the task's smith.jsonl. An answered or failed row takes the place of the oldest
+    question still waiting: the user's from the window, until its session asks. None before any, unless on (the
+    task's preset gives its sessions the agent-smith tool): then [] so the user can ask first."""
+    out, late = [], epoch(now()) - SMITH_WAIT
     for r in jsonl(g / "smith.jsonl"):
         if r.get("role") != role:
             continue
-        row = [str(r.get("q") or ""), None if r.get("a") is None else str(r["a"])]
+        row = [str(r.get("q") or ""), None if r.get("a") is None else str(r["a"]), f"Failed: {r['failed']}" if r.get("failed") else None]
         # shortcut: a session's own question answered first fills the user's waiting one; pair by an id if that misleads
-        waiting = next((x for x in out if x[1] is None), None) if row[1] is not None else None
+        done = row[1] is not None or row[2] is not None
+        waiting = next((x for x in out if x[1] is None and x[2] in (None, "No answer yet")), None) if done else None
         if waiting:
             waiting[:] = row
         else:
+            if not done and (epoch(r.get("at")) or 0) <= late:
+                row[2] = "No answer yet"
             out.append(row)
-    return out or None
+    return out or ([] if on else None)
 
 
 SMITH_CHATS = Path(os.environ.get("AGENT_SMITH_CHATS", "~/.config/agent-smith-mcp/chats.json")).expanduser()
