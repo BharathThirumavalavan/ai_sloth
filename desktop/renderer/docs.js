@@ -21,15 +21,15 @@ const crumbsOf = (rel) => rel.split('/').map((text, i, all) => ({ text, reveal: 
 // shows it, moved into the group whose tab is shown; without one the group makes a page of its own for the kind.
 // name, note (grey words after the name), cls (classes on its tab: a file with errors is red), title (its tooltip),
 // icon. glyph: its tab's Material Symbol (a file's tab without one shows its type). hides: its × only hides the tab. paint(tab, { group, host }): draws it. path and
-// rel: what Copy Path and Copy Relative Path copy. crumbs: its breadcrumbs, [{ text, reveal (a path in Files) }].
+// rel: what Copy Path and Copy Relative Path copy. text: what Copy all copies, else the page's words. crumbs: its breadcrumbs, [{ text, reveal (a path in Files) }].
 // reveal(tab): Reveal in Side Bar. dirty(tab): edits not saved, for a kind that is not a Monaco model (settings).
 const TABS = {
   chat: { view: 'chat', page: '#page-chat', glyph: 'forum', name: () => 'Chat', title: () => 'The chat with the coordinator (ctrl+alt+i)', icon: () => shellIcon('chat'), paint: () => {} },
   settings: { view: 'settings', page: '#view-settings', glyph: 'settings', name: () => 'Settings', title: () => 'Settings (ctrl+,)', icon: () => shellIcon('settings'), paint: () => paintSettingsTab(), dirty: () => Settings.dirty() },
   file: { view: 'file', name: (t) => (t.path ? base(t.path) : 'New file'), title: (t) => t.path || 'New file', icon: (t) => Files.iconFor(t.path ? base(t.path) : 'new.txt'), paint: (t, at) => paintFileTab(t, at),
-    path: (t) => t.path && `${S.st?.cwd || ''}/${t.path}`, rel: (t) => t.path, crumbs: (t) => (t.path ? crumbsOf(t.path) : null), reveal: (t) => t.path && revealInFiles(t.path) },
+    text: (t) => D.open.get(t.key)?.r?.text, path: (t) => t.path && `${S.st?.cwd || ''}/${t.path}`, rel: (t) => t.path, crumbs: (t) => (t.path ? crumbsOf(t.path) : null), reveal: (t) => t.path && revealInFiles(t.path) },
   doc: { view: 'file', name: (t) => base(t.href), title: (t) => t.href, icon: (t) => Files.iconFor(base(t.href)), paint: (t, at) => paintFileTab(t, at),
-    path: (t) => t.href, rel: (t) => inFolder(t.href) || t.href, crumbs: (t) => t.href.split('/').filter(Boolean).slice(-3).map((text) => ({ text })) },
+    text: (t) => D.open.get(t.key)?.r?.text, path: (t) => t.href, rel: (t) => inFolder(t.href) || t.href, crumbs: (t) => t.href.split('/').filter(Boolean).slice(-3).map((text) => ({ text })) },
   diff: { view: 'diff', page: '#view-diff', name: (t) => base(t.path), note: (t) => (t.commit ? t.commit.slice(0, 7) : STAGES[t.stage || 'changes']),
     title: (t) => `${base(t.repo)}/${t.path}`, icon: (t) => Files.iconFor(base(t.path)), paint: (t) => paintDiffTab(t),
     path: (t) => `${t.repo}/${t.path}`, rel: (t) => diffRel(t) || `${base(t.repo)}/${t.path}`,
@@ -50,20 +50,23 @@ const isDirty = (key) => {
 // a page of the window (the chat's, a change's) is on screen: in a group, as that group's shown tab
 const shownPage = (sel) => !$(sel).hidden && !!$(sel).closest('.group-body');
 
-// The icons at the right of a group's tab strip, for the tab it shows: the kind's own, then Split and the list of
-// tabs. One: { id, kind (a tab kind, or '*' for every tab), title (or title(tab, group)), icon (a files.js or shell.js icon name) or text (a
-// worded button), order (low first), run(tab, group, button), when(tab, group), pressed(tab, group), disabled(tab, group) }.
+// A tab's actions. place 'top': an icon at the right of its group's tab strip; 'float': a button in the floating group
+// named by group, at the page's bottom right; 'centre': a worded button at the page's bottom centre.
+// One: { id, kind (a tab kind, or '*' for every tab), place, group, title, icon and text (each a value or (tab, group) => value: a files.js or shell.js
+// icon on top, a Material Symbol name below), tone ('danger' or 'yes'), order (low first), run(tab, group, button), when(tab, group), pressed(tab, group), disabled(tab, group) }.
 let ACTIONS = [
-  // VS Code's markdown preview: Show Source on the preview, Open Preview on the source
-  { id: 'md-source', kind: '*', order: 30, title: 'Show source', icon: 'go-file', when: (t) => mdMode(t) === 'rendered', run: (t) => mdShow(t, 'raw') },
-  { id: 'md-preview', kind: '*', order: 30, title: 'Open preview', icon: 'eye', when: (t) => mdMode(t) === 'raw', run: (t) => mdShow(t, 'rendered') },
-  { id: 'review', kind: 'diff', order: 20, run: () => submitReview(), disabled: () => !review().length,
-    get text() { const n = review().length; return n ? `Submit review (${n})` : 'Submit review'; },
-    get title() { return review().length ? 'Send every comment to the coordinator, to be fixed' : 'Add a comment with the + beside a line first'; } },
-  { id: 'diff-inline', kind: 'diff', order: 30, title: 'One column', icon: 'one-column', when: () => prefs.split, run: () => diffSplit(false) },
-  { id: 'diff-split', kind: 'diff', order: 30, title: 'Side by side', icon: 'side-by-side', when: () => !prefs.split, run: () => diffSplit(true) },
-  { id: 'split', kind: '*', order: 900, title: 'Split Right (ctrl+\\)', icon: 'split-right', run: (t, gid) => splitTab(gid, t.key, 'right') },
-  { id: 'tabs', kind: '*', order: 1000, title: 'Show the open tabs', icon: 'more', run: (t, gid, b) => tabList(gid, b) },
+  // VS Code's markdown preview: one toggle, pressed while the preview shows
+  { id: 'md-view', kind: '*', place: 'float', group: 'view', order: 30, when: (t) => !!mdMode(t), pressed: (t) => mdMode(t) === 'rendered',
+    icon: (t) => (mdMode(t) === 'rendered' ? 'visibility' : 'code'), title: (t) => (mdMode(t) === 'rendered' ? 'Preview: click for the source' : 'Source: click for the preview'),
+    run: (t) => mdShow(t, mdMode(t) === 'rendered' ? 'raw' : 'rendered') },
+  { id: 'review', kind: 'diff', place: 'centre', order: 20, icon: 'send', run: () => submitReview(), when: () => review().length > 0, disabled: () => !review().length,
+    text: () => `Submit review · ${review().length}`, title: 'Send every comment to the coordinator, to be fixed' },
+  { id: 'diff-view', kind: 'diff', place: 'float', group: 'view', order: 30, pressed: () => prefs.split, icon: () => (prefs.split ? 'vertical_split' : 'view_agenda'),
+    title: () => (prefs.split ? 'Side by side: click for one column' : 'One column: click for side by side'), run: () => diffSplit(!prefs.split) },
+  // Settings' Save shows only while something is not saved, and saves the page shown
+  { id: 'settings-save', kind: 'settings', place: 'float', group: 'save', order: 10, icon: 'save', text: 'Save', title: 'Save your changes', when: () => Settings.canSave(), run: () => Settings.save() },
+  { id: 'split', kind: '*', place: 'top', order: 900, title: 'Split Right (ctrl+\\)', icon: 'split-right', run: (t, gid) => splitTab(gid, t.key, 'right') },
+  { id: 'tabs', kind: '*', place: 'top', order: 1000, title: 'Show the open tabs', icon: 'more', run: (t, gid, b) => tabList(gid, b) },
 ];
 
 // ---- the tabs ---------------------------------------------------------------------------------------------------
@@ -154,7 +157,15 @@ function groupOnPage(id) {
   if (g) return g;
   const strip = h('div', { class: 'doc-tabs', role: 'tablist', 'aria-label': 'Open tabs' }), actions = h('span', { class: 'group-actions' });
   const crumbs = h('div', { class: 'crumbs', 'aria-label': 'Where this file is', hidden: true }), body = h('div', { class: 'group-body' });
-  g = { id, strip, actions, crumbs, body, views: {}, busy: null, overlay: null, code: null, codeEl: null, codeFor: null, codeKey: null, viewStates: {}, doc: null, find: null,
+  const groups = h('div', { class: 'flex items-center gap-3' });
+  const float = h('div', { class: 'page-actions pointer-events-auto absolute bottom-6 right-6 flex items-center gap-3', role: 'toolbar', 'aria-label': 'Page actions' }, groups);
+  const centre = h('div', { class: 'page-actions pointer-events-auto absolute bottom-6 left-1/2 flex -translate-x-1/2' });
+  const pill = withId(M3.actionPill({ label: 'The selection', actions: [{ id: 'copy-all', icon: 'content_copy', label: 'Copy all', onClick: () => copyAll(id) },
+    { id: 'copy-pad', icon: 'note_stack_add', label: 'Copy to notepad', onClick: () => copyToPad(id) }] }), null, { class: 'sel-pill pointer-events-auto absolute top-3 left-1/2 -translate-x-1/2' });
+  pill.hidden = true;
+  const over = h('div', { class: 'page-over pointer-events-none absolute inset-0 z-10' }, pill, centre, float);
+  body.append(over);
+  g = { id, strip, actions, float, groups, centre, pill, over, crumbs, body, views: {}, busy: null, overlay: null, code: null, codeEl: null, codeFor: null, codeKey: null, viewStates: {}, doc: null, find: null,
     el: h('section', { class: 'egroup', 'data-group': id, 'aria-label': 'Editor group' }, h('div', { class: 'tab-bar' }, strip, actions), crumbs, body) };
   G.set(id, g);
   wireGroup(g);
@@ -162,7 +173,7 @@ function groupOnPage(id) {
 }
 // A group that left the layout: the window's own pages it held wait in #pages again, and its editor goes.
 function dropGroup(g) {
-  const own = new Set([g.busy, g.none, g.overlay, ...Object.values(g.views)]);
+  const own = new Set([g.busy, g.none, g.overlay, g.over, ...Object.values(g.views)]);
   for (const el of [...g.body.children]) if (!own.has(el)) { el.hidden = true; el._tab = null; $('#pages').append(el); }
   g.code?.dispose();
   g.el.remove();
@@ -247,7 +258,7 @@ function showPage(g, tab, owner) {
     host = page;
   } else if (T) host = g.views[T.view] || (g.views[T.view] = g.body.appendChild(h('section', { class: `view view-${T.view}` })));
   else host = g.none || (g.none = g.body.appendChild(noTabs()));
-  for (const el of g.body.children) if (el !== g.overlay) el.hidden = el !== host;
+  for (const el of g.body.children) if (el !== g.overlay && el !== g.over) el.hidden = el !== host;
   if (host === g.none || host === g.busy || (host._tab === tab.key && host._group === g.id)) return;
   host._tab = tab.key;
   host._group = g.id;
@@ -287,12 +298,28 @@ function tabOnStrip({ t, gid, T, name, note, cls, on, dirty, preview }) {
   return withId(tab, null, { ...attrs, class: [attrs.class, 'doc-tab', cls, dirty && 'dirty', preview && 'preview', t.pinned && 'pinned'].filter(Boolean).join(' ') });
 }
 const actionsFor = (tab, gid) => ACTIONS.filter((a) => (a.kind === '*' || a.kind === tab.kind) && (!a.when || a.when(tab, gid))).sort((a, b) => a.order - b.order);
+const valueOf = (v, tab, gid) => (typeof v === 'function' ? v(tab, gid) : v);
 function paintActions(g, tab) {
-  const list = tab ? actionsFor(tab, g.id).map((a) => ({ a, title: typeof a.title === 'function' ? a.title(tab, g.id) : a.title, pressed: a.pressed ? !!a.pressed(tab, g.id) : null, off: !!a.disabled?.(tab, g.id) })) : [];
-  keyed(g.actions, [tab?.key, list.map(({ a, title, pressed, off }) => [a.id, title, a.text, a.icon, pressed, off])], () => list.map(({ a, title, pressed, off }) => M3.tooltip(a.text
-    ? withId(M3.button({ label: a.text, variant: 'tonal', disabled: off }), null, { class: 'worded', 'data-action': a.id, 'aria-label': title })
-    : h('button', { type: 'button', 'data-action': a.id, 'aria-label': title, 'aria-pressed': pressed === null ? null : String(pressed), disabled: off },
-      a.icon && (SHELL_ICONS[a.icon] ? shellIcon(a.icon) : Files.icon(a.icon))), title)));
+  const list = tab ? actionsFor(tab, g.id).map((a) => ({ a, title: valueOf(a.title, tab, g.id), icon: valueOf(a.icon, tab, g.id), text: valueOf(a.text, tab, g.id),
+    pressed: a.pressed ? !!a.pressed(tab, g.id) : null, off: !!a.disabled?.(tab, g.id) })) : [];
+  const at = (place) => list.filter((x) => x.a.place === place);
+  const top = at('top'), float = at('float'), centre = at('centre');
+  keyed(g.actions, [tab?.key, top.map(({ a, title, icon, pressed, off }) => [a.id, title, icon, pressed, off])], () => top.map(({ a, title, icon, pressed, off }) => M3.tooltip(
+    h('button', { type: 'button', 'data-action': a.id, 'aria-label': title, 'aria-pressed': pressed === null ? null : String(pressed), disabled: off },
+      icon && (SHELL_ICONS[icon] ? shellIcon(icon) : Files.icon(icon))), title)));
+  // a worded action is an M3 extended button: filled teal and raised
+  const extended = ({ a, title, icon, text, off }) => M3.tooltip(withId(M3.button({ label: text, icon, size: 48, disabled: off }), null, { 'data-action': a.id, 'aria-label': title, class: 'shadow-level-3' }), title);
+  keyed(g.centre, [tab?.key, centre.map(({ a, title, icon, text, off }) => [a.id, title, icon, text, off])], () => centre.map(extended));
+  // the buttons stay while only their state changes, so a toggle morphs into its new state
+  const names = [...new Set(float.map((x) => x.a.group))], was = new Set([...g.groups.children].map((el) => el.dataset.group));
+  if (keyed(g.groups, [tab?.key, float.map(({ a, pressed, text }) => [a.id, a.group, pressed !== null, text])], () => names.map((name) => {
+    const mine = float.filter((x) => x.a.group === name);
+    return withId(mine[0].text ? extended(mine[0]) : M3.buttonGroup({ buttons: mine.map(({ a, title, icon, pressed, off }) => withId(M3.iconButton({ icon, label: title, toggle: pressed !== null, selected: !!pressed, size: 48, disabled: off }),
+      null, { 'data-action': a.id, 'data-tone': a.tone })) }), null, { 'data-group': name });
+  }))) {
+    for (const el of g.groups.children) if (!was.has(el.dataset.group)) M3.enter(el);
+  }
+  for (const { a, title, icon, text, pressed, off } of float) if (!text) g.groups.querySelector(`[data-action="${a.id}"]`).set({ selected: pressed ?? undefined, icon, label: title, disabled: off });
 }
 function paintCrumbs(g, tab) {
   const segs = (tab && tabKind(tab).crumbs?.(tab)) || null;
@@ -356,7 +383,7 @@ function wireGroup(g) {
   g.strip.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset.key) { e.preventDefault(); showTab(e.target.dataset.key, g.id); } });
   g.strip.addEventListener('contextmenu', (e) => { const t = e.target.closest('[data-key]'); if (t) { e.preventDefault(); tabMenu(g.id, t.dataset.key, e); } });
   g.strip.addEventListener('wheel', (e) => { if (!e.deltaX) g.strip.scrollLeft += e.deltaY; }, { passive: true });  // the wheel scrolls a full strip sideways
-  g.actions.addEventListener('click', (e) => {
+  for (const el of [g.actions, g.float, g.centre]) el.addEventListener('click', (e) => {
     const b = e.target.closest('[data-action]'), tab = activeTab(g.id);
     if (b && tab) ACTIONS.find((a) => a.id === b.dataset.action)?.run(tab, g.id, b);
   });
@@ -498,8 +525,6 @@ function theFilePage() {
   S.fileFind = on?.find ?? null;
   if (D.fileShown === shown) return;
   D.fileShown = shown;
-  const float = on?.fileBody.querySelector('.fv-float');
-  if (float && S.shareBtn) float.append(S.shareBtn);
   paintSuggest();
 }
 
@@ -659,9 +684,36 @@ function fileMenu(path, folder, row) {
 async function pinFile(f, picked) {
   if (!f || !picked) return null;
   if (f.private) return status('Not added: this file is never shown to a session.', 'bad');
-  const r = await api.call('pad_add', { title: `From ${f.name}`, text: /\.md$/i.test(f.name) ? picked : `\`\`\`\n${picked}\n\`\`\`` });
+  const r = await api.call('pad_add', { title: `From ${f.name}`, text: f.prose || /\.md$/i.test(f.name) ? picked : `\`\`\`\n${picked}\n\`\`\`` });
   if (r.ok) refreshState(true);
   return status(r.ok ? '✓ Added to the notepad.' : `Not added to the notepad: ${r.error || 'it was refused.'}`, r.ok ? 'ok' : 'bad');
+}
+
+// The text of the page a group shows (a note, a preview, the chat): what select-all selects and Copy all copies.
+const TEXT_ROOT = { pad: '#pad-body', file: '.fv-md', chat: '#items' };
+function pageText(gid = S.layout.focus) {
+  const g = G.get(gid), sel = TEXT_ROOT[viewOf(activeTab(gid))], el = sel && g?.body.querySelector(sel);
+  return el?.getClientRects().length ? el : null;
+}
+// Ctrl+A on a page selects that page's text only, not the whole window; in a box or an editor it is theirs.
+function selectPage() {
+  const el = pageText(), at = document.activeElement;
+  if (!el || at?.closest('input, textarea, select, [contenteditable], .monaco-editor, .xterm')) return false;
+  getSelection().selectAllChildren(el);
+  return true;
+}
+function copyAll(gid) {
+  const tab = activeTab(gid), el = pageText(gid);
+  api.copy(tabKind(tab).text?.(tab) ?? el?.innerText ?? '');
+  status('✓ Copied the whole page.', 'ok');
+}
+const copyToPad = (gid) => { const tab = activeTab(gid); pinFile(viewOf(tab) === 'file' ? G.get(gid).doc : { name: tabKind(tab).name(tab), prose: true }, String(getSelection()).trim()); };
+// Text selected on a page shows that group's Copy all and Copy to notepad at the page's top centre, until it clears.
+function paintSelectionPill() {
+  const sel = getSelection(), node = !sel.isCollapsed && sel.anchorNode;
+  const el = node && (node.nodeType === 1 ? node : node.parentElement);
+  const inGroup = el && !el.closest('input, textarea, [contenteditable], .monaco-editor, .page-over') ? [...G.values()].find((g) => pageText(g.id)?.contains(el)) : null;
+  for (const g of G.values()) g.pill.hidden = g !== inGroup || !String(sel).trim();
 }
 
 // A link to a text file of this task (a report) opens inside the window, read only; every other link opens as before.
@@ -864,13 +916,13 @@ const Docs = {
 // What the other parts use to put their own things in the editor groups.
 //   Tabs.open(tab, { preview, group })   a tab opened from anywhere (openTab); a tab is { kind, key, ...its fields }
 //   Tabs.register(kind, def)            how a kind of tab is named, drawn and shown (see TABS); adds to a kind there already
-//   Tabs.action(action)                 an icon at the right of the strip for a kind of tab (see ACTIONS); the same id replaces
+//   Tabs.action(action)                 an action of a kind of tab, on the strip or floating on its page (see ACTIONS); the same id replaces
 //   Tabs.paint()                        strips, title actions and Open Editors drawn again (a name, a dirty dot or a pressed icon changed)
 //   Tabs.repaint(key)                   that tab's page drawn again where it shows
 const Tabs = {
   open: openTab, show: showTab, close: closeTab, split: splitTab, active: activeTab, isDirty, reveal: revealInFiles, paint: () => S.layout && paintTabs(),
   register(kind, def) { TABS[kind] = { ...TABS[kind], ...def }; if (S.layout) applyLayout(); },
-  action(action) { ACTIONS = [...ACTIONS.filter((a) => a.id !== action.id), { order: 50, kind: '*', ...action }]; if (S.layout) paintTabs(); },
+  action(action) { ACTIONS = [...ACTIONS.filter((a) => a.id !== action.id), { order: 50, kind: '*', place: 'float', group: 'page', ...action }]; if (S.layout) paintTabs(); },
   repaint(key) { repaint(key); applyLayout(); },
   group: (id = S.layout.focus) => G.get(id) || null,
 };
@@ -883,6 +935,7 @@ function wireDocs() {
   // a double click on a tree's row keeps the tab its first click opened as a preview
   $('#side-scroll').addEventListener('dblclick', (e) => { const t = activeTab(); if (t && e.target.closest('[data-path]:not([aria-expanded])')) setLayout(Layout.keepOpen(S.layout, S.layout.focus, t.key)); });
   document.addEventListener('dragend', endDrag);
+  document.addEventListener('selectionchange', paintSelectionPill);
   $('#files-add').addEventListener('click', () => newFile());
   $('#files-folder').addEventListener('click', () => newFolder(''));
 }

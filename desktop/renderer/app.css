@@ -30,15 +30,15 @@
   --read-w: 800px;  /* the chat's and settings' reading column on a wide window, centred */
 }
 /* the buttons with words: one height, one padding, words centred */
-.rv-submit, .tiny, #mode-box button.go, #mode-box button.stay,
+.tiny, #mode-box button.go, #mode-box button.stay,
 :is(#tasks-list, #tasks-pages) button:not(.icon-btn), .st-btn, .st-save, .alert-restart, .fv-act {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--ctl-h); height: var(--ctl-h); padding: 0 var(--btn-px);
   border: 1px solid var(--btn-line); border-radius: 6px; white-space: nowrap; flex-shrink: 0; text-align: center; }
 /* the buttons that are only an icon: one size everywhere, the name in the hint, and no border (a border is for words) */
-.icon-btn, button.add, .pin, .fv-find-open, .fv-copy {
+.icon-btn, button.add, .pin, .fv-copy {
   display: inline-flex; align-items: center; justify-content: center; width: var(--icon-w); min-width: 0; height: var(--ctl-h); padding: 0; margin: 0;
   border: 0; border-radius: 6px; color: var(--body); flex-shrink: 0; }
-.icon-btn:hover, button.add:hover, .pin:hover, .fv-find-open:hover, .fv-copy:hover { background: var(--band); color: var(--text); }
+.icon-btn:hover, button.add:hover, .pin:hover, .fv-copy:hover { background: var(--band); color: var(--text); }
 /* a page's header: the title on the left, every control in one group at the right, one height, one centre line */
 .head-tools { margin-left: auto; display: flex; align-items: center; gap: var(--gap); flex-shrink: 0; }
 #side { --ctl-h: 24px; }  /* the dense bar: rows of 24px */
@@ -559,10 +559,6 @@ button.row:hover { background: var(--ask); }
 .rv-card .rv-text { cursor: text; }
 .rv-btns .st-btn.danger { margin-left: 0; }  /* every button of the box together at its bottom right */
 .rv-ask { margin-right: auto; align-self: center; color: var(--body); }
-.rv-submit { border-color: var(--accent); background: var(--accent); color: #fff; font-size: var(--fs-small); position: relative; }
-.rv-submit[data-count]::after { content: attr(data-count); position: absolute; top: -7px; right: -7px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--text); color: var(--bg); font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; box-sizing: border-box; }  /* room for "Submit review (99)": its count never moves the find button */
-.rv-submit:hover { filter: brightness(1.15); }
-.rv-submit:disabled { background: none; border-color: var(--btn-line); color: var(--dim2); cursor: default; filter: none; }  /* a main button that cannot act yet: a plain one, its words still readable (settings' Save alike) */
 /* suggestions on a report or note (suggest.js): the same box and note as the diff's, floating under the selected words */
 .fv-body, #pad-body { position: relative; }  /* the box and the note scroll with the words they are under */
 .sg-box, .sg-note { position: absolute; z-index: 5; margin: 0; }

@@ -5,7 +5,7 @@
 module.exports = (step, T) => {
   const { fx, assert, fs, path } = T;
   const SKD = path.join(fx.root, 'skills'), HOME = process.env.AI_SLOTH_CLAUDE_HOME;
-  const ACT = (id) => `.egroup.focus .group-actions [data-action="${id}"]`;
+  const ACT = (id) => `.egroup.focus .page-actions [data-action="${id}"]`;
   const TAB = '.egroup.focus .doc-tab.on';
   const PAGE = '.egroup.focus .view-skill';
   const REVIEW = '---\nname: review-notes\ndescription: Read the task\'s notes before a review.\n---\n# Review notes\n\nRead the notes first.\n';
@@ -56,8 +56,8 @@ module.exports = (step, T) => {
     ['review-notes', 'aisloth', true, true, 0, ['w19team (builder)'], 'Required by w19team: *-build.md must name it', WHEN,
       ['review-notes', 'Read the task\'s notes before a review.'], false, 'true'],
     'its name and folder on the tab; who uses it first: no member of the team new tasks start with, another preset as a chip; the front matter as the title and the line under it, never as YAML; its row lit');
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll(${JSON.stringify('.egroup.focus .group-actions button')})].map((b) => b.dataset.action).filter((a) => a.startsWith('skill-'))`),
-      ['skill-remove', 'skill-edit']);
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll(${JSON.stringify('.egroup.focus [data-action]')})].map((b) => b.dataset.action).filter((a) => a.startsWith('skill-'))`),
+      ['skill-edit'], 'Edit alone floats on the page; Remove only while editing');
     await shots('w19-skill-tab');
   });
 
@@ -140,6 +140,8 @@ module.exports = (step, T) => {
 
   step('W19 Remove asks first, and its yes names the presets that still name the skill; yes moves it out of what sessions load', async () => {
     await openSkill('aisloth:review-notes');
+    await T.click(ACT('skill-edit'));
+    await T.until('editing: Remove shows', `!!document.querySelector(${JSON.stringify(ACT('skill-remove'))})`);
     await T.click(ACT('skill-remove'));
     await T.until('asks first', `!!document.querySelector(${JSON.stringify(ACT('skill-remove-yes'))}) && !document.querySelector(${JSON.stringify(ACT('skill-remove'))})`);
     assert.deepEqual(await T.js(`return [document.querySelector(${JSON.stringify(`${PAGE} .skill-asking`)}).textContent, document.querySelector(${JSON.stringify(ACT('skill-remove-yes'))}).dataset.tip]`),

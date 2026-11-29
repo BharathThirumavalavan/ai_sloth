@@ -32,9 +32,8 @@ const Settings = (() => {
   const edited = () => JSON.stringify({ draft: SS.draft, every: SS.every, task: SS.task });
   const dirty = () => !!SS.data && edited() !== SS.saved;  // the Settings tab's dot, as an unsaved file's
   function markSave() {
-    const same = !dirty();
-    document.querySelectorAll('#view-settings [data-save]').forEach((b) => { b.disabled = same; b.title = same ? 'Nothing changed yet' : ''; });
-    if (SS.dotShown !== !same) { SS.dotShown = !same; Tabs.paint(); }
+    const changed = dirty();
+    if (SS.dotShown !== changed) { SS.dotShown = changed; Tabs.paint(); }  // the tab's dot and the floating Save (docs.js)
   }
   for (const kind of ['input', 'change', 'click']) document.addEventListener(kind, (e) => { if (e.target.closest?.('#view-settings')) queueMicrotask(markSave); });
   const cur = () => SS.data.presets.find((p) => p.name === SS.preset) || SS.data.presets[0];
@@ -92,8 +91,8 @@ const Settings = (() => {
   const row = (i, parts, expanded, on) => h('button', { class: `st-row${expanded ? ' open' : ''}`, type: 'button', 'aria-expanded': String(!!expanded), 'data-row': String(i), onclick: on }, parts);
   const btn = (label, onClick, hooks, variant = 'outlined') => withId(M3.button({ label, variant, onClick }), null, hooks);
   const tool = (icon, label, onClick, hooks, disabled) => withId(M3.iconButton({ icon, label, onClick, disabled }), null, hooks);
-  const saveBar = (hint, on) => h('div', { class: 'st-actions st-savebar' },
-    withId(M3.button({ label: 'Save changes', icon: 'check', size: 32, onClick: on }), null, { 'data-save': SS.page }), h('span', { class: 'st-hint', text: hint }));
+  // a page that saves: its hint at its foot; Save itself floats at the page's bottom right while something changed
+  const saveBar = (hint, on) => { SS.save = on; return h('div', { class: 'st-actions st-savebar' }, h('span', { class: 'st-hint', text: hint })); };
   const repaint = (change) => () => { change(); paint(); };
   function scopeSwitch(allWords) {  // a page that may also be set for the open task only
     if (!hasTask()) return null;
@@ -419,6 +418,7 @@ const Settings = (() => {
         { 'aria-label': 'Preset', 'data-preset-pick': '', disabled: !usesPreset, title: usesPreset ? 'The preset these pages show' : 'This page is not about one preset' })),
       links(PAGES, 'Settings for a preset'),
       h('div', { class: 'st-menu-label px-4 pt-4 text-label-medium text-on-surface-variant', text: 'For every task' }), links([['tasks', 'Tasks', 'task_alt'], ['appearance', 'Appearance', 'palette']], 'Settings for every task'));
+    SS.save = null;
     $('#view-settings').replaceChildren(
       h('main', { class: 'st-main' }, h('div', { class: 'st-page' },
         SS.data.problem ? h('div', { class: 'st-alert', role: 'alert', text: `The settings file cannot be used as it is, so the usual settings show. ${SS.data.problem}` }) : null,
@@ -428,6 +428,7 @@ const Settings = (() => {
     if (bar) bar.parentElement.append(bar);  // last on the page
     if (bar && said) bar.lastChild.replaceWith(said);  // the bar stays in view at the page's foot: what the save said goes in it
     markSave();
+    Tabs.paint();
   }
 
   async function presetChoices(sel) {
@@ -438,5 +439,5 @@ const Settings = (() => {
   }
   const pickedPreset = () => document.querySelector('#task-preset')?.value || null;
 
-  return { open, paint, dirty, presetChoices, pickedPreset, sessionsChanged, applyTheme };
+  return { open, paint, dirty, canSave: () => dirty() && !!SS.save, save: () => SS.save?.(), presetChoices, pickedPreset, sessionsChanged, applyTheme };
 })();

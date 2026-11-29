@@ -26,7 +26,7 @@ module.exports = (step, T) => {
         [['global', 'Global', ['L1', 'L3']], ['react', 'React', ['L2']]], 'Global first (a rule with no scope counts as global), then each framework');
       assert.deepEqual(await T.js(`return [...new Set([...document.querySelectorAll('.view-rules .lint-rules [data-lint]')].map((r) => Math.round(r.getBoundingClientRect().height)))]`), [40], 'every rule one 40px line');
       assert.equal(await T.js(`return document.querySelector('.view-rules .lint-repo')`), null, 'no check has run yet');
-      await T.click('.view-rules [data-act="lint-repo"]');
+      await T.click('.egroup:has(.view-rules) .page-actions [data-action="lint-repo"]');
       await T.until('the check ran and its findings show', `document.querySelectorAll('.view-rules .lint-repo [data-finding]').length === 1`, 20000);
       const name = path.basename(fx.repo);
       const files = execFileSync('git', ['-C', fx.repo, 'ls-files', '--cached', '--others', '--exclude-standard']).toString().trim().split('\n').length;
@@ -34,7 +34,7 @@ module.exports = (step, T) => {
         [...r.querySelector('[data-finding]').children].map((c) => c.textContent), [...r.querySelectorAll('[data-role="warn"]')].length]`),
       [name, `${name}: 1 finding in ${files} files · rules L1`, ['L1', 'no-console: Unexpected console statement.', 'app/reminders.js:2'], 0],
       'the repository\'s line, then each finding (rule, what, where); no react rule in a repository without react, no Ruff asked for with no Python file');
-      assert.equal(await T.js(`return document.querySelector('.view-rules [data-act="lint-repo"]').disabled`), false, 'the button is back once the check is done');
+      assert.equal(await T.js(`return document.querySelector('.egroup:has(.view-rules) .page-actions [data-action="lint-repo"]').disabled`), false, 'the button is back once the check is done');
       assert.ok(fs.existsSync(path.join(fx.g, 'lint-repo.json')), 'the answer is kept for the agents\' tool and the next look');
       await T.shot('w35-lint-rules');
       await T.click('.view-rules .lint-repo [data-finding]');
