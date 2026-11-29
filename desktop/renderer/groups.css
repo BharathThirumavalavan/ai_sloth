@@ -71,8 +71,10 @@ button.crumb:hover { color: var(--text); background: var(--band); }
 .group-body:has(> .page-over #agents-slot:not([hidden])) #new-hint { bottom: 76px; }
 .group-body:has(> .page-over #agents-slot:not([hidden])) #chat { padding-bottom: 72px; }
 .group-body:has(> .page-over #agents-slot:not([hidden])) #chat.hinted { padding-bottom: 120px; }
-/* a page's delete question (docs.js tone): its yes filled red, as everywhere a click deletes */
+/* docs.js tone: a delete button and its yes in M3's error colours, as everywhere a click deletes; what sends is green */
+.page-actions [data-tone="danger"] { background: var(--color-error-container); color: var(--color-on-error-container); }
 .page-actions [data-tone="yes"] { background: var(--color-error); color: var(--color-on-error); }
+.page-actions [data-tone="send"] { background: var(--color-green); color: var(--color-on-green); }
 .view-busy { align-items: center; justify-content: center; gap: 10px; color: var(--dim); padding: var(--page-x); text-align: center; }
 /* where a dragged tab would land on a group: the whole body (into the group) or the half at an edge (a new group there) */
 .drop-overlay { position: absolute; z-index: 9; inset: 0; background: #167d8d44; border: 1px solid var(--accent); pointer-events: none; transition: inset .08s ease-out; }

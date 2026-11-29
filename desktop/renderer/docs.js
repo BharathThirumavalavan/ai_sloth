@@ -51,13 +51,13 @@ const isDirty = (key) => {
 const shownPage = (sel) => !$(sel).hidden && !!$(sel).closest('.group-body');
 
 // A tab's actions: { id, kind, place ('top' on the strip, 'float' in a bottom-right group, 'centre' worded), group, title, icon, text,
-// variant ('filled' only for Save), tone, question (a group asked in words), order, run, when, pressed, disabled }; nothing is highlighted at rest.
+// variant ('filled' only for Save), tone, question (a group asked in words), menu (place 'fab'), order, run, when, pressed, disabled }; nothing is highlighted at rest.
 let ACTIONS = [
   // VS Code's markdown preview: one plain button, its icon the view shown
   { id: 'md-view', kind: '*', place: 'float', group: 'view', order: 30, when: (t) => !!mdMode(t),
     icon: (t) => (mdMode(t) === 'rendered' ? 'visibility' : 'code'), title: (t) => (mdMode(t) === 'rendered' ? 'Preview: click for the source' : 'Source: click for the preview'),
     run: (t) => mdShow(t, mdMode(t) === 'rendered' ? 'raw' : 'rendered') },
-  { id: 'review', kind: 'diff', place: 'centre', order: 20, icon: 'send', run: () => submitReview(), when: () => review().length > 0, disabled: () => !review().length,
+  { id: 'review', kind: 'diff', place: 'centre', order: 20, icon: 'send', tone: 'send', run: () => submitReview(), when: () => review().length > 0, disabled: () => !review().length,
     text: () => `Submit review · ${review().length}`, title: 'Send every comment to the coordinator, to be fixed' },
   { id: 'diff-view', kind: 'diff', place: 'float', group: 'view', order: 30, icon: () => (prefs.split ? 'vertical_split' : 'view_agenda'),
     title: () => (prefs.split ? 'Side by side: click for one column' : 'One column: click for side by side'), run: () => diffSplit(!prefs.split) },
@@ -162,14 +162,15 @@ function groupOnPage(id) {
   const strip = h('div', { class: 'doc-tabs', role: 'tablist', 'aria-label': 'Open tabs' }), actions = h('span', { class: 'group-actions' });
   const crumbs = h('div', { class: 'crumbs', 'aria-label': 'Where this file is', hidden: true }), body = h('div', { class: 'group-body' });
   const groups = h('div', { class: 'flex items-center gap-3' });
-  const float = h('div', { class: 'page-actions pointer-events-auto absolute bottom-6 right-6 flex items-center gap-3', role: 'toolbar', 'aria-label': 'Page actions' }, groups);
+  const fab = h('div', { class: 'contents' });
+  const float = h('div', { class: 'page-actions pointer-events-auto absolute bottom-6 right-6 flex items-end gap-3', role: 'toolbar', 'aria-label': 'Page actions' }, groups, fab);
   const centre = h('div', { class: 'page-actions pointer-events-auto absolute bottom-6 left-1/2 flex -translate-x-1/2' });
   const pill = withId(M3.actionPill({ label: 'The selection', actions: [{ id: 'copy-all', icon: 'content_copy', label: 'Copy all', onClick: () => copyAll(id) },
     { id: 'copy-pad', icon: 'note_stack_add', label: 'Copy to notepad', onClick: () => copyToPad(id) }] }), null, { class: 'sel-pill pointer-events-auto absolute top-3 left-1/2 -translate-x-1/2' });
   pill.hidden = true;
   const over = h('div', { class: 'page-over pointer-events-none absolute inset-0 z-10' }, pill, centre, float);
   body.append(over);
-  g = { id, strip, actions, float, groups, centre, pill, over, crumbs, body, views: {}, busy: null, overlay: null, code: null, codeEl: null, codeFor: null, codeKey: null, viewStates: {}, doc: null, find: null,
+  g = { id, strip, actions, float, groups, fab, centre, pill, over, crumbs, body, views: {}, busy: null, overlay: null, code: null, codeEl: null, codeFor: null, codeKey: null, viewStates: {}, doc: null, find: null,
     el: h('section', { class: 'egroup', 'data-group': id, 'aria-label': 'Editor group' }, h('div', { class: 'tab-bar' }, strip, actions), crumbs, body) };
   G.set(id, g);
   wireGroup(g);
@@ -312,7 +313,7 @@ function paintActions(g, tab) {
     h('button', { type: 'button', 'data-action': a.id, 'aria-label': title, 'aria-pressed': pressed === null ? null : String(pressed), disabled: off },
       icon && (SHELL_ICONS[icon] ? shellIcon(icon) : Files.icon(icon))), title)));
   // a worded action is an M3 extended button: filled teal and raised
-  const extended = ({ a, title, icon, text, off }) => M3.tooltip(withId(M3.button({ label: text, icon, size: 48, disabled: off }), null, { 'data-action': a.id, 'aria-label': title, class: 'shadow-level-3' }), title);
+  const extended = ({ a, title, icon, text, off }) => M3.tooltip(withId(M3.button({ label: text, icon, size: 48, disabled: off }), null, { 'data-action': a.id, 'data-tone': a.tone, 'aria-label': title, class: 'shadow-level-3' }), title);
   keyed(g.centre, [tab?.key, centre.map(({ a, title, icon, text, off }) => [a.id, title, icon, text, off])], () => centre.map(extended));
   // the buttons stay while only their state changes, so a toggle morphs into its new state
   const names = [...new Set(float.map((x) => x.a.group))], was = new Set([...g.groups.children].map((el) => el.dataset.group));
@@ -328,6 +329,9 @@ function paintActions(g, tab) {
   }))) {
     for (const el of g.groups.children) if (!was.has(el.dataset.group)) M3.enter(el);
   }
+  // place 'fab': the page's M3 FAB menu (menu(tab) gives its icon, labels, open state and items)
+  const menu = list.find((x) => x.a.place === 'fab'), spec = menu && { ...menu.a.menu(tab, g.id), disabled: menu.off };
+  keyed(g.fab, [tab?.key, spec ?? null], () => (spec ? withId(M3.fabMenu(spec), null, { 'data-fab': menu.a.id }) : []));
   for (const { a, title, icon, text, pressed, off } of float) if (!text) g.groups.querySelector(`[data-action="${a.id}"]`).set({ selected: pressed ?? undefined, icon, label: title, disabled: off });
 }
 function paintCrumbs(g, tab) {
