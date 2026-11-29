@@ -218,22 +218,19 @@ function padTip(id) {
 Tabs.register('note', { text: () => { const e = padShown(); return e && e.id !== 'words' ? padText(e) : null; }, name: (t) => (padWriting() && !S.padEdit && activeTab()?.key === t.key ? (GP.making ? 'New notepad' : 'New note') : globalName(t.id) ? globalTitle(globalName(t.id)) : noteTitle(t.id)), title: (t) => padTip(t.id),
   icon: (t) => Files.iconFor(globalName(t.id) || 'note.md'), reveal: (t) => setLayout({ ...S.layout, activity: globalName(t.id) ? 'rules' : 'notes', sideOpen: true }) });
 
-// The page's M3 FAB menu: Edit at rest; open while the box is, with Save and Cancel above its close (Cancel too).
-// Delete is its own red button beside it, for an entry already kept; it asks in words, the FAB out of the way meanwhile.
+// The page's edit spot: the edit FAB at rest; while the box is open, a filled Save and a ⋮ menu with Revert changes
+// and, for an entry already kept, Delete, which asks in words in the same spot. Esc reverts, Ctrl+S saves.
 const padWriting = () => !$('#pad-box').hidden;
 const padActs = () => { const e = padShown(); return !!e && e.id !== 'words' && !padWriting(); };
-const padDeletable = () => (padWriting() ? S.padEdit : padActs() && padShown().id) || null;
-const padAsking = () => !!S.padAsk && S.padAsk === padDeletable();
+const padAsking = () => padWriting() && !!S.padEdit && S.padAsk === S.padEdit;
 const padText = (e) => (e.global ? (GP.shown?.name === e.global ? GP.shown.text ?? '' : '') : e.text);
-Tabs.action({ id: 'note-fab', kind: 'note', place: 'fab', when: () => (padActs() || padWriting()) && !padAsking(),
+Tabs.action({ id: 'note-edit-spot', kind: 'note', place: 'edit', when: () => padActs() || padWriting(),
   disabled: () => { const e = padShown(); return !padWriting() && !!e?.global && !(GP.shown?.name === e.global && !GP.shown.error); },
-  menu: () => ({ id: 'note', icon: 'edit', label: 'Edit this note', closeLabel: 'Cancel: drop the edits (Esc)', open: padWriting(),
-    onToggle: () => (padWriting() ? togglePadNew(false) : togglePadNew(true, padShown())),
-    items: [{ id: 'note-save', icon: 'check', label: 'Save', variant: 'filled', onClick: () => $('#pad-box').requestSubmit() }, { id: 'note-cancel', icon: 'close', label: 'Cancel', onClick: () => togglePadNew(false) }] }) });
-Tabs.action({ id: 'note-delete', kind: 'note', place: 'float', group: 'delete', order: 5, icon: 'delete', tone: 'danger', title: 'Delete this note',
-  when: () => !!padDeletable() && !padAsking(), run: () => { S.padAsk = padDeletable(); paintPadView(); } });
-Tabs.action({ id: 'note-delete-yes', kind: 'note', place: 'float', group: 'delete', order: 5, question: 'Delete this note?', text: 'Delete', tone: 'yes', title: 'Yes, delete this note', when: padAsking, run: () => removePad(padShown()) });
-Tabs.action({ id: 'note-delete-no', kind: 'note', place: 'float', group: 'delete', order: 6, text: 'Keep', variant: 'quiet', title: 'No, keep it as it is', when: padAsking, run: () => { S.padAsk = null; paintPadView(); } });
+  edit: () => ({ id: 'note', label: 'Edit this note', editing: padWriting(), saveTitle: 'Save (ctrl+s)', onEdit: () => togglePadNew(true, padShown()), onSave: () => $('#pad-box').requestSubmit(),
+    menu: [{ value: 'note-revert', icon: 'undo', label: 'Revert changes', shortcut: 'Esc', onClick: () => togglePadNew(false) },
+      ...(S.padEdit ? ['divider', { value: 'note-delete', icon: 'delete', label: 'Delete', danger: true, onClick: () => { S.padAsk = S.padEdit; paintPadView(); } }] : [])],
+    question: padAsking() && { text: 'Delete this note?', answers: [{ id: 'note-delete-yes', label: 'Delete', tone: 'yes', title: 'Yes, delete this note', onClick: () => removePad(padShown()) },
+      { id: 'note-delete-no', label: 'Keep', variant: 'text', title: 'No, keep it as it is', onClick: () => { S.padAsk = null; paintPadView(); } }] } }) });
 
 async function removePad(e) {
   const r = e.global ? await api.call('notepad_remove', { name: e.global }) : await api.call('pad_remove', { id: e.id });
