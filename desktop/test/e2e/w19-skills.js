@@ -5,6 +5,7 @@
 module.exports = (step, T) => {
   const { fx, assert, fs, path } = T;
   const SKD = path.join(fx.root, 'skills'), HOME = process.env.AI_SLOTH_CLAUDE_HOME;
+  const MENU_ROW = (v) => `[role=menu][aria-label="More actions"] [data-value="${v}"]`;
   const ACT = (id) => `.egroup.focus .page-actions :is([data-action="${id}"], [data-act="${id}"])`;
   const TAB = '.egroup.focus .doc-tab.on';
   const PAGE = '.egroup.focus .view-skill';
@@ -66,7 +67,7 @@ module.exports = (step, T) => {
     const BOX = `${PAGE} textarea`;
     await T.until('the box holds the file\'s text', `document.querySelector(${JSON.stringify(BOX)})?.value === ${JSON.stringify(REVIEW)}`);
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('.egroup.focus .page-actions [data-act]')].map((b) => b.dataset.act + ':' + b.dataset.variant)`),
-      ['skill-save:filled', 'skill-cancel:elevated', 'skill-close:fab'], 'the FAB menu opens: Save (the one filled item) and Cancel above the close button');
+      ['skill-save:filled', 'skill-more:standard'], 'Edit turned into a filled Save (the one filled button) and a ⋮');
     const write = (text) => T.js(`const t = document.querySelector(${JSON.stringify(BOX)}); t.value = ${JSON.stringify(text)}; t.dispatchEvent(new Event('input')); t.focus(); return 1`);
     await write(REVIEW.replace('name: review-notes', 'name: other'));
     await T.until('the tab shows edits not saved', `document.querySelector(${JSON.stringify(TAB)}).classList.contains('dirty')`);
@@ -95,7 +96,9 @@ module.exports = (step, T) => {
     await T.until('made and opened with its text in the box', `document.querySelector(${JSON.stringify(TAB)})?.dataset.key === 'skill:aisloth:w19-new' && document.querySelector(${JSON.stringify(`${PAGE} textarea`)})?.value.startsWith('---\\nname: w19-new\\n')`);
     assert.equal(fs.existsSync(path.join(SKD, 'aisloth/skills/w19-new/SKILL.md')), true);
     assert.deepEqual(await rows('skills:aisloth'), ['review-notes', 'w19-new']);
-    await T.click(ACT('skill-cancel'));
+    await T.click(ACT('skill-more'));
+    await T.until('the ⋮ menu', `!!document.querySelector(${JSON.stringify(MENU_ROW('skill-revert'))})`);
+    await T.click(MENU_ROW('skill-revert'));
     await T.until('Cancel shows the preview', `!document.querySelector(${JSON.stringify(`${PAGE} textarea`)}) && !!document.querySelector(${JSON.stringify(`${PAGE} .fv-md`)})`);
   });
 
@@ -142,9 +145,11 @@ module.exports = (step, T) => {
   step('W19 Remove asks first, and its yes names the presets that still name the skill; yes moves it out of what sessions load', async () => {
     await openSkill('aisloth:review-notes');
     await T.click(ACT('skill-edit'));
-    await T.until('editing: Remove shows', `!!document.querySelector(${JSON.stringify(ACT('skill-remove'))})`);
-    await T.click(ACT('skill-remove'));
-    await T.until('asks first', `!!document.querySelector(${JSON.stringify(ACT('skill-remove-yes'))}) && !document.querySelector(${JSON.stringify(ACT('skill-remove'))})`);
+    await T.until('editing', `!!document.querySelector(${JSON.stringify(ACT('skill-more'))})`);
+    await T.click(ACT('skill-more'));
+    await T.until('the ⋮ menu offers Remove', `!!document.querySelector(${JSON.stringify(MENU_ROW('skill-remove'))})`);
+    await T.click(MENU_ROW('skill-remove'));
+    await T.until('asks first', `!!document.querySelector(${JSON.stringify(ACT('skill-remove-yes'))}) && !document.querySelector(${JSON.stringify(ACT('skill-save'))})`);
     assert.deepEqual(await T.js(`return [document.querySelector(${JSON.stringify(`${PAGE} .skill-asking`)}).textContent, document.querySelector(${JSON.stringify(ACT('skill-remove-yes'))}).dataset.tip]`),
       ['Remove aisloth:review-notes? Still named by w19team (tester): those sessions start without it.', 'Yes, remove it: still named by w19team (tester)']);
     assert.equal(fs.existsSync(path.join(SKD, 'aisloth/skills/review-notes/SKILL.md')), true, 'nothing removed before the yes');

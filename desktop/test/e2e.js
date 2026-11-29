@@ -1260,6 +1260,7 @@ step('three positions for a run: Hands on is the start; Moderate does work on th
 
 // The note page has no header: its name is its tab's, its actions are the title icons of the group that shows it.
 const NOTE_ACT = (id) => `.egroup:has(#view-pad) .page-actions :is([data-action="${id}"], [data-act="${id}"])`;
+const MENU_ROW = (v) => `[role=menu][aria-label="More actions"] [data-value="${v}"]`;
 const NOTE_NAME = '.egroup:has(#view-pad) .doc-tab.on [data-part=label]';
 step('the notepad: you write on it, pin a note from the chat, a session adds to it, and an entry can be removed', async () => {
   // the cards that post are done: the settings the fixture made for them go, so the steps below start from the defaults
@@ -1280,7 +1281,7 @@ step('the notepad: you write on it, pin a note from the chat, a session adds to 
   assert.deepEqual(await js(`const i = document.querySelector('#pad-box .pad-name #pad-new-title');
     return [!!i && !!i.offsetParent, i.value, i.getAttribute('aria-label'), document.querySelector('#view-pad .view-head'), document.querySelectorAll('#pad-box input:not([type=file])').length,
       [...document.querySelectorAll('.egroup:has(#view-pad) .page-actions [data-act]')].map((b) => b.dataset.act + ':' + b.dataset.variant)]`),
-    [true, '', 'Title (optional)', null, 1, ['note-save:filled', 'note-cancel:elevated', 'note-close:fab']]);
+    [true, '', 'Title (optional)', null, 1, ['note-save:filled', 'note-more:standard']]);
   await shot('t035-pad-writing');
   // a picture pasted there is kept with the note; the title is left empty: the first line becomes it
   await js(`const c = document.createElement('canvas'); c.width = 60; c.height = 30; c.getContext('2d').fillRect(0, 0, 60, 30);
@@ -1328,10 +1329,12 @@ step('the notepad: you write on it, pin a note from the chat, a session adds to 
   await click(NOTE_ACT('note-save'));
   await until('the entry shows the change', `document.querySelector('#pad-box').hidden && document.querySelector('.pad-entry.open .pad-text')?.textContent.startsWith('pnpm test reminders runs the seven cases') && document.querySelector(${JSON.stringify(NOTE_NAME)})?.textContent === 'Test command'`);
   assert.equal(fx.rows('notepad.jsonl').at(-1).edited_by, 'you');
-  // Delete, its own red button, asks in words; the FAB and its Save and Cancel step aside meanwhile
+  // Delete, in the ⋮ menu while editing, asks in words in the same spot; Save steps aside meanwhile
   await click(NOTE_ACT('note-edit'));
-  await until('editing: Delete shows', `!!document.querySelector(${JSON.stringify(NOTE_ACT('note-delete'))})`);
-  await click(NOTE_ACT('note-delete'));
+  await until('editing', `!!document.querySelector(${JSON.stringify(NOTE_ACT('note-more'))})`);
+  await click(NOTE_ACT('note-more'));
+  await until('the ⋮ menu offers Delete', `!!document.querySelector(${JSON.stringify(MENU_ROW('note-delete'))})`);
+  await click(MENU_ROW('note-delete'));
   await until('asks first', `document.querySelector(${JSON.stringify(NOTE_ACT('note-delete-yes'))})?.getAttribute('aria-label') === 'Yes, delete this note' && !document.querySelector(${JSON.stringify(NOTE_ACT('note-save'))})`);
   await shot('pad-confirm');
   assert.equal(fx.rows('notepad.jsonl').length, 4);

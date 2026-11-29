@@ -5,6 +5,7 @@
 module.exports = (step, T) => {
   const { fx, assert, sleep, fs, path } = T;
   const NP = path.join(fx.root, 'notepads');
+  const ROW = (v) => `[role=menu][aria-label="More actions"] [data-value="${v}"]`;
   const ACT = (id) => `.egroup:has(#view-pad) .page-actions :is([data-action="${id}"], [data-act="${id}"])`;
   const NAME = '.egroup:has(#view-pad) .doc-tab.on [data-part=label]';
   const CHAT_TAB = '.egroup [data-key="chat"]';
@@ -149,9 +150,11 @@ module.exports = (step, T) => {
     const [strip, body] = await T.boxes(['.egroup:has(#view-pad) .tab-bar', '#pad-body']);
     assert.ok(body[1] - strip[3] <= 23, `the page starts under the tab row (gap ${body[1] - strip[3]}px)`);
     await T.click(ACT('note-edit'));
-    await T.until('editing: Delete shows', `!!document.querySelector(${JSON.stringify(ACT('note-delete'))})`);
-    await T.click(ACT('note-delete'));
-    await T.until('asks first', `!!document.querySelector(${JSON.stringify(ACT('note-delete-yes'))}) && !document.querySelector(${JSON.stringify(ACT('note-delete'))})`);
+    await T.until('editing', `!!document.querySelector(${JSON.stringify(ACT('note-more'))})`);
+    await T.click(ACT('note-more'));
+    await T.until('the ⋮ menu offers Delete', `!!document.querySelector(${JSON.stringify(ROW('note-delete'))})`);
+    await T.click(ROW('note-delete'));
+    await T.until('asks first', `!!document.querySelector(${JSON.stringify(ACT('note-delete-yes'))}) && !document.querySelector(${JSON.stringify(ACT('note-save'))})`);
     assert.equal(fs.existsSync(path.join(NP, 'Review checklist.md')), true, 'nothing deleted before the yes');
     await T.click(ACT('note-delete-yes'));
     await T.until('deleted: its tab and row are gone', `!document.querySelector('#grp-notepads [data-id="global:Review checklist.md"]') && !document.querySelector('.doc-tab[data-key="note:global:Review checklist.md"]')`);
