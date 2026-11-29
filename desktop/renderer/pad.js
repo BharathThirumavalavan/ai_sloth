@@ -85,10 +85,11 @@ function paintRulesTab(host) {
 const RULE_COLUMNS = ['w-12 font-mono', 'min-w-0 flex-1', 'w-36', 'w-44 font-mono', 'w-28', 'w-28'];
 const ruleLine = (cells, cls) => h('div', { class: `flex items-center gap-4 px-3 ${cls}` },
   cells.map((c, i) => h('span', { class: `${RULE_COLUMNS[i]} shrink-0 truncate` }, c)));
-// rules.py names a lint tool's install command in backticks ("Install it with `pipx install ruff`."): a chip copies it
+// rules.py names a lint tool's install command in backticks ("Install it in <folder> with `npm install …`."): its
+// words stay whole, the command shown on a chip that copies it
 function warnBanner(text) {
-  const m = /^(.*?)\s*Install (?:it )?with `([^`]+)`\s*(.*)$/.exec(text), command = m?.[2];
-  const said = m ? `${m[1]}${m[3].length > 1 ? ` Run it ${m[3]}` : ''}` : text;
+  const m = /^(.*?)\s*(Install it(?: in .+?)? with) `([^`]+)`\.?$/.exec(text), command = m?.[3];
+  const said = m ? `${m[1]} ${m[2]}:` : text;
   const chip = command && M3.assistChip({ label: command, icon: 'content_copy', onClick: () => { api.copy(command); status('✓ Copied.', 'ok'); } });
   chip?.classList.replace('font-sans', 'font-mono');
   return h('div', { 'data-role': 'warn', class: 'flex min-h-10 w-full items-center gap-3 rounded-medium border border-warn-container bg-warn-container/40 px-4 py-2 text-body-medium text-on-warn-container' },
@@ -107,7 +108,8 @@ function lintSection(lint) {
   const scopes = [...new Set(rules.map((r) => r.scope || 'global'))].sort((a, b) => (b === 'global') - (a === 'global') || a.localeCompare(b));
   const group = (scope) => h('div', { class: 'flex flex-col', 'data-scope': scope }, M3.header({ title: scopeName(scope), level: 3 }),
     rules.filter((r) => (r.scope || 'global') === scope).flatMap((r) => Object.entries(r.enforce || {}).map(([lang, e]) => row(r, lang, e))));
-  return h('section', { class: 'lint-rules flex flex-col gap-2', 'aria-label': 'Lint' }, M3.header({ title: 'Lint', size: 'medium' }),
+  const busy = GP.checking ? [h('span', { class: 'lint-checking text-body-medium text-on-surface-variant', role: 'status', text: 'Checking…' })] : [];
+  return h('section', { class: 'lint-rules flex flex-col gap-2', 'aria-label': 'Lint' }, M3.header({ title: 'Lint', size: 'medium', actions: busy }),
     rules.length ? h('div', { class: 'flex flex-col' },
       h('div', { class: 'flex h-8 items-center gap-4 px-3 text-label-medium-emphasized text-on-surface-variant' }, h('span', { class: 'flex-1', text: 'Rule' }), h('span', { class: 'w-32', text: 'Language' }), h('span', { class: 'w-56', text: 'Maps to' })),
       scopes.map(group))
@@ -117,17 +119,22 @@ function lintSection(lint) {
     repoSection(GP.repoCheck));
 }
 
+// Run a lint check: the results show on this page, and its report is kept as a new global notepad
 async function checkWholeRepo() {
   GP.checking = true;
   Tabs.repaint('rules');
-  const r = await api.call('lint_repo', { run: true });
+  const r = await api.call('lint_repo', { run: true, report: true });
   GP.checking = false;
   if (r.error) status(r.error, 'err');
   else GP.repoCheck = r;
   Tabs.repaint('rules');
+  if (r.report?.ok) {
+    await refreshGlobals();
+    status('Your lint report was added to Notepads', 'ok', { action: 'Open', ms: 8000, onAction: () => { GP.shown = null; showPad(GLOBAL + r.report.name); } });
+  } else if (r.report) status(r.report.status, 'err');
 }
 
-// The last Check whole repo, from this page or a session's lint_repo tool: per repository, its findings one per line.
+// The last lint check, from this page or a session's lint_repo tool: per repository, its findings one per line.
 function repoSection(check) {
   if (!check?.repos?.length) return null;
   const at = check.at ? ` · ${new Date(check.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '';
@@ -141,15 +148,17 @@ function repoSection(check) {
   };
   const said = (r) => `${repoName(r)}: ${r.findings.length ? plural(r.findings.length, 'finding') : r.missing.length ? 'not all checked' : 'passed'} in ${plural(r.files, 'file')}`
     + (r.rules.length ? ` · rules ${r.rules.join(', ')}` : r.missing.length ? '' : ' · no lint rule holds here');
+  const missing = check.repos.flatMap((r) => r.missing);
   return h('section', { class: 'lint-repo flex flex-col gap-2', 'aria-label': 'Whole repo check' }, M3.header({ title: `Whole repo check${at}`, level: 3 }),
+    missing.length ? h('div', { class: 'lint-missing flex flex-col gap-2' }, missing.map(warnBanner)) : null,  // what to install first, above every result
     check.repos.map((r) => h('div', { class: 'flex flex-col gap-1', 'data-repo': repoName(r) }, quietLine(said(r)),
-      r.missing.length ? h('div', { class: 'flex flex-col gap-2' }, r.missing.map(warnBanner)) : null,
       r.findings.length ? h('div', { class: 'flex flex-col' }, r.findings.slice(0, 200).map((f) => finding(r, f))) : null,
       r.findings.length > 200 ? quietLine(`…and ${r.findings.length - 200} more.`) : null)));
 }
 const repoName = (r) => r.repo.split('/').pop();
-Tabs.action({ id: 'lint-repo', kind: 'rules', place: 'float', group: 'check', order: 10, icon: 'fact_check', when: () => !!GP.rules?.lint, disabled: () => GP.checking || !S.st, run: checkWholeRepo,
-  title: () => (GP.checking ? 'Checking…' : 'Check whole repo: every lint rule over all files of each repository of this task, not only the changed lines') });
+const CHECKING = M3.progressCircle({ label: 'Checking' });  // one, so a repaint while it runs keeps it turning
+Tabs.action({ id: 'lint-repo', kind: 'rules', place: 'float', group: 'check', order: 10, icon: () => (GP.checking ? CHECKING : 'fact_check'), when: () => !!GP.rules?.lint, disabled: () => GP.checking || !S.st, run: checkWholeRepo,
+  title: () => (GP.checking ? 'Checking…' : 'Run a lint check: every lint rule over all files of each repository of this task, not only the changed lines') });
 Tabs.register('rules', { view: 'rules', glyph: 'gavel', name: () => 'Rules', title: () => 'The lint rules and every rule of the global notepads', icon: () => Files.icon('list'), paint: (t, { host }) => paintRulesTab(host) });
 const openRules = () => Tabs.open({ kind: 'rules', key: 'rules' });
 

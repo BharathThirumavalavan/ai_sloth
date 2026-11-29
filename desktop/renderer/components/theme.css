@@ -62,6 +62,10 @@
   --color-on-task-primary: oklch(from var(--theme-task) var(--tone-on-accent) calc(c * 0.4 + 0.012) h);
   --color-task-primary-container: oklch(from var(--theme-task) 0.389 calc(c * 0.5 + 0.01) h);
   --color-on-task-primary-container: oklch(from var(--theme-task) 0.907 calc(c * 0.6 + 0.008) h);
+  --color-user-primary: var(--color-green);  /* the green's four roles are the primary's tones of it, in both schemes */
+  --color-on-user-primary: var(--color-on-green);
+  --color-user-primary-container: var(--color-green-container);
+  --color-on-user-primary-container: var(--color-on-green-container);
   --color-green: oklch(from var(--theme-primary) 0.902 0.174 var(--green-h));
   --color-on-green: oklch(from var(--theme-primary) 0.305 0.082 var(--green-h));
   --color-green-container: oklch(from var(--theme-primary) 0.389 0.097 var(--green-h));
@@ -202,6 +206,7 @@
   --color-on-primary-container: var(--color-on-task-primary-container);
   --color-secondary-container: var(--color-task-primary-container);
   --color-on-secondary-container: var(--color-on-task-primary-container);
+  --accent: var(--color-task-primary);
 }
 
 /* M3's Expressive springs: stiffness and damping ratio */

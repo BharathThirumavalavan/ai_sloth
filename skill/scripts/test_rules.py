@@ -3,6 +3,7 @@
 it reads, the gate before an edit, waivers, plan rules on cards and the session tools. Nothing outside a temp folder."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -393,7 +394,7 @@ def step(path="src/a.jsx", new="x()\n"):
         os.environ["PATH"] = real_path
 
 
-INSTALL = f"Install with `npm install --save-dev eslint @typescript-eslint/eslint-plugin eslint-plugin-react-hooks` in {WEB}."
+INSTALL = f"Install it in {WEB} with `npm install --save-dev eslint @typescript-eslint/eslint-plugin eslint-plugin-react-hooks`."
 _, tell = step()
 ok("B1 a react repository without ESLint and its plugins: the note says so with the exact install command, and the builder is told",
    INSTALL in notes()[-1] and notes()[-1].startswith("**Lint after the build step: not all checked**") and "**What I need from you:**" in notes()[-1]
@@ -518,6 +519,18 @@ ok("R4 the agent's tool answers the findings per repository, and the Rules page 
    and len(kept["repos"][0]["findings"]) == 3 and none_tool == (False, "No task repository is called nope."))
 cli = subprocess.run([sys.executable, str(HERE / "rules.py"), "lint-repo", str(G)], capture_output=True, text=True, env={**os.environ, "PATH": f"{FAKE}:{real_path}"})
 ok("R5 rules.py lint-repo answers the same in JSON", [len(r["findings"]) for r in json.loads(cli.stdout)["repos"]] == [3])
+ok("R8 the agent's tool keeps the check but writes no report notepad", not list(rules.SET.notepads_dir().glob("lint-check-repo-*")))
+kept["repos"][0]["missing"] = [f"eslint is not installed for web, so lint rules L4, L2 are not checked there. Install it in {WEB} with `npm install --save-dev eslint`."]
+(G / "lint-repo.json").write_text(json.dumps(kept))
+rep = json.loads(subprocess.run([sys.executable, str(HERE / "rules.py"), "lint-report", str(G)], capture_output=True, text=True).stdout)
+text = rep["text"]
+ok("R9 the report: named lint-check-repo-<date-time>; what was checked (branch, last commit), then Missing with the rules waiting and the "
+   "install command in a code block for its folder, then the findings as file:line",
+   re.fullmatch(r"lint-check-repo-\d{4}-\d{2}-\d{2}-\d{4}", rep["name"]) is not None
+   and text.index("## Checked") < text.index("## Missing") < text.index("## Findings")
+   and f"**{REPO.name}** in `" in text and "branch `" in text and "last commit " in text
+   and "Lint rules L4, L2 wait on it." in text and f"Install it in `{WEB}`:\n\n```sh\nnpm install --save-dev eslint\n```" in text
+   and "- `web/w.jsx:1` L4 " in text)
 CRASH = T / "crashbin"
 CRASH.mkdir()
 (CRASH / "ruff").write_text("#!/bin/sh\necho 'ruff failed: unknown rule selector' >&2\nexit 2\n")

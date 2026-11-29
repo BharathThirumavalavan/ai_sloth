@@ -37,7 +37,8 @@
   };
   function iconButton({ icon: name, label, variant = 'standard', toggle = false, selected = false, size = 28, disabled, onClick } = {}) {
     const look = ICON_BUTTON[variant];
-    const glyph = typeof name === 'string' ? icon(name, { size: size >= 48 ? 24 : size >= 32 ? 20 : 18 }) : name;  // or a drawing of its own (the window's buttons)
+    const glyphOf = (n) => (typeof n === 'string' ? icon(n, { size: size >= 48 ? 24 : size >= 32 ? 20 : 18 }) : n);  // or a drawing of its own (the window's buttons)
+    let glyph = glyphOf(name), shown = name;
     const el = h('button', { type: 'button', disabled, 'aria-label': label, 'data-variant': variant,
       class: `${BASE} ${size >= 48 ? 'size-12' : size >= 32 ? 'size-8' : 'size-7'} ${look.disabled}` }, glyph);
     let painted = '';
@@ -57,7 +58,10 @@
     });
     // the same button in a new state: its corners and colours move there instead of a new button jumping in
     el.set = ({ selected: on, icon: next, label: words, disabled: off } = {}) => {
-      if (next != null) glyph.textContent = next;
+      if (next != null && next !== shown) {  // a name changes the glyph's text; a drawing (a progress circle) takes its place
+        if (typeof next === 'string' && typeof shown === 'string') glyph.textContent = next; else { const g2 = glyphOf(next); glyph.replaceWith(g2); glyph = g2; }
+        shown = next;
+      }
       if (words != null) { el.setAttribute('aria-label', words); tooltip(el, words); }
       if (off != null) el.disabled = off;
       if (toggle && on != null && String(on) !== el.getAttribute('aria-pressed')) morphCorners(el, () => paint(on));
