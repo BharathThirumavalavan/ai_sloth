@@ -68,20 +68,41 @@ def state_of(repo):
     return "rebase" if (gd / "rebase-merge").is_dir() or (gd / "rebase-apply").is_dir() else "merge" if (gd / "MERGE_HEAD").is_file() else ""
 
 
+def rebasing_branch(gd):
+    """The branch a rebase stopped on, from git's own note of it; "" when git keeps none."""
+    for kind in ("rebase-merge", "rebase-apply"):
+        try:
+            return (gd / kind / "head-name").read_text().strip().removeprefix("refs/heads/")
+        except OSError:
+            continue
+    return ""
+
+
+def merge_message(gd):
+    """git's MERGE_MSG without its comment lines, as VS Code fills the commit input with it; "" when there is none."""
+    try:
+        raw = (gd / "MERGE_MSG").read_text(errors="replace")
+    except OSError:
+        return ""
+    lines = ["" if not line.strip() else line for line in raw.splitlines() if not line.lstrip().startswith("#")]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+
+
 def view(repo):
-    """One repository as the view shows it: its branch (a short hash when detached), its short path, its upstream ("" for
-    none), a merge or rebase stopped ("state"), whether it is a linked worktree, how many commits it is ahead of and
+    """One repository as the view shows it: its branch (the one a rebase stopped on, else a short hash when detached),
+    its short path, its upstream ("" for none), a merge or rebase stopped ("state") with the merge's message, whether it is a linked worktree, how many commits it is ahead of and
     behind its upstream, and its changed files, staged and not (changes_of). When git cannot read it, "error" in place of
     all but its name, path and no files."""
     head = {"repo": repo, "name": Path(repo).name, "short": f"…/{Path(repo).parent.name}"}
     changed = changes_of(repo)
     if changed is None:
         return {**head, "error": f"git cannot read {Path(repo).name}.", "staged": [], "files": []}
-    branch = branch_of(repo)
+    branch, state = branch_of(repo), state_of(repo)
+    gd = git_dir(repo) if state else None
     ahead, behind = (R.git(repo, "rev-list", "--left-right", "--count", "HEAD...@{upstream}") or "0 0").split()
     common = Path(repo, (R.git(repo, "rev-parse", "--git-common-dir") or ".git").strip()).resolve()
-    return {**head, "branch": branch or (R.git(repo, "rev-parse", "--short", "HEAD") or "").strip(), "detached": not branch, "upstream": upstream_of(repo),
-            "state": state_of(repo), "worktree": common != (Path(repo) / ".git").resolve(), "ahead": int(ahead), "behind": int(behind), **changed}
+    return {**head, "branch": branch or (state == "rebase" and rebasing_branch(gd)) or (R.git(repo, "rev-parse", "--short", "HEAD") or "").strip(),
+            "detached": not branch, "upstream": upstream_of(repo), "state": state, "message": merge_message(gd) if state == "merge" else "", "worktree": common != (Path(repo) / ".git").resolve(), "ahead": int(ahead), "behind": int(behind), **changed}
 
 
 def commit_of(repo, commit):
@@ -120,11 +141,11 @@ NO_UPSTREAM = re.compile(r"has no upstream branch", re.I)
 LITERAL = "--literal-pathspecs"  # file names given to git are names, never patterns: a file named * is only itself
 
 
-def git_act(repo, done, *args):
+def git_act(repo, done, *args, env=None):
     """A git command the user clicked in Source Control, as a status line: git's last line after what was done; when
     it failed, all git said ("said") and the next step to take. Never a login a remote's address carries."""
     WROTE[0] += 1
-    code, out, err = R.git_run(repo, *args, timeout=120)
+    code, out, err = R.git_run(repo, *args, timeout=120, env=env)
     said = LOGIN_IN_LINK.sub(r"\1", (out.strip() or err.strip()) if code == 0 else (err.strip() or out.strip()))
     if code != 0:
         said = said or "git failed and said nothing."
@@ -220,8 +241,8 @@ def commit(repo, message="", only=None, amend=False, signoff=False):
         return {"ok": False, "status": "Not committed: write a message first."}
     if any(f["letter"] == "C" for f in changed["files"]):
         return {"ok": False, "status": "Not committed: resolve the conflicts first."}
-    if not shown(repo, *(R.git(repo, "diff", "--cached", "--name-only", "-z") or "").split("\0")[:-1]):
-        return {"ok": False, "status": "Not committed: a key file is staged. Unstage it in a terminal first."}
+    if key := next((p for p in (R.git(repo, "diff", "--cached", "--name-only", "-z") or "").split("\0") if p and FT.is_key(p)), None):
+        return {"ok": False, "status": f"Not committed: {key} looks like a key and is staged. Unstage it in a terminal first."}
     staged_only = only == "staged" or (only is None and changed["staged"])
     paths = [] if staged_only else [f["path"] for f in changed["files"]]
     if not changed["staged"] and not paths and not amend and not state:
@@ -229,7 +250,7 @@ def commit(repo, message="", only=None, amend=False, signoff=False):
     if paths and not (added := git_act(repo, "committed", LITERAL, "add", "-A", "--", *paths))["ok"]:
         return added
     if state == "rebase":
-        return git_act(repo, "continued the rebase", "-c", "core.editor=true", "rebase", "--continue")
+        return git_act(repo, "continued the rebase", "rebase", "--continue", env={"GIT_EDITOR": "true", "GIT_SEQUENCE_EDITOR": "true"})
     words = ["-m", message] if message.strip() else ["--no-edit"]
     return git_act(repo, "committed", "commit", "-q", *words, *(["--amend"] if amend else []), *(["--signoff"] if signoff else []))
 
@@ -279,16 +300,21 @@ def unstage(repo, paths):
 
 def discard(repo, paths):
     """Discard files' changes in Changes: the disk goes back to the index, so what is staged stays; an untracked file
-    is deleted."""
+    is deleted. Every file is checked before any is touched: with a folder among them (a repository of its own)
+    nothing is discarded."""
     files, refused = pick_or_refuse(repo, "files", paths, "discarded")
     if refused:
         return refused
-    WROTE[0] += 1
-    for f in files:
-        if f["letter"] == "U":
-            (Path(repo) / f["path"]).unlink()
+    loose = [Path(repo) / f["path"] for f in files if f["letter"] == "U"]
+    if folder := next((p for p in loose if p.is_dir() and not p.is_symlink()), None):
+        return {"ok": False, "status": f"Not discarded: {folder.relative_to(repo)} is a folder with a git repository of its own. Delete it yourself if you mean to."}
     tracked = [f["path"] for f in files if f["letter"] != "U"]
-    return git_act(repo, "discarded", LITERAL, "restore", "--", *tracked) if tracked else {"ok": True, "status": f"{Path(repo).name}: discarded."}
+    done = git_act(repo, "discarded", LITERAL, "restore", "--", *tracked) if tracked else {"ok": True, "status": f"{Path(repo).name}: discarded."}
+    if done["ok"]:
+        WROTE[0] += 1
+        for p in loose:
+            p.unlink()
+    return done
 
 
 GLOB = re.compile(r"([*?\[\]\\])")
@@ -311,9 +337,10 @@ def branch_name_ok(repo, new):
     return named(new) and R.git(repo, "check-ref-format", "--branch", new) is not None
 
 
-def checkout(repo, branch=None, new=None, start=None):
+def checkout(repo, branch=None, new=None, start=None, detached=False):
     """Check out a listed branch (a remote one as a local branch that tracks it, a tag detached), never over changes
-    not committed; or make the new branch here, from start when given, which keeps them."""
+    not committed; or make the new branch here, from start when given, which keeps them. Detached: any branch, tag or
+    commit (its hash, short or full) as it is, with no branch."""
     if new is not None:
         new = str(new).strip()
         if not branch_name_ok(repo, new):
@@ -321,6 +348,13 @@ def checkout(repo, branch=None, new=None, start=None):
         if start is not None and start not in refs_of(repo):
             return {"ok": False, "status": "Not made: the repository has no such branch or tag."}
         return git_act(repo, f"made {new}", "checkout", "-q", "-b", new, *([start] if start else []))
+    if detached:
+        found = named(branch) and R.git(repo, "rev-parse", "-q", "--verify", "--end-of-options", f"{branch}^{{commit}}")
+        if not found:
+            return {"ok": False, "status": f"Not checked out: {Path(repo).name} has no branch, tag or commit '{branch}'."}
+        if R.git(repo, "status", "--porcelain", "--untracked-files=no"):
+            return {"ok": False, "dirty": True, "status": f"Not checked out: {Path(repo).name} has changes not committed. Stash them, then check out {branch}."}
+        return git_act(repo, f"checked out {branch} detached", "checkout", "-q", "--detach", found.strip())
     local, remote = branch_names(repo, False), branch_names(repo, True)
     if branch not in local | remote and branch not in branches(repo)["tags"]:
         return {"ok": False, "status": "Not checked out: the repository has no such branch."}
@@ -440,6 +474,16 @@ def stash_do(repo, hash, action):
     return git_act(repo, f"{STASH_DONE[action]} {ref}", "stash", action, "-q", ref)
 
 
+def stash_files(repo, hash):
+    """View Stash's files: what the stash changed against its commit, and the untracked files it holds (its third
+    parent) as U; each names the commit its diff is read from."""
+    if hash not in {s["hash"] for s in stashes(repo)["stashes"]}:
+        return {"ok": False, "status": "That stash is gone: it was used or dropped somewhere else."}
+    files = [{**f, "commit": hash} for f in commit_files(repo, hash)["files"]]
+    loose = (R.git(repo, "rev-parse", "-q", "--verify", f"{hash}^3") or "").strip()
+    return {"files": files + ([{**f, "letter": "U", "commit": loose} for f in commit_files(repo, loose)["files"]] if loose else [])}
+
+
 def stash_clear(repo):
     return git_act(repo, "dropped every stash", "stash", "clear")
 
@@ -479,4 +523,4 @@ def worktree_remove(repo, path, force=False):
 # what the window may ask for by name, as scm_<name>; Delete Worktree goes through the bridge, which knows the tasks
 ACTIONS = (pull, sync, fetch, remotes, push, commit, undo_commit, rebase_abort, branches, checkout, rename_branch, delete_branch,
            delete_remote_branch, merge, rebase, remote_add, remote_remove, tag, tag_delete, push_tags, stashes, stash, stash_do,
-           stash_clear, worktrees, worktree_add, stage, unstage, discard, ignore)
+           stash_files, stash_clear, worktrees, worktree_add, stage, unstage, discard, ignore)
