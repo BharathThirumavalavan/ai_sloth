@@ -110,7 +110,7 @@ module.exports = (step, T) => {
     await T.shot('w14-stopped');
     await T.click(tabOf('builder'));
     await T.until('a running session\'s page: no card', `activeTab()?.key === 'session:builder' && !document.querySelector('#resume-card')`);
-    assert.equal(await T.js(`return !!document.querySelector('#peek-say')`), false, 'no message box');
+    assert.equal(await T.js(`return document.querySelector('#peek-say').getClientRects().length`), 0, 'no message box');
     fs.writeFileSync(sf, was);
   });
 
