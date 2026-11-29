@@ -41,7 +41,7 @@ check "another AppImage's APPIMAGE (a terminal run as one) is not taken for this
 R="$HERE/../.."
 hits="$(grep -rnE 'start-shared-space-group|\.local/share/claude-group|herdr-core|/home/[a-z]+/' "$R/desktop" "$R/skill/scripts" "$R/skill/roles" \
   --include='*.js' --include='*.py' --include='*.sh' --include='*.md' --include=ai_sloth --include=hc \
-  --exclude-dir=node_modules --exclude-dir=monaco --exclude-dir=test --exclude='test_*' --exclude=README.md 2>/dev/null \
+  --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=monaco --exclude-dir=test --exclude='test_*' --exclude=README.md 2>/dev/null \
   | grep -vE '"herdr-core send"|/\.local/bin/herdr-core send|"\$HOME/\.local/bin/hc send"|Bash\(/usr/bin/herdr-core send|talk-prefs\.json' | head -5)"
 # (kept on purpose: the send forms the deny rules still refuse, a settings self-test string, and the terminal talk
 # app's own preferences file, which claude-group's talk app shares)

@@ -63,7 +63,8 @@ runs: a point gets only its touch points; every case, the review and regression 
    smallest reproduction you can for every High finding and keep its raw output in reports/raw/. A blocking bug is
    reported before any case runs. Alongside it, run `sonar-review <builder
    worktree>/<repo>` for each changed repository (the local SonarQube; issues in changed files only) and put its
-   findings in the same review list, marked SonarQube. No token yet: note "SonarQube not run (no token)" and go on.
+   findings in the same review list, marked SonarQube, and on the code with `group.sh comment <issue> sonar
+   <its changed-issues.json> <repository folder>`. No token yet: note "SonarQube not run (no token)" and go on.
 2. Every browser case is filmed by the suite (one `video.webm` per test, listed at the end of the run): name each
    video in that case's Evidence cell, so the coordinator can attach it to the Linear comment.
    Run every case of every point, each behaviour under every condition that applies, the Earlier behaviour rows and
