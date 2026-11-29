@@ -416,7 +416,7 @@ module.exports = (step, T) => {
   step('w28 Settings, Team: a switch per agent; off stops it and its dot turns red, on brings it back; the coordinator alone cannot be turned off', async () => {
     const sf = path.join(fx.hcDir, 'states.json'), was = fs.readFileSync(sf, 'utf8'), fake = path.join(fx.root, 'w28-group.sh');
     fs.writeFileSync(fake, `#!/usr/bin/env python3\nimport json, sys\nf = ${JSON.stringify(sf)}\ns = json.load(open(f))\ns[sys.argv[3]] = 'idle'\njson.dump(s, open(f, 'w'))\n`, { mode: 0o755 });
-    process.env.AI_SLOTH_GROUP_SH = fake;
+    process.env.AI_SLOTH_CLI = fake;
     const sw = (role) => `document.querySelector('#view-settings [data-session-switch="${role}"]')`;
     await T.js(`Settings.open('team')`);
     await T.until('a switch per agent, each on', `[...document.querySelectorAll('#view-settings [data-session-switch]')].map((s) => s.dataset.sessionSwitch + ':' + s.getAttribute('aria-checked')).join() === 'coordinator:true,builder:true,tester:true'`, 10000);
@@ -438,6 +438,7 @@ module.exports = (step, T) => {
     T.states({ builder: 'idle' });
     await T.until('the builder back by itself: its switch follows without reopening the page', `${sw('builder')}?.getAttribute('aria-checked') === 'true'`, 15000);
     fs.writeFileSync(sf, was);
+    delete process.env.AI_SLOTH_CLI;
   });
 
   step('w28 Refresh in a Source Control header reads the repository again at once: a file changed outside the window shows after the click alone; a read git fails shows its error with Retry in place of the rows, and Retry works once the cause is gone', async () => {
