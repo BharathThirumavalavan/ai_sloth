@@ -22,7 +22,7 @@
      Anything read or edited is a tab in an editor group; the one way back to it is its tab, so no page has a back button.
      A header: the title, then ONE .head-tools group pushed right; no × at the right end. Page content ends --page-x from the right edge.
      A dialog is padded --dlg-pad all round; its × sits at that same inset, top right, and is its only icon: the footer has
-     words only, Cancel (.st-btn) then the main action on the right, both --ctl-h. Never size a button anywhere else.
+     words only, Cancel (an outlined M3.button) then the main action on the right, both --ctl-h. Never size a button anywhere else.
      ICONS: a button that is only an icon belongs in a nav bar (the title bar, a page header's tools) or the
      side bar; everywhere else a button says its name, with an icon before it where that helps ("Delete" with its bin).
      Deleting is always the bin (trash) icon: alone in the side bar, the bin + "Delete" elsewhere; it asks first. */
@@ -31,7 +31,7 @@
 }
 /* the buttons with words: one height, one padding, words centred */
 .tiny,
-:is(#tasks-list, #tasks-pages) button:not(.icon-btn), .st-btn, .st-save, .alert-restart, .fv-act {
+:is(#tasks-list, #tasks-pages) button:not(.icon-btn), .alert-restart, .fv-act {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--ctl-h); height: var(--ctl-h); padding: 0 var(--btn-px);
   border: 1px solid var(--btn-line); border-radius: 9999px; white-space: nowrap; flex-shrink: 0; text-align: center; }
 /* the buttons that are only an icon: one size everywhere, the name in the hint, and no border (a border is for words) */
@@ -419,7 +419,6 @@ button.row:hover { background: var(--ask); }
 #sv-facts dt { color: var(--dim); font-size: var(--fs-small); } #sv-facts dd { margin: 0; color: var(--body); }
 #sv-buttons { display: flex; justify-content: flex-end; align-items: center; gap: var(--gap); }
 #sv-buttons .ask { margin-right: auto; color: var(--amber); font-size: var(--fs-small); }
-#sv-buttons .st-btn.danger { margin-left: 0; }
 /* a row with an action: the name, then the button in a fixed column under the group's + */
 .row.secret { align-items: center; }
 .row.secret .icon-btn { margin-left: auto; }  /* the eye: the row's right end, under the group's + */
@@ -547,7 +546,6 @@ button.row:hover { background: var(--ask); }
 /* a saved comment opened (savedCard): its words formatted, then Cancel, Edit, Delete and Save at its bottom right, as on GitHub */
 .rv-card { display: flex; flex-direction: column; gap: var(--gap); margin: 2px 12px 6px 48px; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 8px; background: var(--ask); color: var(--text); font-size: var(--fs-small); }
 .rv-card .rv-text { cursor: text; }
-.rv-btns .st-btn.danger { margin-left: 0; }  /* every button of the box together at its bottom right */
 .rv-ask { margin-right: auto; align-self: center; color: var(--body); }
 /* suggestions on a report or note (suggest.js): the same box and note as the diff's, floating under the selected words */
 .fv-body, #pad-body { position: relative; }  /* the box and the note scroll with the words they are under */

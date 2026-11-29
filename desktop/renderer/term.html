@@ -9,7 +9,7 @@
 </head>
 <body>
 <div id="term"></div>
-<div id="find" role="search" hidden><input id="find-text" type="text" spellcheck="false" placeholder="Find" aria-label="Find in the terminal"><span id="find-count"></span><button type="button" id="find-prev" aria-label="Previous match (Shift+Enter)" title="Previous match (Shift+Enter)">↑</button><button type="button" id="find-next" aria-label="Next match (Enter)" title="Next match (Enter)">↓</button><button type="button" id="find-close" aria-label="Close (Escape)" title="Close (Escape)">×</button></div>
+<div id="find" role="search" hidden><span class="icon" aria-hidden="true">search</span><input id="find-text" type="text" spellcheck="false" placeholder="Find" aria-label="Find in the terminal"><span id="find-count"></span><span class="sep" aria-hidden="true"></span><button type="button" id="find-prev" class="icon" aria-label="Previous match (Shift+Enter)" title="Previous match (Shift+Enter)">keyboard_arrow_up</button><button type="button" id="find-next" class="icon" aria-label="Next match (Enter)" title="Next match (Enter)">keyboard_arrow_down</button><button type="button" id="find-close" class="icon" aria-label="Close (Escape)" title="Close (Escape)">close</button></div>
 <script src="xterm.js"></script>
 <script src="xterm-fit.js"></script>
 <script src="xterm-webgl.js"></script>

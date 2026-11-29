@@ -33,7 +33,8 @@ module.exports = (step, T) => {
     await T.shot('w29-appearance-default');
 
     await T.js(`const p = document.querySelector('[data-colour=primary]'); p.value = '#6750a4'; p.dispatchEvent(new Event('input', { bubbles: true }));`);
-    await shows('the open gear in the rail on the new primary\'s tonal container, its icon light', '#settings-open', ['rgb(71, 60, 105)', 'rgb(227, 214, 255)']);
+    const pink = await T.js(`const s = Object.assign(document.createElement('span'), { style: 'background: var(--color-settings-container); color: var(--color-on-settings-container)' }); document.body.append(s); const c = [${drawnRgb}(getComputedStyle(s).backgroundColor), ${drawnRgb}(getComputedStyle(s).color)]; s.remove(); return c`);
+    await shows('the open gear in the rail keeps Settings\' own pink, whatever the primary', '#settings-open', pink);
     assert.equal(await T.js(`return document.querySelector('[data-hex=primary]').value`), '#6750a4', 'the hex follows the picker');
     await T.js(`document.querySelector('[data-colour=primary]').dispatchEvent(new Event('change', { bubbles: true }))`);
     await T.until('the colour kept', async () => (await saved()).primary === '#6750a4');

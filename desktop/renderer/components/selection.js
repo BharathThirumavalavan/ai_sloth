@@ -26,12 +26,13 @@
     return el;
   }
 
-  function inputChip({ label, icon: name, detail, onRemove } = {}) {
-    const remove = h('button', { type: 'button', 'aria-label': `Remove ${label}`, onclick: onRemove,
+  // warn: amber, for a name this computer does not have; no onRemove: no ×
+  function inputChip({ label, icon: name, detail, onRemove, warn = false } = {}) {
+    const remove = onRemove && h('button', { type: 'button', 'aria-label': `Remove ${label}`, onclick: onRemove,
       class: 'state-layer m-0 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-on-surface-variant' },
     icon('close', { size: 14 }));
-    return h('span', { class: 'm-0 inline-flex h-6 shrink-0 select-none items-center gap-1 rounded-full bg-surface-container-highest pl-2 pr-1 font-sans text-label-medium text-on-surface-variant' },
-      name && icon(name, { size: 14 }), h('span', { class: 'px-1 text-on-surface', text: label }),
+    return h('span', { class: `m-0 inline-flex h-6 shrink-0 select-none items-center gap-1 rounded-small pl-2 pr-1 font-sans text-label-medium ${warn ? 'bg-warn-container text-on-warn-container' : 'bg-surface-container-highest text-on-surface-variant'}` },
+      name && icon(name, { size: 14 }), h('span', { class: `px-1 ${warn ? '' : 'text-on-surface'}`, text: label }),
       detail && h('span', { class: 'font-mono text-label-small', text: detail }), remove);
   }
 
