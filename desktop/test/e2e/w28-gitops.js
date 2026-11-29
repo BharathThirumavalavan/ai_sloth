@@ -16,7 +16,7 @@ module.exports = (step, T) => {
     git(other, 'push', '-q');
   };
   const dialog = (hook) => `document.querySelector('[data-scm-dialog="${hook}"]')`;
-  const statusSays = (start) => T.until(`the status line says ${start}`, `document.querySelector('#status').textContent.startsWith(${JSON.stringify(start)})`, 20000);
+  const statusSays = (start) => T.until(`the status line says ${start}`, `((document.querySelector('#snackbar')?.textContent ?? '') + document.querySelector('#status').textContent).startsWith(${JSON.stringify(start)})`, 20000);
   const MENU = (label) => `[role=menu][aria-label=${JSON.stringify(label)}]`;
   const labelsIn = (label) => T.js(`return [...document.querySelector('${MENU(label)}').children].map((c) => c.getAttribute('role') === 'separator' ? '-' : c.querySelector('span.flex-1').textContent)`);
   const pickIn = async (label, item) => {

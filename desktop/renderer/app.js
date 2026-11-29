@@ -195,15 +195,22 @@ function foldSum(name, text, onlyFolded, count) {
 }
 
 // The line under the input. A "sent" fades after a few seconds; a "not sent" stays until the user types again.
-let statusTimer;
+// A success is a snackbar instead, and any newer line takes its place.
+let statusTimer, snack;
 function status(text, kind = '') {
+  if (kind === 'ok') {
+    if (!snack) document.body.append(snack = withId(M3.snackbar(), 'snackbar'));
+    snack.show(text);
+    return status('');
+  }
+  if (text) snack?.hide();
   const el = $('#status');
   S.statusKind = el.className = kind;
   S.statusOf = null;
   el.replaceChildren(...(Array.isArray(text) ? text : [text || '']));
   el.title = el.textContent;  // the line is cut to one row; all of it shows on hover
   clearTimeout(statusTimer);
-  if (kind === 'ok' || (!kind && text)) statusTimer = setTimeout(() => status(''), 3000);  // a toast fades; an error stays until the next typing
+  if (!kind && text) statusTimer = setTimeout(() => status(''), 3000);  // a note fades; an error stays until the next typing
 }
 
 const say = (r) => status(`${r.ok ? '✓' : '✗'} ${r.error || r.status}`, r.ok ? 'ok' : 'bad');  // what a request answered

@@ -311,7 +311,7 @@ module.exports = (step, T) => {
     await T.click('#mode-chip');
     const use = '#mode-box .ap-buttons button:last-child';
     await T.until('the mode box', `!document.querySelector('#mode').hidden && !!document.querySelector(${JSON.stringify(use)})`);
-    assert.deepEqual([await js(`return document.querySelector(${JSON.stringify(use)}).disabled`), await opacity(use)], [true, '0.4'], 'off, and looks off');
+    assert.deepEqual(await js(`const b = document.querySelector(${JSON.stringify(use)}); return [b.disabled, b.dataset.variant, getComputedStyle(b).cursor]`), [true, 'filled', 'default'], 'off, in the filled button\'s off colours');
     assert.match(await tipOf(use), /is the mode now: pick another level to switch$/);
     await T.click('#mode-box .mode-level:nth-child(2)');
     await T.until('another level picked', `!document.querySelector(${JSON.stringify(use)}).disabled`);

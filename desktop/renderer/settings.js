@@ -97,8 +97,8 @@ const Settings = (() => {
   function scopeSwitch(allWords) {  // a page that may also be set for the open task only
     if (!hasTask()) return null;
     const own = SS.data.task.own, part = { steps: 'steps', part: 'permissions', tasks: 'side_bar' }[SS.page];
-    return h('div', { class: 'st-scope' }, h('div', { class: 'seg', role: 'group', 'aria-label': 'Where this applies' },
-      [['all', allWords], ['task', `This task only (${SS.data.task.id})`]].map(([v, words]) => h('button', { class: SS.scope === v ? 'on' : null, type: 'button', 'data-scope': v, 'aria-pressed': String(SS.scope === v), text: words, onclick: repaint(() => { SS.scope = v; SS.open = null; }) }))),
+    return h('div', { class: 'st-scope' }, M3.connectedGroup({ label: 'Where this applies', selected: SS.scope, options: [{ id: 'all', label: allWords }, { id: 'task', label: `This task only (${SS.data.task.id})` }],
+      onChange: (v) => repaint(() => { SS.scope = v; SS.open = null; })() }),
     SS.scope === 'task' ? h('span', { class: 'st-hint', text: own.includes(part) ? 'This task has its own.' : 'Same as every task until you save.' }) : null,
     SS.scope === 'task' && own.includes(part) ? tool('restart_alt', 'Reset to every task', () => act('task', { [part]: null }), { 'data-task-reset': part }) : null);
   }

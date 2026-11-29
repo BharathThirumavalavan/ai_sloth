@@ -30,7 +30,7 @@
   --read-w: 800px;  /* the chat's and settings' reading column on a wide window, centred */
 }
 /* the buttons with words: one height, one padding, words centred */
-.tiny, #mode-box button.go, #mode-box button.stay,
+.tiny,
 :is(#tasks-list, #tasks-pages) button:not(.icon-btn), .st-btn, .st-save, .alert-restart, .fv-act {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--ctl-h); height: var(--ctl-h); padding: 0 var(--btn-px);
   border: 1px solid var(--btn-line); border-radius: 9999px; white-space: nowrap; flex-shrink: 0; text-align: center; }
@@ -387,7 +387,7 @@ button.row:hover { background: var(--ask); }
 .chip .remove:hover { color: var(--text); background: var(--band); }
 #status { max-width: 44vw; padding: 0 8px; font-family: var(--font-sans); color: var(--color-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; transition: opacity .2s; }
 #status:empty { opacity: 0; padding: 0; }
-#status.ok { color: var(--color-success-icon); } #status.bad { color: var(--color-fail-icon); } #status b { color: var(--color-on-surface); font-weight: 400; }
+#status.bad { color: var(--color-fail-icon); } #status b { color: var(--color-on-surface); font-weight: 400; }
 /* all the links, opened from the status bar: a box that floats over the cards' bottom left, above the bar */
 #links-panel { position: fixed; left: var(--card-gap); bottom: calc(var(--status-h) + var(--card-gap)); z-index: 8; width: min(640px, calc(100vw - 2 * var(--card-gap)));
   background: var(--ask); border: 1px solid var(--edge); border-radius: var(--card-r); box-shadow: 0 6px 20px #0008; padding: 10px 14px; font-size: var(--fs); display: flex; flex-direction: column; gap: 2px;
@@ -400,32 +400,18 @@ button.row:hover { background: var(--ask); }
 .link-row .link { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---- overlays ---- */
-#help-box, #mode-box, #secret-view-box, #tasks-box { position: relative; }
+#help-box, #secret-view-box, #tasks-box { position: relative; }
 /* every dialog's close mark: top right, as on the settings page */
 .dlg-x { position: absolute; top: var(--dlg-pad); right: var(--dlg-pad); }
-#help-box, #mode-box, #secret-view-box, #tasks-box { padding: var(--dlg-pad); }
+#help-box, #secret-view-box, #tasks-box { padding: var(--dlg-pad); }
 /* the title is one control tall, so it shares the ×'s centre line, and never runs under it */
-:is(#help-box, #mode-box, #secret-view-box, #tasks-box) h2 { line-height: var(--ctl-h); padding-right: calc(var(--icon-w) + var(--gap)); }
+:is(#help-box, #secret-view-box, #tasks-box) h2 { line-height: var(--ctl-h); padding-right: calc(var(--icon-w) + var(--gap)); }
 #help, #viewer, #secret, #member, #secret-view, #tasks, #mode { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 10; background: #0009; animation: fade .12s; }@keyframes fade { from { opacity: 0; } }
 #drop { animation: fade .12s; }
 #help-box { background: var(--side); border: 1px solid var(--edge); border-radius: 10px; max-width: 760px; max-height: 84%; overflow-y: auto;
   display: grid; grid-template-columns: max-content 1fr; gap: 6px 18px; font-size: var(--fs); }
 #help-box .k { color: var(--aqua); white-space: nowrap; } #help-box .d { color: var(--body); }
 #help-box h2 { grid-column: 1 / -1; margin: 0 0 6px; font-size: var(--fs); font-weight: 600; }
-#mode-box { background: var(--side); border: 1px solid var(--edge); border-radius: 10px; width: min(680px, 92vw); max-height: 86%; overflow-y: auto;
-  display: flex; flex-direction: column; gap: 10px; font-size: var(--fs); color: var(--body); }
-#mode-box h2 { margin: 0; font-size: var(--fs); font-weight: 600; color: var(--text); }
-#mode-box ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
-#mode-box .label { color: var(--dim); }
-#mode-box .mode-about { margin: 0; }  /* one line: what the picked position does */
-.mode-levels { display: flex; flex-direction: column; border: 1px solid var(--edge); border-radius: 8px; overflow: hidden; }
-.mode-level { display: grid; grid-template-columns: 15px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 40px; padding: 4px 12px; border-top: 1px solid var(--line); cursor: pointer; }
-.mode-level:first-child { border-top: 0; } .mode-level.on { background: var(--ask); box-shadow: inset 3px 0 0 var(--accent); }
-.mode-level input { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; } .mode-name { color: var(--text); }
-#mode-box .ap-buttons { padding-left: 0; justify-content: flex-end; }
-#mode-box button.go { border-color: var(--accent); background: var(--accent); color: #fff; }
-#mode-box button.go:hover:not(:disabled) { background: #1a93a6; }
-#mode-box button:is(.go, .stay):disabled { opacity: .4; cursor: not-allowed; }
 .card-row .right .auto { color: var(--amber); }
 #secret-view-box { background: var(--side); border: 1px solid var(--edge); border-radius: 10px; width: min(520px, 90%); display: flex; flex-direction: column; gap: 14px; font-size: var(--fs); }
 #secret-view-box h2 { margin: 0; font-size: var(--fs); font-weight: 600; }
@@ -456,7 +442,6 @@ button.row:hover { background: var(--ask); }
 .ap-exact .kv { display: flex; gap: 10px; } .ap-exact .kv .k { color: var(--dim); min-width: 84px; flex-shrink: 0; }
 .ap-exact pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font: inherit; font-family: var(--font-mono); background: var(--color-surface-container-lowest); border-radius: 6px; padding: 8px 10px; }
 .ap-buttons { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-#mode-box .ap-buttons button:hover:not(:disabled) { background: var(--color-surface-container-highest); }
 .ap-input { background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; color: var(--text); font: inherit; padding: 6px 10px; outline: none; resize: vertical; width: 100%; }
 .ap-confirm { color: var(--text); font-weight: 600; }
 /* asked for (design board 10): every approval card in the chat is one rounded box, coloured as it stands: waiting
