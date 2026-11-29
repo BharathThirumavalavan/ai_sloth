@@ -487,12 +487,14 @@ const rowChip = (el, hook, tip) => withId(M3.tooltip(el, tip), null, { class: ho
 // counts, or Publish when the branch tracks nothing; "..." holds the title's menu.
 function repoRow(repo, shown) {
   const dirty = repo.files.length + repo.staged.length > 0, sync = repo.upstream ? `${repo.behind} to pull, ${repo.ahead} to push` : 'not published';
+  const branch = M3.statusChip({ role: 'info', label: `${repo.branch}${dirty ? '*' : ''}`, icon: repo.detached ? 'commit' : 'fork_right', onClick: stopped(() => checkoutTo(repo)) });
+  branch.classList.remove('shrink-0');  // in a narrow side bar the branch's name gives way first, Sync and "..." stay whole
   return Tree.row(h('div', { class: `scm-repo group/row text-on-surface current:bg-primary-container current:text-on-primary-container${shown ? ' current' : ''}`, role: 'button', tabindex: 0, 'data-pick': repo.repo,
     title: `${repo.repo} · ${repo.branch} · ${sync}` },
-  M3.icon(repo.worktree ? 'account_tree' : 'folder', { size: 18 }), h('span', { class: 'scm-repo-name min-w-0 max-w-28 shrink truncate', text: repo.name }),
+  M3.icon(repo.worktree ? 'account_tree' : 'folder', { size: 18 }), h('span', { class: 'scm-repo-name min-w-10 max-w-28 shrink truncate', text: repo.name }),
   h('span', { class: 'scm-repo-path min-w-0 flex-1 truncate text-label-small text-on-surface-variant', text: repo.short }),
-  h('span', { class: 'flex shrink-0 items-center gap-1' },
-    rowChip(M3.statusChip({ role: 'info', label: `${repo.branch}${dirty ? '*' : ''}`, icon: repo.detached ? 'commit' : 'fork_right', onClick: stopped(() => checkoutTo(repo)) }), 'scm-branch', `${repo.branch}: Checkout to…`),
+  h('span', { class: 'flex min-w-0 shrink items-center gap-1' },
+    rowChip(branch, 'scm-branch min-w-0 overflow-hidden', `${repo.branch}: Checkout to…`),
     !repo.detached && (repo.upstream
       ? rowChip(M3.statusChip({ role: 'neutral', label: counts(repo), icon: 'sync', onClick: stopped(() => sync(repo)) }), 'scm-sync', `Sync Changes: ${sync}`)
       : withId(M3.iconButton({ icon: 'cloud_upload', label: `Publish Branch "${repo.branch}"`, onClick: stopped(() => publishBranch(repo)) }), null, { class: 'scm-publish' }))),
