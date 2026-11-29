@@ -2,9 +2,9 @@
 (function (root) {
   const { h, icon, STATUS_ROLES, tooltip, button, iconButton } = root.M3;
 
-  function messageBubble({ from = 'agent', content = '', time } = {}) {
-    const user = from === 'user';
-    return h('div', { 'data-from': from, class: `flex max-w-4/5 flex-col gap-0.5 font-sans ${user ? 'self-end items-end' : 'self-start items-start'}` },
+  function messageBubble({ from = 'agent', content = '', time, align } = {}) {
+    const user = from === 'user', self = align === 'center' ? 'self-center' : user ? 'self-end' : 'self-start';
+    return h('div', { 'data-from': from, class: `flex max-w-4/5 flex-col gap-0.5 font-sans ${self} ${user ? 'items-end' : 'items-start'}` },
       h('div', { class: `whitespace-pre-wrap break-words rounded-t-large-increased px-3 py-2 text-body-medium ${user
         ? 'rounded-bl-large-increased rounded-br-extra-small bg-primary-container text-on-primary-container'
         : 'rounded-bl-extra-small rounded-br-large-increased bg-surface-container-high text-on-surface'}` }, content),

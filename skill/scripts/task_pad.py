@@ -5,13 +5,13 @@ it in its own process. Entries are rows; a later row with the same id changes th
 
   task_pad.py <group> [json | <who> [write] "<title>" "<text>" [<source JSON> [<files JSON>]]
                       | <who> edit <id> "<title>" "<text>" | <who> pin <note number|last> | you remove <id>]"""
-import fcntl
 import json
 import re
 import sys
 from pathlib import Path
 
 import group_read as R
+import disk
 from disk import now
 
 
@@ -19,30 +19,10 @@ class Refused(ValueError):
     """What the command refuses, in its own words."""
 
 
-def rows_of(path):
-    try:
-        lines = Path(path).read_text(errors="replace").splitlines()
-    except OSError:
-        return []
-    out = []
-    for l in lines:
-        try:
-            out.append(json.loads(l))
-        except ValueError:
-            continue
-    return out
-
-
 def entries(g):
     """Every entry, oldest first: its newest title and text, its first time and writer; removed ones left out."""
-    rows = [r for r in rows_of(Path(g) / "notepad.jsonl") if isinstance(r, dict) and isinstance(r.get("id"), str)]
-    gone = {r["id"] for r in rows if r.get("removed")}
-    by = {}
-    for r in rows:
-        if not r.get("removed"):
-            o = by.get(r["id"])
-            by[r["id"]] = {**o, **r, "at": o.get("at"), "by": o.get("by")} if o else r
-    return [e for i, e in by.items() if i not in gone]
+    merged = disk.latest_rows(Path(g) / "notepad.jsonl", lambda o, r: {**o, **r, "at": o.get("at"), "by": o.get("by")})
+    return [e for e in merged if not e.get("removed")]
 
 
 def listing(g):
@@ -66,8 +46,7 @@ def change(g, who, args):
     if who != "you" and who not in roles:
         raise Refused(f"pad: who writes must be one of this task's sessions: {' '.join(roles)} ")
     f = g / "notepad.jsonl"
-    with open(f, "a") as fh:
-        fcntl.flock(fh, fcntl.LOCK_EX)  # one writer at a time, the window and the sessions alike: two entries never get the same id
+    with disk.locked(g / ".notepad.lock"), open(f, "a") as fh:  # one writer at a time: two entries never get the same id
         add = lambda row: (fh.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n"), fh.flush())
         entry = lambda i: next((e for e in entries(g) if e.get("id") == i), None)
         missing = lambda i: Refused(f'pad: there is no entry "{i}" on the notepad (group.sh pad {g.name} lists every entry with its id)')
@@ -76,7 +55,7 @@ def change(g, who, args):
             n = args[1] if len(args) > 1 else "last"
             if not re.fullmatch(r"[0-9]+|last", n):
                 raise Refused("pad: pin takes a note's number (as group.sh inbox lists them) or last")
-            notes = [r for r in rows_of(g / "inbox.jsonl") if not (isinstance(r, dict) and r.get("kind") == "card")]
+            notes = [r for r in disk.rows(g / "inbox.jsonl") if r.get("kind") != "card"]
             try:
                 row = notes[-1 if n == "last" else int(n) - 1]
             except IndexError:
@@ -126,7 +105,7 @@ def main(argv):
             print(json.dumps(entries(g), ensure_ascii=False, separators=(",", ":")))
         else:
             print(change(g, args[0], args[1:]))
-    except (Refused, ValueError) as e:
+    except ValueError as e:
         sys.exit(f"error: {e}")
     return 0
 

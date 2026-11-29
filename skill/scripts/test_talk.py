@@ -1290,23 +1290,13 @@ async def ui_fixes():
 def progress_cases():
     """What each session is on (group_read.progress, note_words.py --progress), unanswered messages, and the form a
     reply to a message must take (ask_kind.py)."""
-    import time
     import ask_kind
-    R, saved = talk.group_read, talk.group_read.PROJECTS
-    R.PROJECTS = T / "pg-projects"
-    cw = T / "pg-cw"
-    tr = R.PROJECTS / talk.re.sub(r"[^A-Za-z0-9]", "-", str(cw))
-    (tr / "sid-pb" / "subagents").mkdir(parents=True)
-    handed = lambda at, text: json.dumps({"type": "user", "timestamp": at, "message": {"content": text}}) + "\n"
-    (tr / "sid-pc.jsonl").write_text(handed("2026-11-27T13:59:00.000Z", "[from the user, message 1] where are we?"))
-    (tr / "sid-pb.jsonl").write_text(handed("2026-11-27T14:00:00.000Z", "[from the coordinator] BUILD Point 2 (job links)"))
-    (tr / "sid-pt.jsonl").write_text(handed("2026-11-27T14:05:00.512Z", "[from the coordinator] TEST Point 1"))
-    start = int(time.time()) - 240
-    (tr / "sid-pb" / "subagents" / "agent-a1.meta.json").write_text(json.dumps({"description": "Run unit tests"}))
-    (tr / "sid-pb" / "subagents" / "agent-a1.jsonl").write_text(json.dumps({"timestamp": R.utc(start)}) + "\n")
+    R = talk.group_read
     g = fresh("pg-1")
-    (g / "group.json").write_text(json.dumps({"task_title": "Progress", "sessions": {"coordinator": "sid-pc", "builder": "sid-pb", "tester": "sid-pt"},
-                                              "cwd": {"coordinator": str(cw), "builder": str(cw), "tester": str(cw)}}))
+    (g / "group.json").write_text(json.dumps({"task_title": "Progress"}))
+    (g / "talk-sent.jsonl").write_text(json.dumps({"at": "2026-11-27T13:59:00Z", "text": "where are we?"}) + "\n")
+    (g / "progress.jsonl").write_text("".join(json.dumps({"at": at, "agent": who, "working_on": what}) + "\n" for at, who, what in (
+        ("2026-11-27T14:00:00Z", "builder", "BUILD Point 2 (job links)"), ("2026-11-27T14:05:00Z", "tester", "TEST Point 1"))))
     (g / "plan.md").write_text("version: 1\nwritten: 2026-11-27T13:00:00Z\n---\n" + PLAN)
     (g / "decisions.md").write_text("14:10 point 1 checked by the tester\n")
     (g / "doing").mkdir()
@@ -1314,28 +1304,26 @@ def progress_cases():
     (g / "doing" / "tester.json").write_text(json.dumps({"at": "2026-11-27T14:03:00Z", "role": "tester", "point": 1, "step": 2, "total": 4, "what": "Old case"}))
     row1 = [1, "The shared reminder code picks the appointment's technician"]
     row2 = [2, "Two new tests: several technicians, technician removed after booking"]
-    snap = {"coordinator": ("waiting", []), "builder": ("working", []), "tester": ("stopped", [])}
+    snap = {"coordinator": ("waiting", []), "builder": ("working", ["◯ general-purpose  Run unit tests"]), "tester": ("stopped", [])}
     got = R.progress(g, "pg-1", list(R.ROLES), snap)
     check("progress: one row per session, the builder's running helper right after the builder",
           [(x["who"], x["kind"], x["parent"]) for x in got] == [("coordinator", "session", None), ("builder", "session", None), ("helper", "helper", "builder"), ("tester", "session", None)])
-    check("progress: a record newer than the hand-off gives its words, step 3 of 5 and its point's plan row",
+    check("progress: a record newer than the last board row gives its words, step 3 of 5 and its point's plan row",
           got[1] == {"who": "builder", "kind": "session", "parent": None, "state": "working", "doing": "Adding the retry",
                      "rows": [row2], "step": 3, "total": 5, "at": "2026-11-27T14:02:11Z"})
-    check("progress: a record older than the hand-off gives the hand-off in words and no step; a stopped session says stopped",
+    check("progress: a record older than the last board row gives that row in words and no step; a stopped session says stopped",
           got[3] == {"who": "tester", "kind": "session", "parent": None, "state": "stopped", "doing": "Testing: piece of work 1",
                      "rows": [row1], "step": None, "total": None, "at": "2026-11-27T14:05:00Z"})
-    check("progress: a running helper shows its description and start, and carries its parent's plan row, no count",
+    check("progress: a running helper on the session's screen shows its description and carries its parent's plan row, no count",
           got[2] == {"who": "helper", "kind": "helper", "parent": "builder", "state": "working", "doing": "Run unit tests",
-                     "rows": [row2], "step": None, "total": None, "at": R.utc(start)})
-    check("progress: the coordinator answers in words and counts plan rows done out of all",
+                     "rows": [row2], "step": None, "total": None, "at": None})
+    check("progress: the coordinator answers the user's newest line in words and counts plan rows done out of all",
           got[0] == {"who": "coordinator", "kind": "session", "parent": None, "state": "waiting", "doing": "Answering: where are we?",
                      "rows": [], "step": 1, "total": 2, "at": "2026-11-27T13:59:00Z"})
-    r = subprocess.run([sys.executable, str(GS.parent / "note_words.py"), str(g), "--progress"], capture_output=True, text=True,
-                       env={**os.environ, "CLAUDE_GROUP_PROJECTS": str(R.PROJECTS)})
+    r = subprocess.run([sys.executable, str(GS.parent / "note_words.py"), str(g), "--progress"], capture_output=True, text=True)
     cli = json.loads(r.stdout or "[]")
     check("note_words.py --progress prints the rows as JSON, states read from herdr (here: nothing running)",
-          len(cli) == 4 and cli[1]["doing"] == "Adding the retry" and cli[1]["step"] == 3 and cli[2]["doing"] == "Run unit tests"
-          and [x["state"] for x in cli] == ["stopped", "stopped", "working", "stopped"])
+          len(cli) == 3 and cli[1]["doing"] == "Adding the retry" and cli[1]["step"] == 3 and [x["state"] for x in cli] == ["stopped"] * 3)
     import note_words
     check("status table: one row per session and helper, each state in words, its plan row and its count",
           note_words.status_table(g, got) == [
@@ -1349,7 +1337,6 @@ def progress_cases():
     (g2 / "decisions.md").write_text("14:10 point 1 checked by the tester\n")
     check("status table: with nobody on them, a checked plan row says done and a row with no brief says not started",
           note_words.status_table(g2, [])[2:] == [f"| Plan row 1 | ✅ done | 1. {row1[1]} | — |", f"| Plan row 2 | ⏳ not started | 2. {row2[1]} | — |"])
-    R.PROJECTS = saved
 
     sent = [{"at": "2026-11-27T14:00:00Z", "text": "where are we?"}, {"at": "2026-11-27T14:01:00Z", "text": "and the tests?"}]
     notes = [{"at": "2026-11-27T14:00:30Z", "kind": "info", "re": 1}, {"at": "2026-11-27T14:00:40Z", "kind": "info"}]

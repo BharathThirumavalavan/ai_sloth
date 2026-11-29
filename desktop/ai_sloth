@@ -48,7 +48,7 @@ to them. It works in a folder you name, or makes the task's folder with a git wo
   ai_sloth status [id]           one task: each session's state, Claude session id and folder
   ai_sloth open [id]             open the window again (quitting the app stops the sessions; start resumes them)
   ai_sloth stop [id]             stop the task's sessions; everything else is kept
-  ai_sloth resume [id]           bring stopped sessions back, each with its history, and open the window
+  ai_sloth resume [id] [session] bring stopped sessions (or only that one) back, each with its history, and open the window
   ai_sloth restart [id] [role]   stop and start one session (by its name: coordinator, builder ...) or all, with history
   ai_sloth logs [id] [role]      print a session's screen and history (default: coordinator)
   ai_sloth attach [id] [role]    put this terminal on a session (ctrl+\ detaches)
@@ -135,9 +135,10 @@ open_window() {  # open_window <group folder>
 # the encrypted values beside wherever it was linked from.
 secrets_file() { ln -sfn "$APP/secrets.sh" "$1/secrets.sh"; }  # secrets_file <group folder>
 
-resume() {  # resume <group folder>: coordinator first, the others are started as its children
+resume() {  # resume <group folder> [session]: coordinator first, the others are started as its children
   local issue r; issue="$(basename "$1")"
-  for r in $(jq -r '.roles // ["coordinator"] | .[]' "$1/group.json"); do
+  [ -z "${2:-}" ] || is_role "$2" "$1"
+  for r in ${2:-$(jq -r '.roles // ["coordinator"] | .[]' "$1/group.json")}; do
     [ "$(state "$issue-$r")" != stopped ] || "$GROUP" restart "$issue" "$r"
   done
 }
@@ -321,7 +322,7 @@ case "${1:-}" in
           "$(state "$issue-$r")" "$(jq -r ".sessions.$r // empty" "$g/group.json")"; done; } | column -t -s $'\t' ;;
   open) g="$(task "${2:-}")"; can_open; open_window "$g"; echo "opened $(named "$g")" ;;
   stop) g="$(task "${2:-}")"; "$GROUP" stop "$(basename "$g")" ;;
-  resume) g="$(task "${2:-}")"; can_open; resume "$g"; open_window "$g" ;;
+  resume) g="$(task "${2:-}")"; can_open; resume "$g" "${3:-}"; open_window "$g" ;;
   restart)
     g="$(task "${2:-}")"; issue="$(basename "$g")"; roles="${3:-$(roles_of "$g")}"
     for r in $roles; do is_role "$r" "$g"; done

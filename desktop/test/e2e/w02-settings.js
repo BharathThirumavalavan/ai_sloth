@@ -19,8 +19,8 @@ module.exports = (step, T) => {
     await tabsAre('Ctrl+, opens Settings as a tab beside Chat', ['Chat', 'Settings*']);
     await T.until('the settings page in the tab', `!document.querySelector('#view-settings').hidden && !!document.querySelector('#view-settings h1')`);
     assert.deepEqual(await T.js(`const side = document.querySelector('#side').getBoundingClientRect(), v = document.querySelector('#view-settings'), body = v.closest('.egroup .group-body').getBoundingClientRect(), r = v.getBoundingClientRect();
-      return [getComputedStyle(document.querySelector('#side-scroll')).display, S.layout.activity, S.layout.sideOpen, side.right <= r.left, [r.left, r.top, r.right, r.bottom].map(Math.round).join() === [body.left, body.top, body.right, body.bottom].map(Math.round).join()]`),
-    ['none', 'scm', true, true, true], 'the side bar shows the sections in place of Source Control, which stays its part; the settings page fills its tab, right of the side bar');
+      return [getComputedStyle(document.querySelector('#side-scroll')).display, S.layout.activity, S.layout.under, S.layout.sideOpen, side.right <= r.left, [r.left, r.top, r.right, r.bottom].map(Math.round).join() === [body.left, body.top, body.right, body.bottom].map(Math.round).join()]`),
+    ['none', 'settings', 'scm', true, true, true], 'the side bar shows the sections in place of Source Control, which stays under it; the settings page fills its tab, right of the side bar');
 
     assert.deepEqual(await T.js(`const m = document.querySelector('.st-menu').getBoundingClientRect(), b = document.querySelector('#side').getBoundingClientRect(), head = document.querySelector('.st-menu-label');
       return [m.left >= b.left && m.right <= b.right ? 0 : -1, m.top >= b.top && m.bottom <= b.bottom, [...document.querySelectorAll('.st-menu [role=option]')].map((l) => l.querySelector('.truncate').textContent + ':' + Math.round(l.getBoundingClientRect().height)),

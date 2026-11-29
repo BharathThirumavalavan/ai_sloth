@@ -251,6 +251,8 @@ def overrides(g, role):
     if not isinstance(agents, dict):
         return {n: "off" for n in SET.BUNDLED_SKILLS}
     me = agents.get(role) if isinstance(agents.get(role), dict) else {}
+    if "skills" not in me and me.get("member"):  # a member added in the window has the skills of the agents its card came from
+        me = {"skills": [s for a in agents.values() if isinstance(a, dict) and not a.get("member") and a.get("role") == me.get("role") for s in a.get("skills") or []]}
     # a task started before the first use (rewrite_presets) names the user's own skills bare: kickoff is aisloth:kickoff
     mine = {n for s in me.get("skills") or [] for n in (s, f"{OWN}:{s}")}
     every = [*SET.BUNDLED_SKILLS, *(f"{p.name}:{f.parent.name}" for p in plugins() for f in sorted((p / "skills").glob("*/SKILL.md")))]
