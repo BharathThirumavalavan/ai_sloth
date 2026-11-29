@@ -17,7 +17,7 @@ app.whenReady().then(async () => {
   const errors = [];
   win.webContents.on('console-message', (e) => { if (e.level === 'error') errors.push(e.message); });
   await win.loadFile(GALLERY);
-  const { js, key } = driver(win.webContents);
+  const { js, key, until } = driver(win.webContents);
   const step = async (name, fn) => { await fn(); console.log(`ok  ${name}`); };
   try {
     await js('await document.fonts.ready');
@@ -135,23 +135,24 @@ app.whenReady().then(async () => {
     await step('dropdown: Down moves, a letter jumps, Enter picks (value, change event, onChange) and the keyboard goes back to the field', async () => {
       await js(`window.__dd = []; const f = document.getElementById('dd-test'); f.addEventListener('change', () => __dd.push('change ' + f.value))`);
       win.webContents.focus();
+      await sleep(200);  // keys sent before the page has focus are lost
+      const focused = () => js(`${MODEL_MENU} return rows().findIndex((x) => x[3])`);
       key('Down');
-      const moved = await js(`${MODEL_MENU} return rows().findIndex((x) => x[3])`);
+      await until('Down moves to Haiku', async () => (await focused()) === 2);
       key('o');
-      const jumped = await js(`${MODEL_MENU} return rows().findIndex((x) => x[3])`);
+      await until('o jumps to Opus', async () => (await focused()) === 0);
       key('Enter');
       await sleep(SETTLE);
       const r = await js(`const f = document.getElementById('dd-test'); return [f.value, f.textContent, __dd, f.getAttribute('aria-expanded'), document.activeElement === f, !!document.querySelector('[role=menu][aria-label=Model]')]`);
-      assert.deepEqual([moved, jumped, ...r], [2, 0, 'opus', 'ModelOpusexpand_more', ['change opus', 'onChange opus'], 'false', true, false]);
+      assert.deepEqual(r, ['opus', 'ModelOpusexpand_more', ['change opus', 'onChange opus'], 'false', true, false]);
     });
     await step('dropdown: Down on the field opens it on the value; Escape closes it and keeps the value', async () => {
       key('Down');
-      await sleep(SETTLE);
-      const opened = await js(`${MODEL_MENU} return rows().map((x) => x[3])`);
+      await until('open, the keyboard on Opus', `document.activeElement === document.querySelector('[role=menu][aria-label=Model] [aria-checked=true]')`);
       key('Escape');
       await sleep(SETTLE);
       const r = await js(`const f = document.getElementById('dd-test'); return [f.value, !!document.querySelector('[role=menu][aria-label=Model]'), document.activeElement === f, f.getAttribute('aria-expanded')]`);
-      assert.deepEqual([opened, ...r], [[true, false, false], 'opus', false, true, 'false']);
+      assert.deepEqual(r, ['opus', false, true, 'false']);
     });
     await step('dropdown: near the window\'s foot the menu opens above the field, inside the window; a value not offered reads empty and shows the placeholder', async () => {
       const r = await js(`${MODEL_MENU} const f = document.getElementById('dd-test'); Object.assign(f.style, { top: 'auto', bottom: '8px' });
