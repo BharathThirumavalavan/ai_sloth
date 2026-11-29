@@ -1927,8 +1927,8 @@ step('Source Control: every changed file once, staged or not, as a tree or a lis
     const viewAs = async (label) => {
       await click('#scm-more');
       await until('the menu', `!!document.querySelector('[role=menu] [aria-haspopup="menu"]')`);
-      await js(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((b) => b.textContent.endsWith('View & Sort')).click()`);
-      await until(label, `[...document.querySelectorAll('[role=menu][aria-label="View & Sort"] [role=menuitem]')].some((b) => b.textContent.endsWith(${JSON.stringify(label)}))`);
+      await js(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((b) => b.querySelector('span.flex-1').textContent === 'View & Sort').click()`);
+      await until(label, `[...document.querySelectorAll('[role=menu][aria-label="View & Sort"] [role=menuitem]')].some((b) => b.querySelector('span.flex-1').textContent === ${JSON.stringify(label)})`);
       await js(`document.querySelector('[role=menu][aria-label="View & Sort"] [role=menuitem]').click()`);
       await until('the menus closed', `!document.querySelector('[role=menu]')`);
     };
@@ -2160,7 +2160,7 @@ step('settings: the steps and the side bar groups are the task\'s to set; the se
   const groups = () => js(`return [...document.querySelectorAll('#side .group')].filter((g) => !g.classList.contains('off')).sort((a, b) => a.style.order - b.style.order).map((g) => g.dataset.group)`);
   const stepNames = `[...document.querySelectorAll('#grp-steps li > :first-child')].map((x) => x.children[1].textContent).join()`;
   const always = ['search', 'rules', 'taskdocs', 'notepads', 'tasknotes', 'skills:aisloth', 'skills:ponytail', 'builtin'];  // Search, the task's Docs and notes, the Rules part and the Skills part (one section per skills folder)
-  assert.deepEqual(await groups(), [...always, 'steps', 'changes', 'team', 'secrets', 'pad', 'editors', 'files'], 'no setting: every group, in the usual order (Search, the Rules and Skills parts always; Open Editors before Files; the tasks are in the title bar)');
+  assert.deepEqual(await groups(), [...always, 'steps', 'repos', 'changes', 'team', 'secrets', 'pad', 'editors', 'files'], 'no setting: every group, in the usual order (Search, the Rules and Skills parts always; Repositories before Changes, Open Editors before Files; the tasks are in the title bar)');
   assert.equal(await js(`return ${stepNames}`), 'Pre-plan,Plan,Build,Test,Review,Done');
   // this task only: two groups in another order, and steps of its own, one reached by a file of its own
   fs.writeFileSync(record, JSON.stringify({ overrides: { side_bar: ['team', 'steps'], steps: ['Plan', { name: 'Staging', when: { file: 'reports/staging.md' } }, 'Done'] } }));
