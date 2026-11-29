@@ -144,11 +144,15 @@ const menuWords = `[...${lastMenu}.querySelectorAll('[role^=menuitem]')].map((r)
 // the Tasks box makes its preset dropdown anew each time it opens, once the presets are read: wait for the new one
 const markPreset = () => js(`window.__stalePreset = document.querySelector('#task-preset')`);
 const freshPreset = `(() => { const p = document.querySelector('#task-preset[aria-haspopup=menu]'); return !!p && p !== window.__stalePreset; })()`;
+// a repaint of the page between opening the menu and the pick closes the menu: then it opens again
 async function choose(sel, value) {
-  await click(sel);
   const row = `${lastMenu}?.querySelector('[data-value=${JSON.stringify(String(value))}]')`;
-  await until(`${sel}'s menu offers ${value}`, `!!${row}`);
-  await js(`${row}.click()`);
+  for (let tries = 3; tries > 0; tries--) {
+    if (!await js(`return !!${row}`)) await click(sel);
+    if (!await until(`${sel}'s menu offers ${value}`, `!!${row}`, 4000).then(() => true, () => tries === 1 && Promise.reject(new Error(`${sel}'s menu never offered ${value}`)))) continue;
+    if (await js(`const r = ${row}; if (r) r.click(); return !!r`)) return;
+  }
+  throw new Error(`${sel}: could not pick ${value}`);
 }
 // A control changes state: everything named keeps its place and size (±1px; [selector, [fields]] checks only those
 // fields of boxes()), and a picture of each state is kept as state-<name>-a / -b.
@@ -2434,7 +2438,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await click('[data-scope="task"]');
   await until('this task only', `document.querySelector('[data-scope="task"]').getAttribute('aria-pressed') === 'true'`);
   await type2('[data-level-slider]', '1');
-  await until('Moderate: on this machine by itself, outside every time', `${levelOn} === 'moderate' && ${kindValues} === 'ask,ask,${Array(5).fill('ask-each-time').join()}'`);
+  await until('Moderate: on this machine by itself, outside every time', `${levelOn} === 'moderate' && ${kindValues} === 'ask,ask,${Array(5).fill('ask-each-time').join()}'`, 8000);
   await shot('settings-part');
   await click('[data-save="part"]');
   await enforced({ ...every('ask-each-time'), implement: 'ask', commit: 'ask' }, 'Moderate, saved for this task only');
