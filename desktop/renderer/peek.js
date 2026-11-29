@@ -2,34 +2,34 @@
 // A session tab's × only hides it: the session keeps running and its Team row opens it again.
 
 const peekSession = document.getElementById('peek-session');
-const sessionTab = (role, smith = false) => ({ kind: smith ? 'smith' : 'session', key: `${smith ? 'smith' : 'session'}:${role}`, role });
-const isSessionTab = (t) => t?.kind === 'session' || t?.kind === 'smith';
-for (const [kind, smith] of [['session', false], ['smith', true]]) {
-  Tabs.register(kind, { view: 'peek', page: '#page-session', hides: true, glyph: smith ? 'smart_toy' : 'terminal', paint: () => {},
-    name: (t) => (smith ? 'Agent Smith' : capital(t.role)), title: (t) => (smith ? `Agent Smith, asked by the ${t.role}` : `The ${t.role}'s Claude Code session`),
-    icon: () => M3.icon(smith ? 'smart_toy' : 'terminal', { size: 16 }) });
-}
+const sessionTab = (role) => ({ kind: 'session', key: `session:${role}`, role });
+const isSessionTab = (t) => t?.kind === 'session';
+Tabs.register('session', { view: 'peek', page: '#page-session', hides: true, glyph: 'terminal', paint: () => {},
+  name: (t) => capital(t.role), title: (t) => `The ${t.role}'s Claude Code session`, icon: () => M3.icon('terminal', { size: 16 }) });
 
 function peekShown() {
   const page = $('#page-session'), g = !page.hidden && [...G.values()].find((x) => x.body === page.parentElement), t = g && activeTab(g.id);
-  return isSessionTab(t) ? { role: t.role, smith: t.kind === 'smith' } : null;
+  return isSessionTab(t) ? { role: t.role } : null;
 }
-const shellShown = () => /^term:(.+)$/.exec(Panel.shown() || '')?.[1] ?? null;
+const shellShown = () => (Panel.shown() || '').startsWith(SHELL_TAB) ? shellName(Panel.shown()) : null;
 
-function openSession(role, smith = false) {
-  const tab = sessionTab(role, smith), g = Layout.groupOf(S.layout, tab.key);
+function openSession(role) {
+  const tab = sessionTab(role), g = Layout.groupOf(S.layout, tab.key);
   return g ? setLayout(Layout.activate(S.layout, g.id, tab.key)) : openTab(tab);
 }
-function hideSession(role, smith = false) {
-  const key = sessionTab(role, smith).key, g = Layout.groupOf(S.layout, key);
+function hideSession(role) {
+  const key = sessionTab(role).key, g = Layout.groupOf(S.layout, key);
   if (g) closeTab(key, g.id);
 }
 
-// ---- the bottom panel's plain terminals (terminal-1, terminal-2 …): the window's own (main.js shell:*), not the Team's.
-// Its tool is VS Code's Kill Terminal; one whose shell ends leaves the panel.
-const shellTabs = () => [...document.querySelectorAll('#panel-tabs [data-panel^="term:"]')].map((b) => b.dataset.panel);
+// ---- the bottom panel's plain terminals (terminal-1, terminal-2 …): the window's own, not the Team's.
+// Its tool kills the terminal; one whose shell ends leaves the panel.
+const SHELL_PREFIX = 'terminal-', SHELL_TAB = 'term:';
+const shellId = (name) => SHELL_TAB + name;
+const shellName = (id) => id.slice(SHELL_TAB.length);
+const shellTabs = () => [...document.querySelectorAll(`#panel-tabs [data-panel^="${SHELL_TAB}"]`)].map((b) => b.dataset.panel);
 function shellPanelTab(name) {
-  const id = `term:${name}`, n = Number(name.slice(9));
+  const id = shellId(name), n = Number(name.slice(SHELL_PREFIX.length));
   if (!Panel.has(id)) {
     Panel.register({ id, title: n > 1 ? `Terminal ${n}` : 'Terminal', icon: 'terminal', order: 20 + n,
       toolbar: (el) => el.append(withId(M3.iconButton({ icon: 'delete', label: 'Kill the terminal', onClick: () => closeShell(name) }), 'shell-kill')),
@@ -40,7 +40,7 @@ function shellPanelTab(name) {
 async function syncShells() {
   const names = await api.shells.list();
   for (const name of names) shellPanelTab(name);
-  for (const id of shellTabs()) if (!names.includes(id.slice(5))) Panel.unregister(id);
+  for (const id of shellTabs()) if (!names.includes(shellName(id))) Panel.unregister(id);
   syncTerms();
 }
 async function openShell(folder) {
@@ -50,7 +50,7 @@ async function openShell(folder) {
 }
 async function closeShell(name) {
   S.terms.delete(name);
-  Panel.unregister(`term:${name}`);
+  Panel.unregister(shellId(name));
   await api.shells.close(name);
 }
 function toggleTerminal() {  // ctrl+`: shut from a terminal; else the last terminal shown, or a new one when there is none
@@ -72,7 +72,7 @@ const frameOf = (name) => document.querySelector(`iframe[data-term="${CSS.escape
 function syncTerms() {
   if (!S.layout) return;
   const session = watchingSession() && isSession(S.role) ? S.role : null, want = [session, shellShown()].filter(Boolean);
-  if (session && !frameOf(session)) $('#page-session').insertBefore(termFrame(session), sayBox);
+  if (session && !frameOf(session)) $('#page-session').append(termFrame(session));
   for (const name of [...S.terms.keys()]) if (!want.includes(name)) { S.terms.delete(name); api.term.close(name); }
   for (const name of want) if (!S.terms.has(name)) attachTerm(name);
   paintTerms();
@@ -114,10 +114,9 @@ function peekChanged() {
   S.peek = null;
   S.peekAsked++;
   if (!S.role) return;
-  (S.smith ? paintSmith : paintPeek)();
+  paintPeek();
   // the page takes the keys until its terminal does, so a question's number keys reach its card
-  if (S.smith) sayBox.input.focus();
-  else if (!S.terms.get(S.role)?.live) $('#peek-screen').focus({ preventScroll: true });
+  if (!S.terms.get(S.role)?.live) $('#peek-screen').focus({ preventScroll: true });
 }
 
 function showPeek(role) {
@@ -179,7 +178,6 @@ function resumeCard(role, model) {
 
 function paintPeek() {
   const role = S.role, m = S.team?.team?.[role], stopped = m?.state === 'stopped';
-  sayBox.hidden = true;
   keyed(peekSession, [role, stopped, m?.model], () => (stopped ? resumeCard(role, m.model) : []));
   keyed($('#peek-info'), [role, m, !!prefs.peekInfoClosed], () => (prefs.peekInfoClosed || stopped ? [] : [...infoBlocks(role),
     withId(M3.iconButton({ icon: 'close', label: 'Close what the session is doing (the Team part still shows it)', onClick: () => { prefs.peekInfoClosed = true; savePrefs(); paintPeek(); } }), 'peek-info-close', { class: 'absolute right-2 top-2' })]));
@@ -237,42 +235,6 @@ async function answer(n) {
   refreshTeam();
 }
 
-// A line typed under the Agent Smith chat goes to Agent Smith through the session shown, never to the coordinator.
-async function sayToSession(line) {
-  const { role, smith } = S;
-  if (!role) return;
-  status(`Sending to the ${smith ? `${role} for Agent Smith` : role}…`);
-  const r = await api.call('send', { line, files: [], role, smith, plan_version: null });
-  if (!r.ok && !sayBox.input.value) sayBox.input.value = line;  // not sent: the line is back to try again
-  say(r);
-  refreshTeam();
-  refreshPeek();
-}
-const sayBox = M3.chatInput({ onSend: sayToSession });
-sayBox.input.id = 'peek-say';
-$('#page-session').append(sayBox);
-
-function showSmith(role) {
-  openSession(role, true);
-  const box = $('#peek-screen');
-  box.scrollTop = box.scrollHeight;
-}
-
-function paintSmith() {
-  const role = S.role, chat = S.team?.team?.[role]?.smith || [];
-  keyed(peekSession, ['smith'], () => []);
-  keyed($('#peek-info'), ['smith', role], () => []);
-  $('#peek-label').hidden = false;
-  $('#peek-label-left').textContent = `asked by the ${role}`;
-  $('#peek-label-right').textContent = plural(chat.length, 'question');
-  sayBox.hidden = false;
-  Object.assign(sayBox.input, { placeholder: 'Ask Agent Smith something', ariaLabel: 'Ask Agent Smith something' });
-  keyed($('#peek-screen'), ['smith', role, chat], () => (chat.length ? screenLines(chat.flatMap(([q, a]) => [
-    ...(q.split('\n').map((l, i) => (i ? `  ${l}` : `❯ ${l}`))),
-    ...((a || '… waiting for the answer').split('\n').map((l, i) => (i ? `     ${l}` : `  ⎿  ${l}`))), '']))
-    : h('div', { class: 'label', text: 'No chat yet.' })));
-}
-
 function wirePeek() {
   api.term.onData((name, bytes) => {
     const t = S.terms.get(name), frame = frameOf(name);
@@ -287,7 +249,7 @@ function wirePeek() {
   api.term.onEnd((name) => {
     const t = S.terms.get(name);
     if (t) { t.live = false; paintTerms(); }
-    if (name.startsWith('terminal-')) syncShells();
+    if (name.startsWith(SHELL_PREFIX)) syncShells();
   });
   // the card's number keys, on the page that shows it (the chat's own box keeps its digits)
   $('#page-session').addEventListener('keydown', (e) => {

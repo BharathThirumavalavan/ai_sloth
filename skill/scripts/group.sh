@@ -961,10 +961,8 @@ case "$cmd" in
       asked="$(jq -rs --argjson n "$re" '.[$n - 1].text // empty' "$G/talk-sent.jsonl" 2>/dev/null || true)"
       [ -n "$asked" ] || die "note: there is no user message $re (the number comes from '[from the user, message N]')"
     fi
-    # ai_sloth: the form of a reply follows the user's own words, by a fixed rule (ask_kind.py), never the writer's
-    # choice: a fix gets one line, detail a report page, again the story start to finish, how the exact request,
-    # response and logs. A status question takes any note: send_message, the coordinator's only way to the chat, must
-    # count as its reply (a status note's table stays on offer). --form overrides a wrong reading, and is logged.
+    # ai_sloth: a reply's form follows the user's own words by a fixed rule, never the writer's choice; a status question
+    # takes any note, for send_message must count as the coordinator's reply. --form overrides a wrong reading, logged.
     form=""
     if [ -n "$fform" ]; then
       sloth && [ -n "$re" ] || die "note: --form goes with re:N, in a task started with ai_sloth"
@@ -1403,12 +1401,11 @@ if max(words) > 60:
     fi
     exec "$PY" "$SKILL/scripts/task_docs.py" add "$G" "$by" "$title" "$text" "$summary" "$kind" ;;
 
-  comment)  # review comments (comments.py): the sessions' tools (notepad_mcp.py) and the window come through here
+  comment)  # review comments: the sessions' tools and the window come through here
     sloth || die "comment: review comments are for tasks started with ai_sloth"
     exec "$PY" "$SKILL/scripts/comments.py" "${1:-}" "$G" "${@:2}" ;;
 
-  pad)  # the task's notepad: what the user and the sessions keep to come back to (task_pad.py has its rules; the
-    # window's bridge calls the same file in its own process, writing as "you")
+  pad)  # the task's notepad: what the user and the sessions keep to come back to
     exec "$PY" "$SKILL/scripts/task_pad.py" "$G" "$@" ;;
 
   team)  # the sessions of a preset in ONE folder the user set up (ai_sloth): no worktrees made, no copy for the
@@ -1502,7 +1499,9 @@ if max(words) > 60:
     # (builder and tester are named too: a group whose file is gone or unreadable still has them stopped)
     for r in $({ roles | grep -vx coordinator; printf '%s\n' builder tester; } | awk '!seen[$0]++') coordinator conversation; do
       "$HC" kill "$issue-$r" >/dev/null 2>&1 && echo "stopped $issue-$r" || true
-    done ;;
+    done
+    # plain shells a task opened before terminals moved to the window ("terminals"): nothing reopens them
+    for r in $(jq -r '.terminals // [] | .[]' "$G/group.json" 2>/dev/null); do "$HC" rm "$issue-$r" >/dev/null 2>&1 && echo "stopped $issue-$r" || true; done ;;
 
   *) sed -n '2,18p' "$0" ;;
 esac

@@ -102,6 +102,13 @@ app.whenReady().then(async () => {
       assert.deepEqual(r, ['true', 'rgb(54, 72, 77)', 18]);
     });
 
+    await step('filter chip size medium is 28px tall, the small one 24px; a bubble aligned center sits centred whoever sent it', async () => {
+      const r = await js(`const row = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'flex h-24 flex-col' }));
+        const els = [M3.filterChip({ label: 'a' }), M3.filterChip({ label: 'b', size: 'medium' }), M3.messageBubble({ from: 'user', content: 'c', align: 'center' }), M3.messageBubble({ from: 'user', content: 'd' })];
+        row.append(...els); const out = [els[0].offsetHeight, els[1].offsetHeight, getComputedStyle(els[2]).alignSelf, getComputedStyle(els[3]).alignSelf]; row.remove(); return out`);
+      assert.deepEqual(r, [24, 28, 'center', 'flex-end']);
+    });
+
     await step('input chip: its icon, its label, and a × that reaches onRemove only', async () => {
       const r = await js(`let removed = 0; const c = M3.inputChip({ label: 'web', icon: 'folder', onRemove: () => removed++ }); document.body.append(c);
         c.querySelector('button').click(); const out = [c.textContent, c.querySelector('button').getAttribute('aria-label'), removed]; c.remove(); return out`);

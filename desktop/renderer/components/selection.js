@@ -5,10 +5,10 @@
   // M3 chips are 32px; 24px here, for a desktop.
   const CHIP = 'state-layer m-0 inline-flex h-6 shrink-0 cursor-pointer select-none items-center rounded-small font-sans text-label-medium transition duration-150 ease-effects-fast disabled:cursor-default disabled:text-on-surface/38';
 
-  function filterChip({ label, selected = false, disabled, onChange } = {}) {
+  function filterChip({ label, selected = false, disabled, size = 'small', onChange } = {}) {
     const check = h('span', { class: 'inline-flex shrink-0 justify-start overflow-hidden', style: { width: selected ? '18px' : '0px' } }, icon('check', { size: 14 }));
     const el = h('button', { type: 'button', disabled, 'aria-pressed': String(selected),
-      class: `${CHIP} border border-outline-variant bg-transparent pl-2 pr-3 text-on-surface-variant aria-pressed:border-transparent aria-pressed:bg-secondary-container aria-pressed:text-on-secondary-container aria-pressed:hover:shadow-level-1 disabled:border-on-surface/12 aria-pressed:disabled:bg-on-surface/12 aria-pressed:disabled:text-on-surface/38` },
+      class: `${size === 'medium' ? CHIP.replace('h-6', 'h-7') : CHIP} border border-outline-variant bg-transparent pl-2 pr-3 text-on-surface-variant aria-pressed:border-transparent aria-pressed:bg-secondary-container aria-pressed:text-on-secondary-container aria-pressed:hover:shadow-level-1 disabled:border-on-surface/12 aria-pressed:disabled:bg-on-surface/12 aria-pressed:disabled:text-on-surface/38` },
     check, h('span', { class: 'px-1', text: label }));
     el.addEventListener('click', () => {
       const on = el.getAttribute('aria-pressed') !== 'true';

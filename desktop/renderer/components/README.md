@@ -40,7 +40,7 @@ functions.
 
 | Component | Options | Example |
 |---|---|---|
-| `messageBubble` | `from`: `'user'` (right, primary-container) or `'agent'` (left, surface-container-high). `content`: a string, or a list of strings and elements. `time`: the small dim time under it | `M3.messageBubble({ from: 'user', content: 'Go ahead', time: '10:43' })` |
+| `messageBubble` | `from`: `'user'` (right, primary-container) or `'agent'` (left, surface-container-high). `content`: a string, or a list of strings and elements. `time`: the small dim time under it. `align: 'center'`: centred in its row, whoever sent it | `M3.messageBubble({ from: 'user', content: 'Go ahead', time: '10:43' })` |
 | `chatThread` | a list of bubbles. `el.add(bubble, enter)` adds one, and with `enter` it rises in. Lines from one side are 8 px apart, 16 px where the side changes | `const t = M3.chatThread(); t.add(bubble, true)` |
 | `approvalTick` | `label`: the tooltip text | `M3.approvalTick({ label: 'Approved by you at 10:43' })` |
 | `linkChip` | `kind`: `'path'`, `'comment'`, `'note'`, `'doc'` or `'msg'` (a chat message by id, such as `u12`). `ref`, for example `src/app.ts:42` or `118`. `onClick({ kind, ref })` | `M3.linkChip({ kind: 'path', ref: 'src/app.ts:42', onClick: open })` |
@@ -65,7 +65,7 @@ functions.
 
 | Component | Options | Example |
 |---|---|---|
-| `filterChip` | `label`. `selected`. `disabled`. `onChange(selected)` | `M3.filterChip({ label: 'Errors', onChange: filter })` |
+| `filterChip` | `label`. `selected`. `disabled`. `size`: `'small'` (24px, the default) or `'medium'` (28px). `onChange(selected)` | `M3.filterChip({ label: 'Errors', onChange: filter })` |
 | `assistChip` | `label`. `icon`. `elevated`. `disabled`. `onClick` | `M3.assistChip({ label: 'Open file', icon: 'description' })` |
 | `inputChip` | `label`. `icon`. `onRemove` (its ×) | `M3.inputChip({ label: 'agent-builder', icon: 'folder', onRemove })` |
 | `textField` | `label` (shown above it and naming it). `value`. `placeholder`. `icon` (at its end). `rows` (more than 1 makes it a textarea). `grow`: one line that grows with its text up to six lines, then scrolls. `mono`. `maxlength`. `variant`: `'outlined'` or `'filled'` (a pill with its label inside, for dialogs; `el.append(x)` puts `x` at its end). `onInput(value)`. `el.input` is the input | `M3.textField({ label: 'Task name or Linear link', icon: 'link' })` |

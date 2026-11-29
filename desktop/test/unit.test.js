@@ -82,6 +82,13 @@ test('the activity strip: the picked icon again folds the side bar, another open
   assert.deepEqual([Layout.pick({ ...l, sideOpen: false }, 'code').sideOpen, Layout.pick(l, 'notes').activity, Layout.pick(l, 'notes').sideOpen], [true, 'notes', true]);
 });
 
+test('Settings is a side bar part over the one picked before it: off gives that part back; a click on that part opens rather than folds', () => {
+  const l = Layout.layoutOf({ activity: 'code', sideOpen: true }), on = Layout.settingsSide(l, true);
+  assert.deepEqual([on.activity, Layout.settingsSide(on, true), Layout.settingsSide(on, false).activity, Layout.settingsSide(l, false)], ['settings', on, 'code', l]);
+  assert.deepEqual([Layout.pick(on, 'code').activity, Layout.pick(on, 'code').sideOpen], ['code', true]);
+  assert.deepEqual([Layout.layoutOf(JSON.parse(JSON.stringify(on))).activity, Layout.layoutOf(JSON.parse(JSON.stringify(on))).under, Layout.layoutOf({ under: 'settings' }).under], ['settings', 'code', 'chat']);
+});
+
 test('the Rules part is kept as the side bar\'s part; its rules tab is one in the window and opens again from a saved layout', () => {
   assert.equal(Layout.layoutOf({ activity: 'rules' }).activity, 'rules');
   const tab = { kind: 'rules', key: 'rules' };
@@ -93,7 +100,7 @@ test('the Rules part is kept as the side bar\'s part; its rules tab is one in th
 
 test('the Skills part is kept as the side bar\'s part; a skill\'s tab opens again from a saved layout; the import list is one in the window', () => {
   assert.equal(Layout.layoutOf({ activity: 'skills' }).activity, 'skills');
-  assert.equal(Layout.ACTIVITIES.at(-1), 'skills', 'the last part of the strip, after Rules');
+  assert.deepEqual(Layout.ACTIVITIES.slice(-2), ['skills', 'settings'], 'the last part of the strip, after Rules; then the gear');
   let l = Layout.open(Layout.layoutOf({}), { kind: 'skill', key: 'skill:aisloth:review', full: 'aisloth:review' });
   l = Layout.open(l, { kind: 'skill-import', key: 'skill-import' });
   l = Layout.split(l, 'g1', 'skill-import', 'right');
@@ -102,11 +109,10 @@ test('the Skills part is kept as the side bar\'s part; a skill\'s tab opens agai
   assert.deepEqual(keys(Layout.layoutOf({ groups: [{ id: 'g1', tabs: [{ kind: 'skill', key: 'skill:x' }] }] }), 'g1'), '', 'a skill tab without its skill is dropped');
 });
 
-test('a session\'s tab and its Agent Smith chat\'s open again from a saved layout, each with its role', () => {
-  let l = Layout.open(Layout.layoutOf({}), { kind: 'session', key: 'session:builder', role: 'builder' });
-  l = Layout.open(l, { kind: 'smith', key: 'smith:builder', role: 'builder', extra: 1 });
-  assert.deepEqual(Layout.layoutOf(JSON.parse(JSON.stringify(l))).groups[0].tabs.slice(1),
-    [{ kind: 'session', key: 'session:builder', role: 'builder' }, { kind: 'smith', key: 'smith:builder', role: 'builder' }]);
+test('a session\'s tab opens again from a saved layout with its role; an Agent Smith tab of an older layout is dropped', () => {
+  let l = Layout.open(Layout.layoutOf({}), { kind: 'session', key: 'session:builder', role: 'builder', extra: 1 });
+  l = { ...l, groups: [{ ...l.groups[0], tabs: [...l.groups[0].tabs, { kind: 'smith', key: 'smith:builder', role: 'builder' }] }] };
+  assert.deepEqual(Layout.layoutOf(JSON.parse(JSON.stringify(l))).groups[0].tabs.slice(1), [{ kind: 'session', key: 'session:builder', role: 'builder' }]);
   assert.deepEqual(keys(Layout.layoutOf({ groups: [{ id: 'g1', tabs: [{ kind: 'session', key: 'session:x' }] }] }), 'g1'), '', 'a session tab without its role is dropped');
 });
 

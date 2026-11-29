@@ -1,12 +1,6 @@
 'use strict';
-// The editor groups, as in VS Code: everything read or edited is a tab in a group, the chat too.
-// Each group is a card with its tab strip, its title actions at the strip's right, the breadcrumbs of the
-// file or change shown, and the page of the tab shown. The groups and their tabs are the task's layout (layout.js,
-// app.js setLayout); what a tab holds while open (its text, its model, its change) lives here, in D.open, by the tab's
-// key, shared by every group that shows it. A file opens in VS Code's editor (Monaco, editor.js), one editor per
-// group, so two groups show two files; Ctrl+S saves it through the bridge's rules (filetree.py). A change opens in
-// Monaco's diff editor with the review's comments under their lines; a note on the notepad page; settings on its
-// page. Other parts add their own through Tabs. Loaded after app.js and shell.js.
+// The editor groups: everything read or edited is a tab in a group, the chat too. What an open tab holds (its text,
+// its model, its change) lives in D.open by the tab's key, shared by every group that shows it.
 
 const D = { open: new Map(), diff: null, diffEl: null, diffFor: null, zones: [], comment: null, reveal: null, drag: null, fileGroup: null, newStart: '' };
 // What each group has on the page, by its id: { id, el, strip, actions, crumbs, body, views (its own pages, by name),
@@ -77,13 +71,12 @@ let ACTIONS = [
 // opts.preview: as the group's one preview tab (a single click in a tree), which the next preview replaces.
 function openTab(tab, opts = {}) {
   repaint(tab.key);
-  if (tab.key === 'settings') S.sideSettings = true;  // Settings' tab brings its side bar, as a rail part does
-  setLayout(Layout.open(S.layout, tab, opts));
+  setLayout(Layout.open(sideFor(tab.key), tab, opts));
   return null;
 }
+const sideFor = (key) => (key === 'settings' ? Layout.settingsSide(S.layout, true) : S.layout);  // Settings' tab brings its side bar
 function showTab(key, gid = S.layout.focus) {
-  if (key === 'settings') S.sideSettings = true;
-  return setLayout(Layout.activate(S.layout, gid, key));
+  return setLayout(Layout.activate(sideFor(key), gid, key));
 }
 // The page that shows a tab is drawn again the next time the layout reaches the page.
 function repaint(key) {
@@ -461,8 +454,8 @@ async function mountCode(g, body, tab, rt) {
     if (top > 1) ed.setScrollTop(ed.getTopForLineNumber(top));  // the first line shown whole, not cut by the editor's top edge
     ed.focus();
   }
-  markMatches(ed);  // search.js
-  paintReviewComments();  // comments.js: the cards of the file now shown
+  markMatches(ed);
+  paintReviewComments();
 }
 
 // A group's file page: the file alone (files.js view), no header; a right click on a preview's selected words offers
@@ -672,7 +665,7 @@ async function pinFile(f, picked) {
 }
 
 // A link to a text file of this task (a report) opens inside the window, read only; every other link opens as before.
-// how: a link in the chat (refs.js openBeside), so beside the chat, maybe in the background.
+// how: a link from the chat opens beside the chat, maybe in the background.
 const TEXT_FILE = /\.(md|txt|log|json|jsonl|csv|diff|patch)$/i;
 async function openLink(href, how = null) {
   if (!/^https?:\/\//i.test(href) && TEXT_FILE.test(href)) {

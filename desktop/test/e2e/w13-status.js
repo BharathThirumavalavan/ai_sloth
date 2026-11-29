@@ -12,7 +12,7 @@ module.exports = (step, T) => {
   const builderScreen = path.join(fx.hcDir, `${fx.issue}-builder.screen`);
 
   step('W13 the agents chip says what each session is on, and the chat\'s line fills to 3 of 5', async () => {
-    const meta = path.join(fx.projects, fx.repo.replace(/[^A-Za-z0-9]/g, '-'), 'c0ffee00-0000-4000-8000-000000000001/subagents/agent-a1.meta.json'), metaWas = fs.readFileSync(meta, 'utf8');
+    const coordScreen = path.join(fx.hcDir, `${fx.issue}-coordinator.screen`), coordWas = fs.readFileSync(coordScreen, 'utf8');
     const statesWas = fs.readFileSync(path.join(fx.hcDir, 'states.json'), 'utf8'), screenWas = fs.existsSync(builderScreen) ? fs.readFileSync(builderScreen, 'utf8') : null;
     fs.mkdirSync(path.join(fx.g, 'doing'), { recursive: true });
     // point 1: its plan row is the first row of both the fixture's plan and the version 2 the main list writes
@@ -27,14 +27,14 @@ module.exports = (step, T) => {
       assert.equal(await T.js(`return document.querySelector('#statusbar').getBoundingClientRect().height`), 24);
       await shots('w13-statusbar');
       T.screen('builder', '● Done.\n');
-      fs.writeFileSync(meta, JSON.stringify({ ...JSON.parse(metaWas), finished: true }));  // the coordinator's helper is done too
+      fs.writeFileSync(coordScreen, coordWas.replace(/^.*◯.*\n/m, ''));  // the coordinator's helper is done too
       T.states({ builder: 'idle' });
       await T.until('nobody works: the line fills, then hides', `document.querySelector('#view-chat > .progress-line').dataset.state === 'off'`, 8000);
     } finally {
       fs.rmSync(path.join(fx.g, 'doing'), { recursive: true, force: true });
       if (screenWas === null) fs.rmSync(builderScreen, { force: true }); else fs.writeFileSync(builderScreen, screenWas);
       fs.writeFileSync(path.join(fx.hcDir, 'states.json'), statesWas);
-      fs.writeFileSync(meta, metaWas);
+      fs.writeFileSync(coordScreen, coordWas);
     }
   });
 

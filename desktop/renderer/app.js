@@ -57,8 +57,8 @@ const KEYS = [
 
 const S = {
   info: null, st: null, team: null,
-  // view, role and smith are set only by applyLayout(), so they always match the tab on screen
-  view: 'chat', role: null, smith: false, diff: null, peek: null,
+  // view and role are set only by applyLayout(), so they always match the tab on screen
+  view: 'chat', role: null, diff: null, peek: null,
   rows: [],                                                         // the chat as painted: {key, el, head, it}
   mode: { vibe: false, level: 'hands', agreed_at: null, always: [] }, autoTried: {},
   planRowOpen: {}, stepShown: null, stepOpen: false, planKey: null, planSince: 0, promptId: null, promptSince: 0,
@@ -153,7 +153,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const capital = (word) => word.charAt(0).toUpperCase() + word.slice(1);
 const atBottom = (el) => el.scrollHeight - el.scrollTop - el.clientHeight < 24;
 const rolesAtPrompt = () => Object.entries(S.team?.team || {}).filter(([, t]) => t.state === 'waiting').map(([r]) => r);
-const watchingSession = () => !!S.role && !S.smith;
+const watchingSession = () => !!S.role;
 const isSession = (role) => !!S.team?.team?.[role];  // still a session of the team (a member deleted is not)
 // The task's Linear issue as its key (ABC-12), read from its link; null without one.
 const issueKey = () => /\/issue\/([A-Za-z]+-\d+)/.exec((S.team?.links || []).find(([n]) => n === 'LINEAR')?.[1][0]?.[1] || '')?.[1].toUpperCase() ?? null;
@@ -246,7 +246,7 @@ const refreshPeek = () => once('peek', async () => {
   const r = await api.call('peek', { role });
   if (asked !== S.peekAsked) return null;  // the user answered or moved on meanwhile: this screen is already old
   if (r.error) return status(`Could not read the ${role}'s screen: ${r.error}`, 'bad');
-  // an empty read is a session no longer running (bridge.py prompt_on): it keeps its last screen on show
+  // an empty read is a session no longer running: it keeps its last screen on show
   S.peek = r.lines.length || S.peek?.role !== role ? { ...r, role } : { ...S.peek, prompt: null };
   return paintPeek();
 });
@@ -314,7 +314,7 @@ function announceWaiting() {
 
 // ---- the chat: notes and the user's own lines, in time order ---------------------------------------------------
 const itemKey = (it) => (it.type === 'plan' ? `plan|${it.at}|${it.version}` : it.type === 'permission' ? `permission|${it.at}|${it.id}` : it.type === 'card' ? `card|${it.at}|${it.card}|${it.version}` : it.type === 'report' ? `report|${it.at}|${it.report}`
-  : it.type === 'said' ? `said|${it.at}|${it.text.length}` : it.type === 'status' ? `status|${it.msg}` : `${it.type}|${it.at}|${it.type === 'you' ? it.text : `${it.title}|${it.body.length}`}|${(it.files || []).length}`);
+  : it.type === 'status' ? `status|${it.msg}` : `${it.type}|${it.at}|${it.type === 'you' ? it.text : `${it.title}|${it.body.length}`}|${(it.files || []).length}`);
 
 function attachmentUrl(p) {
   const dir = `${S.info.folder}/attachments/`;
@@ -351,11 +351,6 @@ function buildItem(it) {
   if (it.type === 'report') {
     const what = h('span', { class: 'what' });
     return { what, el: h('div', { class: 'item report-line' }, h('span', { class: 'dot', text: '✓' }), what, link('report', it.report)) };
-  }
-  // the coordinator answered in its own terminal, not with a note (bridge.py add_said): its words, quietly
-  if (it.type === 'said') {
-    return { el: h('div', { class: 'item said', 'data-at': it.at || null }, h('div', { class: 'said-label px-1 text-label-small text-on-surface-variant' }, 'The coordinator said in its terminal', h('span', { class: 'msg-time', text: ` · ${hm(it.at)}` })),
-      M3.messageBubble({ from: 'agent', content: h('div', { class: 'note-body md text-body-small' }, md(it.text)) })) };
   }
   const badge = withId(M3.statusBadge({ role: 'fail', icon: null, small: true }), null, { class: 'mr-2', hidden: true });
   const head = h('div', { class: 'head' }, h('span', { class: 'dot' }), h('span', { class: 'title' }, badge, it.title), h('span', { class: 'meta' }),
@@ -573,13 +568,8 @@ function paintState() {
 }
 
 // ---- the side bar: changes and the team ------------------------------------------------------------------------
-// The side bar shows the groups the task's settings list, in that order. A group left out is not drawn at all; one
-// that has nothing to show (no changed files) still hides itself.
-// The side bar's parts, picked in the activity strip at the window's left edge (as in VS Code), and the groups each
-// holds. A part shows only its own groups; a part none of whose groups the side bar setting shows has no icon. Open
-// Editors, Search and Repositories are not settings: they come with Files, the Search part and Changes. Nor is the
-// Rules part (the lint rules and the global notepads), nor the Skills part (one section per skills folder, skills:<plugin>,
-// then Claude Code's own): they are every task's, so they always show.
+// Each side bar group and the rail part that holds it; a part none of whose groups the task's settings show has no
+// icon. Rules and Skills are every task's, so they always show.
 const SIDE_TABS = { steps: 'chat', team: 'team', editors: 'code', files: 'code', search: 'search', repos: 'scm', changes: 'scm', pad: 'notes', secrets: 'notes', taskdocs: 'notes', tasknotes: 'notes',
   notepads: 'rules', skills: 'skills', builtin: 'skills' };
 const WITH = { editors: ['files', -1], repos: ['changes', -1] };  // shown, just before or after, wherever that group is
@@ -588,16 +578,15 @@ const SIDE_NAMES = { chat: 'Chat', team: 'Team', code: 'Explorer', search: 'Sear
 const ALWAYS_SHOWN = ['chat', 'search', 'rules', 'skills', 'notes'];  // Chat opens the chat's tab; the Notes part always has the task's docs and notes
 function sideTab() {
   const order = S.st.side_bar || [], shown = Layout.ACTIVITIES.filter((t) => ALWAYS_SHOWN.includes(t) || order.some((n) => SIDE_TABS[n] === t));
-  return [shown.includes(S.layout.activity) ? S.layout.activity : shown[0], shown];
+  const part = S.layout.activity === 'settings' ? S.layout.under : S.layout.activity;
+  return [shown.includes(part) ? part : shown[0], shown];
 }
-const showSideTab = (tab) => {  // over Settings' side bar, the part under it shows rather than folding, as another part would
-  const l = S.sideSettings ? { ...S.layout, sideOpen: false } : S.layout;
-  S.sideSettings = false;
+const showSideTab = (tab) => {
   if (tab === 'chat' && !chatShown()) showChat();  // the chat closed or behind another tab: Chat brings it, and only then folds as the others
-  else setLayout(Layout.pick(l, tab));
+  else setLayout(Layout.pick(S.layout, tab));
 };
 const CHAT_TAB = { kind: 'chat', key: 'chat' };
-const showChat = () => { S.sideSettings = false; setLayout(Layout.open({ ...S.layout, activity: 'chat', sideOpen: true }, CHAT_TAB)); };
+const showChat = () => setLayout(Layout.open({ ...S.layout, activity: 'chat', sideOpen: true }, CHAT_TAB));
 
 function paintSideBar() {
   const order = S.st.side_bar || [], [tab, shown] = sideTab();
@@ -635,22 +624,20 @@ let shownAs = '';
 function applyLayout() {
   const l = S.layout, tab = activeTab(), was = shownAs.split('|')[0];
   S.view = viewOf(tab);
+  if (l.activity === 'settings' && S.view !== 'settings') return setLayout(Layout.settingsSide(l, false));
   $('#app').classList.toggle('side-hidden', !l.sideOpen);
   $('#side-toggle').setAttribute('aria-pressed', String(l.sideOpen));
   document.documentElement.style.setProperty('--side-w', `${l.sideWidth}px`);
   $('#app').dataset.view = S.view;
   paintGroups();
-  // Settings is a side bar view as the rail's parts are (docs.js openTab, showTab): a rail part replaces it, its tab
-  // stays; another tab shown (the chat) gives the side bar its part back
-  S.sideSettings &&= S.view === 'settings';
-  $('#app').dataset.side = S.sideSettings ? 'settings' : '';
+  $('#app').dataset.side = l.activity === 'settings' ? 'settings' : '';
   Panel.paint();
   const shown = peekShown();
-  Object.assign(S, { role: shown?.role ?? null, smith: !!shown?.smith });
+  S.role = shown?.role ?? null;
   syncTerms();
   markCurrent();
   if (S.st) paintSideBar();
-  const peek = shown ? `${S.role}|${S.smith}` : '', now = `${S.view}|${peek}`;
+  const peek = shown ? S.role : '', now = `${S.view}|${peek}`;
   if (now === shownAs) return;
   const peekMoved = peek !== shownAs.slice(shownAs.indexOf('|') + 1);
   shownAs = now;
@@ -692,24 +679,20 @@ function paintCards() {
   const working = Object.values(team).some((m) => m.state === 'working' || m.helpers?.some((x) => x.running));
   railBadge('team', working && M3.countBadge({ role: 'success', label: 'a session is running' }));
   foldSum('team', Object.keys(STATES).filter((s) => states.includes(s)).map((s) => `${states.filter((x) => x === s).length} ${STATES[s][1]}`).join(' · '), true);  // only while folded
-  // The three sessions sit side by side at one level, set in under the Team title. A line opens that session's own
-  // terminal. Under a session, as a small tree: the helper agents it started and its Agent Smith chat.
-  // A member the user added reads like the others; its card and model are in its tooltip. A row starts with its state
-  // dot. Only a member the user added has a bin, asked first. Plain terminals are the bottom panel's, never listed here.
+  // One row per session, opening its terminal, with its helper agents under it as a small tree.
+  // Only a member the user added has a bin, asked first.
   const bin = (name, what, card) => (S.teamAsk === name  // asked: "Delete docs?" and its two answers take the row's place
     ? h('span', { class: 'team-ask' }, h('span', { class: 'grow', text: `Delete ${name}?` }), confirmBtns(`Yes, delete ${what}`, { 'data-remove': name }, { 'data-keep': name }))
     : [card, iconBtn('trash', { 'data-ask': name }, `Delete ${what} (asks first)`)]);
   keyed($('#grp-team'), [team, prefs.foldedRoles, S.teamAsk], () => Object.entries(team).map(([role, m]) => h('div', { class: `member state-${m.state}${prefs.foldedRoles[role] ? ' folded' : ''}` },
     h('div', { class: 'member-line' },
-      m.helpers.length || m.smith ? h('button', { class: 'twist', 'data-twist': role, 'aria-label': `Show or hide the ${role}'s own agents`, title: `Show or hide the ${role}'s own agents` }) : h('span', { class: 'twist none' }),
+      m.helpers.length ? h('button', { class: 'twist', 'data-twist': role, 'aria-label': `Show or hide the ${role}'s own agents`, title: `Show or hide the ${role}'s own agents` }) : h('span', { class: 'twist none' }),
       ((card) => (m.member ? bin(role, `the member ${role}`, card) : card))(h('button', { class: 'row card', 'data-role': role, title: `Open the ${role}'s terminal${m.member ? ` · allowed to: ${(BASES[m.kind] || m.kind).toLowerCase()}${m.model ? ` · ${m.model}` : ''}` : ''}` },
         h('span', { class: `dot-only s-${m.state}`, text: STATES[m.state][0], title: STATES[m.state][1], 'aria-label': STATES[m.state][1] }), h('span', { class: 'who', text: role })))),
     h('div', { class: 'member-kids' },
       m.helpers.map((x, i) => h('div', { class: 'row helper' },
         h('span', { class: `dot-only ${x.running ? 's-working' : 's-idle'}`, text: x.running ? '●' : '○', title: x.running ? `running${x.ago ? ` · ${x.ago}` : ''}` : 'done' }),
-        h('span', { class: 'grow', title: x.what, text: `helper ${i + 1}` }))),
-      m.smith && h('button', { class: 'row card smith', 'data-role': role, 'data-smith': 'yes' },
-        h('span', { text: 'agent-smith', title: `Agent Smith, asked ${m.smith.length} time${m.smith.length === 1 ? '' : 's'}` }))))), true);
+        h('span', { class: 'grow', title: x.what, text: `helper ${i + 1}` })))))), true);
 }
 
 function paintLinks() {
@@ -751,13 +734,13 @@ function paintTeam() {
   paintTop();
   markCurrent();
   syncPeekTabs();
-  if (S.role) (S.smith ? paintSmith : paintPeek)();
+  if (S.role) paintPeek();
 }
 
 function markCurrent() {
   const file = shownPage('#view-diff') && S.diff && `${S.diff.repo}\n${S.diff.path}`;
   document.querySelectorAll('#side .scm-file').forEach((el) => el.classList.toggle('current', el.dataset.file === file));
-  document.querySelectorAll('#side .card').forEach((el) => el.classList.toggle('current', !!S.role && el.dataset.role === S.role && !!el.dataset.smith === S.smith));
+  document.querySelectorAll('#side .card').forEach((el) => el.classList.toggle('current', !!S.role && el.dataset.role === S.role));
 }
 
 // ---- secrets: names only. A value is typed once into a hidden field and goes straight to encrypted storage. --------
@@ -933,10 +916,10 @@ const VIEWS = {
 };
 
 // For the parts that know pages but not tabs; a team member's page is its session's tab.
-function go(view, { role = null, smith = false } = {}) {
+function go(view, { role = null } = {}) {
   if (view === 'settings') openTab({ kind: 'settings', key: 'settings' });
   else if (view === 'pad') { if (S.view !== 'pad') openTab({ kind: 'note', key: 'note:', id: '' }); }
-  else if (view === 'peek') openSession(role, smith);
+  else if (view === 'peek') openSession(role);
   else setLayout(Layout.open(S.layout, CHAT_TAB));  // where it is, or opened again when it was closed
   return true;
 }
@@ -1137,7 +1120,7 @@ function focusGroup(n) {
   const id = Layout.nth(S.layout, n);
   if (id) { setLayout({ ...S.layout, focus: id }); Docs.focus(); }
 }
-const showSidePart = (activity) => { S.sideSettings = false; setLayout({ ...S.layout, activity, sideOpen: true }); };
+const showSidePart = (activity) => setLayout({ ...S.layout, activity, sideOpen: true });
 
 function onKey(e) {
   if (document.querySelector('dialog[open]')) return null;  // a dialog has the keyboard; its own Esc closes it
@@ -1216,7 +1199,7 @@ function wire() {
     if (twist) { prefs.foldedRoles[twist.dataset.twist] = !prefs.foldedRoles[twist.dataset.twist]; savePrefs(); return paintCards(); }
     const c = e.target.closest('.card');
     if (!c) return null;
-    return c.classList.contains('current') ? hideSession(c.dataset.role, !!c.dataset.smith) : (c.dataset.smith ? showSmith : showPeek)(c.dataset.role);
+    return c.classList.contains('current') ? hideSession(c.dataset.role) : showPeek(c.dataset.role);
   });
   $('#grp-secrets').addEventListener('click', onSecretsClick);
   $('#secret-add').addEventListener('click', () => toggleSecret(true));

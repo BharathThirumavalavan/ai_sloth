@@ -147,7 +147,7 @@ function commentLine(p, comment) {
 async function sendHeld(kind, list, text, said, each) {
   if (!list.length) return null;
   status(`Sending your ${said} to the coordinator…`);
-  const r = await api.call('send', { line: text, files: [], role: null, smith: false, plan_version: null });
+  const r = await api.call('send', { line: text, files: [], role: null, plan_version: null });
   if (!r.ok) return say(r);
   unhold(kind, list);
   if (S.view === 'diff') paintDiff();
@@ -182,7 +182,7 @@ async function submit() {
   pending.classList.add('sending');
   toBottom();
   // a yes agrees a plan only while that plan is on the screen: from a diff, no plan version goes with the line
-  const r = await api.call('send', { line: text, files, role: null, smith: false, plan_version: S.view === 'chat' ? S.st?.plan?.version ?? null : null });
+  const r = await api.call('send', { line: text, files, role: null, plan_version: S.view === 'chat' ? S.st?.plan?.version ?? null : null });
   if (r.ok) await refreshState(true);
   pending.remove();
   if (r.ok) {

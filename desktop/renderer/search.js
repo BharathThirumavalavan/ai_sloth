@@ -104,7 +104,7 @@ function shown() {
 }
 const resultsSaid = (r, { files, count }) => (count ? `${plural(count, 'result')} in ${plural(files.length, 'file')}${r.truncated ? ' (the first ones only)' : ''}` : 'No results found.');
 
-// The matches in a file's editor while the file is among the results, marked as in the list (files.css .sr-mark).
+// The matches in a file's editor while the file is among the results, marked as in the list.
 const WORD_SEPARATORS = '`~!@#$%^&*()-=+[{]}\\|;:\'",.<>/?';  // Monaco's own, for Match Whole Word
 function markMatches(ed) {
   const model = ed.getModel(), path = model?.uri.path.slice(1);
