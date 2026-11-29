@@ -211,7 +211,7 @@ function paintPrompt() {
     // the command it asks to run: its permission on record, else the tool call on its screen just above the question
     const command = !p.menu && (waitingPerms().find((x) => x.role === role)?.what || /^●\s*\w+\((.+)\)$/.exec(S.team?.team?.[role]?.glimpse || '')?.[1]);
     keyed(card, [role, p, command], () => [
-      h('div', { class: 'flex items-center gap-2 text-title-medium-emphasized' }, M3.icon('key', { size: 20 }), `${role} asks ${p.menu ? 'you to choose' : 'permission'}`),
+      h('div', { class: 'flex items-center gap-2 text-title-medium-emphasized' }, M3.icon('key', { size: 20, cls: 'text-warn-icon' }), `${role} asks ${p.menu ? 'you to choose' : 'permission'}`),
       h('div', { class: 'card-text max-h-48 overflow-y-auto whitespace-pre-wrap text-body-large', text: p.question }),
       command && h('code', { class: 'prompt-command block whitespace-pre-wrap break-words rounded-small bg-surface-container-lowest px-3 py-2 font-mono text-code text-on-surface', text: command }),
       h('div', { class: 'choices flex flex-col gap-2' }, p.options.map(([n, label], i) => {
