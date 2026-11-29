@@ -4,6 +4,7 @@
     {
       "id": "L1",
       "words": "I don't want variables to be in camelCase",
+      "scope": "global",
       "approved": "sample",
       "enforce": {
         "javascript": {
@@ -18,10 +19,52 @@
     {
       "id": "L2",
       "words": "Don't use useEffect without dependencies",
+      "scope": "react",
       "approved": "sample",
       "enforce": {
         "javascript": {"linter": "eslint", "plugin": "eslint-plugin-react-hooks", "rule": "react-hooks/exhaustive-deps"}
       }
+    },
+    {
+      "id": "L3",
+      "words": "No TODO, FIXME, XXX or HACK left in code. A `shortcut: <limit>, <when to upgrade>` line is allowed.",
+      "scope": "global",
+      "approved": "shipped",
+      "enforce": {
+        "javascript": {"linter": "eslint", "rule": "no-warning-comments", "options": [{"terms": ["todo", "fixme", "xxx", "hack"], "location": "anywhere"}]},
+        "python": {"linter": "ruff", "rule": ["FIX001", "FIX002", "FIX003", "FIX004"]}
+      }
+    },
+    {
+      "id": "L4",
+      "words": "No debugging output left in: console.log, console.debug, debugger.",
+      "scope": "global",
+      "approved": "shipped",
+      "enforce": {
+        "javascript": {"linter": "eslint", "rule": "no-restricted-syntax", "options": ["DebuggerStatement",
+          {"selector": "CallExpression[callee.object.name='console'][callee.property.name=/^(log|debug)$/]", "message": "No debugging output left in."}]}
+      }
+    },
+    {
+      "id": "L5",
+      "words": "No commented-out code.",
+      "scope": "global",
+      "approved": "shipped",
+      "enforce": {"python": {"linter": "ruff", "rule": "ERA001"}}
+    },
+    {
+      "id": "L6",
+      "words": "A function is 60 lines at most.",
+      "scope": "global",
+      "approved": "shipped",
+      "enforce": {"javascript": {"linter": "eslint", "rule": "max-lines-per-function", "options": [{"max": 60}]}}
+    },
+    {
+      "id": "L7",
+      "words": "A file is 1000 lines at most.",
+      "scope": "global",
+      "approved": "shipped",
+      "enforce": {"javascript": {"linter": "eslint", "rule": "max-lines", "options": [{"max": 1000}]}}
     }
   ]
 }

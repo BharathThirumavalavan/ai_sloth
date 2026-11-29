@@ -3,6 +3,7 @@
 it reads, the gate before an edit, waivers, plan rules on cards and the session tools. Nothing outside a temp folder."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -66,12 +67,14 @@ def found(path, new, old="", rule=None):
 
 
 # ---- the notepads ----
-ok("N1 the first run copies the five shipped notepads in, A to Z", [p["name"] for p in rules.notepads()] == ["Code guidelines", "Lint guidelines", "Planning guidelines", "Prettier guidelines", "Session rules"]
+ok("N1 the first run copies the four shipped notepads in, A to Z; Lint guidelines is no longer one", [p["name"] for p in rules.notepads()] == ["Code guidelines", "Planning guidelines", "Prettier guidelines", "Session rules"]
    and SET.notepads_dir() == T / "notepads")
 R, P = rules.load()
-ok("N2 the shipped notepads hold seven machine rules and no problems; C1 is the user's comment rule", len(R) == 7 and P == []
+ok("N2 the shipped notepads hold six machine rules and no problems; C1 is the user's comment rule", len(R) == 6 and P == []
    and (R[0]["id"], R[0]["check"], R[0]["args"]) == ("C1", "comment-lines", [1]) and [r["id"] for r in R if r["target"] == "plan"] == ["P3"])
-ok("N3 the notepad's own words stay with the rule", R[0]["words"] == "A comment is one line at most, a /** */ doc block or a Python docstring too." and R[0]["notepad"] == "Lint guidelines")
+ok("N3 the notepad's own words stay with the rule", R[0]["words"] == "A comment is one line at most, a /** */ doc block or a Python docstring too." and R[0]["notepad"] == "Code guidelines")
+ok("N3b what a linter has no rule for stays a checked line, in the files no linter reads",
+   [(r["id"], r["langs"]) for r in R if r["id"] in ("C3", "C5", "C6")] == [("C3", ["py"]), ("C5", ["py"]), ("C6", ["py"])])
 _, bad = rules.parse([("x", "md", "- No sleep `check: pattern \"sleep\"`\n- C9 a `check: magic`\n- C8 b `check: pattern \"(\"`\n"
                                   "- C7 c `check: todo`\n- C7 d `check: todo`\n```\n- C6 e `check: magic`\n```\n")])
 ok("N4 broken lines are named and skipped: no id, unknown checker, bad pattern, a used id; fenced lines are not rules",
@@ -86,7 +89,7 @@ s = rules.save("Team", "- C11 x `check: magic`\n")
 ok("N7 a notepad with a broken rule is not saved and the file is unchanged", "is not a checker" in s["problems"][0] and (T / "notepads" / "Team.md").read_text() == before)
 rules.save("Team", before + "\nA plain line.\n")
 ok("N8 a save keeps the old copy as .prev and the list stays A to Z", (T / "notepads" / "Team.md.prev").read_text() == before
-   and [p["name"] for p in rules.notepads()] == ["Code guidelines", "Lint guidelines", "Planning guidelines", "Prettier guidelines", "Session rules", "Team"])
+   and [p["name"] for p in rules.notepads()] == ["Code guidelines", "Planning guidelines", "Prettier guidelines", "Session rules", "Team"])
 for f in ("Session rules.md", ".shipped", "Code guidelines.md"):
     (T / "notepads" / f).rename(T / f)
 older = [p["name"] for p in rules.notepads()]
@@ -101,10 +104,15 @@ pv = subprocess.run([sys.executable, str(HERE / "rules.py"), "check", "Team"], i
 ok("N10 the preview names a duplicate id across notepads and writes nothing", "already used" in json.loads(pv.stdout)["problems"][0]
    and (T / "notepads" / "Team.md").read_text().startswith("# Team"))
 show = json.loads(subprocess.run([sys.executable, str(HERE / "rules.py"), "show"], capture_output=True, text=True).stdout)
-ok("N11 show lists every rule with when it is checked", [r["id"] for r in show["rules"]] == ["C1", "C2", "C3", "C4", "C5", "C6", "P3", "C10", "P20"]
+ok("N11 show lists every rule with when it is checked", [r["id"] for r in show["rules"]] == ["C1", "C3", "C4", "C5", "C6", "P3", "C10", "P20"]
    and show["rules"][0]["when"] == ["before each edit", "after each build step"])
 
-# ---- every shipped checker, one breaking and one passing input per language it reads ----
+# ---- every checker, one breaking and one passing input per language it reads (C1 to C6 as Lint guidelines had them) ----
+(T / "notepads" / "Code guidelines.md").write_text("# Code guidelines\n\n" + "".join(f"- {line}\n" for line in (
+    "C1 A comment is one line at most, a /** */ doc block or a Python docstring too. `check: comment-lines 1`",
+    "C2 No TODO, FIXME, XXX or HACK left in code. `check: todo`", "C3 No debugging output left in. `check: debug-print`",
+    "C4 No commented-out code. `check: commented-code`", "C5 A function is 60 lines at most. `check: function-lines 60`",
+    "C6 A file is 1000 lines at most. `check: file-lines 1000`", "C7 Search for an existing function before writing a new one.")))
 def comment(ext, *lines):
     mark = rules.LANGS[ext]["line"]
     return "".join(f"{mark} {l}\n" if mark else f"/* {l} */\n" for l in lines)
@@ -220,7 +228,7 @@ ok("P4 two models read a new plan card against the notepads; their notes reach t
 
 # ---- the session's own tool ----
 names = notepad_mcp.call("g", ISSUE, "builder", "guidelines", {})
-text = notepad_mcp.call("g", ISSUE, "builder", "guidelines", {"name": "Lint guidelines"})
+text = notepad_mcp.call("g", ISSUE, "builder", "guidelines", {"name": "Code guidelines"})
 ok("M1 the notepad tool lists the global notepads and reads one in full", names[0] and "- Planning guidelines" in names[1] and text[0] and "C1 A comment is one line" in text[1])
 ok("M2 the tool has no way to write a global notepad", [t["name"] for t in notepad_mcp.TOOLS][:4] == ["read", "write", "edit", "guidelines"]
    and notepad_mcp.TOOLS[3]["inputSchema"]["properties"].keys() == {"name"})
@@ -244,9 +252,13 @@ def lint(path, new, old="", bin_dir=NOBIN):
 
 
 LR, LP = rules.lint_rules()
-ok("K1 the sample Lint rules.json is copied in with the two example rules, whole, and is not listed as a notepad",
-   [r["id"] for r in LR] == ["L1", "L2"] and LP == [] and (T / "notepads" / "Lint rules.json").exists()
-   and not any(p["name"].startswith("Lint rules") for p in rules.notepads()))
+ok("K1 the shipped Lint rules.json is copied in whole, the two examples and what Lint guidelines held, and is not listed as a notepad",
+   [(r["id"], r["scope"]) for r in LR] == [("L1", "global"), ("L2", "react")] + [(f"L{n}", "global") for n in range(3, 8)] and LP == []
+   and (T / "notepads" / "Lint rules.json").exists() and not any(p["name"].startswith("Lint rules") for p in rules.notepads()))
+SHIPPED = json.loads((T / "notepads" / "Lint rules.json").read_text())
+(T / "notepads" / "Lint rules.json").write_text(json.dumps({**SHIPPED, "rules": SHIPPED["rules"][:2]}))
+(REPO / "package.json").write_text(json.dumps({"dependencies": {"react": "^18.3.1"}}))
+LR = rules.lint_rules()[0]
 ok("K2 a broken rule is named: no words, an unknown language, the wrong linter, no rule",
    all(rules.lint_problem(r) for r in ({"enforce": {"python": {"linter": "ruff", "rule": "N806"}}}, {"words": "x", "enforce": {"go": {}}},
                                         {"words": "x", "enforce": {"python": {"linter": "eslint", "rule": "N806"}}}, {"words": "x", "enforce": {"python": {"linter": "ruff"}}}))
@@ -299,8 +311,8 @@ shown = json.loads(subprocess.run([sys.executable, str(HERE / "rules.py"), "show
 ok("K12 rules.py show lists the lint rules for the window", [r["id"] for r in shown["rules"]] == ["L1", "L2"] and shown["problems"] == [])
 lspec = {"type": "approval", "kind": "lint-rule", "title": "Add the user's rule: no print calls", "why": "The user asked for it in chat",
          "scope": "main issue", "what_will_happen": ["Edits that add a print call are refused"], "what_else_changes": [], "after_approve_you_will_be_asked": [],
-         "exact": {"words": "no print calls", "enforce": {"python": {"linter": "ruff", "rule": "T201"}}}}
-bad_card = cards.new(G, {**lspec, "exact": {"words": "no print calls", "enforce": {"python": {"linter": "eslint", "rule": "T201"}}}})
+         "exact": {"words": "no print calls", "scope": "global", "enforce": {"python": {"linter": "ruff", "rule": "T201"}}}}
+bad_card = cards.new(G, {**lspec, "exact": {"words": "no print calls", "scope": "global", "enforce": {"python": {"linter": "eslint", "rule": "T201"}}}})
 ok("K13 a lint-rule card with a broken entry is refused, saying what is wrong", any("lint rule" in p for p in bad_card.get("problems", [])))
 made = cards.new(G, lspec)
 card = json.loads((G / "cards" / f"{made['id']}.v1.json").read_text())
@@ -312,6 +324,224 @@ saved = rules.lint_rules()[0]
 ok("K15 on Approve the rule is saved as L3 with the user's words, and the card says so", done[0] and "lint rule L3" in done[1]
    and (saved[-1]["id"], saved[-1]["words"], saved[-1]["enforce"]) == ("L3", "no print calls", lspec["exact"]["enforce"]))
 ok("K16 Approve always never answers a lint-rule card", "lint-rule" in cards.NEVER_ALWAYS)
+said = "react: useEffect shouldn't be used without dependencies"
+react_card = {**lspec, "title": "Add the user's rule: useEffect needs dependencies", "exact": {"words": said, "scope": "react", "enforce": {
+    "javascript": {"linter": "eslint", "plugin": "eslint-plugin-react-hooks", "rule": "react-hooks/exhaustive-deps", "options": [{"additionalHooks": "useMyEffect"}]}}}}
+no_scope = cards.new(G, {**react_card, "exact": {k: v for k, v in react_card["exact"].items() if k != "scope"}})
+ok("K17 a lint-rule card names its scope; one without is refused", any("scope" in p for p in no_scope.get("problems", [])))
+wrong = cards.new(G, {**react_card, "exact": {**react_card["exact"], "enforce": {"python": {"linter": "ruff", "rule": "T201"}}}})
+ok("K18 a react rule enforced for Python is refused, with an example of a react rule", any("javascript only" in p and "eslint-plugin-react-hooks" in p for p in wrong.get("problems", [])))
+made = cards.new(G, react_card)
+card = json.loads((G / "cards" / f"{made['id']}.v1.json").read_text())
+with open(G / "card-answers.jsonl", "a") as fh:
+    fh.write(json.dumps({"id": card["id"], "version": 1, "hash": card["hash"], "choice": "approve", "at": "now"}) + "\n")
+done = cards.do(G, card["id"])
+saved = rules.lint_rules()[0][-1]
+ok("K19 said in chat, approved on the card: the react rule lands in Lint rules.json with its scope, plugin and options",
+   done[0] and "every repository that uses react" in done[1] and (saved["id"], saved["words"], saved["scope"]) == ("L4", said, "react")
+   and saved["enforce"] == react_card["exact"]["enforce"])
+prompt_row = (HERE / "group.sh").read_text()
+ok("K20 the coordinator is told how to turn a rule said in chat into a lint-rule card", "| lint-rule |" in prompt_row
+   and "react: useEffect shouldn't be used without dependencies" in (HERE.parent / "roles" / "coordinator.md").read_text())
+
+# ---- scopes: global rules, and framework rules for the repositories that use the framework ----
+ES_RULE = {"linter": "eslint", "rule": "react-hooks/exhaustive-deps", "plugin": "eslint-plugin-react-hooks"}
+ok("S1 a scope is global or a known framework, and a framework rule is for its own language only",
+   rules.lint_problem({"words": "x", "scope": "angular", "enforce": {"javascript": ES_RULE}}).endswith("react, vue, next, django, fastapi")
+   and "javascript only" in rules.lint_problem({"words": "x", "scope": "react", "enforce": {"python": {"linter": "ruff", "rule": "T201"}}})
+   and rules.lint_problem({"words": "x", "scope": "react", "enforce": {"javascript": ES_RULE}}) is None
+   and rules.lint_problem({"words": "x", "enforce": {"javascript": ES_RULE}}) is None)
+(T / "notepads" / "Lint rules.json").write_text(json.dumps({"version": 1, "rules": [{k: v for k, v in r.items() if k != "scope"} for r in SHIPPED["rules"][:1]]}))
+ok("S2 an old rule with no scope counts as global", [(r["id"], r["scope"]) for r in rules.lint_rules()[0]] == [("L1", "global")])
+FW = T / "fw"
+for name, files in {"web": {"package.json": json.dumps({"dependencies": {"react": "18"}, "devDependencies": {"next": "15"}})},
+                    "vue": {"package.json": json.dumps({"peerDependencies": {"vue": "3"}})},
+                    "dj": {"pyproject.toml": '[project]\ndependencies = [\n  "Django>=5",\n]\n'},
+                    "poetry": {"pyproject.toml": '[tool.poetry.dependencies]\nfastapi = "^0.115"\n'},
+                    "req": {"requirements-dev.txt": "fastapi[all]==0.115\n"},
+                    "near": {"requirements.txt": "django-environ==0.11\n# django\n", "package.json": json.dumps({"dependencies": {"react-dom": "18"}})},
+                    "bare": {"package.json": "not json"}}.items():
+    (FW / name).mkdir(parents=True)
+    for f, body in files.items():
+        (FW / name / f).write_text(body)
+ok("S3 frameworks come from package.json dependencies, pyproject.toml and requirements files; a near name is not one",
+   [rules.frameworks(FW / n) for n in ("web", "vue", "dj", "poetry", "req", "near", "bare")]
+   == [{"react", "next"}, {"vue"}, {"django"}, {"fastapi"}, {"fastapi"}, set(), set()])
+(T / "notepads" / "Lint rules.json").write_text(json.dumps(SHIPPED))
+ok("S4 a repository gets the global rules of its language and the rules of its frameworks only",
+   [r["id"] for r in rules.rules_for(FW / "web", "javascript")] == ["L1", "L2", "L3", "L4", "L6", "L7"]
+   and [r["id"] for r in rules.rules_for(FW / "vue", "javascript")] == ["L1", "L3", "L4", "L6", "L7"]
+   and [r["id"] for r in rules.rules_for(FW / "dj", "python")] == ["L1", "L3", "L5"])
+os.environ["PATH"] = str(NOBIN)
+missing_vue, missing_web = rules.lint_findings(str(FW / "vue"), "a.jsx", "", "x()\n")[1], rules.lint_findings(str(FW / "web"), "a.jsx", "", "x()\n")[1]
+os.environ["PATH"] = real_path
+ok("S5 only a repository that uses react is asked to install the react rule's plugin",
+   "eslint-plugin-react-hooks" not in missing_vue[0] and "npm install --save-dev eslint @typescript-eslint/eslint-plugin eslint-plugin-react-hooks" in missing_web[0])
+
+# ---- after a build step: the lint run as one chat note; a missing package said once ----
+GL, WEB = T / "sloth-lint", FW / "web"
+(GL / "approach").mkdir(parents=True)
+notes = lambda: [json.loads(x)["text"] for x in (GL / "inbox.jsonl").read_text().splitlines()] if (GL / "inbox.jsonl").exists() else []
+
+
+def step(path="src/a.jsx", new="x()\n"):
+    os.environ["PATH"] = str(NOBIN)
+    try:
+        items, lint = rules.diff_findings(GL, [(str(WEB), path, "", new)], [])
+        return items, rules.lint_note(GL, lint)
+    finally:
+        os.environ["PATH"] = real_path
+
+
+INSTALL = f"Install with `npm install --save-dev eslint @typescript-eslint/eslint-plugin eslint-plugin-react-hooks` in {WEB}."
+_, tell = step()
+ok("B1 a react repository without ESLint and its plugins: the note says so with the exact install command, and the builder is told",
+   INSTALL in notes()[-1] and notes()[-1].startswith("**Lint after the build step: not all checked**") and "**What I need from you:**" in notes()[-1]
+   and INSTALL in tell)
+_, tell = step()
+ok("B2 the next step does not repeat it: a short line, and nothing new for the builder",
+   len(notes()) == 2 and "still not checked; the install command was given earlier" in notes()[-1] and INSTALL not in notes()[-1] and tell == "")
+for pkg in ("@typescript-eslint/eslint-plugin", "eslint-plugin-react-hooks"):
+    (WEB / "node_modules" / pkg).mkdir(parents=True)
+(WEB / "node_modules" / ".bin").mkdir()
+WES = WEB / "node_modules" / ".bin" / "eslint"
+WES.write_text(fake)
+WES.chmod(0o755)
+Path(f"{WES}.out").write_text("[]")
+_, tell = step()
+ok("B3 once installed the rules run by themselves: the note says the changed files pass, naming the rules",
+   notes()[-1].startswith("**Lint after the build step: passed**") and "web: 1 changed JavaScript file pass lint rules L1, L2, L3, L4, L6, L7." in notes()[-1]
+   and "--config" in Path(f"{WES}.args").read_text() and tell == "")
+Path(f"{WES}.out").write_text(json.dumps([{"filePath": "src/a.jsx", "messages": [
+    {"ruleId": "react-hooks/exhaustive-deps", "message": "React Hook useEffect has a missing dependency: 'go'", "line": 1, "endLine": 1}]}]))
+items, _ = step()
+ok("B4 a finding goes to the deviation items (the builder's fix path) and the note names it",
+   [i["rule"] for i in items] == ["L2"] and notes()[-1].startswith("**Lint after the build step: 1 finding**") and "web/src/a.jsx line 1" in notes()[-1])
+shutil.rmtree(WEB / "node_modules" / "eslint-plugin-react-hooks")
+_, tell = step()
+ok("B5 a package that goes missing again is said again, once", "eslint-plugin-react-hooks is not installed" in tell and "eslint-plugin-react-hooks" in notes()[-1])
+before = len(notes())
+_, tell = step("README.md", "# x\n")
+ok("B6 a step with no file a lint rule holds for posts nothing", len(notes()) == before and tell == "")
+
+# ---- Lint guidelines folded into Lint rules.json, in an install made before ----
+OLD = T / "old"
+(OLD / "notepads").mkdir(parents=True)
+LINT_GUIDELINES = """# Lint guidelines
+
+The lint rules every session's code must pass, in every task and repository. Each line ends in a `check:` tag, so it is
+checked by machine before each edit and again after each build step. An edit that breaks one is refused.
+
+- C1 A comment is one line at most, a /** */ doc block or a Python docstring too. `check: comment-lines 1`
+- C2 No TODO, FIXME, XXX or HACK left in code. A `shortcut: <limit>, <when to upgrade>` line is allowed. `check: todo`
+- C3 No debugging output left in: console.log, console.debug, debugger, breakpoint(), pdb, print used for debugging. `check: debug-print`
+- C4 No commented-out code. `check: commented-code`
+- C5 A function is 80 lines at most. `check: function-lines 80`
+- C6 A file is 1000 lines at most. `check: file-lines 1000`
+- C30 No sleep in tests. `check: pattern "time\\.sleep\\(" py`
+
+Our team also bans var.
+"""
+(OLD / "notepads" / "Lint guidelines.md").write_text(LINT_GUIDELINES)
+(OLD / "notepads" / "Code guidelines.md").write_text("# Code guidelines\n\nHow code is written in every task and repository, by every session. Two models read each build step's change against\n"
+                                                     "these lines. The machine-checked rules are in Lint guidelines.\n\n- C7 Search for an existing function before writing a new one.\n")
+(OLD / "notepads" / "Lint rules.json").write_text(json.dumps({"version": 1, "rules": [{k: v for k, v in r.items() if k != "scope"} for r in SHIPPED["rules"][:2]]}))
+(OLD / "notepads" / ".shipped").write_text("".join(f"{n}\n" for n in sorted(p.name for p in rules.TEMPLATES.iterdir())))
+old_show = lambda: json.loads(subprocess.run([sys.executable, str(HERE / "rules.py"), "show"], capture_output=True, text=True,
+                                             env={**os.environ, "CLAUDE_GROUP_CONFIG": str(OLD / "config.json")}).stdout)
+shown = old_show()
+moved = {r["words"].split(":")[0].split(".")[0]: (r["scope"], r["enforce"]) for r in shown["lint"]["rules"][2:]}
+code = (OLD / "notepads" / "Code guidelines.md").read_text()
+ok("F1 Lint guidelines is folded in: no longer a notepad, the old file kept beside, nothing broken",
+   not (OLD / "notepads" / "Lint guidelines.md").exists() and (OLD / "notepads" / "Lint guidelines.md.moved").read_text() == LINT_GUIDELINES
+   and shown["problems"] == [] and shown["lint"]["problems"] == [])
+ok("F2 each rule a linter has becomes a global lint rule in the user's words, with the user's own numbers",
+   list(moved) == ["No TODO, FIXME, XXX or HACK left in code", "No debugging output left in", "No commented-out code",
+                   "A function is 80 lines at most", "A file is 1000 lines at most"]
+   and moved["No TODO, FIXME, XXX or HACK left in code"][1]["python"]["rule"] == ["FIX001", "FIX002", "FIX003", "FIX004"]
+   and moved["A function is 80 lines at most"] == ("global", {"javascript": {"linter": "eslint", "rule": "max-lines-per-function", "options": [{"max": 80}]}})
+   and all(sc == "global" for sc, _ in moved.values()) and shown["lint"]["rules"][2]["approved"].startswith("moved from Lint guidelines C2 on "))
+ok("F3 what no linter covers stays a checked line in Code guidelines, the user's own lines too; the old intro does not",
+   "## Moved from Lint guidelines" in code and "- C1 A comment is one line at most" in code and "`check: debug-print py`" in code
+   and "`check: commented-code cjs,js,jsx,mjs,ts,tsx`" in code and "`check: function-lines 80 py`" in code and "`check: file-lines 1000 py`" in code
+   and '- C30 No sleep in tests. `check: pattern "time\\.sleep\\(" py`' in code and "Our team also bans var." in code
+   and "C2" not in code and "Each line ends in a `check:` tag" not in code and "are in Lint rules (the Rules page)" in code)
+ok("F4 the moved lines keep their ids and still check", [r["id"] for r in shown["rules"]] == ["C1", "C3", "C4", "C5", "C6", "C30"])
+ok("F5 a sample shipped before scopes gets the scope it ships with", [r["scope"] for r in shown["lint"]["rules"][:2]] == ["global", "react"])
+again = old_show()
+ok("F6 folding runs once: a second read changes nothing", again == shown and (OLD / "notepads" / "Code guidelines.md").read_text() == code)
+
+BROKEN = T / "broken"
+(BROKEN / "notepads").mkdir(parents=True)
+(BROKEN / "notepads" / "Lint guidelines.md").write_text(LINT_GUIDELINES)
+(BROKEN / "notepads" / "Lint rules.json").write_text("{ not json")
+(BROKEN / "notepads" / ".shipped").write_text((OLD / "notepads" / ".shipped").read_text())
+subprocess.run([sys.executable, str(HERE / "rules.py"), "show"], capture_output=True, env={**os.environ, "CLAUDE_GROUP_CONFIG": str(BROKEN / "config.json")})
+ok("F7 a broken Lint rules.json stops the fold: Lint guidelines stays a notepad, nothing is lost",
+   (BROKEN / "notepads" / "Lint guidelines.md").read_text() == LINT_GUIDELINES and (BROKEN / "notepads" / "Lint rules.json").read_text() == "{ not json")
+
+# ---- Check whole repo: every rule that holds, over all of a repository's files ----
+(T / "notepads" / "Lint rules.json").write_text(json.dumps(SHIPPED))
+(REPO / ".gitignore").write_text("node_modules\ndist\n")
+(REPO / "web").mkdir(exist_ok=True)
+(REPO / "web" / "w.jsx").write_text("console.log(1);\nuseEffect(() => go(), []);\n")
+(REPO / "dist").mkdir()
+(REPO / "dist" / "bundle.js").write_text("console.log(1);\n")
+Path(f"{ES}.out").write_text(json.dumps([{"filePath": str(REPO / "web" / "w.jsx"), "messages": [
+    {"ruleId": "no-restricted-syntax", "message": "No debugging output left in.", "line": 1, "endLine": 1},
+    {"ruleId": "react-hooks/exhaustive-deps", "message": "React Hook useEffect has a missing dependency: 'go'", "line": 2, "endLine": 2}]}]))
+(FAKE / "ruff.out").write_text(json.dumps([{"filename": str(REPO / "api" / "a.py"), "code": "ERA001", "message": "Found commented-out code", "location": {"row": 3}}]))
+os.environ["PATH"] = f"{FAKE}:{real_path}"
+whole = rules.lint_repo(REPO)
+os.environ["PATH"] = real_path
+es_args = Path(f"{ES}.args").read_text().split("\n")
+ok("R1 every finding in the repository counts, not only changed lines, with its file, line and text",
+   [(f["rule"], f["path"], f["lines"], f["text"]) for f in whole["findings"]] == [
+       ("L4", "web/w.jsx", [1, 1], "console.log(1);"), ("L2", "web/w.jsx", [2, 2], "useEffect(() => go(), []);"), ("L5", "api/a.py", [3, 3], "# one note")]
+   and whole["missing"] == [] and whole["rules"] == ["L1", "L2", "L3", "L4", "L5", "L6", "L7"])
+ok("R2 the linter gets the repository's own files and none it ignores", "web/w.jsx" in es_args and "dist/bundle.js" not in es_args
+   and not any(a.startswith("node_modules") for a in es_args) and "--stdin" not in es_args)
+(NOBIN / "git").symlink_to(shutil.which("git"))
+os.environ["PATH"] = str(NOBIN)
+lacking = rules.lint_repo(REPO)
+os.environ["PATH"] = real_path
+ok("R3 a linter that is not installed is named with its install command; the other language still runs",
+   any("Install it with `pipx install ruff`" in m for m in lacking["missing"]) and [f["rule"] for f in lacking["findings"]] == ["L4", "L2"])
+os.environ["PATH"] = f"{FAKE}:{real_path}"
+os.environ["SHARED_SPACE_ROOT"] = str(T)
+ok_tool, said = notepad_mcp.call("group.sh", ISSUE, "builder", "lint_repo", {"repo": "app"})
+none_tool = notepad_mcp.call("group.sh", ISSUE, "builder", "lint_repo", {"repo": "nope"})
+os.environ["PATH"] = real_path
+kept = json.loads((G / "lint-repo.json").read_text())
+ok("R4 the agent's tool answers the findings per repository, and the Rules page reads the same, kept in the group folder",
+   ok_tool and json.loads(said)["repos"][0]["total"] == 3 and [r["repo"] for r in kept["repos"]] == [str(REPO.resolve())]
+   and len(kept["repos"][0]["findings"]) == 3 and none_tool == (False, "No task repository is called nope."))
+cli = subprocess.run([sys.executable, str(HERE / "rules.py"), "lint-repo", str(G)], capture_output=True, text=True, env={**os.environ, "PATH": f"{FAKE}:{real_path}"})
+ok("R5 rules.py lint-repo answers the same in JSON", [len(r["findings"]) for r in json.loads(cli.stdout)["repos"]] == [3])
+CRASH = T / "crashbin"
+CRASH.mkdir()
+(CRASH / "ruff").write_text("#!/bin/sh\necho 'ruff failed: unknown rule selector' >&2\nexit 2\n")
+(CRASH / "ruff").chmod(0o755)
+os.environ["PATH"] = f"{CRASH}:{real_path}"
+crashed = rules.lint_findings(str(REPO), "api/z.py", "", "x = 1\n")
+os.environ["PATH"] = real_path
+ok("R7 a linter that fails is not a pass: what it said is the reason nothing was checked",
+   crashed[0] == [] and crashed[1] == ["lint rules were not checked for api/z.py: ruff failed: ruff failed: unknown rule selector"])
+REAL = T / "real"
+(REAL / "src").mkdir(parents=True)
+(REAL / "package.json").write_text(json.dumps({"name": "real", "private": True, "dependencies": {"react": "18.3.1"}}))
+npm = shutil.which("npm") and subprocess.run(["npm", "install", "--offline", "--no-audit", "--no-fund", "--save-dev", "eslint@9", "eslint-plugin-react-hooks@5"],
+                                            cwd=REAL, capture_output=True, text=True, timeout=180)
+if not npm or npm.returncode:
+    print(f"skip R6 a real ESLint and eslint-plugin-react-hooks: npm could not install them offline ({'no npm' if not npm else next((x for x in npm.stderr.splitlines() if "error" in x.lower()), npm.stderr.strip()[:120] or "?")})")
+else:
+    (REAL / "src" / "a.jsx").write_text('import { useEffect } from "react";\nexport function A({ go }) {\n  useEffect(() => { go(); }, []);\n  return null;\n}\n')
+    (REAL / ".gitignore").write_text("node_modules\n")
+    git(REAL, "init", "-q")
+    (T / "notepads" / "Lint rules.json").write_text(json.dumps({**SHIPPED, "rules": SHIPPED["rules"][1:2]}))
+    real = rules.lint_repo(REAL)
+    ok("R6 a real ESLint with eslint-plugin-react-hooks finds the useEffect without its dependency",
+       [(f["rule"], f["path"], f["lines"]) for f in real["findings"]] == [("L2", "src/a.jsx", [3, 3])] and real["missing"] == [])
 
 print(f"test_rules: {passed} passed, {len(failed)} failed")
 sys.exit(1 if failed else 0)

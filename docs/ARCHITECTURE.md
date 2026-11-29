@@ -46,7 +46,7 @@ flowchart LR
 | Stages | `skill/scripts/stages.py` | The task's stage and sign-offs |
 | Activity | `skill/scripts/activity.py` | The 30 second reply timer, the progress board, background agents' reminders |
 | Tool server | `skill/scripts/notepad_mcp.py` | The tools every session calls: notepad, notes, docs, comments, progress, messages, and the window tools of `window.py` |
-| Window tools | `skill/scripts/window.py` | `send_message`, `send_diagram`, `ask_approval`, `submit_review`, `write_report`, `read_comments`, `run_lint`, `run_checks`, `show_file`, `stage_status`, `sign_stage` |
+| Window tools | `skill/scripts/window.py` | `send_message`, `send_diagram`, `ask_approval`, `submit_review`, `write_report`, `read_comments`, `run_lint`, `lint_repo`, `run_checks`, `show_file`, `stage_status`, `sign_stage` |
 | Notes and docs | `skill/scripts/task_docs.py` | The task's notes and its doc, report and plan pages; the window and the sessions both write through it |
 | Reader | `skill/scripts/group_read.py` | Reads a task folder: the bridge, the engine and the terminal talk app all use it |
 | Main process | `desktop/main.js` | One window per task; the only part that touches the disk or starts programs for the page |
@@ -86,7 +86,8 @@ Every chat message is one record, `{id, author, time, type, step, reply_to, is_r
 |---|---|
 | `send_message` | A note in the chat |
 | `send_diagram` | A note with its Mermaid diagram; flowchart, state, class and ER diagrams open as a whiteboard |
-| `ask_approval` | An approval card; a lint rule card shows as "New rule from chat" |
+| `ask_approval` | An approval card; a lint rule card shows as "New rule from chat", with its scope, plugin and options |
+| `lint_repo` | Check whole repo: its findings list on the Rules page under the lint rules |
 | `write_report` | A report or plan page that opens as a tab, diagrams drawn; Comments shows its lines with your comments |
 | `show_file` | The file opens beside the chat at that line, once per call |
 | `progress_update` | The agents chip lists each session's background agents; one tied to a message is a status line |

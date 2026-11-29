@@ -11,6 +11,7 @@ from pathlib import Path
 import cards
 import comments
 import group_read as R
+import rules
 import stages
 
 DIAGRAMS = ("flowchart", "graph", "stateDiagram", "stateDiagram-v2", "classDiagram", "erDiagram", "sequenceDiagram", "gantt", "pie",
@@ -133,6 +134,14 @@ def run_lint(g, files=None):
     return True, json.dumps({"lint_comments": placed, "not_placed": [c for c in out["comments"] if "id" not in c], "not_checked": out["missing"]})
 
 
+def lint_repo(g, repo=None):
+    out = rules.repo_check(g, repo)
+    if not out["repos"]:
+        return False, f"No task repository is called {repo}." if repo else "This task has no repository yet."
+    cut = [{**r, "findings": r["findings"][:50], "total": len(r["findings"])} for r in out["repos"]]
+    return True, json.dumps({"repos": cut, "shown_on": "the Rules page"}, ensure_ascii=False)
+
+
 def manifest(d):
     return any((d / f).exists() for f in ("package.json", "pyproject.toml"))
 
@@ -217,6 +226,8 @@ def tool(g, role, by, name, a, run):
         return run_lint(g, a.get("files"))
     if name == "run_checks":
         return run_checks(g)
+    if name == "lint_repo":
+        return lint_repo(g, a.get("repo"))
     if name == "show_file":
         return show_file(g, role, a.get("path", ""), a.get("line"))
     if name == "stage_status":

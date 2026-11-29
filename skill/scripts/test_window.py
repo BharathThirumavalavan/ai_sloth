@@ -48,8 +48,8 @@ call = lambda role, tool, **a: notepad_mcp.call(str(HERE / "group.sh"), G.name, 
 NOTE = "**Job links in reminder emails: tested**\n**What happened:**\n- The fix is tested: 4 of 4 cases pass.\n**Nothing needed**"
 inbox = lambda: [json.loads(line) for line in (G / "inbox.jsonl").read_text().splitlines()] if (G / "inbox.jsonl").exists() else []  # noqa: E731
 
-ok("W0 the eleven window tools are listed, with add_comment and add_doc on the same code; list_comments is gone",
-   notepad_mcp.WINDOW <= {t["name"] for t in notepad_mcp.TOOLS} and len(notepad_mcp.WINDOW) == 13
+ok("W0 the window tools are listed (lint_repo among them), with add_comment and add_doc on the same code; list_comments is gone",
+   notepad_mcp.WINDOW <= {t["name"] for t in notepad_mcp.TOOLS} and len(notepad_mcp.WINDOW) == 14
    and "list_comments" not in {t["name"] for t in notepad_mcp.TOOLS})
 
 got = call("coordinator", "send_message", text=NOTE, reply_to="u1")
