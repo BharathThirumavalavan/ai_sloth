@@ -258,10 +258,12 @@ permissions() {  # permissions <role> → settings JSON
     done
   fi
   deny+=(SendMessage)  # the message tool reaches any local session; workers talk through herder sends only
-  # The global token vault: every role copies an entry into its task folders without a question; only the user adds
-  # or deletes entries (claude-group env-add -g / env-rm -g in their own terminal).
-  common+=("Bash(claude-group env-pull*)" "Bash(claude-group env-list*)")
-  deny+=("Bash(claude-group env-add*)" "Bash(claude-group env-rm*)" "Bash(token-vault*)")
+  # A group claude-group started: its global token vault, copied in without a question; only the user adds or deletes
+  # entries. An ai_sloth task uses only the app's own secrets (use_secret), so it is not offered there.
+  if ! sloth; then
+    common+=("Bash(claude-group env-pull*)" "Bash(claude-group env-list*)")
+    deny+=("Bash(claude-group env-add*)" "Bash(claude-group env-rm*)" "Bash(token-vault*)")
+  fi
   # Linear changes: only a group whose task id names a team, and only on that team's issues (linear-scope.sh).
   local team; team="$(team_of)"
   [ "$k" = coordinator ] && [ -n "$lin" ] && [ -n "$team" ] && extra+=(mcp__claude_ai_Linear__save_comment
@@ -299,7 +301,7 @@ permissions() {  # permissions <role> → settings JSON
   # Deny). The hook waits 45 s for that click (cards.py PERMISSION_WAIT), then says nothing and the terminal's prompt decides.
   local perm=""; ! sloth || perm="$PY $CARDS permission $G $role"
   # What the gate reads: the shell and file tools always; the posting tools of each connection that is on.
-  local seen="Bash|Read|Grep|Edit|Write|MultiEdit|NotebookEdit" posted=""
+  local seen="Bash|Read|Grep|Edit|Write|MultiEdit|NotebookEdit|mcp__notepad__use_secret" posted=""
   if [ -n "$lin" ] && [ -n "$sl" ]; then seen+="|mcp__claude_ai_(Linear|Slack)__.*"; elif [ -n "$lin" ]; then seen+="|mcp__claude_ai_Linear__.*"; elif [ -n "$sl" ]; then seen+="|mcp__claude_ai_Slack__.*"; fi
   [ -z "$smith" ] || seen+="|mcp__agent-smith__ask_agent_smith"
   [ -z "$lin" ] || posted="mcp__claude_ai_Linear__save_comment"
@@ -363,9 +365,8 @@ build_prompt() {  # build_prompt <role>  → prints the file path
   alarm is never worked around: the builder sends \`QUESTION Point <n> — rule <id> at <file>:<line> is a false alarm
   because <why>\` with the lines word for word, and the coordinator puts a waiver card to the user.
 - Secrets: the user saves them in the window's Secrets screen; they stay saved through every restart and stop, and
-  only the user removes them. Load them only inside the one command that needs one:
-  \`source $G/secrets.sh && <command using \$NAME>\` (they live in the desktop keyring and load only this way). Never
-  print, echo or copy a value (details further down).
+  only the user removes them. Use one only with your tool mcp__notepad__use_secret (names, and a command using
+  \$NAME); mcp__notepad__list_secrets gives the names. You never see a value (details further down).
 - After a restart you keep your history: read $G/notes/$role.md, then carry on.
 
 ENVIRONMENT
@@ -412,12 +413,14 @@ ENVIRONMENT
     ! has "$SMITH" || l_smith="$nl- A request to Agent Smith passes the guard only when every sentence asks it to find, read or explain. Open each$nl  with a question word or a reading verb (find, read, explain, check, list, show, compare), state what you know$nl  plainly (\"The run failed at 10:02.\"), and put pasted text (an error, a log line) in quotes or a code fence. An$nl  order to post, change or start something is refused, whatever its wording."
     { printf '\n## Secrets and ai_sloth (every role)\n\n'
       cat <<SECRETS
-- The user saves tokens, passwords and API keys for this task in the ai_sloth window (Secrets, in its side bar). They
-  live in the desktop keyring (gpg files where there is none). Use one only by loading it inside the command that needs it:
-  \`source $G/secrets.sh && curl -H "Authorization: Bearer \$NAME" ...\`  (each saved secret becomes a variable of its
-  own name, for that command only). A value is never shown to you: printing, tracing (set -x, -v), listing the
-  environment, writing one to a file and reading the keyring any other way are refused.
-- Which names are saved: \`ai_sloth secrets ${issue#sloth-}\` (names and dates, never values).
+- The user saves tokens, passwords and API keys for this task in the ai_sloth window (Secrets, in its side bar) or
+  with \`ai_sloth secret add NAME\`. They live in the desktop keyring. Use one only with mcp__notepad__use_secret:
+  names ["API_TOKEN"] and command \`curl -H "Authorization: Bearer \$API_TOKEN" ...\` run in the task's folder with
+  only those secrets loaded, and the output comes back with every value masked as [secret]. The first use of a
+  secret with a program asks the user with an approval card; call it again once they approve. Loading secrets in
+  your own shell, printing, tracing (set -x, -v), listing the environment, writing one to a file and reading the
+  keyring or decrypting one are refused.
+- Which names are saved: mcp__notepad__list_secrets, or \`ai_sloth secrets ${issue#sloth-}\` (names and dates, never values).
 - A secret is missing, refused or expired: say so in a note and ask the user to add it in the window's Secrets
   screen. Never ask for a value in the chat, never print, echo or copy one, and never open the files under
   $G/credentials.
