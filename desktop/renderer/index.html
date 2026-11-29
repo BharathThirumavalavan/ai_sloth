@@ -2,170 +2,249 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' sloth: blob:; media-src blob:; connect-src sloth:; frame-src sloth:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' sloth: blob: data:; media-src blob:; connect-src sloth:; frame-src sloth:; worker-src blob:">
+<!-- 'unsafe-inline' styles and blob workers are for VS Code's editor (Monaco), which writes its own style elements and
+     runs its diff in a worker; no markup from a note or a file is ever put on this page (everything is made with
+     createElement and textContent), so there is nothing that could use them. -->
 <title>ai_sloth</title>
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="groups.css">
 <link rel="stylesheet" href="files.css">
+<link rel="stylesheet" href="scm.css">
+<link rel="stylesheet" href="settings.css">
 <link rel="stylesheet" href="viz.css">
+<link rel="stylesheet" href="figure.css">
+<link rel="stylesheet" href="cards.css">
+<link rel="stylesheet" href="pad.css">
+<link rel="stylesheet" href="skills.css">
+<link rel="stylesheet" href="peek.css">
+<link rel="stylesheet" href="statusbar.css">
+<link rel="stylesheet" href="tailwind.css">
 </head>
 <body>
-<div id="titlebar"><img id="logo" src="icon.png" alt=""><span id="brand">ai_sloth</span><span id="folder"></span><span id="name"></span><span id="issue-key" hidden></span></div>
+<div id="titlebar"><span id="brand"></span><span id="title-center" class="absolute left-1/2 flex -translate-x-1/2 items-center gap-2"><button type="button" id="command-center" class="state-layer flex h-7 cursor-pointer items-center gap-2 rounded-full bg-surface-container-high pl-3 pr-2 font-sans text-label-large text-on-surface-variant" aria-haspopup="dialog" aria-expanded="false" aria-label="Switch task" title="Switch task"><span id="folder"></span><span class="cc-dot" aria-hidden="true">·</span><span id="issue-key" class="text-on-surface"></span><span class="cc-dot" aria-hidden="true">·</span><span id="task"></span><span class="icon text-lg leading-none" aria-hidden="true">expand_more</span></button></span><span id="title-tools" class="ml-auto flex items-center gap-2"></span><span id="layout-ctl"></span><span id="win-ctl"></span></div>
 <div id="app" class="side-hidden">
 
+  <nav id="activity" aria-label="Side bar parts"></nav>
+
   <aside id="side" aria-label="Side bar">
+    <div id="side-head"><span id="side-name"></span><span class="part-tools" data-part="code"><button class="add" id="files-add" aria-label="New File" title="New File in the task's folder"><span class="icon leading-none text-lg" aria-hidden="true">note_add</span></button><button class="add" id="files-folder" aria-label="New Folder" title="New Folder in the task's folder"><span class="icon leading-none text-lg" aria-hidden="true">create_new_folder</span></button><button class="add" id="files-refresh" aria-label="Refresh" title="Refresh the files"><span class="icon leading-none text-lg" aria-hidden="true">refresh</span></button><button class="add" id="files-collapse" aria-label="Collapse Folders" title="Collapse all folders"><span class="icon leading-none text-lg" aria-hidden="true">unfold_less</span></button></span><span class="part-tools" data-part="scm"><button class="add" id="scm-commit" aria-label="Commit" title="Commit"><span class="icon leading-none text-lg" aria-hidden="true">check</span></button><button class="add" id="scm-refresh" aria-label="Refresh" title="Refresh"><span class="icon leading-none text-lg" aria-hidden="true">refresh</span></button><button class="add" id="scm-more" aria-label="More Actions…" title="More Actions…" aria-haspopup="menu"><span class="icon leading-none text-lg" aria-hidden="true">more_horiz</span></button></span></div>
+    <nav id="side-settings" class="st-menu" aria-label="Settings sections"></nav>
+    <div id="side-scroll">
     <section class="group" data-group="steps">
       <button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Steps</span><span class="fold-sum"></span></button>
-      <div class="fold-body"><div class="fold-inner" id="grp-steps"></div></div>
+      <div class="fold-body pane-body"><div class="fold-inner" id="grp-steps"></div></div>
     </section>
-    <section class="group" data-group="changes" hidden>
-      <button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Changes</span><span class="fold-sum"></span></button>
-      <div class="fold-body"><div class="fold-inner" id="grp-changes"></div></div>
+    <!-- the part's one section: the side bar card's title names it, as VS Code shows a view container of one view -->
+    <section class="group" data-group="search">
+      <div id="search-panel" class="pane-body"></div>
+    </section>
+    <section class="group" data-group="repos">
+      <button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Repositories</span><span class="fold-sum"></span></button>
+      <div class="fold-body pane-body"><div class="fold-inner" id="grp-repos"></div></div>
+    </section>
+    <section class="group" data-group="changes" data-fills>
+      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Changes</span><span class="fold-sum"></span></button><span class="add" id="changes-acts"></span></div>
+      <div class="fold-body pane-body"><div class="fold-inner" id="grp-changes"></div></div>
+    </section>
+    <section class="group" data-group="editors">
+      <button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Open editors</span><span class="fold-sum"></span></button>
+      <div class="fold-body pane-body"><div class="fold-inner" id="grp-editors"></div></div>
     </section>
     <section class="group" data-group="team">
-      <button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Team</span><span class="fold-sum"></span></button>
-      <div class="fold-body"><div class="fold-inner" id="grp-team"></div></div>
+      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Team</span><span class="fold-sum"></span></button><button class="add" id="team-add" aria-label="Add member" title="Add member" aria-haspopup="dialog"><span class="icon leading-none text-lg" aria-hidden="true">add</span></button></div>
+      <div class="fold-body pane-body"><div class="fold-inner" id="grp-team"></div></div>
     </section>
     <section class="group" data-group="secrets">
-      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Secrets</span><span class="fold-sum"></span></button><button class="add" id="secret-add" aria-label="Add a secret" title="Add a secret">+</button></div>
-      <div class="fold-body"><div class="fold-inner plain-list" id="grp-secrets"></div></div>
+      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Secrets</span><span class="fold-sum"></span></button><button class="add" id="secret-add" aria-label="Add a secret" title="Add a secret"><span class="icon leading-none text-lg" aria-hidden="true">add</span></button></div>
+      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-secrets" data-empty="No secrets saved: + adds one."></div></div>
     </section>
     <section class="group" data-group="pad">
-      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Notepad</span><span class="fold-sum"></span></button><button class="add" id="pad-add" aria-label="Write on the notepad" title="Write on the notepad">+</button></div>
-      <div class="fold-body"><div class="fold-inner plain-list" id="grp-pad"></div></div>
+      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Notepad</span><span class="fold-sum"></span></button><button class="add" id="pad-add" aria-label="Write on the notepad" title="Write on the notepad"><span class="icon leading-none text-lg" aria-hidden="true">add</span></button></div>
+      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-pad" data-empty="Nothing on the notepad yet: + writes on it."></div></div>
     </section>
-    <section class="group" data-group="files">
+    <section class="group" data-group="taskdocs">
+      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Docs</span><span class="fold-sum"></span></button><button class="add" id="taskdoc-add" aria-label="New doc" title="New doc"></button></div>
+      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-taskdocs"></div></div>
+    </section>
+    <section class="group" data-group="tasknotes">
+      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Task notes</span><span class="fold-sum"></span></button><button class="add" id="tasknote-add" aria-label="New note" title="New note"></button></div>
+      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-tasknotes" data-empty="None yet: + makes one."></div></div>
+    </section>
+    <!-- the Rules part: one Lint rules entry that opens the Rules page, then the notepads -->
+    <section class="group" data-group="notepads">
+      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Notepads</span><span class="fold-sum"></span></button><button class="add" id="notepad-add" aria-label="New notepad" title="New notepad: guidelines every task follows"><span class="icon leading-none text-lg" aria-hidden="true">add</span></button></div>
+      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-notepads" data-empty="None yet: + makes one."></div></div>
+    </section>
+    <!-- the Skills part: skills.js puts one section per skills folder (skills:<plugin>) before this one -->
+    <section class="group" data-group="builtin">
+      <button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Built into Claude Code</span><span class="fold-sum"></span></button>
+      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-builtin"></div></div>
+    </section>
+    <section class="group" data-group="files" data-fills>
       <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Files</span><span class="fold-sum"></span></button></div>
-      <div class="fold-body"><div class="fold-inner" id="grp-files"></div></div>
+      <div class="fold-body pane-body"><div class="fold-inner" id="grp-files"></div></div>
     </section>
-    <section class="group" data-group="tasks">
-      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Tasks</span><span class="fold-sum"></span></button><button class="add" id="task-manage" aria-label="All tasks" title="All tasks: stop, resume, logs, remove"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor"><circle cx="8" cy="8" r="3.4" stroke-width="1.4"/><path stroke-width="2.2" d="M8 1.6v2.2M8 12.2v2.2M1.6 8h2.2M12.2 8h2.2M3.5 3.5 5 5M11 11l1.5 1.5M12.5 3.5 11 5M5 11l-1.5 1.5"/></svg></button><button class="add" id="task-new" aria-label="Start a new task" title="Start a new task from a folder">+</button></div>
-      <div class="fold-body"><div class="fold-inner plain-list" id="grp-tasks"></div></div>
-    </section>
+    </div>
   </aside>
-  <div id="resizer" role="separator" aria-orientation="vertical" aria-label="Side bar width"></div>
+  <div id="resizer" class="sash" role="separator" aria-orientation="vertical" aria-label="Side bar width" title="Drag to resize; double-click for the usual width"></div>
 
+  <!-- The main column: the editor groups (docs.js draws one card per group into #groups), then the panel under them. -->
   <div id="main">
-    <header id="top">
-      <div id="top-row">
-        <button id="side-toggle" aria-label="Show or hide the side bar" title="Side bar (ctrl+b)">
-          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2" fill="none" stroke="currentColor"/><path d="M6 2.5v11" stroke="currentColor"/></svg>
-        </button>
-        <span id="task"></span>
-        <button id="step-chip" title="The step now. Click for all steps in the side bar"></button>
-        <button id="bell"></button>
-      </div>
-      <div id="alerts"></div>
-      <div id="now" aria-label="Being worked on now"></div>
-      <nav id="stages" aria-label="Steps"></nav>
-    </header>
+    <div id="groups" aria-label="Editor groups"></div>
+    <div id="panel-sash" class="sash sash-h" role="separator" aria-orientation="horizontal" aria-label="Panel height" title="Drag to resize; double-click for the usual height" hidden></div>
+    <section id="panel" aria-label="Panel" hidden>
+      <div id="panel-bar"><div id="panel-tabs" role="tablist" aria-label="Panel"></div><span id="panel-tools" class="head-tools"></span><button type="button" id="panel-close" class="icon-btn" aria-label="Close the panel" title="Close the panel (ctrl+j)"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
+      <div id="panel-body"></div>
+    </section>
+  </div>
 
+  <section id="board" data-task-area class="flex p-4 outline-none" role="dialog" aria-label="Tasks" tabindex="-1" hidden></section>
+
+  <!-- The pages there is one of in the window (the chat, settings, a change, a note): each waits here and is moved
+       into the editor group whose tab shows it (docs.js). A file's page is made per group, so two groups show two files. -->
+  <div id="pages" hidden>
+    <div id="page-chat" class="view">
     <div id="views">
-      <section id="view-chat" class="view">
-        <div id="plan"></div>
+      <section id="view-chat" class="view font-sans">
+        <div class="progress-line" aria-hidden="true"><div class="progress-bit"></div></div>
+        <div id="build-pin"></div>
         <div id="step-notes"></div>
-        <div id="chat" tabindex="-1">
+        <div id="chat-box">
+          <div id="top-float">
+            <div id="alerts"></div>
+          </div>
+          <span id="chat-find" class="fv-float"></span>
+          <div id="chat" tabindex="-1">
           <div id="items"></div>
           <div id="pending"></div>
-          <div id="working" role="status" hidden><span class="dots"><i></i><i></i><i></i></span><span id="working-text"></span></div>
+          <div id="working" role="status"><span class="dots"><i></i><i></i><i></i></span><span id="working-text"></span></div>
         </div>
-        <button id="new-hint" hidden>New notes below ↓</button>
-      </section>
-
-      <section id="view-diff" class="view" hidden>
-        <div class="view-head">
-          <span id="diff-path"></span><span id="diff-count"></span>
-          <span class="seg"><button id="diff-one-btn">One column</button><button id="diff-two-btn">Side by side</button></span>
-          <button class="back" aria-label="Back to the chat" title="Back to the chat (Esc)">✕</button>
         </div>
-        <div id="diff-body" tabindex="-1"></div>
-      </section>
-
-      <section id="view-pad" class="view" hidden>
-        <div class="view-head"><span id="pad-title">Notepad</span><span class="label" id="pad-sub"></span><span id="pad-actions"></span><button class="back" aria-label="Back to the chat" title="Back to the chat (Esc)">✕</button></div>
-        <form id="pad-box" aria-label="Write on the notepad" autocomplete="off" hidden>
-          <input id="pad-new-title" spellcheck="false" placeholder="Title (left empty: the first line is used)">
-          <textarea id="pad-new-text" rows="12" spellcheck="false" placeholder="Write or paste anything here: text, markdown, pictures, files."></textarea>
-          <div id="pad-files"></div>
-          <div id="pad-error" role="alert"></div>
-          <div class="buttons"><button type="button" id="pad-cancel">Cancel</button><button type="submit" id="pad-save">Save on the notepad</button></div>
-        </form>
-        <div id="pad-body" tabindex="-1"></div>
-      </section>
-
-      <section id="view-file" class="view" hidden>
-        <div class="view-head"><span>File</span><span class="label">read only</span><button id="file-pin" hidden>copy selection to notepad</button><button class="back" aria-label="Back to the chat" title="Back to the chat (Esc)">✕</button></div>
-        <div id="file-body"></div>
-      </section>
-
-      <section id="view-peek" class="view" hidden>
-        <div class="view-head">
-          <span id="peek-name"></span><span id="peek-state"></span><span id="peek-mode"></span><span id="peek-session"></span>
-          <button class="back" aria-label="Back to the chat" title="Back to the chat (Esc)">✕</button>
-        </div>
-        <div id="peek-info"></div>
-        <div id="peek-label"><span id="peek-label-left"></span><span id="peek-label-right"></span></div>
-        <div id="peek-screen" tabindex="-1"></div>
-        <iframe id="peek-term" title="This session's own terminal" hidden></iframe>
-        <section id="prompt-card" aria-label="Permission asked" hidden></section>
+        <button id="new-hint" class="state-layer" type="button" title="Go to the newest message" hidden><span class="icon text-sm leading-none" aria-hidden="true">arrow_downward</span><span class="label">Latest</span></button>
       </section>
     </div>
 
     <section id="card" aria-label="Approval waiting for you" hidden></section>
-    <section id="ask" aria-label="Waiting for you" hidden></section>
-    <div id="links-panel" hidden></div>
 
     <div id="composer">
-      <div id="target" hidden></div>
       <div id="tray" hidden></div>
-      <div id="box">
-        <label for="msg" id="caret">❯</label>
-        <textarea id="msg" rows="1" autofocus></textarea>
-        <button id="attach" aria-label="Attach images, videos or files" title="Attach images, videos or files (or paste, or drop them here)">
-          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M13.5 7.5 8 13a3.2 3.2 0 0 1-4.6-4.5l5.8-5.8a2.1 2.1 0 0 1 3 3L6.6 11.3a1 1 0 0 1-1.5-1.4l5-5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
-        </button>
+      <div id="box" class="flex flex-col gap-2 rounded-extra-large bg-surface-container-high p-3 outline-primary/40 transition duration-150 ease-effects-fast focus-within:bg-surface-container-highest focus-within:outline-1">
+        <div id="reply-strip" hidden></div>
+        <textarea id="msg" rows="1" aria-label="Message" class="m-0 max-h-45 min-w-0 resize-none overflow-y-auto border-0 bg-transparent px-1 py-1 font-sans text-body-medium text-on-surface outline-none placeholder:text-on-surface-variant"></textarea>
+        <div id="box-tools" class="flex items-center justify-between"></div>
         <input type="file" id="file" multiple hidden>
       </div>
-      <div id="status" role="status"></div>
     </div>
 
-    <footer id="foot"><span id="links"></span><span id="usage" title="How much of your Claude allowance is used, from the coordinator's own status line"></span><span id="hints">ctrl+b side bar · ? help</span></footer>
+    </div>
+      <section id="view-settings" class="view" aria-label="Settings" hidden></section>
+
+      <section id="view-diff" class="view" hidden>
+        <div id="diff-body"></div>
+      </section>
+
+      <section id="view-pad" class="view" hidden>
+        <span class="fv-float"></span>
+        <form id="pad-box" class="box-border flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-4 overflow-y-auto px-6 pb-4 pt-6 font-sans" aria-label="Write on the notepad" autocomplete="off" hidden></form>
+        <div id="pad-body" tabindex="-1"></div>
+      </section>
+
+      <div id="page-session" class="view gap-4 p-4">
+        <span id="peek-session" class="flex flex-wrap items-center gap-2"></span>
+        <section id="view-peek" class="min-h-0 flex-1 gap-4" aria-label="The session's screen">
+          <div id="peek-label" class="flex text-label-medium text-on-surface-variant"><span id="peek-label-left"></span><span id="peek-label-right" class="ml-auto"></span></div>
+          <div id="peek-screen" class="min-h-0 overflow-auto whitespace-pre rounded-large bg-surface-container-lowest p-4 font-mono text-body-medium text-on-surface" tabindex="-1"></div>
+          <div id="peek-info" class="relative flex flex-col gap-3 rounded-large bg-surface-container p-4 font-sans text-body-medium text-on-surface"></div>
+          <section id="prompt-card" class="flex flex-col gap-3 rounded-large border border-solid border-warn-icon bg-surface-container-high p-4 font-sans text-on-surface" aria-label="Permission asked" hidden></section>
+        </section>
+      </div>
+
   </div>
 
-  <div id="drop" hidden><div>Drop to attach</div></div>
+  <div id="links-panel" hidden></div>
+  <!-- The command center's list (shell.js): the tasks opened in this app (tasks.js paints #grp-tasks), then the commands. -->
+  <div id="task-quick" data-task-area role="dialog" aria-label="Switch task" class="box-border flex flex-col gap-0.5 overflow-y-auto rounded-large bg-surface-container-high p-2 font-sans shadow-level-2" hidden>
+    <div class="px-3 pb-1 pt-2 text-label-medium text-on-surface-variant">Switch task</div>
+    <div class="flex flex-col gap-0.5" id="grp-tasks"></div>
+    <div role="separator" class="mx-2 my-1 h-px shrink-0 bg-outline-variant"></div>
+    <button type="button" id="task-new" title="Start a new task from a folder">New task</button>
+    <button type="button" id="task-board" title="Every task by its stage">Task board</button>
+    <button type="button" id="task-manage" title="All tasks: stop, resume, logs, remove">Manage tasks</button>
+  </div>
+
+  <div id="drop" class="pointer-events-none fixed inset-0 z-10 box-border flex flex-col items-center justify-center gap-2 rounded-large border-2 border-dashed border-primary bg-primary-container/40 font-sans backdrop-blur-xs" hidden></div>
+  <div id="mode" hidden></div>
   <div id="help" hidden><div id="help-box" role="dialog" aria-modal="true" aria-label="Help" tabindex="-1"></div></div>
   <div id="viewer" hidden><img alt=""><div id="viewer-box"></div></div>
   <div id="tasks" hidden>
-    <div id="tasks-box" role="dialog" aria-modal="true" aria-label="Tasks">
+    <div id="tasks-box" data-task-area role="dialog" aria-modal="true" aria-label="Tasks">
       <h2>Tasks</h2>
+      <button type="button" id="tasks-close" class="icon-btn dlg-x" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
       <form id="task-form" autocomplete="off">
-        <span class="label">New task</span>
-        <button type="button" id="task-pick">Choose a folder…</button>
+        <span class="section-label">New task</span>
+        <span id="task-pick"></span>
+        <span id="task-preset" aria-label="Preset the new task starts with"></span>
         <span id="task-folder"></span>
         <input id="task-id" spellcheck="false" maxlength="60" placeholder="id (optional)">
-        <button type="submit" id="task-start">Start</button>
+        <span id="task-start"></span>
       </form>
+      <div><span id="task-make"></span></div>
       <div id="tasks-said" role="status"></div>
       <div id="tasks-list"></div>
-      <div class="buttons"><span id="tasks-pages"></span><button type="button" id="tasks-close">Close</button></div>
+      <div class="buttons"><span id="tasks-pages"></span></div>
     </div>
   </div>
-  <div id="secret" hidden>
-    <form id="secret-box" role="dialog" aria-modal="true" aria-label="Save a secret" autocomplete="off">
-      <h2>Save a secret for this task</h2>
-      <p>A token, password or API key. It is stored encrypted on this machine and every session of this task can use it. The value is never shown again: not here, not in the chat.</p>
-      <label for="secret-name">Name</label>
-      <input id="secret-name" spellcheck="false" placeholder="ACCESS_TOKEN">
-      <label for="secret-value">Value</label>
-      <input id="secret-value" type="password" spellcheck="false" placeholder="paste it here (hidden)">
-      <label class="check"><input type="checkbox" id="secret-shared"> For every task, not only this one</label>
-      <div id="secret-error" role="alert"></div>
-      <div class="buttons"><button type="button" id="secret-cancel">Cancel</button><button type="submit" id="secret-save">Save</button></div>
-    </form>
+  <div id="secret" hidden></div>
+  <div id="member" hidden></div>
+  <div id="secret-view" hidden>
+    <div id="secret-view-box" role="dialog" aria-modal="true" aria-labelledby="sv-name">
+      <h2 id="sv-name"></h2>
+      <button type="button" id="sv-close" class="icon-btn dlg-x" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+      <dl id="sv-facts"></dl>
+      <div class="buttons" id="sv-buttons"></div>
+    </div>
   </div>
 </div>
+<footer id="statusbar" aria-label="Status bar"><span id="status" role="status"></span><span id="sb-file-facts" class="px-2 font-sans text-label-small text-on-surface-variant empty:hidden"></span></footer>
+<script src="vendor/motion.js"></script>
+<script src="components/core.js"></script>
+<script src="components/buttons.js"></script>
+<script src="components/chat.js"></script>
+<script src="components/selection.js"></script>
+<script src="components/navigation.js"></script>
+<script src="components/surfaces.js"></script>
+<script src="components/workflow.js"></script>
 <script src="md.js"></script>
+<script src="outline.js"></script>
+<script src="figure.js"></script>
+<script src="icons.js"></script>
+<script src="tree.js"></script>
 <script src="files.js"></script>
+<script src="layout.js"></script>
+<script src="editor.js"></script>
 <script src="viz.js"></script>
+<script src="settings.js"></script>
 <script src="app.js"></script>
+<script src="paneview.js"></script>
+<script src="shell.js"></script>
+<script src="docs.js"></script>
+<script src="problems.js"></script>
+<script src="comments.js"></script>
+<script src="refs.js"></script>
+<script src="taskdocs.js"></script>
+<script src="reply.js"></script>
+<script src="statusbar.js"></script>
+<script src="search.js"></script>
+<script src="palette.js"></script>
+<script src="scm.js"></script>
+<script src="plan.js"></script>
+<script src="cards.js"></script>
+<script src="pad.js"></script>
+<script src="skills.js"></script>
+<script src="peek.js"></script>
+<script src="tasks.js"></script>
+<script src="composer.js"></script>
+<script src="suggest.js"></script>
 </body>
 </html>

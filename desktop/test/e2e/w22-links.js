@@ -1,0 +1,109 @@
+// W22: the task's own links in the chat (md.js makes them, refs.js follows them): path:line and path:line-line open the file
+// beside the chat at that line, lit for a moment, only when the file exists; comment:k30 opens the file at that review comment;
+// note: and doc: go to whatever the Notes part registered; Ask in chat puts the selected lines into the message box.
+// A stand-in coordinator writes the message: a note line in the task's inbox, as the engine's tool does.
+module.exports = (step, T) => {
+  const NOTE = `[...document.querySelectorAll('#items .note')].find((n) => n.textContent.includes('where the bug is'))`;
+  const { assert, fs, path, fx } = T;
+  const FILE = 'review/links.js';
+  const LIT = '.monaco-editor .cdr.bg-deep';  // the lines' band (Monaco turns a slash in a class name into a space, so no bg-teal/30)
+  const editorOf = `[...G.values()].find((g) => g.codeKey === 'file:${FILE}' && activeTab(g.id)?.key === 'file:${FILE}')?.code`;
+
+  step('w22 links in a chat message: a file that exists, a range and the comment, note and doc words are links; a missing file and web addresses are not', async () => {
+    fs.mkdirSync(path.join(fx.repo, 'review'), { recursive: true });
+    fs.writeFileSync(path.join(fx.repo, FILE), Array.from({ length: 30 }, (_, i) => `const line${i + 1} = ${i + 1};\n`).join(''));
+    fs.appendFileSync(path.join(fx.g, 'comments.jsonl'), `${JSON.stringify({ id: 'k30', at: '2026-11-28T03:30:00Z', by: 'reviewer:thermos', file: FILE, line: 7, end_line: null, side: 'new', commit: null, kind: 'review',
+      rule: null, severity: 'major', blocking: false, body: 'Name this constant.', status: 'open', assignee: null, replies: [] })}\n`);
+    const text = ['**ai_sloth: where the bug is**', '**What happened:**', `- The bug is at ${FILE}:3 and the loop at ${FILE}:10-12.`, '- See comment:k30, note:n4 and doc:design-notes.',
+      '- Not files: gone/missing.js:5, https://example.com:8080/a.js:12 and localhost:3000.', '**Nothing needed**'].join('\n');
+    fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), from: 'coordinator', kind: 'info', text, report: null, by: 'test' })}\n`);
+    await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
+    await T.until('the message shows its links', `${NOTE}?.querySelectorAll('.fileref').length === 3`, 20000);
+    await T.until('the paths are looked up', `${NOTE}.querySelectorAll('button.fileref').length === 2`, 10000);
+    assert.deepEqual(await T.js(`return [...${NOTE}.querySelectorAll('.fileref')].map((e) => [e.dataset.path, e.dataset.line, e.dataset.end ?? null, e.tagName === 'BUTTON'])`),
+      [[FILE, '3', null, true], [FILE, '10', '12', true], ['gone/missing.js', '5', null, false]], 'only the files that exist are links');
+    assert.deepEqual(await T.js(`return [...${NOTE}.querySelectorAll('.ref')].map((e) => [e.dataset.ref, e.tagName === 'BUTTON'])`),
+      [['comment:k30', true], ['note:n4', true], ['doc:design-notes', true]]);
+    assert.deepEqual(await T.js(`return [...${NOTE}.querySelectorAll('[data-href], .fileref, .ref')].map((e) => e.textContent).filter((t) => /8080|localhost/.test(t))`), ['https://example.com:8080/a.js:12'], 'a web address stays one link; a bare host is plain text');
+    assert.equal(await T.js(`return document.querySelector('#chat').textContent.includes('localhost:3000')`), true);
+    await T.shot('w22-links-chat');
+  });
+
+  step('w22 a click on path:line opens the file beside the chat at that line, lit', async () => {
+    await T.js(`[...${NOTE}.querySelectorAll('button.fileref')].find((e) => e.dataset.line === '3').click()`);
+    await T.until('the file is open beside the chat', `!!document.querySelector('.doc-tab[data-key="file:${FILE}"]') && S.layout.groups.length >= 2`, 15000);
+    await T.until('the cursor is on line 3', `${editorOf}?.getPosition().lineNumber === 3`, 10000);
+    assert.equal(await T.js(`const f = Layout.groupOf(S.layout, 'file:${FILE}'), c = Layout.groupOf(S.layout, 'chat'); return f.id !== c.id`), true, 'not in the chat\'s own group');
+    await T.until('the line is lit, the caret in the editor', `document.querySelectorAll('${LIT}').length === 1 && ${editorOf}.hasTextFocus()`, 3000);
+    await T.sleep(2500);
+    assert.equal(await T.js(`return document.querySelectorAll('${LIT}').length`), 1, 'it stays lit while the caret is on it');
+    await T.js(`${editorOf}.setPosition({ lineNumber: 1, column: 1 })`);
+    await T.until('the caret moved away: it goes out', `document.querySelectorAll('${LIT}').length === 0`, 3000);
+    await T.click('.egroup [data-key="chat"] button');
+    await T.until('the chat\'s × closed it; the file stays', `!Layout.groupOf(S.layout, 'chat') && !document.querySelector('#view-chat').getClientRects().length && !!document.querySelector('.doc-tab[data-key="file:${FILE}"]')`);
+    await T.click('#activity [data-id="chat"]');
+    await T.until('the Chat sidebar tab opens it again', `activeTab()?.key === 'chat' && document.querySelector('#view-chat').getClientRects().length > 0`);
+  });
+
+  step('w22 a range lights all its lines', async () => {
+    await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
+    await T.js(`[...${NOTE}.querySelectorAll('button.fileref')].find((e) => e.dataset.end === '12').click()`);
+    await T.until('the three lines are lit', `document.querySelectorAll('${LIT}').length === 3`, 10000);
+    assert.equal(await T.js(`return ${editorOf}.getPosition().lineNumber`), 10);
+  });
+
+  step('w22 a ctrl+click opens the file as a tab in the background beside the chat: the shown tabs and the keyboard stay where they were', async () => {
+    const OTHER = 'review/other.js', MORE = `[...document.querySelectorAll('#items .note')].find((n) => n.textContent.includes('one more file'))`;
+    fs.writeFileSync(path.join(fx.repo, OTHER), 'const other = 1;\n');
+    fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), from: 'coordinator', kind: 'info', text: `**ai_sloth: one more file**\n**What happened:**\n- Also ${OTHER}:1.\n**Nothing needed**`, report: null, by: 'test' })}\n`);
+    await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
+    await T.until('its link', `!!${MORE}?.querySelector('button.fileref')`, 20000);
+    const shown = `JSON.stringify([S.layout.focus, S.layout.groups.map((g) => g.active)])`;
+    const before = await T.js(`${MORE}.querySelector('button.fileref').scrollIntoView({ block: 'center' }); msg.focus(); return ${shown}`);
+    const [x, y] = await T.js(`const r = ${MORE}.querySelector('button.fileref').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]`);
+    T.wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1, modifiers: ['control'] });
+    T.wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1, modifiers: ['control'] });
+    await T.until('its tab, beside the chat', `!!Layout.groupOf(S.layout, 'file:${OTHER}') && Layout.groupOf(S.layout, 'file:${OTHER}').id !== Layout.groupOf(S.layout, 'chat').id`, 10000);
+    assert.deepEqual(await T.js(`return [${shown}, document.activeElement === msg]`), [before, true], 'no tab switched, the focused group and the message box keep the keyboard');
+    await T.js(`closeTab('file:${OTHER}', Layout.groupOf(S.layout, 'file:${OTHER}').id)`);
+  });
+
+  step('w22 a click on a card, a table, a link or plain text in the chat never puts the keyboard in the message box; a letter typed with nothing focused lands there', async () => {
+    await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click(); document.activeElement?.blur()`);
+    assert.notEqual(await T.js(`return document.activeElement?.id`), 'msg', 'the Chat tab does not take the keyboard to the box');
+    for (const sel of [`${NOTE}.querySelector('p, li')`, `document.querySelector('#items .note')`, `document.querySelector('#items table, #items .bubble')`, `document.querySelector('#card:not([hidden])')`,
+      `[...${NOTE}.querySelectorAll('button.fileref')].find((e) => e.dataset.line === '3')`]) {
+      await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
+      const at = await T.js(`const e = ${sel}; if (!e) return null; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [Math.round(r.left + Math.min(4, r.width / 2)), Math.round(r.top + r.height / 2)]`);
+      if (!at) continue;
+      T.mouseClick(...at);
+      await T.sleep(300);
+      assert.notEqual(await T.js(`return document.activeElement?.id`), 'msg', `a click on ${sel} took the keyboard to the message box`);
+    }
+    await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click(); msg.value = ''; document.activeElement?.blur()`);
+    T.key('q');
+    await T.until('the letter in the box, the box focused', `document.activeElement === msg && msg.value === 'q'`, 3000);
+    await T.js(`msg.value = ''; msg.dispatchEvent(new Event('input', { bubbles: true })); msg.blur()`);
+  });
+
+  step('w22 comment:k30 opens the file at that comment, with the comment open on its line', async () => {
+    await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
+    await T.js(`[...${NOTE}.querySelectorAll('button.ref')].find((e) => e.dataset.ref === 'comment:k30').click()`);
+    await T.until('the cursor is on line 7 with the comment card', `${editorOf}?.getPosition().lineNumber === 7 && !!document.querySelector('.monaco-editor .cm-card[data-comment="k30"]')`, 15000);
+  });
+
+  step('w22 note: and doc: go to what the Notes part registers', async () => {
+    await T.js(`window.__opened = []; window.__kept = { ...REFS.open }; REFS.open.note = (id) => window.__opened.push('note:' + id); REFS.open.doc = (id) => window.__opened.push('doc:' + id);
+      document.querySelector('.egroup [data-tab-kind="chat"]')?.click();`);
+    await T.js(`[...${NOTE}.querySelectorAll('button.ref')].filter((e) => !e.dataset.ref.startsWith('comment')).forEach((e) => e.click())`);
+    assert.deepEqual(await T.js(`return window.__opened`), ['note:n4', 'doc:design-notes']);
+    await T.js(`Object.assign(REFS.open, window.__kept)`);  // the Notes part's own openers back
+  });
+
+  step('w22 Ask in chat puts the selected lines into the message box', async () => {
+    await T.js(`const ed = ${editorOf}; ed.setSelection(new monaco.Selection(5, 1, 7, 8)); msg.value = 'why'; ed.getAction('sloth.ask-chat').run();`);
+    assert.equal(await T.js(`return msg.value`), `why ${FILE}:5-7 `);
+    await T.js(`msg.value = ''; msg.dispatchEvent(new Event('input', { bubbles: true }))`);
+    fs.rmSync(path.join(fx.repo, 'review'), { recursive: true, force: true });  // later parts count the repository's changes
+  });
+};

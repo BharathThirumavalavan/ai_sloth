@@ -42,7 +42,7 @@ def put(path, data):
     path.write_bytes(data if isinstance(data, bytes) else data.encode())
 
 
-SECRET = "it looks like a secret (an environment file, a key, or something in a credentials folder)"
+SECRET = "it looks like a key (a key file, or something in .ssh, .aws or .gnupg)"
 BIG_LINE = "line {:05d} " + "x" * 388 + "\n"  # 400 bytes
 big = "".join(BIG_LINE.format(i) for i in range(3000))  # 1 200 000 bytes, over the limit
 
@@ -52,7 +52,7 @@ for name, data in {
     "b_dir/inner.txt": "inner", "b_dir/deep/x.txt": "x", "A_dir/edge.txt": "x\n" * (filetree.LIMIT // 2),
     "A_dir/long.txt": "y" * 1_500_000, "A_dir/cut.txt": "é" * 600_000, ".git/HEAD": "ref", "node_modules/pkg/index.js": "1",
     "credentials/fake.txt": "FAKE", ".env": "FAKE=1", ".env.local": "FAKE=2", ".env.example": "NAME=\n",
-    "server.pem": "FAKE", "site.key": "FAKE", "id_rsa.pub": "FAKE", "vault.gpg": "FAKE",
+    "server.pem": "FAKE", "site.key": "FAKE", ".ssh/config": "FAKE", "id_rsa.pub": "FAKE", "vault.gpg": "FAKE",
 }.items():
     put(ROOT / name, data)
 os.symlink(OUTSIDE / "private.txt", ROOT / "out_link.txt")
@@ -67,13 +67,13 @@ file = lambda name, size: {"name": name, "path": name, "dir": False, "size": siz
 
 TOP = filetree.entries(ROOT)
 LOCKED = [e for e in TOP if e.get("locked")]
-check("top level: a secret is named as locked, with nothing of it read; .git and node_modules are left out",
-      ({".env", ".env.local", "credentials", "server.pem"} <= {e["name"] for e in LOCKED}, {e["size"] for e in LOCKED},
-       [e["name"] for e in TOP if e["name"] in (".git", "node_modules")]), (True, {None}, []))
-check("top level: folders first, names sorted without regard to case, outside links left out",
+check("top level: a key file or .ssh is named as locked, with nothing of it read; .git and node_modules are left out",
+      ({".ssh", "server.pem"} <= {e["name"] for e in LOCKED}, "credentials" in {e["name"] for e in LOCKED}, {e["size"] for e in LOCKED},
+       [e["name"] for e in TOP if e["name"] in (".git", "node_modules")]), (True, False, {None}, []))
+check("top level: folders first, names sorted without regard to case, outside links left out; environment files and credentials are the user's to open",
       [e for e in TOP if not e.get("locked")], [
-          folder("A_dir"), folder("b_dir"), file(".env.example", 6), file("alpha.txt", 8), file("beta.md", 8),
-          file("big.log", 1_200_000), file("data.bin", 7), file("in_link.txt", 8), file("Zeta.txt", 1)])
+          folder("A_dir"), folder("b_dir"), folder("credentials"), file(".env", 6), file(".env.example", 6), file(".env.local", 6), file("alpha.txt", 8),
+          file("beta.md", 8), file("big.log", 1_200_000), file("data.bin", 7), file("in_link.txt", 8), file("plain_name.txt", 6), file("Zeta.txt", 1)])
 check("one level only: a sub-folder's own files are not in its parent's list",
       filetree.entries(ROOT, "b_dir"), [
           {"name": "deep", "path": "b_dir/deep", "dir": True, "size": None},
@@ -82,18 +82,18 @@ check("a sub-folder two levels down", filetree.entries(ROOT, "b_dir/deep"),
       [{"name": "x.txt", "path": "b_dir/deep/x.txt", "dir": False, "size": 1}])
 
 check("a text file comes whole", filetree.read(ROOT, "alpha.txt"),
-      {"path": "alpha.txt", "name": "alpha.txt", "size": 8, "binary": False, "truncated": False, "text": "one\ntwo\n", "lines": 2, "hidden": 0})
+      {"path": "alpha.txt", "name": "alpha.txt", "size": 8, "binary": False, "truncated": False, "text": "one\ntwo\n", "lines": 2})
 check("a file in a sub-folder", filetree.read(ROOT, "b_dir/inner.txt"),
-      {"path": "b_dir/inner.txt", "name": "inner.txt", "size": 5, "binary": False, "truncated": False, "text": "inner", "lines": 1, "hidden": 0})
+      {"path": "b_dir/inner.txt", "name": "inner.txt", "size": 5, "binary": False, "truncated": False, "text": "inner", "lines": 1})
 check("a link that stays inside the folder is read", filetree.read(ROOT, "in_link.txt")["text"], "one\ntwo\n")
 check(".env.example is allowed", filetree.read(ROOT, ".env.example")["text"], "NAME=\n")
 check("a binary file", filetree.read(ROOT, "data.bin"),
-      {"path": "data.bin", "name": "data.bin", "size": 7, "binary": True, "truncated": False, "text": "", "lines": 0, "hidden": 0})
+      {"path": "data.bin", "name": "data.bin", "size": 7, "binary": True, "truncated": False, "text": "", "lines": 0})
 
 got = filetree.read(ROOT, "big.log")
 check("over the limit: the first 2000 lines", got["text"] == "".join(BIG_LINE.format(i) for i in range(2000)), True)
 check("over the limit: the rest of the answer", {k: v for k, v in got.items() if k != "text"},
-      {"path": "big.log", "name": "big.log", "size": 1_200_000, "binary": False, "truncated": True, "lines": 2000, "hidden": 0})
+      {"path": "big.log", "name": "big.log", "size": 1_200_000, "binary": False, "truncated": True, "lines": 2000})
 got = filetree.read(ROOT, "A_dir/edge.txt")
 check("exactly at the limit: whole", (got["size"], got["truncated"], got["lines"], len(got["text"])),
       (1_048_576, False, 524_288, 1_048_576))
@@ -115,9 +115,19 @@ refused("a read through a linked folder leading out", lambda: filetree.read(ROOT
 refused("a list outside the folder", lambda: filetree.entries(ROOT, ".."), ".. is outside this folder, so it is not shown.")
 refused("a list through a link leading out", lambda: filetree.entries(ROOT, "out_dir"),
         "out_dir is outside this folder, so it is not shown.")
-for name in (".env", ".env.local", "credentials/fake.txt", "server.pem", "site.key", "id_rsa.pub", "vault.gpg", "plain_name.txt"):
+for name in ("server.pem", "site.key", "id_rsa.pub", "vault.gpg", ".ssh/config"):
     refused(f"reading {name}", lambda: filetree.read(ROOT, name), f"{name} is not shown: {SECRET}.")
-refused("listing credentials", lambda: filetree.entries(ROOT, "credentials"), f"credentials is not shown: {SECRET}.")
+for name, text in ((".env", "FAKE=1"), (".env.local", "FAKE=2"), ("plain_name.txt", "FAKE=1")):
+    got = filetree.read(ROOT, name)
+    check(f"an environment file opens for the user: {name}, marked as one only by its own name", (got["text"], got.get("env")),
+          (text, True if name.startswith(".env") else None))
+check(".env.example is a sample, not an environment file", filetree.read(ROOT, ".env.example").get("env"), None)
+check("environment files are private (never copied to the notepad); a sample and a plain file are not",
+      [filetree.read(ROOT, n).get("private") for n in (".env", "plain_name.txt", ".env.example", "alpha.txt")], [True, True, None, None])
+check("a credentials folder lists and opens for the user, as it is, marked private",
+      (filetree.entries(ROOT, "credentials"), (lambda r: (r["text"], r.get("private"), r.get("env")))(filetree.read(ROOT, "credentials/fake.txt"))),
+      ([{"name": "fake.txt", "path": "credentials/fake.txt", "dir": False, "size": 4}], ("FAKE", True, None)))
+refused("listing .ssh", lambda: filetree.entries(ROOT, ".ssh"), f".ssh is not shown: {SECRET}.")
 refused("reading inside .git", lambda: filetree.read(ROOT, ".git/HEAD"), ".git/HEAD is not shown: .git folders are left out.")
 refused("listing node_modules", lambda: filetree.entries(ROOT, "node_modules"),
         "node_modules is not shown: node_modules folders are left out.")
@@ -126,39 +136,236 @@ refused("a folder read as a file", lambda: filetree.read(ROOT, "b_dir"), "b_dir 
 refused("a pipe is never opened", lambda: filetree.read(ROOT, "pipe"), "pipe is not a file that can be shown.")
 refused("a file listed as a folder", lambda: filetree.entries(ROOT, "alpha.txt"), "alpha.txt is not a folder.")
 
-HIDDEN = (".npmrc", "client_secret.json", "store.p12", "id_ed25519", "env.yml", "env.yaml", "env", "prod.env", ".envrc")
-for name in HIDDEN:  # more names that hold keys, and an environment file under any usual name
+HIDDEN = (".npmrc", "store.p12", "id_ed25519")
+for name in HIDDEN:  # more names that hold keys
     put(ROOT / name, "made-up\n")
     refused(f"reading {name}", lambda: filetree.read(ROOT, name), f"{name} is not shown: {SECRET}.")
+for name in ("env.yml", "env.yaml", "env", "prod.env", ".envrc"):  # an environment file under any usual name
+    put(ROOT / name, "made-up\n")
+    check(f"an environment file under another name opens, marked: {name}", (lambda r: (r["text"], r.get("env")))(filetree.read(ROOT, name)), ("made-up\n", True))
 put(ROOT / "env.example.yml", "API_KEY:\n")
 check("a file that only lists the names for others to fill in is shown", filetree.read(ROOT, "env.example.yml")["text"], "API_KEY:\n")
 check("each of those names is listed as locked, never as a file that opens",
       sorted((e["name"], e.get("locked"), e["size"]) for e in filetree.entries(ROOT) if e["name"] in HIDDEN), sorted((n, True, None) for n in HIDDEN))
-# a secret kept in a file with a harmless name: its value is replaced by dots before the text leaves filetree
-put(ROOT / "settings.yml", 'api_key: "abcdef1234567890"\nMAIL_API_KEY: zz-1234567890abcdef\nCACHE_URL: redis://user:hunter2pass@cache.internal:6379/0\n'
-    'max_tokens: 10000000\nkeyboard: mechanical-brown\ntoken_ref: ${API_TOKEN_VALUE}\nname: reminders\n')
+for name in ("client_secret.json", "db-credentials.yml"):  # named for a secret: the user's to open, marked private
+    put(ROOT / name, "made-up\n")
+    check(f"named for a secret, it opens for the user, private: {name}", (lambda r: (r["text"], r.get("private")))(filetree.read(ROOT, name)), ("made-up\n", True))
+for name in ("credentials.service.ts", "SecretService.py"):  # code named so is ordinary code
+    put(ROOT / name, "made-up\n")
+    check(f"code named for a secret is not private: {name}", filetree.read(ROOT, name).get("private"), None)
+# no dots: a file shows exactly as it is, secret-looking values too (only the user sees the Files page)
+SETTINGS = ('api_key: "abcdef1234567890"\nMAIL_API_KEY: zz-1234567890abcdef\nCACHE_URL: redis://user:hunter2pass@cache.internal:6379/0\n'
+            'max_tokens: 10000000\nname: reminders\n')
+put(ROOT / "settings.yml", SETTINGS)
 got = filetree.read(ROOT, "settings.yml")
-check("settings file: secret values become dots, everything else stays", (got["text"], got["hidden"], got["lines"]),
-      ('api_key: "••••••••"\nMAIL_API_KEY: ••••••••\nCACHE_URL: redis://user:••••••••@cache.internal:6379/0\n'
-       'max_tokens: 10000000\nkeyboard: mechanical-brown\ntoken_ref: ${API_TOKEN_VALUE}\nname: reminders\n', 3, 7))
-put(ROOT / "one-line.json", '{"name": "reminders", "apiKey": "abcdef1234567890", "monkey": "bananas-and-more"}\n')
-check("settings on one line", filetree.read(ROOT, "one-line.json")["text"], '{"name": "reminders", "apiKey": "••••••••", "monkey": "bananas-and-more"}\n')
-put(ROOT / "ports.list", "PASSWORD=abcdef1234567890\nPORT=4145\n")
-check("a kind of file nobody listed is treated as settings", filetree.read(ROOT, "ports.list")["text"], "PASSWORD=••••••••\nPORT=4145\n")
-put(ROOT / "client.py", 'token = load_token_from_disk()\nurl = "https://user:hunter2pass@example.com/x"\n')
-check("code keeps its own names; a password inside an address is still hidden", (lambda r: (r["text"], r["hidden"]))(filetree.read(ROOT, "client.py")),
-      ('token = load_token_from_disk()\nurl = "https://user:••••••••@example.com/x"\n', 1))
+check("no masking: the text as it is, no hidden count, not private", (got["text"], "hidden" in got, got["lines"], got.get("private")), (SETTINGS, False, 5, None))
+# a sample file is one whose name ends as a sample's does; a name that only holds the word is still a key's name
+for name in ("id_rsa.example.com", "api.example.com.key", "server.template.pem"):
+    put(ROOT / name, "made-up\n")
+    refused(f"a name that only holds a sample's word stays locked: {name}", lambda: filetree.read(ROOT, name), f"{name} is not shown: {SECRET}.")
+for name in ("secrets.sample", "credentials.template.json"):
+    put(ROOT / name, "NAME=\n")
+    check(f"a sample file is shown: {name}", filetree.read(ROOT, name)["text"], "NAME=\n")
 
 run = lambda *args: subprocess.run([sys.executable, str(HERE.parent / "filetree.py"), *args], capture_output=True, text=True)  # noqa: E731
 done = run("read", str(ROOT), "alpha.txt")
 check("command line: read", (done.returncode, json.loads(done.stdout)),
-      (0, {"path": "alpha.txt", "name": "alpha.txt", "size": 8, "binary": False, "truncated": False, "text": "one\ntwo\n", "lines": 2, "hidden": 0}))
+      (0, {"path": "alpha.txt", "name": "alpha.txt", "size": 8, "binary": False, "truncated": False, "text": "one\ntwo\n", "lines": 2}))
 done = run("entries", str(ROOT), "b_dir/deep")
 check("command line: entries", (done.returncode, json.loads(done.stdout)),
       (0, [{"name": "x.txt", "path": "b_dir/deep/x.txt", "dir": False, "size": 1}]))
-done = run("read", str(ROOT), ".env")
-check("command line: a refusal", (done.returncode, json.loads(done.stdout)), (1, {"error": f".env is not shown: {SECRET}."}))
+done = run("read", str(ROOT), "server.pem")
+check("command line: a refusal", (done.returncode, json.loads(done.stdout)), (1, {"error": f"server.pem is not shown: {SECRET}."}))
+
+# ---- the user's edits from the window: raw read with a hash, write over the very file read, create ----
+BACKUPS = D / "backups"
+raw = filetree.read(ROOT, "settings.yml", raw=True)
+check("raw: the text as it is on disk, nothing masked, with the hash of its bytes",
+      (raw["text"].startswith('api_key: "abcdef1234567890"'), "hidden" in raw, raw["hash"] == filetree.digest((ROOT / "settings.yml").read_bytes())), (True, False, True))
+for name, why in (("data.bin", "a binary file"), ("big.log", "over 1 MB")):
+    refused(f"raw: {why} is not opened for editing", lambda: filetree.read(ROOT, name, raw=True), f"{name} is {why}, so it cannot be edited here.")
+put(ROOT / "latin.txt", b"caf\xe9\n")
+refused("raw: a file that is not UTF-8 is not opened for editing", lambda: filetree.read(ROOT, "latin.txt", raw=True), "latin.txt is not UTF-8 text, so it cannot be edited here.")
+
+env = filetree.read(ROOT, ".env", raw=True)
+os.chmod(ROOT / ".env", 0o640)
+done = filetree.write(ROOT, ".env", "FAKE=1\nADDED=yes\n", env["hash"], BACKUPS)
+check("write: the file changes in place, keeps its mode, and answers its new hash",
+      ((ROOT / ".env").read_text(), oct((ROOT / ".env").stat().st_mode & 0o777), done["hash"] == filetree.digest(b"FAKE=1\nADDED=yes\n"), done["ok"]),
+      ("FAKE=1\nADDED=yes\n", "0o640", True, True))
+check("write: one backup of the old file, outside the folder, readable by its owner only",
+      ((BACKUPS / ".env").read_text(), oct((BACKUPS / ".env").stat().st_mode & 0o777), sorted(p.name for p in ROOT.iterdir() if p.name.endswith(".saving"))),
+      ("FAKE=1", "0o600", []))
+refused("write: a file changed on disk since it was opened is not saved over",
+        lambda: filetree.write(ROOT, ".env", "FAKE=mine\n", env["hash"], BACKUPS), ".env changed on disk since you opened it.")
+try:
+    filetree.write(ROOT, ".env", "x", "an old hash", BACKUPS)
+    kind = "saved"
+except ValueError as e:
+    kind = type(e).__name__
+check("write: the refusal is a Changed (the window offers Reload or Keep mine) and the file is as it was",
+      (kind, (ROOT / ".env").read_text()), ("Changed", "FAKE=1\nADDED=yes\n"))
+filetree.write(ROOT, ".env", "FAKE=mine\n", env["hash"], BACKUPS, force=True)
+check("write: Keep mine (force) saves over it; the backup is the file just replaced",
+      ((ROOT / ".env").read_text(), (BACKUPS / ".env").read_text()), ("FAKE=mine\n", "FAKE=1\nADDED=yes\n"))
+put(ROOT / "b_dir/win.ini", b"a=1\r\nb=2\r\n")
+filetree.write(ROOT, "b_dir/win.ini", "a=1\nb=3\nc=4\n", filetree.read(ROOT, "b_dir/win.ini", raw=True)["hash"], BACKUPS)
+check("write: a file with Windows line ends keeps them; its backup sits under its own path",
+      ((ROOT / "b_dir/win.ini").read_bytes(), (BACKUPS / "b_dir/win.ini").read_bytes()), (b"a=1\r\nb=3\r\nc=4\r\n", b"a=1\r\nb=2\r\n"))
+filetree.write(ROOT, "in_link.txt", "one\ntwo\nthree\n", filetree.read(ROOT, "in_link.txt", raw=True)["hash"], BACKUPS)
+check("write: through a link that stays inside, the file it leads to changes and the link stays a link",
+      ((ROOT / "alpha.txt").read_text(), (ROOT / "in_link.txt").is_symlink()), ("one\ntwo\nthree\n", True))
+for name, why in (("out_link.txt", "out_link.txt is outside this folder, so it is not shown."),
+                  ("../outside/private.txt", "../outside/private.txt is outside this folder, so it is not shown."),
+                  ("server.pem", f"server.pem is not shown: {SECRET}."), (".git/HEAD", ".git/HEAD is not shown: .git folders are left out."),
+                  ("nope.txt", "nope.txt does not exist."), ("b_dir", "b_dir is not a file that can be saved.")):
+    refused(f"write refused: {name}", lambda: filetree.write(ROOT, name, "x", None, BACKUPS, force=True), why)
+check("write: nothing outside the folder was touched", (OUTSIDE / "private.txt").read_text(), "not for the window\n")
+
+made = filetree.create(ROOT, "b_dir/.env.staging")
+check("create: a new, empty file, opened raw for the editor; an environment file is its owner's only",
+      (made["path"], made["text"], made["hash"] == filetree.digest(b""), made.get("env"), oct((ROOT / "b_dir/.env.staging").stat().st_mode & 0o777)),
+      ("b_dir/.env.staging", "", True, True, "0o600"))
+check("create: a plain file at the top", filetree.create(ROOT, " notes.txt ")["path"], "notes.txt")
+made = filetree.create(ROOT, "credentials/new.txt")
+check("create: in a credentials folder, private and its owner's only", (made["path"], made.get("private"), oct((ROOT / "credentials/new.txt").stat().st_mode & 0o777)),
+      ("credentials/new.txt", True, "0o600"))
+for name, why in (("b_dir/.env.staging", "b_dir/.env.staging is already there."), ("alpha.txt", "alpha.txt is already there."),
+                  ("in_link.txt", "in_link.txt is already there."),
+                  ("../escape.txt", "Name the file with a path inside this folder, like app/settings.yml."),
+                  (str(OUTSIDE / "x.txt"), "Name the file with a path inside this folder, like app/settings.yml."),
+                  ("a/./b.txt", "Name the file with a path inside this folder, like app/settings.yml."),
+                  ("", "Name the file with a path inside this folder, like app/settings.yml."),
+                  ("b_dir/", "Name the file with a path inside this folder, like app/settings.yml."),
+                  ("out_dir/new.txt", "out_dir is outside this folder, so it is not shown."),
+                  ("no_dir/new.txt", "no_dir is not a folder."),
+                  ("deploy.pem", f"deploy.pem cannot be made here: {SECRET}."),
+                  (".ssh/new", f".ssh is not shown: {SECRET}."),
+                  (".git/new", ".git is not shown: .git folders are left out.")):
+    refused(f"create refused: {name!r}", lambda: filetree.create(ROOT, name), why)
+check("create: nothing was made outside the folder", (D / "escape.txt").exists() or (OUTSIDE / "x.txt").exists() or (OUTSIDE / "new.txt").exists(), False)
 check("command line: wrong use", run("read", str(ROOT)).returncode, 2)
+
+M = D / "moves"
+for name, data in {"src/retry.ts": "r", "tests/a.test.ts": "t", "credentials/token.txt": "FAKE", ".env": "FAKE=1", "keep.txt": "k"}.items():
+    put(M / name, data)
+os.symlink(OUTSIDE, M / "out_dir")
+check("New Folder: an empty folder", (filetree.create(M, "scripts", folder_too=True), (M / "scripts").is_dir()), ({"ok": True, "path": "scripts"}, True))
+for name, why in (("scripts", "scripts is already there."), ("../up", "Name the folder with a path inside this folder, like app/settings.yml."),
+                  ("out_dir/new", "out_dir is outside this folder, so it is not shown."), (".ssh", f".ssh cannot be made here: {SECRET}.")):
+    refused(f"New Folder refused: {name!r}", lambda: filetree.create(M, name, folder_too=True), why)
+check("move: a file dropped on a folder", (filetree.move(M, "src/retry.ts", "tests/retry.ts"), (M / "tests/retry.ts").read_text(), (M / "src/retry.ts").exists()),
+      ({"ok": True, "path": "tests/retry.ts"}, "r", False))
+check("rename: a folder and what it holds", (filetree.move(M, "tests", "specs"), sorted(p.name for p in (M / "specs").iterdir())), ({"ok": True, "path": "specs"}, ["a.test.ts", "retry.ts"]))
+check("move: an environment file stays private wherever it goes", filetree.move(M, ".env", "specs/.env")["path"], "specs/.env")
+for (name, to), why in ((("keep.txt", "specs/a.test.ts"), "specs/a.test.ts is already there."),
+                        (("keep.txt", "out_dir/keep.txt"), "out_dir is outside this folder, so it is not shown."),
+                        (("../outside/private.txt", "stolen.txt"), "../outside/private.txt is outside this folder, so it is not shown."),
+                        (("credentials/token.txt", "token.txt"), "credentials/token.txt is private, so it is not moved where the team's sessions could read it."),
+                        (("credentials", "creds"), "credentials/token.txt is private, so it is not moved where the team's sessions could read it."),
+                        (("specs", "specs/inner"), "specs could not be moved: Invalid argument."),
+                        (("nope.txt", "here.txt"), "nope.txt is not a file or folder in this folder.")):
+    refused(f"move refused: {name!r} to {to!r}", lambda: filetree.move(M, name, to), why)
+gone = filetree.delete(M, "specs", BACKUPS)
+check("Delete: out of the folder, kept whole in the backups, never erased",
+      (gone["path"], (M / "specs").exists(), (Path(gone["kept"]) / "a.test.ts").read_text(), Path(gone["kept"]).parent.parent == BACKUPS / "deleted"), ("specs", False, "t", True))
+refused("Delete refused: outside the folder", lambda: filetree.delete(M, "out_dir/private.txt", BACKUPS), "out_dir/private.txt is outside this folder, so it is not shown.")
+check("Delete and move: nothing outside the folder was touched", (OUTSIDE / "private.txt").read_text(), "not for the window\n")
+
+# ---- the Search view: what search opens is what the Files tree shows unlocked, never private, never through a link ----
+S = D / "search"
+for name, data in {
+    "a.txt": "Hello world\nhello World again\nworldwide\n", "src/app.js": "const world = 1; // world\n", "src/deep/x.js": "world\n",
+    "emoji.txt": "😀 world\n", "long.txt": "x" * 500 + "world" + "y" * 500 + "\n", "win.txt": b"a world\r\nb\r\n",
+    ".env": "world=1\n", "credentials/c.txt": "world\n", "client_secret.json": "world\n", "server.pem": "world\n", ".ssh/config": "world\n",
+    ".git/HEAD": "world\n", "node_modules/m.js": "world\n", "bin.dat": b"world\0", "big.txt": "world\n" + "x" * filetree.LIMIT,
+}.items():
+    put(S / name, data)
+os.symlink(S / "a.txt", S / "link.txt")
+os.symlink(S / "src", S / "src_link")
+found = lambda **kw: (lambda r: (r["count"], r["files"], r["truncated"], [f["path"] for f in r["results"]]))(filetree.search(S, **kw))  # noqa: E731
+check("search: every text file the tree shows unlocked, not private, not through a link; no binary or oversized one",
+      found(query="world"), (9, 6, False, ["a.txt", "emoji.txt", "long.txt", "win.txt", "src/app.js", "src/deep/x.js"]))
+check("search: each line once, with the place of each match in it",
+      filetree.search(S, "world")["results"][0]["matches"],
+      [{"line": 1, "text": "Hello world", "start": 0, "ranges": [[6, 11]]}, {"line": 2, "text": "hello World again", "start": 0, "ranges": [[6, 11]]},
+       {"line": 3, "text": "worldwide", "start": 0, "ranges": [[0, 5]]}])
+check("search: two matches on one line", filetree.search(S, "world", include="app.js")["results"][0]["matches"],
+      [{"line": 1, "text": "const world = 1; // world", "start": 0, "ranges": [[6, 11], [20, 25]]}])
+check("search: case", found(query="World", case=True), (1, 1, False, ["a.txt"]))
+check("search: whole word", found(query="world", word=True), (7, 5, False, ["a.txt", "emoji.txt", "win.txt", "src/app.js", "src/deep/x.js"]))
+check("search: a regular expression", found(query="wor+ld$", regex=True), (5, 5, False, ["a.txt", "emoji.txt", "win.txt", "src/app.js", "src/deep/x.js"]))
+refused("search: a bad regular expression is refused in words", lambda: filetree.search(S, "(", regex=True),
+        "The search is not a valid regular expression: missing ), unterminated subpattern at position 0.")
+check("Go to File: every file the tree shows unlocked, private ones too; no key, no left-out folder, nothing through a linked folder",
+      filetree.paths(S), [".env", "a.txt", "big.txt", "bin.dat", "client_secret.json", "emoji.txt", "link.txt", "long.txt", "win.txt",
+                          "credentials/c.txt", "src/app.js", "src/deep/x.js"])
+check("Go to File: stops at the limit", filetree.paths(S, limit=2), [".env", "a.txt"])
+check("search: include by extension, at any depth", found(query="world", include="*.js")[3], ["src/app.js", "src/deep/x.js"])
+check("search: include a folder by its bare name, at any depth", (found(query="world", include="src")[3], found(query="world", include="deep")[3]),
+      (["src/app.js", "src/deep/x.js"], ["src/deep/x.js"]))
+check("search: exclude, comma-separated", found(query="world", exclude="src/**, long.txt,win.txt")[3], ["a.txt", "emoji.txt"])
+check("search: offsets count as JavaScript does (an emoji is two)", filetree.search(S, "world", include="emoji.txt")["results"][0]["matches"],
+      [{"line": 1, "text": "😀 world", "start": 0, "ranges": [[3, 8]]}])
+got = filetree.search(S, "world", include="long.txt")["results"][0]["matches"][0]
+check("search: a long line is cut around its match; start says where", (got["start"], len(got["text"]), got["ranges"], got["text"][40:45]),
+      (460, 300, [[40, 45]], "world"))
+check("search: stops at the limit", found(query="world", limit=2), (2, 1, True, ["a.txt"]))
+check("search: nothing to look for", found(query=""), (0, 0, False, []))
+
+BACKUPS_S = D / "backups-search"
+check("replace: only the match at that line and offset", (filetree.replace(S, "a.txt", "world", "earth", BACKUPS_S, line=2, start=6),
+      (S / "a.txt").read_text(), (BACKUPS_S / "a.txt").read_text()),
+      ({"ok": True, "path": "a.txt", "count": 1}, "Hello world\nhello earth again\nworldwide\n", "Hello world\nhello World again\nworldwide\n"))
+check("replace: every match in the file", (filetree.replace(S, "src/app.js", "world", "earth", BACKUPS_S)["count"], (S / "src/app.js").read_text()),
+      (2, "const earth = 1; // earth\n"))
+check("replace: a regular expression with groups, after an emoji (offsets as search gave them)",
+      (filetree.replace(S, "emoji.txt", "(w)(orld)", r"\2-\1", BACKUPS_S, regex=True, line=1, start=3)["count"], (S / "emoji.txt").read_text()),
+      (1, "😀 orld-w\n"))
+check("replace: a file with Windows line ends keeps them", (filetree.replace(S, "win.txt", "world", "earth", BACKUPS_S)["count"], (S / "win.txt").read_bytes()),
+      (1, b"a earth\r\nb\r\n"))
+refused("replace: a match that is no longer there", lambda: filetree.replace(S, "a.txt", "world", "earth", BACKUPS_S, line=2, start=6),
+        "That match is no longer in a.txt: search again.")
+for name, why in ((".env", ".env is private, so it is not searched."), ("credentials/c.txt", "credentials/c.txt is private, so it is not searched."),
+                  ("server.pem", f"server.pem is not shown: {SECRET}."), ("link.txt", "link.txt is reached through a link, so it is not searched."),
+                  ("src_link/deep/x.js", "src_link/deep/x.js is reached through a link, so it is not searched."),
+                  ("bin.dat", "bin.dat is a binary file, so it cannot be edited here."), ("big.txt", "big.txt is over 1 MB, so it cannot be edited here.")):
+    refused(f"replace refused: {name}", lambda: filetree.replace(S, name, "world", "earth", BACKUPS_S), why)
+check("replace: what search skips is never changed", ((S / ".env").read_text(), (S / "server.pem").read_text()), ("world=1\n", "world\n"))
+real_read = filetree.read
+
+
+def changing(folder, path, raw=False):
+    out = real_read(folder, path, raw)
+    put(Path(folder) / path, "changed meanwhile: world\n")
+    return out
+
+
+filetree.read = changing
+refused("replace: a file changed on disk between its read and the save is not saved over",
+        lambda: filetree.replace(S, "src/deep/x.js", "world", "earth", BACKUPS_S), "src/deep/x.js changed on disk since you opened it.")
+filetree.read = real_read
+check("replace: the change made meanwhile is kept", (S / "src/deep/x.js").read_text(), "changed meanwhile: world\n")
+
+# Git's word in the Files tree, as VS Code's Explorer shows it: a file's letter, a folder's strongest change, ignored
+G = D / "git"
+git = lambda *a: subprocess.run(["git", "-C", str(G), "-c", "user.name=t", "-c", "user.email=t@e", "-c", "commit.gpgsign=false", *a], check=True, capture_output=True)  # noqa: E731
+for name, data in {".gitignore": ".venv/\n*.log\n", "src/kept.txt": "a", "src/deep/edit.txt": "b", "gone.txt": "c", "same.txt": "d"}.items():
+    put(G / name, data)
+git("init", "-q")
+git("add", ".")
+git("commit", "-qm", "start")
+for name, data in {"src/deep/edit.txt": "changed", "src/new.txt": "n", "staged.txt": "s", ".venv/lib/x.py": "x", "src/run.log": "l", "fresh/one.txt": "1"}.items():
+    put(G / name, data)
+git("add", "staged.txt")
+(G / "gone.txt").unlink()
+marks = lambda sub="": {e["name"]: e.get("git") for e in filetree.entries(G, sub)}  # noqa: E731
+check("git: untracked U, staged A, folders take their strongest change, ignored, unchanged has none",
+      marks(), {".venv": "ignored", "fresh": "U", "src": "M", ".gitignore": None, "same.txt": None, "staged.txt": "A"})
+check("git: one level down, the letters of its own names", marks("src"), {"deep": "M", "kept.txt": None, "new.txt": "U", "run.log": "ignored"})
+check("git: inside an ignored folder everything is ignored; inside an untracked one, untracked",
+      (marks(".venv"), marks(".venv/lib"), marks("fresh")), ({"lib": "ignored"}, {"x.py": "ignored"}, {"one.txt": "U"}))
+check("git: outside a repository, no word at all", any("git" in e for e in filetree.entries(ROOT)), False)
 
 shutil.rmtree(D)
 print(f"{passed} passed, {failed} failed")

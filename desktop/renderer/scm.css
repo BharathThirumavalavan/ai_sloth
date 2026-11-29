@@ -1,0 +1,4 @@
+.s-D .scm-name { text-decoration: line-through; }
+/* the Commit split button's arrow turns over while its menu is open */
+#scm-commit-more .icon { transition: rotate 200ms var(--ease-effects-default); }
+#scm-commit-more[aria-expanded="true"] .icon { rotate: 180deg; }

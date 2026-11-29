@@ -1,0 +1,15 @@
+/* The progress line's states, after VS Code's progressbar.css (MIT). */
+.progress-line .progress-bit { position: absolute; left: 0; top: 0; }
+.progress-line.infinite .progress-bit { width: 2%; animation: progress 4s linear infinite; transform: translate3d(0, 0, 0); }
+.progress-line.infinite.long .progress-bit { animation-timing-function: steps(8); }  /* 2 frames a second: VS Code's steps(100) still draws 25 */
+.progress-line.discrete .progress-bit { transition: width 100ms linear; }
+.progress-line.done .progress-bit { width: 100%; opacity: 0; transition: opacity 200ms linear; }
+@keyframes progress { from { transform: translateX(0%) scaleX(1); } 50% { transform: translateX(2500%) scaleX(3); } to { transform: translateX(4900%) scaleX(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .progress-line.infinite .progress-bit { width: 100%; animation: none; opacity: .5; }
+  .progress-line .progress-bit { transition: none !important; }
+}
+
+@keyframes agent-blink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+.member .row .dot-only.s-working { animation: agent-blink 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .member .row .dot-only.s-working { animation: none; } }

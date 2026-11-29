@@ -1,0 +1,99 @@
+/* ---- title bar: its buttons must not drag the window ---- */
+#title-center { -webkit-app-region: no-drag; }
+#command-center { max-width: min(40vw, 560px); white-space: nowrap; }
+#command-center > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#folder { flex-shrink: 0; max-width: 10em; }
+#issue-key, .cc-dot { flex-shrink: 0; }
+#layout-ctl, #title-tools { -webkit-app-region: no-drag; }
+#layout-ctl { display: flex; gap: 4px; }
+
+/* ---- the side bar's title: the shown part's own tools at its right, always shown (the Explorer's, Source Control's) ---- */
+#side-head .part-tools { display: none; gap: 4px; margin-left: auto; }
+#side:has(.group[data-group="files"]:not(.off, .tab-off)) .part-tools[data-part="code"],
+#side:has(.group[data-group="changes"]:not(.off, .tab-off)) .part-tools[data-part="scm"],
+#side:has(.group[data-group="search"]:not(.off, .tab-off)) .part-tools[data-part="search"] { display: flex; }
+
+/* ---- the editor groups: a grid of cards, a sash in each gap ---- */
+#groups { flex: 1; min-height: 0; display: flex; }
+/* The main screen window reads one type step bigger than the bars round it, and its body text at 500: Quicksand at
+   400 reads thin on the dark surface. Its own values of the type tokens. */
+#groups {
+  --fs: 14px; --fs-small: 13px; --fs-caps: 12px;
+  --text-body-small: 13px; --text-body-small--line-height: 20px;
+  --text-body-medium: 14px; --text-body-medium--line-height: 20px; --text-body-medium--font-weight: 500;
+  --text-body-large: 16px; --text-body-large--line-height: 24px; --text-body-large--font-weight: 500;
+  --text-label-small: 12px; --text-label-small--line-height: 16px;
+  --text-label-small-emphasized: 12px; --text-label-small-emphasized--line-height: 16px;
+  --text-label-medium: 13px; --text-label-medium--line-height: 20px;
+  --text-label-medium-emphasized: 13px; --text-label-medium-emphasized--line-height: 20px;
+  --text-label-large: 14px; --text-label-large--line-height: 20px;
+  --text-label-large-emphasized: 14px; --text-label-large-emphasized--line-height: 20px;
+  --text-title-small: 14px; --text-title-small--line-height: 20px;
+  --text-title-small-emphasized: 14px; --text-title-small-emphasized--line-height: 20px;
+  --text-title-medium: 16px; --text-title-medium--line-height: 24px;
+  --text-title-medium-emphasized: 16px; --text-title-medium-emphasized--line-height: 24px;
+  --text-title-large: 20px; --text-title-large--line-height: 28px;
+  --text-title-large-emphasized: 20px; --text-title-large-emphasized--line-height: 28px;
+  --text-headline-small: 24px; --text-headline-small--line-height: 32px;
+  --text-headline-small-emphasized: 24px; --text-headline-small-emphasized--line-height: 32px;
+  --text-code: 14px; --text-code--line-height: 20px;
+  font-size: var(--fs); line-height: 20px;
+}
+.gsplit { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; }
+.gsplit-col { flex-direction: column; }
+.gsplit-col > .sash, .sash-h { width: auto; height: var(--card-gap); cursor: row-resize; }
+.egroup { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; background: var(--bg);
+  border: 1px solid var(--line); border-radius: var(--card-r); overflow: hidden; }
+/* The tab row on the card's top edge: Material editor tabs, the group's actions at the right. Outside the group that
+   has the keys, the shown tab's pill is the quieter surface tone. */
+.tab-bar { height: var(--tab-h); flex-shrink: 0; display: flex; align-items: stretch; background: var(--side); }
+.egroup.no-tabs > .tab-bar { display: none; }  /* every tab closed: the empty editor area has no tab row, as in VS Code */
+.doc-tabs { flex: 1; min-width: 0; display: flex; overflow-x: auto; padding: 0 4px; }
+.egroup:not(.focus) .doc-tabs > [aria-selected="true"] { background: var(--color-surface-container-highest); color: var(--color-on-surface); }
+.doc-tab.preview [data-part="label"] { font-style: italic; }  /* a preview tab: the next single click in a tree takes its place */
+/* where a dragged tab would land in a strip: a teal line before that tab, or after the last one */
+.doc-tabs > .drop-before { box-shadow: -2px 0 0 var(--accent); }
+.doc-tabs > .drop-after { box-shadow: 2px 0 0 var(--accent); }
+.group-actions { display: flex; align-items: center; gap: 4px; padding: 0 8px; flex-shrink: 0; }
+.group-actions > button { height: var(--icon-box); min-width: var(--icon-box); display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 9999px; color: var(--body); font-size: var(--fs-small); white-space: nowrap; }
+.group-actions > button:hover:not(:disabled) { background: var(--band); color: var(--text); }
+.group-actions > button[aria-pressed="true"] { color: var(--accent-text); border-radius: var(--radius-medium); }
+.group-actions > button:disabled { opacity: .4; cursor: default; }
+/* the path of the file or change shown, under the tabs: a click on a folder shows it in Files */
+.crumbs { height: var(--crumb-h); flex-shrink: 0; display: flex; align-items: center; padding: 0 12px; font-family: var(--font-sans); font-size: var(--fs-small); color: var(--dim); white-space: nowrap; overflow: hidden; }
+.crumb { padding: 0 2px; border-radius: 3px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; min-width: 0; }
+.crumb.last { color: var(--body); flex-shrink: 0; }
+button.crumb:hover { color: var(--text); background: var(--band); }
+.crumb-sep { color: var(--faint); padding: 0 3px; flex-shrink: 0; }
+.group-body { flex: 1; min-height: 0; position: relative; }
+/* the chat's floating actions (the agents chip) sit just above its message box; Latest and the thread's end make room */
+.group-body:has(> #page-chat:not([hidden])) > .page-over .page-actions { bottom: calc(var(--composer-h, 0px) + 16px); }
+.group-body:has(> .page-over #agents-slot:not([hidden])) #new-hint { bottom: 76px; }
+.group-body:has(> .page-over #agents-slot:not([hidden])) #chat { padding-bottom: 72px; }
+.group-body:has(> .page-over #agents-slot:not([hidden])) #chat.hinted { padding-bottom: 120px; }
+/* docs.js tone: a delete's yes in M3's error colour, as everywhere a click deletes; what sends is green */
+.page-actions [data-tone="yes"] { background: var(--color-error); color: var(--color-on-error); }
+.page-actions [data-tone="send"] { background: var(--color-green); color: var(--color-on-green); }
+.view-busy { align-items: center; justify-content: center; gap: 10px; color: var(--dim); padding: var(--page-x); text-align: center; }
+/* where a dragged tab would land on a group: the whole body (into the group) or the half at an edge (a new group there) */
+.drop-overlay { position: absolute; z-index: 9; inset: 0; background: #167d8d44; border: 1px solid var(--accent); pointer-events: none; transition: inset .08s ease-out; }
+.drop-overlay[data-zone="left"] { right: 50%; } .drop-overlay[data-zone="right"] { left: 50%; }
+.drop-overlay[data-zone="up"] { bottom: 50%; } .drop-overlay[data-zone="down"] { top: 50%; }
+.tab-dragging .group-body > * { pointer-events: none; }  /* the drag is the body's: an editor or a terminal under it takes none of it */
+/* the chat tab's progress line: a 2px slot over the top edge of the chat; statusbar.js runs it */
+.progress-line { position: absolute; top: 0; left: 0; right: 0; height: 2px; z-index: 5; overflow: hidden; pointer-events: none; }
+.progress-bit { height: 100%; width: 0; background: var(--accent); }
+
+/* ---- the panel: a card under the editor groups (ctrl+j), its tabs in small capitals, the shown tab's tools at the right ---- */
+#panel { height: var(--panel-h); flex-shrink: 0; display: flex; flex-direction: column; background: var(--bg); border: 1px solid var(--line); border-radius: var(--card-r); overflow: hidden; }
+#panel-bar { height: var(--tab-h); flex-shrink: 0; display: flex; align-items: center; padding: 0 8px; background: var(--side); border-bottom: 1px solid var(--line); --ctl-h: 24px; --icon-w: 24px; }
+#panel-tabs { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 4px; overflow-x: auto; }
+#panel-tools { gap: 4px; margin-left: 8px; }
+#panel-body { flex: 1; min-height: 0; position: relative; }
+.panel-view { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: auto; }
+#panel-body:empty::before { content: 'Nothing to show here yet.'; display: block; padding: 10px 14px; color: var(--faint); font-size: var(--fs-small); }
+
+
+/* ---- the command center's tasks ---------------------------------------------------------------------------------- */
+#task-quick { position: fixed; z-index: 30; top: calc(var(--title-h) + 2px); transform: translateX(-50%); width: min(480px, 92vw); max-height: 70vh; }
+#grp-tasks:empty::before { content: 'No other task is open in this app.'; padding: 8px 12px; color: var(--color-on-surface-variant); font-size: var(--fs-small); }

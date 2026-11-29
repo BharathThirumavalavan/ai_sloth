@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""stages.py with cards.py against a stand-in task: moving on, going back, skipping, refusing, and the write gate by
+stage. Nothing outside a temp folder."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+T = Path(tempfile.mkdtemp())
+os.environ.update(CLAUDE_GROUP_CONFIG=str(T / "config.json"))
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import cards  # noqa: E402
+import stages  # noqa: E402
+
+passed, failed = 0, []
+
+
+def ok(name, cond):
+    global passed
+    if cond:
+        passed += 1
+        print(f"ok   {name}")
+    else:
+        failed.append(name)
+        print(f"FAIL {name}")
+
+
+W, G = T / "w", T / "sloth-s"
+(W / "app").mkdir(parents=True)
+G.mkdir()
+(G / "group.json").write_text(json.dumps({"cwd": {"coordinator": str(W), "builder": str(W)}}))
+(G / "plan.md").write_text("version: 1\n---\n| What changes | Why | Side effect |\n|---|---|---|\n| Change a | asked | none |\n")
+subprocess.run(["git", "-C", str(W / "app"), "init", "-q"], check=True)
+CODE = W / "app" / "a.py"
+
+
+def card(to, why="the agent's check passed", not_needed=None, frm=None, approve=True):
+    """Issue a stage card and approve it as the window would; (made, do's answer). frm: the stage it moves from (now by default)."""
+    exact = {"from": stages.load(G)["stage"] if frm is None else frm, "to": to, "why": why, **({"not_needed": not_needed} if not_needed is not None else {})}
+    made = cards.new(G, {"type": "approval", "kind": "stage", "title": f"Move the task to stage {to}", "why": "The stage is finished",
+                         "scope": "main issue", "what_will_happen": [f"The task moves to stage {to}"], "what_else_changes": [],
+                         "after_approve_you_will_be_asked": [], "exact": exact})
+    if made.get("problems"):
+        return made, (False, " ".join(made["problems"]))
+    c = json.loads((G / "cards" / f"{made['id']}.v1.json").read_text())
+    if not approve:
+        return made, c
+    with open(G / "card-answers.jsonl", "a") as fh:
+        fh.write(json.dumps({"id": c["id"], "version": 1, "hash": c["hash"], "choice": "approve", "at": "now"}) + "\n")
+    return made, cards.do(G, c["id"])
+
+
+ok("S1 a task without stage.json has no stage gate", stages.load(G) is None and stages.edit_refusal(G) is None)
+s = stages.start(G)
+ok("S2 start: stage 1, nobody signed, nothing skipped", (s["stage"], s["signed"], s["skipped"], s["history"]) == (1, {"agent": None, "user": None}, [], []))
+ok("S3 the status line names the stage and its sign-off", stages.line(s) == "Stage 1 of 9: Gaps and dependencies; agent sign-off: not yet")
+ok("S4 the builder may not edit code at stage 1", "stage 1 (Gaps and dependencies)" in (cards.code_refusal(G, CODE, "builder") or ""))
+made, done = card(2)
+ok("S5 moving on before the agent signs off is refused, and the stage stays", "has not signed off stage 1" in done[1] and stages.load(G)["stage"] == 1)
+ok("S6 the agent's sign-off needs what it checked", not stages.sign(G, " ")[0] and stages.sign(G, "gaps listed, two questions answered")[0])
+made, done = card(2, "gaps closed")
+st = stages.load(G)
+ok("S7 with both sign-offs the task moves on; the history keeps why, the card and the agent's words, and sign-offs clear",
+   done[0] and st["stage"] == 2 and st["history"][-1]["why"] == "gaps closed" and st["history"][-1]["card"] == made["id"]
+   and st["history"][-1]["agent"]["what"] == "gaps listed, two questions answered" and st["signed"]["agent"] is None)
+stages.sign(G, "plan written")
+made, done = card(4)
+ok("S8 passing over a stage without the user's not needed is refused", "Stage 3 (Implementation) is passed over" in done[1] and stages.load(G)["stage"] == 2)
+made, done = card(3, "plan approved")
+ok("S9 at stage 3 the builder's edit is judged by the approach cards again, not the stage", "stage" not in (cards.code_refusal(G, CODE, "builder") or "").split(":")[0]
+   and "approach card" in (cards.code_refusal(G, CODE, "builder") or ""))
+stages.sign(G, "step 1 built")
+card(4, "built")
+ok("S10 at stage 4 (Testing) code edits are refused again", "stage 4 (Testing)" in (cards.code_refusal(G, CODE, "builder") or ""))
+made, done = card(3, "case 2 failed: the reminder names the owner")
+st = stages.load(G)
+ok("S11 a move back needs no sign-off; its reason is listed as work to pick up", done[0] and st["stage"] == 3
+   and st["reopened"] == [{"stage": 3, "from": 4, "why": "case 2 failed: the reminder names the owner", "at": st["reopened"][0]["at"], "card": made["id"], "done": False}]
+   and "1 reason to pick up" in stages.line(st))
+stages.sign(G, "fixed and rebuilt")
+card(4, "fixed")
+ok("S12 moving on past that stage marks its reason done", stages.load(G)["reopened"][0]["done"] is True)
+made, done = card(4, "again")
+ok("S13 a move to the stage the task is at is refused", made.get("problems") and "already at stage 4" in done[1])
+made, done = card(12, "too far")
+ok("S14 a stage past the last is refused", "from 1 to 9" in done[1])
+made, done = card(5, "   ")
+ok("S15 a move with no reason is refused", not done[0])
+stages.sign(G, "tests pass")
+made, done = card(7, "small change, reviewed in the pull request", not_needed=[5, 6])
+st = stages.load(G)
+ok("S16 the user may mark the stages passed over not needed; each is kept with the card and why", done[0] and st["stage"] == 7
+   and [(x["stage"], x["card"]) for x in st["skipped"]] == [(5, made["id"]), (6, made["id"])])
+made, done = card(9, "hotfix", not_needed=[2])
+ok("S17 not needed may name only stages this move passes over", "names only the stages this move passes over" in done[1])
+made, done = card(8, "staging not used for this task", not_needed=[7])
+ok("S18 the current stage itself may be marked not needed instead of the agent's sign-off", done[0] and stages.load(G)["stage"] == 8)
+G2 = T / "sloth-doc"
+G2.mkdir()
+s2 = stages.start(G2, code=False)
+ok("S19 a task with no code ends after stage 5", stages.line(s2).startswith("Stage 1 of 5") and stages.problems(s2, 1, 6, "x", []) == ["\"to\" is a stage from 1 to 5."])
+ok("S20 a session may not write stage.json or its lock and temporary copies; a stage.json in the code is free", cards.kept(G / "stage.json", G)
+   and cards.kept(G / ".stage.lock", G) and cards.kept(G / ".stage.abc123", G) and not cards.kept(W / "app" / "stage.json", G)
+   and cards.shell_refusal(f"ln /tmp/x {G}/.stage.lock", "Bash", str(W), G, "builder"))
+ok("S21 Approve always never answers a stage card", "stage" in cards.NEVER_ALWAYS)
+cli = subprocess.run([sys.executable, str(HERE / "stages.py"), "show", str(G)], capture_output=True, text=True)
+ok("S22 stages.py show prints the record and its line", json.loads(cli.stdout)["line"].startswith("Stage 8 of 9: Deploy to staging"))
+
+stages.sign(G, "staging checks pass")
+made, stale = card(9, "ship it", approve=False)
+with open(G / "card-answers.jsonl", "a") as fh:  # approved, but not acted on
+    fh.write(json.dumps({"id": stale["id"], "version": 1, "hash": stale["hash"], "choice": "approve", "at": "now"}) + "\n")
+made2, done = card(5, "a staging check failed")
+ok("S23 an approved card not acted on is refused once the task has moved: it names the stage it moves from", done[0]
+   and "moves from stage 8, but the task is at stage 5" in cards.do(G, stale["id"])[1] and stages.load(G)["stage"] == 5)
+ok("S24 a not_needed that is not a list is refused in words, not a crash", any("stage card" in p for p in cards.problems(
+    {"type": "approval", "kind": "stage", "exact": {"from": 5, "to": 6, "why": "x", "not_needed": 5}})))
+(G / "stage.json").write_text("{not json")
+ok("S25 a stage.json that cannot be read shuts the code gate rather than opening it", "cannot be read" in (cards.code_refusal(G, CODE, "builder") or "")
+   and not stages.sign(G, "x")[0])
+(G / ".stage.lock").unlink()
+(G / ".stage.lock").symlink_to(CODE)
+CODE.write_text("keep me\n")
+try:
+    with stages.locked(G):
+        followed = True
+except OSError:
+    followed = False
+ok("S26 the lock never follows a link: the linked file is left as it was", not followed and CODE.read_text() == "keep me\n")
+
+import comments  # noqa: E402
+G3 = T / "sloth-review"
+G3.mkdir()
+(G3 / "group.json").write_text(json.dumps({"cwd": {"coordinator": str(W), "builder": str(W)}}))
+s3 = stages.start(G3)
+stages.save(G3, {**s3, "stage": 6})
+stages.sign(G3, "review done")
+CODE.write_text("x = 1\n")
+k, _ = comments.add(G3, "reviewer:thermos", "app/a.py", 1, "x is a poor name", severity="major")
+ok("S27 Review does not move on while a blocking review comment is open, and says which", "k1" in " ".join(stages.problems(stages.load(G3), 6, 7, "reviewed", [], G3))
+   and not stages.move(G3, 6, 7, "reviewed", "c1")[0])
+comments.set_status(G3, "k1", "user", "resolved")
+ok("S28 once the user ends it, Review moves on", stages.move(G3, 6, 7, "reviewed", "c1")[0] and stages.load(G3)["stage"] == 7)
+
+print(f"test_stages: {passed} passed, {len(failed)} failed")
+sys.exit(1 if failed else 0)

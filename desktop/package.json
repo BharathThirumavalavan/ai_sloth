@@ -1,21 +1,53 @@
 {
   "name": "ai-sloth-desktop",
-  "version": "0.1.0",
+  "version": "1.1.0-alpha.1",
   "private": true,
   "description": "ai_sloth: the desktop window for one ai-plier session or one claude-group session group",
   "desktopName": "ai_sloth.desktop",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/unit.test.js test/viz.test.js && ~/.local/share/claude-group/venv/bin/python test/test_bridge.py && python3 test/test_filetree.py && python3 test/test_viz.py && AI_SLOTH_HIDDEN=1 electron --no-sandbox --ozone-platform=x11 test/e2e.js"
+    "test": "node --test test/unit.test.js test/viz.test.js test/no-arbitrary.test.js test/outline.test.js && ../python/bin/python3 test/test_bridge.py && python3 test/test_filetree.py && python3 test/test_viz.py && AI_SLOTH_HIDDEN=1 electron --no-sandbox --ozone-platform=x11 test/components.js && AI_SLOTH_HIDDEN=1 electron --no-sandbox --ozone-platform=x11 test/e2e.js",
+    "test:all": "AI_SLOTH_HIDDEN=1 E2E_ALL=1 electron --no-sandbox --ozone-platform=x11 test/e2e.js",
+    "css": "tailwindcss -i renderer/tw.src.css -o renderer/tailwind.css --minify",
+    "whiteboard": "node tools/build-whiteboard.js",
+    "postinstall": "node tools/build-whiteboard.js",
+    "appimage": "electron-builder --linux AppImage"
+  },
+  "build": {
+    "appId": "ai_sloth",
+    "productName": "ai_sloth",
+    "artifactName": "ai_sloth-${version}.AppImage",
+    "asar": false,
+    "files": ["**/*", "!test/", "!tools/", "!build/", "!icon-original.png", "!**/__pycache__/"],
+    "extraResources": [
+      { "from": "../skill", "to": "skill", "filter": ["**/*", "!**/__pycache__/"] },
+      { "from": "../python", "to": "python" }
+    ],
+    "linux": { "target": "AppImage", "executableName": "ai_sloth", "icon": "build/icons", "category": "Development" }
   },
   "devDependencies": {
-    "@fontsource/jetbrains-mono": "^5.3.0",
-    "electron": "^45.3.4"
+    "@excalidraw/excalidraw": "^0.18.1",
+    "@excalidraw/mermaid-to-excalidraw": "^3.6.0",
+    "@tailwindcss/cli": "^4.3.5",
+    "electron": "^45.3.4",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.5"
   },
   "dependencies": {
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "@fontsource/quicksand": "^5.3.0",
+    "@lydell/node-pty": "1.2.0-beta.18",
+    "@material-symbols/font-400": "^0.49.0",
     "@xterm/addon-fit": "^0.11.0",
+    "@xterm/addon-serialize": "0.14.0",
     "@xterm/addon-webgl": "^0.19.0",
-    "@xterm/xterm": "^6.0.0"
+    "@xterm/headless": "6.0.0",
+    "@xterm/xterm": "^6.0.0",
+    "mermaid": "11.12.0",
+    "motion": "^14.14.0"
   }
 }

@@ -23,7 +23,7 @@
 .viz-bad .viz-mark { stroke: var(--red); }
 
 /* Charts. The second line is dashed and each line is named at its end, so colour is never the only sign. */
-.viz-tag { color: var(--dim); font-size: 12px; }
+.viz-tag { color: var(--dim); font-size: var(--fs-small); }
 .viz-axis-title { fill: var(--dim); }
 .viz-tick { fill: var(--body); }
 .viz-value, .viz-note { fill: var(--text); }

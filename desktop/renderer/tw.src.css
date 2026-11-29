@@ -1,0 +1,42 @@
+/* The window's Tailwind (built to tailwind.css by `npm run css`): the theme and the utilities only, no reset, so the older CSS files
+   keep working. Standard scale only: no arbitrary values in square brackets (test/no-arbitrary.test.js fails on one). */
+@import "tailwindcss/theme" layer(theme);
+@import "tailwindcss/utilities" layer(utilities) source(none);
+@source ".";
+@source not "./xterm*.js";
+@source not "./tailwind.css";
+
+/* a row with the older `current` class: its Tailwind look as current:bg-band */
+@custom-variant current (&.current);
+
+@font-face { font-family: 'Quicksand'; font-weight: 400; src: url('fonts/quicksand-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Quicksand'; font-weight: 600; src: url('fonts/quicksand-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Quicksand'; font-weight: 700; src: url('fonts/quicksand-latin-700-normal.woff2') format('woff2'); }
+
+@theme {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  /* the palette: deep blue, teal, mist, paper; then the greys of app.css */
+  --color-deep: #071b2b;
+  --color-teal: #167d8d;
+  --color-teal-text: #2ba3b7;
+  --color-mist: #b9e4e8;
+  --color-paper: #eeeeee;
+  --color-screen: #141517;
+  --color-side: #17181b;
+  --color-ground: #1a1b1e;
+  --color-card: #222327;
+  --color-band: #2b2d31;
+  --color-edge: #33353a;
+  --color-ink: #e6e6e6;
+  --color-body: #b8bbc0;
+  --color-dim: #8a8d93;
+  --color-red: #e08a7a;
+  --color-green: #7fbf8f;
+  --color-amber: #d9b25f;
+  --font-sans: 'Quicksand', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'DejaVu Sans Mono', ui-monospace, monospace;
+}
+
+@import "./components/theme.css";

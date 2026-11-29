@@ -1,73 +1,68 @@
 #!/usr/bin/env python3
-"""The desktop app's only door to a group: the terminal talk app's own functions (talk.py), asked for as JSON lines.
+"""The desktop app's only door to a group: the reader the terminal talk app uses too (group_read.py), asked for as
+JSON lines.
 
   bridge.py <issue> <group-folder>
   stdin   {"id": 1, "cmd": "state", "args": {...}}   one request per line
   stdout  {"id": 1, "result": {...}}                 one answer per line, in any order
 
-Read only, except `send` and `answer`: each runs only on the user's own action in the window, and does what talk.py's
-input line does (the same herdr call, the same rows in talk-sent.jsonl and plan-approvals.jsonl).
+Read only, except `send`, `answer`, the `files_*` writes, `replace` and the `scm_*` git actions:
+each runs only on the user's own action in the window. What a line does is
+decided where the terminal talk app's input line is decided (group_read user_line).
 """
+import codecs
 import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-SKILL = Path(os.environ.get("CLAUDE_GROUP_SKILL", "~/.claude/skills/start-shared-space-group")).expanduser()
+SKILL = Path(os.environ.get("CLAUDE_GROUP_SKILL") or Path(__file__).resolve().parent.parent / "skill")  # this copy's engine
 sys.path.insert(0, str(SKILL / "scripts"))
 import viz as VZ  # noqa: E402  the picture a note may carry: what can be drawn is decided there
-import filetree as FT  # noqa: E402  the task folder's files, read-only: what may be listed and read is decided there
+import filetree as FT  # noqa: E402  the task folder's files: what may be listed, read and written is decided there
 import cards as C  # noqa: E402  approval cards of ai_sloth tasks: their form, where each stands, what an approval allows
 import terms as TM  # noqa: E402  word meanings of an ai_sloth task: its own list, and which words a text uses
-import talk as T  # noqa: E402  the terminal app: how notes, plans, steps and diffs are read lives there
-# Not shared with it: `send` below follows talk.py's _submit line for line (that code sits inside its screen class), and
-# prompts are read by this file's own, stricter functions (numbered_of, menu_of).
+import group_read as R  # noqa: E402  how notes, plans, steps and diffs are read: shared with the terminal talk app
+import activity as A  # noqa: E402
+import task_docs as TD  # noqa: E402
+import comments as RC  # noqa: E402
+import task_pad as TP  # noqa: E402  the task's notepad: its rules, shared with group.sh pad
+import stages as ST  # noqa: E402
+import scm as SCM  # noqa: E402  Source Control on one repository: its view and its git actions
+import skills as SK  # noqa: E402  only its names: what a skill may be called, and which plugin folder is the user's own
+from note_words import known_terms  # noqa: E402
+from talk_render import blocks  # noqa: E402  notes are one part per line; this keeps them apart in markdown
 
-TERMS = T.known_terms()
+TERMS = known_terms()
 TERM_LIST = sorted(TERMS, key=len, reverse=True)  # decorate() numbers its term links in this order
 SENDING = threading.Lock()  # one message at a time: each gets its own number
-
-
-def approval(g, version):
-    return next((a for a in reversed(T.jsonl(g / "plan-approvals.jsonl")) if a.get("version") == version), None)
 
 
 def plan_versions(g, current):
     """Every version of the plan that was written, oldest first (group.sh keeps each in plans/<n>.md). The current one
     is always among them, also in a task made before versions were kept."""
-    kept = {p["version"]: p for p in (T.read_plan(f) for f in g.glob("plans/*.md")) if p}
+    kept = {p["version"]: p for p in (R.read_plan(f) for f in g.glob("plans/*.md")) if p}
     if current:
         kept[current["version"]] = current
     return [kept[v] for v in sorted(kept)]
 
 
-def roles_of(j):
-    return [r for r in j.get("roles", T.ROLES) if r in T.ROLES] or list(T.ROLES)
-
-
-def stamp(g):
-    """What the group's files look like now; the same stamp means nothing to re-read (talk.py files_stamp)."""
-    out = [int(datetime.now().timestamp() // 20)]
-    for n in ("plan.md", "plan-approvals.jsonl", "inbox.jsonl", "talk-sent.jsonl", "prs.json", "group.json", "points", "reports",
-              "cards", "card-answers.jsonl", "card-used.jsonl", "notepad.jsonl", "terms.jsonl"):
-        try:
-            st = (g / n).stat()
-            out.append([st.st_mtime_ns, st.st_size])
-        except OSError:
-            out.append(None)
-    return out
-
-
 def started(g):
-    """Has the user ever said yes to a plan, or to a point's edits? Before that the step is Pre-plan, whatever else
-    the folder holds: a fresh session may list its repositories' old pull requests, some of them merged."""
-    return bool(T.jsonl(g / "plan-approvals.jsonl")) or any(
+    """Has the user ever said yes to a plan, or to a point's approach? Before that the step is Pre-plan, whatever else
+    the folder holds: a fresh session may list its repositories' old pull requests, some of them merged. An approved
+    approach card leaves its baseline at approach/c<n>.base.json (cards.py do), which only the engine writes. A
+    claude-group task has no approach cards: there a point's brief stamped "Approved for local edits" still counts."""
+    if R.jsonl(g / "plan-approvals.jsonl") or any(g.glob("approach/c*.base.json")):
+        return True
+    return not is_sloth(R.load(g / "group.json", {})) and any(
         "Approved for local edits" in f.read_text(errors="replace") for f in g.glob("points/[0-9]*.md"))
 
 
@@ -77,7 +72,8 @@ def is_sloth(j):
 
 
 CARD_KEYS = ("id", "version", "hash", "kind", "title", "why", "scope", "what_will_happen", "what_else_changes",
-             "after_approve_you_will_be_asked", "exact", "state", "answered_at", "newest", "confirm", "invalid", "at")
+             "after_approve_you_will_be_asked", "exact", "state", "answered_at", "newest", "confirm", "invalid", "at", "auto", "step_states",
+             "rule_notes")
 
 
 def cards_of(g):
@@ -85,21 +81,32 @@ def cards_of(g):
     return [{k: c.get(k) for k in CARD_KEYS} for c in C.listing(g)]
 
 
+def pad(g, who, *args):
+    """One change to this task's notepad as the user: (it worked, what it said)."""
+    try:
+        return True, TP.change(g, who, list(args))
+    except ValueError as e:
+        return False, f"error: {e}"
+
+
 def pad_entries(g):
     """The task's notepad: what the user and the sessions wrote or pinned for later, newest last; removed ones left out."""
-    rows = T.jsonl(g / "notepad.jsonl")
-    gone, kept = {r.get("id") for r in rows if r.get("removed")}, {}
-    for r in rows:  # a later row with the same id is a change to that entry: its newest title and text, its first place
-        if not r.get("removed") and r.get("id") not in gone:
-            old = kept.get(r.get("id"))  # the entry keeps when and by whom it was first written
-            kept[r.get("id")] = {**(old or {}), **r, **({"at": old.get("at"), "by": old.get("by")} if old else {})}
-    return [{k: r.get(k) for k in ("id", "at", "by", "title", "text", "source", "files", "edited")} for r in kept.values()]
+    return [{k: r.get(k) for k in ("id", "at", "by", "title", "text", "source", "files", "edited")} for r in TP.entries(g)]
+
+
+GONE = "That notepad entry is gone already."
+
+
+def pad_said(ok, out, done):
+    """The window's answer to a change of the notepad: its own words when it worked or the entry is gone, else what
+    the command said."""
+    return {"ok": ok, "status": done if ok else GONE if "there is no entry" in out else out}
 
 
 def link_terms(text, terms, index, words):
     """A note's own terms as links the window underlines (the first use of each): `term:<n>` is the term's place in
     `words`, the list of [name, meaning] the window gets with the state. Status words keep their icons."""
-    text = T.decorate(text, {})
+    text = R.decorate(text, {})
     for name in sorted(terms, key=len, reverse=True):
         if name.lower() not in index:
             index[name.lower()] = len(words)
@@ -109,87 +116,160 @@ def link_terms(text, terms, index, words):
     return text
 
 
-def stage_times(g, agreed_at):
-    """When each step began, for the window to jump there in the chat: the time its first evidence appeared (the same
-    evidence talk.py stage_of reads). None where there is none yet."""
-    def first(pattern, text=None):
-        times = [f.stat().st_mtime for f in g.glob(pattern) if text is None or text in f.read_text(errors="replace")]
-        return datetime.fromtimestamp(min(times), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if times else None
-    tests = [t for t in (first("reports/*-test.md"), first("reports/*-check.md")) if t]
-    return [None, agreed_at, first("points/[0-9]*.md", "Approved for local edits"), first("reports/point-*-build.md"),
-            min(tests) if tests else None, first("reports/full-run.md")]
+def stage_times(g, agreed_at, steps):
+    """When each step began, for the window to jump there in the chat: the time its sign first showed (the same
+    signs stage_of reads). None where there is none yet, or where the sign has no time of its own."""
+    times = [R.sign_time(g, s["when"], agreed_at) for s in steps]
+    return [t if isinstance(t, str) else None for t in times]
 
 
-def state(issue, g, since=None):
-    now_stamp = json.dumps(stamp(g))  # as text: a file time in nanoseconds is too large for the window's numbers
-    if since == now_stamp:
-        return {"same": True}
-    j = T.load(g / "group.json", {})
-    task = j.get("task_title")
-    plan = T.read_plan(g / "plan.md")
-    agreed = approval(g, plan["version"]) if plan else None
-    notes, sent = T.jsonl(g / "inbox.jsonl"), T.jsonl(g / "talk-sent.jsonl")
-    asks = [n for n in notes if T.KINDS.get(n.get("kind"), ("", ""))[1]]
+def team_words(text, own):
+    """A note of a claude-group or ai-plier task: the team's shared words become links, whatever terms the note carries."""
+    return R.decorate(text, TERMS)
+
+
+REPORT_OF = re.compile(r"^point-(\d+)-(build|check)\.md$")
+REPORT_DID = {"build": ("builder", "finished building"), "check": ("tester", "finished checking")}
+
+
+def report_events(g):
+    """A line for the chat each time the builder or tester writes a point's report, at the time it was written: the
+    user sees what happened when the session goes idle, not only once the coordinator writes about it."""
+    out, seen_file = [], g / "reports-seen.json"
+    seen = R.load(seen_file, {})
+    seen = seen if isinstance(seen, dict) else {}  # a broken file must not stop the chat from reading
+    was = dict(seen)
+    for f in g.glob("reports/point-*-*.md"):
+        m = REPORT_OF.match(f.name)
+        if not m:
+            continue
+        try:
+            at = datetime.fromtimestamp(f.stat().st_mtime, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        except OSError:
+            continue
+        at = seen.setdefault(f.name, at)  # a rewrite keeps the line where it first showed; only its summary changes
+        who, did = REPORT_DID[m[2]]
+        out.append({"at": at, "who": who, "did": did, "point": int(m[1]), "summary": human_line(f), "report": f"reports/{f.name}"})
+    if seen != was:
+        try:
+            tmp = seen_file.with_suffix(".tmp")
+            tmp.write_text(json.dumps(seen))
+            os.replace(tmp, seen_file)  # whole or not at all: a half-written file is never read
+        except OSError:
+            pass  # read-only folder: the times fall back to the files' own
+    return out
+
+
+def chat_items(notes, sent, versions, asks, task, decorate, reports=(), perms=(), now=None, updates=()):
+    """The chat in time order: notes, the user's lines, approval cards, each plan version at the time it was written,
+    each point report the builder or tester wrote (report_events), and the status lines (progress rows that answer a
+    message). msg is the message's id as group_read.messages gives it. now: a line of the user's with no reply yet
+    (group_read.unanswered) is marked with how long it waited at now and when it counts as late."""
     items, last_line = [], None
-    sloth = is_sloth(j)
-    index, words = {}, []  # an ai_sloth task: each note carries its own terms, with the meaning that fits this task
-    mine = {r["term"]: r["meaning"] for r in TM.store(g).values() if r.get("meaning") and r.get("status") != "dropped"} if sloth else {}
-    decorate = (lambda text, own: link_terms(text, {**own, **{t: m for t, m in mine.items() if t in own}}, index, words)) if sloth \
-        else (lambda text, own: T.decorate(text, TERMS))
-    versions = plan_versions(g, plan)  # each version is a message in the chat, at the time it was written
-    for what, x in sorted([("note", n) for n in notes] + [("you", s) for s in sent]
-                          + [("plan", {"at": p["written"], "version": p["version"]}) for p in versions], key=lambda t: t[1]["at"]):
+    waits = {id(sent[u["n"] - 1]): u for u in R.unanswered(notes, sent, now, updates=updates)} if now else {}
+    for what, x, msg in sorted([("note", n, f"n{k}") for k, n in enumerate(notes, 1)] + [("you", s, f"u{i}") for i, s in enumerate(sent, 1)]
+                               + [("status", u, f"p{k}") for k, u in enumerate(updates, 1) if u.get("from_message")]
+                               + [("report", r, None) for r in reports]
+                               + [("plan", {"at": p["written"], "version": p["version"]}, None) for p in versions]
+                               + [("permission", p, None) for p in perms], key=lambda t: t[1]["at"]):
+        if what == "permission":  # a session's permission prompt; where it stands now is in "perms"
+            items.append({"type": "permission", "at": x["at"], "id": x["id"]})
+            continue
+        if what == "report":
+            items.append({"type": "report", **x})
+            continue
         if what == "plan":
             items.append({"type": "plan", **x})
             continue
+        if what == "status":
+            items.append({"type": "status", "at": x["at"], "msg": msg, "author": x.get("agent"), "text": str(x.get("working_on", "")), "reply_to": x["from_message"]})
+            continue
         if what == "you":
             last_line = str(x.get("text", ""))
-            items.append({"type": "you", "at": x["at"], "text": last_line, "files": x.get("files") or []})
+            items.append({"type": "you", "at": x["at"], "msg": msg, "text": last_line, "files": x.get("files") or []})
+            if u := waits.get(id(x)):  # late_at, not a flag: the window's state is read again only when a file changes
+                items[-1].update(unanswered=True, waited=u["waited"], late_at=R.utc(R.epoch(now) - u["waited"] + R.REPLY_LIMIT))
+            continue
+        if x.get("kind") == "said":  # the coordinator's own words for the user (window.say), shown quietly
+            items.append({"type": "said", "at": x["at"], "msg": msg, "text": blocks(str(x.get("text", "")))})
             continue
         if x.get("kind") == "card":  # an approval card was put up here; where it stands now is in "cards"
-            items.append({"type": "card", "at": x["at"], "card": x.get("card"), "version": x.get("version")})
+            items.append({"type": "card", "at": x["at"], "msg": msg, "card": x.get("card"), "version": x.get("version")})
             continue
-        title, body = T.note_title(x.get("text", ""), task)
-        title = title or T.KINDS.get(x.get("kind"), (str(x.get("kind", "note")),))[0].split(" ", 1)[-1]
-        if x.get("from") not in (None, "coordinator"):
-            title += f" · from the {x['from']}"
-        items.append({"type": "note", "at": x["at"], "title": title, "body": T.blocks(decorate(body, x.get("terms") or {})),
+        title, body = R.note_heading(x, task)
+        body = re.sub(r"\n?\**Nothing needed\.?\**\s*$", "", body.rstrip())  # an info note's closing "Nothing needed" says nothing
+        items.append({"type": "note", "at": x["at"], "msg": msg, "title": title, "body": blocks(decorate(body, x.get("terms") or {})),
+                      "mermaid": x["mermaid"] if isinstance(x.get("mermaid"), str) else None,
                       "q": next((i + 1 for i, a in enumerate(asks) if a is x), 0),
                       "asked": x["asked"] if x.get("asked") and x["asked"] != last_line else None,
-                      "report": x.get("report"), "files": x.get("files") or [],
+                      "report": x.get("report"), "files": x.get("files") or [], "form": x.get("form"),
                       # a picture is drawn only if it still passes the check it passed when the note was sent
                       "picture": x["picture"] if isinstance(x.get("picture"), dict) and not VZ.check(x["picture"]) else None})
         last_line = None
-    waiting = sorted(T.open_questions(notes, sent))
+    return items
+
+
+def waiting_questions(notes, sent, asks):
+    """{question number: what the window shows for it} of the questions still waiting for the user."""
     pinned = {}
-    for q in waiting:
+    for q in sorted(R.open_questions(notes, sent)):
         note = asks[q - 1]
-        question, why, changes, default = T.question_parts(note.get("text", ""))
-        pinned[q] = {"question": question or T.note_title(note.get("text", ""), None)[0] or "A question waits for you",
+        question, why, changes, default = R.question_parts(note.get("text", ""))
+        pinned[q] = {"question": question or R.note_title(note.get("text", ""), None)[0] or "A question waits for you",
                      "why": why, "changes": changes, "default": default, "at": note.get("at", ""),
                      "answer": note.get("answer") or {"type": "text", "choices": []}}  # how the window lets the user answer it
-    def plan_view(p):  # an earlier version shows what was planned then; how far the work got belongs to the current one
-        lead, rows, details = T.plan_parts(p["body"])
-        yes = agreed if p is plan else approval(g, p["version"])
-        return {"version": p["version"], "at": p["written"], "lead": T.blocks(decorate(lead, {t: m for t, m in TM.dictionary(g).items() if TM.W.used(t, lead) >= 0} if sloth else {})),
+    return pinned
+
+
+def plan_views(g, versions, plan, agreed, decorate, sloth):
+    """Every plan version for the window. An earlier version shows what was planned then; how far the work got
+    belongs to the current one."""
+    def view(p):
+        lead, rows, details = R.plan_parts(p["body"])
+        yes = agreed if p is plan else R.approval(g, p["version"])
+        return {"version": p["version"], "at": p["written"], "lead": blocks(decorate(lead, {t: m for t, m in TM.dictionary(g).items() if TM.W.used(t, lead) >= 0} if sloth else {})),
                 "rows": rows, "details": details, "agreed": yes and yes.get("at"), "steps": point_steps(g, len(rows), bool(yes)) if p is plan else []}
-    plans = [plan_view(p) for p in versions]
+    return [view(p) for p in versions]
+
+
+def state(issue, g, since=None):
+    j = R.load(g / "group.json", {})
+    now_stamp = json.dumps(R.files_stamp(g))  # as text: a file time in nanoseconds is too large for the window's numbers
+    if since == now_stamp:
+        return {"same": True}
+    task = j.get("task_title")
+    plan = R.read_plan(g / "plan.md")
+    agreed = R.approval(g, plan["version"]) if plan else None
+    notes, sent = R.jsonl(g / "inbox.jsonl"), R.jsonl(g / "talk-sent.jsonl")
+    asks = [n for n in notes if R.KINDS.get(n.get("kind"), ("", ""))[1]]
+    sloth = is_sloth(j)
+    index, words = {}, []  # an ai_sloth task: each note carries its own terms, with the meaning that fits this task
+    mine = {r["term"]: r["meaning"] for r in TM.store(g).values() if r.get("meaning") and r.get("status") != "dropped"} if sloth else {}
+
+    def task_words(text, own):
+        return link_terms(text, {**own, **{t: m for t, m in mine.items() if t in own}}, index, words)
+    decorate = task_words if sloth else team_words
+    versions = plan_versions(g, plan)  # each version is a message in the chat, at the time it was written
+    perms = C.permission_cards(g) if sloth else []
+    items = chat_items(notes, sent, versions, asks, task, decorate, report_events(g) if sloth else (), perms,
+                       datetime.now(timezone.utc) if sloth else None, R.jsonl(g / "progress.jsonl"))
+    pinned = waiting_questions(notes, sent, asks)
+    plans = plan_views(g, versions, plan, agreed, decorate, sloth)
     plan = next((v for v in plans if plan and v["version"] == plan["version"]), None)
     # who started the group, from its name: ai_sloth (three sessions), ai-plier (one session), else claude-group
     brand, name = next(((b, issue[len(p):]) for p, b in (("sloth-", "ai_sloth"), ("ai-plier-", "ai-plier")) if issue.startswith(p)),
                        ("claude-group", issue))
     cwds = j.get("cwd") or {}
     name = j.get("name") or name  # a long id is kept whole here; the folder carries a shortened one
+    shown = R.SET.for_task(g)  # the steps and side bar of the task's preset, changed by the task's own overrides
     return {"stamp": now_stamp, "brand": brand, "name": name, "issue": issue, "task": task,
-            "cwd": cwds.get("coordinator"), "stages": T.STAGES, "stage_at": stage_times(g, agreed and agreed.get("at")), "stage": T.stage_of(g, bool(agreed)) if started(g) else 0, "plan": plan, "plans": plans,
-            "items": items, "waiting": waiting, "asks": pinned, "terms": words if sloth else [[t, TERMS[t]] for t in TERM_LIST],
+            "cwd": cwds.get("coordinator"), "stages": [x["name"] for x in shown["steps"]], "stage_when": [x["when"] if isinstance(x["when"], str) else "file" for x in shown["steps"]],
+            "stage_at": stage_times(g, agreed and agreed.get("at"), shown["steps"]), "stage": stage_now(g, agreed, shown["steps"]), "agent_sign": agent_sign(g),
+            "preset": shown["preset"], "side_bar": shown["side_bar"], "permissions": shown["permissions"], "settings_problem": shown["problem"], "plan": plan, "plans": plans,
+            "items": items, "waiting": sorted(pinned), "asks": pinned, "terms": words if sloth else [[t, TERMS[t]] for t in TERM_LIST],
             "words": [{k: r.get(k) for k in ("term", "meaning", "status", "source")} for r in TM.store(g).values() if r.get("status") != "dropped"] if sloth else [],
-            "sloth": is_sloth(j), "cards": cards_of(g) if is_sloth(j) else [], "pad": pad_entries(g)}
-
-
-def session_dir(j):
-    cwd = j.get("cwd") or {}
-    return cwd.get("builder" if "builder" in roles_of(j) else "coordinator")
+            "sloth": sloth, "cards": cards_of(g) if sloth else [], "perms": perms, "pad": pad_entries(g),
+            "files_shown": [e for e in R.jsonl(g / "window-events.jsonl") if e.get("kind") == "show_file"]}
 
 
 MODELS = {}  # terminal name → "opus · high", read once from how the session was started
@@ -204,7 +284,7 @@ def model_of(issue, j, role):
     name = f"{issue}-{role}"
     if name not in MODELS:
         try:
-            argv = json.loads(T.hc("get", name) or "{}").get("argv") or []
+            argv = json.loads(R.hc("get", name) or "{}").get("argv") or []
             pick = lambda flag: argv[argv.index(flag) + 1] if flag in argv[:-1] else None
             MODELS[name] = f"{pick('--model')} · {pick('--effort')}" if pick("--model") and pick("--effort") else None
         except (ValueError, AttributeError):
@@ -228,21 +308,24 @@ USAGE = re.compile(r"(session\s+\d+%\s+resets\s+[^│|\n]+?)\s*[│|]\s*(weekly\
 def usage_of(issue):
     """How much of the account's allowance is used, as the coordinator's own status line says it ("session 23% resets
     08:30 │ weekly 27% resets Wed 15:30"); None when its status line does not say."""
-    m = USAGE.search(T.ANSI.sub("", T.hc("read", f"{issue}-coordinator") or ""))
+    m = USAGE.search(R.ANSI.sub("", R.hc("read", f"{issue}-coordinator") or ""))
     return f"{m[1].strip()} │ {m[2].strip()}" if m else None
 
 
 def point_steps(g, n, agreed):
-    """[{step, latest}] for each plan row; row i is point i (the coordinator lists the points in the plan's table, in
-    order). done: decisions.md records the point checked; testing: its build report is in; building: the plan is
-    agreed and its brief is written; else planned. latest: the first line under "## For the human" of its newest
-    report, so the user reads the result the team wrote for them, never a screen fragment."""
+    """[{step, latest}] for each plan row, from the point that covers it (group_read row_points). done: decisions.md records the
+    point checked; testing: its build report is in; building: the plan is agreed and its brief is written; else
+    planned. latest: the first line under "## For the human" of its newest report, so the user reads the result the
+    team wrote for them, never a screen fragment."""
     try:
         dec = (g / "decisions.md").read_text(errors="replace")
     except OSError:
         dec = ""
     out = []
-    for i in range(1, n + 1):
+    for i in R.row_points(g, n).values():
+        if i is None:  # a row no point covers yet
+            out.append({"step": "planned", "latest": "", "point": None})
+            continue
         reps = sorted({*g.glob(f"reports/point-{i}-*.md"), *g.glob(f"reports/{i}-*.md")}, key=lambda f: f.stat().st_mtime)
         if re.search(rf"\bpoint {i} checked\b", dec):
             step = "done"
@@ -252,7 +335,7 @@ def point_steps(g, n, agreed):
             step = "building"
         else:
             step = "planned"
-        out.append({"step": step, "latest": human_line(reps[-1]) if reps else ""})
+        out.append({"step": step, "latest": human_line(reps[-1]) if reps else "", "point": i})
     return out
 
 
@@ -262,111 +345,64 @@ def human_line(f):
         text = f.read_text(errors="replace")
     except OSError:
         return ""
-    m = re.search(r"^## For the human\s*\n((?:\s*\n)*)([^\n#][^\n]*)", text, re.M)
+    m = re.search(r"^## For the human[ \t]*\n((?:[ \t]*\n)*)([^\n#][^\n]*)", text, re.M)  # no nested open-ended runs: linear time
     return re.sub(r"^[-*\s]+|\*\*", "", m[2]).strip()[:160] if m else ""
 
 
 def team(issue, g):
-    j = T.load(g / "group.json", {})
-    ok, snap = T.team_snapshot(issue)
-    sessions, cwds = j.get("sessions") or {}, j.get("cwd") or {}
+    j = R.load(g / "group.json", {})
+    ok, snap = R.team_snapshot(issue, R.roles_of(j))
+    sessions, agents = j.get("sessions") or {}, j.get("agents") or {}
+    try:
+        smith_on = "agent-smith" in R.SET.parts(g)["connections"]["tools"]  # the tools the engine gives the sessions
+    except R.SET.Wrong:
+        smith_on = False
     out = {}
-    for r in roles_of(j):
+    for r in R.roles_of(j):
         st, lines = snap[r]
-        helpers = (T.session_helpers(cwds[r], sessions[r]) if sessions.get(r) and cwds.get(r) else T.screen_helpers(lines))
-        out[r] = {"state": st, "glimpse": "not running" if st == "stopped" else T.glimpse(lines),
-                  "helpers": [{"running": a, "what": b, "ago": None if c is None else T.ago(c)} for a, b, c in helpers[:5]],
-                  "smith": T.smith_chat(cwds.get(r), sessions[r]) if sessions.get(r) else None,
-                  "model": None if st == "stopped" else model_of(issue, j, r), "notice": notice_of(lines), "session": sessions.get(r),
-                  "asked": T.last_asked(cwds[r], sessions[r]) if sessions.get(r) and cwds.get(r) else None}
+        asked = R.last_task(g, r)
+        out[r] = {"state": st, "glimpse": "not running" if st == "stopped" else R.glimpse(lines),
+                  "helpers": [{"running": a, "what": b, "ago": None if c is None else R.ago(c)} for a, b, c in R.screen_helpers(lines)[:5]],
+                  "smith": R.smith_log(g, r, smith_on),
+                  "model": model_of(issue, j, r), "notice": notice_of(lines), "session": sessions.get(r),
+                  "asked": asked and asked[:2],
+                  # kind: the role card it works under (readonly, tester, builder ...); member: the user added it to this running task
+                  "kind": "coordinator" if j.get("card") == "solo" and r == "coordinator" else str((agents.get(r) or {}).get("role") or r),
+                  "member": bool((agents.get(r) or {}).get("member"))}
     usage = usage_of(issue) if snap.get("coordinator", ("stopped",))[0] != "stopped" else None
-    changes = T.changed_files(session_dir(j))
+    changes = changes_now(R.session_dir(j), [st for st, _ in snap.values()])
     # the tree of files not committed yet; a repository with none is left out. None: the folder holds no repository.
-    tree = None if changes is None else T.tree_rows([(r, f) for r, f in changes if f])
-    return {"ok": ok, "team": out, "links": T.group_links(g), "changes": tree, "usage": usage}
+    tree = None if changes is None else R.tree_rows([(r, f) for r, f in changes if f])
+    return {"ok": ok, "team": out, "links": R.group_links(g), "changes": tree, "usage": usage,
+            "progress": R.progress(g, issue, R.roles_of(j), snap),  # what each session is on: the status bar's items
+            "board": A.board(g)}
 
 
-HINT = re.compile(r"\b(Esc|Enter) to (cancel|confirm|exit)\b|\bto (navigate|select)\b", re.I)  # a dialog's own key hints
-CURSOR = re.compile(r"^\s*❯\s+(\S.*?)\s*$")
-OPTION = re.compile(r"^\s*(?:❯\s*)?(\d+)\.\s+(\S.*?)\s*$")
-ABOVE = 12  # lines above the options that say what is being asked
+CHANGES = {}  # folder -> (when it was read, its changed files)
+WROTE = [0]  # the window's own changes so far, Source Control's aside: each one makes the next team read run git again
 
 
-def run_around(lines, at, fits):
-    """(first, last) of the neighbouring lines around lines[at] that fit; a blank line or a key hint ends the run."""
-    ok = lambda i: 0 <= i < len(lines) and lines[i].strip() and not HINT.search(lines[i]) and fits(lines[i])
-    first = last = at
-    while ok(first - 1):
-        first -= 1
-    while ok(last + 1):
-        last += 1
-    return first, last
+def wrote(fn):
+    """A request that changes files or makes a session work: the next team read runs git again."""
+    def run(*args, **kwargs):
+        WROTE[0] += 1
+        return fn(*args, **kwargs)
+    return run
 
 
-def numbered_of(lines):
-    """A Claude Code prompt with numbered options: (question, [(n, label)], the lines that make this prompt).
-    Only the block of options the cursor ❯ is in counts, and it must read 1, 2, 3 ...: a numbered list in the
-    session's own text above is not the prompt (talk.py prompt_of takes every numbered line near the bottom)."""
-    at = next((i for i in range(len(lines) - 1, -1, -1) if re.match(r"^\s*❯\s*\d+\.\s+\S", lines[i])), None)
-    if at is None:
-        return None
-    col = OPTION.match(lines[at]).start(1)  # every option's number sits in this column
-    indent = lambda l: len(l) - len(l.lstrip())
-    first, last = run_around(lines, at, lambda l: (m := OPTION.match(l)) and m.start(1) == col or (not OPTION.match(l) and indent(l) > col))
-    options = []
-    for l in lines[first:last + 1]:
-        if (m := OPTION.match(l)) and m.start(1) == col:
-            options.append([m[1], m[2]])
-        elif options:  # a long label that wrapped onto the next line
-            options[-1][1] += " " + l.strip()
-    if [n for n, _ in options] != [str(i + 1) for i in range(len(options))]:
-        return None
-    above = [l.strip() for l in lines[max(0, first - ABOVE):first] if l.strip()]
-    asks = [l for l in above if not l.startswith(("●", "⎿"))]
-    question = next((l for l in reversed(asks) if l.endswith("?")), asks[-1] if asks else "It asks you to choose")
-    return question, [tuple(o) for o in options], above + [l.rstrip() for l in lines[first:last + 1]]
-
-
-def menu_of(lines):
-    """A Claude Code choice list without numbers: its cursor ❯ sits on one option and Enter confirms ('Is this a
-    project you trust?'). Returns (all the text above the options, [(n, label)] numbered from 1 in screen order,
-    the option the cursor is on, the lines that make this prompt); None when there is no such list."""
-    at = next((i for i in range(len(lines) - 1, 0, -1)
-               if CURSOR.match(lines[i]) and not OPTION.match(lines[i]) and not T.RULE.match(lines[i - 1])), None)
-    if at is None:
-        return None
-    col = CURSOR.match(lines[at]).start(1)  # every option's text starts in the cursor line's text column
-    first, last = run_around(lines, at, lambda l: len(l) - len(l.lstrip()) == col and not l.lstrip().startswith("❯"))
-    if last == first:
-        return None
-    rule = max((i for i in range(first) if T.RULE.match(lines[i])), default=max(0, first - ABOVE) - 1)
-    above = [l.strip() for l in lines[rule + 1:first] if l.strip()]
-    labels = [CURSOR.match(l)[1] if i == at else l.strip() for i, l in enumerate(lines[first:last + 1], first)]
-    return ("\n".join(above) or "It asks you to choose", [(str(i + 1), label) for i, label in enumerate(labels)], at - first + 1,
-            above + [l.rstrip() for l in lines[first:last + 1]])
-
-
-def squeezed(lines):
-    """The lines with each run of empty rows cut to one, and herdr's own remark about the screen left out. A tall
-    terminal leaves dozens of empty rows between a question and the bottom of the screen; counted as lines, they
-    pushed the question out of the part the window reads."""
-    out = []
-    for l in lines:
-        bare = T.ANSI.sub("", l).strip()
-        if bare.startswith("[hc] ") or (not bare and (not out or not T.ANSI.sub("", out[-1]).strip())):
-            continue
-        out.append(l)
-    return out
+def changes_now(folder, states):
+    """The folder's uncommitted files: git runs only while a session works, when a state or the window's own changes
+    move, and every 30 s otherwise, so an edit in the user's own terminal shows within 30 s."""
+    key = (WROTE[0], SCM.WROTE[0], int(time.time() // 30), tuple(states))
+    hit = CHANGES.get(folder)
+    if "working" in states or not hit or hit[0] != key:
+        CHANGES[folder] = hit = (key, R.changed_files(folder))
+    return hit[1]
 
 
 def running(issue, role):
-    """Is this role's terminal alive? herdr keeps the last screen of an ended terminal and still hands it out, so a
-    screen alone never shows that: a session killed at a prompt would look as if it were still asking."""
-    try:
-        live = json.loads(T.hc("ls", "--json", "--label", f"group={issue}") or "{}").get("terminals", [])
-    except (ValueError, AttributeError):
-        return False
-    return any(t.get("name") == f"{issue}-{role}" and t.get("state") in (None, "live") for t in live)
+    """Is this role's terminal alive? A session killed at a prompt would otherwise look as if it were still asking."""
+    return f"{issue}-{role}" in R.live_terminals(issue)[1]
 
 
 def prompt_on(issue, role):
@@ -376,14 +412,14 @@ def prompt_on(issue, role):
     same choices still differ, so an answer can never land on a prompt the user did not see."""
     if not running(issue, role):
         return "", None
-    raw = T.hc("read", "--lines", "300", f"{issue}-{role}") or ""
-    if not T.at_prompt(raw):
+    raw = R.hc("read", "--lines", "300", f"{issue}-{role}") or ""
+    if not R.at_prompt(raw):
         return raw, None
-    lines = squeezed([T.ANSI.sub("", l) for l in raw.rstrip().splitlines()])[-60:]
-    if p := numbered_of(lines):
+    lines = R.prompt_lines(raw)
+    if p := R.numbered_of(lines):
         question, options, block = p
         found = {"question": question, "options": options, "keys": {n: [n] for n, _ in options}}
-    elif m := menu_of(lines):
+    elif m := R.menu_of(lines):
         question, options, cursor, block = m
         found = {"question": question, "options": options, "menu": True,
                  "keys": {n: ["down" if int(n) > cursor else "up"] * abs(int(n) - cursor) + ["enter"] for n, _ in options}}
@@ -394,20 +430,105 @@ def prompt_on(issue, role):
 
 def peek(issue, g, role):
     raw, p = prompt_on(issue, role)
-    lines = squeezed(T.mirror_lines(raw))
-    while lines and not T.ANSI.sub("", lines[0]).strip():  # a young session's screen starts with empty rows
+    lines = R.squeezed(R.mirror_lines(raw))
+    while lines and not R.ANSI.sub("", lines[0]).strip():  # a young session's screen starts with empty rows
         lines.pop(0)
     return {"lines": lines, "prompt": p and {k: p[k] for k in p if k != "keys"}}
 
 
-def diff(issue, g, repo, path, letter="M"):
-    if repo not in [str(r) for r in T.repositories(session_dir(T.load(g / "group.json", {})))]:
+def repos_of(g):
+    """The task's repositories, as text: the only ones a Source Control request may name."""
+    return [str(r) for r in R.repositories(R.session_dir(R.load(g / "group.json", {})))]
+
+
+def scm(issue, g):
+    """The Source Control view: each repository of the task as scm.py view reads it, in the same order. A repository git
+    cannot read is the one row with an error; only when none can be read is the whole view an error."""
+    repos = repos_of(g)
+    with ThreadPoolExecutor(max(1, len(repos))) as pool:  # a slow repository holds up only its own row
+        views = list(pool.map(SCM.view, repos))
+    if repos and all(v.get("error") for v in views):
+        return {"error": " ".join(v["error"] for v in views)}
+    return {"repos": views}
+
+
+def task_folders(g):
+    """The folders ai_sloth tasks work in, this one's too, wherever their sessions run."""
+    found = set()
+    for d in [g, *g.parent.glob("sloth-*")]:
+        j = R.load(d / "group.json", {})
+        if isinstance(j, dict) and (d == g or j.get("front") == "ai_sloth"):
+            found |= {Path(c).resolve() for c in (j.get("cwd") or {}).values() if c}
+    return found
+
+
+def scm_worktree_remove(issue, g, repo, path, force=False):
+    """Delete Worktree, never a folder an ai_sloth task works in, nor one that holds such a folder."""
+    gone = Path(str(path)).resolve()
+    if any(gone == f or gone in f.parents for f in task_folders(g)):
+        return {"ok": False, "status": f"Not deleted: an ai_sloth task works in {path}."}
+    return SCM.worktree_remove(repo, path, force)
+
+
+def blob(repo, spec):
+    """A file's bytes as git keeps them (rev:path; :path for the index); None when that side has no such file."""
+    try:
+        r = subprocess.run(["git", "--no-optional-locks", "-C", repo, "cat-file", "blob", spec], capture_output=True, timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return r.stdout if r.returncode == 0 else None
+
+
+def disk(repo, path):
+    f = Path(repo) / path
+    try:
+        return f.read_bytes() if f.is_file() else None
+    except OSError:
+        return None
+
+
+def as_text(data):
+    # final=False drops a character cut in half at the limit instead of showing a broken one
+    return codecs.getincrementaldecoder("utf-8")("replace").decode((data or b"")[:FT.LIMIT], final=len(data or b"") <= FT.LIMIT)
+
+
+DIFF_LETTER = {"M": "M", "A": "A", "D": "D", "R": "M", "U": "A", "C": "M"}  # a Source Control letter, as file_diff reads it
+
+
+def diff(issue, g, repo, path, letter="M", stage=None, commit=None):
+    """One file's diff: HEAD against the disk; stage "staged" HEAD against the index, "changes" the index against the
+    disk; commit (a hash) its first parent against it. Also the whole file before and after ("" for a side that has
+    none, both "" when either is binary), each up to LIMIT bytes."""
+    if repo not in repos_of(g):
         return {"error": "not one of this group's repositories"}
-    rows = T.diff_lines(T.file_diff(repo, path, letter))
+    if letter not in DIFF_LETTER:
+        return {"error": "not a kind of change this window knows"}
+    if stage not in (None, "staged", "changes"):
+        return {"error": "not a part of the Source Control view this window knows"}
+    try:
+        FT.locate(repo, path)  # the file page's own rules: nothing outside the repository, nothing named like a secret
+    except ValueError as e:
+        return {"error": str(e)}
+    if commit is not None:
+        found = SCM.commit_of(repo, commit)
+        if not found:
+            return {"error": "not a commit of this repository"}
+        text, before, after = R.git(repo, SCM.LITERAL, "diff", found[1], found[0], "--", path), blob(repo, f"{found[1]}:{path}"), blob(repo, f"{found[0]}:{path}")
+    elif stage == "staged":
+        text, before, after = R.git(repo, SCM.LITERAL, "diff", "--cached", "--", path), blob(repo, f"HEAD:{path}"), blob(repo, f":{path}")
+    elif stage == "changes":
+        before, after = blob(repo, f":{path}"), disk(repo, path)
+        text = R.git(repo, SCM.LITERAL, "diff", "--", path) if before is not None else R.git(repo, "diff", "--no-index", "--", "/dev/null", path, ok=(0, 1))
+    else:
+        text, before, after = R.file_diff(repo, path, DIFF_LETTER[letter]), blob(repo, f"HEAD:{path}"), disk(repo, path)
+    rows = R.diff_lines(text or "")  # as it is: only the user sees the window
     add, rem = sum(r[2] == "+" for r in rows), sum(r[2] == "-" for r in rows)
     rows = rows[1:] if rows and rows[0][2] == "@" else rows  # a hunk break only between hunks
-    left, right = T.side_by_side(rows)
-    return {"one": [(o if s != "+" else n, s, t) for o, n, s, t in rows], "left": left, "right": right, "add": add, "rem": rem}
+    left, right = R.side_by_side(rows)
+    binary = any(b"\0" in d[:FT.LIMIT] for d in (before, after) if d)
+    # a one-column row also carries the line a comment on it cites: the new file's number, the old one for a removed line
+    return {"one": [(o if s != "+" else n, s, t, o if s == "-" else n) for o, n, s, t in rows], "left": left, "right": right, "add": add, "rem": rem,
+            "before": "" if binary else as_text(before), "after": "" if binary else as_text(after), "binary": binary}
 
 
 def attached(files):
@@ -420,61 +541,52 @@ def attached(files):
     return f"\n[attached by the user, open each with the Read tool: {'; '.join(parts)}]" if parts else ""
 
 
-def record(g, name, row):
-    with open(g / name, "a") as fh:
-        fh.write(json.dumps(row) + "\n")
-
-
+@wrote
 def send(issue, g, line, files=None, role=None, smith=False, plan_version=None):
-    """talk.py _submit: a line to a team member's session, a yes to the plan the user is looking at, or a message
-    to the coordinator. Returns {"ok", "status"}; nothing is recorded unless herdr took the line."""
-    line, extra = line.strip(), attached(files)
-    row = {"at": T.now(), "text": line, **({"files": files} if files else {})}
-    to = role or "coordinator"
-    sloth = is_sloth(T.load(g / "group.json", {}))
+    """A line to a team member's session, a yes to the plan the user is looking at, or a message to the coordinator
+    (group_read user_line decides which, as for the terminal talk app). Returns {"ok", "status"}; nothing is recorded
+    unless herdr took the line."""
+    line, to = line.strip(), role or "coordinator"
+    sloth = is_sloth(R.load(g / "group.json", {}))
     with SENDING:
-        if sloth and not role and T.is_approval(line):  # a typed yes approves nothing in an ai_sloth task
+        if sloth and not role and R.is_approval(line):  # a typed yes approves nothing in an ai_sloth task
             waiting = [c for c in C.listing(g) if c["state"] == "waiting" and c["newest"]]
             if waiting:
                 return {"ok": False, "status": f"Not sent: a typed yes approves nothing here. Use Approve on the card ({waiting[0]['title']})."}
-        # a line is pasted and entered: at a question of the session's own it would confirm whatever is highlighted
-        if T.at_prompt(T.hc("read", f"{issue}-{to}") or ""):
-            return {"ok": False, "status": f"Not sent: the {to} waits at a question of its own. Answer that first"
-                    + (" with a button above." if role else ": click the amber line at the top.")}
+        act = R.user_line(g, line, role=role, smith=smith, asking=R.at_prompt(R.hc("read", f"{issue}-{to}") or ""),
+                          shown=plan_version, waits=None if sloth else "disk", extra=attached(files), files=files)
+        if act.get("refused") == "asking":
+            return {"ok": False, "asking": to, "status": f"Not sent. Answer the {to}'s question first"
+                    + (": use a button above." if role else ": the amber line above.")}
+        if act.get("refused") == "plan not shown":
+            return {"ok": False, "status": "Not sent as a yes: the plan is not on your screen. Open the Chat tab, read the plan, then type yes."}
+        if act.get("refused"):
+            return {"ok": False, "status": f"The plan just changed to version {act['version']}. Read it, then type yes again."}
+        ok = R.hc_ok("send", f"{issue}-{to}", act["text"])
+        if ok:
+            for name, row in act["rows"]:
+                R.record(g, name, row)
         if role:
-            text = f"[from the user] ask Agent Smith: {line}" if smith else f"[from the user] {line}"
-            ok = T.hc_ok("send", f"{issue}-{role}", text + extra)
             return {"ok": ok, "status": (f"Sent to the {role}" + (" for Agent Smith." if smith else ".")) if ok else
                     f"Not sent: the {role} is not running, or its session could not be reached."}
-        p = T.read_plan(g / "plan.md")
-        n = len(T.jsonl(g / "talk-sent.jsonl")) + 1  # the coordinator answers message n with a note marked re:n
-        if not sloth and p and not approval(g, p["version"]) and T.is_approval(line):
-            if plan_version is None:  # the window was not showing the plan: a yes there is not a yes to the plan
-                return {"ok": False, "status": "Not sent as a yes: the plan is not on your screen. Press Esc for the chat, read the plan, then type yes."}
-            if plan_version != p["version"]:  # changed under the user's eyes: never approve unseen text
-                return {"ok": False, "status": f"The plan just changed to version {p['version']}. Read it, then type yes again."}
-            msg = f"[from the user, message {n}] yes — approves plan version {p['version']}"
-            if line.lower().strip(" .!") not in ("yes", "go"):
-                msg += f' (their words: "{line}")'
-            if not T.hc_ok("send", f"{issue}-coordinator", msg + extra):
-                return {"ok": False, "status": "Not sent: the coordinator is not running, or its session could not be reached. The plan is not agreed."}
-            record(g, "plan-approvals.jsonl", {"version": p["version"], "at": T.now(), "text": line})
-            record(g, "talk-sent.jsonl", row)
-            return {"ok": True, "status": f"Plan version {p['version']} agreed and sent to the coordinator."}
-        ok = T.hc_ok("send", f"{issue}-coordinator", f"[from the user, message {n}] {line}" + extra)
-        if ok:
-            record(g, "talk-sent.jsonl", row)
+        if act["agreed"] is not None:
+            return {"ok": ok, "status": f"Plan version {act['agreed']} agreed and sent to the coordinator." if ok else
+                    "Not sent: the coordinator is not running, or its session could not be reached. The plan is not agreed."}
         return {"ok": ok, "status": "Sent to the coordinator." if ok else
                 "Not sent: the coordinator is not running, or its session could not be reached."}
 
 
-def answer_question(issue, g, q, picked=None, text=""):
+@wrote
+def answer_question(issue, g, q, picked=None, text="", reject=False):
     """The user answers a waiting question in its own box: the choices they ticked and what they typed go to the
-    coordinator as one line that names the question (Q2: ...), which is what marks it answered."""
-    notes, sent = T.jsonl(g / "inbox.jsonl"), T.jsonl(g / "talk-sent.jsonl")
-    asks = [n for n in notes if T.KINDS.get(n.get("kind"), ("", ""))[1]]
-    if q not in T.open_questions(notes, sent):
+    coordinator as one line that names the question (Q2: ...), which is what marks it answered. `reject`: the user
+    will not answer it (asked before what they are doing now, say); the same kind of line tells the team to move on."""
+    notes, sent = R.jsonl(g / "inbox.jsonl"), R.jsonl(g / "talk-sent.jsonl")
+    asks = [n for n in notes if R.KINDS.get(n.get("kind"), ("", ""))[1]]
+    if q not in R.open_questions(notes, sent):
         return {"ok": False, "status": f"Not sent: question {q} is answered already, or is no longer there."}
+    if reject:
+        return send(issue, g, f"Q{q}: rejected — the user will not answer this question. Stop waiting for it and carry on without it.")
     form = asks[q - 1].get("answer") or {"type": "text", "choices": []}
     picked, text = [str(p) for p in picked or []], str(text or "").strip()
     if any(p not in form["choices"] for p in picked) or (form["type"] == "one" and len(picked) > 1):
@@ -484,10 +596,34 @@ def answer_question(issue, g, q, picked=None, text=""):
     return send(issue, g, f"Q{q}: " + "; ".join(picked) + (" — " if picked and text else "") + text)
 
 
-def card_answer(issue, g, id, version, hash, choice, text=""):
+def always_refused(g, card):
+    """Why this card's kind may not be approved always; None when it may. The task's permissions say which kinds are
+    asked every time, and a push or a pull request to a repository's main branch is asked every time whatever they say."""
+    kind = card["kind"]
+    # these hold how the work is done, or let a broken rule stand, so the user's own click answers each one
+    if kind in ("approach", "deviation", "waiver"):
+        return f"Every {kind} card is answered by you, in vibe mode too."
+    if R.SET.for_task(g)["permissions"].get(kind) != "ask":
+        return f"This task's permissions ask for every {kind} card each time."
+    if kind in ("push", "pull-request"):
+        e = card["exact"]
+        branch, remote = (e["branch"], e["remote"]) if kind == "push" else (e["base"], "origin")
+        head = C.git(e["repo"], "symbolic-ref", "--short", f"refs/remotes/{remote}/HEAD") or ""
+        if branch in {"main", "master", head.split("/", 1)[-1]}:
+            return f"A {'push' if kind == 'push' else 'pull request'} to {branch} is asked every time, in vibe mode too."
+    return None
+
+
+@wrote
+def card_answer(issue, g, id, version, hash, choice, text="", vibe=None, steps=None):
     """The user's own click on a card: Approve, Change or Reject. Recorded only for the newest version, with the very
     content that was on screen (hash), and only once. The record is the user's act: it stays even when the coordinator
-    cannot be told right now."""
+    cannot be told right now.
+    steps (an approach card only): {step id: "approve" or "reject"} for every step of the card; choice is then
+    "approve" when any step is approved, "reject" when every one is rejected.
+    vibe (given only by the window's own process, never by its page): {"always": [kinds], "grant": bool}. With grant
+    the click is "Approve always" for this card's kind; without it the window approves the card itself, because the
+    user chose "Approve always" for its kind earlier in this run. Both are refused for a kind that is asked every time."""
     text = str(text or "").strip()
     with SENDING:
         card = next((c for c in C.listing(g) if c["id"] == id and c["version"] == version), None)
@@ -495,26 +631,120 @@ def card_answer(issue, g, id, version, hash, choice, text=""):
             return {"ok": False, "status": "Not recorded: this card changed or was answered already. Look at the card that is on screen now."}
         if choice not in ("approve", "change", "reject"):
             return {"ok": False, "status": "Not recorded: the answer is Approve, Change or Reject."}
+        if choice == "change" and card["kind"] == "deviation":
+            return {"ok": False, "status": "Not recorded: a deviation card is answered Accept or Reject."}
+        if choice == "change" and card["kind"] == "waiver":
+            return {"ok": False, "status": "Not recorded: a waiver card is answered Approve or Reject."}
         if choice == "change" and not text:
             return {"ok": False, "status": "Say what to change, then press Change again."}
-        record(g, "card-answers.jsonl", {"id": id, "version": version, "hash": hash, "kind": card["kind"], "choice": choice,
-                                         "text": text, "at": T.now(), "by": "window"})
+        if steps is not None:
+            if card["kind"] != "approach":
+                return {"ok": False, "status": "Not recorded: only an approach card is answered step by step."}
+            ids = [str(s.get("step", n)) for n, s in enumerate(card["exact"]["steps"], 1)]
+            steps = {str(k): v for k, v in steps.items()} if isinstance(steps, dict) else None
+            if steps is None or set(steps) != set(ids) or not all(v in ("approve", "reject") for v in steps.values()):
+                return {"ok": False, "status": f"Not recorded: answer every step of this card ({', '.join(ids)}), each with approve or reject."}
+            if choice != ("approve" if "approve" in steps.values() else "reject"):
+                return {"ok": False, "status": "Not recorded: the card is approved when any step is, and rejected when every step is."}
+        auto = False
+        if vibe is not None:
+            why = "Only an approval can be given always." if choice != "approve" else always_refused(g, card)
+            if not why and not vibe.get("grant") and card["kind"] not in (vibe.get("always") or []):
+                why = f"You have not chosen Approve always for {card['kind']} cards."
+            if why:
+                return {"ok": False, "status": f"Not approved always: {why} Answer this card yourself."}
+            auto = not vibe.get("grant")
+        R.record(g, "card-answers.jsonl", {"id": id, "version": version, "hash": hash, "kind": card["kind"], "choice": choice,
+                                         "text": text, "at": R.now(), "by": "always" if auto else "window", **({"steps": steps} if steps else {})})
         if choice == "approve" and card["kind"] == "implement":  # the plan's yes, where every reader of the plan looks for it
-            record(g, "plan-approvals.jsonl", {"version": card["exact"]["plan_version"], "at": T.now(), "text": f"approved card {id} version {version}"})
+            R.record(g, "plan-approvals.jsonl", {"version": card["exact"]["plan_version"], "at": R.now(), "text": f"approved card {id} version {version}"})
         words = {"approve": "Approve", "change": f"Change: {text}", "reject": f"Reject: {text}" if text else "Reject"}[choice]
-        told = not T.at_prompt(T.hc("read", f"{issue}-coordinator") or "") and T.hc_ok(
+        if steps:  # "Approve: steps 1, 3 approved; step 2 rejected, revise it before work on it starts", in the card's order
+            said = [f"{'step' if len(got) == 1 else 'steps'} {', '.join(got)} {verb}" for answer, verb in (("approve", "approved"), ("reject", "rejected"))
+                    if (got := [i for i in ids if steps[i] == answer])]
+            them = "it" if list(steps.values()).count("reject") == 1 else "them"
+            words = f"{choice.capitalize()}: " + "; ".join(said) + (f", revise {them} before work on {them} starts" if "reject" in steps.values() else "")
+        if auto:  # the coordinator is told it was not a click on this card: the user allowed its kind for this run
+            words += f" (automatic: the user's position for this run approves {card['kind']} cards)"
+        told = not R.at_prompt(R.hc("read", f"{issue}-coordinator") or "") and R.hc_ok(
             "send", f"{issue}-coordinator", f"[from the user, card {id} version {version} ({card['kind']})] {words}")
-        did = {"approve": "Approved", "change": "Change asked", "reject": "Rejected"}[choice]
-        return {"ok": True, "told": told, "status": f"{did}: {card['title']}." + (
+        did = "Approved automatically" if auto else {"approve": "Accepted" if card["kind"] == "deviation" else "Approved", "change": "Change asked", "reject": "Rejected"}[choice]
+        put_back = " The builder is asked to put back the files listed; the work stays paused." if card["kind"] == "deviation" and choice == "reject" else ""
+        return {"ok": True, "told": told, "kind": card["kind"], "status": f"{did}: {card['title']}.{put_back}" + (
             "" if told else " Your answer is recorded, but the coordinator could not be told right now; it sees it when it lists the cards.")}
 
 
-def term_mark(issue, g, term, status):
-    """The user's own answer to one of the task's words: ok (fine, keep using it) or dropped (do not use this word)."""
+@wrote
+def permission_answer(issue, g, id, choice):
+    """The user's Allow or Deny on a session's permission card: recorded once, only while its hook still waits."""
+    if choice not in ("allow", "deny"):
+        return {"ok": False, "status": "Not recorded: the answer is Allow or Deny."}
     with SENDING:
-        if not TM.mark(g, status, term):
-            return {"ok": False, "status": "That word is not in this task's list."}
-    return {"ok": True, "status": f'"{term}" is fine to use.' if status == "ok" else f'"{term}" will not be used again: a note that uses it is refused.'}
+        p = next((x for x in C.permission_cards(g) if x["id"] == id), None)
+        if not p or p["state"] != "waiting":
+            return {"ok": False, "status": "Not recorded: this permission was answered already, or its session stopped waiting (its terminal asks now)."}
+        R.record(g, "permission-answers.jsonl", {"id": id, "choice": choice, "at": R.now(), "by": "window"})
+    return {"ok": True, "status": f"{'Allowed' if choice == 'allow' else 'Denied'}: the {p['role']}'s {p['tool']}."}
+
+
+def settings_get(issue, g):
+    """What the settings pages show: every preset, what holds for every task, and what this task changed for itself."""
+    return R.SET.overview(g)
+
+
+def settings_card(issue, g, role, folder=None):
+    """A role's card as a session would get it: the preset folder's own, else the built-in. For a member the Team page
+    adds with a role no other member has yet. Only a folder inside the presets folder is read."""
+    if role not in R.SET.ROLES:
+        return {"error": f"no role named {role}"}
+    home = Path(R.SET.presets_dir()).resolve()
+    own = Path(folder).resolve() if folder else None
+    if own and home not in own.parents:
+        return {"error": "that folder is not a preset folder"}
+    return {"text": R.SET.role_text(role, own), "changed": bool(own and (own / "roles" / f"{role}.md").is_file())}
+
+
+def settings_check(issue, g, preset=None):
+    """The skills and tools a preset names that this computer lacks, for the warning before a task starts."""
+    try:
+        return R.SET.check(preset or None)
+    except R.SET.Wrong as e:
+        return {"missing_skills": [], "missing_tools": [], "problem": str(e)}
+
+
+def settings_do(issue, g, action, data=None):
+    """One change made on a settings page. Checked whole first: a change that is wrong in one part saves nothing."""
+    with SENDING:
+        try:
+            said = R.SET.act(str(action), data, g)
+        except R.SET.Wrong as e:
+            return {"ok": False, "status": f"Not saved: {e}", "settings": R.SET.overview(g)}
+    return {"ok": True, "status": said, "settings": R.SET.overview(g)}
+
+
+def rules_show(issue, g):
+    """The rules table: every rule in the global notepads, what is wrong in them, and the notepads by file name, for
+    their tabs. rules.py reads the rules, as the sessions' check does. Also what a card that names a rule reads."""
+    out = rules_cli("show")[1]
+    if not isinstance(out, dict) or "rules" not in out:
+        return {"error": " ".join(out.get("problems") or []) or "The notepads could not be read."}
+    return {**out, "notepads": notepads_list(issue, g)["notepads"]}
+
+
+def lint_repo(issue, g, run=False, report=False):
+    """Run a lint check, from the Rules page: with run, every lint rule that holds over each task repository (rules.py
+    lint-repo, which keeps the answer); without, the last answer kept, from the page or a session's lint_repo tool.
+    report: the answer is also kept as a new global notepad (rules.py lint-report), only for the user's own button."""
+    if not run:
+        return R.load(g / "lint-repo.json", {}) or {"repos": []}
+    ok, out = rules_cli("lint-repo", str(g), timeout=600)
+    if not (ok and "repos" in out):
+        return {"error": " ".join(out.get("problems") or []) or "The repositories could not be checked."}
+    if report:
+        made, rep = rules_cli("lint-report", str(g))
+        there = made and (R.SET.notepads_dir() / f"{rep['name']}.md").exists()  # a second check in the same minute replaces it
+        out["report"] = notepad_save(f"{rep['name']}.md", rep["text"], new=not there) if made else {"ok": False, "status": "The lint report could not be written."}
+    return out
 
 
 def pad_add(issue, g, title="", text="", source=None, files=None):
@@ -523,34 +753,197 @@ def pad_add(issue, g, title="", text="", source=None, files=None):
     title, text = str(title or "").strip(), str(text or "").strip()
     if not text and not files:
         return {"ok": False, "status": "There is nothing to save yet: write or paste something first."}
-    title = title or next((l.strip().lstrip("#*- ").strip() for l in text.splitlines() if l.strip()), "") or f"Pasted {files[0]['name']}"
-    with SENDING:
-        entry = {"id": f"n{len(T.jsonl(g / 'notepad.jsonl')) + 1}", "at": T.now(), "by": "you", "title": title[:120], "text": text}
-        record(g, "notepad.jsonl", {**entry, **({"source": source} if source else {}), **({"files": files} if files else {})})
-    return {"ok": True, "id": entry["id"], "status": f"Saved on the notepad: {entry['title']}."}
+    title = (title or next((l.strip().lstrip("#*- ").strip() for l in text.splitlines() if l.strip()), "") or f"Pasted {files[0]['name']}")[:120]
+    ok, out = pad(g, "you", "write", title, text, json.dumps(source or None), json.dumps(files or None))
+    return {**pad_said(ok, out, f"Saved on the notepad: {title}."), **({"id": out.split()[-1]} if ok else {})}
 
 
 def pad_edit(issue, g, id, title="", text=""):
-    """The user changes a notepad entry: a new row with its id; readers take the newest title and text."""
+    """The user changes a notepad entry: its newest title and text are the ones read."""
     title, text = str(title or "").strip(), str(text or "").strip()
     if not text:
         return {"ok": False, "status": "There is nothing to save: the entry would be empty. Remove it instead."}
-    with SENDING:
-        old = next((e for e in pad_entries(g) if e["id"] == id), None)
-        if not old:
-            return {"ok": False, "status": "That notepad entry is gone already."}
-        record(g, "notepad.jsonl", {"id": id, "at": T.now(), "edited": T.now(), "edited_by": "you", "title": (title or old["title"])[:120], "text": text})
-    return {"ok": True, "id": id, "status": "Saved the change on the notepad."}
+    said = pad_said(*pad(g, "you", "edit", id, title, text), "Saved the change on the notepad.")
+    return {**said, **({"id": id} if said["ok"] else {})}
 
 
 def pad_remove(issue, g, id):
-    with SENDING:
-        if not any(e["id"] == id for e in pad_entries(g)):
-            return {"ok": False, "status": "That notepad entry is gone already."}
-        record(g, "notepad.jsonl", {"id": id, "at": T.now(), "removed": True})
-    return {"ok": True, "status": "Removed from the notepad."}
+    return pad_said(*pad(g, "you", "remove", id), "Removed from the notepad.")
 
 
+# The global notepads: Markdown or HTML files every task shares (guidelines, and the code rules checked in them). The
+# engine owns them (rules.py: the folder, the shipped ones copied in on the first run, a new rule's id on save); the
+# bridge checks a name at the door and asks it. The window names one by its file name ("Code guidelines.md"); rules.py
+# by its name and format.
+NOTEPAD_NAME = re.compile(r"[^\W_][\w .,()'&+-]{0,79}")  # any notepad the engine reads (rules.py NAME): no / and no leading dot
+NOTEPAD_NEW = re.compile(r"[A-Za-z0-9_-]([A-Za-z0-9 _-]{0,78}[A-Za-z0-9_-])?")  # a name the user gives a new one
+NOTEPAD_KINDS = ("md", "html")
+NOTEPAD_MAX = 512 * 1024
+
+
+def rules_cli(*args, text=None, timeout=30):
+    """One `rules.py` call: (it worked, what it answered as JSON). A refusal is {"problems": [sentences]}."""
+    r = subprocess.run([sys.executable, str(SKILL / "scripts" / "rules.py"), *args], input=text, capture_output=True, text=True, timeout=timeout,
+                       env={**os.environ, "CLAUDE_GROUP_CONFIG": str(R.SET.CONFIG)})  # the settings folder this bridge reads
+    try:
+        return r.returncode == 0, json.loads(r.stdout)
+    except ValueError:
+        return False, {"problems": [(r.stderr or r.stdout).strip() or "The notepads could not be read."]}
+
+
+def notepad_split(name, new=False):
+    """(name, format) of a notepad's file name; ValueError for a path, a leading dot or another ending."""
+    stem, dot, kind = str(name or "").rpartition(".")
+    if not dot or kind not in NOTEPAD_KINDS or not (NOTEPAD_NEW if new else NOTEPAD_NAME).fullmatch(stem):
+        raise ValueError("A notepad's name is letters, digits, spaces, - and _, then .md or .html.")
+    return stem, kind
+
+
+def notepad_of(p):
+    return {"name": f"{p['name']}.{p['format']}", "title": p["name"], "kind": p["format"]}
+
+
+def notepads_list(issue, g):
+    """Every global notepad, A to Z, with how many code or plan rules it holds; the folder, to name when there is none."""
+    out = rules_cli("notepads")[1]
+    if not isinstance(out, list):
+        return {"error": " ".join(out.get("problems") or []), "folder": str(R.SET.notepads_dir()), "notepads": []}
+    return {"folder": str(R.SET.notepads_dir()), "notepads": [{**notepad_of(p), "rules": p.get("rules", 0)} for p in out]}
+
+
+def notepad_read(issue, g, name):
+    try:
+        stem, kind = notepad_split(name)
+    except ValueError as e:
+        return {"error": str(e)}
+    ok, out = rules_cli("read", stem)
+    if not ok or out.get("format") != kind:
+        return {"error": f"There is no notepad called {name}."}
+    if len(out["text"]) > NOTEPAD_MAX:
+        return {"error": f"{name} is larger than {NOTEPAD_MAX // 1024} KB, so it is not shown."}
+    return {**notepad_of(out), "text": out["text"]}
+
+
+def notepad_check(issue, g, name, text):
+    """What a draft would hold, nothing written: {rules, problems}, a broken rule line named as a save would name it.
+    A Markdown rule line with no id yet is not one: the save gives it one."""
+    try:
+        stem, kind = notepad_split(name)
+    except ValueError as e:
+        return {"rules": [], "problems": [str(e)]}
+    out = rules_cli("check", stem, text=str(text or ""))[1]
+    if kind == "md":
+        out["problems"] = [p for p in out.get("problems") or [] if "the rule has no id" not in p]
+    return out
+
+
+def notepad_save(name, text, new):
+    """The user's Save, through the engine: a rule line it cannot read refuses the whole save and says why; a new rule
+    line gets its id. new: no notepad of that name may be there yet, of either kind."""
+    text = str(text or "")
+    try:
+        stem, kind = notepad_split(name, new)
+    except ValueError as e:
+        return {"ok": False, "status": str(e)}
+    if len(text.encode("utf-8")) > NOTEPAD_MAX:
+        return {"ok": False, "status": f"Not saved: a notepad holds at most {NOTEPAD_MAX // 1024} KB."}
+    pads = rules_cli("notepads")[1]
+    there = [p["format"] for p in pads if p["name"] == stem] if isinstance(pads, list) else []
+    if new and there:
+        return {"ok": False, "status": f"There is a notepad called {stem} already."}
+    if not new and kind not in there:
+        return {"ok": False, "status": f"There is no notepad called {name}."}
+    ok, out = rules_cli("save", stem, "--format", kind, text=text)
+    if not ok:
+        return {"ok": False, "status": "Not saved: " + " ".join(out.get("problems") or []), "problems": out.get("problems") or []}
+    added = out.get("added") or []
+    return {"ok": True, "status": f"{'Made' if new else 'Saved'} the notepad {stem}." + (f" New rules got the ids {', '.join(added)}." if added else ""),
+            **notepad_of({"name": stem, "format": kind}), "added": added}
+
+
+def notepad_write(issue, g, name, text):
+    return notepad_save(name, text, new=False)
+
+
+def notepad_new(issue, g, name, text=""):
+    return notepad_save(name, text, new=True)
+
+
+def notepad_remove(issue, g, name):
+    # shortcut: rules.py has no remove yet, so the bridge deletes the file itself, inside the folder only; use the engine's once it has one
+    try:
+        stem, kind = notepad_split(name)
+        home = R.SET.notepads_dir().resolve()
+        f = home / f"{stem}.{kind}"
+        if f.resolve().parent != home:
+            raise ValueError("That notepad is not in the notepads folder.")
+        f.unlink()
+    except ValueError as e:
+        return {"ok": False, "status": str(e)}
+    except FileNotFoundError:
+        return {"ok": False, "status": f"There is no notepad called {name}."}
+    return {"ok": True, "status": f"Removed the notepad {stem}."}
+
+
+# The skills ai_sloth sessions load: one folder of plugin folders beside config.json. The engine owns it (skills.py:
+# the first-use import, the copies, who uses a skill); the bridge checks a name at the door and asks it. Every answer
+# is the engine's JSON, or {"problems": [sentences]}.
+SKILL_BAD = {"problems": ["A skill is named <plugin>:<name>, in small letters, digits and dashes."]}
+
+
+def skills_cli(*args, text=None):
+    r = subprocess.run([sys.executable, str(SKILL / "scripts" / "skills.py"), *args], input=text, capture_output=True, text=True, timeout=120,
+                       env={**os.environ, "CLAUDE_GROUP_CONFIG": str(R.SET.CONFIG)})  # the settings folder this bridge reads
+    try:
+        return json.loads(r.stdout)
+    except ValueError:
+        return {"problems": [(r.stderr or r.stdout).strip() or "The skills could not be read."]}
+
+
+def skill_ok(full):
+    return isinstance(full, str) and SK.FULL.fullmatch(full)
+
+
+def skills_list(issue, g):
+    """Every plugin folder and its skills, the user's own first, then the rest A to Z; and Claude Code's bundled ones."""
+    out = skills_cli("list")
+    return {**out, "own": SK.OWN} if "plugins" in out else out
+
+
+def skill_read(issue, g, skill):
+    return skills_cli("read", skill) if skill_ok(skill) else SKILL_BAD
+
+
+def skill_save(issue, g, skill, text):
+    return skills_cli("save", skill, text=str(text or "")) if skill_ok(skill) else SKILL_BAD
+
+
+def skill_new(issue, g, name):
+    if not (isinstance(name, str) and SK.NAME.fullmatch(name)):
+        return {"problems": ["A skill's name is 1 to 64 small letters, digits and dashes, starting with a letter or digit."]}
+    return skills_cli("new", name)
+
+
+def skill_remove(issue, g, skill):
+    return skills_cli("remove", skill) if skill_ok(skill) else SKILL_BAD
+
+
+def skill_usage(issue, g, skill):
+    return skills_cli("usage", skill) if skill_ok(skill) else SKILL_BAD
+
+
+def skills_import_list(issue, g):
+    return skills_cli("import", "--list")
+
+
+def skills_import(issue, g, names):
+    """Copy the named skills from ~/.claude. At least one is named: with none the engine would copy its usual set."""
+    if not isinstance(names, list) or not names or not all(isinstance(n, str) and (SK.NAME.fullmatch(n) or SK.FULL.fullmatch(n)) for n in names):
+        return {"problems": ["Tick at least one skill to import."]}
+    return skills_cli("import", *names)
+
+
+@wrote
 def answer(issue, g, role, n, prompt_id):
     """The user's own click on one choice of a session's prompt. Sent only while the very prompt the window showed
     (prompt_id) is still on that session's screen."""
@@ -560,34 +953,139 @@ def answer(issue, g, role, n, prompt_id):
     label = dict(p["options"]).get(str(n)) if p and p["id"] == prompt_id else None
     if label is None:
         return {"ok": False, "status": "Not sent: that prompt is no longer on its screen."}
-    ok = T.hc_ok("keys", f"{issue}-{role}", *p["keys"][str(n)])
+    ok = R.hc_ok("keys", f"{issue}-{role}", *p["keys"][str(n)])
     return {"ok": ok, "status": f"You answered: {n}. {label}" if ok else "Not sent: the session could not be reached."}
 
 
 def task_folder(g):
-    return (T.load(g / "group.json", {}).get("cwd") or {}).get("coordinator")
+    return (R.load(g / "group.json", {}).get("cwd") or {}).get("coordinator")
 
 
-def files_list(issue, g, sub=""):
-    """One level of the task's folder, for the window's Files tree. A refusal comes back as a sentence to show."""
+def files_list(issue, g, sub="", compact=False):
+    """One level of the task's folder, for the window's Files tree (compact: VS Code's compact folders). A refusal
+    comes back as a sentence to show."""
     folder = task_folder(g)
     if not folder:
         return {"error": "This task has no folder to show."}
     try:
-        return {"entries": FT.entries(folder, sub)}
+        return {"entries": FT.entries(folder, sub, compact is True)}
     except ValueError as e:
         return {"error": str(e)}
 
 
-def files_read(issue, g, path):
-    """One file of the task's folder, read-only."""
+def files_paths(issue, g):
+    """Every file of the task's folder the Files tree shows, for the window's Go to File (ctrl+p)."""
+    folder = task_folder(g)
+    return {"paths": FT.paths(folder)} if folder else {"error": "This task has no folder to show."}
+
+
+def files_exist(issue, g, paths):
+    """Which of these paths are files of the task's folder the window may show: a chat link `path:line` is a link only for those.
+    A secret, a path outside the folder and one that is not there are all simply "no"."""
+    folder = task_folder(g)
+    out = {}
+    for p in (paths if isinstance(paths, list) else [])[:60]:
+        if not isinstance(p, str) or not p or len(p) > 300:
+            continue
+        try:
+            out[p] = bool(folder) and FT.locate(folder, p).is_file()
+        except (ValueError, OSError):  # Locked is a ValueError
+            out[p] = False
+    return {"ok": True, "exist": out}
+
+
+def files_read(issue, g, path, raw=False):
+    """One file of the task's folder; raw: as it is, with its hash, for the window's editor."""
     folder = task_folder(g)
     if not folder:
         return {"error": "This task has no folder to show."}
     try:
-        return FT.read(folder, path)
+        return FT.read(folder, path, raw=bool(raw))
     except ValueError as e:
         return {"error": str(e)}
+
+
+def backups(issue):
+    """Where the window keeps the one backup of each file the user saved: the app's own folder, never the task's."""
+    return Path(os.environ.get("AI_SLOTH_BACKUPS") or Path.home() / ".config/ai_sloth/backups") / issue
+
+
+@wrote
+def files_write(issue, g, path, text, hash=None, force=False):
+    """The user's own save from the window's editor. "changed": the file changed on disk since it was opened."""
+    folder = task_folder(g)
+    if not folder:
+        return {"error": "This task has no folder to show."}
+    try:
+        return FT.write(folder, path, text, hash, backups(issue), force=bool(force))
+    except FT.Changed as e:
+        return {"error": str(e), "changed": True}
+    except ValueError as e:
+        return {"error": str(e)}
+    except OSError as e:
+        return {"error": f"{path} could not be saved: {e.strerror}."}
+
+
+@wrote
+def files_new(issue, g, path, folder=False):
+    root = task_folder(g)
+    if not root:
+        return {"error": "This task has no folder to show."}
+    try:
+        return FT.create(root, path, bool(folder))
+    except ValueError as e:
+        return {"error": str(e)}
+
+
+@wrote
+def files_move(issue, g, path, to):
+    folder = task_folder(g)
+    if not folder:
+        return {"error": "This task has no folder to show."}
+    try:
+        return FT.move(folder, path, to)
+    except ValueError as e:
+        return {"error": str(e)}
+
+
+@wrote
+def files_delete(issue, g, path):
+    """Moved to the app's backups folder, not erased, so a mistaken delete can be undone."""
+    folder = task_folder(g)
+    if not folder:
+        return {"error": "This task has no folder to show."}
+    try:
+        return FT.delete(folder, path, backups(issue))
+    except ValueError as e:
+        return {"error": str(e)}
+
+
+def search(issue, g, query, regex=False, case=False, word=False, include="", exclude="", limit=2000):
+    """The Search view over the task's folder; filetree decides which files may be searched."""
+    folder = task_folder(g)
+    if not folder:
+        return {"error": "This task has no folder to show."}
+    try:
+        return FT.search(folder, query, bool(regex), bool(case), bool(word), include, exclude, max(1, min(int(limit), 10000)))
+    except ValueError as e:
+        return {"error": str(e)}
+
+
+@wrote
+def replace(issue, g, path, query, replacement, regex=False, case=False, word=False, line=None, start=None):
+    """The user's own Replace from the Search view: every match in one file, or the one at line and start. Saved
+    as the editor saves. "changed": the file changed on disk meanwhile."""
+    folder = task_folder(g)
+    if not folder:
+        return {"error": "This task has no folder to show."}
+    try:
+        return FT.replace(folder, path, query, replacement, backups(issue), bool(regex), bool(case), bool(word), line, start)
+    except FT.Changed as e:
+        return {"error": str(e), "changed": True}
+    except ValueError as e:
+        return {"error": str(e)}
+    except OSError as e:
+        return {"error": f"{path} could not be saved: {e.strerror}."}
 
 
 def doc_read(issue, g, path):
@@ -600,35 +1098,212 @@ def doc_read(issue, g, path):
     for folder in (g, task_folder(g)):
         if folder:
             try:
-                return FT.read(folder, path)
+                out = FT.read(folder, path)
             except ValueError as e:
                 said = str(e)
+                continue
+            # a report the team wrote (the notes folder's reports/) takes suggestions; any other file does not
+            out["report"] = folder == g and Path(g, "reports").resolve() in FT.locate(folder, path).parents
+            return out
     return {"error": said}
 
 
+def stage_now(g, agreed, steps):
+    return R.stage_of(g, bool(agreed), steps) if started(g) else 0
+
+
+def agent_sign(g):
+    """The agent's sign-off of the task's current stage, for the Agent mark of the step now; None until it signs, or in a
+    task without stages."""
+    s = ST.load(g)
+    signed = s and s is not ST.BROKEN and (s.get("signed") or {}).get("agent")
+    return f"Signed off stage {s['stage']} ({ST.NAMES[s['stage'] - 1]}): {signed['what']}" if signed else None
+
+
 def tasks(issue, g):
-    """Every ai_sloth task kept beside this one: its id, the folder it works in, and where its sessions stand:
-    stopped (none runs), asks (one waits at a question of its own), running (one is working) or idle."""
+    """Every ai_sloth task beside this one; its state is stopped (none runs), asks (one waits at a question), running
+    or idle."""
     out = []
     for d in sorted(g.parent.glob("sloth-*")):
-        j = T.load(d / "group.json", {})
+        j = R.load(d / "group.json", {})
         if not isinstance(j, dict) or j.get("front") != "ai_sloth":
             continue
-        try:
-            live = [t for t in json.loads(T.hc("ls", "--json", "--label", f"group={d.name}") or "{}").get("terminals", [])
-                    if t.get("state") in (None, "live")]
-        except (ValueError, AttributeError):
-            live = []
-        states = [(t.get("status") or {}).get("state") if isinstance(t.get("status"), dict) else t.get("status") for t in live]
+        shells = {f"{d.name}-{t}" for t in j.get("terminals") or []}  # plain shells of an older task are no sessions
+        live = {n: st for n, st in R.live_terminals(d.name)[1].items() if n not in shells}
+        states = list(live.values())
+        plan, steps = R.read_plan(d / "plan.md"), R.SET.for_task(d)["steps"]
+        agreed = R.approval(d, plan["version"]) if plan else None
         out.append({"issue": d.name, "id": j.get("name") or d.name[len("sloth-"):], "folder": str(d), "cwd": (j.get("cwd") or {}).get("coordinator"),
                     "title": j.get("task_title"),
-                    "state": "stopped" if not live else "asks" if "blocked" in states else "running" if "working" in states else "idle"})
+                    "state": "stopped" if not states else "asks" if "blocked" in states else "running" if "working" in states else "idle",
+                    "stage": steps[stage_now(d, agreed, steps)]["name"] if steps else None, "agents": [n.rsplit("-", 1)[-1][:1].upper() for n in live]})
     return {"tasks": out}
 
 
+# A report's whiteboard: the board's edits are kept in the task's folder (whiteboards/<key>.json, the key being the first
+# 16 characters of the SHA-256 of the diagram's text, made by the window) with the short text outline beside it
+# (whiteboards/<key>.txt), which is all an agent reads: its boxes, arrows and notes, never the drawing.
+WHITEBOARD_KEY = re.compile(r"[0-9a-f]{16}")
+WHITEBOARD_MAX = 5 * 1024 * 1024
+
+
+def whiteboard_load(issue, g, key):
+    if not WHITEBOARD_KEY.fullmatch(key or ""):
+        return {"ok": False, "error": "that is not a whiteboard."}
+    try:
+        return {"ok": True, "scene": json.loads((g / "whiteboards" / f"{key}.json").read_text())}
+    except (OSError, ValueError):
+        return {"ok": True, "scene": None}  # none kept yet, or a file that is not a board: the diagram starts again
+
+
+def whiteboard_save(issue, g, key, scene, outline=""):
+    if not WHITEBOARD_KEY.fullmatch(key or ""):
+        return {"ok": False, "error": "that is not a whiteboard."}
+    text = json.dumps(scene)
+    if len(text) > WHITEBOARD_MAX:
+        return {"ok": False, "error": "this whiteboard is too big to keep."}
+    d = g / "whiteboards"
+    d.mkdir(exist_ok=True)
+    for name, body in ((f"{key}.json", text), (f"{key}.txt", str(outline)[:20000] + "\n")):
+        R.save(d / name, body)
+    return {"ok": True}
+
+
+COMMENT_KINDS = ("review", "info")
+COMMENT_SEVERITY = ("blocker", "major", "minor", "info")
+COMMENT_BODY_MAX = 20000
+COMMENT_OPEN = ("open", "resolved_by_ai")  # the ones the window still shows on their line
+
+
+def comments_list(issue, g):
+    return {"ok": True, "comments": [c for c in RC.records(g) if c.get("status") != "deleted"]}
+
+
+def comment_add(issue, g, file, line, body, kind="review", end_line=None, side="new", commit=None, severity="minor", blocking=False):
+    body = (body or "").strip()
+    if not body or len(body) > COMMENT_BODY_MAX:
+        return {"ok": False, "error": "A comment needs words, and not more than 20000 characters."}
+    if (not isinstance(file, str) or not file or len(file) > 300 or file.startswith("/") or ".." in file.split("/")
+            or not isinstance(line, int) or isinstance(line, bool) or line < 1):
+        return {"ok": False, "error": "A comment belongs to a line of a file in the task's folder."}
+    if kind not in COMMENT_KINDS or side not in ("new", "old") or severity not in COMMENT_SEVERITY:
+        return {"ok": False, "error": "That kind of comment is not known."}
+    if end_line is not None and (not isinstance(end_line, int) or end_line < line):
+        end_line = None
+    with RC.locked(g):
+        ids = [int(c["id"][1:]) for c in RC.records(g) if re.fullmatch(r"k\d+", c["id"])]
+        row = {"id": f"k{max(ids, default=0) + 1}", "at": R.now(), "by": "user", "file": file, "line": line,
+               "end_line": end_line, "side": side, "commit": commit, "kind": kind, "rule": None, "severity": "info" if kind == "info" else severity,
+               "blocking": bool(blocking) and kind == "review", "body": body, "status": "open", "assignee": None, "replies": []}
+        RC.write(g, row)
+    return {"ok": True, "comment": row}
+
+
+def comment_do(issue, g, id, action, text="", assignee=None):
+    if action == "assign" and assignee not in R.roles_of(R.load(g / "group.json", {})):
+        return {"ok": False, "error": "Pick a session of this task to assign it to."}
+    text = (text or "").strip()
+    with RC.locked(g):
+        row = next((c for c in RC.records(g) if c["id"] == id and c.get("status") != "deleted"), None)
+        if not row:
+            return {"ok": False, "error": "That comment is not there any more."}
+        review, status = row.get("kind") != "info", row.get("status")
+        if action == "delete":
+            if review:
+                return {"ok": False, "error": "A review comment ends resolved, closed or cancelled; only an information comment is deleted."}
+            row["status"] = "deleted"
+        elif action == "reply":
+            if not text or len(text) > COMMENT_BODY_MAX:
+                return {"ok": False, "error": "A reply needs words."}
+            row["replies"] = [*row.get("replies", []), {"by": "user", "at": R.now(), "body": text}]
+        elif not review:
+            return {"ok": False, "error": "An information comment needs no action; it can be deleted."}
+        elif status not in COMMENT_OPEN:
+            return {"ok": False, "error": f"That comment is already {status.replace('_', ' ')}."}
+        elif action == "resolve":
+            row["status"] = "resolved"
+        elif action == "accept":
+            if status != "resolved_by_ai":
+                return {"ok": False, "error": "Only a fix an agent has made can be accepted."}
+            row["status"] = "resolved"
+        elif action == "close":
+            row["status"] = "closed"
+        elif action == "cancel":
+            row["status"] = "cancelled"
+        elif action == "assign":
+            row["assignee"] = assignee
+        else:
+            return {"ok": False, "error": "That action is not known."}
+        RC.write(g, row)
+    out = {"ok": True, "comment": row}
+    if action == "assign":  # the session is told the usual way, in the user's name
+        told = send(issue, g, f"fix review comment {id} on {row['file']}:{row['line']}: {row['body']}", role=assignee)
+        out["told"] = told["status"]
+    return out
+
+
+SLUG = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?")
+
+
+def notes_list(issue, g):
+    return {"ok": True, "notes": TD.notes(g)}
+
+
+def note_add(issue, g, body, file=None, line=None):
+    row, why = TD.note_add(g, "user", body, file, line)
+    return {"ok": True, "note": row} if row else {"ok": False, "error": why}
+
+
+def note_do(issue, g, id, action, text=""):
+    row, why = TD.note_do(g, id, action, text)
+    return {"ok": True, "note": row} if row else {"ok": False, "error": why}
+
+
+def taskdocs_list(issue, g):
+    return {"ok": True, "docs": TD.index(g)}
+
+
+def taskdoc_read(issue, g, slug):
+    if not isinstance(slug, str) or not SLUG.fullmatch(slug):
+        return {"ok": False, "error": "That is not a document."}
+    try:
+        return {"ok": True, "text": (g / "docs" / f"{slug}.md").read_text()}
+    except OSError:
+        return {"ok": False, "error": "That document is not there."}
+
+
+def taskdoc_add(issue, g, title, text, summary=""):
+    entry, why = TD.add(g, "user", title, text, summary)
+    return {"ok": True, "doc": entry} if entry else {"ok": False, "error": why}
+
+
+def taskdoc_save(issue, g, slug, text):
+    entry, why = TD.update(g, "user", slug, text)
+    return {"ok": True, "doc": entry} if entry else {"ok": False, "error": why}
+
+
 COMMANDS = {"state": state, "team": team, "peek": peek, "diff": diff, "send": send, "answer": answer,
-            "card_answer": card_answer, "answer_question": answer_question, "pad_add": pad_add, "pad_remove": pad_remove, "pad_edit": pad_edit,
-            "term_mark": term_mark, "files_list": files_list, "files_read": files_read, "doc_read": doc_read, "tasks": tasks}
+            "card_answer": card_answer, "permission_answer": permission_answer, "answer_question": answer_question, "pad_add": pad_add, "pad_remove": pad_remove, "pad_edit": pad_edit,
+            "notepads_list": notepads_list, "notepad_read": notepad_read, "notepad_write": notepad_write, "notepad_new": notepad_new, "notepad_remove": notepad_remove,
+            "notepad_check": notepad_check, "skills_list": skills_list, "skill_read": skill_read, "skill_save": skill_save, "skill_new": skill_new,
+            "skill_remove": skill_remove, "skill_usage": skill_usage, "skills_import_list": skills_import_list, "skills_import": skills_import,
+            "settings_get": settings_get, "settings_check": settings_check, "settings_card": settings_card, "settings_do": settings_do, "rules_show": rules_show, "lint_repo": lint_repo, "notes_list": notes_list, "note_add": note_add, "note_do": note_do, "taskdocs_list": taskdocs_list, "taskdoc_read": taskdoc_read, "taskdoc_add": taskdoc_add, "taskdoc_save": taskdoc_save, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_paths": files_paths,"files_exist": files_exist, "files_read": files_read, "files_write": files_write, "files_new": files_new, "files_move": files_move, "files_delete": files_delete, "doc_read": doc_read,
+            "search": search, "replace": replace, "scm": scm, "scm_worktree_remove": scm_worktree_remove, "tasks": tasks}
+# Source Control's own requests need only the repository, which call checks is one of the task's
+REPO_ONLY = {"commit_files": SCM.commit_files, **{f"scm_{f.__name__}": f for f in SCM.ACTIONS}}
+
+
+def call(issue, g, cmd, args):
+    """One request. A session it names must be one of this task's own: a terminal's name is the task's id and the
+    session's name joined, so any other word could reach another task's terminal."""
+    role = args.get("role")
+    if role is not None and role not in R.roles_of(R.load(g / "group.json", {})):
+        return {"ok": False, "error": "this task has no session of that name."}
+    if (cmd.startswith("scm_") or cmd in REPO_ONLY) and args.get("repo") not in repos_of(g):
+        return {"error": "not one of this group's repositories"}
+    if cmd in REPO_ONLY:
+        return REPO_ONLY[cmd](**args)
+    return COMMANDS[cmd](issue, g, **args)
 
 
 def main():
@@ -640,7 +1315,7 @@ def main():
         try:
             req = json.loads(line)
             rid = req.get("id")
-            res = COMMANDS[req["cmd"]](issue, g, **(req.get("args") or {}))  # a command's own inputs stay apart from the request's number
+            res = call(issue, g, req["cmd"], req.get("args") or {})  # a command's own inputs stay apart from the request's number
         except Exception as e:  # noqa: BLE001  one bad request never ends the bridge
             res = {"error": f"{type(e).__name__}: {e}"}
         with out:

@@ -5,3 +5,9 @@ __pycache__/
 *.gpg
 desktop/test/shots/
 desktop/test/shots-live/
+desktop/test/shots-diff/
+.venv/
+/python/
+desktop/dist/
+desktop/renderer/tw.css
+desktop/renderer/vendor/whiteboard/

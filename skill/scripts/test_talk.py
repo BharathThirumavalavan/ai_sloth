@@ -261,7 +261,7 @@ async def main():
                            env={**os.environ, "SHARED_SPACE_ROOT": str(T)})
         check("group.sh plan (no file) tells the coordinator version 1 is agreed", r.returncode == 0 and "version 1 agreed" in r.stdout)
         (G / "points").mkdir(exist_ok=True)
-        (G / "points" / "1.md").write_text("# Point 1\nApproved for local edits: go\n")
+        (G / "points" / "1.md").write_text("# Point 1\nRows: 1-2\nApproved for local edits: go\n")  # one point covers both plan rows
         (G / "reports").mkdir(exist_ok=True)
         (G / "reports" / "point-1-build.md").write_text("built\n")
         await app.poll()
@@ -377,8 +377,8 @@ async def usability():
               and log.count("skipped inbox.jsonl") == 3 and "line 2" in log)
 
     # 2 + 8. herdr missing: no crash, a clear message, a line is not sent and can be brought back.
-    real_hc = talk.HC
-    talk.HC = str(T / "no-such-hc")
+    real_hc = talk.group_read.HC
+    talk.group_read.HC = str(T / "no-such-hc")
     g = fresh("nohc-1")
     app = talk.Talk("nohc-1", str(g))
     async with app.run_test(size=(120, 40)) as pilot:
@@ -392,7 +392,7 @@ async def usability():
               "Not sent" in str(app.query_one("#status").render()) and not (g / "talk-sent.jsonl").exists())
         await pilot.press("up")
         check("…↑ restores it", app.query_one(talk.Say).value == "hello")
-    talk.HC = real_hc
+    talk.group_read.HC = real_hc
 
     # 8. The coordinator is not running.
     g = fresh("nocoord-1")
@@ -410,7 +410,7 @@ async def usability():
     slow = T / "slow-hc"
     slow.write_text(f'#!/bin/sh\nsleep 2\nexec "{T}/hc" "$@"\n')
     slow.chmod(0o755)
-    talk.HC = str(slow)
+    talk.group_read.HC = str(slow)
     g = fresh("slow-1")
     with open(g / "inbox.jsonl", "w") as fh:
         fh.writelines(json.dumps(note(i)) + "\n" for i in range(60))
@@ -454,7 +454,7 @@ async def usability():
         check(f"8. scrolling 60 notes with PgUp/PgDn: {per * 1000:.0f} ms a page, the test driver's ~60 ms a key included", per < 0.25)
         print(f"   MEASURE page_scroll_ms={per * 1000:.1f}")
         await app.workers.wait_for_complete()
-    talk.HC = real_hc
+    talk.group_read.HC = real_hc
 
     # 4 + 5 + 6. The main flows on one group.
     g = fresh("ux-1")
@@ -1031,8 +1031,8 @@ async def team_views():
     """Typing to a team member directly, answering its prompt by a deliberate click or key, and its Agent Smith chat."""
     cw = T / "cw"
     cw.mkdir()
-    talk.PROJECTS = T / "projects"
-    tr = talk.PROJECTS / talk.re.sub(r"[^A-Za-z0-9]", "-", str(cw))
+    talk.group_read.PROJECTS = T / "projects"
+    tr = talk.group_read.PROJECTS / talk.re.sub(r"[^A-Za-z0-9]", "-", str(cw))
     tr.mkdir(parents=True)
     (tr / "sid-c.jsonl").write_text("\n".join(json.dumps(x) for x in [
         {"type": "user", "message": {"content": "hello"}},
@@ -1287,6 +1287,83 @@ async def ui_fixes():
               any(str(x.style) == talk.TEXT for x in spans) and any(str(x.style) == talk.AMBER for x in spans))
 
 
+def progress_cases():
+    """What each session is on (group_read.progress, note_words.py --progress), unanswered messages, and the form a
+    reply to a message must take (ask_kind.py)."""
+    import ask_kind
+    R = talk.group_read
+    g = fresh("pg-1")
+    (g / "group.json").write_text(json.dumps({"task_title": "Progress"}))
+    (g / "talk-sent.jsonl").write_text(json.dumps({"at": "2026-11-27T13:59:00Z", "text": "where are we?"}) + "\n")
+    (g / "progress.jsonl").write_text("".join(json.dumps({"at": at, "agent": who, "working_on": what}) + "\n" for at, who, what in (
+        ("2026-11-27T14:00:00Z", "builder", "BUILD Point 2 (job links)"), ("2026-11-27T14:05:00Z", "tester", "TEST Point 1"))))
+    (g / "plan.md").write_text("version: 1\nwritten: 2026-11-27T13:00:00Z\n---\n" + PLAN)
+    (g / "decisions.md").write_text("14:10 point 1 checked by the tester\n")
+    (g / "doing").mkdir()
+    (g / "doing" / "builder.json").write_text(json.dumps({"at": "2026-11-27T14:02:11Z", "role": "builder", "point": 2, "step": 3, "total": 5, "what": "Adding the retry"}))
+    (g / "doing" / "tester.json").write_text(json.dumps({"at": "2026-11-27T14:03:00Z", "role": "tester", "point": 1, "step": 2, "total": 4, "what": "Old case"}))
+    row1 = [1, "The shared reminder code picks the appointment's technician"]
+    row2 = [2, "Two new tests: several technicians, technician removed after booking"]
+    snap = {"coordinator": ("waiting", []), "builder": ("working", ["◯ general-purpose  Run unit tests"]), "tester": ("stopped", [])}
+    got = R.progress(g, "pg-1", list(R.ROLES), snap)
+    check("progress: one row per session, the builder's running helper right after the builder",
+          [(x["who"], x["kind"], x["parent"]) for x in got] == [("coordinator", "session", None), ("builder", "session", None), ("helper", "helper", "builder"), ("tester", "session", None)])
+    check("progress: a record newer than the last board row gives its words, step 3 of 5 and its point's plan row",
+          got[1] == {"who": "builder", "kind": "session", "parent": None, "state": "working", "doing": "Adding the retry",
+                     "rows": [row2], "step": 3, "total": 5, "at": "2026-11-27T14:02:11Z"})
+    check("progress: a record older than the last board row gives that row in words and no step; a stopped session says stopped",
+          got[3] == {"who": "tester", "kind": "session", "parent": None, "state": "stopped", "doing": "Testing: piece of work 1",
+                     "rows": [row1], "step": None, "total": None, "at": "2026-11-27T14:05:00Z"})
+    check("progress: a running helper on the session's screen shows its description and carries its parent's plan row, no count",
+          got[2] == {"who": "helper", "kind": "helper", "parent": "builder", "state": "working", "doing": "Run unit tests",
+                     "rows": [row2], "step": None, "total": None, "at": None})
+    check("progress: the coordinator answers the user's newest line in words and counts plan rows done out of all",
+          got[0] == {"who": "coordinator", "kind": "session", "parent": None, "state": "waiting", "doing": "Answering: where are we?",
+                     "rows": [], "step": 1, "total": 2, "at": "2026-11-27T13:59:00Z"})
+    r = subprocess.run([sys.executable, str(GS.parent / "note_words.py"), str(g), "--progress"], capture_output=True, text=True)
+    cli = json.loads(r.stdout or "[]")
+    check("note_words.py --progress prints the rows as JSON, states read from herdr (here: nothing running)",
+          len(cli) == 3 and cli[1]["doing"] == "Adding the retry" and cli[1]["step"] == 3 and [x["state"] for x in cli] == ["stopped"] * 3)
+    import note_words
+    check("status table: one row per session and helper, each state in words, its plan row and its count",
+          note_words.status_table(g, got) == [
+              "| Session | Doing | Plan row | Progress |", "|---|---|---|---|",
+              "| Coordinator | ⏳ waiting for you (a question on its screen): Answering: where are we? | — | 1 of 2 plan rows done |",
+              f"| Builder | 🔄 working: Adding the retry | 2. {row2[1]} | step 3 of 5 |",
+              f"| ↳ helper of the builder | 🔄 working: Run unit tests | 2. {row2[1]} | — |",
+              f"| Tester | ⏹ not running | 1. {row1[1]} | — |"])
+    g2 = fresh("pg-2")
+    (g2 / "plan.md").write_text("version: 1\nwritten: 2026-11-27T13:00:00Z\n---\n" + PLAN)
+    (g2 / "decisions.md").write_text("14:10 point 1 checked by the tester\n")
+    check("status table: with nobody on them, a checked plan row says done and a row with no brief says not started",
+          note_words.status_table(g2, [])[2:] == [f"| Plan row 1 | ✅ done | 1. {row1[1]} | — |", f"| Plan row 2 | ⏳ not started | 2. {row2[1]} | — |"])
+
+    sent = [{"at": "2026-11-27T14:00:00Z", "text": "where are we?"}, {"at": "2026-11-27T14:01:00Z", "text": "and the tests?"}]
+    notes = [{"at": "2026-11-27T14:00:30Z", "kind": "info", "re": 1}, {"at": "2026-11-27T14:00:40Z", "kind": "info"}]
+    check("unanswered: messages 1 and 2 sent, a note re 1: message 2 waits, late after the limit",
+          R.unanswered(notes, sent, "2026-11-27T14:05:00Z") == [{"n": 2, "at": "2026-11-27T14:01:00Z", "waited": 240, "late": True}])
+    check("unanswered: the same within the limit is not late yet",
+          R.unanswered(notes, sent, "2026-11-27T14:01:20Z") == [{"n": 2, "at": "2026-11-27T14:01:00Z", "waited": 20, "late": False}])
+    check("unanswered: a note re 2 as well leaves nothing waiting",
+          R.unanswered(notes + [{"at": "2026-11-27T14:03:00Z", "re": 2}], sent, "2026-11-27T14:05:00Z") == [])
+
+    cases = {"Can you explain in detail why login fails?": "detail", "just fix the typo": "fix", "fix the details page": "fix",
+             "how did this 500 happen?": "how", "still don't get it": "again", "where are we?": "status", "thanks": "plain",
+             "Thanks again!": "plain", "thank you again for the fix": "plain", "explain it again": "again"}
+    check("ask_kind: detail, fix (rule 2 before rule 4), how, again, status, plain; a thank-you is plain", {m: ask_kind.kind(m) for m in cases} == cases)
+    polite = {"please fix the typo": "fix", "can you fix it": "fix", "Could you please fix the header?": "fix", "Why did the deploy fail": "how",
+              "why did X fail": "how", "why did the build break on main?": "how", "why did you rename it": "plain", "can you explain the fix": "detail"}
+    check("ask_kind: a polite fix (please, can you) is a fix; why did <anything> fail or break is how; a why about a choice is plain",
+          {m: ask_kind.kind(m) for m in polite} == polite)
+    r = subprocess.run([sys.executable, str(GS.parent / "ask_kind.py"), "tell me more", "detail"], capture_output=True, text=True)
+    check("ask_kind.py: detail after detail is again; tell me more alone is detail",
+          r.stdout == "again\n" and ask_kind.kind("tell me more") == "detail")
+
+
+asked = lambda *texts: talk.open_questions([NOTE_Q, NOTE_Q2], [{"at": f"2026-11-18T10:0{i}:00Z", "text": t} for i, t in enumerate(texts)])
+check("questions: a reply answers the questions it opens with; a Q<n> further in the text is only a mention",
+      asked("Q1: blue") == {2} and asked("Q1, Q2: yes to both") == set() and asked("q2 and q1: yes") == set()
+      and asked("As in Q1 last week, use blue.") == {1} and asked("Is this the same as Q1 of the survey?") == {1, 2})
 asyncio.run(main())
 asyncio.run(live_fixes())
 asyncio.run(usability())
@@ -1299,5 +1376,6 @@ asyncio.run(two_repos())
 asyncio.run(team_views())
 asyncio.run(layout_fixes())
 asyncio.run(ui_fixes())
+progress_cases()
 print(f"{len(passed)} of {len(passed) + len(fails)} pass")
 sys.exit(1 if fails else 0)
