@@ -33,11 +33,13 @@
 .tiny, #mode-box button.go, #mode-box button.stay,
 :is(#tasks-list, #tasks-pages) button:not(.icon-btn), .st-btn, .st-save, .alert-restart, .fv-act {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--ctl-h); height: var(--ctl-h); padding: 0 var(--btn-px);
-  border: 1px solid var(--btn-line); border-radius: 6px; white-space: nowrap; flex-shrink: 0; text-align: center; }
+  border: 1px solid var(--btn-line); border-radius: 9999px; white-space: nowrap; flex-shrink: 0; text-align: center; }
 /* the buttons that are only an icon: one size everywhere, the name in the hint, and no border (a border is for words) */
 .icon-btn, button.add, .pin, .fv-copy {
   display: inline-flex; align-items: center; justify-content: center; width: var(--icon-w); min-width: 0; height: var(--ctl-h); padding: 0; margin: 0;
-  border: 0; border-radius: 6px; color: var(--body); flex-shrink: 0; }
+  border: 0; border-radius: 9999px; color: var(--body); flex-shrink: 0; }
+/* M3 Expressive: round at rest, the medium corner while selected; the press is components/core.js's (pressShapes) */
+:is(.icon-btn, button.add, .pin)[aria-pressed="true"] { border-radius: var(--radius-medium); }
 .icon-btn:hover, button.add:hover, .pin:hover, .fv-copy:hover { background: var(--band); color: var(--text); }
 /* a page's header: the title on the left, every control in one group at the right, one height, one centre line */
 .head-tools { margin-left: auto; display: flex; align-items: center; gap: var(--gap); flex-shrink: 0; }
@@ -189,7 +191,7 @@ button.row:hover { background: var(--ask); }
 :is(.member, #grp-tasks) .dot-only.s-waiting { color: var(--color-warn-icon); }
 :is(.member, #grp-tasks) .dot-only.s-idle { color: var(--color-on-surface-variant); background: none; box-shadow: inset 0 0 0 2px currentColor; }
 .member-line .card, .member-line .card:hover { background: none; }
-.member-line .twist { width: 24px; height: 24px; color: var(--dim2); text-align: center; border-radius: 5px; flex-shrink: 0; transition: transform .15s var(--ease); }
+.member-line .twist { width: 24px; height: 24px; color: var(--dim2); text-align: center; border-radius: 9999px; flex-shrink: 0; transition: transform .15s var(--ease); }
 .member-line .twist:hover { color: var(--text); }
 .member:not(.folded) .twist { transform: rotate(90deg); }
 .member-line .card { padding-left: 2px; }
