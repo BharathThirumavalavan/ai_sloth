@@ -18,7 +18,9 @@ exact text through (approach/extra.json, kind "rule").
   rules.py show                             every machine rule, the problems and the checkers (JSON)
   rules.py notes <group> c<n> <version>     two models read a plan or approach card against the notepads
   rules.py lint <repo> <path>               the text on stdin against Lint rules.json, by the installed linter (JSON:
-                                            findings, and what could not be checked: a missing linter only warns)"""
+                                            findings, and what could not be checked: a missing linter only warns)
+  rules.py lint-repo <group> [repo]         every lint rule that holds, over each whole task repository (or the one
+                                            named); kept as <group>/lint-repo.json (JSON)"""
 import ast
 import difflib
 import hashlib
@@ -814,6 +816,16 @@ def lint_repo(repo):
     return {"repo": repo, "files": len(files), "rules": sorted(set(ran), key=lambda x: int(x[1:])), "findings": found, "missing": missing}
 
 
+def repo_check(g, only=None):
+    """Check whole repo: every lint rule that holds, over each task repository (or the one named), not only changed
+    lines; the answer is kept as lint-repo.json in the group folder, where the Rules page reads the last one."""
+    repos = [f for f in cards.folders(g) if (Path(f) / ".git").exists() and only in (None, "", Path(f).name)]
+    out = {"at": cards.now(), "repos": [lint_repo(r) for r in repos]}
+    if repos:
+        disk.save(g / "lint-repo.json", json.dumps(out, ensure_ascii=False))
+    return out
+
+
 # ---- plans: when a plan or approach card is issued -------------------------------------------------------------
 
 def strings(v, at):
@@ -940,6 +952,8 @@ def main(argv):
         out = {"folder": str(folder()), "rules": table(rules), "problems": problems,
                "checkers": [{"name": k, "target": t, "argument": a, "reads": sorted(f) if f is not None else "any file"} for k, (t, a, _, f) in CHECKERS.items()],
                "lint": {"file": str(lint_file()), "rules": lint, "problems": lint_bad}}
+    elif cmd == "lint-repo" and len(argv) in (2, 3):
+        out = repo_check(Path(argv[1]).resolve(), argv[2] if len(argv) == 3 else None)
     elif cmd == "lint" and len(argv) == 3:
         found, missing = lint_findings(argv[1], argv[2], "", sys.stdin.read())
         out = {"findings": found, "missing": missing}

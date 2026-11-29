@@ -137,6 +137,11 @@ TOOLS = [
     {"name": "run_lint",
      "description": "Run the user's lint rules on the changed files (or the ones named); each finding becomes a lint comment.",
      "inputSchema": {"type": "object", "properties": {"files": {"type": "array", "items": TEXT}}}},
+    {"name": "lint_repo",
+     "description": "Check whole repo: run every lint rule that holds in a task repository (its global rules and those of its frameworks) "
+                    "over all its files, not only the changed lines. Answers the findings and what could not be checked; the user sees "
+                    "the same on the Rules page.",
+     "inputSchema": {"type": "object", "properties": {"repo": {**TEXT, "description": "The repository's folder name, as app; all of them if left out"}}}},
     {"name": "run_checks",
      "description": "The Testing stage's check: lint, each changed repository's build script, and its changed test files.",
      "inputSchema": {"type": "object", "properties": {}}},
@@ -162,7 +167,7 @@ TOOLS = [
      "description": "Sign off the stage the task is at, saying what you checked. The user's stage card moves it on.",
      "inputSchema": {"type": "object", "required": ["stage", "what"], "properties": {"stage": {"type": "integer"}, "what": TEXT}}},
 ]
-WINDOW = {"send_message", "send_diagram", "ask_approval", "submit_review", "write_report", "read_comments", "run_lint", "run_checks",
+WINDOW = {"send_message", "send_diagram", "ask_approval", "submit_review", "write_report", "read_comments", "run_lint", "run_checks", "lint_repo",
           "show_file", "stage_status", "sign_stage", "add_comment", "add_doc"}
 
 
