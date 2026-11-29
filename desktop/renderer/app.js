@@ -814,8 +814,8 @@ const dialogField = (id, options) => {
   f.input.id = id;
   return f;
 };
-const dialogHead = (glyph, title, line) => [h('span', { class: 'flex size-10 items-center justify-center rounded-full bg-secondary-container text-primary' }, M3.icon(glyph, { size: 24, filled: true })),
-  h('div', { class: 'flex flex-col gap-2' }, h('h2', { class: 'm-0 text-headline-small font-semibold text-on-surface', text: title }), h('p', { class: 'm-0 text-body-medium text-on-surface-variant', text: line }))];
+const dialogHead = (glyph, title, line) => h('div', { class: 'flex flex-col gap-2' }, M3.dialogHeader({ icon: glyph, headline: title }), h('p', { class: 'm-0 text-body-medium text-on-surface-variant', text: line }));
+const dialogDropdown = (id, options) => withId(M3.dropdown({ variant: 'filled', ...options }), id);
 const dialogError = (id) => h('div', { id, role: 'alert', class: 'text-body-small text-error empty:hidden' });
 const dialogButtons = (prefix, cancel, label) => h('div', { class: 'buttons mt-2 flex justify-end gap-2' },
   withId(M3.button({ label: 'Cancel', variant: 'text', size: 32, onClick: cancel }), `${prefix}-no`), withId(M3.button({ label, type: 'submit', size: 32 }), `${prefix}-save`));
@@ -872,8 +872,8 @@ function memberForm() {
   } });
   name.append(count);
   const says = h('p', { id: 'member-base-says', class: 'm-0 -mt-2 px-4 text-body-small text-on-surface-variant', text: BASE_SAYS.readonly });
-  const base = dialogField('member-base', { label: 'Allowed to', options: Object.entries(BASES), value: 'readonly', onInput: (v) => { says.textContent = BASE_SAYS[v]; } });
-  const model = dialogField('member-model', { label: 'Model', options: [['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']], value: 'sonnet' });
+  const base = dialogDropdown('member-base', { label: 'Allowed to', options: Object.entries(BASES), value: 'readonly', onChange: (v) => { says.textContent = BASE_SAYS[v]; } });
+  const model = dialogDropdown('member-model', { label: 'Model', options: [['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']], value: 'sonnet' });
   const role = dialogField('member-role', { label: 'Its job, in your words', rows: 5, maxlength: '4000', placeholder: 'What this member is for', onInput: () => { error.textContent = ''; } });
   return h('form', { id: 'member-box', class: M3.DIALOG_PANEL, role: 'dialog', 'aria-modal': 'true', 'aria-label': 'New team member', autocomplete: 'off', novalidate: true, onsubmit: addMember },
     dialogHead('person_add', 'New team member', 'This task only; reports to the coordinator'),

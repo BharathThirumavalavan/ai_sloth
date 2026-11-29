@@ -166,9 +166,7 @@ const MODELS = ['opus', 'sonnet', 'haiku'];
 // A stopped session's one row: the model it last ran on picked (its own default when the bridge does not know it), and Resume.
 function resumeCard(role, model) {
   const known = MODELS.find((x) => model?.includes(x));
-  const pick = h('select', { class: 'h-8 rounded-small border-0 bg-surface-container-highest pl-3 font-sans text-label-large text-on-surface', 'aria-label': 'Model' },
-    !known && h('option', { value: '', text: 'Its model' }), MODELS.map((x) => h('option', { value: x, text: capital(x) })));
-  pick.value = known || '';
+  const pick = M3.dropdown({ label: 'Model', value: known || '', options: [...(known ? [] : [['', 'Its model']]), ...MODELS.map((x) => [x, capital(x)])] });
   const resume = async () => {
     status(`Resuming the ${role}…`);
     say(await api.restartSession(role, pick.value || null));

@@ -138,6 +138,18 @@ const rowWords = (sel) => `[...document.querySelectorAll('${sel} .tree-row')].ma
 const typeTo = (sel, line) => js(`const m = document.querySelector(${JSON.stringify(sel)}); m.focus(); m.value = ${JSON.stringify(line)}`);  // type() is the chat's box only
 // Settings, the way a user gets there: the gear at the activity strip's foot
 const openSettings = () => click('#settings-open');
+// A dropdown, the way a user picks: a click opens its menu (the newest one; a closed one fades out), a click on the row picks
+const lastMenu = `[...document.querySelectorAll('[role=menu]')].at(-1)`;
+const menuWords = `[...${lastMenu}.querySelectorAll('[role^=menuitem]')].map((r) => r.querySelector('.flex-1').textContent + (r.getAttribute('aria-checked') === 'true' ? '*' : ''))`;
+// the Tasks box makes its preset dropdown anew each time it opens, once the presets are read: wait for the new one
+const markPreset = () => js(`window.__stalePreset = document.querySelector('#task-preset')`);
+const freshPreset = `(() => { const p = document.querySelector('#task-preset[aria-haspopup=menu]'); return !!p && p !== window.__stalePreset; })()`;
+async function choose(sel, value) {
+  await click(sel);
+  const row = `${lastMenu}?.querySelector('[data-value=${JSON.stringify(String(value))}]')`;
+  await until(`${sel}'s menu offers ${value}`, `!!${row}`);
+  await js(`${row}.click()`);
+}
 // A control changes state: everything named keeps its place and size (±1px; [selector, [fields]] checks only those
 // fields of boxes()), and a picture of each state is kept as state-<name>-a / -b.
 const FIELDS = ['left', 'top', 'right', 'bottom', 'height', 'centre', 'width'];
@@ -2013,19 +2025,23 @@ step('a session\'s page has no header while it runs; stopped, its last screen an
   const log = path.join(fx.root, 'restart.log'), fake = path.join(fx.root, 'fake-group.sh'), sf = path.join(fx.hcDir, 'states.json');
   fs.writeFileSync(fake, `#!/bin/sh\necho "$@ model=$CLAUDE_GROUP_MODEL_COORDINATOR" >> ${log}\n`, { mode: 0o755 });
   process.env.AI_SLOTH_GROUP_SH = fake;
-  const models = `(() => { const s = document.querySelector('#resume-card select'); return s && [...s.options].map((o) => o.text).join('|') + ':' + s.value; })()`;
+  const model = `document.querySelector('#resume-card [aria-haspopup=menu]')?.value`;
   await click('#grp-team .card[data-role="coordinator"]:not(.smith)');
   await until('the coordinator\'s page, no header and no tools while it runs', `!document.querySelector('#view-peek').hidden && activeTab()?.key === 'session:coordinator' && !document.querySelector('#view-peek .view-head') && !document.querySelector('#peek-session').childElementCount`);
   const was = fs.readFileSync(sf, 'utf8'), st = JSON.parse(was);
   delete st.coordinator;  // its terminal gone: stopped
   fs.writeFileSync(sf, JSON.stringify(st));
-  await until('stopped: one row with the models, its own (opus) picked', `${models} === 'Opus|Sonnet|Haiku:opus'`, 8000);
+  await until('stopped: one row with the model dropdown, its own (opus) picked', `${model} === 'opus'`, 8000);
   await until('its last screen under the row', `document.querySelectorAll('#peek-screen .sl').length > 0`, 8000);
   assert.deepEqual(await js(`return [document.querySelectorAll('#peek-screen .sl').length > 0, document.querySelector('#peek-info').childElementCount, document.querySelector('#peek-say').getClientRects().length,
     document.querySelector('#page-session .sid, #page-session [data-copy-id], #page-session [data-kill]'), document.querySelector('#peek-label').hidden, Math.round(document.querySelector('#resume-card').getBoundingClientRect().height),
     document.querySelector('#resume-card span.flex-1').textContent === 'Coordinator is stopped']`), [true, 0, 0, null, true, 40, true], 'its last screen and one 40px row only: no label, info, message box, session id, copy or stop');
   await shot('t035-session-stopped');
-  await js(`const s = document.querySelector('#resume-card select'); s.value = 'haiku'; s.dispatchEvent(new Event('change', { bubbles: true }))`);
+  await click('#resume-card [aria-haspopup=menu]');
+  await until('its menu: the three models, opus checked', `${menuWords}.join('|') === 'Opus*|Sonnet|Haiku'`);
+  await shot('t037-session-model-menu');
+  await js(`${lastMenu}.querySelector('[data-value="haiku"]').click()`);
+  await until('haiku picked', `${model} === 'haiku'`);
   assert.equal(fs.existsSync(log), false, 'picking a model restarts nothing');
   await js(`[...document.querySelectorAll('#resume-card button')].find((b) => b.textContent.endsWith('Resume')).click()`);
   await statusIs('restarted', '✓ The coordinator was restarted on haiku. It keeps its history.');
@@ -2111,15 +2127,27 @@ print(out)
   assert.deepEqual(await js(`const b = document.querySelector('#team-add'); return [b.getAttribute('aria-label'), getComputedStyle(b).borderTopWidth, !!document.querySelector('#team-menu')]`), ['Add member', '0px', false]);
   await click('#team-add');
   await until('the dialog, on its defaults', `!document.querySelector('#member').hidden`);
-  assert.deepEqual(await js(`return [document.querySelector('#member-base').value, [...document.querySelectorAll('#member-base option')].map((o) => o.textContent), [...document.querySelectorAll('#member-model option')].map((o) => o.textContent), document.querySelector('#member-role').maxLength, [...document.querySelectorAll('#member-box .buttons button')].map((b) => [b.textContent, !!b.querySelector('.icon')]), getComputedStyle(document.querySelector('#member-base')).backgroundImage.includes('chevron.svg')]`),
-    ['readonly', ['Read and report', 'Test', 'Change code (after your approval)'], ['Opus', 'Sonnet', 'Haiku'], 4000, [['Cancel', false], ['Add member', false]], true]);
+  assert.deepEqual(await js(`const icon = document.querySelector('#member-box h2').previousElementSibling.getBoundingClientRect(), title = document.querySelector('#member-box h2').getBoundingClientRect();
+    return [document.querySelector('#member-base').value, document.querySelector('#member-model').value, document.querySelector('#member-role').maxLength, [...document.querySelectorAll('#member-box .buttons button')].map((b) => [b.textContent, !!b.querySelector('.icon')]),
+      document.querySelector('#member-base').textContent, Math.round(icon.width), icon.right < title.left && Math.abs(icon.top + icon.bottom - title.top - title.bottom) < 4]`),
+    ['readonly', 'sonnet', 4000, [['Cancel', false], ['Add member', false]], 'Allowed toRead and reportexpand_more', 24, true], 'the defaults; the 24px icon beside the title on one row');
   // each kind has one short help line under it: M3 supporting text, at most 8 words
   assert.deepEqual(await js(`const base = document.querySelector('#member-base'), says = document.querySelector('#member-base-says');
-    const lines = ['readonly', 'tester', 'builder'].map((v) => { base.value = v; base.dispatchEvent(new Event('input')); return says.textContent; });
-    base.value = 'readonly'; base.dispatchEvent(new Event('input'));
+    const pick = (v) => { base.click(); ${lastMenu}.querySelector('[data-value="' + v + '"]').click(); return says.textContent; };
+    const lines = ['tester', 'builder', 'readonly'].map(pick);
     return [lines, lines.every((l) => l.split(/\\s+/).length <= 8), says.classList.contains('text-body-small') && says.classList.contains('text-on-surface-variant')]`),
-  [['Reads only; changes no code', 'Runs the tests; changes no code', 'Works like the builder, beside it'], true, true]);
+  [['Runs the tests; changes no code', 'Works like the builder, beside it', 'Reads only; changes no code'], true, true]);
   await shot('t030-member-dialog');
+  await click('#member-base');
+  await until('Allowed to opens its menu, Read and report checked', `${menuWords}.join('|') === 'Read and report*|Test|Change code (after your approval)'`);
+  await shot('t037-member-allowed-menu');
+  key('Escape');
+  await until('Escape closes the menu alone: the dialog stays, the keyboard back on the field', `!document.querySelector('[role=menu][aria-label="Allowed to"]') && !document.querySelector('#member').hidden && document.activeElement.id === 'member-base'`);
+  await choose('#member-model', 'opus');
+  await until('Opus picked', `document.querySelector('#member-model').value === 'opus'`);
+  await choose('#member-base', 'tester');
+  await until('Test picked: the line under it says what a tester does', `document.querySelector('#member-base').value === 'tester' && document.querySelector('#member-base-says').textContent.startsWith('Runs the app and the tests')`);
+  await choose('#member-base', 'readonly');
   const err = `document.querySelector('#member-error').textContent`;
   const fill = (name, words) => js(`document.querySelector('#member-name').value = ${JSON.stringify(name)}; document.querySelector('#member-role').value = ${JSON.stringify(words)}`);
   await fill('Docs', 'x');
@@ -2137,7 +2165,7 @@ print(out)
   await click('#member-save');
   await until('the command\'s refusal, in the dialog', `${err} === '${fx.issue} is not running; resume it first, then add the member' && !document.querySelector('#member').hidden`, 8000);
   await fill('docs', 'Writes the release notes.\nShort, for customers.');
-  await js(`document.querySelector('#member-model').value = 'haiku'`);
+  await choose('#member-model', 'haiku');
   await click('#member-save');
   await until('added: the dialog closes and the member shows under Team with its dot', `document.querySelector('#member').hidden && document.querySelector('#grp-team .card[data-role="docs"] .dot-only') !== null`, 8000);
   const runs = () => fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
@@ -2237,10 +2265,8 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await until('the part under Settings\' side bar, clicked, shows rather than folding the side bar', async () => JSON.stringify(await sideNow()) === JSON.stringify(['Explorer', ['code'], false, true]));
   await click('.egroup [data-key="settings"]');
   await until('and Settings again', async () => JSON.stringify(await sideNow()) === JSON.stringify(['settings', [], true, true]));
-  // T035: every dropdown draws the window's chevron: a file the page's rules allow (a data: image was refused, so none showed)
-  assert.deepEqual(await js(`const bg = [...document.querySelectorAll('#view-settings select, #side-settings select')].map((x) => getComputedStyle(x).backgroundImage);
-    const url = bg[0]?.match(/url\\("?([^")]+)"?\\)/)?.[1], loads = url && await new Promise((r) => { const i = new Image(); i.onload = () => r(i.naturalWidth > 0); i.onerror = () => r(false); i.src = url; });
-    return [bg.length >= 1, bg.every((x) => x.includes('chevron.svg')), loads]`), [true, true, true], 'every select shows the chevron, and the chevron loads');
+  assert.deepEqual(await js(`const dd = [...document.querySelectorAll('#view-settings [aria-haspopup=menu], #side-settings [aria-haspopup=menu]')];
+    return [document.querySelectorAll('select').length, dd.length >= 1, dd.every((x) => x.lastElementChild.textContent === 'expand_more')]`), [0, true, true], 'no native select: every dropdown is the Material field with its chevron');
   assert.equal(await js(`return document.querySelector('[data-save="team"]').disabled`), true, 'Save is off when the page opens');
   // a preset of my own, copied from medium
   await click('[data-row="manage"]');
@@ -2265,13 +2291,17 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   // a builder again, with instructions of its own
   await click('[data-add="session"]');
   // a new member is empty: no name, no role, no model, and no instructions or skills until it has a role
-  await until('an empty new session, opened', `document.querySelector('.st-edit .st-grid4 select')?.value === '' && !document.querySelector('.st-edit [data-extra]')`);
-  assert.deepEqual(await js(`return [...document.querySelectorAll('.st-edit .st-grid4 input, .st-edit .st-grid4 select')].map((x) => x.value)`), ['', '', '', 'medium']);
+  await until('an empty new session, opened', `document.querySelector('.st-edit .st-grid4 [aria-haspopup=menu]')?.value === '' && !document.querySelector('.st-edit [data-extra]')`);
+  assert.deepEqual(await js(`return [[...document.querySelectorAll('.st-edit .st-grid4 input, .st-edit .st-grid4 [aria-haspopup=menu]')].map((x) => x.value), document.querySelector('.st-edit .st-grid4 [aria-haspopup=menu]').textContent]`),
+    [['', '', '', 'medium'], 'Choose a role…expand_more'], 'no role: the Role dropdown shows its placeholder');
   await shot('settings-new-member');
   await click('[data-save="team"]');
   await until('not saved, and says what is missing', `document.querySelector('.st-said.bad')?.textContent === 'Not saved: a new session needs a name and a role.'`);
   await type2('.st-edit .st-grid4 input', 'builder');
-  await type2('.st-edit .st-grid4 select', 'builder');
+  await click('.st-edit .st-grid4 [aria-haspopup=menu]');
+  await until('the Role menu: the two roles a helper session may have, none checked', `${menuWords}.join('|') === 'builder|tester'`);
+  await shot('t037-settings-role-menu');
+  await js(`${lastMenu}.querySelector('[data-value="builder"]').click()`);
   await type2('.st-edit .st-grid4 input[list]', 'sonnet');
   await until('its instructions and skills show once it has a role', `document.querySelector('.st-edit [data-extra]')`);
   // the only builder now: its instructions show at once, the built-in builder card, before any save
@@ -2280,7 +2310,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await type2('.st-edit [data-extra]', 'Only the api folder.');
   await until('the open row is titled as its fields say', `document.querySelector('.st-row.open .st-v')?.textContent.startsWith('Builder · sonnet')`);
   // its skills: only what this computer has can be added; the one it has is offered
-  await type2('.st-edit [data-add-chip="skills"]', 'ponytail:ponytail');
+  await choose('.st-edit [data-add-chip="skills"]', 'ponytail:ponytail');
   await until('the skill as a chip', `[...document.querySelectorAll('.st-edit .st-chip')].map((x) => x.firstChild.textContent).join() === 'ponytail:ponytail' && !document.querySelector('.st-edit .st-chip.missing')`);
   assert.deepEqual(await js(`return [getComputedStyle(document.querySelector('.st-edit .st-chips')).rowGap, getComputedStyle(document.querySelector('.st-edit > .st-actions')).marginTop]`), ['8px', '8px'], 'rows of chips apart, buttons a little below');
   assert.deepEqual(await js(`return [getComputedStyle(document.querySelector('[data-big="open"]')).borderTopWidth, document.querySelector('[data-add="session"]').dataset.variant]`), ['0px', 'outlined'], 'plain buttons are outlined');
@@ -2353,7 +2383,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await type2('[data-import]', JSON.stringify({ name: 'shared', agents: [{ role: 'coordinator' }, { role: 'builder' }] }));
   await click('[data-preset="import"]');
   await until('a name that is taken imports nothing', `document.querySelector('.st-said.bad')?.textContent.includes('there is already a preset named shared')`);
-  await type2('[data-preset-pick]', 'pair');
+  await choose('[data-preset-pick]', 'pair');
   await until('back on my own preset', `document.querySelector('[data-preset-pick]').value === 'pair' && [...document.querySelectorAll('#view-settings .st-list:not([data-sessions])')[0].querySelectorAll('.st-row b')].length === 3`);
   // the steps of that preset: one more, reached when a file of the task appears
   await click('.st-menu [data-id="steps"]');
@@ -2415,23 +2445,23 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   // a mix of my own is no position; with every kind never allowed there is none either, and a position changes nothing
   await click('[data-scope="all"]');
   await until('every task', `document.querySelector('[data-scope="all"]').getAttribute('aria-pressed') === 'true' && ${levelOn} === 'hands'`);
-  await type2('[data-kind="commit"]', 'ask');
+  await choose('[data-kind="commit"]', 'ask');
   await until('a mix of my own', `${levelOn} === 'none' && document.querySelector('[data-level-words]').textContent === 'Your own mix' && document.activeElement.dataset.kind === 'commit'`);
-  for (const k of KINDS) await type2(`[data-kind="${k}"]`, 'deny');
+  for (const k of KINDS) await choose(`[data-kind="${k}"]`, 'deny');
   await until('nothing is allowed', `${levelOn} === 'none' && document.querySelector('[data-level-words]').textContent === 'Nothing is allowed'`);
   await type2('[data-level-slider]', '2');
   assert.equal(await js(`return ${kindValues}`), Array(7).fill('deny').join(), 'a kind that is never allowed stays so under any position');
   // only the kinds on this machine open, both asked once: the strictest position that fits is the one shown
-  await type2('[data-kind="implement"]', 'ask');
-  await type2('[data-kind="commit"]', 'ask');
+  await choose('[data-kind="implement"]', 'ask');
+  await choose('[data-kind="commit"]', 'ask');
   await until('the strictest fitting position', `${levelOn} === 'moderate'`);
-  for (const k of KINDS) await type2(`[data-kind="${k}"]`, 'ask');
+  for (const k of KINDS) await choose(`[data-kind="${k}"]`, 'ask');
   await until('back to the widest', `${levelOn} === 'vibe'`);
   await click('[data-save="part"]');
   await enforced(every('ask'), 'back to asking once, for every task');
   await click('[data-scope="task"]');
   await until('this task only', `document.querySelector('[data-scope="task"]').classList.contains('on')`);
-  await type2('[data-kind="slack-message"]', 'deny');
+  await choose('[data-kind="slack-message"]', 'deny');
   await click('[data-save="part"]');
   await until('saved for this task', `document.querySelector('.st-said.ok')?.textContent === 'Saved for this task only.'`);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(fx.g, 'e2e.json'), 'utf8')).overrides.permissions, { 'slack-message': 'deny' }, 'only what this task itself says is kept');
@@ -2461,19 +2491,19 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   // Connections: a task platform, messages, and other tools from what this computer has
   await click('.st-menu [data-id="connections"]');
   await until('the Connections page, on the copy', `${title} === 'Connections' && !!document.querySelector('[data-connection="task_platform"]')`);
-  await type2('[data-connection="task_platform"]', 'linear');
-  await type2('[data-connection="messages"]', '');
-  await type2('[data-add-chip="tools"]', 'agent-smith');
+  await choose('[data-connection="task_platform"]', 'linear');
+  await choose('[data-connection="messages"]', '');
+  await choose('[data-add-chip="tools"]', 'agent-smith');
   await until('the tool as a chip', `[...document.querySelectorAll('[data-chips="tools"] .st-chip')].map((x) => x.firstChild.textContent).join() === 'agent-smith'`);
   await shot('settings-connections');
   await click('[data-save="connections"]');
   await until('saved', `document.querySelector('.st-said.ok')?.textContent === 'Saved preset pairdir. It applies to tasks you start next.'`);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'preset.json'), 'utf8')).connections, { task_platform: 'linear', messages: null, tools: ['agent-smith'] });
   // a built-in preset takes connections too, kept in the settings file; set back to none after
-  await type2('[data-preset-pick]', 'medium');
+  await choose('[data-preset-pick]', 'medium');
   await until('built in, and open to change', `!document.querySelector('[data-connection="messages"]').disabled && !!document.querySelector('[data-save="connections"]')`);
   for (const slack of ['slack', '']) {
-    await type2('[data-connection="messages"]', slack);
+    await choose('[data-connection="messages"]', slack);
     await click('[data-save="connections"]');
     await until('saved', `document.querySelector('.st-said.ok')?.textContent.startsWith('Saved preset medium.')`);
     await until('Medium keeps its connections in the settings file', async () => read().presets.medium.connections.messages === (slack || null));
@@ -2486,9 +2516,11 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   assert.deepEqual(await call('settings_check', { preset: 'pairdir' }), { missing_skills: ['not-here'], missing_tools: [] });
   await click(CHAT_TAB);
   await until('back in the chat', `document.querySelector('#view-chat').getClientRects().length > 0`);
+  await markPreset();
   await click('#task-manage');
-  await until('the Tasks box, with the copy listed', `!document.querySelector('#tasks').hidden && document.querySelector('#task-preset option[value="pairdir"]')`);
-  await js(`S.newFolder = ${JSON.stringify(fx.root)}; document.querySelector('#task-preset').value = 'pairdir'`);
+  await until('the Tasks box, with its preset dropdown', `!document.querySelector('#tasks').hidden && ${freshPreset}`);
+  await choose('#task-preset', 'pairdir');
+  await js(`S.newFolder = ${JSON.stringify(fx.root)}`);
   await click('#task-start');
   await until('the warning, before anything starts', `document.querySelector('#tasks-said .st-warn')?.textContent.startsWith('Not on this computer: skill not-here.')`);
   await shot('start-warning');
@@ -2504,7 +2536,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await until('the Tasks page', `${title} === 'Tasks'`);
   await click('[data-row="bar"]');
   await click('[data-group-toggle="files"]');
-  await type2('[data-default]', 'pair');
+  await choose('[data-default]', 'pair');
   await shot('settings-tasks');
   await click('[data-save="tasks"]');
   await until('saved for every task, and this window\'s side bar follows', `document.querySelector('#side .group[data-group="files"]').classList.contains('off')`, 8000);
@@ -2526,6 +2558,7 @@ step('tasks: the side bar lists the tasks opened in this app; the Tasks box list
   process.env.AI_SLOTH_CLI = fake;
   await js(`dispatchEvent(new Event('focus'))`);
   await until('only the task opened here is in the side bar', `[...document.querySelectorAll('#grp-tasks .task-row')].map((r) => r.dataset.task).join() === 'sloth-e2e' && document.querySelector('#grp-tasks .task-row.current') !== null`);
+  await markPreset();
   await click('#task-manage');
   await until('the Tasks box lists both', `[...document.querySelectorAll('#tasks-list .task-line b')].map((b) => b.textContent).join() === 'e2e,two'`);
   assert.match(await text('#tasks-list [data-line="sloth-e2e"]'), /open here/);
@@ -2542,11 +2575,15 @@ step('tasks: the side bar lists the tasks opened in this app; the Tasks box list
   await click('#tasks-list [data-line="sloth-two"] [data-act="show"]');
   await until('now in the side bar too', `[...document.querySelectorAll('#grp-tasks .task-row')].map((r) => r.dataset.task).join() === 'sloth-e2e,sloth-two'`);
   // the new task's preset: a dropdown of names on the New task line, right after the folder button; nothing else
-  await until('the presets are listed', `document.querySelectorAll('#task-preset option').length === 3`);
-  assert.deepEqual(await js(`return [[...document.querySelectorAll('#task-preset option')].map((o) => [o.value, o.textContent, o.title]),
+  await until('the preset dropdown', freshPreset);
+  await click('#task-preset');
+  await until('the presets are listed, the one new tasks start with checked', `${menuWords}.length === 3`);
+  assert.deepEqual(await js(`return [[...${lastMenu}.querySelectorAll('[role=menuitemradio]')].map((o) => [o.dataset.value, o.querySelector('.flex-1').textContent, o.getAttribute('aria-checked')]),
     document.querySelector('#task-pick').nextElementSibling.id, !!document.querySelector('#task-presets, #task-settings')]`),
-    [[['low', 'Small', ''], ['medium', 'Medium', ''], ['high', 'Large', '']], 'task-preset', false]);
+    [[['low', 'Small', 'false'], ['medium', 'Medium', 'true'], ['high', 'Large', 'false']], 'task-preset', false]);
   await shot('settings-start-box');
+  await click('#task-preset');
+  await until('the menu closes on a second click', `!document.querySelector('[role=menu][aria-label="Preset the new task starts with"]')`);
   // the box opens on the preset new tasks start with now, not on what it showed last time
   const pickedTeam = `document.querySelector('#task-preset')?.value`;
   assert.equal(await js(`return ${pickedTeam}`), 'medium');

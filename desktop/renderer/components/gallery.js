@@ -87,8 +87,16 @@
       cell('with a value', M3.textField({ label: 'File to copy', value: 'saved/app.cfg' })),
       cell('multiline, code', M3.textField({ label: 'Its content', rows: 3, mono: true, value: 'TOKEN_NAME=x' }))),
     row(cell('filled', M3.textField({ variant: 'filled', label: 'Name', placeholder: 'docs' })),
-      cell('filled select', M3.textField({ variant: 'filled', label: 'Model', options: [['opus', 'Opus'], ['sonnet', 'Sonnet']], value: 'sonnet' })),
       cell('filled multiline', M3.textField({ variant: 'filled', label: 'Its job, in your words', rows: 3, placeholder: 'What this member is for' }))));
+  const MODELS = [['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']];
+  section('dropdown', 'Dropdown',
+    row(cell('compact', M3.dropdown({ label: 'Effort', options: [['low', 'low'], ['medium', 'medium'], ['high', 'high']], value: 'medium' })),
+      cell('pill', M3.dropdown({ variant: 'pill', label: 'Commit', options: [['ask', 'Ask me'], ['allow', 'Allowed'], ['deny', 'Never']], value: 'ask' })),
+      cell('pill with icon', M3.dropdown({ variant: 'pill', icon: 'forum', label: 'Messages', options: [['', 'None'], ['slack', 'Slack']], value: 'slack' })),
+      cell('outlined', M3.dropdown({ variant: 'outlined', label: 'Kind of notepad', options: [['md', '.md: Markdown'], ['html', '.html: HTML']] })),
+      cell('filled', M3.dropdown({ variant: 'filled', label: 'Model', options: MODELS, value: 'sonnet' })),
+      cell('placeholder', M3.dropdown({ label: 'Role', options: [['builder', 'builder'], ['tester', 'tester']], value: '', placeholder: 'Choose a role…' })),
+      cell('disabled', M3.dropdown({ label: 'Model', options: MODELS, disabled: true }))));
   section('chip-status', 'Status chips',
     row(...ROLES.map((role, i) => cell(role, M3.statusChip({ role, label: ['Idle', 'Failing', '1 warning', 'Tests passed', 'Watching'][i] })))));
   section('switch', 'Switch',
