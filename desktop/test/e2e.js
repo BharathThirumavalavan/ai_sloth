@@ -144,9 +144,11 @@ const menuWords = `[...${lastMenu}.querySelectorAll('[role^=menuitem]')].map((r)
 // the Tasks box makes its preset dropdown anew each time it opens, once the presets are read: wait for the new one
 const markPreset = () => js(`window.__stalePreset = document.querySelector('#task-preset')`);
 const freshPreset = `(() => { const p = document.querySelector('#task-preset[aria-haspopup=menu]'); return !!p && p !== window.__stalePreset; })()`;
-// a repaint of the page between opening the menu and the pick closes the menu: then it opens again
+// The row of the menu this very field has open (not a closing menu of another field); a repaint of the page between
+// opening the menu and the pick closes the menu: then it opens again.
 async function choose(sel, value) {
-  const row = `${lastMenu}?.querySelector('[data-value=${JSON.stringify(String(value))}]')`;
+  const row = `(() => { const f = document.querySelector(${JSON.stringify(sel)}); if (f?.getAttribute('aria-expanded') !== 'true') return null;
+    return [...document.querySelectorAll('[role=menu]')].filter((m) => m.getAttribute('aria-label') === f.getAttribute('aria-label')).at(-1)?.querySelector('[data-value=${JSON.stringify(String(value))}]'); })()`;
   for (let tries = 3; tries > 0; tries--) {
     if (!await js(`return !!${row}`)) await click(sel);
     if (!await until(`${sel}'s menu offers ${value}`, `!!${row}`, 4000).then(() => true, () => tries === 1 && Promise.reject(new Error(`${sel}'s menu never offered ${value}`)))) continue;
