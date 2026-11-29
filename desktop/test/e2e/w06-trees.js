@@ -131,6 +131,9 @@ module.exports = (step, T) => {
     fs.writeFileSync(path.join(fx.repo, 'docs', 'plan', 'steps.txt'), 'one\n');
     git('add', 'docs/plan/steps.txt');
     git('branch', '-q', '-u', 'w07-side');
+    // files earlier parts left untracked outside app/ are kept out of Changes for this step, so it reads the same alone or in the full run
+    const exclude = path.join(fx.repo, '.git', 'info', 'exclude'), excluded = fs.existsSync(exclude) ? fs.readFileSync(exclude, 'utf8') : '';
+    fs.writeFileSync(exclude, `${excluded}\n${git('ls-files', '--others', '--exclude-standard').split('\n').filter((p) => p && !p.startsWith('app/')).map((p) => `/${p}`).join('\n')}\n`);
     try {
       await T.openTab('scm');
       await T.js(`dispatchEvent(new Event('focus'))`);
@@ -151,6 +154,7 @@ module.exports = (step, T) => {
       await T.until('the row itself opens its change', `document.querySelector('.doc-tab.on [data-part=note]')?.textContent === 'Working Tree'`, 10000);
       await shots('w07-scm');
     } finally {
+      fs.writeFileSync(exclude, excluded);
       git('rm', '-q', '--cached', 'docs/plan/steps.txt');
       git('branch', '-q', '--unset-upstream');
       git('branch', '-q', '-D', 'w07-side');

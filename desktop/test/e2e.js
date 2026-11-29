@@ -2145,7 +2145,7 @@ print(out)
   await choose('#member-model', 'opus');
   await until('Opus picked', `document.querySelector('#member-model').value === 'opus'`);
   await choose('#member-base', 'tester');
-  await until('Test picked: the line under it says what a tester does', `document.querySelector('#member-base').value === 'tester' && document.querySelector('#member-base-says').textContent.startsWith('Runs the app and the tests')`);
+  await until('Test picked: the line under it says what a tester does', `document.querySelector('#member-base').value === 'tester' && document.querySelector('#member-base-says').textContent === 'Runs the tests; changes no code'`);
   await choose('#member-base', 'readonly');
   const err = `document.querySelector('#member-error').textContent`;
   const fill = (name, words) => js(`document.querySelector('#member-name').value = ${JSON.stringify(name)}; document.querySelector('#member-role').value = ${JSON.stringify(words)}`);
