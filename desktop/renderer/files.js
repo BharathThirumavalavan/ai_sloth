@@ -273,25 +273,24 @@
   // Enter and the arrows move through them. The marks are the browser's own text highlights (CSS.highlights), so the
   // file's elements are not rewritten: a file of thousands of lines stays as fast as before.
   function finder(body) {
-    const input = h('input', { class: 'fv-find-text', type: 'text', spellcheck: 'false', placeholder: 'Find (Ctrl+F)', 'aria-label': 'Find on this page' });
-    const count = h('span', { class: 'fv-find-count' });
-    const btn = (label, text, tip) => root.M3.tooltip(h('button', { type: 'button', 'aria-label': label }, text), tip);
-    const prev = btn('The match before', icon(ICONS.up), 'The match before (Shift+Enter)'), next = btn('The next match', icon(ICONS.down), 'The next match (Enter)');
-    const cased = btn('Match upper and lower case', 'Aa', 'Match upper and lower case');
-    cased.setAttribute('aria-pressed', 'false');
-    // At rest the search is one magnifier icon. A click on it, or Ctrl+F, opens it into the bar: the box to type in,
-    // the count, the arrows. It folds back when it is left empty.
-    const opener = btn('Find on this page', '', 'Find on this page (Ctrl+F)');
-    opener.classList.add('fv-find-open');
-    opener.append(icon(MAGNIFIER));
-    const bar = h('span', { class: 'fv-find' }, opener, input, count, prev, next, cased);
+    const M3 = root.M3;
+    const input = h('input', { class: 'fv-find-text h-8 w-44 min-w-0 border-0 bg-transparent p-0 font-sans text-body-medium text-on-surface outline-none placeholder:text-on-surface-variant',
+      type: 'text', spellcheck: 'false', placeholder: 'Find', 'aria-label': 'Find on this page' });
+    const count = h('span', { class: 'fv-find-count min-w-16 whitespace-nowrap pr-1.5 text-right font-sans text-label-medium text-on-surface-variant' });
+    const sep = () => h('span', { class: 'mx-1 h-5 w-px bg-outline-variant', 'aria-hidden': 'true' });
+    const prev = M3.iconButton({ icon: 'keyboard_arrow_up', label: 'The match before (Shift+Enter)', size: 32 }), next = M3.iconButton({ icon: 'keyboard_arrow_down', label: 'The next match (Enter)', size: 32 });
+    const cased = M3.iconButton({ icon: h('span', { class: 'font-sans text-label-large', text: 'Aa' }), label: 'Match upper and lower case', toggle: true, size: 32 });
+    const close = M3.iconButton({ icon: 'close', label: 'Close (Esc)', size: 32 });
+    // Closed, nothing shows; Ctrl+F opens the pill. Clicking away from an empty box closes it again.
+    const bar = h('div', { role: 'search', class: 'fv-find h-11 items-center gap-0.5 rounded-full bg-surface-container-high pl-3.5 pr-1 shadow-level-2 outline-2 -outline-offset-2 outline-transparent focus-within:outline-primary' },
+      M3.icon('search', { cls: 'mr-2 text-on-surface-variant' }), input, count, sep(), cased, sep(), prev, next, close);
+    for (const b of [prev, next]) b.dataset.step = '';
     const open = (on) => bar.classList.toggle('open', on);
-    opener.addEventListener('click', () => { open(true); input.focus(); });
-    input.addEventListener('blur', () => { if (!input.value) open(false); });
+    bar.addEventListener('focusout', (e) => { if (!input.value && !bar.contains(e.relatedTarget)) open(false); });
     let hits = [], at = 0;
     const marks = typeof CSS !== 'undefined' && CSS.highlights;
     const show = () => {
-      count.textContent = !input.value ? '' : hits.length ? `${at + 1} of ${hits.length}` : 'no match';
+      count.textContent = !input.value ? '' : hits.length ? `${at + 1} of ${hits.length}` : 'No matches';
       bar.classList.toggle('none', !!input.value && !hits.length);
       if (!marks) return;
       marks.delete('fv-cur');
@@ -327,7 +326,8 @@
     });
     prev.addEventListener('click', () => step(-1));
     next.addEventListener('click', () => step(1));
-    cased.addEventListener('click', () => { cased.setAttribute('aria-pressed', String(cased.getAttribute('aria-pressed') !== 'true')); run(); });
+    cased.addEventListener('click', run);  // the toggle flips its own aria-pressed first
+    close.addEventListener('click', () => { input.value = ''; run(); open(false); });
     return { bar, run, focus: () => { open(true); input.focus(); input.select(); } };
   }
 

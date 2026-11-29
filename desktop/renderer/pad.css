@@ -1,15 +1,11 @@
-/* The notepad page and list (pad.js). The page has no header row: its name is the tab's, its actions the tab's title
-   actions; the find box floats at the page's top right, as a file preview's does. */
-#view-pad > .pad-float { position: absolute; top: 8px; right: var(--page-x); z-index: 3; }
-#view-pad:has(#pad-box:not([hidden])) > .pad-float, #view-pad:has(.pad-html) > .pad-float { display: none; }  /* writing, or HTML in its frame: nothing the page's find reaches */
+/* The notepad page and list (pad.js). The page has no header row: its name is the tab's, its actions float on the page;
+   the find pill floats at the page's top right, as a file preview's does. */
+#view-pad:has(#pad-box:not([hidden])) > .fv-float, #view-pad:has(.pad-html) > .fv-float { display: none; }  /* writing, or HTML in its frame: nothing the page's find reaches */
 
 .pad-none { padding-left: 26px; }
 .rule-problems { color: var(--amber); }
 .view-rules { overflow: auto; }
 
-/* the delete question in the title actions: the bin and its yes are red, as everywhere a click deletes */
-.group-actions [data-action="note-delete"], .group-actions [data-action="note-delete-yes"],
-.group-actions [data-action="note-delete"]:hover:not(:disabled), .group-actions [data-action="note-delete-yes"]:hover:not(:disabled) { color: var(--red); }
 
 /* a global notepad reads as a Markdown file's preview (files.css .fv-md: headings by level), inside the page's padding */
 #pad-body .pad-text.fv-md { padding: 0 0 10px; }
