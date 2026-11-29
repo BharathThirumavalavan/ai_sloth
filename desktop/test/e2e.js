@@ -2522,7 +2522,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await click(SAVE);
   for (let i = 0; i < 80 && !fs.existsSync(path.join(dir, 'roles', 'tester.md')); i++) await sleep(100);
   assert.equal(fs.readFileSync(path.join(dir, 'roles', 'tester.md'), 'utf8'), 'Test the api folder only.\n');
-  await until('the card can be reset', `document.querySelector('[data-card-reset="tester"]')`);
+  await until('the card can be reset', `!!document.querySelector('[data-card-reset="tester"]')`);
   await click('[data-card-reset="tester"]');
   await until('the built-in card again', `document.querySelector('.st-said.ok')?.textContent.includes('built-in one again')`);
   assert.equal(fs.existsSync(path.join(dir, 'roles', 'tester.md')), false);
