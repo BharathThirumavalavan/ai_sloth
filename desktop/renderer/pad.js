@@ -219,7 +219,7 @@ Tabs.register('note', { text: () => { const e = padShown(); return e && e.id !==
   icon: (t) => Files.iconFor(globalName(t.id) || 'note.md'), reveal: (t) => setLayout({ ...S.layout, activity: globalName(t.id) ? 'rules' : 'notes', sideOpen: true }) });
 
 // The page's edit spot: the edit FAB at rest; while the box is open, a filled Save and a ⋮ menu with Revert changes
-// and, for an entry already kept, Delete, which asks in words in the same spot. Esc reverts, Ctrl+S saves.
+// and, for an entry already kept, Delete (plain), which asks in words in the same spot, its yes red. Esc reverts.
 const padWriting = () => !$('#pad-box').hidden;
 const padActs = () => { const e = padShown(); return !!e && e.id !== 'words' && !padWriting(); };
 const padAsking = () => padWriting() && !!S.padEdit && S.padAsk === S.padEdit;
@@ -228,7 +228,7 @@ Tabs.action({ id: 'note-edit-spot', kind: 'note', place: 'edit', when: () => pad
   disabled: () => { const e = padShown(); return !padWriting() && !!e?.global && !(GP.shown?.name === e.global && !GP.shown.error); },
   edit: () => ({ id: 'note', label: 'Edit this note', editing: padWriting(), saveTitle: 'Save (ctrl+s)', onEdit: () => togglePadNew(true, padShown()), onSave: () => $('#pad-box').requestSubmit(),
     menu: [{ value: 'note-revert', icon: 'undo', label: 'Revert changes', shortcut: 'Esc', onClick: () => togglePadNew(false) },
-      ...(S.padEdit ? ['divider', { value: 'note-delete', icon: 'delete', label: 'Delete', danger: true, onClick: () => { S.padAsk = S.padEdit; paintPadView(); } }] : [])],
+      ...(S.padEdit ? ['divider', { value: 'note-delete', icon: 'delete', label: 'Delete', onClick: () => { S.padAsk = S.padEdit; paintPadView(); } }] : [])],
     question: padAsking() && { text: 'Delete this note?', answers: [{ id: 'note-delete-yes', label: 'Delete', tone: 'yes', title: 'Yes, delete this note', onClick: () => removePad(padShown()) },
       { id: 'note-delete-no', label: 'Keep', variant: 'text', title: 'No, keep it as it is', onClick: () => { S.padAsk = null; paintPadView(); } }] } }) });
 

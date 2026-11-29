@@ -91,8 +91,8 @@
     if (label) tooltip(el, label);
     return el;
   }
-  // A page's edit spot (M3 menus): at rest the edit FAB; editing, a filled Save and a ⋮ whose menu (M3.menu items) opens
-  // upward; a question { text, answers } asks in the same spot. id names the buttons' data-act: <id>-edit, -save, -more.
+  // A page's edit spot (M3 menus): at rest the edit FAB; editing, a filled Save and a ⋮ whose menu (M3.menu items, plain)
+  // opens upward; a question { text, answers } asks in the same spot. id names the buttons' data-act: <id>-edit, -save, -more.
   function editActions({ id, label, editing = false, disabled, saveTitle, onEdit, onSave, menu: items = [], question } = {}) {
     if (question) {
       return h('div', { role: 'group', 'aria-label': question.text, class: 'flex items-center gap-2 rounded-full bg-surface-container-high py-1 pl-5 pr-1 shadow-level-3' },

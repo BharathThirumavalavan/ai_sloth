@@ -235,7 +235,7 @@ const asked = (t, on) => { skillState(t).asking = on; Tabs.repaint(t.key); };
 Tabs.action({ id: 'skill-edit-spot', kind: 'skill', place: 'edit', disabled: (t) => skillState(t)?.text == null,
   edit: (t) => ({ id: 'skill', label: 'Edit this skill', editing: skillWriting(t), saveTitle: 'Save (ctrl+s)', onEdit: () => editSkill(t.full, true), onSave: () => saveSkill(t.full),
     menu: [{ value: 'skill-revert', icon: 'undo', label: 'Revert changes', shortcut: 'Esc', onClick: () => editSkill(t.full, false) }, 'divider',
-      { value: 'skill-remove', icon: 'delete', label: 'Remove', danger: true, onClick: () => asked(t, true) }],
+      { value: 'skill-remove', icon: 'delete', label: 'Remove', onClick: () => asked(t, true) }],
     question: skillAsking(t) && { text: 'Remove this skill?', answers: [{ id: 'skill-remove-yes', label: 'Remove', tone: 'yes', title: removeTitle(t), onClick: () => removeSkill(t.full) },
       { id: 'skill-remove-no', label: 'Keep', variant: 'text', title: 'No, keep it as it is', onClick: () => asked(t, false) }] } }) });
 
