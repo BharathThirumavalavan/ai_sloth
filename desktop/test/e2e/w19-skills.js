@@ -5,7 +5,7 @@
 module.exports = (step, T) => {
   const { fx, assert, fs, path } = T;
   const SKD = path.join(fx.root, 'skills'), HOME = process.env.AI_SLOTH_CLAUDE_HOME;
-  const ACT = (id) => `.egroup.focus .page-actions [data-action="${id}"]`;
+  const ACT = (id) => `.egroup.focus .page-actions :is([data-action="${id}"], [data-act="${id}"])`;
   const TAB = '.egroup.focus .doc-tab.on';
   const PAGE = '.egroup.focus .view-skill';
   const REVIEW = '---\nname: review-notes\ndescription: Read the task\'s notes before a review.\n---\n# Review notes\n\nRead the notes first.\n';
@@ -56,8 +56,8 @@ module.exports = (step, T) => {
     ['review-notes', 'aisloth', true, true, 0, ['w19team (builder)'], 'Required by w19team: *-build.md must name it', WHEN,
       ['review-notes', 'Read the task\'s notes before a review.'], false, 'true'],
     'its name and folder on the tab; who uses it first: no member of the team new tasks start with, another preset as a chip; the front matter as the title and the line under it, never as YAML; its row lit');
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll(${JSON.stringify('.egroup.focus [data-action]')})].map((b) => b.dataset.action).filter((a) => a.startsWith('skill-'))`),
-      ['skill-edit'], 'Edit alone floats on the page; Remove only while editing');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll(${JSON.stringify('.egroup.focus .page-actions [data-act]')})].map((b) => b.dataset.act + ':' + b.dataset.variant)`),
+      ['skill-edit:fab'], 'the M3 FAB alone floats on the page, Edit; Remove only while editing');
     await shots('w19-skill-tab');
   });
 
@@ -65,8 +65,8 @@ module.exports = (step, T) => {
     await T.click(ACT('skill-edit'));
     const BOX = `${PAGE} textarea`;
     await T.until('the box holds the file\'s text', `document.querySelector(${JSON.stringify(BOX)})?.value === ${JSON.stringify(REVIEW)}`);
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('.egroup.focus .page-actions [data-action]')].map((b) => b.dataset.action + ':' + b.dataset.variant)`),
-      ['skill-remove:standard', 'skill-cancel:standard', 'skill-save:filled'], 'Edit turned into Cancel and Save, Save the one filled button; Remove beside them, plain');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('.egroup.focus .page-actions [data-act]')].map((b) => b.dataset.act + ':' + b.dataset.variant)`),
+      ['skill-save:filled', 'skill-cancel:elevated', 'skill-remove:elevated', 'skill-close:fab'], 'the FAB menu opens: Save (the one filled item), Cancel and Remove above the close button');
     const write = (text) => T.js(`const t = document.querySelector(${JSON.stringify(BOX)}); t.value = ${JSON.stringify(text)}; t.dispatchEvent(new Event('input')); t.focus(); return 1`);
     await write(REVIEW.replace('name: review-notes', 'name: other'));
     await T.until('the tab shows edits not saved', `document.querySelector(${JSON.stringify(TAB)}).classList.contains('dirty')`);

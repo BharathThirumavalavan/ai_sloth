@@ -226,7 +226,7 @@ const padAsking = () => padWriting() && !!S.padEdit && S.padAsk === S.padEdit;
 const padText = (e) => (e.global ? (GP.shown?.name === e.global ? GP.shown.text ?? '' : '') : e.text);
 Tabs.action({ id: 'note-fab', kind: 'note', place: 'fab', when: () => padActs() || padWriting(),
   disabled: () => { const e = padShown(); return !padWriting() && !!e?.global && !(GP.shown?.name === e.global && !GP.shown.error); },
-  menu: () => ({ icon: 'edit', label: 'Edit this note', closeLabel: 'Cancel: drop the edits (Esc)', open: padWriting(),
+  menu: () => ({ id: 'note', icon: 'edit', label: 'Edit this note', closeLabel: 'Cancel: drop the edits (Esc)', open: padWriting(),
     onToggle: () => (padWriting() ? togglePadNew(false) : togglePadNew(true, padShown())),
     items: padAsking() ? [{ question: 'Delete this note?', answers: [{ id: 'note-delete-yes', label: 'Delete', tone: 'yes', title: 'Yes, delete this note', onClick: () => removePad(padShown()) },
       { id: 'note-delete-no', label: 'Keep', variant: 'text', title: 'No, keep it as it is', onClick: () => { S.padAsk = null; paintPadView(); } }] }]

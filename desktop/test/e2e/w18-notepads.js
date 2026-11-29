@@ -5,7 +5,7 @@
 module.exports = (step, T) => {
   const { fx, assert, sleep, fs, path } = T;
   const NP = path.join(fx.root, 'notepads');
-  const ACT = (id) => `.egroup:has(#view-pad) .page-actions [data-action="${id}"]`;
+  const ACT = (id) => `.egroup:has(#view-pad) .page-actions :is([data-action="${id}"], [data-act="${id}"])`;
   const NAME = '.egroup:has(#view-pad) .doc-tab.on [data-part=label]';
   const CHAT_TAB = '.egroup [data-key="chat"]';
   const H1 = `document.querySelector('#pad-body .pad-text h4[data-level="1"]')`;  // md.js draws a "# " heading as h4 with its level
@@ -143,7 +143,7 @@ module.exports = (step, T) => {
   step('W18 a note page has no header row; Edit floats on it; while editing, Delete shows beside Save and Cancel and asks first', async () => {
     await T.click('#grp-notepads [data-id="global:Review checklist.md"]');
     await T.until('the notepad shows', `${H1}?.textContent === 'Review'`);
-    assert.deepEqual(await T.js(`return [document.querySelector('#view-pad .view-head'), [...document.querySelectorAll('.egroup:has(#view-pad) [data-action]')].map((b) => [b.dataset.action, b.getAttribute('aria-label'), b.textContent]).filter(([a]) => a.startsWith('note-'))]`),
+    assert.deepEqual(await T.js(`return [document.querySelector('#view-pad .view-head'), [...document.querySelectorAll('.egroup:has(#view-pad) [data-act]')].map((b) => [b.dataset.act, b.getAttribute('aria-label'), b.textContent]).filter(([a]) => a.startsWith('note-'))]`),
       [null, [['note-edit', 'Edit this note', 'edit']]]);
     // the page's text starts right under the breadcrumbs or the tab row: no band between
     const [strip, body] = await T.boxes(['.egroup:has(#view-pad) .tab-bar', '#pad-body']);
