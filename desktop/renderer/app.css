@@ -126,6 +126,10 @@ section.group:is(:hover, :focus-within):not(.is-folded) > .side-title > .add, .s
 section.group:not(.first) { padding-top: 12px; }
 /* an open pane's + takes the place of its count at the header's right edge; with no + showing the count sits there */
 section.group:not(.solo) > .side-title > .add { position: absolute; right: 8px; }
+section.group:not(.solo) > .side-title:has(> [data-refresh]) > .add:not([data-refresh]) { right: calc(8px + var(--side-act) + 4px); }  /* Refresh is the last tool */
+.load-failed { display: none !important; }  /* a failed load's error line takes the rows' place (paneview.js said) */
+[data-refresh].spinning > * { animation: turn 1s linear infinite; }
+@keyframes turn { to { transform: rotate(360deg); } }
 section.group:is(:hover, :focus-within):not(.is-folded, .solo) > .side-title:has(> .add:not(:empty)) .fold-count { visibility: hidden; }
 section.group.off, section.group.tab-off { display: none; }
 #activity { flex-shrink: 0; display: flex; flex-direction: column; align-items: center; padding-bottom: 8px; position: relative; z-index: 7; }

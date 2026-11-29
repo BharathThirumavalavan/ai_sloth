@@ -52,6 +52,8 @@ function followLintCards() {
 
 async function refreshGlobals() {
   const [list, rules] = await Promise.all([api.call('notepads_list', {}), api.call('rules_show', {})]);
+  Panes.said('notepads', list.error);
+  Panes.said('rules', rules.error);
   GP.list = list.notepads || [];
   GP.folder = list.folder || '';
   GP.rules = rules.error ? { rules: [], problems: [rules.error] } : rules;
@@ -319,5 +321,6 @@ function wirePad() {
     const files = pastedFiles(e.clipboardData);
     if (files.length) { e.preventDefault(); padTakeFiles(files); }
   });
+  Panes.reloads(['notepads', 'rules'], refreshGlobals);
   refreshGlobals();
 }
