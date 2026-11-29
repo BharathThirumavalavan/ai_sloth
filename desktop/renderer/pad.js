@@ -1,7 +1,7 @@
 'use strict';
 // The notepad: the global notepads every task shares and this task's own entries, listed in the side bar; the page of
-// the one shown; the box to write or change one. What can be done with the one shown (copy, delete, edit) is in its
-// tab's title actions: the page has no header row. Loaded after app.js and docs.js, whose names it uses.
+// the one shown; the box to write or change one. What can be done with the one shown (edit, delete) is in its
+// page's floating actions: the page has no header row. Loaded after app.js and docs.js, whose names it uses.
 
 // A global notepad is a Markdown or HTML file in the settings folder's notepads/ (bridge.py notepads_list), shared by
 // every task, written only by the user from here. Its tab's id is "global:<file name>".
@@ -199,7 +199,7 @@ function paintPadView() {
   if (S.view === 'pad') paintSuggest();  // the entry's waiting suggestions: their marks, and Share with team beside the find box
   for (const r of document.querySelectorAll('#grp-pad .pad-row')) r.classList.toggle('current', S.view === 'pad' && r.dataset.pad === S.padId);
   paintRulesSide();
-  Tabs.paint();  // the tab's name and its title actions follow the entry shown, the delete question and the box
+  Tabs.paint();  // the tab's name and its page actions follow the entry shown, the delete question and the box
 }
 
 // A note opens as a tab of the editor groups (docs.js), as a file does.
