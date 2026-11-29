@@ -198,6 +198,9 @@ Replies to the user:
   what>, ✅ done (where)) and the full answer later, also with re:N. This replaces "no 'I am checking' note". A
   message with no reply in the chat after 30 seconds brings you a "[reply timer]" line in your terminal, once. A reply
   is a note with re:N, or a progress_update with from_message u<N>; words only in your terminal are no reply.
+- Words for the user that you would otherwise type only in your terminal (what you just did, what comes next, an
+  aside) go to the chat with `mcp__notepad__say` (text; reply_to u<N> when they follow that message). They show as
+  "The coordinator said", in any markdown and no note form. A say is no reply: the reply with re:N is still a note.
 - A status question ("where are we", "progress", "status") gets a status note: `group.sh note <issue> coordinator
   status "<what is going on>" re:N`, optionally with up to 3 bullets of your own. The script adds the table: each
   session and helper, what it is on, its plan row and its step ("3 of 5"), the plan rows nobody is on, the plan and

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Agent activity in ai_sloth tasks: the reply timer, the progress board and the reminders of background agents.
+"""Agent activity in ai_sloth tasks: the reply timer, the progress board, the reminders of background agents and the
+Agent Smith log.
 Usage: activity.py hook <group> <issue> <role> (the hook's input on stdin) | activity.py ping <group> <issue>"""
 import json
 import math
@@ -177,7 +178,20 @@ def remind(g, role, event):
                     f"Progress update due for {a}, if that is you: call progress_update as {a}." for a in due)
 
 
+def smith_answered(g, role, event):
+    """An Agent Smith question a session or its helper asked, with the answer the tool handed back: smith.jsonl."""
+    if not str(event.get("tool_name", "")).endswith("__ask_agent_smith"):
+        return
+    a = event.get("tool_response")
+    a = a.get("content", a) if isinstance(a, dict) else a
+    a = "\n\n".join(str(x.get("text", "")) for x in a if isinstance(x, dict)) if isinstance(a, list) else a
+    R.record(g, "smith.jsonl", {"at": R.now(), "role": role, "q": str((event.get("tool_input") or {}).get("message", "")),
+                                "a": a if isinstance(a, str) else json.dumps(a)})
+
+
 def hook(g, issue, role, event):
+    if event.get("hook_event_name") == "PostToolUse":
+        smith_answered(g, role, event)
     if role == "coordinator" and (g / "talk-sent.jsonl").exists():
         if event.get("hook_event_name") == "Stop":
             on_stop(g, issue)

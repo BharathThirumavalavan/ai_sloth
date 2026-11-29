@@ -85,6 +85,7 @@ Every chat message is one record, `{id, author, time, type, step, reply_to, is_r
 | Tool | In the window |
 |---|---|
 | `send_message` | A note in the chat |
+| `say` | The coordinator's own words, a quiet line under "The coordinator said" |
 | `send_diagram` | A note with its Mermaid diagram; flowchart, state, class and ER diagrams open as a whiteboard |
 | `ask_approval` | An approval card; a lint rule card shows as "New rule from chat", with its scope, plugin and options |
 | `lint_repo` | Check whole repo: its findings list on the Rules page under the lint rules |

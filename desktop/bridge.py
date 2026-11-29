@@ -190,6 +190,9 @@ def chat_items(notes, sent, versions, asks, task, decorate, reports=(), perms=()
             if u := waits.get(id(x)):  # late_at, not a flag: the window's state is read again only when a file changes
                 items[-1].update(unanswered=True, waited=u["waited"], late_at=R.utc(R.epoch(now) - u["waited"] + R.REPLY_LIMIT))
             continue
+        if x.get("kind") == "said":  # the coordinator's own words for the user (window.say), shown quietly
+            items.append({"type": "said", "at": x["at"], "msg": msg, "text": blocks(str(x.get("text", "")))})
+            continue
         if x.get("kind") == "card":  # an approval card was put up here; where it stands now is in "cards"
             items.append({"type": "card", "at": x["at"], "msg": msg, "card": x.get("card"), "version": x.get("version")})
             continue
@@ -356,6 +359,7 @@ def team(issue, g):
         asked = R.last_task(g, r)
         out[r] = {"state": st, "glimpse": "not running" if st == "stopped" else R.glimpse(lines),
                   "helpers": [{"running": a, "what": b, "ago": None if c is None else R.ago(c)} for a, b, c in R.screen_helpers(lines)[:5]],
+                  "smith": R.smith_log(g, r),
                   "model": model_of(issue, j, r), "notice": notice_of(lines), "session": sessions.get(r),
                   "asked": asked and asked[:2],
                   # kind: the role card it works under (readonly, tester, builder ...); member: the user added it to this running task
@@ -534,7 +538,7 @@ def attached(files):
 
 
 @wrote
-def send(issue, g, line, files=None, role=None, plan_version=None):
+def send(issue, g, line, files=None, role=None, smith=False, plan_version=None):
     """A line to a team member's session, a yes to the plan the user is looking at, or a message to the coordinator
     (group_read user_line decides which, as for the terminal talk app). Returns {"ok", "status"}; nothing is recorded
     unless herdr took the line."""
@@ -545,7 +549,7 @@ def send(issue, g, line, files=None, role=None, plan_version=None):
             waiting = [c for c in C.listing(g) if c["state"] == "waiting" and c["newest"]]
             if waiting:
                 return {"ok": False, "status": f"Not sent: a typed yes approves nothing here. Use Approve on the card ({waiting[0]['title']})."}
-        act = R.user_line(g, line, role=role, asking=R.at_prompt(R.hc("read", f"{issue}-{to}") or ""),
+        act = R.user_line(g, line, role=role, smith=smith, asking=R.at_prompt(R.hc("read", f"{issue}-{to}") or ""),
                           shown=plan_version, waits=None if sloth else "disk", extra=attached(files), files=files)
         if act.get("refused") == "asking":
             return {"ok": False, "asking": to, "status": f"Not sent. Answer the {to}'s question first"
@@ -559,7 +563,7 @@ def send(issue, g, line, files=None, role=None, plan_version=None):
             for name, row in act["rows"]:
                 R.record(g, name, row)
         if role:
-            return {"ok": ok, "status": f"Sent to the {role}." if ok else
+            return {"ok": ok, "status": (f"Sent to the {role}" + (" for Agent Smith." if smith else ".")) if ok else
                     f"Not sent: the {role} is not running, or its session could not be reached."}
         if act["agreed"] is not None:
             return {"ok": ok, "status": f"Plan version {act['agreed']} agreed and sent to the coordinator." if ok else

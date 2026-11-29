@@ -53,6 +53,8 @@ function makeFixture() {
   ]);
   jl('talk-sent.jsonl', [{ at: at(-98), text: 'yes' }, { at: at(-90), text: 'what does shared name lookup mean?' }]);
   jl('plan-approvals.jsonl', [{ version: 1, at: at(-98), text: 'yes' }]);
+  // the app's own Agent Smith log: one question the coordinator asked, as its PostToolUse hook records it
+  jl('smith.jsonl', [{ at: at(-60), role: 'coordinator', q: 'Do brief runs for Maven show a start but no end event?', a: 'Yes. 3 of the last 5 runs never logged an end.' }]);
   fs.writeFileSync(path.join(g, 'plan.md'), `version: 1\nwritten: ${at(-100)}\n---\n${PLAN}\n`);
   fs.writeFileSync(path.join(g, 'points/1.md'), 'Approved for local edits\n');
   fs.writeFileSync(path.join(g, 'reports/point-1-build.md'), 'built\n');

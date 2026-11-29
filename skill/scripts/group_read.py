@@ -144,7 +144,8 @@ def user_line(g, line, role=None, smith=False, asking=False, shown=None, waits="
     if asking:
         return {"refused": "asking"}
     if role:
-        return {"to": role, "text": f"[from the user] {'ask Agent Smith: ' if smith else ''}{line}" + extra, "rows": [], "agreed": None}
+        return {"to": role, "text": f"[from the user] {'ask Agent Smith: ' if smith else ''}{line}" + extra, "agreed": None,
+                "rows": [("smith.jsonl", {"at": now(), "role": role, "q": line, "a": None})] if smith else []}
     p = read_plan(g / "plan.md")
     on_disk = p["version"] if p else None
     n = len(jsonl(g / "talk-sent.jsonl")) + 1  # the coordinator answers message n with a note marked re:n
@@ -596,7 +597,9 @@ REPLY_LIMIT = float(os.environ.get("CLAUDE_GROUP_REPLY_LIMIT", "30"))  # seconds
 
 
 def replied(notes, sent, updates=()):
-    """A message is answered by an inbox or progress row naming it, or by any session's note after it."""
+    """A message is answered by an inbox or progress row naming it, or by any session's note after it; the
+    coordinator's said words (window.say) answer nothing."""
+    notes = [n for n in notes if n.get("kind") != "said"]
     answered = {n.get("re") for n in notes} | {int(m[1]) for u in updates if (m := re.fullmatch(r"u(\d+)", str(u.get("from_message"))))}
     last = max((str(n["at"]) for n in notes if n.get("by") != "script"), default="")
     return {i for i, s in enumerate(sent, 1) if i in answered or str(s.get("at", "")) < last}
@@ -628,6 +631,23 @@ def messages(g):
              "text": str(x.get("working_on", ""))} for k, x in enumerate(updates, 1) if x.get("from_message")]
     out.sort(key=lambda m: m["time"])  # stable: a line of the user's stays before a note of the same second
     return [{**m, "step": stages.stage_at(stage, m["time"])} for m in out]
+
+
+def smith_log(g, role):
+    """[[question, answer or None]] a session asked Agent Smith, from the task's smith.jsonl; None before any. An answered
+    row takes the place of the oldest question still waiting: the user's from the window, until its session asks."""
+    out = []
+    for r in jsonl(g / "smith.jsonl"):
+        if r.get("role") != role:
+            continue
+        row = [str(r.get("q") or ""), None if r.get("a") is None else str(r["a"])]
+        # shortcut: a session's own question answered first fills the user's waiting one; pair by an id if that misleads
+        waiting = next((x for x in out if x[1] is None), None) if row[1] is not None else None
+        if waiting:
+            waiting[:] = row
+        else:
+            out.append(row)
+    return out or None
 
 
 SMITH_CHATS = Path(os.environ.get("AGENT_SMITH_CHATS", "~/.config/agent-smith-mcp/chats.json")).expanduser()
