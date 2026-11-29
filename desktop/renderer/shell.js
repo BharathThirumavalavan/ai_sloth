@@ -186,7 +186,7 @@ function buildShell() {
 }
 
 const taskIcon = (b) => { b.querySelector('.icon').classList.add('text-task-primary'); return b; };  // a task's icon in the task colour, its words as they are
-const tasksButton = (open) => taskIcon(withId(M3.button({ label: 'Tasks', icon: 'view_kanban', variant: open ? 'tonal' : 'text', onClick: () => Board.toggle() }), 'tasks-open', { 'aria-pressed': String(open) }));
+const tasksButton = (open) => taskIcon(withId(M3.button({ label: 'Tasks', icon: 'view_kanban', variant: open ? 'tonal' : 'text', onClick: () => Board.toggle() }), 'tasks-open', { 'aria-pressed': String(open), 'data-task-area': '' }));  // its words and fill in the task colour too
 
 function paintRail(tab, shown) {
   const rail = $('#activity nav');

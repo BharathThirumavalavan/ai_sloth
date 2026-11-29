@@ -101,7 +101,7 @@ module.exports = (step, T) => {
     for (const sel of ['#tasks-open .icon', '#task-board .icon', '#task-new .icon', '#board-new .icon']) assert.equal(await colour(sel), task, `${sel} is in the task colour`);
     await T.js(`Board.toggle(false)`);
     await T.until('the board closed', `document.querySelector('#board').hidden`);
-    assert.equal(await colour('#tasks-open'), teal, 'the Tasks button\'s words keep the teal');
+    assert.equal(await colour('#tasks-open'), task, 'the Tasks button\'s word is in the task colour, as its icon');
   });
 
   step('W36 Settings wears its own pink: the picked Settings icon of the sidebar tabs, the Settings tab, its picked page in its side bar menu and the controls of its pages (settings-primary); the Chat tab, other side bar menus and a toggle elsewhere keep the teal', async () => {
