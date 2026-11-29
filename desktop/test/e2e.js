@@ -2468,6 +2468,8 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await click(SAVE);
   await enforced({ ...every('ask-each-time'), implement: 'ask', commit: 'ask' }, 'Moderate, saved for this task only');
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(fx.g, 'e2e.json'), 'utf8')).overrides.permissions, { implement: 'ask', commit: 'ask' });
+  // the bridge holds the task to it before the save's answer reaches the page
+  await until('the page says the task has its own', `document.querySelector('.st-said.ok')?.textContent === 'Saved for this task only.' && !!document.querySelector('[data-task-reset="permissions"]')`);
   await click('[data-task-reset="permissions"]');
   await until('the task follows every task again', `!document.querySelector('[data-task-reset]')`);
   // a mix of my own is no position; with every kind never allowed there is none either, and a position changes nothing
