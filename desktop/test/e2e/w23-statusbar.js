@@ -50,6 +50,8 @@ module.exports = (step, T) => {
   });
 
   step('w23 the limits read from the coordinator\'s own status line', async () => {
+    const states = path.join(fx.hcDir, 'states.json'), st = JSON.parse(fs.readFileSync(states, 'utf8'));
+    fs.writeFileSync(states, JSON.stringify({ ...st, coordinator: st.coordinator || 'working' }));  // the limits are read while it runs; an earlier part may have stopped it
     T.screen('coordinator', '$ working\nsession 42% resets 08:30 │ weekly 18% resets Wed 15:30\n');
     await wait('the limits', async () => (await text('sb-limits')) === 'Session 42% | Week 18%');
     T.screen('coordinator', '$ working\n');
