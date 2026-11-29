@@ -6,7 +6,7 @@
 issue="$1" role="$2" max="${FORWARD_MAX_CHARS:-700}"
 in="$(cat)"
 [ "$(jq -r '.stop_hook_active // false' <<<"$in" 2>/dev/null)" = true ] && exit 0
-G="$(readlink -f "${SHARED_SPACE_ROOT:-$HOME/.claude/shared-spaces}")/$issue"
+G="$(readlink -m "${SHARED_SPACE_ROOT:-$HOME/.claude/shared-spaces}")/$issue"
 tp="$(jq -r '.transcript_path // empty' <<<"$in" 2>/dev/null)"
 # ai_sloth tasks: the deviation check first. A turn that changed anything the approved approach does not name ends in a
 # pause and a deviation card for the user, and the coordinator is told so with the reply.

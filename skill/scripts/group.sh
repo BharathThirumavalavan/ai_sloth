@@ -45,7 +45,7 @@ if [ -z "${SHARED_SPACE_ROOT:-}" ] && [ ! -e "$HOME/.claude/shared-spaces" ] && 
   mkdir -p "$HOME/.local/share/claude-shared-spaces" "$HOME/.claude"
   ln -s "$HOME/.local/share/claude-shared-spaces" "$HOME/.claude/shared-spaces" 2>/dev/null || true  # another run made it first
 fi
-ROOT="$(readlink -f "${SHARED_SPACE_ROOT:-$HOME/.claude/shared-spaces}")"
+ROOT="$(readlink -m "${SHARED_SPACE_ROOT:-$HOME/.claude/shared-spaces}")"  # -m: a new machine has no such folder yet
 READABLE="${READABLE_PY:-$HOME/.claude/readable/readable.py}"
 USER_SETTINGS="${CLAUDE_USER_SETTINGS:-$HOME/.claude/settings.json}"  # ai_sloth sessions do not read it; permissions() carries its hooks and deny rules
 RULES="${READABLE_RULES:-$HOME/.claude/readable/rules.md}" SHORTHAND="${READABLE_SHORTHAND:-$HOME/.claude/readable/shorthand.md}"
