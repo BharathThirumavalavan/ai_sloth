@@ -248,7 +248,7 @@ const Settings = (() => {
             p.source === 'yours' ? tool('edit', 'Rename to this name', () => act('preset_rename', { from: SS.preset, name: SS.newName }, () => { SS.preset = SS.newName; SS.newName = ''; }), { 'data-preset': 'rename' }) : null,
             SS.data.default !== SS.preset ? tool('star', 'Use for new tasks', () => act('default', { name: SS.preset }), { 'data-preset': 'default' })
               : tool('star', 'New tasks start with this one', null, { 'data-preset': 'default' }, true),
-            tool('share', 'Copy to share: this preset as text you can keep, share and import again', () => { api.copy(presetJson(p)); status('Copied the preset as JSON.', 'ok'); }, { 'data-preset': 'json' }),
+            tool('share', 'Copy to share: this preset as text you can keep, share and import again', () => api.copy(presetJson(p)), { 'data-preset': 'json' }),
             p.source !== 'built in' ? h('span', { class: 'ml-auto' }, tool(p.source === 'yours' ? 'delete' : 'restart_alt', p.source === 'yours' ? 'Delete this preset' : 'Reset to built in', () => act('preset_delete', { name: SS.preset }), { 'data-preset': 'delete' })) : null)) : null,
         row('import', [h('span', { text: 'Import a preset' })], SS.sub === 'import', repaint(() => { SS.sub = SS.sub === 'import' ? null : 'import'; })),
         SS.sub === 'import' ? h('div', { class: 'st-edit' },

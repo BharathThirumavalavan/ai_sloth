@@ -100,9 +100,10 @@ module.exports = (step, T) => {
       return [[...p.querySelectorAll('button')].map((x) => x.lastChild.textContent), Math.abs((b.left + b.right) / 2 - (g.left + g.right) / 2) <= 1, b.top - g.top]`),
     [['Copy all', 'Copy to notepad'], true, 12], 'its two actions, at the top centre');
     await T.shot('w37-selection');
+    await T.js(`document.querySelector('#snackbar')?.hide()`);  // what the save before said goes first
     await T.click(`${PILL} [data-act="copy-all"]`);
-    await T.until('copied', `document.querySelector('#snackbar').textContent === '✓ Copied the whole page.'`);
-    assert.equal(await clipboard.readText(), NOTE.text, 'the whole note, as Markdown');
+    await T.until('copied', async () => (await clipboard.readText()) === NOTE.text, 3000).catch(async () => assert.equal(await clipboard.readText(), NOTE.text, 'the whole note, as Markdown'));
+    assert.equal(await T.js(`return document.querySelector('#snackbar')?.textContent || ''`), '', 'a copy is silent: nothing pops up');
     const rows = fx.rows('notepad.jsonl').length;
     await T.click(`${PILL} [data-act="copy-pad"]`);
     await T.until('the selection added to the notepad', () => fx.rows('notepad.jsonl').length === rows + 1);
