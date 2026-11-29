@@ -48,6 +48,7 @@ module.exports = (step, T) => {
   step('W30 ctrl+p finds a file by name and opens it; ctrl+w, ctrl+shift+t, ctrl+pageup, ctrl+shift+e/g and ctrl+alt+i (Chat) work as in VS Code', async () => {
     const { paths } = await T.call('files_paths', {});
     const file = paths.find((p) => p.includes('/')) || paths[0];
+    await T.js(`setLayout(Layout.layoutOf({ activity: S.layout.activity, sideOpen: S.layout.sideOpen }))`);  // the chat alone, whatever earlier parts left open
     await onPage('p');
     await T.until('the palette, on files', `${palette} && document.querySelector('#palette input').value === '' && ${rows}.length > 0`);
     typeIn(file.split('/').pop());

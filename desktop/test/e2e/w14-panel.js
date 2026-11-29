@@ -71,7 +71,7 @@ module.exports = (step, T) => {
     attach('TERMINAL OF THE BUILDER\r\n');
     await T.click(tabOf('builder'));
     await T.until('the builder\'s terminal again, attached anew', `activeTab()?.key === 'session:builder' && S.terms.has('builder') && ${rows}.includes('TERMINAL OF THE BUILDER') && !${rows}.includes('TESTER')`, 15000);
-    assert.equal(await T.js(`return document.querySelectorAll('#page-session iframe[data-term]').length`), 2, 'a terminal per session shown so far, kept when hidden');
+    assert.deepEqual(await T.js(`return ['builder', 'tester'].map((r) => document.querySelectorAll('#page-session iframe[data-term="' + r + '"]').length)`), [1, 1], 'a terminal per session shown so far (one each), kept when hidden');
   });
 
   step('W14 the × hides a session\'s tab and the session keeps running; its Team row opens it again', async () => {
