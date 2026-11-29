@@ -73,10 +73,13 @@
   // A small floating bar of worded actions, the chat's Latest pill's look (a selection's Copy all and Copy to notepad).
   // A press keeps the page's selection.
   function actionPill({ actions = [], label } = {}) {
-    const el = h('div', { role: 'toolbar', 'aria-label': label, class: 'inline-flex h-8 items-center gap-0.5 rounded-small bg-surface-container-high px-1 font-sans text-label-medium text-on-surface shadow-level-2' },
-      actions.flatMap((a, i) => [i ? h('span', { class: 'h-4 w-px bg-outline-variant', 'aria-hidden': 'true' }) : null,
-        h('button', { type: 'button', 'data-act': a.id, onclick: a.onClick, onmousedown: (e) => e.preventDefault(),
-          class: 'state-layer m-0 inline-flex h-6 cursor-pointer items-center gap-1 rounded-extra-small border-0 bg-transparent pl-2 pr-2.5 font-sans text-label-medium text-on-surface' }, icon(a.icon, { size: 16 }), a.label)]));
+    const el = h('div', { role: 'toolbar', 'aria-label': label, class: 'inline-flex h-8 items-center gap-0.5 rounded-small bg-surface-container-high px-1 font-sans shadow-level-2' },
+      actions.flatMap((a, i) => {
+        const b = button({ label: a.label, icon: a.icon, variant: 'quiet', onClick: a.onClick });
+        b.dataset.act = a.id;
+        b.addEventListener('mousedown', (e) => e.preventDefault());
+        return [i ? h('span', { class: 'h-4 w-px bg-outline-variant', 'aria-hidden': 'true' }) : null, b];
+      }));
     return el;
   }
 

@@ -65,7 +65,8 @@ module.exports = (step, T) => {
     await T.click(ACT('skill-edit'));
     const BOX = `${PAGE} textarea`;
     await T.until('the box holds the file\'s text', `document.querySelector(${JSON.stringify(BOX)})?.value === ${JSON.stringify(REVIEW)}`);
-    assert.equal(await T.js(`return document.querySelector(${JSON.stringify(ACT('skill-edit'))}).getAttribute('aria-pressed')`), 'true');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('.egroup.focus .page-actions [data-action]')].map((b) => b.dataset.action + ':' + b.dataset.variant)`),
+      ['skill-remove:standard', 'skill-cancel:standard', 'skill-save:filled'], 'Edit turned into Cancel and Save, Save the one filled button; Remove beside them, plain');
     const write = (text) => T.js(`const t = document.querySelector(${JSON.stringify(BOX)}); t.value = ${JSON.stringify(text)}; t.dispatchEvent(new Event('input')); t.focus(); return 1`);
     await write(REVIEW.replace('name: review-notes', 'name: other'));
     await T.until('the tab shows edits not saved', `document.querySelector(${JSON.stringify(TAB)}).classList.contains('dirty')`);
@@ -94,7 +95,7 @@ module.exports = (step, T) => {
     await T.until('made and opened with its text in the box', `document.querySelector(${JSON.stringify(TAB)})?.dataset.key === 'skill:aisloth:w19-new' && document.querySelector(${JSON.stringify(`${PAGE} textarea`)})?.value.startsWith('---\\nname: w19-new\\n')`);
     assert.equal(fs.existsSync(path.join(SKD, 'aisloth/skills/w19-new/SKILL.md')), true);
     assert.deepEqual(await rows('skills:aisloth'), ['review-notes', 'w19-new']);
-    await T.click(`${PAGE} .fv-foot [data-variant="quiet"]`);
+    await T.click(ACT('skill-cancel'));
     await T.until('Cancel shows the preview', `!document.querySelector(${JSON.stringify(`${PAGE} textarea`)}) && !!document.querySelector(${JSON.stringify(`${PAGE} .fv-md`)})`);
   });
 

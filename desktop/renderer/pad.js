@@ -218,17 +218,17 @@ function padTip(id) {
 Tabs.register('note', { text: () => { const e = padShown(); return e && e.id !== 'words' ? padText(e) : null; }, name: (t) => (padWriting() && !S.padEdit && activeTab()?.key === t.key ? (GP.making ? 'New notepad' : 'New note') : globalName(t.id) ? globalTitle(globalName(t.id)) : noteTitle(t.id)), title: (t) => padTip(t.id),
   icon: (t) => Files.iconFor(globalName(t.id) || 'note.md'), reveal: (t) => setLayout({ ...S.layout, activity: globalName(t.id) ? 'rules' : 'notes', sideOpen: true }) });
 
-// The page's floating actions: Edit, pressed while the box is open; while an entry is edited, Delete apart from it (asks
-// first: a red tick does it, a cross keeps it, in the same place). The word list is the task's own reading.
+// The page's floating actions: Edit, which turns in place into Save and Cancel while the box is open; while an entry
+// is edited, Delete beside them (asks first: a red tick does it, a cross keeps it, in the same place).
 const padWriting = () => !$('#pad-box').hidden;
 const padActs = () => { const e = padShown(); return !!e && e.id !== 'words' && !padWriting(); };
 const padAsking = () => padWriting() && !!S.padEdit && S.padAsk === S.padEdit;
 const padText = (e) => (e.global ? (GP.shown?.name === e.global ? GP.shown.text ?? '' : '') : e.text);
-Tabs.action({ id: 'note-edit', kind: 'note', place: 'float', group: 'edit', order: 10, icon: 'edit', title: () => (padWriting() ? 'Editing: click to stop' : 'Edit this note'),
-  when: () => padActs() || padWriting(), pressed: padWriting,
-  disabled: () => { const e = padShown(); return !padWriting() && !!e?.global && !(GP.shown?.name === e.global && !GP.shown.error); },
-  run: () => (padWriting() ? togglePadNew(false) : togglePadNew(true, padShown())) });
-Tabs.action({ id: 'note-delete', kind: 'note', place: 'float', group: 'delete', order: 5, icon: 'delete', tone: 'danger', title: 'Delete this note',
+Tabs.action({ id: 'note-edit', kind: 'note', place: 'float', group: 'edit', order: 10, icon: 'edit', title: 'Edit this note', when: padActs,
+  disabled: () => { const e = padShown(); return !!e?.global && !(GP.shown?.name === e.global && !GP.shown.error); }, run: () => togglePadNew(true, padShown()) });
+Tabs.action({ id: 'note-cancel', kind: 'note', place: 'float', group: 'edit', order: 10, icon: 'close', title: 'Cancel: drop the edits (Esc)', when: padWriting, run: () => togglePadNew(false) });
+Tabs.action({ id: 'note-save', kind: 'note', place: 'float', group: 'edit', order: 11, icon: 'check', variant: 'filled', title: 'Save (ctrl+s)', when: padWriting, run: () => $('#pad-box').requestSubmit() });
+Tabs.action({ id: 'note-delete', kind: 'note', place: 'float', group: 'delete', order: 5, icon: 'delete', title: 'Delete this note',
   when: () => padWriting() && !!S.padEdit && !padAsking(), run: () => { S.padAsk = S.padEdit; paintPadView(); } });
 Tabs.action({ id: 'note-delete-yes', kind: 'note', place: 'float', group: 'delete', order: 5, icon: 'check', tone: 'yes', title: 'Yes, delete this note', when: padAsking, run: () => removePad(padShown()) });
 Tabs.action({ id: 'note-delete-no', kind: 'note', place: 'float', group: 'delete', order: 6, icon: 'close', title: 'No, keep it as it is', when: padAsking, run: () => { S.padAsk = null; paintPadView(); } });
@@ -298,9 +298,7 @@ function buildPadBox() {
     h('div', { class: 'flex flex-wrap items-center gap-2' }, h('div', { id: 'pad-files', class: 'contents' }),
       M3.tooltip(withId(M3.assistChip({ label: 'Attach', icon: 'attach_file', onClick: () => pick.click() }), 'pad-attach'), 'Attach pictures or files (or paste them)'), pick),
     h('div', { id: 'pad-foot', class: 'flex items-center justify-end gap-2 border-0 border-t border-solid border-outline-variant pt-4' },
-      h('span', { id: 'pad-error', class: 'fv-said-line bad', role: 'alert' }), h('span', { class: 'mr-2 text-label-medium text-on-surface-variant', text: 'ctrl+s' }),
-      withId(M3.button({ label: 'Cancel', variant: 'quiet' }), 'pad-cancel', { title: 'Cancel (Esc)' }),
-      withId(M3.button({ label: 'Save', icon: 'check', type: 'submit' }), 'pad-save', { title: 'Save (ctrl+s)' })));
+      h('span', { id: 'pad-error', class: 'fv-said-line bad', role: 'alert' })));  // Save and Cancel float at the page's bottom right
 }
 
 // Pictures and files pasted or dropped into the notepad page are kept with the note; pasted text goes in as text.
@@ -341,12 +339,11 @@ function wirePad() {
   $('#grp-pad').addEventListener('click', (e) => { const r = e.target.closest('[data-pad]'); if (r) showPad(r.dataset.pad); });
   $('#activity [data-id="rules"]').addEventListener('click', refreshGlobals);  // read again: the notepads may have changed on disk
   $('#pad-box').addEventListener('submit', savePad);
-  $('#pad-cancel').addEventListener('click', () => togglePadNew(false));
   for (const el of [$('#pad-new-title'), $('#pad-new-text')]) {
     el.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); $('#pad-box').requestSubmit(); } });
   }
   // while a global notepad is written, the engine reads its rule lines as they would be saved: what is wrong shows
-  // above Save at once (rules.py check, nothing written)
+  // at the box's foot at once (rules.py check, nothing written)
   let checking = 0;
   const check = async () => {
     const name = globalName(S.padEdit) || (GP.making && `${$('#pad-new-title').value.trim()}.${$('#pad-new-kind').value}`);

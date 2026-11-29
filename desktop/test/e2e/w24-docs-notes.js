@@ -35,15 +35,18 @@ module.exports = (step, T) => {
     assert.equal(await T.text('.view-taskdoc .fv-md h4'), 'Design notes');
     await T.until('its diagram is drawn', `document.querySelector('.view-taskdoc figure.mermaid img.on')?.naturalWidth > 0`, 20000);
     assert.match(await T.text('.view-taskdoc .fv-md .doc-meta'), /builder · 11-28 03:30/);
-    assert.deepEqual(await T.js(`return [[...document.querySelectorAll('.egroup.focus .tab-bar [data-action]')].map((b) => b.dataset.action), [...document.querySelectorAll('.egroup.focus .page-actions [data-action^="taskdoc-"]')].map((t) => t.dataset.action + ':' + t.getAttribute('aria-pressed'))]`),
-      [['split', 'tabs'], ['taskdoc-preview:true', 'taskdoc-comments:false', 'taskdoc-edit:false']], 'Preview, Comments and Edit float as one group at the doc\'s bottom right, Preview on; the top bar holds Split and the tab list only');
+    assert.deepEqual(await T.js(`return [[...document.querySelectorAll('.egroup.focus .tab-bar [data-action]')].map((b) => b.dataset.action), [...document.querySelectorAll('.egroup.focus .page-actions [data-action^="taskdoc-"]')].map((t) => t.dataset.action + ':' + t.dataset.variant)]`),
+      [['split', 'tabs'], ['taskdoc-comments:standard', 'taskdoc-edit:standard']], 'the comments switch and Edit float at the doc\'s bottom right, neither highlighted; the top bar holds Split and the tab list only');
     await T.shot('w24-doc-tab');
   });
 
   step('w24 Edit shows the source, Save writes it back and says who changed it', async () => {
     await T.click('.egroup.focus [data-action="taskdoc-edit"]');
     await T.until('the source is in a box', `document.querySelector('.view-taskdoc textarea')?.value.startsWith('# Design notes')`);
-    await T.js(`const t = document.querySelector('.view-taskdoc textarea'); t.value = t.value.replace('twice', 'three times'); t.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('.view-taskdoc button[type=submit]').click()`);
+    await T.js(`const t = document.querySelector('.view-taskdoc textarea'); t.value = t.value.replace('twice', 'three times'); t.dispatchEvent(new Event('input', { bubbles: true }))`);
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('.egroup.focus .page-actions [data-action^="taskdoc-"]')].map((t) => t.dataset.action + ':' + t.dataset.variant)`),
+      ['taskdoc-cancel:standard', 'taskdoc-save:filled'], 'Edit turned into Cancel and Save, Save the one filled button');
+    await T.click('.egroup.focus [data-action="taskdoc-save"]');
     await wait('saved', () => fs.readFileSync(path.join(DOCS, 'design-notes.md'), 'utf8').includes('three times') && index()[0].updated_by === 'user');
     await T.until('the page shows the change', `document.querySelector('.view-taskdoc .fv-md')?.textContent.includes('three times')`, 10000);
   });
