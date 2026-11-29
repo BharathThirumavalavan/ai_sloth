@@ -202,21 +202,22 @@ async function setMode(level, agreed) {
 function toggleMode(show) {
   const box = $('#mode');
   box.hidden = !(show ?? box.hidden);
-  if (box.hidden) return;
+  if (box.hidden) return box.replaceChildren();
   let pick = modeLevel();
-  // asked for: the rows are names only, and one line under them says what the picked one does (the slider's words on
-  // Settings > Human intervention)
+  const panel = h('div', { id: 'mode-box', class: M3.DIALOG_PANEL, role: 'dialog', 'aria-modal': 'true', 'aria-label': 'How much the team does by itself', tabindex: '-1' });
+  box.replaceChildren(panel);
+  // asked for: the rows are names only, and one line under them says what the picked one does
   const paintBox = () => {
-    $('#mode-box').replaceChildren(
-      h('h2', { text: 'How much the team does by itself' }),
-      iconBtn('close', { class: 'icon-btn dlg-x', type: 'button', 'data-mode': 'stay', onclick: () => toggleMode(false) }, 'Cancel'),
-      h('div', { class: 'mode-levels', role: 'radiogroup', 'aria-label': 'How much the team does by itself' }, MODE_LEVELS.map((l) => h('label', { class: `mode-level${pick === l ? ' on' : ''}` },
-        h('input', { type: 'radio', name: 'mode-level', value: l.id, checked: pick === l, onchange: () => { pick = l; paintBox(); } }), h('span', { class: 'mode-name', text: l.words })))),
-      h('p', { class: 'mode-about text-body-small text-on-surface-variant', 'aria-live': 'polite', text: pick.about }),
-      h('div', { class: 'ap-buttons' }, h('button', { class: 'st-btn', type: 'button', 'data-mode': 'cancel', text: 'Cancel', onclick: () => toggleMode(false) }),
-        M3.tooltip(h('button', { class: pick.risky ? 'go' : 'stay', 'data-mode': pick.id, disabled: pick === modeLevel(), text: pick.risky ? `I accept: use ${pick.words}` : `Use ${pick.words}`, onclick: () => setMode(pick.id, true) }),
-          pick === modeLevel() ? `${pick.words} is the mode now: pick another level to switch` : null)));
-    $('#mode-box input:checked').focus();
+    const now = pick === modeLevel();
+    const use = withId(M3.button({ label: pick.risky ? `I accept: use ${pick.words}` : `Use ${pick.words}`, size: 32, disabled: now, onClick: () => setMode(pick.id, true) }), null, { 'data-mode': pick.id });
+    panel.replaceChildren(
+      M3.dialogHeader({ icon: 'tune', headline: 'How much the team does by itself' }),
+      h('div', { class: 'mode-levels flex flex-col rounded-large bg-surface-container py-1', role: 'radiogroup', 'aria-label': 'How much the team does by itself' }, MODE_LEVELS.map((l) => h('label', { class: 'mode-level state-layer flex min-h-10 cursor-pointer items-center gap-3 px-4 text-body-large text-on-surface' },
+        h('input', { type: 'radio', name: 'mode-level', value: l.id, checked: pick === l, class: 'm-0 size-4 accent-primary', onchange: () => { pick = l; paintBox(); } }), h('span', { text: l.words })))),
+      h('p', { class: 'mode-about m-0 text-body-medium text-on-surface-variant', 'aria-live': 'polite', text: pick.about }),
+      h('div', { class: 'ap-buttons mt-2 flex justify-end gap-2' }, withId(M3.button({ label: 'Cancel', variant: 'text', size: 32, onClick: () => toggleMode(false) }), null, { 'data-mode': 'cancel' }),
+        M3.tooltip(use, now ? `${pick.words} is the mode now: pick another level to switch` : null)));
+    panel.querySelector('input:checked').focus();
   };
   paintBox();
 }
