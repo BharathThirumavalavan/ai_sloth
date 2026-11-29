@@ -1257,7 +1257,7 @@ shown = bridge.call("g", SG, "rules_show", {})
 check("rules_show: the shipped notepads' rules in the test's settings folder, none wrong, and the notepads by file name for their tabs",
       (shown["folder"], shown["problems"], next(r["words"] for r in shown["rules"] if r["id"] == "C1"), [n["name"] for n in shown["notepads"]]),
       (str(bridge.R.SET.notepads_dir()), [], "A comment is one line at most, a /** */ doc block or a Python docstring too.",
-       ["Code guidelines.md", "Lint guidelines.md", "Planning guidelines.md", "Prettier guidelines.md", "Session rules.md"]))
+       ["Code guidelines.md", "Planning guidelines.md", "Prettier guidelines.md", "Session rules.md"]))
 check("a waiver card is never approved always: the user's own click answers each one", bridge.always_refused(SG, {"kind": "waiver"}),
       "Every waiver card is answered by you, in vibe mode too.")
 

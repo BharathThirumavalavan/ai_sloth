@@ -14,6 +14,8 @@
         "properties": {
           "id": {"type": "string", "pattern": "^L[0-9]+$"},
           "words": {"type": "string", "minLength": 1, "description": "The user's own words for the rule"},
+          "scope": {"enum": ["global", "react", "vue", "next", "django", "fastapi"], "default": "global",
+                    "description": "global: every repository where the language's linter is installed; a framework: only repositories whose dependencies name it"},
           "approved": {"type": "string", "description": "The lint-rule card that approved it, and when"},
           "enforce": {
             "type": "object",
@@ -35,7 +37,7 @@
       "properties": {
         "linter": {"const": "eslint"},
         "plugin": {"type": "string", "description": "The npm package the rule comes from, installed in the repository"},
-        "rule": {"type": "string", "minLength": 1},
+        "rule": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}]},
         "options": {"type": "array", "description": "The rule's options, as ESLint takes them after the severity"}
       }
     },
