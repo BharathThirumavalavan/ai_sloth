@@ -527,6 +527,7 @@ function paintNewHint(came) {
   const b = $('#new-hint');
   S.newBelow = !S.stick && (came || !!S.newBelow);
   b.hidden = S.stick;
+  $('#chat').classList.toggle('hinted', !S.stick);
   b.classList.toggle('new', S.newBelow);
   b.querySelector('.label').textContent = S.newBelow ? 'New messages' : 'Latest';
 }
