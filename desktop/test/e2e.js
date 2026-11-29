@@ -2030,7 +2030,7 @@ step('a note can carry a flow chart, drawn under its text', async () => {
 step('a session\'s page has no header while it runs; stopped, its last screen and one card resume it on the model picked there, its own model picked first', async () => {
   const log = path.join(fx.root, 'restart.log'), fake = path.join(fx.root, 'fake-group.sh'), sf = path.join(fx.hcDir, 'states.json');
   fs.writeFileSync(fake, `#!/bin/sh\necho "$@ model=$CLAUDE_GROUP_MODEL_COORDINATOR" >> ${log}\n`, { mode: 0o755 });
-  process.env.AI_SLOTH_GROUP_SH = fake;
+  process.env.AI_SLOTH_CLI = fake;
   const model = `document.querySelector('#resume-card [aria-haspopup=menu]')?.value`;
   await click('#grp-team .card[data-role="coordinator"]:not(.smith)');
   await until('the coordinator\'s page, no header and no tools while it runs', `!document.querySelector('#view-peek').hidden && activeTab()?.key === 'session:coordinator' && !document.querySelector('#view-peek .view-head') && !document.querySelector('#peek-session').childElementCount`);
@@ -2052,7 +2052,8 @@ step('a session\'s page has no header while it runs; stopped, its last screen an
   assert.equal(fs.existsSync(log), false, 'picking a model restarts nothing');
   await js(`[...document.querySelectorAll('#resume-card button')].find((b) => b.textContent.endsWith('Resume')).click()`);
   await statusIs('restarted', '✓ The coordinator was restarted on haiku. It keeps its history.');
-  assert.equal(fs.readFileSync(log, 'utf8'), `restart ${fx.issue} coordinator model=haiku\n`);
+  assert.equal(fs.readFileSync(log, 'utf8'), `resume ${fx.issue} coordinator model=haiku\n`, 'a stop and a resume of that session alone, never group.sh restart');
+  delete process.env.AI_SLOTH_CLI;
   fs.writeFileSync(sf, was);
   await until('running again: no card', `!document.querySelector('#peek-session').childElementCount`, 8000);
   assert.deepEqual(await js(`return window.sloth.restartSession('coordinator', 'gpt')`), { ok: false, status: 'Not restarted: this window does not know that session or model.' });

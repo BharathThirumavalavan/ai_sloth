@@ -39,7 +39,6 @@ const MERMAID = path.join(__dirname, 'node_modules/mermaid/dist/mermaid.min.js')
 const ROOT = path.join(__dirname, '..');
 const SKILL = process.env.CLAUDE_GROUP_SKILL || path.join(ROOT, 'skill');
 const PYTHON = process.env.AI_SLOTH_PY || [path.join(ROOT, 'python/bin/python3'), path.join(ROOT, '.venv/bin/python')].find((p) => fs.existsSync(p)) || path.join(ROOT, 'python/bin/python3');
-const GROUP_SH = path.join(SKILL, 'scripts/group.sh');
 const secrets = require('./secret_store')(PYTHON);
 const HC = process.env.HC || path.join(SKILL, 'scripts/hc');  // the engine's terminal command (the pty host's)
 const COMMANDS = new Set(['notes_list', 'note_add', 'note_do', 'taskdocs_list', 'taskdoc_read', 'taskdoc_add', 'taskdoc_save', 'files_exist', 'comments_list', 'comment_add', 'comment_do', 'whiteboard_load', 'whiteboard_save', 'state', 'team', 'peek', 'diff', 'send', 'answer', 'card_answer', 'permission_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'notepads_list', 'notepad_read', 'notepad_write', 'notepad_new', 'notepad_remove', 'notepad_check', 'rules_show', 'lint_repo', 'skills_list', 'skill_read', 'skill_save', 'skill_new', 'skill_remove', 'skill_usage', 'skills_import_list', 'skills_import','files_list', 'files_paths', 'files_read', 'files_write', 'files_new', 'files_move', 'files_delete', 'doc_read', 'search', 'replace', 'scm', 'commit_files', 'scm_pull', 'scm_sync', 'scm_fetch', 'scm_remotes', 'scm_push', 'scm_commit', 'scm_undo_commit', 'scm_rebase_abort', 'scm_branches', 'scm_checkout', 'scm_rename_branch', 'scm_delete_branch', 'scm_delete_remote_branch', 'scm_merge', 'scm_rebase', 'scm_remote_add', 'scm_remote_remove', 'scm_tag', 'scm_tag_delete', 'scm_push_tags', 'scm_stashes', 'scm_stash', 'scm_stash_do', 'scm_stash_clear', 'scm_stash_files', 'scm_worktrees', 'scm_worktree_add', 'scm_worktree_remove', 'scm_stage', 'scm_unstage', 'scm_discard', 'scm_ignore', 'settings_get', 'settings_check', 'settings_card', 'settings_do']);
@@ -488,8 +487,6 @@ function handlers() {
   handle('secrets:list', (e) => secrets.list(ctxOf(e)));
   handle('secrets:save', (e, name, value, shared) => secrets.save(ctxOf(e), name, value, shared));
   handle('secrets:remove', (e, name, shared) => secrets.remove(ctxOf(e), name, shared));
-  // The user restarts one session from its page, on the model it has or on another. This runs the engine's own
-  // restart (the one `ai_sloth restart` runs after its yes); the page asks "are you sure" first.
   // The user stops one session from its page (the page asked first). Its history stays; a restart brings it back.
   handle('session:stop', (e, role) => {
     const ctx = ctxOf(e);
@@ -498,16 +495,15 @@ function handlers() {
       ? { ok: false, status: `Not stopped: the ${role}'s session could not be reached.` }
       : { ok: true, status: `The ${role} is stopped. Its history is kept; restart brings it back.` })));
   });
-  handle('session:restart', (e, role, model) => {
+  // A restart, on the model it has or on another, is a stop and a resume of that one session, with its history.
+  handle('session:restart', async (e, role, model) => {
     const ctx = ctxOf(e);
     if (!ctx || !rolesIn(ctx.folder).includes(role) || (model != null && !['opus', 'sonnet', 'haiku'].includes(model))) {
       return { ok: false, status: 'Not restarted: this window does not know that session or model.' };
     }
-    const script = process.env.AI_SLOTH_GROUP_SH || GROUP_SH;
-    const env = { ...process.env, ...(model ? { [`CLAUDE_GROUP_MODEL_${role.toUpperCase()}`]: model } : {}) };
-    return new Promise((resolve) => execFile(script, ['restart', ctx.issue, role], { env, timeout: 60000 }, (err, out, errOut) => resolve(err
-      ? { ok: false, status: `Not restarted: ${String(errOut || err.message).trim().split('\n').pop()}` }
-      : { ok: true, status: `The ${role} was restarted${model ? ` on ${model}` : ''}. It keeps its history.` })));
+    await run(HC, ['kill', `${ctx.issue}-${role}`]);
+    const r = await cli(ctx, ['resume', ctx.issue, role], null, 60000, model ? { [`CLAUDE_GROUP_MODEL_${role.toUpperCase()}`]: model } : {});
+    return r.ok ? { ok: true, status: `The ${role} was restarted${model ? ` on ${model}` : ''}. It keeps its history.` } : { ok: false, status: `Not restarted: ${r.said}` };
   });
   // ---- the tasks of this app: list, switch, start, stop, resume, remove. Start, stop and resume run the ai_sloth
   // command itself (without a window of its own); every one of them is the user's own click in this window.
@@ -517,8 +513,8 @@ function handlers() {
     if (input != null) { p.stdin.on('error', () => {}); p.stdin.end(input); }
   });
   const rootOf = (ctx) => path.dirname(ctx.folder);
-  const cli = (ctx, args, input, timeout) => run(process.env.AI_SLOTH_CLI || process.env.AI_SLOTH_BIN || path.join(__dirname, 'ai_sloth'), args,
-    { AI_SLOTH_NO_WINDOW: '1', SHARED_SPACE_ROOT: rootOf(ctx) }, input, timeout);
+  const cli = (ctx, args, input, timeout, env = {}) => run(process.env.AI_SLOTH_CLI || process.env.AI_SLOTH_BIN || path.join(__dirname, 'ai_sloth'), args,
+    { AI_SLOTH_NO_WINDOW: '1', SHARED_SPACE_ROOT: rootOf(ctx), ...env }, input, timeout);
   const groupOf = (f) => { try { return JSON.parse(fs.readFileSync(path.join(f, 'group.json'), 'utf8')); } catch { return null; } };
   const taskFolder = (ctx, issue) => {  // only an ai_sloth task kept right beside the open one
     const name = path.basename(String(issue || '')), folder = path.join(rootOf(ctx), name);
