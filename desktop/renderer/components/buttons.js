@@ -93,7 +93,7 @@
   }
   // M3's FAB menu: open, the FAB turns into a close button and the items stack above it, right-aligned, each a pill
   // with its icon and label. An item { question, answers } asks in its place: its words, then worded answers.
-  function fabMenu({ icon: name, label, closeLabel = 'Close', open = false, disabled, items = [], onToggle } = {}) {
+  function fabMenu({ id, icon: name, label, closeLabel = 'Close', open = false, disabled, items = [], onToggle } = {}) {
     const answer = (a) => {
       const b = button({ label: a.label, variant: a.variant || 'filled', size: 40, onClick: a.onClick });
       Object.assign(b.dataset, { act: a.id, ...(a.tone ? { tone: a.tone } : {}) });
@@ -113,6 +113,7 @@
     };
     const trigger = fab({ icon: open ? 'close' : name, label: open ? closeLabel : label, disabled, onClick: onToggle });
     trigger.setAttribute('aria-expanded', String(open));
+    if (id) trigger.dataset.act = open ? `${id}-close` : `${id}-edit`;
     const menu = open ? h('div', { role: 'menu', 'aria-label': label, class: 'flex flex-col items-end gap-2' }, items.map(item)) : null;
     const el = h('div', { class: 'flex flex-col items-end gap-3' }, menu, trigger);
     if (menu) root.M3.enter(menu);

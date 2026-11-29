@@ -233,7 +233,7 @@ Tabs.register('skill', { view: 'skill', glyph: 'psychology', name: (t) => t.full
 const removeTitle = (t) => { const named = byPreset(skillState(t)?.usage?.named_by || []); return `Yes, remove it${named.length ? `: still named by ${named.join(' · ')}` : ''}`; };
 const asked = (t, on) => { skillState(t).asking = on; Tabs.repaint(t.key); };
 Tabs.action({ id: 'skill-fab', kind: 'skill', place: 'fab', disabled: (t) => skillState(t)?.text == null,
-  menu: (t) => ({ icon: 'edit', label: 'Edit this skill', closeLabel: 'Cancel: drop the edits (Esc)', open: skillWriting(t), onToggle: () => editSkill(t.full, !skillWriting(t)),
+  menu: (t) => ({ id: 'skill', icon: 'edit', label: 'Edit this skill', closeLabel: 'Cancel: drop the edits (Esc)', open: skillWriting(t), onToggle: () => editSkill(t.full, !skillWriting(t)),
     items: skillAsking(t) ? [{ question: 'Remove this skill?', answers: [{ id: 'skill-remove-yes', label: 'Remove', tone: 'yes', title: removeTitle(t), onClick: () => removeSkill(t.full) },
       { id: 'skill-remove-no', label: 'Keep', variant: 'text', title: 'No, keep it as it is', onClick: () => asked(t, false) }] }]
       : [{ id: 'skill-save', icon: 'check', label: 'Save', variant: 'filled', onClick: () => saveSkill(t.full) }, { id: 'skill-cancel', icon: 'close', label: 'Cancel', onClick: () => editSkill(t.full, false) },

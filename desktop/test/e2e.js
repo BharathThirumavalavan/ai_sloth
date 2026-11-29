@@ -1259,7 +1259,7 @@ step('three positions for a run: Hands on is the start; Moderate does work on th
 });
 
 // The note page has no header: its name is its tab's, its actions are the title icons of the group that shows it.
-const NOTE_ACT = (id) => `.egroup:has(#view-pad) .page-actions [data-action="${id}"]`;
+const NOTE_ACT = (id) => `.egroup:has(#view-pad) .page-actions :is([data-action="${id}"], [data-act="${id}"])`;
 const NOTE_NAME = '.egroup:has(#view-pad) .doc-tab.on [data-part=label]';
 step('the notepad: you write on it, pin a note from the chat, a session adds to it, and an entry can be removed', async () => {
   // the cards that post are done: the settings the fixture made for them go, so the steps below start from the defaults
@@ -1279,8 +1279,8 @@ step('the notepad: you write on it, pin a note from the chat, a session adds to 
   // page's Edit is Save and Cancel while the box is open
   assert.deepEqual(await js(`const i = document.querySelector('#pad-box .pad-name #pad-new-title');
     return [!!i && !!i.offsetParent, i.value, i.getAttribute('aria-label'), document.querySelector('#view-pad .view-head'), document.querySelectorAll('#pad-box input:not([type=file])').length,
-      [...document.querySelectorAll('.egroup:has(#view-pad) .page-actions [data-action]')].map((b) => b.dataset.action + ':' + b.dataset.variant)]`),
-    [true, '', 'Title (optional)', null, 1, ['note-cancel:standard', 'note-save:filled']]);
+      [...document.querySelectorAll('.egroup:has(#view-pad) .page-actions [data-act]')].map((b) => b.dataset.act + ':' + b.dataset.variant)]`),
+    [true, '', 'Title (optional)', null, 1, ['note-save:filled', 'note-cancel:elevated', 'note-close:fab']]);
   await shot('t035-pad-writing');
   // a picture pasted there is kept with the note; the title is left empty: the first line becomes it
   await js(`const c = document.createElement('canvas'); c.width = 60; c.height = 30; c.getContext('2d').fillRect(0, 0, 60, 30);
@@ -1313,7 +1313,7 @@ step('the notepad: you write on it, pin a note from the chat, a session adds to 
   await js(`const i = document.querySelector('#view-pad .fv-find-text'); i.value = ''; i.dispatchEvent(new Event('input')); document.querySelector('#msg').focus()`);
   // an entry can be changed in place: the box opens with its text, and the page shows the new text after saving
   // Edit (the pencil) alone floats on the page; select-all and the selection's Copy all replace a Copy button
-  assert.deepEqual(await js(`return [...document.querySelectorAll('.egroup:has(#view-pad) [data-action]')].map((b) => [b.dataset.action, b.getAttribute('aria-label'), b.textContent]).filter(([a]) => a.startsWith('note-'))`),
+  assert.deepEqual(await js(`return [...document.querySelectorAll('.egroup:has(#view-pad) [data-act]')].map((b) => [b.dataset.act, b.getAttribute('aria-label'), b.textContent]).filter(([a]) => a.startsWith('note-'))`),
     [['note-edit', 'Edit this note', 'edit']], 'the note\'s one action: Edit');
   await click(NOTE_ACT('note-edit'));
   await until('the box holds the entry', `!document.querySelector('#pad-box').hidden && document.querySelector('#pad-new-text').value === 'pnpm test reminders runs the six cases' && !!document.querySelector(${JSON.stringify(NOTE_ACT('note-save'))}) && !document.querySelector(${JSON.stringify(NOTE_ACT('note-edit'))})`);
