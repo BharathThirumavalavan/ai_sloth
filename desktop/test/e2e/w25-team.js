@@ -45,7 +45,7 @@ module.exports = (step, T) => {
     states({ builder: 'idle' });  // its terminal back
   });
 
-  step('w25 the chip beside the chat names how many agents there are; a click lists each one and what it is doing, one line each; picking one opens its screen', async () => {
+  step('w25 the chip at the chat\'s bottom names how many agents there are; a click lists each one and what it is doing, one line each; picking one opens its screen', async () => {
     const pop = `document.querySelector('[role=dialog][aria-label=Agents]')`;
     await T.js('return openShell()');  // a plain terminal in the panel is never an agent
     await T.js('Panel.toggle(false); return refreshTeam()');
@@ -53,10 +53,12 @@ module.exports = (step, T) => {
     await T.until('the chat in front', `S.view === 'chat'`);
     await T.sleep(500);  // the chip is drawn again as the chat comes forward: a click on the one about to go is lost
     assert.equal(await T.text('#agents-chip'), 'groups3 agents', 'its icon, then the count');
-    assert.deepEqual(await T.js(`const c = document.querySelector('#agents-chip'); return [!!c.closest('.tab-bar'), c.getClientRects().length > 0, !c.closest('#titlebar')]`), [true, true, true], 'beside the chat\'s tabs, not in the title bar');
+    assert.deepEqual(await T.js(`const c = document.querySelector('#agents-chip'), r = c.getBoundingClientRect(), g = c.closest('.group-body')?.getBoundingClientRect();
+      return [!!c.closest('.page-actions [role=group]'), c.getClientRects().length > 0, !c.closest('.tab-bar, #titlebar'), !!g && g.bottom - r.bottom === 28]`), [true, true, true, true], 'floating at the chat\'s bottom in its own group pill, not on the top bar');
     const chip = await T.js(`const r = document.querySelector('#agents-chip').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]`);
     T.mouseClick(...chip);
     await T.until('a click opens the box', `!!${pop} && document.getElementById('agents-chip').getAttribute('aria-expanded') === 'true'`);
+    assert.equal(await T.js(`return ${pop}.getBoundingClientRect().bottom <= document.getElementById('agents-chip').getBoundingClientRect().top`), true, 'it opens upward from the chip');
     await T.js(`document.querySelector('#chat').scrollTop -= 40`);
     await T.sleep(300);
     assert.ok(await T.js(`return !!${pop}`), 'the chat scrolling under it, as it does while agents work, leaves it open');
@@ -91,16 +93,16 @@ module.exports = (step, T) => {
     await T.js(`return Promise.all([...document.querySelectorAll('#panel-tabs [data-panel^="term:"]')].map((b) => closeShell(b.dataset.panel.slice(5))))`);
   });
 
-  step('w25 the chip shows only beside the chat and on a team member\'s page', async () => {
+  step('w25 the chip shows only on the chat and on a team member\'s page', async () => {
     const shown = () => T.js(`const c = document.querySelector('#agents-chip'); return !!c && c.getClientRects().length > 0`);
     await T.js(`hideSession('builder'); go('chat')`);
     await T.until('the chat focused', `S.view === 'chat'`);
     await T.js(`Settings.open()`);  // in the chat's own group, so the chat is out of sight
     await T.until('another tab, no session page: no chip', async () => !(await shown()));
     await T.js(`go('peek', { role: 'builder' })`);
-    await T.until('a team member\'s page: the chip in its tab\'s bar', `!!document.querySelector('[data-key="session:builder"][aria-selected="true"]')?.closest('.tab-bar')?.querySelector('#agents-chip')?.getClientRects().length`);
+    await T.until('a team member\'s page: the chip floating on it', `!!document.querySelector('[data-key="session:builder"][aria-selected="true"]')?.closest('.egroup')?.querySelector('.page-actions #agents-chip')?.getClientRects().length`);
     await T.js(`hideSession('builder'); go('chat')`);
-    await T.until('the chat again: the chip by its tabs', `!!document.querySelector('.tab-bar #agents-chip')?.getClientRects().length`);
+    await T.until('the chat again: the chip floating on it', `!!document.querySelector('.egroup:has([data-key="chat"][aria-selected="true"]) .page-actions #agents-chip')?.getClientRects().length`);
   });
 
   step('w25 the Team icon has the dot while someone works', async () => {

@@ -1,5 +1,5 @@
 // W5 and W12 (the window half): a file or a change has no header row, as in VS Code. Its path is the breadcrumbs, its
-// facts the status bar's right, its actions the group's title actions, "Add to notepad" the editor's right-click menu.
+// facts the status bar's right, its actions float on the page, "Add to notepad" the editor's right-click menu.
 // Syntax errors show as VS Code shows them: the tab and the Files row in red with the count, the count on the status
 // bar's left, and the Problems tab of the panel; a click on a problem puts the cursor on its line.
 const { execFileSync } = require('node:child_process');
@@ -13,7 +13,7 @@ module.exports = (step, T) => {
     for (const [sw, sh] of [[1600, 1000], [1100, 800]]) { await T.size(sw, sh); await T.shot(`${name}-${sw}`); }
     await T.size(w, h);
   };
-  const actions = () => T.js(`return [...document.querySelectorAll('${GROUP} .group-actions [data-action]')].map((b) => [b.dataset.action, b.dataset.tip, b.textContent, b.disabled])`);
+  const actions = () => T.js(`return [...document.querySelectorAll('${GROUP} [data-action]')].map((b) => [b.dataset.action, b.dataset.tip, b.textContent, b.disabled])`);
   const crumbs = () => T.js(`return [...document.querySelectorAll('${GROUP} .crumbs .crumb')].map((c) => c.textContent)`);
   const facts = () => T.js(`const e = document.querySelector('#sb-file-facts'); return e && [e.parentElement.id, e.textContent]`);
   const openFile = async (file) => {
@@ -76,14 +76,14 @@ module.exports = (step, T) => {
     // another tab shows: the file's facts leave the status bar
     await T.click('.egroup [data-key="chat"]');
     await T.until('the chat shows: no file facts', `document.querySelector('#sb-file-facts').textContent === ''`);
-    // a markdown file: its preview, then its source and back by one title icon, as VS Code's markdown preview
+    // a markdown file: its preview, then its source and back by one floating toggle, its icon the view shown
     await openFile('w05-guide.md');
     await T.until('the preview', `document.querySelector('#view-file .fv-md strong')?.textContent === 'it'`);
-    assert.deepEqual((await actions()).find((a) => a[0] === 'md-source'), ['md-source', 'Show source', '', false]);
-    await T.click(`${GROUP} [data-action="md-source"]`);
+    assert.deepEqual((await actions()).find((a) => a[0] === 'md-view'), ['md-view', 'Preview: click for the source', 'visibility', false]);
+    await T.click(`${GROUP} [data-action="md-view"]`);
     await inEditor('w05-guide.md');
-    assert.deepEqual((await actions()).filter((a) => a[0].startsWith('md-')).map((a) => a[1]), ['Open preview'], 'on the source, the icon opens the preview');
-    await T.click(`${GROUP} [data-action="md-preview"]`);
+    assert.deepEqual((await actions()).filter((a) => a[0] === 'md-view').map((a) => a.slice(1, 3)), [['Source: click for the preview', 'code']], 'on the source, the same toggle opens the preview');
+    await T.click(`${GROUP} [data-action="md-view"]`);
     await T.until('the preview again', `!!document.querySelector('#view-file .fv-md strong') && !document.querySelector('#view-file .code-host')?.getClientRects().length`);
     // a change: the path is the breadcrumbs, the count the status bar's, the view switch and Submit review title actions
     git('add', 'w05dir/greet.js');
@@ -102,12 +102,12 @@ module.exports = (step, T) => {
     assert.deepEqual(await crumbs(), ['w05dir', 'greet.js']);
     assert.deepEqual(await facts(), ['statusbar', '+1 −1']);
     const split = await T.js(`return prefs.split`);
-    assert.deepEqual((await actions()).map((a) => a.slice(0, 3)), [['review', 'Add a comment with the + beside a line first', 'Submit review'], split ? ['diff-inline', 'One column', ''] : ['diff-split', 'Side by side', ''], ['split', 'Split Right (ctrl+\\)', ''], ['tabs', 'Show the open tabs', '']]);
-    assert.equal((await actions())[0][3], true, 'Submit review is off with no comment');
-    await T.click(`${GROUP} [data-action="${split ? 'diff-inline' : 'diff-split'}"]`);
-    await T.until('the view switched', `document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side') === ${!split} && !!document.querySelector('${GROUP} [data-action="${split ? 'diff-split' : 'diff-inline'}"]')`);
+    assert.deepEqual((await actions()).map((a) => a.slice(0, 3)), [['split', 'Split Right (ctrl+\\)', ''], ['tabs', 'Show the open tabs', ''],
+      split ? ['diff-view', 'Side by side: click for one column', 'vertical_split'] : ['diff-view', 'One column: click for side by side', 'view_agenda']], 'no Submit review with no comment');
+    await T.click(`${GROUP} [data-action="diff-view"]`);
+    await T.until('the view switched', `document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side') === ${!split} && document.querySelector('${GROUP} [data-action="diff-view"] .icon').textContent === '${split ? 'view_agenda' : 'vertical_split'}'`);
     await shots('w05-diff');
-    await T.click(`${GROUP} [data-action="${split ? 'diff-split' : 'diff-inline'}"]`);
+    await T.click(`${GROUP} [data-action="diff-view"]`);
     await T.until('switched back', `document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side') === ${split}`);
     await T.openTab('code');
     await closeAll();

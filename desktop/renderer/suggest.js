@@ -31,15 +31,12 @@ function quoteRange(root, c) {
   return null;
 }
 
-// Share with team in the page's header, right after its find box, and the marks on the page's text.
+const suggestions = (t = suggestTarget()) => (t ? held('suggest').filter((c) => c.where === t.where) : []);
+// The marks on the page's text, and Share with team at the page's bottom centre while one waits.
 function paintSuggest() {
-  const t = suggestTarget(), b = S.shareBtn;
-  b.hidden = !t;
-  if (!t) return;
-  if (t.find && t.find.nextElementSibling !== b) t.find.after(b);
-  const mine = held('suggest').filter((c) => c.where === t.where);
-  paintCount(b, mine.length, 'Share with team', 'Send every comment on this page to the coordinator, in one message', 'Select text on this page to add a comment first');
-  if (!t.root) return;  // the raw text of a report: no marks, the count stays
+  const t = suggestTarget(), mine = suggestions(t);
+  Tabs.paint();
+  if (!t?.root) return;  // the raw text of a report: no marks, the count stays
   const key = JSON.stringify(mine);
   if (t.root._sg !== key) {  // drawn again only when the page or its suggestions changed
     t.root._sg = key;
@@ -123,8 +120,10 @@ function shareSuggestions() {
   return sendHeld('suggest', list, [`Comments on ${t.where}: ${list.length}`, ...list.map((c, i) => `${i + 1}. "${clip(c.quote, 200)}" — ${c.comment}`)].join('\n'), 'comments', 'comment');
 }
 
+Tabs.action({ id: 'share', kind: '*', place: 'centre', order: 20, icon: 'send', when: () => suggestions().length > 0, text: () => `Share with team · ${suggestions().length}`,
+  title: 'Send every comment on this page to the coordinator, in one message', run: () => shareSuggestions() });
+
 function wireSuggest() {
-  S.shareBtn = h('button', { id: 'suggest-share', class: 'rv-submit sg-share', type: 'button', hidden: true, onclick: shareSuggestions });
   document.addEventListener('mouseup', (e) => {
     const t = suggestTarget();
     if (t?.scroll?.contains(e.target) && !e.target.closest('.sg-mark, .rv-edit, .sg-note, .sg-plus')) setTimeout(() => offerSuggest(t));  // once the selection is final

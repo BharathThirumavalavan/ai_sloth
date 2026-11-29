@@ -5,7 +5,7 @@
 module.exports = (step, T) => {
   const { fx, assert, sleep, fs, path } = T;
   const NP = path.join(fx.root, 'notepads');
-  const ACT = (id) => `.egroup:has(#view-pad) .group-actions [data-action="${id}"]`;
+  const ACT = (id) => `.egroup:has(#view-pad) .page-actions [data-action="${id}"]`;
   const NAME = '.egroup:has(#view-pad) .doc-tab.on [data-part=label]';
   const CHAT_TAB = '.egroup [data-key="chat"]';
   const H1 = `document.querySelector('#pad-body .pad-text h4[data-level="1"]')`;  // md.js draws a "# " heading as h4 with its level
@@ -76,8 +76,8 @@ module.exports = (step, T) => {
   step('W18 a global notepad: Edit shows its text, Ctrl+S saves the file and the preview shows the change', async () => {
     await T.click(ACT('note-edit'));
     await T.until('the box holds the file\'s text', `!document.querySelector('#pad-box').hidden && document.querySelector('#pad-new-text').value === ${JSON.stringify(PLANNING)}`);
-    assert.deepEqual(await T.js(`return [document.querySelector('#pad-box .pad-name').hidden, document.querySelector(${JSON.stringify(ACT('note-edit'))}).getAttribute('aria-pressed'),
-      document.querySelector('#pad-body').hidden]`), [true, 'true', true], 'only the text is edited (the name is the file\'s); Edit is pressed; the box fills the page');
+    assert.deepEqual(await T.js(`return [document.querySelector('#pad-box .pad-name').hidden, document.querySelector(${JSON.stringify(ACT('note-save'))})?.dataset.variant,
+      document.querySelector('#pad-body').hidden]`), [true, 'filled', true], 'only the text is edited (the name is the file\'s); Edit turned into Save; the box fills the page');
     // a rule line the engine cannot read is said while typing, before any save
     await T.js(`const t = document.querySelector('#pad-new-text'); t.value = t.value + '- Every plan says its effort. \`check: no-such-checker\`\\n'; t.dispatchEvent(new Event('input')); t.focus(); return 1`);
     await T.until('the problem is said above Save', `document.querySelector('#pad-error').textContent.startsWith('Planning guidelines, line 9: "no-such-checker" is not a checker')`);
@@ -96,11 +96,11 @@ module.exports = (step, T) => {
     await T.until('the box asks for a name and a kind', `!document.querySelector('#pad-box').hidden && document.activeElement.id === 'pad-new-title' && !!document.querySelector('#pad-new-kind').offsetParent`);
     assert.equal(await T.js(`return document.querySelector('#pad-new-title').getAttribute('aria-label')`), 'Name: letters, digits, spaces, - and _');
     await T.js(`document.querySelector('#pad-new-title').value = '../escape'; document.querySelector('#pad-new-text').value = '# Out'; return 1`);
-    await T.click('#pad-save');
+    await T.click(ACT('note-save'));
     await T.until('refused in words', `document.querySelector('#pad-error').textContent === "A notepad's name is letters, digits, spaces, - and _, then .md or .html."`);
     assert.equal(fs.existsSync(path.join(fx.root, 'escape.md')), false, 'nothing written outside the folder');
     await T.js(`document.querySelector('#pad-new-title').value = 'Review checklist'; document.querySelector('#pad-new-text').value = '# Review\\n- tests pass'; return 1`);
-    await T.click('#pad-save');
+    await T.click(ACT('note-save'));
     await T.until('made and opened', `document.querySelector(${JSON.stringify(NAME)})?.textContent === 'Review checklist' && ${H1}?.textContent === 'Review'`);
     assert.equal(fs.readFileSync(path.join(NP, 'Review checklist.md'), 'utf8'), '# Review\n- tests pass');
     assert.deepEqual(await sideRows(), ['Agent rules', 'code guidelines', 'Lint rules', 'Planning guidelines', 'Review checklist']);
@@ -140,14 +140,16 @@ module.exports = (step, T) => {
     await T.shot('w18-html-1600');
   });
 
-  step('W18 a note page has no header row; copy, delete and Edit are its tab\'s title icons; delete asks first', async () => {
+  step('W18 a note page has no header row; Edit floats on it; while editing, Delete shows beside Save and Cancel and asks first', async () => {
     await T.click('#grp-notepads [data-id="global:Review checklist.md"]');
     await T.until('the notepad shows', `${H1}?.textContent === 'Review'`);
-    assert.deepEqual(await T.js(`return [document.querySelector('#view-pad .view-head'), [...document.querySelectorAll('.egroup:has(#view-pad) .group-actions button')].map((b) => [b.dataset.action, b.getAttribute('aria-label'), b.textContent]).filter(([a]) => a.startsWith('note-'))]`),
-      [null, [['note-copy', 'Copy this note', ''], ['note-delete', 'Delete this note', ''], ['note-edit', 'Edit this note', '']]]);
+    assert.deepEqual(await T.js(`return [document.querySelector('#view-pad .view-head'), [...document.querySelectorAll('.egroup:has(#view-pad) [data-action]')].map((b) => [b.dataset.action, b.getAttribute('aria-label'), b.textContent]).filter(([a]) => a.startsWith('note-'))]`),
+      [null, [['note-edit', 'Edit this note', 'edit']]]);
     // the page's text starts right under the breadcrumbs or the tab row: no band between
     const [strip, body] = await T.boxes(['.egroup:has(#view-pad) .tab-bar', '#pad-body']);
     assert.ok(body[1] - strip[3] <= 23, `the page starts under the tab row (gap ${body[1] - strip[3]}px)`);
+    await T.click(ACT('note-edit'));
+    await T.until('editing: Delete shows', `!!document.querySelector(${JSON.stringify(ACT('note-delete'))})`);
     await T.click(ACT('note-delete'));
     await T.until('asks first', `!!document.querySelector(${JSON.stringify(ACT('note-delete-yes'))}) && !document.querySelector(${JSON.stringify(ACT('note-delete'))})`);
     assert.equal(fs.existsSync(path.join(NP, 'Review checklist.md')), true, 'nothing deleted before the yes');

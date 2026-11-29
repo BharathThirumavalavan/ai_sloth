@@ -68,10 +68,10 @@ textarea.st-text[readonly] { color: var(--color-on-surface-variant); }
 .st-big-box textarea.st-text { flex: 1; resize: none; }
 .st-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .st-actions .st-hint { margin-left: auto; }
-/* Save under the page's last row, its hint at the right; on a long page it stays at the view's foot as the rows scroll under it */
+/* the page's foot: Save's hint and what a save said (Save floats at the bottom right); on a long page it stays in view */
 .st-savebar { position: sticky; bottom: 0; z-index: 5; flex-wrap: nowrap; background: var(--color-surface); padding: 16px 0 24px; }
 .st-hint { color: var(--color-on-surface-variant); font-size: var(--fs-small); }
-.st-savebar .st-hint, .st-savebar .st-said { margin-left: auto; min-width: 0; font-size: inherit; }
+.st-savebar .st-hint, .st-savebar .st-said { margin-left: 0; min-width: 0; font-size: inherit; }
 .st-scope { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .st-groups { display: flex; flex-direction: column; margin: 0 16px 12px; padding: 4px 12px; border-radius: var(--radius-medium); background: var(--color-surface-container); }
 .st-alert { background: var(--color-fail-container); border-radius: var(--radius-medium); padding: 12px 16px; color: var(--color-on-fail-container); }

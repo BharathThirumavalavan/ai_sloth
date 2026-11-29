@@ -72,7 +72,7 @@ module.exports = (step, T) => {
     await T.until('its diagram', `document.querySelector('.fv-md figure.mermaid img')?.naturalWidth > 0`, 20000);
     const added = await T.call('comment_add', { file: `doc:${slug}`, line: 2, body: 'Name the three cases' });
     assert.ok(added.ok, added.error);
-    await T.js(`[...document.querySelectorAll('[role="tab"]')].find((t) => t.getClientRects().length && t.textContent.includes('Comments')).click()`);
+    await T.js(`[...document.querySelectorAll('.page-actions [data-action="taskdoc-comments"]')].find((b) => b.getClientRects().length).click()`);
     await T.until('the comment under line 2', `[...document.querySelectorAll('.monaco-editor .cm-card')].some((c) => c.textContent.includes('Name the three cases'))`, 15000);
     await T.shot('w27-report-comments');
   });
