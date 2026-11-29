@@ -2,9 +2,9 @@
 """task_record.py <group folder> <builder folder>: keep the task's record, <group folder>/<task id>.json.
 
 The record holds what belongs to one task: its issue link, its pull requests and its artifact links. The rules are
-in ~/.config/claude-group/config.json (made with defaults when missing); a task changes a rule for itself under
-"overrides" in its record. A pull request gets in two ways only:
-  - "matched by id": the task's id is an issue key (pla-250) and the pull request names it, as a whole word, in its
+in ~/.config/ai_sloth/config.json (made with defaults when missing; settings.py reads it); a task changes a rule
+for itself under "overrides" in its record. A pull request gets in two ways only:
+  - "matched by id": the task's id is an issue key (abc-250) and the pull request names it, as a whole word, in its
     title, description or branch;
   - "made in this task": it was opened from the branch a repository of the task is on, after the task started, by
     the user ("mine"), by anyone ("anyone"), or never ("off"). Branches in ignore_branches never count.
@@ -21,42 +21,23 @@ import sys
 from datetime import date
 from pathlib import Path
 
-CONFIG = Path(os.environ.get("CLAUDE_GROUP_CONFIG", "~/.config/claude-group/config.json")).expanduser()
-DEFAULTS = {"pull_requests": {"match_task_id": True, "match_in": ["title", "description", "branch"], "made_in_task": "mine",
-                              "ignore_branches": ["main", "master", "dev-main"]},
-            "artifacts": {"record": True}}
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import settings as S  # noqa: E402  config.json, its defaults, and how a task's overrides are laid over them
+import disk  # noqa: E402
+
 ARTIFACT_KEYS = ("board", "plan", "done", "scratch")  # the links a coordinator saves in group.json
 FIELDS = "number,url,state,createdAt,headRefName,title,body"
-
-
-def load(path, default):
-    try:
-        return json.loads(Path(path).read_text())
-    except (OSError, ValueError):
-        return default
-
-
-def merged(base, over):
-    """base with over laid on it, key by key; a list or a value in over replaces the one in base."""
-    out = dict(base)
-    for k, v in (over or {}).items():
-        out[k] = merged(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
-    return out
-
-
-def task_id(folder_name):
-    """The id the user started the task with: the folder's name without the front's prefix."""
-    return re.sub(r"^(sloth|ai-plier)-", "", folder_name)
+load, merged, task_id = S.load, S.merged, S.task_id
 
 
 def issue_key(tid):
-    """PLA-250 for pla-250 or pla-250-some-topic; None when the id is not an issue key."""
+    """ABC-250 for abc-250 or abc-250-some-topic; None when the id is not an issue key."""
     m = re.match(r"([a-z][a-z0-9]*-\d+)(?:-|$)", tid, re.I)
     return m[1].upper() if m else None
 
 
 def names_key(pr, key, where):
-    """Does the pull request name the key as a whole word (PLA-25 is not in PLA-250) in one of the places asked?"""
+    """Does the pull request name the key as a whole word (ABC-25 is not in ABC-250) in one of the places asked?"""
     text = {"title": pr.get("title"), "description": pr.get("body"), "branch": pr.get("headRefName")}
     return any(re.search(rf"(?<![A-Za-z0-9]){re.escape(key)}(?![0-9])", text.get(w) or "", re.I) for w in where)
 
@@ -119,13 +100,15 @@ def find(builder, key, since, rules):
 def run(group, builder):
     group = Path(group)
     j = load(group / "group.json", {})
-    if not CONFIG.exists():
-        CONFIG.parent.mkdir(parents=True, exist_ok=True)
-        CONFIG.write_text(json.dumps(DEFAULTS, indent=2) + "\n")
+    if not S.CONFIG.exists():  # the first task writes the defaults out, so the user has a file to edit
+        S.write(S.DEFAULTS)
     tid = task_id(group.name)
     path = group / f"{tid}.json"
     record = load(path, {})
-    rules = merged(merged(DEFAULTS, load(CONFIG, {})), record.get("overrides"))
+    try:
+        rules = merged(S.config(), record.get("overrides"))
+    except S.Wrong:  # a config.json that cannot be read: the defaults, so pull requests keep being found
+        rules = merged(S.DEFAULTS, record.get("overrides"))
     ignored = set(record.get("ignored") or [])
     found = find(builder, issue_key(tid), j.get("created") or "", rules["pull_requests"])
     record = {"task": tid, "issue": j.get("linear") or record.get("issue"),
@@ -138,26 +121,24 @@ def run(group, builder):
     for file, data in ((path, record), (group / "prs.json", [{k: p.get(k) for k in ("repo", "number", "url", "state")} for p in record["pull_requests"]])):
         text = json.dumps(data, indent=2) + "\n"
         if not file.exists() or file.read_text() != text:  # an unchanged file is left alone: the window watches the folder
-            tmp = file.with_suffix(".tmp")
-            tmp.write_text(text)
-            tmp.replace(file)
+            disk.save(file, text)
         else:
             os.utime(file)  # the status line reads prs.json's age to know when to run this again
 
 
 def selftest():
-    assert task_id("sloth-pla-250") == "pla-250" and task_id("pla-2216") == "pla-2216"
-    assert issue_key("pla-250") == "PLA-250" and issue_key("pla-2111-token-reduction") == "PLA-2111"
+    assert task_id("sloth-abc-250") == "abc-250" and task_id("abc-2216") == "abc-2216"
+    assert issue_key("abc-250") == "ABC-250" and issue_key("abc-2111-token-reduction") == "ABC-2111"
     assert issue_key("sesdf") is None and issue_key("sense12332") is None and issue_key("try-1") == "TRY-1"
-    pr = {"title": "PLA-250: fix", "body": "", "headRefName": "x"}
-    assert names_key(pr, "PLA-250", ["title"]) and not names_key(pr, "PLA-25", ["title"]) and not names_key(pr, "PLA-250", ["branch"])
-    assert names_key({"headRefName": "pla-250-fix"}, "PLA-250", ["branch"]) and not names_key({"body": "see APLA-250"}, "PLA-250", ["description"])
+    pr = {"title": "ABC-250: fix", "body": "", "headRefName": "x"}
+    assert names_key(pr, "ABC-250", ["title"]) and not names_key(pr, "ABC-25", ["title"]) and not names_key(pr, "ABC-250", ["branch"])
+    assert names_key({"headRefName": "abc-250-fix"}, "ABC-250", ["branch"]) and not names_key({"body": "see AABC-250"}, "ABC-250", ["description"])
     a, b = {"repo": "r", "number": 1, "url": "u1", "state": "OPEN", "from": "matched by id"}, {"repo": "r", "number": 2, "url": "u2", "state": "OPEN", "from": "made in this task"}
     assert update([a], [{**a, "state": "MERGED"}, b], set()) == [{**a, "state": "MERGED"}, b], "state refreshed, new one added"
     assert update([a, b], [], set()) == [a, b], "not found this time: kept"
     assert update([a, b], [a, b], {"u2"}) == [a], "an ignored link is dropped and does not come back"
     assert update([{**a, "note": "mine"}], [a], set())[0]["note"] == "mine", "a hand-written field is kept"
-    assert merged(DEFAULTS, {"pull_requests": {"made_in_task": "off"}})["pull_requests"] == {**DEFAULTS["pull_requests"], "made_in_task": "off"}
+    assert merged(S.DEFAULTS, {"pull_requests": {"made_in_task": "off"}})["pull_requests"] == {**S.DEFAULTS["pull_requests"], "made_in_task": "off"}
     print("task_record: self-test passed")
 
 

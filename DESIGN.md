@@ -1,0 +1,37 @@
+# ai_sloth design: Material 3 Expressive
+
+The window is laid out as VS Code is (title bar, activity rail, side bar, editor groups, panel, status bar) and built
+from Material 3 Expressive components. The components and their options are in
+[`desktop/renderer/components/README.md`](desktop/renderer/components/README.md). Every value below lives in
+[`desktop/renderer/components/theme.css`](desktop/renderer/components/theme.css) as a Tailwind theme value, and
+`components/gallery.html` shows every component in every state.
+
+## Principles
+
+- Quiet by default: little bold, few borders, one short line per thing; detail opens on a click.
+- Colour says a state: the five status roles (neutral, fail, warn, success, info) and the primary teal (seed `#167D8D`).
+- Show the work, not the workers: the title bar names the task; what each session is on is in the status bar and the
+  agents chip.
+- Dark theme only.
+
+## Foundations
+
+| Topic | Rule | Where |
+|---|---|---|
+| Colour | The M3 dark scheme of seed `#167D8D`, every role made from four base colours the user can change in Settings, Appearance: `bg-surface-container-high`, `text-on-surface`, `bg-primary-container` | `theme.css` `--theme-*` and `--color-*` |
+| Fonts | Quicksand for the interface, chat included; JetBrains Mono only for code, code blocks, link chips and terminals | `tw.src.css` `--font-sans`, `--font-mono` |
+| Icons | Material Symbols Rounded, by name | `components/core.js` `icon()` |
+| Corners | `rounded-extra-small` 4, `small` 8, `medium` 12, `large` 16, `large-increased` 20, `extra-large` 28, up to `extra-extra-large` 48 px | `theme.css` `--radius-*` |
+| Elevation | Levels 0 to 5: tone (`bg-level-3`) and shadow (`shadow-level-3`) | `theme.css` `--shadow-level-*` |
+| Type | The M3 scale at desktop size: 13 px interface text (`text-label-large`, `text-body-medium`) | `theme.css` `--text-*` |
+| Spacing | Tailwind's standard scale only; 28 px rows, 28 to 32 px controls | `test/no-arbitrary.test.js` fails on a bracket class |
+| Motion | Corners, size and position move on M3's springs (Motion); colour and opacity fade; instant under reduced motion | `theme.css` `--spring-*` |
+
+## Rules
+
+1. Build every page from `window.M3`. A missing part is added to the library first, then used.
+2. One look for the same thing: every button is `M3.button`, every link to a file, comment, note, doc or message is
+   `M3.linkChip`.
+3. Everything you read or edit is a tab; creating a thing is the + on its side bar section.
+4. The status bar's left is the task's state, its right the active tab's facts.
+5. Left as they are: Monaco (editor and diff), xterm (terminals), diagram canvases.

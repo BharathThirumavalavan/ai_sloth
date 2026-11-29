@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# The app's own jq (jq.py: libjq in the app's Python), first on PATH for the app's scripts (paths.sh).
+d="$(dirname "$(readlink -f "$0")")"
+[ -n "${AI_SLOTH_PY:-}" ] || . "$d/../paths.sh"
+exec "$AI_SLOTH_PY" -I "$d/../jq.py" "$@"

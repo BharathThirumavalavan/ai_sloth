@@ -18,11 +18,11 @@ Where a meaning comes from, in order (the first three cost nothing):
 import json
 import re
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import note_words as W  # noqa: E402  the team's word list and its matching rules
+from disk import now  # noqa: E402
 
 COMMON_CAPS = {"OK", "API", "URL", "JSON", "PDF", "UI", "ID", "CSV", "HTML", "SQL", "HTTP", "HTTPS", "CSS", "CPU", "RAM", "USB", "FAQ", "PR"}
 LEAD = r"(?:the|a|an|this|that|each|every|its|your|our|new)"
@@ -31,10 +31,6 @@ FORM = {"what happened", "what i need from you", "nothing needed", "why i ask", 
 GLUE = set("""and or of to is are was were be been in on at by for with from that this these those it its as so but if when
 then than not no now only also still more less will can may must has have had do does did into over under before after
 between about per each every all any some both one two up out off there here which who what how why""".split())
-
-
-def now():
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def rows(path):

@@ -34,18 +34,15 @@ function makeFixture() {
   fs.writeFileSync(path.join(repo, 'app/names.js'), 'export function currentTechnicians(job) {\n  return job.assignments.filter(a => a.active).map(a => a.technician);\n}\n');
 
   const cwd = Object.fromEntries(['conversation', 'coordinator', 'builder', 'tester'].map((r) => [r, repo]));
+  // the preset new tasks start with (and this one, which names none) connects an issue tracker, a chat and a lookup
+  // helper, so its cards may post there; the settings steps later write their own settings file over it
+  fs.mkdirSync(path.join(root, 'presets/connected'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'presets/connected/preset.json'), JSON.stringify({ connections: { task_platform: 'linear', messages: 'slack', tools: ['agent-smith'] } }));
+  fs.writeFileSync(path.join(root, 'config.json'), JSON.stringify({ preset: 'connected' }));
   fs.writeFileSync(path.join(g, 'group.json'), JSON.stringify({ created: at(-120), card: 'coordinator', roles: ['coordinator', 'builder', 'tester'],
     task_title: TASK, linear: 'https://example.com/demo/issue/PLA-9999 (DEMO link, not a real issue)', cwd, sessions: { coordinator: 'c0ffee00-0000-4000-8000-000000000001' },
     models: { coordinator: { model: 'opus', effort: 'high' }, tester: { model: 'sonnet', effort: 'medium' } } }));
-  // the coordinator's saved transcript: one question it asked Agent Smith, and one helper agent it started
-  const projects = path.join(root, 'projects'), saved = path.join(projects, repo.replace(/[^A-Za-z0-9]/g, '-'));
-  fs.mkdirSync(path.join(saved, 'c0ffee00-0000-4000-8000-000000000001/subagents'), { recursive: true });
-  fs.writeFileSync(path.join(saved, 'c0ffee00-0000-4000-8000-000000000001.jsonl'), [
-    { message: { content: [{ type: 'tool_use', id: 'tu1', name: 'mcp__agent-smith__ask_agent_smith', input: { message: 'Do brief runs for Maven show a start but no end event?' } }] } },
-    { message: { content: [{ type: 'tool_result', tool_use_id: 'tu1', content: [{ type: 'text', text: 'Yes. 3 of the last 5 runs never logged an end.' }] }] } },
-  ].map((l) => `${JSON.stringify(l)}\n`).join(''));
-  fs.writeFileSync(path.join(saved, 'c0ffee00-0000-4000-8000-000000000001/subagents/agent-a1.meta.json'), JSON.stringify({ description: 'review the change for mistakes' }));
-  fs.writeFileSync(path.join(saved, 'c0ffee00-0000-4000-8000-000000000001/subagents/agent-a1.jsonl'), `${JSON.stringify({ timestamp: at(-2) })}\n`);
+  const projects = path.join(root, 'projects');
   const note = (m, kind, text, extra = {}) => ({ at: at(m), from: 'coordinator', kind, text, report: null, by: 'test', ...extra });
   const jl = (name, rows) => fs.writeFileSync(path.join(g, name), rows.map((r) => `${JSON.stringify(r)}\n`).join(''));
   jl('inbox.jsonl', [
@@ -56,6 +53,8 @@ function makeFixture() {
   ]);
   jl('talk-sent.jsonl', [{ at: at(-98), text: 'yes' }, { at: at(-90), text: 'what does shared name lookup mean?' }]);
   jl('plan-approvals.jsonl', [{ version: 1, at: at(-98), text: 'yes' }]);
+  // the app's own Agent Smith log: one question the coordinator asked, as its PostToolUse hook records it
+  jl('smith.jsonl', [{ at: at(-60), role: 'coordinator', q: 'Do brief runs for Maven show a start but no end event?', a: 'Yes. 3 of the last 5 runs never logged an end.' }]);
   fs.writeFileSync(path.join(g, 'plan.md'), `version: 1\nwritten: ${at(-100)}\n---\n${PLAN}\n`);
   fs.writeFileSync(path.join(g, 'points/1.md'), 'Approved for local edits\n');
   fs.writeFileSync(path.join(g, 'reports/point-1-build.md'), 'built\n');
@@ -65,14 +64,14 @@ function makeFixture() {
 
   fs.writeFileSync(path.join(hc, 'states.json'), JSON.stringify({ coordinator: 'working', builder: 'blocked', tester: 'idle' }));
   fs.writeFileSync(path.join(hc, `${issue}-coordinator.screen`),
-    '❯ [from the user] yes\n\n\x1b[1m● I\'ll commit the three changes.\x1b[0m\n\n● Bash(git diff --stat)\n  ⎿  \x1b[32m3 files changed\x1b[0m, 61 insertions(+), \x1b[31m8 deletions(-)\x1b[0m\n\n\x1b[38;5;215m✻ Writing the pull request summary…\x1b[0m (esc to interrupt)\n');
+    '❯ [from the user] yes\n\n\x1b[1m● I\'ll commit the three changes.\x1b[0m\n\n● Bash(git diff --stat)\n  ⎿  \x1b[32m3 files changed\x1b[0m, 61 insertions(+), \x1b[31m8 deletions(-)\x1b[0m\n\n\x1b[38;5;215m✻ Writing the pull request summary…\x1b[0m (esc to interrupt)\n  ◯ general-purpose  review the change for mistakes\n');
   fs.writeFileSync(path.join(hc, `${issue}-builder.screen`),
     '● Edit app/names.js\n  +9 −2\n● Bash(npm install date-fns)\n  Do you want to proceed?\n  ❯ 1. Yes\n    2. Yes, and don\'t ask again for npm install\n    3. No\n');
   fs.writeFileSync(path.join(hc, `${issue}-tester.screen`), '● Bash npm test reminders\n  6 passed, 0 failed\n✓ Re-test done.\n');
   // an encryption key of the test's own (no passphrase), so saving a secret never touches the user's keys
   const gnupg = path.join(root, 'gnupg');
   fs.mkdirSync(gnupg, { mode: 0o700 });
-  execFileSync('gpg', ['--homedir', gnupg, '--batch', '--passphrase', '', '--quick-gen-key', 'claude-vault', 'default', 'default', 'never'], { stdio: 'ignore' });
+  execFileSync('gpg', ['--homedir', gnupg, '--batch', '--passphrase', '', '--quick-gen-key', 'ai_sloth-secrets', 'default', 'default', 'never'], { stdio: 'ignore' });
   const calls = () => (fs.existsSync(path.join(hc, 'calls.jsonl')) ? fs.readFileSync(path.join(hc, 'calls.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
   const rows = (name) => (fs.existsSync(path.join(g, name)) ? fs.readFileSync(path.join(g, name), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
   return { root, issue, g, repo, projects, gnupg, hcDir: hc, fakeHc: path.join(__dirname, 'fake_hc.py'), calls, rows, at };

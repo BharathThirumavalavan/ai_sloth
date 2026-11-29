@@ -1,0 +1,48 @@
+# ai_sloth: notes for agents working in this repository
+
+ai_sloth is an Electron window plus a shell engine that runs three Claude Code sessions on one task.
+Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); the look is in [DESIGN.md](DESIGN.md).
+
+## Layout
+
+| Folder | Holds |
+|---|---|
+| `desktop/` | The window: `main.js`, `bridge.py`, `preload.js`, `ptyhost.js`, `renderer/`, `test/`, `tools/` |
+| `desktop/renderer/` | The page: plain global scripts, `index.html`, CSS, `tw.src.css` (built into `tailwind.css`) |
+| `desktop/renderer/components/` | `window.M3`: the Material components, `theme.css`, `gallery.html` |
+| `skill/` | The engine: `scripts/` (`group.sh`, the Python beside it, `test_*`), `roles/`, `board/`, `notepads/` |
+| `docs/` | Architecture, stages, releasing |
+| `python/` | The bundled Python, built by `desktop/build-python.sh` |
+
+## Run and test
+
+`. ./dev.sh` names this copy's command. From `desktop/`: `npm test`, and one window part with
+`AI_SLOTH_HIDDEN=1 E2E_ONLY=<part> npx electron --no-sandbox --ozone-platform=x11 test/e2e.js`. From `skill/scripts/`:
+each `test_*.py` with `python3` (`test_talk.py` needs Textual) and each `test_*.sh` with `bash`. Run window tests hidden
+with a throwaway `CLAUDE_GROUP_CONFIG`. A change ships with its test; a window part has its file
+`desktop/test/e2e/wNN-<part>.js`. `npm run css` after a Tailwind class changes.
+
+## The user's coding rules
+
+| Rule | In practice |
+|---|---|
+| No comment unless absolutely necessary | Name things so the code reads itself; a needed comment gives the why in at most two lines |
+| No comment points to another place | Never "see X" or "as in Y": say the thing, or delete the comment |
+| Readable, easy to read and write | Short functions, plain names, one idea per function |
+| Reuse, never copy | Search for an existing function first, in JavaScript and Python alike; shared code has one owner |
+| Tailwind's standard scale only | `mx-2`, never `mx-[10px]`; `test/no-arbitrary.test.js` fails on a bracket class |
+| Material components only | Build with `window.M3`; never hand-make a button, chip, tab, row, card, menu or dialog |
+| Icons | Material Symbols Rounded, by name |
+| M3 shape, elevation and spacing | The corner scale, elevation levels and type of `theme.css`; spacing from Tailwind's scale |
+| Fonts | Quicksand for the interface, JetBrains Mono only for code and terminals |
+
+## Rules that bite
+
+- Renderer scripts are classic scripts sharing one global scope: a new top-level function name must not exist in
+  another script already.
+- A new bridge call needs its name in `COMMANDS` in both `bridge.py` and `main.js`.
+- Never start a program on a timer (no `git`, `bash` or Python per poll): ask the pty host over its socket, read a file,
+  or run the program only when something can have changed. See "Keeping it light" in `docs/ARCHITECTURE.md`.
+- Older unlayered CSS beats Tailwind utilities; a leftover rule stays plain CSS until its area is replaced.
+- Never read, print or edit environment files or anything in a credentials folder.
+- No commit message or pull request text carries AI attribution.
