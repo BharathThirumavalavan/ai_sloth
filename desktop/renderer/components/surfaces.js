@@ -67,7 +67,7 @@
     const room = { below: innerHeight - box.bottom, above: box.top }, other = side === 'above' ? 'below' : 'above';
     if (room[side] < h + 8 && room[other] > room[side]) side = other;
     const x = { start: box.left, center: box.left + box.width / 2 - w / 2, end: box.right - w }[align];
-    const top = side === 'above' ? box.top - h - 8 : box.bottom + 4;
+    const top = side === 'above' ? box.top - h - 4 : box.bottom + 4;
     Object.assign(panel.style, { left: `${Math.max(4, Math.min(x, innerWidth - w - 4))}px`, top: `${Math.max(4, Math.min(top, innerHeight - h - 4))}px`,
       maxHeight: `${innerHeight - 8}px`, overflowY: 'auto', transformOrigin: `${side === 'above' ? 'bottom' : 'top'} ${ORIGIN_X[align]}` });
   }
@@ -98,6 +98,7 @@
     let closed = false;
     listen(true);
     if (anchor.hasAttribute?.('aria-haspopup')) anchor.setAttribute('aria-expanded', 'true');
+    if (!box) anchor.setAttribute('data-state', 'pressed');  // M3: the button that opened it looks pressed while it is open
     setTimeout(() => {  // not the click that opened it
       if (closed) return;
       document.addEventListener('pointerdown', outside);
@@ -111,6 +112,7 @@
       document.removeEventListener('pointerdown', outside);
       anchor.removeEventListener('click', again, true);
       if (anchor.hasAttribute?.('aria-haspopup')) anchor.setAttribute('aria-expanded', 'false');
+      if (!box) anchor.removeAttribute('data-state');
       if (panel.contains(document.activeElement)) anchor.focus?.({ preventScroll: true });
       animate(panel, { opacity: 0 }, 'effects-fast').then(() => { panel.remove(); panel.style.opacity = ''; });
       onClose?.();
@@ -140,7 +142,7 @@
       if (it === 'divider') { el.append(h('div', { role: 'separator', class: 'mx-2 my-1 h-px shrink-0 bg-outline-variant' })); continue; }
       const radio = it.selected != null;
       const row = h('button', { type: 'button', role: radio ? 'menuitemradio' : 'menuitem', disabled: it.disabled, 'aria-checked': radio ? String(it.selected) : null, 'data-value': it.value, 'aria-haspopup': it.items ? 'menu' : null,
-        class: `state-layer m-0 flex h-7 shrink-0 cursor-pointer items-center gap-3 rounded-medium border-0 bg-transparent px-3 text-left font-sans text-label-large disabled:cursor-default disabled:text-on-surface/38 aria-expanded:bg-on-surface/8 ${it.selected ? 'text-label-large-emphasized text-primary' : 'text-on-surface'}` },
+        class: `state-layer m-0 flex h-7 shrink-0 cursor-pointer items-center gap-3 rounded-extra-small border-0 first-of-type:rounded-medium last-of-type:rounded-medium bg-transparent px-3 text-left font-sans text-label-large disabled:cursor-default disabled:text-on-surface/38 aria-expanded:bg-on-surface/8 ${it.selected ? 'text-label-large-emphasized text-primary' : 'text-on-surface'}` },
       it.icon && icon(it.icon, { size: 18, cls: it.selected ? '' : 'text-on-surface-variant' }), h('span', { class: 'flex-1', text: it.label }),
       it.shortcut && h('span', { class: 'text-label-medium text-on-surface-variant', text: it.shortcut }),
       it.selected && icon('check', { size: 18 }),
