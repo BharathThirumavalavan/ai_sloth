@@ -1,5 +1,5 @@
 (function (root) {
-  const { h, icon, onArrows, pressMorph, tooltip, button, iconButton, linkChip, popover, menu, statusBadge, countBadge, inlineTable, chatInput, card, avatar } = root.M3;
+  const { h, icon, onArrows, pressMorph, morphCorners, selectShape, SHAPE, tooltip, button, iconButton, linkChip, popover, menu, statusBadge, countBadge, inlineTable, chatInput, card, avatar } = root.M3;
 
   const count = (n, word) => `${n} ${n === 1 ? word : `${word}s`}`;
 
@@ -138,8 +138,8 @@
     latest && h('span', { class: 'pl-7 text-body-small text-on-surface-variant', text: `— ${latest}` }));
 
   // plan: the changes of a plan waiting for a yes, each folding open; work: the agreed plan's changes and how far each got.
-  // Neither: what the stage needs.
-  function stageCard({ stages = [], current = 0, meta, badge, note, history, lead, plan, work, needs = [], onApprove, onSendBack, onFile } = {}) {
+  // Neither: what the stage needs. blocked: why nothing can be approved now; both buttons are then off and say so.
+  function stageCard({ stages = [], current = 0, meta, badge, note, history, lead, plan, work, needs = [], onApprove, onSendBack, onFile, blocked } = {}) {
     const stage = stages[current];
     const reason = chatInput({ placeholder: 'Reason', sendIcon: 'arrow_forward', onSend: (text) => onSendBack?.(text) });
     const body = h('div', { class: 'flex flex-col gap-4' },
@@ -160,8 +160,9 @@
             h('ul', { class: 'm-0 flex list-none flex-col gap-1 p-0' }, needs.map(needLine))),
       h('div', { class: 'flex flex-wrap gap-2' }, signBadge('you', stage.you), signBadge('agent', stage.agent)),
       h('div', { class: 'flex flex-wrap gap-2' },
-        button({ label: 'Approve', icon: 'check', size: 32, onClick: () => onApprove?.() }),
-        button({ label: 'Send back', icon: 'undo', variant: 'tonal', size: 32, onClick: () => { body.append(reason); reason.input.focus(); } })));
+        [button({ label: 'Approve', icon: 'check', size: 32, disabled: !!blocked, onClick: () => onApprove?.() }),
+          button({ label: 'Send back', icon: 'undo', variant: 'tonal', size: 32, disabled: !!blocked, onClick: () => { body.append(reason); reason.input.focus(); } })]
+          .map((b) => (blocked ? tooltip(b, blocked) : b))));
     return card({ variant: 'filled-high', children: [body] });
   }
 
@@ -241,7 +242,7 @@
   function choiceButton(kind, label, onClick) {
     const { glyph, on } = CHOICE[kind];
     const el = h('button', { type: 'button', 'aria-label': label, 'aria-pressed': 'false', onclick: onClick,
-      class: `state-layer m-0 inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-on-surface-variant ${on}` },
+      class: `state-layer m-0 inline-flex size-7 shrink-0 cursor-pointer items-center justify-center ${SHAPE.rest} border-0 bg-transparent text-on-surface-variant ${on}` },
     icon(glyph, { size: 18 }));
     tooltip(el, label);
     return pressMorph(el);
@@ -253,8 +254,7 @@
     const rows = steps.map((step, i) => {
       const pick = (value) => {
         decisions[i] = decisions[i] === value ? null : value;
-        yes.setAttribute('aria-pressed', String(decisions[i] === true));
-        no.setAttribute('aria-pressed', String(decisions[i] === false));
+        morphCorners([yes, no], () => [[yes, true], [no, false]].forEach(([b, v]) => { b.setAttribute('aria-pressed', String(decisions[i] === v)); selectShape(b, decisions[i] === v); }));
       };
       const yes = choiceButton('yes', `Approve: ${step}`, () => pick(true));
       const no = choiceButton('no', `Reject: ${step}`, () => pick(false));
@@ -298,18 +298,19 @@
 
   function segmented({ options, selected, label, onChange }) {
     const buttons = options.map((o) => h('button', { type: 'button', role: 'radio', 'data-id': o.id,
-      class: 'group state-layer m-0 inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border-0 bg-transparent px-3 font-sans text-label-large text-on-surface aria-checked:bg-secondary-container aria-checked:text-on-secondary-container' },
+      class: `group state-layer m-0 inline-flex h-7 cursor-pointer items-center gap-1 ${SHAPE.rest} border-0 bg-transparent px-3 font-sans text-label-large text-on-surface aria-checked:bg-secondary-container aria-checked:text-on-secondary-container` },
     icon('check', { size: 16, cls: 'hidden group-aria-checked:inline-block' }), o.label));
-    const mark = (b) => {
+    const set = (b) => {
       for (const x of buttons) {
         x.setAttribute('aria-checked', String(x === b));
         x.tabIndex = x === b ? 0 : -1;
       }
     };
-    const choose = (b) => { mark(b); onChange(b.dataset.id); };
+    buttons.forEach((b) => pressMorph(b));
+    const choose = (b) => { morphCorners(buttons, () => set(b)); onChange(b.dataset.id); };
     for (const b of buttons) b.addEventListener('click', () => choose(b));
-    mark(buttons.find((b) => b.dataset.id === selected));
-    const el = h('div', { role: 'radiogroup', 'aria-label': label, class: 'inline-flex self-start rounded-full border border-outline-variant p-0.5' }, buttons);
+    set(buttons.find((b) => b.dataset.id === selected));
+    const el = h('div', { role: 'radiogroup', 'aria-label': label, class: 'button-group inline-flex self-start gap-0.5 rounded-full border border-outline-variant p-0.5' }, buttons);
     onArrows(el, buttons, choose);
     return el;
   }
@@ -317,7 +318,7 @@
   function assigneePicker(names, onPick) {
     let current = names[0];
     const el = h('button', { type: 'button', 'aria-haspopup': 'menu',
-      class: 'state-layer m-0 inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border-0 bg-surface-container-highest pl-1 pr-2 font-sans text-label-large text-on-surface' });
+      class: `state-layer m-0 inline-flex h-8 cursor-pointer items-center gap-2 ${SHAPE.rest} border-0 bg-surface-container-highest pl-1 pr-2 font-sans text-label-large text-on-surface` });
     const show = () => {
       el.setAttribute('aria-label', `Assignee: ${current}`);
       el.replaceChildren(avatar({ initials: current[0], size: 24, agent: true }), current, icon('expand_more', { size: 18 }));
@@ -325,7 +326,7 @@
     const pick = (name) => { current = name; show(); onPick(name); };
     el.addEventListener('click', () => menu({ label: 'Assignee', items: names.map((n) => ({ label: n, selected: n === current, onClick: () => pick(n) })) }).open(el));
     show();
-    return el;
+    return pressMorph(el);
   }
 
   const REVIEW_CHOICES = [{ id: 'assign', label: 'Assign' }, { id: 'resolve', label: 'Resolve' }, { id: 'close', label: 'Close' }];

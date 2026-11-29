@@ -214,7 +214,8 @@ function toggleMode(show) {
         h('input', { type: 'radio', name: 'mode-level', value: l.id, checked: pick === l, onchange: () => { pick = l; paintBox(); } }), h('span', { class: 'mode-name', text: l.words })))),
       h('p', { class: 'mode-about text-body-small text-on-surface-variant', 'aria-live': 'polite', text: pick.about }),
       h('div', { class: 'ap-buttons' }, h('button', { class: 'st-btn', type: 'button', 'data-mode': 'cancel', text: 'Cancel', onclick: () => toggleMode(false) }),
-        h('button', { class: pick.risky ? 'go' : 'stay', 'data-mode': pick.id, disabled: pick === modeLevel(), text: pick.risky ? `I accept: use ${pick.words}` : `Use ${pick.words}`, onclick: () => setMode(pick.id, true) })));
+        M3.tooltip(h('button', { class: pick.risky ? 'go' : 'stay', 'data-mode': pick.id, disabled: pick === modeLevel(), text: pick.risky ? `I accept: use ${pick.words}` : `Use ${pick.words}`, onclick: () => setMode(pick.id, true) }),
+          pick === modeLevel() ? `${pick.words} is the mode now: pick another level to switch` : null)));
     $('#mode-box input:checked').focus();
   };
   paintBox();

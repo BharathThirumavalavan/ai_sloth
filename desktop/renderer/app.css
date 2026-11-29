@@ -33,11 +33,13 @@
 .tiny, #mode-box button.go, #mode-box button.stay,
 :is(#tasks-list, #tasks-pages) button:not(.icon-btn), .st-btn, .st-save, .alert-restart, .fv-act {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--ctl-h); height: var(--ctl-h); padding: 0 var(--btn-px);
-  border: 1px solid var(--btn-line); border-radius: 6px; white-space: nowrap; flex-shrink: 0; text-align: center; }
+  border: 1px solid var(--btn-line); border-radius: 9999px; white-space: nowrap; flex-shrink: 0; text-align: center; }
 /* the buttons that are only an icon: one size everywhere, the name in the hint, and no border (a border is for words) */
 .icon-btn, button.add, .pin, .fv-copy {
   display: inline-flex; align-items: center; justify-content: center; width: var(--icon-w); min-width: 0; height: var(--ctl-h); padding: 0; margin: 0;
-  border: 0; border-radius: 6px; color: var(--body); flex-shrink: 0; }
+  border: 0; border-radius: 9999px; color: var(--body); flex-shrink: 0; }
+/* M3 Expressive: round at rest, the medium corner while selected; the press is components/core.js's (pressShapes) */
+:is(.icon-btn, button.add, .pin)[aria-pressed="true"] { border-radius: var(--radius-medium); }
 .icon-btn:hover, button.add:hover, .pin:hover, .fv-copy:hover { background: var(--band); color: var(--text); }
 /* a page's header: the title on the left, every control in one group at the right, one height, one centre line */
 .head-tools { margin-left: auto; display: flex; align-items: center; gap: var(--gap); flex-shrink: 0; }
@@ -189,7 +191,7 @@ button.row:hover { background: var(--ask); }
 :is(.member, #grp-tasks) .dot-only.s-waiting { color: var(--color-warn-icon); }
 :is(.member, #grp-tasks) .dot-only.s-idle { color: var(--color-on-surface-variant); background: none; box-shadow: inset 0 0 0 2px currentColor; }
 .member-line .card, .member-line .card:hover { background: none; }
-.member-line .twist { width: 24px; height: 24px; color: var(--dim2); text-align: center; border-radius: 5px; flex-shrink: 0; transition: transform .15s var(--ease); }
+.member-line .twist { width: 24px; height: 24px; color: var(--dim2); text-align: center; border-radius: 9999px; flex-shrink: 0; transition: transform .15s var(--ease); }
 .member-line .twist:hover { color: var(--text); }
 .member:not(.folded) .twist { transform: rotate(90deg); }
 .member-line .card { padding-left: 2px; }
@@ -423,7 +425,7 @@ button.row:hover { background: var(--ask); }
 #mode-box .ap-buttons { padding-left: 0; justify-content: flex-end; }
 #mode-box button.go { border-color: var(--accent); background: var(--accent); color: #fff; }
 #mode-box button.go:hover:not(:disabled) { background: #1a93a6; }
-#mode-box button.go:disabled { opacity: .4; cursor: not-allowed; }
+#mode-box button:is(.go, .stay):disabled { opacity: .4; cursor: not-allowed; }
 .card-row .right .auto { color: var(--amber); }
 #secret-view-box { background: var(--side); border: 1px solid var(--edge); border-radius: 10px; width: min(520px, 90%); display: flex; flex-direction: column; gap: 14px; font-size: var(--fs); }
 #secret-view-box h2 { margin: 0; font-size: var(--fs); font-weight: 600; }
@@ -454,7 +456,7 @@ button.row:hover { background: var(--ask); }
 .ap-exact .kv { display: flex; gap: 10px; } .ap-exact .kv .k { color: var(--dim); min-width: 84px; flex-shrink: 0; }
 .ap-exact pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font: inherit; font-family: var(--font-mono); background: var(--color-surface-container-lowest); border-radius: 6px; padding: 8px 10px; }
 .ap-buttons { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-#mode-box .ap-buttons button:hover { background: var(--color-surface-container-highest); }
+#mode-box .ap-buttons button:hover:not(:disabled) { background: var(--color-surface-container-highest); }
 .ap-input { background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; color: var(--text); font: inherit; padding: 6px 10px; outline: none; resize: vertical; width: 100%; }
 .ap-confirm { color: var(--text); font-weight: 600; }
 /* asked for (design board 10): every approval card in the chat is one rounded box, coloured as it stands: waiting
@@ -535,6 +537,7 @@ button.row:hover { background: var(--ask); }
    column under the +; a bin turns red only under the pointer. Only colours change on hover, so no row moves. */
 #side .icon-btn, #side button.add { width: var(--side-act); height: var(--side-act); min-height: 0; border: 0; color: var(--dim); }
 #side .icon-btn:hover, #side button.add:hover { background: var(--band); color: var(--text); }
+#side:not(:has(#grp-files .ft-dir[aria-expanded="true"])) #files-collapse { opacity: .38; cursor: default; background: none; }  /* no folder open: nothing to collapse */
 #side .icon-btn[data-ask] { color: var(--dim); } #side .icon-btn[data-ask]:hover, #side .icon-btn.danger { color: var(--red); }
 
 /* A word's meaning: one small card of the page's own, placed by app.js on the page itself so no scrolling table cuts it off. */

@@ -94,8 +94,8 @@ function paintStep() {
 function stageActions() {
   const sign = S.st.stage_when?.[S.st.stage], p = S.st.plan;
   const waiting = ['plan_agreed', 'building'].includes(sign) ? stepCards(sign).find((c) => c.state === 'waiting') : null;
-  const none = () => status(p && !p.agreed && !S.st.sloth ? 'Type yes in the message box to agree the plan.' : 'Nothing in this step waits for your approval.');
-  return { waiting, onApprove: waiting ? () => answerCard(waiting, 'approve') : none, onSendBack: waiting ? (reason) => answerCard(waiting, 'change', undefined, reason) : none };
+  if (!waiting) return { waiting, blocked: p && !p.agreed && !S.st.sloth ? 'Type yes in the message box to agree the plan' : 'Nothing in this step waits for your approval' };
+  return { waiting, onApprove: () => answerCard(waiting, 'approve'), onSendBack: (reason) => answerCard(waiting, 'change', undefined, reason) };
 }
 
 function paintStageCard(box) {

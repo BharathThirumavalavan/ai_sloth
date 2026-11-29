@@ -63,7 +63,7 @@ let ACTIONS = [
     title: () => (prefs.split ? 'Side by side: click for one column' : 'One column: click for side by side'), run: () => diffSplit(!prefs.split) },
   // Settings' Save shows only while something is not saved, and saves the page shown
   { id: 'settings-save', kind: 'settings', place: 'float', group: 'save', order: 10, icon: 'save', text: 'Save', title: 'Save your changes', when: () => Settings.canSave(), run: () => Settings.save() },
-  { id: 'split', kind: '*', place: 'top', order: 900, title: 'Split Right (ctrl+\\)', icon: 'split-right', run: (t, gid) => splitTab(gid, t.key, 'right') },
+  { id: 'split', kind: '*', place: 'top', order: 900, title: (t, gid) => splitStuck(gid, t.key) || 'Split Right (ctrl+\\)', icon: 'split-right', disabled: (t, gid) => !!splitStuck(gid, t.key), run: (t, gid) => splitTab(gid, t.key, 'right') },
   { id: 'tabs', kind: '*', place: 'top', order: 1000, title: 'Show the open tabs', icon: 'more', run: (t, gid, b) => tabList(gid, b) },
 ];
 
@@ -110,6 +110,12 @@ function closeMany(gid, which, key) {
   if (lost.length && !confirm(`${lost.length === 1 ? `${tabKind(lost[0]).name(lost[0])} has` : `${lost.length} files have`} edits that are not saved. Close without saving?`)) return;
   setLayout(next);
 }
+// Why this tab cannot go to a new group now, or null.
+function splitStuck(gid, key) {
+  const lg = Layout.group(S.layout, gid), t = lg?.tabs.find((x) => x.key === key);
+  if (S.layout.groups.length >= Layout.MAX_GROUPS) return `Split Right: ${Layout.MAX_GROUPS} groups at most, close one first`;
+  return t && lg.tabs.length === 1 && Layout.SINGLE.has(t.kind) ? `Split Right: ${tabKind(t).name(t)} is the only tab here, so it stays` : null;
+}
 function splitTab(gid, key, side, opts) {
   const next = Layout.split(S.layout, gid, key, side, opts);
   if (next !== S.layout) return setLayout(next);
@@ -121,7 +127,7 @@ const leaveOk = () => ![...D.open.keys()].some(isDirty) || confirm('Some open fi
 // A tab's right-click menu, VS Code's: the same for every tab; what a kind cannot do is greyed.
 function tabMenu(gid, key, e) {
   const l = S.layout, lg = Layout.group(l, gid), t = lg.tabs.find((x) => x.key === key), T = tabKind(t), chat = t.kind === 'chat';
-  const path = T.path?.(t), stuck = l.groups.length >= Layout.MAX_GROUPS || (lg.tabs.length === 1 && Layout.SINGLE.has(t.kind));
+  const path = T.path?.(t), stuck = !!splitStuck(gid, key);
   const copy = (text) => { api.copy(text); status('✓ Copied.', 'ok'); };
   Menu.open([
     { id: 'close', label: 'Close', key: 'Ctrl+W', run: () => closeTab(key, gid) },
