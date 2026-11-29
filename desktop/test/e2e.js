@@ -217,7 +217,7 @@ step('notes render: titles, tables, bullets, links, answered and waiting questio
   assert.deepEqual(await look(3), ['none', 'Question 2', 'inline-flex', 'fail']);
   assert.deepEqual(await look(1), ['none', '', 'none', 'fail']);
   assert.deepEqual(await js(`const b = document.querySelectorAll('#items .item.note .note-body')[3]; return [[...b.querySelectorAll('h4')].map((x) => x.textContent), getComputedStyle(b.querySelector('ul')).listStyleType, !!b.querySelector('.table-scroll.rounded-medium table')]`),
-    [[], 'none', true], 'no form labels, no bullet marks, the table is the Material inline table');
+    [['What happened:', 'What I need from you:'], 'none', true], 'a question\'s two labels (E22), no bullet marks, the table is the Material inline table');
   // the waiting question's top line has no coloured band, and its answer form sits in its own message, once
   assert.equal(await js(`return getComputedStyle(document.querySelectorAll('#items .head')[3]).backgroundColor`), 'rgba(0, 0, 0, 0)');
   assert.equal(await js(`return document.querySelector('#items [data-href="https://example.com/run/42"]')?.textContent`), 'https://example.com/run/42');
