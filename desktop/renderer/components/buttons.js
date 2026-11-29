@@ -83,5 +83,41 @@
     return el;
   }
 
-  Object.assign(root.M3, { button, iconButton, buttonGroup, actionPill });
+  // M3's floating action button: 56px, the large corner, raised; a surface FAB, so nothing is highlighted at rest.
+  function fab({ icon: name, label, disabled, onClick } = {}) {
+    const glyph = icon(name, { size: 24 });
+    const el = h('button', { type: 'button', disabled, 'aria-label': label, onclick: onClick, 'data-variant': 'fab',
+      class: `${BASE} ${SHAPE.floating} size-14 border-0 bg-surface-container-high text-primary shadow-level-3 hover:shadow-level-4 ${FILLED_DISABLED}` }, glyph);
+    if (label) tooltip(el, label);
+    return el;
+  }
+  // M3's FAB menu: open, the FAB turns into a close button and the items stack above it, right-aligned, each a pill
+  // with its icon and label. An item { question, answers } asks in its place: its words, then worded answers.
+  function fabMenu({ icon: name, label, closeLabel = 'Close', open = false, disabled, items = [], onToggle } = {}) {
+    const answer = (a) => {
+      const b = button({ label: a.label, variant: a.variant || 'filled', size: 40, onClick: a.onClick });
+      Object.assign(b.dataset, { act: a.id, ...(a.tone ? { tone: a.tone } : {}) });
+      if (a.title) { b.setAttribute('aria-label', a.title); tooltip(b, a.title); }
+      return b;
+    };
+    const item = (it) => {
+      if (it.question) {
+        return h('div', { role: 'group', 'aria-label': it.question, class: 'flex items-center gap-2 rounded-full bg-surface-container-high py-1 pl-5 pr-1 shadow-level-3' },
+          h('span', { class: 'font-sans text-label-large text-on-surface', text: it.question }), it.answers.map(answer));
+      }
+      const b = button({ label: it.label, icon: it.icon, variant: it.variant || 'elevated', size: 48, onClick: it.onClick });
+      b.dataset.act = it.id;
+      b.setAttribute('role', 'menuitem');
+      if (it.variant === 'filled') b.classList.add('shadow-level-3');
+      return b;
+    };
+    const trigger = fab({ icon: open ? 'close' : name, label: open ? closeLabel : label, disabled, onClick: onToggle });
+    trigger.setAttribute('aria-expanded', String(open));
+    const menu = open ? h('div', { role: 'menu', 'aria-label': label, class: 'flex flex-col items-end gap-2' }, items.map(item)) : null;
+    const el = h('div', { class: 'flex flex-col items-end gap-3' }, menu, trigger);
+    if (menu) root.M3.enter(menu);
+    return el;
+  }
+
+  Object.assign(root.M3, { button, iconButton, buttonGroup, actionPill, fab, fabMenu });
 })(window);
