@@ -229,8 +229,8 @@ Tabs.action({ id: 'note-edit-spot', kind: 'note', place: 'edit', when: () => pad
   edit: () => ({ id: 'note', label: 'Edit this note', editing: padWriting(), saveTitle: 'Save (ctrl+s)', onEdit: () => togglePadNew(true, padShown()), onSave: () => $('#pad-box').requestSubmit(),
     menu: [{ value: 'note-revert', icon: 'undo', label: 'Revert changes', shortcut: 'Esc', onClick: () => togglePadNew(false) },
       ...(S.padEdit ? ['divider', { value: 'note-delete', icon: 'delete', label: 'Delete', onClick: () => { S.padAsk = S.padEdit; paintPadView(); } }] : [])],
-    question: padAsking() && { text: 'Delete this note?', answers: [{ id: 'note-delete-yes', label: 'Delete', tone: 'yes', title: 'Yes, delete this note', onClick: () => removePad(padShown()) },
-      { id: 'note-delete-no', label: 'Keep', variant: 'text', title: 'No, keep it as it is', onClick: () => { S.padAsk = null; paintPadView(); } }] } }) });
+    question: padAsking() && { text: 'Delete this note?', answers: [{ id: 'note-delete-yes', icon: 'check', tone: 'yes', title: 'Yes, delete this note', onClick: () => removePad(padShown()) },
+      { id: 'note-delete-no', icon: 'close', title: 'No, keep it', onClick: () => { S.padAsk = null; paintPadView(); } }] } }) });
 
 async function removePad(e) {
   const r = e.global ? await api.call('notepad_remove', { name: e.global }) : await api.call('pad_remove', { id: e.id });

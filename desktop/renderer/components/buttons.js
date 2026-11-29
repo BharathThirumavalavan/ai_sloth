@@ -92,16 +92,16 @@
     return el;
   }
   // A page's edit spot (M3 menus): at rest the edit FAB; editing, a filled Save and a ⋮ whose menu (M3.menu items, plain)
-  // opens upward; a question { text, answers } asks in the same spot. id names the buttons' data-act: <id>-edit, -save, -more.
+  // opens upward; a question { text, answers: icon buttons } asks in the same spot, its words above one joined pill. id names the buttons' data-act: <id>-edit, -save, -more.
   function editActions({ id, label, editing = false, disabled, saveTitle, onEdit, onSave, menu: items = [], question } = {}) {
     if (question) {
-      return h('div', { role: 'group', 'aria-label': question.text, class: 'flex items-center gap-2 rounded-full bg-surface-container-high py-1 pl-5 pr-1 shadow-level-3' },
-        h('span', { class: 'font-sans text-label-large text-on-surface', text: question.text }), question.answers.map((a) => {
-          const b = button({ label: a.label, variant: a.variant || 'filled', size: 40, onClick: a.onClick });
+      return h('div', { role: 'group', 'aria-label': question.text, class: 'flex flex-col items-end gap-2' },
+        h('span', { class: 'rounded-small bg-surface-container-highest px-3 py-1.5 font-sans text-label-medium text-on-surface shadow-level-2', text: question.text }),
+        buttonGroup({ buttons: question.answers.map((a) => {
+          const b = iconButton({ icon: a.icon, label: a.title, size: 48, onClick: a.onClick });
           Object.assign(b.dataset, { act: a.id, ...(a.tone ? { tone: a.tone } : {}) });
-          if (a.title) { b.setAttribute('aria-label', a.title); tooltip(b, a.title); }
           return b;
-        }));
+        }) }));
     }
     if (!editing) { const f = fab({ icon: 'edit', label, disabled, onClick: onEdit }); f.dataset.act = `${id}-edit`; return f; }
     const save = button({ label: 'Save', icon: 'check', size: 48, onClick: onSave });
