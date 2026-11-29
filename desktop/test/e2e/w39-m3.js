@@ -21,7 +21,7 @@ module.exports = (step, T) => {
   });
 
   step('W39 a copy says so in a snackbar: inverse surface, bottom centre, one line; the status line stays empty and it goes by itself', async () => {
-    T.key(',', ['control']);
+    await T.js(`Settings.open('team')`);  // Ctrl+, opens the page shown last, which an earlier part may have changed
     await T.until('the Team page', `!document.querySelector('#view-settings').hidden && !!document.querySelector('[data-preset="json"]')`);
     await T.click('[data-preset="json"]');
     await T.until('the snackbar says it', `document.querySelector('#snackbar')?.textContent === 'Copied the preset as JSON.'`);

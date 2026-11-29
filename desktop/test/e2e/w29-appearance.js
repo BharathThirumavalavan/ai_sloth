@@ -53,7 +53,7 @@ module.exports = (step, T) => {
     await openAppearance();
     await T.click('[data-reset-theme]');
     await T.until('the default colours kept', async () => JSON.stringify(await saved()) === '{}');
-    await shows('the gear back on the default primary\'s tonal container', '#settings-open', ['rgb(0, 78, 90)', 'rgb(161, 239, 255)']);
+    await shows('the open gear still in Settings\' own pink after Reset', '#settings-open', pink);
     assert.deepEqual([await drawn('#view-settings', 'backgroundColor'), await T.js(`return document.querySelector('[data-hex=primary]').value`)],
       ['rgb(17, 20, 21)', '#51d7ef'], 'the default background is back, and the page shows the default hex');
   });
