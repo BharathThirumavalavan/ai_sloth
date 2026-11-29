@@ -25,6 +25,7 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#view-settings [data-hex]')].map((x) => x.closest('.st-row').firstChild.textContent)`),
       ['Primary (selection and buttons)', 'Secondary', 'Tertiary (indicators)', 'Background'], 'the colours named by what they do');
     assert.equal(await drawn('#view-settings [data-preview] button', 'backgroundColor'), 'rgb(81, 215, 239)', 'the preview\'s filled button in the default primary');
+    assert.equal(await drawn('#user-slot .text-green', 'color'), 'rgb(153, 251, 139)', 'the user\'s avatar wears its own green, apart from the teal and the orange');
     // a narrow group wraps the preview: the parts that share its first row are on one centre line
     assert.deepEqual(await T.js(`return [...document.querySelector('#view-settings [data-preview]').children].map((x) => { const r = x.getBoundingClientRect(); return [r.top + r.height / 2, Math.round(r.height), r.top, r.bottom]; })`)
       .then((r) => { const row = r.filter(([, , top]) => top < r[0][3]); return [Math.max(...row.map(([mid]) => mid)) - Math.min(...row.map(([mid]) => mid)) <= 1, r[0][1] === r[1][1]]; }),
