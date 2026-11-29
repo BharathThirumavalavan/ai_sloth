@@ -20,7 +20,8 @@ exact text through (approach/extra.json, kind "rule").
   rules.py lint <repo> <path>               the text on stdin against Lint rules.json, by the installed linter (JSON:
                                             findings, and what could not be checked: a missing linter only warns)
   rules.py lint-repo <group> [repo]         every lint rule that holds, over each whole task repository (or the one
-                                            named); kept as <group>/lint-repo.json (JSON)"""
+                                            named); kept as <group>/lint-repo.json (JSON)
+  rules.py lint-report <group>              the last lint-repo as a Markdown report, with the name of its notepad (JSON)"""
 import ast
 import difflib
 import hashlib
@@ -34,6 +35,7 @@ import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -731,7 +733,7 @@ def lint_command(repo, lang, rules, typescript):
     if not exe or need:
         pkgs = " ".join((["eslint"] if not exe else []) + need)
         return None, (f"{pkgs} {'is' if len(pkgs.split()) == 1 else 'are'} not installed for {Path(repo).name}, so lint rules {ids} are not "
-                      f"checked there. Install with `npm install --save-dev {pkgs}` in {repo}.")
+                      f"checked there. Install it in {repo} with `npm install --save-dev {pkgs}`.")
     return [str(exe), "--config", str(eslint_config(repo, [r["enforce"][lang] for r in rules])), "--format", "json"], None
 
 
@@ -826,6 +828,39 @@ def repo_check(g, only=None):
     if repos:
         disk.save(g / "lint-repo.json", json.dumps(out, ensure_ascii=False))
     return out
+
+
+# what lint_command says is missing: the rules waiting, and the command that installs it (in that folder, when named)
+MISSING = re.compile(r"^(?P<what>.*?),? so lint rules (?P<ids>.+?) are not checked(?: there)?\. Install it(?: in (?P<where>.+?))? with `(?P<cmd>[^`]+)`\.$")
+
+
+def lint_report(g):
+    """The last whole repo check as the user's report notepad: what was checked (each repository's branch and last
+    commit), then what is missing to check it all, with the command that installs it, then the findings, file:line."""
+    check = cards.load(g / "lint-repo.json", {})
+    when = datetime.fromisoformat(check.get("at", disk.now()).replace("Z", "+00:00")).astimezone()
+
+    def git(repo, *a):
+        return subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True).stdout.strip()
+    out = [f"# Lint check, {when:%Y-%m-%d %H:%M}", "", "## Checked", "", f"Ran {when:%Y-%m-%d at %H:%M}.", ""]
+    for r in check.get("repos", []):
+        repo, name = r["repo"], Path(r["repo"]).name
+        last = git(repo, "log", "-1", "--format=%h %s (%cs)") or "no commit yet"
+        dirty = ", plus uncommitted changes" if git(repo, "status", "--porcelain") else ""
+        out.append(f"- **{name}** in `{r.get('folder') or repo}`: branch `{git(repo, 'rev-parse', '--abbrev-ref', 'HEAD')}`, last commit {last}{dirty}")
+    out += ["", "## Missing", ""]
+    missing = [(Path(r["repo"]).name, m) for r in check.get("repos", []) for m in r["missing"]]
+    for name, m in missing:
+        hit = MISSING.match(m)
+        out += [f"### {name}", ""]
+        out += ([f"{hit['what']}. Lint rules {hit['ids']} wait on it.", "", f"Install it in `{hit['where']}`:" if hit["where"] else "Install it:",
+                 "", "```sh", hit["cmd"], "```", ""] if hit else [m, ""])
+    if not missing:
+        out += ["Nothing: every linter and plugin the rules need is installed.", ""]
+    out += ["## Findings", ""]
+    for r in check.get("repos", []):
+        out += [f"### {Path(r['repo']).name}", ""] + ([f"- `{f['path']}:{f['lines'][0]}` {f['rule']} {f['what']}" for f in r["findings"]] or ["No findings."]) + [""]
+    return {"name": f"lint-check-repo-{when:%Y-%m-%d-%H%M}", "text": "\n".join(out)}
 
 
 # ---- plans: when a plan or approach card is issued -------------------------------------------------------------
@@ -956,6 +991,8 @@ def main(argv):
                "lint": {"file": str(lint_file()), "rules": lint, "problems": lint_bad}}
     elif cmd == "lint-repo" and len(argv) in (2, 3):
         out = repo_check(Path(argv[1]).resolve(), argv[2] if len(argv) == 3 else None)
+    elif cmd == "lint-report" and len(argv) == 2:
+        out = lint_report(Path(argv[1]).resolve())
     elif cmd == "lint" and len(argv) == 3:
         found, missing = lint_findings(argv[1], argv[2], "", sys.stdin.read())
         out = {"findings": found, "missing": missing}
