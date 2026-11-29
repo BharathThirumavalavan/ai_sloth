@@ -219,19 +219,19 @@ Tabs.register('note', { text: () => { const e = padShown(); return e && e.id !==
   icon: (t) => Files.iconFor(globalName(t.id) || 'note.md'), reveal: (t) => setLayout({ ...S.layout, activity: globalName(t.id) ? 'rules' : 'notes', sideOpen: true }) });
 
 // The page's floating actions: Edit, which turns in place into Save and Cancel while the box is open; while an entry
-// is edited, Delete beside them (asks first: a red tick does it, a cross keeps it, in the same place).
+// is edited, Delete beside them, which asks in words (Delete or Keep) with the other buttons out of the way.
 const padWriting = () => !$('#pad-box').hidden;
 const padActs = () => { const e = padShown(); return !!e && e.id !== 'words' && !padWriting(); };
 const padAsking = () => padWriting() && !!S.padEdit && S.padAsk === S.padEdit;
 const padText = (e) => (e.global ? (GP.shown?.name === e.global ? GP.shown.text ?? '' : '') : e.text);
 Tabs.action({ id: 'note-edit', kind: 'note', place: 'float', group: 'edit', order: 10, icon: 'edit', title: 'Edit this note', when: padActs,
   disabled: () => { const e = padShown(); return !!e?.global && !(GP.shown?.name === e.global && !GP.shown.error); }, run: () => togglePadNew(true, padShown()) });
-Tabs.action({ id: 'note-cancel', kind: 'note', place: 'float', group: 'edit', order: 10, icon: 'close', title: 'Cancel: drop the edits (Esc)', when: padWriting, run: () => togglePadNew(false) });
-Tabs.action({ id: 'note-save', kind: 'note', place: 'float', group: 'edit', order: 11, icon: 'check', variant: 'filled', title: 'Save (ctrl+s)', when: padWriting, run: () => $('#pad-box').requestSubmit() });
+Tabs.action({ id: 'note-cancel', kind: 'note', place: 'float', group: 'edit', order: 10, icon: 'close', title: 'Cancel: drop the edits (Esc)', when: () => padWriting() && !padAsking(), run: () => togglePadNew(false) });
+Tabs.action({ id: 'note-save', kind: 'note', place: 'float', group: 'edit', order: 11, icon: 'check', variant: 'filled', title: 'Save (ctrl+s)', when: () => padWriting() && !padAsking(), run: () => $('#pad-box').requestSubmit() });
 Tabs.action({ id: 'note-delete', kind: 'note', place: 'float', group: 'delete', order: 5, icon: 'delete', title: 'Delete this note',
   when: () => padWriting() && !!S.padEdit && !padAsking(), run: () => { S.padAsk = S.padEdit; paintPadView(); } });
-Tabs.action({ id: 'note-delete-yes', kind: 'note', place: 'float', group: 'delete', order: 5, icon: 'check', tone: 'yes', title: 'Yes, delete this note', when: padAsking, run: () => removePad(padShown()) });
-Tabs.action({ id: 'note-delete-no', kind: 'note', place: 'float', group: 'delete', order: 6, icon: 'close', title: 'No, keep it as it is', when: padAsking, run: () => { S.padAsk = null; paintPadView(); } });
+Tabs.action({ id: 'note-delete-yes', kind: 'note', place: 'float', group: 'delete', order: 5, question: 'Delete this note?', text: 'Delete', tone: 'yes', title: 'Yes, delete this note', when: padAsking, run: () => removePad(padShown()) });
+Tabs.action({ id: 'note-delete-no', kind: 'note', place: 'float', group: 'delete', order: 6, text: 'Keep', variant: 'quiet', title: 'No, keep it as it is', when: padAsking, run: () => { S.padAsk = null; paintPadView(); } });
 
 async function removePad(e) {
   const r = e.global ? await api.call('notepad_remove', { name: e.global }) : await api.call('pad_remove', { id: e.id });
