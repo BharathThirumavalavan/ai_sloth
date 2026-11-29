@@ -15,10 +15,10 @@
   const FILLED_DISABLED = 'disabled:bg-on-surface/12 disabled:shadow-none';
   const BASE = 'state-layer m-0 inline-flex shrink-0 cursor-pointer select-none items-center justify-center rounded-full font-sans transition duration-200 ease-effects-default disabled:cursor-default disabled:text-on-surface/38';
 
-  const BUTTON_SIZE = { 28: { box: 'h-7 px-3', withIcon: 'pl-2' }, 32: { box: 'h-8 px-4', withIcon: 'pl-3' }, 40: { box: 'h-10 px-6', withIcon: 'pl-4' } };
+  const BUTTON_SIZE = { 28: { box: 'h-7 px-3', withIcon: 'pl-2' }, 32: { box: 'h-8 px-4', withIcon: 'pl-3' }, 40: { box: 'h-10 px-6', withIcon: 'pl-4' }, 48: { box: 'h-12 px-6', withIcon: 'pl-4' } };
 
   function button({ label, variant = 'filled', icon: name, size = 28, disabled, onClick, type = 'button' } = {}) {
-    const sized = BUTTON_SIZE[size >= 40 ? 40 : size >= 32 ? 32 : 28];
+    const sized = BUTTON_SIZE[size >= 48 ? 48 : size >= 40 ? 40 : size >= 32 ? 32 : 28];
     const disabledLook = ['outlined', 'error', 'text', 'quiet'].includes(variant) ? '' : FILLED_DISABLED;
     const text = document.createTextNode(label ?? '');
     const el = h('button', { type, disabled, onclick: onClick, 'data-variant': variant,

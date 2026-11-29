@@ -36,8 +36,8 @@
       ...children.map((c) => backgroundLine(c, onLink)));
   }
 
-  function agentsChip({ agents = [], onSelect, onDetail, onLink } = {}) {
-    const el = button({ label: count(agents.length, 'agent'), icon: 'groups', variant: 'tonal' });
+  function agentsChip({ agents = [], size, onSelect, onDetail, onLink } = {}) {
+    const el = button({ label: count(agents.length, 'agent'), icon: 'groups', variant: 'tonal', size });
     el.setAttribute('aria-haspopup', 'dialog');
     el.setAttribute('aria-expanded', 'false');
     let close = null;
