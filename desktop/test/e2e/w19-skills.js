@@ -64,11 +64,11 @@ module.exports = (step, T) => {
 
   step('W19 Edit shows the SKILL.md\'s text; a save the engine refuses says why; Ctrl+S writes the file and the preview shows the change', async () => {
     await T.click(ACT('skill-edit'));
-    const BOX = `${PAGE} textarea`;
-    await T.until('the box holds the file\'s text', `document.querySelector(${JSON.stringify(BOX)})?.value === ${JSON.stringify(REVIEW)}`);
+    const BOX = `${PAGE} .monaco-editor`;
+    await T.until('the box holds the file\'s text', `${T.writer(PAGE)}?.getValue() === ${JSON.stringify(REVIEW)}`);
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('.egroup.focus .page-actions [data-act]')].map((b) => b.dataset.act + ':' + b.dataset.variant)`),
       ['skill-save:filled', 'skill-more:standard'], 'Edit turned into a filled Save (the one filled button) and a ⋮');
-    const write = (text) => T.js(`const t = document.querySelector(${JSON.stringify(BOX)}); t.value = ${JSON.stringify(text)}; t.dispatchEvent(new Event('input')); t.focus(); return 1`);
+    const write = (text) => T.js(`const t = ${T.writer(PAGE)}; t.setValue(${JSON.stringify(text)}); t.focus(); return 1`);
     await write(REVIEW.replace('name: review-notes', 'name: other'));
     await T.until('the tab shows edits not saved', `document.querySelector(${JSON.stringify(TAB)}).classList.contains('dirty')`);
     T.key('s', ['control']);
@@ -93,13 +93,13 @@ module.exports = (step, T) => {
     assert.equal(await T.js(`return document.querySelector(${JSON.stringify(INPUT)}).value`), 'Bad Name', 'what was typed stays to be corrected');
     await T.js(`const i = document.querySelector(${JSON.stringify(INPUT)}); i.value = 'w19-new'; i.focus(); return 1`);
     T.key('Enter');
-    await T.until('made and opened with its text in the box', `document.querySelector(${JSON.stringify(TAB)})?.dataset.key === 'skill:aisloth:w19-new' && document.querySelector(${JSON.stringify(`${PAGE} textarea`)})?.value.startsWith('---\\nname: w19-new\\n')`);
+    await T.until('made and opened with its text in the box', `document.querySelector(${JSON.stringify(TAB)})?.dataset.key === 'skill:aisloth:w19-new' && ${T.writer(PAGE)}?.getValue().startsWith('---\\nname: w19-new\\n')`);
     assert.equal(fs.existsSync(path.join(SKD, 'aisloth/skills/w19-new/SKILL.md')), true);
     assert.deepEqual(await rows('skills:aisloth'), ['review-notes', 'w19-new']);
     await T.click(ACT('skill-more'));
     await T.until('the ⋮ menu', `!!document.querySelector(${JSON.stringify(MENU_ROW('skill-revert'))})`);
     await T.click(MENU_ROW('skill-revert'));
-    await T.until('Cancel shows the preview', `!document.querySelector(${JSON.stringify(`${PAGE} textarea`)}) && !!document.querySelector(${JSON.stringify(`${PAGE} .fv-md`)})`);
+    await T.until('Cancel shows the preview', `!document.querySelector(${JSON.stringify(`${PAGE} .monaco-editor`)}) && !!document.querySelector(${JSON.stringify(`${PAGE} .fv-md`)})`);
   });
 
   step('W19 a skill\'s chips give it to members of the team: Tester only is saved into the preset, and who uses it says Tester', async () => {

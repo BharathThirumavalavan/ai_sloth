@@ -77,10 +77,10 @@
 .ft-locked { cursor: default; }
 .ft-lock { display: inline-flex; align-self: center; }
 
-/* Search inside the page (files.js finder): an M3 pill; every match tinted teal, the current one filled. */
+/* Search inside the page (files.js finder): Monaco's find widget; every match tinted teal, the current one filled. */
 .fv-find { display: inline-flex; }
 .fv-find:not(.open) { display: none; }
-.fv-find.none { outline-color: var(--color-error); }
+.fv-find.none .fv-find-box { border-color: var(--color-error); }
 .fv-find.none .fv-find-count { color: var(--color-error); }
 .fv-find.none [data-step] { opacity: .38; }
 ::highlight(fv-hit) { background-color: color-mix(in srgb, var(--color-primary) 22%, transparent); }

@@ -76,13 +76,13 @@ module.exports = (step, T) => {
 
   step('W18 a global notepad: Edit shows its text, Ctrl+S saves the file and the preview shows the change', async () => {
     await T.click(ACT('note-edit'));
-    await T.until('the box holds the file\'s text', `!document.querySelector('#pad-box').hidden && document.querySelector('#pad-new-text').value === ${JSON.stringify(PLANNING)}`);
+    await T.until('the box holds the file\'s text', `!document.querySelector('#pad-box').hidden && ${T.writer('#pad-new-text')}?.getValue() === ${JSON.stringify(PLANNING)}`);
     assert.deepEqual(await T.js(`return [document.querySelector('#pad-box .pad-name').hidden, document.querySelector(${JSON.stringify(ACT('note-save'))})?.dataset.variant,
       document.querySelector('#pad-body').hidden]`), [true, 'filled', true], 'only the text is edited (the name is the file\'s); Edit turned into Save; the box fills the page');
     // a rule line the engine cannot read is said while typing, before any save
-    await T.js(`const t = document.querySelector('#pad-new-text'); t.value = t.value + '- Every plan says its effort. \`check: no-such-checker\`\\n'; t.dispatchEvent(new Event('input')); t.focus(); return 1`);
+    await T.js(`const t = ${T.writer('#pad-new-text')}; t.setValue(t.getValue() + '- Every plan says its effort. \`check: no-such-checker\`\\n'); t.focus(); return 1`);
     await T.until('the problem is said above Save', `document.querySelector('#pad-error').textContent.startsWith('Planning guidelines, line 9: "no-such-checker" is not a checker')`);
-    await T.js(`const t = document.querySelector('#pad-new-text'); t.value = t.value.replace('no-such-checker', 'effort-reason') + '| Review | Two people read it |\\n'; t.dispatchEvent(new Event('input')); return 1`);
+    await T.js(`const t = ${T.writer('#pad-new-text')}; t.setValue(t.getValue().replace('no-such-checker', 'effort-reason') + '| Review | Two people read it |\\n'); return 1`);
     await T.until('nothing wrong now', `document.querySelector('#pad-error').textContent === ''`);
     await shots('w18-edit');
     T.key('s', ['control']);
@@ -96,11 +96,11 @@ module.exports = (step, T) => {
     await T.click('#notepad-add');
     await T.until('the box asks for a name and a kind', `!document.querySelector('#pad-box').hidden && document.activeElement.id === 'pad-new-title' && !!document.querySelector('#pad-new-kind').offsetParent`);
     assert.equal(await T.js(`return document.querySelector('#pad-new-title').getAttribute('aria-label')`), 'Name: letters, digits, spaces, - and _');
-    await T.js(`document.querySelector('#pad-new-title').value = '../escape'; document.querySelector('#pad-new-text').value = '# Out'; return 1`);
+    await T.js(`document.querySelector('#pad-new-title').value = '../escape'; ${T.writer('#pad-new-text')}.setValue('# Out'); return 1`);
     await T.click(ACT('note-save'));
     await T.until('refused in words', `document.querySelector('#pad-error').textContent === "A notepad's name is letters, digits, spaces, - and _, then .md or .html."`);
     assert.equal(fs.existsSync(path.join(fx.root, 'escape.md')), false, 'nothing written outside the folder');
-    await T.js(`document.querySelector('#pad-new-title').value = 'Review checklist'; document.querySelector('#pad-new-text').value = '# Review\\n- tests pass'; return 1`);
+    await T.js(`document.querySelector('#pad-new-title').value = 'Review checklist'; ${T.writer('#pad-new-text')}.setValue('# Review\\n- tests pass'); return 1`);
     await T.click(ACT('note-save'));
     await T.until('made and opened', `document.querySelector(${JSON.stringify(NAME)})?.textContent === 'Review checklist' && ${H1}?.textContent === 'Review'`);
     assert.equal(fs.readFileSync(path.join(NP, 'Review checklist.md'), 'utf8'), '# Review\n- tests pass');
