@@ -116,7 +116,7 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`const t = document.querySelector('.egroup [role=tab]'), x = t.querySelector('[data-part=close]'); return [t.dataset.key, t.classList.contains('doc-tab'), x.getAttribute('aria-label'), getComputedStyle(x).opacity, t.getAttribute('aria-selected'), t.querySelector('.icon')?.textContent]`),
       ['chat', true, 'Close Chat (ctrl+w)', '1', 'true', 'forum']);
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#activity nav [data-id]')].filter((b) => !b.hidden).slice(0, 2).map((b) => [b.dataset.id, b.getAttribute('aria-label').split(':')[0], b.querySelector('.icon').textContent])`),
-      [['chat', 'Chat', 'forum'], ['code', 'Code', 'folder_open']], 'Chat is the first sidebar tab, above Explorer');
+      [['chat', 'Chats', 'forum'], ['code', 'Code', 'folder_open']], 'Chats is the first sidebar tab, above Explorer');
     T.key('w', ['control']);
     await groupsAre('ctrl+w closes the chat', ['']);
     assert.deepEqual(await T.js(`const g = document.querySelector('.egroup'), v = g.querySelector('.view-none');
@@ -125,9 +125,9 @@ module.exports = (step, T) => {
     assert.equal(await T.js(`return document.querySelector('#activity [data-id="code"]').getAttribute('aria-current')`), 'page', 'the side bar stays on its part');
     await shots('w01-no-tabs');
     await T.click('#activity [data-id="chat"]');
-    await groupsAre('the Chat sidebar tab opens the chat again', ['Chat*']);
+    await groupsAre('the Chats sidebar tab opens the chat again', ['Chat*']);
     assert.deepEqual(await T.js(`return [S.layout.activity, S.layout.sideOpen, document.querySelector('#view-chat').getClientRects().length > 0, [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group)]`),
-      ['chat', true, true, ['steps']], 'and its sidebar menu shows the steps');
+      ['chat', true, true, ['steps', 'team']], 'and its sidebar menu shows the steps and the team');
     await T.shot('w01-chat-part');
     await T.click('.egroup [data-key="chat"] [data-part=close]');
     await groupsAre('its × closes it', ['']);
@@ -138,9 +138,9 @@ module.exports = (step, T) => {
     await T.until('with the chat in front, Chat folds the side bar as any sidebar tab does', `document.querySelector('#app').classList.contains('side-hidden')`);
     await T.openTab('code');
     await groupsAre('another sidebar tab switches the menu and leaves the chat open', ['Chat*']);
-    assert.deepEqual(await T.js(`const c = document.querySelector('#composer'), p = document.querySelector('#page-chat'), l = document.querySelector('#view-chat .progress-line');
-      return [p.contains(c), c.getBoundingClientRect().bottom <= p.getBoundingClientRect().bottom, getComputedStyle(l).height, Math.round(l.getBoundingClientRect().top - document.querySelector('#view-chat').getBoundingClientRect().top)]`),
-    [true, true, '2px', 0], 'the message box is at the bottom of the chat tab; a 2px progress line slot is at its top');
+    assert.deepEqual(await T.js(`const c = document.querySelector('#composer'), p = document.querySelector('#page-chat');
+      return [p.contains(c), c.getBoundingClientRect().bottom <= p.getBoundingClientRect().bottom, !!document.querySelector('.progress-line')]`),
+    [true, true, false], 'the message box is at the bottom of the chat tab; no progress line runs over its top');
     // a single click in a tree opens a preview tab (italic); the next one takes its place; a double click keeps it
     await open('app/names.js', false);
     await groupsAre('a preview tab', ['Chat names.js*~']);
@@ -233,7 +233,7 @@ module.exports = (step, T) => {
       T.key(String(n), ['control']);
       await T.until(`ctrl+${n}: group ${n} has the keys`, `[...document.querySelectorAll('.egroup')].findIndex((g) => g.classList.contains('focus')) === ${n - 1}`);
     }
-    assert.deepEqual(await T.js(`const fill = (g) => getComputedStyle(g.querySelector('.doc-tab.on')).backgroundColor, all = [...document.querySelectorAll('.egroup')]; return all.map((g) => fill(g) === fill(all[1]))`), [false, true, false], 'only the group with the keys has the secondary-container pill');
+    assert.deepEqual(await T.js(`const fill = (g) => getComputedStyle(g.querySelector('.doc-tab.on')).backgroundColor, all = [...document.querySelectorAll('.egroup')]; return all.map((g) => fill(g) === fill(all[1]))`), [false, true, false], 'only the group with the keys has the primary-container pill');
     await T.click(CHAT);
     await T.js(`if (!S.layout.panelOpen) Panel.toggle(true)`);
     await T.until('the chat beside two files, over the panel', `document.querySelector('#view-chat').getClientRects().length > 0 && [...document.querySelectorAll('.egroup .view-file')].filter((v) => v.getClientRects().length).length === 2 && !document.querySelector('#panel').hidden`);
@@ -274,7 +274,7 @@ module.exports = (step, T) => {
     await groupsAre('four files open', ['Chat a.txt b.txt c.txt d.txt*']);
     // the same menu on every tab, in VS Code's order; what a tab cannot do is greyed
     await menuOn('b.txt');
-    assert.deepEqual(await menuSays(), ['Close', 'Close Others', 'Close to the Right', 'Close Saved', 'Close All', '-', 'Copy Path', 'Copy Relative Path', '-', 'Reveal in Side Bar', '-', 'Keep Open', 'Pin', '-', 'Split Right', 'Split Down']);
+    assert.deepEqual(await menuSays(), ['Close', 'Close Others', 'Close to the Right', 'Close Saved', 'Close All', '-', 'Copy Path', 'Copy Relative Path', '-', 'Reveal in Side Bar', '-', 'Keep Open', 'Pin (makes the tab small)', '-', 'Split Right', 'Split Down']);
     assert.deepEqual(await menuOff(), ['Keep Open'], 'a kept tab has nothing to keep');
     // at the pointer; rows have 4px corners, the first and last 12px
     assert.deepEqual(await T.js(`const m = document.querySelector('${MENU}'), r = m.getBoundingClientRect(), t = document.querySelector('${FILE_TAB}[data-key="file:b.txt"]').getBoundingClientRect(), rows = [...m.querySelectorAll('[role=menuitem]')];
@@ -285,13 +285,15 @@ module.exports = (step, T) => {
     await T.until('Esc closes the menu', `!document.querySelector('${MENU}')`);
     await groupsAre('and nothing else', ['Chat a.txt b.txt c.txt d.txt*']);
     await menuOn('Chat');
-    assert.deepEqual(await menuOff(), ['Copy Path', 'Copy Relative Path', 'Reveal in Side Bar', 'Keep Open', 'Pin'], 'the chat closes as any tab; it has no path and is never pinned');
+    assert.deepEqual(await menuOff(), ['Copy Path', 'Copy Relative Path', 'Reveal in Side Bar', 'Keep Open', 'Pin (makes the tab small)'], 'the chat closes as any tab; it has no path and is never pinned');
     await T.js(`document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`);
     await T.until('a click elsewhere closes the menu', `!document.querySelector('${MENU}')`);
-    // Pin: the tab moves to the strip's start, with a pin in place of its ×
-    await pick('c.txt', 'Pin');
+    // Pin: the tab moves to the strip's start and shrinks to its picture, as a browser's: no name, no ×, the name in its tooltip
+    await pick('c.txt', 'Pin (makes the tab small)');
     await groupsAre('pinned', ['c.txt^ Chat a.txt b.txt d.txt*']);
-    assert.deepEqual(await T.js(`const x = document.querySelector('${FILE_TAB}[data-key="file:c.txt"] [data-part=close]'); return [x.textContent, x.getAttribute('aria-label'), getComputedStyle(x).opacity]`), ['keep', 'Pinned. Unpin c.txt', '1']);
+    assert.deepEqual(await T.js(`const t = document.querySelector('${FILE_TAB}[data-key="file:c.txt"]'), r = t.getBoundingClientRect(), shown = (p) => getComputedStyle(t.querySelector('[data-part=' + p + ']')).display !== 'none';
+      return [Math.round(r.width), Math.round(r.height), shown('label'), shown('close'), t.getAttribute('aria-label'), t.dataset.tip.endsWith('c.txt')]`), [28, 28, false, false, 'c.txt, pinned', true]);
+    await shots('w04-pinned-tab');
     // the bulk closes skip the pinned tab only: the chat goes as any tab
     await pick('a.txt', 'Close Others');
     await groupsAre('Close Others', ['c.txt*^ a.txt']);
@@ -339,7 +341,7 @@ module.exports = (step, T) => {
     // Reveal in Side Bar: the file's row in Files, its folder opened
     await T.click(row('app'));
     await T.until('the folder folded', `document.querySelector('${row('app')}').getAttribute('aria-expanded') === 'false'`);
-    await T.openTab('team');
+    await T.openTab('notes');
     await pick('names.js', 'Reveal in Side Bar');
     await T.until('the Code part, the file\'s row with the keys', `document.querySelector('#activity [data-id="code"]').getAttribute('aria-current') === 'page' && document.activeElement.dataset.path === 'app/names.js'`);
     // Split Right and Split Down

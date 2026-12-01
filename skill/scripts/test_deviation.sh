@@ -65,6 +65,11 @@ ok "D1 b.ts flagged, a.ts not" 'items | grep -q "^mechanical file api/b.ts" && !
 ok "D1 deviation card issued" '[ "$(jq -r .kind "$G/cards/c2.v1.json")" = deviation ] && [ "$(jq -r .card "$G/approach/paused.json")" = c2 ]'
 ok "D1 both models saw b.ts in the diff" 'grep -q "api/b.ts" "$DSTATE/sonnet.args" && grep -q "api/b.ts" "$DSTATE/opus.args"'
 ok "D1 models called as the design says" 'grep -qx -- "--no-session-persistence" "$DSTATE/opus.args" && grep -qx -- "--setting-sources" "$DSTATE/opus.args"'
+ok "D1 the builder is told, asked for its reason per item, and not stopped: an approved file can still be written" 'jq -r .message <<<"$OUT" | grep -q "^DEVIATION: deviation card c2 .*api/b.ts.*Work goes on.*REASON c2" && python3 -c "
+import sys; sys.path.insert(0, sys.argv[1]); import cards; from pathlib import Path
+sys.exit(cards.code_refusal(Path(sys.argv[2]), Path(sys.argv[3]), \"builder\") is not None)" "$HERE" "$G" "$R/api/a.ts"'
+echo 'export const a2 = 2' >>"$R/api/a.ts"; check
+ok "D1 the same item found again asks nothing twice: no message, the card is not reissued" '[ "$(jq -r ".message // empty" <<<"$OUT")" = "" ] && [ "$(jq -r .fresh <<<"$OUT")" = "[]" ] && [ ! -e "$G/cards/c2.v2.json" ] && [ "$RC" = 3 ]'
 
 # D2: only a.ts changed, both models match: no pause, clean record
 fresh; echo '// more' >>"$R/api/a.ts"; check
@@ -104,6 +109,23 @@ echo '// more' >>"$R/api/a.ts"; check
 ok "D7 models called for a.ts" '[ -s "$DSTATE/sonnet.args" ] && [ -s "$DSTATE/opus.args" ]'
 ok "D7 no secret and no env path in check.args" '! grep -qE "SECRET|\.env|credentials" "$DSTATE/sonnet.args" "$DSTATE/opus.args"'
 ok "D7 no secret and no env path in the records" '! grep -rqE "SECRET|\.env|credentials/" "$G/approach" "$G/cards"'
+
+# D7b: an env file git ignores does not stop the baseline (git add refused it before)
+fresh; echo '.env' >"$R/.gitignore"; echo 'X=IGNORED_SECRET' >"$R/.env"
+git -C "$R" rm -q --cached .env; git -C "$R" add .gitignore; git -C "$R" -c user.email=t@t -c user.name=t commit -qm ignore
+approve api/a.ts 2>"$T/err"
+ok "D7b ignored env file: baseline saved" '[ ! -s "$T/err" ] && [ "$(ls "$G/approach" | grep -c "base.json")" = 2 ]'
+echo '// more' >>"$R/api/a.ts"; check
+ok "D7b check still runs" '[ -s "$DSTATE/sonnet.args" ] && ! grep -q IGNORED_SECRET "$DSTATE/sonnet.args"'
+
+# D7c: a broken repository is skipped, a deleted one forgotten; neither blocks the baseline or pauses the check
+fresh; mkdir -p "$T/w/broken"; : >"$T/w/broken/.git"
+approve api/a.ts 2>"$T/err"
+ok "D7c broken repository: baseline still saved" '[ ! -s "$T/err" ] && [ "$(ls "$G/approach" | grep -c "base.json")" = 2 ]'
+check
+ok "D7c broken repository skipped, no pause" '[ "$RC" = 0 ] && jq -e ".skipped | keys | length == 1" "$G/approach/checks/$(ls "$G/approach/checks" | sort -n | tail -1)" >/dev/null'
+rm -rf "$T/w/broken"; check
+ok "D7c deleted repository forgotten" '[ "$RC" = 0 ] && ! grep -q broken "$G/approach/repos.json"'
 
 # D8: an edit in a second worktree named by a cd in the transcript is caught; its older uncommitted work is not
 fresh; O="$T/other"; git init -q "$O"; echo 'x = 1' >"$O/x.ts"; echo 'y = 1' >"$O/y.ts"

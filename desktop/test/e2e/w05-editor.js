@@ -52,7 +52,7 @@ module.exports = (step, T) => {
       return [t.firstElementChild.getAttribute('src'), t.textContent, getComputedStyle(x).display !== 'none' && getComputedStyle(x).opacity]`), ['icons/javascript.svg', 'greet.jsclose', '1'],
     'its tab: the file\'s picture and name, no type chip, and its × shown');
     assert.deepEqual(await facts(), ['statusbar', `${Buffer.byteLength(js)} B · 3 lines`], 'size and lines at the status bar\'s right');
-    assert.deepEqual((await actions()).map((a) => a[0]), ['split', 'tabs'], 'a file that is not markdown: Split and the tab list only (no find, copy or New file)');
+    assert.deepEqual((await actions()).map((a) => a[0]), ['split', 'tabs', 'new-terminal'], 'a file that is not markdown: Split and the tab list only (no find, copy or New file)');
     // the editor 14px on a 20px line (a step above VS Code's 13px, as the main screen window's text), line numbers in --faint (the cursor's line brighter), the minimap as blocks with its slider on hover
     assert.deepEqual(await T.js(`const o = monaco.editor.EditorOption, m = D.code.getOption(o.minimap); return [D.code.getOption(o.fontSize), D.code.getOption(o.lineHeight), m.enabled, m.renderCharacters, m.showSlider, getComputedStyle(document.querySelector('#view-file .line-numbers:not(.active-line-number)')).color]`),
       [14, 20, true, false, 'mouseover', 'rgb(138, 146, 149)']);
@@ -70,7 +70,7 @@ module.exports = (step, T) => {
     // its pick runs the editor's action of that name (a click inside Monaco's menu does not reach it in a hidden window)
     T.key('Escape');
     await T.js(`D.code.focus(); return D.code.getAction('sloth.pad').run()`);
-    await T.until('added to the notepad', `document.querySelector('#snackbar').textContent === '✓ Added to the notepad.'`, 5000);
+    await T.until('added to the notepad', `document.querySelector('#status').textContent === '✓ Added to the notepad.'`, 5000);
     assert.equal(fx.rows('notepad.jsonl').length, before + 1);
     assert.deepEqual((({ title, text }) => [title, text])(fx.rows('notepad.jsonl').at(-1)), ['From greet.js', '```\nreturn \'hi \' + name;\n```']);
     // another tab shows: the file's facts leave the status bar
@@ -102,7 +102,7 @@ module.exports = (step, T) => {
     assert.deepEqual(await crumbs(), ['w05dir', 'greet.js']);
     assert.deepEqual(await facts(), ['statusbar', '+1 −1']);
     const split = await T.js(`return prefs.split`);
-    assert.deepEqual((await actions()).map((a) => a.slice(0, 3)), [['split', 'Split Right (ctrl+\\)', ''], ['tabs', 'Show the open tabs', ''],
+    assert.deepEqual((await actions()).map((a) => a.slice(0, 3)), [['split', 'Split Right (ctrl+\\)', ''], ['tabs', 'Show the open tabs', ''], ['new-terminal', 'New terminal', ''], ['diff-review', 'Review: click to comment on lines', 'rate_review'],
       split ? ['diff-view', 'Side by side: click for one column', 'vertical_split'] : ['diff-view', 'One column: click for side by side', 'view_agenda']], 'no Submit review with no comment');
     await T.click(`${GROUP} [data-action="diff-view"]`);
     await T.until('the view switched', `document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side') === ${!split} && document.querySelector('${GROUP} [data-action="diff-view"] .icon').textContent === '${split ? 'view_agenda' : 'vertical_split'}'`);

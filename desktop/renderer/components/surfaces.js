@@ -1,6 +1,6 @@
 // Elevation is tone first; only floating things have a shadow.
 (function (root) {
-  const { h, icon, animate, arrowTarget } = root.M3;
+  const { h, icon, animate, motion, arrowTarget } = root.M3;
   const svgEl = (tag, attrs) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
 
   // shortcut: cookie9, sunny and gem are not M3's exact curves, port those if a shape must morph.
@@ -121,10 +121,11 @@
       if (anchor.hasAttribute?.('aria-haspopup')) anchor.setAttribute('aria-expanded', 'false');
       if (!box) anchor.removeAttribute('data-state');
       if (panel.contains(document.activeElement)) anchor.focus?.({ preventScroll: true });
-      animate(panel, { opacity: 0 }, 'effects-fast').then(() => { panel.remove(); panel.style.opacity = ''; });
+      panel.style.pointerEvents = 'none';
+      motion.menuClose(panel).then(() => { panel.remove(); Object.assign(panel.style, { opacity: '', transform: '', pointerEvents: '' }); });
       onClose?.();
     }
-    animate(panel, { transform: ['scaleY(0.6)', 'scaleY(1)'], opacity: [0, 1] }, 'spatial-fast', { opacity: 'effects-fast' });
+    motion.menuOpen(panel);
     return close;
   }
 

@@ -26,7 +26,7 @@
 
   function approvalTick({ label = 'Approved' } = {}) {
     return tooltip(h('span', { role: 'img', 'aria-label': label, tabindex: '0',
-      class: 'inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-success-container text-success-icon outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary' },
+      class: 'inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-success-container text-success-icon outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary' },
     icon('check', { size: 12, cls: 'font-bold' })), label);
   }
 
@@ -139,7 +139,7 @@
   }
 
   function countBadge({ count, role = 'fail', label } = {}) {
-    const look = { error: 'bg-error text-on-error', tertiary: 'bg-tertiary-container text-on-tertiary-container' }[role] || STATUS_ROLES[role].box;
+    const look = { error: 'bg-error text-on-error', secondary: 'bg-secondary-container text-on-secondary-container' }[role] || STATUS_ROLES[role].box;
     if (count == null) return h('span', { role: 'status', 'aria-label': label, class: `inline-block size-1.5 shrink-0 rounded-full ${look}` });
     return h('span', { role: 'status', 'aria-label': label, class: `inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 font-sans text-label-small ${look}`,
       text: count > 999 ? '999+' : String(count) });

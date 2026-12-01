@@ -21,10 +21,10 @@ module.exports = (step, T) => {
     const sideBefore = await drawn('#side', 'backgroundColor');
     await openAppearance();
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#view-settings [data-hex]')].map((x) => x.dataset.hex + ' ' + x.value)`),
-      ['primary #51d7ef', 'secondary #b1cbd1', 'tertiary #fca675', 'background #111415'], 'each colour with its hex');
+      ['primary #92cee0', 'secondary #ffb685', 'tertiary #c4c3ea', 'background #111415'], 'each colour with its hex');
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#view-settings [data-hex]')].map((x) => x.closest('.st-row').firstChild.textContent)`),
       ['Primary (selection and buttons)', 'Secondary', 'Tertiary (indicators)', 'Background'], 'the colours named by what they do');
-    assert.equal(await drawn('#view-settings [data-preview] button', 'backgroundColor'), 'rgb(81, 215, 239)', 'the preview\'s filled button in the default primary');
+    assert.equal(await drawn('#view-settings [data-preview] button', 'backgroundColor'), 'rgb(146, 206, 224)', 'the preview\'s filled button in the default primary');
     assert.equal(await drawn('#user-slot .text-green', 'color'), 'rgb(153, 251, 139)', 'the user\'s avatar wears its own green, apart from the teal and the orange');
     // a narrow group wraps the preview: the parts that share its first row are on one centre line
     assert.deepEqual(await T.js(`return [...document.querySelector('#view-settings [data-preview]').children].map((x) => { const r = x.getBoundingClientRect(); return [r.top + r.height / 2, Math.round(r.height), r.top, r.bottom]; })`)
@@ -33,8 +33,8 @@ module.exports = (step, T) => {
     await T.shot('w29-appearance-default');
 
     await T.js(`const p = document.querySelector('[data-colour=primary]'); p.value = '#6750a4'; p.dispatchEvent(new Event('input', { bubbles: true }));`);
-    const pink = await T.js(`const s = Object.assign(document.createElement('span'), { style: 'background: var(--color-settings-primary-container); color: var(--color-on-settings-primary-container)' }); document.body.append(s); const c = [${drawnRgb}(getComputedStyle(s).backgroundColor), ${drawnRgb}(getComputedStyle(s).color)]; s.remove(); return c`);
-    await shows('the open gear in the rail keeps Settings\' own pink, whatever the primary', '#settings-open', pink);
+    const teal = () => T.js(`const s = Object.assign(document.createElement('span'), { style: 'background: var(--color-primary-container); color: var(--color-on-primary-container)' }); document.body.append(s); const c = [${drawnRgb}(getComputedStyle(s).backgroundColor), ${drawnRgb}(getComputedStyle(s).color)]; s.remove(); return c`);
+    await shows('the open gear in the rail follows the picked primary', '#settings-open', await teal());
     assert.equal(await T.js(`return document.querySelector('[data-hex=primary]').value`), '#6750a4', 'the hex follows the picker');
     await T.js(`document.querySelector('[data-colour=primary]').dispatchEvent(new Event('change', { bubbles: true }))`);
     await T.until('the colour kept', async () => (await saved()).primary === '#6750a4');
@@ -53,8 +53,8 @@ module.exports = (step, T) => {
     await openAppearance();
     await T.click('[data-reset-theme]');
     await T.until('the default colours kept', async () => JSON.stringify(await saved()) === '{}');
-    await shows('the open gear still in Settings\' own pink after Reset', '#settings-open', pink);
+    await shows('the open gear back on the default teal after Reset', '#settings-open', await teal());
     assert.deepEqual([await drawn('#view-settings', 'backgroundColor'), await T.js(`return document.querySelector('[data-hex=primary]').value`)],
-      ['rgb(17, 20, 21)', '#51d7ef'], 'the default background is back, and the page shows the default hex');
+      ['rgb(17, 20, 21)', '#92cee0'], 'the default background is back, and the page shows the default hex');
   });
 };

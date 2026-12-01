@@ -286,7 +286,7 @@ module.exports = (step, T) => {
     { name: 'skills', open: tab('skills') },
     { name: 'file', open: async () => { await T.openTab('code'); await js(`openFile('app/reminders.js', null, { preview: false })`); await T.until('the file', `!!document.querySelector('.egroup.focus .monaco-editor')`, 10000); } },
     { name: 'diff', open: async () => { await T.openTab('scm'); await rowClick('#grp-changes .scm-file[data-path="app/reminders.js"]'); await T.until('the diff', `!!document.querySelector('.egroup.focus [data-action]')`, 10000); } },
-    { name: 'session', open: async () => { await T.openTab('team'); await js(`showPeek('builder')`); await T.sleep(800); } },
+    { name: 'session', open: async () => { await T.openTab('chat'); await js(`showPeek('builder')`); await T.sleep(800); } },
     { name: 'note', open: async () => { await T.openTab('notes'); await rowClick('#grp-pad [data-pad]:not([data-pad="words"])'); } },
     { name: 'doc', open: async () => { await T.openTab('notes'); await js(`openDoc(TD.docs[0].slug)`); await T.sleep(600); } },
     { name: 'rules page', open: async () => { await T.openTab('rules'); await js(`openRules()`); await T.sleep(800); } },

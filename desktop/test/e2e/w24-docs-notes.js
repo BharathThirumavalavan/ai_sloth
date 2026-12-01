@@ -36,7 +36,7 @@ module.exports = (step, T) => {
     await T.until('its diagram is drawn', `document.querySelector('.view-taskdoc figure.mermaid img.on')?.naturalWidth > 0`, 20000);
     assert.match(await T.text('.view-taskdoc .fv-md .doc-meta'), /builder · 11-28 03:30/);
     assert.deepEqual(await T.js(`return [[...document.querySelectorAll('.egroup.focus .tab-bar [data-action]')].map((b) => b.dataset.action), [...document.querySelectorAll('.egroup.focus .page-actions [data-action^="taskdoc-"]')].map((t) => t.dataset.action + ':' + t.dataset.variant)]`),
-      [['split', 'tabs'], ['taskdoc-comments:standard', 'taskdoc-edit:standard']], 'the comments switch and Edit float at the doc\'s bottom right, neither highlighted; the top bar holds Split and the tab list only');
+      [['split', 'tabs', 'new-terminal'], ['taskdoc-comments:standard', 'taskdoc-edit:standard']], 'the comments switch and Edit float at the doc\'s bottom right, neither highlighted; the top bar holds Split and the tab list only');
     await T.shot('w24-doc-tab');
   });
 

@@ -8,14 +8,15 @@ in="$(cat)"
 [ "$(jq -r '.stop_hook_active // false' <<<"$in" 2>/dev/null)" = true ] && exit 0
 G="$(readlink -m "${SHARED_SPACE_ROOT:-$HOME/.claude/shared-spaces}")/$issue"
 tp="$(jq -r '.transcript_path // empty' <<<"$in" 2>/dev/null)"
-# ai_sloth tasks: the deviation check first. A change the approved approach does not name pauses the work (a card); a lint
-# rule that could not be checked is told once, to the coordinator with the reply and to the builder by blocking its stop.
+# ai_sloth tasks: the deviation check first. A change the approved approach does not name opens a card and work goes on;
+# it and a lint rule that could not be checked are told once, to the coordinator with the reply and to the builder by
+# blocking its stop (the builder then gives its reason per item).
 pause="" lint=""
 if [ "$(jq -r '.front // empty' "$G/group.json" 2>/dev/null)" = ai_sloth ]; then
   dev="$("$AI_SLOTH_PY" "$(dirname "$0")/deviation.py" check "$G" ${tp:+--transcript "$tp"} 2>/dev/null)"
   pause="$(jq -r '.message // empty' <<<"$dev" 2>/dev/null)"; lint="$(jq -r '.lint_tell // empty' <<<"$dev" 2>/dev/null)"
 fi
-[ -z "$lint" ] || [ "$role" != builder ] || jq -nc --arg r "$lint" '{decision: "block", reason: $r}'
+[ -z "$lint$pause" ] || [ "$role" != builder ] || jq -nc --arg r "${pause:+$pause }$lint" '{decision: "block", reason: $r}'
 msg="$(jq -r '.last_assistant_message // empty' <<<"$in" 2>/dev/null)"
 if [ -z "$msg" ]; then
   [ -f "$tp" ] && msg="$(tac "$tp" | jq -c 'select(.type == "assistant") | [.message.content[]? | select(.type == "text") | .text]

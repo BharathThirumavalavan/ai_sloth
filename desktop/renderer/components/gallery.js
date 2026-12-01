@@ -11,7 +11,7 @@
     h('span', { class: 'text-label-small text-on-surface-variant', text: caption }));
   const inState = (el, st) => { el.dataset.state = st; return el; };
   const withClass = (el, ...classes) => { el.classList.add(...classes); return el; };
-  const FOCUS_RING = ['outline-2', 'outline-offset-2', 'outline-secondary'];
+  const FOCUS_RING = ['outline-2', 'outline-offset-2', 'outline-primary'];
   const ROLES = ['neutral', 'fail', 'warn', 'success', 'info'];
   const states = (make, pressedRadius = 8) => row(...STATES.map((s) => {
     const el = make(s === 'disabled');
@@ -63,7 +63,7 @@
     row(...ROLES.map((role, i) => cell(`${role} small`,
       M3.statusBadge({ role, small: true, label: ['main', '0 errors', '1 warning', 'PASS', 'Indexed'][i] })))),
     row(cell('count', M3.countBadge({ count: 3 })), cell('count 2 digits', M3.countBadge({ count: 42 })), cell('999+', M3.countBadge({ count: 1200 })),
-      cell('M3 error', M3.countBadge({ count: 3, role: 'error' })), cell('waits for you', M3.countBadge({ count: 2, role: 'tertiary' })), cell('dot', M3.countBadge({ role: 'error' }))));
+      cell('M3 error', M3.countBadge({ count: 3, role: 'error' })), cell('waits for you', M3.countBadge({ count: 2, role: 'secondary' })), cell('dot', M3.countBadge({ role: 'error' }))));
 
   section('button', 'Buttons',
     ...['filled', 'tonal', 'elevated', 'outlined', 'text', 'quiet', 'floating']
@@ -79,10 +79,11 @@
       cell('editing', h('div', { id: 'edit-spot-demo' }, M3.editActions({ id: 'demo', label: 'Edit this note', editing: true, saveTitle: 'Save (ctrl+s)',
         menu: [{ value: 'revert', icon: 'undo', label: 'Revert changes' }, 'divider', { value: 'delete', icon: 'delete', label: 'Delete' }] }))),
       cell('asking', M3.editActions({ id: 'demo', question: { text: 'Delete this note?', answers: [{ id: 'yes', icon: 'check', tone: 'yes', title: 'Yes, delete this note' }, { id: 'no', icon: 'close', title: 'No, keep it' }] } }))));
-  section('button-group', 'Button groups and the action pill',
+  section('button-group', 'Button groups, the split button and the action pill',
     row(cell('one toggle', M3.buttonGroup({ buttons: [M3.iconButton({ icon: 'edit', label: 'Edit this note', toggle: true, size: 48 })] })),
       cell('connected, one selected', M3.buttonGroup({ label: 'View', buttons: [M3.iconButton({ icon: 'code', label: 'Source', toggle: true, size: 48 }),
         M3.iconButton({ icon: 'visibility', label: 'Preview', toggle: true, selected: true, size: 48 }), M3.iconButton({ icon: 'more_horiz', label: 'More', size: 48 })] })),
+      cell('split button', M3.splitButton({ label: 'Commit', icon: 'check', menuLabel: 'Commit actions', items: [{ label: 'Commit & Push', icon: 'upload' }, { label: 'Commit & Sync', icon: 'sync' }] })),
       cell('action pill', M3.actionPill({ label: 'The selection', actions: [{ id: 'all', icon: 'content_copy', label: 'Copy all' }, { id: 'pad', icon: 'note_stack_add', label: 'Copy to notepad' }] }))));
   section('chip-filter', 'Filter chips',
     states((d) => M3.filterChip({ label: 'Terminal', disabled: d }), null),
@@ -112,7 +113,7 @@
   section('switch', 'Switch',
     row(cell('off', M3.switchControl({ label: 'Wrap lines' })), cell('on', M3.switchControl({ label: 'Wrap lines', selected: true })),
       cell('pressed', (() => { const s = M3.switchControl({ label: 'Wrap lines', selected: true }); s.showPressed(); return s; })()),
-      cell('focus', withClass(M3.switchControl({ label: 'Wrap lines', selected: true }), 'outline-3', 'outline-offset-2', 'outline-secondary')),
+      cell('focus', withClass(M3.switchControl({ label: 'Wrap lines', selected: true }), 'outline-3', 'outline-offset-2', 'outline-primary')),
       cell('off disabled', M3.switchControl({ label: 'Wrap lines', disabled: true })),
       cell('on disabled', M3.switchControl({ label: 'Wrap lines', selected: true, disabled: true }))));
   section('checkbox', 'Checkbox',

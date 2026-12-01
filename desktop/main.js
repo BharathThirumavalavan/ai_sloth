@@ -65,8 +65,9 @@ const rolesIn = (folder) => {
   } catch { /* an older task, or none yet */ }
   return ['coordinator', 'builder', 'tester'];
 };
-// A plain terminal of the bottom panel: no session can have this name (a session's has no hyphen).
-const SHELL_PREFIX = 'terminal-', SHELL = new RegExp(`^${SHELL_PREFIX}[1-9][0-9]{0,3}$`);
+// A plain terminal of the bottom panel, the window's own or one a session opened (open_terminal: run-<name>): no session
+// can have this name (a session's has no hyphen).
+const SHELL_PREFIX = 'terminal-', SHELL = new RegExp(`^(${SHELL_PREFIX}[1-9][0-9]{0,3}|run-[A-Za-z0-9-]{1,32})$`);
 const shellName = (n) => SHELL_PREFIX + n;
 const groupOf = (argv) => {
   const a = argv.find((x) => x.startsWith('--group='));

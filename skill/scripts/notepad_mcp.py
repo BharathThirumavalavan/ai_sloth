@@ -8,6 +8,7 @@ rules of its own: every task notepad call runs `group.sh pad`, so the shell comm
 import base64
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -169,6 +170,17 @@ TOOLS = [
          "names": {"type": "array", "items": TEXT, "description": "Saved secret names, from list_secrets"},
          "command": {**TEXT, "description": "One shell command line that uses them as $NAME"},
          "timeout": {"type": "integer", "minimum": 1, "maximum": 600, "description": "Seconds before it is stopped (120 if left out)"}}}},
+    {"name": "open_terminal",
+     "description": "Open a terminal as a named tab in the window's bottom panel, where the user sees it and can type too; with a command, "
+                    "run it there. A name already open gets the command typed in. The command is judged as a Bash command is. The answer "
+                    "says how to read its screen. At most 4 are open at once; close_terminal ends one.",
+     "inputSchema": {"type": "object", "required": ["name"], "properties": {
+         "name": {**TEXT, "description": "1 to 32 letters, digits and dashes, as dev-server"},
+         "command": {**TEXT, "description": "One shell command line to run in it; a plain shell if left out"},
+         "cwd": {**TEXT, "description": "The folder it starts in, inside the task's folder; yours if left out"}}}},
+    {"name": "close_terminal",
+     "description": "End a terminal open_terminal opened; its tab leaves the window.",
+     "inputSchema": {"type": "object", "required": ["name"], "properties": {"name": TEXT}}},
     {"name": "sign_stage",
      "description": "Sign off the stage the task is at, saying what you checked. The user's stage card moves it on.",
      "inputSchema": {"type": "object", "required": ["stage", "what"], "properties": {"stage": {"type": "integer"}, "what": TEXT}}},
@@ -260,6 +272,66 @@ def use_secret(group, issue, role, g, a):
     return p.returncode == 0, f"{said}\n{text[-20000:]}"
 
 
+TERMINALS, TERM_NAME = 4, re.compile(r"[A-Za-z0-9-]{1,32}")
+
+
+def hc(*args):
+    """(worked, output or error) of one call to the terminal command, the one the sessions' prompt names."""
+    import group_read as R
+    try:
+        done = subprocess.run([R.HC, *args], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return False, f"the terminal command did not answer ({type(e).__name__})"
+    return done.returncode == 0, (done.stdout if done.returncode == 0 else done.stderr or done.stdout).strip()
+
+
+def opened(issue):
+    """The names of the live terminals the task's sessions opened: <issue>-run-<name>, under the window's panel label."""
+    ok, out = hc("ls", "--label", f"shell={issue}")
+    try:
+        found = json.loads(out).get("terminals", []) if ok else []
+    except ValueError:
+        found = []
+    pre = f"{issue}-run-"
+    return {t["name"][len(pre):] for t in found if str(t.get("name", "")).startswith(pre) and t.get("state", "live") == "live"}
+
+
+def open_terminal(issue, role, g, a):
+    import cards
+    import group_read as R
+    name, command, j = str(a.get("name") or ""), str(a.get("command") or ""), json.loads((g / "group.json").read_text())
+    if not TERM_NAME.fullmatch(name) or name in {*(j.get("roles") or ["coordinator", "builder", "tester"]), "conversation"}:
+        return False, "A terminal's name is 1 to 32 letters, digits and dashes, and not a session's name (coordinator, builder, tester)."
+    homes = {Path(p).resolve() for p in (j.get("cwd") or {}).values() if p}
+    cwd = Path((j.get("cwd") or {}).get(role) or (j.get("cwd") or {}).get("coordinator") or "/", str(a.get("cwd") or ".")).resolve()
+    if not cwd.is_dir() or not homes & {cwd, *cwd.parents}:
+        return False, f"cwd is a folder inside the task's folder ({', '.join(sorted(map(str, homes)))}); {cwd} is not."
+    why = command.strip() and cards.shell_refusal(command, "", str(cwd), g)
+    if why:
+        return False, f"Nothing opened: {why}"
+    full, now = f"{issue}-run-{name}", opened(issue)
+    if name not in now:
+        if len(now) >= TERMINALS:
+            return False, f"{len(now)} terminals are open already ({', '.join(sorted(now))}); close one with close_terminal first."
+        ok, said = hc("run", "--bg", "--no-parent", "--name", full, "--label", f"shell={issue}", "--label", f"by={role}", "--cwd", str(cwd), "bash")
+        if not ok:
+            return False, f"Not opened: {said}"
+    if command.strip():
+        ok, said = hc("send", full, command)
+        if not ok:
+            return False, f"Terminal {name} is open, but the command was not typed in: {said}"
+    return True, (f"Terminal {name} is {'open' if name in now else 'opened'} in the window's panel{', running your command' if command.strip() else ''}. "
+                  f"Read its screen with `{R.HC} read --lines 80 {full}`; type into it again with open_terminal.")
+
+
+def close_terminal(issue, a):
+    name = str(a.get("name") or "")
+    if name not in opened(issue):
+        return False, f"No terminal named {name} is open (open_terminal opens one)."
+    ok, said = hc("rm", f"{issue}-run-{name}")
+    return (True, f"Terminal {name} is ended; its tab leaves the window.") if ok else (False, f"Not closed: {said}")
+
+
 def comment(group, issue, *args):
     """One comments.py call through group.sh comment, as the session."""
     return pad(group, issue, *args, verb="comment")
@@ -292,6 +364,10 @@ def call(group, issue, role, name, a):
                       "No secrets are saved for this task. Ask the user in a note to add one (the window's Secrets, or ai_sloth secret add NAME).")
     if name == "use_secret":
         return use_secret(group, issue, role, g, a)
+    if name == "open_terminal":
+        return open_terminal(issue, role, g, a)
+    if name == "close_terminal":
+        return close_terminal(issue, a)
     if name in WINDOW:
         import window
         return window.tool(g, role, by, name, a, lambda *args, verb: pad(group, issue, *args, verb=verb))

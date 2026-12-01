@@ -224,28 +224,68 @@ function padTip(id) {
   if (name) return `${name}: a global notepad, shared by every task`;
   return e ? `${e.title}\n${e.by} · ${hm(e.at)}${e.source ? ' · pinned from the chat' : ''}${e.edited ? ` · changed ${hm(e.edited)}` : ''}` : noteTitle(id);
 }
-Tabs.register('note', { text: () => { const e = padShown(); return e && e.id !== 'words' ? padText(e) : null; }, name: (t) => (padWriting() && !S.padEdit && activeTab()?.key === t.key ? (GP.making ? 'New notepad' : 'New note') : globalName(t.id) ? globalTitle(globalName(t.id)) : noteTitle(t.id)), title: (t) => padTip(t.id),
+const padName = (id) => (globalName(id) ? globalTitle(globalName(id)) : noteTitle(id));
+Tabs.register('note', { text: () => { const e = padShown(); return e && e.id !== 'words' ? padText(e) : null; }, name: (t) => (padWriting() && activeTab()?.key === t.key ? (GP.making ? 'New notepad' : 'New note') : padName(t.id)), title: (t) => padTip(t.id),
   icon: (t) => Files.iconFor(globalName(t.id) || 'note.md'), reveal: (t) => setLayout({ ...S.layout, activity: globalName(t.id) ? 'rules' : 'notes', sideOpen: true }) });
 
-// The page's edit spot: the edit FAB at rest; while the box is open, a filled Save and a ⋮ menu with Revert changes
-// and, for an entry already kept, Delete (plain), which asks in words in the same spot, its yes red. Esc reverts.
+// The page's edit spot: the edit FAB at rest, which opens the entry in the editor; while the box writes a new one, a
+// filled Save and a ⋮ menu with Revert changes. Esc reverts.
 const padWriting = () => !$('#pad-box').hidden;
 const padActs = () => { const e = padShown(); return !!e && e.id !== 'words' && !padWriting(); };
-const padAsking = () => padWriting() && !!S.padEdit && S.padAsk === S.padEdit;
 const padText = (e) => (e.global ? (GP.shown?.name === e.global ? GP.shown.text ?? '' : '') : e.text);
 Tabs.action({ id: 'note-edit-spot', kind: 'note', place: 'edit', when: () => padActs() || padWriting(),
   disabled: () => { const e = padShown(); return !padWriting() && !!e?.global && !(GP.shown?.name === e.global && !GP.shown.error); },
-  edit: () => ({ id: 'note', label: 'Edit this note', editing: padWriting(), saveTitle: 'Save (ctrl+s)', onEdit: () => togglePadNew(true, padShown()), onSave: () => $('#pad-box').requestSubmit(),
-    menu: [{ value: 'note-revert', icon: 'undo', label: 'Revert changes', shortcut: 'Esc', onClick: () => togglePadNew(false) },
-      ...(S.padEdit ? ['divider', { value: 'note-delete', icon: 'delete', label: 'Delete', onClick: () => { S.padAsk = S.padEdit; paintPadView(); } }] : [])],
-    question: padAsking() && { text: 'Delete this note?', answers: [{ id: 'note-delete-yes', icon: 'check', tone: 'yes', title: 'Yes, delete this note', onClick: () => removePad(padShown()) },
-      { id: 'note-delete-no', icon: 'close', title: 'No, keep it', onClick: () => { S.padAsk = null; paintPadView(); } }] } }) });
+  edit: () => ({ id: 'note', label: 'Edit this note', editing: padWriting(), saveTitle: 'Save (ctrl+s)', onEdit: () => editPad(padShown().id), onSave: () => $('#pad-box').requestSubmit(),
+    menu: [{ value: 'note-revert', icon: 'undo', label: 'Revert changes', shortcut: 'Esc', onClick: () => togglePadNew(false) }] }) });
+
+// An entry edited opens in the editor, as a file does (docs.js reads and saves it through read and write below):
+// Ctrl+S or Save saves it, its tab's dot says what is not saved, and closing it unsaved asks first.
+const editPad = (id) => openTab({ kind: 'note-edit', key: `note-edit:${id}`, id });
+async function readPadEdit(t) {
+  const name = globalName(t.id), r = name ? await api.call('notepad_read', { name }) : { text: S.st?.pad?.find((e) => e.id === t.id)?.text };
+  if (r.text == null) return { r: { error: r.error || 'This note is no longer on the notepad.' } };
+  return { editable: true, r: { name: padName(t.id), path: name || `${t.id}.md`, text: r.text, size: new Blob([r.text]).size, lines: r.text.split('\n').length, prose: !name?.endsWith('.html') } };
+}
+async function writePad(t, text) {
+  const name = globalName(t.id), r = name ? await api.call('notepad_write', { name, text }) : await api.call('pad_edit', { id: t.id, text });
+  if (!r.ok) return { error: r.error || r.status };
+  status(`✓ ${r.status}`, 'ok');
+  if (!name) { await refreshState(true); return r; }
+  GP.shown = null;  // read again: the engine gives a new rule line its id as it saves
+  await refreshGlobals();
+  paintPadView();
+  return { ...r, text: (await api.call('notepad_read', { name })).text };
+}
+// while a global notepad is edited, the engine reads its rule lines as they would be saved: what is wrong shows under
+// the text at once (rules.py check, nothing written)
+let padChecks = 0, padWait;
+function checkPadEdit(t, rt) {
+  const name = globalName(t.id);
+  if (!name) return;
+  clearTimeout(padWait);
+  padWait = setTimeout(async () => {
+    if (rt.model.isDisposed()) return;
+    const asked = ++padChecks, r = await api.call('notepad_check', { name, text: rt.model.getValue() });
+    if (asked === padChecks) tellFoot(rt, (r.problems || []).join(' '), true);
+  }, 400);
+}
+Tabs.register('note-edit', { view: 'file', glyph: 'edit_note', name: (t) => padName(t.id), title: (t) => padTip(t.id), icon: (t) => Files.iconFor(globalName(t.id) || 'note.md'),
+  paint: (t, at) => paintFileTab(t, at), read: readPadEdit, write: writePad, changed: checkPadEdit, reveal: (t) => setLayout({ ...S.layout, activity: globalName(t.id) ? 'rules' : 'notes', sideOpen: true }) });
+// its edit spot: a filled Save and a ⋮ menu with Revert changes and Delete, which asks in words in the same spot, its yes red
+const askDelete = (id) => { S.padAsk = id; Tabs.paint(); };
+Tabs.action({ id: 'note-file-spot', kind: 'note-edit', place: 'edit',
+  edit: (t, gid) => ({ id: 'note', label: 'Edit this note', editing: true, saveTitle: 'Save (ctrl+s)', onSave: () => save(false, gid),
+    menu: [{ value: 'note-revert', icon: 'undo', label: 'Revert changes', onClick: () => { drop(t.key); Tabs.repaint(t.key); } },
+      'divider', { value: 'note-delete', icon: 'delete', label: 'Delete', onClick: () => askDelete(t.id) }],
+    question: S.padAsk === t.id && { text: 'Delete this note?', answers: [{ id: 'note-delete-yes', icon: 'check', tone: 'yes', title: 'Yes, delete this note', onClick: () => removePad(globalName(t.id) ? { id: t.id, global: globalName(t.id) } : { id: t.id }) },
+      { id: 'note-delete-no', icon: 'close', title: 'No, keep it', onClick: () => askDelete(null) }] } }) });
 
 async function removePad(e) {
   const r = e.global ? await api.call('notepad_remove', { name: e.global }) : await api.call('pad_remove', { id: e.id });
   say(r);
-  S.padAsk = null;
-  if (r.ok && padWriting()) togglePadNew(false);
+  askDelete(null);
+  const edited = r.ok && Layout.groupOf(S.layout, `note-edit:${e.id}`);
+  if (edited) setLayout(Layout.close(S.layout, edited.id, `note-edit:${e.id}`));  // gone: its unsaved edits go with it, nothing to ask
   if (!e.global) { paintPadView(); await refreshState(true); return; }
   if (r.ok) { S.padId = null; GP.shown = null; Tabs.close(`note:${e.id}`); }
   await refreshGlobals();
@@ -261,30 +301,26 @@ async function pinNote(at) {
   return r.ok && refreshState(true);
 }
 
-// The box: "+" on the notepad writes a new task note, Edit changes the entry shown, "+" on Global makes a new global
-// notepad (its name and kind first). A global notepad's name is its file's, so changing one shows only its text.
-function togglePadNew(show, entry = null, makeGlobal = false) {
+// The box: "+" on the notepad writes a new task note, "+" on Global makes a new global notepad (its name and kind first).
+function togglePadNew(show, makeGlobal = false) {
   if (show && S.view !== 'pad') go('pad');
   $('#pad-box').hidden = !show;
   $('#pad-body').hidden = show;  // writing fills the page, as the Files editor does
-  S.padEdit = show && entry ? entry.id : null;
   GP.making = show && makeGlobal;
-  S.padAsk = null;
   S.padText?.dispose();
   S.padText = null;
   paintPadView();
   if (!show) return;
   const title = $('#pad-new-title'), named = GP.making ? 'Name: letters, digits, spaces, - and _' : 'Title (optional)';
-  $('#pad-head').replaceChildren(pageHead(GP.making ? 'New notepad' : entry ? `Edit ${entry.global ? 'notepad' : 'note'}` : 'New note'));
-  $('#pad-box .pad-name').hidden = !!entry?.global;
+  $('#pad-head').replaceChildren(pageHead(GP.making ? 'New notepad' : 'New note'));
   $('#pad-new-kind').hidden = !GP.making;
   $('#pad-new-kind').value = 'md';
-  $('#pad-attach').hidden = !!entry || GP.making;  // only a new task note keeps files beside it
+  $('#pad-attach').hidden = GP.making;  // only a new task note keeps files beside it
   title.placeholder = GP.making ? 'e.g. Review checklist' : 'e.g. 429 retry backoff and its edge cases';
   title.setAttribute('aria-label', named);
   title.closest('label').firstChild.textContent = named;
-  title.value = entry && !entry.global ? entry.title : '';
-  S.padText = Editor.writer($('#pad-new-text'), entry ? padText(entry) : '', { label: 'Text', focus: !GP.making,
+  title.value = '';
+  S.padText = Editor.writer($('#pad-new-text'), '', { label: 'Text', focus: !GP.making,
     placeholder: GP.making ? 'Guidelines and anything every task should follow: Markdown, or HTML when the kind is .html.' : 'Write or paste anything here: text, markdown, pictures, files.',
     onChange: () => $('#pad-new-text').dispatchEvent(new Event('input')), onSave: () => $('#pad-box').requestSubmit(), onRevert: () => togglePadNew(false) });
   $('#pad-error').textContent = '';
@@ -323,16 +359,14 @@ async function padTakeFiles(files) {
 
 async function savePad(e) {
   e.preventDefault();
-  const title = $('#pad-new-title').value, text = S.padText.value, name = globalName(S.padEdit), made = GP.making;
+  const title = $('#pad-new-title').value, text = S.padText.value, made = GP.making;
   const r = made ? await api.call('notepad_new', { name: `${title.trim()}.${$('#pad-new-kind').value}`, text })
-    : name ? await api.call('notepad_write', { name, text })
-      : S.padEdit ? await api.call('pad_edit', { id: S.padEdit, title, text })
-        : await api.call('pad_add', { title, text, files: S.padFiles.map(({ path: p, name: n, kind }) => ({ path: p, name: n, kind })) });
+    : await api.call('pad_add', { title, text, files: S.padFiles.map(({ path: p, name: n, kind }) => ({ path: p, name: n, kind })) });
   if (!r.ok) { $('#pad-error').textContent = r.error || r.status; return; }
   S.padFiles = [];
   togglePadNew(false);
   status(`✓ ${r.status}`, 'ok');
-  if (made || name) {
+  if (made) {
     GP.shown = null;  // read again: the engine gives a new rule line its id as it saves
     await refreshGlobals();
     showPad(GLOBAL + r.name);
@@ -345,16 +379,16 @@ async function savePad(e) {
 function wirePad() {
   buildPadBox();
   $('#pad-add').addEventListener('click', () => togglePadNew(true));
-  $('#notepad-add').addEventListener('click', () => togglePadNew(true, null, true));
+  $('#notepad-add').addEventListener('click', () => togglePadNew(true, true));
   $('#grp-pad').addEventListener('click', (e) => { const r = e.target.closest('[data-pad]'); if (r) showPad(r.dataset.pad); });
   $('#activity [data-id="rules"]').addEventListener('click', refreshGlobals);  // read again: the notepads may have changed on disk
   $('#pad-box').addEventListener('submit', savePad);
   $('#pad-new-title').addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); $('#pad-box').requestSubmit(); } });
-  // while a global notepad is written, the engine reads its rule lines as they would be saved: what is wrong shows
+  // while a new global notepad is written, the engine reads its rule lines as they would be saved: what is wrong shows
   // at the box's foot at once (rules.py check, nothing written)
   let checking = 0;
   const check = async () => {
-    const name = globalName(S.padEdit) || (GP.making && `${$('#pad-new-title').value.trim()}.${$('#pad-new-kind').value}`);
+    const name = GP.making && `${$('#pad-new-title').value.trim()}.${$('#pad-new-kind').value}`;
     if (!name) return;
     const asked = ++checking, r = await api.call('notepad_check', { name, text: S.padText?.value ?? '' });
     if (asked === checking && !$('#pad-box').hidden) $('#pad-error').textContent = (r.problems || []).join(' ');
@@ -362,7 +396,7 @@ function wirePad() {
   let wait;
   for (const el of [$('#pad-new-text'), $('#pad-new-title')]) el.addEventListener('input', () => { clearTimeout(wait); wait = setTimeout(check, 400); });
   $('#pad-new-text').addEventListener('paste', (e) => {
-    if (GP.making || globalName(S.padEdit)) return;  // a global notepad is one text file: nothing is kept beside it
+    if (GP.making) return;  // a global notepad is one text file: nothing is kept beside it
     const files = pastedFiles(e.clipboardData);
     if (files.length) { e.preventDefault(); e.stopPropagation(); padTakeFiles(files); }
   }, true);  // before the editor takes it as text

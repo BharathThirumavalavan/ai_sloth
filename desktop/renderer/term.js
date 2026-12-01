@@ -71,6 +71,7 @@
   const size = () => { try { fit.fit(); } catch { /* not laid out yet */ } if (window.onTermSize) window.onTermSize(term.cols, term.rows); };
   new ResizeObserver(size).observe(document.body);
   term.onData((d) => window.onTermInput && window.onTermInput(d));
+  term.onSelectionChange(() => { if (term.hasSelection()) parent.sloth?.copy(term.getSelection()); });  // copy on select, as VS Code's copyOnSelection
   window.termWrite = (bytes) => term.write(bytes);
   window.termReset = () => { term.reset(); size(); };
   window.termFocus = () => term.focus();

@@ -145,5 +145,31 @@ ok("S27 Review does not move on while a blocking review comment is open, and say
 comments.set_status(G3, "k1", "user", "resolved")
 ok("S28 once the user ends it, Review moves on", stages.move(G3, 6, 7, "reviewed", "c1")[0] and stages.load(G3)["stage"] == 7)
 
+P = T / "quoted"  # a task folder with a credentials folder and an environment file at its top, as worktree/2115 has
+(P / "credentials").mkdir(parents=True)
+(P / ".env").write_text("made-up\n")
+(P / "a.ts").write_text("x\n")
+judge = lambda c: cards.shell_refusal(c, "Bash", str(P), G, "builder")
+text_patterns = ["grep -o '[a-z_]*' a.ts", "grep -c 'c*' a.ts", "grep -o \"kind: '[a-z_]*'\" a.ts", "echo x | sed -E 's/.*\\] (a)/\\1/'", "grep -n foo\\* a.ts"]
+file_wildcards = ["cat c*", "echo [a-z]*", "cat .e*", "git diff -- '.e*'", "tar czf /tmp/x.tgz 'c*'", "cat \"$(ls .e*)\""]
+ok("S30 a wildcard in quotes is a search pattern, not a file name; unquoted, or for git, find and tar, it still reaches an environment file",
+   [c for c in text_patterns if judge(c)] == [] and [c for c in file_wildcards if not judge(c)] == [])
+
+BIN = T / "bin"  # ai_sloth as a plain script beside the user's tools, as ~/.local/bin holds it
+BIN.mkdir()
+for tool in ("ai_sloth", "hc", "pnpm"):
+    (BIN / tool).write_text("#!/bin/sh\n")
+    (BIN / tool).chmod(0o755)
+os.environ.pop("AI_SLOTH_BIN", None)
+real_path, os.environ["PATH"] = os.environ["PATH"], f"{BIN}:{os.environ['PATH']}"
+cards.engine.cache_clear()
+ok("S29 a tool beside the ai_sloth command runs; ai_sloth's own commands that change something stay refused",
+   cards.shell_refusal("pnpm install", "Bash", str(W), G, "builder") is None
+   and cards.shell_refusal("ai_sloth stop 2115", "Bash", str(W), G, "builder")
+   and cards.shell_refusal("ai_sloth ls", "Bash", str(W), G, "builder") is None
+   and cards.shell_refusal("hc kill t1", "Bash", str(W), G, "builder") and cards.shell_refusal("hc read t1", "Bash", str(W), G, "builder") is None)
+os.environ["PATH"] = real_path
+cards.engine.cache_clear()
+
 print(f"test_stages: {passed} passed, {len(failed)} failed")
 sys.exit(1 if failed else 0)

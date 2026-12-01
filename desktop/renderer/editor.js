@@ -177,5 +177,24 @@
     return w;
   }
 
-  root.Editor = { load, OPTIONS, colourBlock, styleOf, problems, onProblems, retheme, writer };
+  // Room under the last line and quiet words saying the text ends there: a view zone, so it has no line number and
+  // nothing in it is selected. Placed again when the editor gets a model or its lines change; no words: the room alone.
+  function endMark(ed, words, icon) {
+    const node = document.createElement('div'), row = document.createElement('div');  // Monaco sets the zone's own display
+    row.className = 'end-mark flex select-none items-center gap-2 pl-4 pt-4 font-sans text-label-medium text-on-surface-variant';
+    if (words) row.append(root.M3.icon(icon, { size: 18 }), words);
+    node.append(row);
+    let id = null, after = 0;
+    const place = (again) => {
+      const lines = ed.getModel()?.getLineCount() || 0;
+      if (lines === after && !again) return;
+      after = lines;
+      ed.changeViewZones((a) => { if (id) a.removeZone(id); id = lines ? a.addZone({ afterLineNumber: lines, heightInPx: 72, domNode: node, showInHiddenAreas: true }) : null; });
+    };
+    ed.onDidChangeModel(() => place(true));
+    ed.onDidChangeModelContent(() => place());
+    place(true);
+  }
+
+  root.Editor = { load, OPTIONS, colourBlock, styleOf, problems, onProblems, retheme, writer, endMark };
 })(window);

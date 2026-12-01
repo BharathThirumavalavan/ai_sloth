@@ -38,6 +38,7 @@ set -euo pipefail
 SKILL="$(cd "$(dirname "$0")/.." && pwd)"
 . "$SKILL/scripts/paths.sh"  # the app's own Python, terminal command (HC) and window folder, found from this file
 PY="$AI_SLOTH_PY"
+if [[ $SKILL == "${APPDIR:-/nowhere}"/* ]]; then SKILL="$CLAUDE_GROUP_SKILL"; fi  # the lasting copy (paths.sh): hooks outlive this mount
 # Real path: ~/.claude/shared-spaces links to ~/.local/share/claude-shared-spaces, because Claude Code refuses writes
 # inside ~/.claude even with an allow rule, and permission rules match the path a session is given. A machine that has
 # neither yet gets both here: without the link the group folders would be made inside ~/.claude, where no session can write.
@@ -76,6 +77,28 @@ VIZ="${AI_SLOTH_VIZ:-$AI_SLOTH_DESKTOP/viz.py}"
 # A group started before presets has the three. A session's NAME is what it is called (builder, builder2); its KIND
 # is its role card and what it may do: coordinator, builder or tester (a solo session is a coordinator that builds).
 SETTINGS="$SKILL/scripts/settings.py"
+# What starts each session (the window's "Sessions start with"): claude, or the user's ccs, found without nvm on PATH
+# too (the desktop icon), run by the node beside it. Checked before anything is made.
+SC=()
+# Sessions always start as plain claude, so its --settings (allow list, hooks, the guard) are enforced. ccs's own
+# launcher drops them, so for "ccs claude" only its proxy values are taken (CCS_ENV), never its launcher.
+session_cmd() {
+  local c; c="$("$PY" "$SETTINGS" command)" || exit 1
+  SC=(claude); CCS_ENV=()
+  [ "$c" = claude ] && return
+  c="$(command -v ccs)" || { c="$(printf '%s\n' "$HOME"/.nvm/versions/node/*/bin/ccs | sort -V | tail -1)"
+    [ -x "$c" ] || die "\"Sessions start with\" (Settings, Tasks) is ccs claude, but ccs is not on PATH or in ~/.nvm; nothing was started."; }
+  local line k v out; out="$(PATH="${c%/*}:$PATH" "$c" env claude --format raw --shell bash 2>/dev/null)" \
+    || die "\"Sessions start with\" is ccs claude, but ccs could not give its proxy settings (ccs env claude); nothing was started."
+  while IFS= read -r line; do  # export NAME="value" lines only: a name in capitals, a value in one pair of quotes or none
+    [[ $line =~ ^(export[[:space:]]+)?([A-Z_][A-Z0-9_]*)=(.*)$ ]] || continue
+    k="${BASH_REMATCH[2]}"; v="${BASH_REMATCH[3]}"; [[ $v =~ ^\"(.*)\"$ || $v =~ ^\'(.*)\'$ ]] && v="${BASH_REMATCH[1]}"
+    case "$k" in ANTHROPIC_*|DISABLE_*|CLAUDE_CODE_USE_*|API_TIMEOUT_MS) CCS_ENV+=("$k=$v") ;; esac
+  done <<<"$out"
+  printf '%s\n' "${CCS_ENV[@]}" | grep -q '^ANTHROPIC_BASE_URL=.' \
+    || die "\"Sessions start with\" is ccs claude, but ccs gave no proxy address; nothing was started."
+}
+case "$cmd" in start|team|solo|restart|member) session_cmd ;; esac
 roles() { jq -r '.roles // ["coordinator", "builder", "tester"] | .[]' "$G/group.json" 2>/dev/null || printf '%s\n' coordinator builder tester; }
 kind() {  # kind <session name>
   local k; k="$(jq -r --arg n "$1" '.agents[$n].role // $n' "$G/group.json" 2>/dev/null)" || k="$1"
@@ -141,7 +164,8 @@ launch() {  # launch <role> <message when the session has history>; a session wi
   # Every role reads and writes its group folder (notes, points, reports): additionalDirectories in its settings, not
   # --add-dir, which stops a new session at a "trust this folder?" prompt nobody may answer.
   local tp; tp="$(jq -r '.topic // empty' "$G/group.json" 2>/dev/null || true)"
-  args=(claude --name "$role-$issue${tp:+-$tp}" --append-system-prompt-file "$(build_prompt "$role")")
+  [ "${#SC[@]}" -gt 0 ] || session_cmd
+  args=("${SC[@]}" --name "$role-$issue${tp:+-$tp}" --append-system-prompt-file "$(build_prompt "$role")")
   # ai_sloth: the skills of its own folder only (skills.py), never the user's ~/.claude skills and plugins. Without the
   # user settings their hooks and deny rules would go too: permissions() carries them into the role's settings.
   if sloth; then
@@ -194,7 +218,16 @@ launch() {  # launch <role> <message when the session has history>; a session wi
     coordinator) ! "$HC" get "$issue-conversation" >/dev/null 2>&1 \
       || parent=(--parent "$issue-conversation" --no-notify --outlive-parent) ;;
   esac
-  "$HC" run --bg "${parent[@]}" --name "$issue-$role" --label "group=$issue" --label "role=$role" --cwd "$cwd" "${args[@]}" >/dev/null
+  # Started from inside a Claude Code session: its markers (they switch transcript saving off) and its API proxy stay out.
+  local clean=(CLAUDECODE CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_SESSION_ID CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_EXECPATH \
+    CLAUDE_CODE_MESSAGING_SOCKET CLAUDE_CODE_MESSAGING_TOKEN CLAUDE_CODE_SESSION_ATTENDED CLAUDE_CODE_CHILD_NOTES_DIR CLAUDE_PID \
+    CLAUDE_EFFORT ${CLAUDECODE:+ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN})
+  # The rules travel as settings, never as words: a session starts only as claude itself, with its --settings.
+  [ "${args[0]}" = claude ] && [[ " ${args[*]} " == *" --settings {"* ]] || die "$role would start without its settings; nothing was started."
+  # ccs's proxy values go into this start's environment only (after the cleaning), never onto a command line.
+  ( unset "${clean[@]}"; for v in "${CCS_ENV[@]}"; do export "$v"; done
+    exec "$HC" run --bg "${parent[@]}" --name "$issue-$role" --label "group=$issue" --label "role=$role" --cwd "$cwd" "${args[@]}" ) >/dev/null \
+    || die "$role could not be started."
   echo "started $issue-$role"
 }
 
@@ -285,12 +318,11 @@ permissions() {  # permissions <role> → settings JSON
   local fwd=""; case "$k" in builder|tester|readonly) fwd="$SKILL/scripts/forward-reply.sh $issue $role" ;; esac
   # ai_sloth tasks: at the end of every turn the deviation check compares the code with the approved approach
   # (deviation.py: two models, up to 4 minutes, so the hook gets 330 s). A worker's runs inside forward-reply.sh, which
-  # then says PAUSED; the coordinator's has a Stop hook of its own, which catches a helper's edits.
-  local stopt=0 dev="" act="" nudge="" rc=""
+  # then tells the builder and the coordinator (DEVIATION); the coordinator's has a Stop hook of its own, which catches a helper's edits.
+  local stopt=0 dev="" act="" nudge=""
   if sloth; then
     stopt=330; act="$PY $SKILL/scripts/activity.py hook $G $issue $role"
-    [ "$k" != coordinator ] || { dev="$PY $SKILL/scripts/deviation.py check $G --hook"; nudge="$act"
-      rc="$SKILL/scripts/group.sh reply-check $issue"; }  # its chat reply is read like a note (group.sh reply-check)
+    [ "$k" != coordinator ] || { dev="$PY $SKILL/scripts/deviation.py check $G --hook"; nudge="$act"; }
   fi
   # ai_sloth tasks: the approval guard reads every shell command, file write, Linear and Slack tool call and Agent
   # Smith request before it runs, and refuses what no approved card covers (cards.py gate). The tools allowed above
@@ -301,7 +333,7 @@ permissions() {  # permissions <role> → settings JSON
   # Deny). The hook waits 45 s for that click (cards.py PERMISSION_WAIT), then says nothing and the terminal's prompt decides.
   local perm=""; ! sloth || perm="$PY $CARDS permission $G $role"
   # What the gate reads: the shell and file tools always; the posting tools of each connection that is on.
-  local seen="Bash|Read|Grep|Edit|Write|MultiEdit|NotebookEdit|mcp__notepad__use_secret" posted=""
+  local seen="Bash|Read|Grep|Edit|Write|MultiEdit|NotebookEdit|mcp__notepad__use_secret|mcp__notepad__open_terminal" posted=""
   if [ -n "$lin" ] && [ -n "$sl" ]; then seen+="|mcp__claude_ai_(Linear|Slack)__.*"; elif [ -n "$lin" ]; then seen+="|mcp__claude_ai_Linear__.*"; elif [ -n "$sl" ]; then seen+="|mcp__claude_ai_Slack__.*"; fi
   [ -z "$smith" ] || seen+="|mcp__agent-smith__ask_agent_smith"
   [ -z "$lin" ] || posted="mcp__claude_ai_Linear__save_comment"
@@ -318,8 +350,8 @@ permissions() {  # permissions <role> → settings JSON
     skoff="$("$PY" "$SKILL/scripts/skills.py" overrides "$G" "$role")" || die "the skills to turn off for $role could not be worked out (said above)"
   fi
   jq -nc --argjson n "${#allow[@]}" --argjson user "$user" --argjson skoff "$skoff" --arg g "$G" --arg h "$hook" --arg f "$fwd" --arg gate "$gate" --arg release "$release" --arg perm "$perm" --arg seen "$seen" --arg posted "$posted" \
-    --arg dev "$dev" --arg rc "$rc" --arg nudge "$nudge" --arg act "$act" --argjson stopt "$stopt" \
-    --argjson own "$(jq -c '.hooks' <<<"$PJ")" '$ARGS.positional as $a | ([$f, $dev, $rc, $nudge] | map(select(. != "")
+    --arg dev "$dev" --arg nudge "$nudge" --arg act "$act" --argjson stopt "$stopt" \
+    --argjson own "$(jq -c '.hooks' <<<"$PJ")" '$ARGS.positional as $a | ([$f, $dev, $nudge] | map(select(. != "")
       | {type: "command", command: .} + (if $stopt > 0 then {timeout: $stopt} else {} end))) as $stop
     | {permissions: {allow: $a[:$n], deny: ($a[$n:] + $user.deny | reduce .[] as $x ([]; if any(.[]; . == $x) then . else . + [$x] end)), additionalDirectories: [$g]},
     hooks: (({PreToolUse: ((if $h == "" then [] else [{matcher: "mcp__claude_ai_Linear__(save|create|delete|update|merge|submit|resolve|share|unshare)_.*",
@@ -327,7 +359,7 @@ permissions() {  # permissions <role> → settings JSON
       hooks: [{type: "command", command: $gate}]}] end))} + ((if $release == "" then [] else [{matcher: $posted,
       hooks: [{type: "command", command: $release}]}] end) + (if $act == "" then [] else [{hooks: [{type: "command", command: $act}]}] end)
       | if . == [] then {} else {PostToolUseFailure: .} end) + (if $stop == [] then {} else {Stop: [{hooks: $stop}]} end)
-      + (if $act == "" then {} else {PostToolUse: [{hooks: [{type: "command", command: $act}]}]} end)
+      + (if $act == "" then {} else {PostToolUse: [{hooks: [{type: "command", command: $act}]}], UserPromptSubmit: [{hooks: [{type: "command", command: $act}]}]} end)
       + (if $perm == "" then {} else {PermissionRequest: [{hooks: [{type: "command", command: $perm, timeout: 60}]}]} end))
       | reduce ($own, $user.hooks | to_entries[]) as $e (.; .[$e.key] = ((.[$e.key] // []) + $e.value)))}
     + (if $skoff == {} then {} else {skillOverrides: $skoff} end)' \
@@ -368,7 +400,13 @@ build_prompt() {  # build_prompt <role>  → prints the file path
 - Secrets: the user saves them in the window's Secrets screen; they stay saved through every restart and stop, and
   only the user removes them. Use one only with your tool mcp__notepad__use_secret (names, and a command using
   \$NAME); mcp__notepad__list_secrets gives the names. You never see a value (details further down).
+- Terminals the user sees too: mcp__notepad__open_terminal (name, command) opens a tab in the window's panel; mcp__notepad__close_terminal ends it.
 - After a restart you keep your history: read $G/notes/$role.md, then carry on.
+- Git (the guard enforces it): one task, one branch. Never make another branch or change to one (git branch <name>,
+  checkout -b or <branch>, switch, worktree add); if one is needed, tell the user in a note. Free to use: status, diff,
+  log, show and old commits, add, restore, stash, cherry-pick, rebase and pull --rebase. Never merge: rebase instead.
+  A commit, a push and a pull request each run only for an approval card the user approved: nothing reaches GitHub
+  without the user's yes. Git runs only in your folder's repositories.
 
 ENVIRONMENT
   fi
@@ -492,9 +530,9 @@ for a yes is refused; \`group.sh go\` and approve notes do not exist here.
   \`QUESTION Point <n> — need <file> because <why>\`, and the answer is a new version of the approach card for the
   user (\`--replaces c<n>\`), never a yes from the coordinator.
 - After every turn two models check what really changed against the approved approach. Any difference, however small,
-  pauses the work and puts a deviation card on the user's screen (the engine issues it; nobody writes one). While it
-  waits, no code changes. Approve (keep it): \`group.sh do\`, and work goes on. Reject: the pause stays; the builder
-  puts back only what the card lists, and the next clean check ends the pause.
+  puts a deviation card on the user's screen (the engine issues it; nobody writes one). Work goes on; the builder
+  gives its reason per item (REASON). Approve (keep it): \`group.sh do\`. Reject: the builder puts back only what the
+  card lists and changes nothing else until the next clean check.
 - To ${acts} (coordinator only): write the card as JSON to a file
   in the group folder and run \`$SKILL/scripts/group.sh card $issue <file>\` (add re:N when it answers the user's
   message N; \`--replaces c<n>\` for a changed card). One exact action per card; a push always has its own card.
@@ -649,8 +687,8 @@ explained() {
 }
 
 # term_check <text> <phrase>...: ONE small-model call for the phrases of a note that no list explains (ai_sloth tasks).
-# What it calls jargon goes back to the writer (array p); what it calls plain is remembered for the task and never
-# asked again. A failed or slow check lets the note through and is logged as unchecked.
+# What it calls jargon goes on the Words list as not explained yet; what it calls plain is remembered for the task and
+# never asked again. Either way the note goes through; a failed or slow check is logged as unchecked.
 term_check() {
   local text="$1"; shift
   local out s0 log="$G/notes/model-check.log" title prompt c plain=() jargon=()
@@ -669,7 +707,8 @@ Answer with JSON only, no prose: {\"jargon\": []} with phrases copied exactly fr
     if jq -e --arg c "$c" '.jargon | map(ascii_downcase) | index($c | ascii_downcase)' <<<"$out" >/dev/null; then jargon+=("$c"); else plain+=(--plain "$c"); fi
   done
   [ "${#plain[@]}" -eq 0 ] || "$PY" "$SKILL/scripts/terms.py" judged "$G" "${plain[@]}"
-  [ "${#jargon[@]}" -eq 0 ] || p+=("A newcomer would not know: $(printf '"%s", ' "${jargon[@]}" | sed 's/, $//'). Give each its meaning for this task with --term \"<the term>=<what it is here>\" on the note command, or say it in plain words.")
+  # a warning, not a refusal: the word goes on the task's Words list for the user to explain or drop
+  [ "${#jargon[@]}" -eq 0 ] || "$PY" "$SKILL/scripts/terms.py" flagged "$G" "${jargon[@]}"
 }
 
 # words_for <text> [term the cold reader flagged ...]: JSON {line, unresolved}. The team's own words and the group's
@@ -1308,51 +1347,6 @@ $(awk '/^\| *What changes/{on=1} on && /^\|/{print} on && !/^\|/{on=0}' <<<"$tex
     [ -f "$G/group.json" ] && sloth || die "unanswered: for tasks started with ai_sloth"
     "$PY" "$SKILL/scripts/note_words.py" "$G" --unanswered \
       | jq -r 'if length == 0 then "every message of the user has a reply" else .[] | "message \(.n): no reply yet, waiting \(.waited / 60 | floor) min" end' ;;
-
-  reply-check)  # ai_sloth: the coordinator's Stop hook. The window shows its end-of-turn reply in the chat, so the reply
-    # passes the note checks (no length limit, tables welcome) plus a filler check; a paragraph over 60 words is sent
-    # back only when the user's latest message did not ask for more (ask_kind.py: detail, again, how). Sent back once.
-    in="$([ -t 0 ] || cat)"
-    [ -f "$G/group.json" ] && sloth || exit 0
-    [ "$(jq -r '.stop_hook_active // false' <<<"$in" 2>/dev/null)" != true ] || exit 0
-    # Only the hook's own copy of the reply: the transcript may still lack it, and its last text can be an older turn's.
-    text="$(jq -r '.last_assistant_message // empty' <<<"$in" 2>/dev/null || true)"
-    [ -n "${text// }" ] || exit 0
-    p=(); readable "$text" 1000000; filler "$text"
-    found=(); for x in ${p[@]+"${p[@]}"}; do [[ "$x" == "Three or more bullets"* ]] || found+=("$x"); done  # tables are welcome, not required
-    kind=plain
-    if [ -s "$G/talk-sent.jsonl" ]; then
-      pk="$("$PY" "$SKILL/scripts/ask_kind.py" "$(jq -rs '.[-2].text // empty' "$G/talk-sent.jsonl")")"
-      kind="$("$PY" "$SKILL/scripts/ask_kind.py" "$(jq -rs '.[-1].text // empty' "$G/talk-sent.jsonl")" "$pk")"
-    fi
-    case "$kind" in detail|again|how) ;; *)
-      long="$(printf '%s' "$text" | "$PY" -c '
-import re, sys
-lines, fence = [], False
-for l in sys.stdin.read().splitlines():
-    if l.lstrip().startswith("```"):
-        fence = not fence
-    elif not fence:
-        lines.append(l)
-blocks = []  # [is a bullet, its text]: each bullet with its wrapped lines; a lead-in line or prose apart from them
-for para in re.split(r"\n\s*\n", "\n".join(lines)):
-    blocks.append([False, ""])
-    for r in para.splitlines():
-        if not r.strip() or r.lstrip().startswith(("|", "#")):
-            continue
-        bullet = bool(re.match(r"\s*([-*+]|\d+[.)])\s", r))
-        if bullet or (blocks[-1][0] and not r[0].isspace()):
-            blocks.append([bullet, r])
-        else:
-            blocks[-1][1] += " " + r
-words = [len(re.sub(r"[*_`]", "", t).split()) for _, t in blocks]
-if max(words) > 60:
-    print(max(words))
-')"
-      [ -z "$long" ] || found+=("A paragraph is $long words; the limit is 60 unless the user asked for more. Split it, or put like things in a table.") ;;
-    esac
-    [ "${#found[@]}" -eq 0 ] || jq -nc --arg r "$(printf -- '- %s\n' "${found[@]}")" \
-      '{decision: "block", reason: ("Your reply is shown to the user in the chat. Rewrite it before you stop:\n" + $r)}' ;;
 
   cards)
     sloth || die "cards: approval cards are for tasks started with ai_sloth"

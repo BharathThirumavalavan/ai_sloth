@@ -51,19 +51,22 @@
 .doc-tabs { flex: 1; min-width: 0; display: flex; overflow-x: auto; padding: 0 4px; }
 .egroup:not(.focus) .doc-tabs > [aria-selected="true"] { background: var(--color-surface-container-highest); color: var(--color-on-surface); }
 .doc-tab.preview [data-part="label"] { font-style: italic; }  /* a preview tab: the next single click in a tree takes its place */
+/* a pinned tab is small, as in a browser: its picture only, the name in its tooltip; Unpin is in its menu */
+.doc-tab.pinned { padding: 0 6px; }
+.doc-tab.pinned :is([data-part="label"], [data-part="note"]), .doc-tab.pinned:not(.dirty) [data-part="close"] { display: none; }
 /* where a dragged tab would land in a strip: a teal line before that tab, or after the last one */
 .doc-tabs > .drop-before { box-shadow: -2px 0 0 var(--accent); }
 .doc-tabs > .drop-after { box-shadow: 2px 0 0 var(--accent); }
 .group-actions { display: flex; align-items: center; gap: 4px; padding: 0 8px; flex-shrink: 0; }
 .group-actions > button { height: var(--icon-box); min-width: var(--icon-box); display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 9999px; color: var(--body); font-size: var(--fs-small); white-space: nowrap; }
-.group-actions > button:hover:not(:disabled) { background: var(--band); color: var(--text); }
+.group-actions > button:hover:not(:disabled) { background: var(--tint); color: var(--text); }
 .group-actions > button[aria-pressed="true"] { color: var(--accent-text); border-radius: var(--radius-medium); }
 .group-actions > button:disabled { opacity: .4; cursor: default; }
 /* the path of the file or change shown, under the tabs: a click on a folder shows it in Files */
 .crumbs { height: var(--crumb-h); flex-shrink: 0; display: flex; align-items: center; padding: 0 12px; font-family: var(--font-sans); font-size: var(--fs-small); color: var(--dim); white-space: nowrap; overflow: hidden; }
 .crumb { padding: 0 2px; border-radius: 3px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; min-width: 0; }
 .crumb.last { color: var(--body); flex-shrink: 0; }
-button.crumb:hover { color: var(--text); background: var(--band); }
+button.crumb:hover { color: var(--text); background: var(--tint); }
 .crumb-sep { color: var(--faint); padding: 0 3px; flex-shrink: 0; }
 .group-body { flex: 1; min-height: 0; position: relative; }
 /* the chat's floating actions (the agents chip) sit just above its message box; Latest and the thread's end make room */
@@ -80,9 +83,6 @@ button.crumb:hover { color: var(--text); background: var(--band); }
 .drop-overlay[data-zone="left"] { right: 50%; } .drop-overlay[data-zone="right"] { left: 50%; }
 .drop-overlay[data-zone="up"] { bottom: 50%; } .drop-overlay[data-zone="down"] { top: 50%; }
 .tab-dragging .group-body > * { pointer-events: none; }  /* the drag is the body's: an editor or a terminal under it takes none of it */
-/* the chat tab's progress line: a 2px slot over the top edge of the chat; statusbar.js runs it */
-.progress-line { position: absolute; top: 0; left: 0; right: 0; height: 2px; z-index: 5; overflow: hidden; pointer-events: none; }
-.progress-bit { height: 100%; width: 0; background: var(--accent); }
 
 /* ---- the panel: a card under the editor groups (ctrl+j), its tabs in small capitals, the shown tab's tools at the right ---- */
 #panel { height: var(--panel-h); flex-shrink: 0; display: flex; flex-direction: column; background: var(--bg); border: 1px solid var(--line); border-radius: var(--card-r); overflow: hidden; }

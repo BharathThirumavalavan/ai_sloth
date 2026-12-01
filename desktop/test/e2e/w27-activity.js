@@ -30,13 +30,13 @@ module.exports = (step, T) => {
       [true, true, 'msg:u2'], 'a status line, not a bubble, linking to u2');
   });
 
-  step('w27 the agents chip lists the builder\'s background agent with its msg: link; More detail opens the builder\'s session tab', async () => {
+  step('w27 the agents chip lists the builder\'s background agent with its msg: link; Open terminal opens the builder\'s session tab', async () => {
     await T.until('the chip knows the background agent', `JSON.parse(document.querySelector('#agents-slot').dataset.key || '[]').some((a) => a.role === 'builder' && a.children.some((c) => c.agent === 'builder/retry-tests'))`, 15000);
     await T.js(`document.querySelector('#agents-chip').open()`);
     await T.until('its line in the popup', `!!document.querySelector('[role="dialog"] [data-background="builder/retry-tests"]')`);
     assert.equal(await T.js(`return document.querySelector('[data-background="builder/retry-tests"] button[data-kind="msg"]').dataset.tip`), 'msg:u2');
     await T.shot('w27-agents-chip');
-    await T.js(`document.querySelector('[role="dialog"] [data-agent="Builder"] button[aria-label="More detail"]').click()`);
+    await T.js(`document.querySelector('[role="dialog"] [data-agent="Builder"] button[aria-label="Open the builder\\'s terminal"]').click()`);
     await T.until('the builder\'s session tab', `S.layout.groups.some((g) => g.active === 'session:builder')`, 5000);
     await T.js(`go('chat')`);
   });

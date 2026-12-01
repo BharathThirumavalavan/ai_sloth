@@ -1,6 +1,6 @@
 // One task's window layout as plain data, and the pure steps that change it. app.js keeps one per task
 // (prefs.layout[task]) and its applyLayout() is the one place a layout reaches the page.
-//   activity     the side bar's part picked in the activity strip: 'chat' | 'team' | 'code' | 'search' | 'scm' | 'notes' | 'rules' | 'skills',
+//   activity     the side bar's part picked in the activity strip: 'chat' | 'code' | 'search' | 'scm' | 'notes' | 'rules' | 'skills',
 //                or 'settings' while Settings' tab is shown; under: the part Settings covers
 //   sideOpen     whether the side bar shows (a click on the picked icon, or ctrl+b, folds it)
 //   sideWidth    the side bar's width in px
@@ -13,11 +13,12 @@
 //   focus        the id of the group the keys go to
 // A tab: { kind, key, pinned?, ...where }. The chat is a tab too: open in a task's first layout, then closed and opened as any other.
 (function (root) {
-  const ACTIVITIES = ['chat', 'team', 'code', 'search', 'scm', 'notes', 'rules', 'skills', 'settings'];
+  const ACTIVITIES = ['chat', 'code', 'search', 'scm', 'notes', 'rules', 'skills', 'settings'];
   // what each kind of tab needs to open again
-  const KINDS = { chat: [], settings: [], results: [], rules: [], 'skill-import': [], newtask: [], file: ['path'], doc: ['href'], diff: ['repo', 'path', 'letter'], note: ['id'], skill: ['full'], taskdoc: ['slug'], session: ['role'], smith: ['role'] };
+  const KINDS = { chat: [], settings: [], results: [], rules: [], 'skill-import': [], newtask: [], file: ['path'], doc: ['href'], diff: ['repo', 'path', 'letter'], note: ['id'], 'note-edit': ['id'], skill: ['full'], taskdoc: ['slug'], session: ['role'], smith: ['role'], shell: ['name'] };
   const MAYBE = { diff: ['stage', 'commit'], settings: ['page'] };  // and what it may carry
   const SINGLE = new Set(['chat', 'settings', 'results', 'rules', 'skill-import', 'newtask']);  // at most one tab of these in the window: a split moves it
+  const MOVES = (kind) => SINGLE.has(kind) || kind === 'shell';  // a terminal shows in one place only: a split or a drop moves it too
   const CHAT = { kind: 'chat', key: 'chat' };
   const MAX_GROUPS = 3;
   const SIDE = { min: 200, max: 560, start: 300 };
@@ -102,7 +103,7 @@
     if (!groups.length) groups = [{ id: 'g1', tabs: [], active: null, preview: null, mru: [] }];
     const groupIds = groups.map((g) => g.id);
     return {
-      activity: ACTIVITIES.includes(s.activity) ? s.activity : 'chat',  // an old saved 'steps' or 'work' opens Chat, which has the steps now
+      activity: ACTIVITIES.includes(s.activity) ? s.activity : 'chat',  // an old saved 'steps', 'work' or 'team' opens Chats, which has the steps and the team now
       under: ACTIVITIES.includes(s.under) && s.under !== 'settings' ? s.under : 'chat',
       sideOpen: s.sideOpen === true,
       sideWidth: sideWidth(s.sideWidth),
@@ -196,7 +197,7 @@
       return [...tabs.slice(0, at), t, ...tabs.slice(at)];
     };
     if (from === to) return putGroup(l, { ...a, tabs: place(a.tabs.filter((x) => x.key !== key)) });
-    const copying = copy && !SINGLE.has(t.kind);
+    const copying = copy && !MOVES(t.kind);
     if (b.tabs.some((x) => x.key === key)) return activate(copying ? l : take(l, from, [key]), to, key);
     const next = putGroup(l, shown({ ...b, tabs: place(b.tabs) }, key));
     return { ...(copying ? next : take(next, from, [key])), focus: to };
@@ -209,7 +210,7 @@
   function split(l, id, key, side = 'right', { moveIt = false, beside = id } = {}) {
     const g = group(l, id), t = g?.tabs.find((x) => x.key === key);
     if (!t || !group(l, beside)) return l;
-    const moving = moveIt || SINGLE.has(t.kind), empties = moving && g.tabs.length === 1;
+    const moving = moveIt || MOVES(t.kind), empties = moving && g.tabs.length === 1;
     if ((empties && beside === id) || l.groups.length - (empties ? 1 : 0) >= MAX_GROUPS) return l;
     const fresh = freshId(l), dir = side === 'right' || side === 'left' ? 'row' : 'col', after = side === 'right' || side === 'down';
     const next = { ...l, groups: [...l.groups, { id: fresh, tabs: [], active: null, preview: null, mru: [] }], grid: besideInGrid(l.grid, beside, { group: fresh }, dir, after) };
@@ -237,9 +238,16 @@
     }
     return n + delta;
   }
+  // The file after the change with one of Monaco's line changes put back as it was before (VS Code's Revert Change).
+  function revertChange(before, after, c) {
+    const old = c.originalEndLineNumber ? before.split('\n').slice(c.originalStartLineNumber - 1, c.originalEndLineNumber) : [], rows = after.split('\n');
+    if (c.modifiedEndLineNumber) rows.splice(c.modifiedStartLineNumber - 1, c.modifiedEndLineNumber - c.modifiedStartLineNumber + 1, ...old);
+    else rows.splice(c.modifiedStartLineNumber, 0, ...old);  // lines taken out: they go back after the line they followed
+    return rows.join('\n');
+  }
 
-  const api = { ACTIVITIES, KINDS, SINGLE, MAX_GROUPS, SIDE, PANEL, layoutOf, pick, settingsSide, sideWidth, panelHeight, group, groupOf, order, nth,
-    open, activate, keepOpen, close, closeMany, pin, move, split, recent, withSizes, toModified };
+  const api = { ACTIVITIES, KINDS, SINGLE, MOVES, MAX_GROUPS, SIDE, PANEL, layoutOf, pick, settingsSide, sideWidth, panelHeight, group, groupOf, order, nth,
+    open, activate, keepOpen, close, closeMany, pin, move, split, recent, withSizes, toModified, revertChange };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Layout = api;
 })(typeof window !== 'undefined' ? window : globalThis);

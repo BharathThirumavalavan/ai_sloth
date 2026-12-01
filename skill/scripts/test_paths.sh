@@ -31,7 +31,11 @@ P="$T/mnt/resources"; mkdir -p "$P/app" "$P/skill/scripts" "$P/python/bin"; cp "
 printf '#!/bin/sh\n' >"$P/python/bin/python3"; chmod +x "$P/python/bin/python3"
 mapfile -t got < <(resolve "$P/skill/scripts/paths.sh" "APPDIR=$T/mnt")
 check "packaged: window folder is resources/app" "${got[1]}" "$P/app"
-check "packaged: Python is resources/python" "${got[3]}" "$P/python/bin/python3"
+K=("$T"/home/.local/share/ai_sloth/runtime/*/)
+check "packaged: one lasting copy of skill and python, outside the mount" "${#K[@]} $(ls "${K[0]}" | tr '\n' ' ')" "1 python skill "
+check "packaged: Python, engine and terminal command come from the lasting copy" "${got[3]} ${got[2]} ${got[4]}" "${K[0]}python/bin/python3 ${K[0]}skill ${K[0]}skill/scripts/hc"
+rm -rf "$T/mnt"; check "packaged: the copy outlives the mount" "$([ -x "${K[0]}python/bin/python3" ] && echo yes)" yes
+mkdir -p "$P/app" "$P/skill/scripts" "$P/python/bin"; cp "$HERE/paths.sh" "$P/skill/scripts/"; printf '#!/bin/sh\n' >"$P/python/bin/python3"; chmod +x "$P/python/bin/python3"
 mapfile -t got < <(env -i PATH=/usr/bin:/bin HOME="$T/home" APPDIR="$T/mnt" APPIMAGE="$T/ai_sloth.AppImage" bash -c ". '$P/skill/scripts/paths.sh'; echo \"\$AI_SLOTH_ELECTRON\"")
 check "packaged: the window program is the AppImage itself" "${got[0]}" "$T/ai_sloth.AppImage"
 mapfile -t got < <(env -i PATH=/usr/bin:/bin HOME="$T/home" APPDIR="$T/other" APPIMAGE="$T/other.AppImage" bash -c ". '$C/skill/scripts/paths.sh'; echo \"\$AI_SLOTH_ELECTRON\"")

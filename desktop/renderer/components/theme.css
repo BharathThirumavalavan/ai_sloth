@@ -6,14 +6,11 @@
 /* The four base colours (Settings, Appearance) make every role below. Text on a colour is dark when the colour
    is lighter than OKLCH 0.6 and light otherwise, so it stays readable. */
 :root {
-  --theme-primary: #51d7ef;
-  --theme-secondary: #b1cbd1;
-  --theme-tertiary: #fca675;
+  /* teal: Settings, selection, main buttons, focus ring; orange: badges, change dots, notices; blue: Tasks, links, info */
+  --theme-primary: #92cee0;
+  --theme-secondary: #ffb685;
+  --theme-tertiary: #c4c3ea;
   --theme-background: #111415;
-  /* The task area's own M3 static colour (switcher menu, Tasks board, New task), apart from the current task's teal and
-     orange; one line picks it. Harmonised candidates: rose #e6a5d7, warm yellow #deda6f, violet #b0aff5. */
-  --theme-task: #deda6f;
-  --theme-settings: #e6a5d7;  /* Settings' own colour, already harmonised: the settings-primary roles */
   /* M3's static colour: a green (reference #c1f369, OKLCH 0.902 0.174 126.4) whose hue moves up to 15 degrees toward
      the primary, as Material Color Utilities' harmonize does. Only the user's avatar wears it. */
   --green-h: calc(126.4 + clamp(-15, (mod(h - 126.4 + 540, 360) - 180) * 0.5, 15));
@@ -34,18 +31,17 @@
   --color-outline: oklch(from var(--theme-background) 0.654 calc(c * 2) h);
   --color-outline-variant: oklch(from var(--theme-background) 0.394 calc(c * 2) h);
   --color-primary: var(--theme-primary);
-  --color-on-primary: oklch(from var(--theme-primary) var(--tone-on-accent) calc(c * 0.4 + 0.012) h);
-  --color-primary-container: oklch(from var(--theme-primary) 0.389 calc(c * 0.5 + 0.01) h);
-  --color-on-primary-container: oklch(from var(--theme-primary) 0.907 calc(c * 0.6 + 0.008) h);
+  --color-on-primary: oklch(from var(--theme-primary) var(--tone-on-accent) calc(c * 0.8) h);
+  --color-primary-container: oklch(from var(--theme-primary) 0.389 calc(c * 1.05) h);
+  --color-on-primary-container: oklch(from var(--theme-primary) 0.907 calc(c * 0.7) h);
   --color-secondary: var(--theme-secondary);
-  --color-on-secondary: oklch(from var(--theme-secondary) var(--tone-on-accent) calc(c * 0.4 + 0.012) h);
-  --color-secondary-container: oklch(from var(--theme-secondary) 0.389 calc(c * 0.5 + 0.01) h);
-  --color-on-secondary-container: oklch(from var(--theme-secondary) 0.907 calc(c * 0.6 + 0.008) h);
+  --color-on-secondary: oklch(from var(--theme-secondary) var(--tone-on-accent) calc(c * 0.8) h);
+  --color-secondary-container: oklch(from var(--theme-secondary) 0.389 calc(c * 1.05) h);
+  --color-on-secondary-container: oklch(from var(--theme-secondary) 0.907 calc(c * 0.7) h);
   --color-tertiary: var(--theme-tertiary);
-  --color-on-tertiary: oklch(from var(--theme-tertiary) var(--tone-on-accent) calc(c * 0.4 + 0.012) h);
-  /* tertiary is only for small indicators, never a fill; its container is a deep orange as light as near-white words at 4.5:1 allow */
-  --color-tertiary-container: oklch(from var(--theme-tertiary) 0.555 calc(c * 1.18) h);
-  --color-on-tertiary-container: oklch(from var(--theme-tertiary) 0.97 0.02 h);
+  --color-on-tertiary: oklch(from var(--theme-tertiary) var(--tone-on-accent) calc(c * 0.8) h);
+  --color-tertiary-container: oklch(from var(--theme-tertiary) 0.389 calc(c * 1.05) h);
+  --color-on-tertiary-container: oklch(from var(--theme-tertiary) 0.907 calc(c * 0.7) h);
   --color-error: #ffb4ab;
   --color-on-error: #690005;
   --color-error-container: #93000a;
@@ -54,14 +50,6 @@
   --color-inverse-on-surface: oklch(from var(--theme-background) calc(l + 0.123) c h);
   --color-inverse-primary: oklch(from var(--theme-primary) 0.474 calc(c * 0.7) h);
   --color-scrim: #000000;
-  --color-settings-primary: var(--theme-settings);
-  --color-on-settings-primary: oklch(from var(--theme-settings) var(--tone-on-accent) calc(c * 0.4 + 0.012) h);
-  --color-settings-primary-container: oklch(from var(--theme-settings) 0.389 calc(c * 0.5 + 0.01) h);
-  --color-on-settings-primary-container: oklch(from var(--theme-settings) 0.907 calc(c * 0.6 + 0.008) h);
-  --color-task-primary: var(--theme-task);
-  --color-on-task-primary: oklch(from var(--theme-task) var(--tone-on-accent) calc(c * 0.4 + 0.012) h);
-  --color-task-primary-container: oklch(from var(--theme-task) 0.389 calc(c * 0.5 + 0.01) h);
-  --color-on-task-primary-container: oklch(from var(--theme-task) 0.907 calc(c * 0.6 + 0.008) h);
   --color-user-primary: var(--color-green);  /* the green's four roles are the primary's tones of it, in both schemes */
   --color-on-user-primary: var(--color-on-green);
   --color-user-primary-container: var(--color-green-container);
@@ -84,9 +72,9 @@
   --color-success-container: #224f37;
   --color-on-success-container: #bceecd;
   --color-success-icon: #52df9a;
-  --color-info-container: #204b64;
-  --color-on-info-container: #c7e7ff;
-  --color-info-icon: #86cfff;
+  --color-info-container: var(--color-tertiary-container);
+  --color-on-info-container: var(--color-on-tertiary-container);
+  --color-info-icon: var(--color-tertiary);
 
   /* in a dark theme a level is a lighter tone, not only a shadow */
   --color-level-0: var(--color-surface);
@@ -154,16 +142,18 @@
   --color-surface-container-highest: oklch(from var(--theme-background) calc(l - 0.07) c h);
   --color-outline: oklch(from var(--theme-background) 0.55 calc(c * 2) h);
   --color-outline-variant: oklch(from var(--theme-background) 0.82 calc(c * 2) h);
-  --color-primary: oklch(from var(--theme-primary) 0.5 calc(c * 0.9) h);
+  --color-primary: oklch(from var(--theme-primary) 0.5 calc(c * 1.1) h);
   --color-on-primary: oklch(from var(--theme-primary) 0.98 0.01 h);
-  --color-primary-container: oklch(from var(--theme-primary) 0.9 calc(c * 0.4) h);
-  --color-on-primary-container: oklch(from var(--theme-primary) 0.25 calc(c * 0.6) h);
-  --color-secondary: oklch(from var(--theme-secondary) 0.45 c h);
+  --color-primary-container: oklch(from var(--theme-primary) 0.91 calc(c * 0.5) h);
+  --color-on-primary-container: oklch(from var(--theme-primary) 0.23 calc(c * 0.75) h);
+  --color-secondary: oklch(from var(--theme-secondary) 0.5 calc(c * 1.1) h);
   --color-on-secondary: oklch(from var(--theme-secondary) 0.98 0.01 h);
-  --color-secondary-container: oklch(from var(--theme-secondary) 0.9 calc(c * 0.6) h);
-  --color-on-secondary-container: oklch(from var(--theme-secondary) 0.25 c h);
-  --color-tertiary: oklch(from var(--theme-tertiary) 0.6 calc(c * 1.1) h);
+  --color-secondary-container: oklch(from var(--theme-secondary) 0.91 calc(c * 0.5) h);
+  --color-on-secondary-container: oklch(from var(--theme-secondary) 0.23 calc(c * 0.75) h);
+  --color-tertiary: oklch(from var(--theme-tertiary) 0.5 calc(c * 1.1) h);
   --color-on-tertiary: oklch(from var(--theme-tertiary) 0.98 0.01 h);
+  --color-tertiary-container: oklch(from var(--theme-tertiary) 0.91 calc(c * 0.5) h);
+  --color-on-tertiary-container: oklch(from var(--theme-tertiary) 0.23 calc(c * 0.75) h);
   --color-inverse-primary: oklch(from var(--theme-primary) 0.8 c h);
   --color-neutral-container: oklch(from var(--theme-background) calc(l - 0.08) c h);
   --color-on-neutral-container: var(--color-on-surface);
@@ -177,17 +167,6 @@
   --color-success-container: #b8f0cf;
   --color-on-success-container: #00210f;
   --color-success-icon: #006d3d;
-  --color-info-container: #cce5ff;
-  --color-on-info-container: #001e31;
-  --color-info-icon: #00629b;
-  --color-settings-primary: oklch(from var(--theme-settings) 0.5 calc(c * 0.9) h);
-  --color-on-settings-primary: oklch(from var(--theme-settings) 0.98 0.01 h);
-  --color-settings-primary-container: oklch(from var(--theme-settings) 0.9 calc(c * 0.4) h);
-  --color-on-settings-primary-container: oklch(from var(--theme-settings) 0.25 calc(c * 0.6) h);
-  --color-task-primary: oklch(from var(--theme-task) 0.5 calc(c * 0.9) h);
-  --color-on-task-primary: oklch(from var(--theme-task) 0.98 0.01 h);
-  --color-task-primary-container: oklch(from var(--theme-task) 0.9 calc(c * 0.4) h);
-  --color-on-task-primary-container: oklch(from var(--theme-task) 0.25 calc(c * 0.6) h);
   --color-green: oklch(from var(--theme-primary) 0.5 0.157 var(--green-h));
   --color-on-green: oklch(from var(--theme-primary) 0.98 0.01 var(--green-h));
   --color-green-container: oklch(from var(--theme-primary) 0.9 0.07 var(--green-h));
@@ -198,19 +177,21 @@
   --color-on-error-container: #410002;
 }
 
-/* Inside the task area its colour takes the accent roles, so its buttons, picks and rings are the task colour */
+/* Inside the task area the tertiary (blue) takes the accent roles, so its buttons, picks and rings are the Tasks colour */
 [data-task-area] {
-  --color-primary: var(--color-task-primary);
-  --color-on-primary: var(--color-on-task-primary);
-  --color-primary-container: var(--color-task-primary-container);
-  --color-on-primary-container: var(--color-on-task-primary-container);
-  --color-secondary-container: var(--color-task-primary-container);
-  --color-on-secondary-container: var(--color-on-task-primary-container);
-  --accent: var(--color-task-primary);
+  --color-primary: var(--color-tertiary);
+  --color-on-primary: var(--color-on-tertiary);
+  --color-primary-container: var(--color-tertiary-container);
+  --color-on-primary-container: var(--color-on-tertiary-container);
+  --accent: var(--color-tertiary);
 }
 
-/* M3's Expressive springs: stiffness and damping ratio */
+/* M3's springs: stiffness and damping ratio, from Compose Material 3's ExpressiveMotionTokens and StandardMotionTokens.
+   Effects springs are the same in both schemes; the bare spatial ones are Expressive's. */
 @theme static {
+  --spring-standard-spatial-fast: 1400 0.9;
+  --spring-standard-spatial-default: 700 0.9;
+  --spring-standard-spatial-slow: 300 0.9;
   --spring-spatial-fast: 800 0.6;
   --spring-spatial-default: 380 0.8;
   --spring-spatial-slow: 200 0.8;
@@ -259,7 +240,7 @@
   &:focus-visible::before, &[data-state~='focus']::before, &:active::before, &[data-state~='pressed']::before { opacity: 0.1; }
   &[data-state~='dragged']::before { opacity: 0.16; }
   &:disabled::before, &[aria-disabled='true']::before { opacity: 0; }
-  &:focus-visible, &[data-state~='focus'] { outline: 3px solid var(--color-secondary); outline-offset: 2px; }
+  &:focus-visible, &[data-state~='focus'] { outline: 3px solid var(--color-primary); outline-offset: 2px; }
 }
 
 /* a connected button group (buttons.js buttonGroup): outer corners round, inner ones tighter; a selected one squarer */
@@ -267,6 +248,13 @@
 .button-group > button:not(:last-child) { border-top-right-radius: var(--radius-small); border-bottom-right-radius: var(--radius-small); }
 .button-group > button:is([aria-pressed='true'], [aria-checked='true']) { border-radius: var(--radius-medium); }
 
+/* a split button (buttons.js splitButton), 28px tall: half-height outer corners, as a huge one would shrink the inner ones */
+.split-button > button:first-child { border-radius: 14px var(--radius-extra-small) var(--radius-extra-small) 14px; }
+.split-button > button:last-child { border-radius: var(--radius-extra-small) 14px 14px var(--radius-extra-small); transition-property: color, background-color, box-shadow, border-radius; }
+.split-button > button[aria-expanded='true'] { border-radius: 14px; }
+.split-button .icon { transition: rotate 200ms var(--ease-effects-default); }
+.split-button > [aria-expanded='true'] .icon { rotate: 180deg; }
+
 @media (prefers-reduced-motion: reduce) {
-  .icon, .state-layer, .state-layer::before { transition: none; }
+  .icon, .state-layer, .state-layer::before, .split-button > button { transition: none; }
 }

@@ -471,7 +471,7 @@ def do(g, cid):
     if card is None:
         return False, f"There is no card {cid}."
     if card["state"] != "approved":
-        rejected = (f"The user rejected deviation card {cid}: work stays paused. Send the builder `FIX Point <n> — put back what deviation card {cid} "
+        rejected = (f"The user rejected deviation card {cid}: the builder changes nothing else until it is put back. Send the builder `FIX Point <n> — put back what deviation card {cid} "
                     "lists`; while the card stands rejected it may change only those files. When its turn ends the check runs again: a clean "
                     "check ends the pause, and anything left goes to the user as a new deviation card." if card.get("kind") == "deviation"
                     else f"The user rejected card {cid}.")
@@ -627,7 +627,7 @@ def commands(text, nested=False):
     redirection ("out", "in"), whether its output is piped on ("pipe"), and whether it sits inside a substitution, a
     subshell or a quoted part ("nested"). A quoted part that holds a space is read as a command too, so
     bash -c "...", xargs sh -c '...' and "$(...)" are judged like the command they run."""
-    text = re.sub(r"`([^`]*)`", r" $( \1 ) ", text.replace("\\\n", " ")).replace("`", " ; ")
+    text = quoted_globs(re.sub(r"`([^`]*)`", r" $( \1 ) ", text.replace("\\\n", " ")).replace("`", " ; "))
     try:
         lex = shlex.shlex(text.replace("\n", " ; "), posix=True, punctuation_chars=";&|()<>")
         lex.whitespace_split, lex.commenters = True, ""
@@ -635,11 +635,15 @@ def commands(text, nested=False):
     except ValueError:  # shortcut: a quote that never closes: split on spaces with no quoting, which reads more text as commands, never less
         tokens = re.findall(r"[;&|()<>]+|[^\s;&|()<>]+", text)
     out, depth, redirect = [], 0, None
-    cur = {"w": [], "out": [], "in": [], "pipe": False, "nested": nested}
+    cur = {"w": [], "g": [], "out": [], "in": [], "pipe": False, "nested": nested}
     for t in tokens + [";"]:
+        masked, t = t, t.translate(UNMASK)
         if redirect:
-            if redirect != "<<":  # a here-document's end word is no file; a here-string's text is judged like any word
-                cur["w" if redirect == "<<<" else "out" if ">" in redirect else "in"].append(t)
+            if redirect == "<<<":  # a here-document's end word is no file; a here-string's text is judged like any word
+                cur["w"].append(t)
+                cur["g"].append(masked)
+            elif redirect != "<<":
+                cur["out" if ">" in redirect else "in"].append(t)
             redirect = None
         elif set(t) <= set("<>&") and t != "&" and "&&" not in t:
             redirect = t
@@ -651,10 +655,34 @@ def commands(text, nested=False):
                 for word in cur["w"]:
                     if re.search(r"\s|\$\(", word):
                         out += commands(word, True)
-            cur = {"w": [], "out": [], "in": [], "pipe": False, "nested": nested or depth > 0}
+            cur = {"w": [], "g": [], "out": [], "in": [], "pipe": False, "nested": nested or depth > 0}
         else:
             cur["w"].append(t)
+            cur["g"].append(masked)
     return out
+
+
+MASK = {"*": "", "?": "", "[": ""}
+UNMASK = str.maketrans({v: k for k, v in MASK.items()})
+
+
+def quoted_globs(text):
+    """The text with each wildcard the shell leaves alone (quoted or after a backslash) swapped for a stand-in, so the
+    words' "g" copy tells a search pattern ('[a-z]*') from a file wildcard."""
+    out, quote, escaped = [], None, False
+    for ch in text:
+        if escaped:
+            out.append(MASK.get(ch, ch))
+            escaped = False
+            continue
+        if ch == "\\" and quote != "'":
+            escaped = True
+        elif ch in "'\"" and quote in (None, ch):
+            quote = None if quote else ch
+        elif quote and ch in MASK:
+            ch = MASK[ch]
+        out.append(ch)
+    return "".join(out)
 
 
 def program(words):
@@ -689,23 +717,42 @@ def git_sub(args):
     return (args[i], args[i + 1:]) if i < len(args) else ("", [])
 
 
-def git_acts(args):
-    """What a git command (the words after `git`) does beyond reading and local file changes: its sub-command when it
-    can create a commit, move a branch or change a remote; None when it cannot."""
+ONE_BRANCH = "one branch"  # git_acts' answer for a command that makes or changes to another branch
+GIT_REWRITES = {"cherry-pick", "rebase"}  # the user allows these on the task's own branch; merge is refused, rebase instead
+
+
+def git_acts(args, cwd=None):
+    """What a git command (the words after `git`) does beyond reading, local file changes, cherry-pick and rebase: its
+    sub-command when it can create a commit, move a branch or change a remote; ONE_BRANCH when it makes or changes to
+    another branch (a task keeps one); None when it does neither. cwd tells a file (git checkout a.ts) from a branch."""
     sub, rest = git_sub(args)
     if not sub:
         return None
     named = [a for a in (rest[:rest.index("--")] if "--" in rest else rest) if not a.startswith("-")]
     if sub == "fetch":  # a refspec with a colon (main:main) moves a local branch
         return sub if any(":" in a and "://" not in a and "@" not in a for a in named) else None
-    if sub in GIT_READS or sub in GIT_LOCAL:
+    if sub == "worktree":  # a new working folder checks out, or makes, another branch
+        return ONE_BRANCH if named[:1] == ["add"] else None
+    if sub == "stash":
+        return ONE_BRANCH if named[:1] == ["branch"] else None
+    if sub in GIT_READS or sub in GIT_LOCAL or sub in GIT_REWRITES:
         return None
-    if sub == "branch":  # listing and a new branch pass; deleting, renaming, copying or forcing one moves a branch
-        return sub if flags(rest, "dDfmMcC", "--delete", "--force", "--move", "--copy") else None
+    if sub == "pull":  # reading the remote and rebasing on it is allowed; a pull that merges is not
+        return None if flags(rest, "r", "--rebase") else sub
+    if sub == "branch":  # listing passes; deleting, renaming, copying or forcing moves a branch; a name alone makes one
+        if flags(rest, "dDfmMcC", "--delete", "--force", "--move", "--copy"):
+            return sub
+        listing = flags(rest, "lar", "--list", "--all", "--remotes", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at")
+        return ONE_BRANCH if named and not listing else None
     if sub == "tag":
         return sub if flags(rest, "df", "--delete", "--force") else None
-    if sub in ("checkout", "switch"):  # changing branch passes; -B, -C and --orphan re-point a branch or start one with no history
-        return sub if flags(rest, "BC", "--force-create", "--orphan") else None
+    if sub == "switch":
+        return ONE_BRANCH if named or flags(rest, "cCd", "--create", "--force-create", "--detach", "--orphan") or "-" in rest else None
+    if sub == "checkout":  # putting files back passes (checkout -- a.ts, checkout HEAD~1 a.ts); changing branch does not
+        if flags(rest, "bBC", "--force-create", "--orphan", "--detach") or "-" in rest:
+            return ONE_BRANCH
+        files = "--" in rest or any(Path(cwd or ".", a).exists() for a in named)
+        return ONE_BRANCH if named and not files else None
     if sub == "reset":  # unstaging and dropping local changes pass; a reset to another commit moves the branch
         return None if not named or named[0] in ("HEAD", "@") else sub
     if sub in ("remote", "reflog"):
@@ -808,7 +855,8 @@ ENV_WHY = ("Environment files are not opened in this task, nor any file in a cre
            "You may check that the file is there (ls, test -e), nothing more.")
 SEARCH_HOW = ("Search a folder that holds none, or say which files to search (grep --include='*.ts', rg -g '*.ts', the Grep tool's glob), "
               "or leave them out (grep --exclude='*.env*' --exclude='env.*', rg -g '!*.env*' -g '!env.*').")
-FIND_ACTS = ("-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprintf", "-fls")
+GLOBBERS = {"git", "find", "rsync", "tar", "zip", "unzip", "7z", "rclone", "scp"}  # match file names with a quoted pattern themselves
+FIND_ACTS = ("-delete","-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprintf", "-fls")
 TEXT_FILTERS = {"grep", "wc", "head", "tail", "sort", "uniq", "cut", "sed", "awk", "tr", "less", "column", "nl"}  # read what is piped in, open no file of their own
 TYPES = {"yaml": ["*.yml", "*.yaml"], "config": ["*.ini", "*.cfg", "*.conf", "*.toml"], "all": ["*"]}  # a search's file type, as file names
 
@@ -852,6 +900,8 @@ def private_dir(word, cwd):
 def env_reached(cmd, cwd):
     """The environment file a command names, by its name or through a wildcard that reaches one; None when it names none."""
     words = cmd["w"] + cmd["out"] + cmd["in"]
+    # a quoted wildcard is text ('[a-z]*' for grep), except for programs that match file names with it themselves
+    globbed = (cmd["w"] if program(cmd["w"])[0] in GLOBBERS else cmd.get("g", cmd["w"])) + cmd["out"] + cmd["in"]
     for i, word in enumerate(words):
         if word.startswith(("--exclude", "!")) or words[i - 1:i] == ["--exclude"]:  # a pattern the command is told to leave out
             continue
@@ -860,6 +910,7 @@ def env_reached(cmd, cwd):
                 return env_file(w)
             if private_dir(w, cwd):  # the credentials folder itself, handed whole to a copy, an archive or a reader
                 return w
+        for w in braces(globbed[i]):
             for part in re.findall(r"[^\s'\"=:,;()]*[*?\[][^\s'\"=:,;()]*", w):
                 found, last = stands_for(part, cwd), part.rsplit("/", 1)[-1]
                 if found is None:  # it cannot be listed here, so: could the pattern match one?
@@ -992,6 +1043,24 @@ def secret_uses(g, states=("approved", "used")):
     return {(s, p) for c in listing(g) if c.get("kind") == "secret-use" and c["state"] in states for s in c["exact"]["secrets"] for p in c["exact"]["programs"]}
 
 
+WRAPPERS = {"timeout": ("-s", "--signal", "-k", "--kill-after"), "env": ("-u", "--unset", "-C", "--chdir"), "nice": ("-n", "--adjustment"),
+            "nohup": (), "time": ("-f", "--format", "-o", "--output"), "stdbuf": ("-i", "-o", "-e")}  # option words that take a value
+
+
+def unwrap(name, rest):
+    """(the program a wrapper runs, its words): timeout 150 pnpm exec ... is pnpm exec ...; any other command as it is."""
+    while name in WRAPPERS:
+        i, takes = 0, WRAPPERS[name]
+        while i < len(rest) and (rest[i].startswith("-") or re.fullmatch(r"[A-Za-z_]\w*=.*", rest[i])):
+            i += 2 if rest[i] in takes else 1
+        if name == "timeout" and i < len(rest):
+            i += 1  # its duration
+        if i >= len(rest):
+            break
+        name, rest = os.path.basename(rest[i]), rest[i + 1:]
+    return name, rest
+
+
 def secret_refusal(cmd, name, rest, cwd, g, loaded):
     """Why a command may not run because it could show a saved secret; None when it cannot. `loaded`: use_secret runs
     it, so values are in its environment."""
@@ -1016,6 +1085,7 @@ def secret_refusal(cmd, name, rest, cwd, g, loaded):
     if cmd["nested"] and not shutil.which(name or ""):  # quoted words ("Authorization: Bearer $T"), not a program that runs
         return None
     used = [v for v in secret_names(g) if re.search(rf"\$\{{?{re.escape(v)}\b", text)]
+    name, rest = unwrap(name, rest)
     # test, [ and [[ only check that a value is set; a command that sends it on may not print what it sends (-v, --trace)
     if used and (name not in SENDS | {"test", "[", "[["} or any(a in ("-v", "--verbose") or a.startswith("--trace") for a in rest)):
         return SECRET_WHY
@@ -1042,8 +1112,9 @@ HC_OWN = {"send", "read", "ls", "get", "keys", "help"}
 def engine():
     """The folders of ai_sloth's own programs: the session engine's scripts, and the window with its helpers. (The role
     cards and the board templates beside the scripts are read and copied by sessions as before.)"""
-    found = (os.environ.get("AI_SLOTH_BIN"), shutil.which("ai_sloth"), SKILL.parent / "desktop/ai_sloth", SKILL.parent / "app/ai_sloth")  # a checkout, the packaged app
-    return {SKILL / "scripts"} | {Path(p).resolve().parent for p in found if p and Path(p).exists()}
+    found = (os.environ.get("AI_SLOTH_BIN"), SKILL.parent / "desktop/ai_sloth", SKILL.parent / "app/ai_sloth")  # a checkout, the packaged app
+    on_path = (shutil.which(c) for c in ("ai_sloth", "hc"))  # only the commands themselves: their folder (~/.local/bin) holds the user's other tools
+    return {SKILL / "scripts"} | {Path(p).resolve().parent for p in found if p and Path(p).exists()} | {Path(p).resolve() for p in on_path if p}
 
 
 def kept(path, g):
@@ -1081,6 +1152,9 @@ def kept_refusal(cmd, name, rest, cwd, g):
                 "A session changes the task's documents with its add_doc and update_doc tools, so each change says who made it."
             ) if rest[:1] == ["doc"] and rest[2:3] != ["list"] else None
         if name == "hc":  # the sessions' terminals: one session messages and reads another; what starts or ends one is the engine's
+            if rest[:1] in (["send"], ["keys"]) and not re.fullmatch(rf"{re.escape(g.name)}-[a-z][a-z0-9]{{0,10}}", (rest[1:] or [""])[0]):
+                return ("hc send and keys reach the task's sessions only. Type into a terminal you opened with open_terminal (name, command): "
+                        "the guard judges the command as it judges Bash.")
             return None if rest[:1] and rest[0] in HC_OWN else (
                 "Starting, ending or taking over a session's terminal is not done from a session: hc send, read, ls and get are "
                 "yours. To bring a stopped session back, use group.sh restart.")
@@ -1136,15 +1210,14 @@ def inside(p, folder):
 
 def readonly_refusal(cmd, name, rest, cwd, g):
     """A read-only member: why this command would write outside the group folder; None when it would not."""
-    if name == "git" and git_sub(rest)[0] in GIT_LOCAL | {"checkout", "switch", "reset"}:
+    if name == "git" and git_sub(rest)[0] in GIT_LOCAL | GIT_REWRITES | {"checkout", "switch", "reset", "pull"}:
         return READONLY_WHY
     return write_refusal(cmd, name, rest, cwd, lambda p: None if inside(p, g) else READONLY_WHY, READONLY_WHY)
 
 
 BUILDER_ONLY = ("Only the builder changes the project's code, and only the files of an approved approach card. Say in your reply to the "
                 "coordinator what should change; the builder does it.")
-PAUSED_WHY = ("Work is paused: a check found a change the approved approach does not name, and the user decides on its deviation card. "
-              "No code changes until then.")
+PAUSED_WHY = "The user said no to a change the approved approach does not name; until it is put back, nothing else changes."
 
 
 def builds(g, kind):
@@ -1155,8 +1228,8 @@ def builds(g, kind):
 def code_refusal(g, p, kind):
     """Why this session may not write p; None when it may. Only the task's working folder is judged (the group folder,
     /tmp and the like are free): there only the builder writes, only the files of the approved steps of an approach
-    card, and nothing while a deviation card waits. While the user's Reject of a deviation card stands, it may put back
-    only what that card lists."""
+    card. A deviation card that waits stops nothing; while the user's Reject of one stands, it may put back only what
+    that card lists."""
     w, p = work(g), Path(p).resolve()
     if not w or not inside(p, w) or inside(p, g):
         return None
@@ -1168,14 +1241,12 @@ def code_refusal(g, p, kind):
     at_stage = stages.edit_refusal(g)  # code only in Implementation and Revisions; a task without stages is not judged
     if at_stage:
         return at_stage
-    paused = load(g / "approach" / "paused.json")
-    if paused:
-        card = next((c for c in listing(g) if c["id"] == paused.get("card") and c["newest"]), None)
-        if card and card["state"] == "rejected":
-            flagged = {Path(i["repo"], i["path"]).resolve() for i in card["exact"]["items"] if i.get("repo") and i.get("path")}
-            return None if p in flagged else (f"{PAUSED_WHY} The user rejected deviation card {card['id']}: put back only what it lists "
-                                                f"({', '.join(sorted(str(f.relative_to(w)) for f in flagged if inside(f, w))) or 'no file'}).")
-        return PAUSED_WHY
+    paused = load(g / "approach" / "paused.json")  # an open deviation card: work goes on unless the user rejected it
+    card = next((c for c in listing(g) if c["id"] == paused.get("card") and c["newest"]), None) if paused else None
+    if card and card["state"] == "rejected":
+        flagged = {Path(i["repo"], i["path"]).resolve() for i in card["exact"]["items"] if i.get("repo") and i.get("path")}
+        return None if p in flagged else (f"{PAUSED_WHY} The user rejected deviation card {card['id']}: put back only what it lists "
+                                            f"({', '.join(sorted(str(f.relative_to(w)) for f in flagged if inside(f, w))) or 'no file'}).")
     open_files = {Path(r, f).resolve() for r, f in allowed(g)}
     if p in open_files or any(p in f.parents for f in open_files):  # a folder on the way to an approved file may be made
         return None
@@ -1223,13 +1294,19 @@ def shell_refusal(c, how, cwd, g, kind=None, loaded=False):
             # full: what is not known to read is refused. Further in, among other words or in a quoted text, it may be
             # prose ("we use git daily"), so there only a known command that acts counts.
             sure = i == first or bool(not cmd["nested"] and re.fullmatch(r"[A-Za-z][\w.-]*", name) and all(re.fullmatch(r"-.*|[A-Za-z_]\w*=.*|\d+\w?", x) for x in cmd["w"][first + 1:i]))
-            act = git_acts(after) if tool == "git" and (sure or git_sub(after)[0] in GIT_ACTS or "alias." in " ".join(after)) else None
+            at = next((str(Path(cwd or ".", v)) for k, v in zip(after, after[1:]) if k == "-C"), cwd)  # git -C <folder>
+            act = git_acts(after, at) if tool == "git" and (sure or git_sub(after)[0] in GIT_ACTS or "alias." in " ".join(after)) else None
             if act in ("commit", "push"):
                 return f"A commit or a push runs only for a card the user approved. {how}{quoted}"
+            if act == ONE_BRANCH:
+                return ("One task, one branch: a session never makes another branch or changes to one (git branch <name>, checkout -b or "
+                        "<branch>, switch, worktree add). Stay on the branch the task is on. If another branch is needed, tell the user in a "
+                        "note; they decide. To put a file back use `git checkout -- <file>` or `git restore <file>`." + quoted)
             if act:
                 return (f"`git {act}` can create a commit, move a branch or change a remote, and no approval card covers it, so it cannot be done from this session. "
-                        "Tell the user in a note; they do it themselves. Reading (status, log, diff, show, fetch) and changes to the working files and the "
-                        "staging area (add, restore, stash, checkout or switch to a branch, reset with no commit named) run as before"
+                        "Tell the user in a note; they do it themselves. Reading (status, log, diff, show, fetch), changes to the working files and the "
+                        "staging area (add, restore, stash, checkout -- <file>, reset with no commit named), cherry-pick, rebase and pull --rebase run "
+                        "as before; merge is never used, rebase instead"
                         + ("; to unstage a file use `git restore --staged <file>`." if act == "reset" else ".") + quoted)
             if tool == "gh" and gh_acts(after) and (sure or next((a for a in after if not a.startswith("-")), "") in GH_GROUPS):
                 return ("Only GitHub commands that read run from this session: view, list, status, diff, checks, watch, search, and `gh api` with GET and no body. "
@@ -1263,6 +1340,8 @@ def refuse(g, issue, group_sh, tool, ti, cwd, call=None, kind=None):
         return shell_refusal(c, how, cwd, g, kind)
     if tool.endswith("__use_secret"):
         return shell_refusal(str(ti.get("command", "")), how, cwd, g, kind, loaded=True)
+    if tool.endswith("__open_terminal"):
+        return shell_refusal(str(ti.get("command") or ""), how, str(Path(cwd, str(ti.get("cwd") or "."))), g, kind)
     if tool in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
         p = Path(cwd, str(ti.get("file_path") or ti.get("notebook_path") or "")).resolve()
         if kind == "readonly" and g.resolve() not in (p, *p.parents):

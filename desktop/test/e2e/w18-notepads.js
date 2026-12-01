@@ -74,22 +74,24 @@ module.exports = (step, T) => {
       ['Planning guidelines', ['Scope', 'One issue at a time', 'Tests', 'Each row has one'], 'global:Planning guidelines.md', 'Planning guidelines.md: a global notepad, shared by every task']);
   });
 
-  step('W18 a global notepad: Edit shows its text, Ctrl+S saves the file and the preview shows the change', async () => {
+  step('W18 a global notepad: Edit opens its text in the editor, Ctrl+S saves the file and the preview shows the change', async () => {
     await T.click(ACT('note-edit'));
-    await T.until('the box holds the file\'s text', `!document.querySelector('#pad-box').hidden && ${T.writer('#pad-new-text')}?.getValue() === ${JSON.stringify(PLANNING)}`);
-    assert.deepEqual(await T.js(`return [document.querySelector('#pad-box .pad-name').hidden, document.querySelector(${JSON.stringify(ACT('note-save'))})?.dataset.variant,
-      document.querySelector('#pad-body').hidden]`), [true, 'filled', true], 'only the text is edited (the name is the file\'s); Edit turned into Save; the box fills the page');
+    const KEY = 'note-edit:global:Planning guidelines.md', ED = `window.monaco?.editor.getEditors().find((e) => e.getModel()?.uri.scheme === 'note-edit' && e.getDomNode().isConnected)`, SAID = `document.querySelector('.egroup.focus .fv-foot .fv-said-line')?.textContent`;
+    await T.until('an editor tab holds the file\'s text', `activeTab()?.key === ${JSON.stringify(KEY)} && ${ED}?.getValue() === ${JSON.stringify(PLANNING)}`, 10000);
+    assert.deepEqual(await T.js(`return [document.querySelector('#pad-box').hidden, document.querySelector(${JSON.stringify(ACT('note-save'))})?.dataset.variant, document.querySelector('.doc-tab.on [data-part=label]').textContent]`),
+      [true, 'filled', 'Planning guidelines'], 'no box: the text alone in the editor, Save filled, the tab named after the notepad');
     // a rule line the engine cannot read is said while typing, before any save
-    await T.js(`const t = ${T.writer('#pad-new-text')}; t.setValue(t.getValue() + '- Every plan says its effort. \`check: no-such-checker\`\\n'); t.focus(); return 1`);
-    await T.until('the problem is said above Save', `document.querySelector('#pad-error').textContent.startsWith('Planning guidelines, line 9: "no-such-checker" is not a checker')`);
-    await T.js(`const t = ${T.writer('#pad-new-text')}; t.setValue(t.getValue().replace('no-such-checker', 'effort-reason') + '| Review | Two people read it |\\n'); return 1`);
-    await T.until('nothing wrong now', `document.querySelector('#pad-error').textContent === ''`);
+    await T.js(`const t = ${ED}; t.setValue(t.getValue() + '- Every plan says its effort. \`check: no-such-checker\`\\n'); t.focus(); return 1`);
+    await T.until('the problem is said under the text', `${SAID}?.startsWith('Planning guidelines, line 9: "no-such-checker" is not a checker')`, 10000);
+    await T.js(`const t = ${ED}; t.setValue(t.getValue().replace('no-such-checker', 'effort-reason') + '| Review | Two people read it |\\n'); t.focus(); return 1`);
+    await T.until('nothing wrong now', `!${SAID}`, 10000);
     await shots('w18-edit');
     T.key('s', ['control']);
-    await T.until('saved; the engine gave the new rule its id', `document.querySelector('#pad-box').hidden && [...document.querySelectorAll('#pad-body .pad-text li')].some((l) => l.textContent.startsWith('P1 Every plan says its effort.'))`);
+    await T.until('saved; the engine gave the new rule its id, in the editor and the preview', `!document.querySelector('.doc-tab.on').classList.contains('dirty') && ${ED}.getValue().includes('- P1 Every plan says its effort.') && [...document.querySelectorAll('#pad-body .pad-text li')].some((l) => l.textContent.startsWith('P1 Every plan says its effort.'))`);
     assert.equal(fs.readFileSync(path.join(NP, 'Planning guidelines.md'), 'utf8'), `${PLANNING}- P1 Every plan says its effort. \`check: effort-reason\`\n| Review | Two people read it |\n`);
-    assert.equal(await T.text('#snackbar'), '✓ Saved the notepad Planning guidelines. New rules got the ids P1.');
+    assert.equal(await T.text('#status'), '✓ Saved the notepad Planning guidelines. New rules got the ids P1.');
     await T.until('the notepad counts its new rule', `document.querySelector('#grp-notepads [data-id="global:Planning guidelines.md"]')?.title === 'Planning guidelines.md: shared by every task · 1 rule'`);
+    await T.js(`Tabs.close(${JSON.stringify(KEY)})`);
   });
 
   step('W18 a new notepad from the + of Notepads: a name that is a path is refused, a good one is made and opened', async () => {

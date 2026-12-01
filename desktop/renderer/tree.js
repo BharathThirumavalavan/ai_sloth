@@ -110,17 +110,11 @@
     return tree;
   }
 
-  // A folder's rows open or close with no overshoot: their height (standard) and their fade (standard-fade).
+  // A folder's rows show or hide at once, as VS Code's Explorer does: a 400 ms grow made every folder feel slow.
   function fold(el, open) {
     el._open = open;
-    el.hidden = false;
-    const h = el.scrollHeight;
-    el.style.overflow = 'hidden';
-    return root.M3.animate(el, { height: open ? ['0px', `${h}px`] : [`${h}px`, '0px'], opacity: open ? [0, 1] : [1, 0] }, 'standard', { opacity: 'standard-fade' }).then(() => {
-      if (el._open !== open) return;  // folded the other way meanwhile
-      el.style.height = el.style.overflow = el.style.opacity = '';
-      el.hidden = !open;
-    });
+    el.hidden = !open;
+    return Promise.resolve();
   }
 
   const api = { row, kids, mount, fold, ROW };

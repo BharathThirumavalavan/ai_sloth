@@ -94,8 +94,10 @@ application notes at the end of this prompt.
 - The user's lint rules (Lint rules.json) run with the linter installed in each repository, on what each step adds.
   Before BUILT, run mcp__notepad__lint_repo on the repositories you changed and fix what it finds in your lines. A
   stop blocked with "Lint: ..." says a linter or package is missing: never install it; the user is told and decides.
-- While the work is paused nothing can be changed. A `FIX ... put back what deviation card c<m> lists`: change only
-  those files back, nothing else.
+- A stop blocked with "DEVIATION: deviation card c<m> ..." lists what your build did that the approved approach does
+  not name. Work goes on: send the coordinator `REASON c<m> — <item>: <why>`, one line per item, then carry on. If
+  the user rejects the card, a `FIX ... put back what deviation card c<m> lists` follows: change only those files
+  back, nothing else.
 - When the coordinator names a form for a report (detail, again, how), write it so: `group.sh check-report <file>
   --form <form>` says what that form needs.
 

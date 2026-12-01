@@ -29,7 +29,7 @@ module.exports = (step, T) => {
       await T.until('the question is lit', `!!window.w34lit`, 5000);
       assert.match(await T.js(`return window.w34lit`), new RegExp(`Question ${q[1]}|Q${q[1]}`), 'the question the bell names first');
     } else if (bell === 'Nothing waits for you') {
-      await T.until('it says nothing waits', `document.querySelector('#snackbar').textContent.startsWith('✓ Nothing waits for you.')`, 5000);
+      await T.until('it says nothing waits', `document.querySelector('#status').textContent.startsWith('✓ Nothing waits for you.')`, 5000);
     } else {
       await T.until('something is lit', `!!window.w34lit || !document.querySelector('#panel').hidden || S.layout.groups.some((g) => g.active.startsWith('session:'))`, 5000);
     }
