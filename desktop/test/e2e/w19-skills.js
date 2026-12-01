@@ -79,7 +79,7 @@ module.exports = (step, T) => {
     T.key('s', ['control']);
     await T.until('saved: the preview shows the new line', `!document.querySelector(${JSON.stringify(BOX)}) && [...document.querySelectorAll(${JSON.stringify(`${PAGE} .fv-md li`)})].some((l) => l.textContent === 'Then the plan.')`);
     assert.equal(fs.readFileSync(path.join(SKD, 'aisloth/skills/review-notes/SKILL.md'), 'utf8'), changed);
-    assert.deepEqual(await T.js(`return [(document.querySelector('#snackbar')?.textContent || '').includes('review-notes'), document.querySelector(${JSON.stringify(TAB)}).classList.contains('dirty')]`),
+    assert.deepEqual(await T.js(`return [document.querySelector('#status').textContent.includes('review-notes'), document.querySelector(${JSON.stringify(TAB)}).classList.contains('dirty')]`),
       [false, false], 'a plain save pops nothing up: the tab\'s dot going says it');
   });
 
@@ -119,7 +119,7 @@ module.exports = (step, T) => {
       await T.until('who uses it says Tester only, and its row one role', `${pressed(['Tester'])} && document.querySelector(${JSON.stringify(`${ROW('aisloth:review-notes')} .skill-roles`)})?.textContent === '1 role'`);
       assert.deepEqual(JSON.parse(fs.readFileSync(path.join(fx.root, 'presets/w19team/preset.json'), 'utf8')).agents.map((a) => [a.name, a.skills || []]),
         [['coordinator', []], ['builder', ['claude-in-chrome']], ['tester', ['aisloth:review-notes']]], 'saved into the preset, the builder\'s other skill kept');
-      assert.deepEqual(await T.js(`return [document.querySelector('#snackbar').textContent, document.querySelector(${JSON.stringify(`${PAGE} .skill-others`)}), document.querySelector(${JSON.stringify(`${ROW('aisloth:review-notes')} .skill-roles`)})?.textContent]`),
+      assert.deepEqual(await T.js(`return [document.querySelector('#status').textContent, document.querySelector(${JSON.stringify(`${PAGE} .skill-others`)}), document.querySelector(${JSON.stringify(`${ROW('aisloth:review-notes')} .skill-roles`)})?.textContent]`),
         ['✓ Saved preset w19team. It applies to tasks you start next.', null, '1 role']);
       await shots('w19-skill-members');
     } finally { if (was == null) fs.rmSync(config, { force: true }); else fs.writeFileSync(config, was); }
@@ -137,7 +137,7 @@ module.exports = (step, T) => {
     await T.until('copied: the skill is in the user\'s own section', `!!document.querySelector(${JSON.stringify(ROW('aisloth:kickoff'))})`);
     assert.equal(fs.readFileSync(path.join(SKD, 'aisloth/skills/kickoff/SKILL.md'), 'utf8'), '---\nname: kickoff\ndescription: Starts a session.\n---\n');
     assert.equal(fs.existsSync(path.join(SKD, 'aisloth/skills/graphify')), false, 'only the ticked one');
-    assert.equal(await T.text('#snackbar'), `✓ Import: copied 1 skill. ${WHEN}`);
+    assert.equal(await T.text('#status'), `✓ Import: copied 1 skill. ${WHEN}`);
     await T.until('the list says it is here now, its tick taken and fixed', `((r) => r?.querySelector('[data-here]')?.lastChild.textContent === 'Here' && r.querySelector('[data-here]').disabled && getComputedStyle(r.querySelector('.import-name')).opacity === '0.38' && r.querySelector('[role=checkbox]:disabled')?.getAttribute('aria-checked') === 'true')
       ([...document.querySelectorAll('.egroup.focus .import-row')].find((x) => x.dataset.import === 'kickoff'))`);
   });

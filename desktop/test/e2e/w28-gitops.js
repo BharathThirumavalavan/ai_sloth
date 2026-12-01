@@ -16,7 +16,7 @@ module.exports = (step, T) => {
     git(other, 'push', '-q');
   };
   const dialog = (hook) => `document.querySelector('[data-scm-dialog="${hook}"]')`;
-  const statusSays = (start) => T.until(`the status line says ${start}`, `((document.querySelector('#snackbar')?.textContent ?? '') + document.querySelector('#status').textContent).startsWith(${JSON.stringify(start)})`, 20000);
+  const statusSays = (start) => T.until(`the status line says ${start}`, `document.querySelector('#status').textContent.startsWith(${JSON.stringify(start)})`, 20000);
   const MENU = (label) => `[role=menu][aria-label=${JSON.stringify(label)}]`;
   const labelsIn = (label) => T.js(`return [...document.querySelector('${MENU(label)}').children].map((c) => c.getAttribute('role') === 'separator' ? '-' : c.querySelector('span.flex-1').textContent)`);
   const pickIn = async (label, item) => {
@@ -188,6 +188,10 @@ module.exports = (step, T) => {
     await T.until('the menu in place', `!document.querySelector('${MENU('Commit actions')}').getAnimations().length`);
     assert.deepEqual(await T.js(`const m = document.querySelector('${MENU('Commit actions')}').getBoundingClientRect(), b = document.querySelector('#scm-commit-more'), r = b.getBoundingClientRect(), side = document.querySelector('#side').getBoundingClientRect();
       return [b.dataset.state, Math.round(m.right - r.right), Math.round(m.top - r.bottom), m.left >= side.left && m.right <= side.right]`), ['pressed', 0, 4, true]);
+    // M3 Expressive's split: 2px apart, the action's inner corners 4px, the open arrow round and turned over
+    await T.until('the arrow round', `getComputedStyle(document.querySelector('#scm-commit-more')).borderTopLeftRadius === '14px' && !document.querySelector('#scm-commit-more').getAnimations({ subtree: true }).length`);
+    assert.deepEqual(await T.js(`const c = document.querySelector('#scm-commit-button'), a = document.querySelector('#scm-commit-more'), s = getComputedStyle(c);
+      return [Math.round(a.getBoundingClientRect().left - c.getBoundingClientRect().right), s.borderTopLeftRadius, s.borderTopRightRadius, getComputedStyle(a.querySelector('.icon')).rotate]`), [2, '14px', '4px', '180deg']);
     await T.shot('w28-split');
     await pickIn('Commit actions', 'Commit');
     await T.until('the arrow no longer pressed once its menu closes', `!document.querySelector('#scm-commit-more').hasAttribute('data-state')`);

@@ -4,7 +4,7 @@
 
 const SC = { repos: null, asked: 0, message: {}, fields: {}, template: {} };
 const LETTERS = { M: 'Modified', A: 'Added', D: 'Deleted', R: 'Renamed', U: 'Untracked', C: 'Conflict' };
-const LETTER_LOOK = { M: 'bg-error-container text-on-error-container', A: 'bg-primary-container text-on-primary-container', U: 'bg-primary-container text-on-primary-container',
+const LETTER_LOOK = { M: 'bg-secondary-container text-on-secondary-container', A: 'bg-primary-container text-on-primary-container', U: 'bg-primary-container text-on-primary-container',
   D: 'bg-fail-container text-on-fail-container', R: 'bg-info-container text-on-info-container', C: 'bg-fail-container text-on-fail-container' };
 const letterBadge = (letter) => h('span', { class: `scm-letter inline-flex size-4 shrink-0 items-center justify-center rounded-full font-sans text-label-small ${LETTER_LOOK[letter] || 'bg-neutral-container text-on-neutral-container'}`, text: letter });
 const scmNote = (text) => h('div', { class: 'px-5 py-1 text-body-small text-on-surface-variant', text });
@@ -65,7 +65,7 @@ const repoOf = (path) => (Array.isArray(SC.repos) ? SC.repos : []).find((r) => r
 function scmSection(key, title, count, rows, acts) {
   const open = !prefs.foldedDirs[key], kids = open ? rows() : [];
   return [Tree.row(h('div', { class: 'scm-part group/row text-label-large-emphasized text-on-surface', role: 'button', tabindex: 0, 'data-fold': key }, h('span', { class: 'min-w-0 flex-1 truncate', text: title }),
-    acts, withId(M3.countBadge({ count, role: 'neutral', label: plural(count, 'file') }), null, { class: 'scm-count' })), 0, open),
+    acts, withId(M3.countBadge({ count, role: 'secondary', label: plural(count, 'file') }), null, { class: 'scm-count' })), 0, open),
   kids.length > 0 && Tree.kids(h('div', {}, kids), 1)];
 }
 
@@ -537,21 +537,22 @@ function actionButton(repo) {
   const changed = repo.files.length + repo.staged.length > 0, idle = !changed && !repo.state, wide = { class: 'w-full justify-center' };
   if (idle && !repo.detached && !repo.upstream) return withId(M3.button({ label: 'Publish Branch', icon: 'cloud_upload', onClick: () => publishBranch(repo) }), 'scm-commit-button', wide);
   if (idle && repo.upstream && repo.ahead + repo.behind) return withId(M3.button({ label: `Sync Changes ${counts(repo)}`, icon: 'sync', onClick: () => sync(repo) }), 'scm-commit-button', wide);
-  const commit = withId(M3.button({ label: repo.state ? 'Continue' : 'Commit', icon: 'check', disabled: idle, onClick: () => commitShown(repo) }), 'scm-commit-button', { class: 'flex-1 justify-center rounded-r-extra-small' });
-  if (repo.state || repo.detached) return h('div', { class: 'flex' }, commit);
-  const commitAnd = (e) => M3.menu({ label: 'Commit actions', items: [
+  const label = repo.state ? 'Continue' : 'Commit';
+  if (repo.state || repo.detached) return h('div', { class: 'flex' }, withId(M3.button({ label, icon: 'check', disabled: idle, onClick: () => commitShown(repo) }), 'scm-commit-button', wide));
+  const split = M3.splitButton({ label, icon: 'check', disabled: idle, onClick: () => commitShown(repo), menuLabel: 'Commit actions', items: [
     { label: 'Commit', icon: 'check', onClick: () => commitShown(repo) },
     { label: 'Commit & Push', icon: 'upload', onClick: async () => { if ((await commitShown(repo)).ok) gitDo(repo.repo, 'scm_push', {}, 'Push'); } },
     { label: 'Commit & Sync', icon: 'sync', onClick: async () => { if ((await commitShown(repo)).ok) sync(repo); } },
-  ] }).open(e.currentTarget, { align: 'end' });
-  return h('div', { class: 'flex gap-0.5' }, commit,
-    withId(M3.iconButton({ icon: 'arrow_drop_down', label: 'Commit actions', variant: 'filled', disabled: idle, onClick: commitAnd }), 'scm-commit-more', { class: 'rounded-l-extra-small', 'aria-haspopup': 'menu' }));
+  ] });
+  withId(split.firstChild, 'scm-commit-button', { class: 'flex-1 justify-center' });
+  withId(split.lastChild, 'scm-commit-more');
+  return split;
 }
 
 function paintScm() {
   const repos = SC.repos, list = !!prefs.scmList, box = $('#grp-changes');
   const all = Array.isArray(repos) ? repos.reduce((n, r) => n + r.files.length + r.staged.length, 0) : 0;
-  railBadge('scm', all && M3.countBadge({ count: all, role: 'info', label: plural(all, 'change') }));
+  railBadge('scm', all && M3.countBadge({ count: all, role: 'secondary', label: plural(all, 'change') }));
   const fileRow = (repo, f, depth, staged) => {
     const name = f.path.split('/').pop(), dir = f.path.slice(0, -name.length - 1), there = f.letter !== 'D' && taskPath(repo.repo, f.path);
     return Tree.row(h('div', { class: `scm-file group/row s-${f.letter} text-on-surface current:bg-primary-container current:text-on-primary-container`, role: 'button', tabindex: 0, 'data-repo': repo.repo, 'data-path': f.path, 'data-letter': f.letter,

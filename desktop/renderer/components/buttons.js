@@ -4,7 +4,7 @@
 
   const BUTTON = {
     filled: 'border-0 bg-primary text-on-primary hover:shadow-level-1',
-    tonal: 'border-0 bg-secondary-container text-on-secondary-container hover:shadow-level-1',
+    tonal: 'border-0 bg-primary-container text-on-primary-container hover:shadow-level-1',
     elevated: 'border-0 bg-surface-container-low text-primary shadow-level-1 hover:shadow-level-2',
     outlined: 'border border-outline-variant bg-transparent text-on-surface-variant disabled:border-on-surface/12',
     error: 'border border-error bg-transparent text-error disabled:border-on-surface/12',
@@ -31,9 +31,9 @@
   const ICON_BUTTON = {
     standard: { off: 'border-0 bg-transparent text-on-surface-variant', on: 'border-0 bg-transparent text-primary', disabled: 'disabled:border-on-surface/12' },
     filled: { off: 'border-0 bg-surface-container-highest text-primary', on: 'border-0 bg-primary text-on-primary', plain: 'border-0 bg-primary text-on-primary', disabled: FILLED_DISABLED },
-    tonal: { off: 'border-0 bg-surface-container-highest text-on-surface-variant', on: 'border-0 bg-secondary-container text-on-secondary-container', plain: 'border-0 bg-secondary-container text-on-secondary-container', disabled: FILLED_DISABLED },
+    tonal: { off: 'border-0 bg-surface-container-highest text-on-surface-variant', on: 'border-0 bg-primary-container text-on-primary-container', plain: 'border-0 bg-primary-container text-on-primary-container', disabled: FILLED_DISABLED },
     outlined: { off: 'border border-outline-variant bg-transparent text-on-surface-variant', on: 'border-0 bg-inverse-surface text-inverse-on-surface', disabled: 'disabled:border-on-surface/12' },
-    quiet: { off: 'border-0 bg-transparent text-on-surface-variant', on: 'border-0 bg-secondary-container text-on-secondary-container', disabled: 'disabled:border-on-surface/12' },
+    quiet: { off: 'border-0 bg-transparent text-on-surface-variant', on: 'border-0 bg-primary-container text-on-primary-container', disabled: 'disabled:border-on-surface/12' },
   };
   function iconButton({ icon: name, label, variant = 'standard', toggle = false, selected = false, size = 28, disabled, onClick } = {}) {
     const look = ICON_BUTTON[variant];
@@ -74,10 +74,20 @@
   const buttonGroup = ({ buttons = [], label } = {}) =>
     h('div', { role: 'group', 'aria-label': label, class: 'button-group inline-flex items-center gap-0.5 rounded-full bg-surface-container-high p-1 shadow-level-2' }, buttons);
 
+  // M3 Expressive's split button: the action and its menu's arrow 2px apart, outer corners round, inner ones 4px;
+  // a press rounds the inner corners up, an open menu rounds the arrow and turns it over (theme.css).
+  function splitButton({ label, icon: name, disabled, onClick, menuLabel, items = [] } = {}) {
+    const lead = pressMorph(button({ label, icon: name, disabled, onClick }), ['14px', '8px', '8px', '14px']);
+    const arrow = pressMorph(iconButton({ icon: 'keyboard_arrow_down', label: menuLabel, variant: 'filled', disabled,
+      onClick: () => root.M3.menu({ label: menuLabel, items }).open(arrow, { align: 'end' }) }), ['8px', '14px', '14px', '8px']);
+    arrow.setAttribute('aria-haspopup', 'menu');
+    return h('div', { class: 'split-button flex gap-0.5' }, lead, arrow);
+  }
+
   // A small floating bar of worded actions, the chat's Latest pill's look (a selection's Copy all and Copy to notepad).
   // A press keeps the page's selection.
   function actionPill({ actions = [], label } = {}) {
-    const el = h('div', { role: 'toolbar', 'aria-label': label, class: 'inline-flex h-8 items-center gap-0.5 rounded-small bg-surface-container-high px-1 font-sans shadow-level-2' },
+    const el = h('div', { role: 'toolbar', 'aria-label': label, class: 'inline-flex h-8 items-center gap-0.5 rounded-full bg-surface-container-high px-1 font-sans shadow-level-2' },
       actions.flatMap((a, i) => {
         const b = button({ label: a.label, icon: a.icon, variant: 'quiet', onClick: a.onClick });
         b.dataset.act = a.id;
@@ -118,5 +128,5 @@
     return h('div', { class: 'flex items-center gap-3' }, save, buttonGroup({ buttons: [more] }));
   }
 
-  Object.assign(root.M3, { button, iconButton, buttonGroup, actionPill, fab, editActions });
+  Object.assign(root.M3, { button, iconButton, buttonGroup, splitButton, actionPill, fab, editActions });
 })(window);

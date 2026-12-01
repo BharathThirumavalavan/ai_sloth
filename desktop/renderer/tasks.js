@@ -217,7 +217,7 @@ async function makeTask() {
   return r.ok ? null : ntSaid(r.status || '', true);  // made: the window loads again on the new task
 }
 
-Tabs.register('newtask', { view: 'newtask', name: () => 'New task', title: () => 'A new task\'s folder: a worktree per repository', glyph: 'add_task', icon: () => M3.icon('add_task', { size: 16, cls: 'text-task-primary' }), paint: (t, { host }) => paintNewTask(host) });
+Tabs.register('newtask', { view: 'newtask', name: () => 'New task', title: () => 'A new task\'s folder: a worktree per repository', glyph: 'add_task', icon: () => M3.icon('add_task', { size: 16, cls: 'text-tertiary' }), paint: (t, { host }) => paintNewTask(host) });
 
 function wireTasks() {
   $('#task-pick').replaceWith(withId(M3.button({ label: 'Choose a folder…', icon: 'folder_open', variant: 'outlined', onClick: pickTaskFolder }), 'task-pick'));

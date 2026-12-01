@@ -8,7 +8,7 @@
   function filterChip({ label, selected = false, disabled, size = 'small', onChange } = {}) {
     const check = h('span', { class: 'inline-flex shrink-0 justify-start overflow-hidden', style: { width: selected ? '18px' : '0px' } }, icon('check', { size: 14 }));
     const el = h('button', { type: 'button', disabled, 'aria-pressed': String(selected),
-      class: `${size === 'medium' ? CHIP.replace('h-6', 'h-7') : CHIP} border border-outline-variant bg-transparent pl-2 pr-3 text-on-surface-variant aria-pressed:border-transparent aria-pressed:bg-secondary-container aria-pressed:text-on-secondary-container aria-pressed:hover:shadow-level-1 disabled:border-on-surface/12 aria-pressed:disabled:bg-on-surface/12 aria-pressed:disabled:text-on-surface/38` },
+      class: `${size === 'medium' ? CHIP.replace('h-6', 'h-7') : CHIP} border border-outline-variant bg-transparent pl-2 pr-3 text-on-surface-variant aria-pressed:border-transparent aria-pressed:bg-primary-container aria-pressed:text-on-primary-container aria-pressed:hover:shadow-level-1 disabled:border-on-surface/12 aria-pressed:disabled:bg-on-surface/12 aria-pressed:disabled:text-on-surface/38` },
     check, h('span', { class: 'px-1', text: label }));
     el.addEventListener('click', () => {
       const on = el.getAttribute('aria-pressed') !== 'true';
@@ -108,9 +108,10 @@
   const SWITCH_SIZE = { inner: 20, off: 12, on: 16, pressed: 20, xOff: 10, xOn: 26 };
   function switchControl({ selected = false, disabled, label, onChange } = {}) {
     const glyph = icon('check', { size: 12, cls: 'opacity-0 transition-opacity duration-150 ease-effects-fast' });
-    const handle = h('span', { class: 'absolute flex items-center justify-center rounded-full bg-outline text-on-primary-container transition-colors duration-150 ease-effects-fast' }, glyph);
+    // the state layer: a halo round the handle, 8% of on-surface (primary when on) under the pointer
+    const handle = h('span', { class: 'absolute flex items-center justify-center rounded-full bg-outline text-on-primary-container ring-8 ring-transparent transition duration-150 ease-effects-fast group-hover/switch:ring-on-surface/8 group-aria-checked/switch:group-hover/switch:ring-primary/8 group-disabled/switch:ring-transparent' }, glyph);
     const el = h('button', { type: 'button', role: 'switch', disabled, 'aria-label': label,
-      class: 'relative m-0 box-border inline-block h-6 w-10 shrink-0 cursor-pointer rounded-full border-2 border-outline bg-surface-container-highest p-0 outline-none transition-colors duration-150 ease-effects-fast focus-visible:outline-solid focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-secondary aria-checked:border-primary aria-checked:bg-primary disabled:cursor-default disabled:opacity-38' },
+      class: 'group/switch relative m-0 box-border inline-block h-6 w-10 shrink-0 cursor-pointer rounded-full border-2 border-outline bg-surface-container-highest p-0 outline-none transition-colors duration-150 ease-effects-fast focus-visible:outline-solid focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-primary aria-checked:border-primary aria-checked:bg-primary disabled:cursor-default disabled:opacity-38' },
     handle);
     let on = selected, pressed = false;
     const place = (instant) => {

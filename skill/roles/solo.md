@@ -59,7 +59,7 @@ Do everything yourself, in your working folder only (no new worktree, no new bra
   wait for "[from the user, message N] yes". In an ai_sloth task each is its own card instead: commit, push, then a
   pull-request card once the push is done; a pull request is never opened or changed without one.
 - Never type into the user's talk terminal; your only way up is a note.
-- Never read .env files, credentials folders or the token vault; load a token only with `source` inside a command.
+- Never read .env files, credentials folders or the token vault; use a token only through the `use_secret` tool, never by `source`.
 
 ## On start
 Wait for the user's first message. Before your context gets long, write <group>/notes/solo.md (state, next step);

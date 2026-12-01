@@ -34,16 +34,16 @@ app.whenReady().then(async () => {
       const shown = (attr, value, prop) => js(`const p = document.body.appendChild(document.createElement('i')); p.setAttribute('${attr}', '${value}'); const c = __rgb(getComputedStyle(p).${prop}); p.remove(); return c`);
       const roles = (names) => Promise.all(names.map((n) => shown('style', `color: var(--color-${n})`, 'color')));
       const hex = (list) => list.map((x) => `rgb(${[0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16)).join(', ')})`);
-      const TODAY = { surface: '111415', 'surface-container-low': '191c1d', 'surface-container-highest': '323536', 'on-surface': 'e1e3e3', outline: '8a9295', primary: '51d7ef',
-        'on-primary': '003740', 'primary-container': '004e5a', 'on-primary-container': 'a1efff', 'secondary-container': '36484d', tertiary: 'fca675', 'on-tertiary': '472511', 'tertiary-container': 'b2540c', 'on-tertiary-container': 'fff2e9', green: '99fb8b', 'on-green': '13390e' };
+      const TODAY = { surface: '111415', 'surface-container-low': '191c1d', 'surface-container-highest': '323536', 'on-surface': 'e1e3e3', outline: '8a9295', primary: '92cee0',
+        'on-primary': '033541', 'primary-container': '014d5e', 'on-primary-container': 'bfe8f5', 'secondary-container': '702f00', tertiary: 'c4c3ea', 'on-tertiary': '2d2c44', 'tertiary-container': '424062', 'on-tertiary-container': 'deddf9', green: '99fb8b', 'on-green': '13390e' };
       assert.deepEqual(await roles(Object.keys(TODAY)), hex(Object.values(TODAY)));
       await js(`document.documentElement.style.setProperty('--theme-primary', '#6750a4'); document.documentElement.style.setProperty('--theme-background', '#1c1b1f')`);
       const alt = [await roles(['on-primary', 'primary-container', 'on-primary-container', 'surface-container-low', 'on-surface', 'secondary']), await shown('class', 'bg-primary-container', 'backgroundColor')];
       await js(`document.documentElement.removeAttribute('style')`);
-      assert.deepEqual(alt, [hex(['f0e7ff', '473c69', 'e3d6ff', '252328', 'e3e2e4', 'b1cbd1']), hex(['473c69'])[0]], 'a dark primary takes light text; secondary stays as it was');
+      assert.deepEqual(alt, [hex(['f1e2ff', '4b2f85', 'e3d5ff', '252328', 'e3e2e4', 'ffb685']), hex(['4b2f85'])[0]], 'a dark primary takes light text; secondary stays as it was');
     });
 
-    await step('state layers: 8% hover, 10% focus and pressed, none when disabled; focus ring 3px secondary', async () => {
+    await step('state layers: 8% hover, 10% focus and pressed, none when disabled; focus ring 3px primary', async () => {
       const layers = await js(`return [...document.querySelectorAll('#sec-button button')].slice(0, 5)
         .map((b) => [getComputedStyle(b, '::before').opacity, getComputedStyle(b).outlineStyle, getComputedStyle(b).outlineWidth])`);
       assert.deepEqual(layers, [['0', 'none', '3px'], ['0.08', 'none', '3px'], ['0.1', 'solid', '3px'], ['0.1', 'none', '3px'], ['0', 'none', '3px']]);
@@ -103,7 +103,7 @@ app.whenReady().then(async () => {
         const pill = (id) => row(id).querySelector('.rounded-full.h-full');
         return [row('app').getAttribute('aria-selected'), row('types').getAttribute('aria-selected'), pill('app').getBoundingClientRect().width, pill('types').getBoundingClientRect().width === row('types').getBoundingClientRect().width,
           __rgb(getComputedStyle(pill('types')).backgroundColor)]`);
-      assert.deepEqual(r, ['false', 'true', 0, true, 'rgb(0, 78, 90)'], 'the selected row on the tonal teal');
+      assert.deepEqual(r, ['false', 'true', 0, true, 'rgb(1, 77, 94)'], 'the selected row on the tonal teal');
     });
 
     await step('the rail: the active pill moves to the clicked item and its icon fills; the pill is the tonal teal, not the filled one', async () => {
@@ -111,7 +111,7 @@ app.whenReady().then(async () => {
         const it = rail.querySelector('[data-id=search]'), pill = it.querySelector('.rounded-full.h-full');
         return [it.getAttribute('aria-current'), it.querySelector('.icon').classList.contains('icon-filled'), pill.getBoundingClientRect().width,
           rail.querySelector('[data-id=files] .rounded-full.h-full').getBoundingClientRect().width, __rgb(getComputedStyle(pill).backgroundColor), __rgb(getComputedStyle(it.querySelector('.icon')).color)]`);
-      assert.deepEqual(r, ['page', true, 40, 0, 'rgb(0, 78, 90)', 'rgb(161, 239, 255)']);
+      assert.deepEqual(r, ['page', true, 40, 0, 'rgb(1, 77, 94)', 'rgb(191, 232, 245)']);
     });
 
     await step('tabs: the pill slides to the chosen tab and takes its width', async () => {
@@ -121,10 +121,10 @@ app.whenReady().then(async () => {
       assert.deepEqual(r, ['true', 0, 0]);
     });
 
-    await step('filter chip: selecting it fills it with secondary-container and grows its check', async () => {
+    await step('filter chip: selecting it fills it with primary-container and grows its check', async () => {
       const r = await js(`const c = document.querySelector('#sec-chip-filter button'); c.click(); await new Promise((r) => setTimeout(r, ${SETTLE}));
         return [c.getAttribute('aria-pressed'), __rgb(getComputedStyle(c).backgroundColor), c.firstElementChild.getBoundingClientRect().width]`);
-      assert.deepEqual(r, ['true', 'rgb(54, 72, 77)', 18]);
+      assert.deepEqual(r, ['true', 'rgb(1, 77, 94)', 18]);
     });
 
     await step('filter chip size medium is 28px tall, the small one 24px; a bubble aligned center sits centred whoever sent it', async () => {
@@ -163,7 +163,7 @@ app.whenReady().then(async () => {
         const fr = f.getBoundingClientRect(), mr = menu().getBoundingClientRect(), picked = menu().querySelector('[aria-checked=true]');
         return [shown, f.getAttribute('aria-expanded'), rows(), __rgb(getComputedStyle(picked).color), Math.round(mr.top - fr.bottom), Math.round(mr.width) >= 240]`);
       assert.deepEqual(r, [['sonnet', 'ModelSonnetexpand_more', 'false'], 'true',
-        [['Opus', 'false', false, false], ['Sonnet', 'true', true, true], ['Haiku', 'false', false, false]], 'rgb(81, 215, 239)', 4, true]);
+        [['Opus', 'false', false, false], ['Sonnet', 'true', true, true], ['Haiku', 'false', false, false]], 'rgb(146, 206, 224)', 4, true]);
     });
     await step('dropdown: Down moves, a letter jumps, Enter picks (value, change event, onChange) and the keyboard goes back to the field', async () => {
       await js(`window.__dd = []; const f = document.getElementById('dd-test'); f.addEventListener('change', () => __dd.push('change ' + f.value))`);
@@ -251,8 +251,35 @@ app.whenReady().then(async () => {
       const r = await js(`let got = ''; const p = M3.actionPill({ label: 'The selection', actions: [{ id: 'a', icon: 'content_copy', label: 'Copy all', onClick: () => { got += 'a'; } }, { id: 'b', icon: 'note_stack_add', label: 'Copy to notepad', onClick: () => { got += 'b'; } }] });
         document.body.append(p); const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true }); p.querySelector('[data-act=b]').dispatchEvent(down);
         p.querySelector('[data-act=a]').click(); p.querySelector('[data-act=b]').click();
-        const out = [p.getAttribute('role'), [...p.querySelectorAll('button')].map((x) => x.textContent), p.querySelectorAll('[aria-hidden=true].w-px').length, down.defaultPrevented, got]; p.remove(); return out`);
-      assert.deepEqual(r, ['toolbar', ['content_copyCopy all', 'note_stack_addCopy to notepad'], 1, true, 'ab']);
+        const out = [p.getAttribute('role'), [...p.querySelectorAll('button')].map((x) => x.textContent), p.querySelectorAll('[aria-hidden=true].w-px').length, down.defaultPrevented, got, M3.cornerRadius(p) * 2 === p.offsetHeight]; p.remove(); return out`);
+      assert.deepEqual(r, ['toolbar', ['content_copyCopy all', 'note_stack_addCopy to notepad'], 1, true, 'ab', true], 'a full pill, as the button group is');
+    });
+
+    await step('split button, M3 Expressive: two 28px halves 2px apart, outer corners round, inner ones 4px; a press rounds the inner ones to 8px; the open menu rounds the arrow and turns it over', async () => {
+      const r = await js(`const wait = () => new Promise((r) => setTimeout(r, ${SETTLE}));
+        const shape = (b) => { const s = getComputedStyle(b); return ['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius'].map((k) => parseFloat(s[k])).join(' '); };
+        const sp = document.querySelector('#sec-button-group .split-button'), [lead, arrow] = sp.children, out = [lead.offsetHeight, arrow.offsetWidth, arrow.getBoundingClientRect().left - lead.getBoundingClientRect().right, shape(lead), shape(arrow)];
+        lead.dispatchEvent(new PointerEvent('pointerdown')); await wait(); out.push(shape(lead)); lead.dispatchEvent(new PointerEvent('pointerup')); await wait(); out.push(shape(lead));
+        arrow.click(); await wait(); out.push(arrow.getAttribute('aria-expanded'), shape(arrow), getComputedStyle(arrow.querySelector('.icon')).rotate, [...[...document.querySelectorAll('[role=menu][aria-label="Commit actions"]')].at(-1).querySelectorAll('[role^=menuitem]')].map((m) => m.textContent.trim()));
+        arrow.click(); await wait(); out.push(arrow.getAttribute('aria-expanded'), shape(arrow), getComputedStyle(arrow.querySelector('.icon')).rotate);
+        return out`);
+      assert.deepEqual(r, [28, 28, 2, '14 4 4 14', '4 14 14 4', '14 8 8 14', '14 4 4 14', 'true', '14 14 14 14', '180deg', ['uploadCommit & Push', 'syncCommit & Sync'], 'false', '4 14 14 4', 'none']);
+    });
+
+    await step('switch: under the pointer an 8px halo round its handle, 8% of on-surface off and of primary on', async () => {
+      const halo = async (on) => {
+        const [x, y] = await js(`window.__sw?.remove(); window.__sw = Object.assign(M3.switchControl({ label: 'Halo', selected: ${on} }), { style: 'position: fixed; left: 40px; top: 40px; z-index: 99' }); document.body.append(__sw);
+          const q = __sw.getBoundingClientRect(); return [Math.round(q.left + q.width / 2), Math.round(q.top + q.height / 2)]`);
+        win.webContents.sendInputEvent({ type: 'mouseMove', x, y });
+        await sleep(400);
+        return js(`const m = getComputedStyle(__sw.firstChild).boxShadow.match(/([a-z]+\\([^)]*\\)) 0px 0px 0px 8px/); return m && __rgba(m[1])`);
+      };
+      const [off, on] = [await halo(false), await halo(true)];
+      win.webContents.sendInputEvent({ type: 'mouseMove', x: 1, y: 1 });
+      await js('__sw.remove()');
+      const want = await js(`return ['on-surface', 'primary'].map((n) => { const p = document.body.appendChild(document.createElement('i')); p.style.color = 'var(--color-' + n + ')'; const c = __rgba(getComputedStyle(p).color); p.remove(); return c; })`);
+      sameColour(off, [...want[0].slice(0, 3), 20]);  // 8% of 255
+      sameColour(on, [...want[1].slice(0, 3), 20]);
     });
 
     await step('chat input: send is off until there is text; Enter sends and clears', async () => {
@@ -466,7 +493,7 @@ app.whenReady().then(async () => {
         f.input.value = 'retry'; f.input.dispatchEvent(new Event('input')); ww.click(); re.click();
         document.body.append(f); const boxes = [__rgb(getComputedStyle(mc).backgroundColor), __rgb(getComputedStyle(re).backgroundColor)]; f.remove();
         return [before, [mc, ww, re].map((b) => b.getAttribute('aria-label') + ' ' + b.getAttribute('aria-pressed')), boxes, seen]`);
-      assert.deepEqual(r, [['false', 'true', 'false'], ['Match case false', 'Whole word false', 'Regular expression true'], ['rgba(0, 0, 0, 0)', 'rgb(54, 72, 77)'], [
+      assert.deepEqual(r, [['false', 'true', 'false'], ['Match case false', 'Whole word false', 'Regular expression true'], ['rgba(0, 0, 0, 0)', 'rgb(1, 77, 94)'], [
         { text: 'retry', matchCase: false, wholeWord: true, regex: false },
         { text: 'retry', matchCase: false, wholeWord: false, regex: false },
         { text: 'retry', matchCase: false, wholeWord: false, regex: true }]]);
@@ -501,7 +528,7 @@ app.whenReady().then(async () => {
         'New rule from chatNo default exports·TypeScript·eslint import/no-default-exportApproveReject', ['approve', 'reject']]);
     });
 
-    await step('keyboard focus shows the 3px or 2px secondary ring on the approval tick and the switch', async () => {
+    await step('keyboard focus shows the 3px or 2px primary ring on the approval tick and the switch', async () => {
       if (!win.webContents.debugger.isAttached()) win.webContents.debugger.attach();
       await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });  // an offscreen page never has focus
       const r = await js(`return [M3.approvalTick({ label: 'ok' }), M3.switchControl({ label: 'Wrap' })].map((el) => {
@@ -529,7 +556,7 @@ app.whenReady().then(async () => {
         const x = tab.lastElementChild, label = x.getAttribute('aria-label'); x.click();
         const left = [...strip.children].map((c) => [c.firstElementChild === picture, c.textContent]); strip.remove();
         return [look, label, calls, left]`);
-      assert.deepEqual(r, [['rgb(54, 72, 77)', 'rgba(0, 0, 0, 0)', '1', '0'], 'Hide (keeps running)', ['select app', 'select app', 'hide'], [[true, 'app.tsclose']]]);
+      assert.deepEqual(r, [['rgb(1, 77, 94)', 'rgba(0, 0, 0, 0)', '1', '0'], 'Hide (keeps running)', ['select app', 'select app', 'hide'], [[true, 'app.tsclose']]]);
     });
 
     await step('editor tab with onClose: a note after the name; a dot shown at rest in place of the ×; the × fires onClose and the tab stays for the page to redraw', async () => {
@@ -638,8 +665,8 @@ app.whenReady().then(async () => {
     await step('connected button group, extra small: 32px tonal buttons 2px apart with 8px inner corners; the picked one filled in the primary, squarer and with a check; a click or an arrow key moves the pick', async () => {
       const r = await js(`const wait = () => new Promise((r) => setTimeout(r, ${SETTLE})), role = (n) => { const p = document.body.appendChild(document.createElement('i')); p.style.color = 'var(--color-' + n + ')'; const c = __rgb(getComputedStyle(p).color); p.remove(); return c; };
         const shape = (b) => { const s = getComputedStyle(b); return ['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius'].map((k) => Math.min(parseFloat(s[k]), b.offsetHeight / 2)).join(' '); };
-        const look = (b) => [b.getAttribute('role'), b.getAttribute('aria-checked'), b.offsetHeight, shape(b), __rgb(getComputedStyle(b).backgroundColor) === role(b.getAttribute('aria-checked') === 'true' ? 'primary' : 'secondary-container'),
-          __rgb(getComputedStyle(b).color) === role(b.getAttribute('aria-checked') === 'true' ? 'on-primary' : 'on-secondary-container'), !!b.querySelector('.icon')?.offsetWidth === (b.getAttribute('aria-checked') === 'true')];
+        const look = (b) => [b.getAttribute('role'), b.getAttribute('aria-checked'), b.offsetHeight, shape(b), __rgb(getComputedStyle(b).backgroundColor) === role(b.getAttribute('aria-checked') === 'true' ? 'primary' : 'primary-container'),
+          __rgb(getComputedStyle(b).color) === role(b.getAttribute('aria-checked') === 'true' ? 'on-primary' : 'on-primary-container'), !!b.querySelector('.icon')?.offsetWidth === (b.getAttribute('aria-checked') === 'true')];
         const got = [], g = M3.connectedGroup({ label: 'Where this applies', selected: 'all', options: [{ id: 'all', label: 'Every task' }, { id: 'task', label: 'This task only' }], onChange: (v) => got.push(v) });
         document.body.append(g); const [a, b] = g.children;
         const before = [g.getAttribute('role'), look(a), look(b), Math.round(b.getBoundingClientRect().left - a.getBoundingClientRect().right)];

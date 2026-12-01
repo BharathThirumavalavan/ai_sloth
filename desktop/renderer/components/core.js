@@ -57,8 +57,8 @@
   const loose = (el) => { el.style.borderRadius = ''; for (const k of CORNERS) el.style[k] = ''; };
 
   // M3 Expressive's button shapes, one rule for every button: round at rest, the medium corner while a toggle is
-  // selected, the small corner while pressed, on a smooth spring with no bounce; a floating button keeps the large corner.
-  const SHAPE = { rest: 'rounded-full', selected: 'rounded-medium', floating: 'rounded-large', pressed: '8px', spring: 'standard' };
+  // selected, the small corner while pressed, on the fast effects spring with no bounce; a floating button keeps the large corner.
+  const SHAPE = { rest: 'rounded-full', selected: 'rounded-medium', floating: 'rounded-large', pressed: '8px', spring: 'effects-fast' };
   // A connected button group (.button-group) tightens its buttons' inner corners: theme.css.
 
   // The corners of one element or several spring from the old shape to the new one, then the classes own it again.
@@ -70,22 +70,25 @@
   // A toggle's shape: round, or the medium corner while selected.
   const selectShape = (el, on) => { el.classList.remove(SHAPE.rest, SHAPE.selected); el.classList.add(on ? SHAPE.selected : SHAPE.rest); };
 
-  const pressing = new WeakSet();
+  // pressed: one corner for all four, or four (a split button's halves); a later call changes it
+  const pressing = new WeakMap();
   function pressMorph(el, pressed = SHAPE.pressed) {
-    if (pressing.has(el)) return el;
-    pressing.add(el);
+    const wired = pressing.has(el);
+    pressing.set(el, [].concat(pressed));
+    if (wired) return el;
     let held = false;
+    const shape = () => { const p = pressing.get(el); return CORNERS.map((_, i) => p[i] ?? p[0]); };
     const down = () => {
       if (el.disabled || el.getAttribute('aria-disabled') === 'true' || held) return;
       held = true;
-      cornersTo(el, corners(el), pressed);
+      cornersTo(el, corners(el), shape());
     };
     const up = () => {
       if (!held) return;
       held = false;
       loose(el);
       const to = corners(el);  // the shape the classes give now: a toggle pressed into selected rests square
-      cornersTo(el, [pressed, pressed, pressed, pressed], to).then(() => { if (!held) loose(el); });
+      cornersTo(el, shape(), to).then(() => { if (!held) loose(el); });
     };
     el.addEventListener('pointerdown', down);
     for (const e of ['pointerup', 'pointerleave', 'pointercancel', 'blur']) el.addEventListener(e, up);
@@ -97,6 +100,56 @@
   const pressShapes = (selector) => document.addEventListener('pointerdown', (e) => { const el = e.target.closest?.(selector); if (el) pressMorph(el); }, true);
 
   const enter = (el) => animate(el, { transform: ['translateY(8px)', 'translateY(0px)'], opacity: [0, 1] }, 'standard', { opacity: 'standard-fade' });
+
+  // The app's named motions: each moment moves the same way everywhere. Content never waits on one: it is there and
+  // usable at once, and with reduced motion none runs and no style is left behind.
+  const moving = () => !still() && !!root.Motion;
+  const fadeIn = (el) => (moving() ? animate(el, { opacity: [0, 1] }, 'effects-fast').then(() => { el.style.opacity = ''; }) : Promise.resolve());
+  const fadeOut = (el) => (moving() ? animate(el, { opacity: 0 }, 'effects-fast') : Promise.resolve());
+  const menuOpen = (el) => animate(el, { transform: ['scale(0.8)', 'scale(1)'], opacity: [0, 1] }, 'standard-spatial-fast', { opacity: 'effects-fast' });
+  const menuClose = (el) => animate(el, { transform: 'scale(0.8)', opacity: 0 }, 'standard-spatial-fast', { opacity: 'effects-fast' });
+  const pop = (el) => (moving() ? animate(el, { transform: ['scale(0)', 'scale(1)'], opacity: [0, 1] }, 'standard-spatial-fast', { opacity: 'effects-fast' }) : Promise.resolve());
+  // a selected pill grows from its middle, an unselected one shrinks back
+  const grow = (pill, on) => (on
+    ? animate(pill, { width: ['0%', '100%'], opacity: [0, 1] }, 'standard-spatial-default', { opacity: 'effects-fast' })
+    : animate(pill, { width: '0%', opacity: 0 }, 'effects-fast'));
+  // an indicator that lives in its strip slides to its new place and size
+  const slide = (el, to) => animate(el, to, 'standard-spatial-default');
+
+  // A selection's highlight slides from the row it left to the row now picked. Both rows are there at once: only a
+  // copy of the highlight moves, under them, while the picked row's own fill waits. from: the old row or its box.
+  function highlight(from, to, mark = to) {
+    const box = to?.parentElement;
+    if (!from || !box || !moving()) return;
+    const running = box.slideStop;
+    const a = running ? running.ghost.getBoundingClientRect() : from instanceof Element ? from.getBoundingClientRect() : from;
+    running?.();
+    const b = mark.getBoundingClientRect(), c = box.getBoundingClientRect(), look = getComputedStyle(mark);
+    if (!a.width || !b.width || look.backgroundColor === 'rgba(0, 0, 0, 0)' || (a.left === b.left && a.top === b.top)) return;
+    const kept = { position: box.style.position, isolation: box.style.isolation, fill: mark.style.backgroundColor };
+    if (getComputedStyle(box).position === 'static') box.style.position = 'relative';
+    box.style.isolation = 'isolate';
+    const ghost = h('span', { 'data-slide': '', 'aria-hidden': 'true', style: { position: 'absolute', zIndex: '-1', pointerEvents: 'none',
+      left: `${b.left - c.left - box.clientLeft + box.scrollLeft}px`, top: `${b.top - c.top - box.clientTop + box.scrollTop}px`,
+      width: `${b.width}px`, height: `${b.height}px`, borderRadius: look.borderRadius, backgroundColor: look.backgroundColor } });
+    box.prepend(ghost);
+    mark.style.backgroundColor = 'transparent';
+    const stop = () => {
+      if (box.slideStop !== stop) return;
+      box.slideStop = null;
+      run.stop?.();
+      ghost.remove();
+      mark.style.backgroundColor = kept.fill;
+      Object.assign(box.style, { position: kept.position, isolation: kept.isolation });
+    };
+    stop.ghost = ghost;
+    box.slideStop = stop;
+    const run = animate(ghost, { transform: [`translate(${a.left - b.left}px, ${a.top - b.top}px)`, 'translate(0px, 0px)'],
+      width: [`${a.width}px`, `${b.width}px`], height: [`${a.height}px`, `${b.height}px`] }, 'standard-spatial-default');
+    run.then(stop, stop);
+    setTimeout(stop, 1000);  // a window that draws no frames never ends the run, and the copy must not stay among the rows
+  }
+  const motion = { enter, fadeIn, fadeOut, menuOpen, menuClose, pop, grow, slide, highlight };
 
   function arrowTarget(items, i, step, wrap = true) {
     const j = i + step;
@@ -153,5 +206,5 @@
     return target;
   }
 
-  Object.assign(M3, { h, icon, STATUS_ROLES, still, spring, animate, cornerRadius, SHAPE, selectShape, morphCorners, pressMorph, pressShapes, enter, arrowTarget, onArrows, tooltip, tooltipEl });
+  Object.assign(M3, { h, icon, STATUS_ROLES, still, spring, animate, motion, cornerRadius, SHAPE, selectShape, morphCorners, pressMorph, pressShapes, enter, arrowTarget, onArrows, tooltip, tooltipEl });
 })(window);

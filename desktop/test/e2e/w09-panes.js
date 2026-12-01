@@ -214,7 +214,7 @@ module.exports = (step, T) => {
     await T.size(1600, 1000);
   });
 
-  step('W9 a section opens and closes smoothly, never past its height, and so does a folder in Files; with reduced motion both change at once', async () => {
+  step('W9 a section opens and closes smoothly, never past its height, a folder in Files opens at once; with reduced motion both change at once', async () => {
     await T.openTab('code');
     await settled();
     const fold = (sel, wait) => T.js(`const g = document.querySelector('${sel}'), from = g.offsetHeight; g.querySelector('.fold').click(); const now = g.offsetHeight; await new Promise((r) => setTimeout(r, ${wait})); return [from, now, g.offsetHeight]`);
@@ -235,9 +235,9 @@ module.exports = (step, T) => {
     await T.click(`${editors} .fold`);
     await settled();
     const dir = `document.querySelector('#grp-files .ft-dir[data-path="many"]')`;
-    const opening = await T.js(`const k = ${dir}.nextElementSibling; ${dir}.click(); await new Promise((r) => setTimeout(r, 60)); return [k.offsetHeight, k.scrollHeight]`);
-    assert.ok(opening[0] > 0 && opening[0] < opening[1], `the folder's rows ease open (${opening[0]} of ${opening[1]}px at 60ms)`);
+    await T.js(`${dir}.click()`);
     await T.until('the folder open', `!${dir}.nextElementSibling.style.height && ${dir}.nextElementSibling.offsetHeight > 2000`);
+    assert.equal(await T.js(`return ${dir}.nextElementSibling.getAnimations().length`), 0, 'the folder\'s rows show at once, as VS Code\'s Explorer does');
     if (!T.wc.debugger.isAttached()) T.wc.debugger.attach('1.3');
     await T.wc.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     try {

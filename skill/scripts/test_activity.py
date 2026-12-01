@@ -190,6 +190,17 @@ ok("D4 reminder: set before the agent starts, it is tied when the session starts
    A.reminders(G)["builder/docs"]["agent_id"] == "a9" and told("builder", "a4") == ""
    and told("builder", "a9") == "Progress update due for builder/docs: call progress_update.")
 
+# ---- work typed into a session's terminal is what it is on: its progress row, which the window reads ----
+H = T / "handed"
+H.mkdir()
+for role, prompt in (("builder", "<hc from=\"t1-coordinator\">[group t1] BUILD Point 3 (retries) — brief: points/3.md</hc>"),
+                     ("tester", "You are the tester of the session group for issue t1."), ("tester", "<task-notification>done</task-notification>"),
+                     ("coordinator", "[group t1] BUILT Point 3 (retries)")):
+    A.hook(H, "t1", role, {"hook_event_name": "UserPromptSubmit", "prompt": prompt})
+ok("F1 a message typed to the builder becomes its row, without its tags; the start-up prompt, a notice and the coordinator's own get none",
+   [(r["agent"], r["working_on"], r["from_message"]) for r in R.jsonl(H / "progress.jsonl")] == [("builder", "BUILD Point 3 (retries) — brief: points/3.md", None)]
+   and R.work_said("builder", R.last_task(H, "builder")) == "Building: retries (3)" and R.last_task(H, "tester") is None)
+
 # ---- the Agent Smith log: the user's question from the window, then the session's asked question and its answer ----
 S = T / "smith"
 S.mkdir()

@@ -7,6 +7,8 @@ const SHELL_ICONS = {
   'split-right': 'M3 2.5h10a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM8 2.5v11',
   'split-down': 'M3 2.5h10a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM2 8h12',
   more: 'M3.5 8h.01M8 8h.01M12.5 8h.01',
+  plus: 'M8 3v10M3 8h10',
+  edit: 'M3 13l.6-2.6L11 3l2 2-7.4 7.4L3 13z',  // the terminal's New and Rename title actions, 16px as the others
 };
 function shellIcon(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -27,7 +29,7 @@ function arrowKeys(e, box, rows) {
 
 // ---- the panel under the editor groups (ctrl+j): terminals, problems ---------------------------------------------
 // register(tab) adds or changes a tab: { id (letters, digits, : . - only: the layout keeps the one shown), title, icon,
-// order, mount(el) called once with the tab's own box the first time it shows, toolbar(el) called each time it shows
+// order, drag (its tab can be dragged out: a terminal's), mount(el) called once with the tab's own box the first time it shows, toolbar(el) called each time it shows
 // with the panel's emptied tools slot, shown(el) called each time it shows }. show(id) opens the panel on that tab.
 const Panel = (() => {
   const tabs = new Map();
@@ -40,8 +42,8 @@ const Panel = (() => {
     $('#panel').hidden = $('#panel-sash').hidden = !l.panelOpen;
     $('#panel-toggle').setAttribute('aria-pressed', String(l.panelOpen));
     document.documentElement.style.setProperty('--panel-h', `${l.panelHeight}px`);
-    keyed($('#panel-tabs'), [list.map((t) => [t.id, t.title]), shown?.id], () => [...list.map((t) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(t === shown), 'data-panel': t.id,
-      class: `panel-tab state-layer relative inline-flex h-7 shrink-0 cursor-pointer items-center gap-2 rounded-full border-0 bg-transparent px-3 font-sans text-label-large text-on-surface-variant aria-selected:bg-secondary-container aria-selected:text-label-large-emphasized aria-selected:text-on-secondary-container${t === shown ? ' on' : ''}` },
+    keyed($('#panel-tabs'), [list.map((t) => [t.id, t.title]), shown?.id], () => [...list.map((t) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(t === shown), 'data-panel': t.id, ...(t.drag && { draggable: 'true' }),
+      class: `panel-tab state-layer relative inline-flex h-7 shrink-0 cursor-pointer items-center gap-2 rounded-full border-0 bg-transparent px-3 font-sans text-label-large text-on-surface-variant aria-selected:bg-primary-container aria-selected:text-label-large-emphasized aria-selected:text-on-primary-container${t === shown ? ' on' : ''}` },
     t.icon && M3.icon(t.icon, { size: 16 }), h('span', { class: 'panel-name', text: t.title }))),
     withId(M3.iconButton({ icon: 'add', label: 'New terminal', onClick: () => openShell() }), 'panel-add')]);
     if (!l.panelOpen) { painted = null; return; }
@@ -102,11 +104,10 @@ function toggleTaskQuick(show = $('#task-quick').hidden) {
 
 
 const RAIL = [
-  { id: 'chat', icon: 'forum', label: 'Chat: the chat with the coordinator, and the task\'s steps (ctrl+alt+i)' },
+  { id: 'chat', icon: 'forum', label: 'Chats: the chat with the coordinator, the task\'s steps and its members (ctrl+alt+i)' },
   { id: 'code', icon: 'folder_open', label: 'Code: changes and files' },
   { id: 'search', icon: 'search', label: 'Search: find and replace in the task\'s files (ctrl+shift+f)' },
   { id: 'scm', icon: 'fork_right', label: 'Source control: changes and commits' },
-  { id: 'team', icon: 'groups', label: 'Team: the agents of this task' },
   { id: 'notes', icon: 'description', label: 'Notes: notepad and secrets' },
   { id: 'rules', icon: 'gavel', label: 'Rules: the lint rules, and the notepads every task follows' },
   { id: 'skills', icon: 'psychology', label: 'Skills: what the team\'s sessions know how to do' },
@@ -185,7 +186,7 @@ function buildShell() {
   api.call('settings_get').then((o) => { if (o?.user) paintUser(o.user); Settings.applyTheme(o?.theme); });
 }
 
-const taskIcon = (b) => { b.querySelector('.icon').classList.add('text-task-primary'); return b; };  // a task's icon in the task colour, its words as they are
+const taskIcon = (b) => { b.querySelector('.icon').classList.add('text-tertiary'); return b; };  // a task's icon in the task colour, its words as they are
 const tasksButton = (open) => taskIcon(withId(M3.button({ label: 'Tasks', icon: 'view_kanban', variant: open ? 'tonal' : 'text', onClick: () => Board.toggle() }), 'tasks-open', { 'aria-pressed': String(open), 'data-task-area': '' }));  // its words and fill in the task colour too
 
 function paintRail(tab, shown) {
@@ -193,7 +194,11 @@ function paintRail(tab, shown) {
   for (const b of rail.querySelectorAll('[data-id]')) b.hidden = !shown.includes(b.dataset.id);
   rail.setActive(S.layout.sideOpen && S.layout.activity !== 'settings' ? tab : null);
 }
-const railBadge = (part, badge) => $(`#activity [data-badge="${part}"]`).replaceChildren(...(badge ? [badge] : []));
+function railBadge(part, badge) {
+  const slot = $(`#activity [data-badge="${part}"]`), appears = !!badge && !slot.childElementCount;
+  slot.replaceChildren(...(badge ? [badge] : []));
+  if (appears) M3.motion.pop(badge);
+}
 
 // On the chat and the sessions the chip floats with the page's actions; away from them it waits hidden in the title bar,
 // so a group that closes does not take it along.
@@ -204,18 +209,26 @@ function placeAgentsChip() {
   if (slot.nextElementSibling !== before) before.before(slot);
 }
 
+// The Team part, the agent's row taking the keys (Enter opens its terminal).
+function showInTeam(role) {
+  showSidePart('team');
+  $(`#grp-team .card[data-role="${CSS.escape(role)}"]:not(.smith)`)?.focus({ focusVisible: true });
+}
+
 function paintAgentsChip() {
   const lines = Statusbar.agentLines(S.team?.progress || [], (S.st?.waiting.length || 0) > 0);
   const background = (role) => (S.team?.board || []).filter((r) => r.parent === role && !['done', 'closed'].includes(r.state));
   const agents = lines.map((l) => ({ role: l.role, name: capital(l.role), doing: l.doing, children: background(l.role),
-    status: { working: 'working', waiting: 'working', question: 'working', stopped: 'closed' }[l.state] || 'idle' }));
+    status: { working: 'working', waiting: 'working', question: 'working', stopped: 'closed' }[l.state] || 'idle',
+    tools: [{ icon: 'terminal', label: `Open the ${l.role}'s terminal`, onClick: () => go('peek', { role: l.role }) },
+      { icon: 'left_panel_open', label: `Show the ${l.role} in the side bar`, onClick: () => showInTeam(l.role) }] }));
   const key = JSON.stringify(agents), slot = S.agentsSlot;
   if (!agents.length || slot.dataset.key === key) return;
   slot.dataset.key = key;
   const open = $('#agents-chip')?.getAttribute('aria-expanded') === 'true';
   $('#agents-chip')?.close();
   const session = (a) => go('peek', { role: a.role });
-  slot.replaceChildren(withId(M3.agentsChip({ agents, size: 48, onSelect: session, onDetail: session, onLink: openChip }), 'agents-chip'));
+  slot.replaceChildren(withId(M3.agentsChip({ agents, size: 48, onSelect: session, onLink: openChip }), 'agents-chip'));
   placeAgentsChip();
   if (open) $('#agents-chip').open();
 }
@@ -260,7 +273,7 @@ const Board = (() => {
 
 const QUICK_ROW = 'state-layer m-0 flex min-h-10 w-full shrink-0 cursor-pointer items-center gap-3 rounded-medium border-0 bg-transparent px-3 text-left font-sans text-body-medium text-on-surface';
 function wireShell() {
-  for (const [id, name] of [['task-new', 'add'], ['task-board', 'view_kanban'], ['task-manage', 'tune']]) withId($(`#${id}`), null, { class: QUICK_ROW }).prepend(M3.icon(name, { cls: 'text-task-primary' }));
+  for (const [id, name] of [['task-new', 'add'], ['task-board', 'view_kanban'], ['task-manage', 'tune']]) withId($(`#${id}`), null, { class: QUICK_ROW }).prepend(M3.icon(name, { cls: 'text-tertiary' }));
   $('#task-board').addEventListener('click', () => Board.toggle(true));
   $('#command-center').addEventListener('click', () => toggleTaskQuick());
   $('#task-quick').addEventListener('click', (e) => { if (e.target.closest('button')) toggleTaskQuick(false); });
@@ -269,9 +282,24 @@ function wireShell() {
   // a click on the picked part again folds the side bar, so the rail's own clicks are read here
   $('#activity').addEventListener('click', (e) => { const b = e.target.closest('nav [data-id]'); if (b) showSideTab(b.dataset.id); });
   $('#side-toggle').addEventListener('click', () => toggleSide());
+  // a side bar row made current in place: its highlight slides over from the row of its part that was current
+  const had = (r) => (r.oldValue || '').split(' ').includes('current');
+  new MutationObserver((recs) => {
+    const won = recs.find((r) => !had(r) && r.target.classList.contains('current'))?.target;
+    const lost = won && recs.find((r) => had(r) && !r.target.classList.contains('current') && r.target.closest('.group') === won.closest('.group'))?.target;
+    if (lost?.isConnected) M3.motion.highlight(lost, won);
+  }).observe($('#side'), { subtree: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true });
   $('#panel-toggle').addEventListener('click', () => Panel.toggle());
   $('#panel-close').addEventListener('click', () => Panel.toggle(false));
   $('#panel-tabs').addEventListener('click', (e) => { const t = e.target.closest('[data-panel]'); if (t) Panel.show(t.dataset.panel); });
+  $('#panel-tabs').addEventListener('dragstart', (e) => {  // a terminal's tab, to an editor strip (docs.js wireGroup's drop)
+    const t = e.target.closest?.(`[data-panel^="${SHELL_TAB}"]`);
+    if (!t) return;
+    D.drag = { shell: shellName(t.dataset.panel) };
+    e.dataTransfer?.setData('text/plain', t.dataset.panel);
+    document.body.classList.add('tab-dragging');
+  });
+  $('#panel-tabs').addEventListener('dblclick', (e) => { const t = e.target.closest(`[data-panel^="${SHELL_TAB}"]`); if (t) renameShell(shellName(t.dataset.panel)); });
   $('#panel-sash').addEventListener('mousedown', (e) => { const foot = e.clientY + S.layout.panelHeight; drag(e, (x, y) => Panel.height(foot - y), true); });
   $('#panel-sash').addEventListener('dblclick', () => setLayout({ ...S.layout, panelHeight: Layout.PANEL.start }));
 }

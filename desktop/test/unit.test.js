@@ -228,6 +228,16 @@ test('a line of the file before a change finds its place in the file after it', 
   assert.deepEqual([3, 5, 7, 9, 10, 20, 21, 30].map((n) => Layout.toModified(n, changes)), [3, 6, 8, 10, 12, 21, 21, 30]);
 });
 
+test('discarding one change puts back only its lines: changed, added or taken out', () => {
+  const before = 'a\nb\nc\nd\ne\n', after = 'a\nB\nB2\nc\nnew\ne\n';
+  const c = (oS, oE, mS, mE) => ({ originalStartLineNumber: oS, originalEndLineNumber: oE, modifiedStartLineNumber: mS, modifiedEndLineNumber: mE });
+  assert.equal(Layout.revertChange(before, after, c(2, 2, 2, 3)), 'a\nb\nc\nnew\ne\n', 'one line became two: back to one');
+  assert.equal(Layout.revertChange(before, after, c(4, 4, 5, 5)), 'a\nB\nB2\nc\nd\ne\n', 'a line replaced: the old one back');
+  assert.equal(Layout.revertChange('a\nb\n', 'a\nx\nb\n', c(1, 0, 2, 2)), 'a\nb\n', 'an added line goes');
+  assert.equal(Layout.revertChange('a\nb\nc\n', 'a\nc\n', c(2, 2, 1, 0)), 'a\nb\nc\n', 'a removed line comes back where it was');
+  assert.equal(Layout.revertChange('a\nb\n', 'b\n', c(1, 1, 0, 0)), 'a\nb\n', 'removed from the very top');
+});
+
 const Statusbar = require('../renderer/statusbar.js');
 const row = (who, state, doing, extra = {}) => ({ who, kind: 'session', parent: null, state, doing, rows: [], step: null, total: null, at: null, ...extra });
 const helper = (parent, doing) => ({ who: 'helper', kind: 'helper', parent, state: 'working', doing, rows: [], step: null, total: null, at: null });
@@ -249,11 +259,9 @@ test('the status bar: one item per session, its words cut at 6, two helpers then
   assert.equal(Statusbar.statusItems([row('coordinator', 'working', 'Answering: is it built?')], true).left[0].state, 'working', 'at work, it is working, question or not');
 });
 
-test('the progress line: a count fills to step of total, work without one runs, no work is done', () => {
-  assert.deepEqual(Statusbar.lineState(PROGRESS), { state: 'discrete', width: 60 });
-  assert.deepEqual(Statusbar.lineState([row('coordinator', 'working', 'Answering'), row('tester', 'idle', '')]), { state: 'infinite' });
-  assert.deepEqual(Statusbar.lineState([row('tester', 'idle', '', { step: 1, total: 4 }), row('builder', 'stopped', '')]), { state: 'done' });
-  assert.deepEqual(Statusbar.lineState([row('coordinator', 'working', '', { step: 2, total: 5 })]), { state: 'infinite' }, 'the coordinator\'s plan count is not a step');
+test('no progress line over the chat: "The coordinator is working" under the messages is the sign of work', () => {
+  assert.equal(Statusbar.lineState, undefined);
+  assert.ok(!require('node:fs').readFileSync(require.resolve('../renderer/index.html'), 'utf8').includes('progress-line'));
 });
 
 test('a path with a line becomes a file link: one line, a range, never a web address or a bare host', () => {
@@ -269,10 +277,10 @@ test('comment:, note: and doc: become links to the thing they name', () => {
   assert.deepEqual(ref('x/comment:k1 comment:12 doc:Upper doc:-a'), [], 'a word inside a path, a bad id or a bad slug is plain text');
 });
 
-test('an old saved Steps or Work part opens Chat, which has the steps; Chat and Team are parts of their own', () => {
+test('an old saved Steps, Work or Team part opens Chats, which has the steps and the team', () => {
   const Layout = require('../renderer/layout.js');
-  assert.deepEqual(['steps', 'work', 'team', undefined].map((activity) => Layout.layoutOf({ activity }).activity), ['chat', 'chat', 'team', 'chat']);
-  assert.ok(Layout.ACTIVITIES.includes('chat') && Layout.ACTIVITIES.includes('team') && !Layout.ACTIVITIES.includes('steps') && !Layout.ACTIVITIES.includes('work'));
+  assert.deepEqual(['steps', 'work', 'team', undefined].map((activity) => Layout.layoutOf({ activity }).activity), ['chat', 'chat', 'chat', 'chat']);
+  assert.ok(Layout.ACTIVITIES.includes('chat') && !Layout.ACTIVITIES.includes('team') && !Layout.ACTIVITIES.includes('steps') && !Layout.ACTIVITIES.includes('work'));
 });
 
 test('terminal colours on a light screen: a light one darkens to 4.5:1 on white, a dark one and a colour name stay', () => {
@@ -280,4 +288,13 @@ test('terminal colours on a light screen: a light one darkens to 4.5:1 on white,
   assert.equal(onLight('rgb(255,175,95)'), 'rgb(149,101,54)');
   assert.equal(onLight('#3b3d42'), 'rgb(59,61,66)');
   assert.equal(onLight('var(--screen)'), 'var(--screen)');
+});
+
+test('a folder in the Files tree opens and closes at once, with no animation to wait for', () => {
+  const { fold } = require('../renderer/tree.js');
+  const el = { hidden: true };
+  fold(el, true);
+  assert.equal(el.hidden, false);
+  fold(el, false);
+  assert.equal(el.hidden, true);
 });

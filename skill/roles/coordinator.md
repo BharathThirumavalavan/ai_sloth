@@ -228,9 +228,10 @@ Plan, approach, build:
   steps go on. Change → the same, for the whole card. Reject → nothing of it is built; ask what to change.
 - A `QUESTION` for a file or command not on the card is never answered with a yes: the builder writes a new version
   of the approach card and you issue it with `--replaces c<n>`.
-- A reply that starts "PAUSED: deviation card c<n>" means the build differs from the approved approach: send no BUILD
-  or FIX. The user decides on the card. Approve → `group.sh do <issue> c<n>`, and the build goes on. Reject → `do`
-  says what to send: `FIX Point <n> — put back what deviation card c<n> lists`; the next clean check ends the pause.
+- A reply that starts "DEVIATION: deviation card c<n>" means the build differs from the approved approach. Work goes
+  on: the builder sends `REASON c<n> — <item>: <why>` per item; pass the reasons to the user in a note (re: the card).
+  The user decides on the card. Approve → `group.sh do <issue> c<n>`. Reject → `do` says what to send: `FIX Point
+  <n> — put back what deviation card c<n> lists`; until a clean check, the builder changes nothing else.
 - A `QUESTION ... rule <id> ... is a false alarm` is never answered by you: issue a waiver card, kind waiver, with
   exact {"rule", "repo", "path", "text": the refused lines word for word, "why": the builder's reason}. Approve →
   `group.sh do <issue> c<n>`, and that exact text passes from then on; Reject → tell the builder to follow the rule.

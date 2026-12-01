@@ -5,7 +5,7 @@
 @font-face { font-family: 'JetBrains Mono'; font-weight: 700; src: url('fonts/jetbrains-mono-latin-700-normal.woff2') format('woff2'); }
 
 :root {
-  --bg: var(--color-surface); --side: var(--color-surface-container-low); --band: var(--color-surface-container-high); --btn-line: var(--color-outline);
+  --bg: var(--color-surface); --side: var(--color-surface-container-low); --band: var(--color-surface-container-high); --btn-line: var(--color-outline-variant);
   --ask: var(--color-surface-container); --line: var(--color-surface-container-high); --edge: var(--color-surface-container-highest); --screen: var(--color-surface-container-lowest);
   --text: var(--color-on-surface); --body: var(--color-on-surface-variant); --dim: var(--color-outline); --dim2: var(--color-outline); --faint: var(--color-outline);
   --accent: #167d8d; --accent-text: #2ba3b7; --aqua: #b9e4e8; --amber: #d9b25f; --amber-bg: #24211a; --green: #7fbf8f; --red: #e08a7a; --ask-red: #f0998a; --ask-bg: #2a1f1f;
@@ -28,7 +28,11 @@
      Deleting is always the bin (trash) icon: alone in the side bar, the bin + "Delete" elsewhere; it asks first. */
   --ctl-h: 28px; --btn-px: 12px; --icon-w: 28px; --gap: 8px; --page-x: 24px; --dlg-pad: 20px; --side-act: 24px;
   --read-w: 800px;  /* the chat's and settings' reading column on a wide window, centred */
+  --tint: color-mix(in srgb, currentColor 8%, transparent);  /* M3's state layer on a hand-made button: 8% under the pointer, 10% pressed */
 }
+button:active { --tint: color-mix(in srgb, currentColor 10%, transparent); }
+:where(.icon-btn, button.add, .pin, .fv-copy, .tiny, .alert-cmd, .chip .remove, :is(#tasks-list, #tasks-pages) button, #pad-actions button, .group-actions > button, button.crumb, button.st-row):not([data-variant]) {
+  transition: background-color 150ms var(--ease-effects-fast); }
 /* the buttons with words: one height, one padding, words centred */
 .tiny,
 :is(#tasks-list, #tasks-pages) button:not(.icon-btn), .alert-restart, .fv-act {
@@ -40,7 +44,7 @@
   border: 0; border-radius: 9999px; color: var(--body); flex-shrink: 0; }
 /* M3 Expressive: round at rest, the medium corner while selected; the press is components/core.js's (pressShapes) */
 :is(.icon-btn, button.add, .pin)[aria-pressed="true"] { border-radius: var(--radius-medium); }
-.icon-btn:hover, button.add:hover, .pin:hover, .fv-copy:hover { background: var(--band); color: var(--text); }
+.icon-btn:hover, button.add:hover, .pin:hover, .fv-copy:hover { background: var(--tint); color: var(--text); }
 /* a page's header: the title on the left, every control in one group at the right, one height, one centre line */
 .head-tools { margin-left: auto; display: flex; align-items: center; gap: var(--gap); flex-shrink: 0; }
 #side { --ctl-h: 24px; }  /* the dense bar: rows of 24px */
@@ -61,10 +65,12 @@ pre, code, kbd, samp { font-family: var(--font-mono); }
 /* the element resets sit in a layer of their own, declared before Tailwind's, so a component's utility classes win */
 @layer reset {
   button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
-  button:focus-visible, textarea:focus-visible, input:focus-visible, [tabindex]:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+  textarea:focus-visible, input:focus-visible, [tabindex]:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
+  button:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+  :is(button.row, button.st-row):focus-visible { outline-offset: -3px; }  /* a list row's ring inside it, as its list clips */
 }
 #chat:focus-visible, #diff-body:focus-visible, #peek-screen:focus-visible, #help-box:focus-visible { outline: none; }
-.link { color: var(--aqua); cursor: pointer; }
+.link { color: var(--color-tertiary); cursor: pointer; }
 .link:hover { color: #fff; text-decoration: underline; }
 [hidden] { display: none !important; }
 ::selection { background: #167d8d88; }
@@ -105,6 +111,7 @@ section.group.solo > .side-title > button.add { visibility: visible; }
 .sash.active { background: var(--accent); transition: none; }
 .dragging, .dragging * { cursor: col-resize !important; user-select: none; }
 .dragging.rows, .dragging.rows * { cursor: row-resize !important; }
+.dragging iframe { pointer-events: none; }  /* a terminal under the pointer takes none of a sash drag */
 .side-hidden #resizer { display: none; }
 .side-hidden #main { margin-left: var(--card-gap); }
 /* Each section of the side bar is a pane: a --sec-h header that never scrolls away, its rows in their
@@ -220,15 +227,15 @@ button.row:hover { background: var(--ask); }
 /* hidden, not removed, so the title bar never moves */
 #bell.none { visibility: hidden; }
 #bell.ring { animation: ring 1.2s var(--ease); }
-#bell[aria-expanded="true"] { background: var(--color-secondary-container); color: var(--color-on-secondary-container); }
-@keyframes ring { 0%, 40% { background: color-mix(in srgb, var(--color-tertiary) 20%, transparent); } 100% { background: transparent; } }
+#bell[aria-expanded="true"] { background: var(--color-primary-container); color: var(--color-on-primary-container); }
+@keyframes ring { 0%, 40% { background: color-mix(in srgb, var(--color-secondary) 20%, transparent); } 100% { background: transparent; } }
 #alerts { display: flex; flex-direction: column; font-size: var(--fs); --ctl-h: 24px; }  /* a dense bar: its buttons are 24px rows */
 .alert-restart { margin: 0 var(--gap) 0 6px; color: var(--text); font-size: var(--fs-small); }
 .alert-red .icon-btn { margin-left: 6px; }
 #alerts > div { padding: 1px 0; min-height: 24px; display: flex; align-items: center; overflow-wrap: anywhere; }
 /* a command in a line of words: a small code box a space after the words, a click copies it */
 .alert-cmd { margin-left: 6px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--btn-line); border-radius: 6px; padding: 0 6px; font: inherit; font-size: var(--fs); color: var(--text); cursor: pointer; }
-.alert-cmd:hover { color: #fff; background: var(--band); }
+.alert-cmd:hover { color: #fff; background: var(--tint); }
 .alert-amber { color: var(--amber); font-size: var(--text-body-small); line-height: var(--text-body-small--line-height); } .alert-red { color: var(--red); } .alert-dim { color: var(--dim); }
 /* a session is working: a quiet moving mark sits under the newest message */
 @keyframes blink { 50% { opacity: .25; } }
@@ -305,7 +312,7 @@ button.row:hover { background: var(--ask); }
 #new-hint { position: absolute; bottom: 12px; right: var(--page-x); z-index: 4; display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 12px 0 8px;
   background: var(--color-surface-container-high); color: var(--color-on-surface); border: 0; border-radius: var(--radius-small);
   font: var(--text-label-medium--font-weight) var(--text-label-medium)/var(--text-label-medium--line-height) var(--font-sans); box-shadow: var(--shadow-level-2); }
-#new-hint.new { color: var(--color-primary); }
+#new-hint.new { color: var(--color-secondary); }
 /* while it shows, the thread can scroll its last message above it */
 #chat.hinted { padding-bottom: 48px; }
 
@@ -384,9 +391,10 @@ button.row:hover { background: var(--ask); }
 .chip .chip-kind { color: var(--dim); }
 .chip.busy { opacity: .6; }
 .chip .remove { position: absolute; top: 0; right: 1px; color: var(--dim); width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border-radius: 12px; }
-.chip .remove:hover { color: var(--text); background: var(--band); }
+.chip .remove:hover { color: var(--text); background: var(--tint); }
 #status { max-width: 44vw; padding: 0 8px; font-family: var(--font-sans); color: var(--color-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; transition: opacity .2s; }
 #status:empty { opacity: 0; padding: 0; }
+#status button { pointer-events: auto; vertical-align: middle; }
 #status.bad { color: var(--color-fail-icon); } #status b { color: var(--color-on-surface); font-weight: 400; }
 /* all the links, opened from the status bar: a box that floats over the cards' bottom left, above the bar */
 #links-panel { position: fixed; left: var(--card-gap); bottom: calc(var(--status-h) + var(--card-gap)); z-index: 8; width: min(640px, calc(100vw - 2 * var(--card-gap)));
@@ -476,7 +484,7 @@ button.row:hover { background: var(--ask); }
 #task-id { width: 160px; height: var(--ctl-h); background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; color: var(--text); font: inherit; padding: 4px 10px; outline: none; }
 #task-id:focus { border-color: var(--accent); }
 :is(#tasks-list, #tasks-pages) button { font-size: var(--fs-small); color: var(--body); }
-:is(#tasks-list, #tasks-pages) button:hover { background: var(--band); color: var(--text); }
+:is(#tasks-list, #tasks-pages) button:hover { background: var(--tint); color: var(--text); }
 #tasks-said:empty { display: none; }
 #tasks-said.bad { color: var(--red); } #tasks-said.ok { color: var(--green); }
 #tasks-list { overflow-y: auto; display: flex; flex-direction: column; }
@@ -492,7 +500,7 @@ button.row:hover { background: var(--ask); }
 :is(#tasks-list, #tasks-pages) button:disabled { opacity: .35; cursor: default; }
 #peek-session:empty { display: none; }
 .tiny { font-size: var(--fs-small); color: var(--body); }
-.tiny:hover { background: var(--band); color: var(--text); }
+.tiny:hover { background: var(--tint); color: var(--text); }
 .note-picture { max-width: 760px; cursor: zoom-in; border-radius: 8px; }
 #viewer-box:empty { display: none; }
 #viewer-box { width: min(92vw, 1500px); max-height: 92vh; overflow: auto; background: var(--bg); border-radius: 8px; padding: 16px 20px; box-shadow: 0 8px 40px #000c; }
@@ -508,7 +516,7 @@ button.row:hover { background: var(--ask); }
 #pad-actions { display: inline-flex; gap: var(--gap); align-items: center; justify-content: flex-end; }  /* the delete question's two icons take copy and delete's place: nothing moves */
 #pad-actions:empty { display: none; }
 #pad-actions button:not(.fv-act) { font-size: var(--fs-small); color: var(--body); }
-#pad-actions button:not(.fv-act):hover { background: var(--band); color: var(--text); }
+#pad-actions button:not(.fv-act):hover { background: var(--tint); color: var(--text); }
 #pad-sub.asking { color: var(--amber); }
 
 /* a button that is only an icon: one size everywhere, its name in its hint */
@@ -520,7 +528,7 @@ button.row:hover { background: var(--ask); }
 /* RULE: a side bar row's action and a group's + are --side-act square (the least to click), no border, muted, in one
    column under the +; a bin turns red only under the pointer. Only colours change on hover, so no row moves. */
 #side .icon-btn, #side button.add { width: var(--side-act); height: var(--side-act); min-height: 0; border: 0; color: var(--dim); }
-#side .icon-btn:hover, #side button.add:hover { background: var(--band); color: var(--text); }
+#side .icon-btn:hover, #side button.add:hover { background: var(--tint); color: var(--text); }
 #side #files-collapse:disabled { opacity: .38; cursor: default; background: none; }
 #side .icon-btn[data-ask] { color: var(--dim); } #side .icon-btn[data-ask]:hover, #side .icon-btn.danger { color: var(--red); }
 
@@ -536,6 +544,9 @@ button.row:hover { background: var(--ask); }
 .rv-zone .rv-edit, .rv-zone .rv-note, .rv-zone .rv-card { margin: 2px 24px 4px 12px; }
 .rv-glyph { cursor: pointer; display: grid !important; place-items: center; }
 .rv-glyph::before { content: '+'; width: 16px; height: 16px; border-radius: 4px; background: var(--accent); color: #fff; font: 600 13px/16px 'JetBrains Mono', monospace; text-align: center; }
+/* with Review off, the margin beside a changed line discards that change instead */
+.dc-glyph { cursor: pointer; display: grid !important; place-items: center; }
+.dc-glyph::before { content: 'undo'; width: 16px; height: 16px; border-radius: 4px; background: var(--accent); color: #fff; font: 400 14px/16px 'Material Symbols Rounded'; font-feature-settings: 'liga'; text-align: center; }
 /* the comment box, as on GitHub: the full width under its line, the words to type, then Cancel and Add to review at its bottom right */
 .rv-edit { display: flex; flex-direction: column; gap: var(--gap); margin: 2px 12px 6px 48px;  /* the saved comments' edges */ padding: 8px; border: 1px solid var(--edge); border-radius: 8px; background: var(--ask); }
 .rv-in { min-height: 72px; width: 100%; resize: vertical; background: var(--bg); color: var(--text); border: 1px solid var(--edge); border-radius: 6px; padding: 6px 10px; font: inherit; font-size: var(--fs-small); outline: none; white-space: pre-wrap; }
@@ -600,10 +611,8 @@ button.row:hover { background: var(--ask); }
   --color-on-primary: var(--color-on-user-primary);
   --color-primary-container: var(--color-user-primary-container);
   --color-on-primary-container: var(--color-on-user-primary-container);
-  --color-secondary-container: var(--color-user-primary-container);
-  --color-on-secondary-container: var(--color-on-user-primary-container);
   --accent: var(--color-user-primary);
 }
 /* the New task tab, when picked, wears the task colour, as the Settings tab wears Settings' */
-[data-tab-kind="newtask"] { --color-secondary-container: var(--color-task-primary-container); --color-on-secondary-container: var(--color-on-task-primary-container); }
-[data-tab-kind="newtask"] > .icon:first-child { color: var(--color-task-primary); }  /* its icon, picked or not, as every task icon */
+[data-tab-kind="newtask"] { --color-primary-container: var(--color-tertiary-container); --color-on-primary-container: var(--color-on-tertiary-container); }
+[data-tab-kind="newtask"] > .icon:first-child { color: var(--color-tertiary); }  /* its icon, picked or not, as every task icon */

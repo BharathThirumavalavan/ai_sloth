@@ -195,23 +195,19 @@ function foldSum(name, text, onlyFolded, count) {
   el.closest('.fold').title = onlyFolded ? text : '';  // hidden while open: the title's tooltip still says it
 }
 
-// The line under the input. A "sent" fades after a few seconds; a "not sent" stays until the user types again.
-// A success is a snackbar instead, and any newer line takes its place.
-let statusTimer, snack;
-function status(text, kind = '', action) {  // action: { action, onAction } puts a button on the snackbar
-  if (kind === 'ok') {
-    if (!snack) document.body.append(snack = withId(M3.snackbar(), 'snackbar'));
-    snack.show(text, action);
-    return status('');
-  }
-  if (text) snack?.hide();
+// The status bar's message line: a note or a success fades after a few seconds, a "not sent" stays until the user
+// types again. action: { action, onAction, ms } adds a button that does it, and the line stays ms.
+let statusTimer;
+function status(text, kind = '', action) {
   const el = $('#status');
   S.statusKind = el.className = kind;
   S.statusOf = null;
   el.replaceChildren(...(Array.isArray(text) ? text : [text || '']));
-  el.title = el.textContent;  // the line is cut to one row; all of it shows on hover
+  const said = el.title = el.textContent;  // the line is cut to one row; all of it shows on hover
+  if (action) el.append(' ', M3.barItem(null, action.action, action.action, 'link', () => { status(''); action.onAction?.(); }));
   clearTimeout(statusTimer);
-  if (!kind && text) statusTimer = setTimeout(() => status(''), 3000);  // a note fades; an error stays until the next typing
+  if (el.textContent) M3.motion.fadeIn(el);
+  if ((!kind || kind === 'ok') && text) statusTimer = setTimeout(() => M3.motion.fadeOut(el).then(() => { if (el.title === said) status(''); }), action?.ms || 3000);  // an error stays until the next typing
 }
 
 const say = (r) => status(`${r.ok ? '✓' : '✗'} ${r.error || r.status}`, r.ok ? 'ok' : 'bad');  // what a request answered
@@ -270,7 +266,9 @@ function paintTop() {
   const bell = $('#bell');
   const named = waits.map((w) => w.name).filter(Boolean);
   const said = n ? `${n} wait${n === 1 ? 's' : ''} for you${named.length ? `: ${named.join(', ')}` : ''}. Click to see ${n === 1 ? 'it' : 'them'}` : 'Nothing waits for you';
-  bell.querySelector('.count').replaceChildren(...(n ? [M3.countBadge({ count: n, role: 'tertiary', label: said })] : []));
+  const count = bell.querySelector('.count'), appears = n && !count.childElementCount;
+  count.replaceChildren(...(n ? [M3.countBadge({ count: n, role: 'secondary', label: said })] : []));
+  if (appears) M3.motion.pop(count.firstChild);
   bell.setAttribute('aria-label', said);
   M3.tooltip(bell, said);
   bell.classList.toggle('waits', n > 0);
@@ -514,6 +512,7 @@ function paintItems() {
       if (r.head) Figure.drawAll(r.el);  // its Mermaid diagrams and charts
     }
     S.rows.push(...fresh);
+    if (!firstPaint) newMessages(fresh.map((r) => r.it));
     if (firstPaint || S.stick) toBottom();
     else paintNewHint(true);
   }
@@ -524,6 +523,20 @@ function paintItems() {
   openShownFiles();
   paintStep();
 }
+
+const chatSeen = () => chatShown() && (!S.layout.sideOpen || S.layout.activity === 'chat');  // the chat's tab shown, and no other part beside it
+// The coordinator's words while the chat is not seen: the Chats icon counts them, the status bar and the desktop say so.
+function newMessages(items) {
+  const said = items.filter((it) => it.type === 'note' || it.type === 'said');
+  if (!said.length || chatSeen()) return;
+  S.unread = (S.unread || 0) + said.length;
+  paintChatBadge();
+  const it = said.at(-1), what = it.title || String(it.text).split('\n')[0];
+  status(`New from the coordinator: ${what}`, 'ok', { action: 'Open chat', ms: 8000, onAction: showChat });
+  api.notify(`${S.st.name}: new from the coordinator`, what);
+}
+const paintChatBadge = () => railBadge('chat', S.unread ? M3.countBadge({ count: S.unread, role: 'secondary', label: `${S.unread} new in the chat` })
+  : S.working && M3.countBadge({ role: 'success', label: 'a session is running' }));
 
 // The chat stays at its newest line until the user scrolls up; then new notes wait behind a hint.
 function toBottom() {
@@ -585,11 +598,11 @@ function paintState() {
 // ---- the side bar: changes and the team ------------------------------------------------------------------------
 // Each side bar group and the rail part that holds it; a part none of whose groups the task's settings show has no
 // icon. Rules and Skills are every task's, so they always show.
-const SIDE_TABS = { steps: 'chat', team: 'team', editors: 'code', files: 'code', search: 'search', repos: 'scm', changes: 'scm', pad: 'notes', secrets: 'notes', taskdocs: 'notes', tasknotes: 'notes',
+const SIDE_TABS = { steps: 'chat', team: 'chat', editors: 'code', files: 'code', search: 'search', repos: 'scm', changes: 'scm', pad: 'notes', secrets: 'notes', taskdocs: 'notes', tasknotes: 'notes',
   notepads: 'rules', skills: 'skills', builtin: 'skills' };
 const WITH = { editors: ['files', -1], repos: ['changes', -1] };  // shown, just before or after, wherever that group is
 const ALWAYS = { search: 0, notepads: 0, skills: 2, builtin: 3, taskdocs: 1, tasknotes: 2 };  // groups no setting lists, and their place in their part
-const SIDE_NAMES = { chat: 'Chat', team: 'Team', code: 'Explorer', search: 'Search', scm: 'Source Control', notes: 'Notes', rules: 'Rules', skills: 'Skills' };  // the side bar card's title
+const SIDE_NAMES = { chat: 'Chats', code: 'Explorer', search: 'Search', scm: 'Source Control', notes: 'Notes', rules: 'Rules', skills: 'Skills' };  // the side bar card's title
 const ALWAYS_SHOWN = ['chat', 'search', 'rules', 'skills', 'notes'];  // Chat opens the chat's tab; the Notes part always has the task's docs and notes
 function sideTab() {
   const order = S.st.side_bar || [], shown = Layout.ACTIVITIES.filter((t) => ALWAYS_SHOWN.includes(t) || order.some((n) => SIDE_TABS[n] === t));
@@ -607,6 +620,8 @@ function paintSideBar() {
   const order = S.st.side_bar || [], [tab, shown] = sideTab();
   paintRail(tab, shown);
   $('#side-name').textContent = SIDE_NAMES[tab] || '';
+  if (paintSideBar.tab && paintSideBar.tab !== tab) M3.motion.fadeIn($('#side-scroll'));
+  paintSideBar.tab = tab;
   const at = (n) => (order.includes(n) ? order.indexOf(n) * 10 + 5 : -1);
   const place = (name) => (name in ALWAYS ? ALWAYS[name] : !(name in WITH) ? at(name) : at(WITH[name][0]) < 0 ? -1 : at(WITH[name][0]) + WITH[name][1]);
   document.querySelectorAll('#side .group').forEach((g) => {
@@ -652,6 +667,7 @@ function applyLayout() {
   syncTerms();
   markCurrent();
   if (S.st) paintSideBar();
+  if (S.unread && chatSeen()) { S.unread = 0; paintChatBadge(); }
   const peek = shown ? `${S.role}|${S.smith}` : '', now = `${S.view}|${peek}`;
   if (now === shownAs) return;
   const peekMoved = peek !== shownAs.slice(shownAs.indexOf('|') + 1);
@@ -660,7 +676,7 @@ function applyLayout() {
 }
 // Another page has the keys: nothing is left over from the page before.
 function viewChanged(was, peekMoved) {
-  status('');  // a word about an earlier page's action stays with that page
+  if (S.statusKind !== 'ok') status('');  // a word about an earlier page's action stays with that page; a success fades by itself
   if (was !== S.view && document.querySelector('.sg-box, .sg-note')) closeEditor();  // a report's suggestion box stays with its page
   if (!chatShown() && S.stepShown != null) { S.stepShown = null; paintStep(); }  // coming back to the chat opens no step box
   markCurrent();
@@ -692,7 +708,8 @@ function sideWidth(w) {
 function paintCards() {
   const team = S.team.team, states = Object.values(team).map((m) => m.state);
   const working = Object.values(team).some((m) => m.state === 'working' || m.helpers?.some((x) => x.running));
-  railBadge('team', working && M3.countBadge({ role: 'success', label: 'a session is running' }));
+  S.working = working;
+  paintChatBadge();
   foldSum('team', Object.keys(STATES).filter((s) => states.includes(s)).map((s) => `${states.filter((x) => x === s).length} ${STATES[s][1]}`).join(' · '), true);  // only while folded
   // One row per session, opening its terminal, with its helper agents and Agent Smith chat under it as a small tree.
   // Only a member the user added has a bin, asked first.
@@ -1080,7 +1097,7 @@ function toggleWaiting() {
     h('span', { class: `truncate text-on-surface-variant ${w.mono ? 'font-mono text-label-small' : 'text-body-small'}`, text: w.detail })),
   M3.icon('chevron_right', { size: 18, cls: 'text-on-surface-variant' }));
   const panel = withId(M3.card({ variant: 'elevated', children: [
-    h('div', { class: 'flex items-center justify-between px-2 pb-1' }, h('span', { class: 'text-title-small-emphasized text-on-surface', text: 'Waiting for you' }), M3.countBadge({ count: waits.length, role: 'tertiary' })),
+    h('div', { class: 'flex items-center justify-between px-2 pb-1' }, h('span', { class: 'text-title-small-emphasized text-on-surface', text: 'Waiting for you' }), M3.countBadge({ count: waits.length, role: 'secondary' })),
     waits.map(row)] }), 'waiting', { class: 'w-96 p-2', role: 'dialog', 'aria-label': 'Waiting for you' });
   const lit = (on) => { $('#bell').setAttribute('aria-expanded', String(on)); $('#bell .icon').classList.toggle('icon-filled', on); };
   S.closeWaiting = M3.popover(panel, $('#bell'), { align: 'end', onClose: () => { S.closeWaiting = null; lit(false); } });
@@ -1224,7 +1241,7 @@ function wire() {
   addEventListener('focus', paintSecrets);  // the ai_sloth command or another window may have changed them
   document.querySelectorAll('.group').forEach(wireFold);
   document.querySelectorAll('button.add[title], button.icon-btn[title]').forEach((b) => M3.tooltip(b, b.title));  // the page's own icon buttons
-  M3.pressShapes(':is(.icon-btn, button.add, .pin, .tiny, .alert-restart, #mode-box .ap-buttons button:not([data-variant]), #tasks-list button, #tasks-pages button, .group-actions > button, .member-line .twist, .plan-old):not(:disabled)');  // buttons made by hand
+  M3.pressShapes(':is(.icon-btn, button.add, .pin, .tiny, .alert-restart, #mode-box .ap-buttons button:not([data-variant]), #tasks-list button, #tasks-pages button, .group-actions > button, .member-line .twist, .plan-old, .alert-cmd, button.crumb, .chip .remove):not(:disabled)');  // buttons made by hand
   $('#files-refresh').dataset.refresh = 'files';
   Panes.reloads('files', () => S.filesTree.refresh());
   Panes.reloads('team', refreshTeam);
@@ -1280,6 +1297,7 @@ async function start() {
   paintSecrets();
   pollEvery(2000, refreshState, 10000);
   pollEvery(2500, refreshTeam, 10000);
+  pollEvery(3000, syncShells, 10000);
   pollEvery(1000, refreshPeek);
   addEventListener('visibilitychange', () => document.hidden || [refreshTasks, refreshState, refreshTeam, refreshPeek].forEach((f) => f()));
   setInterval(() => S.st && S.rows.forEach((r) => r.head && paintHead(r)), 60000);  // times roll over at midnight

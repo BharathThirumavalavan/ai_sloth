@@ -14,7 +14,6 @@ function peekShown() {
   const page = $('#page-session'), g = !page.hidden && [...G.values()].find((x) => x.body === page.parentElement), t = g && activeTab(g.id);
   return isSessionTab(t) ? { role: t.role, smith: t.kind === 'smith' } : null;
 }
-const shellShown = () => (Panel.shown() || '').startsWith(SHELL_TAB) ? shellName(Panel.shown()) : null;
 
 function openSession(role, smith = false) {
   const tab = sessionTab(role, smith), g = Layout.groupOf(S.layout, tab.key);
@@ -25,36 +24,92 @@ function hideSession(role, smith = false) {
   if (g) closeTab(key, g.id);
 }
 
-// ---- the bottom panel's plain terminals (terminal-1, terminal-2 …): the window's own, not the Team's.
-// Its tool kills the terminal; one whose shell ends leaves the panel.
-const SHELL_PREFIX = 'terminal-', SHELL_TAB = 'term:';
+// ---- the bottom panel's plain terminals (terminal-1, terminal-2 …, the window's own; run-<name>, opened by a session with
+// open_terminal), not the Team's. Its tool kills the terminal; one whose shell ends leaves the panel. A terminal's panel tab
+// dragged onto an editor strip becomes an editor tab (kind shell); closing that tab ends the terminal.
+const SHELL_PREFIX = 'terminal-', RUN_PREFIX = 'run-', SHELL_TAB = 'term:';
 const shellId = (name) => SHELL_TAB + name;
 const shellName = (id) => id.slice(SHELL_TAB.length);
 const shellTabs = () => [...document.querySelectorAll(`#panel-tabs [data-panel^="${SHELL_TAB}"]`)].map((b) => b.dataset.panel);
+const shellShown = () => (Panel.shown() || '').startsWith(SHELL_TAB) ? shellName(Panel.shown()) : null;
+const shellTab = (name) => ({ kind: 'shell', key: `shell:${name}`, name });
+const shellsIn = (l) => l.groups.flatMap((g) => g.tabs).filter((t) => t.kind === 'shell').map((t) => t.name);
+const shownShells = () => Layout.order(S.layout).map((id) => activeTab(id)).filter((t) => t?.kind === 'shell').map((t) => t.name);
+// A name the user gave a terminal, kept per task; else Terminal, Terminal 2 …
+const shellKey = (name) => `${S.info?.issue}/${name}`;
+const shellTitle = (name, n = Number(name.slice(SHELL_PREFIX.length))) => prefs.shellNames?.[shellKey(name)]
+  || (name.startsWith(RUN_PREFIX) ? name.slice(RUN_PREFIX.length) : n > 1 ? `Terminal ${n}` : 'Terminal');
+async function renameShell(name) {
+  const words = await askWords({ headline: 'Rename the terminal', hook: 'rename', fields: [{ label: 'Name', value: shellTitle(name) }], yes: 'Rename' });
+  if (!words) return;
+  prefs.shellNames = { ...prefs.shellNames, [shellKey(name)]: words[0] };
+  savePrefs();
+  if (Panel.has(shellId(name))) Panel.register({ id: shellId(name), title: words[0] });
+  paintTabs();
+}
+const shellNote = (name) => h('div', { class: 'p-4 font-sans text-body-medium text-on-surface-variant', 'data-shell-note': name, text: 'Opening the terminal…' });
 function shellPanelTab(name) {
   const id = shellId(name), n = Number(name.slice(SHELL_PREFIX.length));
   if (!Panel.has(id)) {
-    Panel.register({ id, title: n > 1 ? `Terminal ${n}` : 'Terminal', icon: 'terminal', order: 20 + n,
-      toolbar: (el) => el.append(withId(M3.iconButton({ icon: 'delete', label: 'Kill the terminal', onClick: () => closeShell(name) }), 'shell-kill')),
-      mount: (el) => el.append(h('div', { class: 'p-4 font-sans text-body-medium text-on-surface-variant', 'data-shell-note': name, text: 'Opening the terminal…' }), termFrame(name)) });
+    Panel.register({ id, title: shellTitle(name, n), icon: 'terminal', order: 20 + (n || 10000), drag: true,
+      toolbar: (el) => el.append(withId(M3.iconButton({ icon: 'edit', label: 'Rename the terminal', onClick: () => renameShell(name) }), 'shell-rename'),
+        withId(M3.iconButton({ icon: 'delete', label: 'Kill the terminal', onClick: () => closeShell(name) }), 'shell-kill')),
+      mount: (el) => el.append(shellNote(name), termFrame(name)) });
   }
   return id;
 }
+// In the editor: its page holds the terminal's frame, made once (moved to another group, it loads anew and attaches again).
+const shellParts = new Map();
+Tabs.register('shell', { view: 'shell', glyph: 'terminal', name: (t) => shellTitle(t.name), icon: () => M3.icon('terminal', { size: 16 }),
+  title: (t) => `${shellTitle(t.name)}: ${t.name.startsWith(RUN_PREFIX) ? 'a terminal a session opened' : 'a terminal in the task\'s folder'}`,
+  text: (t) => frameOf(t.name)?.contentWindow.termText?.(),
+  paint: (t, { host }) => {
+    if (!shellParts.has(t.name)) shellParts.set(t.name, [shellNote(t.name), termFrame(t.name)]);
+    host.replaceChildren(...shellParts.get(t.name));
+  } });
+// A panel tab dropped on group gid's strip at place at: the terminal leaves the panel for an editor tab there.
+function shellToEditor(name, gid, at) {
+  S.terms.delete(name);
+  Panel.unregister(shellId(name));
+  const key = shellTab(name).key;
+  setLayout(Layout.move(Layout.open(S.layout, shellTab(name), { group: gid }), key, gid, gid, at));
+}
+// Polled: a terminal a session opened shows in the panel (opening it when shut, the keys left where they are), one it closed goes.
+// A list asked while the window opened or closed one may be out of date: it is dropped, the next round has it right.
+let shellsSynced = false, shellsBusy = 0, shellsChanged = 0, shellsHeld = null;
+const shellOp = async (p) => { shellsBusy++; try { return await p; } finally { shellsBusy--; shellsChanged++; } };
 async function syncShells() {
-  const names = await api.shells.list();
-  for (const name of names) shellPanelTab(name);
-  for (const id of shellTabs()) if (!names.includes(shellName(id))) Panel.unregister(id);
+  const at = shellsChanged, names = await api.shells.list();
+  if (shellsBusy || at !== shellsChanged || !S.layout) return;
+  let l = S.layout;
+  for (const g of l.groups) for (const t of g.tabs) if (t.kind === 'shell' && !names.includes(t.name)) l = Layout.close(l, g.id, t.key);
+  const inEditor = shellsIn(l), panel = names.filter((n) => !inEditor.includes(n));
+  const fresh = shellsSynced ? panel.filter((n) => n.startsWith(RUN_PREFIX) && !Panel.has(shellId(n))) : [];
+  shellsSynced = true;
+  for (const name of panel) shellPanelTab(name);
+  for (const id of shellTabs()) if (!panel.includes(shellName(id))) Panel.unregister(id);
+  if (l !== S.layout) setLayout(l);
+  if (fresh.length && !S.layout.panelOpen) { S.termQuiet = fresh[0]; Panel.show(shellId(fresh[0])); }
   syncTerms();
 }
+// Called with every layout: a terminal whose editor tab was closed (by its ×, Close Others, a group closed) is ended.
+function shellsClosed() {
+  const now = shellsIn(S.layout);
+  for (const name of shellsHeld || []) if (!now.includes(name)) { S.terms.delete(name); shellParts.delete(name); shellOp(api.shells.close(name)); }
+  shellsHeld = now;
+}
 async function openShell(folder) {
-  const r = await api.shells.add(folder);
+  const r = await shellOp(api.shells.add(folder));
   if (!r.ok) return status(`Not opened: ${r.status}`, 'bad');
+  if (prefs.shellNames?.[shellKey(r.name)]) { delete prefs.shellNames[shellKey(r.name)]; savePrefs(); }  // a new shell reusing a number starts unnamed
   return Panel.show(shellPanelTab(r.name));
 }
 async function closeShell(name) {
+  const g = Layout.groupOf(S.layout, shellTab(name).key);
+  if (g) return closeTab(shellTab(name).key, g.id);
   S.terms.delete(name);
   Panel.unregister(shellId(name));
-  await api.shells.close(name);
+  await shellOp(api.shells.close(name));
 }
 function toggleTerminal() {  // ctrl+`: shut from a terminal; else the last terminal shown, or a new one when there is none
   if (shellShown()) return Panel.toggle(false);
@@ -76,7 +131,8 @@ function syncPeekTabs() {
 const frameOf = (name) => document.querySelector(`iframe[data-term="${CSS.escape(name)}"]`);
 function syncTerms() {
   if (!S.layout) return;
-  const session = watchingSession() && isSession(S.role) ? S.role : null, want = [session, shellShown()].filter(Boolean);
+  shellsClosed();
+  const session = watchingSession() && isSession(S.role) ? S.role : null, want = [session, shellShown(), ...shownShells()].filter(Boolean);
   if (session && !frameOf(session)) $('#page-session').insertBefore(termFrame(session), sayBox);
   for (const name of [...S.terms.keys()]) if (!want.includes(name)) { S.terms.delete(name); api.term.close(name); }
   for (const name of want) if (!S.terms.has(name)) attachTerm(name);
@@ -87,7 +143,7 @@ async function attachTerm(name) {
   const frame = frameOf(name), mine = { live: false };
   if (!frame) return;
   S.terms.set(name, mine);
-  S.termFocus = name;
+  if (S.termQuiet !== name) S.termFocus = name;  // termQuiet: opened by a session, it takes no keys on its first bytes
   if (!frame.getAttribute('src')) frame.src = 'term.html';
   const w = frame.contentWindow;
   if (!w?.termWrite) return;  // still loading: its load attaches it
@@ -95,7 +151,7 @@ async function attachTerm(name) {
   w.onTermInput = (d) => api.term.input(name, d);
   w.onTermSize = (cols, rows) => api.term.size(name, cols, rows);
   w.onTermLink = (uri) => { if (/^https?:\/\//i.test(uri)) api.open(uri); };
-  await api.term.open(name, ...w.termSize());
+  if (!(await api.term.open(name, ...w.termSize()))?.ok) { mine.over = true; paintTerms(); }
 }
 
 // While the session asks something, its read screen and answer card stand in for its terminal.
@@ -103,6 +159,8 @@ function paintTerms() {
   const asking = watchingSession() && !!S.peek?.prompt, live = (name) => !!S.terms.get(name)?.live, on = watchingSession() && live(S.role) && !asking, view = $('#view-peek');
   view.classList.toggle('term-live', on);
   view.hidden = on;
+  // a terminal on its way: its facts wait too, so they do not show for a moment and vanish as it starts
+  $('#peek-info').hidden = watchingSession() && !asking && !!S.terms.get(S.role) && !live(S.role) && !S.terms.get(S.role).over;
   for (const room of ['p-4', 'gap-4']) $('#page-session').classList.toggle(room, !on);
   for (const f of document.querySelectorAll('iframe[data-term]')) {
     const session = !!f.closest('#page-session'), mine = !session || f.dataset.term === S.role;
@@ -201,7 +259,7 @@ function paintPeek() {
 // question this card shows.
 const CHOICE_LOOK = {
   go: ['bg-primary text-on-primary', 'arrow_forward'],
-  also: ['bg-secondary-container text-on-secondary-container', 'done_all'],
+  also: ['bg-primary-container text-on-primary-container', 'done_all'],
   stop: ['border border-solid border-outline bg-transparent text-error', 'close'],
 };
 const choiceLook = (label, i) => CHOICE_LOOK[/^no\b/i.test(label) ? 'stop' : i === 0 ? 'go' : 'also'];
@@ -284,13 +342,14 @@ function wirePeek() {
       t.live = true;
       paintTerms();
       if (S.termFocus === name) { S.termFocus = null; frame.contentWindow.termFocus(); }
+      if (S.termQuiet === name) S.termQuiet = null;
     }
     frame.contentWindow.termWrite(bytes);
   });
   api.term.onEnd((name) => {
     const t = S.terms.get(name);
-    if (t) { t.live = false; paintTerms(); }
-    if (name.startsWith(SHELL_PREFIX)) syncShells();
+    if (t) { Object.assign(t, { live: false, over: true }); paintTerms(); }
+    if (name.startsWith(SHELL_PREFIX) || name.startsWith(RUN_PREFIX)) syncShells();
   });
   // the card's number keys, on the page that shows it (the chat's own box keeps its digits)
   $('#page-session').addEventListener('keydown', (e) => {

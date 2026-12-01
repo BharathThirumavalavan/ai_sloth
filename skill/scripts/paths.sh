@@ -14,6 +14,18 @@ if [ -z "${AI_SLOTH_DESKTOP:-}" ]; then
   if [ -d "$AI_SLOTH_ROOT/desktop" ]; then AI_SLOTH_DESKTOP="$AI_SLOTH_ROOT/desktop"; else AI_SLOTH_DESKTOP="$AI_SLOTH_ROOT/app"; fi
 fi
 export AI_SLOTH_DESKTOP
+# An AppImage's mount goes when the process that made it ends, but the sessions' hooks outlive it: in the image, the
+# scripts and Python run from a lasting copy of this build's skill and python folders.
+if [ -n "${APPDIR:-}" ] && [[ $AI_SLOTH_ROOT == "$APPDIR"/* ]]; then
+  _sloth_keep="${XDG_DATA_HOME:-$HOME/.local/share}/ai_sloth/runtime/$(cd "$AI_SLOTH_ROOT" && tar -cf - skill python/bin | md5sum | cut -c1-12)"
+  if [ ! -d "$_sloth_keep" ] && mkdir -p "${_sloth_keep%/*}" && _sloth_tmp="$(mktemp -d "$_sloth_keep.XXXX")"; then
+    { cp -a "$AI_SLOTH_ROOT/skill" "$AI_SLOTH_ROOT/python" "$_sloth_tmp/" && mv -T "$_sloth_tmp" "$_sloth_keep"; } 2>/dev/null || rm -rf "$_sloth_tmp"
+  fi
+  if [ -d "$_sloth_keep" ]; then
+    export AI_SLOTH_ELECTRON="${AI_SLOTH_ELECTRON:-${APPIMAGE:-}}" AI_SLOTH_ROOT="$_sloth_keep"
+    for _sloth_v in CLAUDE_GROUP_SKILL AI_SLOTH_PY HC; do if [[ ${!_sloth_v:-} == "$APPDIR"/* ]]; then unset "$_sloth_v"; fi; done
+  fi
+fi
 export CLAUDE_GROUP_SKILL="${CLAUDE_GROUP_SKILL:-$AI_SLOTH_ROOT/skill}"
 if [ -z "${AI_SLOTH_PY:-}" ]; then
   for _sloth_py in "$AI_SLOTH_ROOT/python/bin/python3" "$AI_SLOTH_ROOT/.venv/bin/python"; do
@@ -29,4 +41,4 @@ fi
 export AI_SLOTH_ELECTRON
 # The app's own jq (bin/jq) comes first, so the scripts never depend on one installed here.
 case ":$PATH:" in *":$CLAUDE_GROUP_SKILL/scripts/bin:"*) ;; *) export PATH="$CLAUDE_GROUP_SKILL/scripts/bin:$PATH" ;; esac
-unset _sloth_root _sloth_py
+unset _sloth_root _sloth_py _sloth_keep _sloth_tmp _sloth_v

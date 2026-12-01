@@ -24,15 +24,15 @@
     progress != null && h('div', { role: 'progressbar', 'aria-valuenow': progress, 'aria-label': `${agent.split('/').pop()}: ${progress}%`, class: 'ml-14 mr-3 h-0.5 overflow-hidden rounded-full bg-outline-variant' },
       h('div', { class: 'h-full rounded-full bg-primary', style: { width: `${progress}%` } })));
 
-  function agentRow({ name, doing, status = 'idle', children = [], onClick, onDetail, onLink } = {}) {
+  function agentRow({ name, doing, status = 'idle', children = [], tools = [], onClick, onDetail, onLink } = {}) {
     const { label } = AGENT_STATUS[status];
     const row = h('button', { type: 'button', onclick: onClick, 'data-status': status, 'aria-label': `${name}, ${label}${doing ? `, ${doing}` : ''}`,
       class: `state-layer m-0 flex h-7 min-w-0 flex-1 cursor-pointer select-none items-center gap-2 rounded-full border-0 bg-transparent px-3 text-left font-sans ${status === 'closed' ? 'text-on-surface-variant' : 'text-on-surface'}` },
     statusDot(status),
-    h('span', { class: `truncate ${status === 'working' ? 'text-label-large-emphasized' : 'text-label-large'}`, text: name }),
+    h('span', { class: `shrink-0 truncate ${status === 'working' ? 'text-label-large-emphasized' : 'text-label-large'}`, text: name }),
     h('span', { class: 'ml-auto truncate pl-4 text-label-medium text-on-surface-variant', text: doing || label }));
     return h('div', { 'data-agent': name, class: 'flex shrink-0 flex-col' },
-      h('div', { class: 'flex items-center gap-1' }, row, onDetail && iconButton({ icon: 'info', label: 'More detail', onClick: () => onDetail() })),
+      h('div', { class: 'flex items-center gap-1' }, row, tools.map((t) => iconButton(t)), onDetail && iconButton({ icon: 'info', label: 'More detail', onClick: () => onDetail() })),
       ...children.map((c) => backgroundLine(c, onLink)));
   }
 
@@ -46,9 +46,9 @@
       const thenClose = (act) => act && ((...args) => { el.close(); act(...args); });
       const rowFor = (a) => {
         const detail = onDetail && (() => onDetail(a));
-        return agentRow({ ...a, onClick: thenClose(() => onSelect?.(a)), onDetail: thenClose(detail), onLink: thenClose(onLink) });
+        return agentRow({ ...a, tools: (a.tools || []).map((t) => ({ ...t, onClick: thenClose(t.onClick) })), onClick: thenClose(() => onSelect?.(a)), onDetail: thenClose(detail), onLink: thenClose(onLink) });
       };
-      const panel = h('div', { role: 'dialog', 'aria-label': 'Agents', class: 'box-border flex w-80 flex-col gap-0.5 rounded-large bg-surface-container-highest p-1 font-sans shadow-level-2' },
+      const panel = h('div', { role: 'dialog', 'aria-label': 'Agents', class: 'box-border flex w-96 flex-col gap-0.5 rounded-large bg-surface-container-highest p-1 font-sans shadow-level-2' },
         h('div', { class: 'flex h-9 items-center gap-2 px-3 text-title-small-emphasized text-on-surface' }, icon('groups', { size: 18, cls: 'text-primary' }), 'Agents'), agents.map(rowFor));
       el.setAttribute('aria-expanded', 'true');
       close = popover(panel, el, { align: 'end', onClose: () => { close = null; el.setAttribute('aria-expanded', 'false'); } });
@@ -314,7 +314,7 @@
 
   function segmented({ options, selected, label, onChange }) {
     const buttons = options.map((o) => pressMorph(h('button', { type: 'button', 'data-id': o.id,
-      class: `group state-layer m-0 inline-flex h-7 cursor-pointer items-center gap-1 ${SHAPE.rest} border-0 bg-transparent px-3 font-sans text-label-large text-on-surface aria-checked:bg-secondary-container aria-checked:text-on-secondary-container` },
+      class: `group state-layer m-0 inline-flex h-7 cursor-pointer items-center gap-1 ${SHAPE.rest} border-0 bg-transparent px-3 font-sans text-label-large text-on-surface aria-checked:bg-primary-container aria-checked:text-on-primary-container` },
     icon('check', { size: 16, cls: 'hidden group-aria-checked:inline-block' }), o.label)));
     return pickOne(h('div', { role: 'radiogroup', 'aria-label': label, class: 'button-group inline-flex self-start gap-0.5 rounded-full border border-outline-variant p-0.5' }, buttons), buttons, selected, onChange);
   }
@@ -405,5 +405,5 @@
       h('div', {}, button({ label: 'Delete', icon: 'delete', variant: 'quiet', onClick: () => onDelete?.() })));
   }
 
-  Object.assign(root.M3, { agentRow, agentsChip, stageList, stageCard, planList,taskCard, boardColumn, statusBar, searchField, approvalCard, deviationCard, ruleRow, ruleProposalCard, reviewComment, infoComment, segmented, connectedGroup });
+  Object.assign(root.M3, { agentRow, agentsChip, stageList, stageCard, planList,taskCard, boardColumn, statusBar, barItem, searchField, approvalCard, deviationCard, ruleRow, ruleProposalCard, reviewComment, infoComment, segmented, connectedGroup });
 })(window);

@@ -45,7 +45,7 @@ const Settings = (() => {
     SS.draft = { agents: copy(p.agents), steps: copy(p.steps), connections: copy(p.connections || { task_platform: null, messages: null, tools: [] }) };
     for (const a of SS.draft.agents) a.card0 = a.role_text;
     const enforced = d.problem ? Object.fromEntries(d.kinds.map((k) => [k, 'ask-each-time'])) : d.permissions;  // unreadable settings ask every time
-    SS.every = { default: d.default, side_bar: copy(d.side_bar), permissions: copy(enforced), pull_requests: copy(d.pull_requests), artifacts: copy(d.artifacts) };
+    SS.every = { default: d.default, side_bar: copy(d.side_bar), permissions: copy(enforced), pull_requests: copy(d.pull_requests), artifacts: copy(d.artifacts), session_command: d.session_command };
     SS.task = d.task ? { steps: copy(d.task.steps), side_bar: copy(d.task.side_bar), permissions: copy(d.task.permissions) } : null;
     SS.saved = edited();
   }
@@ -339,12 +339,14 @@ const Settings = (() => {
             field('Pull requests opened during the task', select(pr.made_in_task, [['mine', 'Only mine'], ['anyone', 'Anyone\'s'], ['off', 'None']], (v) => { pr.made_in_task = v; })),
             field('Branches to leave out', input(pr.ignore_branches.join(', '), (v) => { pr.ignore_branches = v.split(',').map((x) => x.trim()).filter(Boolean); }, { class: 'st-in mono' }), 'wide'))) : null,
         h('div', { class: 'st-row static' }, h('span', { text: 'Keep links to the pages a task makes' }),
-          M3.switchControl({ selected: e.artifacts.record, label: 'Keep links to the pages a task makes', onChange: (on) => { e.artifacts.record = on; } }))),
+          M3.switchControl({ selected: e.artifacts.record, label: 'Keep links to the pages a task makes', onChange: (on) => { e.artifacts.record = on; } })),
+        h('div', { class: 'st-row static' }, h('span', { text: 'Sessions start with' }),
+          select(e.session_command, [['claude', 'claude'], ['ccs claude', 'ccs claude']], (v) => { e.session_command = v; }, { variant: 'pill', 'aria-label': 'Sessions start with', 'data-session-command': '' }))),
       saveBar('', async () => {
           if (e.default !== SS.data.default) { const r = await api.call('settings_do', { action: 'default', data: { name: e.default } }); if (!r.ok) { SS.said = { ok: false, text: r.status }; return paint(); } }
-          if (SS.scope !== 'task') return act('every_task', { side_bar: e.side_bar, pull_requests: pr, artifacts: e.artifacts });
+          if (SS.scope !== 'task') return act('every_task', { side_bar: e.side_bar, pull_requests: pr, artifacts: e.artifacts, session_command: e.session_command });
           // "This task only" is picked: the side bar goes to this task, the rest of the page holds for every task; the words say both
-          const r = await api.call('settings_do', { action: 'every_task', data: { pull_requests: pr, artifacts: e.artifacts } });
+          const r = await api.call('settings_do', { action: 'every_task', data: { pull_requests: pr, artifacts: e.artifacts, session_command: e.session_command } });
           if (!r.ok) { SS.said = { ok: false, text: r.status }; return paint(); }
           const words = 'Saved: the side bar for this task only, the rest for every task.';
           return act('task', { side_bar: bar }, () => { SS.said.text = words; status(`✓ ${words}`, 'ok'); });
@@ -410,7 +412,7 @@ const Settings = (() => {
     if (!SS.data) return;
     if (!hasTask()) SS.scope = 'all';
     const usesPreset = SS.page === 'team' || SS.page === 'connections' || (SS.page === 'steps' && SS.scope !== 'task');
-    const links = (pages, label) => M3.list({ label, selected: SS.page, items: pages.map(([id, words, icon]) => ({ id, label: words, icon, iconClass: id === 'tasks' ? 'text-task-primary' : '' })),
+    const links = (pages, label) => M3.list({ label, selected: SS.page, items: pages.map(([id, words, icon]) => ({ id, label: words, icon, iconClass: id === 'tasks' ? 'text-tertiary' : '' })),
       onSelect: (id) => { if (id === SS.page) return; Object.assign(SS, { page: id, open: null, sub: null, said: null, big: false, scope: 'all' }); paint(); } });  // the page shown, picked again, keeps its scope
     $('#side-settings').replaceChildren(h('div', { class: 'flex h-9 items-center px-3 text-title-small-emphasized text-on-surface', text: 'Settings' }),
       field('Preset', select(SS.preset, SS.data.presets.map((p) => [p.name, presetWords(p) + (p.name === SS.data.default ? ' · new tasks' : '')]), (v) => { SS.preset = v; Object.assign(SS, { open: null, sub: null, said: null }); drafts(); paint(); },

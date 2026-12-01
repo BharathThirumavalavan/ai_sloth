@@ -1,15 +1,12 @@
 (function (root) {
-  const { h, icon, animate, arrowTarget, onArrows, tooltip } = root.M3;
+  const { h, icon, animate, motion, arrowTarget, onArrows, tooltip } = root.M3;
 
-  // The indicator: a centred pill whose width springs from 0 to 100% and back, so it grows from the middle with M3's
-  // overshoot. It sits under the state layer, which is at z -1.
+  // The indicator: a centred pill whose width springs from 0 to 100% and back, so it grows from the middle (motion.grow).
+  // It sits under the state layer, which is at z -1.
   const indicator = (color, on) => {
     const pill = h('span', { class: `h-full shrink-0 rounded-full ${color}`, style: { width: on ? '100%' : '0%' } });
     return [h('span', { class: 'pointer-events-none absolute inset-0 -z-20 flex justify-center' }, pill), pill];
   };
-  const grow = (pill, on) => on
-    ? animate(pill, { width: ['0%', '100%'], opacity: [0, 1] }, 'standard', { opacity: 'standard-fade' })
-    : animate(pill, { width: '0%', opacity: 0 }, 'effects-fast');
 
   function focusRow(all, target) {
     for (const r of all) r.row.tabIndex = -1;
@@ -48,11 +45,12 @@
     }
     function select(id) {
       if (id === selected) { onSelect?.(id, rows.get(id).it); return; }
-      const was = rows.get(selected), now = rows.get(id);
-      if (was) { was.row.setAttribute('aria-selected', 'false'); was.row.tabIndex = -1; grow(was.pill, false); }
+      const was = rows.get(selected), now = rows.get(id), from = was?.pill.getBoundingClientRect();
+      if (was) { was.row.setAttribute('aria-selected', 'false'); was.row.tabIndex = -1; Object.assign(was.pill.style, { width: '0%', opacity: '0' }); }
       now.row.setAttribute('aria-selected', 'true');
       now.row.tabIndex = 0;
-      grow(now.pill, true);
+      Object.assign(now.pill.style, { width: '100%', opacity: '1' });
+      motion.highlight(from, now.row, now.pill);
       selected = id;
       onSelect?.(id, now.it);
     }
@@ -79,7 +77,7 @@
       const on = it.id === active;
       const [layer, pill] = indicator('bg-primary-container', on);
       const glyph = icon(it.icon, { size: 20, filled: on });
-      const box = h('span', { class: `state-layer relative flex h-7 w-10 items-center justify-center rounded-full transition-colors duration-150 ease-effects-fast group-focus-visible:outline-3 group-focus-visible:outline-offset-2 group-focus-visible:outline-secondary ${on ? 'text-on-primary-container' : 'text-on-surface-variant'}` },
+      const box = h('span', { class: `state-layer relative flex h-7 w-10 items-center justify-center rounded-full transition-colors duration-150 ease-effects-fast group-focus-visible:outline-3 group-focus-visible:outline-offset-2 group-focus-visible:outline-primary ${on ? 'text-on-primary-container' : 'text-on-surface-variant'}` },
         layer, glyph, it.badge && h('span', { class: 'absolute left-1/2 -top-1 flex' }, it.badge));
       const btn = h('button', { type: 'button', 'aria-label': it.label, 'aria-current': on ? 'page' : null, 'data-id': it.id,
         class: 'group m-0 flex cursor-pointer flex-col items-center gap-1 border-0 bg-transparent p-0 font-sans outline-none' },
@@ -96,14 +94,14 @@
         was.btn.removeAttribute('aria-current');
         was.box.classList.replace('text-on-primary-container', 'text-on-surface-variant');
         was.glyph.classList.remove('icon-filled');
-        grow(was.pill, false);
+        motion.grow(was.pill, false);
       }
       active = id;
       if (!now) return;
       now.btn.setAttribute('aria-current', 'page');
       now.box.classList.replace('text-on-surface-variant', 'text-on-primary-container');
       now.glyph.classList.add('icon-filled');
-      grow(now.pill, true);
+      motion.grow(now.pill, true);
       onChange?.(id);
     }
     el.setActive = set;
@@ -111,12 +109,12 @@
   }
 
   function tabs({ items = [], active = null, onChange } = {}) {
-    const pill = h('span', { class: 'pointer-events-none absolute left-0 top-1.5 -z-20 h-7 rounded-full bg-secondary-container' });
+    const pill = h('span', { class: 'pointer-events-none absolute left-0 top-1.5 -z-20 h-7 rounded-full bg-primary-container' });
     const el = h('div', { role: 'tablist', class: 'relative isolate flex h-10 items-center gap-1 px-1 font-sans' }, pill);
     const btns = items.map((it) => {
       const on = it.id === active;
       const b = h('button', { type: 'button', role: 'tab', 'aria-selected': String(on), tabindex: on ? '0' : '-1', 'data-id': it.id,
-        class: 'state-layer m-0 inline-flex h-7 shrink-0 cursor-pointer select-none items-center gap-1.5 rounded-full border-0 bg-transparent px-3 font-sans text-label-large text-on-surface-variant transition-colors duration-150 ease-effects-fast aria-selected:text-label-large-emphasized aria-selected:text-on-secondary-container' },
+        class: 'state-layer m-0 inline-flex h-7 shrink-0 cursor-pointer select-none items-center gap-1.5 rounded-full border-0 bg-transparent px-3 font-sans text-label-large text-on-surface-variant transition-colors duration-150 ease-effects-fast aria-selected:text-label-large-emphasized aria-selected:text-on-primary-container' },
       it.icon && icon(it.icon, { size: 16 }), it.label, it.badge);
       b.addEventListener('click', () => set(it.id));
       el.append(b);
@@ -127,7 +125,7 @@
       if (!b) { pill.style.width = '0px'; return; }
       const to = { transform: `translateX(${b.offsetLeft}px)`, width: `${b.offsetWidth}px` };
       if (instant) Object.assign(pill.style, to);
-      else { moving = true; animate(pill, to).then(() => { moving = false; }); }
+      else { moving = true; motion.slide(pill, to).then(() => { moving = false; }); }
     };
     let moving = false;
     function set(id) {
@@ -159,7 +157,7 @@
     close.addEventListener('click', (e) => { e.stopPropagation(); onClose(); });
     const lead = picture || (glyph && icon(glyph, { size: 16 }));
     const el = h('div', { role: 'tab', tabindex: '0', 'aria-selected': String(active), onclick: onClick,
-      class: `group state-layer inline-flex h-7 shrink-0 cursor-pointer select-none items-center gap-2 rounded-full pl-3 font-sans text-label-large text-on-surface-variant aria-selected:bg-secondary-container aria-selected:text-label-large-emphasized aria-selected:text-on-secondary-container ${shows.tab}` },
+      class: `group state-layer inline-flex h-7 shrink-0 cursor-pointer select-none items-center gap-2 rounded-full pl-3 font-sans text-label-large text-on-surface-variant aria-selected:bg-primary-container aria-selected:text-label-large-emphasized aria-selected:text-on-primary-container ${shows.tab}` },
     lead, h('span', { 'data-part': 'label', class: 'max-w-48 truncate', text: label }),
     note && h('span', { 'data-part': 'note', class: 'text-label-small text-on-surface-variant', text: note }), close);
     el.addEventListener('keydown', (e) => {

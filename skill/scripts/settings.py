@@ -34,6 +34,7 @@ A preset only adds: it can allow only the tools it names, and never a command th
     settings.py save <name> [group folder] keep a preset under that name: a running task's own, or a copy of the default
     settings.py rm <name>                  delete a saved preset
     settings.py path                       where config.json is
+    settings.py command                    what starts each session: claude or ccs claude (session_command)
     settings.py folders                    the settings folder in use, then the older one it is copied from
     settings.py parts <group folder>       what the task's preset adds to its sessions' prompts and permissions, checked
     settings.py check [preset]             the skills and tools a preset names that this machine lacks (a warning only)
@@ -115,7 +116,7 @@ BUILTIN = {
 DEFAULTS = {"preset": "medium", "presets": {},
             "pull_requests": {"match_task_id": True, "match_in": ["title", "description", "branch"], "made_in_task": "mine",
                               "ignore_branches": ["main", "master", "dev-main"]},
-            "artifacts": {"record": True},
+            "artifacts": {"record": True}, "session_command": "claude",
             "permissions": {k: "ask" for k in KINDS}}
 
 
@@ -516,6 +517,16 @@ def pull_requests(own):
     return out
 
 
+SESSION_COMMANDS = ("claude", "ccs claude")
+
+
+def session_command(v):
+    """The words that start every session; a command line, so only the two known ones."""
+    if v not in SESSION_COMMANDS:
+        raise Wrong(f'"session_command" (Sessions start with) is claude or ccs claude, not: {v!r}')
+    return v
+
+
 def own_file():
     """config.json as the user wrote it; {} when there is none. Refused in words when it cannot be read."""
     if not CONFIG.exists():
@@ -549,7 +560,7 @@ def overview(g=None):
             out["presets"].append({"name": n, "words": BUILTIN.get(n, {}).get("words", ""), "about": "", "agents": [], "steps": STEPS, "side_bar": SIDE_BAR,
                                    "connections": dict(NO_CONNECTIONS), "folder": None, "source": source, "problem": str(e)})
     for key, check, usual in (("side_bar", lambda v: side_bar(v, "config.json"), SIDE_BAR), ("permissions", lambda v: permissions(v, "config.json"), DEFAULTS["permissions"]),
-                              ("pull_requests", pull_requests, DEFAULTS["pull_requests"])):
+                              ("pull_requests", pull_requests, DEFAULTS["pull_requests"]), ("session_command", session_command, "claude")):
         try:
             out[key] = check(cfg[key]) if key in cfg else usual
         except Wrong as e:
@@ -748,6 +759,8 @@ def act(action, data, g=None):
                 own[key] = dict(data[key]) if check(data[key]) and key == "permissions" else check(data[key])
         if "artifacts" in data:
             own["artifacts"] = {"record": bool((data["artifacts"] or {}).get("record"))}
+        if "session_command" in data:
+            own["session_command"] = session_command(data["session_command"])
         said = "Saved for every task."
     elif action == "user":
         for k, n in USER_FIELDS.items():
@@ -951,6 +964,12 @@ def selftest():
         assert set(o["user"]) == {"name", "email", "about"} and o["user"]["about"] == "", "with nothing saved the profile is git's name and email"
         assert act("user", {"name": " Ada Lovelace ", "email": "ada@example.com", "about": "Reviews the plans"}) == "Saved your profile."
         assert overview()["user"] == {"name": "Ada Lovelace", "email": "ada@example.com", "about": "Reviews the plans"}
+        assert overview()["session_command"] == "claude" and act("every_task", {"session_command": "ccs claude"}) and own_file()["session_command"] == "ccs claude"
+        try:
+            act("every_task", {"session_command": "rm -rf ~"})
+            raise AssertionError("a session command other than the two is refused")
+        except Wrong as e:
+            assert "Sessions start with" in str(e) and own_file()["session_command"] == "ccs claude"
         assert overview()["theme"] == {}, "with nothing saved the window keeps its own colours"
         assert act("theme", {"primary": "#6750A4", "background": "#1c1b1f"}) == "Saved the colours."
         assert overview()["theme"] == {"primary": "#6750a4", "background": "#1c1b1f"}
@@ -1076,6 +1095,8 @@ def main(argv):
         elif argv[:1] == ["rm"] and len(argv) == 2:
             remove(argv[1])
             print(f"deleted preset {argv[1]}")
+        elif argv == ["command"]:
+            print(session_command(config()["session_command"]))
         elif argv == ["path"]:
             print(CONFIG)
         elif argv == ["folders"]:

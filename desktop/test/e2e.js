@@ -76,9 +76,9 @@ const statusIs = async (what, start) => {
   // a plain line to the coordinator says nothing under the box (its tick says it): wait for the send to finish instead
   if (start === '✓ Sent') return until(what, `!document.querySelector('#pending').children.length && !document.querySelector('#msg').value && !document.querySelector('#tray .chip')`, 30000);
   if (what === 'sent') {  // the line before may have left "✓ Sent" on screen: let this send take the status over first
-    for (let i = 0; i < 60 && await js(`return ((document.querySelector('#snackbar')?.textContent ?? '') + document.querySelector('#status').textContent).startsWith('✓ Sent')`); i++) await sleep(25);
+    for (let i = 0; i < 60 && await js(`return document.querySelector('#status').textContent.startsWith('✓ Sent')`); i++) await sleep(25);
   }
-  return until(what, `((document.querySelector('#snackbar')?.textContent ?? '') + document.querySelector('#status').textContent).startsWith(${JSON.stringify(start)})`, 30000);
+  return until(what, `document.querySelector('#status').textContent.startsWith(${JSON.stringify(start)})`, 30000);
 };
 
 // Page Down on the page that shows: the page must not throw, and its box scrolls when it holds more than fits (else it stays).
@@ -102,6 +102,12 @@ async function openTab(name) {
 // The diff editor (Monaco) of the change on screen, and a line of it on screen: [x of the glyph margin, y of the line's
 // middle, x inside its text]. before: the side before the change.
 const DIFF = 'D.diff';  // the window's one diff editor (docs.js)
+// An editor's end mark, its text scrolled to the end: [its words, its gap under the last line, inside the editor, selectable,
+// the highest line number shown, the line count]
+const endMark = (ed) => js(`const ed = ${ed}; ed.setScrollTop(ed.getScrollHeight()); await new Promise((r) => setTimeout(r, 300));
+  const box = ed.getDomNode().getBoundingClientRect(), m = ed.getDomNode().querySelector('.end-mark'), r = m.getBoundingClientRect(), n = ed.getModel().getLineCount(), last = ed.getScrolledVisiblePosition({ lineNumber: n, column: 1 });
+  return [m.textContent, Math.round(m.parentElement.getBoundingClientRect().top - box.top - last.top - last.height), r.bottom <= box.bottom && r.top >= box.top, getComputedStyle(m).userSelect,
+    Math.max(...[...ed.getDomNode().querySelectorAll('.margin .line-numbers')].map((x) => Number(x.textContent) || 0)), n]`);
 const diffEd = (before) => `${DIFF}?.${before ? 'getOriginalEditor' : 'getModifiedEditor'}()`;
 // an action of the focused group (docs.js ACTIONS): Split and the tab list on the strip; a change's Submit review
 // ('review', at the page's bottom centre once a comment exists) and its view toggle ('diff-view', pressed while side by side)
@@ -300,13 +306,15 @@ step('a typed line goes to the coordinator, numbered, and shows as the user\'s l
   // a mouse press in the chat takes the focus off the message box; a selection made by script alone would leave the box
   // focused with no caret, and the next paste would land nowhere
   await js(`document.activeElement.blur(); const t = [...document.querySelectorAll('#items .note .title')].find((x) => x.textContent.endsWith('The server is up')); const r = document.createRange(); r.selectNodeContents(t); getSelection().removeAllRanges(); getSelection().addRange(r); t.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))`);
-  await until('selected text is copied, with nothing popping up', `!document.querySelector('#snackbar')?.textContent`);
+  await until('selected text is copied, with nothing popping up', `!document.querySelector('#snackbar') && !document.querySelector('#status').textContent.includes('Copied')`);
   for (let i = 0; i < 40 && (await clipboard.readText()) !== 'The server is up'; i++) await new Promise((r) => setTimeout(r, 50));  // the copy goes through the app: wait for it, so it cannot land on a later step's paste
   assert.equal(await clipboard.readText(), 'The server is up', 'the selection is on the clipboard');
   await js(`getSelection().removeAllRanges()`);
   // the message box never moves when the line under it changes, however long that line is
   assert.ok(await js(`const top = () => document.querySelector('#box').getBoundingClientRect().top, a = top(); status('Not sent. ' + 'a long reason that would wrap onto a second line '.repeat(8), 'bad'); const b = top(); status(''); const c = top(); return a === b && b === c && document.querySelector('#status').title === ''`), 'the box stays put while the line under it shows and clears');
-  assert.ok(await js(`const top = () => document.querySelector('#box').getBoundingClientRect().top, a = top(); status('✓ Copied.', 'ok'); const t = document.querySelector('#snackbar').getBoundingClientRect(), f = document.querySelector('#statusbar').getBoundingClientRect(); return t.width > 0 && t.bottom < f.top && Math.abs(t.left + t.width / 2 - innerWidth / 2) <= 1 && document.querySelector('#status').textContent === '' && top() === a`), 'what an action answered is a snackbar at the bottom centre, above the status bar; nothing moves');
+  assert.ok(await js(`const top = () => document.querySelector('#box').getBoundingClientRect().top, a = top(); status('✓ Copied.', 'ok'); const t = document.querySelector('#status'), r = t.getBoundingClientRect(); return t.parentElement.id === 'statusbar' && r.width > 0 && t.textContent === '✓ Copied.' && !document.querySelector('#snackbar') && top() === a`), 'what an action answered is said in the status bar, with no toast; nothing moves');
+  // a line with an action: its button in the status bar does it and clears the line
+  assert.deepEqual(await js(`let did = 0; status('✓ Saved.', 'ok', { action: 'Open', onAction: () => { did++; } }); const b = document.querySelector('#status button'); const r = b.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); at.click(); return [b.textContent, at === b, did, document.querySelector('#status').textContent]`), ['Open', true, 1, ''], 'its action is clickable in the status bar');
   assert.equal(fx.rows('talk-sent.jsonl').at(-1).text, 'is the server up?');
   assert.equal(await js(`return [...document.querySelectorAll('#items .you .bubble')].at(-1).textContent`), 'is the server up?');
   assert.equal(await js(`return document.querySelector('#msg').value`), '');
@@ -509,7 +517,7 @@ step('the side bar: steps, Source Control\'s changes as a tree with their status
   const small = (sels) => js(`return [...document.querySelectorAll('${sels}')].filter((b) => { const r = b.getBoundingClientRect(); return r.width < 24 || r.height < 24; }).map((b) => b.id || b.className)`);
   await openTab('notes');
   assert.deepEqual(await small('#secret-add, #pad-add'), []);
-  await openTab('team');
+  await openTab('chat');  // the team is in Chats, under the steps
   await until('the team as it is now (the screen the step before put back is read on the next poll)', `/●coordinator.*●builder.*○tester/s.test(document.querySelector('.group[data-group="team"]').textContent)`);
   // a running session reads green, an idle one grey, one that asks amber: never the same look
   const colour = (role) => js(`return ${drawnRgb}(getComputedStyle(document.querySelector('#grp-team .card[data-role="${role}"] .dot-only')).color)`);
@@ -540,11 +548,16 @@ step('a changed file opens its diff, side by side by default or one column; a cl
   // VS Code's diff editor, side by side at first: 3 lines added and 2 taken out, in its own two editors
   await until('the diff editor, side by side at first', `typeof monaco !== 'undefined' && ${DIFF}?.getLineChanges()?.length === 2 && document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side') && ${sideBySide(true)}`, 15000);
   await noBackButton('#view-diff');
+  // the change ends with room and a quiet "No more changes" under its last line, outside the text
+  const [said, gap, inside, select] = await endMark(`${DIFF}.getModifiedEditor()`);
+  assert.deepEqual([said, gap, inside, select], ['done_allNo more changes', 0, true, 'none'], 'the end mark right under the last line, in view, not selectable');
+  await shot('notes-no-more-changes');
+  await js(`${DIFF}.getModifiedEditor().setScrollTop(0)`);
   assert.deepEqual((await boxes(['#bell']))[0], bellOnChat, 'another tab showing moves not the bell');
   // no header row: Split and the tab list on the strip; the view toggle floats on the page, Submit review not yet (no comment)
   assert.equal(await js(`return !!document.querySelector('#view-diff > .view-head')?.getClientRects().length`), false, 'no header over the change');
   assert.deepEqual(await js(`return [...document.querySelectorAll('.egroup.focus [data-action]')].map((b) => [b.dataset.action, b.textContent, !!b.closest('.tab-bar')])`),
-    [['split', '', true], ['tabs', '', true], ['diff-view', 'vertical_split', false]], 'the strip holds Split and the tab list only; the toggle shows side by side\'s icon');
+    [['split', '', true], ['tabs', '', true], ['new-terminal', '', true], ['diff-review', 'rate_review', false], ['diff-view', 'vertical_split', false]], 'the strip holds Split, the tab list and New terminal only; the toggle shows side by side\'s icon');
   // the change's tab says the file and where its change is (the working tree); opened by one click in the tree, it is a preview tab (italic)
   assert.deepEqual(await js(`return [...document.querySelectorAll('.doc-tab:not([data-tab-kind="chat"])')].map((t) => [t.querySelector('[data-part=label]').textContent, t.querySelector('[data-part=note]').textContent, t.classList.contains('on'), getComputedStyle(t.querySelector('[data-part=label]')).fontStyle])`), [['reminders.js', 'Working Tree', true, 'italic']]);
   await click(ACT('diff-view'));
@@ -644,6 +657,27 @@ step('a code review on the diff, as on GitHub: a + beside a line (or "Comment on
   await open('app/reminders.js');
   await click(ACT('diff-view'));
   await until('one column', `!document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side')`);
+  // Review off (at first): the margin beside a changed line discards that change, asked first, and Undo puts it back
+  const file = path.join(fx.repo, 'app/reminders.js'), was = fs.readFileSync(file, 'utf8');
+  assert.deepEqual(await js(`const ed = ${diffEd()}; return [ed.getAction('sloth.comment').isSupported(), ed.getAction('sloth.discard').isSupported(), document.querySelector('${ACT('diff-review')}').getAttribute('aria-pressed')]`),
+    [false, true, 'false'], 'no comment until Review is on');
+  const [dx, dy, tx] = await linePlace(2);
+  wc.sendInputEvent({ type: 'mouseMove', x: tx, y: dy });
+  await until('the discard mark beside line 2', `${diffEd()}.getLineDecorations(2).some((d) => d.options.glyphMarginClassName === 'dc-glyph' && d.options.glyphMarginHoverMessage?.value === 'Discard this change') && !!document.querySelector('${side()} .dc-glyph')`);
+  wc.sendInputEvent({ type: 'mouseMove', x: dx, y: dy });
+  mouseClick(dx, dy);
+  await until('asked first', `document.querySelector('[data-scm-dialog="discard-change"]')?.textContent.includes('Discard this change in reminders.js?')`);
+  await shot('diff-discard-ask');
+  await click('[data-scm-dialog="discard-change"] [data-yes]');
+  await until('one change left on screen', `${DIFF}.getLineChanges()?.length === 1 && ${diffEd()}.getModel().getLineContent(2).includes('job.createdWith.technician')`, 10000);
+  assert.equal(fs.readFileSync(file, 'utf8'), was.replace("  const techs = currentTechnicians(job);\n  const names = techs.map(t => t.name).join(', ');\n", '  const tech = job.createdWith.technician;\n'), 'only that change went back');
+  await shot('diff-discarded');
+  await click('#status button');
+  await until('Undo: both changes back', `${DIFF}.getLineChanges()?.length === 2`, 10000);
+  assert.equal(fs.readFileSync(file, 'utf8'), was);
+  // Review on: the margin comments instead, in the same place
+  await click(ACT('diff-review'));
+  await until('Review on', `document.querySelector('${ACT('diff-review')}').getAttribute('aria-pressed') === 'true' && ${diffEd()}.getAction('sloth.comment').isSupported() && !${diffEd()}.getAction('sloth.discard').isSupported()`);
   assert.equal(await js(`return ${submit}`), null, 'no Submit review with no comment');
   assert.equal(await js(`return ${diffEd()}.getAction('sloth.comment')?.label`), 'Comment on this line');
   await sleep(SETTLE);  // the floating group has risen in
@@ -683,6 +717,7 @@ step('a code review on the diff, as on GitHub: a + beside a line (or "Comment on
   await js(`document.querySelector('.rv-in').value = 'never sent'`);
   await hover(5);
   await shot('diff-review');
+  await shot('diff-review-on');
   // Submit review showing does not move the view toggle
   assert.deepEqual(await boxes([ACT('diff-view')]), headBefore, 'Submit review on does not move the toggle');
   key('Escape');
@@ -741,6 +776,7 @@ step('a code review on the diff, as on GitHub: a + beside a line (or "Comment on
   assert.equal(/^\[from the user, message \d+\] (.*)$/s.exec(sent)?.[1], want);
   assert.equal(fx.rows('talk-sent.jsonl').at(-1).text, want);
   await until('the notes are gone and Submit review with them', `!document.querySelector('#diff-body .rv-note') && !document.querySelector('#diff-body .has-comment') && !document.querySelector('${SUBMIT}')`);
+  await click(ACT('diff-review'));  // Review off again, as the window starts
   await click(CHAT_TAB);
   await until('back in the chat, the review as the user\'s line',`document.querySelector('#view-chat').getClientRects().length > 0 && [...document.querySelectorAll('#items .you .bubble')].at(-1)?.textContent.startsWith('Code review: 2 comments to fix.')`);
 });
@@ -939,8 +975,8 @@ step('a new question arrives by itself and is answered in its own box: one choic
   for (const k of ['o', 'k']) { key(k); await sleep(60); }
   assert.deepEqual(await js(`return [...document.querySelectorAll('#items .answer-form .ask-choice input')].map((i) => i.checked).concat(document.querySelector('#items .answer-form .ask-text').value)`), [false, true, 'ok']);
   assert.deepEqual(await js(`const b = document.querySelector('#items .answer-form .ask-reject'); const s = document.querySelector('#items .answer-form .ask-send'); return [b.textContent, !!b.querySelector('.icon'), b.previousElementSibling === s, b.offsetHeight === s.offsetHeight]`), ['closeReject', true, true, true], 'two Material buttons, one height, each with its icon (E22)');
-  // T037: a toast never covers the answer form's buttons
-  assert.equal(await js(`status('✓ Plan version 1 agreed.', 'ok'); const t = document.querySelector('#snackbar').getBoundingClientRect(); return [...document.querySelectorAll('#items .answer-form button, #items .answer-form')].some((x) => { const r = x.getBoundingClientRect(); return r.left < t.right && t.left < r.right && r.top < t.bottom && t.top < r.bottom; })`), false, 'the toast is clear of the answer form and its buttons');
+  // T037: a success line never covers the answer form's buttons
+  assert.equal(await js(`status('✓ Plan version 1 agreed.', 'ok'); const t = document.querySelector('#status').getBoundingClientRect(); return [...document.querySelectorAll('#items .answer-form button, #items .answer-form')].some((x) => { const r = x.getBoundingClientRect(); return r.left < t.right && t.left < r.right && r.top < t.bottom && t.top < r.bottom; })`), false, 'the success line is clear of the answer form and its buttons');
   await shot('12b-question-reject-button');
   const sent = fx.calls().length;
   await click('#items .answer-form .ask-reject');
@@ -1312,26 +1348,30 @@ step('the notepad: you write on it, pin a note from the chat, a session adds to 
   await js(`const i = document.querySelector('#view-pad .fv-find-text'); i.value = 'cases'; i.dispatchEvent(new Event('input'))`);
   assert.deepEqual(await js(`return [document.querySelector('#view-pad .fv-find-count').textContent, CSS.highlights.get('fv-hit').size]`), ['1 of 1', 1]);
   await js(`const i = document.querySelector('#view-pad .fv-find-text'); i.value = ''; i.dispatchEvent(new Event('input')); document.querySelector('#msg').focus()`);
-  // an entry can be changed in place: the box opens with its text, and the page shows the new text after saving
+  // Edit opens the entry in the editor, full size, as a file opens: a tab of its own, no box or dialog
   // Edit (the pencil) alone floats on the page; select-all and the selection's Copy all replace a Copy button
   assert.deepEqual(await js(`return [...document.querySelectorAll('.egroup:has(#view-pad) [data-act]')].map((b) => [b.dataset.act, b.getAttribute('aria-label'), b.textContent]).filter(([a]) => a.startsWith('note-'))`),
     [['note-edit', 'Edit this note', 'edit']], 'the note\'s one action: Edit');
   await click(NOTE_ACT('note-edit'));
-  await until('the box holds the entry', `!document.querySelector('#pad-box').hidden && ${writer('#pad-new-text')}?.getValue() === 'pnpm test reminders runs the six cases' && !!document.querySelector(${JSON.stringify(NOTE_ACT('note-save'))}) && !document.querySelector(${JSON.stringify(NOTE_ACT('note-edit'))})`);
-  assert.deepEqual(await js(`return [document.querySelector('#pad-new-title').value, [...document.querySelectorAll('#view-pad *')].filter((x) => x.offsetParent && x.childElementCount === 0 && (x.value || x.textContent) === 'Test command').length]`),
-    ['Test command', 1], 'editing a note: its title once, in the box\'s title line');
-  // Esc is Cancel, as in a file's editor
-  key('Escape');
-  await until('Esc closed the box, nothing changed', `document.querySelector('#pad-box').hidden && document.querySelector('.pad-entry.open .pad-text')?.textContent.startsWith('pnpm test reminders runs the six cases')`);
-  await click(NOTE_ACT('note-edit'));
-  await until('the box again', `!document.querySelector('#pad-box').hidden && ${writer('#pad-new-text')}?.getValue() === 'pnpm test reminders runs the six cases'`);
-  await js(`${writer('#pad-new-text')}.setValue('pnpm test reminders runs the seven cases')`);
-  await click(NOTE_ACT('note-save'));
-  await until('the entry shows the change', `document.querySelector('#pad-box').hidden && document.querySelector('.pad-entry.open .pad-text')?.textContent.startsWith('pnpm test reminders runs the seven cases') && document.querySelector(${JSON.stringify(NOTE_NAME)})?.textContent === 'Test command'`);
-  assert.equal(fx.rows('notepad.jsonl').at(-1).edited_by, 'you');
-  // Delete, in the ⋮ menu while editing, asks in words in the same spot; Save steps aside meanwhile
-  await click(NOTE_ACT('note-edit'));
-  await until('editing', `!!document.querySelector(${JSON.stringify(NOTE_ACT('note-more'))})`);
+  const NOTE_ED = `window.monaco?.editor.getEditors().find((e) => e.getModel()?.uri.scheme === 'note-edit' && e.getDomNode().isConnected)`, NOTE_TAB = '.doc-tab[data-key="note-edit:n3"]';
+  await until('an editor tab holds the entry', `activeTab()?.key === 'note-edit:n3' && ${NOTE_ED}?.getValue() === 'pnpm test reminders runs the six cases' && !!document.querySelector(${JSON.stringify(NOTE_ACT('note-save'))})`, 10000);
+  assert.deepEqual(await js(`const host = document.querySelector('.egroup.focus .code-host').getBoundingClientRect(), page = document.querySelector('.egroup.focus .group-body').getBoundingClientRect();
+    return [document.querySelector('#pad-box').hidden, [...document.querySelectorAll('dialog[open], [aria-modal="true"]')].some((d) => d.getClientRects().length), document.querySelector('${NOTE_TAB} [data-part=label]').textContent, ${NOTE_ED}.getModel().getLanguageId(),
+      Math.round(host.width) >= Math.round(page.width) - 2 && host.height >= page.height * 0.8]`),
+    [true, false, 'Test command', 'markdown', true], 'no box, no dialog: the note in a markdown editor filling the page, its tab named after it');
+  await shot('notes-edit-tab');
+  // typed: the tab's dot says not saved, and closing it asks first
+  await js(`const ed = ${NOTE_ED}, at = ed.getValue().indexOf('six') + 1; ed.focus(); ed.setSelection(new monaco.Range(1, at, 1, at + 3)); ed.trigger('keyboard', 'type', { text: 'seven' })`);
+  await until('the tab says not saved', `document.querySelector('${NOTE_TAB}')?.classList.contains('dirty')`);
+  assert.deepEqual(await js(`window.asked = []; const ask = window.confirm; window.confirm = (q) => { asked.push(q); return false; }; document.querySelector('${NOTE_TAB} [data-part=close]').click(); window.confirm = ask;
+    return [asked, !!document.querySelector('${NOTE_TAB}')]`), [['Close Test command without saving your edits?'], true], 'closing it unsaved asks, and No keeps it');
+  await shot('notes-edit-tab-dirty');
+  // Ctrl+S saves the entry: the dot goes and the note page shows the new text
+  await js(`${NOTE_ED}.focus()`);
+  key('s', ['control']);
+  await until('saved: the dot goes', `!document.querySelector('${NOTE_TAB}').classList.contains('dirty') && document.querySelector('.pad-entry.open .pad-text')?.textContent.startsWith('pnpm test reminders runs the seven cases')`);
+  assert.deepEqual((({ title, text, edited_by: by }) => [title, text, by])(fx.rows('notepad.jsonl').at(-1)), ['Test command', 'pnpm test reminders runs the seven cases', 'you']);
+  // Delete, in the ⋮ menu beside Save, asks in words in the same spot; Save steps aside meanwhile
   await click(NOTE_ACT('note-more'));
   await until('the ⋮ menu offers Delete', `!!document.querySelector(${JSON.stringify(MENU_ROW('note-delete'))})`);
   await click(MENU_ROW('note-delete'));
@@ -1339,7 +1379,7 @@ step('the notepad: you write on it, pin a note from the chat, a session adds to 
   await shot('pad-confirm');
   assert.equal(fx.rows('notepad.jsonl').length, 4);
   await click(NOTE_ACT('note-delete-yes'));
-  await until('removed, and the box closed', `document.querySelector('#pad-box').hidden && document.querySelector('#pad-body .pad-entry')?.dataset.entry !== 'n3' && document.querySelectorAll('#grp-pad .pad-row').length === 2`);
+  await until('removed, and its editor tab closed', `!document.querySelector('${NOTE_TAB}') && document.querySelector('#pad-body .pad-entry')?.dataset.entry !== 'n3' && document.querySelectorAll('#grp-pad .pad-row').length === 2`);
   assert.deepEqual(fx.rows('notepad.jsonl').at(-1).removed, true);
   await click(CHAT_TAB);
   await until('back in the chat',`document.querySelector('#view-chat').getClientRects().length > 0`);
@@ -1618,7 +1658,7 @@ step('files: the task folder as a tree that starts closed, with VS Code\'s file 
   await js(`const r = document.createRange(); r.selectNodeContents(document.querySelector('.fv-md p')); getSelection().removeAllRanges(); getSelection().addRange(r); ${rightClick}`);
   await until('with text selected the right-click menu offers it', `document.querySelector('[role=menu] [data-value="pad"]')?.textContent === 'Add to notepad'`);
   await click('[role=menu] [data-value="pad"]');
-  await until('it says added', `document.querySelector('#snackbar').textContent === '✓ Added to the notepad.'`);
+  await until('it says added', `document.querySelector('#status').textContent === '✓ Added to the notepad.'`);
   assert.deepEqual((({ by, title, text }) => [by, title, text])(fx.rows('notepad.jsonl').at(-1)), ['you', 'From summary.md', 'All six cases pass.']);
   assert.equal(fx.rows('notepad.jsonl').length, before + 1);
   await shot('report-in-window');
@@ -1817,6 +1857,9 @@ step('files open as tabs in VS Code\'s editor: a .js and a .yaml file are two ta
   await until('saved: the dot goes', async () => JSON.stringify(await tabsSay()) === JSON.stringify([['greet.js', true, false], ['deploy.yaml', false, false]]));
   assert.equal(fs.readFileSync(jsFile, 'utf8'), 'export function greet(name) {\n  return \'hi\' + name;\n}\n// greet the crew\n', 'what was typed is on disk');
   await shot('monaco-two-tabs');
+  // the text ends with room and a quiet "End of file" under its last line: no line number of its own, not selectable
+  assert.deepEqual(await endMark('D.code'), ['vertical_align_bottomEnd of file', 0, true, 'none', 5, 5], 'a short file: the mark right under its last line');
+  await shot('notes-end-of-file-short');
   // Open Editors (the Code part): both files, the one shown lit; a click on the other shows it
   assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-editors .ed-row')].map((r) => [r.querySelector('.ed-name').textContent, r.querySelector('.ed-dir').textContent, r.classList.contains('current')])`),
     [['greet.js', 'app', true], ['deploy.yaml', '', false]]);
@@ -1840,6 +1883,14 @@ step('files open as tabs in VS Code\'s editor: a .js and a .yaml file are two ta
   await until('its text in the editor', `D.code.getModel()?.uri.path === '/GUIDE.md' && !!document.querySelector('#file-body .monaco-editor')`);
   await click(ACT('md-view'));
   await until('the preview again', `!!document.querySelector('#file-body .fv-md pre.coloured')`);
+  fs.writeFileSync(path.join(fx.repo, 'end-mark.txt'), Array.from({ length: 300 }, (_, i) => `line ${i + 1}`).join('\n'));
+  await js(`dispatchEvent(new Event('focus'))`);
+  await until('the long file is listed', `!!document.querySelector('#grp-files .ft-file[data-path="end-mark.txt"]')`);
+  await openKept('end-mark.txt');
+  await until('the long file in the editor', `D.code?.getModel()?.uri.path === '/end-mark.txt'`);
+  assert.deepEqual(await endMark('D.code'), ['vertical_align_bottomEnd of file', 0, true, 'none', 300, 300], 'a long file scrolled to its end: the mark under line 300');
+  await shot('notes-end-of-file-long');
+  fs.rmSync(path.join(fx.repo, 'end-mark.txt'));
   await closeAllTabs();
   await until('no tab but the chat\'s, the chat on screen', `document.querySelector('#view-chat').getClientRects().length > 0 && document.querySelectorAll('.egroup [role=tab]').length === 1`);
   for (const f of [jsFile, yaml, md]) fs.rmSync(f);
@@ -2244,7 +2295,7 @@ step('settings: the steps and the side bar groups are the task\'s to set; the se
   fs.writeFileSync(record, JSON.stringify({ overrides: { side_bar: ['team', 'steps'], steps: ['Plan', { name: 'Staging', when: { file: 'reports/staging.md' } }, 'Done'] } }));
   await until('the side bar and the steps follow the task\'s own setting', `document.querySelector('#side .group[data-group="files"]').classList.contains('off') && ${stepNames} === 'Plan,Staging,Done'`, 8000);
   assert.deepEqual(await groups(), [...always, 'team', 'steps']);
-  await openTab('team');  // Team is a part of its own now: its one group is the first shown
+  await openTab('chat');  // Team and Steps share Chats: Team comes first, as the setting orders them
   assert.deepEqual(await js(`return [document.querySelector('#side .group[data-group="team"]').classList.contains('first'), getComputedStyle(document.querySelector('#side .group[data-group="files"]')).display, document.querySelector('#grp-steps [aria-current=step] > button').children[1].textContent]`),
     [true, 'none', 'Plan'], 'the first group shown has no line above it; a group left out is not drawn; the plan is agreed, so Plan is the step now');
   fs.writeFileSync(staging, 'on staging\n');
@@ -2752,7 +2803,7 @@ step('a control changing state moves nothing around it and keeps its own size', 
   await openTab('notes');
   await steady('group-fold', [['#secret-add', [0, 2, 4, 6]], ['#side', [0, 2, 6]], ['.group[data-group="secrets"] .side-title', [4]]],
     () => click('.group[data-group="secrets"] .fold'), () => click('.group[data-group="secrets"] .fold'));
-  await openTab('team');
+  await openTab('chat');
   await steady('member-fold', ['#grp-team .member-line', '#grp-team .member-line .twist'],
     () => click('#grp-team .member-line .twist'), () => click('#grp-team .member-line .twist'));
   // a dialog over the page moves nothing under it
@@ -2890,17 +2941,17 @@ step('every bar has one centre line: each icon and word within 1px of it; the ti
 });
 
 // ---- 1.1.0: the activity strip, as VS Code's: one icon per part of the side bar ----
-step('the activity strip picks the side bar\'s part, each a drawing with its name in the tooltip: a part shows its own groups only, switching moves nothing else, a click on the part shown folds the side bar, Team has a dot while a session works, Source Control counts every change, and the part is kept for the task', async () => {
+step('the activity strip picks the side bar\'s part, each a drawing with its name in the tooltip: a part shows its own groups only, switching moves nothing else, a click on the part shown folds the side bar, Chats has a dot while a session works, Source Control counts every change, and the part is kept for the task', async () => {
   assert.deepEqual(await js(`return [...document.querySelectorAll('#activity [data-id], #settings-open')].map((b) => [b.dataset.id || b.id, b.getAttribute('aria-label').split(':')[0], b.querySelector('.icon').textContent])`),
-    [['chat', 'Chat', 'forum'], ['code', 'Code', 'folder_open'], ['search', 'Search', 'search'], ['scm', 'Source control', 'fork_right'], ['team', 'Team', 'groups'], ['notes', 'Notes', 'description'], ['rules', 'Rules', 'gavel'], ['skills', 'Skills', 'psychology'], ['settings-open', 'Settings (ctrl+,)', 'settings']], 'eight parts, then the gear');
+    [['chat', 'Chats', 'forum'], ['code', 'Code', 'folder_open'], ['search', 'Search', 'search'], ['scm', 'Source control', 'fork_right'], ['notes', 'Notes', 'description'], ['rules', 'Rules', 'gavel'], ['skills', 'Skills', 'psychology'], ['settings-open', 'Settings (ctrl+,)', 'settings']], 'seven parts, then the gear');
   const shownGroups = () => js(`return [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group).sort()`);
   const fixed = ['#main', '#activity', '#settings-open', '#side'];  // a part of one section shows that section's header in place of #side-head
   const before = await boxes(fixed);
-  for (const [part, own] of [['code', ['editors', 'files']], ['search', ['search']], ['scm', ['changes', 'repos']], ['notes', ['pad', 'secrets', 'taskdocs', 'tasknotes']], ['rules', ['notepads']], ['skills', ['builtin', 'skills:aisloth', 'skills:ponytail']], ['team', ['team']], ['chat', ['steps']]]) {  // Chat last: it is the part shown now, and its click brings the chat's tab to the front
+  for (const [part, own] of [['code', ['editors', 'files']], ['search', ['search']], ['scm', ['changes', 'repos']], ['notes', ['pad', 'secrets', 'taskdocs', 'tasknotes']], ['rules', ['notepads']], ['skills', ['builtin', 'skills:aisloth', 'skills:ponytail']], ['chat', ['steps', 'team']]]) {  // Chat last: it is the part shown now, and its click brings the chat's tab to the front
     await click(`#activity [data-id="${part}"]`);
     await until(`the ${part} part`, `document.querySelector('#activity [data-id="${part}"]').getAttribute('aria-current') === 'page'`);
     assert.deepEqual(await js(`return [...document.querySelectorAll('#activity [data-id]')].map((b) => [b.dataset.id, b.getAttribute('aria-current')])`),
-      ['chat', 'code', 'search', 'scm', 'team', 'notes', 'rules', 'skills'].map((x) => [x, x === part ? 'page' : null]), `only ${part} is lit`);
+      ['chat', 'code', 'search', 'scm', 'notes', 'rules', 'skills'].map((x) => [x, x === part ? 'page' : null]), `only ${part} is lit`);
     assert.deepEqual(await shownGroups(), own, `the ${part} part shows only its groups`);
     assert.deepEqual(await boxes(fixed), before, `opening ${part} moves nothing outside the side bar's list; Tasks stays at the bottom`);
     await shot(`act-${part}`);
@@ -2914,9 +2965,9 @@ step('the activity strip picks the side bar\'s part, each a drawing with its nam
   await click('#activity [data-id="chat"]');
   await until('back, on Chat', `!document.querySelector('#app').classList.contains('side-hidden') && S.layout.activity === 'chat' && document.querySelector('#activity [data-id="chat"]').getAttribute('aria-current') === 'page'`);
   assert.ok(!/Where the task is|What changed, and the files/.test(await text('#side')), 'no description lines');
-  // Team's dot: someone at work
+  // Chats' dot: someone at work
   states({ coordinator: 'working' });
-  await until('the Team icon\'s dot', `document.querySelector('#activity [data-badge="team"]').children.length === 1`, 10000);
+  await until('the Chats icon\'s dot', `document.querySelector('#activity [data-badge="chat"]').children.length === 1`, 10000);
   // Source Control lists every changed file (no "Show all"), and its icon counts them
   const extra = Array.from({ length: 8 }, (_, i) => path.join(fx.repo, 'app', `extra-${i}.js`));
   for (const f of extra) fs.writeFileSync(f, 'export {};\n');
@@ -2932,6 +2983,17 @@ step('the activity strip picks the side bar\'s part, each a drawing with its nam
   await js(`location.reload()`);
   await until('the window back, on Code', `document.querySelector('#activity [data-id="code"]')?.getAttribute('aria-current') === 'page' && !document.querySelector('#app').classList.contains('side-hidden')`, 15000);
   await openTab('chat');
+});
+
+step('a coordinator message while another part is shown: the Chats icon counts it, the status bar says it with a way to the chat, and opening the chat clears the count', async () => {
+  await openTab('code');
+  fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), from: 'coordinator', kind: 'info', by: 'test', text: '**The build is green**\nAll checks pass.' })}\n`);
+  await until('the Chats icon counts it and the status bar says it', `document.querySelector('#activity [data-badge="chat"]').textContent === '1' && document.querySelector('#status').textContent.startsWith('New from the coordinator: The build is green')`, 10000);
+  assert.equal(await js(`return !!document.querySelector('#snackbar')`), false, 'no toast');
+  await shot('chat-new-message');
+  await click('#status button');
+  await until('the chat in front, on Chats, the count gone', `S.view === 'chat' && S.layout.activity === 'chat' && !S.unread && document.querySelector('#activity [data-badge="chat"]').textContent === '' && document.querySelector('#status').textContent === ''`);
+  await shot('chat-new-message-opened');
 });
 
 // More steps, one file per part of the window (test/e2e/<part>.js, run after these in name order). Each exports

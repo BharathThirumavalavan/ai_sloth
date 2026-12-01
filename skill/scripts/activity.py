@@ -193,7 +193,20 @@ def smith_answered(g, role, event):
     R.record(g, "smith.jsonl", {**row, "a": a if isinstance(a, str) else json.dumps(a)})
 
 
+TAG, PREFIX = re.compile(r"</?hc\b[^>]*>"), re.compile(r"^(?:\[(?:group|from the) [^\]]*\]\s*)+")
+
+
+def handed(g, role, prompt):
+    """Work reaches a builder or tester typed into its terminal ([group t1] BUILD Point 3 ...), seen by no task file:
+    each such message becomes its progress board row, which the window reads as what the session is on."""
+    line = PREFIX.sub("", next((x.strip() for x in TAG.sub("", str(prompt or "")).splitlines() if x.strip()), ""))
+    if line and not line.startswith(("<", "You are the ")):
+        update(g, role, role, line[:200])
+
+
 def hook(g, issue, role, event):
+    if event.get("hook_event_name") == "UserPromptSubmit" and role != "coordinator":
+        handed(g, role, event.get("prompt"))
     if event.get("hook_event_name") in ("PostToolUse", "PostToolUseFailure"):
         smith_answered(g, role, event)
     if role == "coordinator" and (g / "talk-sent.jsonl").exists():

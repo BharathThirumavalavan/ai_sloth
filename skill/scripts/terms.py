@@ -12,6 +12,7 @@ Where a meaning comes from, in order (the first three cost nothing):
   terms.py resolve <group> [--term "name=meaning" ...]   note text on stdin →
       {"terms": {name: meaning}, "problems": [...], "candidates": [phrases for the small model]}
   terms.py judged <group> --plain <phrase> ...            remember phrases the small model found plain
+  terms.py flagged <group> <phrase> ...                   list the phrases it called jargon, not explained yet
   terms.py list <group>                                   the task's terms as JSON (the window's Words list)
   terms.py mark <group> <ok|dropped> <name>               the user's own answer to a term (from the window)
 """
@@ -24,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import note_words as W  # noqa: E402  the team's word list and its matching rules
 from disk import now  # noqa: E402
 
+UNEXPLAINED = "Not explained yet: a newcomer may not know this word"
 COMMON_CAPS = {"OK", "API", "URL", "JSON", "PDF", "UI", "ID", "CSV", "HTML", "SQL", "HTTP", "HTTPS", "CSS", "CPU", "RAM", "USB", "FAQ", "PR"}
 LEAD = r"(?:the|a|an|this|that|each|every|its|your|our|new)"
 FORM = {"what happened", "what i need from you", "nothing needed", "why i ask", "answer changes"}  # the note's own labels
@@ -108,7 +110,7 @@ def resolve(g, text, given):
         if old and old.get("status") == "dropped":
             continue  # the user dropped this word: a new meaning does not bring it back (refused below)
         if not old or old.get("meaning") != meaning:
-            save(g, name, meaning=meaning, source="writer", status="changed" if old else "new")
+            save(g, name, meaning=meaning, source="writer", status="changed" if old and old.get("status") != "unexplained" else "new")
             known[name.lower()] = {"term": name, "meaning": meaning, "status": "new"}
     for key, row in known.items():
         if W.used(row["term"], text) < 0:
@@ -156,6 +158,11 @@ def main(argv):
             for i, a in enumerate(argv[3:]):
                 if a == "--plain" and i + 4 < len(argv):
                     fh.write(json.dumps({"phrase": argv[i + 4].lower(), "at": now()}) + "\n")
+    elif cmd == "flagged":  # the small model's jargon: listed for the user, never asked about again
+        known = store(g)
+        for phrase in argv[3:]:
+            if phrase.lower() not in known:
+                save(g, phrase, meaning=UNEXPLAINED, source="check", status="unexplained")
     elif cmd == "list":
         print(json.dumps([{k: r.get(k) for k in ("term", "meaning", "source", "status")} for r in store(g).values()], ensure_ascii=False))
     elif cmd == "mark":
