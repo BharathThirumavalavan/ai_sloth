@@ -28,10 +28,8 @@
       h(`h${level}`, { class: `m-0 min-w-0 flex-1 truncate text-on-surface ${HEADER[size]}`, text: title }), ...actions);
   }
 
-  function brandTitle({ title = 'ai_sloth', src = 'components/brand/icon-original.png' } = {}) {
-    const logo = svgEl('svg', { viewBox: '0 0 1 1', class: 'size-5 shrink-0', 'aria-hidden': 'true' }), clip = svgEl('clipPath', { id: 'brand-gem', clipPathUnits: 'objectBoundingBox' });
-    clip.append(svgEl('path', { d: SHAPES.gem }));
-    logo.append(clip, svgEl('image', { href: src, width: 1, height: 1, 'clip-path': 'url(#brand-gem)' }));
+  function brandTitle({ title = 'ai_sloth', src = 'components/brand/ai-sloth.svg' } = {}) {
+    const logo = h('img', { src, alt: '', class: 'size-5 shrink-0' });
     return h('span', { class: 'inline-flex items-center gap-2 font-sans text-title-small-emphasized text-on-surface' }, logo, title);
   }
 
