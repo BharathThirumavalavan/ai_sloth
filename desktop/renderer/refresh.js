@@ -35,19 +35,18 @@ const Refresh = (() => {
   }
 
   function linear({ fetch, onStop = () => {}, now = () => Date.now() }) {
-    let last = -Infinity, cool = 120000, auto = null, running = null;
-    const stop = () => { clearInterval(auto); auto = null; };
+    let last = -Infinity, cool = 120000, focusRefresh = false, running = null;
     const pull = async () => {
       last = now();
       const r = await fetch();
       const t = r?.timing || {};
       cool = (t.focus_cooldown_seconds ?? 120) * 1000;
-      if (!r?.ok && auto) { stop(); onStop(r); }
-      if (r?.ok && !auto && t.auto_refresh?.on) auto = setInterval(() => run(), Math.max(60, t.auto_refresh.every_seconds || 180) * 1000);
+      focusRefresh = Boolean(t.auto_refresh?.on);
+      if (!r?.ok && focusRefresh) { focusRefresh = false; onStop(r); }
       return r;
     };
     const run = () => (running ||= pull().finally(() => { running = null; }));
-    return { open: run, press: run, focus: () => (now() - last >= cool ? run() : null), close: stop };
+    return { open: run, press: run, focus: () => (focusRefresh && now() - last >= cool ? run() : null), close: () => undefined };
   }
 
   return { routesOf, router, linear };
