@@ -39,8 +39,7 @@ SKIP = shutil.ignore_patterns(".git", ".in_use", ".env", ".env.*", "*.env", "cre
 TEMPLATE = Path(__file__).resolve().parents[1] / "templates" / "skill.md"
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 FULL = re.compile(r"([a-z0-9][a-z0-9_.-]{0,63}):([a-z0-9][a-z0-9_-]{0,63})")
-TICKED = ("kickoff", "linear-formatter", "pr-review", "slack-notice", "fundamentals-report", "artifact-builder", "coding-discipline",
-          "mock-live-env", "init-task", "ponytail:ponytail", "ponytail:ponytail-review", "pstack:poteto-mode", "pstack:how", "pstack:why",
+TICKED = ("coding-discipline", "ponytail:ponytail","ponytail:ponytail-review", "pstack:poteto-mode", "pstack:how", "pstack:why",
           "pstack:blast-radius", "pstack:architect", "pstack:unslop", "pstack:thermos", "pstack:thermo-nuclear-review",
           "pstack:thermo-nuclear-code-quality-review", "pstack:principle-fix-root-causes",
           "pstack:principle-test-behavior-not-implementation", "pstack:principle-prove-it-works",

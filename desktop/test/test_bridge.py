@@ -1317,52 +1317,52 @@ def put(f, text):
     f.write_text(text)
 
 
-for n in ("kickoff", "graphify"):
+for n in ("coding-discipline", "graphify"):
     put(CH / "skills" / n / "SKILL.md", f"---\nname: {n}\ndescription: Does {n}.\n---\n# {n}\n")
 put(CH / "plugins/cache/ponytail/ponytail/5.2.0/skills/ponytail/SKILL.md", "---\nname: ponytail\ndescription: Lazy.\n---\n")
-put(D / "skillcfg/presets/w/preset.json", json.dumps({"agents": [{"role": "coordinator"}, {"role": "builder", "skills": ["aisloth:kickoff"]}, {"role": "tester"}],
-                                                       "report_rules": [{"reports": ["*-build.md"], "pattern": "aisloth:kickoff", "say": "name kickoff"}]}))
+put(D / "skillcfg/presets/w/preset.json", json.dumps({"agents": [{"role": "coordinator"}, {"role": "builder", "skills": ["aisloth:coding-discipline"]}, {"role": "tester"}],
+                                                       "report_rules": [{"reports": ["*-build.md"], "pattern": "aisloth:coding-discipline", "say": "name coding-discipline"}]}))
 got = bridge.call("g", SG, "skills_list", {})
 check("skills_list: the first call copies the usual skills from ~/.claude; the user's own plugin first and named; the bundled ones",
       (got["own"], [(p["plugin"], [(s["full"], s["description"], s["roles"]) for s in p["skills"]]) for p in got["plugins"]], len(got["builtin"]), got["folder"]),
-      ("aisloth", [("aisloth", [("aisloth:kickoff", "Does kickoff.", 1)]), ("ponytail", [("ponytail:ponytail", "Lazy.", 0)])], len(bridge.R.SET.BUNDLED_SKILLS), str(SKD)))
-BAD_SKILLS = ("kickoff", "aisloth:../x", "../aisloth:kickoff", "aisloth:Kick", "-x:y", "", None, ["aisloth:kickoff"])
+      ("aisloth", [("aisloth", [("aisloth:coding-discipline", "Does coding-discipline.", 1)]), ("ponytail", [("ponytail:ponytail", "Lazy.", 0)])], len(bridge.R.SET.BUNDLED_SKILLS), str(SKD)))
+BAD_SKILLS = ("coding-discipline", "aisloth:../x", "../aisloth:coding-discipline", "aisloth:Kick", "-x:y", "", None, ["aisloth:coding-discipline"])
 check("skills: a name that is not <plugin>:<name> is refused by every call before the engine is asked",
       {json.dumps(f("g", SG, *a)) for n in BAD_SKILLS for f, a in ((bridge.skill_read, (n,)), (bridge.skill_save, (n, "x")), (bridge.skill_remove, (n,)), (bridge.skill_usage, (n,)))},
       {json.dumps(bridge.SKILL_BAD)})
-read = bridge.call("g", SG, "skill_read", {"skill": "aisloth:kickoff"})
-check("skill_read: the SKILL.md's text and file", (read["text"], read["file"]), ("---\nname: kickoff\ndescription: Does kickoff.\n---\n# kickoff\n", str(SKD / "aisloth/skills/kickoff/SKILL.md")))
-NEW_TEXT = "---\nname: kickoff\ndescription: Starts a session.\n---\n# kickoff\nAsk first.\n"
+read = bridge.call("g", SG, "skill_read", {"skill": "aisloth:coding-discipline"})
+check("skill_read: the SKILL.md's text and file", (read["text"], read["file"]), ("---\nname: coding-discipline\ndescription: Does coding-discipline.\n---\n# coding-discipline\n", str(SKD / "aisloth/skills/coding-discipline/SKILL.md")))
+NEW_TEXT = "---\nname: coding-discipline\ndescription: Starts a session.\n---\n# coding-discipline\nAsk first.\n"
 check("skill_save: the text is written; front matter with another name is refused and nothing written",
-      (bridge.call("g", SG, "skill_save", {"skill": "aisloth:kickoff", "text": NEW_TEXT}), bridge.skill_save("g", SG, "aisloth:kickoff", "---\nname: other\ndescription: x\n---\n"),
-       (SKD / "aisloth/skills/kickoff/SKILL.md").read_text()),
-      ({"saved": "aisloth:kickoff", "file": str(SKD / "aisloth/skills/kickoff/SKILL.md")}, {"problems": ["Its name must be kickoff, the name of its folder."]}, NEW_TEXT))
+      (bridge.call("g", SG, "skill_save", {"skill": "aisloth:coding-discipline", "text": NEW_TEXT}), bridge.skill_save("g", SG, "aisloth:coding-discipline", "---\nname: other\ndescription: x\n---\n"),
+       (SKD / "aisloth/skills/coding-discipline/SKILL.md").read_text()),
+      ({"saved": "aisloth:coding-discipline", "file": str(SKD / "aisloth/skills/coding-discipline/SKILL.md")}, {"problems": ["Its name must be coding-discipline, the name of its folder."]}, NEW_TEXT))
 check("skill_new: a skill of the user's own from the template; a bad name or one there already is refused",
       (bridge.call("g", SG, "skill_new", {"name": "my-skill"}), (SKD / "aisloth/skills/my-skill/SKILL.md").read_text().startswith("---\nname: my-skill\n"),
        [bridge.skill_new("g", SG, n)["problems"][0][:20] for n in ("My Skill", "-x", "a/b", "", None, "my-skill")]),
       ({"made": "aisloth:my-skill", "file": str(SKD / "aisloth/skills/my-skill/SKILL.md")}, True,
        ["A skill's name is 1 ", "A skill's name is 1 ", "A skill's name is 1 ", "A skill's name is 1 ", "A skill's name is 1 ", "There is already a s"]))
 check("skill_usage: the team members that name it and the report rules that require it, read from the saved presets only",
-      bridge.call("g", SG, "skill_usage", {"skill": "aisloth:kickoff"}),
-      {"skill": "aisloth:kickoff", "named_by": [{"preset": "w", "role": "builder"}], "required_by": [{"preset": "w", "reports": ["*-build.md"], "say": "name kickoff"}]})
+      bridge.call("g", SG, "skill_usage", {"skill": "aisloth:coding-discipline"}),
+      {"skill": "aisloth:coding-discipline", "named_by": [{"preset": "w", "role": "builder"}], "required_by": [{"preset": "w", "reports": ["*-build.md"], "say": "name coding-discipline"}]})
 w = next(p for p in bridge.call("g", SG, "settings_get", {})["presets"] if p["name"] == "w")
-team = [{**{k: v for k, v in a.items() if k not in ("role_text", "instructions_full", "instructions_changed")}, "skills": ["aisloth:kickoff"] if a["name"] == "tester" else []} for a in w["agents"]]
+team = [{**{k: v for k, v in a.items() if k not in ("role_text", "instructions_full", "instructions_changed")}, "skills": ["aisloth:coding-discipline"] if a["name"] == "tester" else []} for a in w["agents"]]
 check("the skill's page saves its members into the preset: tester only, the rest of the preset kept, and who uses it says tester",
       (bridge.call("g", SG, "settings_do", {"action": "preset_save", "data": {"name": "w", "agents": team, "steps": w["steps"]}})["ok"],
        [(a["name"], a.get("skills", [])) for a in json.loads((D / "skillcfg/presets/w/preset.json").read_text())["agents"]],
-       json.loads((D / "skillcfg/presets/w/preset.json").read_text())["report_rules"][0]["say"], bridge.call("g", SG, "skill_usage", {"skill": "aisloth:kickoff"})["named_by"]),
-      (True, [("coordinator", []), ("builder", []), ("tester", ["aisloth:kickoff"])], "name kickoff", [{"preset": "w", "role": "tester"}]))
+       json.loads((D / "skillcfg/presets/w/preset.json").read_text())["report_rules"][0]["say"], bridge.call("g", SG, "skill_usage", {"skill": "aisloth:coding-discipline"})["named_by"]),
+      (True, [("coordinator", []), ("builder", []), ("tester", ["aisloth:coding-discipline"])], "name coding-discipline", [{"preset": "w", "role": "tester"}]))
 listed = bridge.call("g", SG, "skills_import_list", {})
 check("skills_import_list: what ~/.claude has, the usual ones ticked, which are here already",
       sorted((r["name"], r["skill"], r["ticked"], r["here"]) for r in listed),
-      [("graphify", "aisloth:graphify", False, False), ("kickoff", "aisloth:kickoff", True, True), ("ponytail:ponytail", "ponytail:ponytail", True, True)])
+      [("coding-discipline", "aisloth:coding-discipline", True, True), ("graphify", "aisloth:graphify", False, False),("ponytail:ponytail", "ponytail:ponytail", True, True)])
 check("skills_import: the ticked ones are copied, one here already kept; none ticked or a bad name copies nothing",
-      (bridge.call("g", SG, "skills_import", {"names": ["graphify", "kickoff"]}), [bridge.skills_import("g", SG, n) for n in ([], None, ["../x"], ["--refresh"])],
-       (SKD / "aisloth/skills/graphify/SKILL.md").is_file(), (SKD / "aisloth/skills/kickoff/SKILL.md").read_text()),
-      ({"copied": ["aisloth:graphify"], "kept": ["aisloth:kickoff"], "missing": [], "presets_changed": []}, [{"problems": ["Tick at least one skill to import."]}] * 4, True, NEW_TEXT))
+      (bridge.call("g", SG, "skills_import", {"names": ["graphify", "coding-discipline"]}), [bridge.skills_import("g", SG, n) for n in ([], None, ["../x"], ["--refresh"])],
+       (SKD / "aisloth/skills/graphify/SKILL.md").is_file(), (SKD / "aisloth/skills/coding-discipline/SKILL.md").read_text()),
+      ({"copied": ["aisloth:graphify"], "kept": ["aisloth:coding-discipline"], "missing": [], "presets_changed": []}, [{"problems": ["Tick at least one skill to import."]}] * 4, True, NEW_TEXT))
 check("skill_remove: out of what sessions load, saying which presets still name it",
-      (bridge.call("g", SG, "skill_remove", {"skill": "aisloth:kickoff"}), (SKD / "aisloth/skills/kickoff").exists(), bridge.skill_remove("g", SG, "aisloth:kickoff")),
-      ({"removed": "aisloth:kickoff", "still_named_by": [{"preset": "w", "role": "tester"}]}, False, {"problems": ["There is no skill aisloth:kickoff."]}))
+      (bridge.call("g", SG, "skill_remove", {"skill": "aisloth:coding-discipline"}), (SKD / "aisloth/skills/coding-discipline").exists(), bridge.skill_remove("g", SG, "aisloth:coding-discipline")),
+      ({"removed": "aisloth:coding-discipline", "still_named_by": [{"preset": "w", "role": "tester"}]}, False, {"problems": ["There is no skill aisloth:coding-discipline."]}))
 bridge.R.SET.CONFIG = REAL_CONFIG
 
 WB = D / "sloth-wb"
