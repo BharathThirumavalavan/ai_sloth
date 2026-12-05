@@ -18,7 +18,7 @@ module.exports = (step, T) => {
     T.screen('builder', '● Edit app/names.js\n  +9 −2\n');
     T.states({ builder: 'working' });
     await T.openTab('chat');
-    await T.click('#grp-team .card[data-role="builder"]:not(.smith)');
+    await T.click('#grp-team .card[data-role="builder"]');
     await T.until('the builder\'s live terminal on its tab', `!!document.querySelector('${tabOf('builder')}[aria-selected="true"]') && document.querySelector('#view-peek').classList.contains('term-live') && ${rows}.includes('TERMINAL OF THE BUILDER')`, 15000);
     assert.deepEqual(await T.js(`return [document.querySelector('${tabOf('builder')} span:not(.icon)').textContent, document.querySelector('#peek-term').closest('#page-session') !== null, document.querySelector('#grp-team .card.current')?.dataset.role,
       document.querySelector('#view-chat').getClientRects().length > 0, document.querySelector('#panel').hidden, document.querySelectorAll('.egroup').length]`),
@@ -32,7 +32,7 @@ module.exports = (step, T) => {
 
   step('W14 the panel\'s + opens a plain terminal in the task\'s folder straight from the pty host (no engine, not in the Team); Kill the terminal ends it', async () => {
     attach('A PLAIN SHELL\r\n');
-    const team = `[...document.querySelectorAll('#grp-team .card:not(.smith)')].map((c) => c.dataset.role).join()`, team0 = await T.js(`return ${team}`);
+    const team = `[...document.querySelectorAll('#grp-team .card')].map((c) => c.dataset.role).join()`, team0 = await T.js(`return ${team}`);
     await T.js('Panel.toggle(true)');
     await T.click('#panel-add');
     const frame = (n) => `document.querySelector('iframe[data-term="terminal-${n}"]')`, text = `(${frame(1)}?.contentWindow.termText?.() || '')`;
@@ -154,7 +154,7 @@ module.exports = (step, T) => {
 
   step('W14 the tabs switch between the builder and the tester: each has its own terminal, the one shown is attached', async () => {
     attach('TERMINAL OF THE TESTER\r\n');
-    await T.click('#grp-team .card[data-role="tester"]:not(.smith)');
+    await T.click('#grp-team .card[data-role="tester"]');
     await T.until('the tester\'s terminal', `activeTab()?.key === 'session:tester' && S.terms.has('tester') && !S.terms.has('builder') && ${rows}.includes('TERMINAL OF THE TESTER')`, 15000);
     assert.deepEqual(await T.js(`return [document.querySelector('#peek-term').dataset.term, document.querySelector('iframe[data-term="builder"]').hidden, document.querySelector('#grp-team .card.current')?.dataset.role]`),
       ['tester', true, 'tester']);
@@ -168,7 +168,7 @@ module.exports = (step, T) => {
     await T.click(`${tabOf('builder')} button`);
     await T.until('the tab gone, the terminal let go', `!document.querySelector('${tabOf('builder')}') && !S.terms.has('builder')`);
     await T.until('the builder still runs', `!!S.team?.team?.builder && S.team.team.builder.state !== 'stopped'`, 10000);
-    await T.click('#grp-team .card[data-role="builder"]:not(.smith)');
+    await T.click('#grp-team .card[data-role="builder"]');
     await T.until('open again on its live terminal', `activeTab()?.key === 'session:builder' && ${rows}.includes('TERMINAL OF THE BUILDER')`, 15000);
   });
 
@@ -254,7 +254,7 @@ module.exports = (step, T) => {
       await T.size(w, h);
       await T.js(`hideSession('builder')`);
       await T.until('hidden', `!document.querySelector('${tabOf('builder')}')`);
-      await T.click('#grp-team .card[data-role="builder"]:not(.smith)');
+      await T.click('#grp-team .card[data-role="builder"]');
       await T.until('the builder\'s live terminal, attached again', `activeTab()?.key === 'session:builder' && S.terms.get('builder')?.live && ${rows}.includes('TERMINAL OF THE BUILDER')`, 15000);
       await T.shot(`w14-panel-${w}`);
     }

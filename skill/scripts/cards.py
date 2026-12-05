@@ -765,42 +765,7 @@ def gh_acts(args):
     return method not in (None, "GET") or (fields and method != "GET")
 
 
-READING = set("find read explain check look show list search get fetch summarize summarise describe compare trace locate identify confirm verify see "
-              "count quote dig investigate analyze analyse review inspect determine figure answer".split())
-ACTING = set("post comment send create update delete remove merge run rerun reply publish write start stop restart trigger edit change close reopen open "
-             "assign unassign move add set mark tag label file submit approve reject deploy release revert cancel archive rename notify message ping email "
-             "invite schedule execute launch kill fix apply push commit resolve link attach upload save react pin escalate make put raise bump enable "
-             "disable turn switch share tell give".split())
-QUESTION = set("what where why how which who whose whom when is are was were does did has have had can could would will should".split())
-STATEMENT = set("the a an this that these those it its there here we they he she my our their his her i if when since because after before for in on at "
-                "with from to as by about of only all any each every some no not both context note background so once while during between within "
-                "without per via using".split())
-OBJECT = set("a an the this that these those it them its my our your me us on to in into for with from up off out all any each every some one new".split())
-REQUEST = re.compile(r"^\W*(?:(?:please|kindly|just|now|also|next|first|finally)\b|(?:can|could|would|will) you\b|go ahead and\b|i (?:need|want|would like|'d like) you to\b"
-                     r"|you (?:should|must|need to|can|may)\b|(?:make|be) sure (?:to|you)\b|try to\b)\W*", re.I)
-
-
-def orders(message):
-    text = re.sub(r"```.*?```|`[^`\n]*`|\"[^\"\n]*\"|“[^”\n]*”|^(?:>| {4}|\t).*$", " ", str(message), flags=re.S | re.M)
-    for sentence in re.split(r"(?<=[.!?;:])\s+|\n+", text):
-        for n, part in enumerate(re.split(r",|\b(?:and|or|but|then)\b", sentence, flags=re.I)):
-            asked = bool(REQUEST.match(part))
-            while REQUEST.match(part):
-                part = REQUEST.sub("", part, count=1)
-            words = [w.rstrip(".") for w in re.findall(r"[#@]?[\w'’/.-]+", part)]
-            first, second = (words + ["", ""])[0].lower(), (words + ["", ""])[1]
-            if not first or not first[0].isalpha() or second.lower() in ("nothing", "no", "none") or first in ("don't", "dont", "never", "no", "without") \
-                    or (first == "do" and (second.lower() == "not" or sentence.rstrip().endswith("?"))):
-                continue
-            if first in READING or (first in ("tell", "give") and second.lower() in ("me", "us")) or first in QUESTION or (first in STATEMENT and not asked):
-                continue
-            object_next = second.lower() in OBJECT or re.fullmatch(r"[A-Za-z]+-\d+|[#@]\w+", second)
-            if asked or object_next or (first in ACTING and (not second or (n == 0 and not second[0].isdigit()))):
-                return part.strip()
-    return None
-
-
-ENV_FILE = re.compile(r"""(?:^|[\s/'"=<>(:,])((?:\.env(?:\.[\w-]+)*|[\w-]+\.env|env\.(?:ya?ml|json|toml|ini)))(?=$|[\s'";|&)<>])""", re.I)
+ENV_FILE =re.compile(r"""(?:^|[\s/'"=<>(:,])((?:\.env(?:\.[\w-]+)*|[\w-]+\.env|env\.(?:ya?ml|json|toml|ini)))(?=$|[\s'";|&)<>])""", re.I)
 ENV_NAMES = (".env", ".env.local", "prod.env", "env.yml", "env.yaml", "env.json", "env.toml", "env.ini")
 DATA_EXT = r"(?:json|ya?ml|toml|ini|txt|conf|cfg|properties|xml|csv|env|key|pem|p12|pfx|jks|keystore|gpg|asc)"
 CRED_DIR = re.compile(r"""(?:^|[\s/'"=<>(:,])(credentials/[^\s'";|&)<>]+)""", re.I)
@@ -1278,11 +1243,6 @@ def refuse(g, issue, group_sh, tool, ti, cwd, call=None, kind=None):
             return why
         import rules
         return rules.edit_refusal(g, tool, ti, cwd, kind)
-    if tool.endswith("__ask_agent_smith"):
-        order = orders(ti.get("message", ""))
-        return (f"Agent Smith is for finding and reading here. This part of the request reads as asking it to change or post something: \"{order}\". "
-                "Only a card the user approved may do that. Ask it only to find, read or explain: open each sentence with a question word or a reading "
-                "verb (find, read, explain, check, list, show, compare), and put pasted text (an error, a log line) in quotes or a ``` fence.") if order else None
     outside = re.fullmatch(r"mcp__claude_ai_(Linear|Slack)__(?:slack_)?(\w+)", tool)
     if not outside or re.match(r"(?:get|list|read|search|extract|whoami)(?:_|$)", outside[2]):
         return None

@@ -127,12 +127,11 @@ def record(g, name, row):
         fh.write(json.dumps(row) + "\n")
 
 
-def user_line(g, line, role=None, smith=False, asking=False, shown=None, waits="disk", extra="", files=None):
+def user_line(g, line, role=None, asking=False, shown=None, waits="disk", extra="", files=None):
     if asking:
         return {"refused": "asking"}
     if role:
-        return {"to": role, "text": f"[from the user] {'ask Agent Smith: ' if smith else ''}{line}" + extra, "agreed": None,
-                "rows": [("smith.jsonl", {"at": now(), "role": role, "q": line, "a": None})] if smith else []}
+        return {"to": role, "text": f"[from the user] {line}" + extra, "agreed": None, "rows": []}
     p = read_plan(g / "plan.md")
     on_disk = p["version"] if p else None
     n = len(jsonl(g / "talk-sent.jsonl")) + 1
@@ -433,47 +432,6 @@ def prompt_lines(raw):
     return squeezed([ANSI.sub("", l) for l in raw.rstrip().splitlines()])[-60:]
 
 
-def smith_chat(cwd, sid):
-    path = PROJECTS / re.sub(r"[^A-Za-z0-9]", "-", str(cwd)) / f"{sid}.jsonl"
-    try:
-        path.stat()
-    except OSError:
-        return [] if sid in load(SMITH_CHATS, {}) else None
-    files = [path, *sorted(path.with_suffix("").glob("subagents/*.jsonl"))]
-    key = tuple((str(f), f.stat().st_mtime_ns, f.stat().st_size) for f in files if f.exists())
-    if key in _smith_cache:
-        return _smith_cache[key]
-    asks, order = {}, []
-    for f in files:
-        try:
-            fh = open(f, errors="replace")
-        except OSError:
-            continue
-        with fh:
-            for l in fh:
-                if "ask_agent_smith" not in l and not any(i in l for i in asks if asks[i][1] is None):
-                    continue
-                try:
-                    content = (json.loads(l).get("message") or {}).get("content") or []
-                except ValueError:
-                    continue
-                for c in content if isinstance(content, list) else []:
-                    if not isinstance(c, dict):
-                        continue
-                    if c.get("type") == "tool_use" and str(c.get("name", "")).endswith("ask_agent_smith"):
-                        if c["id"] not in asks:
-                            asks[c["id"]] = [str((c.get("input") or {}).get("message", "")), None]
-                            order.append(c["id"])
-                    elif c.get("type") == "tool_result" and c.get("tool_use_id") in asks:
-                        r = c.get("content")
-                        asks[c["tool_use_id"]][1] = r if isinstance(r, str) else "\n".join(
-                            x.get("text", "") for x in r or [] if isinstance(x, dict))
-    out = [tuple(asks[i]) for i in order]
-    _smith_cache.clear()
-    _smith_cache[key] = out = out if out or sid in load(SMITH_CHATS, {}) else None
-    return out
-
-
 def last_task(g, role):
     rows = [("user", r.get("text"), r.get("at")) for r in jsonl(g / "talk-sent.jsonl")[-1:] if role == "coordinator"]
     rows += [(role, r.get("working_on"), r.get("at")) for r in jsonl(g / "progress.jsonl") if r.get("agent") == role][-1:]
@@ -609,30 +567,6 @@ def record_glance(g, step, handoff_file):
     fields = {f.lower().removesuffix(" yet").replace(" ", "_"): v for f, v in steps.glance(h, text).items()}
     record(Path(g), "inbox.jsonl", {"at": now(), "from": "ai_sloth", "kind": "glance", "step": step, **fields})
     return True, f"The quick summary of step {step} is in the chat."
-
-
-SMITH_WAIT = float(os.environ.get("AI_SLOTH_SMITH_WAIT", "600"))
-
-
-def smith_log(g, role, on=False):
-    out, late = [], epoch(now()) - SMITH_WAIT
-    for r in jsonl(g / "smith.jsonl"):
-        if r.get("role") != role:
-            continue
-        row = [str(r.get("q") or ""), None if r.get("a") is None else str(r["a"]), f"Failed: {r['failed']}" if r.get("failed") else None]
-        done = row[1] is not None or row[2] is not None
-        waiting = next((x for x in out if x[1] is None and x[2] in (None, "No answer yet")), None) if done else None
-        if waiting:
-            waiting[:] = row
-        else:
-            if not done and (epoch(r.get("at")) or 0) <= late:
-                row[2] = "No answer yet"
-            out.append(row)
-    return out or ([] if on else None)
-
-
-SMITH_CHATS = Path(os.environ.get("AGENT_SMITH_CHATS", "~/.config/agent-smith-mcp/chats.json")).expanduser()
-_smith_cache = {}
 
 
 def ports_up(port):

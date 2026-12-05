@@ -12,8 +12,8 @@ module.exports = (step, T) => {
     T.screen('builder', before + ASKS);
     T.states({ builder: 'blocked' });
     await T.js(`if (!document.querySelector('#grp-team')?.offsetParent) document.querySelector('#activity [data-id="chat"]').click()`);
-    await T.until('the team list', `!!document.querySelector('#grp-team .card[data-role="builder"]:not(.smith)')`);
-    await T.click('#grp-team .card[data-role="builder"]:not(.smith)');
+    await T.until('the team list', `!!document.querySelector('#grp-team .card[data-role="builder"]')`);
+    await T.click('#grp-team .card[data-role="builder"]');
     await T.until('the permission card', `!document.querySelector('#prompt-card').hidden`, 15000);
   };
 

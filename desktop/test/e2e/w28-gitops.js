@@ -425,7 +425,7 @@ module.exports = (step, T) => {
     await T.shot('w28-switches');
     await T.js(`${sw('builder')}.click()`);
     await statusSays('✓ The builder is stopped.');
-    await T.until('its switch off, its dot red', `${sw('builder')}?.getAttribute('aria-checked') === 'false' && getComputedStyle(document.querySelector('#grp-team .card[data-role="builder"]:not(.smith) .dot-only')).color === 'rgb(255, 178, 187)'`, 15000);
+    await T.until('its switch off, its dot red', `${sw('builder')}?.getAttribute('aria-checked') === 'false' && getComputedStyle(document.querySelector('#grp-team .card[data-role="builder"] .dot-only')).color === 'rgb(255, 178, 187)'`, 15000);
     await T.js(`${sw('builder')}.click()`);
     await statusSays('✓ The builder was restarted. It keeps its history.');
     await T.until('on again', `${sw('builder')}?.getAttribute('aria-checked') === 'true'`, 15000);

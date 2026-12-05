@@ -12,8 +12,7 @@ import lint_run
 import stages
 import step_files
 
-HELP = """Agent activity in ai_sloth tasks: the reply timer, the progress board, the reminders of background agents and the
-Agent Smith log.
+HELP = """Agent activity in ai_sloth tasks: the reply timer, the progress board and the reminders of background agents.
 Usage: activity.py hook <group> <issue> <role> (the hook's input on stdin) | activity.py ping <group> <issue>"""
 
 DONE = "notes/nudged.jsonl"
@@ -176,19 +175,6 @@ def remind(g, role, event):
                     f"Progress update due for {a}, if that is you: call progress_update as {a}." for a in due)
 
 
-def smith_answered(g, role, event):
-    if not str(event.get("tool_name", "")).endswith("__ask_agent_smith"):
-        return
-    row = {"at": R.now(), "role": role, "q": str((event.get("tool_input") or {}).get("message", ""))}
-    if event.get("hook_event_name") == "PostToolUseFailure":
-        why = (str(event.get("error") or "").strip().splitlines() or ["the call failed"])[0]
-        return R.record(g, "smith.jsonl", {**row, "a": None, "failed": why[:200]})
-    a = event.get("tool_response")
-    a = a.get("content", a) if isinstance(a, dict) else a
-    a = "\n\n".join(str(x.get("text", "")) for x in a if isinstance(x, dict)) if isinstance(a, list) else a
-    R.record(g, "smith.jsonl", {**row, "a": a if isinstance(a, str) else json.dumps(a)})
-
-
 TAG, PREFIX = re.compile(r"</?hc\b[^>]*>"), re.compile(r"^(?:\[(?:group|from the) [^\]]*\]\s*)+")
 
 
@@ -206,8 +192,6 @@ def after_tool(g: Path, role: str, event: dict) -> str:
 def hook(g, issue, role, event):
     if event.get("hook_event_name") == "UserPromptSubmit" and role != "coordinator":
         handed(g, role, event.get("prompt"))
-    if event.get("hook_event_name") in ("PostToolUse", "PostToolUseFailure"):
-        smith_answered(g, role, event)
     if role == "coordinator" and (g / "talk-sent.jsonl").exists():
         if event.get("hook_event_name") == "Stop":
             on_stop(g, issue)

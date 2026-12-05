@@ -160,8 +160,7 @@ BUNDLED_SKILLS = ("artifact-capabilities", "artifact-design", "artifact-diagramm
 
 NO_CONNECTIONS = {"task_platform": None, "messages": None, "tools": []}
 PLATFORMS = {"task_platform": (None, "linear"), "messages": (None, "slack")}
-NEVER_ALLOWED = ("git commit", "git push", "gh pr create", "gh pr merge", "claude-group env-add", "claude-group env-rm", "token-vault",
-                 "herdr-core send", "hc send")
+NEVER_ALLOWED = ("git commit", "git push", "gh pr create", "gh pr merge", "herdr-core send", "hc send")
 FOLDER_KEYS = {"name", "about", "words", "agents", "steps", "side_bar", "connections", "allow", "deny", "mcp", "hooks", "includes",
                "issue_pattern", "report_rules"}
 ISSUE_PATTERN = r"^([a-z]+)-[0-9]+$"

@@ -19,12 +19,12 @@ app.whenReady().then(async () => {
     shot = d.shot;
     await js(`if (document.querySelector('#app').classList.contains('side-hidden')) document.querySelector('#side-toggle').click()`);
     await until('the team is read', `document.querySelector('#grp-team .card') !== null`, 15000);
-    const roles = await js(`return [...document.querySelectorAll('#grp-team .card:not(.smith)')].map((c) => c.dataset.role)`);
+    const roles = await js(`return [...document.querySelectorAll('#grp-team .card')].map((c) => c.dataset.role)`);
     console.log(`ok   the window shows ${roles.length} session(s): ${roles.join(', ')}`);
     await shot('1-team');
 
     for (const role of roles) {
-      await click(`#grp-team .card[data-role="${role}"]:not(.smith)`);
+      await click(`#grp-team .card[data-role="${role}"]`);
       await until(`the ${role}'s live screen`, `document.querySelectorAll('#peek-screen .sl').length > 0`, 20000);
       await sleep(1800);
       if (await js(`return !document.querySelector('#prompt-card').hidden`)) {

@@ -155,7 +155,6 @@ button.row:hover { background: var(--ask); }
 .member-line .card { padding-left: 2px; }
 .member.folded .member-kids { display: none; }
 .member-kids:empty { display: none; }
-.member-kids .card.smith { padding-left: 66px; }
 .member-line .twist.none { visibility: hidden; }
 .member.state-stopped .card > .who { color: var(--color-on-surface-variant); }
 .member.state-stopped .member-kids { opacity: .55; }

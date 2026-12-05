@@ -41,7 +41,7 @@ function makeFixture() {
 
   const cwd = Object.fromEntries(['conversation', 'coordinator', 'builder', 'tester'].map((r) => [r, repo]));
   fs.mkdirSync(path.join(root, 'presets/connected'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'presets/connected/preset.json'), JSON.stringify({ connections: { task_platform: 'linear', messages: 'slack', tools: ['agent-smith'] } }));
+  fs.writeFileSync(path.join(root, 'presets/connected/preset.json'), JSON.stringify({ connections: { task_platform: 'linear', messages: 'slack', tools: ['playwright'] } }));
   fs.writeFileSync(path.join(root, 'config.json'), JSON.stringify({ preset: 'connected' }));
   fs.writeFileSync(path.join(g, 'group.json'), JSON.stringify({ created: at(-120), card: 'coordinator', roles: ['coordinator', 'builder', 'tester'],
     task_title: TASK, linear: 'https://example.com/demo/issue/PLA-9999 (DEMO link, not a real issue)', cwd, sessions: { coordinator: 'c0ffee00-0000-4000-8000-000000000001' },
@@ -57,7 +57,6 @@ function makeFixture() {
   ]);
   jl('talk-sent.jsonl', [{ at: at(-98), text: 'yes' }, { at: at(-90), text: 'what does shared name lookup mean?' }]);
   jl('plan-approvals.jsonl', [{ version: 1, at: at(-98), text: 'yes' }]);
-  jl('smith.jsonl', [{ at: at(-60), role: 'coordinator', q: 'Do brief runs for Maven show a start but no end event?', a: 'Yes. 3 of the last 5 runs never logged an end.' }]);
   fs.writeFileSync(path.join(g, 'plan.md'), `version: 1\nwritten: ${at(-100)}\n---\n${PLAN}\n`);
   fs.writeFileSync(path.join(g, 'points/1.md'), 'Approved for local edits\n');
   fs.writeFileSync(path.join(g, 'reports/point-1-build.md'), 'built\n');

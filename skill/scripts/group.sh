@@ -70,7 +70,7 @@ ensure_conversation() {
 }
 need_parts() { [ -n "${PJ:-}" ] || PJ="$("$PY" "$SETTINGS" parts "$G")" || die "the preset of ${issue:-this task} cannot be used (said above); nothing was started"; }
 has() { need_parts; jq -e "$1" <<<"$PJ" >/dev/null; }
-LINEAR='.connections.task_platform == "linear"' SLACK='.connections.messages == "slack"' SMITH='.connections.tools | index("agent-smith")'
+LINEAR='.connections.task_platform == "linear"' SLACK='.connections.messages == "slack"'
 team_of() {
   local t re; t="$(jq -r '.team // empty' "$G/group.json" 2>/dev/null || true)"
   need_parts; re="$(jq -r .issue_pattern <<<"$PJ")"
@@ -169,16 +169,12 @@ launch() {
 }
 
 permissions() {
-  local role="$1" k b t ed=() extra=() deny=() x lin="" sl="" smith=""
+  local role="$1" k b t ed=() extra=() deny=() x lin="" sl=""
   k="$(kind "$role")"
   b="$(jq -r '.cwd.builder // .cwd.coordinator' "$G/group.json")"; t="$(jq -r '.cwd.tester // .cwd.builder // .cwd.coordinator' "$G/group.json")"
-  ! has "$LINEAR" || lin=1; ! has "$SLACK" || sl=1; ! has "$SMITH" || smith=1
+  ! has "$LINEAR" || lin=1; ! has "$SLACK" || sl=1
   local common=(Bash Read Glob Grep WebFetch WebSearch Skill Agent TodoWrite ToolSearch ListAgents SendMessage)
   while IFS= read -r x; do common+=("mcp__$x"); done < <(jq -r '.connections.tools[]' <<<"$PJ")
-  common+=(mcp__serena__initial_instructions mcp__serena__activate_project mcp__serena__get_current_config
-    mcp__serena__find_symbol mcp__serena__find_declaration mcp__serena__find_implementations
-    mcp__serena__find_referencing_symbols mcp__serena__get_symbols_overview mcp__serena__get_diagnostics_for_file
-    mcp__serena__list_memories mcp__serena__read_memory)
   [ -z "$lin" ] || common+=(mcp__claude_ai_Linear__get_issue mcp__claude_ai_Linear__list_comments mcp__claude_ai_Linear__list_issues
     mcp__claude_ai_Linear__get_attachment mcp__claude_ai_Linear__extract_images mcp__claude_ai_Linear__get_document)
   [ -z "$sl" ] || common+=(mcp__claude_ai_Slack__slack_search_users mcp__claude_ai_Slack__slack_read_thread
@@ -192,7 +188,7 @@ permissions() {
       [ -z "$sl" ] || extra+=(mcp__claude_ai_Slack__slack_send_message mcp__claude_ai_Slack__slack_send_message_draft
         mcp__claude_ai_Slack__slack_get_file_upload_url mcp__claude_ai_Slack__slack_complete_file_upload) ;;
     builder)
-      ed=("$b/**" "$G/points/*-plan.md" "$G/points/*-approach.json" "$G/reports/**" "$G/notes/**" "$G/members/**"); extra=(mcp__serena) ;;
+      ed=("$b/**" "$G/points/*-plan.md" "$G/points/*-approach.json" "$G/reports/**" "$G/notes/**" "$G/members/**") ;;
     readonly)
       ed=("$G/reports/**" "$G/notes/**" "$G/members/**") ;;
     tester)
@@ -214,10 +210,6 @@ permissions() {
     done
   fi
   deny+=(SendMessage)
-  if ! sloth; then
-    common+=("Bash(claude-group env-pull*)" "Bash(claude-group env-list*)")
-    deny+=("Bash(claude-group env-add*)" "Bash(claude-group env-rm*)" "Bash(token-vault*)")
-  fi
   local team; team="$(team_of)"
   [ "$k" = coordinator ] && [ -n "$lin" ] && [ -n "$team" ] && extra+=(mcp__claude_ai_Linear__save_comment
     mcp__claude_ai_Linear__save_issue mcp__claude_ai_Linear__prepare_file_upload)
@@ -241,7 +233,6 @@ permissions() {
   local perm=""; ! sloth || perm="$PY $CARDS permission $G $role"
   local seen="Bash|Read|Grep|Edit|Write|MultiEdit|NotebookEdit|mcp__notepad__use_secret|mcp__notepad__open_terminal" posted=""
   if [ -n "$lin" ] && [ -n "$sl" ]; then seen+="|mcp__claude_ai_(Linear|Slack)__.*"; elif [ -n "$lin" ]; then seen+="|mcp__claude_ai_Linear__.*"; elif [ -n "$sl" ]; then seen+="|mcp__claude_ai_Slack__.*"; fi
-  [ -z "$smith" ] || seen+="|mcp__agent-smith__ask_agent_smith"
   [ -z "$lin" ] || posted="mcp__claude_ai_Linear__save_comment"
   [ -z "$sl" ] || posted+="${posted:+|}mcp__claude_ai_Slack__slack_send_message"
   [ -n "$posted" ] || release=""
@@ -346,7 +337,7 @@ ENVIRONMENT
   printf '\n' >>"$out"; cat "$(jq -r --arg d "$SKILL/roles/approvals.md" '.roles.approvals // $d' <<<"$PJ")" >>"$out"
   ! sloth || { printf '\n'; "$PY" "$SKILL/scripts/window.py" guide "$issue" "$role" "$(cfg "cwd.$role")"; } >>"$out"
   if [ "$(jq -r '.front // empty' "$G/group.json")" = ai_sloth ]; then
-    local lin="" sl="" l_link="" l_board="" acts="commit or push" l_post="" l_guard="" l_smith="" l_rows="" l_names="" nl=$'\n'
+    local lin="" sl="" l_link="" l_board="" acts="commit or push" l_post="" l_guard="" l_rows="" l_names="" nl=$'\n'
     ! has "$LINEAR" || lin=1; ! has "$SLACK" || sl=1
     if [ -n "$lin" ]; then
       l_link="$nl- Coordinator: when the user names the Linear issue this task is for (a key such as PLA-2154), run$nl  \`$SKILL/scripts/group.sh linear-link $issue <issue key>\` once. The window then shows that issue's title and link.$nl  It only reads Linear, and what this group may change in Linear stays as it was."
@@ -366,7 +357,6 @@ ENVIRONMENT
       l_post=" For $posts, then$nl    post it with the tool, with exactly the card's text. A post that fails gives the approval back: post it again."
       l_guard="$nl- The guard also refuses any $nouns that no approved card matches word for word. If the$nl  staged files or the text change after the card, it needs a new version.$nl- Every other $systems tool that writes is refused, for there is no card for it: changing an issue (its$nl  status, its description, the strip at its top), a reply in a thread, a file upload, a draft, a scheduled message,$nl  a reaction. Where your role card asks for one of these, say in a note what should change; the user does it."
     fi
-    ! has "$SMITH" || l_smith="$nl- A request to Agent Smith passes the guard only when every sentence asks it to find, read or explain. Open each$nl  with a question word or a reading verb (find, read, explain, check, list, show, compare), state what you know$nl  plainly (\"The run failed at 10:02.\"), and put pasted text (an error, a log line) in quotes or a code fence. An$nl  order to post, change or start something is refused, whatever its wording."
     { printf '\n## Secrets and ai_sloth (every role)\n\n'
       cat <<SECRETS
 - The user saves tokens, passwords and API keys for this task in the ai_sloth window (Secrets, in its side bar) or
@@ -471,7 +461,7 @@ for a yes is refused; \`group.sh go\` and approve notes do not exist here.
 - The user's answers and settings are theirs alone: the card files, the plan's approvals, the settings file and this
   task's own record are never written by a session, and ai_sloth's own scripts are never run or changed by one.
   Use the \`group.sh\` commands this prompt names, run as written here; with \`ai_sloth\`, only ls, status, logs and
-  secrets.${l_smith}
+  secrets.
 - A question from the user such as "commit it?" is answered with the card (or a note saying why not), never by
   doing it.
 - Words the user may not know: a name the team coined, an internal label, an abbreviation. Give each its meaning for
@@ -499,19 +489,6 @@ ${l_names}
 The ai_sloth commands, for reference:
 SECRETS
       printf '\n```\n'; "${AI_SLOTH_BIN:-$AI_SLOTH_DESKTOP/ai_sloth}" help 2>/dev/null || true; printf '```\n'; } >>"$out"
-  else
-  { printf '\n## Tokens and claude-group (every role)\n\n'
-    cat <<'TOKENS'
-- A token or API key is missing, refused or expired, or the user says one is available globally: run
-  `claude-group env-list -g` (names, environment, company, user and expiry; never values), pick the entry that fits
-  (environment, company 1), and run `claude-group env-pull <task> <ID>` yourself. It copies the value into both task
-  folders without showing it; gpg may open a passphrase window on the user's screen. Then carry on. Only when no
-  entry fits, ask the user to run `! claude-group env-add -g NAME` (hidden paste); never ask for a token in the chat.
-- Never run env-add or env-rm yourself, and never read the vault or a task's token file: load tokens only with
-  `source` inside a command.
-- The full command reference, as `claude-group help` prints it:
-TOKENS
-    printf '\n```\n'; "${CLAUDE_GROUP_BIN:-$HOME/.local/bin/claude-group}" help 2>/dev/null || true; printf '```\n'; } >>"$out"
   fi
   team_section "$role" >>"$out"
   local f; while IFS= read -r f; do printf '\n' >>"$out"; cat "$f" >>"$out"; done < <(jq -r '.sections[]' <<<"$PJ")

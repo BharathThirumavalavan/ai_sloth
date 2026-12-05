@@ -194,7 +194,7 @@ function railBadge(part, badge) {
 
 function showInTeam(role) {
   showSidePart('team');
-  $(`#grp-team .card[data-role="${CSS.escape(role)}"]:not(.smith)`)?.focus({ focusVisible: true });
+  $(`#grp-team .card[data-role="${CSS.escape(role)}"]`)?.focus({ focusVisible: true });
 }
 
 function paintAgentsChip() {

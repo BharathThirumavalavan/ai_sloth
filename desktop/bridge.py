@@ -352,17 +352,12 @@ def team(issue, g, cached_git=False):
     j = R.load(g / "group.json", {})
     ok, snap = R.team_snapshot(issue, R.roles_of(j))
     sessions, agents = j.get("sessions") or {}, j.get("agents") or {}
-    try:
-        smith_on = "agent-smith" in R.SET.parts(g)["connections"]["tools"]
-    except R.SET.Wrong:
-        smith_on = False
     out = {}
     for r in R.roles_of(j):
         st, lines = snap[r]
         asked = R.last_task(g, r)
         out[r] = {"state": st, "glimpse": "not running" if st == "stopped" else R.glimpse(lines),
                   "helpers": [{"running": a, "what": b, "ago": None if c is None else R.ago(c)} for a, b, c in R.screen_helpers(lines)[:5]],
-                  "smith": R.smith_log(g, r, smith_on),
                   "model": model_of(issue, j, r), "notice": notice_of(lines), "session": sessions.get(r) or ((agents.get(r) or {}).get("step") and DB.step_session(g, r)),
                   "asked": asked and asked[:2],
                   "kind": "coordinator" if j.get("card") == "solo" and r == "coordinator" else str((agents.get(r) or {}).get("role") or r),
@@ -536,7 +531,7 @@ def attached(files):
 
 
 @wrote
-def send(issue, g, line, files=None, role=None, smith=False, plan_version=None):
+def send(issue, g, line, files=None, role=None, plan_version=None):
     line, to = line.strip(), role or "coordinator"
     sloth = is_sloth(R.load(g / "group.json", {}))
     with SENDING:
@@ -544,7 +539,7 @@ def send(issue, g, line, files=None, role=None, smith=False, plan_version=None):
             waiting = [c for c in C.listing(g) if c["state"] == "waiting" and c["newest"]]
             if waiting:
                 return {"ok": False, "status": f"Not sent: a typed yes approves nothing here. Use Approve on the card ({waiting[0]['title']})."}
-        act = R.user_line(g, line, role=role, smith=smith, asking=R.at_prompt(R.hc("read", f"{issue}-{to}") or ""),
+        act = R.user_line(g, line, role=role, asking=R.at_prompt(R.hc("read", f"{issue}-{to}") or ""),
                           shown=plan_version, waits=None if sloth else "disk", extra=attached(files), files=files)
         if act.get("refused") == "asking":
             return {"ok": False, "asking": to, "status": f"Not sent. Answer the {to}'s question first"
@@ -558,7 +553,7 @@ def send(issue, g, line, files=None, role=None, smith=False, plan_version=None):
             for name, row in act["rows"]:
                 R.record(g, name, row)
         if role:
-            return {"ok": ok, "status": (f"Sent to the {role}" + (" for Agent Smith." if smith else ".")) if ok else
+            return {"ok": ok, "status": f"Sent to the {role}." if ok else
                     f"Not sent: the {role} is not running, or its session could not be reached."}
         if act["agreed"] is not None:
             return {"ok": ok, "status": f"Plan version {act['agreed']} agreed and sent to the coordinator." if ok else

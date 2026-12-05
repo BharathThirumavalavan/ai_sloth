@@ -134,7 +134,7 @@ function commentLine(p, comment) {
 async function sendHeld(kind, list, text, said, each) {
   if (!list.length) return null;
   status(`Sending your ${said} to the coordinator…`);
-  const r = await api.call('send', { line: text, files: [], role: null, smith: false, plan_version: null });
+  const r = await api.call('send', { line: text, files: [], role: null, plan_version: null });
   if (!r.ok) return say(r);
   unhold(kind, list);
   if (S.view === 'diff') paintDiff();
@@ -165,7 +165,7 @@ async function submit() {
   const pending = $('#pending').appendChild(buildItem({ type: 'you', text, files }).el);
   pending.classList.add('sending');
   toBottom();
-  const r = await api.call('send', { line: text, files, role: null, smith: false, plan_version: S.view === 'chat' ? S.st?.plan?.version ?? null : null });
+  const r = await api.call('send', { line: text, files, role: null, plan_version: S.view === 'chat' ? S.st?.plan?.version ?? null : null });
   if (r.ok) await refreshState(true);
   pending.remove();
   if (r.ok) {
