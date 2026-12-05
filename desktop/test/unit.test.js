@@ -291,6 +291,18 @@ test('web links open in the normal browser, and only http and https ones', () =>
   assert.match(main, /if \(WEB\.test\(link\)\) return shell\.openExternal/);
 });
 
+test('the session browser opens only http and https: a file address is refused before any window opens', async () => {
+  const browser = require('../browser.js');
+  assert.deepEqual(['http://localhost:5173/', 'https://x.test', 'file:///home/u/.env', 'javascript:alert(1)', 'data:text/html,x', ''].map(browser.isWeb),
+    [true, true, false, false, false, false]);
+  const task = { name: 't', win: null, console: [], network: [] };
+  await assert.rejects(browser.act(task, '/tmp', { action: 'open', target: 'file:///home/u/credentials/tokens.env' }), /only http and https/);
+  assert.equal(task.win, null);
+  const source = require('node:fs').readFileSync(require.resolve('../browser.js'), 'utf8');
+  assert.match(source, /setWindowOpenHandler\(\(\{ url \}\) => \{ if \(isWeb\(url\)\) wc\.loadURL\(url\);/);
+  assert.match(source, /wc\.on\('will-navigate', stay\);\n {2}wc\.on\('will-redirect', stay\);/);
+});
+
 test('an old saved Steps, Work or Team part opens Chats, which has the steps and the team', () => {
   const Layout = require('../renderer/layout.js');
   assert.deepEqual(['steps', 'work', 'team', undefined].map((activity) => Layout.layoutOf({ activity }).activity), ['chat', 'chat', 'chat', 'chat']);
