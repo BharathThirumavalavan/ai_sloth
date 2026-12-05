@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The user's global notepads (ai_sloth): guidelines for every task and every session, and the rules checked in them.
+HELP = """The user's global notepads (ai_sloth): guidelines for every task and every session, and the rules checked in them.
 
 A notepad is one Markdown (.md) or HTML (.html) file in <settings folder>/notepads/ (settings.notepads_dir), named for
 its file and listed A to Z. The first run copies in the shipped ones (skill/notepads/) when that folder is missing.
@@ -21,7 +21,11 @@ exact text through (approach/extra.json, kind "rule").
                                             findings, and what could not be checked: a missing linter only warns)
   rules.py lint-repo <group> [repo]         every lint rule that holds, over each whole task repository (or the one
                                             named); kept as <group>/lint-repo.json (JSON)
-  rules.py lint-report <group>              the last lint-repo as a Markdown report, with the name of its notepad (JSON)"""
+  rules.py lint-report <group>              the last lint-repo as a Markdown report, with the name of its notepad (JSON)
+  rules.py baseline <group>                 when the task folder is made: lint-repo plus each repository's lint and build
+                                            commands (app/lint.json), kept as <group>/build-baseline.json
+  rules.py build-check <group>              the end of Implement: the same, only what is new since the baseline counts;
+                                            kept as <group>/build-check.json (JSON; exit 0 passed, 1 problems)"""
 import ast
 import difflib
 import hashlib
@@ -39,12 +43,11 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import cards  # noqa: E402
-import disk  # noqa: E402
-import settings as SET  # noqa: E402
+import cards
+import disk
+import settings as SET
 
 TEMPLATES = Path(__file__).resolve().parents[1] / "notepads"
-# Shipped before .shipped kept count: a folder without it had these offered already, so one the user deleted stays deleted.
 FIRST_SHIPPED = ("Code guidelines.md", "Lint guidelines.md", "Planning guidelines.md", "Prettier guidelines.md")
 FORMATS = ("md", "html")
 NAME = re.compile(r"[^\W_][\w .,()'&+-]{0,79}")
@@ -68,11 +71,8 @@ JS_SIG = re.compile(r"^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\
                     r"|^\s*(?:(?:public|private|protected|static|async|get|set|readonly)\s+)*(?!(?:if|for|while|switch|catch|return|function)\b)(\w+)\s*\([^)]*\)\s*(?::\s*[^{]+)?\{\s*$")
 
 
-# ---- the notepads ----------------------------------------------------------------------------------------------
 
 def folder():
-    """The notepads folder; on the first run the shipped notepads are copied in whole, never over the user's. A notepad
-    shipped later (Session rules) is copied in once; one the user deleted stays deleted (.shipped lists those offered)."""
     d = SET.notepads_dir()
     if not d.exists():
         d.parent.mkdir(parents=True, exist_ok=True)
@@ -80,7 +80,7 @@ def folder():
         shutil.copytree(TEMPLATES, tmp, dirs_exist_ok=True)
         try:
             tmp.rename(d)
-        except OSError:  # another session copied them first
+        except OSError:
             shutil.rmtree(tmp, ignore_errors=True)
     mark = d / ".shipped"
     offered = set(mark.read_text().splitlines()) if mark.exists() else set(FIRST_SHIPPED)
@@ -97,12 +97,10 @@ def folder():
 
 
 FOLDED = "Lint guidelines.md"
-# The lines of the Lint guidelines notepad as shipped that only said what the notepad was: they are not moved
 FOLDED_INTRO = {"# Lint guidelines", "The lint rules every session's code must pass, in every task and repository. Each line ends in a `check:` tag, so it is",
                 "checked by machine before each edit and again after each build step. An edit that breaks one is refused."}
 CODE_INTRO = ("these lines. The machine-checked rules are in Lint guidelines.",
               "these lines. The machine-checked rules are in Lint rules (the Rules page) and in the lines below that end in a `check:` tag.")
-# checker: {language: the linter's rule for the checker's arguments}; a language without one keeps the notepad line
 MOVES = {
     "todo": {"javascript": lambda a: {"rule": "no-warning-comments", "options": [{"terms": ["todo", "fixme", "xxx", "hack"], "location": "anywhere"}]},
              "python": lambda a: {"rule": ["FIX001", "FIX002", "FIX003", "FIX004"]}},
@@ -115,8 +113,6 @@ MOVES = {
 
 
 def moved(check, args, langs):
-    """(enforce, the languages the notepad line still checks) of one Lint guidelines rule; enforce is {} when no
-    linter has it. Only JavaScript and Python have linters, so only their files stay with the line."""
     reads, wanted = CHECKERS[check][3], set(langs or LANGS)
     enforce = {lang: {"linter": LINTERS[lang], **make(args)} for lang, make in MOVES.get(check, {}).items() if LINT_LANGS[lang] & wanted}
     left = (JS | {"py"}) & wanted & (reads if reads is not None else set(LANGS)) - {e for lang in enforce for e in LINT_LANGS[lang]}
@@ -124,9 +120,6 @@ def moved(check, args, langs):
 
 
 def fold_lint_guidelines(d):
-    """Lint guidelines and Lint rules are one list: each rule a linter has moves into Lint rules.json; whatever cannot
-    (another checker, a language no linter reads, the user's own text) moves to Code guidelines, still checked, and the
-    old file is kept as Lint guidelines.md.moved."""
     old = d / FOLDED
     if not old.exists():
         return
@@ -153,7 +146,7 @@ def fold_lint_guidelines(d):
         data = json.loads(lint.read_text()) if lint.exists() else {"version": 1, "rules": []}
         have = [r for r in data["rules"] if isinstance(r, dict)]
     except (OSError, ValueError, KeyError, TypeError):
-        return  # the user's Lint rules.json is broken (the Rules page says so): Lint guidelines stays a notepad until it is fixed
+        return
     shipped = {r["id"]: r for r in json.loads((TEMPLATES / LINT_FILE).read_text())["rules"]}
     old_samples = [r for r in have if r.get("approved") == "sample" and "scope" not in r and shipped.get(r.get("id"), {}).get("words") == r.get("words")]
     for r in old_samples:
@@ -174,7 +167,6 @@ def fold_lint_guidelines(d):
 
 
 def notepads():
-    """Every notepad, A to Z: {name, format, file}."""
     found = [{"name": f.stem, "format": f.suffix[1:], "file": str(f)} for f in folder().iterdir()
              if f.is_file() and not f.name.startswith(".") and f.suffix[1:] in FORMATS]
     return sorted(found, key=lambda n: (n["name"].casefold(), n["name"]))
@@ -185,7 +177,6 @@ def text_of(pad):
 
 
 def tagged(text, fmt):
-    """[(line number, id or None, words, tag)] for each tagged line of a notepad, past fenced code in Markdown."""
     out, fence = [], False
     for n, raw in enumerate(text.splitlines(), 1):
         if fmt == "md" and raw.lstrip().startswith(("```", "~~~")):
@@ -201,10 +192,8 @@ def tagged(text, fmt):
     return out
 
 
-# ---- the checkers ----------------------------------------------------------------------------------------------
 
 class Change:
-    """One file before and after an edit: its lines, the lines the edit added, and the old line of each kept line."""
 
     def __init__(self, path, old, new):
         self.path, self.ext = path, Path(path).suffix[1:].lower()
@@ -218,8 +207,6 @@ class Change:
 
 
 def comments(lines, lang, docs=False):
-    """{line number: body} of the whole-line comments; a tool directive (noqa) is not one. A doc block (/** */) counts
-    only with docs: its @returns {T} tags would read as code to the commented-code check."""
     out, block, doc = {}, False, False
     for n, raw in enumerate(lines, 1):
         s = raw.strip()
@@ -238,7 +225,6 @@ def comments(lines, lang, docs=False):
 
 
 def docstrings(lines):
-    """{line number: text} of every string that stands alone as a statement (a docstring); {} when it does not parse."""
     try:
         tree = ast.parse("\n".join(lines))
     except (SyntaxError, ValueError):
@@ -248,7 +234,6 @@ def docstrings(lines):
 
 
 def runs(numbers):
-    """Consecutive line numbers as (first, last) pairs."""
     out = []
     for n in sorted(numbers):
         if out and out[-1][1] == n - 1:
@@ -299,8 +284,6 @@ def commented_code(c, r):
 
 
 def js_end(lines, i):
-    """The last line of a function whose signature is on line i (0-based), by counting braces.
-    shortcut: braces inside strings and comments miscount; upgrade to a real parser if false alarms show."""
     depth, started = 0, False
     for k in range(i, len(lines)):
         for ch in lines[k]:
@@ -314,7 +297,6 @@ def js_end(lines, i):
 
 
 def functions(lines, ext):
-    """{(name, nth of that name): (first line, last line)}; None when the file does not parse."""
     found = []
     if ext == "py":
         try:
@@ -357,7 +339,6 @@ def pattern(c, r):
 
 
 COMMENTED = set(LANGS)
-# name: (what it reads, its argument, the function, the files it reads: None for any file)
 CHECKERS = {
     "comment-lines": ("code", "number", comment_lines, COMMENTED),
     "todo": ("code", None, todo, COMMENTED),
@@ -373,7 +354,6 @@ WHEN = {"code": ["before each edit", "after each build step"], "plan": ["when a 
 
 
 def parse_tag(tag):
-    """(checker, args, langs) of a `check:` tag; ValueError says what is wrong in the user's words."""
     try:
         words = shlex.split(tag)
     except ValueError:
@@ -406,7 +386,6 @@ def parse_tag(tag):
 
 
 def parse(pads):
-    """(rules, problems) of [(notepad name, format, text)]: a broken line is named and skipped, the rest still hold."""
     rules, problems, seen = [], [], {}
     for name, fmt, text in pads:
         for n, rid, words, tag in tagged(text, fmt):
@@ -428,17 +407,13 @@ def parse(pads):
 
 
 def load():
-    """(rules, problems) of every notepad as saved."""
     return parse([(p["name"], p["format"], text_of(p)) for p in notepads()])
 
 
 def guidelines():
-    """Every notepad's text under its name: what the models read. Session rules bind the sessions, not the code, and
-    every session has them in full already (group.sh build_prompt)."""
     return "\n\n".join(f"### {p['name']}\n{text_of(p)}" for p in notepads() if p["name"] != "Session rules")
 
 
-# ---- code: before an edit, and after a build step --------------------------------------------------------------
 
 def reads(r, ext):
     files, langs = CHECKERS[r["check"]][3], r["langs"]
@@ -446,7 +421,6 @@ def reads(r, ext):
 
 
 def code_findings(path, old, new, rules):
-    """What the added lines of one file break: [{rule, words, notepad, path, lines, text, what}]."""
     if "\0" in new:
         return []
     c = Change(path, old, new)
@@ -459,7 +433,6 @@ def code_findings(path, old, new, rules):
 
 
 def waived(g, f, extra):
-    """Has the user approved a waiver for this finding: the same rule, file and text (spaces aside)?"""
     same = lambda s: " ".join(str(s).split())
     return any(isinstance(i, dict) and i.get("kind") == "rule" and i.get("rule") == f["rule"] and i.get("path") == f["path"]
                and cards.repo_path(g, i.get("repo") or "") == str(f["repo"]) and same(i.get("text", "")) == same(f["text"]) for i in extra)
@@ -471,7 +444,6 @@ def where(f):
 
 
 def applied(old, tool, ti):
-    """A file's text after an Edit, MultiEdit or Write; None when the edit would not apply (the tool fails anyway)."""
     if tool == "Write":
         return str(ti.get("content") or "")
     text = old
@@ -487,12 +459,10 @@ def applied(old, tool, ti):
 
 
 def repo_of(g, p):
-    """The task repository a file is in (the deepest task folder that holds it)."""
     return max((Path(f) for f in cards.folders(g) if cards.inside(p, f)), key=lambda f: len(f.parts), default=cards.work(g))
 
 
 def edit_refusal(g, tool, ti, cwd, kind=None):
-    """Why an Edit, MultiEdit or Write into a task repository may not be written: the code rules its added lines break."""
     if tool not in ("Edit", "Write", "MultiEdit") or (kind and not cards.builds(g, kind)):
         return None
     p, w = Path(cwd, str(ti.get("file_path") or "")).resolve(), cards.work(g)
@@ -510,7 +480,7 @@ def edit_refusal(g, tool, ti, cwd, kind=None):
     linted, missing = lint_findings(repo, path, old, new)
     found = [f for f in code_findings(path, old, new, load()[0]) + linted if not waived(g, {**f, "repo": str(repo)}, extra)]
     if not found:
-        return None  # a missing linter only warns (rules.py lint and show say which); it never blocks an edit
+        return None
     lines = [f'- {f["rule"]} "{f["words"]}" ({f["notepad"]}): {f["path"]} {where(f)}, {f["what"]}.'
              + (f"\n  ```\n  {f['text'].replace(chr(10), chr(10) + '  ')}\n  ```" if f["text"] else "") for f in found[:10]]
     first = found[0]
@@ -522,8 +492,6 @@ def edit_refusal(g, tool, ti, cwd, kind=None):
 
 
 def diff_findings(g, pairs, extra):
-    """(deviation items for what a build step's files break, the lint run per repository and language): pairs are
-    (repository, path, text before, text after); the lint run is {(repo, lang): {"rules", "files", "found", "missing"}}."""
     rules, out, lint = load()[0], [], {}
     for repo, path, old, new in pairs:
         if old is None or new is None:
@@ -545,9 +513,6 @@ def diff_findings(g, pairs, extra):
 
 
 def lint_note(g, lint):
-    """After a build step: one short chat note of the lint run (passed, the findings, or what could not be checked). A
-    missing linter or package is said in full once per repository and language until its message changes; that new
-    text comes back, for the session that built. Nothing is posted when no lint rule held for the changed files."""
     if not lint:
         return ""
     told_file = g / "approach" / "lint-told.json"
@@ -581,9 +546,6 @@ def lint_note(g, lint):
     return " ".join(new)
 
 
-# ---- lint rules: one JSON file of the user's rules, enforced by the linters the user installed ------------------
-# Lint rules.json sits in the notepads folder (copied in once like a notepad). The app ships no linter: a rule names,
-# per language, the linter and its own rule, and runs only where that linter is installed; a missing one only warns.
 
 LINT_FILE = "Lint rules.json"
 LINT_LANGS = {"javascript": JS, "python": {"py"}}
@@ -592,13 +554,11 @@ LINT_LANGS_NAME = {"javascript": "JavaScript", "python": "Python"}
 LINT_ID = re.compile(r"L\d+")
 LINT_TIMEOUT = float(os.environ.get("SLOTH_LINT_TIMEOUT", "30"))
 REPO_TIMEOUT = float(os.environ.get("SLOTH_LINT_REPO_TIMEOUT", "300"))
-# A framework rule's scope: its language, and the package whose presence in the repository's dependencies turns it on
 FRAMEWORKS = {"react": ("javascript", "react"), "vue": ("javascript", "vue"), "next": ("javascript", "next"),
               "django": ("python", "django"), "fastapi": ("python", "fastapi")}
 
 
 def lint_problem(r):
-    """What is wrong with one rule of Lint rules.json, in the user's words; None when it is whole."""
     if not isinstance(r, dict) or not isinstance(r.get("words"), str) or not r["words"].strip():
         return "a rule needs \"words\": the user's own words for it"
     enforce = r.get("enforce")
@@ -627,7 +587,6 @@ def lint_file():
 
 
 def lint_rules():
-    """(rules, problems) of Lint rules.json; a broken rule is left out and named, the others still run."""
     f = lint_file()
     if not f.exists():
         return [], []
@@ -643,7 +602,6 @@ def lint_rules():
 
 
 def add_lint_rules(entries, approved, f=None):
-    """Append rules (a lint-rule card's entry, or rules moved from a notepad) with the next free ids; returns the ids."""
     f = f or lint_file()
     data = json.loads(f.read_text()) if f.exists() else {"version": 1, "rules": []}
     ids = [int(r["id"][1:]) for r in data["rules"] if isinstance(r, dict) and LINT_ID.fullmatch(str(r.get("id")))]
@@ -660,8 +618,6 @@ def add_lint_rule(entry, approved):
 
 
 def frameworks(repo):
-    """The frameworks a repository uses: its package.json dependencies, and the packages its pyproject.toml or
-    requirements files name. shortcut: only the repository's top folder is read; read nested ones if monorepos need it."""
     root, deps = Path(repo), set()
     try:
         pkg = json.loads((root / "package.json").read_text())
@@ -679,7 +635,6 @@ def lint_lang(path):
 
 
 def rules_for(repo, lang):
-    """The lint rules that hold in this repository for one language: every global one, and those of its frameworks."""
     on = {"global", *frameworks(repo)}
     return [r for r in lint_rules()[0] if lang in r["enforce"] and r["scope"] in on]
 
@@ -689,7 +644,6 @@ def rule_names(e):
 
 
 def installed(repo, rel):
-    """The nearest node_modules/<rel> from the repository up (how Node finds a package); None when there is none."""
     for d in (Path(repo).resolve(), *Path(repo).resolve().parents):
         if (d / "node_modules" / rel).exists():
             return d / "node_modules" / rel
@@ -697,8 +651,6 @@ def installed(repo, rel):
 
 
 def eslint_config(repo, entries):
-    """An ESLint flat config with only these rules on, written in the app's settings folder, never in the repository.
-    Its packages load from the repository's own node_modules (createRequire), where the user installed them."""
     plugins = {n.rsplit("/", 1)[0]: e["plugin"] for e in entries if e.get("plugin") for n in rule_names(e) if "/" in n}
     rules_on = {n: ["error", *e.get("options", [])] for e in entries for n in rule_names(e)}
     body = (f'import {{ createRequire }} from "node:module";\n'
@@ -718,7 +670,6 @@ def eslint_config(repo, entries):
 
 
 def lint_command(repo, lang, rules, typescript):
-    """(the linter's command before its file arguments, None), or (None, what is missing and the command that installs it)."""
     ids = ", ".join(r["id"] for r in rules)
     if lang == "python":
         exe = shutil.which("ruff") or next((str(p) for p in [Path(repo) / ".venv/bin/ruff"] if p.exists()), None)
@@ -740,7 +691,7 @@ def lint_command(repo, lang, rules, typescript):
 def run_linter(cmd, text, repo, timeout=LINT_TIMEOUT):
     try:
         r = subprocess.run(cmd, input=text, cwd=repo, capture_output=True, text=True, timeout=timeout)
-        if r.returncode > 1:  # 0 clean, 1 findings; more is the linter failing (a bad config, a plugin that does not load)
+        if r.returncode > 1:
             return [], f"{Path(cmd[0]).name} failed: {(r.stderr.strip().splitlines() or ['no message'])[-1][:200]}"
         return json.loads(r.stdout or "[]"), None
     except subprocess.TimeoutExpired:
@@ -750,7 +701,6 @@ def run_linter(cmd, text, repo, timeout=LINT_TIMEOUT):
 
 
 def hits(lang, out):
-    """[(file, linter rule, first line, last line, message)] of a linter's JSON answer."""
     if lang == "python":
         return [(x.get("filename"), x.get("code"), (x.get("location") or {}).get("row"), (x.get("end_location") or {}).get("row"), x.get("message", ""))
                 for x in out if isinstance(x, dict)]
@@ -759,7 +709,6 @@ def hits(lang, out):
 
 
 def lint_finding(by, path, lines, code, a, b, what):
-    """One linter hit in code_findings' form; None when no lint rule names its linter rule."""
     r = by.get(code)
     if not r or not isinstance(a, int):
         return None
@@ -772,8 +721,6 @@ def by_name(rules, lang):
 
 
 def lint_findings(repo, path, old, new):
-    """(findings, missing): what the added lines break of the lint rules that hold in this repository, by the linter
-    installed for this file's language, in code_findings' form; and why they could not be checked (only a warning)."""
     lang = lint_lang(path)
     rules = rules_for(repo, lang) if lang and "\0" not in new else []
     if not rules:
@@ -794,8 +741,6 @@ def tracked(repo):
 
 
 def lint_repo(repo):
-    """Every lint rule that holds in a repository, over all its files (git's tracked and new ones, never ignored ones):
-    {repo, files, rules, findings, missing}."""
     repo, files, found, missing, ran = str(Path(repo).resolve()), tracked(repo), [], [], []
     for lang, exts in LINT_LANGS.items():
         mine = [p for p in files if Path(p).suffix[1:].lower() in exts]
@@ -808,7 +753,7 @@ def lint_repo(repo):
             continue
         ran += [r["id"] for r in rules]
         by = by_name(rules, lang)
-        for i in range(0, len(mine), 400):  # a long list of files goes in parts: a command line has a length limit
+        for i in range(0, len(mine), 400):
             out, err = run_linter(cmd + mine[i:i + 400], "", repo, REPO_TIMEOUT)
             if err:
                 missing.append(f"lint rules were not checked for part of {Path(repo).name}: {err}")
@@ -821,8 +766,6 @@ def lint_repo(repo):
 
 
 def repo_check(g, only=None):
-    """Check whole repo: every lint rule that holds, over each task repository (or the one named), not only changed
-    lines; the answer is kept as lint-repo.json in the group folder, where the Rules page reads the last one."""
     repos = [f for f in cards.folders(g) if (Path(f) / ".git").exists() and only in (None, "", Path(f).name)]
     out = {"at": cards.now(), "repos": [{**lint_repo(r), "folder": os.path.relpath(r, cards.folders(g)[0])} for r in repos]}
     if repos:
@@ -830,13 +773,10 @@ def repo_check(g, only=None):
     return out
 
 
-# what lint_command says is missing: the rules waiting, and the command that installs it (in that folder, when named)
 MISSING = re.compile(r"^(?P<what>.*?),? so lint rules (?P<ids>.+?) are not checked(?: there)?\. Install it(?: in (?P<where>.+?))? with `(?P<cmd>[^`]+)`\.$")
 
 
 def lint_report(g):
-    """The last whole repo check as the user's report notepad: what was checked (each repository's branch and last
-    commit), then what is missing to check it all, with the command that installs it, then the findings, file:line."""
     check = cards.load(g / "lint-repo.json", {})
     when = datetime.fromisoformat(check.get("at", disk.now()).replace("Z", "+00:00")).astimezone()
 
@@ -863,7 +803,86 @@ def lint_report(g):
     return {"name": f"lint-check-repo-{when:%Y-%m-%d-%H%M}", "text": "\n".join(out)}
 
 
-# ---- plans: when a plan or approach card is issued -------------------------------------------------------------
+
+APP_LINT = Path(__file__).resolve().parents[1] / "app" / "lint.json"
+FINDING_LINE = re.compile(r"\b(error|warning)\b", re.I)
+LINE_COL = re.compile(r"\(?\b\d+[:,]\d+\b\)?")
+
+
+def repo_commands(repo):
+    try:
+        pkg = json.loads((Path(repo) / "package.json").read_text())
+    except (OSError, ValueError):
+        pkg = {}
+    deps = {n for k in ("dependencies", "devDependencies", "peerDependencies") if isinstance(pkg.get(k), dict) for n in pkg[k]}
+    scripts = pkg.get("scripts") if isinstance(pkg.get("scripts"), dict) else {}
+    for fw in cards.load(APP_LINT, {}).get("frameworks") or []:
+        d = fw.get("detect") or {}
+        if (d.get("file") and not (Path(repo) / d["file"]).is_file()) or (d.get("dependency") and d["dependency"] not in deps) \
+                or (d.get("script") and d["script"] not in scripts):
+            continue
+        b = fw.get("build") or {}
+        return [("lint", fw["command"])] + ([("build", b["command"])] if b.get("command") and b.get("script") in scripts else [])
+    return []
+
+
+def output_keys(text):
+    keys, head = set(), ""
+    for line in text.splitlines():
+        if FINDING_LINE.search(line):
+            plain = " ".join(LINE_COL.sub("", line).split())
+            keys.add(f"{head} | {plain}" if line[:1].isspace() else plain)
+        elif line.strip() and not line[:1].isspace():
+            head = line.strip()
+    return sorted(keys)
+
+
+def run_command(repo, command):
+    try:
+        r = subprocess.run(shlex.split(command), cwd=repo, capture_output=True, text=True, timeout=REPO_TIMEOUT)
+        both = r.stdout + "\n" + r.stderr
+        return {"code": r.returncode, "keys": output_keys(both), "tail": both.strip().splitlines()[-20:]}
+    except subprocess.TimeoutExpired:
+        return {"code": -1, "keys": [f"{command} took over {REPO_TIMEOUT:.0f} s"], "tail": []}
+    except OSError as e:
+        return {"code": None, "keys": [], "missing": f"{command} could not run in {Path(repo).name}: {e.strerror or e}"}
+
+
+def build_state(g):
+    out = {}
+    for repo in [f for f in cards.folders(g) if (Path(f) / ".git").exists()]:
+        lint = lint_repo(repo)
+        out[repo] = {"lint": sorted({f"{f['rule']} {f['path']} {f['text']}" for f in lint["findings"]}), "missing": lint["missing"],
+                     "commands": {name: {"command": cmd, **run_command(repo, cmd)} for name, cmd in repo_commands(repo)}}
+    return out
+
+
+def baseline(g):
+    out = {"at": cards.now(), "repos": build_state(g)}
+    disk.save(g / "build-baseline.json", json.dumps(out, ensure_ascii=False))
+    return out
+
+
+def build_check(g):
+    base = cards.load(g / "build-baseline.json", {}).get("repos")
+    repos = []
+    for repo, now in build_state(g).items():
+        was = (base or {}).get(repo, {})
+        cmds = []
+        for name, c in now["commands"].items():
+            old = was.get("commands", {}).get(name, {})
+            new = [k for k in c["keys"] if k not in old.get("keys", [])]
+            failed = c["code"] not in (0, None) and (old.get("code") in (0, None) or bool(new))
+            cmds.append({"name": name, "command": c["command"], "code": c["code"], "passed": not failed, "new": new,
+                         **({"output": c["tail"]} if failed else {}), **({"missing": c["missing"]} if "missing" in c else {})})
+        lint_new = [k for k in now["lint"] if k not in was.get("lint", [])]
+        repos.append({"repo": repo, "folder": os.path.relpath(repo, cards.folders(g)[0]), "lint_new": lint_new, "missing": now["missing"],
+                      "commands": cmds, "passed": not lint_new and all(c["passed"] for c in cmds)})
+    out = {"at": cards.now(), "baseline": base is not None, "passed": all(r["passed"] for r in repos), "repos": repos}
+    disk.save(g / "build-check.json", json.dumps(out, ensure_ascii=False))
+    return out
+
+
 
 def strings(v, at):
     if isinstance(v, str):
@@ -877,7 +896,6 @@ def strings(v, at):
 
 
 def plan_problems(spec):
-    """What a plan (implement) or approach card breaks of the plan rules; [] for other cards."""
     kind, e = spec.get("kind"), spec.get("exact") or {}
     if kind not in ("approach", "implement"):
         return []
@@ -897,11 +915,10 @@ def plan_problems(spec):
 NOTES_PROMPT = """You read one card the user is about to approve (a plan, or the approach for one point of it) against the user's own guidelines, before any work starts.
 You get the card (JSON) and the guidelines (the user's notepads). List every place the card breaks a guideline, however small. Judge only what the card says. A guideline line that starts with an id (P4, C7) is named by that id, else by its notepad's name.
 Answer with JSON only, no prose: {"verdict": "match" or "mismatch", "items": [{"kind": "rule", "rule": "the id or the notepad's name", "what": "one plain line", "evidence": "the step or field it concerns"}]}. The verdict is match only when items is empty."""
-NOTES_TIMEOUT = 90  # seconds a model gets: the coordinator's command waits for the notes
+NOTES_TIMEOUT = 90
 
 
 def plan_notes(g, cid, version):
-    """Two models read the card against the notepads; saved as cards/<id>.v<version>.rules.json for the window. Never refuses."""
     import deviation
     card = json.loads((g / "cards" / f"{cid}.v{version}.json").read_text())
     text = (f"The card:\n{json.dumps({k: card.get(k) for k in ('kind', 'title', 'why', 'exact')}, indent=1, ensure_ascii=False)}\n\n"
@@ -914,10 +931,8 @@ def plan_notes(g, cid, version):
     return out
 
 
-# ---- the window's commands -------------------------------------------------------------------------------------
 
 def save(name, text, fmt=None):
-    """Write a notepad: {saved, file, added} or {problems}. A new rule line gets the next free id (C for code, P for plans)."""
     if not NAME.fullmatch(name or ""):
         return {"problems": ["A notepad's name is 1 to 80 letters, digits, spaces and . , ( ) ' & + -, starting with a letter or digit."]}
     pads = notepads()
@@ -929,7 +944,7 @@ def save(name, text, fmt=None):
         return {"problems": [f"{name} is a .{old['format']} notepad; it stays one."]}
     others = [(p["name"], p["format"], text_of(p)) for p in pads if p["name"] != name]
     first = lambda t: [w[0] for w in (BULLET.sub("", line).split(maxsplit=1) for line in t.splitlines()) if w and RULE_ID.fullmatch(w[0])]
-    used = [rid for _, _, t in others for rid in first(t)] + first(text)  # judged lines' ids too: C7 stays C7's
+    used = [rid for _, _, t in others for rid in first(t)] + first(text)
     lines, added = text.splitlines(keepends=True), []
     for n, rid, _, tag in tagged(text, fmt):
         try:
@@ -993,13 +1008,19 @@ def main(argv):
         out = repo_check(Path(argv[1]).resolve(), argv[2] if len(argv) == 3 else None)
     elif cmd == "lint-report" and len(argv) == 2:
         out = lint_report(Path(argv[1]).resolve())
+    elif cmd == "baseline" and len(argv) == 2:
+        out = baseline(Path(argv[1]).resolve())
+    elif cmd == "build-check" and len(argv) == 2:
+        out = build_check(Path(argv[1]).resolve())
+        print(json.dumps(out, ensure_ascii=False))
+        return 0 if out["passed"] else 1
     elif cmd == "lint" and len(argv) == 3:
         found, missing = lint_findings(argv[1], argv[2], "", sys.stdin.read())
         out = {"findings": found, "missing": missing}
     elif cmd == "notes" and len(argv) == 4:
         out = plan_notes(Path(argv[1]).resolve(), argv[2], int(argv[3]))
     else:
-        print(__doc__, file=sys.stderr)
+        print(HELP, file=sys.stderr)
         return 2
     print(json.dumps(out, ensure_ascii=False))
     return 1 if isinstance(out, dict) and out.get("problems") and cmd in ("save", "read") else 0

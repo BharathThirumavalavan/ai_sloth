@@ -1,5 +1,3 @@
-// W12: syntax errors shown as VS Code shows them. A file opened from the Files tree gets a red wavy underline on the line
-// of its error, the message on hover and a mark beside the scroll bar; a file without an error gets none.
 module.exports = (step, T) => {
   const { assert, fs, path } = T;
   const FILES = {
@@ -18,7 +16,6 @@ module.exports = (step, T) => {
     await T.until(`${name} in the editor`, `D.code?.getModel()?.uri.path === '/${name}' && !document.querySelector('#view-file').hidden`, 10000);
   };
   const marks = () => T.js(`return monaco.editor.getModelMarkers({ resource: D.code.getModel().uri }).map((m) => [m.startLineNumber, m.severity === monaco.MarkerSeverity.Error, m.message])`);
-  // the red wavy lines drawn on the editor's screen, by the line they are on
   const squiggles = () => T.js(`const ed = D.code, top = ed.getDomNode().getBoundingClientRect().top, n = ed.getModel().getLineCount(), at = [];
     for (const s of document.querySelectorAll('#file-body .squiggly-error')) {
       const r = s.getBoundingClientRect();
@@ -41,7 +38,7 @@ module.exports = (step, T) => {
     const [[, , said]] = await marks();
     await T.until('the message shows on hover', `[...document.querySelectorAll('.monaco-hover')].some((h) => h.offsetParent && !h.classList.contains('hidden') && h.textContent.includes(${JSON.stringify(said)}))`, 5000);
   };
-  const closeAll = async () => {  // every tab but the chat's
+  const closeAll = async () => {
     const TABS = '.doc-tab:not([data-tab-kind="chat"])';
     for (let n = await T.js(`return document.querySelectorAll('${TABS}').length`); n > 0; n--) {
       await T.js(`const ask = window.confirm; window.confirm = () => true; document.querySelector('${TABS} [data-part=close]').click(); window.confirm = ask`);
@@ -71,7 +68,6 @@ module.exports = (step, T) => {
         await T.shot(`w12-py-error-${sw}`);
       }
       await T.size(w, h);
-      // fixed in the editor: the error goes once typing pauses; undone, it comes back
       await T.js(`const m = D.code.getModel(); m.pushEditOperations([], [{ range: new monaco.Range(4, 1, 4, 7), text: '    ' }], () => null)`);
       await T.until('fixed: no error, no wavy line', async () => (await marks()).length === 0 && (await squiggles()).length === 0, 5000);
       await T.js(`D.code.getModel().undo()`);
@@ -82,6 +78,8 @@ module.exports = (step, T) => {
         await T.sleep(1000);
         assert.deepEqual([await marks(), await squiggles()], [[], []], `${name}: no error and no wavy line`);
       }
+      await T.until('w12-ok.py is coloured: "def" is a keyword', `monaco.editor.tokenize('def greet(name):', 'python')[0].some((t) => t.type.startsWith('keyword'))`, 5000);
+      await T.shot('w12-python-colours');
       assert.deepEqual(await T.js(`return ['file:///w12-bad.py', 'file:///w12-ok.py'].map((u) => Editor.problems(u))`), [{ errors: 1, warnings: 0 }, { errors: 0, warnings: 0 }], 'the counts the next parts of the window read');
       await closeAll();
     } finally {

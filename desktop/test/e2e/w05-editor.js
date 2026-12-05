@@ -1,7 +1,3 @@
-// W5 and W12 (the window half): a file or a change has no header row, as in VS Code. Its path is the breadcrumbs, its
-// facts the status bar's right, its actions float on the page, "Add to notepad" the editor's right-click menu.
-// Syntax errors show as VS Code shows them: the tab and the Files row in red with the count, the count on the status
-// bar's left, and the Problems tab of the panel; a click on a problem puts the cursor on its line.
 const { execFileSync } = require('node:child_process');
 
 module.exports = (step, T) => {
@@ -26,11 +22,15 @@ module.exports = (step, T) => {
     await T.until(`${file} listed`, `!!document.querySelector('#grp-files .ft-file[data-path="${file}"]')`);
     await T.click(`#grp-files .ft-file[data-path="${file}"]`);
   };
-  // every tab but the chat closed by its ×; a file with edits not saved is let go (window.confirm blocks a hidden window)
   const OPEN = `document.querySelectorAll('.doc-tab:not([data-tab-kind="chat"])').length`;
   const closeAll = async () => {
     for (let n = await T.js(`return ${OPEN}`); n > 0; n--) {
-      await T.js(`const ask = window.confirm; window.confirm = () => true; document.querySelector('.doc-tab:not([data-tab-kind="chat"]) [data-part=close]').click(); window.confirm = ask`);
+      await T.js(`document.querySelector('.doc-tab:not([data-tab-kind="chat"]) [data-part=close]').click()`);
+      await T.sleep(150);
+      if (await T.js(`return !!document.querySelector('dialog[open]')`)) {
+        await T.shot('w05-unsaved-dialog');
+        await T.js(`[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent.trim() === "Don't save").click()`);
+      }
       await T.until('one tab fewer', `${OPEN} === ${n - 1}`);
     }
   };
@@ -53,30 +53,24 @@ module.exports = (step, T) => {
     'its tab: the file\'s picture and name, no type chip, and its × shown');
     assert.deepEqual(await facts(), ['statusbar', `${Buffer.byteLength(js)} B · 3 lines`], 'size and lines at the status bar\'s right');
     assert.deepEqual((await actions()).map((a) => a[0]), ['split', 'tabs', 'new-terminal'], 'a file that is not markdown: Split and the tab list only (no find, copy or New file)');
-    // the editor 14px on a 20px line (a step above VS Code's 13px, as the main screen window's text), line numbers in --faint (the cursor's line brighter), the minimap as blocks with its slider on hover
     assert.deepEqual(await T.js(`const o = monaco.editor.EditorOption, m = D.code.getOption(o.minimap); return [D.code.getOption(o.fontSize), D.code.getOption(o.lineHeight), m.enabled, m.renderCharacters, m.showSlider, getComputedStyle(document.querySelector('#view-file .line-numbers:not(.active-line-number)')).color]`),
       [14, 20, true, false, 'mouseover', 'rgb(138, 146, 149)']);
     assert.equal(await T.js(`return !!document.querySelector('#view-file .minimap')?.getClientRects().length`), true, 'the minimap shows');
     await shots('w05-file');
-    // "Add to notepad": a right click on the selected words, as on any editor's selection
     const before = fx.rows('notepad.jsonl').length;
     await T.js(`D.code.focus(); D.code.setSelection(new monaco.Range(2, 3, 2, 24))`);
     const [x, y] = await T.js(`const p = D.code.getScrolledVisiblePosition({ lineNumber: 2, column: 8 }), r = D.code.getDomNode().getBoundingClientRect(); return [Math.round(r.left + p.left), Math.round(r.top + p.top + 8)]`);
     T.wc.sendInputEvent({ type: 'mouseDown', button: 'right', x, y, clickCount: 1 });
     T.wc.sendInputEvent({ type: 'mouseUp', button: 'right', x, y, clickCount: 1 });
-    // Monaco draws its menu inside a shadow root
     const item = `[document, ...[...document.querySelectorAll('*')].map((e) => e.shadowRoot).filter(Boolean)].flatMap((r) => [...r.querySelectorAll('.monaco-menu .action-label')]).find((a) => a.textContent === 'Add to notepad')`;
     await T.until('the editor\'s menu offers Add to notepad', `!!${item}`, 5000);
-    // its pick runs the editor's action of that name (a click inside Monaco's menu does not reach it in a hidden window)
     T.key('Escape');
     await T.js(`D.code.focus(); return D.code.getAction('sloth.pad').run()`);
     await T.until('added to the notepad', `document.querySelector('#status').textContent === '✓ Added to the notepad.'`, 5000);
     assert.equal(fx.rows('notepad.jsonl').length, before + 1);
     assert.deepEqual((({ title, text }) => [title, text])(fx.rows('notepad.jsonl').at(-1)), ['From greet.js', '```\nreturn \'hi \' + name;\n```']);
-    // another tab shows: the file's facts leave the status bar
     await T.click('.egroup [data-key="chat"]');
     await T.until('the chat shows: no file facts', `document.querySelector('#sb-file-facts').textContent === ''`);
-    // a markdown file: its preview, then its source and back by one floating toggle, its icon the view shown
     await openFile('w05-guide.md');
     await T.until('the preview', `document.querySelector('#view-file .fv-md strong')?.textContent === 'it'`);
     assert.deepEqual((await actions()).find((a) => a[0] === 'md-view'), ['md-view', 'Preview: click for the source', 'visibility', false]);
@@ -85,7 +79,6 @@ module.exports = (step, T) => {
     assert.deepEqual((await actions()).filter((a) => a[0] === 'md-view').map((a) => a.slice(1, 3)), [['Source: click for the preview', 'code']], 'on the source, the same toggle opens the preview');
     await T.click(`${GROUP} [data-action="md-view"]`);
     await T.until('the preview again', `!!document.querySelector('#view-file .fv-md strong') && !document.querySelector('#view-file .code-host')?.getClientRects().length`);
-    // a change: the path is the breadcrumbs, the count the status bar's, the view switch and Submit review title actions
     git('add', 'w05dir/greet.js');
     git('commit', '-q', '-m', 'add greet');
     fs.writeFileSync(path.join(fx.repo, 'w05dir', 'greet.js'), js.replace("'hi '", "'hello '"));
@@ -103,7 +96,8 @@ module.exports = (step, T) => {
     assert.deepEqual(await facts(), ['statusbar', '+1 −1']);
     const split = await T.js(`return prefs.split`);
     assert.deepEqual((await actions()).map((a) => a.slice(0, 3)), [['split', 'Split Right (ctrl+\\)', ''], ['tabs', 'Show the open tabs', ''], ['new-terminal', 'New terminal', ''], ['diff-review', 'Review: click to comment on lines', 'rate_review'],
-      split ? ['diff-view', 'Side by side: click for one column', 'vertical_split'] : ['diff-view', 'One column: click for side by side', 'view_agenda']], 'no Submit review with no comment');
+      split ? ['diff-view', 'Side by side: click for one column', 'vertical_split'] : ['diff-view', 'One column: click for side by side', 'view_agenda'],
+      ['diff-discard', 'Discard the changes in this file', 'undo']], 'no Submit review with no comment');
     await T.click(`${GROUP} [data-action="diff-view"]`);
     await T.until('the view switched', `document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side') === ${!split} && document.querySelector('${GROUP} [data-action="diff-view"] .icon').textContent === '${split ? 'view_agenda' : 'vertical_split'}'`);
     await shots('w05-diff');
@@ -139,7 +133,6 @@ module.exports = (step, T) => {
     await T.js(`D.code.setPosition({ lineNumber: 3, column: 1 })`);
     await T.click('.panel-view[data-panel="problems"] .pr-row');
     await T.until('the cursor on the problem\'s line', `D.code.getModel()?.uri.path === '/${name}' && D.code.getPosition().lineNumber === 2`);
-    // fixed in the editor: the tab, the row, the status bar count and the Problems tab all clear once typing pauses
     await T.js(`const m = D.code.getModel(); m.pushEditOperations([], [{ range: new monaco.Range(2, 1, 2, m.getLineMaxColumn(2)), text: 'const list = [1, 2, 3];' }], () => null)`);
     await T.until('all four clear', `!${tab}.classList.contains('has-errors') && !${tab}.querySelector('[data-part=note]') && !${row}.classList.contains('ft-problem') && !document.querySelector('#sb-problems')
       && !document.querySelector('.panel-view[data-panel="problems"] .pr-row') && document.querySelector('.panel-view[data-panel="problems"] .empty')?.textContent === 'No problems in the open files.'`, 5000);

@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""comments.py against a stand-in task: add on real lines, reply, statuses and who may set them, assign, the lint and
-SonarQube converters (a recorded sample, no SonarQube), and the open blocking list. Nothing outside a temp folder."""
 import json
 import os
 import subprocess
@@ -12,7 +10,7 @@ T = Path(tempfile.mkdtemp())
 os.environ.update(CLAUDE_GROUP_CONFIG=str(T / "config.json"))
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import comments as C  # noqa: E402
+import comments as C
 
 passed, failed = 0, []
 
@@ -33,7 +31,7 @@ REPO = W / "app"
 G.mkdir()
 (G / "group.json").write_text(json.dumps({"cwd": {"coordinator": str(W), "builder": str(W)}}))
 (REPO / "src" / "a.ts").write_text("const a = 1;\nconst userName = 2;\nexport { a };\n")
-git = lambda *a: subprocess.run(["git", "-C", str(REPO), *a], check=True, capture_output=True, text=True).stdout.strip()  # noqa: E731
+git = lambda *a: subprocess.run(["git", "-C", str(REPO), *a], check=True, capture_output=True, text=True).stdout.strip()
 git("init", "-q")
 git("add", "-A")
 git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "init")
@@ -67,8 +65,8 @@ ok("K13 list filters by file, status and blocking", [x["id"] for x in C.listing(
    and [x["id"] for x in C.listing(G, blocking=False)] == ["k2", "k3"] and len(C.listing(G, file="app/src/a.ts")) == 3)
 lint = C.from_lint(G, [{"rule": "L1", "words": "No camelCase variables", "path": "src/a.ts", "lines": [2, 2], "text": "const userName = 2;",
                         "what": "@typescript-eslint/naming-convention: Variable name userName must match snake_case"}], REPO)
-ok("K14 a lint finding becomes a blocking lint comment on the task's path", (lint[0]["kind"], lint[0]["file"], lint[0]["rule"], lint[0]["blocking"], lint[0]["by"])
-   == ("lint", "app/src/a.ts", "L1", True, "lint"))
+ok("K14 a lint finding becomes a lint comment on the task's path that never holds Review", (lint[0]["kind"], lint[0]["file"], lint[0]["rule"], lint[0]["blocking"], lint[0]["by"])
+   == ("lint", "app/src/a.ts", "L1", False, "lint"))
 sample = [{"severity": "CRITICAL", "type": "RELIABILITY", "file": "src/a.ts", "line": 2, "message": "Remove this unused variable", "rule": "typescript:S1481"},
           {"severity": "LOW", "type": "MAINTAINABILITY", "file": "src/a.ts", "line": 3, "message": "Prefer named exports", "rule": "typescript:S9999"},
           {"severity": "INFO", "type": "MAINTAINABILITY", "file": "src/gone.ts", "line": 1, "message": "x", "rule": "y"}]
@@ -79,7 +77,7 @@ ok("K15 SonarQube: CRITICAL is major and blocks, LOW is minor and does not; a fi
    [(x.get("severity"), x.get("blocking"), x.get("by")) for x in out[:2]] == [("major", True, "reviewer:sonarqube"), ("minor", False, "reviewer:sonarqube")]
    and "problem" in out[2])
 cli = subprocess.run([sys.executable, str(HERE / "comments.py"), "list", str(G), "--blocking"], capture_output=True, text=True)
-ok("K16 comments.py list --blocking answers in JSON", [x["id"] for x in json.loads(cli.stdout)] == ["k1", "k4", "k5"])
+ok("K16 comments.py list --blocking answers in JSON", [x["id"] for x in json.loads(cli.stdout)] == ["k1", "k5"])
 
 r, _ = C.add(G, "reviewer:thermos", "app/src/a.ts", 1, "a remark that needs no fix", kind="info", severity="major")
 ok("K17 an info comment never blocks, whatever its severity, and takes no status", r["blocking"] is False

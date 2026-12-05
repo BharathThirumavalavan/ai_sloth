@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""settings.py: what the user may set for ai_sloth tasks, and what holds when they set nothing.
+HELP = """settings.py: what the user may set for ai_sloth tasks, and what holds when they set nothing.
 
 Two files, both plain JSON the user edits by hand:
   ~/.config/ai_sloth/config.json       the rules for every task (never written by the tools, except `save` and `rm`
@@ -51,12 +51,11 @@ from pathlib import Path
 
 import disk
 
-SETTINGS_DIR = Path.home() / ".config/ai_sloth"  # the one place that names the settings folder: config.json, presets/, apps/
-OLD_DIR = Path.home() / ".config/claude-group"  # where they were kept before; read until the first change, then copied
+SETTINGS_DIR = Path.home() / ".config/ai_sloth"
+OLD_DIR = Path.home() / ".config/claude-group"
 
 
 def settings_dir():
-    """The new folder once it holds anything; until then the older one, when there is one."""
     return SETTINGS_DIR if any(SETTINGS_DIR.glob("*")) or not OLD_DIR.is_dir() else OLD_DIR
 
 
@@ -64,21 +63,16 @@ CONFIG = Path(os.environ["CLAUDE_GROUP_CONFIG"]).expanduser() if os.environ.get(
 
 
 def own_folder():
-    """Before the first change: the older folder's files are copied into the new one, so nothing is lost and the old
-    folder stays as it was for anything that still reads it."""
     global CONFIG
     if CONFIG.parent == OLD_DIR and not os.environ.get("CLAUDE_GROUP_CONFIG"):
         shutil.copytree(OLD_DIR, SETTINGS_DIR, dirs_exist_ok=True, symlinks=True)
         CONFIG = SETTINGS_DIR / "config.json"
 
-ROLES = ("coordinator", "builder", "tester", "solo")  # the role cards in roles/: what a session is told and allowed
-CARDS_DIR = Path(__file__).resolve().parent.parent / "roles"  # the built-in role cards; approvals.md is shared by every role
+ROLES = ("coordinator", "builder", "tester", "solo")
+CARDS_DIR = Path(__file__).resolve().parent.parent / "roles"
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
-# A session's name is part of its terminal's name (sloth-<task id>-<name>, 32 characters at most, so 11 here, the
-# length of "coordinator") and of a shell variable, so it is small letters and digits only.
 NAME = re.compile(r"[a-z][a-z0-9]{0,10}")
 
-# Each step's sign is one of these names, or {"file": "<pattern in the task's notes folder>", "text": "<optional>"}.
 SIGNS = {
     "start": "always: the first step",
     "plan_agreed": "the user approved the plan",
@@ -89,15 +83,20 @@ SIGNS = {
     "pull_request_open": "the task has a pull request",
     "pull_request_merged": "a pull request of the task is merged",
 }
-STEPS = [{"name": "Pre-plan", "when": "start"}, {"name": "Plan", "when": "plan_agreed"}, {"name": "Build", "when": "building"},
-         {"name": "Test", "when": "built"}, {"name": "Review", "when": "tested"}, {"name": "Done", "when": "done"}]
-SIDE_BAR = ["steps", "changes", "team", "secrets", "pad", "files", "tasks"]  # the groups the window has (index.html data-group)
+import steps as _ST
 
-# What a task may be asked to approve (the kinds of approval card), and what the user allows for each:
-#   ask            the user is asked; in vibe mode the card also offers "Approve always" (the default)
-#   ask-each-time  the user is asked every time: "Approve always" is never offered for this kind
-#   deny           a card of this kind cannot be made at all in this task
-# This only narrows what the window offers. It never approves anything: that is always the user's click in the window.
+
+def step_signs(ids):
+    files = _ST.load()[0]
+    return [{"name": (files.get(i) or {}).get("name") or i, "when": f"step:{i}"} for i in ids]
+
+
+STEPS = step_signs(_ST.flow_steps("feature", "journey")[0] or []) or [{"name": "Chat", "when": "start"}]
+OLD_NAMES = {"pre-plan": "start", "build": "building", "done": "done"}
+TALK_STEPS = [{"name": "Pre-plan", "when": "start"}, {"name": "Plan", "when": "plan_agreed"}, {"name": "Build", "when": "building"},
+              {"name": "Test", "when": "built"}, {"name": "Review", "when": "tested"}, {"name": "Done", "when": "done"}]
+SIDE_BAR = ["steps", "changes", "team", "secrets", "pad", "files", "tasks"]
+
 KINDS = ("implement", "commit", "push", "pull-request", "pull-request-edit", "linear-comment", "slack-message")
 PERMISSIONS = ("ask", "ask-each-time", "deny")
 
@@ -121,16 +120,14 @@ DEFAULTS = {"preset": "medium", "presets": {},
 
 
 class Wrong(Exception):
-    """A setting the user wrote cannot be used; the message says which, and what is allowed."""
+    pass
 
 
 def mistake_at(e):
-    """Where a file stops being JSON, in a reader's words. The parser's own sentence is written for programmers."""
     return f"the mistake is at line {e.lineno}, character {e.colno}" if isinstance(e, json.JSONDecodeError) else "it cannot be read"
 
 
 def tilde(path):
-    """A path as a person writes it: the home folder as ~, so a long one fits a line."""
     home = str(Path.home())
     return "~" + str(path)[len(home):] if str(path).startswith(home + os.sep) else str(path)
 
@@ -143,23 +140,17 @@ def load(path, default):
 
 
 def presets_dir():
-    """Where folder presets live: one folder per preset beside config.json (the one place that says so)."""
     return CONFIG.parent / "presets"
 
 
 def notepads_dir():
-    """The user's global notepads (rules.py): one Markdown or HTML file each, beside config.json; no session writes here."""
     return CONFIG.parent / "notepads"
 
 
 def skills_dir():
-    """The skills ai_sloth sessions load (skills.py): one plugin folder each (sloth/ holds the user's own), beside config.json."""
     return CONFIG.parent / "skills"
 
 
-# The skills bundled with Claude Code (2.1.332: an init event's list, and an interactive session's): not files, so
-# they live in no folder. A session gets only those its preset names (skills.py overrides).
-# shortcut: a skill a later Claude Code adds is not on this list and stays on; re-read the init event's "skills" then.
 BUNDLED_SKILLS = ("artifact-capabilities", "artifact-design", "artifact-diagramming", "batch", "claude-api", "claude-approvals",
                   "claude-in-chrome", "code-review", "dataviz", "debug", "deep-research", "design", "design-sync", "doctor",
                   "fewer-permission-prompts", "init", "keybindings-help", "loop", "plugin-authoring", "run", "run-skill-generator",
@@ -168,18 +159,16 @@ BUNDLED_SKILLS = ("artifact-capabilities", "artifact-design", "artifact-diagramm
 
 
 NO_CONNECTIONS = {"task_platform": None, "messages": None, "tools": []}
-PLATFORMS = {"task_platform": (None, "linear"), "messages": (None, "slack")}  # what the engine can switch on for a task
-# What a preset may never allow: every command the engine denies some session (group.sh permissions), however written.
+PLATFORMS = {"task_platform": (None, "linear"), "messages": (None, "slack")}
 NEVER_ALLOWED = ("git commit", "git push", "gh pr create", "gh pr merge", "claude-group env-add", "claude-group env-rm", "token-vault",
                  "herdr-core send", "hc send")
 FOLDER_KEYS = {"name", "about", "words", "agents", "steps", "side_bar", "connections", "allow", "deny", "mcp", "hooks", "includes",
                "issue_pattern", "report_rules"}
 ISSUE_PATTERN = r"^([a-z]+)-[0-9]+$"
-STAGED = {}  # name → a folder being installed: checked as that preset before it replaces anything
+STAGED = {}
 
 
 def folder_preset(name):
-    """A folder preset's (folder, preset.json); None when there is no such folder. Not JSON: refused in words."""
     if name in BUILTIN or not isinstance(name, str) or not PRESET_NAME.fullmatch(name):
         return None
     d = STAGED.get(name) or presets_dir() / name
@@ -204,7 +193,6 @@ def connections(c, where):
 
 
 def allowed(rule, servers, where):
-    """A preset's own allow rule, refused unless it names a tool the preset brings or a command the engine never denies."""
     m = re.fullmatch(r"mcp__([A-Za-z0-9_-]+?)(?:__\w+)?", rule) if isinstance(rule, str) else None
     if m and m[1] in servers and not m[1].startswith(("claude_ai_Linear", "claude_ai_Slack")):
         return rule
@@ -218,8 +206,6 @@ def allowed(rule, servers, where):
 
 
 def parts(g):
-    """What the preset of the task in group folder g adds to its sessions, checked. A built-in preset, one kept in
-    config.json, or a name with no folder adds nothing: no connections, the built-in role cards."""
     j = load(Path(g) / "group.json", {})
     try:
         cfg = config()
@@ -230,7 +216,7 @@ def parts(g):
     out = {"name": name, "dir": None, "connections": dict(NO_CONNECTIONS), "allow": [], "deny": [], "mcp": {}, "hooks": {}, "includes": {},
            "issue_pattern": ISSUE_PATTERN, "report_rules": [], "roles": {}, "sections": []}
     found = folder_preset(name)
-    if "connections" in kept:  # set in the settings file, over whatever a folder says
+    if "connections" in kept:
         out["connections"] = connections(kept["connections"], name)
     if not found:
         return out
@@ -271,14 +257,11 @@ def parts(g):
 
 
 def role_text(role, folder=None):
-    """A role card as a session gets it: the preset folder's own when it has one, else the built-in."""
     own = Path(folder) / "roles" / f"{role}.md" if folder else None
     return (own if own and own.is_file() else CARDS_DIR / f"{role}.md").read_text()
 
 
 def installed():
-    """The skills an ai_sloth session gets (its skills folder, and Claude Code's bundled ones) and the MCP servers this
-    machine's Claude has, by name only (never a server's settings)."""
     home = Path(os.environ.get("AI_SLOTH_CLAUDE_HOME", "~/.claude")).expanduser()
     skills = {f"{f.parents[2].name}:{f.parent.name}" for f in skills_dir().glob("*/skills/*/SKILL.md") if not f.parents[2].name.startswith(".")}
     skills |= set(BUNDLED_SKILLS)
@@ -289,14 +272,12 @@ def installed():
 
 
 def check(name=None):
-    """What a preset names that this machine lacks: skills of its sessions, tools of its connections. A warning only."""
     p, have = preset(name), installed()
     want = list(dict.fromkeys(s for a in p["agents"] for s in a["skills"]))
     return {"missing_skills": [s for s in want if s not in have["skills"]], "missing_tools": [t for t in p["connections"]["tools"] if t not in have["tools"]]}
 
 
 def install(src, replace=False):
-    """Copy a preset folder into presets/<its name>; an existing one is replaced only when asked. Checked first."""
     src = Path(src).expanduser().resolve()
     own_folder()
     if not (src / "preset.json").is_file():
@@ -329,7 +310,6 @@ def install(src, replace=False):
 
 
 def parts_for(name):
-    """parts() of a task that would start with this preset."""
     import tempfile
     with tempfile.TemporaryDirectory() as t:
         (Path(t) / "group.json").write_text(json.dumps({"preset": name}))
@@ -337,7 +317,6 @@ def parts_for(name):
 
 
 def merged(base, over):
-    """base with over laid on it, key by key; a list or a value in over replaces the one in base."""
     out = dict(base)
     for k, v in (over or {}).items():
         out[k] = merged(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
@@ -345,7 +324,6 @@ def merged(base, over):
 
 
 def config():
-    """config.json over the defaults. A file that is not JSON is refused in words, never silently ignored."""
     try:
         text = CONFIG.read_text()
     except OSError:
@@ -360,13 +338,10 @@ def config():
 
 
 def task_id(folder_name):
-    """The id the user started the task with: the folder's name without the front's prefix."""
     return re.sub(r"^(sloth|ai-plier)-", "", folder_name)
 
 
 def record_of(g):
-    """A task's own record. None yet: empty. One that cannot be read is said, never passed over: its overrides may
-    be what keeps a kind of approval asked every time."""
     path = Path(g) / f"{task_id(Path(g).name)}.json"
     try:
         text = path.read_text()
@@ -382,8 +357,6 @@ def record_of(g):
 
 
 def preset(name=None, cfg=None):
-    """One preset in full: {name, about, agents, steps, side_bar}, each part checked. The user's preset of a built-in's
-    name is laid over the built-in; a part a preset leaves out is medium's."""
     cfg = config() if cfg is None else cfg
     name = name or cfg.get("preset") or "medium"
     own = (cfg.get("presets") or {}).get(name)
@@ -393,10 +366,8 @@ def preset(name=None, cfg=None):
         raise Wrong(f"no preset named {name}. There are: {', '.join(names(cfg))}.{hint}")
     if own is not None and not isinstance(own, dict):
         raise Wrong(f"preset {name} must be an object with any of: agents, steps, side_bar")
-    every = side_bar(cfg["side_bar"], "config.json") if "side_bar" in cfg else SIDE_BAR  # the side bar set for every task
+    every = side_bar(cfg["side_bar"], "config.json") if "side_bar" in cfg else SIDE_BAR
     p = merged(merged(merged({"agents": BUILTIN["medium"]["agents"], "steps": STEPS, "side_bar": every}, BUILTIN.get(name)), folder[1] if folder else None), own)
-    # "words" is what the window calls a built-in preset (its size). It names the preset, not its team: a built-in the
-    # user changed keeps the word, and the line of facts beside it says what the team now is.
     return {"name": name, "words": BUILTIN.get(name, {}).get("words", "") or str(p.get("words") or ""), "about": str(p.get("about") or ""), "agents": agents(p["agents"], name),
             "steps": steps(p["steps"], f"preset {name}"), "side_bar": side_bar(p["side_bar"], f"preset {name}"),
             "connections": connections(p.get("connections"), name), "folder": str(folder[0]) if folder else None}
@@ -409,8 +380,6 @@ def names(cfg=None):
 
 
 def agents(listed, where):
-    """The sessions of a preset, each {name, role, model, effort, instructions, skills}, checked: who talks to the user must be
-    one session named coordinator (role coordinator or solo); solo works alone; a coordinator needs a builder."""
     if not isinstance(listed, list) or not listed:
         raise Wrong(f"preset {where}: agents must be a list with at least one session")
     out = []
@@ -455,13 +424,17 @@ def steps(listed, where):
         s = {"name": s} if isinstance(s, str) else s
         if not isinstance(s, dict) or not isinstance(s.get("name"), str) or not 0 < len(s["name"].strip()) <= 24:
             raise Wrong(f"{where}: each step has a name of 24 characters at most, such as {{\"name\": \"Review\", \"when\": \"tested\"}}")
-        when = s.get("when") or next((k for k, d in zip([x["when"] for x in STEPS], STEPS) if d["name"].lower() == s["name"].strip().lower()), None)
-        if isinstance(when, dict):
+        when = s.get("when") or next((d["when"] for d in STEPS if d["name"].lower() == s["name"].strip().lower()), None) \
+            or OLD_NAMES.get(s["name"].strip().lower())
+        if isinstance(when, str) and when.startswith("step:"):
+            if when[5:] not in _ST.load()[0]:
+                raise Wrong(f"{where}: step {s['name']}: there is no step file with the id {when[5:]}")
+        elif isinstance(when, dict):
             if not isinstance(when.get("file"), str) or not when["file"] or when["file"].startswith(("/", "~")) or ".." in when["file"]:
                 raise Wrong(f"{where}: step {s['name']}: \"file\" is a pattern inside the task's notes folder, such as reports/staging.md")
             when = {"file": when["file"], **({"text": str(when["text"])} if when.get("text") else {})}
         elif when not in SIGNS:
-            raise Wrong(f"{where}: step {s['name']}: \"when\" must be one of {', '.join(SIGNS)}, or {{\"file\": \"<pattern>\"}}")
+            raise Wrong(f"{where}: step {s['name']}: \"when\" must be one of {', '.join(SIGNS)}, \"step:<step id>\", or {{\"file\": \"<pattern>\"}}")
         out.append({"name": s["name"].strip(), "when": when})
     if len({s["name"].lower() for s in out}) != len(out):
         raise Wrong(f"{where}: two steps share a name")
@@ -475,16 +448,12 @@ def side_bar(listed, where):
 
 
 def permissions(own, where):
-    """Each kind's permission, the user's over the default."""
     if not isinstance(own, dict) or any(k not in KINDS or v not in PERMISSIONS for k, v in own.items()):
         raise Wrong(f"{where}: permissions name any of {', '.join(KINDS)}, each as one of {', '.join(PERMISSIONS)}")
     return {**DEFAULTS["permissions"], **own}
 
 
 def for_task(g):
-    """What one task shows: the steps and side bar of the preset it started with, changed by its record's overrides.
-    A setting that cannot be used falls back to the defaults and is named in "problem", so the window never breaks
-    on a typing mistake."""
     g = Path(g)
     j = load(g / "group.json", {})
     try:
@@ -492,11 +461,13 @@ def for_task(g):
         name = j.get("preset") if j.get("preset") in names(cfg) else None
         p = preset(name or cfg.get("preset"), cfg) if name or cfg.get("preset") in names(cfg) else preset("medium", cfg)
         over = record_of(g).get("overrides") or {}
-        return {"preset": j.get("preset") or p["name"], "steps": steps(over["steps"], "this task's overrides") if "steps" in over else p["steps"],
+        own = load(g / "stage.json", {})
+        own = step_signs(own["steps"]) if isinstance(own, dict) and isinstance(own.get("steps"), list) and own["steps"] else None
+        return {"preset": j.get("preset") or p["name"], "steps": own or (steps(over["steps"], "this task's overrides") if "steps" in over else p["steps"]),
                 "side_bar": side_bar(over["side_bar"], "this task's overrides") if "side_bar" in over else p["side_bar"],
                 "permissions": permissions({**permissions(cfg.get("permissions") or {}, "config.json"), **(over.get("permissions") or {})}, "this task's overrides"),
                 "problem": None}
-    except Wrong as e:  # a setting that cannot be read never loosens anything: every kind is then asked each time
+    except Wrong as e:
         return {"preset": j.get("preset") or "medium", "steps": STEPS, "side_bar": SIDE_BAR,
                 "permissions": {k: "ask-each-time" for k in KINDS}, "problem": str(e)}
 
@@ -521,14 +492,12 @@ SESSION_COMMANDS = ("claude", "ccs claude")
 
 
 def session_command(v):
-    """The words that start every session; a command line, so only the two known ones."""
     if v not in SESSION_COMMANDS:
         raise Wrong(f'"session_command" (Sessions start with) is claude or ccs claude, not: {v!r}')
     return v
 
 
 def own_file():
-    """config.json as the user wrote it; {} when there is none. Refused in words when it cannot be read."""
     if not CONFIG.exists():
         return {}
     try:
@@ -541,8 +510,6 @@ def own_file():
 
 
 def overview(g=None):
-    """Everything a settings page shows: every preset in full, what holds for every task, what this task changed for
-    itself, and the words a page may offer (roles, efforts, signs, side bar groups, kinds of approval)."""
     out = {"path": str(CONFIG), "roles": list(ROLES), "efforts": list(EFFORTS), "signs": SIGNS, "groups": SIDE_BAR, "kinds": list(KINDS),
            "permission_values": list(PERMISSIONS), "usual_steps": STEPS, "problem": None, "presets": [], "task": None}
     try:
@@ -566,8 +533,10 @@ def overview(g=None):
         except Wrong as e:
             out[key], out["problem"] = usual, out["problem"] or str(e)
     out["artifacts"] = {"record": bool((cfg.get("artifacts") or {}).get("record", True))}
+    out["linear_statuses"] = linear_statuses(cfg)
     out["user"] = user_of(cfg)
     out["theme"] = theme_of(cfg)
+    out["outside_services"] = outside_of(cfg)
     if g is not None:
         g = Path(g)
         shown = for_task(g)
@@ -591,7 +560,6 @@ def git_user(key):
 
 
 def user_of(cfg):
-    """The user's profile at the window's rail: what they saved, else the name and email git already knows."""
     own = cfg.get("user") if isinstance(cfg.get("user"), dict) else {}
     found = {"name": own.get("name") or git_user("user.name"), "email": own.get("email") or git_user("user.email"), "about": own.get("about")}
     return {k: str(found[k] or "")[:n] for k, n in USER_FIELDS.items()}
@@ -602,22 +570,54 @@ HEX_COLOUR = re.compile(r"#[0-9a-f]{6}")
 
 
 def theme_of(cfg):
-    """The window's base colours the user chose, each #rrggbb; one left out is the window's own."""
     own = cfg.get("theme") if isinstance(cfg.get("theme"), dict) else {}
     return {k: own[k] for k in THEME_COLOURS if isinstance(own.get(k), str) and HEX_COLOUR.fullmatch(own[k])}
 
 
+def linear_statuses(cfg: dict | None = None) -> dict:
+    own = (cfg if cfg is not None else config()).get("linear_statuses")
+    return {k: v for k, v in own.items() if isinstance(v, str) and v} if isinstance(own, dict) else {}
+
+
+def checked_linear_statuses(given: object) -> dict:
+    if not isinstance(given, dict):
+        raise Wrong('the Linear status names are {"<step id or publish>": "<status name>"}')
+    events = {*_ST.load()[0], "publish"}
+    out = {}
+    for event, status in given.items():
+        if event not in events:
+            raise Wrong(f"{event} is not a step; the Linear status is set for one of: {', '.join(sorted(events))}")
+        if not isinstance(status, str) or len(status.strip()) > 60:
+            raise Wrong(f"the Linear status for {event} is a name of 60 characters at most")
+        if status.strip():
+            out[event] = status.strip()
+    return out
+
+
+OUTSIDE ={"linear": "LINEAR_API_KEY", "github": "GITHUB_TOKEN"}
+
+
+def outside_of(cfg):
+    own = cfg.get("outside_services") if isinstance(cfg.get("outside_services"), dict) else {}
+    return {k: {"chosen": own[k] if isinstance(own.get(k), bool) else None, "secret": name} for k, name in OUTSIDE.items()}
+
+
+def outside_refusal(service):
+    try:
+        chosen = outside_of(config())[service]["chosen"]
+    except Wrong as e:
+        return f"the settings could not be read ({e}); nothing was sent."
+    name = {"linear": "Linear", "github": "GitHub"}[service]
+    return f"{name} is switched off in ai_sloth's settings (Outside services); nothing was sent." if chosen is False else None
+
+
 def instructions_of(a, folder):
-    """A session's whole instructions as its prompt starts: its role card (the preset's own, else the built-in), then
-    its extra instructions. role_text is the card alone, the part a page saves back as the preset's role card."""
     card = role_text(a["role"], folder)
     return {"role_text": card, "instructions_full": card.rstrip("\n") + (f"\n\n{a['instructions']}" if a["instructions"] else ""),
             "instructions_changed": bool(folder) and (Path(folder) / "roles" / f"{a['role']}.md").is_file()}
 
 
 def save_folder(name, data):
-    """preset_save for a folder preset: preset.json's agents, steps and connections, and each role card a session's
-    role_text changes (a card equal to the built-in one is the built-in again). Everything else in the folder stays."""
     found = folder_preset(name)
     d, old = found if found else (presets_dir() / name, {"name": name})
     listed = data.get("agents")
@@ -645,11 +645,10 @@ def save_folder(name, data):
 
 
 def act(action, data, g=None):
-    """One change the user makes on a settings page, checked whole before anything is written. Returns what to say."""
     data = data if isinstance(data, dict) else {}
     name = data.get("name")
     own_folder()
-    if action == "task":  # this task only: its record's overrides; a part given as null goes back to the preset's
+    if action == "task":
         if g is None:
             raise Wrong("no task is open")
         path = Path(g) / f"{task_id(Path(g).name)}.json"
@@ -659,7 +658,7 @@ def act(action, data, g=None):
             if key in data:
                 if data[key] is None:
                     over.pop(key, None)
-                else:  # permissions keep only what the task itself says: the rest stays whatever holds for every task
+                else:
                     over[key] = dict(data[key]) if check(data[key]) and key == "permissions" else check(data[key])
         record["overrides"] = over
         disk.save(path, json.dumps(record, indent=2) + "\n")
@@ -667,17 +666,16 @@ def act(action, data, g=None):
     own = own_file()
     presets = own.setdefault("presets", {})
     if action == "preset_import" and isinstance(data.get("preset"), dict):
-        name = name or data["preset"].get("name")  # the name written in the file, unless another is given
+        name = name or data["preset"].get("name")
     if action in ("preset_save", "preset_copy", "preset_rename", "preset_import") and (not isinstance(name, str) or not PRESET_NAME.fullmatch(name)):
         raise Wrong("a preset's name is small letters, digits and dashes, starting with a letter, 24 characters at most")
     folder = folder_preset(name) if isinstance(name, str) else None
-    # a role card counts as changed only when its text differs from the one the session gets now (a page sends it back as shown)
     changed = lambda a: isinstance(a, dict) and isinstance(a.get("role_text"), str) and a.get("role") in ROLES and a["role_text"] != role_text(a["role"], folder and folder[0])
     if action == "preset_save" and (folder or any(changed(a) for a in data.get("agents") or [])):
         if name in BUILTIN:
             raise Wrong(f"{name} is built in: connections and role cards belong to a preset of your own. Copy it under another name first")
         save_folder(name, data)
-        presets.pop(name, None)  # the folder is the preset now: a copy in config.json would hide its changes
+        presets.pop(name, None)
         said = f"Saved preset {name}. It applies to tasks you start next."
     elif action == "instructions_reset":
         if not folder:
@@ -695,7 +693,7 @@ def act(action, data, g=None):
         kept = presets.get(name) if isinstance(presets.get(name), dict) else {}
         new = {**kept, "agents": [{k: v for k, v in a.items() if v not in ("", []) or k not in ("instructions", "skills")} for a in agents(data.get("agents"), name)],
                "steps": steps(data.get("steps"), f"preset {name}")}
-        if "connections" in data:  # a connection only switches on its tools and its card kind; every guard stays
+        if "connections" in data:
             new["connections"] = connections(data["connections"], name)
         presets[name] = new
         said = f"Saved preset {name}. It applies to tasks you start next."
@@ -704,7 +702,7 @@ def act(action, data, g=None):
         if name in names(merged(DEFAULTS, own)):
             raise Wrong(f"there is already a preset named {name}")
         source = folder_preset(src)
-        if source and src not in presets:  # a folder preset is copied or renamed as a folder, role cards and all
+        if source and src not in presets:
             shutil.copytree(source[0], presets_dir() / name) if action == "preset_copy" else source[0].rename(presets_dir() / name)
             f = presets_dir() / name / "preset.json"
             f.write_text(json.dumps({**json.loads(f.read_text()), "name": name}, indent=2) + "\n")
@@ -714,7 +712,7 @@ def act(action, data, g=None):
         elif action == "preset_rename":
             if src not in presets or src in BUILTIN:
                 raise Wrong(f"{src} is built in, so it cannot be renamed; copy it instead")
-            own["presets"] = presets = {(name if k == src else k): v for k, v in presets.items()}  # it keeps its place in the list
+            own["presets"] = presets = {(name if k == src else k): v for k, v in presets.items()}
             if own.get("preset") == src:
                 own["preset"] = name
             said = f"Renamed {src} to {name}."
@@ -722,7 +720,7 @@ def act(action, data, g=None):
             p = preset(src, merged(DEFAULTS, own))
             presets[name] = {"about": f"Copy of {src}", "agents": [{k: v for k, v in a.items() if v not in ("", []) or k not in ("instructions", "skills")} for a in p["agents"]], "steps": p["steps"]}
             said = f"Copied {src} to {name}."
-    elif action == "preset_import":  # a preset written elsewhere, as one JSON object
+    elif action == "preset_import":
         p = data.get("preset")
         if not isinstance(p, dict):
             raise Wrong('an imported preset is one JSON object, such as {"name": "mine", "agents": [{"role": "coordinator"}, {"role": "builder"}]}')
@@ -732,7 +730,7 @@ def act(action, data, g=None):
             raise Wrong(f"there is already a preset named {name}. Give this one another name, or delete that one first")
         new = {"about": str(p.get("about") or "")[:200], "agents": [{k: v for k, v in a.items() if v not in ("", []) or k not in ("instructions", "skills")} for a in agents(p.get("agents"), name)]}
         for key, check in (("steps", lambda v: steps(v, f"preset {name}")), ("side_bar", lambda v: side_bar(v, f"preset {name}"))):
-            if key in p:  # a part the file leaves out is medium's, as for any preset
+            if key in p:
                 new[key] = check(p[key])
         presets[name] = new
         said = f"Imported preset {name}. It applies to tasks you start next."
@@ -753,7 +751,7 @@ def act(action, data, g=None):
             raise Wrong(f"no preset named {name}")
         own["preset"] = name
         said = f"New tasks start with {name}."
-    elif action == "every_task":  # what holds for every task, whatever its preset
+    elif action == "every_task":
         for key, check in (("side_bar", lambda v: side_bar(v, "the side bar")), ("permissions", lambda v: permissions(v, "permissions")), ("pull_requests", pull_requests)):
             if key in data:
                 own[key] = dict(data[key]) if check(data[key]) and key == "permissions" else check(data[key])
@@ -762,13 +760,18 @@ def act(action, data, g=None):
         if "session_command" in data:
             own["session_command"] = session_command(data["session_command"])
         said = "Saved for every task."
+    elif action == "linear_statuses":
+        own["linear_statuses"] = checked_linear_statuses(data.get("statuses"))
+        if not own["linear_statuses"]:
+            own.pop("linear_statuses")
+        said = "Saved the Linear status names."
     elif action == "user":
         for k, n in USER_FIELDS.items():
             if not isinstance(data.get(k, ""), str) or len(data.get(k, "")) > n:
                 raise Wrong(f"your {k} is text, {n} characters at most")
         own["user"] = {k: data.get(k, "").strip() for k in USER_FIELDS}
         said = "Saved your profile."
-    elif action == "theme":  # {} is the window's own colours again
+    elif action == "theme":
         colours = {k: str(v).lower() for k, v in data.items()}
         for k, v in colours.items():
             if k not in THEME_COLOURS or not HEX_COLOUR.fullmatch(v):
@@ -777,6 +780,13 @@ def act(action, data, g=None):
         if not colours:
             own.pop("theme")
         said = "Saved the colours." if colours else "The colours are the default again."
+    elif action == "outside_services":
+        bad = [k for k, v in data.items() if k not in OUTSIDE or not isinstance(v, (bool, type(None)))]
+        if bad:
+            raise Wrong(f"an outside service is {' or '.join(OUTSIDE)}, set to true, false or null (on once its token is saved), not: {', '.join(bad)}")
+        kept = {k: v["chosen"] for k, v in outside_of(own).items()} | data
+        own["outside_services"] = {k: v for k, v in kept.items() if v is not None}
+        said = "Saved which outside services ai_sloth may call."
     else:
         raise Wrong(f"unknown change: {action}")
     if not presets:
@@ -786,16 +796,14 @@ def act(action, data, g=None):
 
 
 def save(name, group=None):
-    """Keep a preset under a name in config.json: the one a task runs with (its sessions as started, its steps and
-    side bar as shown), or with no task a copy of the default preset, ready to edit."""
     if not re.fullmatch(r"[a-z][a-z0-9-]{0,23}", name):
         raise Wrong("a preset's name is small letters, digits and dashes, starting with a letter, 24 characters at most")
     if name in BUILTIN and group is None:
         raise Wrong(f"{name} is built in. Save under another name, or edit \"presets\" in {CONFIG} by hand to change it.")
     if group:
         j, shown = load(Path(group) / "group.json", {}), for_task(group)
-        listed = [{"name": n, **{k: a.get(k) for k in ("role", "model", "effort", "instructions") if a.get(k)}} for n, a in (j.get("agents") or {}).items() if not a.get("member")]  # a member the user added belongs to that task only
-        if not listed:  # a task started before presets: its sessions as recorded, on the role cards of their names
+        listed = [{"name": n, **{k: a.get(k) for k in ("role", "model", "effort", "instructions") if a.get(k)}} for n, a in (j.get("agents") or {}).items() if not a.get("member")]
+        if not listed:
             listed = [{"name": r, "role": "solo" if j.get("card") == "solo" else r, **(j.get("models") or {}).get(r, {})} for r in j.get("roles") or []]
         new = {"about": f"Saved from task {task_id(Path(group).name)}", "agents": agents(listed, name), "steps": shown["steps"], "side_bar": shown["side_bar"]}
     else:
@@ -815,7 +823,7 @@ def remove(name):
         raise Wrong(f"no saved preset named {name}" + (" (it is built in)" if name in BUILTIN else ""))
     del own["presets"][name]
     if own.get("preset") == name:
-        del own["preset"]  # back to the default
+        del own["preset"]
     write(own)
 
 
@@ -843,7 +851,7 @@ def selftest():
     global CONFIG
     import tempfile
     keep = CONFIG
-    CONFIG = Path(tempfile.gettempdir()) / f"no-settings-{os.getpid()}" / "config.json"  # never made: no preset folder of the user reaches the checks below
+    CONFIG = Path(tempfile.gettempdir()) / f"no-settings-{os.getpid()}" / "config.json"
     cfg = merged(DEFAULTS, {})
     assert [a["name"] for a in preset("medium", cfg)["agents"]] == ["coordinator", "builder", "tester"]
     assert preset("medium", cfg)["agents"][0] == {"name": "coordinator", "role": "coordinator", "model": "opus", "effort": "high", "instructions": "", "skills": []}
@@ -856,7 +864,9 @@ def selftest():
         "medium": {"agents": [{"role": "coordinator"}, {"role": "builder", "model": "haiku"}]}}})
     p = preset(None, mine)
     assert p["name"] == "pair" and [a["name"] for a in p["agents"]] == ["coordinator", "builder", "builder2"] and p["agents"][2]["instructions"] == "Only the frontend."
-    assert p["steps"] == [{"name": "Plan", "when": "plan_agreed"}, {"name": "Staging", "when": {"file": "reports/staging.md"}}] and p["side_bar"] == ["team", "steps"]
+    assert p["steps"] == [{"name": "Plan", "when": "step:plan"}, {"name": "Staging", "when": {"file": "reports/staging.md"}}] and p["side_bar"] == ["team", "steps"]
+    assert [s["when"] for s in STEPS] == ["step:brainstorm", "step:plan", "step:implement", "step:test", "step:review", "step:publish"]
+    assert steps([{"name": "Build"}], "t") == [{"name": "Build", "when": "building"}], "a preset saved before the step files still reads"
     assert preset("medium", mine)["agents"][1]["model"] == "haiku", "the user's preset of a built-in's name wins"
     assert names(mine) == ["low", "medium", "high", "pair"]
     assert agents([{"role": "coordinator"}, {"role": "builder", "name": "b" * 11}], "t")[1]["name"] == "b" * 11
@@ -882,7 +892,7 @@ def selftest():
         raise AssertionError("an unknown preset was accepted")
     except Wrong as e:
         assert "no preset named nope" in str(e)
-    with tempfile.TemporaryDirectory() as d:  # files: a task's overrides, a broken setting, save and rm
+    with tempfile.TemporaryDirectory() as d:
         CONFIG = Path(d) / "config.json"
         g = Path(d) / "sloth-abc-9"
         g.mkdir()
@@ -897,6 +907,14 @@ def selftest():
         CONFIG.unlink()
         (g / "abc-9.json").write_text(json.dumps({"overrides": {"side_bar": ["files"], "steps": ["Plan", "Done"]}}))
         assert for_task(g)["side_bar"] == ["files"] and [s["name"] for s in for_task(g)["steps"]] == ["Plan", "Done"]
+        (g / "stage.json").write_text(json.dumps({"stage": 1, "steps": ["research"]}))
+        assert for_task(g)["steps"] == [{"name": "Research", "when": "step:research"}], "a task with a flow shows its own steps"
+        (g / "stage.json").unlink()
+        try:
+            steps([{"name": "X", "when": "step:nope"}], "t")
+            raise AssertionError("a step id with no step file was accepted")
+        except Wrong as e:
+            assert "no step file" in str(e)
         (g / "abc-9.json").write_text(json.dumps({"overrides": {"side_bar": ["nope"]}}))
         assert for_task(g)["side_bar"] == SIDE_BAR and "side_bar is a list of" in for_task(g)["problem"], "a mistake falls back and is named"
         (g / "abc-9.json").write_text("{not json")
@@ -913,7 +931,7 @@ def selftest():
         except Wrong as e:
             assert "not valid JSON: the mistake is at line " in str(e) and "Expecting" not in str(e), "said in a reader's words"
         assert for_task(g)["steps"] == STEPS and "not valid JSON" in for_task(g)["problem"] and set(for_task(g)["permissions"].values()) == {"ask-each-time"}
-    with tempfile.TemporaryDirectory() as d:  # the settings pages: what they are shown, and each change they may make
+    with tempfile.TemporaryDirectory() as d:
         CONFIG = Path(d) / "config.json"
         g = Path(d) / "sloth-abc-9"
         g.mkdir()
@@ -1001,7 +1019,7 @@ def selftest():
         except Wrong as e:
             assert "nothing was saved" in str(e) and CONFIG.read_text() == "{not json"
         assert "not valid JSON" in overview(g)["problem"]
-    with tempfile.TemporaryDirectory() as d:  # folder presets: install, what a task gets from one, and what one may never do
+    with tempfile.TemporaryDirectory() as d:
         CONFIG = Path(d) / "config.json"
         src = Path(d) / "src" / "team"
         (src / "roles").mkdir(parents=True)
@@ -1081,7 +1099,7 @@ def main(argv):
             selftest()
         elif argv[:1] == ["launch"] and len(argv) <= 2:
             p = preset(argv[1] if len(argv) == 2 else None)
-            parts_for(p["name"])  # a folder preset whose rules cannot be used starts nothing
+            parts_for(p["name"])
             print(json.dumps({"preset": p["name"], "agents": p["agents"]}))
         elif argv[:1] == ["show"] and len(argv) <= 2:
             print(json.dumps(preset(argv[1] if len(argv) == 2 else None), indent=2))
@@ -1109,7 +1127,7 @@ def main(argv):
             name = install(argv[1], replace=len(argv) == 3)
             print(f"installed preset {name} in {presets_dir() / name}; start a task with it: ai_sloth start <id> --preset {name}")
         else:
-            sys.exit(__doc__)
+            sys.exit(HELP)
     except Wrong as e:
         sys.exit(f"settings: {e}")
 

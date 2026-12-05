@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""The bridge's own rules, tested directly with the stand-in for herdr: which question is on a session's screen, which
-keys choose each of its options, which step a task is at, and which repositories show as changed.
-Run with claude-group's python (it has the libraries the notes are rendered with):
-  ~/.local/share/claude-group/venv/bin/python test/test_bridge.py"""
 import json
 import os
 import shutil
@@ -16,11 +12,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 D = Path(tempfile.mkdtemp(prefix="sloth-bridge-", dir=os.environ.get("SLOTH_TEST_TMP")))
 os.environ.update(HC=str(HERE / "fake_hc.py"), FAKE_HC_DIR=str(D))
-# the user's own settings folder never reaches the test: its notepads/ would get the shipped notepads copied in
 os.environ["CLAUDE_GROUP_CONFIG"] = str(D / "config" / "config.json")
 sys.path.insert(0, str(HERE.parent))
-import bridge  # noqa: E402  after HC is set: group_read.py reads it once, when loaded
-import comments as RC  # noqa: E402
+import bridge
+import comments as RC
 
 RULE = "─" * 40
 TRUST = f"{RULE}\n Accessing workspace:\n /home/someone/project\n Is this a project you trust?\n\n ❯ No, exit\n   Yes, I trust this folder\n\n Enter to confirm · Esc to cancel\n"
@@ -59,7 +54,6 @@ def calls():
 
 lines = str.splitlines
 
-# ---- which question is on the screen ----------------------------------------------------------------------------
 check("a numbered prompt: its question and options", bridge.R.numbered_of(lines(NUMBERED))[:2],
       ("Do you want to proceed?", [("1", "Yes"), ("2", "Yes, and don't ask again for npm install"), ("3", "No")]))
 check("a numbered list in the session's own text above is not the prompt; a wrapped option stays one option",
@@ -73,14 +67,12 @@ check("the cursor on a later option; the key hints under the list, even at the o
       bridge.R.menu_of(lines(THREE))[:3], ("Pick a model", [("1", "Opus"), ("2", "Sonnet"), ("3", "Haiku")], 2))
 check("the user's own input line is not a choice list", bridge.R.menu_of(lines(INPUT_BOX)), None)
 check("one option alone is not a list", bridge.R.menu_of(lines(f"{RULE}\n Title\n ❯ Only one\n Enter to confirm\n")), None)
-# the status bar's limits come from the coordinator's own status line; a status line that does not show them gives none
 screen("coordinator", f"● Done.\n{RULE}\n❯ \n{RULE}\n  Opus · session 23% resets 08:30 │ weekly 27% resets Wed 15:30\n")
 limits = bridge.usage_of("g")
 screen("coordinator", f"● Done.\n{RULE}\n❯ \n{RULE}\n  ? for shortcuts\n")
 check("the limits are read from the coordinator's status line, and are none without it", (limits, bridge.usage_of("g")),
       ("session 23% resets 08:30 │ weekly 27% resets Wed 15:30", None))
 
-# ---- which keys choose an option, and which prompt an answer is for --------------------------------------------
 screen("tester", THREE)
 check("keys for a cursor list: arrows from where the cursor is, then Enter",
       bridge.prompt_on("g", "tester")[1]["keys"], {"1": ["up", "enter"], "2": ["enter"], "3": ["down", "enter"]})
@@ -109,13 +101,12 @@ check("Claude Code's own trust screen (read from a real session): its question, 
        {"1": ["enter"], "2": ["down", "enter"]}))
 screen("coordinator", INPUT_BOX, "idle")
 check("no prompt while the session shows its input line", bridge.prompt_on("g", "coordinator")[1], None)
-(D / "g-tester.screen").write_text(TRUST)  # herdr still hands out the last screen of a session that has ended
+(D / "g-tester.screen").write_text(TRUST)
 check("a session that is not running shows no screen and no prompt, whatever its last screen was",
       (bridge.prompt_on("g", "tester"), bridge.peek("g", D, "tester")), (("", None), {"lines": [], "prompt": None}))
 check("an answer to a session that is not running is refused and presses no key",
       (bridge.answer("g", D, "tester", "2", "any"), calls()), ({"ok": False, "status": "Not sent: the tester is not running."}, []))
 
-# ---- sending ---------------------------------------------------------------------------------------------------
 check("the line that tells a session what was attached",
       bridge.attached([{"path": "/g/attachments/1-a.png", "kind": "image", "frames": []},
                        {"path": "/g/attachments/2-b.mp4", "kind": "video", "frames": ["/g/attachments/3-b-still-1.jpg"]}]),
@@ -129,7 +120,6 @@ check("a line is not typed into a question the coordinator is asking",
       (bridge.send("g", G, "fix the login bug"), calls(), (G / "talk-sent.jsonl").exists()),
       ({"ok": False, "asking": "coordinator", "status": "Not sent. Answer the coordinator's question first: the amber line above."}, [], False))
 
-# ---- which step a task is at -----------------------------------------------------------------------------------
 (G / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(D)}}))
 (G / "prs.json").write_text(json.dumps([{"number": 7, "state": "MERGED", "url": "https://example.com/pr/7"}]))
 check("a fresh task is at Pre-plan even when its folder's old pull requests are merged", bridge.state("sloth-g", G)["stage"], 0)
@@ -144,19 +134,27 @@ check("an approved approach's baseline counts as a start", bridge.started(G), Tr
 (G / "approach" / "c2.base.json").unlink()
 (G / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(D)}}))
 (G / "plan-approvals.jsonl").write_text(json.dumps({"version": 1, "at": "2026-11-18T10:00:00Z", "text": "yes"}) + "\n")
-check("once the user has agreed a plan, a merged pull request means Done", bridge.state("sloth-g", G)["stage"], 5)
-check("the window is told when each step that has begun did so (here only Build: edits were approved; no plan file, no reports)",
-      [bool(t) for t in bridge.state("sloth-g", G)["stage_at"]], [False, False, True, False, False, False])
+check("before a flow is picked no step has begun, even with a plan agreed and a pull request merged",
+      [bridge.state("sloth-g", G)["stage"], [bool(t) for t in bridge.state("sloth-g", G)["stage_at"]]],
+      [0, [False] * 6])
 check("an ai_sloth task is named without its prefix", [bridge.state("sloth-g", G)[k] for k in ("brand", "name")], ["ai_sloth", "g"])
-bridge.ST.start(G)
+bridge.ST.start(G, "feature", "journey")
 before = bridge.state("sloth-g", G)
+check("once a flow is picked the window shows its steps, and the first one has begun",
+      [before["stages"], before["stage"], [bool(t) for t in before["stage_at"]]],
+      [["Brainstorm", "Plan", "Implement", "Test", "Review", "Publish"], 0, [True] + [False] * 5])
 bridge.ST.sign(G, "gaps listed, none blocks the plan")
 check("the agent's sign-off of the engine's stage reaches the window at once, for the Agent mark of the step now",
       [before["agent_sign"], bridge.state("sloth-g", G, before["stamp"]).get("agent_sign")],
-      [None, "Signed off stage 1 (Gaps and dependencies): gaps listed, none blocks the plan"])
+      [None, "Signed off stage 1 (Brainstorm): gaps listed, none blocks the plan"])
+moved = bridge.ST.load(G)
+DAY1, DAY2 = "2026-12-01T10:00:00Z", "2026-12-02T10:00:00Z"
+moved.update(stage=3, history=[{"at": DAY1, "from": 1, "to": 2}, {"at": DAY2, "from": 2, "to": 3}])
+bridge.ST.save(G, moved)
+check("a task at its third step shows it, with the time each step began",
+      [bridge.state("sloth-g", G)["stage"], bridge.state("sloth-g", G)["stage_at"][1:4]], [2, [DAY1, DAY2, None]])
 (G / "stage.json").unlink()
 
-# ---- which repositories show as changed ------------------------------------------------------------------------
 W = D / "work"
 for name, change in (("backend", True), ("frontend", False)):
     r = W / name
@@ -174,9 +172,8 @@ screen("coordinator", INPUT_BOX, "idle")
 check("the folder the task was started in: a repository with changes shows, one with none is left out",
       bridge.team("g", G)["changes"], [("repo", "backend", 1), ("file", str(W / "backend"), "a.txt", "M", "1", "0", 0)])
 (W / "backend" / "a.txt").write_text("one\n")
-screen("coordinator", INPUT_BOX, "working")  # git runs again once a session works (or its state moves, or the window wrote)
+screen("coordinator", INPUT_BOX, "working")
 check("no repository has changes: an empty list, not the repositories' names", bridge.team("g", G)["changes"], [])
-# ---- one changed file's diff: only a file of the repository, by the file page's own rules for secrets
 B = str(W / "backend")
 (D / "outside.txt").write_text("private line\n")
 (W / "backend" / "a.txt").write_text("one\ntwo\n")
@@ -184,7 +181,6 @@ B = str(W / "backend")
 (W / "backend" / "deploy.pem").write_text("not a real key\n")
 os.symlink(D / "outside.txt", W / "backend" / "link.txt")
 check("a changed file's diff", (lambda r: (r["one"], r["add"], r["rem"]))(bridge.diff("g", G, B, "a.txt")), ([(1, " ", "one", 1), (2, "+", "two", 2)], 1, 0))
-# a comment on a line cites the new file's number, though an unchanged line shows the old one; a removed line cites its old number
 (W / "backend" / "a.txt").write_text("zero\none\n")
 check("diff: an unchanged line below an added one cites its new number", bridge.diff("g", G, B, "a.txt")["one"], [(1, "+", "zero", 1), (1, " ", "one", 2)])
 (W / "backend" / "a.txt").write_text("zero\n")
@@ -198,8 +194,7 @@ check("diff: a file named like a secret is locked, as on the file page", bridge.
       {"error": "deploy.pem is not shown: it looks like a key (a key file, or something in .ssh, .aws or .gnupg)."})
 check("diff: a changed settings file shows as it is, no dots (only the user sees the window)", bridge.diff("g", G, B, "settings.yml", "A")["one"],
       [(1, "+", "name: reminders", 1), (2, "+", "password: abcdefgh#TAIL", 2)])
-# ---- a session a request names is one of this task's own
-screen("b-coordinator", NUMBERED)  # another task's terminal whose name starts with this task's id: g-b-coordinator
+screen("b-coordinator", NUMBERED)
 (G / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(W)}}))
 NO = {"ok": False, "error": "this task has no session of that name."}
 check("a request that names a session the task does not have is refused: its screen is not read, nothing is typed or sent to it",
@@ -211,7 +206,6 @@ check("a request for one of the task's own sessions, or for none, goes on as bef
 (G / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(D / 'hc-none')}}))
 check("a folder that holds no repository: no Changes list at all", bridge.team("g", G)["changes"], None)
 
-# ---- approval cards (ai_sloth tasks) -----------------------------------------------------------------------------
 S = D / "sloth-t"
 S.mkdir()
 (S / "group.json").write_text(json.dumps({"front": "ai_sloth", "roles": ["coordinator"], "cwd": {"coordinator": str(D)}}))
@@ -242,11 +236,10 @@ check("with no card waiting, a yes is an ordinary message", bridge.send("sloth-t
 (S / "cards" / "c1.v2.json").write_text((S / "cards" / "c1.v2.json").read_text().replace('"a.js"', '"everything.js"'))
 check("a card whose action was changed in its file after it was issued shows as invalid: the approval does not carry over", [(c["version"], c["state"]) for c in bridge.state("sloth-t", S)["cards"]], [(1, "replaced"), (2, "invalid")])
 
-# ---- vibe mode: "Approve always" for a kind of card. Only the window's own process may say so (the vibe argument) ----
-bridge.R.SET.CONFIG = D / "config.json"  # the user's own settings never reach a test: none here means the defaults
+bridge.R.SET.CONFIG = D / "config.json"
 V = D / "sloth-v"
 V.mkdir()
-(D / "presets" / "chat").mkdir(parents=True)  # a Slack card needs a preset that connects Slack
+(D / "presets" / "chat").mkdir(parents=True)
 (D / "presets" / "chat" / "preset.json").write_text(json.dumps({"connections": {"task_platform": None, "messages": "slack", "tools": []}}))
 (V / "group.json").write_text(json.dumps({"front": "ai_sloth", "preset": "chat", "roles": ["coordinator"], "cwd": {"coordinator": str(D)}}))
 (D / "sloth-v-coordinator.screen").write_text(INPUT_BOX)
@@ -293,7 +286,6 @@ check("a kind the task's permissions deny cannot be asked for at all", bridge.C.
 (V / "v.json").write_text("{not json")
 check("permissions that cannot be read loosen nothing: every kind is asked each time", set(bridge.state("sloth-v", V)["permissions"].values()), {"ask-each-time"})
 (V / "v.json").unlink()
-# a push to a repository's main branch is asked every time, in vibe mode too; a push to another branch may be approved always
 R = D / "pushrepo"
 subprocess.run(["git", "init", "-q", "-b", "main", str(R)], check=True)
 subprocess.run(["git", "-C", str(R), "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "one"], check=True)
@@ -314,8 +306,6 @@ bridge.card_answer("sloth-v", V, p1["id"], 1, p1["hash"], "reject")
 p2 = bridge.C.new(V, push("feature"))
 check("a push to another branch may be approved always", bridge.card_answer("sloth-v", V, p2["id"], 1, p2["hash"], "approve", vibe={"always": [], "grant": True})["ok"], True)
 
-# ---- an approach card (how a point is built) answered whole or step by step; approach and deviation cards are never
-# approved always. The cards are issued by the engine (cards.py kinds approach and deviation), as the coordinator does.
 A = D / "sloth-a"
 A.mkdir()
 (A / "group.json").write_text(json.dumps({"front": "ai_sloth", "roles": ["coordinator"], "cwd": {"coordinator": str(D)}}))
@@ -381,7 +371,6 @@ if "id" in d1:
           bridge.card_answer("sloth-a", A, d2["id"], 1, d2["hash"], "reject")["status"],
           "Rejected: The build differs from the approved approach. The builder is asked to put back the files listed; the work stays paused.")
 
-# ---- a question answered in its own box --------------------------------------------------------------------------
 Q = D / "sloth-q"
 Q.mkdir()
 (Q / "group.json").write_text(json.dumps({"front": "ai_sloth", "roles": ["coordinator"], "cwd": {"coordinator": str(D)}}))
@@ -404,8 +393,14 @@ check("a rejected question: the team is told in one line naming it, and it no lo
       (bridge.state("sloth-q", Q)["waiting"], bridge.answer_question("sloth-q", Q, 2, reject=True)["ok"], calls(), bridge.state("sloth-q", Q)["waiting"],
        bridge.answer_question("sloth-q", Q, 2, reject=True)["ok"]),
       ([2], True, [["send", "sloth-q-coordinator", "[from the user, message 2] Q2: rejected — the user will not answer this question. Stop waiting for it and carry on without it."]], [], False))
+check("each answered question is saved as activity, pointing at its message",
+      [(r["kind"], r["session"], r["what"], r["answer"], r["points_to"]) for r in bridge.DB.list_activity(Q)],
+      [("question", "coordinator", "Which one?", "Emails only — texts later", "msg:n1"), ("question", "tester", "Keep the old server?", "Rejected", "msg:n2")])
+lines = [i for i in bridge.state("sloth-q", Q)["items"] if i["type"] in ("note", "activity")]
+check("the chat shows one line per answered question instead of the question, with what opens the full card",
+      [(i["type"], i["kind"], i["line"], i["opens"], i["points_to"]) for i in lines],
+      [("activity", "question", "Which one?: Emails only — texts later", "activity:a-1", "msg:n1"), ("activity", "question", "Keep the old server?: Rejected", "activity:a-2", "msg:n2")])
 
-# ---- the notepad ---------------------------------------------------------------------------------------------------
 check("the user's note is kept, with an id", bridge.pad_add("sloth-t", S, "How to run the tests", "pnpm test")["id"], "n1")
 bridge.pad_add("sloth-t", S, "Second", "x", {"note": "2026-11-18T10:00:00Z"})
 bridge.pad_remove("sloth-t", S, "n1")
@@ -432,7 +427,6 @@ with ThreadPoolExecutor(8) as ex:
     ids = list(ex.map(lambda i: bridge.pad_add("sloth-t", S, f"From the window {i}", "x")["id"] if i % 2 else session_writes(i), range(8)))
 check("the window and a session writing at the same moment never give two entries the same id", len(set(ids)), 8)
 
-# ---- a tall terminal: dozens of empty rows under the question must not hide it
 TALL = NUMBERED + "\n" * 70 + RULE + "\n[hc] only its screen: it is blocked; history is not scrolled in this state\n"
 (D / "sloth-t-coordinator.screen").write_text(TALL)
 (D / "states.json").write_text(json.dumps({"coordinator": "blocked"}))
@@ -443,7 +437,6 @@ check("the screen is shown without runs of empty rows or herdr's own remark",
       (max(len(run) for run in "".join("." if l.strip() else " " for l in got["lines"]).split(".")), any("[hc]" in l for l in got["lines"])), (1, False))
 (D / "sloth-t-coordinator.screen").write_text(INPUT_BOX)
 
-# ---- a usage limit: a notice in the session's status area, not a question
 LIMIT = (f"● Usage limit reached · continuing automatically at 5:10am · esc to cancel\n✻ Worked for 41s\n{RULE}\n❯\n{RULE}\n"
          "  ⚠ Usage limit reached · limit resets 5:10am · clau.de/wrap-up\n    Continuing automatically at 5:10am · Esc to cancel\n  ~/work │ Sonnet 5.5 high │ 11% ctx\n")
 (D / "sloth-t-coordinator.screen").write_text(LIMIT)
@@ -463,8 +456,6 @@ m = bridge.team("sloth-t", S)["team"]["builder"]
 check("a stopped session still says the model it was started on, so Resume can offer it", (m["state"], m["model"]), ("stopped", "sonnet · high"))
 (S / "group.json").write_text(JM)
 
-# ---- a member the user added: the team read names each one's kind. Plain terminals are the window's (main.js), not
-# the team's: an older task's group.json "terminals" is left unread.
 J0 = (S / "group.json").read_text()
 (S / "group.json").write_text(json.dumps({**json.loads(J0), "roles": ["coordinator", "builder", "reviewer"], "terminals": ["terminal", "terminal2"],
                                           "agents": {"coordinator": {"role": "coordinator"}, "builder": {"role": "builder"},
@@ -476,7 +467,6 @@ check("each session has its kind (its role card) and whether the user added it a
 check("the team read holds sessions only: no terminal list, no terminal among the team", ("terminals" in t, sorted(t["team"])), (False, ["builder", "coordinator", "reviewer"]))
 (S / "group.json").write_text(J0)
 
-# ---- what each session is on (group_read.progress): the status bar's items come with the team read
 (S / "group.json").write_text(json.dumps({**json.loads(J0), "roles": ["coordinator", "builder", "tester"]}))
 (D / "states.json").write_text(json.dumps({"coordinator": "idle", "builder": "working", "tester": "blocked"}))
 (D / "sloth-t-builder.screen").write_text("● Edit app/retry.js\n◯ general-purpose  Run unit tests\n")
@@ -491,12 +481,11 @@ shutil.rmtree(S / "doing")
 (D / "sloth-t-builder.screen").unlink()
 (D / "states.json").write_text(json.dumps({"coordinator": "idle"}))
 
-# ---- the tasks of this app: every ai_sloth task beside the open one, with where it stands
 for name, extra in (("sloth-one", {"task_title": "First"}), ("sloth-two", {})):
     (D / name).mkdir()
     (D / name / "group.json").write_text(json.dumps({"front": "ai_sloth", "cwd": {"coordinator": "/work/" + name}, **extra}))
 (D / "sloth-old").mkdir()
-(D / "sloth-old" / "group.json").write_text(json.dumps({"cwd": {"coordinator": "/work/old"}}))  # a claude-group task: not listed
+(D / "sloth-old" / "group.json").write_text(json.dumps({"cwd": {"coordinator": "/work/old"}}))
 (D / "gone.json").write_text(json.dumps(["sloth-two"]))
 (D / "states.json").write_text(json.dumps({"coordinator": "working", "builder": "idle"}))
 mine = {t["id"]: (t["cwd"], t["title"], t["state"]) for t in bridge.tasks("sloth-t", S)["tasks"]}
@@ -511,12 +500,16 @@ check("tasks: a session at a question of its own makes the task ask", bridge.tas
 (D / "states.json").write_text(json.dumps({"coordinator": "idle", "terminal": "working"}))
 check("tasks: a plain shell of an older task (group.json terminals) is no session: the task is idle, with only C",
       [(t["state"], t["agents"]) for t in bridge.tasks("sloth-t", S)["tasks"] if t["id"] == "one"], [("idle", ["C"])])
+(D / "sloth-one" / "inbox.jsonl").write_text(json.dumps({"at": "2026-11-18T10:00:00Z", "from": "coordinator", "kind": "question", "text": "**Pick**\n- Which one?"}) + "\n")
+shutil.copy(S / "plan.md", D / "sloth-one")
+bridge.C.new(D / "sloth-one", SPEC)
+check("tasks: what waits for the user in another task: its open question and its waiting card",
+      [(t["id"], t["waiting"]) for t in bridge.tasks("sloth-t", S)["tasks"] if t["id"] in ("one", "two")], [("one", 2), ("two", 0)])
 (D / "gone.json").unlink()
 (D / "states.json").write_text(json.dumps({"coordinator": "idle"}))
 for name in ("sloth-one", "sloth-two", "sloth-old"):
     shutil.rmtree(D / name)
 
-# ---- a picture with a note: passed on only while it can be drawn
 FLOW = {"type": "flow", "question": "Where does the name come from?", "title": "The name comes from the job", "summary": "The reminder job reads the job record.",
         "nodes": [{"id": "a", "label": "Reminder job"}, {"id": "b", "label": "Job record"}, {"id": "c", "label": "Email"}], "edges": [{"from": "a", "to": "b"}, {"from": "b", "to": "c"}]}
 P = D / "sloth-pic"
@@ -528,7 +521,6 @@ NOTE = "**Reminders: checked**\n**What happened:**\n- Read the code.\n**Nothing 
 check("a note's picture reaches the window; one that cannot be drawn does not; a note without one has none",
       [(it["picture"] or {}).get("title") for it in bridge.state("sloth-pic", P)["items"] if it["type"] == "note"], ["The name comes from the job", None, None])
 
-# ---- files of the task's folder: read-only, one level at a time, nothing that looks like a secret
 W, F = D / "files-work", D / "sloth-files"
 (W / "app").mkdir(parents=True)
 F.mkdir()
@@ -553,8 +545,6 @@ check("a path outside the folder is refused in words", bridge.files_read("sloth-
       {"error": "../sloth-files/group.json is outside this folder, so it is not shown."})
 check("a key file is refused in words", bridge.files_list("sloth-files", F, "deploy.pem"),
       {"error": "deploy.pem is not shown: it looks like a key (a key file, or something in .ssh, .aws or .gnupg)."})
-# the user's own edits from the window: a made-up environment file opens raw, saves with one backup kept in the app's
-# folder (AI_SLOTH_BACKUPS/<task>), and is not saved over once it changed on disk; New file never replaces one
 os.environ["AI_SLOTH_BACKUPS"] = str(D / "backups")
 (W / ".env").write_text("FAKE_NAME=made-up\n")
 raw = bridge.files_read("sloth-files", F, ".env", raw=True)
@@ -586,7 +576,6 @@ check("a link that leads outside both folders is refused in words", bridge.doc_r
 (F / "group.json").write_text("{}")
 check("a task without a folder says so", bridge.files_list("sloth-files", F), {"error": "This task has no folder to show."})
 
-# each plan row's step, from the files the team writes for its point (row i is point i)
 P = D / "steps"
 (P / "points").mkdir(parents=True); (P / "reports").mkdir()
 (P / "points" / "1.md").write_text("brief"); (P / "points" / "2.md").write_text("brief"); (P / "points" / "3.md").write_text("brief")
@@ -594,27 +583,30 @@ P = D / "steps"
 (P / "reports" / "point-2-build.md").write_text("no summary\n")
 (P / "decisions.md").write_text("- 2026-11-19T10:00:00Z [coordinator] point 1 checked and recorded in Things done\n")
 check("rows step on: checked is done, a build report is testing, an agreed brief is building, else next",
-      bridge.point_steps(P, 4, True), [{"step": "done", "latest": "Point 1: built, not committed.", "point": 1}, {"step": "testing", "latest": "", "point": 2},
+      bridge.point_steps(P, 4, "2026-11-19T09:00:00Z"), [{"step": "done", "latest": "Point 1: built, not committed.", "point": 1}, {"step": "testing", "latest": "", "point": 2},
                                        {"step": "building", "latest": "", "point": 3}, {"step": "planned", "latest": "", "point": 4}])
-check("before the plan is agreed a brief alone is not building", bridge.point_steps(P, 3, False)[2]["step"], "planned")
-check("point 1 checked does not count as point 11 checked", bridge.point_steps(P, 11, True)[10]["step"], "planned")
-# a point may cover several rows: its brief says "Rows: …" (the PLA-2216 case: point 1 = rows 1-4, point 2 = row 5)
+check("before the plan is agreed a brief alone is not building", bridge.point_steps(P, 3, None)[2]["step"], "planned")
+check("a point checked before this plan was approved belongs to an earlier plan: not done here",
+      bridge.point_steps(P, 1, "2026-11-20T00:00:00Z")[0]["step"], "testing")
+stamp = bridge.R.files_stamp(P)
+with open(P / "decisions.md", "a") as fh:
+    fh.write("- 2026-11-19T11:00:00Z [coordinator] point 2 checked\n")
+check("a new line in decisions.md makes the window read the group again", bridge.R.files_stamp(P) != stamp, True)
+check("point 1 checked does not count as point 11 checked", bridge.point_steps(P, 11, "2026-11-19T09:00:00Z")[10]["step"], "planned")
 W = D / "rows"
 (W / "points").mkdir(parents=True); (W / "reports").mkdir()
 (W / "points" / "1.md").write_text("# Point 1: re-run cut-off runs\n\nRows: 1 - 4\n")
 (W / "points" / "2.md").write_text("# Point 2: a script\nRow: 5\n")
 (W / "decisions.md").write_text("- [coordinator] point 1 checked\n- [coordinator] point 2 checked\n")
-check("each row names the point it follows, so the window can show that point's live step", [s["point"] for s in bridge.point_steps(W, 6, True)], [1, 1, 1, 1, 2, 6])
-check("every row a checked point covers is done, whatever its number", [s["step"] for s in bridge.point_steps(W, 5, True)], ["done"] * 5)
+check("each row names the point it follows, so the window can show that point's live step", [s["point"] for s in bridge.point_steps(W, 6, "2026-11-19T09:00:00Z")], [1, 1, 1, 1, 2, 6])
+check("every row a checked point covers is done, whatever its number", [s["step"] for s in bridge.point_steps(W, 5, "2026-11-19T09:00:00Z")], ["done"] * 5)
 (W / "decisions.md").write_text("- [coordinator] point 1 checked\n")
-check("a row no brief names yet stays next when brief i names other rows", [s["step"] for s in bridge.point_steps(W, 6, True)],
+check("a row no brief names yet stays next when brief i names other rows", [s["step"] for s in bridge.point_steps(W, 6, "2026-11-19T09:00:00Z")],
       ["done", "done", "done", "done", "building", "planned"])
 
-# a task's sessions are the ones its preset started, by name; a name that is not small letters and digits never counts
 check("the sessions of a task are the ones its preset started; a group without a list has the usual three; a bad name is dropped",
       [bridge.R.roles_of({"roles": ["coordinator", "builder", "builder2"]}), bridge.R.roles_of({}), bridge.R.roles_of({"roles": ["coordinator", "x; rm", "conversation", 3]})],
       [["coordinator", "builder", "builder2"], ["coordinator", "builder", "tester"], ["coordinator"]])
-# a step's sign: a name the settings know, or a file of the task's own; each with the time it first showed
 Q = D / "signs"
 (Q / "reports").mkdir(parents=True); (Q / "points").mkdir()
 steps = [{"name": "Plan", "when": "plan_agreed"}, {"name": "Build", "when": "built"}, {"name": "Staging", "when": {"file": "reports/staging.md", "text": "ok"}}]
@@ -624,14 +616,14 @@ check("the furthest step whose sign shows is the step now; a file without the te
       [bridge.R.stage_of(Q, True, steps), [bool(t) for t in bridge.stage_times(Q, "2026-11-22T10:00:00Z", steps)]], [1, [True, True, False]])
 (Q / "reports" / "staging.md").write_text("ok\n")
 check("a step of the task's own is reached when its file holds the text", bridge.R.stage_of(Q, True, steps), 2)
-check("with no steps given the usual six are read, as the terminal app draws them", bridge.R.stage_of(Q, True), 3)
-# with plan rows the steps follow the whole plan: one piece's reports never move the task past pieces still to build
+check("the terminal app's six signs are read as it draws them", bridge.R.stage_of(Q, True, bridge.R.SET.TALK_STEPS), 3)
+check("with no steps given the step files are read: no flow, the first step", bridge.R.stage_of(Q, True), 0)
 H = D / "wholeplan"
 (H / "reports").mkdir(parents=True); (H / "points").mkdir()
 (H / "plan.md").write_text("version: 1\nwritten: x\n---\n| What changes | Why |\n|---|---|\n| a | x |\n| b | x |\n| c | x |\n")
 (H / "points" / "1.md").write_text("# Point 1\nRows: 1-2\nApproved for local edits: go\n")
 (H / "reports" / "point-1-build.md").write_text("built\n"); (H / "reports" / "point-1-check.md").write_text("ok\n")
-names = lambda: [s["name"] for s in bridge.R.SET.STEPS][bridge.R.stage_of(H, True)]
+names = lambda: [s["name"] for s in bridge.R.SET.TALK_STEPS][bridge.R.stage_of(H, True, bridge.R.SET.TALK_STEPS)]
 check("point 1 (rows 1-2) built and checked, row 3 only planned: the task is in Build, not Test or Review", names(), "Build")
 (H / "points" / "2.md").write_text("# Point 2\nRow: 3\n")
 check("a row's brief written but not built: still Build", names(), "Build")
@@ -643,8 +635,6 @@ check("every row's point built: Test, timed when the last build report arrived",
 check("every row's point checked: Review", names(), "Review")
 
 shutil.rmtree(D, ignore_errors=True)
-# ---- the bridge reads a group without the terminal app: its import works with Textual made unimportable
-# ---- a role's card for a member the Team page adds: the preset folder's own, else the built-in; no other folder is read ----
 bridge.R.SET.CONFIG = D / "config.json"
 own = D / "presets" / "team" / "roles"
 own.mkdir(parents=True)
@@ -659,7 +649,6 @@ check("a role that does not exist is not read", bridge.settings_card("x", D, "..
 r = subprocess.run([sys.executable, "-c", "import sys; sys.modules['textual'] = None; import bridge"], cwd=HERE.parent, capture_output=True, text=True)
 check("the bridge loads without Textual", (r.returncode, r.stderr[-300:]), (0, ""))
 
-# a point report the builder or tester writes shows in the chat at once, with its summary for the user
 E = D / "events"
 (E / "reports").mkdir(parents=True)
 (E / "reports" / "point-1-check.md").write_text("## For the human\n\n- **Point 1:** 11 of 11 pass.\n")
@@ -674,7 +663,7 @@ check("report lines sit in the chat in time order with the notes", [i["type"] fo
 SENT = [{"at": "2026-11-27T14:00:00Z", "text": "is it built?"}, {"at": "2026-11-27T14:01:00Z", "text": "explain the retry in detail"}]
 REPLY = [{"at": "2026-11-27T14:00:30Z", "from": "coordinator", "kind": "info", "text": "**Built**", "re": 1},
          {"at": "2026-11-27T14:03:30Z", "from": "coordinator", "kind": "info", "text": "**The retry**\nReport: retry", "re": 2, "form": "detail", "report": "reports/retry.md"}]
-said = lambda notes, now: [(i["type"], i.get("unanswered"), i.get("waited"), i.get("late_at"), i.get("form")) for i in bridge.chat_items(notes, SENT, [], [], None, lambda b, t: b, now=now)]  # noqa: E731
+said = lambda notes, now: [(i["type"], i.get("unanswered"), i.get("waited"), i.get("late_at"), i.get("form")) for i in bridge.chat_items(notes, SENT, [], [], None, lambda b, t: b, now=now)]
 check("chat_items: a line no note answers is marked with how long it waited and when it is late; an answered one is not",
       said(REPLY[:1], "2026-11-27T14:04:00Z"), [("you", None, None, None, None), ("note", None, None, None, None), ("you", True, 180, "2026-11-27T14:01:30Z", None)])
 check("chat_items: once its note comes, nothing is marked, and the note passes its form on",
@@ -689,11 +678,10 @@ check("chat_items: every message carries its id (u, n, p); a progress row that a
       [("you", "u1", None, None), ("note", "n1", None, None), ("note", "n2", None, "flowchart LR\n  a --> b"), ("you", "u2", None, None), ("status", "p1", None, "Writing the test")])
 first = ev[0]["at"]
 (E / "reports" / "point-1-check.md").write_text("## For the human\n\n- **Point 1:** 12 of 12 pass.\n")
-os.utime(E / "reports" / "point-1-check.md", (2_000_000_000, 2_000_000_000))  # rewritten much later
+os.utime(E / "reports" / "point-1-check.md", (2_000_000_000, 2_000_000_000))
 again = next(x for x in bridge.report_events(E) if x["point"] == 1)
 check("a rewritten report keeps the time it first showed (its place in the chat); only its summary changes", (again["at"], again["summary"]), (first, "Point 1: 12 of 12 pass."))
 
-# a broken report-times file never stops the chat; a Rows line reads one line and only rows the plan has
 (E / "reports-seen.json").write_text("[]")
 check("a reports-seen file that is not an object is ignored, not fatal", len(bridge.report_events(E)), 2)
 V = D / "rowsbad"
@@ -701,7 +689,6 @@ V = D / "rowsbad"
 (V / "points" / "1.md").write_text("# Point 1\nRows: 1-100000000\n")
 (V / "points" / "2.md").write_text("# Point 2\nRows:\n3\n")
 check("a huge range stops at the plan's last row; a Rows line with nothing on it names nothing", bridge.R.row_points(V, 3), {1: 1, 2: 1, 3: 1})
-# ---- what each session was last on comes from the task's own records, never from a Claude transcript ------------
 W = D / "sloth-w"
 W.mkdir()
 (W / "group.json").write_text(json.dumps({"front": "ai_sloth", "roles": ["coordinator", "builder"], "cwd": {"coordinator": "/work/w"}, "sessions": {"coordinator": "s-1"}}))
@@ -720,7 +707,6 @@ said = [i for i in bridge.state("sloth-w", W)["items"] if i["type"] == "said"]
 check("words the coordinator posts with say (inbox.jsonl, kind said) are a 'said' item after the user's line; they leave the line unanswered",
       ([i["type"] for i in bridge.state("sloth-w", W)["items"]], said and said[0]["msg"], said and "the tests" in said[0]["text"],
        [m["is_replied"] for m in bridge.R.messages(W) if m["id"] == "u1"]), (["you", "said"], "n1", True, [False]))
-# ---- the Agent Smith chat comes from the task's own smith.jsonl, never a transcript ---------------------------------
 screen("coordinator", "● Done.\n", "idle")
 check("before anyone asked Agent Smith, a session has no Agent Smith chat", bridge.team("sloth-w", W)["team"]["coordinator"]["smith"], None)
 got = bridge.send("sloth-w", W, "and for company 1?", role="coordinator", smith=True)
@@ -736,7 +722,6 @@ check("the session's answered question (its PostToolUse hook's row) takes the wa
 check("a preset that gives its sessions the agent-smith tool: a session nobody asked through yet has an empty chat, so the user can ask first",
       bridge.team("sloth-w", W)["team"]["builder"]["smith"], [])
 
-# ---- permission cards: a session's own permission prompt, answered in the window (cards.py permission) ----
 P = D / "sloth-p"
 P.mkdir()
 (P / "group.json").write_text(json.dumps({"front": "ai_sloth", "roles": ["coordinator", "builder"], "cwd": {"coordinator": str(D)}}))
@@ -760,10 +745,9 @@ check("permission cards: Deny, and a card whose hook stopped waiting takes no an
 check("permission cards: the hook's answer to Claude Code", (bridge.C.permission_output("allow"), bridge.C.permission_output("deny")["hookSpecificOutput"]["decision"]["behavior"]),
       ({"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}}, "deny"))
 
-# ---- the Source Control view, a commit's files, and a diff of each part, on a throwaway repository ----
 SR = D / "scm" / "repo"
 SR.mkdir(parents=True)
-sgit = lambda *a: subprocess.run(["git", "-C", str(SR), "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", *a],  # noqa: E731
+sgit = lambda *a: subprocess.run(["git", "-C", str(SR), "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", *a],
                                  check=True, capture_output=True, text=True).stdout.strip()
 sgit("init", "-q", "-b", "main")
 for name, text in {"keep.txt": "k\n", "mod.txt": "one\n", "old.txt": "old\n", "gone.txt": "bye\n", "staged.txt": "s1\n", "a.txt": "alpha\nbeta\ngamma\n"}.items():
@@ -830,7 +814,7 @@ check("commit_files: a first commit against nothing",
       ["A a.txt", "A bin.dat", "A gone.txt", "A keep.txt", "A mod.txt", "A old.txt", "A staged.txt"])
 check("commit_files: only a 4 to 40 digit hash of a commit there",
       [bridge.SCM.commit_files(str(SR), c) for c in ("HEAD", "abc", "--all", "deadbeef")], [{"error": "not a commit of this repository"}] * 4)
-sides = lambda r: (r["before"], r["after"], r["add"], r["rem"], r["binary"])  # noqa: E731
+sides = lambda r: (r["before"], r["after"], r["add"], r["rem"], r["binary"])
 check("diff: HEAD against the disk, as before, now with the whole file on each side",
       sides(bridge.diff("g", SG, str(SR), "staged.txt")), ("s1\n", "s1\ns2\ns3\n", 2, 0, False))
 check("diff: staged is HEAD against the index", sides(bridge.diff("g", SG, str(SR), "staged.txt", stage="staged")), ("s1\n", "s1\ns2\n", 1, 0, False))
@@ -855,12 +839,11 @@ check("search and replace reach the task's folder through the bridge",
        (SR / "mod.txt").read_text(), bridge.call("g", SG, "search", {"query": "x", "include": ".git"})["count"]),
       ([{"path": "staged.txt", "matches": [{"line": 3, "text": "s3", "start": 0, "ranges": [[0, 2]]}]}], {"ok": True, "path": "mod.txt", "count": 1}, "one\n2\n", 0))
 
-# ---- Source Control's git actions, on a throwaway repository and a local bare remote another clone also pushes to --
 os.environ.update(GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com",
                   GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="commit.gpgsign", GIT_CONFIG_VALUE_0="false")
 GO = D / "gitops"
 BARE, MINE, OTHER = GO / "remote.git", GO / "mine", GO / "other"
-ggit = lambda repo, *a: subprocess.run(["git", "-C", str(repo), *a], check=True, capture_output=True, text=True).stdout.strip()  # noqa: E731
+ggit = lambda repo, *a: subprocess.run(["git", "-C", str(repo), *a], check=True, capture_output=True, text=True).stdout.strip()
 GO.mkdir()
 ggit(GO, "init", "-q", "--bare", "-b", "main", str(BARE))
 ggit(GO, "clone", "-q", str(BARE), str(MINE))
@@ -872,7 +855,7 @@ ggit(GO, "clone", "-q", str(BARE), str(OTHER))
 GG = D / "sloth-gitops"
 GG.mkdir()
 (GG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(MINE)}}))
-act = lambda cmd, **a: bridge.call("g", GG, cmd, {"repo": str(MINE), **a})  # noqa: E731
+act = lambda cmd, **a: bridge.call("g", GG, cmd, {"repo": str(MINE), **a})
 
 
 def other_commits(subject, branch="main"):
@@ -956,8 +939,6 @@ check("a failure: git's own words and a next step, never a login in a remote's a
 check("a failure's next step follows what git said: a missing remote",
       bridge.SCM.git_act(str(MINE), "pushed", "push", str(GO / "none"))["next"], "Add a remote in a terminal (git remote add origin <address>), then try again.")
 
-# ---- the rest of VS Code's git actions, on a fresh clone of a fresh bare remote: commit variants, undo, sync, pull
-# from, push to, branches, merge, rebase, remotes, tags, stashes, worktrees, .gitignore, and a merge or rebase stopped
 WB, WM, WO, SB = GO / "w.git", GO / "w", GO / "w-other", GO / "second.git"
 ggit(GO, "init", "-q", "--bare", "-b", "main", str(WB))
 ggit(GO, "init", "-q", "--bare", "-b", "main", str(SB))
@@ -970,10 +951,10 @@ ggit(GO, "clone", "-q", str(WB), str(WO))
 WG = D / "sloth-gitmore"
 WG.mkdir()
 (WG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(WM)}}))
-w = lambda cmd, **a: bridge.call("g", WG, cmd, {"repo": str(WM), **a})  # noqa: E731
-log = lambda repo=WM, ref="HEAD", n=1: ggit(repo, "log", f"-{n}", "--format=%s", ref).split("\n")  # noqa: E731
-names = lambda ref="HEAD": sorted(ggit(WM, "show", "--name-only", "--format=", ref).split("\n"))  # noqa: E731
-view = lambda: bridge.scm("g", WG)["repos"][0]  # noqa: E731
+w = lambda cmd, **a: bridge.call("g", WG, cmd, {"repo": str(WM), **a})
+log = lambda repo=WM, ref="HEAD", n=1: ggit(repo, "log", f"-{n}", "--format=%s", ref).split("\n")
+names = lambda ref="HEAD": sorted(ggit(WM, "show", "--name-only", "--format=", ref).split("\n"))
+view = lambda: bridge.scm("g", WG)["repos"][0]
 
 
 def write(repo, name, text):
@@ -1074,7 +1055,7 @@ check("Stash Staged: only the index goes; the other change stays", (w("scm_stash
       (True, False, "M f.txt"))
 check("Stash Staged with nothing staged is refused; Stash takes the rest", (w("scm_stash", staged=True)["status"], w("scm_stash", message="rest")["ok"],
       [s["subject"] for s in w("scm_stashes")["stashes"]]), ("w: nothing staged to stash.", True, ["On main: rest", "On main: only staged"]))
-latest = lambda: w("scm_stashes")["stashes"][0]  # noqa: E731
+latest = lambda: w("scm_stashes")["stashes"][0]
 stash_files = bridge.SCM.commit_files(str(WM), latest()["hash"])["files"]
 check("View Stash: the files a stash changed, each with its diff", (stash_files, bridge.diff("g", WG, str(WM), "f.txt", commit=latest()["hash"])["after"]), ([{"path": "f.txt", "letter": "M"}], "s1\n"))
 check("Apply Latest Stash keeps it", (w("scm_stash_do", hash=latest()["hash"], action="apply")["ok"], (WM / "f.txt").read_text(), len(w("scm_stashes")["stashes"])), (True, "s1\n", 2))
@@ -1139,7 +1120,7 @@ check("a rebase stopped for conflicts: the state and the branch it is on say so,
 w("scm_rebase", ref="main")
 write(WM, "f.txt", "both\n")
 w("scm_stage", paths=["f.txt"])
-os.environ["GIT_EDITOR"] = "false"  # an editor that fails: the continue never opens one
+os.environ["GIT_EDITOR"] = "false"
 try:
     check("Commit continues a rebase once the conflict is staged, never opening an editor", (w("scm_commit")["status"].startswith("w: continued the rebase."), view()["state"], log(n=2)), (True, "", ["clash", "main side"]))
 finally:
@@ -1168,7 +1149,6 @@ check("Undo Last Commit on a first commit leaves no commit and the file staged; 
       (bridge.call("g", FG, "scm_undo_commit", {"repo": str(FR)})["message"], ggit(FR, "status", "--porcelain"), bridge.call("g", FG, "scm_undo_commit", {"repo": str(FR)})["status"]),
       ("first", "A  x.txt", "Not undone: there is no commit yet."))
 
-# ---- Source Control's row actions: stage, unstage, discard, and Commit of what is staged ---------------------------
 RA = D / "rowacts" / "repo"
 RA.mkdir(parents=True)
 for name, text in {"one.txt": "1\n", "two.txt": "2\n", "three.txt": "3\n"}.items():
@@ -1179,8 +1159,8 @@ ggit(RA, "commit", "-q", "-m", "start")
 RG = D / "sloth-rowacts"
 RG.mkdir()
 (RG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(RA)}}))
-row = lambda cmd, **a: bridge.call("g", RG, cmd, {"repo": str(RA), **a})  # noqa: E731
-groups = lambda: {k: [f["letter"] + " " + f["path"] for f in bridge.scm("g", RG)["repos"][0][k]] for k in ("staged", "files")}  # noqa: E731
+row = lambda cmd, **a: bridge.call("g", RG, cmd, {"repo": str(RA), **a})
+groups = lambda: {k: [f["letter"] + " " + f["path"] for f in bridge.scm("g", RG)["repos"][0][k]] for k in ("staged", "files")}
 (RA / "one.txt").write_text("1 changed\n")
 (RA / "two.txt").write_text("2 changed\n")
 (RA / "new.txt").write_text("new\n")
@@ -1235,7 +1215,6 @@ check("Discard All with a repository of its own among the files: refused in plai
 shutil.rmtree(RA / "nested")
 (RA / "loose.txt").unlink()
 
-# ---- a file named * is only that file, never a pattern that reaches the others (or the key files the view hides) ----
 ST = D / "star" / "repo"
 ST.mkdir(parents=True)
 (ST / "a.txt").write_text("a\n")
@@ -1245,8 +1224,8 @@ ggit(ST, "commit", "-q", "-m", "start")
 TG = D / "sloth-star"
 TG.mkdir()
 (TG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(ST)}}))
-star = lambda cmd, **a: bridge.call("g", TG, cmd, {"repo": str(ST), **a})  # noqa: E731
-star_groups = lambda: {k: [f["letter"] + " " + f["path"] for f in bridge.scm("g", TG)["repos"][0][k]] for k in ("staged", "files")}  # noqa: E731
+star = lambda cmd, **a: bridge.call("g", TG, cmd, {"repo": str(ST), **a})
+star_groups = lambda: {k: [f["letter"] + " " + f["path"] for f in bridge.scm("g", TG)["repos"][0][k]] for k in ("staged", "files")}
 (ST / "*").write_text("star\n")
 (ST / "a.txt").write_text("a2\n")
 (ST / "deploy.pem").write_text("not a real key\n")
@@ -1265,7 +1244,6 @@ check("a file named *: its diff is its own; Discard restores only it",
       (bridge.diff("g", TG, str(ST), "*", stage="changes")["add"], star("scm_discard", paths=["*"])["ok"], (ST / "*").read_text(), (ST / "a.txt").read_text()),
       (1, True, "star\n", "a3\n"))
 
-# ---- the global notepads: one folder beside config.json, a throwaway one here ------------------------------------
 REAL_CONFIG = bridge.R.SET.CONFIG
 bridge.R.SET.CONFIG = D / "settings" / "config.json"
 NP = D / "settings" / "notepads"
@@ -1328,7 +1306,6 @@ check("rules_show: the shipped notepads' rules in the test's settings folder, no
 check("a waiver card is never approved always: the user's own click answers each one", bridge.always_refused(SG, {"kind": "waiver"}),
       "Every waiver card is answered by you, in vibe mode too.")
 
-# ---- the skills sessions load: a settings folder and a ~/.claude of the test's own -----------------------------------
 bridge.R.SET.CONFIG = D / "skillcfg" / "config.json"
 CH = D / "claude-home"
 os.environ["AI_SLOTH_CLAUDE_HOME"] = str(CH)
@@ -1368,7 +1345,6 @@ check("skill_new: a skill of the user's own from the template; a bad name or one
 check("skill_usage: the team members that name it and the report rules that require it, read from the saved presets only",
       bridge.call("g", SG, "skill_usage", {"skill": "aisloth:kickoff"}),
       {"skill": "aisloth:kickoff", "named_by": [{"preset": "w", "role": "builder"}], "required_by": [{"preset": "w", "reports": ["*-build.md"], "say": "name kickoff"}]})
-# the skill's page assigns it to the tester only: the preset as settings_get gives it, saved back with the skill moved
 w = next(p for p in bridge.call("g", SG, "settings_get", {})["presets"] if p["name"] == "w")
 team = [{**{k: v for k, v in a.items() if k not in ("role_text", "instructions_full", "instructions_changed")}, "skills": ["aisloth:kickoff"] if a["name"] == "tester" else []} for a in w["agents"]]
 check("the skill's page saves its members into the preset: tester only, the rest of the preset kept, and who uses it says tester",
@@ -1389,7 +1365,6 @@ check("skill_remove: out of what sessions load, saying which presets still name 
       ({"removed": "aisloth:kickoff", "still_named_by": [{"preset": "w", "role": "tester"}]}, False, {"problems": ["There is no skill aisloth:kickoff."]}))
 bridge.R.SET.CONFIG = REAL_CONFIG
 
-# ---- a report's whiteboard: its edits and its outline kept in the task's folder, nothing outside it
 WB = D / "sloth-wb"
 WB.mkdir()
 KEY = "0123456789abcdef"
@@ -1401,7 +1376,6 @@ check("a key that is not 16 hex characters touches nothing", [bridge.whiteboard_
 (WB / "whiteboards" / f"{KEY}.json").write_text("{not json")
 check("a board file that is not a board starts the diagram again", bridge.whiteboard_load("g", WB, KEY), {"ok": True, "scene": None})
 
-# ---- review comments: comments.jsonl, the latest line per id wins; a review comment ends resolved, closed or cancelled, an info one is deleted
 CM = D / "sloth-cm"
 CM.mkdir()
 check("no comments yet", bridge.comments_list("g", CM), {"ok": True, "comments": []})
@@ -1411,7 +1385,8 @@ check("a review comment keeps its severity and block; an info one is neither", (
       ("k1", "Why is this not awaited?", "major", True, "open", "k2", "info", False))
 check("bad input is refused in words and writes nothing", [bridge.comment_add("g", CM, f, n, b)["ok"] for f, n, b in
       (("../x", 1, "a"), ("/etc/x", 1, "a"), ("a.ts", 0, "a"), ("a.ts", True, "a"), ("a.ts", 1, "  "), ("", 1, "a"))] + [len(bridge.comments_list("g", CM)["comments"])], [False] * 6 + [2])
-check("a reply is kept on the comment", bridge.comment_do("g", CM, "k1", "reply", "Please check")["comment"]["replies"][0]["body"], "Please check")
+check("a reply on a review finding is kept as its draft answer", (lambda r: (r["status"], r["resolve_note"], r["replies"]))(
+      bridge.comment_do("g", CM, "k1", "reply", "Please check")["comment"]), ("replied", "Please check", []))
 check("an agent's fix (a line written by the engine) can be accepted, and only then", (
       bridge.comment_do("g", CM, "k1", "accept")["ok"],
       RC.write(CM, dict(RC.records(CM)[0], status="resolved_by_ai"))["status"],
@@ -1419,9 +1394,10 @@ check("an agent's fix (a line written by the engine) can be accepted, and only t
 check("a resolved one is not resolved again, and leaves the list of open ones' work", bridge.comment_do("g", CM, "k1", "close")["error"], "That comment is already resolved.")
 check("an info comment takes no review action, and can be deleted; history keeps the line", (
       bridge.comment_do("g", CM, "k2", "resolve")["ok"], bridge.comment_do("g", CM, "k2", "delete")["ok"],
-      [c["id"] for c in bridge.comments_list("g", CM)["comments"]], sum(1 for _ in (CM / "comments.jsonl").open())), (False, True, ["k1"], 6))
+      [c["id"] for c in bridge.comments_list("g", CM)["comments"]], sum(1 for _ in (CM / "comments.jsonl").open())), (False, True, ["k1"], 8))
 b = bridge.comment_add("g", CM, "src/b.ts", 7, "Name this.")["comment"]
-check("a review comment is never deleted; it is closed or cancelled", (bridge.comment_do("g", CM, b["id"], "delete")["ok"], bridge.comment_do("g", CM, b["id"], "cancel")["comment"]["status"]), (False, "cancelled"))
+RC.write(CM, dict(b, by="reviewer:sonarqube"))
+check("someone else's review comment is never deleted; it is closed or cancelled", (bridge.comment_do("g", CM, b["id"], "delete")["ok"], bridge.comment_do("g", CM, b["id"], "cancel")["comment"]["status"]), (False, "cancelled"))
 c = bridge.comment_add("g", CM, "src/c.ts", 1, "Unused import.")["comment"]
 check("assigning names the session and tells it the usual way", (lambda r: (r["comment"]["assignee"], r["told"] == "Sent to the builder.", bridge.comment_do("g", CM, c["id"], "assign", assignee="../x")["ok"]))(
       bridge.comment_do("g", CM, c["id"], "assign", assignee="builder")), ("builder", True, False))
@@ -1431,19 +1407,30 @@ check("a damaged line is skipped, the rest still read", [x["id"] for x in bridge
 check("an assign to another task's session is refused, and no session is told", (
       bridge.call("g", CM, "comment_do", {"id": c["id"], "action": "assign", "assignee": "x-builder"})["ok"], calls(),
       next(x for x in RC.records(CM) if x["id"] == c["id"])["assignee"]), (False, [], "builder"))
+note = bridge.comment_add("g", CM, "src/n.ts", 1, "A note.", kind="info")["comment"]["id"]
 with ThreadPoolExecutor(2) as pool, RC.locked(CM):
-    engine_k1, engine_next = next(x for x in RC.records(CM) if x["id"] == "k1"), f"k{len(RC.records(CM)) + 1}"
+    engine_note, engine_next = next(x for x in RC.records(CM) if x["id"] == note), f"k{len(RC.records(CM)) + 1}"
     added = pool.submit(bridge.comment_add, "g", CM, "src/d.ts", 1, "From the window.")
-    replied = pool.submit(bridge.comment_do, "g", CM, "k1", "reply", "From the window.")
+    replied = pool.submit(bridge.comment_do, "g", CM, note, "reply", "From the window.")
     time.sleep(0.3)
-    RC.write(CM, {**engine_k1, "replies": engine_k1["replies"] + [{"by": "agent:builder", "at": "2026-01-01T00:00:00Z", "body": "From the engine."}]})
-    RC.write(CM, {**engine_k1, "id": engine_next, "body": "From the engine.", "replies": []})
+    RC.write(CM, {**engine_note, "replies": engine_note["replies"] + [{"by": "agent:builder", "at": "2026-01-01T00:00:00Z", "body": "From the engine."}]})
+    RC.write(CM, {**engine_note, "id": engine_next, "body": "From the engine.", "replies": []})
 check("comments the window writes while the engine holds the comments wait for it: every comment and reply is kept", (
-      added.result()["comment"]["id"], replied.result()["ok"], [x["body"] for x in RC.records(CM) if x["id"] in (engine_next, added.result()["comment"]["id"])],
-      [r["body"] for r in next(x for x in RC.records(CM) if x["id"] == "k1")["replies"]][-2:]),
-      ("k6", True, ["From the engine.", "From the window."], ["From the engine.", "From the window."]))
+      added.result()["comment"]["id"] == f"k{int(engine_next[1:]) + 1}", replied.result()["ok"], [x["body"] for x in RC.records(CM) if x["id"] in (engine_next, added.result()["comment"]["id"])],
+      [r["body"] for r in next(x for x in RC.records(CM) if x["id"] == note)["replies"]][-2:]),
+      (True, True, ["From the engine.", "From the window."], ["From the engine.", "From the window."]))
+shut = bridge.comment_add("g", CM, "src/e.ts", 2, "Close me.")["comment"]["id"]
+bridge.comment_do("g", CM, shut, "close")
+lines = sum(1 for _ in (CM / "comments.jsonl").open())
+check("the user reopens a closed comment: it is open again and the change is one more history line", (
+      (lambda r: (r["ok"], r["comment"]["status"]))(bridge.call("g", CM, "comment_do", {"id": shut, "action": "reopen"})),
+      sum(1 for _ in (CM / "comments.jsonl").open()) - lines), ((True, "open"), 1))
+check("reopen is refused for an open, a cancelled or an info comment, and a session cannot reopen one", (
+      bridge.comment_do("g", CM, shut, "reopen")["error"], bridge.comment_do("g", CM, b["id"], "reopen")["ok"],
+      bridge.comment_do("g", CM, note, "reopen")["ok"], bridge.comment_do("g", CM, shut, "close")["ok"],
+      RC.set_status(CM, shut, "agent:builder", "open")[1] is not None, next(x for x in RC.records(CM) if x["id"] == shut)["status"]),
+      ("Only a closed comment is reopened; this one is open.", False, False, True, True, "closed"))
 
-# ---- task notes (notes.jsonl) and docs (docs/index.json and docs/<slug>.md), as the engine's tools write them
 ND = D / "sloth-nd"
 ND.mkdir()
 (D / "nd-work" / "src").mkdir(parents=True)
@@ -1454,10 +1441,10 @@ n1 = bridge.note_add("g", ND, "  Remember the retry  ")["note"]
 n2 = bridge.note_add("g", ND, "Look at this", file="src/a.ts", line=12)["note"]
 check("a note is task-wide or on a line, by the user, open", (n1["id"], n1["body"], n1["by"], n1["status"], "file" in n1, n2["id"], n2["file"], n2["line"]), ("n1", "Remember the retry", "user", "open", False, "n2", "src/a.ts", 12))
 check("bad notes are refused", [bridge.note_add("g", ND, b, file=f, line=l)["ok"] for b, f, l in (("", None, None), ("x", "../a", 1), ("x", "/a", 1), ("x", "a", 0), ("x", "a", None))], [False] * 5)
-check("done, reopen, edit and delete write lines; delete keeps the history", (bridge.note_do("g", ND, "n1", "done")["note"]["status"], bridge.note_do("g", ND, "n1", "reopen")["note"]["status"],
+check("done, reopen, edit and delete change the note's row; a deleted one keeps its row in the database", (bridge.note_do("g", ND, "n1", "done")["note"]["status"], bridge.note_do("g", ND, "n1", "reopen")["note"]["status"],
       bridge.note_do("g", ND, "n1", "edit", "Remember the retry, twice")["note"]["body"], bridge.note_do("g", ND, "n2", "delete")["ok"],
-      [n["id"] for n in bridge.notes_list("g", ND)["notes"]], sum(1 for _ in (ND / "notes.jsonl").open()), bridge.note_do("g", ND, "n2", "done")["ok"]),
-      ("done", "open", "Remember the retry, twice", True, ["n1"], 6, False))
+      [n["id"] for n in bridge.notes_list("g", ND)["notes"]], [(n["id"], n["status"]) for n in bridge.TD.query(ND, bridge.TD.note_rows)], bridge.note_do("g", ND, "n2", "done")["ok"]),
+      ("done", "open", "Remember the retry, twice", True, ["n1"], [("n1", "open"), ("n2", "deleted")], False))
 d1 = bridge.taskdoc_add("g", ND, "Design: the retry", "# Retry\n\n```mermaid\nflowchart LR\n  a --> b\n```\n", "How the retry works")["doc"]
 d2 = bridge.taskdoc_add("g", ND, "Design: the retry", "second")["doc"]
 check("a doc gets a slug from its title, a second one a number; the index and the files agree", (d1["slug"], d2["slug"], d1["by"], [e["slug"] for e in bridge.taskdocs_list("g", ND)["docs"]],
@@ -1466,7 +1453,22 @@ check("a save replaces the text and says who and when; a missing or odd slug wri
       bridge.taskdoc_save("g", ND, "nope", "x")["ok"], bridge.taskdoc_save("g", ND, "../x", "x")["ok"], bridge.taskdoc_read("g", ND, "../index")["ok"], bridge.taskdoc_add("g", ND, "", "x")["ok"]),
       ("user", "changed", False, False, False, False))
 (ND / "docs" / "index.json").write_text("{broken")
-check("a broken index is an empty list, not a crash", bridge.taskdocs_list("g", ND), {"ok": True, "docs": []})
+check("a broken old index.json is ignored: the database's docs are listed", [e["slug"] for e in bridge.taskdocs_list("g", ND)["docs"]], ["design-the-retry", "design-the-retry-2"])
+
+HTTP = []
+bridge.PB.request = lambda *a, **k: HTTP.append(a) or (500, {})
+bridge.PB.secret = lambda g, name: None
+PL = D / "sloth-pla-7"
+PL.mkdir()
+(PL / "group.json").write_text(json.dumps({"cwd": {"coordinator": str(D / "nd-work")}}))
+check("publish_card: a task folder with no repositories is an empty card", bridge.call("g", PL, "publish_card", {}), {"not_done": [], "needs_yes": False, "repos": []})
+check("publish_run: nothing ticked does nothing and changes no Linear status", (lambda r: (r["status"], "linear" in r))(bridge.call("g", PL, "publish_run", {"choices": {}})), ("Nothing was ticked.", False))
+check("linear_write: a step start under ask asks first and calls nothing", (lambda r: (r.get("need"), r.get("to"), HTTP))(
+      bridge.call("g", PL, "linear_write", {"event": "brainstorm"})), ("ask", "In Progress", []))
+check("board_refresh: without a saved Linear key it says how to add one, and calls nothing", (lambda r: (r["ok"], "LINEAR_API_KEY" in r["status"], HTTP))(
+      bridge.call("g", PL, "board_refresh", {})), (False, True, []))
+check("board_refresh: says its focus cool-down and that auto-refresh is off by default", (lambda t: (t["focus_cooldown_seconds"], t["auto_refresh"]["on"]))(
+      bridge.call("g", PL, "board_refresh", {})["timing"]), (120, False))
 
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

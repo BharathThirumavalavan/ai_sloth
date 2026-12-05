@@ -1,3 +1,2 @@
-/* The Skills part (skills.js) is styled with Tailwind classes there; what is left needs a selector a class cannot be, or must beat an older rule. */
-.skill-row[hidden], [data-group^="skills:"] [role=option][hidden] { display: none; }  /* a row the filter hides stays hidden whatever display class it has */
-.skill-form { flex: 1; min-height: 0; height: auto; }  /* beats .fv's own height */
+.skill-row[hidden], [data-group^="skills:"] [role=option][hidden] { display: none; }
+.skill-form { flex: 1; min-height: 0; height: auto; }

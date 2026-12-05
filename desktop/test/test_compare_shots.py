@@ -1,7 +1,4 @@
 #!/usr/bin/env python3
-"""compare_shots.py's rules, on pictures this test draws: a small change passes, a large one fails with a red copy,
-a missing or resized picture fails, a new one is named, and nothing is compared before anything is approved.
-Run:  python3 test/test_compare_shots.py"""
 import os
 import shutil
 import sys
@@ -12,7 +9,7 @@ from PIL import Image, ImageDraw
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import compare_shots  # noqa: E402
+import compare_shots
 
 D = Path(tempfile.mkdtemp(prefix="sloth-shots-", dir=os.environ.get("SLOTH_TEST_TMP")))
 SHOTS, APPROVED, DIFF = D / "shots", D / "approved", D / "diff"
@@ -30,7 +27,6 @@ def check(name, got, want):
 
 
 def picture(name, box=None, size=(200, 100)):
-    """A dark screen, with a light box drawn where asked (a change)."""
     img = Image.new("RGB", size, (26, 27, 30))
     if box:
         ImageDraw.Draw(img).rectangle(box, fill=(230, 230, 230))
@@ -43,8 +39,8 @@ for name in ("same.png", "tiny.png", "big.png", "gone.png", "resized.png"):
     picture(name)
 check("approve copies every picture", compare_shots.approve(SHOTS, APPROVED), 5)
 
-picture("tiny.png", box=(0, 0, 9, 9))       # 100 of 20000 pixels: a clock time's worth, within the allowance
-picture("big.png", box=(0, 0, 99, 49))      # a quarter of the screen
+picture("tiny.png", box=(0, 0, 9, 9))
+picture("big.png", box=(0, 0, 99, 49))
 (SHOTS / "gone.png").unlink()
 picture("resized.png", size=(200, 120))
 picture("new.png")

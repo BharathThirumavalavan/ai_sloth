@@ -1,33 +1,54 @@
 'use strict';
-// The git actions here are the user's own clicks; the sessions still commit and push only through approval cards.
-// Placement, order, menus and behaviour follow VS Code's Repositories and Changes views; the look is the window's own.
 
 const SC = { repos: null, asked: 0, message: {}, fields: {}, template: {} };
+let changedTimer = null, changedPending = false, changedAt = 0, changedRunning = false;
 const LETTERS = { M: 'Modified', A: 'Added', D: 'Deleted', R: 'Renamed', U: 'Untracked', C: 'Conflict' };
 const LETTER_LOOK = { M: 'bg-secondary-container text-on-secondary-container', A: 'bg-primary-container text-on-primary-container', U: 'bg-primary-container text-on-primary-container',
   D: 'bg-fail-container text-on-fail-container', R: 'bg-info-container text-on-info-container', C: 'bg-fail-container text-on-fail-container' };
 const letterBadge = (letter) => h('span', { class: `scm-letter inline-flex size-4 shrink-0 items-center justify-center rounded-full font-sans text-label-small ${LETTER_LOOK[letter] || 'bg-neutral-container text-on-neutral-container'}`, text: letter });
 const scmNote = (text) => h('div', { class: 'px-5 py-1 text-body-small text-on-surface-variant', text });
 
-async function scmRefresh() {
-  const asked = ++SC.asked, r = await api.call('scm');
+async function scmRefresh(refresh = true) {
+  const asked = ++SC.asked, r = await api.call('scm', { refresh });
   if (asked !== SC.asked) return;
   Panes.said(['repos', 'changes'], r.error);
   SC.repos = r.error ? { error: r.error } : r.repos;
   for (const repo of r.repos || []) useTemplate(repo);
   paintScm();
+  if (refresh) dispatchEvent(new Event('sloth:scm-updated'));
 }
 
-// VS Code's commit template: a merge's message fills the input, unless the user typed a message of their own.
+function runChangedRefresh() {
+  clearTimeout(changedTimer);
+  if (!changedPending || changedRunning || document.hidden || !document.hasFocus()) return;
+  const wait = Math.max(0, 5000 - (Date.now() - changedAt));
+  if (wait) { changedTimer = setTimeout(runChangedRefresh, wait); return; }
+  changedPending = false;
+  changedRunning = true;
+  dispatchEvent(new Event('sloth:scm-refresh-needed'));
+}
+
+function scmRefreshed() {
+  changedAt = Date.now();
+  changedRunning = false;
+  if (changedPending) runChangedRefresh();
+}
+
+function scmChanged() {
+  changedPending = true;
+  clearTimeout(changedTimer);
+  changedTimer = setTimeout(runChangedRefresh, 1000);
+}
+
+addEventListener('focus', runChangedRefresh);
+addEventListener('visibilitychange', () => !document.hidden && runChangedRefresh());
+
 function useTemplate(repo) {
   const old = SC.template[repo.repo] || '', now = repo.message || '', typed = SC.message[repo.repo] || '';
   SC.template[repo.repo] = now;
   if (now !== old && (!typed || typed === old)) setMessage(repo, now);
 }
 
-// Files as VS Code's tree: folders first, then files, a folder with one folder in it shown as one row ("src/lib").
-// key: the list they are in; a folder is folded under it ("<key>:<folder>"), as its row's click sets.
-// dirActs(files): the buttons a folder's row shows under the pointer, for every file in it.
 function scmTree(files, key, depth, fileRow, dirActs) {
   const top = { dirs: {}, files: [] };
   for (const f of files) {
@@ -49,7 +70,6 @@ function scmTree(files, key, depth, fileRow, dirActs) {
   return rows(top, depth, '');
 }
 
-// A repository's file as a path of the task's folder, for Open File; null when the repository is not inside it.
 function taskPath(repo, path) {
   const cwd = S.st?.cwd;
   if (!cwd) return null;
@@ -60,8 +80,6 @@ const scmShown = (repos) => repos.find((r) => r.repo === prefs.scmRepo) || repos
 const shownRepo = () => (Array.isArray(SC.repos) && SC.repos.length ? scmShown(SC.repos) : null);
 const repoOf = (path) => (Array.isArray(SC.repos) ? SC.repos : []).find((r) => r.repo === path);
 
-// A group in Changes, as VS Code's Staged Changes and Changes: a row that folds, the buttons it shows under the
-// pointer and its count.
 function scmSection(key, title, count, rows, acts) {
   const open = !prefs.foldedDirs[key], kids = open ? rows() : [];
   return [Tree.row(h('div', { class: 'scm-part group/row text-label-large-emphasized text-on-surface', role: 'button', tabindex: 0, 'data-fold': key }, h('span', { class: 'min-w-0 flex-1 truncate', text: title }),
@@ -69,7 +87,6 @@ function scmSection(key, title, count, rows, acts) {
   kids.length > 0 && Tree.kids(h('div', {}, kids), 1)];
 }
 
-// ---- dialogs: each answers with a promise, null or false when closed ---------------------------------------------
 const gitWords = (said) => h('pre', { class: 'scm-said m-0 max-h-60 overflow-auto whitespace-pre-wrap rounded-small bg-surface-container-highest p-3 font-mono text-code text-on-surface-variant', text: said });
 const dialogText = (text) => h('p', { class: 'm-0 text-body-medium text-on-surface', text });
 const filledButton = (label, onClick, attrs) => withId(M3.button({ label, onClick }), null, attrs);
@@ -83,7 +100,6 @@ function scmDialog({ icon, headline, body, content = [], actions, hook, onClose 
   return d;
 }
 
-// A destructive action asks first: yes is its filled button, named for what it does. content(go) may hold it back.
 function askYes({ icon = 'warning', headline, body, yes, hook, content = [], ready = true }) {
   return new Promise((resolve) => {
     let answer = false;
@@ -93,7 +109,6 @@ function askYes({ icon = 'warning', headline, body, yes, hook, content = [], rea
   });
 }
 
-// One of a list, as VS Code's quick pick: items [{ id, label, icon, title }].
 function pickOne({ headline, hook, items, empty = 'Nothing to pick.' }) {
   return new Promise((resolve) => {
     let answer = null;
@@ -103,7 +118,6 @@ function pickOne({ headline, hook, items, empty = 'Nothing to pick.' }) {
   });
 }
 
-// A few words typed, as VS Code's input box: fields [{ label, value, optional }]; Enter in the last one is yes.
 function askWords({ headline, hook, fields, yes }) {
   return new Promise((resolve) => {
     let answer = null;
@@ -121,7 +135,6 @@ function askWords({ headline, hook, fields, yes }) {
   });
 }
 
-// ---- running git: the status line says what was done; a failure shows git's own words ----------------------------
 async function gitDo(repo, cmd, args, title) {
   status(`${title}…`);
   const r = await api.call(cmd, { repo, ...args });
@@ -132,7 +145,6 @@ async function gitDo(repo, cmd, args, title) {
   return r;
 }
 
-// Runs cmd; when git needs the user's yes first (r.need === need), asks, then runs it again with more.
 async function gitDoConfirm(repo, cmd, args, title, { need, ask, more }) {
   const r = await gitDo(repo.repo, cmd, args, title);
   return r.need === need && await askYes(ask) ? gitDo(repo.repo, cmd, { ...args, ...more }, title) : r;
@@ -143,7 +155,6 @@ function gitFailed(title, r) {
     actions: [filledButton('Close', () => d.closeDialog())] });
 }
 
-// git's own words for a branch with no upstream, with Publish: it pushes to the remote picked and tracks it.
 function publishOffer(repo, r) {
   let remote = r.remotes.includes('origin') ? 'origin' : r.remotes[0];
   const picker = r.remotes.length > 1 && M3.list({ label: 'Remote', selected: remote, items: r.remotes.map((x) => ({ id: x, label: x, icon: 'cloud' })), onSelect: (id) => { remote = id; } });
@@ -160,7 +171,6 @@ async function pickRemote(repo, headline) {
   if (!remotes) return null;
   return remotes.length === 1 ? remotes[0] : pickOne({ headline, hook: 'remote', items: remoteItems(remotes), empty: 'This repository has no remote. Add one first.' });
 }
-// Branches and tags as quick pick items; keep(branch) picks which branches.
 const refItems = (r, keep = () => true, tags = true) => [...r.branches.filter(keep).map((b) => ({ id: b.name, label: b.name, icon: b.remote ? 'cloud' : 'fork_right' })),
   ...(tags ? r.tags.map((t) => ({ id: t, label: t, icon: 'sell' })) : [])];
 async function pickRef(repo, headline, keep, tags = true) {
@@ -169,7 +179,6 @@ async function pickRef(repo, headline, keep, tags = true) {
   return pickOne({ headline, hook: 'ref', items: refItems(r, (b) => keep(b, r.current), tags) });
 }
 
-// ---- the actions, by VS Code's command name ----------------------------------------------------------------------
 function setMessage(repo, text) {
   SC.message[repo.repo] = text;
   const input = SC.fields[repo.repo]?.input;
@@ -187,15 +196,14 @@ const unstageFiles = (repo, files) => files.length && gitDo(repo.repo, 'scm_unst
 const ignoreFiles = (repo, files) => gitDo(repo.repo, 'scm_ignore', { paths: pathsOf(files) }, 'Add to .gitignore');
 const sync = (repo, rebase = false) => gitDo(repo.repo, 'scm_sync', rebase ? { rebase } : {}, 'Sync');
 
-// Discard asks first, naming the file; an untracked file is deleted, so it says Delete.
 async function discardAsk(repo, files) {
-  if (!files.length) return;
+  if (!files.length) return false;
   const [one] = files, loose = files.filter((f) => f.letter === 'U').length, deletes = files.length === 1 && loose === 1;
   const body = files.length > 1 ? `The changes in ${plural(files.length, 'file')} are lost${loose ? `, and ${plural(loose, 'untracked file')} deleted` : ''}. This can't be undone.`
     : deletes ? `${one.path} is not tracked by git, so it is deleted. This can't be undone.` : `Your changes to ${one.path} are lost. This can't be undone.`;
   const yes = await askYes({ hook: 'discard', body, yes: deletes ? 'Delete file' : files.length > 1 ? 'Discard all' : 'Discard',
     headline: files.length > 1 ? `Discard all changes in ${plural(files.length, 'file')}?` : `${deletes ? 'Delete' : 'Discard changes in'} ${one.path.split('/').pop()}?` });
-  if (yes) gitDo(repo.repo, 'scm_discard', { paths: pathsOf(files) }, 'Discard');
+  return !!yes && !!(await gitDo(repo.repo, 'scm_discard', { paths: pathsOf(files) }, 'Discard')).ok;
 }
 
 async function undoCommit(repo) {
@@ -204,7 +212,6 @@ async function undoCommit(repo) {
   if (r.ok) setMessage(repo, r.message);
 }
 
-// Force push is --force-with-lease; main and master also need the box ticked, the user's second yes.
 async function forcePush(repo, remote) {
   const branch = repo.branch, guarded = ['main', 'master'].includes(branch), sure = `Yes, overwrite ${branch} on the remote`;
   const box = (go) => h('div', { class: 'text-body-medium text-on-surface' }, labelled(M3.checkbox({ label: sure, onChange: (on) => { go.disabled = !on; } }), sure, { 'data-force': 'sure' }));
@@ -227,8 +234,6 @@ async function publishBranch(repo) {
   if (remote) gitDo(repo.repo, 'scm_push', { remote }, 'Publish');
 }
 
-// Checkout to…, as VS Code's picker: a branch or tag, or a new branch named in the field; mode "create" starts in the
-// field, "detached" checks out any branch, or a commit or tag typed in the field, with no branch.
 async function checkoutTo(repo, mode) {
   const r = await api.call('scm_branches', { repo: repo.repo });
   if (r.error) return say(r);
@@ -244,7 +249,7 @@ async function checkoutTo(repo, mode) {
   const make = async () => (detached ? checkout(name.value.trim()) : done(await gitDo(repo.repo, 'scm_checkout', { new: name.value }, 'Create branch')));
   name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); make(); } });
   const tip = { cloud: (id) => `${id}: ${detached ? 'checked out detached' : 'checked out as a local branch that tracks it'}`, sell: (id) => `${id}: checked out detached` };
-  const list = M3.list({ label: 'Branches', selected: r.current, onSelect: (id) => (detached || id !== r.current ? checkout(id) : d.closeDialog()),  // the branch it is on: nothing to do, as VS Code's picker
+  const list = M3.list({ label: 'Branches', selected: r.current, onSelect: (id) => (detached || id !== r.current ? checkout(id) : d.closeDialog()),
     items: refItems(r, () => true, !detached).map((it) => ({ ...it, title: tip[it.icon]?.(it.id) || it.id })) });
   const other = !detached && textButton('Checkout detached…', () => { d.closeDialog(); checkoutTo(repo, 'detached'); }, { 'data-branch-detached': '' });
   const d = scmDialog({ headline: { create: 'Create branch', detached: 'Checkout to (Detached)…' }[mode] || 'Checkout to…', hook: 'branches', actions: [...(other ? [other] : []), cancelButton(() => d)],
@@ -325,7 +330,6 @@ async function dropAllStashes(repo) {
     gitDo(repo.repo, 'scm_stash_clear', {}, 'Drop all stashes');
   }
 }
-// View Stash: its files, untracked ones too, each opening as its diff.
 async function viewStash(repo) {
   const s = await pickStash(repo, 'View a stash');
   const r = s && await api.call('scm_stash_files', { repo: repo.repo, hash: s.hash });
@@ -336,13 +340,11 @@ async function viewStash(repo) {
   const d = scmDialog({ headline: `${s.ref}: ${s.subject}`, hook: 'stash-view', content: [h('div', { class: 'max-h-72 overflow-auto' }, list)], actions: [cancelButton(() => d)] });
 }
 
-// A worktree's usual folder: beside the repository as VS Code puts it, or in the task's folder when the task holds
-// several repositories, so it shows in Repositories.
 function worktreeFolder(repo, name) {
   const slug = name.replace(/[^\w.-]+/g, '-'), cwd = S.st?.cwd, parent = repo.repo.slice(0, repo.repo.lastIndexOf('/'));
   return cwd && repo.repo.startsWith(`${cwd}/`) ? `${cwd}/${repo.name}-${slug}` : `${parent}/${repo.name}.worktrees/${slug}`;
 }
-const NEW_BRANCH = ' new';  // no ref name holds a space
+const NEW_BRANCH = ' new';
 async function createWorktree(repo) {
   const r = await api.call('scm_branches', { repo: repo.repo });
   if (r.error) { say(r); return; }
@@ -371,7 +373,6 @@ async function deleteWorktree(repo) {
     ask: { icon: 'delete', hook: 'delete-worktree-force', headline: 'The worktree has changes', body: 'Its changes not committed are lost. Delete it anyway?', yes: 'Delete worktree' } });
 }
 
-// [label, what it does with the repository, when it is off]
 const GIT = {
   commit: ['Commit', (r) => commitShown(r)],
   commitStaged: ['Commit Staged', (r) => commitShown(r, { only: 'staged' })],
@@ -429,7 +430,6 @@ const GIT = {
   deleteWorktree: ['Delete Worktree…', deleteWorktree],
 };
 
-// VS Code's "..." menu (scm/title, scm/repository): its header, then its submenus in their order and groups.
 const MORE_HEADER = [['pull', 'download'], ['push', 'upload'], ['checkout', 'swap_horiz'], ['fetch', 'sync']];
 const SUBMENUS = [
   ['Commit', 'check', [['commit', 'commitStaged', 'commitAll', 'undoCommit', 'rebaseAbort'], ['commitAmend', 'commitStagedAmend', 'commitAllAmend'], ['commitSigned', 'commitStagedSigned', 'commitAllSigned']]],
@@ -454,8 +454,6 @@ function moreItems(repo, withView) {
 }
 const repoMenu = (repo, anchor, withView = false) => M3.menu({ label: `Git actions on ${repo.name}`, items: moreItems(repo, withView) }).open(anchor);
 
-// ---- right-click menus, as VS Code's scm/resourceState, scm/resourceFolder, scm/resourceGroup and scm/sourceControl
-// What can be done to files of one group, in the row's order: Discard and Stage in Changes, Unstage when staged.
 const fileActs = (repo, files, staged, all = '') => (staged ? [{ label: `Unstage ${all}Changes`, icon: 'remove', onClick: () => unstageFiles(repo, files) }]
   : [{ label: `Discard ${all}Changes`, icon: 'undo', onClick: () => discardAsk(repo, files) }, { label: `Stage ${all}Changes`, icon: 'add', onClick: () => stageFiles(repo, files) }]);
 const changeItems = (repo, files, staged) => (staged ? fileActs(repo, files, true)
@@ -470,7 +468,6 @@ function fileItems(repo, f, staged) {
       { label: 'Reveal in Explorer View', icon: 'folder_eye', disabled: !there, onClick: () => revealInFiles(there) }],
   ]);
 }
-// VS Code's scm/sourceControl menu, the items that do something here
 const repoItems = (r) => grouped([...(r.worktree ? [[gitItem(r, 'deleteWorktree', 'delete')]] : []),
   [{ label: 'Open in Integrated Terminal', icon: 'terminal', onClick: () => openShell(r.repo) }]]);
 function menuItemsAt(target) {
@@ -490,7 +487,6 @@ function onScmMenu(e) {
   M3.menu({ label: 'Source Control actions', items: found[1] }).open(found[0], M3.atPointer(e));
 }
 
-// ---- the rows ---------------------------------------------------------------------------------------------------
 const stopped = (fn) => (e) => { e.stopPropagation(); fn(); };
 const rowActs = (...buttons) => h('span', { class: 'scm-acts hidden shrink-0 group-hover/row:flex group-focus-within/row:flex' }, ...buttons);
 const rowAct = (icon, label, onClick) => withId(M3.iconButton({ icon, label, onClick: stopped(onClick) }), null, { class: 'scm-act' });
@@ -499,11 +495,7 @@ const groupActs = (repo, files, staged, all) => rowActs(...fileActs(repo, files,
 const counts = (repo) => [repo.behind && `${repo.behind}↓`, repo.ahead && `${repo.ahead}↑`].filter(Boolean).join(' ');
 const rowChip = (el, hook, tip) => withId(M3.tooltip(el, tip), null, { class: hook });
 
-// A repository as VS Code's Repositories row: its name and folder, then its branch (Checkout to…) and Sync with its
-// counts, or Publish when the branch tracks nothing; "..." holds the title's menu.
-// A repository git cannot read shows its error in place of its branch.
 function repoRow(repo, shown) {
-  // the name and the words beside it take only the room left over: the branch, Sync and "..." keep theirs
   const row = (title, beside, ...rest) => Tree.row(h('div', { class: `scm-repo group/row text-on-surface current:bg-primary-container current:text-on-primary-container${shown ? ' current' : ''}`, role: 'button', tabindex: 0, 'data-pick': repo.repo, title },
     M3.icon(repo.worktree ? 'account_tree' : 'folder', { size: 18 }),
     h('span', { class: 'flex min-w-10 flex-1 items-center gap-2 overflow-hidden' }, h('span', { class: 'scm-repo-name min-w-0 max-w-28 shrink truncate', text: repo.name }), beside), ...rest), 0, null, false);
@@ -511,7 +503,7 @@ function repoRow(repo, shown) {
   const dirty = repo.files.length + repo.staged.length > 0, sync = repo.upstream ? `${repo.behind} to pull, ${repo.ahead} to push` : 'not published', rebasing = repo.state === 'rebase';
   const label = h('span', { class: 'scm-branch-name min-w-0 truncate', text: `${repo.branch}${dirty ? '*' : ''}${rebasing ? ' (Rebasing)' : ''}` });
   const branch = M3.statusChip({ role: 'info', label, icon: repo.detached && !rebasing ? 'commit' : 'fork_right', onClick: stopped(() => checkoutTo(repo)) });
-  branch.classList.replace('shrink-0', 'max-w-full');  // in a side bar too narrow even so, the branch's name ends in "…"
+  branch.classList.replace('shrink-0', 'max-w-full');
   return row(`${repo.repo} · ${repo.branch} · ${sync}`,
   h('span', { class: 'scm-repo-path min-w-0 flex-1 truncate text-label-small text-on-surface-variant', text: repo.short }),
   h('span', { class: 'flex min-w-0 shrink items-center gap-1' },
@@ -523,7 +515,6 @@ function repoRow(repo, shown) {
     withId(M3.iconButton({ icon: 'more_horiz', label: 'More Actions…' }), null, { 'data-repo-menu': repo.repo })));
 }
 
-// The commit input, one line that grows; the same field stays across paints, so typing never loses its place.
 function messageField(repo) {
   const field = SC.fields[repo.repo] ||= M3.textField({ variant: 'filled', grow: true, onInput: (v) => { SC.message[repo.repo] = v; } });
   Object.assign(field.input, { id: 'scm-message', placeholder: `Message (Ctrl+Enter to commit on ${repo.branch})`, ariaLabel: 'Commit message', value: SC.message[repo.repo] || '',
@@ -531,8 +522,6 @@ function messageField(repo) {
   return field;
 }
 
-// VS Code's action button: Commit while there is something to commit (Continue when a merge or rebase stopped), else
-// Publish Branch for a branch that tracks nothing, else Sync Changes when it is ahead or behind, else Commit, off.
 function actionButton(repo) {
   const changed = repo.files.length + repo.staged.length > 0, idle = !changed && !repo.state, wide = { class: 'w-full justify-center' };
   if (idle && !repo.detached && !repo.upstream) return withId(M3.button({ label: 'Publish Branch', icon: 'cloud_upload', onClick: () => publishBranch(repo) }), 'scm-commit-button', wide);
@@ -566,7 +555,6 @@ function paintScm() {
     const files = staged ? repo.staged : repo.files, row = (f, d) => fileRow(repo, f, d, staged);
     return list ? files.map((f) => row(f, depth)) : scmTree(files, staged ? `staged:${repo.repo}` : repo.repo, depth, row, (under) => groupActs(repo, under, staged));
   };
-  // with something staged, Changes holds VS Code's two groups, Staged Changes first
   const changes = (repo) => (!repo.staged.length ? group(repo, false, 0) : [
     scmSection('scm:staged', 'Staged Changes', repo.staged.length, () => group(repo, true, 1), groupActs(repo, repo.staged, true, 'All ')),
     repo.files.length > 0 && scmSection('scm:unstaged', 'Changes', repo.files.length, () => group(repo, false, 1), groupActs(repo, repo.files, false, 'All '))]);
@@ -596,7 +584,7 @@ function onScmClick(e) {
   return null;
 }
 
-const Scm = { refresh: scmRefresh };
+const Scm = { refresh: scmRefresh, discard: (repo, file) => discardAsk({ repo }, [file]), refreshCached: () => scmRefresh(false), changed: scmChanged, refreshed: scmRefreshed };
 addEventListener('DOMContentLoaded', () => {
   $('#grp-changes').append(h('div', { class: 'scm-commit-area flex flex-col gap-2 px-5 py-2 empty:hidden' }), h('div', { class: 'scm-list' }));
   Tree.mount($('#grp-repos'));
@@ -609,6 +597,6 @@ addEventListener('DOMContentLoaded', () => {
   $('#scm-commit').addEventListener('click', () => { const r = shownRepo(); if (r) commitShown(r); });
   $('#scm-refresh').addEventListener('click', scmRefresh);
   $('#scm-more').addEventListener('click', (e) => { const r = shownRepo(); if (r) repoMenu(r, e.currentTarget, true); });
-  addEventListener('focus', scmRefresh);  // a commit made in a terminal shows when the window is back in front
+  addEventListener('focus', scmRefresh);
   Panes.reloads(['repos', 'changes'], scmRefresh);
 });

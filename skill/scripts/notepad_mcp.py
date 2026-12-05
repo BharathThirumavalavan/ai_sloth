@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The task's notepad as tools of a session's own (ai_sloth tasks): read it, write an entry, change an entry; the
+HELP = """The task's notepad as tools of a session's own (ai_sloth tasks): read it, write an entry, change an entry; the
 user's global notepads (rules.py), which a session only reads; and the task's saved secrets, used but never shown.
 A small tool server over standard input and output (Model Context Protocol: one JSON message per line). It holds no
 rules of its own: every task notepad call runs `group.sh pad`, so the shell command and the tools can never disagree.
@@ -14,6 +14,10 @@ import subprocess
 import sys
 from pathlib import Path
 from urllib.parse import quote, quote_plus
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import progress_items
+import session_tools
 
 TEXT = {"type": "string"}
 TOOLS = [
@@ -59,7 +63,7 @@ TOOLS = [
          "slug": TEXT, "text": {**TEXT, "description": "The whole new text, as markdown"}, "summary": TEXT}}},
     {"name": "add_comment",
      "description": "Put a review comment on lines of the task's code, where the user sees it on the diff in the ai_sloth window. "
-                    "One comment per finding. A blocker or major finding, and every lint break, blocks the Review stage until the user resolves it. "
+                    "One comment per finding. A blocker or major finding blocks the Review stage until the user resolves it. "
                     "Point to it in chat as comment:<id>.",
      "inputSchema": {"type": "object", "required": ["file", "line", "body"], "properties": {
          "file": {**TEXT, "description": "The file, inside the task's folder, as app/src/a.ts"},
@@ -149,6 +153,19 @@ TOOLS = [
                     "over all its files, not only the changed lines. Answers the findings and what could not be checked; the user sees "
                     "the same on the Rules page.",
      "inputSchema": {"type": "object", "properties": {"repo": {**TEXT, "description": "The repository's folder name, as app; all of them if left out"}}}},
+    {"name": "lint_run",
+     "description": "Run the app's lint check and the repository's own lint command (app/lint.json) and save the run; "
+                    "answers only the findings that were not there when the task folder was made.",
+     "inputSchema": {"type": "object", "properties": {"repository": {
+         **TEXT, "description": "The repository's folder name, as app; every one changed in this step if left out"}}}},
+    {"name": "browser",
+     "description": "Drive ai_sloth's own browser to test through the real screens: open a URL, click or type into what a "
+                    "visible label or a selector names, read the page's text, save a screenshot in the task folder (for "
+                    "evidence), or read the page's console and network requests.",
+     "inputSchema": {"type": "object", "required": ["action"], "properties": {
+         "action": {"type": "string", "enum": ["open", "click", "type", "read", "screenshot", "console", "network"]},
+         "target": {**TEXT, "description": "The URL for open; a visible label or a selector for click, type and read"},
+         "text": {**TEXT, "description": "What to type, for type"}}}},
     {"name": "run_checks",
      "description": "The Testing stage's check: lint, each changed repository's build script, and its changed test files.",
      "inputSchema": {"type": "object", "properties": {}}},
@@ -184,7 +201,35 @@ TOOLS = [
     {"name": "sign_stage",
      "description": "Sign off the stage the task is at, saying what you checked. The user's stage card moves it on.",
      "inputSchema": {"type": "object", "required": ["stage", "what"], "properties": {"stage": {"type": "integer"}, "what": TEXT}}},
-]
+    {"name": "push_back",
+     "description": "When the user's choice works against your step's goal: a card saying what is wrong, why, a better option and what each "
+                    "costs. Never a refusal: the user picks, and you carry on with what they pick. Keeping their choice is saved as a decision with your advice.",
+     "inputSchema": {"type": "object", "required": ["request", "wrong", "why", "better", "cost_of_request", "cost_of_better"], "properties": {
+         "request": {**TEXT, "description": "What the user asked for, in their words"},
+         "wrong": {**TEXT, "description": "What is wrong with it"}, "why": {**TEXT, "description": "Why, against the step's goal"},
+         "better": {**TEXT, "description": "The better option"},
+         "cost_of_request": TEXT, "cost_of_better": TEXT,
+         "confirm": {"type": "boolean", "description": "True for security or data loss: keeping the choice needs the typed words 'yes, I accept'"}}}},
+    {"name": "skill_request",
+     "description": "A card asking the user to install a skill into ai_sloth for a step, from a GitHub link to the skill's folder or a local folder. "
+                    "Nothing is installed unless the user says yes.",
+     "inputSchema": {"type": "object", "required": ["skill", "step_id", "reason"], "properties": {
+         "skill": {**TEXT, "description": "https://github.com/<owner>/<repo>/tree/<branch or commit>/<path>, or a local folder with a SKILL.md"},
+         "step_id": TEXT, "reason": {**TEXT, "description": "What the step needs it for"}}}},
+    {"name": "add_word",
+     "description": "Add a word and its meaning to the task's word list. It waits for the user's yes; until then notes do not explain it. Never a card.",
+     "inputSchema": {"type": "object", "required": ["word", "meaning"], "properties": {"word": TEXT, "meaning": TEXT}}},
+    {"name": "learning_add",
+     "description": "Save a learning for this task, with what it came from. No card; the user may later keep it for its repository or everyone.",
+     "inputSchema": {"type": "object", "required": ["body"], "properties": {
+         "body": {**TEXT, "description": "The learning, one or two plain lines"},
+         "from": {**TEXT, "description": "What it was learned from, as an address (lint:f-12)"},
+         "repository": {**TEXT, "description": "The repository's folder name, as app; your own folder if left out"}}}},
+] + progress_items.TOOLS
+TOOLS += session_tools.TOOLS
+HIDDEN = {"reply_to_comment"}
+OFFERED = [t for t in TOOLS if t["name"] not in HIDDEN]
+ASKS = "ask-cards"
 WINDOW = {"send_message", "say", "send_diagram", "ask_approval", "submit_review", "write_report", "read_comments", "run_lint", "run_checks", "lint_repo",
           "show_file", "stage_status", "sign_stage", "add_comment", "add_doc"}
 
@@ -205,8 +250,6 @@ def guidelines(name):
 
 
 def forms(value):
-    """A value as a command's output may carry it: plain, base64 (with and without padding, URL-safe too), URL-encoded,
-    hex and JSON-escaped."""
     b = value.encode()
     out = {value, quote(value), quote(value, safe=""), quote_plus(value), b.hex(), b.hex().upper(), json.dumps(value)[1:-1]}
     for enc in (base64.b64encode(b).decode(), base64.urlsafe_b64encode(b).decode()):
@@ -221,7 +264,6 @@ def mask(text, values):
 
 
 def secret_values(g, names):
-    """{name: value} as the task's secrets.sh loads them, held in this process only; an unreadable one is empty."""
     done = subprocess.run(["bash", "-c", 'source "$1" >/dev/null 2>&1; shift; for n; do printf "%s\\0" "${!n-}"; done', "_", str(g / "secrets.sh"), *names],
                           capture_output=True, text=True, timeout=60)
     return dict(zip(names, done.stdout.split("\0")))
@@ -266,7 +308,7 @@ def use_secret(group, issue, role, g, a):
         except subprocess.TimeoutExpired:
             os.killpg(p.pid, signal.SIGKILL)
             out, said = p.communicate()[0], f"stopped after {limit} s"
-    except Exception as e:  # noqa: BLE001  only its kind: a message could carry what the command printed
+    except Exception as e:
         return False, f"use_secret could not run the command ({type(e).__name__})."
     text = mask(out.decode(errors="replace"), values.values())
     return p.returncode == 0, f"{said}\n{text[-20000:]}"
@@ -276,7 +318,6 @@ TERMINALS, TERM_NAME = 4, re.compile(r"[A-Za-z0-9-]{1,32}")
 
 
 def hc(*args):
-    """(worked, output or error) of one call to the terminal command, the one the sessions' prompt names."""
     import group_read as R
     try:
         done = subprocess.run([R.HC, *args], capture_output=True, text=True, timeout=30)
@@ -286,7 +327,6 @@ def hc(*args):
 
 
 def opened(issue):
-    """The names of the live terminals the task's sessions opened: <issue>-run-<name>, under the window's panel label."""
     ok, out = hc("ls", "--label", f"shell={issue}")
     try:
         found = json.loads(out).get("terminals", []) if ok else []
@@ -332,13 +372,176 @@ def close_terminal(issue, a):
     return (True, f"Terminal {name} is ended; its tab leaves the window.") if ok else (False, f"Not closed: {said}")
 
 
+def card_problems(options, recommended):
+    p = []
+    if not isinstance(options, list) or not 2 <= len(options) <= 4 or not all(isinstance(o, str) and o.strip() for o in options):
+        p.append("A card shows 2 to 4 options, each a plain line.")
+    elif recommended is not None and recommended not in options:
+        p.append("The recommendation is one of the options, or left out when there is none.")
+    return p
+
+
+def put_card(g, role, kind, title, body, options, recommended=None, confirm=False):
+    bad = card_problems(options, recommended)
+    if bad:
+        return False, " ".join(bad)
+    import disk
+    d = g / ASKS
+    d.mkdir(exist_ok=True)
+    with disk.locked(d / ".lock"):
+        cid = f"a{len(list(d.glob('a*.json'))) + 1}"
+        card = {"id": cid, "kind": kind, "by": f"agent:{role}", "at": disk.now(), "title": title, "body": body, "options": options,
+                **({"recommended": recommended} if recommended else {}), "confirm": bool(confirm), "answer": None}
+        os.mkfifo(d / f"{cid}.wait")
+        (d / f"{cid}.json").write_text(json.dumps(card, indent=1, ensure_ascii=False) + "\n")
+    return True, f"Card {cid} waits for the user's pick in the chat; this call returns their answer."
+
+
+WAITING = re.compile(r"Card (a\d+) waits for the user's pick")
+
+
+def wait_answer(g, cid):
+    pipe = g / ASKS / f"{cid}.wait"
+    try:
+        with open(pipe) as fh:
+            said = fh.read().strip()
+    finally:
+        pipe.unlink(missing_ok=True)
+    return said or f"Card {cid} was closed with no answer."
+
+
+def missing(a, keys):
+    gone = [k for k in keys if not str(a.get(k) or "").strip()]
+    return f"Needs {', '.join(gone)}." if gone else ""
+
+
+def push_back(g, role, a):
+    keys = ("request", "wrong", "why", "better", "cost_of_request", "cost_of_better")
+    if missing(a, keys):
+        return False, missing(a, keys)
+    body = {k: str(a[k]).strip() for k in keys}
+    options = [f"Keep your choice: {body['request']}", f"Take the advice: {body['better']}"]
+    return put_card(g, role, "push_back", "Before we go on: a better way?", body, options, options[1], a.get("confirm") is True)
+
+
+def skill_request(g, role, a):
+    import skill_install as S
+    if missing(a, ("skill", "step_id", "reason")):
+        return False, missing(a, ("skill", "step_id", "reason"))
+    skill = str(a["skill"]).strip()
+    if not (S.LINK.fullmatch(skill) or (Path(skill).expanduser() / "SKILL.md").is_file()):
+        return False, "skill is a GitHub link to a skill's folder (https://github.com/<owner>/<repo>/tree/<branch or commit>/<path>) or a local folder with a SKILL.md."
+    body = {"skill": skill, "step_id": str(a["step_id"]), "reason": str(a["reason"])}
+    return put_card(g, role, "skill_request", f"Install a skill for the {body['step_id']} step?", body, ["Install it", "Do not install it"])
+
+
+def repository_url(g, role, folder):
+    cwd = (json.loads((g / "group.json").read_text()).get("cwd") or {})
+    r = subprocess.run(["git", "-C", str(Path(cwd.get(role) or cwd.get("coordinator") or "/", folder or ".")), "remote", "get-url", "origin"],
+                       capture_output=True, text=True, timeout=20)
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def learning_add(g, role, a):
+    import db
+    if missing(a, ("body",)):
+        return False, missing(a, ("body",))
+    lid = db.add_learning(task_id=g.name, repository=repository_url(g, role, str(a.get("repository") or "")) or None, body=str(a["body"]).strip(),
+                          by=f"agent:{role}", from_address=str(a.get("from") or "").strip() or None)
+    db.add_change(g, f"agent:{role}", f"learning:{lid}", "create")
+    return True, f"Learning {lid} is saved for this task; the user may keep it for its repository or everyone."
+
+
+def add_word(g, role, a):
+    import db
+    import sqlite3
+    if missing(a, ("word", "meaning")):
+        return False, missing(a, ("word", "meaning"))
+    word = str(a["word"]).strip().lower()
+    try:
+        db.add_word(g, word=word, meaning=str(a["meaning"]).strip(), by=f"agent:{role}")
+    except sqlite3.IntegrityError:
+        return False, f"{word} is already on the task's word list."
+    db.add_change(g, f"agent:{role}", f"word:{word}", "create")
+    return True, f"{word} is on the task's word list, waiting for the user's yes; notes do not explain it until then."
+
+
+CARD_TOOLS = {"push_back": push_back, "skill_request": skill_request, "learning_add": learning_add, "add_word": add_word}
+
+
+def answer_skill_request(g: Path, body: dict, option: int) -> tuple:
+    import skill_install
+    if option != 1:
+        return True, f"The user said no to installing {body['skill']}."
+    ok, said = skill_install.install(body["skill"])
+    if not ok:
+        return False, said
+    return True, f"{said} {skill_install.add_to_step(body['step_id'], skill_install.name_of(body['skill']))[1]}"
+
+
+def answer_user_skill(g: Path, body: dict, option: int) -> tuple:
+    import user_skills
+    return user_skills.answer(g, body, option)
+
+
+def answer_user_skill_restart(g: Path, body: dict, option: int) -> tuple:
+    import user_skills
+    return user_skills.answer_restart(g, body, option)
+
+
+SKILL_ANSWERS = {"skill_request": answer_skill_request, "user_skill": answer_user_skill,
+                 "user_skill_restart": answer_user_skill_restart}
+
+
+def answer_card(g, cid, n, typed=""):
+    import db
+    import disk
+    f = g / ASKS / f"{cid}.json"
+    if not re.fullmatch(r"a\d+", cid) or not f.is_file():
+        return False, f"There is no card {cid}."
+    with disk.locked(g / ASKS / ".lock"):
+        card = json.loads(f.read_text())
+        b = card["body"]
+        if card["answer"] is not None:
+            return False, f"Card {cid} is already answered."
+        if not 1 <= n <= len(card["options"]):
+            return False, f"Card {cid} has options 1 to {len(card['options'])}."
+        if card["kind"] == "push_back" and n == 1:
+            if card["confirm"] and typed.strip().lower() != "yes, i accept":
+                return False, "This choice risks security or data: type 'yes, I accept' to keep it."
+            said = f"You chose {b['request']} over my advice {b['better']}."
+            db.add_decision(g, what=b["request"], reason=said, advice=b["better"], by="user")
+        elif card["kind"] == "push_back":
+            said = f"You took the advice: {b['better']}."
+            db.add_decision(g, what=b["better"], reason=b["why"], by="user")
+        elif card["kind"] in SKILL_ANSWERS:
+            ok, said = SKILL_ANSWERS[card["kind"]](g, b, n)
+            if not ok:
+                return False, said
+        elif card["kind"] in session_tools.card_tools.ANSWERS:
+            done, said = session_tools.card_tools.ANSWERS[card["kind"]](g, b, n, typed)
+            if not done:
+                return False, said
+        else:
+            return False, f"Card {cid} is a {card['kind']} card, which is not answered here."
+        card["answer"] = {"option": n, "at": disk.now()}
+        f.write_text(json.dumps(card, indent=1, ensure_ascii=False) + "\n")
+    db.add_change(g, "user", f"card:{cid}", "update")
+    if card["kind"] in ("plan", "cases"):
+        picked = card["options"][n - 1] + (f": {typed.strip()}" if typed.strip() else "")
+        db.add_activity(g, card["kind"], str(card.get("by", "")).removeprefix("agent:"), card["title"], picked, f"card:{cid}")
+    if card["kind"] == "user_skill" and n == 1:
+        import user_skills
+        user_skills.ask_restart(g, b)
+    return True, said
+
+
 def comment(group, issue, *args):
-    """One comments.py call through group.sh comment, as the session."""
     return pad(group, issue, *args, verb="comment")
 
 
 def call(group, issue, role, name, a):
-    by = f"reviewer:{a['reviewer']}" if role == "tester" and a.get("reviewer") in ("thermos", "sonarqube") else f"agent:{role}"  # the tester runs the reviews
+    by = f"reviewer:{a['reviewer']}" if role == "tester" and a.get("reviewer") in ("thermos", "sonarqube") else f"agent:{role}"
     if name == "update_doc":
         return pad(group, issue, "update", f"agent:{role}", str(a.get("slug", "")), str(a.get("text", "")), *([str(a["summary"])] if a.get("summary") else []), verb="doc")
     if name == "reply_to_comment":
@@ -349,6 +552,12 @@ def call(group, issue, role, name, a):
         return comment(group, issue, "status", str(a.get("id", "")), f"agent:{role}", "resolved_by_ai", str(a.get("body", "")))
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     g = Path(os.environ.get("SHARED_SPACE_ROOT") or "~/.claude/shared-spaces").expanduser() / issue
+    if name in CARD_TOOLS:
+        return CARD_TOOLS[name](g, role, a)
+    if name in progress_items.NAMES:
+        return progress_items.call(g, role, name, a)
+    if name in session_tools.NAMES:
+        return session_tools.call(g, role, name, a)
     if name in ("progress_update", "progress_board", "set_reminder", "list_messages"):
         import activity
         return activity.tool(g, role, name, a)
@@ -362,6 +571,12 @@ def call(group, issue, role, name, a):
         found = sorted(cards.secret_names(g))
         return True, (f"Saved secrets you can use with use_secret: {', '.join(found)}" if found else
                       "No secrets are saved for this task. Ask the user in a note to add one (the window's Secrets, or ai_sloth secret add NAME).")
+    if name == "lint_run":
+        import lint_run
+        return lint_run.run(g, role, str(a.get("repository") or ""))
+    if name == "browser":
+        import browser_tool
+        return browser_tool.run(g, a)
     if name == "use_secret":
         return use_secret(group, issue, role, g, a)
     if name == "open_terminal":
@@ -374,12 +589,23 @@ def call(group, issue, role, name, a):
     if name == "read":
         return pad(group, issue)
     if name == "write":
-        return pad(group, issue, role, "write", str(a.get("title", "")), str(a.get("text", "")))  # "write": a title is never read as an action
+        return pad(group, issue, role, "write", str(a.get("title", "")), str(a.get("text", "")))
     if name == "edit":
         return pad(group, issue, role, "edit", str(a.get("id", "")), str(a.get("title", "")), str(a.get("text", "")))
     if name == "guidelines":
         return guidelines(str(a.get("name") or ""))
     return False, f"There is no notepad tool called {name}."
+
+
+def blocked_tools(issue: str, role: str) -> set:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import step_files
+    import steps
+    step = step_files.step_of(Path(os.environ.get("SHARED_SPACE_ROOT") or "~/.claude/shared-spaces").expanduser() / issue, role)
+    if not step:
+        return set()
+    spec = {t["name"] for t in json.loads((steps.ROOT / "app" / "tools.json").read_text())["tools"]}
+    return spec - set((steps.load()[0].get(step["step_id"]) or {}).get("app_tools") or [])
 
 
 def answer(group, issue, role, req):
@@ -390,16 +616,29 @@ def answer(group, issue, role, req):
     if method == "ping":
         return {}
     if method == "tools/list":
-        return {"tools": TOOLS}
+        blocked = blocked_tools(issue, role)
+        return {"tools": [t for t in OFFERED if t["name"] not in blocked]}
+    if method == "tools/call" and p.get("name") in blocked_tools(issue, role):
+        text = f"This step's file does not list {p.get('name')} among its tools, so this session cannot use it."
+        return {"content": [{"type": "text", "text": text}], "isError": True}
     if method == "tools/call":
         ok, text = call(group, issue, role, p.get("name"), p.get("arguments") or {})
+        made = WAITING.match(text) if ok and p.get("name") in CARD_TOOLS else None
+        if made:
+            text = wait_answer(Path(os.environ.get("SHARED_SPACE_ROOT") or "~/.claude/shared-spaces").expanduser() / issue, made.group(1))
         return {"content": [{"type": "text", "text": text}], "isError": not ok}
     raise LookupError(method)
 
 
 def main(argv):
+    if argv[1:2] == ["answer"] and len(argv) in (5, 6) and argv[4].isdigit():
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        g = Path(os.environ.get("SHARED_SPACE_ROOT") or "~/.claude/shared-spaces").expanduser() / argv[2]
+        ok, said = answer_card(g, argv[3], int(argv[4]), argv[5] if len(argv) == 6 else "")
+        print(said)
+        return 0 if ok else 1
     if len(argv) != 4:
-        print(__doc__, file=sys.stderr)
+        print(HELP, file=sys.stderr)
         return 2
     for line in sys.stdin:
         try:
@@ -407,12 +646,12 @@ def main(argv):
         except ValueError:
             continue
         if not isinstance(req, dict) or "id" not in req:
-            continue  # a notification: nothing to answer
+            continue
         try:
             out = {"result": answer(*argv[1:], req)}
         except LookupError as e:
             out = {"error": {"code": -32601, "message": f"unknown method: {e}"}}
-        except Exception as e:  # noqa: BLE001  one bad call never ends the server
+        except Exception as e:
             out = {"error": {"code": -32603, "message": str(e)}}
         print(json.dumps({"jsonrpc": "2.0", "id": req["id"], **out}), flush=True)
     return 0

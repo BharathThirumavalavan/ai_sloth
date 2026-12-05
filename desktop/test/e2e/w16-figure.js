@@ -1,5 +1,3 @@
-// W16: a report's Mermaid fences drawn as pictures (figure.js), a diagram that steps through its frames and the charts.
-// The figures are put on a box of their own over the page, built from md.js's tree the way the window builds one.
 module.exports = (step, T) => {
   const { assert } = T;
   const FLOW = ['flowchart LR', '%% step', '  ask[The ask] --> plan[Plan, version 2]', '%% step', '  plan --> build[Build]',

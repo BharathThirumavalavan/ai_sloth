@@ -1,7 +1,4 @@
 #!/usr/bin/env python3
-"""The command's own reading of `start [id] [folder]`, and the secrets loader, with stand-ins for the session engine
-and for gpg: no session is started and no real secret is read.
-Run:  python3 test/test_cli.py"""
 import os
 import shutil
 import subprocess
@@ -30,11 +27,9 @@ def tool(path, text):
     path.chmod(0o755)
 
 
-# ---- start [id] [folder]: the folder is the word in the folder's place ---------------------------------------------
 SKILL, SPACES, HOME_DIR, OTHER = D / "skill", D / "spaces", D / "here", D / "other place"
 for d in (SPACES, HOME_DIR / "frontend", OTHER):
     d.mkdir(parents=True)
-# the engine's stand-in: `team <task> <folder>` makes the task's folder, as the real one does
 tool(SKILL / "scripts" / "group.sh", '#!/bin/sh\n[ "$1" = team ] || exit 0\nmkdir -p "$SHARED_SPACE_ROOT/$2"\n'
      'jq -n --arg f "$3" \'{cwd: {coordinator: $f}}\' >"$SHARED_SPACE_ROOT/$2/group.json"\n')
 (SKILL / "scripts" / "settings.py").write_text("")
@@ -43,7 +38,6 @@ ENV = {**os.environ, "CLAUDE_GROUP_SKILL": str(SKILL), "SHARED_SPACE_ROOT": str(
 
 
 def start(*args):
-    """(exit code, what it said first, without the list of sessions)."""
     r = subprocess.run([str(HERE.parent / "ai_sloth"), "start", *args], cwd=HOME_DIR, env=ENV, capture_output=True, text=True)
     return r.returncode, ((r.stdout if r.returncode == 0 else r.stderr).strip().splitlines() or [""])[0].split(": coordinator")[0]
 
@@ -57,7 +51,6 @@ check("start <id> <no such folder>: refused in words, nothing is started", (star
       ((1, "ai_sloth: no such folder: nowhere (the id comes first, then the folder: ai_sloth start [id] [folder])"), False))
 check("start with three words: refused", start("a", ".", "b"), (1, "ai_sloth: give one id and one folder at most (got: a . b)"))
 
-# ---- secrets.sh: a secret that cannot be unlocked is said by name and never set ------------------------------------
 TASK, SECRETS = D / "tasks" / "sloth-x", "creden" + "tials"
 for name in ("GOOD", "BROKEN", "EMPTY"):
     (TASK / SECRETS).mkdir(parents=True, exist_ok=True)

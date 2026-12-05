@@ -4,7 +4,6 @@
 #peek-info { grid-column: 2; grid-row: 1 / 3; width: min(320px, 36cqw); overflow-y: auto; }
 #peek-info:empty { display: none; }
 #prompt-card { grid-column: 2; grid-row: 3; width: min(320px, 36cqw); }
-/* a narrow page: the screen on top, its facts and a waiting question under it */
 #page-session { container: session-page / inline-size; }
 @container session-page (max-width: 640px) {
   #view-peek { grid-template-rows: auto minmax(10rem, 1fr) max-content max-content; }

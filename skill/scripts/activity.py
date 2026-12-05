@@ -1,7 +1,4 @@
 #!/usr/bin/env python3
-"""Agent activity in ai_sloth tasks: the reply timer, the progress board, the reminders of background agents and the
-Agent Smith log.
-Usage: activity.py hook <group> <issue> <role> (the hook's input on stdin) | activity.py ping <group> <issue>"""
 import json
 import math
 import re
@@ -11,7 +8,13 @@ import time
 from pathlib import Path
 
 import group_read as R
+import lint_run
 import stages
+import step_files
+
+HELP = """Agent activity in ai_sloth tasks: the reply timer, the progress board, the reminders of background agents and the
+Agent Smith log.
+Usage: activity.py hook <group> <issue> <role> (the hook's input on stdin) | activity.py ping <group> <issue>"""
 
 DONE = "notes/nudged.jsonl"
 RETRY_S = 10
@@ -33,7 +36,6 @@ def waiting(g):
 
 
 def later(g, issue, secs):
-    """A process of its own, so the ping outlives the hook."""
     subprocess.Popen(["sh", "-c", f'sleep {int(secs)}; exec "$0" "$@"', sys.executable, __file__, "ping", str(g), issue],
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
@@ -51,7 +53,7 @@ def ping(g, issue):
     if not any(u["late"] for u in waiting(g)):
         return
     if R.at_prompt(R.hc("read", f"{issue}-coordinator") or ""):
-        return retry(g, issue)  # typed text would answer the question on its screen
+        return retry(g, issue)
     gs = Path(__file__).resolve().parent / "group.sh"
     with locked(g):
         for u in waiting(g):
@@ -64,7 +66,6 @@ def ping(g, issue):
 
 
 def on_stop(g, issue):
-    """Words in the coordinator's terminal are no reply, so a message still waiting keeps its timer."""
     left = waiting(g)
     if left:
         later(g, issue, max(1, int(R.REPLY_LIMIT) + 1 - max(u["waited"] for u in left)))
@@ -101,7 +102,6 @@ def update(g, role, agent, working_on, progress=None, from_message=None, state="
 
 
 def board(g):
-    """Each agent's last row, in the order the agents first showed up."""
     return list({r.get("agent"): r for r in R.jsonl(g / "progress.jsonl")}.values())
 
 
@@ -148,7 +148,6 @@ def tie(rems, agent, aid):
 
 
 def tied_now(rems, event):
-    """An agent's hook id arrives only in the answer to the Agent call that starts it, or in its own progress_update."""
     args, aid = event.get("tool_input") or {}, event.get("agent_id")
     if aid:
         return event.get("tool_name") == "mcp__notepad__progress_update" and args.get("agent") in rems and tie(rems, args["agent"], aid)
@@ -159,7 +158,6 @@ def tied_now(rems, event):
 
 
 def remind(g, role, event):
-    """A reminder not tied to a hook id yet reaches any subagent not tied to another agent."""
     if not (g / "reminders.json").exists():
         return ""
     aid, t = event.get("agent_id"), time.time()
@@ -179,8 +177,6 @@ def remind(g, role, event):
 
 
 def smith_answered(g, role, event):
-    """An Agent Smith question a session or its helper asked, with the answer the tool handed back, or why the call
-    failed: smith.jsonl."""
     if not str(event.get("tool_name", "")).endswith("__ask_agent_smith"):
         return
     row = {"at": R.now(), "role": role, "q": str((event.get("tool_input") or {}).get("message", ""))}
@@ -197,11 +193,14 @@ TAG, PREFIX = re.compile(r"</?hc\b[^>]*>"), re.compile(r"^(?:\[(?:group|from the
 
 
 def handed(g, role, prompt):
-    """Work reaches a builder or tester typed into its terminal ([group t1] BUILD Point 3 ...), seen by no task file:
-    each such message becomes its progress board row, which the window reads as what the session is on."""
     line = PREFIX.sub("", next((x.strip() for x in TAG.sub("", str(prompt or "")).splitlines() if x.strip()), ""))
     if line and not line.startswith(("<", "You are the ")):
         update(g, role, role, line[:200])
+
+
+def after_tool(g: Path, role: str, event: dict) -> str:
+    step_files.record(g, role, event)
+    return " ".join(x for x in (remind(g, role, event), lint_run.after_slice(g, role, event)) if x)
 
 
 def hook(g, issue, role, event):
@@ -214,7 +213,12 @@ def hook(g, issue, role, event):
             on_stop(g, issue)
         else:
             ping(g, issue)
-    due = remind(g, role, event) if event.get("hook_event_name") == "PostToolUse" else ""
+    if event.get("hook_event_name") == "UserPromptSubmit" and role == "coordinator":
+        import comments
+        waiting = comments.take_delivered(g, role)
+        if waiting:
+            return json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": waiting}})
+    due = after_tool(g, role, event) if event.get("hook_event_name") == "PostToolUse" else ""
     return json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": due}}) if due else ""
 
 
@@ -231,7 +235,7 @@ def main(argv):
     if len(argv) == 3 and argv[0] == "ping":
         ping(Path(argv[1]), argv[2])
         return 0
-    print(__doc__, file=sys.stderr)
+    print(HELP, file=sys.stderr)
     return 2
 
 

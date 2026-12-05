@@ -1,9 +1,6 @@
-// A report's Mermaid diagrams and charts. md.js leaves each as a figure holding its source as text; drawAll turns it
-// into pictures (one <img> per step), so nothing a session writes ever becomes the page's own markup.
 (function (root) {
   const STEP = /^\s*%%\s*step\b/i;
 
-  // '%% step' lines cut a diagram into frames: frame k is everything before the marker after its own, the last is all.
   function frames(source) {
     const lines = String(source).split('\n');
     const marks = lines.flatMap((line, i) => (STEP.test(line) ? [i] : []));
@@ -16,7 +13,7 @@
   const CONFIG = {
     startOnLoad: false, securityLevel: 'strict', htmlLabels: false, flowchart: { htmlLabels: false }, suppressErrorRendering: true,
     fontFamily: FONT, theme: 'base', xyChart: { titleFontSize: 14 },
-    themeCSS: '.flowchart-link { stroke-width: 1.5px; } .node rect { rx: 12px; ry: 12px; } .edgeLabel rect { opacity: 1; }',  // a 1px line between two pixel rows reads as dotted
+    themeCSS: '.flowchart-link { stroke-width: 1.5px; } .node rect { rx: 12px; ry: 12px; } .edgeLabel rect { opacity: 1; }',
     themeVariables: {
       darkMode: true, background: C.bg, fontFamily: FONT, fontSize: '13px',
       primaryColor: C.box, primaryTextColor: C.text, primaryBorderColor: C.edge, secondaryColor: C.band, tertiaryColor: C.bg,
@@ -30,7 +27,6 @@
     },
   };
 
-  // A diagram that opens as a whiteboard is drawn on its card: the boxes and the edge labels take the card's tone, so only their lines show.
   const CARD = '#272b2b';
   const ON_CARD = { ...CONFIG, themeVariables: { ...CONFIG.themeVariables, primaryColor: CARD, primaryBorderColor: C.text, lineColor: C.text, edgeLabelBackground: CARD } };
 
@@ -41,13 +37,11 @@
     s.onerror = () => { lib = null; fail(new Error('the diagram library did not load')); };
     document.head.append(s);
   }));
-  // A picture is a document of its own and cannot reach the page's fonts, so the window's font goes inside it.
   const fontFace = () => (font ||= fetch('fonts/quicksand-latin-400-normal.woff2')
     .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
     .then((b) => `@font-face { font-family: 'Quicksand'; src: url(data:font/woff2;base64,${btoa(String.fromCharCode(...new Uint8Array(b)))}); }`)
     .catch(() => ''));
 
-  // Mermaid's drawing, read into a detached document (nothing in it runs), sized to its own box, as a data address.
   async function picture(mermaid, source) {
     mermaid.initialize(BOARD.test(source) ? ON_CARD : CONFIG);
     const { svg } = await mermaid.render(`fig-${++seq}`, source);
@@ -60,18 +54,13 @@
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(el))}`;
   }
 
-  // ---- the whiteboard: a flowchart, state, class or entity-relationship diagram can be opened as an editable board
-  // (Excalidraw, vendor/whiteboard, loaded only now). Its edits are kept in the task's folder with a short text outline,
-  // which is all an agent reads. A diagram of steps stays a picture, as does every other type.
   const BOARD = /^\s*(?:%%[^\n]*\n\s*)*(flowchart|graph|stateDiagram(?:-v2)?|classDiagram(?:-v2)?|erDiagram)\b/;
-  // 16 hex characters from the diagram's text: the key its board is kept under (two 32-bit FNV-1a hashes with different starts)
   function key16(text) {
     let a = 0x811c9dc5, b = 0x01000193;
     for (let i = 0; i < text.length; i++) { a = Math.imul(a ^ text.charCodeAt(i), 0x01000193) >>> 0; b = Math.imul(b ^ text.charCodeAt(i), 0x85ebca6b) >>> 0; }
     return a.toString(16).padStart(8, '0') + b.toString(16).padStart(8, '0');
   }
   let board = null;
-  // Excalidraw reads where its fonts are when it loads, so the place is set before it does: ours, never the network
   const loadBoard = () => (board ||= Promise.resolve((root.EXCALIDRAW_ASSET_PATH = new URL('vendor/whiteboard/', document.baseURI).href)).then(() => import('./vendor/whiteboard/whiteboard.js')).then((m) => {
     document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'vendor/whiteboard/whiteboard.css' }));
     return m;
@@ -85,7 +74,7 @@
       let timer = null, last = '';
       const save = (els) => {
         const scene = { elements: els.filter((e) => !e.isDeleted) }, text = JSON.stringify(scene);
-        if (text === last) return;  // a board only looked at is not saved again
+        if (text === last) return;
         last = text;
         clearTimeout(timer);
         timer = setTimeout(() => root.sloth.call('whiteboard_save', { key, scene, outline: root.Outline.outline(scene.elements) }), 800);
@@ -100,7 +89,6 @@
   const make = (tag, cls, kids = []) => { const e = document.createElement(tag); e.className = cls; e.append(...kids); return e; };
   const button = (label, onclick) => Object.assign(make('button', 'tiny', [label]), { type: 'button', onclick });
 
-  // Back, "k of n", Next and Play under a figure of steps. Reduced motion: Play is off and the whole diagram shows.
   function steps(imgs) {
     const n = imgs.length, still = root.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     let at = 0, timer = null;
@@ -117,7 +105,7 @@
       if (at === n - 1) show(0);
       play.textContent = 'Pause';
       timer = setInterval(() => {
-        if (!count.isConnected) return stop();  // the figure left the page while playing
+        if (!count.isConnected) return stop();
         show(at + 1);
         if (at === n - 1) stop();
       }, 1500);
@@ -152,7 +140,6 @@
     }
   }
 
-  // Every figure under `within` not drawn yet; resolves once they all show. Safe to call again after each repaint.
   function drawAll(within = document) {
     const figs = [...within.querySelectorAll('figure.mermaid:not([data-drawn])')];
     for (const f of figs) f.dataset.drawn = '';

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The user's terminal for a session group (ai-plier), no AI: a header with what waits, the steps, the plan as one
+USAGE = """The user's terminal for a session group (ai-plier), no AI: a header with what waits, the steps, the plan as one
 foldable row, one running chat (notes on the left, the user's lines on a grey band on the right), the question that
 waits pinned above the input, and a one-line footer with the issue's links and servers. A hidden side bar (ctrl+b)
 holds three folding groups: Steps, Changes (files not committed; a click shows the diff, read only) and Team (a click
@@ -37,9 +37,6 @@ from textual.widget import Widget
 from textual.widgets import ContentSwitcher, Input, Markdown, Static
 from textual.widgets._markdown import MarkdownTable, MarkdownTableContent
 
-# Textual squeezes table columns to fit the screen, wrapping cells word by word. Keep each column at its own width
-# (capped by CSS below) so a table wider than the screen scrolls sideways instead.
-# shortcut: patches a private Textual class (8.2); if an upgrade breaks it, tables only go back to wrapping.
 _pre_layout = MarkdownTableContent.pre_layout
 
 
@@ -51,8 +48,6 @@ def _no_squeeze(self, layout):
 MarkdownTableContent.pre_layout = _no_squeeze
 
 
-# A wide table with no scroll bar: shift+wheel scrolls it (Textual's own), a click focuses it so ← and → scroll it, any
-# other key goes back to the input line, and a dim "→ more" on its right edge says more is hidden there.
 def _table_hint(self, *_):
     more = self.max_scroll_x > 0
     self.set_class(more, "overflows")
@@ -76,46 +71,40 @@ MarkdownTable.on_resize = _table_hint
 MarkdownTable.on_key = _table_key
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import group_read  # noqa: E402  for its HC: the one herdr path every call uses, also when a test swaps it
-from group_read import (  # noqa: E402  how a group is read: its files, its terminals, its diffs
+import group_read
+from group_read import (
     ago, ANSI, approval, at_prompt, changed_files, decorate, diff_lines, file_diff, files_stamp, glimpse,
     group_links, hc, hc_ok, HC_TIMEOUT, hm, jsonl, KINDS, load, mirror_lines, note_heading, note_title, now,
     numbered_of, open_questions, plan_parts, ports_up, prompt_lines, question_parts, read_plan, record, ROLES,
     roles_of, screen_helpers, session_dir, session_helpers, side_by_side, smith_chat, stage_of, STAGES,
     team_snapshot, tree_rows, user_line)
-from talk_render import blocks  # noqa: E402  notes are one part per line; this keeps them apart in markdown
-from note_words import known_terms, words  # noqa: E402  one table of the team's words, shared with the note script
+from talk_render import blocks
+from note_words import known_terms, words
 
 PREFS = Path(os.environ.get("CLAUDE_GROUP_TALK_PREFS", "~/.local/share/claude-group/talk-prefs.json")).expanduser()
-# One accent (teal) for the name, the ❯ prompt and the current step; amber only for what waits for the user; green and
-# red for pass, fail and diff lines. Grounds and text greys as in the design.
 BG, SIDE, BAND, ASKBG = "#1a1b1e", "#17181b", "#2b2d31", "#222327"
 TEXT, BODY, DIM, DIM2, FAINT, TREE = "#e6e6e6", "#b8bbc0", "#7a7d83", "#8d9096", "#5f6268", "#4a4d53"
 ACCENT, ACCENT2, AQUA, AMBER, GREEN, RED, WORKING = "#2aa3b5", "#167d8d", "#b9e4e8", "#d9b25f", "#7fbf8f", "#e08a7a", "#d9a06a"
-# A terminal's state: icon, word, colour. The icon differs per state, so colour is never the only sign.
 STATES = {"working": ("●", "working", ACCENT), "idle": ("○", "idle", DIM), "waiting": ("▲", "at a prompt", AMBER),
           "stopped": ("■", "stopped", RED)}
 
 
-STAGE_BG = BAND  # the current step's soft grey band
+STAGE_BG = BAND
 
 
 def put(widget, content):
-    """Update a widget only when what it shows changes: polls repaint nothing that stayed the same (no flicker)."""
     if getattr(widget, "_shown", None) != content:
         widget._shown = content
         widget.update(content)
-        widget.set_class(not content, "empty")  # an empty status line takes no row
+        widget.set_class(not content, "empty")
 
 
 def linked(t, text, url, style):
-    """Text that opens url on a click or ctrl+click (meta for this app, and an OSC 8 link for the terminal)."""
     t.append(text, style=Style.parse(style) + Style(link=url, meta={"url": url}) if url else style)
     return t
 
 
 def summary_line(links, roles=ROLES):
-    """The footer's left side: Linear, pull requests, servers (and artifacts when there are any)."""
     d, t = dict(links), Text()
     parts = []
     lin = d.get("LINEAR") or []
@@ -142,9 +131,8 @@ def summary_line(links, roles=ROLES):
 
 
 DIFF_BG = {"+": "#1f2b23", "-": "#2d2124"}
-FILLER = "#202125"  # the shaded cell facing a line the other side added or removed
+FILLER = "#202125"
 def diff_text(rows, width=400):
-    """Rows as lines: a dim number, the sign, the text; added and removed lines on a tinted band to the edge."""
     t = Text(no_wrap=True, overflow="crop")
     for i, r in enumerate(rows):
         i and t.append("\n")
@@ -157,7 +145,7 @@ def diff_text(rows, width=400):
             continue
         bg = f" on {DIFF_BG[s]}" if s in DIFF_BG else ""
         line = body.expandtabs(4)
-        if len(line) > width - 8:  # cut, never wrap: rows stay level across both columns
+        if len(line) > width - 8:
             line = line[:max(0, width - 9)] + "…"
         t.append(f"{'' if n is None else n:>5} ", style=FAINT + bg)
         t.append(f"{s} ", style=(GREEN if s == "+" else RED if s == "-" else FAINT) + bg)
@@ -166,7 +154,6 @@ def diff_text(rows, width=400):
 
 
 def mirror_text(lines):
-    """Claude Code's colours: the screen's own when hc read gives them, else by the line's first mark."""
     t = Text(no_wrap=True, overflow="crop")
     for i, l in enumerate(lines):
         i and t.append("\n")
@@ -181,8 +168,6 @@ def mirror_text(lines):
 
 INLINE = re.compile(r"\*\*(.+?)\*\*|\[([^\]]+)\]\(([^)]+)\)")
 def note_text(md):
-    """A note without a table as one rich text: bold, bullets, links (a click opens them). One widget per note instead
-    of a Markdown tree of one widget per line keeps a long chat light to scroll."""
     t = Text()
     for i, line in enumerate(l for l in md.splitlines() if l.strip()):
         i and t.append("\n")
@@ -202,7 +187,6 @@ def note_text(md):
     return t
 
 class Row(Static):
-    """One line: text on the left, dim text on the right edge, optional lines under it. Repaints only on a change."""
 
     def __init__(self, left="", right="", below=None, **kw):
         super().__init__(**kw)
@@ -220,17 +204,17 @@ class Row(Static):
         left, right, below = self.parts
         w = self.content_region.width or self.size.width or 80
         left = left.copy()
-        if self.has_class("current"):  # the picked row: bright text on its band, as the design marks it
+        if self.has_class("current"):
             left.spans = [Span(x.start, x.end, TEXT) if str(x.style) in (DIM, DIM2, FAINT) else x for x in left.spans]
         under = None
         if right.cell_len and self.has_class("title") and left.cell_len + right.cell_len + 2 > w:
-            under, right = right, Text()  # title and detail don't fit together: the title takes the full width, the detail goes under it
+            under, right = right, Text()
         if right.cell_len and w - right.cell_len - 2 < min(left.cell_len, 20):
-            short = getattr(self, "short", None)  # too narrow for both: a short form (a card's state shape), else none
+            short = getattr(self, "short", None)
             right = short if short is not None and w - short.cell_len - 2 >= min(left.cell_len, 20) else Text()
         room = max(1, w - right.cell_len - (2 if right.cell_len else 0))
         more = []
-        if left.cell_len > room and self.has_class("title"):  # a long title wraps, its next lines under its first word
+        if left.cell_len > room and self.has_class("title"):
             indent = next((i for i, c in enumerate(left.plain) if c.isalnum()), 0)
             lines = left[indent:].wrap(self.app.console, max(1, room - indent))
             left = left[:indent] + lines[0]
@@ -278,7 +262,7 @@ class Help(ModalScreen):
         t = Text("Keys\n\n", style=DIM)
         for key, what in HELP:
             t.append(f"{key:<13}", style=ACCENT)
-            t.append("\n".join(textwrap.wrap(what, 82, subsequent_indent=" " * 13)) + "\n", style=TEXT)  # 96 wide at most
+            t.append("\n".join(textwrap.wrap(what, 82, subsequent_indent=" " * 13)) + "\n", style=TEXT)
         t.append("\nThis screen never answers a session's prompt; the bell names the command that opens it.\n"
                  "Esc, ? or a click closes this help.", style=DIM)
         yield Static(t, id="help")
@@ -288,12 +272,10 @@ class Help(ModalScreen):
 
 
 def selected_text(screen):
-    """The selection as a terminal would copy it: widgets side by side on one line (table cells) joined by a tab, not
-    a newline, and no padding at line ends."""
     def part(w, sel):
         try:
             return w.get_selection(sel)
-        except IndexError:  # Textual counts a wrapped table cell's lines on screen, not in its text: take the cell
+        except IndexError:
             return w.get_selection(Selection(None, None))
     parts = [(w, got) for w, sel in screen.selections.items() if w.is_attached and (got := part(w, sel))]
     out = []
@@ -306,7 +288,6 @@ def selected_text(screen):
 
 
 def clip_tool(read):
-    """wl-copy / wl-paste on Wayland, else xclip on X (xclip also reaches a Wayland desktop through XWayland)."""
     if os.environ.get("WAYLAND_DISPLAY") and shutil.which("wl-copy"):
         return ["wl-paste", "--no-newline"] if read else ["wl-copy"]
     if os.environ.get("DISPLAY") and shutil.which("xclip"):
@@ -323,7 +304,6 @@ def system_clipboard():
 
 
 class Say(Input):
-    """The input line: ↑ and ↓ bring back earlier lines; ? on an empty line opens the help."""
     BINDINGS = [Binding("up", "back", "Earlier line", show=False), Binding("down", "forward", "Later line", show=False)]
 
     def __init__(self, **kw):
@@ -348,20 +328,18 @@ class Say(Input):
             self.cursor_position = len(self.value)
 
     def _on_paste(self, event):
-        """A paste of several lines keeps them all, joined into the one line that is sent (Input keeps only the first)."""
         if event.text:
             line = " ".join(l.strip() for l in event.text.splitlines() if l.strip())
             self.replace(line, *self.selection) if not self.selection.is_empty else self.insert_text_at_cursor(line)
         event.stop()
-        event.prevent_default()  # else Input's own handler pastes the first line a second time
+        event.prevent_default()
 
     def action_paste(self):
-        """ctrl+v: the system clipboard (Textual's own holds only what this app copied)."""
         self.post_message(events.Paste(system_clipboard() or self.app.clipboard))
 
     async def _on_key(self, event):
         choices = self.app.peek_choices
-        if choices and not self.value and event.character in choices:  # a deliberate keypress on an open prompt
+        if choices and not self.value and event.character in choices:
             event.stop()
             event.prevent_default()
             self.app.answer(event.character)
@@ -375,14 +353,13 @@ class Say(Input):
 
 
 class Quiet(VerticalScroll, can_focus=False):
-    """A scrolling area that never takes focus: clicks and the wheel leave the input line focused."""
+    pass
 
 
-HINTS = ("● working · ○ idle · ctrl+b hides", "● working ○ idle")  # longest first; none fits: hidden
+HINTS = ("● working · ○ idle · ctrl+b hides", "● working ○ idle")
 
 
 class Side(Quiet):
-    """The side bar: a drag on its right-hand divider resizes it."""
     dragging = False
 
     def on_mouse_down(self, event):
@@ -403,7 +380,6 @@ class Side(Quiet):
 
 
 class Notes(Quiet):
-    """The chat. Reaching the bottom (scroll, PgDn, wheel) clears the 'new notes ↓' hint."""
 
     def watch_scroll_y(self, old_value, new_value):
         super().watch_scroll_y(old_value, new_value)
@@ -412,7 +388,6 @@ class Notes(Quiet):
 
 
 class PlanRow(Static, can_focus=True):
-    """One plan row on one line; Enter or a click opens its why, side effect and what it touches."""
     BINDINGS = [Binding("enter", "toggle", "Explain row")]
 
     def __init__(self, n, cells, detail):
@@ -449,8 +424,6 @@ class PlanRow(Static, can_focus=True):
 
 
 class Card(Row):
-    """One session in the side bar's Team tree: its name, a state circle on the right, then what it is doing and its
-    helper agents under thin tree lines. A click shows its live session in the main area."""
 
     def __init__(self, role):
         super().__init__(id=f"card-{role}", classes="card")
@@ -466,7 +439,7 @@ class Card(Row):
             below.append("\n  " + ("└ " if i == min(len(self.helpers), 5) - 1 else "├ "), style=TREE)
             below.append(f"{'●' if running else '○'} ", style=ACCENT if running else DIM)
             below.append(what + (f"  {ago(secs)}" if secs is not None else ""), style=BODY if running else DIM)
-        self.short = Text(icon, style=colour)  # the shape alone says the state when the side bar is narrow
+        self.short = Text(icon, style=colour)
         self.set(Text.assemble(("▾ " if self.helpers else "▸ ", DIM), (self.role, DIM2)), Text(f"{icon} {word}", style=colour), below)
         self.set_class(self.state == "waiting", "waiting-card")
 
@@ -475,7 +448,6 @@ class Card(Row):
 
 
 class SmithRow(Row):
-    """A session's Agent Smith chat, as a team row of its own (tagged internal); a click shows the chat."""
 
     def __init__(self, role):
         super().__init__(id=f"smith-{role}", classes="card smith")
@@ -494,7 +466,6 @@ LETTERS = {"M": AMBER, "A": GREEN, "D": RED}
 
 
 class FileRow(Row):
-    """One changed file: its status letter, its name indented by depth, +N −N on the right; a click shows its diff."""
 
     def __init__(self, repo, path, letter, add, rem, depth):
         super().__init__(Text.assemble(("  " * (depth + 1), ""), (f"{letter} ", LETTERS.get(letter, DIM)), (path.split("/")[-1], DIM2)),
@@ -506,7 +477,6 @@ class FileRow(Row):
 
 
 class Choice(Static):
-    """One option of a session's prompt. Only a click here (or its number key while the view is open) answers it."""
 
     def __init__(self, n, label):
         super().__init__(Text.assemble((f" {n} ", f"bold {BG} on {AMBER}"), (f" {label} ", TEXT)), classes="choice")
@@ -517,7 +487,6 @@ class Choice(Static):
 
 
 class Fold(Row, can_focus=True):
-    """A side bar group's header, like a file explorer's: '⌄ Steps' open, '› Steps · <summary>' folded."""
     BINDINGS = [Binding("enter", "toggle", "Fold or open")]
 
     def __init__(self, name):
@@ -624,36 +593,33 @@ class Talk(App):
     def __init__(self, issue, group):
         super().__init__()
         self.issue, self.g = issue, Path(group)
-        # A solo group (ai-plier) has one session; a full group has three.
-        # shortcut: this terminal app lists the three usual sessions only; a preset's other sessions (builder2 ...)
-        # show in the ai_sloth window, which every task with such a preset has. Upgrade if the terminal app must too.
         self.roles = tuple(r for r in roles_of(load(self.g / "group.json", {})) if r in ROLES) or ROLES
         self.plan = None
-        self.plan_open = None     # None: open only while it waits for a yes; True/False once the user folds it
+        self.plan_open = None
         self.shown_notes = self.shown_sent = 0
         self.plan_stamp = "not read yet"
         self.plan_rows_key = None
-        self.heads = []           # (header row, its title, its question number or 0, its time)
-        self.asks = {}            # question number → the note
-        self.ask_i = 0            # which waiting question the pinned block shows (0: the newest)
+        self.heads = []
+        self.asks = {}
+        self.ask_i = 0
         self.stage = 0
-        self.need = {}            # role → why it needs the user (a prompt on screen)
-        self.team_known = None    # None until the first team check; then whether herdr answered
+        self.need = {}
+        self.team_known = None
         self.waiting_qs = set()
         self.terms = known_terms()
         self.term_list = sorted(self.terms, key=len, reverse=True)
         self.links = [(n, []) for n in ("LINEAR", "PULL REQUESTS", "ARTIFACTS", "SERVICES")]
-        self.seen_up = {}         # service → (state seen, polls in a row), so one missed port check tells nobody
-        self.last_line = None     # the user's line mounted last, if nothing came after it
+        self.seen_up = {}
+        self.last_line = None
         self.team_busy = False
         self.sending = asyncio.Lock()
         self.changes, self.files_key, self.diff_file = None, None, None
-        self.folded = {"steps": False, "changes": False, "team": False}  # each side bar group, while the app runs
+        self.folded = {"steps": False, "changes": False, "team": False}
         self.diff_path, self.diff_split, self.diff_rows = None, False, []
         self.peek_role, self.peek_busy = None, False
-        self.smith_role = None        # whose Agent Smith chat the main area shows
-        self.peek_prompt = None       # (question, [(n, label)]) of the open session's prompt
-        self.peek_choices = {}        # n → label while that prompt shows: only these keys answer it
+        self.smith_role = None
+        self.peek_prompt = None
+        self.peek_choices = {}
 
     def compose(self) -> ComposeResult:
         with Horizontal():
@@ -710,8 +676,8 @@ class Talk(App):
                 yield Row(id="links")
 
     async def on_mount(self):
-        self.scroll_sensitivity_y = 3.0  # lines per wheel step, as Claude Code scrolls
-        self.query_one(Say).focus()  # typing works from the first frame, before any check
+        self.scroll_sensitivity_y = 3.0
+        self.query_one(Say).focus()
         self.fit_side()
         self.sub_title = self.issue
         say = self.query_one(Say)
@@ -725,7 +691,6 @@ class Talk(App):
         self.set_interval(3, self.start_team_poll)
         self.set_interval(2, self.start_peek_poll)
 
-    # --- header: the name and what waits ---------------------------------------------------------------------------
     def brand(self):
         return ("ai-plier", self.issue[9:]) if self.issue.startswith("ai-plier-") else ("claude-group", self.issue)
 
@@ -751,11 +716,11 @@ class Talk(App):
 
     def on_click(self, event):
         url = event.style.meta.get("url") if event.style else None
-        if url and url.startswith("term:"):  # a known term in a note: its meaning on the line under the chat
+        if url and url.startswith("term:"):
             term = self.term_list[int(url[5:])]
             put(self.query_one("#status", Static), Text.assemble((f"{term}: ", TEXT), (self.terms[term], BODY)))
             return
-        if url:  # a link in a note, the footer or the panel: a click or ctrl+click opens it
+        if url:
             self.action_open_link(url)
             return
         w = event.widget
@@ -778,11 +743,10 @@ class Talk(App):
         elif wid == "diff-mode":
             self.diff_split = not self.diff_split
             self.paint_diff()
-            self.call_after_refresh(self.paint_diff)  # the new columns' widths
+            self.call_after_refresh(self.paint_diff)
         elif wid and wid.startswith("step-"):
             self.action_back()
 
-    # --- the steps: across the top while the side bar is hidden, down the side bar when it shows -------------------
     def paint_stages(self):
         t = Text()
         for i, name in enumerate(STAGES):
@@ -809,7 +773,6 @@ class Talk(App):
         self.paint_folds()
 
     def paint_folds(self):
-        """Each group's header: '⌄ Name' while open; '› Name · what it holds' folded."""
         c = [f for _, files in self.changes or [] for f in files]
         add = sum(int(a) for _, _, a, _ in c if a.isdigit())
         rem = sum(int(d) for _, _, _, d in c if d.isdigit())
@@ -824,7 +787,6 @@ class Talk(App):
         self.query_one("#fold-changes").display = self.changes is not None
         self.query_one("#grp-changes").display = self.changes is not None and not self.folded["changes"]
 
-    # --- the plan: one foldable row, open by itself only while it waits for a yes ---------------------------------
     def paint_plan_head(self):
         p, head = self.plan, self.query_one("#plan-head", Row)
         if p is None:
@@ -856,17 +818,16 @@ class Talk(App):
         md = decorate(blocks(lead), self.terms)
         if body.source != md:
             await body.update(md)
-        if self.plan_rows_key != (cells, details):  # an approval alone keeps the rows (and which ones are open)
+        if self.plan_rows_key != (cells, details):
             self.plan_rows_key = (cells, details)
             await rows.remove_children()
             if cells:
                 await rows.mount_all([Static(Text("Changes · click a row for why", style=DIM))]
                                      + [PlanRow(i + 1, c, details.get(i + 1, "")) for i, c in enumerate(cells)])
 
-    # --- notes and the user's own lines, in time order -----------------------------------------------------------
     async def poll(self):
         stamp = files_stamp(self.g)
-        if stamp == getattr(self, "poll_stamp", None):  # nothing changed: no file reading, no repaint while scrolling
+        if stamp == getattr(self, "poll_stamp", None):
             return
         self.poll_stamp = stamp
         f, ap = self.g / "plan.md", self.g / "plan-approvals.jsonl"
@@ -877,7 +838,7 @@ class Talk(App):
         if stamp != self.plan_stamp:
             self.plan_stamp, self.plan = stamp, read_plan(f)
             await self.show_plan()
-        self.stage = stage_of(self.g, bool(self.plan and approval(self.g, self.plan["version"])))
+        self.stage = stage_of(self.g, bool(self.plan and approval(self.g, self.plan["version"])), group_read.SET.TALK_STEPS)
         self.paint_stages()
         notes, sent = jsonl(self.g / "inbox.jsonl"), jsonl(self.g / "talk-sent.jsonl")
         new = [("note", n) for n in notes[self.shown_notes:]] + [("you", s) for s in sent[self.shown_sent:]]
@@ -900,22 +861,22 @@ class Talk(App):
                 title, body = note_heading(x, task)
                 head = Row(classes="note-head title")
                 self.heads.append((head, title, q, hm(x["at"])))
-                if x.get("asked") and x["asked"] != self.last_line:  # their question is not right above: say it again
+                if x.get("asked") and x["asked"] != self.last_line:
                     ws.append(Static(Text(f'You asked: "{x["asked"]}"'), classes="asked"))
                 self.last_line = None
                 ws.append(head)
                 body = decorate(body, self.terms) + (f"\nFull report: {x['report']}" if x.get("report") else "")
-                if any(l.lstrip().startswith("|") for l in body.splitlines()):  # tables need Markdown (they scroll sideways)
+                if any(l.lstrip().startswith("|") for l in body.splitlines()):
                     ws.append(Markdown(blocks(body), open_links=False, classes="note-body"))
                 else:
                     ws.append(Static(note_text(body), classes="note-body note-text"))
-            await box.mount_all(ws)  # one layout pass for the whole batch
+            await box.mount_all(ws)
             if follow:
                 box.call_after_refresh(box.scroll_end, animate=False)
             else:
                 self.query_one("#new-hint").display = True
         self.waiting_qs = open_questions(notes, sent)
-        for head, title, q, at in self.heads:  # every poll: a question waits until a reply answers it
+        for head, title, q, at in self.heads:
             self.paint_head(head, title, q, at)
         self.paint_ask()
         self.paint_top()
@@ -927,12 +888,11 @@ class Talk(App):
         if q:
             right = Text.assemble((f"Q{q} · ", DIM), ("waiting for you" if waiting else "✓ answered", AMBER if waiting else DIM),
                                   (f" · {at}", DIM))
-        head.set(Text.assemble(dot, (title, TEXT)), right)  # note titles at normal weight, as the design; questions bold
+        head.set(Text.assemble(dot, (title, TEXT)), right)
         head._shown = f"{title}  ·  Q{q}" + ("  ·  waiting for you" if waiting else "  ·  ✓ answered" if q else "")
         head.set_class(waiting, "waiting")
 
     def paint_ask(self):
-        """The question waiting for the user, pinned above the input: the newest first (a plain reply answers it)."""
         box, qs = self.query_one("#ask", Row), sorted(self.waiting_qs, reverse=True)
         box.display = bool(qs)
         if not qs:
@@ -945,7 +905,7 @@ class Talk(App):
         right = Text(f"Q{q} · " + (f"{self.ask_i + 1} of {len(qs)} · " if len(qs) > 1 else "") + f"waiting for you · {hm(note.get('at', ''))}",
                      style=DIM)
         lines = [Text(f"Why I ask: {why}", style=BODY)] if why else []
-        for part in re.split(r"\s+(?=\bNo\b:)", changes) if changes else []:  # "Yes: …" and "No: …" on lines of their own
+        for part in re.split(r"\s+(?=\bNo\b:)", changes) if changes else []:
             lines.append(Text(part, style=BODY))
             lines[-1].highlight_regex(r"^(Yes|No)\b:?", TEXT)
         default and lines.append(Text(f"If you say nothing: {default}", style=DIM))
@@ -964,7 +924,6 @@ class Talk(App):
         box.scroll_page_down(animate=False) if way > 0 else box.scroll_page_up(animate=False)
 
     def action_waiting(self):
-        """The newest thing waiting for the user: a question note (scrolled to and lit), else a session at a prompt."""
         self.action_back()
         heads = [(h, title) for h, title, q, _ in self.heads if q in self.waiting_qs]
         if heads:
@@ -974,7 +933,7 @@ class Talk(App):
             self.ask_i = 0
             self.paint_ask()
             self.query_one("#notes").scroll_to_widget(heads[-1][0], animate=False, top=True, immediate=True)
-            put(self.query_one("#status", Static), "")  # the pinned block above the input already shows it
+            put(self.query_one("#status", Static), "")
         elif self.need:
             role = list(self.need)[0]
             self.query_one("#side").display = True
@@ -986,7 +945,6 @@ class Talk(App):
         self.query_one(Say).focus()
 
     def action_back(self):
-        """Esc: from a diff or a session's view back to the chat."""
         views = self.query_one("#views", ContentSwitcher)
         if views.current != "chat":
             views.current = "chat"
@@ -997,13 +955,11 @@ class Talk(App):
             self.mark_current(".file, .card", lambda w: False)
         self.query_one(Say).focus()
 
-    # --- the team: hc ls and the tail of hc read, no AI, off the screen's thread ----------------------------------
     def start_team_poll(self):
-        if not self.team_busy:  # one check at a time; a slow herdr never stacks them up
+        if not self.team_busy:
             self.run_worker(self.poll_team(), group="team")
 
     def helpers_of(self, team):
-        """{role: helper agents}: from each session's transcript folder (group.json sessions and cwd), else its screen."""
         j = load(self.g / "group.json", {})
         sessions, cwds = j.get("sessions") or {}, j.get("cwd") or {}
         helpers = {r: session_helpers(cwds[r], sessions[r]) if sessions.get(r) and cwds.get(r) else screen_helpers(team[r][1])
@@ -1022,7 +978,7 @@ class Talk(App):
             self.team_busy = False
         self.team_known, self.links = ok, links
         self.need = {}
-        for role in self.roles:  # an Agent Smith row under each session that has a chat
+        for role in self.roles:
             row, chat = self.query(f"#smith-{role}"), smiths.get(role)
             if chat is None:
                 await row.remove()
@@ -1050,7 +1006,6 @@ class Talk(App):
         self.smith_role and self.paint_smith()
         self.paint_target()
 
-    # --- changes: the files not committed yet, and one file's diff ------------------------------------------------
     async def paint_files(self):
         self.paint_folds()
         key = tree_rows(self.changes or [])
@@ -1074,12 +1029,12 @@ class Talk(App):
         for w in self.query(selector):
             if w.has_class("current") != bool(pick(w)):
                 w.set_class(pick(w), "current")
-                w.refresh()  # its text brightens or dims with the band
+                w.refresh()
         self.query_one("#side").set_class(bool(self.query(".file.current, .card.current")), "picked")
 
     def show_diff(self, repo, path, letter="M"):
         self.diff_path, self.diff_file, self.peek_role = f"{Path(repo).name}/{path}", (repo, path), None
-        self.smith_role = self.peek_prompt = None  # a file view talks to the coordinator again, as Esc would
+        self.smith_role = self.peek_prompt = None
         self.peek_choices = {}
         self.paint_prompt()
         self.paint_target()
@@ -1092,13 +1047,13 @@ class Talk(App):
         self.paint_diff()
         self.query_one("#views", ContentSwitcher).current = "diff"
         self.query_one("#diff-scroll").scroll_home(animate=False)
-        self.call_after_refresh(self.paint_diff)  # again once the columns have their widths
+        self.call_after_refresh(self.paint_diff)
         self.query_one(Say).focus()
 
     def paint_diff(self):
         rows, path = self.diff_rows, self.diff_path or ""
         add, rem = sum(r[2] == "+" for r in rows), sum(r[2] == "-" for r in rows)
-        rows = rows[1:] if rows and rows[0][2] == "@" else rows  # a hunk break only between hunks
+        rows = rows[1:] if rows and rows[0][2] == "@" else rows
         width = lambda sel: self.query_one(sel).content_region.width or 400
         self.query_one("#diff-head", Row).set(Text(path, style=TEXT),
                                               Text.assemble((f"+{add}", GREEN), " ", (f"−{rem}", RED)))
@@ -1117,7 +1072,6 @@ class Talk(App):
         else:
             put(self.query_one("#diff-one", Static), diff_text([(o if s != "+" else n, s, t) for o, n, s, t in rows], width("#diff-one")))
 
-    # --- a team member's live session, view only -------------------------------------------------------------------
     def show_peek(self, role):
         self.peek_role, self.diff_path, self.diff_file, self.smith_role = role, None, None, None
         self.peek_prompt, self.peek_choices = None, {}
@@ -1179,7 +1133,6 @@ class Talk(App):
         self.paint_target()
 
     def paint_prompt(self):
-        """The amber card of a session waiting at a prompt: its question and one button per option."""
         p, card, row = self.peek_prompt, self.query_one("#peek-prompt", Row), self.query_one("#peek-choices", Horizontal)
         card.display = row.display = bool(p)
         key = p and (p[0], tuple(p[1]))
@@ -1195,7 +1148,6 @@ class Talk(App):
         self.paint_target()
 
     def answer(self, n):
-        """Send the user's own choice to that session only. Called only from a click on a choice or its number key."""
         role, label = self.peek_role, self.peek_choices.get(n)
         if not role or label is None:
             return
@@ -1210,7 +1162,6 @@ class Talk(App):
         self.start_peek_poll()
         self.start_team_poll()
 
-    # --- a session's Agent Smith chat --------------------------------------------------------------------------------
     def show_smith(self, role):
         self.smith_role, self.peek_role, self.diff_path, self.diff_file = role, None, None, None
         self.peek_prompt, self.peek_choices = None, {}
@@ -1237,7 +1188,6 @@ class Talk(App):
         self.paint_target()
 
     def paint_target(self):
-        """The dim line above the input: where a line goes when it is not the coordinator."""
         line, role = self.query_one("#target", Static), self.peek_role or self.smith_role
         line.display = bool(role)
         if self.peek_role and self.peek_prompt:
@@ -1248,12 +1198,9 @@ class Talk(App):
             put(line, f"What you type here goes to Agent Smith through the {role}. Esc goes back.")
 
     def tell_services(self):
-        """A recorded server that starts or stops answering tells the user itself: one note, built from the record and
-        the live check. Nobody has to remember to say it. A state counts once two polls in a row agree.
-        shortcut: two talk apps open on one group could both tell within the same poll; a file lock is the upgrade."""
         told_file = self.g / "services-told.json"
         told, task = load(told_file, {}), load(self.g / "group.json", {}).get("task_title")
-        if not task:  # the note names the task in plain words; it waits until the coordinator has named it
+        if not task:
             return
         for v in load(self.g / "services.json", []):
             if not (isinstance(v, dict) and v.get("port") and v.get("address")):
@@ -1275,7 +1222,6 @@ class Talk(App):
                                         "report": None, "by": "script"})
             told_file.write_text(json.dumps(told))
 
-    # --- the footer and its panel ----------------------------------------------------------------------------------
     def paint_links(self):
         self.query_one("#links", Row).set(summary_line(self.links, self.roles), Text("ctrl+b side bar · ? help", style=DIM))
 
@@ -1301,18 +1247,15 @@ class Talk(App):
             self.call_after_refresh(self.paint_diff)
 
     def fit_side(self):
-        """The side bar at the saved width, else 28% of the screen (20 to 40 columns); under 120 columns no wider than
-        that share, so the chat keeps most of a small screen."""
         share = max(20, min(40, round(self.size.width * 0.28)))
         saved = load(PREFS, {}).get("side_width")
         w = saved if isinstance(saved, int) else share
         self.side_width(min(w, share) if self.size.width < 120 else w, save=False)
 
     def side_width(self, w, save=True):
-        """The side bar's width: 20 columns at least, half the screen at most; saved for the next run."""
         w = max(20, min(int(w), self.size.width // 2))
         self.query_one("#side").styles.width = w
-        room = w - 5  # border, side padding, hint padding
+        room = w - 5
         hint = self.query_one("#side-hint", Static)
         hint.update(next((t for t in HINTS if len(t) <= room), ""))
         hint.display = room >= len(HINTS[-1])
@@ -1321,7 +1264,7 @@ class Talk(App):
                 PREFS.parent.mkdir(parents=True, exist_ok=True)
                 PREFS.write_text(json.dumps({**load(PREFS, {}), "side_width": w}))
             except OSError:
-                pass  # an unsaved width only resets next run
+                pass
         return w
 
     def action_side_width(self, step):
@@ -1341,17 +1284,15 @@ class Talk(App):
             self.push_screen(Help())
 
     def action_open_link(self, url):
-        """Open a link in the browser: Textual's open_url, else xdg-open. A missing browser never closes the app."""
         try:
             self.open_url(url)
-        except Exception:  # noqa: BLE001
+        except Exception:
             try:
                 subprocess.Popen(["xdg-open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
             except OSError:
                 pass
 
     def on_text_selected(self, event: events.TextSelected):
-        """Copy a mouse selection on release, as Claude Code does: OSC 52, plus wl-copy / xclip for terminals without it."""
         text = selected_text(self.screen)
         if not text:
             return
@@ -1364,10 +1305,9 @@ class Talk(App):
                 p.stdin.write(text.encode())
                 p.stdin.close()
             except OSError:
-                pass  # OSC 52 was already sent; the helper is only a fallback
+                pass
 
     def action_copy_or_quit(self):
-        """ctrl+c copies a selection (as in a terminal); with nothing selected it quits."""
         if selected_text(self.screen):
             self.on_text_selected(None)
             self.screen.clear_selection()
@@ -1382,7 +1322,6 @@ class Talk(App):
         else:
             self.action_open_link(href)
 
-    # --- sending: off the screen's thread too, so the line is free again at once -----------------------------------
     async def send(self, text):
         try:
             proc = await asyncio.create_subprocess_exec(group_read.HC, "send", f"{self.issue}-coordinator", text,
@@ -1396,10 +1335,9 @@ class Talk(App):
             return False
 
     async def after_change(self):
-        """A user action wrote state: re-read it all now (plan, stages, notes, bell), not on the next timer tick."""
         self.plan_stamp = self.poll_stamp = None
         await self.poll()
-        self.start_team_poll()  # the coordinator just got a line: its row and the bell follow at once
+        self.start_team_poll()
 
     def on_input_submitted(self, event: Input.Submitted):
         line = event.value.strip()
@@ -1411,13 +1349,13 @@ class Talk(App):
         self.run_worker(self.submit(line), group="send")
 
     async def submit(self, line):
-        async with self.sending:  # one at a time: each message gets its own number
+        async with self.sending:
             await self._submit(line)
         self.query_one(Say).focus()
 
     async def _submit(self, line):
         status = self.query_one("#status", Static)
-        role = self.peek_role or self.smith_role  # a team member's view is open: the line goes to that session
+        role = self.peek_role or self.smith_role
         act = user_line(self.g, line, role=role, smith=bool(self.smith_role), asking=bool(self.peek_role and self.peek_prompt),
                         shown=self.plan["version"] if self.plan else None, waits="shown")
         if act.get("refused") == "asking":
@@ -1448,5 +1386,5 @@ class Talk(App):
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:
-        sys.exit(__doc__)
+        sys.exit(USAGE)
     Talk(sys.argv[1], sys.argv[2]).run()

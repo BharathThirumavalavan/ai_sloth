@@ -1,0 +1,27 @@
+{
+  "description": "The handoff a step leaves for the next one. The file is markdown at <task folder>/docs/handoffs/<step instance id>.md with these level-2 headings in this order; the glance is what the user sees on the step's last approval. A section with nothing in it says None; a heading is never left out.",
+  "file_sections": [
+    { "heading": "Header", "holds": "Task, step, size, flow, date, and for each repository its branch and last commit" },
+    { "heading": "Agreed", "holds": "What the user and the session agreed in this step, in the user's words" },
+    { "heading": "Your words", "holds": "The user's exact words for what they want, quoted, never shortened" },
+    { "heading": "State", "holds": "Each case or plan item: done, changed, dropped or assumed, each with its address (progress:<id>)" },
+    { "heading": "Decisions", "holds": "Each decision with its reason, including 'You chose X over my advice Y, because Z'" },
+    { "heading": "Changes", "holds": "Each change as file and line (file:<repo>/<path>#L<n>) and what it does" },
+    { "heading": "Learnings", "holds": "What this step found out that the next one needs, each with its address (learning:<id>)" },
+    { "heading": "Not verified", "holds": "Everything claimed but not proved, and every check that failed or did not run" },
+    { "heading": "Words we use", "holds": "The task word list rows touched in this step (word, meaning)" },
+    { "heading": "Linked", "holds": "Addresses of the documents, comments and lint results this step used or made" },
+    { "heading": "How to check", "holds": "Commands or clicks that prove the state above" },
+    { "heading": "Next", "holds": "What the next step does first" }
+  ],
+  "glance_fields": [
+    { "field": "Agreed", "from": "Agreed", "holds": "Copied from the file's Agreed section" },
+    { "field": "Not verified yet", "from": "Not verified", "holds": "Copied from the file's Not verified section" },
+    { "field": "Next", "from": "Next", "holds": "Copied from the file's Next section" }
+  ],
+  "resume_check": [
+    "Each repository's branch and last commit match the Header",
+    "Every file in Changes exists, and the line still holds the change",
+    "Any mismatch is told to the user in the chat before any work starts"
+  ]
+}

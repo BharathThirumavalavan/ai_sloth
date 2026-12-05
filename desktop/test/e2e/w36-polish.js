@@ -1,5 +1,3 @@
-// W36: look fixes from the UI review: a light background takes light tones, the permission card is a neutral card,
-// and a narrow window keeps the session page, the title, the tabs, the Appearance preview and the chat readable.
 const { drawnRgb } = require('../drive');
 
 module.exports = (step, T) => {
@@ -13,7 +11,7 @@ module.exports = (step, T) => {
   const builderAsks = async (before = '') => {
     T.screen('builder', before + ASKS);
     T.states({ builder: 'blocked' });
-    await T.js(`if (!document.querySelector('#grp-team')?.offsetParent) document.querySelector('#activity [data-id="chat"]').click()`);  // a click on the part shown folds the side bar
+    await T.js(`if (!document.querySelector('#grp-team')?.offsetParent) document.querySelector('#activity [data-id="chat"]').click()`);
     await T.until('the team list', `!!document.querySelector('#grp-team .card[data-role="builder"]:not(.smith)')`);
     await T.click('#grp-team .card[data-role="builder"]:not(.smith)');
     await T.until('the permission card', `!document.querySelector('#prompt-card').hidden`, 15000);
@@ -67,7 +65,7 @@ module.exports = (step, T) => {
 
   step('W36 the window, the dock entry and notifications use the logo clipped to the title bar\'s Gem: transparent outside it, the face whole inside; the build has every size', async () => {
     const { nativeImage } = require('electron'), path = require('node:path'), desktop = path.join(__dirname, '..', '..');
-    const at = (img, x, y) => img.toBitmap()[(y * img.getSize().width + x) * 4 + 3];  // the alpha of one pixel
+    const at = (img, x, y) => img.toBitmap()[(y * img.getSize().width + x) * 4 + 3];
     const icon = nativeImage.createFromPath(path.join(desktop, 'icon.png'));
     assert.deepEqual(icon.getSize(), { width: 512, height: 512 });
     assert.deepEqual([at(icon, 0, 0), at(icon, 511, 0), at(icon, 256, 256), at(icon, 256, 4), at(icon, 256, 508)], [0, 0, 255, 255, 0], 'corners clear, the middle and top tip opaque, below the Gem\'s base clear');
@@ -77,7 +75,7 @@ module.exports = (step, T) => {
   step('W36 the task area (switcher menu, Tasks board, New task) wears its own colour from one token; the top bar\'s pill and the rest of the window keep their own look', async () => {
     await T.click(CHAT);
     const role = (n, sel = 'body') => T.js(`const s = Object.assign(document.createElement('span'), { style: 'color: var(--color-${n})' }); document.querySelector('${sel}').append(s); const c = getComputedStyle(s).color; s.remove(); return c`);
-    const [task, taskBox, teal, tealBox] = [await role('tertiary'), await role('tertiary-container'), await role('primary'), await role('primary-container')];
+    const [task, taskBox, teal, tealBox] = [await role('task'), await role('task-container'), await role('primary'), await role('primary-container')];
     assert.notEqual(task, teal, 'the task colour is not the teal');
     assert.notEqual(await T.js(`return getComputedStyle(document.querySelector('#command-center')).backgroundColor`), taskBox, 'the top bar\'s switcher pill is not filled with the task colour');
     assert.equal(await role('primary', '#title-center'), teal, 'the top bar keeps the teal');
@@ -88,7 +86,7 @@ module.exports = (step, T) => {
     const NT = '.egroup [data-tab-kind="newtask"]';
     await T.until('its tab picked', `!!document.querySelector('${NT}[aria-selected="true"]')`);
     await T.sleep(400);
-    assert.equal(await T.js(`return getComputedStyle(document.querySelector('${NT}')).backgroundColor`), await T.js(`const s = Object.assign(document.createElement('span'), { style: 'background: var(--color-tertiary-container)' }); document.body.append(s); const c = getComputedStyle(s).backgroundColor; s.remove(); return c`), 'the picked New task tab is tertiary');
+    assert.equal(await T.js(`return getComputedStyle(document.querySelector('${NT}')).backgroundColor`), await T.js(`const s = Object.assign(document.createElement('span'), { style: 'background: var(--color-task-container)' }); document.body.append(s); const c = getComputedStyle(s).backgroundColor; s.remove(); return c`), 'the picked New task tab is the task colour');
     await T.click(CHAT);
     await T.until('the Chat tab picked', `!!document.querySelector('.egroup [data-tab-kind="chat"][aria-selected="true"]')`);
     assert.equal(await T.js(`return getComputedStyle(document.querySelector('${NT} .icon')).color`), task, 'not picked, its icon is in the task colour');
@@ -106,19 +104,19 @@ module.exports = (step, T) => {
 
   step('W36 Settings wears the teal primary: the picked Settings icon of the sidebar tabs, the Settings tab, its picked page in its side bar menu and the controls of its pages; other side bar menus and a toggle elsewhere keep the teal', async () => {
     const role = (n, sel = 'body') => T.js(`const s = Object.assign(document.createElement('span'), { style: 'background: var(--color-${n})' }); document.querySelector('${sel}').append(s); const c = getComputedStyle(s).backgroundColor; s.remove(); return c`);
-    const picked = await role('primary-container'), tealBox = picked;
+    const picked = await role('primary-container'), tealBox = picked, settingsBox = await role('settings-container');
     await T.js(`Settings.open()`);
     await T.until('the Settings tab picked', `!!document.querySelector('.egroup [data-tab-kind="settings"][aria-selected="true"]')`);
     await T.sleep(400);
-    assert.equal(await T.js(`return getComputedStyle(document.querySelector('#settings-open')).backgroundColor`), picked, 'the picked Settings icon is teal');
-    assert.equal(await T.js(`return getComputedStyle(document.querySelector('.egroup [data-tab-kind="settings"][aria-selected="true"]')).backgroundColor`), picked, 'the picked Settings tab is teal');
+    assert.equal(await T.js(`return getComputedStyle(document.querySelector('#settings-open')).backgroundColor`), settingsBox, 'the picked Settings icon is the Settings colour');
+    assert.equal(await T.js(`return getComputedStyle(document.querySelector('.egroup [data-tab-kind="settings"][aria-selected="true"]')).backgroundColor`), settingsBox, 'the picked Settings tab is the Settings colour');
     const pickedPage = '#side-settings [role="listbox"] [aria-selected="true"] > span > span';
     await T.until('a picked Settings page row', `!!document.querySelector('${pickedPage}')`);
     assert.equal(await T.js(`return getComputedStyle(document.querySelector('${pickedPage}')).backgroundColor`), picked, 'the picked Settings page row is teal');
     assert.equal(await role('primary-container', '#side-scroll'), tealBox, 'other side bar menus keep the teal');
     await T.click('#side-settings [data-id="tasks"]');
     await T.until('the Tasks page with its toggle on', `!!document.querySelector('#view-settings [role="switch"][aria-checked="true"]')`);
-    assert.equal(await T.js(`return getComputedStyle(document.querySelector('#side-settings [data-id="tasks"] .icon')).color`), await T.js(`const s = Object.assign(document.createElement('span'), { style: 'color: var(--color-tertiary)' }); document.body.append(s); const c = getComputedStyle(s).color; s.remove(); return c`), 'the Tasks page icon is in the task colour');
+    assert.equal(await T.js(`return getComputedStyle(document.querySelector('#side-settings [data-id="tasks"] .icon')).color`), await T.js(`const s = Object.assign(document.createElement('span'), { style: 'color: var(--color-task)' }); document.body.append(s); const c = getComputedStyle(s).color; s.remove(); return c`), 'the Tasks page icon is in the task colour');
     const [settingsPrimary, primary] = [await role('primary'), await role('primary')];
     assert.equal(await T.js(`return getComputedStyle(document.querySelector('#view-settings [role="switch"][aria-checked="true"]')).backgroundColor`), settingsPrimary, 'a toggle on in Settings is primary');
     const chosen = '#view-settings [role="radiogroup"] [aria-checked="true"]';
@@ -130,11 +128,11 @@ module.exports = (step, T) => {
     await T.until('the Chat tab picked', `!!document.querySelector('.egroup [data-tab-kind="chat"][aria-selected="true"]')`);
   });
 
-  step('W36 the profile card wears the user\'s green (user-primary) and the Tasks dialog the task colour (tertiary); the rest keeps the teal', async () => {
+  step('W36 the profile card wears the user\'s green (user-primary) and the Tasks dialog the task colour (task); the rest keeps the teal', async () => {
     await T.click(CHAT);
     const role = (n) => T.js(`const s = Object.assign(document.createElement('span'), { style: 'background: var(--color-${n})' }); document.body.append(s); const c = getComputedStyle(s).backgroundColor; s.remove(); return c`);
     const bg = (sel) => T.js(`return getComputedStyle(${sel}).backgroundColor`);
-    const [green, blue, teal] = [await role('user-primary'), await role('tertiary'), await role('primary')];
+    const [green, blue, teal] = [await role('user-primary'), await role('task'), await role('primary')];
     assert.ok(green !== teal && blue !== teal, 'three colours');
     await T.click('#user-open');
     await T.until('the profile card', `!!document.querySelector('#profile [data-act="person"]')`);
@@ -146,7 +144,7 @@ module.exports = (step, T) => {
     await T.until('the card shut', `!document.querySelector('#profile')`);
     await T.js(`toggleTasks(true)`);
     await T.until('the Tasks dialog', `!document.querySelector('#tasks').hidden && !!document.querySelector('#task-start')`);
-    assert.equal(await bg(`document.querySelector('#task-start')`), blue, 'Start in the Tasks dialog is tertiary');
+    assert.equal(await bg(`document.querySelector('#task-start')`), blue, 'Start in the Tasks dialog is the task colour');
     await T.js(`toggleTasks(false)`);
     assert.equal(await bg(`document.querySelector('#chat-box')`) !== green, true);
   });
@@ -170,9 +168,34 @@ module.exports = (step, T) => {
     await T.until('the chat scrolls', `document.querySelector('#chat').scrollHeight > document.querySelector('#chat').clientHeight + 100`, 15000);
     await T.js(`const c = document.querySelector('#chat'); c.scrollTop = 0; c.dispatchEvent(new Event('scroll'))`);
     await T.until('the hint shows', `!document.querySelector('#new-hint').hidden`);
-    assert.equal(await T.js(`return getComputedStyle(document.querySelector('#chat')).paddingBottom`), await T.js(`return document.querySelector('#agents-chip')?.getClientRects().length ? '120px' : '48px'`), 'room for Latest, and for the agents chip when it shows');
+    assert.equal(await T.js(`return getComputedStyle(document.querySelector('#chat')).paddingBottom`), '48px', 'room for Latest; the agents chip is in the title bar, so it takes none');
     await T.click('#new-hint');
     await T.until('at the bottom the hint hides', `document.querySelector('#new-hint').hidden`);
     assert.ok(await T.js(`return !document.querySelector('#chat').classList.contains('hinted')`), 'the room goes');
+    assert.deepEqual(await T.js(`const c = document.querySelector('#chat'), block = Object.assign(document.createElement('div'), { style: 'height: 600px' });
+      document.querySelector('#items').append(block); c.dispatchEvent(new Event('scroll'));
+      const got = [S.stick, document.querySelector('#new-hint').hidden];
+      block.remove(); c.dispatchEvent(new Event('scroll'));
+      return got`), [true, true], 'a taller chat keeps following the end, no Latest');
+  });
+
+  step('W36 the chat opens at its end with no "Latest"; at the end, a question arriving with its answer box keeps the chat there', async () => {
+    const { fx, fs, path } = T, inbox = path.join(fx.g, 'inbox.jsonl'), was = fs.readFileSync(inbox, 'utf8');
+    const atEnd = `(() => { const c = document.querySelector('#chat'); return c.scrollHeight - c.scrollTop - c.clientHeight < 24 })()`;
+    await T.js(`location.reload()`);
+    await T.until('the window back with the chat', `typeof S === 'object' && !!S.st && document.querySelectorAll('#items .item').length > 3`, 15000);
+    await T.click(CHAT);
+    await T.until('at the end, no Latest', `${atEnd} && document.querySelector('#new-hint').hidden`, 5000);
+    await T.sleep(1500);
+    assert.deepEqual(await T.js(`return [${atEnd}, document.querySelector('#new-hint').hidden, S.stick]`), [true, true, true], 'still at the end once it settles');
+    try {
+      fs.appendFileSync(inbox, `${JSON.stringify({ at: fx.at(0), from: 'coordinator', kind: 'question', by: 'test', text: '**Which branch to build on**\n**What I need from you:**\n- Build on main or on the release branch?', answer: { type: 'one', choices: ['main', 'release'] } })}\n`);
+      await T.until('the question with its answer box', `!!document.querySelector('#items > :last-child .answer-form')`, 10000);
+      await T.until('the chat follows to the answer box', atEnd, 3000);
+      await T.sleep(800);
+      assert.deepEqual(await T.js(`return [S.stick, document.querySelector('#new-hint').hidden, ${atEnd}]`), [true, true, true], 'still following the end: no Latest');
+    } finally {
+      fs.writeFileSync(inbox, was);
+    }
   });
 };

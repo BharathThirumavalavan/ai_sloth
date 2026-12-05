@@ -1,7 +1,4 @@
 #!/usr/bin/env python3
-"""skills.py against a stand-in ~/.claude (own skills, a pstack and a ponytail plugin cache) and settings folder:
-first-use import, idempotent import, refresh, preset rewrite, new, save, usage, the bundled skills, each session's
-overrides, remove. Nothing outside a temp folder is read or written."""
 import hashlib
 import json
 import os
@@ -135,7 +132,6 @@ ok("S14 who uses it: the report rules that require it",
 code, b = run("builtin")
 ok("S15 Claude Code's bundled skills: on only where a preset names one",
    {x["name"]: x["on"] for x in b}["claude-in-chrome"] and not {x["name"]: x["on"] for x in b}["dataviz"])
-# the coordinator's skill named bare, as a task started before the first use has it
 put(T / "g/group.json", json.dumps({"agents": {"coordinator": {"skills": ["kickoff"]}, "builder": {}, "tester": {"skills": ["pstack:thermos", "claude-in-chrome"]}}}))
 every = {s["full"] for p in run("list")[1]["plugins"] for s in p["skills"]} | {x["name"] for x in b}
 on = {r: sorted(every - set(run("overrides", str(T / "g"), r)[1])) for r in ("coordinator", "builder", "tester", "nobody")}
@@ -147,6 +143,14 @@ ok("S15d a member added in the window has the skills of the preset agents its ca
    sorted(every - set(run("overrides", str(T / "g"), "qa")[1])) == ["pstack:thermos"] and sorted(every - set(run("overrides", str(T / "g"), "ro")[1])) == [])
 put(T / "g0/group.json", json.dumps({"sessions": {"builder": "x"}}))
 ok("S15c a task started without a preset has no members: only Claude Code's bundled skills are off", run("overrides", str(T / "g0"), "builder")[1] == {x["name"]: "off" for x in b})
+put(T / "g/group.json", json.dumps({"agents": {"coordinator": {"role": "coordinator", "skills": ["kickoff"]}, "step1": {"role": "builder", "step": "review"}}}))
+off = run("overrides", str(T / "g"), "step1")[1]
+ok("S15e a step session keeps only its step file's skills from the app's plugin; every other skill is off",
+   "ai-sloth:thermos" not in off and "ai-sloth:handoff" not in off and "ai-sloth:tdd" in off and "aisloth:kickoff" in off and "dataviz" in off)
+code, mine = run("mine")
+ok("S15f the chat's own-skills plugin points at ~/.claude/skills, a link and not a copy, named mine",
+   code == 0 and Path(mine.strip(), "skills").resolve() == (HOME / "skills").resolve() and Path(mine.strip(), "skills").is_symlink()
+   and json.loads(Path(mine.strip(), ".claude-plugin/plugin.json").read_text())["name"] == "mine" and run("mine")[1] == mine)
 
 code, rm = run("remove", "aisloth:kickoff")
 ok("S16 remove takes a skill out of what sessions load, keeps it in .prev and says which presets still name it",

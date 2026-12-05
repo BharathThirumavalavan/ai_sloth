@@ -1,4 +1,3 @@
-// M3 buttons scaled down for a desktop: 28px buttons and icon buttons; 48px ones only in a page's floating button groups.
 (function (root) {
   const { h, icon, morphCorners, pressMorph, tooltip, SHAPE } = root.M3;
 
@@ -25,7 +24,7 @@
       class: `${BASE} ${BUTTON[variant]} ${disabledLook} ${variant === 'floating' ? SHAPE.floating : SHAPE.rest} gap-2 text-label-large ${sized.box} ${name ? sized.withIcon : ''}` },
     name && icon(name, { size: 18 }), text);
     el.setLabel = (next) => { text.textContent = next; };
-    return variant === 'floating' ? el : pressMorph(el);  // a floating button keeps its shape, as a FAB does
+    return variant === 'floating' ? el : pressMorph(el);
   }
 
   const ICON_BUTTON = {
@@ -37,7 +36,7 @@
   };
   function iconButton({ icon: name, label, variant = 'standard', toggle = false, selected = false, size = 28, disabled, onClick } = {}) {
     const look = ICON_BUTTON[variant];
-    const glyphOf = (n) => (typeof n === 'string' ? icon(n, { size: size >= 48 ? 24 : size >= 32 ? 20 : 18 }) : n);  // or a drawing of its own (the window's buttons)
+    const glyphOf = (n) => (typeof n === 'string' ? icon(n, { size: size >= 48 ? 24 : size >= 32 ? 20 : 18 }) : n);
     let glyph = glyphOf(name), shown = name;
     const el = h('button', { type: 'button', disabled, 'aria-label': label, 'data-variant': variant,
       class: `${BASE} ${size >= 48 ? 'size-12' : size >= 32 ? 'size-8' : 'size-7'} ${look.disabled}` }, glyph);
@@ -56,9 +55,8 @@
       if (toggle) morphCorners(el, () => paint(el.getAttribute('aria-pressed') !== 'true'));
       onClick?.(e);
     });
-    // the same button in a new state: its corners and colours move there instead of a new button jumping in
     el.set = ({ selected: on, icon: next, label: words, disabled: off } = {}) => {
-      if (next != null && next !== shown) {  // a name changes the glyph's text; a drawing (a progress circle) takes its place
+      if (next != null && next !== shown) {
         if (typeof next === 'string' && typeof shown === 'string') glyph.textContent = next; else { const g2 = glyphOf(next); glyph.replaceWith(g2); glyph = g2; }
         shown = next;
       }
@@ -70,12 +68,9 @@
     return pressMorph(el);
   }
 
-  // M3 Expressive's connected button group: one elevated pill; the buttons touch, their inner corners tighter (theme.css).
   const buttonGroup = ({ buttons = [], label } = {}) =>
     h('div', { role: 'group', 'aria-label': label, class: 'button-group inline-flex items-center gap-0.5 rounded-full bg-surface-container-high p-1 shadow-level-2' }, buttons);
 
-  // M3 Expressive's split button: the action and its menu's arrow 2px apart, outer corners round, inner ones 4px;
-  // a press rounds the inner corners up, an open menu rounds the arrow and turns it over (theme.css).
   function splitButton({ label, icon: name, disabled, onClick, menuLabel, items = [] } = {}) {
     const lead = pressMorph(button({ label, icon: name, disabled, onClick }), ['14px', '8px', '8px', '14px']);
     const arrow = pressMorph(iconButton({ icon: 'keyboard_arrow_down', label: menuLabel, variant: 'filled', disabled,
@@ -84,8 +79,6 @@
     return h('div', { class: 'split-button flex gap-0.5' }, lead, arrow);
   }
 
-  // A small floating bar of worded actions, the chat's Latest pill's look (a selection's Copy all and Copy to notepad).
-  // A press keeps the page's selection.
   function actionPill({ actions = [], label } = {}) {
     const el = h('div', { role: 'toolbar', 'aria-label': label, class: 'inline-flex h-8 items-center gap-0.5 rounded-full bg-surface-container-high px-1 font-sans shadow-level-2' },
       actions.flatMap((a, i) => {
@@ -97,16 +90,13 @@
     return el;
   }
 
-  // M3's floating action button: 56px, the large corner, raised; a surface FAB, so nothing is highlighted at rest.
   function fab({ icon: name, label, disabled, onClick } = {}) {
     const glyph = icon(name, { size: 24 });
     const el = h('button', { type: 'button', disabled, 'aria-label': label, onclick: onClick, 'data-variant': 'fab',
-      class: `${BASE} ${SHAPE.floating} size-14 border-0 bg-surface-container-high text-primary shadow-level-3 hover:shadow-level-4 ${FILLED_DISABLED}` }, glyph);
+      class: `${BASE} ${SHAPE.floating} size-14 border-0 bg-primary text-on-primary shadow-level-3 hover:shadow-level-4 ${FILLED_DISABLED}` }, glyph);
     if (label) tooltip(el, label);
     return el;
   }
-  // A page's edit spot (M3 menus): at rest the edit FAB; editing, a filled Save and a ⋮ whose menu (M3.menu items, plain)
-  // opens upward; a question { text, answers: icon buttons } asks in the same spot, its words above one joined pill. id names the buttons' data-act: <id>-edit, -save, -more.
   function editActions({ id, label, editing = false, disabled, saveTitle, onEdit, onSave, menu: items = [], question } = {}) {
     if (question) {
       return h('div', { role: 'group', 'aria-label': question.text, class: 'flex flex-col items-end gap-2' },

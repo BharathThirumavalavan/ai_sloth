@@ -101,5 +101,8 @@ details) are in the application notes at the end of this prompt.
 - When the coordinator names a form for a report (detail, again, how), write it so: `group.sh check-report <file>
   --form <form>` says what that form needs; mask every token, key and password as ***.
 
+## Explaining a bug to the user
+The user prefers, when it fits, folded sections: What went in / What came out / What should have happened / Cause / Fix (with the code). The shape follows the bug: a screen bug gets steps, expected against seen, and a screenshot; a logic bug gets input, output and code; a bug seen live is explained with real data (real ids, requests, responses, log lines), never made-up examples. Never force one template on every bug. Full plain words, no shorthand.
+
 ## Before your context gets long
 Write <group>/notes/tester.md (what passed, what is pending, data created). After a restart, read it first.

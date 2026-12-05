@@ -1,0 +1,471 @@
+{
+  "errors.js": {
+    "no-empty": {
+      "count": 2
+    }
+  },
+  "main.js": {
+    "complexity": {
+      "count": 2
+    },
+    "eqeqeq": {
+      "count": 6
+    },
+    "max-lines-per-function": {
+      "count": 2
+    },
+    "no-empty": {
+      "count": 8
+    }
+  },
+  "perf.js": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "ptyhost.js": {
+    "no-empty": {
+      "count": 5
+    },
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "renderer/app.js": {
+    "complexity": {
+      "count": 3
+    },
+    "eqeqeq": {
+      "count": 2
+    },
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-empty": {
+      "count": 3
+    },
+    "no-redeclare": {
+      "count": 1
+    },
+    "no-unused-vars": {
+      "count": 2
+    }
+  },
+  "renderer/cards.js": {
+    "complexity": {
+      "count": 1
+    },
+    "eqeqeq": {
+      "count": 4
+    }
+  },
+  "renderer/components/buttons.js": {
+    "eqeqeq": {
+      "count": 4
+    }
+  },
+  "renderer/components/chat.js": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "renderer/components/core.js": {
+    "eqeqeq": {
+      "count": 2
+    }
+  },
+  "renderer/components/gallery.js": {
+    "eqeqeq": {
+      "count": 1
+    },
+    "max-params": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 22
+    }
+  },
+  "renderer/components/navigation.js": {
+    "complexity": {
+      "count": 1
+    },
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "renderer/components/selection.js": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "renderer/components/surfaces.js": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "renderer/components/workflow.js": {
+    "eqeqeq": {
+      "count": 4
+    }
+  },
+  "renderer/composer.js": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "renderer/docs.js": {
+    "complexity": {
+      "count": 2
+    },
+    "eqeqeq": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-redeclare": {
+      "count": 1
+    }
+  },
+  "renderer/figure.js": {
+    "no-restricted-globals": {
+      "count": 1
+    }
+  },
+  "renderer/files.js": {
+    "eqeqeq": {
+      "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 2
+    },
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "renderer/layout.js": {
+    "max-params": {
+      "count": 1
+    },
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "renderer/md.js": {
+    "complexity": {
+      "count": 2
+    },
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "renderer/pad.js": {
+    "complexity": {
+      "count": 1
+    },
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "renderer/peek.js": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "renderer/plan.js": {
+    "eqeqeq": {
+      "count": 3
+    }
+  },
+  "renderer/refresh.js": {
+    "no-restricted-globals": {
+      "count": 1
+    }
+  },
+  "renderer/search.js": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "renderer/settings.js": {
+    "eqeqeq": {
+      "count": 5
+    },
+    "no-unused-vars": {
+      "count": 3
+    }
+  },
+  "renderer/shell.js": {
+    "complexity": {
+      "count": 1
+    },
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "renderer/skills.js": {
+    "eqeqeq": {
+      "count": 8
+    },
+    "no-unused-vars": {
+      "count": 4
+    }
+  },
+  "renderer/taskdocs.js": {
+    "complexity": {
+      "count": 1
+    },
+    "eqeqeq": {
+      "count": 10
+    }
+  },
+  "renderer/tasks.js": {
+    "no-empty": {
+      "count": 3
+    }
+  },
+  "renderer/term.js": {
+    "no-empty": {
+      "count": 1
+    }
+  },
+  "renderer/tree.js": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "renderer/viz.js": {
+    "complexity": {
+      "count": 1
+    },
+    "eqeqeq": {
+      "count": 7
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "secret_store.js": {
+    "no-empty": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "test/components.js": {
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "test/e2e.js": {
+    "max-lines": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 11
+    },
+    "no-empty": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 10
+    },
+    "no-unused-vars": {
+      "count": 8
+    },
+    "no-useless-escape": {
+      "count": 6
+    }
+  },
+  "test/e2e/w-integration.js": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "test/e2e/w01-shell.js": {
+    "max-lines-per-function": {
+      "count": 4
+    },
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/e2e/w02-settings.js": {
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "test/e2e/w05-editor.js": {
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "test/e2e/w06-trees.js": {
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "test/e2e/w09-panes.js": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "test/e2e/w12-syntax.js": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "test/e2e/w13-status.js": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "test/e2e/w14-panel.js": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "test/e2e/w17-cards.js": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "test/e2e/w18-notepads.js": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "test/e2e/w19-skills.js": {
+    "eqeqeq": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "test/e2e/w20-whiteboard.js": {
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "test/e2e/w21-comments.js": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "test/e2e/w22-links.js": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "test/e2e/w23-statusbar.js": {
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "test/e2e/w24-docs-notes.js": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "test/e2e/w25-team.js": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "test/e2e/w26-reply.js": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "test/e2e/w27-activity.js": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "test/e2e/w28-gitops.js": {
+    "max-lines-per-function": {
+      "count": 3
+    },
+    "no-empty": {
+      "count": 2
+    }
+  },
+  "test/e2e/w30-chat-content.js": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "test/e2e/w30-keys.js": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "test/e2e/w31-review.js": {
+    "eqeqeq": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "test/e2e/w34-keys-newtask.js": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "test/e2e/w35-lint-rules.js": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "test/e2e/w36-polish.js": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "test/e2e/w37-page-actions.js": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "test/e2e/w38-buttons.js": {
+    "complexity": {
+      "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 4
+    }
+  },
+  "test/e2e/w40-motion.js": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "test/live.js": {
+    "no-restricted-syntax": {
+      "count": 7
+    }
+  },
+  "tools/build-whiteboard.js": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  }
+}

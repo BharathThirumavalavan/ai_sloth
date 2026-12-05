@@ -2,8 +2,6 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
-/* Layout: the checklist column, and a sticky Overview panel (Linear issue, scratchboard, size of the code change)
-   beside it on wide screens, at the top on narrow ones. Local server addresses are in each session's status line. */
 :root {
   --bg: #f5f6f8; --surface: #ffffff; --fg: #18202b; --muted: #5d6879; --line: #dde1e7;
   --accent: #2456c9; --accent-soft: #e6edfb; --ok: #1d7a46; --ok-soft: #e3f3ea; --warn: #9a5b00; --warn-soft: #fbf0dc;
@@ -115,8 +113,6 @@ button:focus-visible, .item input:focus-visible, .add input:focus-visible { outl
 <script>
 const $ = id => document.getElementById(id);
 let meta = null, items = [], db = null, stages = {}, nowLine = null, ws = null;
-// A point's stage (meta/stages, keyed by section name), in order: Planned, Plan ready (waits for the user),
-// Acknowledged, Building, Built, Checked, Done.
 const stageClass = st => st === "Plan ready" ? "wait" : (st === "Checked" || st === "Done") ? "ok" : st && st !== "Planned" ? "go" : "";
 
 function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
@@ -187,7 +183,6 @@ function renderWorkspace(w) {
   const link = (u, t) => u ? `<div class="ws-row"><a href="${esc(u)}" target="_blank" rel="noopener">${t}</a></div>` : "";
   const links = link(w.linear, "Linear issue" + (w.team ? " (" + esc(w.team) + " team)" : "")) + link(w.plan, "Plan (current point)")
     + link(w.done, "Things done") + link(w.scratch, "Scratchboard");
-  // The builder's copy holds the newest code; its uncommitted change per repository, in files and lines.
   const repos = ((w.copies || []).find(c => c.role === "builder") || {}).repos || [];
   const changed = repos.filter(r => r.changed);
   const diff = changed.length

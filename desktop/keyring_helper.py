@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ai_sloth's saved secrets in the desktop keyring (the Secret Service, unlocked by the desktop login).
+HELP = """ai_sloth's saved secrets in the desktop keyring (the Secret Service, unlocked by the desktop login).
 
     keyring_helper.py available              exit 0 when a desktop keyring can be used here
     keyring_helper.py set <account>          the value comes on standard input, never as an argument
@@ -17,7 +17,6 @@ SERVICE = "ai_sloth"
 
 
 def usable():
-    """A real store: keyring falls back to one that fails or keeps nothing when no desktop keyring answers."""
     kr = keyring.get_keyring()
     return kr.priority > 0 and type(kr).__module__.split(".")[-1] not in ("fail", "null", "chainer")
 
@@ -26,7 +25,7 @@ def main(argv):
     if argv[:1] == ["available"]:
         return 0 if usable() else 1
     if len(argv) != 2 or argv[0] not in ("set", "get", "delete") or not argv[1].strip():
-        print(__doc__, file=sys.stderr)
+        print(HELP, file=sys.stderr)
         return 2
     verb, account = argv
     try:
@@ -44,9 +43,9 @@ def main(argv):
             try:
                 keyring.delete_password(SERVICE, account)
             except PasswordDeleteError:
-                pass  # already gone: deleting is done
+                pass
     except KeyringError as e:
-        print(f"the desktop keyring refused: {type(e).__name__}", file=sys.stderr)  # never the value
+        print(f"the desktop keyring refused: {type(e).__name__}", file=sys.stderr)
         return 1
     return 0
 

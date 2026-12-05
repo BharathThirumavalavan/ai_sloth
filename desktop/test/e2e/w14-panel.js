@@ -1,10 +1,8 @@
-// W14: a session's live terminal is an editor tab in the group it opens in; the panel holds the plain terminals, which drag to the editor.
-// Shots at 1600x1000 and 1100x800: w14-panel.
 module.exports = (step, T) => {
   const { fx, assert, fs, path } = T;
   const attach = (text) => fs.writeFileSync(path.join(fx.hcDir, 'attach.txt'), text);
   const rows = `(document.querySelector('#peek-term')?.contentWindow.termText?.() || '')`;
-  const ctrlJ = async () => { await T.js('msg.focus()'); T.key('j', ['control']); };  // the keys on the window's page, not in a terminal
+  const ctrlJ = async () => { await T.js('msg.focus()'); T.key('j', ['control']); };
   const tabOf = (role) => `.egroup [data-key="session:${role}"]`;
 
   step('W14 ctrl+j opens and shuts the panel, which holds no session; a Team row opens that session\'s live terminal as a tab in the chat\'s group, filling the window; what is typed there goes to that session only', async () => {
@@ -17,7 +15,7 @@ module.exports = (step, T) => {
     await T.until('ctrl+j shuts it', `document.querySelector('#panel').hidden && !S.layout.panelOpen`);
 
     attach('TERMINAL OF THE BUILDER\r\nthe run log is at https://example.com/run/77 now\r\n');
-    T.screen('builder', '● Edit app/names.js\n  +9 −2\n');  // nothing asked: a question on its screen would bring the read screen and its card instead
+    T.screen('builder', '● Edit app/names.js\n  +9 −2\n');
     T.states({ builder: 'working' });
     await T.openTab('chat');
     await T.click('#grp-team .card[data-role="builder"]:not(.smith)');
@@ -62,17 +60,16 @@ module.exports = (step, T) => {
     fs.rmSync(path.join(fx.hcDir, 'attach.txt'));
   });
 
-  step('W14 the editor strip\'s + at its right corner opens a terminal in the panel; text selected in it is copied; its tab renamed keeps its name; the panel\'s sash drags over the terminal', async () => {
+  step('W14 a terminal in the panel: text selected in it is copied; its tab renamed keeps its name; the panel\'s sash drags over the terminal', async () => {
     const { clipboard } = require('electron');
     attach('A PLAIN SHELL\r\nCOPY ME PLEASE\r\n');
     const frame = `document.querySelector('iframe[data-term="terminal-1"]')`, text = `(${frame}?.contentWindow.termText?.() || '')`;
     const on = `document.querySelector('#panel-tabs .panel-tab.on')`, name = `${on}?.querySelector('.panel-name').textContent`;
-    assert.equal(await T.js(`return [...document.querySelectorAll('.egroup.focus .tab-bar [data-action]')].at(-1).dataset.action`), 'new-terminal', 'the + is the strip\'s last button');
-    await T.click('.egroup.focus [data-action="new-terminal"]');
+    await T.js('Panel.toggle(true)');
+    await T.click('#panel-add');
     await T.until('the panel opens on a new live terminal', `${on}?.dataset.panel === 'term:terminal-1' && !${frame}.hidden && ${text}.includes('COPY ME PLEASE')`, 15000);
     await T.shot('terminal-new');
 
-    // a drag over its second line, as the mouse makes it: the words land on the clipboard
     await clipboard.writeText('');
     const [x0, y0, cw, ch] = await T.js(`const f = ${frame}, r = f.getBoundingClientRect(), s = f.contentWindow.document.querySelector('.xterm-screen').getBoundingClientRect(), [c, n] = f.contentWindow.termSize();
       return [r.left + s.left, r.top + s.top, s.width / c, s.height / n]`);
@@ -83,7 +80,6 @@ module.exports = (step, T) => {
     await T.until('the selection is on the clipboard', async () => (await clipboard.readText()) === 'COPY ME PLEASE', 5000);
     await T.shot('terminal-copied');
 
-    // a double click on its tab names it; the name stays when its tab is drawn anew
     const [tx, ty] = await T.js(`const r = ${on}.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]`);
     T.mouseClick(tx, ty, 1);
     T.mouseClick(tx, ty, 2);
@@ -95,7 +91,6 @@ module.exports = (step, T) => {
     await T.js(`Panel.unregister('term:terminal-1'); return syncShells()`);
     await T.until('drawn anew from the pty host, still named', `document.querySelector('[data-panel="term:terminal-1"] .panel-name')?.textContent === 'build log'`);
 
-    // the sash dragged down over the terminal: the terminal takes none of the drag
     await T.js('Panel.show("term:terminal-1")');
     await T.until('the terminal shown', `!${frame}.hidden`, 8000);
     const [sx, sy, h] = await T.js(`const s = document.querySelector('#panel-sash').getBoundingClientRect(); return [Math.round(s.left + s.width / 2), Math.round(s.top + s.height / 2), Math.round(document.querySelector('#panel').getBoundingClientRect().height)]`);
@@ -172,7 +167,6 @@ module.exports = (step, T) => {
   step('W14 the × hides a session\'s tab and the session keeps running; its Team row opens it again', async () => {
     await T.click(`${tabOf('builder')} button`);
     await T.until('the tab gone, the terminal let go', `!document.querySelector('${tabOf('builder')}') && !S.terms.has('builder')`);
-    // the team is read again every few seconds: in the full run an earlier step's stand-in session file may be read last
     await T.until('the builder still runs', `!!S.team?.team?.builder && S.team.team.builder.state !== 'stopped'`, 10000);
     await T.click('#grp-team .card[data-role="builder"]:not(.smith)');
     await T.until('open again on its live terminal', `activeTab()?.key === 'session:builder' && ${rows}.includes('TERMINAL OF THE BUILDER')`, 15000);
@@ -196,7 +190,7 @@ module.exports = (step, T) => {
 
   step('W14 a stopped session\'s page has a Resume card with its own model picked; a running one\'s is its terminal alone', async () => {
     const sf = path.join(fx.hcDir, 'states.json'), was = fs.readFileSync(sf, 'utf8'), st = JSON.parse(was);
-    delete st.tester;  // its terminal gone: stopped
+    delete st.tester;
     fs.writeFileSync(sf, JSON.stringify(st));
     fs.rmSync(path.join(fx.hcDir, 'attach.txt'));
     await T.click(tabOf('tester'));
@@ -218,12 +212,43 @@ module.exports = (step, T) => {
     await T.until('120px taller, and kept', `Math.round(document.querySelector('#panel').getBoundingClientRect().height) === ${h + 120} && S.layout.panelHeight === ${h + 120}`);
     await T.js(`document.querySelector('#panel-sash').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
     await T.until('the usual height', `Math.round(document.querySelector('#panel').getBoundingClientRect().height) === 240 && S.layout.panelHeight === 240`);
-    await T.js('Panel.toggle(false)');
+    T.wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
+    for (const to of [y - 300, 0]) T.wc.sendInputEvent({ type: 'mouseMove', x, y: to, modifiers: ['leftButtonDown'] });
+    T.wc.sendInputEvent({ type: 'mouseUp', x, y: 0, button: 'left', clickCount: 1 });
+    await T.until('taller than the old 600px top, the groups still showing', `((m) => S.layout.panelHeight === m - 120 && m - 120 > 600 && document.querySelector('#groups').getBoundingClientRect().height > 0)(document.querySelector('#main').clientHeight)`);
+
+    const look = `[document.querySelector('#panel-max').getAttribute('aria-label'), document.querySelector('#panel-max .icon').textContent, document.querySelector('#groups').getClientRects().length, document.querySelector('#panel-sash').hidden]`;
+    assert.deepEqual(await T.js(`return ${look}`), ['Maximise the panel', 'expand_less', 1, false]);
+    await T.click('#panel-max');
+    await T.until('maximised', `S.layout.panelMax && Math.abs(document.querySelector('#panel').getBoundingClientRect().bottom - document.querySelector('#main').getBoundingClientRect().bottom) < 2`);
+    assert.deepEqual(await T.js(`return ${look}`), ['Restore the panel size', 'expand_more', 0, true], 'the groups and the sash hide; the button says restore');
+    await T.shot('w14-panel-max');
+    await T.click('#panel-max');
+    await T.until('restored', `!S.layout.panelMax && document.querySelector('#groups').getClientRects().length === 1`);
+    await T.js(`setLayout({ ...S.layout, panelHeight: Layout.PANEL.start }); Panel.toggle(false)`);
+  });
+
+  step('W14 the editor strip\'s + opens a terminal as a tab of that group, from an empty group too', async () => {
+    attach('A PLAIN SHELL\r\n');
+    const before = await T.js('return S.layout'), gid = before.focus;
+    const shells = (g) => `(Layout.group(S.layout, '${g}')?.tabs || []).filter((t) => t.kind === 'shell').map((t) => t.name)`;
+    assert.equal(await T.js(`return [...document.querySelectorAll('.egroup.focus .tab-bar [data-action]')].at(-1).dataset.action`), 'new-terminal', 'the + is the strip\'s last button');
+    await T.click('.egroup.focus [data-action="new-terminal"]');
+    await T.until('a terminal tab in that group, not in the panel', `${shells(gid)}.length === 1 && !document.querySelector('#panel-tabs [data-panel^="term:terminal"]')`, 15000);
+    await T.shot('w14-strip-terminal');
+
+    await T.js(`setLayout({ ...S.layout, groups: S.layout.groups.map((g) => g.id === '${gid}' ? { ...g, tabs: [], active: null, preview: null, mru: [] } : g) })`);
+    await T.until('the empty group shows only the +', `[...document.querySelectorAll('.egroup[data-group="${gid}"] .tab-bar [role=tab], .egroup[data-group="${gid}"] .tab-bar [data-action]')].map((b) => b.dataset.action || 'tab').join() === 'new-terminal'`);
+    await T.shot('w14-empty-group-plus');
+    await T.click(`.egroup[data-group="${gid}"] [data-action="new-terminal"]`);
+    await T.until('a terminal tab in the empty group', `${shells(gid)}.length === 1`, 15000);
+    await T.js(`setLayout(${JSON.stringify(before)})`);
+    await T.until('the layout back, the strip terminal ended', `${shells(gid)}.length === 0`);
+    fs.rmSync(path.join(fx.hcDir, 'attach.txt'));
   });
 
   step('W14 shots: the chat beside the builder\'s session tab', async () => {
     attach('TERMINAL OF THE BUILDER\r\nthe run log is at https://example.com/run/77 now\r\n');
-    // the terminal opened at each size: in the hidden test window a terminal made wider draws nothing until its next byte
     const was = T.win.getContentSize();
     for (const [w, h] of [[1600, 1000], [1100, 800]]) {
       await T.size(w, h);

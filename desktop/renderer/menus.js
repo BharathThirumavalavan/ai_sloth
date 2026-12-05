@@ -1,0 +1,96 @@
+'use strict';
+
+const linesOf = (el) => {
+  const skip = new Set(M3.actionsOf(el).map((it) => it.label));
+  return el.innerText.split('\n').map((l) => l.trim()).filter((l) => l && !skip.has(l)).join('\n');
+};
+const copyItem = (text, label = 'Copy') => text && { label, icon: 'content_copy', onClick: () => api.copy(text) };
+const pressItem = (b, label, glyph) => b && !b.disabled && { label, icon: glyph, onClick: () => b.click() };
+const progressItem = () => typeof openProgress === 'function' && { label: 'Open progress', icon: 'timeline', onClick: openProgress };
+
+M3.contextMenu(document, 'button[data-link], #items [data-activity]', (el) => [
+  el.tagName === 'BUTTON' && el.dataset.kind !== 'secret' && { label: 'Open', icon: 'open_in_new', onClick: () => el.click() },
+  el.dataset.link ? { label: 'Copy link', icon: 'link', shortcut: 'Ctrl+C', onClick: () => api.copy(el.dataset.link) } : copyItem(el.innerText.trim()),
+]);
+addEventListener('keydown', (e) => {
+  const el = document.activeElement;
+  if ((e.ctrlKey || e.metaKey) && e.key === 'c' && el?.matches('button[data-link]') && !String(getSelection()).trim()) api.copy(el.dataset.link);
+});
+
+M3.contextMenu(document, '[data-step-state]', (el) => [
+  el.tagName === 'BUTTON' && { label: 'Open terminal', icon: 'terminal', onClick: () => el.click() },
+  progressItem(),
+  'divider',
+  copyItem(el.querySelector('.flex-1')?.textContent, 'Copy name'),
+]);
+
+M3.contextMenu(document, '[data-decision]', (el) => [
+  el.tagName === 'BUTTON' ? { label: 'Open progress', icon: 'timeline', onClick: () => el.click() } : progressItem(),
+  'divider',
+  copyItem(el.querySelector('.flex-1')?.textContent, 'Copy name'),
+]);
+
+M3.contextMenu(document, '#chat .item.note, #chat .item.you, #chat .item.said', (el) => {
+  const text = (el.querySelector('.note-body, .bubble') || el).innerText.trim();
+  return [
+    copyItem(text),
+    text && { label: 'Ask in chat', icon: 'reply', onClick: () => REPLY.ask(text, el.dataset.at || null) },
+    el.dataset.msg && { label: 'Copy link', icon: 'link', onClick: () => api.copy(`msg:${el.dataset.msg}`) },
+    'divider',
+    ...M3.actionsOf(el.querySelector(':scope > .head')),
+  ];
+});
+
+M3.contextMenu(document, '[data-finding]', (el) => (el.querySelector('textarea') ? [] : [
+  ...M3.actionsOf(el.lastElementChild),
+  'divider',
+  copyItem(el.children[1]?.innerText.trim()),
+]));
+
+M3.contextMenu(document, '.cm-chat[data-comment]', (el) => [
+  pressItem([...el.querySelectorAll('button')].find((b) => b.textContent.endsWith('Open the finding')), 'Open the finding', 'comment'),
+  pressItem(el.querySelector('button[data-kind="path"]'), 'Open the file', 'description'),
+  'divider',
+  copyItem(el.children[1]?.innerText.trim()),
+]);
+
+M3.contextMenu(document, '.cm-card[data-comment], .rv-held', (el) => {
+  const words = el.querySelector('.cursor-text');
+  return el.querySelector('textarea') ? [] : [
+    words && { label: 'Edit comment', icon: 'edit', onClick: () => words.click() },
+    ...M3.actionsOf(el),
+    'divider',
+    copyItem((words || el.querySelector('.md, p'))?.innerText.trim()),
+  ];
+});
+
+M3.contextMenu(document, '[data-dock-card]', (el) => [
+  ...M3.actionsOf(el.children[2]),
+  'divider',
+  ...M3.actionsOf(el.firstElementChild),
+]);
+
+M3.contextMenu(document, '.view-notes [class~="group/row"]', (el) => (el.querySelector('textarea, input') ? [] : [
+  ...M3.actionsOf(el),
+  'divider',
+  copyItem(linesOf(el)),
+]));
+
+M3.contextMenu(document, '#grp-tasks [data-task]', (el) => [
+  !el.classList.contains('current') && { label: 'Open this task', icon: 'open_in_new', onClick: () => el.click() },
+  typeof openIssue === 'function' && { label: 'Open its progress', icon: 'timeline', onClick: () => openIssue(el.dataset.task) },
+  'divider',
+  copyItem(el.dataset.task, 'Copy task key'),
+]);
+
+M3.contextMenu(document, '[data-issue]', (el) => [
+  { label: 'Open its progress', icon: 'timeline', onClick: () => el.click() },
+  !taskOf(el.dataset.issue)?.current && { label: 'Open this task', icon: 'open_in_new', onClick: () => switchTask(el.dataset.issue) },
+  'divider',
+  copyItem(el.dataset.issue, 'Copy task key'),
+]);
+
+M3.contextMenu(document, '#grp-secrets .row.secret', (el) => {
+  const name = el.querySelector('button.grow')?.textContent;
+  return [...M3.actionsOf(el), 'divider', copyItem(name, 'Copy name')];
+});

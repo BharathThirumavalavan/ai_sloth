@@ -1,4 +1,3 @@
-// data-state shows a state without the pointer, so a screenshot can hold hover, focus and pressed at once.
 (function (M3) {
   const { h } = M3;
   const main = document.getElementById('gallery');
@@ -34,9 +33,14 @@
         M3.approvalTick({ label: 'Approved by you at 10:43' }), M3.tooltipEl('Approved by you at 10:43'))),
       cell('focus', withClass(M3.approvalTick({ label: 'Approved' }), ...FOCUS_RING))));
   section('link-chip', 'Link chips',
-    row(...Object.entries({ path: 'src/jobs/reminder.ts:42', comment: '118', note: '3f2a', doc: 'release-steps', msg: 'u12' })
-      .map(([kind, ref]) => cell(kind, M3.linkChip({ kind, ref, onClick: open })))),
+    row(...Object.entries({ path: 'src/jobs/reminder.ts:42', comment: '118', note: '3f2a', doc: 'release-steps', msg: 'u12', decision: 'd-12', activity: 'a-7', progress: 'p-2', secret: 'SMTP_TEST_PASSWORD' })
+      .map(([kind, ref]) => cell(kind, M3.linkChip({ kind, ref, onClick: open }))),
+    cell('web', M3.linkChip({ kind: 'web', ref: 'https://docs.python.org/3/library/stdtypes.html', label: 'str.join', onClick: open }))),
     states(() => M3.linkChip({ kind: 'path', ref: 'src/app.ts:7' }), null));
+  section('activity-line', 'Activity lines',
+    h('div', { class: 'flex flex-col gap-2' },
+      M3.activityLine({ glyph: 'assignment', what: 'Plan v2', outcome: 'Approved by you', time: '10:40', link: 'activity:a-2', onOpen: open }),
+      M3.activityLine({ glyph: 'terminal', what: 'Bash rm -rf node_modules requested', outcome: 'Denied', time: '10:41' })));
   section('table', 'Inline table',
     h('div', { class: 'max-w-xl' }, M3.inlineTable({ columns: ['Check', 'Result', 'Time'], rows: [
       ['Unit tests', M3.statusBadge({ role: 'success', label: 'Passed', small: true }), '2.4 s'],
@@ -334,4 +338,34 @@
       M3.statusLine({ author: 'builder/retry-tests', time: '10:44', text: 'Writing the 429 test, 40% (from msg:u12)', onLink: open }),
       M3.messageBubble({ from: 'agent', content: M3.linkify('Done, as asked in msg:u12.', open), time: '10:46' })])),
     row(cell('message link', M3.messageLink('u12', open))));
+  const say = (what) => () => console.log(what);
+  const dock = (folded) => M3.dockCard({ kind: 'Approval', title: 'Case, plan and diff', meta: 'Breeze · 1 of 1', folded, onFold: (f) => console.log('folded', f),
+    body: 'The reminder names every technician on the job.',
+    actions: [M3.button({ label: 'Deny', variant: 'text' }), M3.button({ label: 'Change', variant: 'tonal' }), M3.button({ label: 'Approve' })] });
+  section('dock-card', 'Docked card',
+    row(cell('open', h('div', { class: 'w-xl' }, dock(false))), cell('folded', h('div', { class: 'w-xl' }, dock(true)))));
+  const STEPS = ['Brainstorm', 'Plan', 'Implement', 'Test', 'Review', 'Publish'];
+  section('step-rail', 'Step rows and rail',
+    row(cell('done, now, off, by the app', h('div', { class: 'flex w-72 flex-col gap-1' },
+      M3.stepRow({ name: 'Plan', state: 'done', status: 'done · 10:40', onOpen: say('open plan') }),
+      M3.stepRow({ name: 'Implement', state: 'now', onOpen: say('open implement') }),
+      M3.stepRow({ name: 'Test', state: 'off', n: 4 }),
+      M3.stepRow({ name: 'Publish', state: 'off', app: true }))),
+    cell('rail, step 3 running', h('div', { class: 'w-72' }, M3.stepRail({ steps: STEPS.map((name, i) => ({ name, state: i < 2 ? 'done' : i === 2 ? 'now' : 'off', app: name === 'Publish', onOpen: say(`open ${name}`) })) })))));
+  section('decision-row', 'Decision and progress rows',
+    h('div', { class: 'flex w-72 flex-col gap-1' },
+      M3.decisionRow({ name: 'Plan', tag: 'approved', meta: 'You · 10:40 · your choice', onOpen: say('open plan') }),
+      M3.decisionRow({ name: 'Implement', tag: 'slice 2', tagRole: 'neutral', meta: 'Implement session', now: true, onOpen: say('open implement') }),
+      M3.decisionRow({ name: 'Case, plan, diff', tag: 'waiting for you', tagRole: 'warn' })));
+  section('segment-bar', 'Segment bar',
+    row(cell('step 3 running', M3.segmentBar({ total: 6, done: 2, now: 2, label: 'Implement' })),
+      cell('none started', M3.segmentBar({ total: 6, done: 0, now: 0, label: 'Brainstorm' })),
+      cell('all done', M3.segmentBar({ total: 4, done: 4, label: 'Published' }))));
+  const MSGS = [['fail', 'error', 'Push failed · backend', '11:58'], ['success', 'check_circle', 'frontend pushed', '11:57'], ['success', 'check_circle', 'Tests passed · 6 of 6', '11:52'],
+    ['info', 'chat', 'Review: 2 comments', '11:45'], ['warn', 'key', 'JIRA_TOKEN expired', '11:30'], ['success', 'check_circle', 'Plan approved', '10:40']]
+    .map(([role, icon, text, time]) => ({ role, icon, text, time, onClick: say(`go ${text}`), onClose: say(`close ${text}`) }));
+  section('message-list', 'Status bar messages',
+    row(cell('six, 2 more folded', M3.messageList({ items: MSGS, onClear: say('clear') })),
+      cell('two', M3.messageList({ items: MSGS.slice(4), onClear: say('clear') })),
+      cell('empty', M3.messageList())));
 })(window.M3);

@@ -1,6 +1,16 @@
 .ap-field { display: flex; flex-direction: column; gap: 4px; }
 .ap-field ul { margin: 0; padding-left: 22px; color: var(--body); }
-.ap-exact:has(.ap-field) .kv .k { min-width: 13ch; }  /* "Blast radius" is the longest name: every value starts on one line */
+.ap-exact:has(.ap-field) .kv .k { min-width: 13ch; }
 .ap-state { white-space: nowrap; color: var(--dim); }
 .ap-state.st-approved { color: var(--green); }
 .ap-state.st-rejected { color: var(--red); }
+
+#card .ap-head { align-items: center; flex-wrap: nowrap; }
+#card .ap-head .right { color: var(--body); }
+#card .ap-body { gap: 0; overflow: visible; min-height: auto; }
+#card .ap-body > * + * { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
+#card .ap-exact { background: none; border: 0; border-radius: 0; padding: 0; }
+#card .section-label, #card .ap-exact .kv .k { color: var(--text); font-size: var(--fs); font-weight: 600; }
+.ap-head > button { flex-shrink: 0; }
+.perm-row .ap-head { align-items: center; }
+.item.card-row.perm-row.state-waiting .ap-head { cursor: pointer; }

@@ -1,5 +1,3 @@
-// W17: the approach card (how one point is built) and the deviation card (the build differs from it), as the user
-// sees and answers them. The cards are issued by the engine (cards.py kinds approach and deviation).
 const SETTLE = 800;
 
 module.exports = (step, T) => {
@@ -57,15 +55,15 @@ module.exports = (step, T) => {
       'customers: reminder emails only', 'Untouched', 'text messages and the calendar']) assert.ok(shown.includes(words), `the card shows "${words}"`);
     assert.equal(await T.js(`return [...document.querySelectorAll('#card .kv')].find((k) => k.firstChild.textContent === 'Test data')?.lastChild.textContent`), 'keep',
       'test data the card does not mention is kept');
-    assert.deepEqual(await T.js(`return ${buttons}`), ['Approve', 'Answer each step', 'Change', 'Reject'], 'no Approve always on an approach card, in Vibe frenzy too');
-    assert.equal(await T.js(`return document.querySelectorAll('#card li button').length`), 0, 'folded, the steps have no tick or cross');
+    assert.deepEqual(await T.js(`return ${buttons}`), ['Reject', 'Change', 'Answer each step', 'Approve'], 'no Approve always on an approach card, in Vibe frenzy too');
+    assert.equal(await T.js(`return document.querySelectorAll('#card li button').length`), 0, 'the steps have no tick or cross until Answer each step');
     const buttonsShow = `(() => { const c = document.querySelector('#card').getBoundingClientRect(), b = document.querySelector('#card .ap-body');
-      return [b.scrollHeight > b.clientHeight, [...document.querySelectorAll('#card .ap-buttons button')].every((x) => { const r = x.getBoundingClientRect(); return r.top >= c.top && r.bottom <= c.bottom; })]; })()`;
+      return [b.scrollHeight > b.clientHeight + 1, b.parentElement.hidden, [...document.querySelectorAll('#card .ap-buttons button')].every((x) => { const r = x.getBoundingClientRect(); return r.top >= c.top && r.bottom <= c.bottom && r.bottom <= innerHeight; })]; })()`;
     for (const [w, h] of [[1600, 1000], [1100, 800]]) {
       await T.size(w, h);
-      const [scrolls, show] = await T.js(`return ${buttonsShow}`);
-      assert.ok(show && (scrolls || w > 1100), `at ${w}x${h} the card's words scroll (${scrolls}) and its buttons show without a scroll (${show})`);
-      await T.shot(`w17-approach-collapsed-${w}`); await T.js(`document.querySelector('#card .ap-body').scrollTop = 1e6; return 1`); await T.shot(`w17-approach-collapsed-${w}-end`);
+      const [scrolls, folded, show] = await T.js(`return ${buttonsShow}`);
+      assert.ok(!scrolls && folded && show, `at ${w}x${h} the tall card's words never scroll (${scrolls}): it starts folded (${folded}) with its buttons in view (${show})`);
+      await T.shot(`w17-approach-folded-${w}`);
     }
     await T.size(1600, 1000);
     await sleep(SETTLE);
@@ -93,7 +91,6 @@ module.exports = (step, T) => {
     const r = answers().at(-1);
     assert.deepEqual([r.id, r.choice, r.steps], [a.id, 'approve', { 1: 'approve', 2: 'reject', 3: 'approve' }]);
     assert.deepEqual(lastCall(), ['send', coordinator, `[from the user, card ${a.id} version 1 (approach)] Approve: steps 1, 3 approved; step 2 rejected, revise it before work on it starts`]);
-    // the card's row in the chat, opened, shows each step's standing as the engine reads the answer
     await T.until('the answered card has its row in the chat', `[...document.querySelectorAll('#items .card-row .title')].some((t) => t.textContent === 'Point 2: how the names are looked up')`);
     await T.js(`[...document.querySelectorAll('#items .card-row')].find((r) => r.querySelector('.title').textContent === 'Point 2: how the names are looked up').querySelector('.ap-head').click(); return 1`);
     await T.until('each step shows where it stands', `[...document.querySelectorAll('#items .card-row')].find((r) => r.querySelector('.title').textContent === 'Point 2: how the names are looked up').querySelectorAll('.ap-state').length === 3`);

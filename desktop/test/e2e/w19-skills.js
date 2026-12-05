@@ -1,7 +1,3 @@
-// W19: the Skills part. The skills folder beside the test's settings file (CLAUDE_GROUP_CONFIG) holds a section per
-// plugin folder, the user's own first; Claude Code's bundled skills a preset turns on are listed read only. A skill
-// opens as a tab: who uses it at the top (skills.py usage), its SKILL.md as a preview, Edit and Ctrl+S to change it.
-// ~/.claude is the test's own too (AI_SLOTH_CLAUDE_HOME).
 module.exports = (step, T) => {
   const { fx, assert, fs, path } = T;
   const SKD = path.join(fx.root, 'skills'), HOME = process.env.AI_SLOTH_CLAUDE_HOME;
@@ -26,7 +22,6 @@ module.exports = (step, T) => {
   step('W19 the Skills part: a section per skills folder, the user\'s own first and the others A to Z, then Claude Code\'s own, read only', async () => {
     put(path.join(SKD, 'aisloth/skills/review-notes/SKILL.md'), REVIEW);
     put(path.join(SKD, 'acme/skills/lint/SKILL.md'), '---\nname: lint\ndescription: Lints.\n---\n');
-    // a preset whose builder names the skill and turns on one of Claude Code's own; its build reports must name the skill
     put(path.join(fx.root, 'presets/w19team/preset.json'), JSON.stringify({ agents: [{ role: 'coordinator' }, { role: 'builder', skills: ['aisloth:review-notes', 'claude-in-chrome'] }, { role: 'tester' }],
       report_rules: [{ reports: ['*-build.md'], pattern: 'aisloth:review-notes', say: 'name review-notes' }] }));
     await openSkillsPart();
@@ -105,7 +100,6 @@ module.exports = (step, T) => {
   step('W19 a skill\'s chips give it to members of the team: Tester only is saved into the preset, and who uses it says Tester', async () => {
     const config = process.env.CLAUDE_GROUP_CONFIG, was = fs.existsSync(config) ? fs.readFileSync(config, 'utf8') : null;
     const chips = `[...document.querySelectorAll(${JSON.stringify(`${PAGE} .skill-named [data-member]`)})]`;
-    // the chips as drawn, and the team as read back from the saved preset (a chip turns at the click, before the save)
     const pressed = (names) => `${chips}.length === 3 && !${chips}.some((b) => b.disabled) && JSON.stringify(${chips}.filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.lastChild.textContent)) === ${JSON.stringify(JSON.stringify(names))}
       && JSON.stringify(SK.open.get('aisloth:review-notes').team.agents.filter((a) => a.skills.includes('aisloth:review-notes')).map((a) => a.name)) === ${JSON.stringify(JSON.stringify(names.map((n) => n.toLowerCase())))}`;
     assert.equal((await T.call('settings_do', { action: 'default', data: { name: 'w19team' } })).ok, true);

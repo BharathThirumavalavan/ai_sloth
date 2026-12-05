@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The ai_sloth window as a session's tools: answer, draw, ask, review, report, lint, check, point and stage.
+HELP = """The ai_sloth window as a session's tools: answer, draw, ask, review, report, lint, check, point and stage.
 Usage: window.py mermaid [--blocks] < diagrams (split at %%next lines) | window.py guide <task> <role> <folder>"""
 import json
 import re
@@ -34,7 +34,6 @@ def guide(task, role, folder):
 
 
 def draft(g, name, text):
-    """The caller removes the file after its group.sh call."""
     (g / "notes").mkdir(exist_ok=True)
     f = g / "notes" / f".{name}-{time.time_ns()}"
     f.write_text(text)
@@ -59,7 +58,6 @@ def note(g, run, role, text, reply_to, *more):
 
 
 def say(g, role, text, reply_to):
-    """The coordinator's own words for the user, outside the note form: a quiet 'said' row in the chat."""
     text = str(text or "").strip()
     if role != "coordinator" or not text or len(text) > SAID_MAX:
         return False, f"say is the coordinator's, with text of 1 to {SAID_MAX} characters."
@@ -128,7 +126,6 @@ def write_report(g, run, role, title, markdown, kind, summary=""):
 
 
 def read_comments(g, target=None, status=None, blocking=None):
-    """target is doc:<slug> (a page), code, or r<N> (one review); None means all."""
     every = comments.listing(g, status=status, blocking=blocking)
     if target in (None, ""):
         return True, json.dumps(every, ensure_ascii=False)
@@ -213,8 +210,8 @@ def stage_status(g):
     s = stages.load(g)
     if not s or s is stages.BROKEN:
         return False, "This task has no stages, or its stage.json cannot be read."
-    return True, json.dumps({"line": stages.line(s), "stage": s["stage"], "name": stages.NAMES[s["stage"] - 1],
-                             "signed_by_agent": (s.get("signed") or {}).get("agent"), "code_edits": s["stage"] in stages.EDITS,
+    return True, json.dumps({"line": stages.line(s), "stage": s["stage"], "name": stages.name(s),
+                             "signed_by_agent": (s.get("signed") or {}).get("agent"), "code_edits": stages.may_change_code(s),
                              "open_blocking_comments": [c["id"] for c in comments.open_blocking(g)],
                              "reasons_to_pick_up": [r["why"] for r in s.get("reopened") or [] if not r.get("done")]})
 
@@ -249,7 +246,8 @@ def tool(g, role, by, name, a, run):
     if name == "stage_status":
         return stage_status(g)
     if name == "sign_stage":
-        return stages.sign(g, a.get("what", ""), a.get("stage"))
+        import handoffs
+        return handoffs.sign(g, a.get("what", ""), a.get("stage"))
     return False, f"There is no window tool called {name}."
 
 
@@ -263,7 +261,7 @@ def main(argv):
     if len(argv) == 4 and argv[0] == "guide":
         sys.stdout.write(guide(*argv[1:]))
         return 0
-    print(__doc__, file=sys.stderr)
+    print(HELP, file=sys.stderr)
     return 2
 
 

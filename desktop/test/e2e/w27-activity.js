@@ -1,6 +1,3 @@
-// W27: agent activity and the window tools (T024). A stand-in session calls the engine's real tools through its own tool
-// server (send_message, progress_update, show_file, send_diagram, write_report, ask_approval); the window shows what they
-// wrote. Run alone: E2E_ONLY=w27-activity electron --no-sandbox --ozone-platform=x11 test/e2e.js
 module.exports = (step, T) => {
   const { assert, fs, path, fx, tool } = T;
   const note = (title, line) => `**${title}**\n**What happened:**\n- ${line}\n**Nothing needed**`;
@@ -30,21 +27,25 @@ module.exports = (step, T) => {
       [true, true, 'msg:u2'], 'a status line, not a bubble, linking to u2');
   });
 
-  step('w27 the agents chip lists the builder\'s background agent with its msg: link; Open terminal opens the builder\'s session tab', async () => {
-    await T.until('the chip knows the background agent', `JSON.parse(document.querySelector('#agents-slot').dataset.key || '[]').some((a) => a.role === 'builder' && a.children.some((c) => c.agent === 'builder/retry-tests'))`, 15000);
-    await T.js(`document.querySelector('#agents-chip').open()`);
-    await T.until('its line in the popup', `!!document.querySelector('[role="dialog"] [data-background="builder/retry-tests"]')`);
-    assert.equal(await T.js(`return document.querySelector('[data-background="builder/retry-tests"] button[data-kind="msg"]').dataset.tip`), 'msg:u2');
-    await T.shot('w27-agents-chip');
-    await T.js(`document.querySelector('[role="dialog"] [data-agent="Builder"] button[aria-label="Open the builder\\'s terminal"]').click()`);
-    await T.until('the builder\'s session tab', `S.layout.groups.some((g) => g.active === 'session:builder')`, 5000);
-    await T.js(`go('chat')`);
+  step('w27 a task without steps: the agents chip lists the builder\'s background agent with its msg: link; Open terminal opens the builder\'s session tab', async () => {
+    await T.js(`window.realStepList = stepList; window.stepList = () => null; Statusbar.paint()`);
+    try {
+      await T.until('the chip knows the background agent', `JSON.parse(document.querySelector('#agents-slot').dataset.key || '[]').some((a) => a.role === 'builder' && a.children.some((c) => c.agent === 'builder/retry-tests'))`, 15000);
+      await T.js(`document.querySelector('#agents-chip').open()`);
+      await T.until('its line in the popup', `!!document.querySelector('[role="dialog"] [data-background="builder/retry-tests"]')`);
+      assert.equal(await T.js(`return document.querySelector('[data-background="builder/retry-tests"] button[data-kind="msg"]').dataset.tip`), 'msg:u2');
+      await T.shot('w27-agents-chip');
+      await T.js(`document.querySelector('[role="dialog"] [data-agent="Builder"] button[aria-label="Open the builder\\'s terminal"]').click()`);
+      await T.until('the builder\'s session tab', `S.layout.groups.some((g) => g.active === 'session:builder')`, 5000);
+    } finally {
+      await T.js(`window.stepList = window.realStepList; Statusbar.paint(); go('chat')`);
+    }
   });
 
   step('w27 a line of the user\'s with no reply shows "no reply yet" after 30 s; a progress update tied to it clears it', async () => {
     fs.appendFileSync(path.join(fx.g, 'talk-sent.jsonl'), `${JSON.stringify({ at: fx.at(0), text: 'is the 429 test in?' })}\n`);
     const id = `u${sent()}`, mark = `document.querySelector('#items [data-msg="${id}"] .no-reply')`;
-    await T.until('the mark after 30 s', `/^no reply yet · \\d+ s$/.test(${mark}?.textContent) && !${mark}.hidden`, 45000);
+    await T.until('the mark after 30 s', `/^no reply yet · (\\d+ s|\\d+ min|\\d+ h \\d+ min)$/.test(${mark}?.textContent) && !${mark}.hidden`, 45000);
     await T.js(`${mark}.scrollIntoView({ block: 'center' })`);
     await T.shot('w27-no-reply');
     ok(tool('builder', 'progress_update', { agent: 'builder/retry-tests', working_on: 'The 429 test passes', progress: 100, from_message: id }));
@@ -118,5 +119,28 @@ module.exports = (step, T) => {
     ['Quicksand', 'Quicksand', 'JetBrains Mono', 'JetBrains Mono', 'Quicksand']);
     await T.size(1600, 1000);
     await T.shot('w27-chat-fonts');
+  });
+
+  step('w27 a builder\'s note while another part is shown names the builder in the status bar and the notice; the chat in front of an unfocused window counts it until the window gets the focus', async () => {
+    const asked = [];
+    T.wc.ipc.handle('notify', (e, title, body) => { asked.push([title, body]); });
+    const builderNote = (title) => fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), from: 'builder', kind: 'info', by: 'test', text: note(title, 'Built.') })}\n`);
+    try {
+      await T.openTab('code');
+      const unread = await T.js(`return S.unread || 0`);
+      builderNote('The retry is built');
+      await T.until('the status bar names the builder', `document.querySelector('#status').textContent.startsWith('New from the builder: ') && S.unread === ${unread + 1}`, 10000);
+      assert.equal(asked.length, 1, 'one notice');
+      assert.match(asked[0][0], /: new from the builder$/);
+      await T.js(`document.hasFocus = () => false`);
+      await T.openTab('chat');
+      builderNote('The retry tests pass');
+      await T.until('the chat in front of an unfocused window still counts', `S.unread === ${unread + 2} && document.querySelector('#activity [data-badge="chat"]').textContent === '${unread + 2}'`, 10000);
+      await T.js(`document.hasFocus = () => true; dispatchEvent(new Event('focus'))`);
+      await T.until('the focus clears the count', `!S.unread && document.querySelector('#activity [data-badge="chat"]').textContent === ''`, 3000);
+    } finally {
+      T.wc.ipc.removeHandler('notify');
+      await T.js(`delete document.hasFocus`);
+    }
   });
 };

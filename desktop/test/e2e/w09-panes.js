@@ -1,6 +1,3 @@
-// W9: the side bar's sections as VS Code's panes. Each scrolls its own rows under a header that stays; a folded one
-// stays in its place as its header; the line between two open ones drags and the sizes are kept; an open one is never
-// shorter than its empty text; opening and closing ease with no bounce; a header's tools show on hover.
 module.exports = (step, T) => {
   const { fx, assert, fs, path } = T;
   const files = '.group[data-group="files"]', editors = '.group[data-group="editors"]';
@@ -23,7 +20,7 @@ module.exports = (step, T) => {
 
   step('W9 the side bar\'s sections are panes: the Files rows scroll under the FILES header, which stays at its pane\'s top, as does Open Editors\'; a deep folder\'s stuck rows sit under the header', async () => {
     const many = path.join(fx.repo, 'many');
-    fs.appendFileSync(path.join(fx.repo, '.git', 'info', 'exclude'), '\n/many/\n');  // rows for Files, not a change for Source Control
+    fs.appendFileSync(path.join(fx.repo, '.git', 'info', 'exclude'), '\n/many/\n');
     fs.mkdirSync(many, { recursive: true });
     for (let i = 1; i <= 80; i++) fs.writeFileSync(path.join(many, `row-${String(i).padStart(2, '0')}.txt`), `${i}\n`);
     await T.size(1600, 1000);
@@ -45,11 +42,9 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`return [document.querySelector('${files}').getBoundingClientRect().top + 12, ${body}.getBoundingClientRect().top, document.querySelector('#side-scroll').scrollTop]`).then((v) => v.map(Math.round)),
       [head.top, head.bottom + 4, 0], 'the header tops its pane after the 12px gap between sections, the rows start 4px under it, the side bar itself did not scroll');
     assert.equal(await T.js(`return document.querySelector('${files} .side-title').getBoundingClientRect().height`), 22, 'a 22px header');
-    // the folder the top row sits in sticks right under the header, not under the side bar's title band
     await T.until('many stuck at the top of the pane', `document.querySelector('#grp-files .tree-sticky')?.textContent.includes('many')`);
     const stuck = await box('#grp-files .tree-sticky');
     assert.equal(stuck.top, head.bottom + 4, 'the stuck folder row sits under the FILES header');
-    // Open Editors scrolls on its own too, its header staying: many tabs, its pane made small by the sash
     await T.js(`for (let i = 1; i <= 12; i++) openFile('many/row-' + String(i).padStart(2, '0') + '.txt', null, { preview: false })`);
     await T.until('12 open editors', `document.querySelectorAll('#grp-editors .ed-row').length >= 12`);
     assert.deepEqual(await T.js(`return [...new Set([...document.querySelectorAll('#grp-editors .ed-row')].map((r) => r.getBoundingClientRect().height))]`), [28], 'an Open Editors row is 28px, as a tree row');
@@ -71,7 +66,6 @@ module.exports = (step, T) => {
     assert.deepEqual([g.height <= 24, g.top <= side.top + 1, Math.abs(f.top - g.bottom) <= 2], [true, true, true], 'its header alone, still on top, Files right under it');
     assert.ok(Math.abs(f.bottom - side.bottom) <= 1 && f.height > side.height - 60, 'Files takes the rest of the height');
     await shots('w09-docked');
-    // Notes: a closed section between open ones sits right under the one before it, never at the bottom
     await T.openTab('notes');
     const notes = ['taskdocs', 'tasknotes', 'secrets'].map((n) => `.group[data-group="${n}"]`);
     for (const n of notes) await unfold(n);
@@ -122,7 +116,6 @@ module.exports = (step, T) => {
     assert.deepEqual(await shown(['#secret-add']), ['visible'], 'shown with the keyboard in the pane');
     await T.js(`document.activeElement?.blur()`);
     await T.openTab('code');
-    // collapse all closes every folder, refresh keeps the rows
     await T.click('#files-collapse');
     await T.until('no folder open', `!document.querySelector('#grp-files .ft-dir[aria-expanded="true"]:not(.tree-sticky *)')`);
     await T.click('#files-refresh');

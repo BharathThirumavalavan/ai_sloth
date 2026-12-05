@@ -1,5 +1,3 @@
-// W37: the top bar holds only Split Right and the open tabs; every other page action floats at the page's bottom as
-// M3 button groups. Ctrl+F opens the page's find pill; a selection on a page shows Copy all and Copy to notepad.
 const { clipboard } = require('electron');
 
 module.exports = (step, T) => {
@@ -7,12 +5,10 @@ module.exports = (step, T) => {
   const G = '.egroup.focus';
   const ACT = (id) => `${G} :is([data-action="${id}"], [data-act="${id}"])`;
   const menu = () => T.js(`return [...document.querySelectorAll('${G} [data-edit] [data-act]')].map((b) => b.dataset.act + ':' + b.dataset.variant)`);
-  // the ⋮ menu's rows (M3.menu, on the window's top layer)
   const ROW = (v) => `[role=menu][aria-label="More actions"] [data-value="${v}"]`;
   const pick = async (pre, v) => { await T.click(ACT(`${pre}-more`)); await T.until('the ⋮ menu', `!!document.querySelector('${ROW(v)}')`); await T.click(ROW(v)); };
   const topBar = () => T.js(`return [...document.querySelectorAll('${G} .tab-bar [data-action]')].map((b) => b.dataset.action)`);
   const look = (id) => T.js(`return [document.querySelector('${ACT(id)}')?.dataset.variant, document.querySelector('${ACT(id)} .icon')?.textContent, document.querySelector('${ACT(id)}')?.dataset.tip]`);
-  // the page's filled buttons: nothing is highlighted at rest, Save alone while editing
   const filled = () => T.js(`return [...document.querySelectorAll('${G} .page-actions button[data-variant="filled"]')].map((b) => b.dataset.action || b.dataset.act || b.id)`);
   const floats = () => T.js(`return [...document.querySelectorAll('${G} .page-actions [data-group]')].map((g) => [...g.querySelectorAll('[data-action]')].map((b) => b.dataset.action))`);
   const NOTE = { id: 'n37', at: fx.at(0), by: 'you', title: 'Graph layout', text: 'Lay the nodes out left to right by stage.\n\nLong chains wrap onto a second row.' };
@@ -95,7 +91,7 @@ module.exports = (step, T) => {
       return [[...p.querySelectorAll('button')].map((x) => x.lastChild.textContent), Math.abs((b.left + b.right) / 2 - (g.left + g.right) / 2) <= 1, b.top - g.top]`),
     [['Copy all', 'Copy to notepad'], true, 12], 'its two actions, at the top centre');
     await T.shot('w37-selection');
-    await T.js(`status('')`);  // what the save before said goes first
+    await T.js(`status('')`);
     await T.click(`${PILL} [data-act="copy-all"]`);
     await T.until('copied', async () => (await clipboard.readText()) === NOTE.text, 3000).catch(async () => assert.equal(await clipboard.readText(), NOTE.text, 'the whole note, as Markdown'));
     assert.equal(await T.js(`return document.querySelector('#status').textContent`), '', 'a copy is silent: nothing is said');
@@ -131,7 +127,6 @@ module.exports = (step, T) => {
     await type('zoom level');
     assert.deepEqual([await count(), await T.js(`return document.querySelector('${BAR}').classList.contains('none')`)], ['No results', true]);
     await T.shot('w37-find-none');
-    // Monaco's toggles inside the box: case, whole word, regular expression (also Alt+C, Alt+W, Alt+R)
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('${BAR} .fv-find-box button')].map((b) => [b.textContent, b.getAttribute('aria-label'), b.getAttribute('aria-pressed')])`),
       [['Aa', 'Match case (Alt+C)', 'false'], ['ab', 'Match whole word (Alt+W)', 'false'], ['.*', 'Use regular expression (Alt+R)', 'false']]);
     await type('o');
@@ -217,11 +212,11 @@ module.exports = (step, T) => {
       assert.equal((await look('diff-view'))[1], on ? 'view_agenda' : 'vertical_split');
       await T.click(ACT('diff-view'));
       const line = await T.js(`return D.diff.getLineChanges()[0].modifiedStartLineNumber`);
-      await T.click(ACT('diff-review'));  // the margin comments only while Review is on
+      await T.click(ACT('diff-review'));
       await T.js(`const ed = D.diff.getModifiedEditor(); ed.setPosition({ lineNumber: ${line}, column: 1 }); ed.focus(); return ed.getAction('sloth.comment').run()`);
       await T.until('the box, with the keyboard in it', `!!document.querySelector('.rv-in') && document.activeElement === document.querySelector('.rv-in')`);
-      await T.js(`document.querySelector('.rv-in').value = 'w37 note'`);
-      T.key('Enter');
+      await T.js(`const t = document.querySelector('.rv-in'); t.value = 'w37 note'; t.dispatchEvent(new Event('input'))`);
+      T.key('Enter', ['control']);
       await T.until('Submit review shows', `!!document.querySelector('${ACT('review')}')`);
       assert.deepEqual(await T.js(`const b = document.querySelector('${ACT('review')}'), r = b.getBoundingClientRect(), g = document.querySelector('${G} .group-body').getBoundingClientRect();
         return [b.lastChild.textContent, b.querySelector('.icon').textContent, b.getAttribute('aria-label'), b.dataset.tip, Math.abs((r.left + r.right) / 2 - (g.left + g.right) / 2) <= 1]`),
@@ -230,6 +225,14 @@ module.exports = (step, T) => {
       await T.click(ACT('review'));
       await T.until('sent: Submit review gone', `!document.querySelector('${ACT('review')}')`, 10000);
       await T.click(ACT('diff-review'));
+      assert.deepEqual(await look('diff-discard'), ['standard', 'undo', 'Discard the changes in this file'], 'Discard floats with the view buttons, plain');
+      await T.click(ACT('diff-discard'));
+      await T.until('Discard asks first, naming the file', `document.querySelector('[data-scm-dialog="discard"] h2')?.textContent === 'Discard changes in reminders.js?'`);
+      await T.shot('w37-diff-discard');
+      await T.js(`document.querySelector('[data-scm-dialog="discard"] [data-yes]').click()`);
+      await T.until('discarded: the change tab closes', `!document.querySelector('${ACT('diff-discard')}')`, 10000);
+      const kept = require('node:child_process').execFileSync('git', ['-C', fx.repo, 'show', ':app/reminders.js'], { encoding: 'utf8' });
+      assert.equal(fs.readFileSync(file, 'utf8'), kept, 'the file is back as git has it');
     } finally { fs.writeFileSync(file, was); }
   });
 
@@ -255,14 +258,11 @@ module.exports = (step, T) => {
     await T.js(`go('chat')`);
   });
 
-  step('W37 the chat\'s agents chip floats at its bottom in its own pill and opens its list upward', async () => {
+  step('W37 a task with steps has no agents chip and no bell in the title bar; messages sit in the status bar; the steps list holds the sessions', async () => {
     await T.js(`go('chat')`);
-    await T.until('the chip', `!!document.querySelector('.egroup:has([data-key="chat"][aria-selected="true"]) .page-actions #agents-chip')?.getClientRects().length`, 15000);
-    await T.click('#agents-chip');
-    await T.until('its list, above it', `((p, c) => p && p.getBoundingClientRect().bottom <= c.getBoundingClientRect().top)(document.querySelector('[role=dialog][aria-label=Agents]'), document.getElementById('agents-chip'))`);
-    await T.shot('w37-agents-chip');
-    await T.click('#agents-chip');
-    await T.until('a second click closes it', `!document.querySelector('[role=dialog][aria-label=Agents]')`);
+    await T.until('the steps list', `!!document.querySelector('#grp-steps [role=list]')`, 15000);
+    assert.deepEqual(await T.js(`return [!!document.querySelector('#title-tools #agents-chip')?.getClientRects().length, !!document.querySelector('#bell'), !!document.querySelector('#statusbar #sb-messages')]`), [false, false, true]);
+    await T.shot('w37-no-agents-chip');
   });
 
   step('W37 skill: the edit FAB at rest; editing, Save and a ⋮ menu with Revert changes and Remove; Remove asks in words; Esc reverts', async () => {

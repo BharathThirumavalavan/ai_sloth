@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# The app's own jq (bin/jq) answers as jq does, for each way the scripts call it: literal expected outputs, and the
-# exit codes of -e. Run: bash test_jq.sh
 set -uo pipefail
 J="$(cd "$(dirname "$0")" && pwd)/bin/jq"
 pass=0; fail=0

@@ -1,28 +1,19 @@
-// Pictures in the window: a flow (boxes and arrows) or a chart (bars or lines), drawn as SVG from a small spec that
-// viz.py has checked. Elements are made with createElementNS and every label goes in as a text node, so nothing a session
-// writes can run as markup. Colours come only from the classes in viz.css; there is no style attribute.
 (function (root) {
-  const CH = 7.8;                 // width of one character: the font is monospace, 0.6 of the 13px drawn here
+  const CH = 7.8;
   const BOX_H = 36, BOX_PAD = 14, BOX_MIN = 72, MARK_W = 18;
   const LABEL_H = 18, LABEL_PAD = 5;
-  const HEAD = 8;                 // length of an arrow head
-  const EDGE = 12;                // free space around the whole picture
+  const HEAD = 8;
+  const EDGE = 12;
   const SVG = 'http://www.w3.org/2000/svg';
 
   const r1 = (n) => Math.round(n * 10) / 10;
-  const say = (n) => n.toLocaleString('en-US', { maximumFractionDigits: 4 });  // 12000 → "12,000"
-  // One line of text. textLength keeps it to the width worked out from its characters, even when the window falls
-  // back to a font with other character widths.
+  const say = (n) => n.toLocaleString('en-US', { maximumFractionDigits: 4 });
   const label = (cls, x, y, words, anchor = 'middle') => ['text', {
     class: cls, x: r1(x), y: r1(y), 'text-anchor': anchor, 'dominant-baseline': 'central',
     textLength: r1(words.length * CH), lengthAdjust: 'spacingAndGlyphs',
   }, words];
   const mean = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length;
 
-  // Where every box, arrow and arrow label goes. Pure: numbers in, numbers out.
-  // "m" is the position along the way the flow runs (down, or right for LR), "c" the position across it.
-  // shortcut: rows by distance from the start and one pass to line boxes up; a tangled flow can get more crossing
-  // arrows than a layout library would give, swap this function for one if flows grow past 8 boxes.
   function layout(spec) {
     const lr = spec.direction === 'LR';
     const boxes = spec.nodes.map((n) => {
@@ -34,8 +25,6 @@
     const pointedAt = new Set();
     for (const e of spec.edges) { outs.get(e.from).push(e); pointedAt.add(e.to); }
 
-    // Rows: walk from the boxes nothing points to. An arrow that leads back into the path being walked closes a
-    // loop; it is left out here and drawn around the side later.
     const state = new Map(), finished = [], loop = new Set();
     const walk = (id) => {
       state.set(id, 'open');
@@ -49,13 +38,12 @@
     for (const b of [...boxes.filter((x) => !pointedAt.has(x.id)), ...boxes]) if (!state.has(b.id)) walk(b.id);
     const onward = (id) => outs.get(id).filter((e) => !loop.has(e));
     for (const id of finished.reverse()) for (const e of onward(id)) by.get(e.to).rank = Math.max(by.get(e.to).rank, by.get(id).rank + 1);
-    // A start box sits one row before the nearest box it points to, not always in the first row.
     const entered = new Set(spec.edges.filter((e) => !loop.has(e)).map((e) => e.to));
     for (const b of boxes) if (!entered.has(b.id) && onward(b.id).length) b.rank = Math.min(...onward(b.id).map((e) => by.get(e.to).rank)) - 1;
 
     const rows = [];
     for (const b of boxes) (rows[b.rank] = rows[b.rank] || []).push(b);
-    const near = new Map(boxes.map((b) => [b.id, []]));  // boxes one row away, joined by an arrow
+    const near = new Map(boxes.map((b) => [b.id, []]));
     const arrows = spec.edges.map((e) => {
       const a = by.get(e.from), b = by.get(e.to);
       if (Math.abs(a.rank - b.rank) === 1) { near.get(a.id).push(b); near.get(b.id).push(a); }
@@ -63,7 +51,6 @@
       return { a, b, span: b.rank - a.rank, text, dashed: !!e.dashed, w, along: lr ? w : LABEL_H, across: lr ? LABEL_H : w };
     });
 
-    // Order in a row: next to the boxes it is joined to in the row before, then the row after, twice.
     const sortRow = (row, other) => {
       const key = new Map(row.map((b, i) => {
         const at = near.get(b.id).filter((n) => n.rank === other).map((n) => rows[other].indexOf(n));
@@ -76,8 +63,6 @@
       for (let r = rows.length - 2; r >= 0; r--) sortRow(rows[r], r + 1);
     }
 
-    // Across: a box goes under the middle of the boxes that lead to it; boxes that would overlap are pushed apart
-    // and the row is then moved back so that it stays centred on where its boxes wanted to be.
     const gapAcross = lr ? 20 : 28;
     rows.forEach((row, r) => {
       const want = row.map((b) => {
@@ -95,15 +80,11 @@
       for (const b of row) b.c -= off;
     });
 
-    // Arrows between neighbouring rows are straight lines through the space between the rows. Two arrows that join
-    // the same two boxes in opposite directions are moved 6 apart so both can be seen.
     const straight = arrows.filter((x) => Math.abs(x.span) === 1);
     for (const x of straight) {
       x.shift = arrows.some((o) => o.a === x.b && o.b === x.a) ? -6 * x.span : 0;
       x.gap = Math.min(x.a.rank, x.b.rank);
     }
-    // The space after each row is as large as its arrow labels need. Labels that would overlap side by side each
-    // get a place of their own along the space instead.
     const band = rows.map((row) => Math.max(...row.map((b) => b.along)));
     const start = [0];
     for (let g = 0; g < rows.length - 1; g++) {
@@ -123,7 +104,7 @@
 
     let lo = Math.min(...boxes.map((b) => b.c - b.across / 2)), hi = Math.max(...boxes.map((b) => b.c + b.across / 2));
     for (const x of straight) {
-      const dir = x.span;  // 1: to the next row, -1: back to the row before
+      const dir = x.span;
       x.points = [[x.a.m + dir * x.a.along / 2, x.a.c + x.shift], [x.b.m - dir * x.b.along / 2, x.b.c + x.shift]];
       if (!x.text) continue;
       const [[m0, c0], [m1, c1]] = x.points;
@@ -132,15 +113,12 @@
       hi = Math.max(hi, x.labelAt[1] + x.across / 2);
     }
 
-    // Arrows that skip a row or go back more than one row run around the outside in a lane of their own: forward
-    // ones on the far side, backward ones on the near side. They leave and arrive through the space between rows,
-    // so they never cross a box.
     arrows.filter((y) => Math.abs(y.span) > 1).forEach((x, k) => {
       const dir = Math.sign(x.span);
       const room = x.text ? x.across + 12 : 14;
       const lane = (dir > 0 ? hi : lo) + dir * (12 + room / 2);
       if (dir > 0) hi += 12 + room; else lo -= 12 + room;
-      const out = 14 + 4 * k;  // how far from the rows this arrow turns: each its own, so two never share a line
+      const out = 14 + 4 * k;
       const leave = dir > 0 ? start[x.a.rank] + band[x.a.rank] + out : start[x.a.rank] - out;
       const arrive = dir > 0 ? start[x.b.rank] - out : start[x.b.rank] + band[x.b.rank] + out;
       const ca = x.a.c + dir * 12, cb = x.b.c + dir * 12;
@@ -168,8 +146,6 @@
     };
   }
 
-  // A line through the points with rounded corners, and the arrow head at its end. The line stops at the back of
-  // the head, so its square end never shows past the tip.
   function trace(points) {
     const f = ([x, y]) => `${r1(x)} ${r1(y)}`;
     const toward = ([x, y], [tx, ty], d) => { const len = Math.hypot(tx - x, ty - y); return [x + (tx - x) / len * d, y + (ty - y) / len * d]; };
@@ -192,8 +168,6 @@
   const svg = (spec, height, kids) => ['svg', { class: 'viz-pic', viewBox: `0 0 ${CHART_W} ${height}`, width: CHART_W, height, 'font-size': 13, role: 'img', 'aria-label': spec.title }, ...kids];
   const line = (cls, x1, y1, x2, y2) => ['path', { class: cls, d: `M${r1(x1)} ${r1(y1)} L${r1(x2)} ${r1(y2)}` }];
 
-  // Bars lie on their side, one row each: the name on the left, the number at the end of the bar. Every bar starts
-  // at zero. Names keep their order when they are steps or dates, otherwise the largest comes first.
   function bars(spec) {
     const { x, y } = spec.encoding, note = spec.note, rule = spec.rule;
     let rows = spec.data.values.map((r) => ({ name: String(r[x.field]), v: r[y.field], end: say(r[y.field]) + (note && note.x === r[x.field] ? `  ${note.text}` : '') }));
@@ -217,7 +191,6 @@
     return svg(spec, bottom + (rule ? 24 : 0) + EDGE, kids);
   }
 
-  // Round numbers for the side of a line chart, about four steps: 9…60 → 0, 20, 40, 60.
   function ticks(lo, hi) {
     if (lo === hi) { lo -= 1; hi += 1; }
     const raw = (hi - lo) / 4, mag = 10 ** Math.floor(Math.log10(raw));
@@ -227,8 +200,6 @@
     return out;
   }
 
-  // One or two lines. Each line is named at its end, so there is no legend; the second line is dashed, so the two
-  // are never told apart by colour alone.
   function lines(spec) {
     const { x, y, color } = spec.encoding, rows = spec.data.values, note = spec.note, rule = spec.rule;
     const names = color ? [...new Set(rows.map((r) => r[color.field]))] : [null];
@@ -256,7 +227,6 @@
         ...pts.map(([px, py]) => ['circle', { class: `viz-dot viz-s${i + 1}`, cx: r1(px), cy: r1(py), r: 3 }]));
       if (color) ends.push({ name, i, at: pts[pts.length - 1][1] });
     });
-    // two names that end at nearly the same height are moved apart, so both can be read
     if (ends.length === 2 && Math.abs(ends[0].at - ends[1].at) < 16) {
       const [up, down] = ends[0].at <= ends[1].at ? ends : [ends[1], ends[0]], mid = (up.at + down.at) / 2;
       up.at = mid - 8; down.at = mid + 8;
@@ -270,7 +240,6 @@
     return svg(spec, height, kids);
   }
 
-  // The picture as plain data, [tag, attributes, ...children] with labels as strings, the way md.js gives notes.
   function tree(spec) {
     if (spec.type === 'chart') return spec.mark === 'bar' ? bars(spec) : lines(spec);
     const p = layout(spec);
@@ -284,7 +253,7 @@
       if (b) kids.push(['rect', { class: 'viz-arrow-bg', x: b.x, y: b.y, width: b.w, height: b.h, rx: 3 }], text('viz-arrow-label', b.x + b.w / 2, b.y + b.h / 2, label));
     }
     for (const b of p.boxes) {
-      const ix = b.x + BOX_PAD + 5, iy = b.y + b.h / 2;  // middle of the tick or cross
+      const ix = b.x + BOX_PAD + 5, iy = b.y + b.h / 2;
       const mark = b.mark === 'good' ? `M${r1(ix - 5)} ${r1(iy + 0.5)} l3.5 3.5 l6.5 -8`
         : b.mark === 'bad' ? `M${r1(ix - 4)} ${r1(iy - 4)} l8 8 M${r1(ix + 4)} ${r1(iy - 4)} l-8 8` : null;
       kids.push(['g', { class: `viz-box${b.mark ? ` viz-${b.mark}` : ''}`, 'data-id': b.id },
@@ -304,10 +273,6 @@
     return el;
   }
 
-  // Draws one checked spec (a flow or a chart) into the container: its children are replaced by one
-  // <figure class="viz"> holding the title, the picture, the summary and, for a chart, where its numbers come from. The container's own classes are left alone. Returns the figure.
-  // A left-to-right flow wider than the container would be shrunk until it is hard to read, so it is drawn top to
-  // bottom instead (only when the container is already on the page, so that its width is known).
   function draw(container, spec) {
     const part = (tag, cls, words) => { const el = document.createElement(tag); el.className = cls; el.textContent = words; return el; };
     const fig = part('figure', 'viz', '');
