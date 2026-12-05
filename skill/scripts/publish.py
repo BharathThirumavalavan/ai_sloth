@@ -105,7 +105,7 @@ def commit(repo, message):
         return False, f"not committed: {said}"
     keys = [p for p in git(repo, "diff", "--cached", "--name-only")[1].splitlines() if KEYLIKE.search(p)]
     if keys:
-        git(repo, "reset", "-q")
+        git(repo, "reset", "-q", "--", *keys)
         return False, f"not committed: {', '.join(keys)} looks like a key or a secret. Remove it or add it to .gitignore, then try again."
     if not git(repo, "diff", "--cached", "--quiet")[0]:
         ok, said = git(repo, "commit", "-q", "-m", message)

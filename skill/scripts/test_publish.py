@@ -97,8 +97,9 @@ ok("run: no saved GitHub token says how to add one", not res["ok"] and "GITHUB_T
 (repo / ".env").write_text("SECRET=1\n")
 (repo / "b.txt").write_text("b\n")
 res = P.run(g, {"yes": "yes", "repos": [{"repo": str(repo), "commit": True, "message": "more", "push": True}]})
-ok("run: a key-like file stops the commit, nothing is left staged, and the push is skipped",
-   not res["ok"] and ".env" in res["status"] and len(res["rows"][0]["said"]) == 1 and sh(repo, "diff", "--cached", "--name-only") == "")
+ok("run: a key-like file stops the commit, other staged work stays staged, and the push is skipped",
+   not res["ok"] and ".env" in res["status"] and len(res["rows"][0]["said"]) == 1
+   and sh(repo, "diff", "--cached", "--name-only") == "b.txt")
 (repo / ".env").unlink()
 
 sh(repo, "stash", "-q", "-u"); sh(repo, "checkout", "-q", "main")
