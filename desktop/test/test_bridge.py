@@ -1387,7 +1387,7 @@ check("an info comment takes no review action, and can be deleted; history keeps
       bridge.comment_do("g", CM, "k2", "resolve")["ok"], bridge.comment_do("g", CM, "k2", "delete")["ok"],
       [c["id"] for c in bridge.comments_list("g", CM)["comments"]], sum(1 for _ in (CM / "comments.jsonl").open())), (False, True, ["k1"], 8))
 b = bridge.comment_add("g", CM, "src/b.ts", 7, "Name this.")["comment"]
-RC.write(CM, dict(b, by="reviewer:sonarqube"))
+RC.write(CM, dict(b, by="reviewer:thermos"))
 check("someone else's review comment is never deleted; it is closed or cancelled", (bridge.comment_do("g", CM, b["id"], "delete")["ok"], bridge.comment_do("g", CM, b["id"], "cancel")["comment"]["status"]), (False, "cancelled"))
 c = bridge.comment_add("g", CM, "src/c.ts", 1, "Unused import.")["comment"]
 check("assigning names the session and tells it the usual way", (lambda r: (r["comment"]["assignee"], r["told"] == "Sent to the builder.", bridge.comment_do("g", CM, c["id"], "assign", assignee="../x")["ok"]))(

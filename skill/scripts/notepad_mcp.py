@@ -73,9 +73,9 @@ TOOLS = [
          "severity": {"type": "string", "enum": ["blocker", "major", "minor", "info"]},
          "kind": {"type": "string", "enum": ["review", "lint", "info"], "description": "review (default) and lint need a fix and an end state; "
                   "info is a remark that needs no action: it never blocks and can be deleted"},
-         "rule": {**TEXT, "description": "The lint rule or SonarQube rule, if any"},
+         "rule": {**TEXT, "description": "The lint rule, if any"},
          "commit": {**TEXT, "description": "The commit the line numbers refer to; leave out for the files as they are now"},
-         "reviewer": {"type": "string", "enum": ["thermos", "sonarqube"], "description": "Set when you write as that review"}}}},
+         "reviewer": {"type": "string", "enum": ["thermos"], "description": "Set when you write as that review"}}}},
     {"name": "reply_to_comment",
      "description": "Answer a review comment: a question, or what you found.",
      "inputSchema": {"type": "object", "required": ["id", "body"], "properties": {"id": {**TEXT, "description": "As k12"}, "body": TEXT}}},
@@ -541,7 +541,7 @@ def comment(group, issue, *args):
 
 
 def call(group, issue, role, name, a):
-    by = f"reviewer:{a['reviewer']}" if role == "tester" and a.get("reviewer") in ("thermos", "sonarqube") else f"agent:{role}"
+    by = "reviewer:thermos" if role == "tester" and a.get("reviewer") == "thermos" else f"agent:{role}"
     if name == "update_doc":
         return pad(group, issue, "update", f"agent:{role}", str(a.get("slug", "")), str(a.get("text", "")), *([str(a["summary"])] if a.get("summary") else []), verb="doc")
     if name == "reply_to_comment":

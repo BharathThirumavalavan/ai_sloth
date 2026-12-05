@@ -42,7 +42,7 @@ check("the user edits their own comment; the edit is marked",
       (True, "Why is this called twice?", True))
 check("an empty edit is refused", do(mine["id"], "edit", "   ")["ok"], False)
 check("an edit too long is refused", do(mine["id"], "edit", "x" * 20001)["ok"], False)
-RC.write(G, {**RC.records(G)[0], "id": "k9", "by": "reviewer:sonarqube"})
+RC.write(G, {**RC.records(G)[0], "id": "k9", "by": "reviewer:thermos"})
 check("someone else's comment is not edited", do("k9", "edit", "mine now")["ok"], False)
 check("someone else's review comment is not deleted", do("k9", "delete")["ok"], False)
 check("the user deletes their own review comment; it leaves the list", (do(mine["id"], "delete")["ok"], mine["id"] in listed()), (True, False))
