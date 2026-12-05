@@ -1,3 +1,17 @@
 @keyframes agent-blink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 .member .row .dot-only.s-working { animation: agent-blink 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .member .row .dot-only.s-working { animation: none; } }
+
+#status[data-role] { display: inline-flex; align-items: center; gap: 4px; height: 18px; margin: 0 4px; padding: 0 2px 0 8px; border-radius: 9999px; pointer-events: auto; cursor: pointer;
+  font-size: var(--text-label-small-emphasized); font-weight: var(--text-label-small-emphasized--font-weight); transition: border-radius .35s var(--ease-spatial-fast, ease); }
+#status[data-role]:active { border-radius: 6px; }
+#status[data-role="fail"] { background: var(--color-fail-container); color: var(--color-on-fail-container); }
+#status[data-role="success"] { background: var(--color-success-container); color: var(--color-on-success-container); }
+#status[data-role="warn"] { background: var(--color-warn-container); color: var(--color-on-warn-container); }
+#status[data-role="info"] { background: var(--color-info-container); color: var(--color-on-info-container); }
+#status[data-role] b { color: inherit; }
+#status .sb-x { flex: none; display: grid; place-items: center; width: 15px; height: 15px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+#status .sb-x::before { content: 'close'; font: 400 13px/15px 'Material Symbols Rounded'; font-feature-settings: 'liga'; }
+#status .sb-x:hover { background: color-mix(in oklab, currentColor 22%, transparent); }
+
+.doc-tab.unread [data-part="label"]::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--color-secondary); vertical-align: middle; }

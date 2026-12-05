@@ -1,29 +1,21 @@
 'use strict';
-// The notepad: the global notepads every task shares and this task's own entries, listed in the side bar; the page of
-// the one shown; the box to write or change one. What can be done with the one shown (edit, delete) is in its
-// page's floating actions: the page has no header row. Loaded after app.js and docs.js, whose names it uses.
 
-// A global notepad is a Markdown or HTML file in the settings folder's notepads/ (bridge.py notepads_list), shared by
-// every task, written only by the user from here. Its tab's id is "global:<file name>".
 const GLOBAL = 'global:';
 const globalName = (id) => (String(id || '').startsWith(GLOBAL) ? id.slice(GLOBAL.length) : null);
 const globalTitle = (name) => name.replace(/\.(md|html)$/, '');
-// list: [{ name, title, kind, rules }] A to Z (null until read); rules: rules.py show ({ rules, problems }); shown: the
-// text read last, { name, kind, text } or { name, error }
 const GP = { list: null, folder: '', rules: null, shown: null, reading: null, making: false, cards: '', repoCheck: null, checking: false };
 
 function paintPad() {
   const pad = S.st.pad, words = S.st.words || [];
   foldSum('pad', pad.length ? plural(pad.length, 'note') : '', true, pad.length);
-  keyed($('#grp-pad'), [pad.map((e) => [e.id, e.title]), words.length], () => (pad.length ? [...pad].reverse().map((e) => h('button', { class: 'row pad-row', 'data-pad': e.id, title: e.title },
-    h('span', { class: 'grow', text: e.title })))
-    : []).concat(words.length ? h('button', { class: 'row pad-row', 'data-pad': 'words', title: `What each of the team's own words means in this task · ${plural(words.length, 'word')}` },
-    h('span', { class: 'grow', text: 'Words used in this task' })) : []), true);
+  keyed($('#grp-pad'), [pad.map((e) => [e.id, e.title]), words.length], () => (pad.length ? [...pad].reverse().map((e) => M3.pressMorph(h('button', { class: 'row pad-row', 'data-pad': e.id, title: e.title },
+    h('span', { class: 'grow', text: e.title }))))
+    : []).concat(words.length ? M3.pressMorph(h('button', { class: 'row pad-row', 'data-pad': 'words', title: `What each of the team's own words means in this task · ${plural(words.length, 'word')}` },
+    h('span', { class: 'grow', text: 'Words used in this task' }))) : []), true);
   paintPadView();
   followLintCards();
 }
 
-// ---- the Rules part: the global notepads (A to Z, + makes one), Lint rules among them as the row that opens the Rules page --
 function paintGlobals() {
   const globals = GP.list || [];
   foldSum('notepads', globals.length ? plural(globals.length, 'notepad') : '', true, globals.length);
@@ -37,12 +29,11 @@ function paintRulesSide() {
     trailing: lint ? M3.countBadge({ count: lint, role: 'neutral', label: plural(lint, 'lint rule') }) : null };
   const pads = (GP.list || []).map((n) => ({ id: GLOBAL + n.name, label: n.title, icon: n.kind === 'html' ? 'html' : 'description', title: `${n.name}: shared by every task${n.rules ? ` · ${plural(n.rules, 'rule')}` : ''}` }));
   sideList($('#grp-notepads'), { label: 'Notepads', selected: S.view === 'rules' ? 'lint' : S.view === 'pad' ? S.padId : null,
-    onPick: (id) => { if (id === 'lint') return openRules(); GP.shown = null; showPad(id); },  // read again: the file may have changed
+    onPick: (id) => { if (id === 'lint') return openRules(); GP.shown = null; showPad(id); },
     items: [...pads, lintRow].sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' })),
     empty: GP.list ? h('div', { class: 'quiet pad-none', title: GP.folder, text: 'No notepads yet.' }) : null });
 }
 
-// A lint rule the user said in chat waits on the Rules page too; once answered, the lint rules are read again.
 const lintCards = () => waitingCards().filter((c) => c.kind === 'lint-rule' && !c.invalid);
 function followLintCards() {
   const key = lintCards().map((c) => `${c.id}.${c.version}`).join();
@@ -67,7 +58,7 @@ function paintRulesTab(host) {
   const notepad = (r) => {
     if (!fileOf(r.notepad)) return r.notepad;
     const link = M3.button({ label: r.notepad, variant: 'text', size: 28, onClick: () => { GP.shown = null; showPad(GLOBAL + fileOf(r.notepad)); } });
-    link.classList.add('-ml-3');  // its words on the column's edge, its padding in the cell's
+    link.classList.add('-ml-3');
     return link;
   };
   host.replaceChildren(h('div', { class: 'flex flex-col gap-6 p-6 font-sans' },
@@ -81,12 +72,9 @@ function paintRulesTab(host) {
             [r.check, ...(r.args || [])].join(' ') + (r.langs ? ` (${r.langs.join(', ')})` : ''), r.target, [r.when].flat().join(', ')],
           'h-10 border-0 border-b border-solid border-outline-variant text-body-medium text-on-surface'), null, { 'data-rule': r.id }))))));
 }
-// One rule on one line: the id, its words cut with an ellipsis (all of them on hover), then short columns.
 const RULE_COLUMNS = ['w-12 font-mono', 'min-w-0 flex-1', 'w-36', 'w-44 font-mono', 'w-28', 'w-28'];
 const ruleLine = (cells, cls) => h('div', { class: `flex items-center gap-4 px-3 ${cls}` },
   cells.map((c, i) => h('span', { class: `${RULE_COLUMNS[i]} shrink-0 truncate` }, c)));
-// rules.py names a lint tool's install command in backticks ("Install it in <folder> with `npm install …`."): its
-// words stay whole, the command shown on a chip that copies it
 function warnBanner(text) {
   const m = /^(.*?)\s*(Install it(?: in .+?)? with) `([^`]+)`\.?$/.exec(text), command = m?.[3];
   const said = m ? `${m[1]} ${m[2]}:` : text;
@@ -95,8 +83,6 @@ function warnBanner(text) {
   return h('div', { 'data-role': 'warn', class: 'flex min-h-10 w-full items-center gap-3 rounded-medium border border-warn-container bg-warn-container/40 px-4 py-2 text-body-medium text-on-warn-container' },
     M3.icon('warning', { size: 18, cls: 'text-warn-icon' }), h('span', { class: 'flex-1', text: said }), chip);
 }
-// Only the user's lint rules and warnings about them; errors of the code are review comments. Global rules first, then
-// each framework's, which hold only in the repositories that use it.
 function lintSection(lint) {
   if (!lint) return null;
   const rules = lint.rules || [], warnings = lint.problems || [];
@@ -119,7 +105,6 @@ function lintSection(lint) {
     repoSection(GP.repoCheck));
 }
 
-// Run a lint check: the results show on this page, and its report is kept as a new global notepad
 async function checkWholeRepo() {
   GP.checking = true;
   Tabs.repaint('rules');
@@ -134,7 +119,6 @@ async function checkWholeRepo() {
   } else if (r.report) status(r.report.status, 'err');
 }
 
-// The last lint check, from this page or a session's lint_repo tool: per repository, its findings one per line.
 function repoSection(check) {
   if (!check?.repos?.length) return null;
   const at = check.at ? ` · ${new Date(check.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '';
@@ -150,13 +134,13 @@ function repoSection(check) {
     + (r.rules.length ? ` · rules ${r.rules.join(', ')}` : r.missing.length ? '' : ' · no lint rule holds here');
   const missing = check.repos.flatMap((r) => r.missing);
   return h('section', { class: 'lint-repo flex flex-col gap-2', 'aria-label': 'Whole repo check' }, M3.header({ title: `Whole repo check${at}`, level: 3 }),
-    missing.length ? h('div', { class: 'lint-missing flex flex-col gap-2' }, missing.map(warnBanner)) : null,  // what to install first, above every result
+    missing.length ? h('div', { class: 'lint-missing flex flex-col gap-2' }, missing.map(warnBanner)) : null,
     check.repos.map((r) => h('div', { class: 'flex flex-col gap-1', 'data-repo': repoName(r) }, quietLine(said(r)),
       r.findings.length ? h('div', { class: 'flex flex-col' }, r.findings.slice(0, 200).map((f) => finding(r, f))) : null,
       r.findings.length > 200 ? quietLine(`…and ${r.findings.length - 200} more.`) : null)));
 }
 const repoName = (r) => r.repo.split('/').pop();
-const CHECKING = M3.progressCircle({ label: 'Checking' });  // one, so a repaint while it runs keeps it turning
+const CHECKING = M3.progressCircle({ label: 'Checking' });
 Tabs.action({ id: 'lint-repo', kind: 'rules', place: 'float', group: 'check', order: 10, icon: () => (GP.checking ? CHECKING : 'fact_check'), when: () => !!GP.rules?.lint, disabled: () => GP.checking || !S.st, run: checkWholeRepo,
   title: () => (GP.checking ? 'Checking…' : 'Run a lint check: every lint rule over all files of each repository of this task, not only the changed lines') });
 Tabs.register('rules', { view: 'rules', glyph: 'gavel', name: () => 'Rules', title: () => 'The lint rules and every rule of the global notepads', icon: () => Files.icon('list'), paint: (t, { host }) => paintRulesTab(host) });
@@ -171,8 +155,6 @@ async function readGlobal(name) {
   paintPadView();
 }
 
-// The notepad page shows one entry. Which one: the entry picked in the side bar (lit there), else the newest of the
-// task's; the task's word list is one more entry. A global notepad is written by the user, so it takes no suggestions.
 function padShown() {
   const pad = S.st?.pad || [], words = S.st?.words || [], name = globalName(S.padId);
   if (name) return { id: S.padId, global: name, title: globalTitle(name), by: 'you' };
@@ -180,8 +162,6 @@ function padShown() {
   return pad.find((e) => e.id === S.padId) || pad.at(-1) || (words.length ? { id: 'words' } : null);
 }
 
-// HTML is never markup of this page: it is drawn in a frame that may run nothing (sandbox with no permission: no
-// scripts, forms, pop-ups or reach into the window), under the window's own content rules, so it loads nothing either.
 function htmlFrame(text) {
   const v = cssHex;
   const frame = h('iframe', { class: 'pad-html', sandbox: '', title: 'The notepad as HTML: shown only, nothing in it runs' });
@@ -204,21 +184,19 @@ function paintPadView() {
         h('div', { class: 'pad-text md' }, md(`| Word | What it means in this task |\n|---|---|\n${words.map((w) => `| ${cell(w.term)} | ${cell(w.meaning)} |`).join('\n')}`)))
         : h('div', { class: 'pad-entry open', 'data-entry': e.id },
           h('div', { class: 'pad-text md' }, md(e.text), e.files?.length ? thumbs(e.files) : null))));
-  if (padFresh) S.finds?.pad.run();  // the text on the page changed: find again in what shows now
-  if (S.view === 'pad') paintSuggest();  // the entry's waiting suggestions: their marks, and Share with team beside the find box
+  if (padFresh) S.finds?.pad.run();
+  if (S.view === 'pad') paintSuggest();
   for (const r of document.querySelectorAll('#grp-pad .pad-row')) r.classList.toggle('current', S.view === 'pad' && r.dataset.pad === S.padId);
   paintRulesSide();
-  Tabs.paint();  // the tab's name and its page actions follow the entry shown, the delete question and the box
+  Tabs.paint();
 }
 
-// A note opens as a tab of the editor groups (docs.js), as a file does.
 function showPad(id) {
   const shown = id || padShown()?.id;
   if (!shown) { go('pad'); return; }
   openTab({ kind: 'note', key: `note:${shown}`, id: shown });
 }
 
-// The tab says what the page no longer has a header for: its name, and in its tooltip who wrote it and when.
 function padTip(id) {
   const name = globalName(id), e = !name && S.st?.pad?.find((x) => x.id === id);
   if (name) return `${name}: a global notepad, shared by every task`;
@@ -228,8 +206,6 @@ const padName = (id) => (globalName(id) ? globalTitle(globalName(id)) : noteTitl
 Tabs.register('note', { text: () => { const e = padShown(); return e && e.id !== 'words' ? padText(e) : null; }, name: (t) => (padWriting() && activeTab()?.key === t.key ? (GP.making ? 'New notepad' : 'New note') : padName(t.id)), title: (t) => padTip(t.id),
   icon: (t) => Files.iconFor(globalName(t.id) || 'note.md'), reveal: (t) => setLayout({ ...S.layout, activity: globalName(t.id) ? 'rules' : 'notes', sideOpen: true }) });
 
-// The page's edit spot: the edit FAB at rest, which opens the entry in the editor; while the box writes a new one, a
-// filled Save and a ⋮ menu with Revert changes. Esc reverts.
 const padWriting = () => !$('#pad-box').hidden;
 const padActs = () => { const e = padShown(); return !!e && e.id !== 'words' && !padWriting(); };
 const padText = (e) => (e.global ? (GP.shown?.name === e.global ? GP.shown.text ?? '' : '') : e.text);
@@ -238,8 +214,6 @@ Tabs.action({ id: 'note-edit-spot', kind: 'note', place: 'edit', when: () => pad
   edit: () => ({ id: 'note', label: 'Edit this note', editing: padWriting(), saveTitle: 'Save (ctrl+s)', onEdit: () => editPad(padShown().id), onSave: () => $('#pad-box').requestSubmit(),
     menu: [{ value: 'note-revert', icon: 'undo', label: 'Revert changes', shortcut: 'Esc', onClick: () => togglePadNew(false) }] }) });
 
-// An entry edited opens in the editor, as a file does (docs.js reads and saves it through read and write below):
-// Ctrl+S or Save saves it, its tab's dot says what is not saved, and closing it unsaved asks first.
 const editPad = (id) => openTab({ kind: 'note-edit', key: `note-edit:${id}`, id });
 async function readPadEdit(t) {
   const name = globalName(t.id), r = name ? await api.call('notepad_read', { name }) : { text: S.st?.pad?.find((e) => e.id === t.id)?.text };
@@ -251,13 +225,11 @@ async function writePad(t, text) {
   if (!r.ok) return { error: r.error || r.status };
   status(`✓ ${r.status}`, 'ok');
   if (!name) { await refreshState(true); return r; }
-  GP.shown = null;  // read again: the engine gives a new rule line its id as it saves
+  GP.shown = null;
   await refreshGlobals();
   paintPadView();
   return { ...r, text: (await api.call('notepad_read', { name })).text };
 }
-// while a global notepad is edited, the engine reads its rule lines as they would be saved: what is wrong shows under
-// the text at once (rules.py check, nothing written)
 let padChecks = 0, padWait;
 function checkPadEdit(t, rt) {
   const name = globalName(t.id);
@@ -271,7 +243,6 @@ function checkPadEdit(t, rt) {
 }
 Tabs.register('note-edit', { view: 'file', glyph: 'edit_note', name: (t) => padName(t.id), title: (t) => padTip(t.id), icon: (t) => Files.iconFor(globalName(t.id) || 'note.md'),
   paint: (t, at) => paintFileTab(t, at), read: readPadEdit, write: writePad, changed: checkPadEdit, reveal: (t) => setLayout({ ...S.layout, activity: globalName(t.id) ? 'rules' : 'notes', sideOpen: true }) });
-// its edit spot: a filled Save and a ⋮ menu with Revert changes and Delete, which asks in words in the same spot, its yes red
 const askDelete = (id) => { S.padAsk = id; Tabs.paint(); };
 Tabs.action({ id: 'note-file-spot', kind: 'note-edit', place: 'edit',
   edit: (t, gid) => ({ id: 'note', label: 'Edit this note', editing: true, saveTitle: 'Save (ctrl+s)', onSave: () => save(false, gid),
@@ -285,13 +256,12 @@ async function removePad(e) {
   say(r);
   askDelete(null);
   const edited = r.ok && Layout.groupOf(S.layout, `note-edit:${e.id}`);
-  if (edited) setLayout(Layout.close(S.layout, edited.id, `note-edit:${e.id}`));  // gone: its unsaved edits go with it, nothing to ask
+  if (edited) setLayout(Layout.close(S.layout, edited.id, `note-edit:${e.id}`));
   if (!e.global) { paintPadView(); await refreshState(true); return; }
   if (r.ok) { S.padId = null; GP.shown = null; Tabs.close(`note:${e.id}`); }
   await refreshGlobals();
 }
 
-// "pin" on a note in the chat: the note as it is goes on the notepad; pinned already: open it there.
 async function pinNote(at) {
   const row = S.rows.find((r) => r.it.type === 'note' && r.it.at === at), kept = S.st.pad.find((e) => e.source?.note === at);
   if (kept) return showPad(kept.id);
@@ -301,11 +271,10 @@ async function pinNote(at) {
   return r.ok && refreshState(true);
 }
 
-// The box: "+" on the notepad writes a new task note, "+" on Global makes a new global notepad (its name and kind first).
 function togglePadNew(show, makeGlobal = false) {
   if (show && S.view !== 'pad') go('pad');
   $('#pad-box').hidden = !show;
-  $('#pad-body').hidden = show;  // writing fills the page, as the Files editor does
+  $('#pad-body').hidden = show;
   GP.making = show && makeGlobal;
   S.padText?.dispose();
   S.padText = null;
@@ -315,7 +284,7 @@ function togglePadNew(show, makeGlobal = false) {
   $('#pad-head').replaceChildren(pageHead(GP.making ? 'New notepad' : 'New note'));
   $('#pad-new-kind').hidden = !GP.making;
   $('#pad-new-kind').value = 'md';
-  $('#pad-attach').hidden = GP.making;  // only a new task note keeps files beside it
+  $('#pad-attach').hidden = GP.making;
   title.placeholder = GP.making ? 'e.g. Review checklist' : 'e.g. 429 retry backoff and its edge cases';
   title.setAttribute('aria-label', named);
   title.closest('label').firstChild.textContent = named;
@@ -344,10 +313,9 @@ function buildPadBox() {
     h('div', { class: 'flex flex-wrap items-center gap-2' }, h('div', { id: 'pad-files', class: 'contents' }),
       M3.tooltip(withId(M3.assistChip({ label: 'Attach', icon: 'attach_file', onClick: () => pick.click() }), 'pad-attach'), 'Attach pictures or files (or paste them)'), pick),
     h('div', { id: 'pad-foot', class: 'flex items-center justify-end gap-2 border-0 border-t border-solid border-outline-variant pt-4' },
-      h('span', { id: 'pad-error', class: 'fv-said-line bad', role: 'alert' })));  // Save and Cancel float at the page's bottom right
+      h('span', { id: 'pad-error', class: 'fv-said-line bad', role: 'alert' })));
 }
 
-// Pictures and files pasted or dropped into the notepad page are kept with the note; pasted text goes in as text.
 async function padTakeFiles(files) {
   for (const f of files) {
     const saved = await saveFile(f);
@@ -367,7 +335,7 @@ async function savePad(e) {
   togglePadNew(false);
   status(`✓ ${r.status}`, 'ok');
   if (made) {
-    GP.shown = null;  // read again: the engine gives a new rule line its id as it saves
+    GP.shown = null;
     await refreshGlobals();
     showPad(GLOBAL + r.name);
     return;
@@ -381,11 +349,9 @@ function wirePad() {
   $('#pad-add').addEventListener('click', () => togglePadNew(true));
   $('#notepad-add').addEventListener('click', () => togglePadNew(true, true));
   $('#grp-pad').addEventListener('click', (e) => { const r = e.target.closest('[data-pad]'); if (r) showPad(r.dataset.pad); });
-  $('#activity [data-id="rules"]').addEventListener('click', refreshGlobals);  // read again: the notepads may have changed on disk
+  $('#activity [data-id="rules"]').addEventListener('click', refreshGlobals);
   $('#pad-box').addEventListener('submit', savePad);
   $('#pad-new-title').addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); $('#pad-box').requestSubmit(); } });
-  // while a new global notepad is written, the engine reads its rule lines as they would be saved: what is wrong shows
-  // at the box's foot at once (rules.py check, nothing written)
   let checking = 0;
   const check = async () => {
     const name = GP.making && `${$('#pad-new-title').value.trim()}.${$('#pad-new-kind').value}`;
@@ -396,10 +362,10 @@ function wirePad() {
   let wait;
   for (const el of [$('#pad-new-text'), $('#pad-new-title')]) el.addEventListener('input', () => { clearTimeout(wait); wait = setTimeout(check, 400); });
   $('#pad-new-text').addEventListener('paste', (e) => {
-    if (GP.making) return;  // a global notepad is one text file: nothing is kept beside it
+    if (GP.making) return;
     const files = pastedFiles(e.clipboardData);
     if (files.length) { e.preventDefault(); e.stopPropagation(); padTakeFiles(files); }
-  }, true);  // before the editor takes it as text
+  }, true);
   Panes.reloads('notepads', refreshGlobals);
   refreshGlobals();
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Approval cards (ai_sloth groups): the one way a session asks the user's yes, and the one way that yes becomes an action.
+HELP = """Approval cards (ai_sloth groups): the one way a session asks the user's yes, and the one way that yes becomes an action.
 
 A card names ONE exact action (start building a plan version, a commit, a push, a Linear comment, a Slack message).
 The user answers it in the ai_sloth window; the action then runs only for exactly what the card showed.
@@ -39,16 +39,16 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import settings as SET  # noqa: E402  the task's permissions: which kinds of card may be made at all
-from plan import plan_parts, read_plan  # noqa: E402  the plan's rows, which an approach card names
-from disk import now  # noqa: E402
+import settings as SET
+from plan import plan_parts, read_plan
+from disk import now
 
 ACCOUNT = {"linear-comment": "your own Linear account", "slack-message": "your own Slack account"}
-# kind → (required fields of `exact`, optional fields)
 EXACT = {
     "implement": (("plan_version", "areas"), ("point",)),
     "commit": (("repo", "branch", "tree", "files", "message"), ()),
@@ -57,31 +57,24 @@ EXACT = {
     "pull-request-edit": (("repo", "number", "title", "body"), ()),
     "linear-comment": (("issue", "issue_title", "body", "account"), ()),
     "slack-message": (("channel", "channel_name", "text", "account"), ("thread_ts",)),
-    # HOW one point is built, written by the builder; no code edit and no data write before the user approves it
     "approach": (("plan_version", "point", "rows", "steps", "files", "commands", "systems", "constants", "data_changed", "data_deleted",
                   "undo", "check", "effort", "blast_radius", "untouched"), ("test_data",)),
-    # what a check found that the approved approach does not name (deviation.py); Approve keeps it, Reject keeps the pause
     "deviation": (("check", "items"), ("approach",)),
-    # one exact text that breaks a rule of the user's notepads (rules.py), let through because the user says it is a false alarm
     "waiver": (("rule", "repo", "path", "text", "why"), ()),
-    # a lint rule the user said in chat, drafted for Lint rules.json (rules.py): the user's words, its scope, and per language the linter's rule
     "lint-rule": (("words", "scope", "enforce"), ()),
-    # move the task to a stage (stages.py, docs/STAGES.md), marking any stage it passes over not needed; why is kept
     "stage": (("from", "to", "why"), ("not_needed",)),
-    # saved secrets a session may load for these programs (use_secret); the command is the one that first asked
     "secret-use": (("secrets", "programs", "command"), ()),
 }
 APPROACH_LISTS = {"commands": ("cmd", "where", "effect", "count"), "systems": ("name", "shared_with", "access"), "constants": ("name", "old", "new")}
-NEVER_ALWAYS = ("approach", "deviation", "waiver", "lint-rule", "stage", "secret-use")  # the user's own click every time: "Approve always" never answers these
+NEVER_ALWAYS = ("approach", "deviation", "waiver", "lint-rule", "stage", "secret-use")
 TOP = ("type", "kind", "title", "why", "scope", "what_will_happen", "what_else_changes", "after_approve_you_will_be_asked", "exact")
-CAPS = {"title": 12, "why": 25}  # words
+CAPS = {"title": 12, "why": 25}
 LISTS = {"what_will_happen": (1, 4), "what_else_changes": (0, 3), "after_approve_you_will_be_asked": (0, 3)}
-NEEDS_CONFIRM = ("push", "pull-request", "pull-request-edit", "linear-comment", "slack-message")  # these leave the machine: the window asks once more
+NEEDS_CONFIRM = ("push", "pull-request", "pull-request-edit", "linear-comment", "slack-message")
 PROTECTED = ("card-answers.jsonl", "card-used.jsonl", "plan-approvals.jsonl", "permission-answers.jsonl", "stage.json", "comments.jsonl", ".comments.lock")
 
 
 def card_hash(exact):
-    """The fingerprint of what will be done, word for word: one changed character gives another fingerprint."""
     return hashlib.sha256(json.dumps(exact, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
 
 
@@ -98,7 +91,6 @@ def git(repo, *args):
 
 
 def gh(repo, *args, body=None):
-    """A GitHub command run in the repository's folder (it names the GitHub repository); its output, or None."""
     try:
         r = subprocess.run(["gh", *args], cwd=str(repo), input=body, capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.TimeoutExpired):
@@ -107,7 +99,6 @@ def gh(repo, *args, body=None):
 
 
 def problems(spec):
-    """What is wrong with a card's form; [] when it may be shown."""
     if not isinstance(spec, dict):
         return ["A card is a JSON object."]
     p = [f"Unknown key '{k}': a card has only {', '.join(TOP)}." for k in spec if k not in TOP]
@@ -132,7 +123,6 @@ def problems(spec):
     if not isinstance(exact, dict):
         return p + ['"exact" is missing: what will be done, word for word.']
     need, may = EXACT[kind]
-    # an approach's empty list gets its own reason below
     p += [f'"exact" for a {kind} card needs "{k}".' for k in need if exact.get(k) in (None, "") or (exact.get(k) == [] and kind != "approach")]
     p += [f'Unknown key "exact.{k}" for a {kind} card.' for k in exact if k not in need + may]
     if kind in ACCOUNT and exact.get("account") != ACCOUNT[kind]:
@@ -172,13 +162,11 @@ def whole(v, low=1):
 
 
 def file_steps(f):
-    """The step numbers a file of an approach belongs to: "step" is one number or a list of them."""
     s = f.get("step")
     return s if isinstance(s, list) else [s]
 
 
 def approach_problems(e):
-    """The field rules of an approach card: every part says what will really be done, and nothing is left empty."""
     p, listed = [], lambda k: e.get(k) if isinstance(e.get(k), list) else []
     none = lambda v: v in ("none", ["none"])
     filled = lambda d, keys: isinstance(d, dict) and all(d.get(k) not in (None, "", []) for k in keys)
@@ -225,19 +213,16 @@ def approach_problems(e):
 
 
 def plan_version(g):
-    """The plan's current version (0: none yet)."""
     plan = read_plan(g / "plan.md")
     return plan["version"] if plan else 0
 
 
 def work(g):
-    """The task's working folder (the code), resolved; None when the group names none."""
     cwd = (load(g / "group.json", {}).get("cwd") or {}).get("coordinator")
     return Path(cwd).resolve() if cwd else None
 
 
 def repo_path(g, repo):
-    """A repository an approach names: a folder inside the working folder, or a full path."""
     return str(Path(work(g) or "/", str(repo)).resolve())
 
 
@@ -249,7 +234,6 @@ def load(path, default=None):
 
 
 def folders(g):
-    """The folders a card may act in: the group's working folder and the repositories one level down."""
     cwd = (json.loads((g / "group.json").read_text()).get("cwd") or {}).get("coordinator")
     if not cwd or not Path(cwd).is_dir():
         return []
@@ -258,7 +242,6 @@ def folders(g):
 
 
 def facts(spec, g):
-    """Does the real state still match what the card says will be done? [] when it does."""
     kind, e = spec["kind"], spec["exact"]
     if kind in ("implement", "approach"):
         current = plan_version(g)
@@ -305,8 +288,6 @@ def facts(spec, g):
 
 
 def approach_facts(e, g):
-    """An approach names plan rows the plan has, and files of the task's own repositories as they are: a file to edit
-    or delete is there, a new one is not in the repository yet (one made under an earlier version of the card may be)."""
     plan = read_plan(g / "plan.md")
     n = len(plan_parts(plan["body"])[1]) if plan else 0
     bad = [f"Plan row {r} does not exist: the plan has {n} rows." for r in e["rows"] if not 1 <= r <= n]
@@ -324,7 +305,6 @@ def approach_facts(e, g):
 
 
 def plan_spec(g):
-    """The approval card for the current plan version, built from the plan itself (plan.md, as group.sh plan wrote it)."""
     head, _, body = (g / "plan.md").read_text().partition("\n---\n")
     version = next(int(l.split(": ", 1)[1]) for l in head.splitlines() if l.startswith("version: "))
     line = lambda label: next((l.split(":**", 1)[1].strip() for l in body.splitlines() if l.startswith(f"**{label}:**")), "")
@@ -348,7 +328,6 @@ def plan_spec(g):
 
 
 def versions(g):
-    """{card id: [its versions, oldest first]} from the cards folder; a file that is not a valid card is marked."""
     out = {}
     for f in sorted((g / "cards").glob("c*.v*.json")) if (g / "cards").is_dir() else []:
         m = re.fullmatch(r"(c\d+)\.v(\d+)\.json", f.name)
@@ -365,10 +344,9 @@ def versions(g):
 
 
 def listing(g):
-    """Every card version with where it stands: waiting, approved, used, change, rejected, replaced or invalid."""
     answers = {(a.get("id"), a.get("version")): a for a in rows(g / "card-answers.jsonl")}
     used = set()
-    for u in rows(g / "card-used.jsonl"):  # a post that failed gives its approval back (release)
+    for u in rows(g / "card-used.jsonl"):
         (used.discard if u.get("released_at") else used.add)((u.get("id"), u.get("version")))
     out = []
     for cid, vs in versions(g).items():
@@ -380,7 +358,6 @@ def listing(g):
                      else "replaced" if card is not vs[-1] else "waiting")
             out.append({**card, "state": state, "answered_at": a.get("at") if ok else None, "newest": card is vs[-1],
                         "confirm": card.get("kind") in NEEDS_CONFIRM,
-                        # approved by the window itself, because the user had chosen "Approve always" for this kind (vibe mode)
                         "auto": bool(ok and a.get("by") == "always"),
                         **({"step_states": step_states(card, a if ok else None, state)} if card.get("kind") == "approach" and not card["invalid"] else {}),
                         **({"rule_notes": load(notes)} if (notes := g / "cards" / f"{cid}.v{card['version']}.rules.json").exists() else {})})
@@ -388,9 +365,6 @@ def listing(g):
 
 
 def step_states(card, answer, state):
-    """{step number: approved, rejected or waiting} of an approach card. Approving the card approves every step its
-    answer does not decide one by one ("steps": {"<n>": "approve" or "reject"}); anything else leaves that step waiting.
-    A card not approved approves no step."""
     picks = answer.get("steps") if answer and isinstance(answer.get("steps"), dict) else {}
     out = {}
     for s in card["exact"]["steps"]:
@@ -402,18 +376,14 @@ def step_states(card, answer, state):
 
 
 def approaches(g):
-    """The approach cards building follows: per card, its newest version the user approved and `do` acted on, for the
-    current plan version. A newer version waiting for the user leaves the one before it in force."""
     current, out = plan_version(g), {}
-    for c in listing(g):  # a card's versions come oldest first
+    for c in listing(g):
         if c.get("kind") == "approach" and c["state"] == "used" and c["exact"].get("plan_version") == current:
             out[c["id"]] = c
     return list(out.values())
 
 
 def allowed(g):
-    """{(repository, path): change} the builder may write: the files of the approved steps of the approach cards building
-    follows (a file any rejected or undecided step names stays closed), and the deviations the user kept."""
     out = {}
     for c in approaches(g):
         for f in c["exact"]["files"]:
@@ -421,7 +391,7 @@ def allowed(g):
                 out[(repo_path(g, f["repo"]), f["path"])] = f["change"]
     extra = load(g / "approach" / "extra.json", [])
     out.update({(i["repo"], i["path"]): None for i in extra if isinstance(i, dict) and i.get("kind") != "rule" and i.get("repo") and i.get("path")})
-    return out  # a kept rule item or a waiver lets its text through the rules, never opens its file
+    return out
 
 
 def mark_used(g, card, call=None):
@@ -430,8 +400,6 @@ def mark_used(g, card, call=None):
 
 
 def new(g, spec, replaces=None, title=None):
-    """Issue a card. title: the Linear issue's title as Linear has it, when it could be looked up."""
-    # A post goes only where the task's preset connects it: no Linear connection, no Linear card (settings.py parts).
     need = {"linear-comment": ("task_platform", "linear", "Linear"), "slack-message": ("messages", "slack", "Slack")}.get(spec.get("kind")) if isinstance(spec, dict) else None
     try:
         off = need and SET.parts(g)["connections"][need[0]] != need[1]
@@ -439,11 +407,10 @@ def new(g, spec, replaces=None, title=None):
         return {"problems": [f"This task's preset cannot be used: {e}"]}
     if off:
         return {"problems": [f"This task's preset has no {need[2]} connection, so a {spec['kind']} card cannot be asked for here: tell the user in a note."]}
-    import rules  # it imports this module, so it is loaded only here
-    bad = problems(spec) or facts(spec, g) or rules.plan_problems(spec)  # plan rules judge a card once, as it is issued
+    import rules
+    bad = problems(spec) or facts(spec, g) or rules.plan_problems(spec)
     if bad:
         return {"problems": bad}
-    # The name a card shows beside the id the guard matches on: taken from Linear, or marked as the session's own word.
     names = {"linear-comment": {"issue_title": "from Linear" if title else "not checked"}, "slack-message": {"channel_name": "not checked"}}.get(spec["kind"])
     if title:
         spec = {**spec, "exact": {**spec["exact"], "issue_title": title}}
@@ -466,7 +433,6 @@ def new(g, spec, replaces=None, title=None):
 
 
 def do(g, cid):
-    """Run an approved card's action, once. Returns (ok, what happened)."""
     card = next((c for c in listing(g) if c["id"] == cid and c["newest"]), None)
     if card is None:
         return False, f"There is no card {cid}."
@@ -486,7 +452,7 @@ def do(g, cid):
         r = subprocess.run(["git", "-C", e["repo"], "commit", "-F", "-"], input=e["message"], capture_output=True, text=True)
         if r.returncode != 0:
             return False, f"git commit failed: {(r.stderr or r.stdout).strip()[:300]}"
-        if git(e["repo"], "rev-parse", "HEAD^{tree}") != e["tree"]:  # a hook of the repository staged something more while committing
+        if git(e["repo"], "rev-parse", "HEAD^{tree}") != e["tree"]:
             git(e["repo"], *(("reset", "--soft", "HEAD~1") if git(e["repo"], "rev-parse", "--verify", "-q", "HEAD~1") else ("update-ref", "-d", "HEAD")))
             return False, ("A hook of the repository changed the files while committing, so the commit held more than the card showed. It was taken back: "
                            f"nothing is committed, and what the hook changed is still staged. Write a new card for what is staged now (--replaces {cid}).")
@@ -496,7 +462,7 @@ def do(g, cid):
         if r.returncode != 0:
             return False, f"git push failed: {(r.stderr or r.stdout).strip()[:300]}"
         done = f"pushed {e['commit'][:10]} to {e['remote']}/{e['branch']}"
-    elif kind in ("pull-request", "pull-request-edit"):  # the title and description go word for word; the description through stdin
+    elif kind in ("pull-request", "pull-request-edit"):
         args = (["pr", "create", f"--base={e['base']}", f"--head={e['head']}"] + (["--draft"] if e.get("draft") else []) if kind == "pull-request"
                 else ["pr", "edit", str(e["number"])]) + [f"--title={e['title']}", "--body-file=-"]
         try:
@@ -507,12 +473,12 @@ def do(g, cid):
             return False, f"gh pr {args[1]} failed: {(r.stderr or r.stdout).strip()[:300]}"
         url = r.stdout.strip().splitlines()[-1] if r.stdout.strip() else ""
         done = (f"opened the pull request {e['head']} → {e['base']}" if kind == "pull-request" else f"changed the title and description of pull request {e['number']}") + (f": {url}" if url else "")
-    elif kind == "implement":  # the WHAT is agreed; a point is built only once its approach card (the HOW) is approved
+    elif kind == "implement":
         done = (f"plan version {e['plan_version']} is agreed: the builder writes each point's approach card next (PLAN Point <n>), and no code "
                 "changes before the user approves that card")
     elif kind == "approach":
-        import deviation  # it imports this module, so it is loaded only here
-        if not (g / "approach" / f"{cid}.base.json").exists():  # a later version of the card keeps the first starting point
+        import deviation
+        if not (g / "approach" / f"{cid}.base.json").exists():
             try:
                 deviation.baseline(g, cid)
             except (OSError, RuntimeError, subprocess.SubprocessError) as x:
@@ -541,7 +507,7 @@ def do(g, cid):
         moved, done = stages.move(g, e["from"], e["to"], e["why"], cid, e.get("not_needed") or [])
         if not moved:
             return False, done + " Nothing was done."
-    else:  # the post itself is the session's own tool call; the hook lets exactly this text through, once
+    else:
         return True, f"Card {cid} is approved. Post it now with the {'Linear comment' if kind == 'linear-comment' else 'Slack message'} tool, with exactly the card's text; the guard lets that through once."
     mark_used(g, card)
     with open(g / "decisions.md", "a") as fh:
@@ -549,16 +515,11 @@ def do(g, cid):
     return True, done
 
 
-# ---- permission cards: a session's own permission prompt, answered in the window ----------------------------------
-# Claude Code's PermissionRequest hook runs when a session is about to ask the user for a tool. The hook saves what it
-# asks (permissions/<id>.json), and the window shows it as a card in the chat with Allow and Deny. The hook waits for
-# that click a short while; with no click it says nothing and the session's own prompt in its terminal decides.
-PERMISSION_WAIT = 45  # seconds; group.sh gives the hook this much and a little more
+PERMISSION_WAIT = 45
 PERMISSION_STATES = ("waiting", "allowed", "denied", "timeout")
 
 
 def permission_what(tool, ti):
-    """What a tool call wants, in the words it was given: a command, a file, an address; else its input as JSON."""
     ti = ti if isinstance(ti, dict) else {}
     for k in ("command", "file_path", "notebook_path", "url", "path", "pattern", "query"):
         if ti.get(k):
@@ -566,32 +527,45 @@ def permission_what(tool, ti):
     return json.dumps(ti, ensure_ascii=False)[:4000]
 
 
+PERMISSION_ANSWERS = {"once": "Approved", "step": "Allowed for this step", "task": "Allowed for this task"}
+
+
+def permission_activity(g, p, choice, scope, already=False):
+    import db
+    answer = "Denied" if choice == "deny" else f"{db.ALREADY_ALLOWED} for this {scope}" if already else PERMISSION_ANSWERS[scope]
+    return db.add_activity(g, "permission", p["role"], f"{p['tool']} `{p['what']}`", answer)
+
+
 def permission_ask(g, role, payload, wait=PERMISSION_WAIT, poll=0.5):
-    """Save the prompt as a card, then wait for the window's answer: "allow", "deny", or None after `wait` seconds."""
     import time
     tool = str(payload.get("tool_name") or "a tool")
     ti = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
     pid = f"p{time.time_ns() // 1_000_000}-{re.sub(r'[^a-z0-9-]', '', role.lower())[:20] or 'session'}"
+    card = {"id": pid, "role": role, "tool": tool, "what": permission_what(tool, ti), "description": str(ti.get("description") or "")[:300],
+            "at": now(), "wait": wait, "kind": permission_kind(tool, ti)}
+    grant = permission_granted(g, role, card["kind"])
+    if grant:
+        with open(g / "permission-answers.jsonl", "a") as fh:
+            fh.write(json.dumps({**card, "choice": "allow", "by": "grant", "grant": grant["id"], "scope": grant["scope"]}, ensure_ascii=False) + "\n")
+        permission_activity(g, card, "allow", grant["scope"], already=True)
+        return "allow"
     (g / "permissions").mkdir(exist_ok=True)
-    (g / "permissions" / f"{pid}.json").write_text(json.dumps({
-        "id": pid, "role": role, "tool": tool, "what": permission_what(tool, ti), "description": str(ti.get("description") or "")[:300],
-        "at": now(), "wait": wait}, ensure_ascii=False) + "\n")
+    (g / "permissions" / f"{pid}.json").write_text(json.dumps(card, ensure_ascii=False) + "\n")
     end = time.monotonic() + wait
     while time.monotonic() < end:
         a = next((x for x in rows(g / "permission-answers.jsonl") if x.get("id") == pid and x.get("choice") in ("allow", "deny")), None)
         if a:
             return a["choice"]
         time.sleep(poll)
-    with open(g / "permission-answers.jsonl", "a") as fh:  # the window shows it as timed out; the terminal decides now
+    with open(g / "permission-answers.jsonl", "a") as fh:
         fh.write(json.dumps({"id": pid, "choice": "timeout", "at": now()}) + "\n")
     return None
 
 
 def permission_cards(g):
-    """Every permission card with where it stands: waiting, allowed, denied or timeout (no click in time, or its hook gone)."""
     answers = {}
     for a in rows(g / "permission-answers.jsonl"):
-        answers.setdefault(a.get("id"), a)  # the first answer counts: a click after the timeout changes nothing
+        answers.setdefault(a.get("id"), a)
     out = []
     for f in sorted((g / "permissions").glob("p*.json")) if (g / "permissions").is_dir() else []:
         try:
@@ -606,40 +580,52 @@ def permission_cards(g):
         except (TypeError, ValueError):
             late = True
         state = {"allow": "allowed", "deny": "denied"}.get(a.get("choice"), "timeout") if a else "timeout" if late else "waiting"
-        out.append({k: p.get(k) for k in ("id", "role", "tool", "what", "description", "at")} | {"state": state, "answered_at": a.get("at") if a else None})
+        out.append({k: p.get(k) for k in ("id", "role", "tool", "what", "description", "at", "kind")}
+                   | {"state": state, "answered_at": a.get("at") if a else None, "scope": (a or {}).get("scope") or "once", "grant": (a or {}).get("grant")})
     return sorted(out, key=lambda p: str(p["at"]))
 
 
+PERMISSION_SCOPES = ("once", "step", "task")
+
+
+def permission_kind(tool, ti):
+    if tool == "Bash" and isinstance(ti.get("command"), str):
+        return f"Bash: {', '.join(programs(ti['command']))}"
+    return tool
+
+
+def granted_calls(g):
+    return [{k: a.get(k) for k in ("id", "role", "tool", "what", "kind", "at", "grant", "scope")}
+            for a in rows(g / "permission-answers.jsonl") if a.get("by") == "grant"]
+
+
+def permission_granted(g, role, kind):
+    return next((p for p in permission_cards(g) if p["state"] == "allowed" and p.get("kind") == kind
+                 and (p["scope"] == "task" or (p["scope"] == "step" and p["role"] == role))), None)
+
+
 def permission_output(choice):
-    """The hook's answer to Claude Code (hooks reference: PermissionRequest, hookSpecificOutput.decision)."""
     decision = {"behavior": "allow"} if choice == "allow" else {"behavior": "deny", "message": "The user denied this in the ai_sloth window."}
     return {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": decision}}
 
 
-# ---- the PreToolUse hook ----------------------------------------------------------------------------------------
-# The guard reads a shell command the way the shell would split it, then judges each command in it by the KIND of
-# thing it does, never by a list of commands seen before: what it cannot place is refused with the reason.
-WORDS_FIRST = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "time"}  # shell grammar before a command's name
+WORDS_FIRST = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "time"}
 
 
 def commands(text, nested=False):
-    """Every command in a shell text, in order: its words ("w"), the files it writes to and reads from by a
-    redirection ("out", "in"), whether its output is piped on ("pipe"), and whether it sits inside a substitution, a
-    subshell or a quoted part ("nested"). A quoted part that holds a space is read as a command too, so
-    bash -c "...", xargs sh -c '...' and "$(...)" are judged like the command they run."""
     text = quoted_globs(re.sub(r"`([^`]*)`", r" $( \1 ) ", text.replace("\\\n", " ")).replace("`", " ; "))
     try:
         lex = shlex.shlex(text.replace("\n", " ; "), posix=True, punctuation_chars=";&|()<>")
         lex.whitespace_split, lex.commenters = True, ""
         tokens = list(lex)
-    except ValueError:  # shortcut: a quote that never closes: split on spaces with no quoting, which reads more text as commands, never less
+    except ValueError:
         tokens = re.findall(r"[;&|()<>]+|[^\s;&|()<>]+", text)
     out, depth, redirect = [], 0, None
     cur = {"w": [], "g": [], "out": [], "in": [], "pipe": False, "nested": nested}
     for t in tokens + [";"]:
         masked, t = t, t.translate(UNMASK)
         if redirect:
-            if redirect == "<<<":  # a here-document's end word is no file; a here-string's text is judged like any word
+            if redirect == "<<<":
                 cur["w"].append(t)
                 cur["g"].append(masked)
             elif redirect != "<<":
@@ -667,8 +653,6 @@ UNMASK = str.maketrans({v: k for k, v in MASK.items()})
 
 
 def quoted_globs(text):
-    """The text with each wildcard the shell leaves alone (quoted or after a backslash) swapped for a stand-in, so the
-    words' "g" copy tells a search pattern ('[a-z]*') from a file wildcard."""
     out, quote, escaped = [], None, False
     for ch in text:
         if escaped:
@@ -686,7 +670,6 @@ def quoted_globs(text):
 
 
 def program(words):
-    """(the command's own name without its folder, the words after it), past shell grammar and VAR=value settings."""
     for i, w in enumerate(words):
         if w not in WORDS_FIRST and not re.fullmatch(r"[A-Za-z_]\w*=.*", w):
             return os.path.basename(w), words[i + 1:]
@@ -694,52 +677,45 @@ def program(words):
 
 
 def flags(args, letters, *long):
-    """Does a command carry one of these options: a long one by name, a short one alone or in a group (-df)?"""
     return any(a.split("=")[0] in long or (re.fullmatch(r"-[A-Za-z]+", a) and set(a[1:]) & set(letters)) for a in args)
 
 
-# git: what only reads, and what changes only the working files and the staging area. Everything else can create a
-# commit, move a branch or change a remote, so it is refused: an unknown sub-command and an alias among them.
 GIT_READS = set("status log diff show blame annotate grep ls-files ls-tree ls-remote rev-parse rev-list describe cat-file shortlog "
                 "merge-base name-rev for-each-ref show-ref show-branch diff-tree diff-index diff-files whatchanged count-objects "
                 "fsck help version var check-ignore check-attr write-tree range-diff cherry verify-commit verify-tag fetch".split())
 GIT_LOCAL = set("add rm mv restore stash clean apply init clone config bisect submodule worktree".split())
 GIT_ACTS = set("commit push merge pull rebase revert cherry-pick am commit-tree update-ref reset branch tag checkout switch remote reflog fetch "
-               "filter-branch replace notes send-pack symbolic-ref fast-import subtree".split())  # known to act: enough to tell a command from prose
+               "filter-branch replace notes send-pack symbolic-ref fast-import subtree".split())
 GIT_TAKES_VALUE = ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env")
 
 
 def git_sub(args):
-    """(a git command's sub-command, the words after it), from the words after `git`."""
     i = 0
     while i < len(args) and args[i].startswith("-"):
         i += 2 if args[i] in GIT_TAKES_VALUE else 1
     return (args[i], args[i + 1:]) if i < len(args) else ("", [])
 
 
-ONE_BRANCH = "one branch"  # git_acts' answer for a command that makes or changes to another branch
-GIT_REWRITES = {"cherry-pick", "rebase"}  # the user allows these on the task's own branch; merge is refused, rebase instead
+ONE_BRANCH = "one branch"
+GIT_REWRITES = {"cherry-pick", "rebase"}
 
 
 def git_acts(args, cwd=None):
-    """What a git command (the words after `git`) does beyond reading, local file changes, cherry-pick and rebase: its
-    sub-command when it can create a commit, move a branch or change a remote; ONE_BRANCH when it makes or changes to
-    another branch (a task keeps one); None when it does neither. cwd tells a file (git checkout a.ts) from a branch."""
     sub, rest = git_sub(args)
     if not sub:
         return None
     named = [a for a in (rest[:rest.index("--")] if "--" in rest else rest) if not a.startswith("-")]
-    if sub == "fetch":  # a refspec with a colon (main:main) moves a local branch
+    if sub == "fetch":
         return sub if any(":" in a and "://" not in a and "@" not in a for a in named) else None
-    if sub == "worktree":  # a new working folder checks out, or makes, another branch
+    if sub == "worktree":
         return ONE_BRANCH if named[:1] == ["add"] else None
     if sub == "stash":
         return ONE_BRANCH if named[:1] == ["branch"] else None
     if sub in GIT_READS or sub in GIT_LOCAL or sub in GIT_REWRITES:
         return None
-    if sub == "pull":  # reading the remote and rebasing on it is allowed; a pull that merges is not
+    if sub == "pull":
         return None if flags(rest, "r", "--rebase") else sub
-    if sub == "branch":  # listing passes; deleting, renaming, copying or forcing moves a branch; a name alone makes one
+    if sub == "branch":
         if flags(rest, "dDfmMcC", "--delete", "--force", "--move", "--copy"):
             return sub
         listing = flags(rest, "lar", "--list", "--all", "--remotes", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at")
@@ -748,12 +724,12 @@ def git_acts(args, cwd=None):
         return sub if flags(rest, "df", "--delete", "--force") else None
     if sub == "switch":
         return ONE_BRANCH if named or flags(rest, "cCd", "--create", "--force-create", "--detach", "--orphan") or "-" in rest else None
-    if sub == "checkout":  # putting files back passes (checkout -- a.ts, checkout HEAD~1 a.ts); changing branch does not
+    if sub == "checkout":
         if flags(rest, "bBC", "--force-create", "--orphan", "--detach") or "-" in rest:
             return ONE_BRANCH
         files = "--" in rest or any(Path(cwd or ".", a).exists() for a in named)
         return ONE_BRANCH if named and not files else None
-    if sub == "reset":  # unstaging and dropping local changes pass; a reset to another commit moves the branch
+    if sub == "reset":
         return None if not named or named[0] in ("HEAD", "@") else sub
     if sub in ("remote", "reflog"):
         return None if not named or named[0] in ("show", "get-url", "exists") else sub
@@ -765,8 +741,6 @@ GH_GROUPS = set("pr issue release repo api run workflow gist secret variable lab
 
 
 def gh_acts(args):
-    """Does a GitHub command (the words after `gh`) do more than read? Reading is a short list of verbs (view, list,
-    status, diff, checks, watch), any search, and `gh api` with GET and no body; everything else changes GitHub."""
     named, i = [], 0
     while i < len(args) and len(named) < 2:
         if args[i] in ("-R", "--repo", "--hostname"):
@@ -788,17 +762,9 @@ def gh_acts(args):
             return True
         elif re.match(r"--(raw-)?field\b|-[fF]", a):
             fields = True
-    return method not in (None, "GET") or (fields and method != "GET")  # gh sends POST by itself when fields are given
+    return method not in (None, "GET") or (fields and method != "GET")
 
 
-# A request to Agent Smith passes only when every part of it asks to find, read or explain. Each sentence is cut at
-# "and", "or", "but", "then" and commas, and each part is one of: a ban ("Post nothing", "do not create anything"), a
-# reading request (it opens with a reading verb, after "please" or "can you"), a question (a question word opens it),
-# or a statement (it opens with "the", "it", "we", a name ...). Anything else that has the shape of an order is
-# refused: an action verb in front, any other verb after a request word ("please", "I need you to"), or any unknown
-# word followed by an object ("Move ABC-12", "Tell the #dev channel"). The same word as a name is not an order ("the
-# run start times", "the update log line"): questions about runs and updates were refused by a bare word list
-# (measured 19 Nov: 4 of 6 read-only questions). Pasted text in quotes or fences is not judged.
 READING = set("find read explain check look show list search get fetch summarize summarise describe compare trace locate identify confirm verify see "
               "count quote dig investigate analyze analyse review inspect determine figure answer".split())
 ACTING = set("post comment send create update delete remove merge run rerun reply publish write start stop restart trigger edit change close reopen open "
@@ -815,7 +781,6 @@ REQUEST = re.compile(r"^\W*(?:(?:please|kindly|just|now|also|next|first|finally)
 
 
 def orders(message):
-    """The part of a request to Agent Smith that reads as an order to act; None when every part only asks to find, read or explain."""
     text = re.sub(r"```.*?```|`[^`\n]*`|\"[^\"\n]*\"|“[^”\n]*”|^(?:>| {4}|\t).*$", " ", str(message), flags=re.S | re.M)
     for sentence in re.split(r"(?<=[.!?;:])\s+|\n+", text):
         for n, part in enumerate(re.split(r",|\b(?:and|or|but|then)\b", sentence, flags=re.I)):
@@ -826,7 +791,7 @@ def orders(message):
             first, second = (words + ["", ""])[0].lower(), (words + ["", ""])[1]
             if not first or not first[0].isalpha() or second.lower() in ("nothing", "no", "none") or first in ("don't", "dont", "never", "no", "without") \
                     or (first == "do" and (second.lower() == "not" or sentence.rstrip().endswith("?"))):
-                continue  # nothing, a number or a path, a ban, a question
+                continue
             if first in READING or (first in ("tell", "give") and second.lower() in ("me", "us")) or first in QUESTION or (first in STATEMENT and not asked):
                 continue
             object_next = second.lower() in OBJECT or re.fullmatch(r"[A-Za-z]+-\d+|[#@]\w+", second)
@@ -835,17 +800,8 @@ def orders(message):
     return None
 
 
-# An environment file under any usual name, as a path in a command or a tool's input: .env, .env.local, prod.env,
-# env.yml, env.yaml, env.json. Not code that says process.env.NAME, and not a file that only lists the names
-# (.env.example). A session may learn that such a file is there (ls, test -e, stat), and nothing more: values reach it
-# only through the task's encrypted secrets. What counts is what a command could open, not the name it spells: a
-# wildcard that reaches one, and a search of a folder that holds one, are refused like the name itself.
 ENV_FILE = re.compile(r"""(?:^|[\s/'"=<>(:,])((?:\.env(?:\.[\w-]+)*|[\w-]+\.env|env\.(?:ya?ml|json|toml|ini)))(?=$|[\s'";|&)<>])""", re.I)
 ENV_NAMES = (".env", ".env.local", "prod.env", "env.yml", "env.yaml", "env.json", "env.toml", "env.ini")
-# The user's private files, closed the same way: anything inside a folder named credentials (at any depth), and a data
-# or settings file named for a secret or a credential (client_secret.json, db-credentials.yml). Code named so
-# (credentials.service.ts, SecretService.py), ai_sloth's own secrets.sh (use_secret runs it), a picture and a
-# sample that only lists the names stay open. The window's rule is the same (desktop/filetree.py is_private).
 DATA_EXT = r"(?:json|ya?ml|toml|ini|txt|conf|cfg|properties|xml|csv|env|key|pem|p12|pfx|jks|keystore|gpg|asc)"
 CRED_DIR = re.compile(r"""(?:^|[\s/'"=<>(:,])(credentials/[^\s'";|&)<>]+)""", re.I)
 SECRET_NAME = re.compile(rf"""(?:^|[\s/'"=<>(:,])([\w.-]*(?:secret|credential)[\w.-]*\.{DATA_EXT})(?=$|[\s'";|&)<>])""", re.I)
@@ -855,14 +811,13 @@ ENV_WHY = ("Environment files are not opened in this task, nor any file in a cre
            "You may check that the file is there (ls, test -e), nothing more.")
 SEARCH_HOW = ("Search a folder that holds none, or say which files to search (grep --include='*.ts', rg -g '*.ts', the Grep tool's glob), "
               "or leave them out (grep --exclude='*.env*' --exclude='env.*', rg -g '!*.env*' -g '!env.*').")
-GLOBBERS = {"git", "find", "rsync", "tar", "zip", "unzip", "7z", "rclone", "scp"}  # match file names with a quoted pattern themselves
+GLOBBERS = {"git", "find", "rsync", "tar", "zip", "unzip", "7z", "rclone", "scp"}
 FIND_ACTS = ("-delete","-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprintf", "-fls")
-TEXT_FILTERS = {"grep", "wc", "head", "tail", "sort", "uniq", "cut", "sed", "awk", "tr", "less", "column", "nl"}  # read what is piped in, open no file of their own
-TYPES = {"yaml": ["*.yml", "*.yaml"], "config": ["*.ini", "*.cfg", "*.conf", "*.toml"], "all": ["*"]}  # a search's file type, as file names
+TEXT_FILTERS = {"grep", "wc", "head", "tail", "sort", "uniq", "cut", "sed", "awk", "tr", "less", "column", "nl"}
+TYPES = {"yaml": ["*.yml", "*.yaml"], "config": ["*.ini", "*.cfg", "*.conf", "*.toml"], "all": ["*"]}
 
 
 def env_file(text):
-    """The environment file, or other private file (CRED_DIR, SECRET_NAME), this text names, or None."""
     text = str(text)
     return next((m[1] for m in ENV_FILE.finditer(text) if not re.search(r"\.(example|sample|template)\b", m[1], re.I)), None) \
         or next((m[1] for m in CRED_DIR.finditer(text)), None) \
@@ -870,16 +825,13 @@ def env_file(text):
 
 
 def braces(word):
-    """A word with {a,b} written out, as the shell would."""
     m = re.search(r"\{([^{}]*,[^{}]*)\}", word)
     return [word] if not m else [x for alt in m[1].split(",") for x in braces(word[:m.start()] + alt + word[m.end():])]
 
 
 def stands_for(word, cwd):
-    """The files a word stands for: the path itself, or what its wildcards match now. None when that cannot be
-    worked out here: a variable, a folder that is not known, a ** wildcard."""
     w = re.sub(r"^~(?=/|$)|\$\{HOME\}|\$HOME\b", str(Path.home()), word)
-    if "$" in w or "**" in w or "\n" in w or len(w) > 1000 or (cwd is None and not w.startswith("/")):  # (a long text is no path)
+    if "$" in w or "**" in w or "\n" in w or len(w) > 1000 or (cwd is None and not w.startswith("/")):
         return None
     if not re.search(r"[*?]|\[.+\]", w):
         return [Path(cwd or "/", w)]
@@ -887,7 +839,6 @@ def stands_for(word, cwd):
 
 
 def private_dir(word, cwd):
-    """True when the word is a path to a folder named credentials that is there (only then: the word alone is prose)."""
     w = word.rstrip("/")
     if w.rsplit("/", 1)[-1].lower() != "credentials" or "$" in w:
         return False
@@ -898,31 +849,28 @@ def private_dir(word, cwd):
 
 
 def env_reached(cmd, cwd):
-    """The environment file a command names, by its name or through a wildcard that reaches one; None when it names none."""
     words = cmd["w"] + cmd["out"] + cmd["in"]
-    # a quoted wildcard is text ('[a-z]*' for grep), except for programs that match file names with it themselves
     globbed = (cmd["w"] if program(cmd["w"])[0] in GLOBBERS else cmd.get("g", cmd["w"])) + cmd["out"] + cmd["in"]
     for i, word in enumerate(words):
-        if word.startswith(("--exclude", "!")) or words[i - 1:i] == ["--exclude"]:  # a pattern the command is told to leave out
+        if word.startswith(("--exclude", "!")) or words[i - 1:i] == ["--exclude"]:
             continue
         for w in braces(word):
             if env_file(w):
                 return env_file(w)
-            if private_dir(w, cwd):  # the credentials folder itself, handed whole to a copy, an archive or a reader
+            if private_dir(w, cwd):
                 return w
         for w in braces(globbed[i]):
             for part in re.findall(r"[^\s'\"=:,;()]*[*?\[][^\s'\"=:,;()]*", w):
                 found, last = stands_for(part, cwd), part.rsplit("/", 1)[-1]
-                if found is None:  # it cannot be listed here, so: could the pattern match one?
+                if found is None:
                     if re.search(r"[^*?\[\]]", last) and any(fnmatch.fnmatchcase(n, last) for n in ENV_NAMES + ("credentials",)):
                         return part
-                elif any(env_file(str(p)) or private_dir(str(p), None) for p in found):  # the whole path: a file inside a credentials folder too
+                elif any(env_file(str(p)) or private_dir(str(p), None) for p in found):
                     return next(p.name for p in found if env_file(str(p)) or private_dir(str(p), None))
     return None
 
 
 def values(args, *names):
-    """What these options were given: --name=V, --name V, -n V and -nV."""
     out = []
     for i, a in enumerate(args):
         for n in names:
@@ -934,9 +882,6 @@ def values(args, *names):
 
 
 def search(name, rest, piped_to):
-    """How a command opens every file under a folder, or None when it does not: which files it leaves out by itself
-    ("hidden" and "ignored" are True when it opens those too; "tracked" when it opens only what git tracks), and the
-    name patterns it was told to keep ("only") or leave out ("skip")."""
     if name == "rgrep" or (name in ("grep", "egrep", "fgrep") and flags(rest, "rR", "--recursive", "--dereference-recursive")):
         return {"only": values(rest, "--include"), "skip": values(rest, "--exclude")}
     if name in ("rg", "ag", "ack"):
@@ -947,18 +892,17 @@ def search(name, rest, piped_to):
                 "skip": [p[1:] for p in globs if p.startswith("!")]}
     if name == "git grep":
         return {"tracked": True, "only": [], "skip": []}
-    if name == "find" and (any(a in FIND_ACTS for a in rest) or (piped_to and piped_to not in TEXT_FILTERS)):  # it runs a command on what it finds
+    if name == "find" and (any(a in FIND_ACTS for a in rest) or (piped_to and piped_to not in TEXT_FILTERS)):
         return {"only": values(rest, "-name", "-iname"), "skip": []}
     return None
 
 
 def searched(name, rest, cwd):
-    """The folders a search command reads; None when they cannot be worked out here."""
     words = [a for a in rest if not a.startswith("-")]
     if name == "find":
         words = rest[:next((i for i, a in enumerate(rest) if a.startswith(("-", "(", "!"))), len(rest))]
     elif not flags(rest, "ef", "--regexp", "--file", "--files"):
-        words = words[1:]  # the first word is what to look for
+        words = words[1:]
     there = [p for w in words for p in (stands_for(w, cwd) or []) if p.exists()]
     if there:
         return [p for p in there if p.is_dir()]
@@ -966,8 +910,6 @@ def searched(name, rest, cwd):
 
 
 def env_under(folder, hidden=True, ignored=True, tracked=False, **_):
-    """The environment files a search of this folder would meet (git's own folder and installed packages left out);
-    None when the folder is too large to tell."""
     if tracked:
         return [Path(folder, f) for f in (git(folder, "ls-files") or "").splitlines() if env_file(f)]
     found, seen = [], 0
@@ -977,13 +919,12 @@ def env_under(folder, hidden=True, ignored=True, tracked=False, **_):
         if seen > 20000:
             return None
         found += [Path(top, f) for f in files if env_file(os.path.join(top, f)) and (hidden or not f.startswith("."))]
-    if not ignored:  # the search skips what git ignores
+    if not ignored:
         found = [p for p in found if subprocess.run(["git", "-C", str(p.parent), "check-ignore", "-q", p.name], capture_output=True).returncode != 0]
     return found
 
 
 def search_refusal(folders, how):
-    """Why a search of these folders may not run: the environment file it would open; None when it would open none."""
     unclear = (f"This search reads every file under a folder the guard cannot list (named through a variable, or too large), so an environment file "
                f"may be among them. {ENV_WHY} {SEARCH_HOW}")
     if folders is None:
@@ -1001,9 +942,8 @@ def search_refusal(folders, how):
 
 
 def env_refusal(cmd, name, rest, piped_to, cwd):
-    """Why a command may not run because of an environment file it would open; None when it opens none."""
     looks = name in ("ls", "test", "[", "[[", "stat") or (name == "find" and not any(a in FIND_ACTS for a in rest))
-    if env_reached(cmd, cwd) and not (looks and not cmd["pipe"] and not cmd["nested"]):  # seeing that it is there is all a session may do
+    if env_reached(cmd, cwd) and not (looks and not cmd["pipe"] and not cmd["nested"]):
         return ENV_WHY
     if name == "git" and git_sub(rest)[0] == "grep":
         name, rest = "git grep", git_sub(rest)[1]
@@ -1011,10 +951,6 @@ def env_refusal(cmd, name, rest, piped_to, cwd):
     return search_refusal(searched(name, rest, cwd), how) if how else None
 
 
-# Saved secrets: a value reaches a command only through use_secret (notepad_mcp.py), which masks it in what it hands
-# back, and is never shown to a session. Each rule closes one way of seeing a value: loading them in a shell, the
-# keyring's own tools and its bus, gpg, code that uses the keyring, printing the environment, tracing a command, and a
-# secret's variable anywhere but in a command that sends it on.
 SECRET_WHY = ("Saved secrets are never shown to a session, in any form, and a session never loads them itself. Use the use_secret tool: "
               "use_secret(names=[\"NAME\"], command=\"curl -H 'Authorization: Bearer $NAME' https://...\") runs the command in the task's folder "
               "with only those secrets loaded and hands back its output with every value masked; list_secrets() gives the names. "
@@ -1024,37 +960,33 @@ BUS_TOOLS = {"gdbus", "dbus-send", "busctl", "qdbus", "dbus-monitor"}
 KEYRING_WORDS = re.compile(r"\b(?:import|from)\s+keyring\b|\bkeyring\.\w+_password\b|-m\s*keyring\b|secretstorage|freedesktop[./]secrets|"
                            r"/keyrings\b|libsecret|keyring_helper|/proc/[^/\s]+/environ", re.I)
 SENDS = set("curl wget http https xh gh git psql mysql redis-cli mongosh aws gcloud az kubectl docker helm npm pnpm yarn".split())
-INLINE = {"python": "-c", "node": "-e", "perl": "-e", "ruby": "-e", "php": "-r"}  # code given on the command line
+INLINE = {"python": "-c", "node": "-e", "perl": "-e", "ruby": "-e", "php": "-r"}
 
 
 def secret_names(g):
-    """The secrets this task can load: its own and the ones saved for every task (a value in the keyring, or a gpg file)."""
     dirs = (Path(g) / "credentials", Path(g).resolve().parent / "shared-secrets")
     return {p.stem for d in dirs if d.is_dir() for p in d.iterdir() if p.suffix in (".gpg", ".keyring")}
 
 
 def programs(command):
-    """The programs a command line runs itself (a quoted part is words, not a program): what a secret-use card names."""
     return sorted({program(x["w"])[0] for x in commands(command) if not x["nested"]} - {""})
 
 
 def secret_uses(g, states=("approved", "used")):
-    """The (secret, program) pairs of this task's secret-use cards in these states: approved ones are remembered for good."""
     return {(s, p) for c in listing(g) if c.get("kind") == "secret-use" and c["state"] in states for s in c["exact"]["secrets"] for p in c["exact"]["programs"]}
 
 
 WRAPPERS = {"timeout": ("-s", "--signal", "-k", "--kill-after"), "env": ("-u", "--unset", "-C", "--chdir"), "nice": ("-n", "--adjustment"),
-            "nohup": (), "time": ("-f", "--format", "-o", "--output"), "stdbuf": ("-i", "-o", "-e")}  # option words that take a value
+            "nohup": (), "time": ("-f", "--format", "-o", "--output"), "stdbuf": ("-i", "-o", "-e")}
 
 
 def unwrap(name, rest):
-    """(the program a wrapper runs, its words): timeout 150 pnpm exec ... is pnpm exec ...; any other command as it is."""
     while name in WRAPPERS:
         i, takes = 0, WRAPPERS[name]
         while i < len(rest) and (rest[i].startswith("-") or re.fullmatch(r"[A-Za-z_]\w*=.*", rest[i])):
             i += 2 if rest[i] in takes else 1
         if name == "timeout" and i < len(rest):
-            i += 1  # its duration
+            i += 1
         if i >= len(rest):
             break
         name, rest = os.path.basename(rest[i]), rest[i + 1:]
@@ -1062,8 +994,6 @@ def unwrap(name, rest):
 
 
 def secret_refusal(cmd, name, rest, cwd, g, loaded):
-    """Why a command may not run because it could show a saved secret; None when it cannot. `loaded`: use_secret runs
-    it, so values are in its environment."""
     text = " ".join(cmd["w"] + cmd["out"] + cmd["in"])
     lang = re.sub(r"[\d.]+$", "", name or "")
     script = next((a for a in rest if not a.startswith("-")), None) if lang in INLINE else None
@@ -1075,26 +1005,22 @@ def secret_refusal(cmd, name, rest, cwd, g, loaded):
         return SECRET_WHY
     if re.fullmatch(r"gpg2?", name or "") and (flags(rest, "d", "--decrypt") or any(re.search(r"\.(gpg|asc)$", a) for a in rest if not a.startswith("-"))):
         return SECRET_WHY
-    plain = lambda a: re.fullmatch(r"-.*|[A-Za-z_]\w*=.*", a)  # an option, or a VAR=value setting: no command to run
+    plain = lambda a: re.fullmatch(r"-.*|[A-Za-z_]\w*=.*", a)
     shows = (name in ("printenv", "compgen") or (name == "env" and all(plain(a) for a in rest))
              or (name in ("declare", "typeset", "export", "readonly") and (not rest or any(re.fullmatch(r"-\w*p\w*", a) for a in rest)))
              or (name == "set" and (not rest or any(re.fullmatch(r"-\w*x\w*|xtrace", a) for a in rest)))
              or (re.fullmatch(r"(?:ba|z|da|k)?sh", name or "") and any(re.fullmatch(r"-\w*x\w*", a) for a in rest)))
     if shows or "${!" in text or (loaded and (name == "eval" or (lang in INLINE and INLINE[lang] in rest))):
         return SECRET_WHY
-    if cmd["nested"] and not shutil.which(name or ""):  # quoted words ("Authorization: Bearer $T"), not a program that runs
+    if cmd["nested"] and not shutil.which(name or ""):
         return None
     used = [v for v in secret_names(g) if re.search(rf"\$\{{?{re.escape(v)}\b", text)]
     name, rest = unwrap(name, rest)
-    # test, [ and [[ only check that a value is set; a command that sends it on may not print what it sends (-v, --trace)
     if used and (name not in SENDS | {"test", "[", "[["} or any(a in ("-v", "--verbose") or a.startswith("--trace") for a in rest)):
         return SECRET_WHY
     return None
 
 
-# What a session never writes, judged by where a path leads, whatever folder the command is in and however the path
-# is spelled: the user's answers, the user's settings, and ai_sloth's own files (which a session does not run either:
-# the window's helpers answer cards and change settings in the user's name).
 SKILL = Path(__file__).resolve().parents[1]
 ANSWERS = re.compile(r"(?:^|/)(?:card-answers\.jsonl|card-used\.jsonl|plan-approvals\.jsonl|permission-answers\.jsonl|cards/c\d+\.v\d+\.json|permissions/[^/]+\.json)$")
 ANSWERS_WHY = "The card files record the user's own answers; a session never writes them."
@@ -1102,29 +1028,26 @@ ENGINE_WHY = ("ai_sloth's own files and helpers are not run or changed from a se
               "a line typed as the user). Use the commands your prompt names, run as they are written there: group.sh note, plan, card, cards, do, pad, "
               "servers; ai_sloth ls, status, logs, secrets.")
 READS = set("ls test [ [[ stat cat head tail grep egrep fgrep rg jq wc diff cmp cut file du realpath readlink basename dirname sha256sum md5sum nl "
-            "column echo printf".split())  # can only read the files they name (sort -o, uniq and a pager can write one); any other command may write
-MOVES = {"rm", "mv", "rmdir", "ln", "chmod", "chown"}  # shortcut: the commands that take a whole folder away; a new one of that kind is not known here
+            "column echo printf".split())
+MOVES = {"rm", "mv", "rmdir", "ln", "chmod", "chown"}
 SLOTH_READS = {"help", "-h", "--help", "version", "--version", "-v", "ls", "status", "logs", "secrets"}
 HC_OWN = {"send", "read", "ls", "get", "keys", "help"}
 
 
 @functools.cache
 def engine():
-    """The folders of ai_sloth's own programs: the session engine's scripts, and the window with its helpers. (The role
-    cards and the board templates beside the scripts are read and copied by sessions as before.)"""
-    found = (os.environ.get("AI_SLOTH_BIN"), SKILL.parent / "desktop/ai_sloth", SKILL.parent / "app/ai_sloth")  # a checkout, the packaged app
-    on_path = (shutil.which(c) for c in ("ai_sloth", "hc"))  # only the commands themselves: their folder (~/.local/bin) holds the user's other tools
+    found = (os.environ.get("AI_SLOTH_BIN"), SKILL.parent / "desktop/ai_sloth", SKILL.parent / "app/ai_sloth")
+    on_path = (shutil.which(c) for c in ("ai_sloth", "hc"))
     return {SKILL / "scripts"} | {Path(p).resolve().parent for p in found if p and Path(p).exists()} | {Path(p).resolve() for p in on_path if p}
 
 
 def kept(path, g):
-    """Why a session may not write this path; None when it may."""
     p, inside = Path(path).resolve(), lambda folder: folder.resolve() in (p, *p.parents)
     name = Path(str(path)).name
     if ANSWERS.search(str(path)) or inside(g / "cards") or inside(g / "permissions") or p in {(g / n).resolve() for n in PROTECTED} \
             or (p.parent == g.resolve() and p.name.startswith(".stage.")) or inside(g / "docs") \
             or (any(c in str(path) for c in "$`") and (name in PROTECTED or name.startswith(".stage.") or name == "docs")):
-        return ANSWERS_WHY  # stages.py's lock and temporary copies, the task's docs, and any of them reached through a variable
+        return ANSWERS_WHY
     if inside(g / "approach"):
         return "The approach folder holds the code's approved starting point and the deviation checks; only the engine writes it."
     if p in (SET.CONFIG.resolve(), (g / f"{SET.task_id(g.name)}.json").resolve()) or any(inside(d) for d in (SET.presets_dir(), SET.notepads_dir(), SET.SETTINGS_DIR, SET.OLD_DIR)):
@@ -1134,16 +1057,18 @@ def kept(path, g):
 
 
 def kept_refusal(cmd, name, rest, cwd, g):
-    """Why a command may not run because of a file it would write or a helper it would run; None when it does neither."""
     for target in cmd["out"]:
         why = next((kept(p, g) for p in stands_for(target, cwd) or [target] if kept(p, g)), None)
         if why:
             return why
     raw = cmd["w"][len(cmd["w"]) - len(rest) - 1] if name else ""
     run = (shutil.which(raw) if "/" not in raw else str((stands_for(raw, cwd) or [""])[0])) or ""
-    if run and kept(run, g) == ENGINE_WHY:  # one of ai_sloth's own commands: a session runs those that are its own to run
-        if name == "group.sh":  # the talk app types as the user, "you" on the notepad is the user, and only the user adds a member
+    if run and kept(run, g) == ENGINE_WHY:
+        if name == "group.sh":
             return ENGINE_WHY if rest[:1] in (["talk"], ["member"]) else (
+                "Picking the flow, starting a step and going Back to Implement or Back to Plan are the user's clicks in the window, "
+                "so the user sees why the task moves. Tell the user in the chat which you recommend and why; they decide."
+            ) if rest[:1] in (["flow"], ["back"], ["step-start"], ["end-step"], ["archive"]) else (
                 "Only the window writes on the notepad as the user. Write under your own name: group.sh pad <issue> <your role> \"<title>\" \"<text>\"."
             ) if rest[:1] == ["pad"] and rest[2:3] == ["you"] else (
                 "A session changes review comments only with its tools (add_comment, reply_to_comment, delete_comment, "
@@ -1151,7 +1076,7 @@ def kept_refusal(cmd, name, rest, cwd, g):
             ) if rest[:1] == ["comment"] and rest[2:3] not in (["list"], ["sonar"], ["lint"]) else (
                 "A session changes the task's documents with its add_doc and update_doc tools, so each change says who made it."
             ) if rest[:1] == ["doc"] and rest[2:3] != ["list"] else None
-        if name == "hc":  # the sessions' terminals: one session messages and reads another; what starts or ends one is the engine's
+        if name == "hc":
             if rest[:1] in (["send"], ["keys"]) and not re.fullmatch(rf"{re.escape(g.name)}-[a-z][a-z0-9]{{0,10}}", (rest[1:] or [""])[0]):
                 return ("hc send and keys reach the task's sessions only. Type into a terminal you opened with open_terminal (name, command): "
                         "the guard judges the command as it judges Bash.")
@@ -1165,12 +1090,12 @@ def kept_refusal(cmd, name, rest, cwd, g):
         return ENGINE_WHY
     if name in READS or (name == "find" and not any(a in FIND_ACTS for a in rest)) or (name == "sed" and not any(re.match(r"-[A-Za-z]*i|--in-place", a) for a in rest)):
         return None
-    if cwd and kept(cwd, g) == ENGINE_WHY:  # inside ai_sloth's own folders a helper can be run with no path in the command
+    if cwd and kept(cwd, g) == ENGINE_WHY:
         return ENGINE_WHY
     for word in cmd["w"]:
-        for part in {word, word.split("=", 1)[-1], *re.findall(r"~?/[\w./-]+", word)}:  # the word, an option's value, a path inside a line of code
+        for part in {word, word.split("=", 1)[-1], *re.findall(r"~?/[\w./-]+", word)}:
             found = stands_for(part, cwd)
-            if found is None and (ANSWERS.search(part) or part.rsplit("/", 1)[-1] in ("bridge.py", "cards.py", "secrets.sh", "keyring_helper.py", "comments.py", "stages.py", "task_docs.py")):  # a path through a variable: by its name (secrets.sh: every session sources it)
+            if found is None and (ANSWERS.search(part) or part.rsplit("/", 1)[-1] in ("bridge.py", "cards.py", "secrets.sh", "keyring_helper.py", "comments.py", "stages.py", "task_docs.py")):
                 return ANSWERS_WHY if ANSWERS.search(part) else ENGINE_WHY
             for p in found or []:
                 if kept(p, g):
@@ -1187,10 +1112,6 @@ WRITERS = {"cp", "mv", "rm", "rmdir", "touch", "tee", "truncate", "patch", "dd",
 
 
 def write_refusal(cmd, name, rest, cwd, why, unknown=None):
-    """Why this command would write a file it may not: why(path) judges each file it writes (None: it may), and a file
-    that cannot be worked out here (a variable) gets unknown.
-    shortcut: a program that writes files of its own accord (a script, a build) is not judged; the file tools and the
-    commands that write the files they name are, which is where a code edit by hand happens (deviation.py sees the rest)."""
     def judge(word):
         found = stands_for(word, cwd)
         return unknown if found is None else next((w for w in map(why, found) if w), None)
@@ -1209,7 +1130,6 @@ def inside(p, folder):
 
 
 def readonly_refusal(cmd, name, rest, cwd, g):
-    """A read-only member: why this command would write outside the group folder; None when it would not."""
     if name == "git" and git_sub(rest)[0] in GIT_LOCAL | GIT_REWRITES | {"checkout", "switch", "reset", "pull"}:
         return READONLY_WHY
     return write_refusal(cmd, name, rest, cwd, lambda p: None if inside(p, g) else READONLY_WHY, READONLY_WHY)
@@ -1221,34 +1141,44 @@ PAUSED_WHY = "The user said no to a change the approved approach does not name; 
 
 
 def builds(g, kind):
-    """Does this session build: the builder, or a solo session (one card that plans and builds)."""
     return kind == "builder" or (kind == "coordinator" and load(g / "group.json", {}).get("card") == "solo")
 
 
+OUTSIDE_WHY = "A session changes nothing outside the task's own folders, the group folder and the temp folder."
+
+
+def owned(g, p):
+    cwds = [c for c in (load(g / "group.json", {}).get("cwd") or {}).values() if c]
+    return any(inside(p, f) for f in [*cwds, g, tempfile.gettempdir(), "/tmp", "/dev"])
+
+
+def outside_why(g):
+    return (f"{OUTSIDE_WHY} This task's folders: {work(g)} and {g}. If something elsewhere needs changing, tell the user in a note "
+            "with the exact command for them to run.")
+
+
 def code_refusal(g, p, kind):
-    """Why this session may not write p; None when it may. Only the task's working folder is judged (the group folder,
-    /tmp and the like are free): there only the builder writes, only the files of the approved steps of an approach
-    card. A deviation card that waits stops nothing; while the user's Reject of one stands, it may put back only what
-    that card lists."""
     w, p = work(g), Path(p).resolve()
+    if w and not owned(g, p):
+        return outside_why(g)
     if not w or not inside(p, w) or inside(p, g):
         return None
     if kind == "tester" and inside(p, Path((load(g / "group.json", {}).get("cwd") or {}).get("tester") or w, "references")):
-        return None  # its test fixtures, as its permissions allow
+        return None
     if not builds(g, kind):
         return BUILDER_ONLY
     import stages
-    at_stage = stages.edit_refusal(g)  # code only in Implementation and Revisions; a task without stages is not judged
+    at_stage = stages.edit_refusal(g)
     if at_stage:
         return at_stage
-    paused = load(g / "approach" / "paused.json")  # an open deviation card: work goes on unless the user rejected it
+    paused = load(g / "approach" / "paused.json")
     card = next((c for c in listing(g) if c["id"] == paused.get("card") and c["newest"]), None) if paused else None
     if card and card["state"] == "rejected":
         flagged = {Path(i["repo"], i["path"]).resolve() for i in card["exact"]["items"] if i.get("repo") and i.get("path")}
         return None if p in flagged else (f"{PAUSED_WHY} The user rejected deviation card {card['id']}: put back only what it lists "
                                             f"({', '.join(sorted(str(f.relative_to(w)) for f in flagged if inside(f, w))) or 'no file'}).")
     open_files = {Path(r, f).resolve() for r, f in allowed(g)}
-    if p in open_files or any(p in f.parents for f in open_files):  # a folder on the way to an approved file may be made
+    if p in open_files or any(p in f.parents for f in open_files):
         return None
     rel, cards_now = p.relative_to(w), approaches(g)
     if not cards_now:
@@ -1265,15 +1195,13 @@ def code_refusal(g, p, kind):
 
 
 def shell_refusal(c, how, cwd, g, kind=None, loaded=False):
-    """Why this shell command may not run; None when it may. cwd is the folder the command starts in; loaded: use_secret
-    runs it with saved secrets in its environment."""
     every = commands(c)
     if "secrets.sh" in c and any(program(x["w"])[0] in ("source", ".") for x in every):
         return SECRET_WHY
     for n, cmd in enumerate(every):
         name, rest = program(cmd["w"])
-        if name in ("cd", "pushd"):  # the folder the next commands run in; one that cannot be worked out is unknown from here on
-            if rest and (rest[0].rstrip("/").rsplit("/", 1)[-1].lower() == "credentials" or env_reached(cmd, cwd)):  # into a credentials folder: its files would be named bare there
+        if name in ("cd", "pushd"):
+            if rest and (rest[0].rstrip("/").rsplit("/", 1)[-1].lower() == "credentials" or env_reached(cmd, cwd)):
                 return ENV_WHY
             to = stands_for(rest[0], cwd) if rest else [Path.home()]
             cwd = str(to[0]) if to and len(to) == 1 else None
@@ -1282,20 +1210,21 @@ def shell_refusal(c, how, cwd, g, kind=None, loaded=False):
             or env_refusal(cmd, name, rest, program(every[n + 1]["w"])[0] if cmd["pipe"] and n + 1 < len(every) else "", cwd) or kept_refusal(cmd, name, rest, cwd, g) \
             or (readonly_refusal(cmd, name, rest, cwd, g) if kind == "readonly"
                 else write_refusal(cmd, name, rest, cwd, lambda p: code_refusal(g, p, kind)) if kind else None)
+        if not why and kind and name in ("npm", "pnpm", "yarn") and {"-g", "--global"} & set(rest):
+            why = outside_why(g)
         if why:
             return why
-        first = len(cmd["w"]) - len(rest) - 1  # where the command's own name stands
+        first = len(cmd["w"]) - len(rest) - 1
         quoted = " (This sits in a quoted part of the command. If it is only words in a note or a report, say it without the command's name.)" if cmd["nested"] else ""
         for i, w in enumerate(cmd["w"]):
             tool, after = os.path.basename(w), cmd["w"][i + 1:]
             if tool not in ("git", "gh") or i < first:
                 continue
-            # As the command itself, or behind a wrapper's own words (env A=1, sudo, xargs -n1, timeout 5), it is judged in
-            # full: what is not known to read is refused. Further in, among other words or in a quoted text, it may be
-            # prose ("we use git daily"), so there only a known command that acts counts.
             sure = i == first or bool(not cmd["nested"] and re.fullmatch(r"[A-Za-z][\w.-]*", name) and all(re.fullmatch(r"-.*|[A-Za-z_]\w*=.*|\d+\w?", x) for x in cmd["w"][first + 1:i]))
-            at = next((str(Path(cwd or ".", v)) for k, v in zip(after, after[1:]) if k == "-C"), cwd)  # git -C <folder>
+            at = next((str(Path(cwd or ".", v)) for k, v in zip(after, after[1:]) if k == "-C"), cwd)
             act = git_acts(after, at) if tool == "git" and (sure or git_sub(after)[0] in GIT_ACTS or "alias." in " ".join(after)) else None
+            if tool == "git" and sure and kind and at and git_sub(after)[0] not in GIT_READS and not owned(g, at):
+                return outside_why(g) + quoted
             if act in ("commit", "push"):
                 return f"A commit or a push runs only for a card the user approved. {how}{quoted}"
             if act == ONE_BRANCH:
@@ -1319,12 +1248,10 @@ def shell_refusal(c, how, cwd, g, kind=None, loaded=False):
 
 
 def refuse(g, issue, group_sh, tool, ti, cwd, call=None, kind=None):
-    """Why this tool call may not run; None when it may. cwd is the folder the session is in, call the id of this very call,
-    kind the session's role card (readonly: a member that writes only in the group folder)."""
     how = f"Ask with an approval card: {group_sh} card {issue} <spec.json>, wait for the user's Approve, then {group_sh} do {issue} c<n>."
     if tool in ("Read", "Grep", "Edit", "Write", "MultiEdit", "NotebookEdit"):
         named = [str(ti.get(k) or "") for k in ("file_path", "notebook_path", "path")]
-        if env_file(" ".join(named + [str(Path(cwd, p).resolve()) for p in named if p])):  # by its name, or the file a link leads to
+        if env_file(" ".join(named + [str(Path(cwd, p).resolve()) for p in named if p])):
             return ENV_WHY
     if tool == "Grep" and Path(cwd, str(ti.get("path") or ".")).is_dir():
         pattern = str(ti.get("glob") or "")
@@ -1357,9 +1284,9 @@ def refuse(g, issue, group_sh, tool, ti, cwd, call=None, kind=None):
                 "Only a card the user approved may do that. Ask it only to find, read or explain: open each sentence with a question word or a reading "
                 "verb (find, read, explain, check, list, show, compare), and put pasted text (an error, a log line) in quotes or a ``` fence.") if order else None
     outside = re.fullmatch(r"mcp__claude_ai_(Linear|Slack)__(?:slack_)?(\w+)", tool)
-    if not outside or re.match(r"(?:get|list|read|search|extract|whoami)(?:_|$)", outside[2]):  # another tool, or one that only reads
+    if not outside or re.match(r"(?:get|list|read|search|extract|whoami)(?:_|$)", outside[2]):
         return None
-    if tool not in POSTS:  # every other Linear or Slack tool writes there, allowed beforehand or not: a file upload, an issue change, a scheduled message, a draft
+    if tool not in POSTS:
         return (f"This tool changes something in {outside[1]}, and only a new Linear comment and a Slack message sent now have an approval card. "
                 "It cannot be done from this session: tell the user in a note; they do it themselves.")
     if tool == LINEAR_COMMENT and any(ti.get(k) for k in ("id", "parentId", "projectId", "initiativeId", "documentId", "milestoneId", "statusUpdateId")):
@@ -1372,11 +1299,10 @@ def refuse(g, issue, group_sh, tool, ti, cwd, call=None, kind=None):
 
 
 LINEAR_COMMENT, SLACK_MESSAGE = "mcp__claude_ai_Linear__save_comment", "mcp__claude_ai_Slack__slack_send_message"
-POSTS = {LINEAR_COMMENT: "Linear comment", SLACK_MESSAGE: "Slack message"}  # the two tool calls a card can approve
+POSTS = {LINEAR_COMMENT: "Linear comment", SLACK_MESSAGE: "Slack message"}
 
 
 def post_card(g, tool, ti):
-    """The approved card, not used yet, that a Linear comment or a Slack message call matches word for word; None when none does."""
     fits = {LINEAR_COMMENT: lambda e: str(e["issue"]).upper() == str(ti.get("issueId", "")).upper() and e["body"] == ti.get("body"),
             SLACK_MESSAGE: lambda e: e["channel"] == ti.get("channel_id") and e["text"] == ti.get("message")
             and (e.get("thread_ts") or None) == (ti.get("thread_ts") or None)}[tool]
@@ -1385,8 +1311,6 @@ def post_card(g, tool, ti):
 
 
 def release(g, call):
-    """A post the guard let through has failed: its card is approved again, so the same post can be tried once more.
-    Only for the very call that used the approval: a call the guard refused gives nothing back."""
     mine = [u for u in rows(g / "card-used.jsonl") if call and u.get("call") == call]
     if mine and not any(u.get("released_at") for u in mine):
         with open(g / "card-used.jsonl", "a") as fh:
@@ -1402,7 +1326,7 @@ def main(argv):
             import rules
             try:
                 rules.plan_notes(g, out["id"], out["version"])
-            except Exception as e:  # noqa: BLE001  the notes inform the user; the card stands without them
+            except Exception as e:
                 print(f"the rule notes could not be made: {e}", file=sys.stderr)
         print(json.dumps(out, ensure_ascii=False))
         return 1 if "problems" in out else 0
@@ -1421,7 +1345,7 @@ def main(argv):
             payload = json.load(sys.stdin)
             why = refuse(g, argv[3], argv[4], str(payload.get("tool_name", "")), payload.get("tool_input") or {}, str(payload.get("cwd") or os.getcwd()),
                          payload.get("tool_use_id"), argv[5] if len(argv) > 5 else None)
-        except Exception as e:  # noqa: BLE001  a hook that fails lets the call run: a call the guard cannot judge is refused instead
+        except Exception as e:
             why = (f"The guard could not judge this call ({type(e).__name__}: {e}), so it does not run. Write it more simply (one plain command); "
                    "if it keeps happening, tell the user in a note.")
         if why:
@@ -1437,12 +1361,12 @@ def main(argv):
         try:
             payload = json.load(sys.stdin)
             choice = permission_ask(g, argv[3], payload if isinstance(payload, dict) else {}, float(os.environ.get("CLAUDE_GROUP_PERMISSION_WAIT") or PERMISSION_WAIT))
-        except Exception:  # noqa: BLE001  the window cannot be asked: say nothing, the terminal's own prompt decides
+        except Exception:
             choice = None
         if choice:
             print(json.dumps(permission_output(choice)))
         return 0
-    print(__doc__, file=sys.stderr)
+    print(HELP, file=sys.stderr)
     return 2
 
 

@@ -1,8 +1,6 @@
-// W30: VS Code's keys: ctrl+` for the panel, the command palette (ctrl+shift+p), Go to File (ctrl+p) and the tab keys.
-// Shots: w30-palette, w30-files.
 module.exports = (step, T) => {
   const { assert } = T;
-  const onPage = async (k, mods = ['control']) => { await T.js('msg.focus()'); T.key(k, mods); };  // the keys on the window's page, not in a terminal
+  const onPage = async (k, mods = ['control']) => { await T.js('msg.focus()'); T.key(k, mods); };
   const palette = `document.querySelector('#palette[open]')`;
   const rows = `[...document.querySelectorAll('#palette [role="option"]')].map((r) => r.textContent)`;
   const typeIn = (text) => { for (const c of text) T.key(c); };
@@ -48,7 +46,7 @@ module.exports = (step, T) => {
   step('W30 ctrl+p finds a file by name and opens it; ctrl+w, ctrl+shift+t, ctrl+pageup, ctrl+shift+e/g and ctrl+alt+i (Chat) work as in VS Code', async () => {
     const { paths } = await T.call('files_paths', {});
     const file = paths.find((p) => p.includes('/')) || paths[0];
-    await T.js(`setLayout(Layout.layoutOf({ activity: S.layout.activity, sideOpen: S.layout.sideOpen }))`);  // the chat alone, whatever earlier parts left open
+    await T.js(`setLayout(Layout.layoutOf({ activity: S.layout.activity, sideOpen: S.layout.sideOpen }))`);
     await onPage('p');
     await T.until('the palette, on files', `${palette} && document.querySelector('#palette input').value === '' && ${rows}.length > 0`);
     typeIn(file.split('/').pop());
@@ -57,7 +55,7 @@ module.exports = (step, T) => {
     T.key('Enter');
     const shown = `S.view === 'file' && activeTab()?.key === ${JSON.stringify(`file:${file}`)}`;
     await T.until('Enter opened the file', `!${palette} && ${shown}`);
-    await T.click(`.egroup [data-key=${JSON.stringify(`file:${file}`)}]`);  // its tab: the keys in the file's group, not in the chat's box (the chat may close now)
+    await T.click(`.egroup [data-key=${JSON.stringify(`file:${file}`)}]`);
     T.key('w', ['control']);
     await T.until('ctrl+w closed it', `!Layout.groupOf(S.layout, ${JSON.stringify(`file:${file}`)})`);
     await onPage('t', ['control', 'shift']);

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The skills ai_sloth sessions load, and no others: one folder the user owns and edits in the window's Skills tab.
+HELP = """The skills ai_sloth sessions load, and no others: one folder the user owns and edits in the window's Skills tab.
 
 <settings folder>/skills/ (settings.skills_dir) holds plugin folders. Every session starts with --setting-sources
 project,local and one --plugin-dir per folder (group.sh launch), never the skills or plugins in ~/.claude. Of these and
@@ -20,7 +20,8 @@ installed version again, the old copy kept in .prev/. The first use imports the 
   skills.py import [--refresh] [name ...]  copy those (none named: the ticked ones); one already here is kept unless --refresh
   skills.py builtin                        Claude Code's bundled skills and the roles that turn each on (JSON)
   skills.py dirs                           the plugin folders, one per line (group.sh launch)
-  skills.py overrides <group folder> <role>  skillOverrides for one session: every skill its member does not name, off (JSON)"""
+  skills.py overrides <group folder> <role>  skillOverrides for one session: every skill its member does not name, off (JSON)
+  skills.py mine                           the chat session's plugin folder of the user's own skills (a link to ~/.claude/skills)"""
 import json
 import os
 import re
@@ -30,17 +31,14 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import disk  # noqa: E402
-import settings as SET  # noqa: E402
+import disk
+import settings as SET
 
 OWN = "aisloth"
-# Never copied out of ~/.claude: environment files and credential folders stay where the user keeps them.
 SKIP = shutil.ignore_patterns(".git", ".in_use", ".env", ".env.*", "*.env", "credentials", "secrets.sh")
 TEMPLATE = Path(__file__).resolve().parents[1] / "templates" / "skill.md"
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 FULL = re.compile(r"([a-z0-9][a-z0-9_.-]{0,63}):([a-z0-9][a-z0-9_-]{0,63})")
-# What today's sessions use (the zuper preset, SKILL.md, group.sh): ticked on the import page and copied on first use.
-# poteto-mode comes with pstack because its other skills read it.
 TICKED = ("kickoff", "linear-formatter", "pr-review", "slack-notice", "fundamentals-report", "artifact-builder", "coding-discipline",
           "mock-live-env", "init-task", "ponytail:ponytail", "ponytail:ponytail-review", "pstack:poteto-mode", "pstack:how", "pstack:why",
           "pstack:blast-radius", "pstack:architect", "pstack:unslop", "pstack:thermos", "pstack:thermo-nuclear-review",
@@ -54,7 +52,6 @@ def claude_home():
 
 
 def folder():
-    """The skills folder; the first use copies in the ticked skills and points the presets at them."""
     d = SET.skills_dir()
     if not d.exists():
         d.parent.mkdir(parents=True, exist_ok=True)
@@ -62,7 +59,7 @@ def folder():
         take(tmp, TICKED)
         try:
             tmp.rename(d)
-        except OSError:  # another session made it first
+        except OSError:
             shutil.rmtree(tmp, ignore_errors=True)
         rewrite_presets()
     own_plugin(d / OWN)
@@ -81,7 +78,6 @@ def plugins():
 
 
 def front(text):
-    """A SKILL.md's front matter as {key: text}; None when it has none. Folded (>) and indented lines are joined."""
     lines = text.splitlines()
     if not lines or lines[0].strip() != "---":
         return None
@@ -106,38 +102,32 @@ def front(text):
 
 
 def skill_dir(full):
-    """The folder of an existing skill named <plugin>:<name>; None when there is none."""
     m = FULL.fullmatch(full or "")
     d = folder() / m[1] / "skills" / m[2] if m else None
     return d if d and (d / "SKILL.md").is_file() else None
 
 
 def backup(root, plugin, skill):
-    """Move a skill folder out of what sessions load, to .prev/<plugin>/<name> (one older copy kept)."""
     to = root / ".prev" / plugin / skill
     shutil.rmtree(to, ignore_errors=True)
     to.parent.mkdir(parents=True, exist_ok=True)
     (root / plugin / "skills" / skill).rename(to)
 
 
-# ---- import from Claude Code ------------------------------------------------------------------------------------
-
 def sources():
-    """What ~/.claude has: {name: (skill folder, plugin folder or None)}. Own skills by bare name, plugin skills as plugin:name."""
     home = claude_home()
     out = {f.parent.name: (f.parent, None) for f in sorted(home.glob("skills/*/SKILL.md"))}
     roots = {}
     for f in home.glob("plugins/cache/*/*/*/skills/*/SKILL.md"):
         roots.setdefault(f.parents[3].name, set()).add(f.parents[2])
     for plugin, found in sorted(roots.items()):
-        root = max(found, key=lambda r: r.stat().st_mtime)  # shortcut: the newest cached version, not the one installed_plugins.json names; read that file if two versions ever stay cached
+        root = max(found, key=lambda r: r.stat().st_mtime)
         for f in sorted(root.glob("skills/*/SKILL.md")):
             out[f"{plugin}:{f.parent.name}"] = (f.parent, root)
     return out
 
 
 def plugin_shell(root, to):
-    """Copy a plugin's own files (manifest, agents, hooks) without its skills; skills are copied one by one."""
     top = str(root)
     shutil.copytree(root, to, dirs_exist_ok=True, ignore=lambda d, names: [*SKIP(d, names), *(["skills"] if d == top else [])])
     (to / "skills").mkdir(exist_ok=True)
@@ -147,7 +137,6 @@ def plugin_shell(root, to):
 
 
 def take(dest, names, refresh=False):
-    """Copy the named skills from ~/.claude into dest: {copied, kept, missing}. One already there stays unless refresh."""
     src, out, shells = sources(), {"copied": [], "kept": [], "missing": []}, set()
     for n in dict.fromkeys(names):
         if n not in src:
@@ -172,7 +161,6 @@ def take(dest, names, refresh=False):
 
 
 def rewrite_presets():
-    """Presets name the user's own skills as sloth:<name> (agents' skills, report rule patterns): the presets changed."""
     own = sorted((p.name for p in (SET.skills_dir() / OWN / "skills").glob("*") if (p / "SKILL.md").is_file()), key=len, reverse=True)
     if not own:
         return []
@@ -203,10 +191,7 @@ def rewrite_presets():
     return changed
 
 
-# ---- who uses a skill -------------------------------------------------------------------------------------------
-
 def named_by():
-    """{skill: [{preset, role}]}: the sessions of every preset that name each skill."""
     try:
         cfg = SET.config()
     except SET.Wrong:
@@ -224,7 +209,6 @@ def named_by():
 
 
 def usage(full):
-    """Worked out when asked, never written into the SKILL.md: named by, required by, used in tasks."""
     required = []
     try:
         names = SET.names(SET.config())
@@ -244,25 +228,41 @@ def builtin(by=None):
     return [{"name": n, "on": bool(by.get(n)), "by": by.get(n, [])} for n in SET.BUNDLED_SKILLS]
 
 
+PLUGIN_DIR = Path(__file__).resolve().parents[1] / "plugin"
+BUNDLED_PLUGIN = json.loads((PLUGIN_DIR / ".claude-plugin/plugin.json").read_text())["name"]
+
+
+def mine_plugin():
+    p = SET.skills_dir().parent / "chat-plugin"
+    (p / ".claude-plugin").mkdir(parents=True, exist_ok=True)
+    meta = p / ".claude-plugin/plugin.json"
+    if not meta.is_file():
+        meta.write_text(json.dumps({"name": "mine", "description": "The user's own skills (~/.claude/skills), in the ai_sloth chat only"}, indent=2) + "\n")
+    if not (p / "skills").is_symlink():
+        (p / "skills").symlink_to(claude_home() / "skills")
+    return p
+
+
 def overrides(g, role):
-    """skillOverrides for one session of a task: every bundled skill and every skill of the folder its member does not
-    name is off. A task started without a preset has no members: only the bundled skills are off."""
     agents = (SET.load(Path(g) / "group.json", {}) or {}).get("agents")
     if not isinstance(agents, dict):
         return {n: "off" for n in SET.BUNDLED_SKILLS}
     me = agents.get(role) if isinstance(agents.get(role), dict) else {}
-    if "skills" not in me and me.get("member"):  # a member added in the window has the skills of the agents its card came from
+    if me.get("step"):
+        import steps
+        named = {f"{BUNDLED_PLUGIN}:{s.rsplit(':', 1)[-1]}" for s in (steps.load()[0].get(me["step"]) or {}).get("skills") or []}
+        own = [f"{BUNDLED_PLUGIN}:{f.parent.name}" for f in sorted((PLUGIN_DIR / "skills").glob("*/SKILL.md"))]
+        every = [*SET.BUNDLED_SKILLS, *own, *(f"{p.name}:{f.parent.name}" for p in plugins() for f in sorted((p / "skills").glob("*/SKILL.md")))]
+        return {n: "off" for n in every if n not in named}
+    if "skills" not in me and me.get("member"):
         me = {"skills": [s for a in agents.values() if isinstance(a, dict) and not a.get("member") and a.get("role") == me.get("role") for s in a.get("skills") or []]}
-    # a task started before the first use (rewrite_presets) names the user's own skills bare: kickoff is aisloth:kickoff
     mine = {n for s in me.get("skills") or [] for n in (s, f"{OWN}:{s}")}
     every = [*SET.BUNDLED_SKILLS, *(f"{p.name}:{f.parent.name}" for p in plugins() for f in sorted((p / "skills").glob("*/SKILL.md")))]
     return {n: "off" for n in every if n not in mine}
 
 
-# ---- the window's commands --------------------------------------------------------------------------------------
-
 def listing():
-    d = folder()  # first: a first use rewrites the presets that named_by reads
+    d = folder()
     by = named_by()
     out = []
     for p in plugins():
@@ -345,8 +345,11 @@ def main(argv):
         return 0
     elif cmd == "overrides" and len(args) == 2:
         out = overrides(*args)
+    elif cmd == "mine" and not args:
+        print(mine_plugin())
+        return 0
     else:
-        print(__doc__, file=sys.stderr)
+        print(HELP, file=sys.stderr)
         return 2
     print(json.dumps(out, ensure_ascii=False))
     return 1 if isinstance(out, dict) and out.get("problems") else 0

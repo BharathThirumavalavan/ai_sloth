@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The terminal command the engine uses for every session (skill/scripts/hc runs this with the app's Python). It talks
+HELP = """The terminal command the engine uses for every session (skill/scripts/hc runs this with the app's Python). It talks
 to the app's pty host (desktop/ptyhost.js) over its local socket, and starts the host when a terminal is run and none
 answers. The commands are the ones herdr had, so the engine's calls stay as they were:
 
@@ -27,11 +27,10 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-START_WAIT = float(os.environ.get("AI_SLOTH_PTY_START_WAIT", "15"))  # seconds a new host may take to answer
+START_WAIT = float(os.environ.get("AI_SLOTH_PTY_START_WAIT", "15"))
 
 
 def sock_path(env=os.environ):
-    """The host's socket: the same rule as ptyhost.js ptySocket."""
     if env.get("AI_SLOTH_PTY_SOCK"):
         return env["AI_SLOTH_PTY_SOCK"]
     app = env.get("AI_SLOTH_APP_NAME", "")
@@ -47,8 +46,6 @@ def connect():
 
 
 def host_command():
-    """How the host is started: the AppImage runs it as its own program (main.js --pty-host), so it keeps the image
-    mounted for as long as it runs; a checkout runs ptyhost.js with Electron as Node."""
     electron = os.environ.get("AI_SLOTH_ELECTRON", "")
     desktop = os.environ.get("AI_SLOTH_DESKTOP") or str(HERE.parent.parent / "desktop")
     if electron and electron == os.environ.get("APPIMAGE"):
@@ -77,8 +74,6 @@ def start_host():
 
 
 def ask(req, start=False, timeout=None):
-    """One request, one answer (a dict). None when no host runs and none was to be started. timeout: seconds the
-    answer may take (a socket.timeout, which is an OSError, past it)."""
     try:
         s = connect()
     except OSError:
@@ -101,7 +96,6 @@ def ask(req, start=False, timeout=None):
 
 
 def done(r, quiet=False):
-    """(exit code, output, error) as the answer says: 0 when it worked; its error otherwise."""
     if r is None:
         return 1, "", "hc: no pty host is running (nothing is)"
     if not r.get("ok"):
@@ -110,7 +104,6 @@ def done(r, quiet=False):
 
 
 def opts(args, takes, flags=()):
-    """Leading options: those in takes take a value (repeatable ones collect a list), those in flags take none."""
     got, rest = {}, list(args)
     while rest and rest[0].startswith("--"):
         a = rest.pop(0)
@@ -126,7 +119,6 @@ def opts(args, takes, flags=()):
 
 
 def attach(name, history):
-    """This terminal on the session: raw keys go in, its screen comes out; ctrl+\\ leaves it running."""
     import termios
     import tty
     tty_in = sys.stdin.isatty()
@@ -174,9 +166,9 @@ def attach(name, history):
                 if not data:
                     if tty_in:
                         return 0
-                    ready = []  # input ended (a pipe): keep showing the screen until the session ends
+                    ready = []
                     continue
-                if b"\x1c" in data:  # ctrl+\
+                if b"\x1c" in data:
                     return 0
                 s.sendall((json.dumps({"i": decode.decode(data)}) + "\n").encode())
     finally:
@@ -186,13 +178,11 @@ def attach(name, history):
 
 
 def call(argv, timeout=None):
-    """(exit code, output, error) of one command that asks once and answers once (all but run and attach), in the
-    calling process: the window's bridge asks the host so, with no program started per question."""
     cmd, args = argv[0], argv[1:]
     if cmd == "ls":
         o, _ = opts(args, {"label"}, {"all"})
         r = ask({"cmd": "ls", "label": (o.get("label") or [None])[0], "all": bool(o.get("all"))}, timeout=timeout)
-        return 0, json.dumps({"terminals": (r or {}).get("terminals", [])}) + "\n", ""  # no host: nothing runs
+        return 0, json.dumps({"terminals": (r or {}).get("terminals", [])}) + "\n", ""
     if cmd in ("ping", "shutdown"):
         return done(ask({"cmd": cmd}, timeout=timeout))
     o, rest = opts(args, {"lines"})
@@ -212,7 +202,7 @@ def call(argv, timeout=None):
 
 def main(argv):
     if not argv or argv[0] in ("-h", "--help", "help"):
-        print(__doc__)
+        print(HELP)
         return 0
     cmd, args = argv[0], argv[1:]
     if cmd == "run":

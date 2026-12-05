@@ -1,8 +1,3 @@
-// W32: what agents write for the user to read, rendered. A stand-in session calls the engine's real tools through its own
-// tool server: add_doc with a table and two Mermaid diagrams, update_doc while the doc is open, add_note and
-// mark_note_done, and the notepad's write and edit with a table and a diagram. Covers what W24 leaves: tables and
-// several diagram types in a doc, an agent's update reaching an open doc, an agent closing a note, and the notepad
-// drawing Markdown and Mermaid. Run alone: E2E_ONLY=w32-docs-notepad
 module.exports = (step, T) => {
   const { assert, fs, path, fx, tool } = T;
   const json = (r) => { assert.ok(!r.error, r.text); return JSON.parse(r.text); };

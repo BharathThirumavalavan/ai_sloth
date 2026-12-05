@@ -1,20 +1,16 @@
-// W40: the small motions (core.js M3.motion). What was picked shows and takes clicks at once; only the highlight, the
-// indicator and fades move, the highlight ends on the picked row, and with reduced motion nothing moves.
 module.exports = (step, T) => {
   const { assert } = T;
   const reduced = (on) => {
     if (!T.wc.debugger.isAttached()) T.wc.debugger.attach('1.3');
     return T.wc.debugger.sendCommand('Emulation.setEmulatedMedia', { features: on ? [{ name: 'prefers-reduced-motion', value: 'reduce' }] : [] });
   };
-  // the chat's tab and the settings' tab in one strip, the chat's shown
   const twoTabs = async () => {
-    await T.js(`Settings.open('team')`);
+    await T.js(`return Settings.open('team')`); // waits for its go('settings'), so the chat tab click below is the last word
     await T.until('the settings page', `!document.querySelector('#view-settings').hidden`);
     await T.js(`showChat()`);
     await T.click('.egroup.focus .doc-tabs [data-key="chat"]');
     await T.until('the chat in front', `S.view === 'chat' && document.querySelectorAll('.egroup.focus .doc-tab').length >= 2`);
   };
-  // clicks the settings' tab and says, in the same moment, what shows and what moves
   const switchTab = `const strip = document.querySelector('.egroup.focus .doc-tabs');
     strip.querySelector('[data-key="settings"]').click();
     const on = strip.querySelector('.on'), ghost = strip.querySelector('[data-slide]'), page = document.querySelector('#view-settings');

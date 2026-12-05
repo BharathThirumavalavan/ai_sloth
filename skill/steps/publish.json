@@ -1,0 +1,26 @@
+{
+  "id": "publish",
+  "name": "Publish",
+  "kind": "app",
+  "goal": "Ship only what the user chose to ship, and say plainly what is not done.",
+  "pushes_back_when": [
+    "Something is not done (a failed case, an open Critical or Major finding, new lint findings, tests not run after the last change): the card lists it and the user types yes to publish anyway"
+  ],
+  "instruction": [
+    "Done by the app, no session. One card with a row per repository in the task folder, each with checkboxes: commit (with its message, editable), push, pull request.",
+    "Above the rows, the card lists everything not done, from every step's Not verified. If the list is not empty, the user types yes to publish anyway; nothing is locked.",
+    "Commit messages and pull request text carry no AI attribution.",
+    "After publishing, the board status changes as set in app/board.json."
+  ],
+  "skills": [],
+  "mcp_tools": [],
+  "tools": [],
+  "app_tools": [],
+  "model": "",
+  "effort": "",
+  "may_change_code": false,
+  "checks": [],
+  "done_when": [
+    "Each ticked action ran for each ticked repository, or its error is shown"
+  ]
+}

@@ -1,9 +1,5 @@
-// Notes, plans and session screens as plain trees: ['tag', {attributes}, ...children], a string being text. The
-// window turns a tree into elements with textContent only, so nothing a session writes can ever run as markup.
 (function (root) {
-  // The task's own links: path/to/file.ts:234 and :234-236 (1 to 3), comment:k12, note:n4 or msg:u12 (4, 5), doc:the-slug (6).
-  const LINK = /(?<![\w/.:-])((?:[\w.-]+\/)*[\w.-]*[\w-]\.[A-Za-z][A-Za-z0-9]{0,7}):(\d+)(?:-(\d+))?(?![\w:])|(?<![\w/-])(comment|note|msg):([a-z]\d+)(?![\w-])|(?<![\w/-])doc:([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)(?![\w-])/g;
-  // bold, code, [text](address), a bare web address, then LINK's groups from 6
+  const LINK = /(?<![\w/.:-])((?:[\w.-]+\/)*[\w.-]*[\w-]\.[A-Za-z][A-Za-z0-9]{0,7}):(\d+)(?:-(\d+))?(?![\w:])|(?<![\w/-])(comment|note|msg):([a-z]\d+)(?![\w-])|(?<![\w/-])doc:([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)(?![\w-])|(?<![\w/-])((?:decision|activity|progress):[a-z]-\d+|secret:[A-Z][A-Z0-9_]*)(?![\w-])/g;
   const INLINE = new RegExp(/\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<>)\]]+)|/.source + LINK.source, 'g');
 
   function inline(text) {
@@ -22,7 +18,7 @@
       } else if (m[6] !== undefined) {
         out.push(['span', { class: 'fileref', 'data-path': m[6], 'data-line': m[7], ...(m[8] && Number(m[8]) >= Number(m[7]) ? { 'data-end': m[8] } : {}) }, m[0]]);
       } else {
-        out.push(['span', { class: 'ref', 'data-ref': m[9] !== undefined ? `${m[9]}:${m[10]}` : `doc:${m[11]}` }, m[0]]);
+        out.push(['span', { class: 'ref', 'data-ref': m[9] !== undefined ? `${m[9]}:${m[10]}` : m[11] !== undefined ? `doc:${m[11]}` : m[12] }, m[0]]);
       }
       pos = m.index + m[0].length;
     }
@@ -34,7 +30,6 @@
   const isRule = (line) => /^[\s|:-]+$/.test(line) && line.includes('-');
   const bullet = (line) => /^\s*([-*]|\d+[.)])\s+/.exec(line);
 
-  // Each line of a note is its own part; runs of table rows, of bullets and fenced code stay together.
   function markdown(text) {
     const lines = String(text || '').split('\n');
     const out = [];
@@ -42,9 +37,8 @@
       const line = lines[i];
       if (!line.trim()) continue;
       if (line.trim().startsWith('```')) {
-        const code = [], lang = /^```\s*([\w+#.-]{1,20})/.exec(line.trim())?.[1].toLowerCase();  // a fence's language colours it in a file's preview
+        const code = [], lang = /^```\s*([\w+#.-]{1,20})/.exec(line.trim())?.[1].toLowerCase();
         for (i++; i < lines.length && !lines[i].trim().startsWith('```'); i++) code.push(lines[i]);
-        // a mermaid fence stays text here; figure.js draws it into a picture, never into the page's markup
         out.push(lang === 'mermaid' ? ['figure', { class: 'mermaid' }, code.join('\n')] : ['pre', lang ? { lang } : {}, code.join('\n')]);
       } else if (line.trim().startsWith('|')) {
         const rows = [];
@@ -62,7 +56,6 @@
         i--;
         out.push([numbered ? 'ol' : 'ul', {}, ...items]);
       } else {
-        // a heading, or a line that is all bold ("**What happened:**", "**Nothing needed**"): a note's section header
         const h = /^(#{1,4})\s+(.*)$/.exec(line.trim()) || /^(\*\*)([^*]+)\*\*$/.exec(line.trim());
         out.push(h ? ['h4', h[1][0] === '#' ? { level: String(h[1].length) } : {}, ...inline(h[2])] : ['p', {}, ...inline(line.trim())]);
       }
@@ -80,8 +73,6 @@
     return `rgb(${level(Math.floor(c / 36))},${level(Math.floor(c / 6) % 6)},${level(c % 6)})`;
   }
 
-  // One screen line with terminal colour codes → [{text, fg, bg, bold, dim, italic, underline}]. `style` carries the
-  // colours on from the line before, as a terminal does; other control codes are dropped.
   function ansi(line, style = {}) {
     const out = [];
     let s = { ...style };
@@ -122,7 +113,6 @@
     return { spans: out, style: s };
   }
 
-  // A terminal colour made for a dark screen, darkened until it reads on a light one (WCAG 4.5:1 on white).
   function onLight(colour) {
     const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(colour || '') || /^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/.exec(colour || '');
     if (!m) return colour;
@@ -132,14 +122,12 @@
     return `rgb(${rgb.join(',')})`;
   }
 
-  // A screen that came without colour codes: colour by the mark a Claude Code line starts with.
   function markColour(line) {
     const s = line.trimStart();
     return s.startsWith('❯') || s.startsWith('●') ? '#e6e6e6' : s.startsWith('✻') ? '#d9a06a'
       : s.startsWith('✓') ? '#7fbf8f' : s.startsWith('⎿') ? '#7a7d83' : '#b8bbc0';
   }
 
-  // '2026-11-18T09:29:59Z' → 'HH:MM' today, else '18 Nov 15:00', in the user's own time zone.
   function hm(at, now = new Date()) {
     const d = new Date(at);
     if (!at || isNaN(d)) return at || '';
@@ -148,7 +136,6 @@
       : `${d.getDate()} ${d.toLocaleString('en', { month: 'short' })} ${time}`;
   }
 
-  // The first row where what is on screen differs from what the files now say: everything before it stays as it is.
   function firstChange(shown, keys) {
     let i = 0;
     while (i < shown.length && i < keys.length && shown[i] === keys[i]) i++;

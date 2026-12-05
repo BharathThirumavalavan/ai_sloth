@@ -1,5 +1,3 @@
-// W13: what each session is on, in the agents chip; no progress line over the chat. W15: "no reply yet" under a
-// line of the user's no note answered. W16: a detail answer's report opens beside the chat, its figures drawn.
 const { execFileSync } = require('node:child_process');
 
 module.exports = (step, T) => {
@@ -13,23 +11,24 @@ module.exports = (step, T) => {
   const sloth = () => fs.writeFileSync(path.join(fx.g, 'group.json'), JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(fx.g, 'group.json'))), front: 'ai_sloth' }));
   const builderScreen = path.join(fx.hcDir, `${fx.issue}-builder.screen`);
 
-  step('W13 the agents chip says what each session is on; no progress line runs over the chat', async () => {
+  const agentIs = (cond) => `Statusbar.agentLines(S.team?.progress || []).some((a) => ${cond})`;
+  step('W13 the window says what each session is on; no progress line runs over the chat', async () => {
     const coordScreen = path.join(fx.hcDir, `${fx.issue}-coordinator.screen`), coordWas = fs.readFileSync(coordScreen, 'utf8');
     const statesWas = fs.readFileSync(path.join(fx.hcDir, 'states.json'), 'utf8'), screenWas = fs.existsSync(builderScreen) ? fs.readFileSync(builderScreen, 'utf8') : null;
     fs.mkdirSync(path.join(fx.g, 'doing'), { recursive: true });
-    // point 1: its plan row is the first row of both the fixture's plan and the version 2 the main list writes
     fs.writeFileSync(path.join(fx.g, 'doing', 'builder.json'), JSON.stringify({ at: fx.at(0), role: 'builder', point: 1, step: 3, total: 5, what: 'Adding the retry to job updates' }));
     T.screen('builder', '● Edit app/retry.js\n◯ general-purpose  Run unit tests\n');
     T.states({ coordinator: 'idle', builder: 'working', tester: 'idle' });
     try {
       await T.js(`go('chat')`);
-      await T.until('the chip lists the builder at work', `JSON.parse(document.querySelector('#agents-slot').dataset.key || '[]').some((a) => a.role === 'builder' && a.status === 'working' && a.doing === 'Adding the retry to job updates')`, 10000);
+      await T.until('the builder is listed at work', agentIs(`a.role === 'builder' && a.state === 'working' && a.doing === 'Adding the retry to job updates'`), 10000);
+      assert.equal(await T.js(`return !!document.querySelector('#agents-chip')?.getClientRects().length`), false, 'no agents chip: the steps list holds the sessions');
       await T.until('the working line says so', `document.querySelector('#working-text').textContent === 'The builder is working'`);
       assert.equal(await T.js(`return !!document.querySelector('.progress-line')`), false, 'and no line runs over the chat');
       assert.equal(await T.js(`return document.querySelector('#statusbar').getBoundingClientRect().height`), 24);
       await shots('w13-statusbar');
       T.screen('builder', '● Done.\n');
-      fs.writeFileSync(coordScreen, coordWas.replace(/^.*◯.*\n/m, ''));  // the coordinator's helper is done too
+      fs.writeFileSync(coordScreen, coordWas.replace(/^.*◯.*\n/m, ''));
       T.states({ builder: 'idle' });
       await T.until('nobody works: the working line goes', `document.querySelector('#working-text').textContent === ''`, 10000);
     } finally {
@@ -40,39 +39,38 @@ module.exports = (step, T) => {
     }
   });
 
-  step('W13 work typed into the builder\'s terminal is what the chip says it is on: its prompt hook writes the row', async () => {
+  step('W13 work typed into the builder\'s terminal is what the window says it is on: its prompt hook writes the row', async () => {
     const rows = path.join(fx.g, 'progress.jsonl'), was = fs.existsSync(rows) ? fs.readFileSync(rows, 'utf8') : null, statesWas = fs.readFileSync(path.join(fx.hcDir, 'states.json'), 'utf8');
     const hook = path.join(__dirname, '..', '..', '..', 'skill', 'scripts', 'activity.py');
     execFileSync('python3', [hook, 'hook', fx.g, fx.issue, 'builder'], { input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt: `[group ${fx.issue}] BUILD Point 1 (retries) — brief: points/1.md` }) });
     T.states({ builder: 'working' });
     try {
       await T.js(`go('chat')`);
-      await T.until('the chip has the builder building point 1', `JSON.parse(document.querySelector('#agents-slot').dataset.key || '[]').some((a) => a.role === 'builder' && a.doing === 'Building: retries (1)')`, 10000);
-      await T.js(`document.querySelector('#agents-chip').open()`);
+      await T.until('the builder is building point 1', agentIs(`a.role === 'builder' && a.doing === 'Building: retries (1)'`), 10000);
       await shots('w13-handed');
     } finally {
-      await T.js(`document.querySelector('#agents-chip')?.close()`);
       if (was === null) fs.rmSync(rows, { force: true }); else fs.writeFileSync(rows, was);
       fs.writeFileSync(path.join(fx.hcDir, 'states.json'), statesWas);
     }
   });
 
-  step('W15 a line of the user\'s that no note answered shows "no reply yet" with how long it waits', async () => {
+  step('W15 the user\'s lines that no note answered show one "no reply yet", under the newest, timed from the oldest', async () => {
     sloth();
     const sent = path.join(fx.g, 'talk-sent.jsonl'), was = fs.readFileSync(sent, 'utf8');
     const inbox = path.join(fx.g, 'inbox.jsonl'), inboxWas = fs.readFileSync(inbox, 'utf8'), before = fx.at(-4);
-    // any note after a line answers it: notes the earlier parts wrote just now are moved before the line for this step
     fs.writeFileSync(inbox, fx.rows('inbox.jsonl').map((n) => `${JSON.stringify(n.at > before ? { ...n, at: before } : n)}\n`).join(''));
-    fs.appendFileSync(sent, `${JSON.stringify({ at: fx.at(-3), text: 'is the retry in yet?' })}\n`);
+    fs.appendFileSync(sent, `${JSON.stringify({ at: fx.at(-3), text: 'is the retry in yet?' })}\n${JSON.stringify({ at: fx.at(-1), text: 'and the tests?' })}\n`);
     try {
       await T.js(`go('chat')`);
-      const mark = `[...document.querySelectorAll('#items .you')].find((y) => y.querySelector('.bubble').textContent.startsWith('is the retry in yet?'))?.querySelector('.no-reply')`;
-      await T.until('the mark under the line', `${mark}?.textContent === 'no reply yet · 3 min' && !${mark}.hidden`, 10000);
+      const markOf = (line) => `[...document.querySelectorAll('#items .you')].find((y) => y.querySelector('.bubble').textContent.startsWith('${line}'))?.querySelector('.no-reply')`;
+      const mark = markOf('and the tests?');
+      await T.until('the mark under the newer line, 3 min from the older one', `${mark}?.textContent === 'no reply yet · 3 min' && !${mark}.hidden`, 10000);
+      assert.deepEqual(await T.js(`return [${markOf('is the retry in yet?')}.hidden, [...document.querySelectorAll('#items .no-reply')].filter((m) => !m.hidden).length]`), [true, 1], 'the older line has none: one mark in the chat');
       await T.js(`${mark}.scrollIntoView({ block: 'center' })`);
       await shots('w15-unanswered');
       const answered = new Date(Date.now() + 1000).toISOString().replace(/\.\d+Z$/, 'Z');
       fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: answered, from: 'coordinator', kind: 'info', by: 'test', re: fx.rows('talk-sent.jsonl').length, text: '**The retry is in**\n**What happened:**\n- Built and tested.\n**Nothing needed**' })}\n`);
-      await T.until('a note re: that line takes the mark away', `${mark}?.hidden === true`, 10000);
+      await T.until('a note re: the newer line takes the mark away, and none moves to the older line', `[...document.querySelectorAll('#items .no-reply')].every((m) => m.hidden)`, 10000);
     } finally {
       fs.writeFileSync(sent, was);
       fs.writeFileSync(inbox, inboxWas + fs.readFileSync(inbox, 'utf8').split('\n').slice(inboxWas.split('\n').length - 1).join('\n'));

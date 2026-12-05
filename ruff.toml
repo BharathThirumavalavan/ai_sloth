@@ -1,0 +1,16 @@
+target-version = "py312"
+line-length = 120
+extend-exclude = ["python", "skill/plugin"]
+
+[lint]
+select = ["E", "F", "W", "B", "SIM", "C90", "N", "ERA", "FIX", "PL", "BLE", "S110", "PTH", "ANN001", "ANN201", "ANN202", "UP"]
+ignore = ["PLR2004"]
+
+[lint.mccabe]
+max-complexity = 10
+
+[lint.pylint]
+max-args = 5
+max-branches = 12
+max-statements = 50
+max-nested-blocks = 5

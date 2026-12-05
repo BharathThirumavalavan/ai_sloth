@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
-# Self-test of token-vault (the store behind claude-group env-add -g): a throwaway gpg home, vault and task folders.
-# Run: bash test_vault.sh. No real key, vault or task folder is touched; no value is printed.
 set -uo pipefail
 T="$(mktemp -d)"; trap 'gpgconf --homedir "$T/gpg" --kill gpg-agent 2>/dev/null; rm -rf "$T"' EXIT
 mkdir -m 700 "$T/gpg"; mkdir -p "$T/root/worktree/t-1" "$T/root/worktree/t-1-test"
 export GNUPGHOME="$T/gpg" VAULT_DIR="$T/vault" TASK_ROOT="$T/root"
-export VAULT_GPG_OPTS="--batch --pinentry-mode loopback --passphrase-file /dev/null"  # no passphrase in the test
+export VAULT_GPG_OPTS="--batch --pinentry-mode loopback --passphrase-file /dev/null"
 TV=token-vault; pass=0; fail=0
 check() { if eval "$2"; then echo "✅ $1"; pass=$((pass + 1)); else echo "❌ $1"; fail=$((fail + 1)); fi; }
 jwt() { printf 'eyJhbGciOiJIUzI1NiJ9.%s.sig' "$(printf '%s' "$1" | base64 -w0 | tr '+/' '-_' | tr -d '=')"; }

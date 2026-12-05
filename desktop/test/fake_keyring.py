@@ -1,5 +1,3 @@
-"""A keyring for tests: a JSON file named by FAKE_KEYRING_FILE, so no test reads or writes the user's real keyring.
-Chosen with PYTHON_KEYRING_BACKEND=fake_keyring.Keyring and this folder on PYTHONPATH."""
 import json
 import os
 from pathlib import Path

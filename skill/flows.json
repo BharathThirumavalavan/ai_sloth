@@ -1,0 +1,19 @@
+{
+  "description": "Which steps a task runs. A task starts as a plain chat (flow chat, no steps). When the user picks a flow and a size, the app creates the step instances below; the user can add ('+') or remove ('Remove') steps on the task afterwards. Sessions read the flow and size from the task to adjust their depth.",
+  "sizes": [
+    { "id": "breeze", "name": "Breeze", "meaning": "One session", "how": "One session writes the case, a one-line plan and the change together; then the tester, Review and the Publish card" },
+    { "id": "journey", "name": "Journey", "meaning": "One session per step, one diff", "how": "Each step is its own session; Plan shows ways only when there is a real choice; Implement makes one diff" },
+    { "id": "odyssey", "name": "Odyssey", "meaning": "Every step, with slices", "how": "Plan shows ways, files and slices; Implement works slice by slice" }
+  ],
+  "flows": [
+    { "id": "feature", "name": "Feature", "steps": { "breeze": ["case-plan-change", "test", "review", "publish"], "journey": ["brainstorm", "plan", "implement", "test", "review", "publish"], "odyssey": ["brainstorm", "plan", "implement", "test", "review", "publish"] } },
+    { "id": "bug", "name": "Bug", "steps": { "breeze": ["case-plan-change", "test", "review", "publish"], "journey": ["identify", "plan", "implement", "test", "review", "publish"], "odyssey": ["identify", "plan", "implement", "test", "review", "publish"] } },
+    { "id": "research", "name": "Research", "steps": { "breeze": ["research"], "journey": ["brainstorm", "research", "write-up"], "odyssey": ["brainstorm", "research", "write-up"] } }
+  ],
+  "rules": [
+    "Brainstorm and Plan are always separate sessions: Brainstorm thinks about the feature only, Plan thinks with the code in mind.",
+    "Bug: no separate 'Test again' step. When code changes after Test, the app runs the tests again; Publish shows 'Test hasn't run after the last change' until they pass.",
+    "On a failed test, review or build check, the app shows the failure with its evidence and offers 'Back to Implement' and 'Back to Plan'; nothing moves until the user clicks (user, 5 Dec).",
+    "One step list: these step files replace alpha-int's 9 stages (stages.py) and Settings STEPS (settings.py) (user, 5 Dec)."
+  ]
+}

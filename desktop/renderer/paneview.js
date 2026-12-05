@@ -1,10 +1,8 @@
 'use strict';
-// The side bar's sections as panes: a fixed header over rows that scroll in their own box. Open panes share the height
-// (at least 120px of rows), an open pane marked data-fills takes the rest, and every pane shrinks before the side bar scrolls.
 const Panes = (() => {
   const MIN_BODY = 120;
   const box = document.getElementById('side-scroll');
-  let part = null, shown = [], open = [], auto = null, frame = 0, moving = 0, active = [], drawn = new Map();  // moving: the paint whose panes are easing, active: their runs, drawn: the heights fit last laid out
+  let part = null, shown = [], open = [], auto = null, frame = 0, moving = 0, active = [], drawn = new Map();
   const body = (g) => g.querySelector(':scope > .pane-body');
   const isOpen = (g) => !g.classList.contains('is-folded');
   const sizes = () => { prefs.paneSizes ||= {}; return (prefs.paneSizes[part] ||= {}); };
@@ -16,31 +14,29 @@ const Panes = (() => {
       const b = body(g), inner = g.querySelector('.fold-inner');
       if (!b) continue;
       const fixed = g.offsetHeight - b.offsetHeight, rows = inner ? inner.offsetHeight : b.scrollHeight, all = fixed + rows;
-      const capped = g.dataset.group === 'editors' || (g !== auto && !(own[g.dataset.group] > 0));  // Open Editors, as VS Code's, is never taller than its rows
+      const capped = g.dataset.group === 'editors' || (g !== auto && !(own[g.dataset.group] > 0));
       g.style.minHeight = `${fixed + Math.min(MIN_BODY, rows)}px`;
       g.style.maxHeight = capped ? `${all}px` : '';
-      g.style.flex = g === auto ? '1 1 0' : `${!auto && capped ? 1 : 0} 1 ${own[g.dataset.group] > 0 ? own[g.dataset.group] : Math.min(all, free / open.length)}px`;  // with no pane filling, one grows to its rows
+      g.style.flex = g === auto ? '1 1 0' : `${!auto && capped ? 1 : 0} 1 ${own[g.dataset.group] > 0 ? own[g.dataset.group] : Math.min(all, free / open.length)}px`;
     }
-    // more rows below a pane's edge: its last rows fade out, none at the end
     for (const b of document.querySelectorAll('#side .pane-body')) b.classList.toggle('more', b.scrollTop + b.clientHeight < b.scrollHeight - 1);
     drawn = new Map(shown.map((g) => [g, g.offsetHeight]));
   }
   const later = () => { if (!frame && !moving) frame = requestAnimationFrame(fit); };
 
-  // Each pane of the part whose height the paint changed springs there from the height it had; then fit takes over.
   function settle(was, wasOpen) {
     const mine = ++moving, runs = active = [];
     for (const [g, from] of was) {
       const to = g.offsetHeight;
       if (!shown.includes(g) || Math.abs(to - from) < 1) continue;
-      Object.assign(g.style, { flex: 'none', minHeight: '0', maxHeight: 'none', height: `${from}px` });  // the frame before the run starts shows where it starts
+      Object.assign(g.style, { flex: 'none', minHeight: '0', maxHeight: 'none', height: `${from}px` });
       runs.push(M3.animate(g, { height: [`${from}px`, `${to}px`] }, 'standard'));
       if (isOpen(g) && !wasOpen.includes(g) && body(g)) M3.animate(body(g), { opacity: [0, 1] }, 'standard-fade');
     }
     box.classList.toggle('settling', runs.length > 0);
     if (!runs.length) { moving = 0; return; }
     Promise.all(runs).then(() => {
-      if (mine !== moving) return;  // a later paint took over
+      if (mine !== moving) return;
       moving = 0;
       box.classList.remove('settling');
       for (const g of shown) g.style.height = '';
@@ -48,28 +44,24 @@ const Panes = (() => {
     });
   }
 
-  // groups: the sections the part shows, in the settings' order, which is the order they are drawn in.
   function paint(groups, tab) {
-    // from the heights last drawn (a fold's click has already changed its class), or, while panes still ease, where they are now
     const was = tab === part ? new Map(shown.map((g) => [g, (!moving && drawn.get(g)) || g.offsetHeight])) : new Map(), wasOpen = open;
     for (const run of active) run.stop?.();
     for (const g of shown) g.style.height = '';
     part = tab;
     shown = groups;
     open = groups.filter(isOpen);
-    auto = open.find((g) => 'fills' in g.dataset) || null;  // only a section marked data-fills (Changes, Files) takes the height left
+    auto = open.find((g) => 'fills' in g.dataset) || null;
     for (const g of groups) {
       g.classList.toggle('docked', !isOpen(g));
       g.classList.toggle('sash-above', open.indexOf(g) > 0);
       if (!isOpen(g)) g.style.flex = g.style.minHeight = g.style.maxHeight = '';
     }
-    fit();  // now, not on the next frame: a part is never drawn with its panes at the wrong heights, even once
+    fit();
     settle(was, wasOpen);
     return groups;
   }
 
-  // The line above an open pane: dragged, it and the open pane above it change height, each within its limits, and
-  // keep that height (taller than their rows too, as in VS Code; Open Editors never is).
   function grab(e, g) {
     const i = open.indexOf(g);
     if (i < 1) return;
@@ -85,13 +77,9 @@ const Panes = (() => {
     }, true);
   }
 
-  // A section on the side bar is a pane: its sash, and its sizes followed. One a part adds later (a skills folder) too.
   const watch = new ResizeObserver(later);
   watch.observe(box);
-  // a fold eases from the heights on screen as it is clicked, not from the last fit's (a resize or new rows since)
   box.addEventListener('click', () => { if (!moving) drawn = new Map(shown.map((g) => [g, g.offsetHeight])); }, true);
-  // Refresh, as VS Code's: a section whose rows come from outside the window registers its loader once (reloads); its
-  // header gets the Refresh tool, and a load that failed (said) shows its error in one line with Retry, not its rows.
   const loaders = {}, running = new Set();
   const named = (name) => `#side-scroll .group:is([data-group="${name}"], [data-group^="${name}:"])`;
   const tool = (name, cls) => withId(M3.iconButton({ icon: 'refresh', label: 'Refresh' }), null, { class: cls, 'data-refresh': name });
@@ -111,7 +99,7 @@ const Panes = (() => {
     const spin = (on) => same.forEach((n) => document.querySelectorAll(`[data-refresh="${n}"]`).forEach((b) => { b.classList.toggle('spinning', on); b.ariaBusy = String(on); }));
     spin(true);
     try {
-      await Promise.all([load(), new Promise((done) => setTimeout(done, 400))]);  // a quick load still shows it ran
+      await Promise.all([load(), new Promise((done) => setTimeout(done, 400))]);
     } catch (e) {
       said(same, String(e?.message || e));
     } finally {

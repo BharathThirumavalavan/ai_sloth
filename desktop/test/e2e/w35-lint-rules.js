@@ -1,5 +1,3 @@
-// W35: the Rules page's lint rules grouped by scope (Global, then each framework), and Run a lint check: every rule that
-// holds run over the task's repository by a stand-in ESLint kept above it (never in the repository), its findings listed.
 module.exports = (step, T) => {
   const { fx, assert, fs, path } = T;
   const { execFileSync } = require('child_process');
@@ -51,7 +49,6 @@ module.exports = (step, T) => {
       await T.shot('w35-lint-rules');
       await T.click('#status button');
       await T.until('Open shows the report', `document.querySelector('#pad-body')?.textContent.includes('Findings')`, 10000);
-      // a repository without ESLint: what is missing shows first, above every result, its install command whole
       fs.rmSync(path.join(BIN, 'eslint'));
       await T.js(`openRules()`);
       await T.click(BTN);
@@ -67,7 +64,7 @@ module.exports = (step, T) => {
       await T.click('.view-rules .lint-repo [data-finding]');
       await T.until('the finding opens its file at the line', `D.code?.getModel()?.uri.path === '/app/reminders.js' && D.code.getPosition()?.lineNumber === 2`, 10000);
     } finally {
-      fs.rmSync(path.join(NP, 'Lint rules.json'), { force: true });  // the folder is shared with later parts, whose edits these rules would check
+      fs.rmSync(path.join(NP, 'Lint rules.json'), { force: true });
       fs.rmSync(path.join(fx.root, 'node_modules'), { recursive: true, force: true });
       fs.rmSync(path.join(fx.g, 'lint-repo.json'), { force: true });
       for (const n of fs.readdirSync(NP).filter((x) => x.startsWith('lint-check-repo-'))) fs.rmSync(path.join(NP, n));

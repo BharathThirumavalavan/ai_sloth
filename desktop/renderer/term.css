@@ -1,12 +1,10 @@
-/* The terminal page fills its frame; colours are the window's, set on this page by term.js (the values here are for the page on its own). */
 @font-face { font-family: "JetBrains Mono"; src: url("fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2"); font-weight: 400; }
 @font-face { font-family: "JetBrains Mono"; src: url("fonts/jetbrains-mono-latin-700-normal.woff2") format("woff2"); font-weight: 700; }
 :root { --bg: #1a1b1e; --side: #17181b; --band: #2b2d31; --edge: #33353a; --text: #e6e6e6; --body: #b8bbc0; --dim: #8a8d93; --accent: #167d8d; }
 html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
 #term { position: absolute; inset: 6px 4px 4px 10px; }
-* { scrollbar-width: none; }  /* no scroll bar, as in the window: the wheel still scrolls the terminal's history */
-.xterm .xterm-scrollable-element > .scrollbar { display: none !important; }  /* the drawn bar of newer xterm versions */
-/* Find, as VS Code's terminal: at the top right, the same M3 pill as the editor's find (Material Symbols, 32px icon buttons) */
+* { scrollbar-width: none; }
+.xterm .xterm-scrollable-element > .scrollbar { display: none !important; }
 @font-face { font-family: "Material Symbols Rounded"; font-weight: 400; font-display: block; src: url("fonts/material-symbols-rounded.woff2") format("woff2"); }
 @font-face { font-family: "Quicksand"; font-weight: 500; src: url("fonts/quicksand-latin-500-normal.woff2") format("woff2"); }
 .icon { font-family: "Material Symbols Rounded"; font-size: 20px; line-height: 1; font-feature-settings: "liga"; }

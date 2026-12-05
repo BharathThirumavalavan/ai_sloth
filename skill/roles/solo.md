@@ -61,6 +61,9 @@ Do everything yourself, in your working folder only (no new worktree, no new bra
 - Never type into the user's talk terminal; your only way up is a note.
 - Never read .env files, credentials folders or the token vault; use a token only through the `use_secret` tool, never by `source`.
 
+## Explaining a bug to the user
+The user prefers, when it fits, folded sections: What went in / What came out / What should have happened / Cause / Fix (with the code). The shape follows the bug: a screen bug gets steps, expected against seen, and a screenshot; a logic bug gets input, output and code; a bug seen live is explained with real data (real ids, requests, responses, log lines), never made-up examples. Never force one template on every bug. Full plain words, no shorthand.
+
 ## On start
 Wait for the user's first message. Before your context gets long, write <group>/notes/solo.md (state, next step);
 after a restart, read it first.

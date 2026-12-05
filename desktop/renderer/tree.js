@@ -1,8 +1,6 @@
 (function (root) {
   const ROW = 28, MOST = 5;
 
-  // el becomes a row at depth (0 at the top); open: true or false for a row that folds, null for one that does not.
-  // arrow: false for a row of a list that never folds, which keeps no room for the fold arrow.
   function row(el, depth, open = null, arrow = true) {
     if (arrow) el.prepend(Object.assign(document.createElement('span'), { className: 'tree-twisty icon text-lg' }));
     el.classList.add('tree-row', 'state-layer', 'cursor-pointer', 'select-none', 'font-sans', 'text-label-large');
@@ -11,7 +9,6 @@
     return el;
   }
 
-  // el becomes the list of a folder's rows, which sit at depth; each of them draws the folder's guide (files.css).
   function kids(el, depth) {
     el.classList.add('tree-kids');
     el.setAttribute('role', 'group');
@@ -19,7 +16,6 @@
     return el;
   }
 
-  // The folder rows a row sits in, the outermost first.
   function parents(tree, r) {
     const out = [];
     for (let g = r.parentElement.closest('.tree-kids'); g && tree.contains(g); g = g.parentElement.closest('.tree-kids')) {
@@ -35,8 +31,6 @@
     return null;
   }
 
-  // tree: the element that holds the rows (it may be filled again at any time). below(): where the stuck rows start,
-  // when something of the page already sticks over the top of the scrolling box. Returns tree.
   function mount(tree, { below } = {}) {
     tree.classList.add('tree');
     const top = document.createElement('div');
@@ -53,7 +47,6 @@
       if (g && tree.contains(g)) g.classList.add('lit');
     };
 
-    // A click on a stuck folder scrolls its own row back to where it would stick: right under its parents.
     const jump = (r) => {
       const sc = scroller(tree);
       if (!sc) return;
@@ -73,7 +66,7 @@
           while (lo < hi) { const m = (lo + hi) >> 1; if (rows[m].getBoundingClientRect().bottom <= y + 1) lo = m + 1; else hi = m; }
           return rows[lo];
         };
-        for (let pass = 0; pass < 2; pass++) {  // the stuck rows cover the top: the row under them decides, once more
+        for (let pass = 0; pass < 2; pass++) {
           const first = at(edge + stick.length * ROW);
           stick = [];
           for (const p of first ? parents(tree, first) : []) {
@@ -94,7 +87,6 @@
         }));
       }
       top.style.top = `${edge - tree.getBoundingClientRect().top}px`;
-      // the last one is pushed up by the next folder, as its own rows end
       const last = top.lastElementChild, end = shown.at(-1)?.nextElementSibling;
       if (last && end) last.style.transform = `translateY(${Math.min(0, Math.round(end.getBoundingClientRect().bottom - edge - shown.length * ROW))}px)`;
     };
@@ -110,7 +102,6 @@
     return tree;
   }
 
-  // A folder's rows show or hide at once, as VS Code's Explorer does: a 400 ms grow made every folder feel slow.
   function fold(el, open) {
     el._open = open;
     el.hidden = !open;

@@ -1,5 +1,3 @@
-// W2: settings as a tab beside the chat, not over the window: while it is shown the side bar lists its sections (E11),
-// and the tab shows a dot while changes are not saved. Shots at 1600x1000 and 1100x800 are named w02-settings-….
 module.exports = (step, T) => {
   const { assert } = T;
   const TAB = '.doc-tab[data-key="settings"]', CHAT = '.egroup [data-key="chat"]';
@@ -10,7 +8,7 @@ module.exports = (step, T) => {
   const page = `Math.round(document.querySelector('.st-main').getBoundingClientRect().width)`;
 
   step('W2 settings: Ctrl+, opens a Settings tab beside Chat, the side bar lists its sections while it is shown; a change shows a dot on the tab until saved', async () => {
-    await T.js(`window.asked = []; window.confirm = (q) => { asked.push(q); return true; }; document.querySelectorAll('[role=menu]').forEach((m) => m.close?.()); document.querySelector('${TAB} [data-part=close]')?.click()`);
+    await T.js(`document.querySelectorAll('[role=menu]').forEach((m) => m.close?.()); document.querySelector('${TAB} [data-part=close]')?.click()`);
     await T.click(CHAT);
     const activity = await T.js(`return S.layout.activity`);
     await T.openTab('scm');
@@ -27,16 +25,13 @@ module.exports = (step, T) => {
       return [m.left >= b.left && m.right <= b.right ? 0 : -1, m.top >= b.top && m.bottom <= b.bottom, [...document.querySelectorAll('.st-menu [role=option]')].map((l) => l.querySelector('.truncate').textContent + ':' + Math.round(l.getBoundingClientRect().height)),
         head.textContent, getComputedStyle(head).fontSize]`),
     [0, true, ['Team:28', 'Human intervention:28', 'Steps:28', 'Connections:28', 'Tasks:28', 'Appearance:28'], 'For every task', '12px'], 'the sections are a list in the side bar');
-    // picking a section shows it, and marks its row
     await T.click('.st-menu [data-id="steps"]');
     await T.until('the Steps section shown', `${title} === 'Steps' && document.querySelector('.st-menu [aria-selected=true]').dataset.id === 'steps'`);
     await T.click('.st-menu [data-id="tasks"]');
     await T.until('the Tasks section shown', `${title} === 'Tasks' && document.querySelector('.st-menu [aria-selected=true]').dataset.id === 'tasks'`);
-    // Tasks moved to the command center: the side bar's groups no longer offer it
     await T.click('[data-row="bar"]');
     assert.deepEqual(await T.js(`return [!!document.querySelector('[data-group-toggle="tasks"]'), document.querySelector('[data-row="bar"] .st-v').textContent]`), [false, '6 of 6 groups'], 'the side bar groups list has no Tasks');
 
-    // a change: the tab shows a dot in place of its ×; Save clears it and stays at the tab's bottom
     const box = '.st-row.static [role=switch]';
     const was = await T.js(`return document.querySelector('${box}').getAttribute('aria-checked')`);
     await T.click(box);
@@ -50,14 +45,12 @@ module.exports = (step, T) => {
     await T.click(SAVE);
     await T.until('saved: Save hides', `document.querySelector('.st-said.ok') && !document.querySelector('${SAVE}')`);
     await tabsAre('Save clears the dot', ['Chat', 'Settings*']);
-    // put back as it was, and the dot comes and goes again
     await T.click(box);
     await tabsAre('the dot again', ['Chat', 'Settings*!']);
     await T.click(SAVE);
     await tabsAre('saved again', ['Chat', 'Settings*']);
     assert.equal(await T.js(`return document.querySelector('${box}').getAttribute('aria-checked')`), was);
 
-    // every page's help lines are short: M3 supporting text, at most 8 words each
     const helps = {};
     for (const id of ['team', 'part', 'steps', 'connections', 'tasks', 'appearance']) {
       await T.click(`.st-menu [data-id="${id}"]`);
@@ -67,7 +60,6 @@ module.exports = (step, T) => {
     assert.deepEqual(Object.entries(helps).filter(([, lines]) => lines.some((l) => l.split(/\s+/).length > 8)), [], `help lines over 8 words: ${JSON.stringify(helps)}`);
     assert.deepEqual([helps.part.length, helps.part[0]], [2, 'What a task may do without asking'], 'Human intervention: its page line and the slider\'s line');
 
-    // nothing cramped at 1100x800
     const size = T.win.getContentSize();
     await T.click('.st-menu [data-id="part"]');
     await T.until('the Human intervention section', `${title} === 'Human intervention'`);
@@ -81,19 +73,18 @@ module.exports = (step, T) => {
     await T.shot('w02-settings-1100');
     await T.size(size[0], size[1]);
 
-    // closing the tab with a change not saved asks first; it opens again from Ctrl+, with the change gone
     await T.click('.st-menu [data-id="tasks"]');
     await T.until('the Tasks section', `${title} === 'Tasks'`);
     await T.click(box);
     await tabsAre('a change not saved', ['Chat', 'Settings*!']);
     await T.click(`${TAB} [data-part=close]`);
+    await T.until('closing it with a change not saved asks first, in the window', `!!document.querySelector('dialog[open]')?.textContent.includes('Save changes to Settings?')`);
+    await T.js(`[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent.trim() === "Don't save").click()`);
     await tabsAre('the Settings tab closed', ['Chat*']);
-    assert.deepEqual(await T.js(`return asked`), ['Close Settings without saving your edits?'], 'closing it with a change not saved asked first');
     T.key(',', ['control']);
     await tabsAre('opened again', ['Chat', 'Settings*']);
     await T.until('the change is gone', `document.querySelector('${box}')?.getAttribute('aria-checked') === '${was}'`);
 
-    // the Chat tab goes back to the chat; Settings stays open beside it
     await T.click(CHAT);
     await tabsAre('the chat shown, Settings kept', ['Chat*', 'Settings']);
     await T.until('the chat on screen', `document.querySelector('#view-chat').getClientRects().length > 0`);

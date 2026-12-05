@@ -18,22 +18,38 @@ function paintStrip() {
 }
 REPLY.take = () => REPLY.quote;
 REPLY.clear = () => { REPLY.quote = null; paintStrip(); };
+REPLY.ask = (text, at = null) => {
+  REPLY.quote = { text: String(text).trim().slice(0, REPLY.QUOTE_MAX), at };
+  if (!msg.getClientRects().length) go('chat');
+  paintStrip();
+  getSelection().removeAllRanges();
+  msg.focus();
+};
 
+const TEXT_HOSTS = '#chat .item.note, #chat .item.you, #chat .item.said, .file-body';
+const READ_ROOTS = '#items, .fv-md, .file-body, #pad-body, [data-task-area], .cm-card, .rv-held';
+const docOf = (el) => el.closest('.fv-md') && [...G.values()].find((g) => g.fileBody?.contains(el))?.doc;
 function hidePill() { REPLY.closePill?.(); REPLY.closePill = null; }
 function showPill(range, item) {
   hidePill();
-  const text = String(getSelection()).trim().slice(0, REPLY.QUOTE_MAX), pill = withId(M3.button({ label: 'Reply', icon: 'reply', variant: 'floating' }), 'reply-pill');
-  pill.title = 'Reply to the selected words';
-  pill.addEventListener('mousedown', (e) => e.preventDefault());  // the selection stays while it is pressed
-  pill.addEventListener('click', () => { REPLY.quote = { text, at: item.dataset.at || null }; hidePill(); paintStrip(); getSelection().removeAllRanges(); msg.focus(); });
-  // a closing pill fades out for a moment: it gives up its id at once, so the next pill is the only one by that id
-  REPLY.closePill = M3.popover(pill, $('#chat'), { side: 'above', align: 'center', box: range.getBoundingClientRect(), onClose: () => pill.removeAttribute('id') });
+  const text = String(getSelection()).trim(), at = item.dataset.at || null;
+  const act = (id, label, glyph, run) => {
+    const b = M3.button({ label, icon: glyph, variant: 'text', onClick: () => { hidePill(); run(); } });
+    b.dataset.act = id;
+    return b;
+  };
+  const bar = withId(M3.buttonGroup({ label: 'The selection', buttons: [
+    act('copy', 'Copy', 'content_copy', () => { api.copy(text); status('✓ Copied.', 'ok'); }),
+    act('search', 'Search', 'search', () => Search.find(text)),
+    act('ask', 'Ask in chat', 'reply', () => REPLY.ask(text, at))] }), 'reply-pill');
+  bar.addEventListener('mousedown', (e) => e.preventDefault());
+  REPLY.closePill = M3.popover(bar, item, { side: 'above', align: 'center', box: range.getBoundingClientRect(), onClose: () => bar.removeAttribute('id') });
 }
 function checkSelection() {
   const sel = getSelection();
   if (!sel || sel.isCollapsed || !sel.rangeCount) return hidePill();
-  const range = sel.getRangeAt(0), host = (range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement)?.closest('#chat .item.note, #chat .item.you, #chat .item.said');
-  if (!host || !String(sel).trim() || host.closest('#pending') || range.commonAncestorContainer.parentElement?.closest('.reply-quote, .head, textarea')) return hidePill();
+  const range = sel.getRangeAt(0), host = (range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement)?.closest(TEXT_HOSTS);
+  if (!host || !String(sel).trim() || host.closest('#pending') || range.commonAncestorContainer.parentElement?.closest('.reply-quote, .head, textarea, input, .monaco-editor')) return hidePill();
   showPill(range, host);
 }
 
@@ -52,11 +68,47 @@ function toggleTime(e) {
   e.target.closest('#chat .item.note, #chat .item.you, #chat .item.said')?.classList.toggle('show-time');
 }
 
+function textItems(text, from) {
+  const at = from.closest(TEXT_HOSTS)?.dataset.at || null, doc = docOf(from);
+  return [
+    { label: 'Copy', icon: 'content_copy', shortcut: 'Ctrl+C', onClick: () => api.copy(text) },
+    { label: 'Search in the task', icon: 'search', onClick: () => Search.find(text) },
+    { label: 'Ask in chat', icon: 'reply', onClick: () => REPLY.ask(text, at) },
+    doc && { label: 'Add to notepad', icon: 'push_pin', onClick: () => pinFile(doc, text) },
+    'divider',
+    { label: 'Select all', icon: 'select_all', shortcut: 'Ctrl+A', onClick: () => getSelection().selectAllChildren(from.closest(READ_ROOTS) || from.parentElement) },
+  ].filter(Boolean);
+}
+function boxItems(box) {
+  const picked = (box.selectionEnd ?? 0) > (box.selectionStart ?? 0), shut = box.readOnly || box.disabled, hidden = box.type === 'password';
+  const run = (cmd) => () => { box.focus(); document.execCommand(cmd); };
+  return [
+    { label: 'Cut', icon: 'content_cut', shortcut: 'Ctrl+X', disabled: shut || hidden || !picked, onClick: run('cut') },
+    { label: 'Copy', icon: 'content_copy', shortcut: 'Ctrl+C', disabled: hidden || !picked, onClick: run('copy') },
+    { label: 'Paste', icon: 'content_paste', shortcut: 'Ctrl+V', disabled: shut, onClick: () => navigator.clipboard.readText().then((t) => { box.focus(); document.execCommand('insertText', false, t); }) },
+    'divider',
+    { label: 'Select all', icon: 'select_all', shortcut: 'Ctrl+A', disabled: !box.value, onClick: () => { box.focus(); box.select(); } },
+  ];
+}
+const TEXT_BOX = 'textarea, input:not([type]), input[type="text"], input[type="search"], input[type="password"], input[type="url"], input[type="email"]';
+function textMenu(e) {
+  const t = e.target instanceof Element ? e.target : null;
+  if (!t || (t.closest('.monaco-editor') && !t.closest('.cm-card, .rv-held')) || t.closest('.xterm')) return;
+  const box = t.closest(TEXT_BOX), sel = getSelection(), text = String(sel).trim();
+  const items = box ? boxItems(box) : text && sel.containsNode(t, true) ? textItems(text, t) : null;
+  if (!items) return;
+  e.preventDefault();
+  e.stopPropagation();
+  hidePill();
+  M3.menu({ label: box ? 'Text box' : 'The selection', items }).open(box || t, M3.atPointer(e));
+}
+
+addEventListener('contextmenu', textMenu, true);
 addEventListener('DOMContentLoaded', () => {
   paintStrip();
   const chat = $('#chat');
-  chat.addEventListener('mouseup', () => setTimeout(checkSelection, 0));
-  chat.addEventListener('keyup', (e) => { if (e.shiftKey) checkSelection(); });
+  document.addEventListener('mouseup', (e) => { if (e.button === 0) setTimeout(checkSelection, 0); });
+  document.addEventListener('keyup', (e) => { if (e.shiftKey) checkSelection(); });
   chat.addEventListener('click', toggleTime);
   document.addEventListener('mousedown', (e) => { if (!e.target.closest('#reply-pill')) hidePill(); }, true);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('#reply-pill')) { e.stopPropagation(); hidePill(); getSelection().removeAllRanges(); } }, true);

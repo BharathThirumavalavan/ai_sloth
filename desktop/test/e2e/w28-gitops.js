@@ -1,7 +1,3 @@
-// W28: Source Control as VS Code lays it out, drawn with the window's own components: the title bar (Commit, Refresh,
-// More Actions with its submenus), the Repositories row (branch, Sync, Publish, "..."), the commit input that grows,
-// the action button under it with its split menu, inline row actions, right-click menus and the git actions behind
-// them; and each agent's switch in Settings. The task's repository gets a bare remote and a teammate's clone.
 const { execFileSync } = require('node:child_process');
 
 module.exports = (step, T) => {
@@ -23,7 +19,6 @@ module.exports = (step, T) => {
     await T.until(`the ${label} menu`, `!!document.querySelector('${MENU(label)}')`);
     await T.js(`[...document.querySelectorAll('${MENU(label)} [role=menuitem]')].find((b) => b.querySelector('span.flex-1').textContent === ${JSON.stringify(item)}).click()`);
   };
-  // the repository row's "...", then a submenu's row when given, then the item
   const menu = async (...items) => {
     await T.js(`document.querySelector('#grp-repos [data-repo-menu]').click()`);
     let at = 'Git actions on work';
@@ -73,7 +68,7 @@ module.exports = (step, T) => {
     assert.deepEqual(await labelsIn('Pull, Push'), ['Sync', 'Sync (Rebase)', '-', 'Pull', 'Pull (Rebase)', 'Pull from…', '-', 'Push', 'Push (Force)…', 'Push to…', 'Push to… (Force)', '-', 'Fetch', 'Fetch (Prune)', 'Fetch From All Remotes']);
     assert.ok(await T.js(`const s = document.querySelector('${MENU('Pull, Push')}').getBoundingClientRect(), p = document.querySelector('${MENU('Git actions on work')}').getBoundingClientRect(); return s.left >= p.right - 8`), 'beside its parent, not over it');
     await T.shot('w28-submenu');
-    await T.js(`document.querySelector('${MENU('Git actions on work')} [aria-haspopup="menu"][aria-expanded="true"]')?.focus()`);  // the keys where a user's are: in the menu (the full run's window may have lost them)
+    await T.js(`document.querySelector('${MENU('Git actions on work')} [aria-haspopup="menu"][aria-expanded="true"]')?.focus()`);
     T.key('Escape');
     await T.until('Escape closes the menu and its submenu', `!document.querySelector('[role=menu]')`);
     await T.js(`document.querySelector('#grp-repos [data-repo-menu]').click()`);
@@ -184,11 +179,9 @@ module.exports = (step, T) => {
     await T.click('#scm-commit-more');
     await T.until('the split menu', `!!document.querySelector('${MENU('Commit actions')}')`);
     assert.deepEqual(await labelsIn('Commit actions'), ['Commit', 'Commit & Push', 'Commit & Sync']);
-    // M3: the arrow looks pressed while its menu is open, and the menu lines up with the arrow's end, 4px below, inside the side bar
     await T.until('the menu in place', `!document.querySelector('${MENU('Commit actions')}').getAnimations().length`);
     assert.deepEqual(await T.js(`const m = document.querySelector('${MENU('Commit actions')}').getBoundingClientRect(), b = document.querySelector('#scm-commit-more'), r = b.getBoundingClientRect(), side = document.querySelector('#side').getBoundingClientRect();
       return [b.dataset.state, Math.round(m.right - r.right), Math.round(m.top - r.bottom), m.left >= side.left && m.right <= side.right]`), ['pressed', 0, 4, true]);
-    // M3 Expressive's split: 2px apart, the action's inner corners 4px, the open arrow round and turned over
     await T.until('the arrow round', `getComputedStyle(document.querySelector('#scm-commit-more')).borderTopLeftRadius === '14px' && !document.querySelector('#scm-commit-more').getAnimations({ subtree: true }).length`);
     assert.deepEqual(await T.js(`const c = document.querySelector('#scm-commit-button'), a = document.querySelector('#scm-commit-more'), s = getComputedStyle(c);
       return [Math.round(a.getBoundingClientRect().left - c.getBoundingClientRect().right), s.borderTopLeftRadius, s.borderTopRightRadius, getComputedStyle(a.querySelector('.icon')).rotate]`), [2, '14px', '4px', '180deg']);
@@ -379,7 +372,7 @@ module.exports = (step, T) => {
       git(fx.repo, 'checkout', '-q', 'w28-onto');
       commitX('onto\n', 'w28 onto');
       git(fx.repo, 'checkout', '-q', 'w28-side');
-      try { git(fx.repo, 'rebase', 'w28-onto'); } catch { /* it stops for the conflict */ }
+      try { git(fx.repo, 'rebase', 'w28-onto'); } catch {}
       await focusWindow();
       await T.until('the branch chip names the branch being rebased', `${chip}.textContent.includes('w28-side* (Rebasing)')`, 10000);
       await T.shot('w28-rebasing');
@@ -417,7 +410,7 @@ module.exports = (step, T) => {
       await T.until('the rows as git reads them', `document.querySelectorAll('#grp-repos .scm-repo').length === 1`);
       assert.deepEqual(keyframeWarnings, [], 'no animation keyframe without its unit');
     } finally {
-      for (const b of ['w28-clash', 'w28-onto']) try { git(fx.repo, 'branch', '-q', '-D', b); } catch { /* not made */ }
+      for (const b of ['w28-clash', 'w28-onto']) try { git(fx.repo, 'branch', '-q', '-D', b); } catch {}
       git(fx.repo, 'stash', 'pop', '-q');
     }
   });
@@ -455,7 +448,7 @@ module.exports = (step, T) => {
     const row = `!!document.querySelector('#grp-changes .scm-file[data-path="app/w28-outside.txt"]')`, outside = path.join(fx.repo, 'app', 'w28-outside.txt');
     const center = (sel) => T.js(`const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]`);
     await T.openTab('scm');
-    await T.js(`window.w28ScmRefresh = Scm.refresh; Scm.refresh = () => {}`);  // the team poll's own re-read kept out: only the click reads
+    await T.js(`window.w28ScmRefresh = Scm.refresh; Scm.refresh = () => {}`);
     try {
       assert.deepEqual(await T.js(`return ['repos', 'changes'].map((n) => document.querySelectorAll('.group[data-group="' + n + '"] > .side-title > [data-refresh]').length)`), [1, 1], 'Repositories and Changes each have Refresh in their header');
       fs.writeFileSync(outside, 'outside\n');

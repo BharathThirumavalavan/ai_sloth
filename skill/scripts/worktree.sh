@@ -1,28 +1,31 @@
 #!/usr/bin/env bash
-# A task's folder, made the way init_worktree makes one: <root>/tasks/<ID>, a git worktree per repository on a branch
-# named after the task, settings files copied in, each service on its own port. ai_sloth start runs it (the terminal
-# asks its questions; the window's start form gives the answers), then starts the sessions in the folder.
-#
-#   worktree.sh create [--task <name or Linear link>] [--repos "<repos or groups>"] [--start yes|no] [--root DIR]
-#                      [--answers -]    asks what it is not given: 1 task, 2 repositories or groups, 3 settings files
-#                                       per repository, 4 start the services. --answers -: the settings files' answers
-#                                       as JSON on stdin, {"<repo>/<file>": {"from": "<path>"} | {"text": "..."} | "skip"}
-#                                       (the window's form). Its last line: "folder <the task folder>".
-#   worktree.sh presets [--json]       the repositories and groups saved (each group is a preset the start form offers)
-#   worktree.sh files <repos or groups>   JSON: each repository's settings files and where each is copied from by default
-#   worktree.sh start|stop|status <task folder>   its services
-#   worktree.sh config                 the folder the presets live in
-#
-# Presets live in the app's settings folder, worktree/: repos/<name>.conf, groups, owner. The first run copies
-# ~/.config/init_worktree there once, when that folder exists (INIT_WORKTREE_CONFIG names another).
-# Ports: a frontend repository gets the task number (QA-11327 -> 11327); the others +1000 each (12327, 13327 ...).
+USAGE=$(cat <<'EOF'
+A task's folder, made the way init_worktree makes one: <root>/tasks/<ID>, a git worktree per repository on a branch
+named after the task, settings files copied in, each service on its own port. ai_sloth start runs it (the terminal
+asks its questions; the window's start form gives the answers), then starts the sessions in the folder.
+
+  worktree.sh create [--task <name or Linear link>] [--repos "<repos or groups>"] [--start yes|no] [--root DIR]
+                     [--answers -]    asks what it is not given: 1 task, 2 repositories or groups, 3 settings files
+                                      per repository, 4 start the services. --answers -: the settings files' answers
+                                      as JSON on stdin, {"<repo>/<file>": {"from": "<path>"} | {"text": "..."} | "skip"}
+                                      (the window's form). Its last line: "folder <the task folder>".
+  worktree.sh presets [--json]       the repositories and groups saved (each group is a preset the start form offers)
+  worktree.sh files <repos or groups>   JSON: each repository's settings files and where each is copied from by default
+  worktree.sh start|stop|status <task folder>   its services
+  worktree.sh config                 the folder the presets live in
+
+Presets live in the app's settings folder, worktree/: repos/<name>.conf, groups, owner. The first run copies
+~/.config/init_worktree there once, when that folder exists (INIT_WORKTREE_CONFIG names another).
+Ports: a frontend repository gets the task number (QA-11327 -> 11327); the others +1000 each (12327, 13327 ...).
+EOF
+)
 set -euo pipefail
 HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 . "$HERE/paths.sh"
 
 CONF="$("$AI_SLOTH_PY" "$HERE/settings.py" folders | cut -f1)/worktree"
 OLD="${INIT_WORKTREE_CONFIG:-$HOME/.config/init_worktree}"
-[ -d "$CONF" ] || [ ! -d "$OLD" ] || { mkdir -p "$(dirname "$CONF")"; cp -r "$OLD" "$CONF"; rm -f "$CONF/test.sh"; }  # once: init_worktree's presets
+[ -d "$CONF" ] || [ ! -d "$OLD" ] || { mkdir -p "$(dirname "$CONF")"; cp -r "$OLD" "$CONF"; rm -f "$CONF/test.sh"; }
 ROOT=$(pwd -P)
 REPO_LIST=()
 TTY=0; { : </dev/tty; } 2>/dev/null && TTY=1
@@ -31,7 +34,6 @@ die() { echo "error: $*" >&2; exit 1; }
 ask() { local a=""; [ "$TTY" = 1 ] || { echo "${2:-}"; return; }; read -r -p "$1${2:+ [$2]}: " a </dev/tty || true; echo "${a:-${2:-}}"; }
 abs() { [[ $1 == /* ]] && echo "$1" || echo "$ROOT/$1"; }
 
-# Helpers a repository's WIRE snippet can use (it runs inside the repository folder, $PORT is its port).
 set_kv() { local f=$1 k=$2 v=$3; [[ -f $f ]] || return 0
   if grep -qE "^$k=" "$f"; then sed -i "s#^$k=.*#$k=$v#" "$f"; else echo "$k=$v" >>"$f"; fi; }
 set_yaml() { local f=$1 k=$2 v=$3; [[ -f $f ]] || return 0
@@ -41,7 +43,6 @@ port_of() { local p; p=$(awk -v r="$1" '$1 == r {print $2}' "$DIR/ports" 2>/dev/
 repo_load() { URL="" BASE=main MAIN="" SECRETS="" INSTALL="" START="" WIRE="" FRONTEND=no; . "$1"; }
 groups_names() { awk '{printf "%s%s", (NR > 1 ? ", " : ""), $1}' "$CONF/groups" 2>/dev/null; }
 
-# A repository not saved yet: look it up on GitHub, ask how to run it, save it as a preset.
 add_repo() { local spec=$1 json name f secrets s
   [ "$TTY" = 1 ] && command -v gh >/dev/null || die "no saved repository or group named $spec (worktree.sh presets lists them; add one in $CONF/repos)"
   [[ $spec == */* ]] || spec="$(cat "$CONF/owner" 2>/dev/null || gh api user -q .login)/$spec"
@@ -65,7 +66,6 @@ add_repo() { local spec=$1 json name f secrets s
   echo "$name"
 }
 
-# "sense, master_service" -> REPO_LIST: groups expanded, unknown names added from GitHub, no repeats.
 expand() { local t r g parts
   IFS=, read -ra parts <<<"$1"
   for t in "${parts[@]}"; do
@@ -79,13 +79,12 @@ expand() { local t r g parts
 }
 
 wrap() { local p=$1; (( p > 65535 )) && p=$(( 1024 + (p - 1024) % 64512 )); echo "$p"; }
-task_number() {  # the trailing number of the task; ports below 1024 need root, so those get +10000
-  local n=3000  # shortcut: a task name with no number always starts at 3000; fine while such tasks are rare
+task_number() {
+  local n=3000
   [[ $1 =~ ([0-9]+)$ ]] && n=$((10#${BASH_REMATCH[1]}))
   (( n < 1024 )) && n=$((n + 10000)); echo "$n"
 }
 
-# ports file: "repo port role". Ports already given are kept; a new repository takes the next one.
 assign_ports() { local f=$DIR/ports n r k
   touch "$f"; n=$(task_number "$ID")
   for r in "${REPO_LIST[@]}"; do
@@ -96,12 +95,10 @@ assign_ports() { local f=$DIR/ports n r k
   done
 }
 
-# 3: each settings file goes to secrets/<repo>/<file> now, into the repository after its worktree exists. With
-# --answers, the window's form said for each: copy from a file, the pasted text, or skip.
 ANSWERS='{}'
 ask_secrets() { local r=$1 t src how out a
   repo_load "$DIR/.init_worktree/$r.conf"
-  while IFS='|' read -r -u 3 t src; do  # fd 3, so the questions inside still read the keyboard
+  while IFS='|' read -r -u 3 t src; do
     [[ -n $t ]] || continue
     out=$DIR/secrets/$r/$t
     if [[ -f $out ]]; then echo "  $r/$t: already saved, keeping it" >&2; continue; fi
@@ -126,7 +123,6 @@ ask_secrets() { local r=$1 t src how out a
   done 3<<<"$SECRETS"
 }
 
-# The task branch: pulled from GitHub if it is there, reused if it exists locally, else cut from the base branch.
 add_worktree() { local r=$1 dest=$DIR/$1 main
   repo_load "$DIR/.init_worktree/$r.conf"
   [[ -e $dest ]] && { echo "  $r: folder exists, keeping it"; return; }
@@ -149,7 +145,7 @@ add_worktree() { local r=$1 dest=$DIR/$1 main
 
 setup_repo() { local r=$1 dest=$DIR/$1 t src
   repo_load "$DIR/.init_worktree/$r.conf"
-  while IFS='|' read -r t src; do  # a file the repository already has is kept
+  while IFS='|' read -r t src; do
     [[ -n $t && -f $DIR/secrets/$r/$t && ! -e $dest/$t ]] && install -D -m 600 "$DIR/secrets/$r/$t" "$dest/$t"
   done <<<"$SECRETS"
   PORT=$(port_of "$r")
@@ -157,7 +153,7 @@ setup_repo() { local r=$1 dest=$DIR/$1 t src
   [[ -z $INSTALL ]] || { echo "  $r: installing"; (cd "$dest" && eval "$INSTALL") || echo "  WARN: $r: install failed"; }
 }
 
-task_id() {  # a Linear link or an issue key becomes the key in capitals; any other name stays as it is
+task_id() {
   if [[ $1 =~ /issue/([A-Za-z]+-[0-9]+) || $1 =~ ^([A-Za-z]+-[0-9]+)$ ]]; then echo "${BASH_REMATCH[1]^^}"; else echo "$1"; fi
 }
 
@@ -179,7 +175,7 @@ cmd_create() { local input="" repos="" start="" s r have_repos=0
   [ "$have_repos" = 1 ] || repos=$(ask "2. Repositories or groups, comma separated ($(groups_names))")
   expand "$repos"
   mkdir -p "$DIR"/{secrets,references,screenshots,docs,logs,.init_worktree}; chmod 700 "$DIR/secrets"
-  for r in "${REPO_LIST[@]}"; do [ -e "$DIR/.init_worktree/$r.conf" ] || cp "$CONF/repos/$r.conf" "$DIR/.init_worktree/"; done  # the task keeps its own copy
+  for r in "${REPO_LIST[@]}"; do [ -e "$DIR/.init_worktree/$r.conf" ] || cp "$CONF/repos/$r.conf" "$DIR/.init_worktree/"; done
   assign_ports
   echo "3. Settings files" >&2
   for r in "${REPO_LIST[@]}"; do ask_secrets "$r"; done
@@ -194,7 +190,7 @@ cmd_create() { local input="" repos="" start="" s r have_repos=0
 
 load() { DIR="$(cd "${1:?task folder}" && pwd -P)"; ID="$(basename "$DIR")"; [[ -f $DIR/ports ]] || die "$DIR has no services (it was not made by ai_sloth start with repositories)"; }
 
-holder() {  # "ours" when the program on the port runs from inside this task folder
+holder() {
   local pid cwd; pid=$(ss -ltnpH "sport = :$1" 2>/dev/null | grep -oP 'pid=\K[0-9]+' | head -1) || true
   [[ -n $pid ]] || { echo none; return; }
   cwd=$(readlink "/proc/$pid/cwd" 2>/dev/null) || cwd=""
@@ -256,5 +252,5 @@ case ${1:-} in
   presets) shift; cmd_presets "$@" ;;
   files) shift; cmd_files "$@" ;;
   config) echo "$CONF" ;;
-  *) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) echo "$USAGE"; exit 1 ;;
 esac

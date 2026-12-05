@@ -1,11 +1,5 @@
 'use strict';
-// Suggestions on a report or a note, without editing it: select text on the rendered page, write a suggestion or an
-// answer, and it waits there, marked, until "Share with team" sends every one on that page as one message to the
-// coordinator. Loaded after app.js, whose names it uses (held, commentBox, closeEditor, sendHeld in composer.js).
 
-// The rendered report or note on screen, or null: where its words are, what scrolls, and the name the team knows it by.
-// Only what the team wrote takes suggestions: a report in the task's notes (reports/), or a note the user did not write
-// (theirs they change themselves); any other file, a README too, does not.
 function suggestTarget() {
   if (S.view === 'file') return S.doc?.report && !S.doc.private && /\.md$/i.test(S.doc.name) ? { where: S.doc.path, root: $('#file-body .fv-md'), scroll: $('#file-body .fv-body'), find: S.fileFind?.bar } : null;
   const e = S.view === 'pad' && padShown();
@@ -15,8 +9,6 @@ function suggestTarget() {
 
 const clip = (t, n) => { const one = t.replace(/\s+/g, ' ').trim(); return one.length > n ? `${one.slice(0, n)}…` : one; };
 
-// Where a suggestion's quote is in the page's words: at the place it was taken from, else its first match, else nowhere
-// (the report changed: the suggestion still counts and is still sent, it is only not marked).
 function quoteRange(root, c) {
   const flat = root.textContent, from = flat.substr(c.at, c.quote.length) === c.quote ? c.at : flat.indexOf(c.quote);
   if (from < 0) return null;
@@ -32,19 +24,17 @@ function quoteRange(root, c) {
 }
 
 const suggestions = (t = suggestTarget()) => (t ? held('suggest').filter((c) => c.where === t.where) : []);
-// The marks on the page's text, and Share with team at the page's bottom centre while one waits.
 function paintSuggest() {
   const t = suggestTarget(), mine = suggestions(t);
   Tabs.paint();
-  if (!t?.root) return;  // the raw text of a report: no marks, the count stays
+  if (!t?.root) return;
   const key = JSON.stringify(mine);
-  if (t.root._sg !== key) {  // drawn again only when the page or its suggestions changed
+  if (t.root._sg !== key) {
     t.root._sg = key;
     t.root.querySelectorAll('.sg-mark').forEach((m) => m.remove());
     t.root._marks = mine.map((c, i) => {
       const r = quoteRange(t.root, c);
       if (!r) return null;
-      // the number is drawn by the style sheet: the mark adds no words, so finding, copying and quoting are as before
       const m = h('span', { class: 'sg-mark', role: 'button', tabindex: 0, 'data-n': i + 1, title: c.comment, 'aria-label': `Comment ${i + 1}: ${c.comment}` });
       m.item = c;
       const end = r.cloneRange();
@@ -56,7 +46,6 @@ function paintSuggest() {
   if (typeof CSS !== 'undefined' && CSS.highlights) CSS.highlights.set('sg-mark', new Highlight(...t.root._marks));
 }
 
-// A box or a note that floats under a place on the page and scrolls with it.
 function float(el, rect, box) {
   box.append(el);
   const b = box.getBoundingClientRect();
@@ -65,17 +54,15 @@ function float(el, rect, box) {
   el.scrollIntoView({ block: 'nearest' });
 }
 
-// Text selected on a page the team wrote: only a small + beside it; the box opens when the + is clicked.
 function offerSuggest(t) {
   document.querySelector('.sg-plus')?.remove();
   const sel = getSelection(), r = sel.rangeCount ? sel.getRangeAt(0) : null;
   if (!r || r.collapsed || !t.root?.contains(r.commonAncestorContainer) || !r.toString().trim()) return;
-  const plus = iconBtn('plus', { type: 'button', class: 'icon-btn sg-plus', onmousedown: (e) => e.preventDefault(),  // keeps the selection
+  const plus = iconBtn('plus', { type: 'button', class: 'icon-btn sg-plus', onmousedown: (e) => e.preventDefault(),
     onclick: () => { plus.remove(); openSuggest(t); } }, 'Add a comment here');
   float(plus, r.getBoundingClientRect(), t.scroll);
 }
 
-// Text selected on the page: a box under it with the quote, "Your suggestion or answer", Cancel and Add.
 function openSuggest(t) {
   const sel = getSelection(), r = sel.rangeCount ? sel.getRangeAt(0) : null;
   if (!r || r.collapsed || !t.root?.contains(r.commonAncestorContainer)) return;
@@ -93,12 +80,11 @@ function openSuggest(t) {
     status(`✓ Comment added: ${plural(held('suggest').filter((c) => c.where === t.where).length, 'comment')} on this page.`, 'ok');
   }, h('div', { class: 'sg-quote', text: clip(quote, 160) }));
   edit.classList.add('sg-box');
-  if (typeof CSS !== 'undefined' && CSS.highlights) CSS.highlights.set('sg-pick', new Highlight(pick));  // the words stay lit while the box has the keyboard
+  if (typeof CSS !== 'undefined' && CSS.highlights) CSS.highlights.set('sg-pick', new Highlight(pick));
   float(edit, rect, t.scroll);
   edit.querySelector('textarea').focus({ preventScroll: true });
 }
 
-// A mark clicked: its suggestion opens under it, as a saved diff comment does (savedCard). Clicked again, it closes.
 function showSuggestion(m) {
   const t = suggestTarget(), c = m.item, again = document.querySelector('.sg-note')?.item === c;
   closeEditor();
@@ -111,7 +97,6 @@ function showSuggestion(m) {
   float(note, m.getBoundingClientRect(), t.scroll);
 }
 
-// Every suggestion on the page on screen, as one message: the page, then each quoted part and what the user wrote.
 function shareSuggestions() {
   const t = suggestTarget();
   if (!t) return null;
@@ -126,7 +111,7 @@ Tabs.action({ id: 'share', kind: '*', place: 'centre', order: 20, icon: 'send', 
 function wireSuggest() {
   document.addEventListener('mouseup', (e) => {
     const t = suggestTarget();
-    if (t?.scroll?.contains(e.target) && !e.target.closest('.sg-mark, .rv-edit, .sg-note, .sg-plus')) setTimeout(() => offerSuggest(t));  // once the selection is final
+    if (t?.scroll?.contains(e.target) && !e.target.closest('.sg-mark, .rv-edit, .sg-note, .sg-plus')) setTimeout(() => offerSuggest(t));
   });
   document.addEventListener('selectionchange', () => { if (!String(getSelection()).trim()) document.querySelector('.sg-plus')?.remove(); });
   const mark = (e) => {

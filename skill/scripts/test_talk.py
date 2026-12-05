@@ -1,7 +1,4 @@
 #!/usr/bin/env python3
-"""Headless test of talk.py with Textual's pilot: no plan, a waiting plan with two notes, "yes", plan rows that open,
-the status line, the team sidebar and its bell, the stage graph, open questions, terms, status icons, a narrow terminal.
-  test_talk.py [screenshot-folder]      exits 1 on any failure; saves SVG screenshots when a folder is given."""
 import asyncio
 import json
 import os
@@ -11,10 +8,9 @@ import tempfile
 from pathlib import Path
 
 T = Path(tempfile.mkdtemp(dir=os.environ.get("TMPDIR")))
-G = T / "trial-1"  # group.sh finds a group at $SHARED_SPACE_ROOT/<issue>
+G = T / "trial-1"
 G.mkdir()
 SHOTS = Path(sys.argv[1]) if len(sys.argv) > 1 else None
-# Stand-in for herdr: records what would be typed into the coordinator and every other call; ls and read print files.
 (T / "hc").write_text(f'''#!/bin/sh
 echo "$*" >>"{T}/calls"
 case "$1" in
@@ -24,17 +20,16 @@ case "$1" in
 esac
 ''')
 (T / "hc").chmod(0o755)
-# The small model check is stubbed: it says every text stands alone.
 (T / "claude").write_text('#!/bin/sh\necho \'{"unknown_terms": [], "stands_alone": true, "missing": ""}\'\n')
 (T / "claude").chmod(0o755)
 os.environ.update(HC=str(T / "hc"), READABLE_STATE_DIR=str(T / "readable"), CLAUDE_GROUP_CHECK_CMD=str(T / "claude"),
                   CLAUDE_GROUP_TALK_PREFS=str(T / "talk-prefs.json"))
-(T / "talk-prefs.json").write_text('{"side_width": 44}')  # a user who widened the side bar; the default is checked below
+(T / "talk-prefs.json").write_text('{"side_width": 44}')
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import talk  # noqa: E402
-from textual.selection import Selection  # noqa: E402
-from textual.geometry import Offset, Region  # noqa: E402
-from rich.text import Text  # noqa: E402
+import talk
+from textual.selection import Selection
+from textual.geometry import Offset, Region
+from rich.text import Text
 
 GS = Path(__file__).resolve().parent / "group.sh"
 fails = []
@@ -50,7 +45,6 @@ def check(name, ok):
 
 
 def rgb(hex_colour):
-    """A colour as a rendered span's style names it."""
     return "rgb(%d,%d,%d)" % tuple(int(hex_colour[i:i + 2], 16) for i in (1, 3, 5))
 
 
@@ -83,9 +77,8 @@ NOTE_STATUS = {"at": "2026-11-18T09:50:00Z", "from": "tester", "kind": "info", "
 PROMPT_SCREEN = "● Bash(rm -rf build)\n  ⎿  Running…\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n"
 WORK_SCREEN = "● Read(app/reminders.js)\n  ⎿  Read 6 lines\n● Bash(npm test -- reminders)\n  ⎿  Running…\n"
 (T / "task").mkdir()
-(T / "task" / "ports.env").write_text("FE_PORT=2145\n")  # one folder's ports.env: never the source of what runs
-# The record `servers` writes (app.sh app_record): two services per copy. Only the builder's api really listens.
-import socket  # noqa: E402
+(T / "task" / "ports.env").write_text("FE_PORT=2145\n")
+import socket
 LISTEN = socket.socket(); LISTEN.bind(("127.0.0.1", 0)); LISTEN.listen()
 UP = LISTEN.getsockname()[1]
 _s = socket.socket(); _s.bind(("127.0.0.1", 0)); DOWN = _s.getsockname()[1]; _s.close()
@@ -116,7 +109,6 @@ async def main():
               all(w in line for w in ("Linear none", "Pull request none yet", f"builder api {UP} ● up",
                                       f"builder worker {DOWN}", "ctrl+b side bar · ? help")))
         check("services come from the services record, checked live, not from a folder's ports.env", "2145" not in line)
-        # The coordinator publishes a plan through group.sh (its checks run), and two notes arrive.
         (T / "plan-draft.md").write_text(PLAN)
         r = subprocess.run([str(GS), "plan", "trial-1", str(T / "plan-draft.md")], capture_output=True, text=True,
                            env={**os.environ, "SHARED_SPACE_ROOT": str(T), "HC": str(T / "hc")})
@@ -175,7 +167,6 @@ async def main():
         await pilot.pause()
         check("ctrl+l closes the panel again", not panel.display)
         SHOTS and app.save_screenshot("a-start-sidebar-hidden.svg", str(SHOTS))
-        # The team: the coordinator works, the builder sits at a permission prompt, the tester is not running.
         (T / "read.trial-1-coordinator").write_text(WORK_SCREEN)
         (T / "read.trial-1-builder").write_text(PROMPT_SCREEN)
         ls(coordinator="working", builder="done")
@@ -214,11 +205,10 @@ async def main():
         check("Esc goes back to the chat", app.query_one("#views").current == "chat")
         check("the bell also counts notes that wait", "2 wait for you · Q1" in top)
         SHOTS and app.save_screenshot("b-sidebar-open-bell-ringing.svg", str(SHOTS))
-        await pilot.click("#side")  # a click on the sidebar's frame is not a toggle; ctrl+b is
+        await pilot.click("#side")
         await pilot.press("ctrl+b")
         await pilot.pause()
         check("ctrl+b hides it again", not app.query_one("#side").display)
-        # Open questions: a second question, then replies.
         with open(G / "inbox.jsonl", "a") as fh:
             fh.write(json.dumps(NOTE_Q2) + "\n")
         (G / "talk-sent.jsonl").write_text(json.dumps({"at": "2026-11-18T09:41:00Z", "text": "blue, please"}) + "\n")
@@ -261,7 +251,7 @@ async def main():
                            env={**os.environ, "SHARED_SPACE_ROOT": str(T)})
         check("group.sh plan (no file) tells the coordinator version 1 is agreed", r.returncode == 0 and "version 1 agreed" in r.stdout)
         (G / "points").mkdir(exist_ok=True)
-        (G / "points" / "1.md").write_text("# Point 1\nRows: 1-2\nApproved for local edits: go\n")  # one point covers both plan rows
+        (G / "points" / "1.md").write_text("# Point 1\nRows: 1-2\nApproved for local edits: go\n")
         (G / "reports").mkdir(exist_ok=True)
         (G / "reports" / "point-1-build.md").write_text("built\n")
         await app.poll()
@@ -280,7 +270,6 @@ async def main():
         said = [json.loads(l)["text"] for l in (G / "inbox.jsonl").read_text().splitlines() if json.loads(l).get("by") == "script"]
         check("a server that stops answering tells the user too; no state is told twice",
               sum("is up at" in x for x in said) == 1 and sum("the builder's copy of the api stopped answering" in x for x in said) == 1)
-        # Status words and known terms.
         with open(G / "inbox.jsonl", "a") as fh:
             fh.write(json.dumps(NOTE_STATUS) + "\n")
         await app.poll()
@@ -294,7 +283,6 @@ async def main():
         await pilot.pause()
         check("…and the meaning shows on the line under the notes",
               "session group: Three AI sessions" in str(app.query_one("#status").render()))
-        # A note that answers the user (re:N) carries their words; the screen repeats them only when they are not right above.
         ask = {"at": talk.now(), "text": "is the tester idle?"}
         with open(G / "talk-sent.jsonl", "a") as fh:
             fh.write(json.dumps(ask) + "\n")
@@ -312,7 +300,7 @@ async def main():
     async with narrow.run_test(size=(80, 40)) as pilot:
         await pilot.pause()
         wide = [tb for tb in narrow.query("MarkdownTable") if tb.virtual_size.width > tb.size.width]
-        cells = [c for tb in wide for c in tb.query("MarkdownTableContent > .cell")]  # the wide question tables
+        cells = [c for tb in wide for c in tb.query("MarkdownTableContent > .cell")]
         check("at 80 columns table columns are not squeezed; a wider table scrolls sideways",
               "Plan, version 1" in str(narrow.query_one("#plan-head").render()) and len(cells) > 0
               and min(c.size.width for c in cells) >= 10 and len(wide) >= 1)
@@ -323,8 +311,6 @@ async def main():
         SHOTS and narrow.save_screenshot("d-narrow-80-columns.svg", str(SHOTS))
 
 
-# --- usability fixes: one fresh group each ---------------------------------------------------------------------------
-# Real Claude Code prompt screens (wordings seen or reported) and screens that only mention the words.
 PROMPTS = {
     "create a file (captured live)": "● Write(out/probe-target.txt)\n Create file\n  1 hi\n Do you want to create probe-target.txt?\n ❯ 1. Yes\n   2. Yes, and switch to accept edits\n   3. No\n Esc to cancel · Tab to amend\n",
     "add a directory, trust? (the one the old bell missed)": "● Bash(ls ../shared)\n\n Adding a new directory to the workspace: /home/user/shared\n Claude Code will be able to read and edit files there. Do you trust its files?\n ❯ 1. Add it for this session\n   2. Add it and remember\n   3. No, keep it out\n\n Enter to confirm · Esc to cancel\n" + "\n" * 30,
@@ -362,7 +348,6 @@ async def usability():
     check("bell: the old check missed the directory prompt (the reported bug)",
           not OLD_PROMPT.search("\n".join(PROMPTS["add a directory, trust? (the one the old bell missed)"].splitlines()[-15:])))
 
-    # 1. A malformed inbox line is skipped and logged once; the rest shows.
     g = fresh("bad-1")
     (g / "inbox.jsonl").write_text(json.dumps(note(1)) + "\n{not json\n[1, 2]\n" + json.dumps({"text": "no time"}) + "\n" + json.dumps(note(2)) + "\n")
     ls(coordinator="done")
@@ -376,7 +361,6 @@ async def usability():
               "Result 1" in " ".join(h[1] for h in app.heads) and len(app.heads) == 2
               and log.count("skipped inbox.jsonl") == 3 and "line 2" in log)
 
-    # 2 + 8. herdr missing: no crash, a clear message, a line is not sent and can be brought back.
     real_hc = talk.group_read.HC
     talk.group_read.HC = str(T / "no-such-hc")
     g = fresh("nohc-1")
@@ -394,7 +378,6 @@ async def usability():
         check("…↑ restores it", app.query_one(talk.Say).value == "hello")
     talk.group_read.HC = real_hc
 
-    # 8. The coordinator is not running.
     g = fresh("nocoord-1")
     ls("nocoord-1", builder="done")
     (T / "read.nocoord-1-builder").write_text(WORK_SCREEN)
@@ -406,7 +389,6 @@ async def usability():
               "the coordinator is not running" in str(app.query_one("#top").render())
               and "claude-group resume nocoord-1" in str(app.query_one("#top").render()))
 
-    # 2 + 3. A slow herdr (every call sleeps 2 s): the screen and the input line are usable at once; typing never waits.
     slow = T / "slow-hc"
     slow.write_text(f'#!/bin/sh\nsleep 2\nexec "{T}/hc" "$@"\n')
     slow.chmod(0o755)
@@ -422,10 +404,10 @@ async def usability():
         check(f"3. the input line has focus from the first frame, before any team check (startup {startup * 1000:.0f} ms with 60 notes, hc 2 s)",
               isinstance(app.focused, talk.Say) and app.team_known is None)
         check("8. startup to a usable screen stays under 2 s with 60 notes and a 2 s herdr", startup < 2)
-        await pilot.pause(1)  # the first paint of 60 notes settles
+        await pilot.pause(1)
         stalls = []
 
-        async def beat():  # the event loop's longest stall is the longest a key can wait to be handled
+        async def beat():
             while True:
                 b0 = time.perf_counter()
                 await asyncio.sleep(0.01)
@@ -434,16 +416,16 @@ async def usability():
         app.start_team_poll()
         await pilot.press(*"typing while herdr is slow".replace(" ", "_"))
         busy = app.team_busy
-        await pilot.press("enter")  # a send through the 2 s herdr, then type on at once
+        await pilot.press("enter")
         await pilot.press(*"next")
         typed = app.query_one(talk.Say).value
         await app.workers.wait_for_complete()
         hb.cancel()
         check(f"2. typing while 2 s herdr calls run (team check, then a send): longest stall {max(stalls) * 1000:.0f} ms",
-              busy and typed == "next" and max(stalls) < 0.25)  # a herdr call is 2 s; the stall left is one layout of 60 notes
+              busy and typed == "next" and max(stalls) < 0.25)
         print(f"   MEASURE startup_ms={startup * 1000:.0f} loop_stall_max_ms={max(stalls) * 1000:.0f}")
         box = app.query_one("#notes")
-        await pilot.pause(0.2)  # the opening scroll lands once the notes' heights are laid out
+        await pilot.pause(0.2)
         check("4. a long history opens at the newest note", box.max_scroll_y > 0 and box.scroll_y >= box.max_scroll_y - 1)
         s0 = time.perf_counter()
         for _ in range(10):
@@ -456,7 +438,6 @@ async def usability():
         await app.workers.wait_for_complete()
     talk.group_read.HC = real_hc
 
-    # 4 + 5 + 6. The main flows on one group.
     g = fresh("ux-1")
     with open(g / "inbox.jsonl", "w") as fh:
         fh.writelines(json.dumps(note(i)) + "\n" for i in range(55))
@@ -487,9 +468,8 @@ async def usability():
         with open(g / "inbox.jsonl", "a") as fh:
             fh.write(json.dumps(note(71)) + "\n")
         await app.poll()
-        await pilot.pause(0.2)  # the follow scroll lands once the new note's height is laid out (a frame or two)
+        await pilot.pause(0.2)
         check("4. at the bottom: a new note is followed", box.scroll_y >= box.max_scroll_y - 1 and not app.query_one("#new-hint").display)
-        # 5. A poll with nothing new repaints nothing and mounts nothing.
         counts = {"update": 0}
         orig = talk.Static.update
 
@@ -503,7 +483,6 @@ async def usability():
         talk.Static.update = orig
         check(f"5. a poll with no change updates no widget ({counts['update']} updates) and mounts none",
               counts["update"] == 0 and len(app.query("*")) == n_widgets)
-        # 6. Sending: marks, history, focus.
         await pilot.press(*"first line", "enter")
         await app.workers.wait_for_complete()
         await pilot.press(*"second line", "enter")
@@ -522,9 +501,9 @@ async def usability():
         check("your lines sit on the soft grey band", you.styles.background.hex.lower() == talk.BAND)
         copied = []
         app.copy_to_clipboard = copied.append
-        talk.shutil.which = lambda _: None  # never touch the real clipboard helpers in a test
+        talk.shutil.which = lambda _: None
         target = app.query(".you").first()
-        app.screen.selections = {target: Selection(None, None)}  # the whole bubble, as a drag across it selects
+        app.screen.selections = {target: Selection(None, None)}
         app.screen.post_message(talk.events.TextSelected())
         await pilot.pause()
         check("copy on select: releasing a mouse selection copies the selected text, silently",
@@ -534,13 +513,13 @@ async def usability():
         await pilot.pause()
         check("copy: ctrl+c with a selection copies it and does not quit", copied[-1] == "first line" and app.is_running)
 
-        class Cell:  # a table cell as the screen sees it: its line on screen and its text
+        class Cell:
             def __init__(self, y, text, wrapped=False):
                 self.region, self.text, self.wrapped, self.is_attached = Region(0, y, 10, 1), text, wrapped, True
 
             def get_selection(self, sel):
                 if self.wrapped and sel.start is not None:
-                    raise IndexError  # Textual on the second screen line of a wrapped cell
+                    raise IndexError
                 return self.text, "\n"
         fake = type("S", (), {})()
         fake.selections = {Cell(5, "Question   "): Selection(None, None), Cell(5, "Why I ask"): Selection(None, None),
@@ -596,7 +575,6 @@ async def usability():
         await pilot.press("escape")
         check("6. the help lists every key, quit included",
               all(k in helptext for k in ("Enter", "↑ / ↓", "ctrl+g", "PgUp / PgDn", "ctrl+b", "ctrl+l", "Tab", "F1", "ctrl+c or q", "quit")))
-        # ctrl+g: the waiting question first, then the terminal at a prompt.
         q = {**note(80), "at": "2099-01-01T00:00:00Z", "kind": "question", "text": "**Pick a colour**\n**What I need from you:**\n- Blue or green?"}
         with open(g / "inbox.jsonl", "a") as fh:
             fh.write(json.dumps(q) + "\n")
@@ -615,7 +593,6 @@ async def usability():
         await pilot.pause()
         check("6. with no question left, ctrl+g (or a click on the bell) opens the team and names the terminal at a prompt",
               app.query_one("#side").display and "hc attach ux-1-builder" in str(app.query_one("#status").render()))
-        # Mouse and visible focus.
         await pilot.press("escape")
         await pilot.pause()
         card = app.query_one("#card-builder")
@@ -628,7 +605,6 @@ async def usability():
         calls = (T / "calls").read_text()
         check("7. the app never answers a prompt: nothing sent or keyed to any terminal but the coordinator",
               "keys" not in calls and "send ux-1-builder" not in calls and "send ux-1-tester" not in calls)
-        # 8. Resize from 80 columns to wide and back.
         ok = True
         for size in ((80, 24), (200, 60), (80, 40), (132, 40)):
             await pilot.resize_terminal(*size)
@@ -636,14 +612,12 @@ async def usability():
             ok = ok and app.query_one("#links").size.height == 1 and app.query_one(talk.Say).size.width > 20
         check("8. resizing 80 → 200 → 80 → 132 columns keeps the layout (status line one row, input usable)", ok)
         SHOTS and app.save_screenshot("f-resized-132.svg", str(SHOTS))
-        # 6. ctrl+c quits cleanly and stops no terminal.
         await pilot.press("ctrl+c")
         await pilot.pause()
     check("6. ctrl+c quits the app cleanly; no terminal is killed", app.return_code in (0, None) and "kill" not in (T / "calls").read_text())
     check("6. children outlive the talk app: the coordinator starts with --outlive-parent",
           "--parent \"$issue-conversation\" --no-notify --outlive-parent" in GS.read_text())
 
-    # 6. Empty state; q quits when the input line is not focused.
     g = fresh("empty-1")
     app = talk.Talk("empty-1", str(g))
     async with app.run_test(size=(100, 30)) as pilot:
@@ -659,7 +633,6 @@ async def usability():
         await pilot.pause()
     check("6. q is typed in the input line, and quits elsewhere", typed and app.return_code in (0, None) and not app.is_running)
 
-    # 8. Unicode and long words in tables.
     g = fresh("uni-1")
     long_word = "x" * 90
     (g / "inbox.jsonl").write_text(json.dumps({**note(1), "text": f"**Ünïcödé 日本語 🚀**\n**What happened:**\n| Name | Path |\n|---|---|\n| 李小龍 🚀 Ωμέγα | {long_word} |\n**Nothing needed**"}) + "\n")
@@ -672,7 +645,6 @@ async def usability():
 
 
 async def live_fixes():
-    """Two bugs seen live on a real group. Fixtures are real `hc ls --json` and `hc read` output from that group."""
     data = Path(__file__).resolve().parent / "testdata"
     (T / "ls.json").write_text((data / "final-demo-ls.json").read_text())
     (T / "read.final-demo-coordinator").write_text((data / "coordinator-done.screen").read_text())
@@ -696,7 +668,6 @@ async def live_fixes():
         await app.poll_team()
         card = str(app.query_one("#card-coordinator").render())
         check("1. a live terminal with an empty screen is not called 'not running'", "○ idle" in card and "not running" not in card)
-    # 2. yes: everything it changes is on screen in the same frame as the confirmation, even when herdr is slow.
     g = fresh("yes-now-1")
     (T / "plan-draft.md").write_text(PLAN)
     subprocess.run([str(GS), "plan", "yes-now-1", str(T / "plan-draft.md")], capture_output=True,
@@ -712,7 +683,7 @@ async def live_fixes():
         await pilot.click("#say")
         await pilot.press(*"yes", "enter")
         seen = None
-        for _ in range(200):  # sample every 10 ms; the 2 s poll timer never fires in this window
+        for _ in range(200):
             await asyncio.sleep(0.01)
             if "agreed and sent" in str(app.query_one("#status").render()):
                 seen = (str(app.query_one("#plan-head").render()), str(app.query_one("#stages").render()),
@@ -728,7 +699,6 @@ async def live_fixes():
 
 
 async def side_legend():
-    """The side bar's legend never wraps: full when it fits, shortened when not, hidden when even that does not."""
     g = fresh("legend-1")
     for cols, want in ((160, "● working · ○ idle · ctrl+b hides"), (80, "● working ○ idle"), (40, None)):
         app = talk.Talk("chat-1", str(g))
@@ -741,7 +711,6 @@ async def side_legend():
 
 
 async def title_layout():
-    """A note title whose detail does not fit beside it takes the full width, the detail right-aligned on the line under it."""
     g = fresh("titles-1")
     q = {**NOTE_Q, "text": "**The change is ready, one decision for you**\n**What happened:**\n- Built.\n**What I need from you:**\n- Go?"}
     (g / "inbox.jsonl").write_text(json.dumps(q) + "\n")
@@ -767,8 +736,6 @@ async def title_layout():
 
 
 async def chat_layout():
-    """The user's lines are grey bubbles on the right (at most 70% wide, wrapping, marks kept); the team's notes stay
-    on the left; a wide table in a note still scrolls sideways. At 120 and at 80 columns."""
     g = fresh("chat-1")
     wide = {**NOTE_TABLE, "at": "2026-11-18T09:31:00Z", "re": 1, "asked": "who saw the wrong name?",
             "text": "**Who saw it**\n| Who | When | What they saw | Where | Since |\n|---|---|---|---|---|\n"
@@ -786,7 +753,7 @@ async def chat_layout():
             box = app.query_one("#notes").content_region
             a, b = app.query(".you")
             head = app.heads[0][0].region
-            edge = box.right - app.query_one("#notes").scrollbar_size_vertical  # the scroll bar takes the last columns
+            edge = box.right - app.query_one("#notes").scrollbar_size_vertical
             check(f"layout {cols}: each of your lines ends at the right edge of the notes",
                   all(abs(w.region.right - edge) <= 1 for w in (a, b)))
             check(f"layout {cols}: your lines are at most 70% of the notes' width; the long one wraps",
@@ -803,7 +770,6 @@ async def chat_layout():
 
 
 async def solo():
-    """ai-plier: a solo group has one session, so the side bar shows one card, read from hc ls like any other."""
     g = fresh("ai-plier-demo")
     j = json.loads((g / "group.json").read_text())
     (g / "group.json").write_text(json.dumps({**j, "card": "solo", "roles": ["coordinator"]}))
@@ -821,8 +787,6 @@ async def solo():
 
 
 async def redesign():
-    """The agreed design: folding side bar groups, a changed file's diff, a team member's live session, several waiting
-    questions one at a time, footer links."""
     repo = T / "repo"
     repo.mkdir()
     git = lambda *a: subprocess.run(["git", "-C", str(repo), *a], check=True, capture_output=True)
@@ -967,7 +931,6 @@ async def redesign():
 
 
 async def two_repos():
-    """A claude-group task folder holding two repositories: Changes groups files by repository, as a folder tree."""
     task = T / "task2"
     for name in ("agent-builder", "zuper-sense-frontend"):
         r = task / name
@@ -1028,7 +991,6 @@ async def two_repos():
 
 
 async def team_views():
-    """Typing to a team member directly, answering its prompt by a deliberate click or key, and its Agent Smith chat."""
     cw = T / "cw"
     cw.mkdir()
     talk.group_read.PROJECTS = T / "projects"
@@ -1085,13 +1047,12 @@ async def team_views():
         await app.workers.wait_for_complete()
         check("direct: Esc goes back to the coordinator chat and normal input",
               not app.query_one("#target").display and (T / "sent").read_text().splitlines()[-1] == "tv-1-coordinator\t[from the user, message 1] hi")
-        # The builder waits at a permission prompt.
         await app.poll_team()
         await app.poll()
         await pilot.click("#card-builder")
         await app.workers.wait_for_complete()
         await pilot.pause()
-        for _ in range(3):  # polls and time pass; nothing may answer by itself
+        for _ in range(3):
             app.start_peek_poll()
             await app.poll_team()
             await app.workers.wait_for_complete()
@@ -1106,7 +1067,7 @@ async def team_views():
         await app.workers.wait_for_complete()
         check("prompt: a typed line is never sent into the prompt",
               "tv-1-builder" not in (T / "sent").read_text() and "waits at a prompt" in str(app.query_one("#status").render()))
-        await pilot.press("ctrl+a", "ctrl+k")  # clear the line (the number keys answer only on an empty line)
+        await pilot.press("ctrl+a", "ctrl+k")
         app.query_one(talk.Say).value = ""
         await pilot.press("1")
         await app.workers.wait_for_complete()
@@ -1115,7 +1076,7 @@ async def team_views():
         check("prompt: its number key sends exactly that choice to that session only, then says so",
               "keys tv-1-builder 1" in calls and calls.count("keys") == 1 and "You answered: 1. Yes" in str(app.query_one("#status").render())
               and app.query_one(talk.Say).value == "")
-        app.start_peek_poll()  # the fake screen still shows the prompt
+        app.start_peek_poll()
         await app.workers.wait_for_complete()
         await pilot.pause()
         await pilot.click(app.query(talk.Choice).last())
@@ -1135,9 +1096,6 @@ async def team_views():
 
 
 async def layout_fixes():
-    """The layout fixes of 18 Nov, at 160x45 and 80x40, side bar hidden and open: no scroll bar, nothing of a hidden
-    side bar, the plan row on one line, a divider and even spacing, no second waiting line, the bubble clear of the
-    pinned question, the pinned question as short indented lines; then the resizable side bar."""
     g = fresh("lay-1")
     (g / "plan.md").write_text("version: 1\nwritten: 2026-11-18T09:00:00Z\n---\n" + PLAN)
     (g / "plan-approvals.jsonl").write_text(json.dumps({"version": 1, "at": "2026-11-18T09:01:00Z", "text": "yes"}) + "\n")
@@ -1205,7 +1163,6 @@ async def layout_fixes():
                       and (size[0] < 120 or "Q1 · waiting for you" in lines[0]))
                 await pilot.press("ctrl+b")
                 await pilot.pause()
-    # The resizable side bar: ctrl+→ / ctrl+← by 2, a drag on its divider, 20 to half the screen, saved for next time.
     prefs = Path(os.environ["CLAUDE_GROUP_TALK_PREFS"])
     prefs.unlink(missing_ok=True)
     app = talk.Talk("lay-1", str(g))
@@ -1250,8 +1207,6 @@ async def layout_fixes():
 
 
 async def ui_fixes():
-    """The fixes of 18 Nov evening: long titles wrap under their first word, a wide table says "→ more" and scrolls by
-    ← → once clicked, the picked file or session is the one bright band."""
     g = fresh("uif-1")
     long_q = {**NOTE_Q, "at": "2026-11-18T10:30:00Z", "text": NOTE_Q["text"].replace(
         "| Go with the plan? |", "| Should the reminder email list every technician on a crew, or only the lead technician? |")}
@@ -1288,8 +1243,6 @@ async def ui_fixes():
 
 
 def progress_cases():
-    """What each session is on (group_read.progress, note_words.py --progress), unanswered messages, and the form a
-    reply to a message must take (ask_kind.py)."""
     import ask_kind
     R = talk.group_read
     g = fresh("pg-1")

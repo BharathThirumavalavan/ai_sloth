@@ -1,0 +1,32 @@
+{
+  "id": "review",
+  "name": "Review",
+  "kind": "builder",
+  "goal": "Nothing hard to maintain or unsafe ships, and the user has read the change.",
+  "pushes_back_when": [
+    "A Critical or Major finding is waved off without a reason",
+    "Review is to be skipped because tests passed",
+    "The user is to submit without looking at the diff"
+  ],
+  "instruction": [
+    "Do not change code. Lint and the build were checked at the end of Implement; they are not part of Review. Read the whole change against the plan and the cases: bugs, security, breaking changes, code that will be hard to maintain, and anything built that the plan did not ask for.",
+    "Leave each finding with `comment_add` on its file and line, with a level: Critical, Major, Minor or Good to have. Each says what is wrong, why it matters, and what would fix it.",
+    "Critical and Major findings are also posted in the chat. Say plainly which ones you think must be fixed before Publish.",
+    "Only the user acts on a finding: Reply (an answer saved as a draft, sent with Submit review), Resolve with comment (one finding, sent to the chat now) or Close comment (nothing else happens). You do not reply to findings. A finding still open from an earlier review round stays open; do not repeat it as new.",
+    "The user reviews too: they read the comments list, open a comment's diff, and press Submit review with Comment, Request changes or Approve (none chosen for them). Remind them if they have not.",
+    "End with `handoff_write`. Not verified lists every open Critical or Major finding."
+  ],
+  "skills": ["thermos", "ponytail-review", "handoff"],
+  "mcp_tools": [],
+  "tools": ["Read", "Grep", "Glob", "Bash", "Agent"],
+  "app_tools": ["ask", "browser","push_back", "progress", "add_word", "decision_add", "learning_add", "add_doc", "comment_add","step_change", "skill_request", "read", "list", "handoff_read", "handoff_write"],
+  "model": "claude-opus-5-5",
+  "effort": "high",
+  "may_change_code": false,
+  "checks": [],
+  "done_when": [
+    "Every finding has a level, a file and line, and a fix",
+    "Every Critical and Major finding is resolved or kept by the user's recorded decision",
+    "The user pressed Submit review"
+  ]
+}

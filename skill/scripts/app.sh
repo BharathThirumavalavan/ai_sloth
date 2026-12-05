@@ -1,17 +1,4 @@
-# Application plug-in: an application is only settings in ~/.config/ai_sloth/apps/<name>.conf; these functions do
-# the work from them. Sourced by claude-group, group.sh and task-closure's close.sh.
-#
-# Settings (all optional except ROOT_DIR):
-#   ROOT_DIR      main checkouts live here; task folders go in $ROOT_DIR/worktree/<task>
-#   REPOS         lines "folder git-url base-branch": each is cloned once, then one worktree per task
-#   SETUP         a command that builds a task folder instead of REPOS
-#   START STOP STATUS   commands for a task folder's servers; leave them out if the application runs none
-#   URLS          a command printing one line per server of a task folder: "<name> <address>" (shown on the board)
-#   E2E_DIR       the end-to-end suite folder; the tester may write there (it saves tests/<issue>.spec.ts)
-#   NOTES         a markdown file added to every session's prompt (default: <name>.md beside the .conf)
-# In commands, {task} is the task folder's name and {folder} its full path.
-
-app_load() {  # app_load <conf file>
+app_load() {
   [ -f "$1" ] || { echo "no application file $1 (copy example.conf.off)" >&2; return 1; }
   ROOT_DIR="" REPOS="" SETUP="" START="" STOP="" STATUS="" URLS="" E2E_DIR="" NOTES=""
   . "$1"
@@ -19,7 +6,7 @@ app_load() {  # app_load <conf file>
   APP_CONF="$1"; NOTES="${NOTES:-${1%.conf}.md}"
 }
 
-app_do() {  # app_do <setup|start|stop|status|urls> <task folder>
+app_do() {
   local act="$1" dir="$2" cmd
   case "$act" in setup) cmd="$SETUP" ;; start) cmd="$START" ;; stop) cmd="$STOP" ;; status) cmd="$STATUS" ;; urls) [ -n "$URLS" ] || return 0; cmd="$URLS" ;;
     *) echo "app_do: unknown action $act" >&2; return 1 ;; esac
@@ -29,13 +16,10 @@ app_do() {  # app_do <setup|start|stop|status|urls> <task folder>
   fi
   cmd="${cmd//\{folder\}/$(printf %q "$dir")}"; cmd="${cmd//\{task\}/$(printf %q "$(basename "$dir")")}"
   local rc=0; bash -c "$cmd" || rc=$?
-  case "$act" in start|stop|status) app_record "$dir" || true ;; esac  # every start, stop and status updates the record
+  case "$act" in start|stop|status) app_record "$dir" || true ;; esac
   return "$rc"
 }
 
-# app_record <task folder>: the one record of what runs where. Each service the application's URLS names for that
-# folder, with its role (from the group whose builder or tester folder it is), port and listening process id, goes
-# into that group's services.json. The talk app reads it and checks each port live.
 app_record() {
   local dir="$1" root g="" role="" f entries
   [ -n "$URLS" ] || return 0
@@ -57,7 +41,7 @@ app_record() {
     '[$old[] | select(.role != $r)] + $new' >"$f.tmp" && mv "$f.tmp" "$f"
 }
 
-app_clone() {  # the plain setup: each REPOS line becomes a worktree on a branch named after the task
+app_clone() {
   local dir="$1" task folder url base main
   task="$(basename "$dir")"
   [ -n "$REPOS" ] || { echo "the application sets neither REPOS nor SETUP" >&2; return 1; }

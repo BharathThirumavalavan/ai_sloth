@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""task_docs.py in a temp group folder: add, update, names that clash, refusals, and the lock that never follows a link."""
 import json
 import sys
 import tempfile
@@ -8,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import task_docs as D  # noqa: E402
+import task_docs as D
 
 passed, failed = 0, []
 

@@ -1,9 +1,7 @@
-// W26: reply to a selected part of a message, and times shown on a click.
 module.exports = (step, T) => {
   const { assert, fs, path, fx } = T;
   const WORDS = 'Built on this machine.';
   const CLEAR = '#reply-strip button[aria-label="Clear the quote"]';
-  // scrolled to first (its scroll event hides a pill, so it is let go before the words are selected), then selected as a mouse would
   const select = async (inside, words) => {
     await T.js(`[...document.querySelectorAll(${JSON.stringify(inside)})].find((e) => e.textContent.includes(${JSON.stringify(words)})).scrollIntoView({ block: 'center' })`);
     await T.sleep(400);
@@ -13,12 +11,12 @@ module.exports = (step, T) => {
       getSelection().setBaseAndExtent(n, at, n, at + ${JSON.stringify(words)}.length); host.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
       return true`);
   };
-  const pill = () => T.js(`const p = document.getElementById('reply-pill'); if (!p) return null; const r = p.getBoundingClientRect(), s = getSelection().rangeCount ? getSelection().getRangeAt(0).getBoundingClientRect() : null; return [p.textContent.endsWith('Reply'), r.bottom <= (s ? s.top : 1e9) + 1, !!p.querySelector('.icon')]`);
+  const pill = () => T.js(`const p = document.getElementById('reply-pill'); if (!p) return null; const r = p.getBoundingClientRect(), s = getSelection().rangeCount ? getSelection().getRangeAt(0).getBoundingClientRect() : null; return [p.textContent.endsWith('Ask in chat'), r.bottom <= (s ? s.top : 1e9) + 1, !!p.querySelector('.icon')]`);
 
   step('w26 message times are hidden; a click on a message shows its time and a second click hides it; messages are closer together', async () => {
     await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
     await T.until('notes are in the chat', `document.querySelectorAll('#chat .item.note').length >= 2`, 15000);
-    await T.js(`document.querySelectorAll('#chat .item.show-time').forEach((e) => e.classList.remove('show-time'))`);  // clicks on messages in earlier parts
+    await T.js(`document.querySelectorAll('#chat .item.show-time').forEach((e) => e.classList.remove('show-time'))`);
     assert.equal(await T.js(`return [...document.querySelectorAll('#chat .item .msg-time')].filter((e) => e.getClientRects().length).length`), 0, 'no time shows');
     assert.ok(await T.js(`return document.querySelectorAll('#chat .item.note .msg-time').length > 0`), 'the times are there, only hidden');
     await T.js(`const i = [...document.querySelectorAll('#chat .item.note')].find((e) => e.textContent.includes('${WORDS}')); i.scrollIntoView({ block: 'center' }); i.querySelector('.note-body').click()`);
@@ -34,19 +32,19 @@ module.exports = (step, T) => {
     assert.equal(await T.js(`return getComputedStyle(document.querySelector('#chat')).rowGap`), '8px', 'eight pixels between messages');
   });
 
-  step('w26 selecting words in a note shows the Reply pill above them; Esc hides it', async () => {
+  step('w26 selecting words in a note shows the selection toolbar above them; Esc hides it', async () => {
     await select('#chat .item.note', WORDS);
     await T.until('the pill shows', `!!document.getElementById('reply-pill')`);
-    assert.deepEqual(await pill(), [true, true, true], 'a Reply pill with its icon, above the words');
+    assert.deepEqual(await pill(), [true, true, true], 'the selection toolbar with its icons, above the words');
     await T.shot('w26-reply-pill');
     await T.js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
     await T.until('Esc hides it', `!document.getElementById('reply-pill')`);
   });
 
-  step('w26 Reply puts the words in a strip inside the top of the chat box, with an arrow, quotation marks and an x', async () => {
+  step('w26 Ask in chat puts the words in a strip inside the top of the chat box, with an arrow, quotation marks and an x', async () => {
     await select('#chat .item.note', WORDS);
     await T.until('the pill shows', `!!document.getElementById('reply-pill')`);
-    await T.click('#reply-pill');
+    await T.click('#reply-pill [data-act="ask"]');
     await T.until('the strip shows', `!document.getElementById('reply-strip').hidden`);
     assert.ok(await T.js(`return [...document.querySelectorAll('#reply-strip span')].some((s) => s.textContent === '“${WORDS}”')`), 'the words in quotation marks');
     assert.deepEqual(await T.js(`const s = document.getElementById('reply-strip').getBoundingClientRect(), b = document.getElementById('box').getBoundingClientRect(), m = document.getElementById('msg').getBoundingClientRect();
@@ -59,7 +57,7 @@ module.exports = (step, T) => {
   step('w26 a message sent with the quote carries it first; the chat shows the quote as a small block; a click on it goes to the quoted message', async () => {
     await select('#chat .item.note', WORDS);
     await T.until('the pill shows', `!!document.getElementById('reply-pill')`);
-    await T.click('#reply-pill');
+    await T.click('#reply-pill [data-act="ask"]');
     await T.js(`msg.value = 'what does that mean?'; msg.dispatchEvent(new Event('input', { bubbles: true }))`);
     T.key('Enter');
     await T.until('the strip is empty again', `document.getElementById('reply-strip').hidden`);
@@ -107,10 +105,10 @@ module.exports = (step, T) => {
       return [Math.round(items.width), Math.round(items.left - box.left), Math.round(items.right - box.right), Math.round((items.left - c.left) - (c.right - items.right))]`;
     const notice = 'Transcript saving is off, inherited CLAUDE_CODE_CHILD_SESSION marker · restart with CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1 to keep future transcripts';
     await T.size(1600, 1000);
-    await T.js(`setLayout(Layout.layoutOf({ activity: S.layout.activity, sideOpen: false }))`);  // the chat alone in one group, whatever earlier parts split
+    await T.js(`setLayout(Layout.layoutOf({ activity: S.layout.activity, sideOpen: false }))`);
     await T.until('the chat wider than the column', `document.querySelector('#chat-box').getBoundingClientRect().width > 900`);
     assert.deepEqual(await T.js(column), [800, 0, 0, 0], 'at 1600: the messages 800px wide, centred, the message box under them edge to edge');
-    const warn = `S.team.team.coordinator.notice = ${JSON.stringify(notice)}; paintTop();`;  // again before each look: a team poll drops it
+    const warn = `S.team.team.coordinator.notice = ${JSON.stringify(notice)}; paintTop();`;
     assert.deepEqual(await T.js(`${warn}
       const a = document.querySelector('#alerts .alert-amber'), s = getComputedStyle(a), r = a.getBoundingClientRect(), items = document.querySelector('#items').getBoundingClientRect();
       return [s.fontSize, s.lineHeight, a.firstChild.textContent.endsWith('future transcripts'), a.scrollWidth <= a.clientWidth, Math.round(r.left - items.left)]`),

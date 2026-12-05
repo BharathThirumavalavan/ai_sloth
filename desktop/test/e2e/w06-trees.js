@@ -1,16 +1,11 @@
-// W6 to W9 (the tree half): every tree in Material 3 rows (guides always shown, 8px a level), Source Control and its
-// Graph, Search with its box staying put, a deep tree's folders sticking at the top, and git's word in Files.
 const { execFileSync } = require('node:child_process');
 const { drawnRgb } = require('../drive');
 
 module.exports = (step, T) => {
   const { fx, assert, fs, path } = T;
   const git = (...a) => execFileSync('git', ['-C', fx.repo, '-c', 'user.name=test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' });
-  // the box that scrolls a tree, whichever part of the side bar holds it
   const SCROLLER = `const scroller = (el) => { for (let p = el.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight) return p; return null; };`;
   const pad = (sel) => `parseFloat(getComputedStyle(document.querySelector(${JSON.stringify(sel)})).paddingLeft)`;
-  // a folder row's guide as the first row inside it draws it: [under the folder's chevron, drawn that far in, its colour,
-  // its lit colour ('' when not lit, 'misplaced' when lit off the chevron)]
   const GUIDE = `const guide = (sel) => {
     const f = document.querySelector(sel); let g = f.nextElementSibling;
     while (!g.classList.contains('tree-kids')) g = g.nextElementSibling;
@@ -32,9 +27,9 @@ module.exports = (step, T) => {
   const deep = path.join(fx.repo, 'deep');
 
   step('W6 trees: Files and Source Control draw a guide down every open folder at 8px steps, always shown; the folder holding the row with the keyboard lights its guide; a folder holding only one folder is one row', async () => {
-    fs.appendFileSync(path.join(fx.repo, '.git', 'info', 'exclude'), '\n/deep/\n');  // a deep tree for the trees, not a change for Source Control
+    fs.appendFileSync(path.join(fx.repo, '.git', 'info', 'exclude'), '\n/deep/\n');
     fs.mkdirSync(deep, { recursive: true });
-    fs.writeFileSync(path.join(deep, 'deep.txt'), 'deep\n');  // so deep is a folder of its own, not compacted with one/
+    fs.writeFileSync(path.join(deep, 'deep.txt'), 'deep\n');
     let at = deep;
     for (const level of ['one', 'two', 'three', 'four', 'five']) {
       at = path.join(at, level);
@@ -47,11 +42,10 @@ module.exports = (step, T) => {
     let folder = 'deep';
     for (const level of ['', 'one', 'two', 'three', 'four', 'five']) {
       folder = level ? `${folder}/${level}` : folder;
-      await T.until(`${folder} in Files`, `!!document.querySelector('#grp-files .ft-dir[data-path="${folder}"]')`, 10000);  // the refresh the focus asked for may still be on its way
+      await T.until(`${folder} in Files`, `!!document.querySelector('#grp-files .ft-dir[data-path="${folder}"]')`, 10000);
       await T.click(`#grp-files .ft-dir[data-path="${folder}"]`);
       await T.until(`${folder} open`, `!!document.querySelector('#grp-files .ft-dir[data-path="${folder}"] + .ft-kids .ft-row')`);
     }
-    // each level 8px further in, from 12px, as VS Code; each open folder's guide 1px, drawn by every row in it, under its chevron
     assert.deepEqual(await T.js(`return ['deep', 'deep/one', 'deep/one/two', 'deep/one/two/three'].map((p) => parseFloat(getComputedStyle(document.querySelector('#grp-files [data-path="' + p + '"]')).paddingLeft))`),
       [12, 20, 28, 36], 'rows 8px deeper each level');
     const guides = await T.js(`${GUIDE} return ['deep', 'deep/one', 'deep/one/two'].map((p) => guide('#grp-files [data-path="' + p + '"]'))`);
@@ -62,7 +56,6 @@ module.exports = (step, T) => {
     await T.until('the row has the keyboard', `document.activeElement?.dataset?.path === 'deep/one/two/two-01.txt'`);
     await T.until('the guide of the folder holding the row lit', async () => (await T.js(`${GUIDE} return guide('#grp-files [data-path="deep/one/two"]')[3]`)) === 'rgb(138, 146, 149)');
     assert.deepEqual(await T.js(`${GUIDE} return [guide('#grp-files [data-path="deep/one/two"]'), guide('#grp-files [data-path="deep/one"]')[3]]`), [[true, true, 'rgb(64, 71, 74)', 'rgb(138, 146, 149)'], ''], 'only that one, lit under its own chevron');
-    // a folder with nothing in it: its note is no row, so no guide beside it
     fs.mkdirSync(path.join(fx.repo, 'w06-empty'));
     try {
       await T.js(`dispatchEvent(new Event('focus'))`);
@@ -73,7 +66,6 @@ module.exports = (step, T) => {
         ['none', 'none'], 'no guide beside an empty folder\'s note');
       await T.click('#grp-files .ft-dir[data-path="w06-empty"]');
     } finally { fs.rmSync(path.join(fx.repo, 'w06-empty'), { recursive: true, force: true }); }
-    // VS Code's compact folders: chain holds only a, a only b, so they are one row; Appearance turns it off and on
     fs.mkdirSync(path.join(deep, 'chain', 'a', 'b'), { recursive: true });
     fs.writeFileSync(path.join(deep, 'chain', 'a', 'b', 'leaf.txt'), 'leaf\n');
     const row = (p) => `document.querySelector('#grp-files .ft-dir[data-path="${p}"]')?.querySelector('.ft-name').textContent`;
@@ -95,7 +87,6 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`const box = document.querySelector('#scm-message').parentElement;
       return [!!box.closest('.tree-kids'), getComputedStyle(box).backgroundImage, [...document.querySelectorAll('#grp-changes .tree-kids')].filter((g) => getComputedStyle(g, '::before').content !== 'none').length]`),
       [false, 'none', 0], 'no guide line beside the commit box: only the changed files\' rows under it draw one');
-    // a deep change (the app's own monaco folder): the folders that hold only one folder are one row, as VS Code's packages/api
     const langs = ['coffee', 'cpp', 'csharp', 'csp', 'css', 'cypher', 'dart', 'go', 'java', 'lua', 'perl', 'ruby'], monaco = path.join(fx.repo, 'desktop');
     for (const l of langs) {
       fs.mkdirSync(path.join(monaco, 'monaco', 'vs', 'basic-languages', l), { recursive: true });
@@ -120,7 +111,6 @@ module.exports = (step, T) => {
     fs.writeFileSync(path.join(fx.repo, 'docs', 'w07-guide.txt'), 'how crews are named\n');
     git('add', 'docs/w07-guide.txt');
     git('commit', '-q', '-m', 'add the w07 guide');
-    // a side branch merged back and tracked, so the branch is one commit ahead
     const branch = git('branch', '--show-current').trim();
     git('checkout', '-q', '-b', 'w07-side');
     fs.writeFileSync(path.join(fx.repo, 'docs', 'side.txt'), 'side\n');
@@ -131,7 +121,6 @@ module.exports = (step, T) => {
     fs.writeFileSync(path.join(fx.repo, 'docs', 'plan', 'steps.txt'), 'one\n');
     git('add', 'docs/plan/steps.txt');
     git('branch', '-q', '-u', 'w07-side');
-    // files earlier parts left untracked outside app/ are kept out of Changes for this step, so it reads the same alone or in the full run
     const exclude = path.join(fx.repo, '.git', 'info', 'exclude'), excluded = fs.existsSync(exclude) ? fs.readFileSync(exclude, 'utf8') : '';
     fs.writeFileSync(exclude, `${excluded}\n${git('ls-files', '--others', '--exclude-standard').split('\n').filter((p) => p && !p.startsWith('app/')).map((p) => `/${p}`).join('\n')}\n`);
     try {
@@ -142,7 +131,6 @@ module.exports = (step, T) => {
       await T.until('Repositories: the repository, its short path, its branch with the changed mark, one commit to push; Changes, its count: the staged file in Staged Changes, then the others, in folders, a lone folder\'s folder on its row',
         `[${rows('#grp-repos')}, document.querySelector('.group[data-group="changes"] .fold-count')?.textContent, ${rows('#grp-changes')}].join(' | ') === ${JSON.stringify(`${repoLine} | 3 | Staged Changes1 / docs/plan / steps.txtA / Changes2 / app / names.jsU / reminders.jsM`)}`, 10000);
       assert.ok(await T.js(`return document.querySelector('#grp-repos .scm-repo').classList.contains('current')`), 'the one repository is the one shown');
-      // Open File, Discard and Stage show under the pointer only; one Commit for the repository
       const acts = `[...document.querySelectorAll('#grp-changes .scm-file[data-path="app/reminders.js"] .scm-act')]`;
       assert.equal(await T.js(`return getComputedStyle(document.querySelector('#grp-changes .scm-file[data-path="app/reminders.js"] .scm-acts')).display`), 'none', 'hidden at rest');
       await hover('#grp-changes .scm-file[data-path="app/reminders.js"]');
@@ -172,7 +160,6 @@ module.exports = (step, T) => {
     await T.js(`const i = document.querySelector('#search-panel .sr-q'); i.value = 'quokka'; i.dispatchEvent(new Event('input', { bubbles: true }))`);
     const said = `document.querySelector('#search-panel .sr-said').textContent`;
     await T.until('found', `${said} === '80 results in 4 files'`);
-    // a match row: 28px like its file, a level (8px) deeper, its line number 34px right of the file's chevron
     const [file, hit] = await T.js(`const f = document.querySelector('#search-panel .sr-file'), m = document.querySelector('#search-panel .sr-hit');
       return [f, m].map((r) => [r.getBoundingClientRect().height, parseFloat(getComputedStyle(r).paddingLeft), Math.round(r.querySelector('.tree-twisty').getBoundingClientRect().left), Math.round((r.querySelector('.sr-n') || r.querySelector('.ft-icon')).getBoundingClientRect().left)])`);
     assert.deepEqual([file[0], hit[0]], [28, 28], 'both rows 28px');
@@ -180,7 +167,6 @@ module.exports = (step, T) => {
     assert.equal(hit[3] - file[2], 34, `its words start 34px right of the file's chevron ${JSON.stringify([file, hit])}`);
     assert.equal(await T.js(`return getComputedStyle(document.querySelector('#search-panel .sr-match')).backgroundColor`), 'rgb(80, 71, 17)', 'the match on the warn container of the theme');
     assert.equal(await T.js(`return document.querySelector('#search-panel .sr-count').textContent`), '20', 'a count badge per file');
-    // scrolled: the results move, the box and the count line do not
     const place = `${SCROLLER} const head = document.querySelector('#search-panel .sr-head'), sc = scroller(head), first = document.querySelector('#search-panel .sr-hit');
       return [Math.round(head.getBoundingClientRect().top - sc.getBoundingClientRect().top), Math.round(document.querySelector('#search-panel .sr-said').getBoundingClientRect().top), Math.round(first.getBoundingClientRect().top), sc.scrollTop]`;
     const before = await T.js(place);
@@ -194,13 +180,11 @@ module.exports = (step, T) => {
     assert.ok(await T.js(`const s = document.querySelector('#search-panel .sr-said').getBoundingClientRect(), h = document.querySelector('#search-panel .sr-head').getBoundingClientRect(); return s.top >= h.top && s.bottom <= h.bottom`), 'the count line is part of what stays');
     await shots('w08-search');
     await T.js(`${SCROLLER} scroller(document.querySelector('#search-panel .sr-results')).scrollTop = 0`);
-    // Dismiss: the line leaves the results and the count follows
     await hover('#search-panel .sr-hit');
     await T.js(`document.querySelector('#search-panel .sr-hit [aria-label="Dismiss"]').click()`);
     await T.until('one fewer', `${said} === '79 results in 4 files'`);
     await T.js(`document.querySelector('#search-panel .sr-file [aria-label="Dismiss"]').click()`);
     await T.until('a whole file fewer', `${said} === '60 results in 3 files'`);
-    // Open in editor: the results, by file, each line with its number, in a tab
     await T.click('#search-panel .sr-open');
     await T.until('the results in a tab', `[...document.querySelectorAll('.sre')].some((e) => e.getBoundingClientRect().width > 0 && e.querySelectorAll('.sre-line').length === 60)`, 10000);
     assert.equal(await T.js(`return [...document.querySelectorAll('.sre')].find((e) => e.getBoundingClientRect().width > 0).querySelector('.sre-said').textContent`), '60 results in 3 files');
@@ -212,7 +196,6 @@ module.exports = (step, T) => {
   step('W9 trees: while a deep tree scrolls, the folders its top row sits in stay at the top with a shadow, and a click on one goes back to it; Files shows git\'s word: names coloured, M and U at the right, a dot on a folder holding changes, ignored files dimmed', async () => {
     await T.openTab('code');
     await T.until('the deep tree is open', `!!document.querySelector('#grp-files [data-path="deep/one/two/three/four/five/five-40.txt"]')`);
-    // scrolled to the middle of the deepest folder: its five folders stick at the top, outermost first
     await T.js(`${SCROLLER} const r = document.querySelector('#grp-files [data-path="deep/one/two/three/four/five/five-40.txt"]'), sc = scroller(r);
       sc.scrollTop += r.getBoundingClientRect().top - sc.getBoundingClientRect().top - 300; sc.dispatchEvent(new Event('scroll'))`);
     await T.until('five folders stuck at the top', `[...document.querySelectorAll('#grp-files .tree-sticky .ft-name')].map((n) => n.textContent).join('/') === 'deep/one/two/three/four'`);
@@ -224,7 +207,6 @@ module.exports = (step, T) => {
     await T.js(`[...document.querySelectorAll('#grp-files .tree-sticky .ft-row')].find((r) => r.dataset.path === 'deep/one/two').click()`);
     await T.until('the click goes back to that folder, right under its parents', () => T.js(`${SCROLLER} const r = document.querySelector('#grp-files .ft-row:not(.tree-sticky *)[data-path="deep/one/two"]'), sc = scroller(r);
       return Math.abs(r.getBoundingClientRect().top - sc.getBoundingClientRect().top - 56) < 2 && document.activeElement === r`));
-    // git's word: app holds an untracked and a changed file; an ignored file is dimmed
     fs.writeFileSync(path.join(fx.repo, '.gitignore'), 'build.log\n');
     fs.writeFileSync(path.join(fx.repo, 'build.log'), 'noise\n');
     try {
@@ -257,7 +239,7 @@ module.exports = (step, T) => {
     fs.writeFileSync(path.join(acts, 'tests', 'a.test.ts'), 'test\n');
     const row = (p) => `document.querySelector('#grp-files .ft-row:not(.tree-sticky *)[data-path="${p}"]')`;
     const open = async (p) => { await T.until(`${p} listed`, `!!${row(p)}`, 10000); if (await T.js(`return ${row(p)}.getAttribute('aria-expanded') !== 'true'`)) await T.click(`#grp-files [data-path="${p}"]`); };
-    let newest = '';  // the menu just opened for that row (a closed one fades out first)
+    let newest = '';
     const menu = async (p) => {
       await T.js(`const r = ${row(p)}.getBoundingClientRect(); ${row(p)}.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 10 }))`);
       newest = `[...document.querySelectorAll('[role=menu][aria-label="Actions on ${p}"]')].at(-1)`;

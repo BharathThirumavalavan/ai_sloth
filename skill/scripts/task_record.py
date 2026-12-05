@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""task_record.py <group folder> <builder folder>: keep the task's record, <group folder>/<task id>.json.
+HELP = """task_record.py <group folder> <builder folder>: keep the task's record, <group folder>/<task id>.json.
 
 The record holds what belongs to one task: its issue link, its pull requests and its artifact links. The rules are
 in ~/.config/ai_sloth/config.json (made with defaults when missing; settings.py reads it); a task changes a rule
@@ -22,22 +22,20 @@ from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import settings as S  # noqa: E402  config.json, its defaults, and how a task's overrides are laid over them
-import disk  # noqa: E402
+import settings as S
+import disk
 
-ARTIFACT_KEYS = ("board", "plan", "done", "scratch")  # the links a coordinator saves in group.json
+ARTIFACT_KEYS = ("board", "plan", "done", "scratch")
 FIELDS = "number,url,state,createdAt,headRefName,title,body"
 load, merged, task_id = S.load, S.merged, S.task_id
 
 
 def issue_key(tid):
-    """ABC-250 for abc-250 or abc-250-some-topic; None when the id is not an issue key."""
     m = re.match(r"([a-z][a-z0-9]*-\d+)(?:-|$)", tid, re.I)
     return m[1].upper() if m else None
 
 
 def names_key(pr, key, where):
-    """Does the pull request name the key as a whole word (ABC-25 is not in ABC-250) in one of the places asked?"""
     text = {"title": pr.get("title"), "description": pr.get("body"), "branch": pr.get("headRefName")}
     return any(re.search(rf"(?<![A-Za-z0-9]){re.escape(key)}(?![0-9])", text.get(w) or "", re.I) for w in where)
 
@@ -47,8 +45,6 @@ def entry(repo, pr, source):
 
 
 def update(record, found, ignored):
-    """The record's pull requests after a run: every one already there stays (its state refreshed when seen again),
-    new ones are added in the order found, ignored links are left out."""
     seen = {p["url"]: p for p in found}
     kept = [{**p, "state": seen[p["url"]]["state"]} if p.get("url") in seen else p
             for p in record if isinstance(p, dict) and p.get("url") not in ignored]
@@ -76,14 +72,12 @@ def git(folder, *args):
 
 
 def find(builder, key, since, rules):
-    """The pull requests the rules let in, from every repository in the task's folder."""
     found = []
     for d in sorted(p for p in Path(builder).iterdir() if (p / ".git").exists()):
         slug = re.sub(r"\.git$", "", re.sub(r"^(git@[^:]+:|https://[^/]+/)", "", git(d, "remote", "get-url", "origin")))
         if not slug:
             continue
         if key and rules.get("match_task_id"):
-            # GitHub's search reads titles and descriptions; branch names are only in the plain listing
             hits = gh("pr", "list", "--repo", slug, "--state", "all", "--search", f'"{key}"', "--limit", "30", "--json", FIELDS)
             if "branch" in rules.get("match_in", []):
                 hits += gh("pr", "list", "--repo", slug, "--state", "all", "--limit", "100", "--json", FIELDS)
@@ -100,14 +94,14 @@ def find(builder, key, since, rules):
 def run(group, builder):
     group = Path(group)
     j = load(group / "group.json", {})
-    if not S.CONFIG.exists():  # the first task writes the defaults out, so the user has a file to edit
+    if not S.CONFIG.exists():
         S.write(S.DEFAULTS)
     tid = task_id(group.name)
     path = group / f"{tid}.json"
     record = load(path, {})
     try:
         rules = merged(S.config(), record.get("overrides"))
-    except S.Wrong:  # a config.json that cannot be read: the defaults, so pull requests keep being found
+    except S.Wrong:
         rules = merged(S.DEFAULTS, record.get("overrides"))
     ignored = set(record.get("ignored") or [])
     found = find(builder, issue_key(tid), j.get("created") or "", rules["pull_requests"])
@@ -120,10 +114,10 @@ def run(group, builder):
         record["artifacts"] += [{"name": k, "url": j[k], "added": date.today().isoformat()} for k in ARTIFACT_KEYS if j.get(k) and j[k] not in have]
     for file, data in ((path, record), (group / "prs.json", [{k: p.get(k) for k in ("repo", "number", "url", "state")} for p in record["pull_requests"]])):
         text = json.dumps(data, indent=2) + "\n"
-        if not file.exists() or file.read_text() != text:  # an unchanged file is left alone: the window watches the folder
+        if not file.exists() or file.read_text() != text:
             disk.save(file, text)
         else:
-            os.utime(file)  # the status line reads prs.json's age to know when to run this again
+            os.utime(file)
 
 
 def selftest():
@@ -148,4 +142,4 @@ if __name__ == "__main__":
     elif len(sys.argv) == 3 and Path(sys.argv[1]).is_dir() and Path(sys.argv[2]).is_dir():
         run(sys.argv[1], sys.argv[2])
     else:
-        sys.exit(__doc__)
+        sys.exit(HELP)

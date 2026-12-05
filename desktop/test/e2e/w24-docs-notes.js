@@ -1,13 +1,13 @@
-// W24: the task's docs and notes (taskdocs.js): the Notes part lists them, a doc opens as a tab with its Mermaid drawn, Edit and Save
-// write it back, + makes a doc or a note, a note on a line has a mark in the editor's margin and the menu's Add note makes one,
-// Done and × close or delete a note, what an agent adds appears without a reload, and note: and doc: links in the chat open them.
-// A stand-in for the agent writes the files the engine's tools write (docs/index.json, docs/<slug>.md, notes.jsonl).
 module.exports = (step, T) => {
   const { assert, fs, path, fx } = T;
-  const DOCS = path.join(fx.g, 'docs'), NOTES = path.join(fx.g, 'notes.jsonl');
-  const rows = () => (fs.existsSync(NOTES) ? fs.readFileSync(NOTES, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
-  const now = (id) => rows().filter((r) => r.id === id).at(-1);
-  const index = () => JSON.parse(fs.readFileSync(path.join(DOCS, 'index.json'), 'utf8'));
+  const DOCS = path.join(fx.g, 'docs');
+  const rows = () => fx.taskDb('SELECT id, at, by, body, status, file, line FROM notes ORDER BY rowid');
+  const now = (id) => rows().find((r) => r.id === id);
+  const index = () => fx.taskDb('SELECT slug, title, by, at, summary, kind, updated_by, updated_at FROM docs ORDER BY rowid');
+  const addDoc = (d) => fx.taskDb('INSERT INTO docs (slug, title, kind, path, summary, by, at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [d.slug, d.title, 'doc', `docs/${d.slug}.md`, d.summary, d.by, d.at]);
+  const addNote = (n) => fx.taskDb('INSERT INTO notes (id, at, by, body, status, file, line) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [n.id, n.at, n.by, n.body, 'open', n.file ?? null, n.line ?? null]);
   const wait = async (what, f) => { for (let i = 0; i < 120; i++) { if (await f()) return; await T.sleep(100); } assert.fail(`timed out: ${what}`); };
   const FILE = 'review/notes-target.js';
   const DOC = '# Design notes\n\nThe retry waits twice.\n\n```mermaid\nflowchart LR\n  a[Ask] --> b[Retry]\n```\n';
@@ -16,11 +16,11 @@ module.exports = (step, T) => {
   step('w24 docs and notes an agent wrote are listed in the Notes part with who and when', async () => {
     fs.mkdirSync(DOCS, { recursive: true });
     fs.writeFileSync(path.join(DOCS, 'design-notes.md'), DOC);
-    fs.writeFileSync(path.join(DOCS, 'index.json'), JSON.stringify([{ slug: 'design-notes', title: 'Design notes', by: 'agent:builder', at: '2026-11-28T03:30:00Z', summary: 'How the retry works', updated_by: null, updated_at: null }]));
+    addDoc({ slug: 'design-notes', title: 'Design notes', by: 'agent:builder', at: '2026-11-28T03:30:00Z', summary: 'How the retry works' });
     fs.mkdirSync(path.join(fx.repo, 'review'), { recursive: true });
     fs.writeFileSync(path.join(fx.repo, FILE), Array.from({ length: 30 }, (_, i) => `const n${i + 1} = ${i + 1};\n`).join(''));
-    fs.writeFileSync(NOTES, [{ id: 'n1', at: '2026-11-28T03:31:00Z', by: 'agent:builder', body: 'Remember the retry waits twice', status: 'open' },
-      { id: 'n4', at: '2026-11-28T03:32:00Z', by: 'agent:tester', body: 'Look at this line', file: FILE, line: 6, status: 'open' }].map((r) => JSON.stringify(r)).join('\n') + '\n');
+    addNote({ id: 'n1', at: '2026-11-28T03:31:00Z', by: 'agent:builder', body: 'Remember the retry waits twice' });
+    addNote({ id: 'n4', at: '2026-11-28T03:32:00Z', by: 'agent:tester', body: 'Look at this line', file: FILE, line: 6 });
     await T.openTab('notes');
     await T.until('the doc and both notes are listed', `!!document.querySelector('#grp-taskdocs [data-id="design-notes"]') && document.querySelectorAll('#grp-tasknotes .note-row').length === 2`, 15000);
     assert.match(await T.text('#grp-taskdocs [data-id="design-notes"]'), /Design notes.*builder · 11-28 03:30$/);
@@ -65,11 +65,10 @@ module.exports = (step, T) => {
   });
 
   step('w24 what an agent adds appears without a reload', async () => {
-    fs.appendFileSync(NOTES, `${JSON.stringify({ id: 'n9', at: '2026-11-28T03:40:00Z', by: 'agent:coordinator', body: 'Added by the coordinator later', status: 'open' })}\n`);
+    addNote({ id: 'n9', at: '2026-11-28T03:40:00Z', by: 'agent:coordinator', body: 'Added by the coordinator later' });
     await T.until('the new note shows', `!!document.querySelector('#grp-tasknotes [data-note="n9"]')`, 10000);
-    const idx = index();
     fs.writeFileSync(path.join(DOCS, 'late.md'), '# Late\n');
-    fs.writeFileSync(path.join(DOCS, 'index.json'), JSON.stringify([...idx, { slug: 'late', title: 'Late doc', by: 'agent:tester', at: '2026-11-28T03:41:00Z', summary: '', updated_by: null, updated_at: null }]));
+    addDoc({ slug: 'late', title: 'Late doc', by: 'agent:tester', at: '2026-11-28T03:41:00Z', summary: '' });
     await T.until('the new doc shows', `!!document.querySelector('#grp-taskdocs [data-id="late"]')`, 10000);
   });
 
@@ -79,7 +78,7 @@ module.exports = (step, T) => {
     await T.until('the file shows its note mark', `document.querySelectorAll('.monaco-editor .cgmr.cm-mark.text-primary').length === 1`, 15000);
     await T.js(`const ed = [...CM.editors.keys()].find((e) => e.getModel() && /notes-target/.test(e.getModel().uri.path)); ed.setPosition({ lineNumber: 15, column: 1 }); ed.getAction('sloth.note-add').run();`);
     await T.until('the box under line 15', `!!document.querySelector('.monaco-editor .rv-edit textarea')`);
-    await T.js(`const t = document.querySelector('.monaco-editor .rv-edit textarea'); t.value = 'Check the bounds'; [...document.querySelectorAll('.monaco-editor .rv-edit .rv-ok')].at(-1).click()`);
+    await T.js(`const t = document.querySelector('.monaco-editor .rv-edit textarea'); t.value = 'Check the bounds'; t.dispatchEvent(new Event('input')); [...document.querySelectorAll('.monaco-editor .rv-edit .rv-ok')].at(-1).click()`);
     await wait('the note on a line kept', () => rows().some((r) => r.body === 'Check the bounds' && r.file === FILE && r.line === 15 && r.by === 'user'));
     await T.until('two marks now', `document.querySelectorAll('.monaco-editor .cgmr.cm-mark.text-primary').length === 2`, 10000);
     await T.openTab('notes');
@@ -88,7 +87,7 @@ module.exports = (step, T) => {
     await T.js(`document.querySelector('#grp-tasknotes [data-note="n9"] [aria-label="Delete the note"]').click()`);
     await wait('n9 deleted', () => now('n9').status === 'deleted');
     await T.until('n9 is gone and n1 shows done', `!document.querySelector('#grp-tasknotes [data-note="n9"]') && document.querySelector('#grp-tasknotes [data-note="n1"]').dataset.status === 'done'`, 10000);
-    assert.equal(rows().filter((r) => r.id === 'n9').length, 2, 'the history keeps the line that deleted it');
+    assert.deepEqual(rows().filter((r) => r.id === 'n9').map((r) => r.status), ['deleted'], 'a deleted note stays in the database, marked deleted');
   });
 
   step('w24 note: and doc: links in the chat open them', async () => {

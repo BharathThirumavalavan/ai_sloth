@@ -4,13 +4,10 @@
   const STATES = { working: 'working', waiting: 'waiting for your approval', question: 'asks you a question', idle: 'idle', stopped: 'not running' };
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   const short = (text) => { const w = String(text || '').trim().split(/\s+/).filter(Boolean); return w.length > WORDS ? `${w.slice(0, WORDS).join(' ')}…` : w.join(' '); };
-  // the coordinator's count is plan rows done: it goes on the right side, not on its own item
   const count = (r) => (r.kind === 'session' && r.who !== 'coordinator' && Number.isInteger(r.step) && r.total ? `${r.step} of ${r.total}` : '');
   const busy = (state) => state === 'working' || state === 'waiting';
-  // asks: a question of the team waits for the user; a coordinator not at work is then waiting for that answer
   const stateOf = (r, asks) => (r.who === 'coordinator' && asks && (r.state === 'idle' || r.state === 'waiting') ? 'question' : r.state);
 
-  // The bar's items: one per session, then at most two of its helpers and "+n"; plan: the right side's words.
   function statusItems(progress, asks = false) {
     const left = [];
     for (const r of progress.filter((x) => x.kind === 'session')) {
@@ -35,7 +32,6 @@
 
   const USAGE = /session\s+(\d+)%.*?weekly\s+(\d+)%/i;
   const limitsOf = (usage) => { const m = USAGE.exec(usage || ''); return m ? { session: Number(m[1]), week: Number(m[2]) } : {}; };
-  // services: [[label, address, up]], each label ending with its port
   const portsOf = (services) => (services || []).filter(([, , up]) => up).map(([label]) => /(\d{2,5})$/.exec(String(label).trim())?.[1]).filter(Boolean);
   const IDS = { mode: 'mode-chip', step: 'step-chip', errors: 'sb-problems' };
 
@@ -52,7 +48,8 @@
       linear: () => openLink(linear[1]), board: () => openLink(board[1]), errors: () => Panel.show('problems') };
     const made = M3.statusBar({ ...items, onClick: (name) => actions[name]?.() });
     for (const el of made.querySelectorAll('[data-item]')) el.id = IDS[el.dataset.item] || `sb-${el.dataset.item}`;
-    made.querySelector('.flex-1').after(document.querySelector('#status'), document.querySelector('#sb-file-facts'));
+    made.querySelector('.flex-1').after(document.querySelector('#sb-file-facts'));
+    made.append(document.querySelector('#status'), bellEl());
     bar.className = made.className;
     bar.replaceChildren(...made.childNodes);
   }
@@ -62,7 +59,73 @@
     paintAgentsChip();
   }
 
-  const api = { statusItems, paint, paintBar, agentLines };
+  const MSG = { list: [], bell: null, panel: null, close: null }, KEEP = 50;
+  const timeNow = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+  function bellEl() {
+    if (!MSG.bell) {
+      MSG.bell = M3.barItem('messages', 'Messages', [], 'plain', toggleMessages);
+      MSG.bell.id = 'sb-messages';
+      MSG.bell.removeAttribute('data-item');
+      paintMessages();
+    }
+    return MSG.bell;
+  }
+
+  function paintMessages() {
+    const n = MSG.list.length;
+    MSG.bell.setAttribute('aria-label', n ? `Messages: ${n}` : 'Messages');
+    MSG.bell.replaceChildren(M3.icon('notifications', { size: 16 }), n ? M3.countBadge({ count: n, role: 'secondary', label: `${n} messages` }) : '');
+    MSG.panel?.replaceChildren(listEl());
+  }
+
+  const listEl = () => M3.messageList({ onClear: clearMessages, items: MSG.list.map((m) => ({ ...m,
+    onClick: m.onClick && (() => { MSG.close?.(); m.onClick(); }), onClose: () => { MSG.list = MSG.list.filter((x) => x !== m); paintMessages(); } })) });
+
+  function toggleMessages() {
+    if (MSG.close) return MSG.close();
+    MSG.panel = document.createElement('div');
+    MSG.panel.append(listEl());
+    MSG.close = M3.popover(MSG.panel, bellEl(), { side: 'above', align: 'end', onClose: () => { MSG.panel = MSG.close = null; } });
+  }
+
+  function clearMessages() {
+    const saved = MSG.list;
+    MSG.list = [];
+    paintMessages();
+    status('Messages cleared', '', { action: 'Undo', onAction: () => { MSG.list = [...MSG.list, ...saved].slice(0, KEEP); paintMessages(); } });
+  }
+
+  function remember({ role, icon, text, onClick }) {
+    MSG.list = [{ role, icon, text, time: timeNow(), onClick }, ...MSG.list].slice(0, KEEP);
+    bellEl();
+    paintMessages();
+  }
+
+  const NOTE = { n: 0, of: new Map() };
+  const clip = (text, n) => { const s = String(text || '').trim().replace(/\s+/g, ' '); return s.length > n ? `${s.slice(0, n - 1)}…` : s; };
+
+  function desktop({ title, body, buttons = [], onClick, onButton }) {
+    if (prefs.desktopNotices === false || chatSeen()) return;
+    const id = ++NOTE.n;
+    NOTE.of.set(id, { onClick, onButton });
+    if (NOTE.of.size > KEEP) NOTE.of.delete(NOTE.of.keys().next().value);
+    root.sloth.notify(clip(title, 28), clip(body, 39), buttons, id);
+  }
+
+  function picked(id, index) {
+    const n = NOTE.of.get(id);
+    if (!n) return;
+    NOTE.of.delete(id);
+    if (Number.isInteger(index) && n.onButton) n.onButton(index);
+    else n.onClick?.();
+  }
+
+  const api = { statusItems, paint, paintBar, agentLines, remember, toggleMessages, desktop };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  else root.Statusbar = api;
+  else {
+    root.Statusbar = api;
+    root.sloth?.onNotify?.(picked);
+    root.addEventListener('DOMContentLoaded', () => Tabs.register('chat', { cls: () => (S.unread && Tabs.active()?.kind !== 'chat' ? 'unread' : null) }));
+  }
 })(typeof window !== 'undefined' ? window : globalThis);

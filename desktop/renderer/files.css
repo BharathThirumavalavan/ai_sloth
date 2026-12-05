@@ -1,11 +1,6 @@
-/* The Files part: the folder tree (ft-), the view of one file (fv-) and its plain editor. Colours come from app.css. */
 
-/* VS Code's tree: 8px a level (workbench.tree.indent) */
 .tree { position: relative; display: flex; flex-direction: column; gap: 0; --tree-indent: 8px; }
 .tree-kids { position: relative; display: flex; flex-direction: column; }
-/* Each row draws its own guides, as VS Code's indent guides: one per level it sits in, under that folder's chevron
-   (12px padding + 9px half a chevron, then a level each), so nothing that is not a row has one. The folder holding
-   the row with the keyboard (tree.js, .lit) lights its level in every row inside it. */
 .tree-kids.lit { --lit: var(--depth); --tree-lit: var(--color-outline); }
 .tree .tree-row { display: flex; align-items: center; gap: 8px; height: 28px; margin: 0 8px; padding: 0 12px 0 calc(12px + var(--depth) * var(--tree-indent));
   border-radius: 9999px; min-width: 0; flex-shrink: 0; text-align: left;
@@ -16,34 +11,27 @@
 .tree-row[aria-expanded] > .tree-twisty::before { content: 'chevron_right'; display: block; transition: transform 220ms var(--ease-standard-decelerate); }
 .tree-row[aria-expanded="true"] > .tree-twisty::before { transform: rotate(90deg); }
 .tree-row > .ft-icon { width: 16px; height: 16px; flex-shrink: 0; }
-/* the folders the top row sits in, stuck over the rows while they scroll (tree.js places it) */
 .tree-sticky { position: absolute; left: 0; right: 0; z-index: 3; background: var(--side); display: flex; flex-direction: column; }
 .tree-sticky:empty { display: none; }
 .tree-sticky::after { content: ''; position: absolute; left: 0; right: 0; bottom: -3px; height: 3px; box-shadow: #00000066 0 6px 6px -6px inset; }
 
-/* ---- Files ---- */
 .ft-dir[data-git] .ft-git::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; vertical-align: middle; }
 .ft-dir[data-git="ignored"] .ft-git::before { display: none; }
-/* git's colours, as Source Control's (DESIGN.md) */
 .ft-row[data-git="M"] :is(.ft-name, .ft-git) { color: #e2c08d; }
 .ft-row:is([data-git="A"], [data-git="U"]) :is(.ft-name, .ft-git) { color: #73c991; }
 .ft-row[data-git="D"] :is(.ft-name, .ft-git) { color: #c74e39; }
 .ft-row[data-git="R"] :is(.ft-name, .ft-git) { color: #4ec9b0; }
 .ft-row[data-git="C"] :is(.ft-name, .ft-git) { color: #e4676b; }
-.ft-row.ft-file .ft-git { color: var(--color-on-surface-variant); }  /* the letter stays quiet beside the size; the name has the colour */
+.ft-row.ft-file .ft-git { color: var(--color-on-surface-variant); }
 .ft-row[data-git="ignored"] .ft-name { color: var(--faint); }
-/* a file's type as its tab shows it, a small rounded chip (Files.iconFor): 20px wide in the 16px slot, so every name starts in line */
 .ft-icon.ft-chip { width: 20px; height: 16px; margin: 0 -2px; display: inline-flex; align-items: center; justify-content: center; }
 .ft-row[data-git="ignored"] .ft-icon { opacity: .55; }
 .ft-note { min-height: 28px; display: flex; align-items: center; color: var(--faint); font-size: var(--fs-small);
   padding: 0 8px 0 calc(46px + var(--depth, 0) * var(--tree-indent)); }
 .ft-error { color: var(--red); padding-top: 3px; padding-bottom: 3px; overflow-wrap: anywhere; }
-/* a file with syntax errors, as VS Code's Explorer: its name and its count in red (over git's colour) */
 .ft-row.ft-problem :is(.ft-name, .ft-count) { color: var(--red); }
-/* and its tab: the name and the count after it in red */
 .doc-tab.has-errors :is([data-part="label"], [data-part="note"]) { color: var(--red); }
 
-/* the Problems tab of the panel: one 22px row per problem, its mark, the message, then where it is */
 .pr-row { display: flex; align-items: center; gap: 6px; width: 100%; height: 22px; flex-shrink: 0; padding: 0 12px; font-size: var(--fs); color: var(--body); text-align: left; }
 .pr-row:hover { background: var(--ask); }
 .pr-row > svg { width: var(--icon); height: var(--icon); flex-shrink: 0; }
@@ -52,32 +40,25 @@
 .pr-msg { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 .pr-where { flex-shrink: 0; font-size: var(--fs-small); color: var(--faint); white-space: nowrap; }
 
-/* ---- one file ---- */
 .fv { position: relative; flex: 1; height: 100%; min-height: 0; display: flex; flex-direction: column; }
-/* the New file form's header (a file itself has none) */
 .fv-head { display: flex; align-items: center; gap: var(--gap); padding: 8px var(--page-x); min-height: 44px; border-bottom: 1px solid var(--line); min-width: 0; }
 .fv-path { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fv-meta { font-size: var(--fs-small); white-space: nowrap; color: var(--dim); }
-/* a page's find pill (Ctrl+F: the notepad's, a preview's, the chat's) and a report's Share with team, at its top right */
 .fv-float { position: absolute; top: 12px; right: 24px; z-index: 11; display: flex; align-items: center; gap: 6px; }
 .fv-body { flex: 1; min-height: 0; overflow: auto; }
 .fv-quiet { padding: 14px 24px; color: var(--faint); }
-/* The text: one row per line, as wide as the longest, so long lines scroll sideways. The line number is drawn here,
-   not in the page, so selecting and copying gives the text alone; it stays in place while the text scrolls under it. */
 .fv-lines { min-width: max-content; padding: 8px 0; counter-reset: fv-line; font-size: var(--fs); line-height: 1.7; color: var(--body); tab-size: 4; }
 .fv-l { white-space: pre; height: 1.7em; padding-right: 24px; }
 .fv-l::before { counter-increment: fv-line; content: counter(fv-line); display: inline-block; position: sticky; left: 0;
   width: calc(var(--digits, 3) * 1ch + 40px); padding: 0 16px 0 24px; text-align: right; color: var(--faint); background: var(--bg);
   user-select: none; }
 .fv-md { padding: 14px 24px; display: flex; flex-direction: column; gap: 6px; color: var(--body); }
-.fv-md h4 { margin-top: 8px; }  /* weight as every .md h4 */
+.fv-md h4 { margin-top: 8px; }
 
-/* A file or folder that looks like a secret: named, so the user knows it is there, and closed. */
 .ft-locked, .ft-locked .ft-size { color: var(--faint); }
 .ft-locked { cursor: default; }
 .ft-lock { display: inline-flex; align-self: center; }
 
-/* Search inside the page (files.js finder): Monaco's find widget; every match tinted teal, the current one filled. */
 .fv-find { display: inline-flex; }
 .fv-find:not(.open) { display: none; }
 .fv-find.none .fv-find-box { border-color: var(--color-error); }
@@ -86,14 +67,10 @@
 ::highlight(fv-hit) { background-color: color-mix(in srgb, var(--color-primary) 22%, transparent); }
 ::highlight(fv-cur) { background-color: var(--color-primary); color: var(--color-on-primary); }
 
-/* Marks in VS Code's editor (search.js, comments.js): the Search part's matches as its list shows them, a comment's
-   small dot beside its line number. */
 .monaco-editor .sr-mark { background: var(--color-warn-container); color: var(--color-on-warn-container); font-weight: 700; border-radius: 2px; }
-.monaco-editor .cm-mark { display: grid !important; place-items: center; }  /* Monaco sizes the margin's box; the dot sits in its middle */
+.monaco-editor .cm-mark { display: grid !important; place-items: center; }
 .monaco-editor .cm-mark::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 
-/* ---- the plain editor and New file: the text on the terminal's darker fill, so editing never looks like reading;
-   a footer with what happened at its left and the words-only buttons at its right (Cancel, then the main one) ---- */
 .fv-act { color: var(--text); font-size: var(--fs-small); }
 .fv-act:hover { background: var(--band); }
 .fv-edit-box { display: flex; background: var(--screen); }
@@ -108,8 +85,6 @@
 .fv-name { height: var(--ctl-h); background: var(--bg); border: 1px solid var(--edge); border-radius: 6px; color: var(--text); font: inherit; font-size: var(--fs); padding: 0 8px; outline: none; }
 .fv-name:focus { border-color: var(--accent); }
 .fv-hint { font-size: var(--fs-small); color: var(--dim); }
-/* A markdown file's preview, as VS Code's Markdown Preview: headings by level (weight and a line under the two first,
-   never above 14px), links in One Dark Pro's blue, inline code in a grey box, code blocks coloured by language (editor.js). */
 .fv-md h4[data-level] { color: var(--text); font-weight: 600; font-size: var(--text-title-medium); margin-top: 12px; }
 .fv-md h4[data-level="1"], .fv-md h4[data-level="2"] { padding-bottom: 4px; border-bottom: 1px solid var(--line); }
 .fv-md h4[data-level="3"], .fv-md h4[data-level="4"] { font-size: var(--fs); }

@@ -1,9 +1,3 @@
-// Live check against ONE real task (real herdr, real Claude sessions): proves what the stand-in cannot: that each
-// session's own first question can be answered from the window, that an attached picture reaches the coordinator
-// readable, and that a secret is encrypted with this machine's real key.
-//   electron --no-sandbox --ozone-platform=x11 test/live.js --group=<group folder of a THROWAWAY task>
-// It trusts the task's folder, sends one message with a picture, saves one made-up secret, and waits for the answer.
-// Never run it on a task that does real work. Pictures of each stage land in test/shots-live/.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -29,13 +23,13 @@ app.whenReady().then(async () => {
     console.log(`ok   the window shows ${roles.length} session(s): ${roles.join(', ')}`);
     await shot('1-team');
 
-    for (const role of roles) {  // a new folder: each session first asks whether the folder is trusted
+    for (const role of roles) {
       await click(`#grp-team .card[data-role="${role}"]:not(.smith)`);
       await until(`the ${role}'s live screen`, `document.querySelectorAll('#peek-screen .sl').length > 0`, 20000);
       await sleep(1800);
       if (await js(`return !document.querySelector('#prompt-card').hidden`)) {
         await shot(`2-${role}-first-question`);
-        await sleep(900);  // the window waits a moment before a fresh card takes an answer
+        await sleep(900);
         const trusted = await js(`const b = [...document.querySelectorAll('#prompt-card .choices button')].find((x) => /Yes, I trust/.test(x.textContent)); if (b) b.click(); return !!b`);
         assert.ok(trusted, `the ${role}'s first question is the folder-trust question`);
         await until('the answer is confirmed', `document.querySelector('#status').textContent.startsWith('✓ You answered')`, 10000);
@@ -57,8 +51,6 @@ app.whenReady().then(async () => {
     const inbox = path.join(folder, 'inbox.jsonl');
     const notes = () => (fs.existsSync(inbox) ? fs.readFileSync(inbox, 'utf8') : '');
     const had = notes().length;
-    // through the clip button's file picker, which works whether or not this window is in front (paste from the
-    // system clipboard is covered by e2e.js, which needs the window in front)
     await js(`const c = document.createElement('canvas'); c.width = 520; c.height = 200; const x = c.getContext('2d');
       x.fillStyle = '#ffffff'; x.fillRect(0, 0, 520, 200); x.fillStyle = '#111111'; x.font = 'bold 64px monospace'; x.fillText(${JSON.stringify(CODE)}, 30, 120);
       const dt = new DataTransfer(); dt.items.add(new File([await new Promise((r) => c.toBlob(r, 'image/png'))], 'code.png', { type: 'image/png' }));

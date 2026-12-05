@@ -1,0 +1,5 @@
+{
+  "name": "ai-sloth",
+  "version": "0.1.0",
+  "description": "ai_sloth's bundled skills and agents: everything its step sessions use, so ai_sloth needs nothing outside itself but Claude Code. Sources and licences in skills/sources.json."
+}

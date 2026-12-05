@@ -1,8 +1,6 @@
 (function (root) {
   const { h, icon, animate, motion, arrowTarget, onArrows, tooltip } = root.M3;
 
-  // The indicator: a centred pill whose width springs from 0 to 100% and back, so it grows from the middle (motion.grow).
-  // It sits under the state layer, which is at z -1.
   const indicator = (color, on) => {
     const pill = h('span', { class: `h-full shrink-0 rounded-full ${color}`, style: { width: on ? '100%' : '0%' } });
     return [h('span', { class: 'pointer-events-none absolute inset-0 -z-20 flex justify-center' }, pill), pill];
@@ -23,7 +21,6 @@
     return true;
   }
 
-  // A row picked again reaches onSelect again, so a page closed since opens again.
   function list({ items = [], selected = null, tree = false, label, onSelect, onToggle } = {}) {
     const el = h('div', { role: tree ? 'tree' : 'listbox', 'aria-label': label, class: 'flex flex-col gap-0.5 py-1 font-sans' });
     const rows = new Map();
@@ -136,7 +133,7 @@
       onChange?.(id);
     }
     onArrows(el, btns, (b) => set(b.dataset.id));
-    const ro = new ResizeObserver(() => { if (!moving) place(true); });  // the tab widths settle once the font loads
+    const ro = new ResizeObserver(() => { if (!moving) place(true); });
     for (const b of [el, ...btns]) ro.observe(b);
     el.setActive = set;
     return el;
@@ -169,13 +166,11 @@
     return el;
   }
 
-  // The × only hides the tab and whatever runs in it keeps running, unless onClose takes the × over.
-  // picture: a file's own picture (an element) in place of a Material Symbol named by icon
   function editorTab({ label, icon: glyph, picture, note, tip, active, closeLabel = 'Hide (keeps running)', closeIcon, closeShows, onSelect, onHide, onClose } = {}) {
     const hide = () => {
       const neighbour = [el.nextElementSibling, el.previousElementSibling].find((x) => x?.getAttribute('role') === 'tab');
       el.remove();
-      neighbour?.focus();  // keyboard users stay in the strip
+      neighbour?.focus();
       onHide?.();
     };
     const el = tabPill({ label, icon: glyph, picture, note, tip, active, closeLabel, closeIcon, closeShows, onClick: () => onSelect?.(), onClose: onClose || hide });

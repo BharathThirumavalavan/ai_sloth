@@ -1,11 +1,7 @@
-"""The one reader of plan.md, the plan the coordinator writes with `group.sh plan`: its version, when it was written,
-its table of changes and each row's detail line. Used by the talk app and the window (through group_read.py) and by
-the note script (note_words.py)."""
 import re
 
 
 def read_plan(path):
-    """plan.md is 'version: N', 'written: <time>', '---', then the coordinator's markdown. None when there is none."""
     try:
         head, _, body = path.read_text().partition("\n---\n")
     except OSError:
@@ -15,7 +11,6 @@ def read_plan(path):
 
 
 def plan_parts(body):
-    """The plan's lead lines, its table rows (cells) and each row's detail line ('n. <why> Touches: <files>')."""
     lead, rows, details, in_details = [], [], {}, False
     for line in body.splitlines():
         s = line.strip()

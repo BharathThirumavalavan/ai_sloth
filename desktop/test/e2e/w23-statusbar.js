@@ -1,7 +1,3 @@
-// W23: the lowest bar, in the user's order: HANDS-ON, the folder, the step, the branch, the Linear task, the board, the ports
-// that are up; on the right the session and weekly limit, then the errors. Each item at most three words (the limits apart),
-// left out when there is nothing to show, the limits too rather than a made-up number. The data comes from stand-ins for
-// the engine's files: group.json's links, services.json, the coordinator's status line on its screen, comments.jsonl.
 const net = require('node:net');
 module.exports = (step, T) => {
   const { assert, fs, path, fx } = T;
@@ -12,10 +8,8 @@ module.exports = (step, T) => {
   const wait = async (what, f) => { for (let i = 0; i < 120; i++) { if (await f()) return; await T.sleep(100); } assert.fail(`timed out: ${what}`); };
   let server, base = 0;
 
-  // other parts of this run leave their own comments and files with errors in the task: the bar counts those too, so the tests
-  // clear the comments and count the editors' errors themselves
   const errorsNow = () => T.js(`return PROBLEMS.list.filter((p) => p.error).length`);
-  const said = (n) => (n ? `cancel${n} error${n === 1 ? '' : 's'}` : null);  // the icon's name, then the count; none at all with no error
+  const said = (n) => (n ? `cancel${n} error${n === 1 ? '' : 's'}` : null);
 
   step('w23 the folder, the step, the branch and the Linear task show; the board, the ports and the limits are left out with nothing behind them', async () => {
     fs.writeFileSync(path.join(fx.g, 'comments.jsonl'), '');
@@ -51,10 +45,12 @@ module.exports = (step, T) => {
 
   step('w23 the limits read from the coordinator\'s own status line', async () => {
     const states = path.join(fx.hcDir, 'states.json'), st = JSON.parse(fs.readFileSync(states, 'utf8'));
-    fs.writeFileSync(states, JSON.stringify({ ...st, coordinator: st.coordinator || 'working' }));  // the limits are read while it runs; an earlier part may have stopped it
+    fs.writeFileSync(states, JSON.stringify({ ...st, coordinator: st.coordinator || 'working' }));
     T.screen('coordinator', '$ working\nsession 42% resets 08:30 │ weekly 18% resets Wed 15:30\n');
+    await T.js('return refreshTeam()');
     await wait('the limits', async () => (await text('sb-limits')) === 'Session 42% | Week 18%');
     T.screen('coordinator', '$ working\n');
+    await T.js('return refreshTeam()');
     await wait('unknown again, never an old number', async () => (await text('sb-limits')) === null);
   });
 
@@ -72,7 +68,7 @@ module.exports = (step, T) => {
   });
 
   step('w23 a click on the step opens the steps; on a narrow window the errors are kept and the right end of the left side is cut', async () => {
-    await T.openTab('code');  // on Chat already, the step would fold the side bar as Chat's own icon does
+    await T.openTab('code');
     await T.click('#step-chip');
     await T.until('the Chat part, which has the steps, is shown', `S.layout.activity === 'chat' && S.layout.sideOpen && document.querySelector('#grp-steps').getClientRects().length > 0`, 5000);
     fs.appendFileSync(path.join(fx.g, 'comments.jsonl'), `${JSON.stringify({ id: 'k91', at: '2026-11-28T03:32:00Z', by: 'lint', file: 'app/names.js', line: 2, side: 'new', kind: 'review', severity: 'minor', blocking: true, body: 'x', status: 'open', assignee: null, replies: [] })}\n`);

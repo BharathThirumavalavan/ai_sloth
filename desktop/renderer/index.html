@@ -3,9 +3,6 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' sloth: blob: data:; media-src blob:; connect-src sloth:; frame-src sloth:; worker-src blob:">
-<!-- 'unsafe-inline' styles and blob workers are for VS Code's editor (Monaco), which writes its own style elements and
-     runs its diff in a worker; no markup from a note or a file is ever put on this page (everything is made with
-     createElement and textContent), so there is nothing that could use them. -->
 <title>ai_sloth</title>
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="groups.css">
@@ -19,6 +16,8 @@
 <link rel="stylesheet" href="skills.css">
 <link rel="stylesheet" href="peek.css">
 <link rel="stylesheet" href="statusbar.css">
+<link rel="stylesheet" href="steps.css">
+<link rel="stylesheet" href="review.css">
 <link rel="stylesheet" href="tailwind.css">
 </head>
 <body>
@@ -35,7 +34,6 @@
       <button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Steps</span><span class="fold-sum"></span></button>
       <div class="fold-body pane-body"><div class="fold-inner" id="grp-steps"></div></div>
     </section>
-    <!-- the part's one section: the side bar card's title names it, as VS Code shows a view container of one view -->
     <section class="group" data-group="search">
       <div id="search-panel" class="pane-body"></div>
     </section>
@@ -71,12 +69,10 @@
       <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Task notes</span><span class="fold-sum"></span></button><button class="add" id="tasknote-add" aria-label="New note" title="New note"></button></div>
       <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-tasknotes" data-empty="None yet: + makes one."></div></div>
     </section>
-    <!-- the Rules part: one Lint rules entry that opens the Rules page, then the notepads -->
     <section class="group" data-group="notepads">
       <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Notepads</span><span class="fold-sum"></span></button><button class="add" id="notepad-add" aria-label="New notepad" title="New notepad: guidelines every task follows"><span class="icon leading-none text-lg" aria-hidden="true">add</span></button></div>
       <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-notepads" data-empty="None yet: + makes one."></div></div>
     </section>
-    <!-- the Skills part: skills.js puts one section per skills folder (skills:<plugin>) before this one -->
     <section class="group" data-group="builtin">
       <button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Built into Claude Code</span><span class="fold-sum"></span></button>
       <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-builtin"></div></div>
@@ -89,7 +85,6 @@
   </aside>
   <div id="resizer" class="sash" role="separator" aria-orientation="vertical" aria-label="Side bar width" title="Drag to resize; double-click for the usual width"></div>
 
-  <!-- The main column: the editor groups (docs.js draws one card per group into #groups), then the panel under them. -->
   <div id="main">
     <div id="groups" aria-label="Editor groups"></div>
     <div id="panel-sash" class="sash sash-h" role="separator" aria-orientation="horizontal" aria-label="Panel height" title="Drag to resize; double-click for the usual height" hidden></div>
@@ -101,8 +96,6 @@
 
   <section id="board" data-task-area class="flex p-4 outline-none" role="dialog" aria-label="Tasks" tabindex="-1" hidden></section>
 
-  <!-- The pages there is one of in the window (the chat, settings, a change, a note): each waits here and is moved
-       into the editor group whose tab shows it (docs.js). A file's page is made per group, so two groups show two files. -->
   <div id="pages" hidden>
     <div id="page-chat" class="view">
     <div id="views">
@@ -162,7 +155,6 @@
   </div>
 
   <div id="links-panel" hidden></div>
-  <!-- The command center's list (shell.js): the tasks opened in this app (tasks.js paints #grp-tasks), then the commands. -->
   <div id="task-quick" data-task-area role="dialog" aria-label="Switch task" class="box-border flex flex-col gap-0.5 overflow-y-auto rounded-large bg-surface-container-high p-2 font-sans shadow-level-2" hidden>
     <div class="px-3 pb-1 pt-2 text-label-medium text-on-surface-variant">Switch task</div>
     <div class="flex flex-col gap-0.5" id="grp-tasks"></div>
@@ -224,6 +216,7 @@
 <script src="editor.js"></script>
 <script src="viz.js"></script>
 <script src="settings.js"></script>
+<script src="refresh.js"></script>
 <script src="app.js"></script>
 <script src="paneview.js"></script>
 <script src="shell.js"></script>
@@ -245,5 +238,9 @@
 <script src="tasks.js"></script>
 <script src="composer.js"></script>
 <script src="suggest.js"></script>
+<script src="start.js"></script>
+<script src="progress.js"></script>
+<script src="notes.js"></script>
+<script src="menus.js"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The team's own words and the group's state, joined into a note by value. No AI.
+USAGE = """The team's own words and the group's state, joined into a note by value. No AI.
 
 A note may use the team's words (builder, tester, plan, brief ...): the script that owns their meaning shows it under
 the note, so the writer never has to spend its word budget on them or invent a substitute name.
@@ -19,19 +19,17 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from plan import plan_parts, read_plan  # noqa: E402  plan.md has one reader
+from plan import plan_parts, read_plan
 
 RULES = Path(os.environ.get("READABLE_RULES", os.path.expanduser("~/.claude/readable/rules.md")))
 SHORTHAND = Path(os.environ.get("READABLE_SHORTHAND", os.path.expanduser("~/.claude/readable/shorthand.md")))
-OWN = Path(__file__).resolve().parent.parent / "roles/words.md"  # the skill's own nouns the shared list lacks
+OWN = Path(__file__).resolve().parent.parent / "roles/words.md"
 ROLES = ("coordinator", "builder", "tester")
 LEAD = re.compile(r"^(the|a|an|this|that|our|your|its|both|no) ", re.I)
-# A one-word entry (brief, point, case ...) is also an everyday word; it is the team's noun when a determiner leads it.
 NOUN = r"(?:the|a|an|one|this|that|each|every|its|your|my|our|no|first|next|last|\d+)\s+"
 
 
 def rows(path, section=None):
-    """Cells of each markdown table row in a file (or in one '## section' of it); header and rule rows left out."""
     try:
         text = path.read_text()
         if section:
@@ -47,15 +45,20 @@ def rows(path, section=None):
 
 
 def known_terms():
-    """{term: meaning}: the shared word list, the approved shorthands and the skill's own nouns (read only)."""
     terms = {c[0]: c[1] for c in rows(RULES, "## Word list")}
     terms.update({c[0]: c[1] for c in rows(SHORTHAND) if len(c) >= 3 and "approved" in c[2].lower()})
     terms.update({c[0]: c[1] for c in rows(OWN)})
     return terms
 
 
+def task_words(g):
+    if not (Path(g) / "ai_sloth.db").exists():
+        return {}
+    import db
+    return {w["word"]: w["meaning"] for w in db.list_words(g) if w["state"] != "new"}
+
+
 def plan_state(g):
-    """The plan by value: its version, whether the user agreed, and what it changes. None when there is no plan."""
     p = read_plan(g / "plan.md")
     if not p or not p["version"]:
         return None
@@ -78,19 +81,17 @@ def used(term, text):
 
 
 def explained(term, text):
-    """The note itself says what the term is, in brackets right after it: 'ABC-12 (the login timeout bug)'."""
     return bool(re.search(rf"(?<![\w-]){re.escape(term)}s?\s*\((?!s\))", text, re.I))
 
 
 def words(text, g, flagged=()):
-    terms, out = known_terms(), {}
+    terms, out = {**known_terms(), **task_words(g)}, {}
     low = {t.lower(): t for t in terms}
     title = ""
     try:
         title = json.loads((g / "group.json").read_text()).get("task_title") or ""
     except (OSError, ValueError):
         pass
-    # State the script owns: the plan and the task's own id, by value.
     state = {}
     plan = None if os.environ.get("WORDS_SKIP") == "plan" else plan_state(g)
     if plan:
@@ -102,8 +103,6 @@ def words(text, g, flagged=()):
         if term not in out and not explained(term, text):
             out[term] = meaning
 
-    # Always: names that are unmistakably the team's (the roles, any multi-word entry, a one-word entry used as a
-    # noun) and the script's own state.
     for t, m in terms.items():
         if t.lower() in state:
             continue
@@ -113,7 +112,6 @@ def words(text, g, flagged=()):
     for t, m in state.items():
         if used(t, text) >= 0:
             add(t, m)
-    # What the cold reader flagged: explained from the tables where they can be; the rest goes back to the writer.
     unresolved = []
     for f in flagged:
         key = LEAD.sub("", f.strip().lower())
@@ -137,8 +135,6 @@ STATE_WORDS = {"working": "🔄 working", "waiting": "⏳ waiting for you (a que
 
 
 def status_table(g, progress):
-    """The table of a status note, from group_read.progress rows: | Session | Doing | Plan row | Progress |, one line per
-    session and helper, then every plan row no session is on: done, not started, or started with nobody on it now."""
     cell = lambda t: str(t).replace("|", "/").replace("\n", " ").strip() or "—"
     lines = ["| Session | Doing | Plan row | Progress |", "|---|---|---|---|"]
     shown = set()
@@ -181,12 +177,12 @@ def status_table(g, progress):
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
-        sys.exit(__doc__)
+        sys.exit(USAGE)
     if sys.argv[2:] == ["--state"]:
         plan = plan_state(Path(sys.argv[1])) or ""
-        print(json.dumps({"plan": plan, "agreed": ", agreed " in plan, "meanings": known_terms()}, ensure_ascii=False))
+        print(json.dumps({"plan": plan, "agreed": ", agreed " in plan, "meanings": {**known_terms(), **task_words(Path(sys.argv[1]))}}, ensure_ascii=False))
     elif sys.argv[2:] in (["--progress"], ["--status"]):
-        import group_read as R  # herdr and the transcripts: only these commands need them
+        import group_read as R
         g = Path(sys.argv[1])
         rows = R.progress(g, g.name, R.roles_of(R.load(g / "group.json", {})))
         print("\n".join(status_table(g, rows)) if sys.argv[2] == "--status" else json.dumps(rows, ensure_ascii=False))

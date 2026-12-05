@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The parts a report must have when the user asked for detail (group.sh check-report <file> --form <form>).
+HELP = """The parts a report must have when the user asked for detail (group.sh check-report <file> --form <form>).
 
   report_form.py <report.md> <detail|again|how> [<group folder>]
       prints one problem per line ("- ..."); nothing when the report passes. With the group folder, the values of the
@@ -30,7 +30,6 @@ SECRETS = [
     (re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s/:@]+:(?!\*\*\*@)[^\s/@]+@", re.I), "a password in a connection address"),
     (re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"), "an AWS access key id"),
     (re.compile(r"\b(?:ghp_[A-Za-z0-9]{16,}|github_pat_\w{16,}|xox[bp]-[\w-]{10,}|sk-[\w-]{16,})"), "a GitHub, Slack or API token"),
-    # letters and digits mixed, 32 or more with no break: a key or a hash. A path breaks at its slashes, a name has no digit.
     (re.compile(r"(?=[A-Za-z0-9+_=-]{32,})(?=[^\s/.]*\d)(?=[^\s/.]*[A-Za-z])[A-Za-z0-9+_=-]{32,}"), "a long key-like run of characters"),
 ]
 
@@ -40,9 +39,7 @@ def name(heading):
 
 
 def problems(text, form, saved=None):
-    """saved: {secret name: value} of the task's saved secrets; a line holding a value is refused by the name."""
     lines = text.splitlines()
-    # shortcut: a value's lines under 6 characters are not looked for (they would match ordinary words); raise if one leaks
     parts = {part.strip(): n for n, v in (saved or {}).items() for part in v.splitlines() if len(part.strip()) >= 6}
     heads = [(i, l[3:].strip()) for i, l in enumerate(lines, 1) if l.startswith("## ")]
     names = [name(h) for _, h in heads]
@@ -94,7 +91,7 @@ def problems(text, form, saved=None):
 
 if __name__ == "__main__":
     if len(sys.argv) not in (3, 4) or sys.argv[2] not in ("detail", "again", "how"):
-        sys.exit(__doc__)
+        sys.exit(HELP)
     saved = {}
     if len(sys.argv) == 4:
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
