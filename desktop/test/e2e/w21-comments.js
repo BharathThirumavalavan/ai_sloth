@@ -92,7 +92,7 @@ module.exports = (step, T) => {
   step('w21 comments show in the change too, on the side of the text they were made on', async () => {
     fs.appendFileSync(FILE, [
       line({ id: 'k20', by: 'reviewer:thermos', file: 'app/reminders.js', line: 1, side: 'new', kind: 'review', severity: 'major', blocking: true, body: 'New text, first line.', status: 'open' }),
-      line({ id: 'k21', by: 'reviewer:sonarqube', file: 'app/reminders.js', line: 1, side: 'old', kind: 'review', severity: 'minor', body: 'Old text, first line.', status: 'open' }),
+      line({ id: 'k21', by: 'lint', file: 'app/reminders.js', line: 1, side: 'old', kind: 'review', severity: 'minor', body: 'Old text, first line.', status: 'open' }),
     ].join('\n') + '\n');
     await T.openTab('scm');
     await T.until('the changes are listed', `!!([...document.querySelectorAll('#grp-changes .scm-file')].find((f) => f.dataset.path === 'app/reminders.js'))`, 10000);

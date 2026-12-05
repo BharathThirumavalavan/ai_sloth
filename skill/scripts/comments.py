@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-HELP = """Review comments on the task's code (ai_sloth tasks): reviewers, SonarQube, lint and agents put findings on diff lines,
+HELP = """Review comments on the task's code (ai_sloth tasks): reviewers, lint and agents put findings on diff lines,
 and the user resolves, closes or assigns each one. One store, <group>/comments.jsonl: one JSON line per change, the
 latest line per id wins. The window and the sessions' tools (notepad_mcp.py) both come through here.
 
@@ -17,7 +17,6 @@ Only the user resolves, closes, cancels, assigns, or accepts "resolved_by_ai"; a
   comments.py delete <group> <id> <by>                              an info comment: the user, or the session that wrote it;
                                                                      the user's own comment of any kind (the window undoes it)
   comments.py assign <group> <id> <role>                             the user only: prints the line to send the coordinator
-  comments.py sonar <group> <changed-issues.json> [<repo folder in the task>]   sonar-review's findings as comments
   comments.py lint <group>                                           the changed files against Lint rules.json, as lint comments"""
 import json
 import os
@@ -34,8 +33,6 @@ from disk import now
 KINDS = ("review", "lint", "info")
 SEVERITIES = ("blocker", "major", "minor", "info")
 STATUSES = ("open", "replied", "resolved", "resolved_by_ai", "closed", "cancelled")
-SONAR = {"BLOCKER": "blocker", "CRITICAL": "major", "HIGH": "major", "MAJOR": "major", "MEDIUM": "major",
-         "MINOR": "minor", "LOW": "minor", "INFO": "info"}
 
 
 def store(g):
@@ -307,16 +304,6 @@ def lint_changed(g, only=None):
     return {"comments": out, "missing": missing}
 
 
-def from_sonar(g, issues, folder=""):
-    out = []
-    for i in issues:
-        file = str(Path(folder, i.get("file") or ""))
-        r, why = add(g, "reviewer:sonarqube", file, i.get("line") or 1, f"{i.get('message', '')} ({i.get('type', '')})".strip(),
-                     kind="review", rule=i.get("rule"), severity=SONAR.get(str(i.get("severity", "")).upper(), "info"))
-        out.append(r or {"problem": why, "issue": i})
-    return out
-
-
 def options(rest, flags=()):
     out, i = {}, 0
     while i < len(rest):
@@ -351,15 +338,13 @@ def main(argv):
             why = None if rec else why
         elif cmd == "lint" and len(argv) == 2:
             out = lint_changed(g)
-        elif cmd == "sonar" and len(argv) in (3, 4):
-            out = from_sonar(g, json.loads(Path(argv[2]).read_text()), argv[3] if len(argv) == 4 else "")
         else:
             print(HELP, file=sys.stderr)
             return 2
     except ValueError as e:
         print(json.dumps({"problems": [f"{e}; line numbers are whole numbers."]}))
         return 1
-    if cmd not in ("list", "sonar", "lint") and out is None:
+    if cmd not in ("list", "lint") and out is None:
         print(json.dumps({"problems": [why]}))
         return 1
     print(json.dumps(out, ensure_ascii=False))

@@ -392,7 +392,7 @@
     return commentShell({ author, icon: glyph, line, text, blocking: true, badge: statusBadge({ role: 'fail', label: severity, icon: null, small: true }) }, actions);
   }
 
-  function infoComment({ author = 'SonarQube', icon: glyph = 'monitoring', text = '', line, onDelete } = {}) {
+  function infoComment({ author = 'Reviewer', icon: glyph = 'info', text = '', line, onDelete } = {}) {
     return commentShell({ author, icon: glyph, line, text, badge: statusBadge({ role: 'info', label: 'Info', icon: null, small: true }) },
       h('div', {}, button({ label: 'Delete', icon: 'delete', variant: 'quiet', onClick: () => onDelete?.() })));
   }

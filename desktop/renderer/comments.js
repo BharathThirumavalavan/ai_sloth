@@ -65,11 +65,7 @@ function addZone(ed, info, after, content) {
   info.zones.push({ id, ro });
 }
 
-const BRANDS = { sonarqube: 'SonarQube' };
-const who = (by) => {
-  const name = String(by).replace(/^(agent|reviewer):/, '');
-  return by === 'user' ? 'You' : BRANDS[name] || capital(name.replaceAll('-', ' '));
-};
+const who = (by) => (by === 'user' ? 'You' : capital(String(by).replace(/^(agent|reviewer):/, '').replaceAll('-', ' ')));
 
 async function act(id, action, extra = {}) {
   const r = await api.call('comment_do', { id, action, ...extra });
@@ -131,7 +127,7 @@ async function deleteOwn(c) {
 
 function commentCard(c) {
   const author = who(c.by), own = ownEditable(c);
-  const card = c.kind === 'info' ? M3.infoComment({ author, icon: c.by === 'reviewer:sonarqube' ? 'monitoring' : 'info', text: '', line: c.line, onDelete: () => act(c.id, 'delete') })
+  const card = c.kind === 'info' ? M3.infoComment({ author, text: '', line: c.line, onDelete: () => act(c.id, 'delete') })
     : commentView({ author, at: c.at, badge: stateChip(c), body: c.body, onEdit: own && ((t) => act(c.id, 'edit', { text: t })), onDelete: own && (() => deleteOwn(c)),
       extra: [...repliesOf(c), c.assignee && h('div', { class: 'text-label-medium text-on-surface-variant', text: `Assigned to ${capital(c.assignee)}` })] });
   if (c.kind === 'info') card.querySelector('p').replaceWith(mdOf(c.body), ...repliesOf(c));

@@ -910,7 +910,7 @@ doc_shell="$(jq -nc --arg c "$GS doc $IE add user T x" --arg d "$WE" '{tool_name
 check "end to end, docs: no session writes a document directly, or through the shell" 'said "$(standin builder PreToolUse "$doc_write")" | grep -q . && said "$(standin builder PreToolUse "$doc_shell")" | grep -q "add_doc and update_doc tools"'
 
 lint_call="$(jq -nc --arg c "$GS comment $IE lint" --arg d "$WE" '{tool_name: "Bash", tool_input: {command: $c}, cwd: $d}')"
-check "end to end, review: the tester may turn lint and SonarQube into comments from its shell; they write as lint and SonarQube" '[ -z "$(standin tester PreToolUse "$lint_call")" ] && "$GS" comment $IE lint | jq -e "has(\"comments\") and has(\"missing\")" >/dev/null && printf "%s" "[{\"severity\": \"MAJOR\", \"type\": \"CODE_SMELL\", \"file\": \"b.ts\", \"line\": 1, \"message\": \"Rename this\", \"rule\": \"ts:S100\"}]" >"$T/sonar.json" && "$GS" comment $IE sonar "$T/sonar.json" api | jq -e ".[0].by == \"reviewer:sonarqube\" and .[0].blocking" >/dev/null'
+check "end to end, review: the tester may turn lint findings into comments from its shell" '[ -z "$(standin tester PreToolUse "$lint_call")" ] && "$GS" comment $IE lint | jq -e "has(\"comments\") and has(\"missing\")" >/dev/null'
 hand; "$GS" stage $IE sign "plan again" >/dev/null; stage_card 3 "plan approved" >/dev/null
 hand; "$GS" stage $IE sign "built" >"$T/sign3.out" 2>&1; stage_card 4 "built" >/dev/null
 check "build check: Implement's sign-off runs rules.py build-check and shows what it said, never refusing the sign-off" 'grep -q "^build check: " "$T/sign3.out" && grep -q "signed off stage 3" "$T/sign3.out" && [ "$(jq .stage "$GE/stage.json")" = 4 ]'
