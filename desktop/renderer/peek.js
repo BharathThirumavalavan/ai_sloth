@@ -1,25 +1,22 @@
 'use strict';
 
 const peekSession = document.getElementById('peek-session');
-const sessionTab = (role, smith = false) => ({ kind: smith ? 'smith' : 'session', key: `${smith ? 'smith' : 'session'}:${role}`, role });
-const isSessionTab = (t) => t?.kind === 'session' || t?.kind === 'smith';
-for (const [kind, smith] of [['session', false], ['smith', true]]) {
-  Tabs.register(kind, { view: 'peek', page: '#page-session', hides: true, glyph: smith ? 'smart_toy' : 'terminal', paint: () => {},
-    name: (t) => (smith ? 'Agent Smith' : capital(t.role)), title: (t) => (smith ? `Agent Smith, asked by the ${t.role}` : `The ${t.role}'s Claude Code session`),
-    icon: () => M3.icon(smith ? 'smart_toy' : 'terminal', { size: 16 }) });
-}
+const sessionTab = (role) => ({ kind: 'session', key: `session:${role}`, role });
+const isSessionTab = (t) => t?.kind === 'session';
+Tabs.register('session', { view: 'peek', page: '#page-session', hides: true, glyph: 'terminal', paint: () => {},
+  name: (t) => capital(t.role), title: (t) => `The ${t.role}'s Claude Code session`, icon: () => M3.icon('terminal', { size: 16 }) });
 
 function peekShown() {
   const page = $('#page-session'), g = !page.hidden && [...G.values()].find((x) => x.body === page.parentElement), t = g && activeTab(g.id);
-  return isSessionTab(t) ? { role: t.role, smith: t.kind === 'smith' } : null;
+  return isSessionTab(t) ? { role: t.role } : null;
 }
 
-function openSession(role, smith = false) {
-  const tab = sessionTab(role, smith), g = Layout.groupOf(S.layout, tab.key);
+function openSession(role) {
+  const tab = sessionTab(role), g = Layout.groupOf(S.layout, tab.key);
   return g ? setLayout(Layout.activate(S.layout, g.id, tab.key)) : openTab(tab);
 }
-function hideSession(role, smith = false) {
-  const key = sessionTab(role, smith).key, g = Layout.groupOf(S.layout, key);
+function hideSession(role) {
+  const key = sessionTab(role).key, g = Layout.groupOf(S.layout, key);
   if (g) closeTab(key, g.id);
 }
 
@@ -187,9 +184,8 @@ function peekChanged() {
   S.peek = null;
   S.peekAsked++;
   if (!S.role) return;
-  (S.smith ? paintSmith : paintPeek)();
-  if (S.smith) sayBox.input.focus();
-  else if (!S.terms.get(S.role)?.live) $('#peek-screen').focus({ preventScroll: true });
+  paintPeek();
+  if (!S.terms.get(S.role)?.live) $('#peek-screen').focus({ preventScroll: true });
 }
 
 function showPeek(role) {
@@ -306,10 +302,10 @@ async function answer(n) {
 }
 
 async function sayToSession(line) {
-  const { role, smith } = S;
+  const { role } = S;
   if (!role) return;
-  status(`Sending to the ${smith ? `${role} for Agent Smith` : role}…`);
-  const r = await api.call('send', { line, files: [], role, smith, plan_version: null });
+  status(`Sending to the ${role}…`);
+  const r = await api.call('send', { line, files: [], role, plan_version: null });
   if (!r.ok && !sayBox.input.value) sayBox.input.value = line;
   say(r);
   refreshTeam();
@@ -318,27 +314,6 @@ async function sayToSession(line) {
 const sayBox = M3.chatInput({ onSend: sayToSession });
 sayBox.input.id = 'peek-say';
 $('#page-session').append(sayBox);
-
-function showSmith(role) {
-  openSession(role, true);
-  const box = $('#peek-screen');
-  box.scrollTop = box.scrollHeight;
-}
-
-function paintSmith() {
-  const role = S.role, chat = S.team?.team?.[role]?.smith || [];
-  keyed(peekSession, ['smith'], () => []);
-  keyed($('#peek-info'), ['smith', role], () => []);
-  $('#peek-label').hidden = false;
-  $('#peek-label-left').textContent = `asked by the ${role}`;
-  $('#peek-label-right').textContent = plural(chat.length, 'question');
-  sayBox.hidden = false;
-  Object.assign(sayBox.input, { placeholder: 'Ask Agent Smith something', ariaLabel: 'Ask Agent Smith something' });
-  keyed($('#peek-screen'), ['smith', role, chat], () => (chat.length ? screenLines(chat.flatMap(([q, a, instead]) => [
-    ...(q.split('\n').map((l, i) => (i ? `  ${l}` : `❯ ${l}`))),
-    ...((a || instead || '… waiting for the answer').split('\n').map((l, i) => (i ? `     ${l}` : `  ⎿  ${l}`))), '']))
-    : h('div', { class: 'label', text: 'No chat yet.' })));
-}
 
 function wirePeek() {
   let perfAt = 0;

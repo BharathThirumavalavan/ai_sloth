@@ -162,7 +162,7 @@ const DOCK = { stamp: null, asks: [], check: null, pub: null, cases: [], scope: 
 const stepNow = () => String(S.st?.stages?.[S.st?.stage] ?? '').toLowerCase();
 const tried = async (cmd, args = {}) => { const r = await api.call(cmd, args); return r && !r.error && r.ok !== false ? r : null; };
 const quoteInChat = (text) => { REPLY.quote = { text, at: null }; paintStrip(); msg.focus(); };
-const sendLine = (line) => api.call('send', { line, files: [], role: null, smith: false, plan_version: null });
+const sendLine = (line) => api.call('send', { line, files: [], role: null, plan_version: null });
 
 function loadDock() {
   if (!S.st || DOCK.stamp === S.st.stamp) return;

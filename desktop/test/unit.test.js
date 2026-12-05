@@ -108,11 +108,10 @@ test('the Skills part is kept as the side bar\'s part; a skill\'s tab opens agai
   assert.deepEqual(keys(Layout.layoutOf({ groups: [{ id: 'g1', tabs: [{ kind: 'skill', key: 'skill:x' }] }] }), 'g1'), '', 'a skill tab without its skill is dropped');
 });
 
-test('a session\'s tab and its Agent Smith chat\'s open again from a saved layout, each with its role', () => {
-  let l = Layout.open(Layout.layoutOf({}), { kind: 'session', key: 'session:builder', role: 'builder' });
-  l = Layout.open(l, { kind: 'smith', key: 'smith:builder', role: 'builder', extra: 1 });
+test('a session\'s tab opens again from a saved layout, with its role', () => {
+  const l = Layout.open(Layout.layoutOf({}), { kind: 'session', key: 'session:builder', role: 'builder', extra: 1 });
   assert.deepEqual(Layout.layoutOf(JSON.parse(JSON.stringify(l))).groups[0].tabs.slice(1),
-    [{ kind: 'session', key: 'session:builder', role: 'builder' }, { kind: 'smith', key: 'smith:builder', role: 'builder' }]);
+    [{ kind: 'session', key: 'session:builder', role: 'builder' }]);
   assert.deepEqual(keys(Layout.layoutOf({ groups: [{ id: 'g1', tabs: [{ kind: 'session', key: 'session:x' }] }] }), 'g1'), '', 'a session tab without its role is dropped');
 });
 

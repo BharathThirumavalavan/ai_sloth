@@ -1,6 +1,6 @@
 (function (root) {
   const ACTIVITIES = ['chat', 'code', 'search', 'scm', 'notes', 'rules', 'skills', 'settings'];
-  const KINDS = { chat: [], settings: [], results: [], rules: [], 'skill-import': [], newtask: [], file: ['path'], doc: ['href'], diff: ['repo', 'path', 'letter'], note: ['id'], 'note-edit': ['id'], skill: ['full'], taskdoc: ['slug'], session: ['role'], smith: ['role'], shell: ['name'],
+  const KINDS = { chat: [], settings: [], results: [], rules: [], 'skill-import': [], newtask: [], file: ['path'], doc: ['href'], diff: ['repo', 'path', 'letter'], note: ['id'], 'note-edit': ['id'], skill: ['full'], taskdoc: ['slug'], session: ['role'], shell: ['name'],
     progress: [], start: [], helpers: ['role'], issue: ['issue'], issues: [], comments: [], notes: [] };
   const MAYBE = { diff: ['stage', 'commit'], settings: ['page'] };
   const SINGLE = new Set(['chat', 'settings', 'results', 'rules', 'skill-import', 'newtask', 'comments', 'notes']);

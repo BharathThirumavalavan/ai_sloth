@@ -198,7 +198,7 @@ tasks started with `claude-group`.
 | A card names one exact action; a change is a new version | `cards.py` (form, and a check against the real state: staged files, branch, plan version, Linear team) |
 | An answer counts only for the newest version and the very content on screen, once | `bridge.py card_answer` (the card's fingerprint), `card-answers.jsonl` |
 | The action runs only for an approved card, once | `group.sh do` → `cards.py do`, `card-used.jsonl` |
-| No commit, push, pull request or post without a matching approved card | a guard in every session (`cards.py gate`, a PreToolUse hook): shell commands, the Linear comment tool, the Slack send tools, Agent Smith requests |
+| No commit, push, pull request or post without a matching approved card | a guard in every session (`cards.py gate`, a PreToolUse hook): shell commands, the Linear comment tool, the Slack send tools |
 | A typed "yes" or "go" approves nothing; a note or plan may not ask for one | `bridge.py send`, `group.sh` note and plan checks |
 
 This stops a session acting without a yes by mistake, drift or misreading. It does not stop a hostile process of the
