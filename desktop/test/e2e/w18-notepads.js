@@ -82,7 +82,7 @@ module.exports = (step, T) => {
     T.key('s', ['control']);
     await T.until('saved; the engine gave the new rule its id, in the editor and the preview', `!document.querySelector('.doc-tab.on').classList.contains('dirty') && ${ED}.getValue().includes('- P1 Every plan says its effort.') && [...document.querySelectorAll('#pad-body .pad-text li')].some((l) => l.textContent.startsWith('P1 Every plan says its effort.'))`);
     assert.equal(fs.readFileSync(path.join(NP, 'Planning guidelines.md'), 'utf8'), `${PLANNING}- P1 Every plan says its effort. \`check: effort-reason\`\n| Review | Two people read it |\n`);
-    assert.equal(await T.text('#status'), '✓ Saved the notepad Planning guidelines. New rules got the ids P1.');
+    assert.equal(await T.js(`return document.querySelector('#status').title`), 'Saved the notepad Planning guidelines. New rules got the ids P1.');
     await T.until('the notepad counts its new rule', `document.querySelector('#grp-notepads [data-id="global:Planning guidelines.md"]')?.title === 'Planning guidelines.md: shared by every task · 1 rule'`);
     await T.js(`Tabs.close(${JSON.stringify(KEY)})`);
   });
@@ -172,7 +172,7 @@ module.exports = (step, T) => {
     await shots('w18-waiver');
     await sleep(800);
     await T.click('#card [data-step="approve"]');
-    await T.statusIs('approved', `✓ Approved: ${spec.title}.`);
+    await T.statusIs('approved', `Approved: ${spec.title}.`);
     assert.deepEqual((({ id, choice }) => [id, choice])(fx.rows('card-answers.jsonl').at(-1)), [made.id, 'approve']);
   });
 

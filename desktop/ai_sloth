@@ -27,7 +27,7 @@ named() { jq -r --arg d "$(basename "$1" | sed 's/^sloth-//')" '.name // $d' "$1
 
 usage() { sed "s/\bai_sloth\b/$ME/g" <<'EOF'
 ai_sloth: AI sessions for one task (three by default: coordinator, builder, tester), and the desktop window to talk
-to them. It works in a folder you name, or makes the task's folder with a git worktree per repository.
+to them. It works in the folder you name.
 
   ai_sloth start [id] [folder] [--low | --medium | --high | --custom | --preset <name>]
                                  start the sessions in the folder and open the window. No folder: the one you
@@ -36,13 +36,6 @@ to them. It works in a folder you name, or makes the task's folder with a git wo
                                  The preset says how many sessions start and each one's model and effort:
                                  low = one session that plans and builds, medium = the three (the default),
                                  high = the three on the strongest model, custom or a name = one of your own.
-                                 In a terminal with no folder named and no task here yet, it first asks: the task
-                                 name or issue link, the repositories or groups (blank: this folder as it is), each
-                                 repository's settings files, and whether to start the services. Repositories make
-                                 tasks/<ID> here with a worktree each on branch <id>: a frontend's port is the task
-                                 number, the others +1000 each.
-  ai_sloth start <name or issue link> --repos <repositories or groups> [--services yes|no] [--root <folder>]
-                                 the same without questions (settings files: skipped, or --answers - with JSON on stdin)
   ai_sloth [folder]              the same as start, for that folder:  ai_sloth .   ai_sloth ~/work/abc-123
   ai_sloth ls                    every task: its sessions' state and its folder
   ai_sloth status [id]           one task: each session's state, Claude session id and folder
@@ -65,8 +58,6 @@ to them. It works in a folder you name, or makes the task's folder with a git wo
   ai_sloth env-list <id> | -g    the names saved for the task (and for every task), never the values
   ai_sloth env-pull <id> [NAME]  copy one saved for every task into the task's own
   ai_sloth env-rm <id> NAME | -g NAME   delete one (asks first)
-  ai_sloth servers <id> [start|stop|status]   the services of the task's folder (each repository's, on its port)
-  ai_sloth test <id> [local|staging|live] [options]   the application's end-to-end suite for this task
   ai_sloth rm [id]               stop the sessions and delete the task's notes, plan and secrets. Your folder and
                                  its repositories are not touched.
   ai_sloth preset                every preset: its sessions, models and efforts; * marks the one new tasks start with
@@ -122,8 +113,6 @@ can_open() {  # everything a window needs, checked before any session is started
   [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || die "no screen to open a window on (this terminal has no desktop session)"
 }
 open_window() {  # open_window <group folder>
-  # a task named by an issue key: its Linear link is looked up once, in the background (nothing is changed in Linear)
-  ( "$GROUP" linear-link "$(basename "$1")" >/dev/null 2>&1 & )
   [ -z "${AI_SLOTH_NO_WINDOW:-}" ] || { echo "window not opened (AI_SLOTH_NO_WINDOW)"; return 0; }
   local flags=() helper="$APP/node_modules/electron/dist/chrome-sandbox"
   # Electron's own sandbox needs its helper owned by root (sudo chown root + chmod 4755 on it); until then, without.
@@ -143,16 +132,8 @@ resume() {  # resume <group folder> [session]: coordinator first, the others are
   done
 }
 
-# A new task's folder with its worktrees (worktree.sh, init_worktree's way): asked in a terminal, given by the window.
-# make_folder <task name or Linear link> <repositories or groups> [worktree.sh create options]: prints the folder.
-make_folder() {
-  local out; out="$(mktemp)"
-  "$CLAUDE_GROUP_SKILL/scripts/worktree.sh" create --task "$1" --repos "$2" "${@:3}" | tee "$out" >&2 || { rm -f "$out"; die "the task's folder was not made (said above); no session started"; }
-  sed -n 's/^folder //p' "$out" | tail -1; rm -f "$out"
-}
-
 start() {  # start [id] [folder]
-  local id="" cwd="" a g issue base i full="" preset="" want="" words=() repos="" have_repos="" wt=()
+  local id="" cwd="" a g issue base i full="" preset="" want="" words=()
   while [ $# -gt 0 ]; do
     a="$1"; shift
     [ -z "$want" ] || { preset="$a"; want=""; continue; }
@@ -160,29 +141,10 @@ start() {  # start [id] [folder]
       --low|--medium|--high|--custom) preset="${a#--}" ;;
       --preset) want=1 ;;
       --preset=*) preset="${a#--preset=}" ;;
-      --repos) repos="${1:-}"; have_repos=1; shift ;;
-      --services) wt+=(--start "${1:-no}"); shift ;;
-      --root) wt+=(--root "${1:?--root needs a folder}"); shift ;;
-      --answers) wt+=(--answers "${1:-}"); shift ;;
       -*) usage >&2; die "unknown option: $a" ;;
       *) words+=("$a") ;;
     esac
   done
-  # A new task in a terminal, with no folder named and none here yet: init_worktree's questions. Repositories make
-  # the task's folder with a worktree each; none means working in this folder as it is.
-  if [ -z "$have_repos" ] && [ ${#words[@]} -le 1 ] && { [ ${#words[@]} -eq 0 ] || [ ! -d "${words[0]}" ]; } \
-    && [ -t 0 ] && [ -t 1 ] && [ -z "${AI_SLOTH_NO_WINDOW:-}" ] && ! here "$PWD" >/dev/null; then
-    [ ${#words[@]} -eq 1 ] || { read -rp "1. Task name or Linear link [$(basename "$PWD")]: " a; [ -z "$a" ] || words=("$a"); }
-    read -rp "2. Repositories or groups, comma separated ($("$CLAUDE_GROUP_SKILL/scripts/worktree.sh" presets --json | jq -r '.groups | map(.name) | join(", ")'); blank: none, work in $PWD): " repos
-    [ -z "$repos" ] || have_repos=1
-  fi
-  if [ -n "$have_repos" ]; then
-    [ ${#words[@]} -eq 1 ] || [ -t 0 ] || die "a new task's folder needs its name or Linear link: $ME start <name or link> --repos <repositories or groups>"
-    [ ${#words[@]} -eq 1 ] || words=("$(basename "$PWD")")
-    can_open
-    cwd="$(make_folder "${words[0]}" "$repos" "${wt[@]}")"; [ -d "$cwd" ] || die "the task's folder was not made; no session started"
-    words=("$(basename "$cwd")" "$cwd")
-  fi
   case ${#words[@]} in  # by place: the id, then the folder. One word alone is the folder when it is one, else the id.
     0) ;;
     1) if [ -d "${words[0]}" ]; then cwd="${words[0]}"; else id="${words[0]}"; fi ;;
@@ -293,12 +255,6 @@ case "${1:-}" in
       list) store list "$g" ;;
       *) die "secret takes add NAME, list or rm NAME (--shared: the ones for every task)" ;;
     esac ;;
-  servers)  # servers <id> <start|stop|status>: the services of the task's folder
-    g="$(task "${2:-}")"; act="${3:-status}"; d="$(folder_of "$g")"
-    case "$act" in start|stop|status) ;; *) die "servers takes start, stop or status" ;; esac
-    if [ -f "$d/ports" ]; then "$CLAUDE_GROUP_SKILL/scripts/worktree.sh" "$act" "$d"; else "$GROUP" servers "$(basename "$g")" coordinator "$act"; fi ;;
-  test)  # test <id> [local|staging|live] [options]: the application's end-to-end suite for this task
-    g="$(task "${2:-}")"; shift; [ $# -eq 0 ] || shift; exec "$GROUP" e2e "$(basename "$g")" "$@" ;;
   start) shift; start "$@" ;;
   version|--version|-v) echo "$ME $(jq -r .version "$APP/package.json")" ;;  # the one place the version is kept
   ls)
@@ -358,8 +314,8 @@ Settings file: $cf$([ -f "$cf" ] || echo "  (not made yet: the defaults hold; ai
                      "steps"     the steps the window lists: [{"name", "when": start | plan_agreed | building | built |
                                  tested | done | pull_request_open | pull_request_merged | {"file": "reports/x.md"}}]
                      "side_bar"  the side bar's groups, in order: any of steps, changes, team, secrets, pad, files, tasks
-  "permissions"    what a task may be asked to approve, per kind of card (implement, commit, push, linear-comment,
-                   slack-message): ask (default) | ask-each-time (never "Approve always") | deny (no such card)
+  "permissions"    what a task may be asked to approve, per kind of card (implement, commit, push, pull-request,
+                   pull-request-edit): ask (default) | ask-each-time (never "Approve always") | deny (no such card)
   "pull_requests"  which pull requests count as a task's own
   "artifacts"      whether a task's artifact links are recorded
 
@@ -389,7 +345,7 @@ SETTINGS_HELP
     confirm "Delete ${issue#sloth-}? This stops its sessions and deletes its notes, plan, attachments and saved secrets ($g). Your folder $(folder_of "$g") is not touched." \
       || { echo "nothing deleted"; exit 0; }
     "$GROUP" stop "$issue" >/dev/null 2>&1 || true
-    for r in $(roles_of "$g") conversation; do "$HC" rm "$issue-$r" >/dev/null 2>&1 || true; done
+    for r in $(roles_of "$g"); do "$HC" rm "$issue-$r" >/dev/null 2>&1 || true; done
     for t in $("$HC" ls --all --label "shell=$issue" 2>/dev/null | jq -r '.terminals[].name' 2>/dev/null); do "$HC" rm "$t" >/dev/null 2>&1 || true; done  # the window's plain terminals
     d="$(folder_of "$g")"
     case "$g" in "$SPACES"/?*) rm -rf -- "$g" ;; *) die "refusing to delete $g: not under $SPACES" ;; esac

@@ -223,7 +223,7 @@ async function readPadEdit(t) {
 async function writePad(t, text) {
   const name = globalName(t.id), r = name ? await api.call('notepad_write', { name, text }) : await api.call('pad_edit', { id: t.id, text });
   if (!r.ok) return { error: r.error || r.status };
-  status(`✓ ${r.status}`, 'ok');
+  status(r.status, 'ok');
   if (!name) { await refreshState(true); return r; }
   GP.shown = null;
   await refreshGlobals();
@@ -333,7 +333,7 @@ async function savePad(e) {
   if (!r.ok) { $('#pad-error').textContent = r.error || r.status; return; }
   S.padFiles = [];
   togglePadNew(false);
-  status(`✓ ${r.status}`, 'ok');
+  status(r.status, 'ok');
   if (made) {
     GP.shown = null;
     await refreshGlobals();

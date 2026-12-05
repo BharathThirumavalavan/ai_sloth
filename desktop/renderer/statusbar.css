@@ -13,5 +13,3 @@
 #status .sb-x { flex: none; display: grid; place-items: center; width: 15px; height: 15px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
 #status .sb-x::before { content: 'close'; font: 400 13px/15px 'Material Symbols Rounded'; font-feature-settings: 'liga'; }
 #status .sb-x:hover { background: color-mix(in oklab, currentColor 22%, transparent); }
-
-.doc-tab.unread [data-part="label"]::after { content: ''; display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--color-secondary); vertical-align: middle; }

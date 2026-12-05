@@ -42,7 +42,7 @@ const PYTHON = process.env.AI_SLOTH_PY || [path.join(ROOT, 'python/bin/python3')
 const secrets = require('./secret_store')(PYTHON);
 const HC = process.env.HC || path.join(SKILL, 'scripts/hc');
 const WEB = /^https?:\/\//i;
-const COMMANDS = new Set(['notes_list', 'note_add', 'note_do', 'taskdocs_list', 'taskdoc_read', 'taskdoc_add', 'taskdoc_save', 'files_exist', 'comments_list', 'comment_add', 'comment_do', 'review_submit', 'whiteboard_load', 'whiteboard_save', 'state', 'team', 'peek', 'diff', 'send', 'answer', 'card_answer', 'permission_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'notepads_list', 'notepad_read', 'notepad_write', 'notepad_new', 'notepad_remove', 'notepad_check', 'rules_show', 'lint_repo', 'skills_list', 'skill_read', 'skill_save', 'skill_new', 'skill_remove', 'skill_usage', 'skills_import_list', 'skills_import','files_list', 'files_paths', 'files_read', 'files_write', 'files_new', 'files_move', 'files_delete', 'doc_read', 'search', 'replace', 'scm', 'commit_files', 'scm_pull', 'scm_sync', 'scm_fetch', 'scm_remotes', 'scm_push', 'scm_commit', 'scm_undo_commit', 'scm_rebase_abort', 'scm_branches', 'scm_checkout', 'scm_rename_branch', 'scm_delete_branch', 'scm_delete_remote_branch', 'scm_merge', 'scm_rebase', 'scm_remote_add', 'scm_remote_remove', 'scm_tag', 'scm_tag_delete', 'scm_push_tags', 'scm_stashes', 'scm_stash', 'scm_stash_do', 'scm_stash_clear', 'scm_stash_files', 'scm_worktrees', 'scm_worktree_add', 'scm_worktree_remove', 'scm_stage', 'scm_unstage', 'scm_discard', 'scm_ignore', 'settings_get', 'settings_check', 'settings_card', 'settings_do', 'steps_list', 'step_edit', 'progress_list', 'step_flow', 'step_start', 'step_back', 'step_glance', 'build_check', 'publish_card', 'publish_run', 'board_refresh', 'linear_write', 'ask_cards', 'ask_answer', 'address_read', 'words_list', 'word_do', 'words_in', 'decisions_list', 'learnings_list', 'learning_do', 'secrets_status', 'linear_team_issues']);
+const COMMANDS = new Set(['notes_list', 'note_add', 'note_do', 'taskdocs_list', 'taskdoc_read', 'taskdoc_add', 'taskdoc_save', 'files_exist', 'comments_list', 'comment_add', 'comment_do', 'review_submit', 'whiteboard_load', 'whiteboard_save', 'state', 'team', 'peek', 'diff', 'send', 'answer', 'card_answer', 'permission_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'notepads_list', 'notepad_read', 'notepad_write', 'notepad_new', 'notepad_remove', 'notepad_check', 'rules_show', 'lint_repo', 'skills_list', 'skill_read', 'skill_save', 'skill_new', 'skill_remove', 'skill_usage', 'skills_import_list', 'skills_import','files_list', 'files_paths', 'files_read', 'files_write', 'files_new', 'files_move', 'files_delete', 'doc_read', 'search', 'replace', 'scm', 'commit_files', 'scm_pull', 'scm_sync', 'scm_fetch', 'scm_remotes', 'scm_push', 'scm_commit', 'scm_undo_commit', 'scm_rebase_abort', 'scm_branches', 'scm_checkout', 'scm_rename_branch', 'scm_delete_branch', 'scm_delete_remote_branch', 'scm_merge', 'scm_rebase', 'scm_remote_add', 'scm_remote_remove', 'scm_tag', 'scm_tag_delete', 'scm_push_tags', 'scm_stashes', 'scm_stash', 'scm_stash_do', 'scm_stash_clear', 'scm_stash_files', 'scm_worktrees', 'scm_worktree_add', 'scm_worktree_remove', 'scm_stage', 'scm_unstage', 'scm_discard', 'scm_ignore', 'settings_get', 'settings_check', 'settings_card', 'settings_do', 'steps_list', 'step_edit', 'progress_list', 'step_flow', 'step_start', 'step_back', 'step_glance', 'build_check', 'publish_card', 'publish_run', 'ask_cards', 'ask_answer', 'address_read', 'words_list', 'word_do', 'words_in', 'decisions_list', 'learnings_list', 'learning_do', 'secrets_status']);
 const ICON = path.join(__dirname, 'icon.png');
 const OPENABLE = /\.(md|txt|log|json|jsonl|csv|diff|patch|html?|pdf|png|jpe?g|gif|webp|bmp|mp4|m4v|mov|webm|mkv|avi|ogv)$/i;
 const KINDS = { image: /\.(png|jpe?g|gif|webp|bmp|svg|avif|heic)$/i, video: /\.(mp4|m4v|mov|webm|mkv|avi|ogv)$/i };
@@ -606,35 +606,6 @@ function handlers() {
       .sort((a, b) => fs.statSync(path.join(b, 'group.json')).mtimeMs - fs.statSync(path.join(a, 'group.json')).mtimeMs)[0];
     return made ? { ok: switchTo(ctx, made) } : { ok: false, status: 'The task was started, but this window could not find it. Look in the list.' };
   });
-  const WT = path.join(SKILL, 'scripts/worktree.sh');
-  const REPOS = /^[A-Za-z0-9._-]+( *, *[A-Za-z0-9._-]+)*$/;
-  const wt = (args) => new Promise((resolve) => execFile(WT, args, { timeout: 30000 }, (err, out, errOut) => {
-    try { resolve(err ? { error: String(errOut || err.message).trim().split('\n').pop() } : JSON.parse(out)); } catch { resolve({ error: 'no answer' }); }
-  }));
-  handle('worktree:presets', () => wt(['presets', '--json']));
-  handle('worktree:files', (e, repos) => (REPOS.test(String(repos)) ? wt(['files', String(repos)]) : { error: 'not a list of repositories' }));
-  handle('tasks:make', async (e, spec) => {
-    const ctx = ctxOf(e), { task, repos, files, services, root, preset } = spec || {};
-    if (typeof task !== 'string' || !task.trim() || task.length > 200 || /[\n\r]/.test(task)) return { ok: false, status: 'Not started: give the task a name or its Linear link.' };
-    if (!REPOS.test(String(repos || ''))) return { ok: false, status: 'Not started: choose at least one repository or group.' };
-    if (preset != null && !/^[a-z][a-z0-9-]{0,23}$/.test(String(preset))) return { ok: false, status: 'Not started: that is not a preset\'s name.' };
-    let real;
-    try { real = path.isAbsolute(String(root)) && fs.statSync(root).isDirectory() && fs.realpathSync(root); } catch { real = null; }
-    if (!real) return { ok: false, status: 'Not started: choose the folder that holds tasks/ (and your main checkouts).' };
-    const answers = {};
-    for (const [k, v] of Object.entries(files || {})) {
-      if (!/^[A-Za-z0-9._-]+\/[^\n]{1,200}$/.test(k)) return { ok: false, status: 'Not started: a settings file is not one the form asked for.' };
-      if (v?.from && typeof v.from === 'string') answers[k] = { from: v.from };
-      else if (typeof v?.text === 'string' && v.text.length <= 1e6) answers[k] = { text: v.text };
-      else answers[k] = 'skip';
-    }
-    const r = await cli(ctx, ['start', task.trim(), '--repos', repos, '--services', services ? 'yes' : 'no', '--root', real, ...(preset ? ['--preset', String(preset)] : []), '--answers', '-'], JSON.stringify(answers), 30 * 60000);
-    if (!r.ok) return { ok: false, status: `Not started: ${r.said}` };
-    const made = fs.readdirSync(rootOf(ctx)).map((n) => taskFolder(ctx, n)).filter(Boolean)
-      .filter((f) => String(groupOf(f)?.cwd?.coordinator || '').startsWith(path.join(real, 'tasks') + path.sep))
-      .sort((a, b) => fs.statSync(path.join(b, 'group.json')).mtimeMs - fs.statSync(path.join(a, 'group.json')).mtimeMs)[0];
-    return made ? { ok: switchTo(ctx, made) } : { ok: false, status: 'The task was started, but this window could not find it. Look in the list.' };
-  });
   for (const [what, done] of [['stop', 'Stopped. Everything is kept; resume brings it back.'], ['resume', 'Resumed, with its history.']]) {
     handle(`tasks:${what}`, async (e, issue) => {
       const ctx = ctxOf(e), f = taskFolder(ctx, issue);
@@ -648,7 +619,7 @@ function handlers() {
     if (!f) return { ok: false, status: 'There is no such task.' };
     if (byFolder(f)) return { ok: false, status: `${named(f)} is open in a window. Switch to another task first.` };
     await cli(ctx, ['stop', path.basename(f)]);
-    for (const role of [...rolesIn(f), 'conversation']) await run(HC, ['rm', `${path.basename(f)}-${role}`]);
+    for (const role of rolesIn(f)) await run(HC, ['rm', `${path.basename(f)}-${role}`]);
     for (const t of await shellsOf(path.basename(f))) await run(HC, ['rm', t.name]);
     const cwd = groupOf(f)?.cwd?.coordinator || 'it worked in';
     await fs.promises.rm(f, { recursive: true, force: true });
@@ -796,9 +767,6 @@ else {
     handlers();
     desktopEntry();
     watchTasksList();
-    execFile(PYTHON, [path.join(SKILL, 'scripts/purge.py')], { timeout: 120000 }, (err, out) => {
-      if (err) errors.record('purge', err); else if (!out.includes('"skipped": []')) errors.record('purge', out);
-    });
     const group = first || lastTask() || startIn(dialog.showOpenDialogSync({ title: `${APP_NAME}: choose the folder to work in`, properties: ['openDirectory'] })?.[0]);
     if (!group) {
       dialog.showErrorBox(APP_NAME, `No task started. Start one with the folder to work in:\n\n  ${APP_NAME} <folder>     (or: cd <folder>, then ${APP_NAME})`);

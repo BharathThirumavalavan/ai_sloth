@@ -58,7 +58,7 @@ Needed on the machine first:
 |---|---|
 | Claude Code, logged in | The sessions themselves |
 | Node.js 22.12 or newer, with npm | The window (Electron 45 needs Node 22.12 or newer) |
-| python3 with venv | The talk app and the window's bridge |
+| python3 with venv | The window's bridge |
 | git, jq, gpg, uuidgen, bc, rsync, column | The session engine's scripts. On Ubuntu: `sudo apt install git jq gpg uuid-runtime bc rsync bsdextrautils python3-venv` |
 
 Then:
@@ -67,7 +67,7 @@ Then:
 cd ~/.local/share/claude-group/desktop && npm install
 npx install-electron --no          # npm install does not download Electron itself
 mkdir -p ~/.local/bin && ln -s ~/.local/share/claude-group/desktop/ai_sloth ~/.local/bin/ai_sloth
-python3 -m venv ~/.local/share/claude-group/venv && ~/.local/share/claude-group/venv/bin/pip install textual rich
+python3 -m venv ~/.local/share/claude-group/venv && ~/.local/share/claude-group/venv/bin/pip install -r desktop/requirements.txt
 ```
 
 On a new machine, `~/.local/bin` joins the path only at the next login: open a new terminal before typing `ai_sloth`.
@@ -118,7 +118,7 @@ ai_sloth stands on other people's work. Thank you to all of them.
 | [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme) | File and folder pictures (`renderer/icons/`, picked by `desktop/tools/vendor_icons.py`) | MIT |
 | [Mermaid](https://mermaid.js.org/) 11.12.0 | A report's diagrams and charts, served offline from `node_modules` | MIT |
 | [JetBrains Mono](https://www.jetbrains.com/lp/mono/), through [Fontsource](https://fontsource.org/) | The font | SIL Open Font Licence 1.1 |
-| [Textual](https://textual.textualize.io/) 8 and [Rich](https://github.com/Textualize/rich) 15 | The terminal talk app, whose reading code the window's bridge reuses | MIT |
+| [Rich](https://github.com/Textualize/rich) 15 | Notes rendered as markdown in the window's bridge | MIT |
 | [GnuPG](https://gnupg.org/) | Encrypts saved secrets | GPL |
 | [jq](https://jqlang.github.io/jq/) | JSON handling in the shell scripts | MIT |
 | [electron-builder](https://www.electron.build/) 26 | Builds the AppImage | MIT |

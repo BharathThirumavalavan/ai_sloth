@@ -96,9 +96,9 @@
     states((d) => M3.assistChip({ label: 'Open file', icon: 'description', disabled: d }), null),
     states((d) => M3.assistChip({ label: 'Open file', icon: 'description', elevated: true, disabled: d }), null));
   section('chip-input', 'Input chips',
-    row(cell('with icon', M3.inputChip({ label: 'agent-builder', icon: 'folder' })), cell('plain', M3.inputChip({ label: 'sense-frontend' }))));
+    row(cell('with icon', M3.inputChip({ label: 'api', icon: 'folder' })), cell('plain', M3.inputChip({ label: 'web-frontend' }))));
   section('text-field', 'Text field',
-    row(cell('empty', M3.textField({ label: 'Task name or Linear link', placeholder: 'PLA-123', icon: 'link' })),
+    row(cell('empty', M3.textField({ label: 'Task name', placeholder: 'reminder-fix', icon: 'link' })),
       cell('with a value', M3.textField({ label: 'File to copy', value: 'saved/app.cfg' })),
       cell('multiline, code', M3.textField({ label: 'Its content', rows: 3, mono: true, value: 'TOKEN_NAME=x' }))),
     row(cell('filled', M3.textField({ variant: 'filled', label: 'Name', placeholder: 'docs' })),
@@ -107,7 +107,7 @@
   section('dropdown', 'Dropdown',
     row(cell('compact', M3.dropdown({ label: 'Effort', options: [['low', 'low'], ['medium', 'medium'], ['high', 'high']], value: 'medium' })),
       cell('pill', M3.dropdown({ variant: 'pill', label: 'Commit', options: [['ask', 'Ask me'], ['allow', 'Allowed'], ['deny', 'Never']], value: 'ask' })),
-      cell('pill with icon', M3.dropdown({ variant: 'pill', icon: 'forum', label: 'Messages', options: [['', 'None'], ['slack', 'Slack']], value: 'slack' })),
+      cell('pill with icon', M3.dropdown({ variant: 'pill', icon: 'terminal', label: 'Sessions start with', options: [['claude', 'claude'], ['ccs claude', 'ccs claude']], value: 'claude' })),
       cell('outlined', M3.dropdown({ variant: 'outlined', label: 'Kind of notepad', options: [['md', '.md: Markdown'], ['html', '.html: HTML']] })),
       cell('filled', M3.dropdown({ variant: 'filled', label: 'Model', options: MODELS, value: 'sonnet' })),
       cell('placeholder', M3.dropdown({ label: 'Role', options: [['builder', 'builder'], ['tester', 'tester']], value: '', placeholder: 'Choose a role…' })),
@@ -122,7 +122,8 @@
       cell('on disabled', M3.switchControl({ label: 'Wrap lines', selected: true, disabled: true }))));
   section('checkbox', 'Checkbox',
     states((d) => M3.checkbox({ label: 'Include tests', disabled: d }), null),
-    states((d) => M3.checkbox({ label: 'Include tests', checked: true, disabled: d }), null));
+    states((d) => M3.checkbox({ label: 'Include tests', checked: true, disabled: d }), null),
+    states((d) => M3.checkbox({ label: 'Select all', mixed: true, disabled: d }), null));
 
   const files = [
     { id: 'ws', label: 'ai_sloth_workbench', icon: 'folder_open', iconClass: 'text-mist', folder: true, expanded: true },
@@ -185,7 +186,7 @@
       M3.header({ title: 'Settings', size: 'headline' })));
   section('brand', 'Top bar title',
     row(h('div', { class: 'flex h-10 items-center rounded-large bg-surface px-3 outline outline-outline-variant' },
-      M3.brandTitle({ src: 'brand/icon-original.png' }))));
+      M3.brandTitle({ src: 'brand/ai-sloth.svg' }))));
   section('card', 'Cards',
     row(...['elevated', 'filled', 'filled-high', 'outlined']
       .map((v) => cell(v, M3.card({ variant: v, title: 'Release steps', body: 'Six steps, two done.', onClick: () => {} }))),
@@ -286,14 +287,14 @@
         task('PLA-2221', 'Rate limit banner', ['B'], 'fail', 'Blocked')] }),
       M3.boardColumn({ title: 'Revisions' })),
     row(cell('agent avatar 24', M3.avatar({ initials: 'B', size: 24, agent: true })), cell('agent avatar 32', M3.avatar({ initials: 'B', agent: true }))));
-  const bar = { mode: 'HANDS-ON', folder: 'ai_sloth', step: 'Implementation', branch: 'pla-2216-retry', linear: 'PLA-2216', board: 'Board',
-    ports: [3000], session: 42, week: 18, errors: 0 };
+  const bar = { mode: 'HANDS-ON', folder: 'ai_sloth', step: 'Implementation', branch: 'pla-2216-retry', board: 'Board',
+    session: 42, week: 18, errors: 0 };
   section('status-bar', 'Status bar',
     h('div', { id: 'status-bar-demo', class: 'flex flex-col gap-3' }, M3.statusBar({ ...bar, onClick: (name) => console.log('status bar', name) }),
       M3.statusBar({ folder: 'ai_sloth', branch: 'main', errors: 2 }),
       (() => {
         const b = M3.statusBar(bar);
-        inState(b.querySelector('[data-item=linear]'), 'hover');
+        inState(b.querySelector('[data-item=board]'), 'hover');
         inState(b.querySelector('[data-item=step]'), 'focus');
         return b;
       })()));

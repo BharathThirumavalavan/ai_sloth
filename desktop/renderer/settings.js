@@ -12,16 +12,7 @@ const Settings = (() => {
     tested: 'When every piece of work is checked', done: 'When the full run passes, or a pull request is merged', pull_request_open: 'When the task has a pull request',
     pull_request_merged: 'When a pull request is merged', file: 'When a file appears' };
   const GROUP_WORDS = { steps: 'Steps', changes: 'Changed files', team: 'Team', secrets: 'Secrets', pad: 'Notepad', files: 'Files', tasks: 'Tasks' };
-  const KIND_LABELS = { implement: 'Starting work on a plan', commit: 'A commit', push: 'A push', 'pull-request': 'Opening a pull request', 'pull-request-edit': 'Changing a pull request\'s title and description', 'linear-comment': 'A comment on the task platform', 'slack-message': 'A message' };
-  const SERVICE_WORDS = { linear: 'Linear', slack: 'Slack' };
-  const SERVICE_ICONS = { linear: 'adjust', slack: 'tag' };
-  const SERVICE_OF = { 'linear-comment': 'task_platform', 'slack-message': 'messages' };
-  function inUse() {
-    const name = SS.data.task?.preset || SS.data.default;
-    return SS.data.presets.find((p) => p.name === name)?.connections || {};
-  }
-  const kindShown = (k, conn) => !SERVICE_OF[k] || !!conn[SERVICE_OF[k]];
-  const kindWords = (k, conn) => (SERVICE_OF[k] ? `${KIND_LABELS[k]} (${SERVICE_WORDS[conn[SERVICE_OF[k]]] || conn[SERVICE_OF[k]]})` : KIND_LABELS[k]);
+  const KIND_LABELS = { implement: 'Starting work on a plan', commit: 'A commit', push: 'A push', 'pull-request': 'Opening a pull request', 'pull-request-edit': 'Changing a pull request\'s title and description' };
   const PERMISSION_WORDS = { ask: 'Follows the slider', 'ask-each-time': 'Always ask me', deny: 'Never allow' };
   const SOURCE_WORDS = { yours: 'made by you' };
   const copy = (x) => JSON.parse(JSON.stringify(x));
@@ -38,7 +29,7 @@ const Settings = (() => {
   function drafts() {
     const d = SS.data, p = cur();
     SS.preset = p.name;
-    SS.draft = { agents: copy(p.agents), steps: copy(p.steps), connections: copy(p.connections || { task_platform: null, messages: null, tools: [] }) };
+    SS.draft = { agents: copy(p.agents), steps: copy(p.steps), connections: copy(p.connections || { tools: [] }) };
     for (const a of SS.draft.agents) a.card0 = a.role_text;
     const enforced = d.problem ? Object.fromEntries(d.kinds.map((k) => [k, 'ask-each-time'])) : d.permissions;
     SS.every = { default: d.default, side_bar: copy(d.side_bar), permissions: copy(enforced), pull_requests: copy(d.pull_requests), artifacts: copy(d.artifacts), session_command: d.session_command };
@@ -48,7 +39,7 @@ const Settings = (() => {
 
   async function open(page) {
     SS.data = await api.call('settings_get');
-    if (SS.data.error) return status(`✗ Could not read the settings: ${SS.data.error}`, 'bad');
+    if (SS.data.error) return status(`Could not read the settings: ${SS.data.error}`, 'bad');
     Object.assign(SS, { page: page || SS.page, open: null, sub: null, said: null, big: false });
     if (!SS.data.presets.some((p) => p.name === SS.preset)) SS.preset = SS.data.task?.preset && SS.data.presets.some((p) => p.name === SS.data.task.preset) ? SS.data.task.preset : SS.data.default;
     drafts();
@@ -62,7 +53,7 @@ const Settings = (() => {
     const r = await api.call('settings_do', { action, data });
     if (r.error) { SS.said = { ok: false, text: `Not saved: ${r.error}` }; return paint(); }
     SS.said = { ok: r.ok, text: r.status };
-    status(`${r.ok ? '✓' : '✗'} ${r.status}`, r.ok ? 'ok' : 'bad');
+    status(r.status, r.ok ? 'ok' : 'bad');
     if (r.ok) {
       SS.data = r.settings;
       then?.();
@@ -248,7 +239,6 @@ const Settings = (() => {
   function pagePart() {
     const mine = SS.scope === 'task' && SS.task ? SS.task.permissions : SS.every.permissions, mode = S.mode || { vibe: false };
     const live = SS.data.kinds.filter((k) => mine[k] !== 'deny');
-    const conn = inUse();
     const level = live.length ? LEVELS.find((l) => live.every((k) => mine[k] === l.want(k))) : null;
     return [pageHead('Human intervention', 'What a task may do without asking'), scopeSwitch('Every task'),
       h('div', { class: `st-slider${level ? '' : ' mix'}` },
@@ -259,8 +249,8 @@ const Settings = (() => {
         h('p', { class: 'st-sub text-body-small', text: level ? level.about : live.length ? 'Your own mix, set for each kind below.' : 'Nothing is allowed.' })),
       h('div', { class: 'st-list' },
         row('kinds', [M3.icon('tune', { size: 20, cls: 'text-primary' }), h('span', { text: 'For each kind of approval' }), h('span', { class: 'st-v st-badge', 'data-level-words': '', text: level ? level.words : live.length ? 'Your own mix' : 'Nothing is allowed' })], SS.sub === 'kinds', repaint(() => { SS.sub = SS.sub === 'kinds' ? null : 'kinds'; })),
-        SS.sub === 'kinds' ? [SS.data.kinds.filter((k) => kindShown(k, conn)).map((k) => h('div', { class: 'st-row static' }, h('span', { text: kindWords(k, conn) }),
-          select(mine[k], SS.data.permission_values.map((v) => [v, PERMISSION_WORDS[v]]), (v) => { mine[k] = v; paint(); document.querySelector(`[data-kind="${k}"]`)?.focus(); }, { variant: 'pill', 'aria-label': kindWords(k, conn), 'data-kind': k }))),
+        SS.sub === 'kinds' ? [SS.data.kinds.map((k) => h('div', { class: 'st-row static' }, h('span', { text: KIND_LABELS[k] }),
+          select(mine[k], SS.data.permission_values.map((v) => [v, PERMISSION_WORDS[v]]), (v) => { mine[k] = v; paint(); document.querySelector(`[data-kind="${k}"]`)?.focus(); }, { variant: 'pill', 'aria-label': KIND_LABELS[k], 'data-kind': k }))),
         ] : null,
         h('div', { class: 'st-row static' }, M3.icon('lock', { size: 20, cls: 'text-warn-icon' }), h('span', { text: 'A push to a repository\'s main branch' }), M3.statusBadge({ role: 'warn', label: 'Always asks you', icon: 'shield' }))),
       saveBar('Can change while a task runs.', () => act(SS.scope === 'task' ? 'task' : 'every_task', { permissions: SS.scope === 'task' ? Object.fromEntries(Object.entries(mine).filter(([k, v]) => v !== SS.data.permissions[k])) : mine }))];
@@ -325,22 +315,19 @@ const Settings = (() => {
           const r = await api.call('settings_do', { action: 'every_task', data: { pull_requests: pr, artifacts: e.artifacts, session_command: e.session_command } });
           if (!r.ok) { SS.said = { ok: false, text: r.status }; return paint(); }
           const words = 'Saved: the side bar for this task only, the rest for every task.';
-          return act('task', { side_bar: bar }, () => { SS.said.text = words; status(`✓ ${words}`, 'ok'); });
+          return act('task', { side_bar: bar }, () => { SS.said.text = words; status(words, 'ok'); });
         })];
   }
 
   function pageConnections() {
     const c = SS.draft.connections;
-    const choice = (key, label, options) => h('div', { class: 'st-row static' }, h('span', { text: label }),
-      select(c[key] || '', [['', 'None'], ...options], (v) => { c[key] = v || null; paint(); document.querySelector(`[data-connection="${key}"]`).focus(); },
-        { variant: 'pill', icon: SERVICE_ICONS[c[key]], 'aria-label': label, 'data-connection': key }));
     return [pageHead('Connections', 'Outside services this team may use.'),
-      h('div', { class: 'st-list st-conn' }, choice('task_platform', 'Task platform', [['linear', 'Linear']]), choice('messages', 'Messages', [['slack', 'Slack']]),
+      h('div', { class: 'st-list st-conn' },
         h('div', { class: 'st-row static flex-col items-start gap-2 py-3' }, field('Other tools', chips(c.tools, 'tools', 'tool'), 'w-full'))),
       saveBar('Applies to tasks you start next.', () => act('preset_save', { name: SS.preset, agents: agentsOut(SS.draft.agents), steps: SS.draft.steps, connections: c }))];
   }
 
-  const COLOURS = [['primary', 'Primary (selection and buttons)'], ['secondary', 'Secondary'], ['tertiary', 'Tertiary (indicators)'], ['background', 'Background']];
+  const COLOURS = [['primary', 'Primary'], ['secondary', 'Secondary'], ['tertiary', 'Tertiary'], ['background', 'Background']];
   const HEX = /^#[0-9a-f]{6}$/i;
   function applyTheme(theme = {}) {
     for (const [k] of COLOURS) {
@@ -367,14 +354,16 @@ const Settings = (() => {
     const colourRow = ([k, words]) => {
       const picker = h('input', { type: 'color', value: colourOf(k), 'aria-label': words, 'data-colour': k, onchange: save,
         class: 'm-0 h-8 w-12 cursor-pointer rounded-small border-0 bg-transparent p-0' });
-      const hex = input(colourOf(k), (v) => { if (pick(k, v)) picker.value = v.toLowerCase(); }, { class: 'st-in mono', maxlength: 7, 'aria-label': `${words}, hex`, 'data-hex': k, onchange: save });
+      const field = M3.textField({ value: colourOf(k), mono: true, maxlength: 7, onInput: (v) => { if (pick(k, v)) picker.value = v.toLowerCase(); } });
+      const hex = withId(field.input, null, { 'aria-label': `${words}, hex`, 'data-hex': k });
+      hex.addEventListener('change', save);
       picker.addEventListener('input', () => { pick(k, picker.value); hex.value = picker.value; });
-      return h('div', { class: 'st-row static' }, h('span', { text: words }), h('span', { class: 'flex w-48 items-center gap-3' }, hex, picker));
+      return h('div', { class: 'st-row static' }, h('span', { text: words }), h('span', { class: 'flex w-48 items-center gap-3' }, withId(field, null, { class: 'min-w-0 flex-1' }), picker));
     };
     const chip = M3.filterChip({ label: 'Tonal chip', selected: true, size: 'medium' }), bubble = M3.messageBubble({ from: 'user', content: 'Your chat message', align: 'center' });
     const preview = h('div', { class: 'flex items-center gap-4 overflow-x-auto rounded-large bg-surface p-4', 'data-preview': '' },
       M3.button({ label: 'Filled button' }), chip, M3.card({ variant: 'filled', title: 'A card', body: 'On the background' }), bubble);
-    return [pageHead('Appearance', 'Four base colours; every other comes from them'),
+    return [pageHead('Appearance'),
       h('div', { class: 'st-list' }, COLOURS.map(colourRow)), preview,
       h('div', { class: 'st-list' }, h('div', { class: 'st-row static' }, h('span', { text: 'Compact folders in Files' }),
         withId(M3.switchControl({ selected: prefs.compactFolders, label: 'Compact folders in Files', onChange: (on) => { prefs.compactFolders = on; savePrefs(); S.filesTree?.refresh(); } }), null, { 'data-compact-folders': '' })),
@@ -388,17 +377,19 @@ const Settings = (() => {
     if (!hasTask()) SS.scope = 'all';
     const usesPreset = SS.page === 'team' || SS.page === 'connections' || (SS.page === 'steps' && SS.scope !== 'task');
     const links = (pages, label) => M3.list({ label, selected: SS.page, items: pages.map(([id, words, icon]) => ({ id, label: words, icon, iconClass: id === 'tasks' ? 'text-task' : '' })),
-      onSelect: (id) => { if (id === SS.page) return; Object.assign(SS, { page: id, open: null, sub: null, said: null, big: false, scope: 'all' }); paint(); } });
-    $('#side-settings').replaceChildren(h('div', { class: 'flex h-9 items-center px-3 text-title-small-emphasized text-on-surface', text: 'Settings' }),
+      onSelect: (id) => { if (id !== SS.page) showPage(id); } });
+    const showPage = (id) => { Object.assign(SS, { page: id, open: null, sub: null, said: null, big: false, scope: 'all' }); paint(); };
+    const importButton = withId(M3.iconButton({ icon: 'download', label: 'Import from this device', variant: 'quiet', toggle: true, selected: SS.page === 'import', onClick: () => showPage('import') }), null, { 'data-import-open': '' });
+    $('#side-settings').replaceChildren(h('div', { class: 'flex h-9 items-center gap-1 px-3' }, h('span', { class: 'flex-1 text-title-small-emphasized text-on-surface', text: 'Settings' }), importButton),
       field('Preset', select(SS.preset, SS.data.presets.map((p) => [p.name, presetWords(p) + (p.name === SS.data.default ? ' · new tasks' : '')]), (v) => { SS.preset = v; Object.assign(SS, { open: null, sub: null, said: null }); drafts(); paint(); },
         { 'aria-label': 'Preset', 'data-preset-pick': '', disabled: !usesPreset, title: usesPreset ? 'The preset these pages show' : 'This page is not about one preset' })),
       links(PAGES, 'Settings for a preset'),
-      h('div', { class: 'st-menu-label px-4 pt-4 text-label-medium text-on-surface-variant', text: 'For every task' }), links([['tasks', 'Tasks', 'task_alt'], ['appearance', 'Appearance', 'palette']], 'Settings for every task'));
+      h('div', { class: 'st-menu-label px-4 pt-4 text-label-medium text-on-surface-variant', text: 'For every task' }), links([['tasks', 'Tasks', 'task_alt'], ['appearance', 'Appearance', 'palette'], ['lint', 'Lint', 'rule']], 'Settings for every task'));
     SS.save = null;
     $('#view-settings').replaceChildren(
       h('main', { class: 'st-main' }, h('div', { class: 'st-page' },
         SS.data.problem ? h('div', { class: 'st-alert', role: 'alert', text: `The settings file cannot be used as it is, so the usual settings show. ${SS.data.problem}` }) : null,
-        { team: pageTeam, part: pagePart, steps: pageSteps, connections: pageConnections, tasks: pageTasks, appearance: pageAppearance }[SS.page](),
+        { team: pageTeam, part: pagePart, steps: pageSteps, connections: pageConnections, tasks: pageTasks, appearance: pageAppearance, lint: LintSettings.page, import: ImportSettings.page }[SS.page](),
         SS.said ? h('div', { class: SS.said.ok ? 'st-said ok' : 'st-said bad', role: SS.said.ok ? 'status' : 'alert', text: SS.said.text }) : null)));
     const bar = $('#view-settings .st-savebar'), said = $('#view-settings .st-said');
     if (bar) bar.parentElement.append(bar);
@@ -415,5 +406,5 @@ const Settings = (() => {
   }
   const pickedPreset = () => document.querySelector('#task-preset')?.value || null;
 
-  return { open, paint, dirty, canSave: () => dirty() && !!SS.save, save: () => SS.save?.(), presetChoices, pickedPreset, sessionsChanged, applyTheme };
+  return { open, paint, dirty, page: () => SS.page, canSave: () => dirty() && !!SS.save, save: () => SS.save?.(), presetChoices, pickedPreset, sessionsChanged, applyTheme };
 })();

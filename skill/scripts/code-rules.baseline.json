@@ -351,14 +351,6 @@
     "ruff:PTH123": 3,
     "ruff:SIM115": 1
   },
-  "skill/scripts/linear_board.py": {
-    "ruff:ANN001": 10,
-    "ruff:ANN201": 8,
-    "ruff:E402": 7,
-    "ruff:E501": 16,
-    "ruff:N812": 3,
-    "ruff:PLR0911": 1
-  },
   "skill/scripts/note_words.py": {
     "ruff:ANN001": 15,
     "ruff:ANN201": 8,
@@ -432,14 +424,6 @@
     "ruff:E741": 1,
     "ruff:N812": 2,
     "ruff:PLR0911": 1
-  },
-  "skill/scripts/purge.py": {
-    "ruff:ANN001": 10,
-    "ruff:ANN201": 8,
-    "ruff:B905": 1,
-    "ruff:E501": 3,
-    "ruff:PLW1510": 2,
-    "ruff:UP017": 2
   },
   "skill/scripts/report_form.py": {
     "ruff:ANN001": 5,
@@ -542,26 +526,6 @@
     "ruff:PLR0911": 1,
     "ruff:PLR0912": 1
   },
-  "skill/scripts/talk.py": {
-    "long-file": 1,
-    "ruff:ANN001": 83,
-    "ruff:ANN201": 85,
-    "ruff:ANN202": 8,
-    "ruff:BLE001": 1,
-    "ruff:C901": 3,
-    "ruff:E402": 25,
-    "ruff:E501": 50,
-    "ruff:E731": 1,
-    "ruff:E741": 9,
-    "ruff:F401": 1,
-    "ruff:F541": 1,
-    "ruff:PLR0913": 1,
-    "ruff:PLR0915": 1,
-    "ruff:PLR0917": 1,
-    "ruff:PLW1510": 1,
-    "ruff:SIM105": 1,
-    "ruff:UP041": 1
-  },
   "skill/scripts/talk_render.py": {
     "ruff:ANN001": 3,
     "ruff:ANN201": 2,
@@ -654,14 +618,6 @@
     "ruff:N812": 1,
     "ruff:PLW0603": 1
   },
-  "skill/scripts/test_linear_board.py": {
-    "ruff:ANN001": 6,
-    "ruff:ANN201": 3,
-    "ruff:E402": 1,
-    "ruff:E501": 13,
-    "ruff:N812": 1,
-    "ruff:PLW0603": 1
-  },
   "skill/scripts/test_lint_run.py": {
     "ruff:E501": 1
   },
@@ -675,14 +631,6 @@
     "ruff:N812": 1,
     "ruff:PLW0603": 1,
     "ruff:PLW1510": 1
-  },
-  "skill/scripts/test_purge.py": {
-    "ruff:ANN001": 6,
-    "ruff:ANN201": 3,
-    "ruff:E501": 10,
-    "ruff:PLW0603": 1,
-    "ruff:PLW1510": 3,
-    "ruff:UP017": 2
   },
   "skill/scripts/test_rules.py": {
     "ruff:ANN001": 25,
@@ -728,29 +676,6 @@
     "ruff:E501": 31,
     "ruff:PLW0603": 1,
     "ruff:PLW1510": 3
-  },
-  "skill/scripts/test_talk.py": {
-    "long-file": 1,
-    "long-function": 6,
-    "ruff:ANN001": 13,
-    "ruff:ANN201": 19,
-    "ruff:ANN202": 4,
-    "ruff:B023": 1,
-    "ruff:B905": 2,
-    "ruff:C901": 1,
-    "ruff:E402": 5,
-    "ruff:E501": 114,
-    "ruff:E702": 5,
-    "ruff:E731": 4,
-    "ruff:E741": 9,
-    "ruff:F841": 1,
-    "ruff:N806": 1,
-    "ruff:PLC0415": 3,
-    "ruff:PLR0915": 5,
-    "ruff:PLW1510": 5,
-    "ruff:PTH123": 13,
-    "ruff:UP031": 1,
-    "sleep-loop": 2
   },
   "skill/scripts/test_task_docs.py": {
     "ruff:ANN001": 2,

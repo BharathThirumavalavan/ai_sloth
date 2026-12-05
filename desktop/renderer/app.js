@@ -5,8 +5,8 @@ const $ = (s) => document.querySelector(s);
 const msg = $('#msg');
 
 const STATES = { working: ['●', 'running'], idle: ['○', 'idle'], waiting: ['●', 'asks you'], stopped: ['●', 'stopped'] };
-const CARD_STATES = { waiting: ['●', 'waiting for you'], approved: ['✅', 'Approved'], used: ['✅', 'Approved and done'], change: ['✏️', 'Change asked'],
-  rejected: ['❌', 'Rejected'], replaced: ['○', 'Replaced'], invalid: ['○', 'Not a valid card'] };
+const CARD_STATES = { waiting: ['pending', 'waiting for you'], approved: ['check_circle', 'Approved'], used: ['check_circle', 'Approved and done'], change: ['edit', 'Change asked'],
+  rejected: ['cancel', 'Rejected'], replaced: ['history', 'Replaced'], invalid: ['error', 'Not a valid card'] };
 const SETTLE_MS = 700;
 const KEYS = [
   ['Enter', 'send · Shift+Enter: new line'],
@@ -36,8 +36,8 @@ const KEYS = [
   ['ctrl+3', 'Focus the third group', 'group3', () => focusGroup(3)],
   ['ctrl+,', 'Open settings', 'settings', () => Settings.open()],
   ['ctrl+g', 'Jump to what waits for you', 'waiting', () => goWaiting()],
-  ['ctrl+l', 'Show links and servers', 'links', () => toggleLinks()],
-  ['f1', 'Show the keys (also ? in an empty message box)', 'help', () => toggleHelp()],
+  ['ctrl+l', 'Show links', 'links', () => toggleLinks()],
+  ['f1', 'Open Help at the page for the part in focus (? in an empty message box shows these keys)', 'help', () => openHelp(helpPageInFocus(), null, { fallback: true })],
   ['click', 'open a file, a change or a session as a tab; Chat, the first sidebar tab, opens the chat again'],
   ['1, 2, 3', 'pick that answer'],
   ['PgUp / PgDn', 'scroll'],
@@ -135,7 +135,6 @@ const atBottom = (el) => { const last = $('#pending').lastElementChild || $('#it
 const rolesAtPrompt = () => Object.entries(S.team?.team || {}).filter(([, t]) => t.state === 'waiting').map(([r]) => r);
 const watchingSession = () => !!S.role;
 const isSession = (role) => !!S.team?.team?.[role];
-const issueKey = () => /\/issue\/([A-Za-z]+-\d+)/.exec((S.team?.links || []).find(([n]) => n === 'LINEAR')?.[1][0]?.[1] || '')?.[1].toUpperCase() ?? null;
 const waitingCards = () => (S.st?.cards || []).filter((c) => c.state === 'waiting' && c.newest);
 const waitingPerms = () => (S.st?.perms || []).filter((p) => p.state === 'waiting');
 
@@ -172,25 +171,27 @@ function foldSum(name, text, onlyFolded, count) {
 
 let statusTimer;
 const STATUS_ROLE = { ok: 'success', bad: 'fail', err: 'fail', warn: 'warn', info: 'info' };
+const STATUS_ICON = { success: 'check_circle', fail: 'error' };
 function status(text, kind = '', action) {
-  const el = $('#status'), role = STATUS_ROLE[kind] || 'info';
+  const el = $('#status'), role = STATUS_ROLE[kind] || 'info', icon = STATUS_ICON[role];
   S.statusKind = el.className = kind;
   S.statusOf = null;
   el.replaceChildren(...(Array.isArray(text) ? text : [text || '']));
   const said = el.title = el.textContent;
+  if (said && icon) el.prepend(M3.icon(icon, { size: 14 }));
   const run = () => { status(''); action?.onAction?.(); };
   if (said) el.dataset.role = role; else delete el.dataset.role;
   if (action) el.append(' ', M3.barItem(null, action.action, action.action, 'link', run));
   if (said) el.append(h('button', { type: 'button', class: 'sb-x', 'aria-label': 'Close', title: 'Close', onclick: (e) => { e.stopPropagation(); status(''); } }));
   el.onclick = said ? (e) => { if (!e.target.closest('button')) { if (action) run(); else Statusbar.toggleMessages(); } } : null;
   clearTimeout(statusTimer);
-  if (said && kind) Statusbar.remember({ role, icon: action?.icon, text: said, onClick: action?.onAction });
+  if (said && kind) Statusbar.remember({ role, icon: action?.icon || icon, text: said, onClick: action?.onAction });
   if (action) Tabs.paint();
   if (said) M3.motion.fadeIn(el);
   if (said && role !== 'fail') statusTimer = setTimeout(() => M3.motion.fadeOut(el).then(() => { if (el.title === said) status(''); }), action?.ms || 3000);
 }
 
-const say = (r) => status(`${r.ok ? '✓' : '✗'} ${r.error || r.status}`, r.ok ? 'ok' : 'bad');
+const say = (r) => status(r.error || r.status, r.ok ? 'ok' : 'bad');
 
 async function once(name, fn) {
   if (S.busy[name]) { S.again[name] = fn; return; }
@@ -338,7 +339,7 @@ function buildItem(it) {
   if (it.type === 'status') return { el: h('div', { class: 'item status' }, M3.statusLine({ author: it.author, time: hm(it.at), text: `${it.text} msg:${it.reply_to}`, onLink: openChip })) };
   if (it.type === 'report') {
     const what = h('span', { class: 'what' });
-    return { what, el: h('div', { class: 'item report-line' }, h('span', { class: 'dot', text: '✓' }), what, link('report', it.report)) };
+    return { what, el: h('div', { class: 'item report-line' }, M3.icon('check_circle', { size: 14, cls: 'dot' }), what, link('report', it.report)) };
   }
   if (it.type === 'said') {
     return { el: h('div', { class: 'item said', 'data-at': it.at || null }, h('div', { class: 'said-label px-1 text-label-small text-on-surface-variant' }, 'The coordinator said', h('span', { class: 'msg-time', text: ` · ${hm(it.at)}` })),
@@ -368,12 +369,11 @@ function paintHead({ head, it, el }) {
   paintAnswer(el.querySelector(':scope > .answer'), it.q, waiting && !stepList() && S.st.asks[it.q]);
   head.classList.toggle('waiting', waiting);
   head.classList.toggle('asked-q', !!it.q && !waiting);
-  head.children[0].textContent = it.q && !waiting ? '✓' : '●';
   const badge = head.querySelector('[data-role]');
   badge.textContent = waiting ? `Question ${it.q}` : '';
   badge.hidden = !waiting;
   keyed(head.children[2], [it.q, waiting, hm(it.at)], () => (it.q
-    ? [`Q${it.q} · `, waiting ? h('b', { text: 'waiting for you' }) : '✓ answered', h('span', { class: 'msg-time', text: ` · ${hm(it.at)}` })] : h('span', { class: 'msg-time', text: hm(it.at) })));
+    ? [M3.icon('help', { size: 16 }), `Question ${it.q}`, M3.statusChip(waiting ? { role: 'warn', label: 'Waiting for you' } : { role: 'success', label: 'Answered' }), h('span', { class: 'msg-time', text: ` · ${hm(it.at)}` })] : h('span', { class: 'msg-time', text: hm(it.at) })));
   const pinned = S.st.pad.some((e) => e.source?.note === it.at);
   head.children[3].classList.toggle('on', pinned);
   for (const [k, v] of [['aria-label', pinned ? 'Pinned on the notepad' : 'Pin this note to the notepad'], ['aria-pressed', String(pinned)]]) head.children[3].setAttribute(k, v);
@@ -510,8 +510,11 @@ function newMessages(items) {
   Statusbar.desktop({ title: `${S.st?.stages?.[S.st.stage] || who} replied`, body: what, onClick: showChat });
 }
 const readChat = () => { if (S.unread && chatSeen()) { S.unread = 0; paintChatBadge(); } };
-const paintChatBadge = () => railBadge('chat', S.unread ? M3.countBadge({ count: S.unread, role: 'secondary', label: `${S.unread} new in the chat` })
-  : S.working && M3.countBadge({ role: 'success', label: 'a session is running' }));
+const paintChatBadge = () => {
+  railBadge('chat', S.unread ? M3.countBadge({ count: S.unread, role: 'secondary', label: `${S.unread} new in the chat` })
+    : S.working && M3.countBadge({ role: 'success', label: 'a session is running' }));
+  if (S.layout) paintTabs();
+};
 
 function toBottom() {
   const chat = $('#chat');
@@ -549,7 +552,7 @@ async function answerQuestion(q, reject = false) {
   if (!form) return;
   const picked = [...form.querySelectorAll('.ask-choice input:checked')].map((i) => i.value);
   const r = await api.call('answer_question', reject ? { q, reject } : { q, picked, text: form.querySelector('.ask-text').value });
-  form.querySelector('.ask-error').textContent = r.ok ? '' : `✗ ${r.error || r.status}`;
+  form.querySelector('.ask-error').textContent = r.ok ? '' : r.error || r.status;
   if (r.ok) { await refreshState(true); toBottom(); refreshTeam(); }
 }
 
@@ -694,7 +697,7 @@ function paintLinks() {
   ...S.team.links.filter(([, items]) => items.length).flatMap(([name, items]) => [
     h('div', { class: 'section-label', text: name[0] + name.slice(1).toLowerCase() }),
     items.map(([l, u, up]) => h('div', { class: 'link-row' },
-      up !== null && h('span', { class: up ? 'plus' : 'what', text: up ? '● up' : '○ down' }), h('span', { class: 'what', text: `${l}:` }), named(u, u))),
+      up !== null && h('span', { class: up ? 'plus' : 'what', text: up ? 'up' : 'down' }), h('span', { class: 'what', text: `${l}:` }), named(u, u))),
   ])]);
   const any = S.team.links.some(([, items]) => items.length);
   $('#statusbar').classList.toggle('no-links', !any);
@@ -778,9 +781,9 @@ function secretSmallForm(row) {
       e.preventDefault();
       const n = adding ? name.input.value.trim() : row.name;
       const r = await api.saveSecret(n, value.input.value, !!row?.shared);
-      if (r.error) return status(`✗ ${r.error}`, 'bad');
+      if (r.error) return status(r.error, 'bad');
       S.secretFor = null;
-      status(`✓ Saved ${n}.`, 'ok');
+      status(`Saved ${n}.`, 'ok');
       paintSecrets();
     } },
   h('div', { class: 'flex items-center gap-1.5' }, name || h('span', { class: 'flex min-w-0 flex-1 items-center gap-2 rounded-medium border border-dashed border-outline-variant px-3 py-1.5 font-mono text-code text-on-surface-variant' },
@@ -814,7 +817,7 @@ function toggleSecretView(show) {
 async function deleteSecret(s) {
   await api.removeSecret(s.name, s.shared);
   toggleSecretView(false);
-  status(`✓ Deleted the secret ${s.name}${s.shared ? ' for every task' : ''}.`, 'ok');
+  status(`Deleted the secret ${s.name}${s.shared ? ' for every task' : ''}.`, 'ok');
   return paintSecrets();
 }
 
@@ -859,7 +862,7 @@ async function saveSecret(e) {
   const r = await api.saveSecret(name, $('#secret-value').value, shared);
   if (r.error) { $('#secret-error').textContent = r.error; return; }
   toggleSecret(false);
-  status(`✓ Saved ${name}.`, 'ok');
+  status(`Saved ${name}.`, 'ok');
   paintSecrets();
 }
 
@@ -897,7 +900,7 @@ function toggleMember(show) {
 async function addMember(e) {
   e.preventDefault();
   const name = $('#member-name').value.trim(), text = $('#member-role').value;
-  const taken = [...Object.keys(S.team?.team || {}), 'conversation'];
+  const taken = Object.keys(S.team?.team || {});
   const wrong = !/^[a-z][a-z0-9]{0,10}$/.test(name) ? 'A name is 1 to 11 small letters and digits, starting with a letter.'
     : taken.includes(name) ? `${name} is taken in this task; pick another name.`
       : !text.trim() ? 'Say what this member is for.' : '';
@@ -908,14 +911,14 @@ async function addMember(e) {
   $('#member-save').disabled = false;
   if (!r.ok) { $('#member-error').textContent = r.status; return; }
   toggleMember(false);
-  status(`✓ Added ${name} to the team. The coordinator was told.`, 'ok');
+  status(`Added ${name} to the team. The coordinator was told.`, 'ok');
   refreshTeam();
 }
 
 async function removeFromTeam(name) {
   const r = await api.removeFromTeam(name);
   if (!r.ok) { paintCards(); return status(`Not deleted: ${r.status}`, 'bad'); }
-  status(`✓ Deleted ${name} from the team.`, 'ok');
+  status(`Deleted ${name} from the team.`, 'ok');
   return refreshTeam();
 }
 
@@ -1051,7 +1054,7 @@ function waitingItems() {
 
 function goWaiting() {
   const first = waitingItems()[0];
-  if (first) first.go(); else status('✓ Nothing waits for you.', 'ok');
+  if (first) first.go(); else status('Nothing waits for you.', 'ok');
 }
 
 function page(way) {
@@ -1230,7 +1233,6 @@ async function start() {
     if (document.hidden) return;
     S.router.mark('tasks', 'team');
     S.router.cameBack();
-    Board.cameBack();
     S.filesTree.refresh();
     paintSecrets();
     readChat();

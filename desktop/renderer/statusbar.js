@@ -32,23 +32,30 @@
 
   const USAGE = /session\s+(\d+)%.*?weekly\s+(\d+)%/i;
   const limitsOf = (usage) => { const m = USAGE.exec(usage || ''); return m ? { session: Number(m[1]), week: Number(m[2]) } : {}; };
-  const portsOf = (services) => (services || []).filter(([, , up]) => up).map(([label]) => /(\d{2,5})$/.exec(String(label).trim())?.[1]).filter(Boolean);
   const IDS = { mode: 'mode-chip', step: 'step-chip', errors: 'sb-problems' };
+  const PINNED = new Map();
+
+  function pin(el) {
+    PINNED.get(el.dataset.item)?.remove();
+    PINNED.set(el.dataset.item, el);
+    el.id = `sb-${el.dataset.item}`;
+    document.querySelector('#sb-file-facts').after(el);
+  }
 
   function paintBar() {
     const sections = Object.fromEntries(S.team?.links || []), of = (name) => sections[name] || [];
-    const linear = of('LINEAR')[0], board = of('ARTIFACTS').find(([l]) => l === 'board');
+    const board = of('ARTIFACTS').find(([l]) => l === 'board');
     const items = { mode: S.mode && modeLevel().chip, folder: (S.st?.cwd || '').split('/').filter(Boolean).at(-1), step: S.st?.stages?.[S.st.stage],
-      branch: Array.isArray(SC?.repos) ? SC.repos[0]?.branch : null, linear: linear && (issueKey() || 'Linear'), board: board && 'Board',
-      ports: portsOf(of('SERVICES')), ...limitsOf(S.team?.usage), errors: S.errors || 0 };
+      branch: Array.isArray(SC?.repos) ? SC.repos[0]?.branch : null, board: board && 'Board',
+      ...limitsOf(S.team?.usage), errors: S.errors || 0 };
     const bar = document.querySelector('#statusbar'), key = JSON.stringify(items);
     if (bar.dataset.key === key) return;
     bar.dataset.key = key;
     const actions = { mode: () => toggleMode(true), step: () => showSideTab('chat'), branch: () => showSideTab('scm'), folder: () => showSideTab('code'),
-      linear: () => openLink(linear[1]), board: () => openLink(board[1]), errors: () => Panel.show('problems') };
+      board: () => openLink(board[1]), errors: () => Panel.show('problems') };
     const made = M3.statusBar({ ...items, onClick: (name) => actions[name]?.() });
     for (const el of made.querySelectorAll('[data-item]')) el.id = IDS[el.dataset.item] || `sb-${el.dataset.item}`;
-    made.querySelector('.flex-1').after(document.querySelector('#sb-file-facts'));
+    made.querySelector('.flex-1').after(document.querySelector('#sb-file-facts'), ...PINNED.values());
     made.append(document.querySelector('#status'), bellEl());
     bar.className = made.className;
     bar.replaceChildren(...made.childNodes);
@@ -121,11 +128,11 @@
     else n.onClick?.();
   }
 
-  const api = { statusItems, paint, paintBar, agentLines, remember, toggleMessages, desktop };
+  const api = { statusItems, paint, paintBar, agentLines, remember, toggleMessages, desktop, pin };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else {
     root.Statusbar = api;
     root.sloth?.onNotify?.(picked);
-    root.addEventListener('DOMContentLoaded', () => Tabs.register('chat', { cls: () => (S.unread && Tabs.active()?.kind !== 'chat' ? 'unread' : null) }));
+    root.addEventListener('DOMContentLoaded', () => Tabs.register('chat', { badge: () => S.unread && Tabs.active()?.kind !== 'chat' && M3.countBadge({ count: S.unread, role: 'secondary', label: `${S.unread} new in the chat` }) }));
   }
 })(typeof window !== 'undefined' ? window : globalThis);

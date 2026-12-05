@@ -66,7 +66,7 @@ module.exports = (step, T) => {
     await T.until('the editor\'s menu offers Add to notepad', `!!${item}`, 5000);
     T.key('Escape');
     await T.js(`D.code.focus(); return D.code.getAction('sloth.pad').run()`);
-    await T.until('added to the notepad', `document.querySelector('#status').textContent === '✓ Added to the notepad.'`, 5000);
+    await T.until('added to the notepad', `document.querySelector('#status').title === 'Added to the notepad.'`, 5000);
     assert.equal(fx.rows('notepad.jsonl').length, before + 1);
     assert.deepEqual((({ title, text }) => [title, text])(fx.rows('notepad.jsonl').at(-1)), ['From greet.js', '```\nreturn \'hi \' + name;\n```']);
     await T.click('.egroup [data-key="chat"]');

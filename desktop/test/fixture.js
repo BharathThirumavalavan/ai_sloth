@@ -39,12 +39,12 @@ function makeFixture() {
   fs.writeFileSync(path.join(repo, 'app/reminders.js'), 'function buildReminder(job) {\n  const techs = currentTechnicians(job);\n  const names = techs.map(t => t.name).join(\', \');\n  return template(\'reminder\', {\n    technician: names || \'your technician\',\n    date: job.scheduledFor,\n  });\n}\n');
   fs.writeFileSync(path.join(repo, 'app/names.js'), 'export function currentTechnicians(job) {\n  return job.assignments.filter(a => a.active).map(a => a.technician);\n}\n');
 
-  const cwd = Object.fromEntries(['conversation', 'coordinator', 'builder', 'tester'].map((r) => [r, repo]));
+  const cwd = Object.fromEntries(['coordinator', 'builder', 'tester'].map((r) => [r, repo]));
   fs.mkdirSync(path.join(root, 'presets/connected'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'presets/connected/preset.json'), JSON.stringify({ connections: { task_platform: 'linear', messages: 'slack', tools: ['playwright'] } }));
+  fs.writeFileSync(path.join(root, 'presets/connected/preset.json'), JSON.stringify({ connections: { tools: ['playwright'] } }));
   fs.writeFileSync(path.join(root, 'config.json'), JSON.stringify({ preset: 'connected' }));
   fs.writeFileSync(path.join(g, 'group.json'), JSON.stringify({ created: at(-120), card: 'coordinator', roles: ['coordinator', 'builder', 'tester'],
-    task_title: TASK, linear: 'https://example.com/demo/issue/PLA-9999 (DEMO link, not a real issue)', cwd, sessions: { coordinator: 'c0ffee00-0000-4000-8000-000000000001' },
+    task_title: TASK, cwd, sessions: { coordinator: 'c0ffee00-0000-4000-8000-000000000001' },
     models: { coordinator: { model: 'opus', effort: 'high' }, tester: { model: 'sonnet', effort: 'medium' } } }));
   const projects = path.join(root, 'projects');
   const note = (m, kind, text, extra = {}) => ({ at: at(m), from: 'coordinator', kind, text, report: null, by: 'test', ...extra });
@@ -62,7 +62,6 @@ function makeFixture() {
   fs.writeFileSync(path.join(g, 'reports/point-1-build.md'), 'built\n');
   fs.writeFileSync(path.join(g, 'reports/point-1-test.md'), 'tested\n');
   fs.writeFileSync(path.join(g, 'prs.json'), JSON.stringify([{ number: 7, state: 'open', url: 'https://example.com/pr/7' }]));
-  fs.writeFileSync(path.join(g, 'services.json'), JSON.stringify([{ role: 'builder', service: 'app', port: 5199, address: 'http://localhost:5199' }]));
 
   fs.writeFileSync(path.join(hc, 'states.json'), JSON.stringify({ coordinator: 'working', builder: 'blocked', tester: 'idle' }));
   fs.writeFileSync(path.join(hc, `${issue}-coordinator.screen`),

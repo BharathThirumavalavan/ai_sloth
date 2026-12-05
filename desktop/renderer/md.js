@@ -1,5 +1,6 @@
 (function (root) {
-  const LINK = /(?<![\w/.:-])((?:[\w.-]+\/)*[\w.-]*[\w-]\.[A-Za-z][A-Za-z0-9]{0,7}):(\d+)(?:-(\d+))?(?![\w:])|(?<![\w/-])(comment|note|msg):([a-z]\d+)(?![\w-])|(?<![\w/-])doc:([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)(?![\w-])|(?<![\w/-])((?:decision|activity|progress):[a-z]-\d+|secret:[A-Z][A-Z0-9_]*)(?![\w-])/g;
+  const LINK = /(?<![\w/.:-])((?:[\w.-]+\/)*[\w.-]*[\w-]\.[A-Za-z][A-Za-z0-9]{0,7}):(\d+)(?:-(\d+))?(?![\w:])|(?<![\w/-])(comment|note|msg):([a-z]\d+)(?![\w-])|(?<![\w/-])doc:([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)(?![\w-])|(?<![\w/-])((?:decision|activity|progress):[a-z]-\d+|secret:[A-Z][A-Z0-9_]*|help:[a-z0-9-]+(?:#[a-z0-9-]+)?)(?![\w-])/g;
+  const ADDRESS = /^(?:(?:comment|note|msg|doc|decision|activity|progress):[\w-]+|help:[\w-]+(?:#[\w-]+)?)$/;
   const INLINE = new RegExp(/\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<>)\]]+)|/.source + LINK.source, 'g');
 
   function inline(text) {
@@ -11,7 +12,7 @@
       else if (m[2] !== undefined) out.push(['code', {}, m[2]]);
       else if (m[3] !== undefined) {
         out.push(m[4].startsWith('term:') ? ['span', { class: 'term', 'data-term': m[4].slice(5) }, m[3]]
-          : ['a', { href: m[4] }, ...inline(m[3])]);
+          : ADDRESS.test(m[4]) ? ['span', { class: 'ref', 'data-ref': m[4] }, m[3]] : ['a', { href: m[4] }, ...inline(m[3])]);
       } else if (m[5] !== undefined) {
         const url = m[5].replace(/[.,;:!?]+$/, '');
         out.push(['a', { href: url }, url], m[5].slice(url.length));
@@ -63,8 +64,9 @@
     return out;
   }
 
-  const BASE = ['#3b3d42', '#e08a7a', '#7fbf8f', '#d9b25f', '#6f9fd8', '#b48ead', '#2aa3b5', '#b8bbc0',
-    '#7a7d83', '#f0a091', '#9fd4ac', '#ecc97a', '#8fb8ea', '#c9a5c4', '#b9e4e8', '#e6e6e6'];
+  const TERMINAL_ROLES = ['error', 'success-icon', 'warn-icon', 'info-icon', 'tertiary', 'primary'].map((role) => `var(--color-${role})`);
+  const BASE = ['var(--color-surface-container-highest)', ...TERMINAL_ROLES, 'var(--color-on-surface-variant)',
+    'var(--color-outline)', ...TERMINAL_ROLES, 'var(--color-on-surface)'];
 
   function colour256(n) {
     if (n < 16) return BASE[n];
@@ -124,8 +126,8 @@
 
   function markColour(line) {
     const s = line.trimStart();
-    return s.startsWith('❯') || s.startsWith('●') ? '#e6e6e6' : s.startsWith('✻') ? '#d9a06a'
-      : s.startsWith('✓') ? '#7fbf8f' : s.startsWith('⎿') ? '#7a7d83' : '#b8bbc0';
+    return s.startsWith('❯') || s.startsWith('●') ? BASE[15] : s.startsWith('✻') ? BASE[3]
+      : s.startsWith('✓') ? BASE[2] : s.startsWith('⎿') ? BASE[8] : BASE[7];
   }
 
   function hm(at, now = new Date()) {

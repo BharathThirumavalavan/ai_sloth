@@ -125,7 +125,7 @@ async function giveSkill(full, member, on) {
   s.saving = true;
   Tabs.repaint(skillKey(full));
   const r = await api.call('settings_do', { action: 'preset_save', data: { name: p.name, agents, steps: p.steps } });
-  status(`${r.ok ? '✓' : '✗'} ${r.status || r.error}`, r.ok ? 'ok' : 'bad');
+  status(r.status || r.error, r.ok ? 'ok' : 'bad');
   s.saving = false;
   await readSkill(full, s);
   refreshSkills();
@@ -201,12 +201,12 @@ async function saveSkill(full) {
 
 async function removeSkill(full) {
   const r = await api.call('skill_remove', { skill: full });
-  if (r.problems) { SK.open.get(full).asking = false; Tabs.repaint(skillKey(full)); status(`✗ ${r.problems.join(' ')}`, 'bad'); return; }
+  if (r.problems) { SK.open.get(full).asking = false; Tabs.repaint(skillKey(full)); status(r.problems.join(' '), 'bad'); return; }
   const still = byPreset(r.still_named_by);
   SK.open.delete(full);
   const g = Layout.groupOf(S.layout, skillKey(full));
   if (g) Tabs.close(skillKey(full), g.id);
-  status(`✓ Removed ${full}; its copy is kept in the skills folder's .prev.${still.length ? ` Still named by ${still.join(' · ')}.` : ''}`, 'ok');
+  status(`Removed ${full}; its copy is kept in the skills folder's .prev.${still.length ? ` Still named by ${still.join(' · ')}.` : ''}`, 'ok');
   refreshSkills();
 }
 
@@ -252,10 +252,10 @@ Tabs.register('skill-import', { view: 'skill-import', glyph: 'download', name: (
 
 async function importSkills() {
   const r = await api.call('skills_import', { names: SK.imports.filter((x) => x.tick).map((x) => x.name) });
-  if (r.problems) { status(`✗ ${r.problems.join(' ')}`, 'bad'); return; }
+  if (r.problems) { status(r.problems.join(' '), 'bad'); return; }
   const said = [r.copied.length && `copied ${plural(r.copied.length, 'skill')}`, r.kept.length && `${r.kept.length} here already, kept`,
     r.missing.length && `${r.missing.length} not found`, r.presets_changed.length && `presets ${r.presets_changed.join(', ')} now name them by their folder`].filter(Boolean);
-  status(`✓ Import: ${said.join('; ')}. ${SAYS_WHEN}`, 'ok');
+  status(`Import: ${said.join('; ')}. ${SAYS_WHEN}`, 'ok');
   SK.imports = null;
   Tabs.repaint('skill-import');
   refreshSkills();

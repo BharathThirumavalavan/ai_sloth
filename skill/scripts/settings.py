@@ -15,15 +15,14 @@ Three presets are built in, and the window calls them by size: low (Small: one s
 (Medium: coordinator, builder and tester) and high (Large: the three sessions on the strongest model). "custom" and any other name are the user's own, kept
 under "presets" in config.json. A preset that leaves a part out takes that part from medium.
 
-The settings folder (~/.config/ai_sloth) also holds presets/, apps/, notepads/ (the global notepads, rules.py) and skills/ (skills.py). Until it has anything in it, the older
+The settings folder (~/.config/ai_sloth) also holds presets/, notepads/ (the global notepads, rules.py) and skills/ (skills.py). Until it has anything in it, the older
 ~/.config/claude-group is read; the first change copies that folder's files into the new one (never moves or deletes).
 
 A preset may also be a folder, presets/<name>/ beside config.json (settings.py install copies one there):
-  preset.json   the parts above, plus what only a folder preset holds: connections ({task_platform: "linear" or null,
-                messages: "slack" or null, tools: [MCP server names its sessions may use]}), allow and deny (extra tool
-                rules), mcp (extra MCP servers, --mcp-config shape), hooks (extra hook entries; {preset} is the folder),
-                includes (files appended to a role card's prompt), issue_pattern (task ids that name an issue, the team
-                is the first group), report_rules (skills a report must name)
+  preset.json   the parts above, plus what only a folder preset holds: connections ({tools: [MCP server names
+                its sessions may use]}), allow and deny (extra tool rules), mcp (extra MCP
+                servers, --mcp-config shape), hooks (extra hook entries; {preset} is the folder), includes (files
+                appended to a role card's prompt), report_rules (skills a report must name)
   roles/<card>.md   replaces the built-in role card (or approvals.md) in full; a session's instructions follow it
   sections/*.md     extra prompt sections, in name order
 A preset only adds: it can allow only the tools it names, and never a command the engine denies.
@@ -97,7 +96,8 @@ TALK_STEPS = [{"name": "Pre-plan", "when": "start"}, {"name": "Plan", "when": "p
               {"name": "Test", "when": "built"}, {"name": "Review", "when": "tested"}, {"name": "Done", "when": "done"}]
 SIDE_BAR = ["steps", "changes", "team", "secrets", "pad", "files", "tasks"]
 
-KINDS = ("implement", "commit", "push", "pull-request", "pull-request-edit", "linear-comment", "slack-message")
+KINDS = ("implement", "commit", "push", "pull-request", "pull-request-edit")
+RETIRED = ("task_platform", "messages", "issue_pattern", "linear-comment", "slack-message")
 PERMISSIONS = ("ask", "ask-each-time", "deny")
 
 BUILTIN = {
@@ -158,13 +158,15 @@ BUNDLED_SKILLS = ("artifact-capabilities", "artifact-design", "artifact-diagramm
                   "workflow-authoring")
 
 
-NO_CONNECTIONS = {"task_platform": None, "messages": None, "tools": []}
-PLATFORMS = {"task_platform": (None, "linear"), "messages": (None, "slack")}
+NO_CONNECTIONS = {"tools": []}
 NEVER_ALLOWED = ("git commit", "git push", "gh pr create", "gh pr merge", "herdr-core send", "hc send")
 FOLDER_KEYS = {"name", "about", "words", "agents", "steps", "side_bar", "connections", "allow", "deny", "mcp", "hooks", "includes",
-               "issue_pattern", "report_rules"}
-ISSUE_PATTERN = r"^([a-z]+)-[0-9]+$"
+               "report_rules", *RETIRED}
 STAGED = {}
+
+
+def current(own):
+    return {k: v for k, v in own.items() if k not in RETIRED} if isinstance(own, dict) else own
 
 
 def folder_preset(name):
@@ -184,11 +186,11 @@ def folder_preset(name):
 
 
 def connections(c, where):
-    c = NO_CONNECTIONS if c is None else c
-    if not isinstance(c, dict) or set(c) - set(NO_CONNECTIONS) or any(c.get(k) not in v for k, v in PLATFORMS.items()) \
+    c = NO_CONNECTIONS if c is None else current(c)
+    if not isinstance(c, dict) or set(c) - set(NO_CONNECTIONS) \
             or not isinstance(c.get("tools", []), list) or not all(isinstance(t, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", t) for t in c.get("tools", [])):
-        raise Wrong(f'preset {where}: connections is {{"task_platform": "linear" or null, "messages": "slack" or null, "tools": [MCP server names]}}')
-    return {"task_platform": c.get("task_platform"), "messages": c.get("messages"), "tools": list(dict.fromkeys(c.get("tools", [])))}
+        raise Wrong(f'preset {where}: connections is {{"tools": [MCP server names]}}')
+    return {"tools": list(dict.fromkeys(c.get("tools", [])))}
 
 
 def allowed(rule, servers, where):
@@ -213,7 +215,7 @@ def parts(g):
     name = j.get("preset") or cfg.get("preset") or "medium"
     kept = ((cfg.get("presets") or {}).get(name) or {}) if isinstance((cfg.get("presets") or {}).get(name), dict) else {}
     out = {"name": name, "dir": None, "connections": dict(NO_CONNECTIONS), "allow": [], "deny": [], "mcp": {}, "hooks": {}, "includes": {},
-           "issue_pattern": ISSUE_PATTERN, "report_rules": [], "roles": {}, "sections": []}
+           "report_rules": [], "roles": {}, "sections": []}
     found = folder_preset(name)
     if "connections" in kept:
         out["connections"] = connections(kept["connections"], name)
@@ -240,16 +242,11 @@ def parts(g):
     if not isinstance(rules, list) or not all(isinstance(r, dict) and isinstance(r.get("reports"), list) and isinstance(r.get("pattern"), str)
                                               and isinstance(r.get("say"), str) for r in rules):
         raise Wrong(f'preset {name}: report_rules is [{{"reports": ["*-build.md"], "pattern": "<what Skills used must name>", "say": "<the refusal>"}}]')
-    pattern = p.get("issue_pattern") or ISSUE_PATTERN
-    try:
-        re.compile(pattern)
-    except (re.error, TypeError) as e:
-        raise Wrong(f"preset {name}: issue_pattern is not a pattern") from e
     home = lambda f: str(Path(f).expanduser())
     out.update(dir=str(d), connections=conn, allow=[allowed(a, servers, name) for a in p.get("allow") or []], deny=deny, mcp=mcp,
                hooks=json.loads(json.dumps(hooks).replace("{preset}", str(d))),
                includes={k: [{"name": i.get("name", ""), "file": home(i["file"]), "sections": i.get("sections", [])} for i in v] for k, v in includes.items()},
-               issue_pattern=pattern, report_rules=rules,
+               report_rules=rules,
                roles={c: str(d / "roles" / f"{c}.md") for c in (*ROLES, "approvals") if (d / "roles" / f"{c}.md").is_file()},
                sections=[str(f) for f in sorted((d / "sections").glob("*.md"))])
     return out
@@ -389,7 +386,7 @@ def agents(listed, where):
         if role not in ROLES:
             raise Wrong(f"preset {where}: role {role!r} is not one of {', '.join(ROLES)}")
         name = a.get("name") or ("coordinator" if role == "solo" else role)
-        if not isinstance(name, str) or not NAME.fullmatch(name) or name == "conversation":
+        if not isinstance(name, str) or not NAME.fullmatch(name):
             raise Wrong(f"preset {where}: a session's name is 1 to 11 small letters and digits, starting with a letter (got {name!r})")
         effort, model, extra = a.get("effort") or "medium", a.get("model") or "sonnet", a.get("instructions") or ""
         if effort not in EFFORTS:
@@ -447,6 +444,7 @@ def side_bar(listed, where):
 
 
 def permissions(own, where):
+    own = current(own)
     if not isinstance(own, dict) or any(k not in KINDS or v not in PERMISSIONS for k, v in own.items()):
         raise Wrong(f"{where}: permissions name any of {', '.join(KINDS)}, each as one of {', '.join(PERMISSIONS)}")
     return {**DEFAULTS["permissions"], **own}
@@ -532,7 +530,6 @@ def overview(g=None):
         except Wrong as e:
             out[key], out["problem"] = usual, out["problem"] or str(e)
     out["artifacts"] = {"record": bool((cfg.get("artifacts") or {}).get("record", True))}
-    out["linear_statuses"] = linear_statuses(cfg)
     out["user"] = user_of(cfg)
     out["theme"] = theme_of(cfg)
     out["outside_services"] = outside_of(cfg)
@@ -573,27 +570,7 @@ def theme_of(cfg):
     return {k: own[k] for k in THEME_COLOURS if isinstance(own.get(k), str) and HEX_COLOUR.fullmatch(own[k])}
 
 
-def linear_statuses(cfg: dict | None = None) -> dict:
-    own = (cfg if cfg is not None else config()).get("linear_statuses")
-    return {k: v for k, v in own.items() if isinstance(v, str) and v} if isinstance(own, dict) else {}
-
-
-def checked_linear_statuses(given: object) -> dict:
-    if not isinstance(given, dict):
-        raise Wrong('the Linear status names are {"<step id or publish>": "<status name>"}')
-    events = {*_ST.load()[0], "publish"}
-    out = {}
-    for event, status in given.items():
-        if event not in events:
-            raise Wrong(f"{event} is not a step; the Linear status is set for one of: {', '.join(sorted(events))}")
-        if not isinstance(status, str) or len(status.strip()) > 60:
-            raise Wrong(f"the Linear status for {event} is a name of 60 characters at most")
-        if status.strip():
-            out[event] = status.strip()
-    return out
-
-
-OUTSIDE ={"linear": "LINEAR_API_KEY", "github": "GITHUB_TOKEN"}
+OUTSIDE = {"github": "GITHUB_TOKEN"}
 
 
 def outside_of(cfg):
@@ -606,7 +583,7 @@ def outside_refusal(service):
         chosen = outside_of(config())[service]["chosen"]
     except Wrong as e:
         return f"the settings could not be read ({e}); nothing was sent."
-    name = {"linear": "Linear", "github": "GitHub"}[service]
+    name = {"github": "GitHub"}[service]
     return f"{name} is switched off in ai_sloth's settings (Outside services); nothing was sent." if chosen is False else None
 
 
@@ -759,11 +736,6 @@ def act(action, data, g=None):
         if "session_command" in data:
             own["session_command"] = session_command(data["session_command"])
         said = "Saved for every task."
-    elif action == "linear_statuses":
-        own["linear_statuses"] = checked_linear_statuses(data.get("statuses"))
-        if not own["linear_statuses"]:
-            own.pop("linear_statuses")
-        said = "Saved the Linear status names."
     elif action == "user":
         for k, n in USER_FIELDS.items():
             if not isinstance(data.get(k, ""), str) or len(data.get(k, "")) > n:
@@ -898,10 +870,10 @@ def selftest():
         (g / "group.json").write_text(json.dumps({"preset": "low", "roles": ["coordinator"], "card": "solo",
                                                   "agents": {"coordinator": {"role": "solo", "model": "sonnet", "effort": "medium", "instructions": ""}}}))
         assert for_task(g) == {"preset": "low", "steps": STEPS, "side_bar": SIDE_BAR, "permissions": {k: "ask" for k in KINDS}, "problem": None}
-        CONFIG.write_text(json.dumps({"permissions": {"push": "ask-each-time", "slack-message": "deny"}}))
-        (g / "abc-9.json").write_text(json.dumps({"overrides": {"permissions": {"slack-message": "ask"}}}))
-        assert for_task(g)["permissions"] == {"implement": "ask", "commit": "ask", "push": "ask-each-time", "pull-request": "ask", "pull-request-edit": "ask", "linear-comment": "ask", "slack-message": "ask"}, "the task's own over the file's over the default"
-        (g / "abc-9.json").write_text(json.dumps({"overrides": {"permissions": {"slack-message": "sometimes"}}}))
+        CONFIG.write_text(json.dumps({"permissions": {"push": "ask-each-time", "commit": "deny", "slack-message": "deny", "linear-comment": "deny"}}))
+        (g / "abc-9.json").write_text(json.dumps({"overrides": {"permissions": {"commit": "ask"}}}))
+        assert for_task(g)["permissions"] == {"implement": "ask", "commit": "ask", "push": "ask-each-time", "pull-request": "ask", "pull-request-edit": "ask"}, "the task's own over the file's over the default; a retired kind is dropped"
+        (g / "abc-9.json").write_text(json.dumps({"overrides": {"permissions": {"commit": "sometimes"}}}))
         assert set(for_task(g)["permissions"].values()) == {"ask-each-time"} and "permissions name any of" in for_task(g)["problem"], "a mistake never loosens: all asked each time"
         CONFIG.unlink()
         (g / "abc-9.json").write_text(json.dumps({"overrides": {"side_bar": ["files"], "steps": ["Plan", "Done"]}}))
@@ -1002,9 +974,9 @@ def selftest():
             raise AssertionError("a name of 81 characters was saved")
         except Wrong as e:
             assert "80 characters" in str(e), str(e)
-        assert act("task", {"side_bar": ["files"], "steps": ["Plan", "Done"], "permissions": {"slack-message": "deny"}}, g) == "Saved for this task only."
+        assert act("task", {"side_bar": ["files"], "steps": ["Plan", "Done"], "permissions": {"commit": "deny"}}, g) == "Saved for this task only."
         o = overview(g)["task"]
-        assert o["own"] == ["permissions", "side_bar", "steps"] and o["side_bar"] == ["files"] and o["permissions"]["slack-message"] == "deny" and o["permissions"]["push"] == "ask-each-time"
+        assert o["own"] == ["permissions", "side_bar", "steps"] and o["side_bar"] == ["files"] and o["permissions"]["commit"] == "deny" and o["permissions"]["push"] == "ask-each-time"
         (g / "abc-9.json").write_text(json.dumps({**json.loads((g / "abc-9.json").read_text()), "pull_requests": [{"url": "u"}]}))
         act("task", {"side_bar": None}, g)
         kept = json.loads((g / "abc-9.json").read_text())
@@ -1023,7 +995,7 @@ def selftest():
         src = Path(d) / "src" / "team"
         (src / "roles").mkdir(parents=True)
         (src / "sections").mkdir()
-        base = {"name": "team", "about": "Ours", "connections": {"task_platform": "linear", "messages": None, "tools": ["helper"]},
+        base = {"name": "team", "about": "Ours", "connections": {"task_platform": "linear", "messages": None, "tools": ["helper"]}, "issue_pattern": "^x$",
                 "agents": [{"role": "coordinator", "skills": ["review:how"]}, {"role": "builder", "instructions": "Only the api."}],
                 "allow": ["mcp__helper", "Bash(make test*)"], "deny": ["Bash(rm -rf*)"], "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "{preset}/scripts/x.sh"}]}]},
                 "includes": {"builder": [{"file": "~/rules.md"}]}, "report_rules": [{"reports": ["*-build.md"], "pattern": "lint", "say": "build report: name lint"}]}
@@ -1041,7 +1013,7 @@ def selftest():
         g.mkdir()
         (g / "group.json").write_text(json.dumps({"preset": "team"}))
         pt, home = parts(g), presets_dir() / "team"
-        assert pt["connections"] == {"task_platform": "linear", "messages": None, "tools": ["helper"]} and pt["allow"] == ["mcp__helper", "Bash(make test*)"]
+        assert pt["connections"] == {"tools": ["helper"]} and pt["allow"] == ["mcp__helper", "Bash(make test*)"]
         assert pt["roles"] == {"builder": str(home / "roles/builder.md")} and pt["sections"] == [str(home / "sections/a.md"), str(home / "sections/b.md")]
         assert pt["hooks"]["Stop"][0]["hooks"][0]["command"] == f"{home}/scripts/x.sh" and pt["includes"]["builder"][0]["file"] == str(Path.home() / "rules.md")
         (g / "group.json").write_text(json.dumps({"preset": "medium"}))
@@ -1060,9 +1032,9 @@ def selftest():
                 assert why in str(e) and "never loosen" in str(e), str(e)
         (home / "preset.json").write_text(json.dumps(base))
         team = [{"role": "coordinator", "role_text": "# Lead\n", "skills": ["review:why"]}, {"role": "builder", "role_text": (CARDS_DIR / "builder.md").read_text()}]
-        act("preset_save", {"name": "team", "agents": team, "steps": ["Plan"], "connections": {"task_platform": None, "messages": "slack", "tools": []}})
+        act("preset_save", {"name": "team", "agents": team, "steps": ["Plan"], "connections": {"messages": "slack", "tools": []}})
         saved = json.loads((home / "preset.json").read_text())
-        assert saved["connections"]["messages"] == "slack" and saved["allow"] == base["allow"] and saved["agents"][0]["skills"] == ["review:why"], "the rest of the folder stays"
+        assert saved["connections"] == {"tools": []} and saved["allow"] == base["allow"] and saved["agents"][0]["skills"] == ["review:why"], "the rest of the folder stays"
         assert (home / "roles/coordinator.md").read_text() == "# Lead\n" and not (home / "roles/builder.md").exists(), "a card equal to the built-in is the built-in again"
         assert act("instructions_reset", {"name": "team", "role": "coordinator"}) == "The coordinator card of team is the built-in one again." and not (home / "roles/coordinator.md").exists()
         try:
@@ -1070,13 +1042,13 @@ def selftest():
             raise AssertionError("a built-in got connections")
         except Wrong:
             pass
-        act("preset_save", {"name": "medium", "agents": [{"role": "coordinator"}, {"role": "builder"}], "steps": ["Plan"], "connections": {"task_platform": None, "messages": "slack", "tools": []}})
-        assert json.loads(CONFIG.read_text())["presets"]["medium"]["connections"]["messages"] == "slack" and preset("medium")["connections"]["messages"] == "slack", "a built-in keeps its connections in config.json"
+        act("preset_save", {"name": "medium", "agents": [{"role": "coordinator"}, {"role": "builder"}], "steps": ["Plan"], "connections": {"tools": ["sentry"]}})
+        assert json.loads(CONFIG.read_text())["presets"]["medium"]["connections"]["tools"] == ["sentry"] and preset("medium")["connections"]["tools"] == ["sentry"], "a built-in keeps its connections in config.json"
         (g / "group.json").write_text(json.dumps({"preset": "medium"}))
-        assert parts(g)["connections"]["messages"] == "slack" and parts(g)["roles"] == {} and not (presets_dir() / "medium").exists()
+        assert parts(g)["connections"]["tools"] == ["sentry"] and parts(g)["roles"] == {} and not (presets_dir() / "medium").exists()
         act("preset_delete", {"name": "medium"})
         act("preset_copy", {"from": "team", "name": "team-two"})
-        assert json.loads((presets_dir() / "team-two/preset.json").read_text())["name"] == "team-two" and preset("team-two")["connections"]["messages"] == "slack"
+        assert json.loads((presets_dir() / "team-two/preset.json").read_text())["name"] == "team-two" and preset("team-two")["connections"] == {"tools": []}
         assert act("preset_delete", {"name": "team-two"}) == "Deleted preset team-two." and not (presets_dir() / "team-two").exists()
         (Path(d) / "claude/skills/kept").mkdir(parents=True)
         (Path(d) / "claude/skills/kept/SKILL.md").write_text("x")

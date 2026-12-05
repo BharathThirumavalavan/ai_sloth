@@ -77,7 +77,7 @@ function openSuggest(t) {
     held('suggest').push({ where: t.where, at, quote, comment });
     closeEditor();
     saveHeld('suggest');
-    status(`✓ Comment added: ${plural(held('suggest').filter((c) => c.where === t.where).length, 'comment')} on this page.`, 'ok');
+    status(`Comment added: ${plural(held('suggest').filter((c) => c.where === t.where).length, 'comment')} on this page.`, 'ok');
   }, h('div', { class: 'sg-quote', text: clip(quote, 160) }));
   edit.classList.add('sg-box');
   if (typeof CSS !== 'undefined' && CSS.highlights) CSS.highlights.set('sg-pick', new Highlight(pick));
@@ -91,8 +91,8 @@ function showSuggestion(m) {
   if (again || !t) return;
   const note = savedCard(c.comment, {
     close: closeEditor,
-    save: (text) => { c.comment = text; closeEditor(); saveHeld('suggest'); status('✓ Comment saved.', 'ok'); },
-    remove: () => { closeEditor(); unhold('suggest', [c]); status('✓ Comment deleted.', 'ok'); } }, 'sg-note');
+    save: (text) => { c.comment = text; closeEditor(); saveHeld('suggest'); status('Comment saved.', 'ok'); },
+    remove: () => { closeEditor(); unhold('suggest', [c]); status('Comment deleted.', 'ok'); } }, 'sg-note');
   note.item = c;
   float(note, m.getBoundingClientRect(), t.scroll);
 }

@@ -21,7 +21,7 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#view-settings [data-hex]')].map((x) => x.dataset.hex + ' ' + x.value)`),
       ['primary #80d5cf', 'secondary #b0ccc9', 'tertiary #b0c9e7', 'background #0e1514'], 'each colour with its hex');
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#view-settings [data-hex]')].map((x) => x.closest('.st-row').firstChild.textContent)`),
-      ['Primary (selection and buttons)', 'Secondary', 'Tertiary (indicators)', 'Background'], 'the colours named by what they do');
+      ['Primary', 'Secondary', 'Tertiary', 'Background'], 'the colours named short');
     assert.equal(await drawn('#view-settings [data-preview] button', 'backgroundColor'), 'rgb(128, 213, 207)', 'the preview\'s filled button in the default primary');
     assert.equal(await drawn('#user-slot .text-green', 'color'), 'rgb(193, 243, 105)', 'the user\'s avatar wears its own green, apart from the mint');
     assert.deepEqual(await T.js(`return [...document.querySelector('#view-settings [data-preview]').children].map((x) => { const r = x.getBoundingClientRect(); return [r.top + r.height / 2, Math.round(r.height), r.top, r.bottom]; })`)

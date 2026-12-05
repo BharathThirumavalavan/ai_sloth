@@ -78,7 +78,7 @@ const Panel = (() => {
 function paintCommandCenter() {
   const st = S.st;
   if (!st) return;
-  const cwd = st.cwd || '', key = issueKey() || st.name;
+  const cwd = st.cwd || '', key = st.name;
   $('#folder').textContent = cwd.split('/').filter(Boolean).pop() || '';
   $('#issue-key').textContent = key;
   $('#task').textContent = st.task || '';
@@ -221,11 +221,6 @@ const TASK_STATUS = { running: { role: 'info', label: 'Working' }, asks: { role:
 const Board = (() => {
   const isOpen = () => !$('#board').hidden;
   let back = null;
-  const keep = (r) => { if (r?.ok) S.linear = r.board; return r; };
-  const pressed = () => linear.press().then((r) => r.ok || say(r));
-  const again = () => { if (!isOpen()) toggle(true); return pressed(); };
-  const stopped = (r) => status(`Linear refresh failed: ${r.status || r.error}`, 'bad', { action: 'Refresh', onAction: again });
-  const linear = Refresh.linear({ fetch: () => api.call('board_refresh', {}).then(keep), onStop: stopped });
   function frame() {
     $('#board').replaceChildren(M3.h('div', { class: 'absolute inset-0 bg-scrim/32' }),
       M3.h('div', { class: 'relative flex min-w-0 flex-1 flex-col rounded-large bg-surface-container-low font-sans shadow-level-3' },
@@ -255,14 +250,12 @@ const Board = (() => {
       paint();
       $('#board').focus();
       refreshTasks().then(paint);
-      if (!was) linear.open();
     } else {
       if (was && back?.isConnected) back.focus();
     }
   }
-  Panes.reloads('tasks', () => Promise.all([refreshTasks().then(paint), isOpen() && pressed()]));
-  const cameBack = () => isOpen() && linear.focus();
-  return { toggle, isOpen, cameBack, stopped };
+  Panes.reloads('tasks', () => refreshTasks().then(paint));
+  return { toggle, isOpen };
 })();
 
 const QUICK_ROW = 'state-layer m-0 flex min-h-10 w-full shrink-0 cursor-pointer items-center gap-3 rounded-medium border-0 bg-transparent px-3 text-left font-sans text-body-medium text-on-surface';

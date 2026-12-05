@@ -3,8 +3,6 @@
 const kv = (k, v) => h('div', { class: 'kv' }, h('span', { class: 'k', text: k }), h('span', { text: String(v ?? '') }));
 const boxed = (label, text) => [h('span', { class: 'label', text: label }), h('pre', { text: String(text ?? '') })];
 
-const called = (name, real) => kv('Named', `${name} (the session's own words, not checked: ${real})`);
-
 function filesTable(files) {
   const row = (f) => h('tr', {}, h('td', { text: f.path }), h('td', { class: 'plus', text: `+${f.add}` }), h('td', { class: 'minus', text: `−${f.del}` }));
   const body = h('tbody', {}, files.slice(0, 8).map(row));
@@ -28,7 +26,7 @@ function field(label, v, cols = []) {
   return h('div', { class: 'ap-field' }, h('span', { class: 'section-label', text: label }), body);
 }
 const stepId = (s, n) => String(s?.step ?? n);
-const STEP_STATES = { approved: '✓ approved', rejected: '✗ rejected', waiting: 'waiting' };
+const STEP_STATES = { approved: 'approved', rejected: 'rejected', waiting: 'waiting' };
 function stepsTable(steps, states) {
   return h('div', { class: 'table-scroll md' }, h('table', {},
     h('thead', {}, h('tr', {}, h('th', { text: 'Step' }), h('th', { text: 'What' }), h('th', { text: 'How' }), states ? h('th', { text: 'Your answer' }) : null)),
@@ -66,10 +64,7 @@ function exactBlock(c) {
   if (c.kind === 'push') return [kv('Repository', e.repo), kv('Pushed to', `${e.remote} / ${e.branch}`), kv('Commit', e.commit)];
   if (c.kind === 'pull-request') return [kv('Repository', e.repo), kv('From the branch', e.head), kv('Into the branch', e.base), e.draft ? kv('Opened as', 'a draft') : null, boxed('The title, exactly', e.title), boxed('The description, exactly', e.body)];
   if (c.kind === 'pull-request-edit') return [kv('Repository', e.repo), kv('Pull request', `#${e.number}`), boxed('The new title, exactly', e.title), boxed('The new description, exactly', e.body)];
-  if (c.kind === 'linear-comment') return [kv('Issue', e.issue), called(e.issue_title, 'the issue is the one with the key above'), kv('Posted from', e.account), boxed('The comment, exactly', e.body)];
-  if (c.kind === 'secret-use') return [kv('Secrets', (e.secrets || []).join(', ')), kv('Programs', (e.programs || []).join(', ')), boxed('The command that asked, exactly', e.command)];
-  if (c.kind === 'slack-message') return [kv('Sent to', `the channel with the id ${e.channel}`), called(e.channel_name, 'the message goes to the id above'), kv('Sent from', e.account), e.thread_ts ? kv('In the thread', e.thread_ts) : null, boxed('The message, exactly', e.text)];
-  return [];
+  if (c.kind === 'secret-use') return [kv('Secrets', (e.secrets || []).join(', ')), kv('Programs', (e.programs || []).join(', ')), boxed('The command that asked, exactly', e.command)];  return [];
 }
 
 const ruleNotes = (c) => (c.rule_notes?.items?.length ? h('div', { class: 'ap-part ap-notes' }, h('span', { class: 'section-label', text: 'Rule notes' }),
@@ -117,7 +112,7 @@ function paintCardRow({ el, it, cardRow: { head, details } }) {
   head.children[3].className = `right st-${state}`;
   const ok = state === 'approved' || state === 'used', ref = `card ${it.card} · version ${it.version}`;
   const who = ok && `${c.auto ? 'approved automatically' : 'approved by you'}${c.answered_at ? ` · ${hm(c.answered_at)}` : ''}`;
-  keyed(head.children[0], [who || mark], () => (ok ? M3.approvalTick({ label: who[0].toUpperCase() + who.slice(1) }) : mark));
+  keyed(head.children[0], [who || mark], () => (ok ? M3.approvalTick({ label: who[0].toUpperCase() + who.slice(1) }) : M3.icon(mark, { size: 18 })));
   head.children[3].textContent = ok ? `${who}${state === 'used' ? ' · done' : ''}`
     : `${ref} · ${state === 'replaced' ? `Replaced by version ${Math.max(...versions.map((x) => x.version))}` : words}` + (c?.answered_at ? ` ${hm(c.answered_at)}` : '')
       + (c?.kind === 'deviation' && state === 'rejected' ? ' · the builder is asked to put back the files listed' : '');
@@ -125,7 +120,7 @@ function paintCardRow({ el, it, cardRow: { head, details } }) {
   keyed(details, [c || 'gone', CR.words], () => (c ? cardBody(c) : h('div', { class: 'ap-why', text: 'This card is no longer in the task\'s folder.' })));
 }
 
-const PERM_STATES = { waiting: ['●', 'waiting for you'], allowed: ['✅', 'Allowed'], denied: ['✖', 'Denied'], timeout: ['○', 'Asked in its terminal: no answer here in time'] };
+const PERM_STATES = { waiting: ['pending', 'waiting for you'], allowed: ['check_circle', 'Allowed'], denied: ['cancel', 'Denied'], timeout: ['schedule', 'Asked in its terminal: no answer here in time'] };
 
 function buildPermRow() {
   const why = h('div', { class: 'ap-why' }), what = h('pre', { class: 'perm-what' });
@@ -142,7 +137,7 @@ function paintPermRow({ el, it, permRow }) {
   const p = (S.st.perms || []).find((x) => x.id === it.id), state = p ? p.state : 'timeout', [mark, words] = PERM_STATES[state];
   if (permRow.shown !== state) { permRow.show(state === 'waiting'); permRow.shown = state; }
   el.className = `item card-row perm-row state-${{ allowed: 'approved', denied: 'rejected' }[state] || state}`;
-  head.children[0].textContent = mark;
+  head.children[0].replaceChildren(M3.icon(mark, { size: 18 }));
   head.children[2].textContent = p ? `The ${p.role} asks to use ${p.tool}` : 'A permission request';
   head.children[3].textContent = words + (p?.answered_at && state !== 'timeout' ? ` · ${hm(p.answered_at)}` : '');
   why.textContent = p?.description || '';
@@ -210,7 +205,7 @@ async function answerAsks(list) {
   for (const b of document.querySelectorAll('#card button')) b.disabled = true;
   for (const [card, option, typed] of list) {
     const r = await api.call('ask_answer', { card, option, typed: typed || '' });
-    status(r?.ok ? `✓ ${r.said}` : `✗ ${r?.error || r?.status || 'Not answered.'}`, r?.ok ? 'ok' : 'bad');
+    status(r?.ok ? r.said : r?.error || r?.status || 'Not answered.', r?.ok ? 'ok' : 'bad');
   }
   reloadDock();
 }
@@ -340,7 +335,7 @@ window.addChatItemType('glance', (it) => {
   return { el };
 });
 
-const KIND_WORDS = { 'secret-use': 'use of saved secrets', implement: 'start of work on a plan', commit: 'commit', push: 'push', 'pull-request': 'pull request', 'pull-request-edit': 'pull request change', 'linear-comment': 'Linear comment', 'slack-message': 'Slack message' };
+const KIND_WORDS = { 'secret-use': 'use of saved secrets', implement: 'start of work on a plan', commit: 'commit', push: 'push', 'pull-request': 'pull request', 'pull-request-edit': 'pull request change' };
 
 const MODE_LEVELS = [
   { id: 'hands', words: 'Hands on', chip: 'HANDS-ON', about: 'Asks you for everything, every time.' },
@@ -384,10 +379,7 @@ function toggleMode(show) {
 const CONFIRM = {
   push: (e) => `Push this commit to ${e.remote} / ${e.branch}?`,
   'pull-request': (e) => `Open this pull request on GitHub, from ${e.head} into ${e.base}${e.draft ? ', as a draft' : ''}, from your own account?`,
-  'pull-request-edit': (e) => `Replace the title and description of pull request #${e.number} on GitHub with these, from your own account?`,
-  'linear-comment': (e) => `Post this comment on ${e.issue} from your own Linear account?`,
-  'slack-message': (e) => `Send this message to the channel with the id ${e.channel} (the session names it ${e.channel_name}) from your own Slack account?`,
-};
+  'pull-request-edit': (e) => `Replace the title and description of pull request #${e.number} on GitHub with these, from your own account?`,};
 
 const cardAct = (label, variant, data, onClick, title) => {
   const b = M3.button({ label, variant, size: 32, onClick });

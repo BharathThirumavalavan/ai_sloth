@@ -240,15 +240,21 @@ bridge.R.SET.CONFIG = D / "config.json"
 V = D / "sloth-v"
 V.mkdir()
 (D / "presets" / "chat").mkdir(parents=True)
-(D / "presets" / "chat" / "preset.json").write_text(json.dumps({"connections": {"task_platform": None, "messages": "slack", "tools": []}}))
+(D / "presets" / "chat" / "preset.json").write_text(json.dumps({"connections": {"tools": []}}))
 (V / "group.json").write_text(json.dumps({"front": "ai_sloth", "preset": "chat", "roles": ["coordinator"], "cwd": {"coordinator": str(D)}}))
 (D / "sloth-v-coordinator.screen").write_text(INPUT_BOX)
 (D / "calls.jsonl").unlink(missing_ok=True)
+R = D / "pushrepo"
+subprocess.run(["git", "init", "-q", "-b", "main", str(R)], check=True)
+subprocess.run(["git", "-C", str(R), "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "one"], check=True)
+for b in ("feature", "fix-one", "fix-two", "fix-three", "fix-four"):
+    subprocess.run(["git", "-C", str(R), "branch", b], check=True)
+sha = subprocess.run(["git", "-C", str(R), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
 
 
 def message(text):
-    return {"type": "approval", "kind": "slack-message", "title": "Tell the channel", "why": "It is merged", "scope": "main issue", "what_will_happen": ["Send the message"],
-            "what_else_changes": [], "exact": {"channel": "C1", "channel_name": "#rel", "text": text, "account": "your own Slack account"}}
+    return {"type": "approval", "kind": "push", "title": "Push the fix", "why": "It is committed", "scope": "main issue", "what_will_happen": ["Push the commit"],
+            "what_else_changes": [], "exact": {"repo": str(R), "remote": "origin", "commit": sha, "branch": f"fix-{text}"}}
 
 
 def answered(g):
@@ -258,39 +264,34 @@ def answered(g):
 m1 = bridge.C.new(V, message("one"))
 check("hands-on is the start: the state names each kind's permission, and no card is automatic",
       (bridge.state("sloth-v", V)["permissions"], [c["auto"] for c in bridge.state("sloth-v", V)["cards"]]),
-      ({"implement": "ask", "commit": "ask", "push": "ask", "pull-request": "ask", "pull-request-edit": "ask", "linear-comment": "ask", "slack-message": "ask"}, [False]))
+      ({"implement": "ask", "commit": "ask", "push": "ask", "pull-request": "ask", "pull-request-edit": "ask"}, [False]))
 check("the window does not approve a card of a kind the user has not approved always",
       (bridge.card_answer("sloth-v", V, "c1", 1, m1["hash"], "approve", vibe={"always": ["commit"], "grant": False}), answered(V)),
-      ({"ok": False, "status": "Not approved always: You have not chosen Approve always for slack-message cards. Answer this card yourself."}, []))
+      ({"ok": False, "status": "Not approved always: You have not chosen Approve always for push cards. Answer this card yourself."}, []))
 got = bridge.card_answer("sloth-v", V, "c1", 1, m1["hash"], "approve", vibe={"always": [], "grant": True})
 check("Approve always on a card approves that card as the user's own click, and says which kind was approved",
-      (got["ok"], got["kind"], got["status"], answered(V)), (True, "slack-message", "Approved: Tell the channel.", [("c1", "approve", "window")]))
+      (got["ok"], got["kind"], got["status"], answered(V)), (True, "push", "Approved: Push the fix.", [("c1", "approve", "window")]))
 m2 = bridge.C.new(V, message("two"))
-got = bridge.card_answer("sloth-v", V, "c2", 1, m2["hash"], "approve", vibe={"always": ["slack-message"], "grant": False})
+got = bridge.card_answer("sloth-v", V, "c2", 1, m2["hash"], "approve", vibe={"always": ["push"], "grant": False})
 check("a later card of that kind is approved by the window: marked automatic, with its own fingerprint, and the coordinator is told it was automatic",
       (got["status"], answered(V)[-1], bridge.R.jsonl(V / "card-answers.jsonl")[-1]["hash"] == m2["hash"], [c["auto"] for c in bridge.state("sloth-v", V)["cards"]], calls()[-1][2]),
-      ("Approved automatically: Tell the channel.", ("c2", "approve", "always"), True, [False, True],
-       "[from the user, card c2 version 1 (slack-message)] Approve (automatic: the user's position for this run approves slack-message cards)"))
+      ("Approved automatically: Push the fix.", ("c2", "approve", "always"), True, [False, True],
+       "[from the user, card c2 version 1 (push)] Approve (automatic: the user's position for this run approves push cards)"))
 m3 = bridge.C.new(V, message("three"))
-check("only an approval can be automatic", bridge.card_answer("sloth-v", V, "c3", 1, m3["hash"], "reject", vibe={"always": ["slack-message"], "grant": False})["status"],
+check("only an approval can be automatic", bridge.card_answer("sloth-v", V, "c3", 1, m3["hash"], "reject", vibe={"always": ["push"], "grant": False})["status"],
       "Not approved always: Only an approval can be given always. Answer this card yourself.")
-(V / "v.json").write_text(json.dumps({"overrides": {"permissions": {"slack-message": "ask-each-time"}}}))
-each = "Not approved always: This task's permissions ask for every slack-message card each time. Answer this card yourself."
+(V / "v.json").write_text(json.dumps({"overrides": {"permissions": {"push": "ask-each-time"}}}))
+each = "Not approved always: This task's permissions ask for every push card each time. Answer this card yourself."
 check("a kind the task's permissions ask for each time is never approved always: not by a click, not by the window",
-      ([bridge.card_answer("sloth-v", V, "c3", 1, m3["hash"], "approve", vibe={"always": ["slack-message"], "grant": g})["status"] for g in (True, False)],
-       bridge.state("sloth-v", V)["permissions"]["slack-message"], len(answered(V))), ([each, each], "ask-each-time", 2))
+      ([bridge.card_answer("sloth-v", V, "c3", 1, m3["hash"], "approve", vibe={"always": ["push"], "grant": g})["status"] for g in (True, False)],
+       bridge.state("sloth-v", V)["permissions"]["push"], len(answered(V))), ([each, each], "ask-each-time", 2))
 check("the user's own Approve still works for it", (bridge.card_answer("sloth-v", V, "c3", 1, m3["hash"], "approve")["ok"], answered(V)[-1]), (True, ("c3", "approve", "window")))
-(V / "v.json").write_text(json.dumps({"overrides": {"permissions": {"slack-message": "deny"}}}))
+(V / "v.json").write_text(json.dumps({"overrides": {"permissions": {"push": "deny"}}}))
 check("a kind the task's permissions deny cannot be asked for at all", bridge.C.new(V, message("four")),
-      {"problems": ["This task's permissions deny every slack-message card (the user's settings). It cannot be asked for here: tell the user in a note."]})
+      {"problems": ["This task's permissions deny every push card (the user's settings). It cannot be asked for here: tell the user in a note."]})
 (V / "v.json").write_text("{not json")
 check("permissions that cannot be read loosen nothing: every kind is asked each time", set(bridge.state("sloth-v", V)["permissions"].values()), {"ask-each-time"})
 (V / "v.json").unlink()
-R = D / "pushrepo"
-subprocess.run(["git", "init", "-q", "-b", "main", str(R)], check=True)
-subprocess.run(["git", "-C", str(R), "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "one"], check=True)
-subprocess.run(["git", "-C", str(R), "branch", "feature"], check=True)
-sha = subprocess.run(["git", "-C", str(R), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
 
 
 def push(branch):
@@ -605,7 +606,7 @@ check("a row no brief names yet stays next when brief i names other rows", [s["s
       ["done", "done", "done", "done", "building", "planned"])
 
 check("the sessions of a task are the ones its preset started; a group without a list has the usual three; a bad name is dropped",
-      [bridge.R.roles_of({"roles": ["coordinator", "builder", "builder2"]}), bridge.R.roles_of({}), bridge.R.roles_of({"roles": ["coordinator", "x; rm", "conversation", 3]})],
+      [bridge.R.roles_of({"roles": ["coordinator", "builder", "builder2"]}), bridge.R.roles_of({}), bridge.R.roles_of({"roles": ["coordinator", "x; rm", "Builder", 3]})],
       [["coordinator", "builder", "builder2"], ["coordinator", "builder", "tester"], ["coordinator"]])
 Q = D / "signs"
 (Q / "reports").mkdir(parents=True); (Q / "points").mkdir()
@@ -646,8 +647,6 @@ check("no folder (a preset in the settings file): the built-in card", bridge.set
 check("a folder outside the presets folder is not read", bridge.settings_card("x", D, "tester", str(D)), {"error": "that folder is not a preset folder"})
 check("a role that does not exist is not read", bridge.settings_card("x", D, "../x", str(own.parent)), {"error": "no role named ../x"})
 
-r = subprocess.run([sys.executable, "-c", "import sys; sys.modules['textual'] = None; import bridge"], cwd=HERE.parent, capture_output=True, text=True)
-check("the bridge loads without Textual", (r.returncode, r.stderr[-300:]), (0, ""))
 
 E = D / "events"
 (E / "reports").mkdir(parents=True)
@@ -1453,12 +1452,7 @@ PL = D / "sloth-pla-7"
 PL.mkdir()
 (PL / "group.json").write_text(json.dumps({"cwd": {"coordinator": str(D / "nd-work")}}))
 check("publish_card: a task folder with no repositories is an empty card", bridge.call("g", PL, "publish_card", {}), {"not_done": [], "needs_yes": False, "repos": []})
-check("publish_run: nothing ticked does nothing and changes no Linear status", (lambda r: (r["status"], "linear" in r))(bridge.call("g", PL, "publish_run", {"choices": {}})), ("Nothing was ticked.", False))
-check("linear_write: a step start under ask asks first and calls nothing", (lambda r: (r.get("need"), r.get("to"), HTTP))(
-      bridge.call("g", PL, "linear_write", {"event": "brainstorm"})), ("ask", "In Progress", []))
-check("board_refresh: without a saved Linear key it says how to add one, and calls nothing", (lambda r: (r["ok"], "LINEAR_API_KEY" in r["status"], HTTP))(
-      bridge.call("g", PL, "board_refresh", {})), (False, True, []))
-check("board_refresh: says its focus cool-down", bridge.call("g", PL, "board_refresh", {})["timing"], {"focus_cooldown_seconds": 120})
+check("publish_run: nothing ticked does nothing", (lambda r: (r["status"], HTTP))(bridge.call("g", PL, "publish_run", {"choices": {}})), ("Nothing was ticked.", []))
 
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

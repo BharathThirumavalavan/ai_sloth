@@ -263,7 +263,7 @@ n = len(acts())
 for c in ("git push", "git commit -m x", "cat secrets.sh; source secrets.sh"):
     got = call("builder", "open_terminal", name="bad", command=c)
     ok(f"T4 a command the guard refuses opens nothing: {c}", not got[0] and got[1].startswith("Nothing opened") and len(acts()) == n)
-for bad in ("", "a b", "x" * 33, "builder", "coordinator", "conversation", "a/b"):
+for bad in ("", "a b", "x" * 33, "builder", "coordinator", "a/b"):
     ok(f"T5 a bad name is refused: {bad!r}", not call("builder", "open_terminal", name=bad)[0] and len(acts()) == n)
 for where in ("..", str(G), "/tmp", "nope"):
     ok(f"T6 a cwd outside the task's folder is refused: {where}", "inside the task's folder" in call("builder", "open_terminal", name="x", cwd=where)[1] and len(acts()) == n)

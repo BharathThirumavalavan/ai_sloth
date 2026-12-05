@@ -25,8 +25,8 @@ ai_sloth start .            # or: ai_sloth start abc-123      or: ai_sloth start
 | `ai_sloth preset [show <name> \| save <name> [id] \| rm <name>]` / `settings` | Lists, shows, saves or deletes a preset / says where the settings file is and what it may hold |
 | `ai_sloth rm [id]` | Stops the sessions and deletes the task's notes, plan, attachments and secrets (asks first). Your folder is never touched |
 
-No id means the task of the folder you are in. An id is any short name (14 characters at most); a Linear key works
-and nothing is changed in Linear. Several tasks run at once, each in its own window; one app holds all windows.
+No id means the task of the folder you are in. An id is any short name (14 characters at most); an issue key works
+too. Several tasks run at once, each in its own window; one app holds all windows.
 ai_sloth never makes, copies or deletes a worktree: builder and tester work in the same folder.
 
 ## Settings and presets
@@ -96,8 +96,7 @@ What holds, and where it is enforced:
 | A session of any name has the permissions of its role card; only the coordinator's kind may ask for a commit | `group.sh` (`kind`, `permissions`) |
 | Sessions of an unusual team are told who is in it; a team without a tester is told who tests | `group.sh team_section`, added to every prompt of such a task |
 
-Not settable yet: the role cards themselves (a session's `instructions` add to one, they do not replace it), and the
-terminal talk app (`group.sh talk`), which always lists the three usual sessions and the six usual steps.
+Not settable yet: the role cards themselves (a session's `instructions` add to one, they do not replace it).
 
 ### The settings pages
 
@@ -123,8 +122,8 @@ bar shows the position of this run (`HANDS-ON`); a click on it opens a small box
 | Position | The window approves by itself | Still asks you |
 |---|---|---|
 | Hands on | Nothing | Everything, every time |
-| Moderate | Starting work on a plan, and commits: what stays on this machine | Anything sent outside: a push, a Linear comment, a Slack message |
-| Vibe frenzy | The same from the start; a push, a Linear comment or a Slack message after your one "Approve always" for that kind | The first card of each kind sent outside, and every push to a repository's main branch |
+| Moderate | Starting work on a plan, and commits: what stays on this machine | Anything sent outside: a push, a pull request |
+| Vibe frenzy | The same from the start; a push or a pull request after your one "Approve always" for that kind | The first card of each kind sent outside, and every push to a repository's main branch |
 
 Moderate and Vibe frenzy start only after you accept the one line that says what you take on. A card the window
 approves is still written and shown, marked "automatic", and the coordinator is told it was automatic.
@@ -149,7 +148,7 @@ For each kind of approval card you can say what a task may be asked. In `config.
 `"overrides"` in one task's `<task id>.json`:
 
 ```json
-{ "permissions": { "slack-message": "ask-each-time", "push": "ask-each-time", "linear-comment": "deny" } }
+{ "permissions": { "push": "ask-each-time", "pull-request-edit": "deny" } }
 ```
 
 | Value | Meaning |
@@ -158,7 +157,7 @@ For each kind of approval card you can say what a task may be asked. In `config.
 | `ask-each-time` | You are asked every time, at every position |
 | `deny` | A card of this kind cannot be made in this task; the session is told to say so in a note |
 
-The kinds: `implement` (start work on a plan), `commit`, `push`, `linear-comment`, `slack-message`. A permissions
+The kinds: `implement` (start work on a plan), `commit`, `push`, `pull-request`, `pull-request-edit`. A permissions
 setting never approves anything; it only narrows what is offered. If the settings file or the task's file cannot be
 read, every kind is asked each time until it is fixed.
 
@@ -168,9 +167,9 @@ and the guard is being changed to refuse such writes.
 
 ## Approval cards
 
-In an ai_sloth task the user's yes is never a typed word. A session that wants to start building, commit, push, post
-a Linear comment or send a Slack message puts up a card (`group.sh card`); the window shows exactly what will be done
-and the user presses Approve, Change or Reject. Push, Linear and Slack ask "are you sure" once more.
+In an ai_sloth task the user's yes is never a typed word. A session that wants to start building, commit, push or open
+a pull request puts up a card (`group.sh card`); the window shows exactly what will be done
+and the user presses Approve, Change or Reject. A push or a pull request asks "are you sure" once more.
 
 A permission card: when a session is about to ask in its own terminal for a tool (Claude Code's `PermissionRequest`
 hook, `cards.py permission`), the chat shows which session asks and the command or file as given, with Deny and Allow.
@@ -195,10 +194,10 @@ tasks started with `claude-group`.
 
 | Rule | Where it is enforced |
 |---|---|
-| A card names one exact action; a change is a new version | `cards.py` (form, and a check against the real state: staged files, branch, plan version, Linear team) |
+| A card names one exact action; a change is a new version | `cards.py` (form, and a check against the real state: staged files, branch, plan version) |
 | An answer counts only for the newest version and the very content on screen, once | `bridge.py card_answer` (the card's fingerprint), `card-answers.jsonl` |
 | The action runs only for an approved card, once | `group.sh do` → `cards.py do`, `card-used.jsonl` |
-| No commit, push, pull request or post without a matching approved card | a guard in every session (`cards.py gate`, a PreToolUse hook): shell commands, the Linear comment tool, the Slack send tools |
+| No commit, push, pull request or post without a matching approved card | a guard in every session (`cards.py gate`, a PreToolUse hook): shell commands |
 | A typed "yes" or "go" approves nothing; a note or plan may not ask for one | `bridge.py send`, `group.sh` note and plan checks |
 
 This stops a session acting without a yes by mistake, drift or misreading. It does not stop a hostile process of the
@@ -440,8 +439,7 @@ named for a secret or a credential.
 
 Measured on one real task (19 Nov): the window itself makes no model calls; the coordinator made most of them, a third
 of those to keep web pages up to date. So in an ai_sloth task the coordinator (Opus, high effort; builder Opus,
-tester Sonnet) keeps one web page only, the progress board, changed only when a step of the task changes. A Linear
-comment that links to the board goes out through an approval card, once per task. No Plan, Things done or Scratchpad
+tester Sonnet) keeps one web page only, the progress board, changed only when a step of the task changes. No Plan, Things done or Scratchpad
 page is made: the window shows the plan, and long answers go on the notepad. Another model for one start: `CLAUDE_GROUP_MODEL_COORDINATOR=opus ai_sloth start ...` (also `_BUILDER`,
 `_TESTER`, and `CLAUDE_GROUP_EFFORT_<ROLE>`). A running session keeps what it started with until `ai_sloth restart`.
 
@@ -484,7 +482,7 @@ any other way (its tools, its bus, code that uses it), and judges use_secret's c
 | `ai_sloth` | The command (linked from `~/.local/bin`). Decides the task and folder, starts sessions through `group.sh team`, opens the window |
 | `main.js` | Electron main process: one window and one bridge per group folder, attachments, secrets, links, notifications, the dock entry, the syntax checks (`syntax:check`), and Monaco and Mermaid served from the app's own folder |
 | `preload.js` | The few requests the page may make |
-| `bridge.py` | Reads the group through the terminal talk app's own functions (`talk.py`), answers as JSON lines. `send` and `answer` run only on a user action. Also Source Control, the global notepads and the rules table (through `rules.py`) |
+| `bridge.py` | Reads the group through the reader (`group_read.py`), answers as JSON lines. `send` and `answer` run only on a user action. Also Source Control, the global notepads and the rules table (through `rules.py`) |
 | `scm.py` | Source Control on one repository: what the view shows of it and every git action clicked there |
 | `filetree.py` | Lists one level of the task's folder with git's letters, reads one file, writes the user's own save or new file, searches and replaces; refuses key files and anything outside the folder |
 | `secrets.sh` | The helper every task's `secrets.sh` links to; use_secret runs it |
@@ -532,8 +530,7 @@ each session's prompt, and their checks in `test_app.sh`.
 | The user makes, saves or deletes a global notepad | That file in the settings folder's `notepads/`, through `rules.py` (a delete by the bridge itself, inside that folder only) |
 | The app starts | `~/.local/share/applications/ai_sloth.desktop`, so the dock shows the icon |
 
-Nothing else is written or sent, and nothing without the user's own action. Unlike the terminal talk app, the window
-does not write the "server started / stopped" notes; it only shows servers as up or down.
+Nothing else is written or sent, and nothing without the user's own action.
 
 ## Test
 
@@ -587,8 +584,6 @@ No test reaches a real model or your own settings:
 - Without a live terminal (herdr cannot attach), a session's screen is coloured text refreshed every second.
 - In the diff's One column, a new comment goes on a line of the new text; a comment on a removed line is added in Side
   by side and shows in One column where the line was taken out.
-- `send` in `bridge.py` follows `talk.py`'s sending rules line for line instead of sharing the code, because that code
-  sits inside the terminal app's screen class.
 - A video larger than 400 MB given by path is attached without still pictures.
 - TypeScript, HTML and YAML files get no syntax check (see Syntax errors for why).
 

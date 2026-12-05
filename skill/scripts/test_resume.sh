@@ -4,7 +4,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 T="$(mktemp -d "${SLOTH_TEST_TMP:-/tmp}/resume.XXXX")"
 SOCK="$(mktemp -d /tmp/slp.XXXX)"
 export AI_SLOTH_PTY_SOCK="$SOCK/pty.sock" XDG_STATE_HOME="$T/state" SHARED_SPACE_ROOT="$T/spaces" CLAUDE_PROJECTS="$T/projects"
-export CLAUDE_GROUP_CONFIG="$T/config/config.json" AI_SLOTH_NO_WINDOW=1 CLAUDE_GROUP_NO_LINEAR=1 CLAUDE_GROUP_CHECK_CMD=true
+export CLAUDE_GROUP_CONFIG="$T/config/config.json" AI_SLOTH_NO_WINDOW=1 CLAUDE_GROUP_CHECK_CMD=true
 unset HC
 SL="$HERE/../../desktop/ai_sloth"; HCMD="$HERE/hc"
 trap '"$HCMD" shutdown >/dev/null 2>&1; rm -rf "$T" "$SOCK"' EXIT

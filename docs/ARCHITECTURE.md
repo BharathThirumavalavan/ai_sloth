@@ -48,7 +48,7 @@ flowchart LR
 | Tool server | `skill/scripts/notepad_mcp.py` | The tools every session calls: notepad, notes, docs, comments, progress, messages, and the window tools of `window.py` |
 | Window tools | `skill/scripts/window.py` | `send_message`, `send_diagram`, `ask_approval`, `submit_review`, `write_report`, `read_comments`, `run_lint`, `lint_repo`, `run_checks`, `show_file`, `stage_status`, `sign_stage` |
 | Notes and docs | `skill/scripts/task_docs.py` | The task's notes and its doc, report and plan pages; the window and the sessions both write through it |
-| Reader | `skill/scripts/group_read.py` | Reads a task folder: the bridge, the engine and the terminal talk app all use it |
+| Reader | `skill/scripts/group_read.py` | Reads a task folder: the bridge and the engine both use it |
 | Main process | `desktop/main.js` | One window per task; the only part that touches the disk or starts programs for the page |
 | Bridge | `desktop/bridge.py` | Answers the page's calls as JSON. A call is a name in `COMMANDS`, in both `bridge.py` and `main.js` |
 | Page | `desktop/renderer/` | What you see. Plain scripts, no modules, Tailwind classes built into `tailwind.css` |

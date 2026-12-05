@@ -84,10 +84,10 @@ function paintStart(host) {
   host.replaceChildren(h('div', { class: 'min-h-0 flex-1 overflow-y-auto bg-surface', 'data-task-area': '' }, h('div', { class: 'flex max-w-3xl flex-col gap-5 p-6 font-sans' },
     h('div', { class: 'flex items-center gap-3' }, M3.icon('view_kanban', { size: 24, cls: 'text-task' }),
       h('div', { class: 'flex min-w-0 flex-col' }, h('h1', { class: 'm-0 text-title-large-emphasized text-on-surface', text: S.st?.task || S.st?.name || '' }),
-        h('span', { class: 'text-body-small text-on-surface-variant', text: issueKey() || S.st?.name || '' }))),
+        h('span', { class: 'text-body-small text-on-surface-variant', text: S.st?.name || '' }))),
     h('div', { id: 'start-body', class: 'flex flex-col gap-4' }))));
   paintStartBody();
 }
 
-Tabs.register('start', { view: 'start', glyph: 'view_kanban', name: () => issueKey() || S.st?.name || 'Start', title: () => 'Start the task: pick its kind and size',
+Tabs.register('start', { view: 'start', glyph: 'view_kanban', name: () => S.st?.name || 'Start', title: () => 'Start the task: pick its kind and size',
   icon: () => M3.icon('view_kanban', { size: 16, cls: 'text-task' }), paint: (t, { host }) => paintStart(host) });

@@ -138,7 +138,7 @@ async function sendHeld(kind, list, text, said, each) {
   if (!r.ok) return say(r);
   unhold(kind, list);
   if (S.view === 'diff') paintDiff();
-  status(`✓ ${said[0].toUpperCase()}${said.slice(1)} sent to the coordinator: ${plural(list.length, each)}.`, 'ok');
+  status(`${said[0].toUpperCase()}${said.slice(1)} sent to the coordinator: ${plural(list.length, each)}.`, 'ok');
   refreshState(true);
   refreshTeam();
   return r;

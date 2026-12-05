@@ -2,7 +2,6 @@
 import json
 import os
 import re
-import socket
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -90,7 +89,7 @@ def is_approval(line):
 
 
 def roles_of(j):
-    listed = [r for r in j.get("roles") or [] if isinstance(r, str) and re.fullmatch(r"[a-z][a-z0-9]{0,10}", r) and r != "conversation"]
+    listed = [r for r in j.get("roles") or [] if isinstance(r, str) and re.fullmatch(r"[a-z][a-z0-9]{0,10}", r)]
     return listed or list(ROLES)
 
 
@@ -569,15 +568,8 @@ def record_glance(g, step, handoff_file):
     return True, f"The quick summary of step {step} is in the chat."
 
 
-def ports_up(port):
-    with socket.socket() as s:
-        s.settimeout(0.05)
-        return s.connect_ex(("127.0.0.1", int(port))) == 0
-
-
 def group_links(g):
     j = load(g / "group.json", {})
-    linear = [("issue", j["linear"], None)] if j.get("linear") else []
     record = load(g / f"{re.sub(r'^(sloth|ai-plier)-', '', g.name)}.json", {})
     record = record if isinstance(record, dict) else {}
     prs = []
@@ -589,10 +581,7 @@ def group_links(g):
     arts = [(k, j[k], None) for k in ("board", "plan", "done", "scratch") if j.get(k)]
     arts += [(str(a.get("name") or "artifact"), a["url"], None) for a in record.get("artifacts") or []
              if isinstance(a, dict) and a.get("url") and a["url"] not in {u for _, u, _ in arts}]
-    services = [(f"{v.get('role', '?')} {v.get('service', '?')} {v.get('port') or ''}".strip(), v.get("address", ""),
-                 ports_up(v["port"]) if v.get("port") else None)
-                for v in load(g / "services.json", []) if isinstance(v, dict)]
-    return [("LINEAR", linear), ("PULL REQUESTS", prs), ("ARTIFACTS", arts), ("SERVICES", services)]
+    return [("PULL REQUESTS", prs), ("ARTIFACTS", arts)]
 
 
 def hm(at):

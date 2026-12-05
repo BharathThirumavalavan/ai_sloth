@@ -209,8 +209,7 @@ button.row:hover { background: var(--ask); }
 .head { display: flex; align-items: baseline; gap: 8px; border-radius: 6px; }
 .head .dot { display: none; }
 .head .title { font-weight: 600; }
-.head .meta { order: 1; margin-left: auto; color: var(--dim); font-size: var(--fs-small); white-space: nowrap; }
-.head.waiting .meta b { color: var(--ask-red); font-weight: 400; }
+.head .meta { order: 1; margin-left: auto; display: inline-flex; align-items: center; gap: 4px; color: var(--dim); font-size: var(--fs-small); white-space: nowrap; }
 .head.lit { animation: ring 1.6s var(--ease); }
 .note-body { color: var(--text); font-weight: var(--text-body-medium--font-weight); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .asked { color: var(--dim); font-size: var(--fs); }
@@ -495,6 +494,4 @@ button.row:hover { background: var(--ask); }
   --color-on-primary-container: var(--color-on-user-primary-container);
   --accent: var(--color-user-primary);
 }
-[data-tab-kind="newtask"] { --color-primary-container: var(--color-task-container); --color-on-primary-container: var(--color-on-task-container); }
-[data-tab-kind="newtask"] > .icon:first-child { color: var(--color-task); }
 [data-tab-kind="settings"] { --color-primary-container: var(--color-settings-container); --color-on-primary-container: var(--color-on-settings-container); }
