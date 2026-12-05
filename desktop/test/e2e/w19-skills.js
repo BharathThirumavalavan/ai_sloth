@@ -120,20 +120,20 @@ module.exports = (step, T) => {
   });
 
   step('W19 Import from Claude Code: what it has, the usual one not here yet ticked; Import copies the ticked ones', async () => {
-    put(path.join(HOME, 'skills/kickoff/SKILL.md'), '---\nname: kickoff\ndescription: Starts a session.\n---\n');
+    put(path.join(HOME, 'skills/coding-discipline/SKILL.md'), '---\nname: coding-discipline\ndescription: Starts a session.\n---\n');
     put(path.join(HOME, 'skills/graphify/SKILL.md'), '---\nname: graphify\ndescription: Draws a graph.\n---\n');
     await T.click('#skills-import-open');
     await T.until('the list of what Claude Code has', `document.querySelectorAll('.egroup.focus .view-skill-import .import-row').length === 2`);
     assert.deepEqual(await T.js(`return [document.querySelector(${JSON.stringify(TAB)}).querySelector('[data-part=label]').textContent, [...document.querySelectorAll('.egroup.focus .import-row')].map((r) => [r.dataset.import, r.querySelector('[role=checkbox]').getAttribute('aria-checked') === 'true', r.querySelector('.import-desc').textContent]),
       document.querySelector('.egroup.focus .view-skill-import .import-foot button').lastChild.textContent, [...document.querySelectorAll('.egroup.focus .view-skill-import :is(.-mx-4 > p, .import-said)')].map((x) => x.textContent.split(/\\s+/).length <= 8 && x.classList.contains('text-body-small'))]`),
-    ['Import from Claude Code', [['graphify', false, 'Draws a graph.'], ['kickoff', true, 'Starts a session.']], 'Import 1', [true, true]], 'its help lines are short M3 supporting text, at most 8 words');
+    ['Import from Claude Code', [['coding-discipline', true, 'Starts a session.'], ['graphify', false, 'Draws a graph.']], 'Import 1', [true, true]], 'its help lines are short M3 supporting text, at most 8 words');
     await T.click('.egroup.focus .view-skill-import .import-foot button');
-    await T.until('copied: the skill is in the user\'s own section', `!!document.querySelector(${JSON.stringify(ROW('aisloth:kickoff'))})`);
-    assert.equal(fs.readFileSync(path.join(SKD, 'aisloth/skills/kickoff/SKILL.md'), 'utf8'), '---\nname: kickoff\ndescription: Starts a session.\n---\n');
+    await T.until('copied: the skill is in the user\'s own section', `!!document.querySelector(${JSON.stringify(ROW('aisloth:coding-discipline'))})`);
+    assert.equal(fs.readFileSync(path.join(SKD, 'aisloth/skills/coding-discipline/SKILL.md'), 'utf8'), '---\nname: coding-discipline\ndescription: Starts a session.\n---\n');
     assert.equal(fs.existsSync(path.join(SKD, 'aisloth/skills/graphify')), false, 'only the ticked one');
     assert.equal(await T.text('#status'), `✓ Import: copied 1 skill. ${WHEN}`);
     await T.until('the list says it is here now, its tick taken and fixed', `((r) => r?.querySelector('[data-here]')?.lastChild.textContent === 'Here' && r.querySelector('[data-here]').disabled && getComputedStyle(r.querySelector('.import-name')).opacity === '0.38' && r.querySelector('[role=checkbox]:disabled')?.getAttribute('aria-checked') === 'true')
-      ([...document.querySelectorAll('.egroup.focus .import-row')].find((x) => x.dataset.import === 'kickoff'))`);
+      ([...document.querySelectorAll('.egroup.focus .import-row')].find((x) => x.dataset.import === 'coding-discipline'))`);
   });
 
   step('W19 Remove asks first, and its yes names the presets that still name the skill; yes moves it out of what sessions load', async () => {
