@@ -24,7 +24,7 @@ A task with no code (a research answer, a document) ends after stage 5.
 
 | | |
 |---|---|
-| What goes in | The task as asked: the user's words, the Linear issue if there is one |
+| What goes in | The task as asked: the user's words |
 | What comes out | A short list: what the request leaves open (with a question for each), which other work this task waits on or touches, and what is needed to start (access, tokens, test data, a running server) |
 | Who signs off | The user answers the open questions and agrees the list is complete; the agent agrees nothing else blocks the plan |
 | What moves it back | Nothing: this is the first stage. A new gap found later sends the task back here |
@@ -153,7 +153,6 @@ Today a task asks for the user's yes through approval cards in the ai_sloth wind
 | Approach card | How one point will be built: files, commands, systems, undo, check | Stage 3's input: the user's yes on it starts the step |
 | Deviation card | A build that changed beyond the approach: keep it or undo it | Stage 3's "what moves it back" |
 | Commit, push and pull request cards | One exact action, run once | Stay as they are, inside stage 7 |
-| Linear comment and Slack message cards | One exact post, run once | Stay as they are, at whichever stage posts |
 | Rule waiver card | One text let through a rule as a false alarm | Stays as it is, at stages 3 and 6 |
 | Permission card | A session's own permission prompt, shown in the window | Stays as it is, at any stage |
 | (new) Stage card | Move the task to a stage, or mark a stage not needed, with the reason | Every stage move |

@@ -219,15 +219,13 @@ const infoTitle = (text) => h('span', { class: 'text-label-medium text-on-surfac
 const infoBlock = (...kids) => h('div', { class: 'info-block flex flex-col gap-1' }, ...kids);
 function infoBlocks(role) {
   const m = S.team?.team?.[role];
-  const services = (S.team?.links || []).find(([n]) => n === 'SERVICES')?.[1].filter(([l]) => l.startsWith(`${role} `)) || [];
-  const line = (mark, markCls, text, right) => h('div', { class: 'flex items-baseline gap-3' }, h('span', { class: markCls, text: mark }), h('span', { text }),
+  const line = (mark, markCls, text, right) => h('div', { class: 'flex items-baseline gap-3' }, h('span', { class: markCls }, M3.icon(mark, { size: 16 })), h('span', { text }),
     right != null && h('span', { class: 'ml-auto text-label-small text-on-surface-variant', text: right }));
   return [
     infoBlock(infoTitle('Last task given'), h('span', { text: m ? (m.asked ? m.asked[1] : 'none yet') : '…' })),
     infoBlock(infoTitle('Doing now'), h('span', { text: m ? m.glimpse : '…' })),
-    (m?.helpers.length > 0 || services.length > 0) && infoBlock(m?.helpers.length ? infoTitle('Helper agents') : null,
-      (m?.helpers || []).map((x) => line(x.running ? '●' : '✓', x.running ? 's-working' : 'plus', x.what, x.running ? x.ago || '' : 'done')),
-      services.map(([l, , up]) => line(up ? '● up' : '○ down', up ? 'plus' : 'text-on-surface-variant', l.slice(role.length + 1)))),
+    m?.helpers.length > 0 && infoBlock(infoTitle('Helper agents'),
+      m.helpers.map((x) => line(x.running ? 'progress_activity' : 'check_circle',x.running ? 's-working' : 'plus', x.what, x.running ? x.ago || '' : 'done'))),
   ];
 }
 

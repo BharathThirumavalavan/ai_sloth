@@ -155,7 +155,7 @@ check("a version 2 app database moves task to task_id and kept_at to at, keeps s
 upgraded.close()
 
 jwt = lambda claims: "e30." + base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=") + ".sig"
-VALUES = {"OLD_JWT": jwt({"exp": 1000}), "NEW_JWT": jwt({"exp": 4102444800}), "LINEAR_API_KEY": "lin_api_plain_value"}
+VALUES = {"OLD_JWT": jwt({"exp": 1000}), "NEW_JWT": jwt({"exp": 4102444800}), "API_KEY": "plain_value"}
 asked = []
 LS.NM.secret_values = lambda g, names: asked.append(list(names)) or {n: VALUES.get(n, "") for n in names}
 (G / "credentials").mkdir()
@@ -166,32 +166,11 @@ db.with_task(G, lambda c: c.executescript("INSERT INTO secrets VALUES ('GITHUB_T
 got = call("secrets_status")
 check("each secret: needed or not, missing, expired from the token, or saved",
       [(s["name"], s["needed"], s["status"], s["expires_at"]) for s in got["secrets"]],
-      [("GITHUB_TOKEN", True, "missing", None), ("LINEAR_API_KEY", False, "saved", None),
+      [("API_KEY", False, "saved", None), ("GITHUB_TOKEN", True, "missing", None),
        ("NEW_JWT", True, "saved", "2100-01-01T00:00:00Z"), ("OLD_JWT", False, "expired", "1970-01-01T00:16:40Z")])
 check("only saved names are read, and no value is in the answer", (asked, any(v in json.dumps(got) for v in VALUES.values())),
-      ([["LINEAR_API_KEY", "NEW_JWT", "OLD_JWT"]], False))
+      ([["API_KEY", "NEW_JWT", "OLD_JWT"]], False))
 check("a token that is not a JWT, or has no exp, has no expiry", [LS.token_expiry(v) for v in ("a.b.c", "abc", jwt({"sub": 1}), jwt({"exp": True}))], [None] * 4)
-
-sent = []
-LS.LB.P.secret = lambda g, name: "lin_api_test" if name == "LINEAR_API_KEY" else None
-PAGES = {None: ({"hasNextPage": True, "endCursor": "cur-1"}, "PLA-9"), "cur-1": ({"hasNextPage": False, "endCursor": "cur-2"}, "PLA-3")}
-LS.LB.P.request = lambda method, url, headers, body=None: sent.append(body) or (200, {"data": {"issues": {"pageInfo": PAGES[body["variables"]["a"]][0], "nodes": [
-    {"identifier": PAGES[body["variables"]["a"]][1], "title": "Export", "url": "https://linear.app/x/issue/PLA-9", "priority": 2,
-     "updatedAt": "2026-12-05T09:00:00Z", "state": {"name": "In Progress"}, "assignee": None}]}}})
-check("a task with no Linear issue has no team, and nothing is asked", (call("linear_team_issues")["ok"], sent), (False, []))
-(G / "group.json").write_text(json.dumps({"front": "ai_sloth", "roles": ["coordinator"], "linear_key": "pla-7"}))
-got = call("linear_team_issues")
-check("the team's first 100 open issues, asked once for the task's own team, with the mark for more",
-      (got["team"], got["issues"], got["next"], len(sent), sent[0]["variables"]),
-      ("PLA", [{"key": "PLA-9", "title": "Export", "url": "https://linear.app/x/issue/PLA-9", "priority": 2, "updated_at": "2026-12-05T09:00:00Z",
-                "status": "In Progress", "assignee": None}], "cur-1", 1, {"t": "PLA", "a": None}))
-check("only open issues are asked for", '"completed","canceled"' in sent[0]["query"], True)
-more = call("linear_team_issues", {"after": "cur-1"})
-check("load more asks for the next page; the last page has no mark", ([i["key"] for i in more["issues"]], more["next"], sent[-1]["variables"]),
-      (["PLA-3"], None, {"t": "PLA", "a": "cur-1"}))
-check("a mark that is not text is refused before anything is sent", (call("linear_team_issues", {"after": 5})["ok"], len(sent)), (False, 2))
-LS.LB.P.secret = lambda g, name: None
-check("no Linear key: said plainly, nothing sent", (call("linear_team_issues")["ok"], len(sent)), (False, 2))
 
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

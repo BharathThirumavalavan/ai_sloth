@@ -17,13 +17,11 @@ CHECK_CMD="${CLAUDE_GROUP_CHECK_CMD:-claude}" CHECK_TIMEOUT="${CLAUDE_GROUP_CHEC
 CHECK_MODE="${CLAUDE_GROUP_CHECK_MODE:-advise}"
 die() { echo "error: $*" >&2; exit 1; }
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
-APPS="${CLAUDE_GROUP_APPS:-}"
-. "$SKILL/scripts/app.sh"
 
 cmd="${1:-}"; shift || true
 [ -z "$cmd" ] || [ "$cmd" = check-report ] || { issue="${1:-}"; [ -n "$issue" ] || die "issue required, for example pla-1983"; shift; }
 G="$ROOT/${issue:-none}"
-case "$cmd" in start|team|solo|restart) command -v claude >/dev/null \
+case "$cmd" in team|restart) command -v claude >/dev/null \
   || die "Claude Code (the claude program) is not installed here, and every session runs it. Install it from https://claude.com/claude-code, log in once by running claude, then start again. Nothing was started." ;; esac
 cfg() { jq -r ".$1" "$G/group.json"; }
 sloth() { [ "$(jq -r '.front // empty' "$G/group.json" 2>/dev/null)" = ai_sloth ]; }
@@ -47,70 +45,30 @@ session_cmd() {
   printf '%s\n' "${CCS_ENV[@]}" | grep -q '^ANTHROPIC_BASE_URL=.' \
     || die "\"Sessions start with\" is ccs claude, but ccs gave no proxy address; nothing was started."
 }
-case "$cmd" in start|team|solo|restart|member) session_cmd ;; esac
+case "$cmd" in team|restart|member) session_cmd ;; esac
 roles() { jq -r '.roles // ["coordinator", "builder", "tester"] | .[]' "$G/group.json" 2>/dev/null || printf '%s\n' coordinator builder tester; }
 kind() {
   local k; k="$(jq -r --arg n "$1" '.agents[$n].role // $n' "$G/group.json" 2>/dev/null)" || k="$1"
   [ "$k" != solo ] || k=coordinator; echo "${k:-$1}"
 }
 is_role() {
-  local all; all="conversation $(roles | tr '\n' ' ')"
+  local all; all="$(roles | tr '\n' ' ')"
   case " $all " in *" ${1:-} "*) ;; *) die "role must be one of: ${all% }" ;; esac
 }
-taken() { jq -e --arg n "$1" '[(.roles // ["coordinator", "builder", "tester"])[], "conversation"] | index($n)' "$G/group.json" >/dev/null; }
+taken() { jq -e --arg n "$1" '(.roles // ["coordinator", "builder", "tester"]) | index($n)' "$G/group.json" >/dev/null; }
 running_step() { jq -r '(.roles // []) as $r | [(.agents // {}) | to_entries[] | select(.value.step and ([.key] | inside($r)))] | last | .key // empty' "$G/group.json"; }
 is_worker() {
   case " $(roles | tr '\n' ' ') " in *" ${1:-} "*) return 0 ;; *) return 1 ;; esac
 }
 PROJECTS="${CLAUDE_PROJECTS:-$HOME/.claude/projects}"
-ensure_conversation() {
-  [ -z "$(jq -r '.sessions.conversation // empty' "$G/group.json")" ] || return 0
-  jq --arg s "$(uuidgen)" '.sessions.conversation=$s | .cwd.conversation=.cwd.builder' "$G/group.json" >"$G/group.json.tmp" \
-    && mv "$G/group.json.tmp" "$G/group.json"
-}
 need_parts() { [ -n "${PJ:-}" ] || PJ="$("$PY" "$SETTINGS" parts "$G")" || die "the preset of ${issue:-this task} cannot be used (said above); nothing was started"; }
 has() { need_parts; jq -e "$1" <<<"$PJ" >/dev/null; }
-LINEAR='.connections.task_platform == "linear"' SLACK='.connections.messages == "slack"'
-team_of() {
-  local t re; t="$(jq -r '.team // empty' "$G/group.json" 2>/dev/null || true)"
-  need_parts; re="$(jq -r .issue_pattern <<<"$PJ")"
-  [ -n "$t" ] || { [[ $issue =~ $re ]] && t="${BASH_REMATCH[1]^^}"; }
-  echo "$t"
-}
-linear_key() {
-  "$PY" -c 'import sys; sys.path.insert(0, sys.argv[1]); import publish; print(publish.secret(sys.argv[2], "LINEAR_API_KEY") or "")' \
-    "$SKILL/scripts" "$G" 2>/dev/null | tr -cd 'A-Za-z0-9_'
-}
-linear_issue() {
-  local key out
-  [ -z "${CLAUDE_GROUP_NO_LINEAR:-}" ] || { echo "Linear is switched off for this run" >&2; return 1; }
-  key="$(linear_key)"
-  [ -n "$key" ] || { echo "no Linear API key: save it in ai_sloth's Secrets as LINEAR_API_KEY" >&2; return 1; }
-  out="$(curl -s --max-time 10 --retry 2 https://api.linear.app/graphql -H "Authorization: $key" -H 'Content-Type: application/json' \
-    -d "$(jq -nc --arg i "$1" '{query:"query($i:String!){issue(id:$i){url title}}",variables:{i:$i}}')")" || { echo "the request to Linear failed" >&2; return 1; }
-  jq -ce '.data.issue | select(.url)' <<<"$out" 2>/dev/null \
-    || { echo "Linear gave no issue: $(jq -r '.errors[0].message // "no such issue"' <<<"$out" 2>/dev/null || echo "an answer that is not JSON")" >&2; return 1; }
-}
-app_conf() {
-  local c dirs old; c="$(jq -r '.app_conf // empty' "$G/group.json" 2>/dev/null || true)"
-  dirs="$("$PY" "$SETTINGS" folders)"; old="${dirs#*$'\t'}/apps"; APPS="${APPS:-${dirs%%$'\t'*}/apps}"
-  [[ $c != "$old/"* ]] || [ ! -f "$APPS/${c#"$old/"}" ] || c="$APPS/${c#"$old/"}"
-  [ -n "$c" ] || c="${CLAUDE_GROUP_APP_CONF:-$APPS/$(cat "$APPS/default" 2>/dev/null || echo sense).conf}"
-  echo "$c"
-}
-
 launch() {
   local role="$1" msg="$2" sid cwd args=() v
   sid="$(jq -r --arg r "$role" '.sessions[$r] // empty' "$G/group.json")"; cwd="$(cfg "cwd.$role")"; need_parts
   [ -n "$sid" ] || sid="$("$PY" "$SKILL/scripts/db.py" step-session "$G" "$role")" || die "$role: the task database could not be read (said above)"
-  if [ "$role" = conversation ]; then
-    "$HC" run --bg --no-parent --name "$issue-conversation" --label "group=$issue" --label "role=conversation" --cwd "$cwd" \
-      env SHARED_SPACE_ROOT="$ROOT" HC="$HC" "$0" talk "$issue" >/dev/null
-    echo "started $issue-conversation"; return
-  fi
-  local tp; tp="$(jq -r '.topic // empty' "$G/group.json" 2>/dev/null || true)"
   [ "${#SC[@]}" -gt 0 ] || session_cmd
-  args=("${SC[@]}" --name "$role-$issue${tp:+-$tp}" --append-system-prompt-file "$(build_prompt "$role")")
+  args=("${SC[@]}" --name "$role-$issue" --append-system-prompt-file "$(build_prompt "$role")")
   if sloth; then
     local sd; sd="$("$PY" "$SKILL/scripts/skills.py" dirs)" || die "the skills folder could not be read (said above); $role was not started"
     args+=(--setting-sources project,local)
@@ -154,10 +112,6 @@ launch() {
   args+=("$msg")
   local parent=(--no-parent)
   [ "$(kind "$role")" = coordinator ] || parent=(--parent "$issue-coordinator" --outlive-parent)
-  case "$role" in
-    coordinator) ! "$HC" get "$issue-conversation" >/dev/null 2>&1 \
-      || parent=(--parent "$issue-conversation" --no-notify --outlive-parent) ;;
-  esac
   local clean=(CLAUDECODE CLAUDE_CODE_CHILD_SESSION CLAUDE_CODE_SESSION_ID CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_EXECPATH \
     CLAUDE_CODE_MESSAGING_SOCKET CLAUDE_CODE_MESSAGING_TOKEN CLAUDE_CODE_SESSION_ATTENDED CLAUDE_CODE_CHILD_NOTES_DIR CLAUDE_PID \
     CLAUDE_EFFORT ${CLAUDECODE:+ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN})
@@ -169,35 +123,25 @@ launch() {
 }
 
 permissions() {
-  local role="$1" k b t ed=() extra=() deny=() x lin="" sl=""
+  local role="$1" k b t ed=() extra=() deny=() x
   k="$(kind "$role")"
   b="$(jq -r '.cwd.builder // .cwd.coordinator' "$G/group.json")"; t="$(jq -r '.cwd.tester // .cwd.builder // .cwd.coordinator' "$G/group.json")"
-  ! has "$LINEAR" || lin=1; ! has "$SLACK" || sl=1
+  need_parts
   local common=(Bash Read Glob Grep WebFetch WebSearch Skill Agent TodoWrite ToolSearch ListAgents SendMessage)
   while IFS= read -r x; do common+=("mcp__$x"); done < <(jq -r '.connections.tools[]' <<<"$PJ")
-  [ -z "$lin" ] || common+=(mcp__claude_ai_Linear__get_issue mcp__claude_ai_Linear__list_comments mcp__claude_ai_Linear__list_issues
-    mcp__claude_ai_Linear__get_attachment mcp__claude_ai_Linear__extract_images mcp__claude_ai_Linear__get_document)
-  [ -z "$sl" ] || common+=(mcp__claude_ai_Slack__slack_search_users mcp__claude_ai_Slack__slack_read_thread
-    mcp__claude_ai_Slack__slack_read_channel mcp__claude_ai_Slack__slack_search_public_and_private)
-  local send=("$HC send" "hc send" "herdr-core send" "$HOME/.local/bin/herdr-core send" "$HOME/.local/bin/hc send") s r
   case "$k" in
     coordinator)
       ed=("$G/points/**" "$G/reports/**" "$G/decisions.md" "$G/notes/**" "$G/members/**" "$G/group.json" "$G/board.html" "$G/scratch.html" "$G/plan.html" "$G/done.html")
       [ "$(jq -r '.card // empty' "$G/group.json")" != solo ] || ed+=("$b/**")
-      extra=(Artifact ArtifactData ArtifactComments)
-      [ -z "$sl" ] || extra+=(mcp__claude_ai_Slack__slack_send_message mcp__claude_ai_Slack__slack_send_message_draft
-        mcp__claude_ai_Slack__slack_get_file_upload_url mcp__claude_ai_Slack__slack_complete_file_upload) ;;
+      extra=(Artifact ArtifactData ArtifactComments) ;;
     builder)
       ed=("$b/**" "$G/points/*-plan.md" "$G/points/*-approach.json" "$G/reports/**" "$G/notes/**" "$G/members/**") ;;
     readonly)
       ed=("$G/reports/**" "$G/notes/**" "$G/members/**") ;;
     tester)
-      ed=("$G/reports/**" "$G/notes/**" "$G/members/**" "$t/references/**")
-      e2e="$(app_load "$(app_conf)" >/dev/null 2>&1 && echo "$E2E_DIR")" || e2e=""
-      [ -z "$e2e" ] || ed+=("$e2e/tests/**") ;;
+      ed=("$G/reports/**" "$G/notes/**" "$G/members/**" "$t/references/**") ;;
   esac
   { [ "$k" = coordinator ] && ! sloth; } || deny=("Bash(git commit*)" "Bash(git push*)" "Bash(gh pr create*)" "Bash(gh pr merge*)")
-  for s in "${send[@]}"; do deny+=("Bash($s*$issue-conversation*)"); done
   if sloth && [ "$k" = coordinator ]; then
     local x keep=(); for x in "${extra[@]}"; do [ "$x" = ArtifactComments ] || keep+=("$x"); done
     extra=("${keep[@]}"); deny+=(ArtifactComments)
@@ -210,48 +154,33 @@ permissions() {
     done
   fi
   deny+=(SendMessage)
-  local team; team="$(team_of)"
-  [ "$k" = coordinator ] && [ -n "$lin" ] && [ -n "$team" ] && extra+=(mcp__claude_ai_Linear__save_comment
-    mcp__claude_ai_Linear__save_issue mcp__claude_ai_Linear__prepare_file_upload)
-  common+=("Bash($SKILL/scripts/group.sh servers*)" "Bash(claude-group servers*)" "Bash(claude-group * servers*)")
-  local c
-  while IFS= read -r c; do c="${c%%\{*}"; c="${c%%[;&|]*}"; c="${c%"${c##*[![:space:]]}"}"; [ -z "$c" ] || common+=("Bash($c*)")
-  done < <(app_load "$(app_conf)" >/dev/null 2>&1 && printf '%s\n' "${START%%$'\n'*}" "${STOP%%$'\n'*}" "${STATUS%%$'\n'*}")
   local p edits=()
   for p in "${ed[@]}"; do edits+=("Edit(/$p)"); done
   local own=(); while IFS= read -r x; do own+=("$x"); done < <(jq -r '.allow[]' <<<"$PJ")
   while IFS= read -r x; do deny+=("$x"); done < <(jq -r '.deny[]' <<<"$PJ")
   local allow=("${common[@]}" "${extra[@]}" "${edits[@]}" ${own[@]+"${own[@]}"})
-  local hook=""; [ -z "$lin" ] || hook="$SKILL/scripts/linear-scope.sh${team:+ $team}"
   local fwd=""; case "$k" in builder|tester|readonly) fwd="$SKILL/scripts/forward-reply.sh $issue $role" ;; esac
   local stopt=0 dev="" act="" nudge=""
   if sloth; then
     stopt=330; act="$PY $SKILL/scripts/activity.py hook $G $issue $role"
     [ "$k" != coordinator ] || { dev="$PY $SKILL/scripts/deviation.py check $G --hook"; nudge="$act"; }
   fi
-  local gate="" release=""; ! sloth || { gate="$PY $CARDS gate $G $issue $SKILL/scripts/group.sh $k"; release="$PY $CARDS release $G"; }
+  local gate=""; ! sloth || gate="$PY $CARDS gate $G $issue $SKILL/scripts/group.sh $k"
   local perm=""; ! sloth || perm="$PY $CARDS permission $G $role"
-  local seen="Bash|Read|Grep|Edit|Write|MultiEdit|NotebookEdit|mcp__notepad__use_secret|mcp__notepad__open_terminal" posted=""
-  if [ -n "$lin" ] && [ -n "$sl" ]; then seen+="|mcp__claude_ai_(Linear|Slack)__.*"; elif [ -n "$lin" ]; then seen+="|mcp__claude_ai_Linear__.*"; elif [ -n "$sl" ]; then seen+="|mcp__claude_ai_Slack__.*"; fi
-  [ -z "$lin" ] || posted="mcp__claude_ai_Linear__save_comment"
-  [ -z "$sl" ] || posted+="${posted:+|}mcp__claude_ai_Slack__slack_send_message"
-  [ -n "$posted" ] || release=""
+  local seen="Bash|Read|Grep|Edit|Write|MultiEdit|NotebookEdit|mcp__notepad__use_secret|mcp__notepad__open_terminal"
   local user='{"hooks": {}, "deny": []}' skoff='{}'
   if sloth; then
     [ ! -e "$USER_SETTINGS" ] || user="$(jq -ce '{hooks: (.hooks // {}), deny: (.permissions.deny // [])}' "$USER_SETTINGS")" \
       || die "$USER_SETTINGS could not be read, so its hooks and deny rules cannot be carried into $role's settings; nothing was started for $role"
     skoff="$("$PY" "$SKILL/scripts/skills.py" overrides "$G" "$role")" || die "the skills to turn off for $role could not be worked out (said above)"
   fi
-  jq -nc --argjson n "${#allow[@]}" --argjson user "$user" --argjson skoff "$skoff" --arg g "$G" --arg h "$hook" --arg f "$fwd" --arg gate "$gate" --arg release "$release" --arg perm "$perm" --arg seen "$seen" --arg posted "$posted" \
+  jq -nc --argjson n "${#allow[@]}" --argjson user "$user" --argjson skoff "$skoff" --arg g "$G" --arg f "$fwd" --arg gate "$gate" --arg perm "$perm" --arg seen "$seen" \
     --arg dev "$dev" --arg nudge "$nudge" --arg act "$act" --argjson stopt "$stopt" \
     --argjson own "$(jq -c '.hooks' <<<"$PJ")" '$ARGS.positional as $a | ([$f, $dev, $nudge] | map(select(. != "")
       | {type: "command", command: .} + (if $stopt > 0 then {timeout: $stopt} else {} end))) as $stop
     | {permissions: {allow: $a[:$n], deny: ($a[$n:] + $user.deny | reduce .[] as $x ([]; if any(.[]; . == $x) then . else . + [$x] end)), additionalDirectories: [$g]},
-    hooks: (({PreToolUse: ((if $h == "" then [] else [{matcher: "mcp__claude_ai_Linear__(save|create|delete|update|merge|submit|resolve|share|unshare)_.*",
-      hooks: [{type: "command", command: $h}]}] end) + (if $gate == "" then [] else [{matcher: $seen,
-      hooks: [{type: "command", command: $gate}]}] end))} + ((if $release == "" then [] else [{matcher: $posted,
-      hooks: [{type: "command", command: $release}]}] end) + (if $act == "" then [] else [{hooks: [{type: "command", command: $act}]}] end)
-      | if . == [] then {} else {PostToolUseFailure: .} end) + (if $stop == [] then {} else {Stop: [{hooks: $stop}]} end)
+    hooks: (({PreToolUse: (if $gate == "" then [] else [{matcher: $seen,
+      hooks: [{type: "command", command: $gate}]}] end)} + (if $act == "" then {} else {PostToolUseFailure: [{hooks: [{type: "command", command: $act}]}]} end) + (if $stop == [] then {} else {Stop: [{hooks: $stop}]} end)
       + (if $act == "" then {} else {PostToolUse: [{hooks: [{type: "command", command: $act}]}], UserPromptSubmit: [{hooks: [{type: "command", command: $act}]}]} end)
       + (if $perm == "" then {} else {PermissionRequest: [{hooks: [{type: "command", command: $perm, timeout: 60}]}]} end))
       | reduce ($own, $user.hooks | to_entries[]) as $e (.; .[$e.key] = ((.[$e.key] // []) + $e.value)))}
@@ -337,26 +266,6 @@ ENVIRONMENT
   printf '\n' >>"$out"; cat "$(jq -r --arg d "$SKILL/roles/approvals.md" '.roles.approvals // $d' <<<"$PJ")" >>"$out"
   ! sloth || { printf '\n'; "$PY" "$SKILL/scripts/window.py" guide "$issue" "$role" "$(cfg "cwd.$role")"; } >>"$out"
   if [ "$(jq -r '.front // empty' "$G/group.json")" = ai_sloth ]; then
-    local lin="" sl="" l_link="" l_board="" acts="commit or push" l_post="" l_guard="" l_rows="" l_names="" nl=$'\n'
-    ! has "$LINEAR" || lin=1; ! has "$SLACK" || sl=1
-    if [ -n "$lin" ]; then
-      l_link="$nl- Coordinator: when the user names the Linear issue this task is for (a key such as PLA-2154), run$nl  \`$SKILL/scripts/group.sh linear-link $issue <issue key>\` once. The window then shows that issue's title and link.$nl  It only reads Linear, and what this group may change in Linear stays as it was."
-      l_board="$nl- When the task is for a Linear issue and the board is published, put up one approval card of kind linear-comment$nl  with exactly this text: \"Work on this issue is in progress. You can track progress here: <the board's link>\".$nl  Once per task. \`group.sh board-comment\` is not used in this task."
-      l_rows="$nl| linear-comment | \"issue\" (its key), \"issue_title\", \"body\" (the comment, word for word), \"account\": \"your own Linear account\" |"
-    fi
-    [ -z "$sl" ] || l_rows+="$nl| slack-message | \"channel\" (its id), \"channel_name\" (or the person), \"text\" (word for word), \"account\": \"your own Slack account\", optional \"thread_ts\" |"
-    if [ -n "$lin$sl" ]; then
-      local posts="a Linear comment or a Slack message" nouns="Linear comment or Slack message" systems="Linear or Slack"
-      if [ -z "$sl" ]; then posts="a Linear comment" nouns="Linear comment" systems=Linear acts="commit, push or post a Linear comment"
-        l_names="${nl}The card shows the issue's title as Linear has it (yours is replaced; a key Linear does not know is refused).$nl"
-      elif [ -z "$lin" ]; then posts="a Slack message" nouns="Slack message" systems=Slack acts="commit, push or send a Slack message"
-        l_names="${nl}A Slack channel's name cannot be looked up from here, so the card shows it as not checked, beside the channel's id.$nl"
-      else acts="commit, push, post a Linear comment or send a Slack message"
-        l_names="${nl}The card shows the issue's title as Linear has it (yours is replaced; a key Linear does not know is refused). A${nl}Slack channel's name cannot be looked up from here, so the card shows it as not checked, beside the channel's id.$nl"
-      fi
-      l_post=" For $posts, then$nl    post it with the tool, with exactly the card's text. A post that fails gives the approval back: post it again."
-      l_guard="$nl- The guard also refuses any $nouns that no approved card matches word for word. If the$nl  staged files or the text change after the card, it needs a new version.$nl- Every other $systems tool that writes is refused, for there is no card for it: changing an issue (its$nl  status, its description, the strip at its top), a reply in a thread, a file upload, a draft, a scheduled message,$nl  a reaction. Where your role card asks for one of these, say in a note what should change; the user does it."
-    fi
     { printf '\n## Secrets and ai_sloth (every role)\n\n'
       cat <<SECRETS
 - The user saves tokens, passwords and API keys for this task in the ai_sloth window (Secrets, in its side bar) or
@@ -378,7 +287,7 @@ ENVIRONMENT
   a search of a folder that holds one. Search a sub-folder, or say which files: a file pattern on the Grep tool
   (\`*.ts\`), \`grep -r --include='*.ts'\`, \`rg -g '*.ts'\`.
 - This group has one shared working folder: builder and tester work in the same files, and there is no separate
-  tester copy (\`group.sh snapshot\` copies nothing). It is managed with ai_sloth, not claude-group.
+  tester copy. It is managed with ai_sloth, not claude-group.
 - The task has a notepad the user sees in the window and every session can use. You have three tools for it:
   mcp__notepad__read, mcp__notepad__write (a title and the text, as markdown) and mcp__notepad__edit (the id of an
   entry of your own and its whole new text). You change only entries you wrote; only the user removes one. The same from the shell: \`$SKILL/scripts/group.sh pad $issue\` reads it,
@@ -389,7 +298,7 @@ ENVIRONMENT
   the report changes; do not add a second one), then send a short note that names the entry. A report file that a
   note names is put on the notepad by the note command itself. The notepad also keeps what is worth coming back to:
   a decision and its reason, a command that works, a finding. It is not a way to tell the user something happened:
-  that is still a note. The user writes and pins there too: read it when they point to it.${l_link}
+  that is still a note. The user writes and pins there too: read it when they point to it.
 - One web page only: the progress board (your role card calls it the issue board or the Tracker). Publish it as
   your role card says and save its link in group.json as "board". Change it only when a step of the task changes
   (plan agreed, built, tested, reviewed, done) or the list of points changes, never for a single note: every change
@@ -397,7 +306,7 @@ ENVIRONMENT
 - No Plan page, no Things done page and no Scratchpad. The ai_sloth window shows the plan, every note and every
   report, and an answer too long for a note goes on the notepad or into a report file, with a short note that names
   it. Skip every step of your role card that makes or fills those three pages; the tool for page comments is switched
-  off; \`group.sh plan-shown\` and the Things done check of \`group.sh checked\` ask nothing of you.${l_board}
+  off; \`group.sh plan-shown\` and the Things done check of \`group.sh checked\` ask nothing of you.
 - A picture with a note (\`--with <file.json>\`, drawn under the note's text) when words are hard to follow: how
   something moves or fails, numbers that compare or change, or the user asks for a diagram or to be walked through
   something. Answer those with a note picture, never a web page. The note's text still says the result. One question
@@ -440,7 +349,7 @@ for a yes is refused; \`group.sh go\` and approve notes do not exist here.
   puts a deviation card on the user's screen (the engine issues it; nobody writes one). Work goes on; the builder
   gives its reason per item (REASON). Approve (keep it): \`group.sh do\`. Reject: the builder puts back only what the
   card lists and changes nothing else until the next clean check.
-- To ${acts} (coordinator only): write the card as JSON to a file
+- To commit or push (coordinator only): write the card as JSON to a file
   in the group folder and run \`$SKILL/scripts/group.sh card $issue <file>\` (add re:N when it answers the user's
   message N; \`--replaces c<n>\` for a changed card). One exact action per card; a push always has its own card.
 - A pull request is never opened or changed without a card. After the push is done, write a pull-request card (the
@@ -450,14 +359,14 @@ for a yes is refused; \`group.sh go\` and approve notes do not exist here.
   words>" or "... Reject: <their words>".
   - Approve: run \`$SKILL/scripts/group.sh do $issue c<n>\`, typed exactly so, as a command of its own. It makes the
     commit, the push or the pull request itself, records the plan as agreed, saves an approach's starting point
-    (building may start on it; it says which rejected steps stay closed), or keeps a deviation.${l_post}
+    (building may start on it; it says which rejected steps stay closed), or keeps a deviation.
   - Change: issue the changed card with \`--replaces c<n>\`. Reject: do not do it; carry on with what needs no yes.
 - A guard refuses, from the shell, every git command that can create a commit, move a branch or change a remote
   (commit, push, merge, pull, rebase, revert, cherry-pick, a reset to another commit, deleting or forcing a branch),
   and every GitHub command (\`gh\`) that does more than read. Reading, \`git fetch\`, staging, stashing and changing
   branch run as usual. A commit, a push, and opening a pull request or changing its title and description run only
   through \`group.sh do\`; the others (merge, close, comment, review) have no card, so say what is
-  needed in a note and the user does it.${l_guard}
+  needed in a note and the user does it.
 - The user's answers and settings are theirs alone: the card files, the plan's approvals, the settings file and this
   task's own record are never written by a session, and ai_sloth's own scripts are never run or changed by one.
   Use the \`group.sh\` commands this prompt names, run as written here; with \`ai_sloth\`, only ls, status, logs and
@@ -484,16 +393,14 @@ for a yes is refused; \`group.sh go\` and approve notes do not exist here.
 | pull-request-edit | "repo", "number" (the open pull request), "title", "body" (the new title and the whole new description) |
 | approach | "plan_version", "point", "rows" (plan rows it covers), "steps": [{"step", "what", "how"}], "files": [{"repo", "path", "change": edit/new/delete, "why", "step"}], "commands": [{"cmd", "where", "effect": write/delete/migrate/start, "count"}] or "none", "systems": [{"name", "shared_with", "access"}] or "none", "constants": [{"name", "old", "new"}] or "none", "data_changed" and "data_deleted" (lines with counts, or "none"), "test_data": keep or delete, "undo", "check": [{"case", "input", "expected"}] (one per step at least: how the code will be confirmed), "effort" ("S, M or L: why"), "blast_radius" ("who: what"), "untouched" |
 | waiver | "rule" (its id), "repo", "path" (inside the repo), "text" (the lines the rule refused, word for word), "why" (why it is a false alarm) |
-| lint-rule | "words" (the user's rule as they said it), "scope" ("global", or the framework it is for: react, vue, next, django, fastapi), "enforce": per language it is for, {"javascript": {"linter": "eslint", "rule", "plugin" (its npm package, when not core), "options" (a list)}} or {"python": {"linter": "ruff", "rule" (a code or a list)}} |${l_rows}
-${l_names}
+| lint-rule | "words" (the user's rule as they said it), "scope" ("global", or the framework it is for: react, vue, next, django, fastapi), "enforce": per language it is for, {"javascript": {"linter": "eslint", "rule", "plugin" (its npm package, when not core), "options" (a list)}} or {"python": {"linter": "ruff", "rule" (a code or a list)}} |
+
 The ai_sloth commands, for reference:
 SECRETS
       printf '\n```\n'; "${AI_SLOTH_BIN:-$AI_SLOTH_DESKTOP/ai_sloth}" help 2>/dev/null || true; printf '```\n'; } >>"$out"
   fi
   team_section "$role" >>"$out"
   local f; while IFS= read -r f; do printf '\n' >>"$out"; cat "$f" >>"$out"; done < <(jq -r '.sections[]' <<<"$PJ")
-  local notes; notes="$(app_load "$(app_conf)" 2>/dev/null && echo "$NOTES")" || true
-  [ -f "$notes" ] && { printf '\n## Application notes (%s)\n\n' "$(basename "${notes%.md}")"; cat "$notes"; } >>"$out"
   if sloth; then
     local sr; sr="$("$PY" "$SKILL/scripts/rules.py" read "Session rules" 2>/dev/null | jq -r '.text // empty')" || sr=""
     [ -z "$sr" ] || printf '\n## Session rules (the user'"'"'s notepad of that name, in full; they bind you in every task)\n\n%s\n' "$(sed '1{/^# /d}' <<<"$sr" | sed '/./,$!d')" >>"$out"
@@ -646,80 +553,17 @@ EOF
 }
 
 plan_ok() {
-  local f="$1" h g b t d diff
+  local f="$1" h
   [ -s "$f" ] || die "$(basename "$f") is missing: send the builder 'PLAN Point N' first (read only, no edits)"
   for h in '## Approach' '## Critique of the brief' '## Could break'; do
     grep -q "^$h" "$f" || die "$(basename "$f") needs '$h'"
   done
-  g="$(dirname "$(dirname "$f")")"; [ -f "$g/group.json" ] || return 0
-  b="$(jq -r '.cwd.builder // empty' "$g/group.json")"; t="$(jq -r '.cwd.tester // empty' "$g/group.json")"
-  [ -d "$b" ] && [ -d "$t" ] || return 0
-  diff=""
-  for d in "$b"/*/; do
-    [ -e "$d/.git" ] && [ -d "$t/$(basename "$d")" ] || continue
-    diff+="$(rsync -rcn --out-format='%n' --exclude .git --exclude node_modules --exclude .next --exclude dist --exclude logs \
-      --exclude 'env.yml' --exclude '.env' --exclude '.env.*' --exclude '*.pid' "$d" "$t/$(basename "$d")/" | grep -v '/$' | sed "s|^|$(basename "$d")/|" | head -5 || true)"
-  done
-  [ -z "$diff" ] || die "code differs from the tester's copy, so it changed since the last snapshot (a plan turn must not edit code):
-$diff
-If these are earlier, already-built changes: run group.sh snapshot $(basename "$g") first."
 }
 
 case "$cmd" in
-  start)
-    b="${1:-}"; t="${2:-}"
-    [ -d "$b" ] && [ -d "$t" ] || die "both task folders must exist (claude-group start creates them)"
-    [ "$(cd "$b" && pwd)" != "$(cd "$t" && pwd)" ] || die "the tester needs its own task folder"
-    "$HC" get "$issue-coordinator" >/dev/null 2>&1 && die "a group for $issue is already running (group.sh status $issue)"
-    mkdir -p "$G"/{points,reports,notes,members}
-    [ -f "$G/decisions.md" ] || printf '# Decisions for %s (coordinator writes, everyone reads)\n\n' "$issue" >"$G/decisions.md"
-    [ -f "$G/group.json" ] || jq -n --arg b "$(cd "$b" && pwd)" --arg t "$(cd "$t" && pwd)" --arg c "$(cd "$b/.." && pwd)" \
-      --arg s1 "$(uuidgen)" --arg s2 "$(uuidgen)" --arg s3 "$(uuidgen)" --arg at "$(now)" \
-      --arg ac "${CLAUDE_GROUP_APP_CONF:-}" --arg tm "${CLAUDE_GROUP_TEAM:-}" --arg tp "${CLAUDE_GROUP_TOPIC:-}" \
-      '{created:$at, app_conf:(if $ac == "" then null else $ac end), team:(if $tm == "" then null else $tm end), topic:(if $tp == "" then null else $tp end), cwd:{coordinator:$b, builder:$b, tester:$t}, sessions:{coordinator:$s1, builder:$s2, tester:$s3}, board:null}' >"$G/group.json"
-    ensure_conversation
-    for r in conversation coordinator builder tester; do launch "$r" "$(first_message "$r")"; done
-    nohup "$0" board-comment "$issue" >>"$G/notes/board-comment.log" 2>&1 &
-    echo "group folder: $G" ;;
-
-  board-comment)
-    ! sloth || die "board-comment: in an ai_sloth task the Linear comment with the board link needs the user's Approve on a card (kind linear-comment)"
-    has "$LINEAR" || { echo "board-comment: the task's preset has no Linear connection; nothing to post"; exit 0; }
-    key="$(linear_key)"
-    team="$(team_of)"; [ -n "$team" ] || die "$issue names no Linear team; no board comment"
-    [ -z "${CLAUDE_GROUP_NO_LINEAR:-}" ] || die "Linear switched off for this run"
-    [ -n "$key" ] || die "no Linear API key: save it in ai_sloth's Secrets as LINEAR_API_KEY"
-    for _ in $(seq 360); do [ "$(cfg board)" != null ] && break; sleep 10; done
-    board="$(cfg board)"; [ "$board" != null ] || die "no board link in group.json after 60 minutes"
-    [ "$(cfg board_comment)" = null ] || { echo "already posted: $(cfg board_comment)"; exit 0; }
-    linear() { curl -sf https://api.linear.app/graphql -H "Authorization: $key" -H 'Content-Type: application/json' -d "$1"; }
-    body="Work on this issue is in progress. You can track progress here: $board"
-    found="$(linear "$(jq -nc --arg i "${issue^^}" '{query:"query($i:String!){issue(id:$i){id team{key}}}",variables:{i:$i}}')")" \
-      || die "Linear lookup failed for ${issue^^}"
-    [ "$(jq -r .data.issue.team.key <<<"$found")" = "$team" ] || die "${issue^^} is not in the $team team; not posting"
-    id="$(jq -re .data.issue.id <<<"$found")"
-    cid="$(linear "$(jq -nc --arg i "$id" --arg b "$body" '{query:"mutation($i:String!,$b:String!){commentCreate(input:{issueId:$i,body:$b}){comment{id}}}",variables:{i:$i,b:$b}}')" \
-      | jq -re .data.commentCreate.comment.id)" || die "Linear comment failed"
-    jq --arg c "$cid" '.board_comment=$c' "$G/group.json" >"$G/group.json.tmp" && mv "$G/group.json.tmp" "$G/group.json"
-    echo "$(now) posted Linear comment $cid on ${issue^^}" ;;
-
-  snapshot)
-    b="$(cfg cwd.builder)"; t="$(cfg cwd.tester)"
-    [ "$b" != "$t" ] || { echo "one shared folder: the tester already works in the builder's files, nothing to copy"; exit 0; }
-    for d in "$b"/*/; do
-      repo="$(basename "$d")"
-      [ -e "$d/.git" ] && [ -d "$t/$repo" ] || continue
-      before="$(cat "$t/$repo"/package.json "$t/$repo"/pnpm-lock.yaml 2>/dev/null | md5sum || true)"
-      rsync -a --delete --exclude .git --exclude node_modules --exclude .next --exclude dist --exclude logs \
-        --exclude 'env.yml' --exclude '.env' --exclude '.env.*' --exclude '*.pid' "$b/$repo/" "$t/$repo/"
-      after="$(cat "$t/$repo"/package.json "$t/$repo"/pnpm-lock.yaml 2>/dev/null | md5sum || true)"
-      [ "$before" = "$after" ] || { echo "$repo: dependencies changed, reinstalling"; (cd "$t/$repo" && pnpm install --frozen-lockfile >/dev/null 2>&1) || echo "WARN: $repo install failed"; }
-      echo "copied $repo"
-    done
-    printf -- '- %s [snapshot] builder code copied to tester\n' "$(now)" >>"$G/decisions.md" ;;
 
   restart)
-    role="${1:-}"; is_role "$role"; ensure_conversation
+    role="${1:-}"; is_role "$role"
     "$HC" kill "$issue-$role" >/dev/null 2>&1 || true
     "$HC" rm "$issue-$role" >/dev/null 2>&1 || true
     launch "$role" "You were restarted. Read $G/notes/$role.md, then carry on with your role card." ;;
@@ -790,42 +634,24 @@ case "$cmd" in
     p=(); unexplained "$(awk '/^[[:space:]]*```/{c=!c; next} !c' "$f")"; [ "${#p[@]}" -eq 0 ] || die "$(basename "$f"): ${p[0]}"
     echo ok ;;
 
-  servers)
-    role="${1:-}"; act="${2:-}"
-    is_worker "$role" || die "role must be one of this task's sessions: $(roles | tr '\n' ' ')"
-    case "$act" in start|stop|status) ;; *) die "action must be start, stop or status";; esac
-    ( app_load "$(app_conf)" || exit 1; app_do "$act" "$(jq -r --arg r "$role" '.cwd[$r] // .cwd.coordinator' "$G/group.json")" ) ;;
-
-  e2e)
-    [ -f "$G/group.json" ] || die "no task $issue"
-    app_load "$(app_conf)" || exit 1
-    [ -n "$E2E_DIR" ] && [ -x "$E2E_DIR/run.sh" ] || die "this task's application has no end-to-end suite: set E2E_DIR in $(app_conf)"
-    case "${1:-}" in local|staging|live) set -- --env "$1" "${@:2}" ;; esac
-    exec "$E2E_DIR/run.sh" --task "$(basename "$(jq -r '.cwd.tester // .cwd.coordinator' "$G/group.json")")" "$@" \
-      "$(jq -r --arg d "${issue#sloth-}" '.name // $d' "$G/group.json")" ;;
-
   prompt) build_prompt "${1:?role}" ;;
 
   workspace)
     copy() {
-      local role="$1" dir servers repos d
+      local role="$1" dir repos d
       dir="$(cfg "cwd.$role")"
-      servers="$( { (app_load "$(app_conf)" >/dev/null && app_do urls "$dir") 2>/dev/null || true; } \
-        | awk 'NF >= 2 { u = $NF; $NF = ""; sub(/ +$/, ""); print $0 "\t" u }' \
-        | jq -R -s 'split("\n") | map(select(length > 0) | split("\t") | {name: .[0], url: .[1]})')"
       repos="$(for d in "$dir"/*/; do [ -e "$d/.git" ] || continue
         read -r add del < <(git -C "$d" diff --numstat HEAD 2>/dev/null | awk '{a += $1; r += $2} END {print a + 0, r + 0}')
         jq -nc --arg r "$(basename "$d")" --arg p "${d%/}" --arg b "$(git -C "$d" branch --show-current 2>/dev/null)" \
           --argjson c "$(git -C "$d" status --porcelain 2>/dev/null | wc -l)" --argjson a "$add" --argjson x "$del" \
           '{repo: $r, path: $p, branch: $b, changed: $c, added: $a, removed: $x}'
       done | jq -s .)"
-      jq -nc --arg role "$role" --arg dir "$dir" --argjson s "$servers" --argjson r "$repos" '{role: $role, folder: $dir, servers: $s, repos: $r}'
+      jq -nc --arg role "$role" --arg dir "$dir" --argjson r "$repos" '{role: $role, folder: $dir, repos: $r}'
     }
     jq -n --arg i "$issue" --argjson b "$(copy builder)" --argjson t "$(copy tester)" --arg at "$(now)" \
-      --arg l "$(jq -r '.linear // empty' "$G/group.json")" --arg sc "$(jq -r '.scratch // empty' "$G/group.json")" \
-      --arg bd "$(jq -r '.board // empty' "$G/group.json")" --arg tm "$(team_of)" \
+      --arg sc "$(jq -r '.scratch // empty' "$G/group.json")" --arg bd "$(jq -r '.board // empty' "$G/group.json")" \
       --arg pl "$(jq -r '.plan // empty' "$G/group.json")" --arg dn "$(jq -r '.done // empty' "$G/group.json")" \
-      '{issue: $i, team: $tm, linear: $l, plan: $pl, done: $dn, scratch: $sc, board: $bd, copies: [$b, $t], updated: $at}' ;;
+      '{issue: $i, plan: $pl, done: $dn, scratch: $sc, board: $bd, copies: [$b, $t], updated: $at}' ;;
 
   note)
     from="${1:-}"; kind="${2:-}"; text="${3:-}"; rep="" re="" asked="" pic="" mmd=""; imgs=()
@@ -916,11 +742,6 @@ case "$cmd" in
       if [ -z "$plan" ]; then t+="| The plan | Not written yet | — | — |"$'\n'
       elif jq -e .agreed <<<"$st" >/dev/null; then t+="| The plan | ✅ ${plan#*, } | — | — |"$'\n'
       else t+="| The plan | ⏳ ${plan#*, } | — | — |"$'\n'; fi
-      while IFS=$'\t' read -r who svc addr port; do
-        [ -n "$addr" ] || continue
-        if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then s="✅ up at $addr"; else s="⏹ not running"; fi
-        t+="| The $who's copy of the $svc | $s | — | — |"$'\n'
-      done < <(jq -r '.[] | select(.port != null) | [.role, .service, .address, .port] | @tsv' "$G/services.json" 2>/dev/null)
       if [ -n "$plan" ] && ! jq -e .agreed <<<"$st" >/dev/null && sloth; then
         t+="**What I need from you:**"$'\n'"- ⏳ waiting for your answer on the approval card for the plan"
       elif [ -n "$plan" ] && ! jq -e .agreed <<<"$st" >/dev/null; then
@@ -984,7 +805,7 @@ case "$cmd" in
       [ -n "$addrs" ] || p+=("It says a service is up or running but names no address. Give the address (for example http://localhost:<port>); the gate checks that it answers.")
       for a in $addrs; do
         [[ $a == http* ]] || a="http://$a"
-        curl -s -o /dev/null -m 2 "$a" || p+=("It says $a is up, but $a does not answer now. Check with group.sh servers <issue> <role> status first.")
+        curl -s -o /dev/null -m 2 "$a" || p+=("It says $a is up, but $a does not answer now. Check that it runs first.")
       done
     fi
     tj=null
@@ -1118,25 +939,6 @@ $(awk '/^\| *What changes/{on=1} on && /^\|/{print} on && !/^\|/{on=0}' <<<"$tex
       '{at: $at, from: "coordinator", kind: "question", text: $t, report: null, by: "script", plan: $v}' >>"$G/inbox.jsonl"
     echo "plan version $v is on the user's screen, and so is the question for their yes (built from the plan). Do not write a note about it; wait for the yes." ;;
 
-  talk)
-    py="${CLAUDE_GROUP_PYTHON:-$PY}"
-    if [ -t 0 ] && [ -t 1 ] && "$py" -c 'import textual' 2>/dev/null; then
-      exec env HC="$HC" "$py" "$(dirname "$0")/talk.py" "$issue" "$G"
-    fi
-    f="$G/inbox.jsonl"; seen="$G/talk.seen"
-    show() {
-      local total from; total=0; [ ! -f "$f" ] || total="$(wc -l <"$f")"; from="$(cat "$seen" 2>/dev/null || echo 0)"
-      [ "$total" -gt "$from" ] || return 0
-      sed -n "$((from + 1)),${total}p" "$f" | "$PY" "$(dirname "$0")/talk_render.py"
-      echo "$total" >"$seen"
-    }
-    echo "Talking to the $issue team. Type a line and press Enter; it goes to the coordinator. Notes appear here."
-    show; ( while sleep 2; do show; done ) & trap 'kill $! 2>/dev/null' EXIT
-    while IFS= read -r line; do
-      [ -n "${line// }" ] || continue
-      "$HC" send "$issue-coordinator" "[from the user] $line" >/dev/null && echo "  (sent to the coordinator)" || echo "  (not sent: the coordinator is not running)"
-    done ;;
-
   inbox|inbox-new)
     f="$G/inbox.jsonl"; total=0; [ ! -f "$f" ] || total="$(wc -l <"$f")"
     if [ "$cmd" = inbox-new ]; then
@@ -1165,15 +967,8 @@ $(awk '/^\| *What changes/{on=1} on && /^\|/{print} on && !/^\|/{on=0}' <<<"$tex
       (if .kind == "approach" then (.exact.steps // [])[] | .what? else empty end)] | map(select(type == "string")) | .[]' "$spec" 2>/dev/null)" \
       || die "card: $spec is not JSON"
     p=(); ASK_OK=1 readable "$text" $((120 + 20 * $(jq '[.exact.steps? // [] | .[]?] | length' "$spec" 2>/dev/null || echo 0)))
-    named=()
-    if [ "${#p[@]}" -eq 0 ] && [ "$(jq -r '.kind // empty' "$spec")" = linear-comment ] && has "$LINEAR"; then
-      k="$(jq -r '.exact.issue // empty | tostring | ascii_upcase' "$spec")"
-      if li="$(linear_issue "$k" 2>&1)"; then named=(--title "$(jq -r .title <<<"$li")")
-      elif [[ $li == "Linear gave no issue"* ]]; then p+=("$k: $li. A card names an issue that is there.")
-      fi
-    fi
     if [ "${#p[@]}" -eq 0 ]; then
-      c="$("$PY" "$CARDS" new "$G" "$spec" "${rep[@]}" "${named[@]}")" || mapfile -t p < <(jq -r '.problems[]' <<<"$c")
+      c="$("$PY" "$CARDS" new "$G" "$spec" "${rep[@]}")" || mapfile -t p < <(jq -r '.problems[]' <<<"$c")
     fi
     if [ "${#p[@]}" -gt 0 ]; then
       { echo "card refused; the user has not seen it. Fix every point below and run the same card command again:"; printf -- '- %s\n' "${p[@]}"; } >&2
@@ -1265,7 +1060,6 @@ $(awk '/^\| *What changes/{on=1} on && /^\|/{print} on && !/^\|/{on=0}' <<<"$tex
     case "$k" in builder|tester|app) ;; *) die "step-start: step $id has kind $k, which is not builder, tester or app" ;; esac
     mkdir -p "$G/docs/handoffs"
     [ -z "$prev" ] || "$0" end-step "$issue" >/dev/null
-    [ ! -f "$SKILL/scripts/linear_board.py" ] || "$PY" "$SKILL/scripts/linear_board.py" write "$G" "$id" || true
     if [ "$k" = app ]; then
       [ -f "$SKILL/scripts/$id.py" ] || die "step-start: step $id is done by the app itself, and its script $id.py is not there yet"
       "$PY" "$SKILL/scripts/$id.py" card "$G" || die "step-start: the $id card could not be made (said above)"
@@ -1291,21 +1085,6 @@ $(awk '/^\| *What changes/{on=1} on && /^\|/{print} on && !/^\|/{on=0}' <<<"$tex
     "$PY" "$SKILL/scripts/user_skills.py" check "$G" "$name" "$id" >/dev/null || die "step-start: the user skill check for $id failed (said above)"
     launch "$name" "$again"
     echo "started $name for step $id of $issue" ;;
-
-  linear-link)
-    k="${1:-}"; [ -z "$k" ] || [[ ${k,,} =~ ^[a-z][a-z0-9]*-[0-9]+$ ]] || die "linear-link: $k is not an issue key (for example PLA-2154)"
-    save() { jq "$@" "$G/group.json" >"$G/group.json.link.$$" && mv "$G/group.json.link.$$" "$G/group.json"; }
-    [ -z "$k" ] || save --arg k "${k^^}" '.linear_key=$k'
-    id="${issue#sloth-}"; [[ $id =~ ^[a-z]+-[0-9]+$ ]] || id=""
-    k="$(jq -r --arg id "${id^^}" '.linear_key // $id' "$G/group.json")"
-    [ -n "$k" ] && [ -z "${CLAUDE_GROUP_NO_LINEAR:-}" ] && has "$LINEAR" || exit 0
-    jq -e --arg k "/$k/" '((.linear // "") | contains($k)) and (.task_title // "") != ""' "$G/group.json" >/dev/null && exit 0
-    failed() { echo "$(now) $k: $1" >>"$G/linear-link.log"; die "linear-link: $k: $1"; }
-    out="$(linear_issue "$k" 2>&1)" || failed "$out"
-    url="$(jq -r .url <<<"$out")"
-    save --arg u "$url" --arg t "$(jq -r '.title // empty' <<<"$out")" \
-      '.linear=$u | if (.task_title // "") == "" and $t != "" then .task_title=$t else . end'
-    echo "$url" ;;
 
   doc)
     sloth || die "doc: the task's documents are for tasks started with ai_sloth"
@@ -1342,15 +1121,14 @@ $(awk '/^\| *What changes/{on=1} on && /^\|/{print} on && !/^\|/{on=0}' <<<"$tex
     fi
     mkdir -p "$G"/{points,reports,notes,members}
     [ -f "$G/decisions.md" ] || printf '# Decisions for %s (coordinator writes, everyone reads)\n\n' "$issue" >"$G/decisions.md"
-    tm=""; [[ ${issue#sloth-} =~ ^([a-z]+)-[0-9]+$ ]] && tm="${BASH_REMATCH[1]^^}"
-    [ -f "$G/group.json" ] || jq -n --arg d "$d" --arg at "$(now)" --arg ac "$G/no-application" --arg tm "$tm" --argjson lp "$lp" \
-      --arg s0 "$(uuidgen)" --arg s1 "$(uuidgen)" \
+    [ -f "$G/group.json" ] || jq -n --arg d "$d" --arg at "$(now)" --argjson lp "$lp" \
+      --arg s1 "$(uuidgen)" \
       '($lp.agents | map(.name)) as $names
        | {created: $at, front: "ai_sloth", preset: $lp.preset, roles: ["coordinator"],
           agents: ($lp.agents | map({key: .name, value: {role, model, effort, instructions, skills}}) | from_entries),
-          app_conf: $ac, team: (if $tm == "" then null else $tm end), topic: null, board: null,
-          cwd: ((["conversation", "builder", "tester"] + $names) | map({key: ., value: $d}) | from_entries),
-          sessions: {conversation: $s0, coordinator: $s1}}
+          board: null,
+          cwd: ((["builder", "tester"] + $names) | map({key: ., value: $d}) | from_entries),
+          sessions: {coordinator: $s1}}
        | if ($lp.agents | map(.role) | index("solo")) then .card = "solo" else . end' >"$G/group.json"
     [ -f "$G/build-baseline.json" ] || { "$PY" "$SKILL/scripts/rules.py" baseline "$G" >/dev/null 2>&1 & }
     for r in $(roles); do launch "$r" "$(first_message "$r")"; done
@@ -1371,16 +1149,6 @@ $(awk '/^\| *What changes/{on=1} on && /^\|/{print} on && !/^\|/{on=0}' <<<"$tex
             "$PY" "$SKILL/scripts/stages.py" sign "$G" "$2" ;;
       *) die "stage: group.sh stage $issue [show | sign \"<what you checked>\"]" ;;
     esac ;;
-
-  solo)
-    d="${1:-}"; [ -d "$d" ] || die "solo: the working folder must exist"; d="$(cd "$d" && pwd)"
-    "$HC" get "$issue-coordinator" >/dev/null 2>&1 && die "$issue is already running (group.sh stop $issue)"
-    mkdir -p "$G"/{points,reports,notes,members}
-    [ -f "$G/group.json" ] || jq -n --arg d "$d" --arg s0 "$(uuidgen)" --arg s1 "$(uuidgen)" --arg at "$(now)" --arg ac "$G/no-application" \
-      '{created:$at, card:"solo", roles:["coordinator"], app_conf:$ac, team:null, topic:null, board:null,
-        cwd:{conversation:$d, coordinator:$d, builder:$d, tester:$d}, sessions:{conversation:$s0, coordinator:$s1}}' >"$G/group.json"
-    launch coordinator ""
-    echo "group folder: $G" ;;
 
   member)
     use="group.sh member <issue> add <name> <readonly|tester|builder> <opus|sonnet|haiku> [role-file]  (no file: the text on stdin), or member <issue> remove <name>"
@@ -1411,13 +1179,13 @@ $(awk '/^\| *What changes/{on=1} on && /^\|/{print} on && !/^\|/{on=0}' <<<"$tex
     echo "added $name ($base, $model) to $issue" ;;
 
   status)
-    for r in conversation $(roles); do
+    for r in $(roles); do
       "$HC" get "$issue-$r" 2>/dev/null | jq -r --arg r "$r" '"\($r)\t\(.state // "?")\t\(.status // "?")"' || echo -e "$r\tnot running"
     done
     [ ! -f "$G/stage.json" ] || "$PY" "$SKILL/scripts/stages.py" show "$G" | jq -r .line ;;
 
   stop)
-    for r in $({ roles | grep -vx coordinator; printf '%s\n' builder tester; } | awk '!seen[$0]++') coordinator conversation; do
+    for r in $({ roles | grep -vx coordinator; printf '%s\n' builder tester; } | awk '!seen[$0]++') coordinator; do
       "$HC" kill "$issue-$r" >/dev/null 2>&1 && echo "stopped $issue-$r" || true
     done
     for r in $(jq -r '.terminals // [] | .[]' "$G/group.json" 2>/dev/null); do "$HC" rm "$issue-$r" >/dev/null 2>&1 && echo "stopped $issue-$r" || true; done ;;
@@ -1427,17 +1195,15 @@ $(awk '/^\| *What changes/{on=1} on && /^\|/{print} on && !/^\|/{on=0}' <<<"$tex
     case "${1:-}" in
       "") "$0" stop "$issue" >/dev/null
           jq --arg at "$(now)" '.archived_at = $at' "$G/group.json" >"$G/group.json.tmp" && mv "$G/group.json.tmp" "$G/group.json"
-          echo "archived $issue, its sessions stopped; its worktrees are removed 30 days from now unless you unarchive it" ;;
+          echo "archived $issue, its sessions stopped; group.sh archive $issue --undo brings it back" ;;
       --undo) jq 'del(.archived_at)' "$G/group.json" >"$G/group.json.tmp" && mv "$G/group.json.tmp" "$G/group.json"
           echo "$issue is no longer archived" ;;
       *) die "archive: group.sh archive $issue [--undo]" ;;
     esac ;;
 
   *) cat <<'USAGE'
-Session group helper: starts, refreshes, restarts and stops the four herder sessions of one issue.
-  group.sh start   <issue> <builder-task-dir> <tester-task-dir>   launch conversation, coordinator, builder, tester
-  group.sh snapshot <issue>                                        copy what the builder built into the tester's copy
-  group.sh restart <issue> <conversation|coordinator|builder|tester>   bring one session back with its history
+Session group helper: starts, refreshes, restarts and stops the herder sessions of one issue.
+  group.sh team    <issue> <folder> [preset]                       start an ai_sloth task's sessions in that folder  group.sh restart <issue> <coordinator|builder|tester>   bring one session back with its history
   group.sh note    <issue> <role> <info|question|approve> "<text>" [report-file] [re:N]   leave a note for the user (the only way up); re:N = it answers the user's message N
   group.sh note    <issue> coordinator status "<text>" [re:N]       where things stand: your line, then a table the script builds (each session, its plan row and progress)
   group.sh note    ... re:N [--form <kind> "<why>"]                ai_sloth: the reply's form follows the user's words (ask_kind.py); --form overrides it, logged
@@ -1446,9 +1212,8 @@ Session group helper: starts, refreshes, restarts and stops the four herder sess
   group.sh report  <issue> <by> <report|plan|doc> "<title>" <file.md> [summary]   ai_sloth: a page, checked like a note; Mermaid blocks drawn
   group.sh inbox   <issue> [--all]                                  print the last ten notes, or all of them
   group.sh inbox-new <issue>                                       print the notes not shown yet
-  group.sh talk    <issue>                                         the user's terminal, no AI: the agreed plan on top, notes, a line to the coordinator
   group.sh plan    <issue> [file]                                   publish the plan (new version, waiting for the user's yes); no file: is it agreed?
-  group.sh title   <issue> "<plain task name>"                     the task name the talk app prints above every note
+  group.sh title   <issue> "<plain task name>"                     the task name shown above every note
   group.sh plan-shown <issue> <point-number>                        record that the Plan page now shows that point's plan
   group.sh go      <issue> <point-number> <the user's words>       record "go" = approval for that point's local edits
 USAGE

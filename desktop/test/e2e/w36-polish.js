@@ -72,7 +72,7 @@ module.exports = (step, T) => {
     for (const size of [16, 32, 48, 64, 128, 256, 512]) assert.deepEqual(nativeImage.createFromPath(path.join(desktop, 'build/icons', `${size}x${size}.png`)).getSize(), { width: size, height: size }, `${size}px icon`);
   });
 
-  step('W36 the task area (switcher menu, Tasks board, New task) wears its own colour from one token; the top bar\'s pill and the rest of the window keep their own look', async () => {
+  step('W36 the task area (switcher menu, Tasks board) wears its own colour from one token; the top bar\'s pill and the rest of the window keep their own look', async () => {
     await T.click(CHAT);
     const role = (n, sel = 'body') => T.js(`const s = Object.assign(document.createElement('span'), { style: 'color: var(--color-${n})' }); document.querySelector('${sel}').append(s); const c = getComputedStyle(s).color; s.remove(); return c`);
     const [task, taskBox, teal, tealBox] = [await role('task'), await role('task-container'), await role('primary'), await role('primary-container')];
@@ -80,19 +80,8 @@ module.exports = (step, T) => {
     assert.notEqual(await T.js(`return getComputedStyle(document.querySelector('#command-center')).backgroundColor`), taskBox, 'the top bar\'s switcher pill is not filled with the task colour');
     assert.equal(await role('primary', '#title-center'), teal, 'the top bar keeps the teal');
     for (const sel of ['#task-quick', '#board']) assert.equal(await role('primary', sel), task, `${sel} takes the task colour as its accent`);
-    await T.js(`openNewTask()`);
-    await T.until('the New task page', `!!document.querySelector('[data-task-area] #nt-task')`);
-    assert.equal(await role('primary', '[data-task-area]:has(#nt-task)'), task, 'the New task page takes it too');
-    const NT = '.egroup [data-tab-kind="newtask"]';
-    await T.until('its tab picked', `!!document.querySelector('${NT}[aria-selected="true"]')`);
-    await T.sleep(400);
-    assert.equal(await T.js(`return getComputedStyle(document.querySelector('${NT}')).backgroundColor`), await T.js(`const s = Object.assign(document.createElement('span'), { style: 'background: var(--color-task-container)' }); document.body.append(s); const c = getComputedStyle(s).backgroundColor; s.remove(); return c`), 'the picked New task tab is the task colour');
-    await T.click(CHAT);
-    await T.until('the Chat tab picked', `!!document.querySelector('.egroup [data-tab-kind="chat"][aria-selected="true"]')`);
-    assert.equal(await T.js(`return getComputedStyle(document.querySelector('${NT} .icon')).color`), task, 'not picked, its icon is in the task colour');
     assert.equal(await role('primary', '#chat-box'), teal, 'the chat keeps the teal');
     assert.equal(await role('primary-container', '#activity'), tealBox, 'the rail keeps the teal container');
-    await T.js(`document.querySelector('.egroup [data-key="newtask"] [data-part=close]')?.click()`);
     const colour = (sel) => T.js(`return getComputedStyle(document.querySelector('${sel}')).color`);
     await T.js(`Board.toggle(true)`);
     await T.until('the Tasks board', `!!document.querySelector('#board-new .icon')`);

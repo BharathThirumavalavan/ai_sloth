@@ -25,7 +25,7 @@ module.exports = (step, T) => {
       if (!window.__actsOn) { const was = paintState; paintState = () => { S.st.items = [...S.st.items.filter((i) => i.type !== 'activity'), ...window.__acts]; return was(); }; window.__actsOn = true; }
       await refreshState(true); return true`);
     await T.until('five activity lines', `document.querySelectorAll('#items [data-activity]').length === 5`, 15000);
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#items [data-activity]')].map((l) => [l.tagName, l.querySelector('.icon').textContent, l.children[1].textContent, l.querySelector('[class*="-icon"]:not(.icon)')?.className.match(/text-(\\w+)-icon/)?.[1], l.querySelector('time').textContent])`),
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#items [data-activity]')].map((l) => [l.tagName, l.querySelector('.icon').textContent, l.children[1].textContent, l.querySelector('[data-role]')?.dataset.role, l.querySelector('time').textContent])`),
       [['BUTTON', 'quiz', 'Brainstorm questions', 'success', '10:09'], ['BUTTON', 'assignment', 'Plan v2', 'success', '10:40'],
         ['DIV', 'terminal', 'Bash rm -rf node_modules requested', 'fail', '10:41'], ['DIV', 'terminal', 'Bash npm run dev requested', 'success', '10:42'], ['BUTTON', 'checklist', 'Cases', 'success', '10:55']]);
     assert.equal(await T.js(`return !!document.querySelector('#items [data-activity] code')`), true, 'the command shows as code');
@@ -36,7 +36,7 @@ module.exports = (step, T) => {
   step('w-activity without the address reader, a click says so in the status bar and opens nothing', async () => {
     const before = await T.js(`return S.layout.groups.length`);
     await T.js(`${LINE('a-2')}.click()`);
-    await T.until('the status bar says it', `document.querySelector('#status').textContent.includes('cannot be opened here yet') || document.querySelector('#status').textContent.includes('Not opened')`, 5000);
+    await T.until('the status bar says it', `document.querySelector('#status').textContent.includes('This activity can\\'t be opened yet') || document.querySelector('#status').textContent.includes('Not opened')`, 5000);
     assert.equal(await T.js(`return S.layout.groups.length`), before, 'no tab opened');
   });
 
@@ -57,7 +57,7 @@ module.exports = (step, T) => {
   step('w-activity an address the backend refuses shows its status as an error', async () => {
     await T.js(`window.__acts = [...window.__acts, { type: 'activity', at: '${at(58)}', id: 'a-9', kind: 'plan', line: 'Plan v3: Changed by you', opens: 'activity:a-9', points_to: null }]; await refreshState(true); return true`);
     await T.until('the new line', `!!${LINE('a-9')}`, 10000);
-    assert.equal(await T.js(`return ${LINE('a-9')}.querySelector('.text-info-icon')?.textContent`), 'Changed by you', 'a change is the info colour');
+    assert.deepEqual(await T.js(`const b = ${LINE('a-9')}.querySelector('[data-role]'); return [b?.dataset.role, b?.lastChild.textContent]`), ['info', 'Changed by you'], 'a change is an info chip');
     await T.js(`${LINE('a-9')}.click()`);
     await T.until('the refusal in the status bar', `document.querySelector('#status').textContent.includes('There is no activity a-9 in this task.')`, 5000);
   });
@@ -71,7 +71,7 @@ module.exports = (step, T) => {
     await T.until('the chips', `!!${chip('decision')} && !!${chip('web')}`, 15000);
     assert.deepEqual(await T.js(`return ['decision', 'activity', 'secret', 'web'].map((k) => { const c = ${NOTE}.querySelector('button[data-kind="' + k + '"]'); return [c.textContent, c.dataset.link, c.dataset.tip, /text-(task|fail-icon|on-surface-variant)/.exec(c.className)?.[1]]; })`), [
       ['gaveldecision:d-1', 'decision:d-1', 'decision:d-1', 'task'],
-      ['historyactivity:a-2', 'activity:a-2', 'activity:a-2', 'task'],
+      ['historyPlan v2', 'activity:a-2', 'activity:a-2', 'task'],
       ['lockSMTP_TEST_PASSWORD', 'secret:SMTP_TEST_PASSWORD', 'Secret: name only', 'fail-icon'],
       ['open_in_newstr.joindocs.python.org', 'https://docs.python.org/3/library/stdtypes.html#str.join', 'https://docs.python.org/3/library/stdtypes.html#str.join', 'on-surface-variant']]);
     await T.js(`${chip('activity')}.click()`);

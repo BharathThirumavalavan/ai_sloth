@@ -49,7 +49,7 @@
     "calls-itself": 2
   },
   "md.js": {
-    "colour-outside-theme": 8
+    "colour-outside-theme": 4
   },
   "notes.js": {
     "hand-made-control": 1
@@ -95,7 +95,7 @@
     "hand-made-control": 4
   },
   "tasks.js": {
-    "calls-itself": 2,
+    "calls-itself": 1,
     "hand-made-control": 2
   },
   "term.css": {

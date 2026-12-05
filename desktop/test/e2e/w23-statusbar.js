@@ -1,45 +1,36 @@
-const net = require('node:net');
 module.exports = (step, T) => {
   const { assert, fs, path, fx } = T;
-  const GROUP = path.join(fx.g, 'group.json'), SERVICES = path.join(fx.g, 'services.json');
+  const GROUP = path.join(fx.g, 'group.json');
   const items = () => T.js(`return [...document.querySelectorAll('#statusbar [data-item]')].map((x) => x.id)`);
   const text = (id) => T.js(`const e = document.getElementById(${JSON.stringify(id)}); return e && e.getClientRects().length ? e.textContent.trim() : null`);
   const group = (change) => { const j = JSON.parse(fs.readFileSync(GROUP, 'utf8')); fs.writeFileSync(GROUP, JSON.stringify(change(j))); };
   const wait = async (what, f) => { for (let i = 0; i < 120; i++) { if (await f()) return; await T.sleep(100); } assert.fail(`timed out: ${what}`); };
-  let server, base = 0;
+  let base = 0;
 
   const errorsNow = () => T.js(`return PROBLEMS.list.filter((p) => p.error).length`);
   const said = (n) => (n ? `cancel${n} error${n === 1 ? '' : 's'}` : null);
 
-  step('w23 the folder, the step, the branch and the Linear task show; the board, the ports and the limits are left out with nothing behind them', async () => {
+  step('w23 the folder, the step and the branch show; the board and the limits are left out with nothing behind them', async () => {
     fs.writeFileSync(path.join(fx.g, 'comments.jsonl'), '');
-    await T.until('the folder and the branch show', `!!document.getElementById('sb-folder') && !!document.getElementById('sb-branch') && !!document.getElementById('sb-linear')`, 15000);
+    await T.until('the folder and the branch show', `!!document.getElementById('sb-folder') && !!document.getElementById('sb-branch')`, 15000);
     assert.equal(await text('sb-folder'), path.basename(fx.repo), 'the task folder\'s name');
     assert.equal(await text('sb-branch'), 'fork_rightmaster', 'the git branch, after its icon');
-    assert.equal(await text('sb-linear'), 'linkPLA-9999', 'the issue key, as a link chip');
     await wait('no comment errors left', async () => (await text('sb-problems')) === said(await errorsNow()));
-    assert.deepEqual([await text('sb-board'), await text('sb-ports'), await text('sb-limits')], [null, null, null], 'nothing to show, nothing drawn: never a made-up number');
+    assert.deepEqual([await text('sb-board'), await text('sb-limits')], [null, null],'nothing to show, nothing drawn: never a made-up number');
     assert.ok((await text('step-chip')).length > 0, 'the step');
-    assert.deepEqual(await items(), ['mode-chip', 'sb-folder', 'step-chip', 'sb-branch', 'sb-linear', ...(await errorsNow() ? ['sb-problems'] : [])], 'in the user\'s order, the errors only while there are some');
+    assert.deepEqual(await items(), ['mode-chip', 'sb-folder', 'step-chip', 'sb-branch', ...(await errorsNow() ? ['sb-problems'] : [])], 'in the user\'s order, the errors only while there are some');
     assert.equal(await T.js(`return document.getElementById('sb-folder').nextElementSibling.id`), 'step-chip', 'the step right after the folder, no "/" between them');
     await T.shot('w23-statusbar-basic');
   });
 
-  step('w23 the board and the ports that are up show; they go when the data goes', async () => {
-    server = net.createServer().listen(0, '127.0.0.1');
-    await new Promise((r) => server.once('listening', r));
-    const port = server.address().port;
+  step('w23 the board shows; it goes when the data goes', async () => {
     group((j) => ({ ...j, board: 'https://claude.ai/artifact/board-demo' }));
-    fs.writeFileSync(SERVICES, JSON.stringify([{ role: 'builder', service: 'frontend', port, address: `http://localhost:${port}` }, { role: 'builder', service: 'api', port: 1, address: 'http://localhost:1' }]));
     await wait('the board chip', async () => (await text('sb-board')) === 'view_kanbanBoard');
-    await wait('the port that is up', async () => (await text('sb-ports')) === `:${port} up`);
-    assert.deepEqual((await items()).filter((id) => ['sb-linear', 'sb-board', 'sb-ports'].includes(id)), ['sb-linear', 'sb-board', 'sb-ports'], 'Linear, board, ports in that order');
-    await T.js(`window.__opened = []; window.openLink = (u) => window.__opened.push(u); document.getElementById('sb-board').click(); document.getElementById('sb-linear').click();`);
-    assert.deepEqual(await T.js(`return window.__opened`), ['https://claude.ai/artifact/board-demo', 'https://example.com/demo/issue/PLA-9999 (DEMO link, not a real issue)'], 'the two chips open their links (the fixture\'s Linear text carries a note)');
+    assert.equal((await items()).indexOf('sb-board'), (await items()).indexOf('sb-branch') + 1, 'the board right after the branch');
+    await T.js(`window.__opened = []; window.openLink = (u) => window.__opened.push(u); document.getElementById('sb-board').click();`);
+    assert.deepEqual(await T.js(`return window.__opened`), ['https://claude.ai/artifact/board-demo'], 'the board chip opens its link');
     await T.shot('w23-statusbar-full');
-    await new Promise((r) => server.close(r));
     group((j) => { const { board, ...rest } = j; return rest; });
-    await wait('the port is gone', async () => (await text('sb-ports')) === null);
     await wait('the board chip is gone', async () => (await text('sb-board')) === null);
   });
 

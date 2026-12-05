@@ -68,7 +68,7 @@ module.exports = (step, T) => {
     await T.size(1600, 1000);
     await sleep(SETTLE);
     await T.click('#card [data-step="approve"]');
-    await statusIs('approved', '✓ Approved: Point 1: how the reminder names the technicians.');
+    await statusIs('approved', 'Approved: Point 1: how the reminder names the technicians.');
     const r = answers().at(-1);
     assert.deepEqual([r.id, r.choice, r.by, r.steps], [a.id, 'approve', 'window', undefined]);
     assert.deepEqual(lastCall(), ['send', coordinator, `[from the user, card ${a.id} version 1 (approach)] Approve`]);
@@ -87,7 +87,7 @@ module.exports = (step, T) => {
     for (const [w, h] of [[1600, 1000], [1100, 800]]) { await T.size(w, h); await T.shot(`w17-approach-steps-${w}`); }
     await T.size(1600, 1000);
     await press('Send');
-    await statusIs('approved', '✓ Approved: Point 2: how the names are looked up.');
+    await statusIs('approved', 'Approved: Point 2: how the names are looked up.');
     const r = answers().at(-1);
     assert.deepEqual([r.id, r.choice, r.steps], [a.id, 'approve', { 1: 'approve', 2: 'reject', 3: 'approve' }]);
     assert.deepEqual(lastCall(), ['send', coordinator, `[from the user, card ${a.id} version 1 (approach)] Approve: steps 1, 3 approved; step 2 rejected, revise it before work on it starts`]);
@@ -95,7 +95,7 @@ module.exports = (step, T) => {
     await T.js(`[...document.querySelectorAll('#items .card-row')].find((r) => r.querySelector('.title').textContent === 'Point 2: how the names are looked up').querySelector('.ap-head').click(); return 1`);
     await T.until('each step shows where it stands', `[...document.querySelectorAll('#items .card-row')].find((r) => r.querySelector('.title').textContent === 'Point 2: how the names are looked up').querySelectorAll('.ap-state').length === 3`);
     assert.deepEqual(await T.js(`return [...[...document.querySelectorAll('#items .card-row')].find((r) => r.querySelector('.title').textContent === 'Point 2: how the names are looked up').querySelectorAll('.ap-state')].map((s) => s.textContent)`),
-      ['✓ approved', '✗ rejected', '✓ approved']);
+      ['approved', 'rejected', 'approved']);
   });
 
   step('W17 a deviation card shows what differs with exactly Accept and Reject; Reject leaves the work paused', async () => {
@@ -113,7 +113,7 @@ module.exports = (step, T) => {
     await T.size(1600, 1000);
     await sleep(SETTLE);
     await press('Reject');
-    await statusIs('rejected', '✓ Rejected: The build differs from the approved approach. The builder is asked to put back the files listed; the work stays paused.');
+    await statusIs('rejected', 'Rejected: The build differs from the approved approach. The builder is asked to put back the files listed; the work stays paused.');
     assert.deepEqual([answers().at(-1).id, answers().at(-1).choice], [d.id, 'reject']);
     assert.deepEqual(lastCall(), ['send', coordinator, `[from the user, card ${d.id} version 1 (deviation)] Reject`]);
     await T.click('#mode-chip');

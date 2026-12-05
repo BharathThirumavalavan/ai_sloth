@@ -23,7 +23,7 @@ Existing code is not rewritten at once. Each check keeps a list of the breaks th
 | 3 | One idea per function | A function does one thing its name says. 60 lines at most; within the linters' own limits for complexity, nesting and number of parameters. |
 | 4 | Clear names | A function is a verb phrase (`refreshComments`, `read_handoff`); a value is what it holds (`openTasks`, `step_files`). No abbreviations the user would not say. |
 | 5 | No recursion | A function never calls itself. Walk trees with a loop and a list of what is left to visit. |
-| 6 | No timers or polling | No `setInterval`, no `setTimeout` that starts itself again, no `while True` with `sleep`. Refresh from an event: a file-watcher event, a main-process event, window focus, a button. The only allowed timer is the opt-in Linear auto-refresh. |
+| 6 | No timers or polling | No `setInterval`, no `setTimeout` that starts itself again, no `while True` with `sleep`. Refresh from an event: a file-watcher event, a main-process event, window focus, a button. |
 | 7 | Reuse, never copy | Search for an existing function first, in JavaScript and Python alike. Shared code has one owner; a second copy is a bug. |
 | 8 | Nothing nobody asked for | No option, wrapper, layer or setting that no one needs today. |
 | 9 | Errors are never swallowed | An error is shown to the user or passed up with what was being done; never an empty `catch` or `except: pass`. |

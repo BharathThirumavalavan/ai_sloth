@@ -37,12 +37,6 @@ h1 { font-size: clamp(22px, 4vw, 30px); font-weight: 700; }
 h2 { font-size: 17px; font-weight: 600; }
 p { margin: 0; }
 .eyebrow { font: 500 12px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-.linear { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 8px; }
-.linear-row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font-size: 14px; color: var(--muted); }
-.linear a { color: var(--accent); font-weight: 500; }
-.pill { font: 500 12px/1 var(--mono); padding: 5px 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
-.pill.done { background: var(--ok-soft); color: var(--ok); }
-.fresh { font: 12px var(--mono); color: var(--muted); margin-left: auto; }
 .summary { display: grid; gap: 6px; }
 .bar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
 .bar > i { display: block; height: 100%; background: var(--ok); width: 0; transition: width .3s; }
@@ -86,10 +80,6 @@ button:focus-visible, .item input:focus-visible, .add input:focus-visible { outl
 
   <div class="now" id="now" hidden aria-live="polite"></div>
 
-  <div class="linear" id="linear">
-    <div class="linear-row"><span>Linear status loads when you allow the Linear connection for this page.</span></div>
-  </div>
-
   <div class="summary">
     <div class="sec-head"><span class="eyebrow">Progress</span><span class="count" id="total">–</span></div>
     <div class="bar"><i id="totalbar"></i></div>
@@ -106,7 +96,7 @@ button:focus-visible, .item input:focus-visible, .add input:focus-visible { outl
 
 <aside class="ws" id="ws" aria-label="Overview">
   <div class="sec-head"><h2>Overview</h2><span class="count" id="wsAt"></span></div>
-  <div id="wsBody" class="state" style="padding:10px">The coordinator fills this in: the Linear issue, the plan, things done, the scratchboard and how much code has changed.</div>
+  <div id="wsBody" class="state" style="padding:10px">The coordinator fills this in: the plan, things done, the scratchboard and how much code has changed.</div>
 </aside>
 </div>
 
@@ -119,7 +109,7 @@ function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;"
 
 function render() {
   if (meta) {
-    $("key").textContent = meta.key ? `Linear issue ${meta.key}` : "Issue board";
+    $("key").textContent = meta.key ? `Issue ${meta.key}` : "Issue board";
     $("title").textContent = meta.title || "Untitled issue";
     if (meta.plan) { $("planBox").hidden = false; $("plan").textContent = meta.plan; }
   }
@@ -181,7 +171,7 @@ function renderWorkspace(w) {
   if (!w) return;
   ws = w; render();
   const link = (u, t) => u ? `<div class="ws-row"><a href="${esc(u)}" target="_blank" rel="noopener">${t}</a></div>` : "";
-  const links = link(w.linear, "Linear issue" + (w.team ? " (" + esc(w.team) + " team)" : "")) + link(w.plan, "Plan (current point)")
+  const links = link(w.plan, "Plan (current point)")
     + link(w.done, "Things done") + link(w.scratch, "Scratchboard");
   const repos = ((w.copies || []).find(c => c.role === "builder") || {}).repos || [];
   const changed = repos.filter(r => r.changed);
@@ -196,39 +186,11 @@ function renderWorkspace(w) {
 
 function showErr(m) { $("err").hidden = false; $("err").textContent = m; }
 
-function renderLinear(p) {
-  if (!p || typeof p !== "object") return;
-  const status = p.status || "unknown";
-  const doneish = /done|complete|cancel/i.test(p.statusType || "");
-  $("linear").innerHTML = `<div class="linear-row">
-      <span class="pill ${doneish ? "done" : ""}">${esc(status)}</span>
-      ${p.assignee ? `<span>Assignee: ${esc(p.assignee)}</span>` : ""}
-      ${p.priority && p.priority.name ? `<span>Priority: ${esc(p.priority.name)}</span>` : ""}
-      ${p.updatedAt ? `<span class="fresh">Linear updated ${esc(new Date(p.updatedAt).toLocaleString())}</span>` : ""}
-    </div>
-    ${p.url ? `<div class="linear-row"><a href="${esc(p.url)}" target="_blank" rel="noopener">Open in Linear</a></div>` : ""}`;
-  if (p.title && meta && !meta.title) $("title").textContent = p.title;
-}
-
-let linearWatching = false;
-async function watchLinear() {
-  if (linearWatching || !meta || !meta.key) return;
-  linearWatching = true;
-  const mcp = await claude.use("mcp");
-  if (!mcp) { $("linear").innerHTML = `<div class="linear-row"><span>Linear status is not available in this view.</span></div>`; return; }
-  mcp.watchTool("Linear", "get_issue", { id: meta.key, fields: ["id", "title", "status", "statusType", "url", "assignee", "updatedAt", "priority"] },
-    ev => {
-      if (ev.type === "data") renderLinear(ev.result.payload);
-      else if (["not_granted", "unauthorized", "forbidden", "server_not_connected"].includes(ev.error.code))
-        $("linear").innerHTML = `<div class="linear-row"><span>Linear status needs the Linear connection (${esc(ev.error.code)}).</span></div>`;
-    }, { cache: { staleTime: 60000 }, refetchInterval: 120000 });
-}
-
 (async () => {
   db = await claude.use("db");
   if (!db) { $("empty").textContent = "This view cannot load the checklist. Open the page on claude.ai while signed in."; return; }
   const timer = setTimeout(() => { if (!meta && !items.length) $("empty").textContent = "Still loading the checklist…"; }, 10000);
-  db.doc("meta/issue").onSnapshot(s => { clearTimeout(timer); meta = s.exists ? s.data() : null; render(); watchLinear(); },
+  db.doc("meta/issue").onSnapshot(s => { clearTimeout(timer); meta = s.exists ? s.data() : null; render(); },
     err => showErr("Could not load the plan: " + (err.message || err.code)));
   db.doc("meta/now").onSnapshot(s => { nowLine = s.exists ? s.data() : null; renderNow(); },
     err => showErr("Could not load the now line: " + (err.message || err.code)));

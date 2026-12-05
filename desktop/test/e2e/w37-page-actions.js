@@ -32,9 +32,9 @@ module.exports = (step, T) => {
     await T.shot('w37-note');
   });
 
-  step('W37 every other page keeps the top bar to Split Right and the open tabs: a file, the Rules page, search results, a new task, Import from Claude Code, Settings, a session', async () => {
+  step('W37 every other page keeps the top bar to Split Right and the open tabs: a file, the Rules page, search results, Import from Claude Code, Settings, a session', async () => {
     const pages = [['a file', `openFile('app/names.js')`, 'file:app/names.js'], ['the Rules page', 'openRules()', 'rules'], ['search results', 'openResults()', 'results'],
-      ['a new task', 'openNewTask()', 'newtask'], ['Import from Claude Code', 'openImport()', 'skill-import'], ['Settings', 'Settings.open()', 'settings'], ['a session', `go('peek', { role: 'builder' })`, 'session:builder']];
+      ['Import from Claude Code', 'openImport()', 'skill-import'], ['Settings', 'Settings.open()', 'settings'], ['a session', `go('peek', { role: 'builder' })`, 'session:builder']];
     for (const [name, open, key] of pages) {
       await T.js(open);
       await T.until(name, `activeTab()?.key === ${JSON.stringify(key)}`, 10000);

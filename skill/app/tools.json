@@ -27,7 +27,6 @@
   "app_actions": {
     "description": "Done by the app itself, not offered to sessions. Each is started by an event or a click, never a timer.",
     "actions": [
-      { "name": "make task folder", "when": "the user starts a task with repositories", "does": "One worktree per repository, references, credentials, docs; a baseline lint run per repository" },
       { "name": "start step", "when": "the previous step's last approval, or the user clicks a step", "does": "Snapshots the step file into step_versions if it changed, creates the step instance, starts the session with layers 1 to 4, plus a Learnings block: learnings kept for this repository or for everyone that are not stopped, each with its address (the task's own arrive through the handoff; more through `list`). A step that ran before in this task resumes its own session with its history (user, 5 Dec); it never starts a second one" },
       { "name": "end step", "when": "the step's handoff is approved", "does": "Closes that step's session (its terminal ends; the history stays in the transcript, so it can be resumed later)" },
       { "name": "record files", "when": "the harness's after-tool hook", "does": "Adds rows to step_files for changed files (terminal work included)" },
@@ -43,10 +42,8 @@
       { "name": "user skill check", "when": "a step with user_skills starts", "does": "Checks each named skill in the user's own Claude Code (~/.claude/skills and installed plugins); present: loaded for that step only through a pointer, not copied; missing: a card asks the user to install it, with Retry and Continue without it" },
       { "name": "refresh on change", "when": "a watched file changes, the main process starts or ends a terminal, or the window regains focus", "does": "VS Code's way, no timers: @parcel/watcher events carry the changed paths; each view refreshes after a 1 s pause, one run at a time, only while the window is focused or visible (a hidden window marks views due and refreshes them on focus). Plan: notes/plan-timers-to-events.md in the shared space" },
       { "name": "publish", "when": "the user ticks the Publish card", "does": "Per repository: commit with message, push, pull request; lists what is not done and accepts a typed yes" },
-      { "name": "board refresh", "when": "the board opens, Refresh is pressed, or the window regains focus after the cool-down (a setting)", "does": "Fetches Linear statuses for open tasks; writes the mapped status to Linear when a step ends, as set in app/board.json. An optional 'Refresh Linear on its own' setting, off by default, works like VS Code's git autofetch and stops after a login failure" },
       { "name": "install skill", "when": "the user installs one in settings, or says yes on a skill_request card", "does": "Copies the skill folder (from a GitHub link at a fixed commit, or a local folder) into ai_sloth's plugin (plugin/skills/), adds its row to plugin/skills/sources.json with the link, commit and licence, then lets the user tick which steps use it (or adds it to the step the card named)" },
-      { "name": "outside services", "when": "the board, a Linear-started task, or Publish needs them", "does": "Linear and GitHub are called by ai_sloth's own code with tokens the user adds in ai_sloth; sessions never connect to them (no tool servers); a session reads the Linear issue through read task:<id>" },
-      { "name": "purge", "when": "once when the app starts", "does": "Deletes archived tasks older than 30 days; skips any repository with uncommitted or unpushed changes and lists it on the board" }
+      { "name": "outside services", "when": "Publish needs them", "does": "GitHub is called by ai_sloth's own code with a token the user adds in ai_sloth; sessions never connect to it (no tool servers)" }
     ]
   }
 }

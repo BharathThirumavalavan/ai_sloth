@@ -196,7 +196,7 @@
   const barItem = (name, label, kids, look, onClick) => h('button', { type: 'button', 'aria-label': label, 'data-item': name, onclick: () => onClick?.(name),
     class: `state-layer m-0 inline-flex h-5 shrink-0 cursor-pointer select-none items-center gap-1 rounded-full border-0 px-2 font-sans text-label-small ${BAR_LOOK[look]}` }, kids);
 
-  function statusBar({ mode, folder, step, branch, linear, board, ports = [], session, week, errors, onClick } = {}) {
+  function statusBar({ mode, folder, step, branch, board, session, week, errors, onClick } = {}) {
     const limits = [session != null && `Session ${session}%`, week != null && `Week ${week}%`].filter(Boolean).join(' | ');
     const item = (name, label, kids, look = 'plain') => barItem(name, label, kids, look, onClick);
     return h('footer', { class: 'flex h-6 items-center gap-1 bg-surface-container px-2' },
@@ -204,9 +204,7 @@
       folder && item('folder', `Folder: ${folder}`, folder),
       step && item('step', `Current step: ${step}`, step),
       branch && item('branch', `Branch: ${branch}`, [icon('fork_right', { size: 14 }), branch]),
-      linear && item('linear', `Linear issue ${linear}`, [icon('link', { size: 14 }), linear], 'link'),
       board && item('board', `Task board: ${board}`, [icon('view_kanban', { size: 14 }), board], 'link'),
-      ports.length > 0 && item('ports', `Ports up: ${ports.join(', ')}`, [h('span', { class: 'size-1.5 rounded-full bg-success-icon' }), `${ports.map((p) => `:${p}`).join(' ')} up`]),
       h('span', { class: 'flex-1' }),
       limits && item('limits', `Limits used: ${limits}`, limits),
       errors > 0 && item('errors', count(errors, 'error'), [icon('cancel', { size: 14, filled: true, cls: 'text-fail-icon' }), count(errors, 'error')], 'errors'));

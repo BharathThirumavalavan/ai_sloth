@@ -5,20 +5,17 @@
 CREATE TABLE schema_version (version INTEGER NOT NULL);
 INSERT INTO schema_version VALUES (3);
 
--- The board: one row per task. A copy of the Linear status, fetched when the board opens or Refresh is pressed.
+-- The board: one row per task.
 CREATE TABLE tasks (
   id                TEXT PRIMARY KEY,          -- e.g. pla-2215, or a slug for a plain chat
-  title             TEXT NOT NULL,             -- from the first message or the Linear issue
+  title             TEXT NOT NULL,             -- from the first message
   folder            TEXT NOT NULL,             -- absolute path of the task folder
   flow              TEXT NOT NULL DEFAULT 'chat' CHECK (flow IN ('chat','feature','bug','research')),
   size              TEXT CHECK (size IN ('breeze','journey','odyssey')),   -- empty while it is a plain chat
   current_step      TEXT,                      -- step instance id in the task database
-  linear_issue      TEXT,                      -- e.g. PLA-2215
-  linear_status     TEXT,                      -- as Linear names it, e.g. In Progress
-  linear_checked_at TEXT,                      -- when the status was last fetched
   state             TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open','archived')),
   created_at        TEXT NOT NULL,
-  archived_at       TEXT                       -- purge after 30 days, checked once when the app starts
+  archived_at       TEXT                       -- when the task was archived
 );
 
 -- A snapshot of a step file, saved when a step instance starts and the file changed since the last snapshot.

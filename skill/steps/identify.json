@@ -9,7 +9,7 @@
     "The evidence is a guess ('probably the cache')"
   ],
   "instruction": [
-    "Do not change code. If the task came from a Linear issue, read it with `read task:<id>`. Reproduce the bug first: what the user did, what they saw, what they should have seen.",
+    "Do not change code. Reproduce the bug first: what the user did, what they saw, what they should have seen.",
     "Follow the symptom back to its cause. Each claim has evidence: a file and line (file:<repo>/<path>#L<n>), a log line, a request and response, or a command and its output. Ask 'why' until the answer is a cause, not another symptom.",
     "Explain it to the user in plain words: a numbered story of what happened, then the same with the technical words, each explained the first time. Draw it as a Mermaid diagram when the flow has more than a couple of hops.",
     "Save the explanation as a document (`add_doc`, kind report), with the evidence linked by address.",

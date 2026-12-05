@@ -18,7 +18,7 @@ Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); the look is in [DESIGN.
 
 `. ./dev.sh` names this copy's command. From `desktop/`: `npm test`, and one window part with
 `AI_SLOTH_HIDDEN=1 E2E_ONLY=<part> npx electron --no-sandbox --ozone-platform=x11 test/e2e.js`. From `skill/scripts/`:
-each `test_*.py` with `python3` (`test_talk.py` needs Textual) and each `test_*.sh` with `bash`. Run window tests hidden
+each `test_*.py` with `python3` and each `test_*.sh` with `bash`. Run window tests hidden
 with a throwaway `CLAUDE_GROUP_CONFIG`. A change ships with its test; a window part has its file
 `desktop/test/e2e/wNN-<part>.js`. `npm run css` after a Tailwind class changes.
 

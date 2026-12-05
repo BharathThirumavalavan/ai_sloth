@@ -18,23 +18,4 @@ module.exports = (step, T) => {
     assert.equal(await count(), 1, 'once, not again on focus');
     await T.js(`delete document.hidden; refreshComments = window.__w41Was`);
   });
-
-  step('w41 Linear focus refresh waits for its cool-down; a failed refresh says why and Refresh still works', async () => {
-    const count = await T.js(`let tick = 0, calls = 0;
-      const focus = Refresh.linear({ fetch: async () => { calls++; return { ok: true, timing: { focus_cooldown_seconds: 120 } }; }, now: () => tick });
-      await focus.open(); tick = 119999; await focus.focus(); const before = calls;
-      tick = 120000; await focus.focus(); return [before, calls]`);
-    assert.deepEqual(count, [1, 2], 'focus refreshes once after 120 seconds, with no interval refresh');
-    const said = () => T.js(`return [document.querySelector('#status').textContent, document.querySelector('#status').className]`);
-    const refresh = `document.querySelector('#status button[aria-label="Refresh"]')`;
-    await T.js(`Board.toggle(true)`);
-    await T.js(`Board.stopped({ ok: false, status: 'Linear answered 401.' })`);
-    assert.deepEqual(await said(), ['Linear refresh failed: Linear answered 401. Refresh', 'bad'], 'it says why refresh failed and offers Refresh');
-    await T.js(`${refresh}.click()`);
-    await T.until('the Refresh fetched and said the outcome', `/^✗ /.test(document.querySelector('#status').textContent)`, 10000);
-    await T.js(`Board.toggle(false); Board.stopped({ ok: false, status: 'Linear answered 500.' })`);
-    await T.js(`${refresh}.click()`);
-    await T.until('with the board closed, Refresh opens it, which fetches', `!document.querySelector('#board').hidden && /^✗ /.test(document.querySelector('#status').textContent)`, 10000);
-    await T.js(`Board.toggle(false)`);
-  });
 };

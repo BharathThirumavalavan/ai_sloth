@@ -118,27 +118,22 @@ check("a meaning is needed, and the word must be on the list",
       [bridge.call("sloth-w", W, "word_do", {"word": w, "action": "change", "meaning": m})["ok"] for w, m in (("slice", " "), ("nope", "x"))], [False, False])
 
 outside = lambda: {k: v["on"] for k, v in bridge.call("sloth-w", W, "settings_get", {})["outside_services"].items()}
-check("with no token saved, a service is off", outside(), {"linear": False, "github": False})
+check("with no token saved, a service is off", outside(), {"github": False})
 (D / "spaces" / "shared-secrets").mkdir()
 (D / "spaces" / "shared-secrets" / "GITHUB_TOKEN.keyring").write_text("")
-check("once its token is saved, it is on by itself", outside(), {"linear": False, "github": True})
-got = bridge.call("sloth-w", W, "settings_do", {"action": "outside_services", "data": {"github": False, "linear": True}})
-check("the user's own choice wins either way, and is saved with the app's settings",
+check("once its token is saved, it is on by itself", outside(), {"github": True})
+got = bridge.call("sloth-w", W, "settings_do", {"action": "outside_services", "data": {"github": False}})
+check("the user's own choice wins, and is saved with the app's settings",
       (got["ok"], outside(), json.loads((D / "config" / "config.json").read_text())["outside_services"]),
-      (True, {"linear": True, "github": False}, {"linear": True, "github": False}))
+      (True, {"github": False}, {"github": False}))
 check("a service that is not known, or a value that is not true, false or null, is refused",
-      [bridge.call("sloth-w", W, "settings_do", {"action": "outside_services", "data": d})["ok"] for d in ({"slack": True}, {"github": "no"})], [False, False])
+      [bridge.call("sloth-w", W, "settings_do", {"action": "outside_services", "data": d})["ok"] for d in ({"linear": True}, {"github": "no"})], [False, False])
 REPO = {"push_blocked": [], "remote": "someone/thing", "branch": "b", "base": "main"}
 bridge.PB.secret = lambda g, name: "a-token"
 check("GitHub switched off: no pull request, said plainly, before any token is read or anything sent",
       bridge.PB.pull_request(W, REPO, "t", "b"), (False, "no pull request: GitHub is switched off in ai_sloth's settings (Outside services); nothing was sent."))
-bridge.call("sloth-w", W, "settings_do", {"action": "outside_services", "data": {"github": None, "linear": False}})
-OFF = "Linear is switched off in ai_sloth's settings (Outside services); nothing was sent."
-check("Linear switched off: reading and writing the issue both refuse, and a write does not ask first",
-      (bridge.LB.linear(W, "query", {}), bridge.LB.write(W, "publish")), ((None, OFF), {"ok": True, "skipped": True, "status": OFF}))
-check("null gives the choice back to the token", outside(), {"linear": False, "github": True})
-bridge.call("sloth-w", W, "settings_do", {"action": "outside_services", "data": {"linear": None}})
-check("Linear back to the default: a write asks as before (a missing token is said when it is sent)", bridge.LB.write(W, "publish")["need"], "ask")
+bridge.call("sloth-w", W, "settings_do", {"action": "outside_services", "data": {"github": None}})
+check("null gives the choice back to the token", outside(), {"github": True})
 
 read = lambda address: bridge.call("sloth-t", G, "address_read", {"address": address})
 got = read("decision:d-1")

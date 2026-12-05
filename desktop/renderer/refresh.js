@@ -34,21 +34,7 @@ const Refresh = (() => {
     return { changed: (paths) => mark(...routesOf(paths)), mark, cameBack: flush, due: () => [...due] };
   }
 
-  function linear({ fetch, onStop = () => {}, now = () => Date.now() }) {
-    let last = -Infinity, cool = 120000, running = null;
-    const pull = async () => {
-      last = now();
-      const r = await fetch();
-      const t = r?.timing || {};
-      cool = (t.focus_cooldown_seconds ?? 120) * 1000;
-      if (!r?.ok) onStop(r);
-      return r;
-    };
-    const run = () => (running ||= pull().finally(() => { running = null; }));
-    return { open: run, press: run, focus: () => (now() - last >= cool ? run() : null) };
-  }
-
-  return { routesOf, router, linear };
+  return { routesOf, router };
 })();
 
 if (typeof module === 'object') module.exports = Refresh;

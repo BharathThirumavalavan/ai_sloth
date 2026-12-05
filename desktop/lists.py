@@ -5,7 +5,6 @@ from pathlib import Path
 
 import cards
 import db
-import linear_board as LB
 import notepad_mcp as NM
 from disk import now
 
@@ -85,11 +84,4 @@ def secrets_status(issue: str, g: Path) -> dict:
     return {"ok": True, "secrets": [secret_row(n, n in needed, values.get(n, "") if n in saved else None, at) for n in sorted(needed | set(saved))]}
 
 
-def linear_team_issues(issue: str, g: Path, after: str | None = None) -> dict:
-    if after is not None and (not isinstance(after, str) or not after or len(after) > 500):
-        return {"ok": False, "status": "Load more needs the list's own next mark."}
-    return LB.team_issues(g, after)
-
-
-COMMANDS = {"decisions_list": decisions_list, "learnings_list": learnings_list, "learning_do": learning_do, "secrets_status": secrets_status,
-            "linear_team_issues": linear_team_issues}
+COMMANDS = {"decisions_list": decisions_list, "learnings_list": learnings_list, "learning_do": learning_do, "secrets_status": secrets_status}

@@ -49,8 +49,7 @@ contextBridge.exposeInMainWorld('sloth', {
     outputDelay: (ms) => ipcRenderer.send('perf:terminal', ms),
     onEnd: (fn) => ipcRenderer.on('term:end', (e, role) => fn(role)),
   },
-  tasks: Object.fromEntries(['list', 'switch', 'show', 'pick', 'new', 'make', 'stop', 'resume', 'remove'].map((n) => [n, (...a) => ipcRenderer.invoke(`tasks:${n}`, ...a)])),
-  worktree: { presets: () => ipcRenderer.invoke('worktree:presets'), files: (repos) => ipcRenderer.invoke('worktree:files', repos) },
+  tasks: Object.fromEntries(['list', 'switch', 'show', 'pick', 'new', 'stop', 'resume', 'remove'].map((n) => [n, (...a) => ipcRenderer.invoke(`tasks:${n}`, ...a)])),
   taskSteps: {
     list: (flow, size) => ipcRenderer.invoke('bridge', 'steps_list', flow ? { flow, size } : {}),
     add: (step, after) => ipcRenderer.invoke('bridge', 'step_edit', { action: 'add', step, index: after }),
@@ -83,16 +82,11 @@ contextBridge.exposeInMainWorld('sloth', {
     card: () => ipcRenderer.invoke('bridge', 'publish_card', {}),
     run: (choices) => ipcRenderer.invoke('bridge', 'publish_run', { choices }),
   },
-  linear: {
-    refresh: () => ipcRenderer.invoke('bridge', 'board_refresh', {}),
-    write: (event, confirmed) => ipcRenderer.invoke('bridge', 'linear_write', { event, confirmed: confirmed === true }),
-  },
   ownComment: {
     edit: (id, text) => ipcRenderer.invoke('bridge', 'comment_do', { id, action: 'edit', text: String(text || '') }),
     remove: (id) => ipcRenderer.invoke('bridge', 'comment_do', { id, action: 'delete' }),
     undelete: (id) => ipcRenderer.invoke('bridge', 'comment_do', { id, action: 'undelete' }),
   },
-  linearTeamIssues: (after) => ipcRenderer.invoke('bridge', 'linear_team_issues', after ? { after: String(after) } : {}),
   decisions: () => ipcRenderer.invoke('bridge', 'decisions_list', {}),
   address: (address) => ipcRenderer.invoke('bridge', 'address_read', { address: String(address || '') }),
   learnings: {

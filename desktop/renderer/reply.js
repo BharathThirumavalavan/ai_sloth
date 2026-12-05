@@ -39,7 +39,7 @@ function showPill(range, item) {
     return b;
   };
   const bar = withId(M3.buttonGroup({ label: 'The selection', buttons: [
-    act('copy', 'Copy', 'content_copy', () => { api.copy(text); status('✓ Copied.', 'ok'); }),
+    act('copy', 'Copy', 'content_copy', () => { api.copy(text); status('Copied.', 'ok'); }),
     act('search', 'Search', 'search', () => Search.find(text)),
     act('ask', 'Ask in chat', 'reply', () => REPLY.ask(text, at))] }), 'reply-pill');
   bar.addEventListener('mousedown', (e) => e.preventDefault());

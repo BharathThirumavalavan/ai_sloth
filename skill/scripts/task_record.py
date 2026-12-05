@@ -105,8 +105,7 @@ def run(group, builder):
         rules = merged(S.DEFAULTS, record.get("overrides"))
     ignored = set(record.get("ignored") or [])
     found = find(builder, issue_key(tid), j.get("created") or "", rules["pull_requests"])
-    record = {"task": tid, "issue": j.get("linear") or record.get("issue"),
-              "pull_requests": update(record.get("pull_requests") or [], found, ignored),
+    record = {"task": tid, "pull_requests": update(record.get("pull_requests") or [], found, ignored),
               "artifacts": record.get("artifacts") or [], "ignored": sorted(ignored), "overrides": record.get("overrides") or {},
               **{k: v for k, v in record.items() if k not in ("task", "issue", "pull_requests", "artifacts", "ignored", "overrides")}}
     if rules["artifacts"].get("record"):

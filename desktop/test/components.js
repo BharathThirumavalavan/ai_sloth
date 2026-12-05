@@ -211,6 +211,15 @@ app.whenReady().then(async () => {
       assert.deepEqual(r, ['0', ['true', '1', 'check'], ['false', '0', '4px']]);
     });
 
+    await step('checkbox in between: a dash on primary, a click turns it on, set() moves it back to in between and off', async () => {
+      const r = await js(`const c = M3.checkbox({ label: 'Select all', mixed: true }); document.body.append(c); const tick = c.querySelector('.icon');
+        const look = () => [c.getAttribute('aria-checked'), tick.textContent, getComputedStyle(tick).opacity, c.firstElementChild.classList.contains('bg-primary')];
+        const mixed = look(); c.click(); await new Promise((r) => setTimeout(r, ${SETTLE})); const on = look();
+        c.set({ checked: false, mixed: true }); const back = look(); c.set({ checked: false }); await new Promise((r) => setTimeout(r, ${SETTLE})); const off = look(); c.remove();
+        return [mixed, on, back, off]`);
+      assert.deepEqual(r, [['mixed', 'remove', '1', true], ['true', 'check', '1', false], ['mixed', 'remove', '1', true], ['false', 'check', '0', false]]);
+    });
+
     await step('icon button toggle: selecting fills the glyph and morphs the circle to 12px corners, and back', async () => {
       const r = await js(`const b = M3.iconButton({ icon: 'star', label: 'Star', variant: 'tonal', toggle: true }); document.body.append(b);
         const shape = () => [b.getAttribute('aria-pressed'), b.querySelector('.icon').classList.contains('icon-filled'), b.style.borderRadius, M3.cornerRadius(b)];
@@ -477,12 +486,12 @@ app.whenReady().then(async () => {
     });
 
     await step('status bar: the items in order, only those given, each one clickable', async () => {
-      const r = await js(`const clicks = [], all = M3.statusBar({ mode: 'HANDS-ON', folder: 'ai_sloth', step: 'Implementation', branch: 'main', linear: 'PLA-1', board: 'Board',
-        ports: [3000, 5173], session: 42, week: 18, errors: 1, onClick: (n) => clicks.push(n) });
+      const r = await js(`const clicks = [], all = M3.statusBar({ mode: 'HANDS-ON', folder: 'ai_sloth', step: 'Implementation', branch: 'main', board: 'Board',
+        session: 42, week: 18, errors: 1, onClick: (n) => clicks.push(n) });
         const items = [...all.querySelectorAll('button')]; items.forEach((b) => b.click());
         return [items.map((b) => b.textContent), clicks.join(), [...M3.statusBar({ branch: 'main' }).querySelectorAll('button')].map((b) => b.dataset.item)]`);
-      assert.deepEqual(r, [['HANDS-ON', 'ai_sloth', 'Implementation', 'fork_rightmain', 'linkPLA-1', 'view_kanbanBoard', ':3000 :5173 up', 'Session 42% | Week 18%', 'cancel1 error'],
-        'mode,folder,step,branch,linear,board,ports,limits,errors', ['branch']]);
+      assert.deepEqual(r, [['HANDS-ON', 'ai_sloth', 'Implementation', 'fork_rightmain', 'view_kanbanBoard', 'Session 42% | Week 18%', 'cancel1 error'],
+        'mode,folder,step,branch,board,limits,errors', ['branch']]);
     });
 
     await step('search field: off toggles are plain icons, on ones a tinted box; typing and each toggle report the text and the three options', async () => {

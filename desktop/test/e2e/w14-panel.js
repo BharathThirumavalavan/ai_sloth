@@ -181,7 +181,7 @@ module.exports = (step, T) => {
     await T.shot('w14-trust-card');
     await T.sleep(900);
     await T.click('#prompt-card .choices button[data-choice="2"]');
-    await T.statusIs('answered', '✓ You answered: 2. Yes, I trust this folder');
+    await T.statusIs('answered', 'You answered: 2. Yes, I trust this folder');
     assert.deepEqual(T.lastCall(), ['keys', `${fx.issue}-builder`, 'down', 'enter'], 'the keys that reach "Yes", to the builder only');
     fs.writeFileSync(sf, was);
     fs.writeFileSync(path.join(fx.hcDir, 'states.json'), states);

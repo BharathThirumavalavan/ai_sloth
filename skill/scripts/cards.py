@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
 HELP = """Approval cards (ai_sloth groups): the one way a session asks the user's yes, and the one way that yes becomes an action.
 
-A card names ONE exact action (start building a plan version, a commit, a push, a Linear comment, a Slack message).
+A card names ONE exact action (start building a plan version, a commit, a push, a pull request).
 The user answers it in the ai_sloth window; the action then runs only for exactly what the card showed.
 
-  cards.py new <group> <spec.json> [--replaces c<n>] [--title <the issue's title, as Linear has it>]
+  cards.py new <group> <spec.json> [--replaces c<n>]
                                                        validate, check against the real state, save; prints {id, version, hash}
   cards.py list <group>                                every card with where it stands (JSON)
   cards.py do <group> c<n>                             run an approved card's action once (commit, push, plan agreed, an
                                                        approach's starting point, a kept deviation, a rule waiver)
   cards.py gate <group> <issue> <group.sh path> [kind]  PreToolUse hook: the tool call on stdin is refused unless a card allows it;
                                                        kind readonly (a member added read-only) also writes nowhere but the group folder
-  cards.py release <group>                             PostToolUseFailure hook: a post that failed gives its approval back
   cards.py permissions <group>                         every permission card with where it stands (JSON)
   cards.py permission <group> <role>                   PermissionRequest hook: the session's own permission prompt becomes a
                                                        card in the window; prints allow or deny on the user's click, nothing
@@ -48,15 +47,12 @@ import settings as SET
 from plan import plan_parts, read_plan
 from disk import now
 
-ACCOUNT = {"linear-comment": "your own Linear account", "slack-message": "your own Slack account"}
 EXACT = {
     "implement": (("plan_version", "areas"), ("point",)),
     "commit": (("repo", "branch", "tree", "files", "message"), ()),
     "push": (("repo", "remote", "commit", "branch"), ()),
     "pull-request": (("repo", "base", "head", "title", "body"), ("draft",)),
     "pull-request-edit": (("repo", "number", "title", "body"), ()),
-    "linear-comment": (("issue", "issue_title", "body", "account"), ()),
-    "slack-message": (("channel", "channel_name", "text", "account"), ("thread_ts",)),
     "approach": (("plan_version", "point", "rows", "steps", "files", "commands", "systems", "constants", "data_changed", "data_deleted",
                   "undo", "check", "effort", "blast_radius", "untouched"), ("test_data",)),
     "deviation": (("check", "items"), ("approach",)),
@@ -70,7 +66,7 @@ NEVER_ALWAYS = ("approach", "deviation", "waiver", "lint-rule", "stage", "secret
 TOP = ("type", "kind", "title", "why", "scope", "what_will_happen", "what_else_changes", "after_approve_you_will_be_asked", "exact")
 CAPS = {"title": 12, "why": 25}
 LISTS = {"what_will_happen": (1, 4), "what_else_changes": (0, 3), "after_approve_you_will_be_asked": (0, 3)}
-NEEDS_CONFIRM = ("push", "pull-request", "pull-request-edit", "linear-comment", "slack-message")
+NEEDS_CONFIRM = ("push", "pull-request", "pull-request-edit")
 PROTECTED = ("card-answers.jsonl", "card-used.jsonl", "plan-approvals.jsonl", "permission-answers.jsonl", "stage.json", "comments.jsonl", ".comments.lock")
 
 
@@ -125,8 +121,6 @@ def problems(spec):
     need, may = EXACT[kind]
     p += [f'"exact" for a {kind} card needs "{k}".' for k in need if exact.get(k) in (None, "") or (exact.get(k) == [] and kind != "approach")]
     p += [f'Unknown key "exact.{k}" for a {kind} card.' for k in exact if k not in need + may]
-    if kind in ACCOUNT and exact.get("account") != ACCOUNT[kind]:
-        p.append(f'"exact.account" must be "{ACCOUNT[kind]}": it is posted as the user, never as a bot.')
     if kind == "commit" and not (isinstance(exact.get("files"), list) and all(isinstance(f, dict) and set(f) == {"path", "add", "del"} for f in exact.get("files") or [])):
         p.append('"exact.files" is a list of {"path", "add", "del"}: every file in the commit with its added and removed lines.')
     if kind == "pull-request" and not isinstance(exact.get("draft", False), bool):
@@ -278,12 +272,6 @@ def facts(spec, g):
     if kind == "pull-request-edit":
         state = gh(e["repo"], "pr", "view", str(e["number"]), "--json", "state", "-q", ".state")
         return [] if state == "OPEN" else [f"Pull request {e['number']} is not open in this repository ({(state or 'not found').lower()})."]
-    if kind == "linear-comment":
-        team = json.loads((g / "group.json").read_text()).get("team")
-        key = str(e["issue"]).upper()
-        if not team:
-            return ["This task's id is not an issue key (like pla-123), so it names no Linear team and posts no Linear comments."]
-        return [] if re.fullmatch(rf"{re.escape(team)}-\d+", key) else [f"{key} is not a {team} issue; this task may comment only on {team} issues."]
     return []
 
 
@@ -345,9 +333,7 @@ def versions(g):
 
 def listing(g):
     answers = {(a.get("id"), a.get("version")): a for a in rows(g / "card-answers.jsonl")}
-    used = set()
-    for u in rows(g / "card-used.jsonl"):
-        (used.discard if u.get("released_at") else used.add)((u.get("id"), u.get("version")))
+    used = {(u.get("id"), u.get("version")) for u in rows(g / "card-used.jsonl")}
     out = []
     for cid, vs in versions(g).items():
         for card in vs:
@@ -394,26 +380,16 @@ def allowed(g):
     return out
 
 
-def mark_used(g, card, call=None):
+def mark_used(g, card):
     with open(g / "card-used.jsonl", "a") as fh:
-        fh.write(json.dumps({"id": card["id"], "version": card["version"], "used_at": now(), **({"call": call} if call else {})}) + "\n")
+        fh.write(json.dumps({"id": card["id"], "version": card["version"], "used_at": now()}) + "\n")
 
 
-def new(g, spec, replaces=None, title=None):
-    need = {"linear-comment": ("task_platform", "linear", "Linear"), "slack-message": ("messages", "slack", "Slack")}.get(spec.get("kind")) if isinstance(spec, dict) else None
-    try:
-        off = need and SET.parts(g)["connections"][need[0]] != need[1]
-    except SET.Wrong as e:
-        return {"problems": [f"This task's preset cannot be used: {e}"]}
-    if off:
-        return {"problems": [f"This task's preset has no {need[2]} connection, so a {spec['kind']} card cannot be asked for here: tell the user in a note."]}
+def new(g, spec, replaces=None):
     import rules
     bad = problems(spec) or facts(spec, g) or rules.plan_problems(spec)
     if bad:
         return {"problems": bad}
-    names = {"linear-comment": {"issue_title": "from Linear" if title else "not checked"}, "slack-message": {"channel_name": "not checked"}}.get(spec["kind"])
-    if title:
-        spec = {**spec, "exact": {**spec["exact"], "issue_title": title}}
     if SET.for_task(g)["permissions"].get(spec["kind"]) == "deny":
         return {"problems": [f"This task's permissions deny every {spec['kind']} card (the user's settings). It cannot be asked for here: tell the user in a note."]}
     all_cards = versions(g)
@@ -426,7 +402,7 @@ def new(g, spec, replaces=None, title=None):
         if open_same:
             return {"problems": [f"Card {open_same[0]['id']} ({spec['kind']}) still waits for the user. Change it with --replaces {open_same[0]['id']}, or wait for the answer."]}
         cid, version = f"c{max([int(k[1:]) for k in all_cards] or [0]) + 1}", 1
-    card = {**spec, "id": cid, "version": version, "hash": card_hash(spec["exact"]), "at": now(), **({"names": names} if names else {})}
+    card = {**spec, "id": cid, "version": version, "hash": card_hash(spec["exact"]), "at": now()}
     (g / "cards").mkdir(exist_ok=True)
     (g / "cards" / f"{cid}.v{version}.json").write_text(json.dumps(card, indent=1, ensure_ascii=False) + "\n")
     return {"id": cid, "version": version, "hash": card["hash"], "kind": spec["kind"], "title": spec["title"]}
@@ -508,7 +484,7 @@ def do(g, cid):
         if not moved:
             return False, done + " Nothing was done."
     else:
-        return True, f"Card {cid} is approved. Post it now with the {'Linear comment' if kind == 'linear-comment' else 'Slack message'} tool, with exactly the card's text; the guard lets that through once."
+        return True, f"Card {cid} is approved; the guard lets exactly its action through once."
     mark_used(g, card)
     with open(g / "decisions.md", "a") as fh:
         fh.write(f"- {now()} [coordinator] card {cid} version {card['version']} ({kind}) done: {done}\n")
@@ -990,8 +966,8 @@ SKILL = Path(__file__).resolve().parents[1]
 ANSWERS = re.compile(r"(?:^|/)(?:card-answers\.jsonl|card-used\.jsonl|plan-approvals\.jsonl|permission-answers\.jsonl|cards/c\d+\.v\d+\.json|permissions/[^/]+\.json)$")
 ANSWERS_WHY = "The card files record the user's own answers; a session never writes them."
 ENGINE_WHY = ("ai_sloth's own files and helpers are not run or changed from a session: they speak for the user (an answer to a card, a setting, "
-              "a line typed as the user). Use the commands your prompt names, run as they are written there: group.sh note, plan, card, cards, do, pad, "
-              "servers; ai_sloth ls, status, logs, secrets.")
+              "a line typed as the user). Use the commands your prompt names, run as they are written there: group.sh note, plan, card, cards, do, pad; "
+              "ai_sloth ls, status, logs, secrets.")
 READS = set("ls test [ [[ stat cat head tail grep egrep fgrep rg jq wc diff cmp cut file du realpath readlink basename dirname sha256sum md5sum nl "
             "column echo printf".split())
 MOVES = {"rm", "mv", "rmdir", "ln", "chmod", "chown"}
@@ -1030,7 +1006,7 @@ def kept_refusal(cmd, name, rest, cwd, g):
     run = (shutil.which(raw) if "/" not in raw else str((stands_for(raw, cwd) or [""])[0])) or ""
     if run and kept(run, g) == ENGINE_WHY:
         if name == "group.sh":
-            return ENGINE_WHY if rest[:1] in (["talk"], ["member"]) else (
+            return ENGINE_WHY if rest[:1] == ["member"] else (
                 "Picking the flow, starting a step and going Back to Implement or Back to Plan are the user's clicks in the window, "
                 "so the user sees why the task moves. Tell the user in the chat which you recommend and why; they decide."
             ) if rest[:1] in (["flow"], ["back"], ["step-start"], ["end-step"], ["archive"]) else (
@@ -1208,11 +1184,11 @@ def shell_refusal(c, how, cwd, g, kind=None, loaded=False):
                         f"(kind pull-request or pull-request-edit): {how} Merging, closing, a comment, a review or any other change to GitHub has no "
                         f"approval card, so it cannot be done from here: tell the user in a note; they do it themselves.{quoted}")
     if re.search(r"\b(curl|wget)\b", c) and re.search(r"slack\.com|api\.linear\.app|api\.github\.com", c):
-        return f"Posting goes through the Linear and Slack tools, for a card the user approved, never through the shell. {how}"
+        return f"Posting to GitHub, Slack or Linear never goes through the shell; GitHub changes go through a card the user approved. {how}"
     return None
 
 
-def refuse(g, issue, group_sh, tool, ti, cwd, call=None, kind=None):
+def refuse(g, issue, group_sh, tool, ti, cwd, kind=None):
     how = f"Ask with an approval card: {group_sh} card {issue} <spec.json>, wait for the user's Approve, then {group_sh} do {issue} c<n>."
     if tool in ("Read", "Grep", "Edit", "Write", "MultiEdit", "NotebookEdit"):
         named = [str(ti.get(k) or "") for k in ("file_path", "notebook_path", "path")]
@@ -1243,45 +1219,14 @@ def refuse(g, issue, group_sh, tool, ti, cwd, call=None, kind=None):
             return why
         import rules
         return rules.edit_refusal(g, tool, ti, cwd, kind)
-    outside = re.fullmatch(r"mcp__claude_ai_(Linear|Slack)__(?:slack_)?(\w+)", tool)
-    if not outside or re.match(r"(?:get|list|read|search|extract|whoami)(?:_|$)", outside[2]):
-        return None
-    if tool not in POSTS:
-        return (f"This tool changes something in {outside[1]}, and only a new Linear comment and a Slack message sent now have an approval card. "
-                "It cannot be done from this session: tell the user in a note; they do it themselves.")
-    if tool == LINEAR_COMMENT and any(ti.get(k) for k in ("id", "parentId", "projectId", "initiativeId", "documentId", "milestoneId", "statusUpdateId")):
-        return "Only a new comment on an issue has an approval card. Editing a comment, a reply in a thread, or a comment elsewhere cannot be posted from this session."
-    match = post_card(g, tool, ti)
-    if match is None:
-        return f"No approved card matches this {POSTS[tool]} word for word (same place, same text, not used before). {how}"
-    mark_used(g, match, call)
     return None
-
-
-LINEAR_COMMENT, SLACK_MESSAGE = "mcp__claude_ai_Linear__save_comment", "mcp__claude_ai_Slack__slack_send_message"
-POSTS = {LINEAR_COMMENT: "Linear comment", SLACK_MESSAGE: "Slack message"}
-
-
-def post_card(g, tool, ti):
-    fits = {LINEAR_COMMENT: lambda e: str(e["issue"]).upper() == str(ti.get("issueId", "")).upper() and e["body"] == ti.get("body"),
-            SLACK_MESSAGE: lambda e: e["channel"] == ti.get("channel_id") and e["text"] == ti.get("message")
-            and (e.get("thread_ts") or None) == (ti.get("thread_ts") or None)}[tool]
-    kind = "linear-comment" if tool == LINEAR_COMMENT else "slack-message"
-    return next((c for c in listing(g) if c["state"] == "approved" and c["newest"] and c.get("kind") == kind and fits(c["exact"])), None)
-
-
-def release(g, call):
-    mine = [u for u in rows(g / "card-used.jsonl") if call and u.get("call") == call]
-    if mine and not any(u.get("released_at") for u in mine):
-        with open(g / "card-used.jsonl", "a") as fh:
-            fh.write(json.dumps({"id": mine[0]["id"], "version": mine[0]["version"], "released_at": now(), "call": call}) + "\n")
 
 
 def main(argv):
     cmd, g = argv[1], Path(argv[2])
     if cmd == "new":
         rest = argv[4:]
-        out = new(g, json.loads(Path(argv[3]).read_text()), *(rest[rest.index(o) + 1] if o in rest else None for o in ("--replaces", "--title")))
+        out = new(g, json.loads(Path(argv[3]).read_text()), rest[rest.index("--replaces") + 1] if "--replaces" in rest else None)
         if out.get("kind") in ("approach", "implement"):
             import rules
             try:
@@ -1304,15 +1249,12 @@ def main(argv):
         try:
             payload = json.load(sys.stdin)
             why = refuse(g, argv[3], argv[4], str(payload.get("tool_name", "")), payload.get("tool_input") or {}, str(payload.get("cwd") or os.getcwd()),
-                         payload.get("tool_use_id"), argv[5] if len(argv) > 5 else None)
+                         argv[5] if len(argv) > 5 else None)
         except Exception as e:
             why = (f"The guard could not judge this call ({type(e).__name__}: {e}), so it does not run. Write it more simply (one plain command); "
                    "if it keeps happening, tell the user in a note.")
         if why:
             print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": why}}))
-        return 0
-    if cmd == "release":
-        release(g, json.load(sys.stdin).get("tool_use_id"))
         return 0
     if cmd == "permissions":
         print(json.dumps(permission_cards(g), ensure_ascii=False))

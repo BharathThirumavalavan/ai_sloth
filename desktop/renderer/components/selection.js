@@ -126,19 +126,29 @@
     return el;
   }
 
-  function checkbox({ checked = false, disabled, label, onChange } = {}) {
+  function checkbox({ checked = false, mixed = false, disabled, label, onChange } = {}) {
     const tick = icon('check', { size: 14, cls: 'font-bold' });
     const box = h('span', { class: 'box-border flex size-4.5 items-center justify-center rounded-extra-small border-2 border-on-surface-variant text-on-primary transition-colors duration-150 ease-effects-fast group-hover:border-on-surface group-aria-checked:border-primary group-aria-checked:bg-primary group-disabled:border-on-surface/38 group-aria-checked:group-disabled:border-transparent group-aria-checked:group-disabled:bg-on-surface/38 group-aria-checked:group-disabled:text-surface' }, tick);
     const el = h('button', { type: 'button', role: 'checkbox', disabled, 'aria-label': label,
       class: 'group state-layer m-0 inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-on-surface aria-checked:text-primary disabled:cursor-default' }, box);
-    let on = checked;
+    let on = checked, part = mixed;
     const paint = (instant) => {
-      el.setAttribute('aria-checked', String(on));
-      if (instant) tick.style.opacity = on ? '1' : '0';
-      else if (on) animate(tick, { transform: ['scale(0.4)', 'scale(1)'], opacity: [0, 1] }, 'spatial-fast', { opacity: 'effects-fast' });
+      el.setAttribute('aria-checked', part ? 'mixed' : String(on));
+      tick.textContent = part ? 'remove' : 'check';
+      box.classList.toggle('border-primary', part);
+      box.classList.toggle('bg-primary', part);
+      const shown = on || part;
+      if (instant) tick.style.opacity = shown ? '1' : '0';
+      else if (shown) animate(tick, { transform: ['scale(0.4)', 'scale(1)'], opacity: [0, 1] }, 'spatial-fast', { opacity: 'effects-fast' });
       else animate(tick, { opacity: 0 }, 'effects-fast');
     };
-    el.addEventListener('click', () => { on = !on; paint(); onChange?.(on); });
+    el.addEventListener('click', () => { on = part || !on; part = false; paint(); onChange?.(on); });
+    el.set = ({ checked: next = on, mixed: half = false } = {}) => {
+      const was = on || part;
+      on = next;
+      part = half;
+      paint((on || part) === was);
+    };
     paint(true);
     return el;
   }

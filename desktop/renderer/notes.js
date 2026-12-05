@@ -30,9 +30,9 @@ const repaintNotes = (mine) => NOTES.host?.isConnected && (mine === true || !NOT
 
 async function noteDo(cmd, args, undo) {
   const r = await api.call(cmd, args).catch((e) => ({ ok: false, status: e.message }));
-  if (!r?.ok) status(`✗ ${r?.error || r?.status || 'That did not work.'}`, 'bad');
-  else if (undo) status(r.status || 'Done', '', { action: 'Undo', onAction: async () => { await api.call(cmd, undo); repaintNotes(true); } });
-  else status(`✓ ${r.status || 'Saved.'}`, 'ok');
+  if (!r?.ok) status(r?.error || r?.status || 'That did not work.', 'bad');
+  else if (undo) status(r.status || 'Done', 'ok', { action: 'Undo', onAction: async () => { await api.call(cmd, undo); repaintNotes(true); } });
+  else status(r.status || 'Saved.', 'ok');
   NOTES.editing = null;
   repaintNotes(true);
   paintWordsBadge();
@@ -57,17 +57,20 @@ const NOTE_PAINT = {
   }),
   learnings: (rows) => rows.map((l) => {
     const id = `learning:${l.id}`, editing = NOTES.editing === id, where = l.scope === 'everyone' ? 'everyone' : 'this repository';
-    const stopped = !l.in_use, kept = l.scope === 'repository' || l.scope === 'everyone';
-    const keep = (scope, label) => (scope === 'everyone' || l.repository) && (!kept || l.scope === scope) && M3.button({ label, variant: 'tonal', size: 28,
-      onClick: () => noteDo('learning_do', { id: l.id, action: 'keep', scope }, { id: l.id, action: 'stop' }) });
+    const stopped = !l.in_use, kept = l.scope === 'repository' || l.scope === 'everyone', canKeep = (stopped || !kept) && !editing, using = !stopped && !editing;
+    const keepScope = kept ? l.scope : l.repository ? 'repository' : 'everyone';
+    const keep = (scope) => () => noteDo('learning_do', { id: l.id, action: 'keep', scope }, { id: l.id, action: 'stop' });
+    const items = [canKeep && keepScope === 'repository' && !kept && { label: 'Keep for everyone', icon: 'public', onClick: keep('everyone') },
+      using && { label: 'Edit', icon: 'edit', onClick: noteEdit(id) },
+      using && { label: 'Stop keeping', icon: 'block', onClick: () => noteDo('learning_do', { id: l.id, action: 'stop' }, { id: l.id, action: 'keep' }) }].filter(Boolean);
+    const more = items.length > 0 && M3.iconButton({ icon: 'more_vert', label: 'More actions', onClick: () => M3.menu({ label: 'Learning actions', items }).open(more) });
     return noteRow(h('div', { class: 'flex items-start gap-2' }, M3.icon('lightbulb', { size: 18, cls: stopped ? 'text-on-surface-variant' : 'text-task' }),
       editing ? h('div', { class: 'flex flex-1 flex-col gap-2' }, noteEditor(l.body, (body) => noteDo('learning_do', { id: l.id, action: 'edit', body })))
         : h('span', { class: `flex-1${stopped ? ' text-on-surface-variant' : ''}`, text: l.body }),
-      kept && !stopped && !editing && M3.statusBadge({ role: 'success', label: `kept · ${where}`, icon: null, small: true })),
-    noteSub(l.from_address && `from ${l.from_address}`, l.at && `· ${noteWhen(l.at)}`,
-      !stopped && !editing && onHover(M3.button({ label: 'Edit', variant: 'text', size: 28, onClick: noteEdit(id) }),
-        M3.button({ label: 'Stop keeping', variant: 'text', size: 28, onClick: () => noteDo('learning_do', { id: l.id, action: 'stop' }, { id: l.id, action: 'keep' }) }))),
-    (stopped || !kept) && !editing && h('div', { class: 'flex gap-2 pl-6.5' }, keep('repository', 'Keep for this repository'), keep('everyone', 'Keep for everyone')));
+      kept && !stopped && !editing && M3.statusBadge({ role: 'success', label: `kept · ${where}`, icon: null, small: true }),
+      canKeep && M3.tooltip(M3.button({ label: 'Keep', variant: 'tonal', size: 28, onClick: keep(keepScope) }), keepScope === 'everyone' ? 'Keep for everyone' : 'Keep for this repository'),
+      more && onHover(more)),
+    noteSub(l.from_address && `from ${l.from_address}`, l.at && `· ${noteWhen(l.at)}`));
   }),
   decisions: (rows) => rows.map((d) => {
     const mine = !!d.advice;

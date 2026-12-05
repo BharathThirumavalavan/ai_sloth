@@ -171,7 +171,7 @@ async function replaceIn(path, line = null, start = null, again = true) {
   const rt = D.open.get(key);
   if (rt?.model) await reloadFile({ path }, rt);
   else drop(key);
-  status(`✓ Replaced ${r.count} ${r.count === 1 ? 'match' : 'matches'} in ${path}.`, 'ok');
+  status(`Replaced ${r.count} ${r.count === 1 ? 'match' : 'matches'} in ${path}.`, 'ok');
   return again ? runSearch() : null;
 }
 async function replaceAll() {

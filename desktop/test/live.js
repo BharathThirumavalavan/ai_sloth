@@ -32,7 +32,7 @@ app.whenReady().then(async () => {
         await sleep(900);
         const trusted = await js(`const b = [...document.querySelectorAll('#prompt-card .choices button')].find((x) => /Yes, I trust/.test(x.textContent)); if (b) b.click(); return !!b`);
         assert.ok(trusted, `the ${role}'s first question is the folder-trust question`);
-        await until('the answer is confirmed', `document.querySelector('#status').textContent.startsWith('✓ You answered')`, 10000);
+        await until('the answer is confirmed', `document.querySelector('#status').title.startsWith('You answered')`, 10000);
         await until('the question is gone from its screen', `document.querySelector('#prompt-card').hidden`, 20000);
         console.log(`ok   the ${role}'s folder-trust question was answered from the window`);
       } else console.log(`ok   the ${role} asked nothing (the folder was trusted before)`);
@@ -59,7 +59,7 @@ app.whenReady().then(async () => {
     await d.type('This is only a check of attachments, nothing to plan or build.\nPlease open the attached picture and tell me, in one note, the exact code written in it.');
     await shot('3-picture-attached');
     key('Enter');
-    await until('sent', `document.querySelector('#status').textContent.startsWith('✓ Sent')`, 20000);
+    await until('sent', `document.querySelector('#status').title.startsWith('Sent')`, 20000);
     console.log(`ok   sent a two-line message with an attached picture that shows ${CODE}`);
     await until(`a note naming ${CODE}`, () => notes().slice(had).includes(CODE), 6 * 60000);
     await until('the note shows in the window', `document.querySelector('#items').textContent.includes(${JSON.stringify(CODE)})`, 10000);

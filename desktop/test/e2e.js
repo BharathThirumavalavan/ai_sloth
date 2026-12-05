@@ -13,7 +13,6 @@ Object.assign(process.env, { HC: fx.fakeHc, FAKE_HC_DIR: fx.hcDir, CLAUDE_GROUP_
   AI_SLOTH_PTY_SOCK: fakePtyHost(fx),
   AI_SLOTH_USER_DATA: path.join(fx.root, 'user-data'),
   CLAUDE_GROUP_CONFIG: path.join(fx.root, 'config.json'),
-  INIT_WORKTREE_CONFIG: path.join(fx.root, 'no-init-worktree'),
   AI_SLOTH_CLAUDE_HOME: path.join(fx.root, 'claude-home'),
   PYTHON_KEYRING_BACKEND: 'fake_keyring.Keyring', FAKE_KEYRING_FILE: path.join(fx.root, 'keyring.json'),
   PYTHONPATH: [__dirname, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter),
@@ -60,11 +59,11 @@ const IMPLEMENT = { type: 'approval', kind: 'implement', title: 'Build plan vers
   after_approve_you_will_be_asked: ['Commit the changes, once they are built and tested'],
   exact: { plan_version: 2, areas: [{ change: 'Reminder reads the current technician', why: 'The saved copy goes stale on reassignment', also: 'Longer emails for crews' }] } };
 const statusIs = async (what, start) => {
-  if (start === '✓ Sent') return until(what, `!document.querySelector('#pending').children.length && !document.querySelector('#msg').value && !document.querySelector('#tray .chip')`, 30000);
+  if (start === 'Sent') return until(what, `!document.querySelector('#pending').children.length && !document.querySelector('#msg').value && !document.querySelector('#tray .chip')`, 30000);
   if (what === 'sent') {
-    for (let i = 0; i < 60 && await js(`return document.querySelector('#status').textContent.startsWith('✓ Sent')`); i++) await sleep(25);
+    for (let i = 0; i < 60 && await js(`return document.querySelector('#status').title.startsWith('Sent')`); i++) await sleep(25);
   }
-  return until(what, `document.querySelector('#status').textContent.startsWith(${JSON.stringify(start)})`, 30000);
+  return until(what, `document.querySelector('#status').title.startsWith(${JSON.stringify(start)})`, 30000);
 };
 
 async function pageDown(box) {
@@ -155,8 +154,8 @@ step('the header says the app, the task, where it runs and what waits', async ()
   await until('notes shown', `document.querySelectorAll('#items .item').length === 7`);
   const appName = /^[a-z][a-z0-9_]{0,31}$/.test(process.env.AI_SLOTH_APP_NAME || '') ? process.env.AI_SLOTH_APP_NAME : 'ai_sloth';
   assert.equal(await js(`return document.title`), `${appName} · e2e`);
-  await until('the command center names the task', `document.querySelector('#issue-key').textContent === 'PLA-9999'`);
-  assert.equal(await js(`return [...document.querySelectorAll('#command-center > span:not(.icon)')].map((s) => s.textContent).join('')`), 'work·PLA-9999·Reminder emails name the wrong technician');
+  await until('the command center names the task', `document.querySelector('#issue-key').textContent === 'e2e'`);
+  assert.equal(await js(`return [...document.querySelectorAll('#command-center > span:not(.icon)')].map((s) => s.textContent).join('')`), 'work·e2e·Reminder emails name the wrong technician');
   assert.match(await js(`return document.querySelector('#command-center').title`), /^Task e2e: Reminder emails name the wrong technician\nWorks in .*\/sloth-test-[^/]+\/work\n/, 'the whole folder and the task\'s id are in its tooltip');
   assert.equal(await text('#task'), 'Reminder emails name the wrong technician');
   assert.equal(await text('#folder'), 'work', 'the folder the session works in shows');
@@ -185,8 +184,8 @@ step('the header says the app, the task, where it runs and what waits', async ()
 
 step('notes render: titles, tables, bullets, links, answered and waiting questions', async () => {
   const heads = await js(`return [...document.querySelectorAll('#items .head')].map((h) => h.textContent)`);
-  assert.match(heads[1], /^✓The plan is ready for your yesQ1 · ✓ answered/);
-  assert.match(heads[3], /^●Question 2The change is ready, one decision for youQ2 · waiting for you/);
+  assert.match(heads[1], /^The plan is ready for your yeshelpQuestion 1check_circleAnswered · /);
+  assert.match(heads[3], /^Question 2The change is ready, one decision for youhelpQuestion 2warningWaiting for you/);
   assert.equal(await js(`return document.querySelectorAll('#items table').length`), 2);
   const look = (i) => js(`const h = document.querySelectorAll('#items .head')[${i}], b = h.querySelector('[data-role]'); return [getComputedStyle(h.querySelector('.dot')).display, b.textContent, getComputedStyle(b).display, b.dataset.role]`);
   assert.deepEqual(await look(3), ['none', 'Question 2', 'inline-flex', 'fail']);
@@ -305,7 +304,7 @@ step('a pasted picture becomes an attachment, is saved in the group folder, and 
   const rowsBefore = fx.rows('talk-sent.jsonl').length;
   key('Enter');
   for (let i = 0; i < 200 && fx.rows('talk-sent.jsonl').length === rowsBefore; i++) await sleep(50);
-  await statusIs('sent', '✓ Sent');
+  await statusIs('sent', 'Sent');
   const sent = fx.rows('talk-sent.jsonl').at(-1);
   assert.equal(sent.files.length, 1);
   assert.equal(sent.files[0].kind, 'image');
@@ -369,7 +368,7 @@ step('a video is attached with still pictures a session can look at', async () =
   assert.match(await text('#tray .chip-kind'), /^video · [1-4] stills?$/);
   await type('watch this');
   key('Enter');
-  await statusIs('sent', '✓ Sent');
+  await statusIs('sent', 'Sent');
   const f = fx.rows('talk-sent.jsonl').at(-1).files[0];
   assert.equal(f.kind, 'video');
   assert.ok(f.frames.length >= 1 && f.frames.every((p) => fs.statSync(p).size > 500), 'each still is a real picture file');
@@ -383,7 +382,7 @@ step('when the line cannot be sent, it comes back into the input with its files'
   const n = fx.calls().length, rows = fx.rows('talk-sent.jsonl').length;
   await type('this will not go');
   key('Enter');
-  await statusIs('says not sent', '✗ Not sent');
+  await statusIs('says not sent', 'Not sent');
   assert.equal(await js(`return document.querySelector('#msg').value`), 'this will not go');
   assert.equal(fx.calls().length, n);
   assert.equal(fx.rows('talk-sent.jsonl').length, rows, 'nothing is recorded as sent');
@@ -415,7 +414,7 @@ step('a line is never typed into a question the coordinator itself is asking', a
   screen('coordinator', `${RULE}\n Is this a project you trust?\n ❯ No, exit\n   Yes, I trust this folder\n Enter to confirm · Esc to cancel\n`);
   await type('fix the login bug');
   key('Enter');
-  await statusIs('refused', '✗ Not sent. Answer the coordinator\'s question first: the amber line above.');
+  await statusIs('refused', 'Not sent. Answer the coordinator\'s question first: the amber line above.');
   assert.equal(fx.calls().length, n, 'the line would have been entered as "No, exit"');
   assert.equal(await js(`return document.querySelector('#msg').value`), 'fix the login bug');
   screen('coordinator', was);
@@ -661,7 +660,7 @@ step('a code review on the diff, as on GitHub: a + beside a line (or "Comment on
   await until('the first is gone', `${held} === 'rename this' && document.querySelector('${SUBMIT}')?.textContent.endsWith('Submit review · 2')`);
   const sends = () => fx.calls().filter((c) => c[0] === 'send').length, before = sends();
   await click(SUBMIT);
-  await statusIs('sent', '✓ Review sent to the coordinator: 2 comments.');
+  await statusIs('sent', 'Review sent to the coordinator: 2 comments.');
   assert.equal(sends(), before + 1, 'one message for the whole review');
   const [cmd, to, sent] = lastCall();
   assert.deepEqual([cmd, to], ['send', 'sloth-e2e-coordinator']);
@@ -726,7 +725,7 @@ step('two questions in a row with the same choices: an answer reaches only the o
   assert.equal(fx.calls().length, n, 'a key pressed just as the card changed is not an answer');
   await sleep(SETTLE);
   key('1');
-  await statusIs('answered', '✓ You answered: 1. Yes');
+  await statusIs('answered', 'You answered: 1. Yes');
   assert.deepEqual(lastCall(), ['keys', 'sloth-e2e-builder', '1']);
   await until('the card goes away and stays away', `document.querySelector('#prompt-card').hidden`);
   await sleep(1500);
@@ -745,7 +744,7 @@ step('a choice list without numbers (trust this folder?) is answered with the ke
   await shot('8b-choice-list');
   await sleep(SETTLE);
   await click('#prompt-card .choices button[data-choice="2"]');
-  await statusIs('answered', '✓ You answered: 2. Yes, I trust this folder');
+  await statusIs('answered', 'You answered: 2. Yes, I trust this folder');
   assert.deepEqual(lastCall(), ['keys', 'sloth-e2e-tester', 'down', 'enter']);
   await click(SESSION_X);
   await until('back to the chat alone', PANEL_SHUT);
@@ -782,7 +781,7 @@ step('yes agrees a plan only while that plan is on the screen, and only the vers
   await sleep(SETTLE);
   await type('yes, go ahead');
   key('Enter');
-  await statusIs('agreed', '✓ Plan version 1 agreed and sent to the coordinator.');
+  await statusIs('agreed', 'Plan version 1 agreed and sent to the coordinator.');
   assert.match(lastCall()[2], /^\[from the user, message \d+\] yes — approves plan version 1 \(their words: "yes, go ahead"\)$/);
   assert.deepEqual(fx.rows('plan-approvals.jsonl').map((r) => [r.version, r.text]), [[1, 'yes, go ahead']]);
   await until('the plan\'s stage card shows the work', `!!document.querySelector('#items .plan-item li[data-state]')`);
@@ -796,7 +795,7 @@ step('a new question arrives by itself and is answered in its own box: one choic
   const before = await js(`return document.querySelectorAll('#items .note').length`);
   await ask('**Re-test passed**\n- 6 of 6 passed\n**What I need from you:**\n- Stop the test server?\n- It still runs on port 5199', { type: 'one', choices: ['Yes, stop it', 'No, leave it running'] });
   await until('the note shows without a click', `document.querySelectorAll('#items .note').length === ${before + 1}`, 3000);
-  assert.match(await js(`return [...document.querySelectorAll('#items .head')].at(-1).textContent`), /^●Question 3Re-test passed · from the testerQ3 · waiting for you/);
+  assert.match(await js(`return [...document.querySelectorAll('#items .head')].at(-1).textContent`), /^Question 3Re-test passed · from the testerhelpQuestion 3warningWaiting for you/);
   await until('Q3 waits and the answer form is in the message', `waitingItems().map((w) => w.key).join() === 'Q3' && document.querySelector('#items > :last-child .answer-form')?.dataset.q === '3'`);
   await click('#sb-messages');
   await until('the status bar\'s messages list the question', `[...document.querySelectorAll('[aria-label="Messages"][role=region] button')].some((b) => b.textContent.includes('Question 3'))`);
@@ -816,7 +815,7 @@ step('a new question arrives by itself and is answered in its own box: one choic
   await until('nothing waits', `!waitingItems().length && !document.querySelector('#items .answer-form')`);
   assert.match(lastCall()[2], /^\[from the user, message \d+\] Q3: Yes, stop it — after the run finishes$/);
   assert.equal(await js(`return [...document.querySelectorAll('#items .you .bubble')].at(-1).textContent`), 'Q3: Yes, stop it — after the run finishes');
-  assert.match(await js(`return [...document.querySelectorAll('#items .head')].at(-1).textContent`), /Q3 · ✓ answered/);
+  assert.match(await js(`return [...document.querySelectorAll('#items .head')].at(-1).textContent`), /helpQuestion 3check_circleAnswered/);
 
   await ask('**Which reminders get the fix**\n**What I need from you:**\n- Which kinds of reminder should change?', { type: 'many', choices: ['Emails', 'Texts', 'Calendar invites'] });
   await until('question 4 has its form', `document.querySelectorAll('#items .answer-form .ask-choice input[type=checkbox]').length === 3`);
@@ -903,7 +902,7 @@ step('a secret is saved in the desktop keyring, listed by name only, usable by a
   await until('asks, naming every task', `document.querySelector('#sv-buttons .ask')?.textContent === 'Delete SHARED_KEY for every task?'`);
   assert.deepEqual(await js(`return [...document.querySelectorAll('#sv-buttons button')].map((b) => [b.textContent, !!b.querySelector('svg')])`), [['Cancel', false], ['Yes, delete', false]]);
   await click('#sv-buttons [data-sv="remove"]');
-  await statusIs('deleted for every task', '✓ Deleted the secret SHARED_KEY for every task.');
+  await statusIs('deleted for every task', 'Deleted the secret SHARED_KEY for every task.');
   await until('gone from the list, the dialog closed and its preview wiped', `document.querySelector('#secret-view').hidden && !document.querySelector('#sv-facts').childElementCount && [...document.querySelectorAll('#grp-secrets .secret')].every((r) => !r.textContent.includes('SHARED_KEY'))`);
   assert.deepEqual([fs.existsSync(path.join(fx.root, 'shared-secrets', 'SHARED_KEY.keyring')), Object.keys(keyringHolds()).filter((k) => k.includes('SHARED_KEY'))], [false, []], 'gone from the keyring too, preview and all');
   await shot('13-secrets-in-side-bar');
@@ -964,7 +963,7 @@ step('an approval card shows the action word for word; a typed yes approves noth
   await shot('14-approval-card');
   await type('yes');
   key('Enter');
-  await statusIs('a typed yes is refused', '✗ Not sent: a typed yes approves nothing here. Use Approve on the card (Build plan version 2: 1 change).');
+  await statusIs('a typed yes is refused', 'Not sent: a typed yes approves nothing here. Use Approve on the card (Build plan version 2: 1 change).');
   assert.equal(fx.calls().length, n);
   assert.deepEqual(fx.rows('plan-approvals.jsonl').map((r) => r.version), [1], 'the plan is not agreed by typing');
   await type('');
@@ -973,7 +972,7 @@ step('an approval card shows the action word for word; a typed yes approves noth
   await until('the change box', `document.querySelector('#card-text') !== null`);
   await js(`document.querySelector('#card-text').value = 'only the email, not the texts'`);
   await click('#card [data-answer="change"]');
-  await statusIs('recorded', '✓ Change asked: Build plan version 2: 1 change.');
+  await statusIs('recorded', 'Change asked: Build plan version 2: 1 change.');
   assert.deepEqual(lastCall(), ['send', 'sloth-e2e-coordinator', '[from the user, card c1 version 1 (implement)] Change: only the email, not the texts']);
   assert.deepEqual(fx.rows('card-answers.jsonl').map((r) => [r.id, r.version, r.hash, r.choice, r.text, r.by]), [['c1', 1, c1.hash, 'change', 'only the email, not the texts', 'window']]);
   await until('the card leaves the pinned place', `document.querySelector('#card').hidden`);
@@ -991,7 +990,7 @@ step('a changed card is a new version; Approve counts for exactly that version, 
   assert.equal(forged.ok, false, 'an answer that carries the fingerprint of other content (version 1\'s) is refused');
   await sleep(SETTLE);
   await click('#card [data-step="approve"]');
-  await statusIs('approved', '✓ Approved: Build plan version 2: the email only.');
+  await statusIs('approved', 'Approved: Build plan version 2: the email only.');
   assert.deepEqual(lastCall(), ['send', 'sloth-e2e-coordinator', '[from the user, card c1 version 2 (implement)] Approve']);
   assert.deepEqual(fx.rows('plan-approvals.jsonl').map((r) => [r.version, r.text]).at(-1), [2, 'approved card c1 version 2']);
   await until('the plan\'s stage card says agreed', `[...document.querySelectorAll('#items .plan-item')].at(-1).querySelector('h3 + [data-role]')?.textContent === 'Plan v2'`);
@@ -1022,19 +1021,22 @@ step('a changed card is a new version; Approve counts for exactly that version, 
 
 step('what leaves this machine asks once more before it is approved, and a card\'s text is shown as text', async () => {
   const before = fx.rows('card-answers.jsonl').length;
-  newCard({ type: 'approval', kind: 'slack-message', title: 'Tell the releases channel it is merged', why: 'The pull request is merged', scope: 'main issue',
-    what_will_happen: ['Send the message below to the channel'], what_else_changes: [],
-    exact: { channel: 'C123', channel_name: '#releases', text: '<img src=x onerror=alert(1)> Merged: reminders name the booked technician.', account: 'your own Slack account' } });
-  await until('the card', `document.querySelector('#card .title')?.textContent === 'Tell the releases channel it is merged'`);
-  assert.equal(await js(`return document.querySelector('#card pre').textContent`), '<img src=x onerror=alert(1)> Merged: reminders name the booked technician.');
+  const markup = '<img src=x onerror=alert(1)> Name the booked technician', origin = path.join(fx.root, 'origin.git'), git = (...a) => execFileSync('git', ['-C', fx.repo, ...a]);
+  execFileSync('git', ['init', '-q', '--bare', origin]);
+  git('remote', 'add', 'origin', origin);
+  git('push', '-q', 'origin', 'HEAD:refs/heads/fix-names');
+  newCard({ type: 'approval', kind: 'pull-request', title: 'Open the pull request for the reminders', why: 'The work is checked and pushed', scope: 'main issue',
+    what_will_happen: ['Open the pull request below on GitHub'], what_else_changes: [],
+    exact: { repo: fx.repo, base: 'main', head: 'fix-names', title: markup, body: 'Reminders name the booked technician.' } });
+  git('remote', 'remove', 'origin');
+  fs.rmSync(origin, { recursive: true });
+  await until('the card', `document.querySelector('#card .title')?.textContent === 'Open the pull request for the reminders'`);
+  assert.deepEqual(await js(`return [...document.querySelectorAll('#card pre')].map((x) => x.textContent)`), [markup, 'Reminders name the booked technician.']);
   assert.equal(await js(`return document.querySelectorAll('#card img, #card script').length`), 0, 'markup in a card is never built into the page');
   await sleep(SETTLE);
   await click('#card [data-step="approve"]');
-  const SAID = (name, real) => `Named${name} (the session's own words, not checked: ${real})`;
   assert.deepEqual(await js(`return [...document.querySelectorAll('#card .ap-exact .kv')].map((x) => x.textContent)`),
-    ['Sent tothe channel with the id C123', SAID('#releases', 'the message goes to the id above'), 'Sent fromyour own Slack account']);
-  assert.deepEqual(await js(`return exactBlock({ kind: 'linear-comment', exact: { issue: 'PLA-12', issue_title: 'Some other issue', account: 'you', body: 'b' } }).slice(0, 2).map((x) => x.textContent)`),
-    ['IssuePLA-12', SAID('Some other issue', 'the issue is the one with the key above')]);
+    [`Repository${fx.repo}`, 'From the branchfix-names', 'Into the branchmain']);
   const PR = { repo: '/w/api', base: 'main', head: 'fix-names', title: 'Name the booked technician', body: 'Line one\n\n- a case', draft: true };
   const shown = (kind, e) => `exactBlock({ kind: '${kind}', exact: ${JSON.stringify(e)} }).flat().filter(Boolean).map((x) => x.textContent)`;
   assert.deepEqual(await js(`return [${shown('pull-request', PR)}, CONFIRM['pull-request'](${JSON.stringify(PR)}), ${shown('pull-request-edit', { repo: PR.repo, number: 188, title: 'T', body: 'B' })}, CONFIRM['pull-request-edit']({ number: 188 })]`), [
@@ -1042,23 +1044,25 @@ step('what leaves this machine asks once more before it is approved, and a card\
     'Open this pull request on GitHub, from fix-names into main, as a draft, from your own account?',
     ['Repository/w/api', 'Pull request#188', 'The new title, exactly', 'T', 'The new description, exactly', 'B'],
     'Replace the title and description of pull request #188 on GitHub with these, from your own account?']);
-  await until('the second look', `document.querySelector('#card .ap-confirm')?.textContent === 'Send this message to the channel with the id C123 (the session names it #releases) from your own Slack account?'`);
+  await until('the second look', `document.querySelector('#card .ap-confirm')?.textContent === 'Open this pull request on GitHub, from fix-names into main, from your own account?'`);
   assert.equal(fx.rows('card-answers.jsonl').length, before, 'nothing is approved by the first click');
   await shot('15-confirm-step');
   assert.deepEqual(await js(`return [...document.querySelectorAll('#card .ap-buttons button')].map((b) => [b.textContent, !!b.querySelector('svg')])`), [['Back', false], ['Confirm', false]], 'two word buttons: no icon beside a word');
   await click('#card [data-answer="approve"]');
-  await statusIs('approved', '✓ Approved: Tell the releases channel it is merged.');
-  assert.deepEqual(fx.rows('card-answers.jsonl').map((r) => [r.id, r.kind, r.choice]).at(-1), ['c2', 'slack-message', 'approve']);
+  await statusIs('approved', 'Approved: Open the pull request for the reminders.');
+  assert.deepEqual(fx.rows('card-answers.jsonl').map((r) => [r.id, r.kind, r.choice]).at(-1), ['c2', 'pull-request', 'approve']);
 });
 
 step('three positions for a run: Hands on is the start; Moderate does work on this machine by itself and still asks before anything is sent; Vibe frenzy does every kind; permissions and a restart end it', async () => {
-  const slack = (text) => newCard({ type: 'approval', kind: 'slack-message', title: `Tell the channel: ${text}`, why: 'The pull request is merged', scope: 'main issue',
-    what_will_happen: ['Send the message below to the channel'], what_else_changes: [], exact: { channel: 'C123', channel_name: '#releases', text, account: 'your own Slack account' } });
+  const git = (...a) => execFileSync('git', ['-C', fx.repo, ...a], { encoding: 'utf8' }).trim(), commit = git('rev-parse', 'HEAD'), branches = ['fix-first', 'fix-second', 'fix-third'];
+  for (const b of branches) git('branch', b);
+  const push = (text) => newCard({ type: 'approval', kind: 'push', title: `Push the branch: ${text}`, why: 'The commit is made', scope: 'main issue',
+    what_will_happen: ['Push the commit below to the branch'], what_else_changes: [], exact: { repo: fx.repo, remote: 'origin', commit, branch: `fix-${text}` } });
   const answers = () => fx.rows('card-answers.jsonl').map((r) => [r.id, r.choice, r.by]);
   const chip = `document.querySelector('#mode-chip').textContent`, picked = `document.querySelector('#mode-box input:checked')?.value`;
   assert.equal(await js(`return ${chip}`), 'HANDS-ON');
-  const a = slack('first');
-  await until('the card, hands on', `document.querySelector('#card .title')?.textContent === 'Tell the channel: first'`);
+  const a = push('first');
+  await until('the card, hands on', `document.querySelector('#card .title')?.textContent === 'Push the branch: first'`);
   assert.deepEqual(await js(`return [document.querySelector('#card [data-step="approve"]').textContent, document.querySelector('#card [data-step="always"]')]`), ['Approve', null]);
   await click('#mode-chip');
   await until('the box, on the position in use', `!document.querySelector('#mode').hidden && document.querySelector('#mode-box h2').textContent === 'How much the team does by itself' && ${picked} === 'hands'`);
@@ -1085,7 +1089,7 @@ step('three positions for a run: Hands on is the start; Moderate does work on th
   await until('Moderate shows in the footer', `${chip} === 'MODERATE' && document.querySelector('#mode').hidden`);
   assert.deepEqual(await js(`return window.sloth.mode.get().then((m) => [m.level, m.always])`), ['moderate', ['implement', 'commit']]);
   await sleep(SETTLE);
-  assert.deepEqual(await js(`return [document.querySelector('#card .title').textContent, document.querySelector('#card [data-step="always"]')]`), ['Tell the channel: first', null], 'Moderate: the message still waits');
+  assert.deepEqual(await js(`return [document.querySelector('#card .title').textContent, document.querySelector('#card [data-step="always"]')]`), ['Push the branch: first', null], 'Moderate: the push still waits');
   assert.deepEqual(await js(`return Promise.all([window.sloth.cardAuto('${a.id}', 1, '${a.hash}'), window.sloth.cardAlways('${a.id}', 1, '${a.hash}')]).then((r) => r.map((x) => x.ok))`), [false, false], 'and the page cannot have it sent');
   assert.equal(answers().some((r) => r[0] === a.id), false);
   await click('#mode-chip');
@@ -1094,24 +1098,24 @@ step('three positions for a run: Hands on is the start; Moderate does work on th
   await until('Vibe frenzy shows in the footer', `${chip} === 'VIBE FRENZY'`);
   await until('the card now offers Approve always', `document.querySelector('#card [data-step="always"]')?.textContent === 'Approve always' && document.querySelector('#card [data-step="approve"]').textContent === 'Approve this once'`);
   await sleep(SETTLE);
-  assert.equal(answers().some((r) => r[0] === a.id), false, 'a message is never sent by the switch alone');
+  assert.equal(answers().some((r) => r[0] === a.id), false, 'a push is never sent by the switch alone');
   await click('#card [data-step="always"]');
-  await until('it asks once more', `document.querySelector('#card .ap-confirm')?.textContent.startsWith('Approve this one, and every later Slack message of this task without asking')`);
+  await until('it asks once more', `document.querySelector('#card .ap-confirm')?.textContent.startsWith('Approve this one, and every later push of this task without asking')`);
   await click('#card [data-answer="always"]');
-  await statusIs('approved', '✓ Approved: Tell the channel: first.');
+  await statusIs('approved', 'Approved: Push the branch: first.');
   assert.deepEqual(answers().at(-1), [a.id, 'approve', 'window'], 'the card on screen is the user\'s own approval');
-  assert.deepEqual(await js(`return window.sloth.mode.get().then((m) => m.always)`), ['implement', 'commit', 'slack-message']);
-  const b = slack('second');
+  assert.deepEqual(await js(`return window.sloth.mode.get().then((m) => m.always)`), ['implement', 'commit', 'push']);
+  const b = push('second');
   await until('approved automatically, and the chat says so', `[...document.querySelectorAll('#items .card-row .right')].at(-1)?.textContent.startsWith('approved automatically · ')`, 8000);
   assert.deepEqual(answers().at(-1), [b.id, 'approve', 'always']);
   for (let i = 0; i < 50 && !/automatic/.test(lastCall()[2]); i++) await sleep(100);
-  assert.match(lastCall()[2], /\(slack-message\)\] Approve \(automatic: /);
-  fs.writeFileSync(path.join(fx.g, 'e2e.json'), JSON.stringify({ overrides: { permissions: { 'slack-message': 'ask-each-time' } } }));
-  const c = slack('third');
-  await until('asked each time: the card waits, without Approve always', `document.querySelector('#card .title')?.textContent === 'Tell the channel: third' && !document.querySelector('#card [data-step="always"]') && document.querySelector('#card [data-step="approve"]').textContent === 'Approve'`, 8000);
+  assert.match(lastCall()[2], /\(push\)\] Approve \(automatic: /);
+  fs.writeFileSync(path.join(fx.g, 'e2e.json'), JSON.stringify({ overrides: { permissions: { push: 'ask-each-time' } } }));
+  const c = push('third');
+  await until('asked each time: the card waits, without Approve always', `document.querySelector('#card .title')?.textContent === 'Push the branch: third' && !document.querySelector('#card [data-step="always"]') && document.querySelector('#card [data-step="approve"]').textContent === 'Approve'`, 8000);
   assert.deepEqual(await js(`return Promise.all([window.sloth.cardAuto('${c.id}', 1, '${c.hash}'), window.sloth.cardAlways('${c.id}', 1, '${c.hash}')]).then((r) => r.map((x) => x.ok))`), [false, false]);
   assert.equal(answers().at(-1)[0], b.id, 'the third card is still unanswered');
-  await js(`return window.sloth.call('card_answer', { id: '${c.id}', version: 1, hash: '${c.hash}', choice: 'approve', vibe: { always: ['slack-message'], grant: false } })`);
+  await js(`return window.sloth.call('card_answer', { id: '${c.id}', version: 1, hash: '${c.hash}', choice: 'approve', vibe: { always: ['push'], grant: false } })`);
   assert.deepEqual(answers().at(-1), [c.id, 'approve', 'window'], 'what the page hands over about the position is dropped: its answer is a plain click, never automatic');
   fs.rmSync(path.join(fx.g, 'e2e.json'));
   await click('#mode-chip');
@@ -1124,6 +1128,7 @@ step('three positions for a run: Hands on is the start; Moderate does work on th
   fs.mkdirSync(path.join(fx.g, 'prompts'), { recursive: true });
   fs.writeFileSync(path.join(fx.g, 'prompts/coordinator.md'), 'the prompt of a new start\n');
   await until('a restart of the task ends it', `${chip} === 'HANDS-ON'`, 8000);
+  for (const b of branches) git('branch', '-D', b);
 });
 
 const NOTE_ACT = (id) => `.egroup:has(#view-pad) .page-actions :is([data-action="${id}"], [data-act="${id}"])`;
@@ -1154,7 +1159,7 @@ step('the notepad: you write on it, pin a note from the chat, a session adds to 
   await until('the page shows the note, opened, with its picture', `document.querySelector('#pad-box').hidden && document.querySelector('.pad-entry.open .pad-text img') !== null`);
   await until('listed in the side bar', `document.querySelector('#grp-pad .pad-row')?.textContent === 'Why crews list every name'`);
   await js(`document.querySelector('#items .head .pin').click()`);
-  await statusIs('pinned', '✓ Saved on the notepad: I understood the problem, no plan yet.');
+  await statusIs('pinned', 'Saved on the notepad: I understood the problem, no plan yet.');
   await until('the note says pinned', `document.querySelector('#items .head .pin').getAttribute('aria-label') === 'Pinned on the notepad' && document.querySelector('#items .head .pin').classList.contains('on')`);
   const kept = fx.rows('notepad.jsonl');
   assert.deepEqual(kept.map((r) => [r.id, r.by, r.title, !!r.source, (r.files || []).length]), [['n1', 'you', 'Why crews list every name', false, 1], ['n2', 'you', 'I understood the problem, no plan yet', true, 0]]);
@@ -1350,16 +1355,15 @@ step('the coordinator\'s say tool puts its words in the chat, quietly, after you
 });
 
 step('help opens and closes; the links panel lists what the status bar names', async () => {
-  key('F1');
+  await js(`document.querySelector('#msg').value = ''; document.querySelector('#msg').focus()`);
+  key('?');
   await until('help', `!document.querySelector('#help').hidden && document.activeElement.id === 'help-box'`);
   await shot('10-help');
   key('Escape');
   await until('help closed', `document.querySelector('#help').hidden`);
-  assert.equal(await text('#sb-linear'), 'linkPLA-9999', 'the bar names the Linear task; the pull requests and the services down are in the panel');
   key('l', ['control']);
   await until('links panel', `!document.querySelector('#links-panel').hidden`);
   assert.match(await text('#links-panel'), /https:\/\/example\.com\/pr\/7/);
-  assert.match(await text('#links-panel'), /builder app 5199/, 'a service that is down is listed here, not in the bar');
   await shot('11-links');
   await click('#links-panel .close');
   await until('the × closes the links panel', `document.querySelector('#links-panel').hidden`);
@@ -1454,7 +1458,7 @@ step('files: the task folder as a tree that starts closed, with VS Code\'s file 
   await js(`const r = document.createRange(); r.selectNodeContents(document.querySelector('.fv-md p')); getSelection().removeAllRanges(); getSelection().addRange(r); ${rightClick}`);
   await until('with text selected the right-click menu offers it', `document.querySelector('[role=menu] [data-value="pad"]')?.textContent === 'Add to notepad'`);
   await click('[role=menu] [data-value="pad"]');
-  await until('it says added', `document.querySelector('#status').textContent === '✓ Added to the notepad.'`);
+  await until('it says added', `document.querySelector('#status').title === 'Added to the notepad.'`);
   assert.deepEqual((({ by, title, text }) => [by, title, text])(fx.rows('notepad.jsonl').at(-1)), ['you', 'From summary.md', 'All six cases pass.']);
   assert.equal(fx.rows('notepad.jsonl').length, before + 1);
   await shot('report-in-window');
@@ -1574,7 +1578,7 @@ step('suggestions on a report: selected words open a box, each suggestion is mar
   await until('one left', `!document.querySelector('.sg-note') && document.querySelectorAll('#file-body .sg-mark').length === 1 && CSS.highlights.get('sg-mark').size === 1 && ${share} === 'Share with team · 1'`);
   const sends = () => fx.calls().filter((c) => c[0] === 'send').length, before = sends();
   await click(SHARE);
-  await statusIs('sent', '✓ Comments sent to the coordinator: 1 comment.');
+  await statusIs('sent', 'Comments sent to the coordinator: 1 comment.');
   assert.equal(sends(), before + 1, 'one message for every suggestion on the report');
   const [cmd, to, sent] = lastCall(), want = ['Comments on reports/summary.md: 1', '1. "crew lead" — yes, the crew lead too'].join('\n');
   assert.deepEqual([cmd, to], ['send', 'sloth-e2e-coordinator']);
@@ -1893,7 +1897,7 @@ step('a session\'s page has no header while it runs; stopped, its last screen an
   await until('haiku picked', `${model} === 'haiku'`);
   assert.equal(fs.existsSync(log), false, 'picking a model restarts nothing');
   await js(`[...document.querySelectorAll('#resume-card button')].find((b) => b.textContent.endsWith('Resume')).click()`);
-  await statusIs('restarted', '✓ The coordinator was restarted on haiku. It keeps its history.');
+  await statusIs('restarted', 'The coordinator was restarted on haiku. It keeps its history.');
   assert.equal(fs.readFileSync(log, 'utf8'), `resume ${fx.issue} coordinator model=haiku\n`, 'a stop and a resume of that session alone, never group.sh restart');
   delete process.env.AI_SLOTH_CLI;
   fs.writeFileSync(sf, was);
@@ -2219,9 +2223,6 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await until('steps saved', `document.querySelector('.st-said.ok')`);
   assert.deepEqual([read().presets.pair.steps.length, read().presets.pair.steps.at(-1)], [7, { name: 'Staging', when: { file: 'reports/staging.md' } }]);
   assert.equal((await call('settings_do', { action: 'preset_copy', data: { from: 'medium', name: 'linked' } })).ok, true);
-  const ovp = await call('settings_get', {}), pr0 = ovp.presets.find((p) => p.name === 'linked');
-  assert.equal((await call('settings_do', { action: 'preset_save', data: { name: 'linked', steps: pr0.steps, agents: pr0.agents.map(({ role_text, instructions_full, instructions_changed, ...a }) => a),
-    connections: { task_platform: 'linear', messages: 'slack', tools: [] } } })).ok, true);
   assert.equal((await call('settings_do', { action: 'default', data: { name: 'linked' } })).ok, true);
   await js(`Settings.open('part')`);
   await until('the Human intervention page: three positions, and the kinds of approval only on request', `${title} === 'Human intervention' && document.querySelector('[data-level-slider]')?.max === '2' && [...document.querySelectorAll('.st-stops span')].map((x) => x.textContent).join() === 'Hands on,Moderate,Vibe frenzy' && document.querySelectorAll('[data-kind]').length === 0`);
@@ -2234,18 +2235,18 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await js(`Settings.open('part')`);
   await until('back on Human intervention', `!!document.querySelector('[data-level-slider]')`);
   const levelOn = `document.querySelector('[data-level-slider]').dataset.level`, kindValues = `[...document.querySelectorAll('[data-kind]')].map((x) => x.value).join()`;
-  const KINDS = ['implement', 'commit', 'push', 'pull-request', 'pull-request-edit', 'linear-comment', 'slack-message'], every = (v) => Object.fromEntries(KINDS.map((k) => [k, v]));
+  const KINDS = ['implement', 'commit', 'push', 'pull-request', 'pull-request-edit'], every = (v) => Object.fromEntries(KINDS.map((k) => [k, v]));
   const enforced = async (want, what) => {
     for (let i = 0; i < 60; i++) { if (JSON.stringify((await call('state', { since: null })).permissions) === JSON.stringify(want)) return; await new Promise((r) => setTimeout(r, 100)); }
     assert.fail(`${what}: the task is not held to ${JSON.stringify(want)}`);
   };
   assert.equal(await js(`return ${levelOn}`), 'vibe', 'the settings a new machine has are the widest position');
   await click('[data-row="kinds"]');
-  await until('the kinds open', `document.querySelectorAll('[data-kind]').length === 7`);
+  await until('the kinds open', `document.querySelectorAll('[data-kind]').length === 5`);
   assert.deepEqual(await js(`return [...document.querySelectorAll('[data-kind]')].map((x) => x.closest('.st-row').firstChild.textContent)`),
-    ['Starting work on a plan', 'A commit', 'A push', 'Opening a pull request', 'Changing a pull request\'s title and description', 'A comment on the task platform (Linear)', 'A message (Slack)'], 'named after what the preset in use connects');
+    ['Starting work on a plan', 'A commit', 'A push', 'Opening a pull request', 'Changing a pull request\'s title and description']);
   await type2('[data-level-slider]', '0');
-  await until('Hands on: every kind asks every time', `${levelOn} === 'hands' && ${kindValues} === '${Array(7).fill('ask-each-time').join()}'`);
+  await until('Hands on: every kind asks every time', `${levelOn} === 'hands' && ${kindValues} === '${Array(5).fill('ask-each-time').join()}'`);
   await click(SAVE);
   await enforced(every('ask-each-time'), 'Hands on, saved for every task');
   await click('.st-scope [data-id="task"]');
@@ -2254,7 +2255,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await sleep(300);
   assert.equal(await js(`return document.querySelector('.st-scope [data-id="task"]').getAttribute('aria-checked')`), 'true', 'the page shown, picked again in the side bar, keeps "this task only"');
   await type2('[data-level-slider]', '1');
-  await until('Moderate: on this machine by itself, outside every time', `${levelOn} === 'moderate' && ${kindValues} === 'ask,ask,${Array(5).fill('ask-each-time').join()}'`, 8000);
+  await until('Moderate: on this machine by itself, outside every time', `${levelOn} === 'moderate' && ${kindValues} === 'ask,ask,${Array(3).fill('ask-each-time').join()}'`, 8000);
   await shot('settings-part');
   await click(SAVE);
   await enforced({ ...every('ask-each-time'), implement: 'ask', commit: 'ask' }, 'Moderate, saved for this task only');
@@ -2269,7 +2270,7 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   for (const k of KINDS) await choose(`[data-kind="${k}"]`, 'deny');
   await until('nothing is allowed', `${levelOn} === 'none' && document.querySelector('[data-level-words]').textContent === 'Nothing is allowed'`);
   await type2('[data-level-slider]', '2');
-  assert.equal(await js(`return ${kindValues}`), Array(7).fill('deny').join(), 'a kind that is never allowed stays so under any position');
+  assert.equal(await js(`return ${kindValues}`), Array(5).fill('deny').join(), 'a kind that is never allowed stays so under any position');
   await choose('[data-kind="implement"]', 'ask');
   await choose('[data-kind="commit"]', 'ask');
   await until('the strictest fitting position', `${levelOn} === 'moderate'`);
@@ -2279,13 +2280,13 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await enforced(every('ask'), 'back to asking once, for every task');
   await click('.st-scope [data-id="task"]');
   await until('this task only', `document.querySelector('.st-scope [data-id="task"]').getAttribute('aria-checked') === 'true'`);
-  await choose('[data-kind="slack-message"]', 'deny');
+  await choose('[data-kind="pull-request-edit"]', 'deny');
   await click(SAVE);
   await until('saved for this task', `document.querySelector('.st-said.ok')?.textContent === 'Saved for this task only.'`);
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(fx.g, 'e2e.json'), 'utf8')).overrides.permissions, { 'slack-message': 'deny' }, 'only what this task itself says is kept');
-  assert.equal((await call('state', { since: null })).permissions['slack-message'], 'deny');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(fx.g, 'e2e.json'), 'utf8')).overrides.permissions, { 'pull-request-edit': 'deny' }, 'only what this task itself says is kept');
+  assert.equal((await call('state', { since: null })).permissions['pull-request-edit'], 'deny');
   await click('[data-task-reset="permissions"]');
-  await until('the task follows every task again', `!document.querySelector('[data-task-reset]') && document.querySelector('[data-kind="slack-message"]').value === 'ask'`);
+  await until('the task follows every task again', `!document.querySelector('[data-task-reset]') && document.querySelector('[data-kind="pull-request-edit"]').value === 'ask'`);
   assert.deepEqual(await js(`return [...document.querySelectorAll('.st-menu [role=option]')].map((b) => b.dataset.id)`), ['team', 'part', 'steps', 'connections', 'tasks', 'appearance', 'back'].filter((x) => x !== 'back'));
   const dir = path.join(fx.root, 'presets', 'pairdir');
   await click('.st-menu [data-id="team"]');
@@ -2305,23 +2306,22 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await until('the built-in card again', `document.querySelector('.st-said.ok')?.textContent.includes('built-in one again')`);
   assert.equal(fs.existsSync(path.join(dir, 'roles', 'tester.md')), false);
   await click('.st-menu [data-id="connections"]');
-  await until('the Connections page, on the copy', `${title} === 'Connections' && !!document.querySelector('[data-connection="task_platform"]')`);
-  await choose('[data-connection="task_platform"]', 'linear');
-  await choose('[data-connection="messages"]', '');
+  await until('the Connections page, on the copy: only the tools', `${title} === 'Connections' && !document.querySelector('[data-connection]') && !!document.querySelector('[data-add-chip="tools"]')`);
   await choose('[data-add-chip="tools"]', 'playwright');
   await until('the tool as a chip', `[...document.querySelectorAll('[data-chips="tools"] [data-chip]')].map((x) => x.dataset.chip).join() === 'playwright'`);
   await shot('settings-connections');
   await click(SAVE);
   await until('saved', `document.querySelector('.st-said.ok')?.textContent === 'Saved preset pairdir. It applies to tasks you start next.'`);
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'preset.json'), 'utf8')).connections, { task_platform: 'linear', messages: null, tools: ['playwright'] });
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'preset.json'), 'utf8')).connections, { tools: ['playwright'] });
   await choose('[data-preset-pick]', 'medium');
-  await until('built in, and open to change', `!document.querySelector('[data-connection="messages"]').disabled`);
-  for (const slack of ['slack', '']) {
-    await choose('[data-connection="messages"]', slack);
+  await until('built in, and open to change', `!document.querySelector('[data-add-chip="tools"]').disabled`);
+  for (const tools of ['playwright', '']) {
+    if (tools) await choose('[data-add-chip="tools"]', tools);
+    else await click('[data-chips="tools"] [data-chip="playwright"] button[aria-label="Remove playwright"]');
     await until('changed: Save shows', `!!document.querySelector('${SAVE}')`);
     await click(SAVE);
     await until('saved', `document.querySelector('.st-said.ok')?.textContent.startsWith('Saved preset medium.')`);
-    await until('Medium keeps its connections in the settings file', async () => read().presets.medium.connections.messages === (slack || null));
+    await until('Medium keeps its connections in the settings file', async () => read().presets.medium.connections.tools.join() === tools);
     await js(`document.querySelector('.st-said').remove()`);
   }
   const ov = await call('settings_get', {}), pd = ov.presets.find((p) => p.name === 'pairdir');
@@ -2412,7 +2412,7 @@ step('tasks: the side bar lists the tasks opened in this app; the Tasks box list
   await until('the same window is on the other task', `document.querySelector('#issue-key')?.textContent === 'two' && document.querySelector('#task')?.textContent === 'Second task' &&document.querySelector('#grp-tasks .task-row.current')?.dataset.task === 'sloth-two'`, 15000);
   assert.equal(windows.size, 1, 'no second window was opened');
   await click('#grp-tasks .task-row[data-task="sloth-e2e"]');
-  await until('and back', `document.querySelector('#issue-key')?.textContent === 'PLA-9999' && document.querySelector('#task')?.textContent === 'Reminder emails name the wrong technician' && document.querySelectorAll('#items .item').length > 3`, 15000);
+  await until('and back', `document.querySelector('#issue-key')?.textContent === 'e2e' && document.querySelector('#task')?.textContent === 'Reminder emails name the wrong technician' && document.querySelectorAll('#items .item').length > 3`, 15000);
   await click('#task-manage');
   await until('the box again', `document.querySelector('#tasks-list [data-line="sloth-two"] [data-act="ask"]') !== null`);
   await click('#tasks-list [data-line="sloth-two"] [data-act="ask"]');
@@ -2444,40 +2444,8 @@ step('tasks: the side bar lists the tasks opened in this app; the Tasks box list
   const last = () => fs.readFileSync(log, 'utf8').trim().split('\n').at(-1);
   for (let i = 0; i < 100 && !last().startsWith('start three'); i++) await sleep(100);
   assert.equal(last(), `start three ${fx.repo} --preset medium no_window=1`);
-  const wtc = path.join(fx.root, 'worktree');
-  fs.mkdirSync(path.join(wtc, 'repos'), { recursive: true });
-  fs.writeFileSync(path.join(wtc, 'groups'), 'grp web api\n');
-  fs.writeFileSync(path.join(wtc, 'repos', 'web.conf'), 'URL=/nowhere/web.git\nFRONTEND=yes\nSECRETS="\napp.cfg|saved/web.cfg\n"\n');
-  fs.writeFileSync(path.join(wtc, 'repos', 'api.conf'), 'URL=/nowhere/api.git\nSECRETS="\n.env|\n"\n');
-  fs.writeFileSync(fake, `#!/bin/sh\necho "$@ no_window=$AI_SLOTH_NO_WINDOW" >> ${log}\ncat > ${log}.stdin\n`, { mode: 0o755 });
-  await click('#task-make');
-  await until('the New task page opens as a tab, the Tasks box gone', `document.querySelector('[data-tab-kind="newtask"]')?.getAttribute('aria-selected') === 'true' && document.querySelector('#tasks').hidden && document.querySelector('.view-newtask h1')?.textContent === 'New task'`);
-  const repos = `[[...document.querySelectorAll('#nt-groups [data-group]')].map((c) => c.dataset.group + (c.getAttribute('aria-pressed') === 'true' ? '*' : '')).join('+'), [...document.querySelectorAll('#nt-repos [data-repo]')].map((c) => c.dataset.repo).join('+'), document.querySelector('#nt-add')?.disabled].join()`;
-  await until('the first saved group chosen, its repositories as chips, nothing more to add', `${repos} === 'grp*,web+api,true'`, 8000);
-  const howOf = `[...document.querySelectorAll('#nt-files .nt-file')].map((r) => r.dataset.key + ':' + r.dataset.how + ':' + r.querySelector('[data-how][aria-pressed="true"]').dataset.how).join()`;
-  await until('each chosen repository\'s settings files, copied by default from where its preset says', `${howOf} === 'web/app.cfg:copy:copy,api/.env:skip:skip'`, 8000);
-  await click('#nt-repos [data-repo="api"] button');
-  await until('a repository taken away: the group lets go, its files go', `${repos} === 'grp,web,false' && ${howOf} === 'web/app.cfg:copy:copy'`, 8000);
-  await click('#nt-add');
-  await until('Add lists the repositories not chosen', `[...document.querySelectorAll('[role="menu"][aria-label="Add a repository"] [role="menuitem"]')].map((m) => m.textContent).join() === 'folderapi'`);
-  await click('[role="menu"][aria-label="Add a repository"] [role="menuitem"]');
-  await until('added back: the group is whole again', `${repos} === 'grp*,web+api,true' && ${howOf} === 'web/app.cfg:copy:copy,api/.env:skip:skip'`, 8000);
-  await click('#nt-files [data-key="api/.env"] [data-how="paste"]');
-  await until('pasted: its box shows, the other choices let go', `${howOf} === 'web/app.cfg:copy:copy,api/.env:paste:paste' && !document.querySelector('#nt-files [data-key="api/.env"] textarea').closest('label').hidden`);
-  assert.deepEqual(await js(`const l = [...document.querySelectorAll('#nt-files [data-key="api/.env"] label')].map((x) => x.firstChild.textContent); return [l, l.every((w) => w.split(/\\s+/).length <= 8)]`),
-    [['File to copy, from the tasks folder', 'Content, kept only in the task folder'], true], 'a settings file\'s two fields have short labels, at most 8 words');
-  await js(`document.querySelector('#nt-files [data-key="api/.env"] textarea').value = 'K=1'`);
-  await js(`document.querySelector('#nt-task').value = 'https://linear.app/x/issue/PLA-77/thing'`);
-  await click('#nt-root-pick');
-  await until('the folder that holds tasks/', `document.querySelector('#nt-root').textContent === ${JSON.stringify(fx.repo)}`);
-  await shot('new-task-page');
-  await click('#nt-start');
-  for (let i = 0; i < 100 && !last().startsWith('start https://'); i++) await sleep(100);
-  assert.equal(last(), `start https://linear.app/x/issue/PLA-77/thing --repos grp --services yes --root ${fs.realpathSync(fx.repo)} --preset medium --answers - no_window=1`);
-  for (let i = 0; i < 50 && !fs.readFileSync(`${log}.stdin`, 'utf8').endsWith('}'); i++) await sleep(100);
-  assert.deepEqual(JSON.parse(fs.readFileSync(`${log}.stdin`, 'utf8')), { 'web/app.cfg': { from: 'saved/web.cfg' }, 'api/.env': { text: 'K=1' } }, 'the settings files\' answers go on its stdin, a pasted one never on its command line');
-  await click('[data-close="newtask"]');
-  await until('the page closed', `!document.querySelector('[data-tab-kind="newtask"]')`);
+  key('Escape');
+  await until('the box closes', `document.querySelector('#tasks').hidden`);
   await until('back in the chat', `go('chat') && document.querySelector('#view-chat').getClientRects().length > 0 && S.view === 'chat'`);
 });
 

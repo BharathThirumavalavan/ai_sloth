@@ -340,7 +340,7 @@ def open_terminal(issue, role, g, a):
     import cards
     import group_read as R
     name, command, j = str(a.get("name") or ""), str(a.get("command") or ""), json.loads((g / "group.json").read_text())
-    if not TERM_NAME.fullmatch(name) or name in {*(j.get("roles") or ["coordinator", "builder", "tester"]), "conversation"}:
+    if not TERM_NAME.fullmatch(name) or name in (j.get("roles") or ["coordinator", "builder", "tester"]):
         return False, "A terminal's name is 1 to 32 letters, digits and dashes, and not a session's name (coordinator, builder, tester)."
     homes = {Path(p).resolve() for p in (j.get("cwd") or {}).values() if p}
     cwd = Path((j.get("cwd") or {}).get(role) or (j.get("cwd") or {}).get("coordinator") or "/", str(a.get("cwd") or ".")).resolve()

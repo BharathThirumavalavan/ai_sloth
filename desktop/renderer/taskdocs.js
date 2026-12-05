@@ -56,7 +56,7 @@ function docNaming() {
     const title = input.value.trim();
     if (!title) return;
     const r = await api.call('taskdoc_add', { title, text: `# ${title}\n\n` });
-    if (!r?.ok) { status(`✗ ${r?.error || 'The doc was not kept.'}`, 'bad'); return; }
+    if (!r?.ok) { status(r?.error || 'The doc was not kept.', 'bad'); return; }
     TD.naming = false;
     TD.key = '';
     await refreshTaskDocs();
@@ -75,25 +75,25 @@ function noteAdding() {
     const body = box.value.trim();
     if (!body) return;
     const r = await api.call('note_add', { body });
-    if (!r?.ok) { status(`✗ ${r?.error || 'The note was not kept.'}`, 'bad'); return; }
+    if (!r?.ok) { status(r?.error || 'The note was not kept.', 'bad'); return; }
     TD.adding = false;
     TD.key = '';
     await refreshTaskDocs();
-    status(`✓ Note ${r.note.id} added.`, 'ok');
+    status(`Note ${r.note.id} added.`, 'ok');
   });
   requestAnimationFrame(() => box.focus());
   return box;
 }
 async function noteAct(id, action) {
   const r = await api.call('note_do', { id, action });
-  if (!r?.ok) { status(`✗ ${r?.error || 'That did not work.'}`, 'bad'); return; }
+  if (!r?.ok) { status(r?.error || 'That did not work.', 'bad'); return; }
   TD.key = '';
   refreshTaskDocs();
 }
 
 function openNote(id, how = {}) {
   const n = TD.notes.find((x) => x.id === id);
-  if (!n) return status(`✗ Note ${id} is not there.`, 'bad');
+  if (!n) return status('This note is not there any more', 'bad');
   if (n.file) openFileBeside(n.file, n.line, null, how);
   else {
     setLayout({ ...S.layout, activity: 'notes', sideOpen: true });
@@ -103,7 +103,7 @@ function openNote(id, how = {}) {
 }
 
 function openDoc(slug, edit = false, how = null) {
-  if (!tdDoc(slug)) return status(`✗ Doc ${slug} is not there.`, 'bad');
+  if (!tdDoc(slug)) return status('This doc is not there any more', 'bad');
   TD.open.set(slug, { edit, draft: null, said: '' });
   const tab = { kind: 'taskdoc', key: `taskdoc:${slug}`, slug };
   return how ? openBeside(tab, how) : Tabs.open(tab);

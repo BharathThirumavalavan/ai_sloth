@@ -8,7 +8,7 @@ Checked against this worktree on 5 Dec 2026. Paths are relative to the repositor
 |---|---|---|
 | Electron main | Windows, IPC, task and session processes, file watchers, terminal socket | `desktop/main.js` |
 | Renderer | Chat, task board, steps, files, source control, settings and other views | `desktop/renderer/app.js`, `desktop/renderer/shell.js` |
-| Python bridge | Task state, cards, comments, activity, docs, file operations, steps, Linear and SCM calls | `desktop/bridge.py` |
+| Python bridge | Task state, cards, comments, activity, docs, file operations, steps and SCM calls | `desktop/bridge.py` |
 | Session engine | Prompts, Claude sessions, step transitions, hooks and tool server | `skill/scripts/group.sh`, `skill/scripts/notepad_mcp.py` |
 | Pty host | Terminal processes, screen state and socket protocol | `desktop/ptyhost.js`, `skill/scripts/ptyctl.py` |
 
@@ -46,14 +46,14 @@ When an Implement session reports a completed slice through the progress tool, t
 
 `desktop/main.js` watches the task group and open folders with `@parcel/watcher`. Group changes are coalesced in `desktop/changes.js`; renderer routes in `desktop/renderer/refresh.js` refresh affected views. A hidden window defers most view refreshes until it becomes visible. The pty host separately broadcasts terminal start, status changes, and exit to watchers; the renderer uses those events to update terminal and session status.
 
-Linear board data is fetched when the board opens, when the user presses Refresh, and when the window regains focus after the configured focus cooldown. There is no periodic board timer. Other renderer event listeners refresh task state, files, and activity as changes arrive.
+There is no periodic timer. Renderer event listeners refresh task state, files, and activity as changes arrive.
 
 ## Useful paths
 
 - `desktop/preload.js`: renderer API and event subscriptions.
 - `desktop/main.js`: IPC handlers, bridge lifecycle, file watching, pty connection.
 - `desktop/bridge.py`: command implementations and dispatch tables.
-- `desktop/renderer/refresh.js`: file-change routing and Linear focus refresh.
+- `desktop/renderer/refresh.js`: file-change routing.
 - `desktop/ptyhost.js`: terminal process and socket protocol.
 - `skill/scripts/group.sh`: task/session lifecycle and workflow commands.
 - `skill/scripts/activity.py`, `skill/scripts/comments.py`, `skill/scripts/db.py`: activity, review, and persistence.

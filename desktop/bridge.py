@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
-HELP = """The desktop app's only door to a group: the reader the terminal talk app uses too (group_read.py), asked for as
-JSON lines.
+HELP = """The desktop app's only door to a group: the group reader (group_read.py), asked for as JSON lines.
 
   bridge.py <issue> <group-folder>
   stdin   {"id": 1, "cmd": "state", "args": {...}}   one request per line
   stdout  {"id": 1, "result": {...}}                 one answer per line, in any order
 
-Read only, except `send`, `answer`, the `files_*` writes, `replace`, the `scm_*` git actions, `publish_run` and `linear_write`:
-each runs only on the user's own action in the window. What a line does is
-decided where the terminal talk app's input line is decided (group_read user_line).
+Read only, except `send`, `answer`, the `files_*` writes, `replace`, the `scm_*` git actions and `publish_run`:
+each runs only on the user's own action in the window. What a line does is decided in group_read user_line.
 """
 import codecs
 import hashlib
@@ -39,7 +37,6 @@ import task_pad as TP
 import stages as ST
 import db as DB
 import publish as PB
-import linear_board as LB
 import scm as SCM
 import skills as SK
 import task_steps as TS
@@ -1252,22 +1249,10 @@ def publish_card(issue, g):
 @wrote
 def publish_run(issue, g, choices):
     with SENDING:
-        out = PB.run(g, choices if isinstance(choices, dict) else {})
-    if out.get("did"):
-        out["linear"] = LB.write(g, "publish")
-    return out
+        return PB.run(g, choices if isinstance(choices, dict) else {})
 
 
-def board_refresh(issue, g):
-    b = LB.settings()
-    return {**LB.refresh(g), "timing": {"focus_cooldown_seconds": b.get("focus_cooldown_seconds", 120)}}
-
-
-def linear_write(issue, g, event, confirmed=False):
-    return LB.write(g, str(event), confirmed is True)
-
-
-COMMANDS = {**TS.COMMANDS, **CL.COMMANDS, **LS.COMMANDS, "publish_card": publish_card, "publish_run": publish_run, "board_refresh": board_refresh, "linear_write": linear_write,
+COMMANDS = {**TS.COMMANDS, **CL.COMMANDS, **LS.COMMANDS, "publish_card": publish_card, "publish_run": publish_run,
             "state": state, "team": team, "peek": peek, "diff": diff, "send": send, "answer": answer,
             "card_answer": card_answer, "permission_answer": permission_answer, "answer_question": answer_question, "pad_add": pad_add, "pad_remove": pad_remove, "pad_edit": pad_edit,
             "notepads_list": notepads_list, "notepad_read": notepad_read, "notepad_write": notepad_write, "notepad_new": notepad_new, "notepad_remove": notepad_remove,

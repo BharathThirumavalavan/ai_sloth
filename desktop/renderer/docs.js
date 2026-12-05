@@ -126,21 +126,21 @@ function tabMenu(gid, key, e) {
   const copy = (text) => api.copy(text);
   M3.menu({ label: `The tab ${T.name(t)}`, items: [
     { value: 'close', label: 'Close', shortcut: 'Ctrl+W', onClick: () => closeTab(key, gid) },
-    { value: 'close-others', label: 'Close Others', onClick: () => closeMany(gid, 'others', key) },
-    { value: 'close-right', label: 'Close to the Right', onClick: () => closeMany(gid, 'right', key) },
-    { value: 'close-saved', label: 'Close Saved', onClick: () => closeMany(gid, 'saved', key) },
-    { value: 'close-all', label: 'Close All', onClick: () => closeMany(gid, 'all', key) },
+    { value: 'close-others', label: 'Close others', onClick: () => closeMany(gid, 'others', key) },
+    { value: 'close-right', label: 'Close to the right', onClick: () => closeMany(gid, 'right', key) },
+    { value: 'close-saved', label: 'Close saved', onClick: () => closeMany(gid, 'saved', key) },
+    { value: 'close-all', label: 'Close all', onClick: () => closeMany(gid, 'all', key) },
     'divider',
-    { value: 'copy-path', label: 'Copy Path', disabled: !path, onClick: () => copy(path) },
-    { value: 'copy-rel', label: 'Copy Relative Path', disabled: !path, onClick: () => copy(T.rel(t)) },
+    { value: 'copy-path', label: 'Copy path', disabled: !path, onClick: () => copy(path) },
+    { value: 'copy-rel', label: 'Copy relative path', disabled: !path, onClick: () => copy(T.rel(t)) },
     'divider',
-    { value: 'reveal', label: 'Reveal in Side Bar', disabled: !T.reveal || (T.path && !T.rel(t)), onClick: () => T.reveal(t) },
+    { value: 'reveal', label: 'Reveal in side bar', disabled: !T.reveal || (T.path && !T.rel(t)), onClick: () => T.reveal(t) },
     'divider',
-    { value: 'keep', label: 'Keep Open', disabled: lg.preview !== key, onClick: () => setLayout(Layout.keepOpen(S.layout, gid, key)) },
-    { value: 'pin', label: t.pinned ? 'Unpin' : 'Pin (makes the tab small)', disabled: chat, onClick: () => setLayout(Layout.pin(S.layout, gid, key, !t.pinned)) },
+    { value: 'keep', label: 'Keep open', disabled: lg.preview !== key, onClick: () => setLayout(Layout.keepOpen(S.layout, gid, key)) },
+    { value: 'pin', label: t.pinned ? 'Unpin' : 'Pin', disabled: chat, onClick: () => setLayout(Layout.pin(S.layout, gid, key, !t.pinned)) },
     'divider',
-    { value: 'split-right', label: 'Split Right', shortcut: 'Ctrl+\\', disabled: stuck, onClick: () => splitTab(gid, key, 'right') },
-    { value: 'split-down', label: 'Split Down', disabled: stuck, onClick: () => splitTab(gid, key, 'down') },
+    { value: 'split-right', label: 'Split right', shortcut: 'Ctrl+\\', disabled: stuck, onClick: () => splitTab(gid, key, 'right') },
+    { value: 'split-down', label: 'Split down', disabled: stuck, onClick: () => splitTab(gid, key, 'down') },
   ] }).open(e.target.closest('[data-key]'), M3.atPointer(e));
 }
 function tabList(gid, button) {
@@ -263,9 +263,9 @@ function paintTabs() {
   for (const id of Layout.order(l)) {
     const g = G.get(id), lg = Layout.group(l, id);
     if (!g) continue;
-    const tabs = lg.tabs.map((t) => ({ t, gid: id, T: tabKind(t), name: tabKind(t).name(t), note: tabKind(t).note?.(t), cls: tabKind(t).cls?.(t), on: t.key === lg.active, dirty: isDirty(t.key), preview: lg.preview === t.key }));
+    const tabs = lg.tabs.map((t) => ({ t, gid: id, T: tabKind(t), name: tabKind(t).name(t), note: tabKind(t).note?.(t), cls: tabKind(t).cls?.(t), badge: tabKind(t).badge?.(t), on: t.key === lg.active, dirty: isDirty(t.key), preview: lg.preview === t.key }));
     const was = g.shownTab !== lg.active && g.strip.querySelector('.on')?.getBoundingClientRect();
-    keyed(g.strip, [l.groups.length, tabs.map((r) => [r.t.key, r.name, r.note, r.cls, r.on, r.dirty, r.preview, !!r.t.pinned])], () => tabs.map(tabOnStrip));
+    keyed(g.strip, [l.groups.length, tabs.map((r) => [r.t.key, r.name, r.note, r.cls, r.on, r.dirty, r.preview, !!r.t.pinned, r.badge?.textContent])], () => tabs.map(tabOnStrip));
     if (g.shownTab !== lg.active) {
       g.shownTab = lg.active;
       const on = g.strip.querySelector('.on');
@@ -288,11 +288,12 @@ function paintTabs() {
   if (wasRow && nowRow && nowRow !== wasRow && nowRow.dataset.key !== wasRow.dataset.key) M3.motion.highlight(wasAt, nowRow);
 }
 const pillAttrs = (t, on) => ({ 'data-key': t.key, 'data-tab-kind': t.kind, draggable: 'true', class: `mx-1 self-center${on ? ' on' : ''}` });
-function tabOnStrip({ t, gid, T, name, note, cls, on, dirty, preview }) {
+function tabOnStrip({ t, gid, T, name, note, cls, badge, on, dirty, preview }) {
   if (T.hides) return withId(M3.editorTab({ label: name, icon: T.glyph, active: on, onHide: () => closeTab(t.key, gid) }), null, pillAttrs(t, on));
   const tab = M3.editorTab({ label: name, ...(T.glyph ? { icon: T.glyph } : { picture: Files.picture(name) }), note, tip: T.title(t), active: on,
     closeLabel: dirty ? `Close ${name}: not saved, asks first` : `Close ${name} (ctrl+w)`,
     closeIcon: dirty ? 'circle' : 'close', closeShows: dirty ? 'always' : 'hover', onClose: () => closeTab(t.key, gid) });
+  if (badge) tab.querySelector('[data-part="label"]')?.after(badge);
   const attrs = pillAttrs(t, on);
   return withId(tab, null, { ...attrs, 'aria-label': t.pinned ? `${name}, pinned` : null, class: [attrs.class, 'doc-tab', cls, dirty && 'dirty', preview && 'preview', t.pinned && 'pinned'].filter(Boolean).join(' ') });
 }
@@ -644,7 +645,7 @@ function deleteFile(path, folder) {
       if (r.error) return status(`Not deleted: ${r.error}`, 'bad');
       closeUnder(path);
       S.filesTree.refresh();
-      return status(`✓ Deleted ${path}. Kept in ${r.kept}.`, 'ok');
+      return status(`Deleted ${path}. Kept in ${r.kept}.`, 'ok');
     } })] });
   d.openDialog();
 }
@@ -668,7 +669,7 @@ async function pinFile(f, picked) {
   if (f.private) return status('Not added: this file is never shown to a session.', 'bad');
   const r = await api.call('pad_add', { title: `From ${f.name}`, text: f.prose || /\.md$/i.test(f.name) ? picked : `\`\`\`\n${picked}\n\`\`\`` });
   if (r.ok) refreshState(true);
-  return status(r.ok ? '✓ Added to the notepad.' : `Not added to the notepad: ${r.error || 'it was refused.'}`, r.ok ? 'ok' : 'bad');
+  return status(r.ok ? 'Added to the notepad.' : `Not added to the notepad: ${r.error || 'it was refused.'}`, r.ok ? 'ok' : 'bad');
 }
 
 const TEXT_ROOT = { pad: '#pad-body', file: '.fv-md', chat: '#items' };
@@ -830,13 +831,13 @@ async function discardChange(c) {
     body: 'Its lines go back to how they were before it. Undo on the message that follows puts them back.' })) return;
   const again = () => { drop(key); repaint(key); paintGroups(); Scm.refresh(); };
   const raw = await api.call('files_read', { path: rel, raw: true }), was = raw.text?.replace(/\r\n/g, '\n');
-  if (raw.error || was !== rt.models.modified.getValue(LF)) { again(); return status(`✗ Not discarded: ${raw.error || 'the file changed since this change was shown. It is shown again now.'}`, 'bad'); }
+  if (raw.error || was !== rt.models.modified.getValue(LF)) { again(); return status(`Not discarded: ${raw.error || 'the file changed since this change was shown. It is shown again now.'}`, 'bad'); }
   const w = await api.call('files_write', { path: rel, text: Layout.revertChange(rt.models.original.getValue(LF), was, c), hash: raw.hash });
-  if (w.error) return status(`✗ Not discarded: ${w.error}`, 'bad');
+  if (w.error) return status(`Not discarded: ${w.error}`, 'bad');
   again();
-  status(`✓ Discarded a change in ${base(rel)}.`, 'ok', { action: 'Undo', ms: 10000, onAction: async () => {
+  status(`Discarded a change in ${base(rel)}.`, 'ok', { action: 'Undo', ms: 10000, onAction: async () => {
     const u = await api.call('files_write', { path: rel, text: was, hash: w.hash });
-    if (u.error) status(`✗ Not undone: ${u.error}`, 'bad'); else again();
+    if (u.error) status(`Not undone: ${u.error}`, 'bad'); else again();
   } });
 }
 function openComment(before, n) {
@@ -872,7 +873,7 @@ function paintComments() {
       addComment({ n, text: model.getLineContent(n), before, where }, text);
       D.comment = null;
       paintComments();
-      status(`✓ Added to your review: ${plural(review().length, 'comment')}.`, 'ok');
+      status(`Added to your review: ${plural(review().length, 'comment')}.`, 'ok');
     } });
     zone(ed, after, box);
     ed.revealLineInCenterIfOutsideViewport(after);

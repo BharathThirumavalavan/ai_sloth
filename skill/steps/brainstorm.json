@@ -11,7 +11,7 @@
   ],
   "instruction": [
     "Think about the feature only, not the code. Plan comes next, in a separate session, with the code in mind.",
-    "If the task came from a Linear issue, read it and its comments first with `read task:<id>` (ai_sloth fetched them). Quote the user's words; never shorten them.",
+    "Quote the user's words; never shorten them.",
     "Ask what is still open with `ask`, 3 or 4 questions at a time, each with options and a recommendation only when you have a real one. Keep asking until nothing that changes the cases is open.",
     "In Odyssey, also say in plain words what the product does today in this area (read, don't change), and repeat the feature back to the user in their words.",
     "Write the cases with `cases_card`: each case says what the user does and what they should see. Include the failure cases (wrong input, no access, nothing found). Say what is out of scope.",

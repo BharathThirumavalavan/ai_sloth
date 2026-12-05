@@ -30,13 +30,13 @@
   }
 
   const LINK_ICON = { path: 'description', comment: 'chat_bubble', note: 'sticky_note_2', doc: 'article', msg: 'chat',
-    decision: 'gavel', activity: 'history', progress: 'task_alt', secret: 'lock', web: 'open_in_new' };
+    decision: 'gavel', activity: 'history', progress: 'task_alt', secret: 'lock', web: 'open_in_new', help: 'help' };
   const LINK_TONE = { decision: 'bg-task/15 text-task', activity: 'bg-task/15 text-task', progress: 'bg-task/15 text-task',
     secret: 'bg-fail-icon/15 text-fail-icon', web: 'bg-on-surface-variant/15 text-on-surface-variant' };
   function linkChip({ kind, ref, label, onClick } = {}) {
     const web = kind === 'web', secret = kind === 'secret', link = kind === 'path' || web ? ref : `${kind}:${ref}`;
     const host = web ? (URL.canParse(ref) ? new URL(ref).host : ref) : '';
-    const shown = kind === 'path' ? ref.split('/').pop() : web ? (label && label !== ref ? label : host) : LINK_TONE[kind] && !secret ? link : ref;
+    const shown = kind === 'path' ? ref.split('/').pop() : web ? (label && label !== ref ? label : host) : secret ? ref : label || (LINK_TONE[kind] ? link : ref);
     return tooltip(h('button', { type: 'button', 'data-kind': kind, 'data-link': link, onclick: !secret && onClick ? (e) => onClick({ kind, ref }, e) : null,
       onmousedown: (e) => { if (e.ctrlKey || e.metaKey) e.preventDefault(); },
       class: `${secret ? 'cursor-default' : 'state-layer cursor-pointer hover:underline'} mx-0.5 my-0 inline-flex h-5 max-w-full select-none items-center gap-1 rounded-small border-0 py-0 pl-1 pr-1.5 align-middle font-mono text-label-small font-normal underline-offset-3 outline-offset-1 transition duration-150 ease-effects-fast focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-current ${LINK_TONE[kind] || 'bg-primary/15 text-primary'}` },
@@ -46,12 +46,12 @@
 
   const outcomeRole = (said) => (/denied|rejected|refused|failed/i.test(said || '') ? 'fail' : /changed/i.test(said || '') ? 'info' : 'success');
   function activityLine({ glyph, what, outcome, time, link, onOpen } = {}) {
-    const tone = STATUS_ROLES[outcomeRole(outcome)].tint, dot = () => h('span', { class: 'text-outline', text: '·' });
+    const dot = () => h('span', { class: 'text-outline', text: '·' });
     const el = h(onOpen ? 'button' : 'div', { type: onOpen ? 'button' : null, 'data-activity': '', 'data-link': link, onclick: onOpen,
       class: `group/act m-0 flex max-w-full items-center gap-2 self-start rounded-full border-0 bg-transparent py-0.5 pl-1 pr-2.5 text-left font-sans text-label-medium text-on-surface-variant aria-current:bg-task/15 ${onOpen ? 'state-layer cursor-pointer outline-offset-1 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary' : ''}` },
     h('span', { class: 'flex size-6 shrink-0 items-center justify-center rounded-full bg-surface-container group-hover/act:bg-surface-container-high group-aria-current/act:text-task' }, icon(glyph, { size: 16 })),
     h('span', { class: `min-w-0 truncate text-on-surface underline-offset-3 ${onOpen ? 'group-hover/act:underline' : ''}` }, what),
-    outcome && [dot(), h('span', { class: `shrink-0 text-label-medium-emphasized ${tone}`, text: outcome })],
+    outcome && statusBadge({ role: outcomeRole(outcome), label: outcome, small: true }),
     time && [dot(), h('time', { class: 'shrink-0 text-outline', text: time })],
     onOpen && icon('open_in_new', { size: 16, cls: 'text-task opacity-0 group-hover/act:opacity-100 group-focus-visible/act:opacity-100' }));
     return onOpen ? root.M3.pressMorph(el) : el;

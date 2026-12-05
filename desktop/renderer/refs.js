@@ -5,7 +5,7 @@ const REFS = { exists: new Map(), asking: false, queued: new Set(), band: null, 
 
 async function openAddress(address, how = {}) {
   const r = REFS.read ? await REFS.read(address).catch(() => null) : null;
-  if (!r?.ok) return status(`✗ ${r?.status || `${address} cannot be opened here yet.`}`, 'bad');
+  if (!r?.ok) return status(r?.status || `This ${address.slice(0, address.indexOf(':'))} can't be opened yet`, 'bad');
   REFS.opened = { address, ...r };
   for (const el of document.querySelectorAll('#items [data-activity]')) {
     if (el.dataset.link === address) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current');
@@ -54,12 +54,12 @@ function openRef(ref, how = {}) {
   const [kind, id] = [ref.slice(0, ref.indexOf(':')), ref.slice(ref.indexOf(':') + 1)];
   if (kind === 'comment') {
     const c = CM.list.find((x) => x.id === id);
-    if (!c) return status(`✗ Comment ${id} is not there.`, 'bad');
+    if (!c) return status('This comment is not there any more', 'bad');
     if (!CM_SHOWN.includes(c.status)) status(`Comment ${id} is ${c.status.replace('_', ' ')}: ${c.body.slice(0, 80)}`);
     return openFileBeside(c.file, c.line, c.end_line, how);
   }
   if (REFS.open[kind]) return REFS.open[kind](id, how);
-  return status(`✗ ${kind === 'note' ? 'Notes' : 'Docs'} cannot be opened here yet.`, 'bad');
+  return status(`${kind === 'note' ? 'Notes' : 'Docs'} can't be opened here yet`, 'bad');
 }
 function openChip({ kind, ref }, e) {
   if (kind !== 'path') return openRef(`${kind}:${ref}`, howOpened(e));
@@ -86,7 +86,8 @@ function markRefs() {
 }
 function makeLink(el) {
   const { ref, path, line, end } = el.dataset, kind = ref ? ref.slice(0, ref.indexOf(':')) : 'path';
-  const chip = M3.linkChip({ kind, ref: ref ? ref.slice(kind.length + 1) : el.textContent,
+  const label = ref && (el.textContent !== ref ? el.textContent : document.querySelector(`#items [data-activity][data-link="${ref}"]`)?.children[1]?.textContent);
+  const chip = M3.linkChip({ kind, ref: ref ? ref.slice(kind.length + 1) : el.textContent, label,
     onClick: (_, e) => (ref ? openRef(ref, howOpened(e)) : openFileBeside(path, Number(line), Number(end) || null, howOpened(e))) });
   chip.classList.add(el.className);
   Object.assign(chip.dataset, el.dataset);

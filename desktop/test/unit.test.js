@@ -46,7 +46,7 @@ test('step markers cut a diagram into frames: each frame is everything before th
 
 test('terminal colours: basic, 256-colour and true colour, reset, and carried to the next line', () => {
   const first = ansi('\x1b[32mgreen\x1b[0m plain \x1b[1;38;5;215mbold orange');
-  assert.deepEqual(first.spans, [{ fg: '#7fbf8f', text: 'green' }, { text: ' plain ' }, { bold: true, fg: 'rgb(255,175,95)', text: 'bold orange' }]);
+  assert.deepEqual(first.spans, [{ fg: 'var(--color-success-icon)', text: 'green' }, { text: ' plain ' }, { bold: true, fg: 'rgb(255,175,95)', text: 'bold orange' }]);
   assert.deepEqual(ansi('still\x1b[0m', first.style).spans, [{ bold: true, fg: 'rgb(255,175,95)', text: 'still' }]);
   assert.deepEqual(ansi('\x1b[48;2;1;2;3mbg').spans, [{ bg: 'rgb(1,2,3)', text: 'bg' }]);
 });
@@ -336,7 +336,7 @@ test('every bridge action the page reaches by name is one main lets through', ()
 test('every bridge action is one main lets through, but tasks, which main calls itself', () => {
   const keys = (file) => [...source(file).match(/^COMMANDS = \{([\s\S]*?)\}\n/m)[1].matchAll(/"(\w+)":/g)].map((m) => m[1]);
   const actions = [...keys('../bridge.py'), ...keys('../calls.py'), ...keys('../task_steps.py'), ...keys('../lists.py')];
-  for (const n of ['publish_card', 'publish_run', 'board_refresh', 'linear_write']) assert.ok(actions.includes(n), `${n} is a bridge action`);
+  for (const n of ['publish_card', 'publish_run']) assert.ok(actions.includes(n), `${n} is a bridge action`);
   assert.deepEqual(actions.filter((n) => n !== 'tasks' && !allowed().has(n)), []);
 });
 
@@ -437,44 +437,6 @@ test('the window refreshes from events: no repeating timer but the diagram playe
   const own = fs.readdirSync(dir).filter((f) => f.endsWith('.js') && !/^(xterm|whiteboard)/.test(f));
   const timed = own.filter((f) => /setInterval|pollEvery/.test(fs.readFileSync(path.join(dir, f), 'utf8')));
   assert.deepEqual(timed, ['figure.js'], 'only the user-started diagram player uses a repeating timer');
-});
-
-test('Linear: opening and Refresh fetch; focus fetches after the cool-down without a setting', async () => {
-  let clock = 0, fetched = 0;
-  const timing = { focus_cooldown_seconds: 120 };
-  const l = Refresh.linear({ fetch: async () => { fetched++; return { ok: true, timing }; }, now: () => clock });
-  await l.open();
-  for (const t of [1000, 30000, 119000]) { clock = t; await l.focus(); }
-  assert.equal(fetched, 1);
-  clock = 120000;
-  await l.focus();
-  assert.equal(fetched, 2, 'focus after the cool-down fetches again');
-  clock = 121000;
-  await l.press();
-  assert.equal(fetched, 3, 'Refresh always fetches');
-});
-
-test('Linear focus fetches again at each later cool-down without a timer', async () => {
-  let clock = 0, fetched = 0;
-  const timing = { focus_cooldown_seconds: 120 };
-  const l = Refresh.linear({ fetch: async () => { fetched++; return { ok: true, timing }; }, now: () => clock });
-  await l.open();
-  for (const t of [1000, 30000, 119000]) { clock = t; await l.focus(); }
-  assert.equal(fetched, 1);
-  clock = 120000;
-  await l.focus();
-  assert.equal(fetched, 2, 'after the cool-down, focus fetches again');
-  clock = 240000;
-  await l.focus();
-  assert.equal(fetched, 3, 'a later focus can refresh again after the cool-down');
-});
-
-test('Linear failed fetch calls onStop with the reason', async () => {
-  const answers = [{ ok: true }, { ok: false, status: 'Linear answered 401.' }], stops = [];
-  const l = Refresh.linear({ fetch: async () => answers.shift(), onStop: (r) => stops.push(r.status) });
-  await l.open();
-  await l.press();
-  assert.deepEqual(stops, ['Linear answered 401.']);
 });
 
 test('the pty host tells a watcher when a terminal starts and when it ends', async () => {

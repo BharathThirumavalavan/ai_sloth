@@ -69,8 +69,8 @@ const who = (by) => (by === 'user' ? 'You' : capital(String(by).replace(/^(agent
 
 async function act(id, action, extra = {}) {
   const r = await api.call('comment_do', { id, action, ...extra });
-  if (!r?.ok) { status(`✗ ${r?.error || 'That did not work.'}`, 'bad'); return false; }
-  if (r.told) status(`✓ ${r.told}`, 'ok');
+  if (!r?.ok) { status(r?.error || 'That did not work.', 'bad'); return false; }
+  if (r.told) status(r.told, 'ok');
   CM.key = '';
   await refreshComments();
   return true;
@@ -142,12 +142,12 @@ function startComment(ed, kind) {
   const head = h('div', { class: 'flex items-center gap-2 text-label-medium text-on-surface-variant' }, M3.avatar({ initials: 'Y', size: 24 }), `New ${what} on line ${line}`);
   const box = commentEditor({ head, placeholder: `Leave ${note ? 'a note' : kind === 'info' ? 'information' : 'a comment'}`, label: note ? 'Add note' : kind === 'info' ? 'Add information' : 'Comment', onCancel: stop, onSave: async (text) => {
     const r = note ? await api.call('note_add', { body: text, file: at.names.at(-1), line }) : await api.call('comment_add', { file: at.names.at(-1), line, body: text, kind, side: at.side });
-    if (!r?.ok) { status(`✗ ${r?.error || 'The comment was not kept.'}`, 'bad'); return; }
+    if (!r?.ok) { status(r?.error || 'The comment was not kept.', 'bad'); return; }
     CM.adding = null;
     CM.key = '';
-    if (note) { TD.key = ''; await refreshTaskDocs(); status(`✓ Note ${r.note.id} added.`, 'ok'); return; }
+    if (note) { TD.key = ''; await refreshTaskDocs(); status(`Note ${r.note.id} added.`, 'ok'); return; }
     await refreshComments();
-    status(`✓ ${kind === 'info' ? 'Information comment' : 'Comment'} ${r.comment.id} added.`, 'ok');
+    status(`${kind === 'info' ? 'Information comment' : 'Comment'} ${r.comment.id} added.`, 'ok');
   } });
   CM.adding = { ed, line, box };
   paintReviewComments();
@@ -222,9 +222,9 @@ function findingRow(c) {
 
 async function submitFindings(verdict) {
   const r = await api.call('review_submit', { verdict });
-  if (!r?.ok) return status(`✗ ${r?.error || 'The review was not sent.'}`, 'bad');
+  if (!r?.ok) return status(r?.error || 'The review was not sent.', 'bad');
   const sent = r.sent?.length || 0;
-  status(`✓ Review submitted${sent ? `: ${sent} ${sent > 1 ? 'replies' : 'reply'} sent to the chat` : ''}.`, 'ok');
+  status(`Review submitted${sent ? `: ${sent} ${sent > 1 ? 'replies' : 'reply'} sent to the chat` : ''}.`, 'ok');
   CM.key = '';
   return refreshComments();
 }
