@@ -425,27 +425,41 @@ test('the window refreshes from events: no repeating timer but the diagram playe
   const fs = require('node:fs'), path = require('node:path'), dir = path.join(__dirname, '../renderer');
   const own = fs.readdirSync(dir).filter((f) => f.endsWith('.js') && !/^(xterm|whiteboard)/.test(f));
   const timed = own.filter((f) => /setInterval|pollEvery/.test(fs.readFileSync(path.join(dir, f), 'utf8')));
-  assert.deepEqual(timed, ['figure.js', 'refresh.js'], 'refresh.js holds only the Linear auto-refresh, off by default');
+  assert.deepEqual(timed, ['figure.js'], 'only the user-started diagram player uses a repeating timer');
 });
 
-test('Linear: opening the board fetches once; focus within the cool-down fetches nothing; no timer unless turned on', async () => {
+test('Linear: opening and Refresh fetch; focus refresh is opt-in and waits for its cool-down', async () => {
   let clock = 0, fetched = 0;
-  const timing = { focus_cooldown_seconds: 120, auto_refresh: { on: false, every_seconds: 180 } };
+  const timing = { focus_cooldown_seconds: 120, auto_refresh: { on: false } };
+  const l = Refresh.linear({ fetch: async () => { fetched++; return { ok: true, timing }; }, now: () => clock });
+  await l.open();
+  for (const t of [1000, 30000, 119000, 121000]) { clock = t; await l.focus(); }
+  assert.equal(fetched, 1);
+  clock = 122000;
+  await l.press();
+  assert.equal(fetched, 2, 'Refresh always fetches');
+  l.close();
+});
+
+test('Linear focus refresh runs once after the configured cool-down without a timer', async () => {
+  let clock = 0, fetched = 0;
+  const timing = { focus_cooldown_seconds: 120, auto_refresh: { on: true } };
   const l = Refresh.linear({ fetch: async () => { fetched++; return { ok: true, timing }; }, now: () => clock });
   await l.open();
   for (const t of [1000, 30000, 119000]) { clock = t; await l.focus(); }
   assert.equal(fetched, 1);
-  clock = 121000;
+  clock = 120000;
   await l.focus();
   assert.equal(fetched, 2, 'after the cool-down, focus fetches again');
-  await l.press();
-  assert.equal(fetched, 3, 'Refresh always fetches');
+  clock = 240000;
+  await l.focus();
+  assert.equal(fetched, 3, 'a later focus can refresh again after the cool-down');
   l.close();
 });
 
-test('Linear auto-refresh, when turned on, stops after a failed fetch and says why', async () => {
+test('Linear focus refresh, when turned on, stops after a failed fetch and says why', async () => {
   const answers = [{ ok: true }, { ok: false, status: 'Linear answered 401.' }], stops = [];
-  const timing = { focus_cooldown_seconds: 120, auto_refresh: { on: true, every_seconds: 180 } };
+  const timing = { focus_cooldown_seconds: 120, auto_refresh: { on: true } };
   const l = Refresh.linear({ fetch: async () => ({ ...answers.shift(), timing }), onStop: (r) => stops.push(r.status) });
   await l.open();
   await l.press();

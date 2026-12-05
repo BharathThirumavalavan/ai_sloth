@@ -180,11 +180,6 @@
       "count": 3
     }
   },
-  "renderer/refresh.js": {
-    "no-restricted-globals": {
-      "count": 1
-    }
-  },
   "renderer/search.js": {
     "no-empty": {
       "count": 1

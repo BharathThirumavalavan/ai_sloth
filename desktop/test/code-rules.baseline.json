@@ -69,9 +69,6 @@
   "problems.js": {
     "hand-made-control": 1
   },
-  "refresh.js": {
-    "set-interval": 1
-  },
   "reply.js": {
     "calls-itself": 2
   },
