@@ -1467,8 +1467,7 @@ check("linear_write: a step start under ask asks first and calls nothing", (lamb
       bridge.call("g", PL, "linear_write", {"event": "brainstorm"})), ("ask", "In Progress", []))
 check("board_refresh: without a saved Linear key it says how to add one, and calls nothing", (lambda r: (r["ok"], "LINEAR_API_KEY" in r["status"], HTTP))(
       bridge.call("g", PL, "board_refresh", {})), (False, True, []))
-check("board_refresh: says its focus cool-down and that auto-refresh is off by default", (lambda t: (t["focus_cooldown_seconds"], t["auto_refresh"]["on"]))(
-      bridge.call("g", PL, "board_refresh", {})["timing"]), (120, False))
+check("board_refresh: says its focus cool-down", bridge.call("g", PL, "board_refresh", {})["timing"], {"focus_cooldown_seconds": 120})
 
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

@@ -224,7 +224,7 @@ const Board = (() => {
   const keep = (r) => { if (r?.ok) S.linear = r.board; return r; };
   const pressed = () => linear.press().then((r) => r.ok || say(r));
   const again = () => { if (!isOpen()) toggle(true); return pressed(); };
-  const stopped = (r) => status(`Linear auto-refresh stopped: ${r.status || r.error}`, 'bad', { action: 'Refresh', onAction: again });
+  const stopped = (r) => status(`Linear refresh failed: ${r.status || r.error}`, 'bad', { action: 'Refresh', onAction: again });
   const linear = Refresh.linear({ fetch: () => api.call('board_refresh', {}).then(keep), onStop: stopped });
   function frame() {
     $('#board').replaceChildren(M3.h('div', { class: 'absolute inset-0 bg-scrim/32' }),
@@ -257,7 +257,6 @@ const Board = (() => {
       refreshTasks().then(paint);
       if (!was) linear.open();
     } else {
-      linear.close();
       if (was && back?.isConnected) back.focus();
     }
   }

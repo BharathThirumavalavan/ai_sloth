@@ -428,22 +428,24 @@ test('the window refreshes from events: no repeating timer but the diagram playe
   assert.deepEqual(timed, ['figure.js'], 'only the user-started diagram player uses a repeating timer');
 });
 
-test('Linear: opening and Refresh fetch; focus refresh is opt-in and waits for its cool-down', async () => {
+test('Linear: opening and Refresh fetch; focus fetches after the cool-down without a setting', async () => {
   let clock = 0, fetched = 0;
-  const timing = { focus_cooldown_seconds: 120, auto_refresh: { on: false } };
+  const timing = { focus_cooldown_seconds: 120 };
   const l = Refresh.linear({ fetch: async () => { fetched++; return { ok: true, timing }; }, now: () => clock });
   await l.open();
-  for (const t of [1000, 30000, 119000, 121000]) { clock = t; await l.focus(); }
+  for (const t of [1000, 30000, 119000]) { clock = t; await l.focus(); }
   assert.equal(fetched, 1);
-  clock = 122000;
+  clock = 120000;
+  await l.focus();
+  assert.equal(fetched, 2, 'focus after the cool-down fetches again');
+  clock = 121000;
   await l.press();
-  assert.equal(fetched, 2, 'Refresh always fetches');
-  l.close();
+  assert.equal(fetched, 3, 'Refresh always fetches');
 });
 
-test('Linear focus refresh runs once after the configured cool-down without a timer', async () => {
+test('Linear focus fetches again at each later cool-down without a timer', async () => {
   let clock = 0, fetched = 0;
-  const timing = { focus_cooldown_seconds: 120, auto_refresh: { on: true } };
+  const timing = { focus_cooldown_seconds: 120 };
   const l = Refresh.linear({ fetch: async () => { fetched++; return { ok: true, timing }; }, now: () => clock });
   await l.open();
   for (const t of [1000, 30000, 119000]) { clock = t; await l.focus(); }
@@ -454,17 +456,14 @@ test('Linear focus refresh runs once after the configured cool-down without a ti
   clock = 240000;
   await l.focus();
   assert.equal(fetched, 3, 'a later focus can refresh again after the cool-down');
-  l.close();
 });
 
-test('Linear focus refresh, when turned on, stops after a failed fetch and says why', async () => {
+test('Linear failed fetch calls onStop with the reason', async () => {
   const answers = [{ ok: true }, { ok: false, status: 'Linear answered 401.' }], stops = [];
-  const timing = { focus_cooldown_seconds: 120, auto_refresh: { on: true } };
-  const l = Refresh.linear({ fetch: async () => ({ ...answers.shift(), timing }), onStop: (r) => stops.push(r.status) });
+  const l = Refresh.linear({ fetch: async () => answers.shift(), onStop: (r) => stops.push(r.status) });
   await l.open();
   await l.press();
   assert.deepEqual(stops, ['Linear answered 401.']);
-  l.close();
 });
 
 test('the pty host tells a watcher when a terminal starts and when it ends', async () => {

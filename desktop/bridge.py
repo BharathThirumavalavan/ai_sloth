@@ -1265,7 +1265,7 @@ def publish_run(issue, g, choices):
 
 def board_refresh(issue, g):
     b = LB.settings()
-    return {**LB.refresh(g), "timing": {"focus_cooldown_seconds": b.get("focus_cooldown_seconds", 120), "auto_refresh": b.get("auto_refresh") or {"on": False}}}
+    return {**LB.refresh(g), "timing": {"focus_cooldown_seconds": b.get("focus_cooldown_seconds", 120)}}
 
 
 def linear_write(issue, g, event, confirmed=False):
