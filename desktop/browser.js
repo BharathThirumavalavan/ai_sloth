@@ -18,6 +18,10 @@ const FIND = `(target) => {
   return all.find((e) => said(e).includes(words)) || all.find((e) => said(e).some((v) => v.includes(words))) || null;
 }`;
 
+function isWeb(url) {
+  return URL.canParse(url) && ['http:', 'https:'].includes(new URL(url).protocol);
+}
+
 function pageScript(body, target) {
   return `(() => { const find = ${FIND}; const el = find(${JSON.stringify(target)}); ${body} })()`;
 }
@@ -28,7 +32,10 @@ function makeWindow(task) {
     webPreferences: { partition: `browser-${task.name}`, contextIsolation: true, sandbox: true, nodeIntegration: false, offscreen: !!process.env.AI_SLOTH_HIDDEN },
   });
   const wc = win.webContents;
-  wc.setWindowOpenHandler(({ url }) => { wc.loadURL(url); return { action: 'deny' }; });
+  wc.setWindowOpenHandler(({ url }) => { if (isWeb(url)) wc.loadURL(url); return { action: 'deny' }; });
+  const stay = (e, url) => { if (!isWeb(url)) e.preventDefault(); };
+  wc.on('will-navigate', stay);
+  wc.on('will-redirect', stay);
   const keep = (list, line) => { if (list.push(line) > KEPT) list.shift(); };
   wc.on('console-message', (e) => keep(task.console, `${e.level}: ${e.message}`));
   wc.session.webRequest.onCompleted({ urls: ['<all_urls>'] }, (d) => {
@@ -39,6 +46,7 @@ function makeWindow(task) {
 }
 
 async function open(task, url) {
+  if (!isWeb(url)) return Promise.reject(new Error(`The browser opens only http and https addresses; ${url || 'an empty address'} is not one.`));
   if (!task.win) task.win = makeWindow(task);
   await task.win.webContents.loadURL(url);
   return `Opened ${task.win.webContents.getURL()}: ${task.win.webContents.getTitle()}`;
@@ -109,4 +117,4 @@ function serve(folder) {
   return { close: () => { server.close(); fs.rmSync(where, { force: true }); if (task.win) task.win.destroy(); } };
 }
 
-module.exports = { serve };
+module.exports = { serve, isWeb, act };
