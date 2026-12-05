@@ -1,7 +1,6 @@
 {
-  "description": "The board is a copy of the Linear board: its columns are the Linear team's statuses, each card shows its Linear status and current step (e.g. 'In Progress · Implement'), and clicking a card opens the task and starts or resumes its step session. Statuses are fetched when the board opens and when Refresh is pressed. If focus refresh is on, they are also fetched when the window regains focus after the cool-down. There is no periodic refresh timer.",
+  "description": "The board is a copy of the Linear board: its columns are the Linear team's statuses, each card shows its Linear status and current step (e.g. 'In Progress · Implement'), and clicking a card opens the task and starts or resumes its step session. Statuses are fetched when the board opens, when Refresh is pressed, and when the window regains focus after the cool-down. There is no periodic refresh timer.",
   "focus_cooldown_seconds": 120,
-  "auto_refresh": { "on": false },
   "linear_write": "ask",
   "linear_write_choices": {
     "ask": "When a step ends, a card asks before changing the Linear status",
