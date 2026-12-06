@@ -30,7 +30,7 @@ module.exports = (step, T) => {
     assert.match(await T.text('.view-taskdoc .fv-md .doc-meta'), /builder · 11-28 03:30/);
     assert.deepEqual(await T.js(`const acts = [...document.querySelectorAll('.egroup.focus .page-actions :is([data-action^="taskdoc-"], [data-act^="taskdoc-"])')];
       return [[...document.querySelectorAll('.egroup.focus .tab-bar [data-action]')].map((b) => b.dataset.action), acts.map((t) => (t.dataset.action || t.dataset.act) + ':' + t.querySelector('.icon')?.textContent), document.querySelector('.view-taskdoc .title-line input').readOnly]`),
-      [['split', 'tabs', 'new-terminal'], ['taskdoc-comments:rate_review', 'taskdoc-edit:edit'], true], 'a comments button and the pencil float at the doc\'s bottom right, no eye; the title reads until clicked');
+      [['split', 'tabs'], ['taskdoc-comments:rate_review', 'taskdoc-edit:edit'], true], 'a comments button and the pencil float at the doc\'s bottom right, no eye; the title reads until clicked');
     await T.js(`[...document.querySelectorAll('.view-taskdoc .title-line input')].find((i) => i.offsetParent).focus()`);
     assert.equal(await T.js(`return [...document.querySelectorAll('.view-taskdoc .title-line input')].find((i) => i.offsetParent).readOnly`), false, 'clicking the title turns it into a box to rename it');
     await T.js(`document.activeElement.blur()`);

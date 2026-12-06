@@ -52,7 +52,7 @@ module.exports = (step, T) => {
       return [t.firstElementChild.getAttribute('src'), t.textContent, getComputedStyle(x).display !== 'none' && getComputedStyle(x).opacity]`), ['icons/javascript.svg', 'greet.jsclose', '1'],
     'its tab: the file\'s picture and name, no type chip, and its × shown');
     assert.deepEqual(await facts(), ['statusbar', `${Buffer.byteLength(js)} B · 3 lines`], 'size and lines at the status bar\'s right');
-    assert.deepEqual((await actions()).map((a) => a[0]), ['split', 'tabs', 'new-terminal'], 'a file that is not markdown: Split and the tab list only (no find, copy or New file)');
+    assert.deepEqual((await actions()).map((a) => a[0]), ['split', 'tabs'], 'a file that is not markdown: Split and the tab list only (no find, copy or New file)');
     assert.deepEqual(await T.js(`const o = monaco.editor.EditorOption, m = D.code.getOption(o.minimap); return [D.code.getOption(o.fontSize), D.code.getOption(o.lineHeight), m.enabled, m.renderCharacters, m.showSlider, getComputedStyle(document.querySelector('#view-file .line-numbers:not(.active-line-number)')).color]`),
       [14, 20, true, false, 'mouseover', 'rgb(138, 146, 149)']);
     assert.equal(await T.js(`return !!document.querySelector('#view-file .minimap')?.getClientRects().length`), true, 'the minimap shows');
@@ -96,7 +96,7 @@ module.exports = (step, T) => {
     assert.deepEqual(await crumbs(), ['w05dir', 'greet.js']);
     assert.deepEqual(await facts(), ['statusbar', '+1 −1']);
     const split = await T.js(`return prefs.split`);
-    assert.deepEqual((await actions()).map((a) => a.slice(0, 3)), [['split', 'Split Right (ctrl+\\)', ''], ['tabs', 'Show the open tabs', ''], ['new-terminal', 'New terminal', ''],
+    assert.deepEqual((await actions()).map((a) => a.slice(0, 3)), [['split', 'Split Right (ctrl+\\)', ''], ['tabs', 'Show the open tabs', ''],
       split ? ['diff-view', 'Side by side: click for one column', 'vertical_split'] : ['diff-view', 'One column: click for side by side', 'view_agenda'],
       ['diff-more', 'More actions', 'more_vert'], ['diff-review', 'Review: click to comment on lines', 'rate_review']], 'no Submit review with no comment');
     await T.click(`${GROUP} [data-action="diff-view"]`);

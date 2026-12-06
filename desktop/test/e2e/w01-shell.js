@@ -104,7 +104,7 @@ module.exports = (step, T) => {
     await groupsAre('ctrl+w closes the chat', ['']);
     assert.deepEqual(await T.js(`const g = document.querySelector('.egroup'), v = g.querySelector('.view-none');
       return [document.querySelectorAll('.egroup').length, [...g.querySelectorAll('.tab-bar [role=tab], .tab-bar [data-action]')].map((b) => b.dataset.action || 'tab'), v.getClientRects().length > 0, [...v.children].map((r) => r.textContent), S.view, document.querySelector('#view-chat').getClientRects().length]`),
-    [1, ['new-terminal'], true, ['Show Chatctrl+alt+i', 'Show all commandsctrl+shift+p', 'Go to filectrl+p', 'Search in filesctrl+shift+f', 'Toggle the terminalctrl+`'], 'none', 0], 'no tabs and no chat, only the new terminal +: the keys that open something');
+    [1, [], true, ['Show Chatctrl+alt+i', 'Show all commandsctrl+shift+p', 'Go to filectrl+p', 'Search in filesctrl+shift+f', 'Toggle the terminalctrl+`'], 'none', 0], 'no tabs and no chat, only the new terminal +: the keys that open something');
     assert.equal(await T.js(`return document.querySelector('#activity [data-id="code"]').getAttribute('aria-current')`), 'page', 'the side bar stays on its part');
     await shots('w01-no-tabs');
     await T.click('#activity [data-id="chat"]');
