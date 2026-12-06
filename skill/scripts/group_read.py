@@ -151,7 +151,7 @@ def user_line(g, line, role=None, asking=False, shown=None, waits="disk", extra=
 
 def open_questions(notes, sent):
     asks = [n for n in notes if KINDS.get(n.get("kind"), ("", ""))[1]]
-    events = sorted([(n["at"], 0, i + 1) for i, n in enumerate(asks)] + [(s["at"], 1, str(s.get("text", ""))) for s in sent])
+    events = sorted([(n["at"], 0, i + 1) for i, n in enumerate(asks)] + [(s["at"], 1, str(s.get("text", ""))) for s in sent if s.get("to") != "qa"])
     still = []
     for _, what, x in events:
         if what == 0:

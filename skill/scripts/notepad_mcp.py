@@ -585,7 +585,12 @@ def call(group, issue, role, name, a):
     return False, f"There is no notepad tool called {name}."
 
 
+QA_TOOLS = {"read", "list", "handoff_read", "read_comments", "guidelines", "send_message"}
+
+
 def blocked_tools(issue: str, role: str) -> set:
+    if role == "qa":
+        return {t["name"] for t in TOOLS} - QA_TOOLS
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import step_files
     import steps
@@ -606,6 +611,9 @@ def answer(group, issue, role, req):
     if method == "tools/list":
         blocked = blocked_tools(issue, role)
         return {"tools": [t for t in OFFERED if t["name"] not in blocked]}
+    if method == "tools/call" and role == "qa" and p.get("name") not in QA_TOOLS:
+        text = f"The Q&A agent only reads; it cannot use {p.get('name')}."
+        return {"content": [{"type": "text", "text": text}], "isError": True}
     if method == "tools/call" and p.get("name") in blocked_tools(issue, role):
         text = f"This step's file does not list {p.get('name')} among its tools, so this session cannot use it."
         return {"content": [{"type": "text", "text": text}], "isError": True}

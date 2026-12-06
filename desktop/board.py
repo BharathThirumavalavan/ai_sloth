@@ -34,7 +34,7 @@ def waiting(d: Path) -> int:
 def session_step(agents: dict, role: str) -> dict:
     sid = (agents.get(role) or {}).get("step")
     name = step_name(steps.load()[0], sid) if sid else None
-    return {"step": sid, "step_name": name, "label": name or "ai_sloth"}
+    return {"step": sid, "step_name": name, "label": name or (agents.get(role) or {}).get("label") or "ai_sloth"}
 
 
 def workflow_order() -> list:

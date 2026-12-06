@@ -527,8 +527,43 @@ def attached(files):
     return f"\n[attached by the user, open each with the Read tool: {'; '.join(parts)}]" if parts else ""
 
 
+def ask_qa(issue: str, g: Path, line: str, files: list | None) -> dict:
+    with SENDING:
+        n = len(R.jsonl(g / "talk-sent.jsonl")) + 1
+        code, out, err = CL.group_sh(issue, g, ["qa", f"[from the user, message {n}] {line}" + attached(files)])
+        if code:
+            return {"ok": False, "status": f"Not sent to the Q&A agent: {CL.last_line(err, out)}"}
+        R.record(g, "talk-sent.jsonl", {"at": R.now(), "text": line, "to": "qa", **({"files": files} if files else {})})
+    return {"ok": True, "status": "Sent to the Q&A agent."}
+
+
+def step_role(g: Path) -> str:
+    j = R.load(g / "group.json", {})
+    agents = j.get("agents") or {}
+    live = [r for r in j.get("roles") or [] if (agents.get(r) or {}).get("step")]
+    return live[-1] if live else "coordinator"
+
+
+def quoted(text: str) -> str:
+    return "\n".join(f"> {line}" for line in str(text).splitlines())
+
+
+def qa_forward(issue: str, g: Path, n: int) -> dict:
+    notes = R.jsonl(g / "inbox.jsonl")
+    ok = isinstance(n, int) and not isinstance(n, bool) and 0 < n <= len(notes)
+    note = notes[n - 1] if ok else {}
+    if note.get("from") != "qa":
+        return {"ok": False, "status": "Not sent: that message is not an answer of the Q&A agent."}
+    text = ("I asked the Q&A agent about your work. Please read its answer and tell me what you make of it.\n"
+            f"My question:\n{quoted(note.get('asked') or '(not kept)')}\n"
+            f"The Q&A agent's answer:\n{quoted(note.get('text'))}")
+    return send(issue, g, text, role=step_role(g))
+
+
 @wrote
 def send(issue, g, line, files=None, role=None, plan_version=None):
+    if role == "qa":
+        return ask_qa(issue, g, line.strip(), files)
     line, to = line.strip(), role or "coordinator"
     sloth = is_sloth(R.load(g / "group.json", {}))
     with SENDING:
@@ -549,14 +584,11 @@ def send(issue, g, line, files=None, role=None, plan_version=None):
         if ok:
             for name, row in act["rows"]:
                 R.record(g, name, row)
-        if role:
-            return {"ok": ok, "status": f"Sent to the {role}." if ok else
-                    f"Not sent: the {role} is not running, or its session could not be reached."}
         if act["agreed"] is not None:
             return {"ok": ok, "status": f"Plan version {act['agreed']} agreed and sent to the coordinator." if ok else
                     "Not sent: the coordinator is not running, or its session could not be reached. The plan is not agreed."}
-        return {"ok": ok, "status": "Sent to the coordinator." if ok else
-                "Not sent: the coordinator is not running, or its session could not be reached."}
+        return {"ok": ok, "status": f"Sent to the {to}." if ok else
+                f"Not sent: the {to} is not running, or its session could not be reached."}
 
 
 @wrote
@@ -1283,7 +1315,8 @@ COMMANDS = {**TS.COMMANDS, **CL.COMMANDS, **LS.COMMANDS, "help_pages": help_page
             "notepad_check": notepad_check, "skills_list": skills_list, "skill_read": skill_read, "skill_save": skill_save, "skill_new": skill_new,
             "skill_remove": skill_remove, "skill_usage": skill_usage,
             "settings_get": settings_get, "settings_check": settings_check, "settings_card": settings_card, "settings_do": settings_do, "rules_show": rules_show, "lint_repo": lint_repo, "taskdocs_list": taskdocs_list, "taskdoc_read": taskdoc_read, "taskdoc_add": taskdoc_add, "taskdoc_save": taskdoc_save, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "review_submit": review_submit, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_paths": files_paths,"files_exist": files_exist, "files_read": files_read, "files_write": files_write, "files_new": files_new, "files_move": files_move, "files_delete": files_delete, "doc_read": doc_read,
-            "search": search, "replace": replace, "scm": scm, "scm_worktree_remove": scm_worktree_remove, "tasks": tasks}
+            "search": search, "replace": replace, "scm": scm, "scm_worktree_remove": scm_worktree_remove, "tasks": tasks,
+            "qa_forward": qa_forward}
 REPO_ONLY = {"commit_files": SCM.commit_files, **{f"scm_{f.__name__}": f for f in SCM.ACTIONS}}
 
 

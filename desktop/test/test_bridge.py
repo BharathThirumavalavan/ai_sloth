@@ -1162,6 +1162,39 @@ check("stage, unstage and discard: only files of that group; a key file the view
        row("scm_discard", paths=[])["status"], (RA / "deploy.pem").exists()],
       ["Not staged: that file is no longer in Changes.", "Not unstaged: that file is no longer in Staged Changes.",
        "Not discarded: that file is no longer in Changes.", "Not discarded: that file is no longer in Changes.", True])
+BK = D / "blocks" / "repo"
+BK.mkdir(parents=True)
+(BK / "b.txt").write_text("".join(f"{n}\n" for n in range(1, 11)))
+ggit(BK, "init", "-q", "-b", "main")
+ggit(BK, "add", ".")
+ggit(BK, "commit", "-q", "-m", "start")
+BG = D / "sloth-blocks"
+BG.mkdir()
+(BG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(BK)}}))
+lines = [f"{n}\n" for n in range(1, 11)]
+lines[1], lines[7] = "two!\n", "eight!\n"
+del lines[4]
+(BK / "b.txt").write_text("".join(lines) + "eleven\n")
+
+
+def stage_block(path: str, change: dict) -> dict:
+    return bridge.call("g", BG, "scm_stage_block", {"repo": str(BK), "path": path, "change": change})
+
+
+def block(a: int, b: int, c: int, d: int, path: str = "b.txt") -> dict:
+    return stage_block(path, dict(zip(bridge.SCM.BLOCK_KEYS, (a, b, c, d), strict=True)))
+
+
+said = [block(2, 2, 2, 2)["ok"], block(5, 5, 4, 0)["ok"], block(10, 0, 10, 10)["ok"]]
+staged, left = ggit(BK, "diff", "--cached", "-U0"), ggit(BK, "diff", "-U0")
+check("Stage block stages only that block (a change, a deletion, an addition); the other block stays in Changes",
+      (said, all(x in staged for x in ("+two!", "-5", "+eleven")) and "+eight!" not in staged,
+       "+eight!" in left and "+two!" not in left),
+      ([True, True, True], True, True))
+check("Stage block refuses a block staged already, a range not a block now, a path outside the repo, an odd change",
+      ["changed since this diff was shown" in block(2, 2, 2, 2).get("error", ""), block(3, 3, 3, 3)["ok"],
+       block(1, 1, 1, 1, "../x")["ok"], stage_block("b.txt", {"originalStartLineNumber": True})["ok"]],
+      [True, False, False, False])
 check("unstage: back to Changes, the file on disk as it was",
       (row("scm_unstage", paths=["new.txt"]), groups(), (RA / "new.txt").read_text()),
       ({"ok": True, "status": "repo: unstaged."}, {"staged": ["M one.txt"], "files": ["M two.txt", "U new.txt"]}, "new\n"))
@@ -1472,6 +1505,42 @@ PL.mkdir()
 (PL / "group.json").write_text(json.dumps({"cwd": {"coordinator": str(D / "nd-work")}}))
 check("publish_card: a task folder with no repositories is an empty card", bridge.call("g", PL, "publish_card", {}), {"not_done": [], "needs_yes": False, "repos": []})
 check("publish_run: nothing ticked does nothing", (lambda r: (r["status"], HTTP))(bridge.call("g", PL, "publish_run", {"choices": {}})), ("Nothing was ticked.", []))
+
+QA = D / "sloth-qa"
+QA.mkdir()
+QA_GROUP = {"front": "ai_sloth", "roles": ["coordinator", "step2"], "agents": {"step2": {"step": "plan"}}}
+(QA / "group.json").write_text(json.dumps(QA_GROUP))
+(QA / "talk-sent.jsonl").write_text(json.dumps({"at": "2026-12-06T09:00:00Z", "text": "Start"}) + "\n")
+ASKED = []
+real_group_sh = bridge.CL.group_sh
+bridge.CL.group_sh = lambda issue, g, args, timeout=120: ASKED.append(args) or (0, "asked the Q&A agent\n", "")
+said = bridge.send("sloth-qa", QA, " What does b.ts do? ", role="qa")
+sent = bridge.R.jsonl(QA / "talk-sent.jsonl")
+check("a question for the Q&A agent goes to group.sh qa, numbered as the user's next message, kept in the chat for it",
+      (said, ASKED, sent[-1]["text"], sent[-1]["to"]),
+      ({"ok": True, "status": "Sent to the Q&A agent."}, [["qa", "[from the user, message 2] What does b.ts do?"]],
+       "What does b.ts do?", "qa"))
+bridge.CL.group_sh = lambda issue, g, args, timeout=120: (1, "", "error: qa: not an ai_sloth task\n")
+check("a question that could not reach the Q&A agent is said, and not kept",
+      (bridge.send("sloth-qa", QA, "x", role="qa")["ok"], len(bridge.R.jsonl(QA / "talk-sent.jsonl"))), (False, 2))
+bridge.CL.group_sh = real_group_sh
+check("a Q&A question never closes a question the coordinator asked",
+      bridge.R.open_questions([{"at": "2026-12-06T09:30:00Z", "kind": "question", "text": "Which one?"}],
+                              [{"at": "2026-12-06T09:31:00Z", "text": "unrelated", "to": "qa"}]), {1})
+ANSWER = {"at": "2026-12-06T10:00:00Z", "from": "qa", "kind": "info", "text": "It sends the reminder.\nSee b.ts:3",
+          "re": 2, "asked": "What does b.ts do?"}
+STEP_NOTE = {"at": "2026-12-06T10:01:00Z", "from": "step2", "kind": "info", "text": "Plan ready"}
+(QA / "inbox.jsonl").write_text("".join(json.dumps(r) + "\n" for r in (ANSWER, STEP_NOTE)))
+(D / "fail").unlink(missing_ok=True)
+before = len(calls())
+forwarded = bridge.call("sloth-qa", QA, "qa_forward", {"n": 1})
+last = calls()[before:]
+check("Send to step forwards one Q&A answer to the step session, the question and the answer quoted",
+      (forwarded["ok"], [c[1] for c in last],
+       "> What does b.ts do?" in last[-1][2] and "> It sends the reminder.\n> See b.ts:3" in last[-1][2]),
+      (True, ["sloth-qa-step2"], True))
+check("only a Q&A agent answer can be sent to the step",
+      [bridge.qa_forward("sloth-qa", QA, n)["ok"] for n in (2, 9, True)], [False, False, False])
 
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)
