@@ -508,7 +508,7 @@ step('a changed file opens its diff, side by side by default or one column; a cl
   assert.deepEqual((await boxes(['#sb-messages']))[0], bellOnChat, 'another tab showing moves not the messages item');
   assert.equal(await js(`return !!document.querySelector('#view-diff > .view-head')?.getClientRects().length`), false, 'no header over the change');
   assert.deepEqual(await js(`return [...document.querySelectorAll('.egroup.focus [data-action]')].map((b) => [b.dataset.action, b.textContent, !!b.closest('.tab-bar')])`),
-    [['split', '', true], ['tabs', '', true], ['new-terminal', '', true], ['diff-review', 'rate_review', false], ['diff-view', 'vertical_split', false], ['diff-discard', 'undo', false]], 'the strip holds Split, the tab list and New terminal only; the toggle shows side by side\'s icon; Discard floats with the view buttons');
+    [['split', '', true], ['tabs', '', true], ['new-terminal', '', true], ['diff-view', 'vertical_split', false], ['diff-more', 'more_vert', false], ['diff-review', 'rate_review', false]], 'the strip holds Split, the tab list and New terminal only; the toggle shows side by side\'s icon; Discard sits behind ⋮ in the pill, Review beside it');
   assert.deepEqual(await js(`return [...document.querySelectorAll('.doc-tab:not([data-tab-kind="chat"])')].map((t) => [t.querySelector('[data-part=label]').textContent, t.querySelector('[data-part=note]').textContent, t.classList.contains('on'), getComputedStyle(t.querySelector('[data-part=label]')).fontStyle])`), [['reminders.js', 'Working Tree', true, 'italic']]);
   await click(ACT('diff-view'));
   await until('one column', `!document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side') && ${sideBySide(false)}`);

@@ -225,12 +225,15 @@ module.exports = (step, T) => {
       await T.click(ACT('review'));
       await T.until('sent: Submit review gone', `!document.querySelector('${ACT('review')}')`, 10000);
       await T.click(ACT('diff-review'));
-      assert.deepEqual(await look('diff-discard'), ['standard', 'undo', 'Discard the changes in this file'], 'Discard floats with the view buttons, plain');
-      await T.click(ACT('diff-discard'));
+      assert.deepEqual(await look('diff-review'), ['tonal', 'rate_review', 'Review: click to comment on lines'], 'Review is its own tinted button beside the pill');
+      assert.deepEqual(await look('diff-more'), ['standard', 'more_vert', 'More actions'], 'Discard sits behind ⋮ in the pill');
+      await T.click(ACT('diff-more'));
+      await T.until('the menu', `!!document.querySelector('[role="menu"] [data-value="diff-discard"]')`);
+      await T.js(`document.querySelector('[role="menu"] [data-value="diff-discard"]').click(); return 1`);
       await T.until('Discard asks first, naming the file', `document.querySelector('[data-scm-dialog="discard"] h2')?.textContent === 'Discard changes in reminders.js?'`);
       await T.shot('w37-diff-discard');
       await T.js(`document.querySelector('[data-scm-dialog="discard"] [data-yes]').click()`);
-      await T.until('discarded: the change tab closes', `!document.querySelector('${ACT('diff-discard')}')`, 10000);
+      await T.until('discarded: the change tab closes', `!document.querySelector('${ACT('diff-more')}')`, 10000);
       const kept = require('node:child_process').execFileSync('git', ['-C', fx.repo, 'show', ':app/reminders.js'], { encoding: 'utf8' });
       assert.equal(fs.readFileSync(file, 'utf8'), kept, 'the file is back as git has it');
     } finally { fs.writeFileSync(file, was); }
