@@ -46,7 +46,7 @@ let ACTIONS = [
     title: () => (prefs.split ? 'Side by side: click for one column' : 'One column: click for side by side'), run: () => diffSplit(!prefs.split) },
   { id: 'diff-more', kind: 'diff', place: 'float', group: 'view', order: 40, icon: 'more_vert', title: 'More actions',
     when: (t) => !t.commit && t.stage !== 'staged',
-    run: (t, gid, b) => M3.menu({ label: 'More actions', items: [{ value: 'diff-discard', label: 'Discard the changes in this file', icon: 'undo',
+    run: (t, gid, b) => M3.fabMenu({ label: 'More actions', items: [{ value: 'diff-discard', label: 'Discard the changes in this file', icon: 'undo',
       onClick: async () => { if (await Scm.discard(t.repo, { path: t.path, letter: t.untracked ? 'U' : t.letter })) closeTab(t.key, gid); } }] })
       .open(b) },
   { id: 'diff-review', kind: 'diff', place: 'float', group: 'review', order: 60, icon: 'rate_review', variant: 'tonal', pressed: () => !!D.reviewing,

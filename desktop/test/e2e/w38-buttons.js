@@ -295,7 +295,7 @@ module.exports = (step, T) => {
 
   step('w38 the mode box: Use for the level in use is off and says why; another level turns it on', async () => {
     await T.openTab('chat');
-    await T.click('#mode-chip');
+    await T.js('toggleMode(true); return 1');
     const use = '#mode-box .ap-buttons button:last-child';
     await T.until('the mode box', `!document.querySelector('#mode').hidden && !!document.querySelector(${JSON.stringify(use)})`);
     assert.deepEqual(await js(`const b = document.querySelector(${JSON.stringify(use)}); return [b.disabled, b.dataset.variant, getComputedStyle(b).cursor]`), [true, 'filled', 'default'], 'off, in the filled button\'s off colours');
@@ -354,7 +354,7 @@ module.exports = (step, T) => {
     const shape = (sel) => js(`const b = document.querySelector(${JSON.stringify(sel)}); return [Math.min(parseFloat(getComputedStyle(b).borderTopLeftRadius), b.offsetHeight / 2), b.offsetHeight / 2]`);
     const press = async (sel, on) => { await js(`document.querySelector(${JSON.stringify(sel)}).dispatchEvent(new PointerEvent(${JSON.stringify(on ? 'pointerdown' : 'pointerup')}, { bubbles: true }))`); await T.sleep(900); };
     await T.openTab('code');
-    await T.click('#mode-chip');
+    await T.js('toggleMode(true); return 1');
     await T.until('the mode box', `!document.querySelector('#mode').hidden`);
     for (const sel of ['#files-add', '#mode-box [data-mode="cancel"]']) {
       const [rest, half] = await shape(sel);

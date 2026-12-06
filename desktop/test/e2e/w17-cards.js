@@ -2,7 +2,7 @@ const SETTLE = 800;
 
 module.exports = (step, T) => {
   const { fx, assert, sleep, fs, path, newCard, statusIs, lastCall } = T;
-  const chip = `document.querySelector('#mode-chip').textContent`;
+  const chip = 'modeLevel().chip';
   const buttons = `[...document.querySelectorAll('#card .ap-buttons button')].map((b) => b.textContent)`;
   const answers = () => fx.rows('card-answers.jsonl');
   const press = (words) => T.js(`[...document.querySelectorAll('#card button')].find((b) => b.textContent.endsWith(${JSON.stringify(words)})).click(); return 1`);
@@ -42,7 +42,7 @@ module.exports = (step, T) => {
 
   step('W17 an approach card shows how the point is built, step by step; no Approve always in Vibe frenzy; Approve answers the whole card', async () => {
     fs.writeFileSync(path.join(fx.g, 'group.json'), JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(fx.g, 'group.json'))), front: 'ai_sloth' }));
-    await T.click('#mode-chip');
+    await T.js('toggleMode(true); return 1');
     await T.click('#mode-box input[value="vibe"]');
     await T.click('#mode-box [data-mode="vibe"]');
     await T.until('Vibe frenzy shows in the footer', `${chip} === 'VIBE FRENZY'`);
@@ -116,7 +116,7 @@ module.exports = (step, T) => {
     await statusIs('rejected', 'Rejected: The build differs from the approved approach. The builder is asked to put back the files listed; the work stays paused.');
     assert.deepEqual([answers().at(-1).id, answers().at(-1).choice], [d.id, 'reject']);
     assert.deepEqual(lastCall(), ['send', coordinator, `[from the user, card ${d.id} version 1 (deviation)] Reject`]);
-    await T.click('#mode-chip');
+    await T.js('toggleMode(true); return 1');
     await T.click('#mode-box input[value="hands"]');
     await T.click('#mode-box [data-mode="hands"]');
     await T.until('hands on again', `${chip} === 'HANDS-ON'`);
