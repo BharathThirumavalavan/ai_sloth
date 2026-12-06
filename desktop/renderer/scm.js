@@ -544,11 +544,13 @@ function paintScm() {
   railBadge('scm', all && M3.countBadge({ count: all, role: 'secondary', label: plural(all, 'change') }));
   const fileRow = (repo, f, depth, staged) => {
     const name = f.path.split('/').pop(), dir = f.path.slice(0, -name.length - 1), there = f.letter !== 'D' && taskPath(repo.repo, f.path);
+    const said = commentsOn(diffRel({ repo: repo.repo, path: f.path }));
     return Tree.row(h('div', { class: `scm-file group/row s-${f.letter} text-on-surface current:bg-primary-container current:text-on-primary-container`, role: 'button', tabindex: 0, 'data-repo': repo.repo, 'data-path': f.path, 'data-letter': f.letter,
       'data-stage': staged ? 'staged' : 'changes', 'data-file': `${repo.repo}\n${f.path}`, title: `${f.path}${f.from ? ` (from ${f.from})` : ''} · ${LETTERS[f.letter] || f.letter}` },
     Files.iconFor(name), h('span', { class: 'scm-name min-w-0 shrink truncate', text: name }), list && dir && h('span', { class: 'scm-dir min-w-0 flex-1 truncate text-label-small text-on-surface-variant', text: dir }),
     h('span', { class: 'ml-auto flex shrink-0 items-center gap-1' },
       rowActs(there && rowAct('description', 'Open File', () => openFile(there)), ...fileActs(repo, [f], staged).map(actButton)),
+      said > 0 && withId(M3.countBadge({ count: said, role: 'secondary', label: plural(said, 'comment') }), null, { class: 'scm-comments' }),
       letterBadge(f.letter))), depth);
   };
   const group = (repo, staged, depth) => {
@@ -564,7 +566,7 @@ function paintScm() {
   keyed($('#changes-acts'), [repos, prefs.scmRepo], () => shown && !shown.staged.length && shown.files.length > 0 && groupActs(shown, shown.files, false, 'All '));
   const commitArea = box.querySelector(':scope > .scm-commit-area'), listArea = box.querySelector(':scope > .scm-list');
   keyed(commitArea, [shown && [shown.repo, shown.branch, shown.state, shown.upstream, shown.ahead, shown.behind, shown.detached, shown.error, count > 0]], () => shown && !shown.error && [messageField(shown), actionButton(shown)]);
-  keyed(listArea, [repos, list, prefs.foldedDirs, prefs.scmRepo, S.st?.cwd], () => {
+  keyed(listArea, [repos, list, prefs.foldedDirs, prefs.scmRepo, S.st?.cwd, CM.key], () => {
     if (!repos) return scmNote('Reading…');
     if (repos.error) return scmNote(repos.error);
     if (!shown) return scmNote('No repository in this task\'s folder.');

@@ -1,8 +1,8 @@
 {
   "desktop/bridge.py": {
     "long-file": 1,
-    "ruff:ANN001": 347,
-    "ruff:ANN201": 105,
+    "ruff:ANN001": 335,
+    "ruff:ANN201": 102,
     "ruff:ANN202": 5,
     "ruff:B023": 1,
     "ruff:BLE001": 1,
@@ -106,15 +106,15 @@
     "ruff:ANN201": 11,
     "ruff:B023": 1,
     "ruff:E402": 2,
-    "ruff:E501": 433,
+    "ruff:E501": 426,
     "ruff:E702": 8,
     "ruff:E731": 16,
-    "ruff:E741": 4,
+    "ruff:E741": 3,
     "ruff:N812": 1,
     "ruff:PLC3002": 9,
     "ruff:PLW0603": 2,
     "ruff:PLW1510": 2,
-    "ruff:PTH123": 2,
+    "ruff:PTH123": 1,
     "ruff:PTH211": 1
   },
   "desktop/test/test_calls.py": {
@@ -372,7 +372,7 @@
     "ruff:BLE001": 2,
     "ruff:C901": 2,
     "ruff:E402": 11,
-    "ruff:E501": 92,
+    "ruff:E501": 89,
     "ruff:N812": 3,
     "ruff:PLC0415": 25,
     "ruff:PLR0911": 4,
@@ -530,11 +530,11 @@
     "ruff:E741": 2
   },
   "skill/scripts/task_docs.py": {
-    "ruff:ANN001": 39,
-    "ruff:ANN201": 15,
-    "ruff:ANN202": 2,
+    "ruff:ANN001": 24,
+    "ruff:ANN201": 10,
+    "ruff:ANN202": 1,
     "ruff:E402": 8,
-    "ruff:E501": 11,
+    "ruff:E501": 10,
     "ruff:PLC0415": 1,
     "ruff:PLR0913": 1,
     "ruff:PLR0917": 1,
@@ -544,14 +544,9 @@
   "skill/scripts/task_pad.py": {
     "ruff:ANN001": 7,
     "ruff:ANN201": 5,
-    "ruff:C901": 1,
-    "ruff:E501": 7,
-    "ruff:E731": 4,
+    "ruff:E501": 3,
     "ruff:N812": 1,
-    "ruff:N818": 1,
-    "ruff:PLR0912": 1,
-    "ruff:PTH123": 1,
-    "ruff:UP031": 1
+    "ruff:N818": 1
   },
   "skill/scripts/task_record.py": {
     "ruff:ANN001": 17,
@@ -611,7 +606,7 @@
   "skill/scripts/test_db.py": {
     "ruff:ANN001": 2,
     "ruff:ANN201": 1,
-    "ruff:E501": 17,
+    "ruff:E501": 16,
     "ruff:N812": 1,
     "ruff:PLW0603": 1
   },
@@ -678,7 +673,6 @@
     "ruff:ANN001": 2,
     "ruff:ANN201": 1,
     "ruff:E501": 6,
-    "ruff:F401": 1,
     "ruff:N812": 1,
     "ruff:PLW0603": 1
   },

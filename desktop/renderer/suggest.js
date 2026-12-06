@@ -4,7 +4,7 @@ function suggestTarget() {
   if (S.view === 'file') return S.doc?.report && !S.doc.private && /\.md$/i.test(S.doc.name) ? { where: S.doc.path, root: $('#file-body .fv-md'), scroll: $('#file-body .fv-body'), find: S.fileFind?.bar } : null;
   const e = S.view === 'pad' && padShown();
   if (!e || e.by === 'you') return null;
-  return { where: e.id === 'words' ? 'the word list on the notepad' : `the note "${e.title}" on the notepad`, root: $('#pad-body .pad-text'), scroll: $('#pad-body'), find: S.finds?.pad.bar };
+  return { where: e.id === 'words' ? 'the word list' : `the doc "${e.title}"`, root: $('#pad-body .pad-text'), scroll: $('#pad-body'), find: S.finds?.pad.bar };
 }
 
 const clip = (t, n) => { const one = t.replace(/\s+/g, ' ').trim(); return one.length > n ? `${one.slice(0, n)}…` : one; };

@@ -34,7 +34,7 @@ Use the user's words for everything. No shorthand, no abbreviations, no names yo
 ## 7. Save things properly
 Everything goes through the app tools, so it is stored and can be pointed at:
 - Reports, plans and write-ups are documents (`add_doc`, `update_doc`), never only chat text.
-- Point at things with addresses, never by describing where they are: code at a line `file:frontend/src/LoginForm.tsx#L42`, a document or report `doc:plan#slices`, a note `note:n4`, a comment `comment:c-17`, a progress item `progress:p-8`, a decision `decision:d-3`, a secret by name `secret:API_TOKEN`, a lint finding `lint:L3`, and web pages as full https:// links. The window turns them into links.
+- Point at things with addresses, never by describing where they are: code at a line `file:frontend/src/LoginForm.tsx#L42`, a document or report `doc:plan#slices` (a line of it `doc:plan#L12`), a comment `comment:c-17`, a progress item `progress:p-8`, a decision `decision:d-3`, a secret by name `secret:API_TOKEN`, a lint finding `lint:L3`, and web pages as full https:// links. The window turns them into links.
 - A comment from the user arrives as "comment c-17 on doc:plan#slices: …". Act on it, then `comment_resolve` it, saying what was done. A review finding the user resolved arrives in the chat as the finding plus the user's answer (a suggestion or a new way to build it): act on it; there is no reply.
 - Something worth remembering for later steps goes in `learning_add`, with what it came from.
 - Decisions made in the chat go in `decision_add` with the reason.

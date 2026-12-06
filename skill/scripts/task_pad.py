@@ -4,31 +4,73 @@ import re
 import sys
 from pathlib import Path
 
-import group_read as R
 import disk
-from disk import now
+import group_read as R
+import task_docs
 
 
 class Refused(ValueError):
     pass
 
 
+def author(who: str) -> str:
+    return "user" if who in ("you", "user") else who if who.startswith("agent:") else f"agent:{who}"
+
+
+def text_of(g: Path, slug: str) -> str:
+    try:
+        return (task_docs.folder(g) / f"{slug}.md").read_text(errors="replace")
+    except OSError:
+        return ""
+
+
 def entries(g):
-    merged = disk.latest_rows(Path(g) / "notepad.jsonl", lambda o, r: {**o, **r, "at": o.get("at"), "by": o.get("by")})
-    return [e for e in merged if not e.get("removed")]
+    return [{**e, "id": e["slug"], "edited": e["updated_at"], "text": text_of(g, e["slug"])} for e in task_docs.index(g)]
 
 
 def listing(g):
-    f = Path(g) / "notepad.jsonl"
-    if not f.exists() or not f.stat().st_size:
-        return "the notepad is empty\n"
-    word = lambda v: v if isinstance(v, str) else json.dumps(v)
-    return "".join(f"## {word(e.get('title'))}   ({word(e.get('id'))}, by {word(e.get('by'))}, {word(e.get('edited') or e.get('at'))})\n{word(e.get('text'))}\n"
-                   + (f"files kept with it: {', '.join(f['path'] for f in e['files'])}\n" if e.get("files") else "") + "\n" for e in entries(g))
+    rows = entries(g)
+    if not rows:
+        return "there are no task documents yet\n"
+    return "".join(f"## {e['title']}   ({e['id']}, by {e['by']}, {e['edited'] or e['at']})\n{e['text']}\n\n" for e in rows)
 
 
 def blank(s):
     return not s.replace(" ", "")
+
+
+def done(out: tuple) -> dict:
+    if out[0] is None:
+        raise Refused(f"pad: {out[1]}")
+    return out[0]
+
+
+def pinned(g: Path, n: str) -> tuple:
+    if not re.fullmatch(r"[0-9]+|last", n):
+        raise Refused("pad: pin takes a note's number (as group.sh inbox lists them) or last")
+    notes = [r for r in disk.rows(g / "inbox.jsonl") if r.get("kind") != "card"]
+    try:
+        row = notes[-1 if n == "last" else int(n) - 1]
+    except IndexError:
+        raise Refused(f"pad: there is no note {n} to pin") from None
+    lines = str(row.get("text") or "").split("\n")
+    return lines[0].replace("**", ""), "\n".join(lines[1:]) or lines[0]
+
+
+def edit(g: Path, by: str, args: list) -> str:
+    i, title, text = (args + ["", "", ""])[:3]
+    old = next((e for e in task_docs.index(g) if e["slug"] == i), None)
+    if not old:
+        raise Refused(f'pad: there is no task document "{i}" (group.sh pad {g.name} lists every document with its id)')
+    if by != "user" and old["by"] != by:
+        raise Refused(f"pad: {i} was written by {old['by']}; a session changes only its own documents. "
+                      "Write a new one instead.")
+    if blank(text):
+        raise Refused('pad: give the whole new text: group.sh pad <issue> <role> edit <id> "<title, or empty to keep it>" "<text>"')
+    done(task_docs.update(g, by, i, text))
+    if not blank(title) and title.strip() != old["title"]:
+        done(task_docs.rename(g, by, i, title))
+    return f"changed the task document {i}"
 
 
 def change(g, who, args):
@@ -36,60 +78,29 @@ def change(g, who, args):
     roles = R.roles_of(R.load(g / "group.json", {}))
     if who != "you" and who not in roles:
         raise Refused(f"pad: who writes must be one of this task's sessions: {' '.join(roles)} ")
-    f = g / "notepad.jsonl"
-    with disk.locked(g / ".notepad.lock"), open(f, "a") as fh:
-        add = lambda row: (fh.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n"), fh.flush())
-        entry = lambda i: next((e for e in entries(g) if e.get("id") == i), None)
-        missing = lambda i: Refused(f'pad: there is no entry "{i}" on the notepad (group.sh pad {g.name} lists every entry with its id)')
-        act, src, files = (args[0] if args else ""), None, None
-        if act == "pin":
-            n = args[1] if len(args) > 1 else "last"
-            if not re.fullmatch(r"[0-9]+|last", n):
-                raise Refused("pad: pin takes a note's number (as group.sh inbox lists them) or last")
-            notes = [r for r in disk.rows(g / "inbox.jsonl") if r.get("kind") != "card"]
-            try:
-                row = notes[-1 if n == "last" else int(n) - 1]
-            except IndexError:
-                raise Refused(f"pad: there is no note {n} to pin") from None
-            lines = str(row.get("text") or "").split("\n")
-            title, text, src = lines[0].replace("**", ""), "\n".join(lines[1:]), {"note": row.get("at")}
-        elif act == "edit":
-            i, title, text = (args[1:] + ["", "", ""])[:3]
-            old = entry(i)
-            if not old:
-                raise missing(i)
-            if who != "you" and old.get("by") != who:
-                raise Refused(f"pad: entry {i} was written by {old.get('by')}; a session changes only its own entries. Write a new one instead.")
-            if blank(text):
-                raise Refused('pad: give the whole new text: group.sh pad <issue> <role> edit <id> "<title, or empty to keep it>" "<text>"')
-            at = now()
-            add({"id": i, "at": at, "edited": at, "edited_by": who, "title": (title if not blank(title) else str(old.get("title")))[:120], "text": text})
-            return f"changed {i} on the notepad"
-        elif act == "remove":
-            i = args[1] if len(args) > 1 else ""
-            if who != "you":
-                raise Refused("pad: only the user removes an entry, in the window")
-            if not entry(i):
-                raise missing(i)
-            add({"id": i, "at": now(), "removed": True})
-            return f"removed {i} from the notepad"
-        else:
-            rest = args[1:] if act == "write" else args
-            title, text, s, fl = (rest + ["", "", "null", "null"])[:4]
-            src, files = json.loads(s or "null"), json.loads(fl or "null")
-            if blank(title) or (blank(text) and files is None):
-                raise Refused('pad: give a title and the text: group.sh pad <issue> <role> "<title>" "<text>"')
-        i = "n%d" % (f.read_bytes().count(b"\n") + 1)
-        add({"id": i, "at": now(), "by": who, "title": title[:120], "text": text, **({"source": src} if src is not None else {}),
-             **({"files": files} if files is not None else {})})
-        return f"saved on the notepad as {i}"
+    act, by = (args[0] if args else ""), author(who)
+    if act == "edit":
+        return edit(g, by, args[1:])
+    if act == "remove":
+        raise Refused("pad: only the user removes a task document, in the window")
+    if act == "pin":
+        title, text = pinned(g, args[1] if len(args) > 1 else "last")
+    else:
+        rest = args[1:] if act == "write" else args
+        title, text, _, fl = (rest + ["", "", "null", "null"])[:4]
+        files = json.loads(fl or "null") or []
+        kept = [str(f.get("path")) for f in files if isinstance(f, dict)]
+        text += f"\n\nFiles kept with it: {', '.join(kept)}" if kept else ""
+        if blank(title) or blank(text):
+            raise Refused('pad: give a title and the text: group.sh pad <issue> <role> "<title>" "<text>"')
+    return f"saved in the task documents as {done(task_docs.add(g, by, title, text))['slug']}"
 
 
 def main(argv):
     g, args = Path(argv[0]), argv[1:]
     try:
         if (not args or args[0] not in ("you", "json")) and R.load(g / "group.json", {}).get("front") != "ai_sloth":
-            raise Refused("pad: the notepad is for tasks started with ai_sloth")
+            raise Refused("pad: the task documents are for tasks started with ai_sloth")
         if not args:
             sys.stdout.write(listing(g))
         elif args[0] == "json":

@@ -8,7 +8,6 @@ function watchComments(ed, where) {
   ed.onDidChangeModel(() => paintReviewComments());
   ed.addAction({ id: 'sloth.comment-add', label: 'Add comment', contextMenuGroupId: 'navigation', contextMenuOrder: 2, run: (x) => startComment(x, 'review') });
   ed.addAction({ id: 'sloth.ask-chat', label: 'Ask in chat', contextMenuGroupId: 'navigation', contextMenuOrder: 4, precondition: 'editorHasSelection', run: (x) => askInChat(x) });
-  ed.addAction({ id: 'sloth.note-add', label: 'Add note', contextMenuGroupId: 'navigation', contextMenuOrder: 3.5, run: (x) => startComment(x, 'note') });
   ed.addAction({ id: 'sloth.comment-info', label: 'Add info', contextMenuGroupId: 'navigation', contextMenuOrder: 3, run: (x) => startComment(x, 'info') });
 }
 
@@ -24,7 +23,22 @@ async function refreshComments() {
   paintProblems();
   paintFindings();
   paintChatComments();
+  paintScmComments();
+  paintScm();
   Tabs.paint();
+}
+
+const CM_KINDS = { info: ['Information', 'info'], review: ['Review', 'comment'] };
+const shownComments = () => CM.list.filter((c) => CM_SHOWN.includes(c.status)).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
+const commentsOn = (file) => CM.list.filter((c) => CM_SHOWN.includes(c.status) && c.file === file).length;
+function paintScmComments() {
+  const rows = shownComments(), dim = 'shrink-0 text-label-small text-on-surface-variant';
+  foldSum('comments', rows.length ? plural(rows.length, 'comment') : '', true, rows.length);
+  keyed($('#grp-comments'), [rows], () => (rows.length ? M3.list({ label: 'Comments', onSelect: (id) => { const c = CM.list.find((x) => x.id === id); if (c) openFileBeside(c.file, c.line); },
+    items: rows.map((c) => { const [kind, icon] = CM_KINDS[c.kind] || [capital(c.kind || 'comment'), 'comment'];
+      return { id: c.id, icon, iconClass: c.blocking ? 'text-fail-icon' : c.kind === 'info' ? 'text-on-surface-variant' : 'text-warn-icon', label: c.body.split('\n')[0],
+        title: `${c.file}:${c.line} · ${kind}${c.blocking ? ' · blocking' : ''}\n${c.body}`, trailing: h('span', { class: `${dim} font-mono`, text: `${c.file.split('/').pop()}:${c.line}` }) }; }) })
+    : h('div', { class: 'quiet pad-none', text: 'No comments.' })));
 }
 
 const mineOn = (info) => {
@@ -42,10 +56,6 @@ function paintReviewComments() {
     info.marks = ed.createDecorationsCollection(mine.filter((c) => c.line <= lines).map((c) => ({ range: new monaco.Range(c.line, 1, c.line, 1),
       options: { glyphMarginClassName: `cm-mark ${c.blocking ? 'text-fail-icon' : c.kind === 'info' ? 'text-on-surface-variant' : 'text-warn-icon'}`,
         glyphMarginHoverMessage: { value: `${c.kind === 'info' ? 'Information' : c.blocking ? 'Blocking review comment' : 'Review comment'}: ${c.body.slice(0, 120)}` } } })));
-    const at = info.where(), notes = typeof TD === 'undefined' || !at ? [] : TD.notes.filter((n) => n.file && n.status !== 'done' && at.names.includes(n.file) && at.side === 'new' && n.line <= lines);
-    info.notes?.clear();
-    info.notes = ed.createDecorationsCollection(notes.map((n) => ({ range: new monaco.Range(n.line, 1, n.line, 1),
-      options: { glyphMarginClassName: 'cm-mark text-primary', glyphMarginHoverMessage: { value: `Note ${n.id}: ${n.body.slice(0, 120)}` } } })));
     for (const c of mine) if (c.line <= lines) addZone(ed, info, c.line, commentCard(c));
     if (CM.adding && CM.adding.ed === ed && CM.adding.line <= lines) addZone(ed, info, CM.adding.line, CM.adding.box);
   }
@@ -138,14 +148,13 @@ function startComment(ed, kind) {
   const info = CM.editors.get(ed), at = info?.where(), line = ed.getPosition()?.lineNumber;
   if (!at || !line) return;
   const stop = () => { CM.adding = null; paintReviewComments(); };
-  const note = kind === 'note', what = note ? 'note' : kind === 'info' ? 'information' : 'comment';
-  const head = h('div', { class: 'flex items-center gap-2 text-label-medium text-on-surface-variant' }, M3.avatar({ initials: 'Y', size: 24 }), `New ${what} on line ${line}`);
-  const box = commentEditor({ head, placeholder: `Leave ${note ? 'a note' : kind === 'info' ? 'information' : 'a comment'}`, label: note ? 'Add note' : kind === 'info' ? 'Add information' : 'Comment', onCancel: stop, onSave: async (text) => {
-    const r = note ? await api.call('note_add', { body: text, file: at.names.at(-1), line }) : await api.call('comment_add', { file: at.names.at(-1), line, body: text, kind, side: at.side });
+  const plain = kind === 'info';
+  const head = h('div', { class: 'flex items-center gap-2 text-label-medium text-on-surface-variant' }, M3.avatar({ initials: 'Y', size: 24 }), `New ${plain ? 'information' : 'comment'} on line ${line}`);
+  const box = commentEditor({ head, placeholder: plain ? 'Leave information: no action needed, never blocks' : 'Leave a comment', label: plain ? 'Add information' : 'Comment', onCancel: stop, onSave: async (text) => {
+    const r = await api.call('comment_add', { file: at.names.at(-1), line, body: text, kind, side: at.side });
     if (!r?.ok) { status(r?.error || 'The comment was not kept.', 'bad'); return; }
     CM.adding = null;
     CM.key = '';
-    if (note) { TD.key = ''; await refreshTaskDocs(); status(`Note ${r.note.id} added.`, 'ok'); return; }
     await refreshComments();
     status(`${kind === 'info' ? 'Information comment' : 'Comment'} ${r.comment.id} added.`, 'ok');
   } });
@@ -160,12 +169,12 @@ const commentRows = () => CM.list.filter((c) => CM_SHOWN.includes(c.status) && c
 addEventListener('DOMContentLoaded', refreshComments);
 
 function askInChat(ed) {
-  const at = CM.editors.get(ed)?.where(), sel = ed.getSelection();
-  if (!at || !sel) return;
+  const sel = ed.getSelection(), model = ed.getModel();
+  if (!sel || !model) return;
+  const file = CM.editors.get(ed)?.where()?.names.at(-1) || model.uri.path.replace(/^\//, '');
   const first = sel.startLineNumber, last = sel.endColumn === 1 && sel.endLineNumber > first ? sel.endLineNumber - 1 : sel.endLineNumber;
-  msg.value = `${msg.value.trimEnd()}${msg.value.trim() ? ' ' : ''}${at.names.at(-1)}:${first}${last > first ? `-${last}` : ''} `;
-  msg.dispatchEvent(new Event('input', { bubbles: true }));
-  msg.focus();
+  const code = model.getValueInRange(new monaco.Range(first, 1, last, model.getLineMaxColumn(last)));
+  REPLY.ask(`file:${file}#L${first}${last > first ? `-L${last}` : ''}\n${code}`);
 }
 
 function openFindings(id = null) {

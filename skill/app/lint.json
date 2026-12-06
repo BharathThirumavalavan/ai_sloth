@@ -1,5 +1,5 @@
 {
-  "description": "Lint at app level. lint_run runs, in each repository: (1) the app's own lint check (the rules in the Lint guidelines notepad, as alpha-int's rules.py does today), then (2) the repository's own lint command from the first framework below whose detect matches. A repository that matches none shows 'no lint command for <repository>'; the session never makes up rules. The first run happens when the task folder is made; its findings are the baseline, hidden by default, so only new problems show. Lint never locks anything: failures go under Not verified yet and on the Publish card. During Implement it runs after each slice (lint only).",
+  "description": "Lint at app level. lint_run runs, in each repository: (1) the app's own lint check (the rules in the Lint guidelines, as alpha-int's rules.py does today), then (2) the repository's own lint command from the first framework below whose detect matches. A repository that matches none shows 'no lint command for <repository>'; the session never makes up rules. The first run happens when the task folder is made; its findings are the baseline, hidden by default, so only new problems show. Lint never locks anything: failures go under Not verified yet and on the Publish card. During Implement it runs after each slice (lint only).",
   "frameworks": [
     {
       "framework": "react",

@@ -6,7 +6,7 @@ Object.defineProperty(D, 'code', { get: () => G.get(D.fileGroup)?.code ?? null }
 const base = (p) => String(p).split('/').pop();
 const folderOf = (p) => p.slice(0, p.lastIndexOf('/') + 1);
 const STAGES = { staged: 'Index', changes: 'Working Tree' };
-const noteTitle = (id) => (!id ? 'Notepad' : id === 'words' ? 'Words used in this task' : S.st?.pad?.find((e) => e.id === id)?.title || 'Note');
+const noteTitle = (id) => (!id ? 'Docs' : id === 'words' ? 'Words used in this task' : S.st?.pad?.find((e) => e.id === id)?.title || 'Doc');
 const inFolder = (abs) => { const root = `${S.st?.cwd || ''}/`; return root !== '/' && abs.startsWith(root) ? abs.slice(root.length) : null; };
 const diffRel = (t) => (t.repo === S.st?.cwd ? t.path : inFolder(`${t.repo}/${t.path}`));
 const crumbsOf = (rel) => rel.split('/').map((text, i, all) => ({ text, reveal: all.slice(0, i + 1).join('/') }));
@@ -161,7 +161,7 @@ function groupOnPage(id) {
   const float = h('div', { class: 'page-actions pointer-events-auto absolute bottom-6 right-6 flex items-end gap-3', role: 'toolbar', 'aria-label': 'Page actions' }, groups, fab);
   const centre = h('div', { class: 'page-actions pointer-events-auto absolute bottom-6 left-1/2 flex -translate-x-1/2' });
   const pill = withId(M3.actionPill({ label: 'The selection', actions: [{ id: 'copy-all', icon: 'content_copy', label: 'Copy all', onClick: () => copyAll(id) },
-    { id: 'copy-pad', icon: 'note_stack_add', label: 'Copy to notepad', onClick: () => copyToPad(id) }] }), null, { class: 'sel-pill pointer-events-auto absolute top-3 left-1/2 -translate-x-1/2' });
+    { id: 'copy-pad', icon: 'note_stack_add', label: 'Copy to a doc', onClick: () => copyToPad(id) }] }), null, { class: 'sel-pill pointer-events-auto absolute top-3 left-1/2 -translate-x-1/2' });
   pill.hidden = true;
   const over = h('div', { class: 'page-over pointer-events-none absolute inset-0 z-10' }, pill, centre, float);
   body.append(over);
@@ -283,7 +283,7 @@ function paintTabs() {
   keyed($('#grp-editors'), rows.map((r) => [r.gid, r.t.key, r.name, r.on && r.gid === l.focus, r.dirty]), () => (rows.length ? rows.map(({ t, gid, T, name, on, dirty }) => h('div', {
     class: `ed-row group/ed state-layer mx-2 flex h-7 shrink-0 cursor-pointer select-none items-center gap-2 rounded-full pr-0.5 pl-3 font-sans text-label-large text-on-surface current:bg-primary-container current:text-label-large-emphasized current:text-on-primary-container${on && gid === l.focus ? ' current' : ''}${dirty ? ' dirty' : ''}`,
     role: 'button', tabindex: 0, 'data-key': t.key, 'data-group': gid, title: T.title(t) }, T.icon(t), h('span', { class: 'ed-name min-w-0 shrink truncate', text: name }),
-  h('span', { class: 'ed-dir min-w-0 flex-1 truncate text-label-small text-on-surface-variant', text: t.kind === 'note' ? 'notepad' : t.kind === 'diff' ? `${base(t.repo)} · ${T.note(t)}` : T.path ? folderOf(T.title(t)).replace(/\/$/, '') : '' }),
+  h('span', { class: 'ed-dir min-w-0 flex-1 truncate text-label-small text-on-surface-variant', text: t.kind === 'note' ? 'docs' : t.kind === 'diff' ? `${base(t.repo)} · ${T.note(t)}` : T.path ? folderOf(T.title(t)).replace(/\/$/, '') : '' }),
   withId(M3.iconButton({ icon: dirty ? 'circle' : 'close', label: dirty ? `Close ${name}: not saved, asks first` : `Close ${name} (ctrl+w)` }), null, { 'data-close': t.key, class: dirty ? null : 'invisible group-hover/ed:visible group-focus-within/ed:visible' })))
     : h('div', { class: 'px-5 py-1 text-body-small text-on-surface-variant', text: 'No open editors' })));
   const nowRow = $('#grp-editors .current');
@@ -446,8 +446,6 @@ function codeEditor(g, monaco) {
   g.codeEl = h('div', { class: 'code-host' });
   g.code = monaco.editor.create(g.codeEl, { ...Editor.OPTIONS, readOnly: true, glyphMargin: true });
   Editor.endMark(g.code, 'End of file');
-  g.code.addAction({ id: 'sloth.pad', label: 'Add to notepad', contextMenuGroupId: '9_cutcopypaste', contextMenuOrder: 9, precondition: 'editorHasSelection',
-    run: (ed) => pinFile(g.doc, ed.getModel().getValueInRange(ed.getSelection()).trim()) });
   watchComments(g.code, () => (g.codeKey?.startsWith('file:') ? { names: [g.codeKey.slice(5)], side: 'new' } : null));
   return g.code;
 }
@@ -488,7 +486,7 @@ function filePage(g, draw) {
       const picked = String(getSelection()).trim();
       if (!picked || !e.target.closest('.fv-md')) return;
       e.preventDefault();
-      M3.menu({ label: 'The selection', items: [{ value: 'pad', label: 'Add to notepad', onClick: () => pinFile(g.doc, picked) }] }).open(g.fileBody, M3.atPointer(e));
+      M3.menu({ label: 'The selection', items: [{ value: 'pad', label: 'Keep as a doc', onClick: () => pinFile(g.doc, picked) }] }).open(g.fileBody, M3.atPointer(e));
     });
   }
   g.doc = g.find = null;
@@ -659,9 +657,14 @@ const rowMenu = (e, row, label, items) => { e.preventDefault(); M3.menu({ label,
 function titleLine(title, rename, inset = true) {
   const f = M3.textField({ label: 'Title', value: title, variant: 'heading' }), input = f.input;
   f.classList.add('title-line', 'shrink-0', 'pt-4', 'pb-2', ...(inset ? ['px-6'] : []));
-  if (!rename) { input.readOnly = true; return f; }
+  input.readOnly = true;
+  if (!rename) return f;
+  const box = ['-mx-2', 'px-2', 'rounded-extra-small', 'outline-1', 'outline-solid', 'outline-primary'], naming = (on) => { input.readOnly = !on; input.classList.toggle('cursor-pointer', !on); box.forEach((c) => input.classList.toggle(c, on)); };
+  naming(false);
+  input.title = 'Click to rename';
+  input.addEventListener('focus', () => naming(true));
   input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') input.value = title; if (e.key === 'Enter' || e.key === 'Escape') input.blur(); });
-  input.addEventListener('blur', () => { const to = input.value.trim(); if (to && to !== title) rename(to); else input.value = title; });
+  input.addEventListener('blur', () => { naming(false); const to = input.value.trim(); if (to && to !== title) rename(to); else input.value = title; });
   return f;
 }
 
@@ -683,8 +686,8 @@ async function pinFile(f, picked) {
   if (!f || !picked) return null;
   if (f.private) return status('Not added: this file is never shown to a session.', 'bad');
   const r = await api.call('pad_add', { title: `From ${f.name}`, text: f.prose || /\.md$/i.test(f.name) ? picked : `\`\`\`\n${picked}\n\`\`\`` });
-  if (r.ok) refreshState(true);
-  return status(r.ok ? 'Added to the notepad.' : `Not added to the notepad: ${r.error || 'it was refused.'}`, r.ok ? 'ok' : 'bad');
+  if (r.ok) { refreshState(true); refreshTaskDocs(); }
+  return status(r.ok ? 'Kept as a doc.' : `Not kept as a doc: ${r.error || 'it was refused.'}`, r.ok ? 'ok' : 'bad');
 }
 
 const TEXT_ROOT = { pad: '#pad-body', file: '.fv-md', chat: '#items' };

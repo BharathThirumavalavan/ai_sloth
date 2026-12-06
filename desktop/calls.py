@@ -11,6 +11,7 @@ import disk
 import settings as SET
 import note_words as NW
 import notepad_mcp as NM
+import task_docs
 
 GROUP = Path(db.__file__).resolve().parent / "group.sh"
 WORD = re.compile(r"[a-z][a-z0-9-]{0,40}")
@@ -105,9 +106,12 @@ def activity_card(g, row):
 
 
 def address_read(issue, g, address):
+    if str(address).startswith("doc:"):
+        doc, why = task_docs.at_address(Path(g), address)
+        return {"ok": True, "module": "doc", "doc": doc} if doc else {"ok": False, "status": f"Not opened: {why}"}
     m = ADDRESS.fullmatch(str(address))
     if not m:
-        return {"ok": False, "status": "Not opened: this address is not decision:<id> or activity:<id>."}
+        return {"ok": False, "status": "Not opened: this address is not decision:<id>, activity:<id> or doc:<slug>."}
     module, rid = m.groups()
     found = [r for r in (db.list_decisions(g) if module == "decision" else db.list_activity(g)) if r["id"] == rid] if has_words(g) else []
     if not found:

@@ -2,7 +2,7 @@
 
 const HELP = { pages: null, said: '', page: 'index', heading: null, fallback: false, query: null };
 const HELP_FOR = { chat: 'chat', code: 'files', file: 'files', doc: 'files', search: 'search', results: 'search', scm: 'source-control', diff: 'source-control',
-  notes: 'notes', note: 'notes', taskdoc: 'notes', rules: 'rules', skills: 'skills', skill: 'skills', session: 'sessions', shell: 'terminal',
+  notes: 'docs', note: 'docs', taskdoc: 'docs', rules: 'guidelines', skills: 'skills', skill: 'skills', session: 'sessions', shell: 'terminal',
   progress: 'progress', issue: 'progress', issues: 'progress', comments: 'review', settings: 'settings' };
 const headingSlug = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 

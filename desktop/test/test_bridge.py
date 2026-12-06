@@ -13,6 +13,7 @@ HERE = Path(__file__).resolve().parent
 D = Path(tempfile.mkdtemp(prefix="sloth-bridge-", dir=os.environ.get("SLOTH_TEST_TMP")))
 os.environ.update(HC=str(HERE / "fake_hc.py"), FAKE_HC_DIR=str(D))
 os.environ["CLAUDE_GROUP_CONFIG"] = str(D / "config" / "config.json")
+os.environ["AI_SLOTH_BACKUPS"] = str(D / "backups")
 sys.path.insert(0, str(HERE.parent))
 import bridge
 import comments as RC
@@ -402,22 +403,20 @@ check("the chat shows one line per answered question instead of the question, wi
       [(i["type"], i["kind"], i["line"], i["opens"], i["points_to"]) for i in lines],
       [("activity", "question", "Which one?: Emails only — texts later", "activity:a-1", "msg:n1"), ("activity", "question", "Keep the old server?: Rejected", "activity:a-2", "msg:n2")])
 
-check("the user's note is kept, with an id", bridge.pad_add("sloth-t", S, "How to run the tests", "pnpm test")["id"], "n1")
+check("the user's entry is kept as a task document, its slug the id", bridge.pad_add("sloth-t", S, "How to run the tests", "pnpm test")["id"], "how-to-run-the-tests")
 bridge.pad_add("sloth-t", S, "Second", "x", {"note": "2026-11-18T10:00:00Z"})
-bridge.pad_remove("sloth-t", S, "n1")
-check("a removed entry is gone from the notepad; a pinned one keeps where it came from",
-      [(e["id"], e["title"], e["by"], e["source"]) for e in bridge.state("sloth-t", S)["pad"]], [("n2", "Second", "you", {"note": "2026-11-18T10:00:00Z"})])
-with open(S / "notepad.jsonl", "a") as fh:
-    fh.write(json.dumps({"id": "n2", "at": "2026-11-18T11:00:00Z", "edited": "2026-11-18T11:00:00Z", "edited_by": "builder", "title": "Second, corrected", "text": "y"}) + "\n")
-check("a changed entry shows its newest title and text, keeps its place and who wrote it first",
-      [(e["id"], e["title"], e["text"], e["by"], e["edited"]) for e in bridge.state("sloth-t", S)["pad"]], [("n2", "Second, corrected", "y", "you", "2026-11-18T11:00:00Z")])
-r = bridge.pad_edit("sloth-t", S, "n2", "", "changed by the user")
-check("the user changes an entry: its text is the new one, its title and place stay; an empty change and a gone entry are refused in words",
-      (r["ok"], [(e["id"], e["title"], e["text"]) for e in bridge.state("sloth-t", S)["pad"]], bridge.pad_edit("sloth-t", S, "n2", "", " ")["ok"], bridge.pad_edit("sloth-t", S, "n1", "", "x")["status"]),
-      (True, [("n2", "Second, corrected", "changed by the user")], False, "That notepad entry is gone already."))
+gone = bridge.pad_remove("sloth-t", S, "how-to-run-the-tests")
+check("a removed document is gone with a copy kept; what is left is listed with who wrote it",
+      ([(e["id"], e["title"], e["by"]) for e in bridge.state("sloth-t", S)["pad"]], gone["status"], Path(gone["kept"]).exists()),
+      ([("second", "Second", "user")], "Removed the document; a copy is kept.", True))
+r = bridge.pad_edit("sloth-t", S, "second", "Second, corrected", "changed by the user")
+check("the user changes a document: new title and text, same place; an empty change and a gone document are refused in words",
+      (r["ok"], [(e["id"], e["title"], e["text"]) for e in bridge.state("sloth-t", S)["pad"]], bridge.pad_edit("sloth-t", S, "second", "", " ")["ok"],
+       bridge.pad_edit("sloth-t", S, "how-to-run-the-tests", "", "x")["status"]),
+      (True, [("second", "Second, corrected", "changed by the user")], False, "That document is gone already."))
 check("with no title the first line of the text is the title; with nothing at all there is nothing to save",
       (bridge.pad_add("sloth-t", S, " ", "## Run the tests\npnpm test")["status"], bridge.pad_add("sloth-t", S, "", " ")["ok"]),
-      ("Saved on the notepad: Run the tests.", False))
+      ("Saved in the task documents: Run the tests.", False))
 
 def session_writes(i):
     return subprocess.run([str(bridge.SKILL / "scripts" / "group.sh"), "pad", "sloth-t", "coordinator", f"From a session {i}", "x"], capture_output=True,
@@ -1247,7 +1246,7 @@ check("notepads: an empty folder is an empty list", ({bridge.notepad_remove("g",
 check("notepads: a new one is made; a second of the same name, either kind, is refused",
       [bridge.notepad_new("g", SG, n, t)["status"] for n, t in (("Planning guidelines.md", "# Plan\n"), ("code_guidelines-2.html", "<h1>Code</h1>"),
                                                                  ("Planning guidelines.html", ""))] + [(NP / "Planning guidelines.md").read_text()],
-      ["Made the notepad Planning guidelines.", "Made the notepad code_guidelines-2.", "There is a notepad called Planning guidelines already.", "# Plan\n"])
+      ["Made the guideline Planning guidelines.", "Made the guideline code_guidelines-2.", "There is a guideline called Planning guidelines already.", "# Plan\n"])
 (NP / "notes.txt").write_text("not a notepad\n")
 check("notepads: listed A to Z whatever the case; other files are left out",
       [n["name"] for n in bridge.notepads_list("g", SG)["notepads"]], ["code_guidelines-2.html", "Planning guidelines.md"])
@@ -1256,7 +1255,7 @@ check("notepads: read gives the text; write replaces it", (bridge.notepad_read("
       ("# Plan\n", True, "# Plan\n| a | b |\n"))
 check("notepads: a new rule line gets its id from the engine on save, and the window is told",
       (bridge.notepad_write("g", SG, "Planning guidelines.md", "# Plan\n- No TODO left. `check: todo`\n")["status"], (NP / "Planning guidelines.md").read_text()),
-      ("Saved the notepad Planning guidelines. New rules got the ids C1.", "# Plan\n- C1 No TODO left. `check: todo`\n"))
+      ("Saved the guideline Planning guidelines. New rules got the ids C1.", "# Plan\n- C1 No TODO left. `check: todo`\n"))
 broken = "# Plan\n- C2 Nothing. `check: no-such-checker`\n"
 said = bridge.notepad_write("g", SG, "Planning guidelines.md", broken)
 check("notepads: a rule line the engine cannot read refuses the save and says where; check says the same and writes nothing",
@@ -1267,29 +1266,29 @@ check("notepads: a rule line the engine cannot read refuses the save and says wh
 check("notepads: one the user named by hand the way the engine allows is listed and read; a new one takes letters, digits, spaces, - and _ only",
       ([n["name"] for n in bridge.notepads_list("g", SG)["notepads"]], bridge.notepad_read("g", SG, "Rules (v2).md")["text"],
        [bridge.notepad_new("g", SG, n, "x")["status"] for n in ("Rules (v3).md", "x..md")], bridge.notepad_remove("g", SG, "Rules (v2).md")["ok"]),
-      (["code_guidelines-2.html", "Planning guidelines.md", "Rules (v2).md"], "# two\n", ["A notepad's name is letters, digits, spaces, - and _, then .md or .html."] * 2, True))
+      (["code_guidelines-2.html", "Planning guidelines.md", "Rules (v2).md"], "# two\n", ["A guideline's name is letters, digits, spaces, - and _, then .md or .html."] * 2, True))
 BAD_NAMES = ("../config.md", "a/b.md", "/etc/passwd.md", "..md", ".md", ".hidden.md", " lead.md", "x.txt", "x.MD", "x", "")
 check("notepads: a name with a path, dots, a leading space or another ending is refused by every call; nothing is written outside",
       {r for n in BAD_NAMES for r in (bridge.notepad_read("g", SG, n).get("error"), bridge.notepad_write("g", SG, n, "x")["status"],
                                       bridge.notepad_new("g", SG, n, "x")["status"], bridge.notepad_remove("g", SG, n)["status"])}
       | {(D / "settings" / "config.md").exists(), (D / "b.md").exists()},
-      {"A notepad's name is letters, digits, spaces, - and _, then .md or .html.", False})
+      {"A guideline's name is letters, digits, spaces, - and _, then .md or .html.", False})
 (D / "outside.md").write_text("secret\n")
 (NP / "Out.md").symlink_to(D / "outside.md")
 check("notepads: remove never deletes through a link that leads out of the folder",
-      [bridge.notepad_remove("g", SG, "Out.md")["status"], (D / "outside.md").read_text()], ["That notepad is not in the notepads folder.", "secret\n"])
+      [bridge.notepad_remove("g", SG, "Out.md")["status"], (D / "outside.md").read_text()], ["That guideline is not in the Guidelines folder.", "secret\n"])
 (NP / "Out.md").unlink()
 (NP / "Big.md").write_bytes(b"x" * (bridge.NOTEPAD_MAX + 1))
 check("notepads: too large is not shown and not saved; a missing one is not written",
       [bridge.notepad_read("g", SG, "Big.md"), bridge.notepad_write("g", SG, "Planning guidelines.md", "x" * (bridge.NOTEPAD_MAX + 1))["status"],
        bridge.notepad_write("g", SG, "Gone.md", "x")["status"], (NP / "Gone.md").exists()],
-      [{"error": "Big.md is larger than 512 KB, so it is not shown."}, "Not saved: a notepad holds at most 512 KB.", "There is no notepad called Gone.md.", False])
+      [{"error": "Big.md is larger than 512 KB, so it is not shown."}, "Not saved: a guideline holds at most 512 KB.", "There is no guideline called Gone.md.", False])
 gone = bridge.notepad_remove("g", SG, "code_guidelines-2.html")
 check("notepads: remove takes the file out once, keeping a copy in the backups folder",
       [gone["status"], Path(gone["kept"]).exists(), bridge.notepad_remove("g", SG, "code_guidelines-2.html")["status"],
        (NP / "code_guidelines-2.html").exists()],
-      ["Removed the notepad code_guidelines-2; a copy is kept.", True,
-       "There is no notepad called code_guidelines-2.html.", False])
+      ["Removed the guideline code_guidelines-2; a copy is kept.", True,
+       "There is no guideline called code_guidelines-2.html.", False])
 bridge.notepad_new("g", SG, "Old name.md", "x")
 renamed = bridge.notepad_rename("g", SG, "Old name.md", "New name.md")
 check("notepads: rename moves the file to the new name; a taken, missing or bad name is refused",
@@ -1297,8 +1296,8 @@ check("notepads: rename moves the file to the new name; a taken, missing or bad 
        bridge.notepad_rename("g", SG, "Old name.md", "Other.md")["status"],
        bridge.notepad_rename("g", SG, "New name.md", "New name.md")["status"],
        bridge.notepad_rename("g", SG, "New name.md", "../x.md")["ok"]],
-      [{"ok": True, "status": "Renamed the notepad to New name.", "name": "New name.md"}, True, False,
-       "There is no notepad called Old name.md.", "There is a notepad called New name.md already.", False])
+      [{"ok": True, "status": "Renamed the guideline to New name.", "name": "New name.md"}, True, False,
+       "There is no guideline called Old name.md.", "There is a guideline called New name.md already.", False])
 bridge.R.SET.CONFIG = REAL_CONFIG
 shown = bridge.call("g", SG, "rules_show", {})
 check("rules_show: the shipped notepads' rules in the test's settings folder, none wrong, and the notepads by file name for their tabs",
@@ -1437,15 +1436,7 @@ ND.mkdir()
 (D / "nd-work" / "src").mkdir(parents=True)
 (D / "nd-work" / "src" / "a.ts").write_text("x\n" * 12)
 (ND / "group.json").write_text(json.dumps({"cwd": {"coordinator": str(D / "nd-work")}}))
-check("no notes, no docs yet", (bridge.notes_list("g", ND), bridge.taskdocs_list("g", ND)), ({"ok": True, "notes": []}, {"ok": True, "docs": []}))
-n1 = bridge.note_add("g", ND, "  Remember the retry  ")["note"]
-n2 = bridge.note_add("g", ND, "Look at this", file="src/a.ts", line=12)["note"]
-check("a note is task-wide or on a line, by the user, open", (n1["id"], n1["body"], n1["by"], n1["status"], "file" in n1, n2["id"], n2["file"], n2["line"]), ("n1", "Remember the retry", "user", "open", False, "n2", "src/a.ts", 12))
-check("bad notes are refused", [bridge.note_add("g", ND, b, file=f, line=l)["ok"] for b, f, l in (("", None, None), ("x", "../a", 1), ("x", "/a", 1), ("x", "a", 0), ("x", "a", None))], [False] * 5)
-check("done, reopen, edit and delete change the note's row; a deleted one keeps its row in the database", (bridge.note_do("g", ND, "n1", "done")["note"]["status"], bridge.note_do("g", ND, "n1", "reopen")["note"]["status"],
-      bridge.note_do("g", ND, "n1", "edit", "Remember the retry, twice")["note"]["body"], bridge.note_do("g", ND, "n2", "delete")["ok"],
-      [n["id"] for n in bridge.notes_list("g", ND)["notes"]], [(n["id"], n["status"]) for n in bridge.TD.query(ND, bridge.TD.note_rows)], bridge.note_do("g", ND, "n2", "done")["ok"]),
-      ("done", "open", "Remember the retry, twice", True, ["n1"], [("n1", "open"), ("n2", "deleted")], False))
+check("no docs yet, and the old notes calls are gone", (bridge.taskdocs_list("g", ND), {"notes_list", "note_add", "note_do"} & set(bridge.COMMANDS)), ({"ok": True, "docs": []}, set()))
 d1 = bridge.taskdoc_add("g", ND, "Design: the retry", "# Retry\n\n```mermaid\nflowchart LR\n  a --> b\n```\n", "How the retry works")["doc"]
 d2 = bridge.taskdoc_add("g", ND, "Design: the retry", "second")["doc"]
 check("a doc gets a slug from its title, a second one a number; the index and the files agree", (d1["slug"], d2["slug"], d1["by"], [e["slug"] for e in bridge.taskdocs_list("g", ND)["docs"]],

@@ -212,7 +212,7 @@ build_prompt() {
 
 - You are the session named $role (role card: $card) of an ai_sloth task ($issue), one of these sessions: $(jq -r '(.roles // ["coordinator"]) | join(", ")' "$G/group.json").
   The user talks to the team through the ai_sloth window: its chat, plan, steps, changed files with their
-  diffs and code review, each session's screen, the notepad and the Secrets screen.
+  diffs and code review, each session's screen, the task's documents and the Secrets screen.
   Where your role card speaks of a terminal app, in this task that is the ai_sloth window.
 - Your folder (the code): $(cfg "cwd.$role"). The task's group folder: $G (notes/, reports/, points/, the plan,
   decisions.md). Nothing else on this machine is the task's.
@@ -220,9 +220,9 @@ build_prompt() {
   \`$HC send $issue-<name> "<message>"\`, read its screen with \`$HC read --lines 80 $issue-<name>\`, and see which
   are running with \`$HC ls --label group=$issue\`. One that stopped is missing there: bring it back with
   \`$SKILL/scripts/group.sh restart $issue <name>\` (it keeps its history).
-- Notepad: the user reads it in the window. Use your tools mcp__notepad__read, mcp__notepad__write and
+- Task documents: the user reads them in the window. Use your tools mcp__notepad__read, mcp__notepad__write and
   mcp__notepad__edit for every report and anything to come back to (details further down).
-- Global notepads, the user's guidelines for every task: $("$PY" "$SKILL/scripts/rules.py" names 2>/dev/null || echo "none (they could not be read)").
+- Guidelines, the user's rules for every task: $("$PY" "$SKILL/scripts/rules.py" names 2>/dev/null || echo "none (they could not be read)").
   Read each one in full with mcp__notepad__guidelines (its name) before you plan or write code, and follow them.
   Only the user changes them, in the window; no session writes their folder. A line that ends in a \`check:\` tag is
   also checked by machine: an edit that breaks a code rule is refused before it is written, the check after each
@@ -288,23 +288,24 @@ ENVIRONMENT
   (\`*.ts\`), \`grep -r --include='*.ts'\`, \`rg -g '*.ts'\`.
 - This group has one shared working folder: builder and tester work in the same files, and there is no separate
   tester copy. It is managed with ai_sloth, not claude-group.
-- The task has a notepad the user sees in the window and every session can use. You have three tools for it:
-  mcp__notepad__read, mcp__notepad__write (a title and the text, as markdown) and mcp__notepad__edit (the id of an
-  entry of your own and its whole new text). You change only entries you wrote; only the user removes one. The same from the shell: \`$SKILL/scripts/group.sh pad $issue\` reads it,
+- The task has documents the user sees in the window and every session can use. You have three tools for them:
+  mcp__notepad__read, mcp__notepad__write (a title and the text, as markdown) and mcp__notepad__edit (the id of a
+  document of your own and its whole new text). You change only documents you wrote; only the user removes one. The same from the shell: \`$SKILL/scripts/group.sh pad $issue\` reads them,
   \`... pad $issue <your role> "<title>" "<text>"\` writes, \`... pad $issue <your role> edit <id> "<title or
-  empty>" "<text>"\` changes an entry, \`... pad $issue <your role> pin last\` keeps a note you sent.
-- Every report goes on the notepad, so the user can read it in the window: a build report, a test report, a review,
-  a full run, an investigation, any answer too long for a note. Write it there as it is (change the same entry when
-  the report changes; do not add a second one), then send a short note that names the entry. A report file that a
-  note names is put on the notepad by the note command itself. The notepad also keeps what is worth coming back to:
-  a decision and its reason, a command that works, a finding. It is not a way to tell the user something happened:
-  that is still a note. The user writes and pins there too: read it when they point to it.
+  empty>" "<text>"\` changes a document, \`... pad $issue <your role> pin last\` keeps a note you sent.
+  A remark on one line of code is an info comment (mcp__notepad__add_comment with kind info), not a document.
+- Every report is a task document, so the user can read it in the window: a build report, a test report, a review,
+  a full run, an investigation, any answer too long for a note. Write it there as it is (change the same document when
+  the report changes; do not add a second one), then send a short note that names it. A report file that a
+  note names is made a document by the note command itself. The documents also keep what is worth coming back to:
+  a decision and its reason, a command that works, a finding. They are not a way to tell the user something happened:
+  that is still a note. The user writes and pins there too: read them when they point to one.
 - One web page only: the progress board (your role card calls it the issue board or the Tracker). Publish it as
   your role card says and save its link in group.json as "board". Change it only when a step of the task changes
   (plan agreed, built, tested, reviewed, done) or the list of points changes, never for a single note: every change
   costs model calls. Finished work is recorded on the board.
 - No Plan page, no Things done page and no Scratchpad. The ai_sloth window shows the plan, every note and every
-  report, and an answer too long for a note goes on the notepad or into a report file, with a short note that names
+  report, and an answer too long for a note goes in a task document or a report file, with a short note that names
   it. Skip every step of your role card that makes or fills those three pages; the tool for page comments is switched
   off; \`group.sh checked\` asks for no Things done entry.
 - A picture with a note (\`--with <file.json>\`, drawn under the note's text) when words are hard to follow: how
@@ -326,7 +327,7 @@ ENVIRONMENT
 - A screenshot or other picture file with a note: add \`--image <file>\` (png, jpg, gif or webp; 4 at most). The
   window shows it under the note's text, and the user can open it large.
 - Answer in the chat, not on a web page. The window draws a note's text, its tables, a note picture, attached
-  screenshots and the notepad, so use those. Make a web page (an Artifact) only when the user asks for one, or when
+  screenshots and the task's documents, so use those. Make a web page (an Artifact) only when the user asks for one, or when
   the answer cannot be shown that way (say why in the note that links to it). The progress board is the one
   standing page.
 
@@ -403,7 +404,7 @@ SECRETS
   local f; while IFS= read -r f; do printf '\n' >>"$out"; cat "$f" >>"$out"; done < <(jq -r '.sections[]' <<<"$PJ")
   if sloth; then
     local sr; sr="$("$PY" "$SKILL/scripts/rules.py" read "Session rules" 2>/dev/null | jq -r '.text // empty')" || sr=""
-    [ -z "$sr" ] || printf '\n## Session rules (the user'"'"'s notepad of that name, in full; they bind you in every task)\n\n%s\n' "$(sed '1{/^# /d}' <<<"$sr" | sed '/./,$!d')" >>"$out"
+    [ -z "$sr" ] || printf '\n## Session rules (the user'"'"'s guideline of that name, in full; they bind you in every task)\n\n%s\n' "$(sed '1{/^# /d}' <<<"$sr" | sed '/./,$!d')" >>"$out"
   fi
   [ -z "$st" ] || step_handoff "$role" >>"$out" || die "the handoff headings cannot be read (said above); $role was not started"
   echo "$out"
@@ -824,7 +825,7 @@ case "$cmd" in
     echo ok
     if sloth && [ -n "$rep" ] && [ -s "$rep" ]; then
       rt="$(basename "$rep")"
-      rid="$(jq -rs --arg t "$rt" '(map(select(.removed) | .id)) as $gone | map(select(.title == $t and (.removed | not) and (.id as $i | $gone | index($i) | not))) | .[0] | [.id, .by] | @tsv' "$G/notepad.jsonl" 2>/dev/null || true)"
+      rid="$("$0" pad "$issue" json 2>/dev/null | jq -r --arg t "$rt" 'map(select(.title == $t)) | .[0] | [.id, (.by | if . == "user" then "you" else ltrimstr("agent:") end)] | @tsv' 2>/dev/null || true)"
       if [ -n "${rid%%$'\t'*}" ]; then "$0" pad "$issue" "${rid#*$'\t'}" edit "${rid%%$'\t'*}" "" "$(cat "$rep")" >/dev/null || true
       else "$0" pad "$issue" "$from" "$rt" "$(cat "$rep")" >/dev/null || true; fi
     fi

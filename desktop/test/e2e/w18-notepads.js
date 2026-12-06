@@ -28,13 +28,12 @@ module.exports = (step, T) => {
       + '<script>parent.postMessage("script ran", "*"); document.getElementById("said").textContent = "a script ran"</script><img src="x" onerror="parent.postMessage(\'onerror ran\', \'*\')">');
     fs.writeFileSync(path.join(NP, 'not a notepad.txt'), 'left out');
     fs.writeFileSync(path.join(NP, 'Lint rules.json'), JSON.stringify({ version: 1, rules: [{ id: 'L1', words: 'No print calls', approved: 'w18', enforce: { python: { linter: 'ruff', rule: 'T201' } } }] }));
-    fs.appendFileSync(path.join(fx.g, 'notepad.jsonl'), `${JSON.stringify({ id: 'w18', at: fx.at(0), by: 'builder', title: 'A task note', text: 'only this task' })}\n`);
     await openRulesPart();
     await T.until('the notepads are listed', `document.querySelectorAll('#grp-notepads [role=option]').length === 4`, 5000);
     assert.deepEqual(await sideRows(), ['Agent rules', 'code guidelines', 'Lint rules', 'Planning guidelines'], 'A to Z whatever the case, Lint rules an ordinary row among them');
     await T.until('one Lint rules row with its count, no row per rule', `[...document.querySelectorAll('#grp-notepads [data-id="lint"]')].map((r) => [r.textContent, r.getAttribute('aria-selected')]).join() === 'gavelLint rules1,false'`, 5000);
     await T.openTab('notes');
-    await T.until('the task\'s own note is in Notes, and no notepad is', `!!document.querySelector('#grp-pad [data-pad="w18"]') && !document.querySelector('#grp-pad [data-pad^="global:"]')`, 5000);
+    await T.until('the Docs part lists no guideline', `!!document.querySelector('#grp-taskdocs') && !document.querySelector('#grp-taskdocs [data-id^="global:"]')`, 5000);
     await T.openTab('rules');
     await T.click('#grp-notepads [data-id="lint"]');
     await T.until('the rules tab shows the table', `document.querySelector('.doc-tab.on[data-tab-kind="rules"]') && document.querySelectorAll('.view-rules [data-rule]').length === 1`);
@@ -149,9 +148,9 @@ module.exports = (step, T) => {
     await T.click(ACT('note-more'));
     await T.until('the ⋮ menu offers Delete', `!!document.querySelector(${JSON.stringify(ROW('note-delete'))})`);
     await T.click(ROW('note-delete'));
-    await T.until('asks first', `!!document.querySelector(${JSON.stringify(ACT('note-delete-yes'))}) && !document.querySelector(${JSON.stringify(ACT('note-save'))})`);
+    await T.until('asks first', `[...document.querySelectorAll('dialog[open]')].some((d) => d.textContent.includes('Delete Review checklist?'))`);
     assert.equal(fs.existsSync(path.join(NP, 'Review checklist.md')), true, 'nothing deleted before the yes');
-    await T.click(ACT('note-delete-yes'));
+    await T.js(`[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent.trim() === 'Delete').click(); return 1`);
     await T.until('deleted: its tab and row are gone', `!document.querySelector('#grp-notepads [data-id="global:Review checklist.md"]') && !document.querySelector('.doc-tab[data-key="note:global:Review checklist.md"]')`);
     assert.equal(fs.existsSync(path.join(NP, 'Review checklist.md')), false);
   });

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-HELP = """The task's notepad as tools of a session's own (ai_sloth tasks): read it, write an entry, change an entry; the
-user's global notepads (rules.py), which a session only reads; and the task's saved secrets, used but never shown.
+HELP = """The task's documents as tools of a session's own (ai_sloth tasks): read them, write one, change one; the
+user's Guidelines (rules.py), which a session only reads; and the task's saved secrets, used but never shown.
 A small tool server over standard input and output (Model Context Protocol: one JSON message per line). It holds no
-rules of its own: every task notepad call runs `group.sh pad`, so the shell command and the tools can never disagree.
+rules of its own: every task document call runs `group.sh pad`, so the shell command and the tools can never disagree.
 
   notepad_mcp.py <group.sh> <issue> <role>"""
 import base64
@@ -22,35 +22,27 @@ import session_tools
 TEXT = {"type": "string"}
 TOOLS = [
     {"name": "read",
-     "description": "Read the task's notepad: every entry with its id, who wrote it and its text. The user sees the same notepad in the ai_sloth window.",
-     "inputSchema": {"type": "object", "properties": {}}},
+     "description": "Read the task's documents: every document with its id, who wrote it and its text. The user sees the same documents in the ai_sloth window. "
+                    "With an address, only that document, heading or lines.",
+     "inputSchema": {"type": "object", "properties": {
+         "address": {**TEXT, "description": "doc:<slug>, doc:<slug>#<heading>, or lines as doc:<slug>#L12 or doc:<slug>#L12-L20"}}}},
     {"name": "write",
-     "description": "Put a new entry on the task's notepad, where the user reads it in the ai_sloth window. Every report goes here "
-                    "(build, test, review, an investigation), written as markdown.",
+     "description": "Write a new task document, which the user reads in the ai_sloth window. Every report goes here "
+                    "(build, test, review, an investigation), written as markdown. A remark on one line of code is an info comment instead (add_comment).",
      "inputSchema": {"type": "object", "required": ["title", "text"], "properties": {
-         "title": {**TEXT, "description": "A short name for the entry, 120 characters at most"},
-         "text": {**TEXT, "description": "The entry itself, as markdown"}}}},
+         "title": {**TEXT, "description": "A short name for the document, 120 characters at most"},
+         "text": {**TEXT, "description": "The document itself, as markdown"}}}},
     {"name": "edit",
-     "description": "Replace the text of a notepad entry you wrote (its id comes from read, or from what write answered). The entry keeps its place; the user sees the new text.",
+     "description": "Replace the text of a task document you wrote (its id comes from read, or from what write answered). The user sees the new text.",
      "inputSchema": {"type": "object", "required": ["id", "text"], "properties": {
-         "id": {**TEXT, "description": "The entry's id, for example n3"},
+         "id": {**TEXT, "description": "The document's id, for example build-report"},
          "title": {**TEXT, "description": "A new title; leave out to keep the old one"},
          "text": {**TEXT, "description": "The whole new text, as markdown"}}}},
     {"name": "guidelines",
-     "description": "Read the user's global notepads: guidelines that hold in every task (code guidelines, planning guidelines and any "
-                    "others the user keeps), A to Z. With no name: their names. With a name: that notepad's full text. Follow them. "
+     "description": "Read the user's Guidelines: rules that hold in every task (code guidelines, planning guidelines and any "
+                    "others the user keeps), A to Z. With no name: their names. With a name: that guideline's full text. Follow them. "
                     "Only the user changes them, in the ai_sloth window.",
-     "inputSchema": {"type": "object", "properties": {"name": {**TEXT, "description": "The notepad's name, as the list gives it"}}}},
-    {"name": "add_note",
-     "description": "Put a short note on the task (the window's Notes), on the task as a whole or on one line of its code. Notes are informal "
-                    "(a reminder, something to come back to); a finding that needs a fix is a review comment instead. Point to it in chat as note:<id>.",
-     "inputSchema": {"type": "object", "required": ["text"], "properties": {
-         "text": {**TEXT, "description": "The note, as markdown; its first line is its title"},
-         "file": {**TEXT, "description": "A file inside the task's folder, as app/src/a.ts, when the note is about one line"},
-         "line": {"type": "integer", "description": "That line"}}}},
-    {"name": "mark_note_done",
-     "description": "Mark a note done when what it says is handled.",
-     "inputSchema": {"type": "object", "required": ["id"], "properties": {"id": {**TEXT, "description": "As n4"}}}},
+     "inputSchema": {"type": "object", "properties": {"name": {**TEXT, "description": "The guideline's name, as the list gives it"}}}},
     {"name": "add_doc",
      "description": "Write a markdown document that belongs to the task (a design, a decision record, a how-to); the user reads it in the "
                     "ai_sloth window, which draws Mermaid blocks. Point to it in chat as doc:<slug>.",
@@ -244,9 +236,9 @@ def guidelines(name):
     import rules
     pads = rules.notepads()
     if not name:
-        return True, "The user's global notepads, A to Z:\n" + "\n".join(f"- {p['name']}" for p in pads)
+        return True, "The user's Guidelines, A to Z:\n" + "\n".join(f"- {p['name']}" for p in pads)
     pad = next((p for p in pads if p["name"] == name), None)
-    return (True, rules.text_of(pad)) if pad else (False, f"There is no global notepad called {name}. There are: {', '.join(p['name'] for p in pads)}.")
+    return (True, rules.text_of(pad)) if pad else (False, f"There is no guideline called {name}. There are: {', '.join(p['name'] for p in pads)}.")
 
 
 def forms(value):
@@ -558,11 +550,6 @@ def call(group, issue, role, name, a):
     if name in ("progress_update", "progress_board", "set_reminder", "list_messages"):
         import activity
         return activity.tool(g, role, name, a)
-    if name in ("add_note", "mark_note_done"):
-        import task_docs
-        row, why = (task_docs.note_add(g, f"agent:{role}", a.get("text"), a.get("file"), a.get("line")) if name == "add_note"
-                    else task_docs.note_do(g, str(a.get("id", "")), "done"))
-        return (True, f"note {row['id']} is {row['status']}: the user sees it under Notes") if row else (False, why)
     if name == "list_secrets":
         import cards
         found = sorted(cards.secret_names(g))
@@ -583,6 +570,10 @@ def call(group, issue, role, name, a):
     if name in WINDOW:
         import window
         return window.tool(g, role, by, name, a, lambda *args, verb: pad(group, issue, *args, verb=verb))
+    if name == "read" and a.get("address"):
+        import task_docs
+        doc, why = task_docs.at_address(g, str(a["address"]))
+        return (True, doc["text"]) if doc else (False, why)
     if name == "read":
         return pad(group, issue)
     if name == "write":

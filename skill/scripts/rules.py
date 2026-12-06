@@ -485,7 +485,7 @@ def edit_refusal(g, tool, ti, cwd, kind=None):
     lines = [f'- {f["rule"]} "{f["words"]}" ({f["notepad"]}): {f["path"]} {where(f)}, {f["what"]}.'
              + (f"\n  ```\n  {f['text'].replace(chr(10), chr(10) + '  ')}\n  ```" if f["text"] else "") for f in found[:10]]
     first = found[0]
-    return ("Not written: this edit breaks the code rules in the user's global notepads.\n" + "\n".join(lines)
+    return ("Not written: this edit breaks the code rules in the user's Guidelines.\n" + "\n".join(lines)
             + (f"\n...and {len(found) - 10} more." if len(found) > 10 else "")
             + f"\nIf one is a false alarm, do not work around it: message the coordinator `QUESTION Point <n> — rule {first['rule']} at "
             f"{first['path']}:{first['lines'][0]} is a false alarm because <why>`, with the lines above word for word. The user decides with a waiver card."
@@ -941,14 +941,14 @@ def plan_notes(g, cid, version):
 
 def save(name, text, fmt=None):
     if not NAME.fullmatch(name or ""):
-        return {"problems": ["A notepad's name is 1 to 80 letters, digits, spaces and . , ( ) ' & + -, starting with a letter or digit."]}
+        return {"problems": ["A guideline's name is 1 to 80 letters, digits, spaces and . , ( ) ' & + -, starting with a letter or digit."]}
     pads = notepads()
     old = next((p for p in pads if p["name"] == name), None)
     fmt = fmt or (old["format"] if old else "md")
     if fmt not in FORMATS:
-        return {"problems": [f"A notepad is md or html, not {fmt}."]}
+        return {"problems": [f"A guideline is md or html, not {fmt}."]}
     if old and old["format"] != fmt:
-        return {"problems": [f"{name} is a .{old['format']} notepad; it stays one."]}
+        return {"problems": [f"{name} is a .{old['format']} guideline; it stays one."]}
     others = [(p["name"], p["format"], text_of(p)) for p in pads if p["name"] != name]
     first = lambda t: [w[0] for w in (BULLET.sub("", line).split(maxsplit=1) for line in t.splitlines()) if w and RULE_ID.fullmatch(w[0])]
     used = [rid for _, _, t in others for rid in first(t)] + first(text)

@@ -1,23 +1,36 @@
-Documents are task files that hold plans, reports, and handoffs; review comments mark a line that needs attention.
+Documents are the task's markdown files: plans, reports, handoffs and anything you or a session keep to come back to. Comments mark a line: a review comment needs a fix, an info comment is a remark that needs no action.
+
+## Add a document
+
+1. Open **Documents**.
+2. Press **+**.
+3. Add a title and text.
+4. Press **Attach** to add a picture or file if needed.
+5. Press **Save**.
 
 ## Open a document
 
-1. Open **Notes** or press a document link in chat.
-2. Choose the document from the task notes list, or press its link.
+1. Open **Documents** or press a document link in chat.
+2. Choose the document from the list, or press its link.
 3. Press **Preview** or **Source** to switch between the rendered view and the text.
 
-## Edit a document
+## Edit, rename or remove a document
 
 1. Open the document.
-2. Press **Edit** in the tab actions.
-3. Make your changes.
-4. Press **Save**. Press **Revert changes** to undo edits that are not saved.
+2. Press **Edit** in the tab actions, make your changes and press **Save**. Press **Revert changes** to undo edits that are not saved.
+3. To rename it, open its actions and choose **Rename**.
+4. To remove it, open its actions and choose **Delete**. A copy is kept in the backups folder. A step's handoff cannot be removed.
+
+## Keep a chat note as a document
+
+1. Find the note in chat.
+2. Press **Pin this note**.
 
 ## Add a comment to a line
 
-1. Open a file or change.
-2. Select the line and choose **Add comment**, **Add info**, or **Add note** from the editor actions.
-3. Write the comment and press **Comment**, **Add information**, or **Add note**.
+1. Open a file, a change or a document.
+2. Select the line and choose **Add comment** or **Add info** from the editor actions.
+3. Write the comment and press **Comment** or **Add information**. An info comment never holds up a step.
 
 ## Reply to a review finding
 

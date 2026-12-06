@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import importlib
 import json
 import os
 import subprocess
@@ -105,6 +106,25 @@ ok("K24 a body that reads like an option is the body, and a stray option word is
    C.add(G, "lint", "app/src/a.ts", 1, "--severity")[0]["body"] == "--severity"
    and subprocess.run([sys.executable, str(HERE / "comments.py"), "add", str(G), "x", "app/src/a.ts", "1", "b", "--kind"], capture_output=True, text=True).returncode == 1
    and "not an option" in subprocess.run([sys.executable, str(HERE / "comments.py"), "list", str(G), "stray"], capture_output=True, text=True).stdout)
+
+os.environ["AI_SLOTH_BACKUPS"] = str(T / "backups")
+docs_of = importlib.import_module("task_docs")
+G2 = T / "sloth-notes"
+G2.mkdir()
+(G2 / "group.json").write_text((G / "group.json").read_text())
+OLD = ({"id": "n1", "at": "2026-12-01T00:00:00Z", "by": "agent:builder", "body": "Check this name", "status": "open",
+        "file": "app/src/a.ts", "line": 2},
+       {"id": "n2", "at": "2026-12-01T00:01:00Z", "by": "user", "body": "Whole task", "status": "open"})
+(G2 / "notes.jsonl").write_text("".join(json.dumps(r) + "\n" for r in OLD))
+docs = docs_of.index(G2)
+moved = [(r["kind"], r["blocking"], r["line"], r["by"], r["body"])
+         for r in C.records(G2) if r["file"] == "app/src/a.ts"]
+ok("K25 an old note on a real line becomes an info comment by its author that never blocks; one on no line a document",
+   moved == [("info", False, 2, "agent:builder", "Check this name")] and [d["slug"] for d in docs] == ["whole-task"])
+mine, _ = docs_of.add(G2, "user", "My own notes", "one\ntwo\n")
+on_doc, why = C.add(G2, "user", f"doc:{mine['slug']}", 2, "about two", kind="info")
+ok("K26 a document the user made takes a comment on its line",
+   why is None and on_doc["file"] == "doc:my-own-notes" and on_doc["line"] == 2)
 
 print(f"test_comments: {passed} passed, {len(failed)} failed")
 sys.exit(1 if failed else 0)

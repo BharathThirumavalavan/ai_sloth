@@ -104,11 +104,11 @@ def pad_entries(g):
     return [{k: r.get(k) for k in ("id", "at", "by", "title", "text", "source", "files", "edited")} for r in TP.entries(g)]
 
 
-GONE = "That notepad entry is gone already."
+GONE = "That document is gone already."
 
 
 def pad_said(ok, out, done):
-    return {"ok": ok, "status": done if ok else GONE if "there is no entry" in out else out}
+    return {"ok": ok, "status": done if ok else GONE if "there is no task document" in out else out}
 
 
 def link_terms(text, terms, index, words):
@@ -705,7 +705,7 @@ def settings_do(issue, g, action, data=None):
 def rules_show(issue, g):
     out = rules_cli("show")[1]
     if not isinstance(out, dict) or "rules" not in out:
-        return {"error": " ".join(out.get("problems") or []) or "The notepads could not be read."}
+        return {"error": " ".join(out.get("problems") or []) or "The Guidelines could not be read."}
     return {**out, "notepads": notepads_list(issue, g)["notepads"]}
 
 
@@ -728,19 +728,20 @@ def pad_add(issue, g, title="", text="", source=None, files=None):
         return {"ok": False, "status": "There is nothing to save yet: write or paste something first."}
     title = (title or next((l.strip().lstrip("#*- ").strip() for l in text.splitlines() if l.strip()), "") or f"Pasted {files[0]['name']}")[:120]
     ok, out = pad(g, "you", "write", title, text, json.dumps(source or None), json.dumps(files or None))
-    return {**pad_said(ok, out, f"Saved on the notepad: {title}."), **({"id": out.split()[-1]} if ok else {})}
+    return {**pad_said(ok, out, f"Saved in the task documents: {title}."), **({"id": out.split()[-1]} if ok else {})}
 
 
 def pad_edit(issue, g, id, title="", text=""):
     title, text = str(title or "").strip(), str(text or "").strip()
     if not text:
-        return {"ok": False, "status": "There is nothing to save: the entry would be empty. Remove it instead."}
-    said = pad_said(*pad(g, "you", "edit", id, title, text), "Saved the change on the notepad.")
+        return {"ok": False, "status": "There is nothing to save: the document would be empty. Remove it instead."}
+    said = pad_said(*pad(g, "you", "edit", id, title, text), "Saved the change to the document.")
     return {**said, **({"id": id} if said["ok"] else {})}
 
 
 def pad_remove(issue, g, id):
-    return pad_said(*pad(g, "you", "remove", id), "Removed from the notepad.")
+    r = taskdoc_remove(issue, g, id)
+    return {**r, "status": "Removed the document; a copy is kept." if r["ok"] else r["error"]}
 
 
 NOTEPAD_NAME = re.compile(r"[^\W_][\w .,()'&+-]{0,79}")
@@ -755,13 +756,13 @@ def rules_cli(*args, text=None, timeout=30):
     try:
         return r.returncode == 0, json.loads(r.stdout)
     except ValueError:
-        return False, {"problems": [(r.stderr or r.stdout).strip() or "The notepads could not be read."]}
+        return False, {"problems": [(r.stderr or r.stdout).strip() or "The Guidelines could not be read."]}
 
 
 def notepad_split(name, new=False):
     stem, dot, kind = str(name or "").rpartition(".")
     if not dot or kind not in NOTEPAD_KINDS or not (NOTEPAD_NEW if new else NOTEPAD_NAME).fullmatch(stem):
-        raise ValueError("A notepad's name is letters, digits, spaces, - and _, then .md or .html.")
+        raise ValueError("A guideline's name is letters, digits, spaces, - and _, then .md or .html.")
     return stem, kind
 
 
@@ -783,7 +784,7 @@ def notepad_read(issue, g, name):
         return {"error": str(e)}
     ok, out = rules_cli("read", stem)
     if not ok or out.get("format") != kind:
-        return {"error": f"There is no notepad called {name}."}
+        return {"error": f"There is no guideline called {name}."}
     if len(out["text"]) > NOTEPAD_MAX:
         return {"error": f"{name} is larger than {NOTEPAD_MAX // 1024} KB, so it is not shown."}
     return {**notepad_of(out), "text": out["text"]}
@@ -807,18 +808,18 @@ def notepad_save(name, text, new):
     except ValueError as e:
         return {"ok": False, "status": str(e)}
     if len(text.encode("utf-8")) > NOTEPAD_MAX:
-        return {"ok": False, "status": f"Not saved: a notepad holds at most {NOTEPAD_MAX // 1024} KB."}
+        return {"ok": False, "status": f"Not saved: a guideline holds at most {NOTEPAD_MAX // 1024} KB."}
     pads = rules_cli("notepads")[1]
     there = [p["format"] for p in pads if p["name"] == stem] if isinstance(pads, list) else []
     if new and there:
-        return {"ok": False, "status": f"There is a notepad called {stem} already."}
+        return {"ok": False, "status": f"There is a guideline called {stem} already."}
     if not new and kind not in there:
-        return {"ok": False, "status": f"There is no notepad called {name}."}
+        return {"ok": False, "status": f"There is no guideline called {name}."}
     ok, out = rules_cli("save", stem, "--format", kind, text=text)
     if not ok:
         return {"ok": False, "status": "Not saved: " + " ".join(out.get("problems") or []), "problems": out.get("problems") or []}
     added = out.get("added") or []
-    return {"ok": True, "status": f"{'Made' if new else 'Saved'} the notepad {stem}." + (f" New rules got the ids {', '.join(added)}." if added else ""),
+    return {"ok": True, "status": f"{'Made' if new else 'Saved'} the guideline {stem}." + (f" New rules got the ids {', '.join(added)}." if added else ""),
             **notepad_of({"name": stem, "format": kind}), "added": added}
 
 
@@ -835,7 +836,7 @@ def notepad_file(name: str, new: bool = False) -> tuple:
     home = R.SET.notepads_dir().resolve()
     f = home / f"{stem}.{kind}"
     if f.resolve().parent != home:
-        raise ValueError("That notepad is not in the notepads folder.")
+        raise ValueError("That guideline is not in the Guidelines folder.")
     return home, f
 
 
@@ -843,11 +844,11 @@ def notepad_remove(issue, g, name):
     try:
         home, f = notepad_file(name)
         if not f.exists():
-            return {"ok": False, "status": f"There is no notepad called {name}."}
+            return {"ok": False, "status": f"There is no guideline called {name}."}
         kept = FT.delete(home, f.name, backups("notepads"))["kept"]
     except ValueError as e:
         return {"ok": False, "status": str(e)}
-    return {"ok": True, "status": f"Removed the notepad {f.stem}; a copy is kept.", "kept": kept}
+    return {"ok": True, "status": f"Removed the guideline {f.stem}; a copy is kept.", "kept": kept}
 
 
 def notepad_rename(issue: str, g: Path, name: str, to: str) -> dict:
@@ -857,11 +858,11 @@ def notepad_rename(issue: str, g: Path, name: str, to: str) -> dict:
     except ValueError as e:
         return {"ok": False, "status": str(e)}
     if not f.exists():
-        return {"ok": False, "status": f"There is no notepad called {name}."}
+        return {"ok": False, "status": f"There is no guideline called {name}."}
     if t.exists():
-        return {"ok": False, "status": f"There is a notepad called {to} already."}
+        return {"ok": False, "status": f"There is a guideline called {to} already."}
     f.rename(t)
-    return {"ok": True, "status": f"Renamed the notepad to {t.stem}.", "name": t.name}
+    return {"ok": True, "status": f"Renamed the guideline to {t.stem}.", "name": t.name}
 
 
 SKILL_BAD = {"problems": ["A skill is named <plugin>:<name>, in small letters, digits and dashes."]}
@@ -1222,20 +1223,6 @@ def review_submit(issue, g, verdict=None):
 SLUG = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?")
 
 
-def notes_list(issue, g):
-    return {"ok": True, "notes": TD.notes(g)}
-
-
-def note_add(issue, g, body, file=None, line=None):
-    row, why = TD.note_add(g, "user", body, file, line)
-    return {"ok": True, "note": row} if row else {"ok": False, "error": why}
-
-
-def note_do(issue, g, id, action, text=""):
-    row, why = TD.note_do(g, id, action, text)
-    return {"ok": True, "note": row} if row else {"ok": False, "error": why}
-
-
 def taskdocs_list(issue, g):
     return {"ok": True, "docs": TD.index(g)}
 
@@ -1295,7 +1282,7 @@ COMMANDS = {**TS.COMMANDS, **CL.COMMANDS, **LS.COMMANDS, "help_pages": help_page
             "taskdoc_rename": taskdoc_rename, "taskdoc_remove": taskdoc_remove,
             "notepad_check": notepad_check, "skills_list": skills_list, "skill_read": skill_read, "skill_save": skill_save, "skill_new": skill_new,
             "skill_remove": skill_remove, "skill_usage": skill_usage,
-            "settings_get": settings_get, "settings_check": settings_check, "settings_card": settings_card, "settings_do": settings_do, "rules_show": rules_show, "lint_repo": lint_repo, "notes_list": notes_list, "note_add": note_add, "note_do": note_do, "taskdocs_list": taskdocs_list, "taskdoc_read": taskdoc_read, "taskdoc_add": taskdoc_add, "taskdoc_save": taskdoc_save, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "review_submit": review_submit, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_paths": files_paths,"files_exist": files_exist, "files_read": files_read, "files_write": files_write, "files_new": files_new, "files_move": files_move, "files_delete": files_delete, "doc_read": doc_read,
+            "settings_get": settings_get, "settings_check": settings_check, "settings_card": settings_card, "settings_do": settings_do, "rules_show": rules_show, "lint_repo": lint_repo, "taskdocs_list": taskdocs_list, "taskdoc_read": taskdoc_read, "taskdoc_add": taskdoc_add, "taskdoc_save": taskdoc_save, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "review_submit": review_submit, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_paths": files_paths,"files_exist": files_exist, "files_read": files_read, "files_write": files_write, "files_new": files_new, "files_move": files_move, "files_delete": files_delete, "doc_read": doc_read,
             "search": search, "replace": replace, "scm": scm, "scm_worktree_remove": scm_worktree_remove, "tasks": tasks}
 REPO_ONLY = {"commit_files": SCM.commit_files, **{f"scm_{f.__name__}": f for f in SCM.ACTIONS}}
 

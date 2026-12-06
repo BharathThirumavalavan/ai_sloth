@@ -28,8 +28,8 @@ A card is a question or request that waits for your choice. The choice appears a
 2. For a task item, the matching card or page opens.
 3. For a web address, the app opens it outside ai_sloth.
 
-## Pin a chat note to Notes
+## Keep a chat note as a document
 
 1. Find the note in chat.
-2. Press **Pin this note to the notepad**.
-3. Open **Notes** to find it later.
+2. Press **Pin this note**.
+3. Open **Documents** to find it later.

@@ -1,7 +1,7 @@
 # Session rules
 
 Rules that bind every session of every task. Sessions do not read your own Claude Code instructions
-(~/.claude/CLAUDE.md), so these take their place: each session gets this notepad in full in its prompt.
+(~/.claude/CLAUDE.md), so these take their place: each session gets this guideline in full in its prompt.
 
 - Commits and pull requests carry no attribution, ever: no `Co-Authored-By` line, no "Generated with Claude Code" footer,
   and no other Claude or AI attribution in a commit message, a pull request description or a comment.
