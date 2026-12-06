@@ -108,12 +108,25 @@ module.exports = (step, T) => {
     await T.js(`const t = document.querySelector('.ask-inline textarea'); t.value = 'Why two constants here?'; t.dispatchEvent(new Event('input')); document.querySelector('.ask-inline .rv-ok').click(); return 1`);
     // the fake task can't start a real Q&A session; a sent one says so with Show in chat
     await T.until('the box closes, you stay in the file, and it says where it went', `!document.querySelector('.ask-inline') && activeTab()?.key === 'file:${FILE}' && /Sent: you can see it in the chat.*Show in chat|Not sent/.test(document.querySelector('#status')?.textContent || '')`, 15000);
-    await T.js(`const ed = ${ED}; ed.setPosition({ lineNumber: 4, column: 1 }); startComment(ed, 'review'); return 1`);
+    await T.js(`const ed = [...CM.editors.keys()].find((e) => e.getModel() && /notes-target/.test(e.getModel().uri.path) && !!e.getDomNode().offsetParent); ed.setPosition({ lineNumber: 4, column: 1 }); startComment(ed, 'review'); return 1`);
     await T.until('the new comment box', `!!document.querySelector('.monaco-editor .rv-edit')`);
     assert.equal(await T.js(`return document.querySelector('.monaco-editor .rv-edit').textContent.trim().startsWith(initialsOf(S.user?.name || 'You'))`), true, 'the avatar shows the profile picture\'s initial');
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('.monaco-editor .rv-edit .rv-btns button')].map((b) => b.textContent.trim())`), ['Cancel', 'Comment'], 'Cancel beside Comment');
-    await T.js(`document.querySelector('.monaco-editor .rv-edit .rv-cancel').click(); return 1`);
+    await T.until('the box and its buttons sit inside the editor\'s visible part', `(() => { const e = document.querySelector('.monaco-editor .rv-edit'), ed = e.closest('.monaco-editor').getBoundingClientRect();
+      return [e, e.querySelector('.rv-cancel'), e.querySelector('.rv-ok')].every((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && r.left >= ed.left && r.right <= ed.right && r.top >= ed.top && r.bottom <= ed.bottom; }); })()`);
+    await T.shot('w24-comment-box');
+    const [cx, cy] = await T.js(`const r = document.querySelector('.monaco-editor .rv-edit .rv-cancel').getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]`);
+    for (const type of ['mouseDown', 'mouseUp']) T.wc.sendInputEvent({ type, x: cx, y: cy, button: 'left', clickCount: 1 });
     await T.until('Cancel closes the box, nothing kept', `!document.querySelector('.monaco-editor .rv-edit')`);
+  });
+
+  step('w24 a learning card: Keep sits at the card\'s right edge; the from line reads "from … · date"', async () => {
+    const got = await T.js(`const host = h('div', { id: 'w24-learn' }); host.style.width = '720px'; document.body.append(host);
+      host.append(...NOTE_PAINT.learnings([{ id: 1, body: 'The crew is read from the job.', from_address: 'lint:f-1', at: '2026-12-05T15:03:00Z', state: 'new' }]));
+      const card = host.firstElementChild.getBoundingClientRect(), keep = [...host.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Keep')?.getBoundingClientRect();
+      const out = [keep ? Math.round(card.right - keep.right) : null, host.querySelector('.pl-6\\\\.5')?.textContent]; host.remove(); return out`);
+    assert.ok(got[0] !== null && got[0] <= 20, `Keep ${got[0]}px from the card's right edge`);
+    assert.match(got[1], /^from lint:f-1 · \S/);
   });
 
   step('w24 comment: and doc: links in the chat open them', async () => {

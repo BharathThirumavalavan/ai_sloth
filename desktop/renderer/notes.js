@@ -78,11 +78,10 @@ const NOTE_PAINT = {
   learnings: (rows) => rows.map((l) => {
     const s = learningState(l), more = learningMore(l, s);
     return noteRow(h('div', { class: 'flex items-start gap-2' }, M3.icon('lightbulb', { size: 18, cls: s.stopped ? 'text-on-surface-variant' : 'text-task' }),
-      learningBody(l, s),
+      learningBody(l, s), more && onHover(more),
       s.kept && !s.stopped && !s.editing && M3.statusBadge({ role: 'success', label: `kept · ${l.scope === 'everyone' ? 'everyone' : 'this repository'}`, icon: null, small: true }),
-      s.canKeep && M3.tooltip(M3.button({ label: 'Keep', variant: 'tonal', size: 28, onClick: s.keep(s.keepScope) }), s.keepScope === 'everyone' ? 'Keep for everyone' : 'Keep for this repository'),
-      more && onHover(more)),
-    noteSub(l.from_address && `from ${l.from_address}`, l.at && `· ${noteWhen(l.at)}`));
+      s.canKeep && M3.tooltip(M3.button({ label: 'Keep', variant: 'tonal', size: 28, onClick: s.keep(s.keepScope) }), s.keepScope === 'everyone' ? 'Keep for everyone' : 'Keep for this repository')),
+    noteSub([l.from_address && `from ${l.from_address}`, l.at && noteWhen(l.at)].filter(Boolean).join(' · ')));
   }),
   decisions: (rows) => rows.map((d) => {
     const mine = !!d.advice;
