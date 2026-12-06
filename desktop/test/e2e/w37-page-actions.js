@@ -104,6 +104,9 @@ module.exports = (step, T) => {
     T.key('a', ['control']);
     await T.until('Ctrl+A selects the page only', `getSelection().toString().includes(document.querySelector('#pad-body .pad-text').innerText.trim()) && getSelection().getRangeAt(0).commonAncestorContainer.closest?.('#pad-body') !== null`);
     await T.js(`getSelection().removeAllRanges()`);
+    await T.js(`REPLY.ask('from the note'); return 1`);
+    await T.until('right-click Ask in chat opens the chat with the cursor in the message box', `document.activeElement === msg && msg.getClientRects().length > 0 && !!document.querySelector('#reply-strip:not([hidden])')`);
+    await T.js(`REPLY.clear(); return 1`);
   });
 
   step('W37 Ctrl+F opens the find pill on a note: the count, next and previous, no matches, and Esc clears then closes', async () => {

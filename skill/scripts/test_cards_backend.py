@@ -163,6 +163,7 @@ db.set_word_status(G, "flux", "kept")
 ok("once the user keeps it, notes explain it", "flux = the data pipe" in note_words.words("the flux broke", G)["line"])
 
 ok("add_comment no longer says lint breaks block Review", "lint break" not in next(t for t in notepad_mcp.TOOLS if t["name"] == "add_comment")["description"])
+ok("the Q&A agent may add a word but not edit", "add_word" not in notepad_mcp.blocked_tools("t-1", "qa") and "add_comment" in notepad_mcp.blocked_tools("t-1", "qa"))
 ok("every card tool is offered", {"push_back", "skill_request", "learning_add", "add_word"} <= {t["name"] for t in notepad_mcp.TOOLS})
 
 r = subprocess.run([sys.executable, str(HERE / "notepad_mcp.py"), "answer", "t-1", "a1", "1"], capture_output=True, text=True)

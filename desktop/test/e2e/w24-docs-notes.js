@@ -106,7 +106,8 @@ module.exports = (step, T) => {
     await T.click('#reply-pill [data-act="ask"]');
     await T.until('the box at the selection, with the address', `document.querySelector('.ask-inline')?.textContent.includes('file:${FILE}#L2-L3') && document.activeElement === document.querySelector('.ask-inline textarea')`);
     await T.js(`const t = document.querySelector('.ask-inline textarea'); t.value = 'Why two constants here?'; t.dispatchEvent(new Event('input')); document.querySelector('.ask-inline .rv-ok').click(); return 1`);
-    await T.until('sent to the chat as your message, you stay in the file', `!document.querySelector('.ask-inline') && S.rows.some((r) => r.it.type === 'you' && r.it.text.includes('file:${FILE}#L2-L3') && r.it.text.endsWith('Why two constants here?')) && activeTab()?.key === 'file:${FILE}'`, 15000);
+    // the fake task can't start a real Q&A session; a sent one says so with Show in chat
+    await T.until('the box closes, you stay in the file, and it says where it went', `!document.querySelector('.ask-inline') && activeTab()?.key === 'file:${FILE}' && /Sent: you can see it in the chat.*Show in chat|Not sent/.test(document.querySelector('#status')?.textContent || '')`, 15000);
     await T.js(`const ed = ${ED}; ed.setPosition({ lineNumber: 4, column: 1 }); startComment(ed, 'review'); return 1`);
     await T.until('the new comment box', `!!document.querySelector('.monaco-editor .rv-edit')`);
     assert.equal(await T.js(`return document.querySelector('.monaco-editor .rv-edit').textContent.trim().startsWith(initialsOf(S.user?.name || 'You'))`), true, 'the avatar shows the profile picture\'s initial');

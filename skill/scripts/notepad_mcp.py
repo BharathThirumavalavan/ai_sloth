@@ -585,7 +585,7 @@ def call(group, issue, role, name, a):
     return False, f"There is no notepad tool called {name}."
 
 
-QA_TOOLS = {"read", "list", "handoff_read", "read_comments", "guidelines", "send_message"}
+QA_TOOLS = {"read", "list", "handoff_read", "read_comments", "guidelines", "send_message", "add_word"}
 
 
 def blocked_tools(issue: str, role: str) -> set:
