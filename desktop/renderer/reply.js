@@ -26,36 +26,48 @@ REPLY.ask = (text, at = null) => {
   msg.focus();
 };
 
-const TEXT_HOSTS = '#chat .item.note, #chat .item.you, #chat .item.said, .file-body';
+const TEXT_HOSTS = '#chat .item.note, #chat .item.you, #chat .item.said, .file-body, #pad-body .pad-text, .view-taskdoc .fv-md';
 const READ_ROOTS = '#items, .fv-md, .file-body, #pad-body, [data-task-area], .cm-card, .rv-held';
 const docOf = (el) => el.closest('.fv-md') && [...G.values()].find((g) => g.fileBody?.contains(el))?.doc;
+const pageAddress = (el) => (el.closest('.view-taskdoc') ? Tabs.active()?.slug && `doc:${Tabs.active().slug}` : docOf(el)?.path ? `file:${docOf(el).path}` : null);
 function hidePill() { REPLY.closePill?.(); REPLY.closePill = null; REPLY.pillKey = null; }
 const commentTarget = (range) => { const t = suggestTarget(); return t?.root?.contains(range.commonAncestorContainer) ? t : null; };
-function showPill(range, item) {
-  const text = String(getSelection()).trim(), at = item.dataset.at || null, box = range.getBoundingClientRect();
-  const key = [text, box.left, box.top].join('|');
+const COPY = (text) => ({ id: 'copy', icon: 'content_copy', label: 'Copy', onClick: () => { api.copy(text); status('Copied.', 'ok'); } });
+function selectionPill(actions, anchor, box, key) {
   if (REPLY.closePill && REPLY.pillKey === key) return;
   hidePill();
-  const doc = docOf(item), target = commentTarget(range);
-  const act = (id, label, glyph, run) => {
-    const b = M3.button({ label, icon: glyph, variant: 'text', onClick: () => { hidePill(); run(); } });
-    b.dataset.act = id;
-    return b;
-  };
-  const bar = withId(M3.buttonGroup({ label: 'The selection', buttons: [
-    act('copy', 'Copy', 'content_copy', () => { api.copy(text); status('Copied.', 'ok'); }),
-    act('search', 'Search', 'search', () => Search.find(text)),
-    act('ask', 'Ask in chat', 'reply', () => REPLY.ask(text, at)),
-    doc && act('pad', 'Copy to a doc', 'note_stack_add', () => pinFile(doc, text)),
-    target && act('comment', 'Add comment', 'add_comment', () => openSuggest(target))].filter(Boolean) }), 'reply-pill');
-  bar.addEventListener('mousedown', (e) => e.preventDefault());
+  const bar = withId(M3.actionPill({ label: 'The selection', actions: actions.filter(Boolean).map((a) => ({ ...a, onClick: () => { hidePill(); a.onClick(); } })) }), 'reply-pill');
   REPLY.pillKey = key;
-  REPLY.closePill = M3.popover(bar, item, { side: 'above', align: 'center', box, onClose: () => {
+  REPLY.closePill = M3.popover(bar, anchor, { side: 'above', align: 'center', box, onClose: () => {
     bar.removeAttribute('id');
     if (REPLY.pillKey === key) Object.assign(REPLY, { closePill: null, pillKey: null });
   } });
 }
+function askInline(anchor, box, address, text) {
+  const quote = (address ? `${address}\n${text}` : text).slice(0, REPLY.QUOTE_MAX);
+  let close = null;
+  const shut = () => { const c = close; close = null; c?.(); };
+  const head = h('div', { class: 'flex min-w-0 flex-col gap-1 text-label-medium text-on-surface-variant' }, h('span', { text: address ? `Ask in chat about ${address}` : 'Ask in chat' }),
+    h('div', { class: 'reply-quote border-0 border-l-2 border-solid border-primary px-2 font-mono text-body-small whitespace-pre-wrap line-clamp-4', text }));
+  const panel = h('div', { class: 'ask-inline w-96 rounded-large bg-surface-container p-2 shadow-level-2' }, commentEditor({ head, label: 'Ask', placeholder: 'Your question; it goes to the chat, the answer comes there',
+    onCancel: shut, onSave: async (q) => {
+      shut();
+      const r = await api.call('send', { line: `${quoteBlock(quote)}\n${q}`, files: [], role: null, plan_version: null });
+      status(r.ok ? 'Asked in the chat: the answer comes there.' : `Not sent: ${r.error || 'it was refused.'}`, r.ok ? 'ok' : 'bad');
+      if (r.ok) refreshState(true);
+    } }));
+  close = M3.popover(panel, anchor, { side: 'below', align: 'start', box });
+  requestAnimationFrame(() => panel.querySelector('textarea')?.focus());
+}
+function showPill(range, item) {
+  const text = String(getSelection()).trim(), at = item.dataset.at || null, box = range.getBoundingClientRect(), target = commentTarget(range), inChat = !!item.closest('#chat');
+  selectionPill([COPY(text),
+    inChat && { id: 'search', icon: 'search', label: 'Search', onClick: () => Search.find(text) },
+    target && { id: 'comment', icon: 'add_comment', label: 'Add comment', onClick: () => openSuggest(target) },
+    { id: 'ask', icon: 'reply', label: 'Ask in chat', split: true, onClick: () => (inChat ? REPLY.ask(text, at) : askInline(item, box, pageAddress(item), text)) }], item, box, [text, box.left, box.top].join('|'));
+}
 function checkSelection() {
+  if (document.activeElement?.closest('.monaco-editor')) return;
   const sel = getSelection();
   if (!sel || sel.isCollapsed || !sel.rangeCount) return hidePill();
   const range = sel.getRangeAt(0), from = range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement;

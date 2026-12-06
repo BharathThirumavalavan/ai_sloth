@@ -277,12 +277,12 @@ app.whenReady().then(async () => {
       assert.deepEqual(r, [true, 'true', 'visibility', 'Preview', 'Preview', 12]);
     });
 
-    await step('action pill: worded buttons with their icons, a divider between; a press keeps the selection and reaches onClick', async () => {
-      const r = await js(`let got = ''; const p = M3.actionPill({ label: 'The selection', actions: [{ id: 'a', icon: 'content_copy', label: 'Copy all', onClick: () => { got += 'a'; } }, { id: 'b', icon: 'note_stack_add', label: 'Copy to notepad', onClick: () => { got += 'b'; } }] });
+    await step('action pill: icon buttons only, names as tooltips, a divider only before a split action; a press keeps the selection and reaches onClick', async () => {
+      const r = await js(`let got = ''; const p = M3.actionPill({ label: 'The selection', actions: [{ id: 'a', icon: 'content_copy', label: 'Copy', onClick: () => { got += 'a'; } }, { id: 'b', icon: 'reply', label: 'Ask in chat', split: true, onClick: () => { got += 'b'; } }] });
         document.body.append(p); const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true }); p.querySelector('[data-act=b]').dispatchEvent(down);
         p.querySelector('[data-act=a]').click(); p.querySelector('[data-act=b]').click();
-        const out = [p.getAttribute('role'), [...p.querySelectorAll('button')].map((x) => x.textContent), p.querySelectorAll('[aria-hidden=true].w-px').length, down.defaultPrevented, got, M3.cornerRadius(p) * 2 === p.offsetHeight]; p.remove(); return out`);
-      assert.deepEqual(r, ['toolbar', ['content_copyCopy all', 'note_stack_addCopy to notepad'], 1, true, 'ab', true], 'a full pill, as the button group is');
+        const out = [p.getAttribute('role'), [...p.querySelectorAll('button')].map((x) => [x.textContent, x.dataset.tip]), p.querySelectorAll('[aria-hidden=true].w-px').length, down.defaultPrevented, got, M3.cornerRadius(p) * 2 === p.offsetHeight]; p.remove(); return out`);
+      assert.deepEqual(r, ['toolbar', [['content_copy', 'Copy'], ['reply', 'Ask in chat']], 1, true, 'ab', true], 'icons only, the names on hover');
     });
 
     await step('split button, M3 Expressive: two 28px halves 2px apart, outer corners round, inner ones 4px; a press rounds the inner ones to 8px; the open menu rounds the arrow and turns it over', async () => {

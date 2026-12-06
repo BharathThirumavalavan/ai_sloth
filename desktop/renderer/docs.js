@@ -160,12 +160,9 @@ function groupOnPage(id) {
   const fab = h('div', { class: 'contents' });
   const float = h('div', { class: 'page-actions pointer-events-auto absolute bottom-6 right-6 flex items-end gap-3', role: 'toolbar', 'aria-label': 'Page actions' }, groups, fab);
   const centre = h('div', { class: 'page-actions pointer-events-auto absolute bottom-6 left-1/2 flex -translate-x-1/2' });
-  const pill = withId(M3.actionPill({ label: 'The selection', actions: [{ id: 'copy-all', icon: 'content_copy', label: 'Copy all', onClick: () => copyAll(id) },
-    { id: 'copy-pad', icon: 'note_stack_add', label: 'Copy to a doc', onClick: () => copyToPad(id) }] }), null, { class: 'sel-pill pointer-events-auto absolute top-3 left-1/2 -translate-x-1/2' });
-  pill.hidden = true;
-  const over = h('div', { class: 'page-over pointer-events-none absolute inset-0 z-10' }, pill, centre, float);
+  const over = h('div', { class: 'page-over pointer-events-none absolute inset-0 z-10' }, centre, float);
   body.append(over);
-  g = { id, strip, actions, float, groups, fab, centre, pill, over, crumbs, body, views: {}, busy: null, overlay: null, code: null, codeEl: null, codeFor: null, codeKey: null, viewStates: {}, doc: null, find: null,
+  g = { id, strip, actions, float, groups, fab, centre, over, crumbs, body, views: {}, busy: null, overlay: null, code: null, codeEl: null, codeFor: null, codeKey: null, viewStates: {}, doc: null, find: null,
     el: h('section', { class: 'egroup', 'data-group': id, 'aria-label': 'Editor group' }, h('div', { class: 'tab-bar' }, strip, actions), crumbs, body) };
   G.set(id, g);
   wireGroup(g);
@@ -701,18 +698,6 @@ function selectPage() {
   getSelection().selectAllChildren(el);
   return true;
 }
-function copyAll(gid) {
-  const tab = activeTab(gid), el = pageText(gid);
-  api.copy(tabKind(tab).text?.(tab) ?? el?.innerText ?? '');
-}
-const copyToPad = (gid) => { const tab = activeTab(gid); pinFile(viewOf(tab) === 'file' ? G.get(gid).doc : { name: tabKind(tab).name(tab), prose: true }, String(getSelection()).trim()); };
-function paintSelectionPill() {
-  const sel = getSelection(), node = !sel.isCollapsed && sel.anchorNode;
-  const el = node && (node.nodeType === 1 ? node : node.parentElement);
-  const replyShows = el && (el.closest(TEXT_HOSTS) || commentTarget(sel.getRangeAt(0)));
-  const inGroup = el && !replyShows && !el.closest('input, textarea, [contenteditable], .monaco-editor, .page-over') ? [...G.values()].find((g) => pageText(g.id)?.contains(el)) : null;
-  for (const g of G.values()) g.pill.hidden = g !== inGroup || !String(sel).trim();
-}
 
 const TEXT_FILE = /\.(md|txt|log|json|jsonl|csv|diff|patch)$/i;
 async function openLink(href, how = null) {
@@ -886,7 +871,7 @@ function paintComments() {
   }
   if (D.comment) {
     const { before, n } = D.comment, [ed, after] = at(before, n), model = (before ? orig : mod).getModel();
-    const head = h('div', { class: 'flex items-center gap-2 text-label-medium text-on-surface-variant' }, M3.avatar({ initials: 'Y', size: 24 }), `New comment on line ${n}${before ? ' (before the change)' : ''}`);
+    const head = h('div', { class: 'flex items-center gap-2 text-label-medium text-on-surface-variant' }, M3.avatar({ initials: myInitials(), size: 24 }), `New comment on line ${n}${before ? ' (before the change)' : ''}`);
     const box = commentEditor({ head, onCancel: closeEditor, onSave: (text) => {
       addComment({ n, text: model.getLineContent(n), before, where }, text);
       D.comment = null;
@@ -942,7 +927,6 @@ function wireDocs() {
   $('#side-scroll').addEventListener('dblclick', (e) => { if (e.target.closest(OPENS)) keep(); });
   $('#side-scroll').addEventListener('keydown', (e) => { if (e.key !== 'Enter' || !e.target.matches(OPENS)) return; if (!e.defaultPrevented) { e.preventDefault(); e.target.click(); } keep(); });
   document.addEventListener('dragend', endDrag);
-  document.addEventListener('selectionchange', paintSelectionPill);
   new ResizeObserver(() => document.documentElement.style.setProperty('--composer-h', `${$('#composer').offsetHeight}px`)).observe($('#composer'));
   $('#files-add').addEventListener('click', () => newFile());
   $('#files-folder').addEventListener('click', () => newFolder(''));

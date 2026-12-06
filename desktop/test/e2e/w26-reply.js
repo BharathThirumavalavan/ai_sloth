@@ -11,7 +11,7 @@ module.exports = (step, T) => {
       getSelection().setBaseAndExtent(n, at, n, at + ${JSON.stringify(words)}.length); host.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
       return true`);
   };
-  const pill = () => T.js(`const p = document.getElementById('reply-pill'); if (!p) return null; const r = p.getBoundingClientRect(), s = getSelection().rangeCount ? getSelection().getRangeAt(0).getBoundingClientRect() : null; return [p.textContent.endsWith('Ask in chat'), r.bottom <= (s ? s.top : 1e9) + 1, !!p.querySelector('.icon')]`);
+  const pill = () => T.js(`const p = document.getElementById('reply-pill'); if (!p) return null; const r = p.getBoundingClientRect(), s = getSelection().rangeCount ? getSelection().getRangeAt(0).getBoundingClientRect() : null; return [[...p.querySelectorAll('button')].at(-1).dataset.tip === 'Ask in chat', r.bottom <= (s ? s.top : 1e9) + 1, !!p.querySelector('.icon')]`);
 
   step('w26 message times are hidden; a click on a message shows its time and a second click hides it; messages are closer together', async () => {
     await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);

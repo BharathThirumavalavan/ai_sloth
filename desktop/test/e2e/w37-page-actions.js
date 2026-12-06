@@ -80,24 +80,27 @@ module.exports = (step, T) => {
     await T.js(`Tabs.close('note-edit:${NOTE.id}')`);
   });
 
-  step('W37 a selection on a guideline shows Copy all and Copy to a doc at the page\'s top centre; Ctrl+A selects the page only; it hides when the selection clears', async () => {
+  step('W37 a selection on a guideline shows the one icon toolbar (Copy, then Ask in chat); no Copy all pill; Ask opens the comment box at the selection; Ctrl+A selects the page only', async () => {
     await openNote();
-    const PILL = `${G} .sel-pill`;
-    assert.equal(await T.js(`return document.querySelector('${PILL}').hidden`), true, 'hidden with nothing selected');
-    await T.js(`document.activeElement?.blur(); const p = document.querySelector('#pad-body .pad-text p'); getSelection().selectAllChildren(p)`);
-    await T.until('the pill shows', `!document.querySelector('${PILL}').hidden`);
-    assert.deepEqual(await T.js(`const p = document.querySelector('${PILL}'), b = p.getBoundingClientRect(), g = document.querySelector('${G} .group-body').getBoundingClientRect();
-      return [[...p.querySelectorAll('button')].map((x) => x.lastChild.textContent), Math.abs((b.left + b.right) / 2 - (g.left + g.right) / 2) <= 1, b.top - g.top]`),
-    [['Copy all', 'Copy to a doc'], true, 12], 'its two actions, at the top centre');
+    const PILL = '#reply-pill', P = '#pad-body .pad-text p';
+    const select = () => T.js(`document.activeElement?.blur(); const p = document.querySelector('${P}'), r = document.createRange(); r.selectNodeContents(p); getSelection().removeAllRanges(); getSelection().addRange(r);
+      const b = p.getBoundingClientRect(); p.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0, clientX: b.left + 4, clientY: b.top + 4 })); return 1`);
+    assert.equal(await T.js(`return !!document.querySelector('${G} .sel-pill')`), false, 'no Copy all pill');
+    await select();
+    await T.until('the toolbar shows', `!!document.querySelector('${PILL}')`);
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('${PILL} button')].map((b) => [b.dataset.act, b.textContent, b.dataset.tip])`),
+      [['copy', 'content_copy', 'Copy'], ['ask', 'reply', 'Ask in chat']], 'icons only, their names on hover');
     await T.shot('w37-selection');
-    await T.js(`status('')`);
-    await T.click(`${PILL} [data-act="copy-all"]`);
-    await T.until('copied', async () => (await clipboard.readText()) === NOTE.text, 3000).catch(async () => assert.equal(await clipboard.readText(), NOTE.text, 'the whole note, as Markdown'));
-    assert.equal(await T.js(`return document.querySelector('#status').textContent`), '', 'a copy is silent: nothing is said');
-    await T.click(`${PILL} [data-act="copy-pad"]`);
-    await T.until('the selection kept as a task doc', `TD.docs.some((d) => d.title === 'From Graph layout')`, 10000);
+    await T.click(`${PILL} [data-act="copy"]`);
+    await T.until('copied', async () => (await clipboard.readText()) === NOTE.text.split('\n')[0]);
+    await select();
+    await T.until('the toolbar again', `!!document.querySelector('${PILL}')`);
+    await T.click(`${PILL} [data-act="ask"]`);
+    await T.until('the comment box at the selection, with the quote', `document.querySelector('.ask-inline .reply-quote')?.textContent === ${JSON.stringify(NOTE.text.split('\n')[0])} && document.activeElement === document.querySelector('.ask-inline textarea')`);
+    await T.shot('w37-ask-inline');
+    T.key('Escape');
+    await T.until('Esc closes it', `!document.querySelector('.ask-inline')`);
     await T.js(`getSelection().removeAllRanges()`);
-    await T.until('hidden again', `document.querySelector('${PILL}').hidden`);
     T.key('a', ['control']);
     await T.until('Ctrl+A selects the page only', `getSelection().toString().includes(document.querySelector('#pad-body .pad-text').innerText.trim()) && getSelection().getRangeAt(0).commonAncestorContainer.closest?.('#pad-body') !== null`);
     await T.js(`getSelection().removeAllRanges()`);

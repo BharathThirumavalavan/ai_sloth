@@ -9,6 +9,25 @@ function watchComments(ed, where) {
   ed.addAction({ id: 'sloth.comment-add', label: 'Add comment', contextMenuGroupId: 'navigation', contextMenuOrder: 2, run: (x) => startComment(x, 'review') });
   ed.addAction({ id: 'sloth.ask-chat', label: 'Ask in chat', contextMenuGroupId: 'navigation', contextMenuOrder: 4, precondition: 'editorHasSelection', run: (x) => askInChat(x) });
   ed.addAction({ id: 'sloth.comment-info', label: 'Add info', contextMenuGroupId: 'navigation', contextMenuOrder: 3, run: (x) => startComment(x, 'info') });
+  ed.onMouseUp(() => setTimeout(() => codePill(ed), 0));
+  ed.onKeyUp((e) => { if (e.shiftKey) codePill(ed); });
+  ed.onDidChangeCursorSelection((e) => { if (e.selection.isEmpty() && REPLY.pillKey?.startsWith(`code|${ed.getId()}|`)) hidePill(); });
+}
+
+const myInitials = () => initialsOf(S.user?.name || 'You');
+function selectionBox(ed) {
+  const sel = ed.getSelection(), at = sel && ed.getScrolledVisiblePosition(sel.getStartPosition()), r = ed.getDomNode().getBoundingClientRect();
+  return at ? new DOMRect(r.left + at.left, r.top + at.top, 1, at.height) : r;
+}
+function codePill(ed) {
+  const sel = ed.getSelection(), model = ed.getModel();
+  if (!sel || sel.isEmpty() || !model) return;
+  const text = model.getValueInRange(sel), lines = CM.editors.get(ed)?.where();
+  selectionPill([COPY(text),
+    !ed.getOption(monaco.editor.EditorOption.readOnly) && { id: 'cut', icon: 'content_cut', label: 'Cut', onClick: () => { api.copy(text); ed.executeEdits('cut', [{ range: sel, text: '' }]); ed.focus(); } },
+    lines && { id: 'comment', icon: 'add_comment', label: 'Add comment', onClick: () => startComment(ed, 'review') },
+    lines && { id: 'info', icon: 'info', label: 'Add info', onClick: () => startComment(ed, 'info') },
+    { id: 'ask', icon: 'reply', label: 'Ask in chat', split: true, onClick: () => askInChat(ed) }], ed.getDomNode(), selectionBox(ed), `code|${ed.getId()}|${sel}`);
 }
 
 async function refreshComments() {
@@ -113,7 +132,7 @@ function commentView({ author, at, badge, body, onEdit, onDelete, extra = [] }) 
   const card = h('div', { class: 'group relative ml-10 mr-4 flex max-w-2xl flex-col gap-1 rounded-large bg-surface-container px-3 py-2.5 font-sans' },
     onDelete && h('div', { class: 'absolute -left-10 top-1.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100' },
       M3.iconButton({ icon: 'delete', label: 'Delete comment', onClick: onDelete })),
-    h('div', { class: 'flex items-center gap-2 text-label-medium text-on-surface-variant' }, M3.avatar({ initials: author[0], agent: author !== 'You', size: 24 }),
+    h('div', { class: 'flex items-center gap-2 text-label-medium text-on-surface-variant' }, M3.avatar({ initials: author === 'You' ? myInitials() : author[0], agent: author !== 'You', size: 24 }),
       h('span', { text: at ? `${author} · ${MD.hm(at)}` : author }), h('span', { class: 'ml-auto' }, badge)),
     words, ...extra);
   if (onEdit) {
@@ -149,7 +168,7 @@ function startComment(ed, kind) {
   if (!at || !line) return;
   const stop = () => { CM.adding = null; paintReviewComments(); };
   const plain = kind === 'info';
-  const head = h('div', { class: 'flex items-center gap-2 text-label-medium text-on-surface-variant' }, M3.avatar({ initials: 'Y', size: 24 }), `New ${plain ? 'information' : 'comment'} on line ${line}`);
+  const head = h('div', { class: 'flex items-center gap-2 text-label-medium text-on-surface-variant' }, M3.avatar({ initials: myInitials(), size: 24 }), `New ${plain ? 'information' : 'comment'} on line ${line}`);
   const box = commentEditor({ head, placeholder: plain ? 'Leave information: no action needed, never blocks' : 'Leave a comment', label: plain ? 'Add information' : 'Comment', onCancel: stop, onSave: async (text) => {
     const r = await api.call('comment_add', { file: at.names.at(-1), line, body: text, kind, side: at.side });
     if (!r?.ok) { status(r?.error || 'The comment was not kept.', 'bad'); return; }
@@ -174,7 +193,7 @@ function askInChat(ed) {
   const file = CM.editors.get(ed)?.where()?.names.at(-1) || model.uri.path.replace(/^\//, '');
   const first = sel.startLineNumber, last = sel.endColumn === 1 && sel.endLineNumber > first ? sel.endLineNumber - 1 : sel.endLineNumber;
   const code = model.getValueInRange(new monaco.Range(first, 1, last, model.getLineMaxColumn(last)));
-  REPLY.ask(`file:${file}#L${first}${last > first ? `-L${last}` : ''}\n${code}`);
+  askInline(ed.getDomNode(), selectionBox(ed), `file:${file}#L${first}${last > first ? `-L${last}` : ''}`, code);
 }
 
 function openFindings(id = null) {
