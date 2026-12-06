@@ -3,6 +3,7 @@ import os
 import re
 import shutil
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import cards
 import settings
@@ -82,13 +83,21 @@ def without_values(server: dict) -> dict:
     return out
 
 
+def server_about(server: dict) -> str:
+    if server.get("url"):
+        site = urlsplit(str(server["url"]))
+        return f"{site.scheme}://{site.hostname or ''}"
+    return Path(str(server.get("command", ""))).name
+
+
 def server_items(g: Path) -> list:
     mine = read_json(servers_file()).get("mcpServers") or {}
     saved = cards.secret_names(g) if g else set()
     out = []
     for name, server in sorted((read_json(claude_json()).get("mcpServers") or {}).items()):
-        what = server.get("url") or " ".join([server.get("command", ""), *server.get("args", [])]).strip()
-        out.append({"group": "servers", "name": name, "from": str(claude_json()), "about": first_line(what),
+        if not isinstance(server, dict):
+            continue
+        out.append({"group": "servers", "name": name, "from": str(claude_json()), "about": server_about(server),
                     "state": state(without_values(server), mine.get(name)),
                     "secrets": [{"name": n, "set": n in saved} for n in secret_names(server)]})
     return out

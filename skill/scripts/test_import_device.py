@@ -39,8 +39,10 @@ def listed() -> dict:
 
 write(HOME / "skills" / "tidy" / "SKILL.md", "---\nname: tidy\ndescription: Keep the code tidy\n---\nBody\n")
 write(HOME / "agents" / "reviewer.md", "---\nname: reviewer\ndescription: Reads a diff for bugs\n---\nPrompt\n")
-SERVER = {"command": "npx", "args": ["-y", "tracker-mcp"], "env": {"API_TOKEN": "secret-value-123", "MODE": "${MODE}"}}
-write(HOME / ".claude.json", json.dumps({"mcpServers": {"tracker": SERVER}}))
+SERVER = {"command": "npx", "args": ["-y", "tracker-mcp", "--token", "arg-secret-456"],
+          "env": {"API_TOKEN": "secret-value-123", "MODE": "${MODE}"}}
+WEB = {"url": "https://user:url-secret-789@mcp.example.com/sse?key=query-secret-000"}
+write(HOME / ".claude.json", json.dumps({"mcpServers": {"tracker": SERVER, "web": WEB, "broken": None}}))
 HOOK = {"type": "command", "command": "~/bin/guard.sh"}
 GUARD = {"type": "command", "command": "python3 ~/.claude/hooks/secret-guard.py --strict"}
 write(HOME / "hooks" / "secret-guard.py", "print('guard')\n")
@@ -59,7 +61,10 @@ ok("I1 import_list gives four groups, every item new, nothing ticked by the back
 ok("I1b each item says where it came from and what it is in one line",
    items[("skills", "tidy")]["about"] == "Keep the code tidy"
    and items[("subagents", "reviewer")]["from"].endswith("agents/reviewer.md")
-   and items[("servers", "tracker")]["about"] == "npx -y tracker-mcp")
+   and items[("servers", "tracker")]["about"] == "npx")
+ok("I1d a server's arguments, address login and query never show, and a broken entry is skipped",
+   items[("servers", "web")]["about"] == "https://mcp.example.com" and ("servers", "broken") not in items
+   and not any(v in json.dumps(s) for v in ("arg-secret-456", "url-secret-789", "query-secret-000")))
 ok("I1c a tool server lists its secret names, set or missing, never the values",
    items[("servers", "tracker")]["secrets"] == [{"name": "API_TOKEN", "set": True}, {"name": "MODE", "set": False}]
    and "secret-value-123" not in json.dumps(s))
@@ -80,7 +85,8 @@ ok("I2c no secret value is copied anywhere", "secret-value-123" not in imp.serve
 ok("I3 after the import every ticked item reads imported, the one not ticked stays new",
    {k[1]: i["state"] for k, i in listed().items() if k[0] == "hooks"}
    == {"PreToolUse (Bash): ~/bin/guard.sh": "imported", "Stop: python3 ~/.claude/hooks/secret-guard.py --strict": "new"}
-   and {i["state"] for k, i in listed().items() if k[0] != "hooks"} == {"imported"})
+   and {k[1]: i["state"] for k, i in listed().items() if k[0] != "hooks"}
+   == {"tidy": "imported", "reviewer": "imported", "tracker": "imported", "web": "new"})
 
 ok("I0 listing and importing changed nothing under ~/.claude", home_print() == before)
 write(HOME / "agents" / "reviewer.md", "---\nname: reviewer\ndescription: Reads a diff for bugs and risks\n---\nP\n")
