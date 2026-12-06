@@ -372,8 +372,9 @@ function wirePad() {
   $('#notepad-add').addEventListener('click', () => togglePadNew(true, true));
   $('#grp-notepads').addEventListener('contextmenu', (e) => {
     const row = e.target.closest('[data-id]'), name = row && globalName(row.dataset.id);
-    if (name) rowMenu(e, row, `Actions on ${globalTitle(name)}`, [{ value: 'rename', label: 'Rename', icon: 'edit', onClick: () => renameFromList(row.dataset.id) },
-      { value: 'delete', label: 'Delete', icon: 'delete', onClick: () => askRemovePad(row.dataset.id) }]);
+    const html = GP.list?.find((n) => n.name === name)?.kind === 'html';
+    if (name) rowMenu(e, row, `Actions on ${globalTitle(name)}`, [!html && { value: 'rename', label: 'Rename', icon: 'edit', onClick: () => renameFromList(row.dataset.id) },
+      { value: 'delete', label: 'Delete', icon: 'delete', onClick: () => askRemovePad(row.dataset.id) }].filter(Boolean));
   });
   $('#activity [data-id="rules"]').addEventListener('click', refreshGlobals);
   $('#pad-box').addEventListener('submit', savePad);

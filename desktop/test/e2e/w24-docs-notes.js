@@ -126,4 +126,16 @@ module.exports = (step, T) => {
     await T.js(`[...document.querySelectorAll('#chat button.ref')].find((e) => e.dataset.ref === 'comment:${info}').click()`);
     await T.until('the comment\'s file is open at its line', `[...G.values()].some((g) => g.codeKey === 'file:${FILE}' && g.code?.getPosition().lineNumber === 15)`, 15000);
   });
+
+  step('w24 a side bar row looks selected only while its tab is the one on screen', async () => {
+    const SEL = `[...document.querySelectorAll('#grp-taskdocs [aria-selected="true"], #grp-notekinds [aria-selected="true"]')].map((r) => r.dataset.id)`;
+    await T.click('#grp-taskdocs [data-id="design-notes"]');
+    await T.until('the doc row is selected', `JSON.stringify(${SEL}) === '["design-notes"]'`, 10000);
+    await T.js(`go('chat'); return 1`);
+    await T.until('on the chat no row is selected', `${SEL}.length === 0`);
+    await T.click('#grp-notekinds [data-id="notes"]');
+    await T.until('the Notes row is selected', `JSON.stringify(${SEL}) === '["notes"]'`, 10000);
+    await T.js(`await closeTab('notes', Layout.groupOf(S.layout, 'notes').id); return 1`);
+    await T.until('its tab closed, nothing is selected', `${SEL}.length === 0`);
+  });
 };

@@ -335,42 +335,52 @@ def discard(repo, paths):
 GLOB = re.compile(r"([*?\[\]\\])")
 
 
-HUNK = re.compile(r"@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 BLOCK_KEYS = ("originalStartLineNumber", "originalEndLineNumber", "modifiedStartLineNumber", "modifiedEndLineNumber")
-
-
-def block_of(text: str, start: int, end: int) -> str | None:
-    head, *hunks = re.split(r"(?m)^(?=@@ )", text)
-    for h in hunks:
-        m = HUNK.match(h)
-        first, count = int(m[1]), int(m[2] if m[2] is not None else 1)
-        if (first, first + count - 1 if count else 0) == (start, end):
-            return head + h
-    return None
 
 
 def not_staged(why: str) -> dict:
     return {"ok": False, "status": f"Not staged: {why}", "error": f"Not staged: {why}"}
 
 
+def lines_of(data: bytes | None) -> list[str]:
+    return (data or b"").decode("utf-8", "surrogateescape").splitlines(keepends=True)
+
+
+def patch_lines(sign: str, lines: list[str]) -> str:
+    return "".join(sign + x + ("" if x.endswith("\n") else "\n\\ No newline at end of file\n") for x in lines)
+
+
 def stage_block(repo: str, path: str, change: dict) -> dict:
     nums = [change.get(k) for k in BLOCK_KEYS] if isinstance(change, dict) else []
-    if len(nums) != 4 or not all(type(n) is int and n >= 0 for n in nums):
+    shown = [change.get("before"), change.get("after")] if isinstance(change, dict) else []
+    good = len(nums) == 4 and all(type(n) is int and n >= 0 for n in nums) and all(isinstance(s, list) for s in shown)
+    if not good:
         return not_staged("that is not a change block of the diff.")
     try:
-        FT.locate(repo, path)
+        file = FT.locate(repo, path)
     except ValueError as e:
         return not_staged(str(e))
-    patch = block_of(R.git(repo, LITERAL, "diff", "-U0", "--", path) or "", nums[2], nums[3])
-    if not patch:
+    os_, oe, ms, me = nums
+    new_file = not (R.git(repo, LITERAL, "ls-files", "--", path) or "").strip()
+    if new_file and not git_act(repo, "staged", LITERAL, "add", "--intent-to-add", "--", path)["ok"]:
+        return not_staged("git would not add the new file.")
+    old = lines_of((R.git(repo, "cat-file", "blob", f":{path}") or "").encode("utf-8", "surrogateescape"))
+    new = lines_of(file.read_bytes() if file.is_file() else None)
+    gone, came = old[os_ - 1:oe] if oe else [], new[ms - 1:me] if me else []
+    if [x.rstrip("\r\n") for x in gone] != shown[0] or [x.rstrip("\r\n") for x in came] != shown[1] or gone == came:
+        if new_file:
+            R.git(repo, LITERAL, "reset", "-q", "--", path)
         return not_staged("the file changed since this diff was shown, or this block is staged already. "
                           "Open the diff again.")
+    head = f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@ -{os_},{len(gone)} +{ms},{len(came)} @@\n"
     f = git_dir(repo) / "ai_sloth-block.patch"
-    f.write_text(patch)
+    f.write_bytes((head + patch_lines("-", gone) + patch_lines("+", came)).encode("utf-8", "surrogateescape"))
     try:
         done = git_act(repo, "staged", "apply", "--cached", "--unidiff-zero", str(f))
     finally:
         f.unlink(missing_ok=True)
+    if not done["ok"] and new_file:
+        R.git(repo, LITERAL, "reset", "-q", "--", path)
     return done if done["ok"] else {**done, "error": done["status"]}
 
 

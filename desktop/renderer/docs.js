@@ -746,17 +746,21 @@ function blockButtons() {
     if (!c) return hide();
     if (shown && shown.modifiedStartLineNumber === c.modifiedStartLineNumber) return;
     const host = D.diffEl.getBoundingClientRect(), box = mod.getDomNode().getBoundingClientRect(), line = Math.max(c.modifiedStartLineNumber, 1);
-    bar.style.top = `${box.top - host.top + mod.getTopForLineNumber(line) - mod.getScrollTop()}px`;
-    bar.style.left = `${box.left - host.left + (prefs.split ? -64 : box.width - 84)}px`;
     shown = c;
     bar.hidden = false;
+    const tall = mod.getOption(monaco.editor.EditorOption.lineHeight);
+    bar.style.top = `${box.top - host.top + mod.getTopForLineNumber(line) - mod.getScrollTop() + (tall - bar.offsetHeight) / 2}px`;
+    bar.style.left = `${box.left - host.left + (prefs.split ? -bar.offsetWidth / 2 : 4)}px`;
   });
   mod.onDidScrollChange(hide);
   D.diffEl.addEventListener('mouseleave', hide);
 }
 async function stageChange(c) {
-  const { repo, path: file } = S.diff, r = await api.call('scm_stage_block', { repo, path: file, change: c });
-  if (r?.error) return status(`Not staged: ${r.error}`, 'bad');
+  const { repo, path: file } = S.diff, span = (ed, s, e) => (e ? Array.from({ length: e - s + 1 }, (_, i) => ed.getModel().getLineContent(s + i)) : []);
+  const r = await api.call('scm_stage_block', { repo, path: file, change: { originalStartLineNumber: c.originalStartLineNumber, originalEndLineNumber: c.originalEndLineNumber,
+    modifiedStartLineNumber: c.modifiedStartLineNumber, modifiedEndLineNumber: c.modifiedEndLineNumber,
+    before: span(D.diff.getOriginalEditor(), c.originalStartLineNumber, c.originalEndLineNumber), after: span(D.diff.getModifiedEditor(), c.modifiedStartLineNumber, c.modifiedEndLineNumber) } });
+  if (r?.error) return status(r.error, 'bad');
   status(`Staged a block in ${base(file)}.`, 'ok');
   Scm.refresh();
 }

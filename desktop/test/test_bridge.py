@@ -1182,7 +1182,10 @@ def stage_block(path: str, change: dict) -> dict:
 
 
 def block(a: int, b: int, c: int, d: int, path: str = "b.txt") -> dict:
-    return stage_block(path, dict(zip(bridge.SCM.BLOCK_KEYS, (a, b, c, d), strict=True)))
+    before = (ggit(BK, "show", f":{path}") if ggit(BK, "ls-files", path) else "").splitlines()
+    after = (BK / path).read_text().splitlines() if (BK / path).is_file() else []
+    return stage_block(path, {**dict(zip(bridge.SCM.BLOCK_KEYS, (a, b, c, d), strict=True)),
+                              "before": before[a - 1:b] if b else [], "after": after[c - 1:d] if d else []})
 
 
 said = [block(2, 2, 2, 2)["ok"], block(5, 5, 4, 0)["ok"], block(10, 0, 10, 10)["ok"]]
@@ -1193,8 +1196,20 @@ check("Stage block stages only that block (a change, a deletion, an addition); t
       ([True, True, True], True, True))
 check("Stage block refuses a block staged already, a range not a block now, a path outside the repo, an odd change",
       ["changed since this diff was shown" in block(2, 2, 2, 2).get("error", ""), block(3, 3, 3, 3)["ok"],
-       block(1, 1, 1, 1, "../x")["ok"], stage_block("b.txt", {"originalStartLineNumber": True})["ok"]],
+       stage_block("../x", {**dict.fromkeys(bridge.SCM.BLOCK_KEYS, 1), "before": [], "after": []})["ok"],
+       stage_block("b.txt", {"originalStartLineNumber": True})["ok"]],
       [True, False, False, False])
+(BK / "fresh.txt").write_text("one\ntwo\n")
+check("Stage block on a new file git does not track yet stages that block",
+      (block(0, 0, 1, 1, "fresh.txt")["ok"], ggit(BK, "show", ":fresh.txt"),
+       ggit(BK, "diff", "-U0", "--", "fresh.txt").count("+two")),
+      (True, "one", 1))
+(BK / "c.txt").write_text("x\n}\n\nfunction a() {\n}\n")
+ggit(BK, "add", "c.txt")
+(BK / "c.txt").write_text("x\n}\n\nfunction b() {\n}\n\nfunction a() {\n}\n")
+check("Stage block takes the block where the diff view shows it, even where git would split it differently",
+      (block(2, 0, 3, 5, "c.txt")["ok"], ggit(BK, "show", ":c.txt") == (BK / "c.txt").read_text().strip()),
+      (True, True))
 check("unstage: back to Changes, the file on disk as it was",
       (row("scm_unstage", paths=["new.txt"]), groups(), (RA / "new.txt").read_text()),
       ({"ok": True, "status": "repo: unstaged."}, {"staged": ["M one.txt"], "files": ["M two.txt", "U new.txt"]}, "new\n"))

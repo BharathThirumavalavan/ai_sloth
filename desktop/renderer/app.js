@@ -748,6 +748,7 @@ function markCurrent() {
   const file = shownPage('#view-diff') && S.diff && `${S.diff.repo}\n${S.diff.path}`;
   document.querySelectorAll('#side .scm-file').forEach((el) => el.classList.toggle('current', el.dataset.file === file));
   document.querySelectorAll('#side .card').forEach((el) => el.classList.toggle('current', !!S.role && el.dataset.role === S.role));
+  for (const paint of ['paintTaskDocs', 'paintRulesSide', 'paintNoteKinds']) if (typeof globalThis[paint] === 'function') globalThis[paint]();
 }
 
 function secretMark(shared) {

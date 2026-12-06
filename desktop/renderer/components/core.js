@@ -196,7 +196,7 @@
       }, ms);
     };
     const hide = () => { clearTimeout(timer); tip?.remove(); tip = null; };
-    target.addEventListener('pointerenter', () => show(1500));
+    target.addEventListener('pointerenter', () => show(500));
     target.addEventListener('focus', () => { if (target.matches(':focus-visible')) show(0); });
     for (const e of ['pointerleave', 'blur', 'pointerdown']) target.addEventListener(e, hide);
     return target;
