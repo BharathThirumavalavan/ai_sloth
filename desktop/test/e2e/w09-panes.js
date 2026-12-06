@@ -1,6 +1,3 @@
-// W9: the side bar's sections as VS Code's panes. Each scrolls its own rows under a header that stays; a folded one
-// stays in its place as its header; the line between two open ones drags and the sizes are kept; an open one is never
-// shorter than its empty text; opening and closing ease with no bounce; a header's tools show on hover.
 module.exports = (step, T) => {
   const { fx, assert, fs, path } = T;
   const files = '.group[data-group="files"]', editors = '.group[data-group="editors"]';
@@ -23,7 +20,7 @@ module.exports = (step, T) => {
 
   step('W9 the side bar\'s sections are panes: the Files rows scroll under the FILES header, which stays at its pane\'s top, as does Open Editors\'; a deep folder\'s stuck rows sit under the header', async () => {
     const many = path.join(fx.repo, 'many');
-    fs.appendFileSync(path.join(fx.repo, '.git', 'info', 'exclude'), '\n/many/\n');  // rows for Files, not a change for Source Control
+    fs.appendFileSync(path.join(fx.repo, '.git', 'info', 'exclude'), '\n/many/\n');
     fs.mkdirSync(many, { recursive: true });
     for (let i = 1; i <= 80; i++) fs.writeFileSync(path.join(many, `row-${String(i).padStart(2, '0')}.txt`), `${i}\n`);
     await T.size(1600, 1000);
@@ -45,11 +42,9 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`return [document.querySelector('${files}').getBoundingClientRect().top + 12, ${body}.getBoundingClientRect().top, document.querySelector('#side-scroll').scrollTop]`).then((v) => v.map(Math.round)),
       [head.top, head.bottom + 4, 0], 'the header tops its pane after the 12px gap between sections, the rows start 4px under it, the side bar itself did not scroll');
     assert.equal(await T.js(`return document.querySelector('${files} .side-title').getBoundingClientRect().height`), 22, 'a 22px header');
-    // the folder the top row sits in sticks right under the header, not under the side bar's title band
     await T.until('many stuck at the top of the pane', `document.querySelector('#grp-files .tree-sticky')?.textContent.includes('many')`);
     const stuck = await box('#grp-files .tree-sticky');
     assert.equal(stuck.top, head.bottom + 4, 'the stuck folder row sits under the FILES header');
-    // Open Editors scrolls on its own too, its header staying: many tabs, its pane made small by the sash
     await T.js(`for (let i = 1; i <= 12; i++) openFile('many/row-' + String(i).padStart(2, '0') + '.txt', null, { preview: false })`);
     await T.until('12 open editors', `document.querySelectorAll('#grp-editors .ed-row').length >= 12`);
     assert.deepEqual(await T.js(`return [...new Set([...document.querySelectorAll('#grp-editors .ed-row')].map((r) => r.getBoundingClientRect().height))]`), [28], 'an Open Editors row is 28px, as a tree row');
@@ -71,17 +66,16 @@ module.exports = (step, T) => {
     assert.deepEqual([g.height <= 24, g.top <= side.top + 1, Math.abs(f.top - g.bottom) <= 2], [true, true, true], 'its header alone, still on top, Files right under it');
     assert.ok(Math.abs(f.bottom - side.bottom) <= 1 && f.height > side.height - 60, 'Files takes the rest of the height');
     await shots('w09-docked');
-    // Notes: a closed section between open ones sits right under the one before it, never at the bottom
     await T.openTab('notes');
-    const notes = ['taskdocs', 'tasknotes', 'secrets'].map((n) => `.group[data-group="${n}"]`);
+    const notes = ['notekinds', 'taskdocs', 'secrets'].map((n) => `.group[data-group="${n}"]`);
     for (const n of notes) await unfold(n);
     await T.click(`${notes[1]} .fold`);
-    await T.until('Task notes folded', `document.querySelector('${notes[1]}').classList.contains('is-folded')`);
+    await T.until('Docs folded', `document.querySelector('${notes[1]}').classList.contains('is-folded')`);
     await settled();
     const [docs, tn, sec] = [await box(notes[0]), await box(notes[1]), await box(notes[2])];
-    assert.deepEqual([Math.abs(tn.top - docs.bottom) <= 2, tn.height <= 24 + 12, Math.abs(sec.top - tn.bottom) <= 2], [true, true, true], 'Task notes\' header (after the 12px gap between sections) right under Docs, Secrets right under it');
+    assert.deepEqual([Math.abs(tn.top - docs.bottom) <= 2, tn.height <= 24 + 12, Math.abs(sec.top - tn.bottom) <= 2], [true, true, true], 'Docs\' header (after the 12px gap between sections) right under Notes, Secrets right under it');
     await T.click(`${notes[1]} .fold`);
-    await T.until('Task notes open', `!document.querySelector('${notes[1]}').classList.contains('is-folded')`);
+    await T.until('Docs open', `!document.querySelector('${notes[1]}').classList.contains('is-folded')`);
     await T.openTab('code');
     await T.click(`${editors} .fold`);
     await T.until('Open Editors open again', `!document.querySelector('${editors}').classList.contains('is-folded')`);
@@ -122,7 +116,6 @@ module.exports = (step, T) => {
     assert.deepEqual(await shown(['#secret-add']), ['visible'], 'shown with the keyboard in the pane');
     await T.js(`document.activeElement?.blur()`);
     await T.openTab('code');
-    // collapse all closes every folder, refresh keeps the rows
     await T.click('#files-collapse');
     await T.until('no folder open', `!document.querySelector('#grp-files .ft-dir[aria-expanded="true"]:not(.tree-sticky *)')`);
     await T.click('#files-refresh');
@@ -151,9 +144,9 @@ module.exports = (step, T) => {
     await T.shot('w09-scm-folded');
     await unfold(pane('changes'));
     await T.openTab('notes');
-    for (const n of ['taskdocs', 'tasknotes', 'secrets']) await unfold(pane(n));
+    for (const n of ['taskdocs', 'notekinds', 'secrets']) await unfold(pane(n));
     await settled();
-    for (const n of ['taskdocs', 'tasknotes', 'secrets']) await fits(n, `Notes: ${n} is never taller than its rows (a long one scrolls inside its share), none fills`);
+    for (const n of ['taskdocs', 'notekinds', 'secrets']) await fits(n, `Notes: ${n} is never taller than its rows (a long one scrolls inside its share), none fills`);
     await T.openTab('code');
     await settled();
   });
@@ -214,7 +207,7 @@ module.exports = (step, T) => {
     await T.size(1600, 1000);
   });
 
-  step('W9 a section opens and closes smoothly, never past its height, and so does a folder in Files; with reduced motion both change at once', async () => {
+  step('W9 a section opens and closes smoothly, never past its height, a folder in Files opens at once; with reduced motion both change at once', async () => {
     await T.openTab('code');
     await settled();
     const fold = (sel, wait) => T.js(`const g = document.querySelector('${sel}'), from = g.offsetHeight; g.querySelector('.fold').click(); const now = g.offsetHeight; await new Promise((r) => setTimeout(r, ${wait})); return [from, now, g.offsetHeight]`);
@@ -235,9 +228,9 @@ module.exports = (step, T) => {
     await T.click(`${editors} .fold`);
     await settled();
     const dir = `document.querySelector('#grp-files .ft-dir[data-path="many"]')`;
-    const opening = await T.js(`const k = ${dir}.nextElementSibling; ${dir}.click(); await new Promise((r) => setTimeout(r, 60)); return [k.offsetHeight, k.scrollHeight]`);
-    assert.ok(opening[0] > 0 && opening[0] < opening[1], `the folder's rows ease open (${opening[0]} of ${opening[1]}px at 60ms)`);
+    await T.js(`${dir}.click()`);
     await T.until('the folder open', `!${dir}.nextElementSibling.style.height && ${dir}.nextElementSibling.offsetHeight > 2000`);
+    assert.equal(await T.js(`return ${dir}.nextElementSibling.getAnimations().length`), 0, 'the folder\'s rows show at once, as VS Code\'s Explorer does');
     if (!T.wc.debugger.isAttached()) T.wc.debugger.attach('1.3');
     await T.wc.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     try {

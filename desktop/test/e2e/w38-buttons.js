@@ -1,9 +1,5 @@
-// W38: every control on every page does something. Each scene opens a page; each visible control in it is clicked
-// with the mouse from that scene, and counts as alive when within 1.5 s the page changes, the app is asked something,
-// focus moves, a dialog asks, or storage changes. A menu or dialog a click opens is swept the same way.
 const { ipcMain, shell, dialog } = require('electron');
 
-// Controls that do nothing on purpose: [scene, label, why]. A row already picked, picked again, counts as fine anyway.
 const ALLOWED = [
   [/Appearance$/, 'Filled button', 'a sample in the colour preview'],
   [/Appearance$/, 'Tonal chip', 'a sample in the colour preview: it only shows its picked look'],
@@ -11,7 +7,7 @@ const ALLOWED = [
 
 module.exports = (step, T) => {
   const { assert, fs, path, fx } = T;
-  const OUT = process.env.BUTTONS_OUT;  // a JSON file for the full table, when a run wants one
+  const OUT = process.env.BUTTONS_OUT;
   const calls = [];
   let wired = false;
   function wireMain() {
@@ -19,13 +15,12 @@ module.exports = (step, T) => {
     wired = true;
     for (const [ch, fn] of ipcMain._invokeHandlers) ipcMain._invokeHandlers.set(ch, (e, ...a) => { calls.push({ at: Date.now(), what: ch === 'bridge' ? `bridge:${a[0]}` : ch }); return fn(e, ...a); });
     for (const ch of ['term:input', 'term:size']) ipcMain.on(ch, () => calls.push({ at: Date.now(), what: ch }));
-    ipcMain.removeAllListeners('win');  // the window's own buttons are seen, never obeyed: the run keeps its window
+    ipcMain.removeAllListeners('win');
     ipcMain.on('win', (e, what) => calls.push({ at: Date.now(), what: `win:${what}` }));
     for (const k of ['openExternal', 'openPath', 'showItemInFolder']) shell[k] = async () => { calls.push({ at: Date.now(), what: `shell:${k}` }); return ''; };
     dialog.showOpenDialog = async () => { calls.push({ at: Date.now(), what: 'dialog:open' }); return { canceled: true, filePaths: [] }; };
   }
-  // reads the window makes on its own timers: never a click's effect
-  const POLLS = new Set(['tasks:list', 'bridge:team', 'bridge:state', 'bridge:peek', 'bridge:comments_list', 'bridge:taskdocs_list', 'bridge:notes_list', 'shell:list', 'secrets:list', 'term:size', 'syntax:check', 'mode:get', 'notify']);
+  const POLLS = new Set(['tasks:list', 'bridge:team', 'bridge:state', 'bridge:peek', 'bridge:comments_list', 'bridge:taskdocs_list', 'shell:list', 'secrets:list', 'term:size', 'syntax:check', 'mode:get', 'notify']);
 
   const PAGE = `window.__bt = window.__bt || (() => {
     const CLICKABLE = 'button, [role=button], [role^=menuitem], a, [role=tab], [role=option], [role=switch], [role=checkbox], [role=radio], [role=treeitem], summary, input[type=checkbox], input[type=radio], input[type=color], select, [data-href]';
@@ -157,7 +152,6 @@ module.exports = (step, T) => {
     await T.sleep(150);
   }
 
-  // A real mouse click on a point of the control nothing covers; then the pointer leaves for the title bar's corner.
   async function press(p, button = 'left') {
     const at = await js(`return __bt.aim(${JSON.stringify(p)})`);
     if (!Array.isArray(at)) return at;
@@ -169,17 +163,15 @@ module.exports = (step, T) => {
   }
   const away = () => T.wc.sendInputEvent({ type: 'mouseMove', x: 2, y: 2 });
 
-  // What the page does on its own over a while: those changes never count as a click's effect.
   async function idle(ms) {
     await js(`__bt.watch(null)`);
     await T.sleep(ms);
     return new Set((await js(`return __bt.take().muts.map((m) => m.sig)`)));
   }
 
-  // One control, clicked from its scene: what it did.
   async function tryOne(c, noise, button = 'left') {
     let t0 = Date.now(), at = await press(c.path, button);
-    for (let i = 0; !at && i < 12; i++) {  // a page drawn again after the reset may take a moment, or put the control elsewhere
+    for (let i = 0; !at && i < 12; i++) {
       await T.sleep(200);
       const like = await js(`return __bt.list(null).find((x) => x.label === ${JSON.stringify(c.label)} && x.tag === ${JSON.stringify(c.tag)})?.path || null`);
       t0 = Date.now();
@@ -208,19 +200,17 @@ module.exports = (step, T) => {
     if (seen.ls) effects.push('storage');
     if (other.length) effects.push(`page (${other.length}: ${[...new Set(other.map((m) => m.sig))].slice(0, 3).join(' ; ')})`);
     if (self.length) effects.push(`itself (${[...new Set(self.map((m) => m.sig.split('|').pop() || m.sig.split('|')[0]))].join(',')})`);
-    const busy = self.some((m) => /\|aria-(busy|expanded)$/.test(m.sig));  // a Refresh that shows it reads again, or a box it unfolds
+    const busy = self.some((m) => /\|aria-(busy|expanded)$/.test(m.sig));
     const real = busy || seen.scrolled || asked().length || seen.opened.length || seen.said.length || seen.layout || seen.ls || other.length;
-    const field = /^(switch|checkbox|radio)$/.test(c.role) || /^(input|select|label)$/.test(c.tag);  // a form's value, read when it is sent
-    const native = c.tag === 'input' && /^(color|file)$/.test(c.type);  // the system's own picker opens, outside the page
+    const field = /^(switch|checkbox|radio)$/.test(c.role) || /^(input|select|label)$/.test(c.tag);
+    const native = c.tag === 'input' && /^(color|file)$/.test(c.type);
     const result = errors.length ? 'throws' : real || (field && self.length) || native ? 'alive' : c.picked ? 'picked' : self.length ? 'self-only' : seen.focus ? 'focus-only' : 'dead';
     return { result, effects, opened: seen.opened, errors, changed: asked().some((w) => !/^bridge:(scm|scm_branches|scm_remotes|scm_stashes|scm_worktrees|files_list|search|skills_import_list|settings_get|notepads_list|rules_show|lint_repo)$/.test(w)), ls: seen.lsMore };
   }
 
   const results = [];
-  const done = new Set();  // a control seen in an earlier scene (the title bar, the rail, the status bar) is swept once
+  const done = new Set();
   const keyOf = (c) => `${c.path}|${c.label}`;
-  // the whole sweep, menus and dialogs too, takes about 11 minutes: a run of this part or of every part makes it; the
-  // usual run clicks each page's own controls only
   const DEPTH = process.env.E2E_ALL || process.env.E2E_ONLY?.split(',').includes('w38-buttons') ? 2 : 0;
 
   async function sweep(scene, depth = 0) {
@@ -254,7 +244,6 @@ module.exports = (step, T) => {
       results.push({ scene: scene.name, ...c, ...r });
       log(scene, c, r);
       if (!['disabled', 'disabled-looks-on'].includes(r.result)) await again(r);
-      // a row's right-click menu, as VS Code's
       if (c.row && depth === 0 && DEPTH > 0 && !c.disabled) {
         const m = await tryOne(c, noise, 'right');
         if (m.opened?.length) {
@@ -286,8 +275,7 @@ module.exports = (step, T) => {
     { name: 'skills', open: tab('skills') },
     { name: 'file', open: async () => { await T.openTab('code'); await js(`openFile('app/reminders.js', null, { preview: false })`); await T.until('the file', `!!document.querySelector('.egroup.focus .monaco-editor')`, 10000); } },
     { name: 'diff', open: async () => { await T.openTab('scm'); await rowClick('#grp-changes .scm-file[data-path="app/reminders.js"]'); await T.until('the diff', `!!document.querySelector('.egroup.focus [data-action]')`, 10000); } },
-    { name: 'session', open: async () => { await T.openTab('team'); await js(`showPeek('builder')`); await T.sleep(800); } },
-    { name: 'note', open: async () => { await T.openTab('notes'); await rowClick('#grp-pad [data-pad]:not([data-pad="words"])'); } },
+    { name: 'session', open: async () => { await T.openTab('chat'); await js(`showPeek('builder')`); await T.sleep(800); } },
     { name: 'doc', open: async () => { await T.openTab('notes'); await js(`openDoc(TD.docs[0].slug)`); await T.sleep(600); } },
     { name: 'rules page', open: async () => { await T.openTab('rules'); await js(`openRules()`); await T.sleep(800); } },
     { name: 'skill page', open: async () => { await T.openTab('skills'); await rowClick('[data-group^="skills:"] [role=option], #side-scroll .skill-row'); } },
@@ -302,13 +290,12 @@ module.exports = (step, T) => {
     } })),
   ];
 
-  // ---- the controls this sweep found doing nothing, each now acting or plainly off with its reason ----
   const tipOf = (sel) => js(`return document.querySelector(${JSON.stringify(sel)})?.dataset.tip ?? null`);
   const opacity = (sel) => js(`return getComputedStyle(document.querySelector(${JSON.stringify(sel)})).opacity`);
 
   step('w38 the mode box: Use for the level in use is off and says why; another level turns it on', async () => {
     await T.openTab('chat');
-    await T.click('#mode-chip');
+    await T.js('toggleMode(true); return 1');
     const use = '#mode-box .ap-buttons button:last-child';
     await T.until('the mode box', `!document.querySelector('#mode').hidden && !!document.querySelector(${JSON.stringify(use)})`);
     assert.deepEqual(await js(`const b = document.querySelector(${JSON.stringify(use)}); return [b.disabled, b.dataset.variant, getComputedStyle(b).cursor]`), [true, 'filled', 'default'], 'off, in the filled button\'s off colours');
@@ -367,7 +354,7 @@ module.exports = (step, T) => {
     const shape = (sel) => js(`const b = document.querySelector(${JSON.stringify(sel)}); return [Math.min(parseFloat(getComputedStyle(b).borderTopLeftRadius), b.offsetHeight / 2), b.offsetHeight / 2]`);
     const press = async (sel, on) => { await js(`document.querySelector(${JSON.stringify(sel)}).dispatchEvent(new PointerEvent(${JSON.stringify(on ? 'pointerdown' : 'pointerup')}, { bubbles: true }))`); await T.sleep(900); };
     await T.openTab('code');
-    await T.click('#mode-chip');
+    await T.js('toggleMode(true); return 1');
     await T.until('the mode box', `!document.querySelector('#mode').hidden`);
     for (const sel of ['#files-add', '#mode-box [data-mode="cancel"]']) {
       const [rest, half] = await shape(sel);
@@ -387,7 +374,7 @@ module.exports = (step, T) => {
     await js(PAGE);
     LS = await js(`return JSON.stringify(Object.entries(localStorage))`);
     LAYOUT = await js(`return JSON.stringify(S.layout)`);
-    for (const [cmd, args] of [['pad_add', { title: 'w38 note', text: 'A note to open' }], ['taskdoc_add', { title: 'w38 doc', text: '# w38 doc\n\nA doc to open\n' }], ['note_add', { body: 'A task note to open' }]]) await T.call(cmd, args);
+    for (const [cmd, args] of [['pad_add', { title: 'w38 note', text: 'A note to open' }], ['taskdoc_add', { title: 'w38 doc', text: '# w38 doc\n\nA doc to open\n' }]]) await T.call(cmd, args);
     await js(`await refreshState(true); await refreshTaskDocs?.()`).catch(() => {});
     copyDir(fx.repo, snapRepo);
     copyDir(fx.g, snapGroup);

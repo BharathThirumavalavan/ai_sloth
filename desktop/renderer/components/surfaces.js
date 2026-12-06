@@ -1,9 +1,7 @@
-// Elevation is tone first; only floating things have a shadow.
 (function (root) {
-  const { h, icon, animate, arrowTarget } = root.M3;
+  const { h, icon, animate, motion, arrowTarget } = root.M3;
   const svgEl = (tag, attrs) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
 
-  // shortcut: cookie9, sunny and gem are not M3's exact curves, port those if a shape must morph.
   const SHAPES = {
     gem: 'M0.2799 0.9226L0.1841 0.8787Q-0.0050 0.7920 0.0251 0.5862L0.0400 0.4836Q0.0730 0.2580 0.2530 0.1290Q0.4330 0.0000 0.5000 0.0000Q0.5670 0.0000 0.7470 0.1290Q0.9270 0.2580 0.9600 0.4836L0.9749 0.5862Q1.0050 0.7920 0.8158 0.8784L0.7182 0.9229Q0.4990 1.0230 0.2799 0.9226Z',
     circle: 'M0 0.5A0.5 0.5 0 1 1 1 0.5A0.5 0.5 0 1 1 0 0.5Z',
@@ -19,7 +17,6 @@
   }
 
   const HEADER = { small: 'text-title-small-emphasized', medium: 'text-title-medium-emphasized', large: 'text-title-large-emphasized', headline: 'text-headline-medium-emphasized' };
-  // M3's circular progress indicator, indeterminate: three quarters of a ring in the primary, turning.
   function progressCircle({ size = 24, label = 'Working' } = {}) {
     const svg = svgEl('svg', { viewBox: '0 0 24 24', width: size, height: size, role: 'progressbar', 'aria-label': label, class: 'shrink-0 animate-spin text-primary' });
     svg.append(svgEl('circle', { cx: 12, cy: 12, r: 9, fill: 'none', stroke: 'currentColor', 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-dasharray': '42 57' }));
@@ -31,14 +28,11 @@
       h(`h${level}`, { class: `m-0 min-w-0 flex-1 truncate text-on-surface ${HEADER[size]}`, text: title }), ...actions);
   }
 
-  function brandTitle({ title = 'ai_sloth', src = 'components/brand/icon-original.png' } = {}) {
-    const logo = svgEl('svg', { viewBox: '0 0 1 1', class: 'size-5 shrink-0', 'aria-hidden': 'true' }), clip = svgEl('clipPath', { id: 'brand-gem', clipPathUnits: 'objectBoundingBox' });
-    clip.append(svgEl('path', { d: SHAPES.gem }));
-    logo.append(clip, svgEl('image', { href: src, width: 1, height: 1, 'clip-path': 'url(#brand-gem)' }));
+  function brandTitle({ title = 'ai_sloth', src = 'components/brand/ai-sloth.svg' } = {}) {
+    const logo = h('img', { src, alt: '', class: 'size-5 shrink-0' });
     return h('span', { class: 'inline-flex items-center gap-2 font-sans text-title-small-emphasized text-on-surface' }, logo, title);
   }
 
-  // filled-high is one tone lower, so neutral pills on it show.
   const CARD = {
     elevated: 'bg-surface-container-low shadow-level-1',
     filled: 'bg-surface-container-highest',
@@ -68,7 +62,6 @@
   }
 
   const ORIGIN_X = { start: 'left', center: 'center', end: 'right' };
-  // Always inside the window: a panel taller than it scrolls its own body; one that does not fit its side takes the roomier other side.
   function place(panel, box, side, align) {
     const w = panel.offsetWidth, h = Math.min(panel.offsetHeight, innerHeight - 8);
     const room = { below: innerHeight - box.bottom, above: box.top }, other = side === 'above' ? 'below' : 'above';
@@ -79,21 +72,17 @@
       maxHeight: `${innerHeight - 8}px`, overflowY: 'auto', transformOrigin: `${side === 'above' ? 'bottom' : 'top'} ${ORIGIN_X[align]}` });
   }
 
-  // keep(el): an element that counts as inside, such as a submenu's own panel.
   function popover(panel, anchor, { onClose, side = 'below', align = 'start', box, keep } = {}) {
     panel.classList.add('fixed', 'z-50');
     document.body.append(panel);
     const replace = () => place(panel, box || anchor.getBoundingClientRect(), side, align);
     replace();
-    const grown = new ResizeObserver(replace);  // a panel that grows (a form unfolding) is placed again, never off the window
+    const grown = new ResizeObserver(replace);
     grown.observe(panel);
     const outside = (e) => { if (!panel.contains(e.target) && !anchor.contains(e.target) && !keep?.(e.target)) close(); };
-    const escape = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };  // the box under it stays open
-    // A live terminal or the chat keeps scrolling while agents work; only a scroll that moves the anchor closes it.
+    const escape = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
     const scrolled = (e) => { if (e.target === document || e.target.contains?.(anchor)) close(); };
-    // Focus moved on, by Tab or a click, while the window kept focus: switching windows leaves it open.
     const leave = () => setTimeout(() => { const at = document.activeElement; if (document.hasFocus() && !panel.contains(at) && !anchor.contains(at) && !keep?.(at)) close(); }, 0);
-    // a click on its own anchor closes it rather than opening it again (not for a menu at the pointer)
     const again = (e) => { e.stopImmediatePropagation(); e.preventDefault(); close(); };
     const listen = (on) => {
       const method = on ? 'addEventListener' : 'removeEventListener';
@@ -105,8 +94,8 @@
     let closed = false;
     listen(true);
     if (anchor.hasAttribute?.('aria-haspopup')) anchor.setAttribute('aria-expanded', 'true');
-    if (!box) anchor.setAttribute('data-state', 'pressed');  // M3: the button that opened it looks pressed while it is open
-    setTimeout(() => {  // not the click that opened it
+    if (!box) anchor.setAttribute('data-state', 'pressed');
+    setTimeout(() => {
       if (closed) return;
       document.addEventListener('pointerdown', outside);
       if (!box) anchor.addEventListener('click', again, true);
@@ -121,14 +110,14 @@
       if (anchor.hasAttribute?.('aria-haspopup')) anchor.setAttribute('aria-expanded', 'false');
       if (!box) anchor.removeAttribute('data-state');
       if (panel.contains(document.activeElement)) anchor.focus?.({ preventScroll: true });
-      animate(panel, { opacity: 0 }, 'effects-fast').then(() => { panel.remove(); panel.style.opacity = ''; });
+      panel.style.pointerEvents = 'none';
+      motion.menuClose(panel).then(() => { panel.remove(); Object.assign(panel.style, { opacity: '', transform: '', pointerEvents: '' }); });
       onClose?.();
     }
-    animate(panel, { transform: ['scaleY(0.6)', 'scaleY(1)'], opacity: [0, 1] }, 'spatial-fast', { opacity: 'effects-fast' });
+    motion.menuOpen(panel);
     return close;
   }
 
-  // An item with items of its own opens them beside it, on hover, click or ArrowRight; picking one closes every level.
   function menu({ items = [], label, onClose, onPick } = {}) {
     const el = h('div', { role: 'menu', 'aria-label': label, tabindex: '-1',
       class: 'box-border flex min-w-44 flex-col rounded-large bg-surface-container-highest p-1 font-sans shadow-level-2 outline-none' });
@@ -169,12 +158,11 @@
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); arrowTarget(live, i, e.key === 'ArrowDown' ? 1 : -1)?.focus(); }
       else if (e.key === 'ArrowRight' && document.activeElement?.getAttribute('aria-haspopup') === 'menu') { e.preventDefault(); document.activeElement.click(); }
       else if (e.key === 'ArrowLeft' && onPick) { e.preventDefault(); el.close?.(); }
-      else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {  // a letter jumps to the next row starting with it
+      else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
         const letter = e.key.toLowerCase();
         [...live.slice(i + 1), ...live.slice(0, i + 1)].find((r) => r.querySelector('.flex-1').textContent.toLowerCase().startsWith(letter))?.focus();
       }
     });
-    // opts: popover's side, align and box (a menu at the pointer passes atPointer(e))
     el.open = (anchor, opts = {}) => {
       el.keeps = (t) => !!sub && (sub.contains(t) || !!sub.keeps?.(t));
       el.close = popover(el, anchor, { ...opts, onClose: () => { closeSub(); onClose?.(); }, keep: el.keeps });
@@ -185,11 +173,47 @@
 
   const atPointer = (e) => ({ box: { left: e.clientX, right: e.clientX, top: e.clientY - 4, bottom: e.clientY - 4, width: 0, height: 0 } });
 
+  const actionWords = (b) => b.getAttribute('aria-label') || [...b.childNodes].filter((n) => !n.classList?.contains('icon')).map((n) => n.textContent).join('').trim();
+  function actionsOf(el) {
+    const seen = new Set();
+    return el ? [...el.querySelectorAll('button')].filter((b) => !b.disabled && b.getClientRects().length)
+      .map((b) => ({ label: actionWords(b), icon: b.querySelector('.icon')?.textContent || undefined, onClick: () => b.click() }))
+      .filter((it) => it.label && !seen.has(it.label) && seen.add(it.label)) : [];
+  }
+  const tidy = (items) => items.filter(Boolean).filter((it, i, all) => it !== 'divider' || (i > 0 && i < all.length - 1 && all[i - 1] !== 'divider'));
+
+  const MENUS = [];
+  const contextMenu = (scope, selector, itemsFor) => { MENUS.push({ scope, selector, itemsFor }); };
+  const pickedIn = (t) => { const s = getSelection(); return !!String(s).trim() && s.containsNode(t, true); };
+  addEventListener('contextmenu', (e) => {
+    const t = e.target instanceof Element ? e.target : null;
+    if (!t || pickedIn(t) || t.closest('input, textarea, [contenteditable="true"], .monaco-editor, .xterm')) return;
+    for (let el = t; el; el = el.parentElement) {
+      for (const m of MENUS) {
+        if (!el.matches(m.selector) || !m.scope.contains(el)) continue;
+        const items = tidy(m.itemsFor(el, e) || []);
+        if (!items.some((it) => it !== 'divider')) continue;
+        e.preventDefault();
+        e.stopPropagation();
+        menu({ label: 'Actions', items }).open(el, atPointer(e));
+        return;
+      }
+    }
+  }, true);
+  addEventListener('keydown', (e) => {
+    if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return;
+    const s = getSelection(), picked = !!String(s).trim() && s.rangeCount, at = document.activeElement;
+    const target = at && at !== document.body ? at : picked ? s.getRangeAt(0).startContainer.parentElement : null;
+    if (!target || target.closest('.monaco-editor, .xterm')) return;
+    e.preventDefault();
+    const r = (picked && !target.matches('input, textarea') ? s.getRangeAt(0) : target).getBoundingClientRect();
+    target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 8, clientY: r.bottom + 4 }));
+  }, true);
+
   const DIALOG_PANEL = 'relative box-border flex w-full min-w-70 max-w-md flex-col gap-4 rounded-extra-large bg-surface-container-high p-6 font-sans shadow-level-3';
   const dialogHeader = ({ icon: name, headline }) => h('div', { class: 'flex items-center gap-3' },
     name && icon(name, { size: 24, cls: 'shrink-0 text-secondary' }),
     headline && h('h2', { class: 'm-0 text-headline-small font-semibold text-on-surface', text: headline }));
-  // A native modal <dialog>, so focus stays inside and Escape closes it.
   function dialog({ icon: name, headline, body, actions = [], onClose } = {}) {
     const panel = h('div', { class: `${DIALOG_PANEL} outline-none`, tabindex: '-1' },
       (name || headline) && dialogHeader({ icon: name, headline }),
@@ -202,7 +226,7 @@
     el.openDialog = () => {
       if (!el.isConnected) document.body.append(el);
       el.showModal();
-      panel.focus();  // not its first control, whose focus ring would show however the dialog was opened; Tab reaches the controls
+      panel.focus();
       animate(scrim, { opacity: [0, 1] }, 'effects-default');
       animate(panel, { transform: ['translateY(-12px) scale(0.85)', 'translateY(0px) scale(1)'], opacity: [0, 1] }, 'spatial-default', { opacity: 'effects-default' });
     };
@@ -219,7 +243,6 @@
     class: vertical ? 'w-px shrink-0 self-stretch bg-outline-variant' : `h-px shrink-0 bg-outline-variant ${inset ? 'ml-4' : ''}` });
 
   const AVATAR_SIZE = { 24: 'size-6 text-label-small-emphasized', 32: 'size-8 text-label-medium-emphasized', 40: 'size-10 text-label-large-emphasized' };
-  // With onClick the avatar is a button with its label as the tooltip.
   function avatar({ initials = '', agent = false, shape: name = agent ? 'circle' : 'cookie9', size = 32, label, onClick } = {}) {
     const look = `relative inline-flex shrink-0 items-center justify-center font-sans ${AVATAR_SIZE[size]} ${agent ? 'text-primary-container' : 'text-green'}`;
     const kids = [shape(name), h('span', { class: `relative ${agent ? 'text-on-primary-container' : 'text-on-green'}`, text: initials })];
@@ -233,5 +256,15 @@
   const elevation = ({ level = 0 } = {}) => h('div', { class: `box-border flex size-24 flex-col items-center justify-center gap-0.5 rounded-medium font-sans ${LEVEL[level]}` },
     h('span', { class: 'text-title-small-emphasized text-on-surface', text: `Level ${level}` }), h('span', { class: 'text-label-small text-on-surface-variant', text: `${SHADOW_DP[level]} dp` }));
 
-  Object.assign(root.M3, { SHAPES, shape, header, progressCircle, brandTitle, card, floatingCard, popover, menu, atPointer, dialog, dialogHeader, DIALOG_PANEL, divider, avatar, elevation });
+  function choose({ icon: name, headline, body, choices = [] } = {}) {
+    return new Promise((resolve) => {
+      let answer = null;
+      const buttons = choices.map(({ label, value, variant }) => root.M3.button({ label, variant, onClick: () => { answer = value; d.closeDialog(); } }));
+      const d = dialog({ icon: name, headline, body, actions: buttons, onClose: () => { d.remove(); resolve(answer); } });
+      const main = buttons[choices.findIndex((c) => !c.variant || c.variant === 'filled')];
+      d.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.target.closest('button')) { e.preventDefault(); main?.click(); } });
+      d.openDialog();
+    });
+  }
+  Object.assign(root.M3, { SHAPES, shape, header, progressCircle, brandTitle, card, floatingCard, popover, menu, atPointer, contextMenu, actionsOf, dialog, choose, dialogHeader, DIALOG_PANEL, divider, avatar, elevation });
 })(window);

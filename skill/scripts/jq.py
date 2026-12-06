@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""jq for the app's scripts, so the app needs no jq installed: real jq (libjq, through the `jq` package from PyPI in
+HELP = """jq for the app's scripts, so the app needs no jq installed: real jq (libjq, through the `jq` package from PyPI in
 the app's Python) behind the options the scripts use: -r -c -n -e -s -R -j, --arg, --argjson, --slurpfile, --rawfile,
 -h. skill/scripts/bin/jq runs it; paths.sh puts that folder first on PATH.
   jq [options] <filter> [file...]"""
@@ -15,12 +15,12 @@ def dumps(v, compact):
 
 def main(argv):
     raw = compact = null_in = exit_status = slurp = raw_in = join = False
-    named, rest, positional, pos_kind = {}, [], [], None  # pos_kind: after --args or --jsonargs, the words after the filter
+    named, rest, positional, pos_kind = {}, [], [], None
     i = 0
     while i < len(argv):
         a = argv[i]
         if a in ("-h", "--help"):
-            print(__doc__)
+            print(HELP)
             return 0
         if a in ("--args", "--jsonargs"):
             pos_kind = a
@@ -82,7 +82,7 @@ def main(argv):
             rest.append(a)
         i += 1
     if not rest:
-        print(__doc__, file=sys.stderr)
+        print(HELP, file=sys.stderr)
         return 2
     program, files = rest[0], rest[1:]
     try:
@@ -116,7 +116,7 @@ def main(argv):
     if exit_status:
         if not out:
             return 4
-        return 1 if out[-1] is None or out[-1] is False else 0  # `in` would take 0 for false (0 == False)
+        return 1 if out[-1] is None or out[-1] is False else 0
     return 0
 
 

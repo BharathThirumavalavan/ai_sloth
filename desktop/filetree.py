@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The files of a task's folder for the window's Files part: one directory level at a time, one file's text, and the
+HELP = """The files of a task's folder for the window's Files part: one directory level at a time, one file's text, and the
 user's own edits, search and replace from the window. Nothing outside the folder
 is ever listed, read or written, and nothing that looks like a key. Environment files, a credentials folder and files named for a secret or a credential
 are the user's to read and edit here, as they are, marked "private" so the window never copies them to the notepad;
@@ -20,29 +20,26 @@ import tempfile
 import time
 from pathlib import Path, PurePosixPath
 
-LIMIT = 1024 * 1024  # a text file up to this many bytes is returned whole
-MAX_LINES = 2000     # of a larger one, only this many first lines
+LIMIT = 1024 * 1024
+MAX_LINES = 2000
 LEFT_OUT = {".git", "node_modules"}
 SECRET_FOLDERS = {".ssh", ".aws", ".gnupg"}
 SECRET_NAMES = ("*.pem", "*.key", "id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*", "*.gpg", "*.p12", "*.pfx", "*.jks", "*.keystore",
                 ".npmrc", ".netrc", ".pgpass", "*.tfvars", "kubeconfig")
 LOCKED_WHY = "it looks like a key (a key file, or something in .ssh, .aws or .gnupg)"
-ENV_NAMES = (".env*", "*.env", "env", "env.*")  # an environment file under any usual name: open to the user, never to a session
-PRIVATE_FOLDERS = {"credentials"}  # open to the user, never to a session, never copied to the notepad
-PRIVATE_NAMES = ("*secret*", "*credential*")  # a data or settings file so named (DATA_EXT, or no extension); code so named is not
+ENV_NAMES = (".env*", "*.env", "env", "env.*")
+PRIVATE_FOLDERS = {"credentials"}
+PRIVATE_NAMES = ("*secret*", "*credential*")
 DATA_EXT = {"", ".json", ".yml", ".yaml", ".toml", ".ini", ".txt", ".conf", ".cfg", ".properties", ".xml", ".csv", ".env", ".key", ".pem",
-            ".p12", ".pfx", ".jks", ".keystore", ".gpg", ".asc"}  # the same list as the session guard's (skill/scripts/cards.py)
-# A file that lists the names for others to fill in, without values: the marker ends the name, or only a settings
-# format follows it (.env.example, env.example.yml). A name that merely holds the word (id_rsa.example.com) stays locked.
+            ".p12", ".pfx", ".jks", ".keystore", ".gpg", ".asc"}
 SHOWN_ANYWAY = re.compile(r"\.(?:example|sample|template)(?:\.(?:ya?ml|json|toml|ini|conf|cfg|txt))?$")
 
 
 class Locked(ValueError):
-    """The path is there but looks like a secret: it may be named in a listing, and is never opened."""
+    pass
 
 
 def _why_hidden(name):
-    """Why a file or folder of this name is never listed or read, in words for the user; '' when it may be shown."""
     low = name.lower()
     if low in LEFT_OUT:
         return f"{name} folders are left out"
@@ -53,24 +50,19 @@ def _why_hidden(name):
 
 
 def is_key(rel):
-    """Does a part of the path look like a key (a key file, or something in .ssh, .aws or .gnupg), by its name alone?"""
     return any(_why_hidden(part) == LOCKED_WHY for part in PurePosixPath(rel).parts)
 
 
 class Changed(ValueError):
-    """The file on disk is not the one the user opened: a save would lose what changed there."""
+    pass
 
 
 def is_env(name):
-    """An environment file's name (.env, .env.local, prod.env, env.yml), not a sample that only lists the names."""
     low = PurePosixPath(name).name.lower()
     return any(fnmatch.fnmatchcase(low, p) for p in ENV_NAMES) and not SHOWN_ANYWAY.search(low)
 
 
 def is_private(*paths):
-    """A file only the user sees: an environment file, one in a credentials folder, or a data or settings file named
-    for a secret or a credential (not code, not a sample that only lists the names). Any of the paths given (as asked,
-    and where it really leads)."""
     for p in paths:
         parts = [x.lower() for x in PurePosixPath(p).parts]
         low = parts[-1] if parts else ""
@@ -84,16 +76,12 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-GIT_LETTER = {"M": "M", "T": "M", "A": "A", "C": "A", "D": "D", "R": "R"}  # the same letters as Source Control's (bridge.py)
+GIT_LETTER = {"M": "M", "T": "M", "A": "A", "C": "A", "D": "D", "R": "R"}
 CONFLICT = {"DD", "AU", "UD", "UA", "DU", "AA", "UU"}
-STRONGEST = "CDMRAU"  # a folder's dot takes the colour of the strongest change it holds
+STRONGEST = "CDMRAU"
 
 
 def git_marks(real):
-    """Git's word on each name of one listed folder, as VS Code's Explorer shows it: a file's letter (M, A, D, R,
-    U untracked, C conflict), a folder's strongest letter among what it holds, "ignored" for what .gitignore leaves out.
-    Returns (marks by name, the mark of every name when the folder itself is untracked or ignored); ({}, None) outside a
-    repository."""
     def git(*args):
         try:
             r = subprocess.run(["git", "--no-optional-locks", "-C", str(real), *args], capture_output=True, timeout=5)
@@ -107,20 +95,20 @@ def git_marks(real):
     for rec in it:
         xy, path = rec[:2], rec[3:]
         if "R" in xy or "C" in xy:
-            next(it, "")  # -z: the old name follows a rename
+            next(it, "")
         if len(rec) < 4:
             continue
         mark = "ignored" if xy == "!!" else "U" if xy == "??" else "C" if xy in CONFLICT else GIT_LETTER.get(xy[1] if xy[1] != " " else xy[0])
         if not mark:
             continue
-        if path.endswith("/") and prefix.startswith(path):  # "newdir/" or ".venv/" when the folder listed is in there
+        if path.endswith("/") and prefix.startswith(path):
             every = mark
             continue
         if not path.startswith(prefix):
             continue
         name, inside, rest = path[len(prefix):].partition("/")
         if mark == "ignored":
-            if not rest:  # the name itself is ignored, not merely something under it
+            if not rest:
                 marks[name] = mark
         elif not inside:
             marks[name] = mark
@@ -130,9 +118,6 @@ def git_marks(real):
 
 
 def locate(folder, rel):
-    """The real path of folder/rel. Raises ValueError, in a sentence the user can read, when that path leads outside
-    the folder (through a symbolic link too) or may not be shown. Both the path asked for and the place it really
-    leads to are checked, so a harmless name cannot point at a secret."""
     root = Path(folder).resolve()
     real = (root / rel).resolve()
     if real != root and root not in real.parents:
@@ -147,11 +132,6 @@ def locate(folder, rel):
 
 
 def entries(folder, sub="", compact=False):
-    """The one directory level at folder/sub: [{"name", "path", "dir", "size"}], directories first, then files, each
-    sorted by name without regard to case. "path" is relative to folder with "/" separators; "size" is bytes, None for
-    a directory; "git" is git_marks' word on it, only when it has one. Left out: what _why_hidden names, links that
-    lead outside or nowhere, and anything that is neither a folder nor a plain file. compact: as VS Code's compact
-    folders, a folder holding only one folder is one entry, named "a/b" with the inner one's path."""
     real, out = _level(folder, sub)
     marks, every = git_marks(real)
     for e in out:
@@ -161,7 +141,7 @@ def entries(folder, sub="", compact=False):
         while compact and e["dir"] and not e.get("locked"):
             try:
                 inner = _level(folder, e["path"])[1]
-            except ValueError:  # one it cannot list stays a folder of its own, which says why when opened
+            except ValueError:
                 break
             if len(inner) != 1 or not inner[0]["dir"] or inner[0].get("locked"):
                 break
@@ -170,7 +150,6 @@ def entries(folder, sub="", compact=False):
 
 
 def _level(folder, sub):
-    """The real folder at folder/sub and its entries as entries() lists them, without git's word or order."""
     real = locate(folder, sub)
     if not real.is_dir():
         raise ValueError(f"{sub} is not a folder.")
@@ -185,7 +164,7 @@ def _level(folder, sub):
                     if not is_dir and not target.is_file():
                         continue
                     size = None if is_dir else target.stat().st_size
-                except Locked:  # there, but closed: the user sees that it exists; nothing of it is read, not even its size
+                except Locked:
                     out.append({"name": entry.name, "path": path, "dir": entry.is_dir(follow_symlinks=False), "size": None, "locked": True})
                     continue
                 except (ValueError, OSError):
@@ -197,7 +176,6 @@ def _level(folder, sub):
 
 
 def paths(folder, limit=20000):
-    """Every file the Files tree shows unlocked, by its path from folder, for the window's Go to File (ctrl+p)."""
     root, out = Path(folder).resolve(), []
     for top, dirs, names in os.walk(root):
         dirs[:] = sorted(d for d in dirs if not _why_hidden(d))
@@ -214,12 +192,6 @@ def paths(folder, limit=20000):
 
 
 def read(folder, path, raw=False):
-    """One file, its text exactly as it is: {"path", "name", "size", "binary", "truncated", "text", "lines"}, "env": true
-    for an environment file (by its own name) and "private": true for any file only the user sees (is_private). A text
-    file up to LIMIT bytes comes whole. A larger one comes as its first MAX_LINES lines, taken from its first LIMIT bytes,
-    with truncated true. A file with a zero byte in what was read is binary: text "" and binary true. "lines" counts
-    the lines of "text". raw (for the editor): also "hash" of the file's bytes to hand back to write(); a file too big,
-    binary or not UTF-8 is refused, so a save can never mangle it."""
     real = locate(folder, path)
     if not real.is_file():
         raise ValueError(f"{path} is not a file that can be shown." if real.exists() else f"{path} does not exist.")
@@ -244,7 +216,6 @@ def read(folder, path, raw=False):
         return {**out, "text": text, "lines": text.count("\n") + (1 if text and not text.endswith("\n") else 0), "hash": digest(data)}
     if out["binary"]:
         return out
-    # final=False drops a character cut in half at the limit instead of showing a broken one
     text = codecs.getincrementaldecoder("utf-8")("replace").decode(data[:LIMIT], final=not truncated)
     if truncated:
         rows = text.split("\n")
@@ -255,11 +226,6 @@ def read(folder, path, raw=False):
 
 
 def write(folder, path, text, hash, backups, force=False):
-    """The user's save from the window's editor: path gets text, in place. Refused (Changed) when the file changed on
-    disk since the user opened it (hash is what read(raw=True) gave), unless force. Before it is replaced, the old file
-    is kept as the one backup at backups/<its path in the folder>, readable by its owner only (it may hold the same
-    secrets as the file). Written to a temporary file beside it, then renamed over it, so a crash leaves the old file
-    or the new one, never half of one. A file with Windows line ends keeps them. Returns {"ok", "path", "size", "hash"}."""
     real = locate(folder, path)
     if not real.is_file():
         raise ValueError(f"{path} is not a file that can be saved." if real.exists() else f"{path} does not exist.")
@@ -269,13 +235,13 @@ def write(folder, path, text, hash, backups, force=False):
         raise ValueError(f"{path} is {'a binary file' if binary else 'over 1 MB'}, so it cannot be edited here.")
     if not force and digest(old) != hash:
         raise Changed(f"{path} changed on disk since you opened it.")
-    text = str(text).replace("\r\n", "\n")  # the editor gives "\n" line ends
+    text = str(text).replace("\r\n", "\n")
     data = (text.replace("\n", "\r\n") if b"\r\n" in old else text).encode("utf-8")
     keep = Path(backups) / real.relative_to(Path(folder).resolve())
     keep.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     fd = os.open(keep, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "wb") as f:
-        os.fchmod(f.fileno(), 0o600)  # a backup made before keeps no wider mode
+        os.fchmod(f.fileno(), 0o600)
         f.write(old)
     fd, tmp = tempfile.mkstemp(dir=real.parent, prefix=f".{real.name}.", suffix=".saving")
     try:
@@ -345,7 +311,6 @@ def move(folder, path, to):
 
 
 def delete(folder, path, backups):
-    """Moved to backups, never erased, so a mistake can be undone by hand."""
     at, rel = _existing(folder, path)
     keep = Path(backups) / "deleted" / f"{time.strftime('%Y%m%d-%H%M%S')}-{time.time_ns() % 10**9}" / rel
     keep.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -357,9 +322,6 @@ def delete(folder, path, backups):
 
 
 def searchable(folder, rel):
-    """The real path of a file the Search view may open and Replace may change: one the Files tree shows unlocked,
-    reached without a link, not private (sessions never see a private file, and a search's lines may reach the notepad).
-    Raises ValueError in words otherwise."""
     real = locate(folder, rel)
     if real != Path(folder).resolve() / rel:
         raise ValueError(f"{rel} is reached through a link, so it is not searched.")
@@ -371,7 +333,6 @@ def searchable(folder, rel):
 
 
 def _pattern(query, regex, case, word):
-    """The search as VS Code's three switches read it: a regular expression or plain text, case, whole word."""
     try:
         p = str(query) if regex else re.escape(str(query))
         return re.compile(rf"(?<!\w)(?:{p})(?!\w)" if word else p, 0 if case else re.I)
@@ -380,7 +341,6 @@ def _pattern(query, regex, case, word):
 
 
 def _u16(text, i):
-    """Python's index i in text as JavaScript counts it (UTF-16 code units), so the page cuts the line in the same place."""
     return len(text[:i].encode("utf-16-le")) // 2
 
 
@@ -389,12 +349,10 @@ def _globs(text):
 
 
 def _matches(rel, globs):
-    """VS Code's include and exclude: a glob matches at any depth, and a folder's name matches everything under it.
-    shortcut: fnmatch's * also crosses folders (src/*.js matches src/a/b.js); upgrade to a real glob matcher if that misleads."""
     return any(fnmatch.fnmatchcase(rel, f) for g in globs for f in (g, f"{g}/*", f"*/{g}", f"*/{g}/*"))
 
 
-SHOWN, BEFORE = 300, 40  # a long line is cut to SHOWN characters, BEFORE of them ahead of its first match
+SHOWN, BEFORE = 300, 40
 
 
 def _row(n, line, spans):
@@ -405,10 +363,6 @@ def _row(n, line, spans):
 
 
 def search(folder, query, regex=False, case=False, word=False, include="", exclude="", limit=2000):
-    """VS Code's Search over the folder, line by line: {"results": [{"path", "matches": [{"line" (1-based), "text",
-    "start", "ranges"}]}], "count", "files", "truncated"}. "text" is the line, or SHOWN characters of a long one cut at
-    "start"; "ranges" are [start, end] in "text". Offsets count as JavaScript does. Only files searchable() allows,
-    never a binary one or one over LIMIT. include and exclude: comma-separated globs. Stops at limit matches (truncated)."""
     pat, inc, exc = _pattern(query, regex, case, word), _globs(include), _globs(exclude)
     results, count = [], 0
     root = Path(folder).resolve()
@@ -443,9 +397,6 @@ def search(folder, query, regex=False, case=False, word=False, include="", exclu
 
 
 def replace(folder, path, query, replacement, backups, regex=False, case=False, word=False, line=None, start=None):
-    """The Search view's Replace in one file: every match search shows in it, or only the one at line (1-based) and
-    start (its offset in that whole line, as search gave it). With regex the replacement may name groups (\\1).
-    Saved as the editor saves (write): the backup and the changed-on-disk refusal hold. Returns {"ok", "path", "count"}."""
     searchable(folder, path)
     pat = _pattern(query, regex, case, word)
     raw = read(folder, path, raw=True)
@@ -480,7 +431,7 @@ def main(argv):
         elif argv[:1] == ["read"] and len(argv) == 3:
             out = read(argv[1], argv[2])
         else:
-            print(__doc__, file=sys.stderr)
+            print(HELP, file=sys.stderr)
             return 2
     except ValueError as e:
         print(json.dumps({"error": str(e)}))

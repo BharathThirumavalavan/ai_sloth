@@ -1,16 +1,7 @@
 <title>{{TITLE}}</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
-<!--
-  Things done page of a session group: the record you come back to. ONE link per group (group.json "done"), one entry
-  per checked point, newest last, NEVER erased or rewritten (a later fix to a point adds a dated line to its entry).
-  Each entry is a <section id="point-N">, so a link ending #point-N opens it; `group.sh checked <issue> <n>` refuses
-  until that id is in <group>/done.html. After the full run, add <section id="full-run">.
-  Sources: the acknowledged plan (points/N-plan.md and the go line in points/N.md), the build report, the check
-  report, decisions.md. Rules: plain words; each section says what it covers.
--->
 <style>
-/* One reading column; each point is one entry with a fixed order of parts, so entries compare at a glance. */
 :root {
   --bg: #fbfcfd; --fg: #17202a; --muted: #5b6676; --line: #d9dee5; --surface: #f0f3f7;
   --accent: #2457b8; --ok: #1f7a4a; --ok-soft: #dcf1e5; --wait: #8a5a00; --wait-soft: #fbedcf;
@@ -55,7 +46,7 @@ dl.terms dt { font-weight: 600; } dl.terms dd { margin: 0; color: var(--muted); 
 <main>
 <p class="eyebrow">{{ISSUE}} · things done</p>
 <h1>{{N}} of {{TOTAL}} points done; {{ONE-LINE SUMMARY OF THE LATEST}}</h1>
-<p>Every finished point, in detail, newest last. Each has its own link (ending <code>#point-N</code>) for the board, the plan or a Linear comment to point to. Entries are added, never erased.</p>
+<p>Every finished point, in detail, newest last. Each has its own link (ending <code>#point-N</code>) for the board or the plan to point to. Entries are added, never erased.</p>
 <p class="meta">Source: the group's plans, build and check reports and decisions, {{DATE}}.</p>
 <nav class="index" aria-label="Index"><ol>
 <li><a href="#point-{{n}}">Point {{n}}: {{TOPIC}}, {{ONE-LINE SUMMARY}}</a></li>

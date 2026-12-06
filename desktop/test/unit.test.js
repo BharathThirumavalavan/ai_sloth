@@ -1,4 +1,3 @@
-// The pure parts of the window: notes as trees, terminal colours, times, and which chat rows to repaint.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { markdown, inline, ansi, onLight, hm, firstChange } = require('../renderer/md.js');
@@ -47,7 +46,7 @@ test('step markers cut a diagram into frames: each frame is everything before th
 
 test('terminal colours: basic, 256-colour and true colour, reset, and carried to the next line', () => {
   const first = ansi('\x1b[32mgreen\x1b[0m plain \x1b[1;38;5;215mbold orange');
-  assert.deepEqual(first.spans, [{ fg: '#7fbf8f', text: 'green' }, { text: ' plain ' }, { bold: true, fg: 'rgb(255,175,95)', text: 'bold orange' }]);
+  assert.deepEqual(first.spans, [{ fg: 'var(--color-success-icon)', text: 'green' }, { text: ' plain ' }, { bold: true, fg: 'rgb(255,175,95)', text: 'bold orange' }]);
   assert.deepEqual(ansi('still\x1b[0m', first.style).spans, [{ bold: true, fg: 'rgb(255,175,95)', text: 'still' }]);
   assert.deepEqual(ansi('\x1b[48;2;1;2;3mbg').spans, [{ bg: 'rgb(1,2,3)', text: 'bg' }]);
 });
@@ -65,10 +64,10 @@ test('a time shows as HH:MM today and with its date on another day', () => {
 });
 
 test('only the rows from the first difference on are repainted', () => {
-  assert.equal(firstChange(['a', 'b'], ['a', 'b', 'c']), 2);   // one new row at the end
-  assert.equal(firstChange(['a', 'c'], ['a', 'b', 'c']), 1);   // a row arrived in the middle
-  assert.equal(firstChange(['a', 'b'], ['a', 'b']), 2);        // nothing new
-  assert.equal(firstChange(['a', 'b'], []), 0);                // the group was reset
+  assert.equal(firstChange(['a', 'b'], ['a', 'b', 'c']), 2);
+  assert.equal(firstChange(['a', 'c'], ['a', 'b', 'c']), 1);
+  assert.equal(firstChange(['a', 'b'], ['a', 'b']), 2);
+  assert.equal(firstChange(['a', 'b'], []), 0);
 });
 
 const Layout = require('../renderer/layout.js');
@@ -98,22 +97,21 @@ test('the Rules part is kept as the side bar\'s part; its rules tab is one in th
   assert.deepEqual(keys(Layout.layoutOf(JSON.parse(JSON.stringify(l))), 'g2'), 'rules');
 });
 
-test('the Skills part is kept as the side bar\'s part; a skill\'s tab opens again from a saved layout; the import list is one in the window', () => {
+test('the Skills part is kept as the side bar\'s part; a skill\'s tab opens again from a saved layout; the rules page is one in the window', () => {
   assert.equal(Layout.layoutOf({ activity: 'skills' }).activity, 'skills');
   assert.deepEqual(Layout.ACTIVITIES.slice(-2), ['skills', 'settings'], 'the last part of the strip, after Rules; then the gear');
   let l = Layout.open(Layout.layoutOf({}), { kind: 'skill', key: 'skill:aisloth:review', full: 'aisloth:review' });
-  l = Layout.open(l, { kind: 'skill-import', key: 'skill-import' });
-  l = Layout.split(l, 'g1', 'skill-import', 'right');
+  l = Layout.open(l, { kind: 'rules', key: 'rules' });
+  l = Layout.split(l, 'g1', 'rules', 'right');
   const back = Layout.layoutOf(JSON.parse(JSON.stringify(l)));
-  assert.deepEqual([back.groups[0].tabs[1], keys(back, 'g2')], [{ kind: 'skill', key: 'skill:aisloth:review', full: 'aisloth:review' }, 'skill-import']);
+  assert.deepEqual([back.groups[0].tabs[1], keys(back, 'g2')], [{ kind: 'skill', key: 'skill:aisloth:review', full: 'aisloth:review' }, 'rules']);
   assert.deepEqual(keys(Layout.layoutOf({ groups: [{ id: 'g1', tabs: [{ kind: 'skill', key: 'skill:x' }] }] }), 'g1'), '', 'a skill tab without its skill is dropped');
 });
 
-test('a session\'s tab and its Agent Smith chat\'s open again from a saved layout, each with its role', () => {
-  let l = Layout.open(Layout.layoutOf({}), { kind: 'session', key: 'session:builder', role: 'builder' });
-  l = Layout.open(l, { kind: 'smith', key: 'smith:builder', role: 'builder', extra: 1 });
+test('a session\'s tab opens again from a saved layout, with its role', () => {
+  const l = Layout.open(Layout.layoutOf({}), { kind: 'session', key: 'session:builder', role: 'builder', extra: 1 });
   assert.deepEqual(Layout.layoutOf(JSON.parse(JSON.stringify(l))).groups[0].tabs.slice(1),
-    [{ kind: 'session', key: 'session:builder', role: 'builder' }, { kind: 'smith', key: 'smith:builder', role: 'builder' }]);
+    [{ kind: 'session', key: 'session:builder', role: 'builder' }]);
   assert.deepEqual(keys(Layout.layoutOf({ groups: [{ id: 'g1', tabs: [{ kind: 'session', key: 'session:x' }] }] }), 'g1'), '', 'a session tab without its role is dropped');
 });
 
@@ -216,16 +214,27 @@ test('sash sizes keep every group visible', () => {
   assert.deepEqual(Layout.layoutOf(JSON.parse(JSON.stringify(l))).grid, l.grid, 'kept across a reload');
 });
 
-test('the panel: shut at first, its height kept inside its limits, its tab any id a part registered', () => {
+test('the panel: shut at first, its height kept inside its limits, its tab any id a part registered, maximised only when asked', () => {
   const l = Layout.layoutOf({ panelOpen: true, panelHeight: 9000, panelTab: 'term:builder' });
-  assert.deepEqual([l.panelOpen, l.panelHeight, l.panelTab, Layout.layoutOf({ panelTab: 'no spaces' }).panelTab], [true, 600, 'term:builder', 'problems']);
+  assert.deepEqual([l.panelOpen, l.panelHeight, l.panelTab, Layout.layoutOf({ panelTab: 'no spaces' }).panelTab], [true, 4000, 'term:builder', 'problems']);
+  assert.deepEqual([l.panelMax, Layout.layoutOf({ panelMax: true }).panelMax, Layout.layoutOf({ panelMax: 'yes' }).panelMax], [false, true, false]);
 });
 
 test('a line of the file before a change finds its place in the file after it', () => {
-  const changes = [{ originalStartLineNumber: 5, originalEndLineNumber: 5, modifiedStartLineNumber: 5, modifiedEndLineNumber: 6 },  // one line became two
-    { originalStartLineNumber: 9, originalEndLineNumber: 0, modifiedStartLineNumber: 11, modifiedEndLineNumber: 11 },  // one added after line 9
-    { originalStartLineNumber: 20, originalEndLineNumber: 21, modifiedStartLineNumber: 21, modifiedEndLineNumber: 0 }];  // two removed after new line 21
+  const changes = [{ originalStartLineNumber: 5, originalEndLineNumber: 5, modifiedStartLineNumber: 5, modifiedEndLineNumber: 6 },
+    { originalStartLineNumber: 9, originalEndLineNumber: 0, modifiedStartLineNumber: 11, modifiedEndLineNumber: 11 },
+    { originalStartLineNumber: 20, originalEndLineNumber: 21, modifiedStartLineNumber: 21, modifiedEndLineNumber: 0 }];
   assert.deepEqual([3, 5, 7, 9, 10, 20, 21, 30].map((n) => Layout.toModified(n, changes)), [3, 6, 8, 10, 12, 21, 21, 30]);
+});
+
+test('discarding one change puts back only its lines: changed, added or taken out', () => {
+  const before = 'a\nb\nc\nd\ne\n', after = 'a\nB\nB2\nc\nnew\ne\n';
+  const c = (oS, oE, mS, mE) => ({ originalStartLineNumber: oS, originalEndLineNumber: oE, modifiedStartLineNumber: mS, modifiedEndLineNumber: mE });
+  assert.equal(Layout.revertChange(before, after, c(2, 2, 2, 3)), 'a\nb\nc\nnew\ne\n', 'one line became two: back to one');
+  assert.equal(Layout.revertChange(before, after, c(4, 4, 5, 5)), 'a\nB\nB2\nc\nd\ne\n', 'a line replaced: the old one back');
+  assert.equal(Layout.revertChange('a\nb\n', 'a\nx\nb\n', c(1, 0, 2, 2)), 'a\nb\n', 'an added line goes');
+  assert.equal(Layout.revertChange('a\nb\nc\n', 'a\nc\n', c(2, 2, 1, 0)), 'a\nb\nc\n', 'a removed line comes back where it was');
+  assert.equal(Layout.revertChange('a\nb\n', 'b\n', c(1, 1, 0, 0)), 'a\nb\n', 'removed from the very top');
 });
 
 const Statusbar = require('../renderer/statusbar.js');
@@ -249,11 +258,9 @@ test('the status bar: one item per session, its words cut at 6, two helpers then
   assert.equal(Statusbar.statusItems([row('coordinator', 'working', 'Answering: is it built?')], true).left[0].state, 'working', 'at work, it is working, question or not');
 });
 
-test('the progress line: a count fills to step of total, work without one runs, no work is done', () => {
-  assert.deepEqual(Statusbar.lineState(PROGRESS), { state: 'discrete', width: 60 });
-  assert.deepEqual(Statusbar.lineState([row('coordinator', 'working', 'Answering'), row('tester', 'idle', '')]), { state: 'infinite' });
-  assert.deepEqual(Statusbar.lineState([row('tester', 'idle', '', { step: 1, total: 4 }), row('builder', 'stopped', '')]), { state: 'done' });
-  assert.deepEqual(Statusbar.lineState([row('coordinator', 'working', '', { step: 2, total: 5 })]), { state: 'infinite' }, 'the coordinator\'s plan count is not a step');
+test('no progress line over the chat: "The coordinator is working" under the messages is the sign of work', () => {
+  assert.equal(Statusbar.lineState, undefined);
+  assert.ok(!require('node:fs').readFileSync(require.resolve('../renderer/index.html'), 'utf8').includes('progress-line'));
 });
 
 test('a path with a line becomes a file link: one line, a range, never a web address or a bare host', () => {
@@ -269,10 +276,36 @@ test('comment:, note: and doc: become links to the thing they name', () => {
   assert.deepEqual(ref('x/comment:k1 comment:12 doc:Upper doc:-a'), [], 'a word inside a path, a bad id or a bad slug is plain text');
 });
 
-test('an old saved Steps or Work part opens Chat, which has the steps; Chat and Team are parts of their own', () => {
+test('decision: and activity: become links too, with their dashed ids', () => {
+  const ref = (t) => inline(t).filter((n) => Array.isArray(n) && n[1].class === 'ref').map((n) => n[1]['data-ref']);
+  assert.deepEqual(ref('See decision:d-3 and activity:a-12.'), ['decision:d-3', 'activity:a-12']);
+  assert.deepEqual(ref('decision:3 activity:a- x/decision:d-1'), []);
+});
+
+test('web links open in the normal browser, and only http and https ones', () => {
+  const main = require('node:fs').readFileSync(require.resolve('../main.js'), 'utf8');
+  const web = new RegExp(main.match(/const WEB = \/(.+)\/i;/)[1], 'i');
+  assert.deepEqual(['https://x.test/a', 'HTTP://x.test', 'file:///etc/passwd', 'javascript:alert(1)', 'sloth://app/x'].map((u) => web.test(u)), [true, true, false, false, false]);
+  assert.match(main, /setWindowOpenHandler\(\(\{ url \}\) => \{ if \(WEB\.test\(url\)\) shell\.openExternal\(url\); return \{ action: 'deny' \}; \}\)/);
+  assert.match(main, /if \(WEB\.test\(link\)\) return shell\.openExternal/);
+});
+
+test('the session browser opens only http and https: a file address is refused before any window opens', async () => {
+  const browser = require('../browser.js');
+  assert.deepEqual(['http://localhost:5173/', 'https://x.test', 'file:///home/u/.env', 'javascript:alert(1)', 'data:text/html,x', ''].map(browser.isWeb),
+    [true, true, false, false, false, false]);
+  const task = { name: 't', win: null, console: [], network: [] };
+  await assert.rejects(browser.act(task, '/tmp', { action: 'open', target: 'file:///home/u/credentials/tokens.env' }), /only http and https/);
+  assert.equal(task.win, null);
+  const source = require('node:fs').readFileSync(require.resolve('../browser.js'), 'utf8');
+  assert.match(source, /setWindowOpenHandler\(\(\{ url \}\) => \{ if \(isWeb\(url\)\) wc\.loadURL\(url\);/);
+  assert.match(source, /wc\.on\('will-navigate', stay\);\n {2}wc\.on\('will-redirect', stay\);/);
+});
+
+test('an old saved Steps, Work or Team part opens Chats, which has the steps and the team', () => {
   const Layout = require('../renderer/layout.js');
-  assert.deepEqual(['steps', 'work', 'team', undefined].map((activity) => Layout.layoutOf({ activity }).activity), ['chat', 'chat', 'team', 'chat']);
-  assert.ok(Layout.ACTIVITIES.includes('chat') && Layout.ACTIVITIES.includes('team') && !Layout.ACTIVITIES.includes('steps') && !Layout.ACTIVITIES.includes('work'));
+  assert.deepEqual(['steps', 'work', 'team', undefined].map((activity) => Layout.layoutOf({ activity }).activity), ['chat', 'chat', 'chat', 'chat']);
+  assert.ok(Layout.ACTIVITIES.includes('chat') && !Layout.ACTIVITIES.includes('team') && !Layout.ACTIVITIES.includes('steps') && !Layout.ACTIVITIES.includes('work'));
 });
 
 test('terminal colours on a light screen: a light one darkens to 4.5:1 on white, a dark one and a colour name stay', () => {
@@ -280,4 +313,157 @@ test('terminal colours on a light screen: a light one darkens to 4.5:1 on white,
   assert.equal(onLight('rgb(255,175,95)'), 'rgb(149,101,54)');
   assert.equal(onLight('#3b3d42'), 'rgb(59,61,66)');
   assert.equal(onLight('var(--screen)'), 'var(--screen)');
+});
+
+test('a folder in the Files tree opens and closes at once, with no animation to wait for', () => {
+  const { fold } = require('../renderer/tree.js');
+  const el = { hidden: true };
+  fold(el, true);
+  assert.equal(el.hidden, false);
+  fold(el, false);
+  assert.equal(el.hidden, true);
+});
+
+const source =(file) => require('node:fs').readFileSync(require.resolve(file), 'utf8');
+const allowed = () => new Set([...source('../main.js').match(/const COMMANDS = new Set\(\[([^\]]*)\]/)[1].matchAll(/'(\w+)'/g)].map((m) => m[1]));
+
+test('every bridge action the page reaches by name is one main lets through', () => {
+  const named = [...source('../preload.js').matchAll(/invoke\('bridge', '(\w+)'/g)].map((m) => m[1]);
+  for (const n of ['step_flow', 'step_start', 'step_back', 'step_glance', 'build_check']) assert.ok(named.includes(n), `${n} is in preload`);
+  assert.deepEqual(named.filter((n) => !allowed().has(n)), []);
+});
+
+test('every bridge action is one main lets through, but tasks, which main calls itself', () => {
+  const keys = (file) => [...source(file).match(/^COMMANDS = \{([\s\S]*?)\}\n/m)[1].matchAll(/"(\w+)":/g)].map((m) => m[1]);
+  const actions = [...keys('../bridge.py'), ...keys('../calls.py'), ...keys('../task_steps.py'), ...keys('../lists.py')];
+  for (const n of ['publish_card', 'publish_run']) assert.ok(actions.includes(n), `${n} is a bridge action`);
+  assert.deepEqual(actions.filter((n) => n !== 'tasks' && !allowed().has(n)), []);
+});
+
+const watchFolder = async (t, ignore, before = () => {}) => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'sloth-watch-')));
+  const write = (rel, text = 'x') => { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), text); };
+  before(write);
+  const sent = [], { gather } = require('../changes.js');
+  const sub = await require('@parcel/watcher').subscribe(root, gather(root, (paths) => sent.push(paths)), { ignore });
+  t.after(() => sub.unsubscribe());
+  return { sent, write };
+};
+const waitFor = async (check, ms = 2000) => { for (let t = 0; t < ms && !check(); t += 25) await new Promise((r) => setTimeout(r, 25)); };
+
+test('a change in the group folder reaches the window as one event naming the changed paths', async (t) => {
+  const w = await watchFolder(t, [], (write) => write('permissions/.keep'));
+  w.write('comments.jsonl');
+  await waitFor(() => w.sent.length);
+  assert.deepEqual(w.sent, [['comments.jsonl']]);
+  w.sent.length = 0;
+  for (let i = 0; i < 20; i++) w.write(`permissions/p${i}.json`, String(i));
+  await waitFor(() => w.sent.length);
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(w.sent.length, 1, 'a burst of writes is one event');
+  assert.equal(w.sent[0].filter((p) => p.startsWith('permissions/p')).length, 20);
+});
+
+test('the group watcher skips big folders (node_modules, dist, build, .venv, .git) as VS Code does', async (t) => {
+  const BIG = ['node_modules/pkg1', 'dist', 'build', '.venv', '.git'];
+  const w = await watchFolder(t, require('../changes.js').GROUP_IGNORE, (write) => {
+    for (let i = 0; i < 2000; i++) write(`repo/node_modules/pkg${i % 50}/f${i}.js`);
+    for (const d of BIG) write(`repo/${d}/a.txt`);
+  });
+  for (const d of BIG) w.write(`repo/${d}/a.txt`, 'changed');
+  w.write('progress.jsonl');
+  await waitFor(() => w.sent.length);
+  await new Promise((r) => setTimeout(r, 200));
+  assert.deepEqual(w.sent, [['progress.jsonl']]);
+});
+
+const Refresh = require('../renderer/refresh.js');
+const routed = (shown = true) => {
+  const ran = [], view = { shown };
+  return { ran, view, r: Refresh.router({ run: (n) => ran.push(n), shown: () => view.shown, wait: 30 }) };
+};
+
+test('a changed path picks its refresh: comments, docs and notes, questions; anything else the group', () => {
+  assert.deepEqual([...Refresh.routesOf(['comments.jsonl'])], ['comments']);
+  assert.deepEqual([...Refresh.routesOf(['docs/plan.md', 'notes.jsonl'])], ['taskdocs']);
+  assert.deepEqual([...Refresh.routesOf(['permissions/a.json', 'inbox.jsonl', 'permissions'])], ['asking']);
+  assert.deepEqual([...Refresh.routesOf(['progress.jsonl', 'group.json'])], ['group']);
+  assert.deepEqual([...Refresh.routesOf(['ai_sloth.db', 'ai_sloth.db-wal'])], ['db'], 'the task database holds notes, docs and steps');
+});
+
+test('a session flipping working or idle refreshes the team at once while shown; a hidden window keeps it for coming back', () => {
+  const { ran, view, r } = routed(false);
+  r.mark('working');
+  assert.deepEqual([ran, r.due()], [[], ['working']]);
+  view.shown = true;
+  r.cameBack();
+  r.mark('working');
+  assert.deepEqual([ran, r.due()], [['working', 'working'], []]);
+});
+
+test('a new ask card runs the cards refresh at once, with no pause, even in a hidden window', () => {
+  const { ran, r } = routed(false);
+  r.changed(['ask-cards/a3.json', 'ask-cards/.lock']);
+  assert.deepEqual(ran, ['cards']);
+  assert.deepEqual(r.due(), []);
+});
+
+test('a comments change runs the comments refresh once after the pause, and nothing else', async () => {
+  const { ran, r } = routed();
+  r.changed(['comments.jsonl']);
+  r.changed(['comments.jsonl']);
+  assert.deepEqual(ran, [], 'nothing runs before the pause');
+  await new Promise((done) => setTimeout(done, 80));
+  assert.deepEqual(ran, ['comments']);
+});
+
+test('a hidden window runs nothing but questions; on coming back each due refresh runs once', async () => {
+  const { ran, view, r } = routed(false);
+  r.changed(['comments.jsonl', 'docs/a.md']);
+  r.changed(['progress.jsonl', 'comments.jsonl']);
+  r.changed(['permissions/p.json']);
+  await new Promise((done) => setTimeout(done, 80));
+  assert.deepEqual(ran, ['asking'], 'a question breaks through while hidden');
+  assert.deepEqual(r.due().sort(), ['comments', 'group', 'taskdocs']);
+  view.shown = true;
+  r.cameBack();
+  r.cameBack();
+  assert.deepEqual(ran.slice(1).sort(), ['comments', 'group', 'taskdocs']);
+});
+
+test('the window refreshes from events: no repeating timer but the diagram player the user starts', () => {
+  const fs = require('node:fs'), path = require('node:path'), dir = path.join(__dirname, '../renderer');
+  const own = fs.readdirSync(dir).filter((f) => f.endsWith('.js') && !/^(xterm|whiteboard)/.test(f));
+  const timed = own.filter((f) => /setInterval|pollEvery/.test(fs.readFileSync(path.join(dir, f), 'utf8')));
+  assert.deepEqual(timed, ['figure.js'], 'only the user-started diagram player uses a repeating timer');
+});
+
+test('the pty host tells a watcher when a terminal starts and when it ends', async () => {
+  const net = require('node:net'), os = require('node:os'), fs = require('node:fs'), path = require('node:path');
+  const where = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'slp-')), 'pty.sock');
+  const server = require('../ptyhost.js').serve(where);
+  await new Promise((done) => server.once('listening', done));
+  const said = [], watcher = net.createConnection(where);
+  watcher.setEncoding('utf8').on('data', (d) => said.push(...d.trim().split('\n').map((l) => JSON.parse(l))));
+  watcher.write(`${JSON.stringify({ cmd: 'watch' })}\n`);
+  await waitFor(() => said.length);
+  const runner = net.createConnection(where);
+  runner.write(`${JSON.stringify({ cmd: 'run', name: 'w-test', argv: ['true'] })}\n`);
+  await waitFor(() => said.filter((m) => m.changed).length >= 2, 5000);
+  assert.deepEqual(said.map((m) => m.changed || m.ok), [true, 'w-test', 'w-test']);
+  watcher.destroy();
+  runner.destroy();
+  server.close();
+});
+
+test('watching terminals with no pty host running reports the error instead of crashing', async () => {
+  const os = require('node:os'), fs = require('node:fs'), path = require('node:path');
+  const where = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'slp-')), 'pty.sock'), crashes = [], said = [];
+  const crash = (e) => crashes.push(e.message);
+  process.on('uncaughtException', crash);
+  require('../ptyhost.js').watchHost(where, () => {}, (e) => said.push(e.code));
+  await waitFor(() => said.length);
+  process.off('uncaughtException', crash);
+  assert.deepEqual({ said, crashes }, { said: ['ENOENT'], crashes: [] });
 });

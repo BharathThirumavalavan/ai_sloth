@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runs one command on a terminal of its own and passes bytes both ways, so the window can show a real terminal:
+HELP = """Runs one command on a terminal of its own and passes bytes both ways, so the window can show a real terminal:
 standard input goes to the command, its screen comes out on standard output, and a line "<columns> <rows>" on file
 descriptor 3 sets the terminal's size.   term.py <command> [arguments...]"""
 import fcntl
@@ -13,14 +13,14 @@ import termios
 
 def main(argv):
     if len(argv) < 2:
-        print(__doc__, file=sys.stderr)
+        print(HELP, file=sys.stderr)
         return 2
     pid, fd = pty.fork()
     if pid == 0:
         os.environ.setdefault("TERM", "xterm-256color")
         os.execvp(argv[1], argv[1:])
     watch, sizes, size_fd = [fd, 0], b"", None
-    if fd != 3:  # with no size pipe given, the terminal itself may have taken number 3
+    if fd != 3:
         try:
             os.fstat(3)
             watch.append(3)
@@ -38,7 +38,7 @@ def main(argv):
             if 0 in ready:
                 data = os.read(0, 65536)
                 if not data:
-                    break  # the window closed: the command's terminal goes with it
+                    break
                 os.write(fd, data)
             if size_fd in ready:
                 data = os.read(size_fd, 4096)

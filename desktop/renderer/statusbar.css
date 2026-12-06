@@ -1,15 +1,15 @@
-/* The progress line's states, after VS Code's progressbar.css (MIT). */
-.progress-line .progress-bit { position: absolute; left: 0; top: 0; }
-.progress-line.infinite .progress-bit { width: 2%; animation: progress 4s linear infinite; transform: translate3d(0, 0, 0); }
-.progress-line.infinite.long .progress-bit { animation-timing-function: steps(8); }  /* 2 frames a second: VS Code's steps(100) still draws 25 */
-.progress-line.discrete .progress-bit { transition: width 100ms linear; }
-.progress-line.done .progress-bit { width: 100%; opacity: 0; transition: opacity 200ms linear; }
-@keyframes progress { from { transform: translateX(0%) scaleX(1); } 50% { transform: translateX(2500%) scaleX(3); } to { transform: translateX(4900%) scaleX(1); } }
-@media (prefers-reduced-motion: reduce) {
-  .progress-line.infinite .progress-bit { width: 100%; animation: none; opacity: .5; }
-  .progress-line .progress-bit { transition: none !important; }
-}
-
 @keyframes agent-blink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 .member .row .dot-only.s-working { animation: agent-blink 1.6s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .member .row .dot-only.s-working { animation: none; } }
+
+#status[data-role] { display: inline-flex; align-items: center; gap: 4px; height: 18px; margin: 0 4px; padding: 0 2px 0 8px; border-radius: 9999px; pointer-events: auto; cursor: pointer;
+  font-size: var(--text-label-small-emphasized); font-weight: var(--text-label-small-emphasized--font-weight); transition: border-radius .35s var(--ease-spatial-fast, ease); }
+#status[data-role]:active { border-radius: 6px; }
+#status[data-role="fail"] { background: var(--color-fail-container); color: var(--color-on-fail-container); }
+#status[data-role="success"] { background: var(--color-success-container); color: var(--color-on-success-container); }
+#status[data-role="warn"] { background: var(--color-warn-container); color: var(--color-on-warn-container); }
+#status[data-role="info"] { background: var(--color-info-container); color: var(--color-on-info-container); }
+#status[data-role] b { color: inherit; }
+#status .sb-x { flex: none; display: grid; place-items: center; width: 15px; height: 15px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+#status .sb-x::before { content: 'close'; font: 400 13px/15px 'Material Symbols Rounded'; font-feature-settings: 'liga'; }
+#status .sb-x:hover { background: color-mix(in oklab, currentColor 22%, transparent); }

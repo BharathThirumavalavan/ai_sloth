@@ -1,5 +1,3 @@
-// A throwaway group for tests: the stages demo's notes and plan, three roles, a small git folder with changes not
-// committed, and a stand-in for herdr. Nothing here touches a real group or a real session.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -20,6 +18,14 @@ const PLAN = `**What I understood:** Reminder emails show whoever was first assi
 2. Crew jobs list every assigned technician, first one first. Touches: reminder email builder, email template
 3. The email and the calendar call one shared name lookup. Touches: shared name lookup, calendar view`;
 
+const TASK_DB_QUERY = [
+  'import json, sys, db',
+  'con = db.task_db(sys.argv[1])',
+  'with con:',
+  '    found = db.rows(con, sys.argv[2], json.loads(sys.argv[3]))',
+  'print(json.dumps(found))',
+].join('\n');
+
 function makeFixture() {
   const root = fs.mkdtempSync(path.join(process.env.SLOTH_TEST_TMP || os.tmpdir(), 'sloth-test-'));
   const issue = 'sloth-e2e';
@@ -33,14 +39,12 @@ function makeFixture() {
   fs.writeFileSync(path.join(repo, 'app/reminders.js'), 'function buildReminder(job) {\n  const techs = currentTechnicians(job);\n  const names = techs.map(t => t.name).join(\', \');\n  return template(\'reminder\', {\n    technician: names || \'your technician\',\n    date: job.scheduledFor,\n  });\n}\n');
   fs.writeFileSync(path.join(repo, 'app/names.js'), 'export function currentTechnicians(job) {\n  return job.assignments.filter(a => a.active).map(a => a.technician);\n}\n');
 
-  const cwd = Object.fromEntries(['conversation', 'coordinator', 'builder', 'tester'].map((r) => [r, repo]));
-  // the preset new tasks start with (and this one, which names none) connects an issue tracker, a chat and a lookup
-  // helper, so its cards may post there; the settings steps later write their own settings file over it
+  const cwd = Object.fromEntries(['coordinator', 'builder', 'tester'].map((r) => [r, repo]));
   fs.mkdirSync(path.join(root, 'presets/connected'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'presets/connected/preset.json'), JSON.stringify({ connections: { task_platform: 'linear', messages: 'slack', tools: ['agent-smith'] } }));
+  fs.writeFileSync(path.join(root, 'presets/connected/preset.json'), JSON.stringify({ connections: { tools: ['playwright'] } }));
   fs.writeFileSync(path.join(root, 'config.json'), JSON.stringify({ preset: 'connected' }));
   fs.writeFileSync(path.join(g, 'group.json'), JSON.stringify({ created: at(-120), card: 'coordinator', roles: ['coordinator', 'builder', 'tester'],
-    task_title: TASK, linear: 'https://example.com/demo/issue/PLA-9999 (DEMO link, not a real issue)', cwd, sessions: { coordinator: 'c0ffee00-0000-4000-8000-000000000001' },
+    task_title: TASK, cwd, sessions: { coordinator: 'c0ffee00-0000-4000-8000-000000000001' },
     models: { coordinator: { model: 'opus', effort: 'high' }, tester: { model: 'sonnet', effort: 'medium' } } }));
   const projects = path.join(root, 'projects');
   const note = (m, kind, text, extra = {}) => ({ at: at(m), from: 'coordinator', kind, text, report: null, by: 'test', ...extra });
@@ -53,14 +57,11 @@ function makeFixture() {
   ]);
   jl('talk-sent.jsonl', [{ at: at(-98), text: 'yes' }, { at: at(-90), text: 'what does shared name lookup mean?' }]);
   jl('plan-approvals.jsonl', [{ version: 1, at: at(-98), text: 'yes' }]);
-  // the app's own Agent Smith log: one question the coordinator asked, as its PostToolUse hook records it
-  jl('smith.jsonl', [{ at: at(-60), role: 'coordinator', q: 'Do brief runs for Maven show a start but no end event?', a: 'Yes. 3 of the last 5 runs never logged an end.' }]);
   fs.writeFileSync(path.join(g, 'plan.md'), `version: 1\nwritten: ${at(-100)}\n---\n${PLAN}\n`);
   fs.writeFileSync(path.join(g, 'points/1.md'), 'Approved for local edits\n');
   fs.writeFileSync(path.join(g, 'reports/point-1-build.md'), 'built\n');
   fs.writeFileSync(path.join(g, 'reports/point-1-test.md'), 'tested\n');
   fs.writeFileSync(path.join(g, 'prs.json'), JSON.stringify([{ number: 7, state: 'open', url: 'https://example.com/pr/7' }]));
-  fs.writeFileSync(path.join(g, 'services.json'), JSON.stringify([{ role: 'builder', service: 'app', port: 5199, address: 'http://localhost:5199' }]));
 
   fs.writeFileSync(path.join(hc, 'states.json'), JSON.stringify({ coordinator: 'working', builder: 'blocked', tester: 'idle' }));
   fs.writeFileSync(path.join(hc, `${issue}-coordinator.screen`),
@@ -68,13 +69,42 @@ function makeFixture() {
   fs.writeFileSync(path.join(hc, `${issue}-builder.screen`),
     '● Edit app/names.js\n  +9 −2\n● Bash(npm install date-fns)\n  Do you want to proceed?\n  ❯ 1. Yes\n    2. Yes, and don\'t ask again for npm install\n    3. No\n');
   fs.writeFileSync(path.join(hc, `${issue}-tester.screen`), '● Bash npm test reminders\n  6 passed, 0 failed\n✓ Re-test done.\n');
-  // an encryption key of the test's own (no passphrase), so saving a secret never touches the user's keys
   const gnupg = path.join(root, 'gnupg');
   fs.mkdirSync(gnupg, { mode: 0o700 });
   execFileSync('gpg', ['--homedir', gnupg, '--batch', '--passphrase', '', '--quick-gen-key', 'ai_sloth-secrets', 'default', 'default', 'never'], { stdio: 'ignore' });
   const calls = () => (fs.existsSync(path.join(hc, 'calls.jsonl')) ? fs.readFileSync(path.join(hc, 'calls.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
   const rows = (name) => (fs.existsSync(path.join(g, name)) ? fs.readFileSync(path.join(g, name), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
-  return { root, issue, g, repo, projects, gnupg, hcDir: hc, fakeHc: path.join(__dirname, 'fake_hc.py'), calls, rows, at };
+  const taskDb = (sql, params = []) => JSON.parse(execFileSync('python3', ['-c', TASK_DB_QUERY, g, sql, JSON.stringify(params)],
+    { cwd: path.join(__dirname, '../../skill/scripts') }).toString());
+  return { root, issue, g, repo, projects, gnupg, hcDir: hc, fakeHc: path.join(__dirname, 'fake_hc.py'), calls, rows, at, taskDb };
 }
 
-module.exports = { makeFixture };
+function fakePtyHost(fx, where = path.join(fx.root, 'pty.sock')) {
+  const net = require('node:net'), { spawn } = require('node:child_process');
+  net.createServer((sock) => {
+    let buf = '', child = null;
+    const send = (o) => { if (!sock.destroyed) sock.write(`${JSON.stringify(o)}\n`); };
+    sock.setEncoding('utf8');
+    sock.on('error', () => {});
+    sock.on('close', () => child?.kill());
+    sock.on('data', (chunk) => {
+      buf += chunk;
+      for (let i; (i = buf.indexOf('\n')) >= 0;) {
+        const line = buf.slice(0, i);
+        buf = buf.slice(i + 1);
+        let msg;
+        try { msg = JSON.parse(line); } catch { continue; }
+        if (child) { if (typeof msg.i === 'string') child.stdin.write(msg.i.replace(/\r/g, '\n')); continue; }
+        if (msg.cmd !== 'attach' || !fs.existsSync(path.join(fx.hcDir, 'attach.txt'))) { send({ ok: false }); sock.end(); return; }
+        child = spawn(fx.fakeHc, ['attach', String(msg.name)], { env: { ...process.env, FAKE_HC_DIR: fx.hcDir } });
+        child.stdin.on('error', () => {});
+        send({ ok: true });
+        child.stdout.setEncoding('utf8').on('data', (o) => send({ o: o.replace(/\r?\n/g, '\r\n') }));
+        child.on('exit', (code) => { send({ x: code ?? 1 }); sock.end(); });
+      }
+    });
+  }).listen(where);
+  return where;
+}
+
+module.exports = { makeFixture, fakePtyHost };

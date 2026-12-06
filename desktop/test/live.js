@@ -1,9 +1,3 @@
-// Live check against ONE real task (real herdr, real Claude sessions): proves what the stand-in cannot: that each
-// session's own first question can be answered from the window, that an attached picture reaches the coordinator
-// readable, and that a secret is encrypted with this machine's real key.
-//   electron --no-sandbox --ozone-platform=x11 test/live.js --group=<group folder of a THROWAWAY task>
-// It trusts the task's folder, sends one message with a picture, saves one made-up secret, and waits for the answer.
-// Never run it on a task that does real work. Pictures of each stage land in test/shots-live/.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -25,20 +19,20 @@ app.whenReady().then(async () => {
     shot = d.shot;
     await js(`if (document.querySelector('#app').classList.contains('side-hidden')) document.querySelector('#side-toggle').click()`);
     await until('the team is read', `document.querySelector('#grp-team .card') !== null`, 15000);
-    const roles = await js(`return [...document.querySelectorAll('#grp-team .card:not(.smith)')].map((c) => c.dataset.role)`);
+    const roles = await js(`return [...document.querySelectorAll('#grp-team .card')].map((c) => c.dataset.role)`);
     console.log(`ok   the window shows ${roles.length} session(s): ${roles.join(', ')}`);
     await shot('1-team');
 
-    for (const role of roles) {  // a new folder: each session first asks whether the folder is trusted
-      await click(`#grp-team .card[data-role="${role}"]:not(.smith)`);
+    for (const role of roles) {
+      await click(`#grp-team .card[data-role="${role}"]`);
       await until(`the ${role}'s live screen`, `document.querySelectorAll('#peek-screen .sl').length > 0`, 20000);
       await sleep(1800);
       if (await js(`return !document.querySelector('#prompt-card').hidden`)) {
         await shot(`2-${role}-first-question`);
-        await sleep(900);  // the window waits a moment before a fresh card takes an answer
+        await sleep(900);
         const trusted = await js(`const b = [...document.querySelectorAll('#prompt-card .choices button')].find((x) => /Yes, I trust/.test(x.textContent)); if (b) b.click(); return !!b`);
         assert.ok(trusted, `the ${role}'s first question is the folder-trust question`);
-        await until('the answer is confirmed', `((document.querySelector('#snackbar')?.textContent ?? '') + document.querySelector('#status').textContent).startsWith('✓ You answered')`, 10000);
+        await until('the answer is confirmed', `document.querySelector('#status').title.startsWith('You answered')`, 10000);
         await until('the question is gone from its screen', `document.querySelector('#prompt-card').hidden`, 20000);
         console.log(`ok   the ${role}'s folder-trust question was answered from the window`);
       } else console.log(`ok   the ${role} asked nothing (the folder was trusted before)`);
@@ -57,8 +51,6 @@ app.whenReady().then(async () => {
     const inbox = path.join(folder, 'inbox.jsonl');
     const notes = () => (fs.existsSync(inbox) ? fs.readFileSync(inbox, 'utf8') : '');
     const had = notes().length;
-    // through the clip button's file picker, which works whether or not this window is in front (paste from the
-    // system clipboard is covered by e2e.js, which needs the window in front)
     await js(`const c = document.createElement('canvas'); c.width = 520; c.height = 200; const x = c.getContext('2d');
       x.fillStyle = '#ffffff'; x.fillRect(0, 0, 520, 200); x.fillStyle = '#111111'; x.font = 'bold 64px monospace'; x.fillText(${JSON.stringify(CODE)}, 30, 120);
       const dt = new DataTransfer(); dt.items.add(new File([await new Promise((r) => c.toBlob(r, 'image/png'))], 'code.png', { type: 'image/png' }));
@@ -67,7 +59,7 @@ app.whenReady().then(async () => {
     await d.type('This is only a check of attachments, nothing to plan or build.\nPlease open the attached picture and tell me, in one note, the exact code written in it.');
     await shot('3-picture-attached');
     key('Enter');
-    await until('sent', `((document.querySelector('#snackbar')?.textContent ?? '') + document.querySelector('#status').textContent).startsWith('✓ Sent')`, 20000);
+    await until('sent', `document.querySelector('#status').title.startsWith('Sent')`, 20000);
     console.log(`ok   sent a two-line message with an attached picture that shows ${CODE}`);
     await until(`a note naming ${CODE}`, () => notes().slice(had).includes(CODE), 6 * 60000);
     await until('the note shows in the window', `document.querySelector('#items').textContent.includes(${JSON.stringify(CODE)})`, 10000);

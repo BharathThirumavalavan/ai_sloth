@@ -1,15 +1,11 @@
 'use strict';
-// The user's rule: Tailwind's standard scale only (mx-2, never mx-[10px]); no arbitrary value in square brackets, in any
-// of the window's own files. Fails with the file, line and class.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
 const RENDERER = path.join(__dirname, '../renderer');
-// a utility or variant with a bracket after its dash (mx-[10px], w-[37%], data-[x]:flex), or an arbitrary variant ([&>p]:flex)
 const ARBITRARY = /(?:^|[\s"'`:{(])!?-?(?:[a-z][\w:/.-]*-\[[^\]\s]+\]|\[&[^\]\s]+\]:)/;
-// the window's own files: not the vendored terminal scripts, not the built or source stylesheets of Tailwind itself
 const own = (f) => /\.(html|js|css)$/.test(f) && !/^(xterm|tailwind\.css|tw\.src\.css)/.test(f);
 
 const arbitrary = (text) => text.split('\n').flatMap((line, i) => ARBITRARY.test(line) ? [`${i + 1}: ${line.trim().slice(0, 80)}`] : []);

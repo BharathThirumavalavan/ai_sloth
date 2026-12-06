@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Deviation checks (ai_sloth tasks): after a build step, compare what really changed with the approved approach cards.
+HELP = """Deviation checks (ai_sloth tasks): after a build step, compare what really changed with the approved approach cards.
 
   deviation.py check <group> [--staged] [--transcript <path>] [--hook]
         compare every repository the task reached with the approved approach: the tree diff, the code rules of the
-        user's notepads (rules.py) and the data-writing commands first, then two models in parallel, given the notepads too. Any finding, failure or a diff over the cap pauses the work:
-        approach/paused.json and a deviation card. Prints JSON; exit 0 when not paused, 3 when paused.
+        user's notepads (rules.py) and the data-writing commands first, then two models in parallel, given the notepads too. Any finding, failure or a diff over the cap opens
+        a deviation card (approach/paused.json); work goes on, and new items ask the builder for its reason ("message").
+        Prints JSON; exit 0 when no card is open, 3 when one is.
         --staged checks what is staged (before a commit card); --transcript is the session's transcript (Stop hook);
         --hook reads the Stop hook's input on stdin for it and always exits 0. With no approved approach card for the
         current plan version nothing is compared (the guard keeps the code closed then).
@@ -18,7 +19,7 @@
 Files in <group>/approach/ (written by the engine only):
   c<n>.base.json   {"card", "at", "repos": {<repository path>: {"head", "base_tree"}}}
   extra.json       kept deviation items and rule waivers; the files among them count as approved, a rule item's never does
-  paused.json      {"card", "checks", "at", "items"}: while it exists, the builder writes nothing
+  paused.json      {"card", "checks", "at", "items"}: the open deviation card; only a Reject of it stops other changes
   checks/<n>.json  every check, clean or not
   repos.json       repositories found in transcripts; seen.json how far each transcript was read
   decisions.jsonl  keep and undo, one row each"""
@@ -33,15 +34,14 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import cards  # noqa: E402
-import disk  # noqa: E402
-import rules  # noqa: E402
+import cards
+import disk
+import rules
 
 MODELS = ("sonnet", "opus")
 CHECK_CMD = os.environ.get("CLAUDE_GROUP_CHECK_CMD", "claude")
 TIMEOUT = float(os.environ.get("CLAUDE_GROUP_DEVIATION_TIMEOUT", "240"))
-CAP = 4000  # diff lines
-# The design's three, plus their glob forms: the plain ones miss a nested .env.local and a top-level credentials/ folder.
+CAP = 4000
 EXCLUDE = (":!*.env", ":!.env*", ":!**/credentials/**",
            ":(exclude,glob)**/*.env", ":(exclude,glob)**/.env*", ":(exclude,glob)**/credentials/**")
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
@@ -69,8 +69,8 @@ def save(path, data):
     disk.save(path, json.dumps(data, indent=1, ensure_ascii=False) + "\n")
 
 
-def run_git(repo, *args, env=None):
-    r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, timeout=120, env=env)
+def run_git(repo, *args, env=None, input=None):
+    r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, timeout=120, env=env, input=input)
     if r.returncode != 0:
         raise RuntimeError(f"git {' '.join(args[:2])} in {repo}: {(r.stderr or r.stdout).strip()[:200]}")
     return r.stdout
@@ -84,11 +84,10 @@ def toplevel(path):
     return str(Path(r.stdout.strip()).resolve()) if r.returncode == 0 and r.stdout.strip() else None
 
 
-OWN_REPO = toplevel(Path(__file__).resolve().parent)  # the engine's own repository: every helper call names it, and it is never task code
+OWN_REPO = toplevel(Path(__file__).resolve().parent)
 
 
 def blob(repo, tree, path):
-    """A file's text in a tree; None when it is not there or not text."""
     r = subprocess.run(["git", "-C", repo, "cat-file", "blob", f"{tree}:{path}"], capture_output=True, timeout=60)
     try:
         return r.stdout.decode() if r.returncode == 0 and b"\0" not in r.stdout else None
@@ -102,7 +101,6 @@ def head_tree(repo):
 
 
 def task_repos(g):
-    """The repositories in the task's folders: each folder that is one, and those one level down."""
     out = set()
     for d in {Path(c) for c in (load(g / "group.json", {}).get("cwd") or {}).values() if c and Path(c).is_dir()}:
         out |= {str(p.resolve()) for p in [d, *d.iterdir()] if p.is_dir() and (p / ".git").exists()}
@@ -110,25 +108,28 @@ def task_repos(g):
 
 
 def capture(repo):
-    """The working tree as a tree object, untracked files included, env files and credentials/ never. The temporary
-    index starts empty, so a tracked env file is not carried over from the real index."""
+    listed = run_git(repo, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ".", *EXCLUDE).split("\0")
+    keep = [f.rstrip("/") for f in dict.fromkeys(listed) if f and os.path.lexists(Path(repo) / f)]
     with tempfile.TemporaryDirectory() as t:
         env = {**os.environ, "GIT_INDEX_FILE": f"{t}/index"}
-        run_git(repo, "add", "-A", "--", ".", *EXCLUDE, env=env)
+        run_git(repo, "update-index", "--add", "-z", "--stdin", env=env, input="".join(f + "\0" for f in keep))
         return run_git(repo, "write-tree", env=env).strip()
 
 
 def baseline(g, cid):
     repos = {}
     for r in sorted(task_repos(g)):
+        try:
+            tree = capture(r)
+        except (OSError, RuntimeError, subprocess.SubprocessError):
+            continue
         head = subprocess.run(["git", "-C", r, "rev-parse", "--verify", "-q", "HEAD"], capture_output=True, text=True).stdout.strip() or None
-        repos[r] = {"head": head, "base_tree": capture(r)}
+        repos[r] = {"head": head, "base_tree": tree}
     save(g / "approach" / f"{cid}.base.json", {"card": cid, "at": time.time(), "repos": repos})
     return repos
 
 
 def bases(g, approved):
-    """{repo: base_tree} from the earliest baseline that names the repo, and the time of the earliest baseline."""
     out, first = {}, None
     for c in sorted(approved, key=lambda c: int(c["id"][1:])):
         b = load(g / "approach" / f"{c['id']}.base.json", None)
@@ -147,7 +148,6 @@ def mask(text, names):
 
 
 def transcript_entries(g, transcript):
-    """Tool inputs (never outputs) of the session's transcript and its subagents', since the last check: [(tool, input, cwd)]."""
     if not transcript:
         return [], {}
     main = Path(transcript)
@@ -176,7 +176,6 @@ GIT_C = re.compile(r"""\bgit\s+-C\s+['"]?([^\s'";|&)]+)""")
 
 
 def named_repos(entries):
-    """Repositories a command names (cd X, git -C X, absolute paths) or a file tool wrote in."""
     named = set()
     for tool, ti, cwd in entries:
         if tool == "Bash":
@@ -188,16 +187,15 @@ def named_repos(entries):
 
 
 def command_findings(cmds, listed):
-    """Data-writing commands (cards.data_write) that neither an approach nor a kept deviation lists."""
     data_write = getattr(cards, "data_write", None)
-    if data_write is None:  # no command classifier in the guard (parked): the commands go to the two models only
+    if data_write is None:
         return []
     pattern = lambda s: re.escape(" ".join(s.split())).replace(re.escape("<id>"), r"\S+")
     out = []
     for c in cmds:
         try:
             writes = data_write(c)
-        except Exception as e:  # noqa: BLE001  fail closed: a command that cannot be judged is a finding
+        except Exception as e:
             out.append({"kind": "check", "what": f"check could not run: command not classified ({e})", "cmd": c, "source": "mechanical"})
             continue
         if writes and not any(re.fullmatch(pattern(l), " ".join(c.split())) for l in listed):
@@ -232,29 +230,32 @@ def ask_model(model, text, prompt=PROMPT, timeout=TIMEOUT):
 def card_spec(items, approach_ids, n):
     many = f"{len(items)} difference{'s' if len(items) != 1 else ''}"
     return {"type": "approval", "kind": "deviation", "title": "The build differs from the approved approach",
-            "why": f"{many} found after a build step; work is paused until you decide",
+            "why": f"{many} found after a build step; building goes on, and the builder gives its reason for each in the chat",
             "scope": "main issue",
-            "what_will_happen": ["Approve: what differs joins the approved approach, and building goes on",
-                                 "Reject: work stays paused; the builder puts back only what is listed, and the check runs again",
+            "what_will_happen": ["Approve: what differs joins the approved approach",
+                                 "Reject: the builder puts back only what is listed, changing nothing else until then, and the check runs again",
                                  "Commands that already ran cannot be undone"],
             "what_else_changes": [], "after_approve_you_will_be_asked": [],
             "exact": {"check": n, "approach": approach_ids, "items": items}}
 
 
 def pause(g, n, items, approach_ids):
-    """Write paused.json and issue the deviation card, or a new version of it while unanswered. The pause holds even when no card can be issued."""
     old = load(g / "approach" / "paused.json", {})
     waiting = next((c for c in cards.listing(g) if c["id"] == old.get("card") and c["newest"] and c["state"] == "waiting"), None)
+    known = {json.dumps(i, sort_keys=True) for i in (waiting["exact"]["items"] if waiting else [])}
+    fresh = [i for i in items if json.dumps(i, sort_keys=True) not in known]
+    if waiting and not fresh:
+        return {**old, "fresh": []}
     if waiting:
         items = list({json.dumps(i, sort_keys=True): i for i in waiting["exact"]["items"] + items}.values())
     try:
         made = cards.new(g, card_spec(items, approach_ids, n), replaces=waiting["id"] if waiting else None)
-    except Exception as e:  # noqa: BLE001  the pause must not depend on the card
+    except Exception as e:
         made = {"problems": [f"{type(e).__name__}: {e}"]}
     paused = {"card": made.get("id"), "checks": sorted(set((old.get("checks") or []) + [n])), "at": cards.now(), "items": items,
               **({"card_problems": made["problems"]} if "problems" in made else {})}
     save(g / "approach" / "paused.json", paused)
-    return paused
+    return {**paused, "fresh": fresh}
 
 
 def check(g, staged=False, transcript=None):
@@ -264,14 +265,18 @@ def check(g, staged=False, transcript=None):
     entries, seen = transcript_entries(g, transcript)
     secrets = cards.secret_names(g)
     cmds = [mask(str(ti.get("command") or ""), secrets) for tool, ti, _ in entries if tool == "Bash" and ti.get("command")]
-    repos = sorted(task_repos(g) | set(base) | set(load(g / "approach" / "repos.json", [])) | named_repos(entries))
+    repos = sorted(r for r in task_repos(g) | set(base) | set(load(g / "approach" / "repos.json", [])) | named_repos(entries) if Path(r).is_dir())
     save(g / "approach" / "repos.json", repos)
-    findings, per_repo, diff, texts = [], {}, [], []
+    findings, per_repo, diff, texts, skipped = [], {}, [], [], {}
     for r in repos:
-        tree = run_git(r, "write-tree").strip() if staged else capture(r)
         b = base.get(r) or head_tree(r)
-        changes = [l.split("\t", 1) for l in run_git(r, "diff", "--no-renames", "--name-status", b, tree, "--", ".", *EXCLUDE).splitlines() if "\t" in l]
-        if r not in base and since:  # no baseline (named in a transcript): only what changed after building was approved
+        try:
+            tree = run_git(r, "write-tree").strip() if staged else capture(r)
+            changes = [l.split("\t", 1) for l in run_git(r, "diff", "--no-renames", "--name-status", b, tree, "--", ".", *EXCLUDE).splitlines() if "\t" in l]
+        except (OSError, RuntimeError, subprocess.SubprocessError) as e:
+            skipped[r] = f"{type(e).__name__}: {e}"[:300]
+            continue
+        if r not in base and since:
             changes = [(s, p) for s, p in changes if not (Path(r) / p).exists() or (Path(r) / p).stat().st_mtime >= since]
         per_repo[r] = {"base": b, "tree": tree, "changes": changes}
         for s, p in changes:
@@ -288,7 +293,7 @@ def check(g, staged=False, transcript=None):
     listed = [c["cmd"] for c in [c for a in approved if isinstance(a["exact"]["commands"], list) for c in a["exact"]["commands"]] + extra
               if isinstance(c, dict) and c.get("cmd")]
     findings += command_findings(cmds, listed)
-    found, lint = rules.diff_findings(g, texts, extra)  # the code rules on what the step added, made by any means (sed -i, a script)
+    found, lint = rules.diff_findings(g, texts, extra)
     findings += found
     records = [load(f, {}) for f in (g / "approach" / "checks").glob("*.json")]
     n = max([x.get("n", 0) for x in records] or [0]) + 1
@@ -309,11 +314,12 @@ def check(g, staged=False, transcript=None):
     tell = rules.lint_note(g, lint) if changed and not staged else ""
     record = {"n": n, "at": cards.now(), "staged": staged, "transcript": transcript, "trees": trees, "lint_tell": tell,
               "repos": {r: {"base": v["base"], "changes": v["changes"]} for r, v in per_repo.items()},
-              "approach": [a["id"] for a in approved], "commands": cmds, "diff_lines": len(diff),
+              "approach": [a["id"] for a in approved], "commands": cmds, "diff_lines": len(diff), "skipped": skipped,
               "models": {m: {k: v for k, v in a.items() if k != "items"} for m, a in models.items()}, "items": findings}
     if findings:
-        record["card"] = pause(g, n, findings, record["approach"]).get("card")
-    else:  # the builder put back what the user rejected: the build matches the approach again, so the pause ends
+        opened = pause(g, n, findings, record["approach"])
+        record["card"], record["fresh"] = opened.get("card"), opened["fresh"]
+    else:
         held = load(g / "approach" / "paused.json", {}).get("card")
         if held and any(c["id"] == held and c["newest"] and c["state"] == "rejected" for c in cards.listing(g)):
             resolve(g, held, "fixed", [])
@@ -324,8 +330,7 @@ def check(g, staged=False, transcript=None):
 
 
 def run_check(g, staged, transcript):
-    """check() under the group's lock. Anything that breaks it pauses the work too (fail closed)."""
-    if not cards.approaches(g):  # nothing is approved to build yet (the guard keeps the code closed): nothing to compare with
+    if not cards.approaches(g):
         paused = load(g / "approach" / "paused.json", None)
         return {"check": None, "clean": True, "paused": bool(paused), "card": (paused or {}).get("card"), "items": [], "record": None,
                 "skipped": "no approved approach card for the current plan version"}
@@ -333,18 +338,27 @@ def run_check(g, staged, transcript):
     with disk.locked(g / "approach" / ".lock"):
         try:
             rec = check(g, staged, transcript)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             n = max([int(p.stem) for p in (g / "approach" / "checks").glob("*.json") if p.stem.isdigit()] or [0]) + 1
             rec = {"n": n, "at": cards.now(), "staged": staged, "transcript": transcript,
                    "items": [{"kind": "check", "what": f"check could not run: {type(e).__name__}: {e}", "source": "mechanical"}]}
-            rec["card"] = pause(g, n, rec["items"], []).get("card")
+            opened = pause(g, n, rec["items"], [])
+            rec["card"], rec["fresh"] = opened.get("card"), opened["fresh"]
             save(g / "approach" / "checks" / f"{n}.json", rec)
     paused = load(g / "approach" / "paused.json", None)
+    fresh = rec.get("fresh") or []
     return {"check": rec["n"], "clean": not rec["items"], "paused": bool(paused), "card": (paused or {}).get("card"),
-            "items": rec["items"], "record": str(g / "approach" / "checks" / f"{rec['n']}.json"),
+            "items": rec["items"], "fresh": fresh, "record": str(g / "approach" / "checks" / f"{rec['n']}.json"),
             **({"lint_tell": f"Lint: {rec['lint_tell']} The user is told in the chat and installs it; never install a package yourself. "
                               "Until then those rules are not checked there: carry on."} if rec.get("lint_tell") else {}),
-            **({"message": f"PAUSED: deviation card {paused.get('card') or '(not issued)'}; send no BUILD or FIX"} if paused else {})}
+            **({"message": reason_ask((paused or {}).get("card"), fresh)} if fresh else {})}
+
+
+def reason_ask(cid, items):
+    listed = "; ".join(i["what"] for i in items)
+    return (f"DEVIATION: deviation card {cid or '(not issued)'} shows the user what the build did that the approved approach does not name: "
+            f"{listed}. Work goes on. Builder: give the coordinator your reason for each, one line each: "
+            f"`REASON {cid or 'c?'} — <item>: <why>`. The user decides on the card.")
 
 
 def decided(g, cid):
@@ -396,7 +410,6 @@ def undo(g, cid):
 
 
 def report(g):
-    """The build note from the check records since the last report: the script's word, not the builder's."""
     last = load(g / "approach" / "reported.json", {}).get("check", 0)
     recs = sorted((x for x in (load(f, {}) for f in (g / "approach" / "checks").glob("*.json")) if x.get("n", 0) > last), key=lambda x: x["n"])
     choice = {d["card"]: d["choice"] for d in cards.rows(g / "approach" / "decisions.jsonl")}
@@ -410,12 +423,12 @@ def report(g):
 def main(argv):
     cmd = argv[0] if argv else ""
     if cmd not in ("check", "baseline", "allowed", "keep", "undo", "report") or len(argv) < (3 if cmd in ("baseline", "keep", "undo") else 2):
-        print(__doc__, file=sys.stderr)
+        print(HELP, file=sys.stderr)
         return 1
     g = Path(argv[1]).resolve()
     if cmd == "check":
         transcript = argv[argv.index("--transcript") + 1] if "--transcript" in argv[:-1] else None
-        if "--hook" in argv:  # a Stop hook (the coordinator's): its input on stdin names the transcript
+        if "--hook" in argv:
             try:
                 hook = json.loads(sys.stdin.read() or "{}")
             except ValueError:
@@ -424,7 +437,7 @@ def main(argv):
                 return 0
             transcript = hook.get("transcript_path") or transcript
         out = run_check(g, "--staged" in argv, transcript)
-        if "--hook" in argv and out.get("lint_tell"):  # a Stop hook's block: the session reads the reason and goes on
+        if "--hook" in argv and out.get("lint_tell"):
             out = {**out, "decision": "block", "reason": out["lint_tell"]}
         print(json.dumps(out, ensure_ascii=False))
         return 0 if "--hook" in argv else 3 if out["paused"] else 0

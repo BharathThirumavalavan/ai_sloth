@@ -1,12 +1,8 @@
-// W22: the task's own links in the chat (md.js makes them, refs.js follows them): path:line and path:line-line open the file
-// beside the chat at that line, lit for a moment, only when the file exists; comment:k30 opens the file at that review comment;
-// note: and doc: go to whatever the Notes part registered; Ask in chat puts the selected lines into the message box.
-// A stand-in coordinator writes the message: a note line in the task's inbox, as the engine's tool does.
 module.exports = (step, T) => {
   const NOTE = `[...document.querySelectorAll('#items .note')].find((n) => n.textContent.includes('where the bug is'))`;
   const { assert, fs, path, fx } = T;
   const FILE = 'review/links.js';
-  const LIT = '.monaco-editor .cdr.bg-deep';  // the lines' band (Monaco turns a slash in a class name into a space, so no bg-teal/30)
+  const LIT = '.monaco-editor .cdr.bg-deep';
   const editorOf = `[...G.values()].find((g) => g.codeKey === 'file:${FILE}' && activeTab(g.id)?.key === 'file:${FILE}')?.code`;
 
   step('w22 links in a chat message: a file that exists, a range and the comment, note and doc words are links; a missing file and web addresses are not', async () => {
@@ -24,7 +20,7 @@ module.exports = (step, T) => {
       [[FILE, '3', null, true], [FILE, '10', '12', true], ['gone/missing.js', '5', null, false]], 'only the files that exist are links');
     assert.deepEqual(await T.js(`return [...${NOTE}.querySelectorAll('.ref')].map((e) => [e.dataset.ref, e.tagName === 'BUTTON'])`),
       [['comment:k30', true], ['note:n4', true], ['doc:design-notes', true]]);
-    assert.deepEqual(await T.js(`return [...${NOTE}.querySelectorAll('[data-href], .fileref, .ref')].map((e) => e.textContent).filter((t) => /8080|localhost/.test(t))`), ['https://example.com:8080/a.js:12'], 'a web address stays one link; a bare host is plain text');
+    assert.deepEqual(await T.js(`return [...${NOTE}.querySelectorAll('[data-kind="web"], .fileref, .ref')].map((e) => e.dataset.link || e.textContent).filter((t) => /8080|localhost/.test(t))`), ['https://example.com:8080/a.js:12'], 'a web address stays one link; a bare host is plain text');
     assert.equal(await T.js(`return document.querySelector('#chat').textContent.includes('localhost:3000')`), true);
     await T.shot('w22-links-chat');
   });
@@ -97,13 +93,13 @@ module.exports = (step, T) => {
       document.querySelector('.egroup [data-tab-kind="chat"]')?.click();`);
     await T.js(`[...${NOTE}.querySelectorAll('button.ref')].filter((e) => !e.dataset.ref.startsWith('comment')).forEach((e) => e.click())`);
     assert.deepEqual(await T.js(`return window.__opened`), ['note:n4', 'doc:design-notes']);
-    await T.js(`Object.assign(REFS.open, window.__kept)`);  // the Notes part's own openers back
+    await T.js(`Object.assign(REFS.open, window.__kept)`);
   });
 
   step('w22 Ask in chat puts the selected lines into the message box', async () => {
     await T.js(`const ed = ${editorOf}; ed.setSelection(new monaco.Selection(5, 1, 7, 8)); msg.value = 'why'; ed.getAction('sloth.ask-chat').run();`);
     assert.equal(await T.js(`return msg.value`), `why ${FILE}:5-7 `);
     await T.js(`msg.value = ''; msg.dispatchEvent(new Event('input', { bubbles: true }))`);
-    fs.rmSync(path.join(fx.repo, 'review'), { recursive: true, force: true });  // later parts count the repository's changes
+    fs.rmSync(path.join(fx.repo, 'review'), { recursive: true, force: true });
   });
 };

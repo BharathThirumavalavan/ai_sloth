@@ -1,5 +1,5 @@
 (function (root) {
-  const { h, icon, onArrows, pressMorph, morphCorners, selectShape, SHAPE, tooltip, button, iconButton, linkChip, popover, menu, statusBadge, countBadge, inlineTable, chatInput, card, avatar } = root.M3;
+  const { h, icon, onArrows, pressMorph, morphCorners, selectShape, SHAPE, tooltip, button, iconButton, linkChip, popover, menu, statusBadge, countBadge, inlineTable, chatInput, card, avatar, STATUS_ROLES, animate } = root.M3;
 
   const count = (n, word) => `${n} ${n === 1 ? word : `${word}s`}`;
 
@@ -24,31 +24,30 @@
     progress != null && h('div', { role: 'progressbar', 'aria-valuenow': progress, 'aria-label': `${agent.split('/').pop()}: ${progress}%`, class: 'ml-14 mr-3 h-0.5 overflow-hidden rounded-full bg-outline-variant' },
       h('div', { class: 'h-full rounded-full bg-primary', style: { width: `${progress}%` } })));
 
-  function agentRow({ name, doing, status = 'idle', children = [], onClick, onDetail, onLink } = {}) {
+  function agentRow({ name, doing, status = 'idle', children = [], tools = [], onClick, onDetail, onLink } = {}) {
     const { label } = AGENT_STATUS[status];
     const row = h('button', { type: 'button', onclick: onClick, 'data-status': status, 'aria-label': `${name}, ${label}${doing ? `, ${doing}` : ''}`,
       class: `state-layer m-0 flex h-7 min-w-0 flex-1 cursor-pointer select-none items-center gap-2 rounded-full border-0 bg-transparent px-3 text-left font-sans ${status === 'closed' ? 'text-on-surface-variant' : 'text-on-surface'}` },
     statusDot(status),
-    h('span', { class: `truncate ${status === 'working' ? 'text-label-large-emphasized' : 'text-label-large'}`, text: name }),
+    h('span', { class: `shrink-0 truncate ${status === 'working' ? 'text-label-large-emphasized' : 'text-label-large'}`, text: name }),
     h('span', { class: 'ml-auto truncate pl-4 text-label-medium text-on-surface-variant', text: doing || label }));
     return h('div', { 'data-agent': name, class: 'flex shrink-0 flex-col' },
-      h('div', { class: 'flex items-center gap-1' }, row, onDetail && iconButton({ icon: 'info', label: 'More detail', onClick: () => onDetail() })),
+      h('div', { class: 'flex items-center gap-1' }, row, tools.map((t) => iconButton(t)), onDetail && iconButton({ icon: 'info', label: 'More detail', onClick: () => onDetail() })),
       ...children.map((c) => backgroundLine(c, onLink)));
   }
 
   function agentsChip({ agents = [], size, onSelect, onDetail, onLink } = {}) {
-    const el = button({ label: count(agents.length, 'agent'), icon: 'groups', variant: 'tonal', size });
+    const el = button({ label: count(agents.length, 'agent'), icon: 'groups', size });
     el.setAttribute('aria-haspopup', 'dialog');
     el.setAttribute('aria-expanded', 'false');
     let close = null;
     el.open = () => {
-      // A handler not given stays absent, so its button does not show.
       const thenClose = (act) => act && ((...args) => { el.close(); act(...args); });
       const rowFor = (a) => {
         const detail = onDetail && (() => onDetail(a));
-        return agentRow({ ...a, onClick: thenClose(() => onSelect?.(a)), onDetail: thenClose(detail), onLink: thenClose(onLink) });
+        return agentRow({ ...a, tools: (a.tools || []).map((t) => ({ ...t, onClick: thenClose(t.onClick) })), onClick: thenClose(() => onSelect?.(a)), onDetail: thenClose(detail), onLink: thenClose(onLink) });
       };
-      const panel = h('div', { role: 'dialog', 'aria-label': 'Agents', class: 'box-border flex w-80 flex-col gap-0.5 rounded-large bg-surface-container-highest p-1 font-sans shadow-level-2' },
+      const panel = h('div', { role: 'dialog', 'aria-label': 'Agents', class: 'box-border flex w-96 flex-col gap-0.5 rounded-large bg-surface-container-highest p-1 font-sans shadow-level-2' },
         h('div', { class: 'flex h-9 items-center gap-2 px-3 text-title-small-emphasized text-on-surface' }, icon('groups', { size: 18, cls: 'text-primary' }), 'Agents'), agents.map(rowFor));
       el.setAttribute('aria-expanded', 'true');
       close = popover(panel, el, { align: 'end', onClose: () => { close = null; el.setAttribute('aria-expanded', 'false'); } });
@@ -59,12 +58,11 @@
     return el;
   }
 
-  // A stage is done once you and the agent have both signed it off; the current stage is current whatever its marks.
   const stageState = (stage, i, current) => (i === current ? 'current' : stage.you && stage.agent ? 'done' : 'next');
   const STAGE_DOT = {
     done: 'bg-success-container text-success-icon',
-    current: 'bg-tertiary text-on-tertiary',
-    next: 'border border-outline bg-surface-container-low text-on-surface-variant',  // filled, so the line behind it stops at its edge
+    current: 'bg-task text-on-task',
+    next: 'border border-outline bg-surface-container-low text-on-surface-variant',
   };
   const stageDot = (i, state) => h('span', { class: `relative box-border flex size-5 shrink-0 items-center justify-center rounded-full text-label-small-emphasized ${STAGE_DOT[state]}` },
     state === 'done' ? icon('check', { size: 14 }) : String(i + 1));
@@ -137,8 +135,6 @@
       who && avatar({ initials: who[0].toUpperCase(), agent: true, size: 24, label: who })),
     latest && h('span', { class: 'pl-7 text-body-small text-on-surface-variant', text: `— ${latest}` }));
 
-  // plan: the changes of a plan waiting for a yes, each folding open; work: the agreed plan's changes and how far each got.
-  // Neither: what the stage needs. blocked: why nothing can be approved now; both buttons are then off and say so.
   function stageCard({ stages = [], current = 0, meta, badge, note, history, lead, plan, work, needs = [], onApprove, onSendBack, onFile, blocked } = {}) {
     const stage = stages[current];
     const reason = chatInput({ placeholder: 'Reason', sendIcon: 'arrow_forward', onSend: (text) => onSendBack?.(text) });
@@ -166,18 +162,19 @@
     return card({ variant: 'filled-high', children: [body] });
   }
 
-  // One line cut in the middle: the start gives way first, the last folder stays; the whole path in the tooltip.
   function pathLine(path) {
     const p = path.replace(/\/+$/, ''), cut = p.lastIndexOf('/') + 1;
     return tooltip(h('span', { 'data-path': '', class: 'flex min-w-0 whitespace-nowrap text-body-large text-on-surface' },
       h('span', { class: 'truncate', text: p.slice(0, cut) }), h('span', { class: 'max-w-full shrink-0 truncate', text: p.slice(cut) })), path);
   }
 
-  function taskCard({ id, title, path, agents = [], status, current = false, onClick } = {}) {
+  function taskCard({ id, title, path, agents = [], status, step, stepOf, current = false, onClick } = {}) {
     return card({ variant: 'filled-high', selected: current, onClick, children: [
       h('div', { class: 'flex items-center' }, h('span', { class: 'flex-1 font-mono text-label-medium text-primary', text: id }),
-        current && h('span', { role: 'img', 'aria-label': 'Current task', class: 'size-2 rounded-full bg-tertiary' })),
+        current && h('span', { role: 'img', 'aria-label': 'Current task', class: 'size-2 rounded-full bg-task' })),
       title ? h('span', { class: 'text-pretty text-body-large text-on-surface', text: title }) : path && pathLine(path),
+      step && h('div', { 'data-step': '', class: 'flex flex-wrap items-center gap-2' }, statusBadge({ role: 'neutral', label: step, icon: null, small: true }),
+        stepOf && h('span', { class: 'text-label-medium text-on-surface-variant', text: stepOf })),
       h('div', { class: 'mt-2 flex items-center gap-2' },
         h('span', { class: 'flex -space-x-1.5' }, agents.map((a) => avatar({ initials: a, size: 24, agent: true }))),
         status && h('span', { class: 'ml-auto' }, statusBadge({ ...status, small: true, icon: null }))),
@@ -201,7 +198,7 @@
   const barItem = (name, label, kids, look, onClick) => h('button', { type: 'button', 'aria-label': label, 'data-item': name, onclick: () => onClick?.(name),
     class: `state-layer m-0 inline-flex h-5 shrink-0 cursor-pointer select-none items-center gap-1 rounded-full border-0 px-2 font-sans text-label-small ${BAR_LOOK[look]}` }, kids);
 
-  function statusBar({ mode, folder, step, branch, linear, board, ports = [], session, week, errors, onClick } = {}) {
+  function statusBar({ mode, folder, step, branch, board, session, week, errors, onClick } = {}) {
     const limits = [session != null && `Session ${session}%`, week != null && `Week ${week}%`].filter(Boolean).join(' | ');
     const item = (name, label, kids, look = 'plain') => barItem(name, label, kids, look, onClick);
     return h('footer', { class: 'flex h-6 items-center gap-1 bg-surface-container px-2' },
@@ -209,9 +206,7 @@
       folder && item('folder', `Folder: ${folder}`, folder),
       step && item('step', `Current step: ${step}`, step),
       branch && item('branch', `Branch: ${branch}`, [icon('fork_right', { size: 14 }), branch]),
-      linear && item('linear', `Linear issue ${linear}`, [icon('link', { size: 14 }), linear], 'link'),
       board && item('board', `Task board: ${board}`, [icon('view_kanban', { size: 14 }), board], 'link'),
-      ports.length > 0 && item('ports', `Ports up: ${ports.join(', ')}`, [h('span', { class: 'size-1.5 rounded-full bg-success-icon' }), `${ports.map((p) => `:${p}`).join(' ')} up`]),
       h('span', { class: 'flex-1' }),
       limits && item('limits', `Limits used: ${limits}`, limits),
       errors > 0 && item('errors', count(errors, 'error'), [icon('cancel', { size: 14, filled: true, cls: 'text-fail-icon' }), count(errors, 'error')], 'errors'));
@@ -248,7 +243,6 @@
     return pressMorph(el);
   }
 
-  // onSend gets one decision per step: true, false, or null where none was picked.
   function approvalCard({ title = 'Approve plan', steps = [], actions = [], onSend } = {}) {
     const decisions = steps.map(() => null);
     const rows = steps.map((step, i) => {
@@ -296,7 +290,6 @@
         button({ label: 'Reject', variant: 'quiet', onClick: () => onReject?.() })))] });
   }
 
-  // One of several buttons picked: a click or an arrow key moves the pick, and the corners move with it.
   function pickOne(el, buttons, selected, onChange) {
     const set = (b) => {
       for (const x of buttons) {
@@ -314,21 +307,20 @@
 
   function segmented({ options, selected, label, onChange }) {
     const buttons = options.map((o) => pressMorph(h('button', { type: 'button', 'data-id': o.id,
-      class: `group state-layer m-0 inline-flex h-7 cursor-pointer items-center gap-1 ${SHAPE.rest} border-0 bg-transparent px-3 font-sans text-label-large text-on-surface aria-checked:bg-secondary-container aria-checked:text-on-secondary-container` },
+      class: `group state-layer m-0 inline-flex h-7 cursor-pointer items-center gap-1 ${SHAPE.rest} border-0 bg-transparent px-3 font-sans text-label-large text-on-surface aria-checked:bg-primary-container aria-checked:text-on-primary-container` },
     icon('check', { size: 16, cls: 'hidden group-aria-checked:inline-block' }), o.label)));
     return pickOne(h('div', { role: 'radiogroup', 'aria-label': label, class: 'button-group inline-flex self-start gap-0.5 rounded-full border border-outline-variant p-0.5' }, buttons), buttons, selected, onChange);
   }
 
-  // M3 Expressive's connected button group, extra small: tonal buttons 2px apart, the picked one filled in the primary with a check.
   function connectedGroup({ options, selected, label, onChange }) {
     const buttons = options.map((o) => {
       const b = button({ label: o.label, variant: 'tonal', size: 32 });
       b.dataset.id = o.id;
-      b.classList.add('group', 'aria-checked:bg-primary', 'aria-checked:text-on-primary');
+      b.classList.add('group');
       b.prepend(icon('check', { size: 18, cls: 'hidden group-aria-checked:inline-block' }));
       return b;
     });
-    return pickOne(h('div', { role: 'radiogroup', 'aria-label': label, class: 'button-group inline-flex self-start gap-0.5' }, buttons), buttons, selected, onChange);
+    return pickOne(h('div', { role: 'radiogroup', 'aria-label': label, class: 'button-group halves inline-flex self-start gap-0.5' }, buttons), buttons, selected, onChange);
   }
 
   function assigneePicker(names, onPick) {
@@ -400,10 +392,92 @@
     return commentShell({ author, icon: glyph, line, text, blocking: true, badge: statusBadge({ role: 'fail', label: severity, icon: null, small: true }) }, actions);
   }
 
-  function infoComment({ author = 'SonarQube', icon: glyph = 'monitoring', text = '', line, onDelete } = {}) {
+  function infoComment({ author = 'Reviewer', icon: glyph = 'info', text = '', line, onDelete } = {}) {
     return commentShell({ author, icon: glyph, line, text, badge: statusBadge({ role: 'info', label: 'Info', icon: null, small: true }) },
       h('div', {}, button({ label: 'Delete', icon: 'delete', variant: 'quiet', onClick: () => onDelete?.() })));
   }
 
-  Object.assign(root.M3, { agentRow, agentsChip, stageList, stageCard, planList,taskCard, boardColumn, statusBar, searchField, approvalCard, deviationCard, ruleRow, ruleProposalCard, reviewComment, infoComment, segmented, connectedGroup });
+  function dockCard({ kind, title, meta, body, actions = [], folded = false, onFold } = {}) {
+    const bd = h('div', { class: 'mt-1.5 text-body-medium text-on-surface', hidden: folded }, body);
+    const fold = iconButton({ icon: 'expand_more', label: folded ? 'Unfold' : 'Fold', onClick: () => setFolded(!bd.hidden) });
+    const turn = (on) => animate(fold.firstChild, { transform: on ? 'rotate(180deg)' : 'rotate(0deg)' }, 'standard-spatial-fast');
+    const setFolded = (on) => { bd.hidden = on; fold.setAttribute('aria-expanded', String(!on)); fold.set({ label: on ? 'Unfold' : 'Fold' }); turn(on); onFold?.(on); };
+    fold.setAttribute('aria-expanded', String(!folded));
+    if (folded) fold.firstChild.style.transform = 'rotate(180deg)';
+    const el = h('section', { 'aria-label': `${kind}: ${typeof title === 'string' ? title : ''}`, 'data-dock-card': '', class: 'box-border flex flex-col rounded-t-large-increased rounded-b-small bg-surface-container px-4 py-3 font-sans' },
+      h('div', { class: 'flex min-w-0 items-center gap-2' },
+        kind && h('span', { class: 'shrink-0 rounded-small bg-primary-container px-2 text-label-small-emphasized text-on-primary-container', text: kind }),
+        h('h3', { class: 'm-0 min-w-0 truncate text-title-small-emphasized text-on-surface' }, title),
+        h('span', { class: 'ml-auto flex shrink-0 items-center gap-2 text-label-medium text-on-surface-variant' }, meta, fold)),
+      bd, actions.length > 0 && h('div', { class: 'mt-2.5 flex items-center gap-2' }, actions));
+    el.setFolded = setFolded;
+    return el;
+  }
+
+  const STEP = {
+    done: { glyph: 'check', status: 'done', dot: 'bg-success-container text-success-icon', line: 'after:bg-success-container' },
+    now: { glyph: 'terminal', status: 'running', dot: 'bg-primary text-on-primary', line: 'after:bg-outline-variant' },
+    off: { status: 'not started', dot: 'border border-dashed border-outline-variant text-outline', line: 'after:bg-outline-variant' },
+  };
+  function stepRow({ name, state = 'off', status, onOpen, app = false, n } = {}) {
+    const look = STEP[state], opens = !!onOpen && state !== 'off' && !app;
+    const glyph = app ? 'cloud_upload' : look.glyph;
+    const el = h(opens ? 'button' : 'div', { type: opens ? 'button' : null, 'data-step-state': state, onclick: opens ? () => onOpen() : null,
+      class: `group/step relative m-0 flex w-full items-center gap-2.5 rounded-medium border-0 px-2 py-0.5 text-left font-sans ${opens ? 'state-layer cursor-pointer' : ''} ${state === 'now' ? 'bg-primary/12' : 'bg-transparent'}` },
+    h('span', { class: `relative z-10 box-border flex size-5.5 shrink-0 items-center justify-center rounded-full text-label-small-emphasized ${look.dot}` }, glyph ? icon(glyph, { size: 14 }) : String(n ?? '')),
+    h('span', { class: `min-w-0 flex-1 truncate text-label-large ${state === 'now' ? 'text-label-large-emphasized text-primary' : state === 'off' ? 'text-outline' : 'text-on-surface'}`, text: name }),
+    h('span', { class: 'shrink-0 text-label-small text-on-surface-variant', text: status ?? (app ? 'by the app' : look.status) }),
+    opens && icon('open_in_new', { size: 16, cls: 'text-on-surface-variant opacity-0 transition-opacity duration-150 ease-effects-fast group-hover/step:opacity-100 group-focus-visible/step:opacity-100' }));
+    tooltip(el, app ? 'Done by the app: no terminal' : state === 'off' ? 'Not started: no terminal yet' : 'Open its Claude Code session');
+    return opens ? pressMorph(el, 20) : el;
+  }
+
+  const stepRail = ({ steps = [] } = {}) => h('div', { role: 'list', 'aria-label': 'Steps', class: 'flex flex-col' }, steps.map((s, i) =>
+    h('div', { role: 'listitem', 'aria-current': s.state === 'now' ? 'step' : null,
+      class: `relative after:absolute after:left-4.5 after:top-6 after:h-2.5 after:w-0.5 last:after:hidden ${STEP[s.state || 'off'].line}` }, stepRow({ n: i + 1, ...s }))));
+
+  const runningGlyph = (words) => (/waiting for (the )?(user|you)/i.test(words || '') ? 'hourglass_top' : 'clock_loader_40');
+
+  function decisionRow({ name, tag, tagRole = 'success', meta, now = false, onOpen } = {}) {
+    const el = h(onOpen ? 'button' : 'div', { type: onOpen ? 'button' : null, 'data-decision': '', onclick: onOpen ? () => onOpen() : null,
+      class: `m-0 box-border flex w-full flex-col gap-0.5 rounded-medium border-0 px-2.5 py-2 text-left font-sans ${onOpen ? 'state-layer cursor-pointer' : ''} ${now ? 'bg-primary/15' : 'bg-surface-container'}` },
+    h('span', { class: 'flex min-w-0 items-center gap-2 text-label-large text-on-surface' },
+      icon(now ? runningGlyph(tag) : 'check_circle', { size: 18, cls: now ? 'text-primary' : 'text-success-icon' }),
+      h('span', { class: 'min-w-0 flex-1 truncate', text: name }),
+      tag && statusBadge({ role: tagRole, label: tag, icon: null, small: true })),
+    meta && h('span', { class: 'pl-6.5 text-label-medium text-on-surface-variant', text: meta }));
+    return onOpen ? pressMorph(el, 20) : el;
+  }
+
+  function segmentBar({ total = 0, done = 0, now, label } = {}) {
+    const words = [now != null && `Step ${now + 1} of ${total}`, label].filter(Boolean).join(' · ');
+    const stripes = () => h('span', { class: 'absolute inset-y-0 -left-2 flex gap-0.5 -skew-x-45' }, Array.from({ length: 10 }, () => h('span', { class: 'w-0.5 shrink-0 bg-primary' })));
+    const seg = (i) => (i === now
+      ? h('span', { 'data-seg': 'now', class: 'relative h-1.5 flex-1 overflow-hidden rounded-full ring-1 ring-inset ring-primary' }, stripes())
+      : h('span', { 'data-seg': i < done ? 'done' : 'off', class: `h-1.5 flex-1 rounded-full ${i < done ? 'bg-primary' : 'bg-surface-container-highest'}` }));
+    return h('div', { role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': total, 'aria-valuenow': done, 'aria-label': words || `${done} of ${total} steps done`,
+      class: 'flex min-w-0 items-center gap-2 font-sans text-label-medium text-on-surface-variant' },
+    h('span', { 'aria-hidden': 'true', class: 'flex w-24 shrink-0 gap-0.75' }, Array.from({ length: total }, (_, i) => seg(i))),
+    words && h('span', { class: 'truncate', text: words }));
+  }
+
+  function messageList({ items = [], more = 4, onClear } = {}) {
+    const rowFor = ({ role = 'info', icon: glyph, text, time, onClick, onClose }) => h('div', { class: 'group flex items-center gap-1 rounded-medium' },
+      h('button', { type: 'button', onclick: onClick, class: 'state-layer m-0 flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-medium border-0 bg-transparent py-1 pl-2 pr-1 text-left font-sans' },
+        h('span', { class: `flex size-6 shrink-0 items-center justify-center rounded-full ${STATUS_ROLES[role].box}` }, icon(glyph || STATUS_ROLES[role].glyph, { size: 14 })),
+        h('span', { class: 'min-w-0 flex-1 truncate text-body-medium text-on-surface', text }),
+        time && h('span', { class: 'shrink-0 text-label-small text-on-surface-variant', text: time })),
+      onClose && h('span', { class: 'opacity-0 transition-opacity duration-150 ease-effects-fast group-hover:opacity-100 group-focus-within:opacity-100' },
+        iconButton({ icon: 'close', label: 'Close', onClick: () => onClose() })));
+    const rows = h('div', { class: 'flex flex-col gap-0.5' }, items.slice(0, more).map(rowFor));
+    const rest = items.length - more;
+    const moreBtn = rest > 0 && button({ label: `${rest} more`, variant: 'text', size: 28, onClick: () => { rows.append(...items.slice(more).map(rowFor)); moreBtn.remove(); } });
+    if (moreBtn) moreBtn.classList.add('self-center');
+    return h('div', { role: 'region', 'aria-label': 'Messages', class: 'box-border flex w-85 flex-col gap-0.5 rounded-large-increased bg-surface-container-high p-2.5 font-sans shadow-level-2' },
+      h('div', { class: 'flex min-h-8 items-center pb-1 pl-2' }, h('h3', { class: 'm-0 flex-1 text-title-small-emphasized text-on-surface', text: 'Messages' }),
+        items.length > 0 && onClear && button({ label: 'Clear all', variant: 'text', size: 28, onClick: () => onClear() })),
+      items.length ? rows : h('span', { class: 'px-2 py-1.5 text-body-medium text-on-surface-variant', text: 'No messages' }), moreBtn);
+  }
+
+  Object.assign(root.M3, { agentRow, agentsChip, stageList, stageCard, planList,taskCard, boardColumn, statusBar, barItem, searchField, approvalCard, deviationCard, ruleRow, ruleProposalCard, reviewComment, infoComment, segmented, connectedGroup, dockCard, stepRow, stepRail, decisionRow, segmentBar, messageList, runningGlyph });
 })(window);

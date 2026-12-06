@@ -1,7 +1,3 @@
-// W19: the Skills part. The skills folder beside the test's settings file (CLAUDE_GROUP_CONFIG) holds a section per
-// plugin folder, the user's own first; Claude Code's bundled skills a preset turns on are listed read only. A skill
-// opens as a tab: who uses it at the top (skills.py usage), its SKILL.md as a preview, Edit and Ctrl+S to change it.
-// ~/.claude is the test's own too (AI_SLOTH_CLAUDE_HOME).
 module.exports = (step, T) => {
   const { fx, assert, fs, path } = T;
   const SKD = path.join(fx.root, 'skills'), HOME = process.env.AI_SLOTH_CLAUDE_HOME;
@@ -26,7 +22,6 @@ module.exports = (step, T) => {
   step('W19 the Skills part: a section per skills folder, the user\'s own first and the others A to Z, then Claude Code\'s own, read only', async () => {
     put(path.join(SKD, 'aisloth/skills/review-notes/SKILL.md'), REVIEW);
     put(path.join(SKD, 'acme/skills/lint/SKILL.md'), '---\nname: lint\ndescription: Lints.\n---\n');
-    // a preset whose builder names the skill and turns on one of Claude Code's own; its build reports must name the skill
     put(path.join(fx.root, 'presets/w19team/preset.json'), JSON.stringify({ agents: [{ role: 'coordinator' }, { role: 'builder', skills: ['aisloth:review-notes', 'claude-in-chrome'] }, { role: 'tester' }],
       report_rules: [{ reports: ['*-build.md'], pattern: 'aisloth:review-notes', say: 'name review-notes' }] }));
     await openSkillsPart();
@@ -79,7 +74,7 @@ module.exports = (step, T) => {
     T.key('s', ['control']);
     await T.until('saved: the preview shows the new line', `!document.querySelector(${JSON.stringify(BOX)}) && [...document.querySelectorAll(${JSON.stringify(`${PAGE} .fv-md li`)})].some((l) => l.textContent === 'Then the plan.')`);
     assert.equal(fs.readFileSync(path.join(SKD, 'aisloth/skills/review-notes/SKILL.md'), 'utf8'), changed);
-    assert.deepEqual(await T.js(`return [(document.querySelector('#snackbar')?.textContent || '').includes('review-notes'), document.querySelector(${JSON.stringify(TAB)}).classList.contains('dirty')]`),
+    assert.deepEqual(await T.js(`return [document.querySelector('#status').textContent.includes('review-notes'), document.querySelector(${JSON.stringify(TAB)}).classList.contains('dirty')]`),
       [false, false], 'a plain save pops nothing up: the tab\'s dot going says it');
   });
 
@@ -105,7 +100,6 @@ module.exports = (step, T) => {
   step('W19 a skill\'s chips give it to members of the team: Tester only is saved into the preset, and who uses it says Tester', async () => {
     const config = process.env.CLAUDE_GROUP_CONFIG, was = fs.existsSync(config) ? fs.readFileSync(config, 'utf8') : null;
     const chips = `[...document.querySelectorAll(${JSON.stringify(`${PAGE} .skill-named [data-member]`)})]`;
-    // the chips as drawn, and the team as read back from the saved preset (a chip turns at the click, before the save)
     const pressed = (names) => `${chips}.length === 3 && !${chips}.some((b) => b.disabled) && JSON.stringify(${chips}.filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.lastChild.textContent)) === ${JSON.stringify(JSON.stringify(names))}
       && JSON.stringify(SK.open.get('aisloth:review-notes').team.agents.filter((a) => a.skills.includes('aisloth:review-notes')).map((a) => a.name)) === ${JSON.stringify(JSON.stringify(names.map((n) => n.toLowerCase())))}`;
     assert.equal((await T.call('settings_do', { action: 'default', data: { name: 'w19team' } })).ok, true);
@@ -119,27 +113,16 @@ module.exports = (step, T) => {
       await T.until('who uses it says Tester only, and its row one role', `${pressed(['Tester'])} && document.querySelector(${JSON.stringify(`${ROW('aisloth:review-notes')} .skill-roles`)})?.textContent === '1 role'`);
       assert.deepEqual(JSON.parse(fs.readFileSync(path.join(fx.root, 'presets/w19team/preset.json'), 'utf8')).agents.map((a) => [a.name, a.skills || []]),
         [['coordinator', []], ['builder', ['claude-in-chrome']], ['tester', ['aisloth:review-notes']]], 'saved into the preset, the builder\'s other skill kept');
-      assert.deepEqual(await T.js(`return [document.querySelector('#snackbar').textContent, document.querySelector(${JSON.stringify(`${PAGE} .skill-others`)}), document.querySelector(${JSON.stringify(`${ROW('aisloth:review-notes')} .skill-roles`)})?.textContent]`),
-        ['✓ Saved preset w19team. It applies to tasks you start next.', null, '1 role']);
+      assert.deepEqual(await T.js(`return [document.querySelector('#status').title, document.querySelector(${JSON.stringify(`${PAGE} .skill-others`)}), document.querySelector(${JSON.stringify(`${ROW('aisloth:review-notes')} .skill-roles`)})?.textContent]`),
+        ['Saved preset w19team. It applies to tasks you start next.', null, '1 role']);
       await shots('w19-skill-members');
     } finally { if (was == null) fs.rmSync(config, { force: true }); else fs.writeFileSync(config, was); }
   });
 
-  step('W19 Import from Claude Code: what it has, the usual one not here yet ticked; Import copies the ticked ones', async () => {
-    put(path.join(HOME, 'skills/kickoff/SKILL.md'), '---\nname: kickoff\ndescription: Starts a session.\n---\n');
+  step('W19 Import from Claude Code opens Settings › Import, the one place to import from, listing what this device has', async () => {
     put(path.join(HOME, 'skills/graphify/SKILL.md'), '---\nname: graphify\ndescription: Draws a graph.\n---\n');
     await T.click('#skills-import-open');
-    await T.until('the list of what Claude Code has', `document.querySelectorAll('.egroup.focus .view-skill-import .import-row').length === 2`);
-    assert.deepEqual(await T.js(`return [document.querySelector(${JSON.stringify(TAB)}).querySelector('[data-part=label]').textContent, [...document.querySelectorAll('.egroup.focus .import-row')].map((r) => [r.dataset.import, r.querySelector('[role=checkbox]').getAttribute('aria-checked') === 'true', r.querySelector('.import-desc').textContent]),
-      document.querySelector('.egroup.focus .view-skill-import .import-foot button').lastChild.textContent, [...document.querySelectorAll('.egroup.focus .view-skill-import :is(.-mx-4 > p, .import-said)')].map((x) => x.textContent.split(/\\s+/).length <= 8 && x.classList.contains('text-body-small'))]`),
-    ['Import from Claude Code', [['graphify', false, 'Draws a graph.'], ['kickoff', true, 'Starts a session.']], 'Import 1', [true, true]], 'its help lines are short M3 supporting text, at most 8 words');
-    await T.click('.egroup.focus .view-skill-import .import-foot button');
-    await T.until('copied: the skill is in the user\'s own section', `!!document.querySelector(${JSON.stringify(ROW('aisloth:kickoff'))})`);
-    assert.equal(fs.readFileSync(path.join(SKD, 'aisloth/skills/kickoff/SKILL.md'), 'utf8'), '---\nname: kickoff\ndescription: Starts a session.\n---\n');
-    assert.equal(fs.existsSync(path.join(SKD, 'aisloth/skills/graphify')), false, 'only the ticked one');
-    assert.equal(await T.text('#snackbar'), `✓ Import: copied 1 skill. ${WHEN}`);
-    await T.until('the list says it is here now, its tick taken and fixed', `((r) => r?.querySelector('[data-here]')?.lastChild.textContent === 'Here' && r.querySelector('[data-here]').disabled && getComputedStyle(r.querySelector('.import-name')).opacity === '0.38' && r.querySelector('[role=checkbox]:disabled')?.getAttribute('aria-checked') === 'true')
-      ([...document.querySelectorAll('.egroup.focus .import-row')].find((x) => x.dataset.import === 'kickoff'))`);
+    await T.until('Settings shows the import page with the device\'s skill', `Settings.page() === 'import' && !!document.querySelector('[data-import-group="skills"] [data-import-item="graphify"]')`);
   });
 
   step('W19 Remove asks first, and its yes names the presets that still name the skill; yes moves it out of what sessions load', async () => {

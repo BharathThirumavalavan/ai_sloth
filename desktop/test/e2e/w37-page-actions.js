@@ -1,5 +1,3 @@
-// W37: the top bar holds only Split Right and the open tabs; every other page action floats at the page's bottom as
-// M3 button groups. Ctrl+F opens the page's find pill; a selection on a page shows Copy all and Copy to notepad.
 const { clipboard } = require('electron');
 
 module.exports = (step, T) => {
@@ -7,20 +5,19 @@ module.exports = (step, T) => {
   const G = '.egroup.focus';
   const ACT = (id) => `${G} :is([data-action="${id}"], [data-act="${id}"])`;
   const menu = () => T.js(`return [...document.querySelectorAll('${G} [data-edit] [data-act]')].map((b) => b.dataset.act + ':' + b.dataset.variant)`);
-  // the ⋮ menu's rows (M3.menu, on the window's top layer)
   const ROW = (v) => `[role=menu][aria-label="More actions"] [data-value="${v}"]`;
   const pick = async (pre, v) => { await T.click(ACT(`${pre}-more`)); await T.until('the ⋮ menu', `!!document.querySelector('${ROW(v)}')`); await T.click(ROW(v)); };
   const topBar = () => T.js(`return [...document.querySelectorAll('${G} .tab-bar [data-action]')].map((b) => b.dataset.action)`);
   const look = (id) => T.js(`return [document.querySelector('${ACT(id)}')?.dataset.variant, document.querySelector('${ACT(id)} .icon')?.textContent, document.querySelector('${ACT(id)}')?.dataset.tip]`);
-  // the page's filled buttons: nothing is highlighted at rest, Save alone while editing
   const filled = () => T.js(`return [...document.querySelectorAll('${G} .page-actions button[data-variant="filled"]')].map((b) => b.dataset.action || b.dataset.act || b.id)`);
   const floats = () => T.js(`return [...document.querySelectorAll('${G} .page-actions [data-group]')].map((g) => [...g.querySelectorAll('[data-action]')].map((b) => b.dataset.action))`);
-  const NOTE = { id: 'n37', at: fx.at(0), by: 'you', title: 'Graph layout', text: 'Lay the nodes out left to right by stage.\n\nLong chains wrap onto a second row.' };
+  const NOTE = { id: 'global:Graph layout.md', title: 'Graph layout', text: 'Lay the nodes out left to right by stage.\n\nLong chains wrap onto a second row.' };
+  const NOTE_FILE = path.join(fx.root, 'notepads', 'Graph layout.md'), saved = () => fs.readFileSync(NOTE_FILE, 'utf8');
   const openNote = async () => {
-    if (!fx.rows('notepad.jsonl').some((r) => r.id === NOTE.id)) fs.appendFileSync(path.join(fx.g, 'notepad.jsonl'), `${JSON.stringify(NOTE)}\n`);
-    await T.js(`return refreshState(true)`);
-    await T.js(`showPad('n37')`);
-    await T.until('the note', `document.querySelector('#pad-body .pad-entry')?.dataset.entry === 'n37' && !!document.querySelector('${ACT('note-edit')}')`);
+    if (!fs.existsSync(NOTE_FILE)) { fs.mkdirSync(path.dirname(NOTE_FILE), { recursive: true }); fs.writeFileSync(NOTE_FILE, NOTE.text); }
+    await T.js(`await refreshGlobals(); return 1`);
+    await T.js(`showPad(${JSON.stringify(NOTE.id)})`);
+    await T.until('the guideline', `document.querySelector('#pad-body .pad-entry')?.dataset.entry === ${JSON.stringify(NOTE.id)} && !!document.querySelector('${ACT('note-edit')}:not([disabled])')`, 10000);
   };
   const MD = path.join(fx.repo, 'w37-guide.md');
 
@@ -36,9 +33,9 @@ module.exports = (step, T) => {
     await T.shot('w37-note');
   });
 
-  step('W37 every other page keeps the top bar to Split Right and the open tabs: a file, the Rules page, search results, a new task, Import from Claude Code, Settings, a session', async () => {
+  step('W37 every other page keeps the top bar to Split Right and the open tabs: a file, the Rules page, search results, Import from Claude Code, Settings, a session', async () => {
     const pages = [['a file', `openFile('app/names.js')`, 'file:app/names.js'], ['the Rules page', 'openRules()', 'rules'], ['search results', 'openResults()', 'results'],
-      ['a new task', 'openNewTask()', 'newtask'], ['Import from Claude Code', 'openImport()', 'skill-import'], ['Settings', 'Settings.open()', 'settings'], ['a session', `go('peek', { role: 'builder' })`, 'session:builder']];
+      ['Import from Claude Code', 'openImport()', 'settings'], ['Settings', 'Settings.open()', 'settings'], ['a session', `go('peek', { role: 'builder' })`, 'session:builder']];
     for (const [name, open, key] of pages) {
       await T.js(open);
       await T.until(name, `activeTab()?.key === ${JSON.stringify(key)}`, 10000);
@@ -47,72 +44,69 @@ module.exports = (step, T) => {
     await T.js(`hideSession('builder'); go('chat')`);
   });
 
-  step('W37 notepad: the edit FAB at rest; editing, a filled Save and a ⋮ menu with Revert changes and Delete, both plain; Delete asks above a red ✓ and a plain ×; Keep, Revert, Esc and Save', async () => {
+  step('W37 guideline: the edit FAB at rest opens it in the editor; there a filled Save and a ⋮ menu with Discard and Delete, both plain; Delete asks in the delete dialog; Cancel, Discard, Save and Ctrl+S', async () => {
     await openNote();
-    assert.deepEqual(await look('note-edit'), ['fab', 'edit', 'Edit this note']);
+    assert.deepEqual(await look('note-edit'), ['fab', 'edit', 'Edit this guideline']);
     assert.deepEqual(await filled(), [], 'nothing highlighted at rest');
     await T.click(ACT('note-edit'));
-    await T.until('editing', `!document.querySelector('#pad-box').hidden && !!document.querySelector('${ACT('note-save')}')`);
-    assert.deepEqual(await menu(), ['note-save:filled', 'note-more:standard'], 'the FAB turned into a filled Save and a ⋮');
+    const ED = `window.monaco?.editor.getEditors().find((e) => e.getModel()?.uri.scheme === 'note-edit' && e.getDomNode().isConnected)`, dirty = `document.querySelector('.doc-tab[data-key="note-edit:${NOTE.id}"]').classList.contains('dirty')`;
+    await T.until('editing, in an editor tab', `activeTab()?.key === 'note-edit:${NOTE.id}' && document.querySelector('#pad-box').hidden && ${ED}?.getValue() === ${JSON.stringify(NOTE.text)} && !!document.querySelector('${ACT('note-save')}')`, 10000);
+    assert.deepEqual(await menu(), ['note-save:filled', 'note-more:standard'], 'the editor tab\'s spot: a filled Save and a ⋮');
     assert.deepEqual(await filled(), ['note-save'], 'Save is the only filled button');
     await T.click(ACT('note-more'));
     await T.until('the ⋮ menu, above it', `((m, b) => m && m.getBoundingClientRect().bottom <= b.getBoundingClientRect().top)(document.querySelector('[role=menu][aria-label="More actions"]'), document.querySelector('${ACT('note-more')}'))`);
     assert.deepEqual(await T.js(`const m = document.querySelector('[role=menu][aria-label="More actions"]'); return [[...m.querySelectorAll('[role=menuitem]')].map((r) => r.dataset.value + ':' + r.textContent + ':' + r.classList.contains('text-error')), !!m.querySelector('[role=separator]')]`),
-      [['note-revert:undoRevert changesEsc:false', 'note-delete:deleteDelete:false'], true], 'Revert changes, then Delete below a divider, both plain: only the question\'s ✓ is red');
+      [['note-discard:undoDiscard:false', 'note-delete:deleteDelete:false'], true], 'Discard, then Delete below a divider, both plain');
     await T.shot('w37-note-editing');
     await T.click(ROW('note-delete'));
-    await T.until('asks', `!!document.querySelector('${ACT('note-delete-yes')}')`);
-    assert.deepEqual(await T.js(`const q = document.querySelector('${G} [data-edit] [role=group]'), [yes, no] = q.querySelectorAll('.button-group button'), bg = (b) => getComputedStyle(b).backgroundColor;
-      return [q.firstElementChild.textContent, q.firstElementChild.getBoundingClientRect().bottom <= yes.getBoundingClientRect().top, [yes, no].map((b) => [b.dataset.act, b.querySelector('.icon').textContent, b.getAttribute('aria-label'), b.dataset.tip]),
-        bg(yes) !== 'rgba(0, 0, 0, 0)', bg(no) === 'rgba(0, 0, 0, 0)', document.querySelectorAll('${G} [data-edit] button').length]`),
-      ['Delete this note?', true, [['note-delete-yes', 'check', 'Yes, delete this note', 'Yes, delete this note'], ['note-delete-no', 'close', 'No, keep it', 'No, keep it']], true, true, 2],
-      'the question\'s words above one joined pill: a filled red ✓ and a plain ×, nothing else in the spot');
+    await T.until('asks in the delete dialog', `[...document.querySelectorAll('dialog[open]')].some((d) => d.textContent.includes('Delete Graph layout?'))`);
     await T.shot('w37-note-delete-ask');
-    await T.click(ACT('note-delete-no'));
-    await T.until('Keep: back to editing', `!!document.querySelector('${ACT('note-save')}') && !document.querySelector('#pad-box').hidden`);
-    await T.js(`${T.writer('#pad-new-text')}.setValue('thrown away')`);
-    await pick('note', 'note-revert');
-    await T.until('Revert: the text as it was, Edit back', `document.querySelector('#pad-box').hidden && !!document.querySelector('${ACT('note-edit')}') && document.querySelector('#pad-body .pad-text').textContent.startsWith('Lay the nodes')`);
+    await T.js(`[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent.trim() === 'Cancel').click(); return 1`);
+    await T.until('Cancel: back to editing, nothing removed', `!document.querySelector('dialog[open]') && !!document.querySelector('${ACT('note-save')}')`);
+    assert.equal(fs.existsSync(NOTE_FILE), true, 'Cancel removes nothing');
+    await T.js(`${ED}.setValue('thrown away')`);
+    await T.until('not saved', dirty);
+    await pick('note', 'note-discard');
+    await T.until('Discard: the editor closes and the page shows the note as it was', `!Layout.groupOf(S.layout, 'note-edit:${NOTE.id}') && activeTab()?.key === 'note:${NOTE.id}' && !document.querySelector('#pad-body .pad-text').textContent.includes('thrown away')`);
     await T.click(ACT('note-edit'));
-    await T.until('editing again', `!!document.querySelector('${ACT('note-save')}')`);
-    T.key('Escape');
-    await T.until('Esc reverts too', `document.querySelector('#pad-box').hidden && !!document.querySelector('${ACT('note-edit')}')`);
-    await T.click(ACT('note-edit'));
-    await T.until('editing once more', `!!document.querySelector('${ACT('note-save')}')`);
-    await T.js(`${T.writer('#pad-new-text')}.setValue(${JSON.stringify(`${NOTE.text}\n\nSaved from W37.`)})`);
+    await T.until('editing again, the saved text', `${ED}?.getValue() === ${JSON.stringify(NOTE.text)} && !!document.querySelector('${ACT('note-save')}')`, 10000);
+    await T.js(`${ED}.setValue(${JSON.stringify(`${NOTE.text}\n\nSaved from W37.`)})`);
     await T.click(ACT('note-save'));
-    await T.until('saved: Edit back', `document.querySelector('#pad-box').hidden && !!document.querySelector('${ACT('note-edit')}') && document.querySelector('#pad-body .pad-text').textContent.includes('Saved from W37.')`);
-    assert.equal(fx.rows('notepad.jsonl').filter((r) => r.id === NOTE.id).at(-1).text.endsWith('Saved from W37.'), true);
-    await T.click(ACT('note-edit'));
-    await T.until('editing', `!!document.querySelector('${ACT('note-save')}')`);
-    await T.js(`${T.writer('#pad-new-text')}.setValue(${JSON.stringify(NOTE.text)}); ${T.writer('#pad-new-text')}.focus()`);
+    await T.until('saved: the dot goes, the note shows it', `!${dirty} && document.querySelector('#pad-body .pad-text').textContent.includes('Saved from W37.')`);
+    assert.equal(saved().endsWith('Saved from W37.'), true);
+    await T.js(`${ED}.setValue(${JSON.stringify(NOTE.text)}); ${ED}.focus()`);
     T.key('s', ['control']);
-    await T.until('Ctrl+S saves: put back', `document.querySelector('#pad-box').hidden && !document.querySelector('#pad-body .pad-text').textContent.includes('Saved from W37.')`);
+    await T.until('Ctrl+S saves: put back', `!${dirty} && !document.querySelector('#pad-body .pad-text').textContent.includes('Saved from W37.')`);
+    await T.js(`Tabs.close('note-edit:${NOTE.id}')`);
   });
 
-  step('W37 a selection on a note shows Copy all and Copy to notepad at the page\'s top centre; Ctrl+A selects the note only; it hides when the selection clears', async () => {
+  step('W37 a selection on a guideline shows the one icon toolbar (Copy, then Ask in chat); no Copy all pill; Ask opens the comment box at the selection; Ctrl+A selects the page only', async () => {
     await openNote();
-    const PILL = `${G} .sel-pill`;
-    assert.equal(await T.js(`return document.querySelector('${PILL}').hidden`), true, 'hidden with nothing selected');
-    await T.js(`document.activeElement?.blur(); const p = document.querySelector('#pad-body .pad-text p'); getSelection().selectAllChildren(p)`);
-    await T.until('the pill shows', `!document.querySelector('${PILL}').hidden`);
-    assert.deepEqual(await T.js(`const p = document.querySelector('${PILL}'), b = p.getBoundingClientRect(), g = document.querySelector('${G} .group-body').getBoundingClientRect();
-      return [[...p.querySelectorAll('button')].map((x) => x.lastChild.textContent), Math.abs((b.left + b.right) / 2 - (g.left + g.right) / 2) <= 1, b.top - g.top]`),
-    [['Copy all', 'Copy to notepad'], true, 12], 'its two actions, at the top centre');
+    const PILL = '#reply-pill', P = '#pad-body .pad-text p';
+    const select = () => T.js(`document.activeElement?.blur(); const p = document.querySelector('${P}'), r = document.createRange(); r.selectNodeContents(p); getSelection().removeAllRanges(); getSelection().addRange(r);
+      const b = p.getBoundingClientRect(); p.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0, clientX: b.left + 4, clientY: b.top + 4 })); return 1`);
+    assert.equal(await T.js(`return !!document.querySelector('${G} .sel-pill')`), false, 'no Copy all pill');
+    await select();
+    await T.until('the toolbar shows', `!!document.querySelector('${PILL}')`);
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('${PILL} button')].map((b) => [b.dataset.act, b.textContent, b.dataset.tip])`),
+      [['copy', 'content_copy', 'Copy'], ['ask', 'reply', 'Ask in chat']], 'icons only, their names on hover');
     await T.shot('w37-selection');
-    await T.js(`document.querySelector('#snackbar')?.hide()`);  // what the save before said goes first
-    await T.click(`${PILL} [data-act="copy-all"]`);
-    await T.until('copied', async () => (await clipboard.readText()) === NOTE.text, 3000).catch(async () => assert.equal(await clipboard.readText(), NOTE.text, 'the whole note, as Markdown'));
-    assert.equal(await T.js(`return document.querySelector('#snackbar')?.textContent || ''`), '', 'a copy is silent: nothing pops up');
-    const rows = fx.rows('notepad.jsonl').length;
-    await T.click(`${PILL} [data-act="copy-pad"]`);
-    await T.until('the selection added to the notepad', () => fx.rows('notepad.jsonl').length === rows + 1);
-    assert.deepEqual((({ title, text }) => [title, text])(fx.rows('notepad.jsonl').at(-1)), ['From Graph layout', 'Lay the nodes out left to right by stage.']);
+    await T.click(`${PILL} [data-act="copy"]`);
+    await T.until('copied', async () => (await clipboard.readText()) === NOTE.text.split('\n')[0]);
+    await select();
+    await T.until('the toolbar again', `!!document.querySelector('${PILL}')`);
+    await T.click(`${PILL} [data-act="ask"]`);
+    await T.until('the comment box at the selection, with the quote', `document.querySelector('.ask-inline .reply-quote')?.textContent === ${JSON.stringify(NOTE.text.split('\n')[0])} && document.activeElement === document.querySelector('.ask-inline textarea')`);
+    await T.shot('w37-ask-inline');
+    T.key('Escape');
+    await T.until('Esc closes it', `!document.querySelector('.ask-inline')`);
     await T.js(`getSelection().removeAllRanges()`);
-    await T.until('hidden again', `document.querySelector('${PILL}').hidden`);
     T.key('a', ['control']);
-    await T.until('Ctrl+A selects the note only', `getSelection().toString().trim() === document.querySelector('#pad-body').innerText.trim() && getSelection().getRangeAt(0).commonAncestorContainer.closest?.('#pad-body') !== null`);
+    await T.until('Ctrl+A selects the page only', `getSelection().toString().includes(document.querySelector('#pad-body .pad-text').innerText.trim()) && getSelection().getRangeAt(0).commonAncestorContainer.closest?.('#pad-body') !== null`);
     await T.js(`getSelection().removeAllRanges()`);
+    await T.js(`REPLY.ask('from the note'); return 1`);
+    await T.until('right-click Ask in chat opens the chat with the cursor in the message box', `document.activeElement === msg && msg.getClientRects().length > 0 && !!document.querySelector('#reply-strip:not([hidden])')`);
+    await T.js(`REPLY.clear(); return 1`);
   });
 
   step('W37 Ctrl+F opens the find pill on a note: the count, next and previous, no matches, and Esc clears then closes', async () => {
@@ -136,7 +130,6 @@ module.exports = (step, T) => {
     await type('zoom level');
     assert.deepEqual([await count(), await T.js(`return document.querySelector('${BAR}').classList.contains('none')`)], ['No results', true]);
     await T.shot('w37-find-none');
-    // Monaco's toggles inside the box: case, whole word, regular expression (also Alt+C, Alt+W, Alt+R)
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('${BAR} .fv-find-box button')].map((b) => [b.textContent, b.getAttribute('aria-label'), b.getAttribute('aria-pressed')])`),
       [['Aa', 'Match case (Alt+C)', 'false'], ['ab', 'Match whole word (Alt+W)', 'false'], ['.*', 'Use regular expression (Alt+R)', 'false']]);
     await type('o');
@@ -212,6 +205,19 @@ module.exports = (step, T) => {
       await T.click('#grp-changes .scm-file[data-path="app/reminders.js"]');
       await T.until('the diff', `!!document.querySelector('${ACT('diff-view')}') && D.diff?.getLineChanges()?.length > 0`, 15000);
       assert.deepEqual(await topBar(), ['split', 'tabs']);
+      const hover = `const ed = D.diff.getModifiedEditor(), n = ed.getModel().getLineCount() - 1; ed.revealLine(n); await new Promise((r) => requestAnimationFrame(r));
+        const p = ed.getScrolledVisiblePosition({ lineNumber: n, column: 1 }), b = ed.getDomNode().getBoundingClientRect(), t = ed.getDomNode().querySelector('.view-lines');
+        for (const k of ['pointermove', 'mousemove']) t.dispatchEvent(new MouseEvent(k, { bubbles: true, clientX: b.left + p.left + 60, clientY: b.top + p.top + p.height / 2 }));
+        await new Promise((r) => setTimeout(r, 100)); const bar = document.querySelector('.diff-block');
+        const r = bar.getBoundingClientRect(), mid = prefs.split ? Math.abs((r.left + r.right) / 2 - b.left) <= 1 : Math.abs(r.left - b.left - 4) <= 1;
+        const c = changeAt(false, n), at = ed.getScrollTop(), s = Math.max(ed.getTopForLineNumber(Math.max(c.modifiedStartLineNumber, 1)), at);
+        const e = Math.min(ed.getBottomForLineNumber(Math.max(c.modifiedEndLineNumber, c.modifiedStartLineNumber, 1)), at + ed.getLayoutInfo().height);
+        return [!bar.hidden, [...bar.querySelectorAll('[data-block]')].map((x) => x.dataset.block + ':' + x.querySelector('.icon').textContent), mid, Math.abs((r.top + r.bottom) / 2 - (b.top + (s + e) / 2 - at)) <= 1]`;
+      assert.deepEqual(await T.js(hover), [true, ['discard:undo', 'stage:add'], true, true], 'hovering a changed block shows Discard block and Stage block, centred on the line between the sides (left margin in one column), halfway down the block\'s visible part');
+      await T.click('.diff-block [data-block="discard"]');
+      await T.until('Discard block asks first', `!!document.querySelector('[data-scm-dialog="discard-change"]')`);
+      await T.js(`[...document.querySelectorAll('[data-scm-dialog="discard-change"] button')].find((b) => b.textContent.trim() === 'Cancel').click(); return 1`);
+      await T.until('cancelled: the change stays', `!document.querySelector('[data-scm-dialog="discard-change"]') && D.diff.getLineChanges().length > 0`);
       assert.equal(await T.js(`return !!document.querySelector('${ACT('review')}')`), false, 'no Submit review without a comment');
       const on = await T.js(`return prefs.split`);
       assert.deepEqual(await look('diff-view'), on ? ['standard', 'vertical_split', 'Side by side: click for one column'] : ['standard', 'view_agenda', 'One column: click for side by side']);
@@ -222,10 +228,11 @@ module.exports = (step, T) => {
       assert.equal((await look('diff-view'))[1], on ? 'view_agenda' : 'vertical_split');
       await T.click(ACT('diff-view'));
       const line = await T.js(`return D.diff.getLineChanges()[0].modifiedStartLineNumber`);
+      await T.click(ACT('diff-review'));
       await T.js(`const ed = D.diff.getModifiedEditor(); ed.setPosition({ lineNumber: ${line}, column: 1 }); ed.focus(); return ed.getAction('sloth.comment').run()`);
       await T.until('the box, with the keyboard in it', `!!document.querySelector('.rv-in') && document.activeElement === document.querySelector('.rv-in')`);
-      await T.js(`document.querySelector('.rv-in').value = 'w37 note'`);
-      T.key('Enter');
+      await T.js(`const t = document.querySelector('.rv-in'); t.value = 'w37 note'; t.dispatchEvent(new Event('input'))`);
+      T.key('Enter', ['control']);
       await T.until('Submit review shows', `!!document.querySelector('${ACT('review')}')`);
       assert.deepEqual(await T.js(`const b = document.querySelector('${ACT('review')}'), r = b.getBoundingClientRect(), g = document.querySelector('${G} .group-body').getBoundingClientRect();
         return [b.lastChild.textContent, b.querySelector('.icon').textContent, b.getAttribute('aria-label'), b.dataset.tip, Math.abs((r.left + r.right) / 2 - (g.left + g.right) / 2) <= 1]`),
@@ -233,6 +240,20 @@ module.exports = (step, T) => {
       await T.shot('w37-diff-review');
       await T.click(ACT('review'));
       await T.until('sent: Submit review gone', `!document.querySelector('${ACT('review')}')`, 10000);
+      await T.click(ACT('diff-review'));
+      assert.deepEqual(await look('diff-review'), ['tonal', 'rate_review', 'Review: click to comment on lines'], 'Review is its own tinted button beside the pill');
+      assert.deepEqual(await look('diff-more'), ['standard', 'more_vert', 'More actions'], 'Discard sits behind ⋮ in the pill');
+      await T.click(ACT('diff-more'));
+      await T.until('Discard opens upward as a round icon above ⋮', `(() => { const d = document.querySelector('.fab-menu [data-act="diff-discard"]'), m = document.querySelector('${ACT('diff-more')}');
+        return d && d.querySelector('.icon')?.textContent === 'undo' && d.dataset.tip === 'Discard the changes in this file' && d.getBoundingClientRect().bottom <= m.getBoundingClientRect().top; })()`);
+      await T.shot('w37-diff-fab-menu');
+      await T.js(`document.querySelector('.fab-menu [data-act="diff-discard"]').click(); return 1`);
+      await T.until('Discard asks first, naming the file', `document.querySelector('[data-scm-dialog="discard"] h2')?.textContent === 'Discard changes in reminders.js?'`);
+      await T.shot('w37-diff-discard');
+      await T.js(`document.querySelector('[data-scm-dialog="discard"] [data-yes]').click()`);
+      await T.until('discarded: the change tab closes', `!document.querySelector('${ACT('diff-more')}')`, 10000);
+      const kept = require('node:child_process').execFileSync('git', ['-C', fx.repo, 'show', ':app/reminders.js'], { encoding: 'utf8' });
+      assert.equal(fs.readFileSync(file, 'utf8'), kept, 'the file is back as git has it');
     } finally { fs.writeFileSync(file, was); }
   });
 
@@ -258,14 +279,11 @@ module.exports = (step, T) => {
     await T.js(`go('chat')`);
   });
 
-  step('W37 the chat\'s agents chip floats at its bottom in its own pill and opens its list upward', async () => {
+  step('W37 a task with steps has no agents chip and no bell in the title bar; messages sit in the status bar; the steps list holds the sessions', async () => {
     await T.js(`go('chat')`);
-    await T.until('the chip', `!!document.querySelector('.egroup:has([data-key="chat"][aria-selected="true"]) .page-actions #agents-chip')?.getClientRects().length`, 15000);
-    await T.click('#agents-chip');
-    await T.until('its list, above it', `((p, c) => p && p.getBoundingClientRect().bottom <= c.getBoundingClientRect().top)(document.querySelector('[role=dialog][aria-label=Agents]'), document.getElementById('agents-chip'))`);
-    await T.shot('w37-agents-chip');
-    await T.click('#agents-chip');
-    await T.until('a second click closes it', `!document.querySelector('[role=dialog][aria-label=Agents]')`);
+    await T.until('the steps list', `!!document.querySelector('#grp-steps [role=list]')`, 15000);
+    assert.deepEqual(await T.js(`return [!!document.querySelector('#title-tools #agents-chip')?.getClientRects().length, !!document.querySelector('#bell'), !!document.querySelector('#statusbar #sb-messages')]`), [false, false, true]);
+    await T.shot('w37-no-agents-chip');
   });
 
   step('W37 skill: the edit FAB at rest; editing, Save and a ⋮ menu with Revert changes and Remove; Remove asks in words; Esc reverts', async () => {

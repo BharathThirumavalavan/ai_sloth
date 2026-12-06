@@ -1,8 +1,3 @@
-// W30: what an agent's chat note can hold, as the user sees it. A stand-in coordinator calls the engine's real tools
-// through its own tool server (send_message, send_diagram): a Markdown table is a table, each of the twelve Mermaid types the
-// engine accepts draws as a picture, the flowchart, graph, state, class and ER ones offer Open as whiteboard and open
-// as a board in the chat, a type the engine does not know is refused before the user sees it, and a link chip opens
-// the same way for a click and a Ctrl+click, once. Run alone: E2E_ONLY=w30-chat-content
 module.exports = (step, T) => {
   const { assert, fs, path, fx, tool } = T;
   const ok = (r) => assert.ok(!r.error, r.text);

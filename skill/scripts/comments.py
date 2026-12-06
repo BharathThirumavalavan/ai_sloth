@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Review comments on the task's code (ai_sloth tasks): reviewers, SonarQube, lint and agents put findings on diff lines,
+HELP = """Review comments on the task's code (ai_sloth tasks): reviewers, lint and agents put findings on diff lines,
 and the user resolves, closes or assigns each one. One store, <group>/comments.jsonl: one JSON line per change, the
 latest line per id wins. The window and the sessions' tools (notepad_mcp.py) both come through here.
 
@@ -14,9 +14,9 @@ Only the user resolves, closes, cancels, assigns, or accepts "resolved_by_ai"; a
   comments.py add <group> <by> <file> <line> <body> [--end N] [--kind K] [--severity S] [--rule R] [--commit SHA]
   comments.py reply <group> <id> <by> <body>
   comments.py status <group> <id> <by> <open|resolved|resolved_by_ai|closed> [<reply>]
-  comments.py delete <group> <id> <by>                              an info comment: the user, or the session that wrote it
+  comments.py delete <group> <id> <by>                              an info comment: the user, or the session that wrote it;
+                                                                     the user's own comment of any kind (the window undoes it)
   comments.py assign <group> <id> <role>                             the user only: prints the line to send the coordinator
-  comments.py sonar <group> <changed-issues.json> [<repo folder in the task>]   sonar-review's findings as comments
   comments.py lint <group>                                           the changed files against Lint rules.json, as lint comments"""
 import json
 import os
@@ -26,15 +26,13 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import cards  # noqa: E402  the task's working folder
-import disk  # noqa: E402
-from disk import now  # noqa: E402
+import cards
+import disk
+from disk import now
 
-KINDS = ("review", "lint", "info")  # review and lint need an end state and may block; info never blocks and may be deleted
+KINDS = ("review", "lint", "info")
 SEVERITIES = ("blocker", "major", "minor", "info")
-STATUSES = ("open", "resolved", "resolved_by_ai", "closed", "cancelled")
-SONAR = {"BLOCKER": "blocker", "CRITICAL": "major", "HIGH": "major", "MAJOR": "major", "MEDIUM": "major",
-         "MINOR": "minor", "LOW": "minor", "INFO": "info"}
+STATUSES = ("open", "replied", "resolved", "resolved_by_ai", "closed", "cancelled")
 
 
 def store(g):
@@ -46,7 +44,6 @@ def locked(g):
 
 
 def records(g):
-    """Every comment, oldest first; a later line with the same id is its newest state."""
     return [r for r in disk.latest_rows(store(g)) if isinstance(r.get("status"), str)]
 
 
@@ -64,12 +61,10 @@ def listing(g, file=None, status=None, blocking=None):
 
 
 def open_blocking(g):
-    """The blocking comments still open: while there is one, the Review stage does not move on."""
     return [r for r in records(g) if r["blocking"] and r["status"] in ("open", "resolved_by_ai")]
 
 
 def lines_of(g, file, commit):
-    """The file's lines at that commit (None: the working tree); (lines, None) or (None, why not)."""
     if str(file).startswith("doc:"):
         import task_docs
         slug = file[4:]
@@ -100,7 +95,6 @@ def lines_of(g, file, commit):
 
 
 def add(g, by, file, line, body, end_line=None, side="new", commit=None, kind="review", rule=None, severity="minor", blocking=None):
-    """A new comment on lines that exist; (record, None) or (None, why not)."""
     end_line = line if end_line is None else end_line
     bad = ([f"kind is one of {', '.join(KINDS)}."] if kind not in KINDS else []) + \
           ([f"severity is one of {', '.join(SEVERITIES)}."] if severity not in SEVERITIES else []) + \
@@ -118,12 +112,17 @@ def add(g, by, file, line, body, end_line=None, side="new", commit=None, kind="r
         n = max([int(r["id"][1:]) for r in records(g) if r["id"][1:].isdigit()] or [0]) + 1
         return write(g, {"id": f"k{n}", "at": now(), "by": by, "file": file, "line": line, "end_line": end_line, "side": side, "commit": commit,
                          "text": "\n".join(lines[line - 1:end_line]), "kind": kind, "rule": rule, "severity": severity,
-                         "blocking": kind != "info" and (bool(kind == "lint" or severity in ("blocker", "major")) if blocking is None else bool(blocking)),
-                         "body": str(body).strip(), "status": "open", "assignee": None, "replies": []}), None
+                         "blocking": kind != "info" and (severity in ("blocker", "major") if blocking is None else bool(blocking)),
+                         "body": str(body).strip(), "status": "open", "assignee": None, "replies": [],
+                         **({"review_round": review_round(g)} if kind != "info" else {})}), None
+
+
+def review_round(g: Path) -> int:
+    agents = (cards.load(Path(g) / "group.json", {}).get("agents") or {}).values()
+    return max(1, sum(1 for a in agents if isinstance(a, dict) and a.get("step") == "review"))
 
 
 def change(g, cid, f):
-    """Apply f to the newest state of comment cid and append it; (record, None) or (None, why not)."""
     with locked(g):
         r = next((x for x in records(g) if x["id"] == cid), None)
         if r is None:
@@ -139,7 +138,6 @@ def reply(g, cid, by, body):
 
 
 def set_status(g, cid, by, status, body=None):
-    """The user sets any status (resolved accepts an agent's resolved_by_ai); an agent only resolved_by_ai, saying what changed."""
     if status not in STATUSES:
         return None, f"status is one of {', '.join(STATUSES)}."
     if by != "user" and status != "resolved_by_ai":
@@ -158,25 +156,115 @@ def set_status(g, cid, by, status, body=None):
 
 
 def delete(g, cid, by):
-    """An info comment goes away: a "deleted" line keeps who and when. Review comments end with a status instead."""
     def f(r):
-        if r["kind"] != "info":
+        if r["kind"] != "info" and not by == r["by"] == "user":
             return r, f"Comment {cid} is a review comment: it ends resolved, closed or cancelled, never deleted."
         if r["status"] == "deleted":
             return r, f"Comment {cid} is already deleted."
         if by != "user" and by != r["by"]:
             return r, f"Only the user or {r['by']}, who wrote it, deletes comment {cid}."
-        return {**r, "status": "deleted", "replies": r["replies"] + [{"by": by, "at": now(), "body": "Deleted."}]}, None
+        out = {**r, "status": "deleted", "before_delete": {k: r[k] for k in CHAT_STATE if k in r},
+               "replies": r["replies"] + [{"by": by, "at": now(), "body": "Deleted."}]}
+        if chat_knows(r):
+            return {**out, "delivered_at": None, "chat_change": "withdrawn"}, None
+        return {k: v for k, v in out.items() if k not in ("delivered_to", "delivered_at", "chat_change")}, None
+    return change(g, cid, f)
+
+
+CHAT_STATE = ("status", "delivered_to", "delivered_at", "chat_change")
+
+
+def chat_knows(r: dict) -> bool:
+    return bool(r.get("delivered_at")) or r.get("chat_change") in ("edited", "restored")
+
+
+def undelete(g, cid, by):
+    def f(r):
+        if r["status"] != "deleted" or "before_delete" not in r:
+            return r, f"Comment {cid} is not deleted, so there is nothing to undo."
+        if by != r["by"]:
+            return r, f"Only {r['by']}, who wrote it, brings comment {cid} back."
+        before = r["before_delete"]
+        base = {k: v for k, v in r.items() if k not in (*CHAT_STATE, "before_delete")}
+        base["replies"] = r["replies"] + [{"by": by, "at": now(), "body": "Restored."}]
+        if r.get("chat_change") == "withdrawn" and r.get("delivered_at"):
+            return {**base, "status": before["status"], "delivered_to": r["delivered_to"], "delivered_at": None, "chat_change": "restored"}, None
+        return {**base, **before}, None
+    return change(g, cid, f)
+
+
+def edit(g, cid, by, body):
+    if not str(body or "").strip():
+        return None, "A comment says something."
+
+    def f(r):
+        if by != r["by"]:
+            return r, f"Only {r['by']}, who wrote it, edits comment {cid}."
+        if r["status"] == "deleted":
+            return r, f"Comment {cid} is deleted; undo the delete first."
+        again = {"delivered_at": None, "chat_change": "edited" if r.get("delivered_at") else r["chat_change"]} if chat_knows(r) else {}
+        return {**r, **again, "body": str(body).strip(), "edited_at": now()}, None
     return change(g, cid, f)
 
 
 def assign(g, cid, role):
-    """The user hands a comment to a session; the line to send the coordinator comes back with the record."""
     r, why = change(g, cid, lambda r: ({**r, "assignee": role}, None))
     if why:
         return None, why
     where = f"{r['file']}:{r['line']}" + (f"-{r['end_line']}" if r["end_line"] != r["line"] else "")
-    return r, f"[from the user] fix review comment {cid} on {where}: {r['body']}"  # the window's own wording for Assign
+    return r, f"[from the user] fix review comment {cid} on {where}: {r['body']}"
+
+
+VERDICTS = {"comment": "Comment", "request_changes": "Request changes", "approve": "Approve"}
+CHANGES = {"edited": "The user edited comment {id}; this text replaces the one you had.",
+           "withdrawn": "The user withdrew comment {id}; leave what it asked.",
+           "restored": "The user restored comment {id}; it holds again."}
+
+
+def comment_card(r: dict) -> dict:
+    change_said = CHANGES[r["chat_change"]].format(id=r["id"]) if r.get("chat_change") in CHANGES else None
+    return {"id": r["id"], "file": r["file"], "line": r["line"], "end_line": r.get("end_line"), "level": r["severity"], "body": r["body"],
+            "answer": r.get("resolve_note"), "status": r["status"], "review": r.get("review"), "chat_change": r.get("chat_change"),
+            "said": change_said}
+
+
+def waiting_for_chat(r: dict, role: str) -> bool:
+    waiting = r.get("delivered_to") == role and "delivered_at" in r and r["delivered_at"] is None
+    return waiting and (r["status"] != "deleted" or r.get("chat_change") == "withdrawn")
+
+
+def queue_for_chat(g: Path, r: dict) -> dict:
+    row, why = change(g, r["id"], lambda x: ({**x, "delivered_to": "coordinator", "delivered_at": None}, None))
+    if why:
+        raise LookupError(why)
+    return row
+
+
+def submit_user_review(g: Path, verdict: str | None) -> tuple:
+    import db
+    if verdict not in VERDICTS:
+        return None, "Pick Comment, Request changes or Approve."
+    with locked(g):
+        replied = [r for r in records(g) if r["status"] == "replied"]
+        for r in replied:
+            write(g, {**r, "at": now(), "status": "resolved", "review": verdict, "delivered_to": "coordinator", "delivered_at": None})
+    db.add_decision(g, what=f"Review: {VERDICTS[verdict]}", reason=f"{len(replied)} answered findings sent to the chat", by="user")
+    return [r["id"] for r in replied], None
+
+
+def take_delivered(g: Path, role: str) -> str:
+    if not store(g).exists():
+        return ""
+    with locked(g):
+        waiting = [r for r in records(g) if waiting_for_chat(r, role)]
+        for r in waiting:
+            write(g, {**r, "delivered_at": now()})
+    if not waiting:
+        return ""
+    entry = {"at": now(), "from": "ai_sloth", "kind": "comments", "comments": [comment_card(r) for r in waiting]}
+    with disk.locked(Path(g) / ".inbox.lock"), open(Path(g) / "inbox.jsonl", "a") as fh:
+        fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    return json.dumps({"kind": "comments", "comments": entry["comments"]}, ensure_ascii=False)
 
 
 def from_lint(g, findings, repo):
@@ -188,7 +276,7 @@ def from_lint(g, findings, repo):
         if (rel, f["lines"][0], f["rule"]) in still:
             out.append(still[(rel, f["lines"][0], f["rule"])])
             continue
-        r, why = add(g, "lint", rel, f["lines"][0], f'{f["rule"]} "{f["words"]}": {f["what"]}', end_line=f["lines"][1], kind="lint", rule=f["rule"], severity="major")
+        r, why = add(g, "lint", rel, f["lines"][0], f'{f["rule"]} "{f["words"]}": {f["what"]}', end_line=f["lines"][1], kind="lint", rule=f["rule"], severity="minor")
         out.append(r or {"problem": why, "finding": f})
     return out
 
@@ -216,19 +304,7 @@ def lint_changed(g, only=None):
     return {"comments": out, "missing": missing}
 
 
-def from_sonar(g, issues, folder=""):
-    """sonar-review's changed-issues.json ({severity, type, file, line, message, rule}) as review comments; blocker and major block."""
-    out = []
-    for i in issues:
-        file = str(Path(folder, i.get("file") or ""))
-        r, why = add(g, "reviewer:sonarqube", file, i.get("line") or 1, f"{i.get('message', '')} ({i.get('type', '')})".strip(),
-                     kind="review", rule=i.get("rule"), severity=SONAR.get(str(i.get("severity", "")).upper(), "info"))
-        out.append(r or {"problem": why, "issue": i})
-    return out
-
-
 def options(rest, flags=()):
-    """--name value pairs (and bare flags) after a command's fixed arguments; ValueError names a stray word."""
     out, i = {}, 0
     while i < len(rest):
         if rest[i] in flags:
@@ -262,15 +338,13 @@ def main(argv):
             why = None if rec else why
         elif cmd == "lint" and len(argv) == 2:
             out = lint_changed(g)
-        elif cmd == "sonar" and len(argv) in (3, 4):
-            out = from_sonar(g, json.loads(Path(argv[2]).read_text()), argv[3] if len(argv) == 4 else "")
         else:
-            print(__doc__, file=sys.stderr)
+            print(HELP, file=sys.stderr)
             return 2
     except ValueError as e:
         print(json.dumps({"problems": [f"{e}; line numbers are whole numbers."]}))
         return 1
-    if cmd not in ("list", "sonar", "lint") and out is None:
+    if cmd not in ("list", "lint") and out is None:
         print(json.dumps({"problems": [why]}))
         return 1
     print(json.dumps(out, ensure_ascii=False))

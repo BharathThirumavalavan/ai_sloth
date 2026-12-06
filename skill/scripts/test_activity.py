@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Agent activity against a stand-in task: the message record, reply timer, progress board and reminders.
-Nothing outside a temp folder."""
 import json
 import os
 import subprocess
@@ -16,8 +14,8 @@ STUB = '#!/bin/sh\n[ "$1" = send ] && printf \'%s\\t%s\\n\' "$2" "$3" >>"$0.sent
 os.environ.update(CLAUDE_GROUP_CONFIG=str(T / "config.json"), HC=str(T / "hc"), CLAUDE_GROUP_REPLY_LIMIT="2")
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import activity as A  # noqa: E402
-import group_read as R  # noqa: E402
+import activity as A
+import group_read as R
 
 passed, failed = 0, []
 
@@ -52,7 +50,7 @@ ok("M1 messages: the user's lines and the inbox rows in time order, with their i
 ok("M2 messages: is_replied by a re: or by any later agent message; the last line waits; agent messages carry none",
    [m["is_replied"] for m in M] == [True, None, True, None, None, False])
 ok("M3 messages: step is the stage at the time each was written", [m["step"] for m in M] ==
-   ["gaps-and-dependencies", "gaps-and-dependencies", "plan", "plan", "implementation", "implementation"])
+   ["brainstorm", "brainstorm", "plan", "plan", "implement", "implement"])
 ok("M4 messages: a card is an approval named by its title; re:1 links to u1",
    (M[4]["type"], M[4]["text"], M[1]["reply_to"], M[1]["type"], M[0]["time"]) == ("approval", "Card c1: Agree the plan", "u1", "normal", "2026-11-28T10:00:00Z"))
 (G / "stage.json").unlink()
@@ -64,8 +62,8 @@ ok("M6 unanswered: only the line no agent message follows, late after the limit,
    R.unanswered(R.jsonl(G / "inbox.jsonl"), R.jsonl(G / "talk-sent.jsonl"), "2026-11-28T10:20:31Z", 30) == [{"n": 3, "at": "2026-11-28T10:20:00Z", "waited": 31, "late": True}]
    and default == "30.0\n")
 
-sent = lambda: (T / "hc.sent").read_text().splitlines() if (T / "hc.sent").exists() else []  # noqa: E731
-say = lambda text, ago=0: rows(G / "talk-sent.jsonl", *R.jsonl(G / "talk-sent.jsonl"), {"at": R.utc(time.time() - ago), "text": text})  # noqa: E731
+sent = lambda: (T / "hc.sent").read_text().splitlines() if (T / "hc.sent").exists() else []
+say = lambda text, ago=0: rows(G / "talk-sent.jsonl", *R.jsonl(G / "talk-sent.jsonl"), {"at": R.utc(time.time() - ago), "text": text})
 rows(G / "talk-sent.jsonl", {"at": R.utc(time.time() - 120), "text": "plan the fix"})
 rows(G / "inbox.jsonl", {"at": R.utc(time.time() - 60), "from": "builder", "kind": "info", "text": "On it"})
 A.hook(G, "t1", "coordinator", {"hook_event_name": "PostToolUse"})
@@ -107,8 +105,8 @@ ok("R5 timer: words only in the coordinator's terminal are no reply: the timer s
    wait_sent(4) == 4 and "msg:u5" in sent()[3] and A.waiting(G) == [] and [m["is_replied"] for m in R.messages(G) if m["id"] == "u5"] == [False])
 
 os.environ["SHARED_SPACE_ROOT"] = str(T)
-import notepad_mcp  # noqa: E402
-call = lambda role, name, **a: notepad_mcp.call("gs", G.name, role, name, a)  # noqa: E731
+import notepad_mcp
+call = lambda role, name, **a: notepad_mcp.call("gs", G.name, role, name, a)
 say("which tests fail?", ago=50)
 call("builder", "progress_update", agent="builder", working_on="Listing the failing tests", from_message="u6")
 A.hook(G, "t1", "coordinator", {"hook_event_name": "PostToolUse"})
@@ -160,7 +158,6 @@ ok("P7 progress_update: an update puts the reminder off; done takes it away",
    A.reminders(G)["builder/tests"]["last_update"] > "2026-01-01T00:00:00Z"
    and call("builder", "progress_update", agent="builder/tests", working_on="All pass", state="done") == (True, "ok") and A.reminders(G) == {})
 
-# a hook event carries agent_id only inside a subagent
 def overdue(agent):
     R.save_json(G / "reminders.json", {**A.reminders(G), agent: {**A.reminders(G)[agent], "last_update": "2026-01-01T00:00:00Z", "asked_at": ""}})
 
@@ -190,33 +187,15 @@ ok("D4 reminder: set before the agent starts, it is tied when the session starts
    A.reminders(G)["builder/docs"]["agent_id"] == "a9" and told("builder", "a4") == ""
    and told("builder", "a9") == "Progress update due for builder/docs: call progress_update.")
 
-# ---- the Agent Smith log: the user's question from the window, then the session's asked question and its answer ----
-S = T / "smith"
-S.mkdir()
-R.record(S, "smith.jsonl", R.user_line(S, "and for company 1?", role="builder", smith=True)["rows"][0][1])
-ok("E1 a question the user asks from the window is logged for its session, waiting",
-   R.smith_log(S, "builder") == [["and for company 1?", None, None]] and R.smith_log(S, "coordinator") is None
-   and R.smith_log(S, "coordinator", on=True) == [])
-SMITH = "mcp__agent-smith__ask_agent_smith"
-A.hook(S, "t1", "builder", {"hook_event_name": "PostToolUse", "tool_name": SMITH, "tool_input": {"message": "Company 1: brief runs with no end?"},
-                            "tool_response": [{"type": "text", "text": "None:"}, {"type": "text", "text": "all ended."}]})
-A.hook(S, "t1", "builder", {"hook_event_name": "PostToolUse", "tool_name": SMITH, "agent_id": "a1", "tool_input": {"message": "Who owns it?"},
-                            "tool_response": {"content": [{"type": "text", "text": "The jobs team."}]}})
-A.hook(S, "t1", "builder", {"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"command": "ls"}})
-ok("E2 the PostToolUse hook logs each Agent Smith answer, a helper's too, in the tool's own words; the answer takes the waiting question's place",
-   R.smith_log(S, "builder") == [["Company 1: brief runs with no end?", "None:\n\nall ended.", None], ["Who owns it?", "The jobs team.", None]]
-   and len(R.jsonl(S / "smith.jsonl")) == 3)
-R.record(S, "smith.jsonl", R.user_line(S, "and the logs?", role="builder", smith=True)["rows"][0][1])
-A.hook(S, "t1", "builder", {"hook_event_name": "PostToolUseFailure", "tool_name": SMITH, "tool_input": {"message": "Find the logs."},
-                            "error": "MCP error -32001: Request timed out\nat call()"})
-A.hook(S, "t1", "builder", {"hook_event_name": "PostToolUseFailure", "tool_name": SMITH, "tool_input": {"message": "Again?"}})
-ok("E3 a failed call takes the waiting question's place as failed, with the error's first line; one with no error says the call failed",
-   R.smith_log(S, "builder")[2:] == [["Find the logs.", None, "Failed: MCP error -32001: Request timed out"], ["Again?", None, "Failed: the call failed"]])
-R.record(S, "smith.jsonl", {"at": "2026-01-01T00:00:00Z", "role": "tester", "q": "old one", "a": None})
-R.record(S, "smith.jsonl", {"at": R.now(), "role": "tester", "q": "new one", "a": None})
-ok("E4 a question waiting longer than the wait shows no answer yet; a newer one still waits; a late answer still fills the old one",
-   R.smith_log(S, "tester") == [["old one", None, "No answer yet"], ["new one", None, None]]
-   and (R.record(S, "smith.jsonl", {"at": R.now(), "role": "tester", "q": "old one", "a": "Here."}) or R.smith_log(S, "tester")[0] == ["old one", "Here.", None]))
+H = T / "handed"
+H.mkdir()
+for role, prompt in (("builder", "<hc from=\"t1-coordinator\">[group t1] BUILD Point 3 (retries) — brief: points/3.md</hc>"),
+                     ("tester", "You are the tester of the session group for issue t1."), ("tester", "<task-notification>done</task-notification>"),
+                     ("coordinator", "[group t1] BUILT Point 3 (retries)")):
+    A.hook(H, "t1", role, {"hook_event_name": "UserPromptSubmit", "prompt": prompt})
+ok("F1 a message typed to the builder becomes its row, without its tags; the start-up prompt, a notice and the coordinator's own get none",
+   [(r["agent"], r["working_on"], r["from_message"]) for r in R.jsonl(H / "progress.jsonl")] == [("builder", "BUILD Point 3 (retries) — brief: points/3.md", None)]
+   and R.work_said("builder", R.last_task(H, "builder")) == "Building: retries (3)" and R.last_task(H, "tester") is None)
 
 print(f"{passed} of {passed + len(failed)} pass")
 sys.exit(1 if failed else 0)

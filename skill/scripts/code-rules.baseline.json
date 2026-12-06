@@ -1,0 +1,703 @@
+{
+  "desktop/bridge.py": {
+    "long-file": 1,
+    "ruff:ANN001": 335,
+    "ruff:ANN201": 102,
+    "ruff:ANN202": 5,
+    "ruff:B023": 1,
+    "ruff:BLE001": 1,
+    "ruff:C901": 3,
+    "ruff:E402": 33,
+    "ruff:E501": 80,
+    "ruff:E731": 1,
+    "ruff:E741": 3,
+    "ruff:N812": 17,
+    "ruff:PLC0415": 1,
+    "ruff:PLR0911": 3,
+    "ruff:PLR0912": 2,
+    "ruff:PLR0913": 12,
+    "ruff:PLR0917": 12,
+    "ruff:PLW1510": 3,
+    "ruff:PTH105": 2,
+    "ruff:UP017": 3
+  },
+  "desktop/calls.py": {
+    "ruff:ANN001": 51,
+    "ruff:ANN201": 19,
+    "ruff:E501": 7,
+    "ruff:E741": 1,
+    "ruff:N812": 3,
+    "ruff:PLW1510": 1
+  },
+  "desktop/filetree.py": {
+    "ruff:ANN001": 71,
+    "ruff:ANN201": 17,
+    "ruff:ANN202": 11,
+    "ruff:C901": 2,
+    "ruff:E402": 12,
+    "ruff:E501": 15,
+    "ruff:N818": 2,
+    "ruff:PLR0913": 3,
+    "ruff:PLR0917": 3,
+    "ruff:PLW1510": 1,
+    "ruff:PTH102": 1,
+    "ruff:PTH104": 1,
+    "ruff:PTH105": 1,
+    "ruff:PTH117": 1,
+    "ruff:PTH123": 1,
+    "ruff:SIM114": 1
+  },
+  "desktop/keyring_helper.py": {
+    "ruff:ANN001": 1,
+    "ruff:ANN201": 2,
+    "ruff:E402": 3,
+    "ruff:SIM105": 1
+  },
+  "desktop/lists.py": {
+    "ruff:E501": 5,
+    "ruff:N812": 1,
+    "ruff:PLR0913": 1,
+    "ruff:PLR0917": 1,
+    "ruff:UP017": 2
+  },
+  "desktop/scm.py": {
+    "ruff:ANN001": 123,
+    "ruff:ANN201": 57,
+    "ruff:B905": 1,
+    "ruff:C901": 1,
+    "ruff:E501": 32,
+    "ruff:N812": 2,
+    "ruff:PLR0911": 2
+  },
+  "desktop/task_steps.py": {
+    "ruff:ANN001": 17,
+    "ruff:ANN201": 5,
+    "ruff:E501": 1,
+    "ruff:N812": 4,
+    "ruff:PLR0913": 1,
+    "ruff:PLR0917": 1
+  },
+  "desktop/term.py": {
+    "ruff:ANN001": 1,
+    "ruff:ANN201": 1,
+    "ruff:C901": 1,
+    "ruff:E402": 7,
+    "ruff:PLR0912": 1,
+    "ruff:SIM105": 1
+  },
+  "desktop/test/compare_shots.py": {
+    "ruff:ANN001": 7,
+    "ruff:ANN201": 3,
+    "ruff:E402": 4,
+    "ruff:E501": 6
+  },
+  "desktop/test/fake_hc.py": {
+    "ruff:E501": 3,
+    "ruff:PTH123": 4
+  },
+  "desktop/test/fake_keyring.py": {
+    "ruff:ANN001": 8,
+    "ruff:ANN201": 3,
+    "ruff:ANN202": 3
+  },
+  "desktop/test/test_bridge.py": {
+    "long-file": 1,
+    "ruff:ANN001": 18,
+    "ruff:ANN201": 11,
+    "ruff:B023": 1,
+    "ruff:E402": 2,
+    "ruff:E501": 426,
+    "ruff:E702": 8,
+    "ruff:E731": 16,
+    "ruff:E741": 3,
+    "ruff:N812": 1,
+    "ruff:PLC3002": 9,
+    "ruff:PLW0603": 2,
+    "ruff:PLW1510": 2,
+    "ruff:PTH123": 1,
+    "ruff:PTH211": 1
+  },
+  "desktop/test/test_calls.py": {
+    "ruff:ANN001": 3,
+    "ruff:ANN201": 1,
+    "ruff:E402": 2,
+    "ruff:E501": 34,
+    "ruff:E731": 2,
+    "ruff:PLW0603": 2,
+    "sleep-loop": 1
+  },
+  "desktop/test/test_cli.py": {
+    "ruff:ANN001": 5,
+    "ruff:ANN201": 3,
+    "ruff:E501": 10,
+    "ruff:PLW0603": 2,
+    "ruff:PLW1510": 2,
+    "ruff:PTH211": 1
+  },
+  "desktop/test/test_compare_shots.py": {
+    "ruff:ANN001": 6,
+    "ruff:ANN201": 2,
+    "ruff:E402": 1,
+    "ruff:E501": 2,
+    "ruff:E741": 3,
+    "ruff:PLW0603": 2
+  },
+  "desktop/test/test_filetree.py": {
+    "ruff:ANN001": 11,
+    "ruff:ANN201": 4,
+    "ruff:B023": 10,
+    "ruff:E402": 1,
+    "ruff:E501": 79,
+    "ruff:E731": 6,
+    "ruff:PLC3002": 4,
+    "ruff:PLW0603": 2,
+    "ruff:PLW1510": 1,
+    "ruff:PTH101": 1,
+    "ruff:PTH211": 8
+  },
+  "desktop/test/test_p1_lists.py": {
+    "ruff:E402": 4,
+    "ruff:E501": 46,
+    "ruff:E731": 7,
+    "ruff:N812": 2,
+    "ruff:PLC3002": 3,
+    "ruff:PLW0603": 2
+  },
+  "desktop/test/test_p1_steps.py": {
+    "ruff:ANN001": 7,
+    "ruff:ANN201": 2,
+    "ruff:E402": 2,
+    "ruff:E501": 27,
+    "ruff:E731": 5,
+    "ruff:N812": 1,
+    "ruff:PLW0603": 2,
+    "sleep-loop": 1
+  },
+  "desktop/test/test_ptyhost.py": {
+    "ruff:ANN001": 7,
+    "ruff:ANN201": 3,
+    "ruff:E501": 20,
+    "ruff:N812": 1,
+    "ruff:PLW0603": 2,
+    "ruff:PLW1510": 3,
+    "sleep-loop": 1
+  },
+  "desktop/test/test_viz.py": {
+    "ruff:ANN001": 11,
+    "ruff:ANN201": 5,
+    "ruff:B023": 2,
+    "ruff:E402": 1,
+    "ruff:E501": 27,
+    "ruff:E731": 1,
+    "ruff:PLW0603": 2,
+    "ruff:PLW1510": 1
+  },
+  "desktop/tools/vendor_icons.py": {
+    "ruff:ANN001": 2,
+    "ruff:ANN201": 1,
+    "ruff:E501": 5,
+    "ruff:E731": 1,
+    "ruff:SIM905": 3
+  },
+  "desktop/viz.py": {
+    "long-function": 2,
+    "ruff:ANN001": 17,
+    "ruff:ANN201": 9,
+    "ruff:B905": 1,
+    "ruff:C901": 2,
+    "ruff:E402": 5,
+    "ruff:E501": 9,
+    "ruff:PLR0912": 2,
+    "ruff:PLR0915": 2
+  },
+  "skill/scripts/activity.py": {
+    "ruff:ANN001": 49,
+    "ruff:ANN201": 19,
+    "ruff:E501": 9,
+    "ruff:N812": 1,
+    "ruff:PLC0415": 1,
+    "ruff:PLR0913": 1,
+    "ruff:PLR0917": 1
+  },
+  "skill/scripts/ask_kind.py": {
+    "ruff:ANN001": 2,
+    "ruff:ANN201": 1,
+    "ruff:E402": 2,
+    "ruff:E501": 4
+  },
+  "skill/scripts/card_tools.py": {
+    "ruff:E501": 20,
+    "ruff:PLC0415": 2,
+    "ruff:PLR0913": 1,
+    "ruff:PLR0917": 1,
+    "ruff:PLW1510": 1
+  },
+  "skill/scripts/cards.py": {
+    "calls-itself": 2,
+    "long-file": 1,
+    "long-function": 1,
+    "ruff:ANN001": 147,
+    "ruff:ANN201": 68,
+    "ruff:ANN202": 1,
+    "ruff:B905": 1,
+    "ruff:BLE001": 3,
+    "ruff:C901": 11,
+    "ruff:E402": 17,
+    "ruff:E501": 187,
+    "ruff:E731": 7,
+    "ruff:E741": 5,
+    "ruff:F841": 1,
+    "ruff:N812": 1,
+    "ruff:PLC0415": 12,
+    "ruff:PLR0911": 8,
+    "ruff:PLR0912": 7,
+    "ruff:PLR0913": 4,
+    "ruff:PLR0915": 1,
+    "ruff:PLR0917": 4,
+    "ruff:PLW1510": 7,
+    "ruff:PLW2901": 2,
+    "ruff:PTH109": 1,
+    "ruff:PTH118": 1,
+    "ruff:PTH119": 3,
+    "ruff:PTH123": 4,
+    "ruff:PTH207": 1,
+    "ruff:SIM102": 1,
+    "ruff:SIM113": 1,
+    "ruff:SIM905": 6,
+    "ruff:UP017": 1,
+    "sleep-loop": 1
+  },
+  "skill/scripts/comments.py": {
+    "ruff:ANN001": 63,
+    "ruff:ANN201": 20,
+    "ruff:ANN202": 4,
+    "ruff:E402": 9,
+    "ruff:E501": 29,
+    "ruff:PLC0415": 3,
+    "ruff:PLR0911": 1,
+    "ruff:PLR0913": 1,
+    "ruff:PLR0917": 1,
+    "ruff:PLW1510": 6,
+    "ruff:PTH123": 1
+  },
+  "skill/scripts/db.py": {
+    "ruff:ANN001": 38,
+    "ruff:ANN201": 20,
+    "ruff:ANN202": 4,
+    "ruff:E501": 17,
+    "ruff:PLR0913": 1,
+    "ruff:PLR0917": 1
+  },
+  "skill/scripts/deviation.py": {
+    "long-function": 1,
+    "ruff:ANN001": 59,
+    "ruff:ANN201": 27,
+    "ruff:B905": 1,
+    "ruff:BLE001": 3,
+    "ruff:C901": 1,
+    "ruff:E402": 12,
+    "ruff:E501": 48,
+    "ruff:E731": 1,
+    "ruff:E741": 2,
+    "ruff:PLR0912": 1,
+    "ruff:PLR0915": 1,
+    "ruff:PLW1510": 7,
+    "ruff:PTH111": 1,
+    "ruff:PTH123": 1
+  },
+  "skill/scripts/disk.py": {
+    "ruff:ANN001": 6,
+    "ruff:ANN201": 5,
+    "ruff:PTH105": 1,
+    "ruff:UP017": 1
+  },
+  "skill/scripts/group_read.py": {
+    "ruff:ANN001": 105,
+    "ruff:ANN201": 61,
+    "ruff:ANN202": 2,
+    "ruff:B023": 1,
+    "ruff:B905": 1,
+    "ruff:C901": 1,
+    "ruff:E501": 30,
+    "ruff:E731": 2,
+    "ruff:E741": 31,
+    "ruff:N812": 1,
+    "ruff:PLC0415": 4,
+    "ruff:PLR0911": 1,
+    "ruff:PLR0913": 1,
+    "ruff:PLR0917": 1,
+    "ruff:PLW1510": 2,
+    "ruff:PTH123": 3,
+    "ruff:UP017": 6
+  },
+  "skill/scripts/handoffs.py": {
+    "ruff:E501": 5,
+    "ruff:N812": 1,
+    "ruff:PLW1510": 1
+  },
+  "skill/scripts/jq.py": {
+    "long-function": 1,
+    "ruff:ANN001": 3,
+    "ruff:ANN201": 2,
+    "ruff:C901": 1,
+    "ruff:E402": 3,
+    "ruff:E501": 5,
+    "ruff:E741": 1,
+    "ruff:PLR0911": 1,
+    "ruff:PLR0912": 1,
+    "ruff:PLR0915": 1,
+    "ruff:PTH123": 3,
+    "ruff:SIM115": 1
+  },
+  "skill/scripts/note_words.py": {
+    "ruff:ANN001": 15,
+    "ruff:ANN201": 8,
+    "ruff:ANN202": 1,
+    "ruff:C901": 1,
+    "ruff:E402": 7,
+    "ruff:E501": 9,
+    "ruff:E731": 1,
+    "ruff:E741": 1,
+    "ruff:N812": 3,
+    "ruff:PLC0415": 2,
+    "ruff:PLR0912": 1,
+    "ruff:PTH111": 2,
+    "ruff:SIM105": 1,
+    "ruff:UP017": 2
+  },
+  "skill/scripts/notepad_mcp.py": {
+    "ruff:ANN001": 66,
+    "ruff:ANN201": 24,
+    "ruff:B905": 1,
+    "ruff:BLE001": 2,
+    "ruff:C901": 2,
+    "ruff:E402": 11,
+    "ruff:E501": 89,
+    "ruff:N812": 3,
+    "ruff:PLC0415": 25,
+    "ruff:PLR0911": 4,
+    "ruff:PLR0912": 1,
+    "ruff:PLR0913": 1,
+    "ruff:PLR0917": 1,
+    "ruff:PLW1510": 4,
+    "ruff:PTH123": 1
+  },
+  "skill/scripts/perf_log.py": {
+    "ruff:ANN001": 3,
+    "ruff:ANN201": 2
+  },
+  "skill/scripts/plan.py": {
+    "ruff:ANN001": 2,
+    "ruff:ANN201": 2,
+    "ruff:E741": 1
+  },
+  "skill/scripts/progress_items.py": {
+    "ruff:ANN001": 15,
+    "ruff:ANN201": 5,
+    "ruff:ANN202": 2,
+    "ruff:E501": 6
+  },
+  "skill/scripts/ptyctl.py": {
+    "ruff:ANN001": 17,
+    "ruff:ANN201": 11,
+    "ruff:C901": 1,
+    "ruff:E402": 11,
+    "ruff:E501": 4,
+    "ruff:E741": 1,
+    "ruff:PLC0415": 2,
+    "ruff:PLR0911": 1,
+    "ruff:PLR0912": 1,
+    "ruff:PLR0915": 1,
+    "ruff:PTH109": 1,
+    "ruff:PTH118": 4,
+    "ruff:PTH123": 1,
+    "sleep-loop": 1
+  },
+  "skill/scripts/publish.py": {
+    "ruff:ANN001": 27,
+    "ruff:ANN201": 15,
+    "ruff:B023": 8,
+    "ruff:E402": 9,
+    "ruff:E501": 16,
+    "ruff:E741": 1,
+    "ruff:N812": 2,
+    "ruff:PLR0911": 1
+  },
+  "skill/scripts/report_form.py": {
+    "ruff:ANN001": 5,
+    "ruff:ANN201": 2,
+    "ruff:ANN202": 1,
+    "ruff:C901": 1,
+    "ruff:E402": 3,
+    "ruff:E501": 9,
+    "ruff:E741": 6,
+    "ruff:PLR0912": 1,
+    "ruff:PTH100": 1,
+    "ruff:PTH120": 1,
+    "ruff:PTH123": 1
+  },
+  "skill/scripts/rules.py": {
+    "calls-itself": 1,
+    "long-file": 1,
+    "ruff:ANN001": 122,
+    "ruff:ANN201": 64,
+    "ruff:ANN202": 1,
+    "ruff:B904": 2,
+    "ruff:B905": 2,
+    "ruff:C901": 3,
+    "ruff:E501": 83,
+    "ruff:E731": 4,
+    "ruff:E741": 1,
+    "ruff:N812": 1,
+    "ruff:PLC0415": 1,
+    "ruff:PLR0911": 1,
+    "ruff:PLR0912": 2,
+    "ruff:PLR0913": 1,
+    "ruff:PLR0917": 1,
+    "ruff:PLW1510": 4,
+    "ruff:PTH123": 1,
+    "ruff:SIM117": 1
+  },
+  "skill/scripts/session_tools.py": {
+    "ruff:E501": 15
+  },
+  "skill/scripts/settings.py": {
+    "calls-itself": 1,
+    "long-file": 1,
+    "long-function": 2,
+    "ruff:ANN001": 54,
+    "ruff:ANN201": 47,
+    "ruff:B905": 1,
+    "ruff:C901": 4,
+    "ruff:E402": 9,
+    "ruff:E501": 161,
+    "ruff:E731": 2,
+    "ruff:N812": 1,
+    "ruff:N818": 1,
+    "ruff:PLC0415": 2,
+    "ruff:PLR0912": 4,
+    "ruff:PLR0915": 2,
+    "ruff:PLW0603": 6,
+    "ruff:PLW1510": 1,
+    "ruff:PLW2901": 1
+  },
+  "skill/scripts/skill_install.py": {
+    "ruff:ANN001": 11,
+    "ruff:ANN201": 5,
+    "ruff:E501": 6,
+    "ruff:E741": 1,
+    "ruff:PLR0911": 1,
+    "ruff:PLW1510": 1
+  },
+  "skill/scripts/skills.py": {
+    "ruff:ANN001": 21,
+    "ruff:ANN201": 21,
+    "ruff:ANN202": 1,
+    "ruff:C901": 2,
+    "ruff:E402": 9,
+    "ruff:E501": 21,
+    "ruff:N812": 1,
+    "ruff:PLC0415": 1,
+    "ruff:PLR0912": 1
+  },
+  "skill/scripts/stages.py": {
+    "ruff:ANN001": 55,
+    "ruff:ANN201": 25,
+    "ruff:ANN202": 3,
+    "ruff:C901": 1,
+    "ruff:E402": 7,
+    "ruff:E501": 13,
+    "ruff:N812": 1,
+    "ruff:PLC0415": 1,
+    "ruff:PLR0911": 1,
+    "ruff:PLR0913": 2,
+    "ruff:PLR0917": 2
+  },
+  "skill/scripts/steps.py": {
+    "calls-itself": 1,
+    "ruff:ANN001": 10,
+    "ruff:ANN201": 9,
+    "ruff:C901": 1,
+    "ruff:E402": 5,
+    "ruff:E501": 16,
+    "ruff:PLR0911": 1,
+    "ruff:PLR0912": 1
+  },
+  "skill/scripts/talk_render.py": {
+    "ruff:ANN001": 3,
+    "ruff:ANN201": 2,
+    "ruff:E731": 1,
+    "ruff:E741": 2
+  },
+  "skill/scripts/task_docs.py": {
+    "ruff:ANN001": 24,
+    "ruff:ANN201": 10,
+    "ruff:ANN202": 1,
+    "ruff:E402": 8,
+    "ruff:E501": 10,
+    "ruff:PLC0415": 1,
+    "ruff:PLR0913": 1,
+    "ruff:PLR0917": 1,
+    "ruff:PTH105": 1,
+    "ruff:SIM105": 1
+  },
+  "skill/scripts/task_pad.py": {
+    "ruff:ANN001": 7,
+    "ruff:ANN201": 5,
+    "ruff:E501": 3,
+    "ruff:N812": 1,
+    "ruff:N818": 1
+  },
+  "skill/scripts/task_record.py": {
+    "ruff:ANN001": 17,
+    "ruff:ANN201": 9,
+    "ruff:E402": 9,
+    "ruff:E501": 12,
+    "ruff:N812": 1,
+    "ruff:PLW1510": 2
+  },
+  "skill/scripts/terms.py": {
+    "ruff:ANN001": 14,
+    "ruff:ANN201": 9,
+    "ruff:B007": 1,
+    "ruff:C901": 2,
+    "ruff:E402": 6,
+    "ruff:E501": 8,
+    "ruff:E741": 1,
+    "ruff:N812": 1,
+    "ruff:PTH123": 2,
+    "ruff:SIM905": 1
+  },
+  "skill/scripts/test_activity.py": {
+    "ruff:ANN001": 8,
+    "ruff:ANN201": 5,
+    "ruff:E402": 3,
+    "ruff:E501": 42,
+    "ruff:E731": 3,
+    "ruff:N812": 2,
+    "ruff:PLW0603": 1,
+    "ruff:PLW1510": 2,
+    "sleep-loop": 1
+  },
+  "skill/scripts/test_browser_tool.py": {
+    "ruff:E501": 3
+  },
+  "skill/scripts/test_cards_backend.py": {
+    "ruff:ANN001": 4,
+    "ruff:ANN201": 2,
+    "ruff:E402": 5,
+    "ruff:E501": 26,
+    "ruff:E731": 3,
+    "ruff:PLW0603": 1,
+    "ruff:PLW1510": 1
+  },
+  "skill/scripts/test_comments.py": {
+    "ruff:ANN001": 2,
+    "ruff:ANN201": 1,
+    "ruff:E402": 1,
+    "ruff:E501": 26,
+    "ruff:E731": 1,
+    "ruff:E741": 1,
+    "ruff:N812": 1,
+    "ruff:PLW0603": 1,
+    "ruff:PLW1510": 3,
+    "ruff:PTH123": 1
+  },
+  "skill/scripts/test_db.py": {
+    "ruff:ANN001": 2,
+    "ruff:ANN201": 1,
+    "ruff:E501": 16,
+    "ruff:N812": 1,
+    "ruff:PLW0603": 1
+  },
+  "skill/scripts/test_lint_run.py": {
+    "ruff:E501": 1
+  },
+  "skill/scripts/test_publish.py": {
+    "ruff:ANN001": 7,
+    "ruff:ANN201": 3,
+    "ruff:E402": 1,
+    "ruff:E501": 14,
+    "ruff:E702": 3,
+    "ruff:F401": 1,
+    "ruff:N812": 1,
+    "ruff:PLW0603": 1,
+    "ruff:PLW1510": 1
+  },
+  "skill/scripts/test_rules.py": {
+    "ruff:ANN001": 25,
+    "ruff:ANN201": 10,
+    "ruff:E402": 4,
+    "ruff:E501": 169,
+    "ruff:E731": 2,
+    "ruff:E741": 1,
+    "ruff:N812": 1,
+    "ruff:PLW0603": 1,
+    "ruff:PLW1510": 15,
+    "ruff:PTH123": 2
+  },
+  "skill/scripts/test_session_tools.py": {
+    "ruff:E402": 8,
+    "ruff:E501": 66,
+    "ruff:E741": 1,
+    "ruff:PLC3002": 1,
+    "ruff:PLW0603": 1,
+    "ruff:PLW1510": 3
+  },
+  "skill/scripts/test_skills.py": {
+    "ruff:ANN001": 9,
+    "ruff:ANN201": 5,
+    "ruff:E501": 36,
+    "ruff:PLW0603": 1,
+    "ruff:PLW1510": 2
+  },
+  "skill/scripts/test_stages.py": {
+    "ruff:ANN001": 7,
+    "ruff:ANN201": 2,
+    "ruff:E402": 3,
+    "ruff:E501": 40,
+    "ruff:E731": 1,
+    "ruff:PLW0603": 1,
+    "ruff:PLW1510": 1,
+    "ruff:PTH123": 2
+  },
+  "skill/scripts/test_steps.py": {
+    "ruff:ANN001": 4,
+    "ruff:ANN201": 4,
+    "ruff:E402": 1,
+    "ruff:E501": 31,
+    "ruff:PLW0603": 1,
+    "ruff:PLW1510": 3
+  },
+  "skill/scripts/test_task_docs.py": {
+    "ruff:ANN001": 2,
+    "ruff:ANN201": 1,
+    "ruff:E501": 6,
+    "ruff:N812": 1,
+    "ruff:PLW0603": 1
+  },
+  "skill/scripts/test_window.py": {
+    "ruff:ANN001": 4,
+    "ruff:ANN201": 4,
+    "ruff:E402": 8,
+    "ruff:E501": 61,
+    "ruff:E731": 9,
+    "ruff:PLW0603": 1,
+    "ruff:PLW1510": 2,
+    "ruff:SIM300": 1
+  },
+  "skill/scripts/window.py": {
+    "ruff:ANN001": 70,
+    "ruff:ANN201": 23,
+    "ruff:C901": 1,
+    "ruff:E402": 11,
+    "ruff:E501": 10,
+    "ruff:N812": 1,
+    "ruff:PLC0415": 1,
+    "ruff:PLR0911": 1,
+    "ruff:PLR0912": 1,
+    "ruff:PLR0913": 3,
+    "ruff:PLR0917": 3,
+    "ruff:PLW1510": 1
+  }
+}

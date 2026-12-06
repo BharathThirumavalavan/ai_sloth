@@ -1,6 +1,3 @@
-// W21: review comments on the code (comments.js). A stand-in for the reviewers, the lint run and an agent writes the
-// lines the engine's tools write (comments.jsonl in the task's folder); the real window shows them under their lines in the
-// file editor and in the change, with a mark in the margin, and the user's buttons write back through the bridge.
 module.exports = (step, T) => {
   const { assert, fs, path, fx } = T;
   const FILE = path.join(fx.g, 'comments.jsonl');
@@ -32,8 +29,8 @@ module.exports = (step, T) => {
     await T.until('the comments show under their lines', `[...document.querySelectorAll('.monaco-editor .cm-card')].filter((c) => c.getClientRects().length).length >= 4`, 15000);
     assert.deepEqual(await cards(), ['k1', 'k2', 'k3', 'k4'], 'the open and AI-fixed ones, not the closed one');
     assert.equal(await T.js(`return document.querySelector('${CARD('k1')} .md').textContent`), 'Why is line5 not awaited?', 'the words, formatted, never as markup');
-    assert.deepEqual(await buttons('k1'), ['Resolve', 'Close', 'Cancel', 'Assign', 'Reply'], 'a review comment');
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('${CARD('k1')} article > div:first-child > :nth-child(2), ${CARD('k3')} article > div:first-child > :nth-child(2)')].map((b) => b.textContent)`), ['Blocking', 'Fixed by AI'], 'its severity, or that an agent fixed it');
+    assert.deepEqual(await buttons('k1'), [], 'a review comment in the editor has no buttons: they are in Review comments');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('${CARD('k1')} [data-role], ${CARD('k3')} [data-role]')].map((b) => b.textContent)`), ['open', 'resolved'], 'its status chip');
     assert.deepEqual(await buttons('k4'), ['Delete'], 'an information comment: delete only');
     assert.equal(await T.js(`return [...document.querySelectorAll('.monaco-editor .cgmr.cm-mark')].map((m) => m.classList.contains('text-fail-icon')).sort().join()`), 'false,false,true,true', 'a mark per comment, red for the two that block');
     assert.deepEqual(await T.js(`const s = getComputedStyle(document.querySelector('.monaco-editor .cgmr.cm-mark'), '::before'); return [s.width, s.height, s.borderRadius]`), ['6px', '6px', '50%'], 'a small dot beside the line number (E06)');
@@ -42,16 +39,20 @@ module.exports = (step, T) => {
     await T.shot('w21-comments-editor');
   });
 
-  step('w21 Resolve, Accept AI fix and Delete write back and take the comment off its line', async () => {
-    await press('k1', 'Resolve');
-    await T.until('the composer', `!!document.querySelector('${CARD('k1')} textarea[aria-label="How to fix (optional)"]')`);
-    await T.js(`document.querySelector('${CARD('k1')} textarea[aria-label="How to fix (optional)"]').value = 'Awaited now'`);
-    await press('k1', 'Resolve');
-    await wait('k1 resolved, with what was typed kept as a reply', () => now('k1').status === 'resolved' && now('k1').replies.at(-1)?.body === 'Awaited now');
-    await press('k3', 'Resolve');
-    await T.until('the composer', `!!document.querySelector('${CARD('k3')} textarea[aria-label="How to fix (optional)"]')`);
-    await press('k3', 'Resolve');
-    await wait('k3: the agent\'s fix accepted', () => now('k3').status === 'resolved');
+  const FINDING = (id) => `[data-finding="${id}"]`;
+  const pressFinding = async (id, label) => {
+    await T.js(`openFindings()`);
+    await T.until(`finding ${id} in Review comments`, `!!document.querySelector('${FINDING(id)}')`, 10000);
+    await T.js(`[...document.querySelectorAll('${FINDING(id)} button')].find((b) => b.textContent === ${JSON.stringify(label)}).click()`);
+  };
+  const backToFile = () => T.js(`const k = 'file:review/target.js'; Tabs.show(k, Layout.groupOf(S.layout, k).id)`);
+
+  step('w21 Close comment in Review comments and Delete on an info comment write back and take the comment off its line', async () => {
+    await pressFinding('k1', 'Close comment');
+    await wait('k1 closed', () => now('k1').status === 'closed');
+    await pressFinding('k3', 'Close comment');
+    await wait('k3 closed', () => now('k3').status === 'closed');
+    await backToFile();
     await press('k4', 'Delete');
     await wait('k4 deleted', () => now('k4').status === 'deleted');
     await T.until('only k2 is left on its line', `document.querySelectorAll('.monaco-editor .cm-card').length === 1`, 10000);
@@ -59,32 +60,27 @@ module.exports = (step, T) => {
     assert.equal(rows().filter((r) => r.id === 'k4').length, 2, 'the history keeps the line that deleted it');
   });
 
-  step('w21 a reply and an assignment are kept, and the assigned session is told', async () => {
-    await press('k2', 'Reply');
-    await T.until('the reply box', `!!document.querySelector('${CARD('k2')} textarea')`);
-    await T.js(`const t = document.querySelector('${CARD('k2')} textarea'); t.value = 'Fixed in the next commit'; t.dispatchEvent(new Event('input', { bubbles: true })); [...document.querySelectorAll('${CARD('k2')} button')].find((b) => b.textContent === 'Send reply').click()`);
-    await wait('the reply kept', () => now('k2').replies.at(-1)?.body === 'Fixed in the next commit' && now('k2').replies.at(-1).by === 'user');
-    await T.until('the card shows the reply', `document.querySelector('${CARD('k2')}')?.textContent.includes('Fixed in the next commit')`, 10000);
-    await press('k2', 'Assign');
-    await T.until('the composer with its assignee', `document.querySelector('${CARD('k2')} [aria-haspopup=menu]')?.getAttribute('aria-label') === 'Assignee: Coordinator'`);
-    await T.js(`document.querySelector('${CARD('k2')} textarea[aria-label="How to fix (optional)"]').value = 'Rename it'`);
-    await press('k2', 'Assign');
-    await wait('assigned, how to fix kept', () => now('k2').assignee === 'coordinator' && now('k2').replies.at(-1)?.body === 'Rename it');
-    assert.equal(now('k2').status, 'open', 'assigning does not close it');
-    await T.until('the card says who has it', `document.querySelector('${CARD('k2')}')?.textContent.includes('Assigned to Coordinator')`, 10000);
+  step('w21 Reply in Review comments saves a draft until Submit review; Save reply is off until something is typed', async () => {
+    await pressFinding('k2', 'Reply');
+    await T.until('the reply box', `!!document.querySelector('${FINDING('k2')} textarea')`);
+    assert.equal(await T.js(`return document.querySelector('${FINDING('k2')} .rv-ok').disabled`), true);
+    await T.js(`const t = document.querySelector('${FINDING('k2')} textarea'); t.value = 'Fixed in the next commit'; t.dispatchEvent(new Event('input')); document.querySelector('${FINDING('k2')} .rv-ok').click()`);
+    await wait('the reply kept as a draft', () => now('k2').status === 'replied' && now('k2').resolve_note === 'Fixed in the next commit');
+    assert.equal(now('k2').replies.length, 0, 'a draft is no reply yet');
+    await T.until('the finding shows the draft', `document.querySelector('${FINDING('k2')}')?.textContent.includes('Fixed in the next commit') && document.querySelector('${FINDING('k2')}').textContent.includes('replied · draft')`, 10000);
+    await backToFile();
   });
 
   step('w21 Add comment in the editor menu keeps a comment by the user; the Problems tab lists the open ones, a click opens the line', async () => {
     await T.js(`const ed = [...CM.editors.keys()].find((e) => e.getModel() && /review\\/target\\.js/.test(e.getModel().uri.path)); ed.setPosition({ lineNumber: 20, column: 1 }); ed.getAction('sloth.comment-add').run();`);
     await T.until('the box under line 20', `!!document.querySelector('.monaco-editor .rv-edit textarea')`);
-    await T.js(`const t = document.querySelector('.monaco-editor .rv-edit textarea'); t.value = 'Check the bounds here'; [...document.querySelectorAll('.monaco-editor .rv-edit .rv-ok')].at(-1).click()`);
+    await T.js(`const t = document.querySelector('.monaco-editor .rv-edit textarea'); t.value = 'Check the bounds here'; t.dispatchEvent(new Event('input')); [...document.querySelectorAll('.monaco-editor .rv-edit .rv-ok')].at(-1).click()`);
     await wait('the user comment kept', () => rows().some((r) => r.by === 'user' && r.line === 20 && r.body === 'Check the bounds here' && r.kind === 'review' && r.status === 'open'));
     await T.until('it shows under line 20', `[...document.querySelectorAll('.monaco-editor .cm-card')].some((c) => c.textContent.includes('Check the bounds here'))`, 10000);
-    // the menu item for an information comment is called Add info; it keeps a comment of kind info
     assert.equal(await T.js(`const ed = [...CM.editors.keys()].find((e) => e.getModel() && /review\\/target\\.js/.test(e.getModel().uri.path)); return ed.getAction('sloth.comment-add').label + ',' + ed.getAction('sloth.comment-info').label`), 'Add comment,Add info');
     await T.js(`const ed = [...CM.editors.keys()].find((e) => e.getModel() && /review\\/target\\.js/.test(e.getModel().uri.path)); ed.setPosition({ lineNumber: 30, column: 1 }); ed.getAction('sloth.comment-info').run();`);
     await T.until('the info box under line 30', `!!document.querySelector('.monaco-editor .rv-edit textarea')`);
-    await T.js(`const t = document.querySelector('.monaco-editor .rv-edit textarea'); t.value = 'Generated code'; [...document.querySelectorAll('.monaco-editor .rv-edit .rv-ok')].at(-1).click()`);
+    await T.js(`const t = document.querySelector('.monaco-editor .rv-edit textarea'); t.value = 'Generated code'; t.dispatchEvent(new Event('input')); [...document.querySelectorAll('.monaco-editor .rv-edit .rv-ok')].at(-1).click()`);
     await wait('the info comment kept', () => rows().some((r) => r.line === 30 && r.kind === 'info' && r.by === 'user' && r.severity === 'info' && r.blocking === false));
     await T.js(`Panel.show('problems')`);
     await T.until('the Problems tab lists the two open comments', `document.querySelectorAll('.panel-view[data-panel="problems"] .pr-row.comment').length === 2`, 10000);
@@ -96,7 +92,7 @@ module.exports = (step, T) => {
   step('w21 comments show in the change too, on the side of the text they were made on', async () => {
     fs.appendFileSync(FILE, [
       line({ id: 'k20', by: 'reviewer:thermos', file: 'app/reminders.js', line: 1, side: 'new', kind: 'review', severity: 'major', blocking: true, body: 'New text, first line.', status: 'open' }),
-      line({ id: 'k21', by: 'reviewer:sonarqube', file: 'app/reminders.js', line: 1, side: 'old', kind: 'review', severity: 'minor', body: 'Old text, first line.', status: 'open' }),
+      line({ id: 'k21', by: 'lint', file: 'app/reminders.js', line: 1, side: 'old', kind: 'review', severity: 'minor', body: 'Old text, first line.', status: 'open' }),
     ].join('\n') + '\n');
     await T.openTab('scm');
     await T.until('the changes are listed', `!!([...document.querySelectorAll('#grp-changes .scm-file')].find((f) => f.dataset.path === 'app/reminders.js'))`, 10000);
@@ -107,7 +103,6 @@ module.exports = (step, T) => {
   });
 
   step('w21 the Rules page shows a Lint section of rules and warnings only, never errors', async () => {
-    // the engine's answer for Lint rules.json (rules.py show "lint"), put where the page reads it, as the stand-in for the engine
     await T.js(`openRules(); await new Promise((r) => setTimeout(r, 400));
       GP.rules = { ...GP.rules, lint: { file: 'Lint rules.json', problems: ['lint rules were not checked for app/a.js: eslint is not installed'],
         rules: [{ id: 'L1', words: 'No var, use const', enforce: { javascript: { linter: 'eslint', rule: 'no-var' }, python: { linter: 'ruff', rule: ['E701', 'E702'] } } }] } };

@@ -1,25 +1,13 @@
 'use strict';
-// The window: paints what the bridge reads from the group's files and sessions, and sends only what the user types or
-// clicks. Every part repaints only when what it shows changed, so polls never flicker or move the scroll.
-// This file holds what every part uses (the state S, the helpers, reading) and the frame around them: the title bar's
-// task, the chat's rows, the side bar, the layout, the keys. The parts load after it and share its names: shell.js (the
-// status bar, the panel, the menus), docs.js (the editor groups and their tabs), plan.js, cards.js, pad.js, skills.js, peek.js,
-// tasks.js, composer.js, suggest.js.
 const api = window.sloth;
 const { markdown, inline, ansi, markColour, onLight, hm, firstChange } = window.MD;
 const $ = (s) => document.querySelector(s);
 const msg = $('#msg');
 
 const STATES = { working: ['●', 'running'], idle: ['○', 'idle'], waiting: ['●', 'asks you'], stopped: ['●', 'stopped'] };
-// a Team row's small icon, by the card it works under (files.js ICONS); a solo session leads, as a coordinator does
-// where an approval card stands: [mark, words]
-const CARD_STATES = { waiting: ['●', 'waiting for you'], approved: ['✅', 'Approved'], used: ['✅', 'Approved and done'], change: ['✏️', 'Change asked'],
-  rejected: ['❌', 'Rejected'], replaced: ['○', 'Replaced'], invalid: ['○', 'Not a valid card'] };
-// A question card or a plan that appeared this recently is not answered yet: a key already on its way (a digit or an
-// Enter meant for something else) must never count as the user's answer to it.
+const CARD_STATES = { waiting: ['pending', 'waiting for you'], approved: ['check_circle', 'Approved'], used: ['check_circle', 'Approved and done'], change: ['edit', 'Change asked'],
+  rejected: ['cancel', 'Rejected'], replaced: ['history', 'Replaced'], invalid: ['error', 'Not a valid card'] };
 const SETTLE_MS = 700;
-// The keys, VS Code's where the window has the same command. A row with a command id is a command: onKey runs it on its
-// key, the help lists it and the command palette runs it; its run answers false when it has nothing to do here.
 const KEYS = [
   ['Enter', 'send · Shift+Enter: new line'],
   ['Paste, drop or the +', 'attach files'],
@@ -48,8 +36,8 @@ const KEYS = [
   ['ctrl+3', 'Focus the third group', 'group3', () => focusGroup(3)],
   ['ctrl+,', 'Open settings', 'settings', () => Settings.open()],
   ['ctrl+g', 'Jump to what waits for you', 'waiting', () => goWaiting()],
-  ['ctrl+l', 'Show links and servers', 'links', () => toggleLinks()],
-  ['f1', 'Show the keys (also ? in an empty message box)', 'help', () => toggleHelp()],
+  ['ctrl+l', 'Show links', 'links', () => toggleLinks()],
+  ['f1', 'Open Help at the page for the part in focus (? in an empty message box shows these keys)', 'help', () => openHelp(helpPageInFocus(), null, { fallback: true })],
   ['click', 'open a file, a change or a session as a tab; Chat, the first sidebar tab, opens the chat again'],
   ['1, 2, 3', 'pick that answer'],
   ['PgUp / PgDn', 'scroll'],
@@ -58,28 +46,24 @@ const KEYS = [
 
 const S = {
   info: null, st: null, team: null,
-  // view, role and smith are set only by applyLayout(), so they always match the tab on screen
-  view: 'chat', role: null, smith: false, diff: null, peek: null,
-  rows: [],                                                         // the chat as painted: {key, el, head, it}
+  view: 'chat', role: null, diff: null, peek: null,
+  rows: [],
   mode: { vibe: false, level: 'hands', agreed_at: null, always: [] }, autoTried: {},
   planRowOpen: {}, stepShown: null, stepOpen: false, planKey: null, planSince: 0, promptId: null, promptSince: 0,
   announced: null, linksOpen: false, stick: true, statusKind: '',
-  cardKey: null, cardSince: 0, cardMode: null,  // the approval card pinned above the input, and which step of answering it shows
-  padId: null, padEdit: null, padAsk: null, padFiles: [], padText: null, restartAsk: null, terms: new Map(), termFocus: null, tasks: [], taskAsk: null, taskPage: 0, newFolder: null,
-  attachments: [], history: [], histPos: 0, busy: {}, stateAsked: 0, stateShown: 0, peekAsked: 0, teamAsked: 0, statusOf: null,
-  held: {},  // the lists that wait to be sent, by kind and task (see held)
-  noticeHidden: {},  // a session's warning hidden by its ×, by task and role: its text, so a new text shows again
-  doc: null, fileFind: null, finds: null, filesTree: null, changedKey: null,  // the file on the file page and its find box; the pad's and the diff's find boxes; the Files tree
+  cardKey: null, cardSince: 0, cardMode: null,
+  padId: null, padEdit: null, padFiles: [], padText: null, restartAsk: null, terms: new Map(), termFocus: null, tasks: [], taskAsk: null, taskPage: 0, newFolder: null,
+  attachments: [], history: [], histPos: 0, busy: {}, again: {}, stateAsked: 0, stateShown: 0, peekAsked: 0, teamAsked: 0, statusOf: null,
+  held: {},
+  noticeHidden: {},
+  doc: null, fileFind: null, finds: null, filesTree: null, changedKey: null,
 };
 const prefs = Object.assign({ side: false, sideW: 300, folded: {}, foldedRoles: {}, foldedDirs: {}, split: true, layout: {}, compactFolders: true }, (() => {
   try { return JSON.parse(localStorage.getItem('sloth-prefs')) || {}; } catch { return {}; }
 })());
-const savePrefs = () => { try { localStorage.setItem('sloth-prefs', JSON.stringify(prefs)); } catch { /* kept for this window only */ } };
+const savePrefs = () => { try { localStorage.setItem('sloth-prefs', JSON.stringify(prefs)); } catch {} };
 
-// ---- small helpers ---------------------------------------------------------------------------------------------
 const { h, link, dom } = Files;
-// A colour variable as #rrggbb, for what reads only that (the editor, the terminal, a frame): the window's colours are
-// made from the theme in oklch.
 function cssHex(name) {
   const probe = document.body.appendChild(h('i', { style: { color: `var(--${name})` } }));
   const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
@@ -88,7 +72,6 @@ function cssHex(name) {
   ctx.fillRect(0, 0, 1, 1);
   return `#${[...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
 }
-// Appearance sets the four theme colours on the page: open editors and terminals take them at once.
 const themeKey = () => ['primary', 'secondary', 'tertiary', 'background'].map((k) => document.documentElement.style.getPropertyValue(`--theme-${k}`)).join();
 let themeWas = themeKey();
 new MutationObserver(() => {
@@ -97,19 +80,17 @@ new MutationObserver(() => {
   Editor.retheme();
   for (const f of document.querySelectorAll('iframe[src="term.html"]')) f.contentWindow?.termTheme?.();
 }).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
-// A word the task gave a meaning: the meaning is shown by the page's own small card, not the desktop's tooltip.
 function withMeaning(el, attrs) {
   const term = attrs['data-term'] !== undefined && S.st?.terms?.[Number(attrs['data-term'])];
   if (term) { el.dataset.term = attrs['data-term']; el.dataset.meaning = term[1]; el.setAttribute('aria-description', term[1]); el.tabIndex = 0; }
 }
 const md = (text) => markdown(text).map((node) => dom(node, withMeaning));
-// A pin drawn as a pin: outlined when off, filled when on. Its words are in the button's label and tooltip.
 function pinIcon() {
   const s = h('span', { class: 'pin-icon', 'aria-hidden': 'true' });
   s.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"><path d="M5.5 1.8h5l-.7 4.4 2.4 2.6H3.8l2.4-2.6z"/><path d="M8 8.8v5.4"/></svg>';
   return s;
 }
-function showMeaning(e) {  // under the word, or above it when there is no room below; always inside the window, never over the "…is working" line or the message box
+function showMeaning(e) {
   const word = e.target.closest?.('[data-meaning]');
   let tip = $('#term-tip');
   if (!word) { if (tip) tip.hidden = true; return; }
@@ -124,8 +105,6 @@ function showMeaning(e) {  // under the word, or above it when there is no room 
 for (const kind of ['mouseover', 'focusin']) document.addEventListener(kind, showMeaning);
 document.addEventListener('scroll', () => { const tip = $('#term-tip'); if (tip) tip.hidden = true; }, true);
 
-// Make `old` look like `fresh` by changing only the texts and attributes that differ, so a row under the pointer
-// stays the same element while its text updates. Only for parts whose clicks are handled by their container.
 function morph(old, fresh) {
   if (old.nodeType !== fresh.nodeType || old.nodeName !== fresh.nodeName || old.childNodes.length !== fresh.childNodes.length) return old.replaceWith(fresh);
   if (old.nodeType === Node.TEXT_NODE) { if (old.nodeValue !== fresh.nodeValue) old.nodeValue = fresh.nodeValue; return null; }
@@ -137,7 +116,6 @@ function morph(old, fresh) {
   return null;
 }
 
-// Repaint an element only when what it shows changed. `soft`: update in place (see morph).
 function keyed(el, key, build, soft) {
   key = typeof key === 'string' ? key : JSON.stringify(key);
   if (el._key === key) return false;
@@ -147,44 +125,44 @@ function keyed(el, key, build, soft) {
   else el.replaceChildren(...kids);
   return true;
 }
-// Items hold plain values only, so they key the paint.
 function sideList(el, { items, selected = null, label, onPick, empty = null }) {
   keyed(el, [items, selected, empty?.outerHTML], () => (items.length ? M3.list({ items, selected, label, onSelect: onPick }) : empty));
 }
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const capital = (word) => word.charAt(0).toUpperCase() + word.slice(1);
-const atBottom = (el) => el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+const pointer = (part) => { const [where, line] = part.split('#L');
+  if (part.startsWith('file:')) return [h('span', { class: 'fileref', 'data-path': where.slice(5), 'data-line': line || '1' }, part)];
+  return /^(doc|comment):/.test(part) ? [h('span', { class: 'ref', 'data-ref': part }, part)] : inline(part).map((n) => dom(n)); };
+const roleName = (role) => S.team?.team?.[role]?.label || capital(role);
+const atBottom = (el) => { const last = $('#pending').lastElementChild || $('#items').lastElementChild;
+  return el.scrollHeight - el.scrollTop - el.clientHeight < 24 || (!!last && last.getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom); };
 const rolesAtPrompt = () => Object.entries(S.team?.team || {}).filter(([, t]) => t.state === 'waiting').map(([r]) => r);
-const watchingSession = () => !!S.role && !S.smith;
-const isSession = (role) => !!S.team?.team?.[role];  // still a session of the team (a member deleted is not)
-// The task's Linear issue as its key (ABC-12), read from its link; null without one.
-const issueKey = () => /\/issue\/([A-Za-z]+-\d+)/.exec((S.team?.links || []).find(([n]) => n === 'LINEAR')?.[1][0]?.[1] || '')?.[1].toUpperCase() ?? null;
+const watchingSession = () => !!S.role;
+const isSession = (role) => !!S.team?.team?.[role];
 const waitingCards = () => (S.st?.cards || []).filter((c) => c.state === 'waiting' && c.newest);
-const waitingPerms = () => (S.st?.perms || []).filter((p) => p.state === 'waiting');  // a session's permission prompt, answered in the chat
+const waitingPerms = () => (S.st?.perms || []).filter((p) => p.state === 'waiting');
 
-// A button that is only an icon: its name is in its label and its hint, never left to the picture alone.
 function iconBtn(name, data, label) {
-  const b = M3.tooltip(h('button', { class: 'icon-btn', 'aria-label': label, ...data }), label);
-  b.append(Files.icon(name));
+  const { class: cls = 'icon-btn', disabled, ...rest } = data;
+  const b = M3.iconButton({ icon: Files.icon(name), label, disabled });
+  b.classList.add(...cls.split(' '));
+  for (const [k, v] of Object.entries(rest)) if (k.startsWith('on')) b.addEventListener(k.slice(2), v); else if (v != null && v !== false) b.setAttribute(k, v);
   return b;
 }
-// The two answers to "delete this? / restart it?": a red tick that does it and a cross that leaves it as it is.
 function confirmBtns(yes, yesData, noData) {
   const b = iconBtn('tick', yesData, yes);
   b.classList.add('danger');
   return [b, iconBtn('close', noData, 'No, keep it as it is')];
 }
 
-// A side bar group's fold, kept by its name.
 function wireFold(g) {
   const name = g.dataset.group, fold = g.querySelector('.fold');
-  if (!fold) return;  // Search has no fold
+  if (!fold) return;
   const show = () => { fold.setAttribute('aria-expanded', String(!prefs.folded[name])); g.classList.toggle('is-folded', !!prefs.folded[name]); };
   show();
   fold.addEventListener('click', () => { prefs.folded[name] = !prefs.folded[name]; show(); savePrefs(); if (S.st) paintSideBar(); });
 }
 
-// The few words beside a side bar group's title; `onlyFolded`: shown only while the group is folded.
 function foldSum(name, text, onlyFolded, count) {
   const el = document.querySelector(`.group[data-group="${name}"] .fold-sum`);
   el.parentElement.querySelector('.fold-count')?.remove();
@@ -192,41 +170,46 @@ function foldSum(name, text, onlyFolded, count) {
   if (badge) { badge.classList.add('fold-count', 'ml-auto'); el.before(badge); }
   el.textContent = text;
   el.classList.toggle('when-folded', !!onlyFolded);
-  el.closest('.fold').title = onlyFolded ? text : '';  // hidden while open: the title's tooltip still says it
+  el.closest('.fold').title = onlyFolded ? text : '';
 }
 
-// The line under the input. A "sent" fades after a few seconds; a "not sent" stays until the user types again.
-// A success is a snackbar instead, and any newer line takes its place.
-let statusTimer, snack;
-function status(text, kind = '', action) {  // action: { action, onAction } puts a button on the snackbar
-  if (kind === 'ok') {
-    if (!snack) document.body.append(snack = withId(M3.snackbar(), 'snackbar'));
-    snack.show(text, action);
-    return status('');
-  }
-  if (text) snack?.hide();
-  const el = $('#status');
+let statusTimer;
+const STATUS_ROLE = { ok: 'success', bad: 'fail', err: 'fail', warn: 'warn', info: 'info' };
+const STATUS_ICON = { success: 'check_circle', fail: 'error' };
+function status(text, kind = '', action) {
+  const el = $('#status'), role = STATUS_ROLE[kind] || 'info', icon = STATUS_ICON[role];
   S.statusKind = el.className = kind;
   S.statusOf = null;
   el.replaceChildren(...(Array.isArray(text) ? text : [text || '']));
-  el.title = el.textContent;  // the line is cut to one row; all of it shows on hover
+  const said = el.title = el.textContent;
+  if (said && icon) el.prepend(M3.icon(icon, { size: 14 }));
+  const run = () => { status(''); action?.onAction?.(); };
+  if (said) el.dataset.role = role; else delete el.dataset.role;
+  if (action) el.append(' ', M3.barItem(null, action.action, action.action, 'link', run));
+  if (said) el.append(h('button', { type: 'button', class: 'sb-x', 'aria-label': 'Close', title: 'Close', onclick: (e) => { e.stopPropagation(); status(''); } }));
+  el.onclick = said ? (e) => { if (!e.target.closest('button')) { if (action) run(); else Statusbar.toggleMessages(); } } : null;
   clearTimeout(statusTimer);
-  if (!kind && text) statusTimer = setTimeout(() => status(''), 3000);  // a note fades; an error stays until the next typing
+  if (said && kind) Statusbar.remember({ role, icon: action?.icon || icon, text: said, onClick: action?.onAction });
+  if (action) Tabs.paint();
+  if (said) M3.motion.fadeIn(el);
+  if (said && role !== 'fail') statusTimer = setTimeout(() => M3.motion.fadeOut(el).then(() => { if (el.title === said) status(''); }), action?.ms || 3000);
 }
 
-const say = (r) => status(`${r.ok ? '✓' : '✗'} ${r.error || r.status}`, r.ok ? 'ok' : 'bad');  // what a request answered
+const say = (r) => status(r.error || r.status, r.ok ? 'ok' : 'bad');
 
-// ---- reading: the group's files, the team, one session's screen ----------------------------------------------
-async function once(name, fn) {  // one request of a kind at a time: a slow answer never stacks them up
-  if (S.busy[name]) return;
+async function once(name, fn) {
+  if (S.busy[name]) { S.again[name] = fn; return; }
   S.busy[name] = true;
   try { await fn(); } finally { S.busy[name] = false; }
+  const next = S.again[name];
+  delete S.again[name];
+  if (next) await once(name, next);
 }
 
 async function refreshState(force) {
   const asked = ++S.stateAsked;
   const r = await api.call('state', { since: force ? null : S.st?.stamp || null });
-  if (asked < S.stateShown) return;  // an older answer that arrived after a newer one
+  if (asked < S.stateShown) return;
   S.stateShown = asked;
   if (r.error) { status(`Could not read the group: ${r.error}`, 'bad'); return; }
   const mode = await api.mode.get();
@@ -238,62 +221,57 @@ async function refreshState(force) {
   announceWaiting();
 }
 
-const refreshTeam = () => once('team', async () => {
-  const asked = ++S.teamAsked, r = await api.call('team');
+const refreshTeam = (cachedGit = false) => {
+  if (!cachedGit) S.teamGit = true;
+  return once('team', readTeam);
+};
+const readTeam = async () => {
+  const git = S.teamGit;
+  S.teamGit = false;
+  const asked = ++S.teamAsked, r = await api.call('team', { cached_git: !git });
   Panes.said('team', r.error);
   if (r.error) return status(`Could not read the team: ${r.error}`, 'bad');
   S.team = r;
-  // "not sent: answer its question first" goes once a team read asked after it shows that question gone
   if (S.statusOf && asked > S.statusOf.after && !rolesAtPrompt().includes(S.statusOf.role)) status('');
   paintTeam();
   return announceWaiting();
-});
+};
 
 const refreshPeek = () => once('peek', async () => {
   const role = S.role, asked = S.peekAsked;
   if (!watchingSession() || !isSession(role)) return null;
   const r = await api.call('peek', { role });
-  if (asked !== S.peekAsked) return null;  // the user answered or moved on meanwhile: this screen is already old
+  if (asked !== S.peekAsked) return null;
   if (r.error) return status(`Could not read the ${role}'s screen: ${r.error}`, 'bad');
-  // an empty read is a session no longer running: it keeps its last screen on show
   S.peek = r.lines.length || S.peek?.role !== role ? { ...r, role } : { ...S.peek, prompt: null };
   return paintPeek();
 });
 
-// ---- the task in the title bar, what waits (the bell), and the alerts over the chat -----------------------------
 function paintTop() {
   const st = S.st;
   if (!st) return;
   document.title = `${S.info?.app || 'ai_sloth'} · ${st.name}`;
   paintCommandCenter();
-  const roles = rolesAtPrompt(), waits = waitingItems(), n = waits.length;
-  const bell = $('#bell');
-  const named = waits.map((w) => w.name).filter(Boolean);
-  const said = n ? `${n} wait${n === 1 ? 's' : ''} for you${named.length ? `: ${named.join(', ')}` : ''}. Click to see ${n === 1 ? 'it' : 'them'}` : 'Nothing waits for you';
-  bell.querySelector('.count').replaceChildren(...(n ? [M3.countBadge({ count: n, role: 'tertiary', label: said })] : []));
-  bell.setAttribute('aria-label', said);
-  M3.tooltip(bell, said);
-  bell.classList.toggle('waits', n > 0);
-  bell.classList.toggle('none', !n);  // nothing waits: nothing to click, and its place stays so the title never moves
+  const roles = stepList() ? [] : rolesAtPrompt();
   const restart = { ai_sloth: `${S.info?.app || 'ai_sloth'} resume ${st.name}`, 'ai-plier': 'ai-plier (in its folder)' }[st.brand] || `claude-group resume ${st.issue}`;
   const notices = Object.entries(S.team?.team || {}).filter(([r, m]) => m.notice && S.noticeHidden[`${st.issue}:${r}`] !== m.notice).map(([r, m]) => [r, m.notice]);
-  keyed($('#alerts'), [roles, S.team?.ok, S.team?.team?.coordinator?.state, !S.team, restart, notices, st.settings_problem, S.restartAsk], () => [
+  const stepWorking = Object.values(S.team?.team || {}).some((m) => m.step && m.state === 'working');
+  keyed($('#alerts'), [roles, S.team?.ok, S.team?.team?.coordinator?.state, stepWorking, roleName('coordinator'), !S.team, restart, notices, st.settings_problem, S.restartAsk], () => [
     st.settings_problem ? h('div', { class: 'alert-amber', title: 'ai_sloth settings says where the settings file is and what it may hold', text: `⚠ A setting cannot be used, so the usual steps and side bar show. ${st.settings_problem}` }) : null,
     notices.map(([r, notice]) => h('div', { class: 'alert-amber gap-1', 'data-notice': r }, h('span', { class: 'min-w-0 flex-1', text: `⚠ The ${r}'s own screen says: ${notice}` }),
       M3.iconButton({ icon: 'close', label: 'Hide this warning', onClick: () => { S.noticeHidden[`${st.issue}:${r}`] = notice; paintTop(); } }))),
     roles.map((r) => M3.tooltip(withId(M3.statusChip({ role: 'warn', label: `The ${r} waits for your answer.`, onClick: () => showPeek(r) }), null, { class: 'self-start' }), 'Click to see it')),
     !S.team ? h('div', { class: 'alert-dim', text: '… checking the team' })
       : !S.team.ok ? h('div', { class: 'alert-red', text: '⚠ The sessions cannot be reached: the team\'s state is unknown and lines cannot be sent.' })
-        : S.team.team.coordinator?.state === 'stopped' && h('div', { class: 'alert-red' }, ...(S.restartAsk?.role === 'coordinator'
-          ? ['Restart the coordinator? It keeps its history.', ...confirmBtns('Yes, restart the coordinator', { onclick: () => restartCoordinator(true) }, { onclick: () => restartCoordinator(false) })]
-          : ['■ The coordinator is stopped. ',
-            st.brand === 'ai-plier' ? null : h('button', { class: 'alert-restart', text: 'Restart', title: 'Restart the coordinator (asks first)', onclick: () => restartCoordinator() }),
+        : S.team.team.coordinator?.state === 'stopped' && !stepWorking && h('div', { class: 'alert-red' }, ...(S.restartAsk?.role === 'coordinator'
+          ? [`Restart ${roleName('coordinator')}? It keeps its history.`, ...confirmBtns(`Yes, restart ${roleName('coordinator')}`, { onclick: () => restartCoordinator(true) }, { onclick: () => restartCoordinator(false) })]
+          : [`■ ${roleName('coordinator')} is stopped. `,
+            st.brand === 'ai-plier' ? null : M3.tooltip(withId(M3.button({ label: 'Restart', variant: 'outlined', onClick: () => restartCoordinator() }), null, { class: 'alert-restart' }), `Restart ${roleName('coordinator')} (asks first)`),
             st.brand === 'ai-plier' ? 'Start a new one with: ' : ' or in a terminal: ',
           h('code', { class: 'alert-cmd', title: 'Copy the command', onclick: () => api.copy(restart), text: restart }, Files.icon('copy'))])),
   ]);
 }
 
-// Restart on the stopped coordinator's alert: asks first (as a session's own page does), then restarts it with its history.
 async function restartCoordinator(yes) {
   S.restartAsk = yes === undefined ? { role: 'coordinator', model: null } : null;
   if (yes) {
@@ -304,27 +282,21 @@ async function restartCoordinator(yes) {
   paintTop();
 }
 
-// Something new waits for the user: the bell lights and, when the window is not in front, the desktop says so.
 function announceWaiting() {
   const st = S.st;
-  if (!st || !S.team) return;  // only once both are read, so opening the window announces nothing
-  const now = new Set([...st.waiting.map((q) => `Q${q}`), ...rolesAtPrompt().map((r) => `prompt:${r}`), ...waitingCards().map((c) => `card:${c.id}.${c.version}`), ...waitingPerms().map((p) => `perm:${p.id}`)]);
-  const fresh = S.announced ? [...now].filter((k) => !S.announced.has(k)) : [];
-  S.announced = now;
-  if (!fresh.length) return;
-  const bell = $('#bell'), k = fresh[fresh.length - 1];
-  bell.classList.remove('ring');
-  void bell.offsetWidth;  // restarts the animation
-  bell.classList.add('ring');
-  api.notify(`${st.name}: waiting for you`, k.startsWith('Q') ? st.asks[k.slice(1)]?.question || 'A question waits for you'
-    : k.startsWith('card:') ? `Approval: ${waitingCards().find((c) => `card:${c.id}.${c.version}` === k)?.title || 'a card waits for your answer'}`
-    : k.startsWith('perm:') ? ((p) => (p ? `The ${p.role} asks to use ${p.tool}: ${p.what.slice(0, 120)}` : 'A session asks for a permission'))(waitingPerms().find((x) => `perm:${x.id}` === k))
-      : `The ${k.slice(7)} asks you something`);
+  if (!st || !S.team) return;
+  const waits = waitingItems();
+  const fresh = S.announced ? waits.filter((w) => !S.announced.has(w.key)) : [];
+  S.announced = new Set(waits.map((w) => w.key));
+  for (const w of fresh) Statusbar.remember({ role: w.role, icon: w.glyph, text: w.detail ? `${w.title}: ${w.detail}` : w.title, onClick: w.go });
+  const last = fresh.at(-1);
+  if (!last) return;
+  if (last.perm) Statusbar.desktop({ title: 'Permission needed', body: last.perm.what || last.perm.tool, buttons: ['Allow', 'Deny'], onClick: last.go, onButton: (i) => answerPerm(last.perm, i === 0 ? 'allow' : 'deny') });
+  else Statusbar.desktop({ title: last.title, body: last.detail, onClick: last.go });
 }
 
-// ---- the chat: notes and the user's own lines, in time order ---------------------------------------------------
 const itemKey = (it) => (it.type === 'plan' ? `plan|${it.at}|${it.version}` : it.type === 'permission' ? `permission|${it.at}|${it.id}` : it.type === 'card' ? `card|${it.at}|${it.card}|${it.version}` : it.type === 'report' ? `report|${it.at}|${it.report}`
-  : it.type === 'said' ? `said|${it.at}|${it.text.length}` : it.type === 'status' ? `status|${it.msg}` : `${it.type}|${it.at}|${it.type === 'you' ? it.text : `${it.title}|${it.body.length}`}|${(it.files || []).length}`);
+  : it.type === 'said' ? `said|${it.at}|${it.text.length}` : it.type === 'activity' ? `activity|${it.id}` : it.type === 'status' ? `status|${it.msg}` : `${it.type}|${it.at}|${it.type === 'you' ? it.text : `${it.title}|${(it.body || '').length}`}|${(it.files || []).length}`);
 
 function attachmentUrl(p) {
   const dir = `${S.info.folder}/attachments/`;
@@ -334,50 +306,64 @@ function attachmentUrl(p) {
 function thumbs(files) {
   return h('div', { class: 'thumbs' }, files.map((f) => {
     const still = f.kind === 'image' ? attachmentUrl(f.path) : f.kind === 'video' ? attachmentUrl((f.frames || [])[0]) : null;
-    return h('button', { class: 'thumb', title: f.kind === 'image' ? `${f.name} · click to enlarge` : `${f.name} · click to open`,
+    return M3.pressMorph(h('button', { class: 'thumb state-layer', title: f.kind === 'image' ? `${f.name} · click to enlarge` : `${f.name} · click to open`,
       onclick: () => (f.kind === 'image' ? showPicture(still) : api.open(f.path)) },
     still ? h('img', { src: still, alt: f.name, loading: 'lazy' }) : h('span', { class: 'file-name', text: f.name }),
-    f.kind === 'video' && h('span', { class: 'play', text: '▶ video' }));
+    f.kind === 'video' && h('span', { class: 'play', text: '▶ video' })));
   }));
 }
 
 const reportSaid = (it) => `The ${it.who} ${it.did} piece of work ${it.point}${it.summary ? `: ${it.summary}` : ''}`;
 
-// One chat row: {el, head}. `head` is a note's title line, repainted when its question is answered.
+const ACTIVITY_GLYPH = { permission: 'terminal', plan: 'assignment', question: 'quiz', cases: 'checklist' };
+function activityLine(it) {
+  const line = String(it.line || ''), at = line.includes(' requested: ') ? line.indexOf(' requested: ') + 10 : line.lastIndexOf(': ');
+  const [what, outcome] = at < 0 ? [line, ''] : [line.slice(0, at), line.slice(at + 2)];
+  const lint = String(it.points_to || '').startsWith('lint:'), opens = lint ? it.points_to : it.opens;
+  return M3.activityLine({ glyph: lint ? 'rule' : ACTIVITY_GLYPH[it.kind] || 'history', what: inline(what).map((n) => dom(n)), outcome, time: hm(it.at), link: opens || null,
+    onOpen: opens && (() => (lint ? Settings.open('lint') : openAddress(opens))) });
+}
+
+const chatItemTypes = {};
+window.addChatItemType = (type, build) => { chatItemTypes[type] = build; };
+
 function buildItem(it) {
+  if (chatItemTypes[it.type]) return chatItemTypes[it.type](it);
   if (it.type === 'you') {
     const ticks = h('span', { class: 'ticks', 'data-at': it.at || '' }), noReply = h('div', { class: 'no-reply', role: 'status', hidden: true });
     const { quote, rest } = splitQuote(it.text);
     const bubble = M3.messageBubble({ from: 'user', content: [quote ? quoteNode(quote) : null,
-      ...rest.split(/(https?:\/\/[^\s<>)\]]+)/).map((part, i) => (i % 2 ? inline(part).map((n) => dom(n)) : part)).flat(), ticks] });
+      ...rest.split(/(https?:\/\/[^\s<>)\]]+|(?:doc|comment):[\w-]+(?:#L\d+)?|file:[^\s#]+(?:#L\d+(?:-L\d+)?)?)/).map((part, i) => (i % 2 ? pointer(part) : part)).flat(), ticks] });
     bubble.firstChild.classList.add('bubble');
     return { noReply, el: h('div', { class: 'item you', 'data-at': it.at || null, 'data-time': it.at ? hm(it.at) : null }, it.files?.length ? thumbs(it.files) : null, bubble, noReply) };
   }
+  if (it.type === 'activity') return { el: h('div', { class: 'item activity flex', 'data-at': it.at || null }, activityLine(it)) };
   if (it.type === 'card') return buildCardRow();
   if (it.type === 'permission') return buildPermRow();
   if (it.type === 'plan') return { planRow: true, el: h('div', { class: 'item plan-item' }) };
+  if (it.type === 'activity') return { el: h('div', { class: 'item activity', 'data-activity': it.id }, M3.statusLine({ author: 'Answered', time: hm(it.at), text: it.line, onLink: openChip })) };
   if (it.type === 'status') return { el: h('div', { class: 'item status' }, M3.statusLine({ author: it.author, time: hm(it.at), text: `${it.text} msg:${it.reply_to}`, onLink: openChip })) };
-  // a point report the builder or tester just wrote (bridge.py report_events): one quiet line, the report a click away
   if (it.type === 'report') {
     const what = h('span', { class: 'what' });
-    return { what, el: h('div', { class: 'item report-line' }, h('span', { class: 'dot', text: '✓' }), what, link('report', it.report)) };
+    return { what, el: h('div', { class: 'item report-line' }, M3.icon('check_circle', { size: 14, cls: 'dot' }), what, link('report', it.report)) };
   }
-  // the coordinator's own words for the user, posted with its say tool: quietly, under a small label
   if (it.type === 'said') {
     return { el: h('div', { class: 'item said', 'data-at': it.at || null }, h('div', { class: 'said-label px-1 text-label-small text-on-surface-variant' }, 'The coordinator said', h('span', { class: 'msg-time', text: ` · ${hm(it.at)}` })),
       M3.messageBubble({ from: 'agent', content: h('div', { class: 'note-body md text-body-small' }, md(it.text)) })) };
   }
   const badge = withId(M3.statusBadge({ role: 'fail', icon: null, small: true }), null, { class: 'mr-2', hidden: true });
   const head = h('div', { class: 'head' }, h('span', { class: 'dot' }), h('span', { class: 'title' }, badge, it.title), h('span', { class: 'meta' }),
-    h('button', { class: 'pin', 'data-pin': it.at }, pinIcon()));
-  return { head, el: h('div', { class: 'item note', 'data-at': it.at || null }, it.asked && h('div', { class: 'asked', text: `You asked: "${it.asked}"` }), head,
+    withId(M3.iconButton({ icon: pinIcon(), label: 'Keep this note as a doc' }), null, { class: 'pin', 'data-pin': it.at }));
+  const qa = it.from === 'qa', toStep = qa && `${it.title} ${JSON.stringify(it.body)}`.includes('This is about the step\'s own work') && M3.button({ label: 'Send to step', icon: 'forward', variant: 'text',
+    onClick: async () => { const r = await api.call('qa_forward', { n: Number(String(it.msg).slice(1)) }); status(r.ok ? 'Sent to the step.' : r.status || 'Not sent.', r.ok ? 'ok' : 'bad'); } });
+  return { head, el: h('div', { class: `item note${qa ? ' note-qa border-0 border-l-2 border-solid border-primary pl-2' : ''}`, 'data-at': it.at || null, 'data-from': it.from || null },
+    qa && h('div', { class: 'said-label px-1 text-label-small text-primary', text: 'Q&A agent' }), it.asked && h('div', { class: 'asked', text: `You asked: "${it.asked}"` }), head,
     noteBody(h('div', { class: 'note-body md' }, md(it.body), it.mermaid && md(`\`\`\`mermaid\n${it.mermaid}\n\`\`\``),
       it.picture && h('div', { class: 'note-picture', role: 'button', tabindex: 0, title: 'Click to see it larger' }),
       it.files?.length ? thumbs(it.files) : null, it.report && h('p', {}, 'Full report: ', link(it.report, it.report)))),
-    h('div', { class: 'answer' })) };
+    toStep || null, h('div', { class: 'answer' })) };
 }
 
-// A note's tables are Material inline tables that keep the wide table's sideways wheel.
 function noteBody(body) {
   for (const box of body.querySelectorAll(':scope > .table-scroll')) {
     const t = box.querySelector('table');
@@ -389,35 +375,30 @@ function noteBody(body) {
 
 function paintHead({ head, it, el }) {
   const waiting = S.st.waiting.includes(it.q);
-  paintAnswer(el.querySelector(':scope > .answer'), it.q, waiting && S.st.asks[it.q]);
+  paintAnswer(el.querySelector(':scope > .answer'), it.q, waiting && !stepList() && S.st.asks[it.q]);
   head.classList.toggle('waiting', waiting);
   head.classList.toggle('asked-q', !!it.q && !waiting);
-  head.children[0].textContent = it.q && !waiting ? '✓' : '●';
   const badge = head.querySelector('[data-role]');
   badge.textContent = waiting ? `Question ${it.q}` : '';
   badge.hidden = !waiting;
   keyed(head.children[2], [it.q, waiting, hm(it.at)], () => (it.q
-    ? [`Q${it.q} · `, waiting ? h('b', { text: 'waiting for you' }) : '✓ answered', h('span', { class: 'msg-time', text: ` · ${hm(it.at)}` })] : h('span', { class: 'msg-time', text: hm(it.at) })));
-  const pinned = S.st.pad.some((e) => e.source?.note === it.at);
+    ? [M3.icon('help', { size: 16 }), `Question ${it.q}`, M3.statusChip(waiting ? { role: 'warn', label: 'Waiting for you', onClick: goWaiting } : { role: 'success', label: 'Answered' }), h('span', { class: 'msg-time', text: ` · ${hm(it.at)}` })] : h('span', { class: 'msg-time', text: hm(it.at) })));
+  const pinned = S.st.pad.some((e) => e.title === it.title);
   head.children[3].classList.toggle('on', pinned);
-  for (const [k, v] of [['aria-label', pinned ? 'Pinned on the notepad' : 'Pin this note to the notepad'], ['aria-pressed', String(pinned)]]) head.children[3].setAttribute(k, v);
-  M3.tooltip(head.children[3], pinned ? 'This note is on the notepad' : 'Keep this note on the notepad');
+  for (const [k, v] of [['aria-label', pinned ? 'Kept as a doc' : 'Keep this note as a doc'], ['aria-pressed', String(pinned)]]) head.children[3].setAttribute(k, v);
+  M3.tooltip(head.children[3], pinned ? 'This note is kept as a doc' : 'Keep this note as a doc');
 }
 
-// The newest "Build: changed from the plan" note stays at the top of the chat, under the plan, until the user unpins
-// it (remembered per note); an "as planned" note stays in the chat only (coordinator.md, step 6).
 function paintBuildPin() {
   const it = [...(S.st?.items || [])].reverse().find((x) => x.type === 'note' && /^Build: changed from the plan/i.test(x.title || ''));
   const key = it && `${S.st.issue}|${it.at}`, on = !!it && !prefs.buildUnpinned?.[key];
   const unpin = () => { prefs.buildUnpinned = { ...prefs.buildUnpinned, [key]: true }; savePrefs(); paintBuildPin(); };
   keyed($('#build-pin'), on ? [it, S.st?.terms?.length] : 'none', () => (on ? h('div', { class: 'plan-box build-box' },
     h('div', { class: 'plan-line' }, h('div', { class: 'plan-head' }, h('span', { class: 'eyebrow', text: 'Build' }), h('span', { class: 'build-title', text: it.title.replace(/^Build:\s*/i, '') })),
-      M3.tooltip(h('button', { class: 'pin on', 'aria-label': 'Unpin the build message', 'aria-pressed': 'true', onclick: unpin }, pinIcon()), 'Unpin: the message stays in the chat, not at the top')),
+      M3.tooltip(withId(M3.iconButton({ icon: pinIcon(), label: 'Unpin the build message', onClick: unpin }), null, { class: 'pin on', 'aria-pressed': 'true' }), 'Unpin: the message stays in the chat, not at the top')),
     h('div', { class: 'plan-detail md' }, md(it.body))) : []));
 }
 
-// Your lines get WhatsApp's marks: one grey tick once the coordinator has it (only a delivered line is kept), two
-// green ticks once it is working on it (it worked since, or anything came back after the line).
 function paintTicks() {
   const items = S.st?.items || [], coordinator = S.team?.team?.coordinator;
   const lastYou = items.map((x) => x.type).lastIndexOf('you');
@@ -434,30 +415,33 @@ function paintTicks() {
   });
 }
 
-// "no reply yet" under a line of the user's that no note answered in time (bridge.py chat_items: late_at). Painted
-// with each team read too, since the state is read again only when a file changes.
 function paintUnanswered() {
   if (!S.st) return;
+  (S.lateTimers || []).forEach(clearTimeout);
+  S.lateTimers = S.st.items.filter((it) => it.unanswered && Date.parse(it.late_at) > Date.now())
+    .map((it) => setTimeout(paintLate, Date.parse(it.late_at) - Date.now() + 50));
+  paintLate();
+}
+
+function paintLate() {
+  if (!S.st) return;
   const stopped = S.team?.team?.coordinator?.state === 'stopped';
+  const late = S.rows.map((r, i) => (r.noReply && S.st.items[i]?.unanswered && Date.now() >= Date.parse(S.st.items[i].late_at) ? i : -1)).filter((i) => i >= 0);
+  const secs = late.length ? Math.floor((Date.now() - Date.parse(S.st.items[late[0]].at)) / 1000) : 0, mins = Math.floor(secs / 60);
   S.rows.forEach((r, i) => {
-    const it = S.st.items[i];
-    if (!r.noReply || !it) return;
-    const late = it.unanswered && Date.now() >= Date.parse(it.late_at), secs = Math.floor((Date.now() - Date.parse(it.at)) / 1000), mins = Math.floor(secs / 60);
-    const text = !late ? '' : `no reply yet · ${stopped ? 'the coordinator is not running' : secs < 60 ? `${secs} s` : mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${mins % 60} min`}`;
+    if (!r.noReply || !S.st.items[i]) return;
+    const text = i !== late.at(-1) ? '' : `no reply yet · ${stopped ? 'the coordinator is not running' : secs < 60 ? `${secs} s` : mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${mins % 60} min`}`;
     if (r.noReply.textContent !== text) { r.noReply.textContent = text; r.noReply.hidden = !text; }
   });
 }
 
-// A note answering "explain in detail", "again" or "how did it happen" (its form): its report, which the notepad
-// holds under the report's file name, opens as a tab beside the chat when the note arrives. Once per note
-// (remembered); the notes already there when the window opens stay shut.
 const REPORT_FORMS = new Set(['detail', 'again', 'how']);
 function openReports(firstPaint) {
   for (const it of S.st.items) {
     const key = `${S.st.issue}|${it.at}`;
     if (it.type !== 'note' || !REPORT_FORMS.has(it.form) || !it.report || prefs.reportOpened?.[key]) continue;
     const entry = S.st.pad.find((e) => e.title === it.report.split('/').pop());
-    if (!firstPaint && !entry) continue;  // the report reaches the notepad just after its note: a later read has it
+    if (!firstPaint && !entry) continue;
     prefs.reportOpened = { ...prefs.reportOpened, [key]: true };
     savePrefs();
     if (!firstPaint) openBesideChat({ kind: 'note', key: `note:${entry.id}`, id: entry.id });
@@ -465,15 +449,14 @@ function openReports(firstPaint) {
 }
 function openBesideChat(tab) {
   const chat = Layout.groupOf(S.layout, 'chat'), other = S.layout.groups.find((g) => g !== chat);
-  if (!chat) return Tabs.open(tab);  // the chat is closed: nothing to stay beside
+  if (!chat) return Tabs.open(tab);
   if (other) Tabs.open(tab, { group: other.id });
   else {
     Tabs.open(tab, { group: chat.id });
     Tabs.split(chat.id, tab.key, 'right', { moveIt: true });
   }
-  Tabs.show('chat', chat.id);  // beside the chat: the chat shows too, whatever its group showed before
+  Tabs.show('chat', chat.id);
 }
-// An agent's show_file: each new row opens its file at the line beside the chat, once (remembered per task)
 function openShownFiles() {
   const rows = S.st.files_shown || [], seen = prefs.filesShown?.[S.st.issue];
   if (seen === rows.length) return;
@@ -482,11 +465,10 @@ function openShownFiles() {
   if (seen !== undefined) for (const e of rows.slice(seen)) openFileBeside(e.path, e.line);
 }
 
-// A message the chat holds, scrolled to and lit for a moment, as a quote or a msg: link reaches it
 function lightUp(el, block = 'center') {
   el.scrollIntoView({ block, behavior: 'smooth' });
   el.classList.remove('lit');
-  void el.offsetWidth;  // restarts the animation
+  void el.offsetWidth;
   el.classList.add('lit');
   clearTimeout(el.unlit);
   el.unlit = setTimeout(() => el.classList.remove('lit'), 1800);
@@ -497,42 +479,64 @@ function goToMessage(id) {
   go('chat');
   lightUp(el);
 }
+function answerInBox(q) {
+  const box = $('#msg'), was = box.placeholder;
+  box.placeholder = `Your answer to question ${q}`;
+  box.addEventListener('blur', () => { box.placeholder = was; }, { once: true });
+  box.focus();
+}
 
 function paintItems() {
   paintBuildPin();
   const items = S.st.items, keys = items.map(itemKey), firstPaint = !S.rows.length;
   const from = firstChange(S.rows.map((r) => r.key), keys);
   if (from < S.rows.length || from < keys.length) {
-    $('#chat').classList.toggle('jump', firstPaint);  // the first paint shows everything at once, without the arrival fade
+    $('#chat').classList.toggle('jump', firstPaint);
     for (const r of S.rows.splice(from)) r.el.remove();
     const fresh = items.slice(from).map((it, i) => ({ key: keys[from + i], it, ...buildItem(it) }));
     $('#items').append(...fresh.map((r) => r.el));
-    for (const r of fresh) {  // a note's picture is drawn once the note is on the page: its width decides the layout
+    for (const r of fresh) {
       if (r.it.msg) r.el.dataset.msg = r.it.msg;
       const box = r.it.picture && r.el.querySelector('.note-picture');
-      if (box) Viz.draw(box, r.it.picture);  // a flow of boxes and arrows, or a bar or line chart
-      if (r.head) Figure.drawAll(r.el);  // its Mermaid diagrams and charts
+      if (box) Viz.draw(box, r.it.picture);
+      if (r.head) Figure.drawAll(r.el);
     }
     S.rows.push(...fresh);
+    if (!firstPaint) newMessages(fresh.map((r) => r.it));
     if (firstPaint || S.stick) toBottom();
     else paintNewHint(true);
   }
   S.rows.forEach((r, i) => (r.head ? paintHead(r) : r.planRow ? paintPlanRow(r) : r.cardRow ? paintCardRow(r) : r.permRow ? paintPermRow(r)
-    : r.what && (r.what.textContent = reportSaid(items[i]))));  // a rewritten report: its summary changes where it stands
+    : r.what && (r.what.textContent = reportSaid(items[i]))));
   paintUnanswered();
   openReports(firstPaint);
   openShownFiles();
   paintStep();
 }
 
-// The chat stays at its newest line until the user scrolls up; then new notes wait behind a hint.
+const chatSeen = () => document.hasFocus() && chatShown() && (!S.layout.sideOpen || S.layout.activity === 'chat');
+function newMessages(items) {
+  const said = items.filter((it) => it.type === 'note' || it.type === 'said');
+  if (!said.length || chatSeen()) return;
+  S.unread = (S.unread || 0) + said.length;
+  paintChatBadge();
+  const it = said.at(-1), what = it.title || String(it.text).split('\n')[0], who = it.from || 'coordinator';
+  status(`New from the ${who}: ${what}`, 'info', { action: 'Open chat', icon: 'chat', ms: 8000, onAction: showChat });
+  Statusbar.desktop({ title: `${S.st?.stages?.[S.st.stage] || who} replied`, body: what, onClick: showChat });
+}
+const readChat = () => { if (S.unread && chatSeen()) { S.unread = 0; paintChatBadge(); } };
+const paintChatBadge = () => {
+  railBadge('chat', S.unread ? M3.countBadge({ count: S.unread, role: 'secondary', label: `${S.unread} new in the chat` })
+    : S.working && M3.countBadge({ role: 'success', label: 'a session is running' }));
+  if (S.layout) paintTabs();
+};
+
 function toBottom() {
   const chat = $('#chat');
   S.stick = true;
   chat.scrollTop = chat.scrollHeight;
   paintNewHint(false);
 }
-// The way down while the chat is scrolled up: "Latest", or "New messages" once something new came meanwhile.
 function paintNewHint(came) {
   const b = $('#new-hint');
   S.newBelow = !S.stick && (came || !!S.newBelow);
@@ -542,8 +546,6 @@ function paintNewHint(came) {
   b.querySelector('.label').textContent = S.newBelow ? 'New messages' : 'Latest';
 }
 
-// A question that waits is answered in its own message: the choices it offers (one, or several) and a box to type in.
-// It is not repeated anywhere else; a plain reply in the message box still answers the newest one.
 function paintAnswer(slot, q, a) {
   keyed(slot, a ? [q, a.answer] : 'none', () => (!a ? [] : h('div', { class: 'answer-form mt-2 flex max-w-3xl flex-col gap-3 rounded-large bg-surface-container-high p-4 font-sans', 'data-q': String(q) },
     h('div', { class: 'answer-label text-label-medium text-on-surface-variant', text: 'Your answer' }),
@@ -557,7 +559,7 @@ function paintAnswer(slot, q, a) {
     h('div', { class: 'flex gap-2' },
       withId(M3.button({ label: 'Send answer', icon: 'check', size: 32, onClick: () => answerQuestion(q) }), null, { class: 'ask-send' }),
       withId(M3.button({ label: 'Reject', icon: 'close', variant: 'error', size: 32, onClick: () => answerQuestion(q, true) }), null, { class: 'ask-reject', title: 'Not answering this one: the team stops waiting for it and carries on' })),
-    h('div', { class: 'ask-error text-body-small text-error', role: 'alert' }))));  // what went wrong with this answer shows in its own form
+    h('div', { class: 'ask-error text-body-small text-error', role: 'alert' }))));
 }
 
 async function answerQuestion(q, reject = false) {
@@ -565,7 +567,7 @@ async function answerQuestion(q, reject = false) {
   if (!form) return;
   const picked = [...form.querySelectorAll('.ask-choice input:checked')].map((i) => i.value);
   const r = await api.call('answer_question', reject ? { q, reject } : { q, picked, text: form.querySelector('.ask-text').value });
-  form.querySelector('.ask-error').textContent = r.ok ? '' : `✗ ${r.error || r.status}`;
+  form.querySelector('.ask-error').textContent = r.ok ? '' : r.error || r.status;
   if (r.ok) { await refreshState(true); toBottom(); refreshTeam(); }
 }
 
@@ -582,22 +584,19 @@ function paintState() {
   paintComposer();
 }
 
-// ---- the side bar: changes and the team ------------------------------------------------------------------------
-// Each side bar group and the rail part that holds it; a part none of whose groups the task's settings show has no
-// icon. Rules and Skills are every task's, so they always show.
-const SIDE_TABS = { steps: 'chat', team: 'team', editors: 'code', files: 'code', search: 'search', repos: 'scm', changes: 'scm', pad: 'notes', secrets: 'notes', taskdocs: 'notes', tasknotes: 'notes',
+const SIDE_TABS = { steps: 'chat', team: 'chat', editors: 'code', files: 'code', search: 'search', repos: 'scm', changes: 'scm', comments: 'scm', secrets: 'notes', taskdocs: 'notes', notekinds: 'notes',
   notepads: 'rules', skills: 'skills', builtin: 'skills' };
-const WITH = { editors: ['files', -1], repos: ['changes', -1] };  // shown, just before or after, wherever that group is
-const ALWAYS = { search: 0, notepads: 0, skills: 2, builtin: 3, taskdocs: 1, tasknotes: 2 };  // groups no setting lists, and their place in their part
-const SIDE_NAMES = { chat: 'Chat', team: 'Team', code: 'Explorer', search: 'Search', scm: 'Source Control', notes: 'Notes', rules: 'Rules', skills: 'Skills' };  // the side bar card's title
-const ALWAYS_SHOWN = ['chat', 'search', 'rules', 'skills', 'notes'];  // Chat opens the chat's tab; the Notes part always has the task's docs and notes
+const WITH = { editors: ['files', -1], repos: ['changes', -1] };
+const ALWAYS = { search: 0, notepads: 0, skills: 2, builtin: 3, notekinds: 0, taskdocs: 1 };
+const SIDE_NAMES = { chat: 'Chats', code: 'Explorer', search: 'Search', scm: 'Source Control', notes: 'Notes', rules: 'Rules', skills: 'Skills' };
+const ALWAYS_SHOWN = ['chat', 'search', 'rules', 'skills', 'notes'];
 function sideTab() {
   const order = S.st.side_bar || [], shown = Layout.ACTIVITIES.filter((t) => ALWAYS_SHOWN.includes(t) || order.some((n) => SIDE_TABS[n] === t));
   const part = S.layout.activity === 'settings' ? S.layout.under : S.layout.activity;
   return [shown.includes(part) ? part : shown[0], shown];
 }
 const showSideTab = (tab) => {
-  if (tab === 'chat' && !chatShown()) showChat();  // the chat closed or behind another tab: Chat brings it, and only then folds as the others
+  if (tab === 'chat' && !chatShown()) showChat();
   else setLayout(Layout.pick(S.layout, tab));
 };
 const CHAT_TAB = { kind: 'chat', key: 'chat' };
@@ -607,34 +606,33 @@ function paintSideBar() {
   const order = S.st.side_bar || [], [tab, shown] = sideTab();
   paintRail(tab, shown);
   $('#side-name').textContent = SIDE_NAMES[tab] || '';
+  if (paintSideBar.tab && paintSideBar.tab !== tab) M3.motion.fadeIn($('#side-scroll'));
+  paintSideBar.tab = tab;
   const at = (n) => (order.includes(n) ? order.indexOf(n) * 10 + 5 : -1);
-  const place = (name) => (name in ALWAYS ? ALWAYS[name] : !(name in WITH) ? at(name) : at(WITH[name][0]) < 0 ? -1 : at(WITH[name][0]) + WITH[name][1]);
-  document.querySelectorAll('#side .group').forEach((g) => {
+  const steps = !!stepList();
+  const place = (name) => (steps && name === 'team' ? -1 : name in ALWAYS ? ALWAYS[name] : !(name in WITH) ? at(name) : at(WITH[name][0]) < 0 ? -1 : at(WITH[name][0]) + WITH[name][1]);
+  document.querySelectorAll('#side .group[data-group]').forEach((g) => {
     const name = g.dataset.group.split(':')[0], at = place(name);
     g.classList.toggle('off', at < 0);
     g.classList.toggle('tab-off', name in SIDE_TABS && SIDE_TABS[name] !== tab);
     g.style.order = at < 0 ? '' : String(at);
   });
-  const groups = [...document.querySelectorAll('#side-scroll .group')].filter((g) => !g.classList.contains('off') && !g.classList.contains('tab-off') && !g.hidden);
-  // a part of one section shows its header as the side bar's title, open, as VS Code does for a single view
+  const groups = [...document.querySelectorAll('#side-scroll .group[data-group]')].filter((g) => !g.classList.contains('off') && !g.classList.contains('tab-off') && !g.hidden);
   const solo = groups.length === 1 && groups[0].querySelector(':scope > .fold, :scope > .side-title > .fold') ? groups[0] : null;
   solo?.classList.remove('is-folded');
-  document.querySelectorAll('#side .group').forEach((g) => { g.classList.toggle('solo', g === solo); g.querySelector('.fold')?.setAttribute('tabindex', g === solo ? '-1' : '0'); });  // solo: a heading, never folded
+  document.querySelectorAll('#side .group[data-group]').forEach((g) => { g.classList.toggle('solo', g === solo); g.querySelector('.fold')?.setAttribute('tabindex', g === solo ? '-1' : '0'); });
   $('#side').classList.toggle('solo', !!solo);
   const [first] = Panes.paint(groups.sort((a, b) => a.style.order - b.style.order), tab);
-  document.querySelectorAll('#side .group').forEach((g) => g.classList.toggle('first', g === first));
+  document.querySelectorAll('#side .group[data-group]').forEach((g) => g.classList.toggle('first', g === first));
   $('#side').classList.toggle('empty', !order.length);
 }
 
-// ---- the window's layout: one plain object per task (layout.js), changed only through setLayout ---------------------
 function setLayout(next) {
   S.layout = next;
   prefs.layout = { ...prefs.layout, [S.info.issue]: next };
   savePrefs();
   applyLayout();
 }
-// What the page shows of the layout: the side bar, its part and its width, the editor groups with their tabs
-// (docs.js), the panel (shell.js). It also says which page has the keys (S.view): the focused group's shown tab.
 let shownAs = '';
 function applyLayout() {
   const l = S.layout, tab = activeTab(), was = shownAs.split('|')[0];
@@ -648,21 +646,21 @@ function applyLayout() {
   $('#app').dataset.side = l.activity === 'settings' ? 'settings' : '';
   Panel.paint();
   const shown = peekShown();
-  Object.assign(S, { role: shown?.role ?? null, smith: !!shown?.smith });
+  S.role = shown?.role ?? null;
   syncTerms();
   markCurrent();
   if (S.st) paintSideBar();
-  const peek = shown ? `${S.role}|${S.smith}` : '', now = `${S.view}|${peek}`;
+  readChat();
+  const peek = shown ? S.role : '', now = `${S.view}|${peek}`;
   if (now === shownAs) return;
   const peekMoved = peek !== shownAs.slice(shownAs.indexOf('|') + 1);
   shownAs = now;
   viewChanged(was, peekMoved);
 }
-// Another page has the keys: nothing is left over from the page before.
 function viewChanged(was, peekMoved) {
-  status('');  // a word about an earlier page's action stays with that page
-  if (was !== S.view && document.querySelector('.sg-box, .sg-note')) closeEditor();  // a report's suggestion box stays with its page
-  if (!chatShown() && S.stepShown != null) { S.stepShown = null; paintStep(); }  // coming back to the chat opens no step box
+  if (!['ok', 'info'].includes(S.statusKind) && STATUS_ROLE[S.statusKind] !== 'fail') status('');
+  if (was !== S.view && document.querySelector('.sg-box, .sg-note')) closeEditor();
+  if (!chatShown() && S.stepShown != null) { S.stepShown = null; paintStep(); }
   markCurrent();
   if (peekMoved) peekChanged();
   paintPrompt();
@@ -670,8 +668,6 @@ function viewChanged(was, peekMoved) {
 }
 const chatShown = () => shownPage('#page-chat');
 
-// A sash, as in VS Code: drag it to resize, double-click for the usual size. set(x, y) takes the pointer's place;
-// rows: it divides two parts one above the other.
 function drag(e, set, rows = false) {
   e.preventDefault();
   const bar = e.currentTarget, cls = rows ? ['dragging', 'rows'] : ['dragging'];
@@ -682,7 +678,6 @@ function drag(e, set, rows = false) {
   addEventListener('mousemove', move);
   addEventListener('mouseup', up);
 }
-// the side bar's sash, and the settings menu's: both set the one width, measured from the left edge of what they resize
 const dragSide = (e) => { const r = e.currentTarget.previousElementSibling.getBoundingClientRect(), grip = e.clientX - r.right; drag(e, (x) => sideWidth(x - grip - r.left)); };
 function sideWidth(w) {
   S.layout.sideWidth = Layout.sideWidth(w);
@@ -692,24 +687,21 @@ function sideWidth(w) {
 function paintCards() {
   const team = S.team.team, states = Object.values(team).map((m) => m.state);
   const working = Object.values(team).some((m) => m.state === 'working' || m.helpers?.some((x) => x.running));
-  railBadge('team', working && M3.countBadge({ role: 'success', label: 'a session is running' }));
-  foldSum('team', Object.keys(STATES).filter((s) => states.includes(s)).map((s) => `${states.filter((x) => x === s).length} ${STATES[s][1]}`).join(' · '), true);  // only while folded
-  // One row per session, opening its terminal, with its helper agents and Agent Smith chat under it as a small tree.
-  // Only a member the user added has a bin, asked first.
-  const bin = (name, what, card) => (S.teamAsk === name  // asked: "Delete docs?" and its two answers take the row's place
+  S.working = working;
+  paintChatBadge();
+  foldSum('team', Object.keys(STATES).filter((s) => states.includes(s)).map((s) => `${states.filter((x) => x === s).length} ${STATES[s][1]}`).join(' · '), true);
+  const bin = (name, what, card) => (S.teamAsk === name
     ? h('span', { class: 'team-ask' }, h('span', { class: 'grow', text: `Delete ${name}?` }), confirmBtns(`Yes, delete ${what}`, { 'data-remove': name }, { 'data-keep': name }))
     : [card, iconBtn('trash', { 'data-ask': name }, `Delete ${what} (asks first)`)]);
   keyed($('#grp-team'), [team, prefs.foldedRoles, S.teamAsk], () => Object.entries(team).map(([role, m]) => h('div', { class: `member state-${m.state}${prefs.foldedRoles[role] ? ' folded' : ''}` },
     h('div', { class: 'member-line' },
-      m.helpers.length || m.smith ? h('button', { class: 'twist', 'data-twist': role, 'aria-label': `Show or hide the ${role}'s own agents`, title: `Show or hide the ${role}'s own agents` }) : h('span', { class: 'twist none' }),
-      ((card) => (m.member ? bin(role, `the member ${role}`, card) : card))(h('button', { class: 'row card', 'data-role': role, title: `Open the ${role}'s terminal${m.member ? ` · allowed to: ${(BASES[m.kind] || m.kind).toLowerCase()}${m.model ? ` · ${m.model}` : ''}` : ''}` },
-        h('span', { class: `dot-only s-${m.state}`, text: STATES[m.state][0], title: STATES[m.state][1], 'aria-label': STATES[m.state][1] }), h('span', { class: 'who', text: role })))),
+      m.helpers.length ? M3.pressMorph(h('button', { class: 'twist', 'data-twist': role, 'aria-label': `Show or hide the ${role}'s own agents`, title: `Show or hide the ${role}'s own agents` })) : h('span', { class: 'twist none' }),
+      ((card) => (m.member ? bin(role, `the member ${role}`, card) : card))(M3.pressMorph(h('button', { class: 'row card', 'data-role': role, title: `Open the ${role}'s terminal${m.member ? ` · allowed to: ${(BASES[m.kind] || m.kind).toLowerCase()}${m.model ? ` · ${m.model}` : ''}` : ''}` },
+        h('span', { class: `dot-only s-${m.state}`, text: STATES[m.state][0], title: STATES[m.state][1], 'aria-label': STATES[m.state][1] }), h('span', { class: 'who', text: role }))))),
     h('div', { class: 'member-kids' },
       m.helpers.map((x, i) => h('div', { class: 'row helper' },
         h('span', { class: `dot-only ${x.running ? 's-working' : 's-idle'}`, text: x.running ? '●' : '○', title: x.running ? `running${x.ago ? ` · ${x.ago}` : ''}` : 'done' }),
-        h('span', { class: 'grow', title: x.what, text: `helper ${i + 1}` }))),
-      m.smith && h('button', { class: 'row card smith', 'data-role': role, 'data-smith': 'yes' },
-        h('span', { text: 'agent-smith', title: `Agent Smith, asked ${m.smith.length} time${m.smith.length === 1 ? '' : 's'}` }))))), true);
+        h('span', { class: 'grow', title: x.what, text: `helper ${i + 1}` })))))), true);
 }
 
 function paintLinks() {
@@ -720,21 +712,19 @@ function paintLinks() {
   ...S.team.links.filter(([, items]) => items.length).flatMap(([name, items]) => [
     h('div', { class: 'section-label', text: name[0] + name.slice(1).toLowerCase() }),
     items.map(([l, u, up]) => h('div', { class: 'link-row' },
-      up !== null && h('span', { class: up ? 'plus' : 'what', text: up ? '● up' : '○ down' }), h('span', { class: 'what', text: `${l}:` }), named(u, u))),
+      up !== null && h('span', { class: up ? 'plus' : 'what', text: up ? 'up' : 'down' }), h('span', { class: 'what', text: `${l}:` }), named(u, u))),
   ])]);
   const any = S.team.links.some(([, items]) => items.length);
   $('#statusbar').classList.toggle('no-links', !any);
   if (!any) toggleLinks(false);
 }
 
-// What each session is on is in the status bar (statusbar.js); here only the line under the newest message.
 function paintNow() {
   const team = S.team?.team || {};
-  const rows = Object.entries(team).filter(([, m]) => m.state === 'working').map(([role]) => ({ role }));
-  // under the newest message: someone is working, so an answer is on its way
-  const names = rows.map((r) => `the ${r.role}`), listed = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] || '',
-    said = listed ? `${listed.replace(/^t/, 'T')} ${names.length > 1 ? 'are' : 'is'} working` : '';
-  if ($('#working-text').textContent !== said) $('#working-text').textContent = said;  // empty, the row keeps its place (app.css)
+  const names = Object.entries(team).filter(([, m]) => m.state === 'working').map(([role, m]) => m.label || `the ${role}`);
+  const listed = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] || '',
+    said = listed ? `${capital(listed)} ${names.length > 1 ? 'are' : 'is'} working` : '';
+  if ($('#working-text').textContent !== said) $('#working-text').textContent = said;
 }
 
 function paintTeam() {
@@ -742,26 +732,25 @@ function paintTeam() {
   Statusbar.paint();
   Settings.sessionsChanged();
   paintUnanswered();
-  const changed = JSON.stringify(S.team?.changes ?? null);  // a file was changed, added or removed: read the tree again
-  if (changed !== S.changedKey) { S.changedKey = changed; S.filesTree?.refresh(); Scm.refresh(); }
-  if (S.st) paintSideBar();  // the Changes group shows and hides with the changed files: the first group's line follows
+  const changed = JSON.stringify(S.team?.changes ?? null);
+  if (changed !== S.changedKey) { S.changedKey = changed; S.filesTree?.refresh(); Scm.refreshCached(); }
+  if (S.st) paintSideBar();
   paintCards();
-  if (S.st) { paintPlan(); paintTicks(); }  // a row's progress and your lines' ticks follow what each session is doing now
+  if (S.st) { paintPlan(); paintTicks(); }
   paintLinks();
   paintTop();
   markCurrent();
   syncPeekTabs();
-  if (S.role) (S.smith ? paintSmith : paintPeek)();
+  if (S.role) paintPeek();
 }
 
 function markCurrent() {
   const file = shownPage('#view-diff') && S.diff && `${S.diff.repo}\n${S.diff.path}`;
   document.querySelectorAll('#side .scm-file').forEach((el) => el.classList.toggle('current', el.dataset.file === file));
-  document.querySelectorAll('#side .card').forEach((el) => el.classList.toggle('current', !!S.role && el.dataset.role === S.role && !!el.dataset.smith === S.smith));
+  document.querySelectorAll('#side .card').forEach((el) => el.classList.toggle('current', !!S.role && el.dataset.role === S.role));
+  for (const paint of ['paintTaskDocs', 'paintRulesSide', 'paintNoteKinds']) if (typeof globalThis[paint] === 'function') globalThis[paint]();
 }
 
-// ---- secrets: names only. A value is typed once into a hidden field and goes straight to encrypted storage. --------
-// A secret's mark, drawn: a key for this task's own, a globe for one every task can use. Its words are in the row's tooltip.
 function secretMark(shared) {
   const s = h('span', { class: 'mark', 'data-kind': shared ? 'shared' : 'own', 'aria-hidden': 'true' });
   s.innerHTML = `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">${shared
@@ -770,22 +759,59 @@ function secretMark(shared) {
   return s;
 }
 
+const SECRET_LOOK = { saved: ['success', 'present'], missing: ['warn', 'missing'], expired: ['fail', 'expired'] };
 async function paintSecrets() {
-  const list = await api.secrets();
+  const [list, st] = await Promise.all([api.secrets(), api.call('secrets_status', {}).catch(() => null)]);
+  const state = Object.fromEntries((st?.ok ? st.secrets : []).map((s) => [s.name, s.status]));
+  const missing = Object.keys(state).filter((n) => state[n] === 'missing' && !list.some((s) => s.name === n)).map((name) => ({ name, missing: true }));
+  const rows = [...list, ...missing], look = (n) => SECRET_LOOK[state[n]];
   foldSum('secrets', list.length ? `${list.length} saved` : '', true, list.length);
   S.secretList = list;
-  keyed($('#grp-secrets'), [list], () => list.map((s) => h('div', { class: `row secret${s.shared ? ' shared' : ''}`, title: `Sessions use it as $${s.name}` },
-    secretMark(s.shared), h('span', { class: 'grow', text: s.name }), iconBtn('eye', { 'data-view': `${s.shared ? 'all' : 'one'}:${s.name}` }, `Show ${s.name}`))));
+  const fresh = keyed($('#grp-secrets'), [rows, state, S.secretFor ?? null], () => [rows.map((s) => h('div', { class: `row secret${s.shared ? ' shared' : ''}`, title: `Sessions use it as $${s.name}` },
+    secretMark(s.shared), M3.pressMorph(h('button', { type: 'button', class: 'grow cursor-pointer truncate border-0 bg-transparent p-0 text-left font-mono text-code text-on-surface', text: s.name,
+      'aria-label': `${s.missing ? 'Add' : 'Replace'} ${s.name}`, onclick: () => openSecretForm(s.name) })),
+    look(s.name) && M3.statusBadge({ role: look(s.name)[0], label: look(s.name)[1], icon: null, small: true }),
+    !s.missing && iconBtn('eye', { 'data-view': `${s.shared ? 'all' : 'one'}:${s.name}` }, `Show ${s.name}`))),
+  S.secretFor != null && secretSmallForm(rows.find((s) => s.name === S.secretFor))]);
+  if (fresh && S.secretFor != null) $('#secret-small-name, #secret-small-value').focus();
 }
 
-// One saved secret, opened from its eye: whom it is for, when it was saved, and Delete (asked first). All of it shows at
-// once: nothing is decrypted here (gpg may wait for a passphrase). shortcut: no value preview until its hint lives in the keyring.
+function openSecretForm(name) {
+  S.secretFor = S.secretFor === name ? null : name;
+  paintSecrets();
+}
+
+function secretSmallForm(row) {
+  const adding = !row, close = () => openSecretForm(S.secretFor);
+  const name = adding && M3.textField({ label: 'Name', mono: true, onInput: () => ready() });
+  const value = M3.textField({ label: 'Value', mono: true, onInput: () => ready() });
+  if (name) { name.input.id = 'secret-small-name'; name.classList.add('flex-1'); }
+  value.input.id = 'secret-small-value';
+  value.input.type = 'password';
+  value.input.autocomplete = 'off';
+  const save = M3.button({ label: adding || row.missing ? 'Add' : 'Replace', type: 'submit', size: 32, disabled: true });
+  const ready = () => { save.disabled = !(value.input.value && (!name || name.input.value.trim())); };
+  return h('form', { class: 'mx-2 mt-1 flex flex-col gap-2 rounded-large bg-surface-container p-2.5', autocomplete: 'off',
+    onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } },
+    onsubmit: async (e) => {
+      e.preventDefault();
+      const n = adding ? name.input.value.trim() : row.name;
+      const r = await api.saveSecret(n, value.input.value, !!row?.shared);
+      if (r.error) return status(r.error, 'bad');
+      S.secretFor = null;
+      status(`Saved ${n}.`, 'ok');
+      paintSecrets();
+    } },
+  h('div', { class: 'flex items-center gap-1.5' }, name || h('span', { class: 'flex min-w-0 flex-1 items-center gap-2 rounded-medium border border-dashed border-outline-variant px-3 py-1.5 font-mono text-code text-on-surface-variant' },
+    M3.icon('lock', { size: 16 }), h('span', { class: 'truncate', text: row.name })), M3.iconButton({ icon: 'close', label: 'Close (Esc)', onClick: close })),
+  value, h('div', { class: 'flex justify-end' }, save));
+}
+
 function openSecret(key) {
   const s = S.secretList.find((x) => `${x.shared ? 'all' : 'one'}:${x.name}` === key);
   if (!s) return;
   $('#sv-name').textContent = s.name;
   $('#secret-view').hidden = false;
-  // the preview is the 4 characters kept beside the value in the keyring: nothing is unlocked to show it
   const peek = s.hint ? `${s.hint}••••` : s.stuck ? 'could not be moved to the keyring (gpg could not unlock it)' : 'no preview';
   $('#sv-facts').replaceChildren(h('dt', { text: 'Value' }), h('dd', { 'data-peek': '', text: peek }),
     h('dt', { text: 'For' }), h('dd', { text: s.shared ? 'every task' : 'this task' }), h('dt', { text: 'Saved' }), h('dd', { text: hm(s.saved) }));
@@ -793,7 +819,7 @@ function openSecret(key) {
   const paint = (asking) => {
     $('#sv-buttons').replaceChildren(...(asking
       ? [h('span', { class: 'ask', text: s.shared ? `Delete ${s.name} for every task?` : `Delete ${s.name}?` }), btn('keep', 'Cancel', () => paint(false)), btn('remove', 'Yes, delete', () => deleteSecret(s), true)]
-      : [btn('ask', 'Delete', () => paint(true), true)]));  // the × at the top right is the one way to close
+      : [btn('ask', 'Delete', () => paint(true), true)]));
     (asking ? $('#sv-buttons [data-sv="keep"]') : $('#sv-close')).focus();
   };
   paint(false);
@@ -807,11 +833,10 @@ function toggleSecretView(show) {
 async function deleteSecret(s) {
   await api.removeSecret(s.name, s.shared);
   toggleSecretView(false);
-  status(`✓ Deleted the secret ${s.name}${s.shared ? ' for every task' : ''}.`, 'ok');
+  status(`Deleted the secret ${s.name}${s.shared ? ' for every task' : ''}.`, 'ok');
   return paintSecrets();
 }
 
-// The secret and member dialogs are built fresh each time they open, so nothing typed before is still in them.
 const dialogField = (id, options) => {
   const f = M3.textField({ variant: 'filled', ...options });
   f.input.id = id;
@@ -824,7 +849,7 @@ const dialogButtons = (prefix, cancel, label) => h('div', { class: 'buttons mt-2
   withId(M3.button({ label: 'Cancel', variant: 'text', size: 32, onClick: cancel }), `${prefix}-no`), withId(M3.button({ label, type: 'submit', size: 32 }), `${prefix}-save`));
 
 function secretForm() {
-  const error = dialogError('secret-error'), quiet = () => { error.textContent = ''; };  // an old refusal must not sit under a corrected name
+  const error = dialogError('secret-error'), quiet = () => { error.textContent = ''; };
   const name = dialogField('secret-name', { label: 'Name', placeholder: 'ACCESS_TOKEN', mono: true, onInput: quiet });
   const value = dialogField('secret-value', { label: 'Value', placeholder: 'paste it here', mono: true, onInput: quiet });
   value.input.type = 'password';
@@ -853,11 +878,10 @@ async function saveSecret(e) {
   const r = await api.saveSecret(name, $('#secret-value').value, shared);
   if (r.error) { $('#secret-error').textContent = r.error; return; }
   toggleSecret(false);
-  status(`✓ Saved ${name}.`, 'ok');
+  status(`Saved ${name}.`, 'ok');
   paintSecrets();
 }
 
-// ---- the Team's +: a member for this task only, or a plain shell in the task's folder ---------------------------
 const BASES = { readonly: 'Read and report', tester: 'Test', builder: 'Change code (after your approval)' };
 const BASE_SAYS = {
   readonly: 'Reads only; changes no code',
@@ -866,7 +890,6 @@ const BASE_SAYS = {
 };
 function memberForm() {
   const error = dialogError('member-error'), count = h('span', { class: 'shrink-0 text-label-small text-on-surface-variant', text: '0/11' });
-  // a name is small letters and digits: capitals become small letters as they are typed, anything else is left out
   const name = dialogField('member-name', { label: 'Name', placeholder: 'docs', maxlength: '11', onInput: (v) => {
     const clean = v.toLowerCase().replace(/[^a-z0-9]/g, '');
     if (v !== clean) name.input.value = clean;
@@ -893,26 +916,25 @@ function toggleMember(show) {
 async function addMember(e) {
   e.preventDefault();
   const name = $('#member-name').value.trim(), text = $('#member-role').value;
-  const taken = [...Object.keys(S.team?.team || {}), 'conversation'];
+  const taken = Object.keys(S.team?.team || {});
   const wrong = !/^[a-z][a-z0-9]{0,10}$/.test(name) ? 'A name is 1 to 11 small letters and digits, starting with a letter.'
     : taken.includes(name) ? `${name} is taken in this task; pick another name.`
       : !text.trim() ? 'Say what this member is for.' : '';
   $('#member-error').textContent = wrong;
   if (wrong) return;
-  $('#member-save').disabled = true;  // a second click must not add it twice
+  $('#member-save').disabled = true;
   const r = await api.addMember(name, $('#member-base').value, $('#member-model').value, text);
   $('#member-save').disabled = false;
   if (!r.ok) { $('#member-error').textContent = r.status; return; }
   toggleMember(false);
-  status(`✓ Added ${name} to the team. The coordinator was told.`, 'ok');
+  status(`Added ${name} to the team. The coordinator was told.`, 'ok');
   refreshTeam();
 }
 
-// The bin on a member's row, after its yes: the session stops and leaves the task; its tab goes with the next team read.
 async function removeFromTeam(name) {
   const r = await api.removeFromTeam(name);
   if (!r.ok) { paintCards(); return status(`Not deleted: ${r.status}`, 'bad'); }
-  status(`✓ Deleted ${name} from the team.`, 'ok');
+  status(`Deleted ${name} from the team.`, 'ok');
   return refreshTeam();
 }
 
@@ -921,8 +943,6 @@ async function onSecretsClick(e) {
   if (d.view) openSecret(d.view);
 }
 
-// ---- pages: the chat, one file's diff, one team member -------------------------------------------------------
-// The pages a tab can show, listed once: the box Page Up and Page Down scroll, and the page's own find box.
 const VIEWS = {
   chat: { scroll: '#chat', find: () => S.finds.chat },
   diff: { page: (way) => Docs.page(way), find: () => Docs.find() },
@@ -932,17 +952,15 @@ const VIEWS = {
   peek: { scroll: '#peek-screen' },
 };
 
-// For the parts that know pages but not tabs; a team member's page is its session's tab.
-function go(view, { role = null, smith = false } = {}) {
+function go(view, { role = null } = {}) {
   if (view === 'settings') openTab({ kind: 'settings', key: 'settings' });
   else if (view === 'pad') { if (S.view !== 'pad') openTab({ kind: 'note', key: 'note:', id: '' }); }
-  else if (view === 'peek') openSession(role, smith);
-  else setLayout(Layout.open(S.layout, CHAT_TAB));  // where it is, or opened again when it was closed
+  else if (view === 'peek') openSession(role);
+  else setLayout(Layout.open(S.layout, CHAT_TAB));
   return true;
 }
-const back = () => go('chat');  // the chat shown: what its tab does
+const back = () => go('chat');
 
-// ---- files: the task's folder as a tree (one level read at a time), and one file shown read-only ----------------
 async function filesLevel(sub) {
   const r = await api.call('files_list', { sub, compact: prefs.compactFolders });
   if (!sub) Panes.said('files', r.error);
@@ -950,16 +968,13 @@ async function filesLevel(sub) {
   return r.entries;
 }
 
-// ---- comments that wait in the window until one message sends them all: a code review on the diff (as on GitHub)
-// and suggestions on a report or note (suggest.js). Kept per task in this window's storage, so moving between files,
-// pages or tasks loses nothing.
 function held(kind) {
   const key = `${kind}:${S.info?.folder || ''}`;
   if (!S.held[key]) try { S.held[key] = JSON.parse(localStorage.getItem(key) || '[]'); } catch { S.held[key] = []; }
   return S.held[key];
 }
 function saveHeld(kind) {
-  try { localStorage.setItem(`${kind}:${S.info?.folder || ''}`, JSON.stringify(held(kind))); } catch { /* kept for this window only */ }
+  try { localStorage.setItem(`${kind}:${S.info?.folder || ''}`, JSON.stringify(held(kind))); } catch {}
   if (kind === 'review') paintDiffHead(); else paintSuggest();
 }
 function unhold(kind, items) {
@@ -973,21 +988,15 @@ function addComment(p, comment) {
   review().push({ where: p.where, n: p.n, before: !!p.before, text: p.text, comment });
   saveHeld('review');
 }
-// A box to write one comment in: the words, then Cancel and the main action at its bottom right. Enter adds,
-// Shift+Enter is a new line, Esc cancels. `top`: what shows above the words (the quoted text of a suggestion).
 function commentBox(placeholder, ok, onAdd, top = null) {
   const box = h('textarea', { class: 'rv-in', rows: 3, placeholder });
   const add = () => { const text = box.value.trim(); if (!text) return box.focus(); return onAdd(text); };
   box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); add(); } });
   return h('div', { class: 'rv-edit' }, top, box, h('div', { class: 'rv-btns' },
-    withId(M3.button({ label: 'Cancel', variant: 'outlined', onClick: closeEditor }), null, { title: 'Cancel (Esc)', 'data-act': 'cancel' }),
+    withId(M3.button({ label: 'Cancel', variant: 'text', onClick: closeEditor }), null, { title: 'Cancel (Esc)', 'data-act': 'cancel' }),
     withId(M3.button({ label: ok, onClick: add }), null, { title: `${ok} (Enter)`, class: 'rv-ok' })));
 }
 
-// A saved comment opened, as on GitHub (a diff comment and a report's suggestion alike): its words formatted, and at its
-// bottom right Cancel (closes, changes nothing), Edit, Delete (asks first) and Save (on once the words changed). A click
-// on the words or Edit puts them in a box to change; Enter saves, Shift+Enter is a new line, Esc cancels.
-// on: { close(), save(text), remove() }.
 function savedCard(text, on, cls = '') {
   const words = h('div', { class: 'rv-text md', title: 'Click to edit', onclick: (e) => { if (!e.target.closest('.link')) edit(); } },
     MD.markdown(text).map((n) => Files.dom(n)));
@@ -1012,13 +1021,12 @@ function savedCard(text, on, cls = '') {
   return h('div', { class: `rv-card ${cls}`.trim() }, words, foot);
 }
 
-function closeEditor() {  // the diff's comment box, or a report's suggestion box or opened suggestion
+function closeEditor() {
   Docs.closeComment();
   document.querySelectorAll('.sg-box, .sg-note').forEach((x) => x.remove());
   if (typeof CSS !== 'undefined' && CSS.highlights) CSS.highlights.delete('sg-pick');
 }
 
-// ---- side bar, overlays, keys ---------------------------------------------------------------------------------
 const toggleSide = (show) => setLayout({ ...S.layout, sideOpen: show ?? !S.layout.sideOpen });
 
 function toggleLinks(show) {
@@ -1041,60 +1049,39 @@ function showPicture(url) {
   $('#viewer').hidden = false;
 }
 
-// A note's chart, large: the same drawing again in the viewer, so it keeps the window's colours and stays sharp.
 function showChart(box) {
   $('#viewer img').hidden = true;
   $('#viewer-box').replaceChildren(...[...box.children].map((el) => el.cloneNode(true)));
   $('#viewer').hidden = false;
 }
 
-// What waits for the user, the first to go to first: a session's permission prompt (the oldest first), a question, an
-// approval card, a session at its own prompt. The bell counts them, its popup lists them and ctrl+g goes to the first.
 function waitingItems() {
   const lightRow = (find, head = (r) => r.head) => () => { back(); const row = find(); if (row) lightUp(head(row), 'start'); };
   return [
-    ...waitingPerms().map((p) => ({ name: `the ${p.role}'s permission`, glyph: 'key', role: 'warn', title: `${p.role} asks permission`, detail: p.what, mono: true,
+    ...waitingPerms().map((p) => ({ key: `perm:${p.id}`, perm: p, glyph: 'key', role: 'warn', title: `${p.role} asks permission`, detail: p.what,
       go: lightRow(() => S.rows.find((r) => r.permRow && r.it.id === p.id), (r) => r.permRow.head) })),
-    ...(S.st?.waiting || []).map((q) => ({ name: `Q${q}`, glyph: 'help', role: 'warn', title: `Question ${q}`, detail: S.st.asks[q]?.question || '',
-      go: lightRow(() => [...S.rows].reverse().find((r) => r.head && r.it.q === q)) })),
-    ...waitingCards().map((c) => ({ name: `card ${c.id}`, glyph: 'task_alt', role: 'info', title: `Approval card ${c.id}`, detail: c.title || '',
+    ...(S.st?.waiting || []).map((q) => ({ key: `Q${q}`, glyph: 'help', role: 'warn', title: `Question ${q}`, detail: S.st.asks[q]?.question || '',
+      go: () => {
+        lightRow(() => [...S.rows].reverse().find((r) => r.head && r.it.q === q))();
+        if (!document.querySelector(`#items .answer-form[data-q="${q}"]`)) answerInBox(q);
+      } })),
+    ...waitingCards().map((c) => ({ key: `card:${c.id}.${c.version}`, glyph: 'task_alt', role: 'info', title: `Approval card ${c.id}`, detail: c.title || '',
       go: lightRow(() => S.rows.find((r) => r.cardRow && r.it.card === c.id && r.it.version === c.version), (r) => r.cardRow.head) })),
-    ...rolesAtPrompt().map((r) => ({ glyph: 'hourglass_top', role: 'warn', title: `The ${r} waits for your answer`, detail: 'At a prompt in its terminal', go: () => showPeek(r) })),
+    ...rolesAtPrompt().map((r) => ({ key: `prompt:${r}`, glyph: 'hourglass_top', role: 'warn', title: `The ${r} waits for your answer`, detail: 'At a prompt in its terminal', go: () => showPeek(r) })),
   ];
 }
 
 function goWaiting() {
   const first = waitingItems()[0];
-  if (first) first.go(); else status('✓ Nothing waits for you.', 'ok');
-}
-
-// The bell's popup: one row for each thing that waits; a click goes to it. A second click on the bell closes it.
-function toggleWaiting() {
-  if (S.closeWaiting) return S.closeWaiting();
-  const waits = waitingItems();
-  if (!waits.length) return null;
-  const row = (w) => h('button', { type: 'button', onclick: () => { S.closeWaiting?.(); w.go(); },
-    class: 'state-layer m-0 flex w-full cursor-pointer items-center gap-3 rounded-large border-0 bg-transparent p-2 text-left font-sans text-on-surface' },
-  h('span', { class: `flex size-8 shrink-0 items-center justify-center rounded-full ${M3.STATUS_ROLES[w.role].box}` }, M3.icon(w.glyph, { size: 18, filled: true })),
-  h('span', { class: 'flex min-w-0 flex-1 flex-col' }, h('span', { class: 'truncate text-label-large-emphasized', text: w.title }),
-    h('span', { class: `truncate text-on-surface-variant ${w.mono ? 'font-mono text-label-small' : 'text-body-small'}`, text: w.detail })),
-  M3.icon('chevron_right', { size: 18, cls: 'text-on-surface-variant' }));
-  const panel = withId(M3.card({ variant: 'elevated', children: [
-    h('div', { class: 'flex items-center justify-between px-2 pb-1' }, h('span', { class: 'text-title-small-emphasized text-on-surface', text: 'Waiting for you' }), M3.countBadge({ count: waits.length, role: 'tertiary' })),
-    waits.map(row)] }), 'waiting', { class: 'w-96 p-2', role: 'dialog', 'aria-label': 'Waiting for you' });
-  const lit = (on) => { $('#bell').setAttribute('aria-expanded', String(on)); $('#bell .icon').classList.toggle('icon-filled', on); };
-  S.closeWaiting = M3.popover(panel, $('#bell'), { align: 'end', onClose: () => { S.closeWaiting = null; lit(false); } });
-  lit(true);
-  return panel.querySelector('button').focus();
+  if (first) first.go(); else status('Nothing waits for you.', 'ok');
 }
 
 function page(way) {
-  if (VIEWS[S.view]?.page?.(way)) return;  // a file or a change in the editor scrolls itself
-  const box = VIEWS[S.view]?.scroll && $(VIEWS[S.view].scroll);  // none on the file page when the file could not be shown
+  if (VIEWS[S.view]?.page?.(way)) return;
+  const box = VIEWS[S.view]?.scroll && $(VIEWS[S.view].scroll);
   box?.scrollBy({ top: way * box.clientHeight * 0.9, behavior: 'smooth' });
 }
 
-// The box open over the window, if any. While one is open the keyboard stays inside it.
 const overlay = () => ['#tasks', '#secret', '#member', '#secret-view', '#mode', '#help', '#viewer', '#board'].map($).find((m) => !m.hidden);
 function keepTabInside(e, box) {
   const stops = [...box.querySelectorAll('button, input, select, textarea, [tabindex="0"]')].filter((x) => !x.disabled && x.getClientRects().length);
@@ -1103,7 +1090,6 @@ function keepTabInside(e, box) {
   if (at < 0) (stops[0] || box).focus(); else next.focus();
 }
 
-// A key as VS Code writes it, by where it is on the keyboard: ctrl+shift+p, ctrl+`, ctrl+pagedown, f1.
 const KEY_NAMES = { Backquote: '`', Backslash: '\\', Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: '\'', BracketLeft: '[', BracketRight: ']',
   Minus: '-', Equal: '=', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
 function keyOf(e) {
@@ -1111,7 +1097,6 @@ function keyOf(e) {
   return [(e.ctrlKey || e.metaKey) && 'ctrl', e.shiftKey && 'shift', e.altKey && 'alt', name.toLowerCase()].filter(Boolean).join('+');
 }
 const commandOf = (e) => KEYS.find((k) => k[2] && k[0] === keyOf(e));
-// From a terminal: the shell keeps every key but these two, which no shell uses.
 function passKey(e) {
   const c = commandOf(e);
   if (!['terminal', 'commands'].includes(c?.[2])) return false;
@@ -1131,14 +1116,12 @@ function focusGroup(n) {
 const showSidePart = (activity) => setLayout({ ...S.layout, activity, sideOpen: true });
 
 function onKey(e) {
-  if (document.querySelector('dialog[open]')) return null;  // a dialog has the keyboard; its own Esc closes it
+  if (document.querySelector('dialog[open]')) return null;
   const over = overlay();
   if (over && e.key === 'Tab') return keepTabInside(e, over);
-  // Enter or Space presses what acts as a button but is not one: a card's title line, a plan row, a picture, a word with a meaning
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[role="button"], [data-term]')) { e.preventDefault(); return e.target.click(); }
   const command = e.ctrlKey || e.metaKey, empty = !msg.value, bound = commandOf(e);
   if (bound && (!over || bound[2] === 'help') && bound[3]() !== false) return e.preventDefault();
-  // Esc closes what is open over the page (a menu, a dialog, a box being written); it is no way back from a page: its tab is
   if (e.key === 'Escape') {
     if (!$('#task-quick').hidden) toggleTaskQuick(false);
     else if (!$('#tasks').hidden) toggleTasks(false);
@@ -1161,7 +1144,7 @@ function onKey(e) {
 
 function onInputKey(e, empty) {
   const modified = e.ctrlKey || e.metaKey || e.altKey;
-  if (e.target !== msg) {  // typing with nothing focused lands in the input; a focused button, link or field keeps its keys
+  if (e.target !== msg) {
     if (e.key.length === 1 && e.key !== ' ' && !modified && !overlay() && S.view === 'chat' && !e.target.closest?.('textarea, input, select, button, a[href], [tabindex]:not([tabindex="-1"]), .monaco-editor, .menu, #panel')) msg.focus();
     else return;
   }
@@ -1182,59 +1165,63 @@ function onInputKey(e, empty) {
 function wire() {
   document.addEventListener('keydown', onKey);
   for (const part of [wirePad, wireSkills, wirePeek,wireTasks, wireComposer, wireSuggest, wireShell]) part();
-  $('#bell').addEventListener('click', toggleWaiting);
-  $('#bell').addEventListener('mousedown', (e) => e.preventDefault());  // focus stays in the open popup, so this click closes it rather than reopening it
   $('#new-hint').addEventListener('click', () => toBottom());
-  $('#chat').addEventListener('scroll', () => { S.stick = atBottom($('#chat')); paintNewHint(false); });
-  // the input growing, a picture loading or a note arriving changes the chat's height: stay at the newest line
-  const pin = new ResizeObserver(() => S.stick && chatShown() && toBottom());
+  let lastTop = 0;
+  $('#chat').addEventListener('scroll', () => {
+    const chat = $('#chat');
+    if (atBottom(chat)) S.stick = true;
+    else if (chat.scrollTop < lastTop) S.stick = false;
+    lastTop = chat.scrollTop;
+    paintNewHint(false);
+  });
+  const pin = new ResizeObserver(() => chatShown() && (S.stick || atBottom($('#chat'))) && toBottom());
   for (const el of ['#chat', '#items', '#pending', '#working']) pin.observe($(el));
   $('#mode').addEventListener('click', (e) => { if (e.target === $('#mode')) toggleMode(false); });
   $('#help').addEventListener('click', () => toggleHelp(false));
   $('#viewer').addEventListener('click', () => { $('#viewer').hidden = true; });
   $('#resizer').addEventListener('mousedown', dragSide);
   $('#resizer').addEventListener('dblclick', () => { sideWidth(Layout.SIDE.start); setLayout(S.layout); });
-  // hiding a member's tab leaves its session running
   $('#grp-team').addEventListener('click', (e) => {
     const d = e.target.closest('[data-ask], [data-keep], [data-remove]')?.dataset;
     if (d) {
       S.teamAsk = d.ask ?? null;
-      paintCards();  // answered: the row is back at once, and goes only once the command has deleted it
+      paintCards();
       return d.remove && removeFromTeam(d.remove);
     }
     const twist = e.target.closest('.twist');
     if (twist) { prefs.foldedRoles[twist.dataset.twist] = !prefs.foldedRoles[twist.dataset.twist]; savePrefs(); return paintCards(); }
     const c = e.target.closest('.card');
     if (!c) return null;
-    return c.classList.contains('current') ? hideSession(c.dataset.role, !!c.dataset.smith) : (c.dataset.smith ? showSmith : showPeek)(c.dataset.role);
+    return c.classList.contains('current') ? hideSession(c.dataset.role) : showPeek(c.dataset.role);
   });
   $('#grp-secrets').addEventListener('click', onSecretsClick);
-  $('#secret-add').addEventListener('click', () => toggleSecret(true));
+  $('#secret-add').addEventListener('click', () => openSecretForm(''));
   $('#team-add').addEventListener('click', () => toggleMember(true));
   $('#items').addEventListener('click', (e) => { const b = e.target.closest('[data-pin]'), c = e.target.closest('.note-picture'); if (b) pinNote(b.dataset.pin); else if (c) showChart(c); });
   $('#secret').addEventListener('mousedown', (e) => e.target === $('#secret') && toggleSecret(false));
   $('#sv-close').addEventListener('click', () => toggleSecretView(false));
   $('#secret-view').addEventListener('mousedown', (e) => e.target === $('#secret-view') && toggleSecretView(false));
-  // the notepad page and the chat search the same way a preview does
   S.finds = { pad: Files.finder($('#pad-body')), chat: Files.finder($('#items')) };
   $('#view-pad .fv-float').append(S.finds.pad.bar);
   $('#chat-find').append(S.finds.chat.bar);
-  S.filesTree = Files.tree($('#grp-files'), { load: filesLevel, onOpen: (path) => openFile(path), onMenu: fileMenu, onMove: dropFile });
-  addEventListener('focus', () => S.filesTree.refresh());  // files change outside the window too
-  addEventListener('focus', paintSecrets);  // the ai_sloth command or another window may have changed them
+  S.filesTree = Files.tree($('#grp-files'), {
+    load: filesLevel, onOpen: (path) => openFile(path), onMenu: fileMenu, onMove: dropFile,
+    onFoldersChange: (folders) => api.files.watch(folders),
+  });
+  api.files.onChanged((paths) => { S.filesTree?.refresh(paths); Scm.changed(); });
+  addEventListener('sloth:scm-updated', () => refreshTeam(true));
+  addEventListener('sloth:scm-refresh-needed', () => Scm.refresh().finally(Scm.refreshed));
   document.querySelectorAll('.group').forEach(wireFold);
-  document.querySelectorAll('button.add[title], button.icon-btn[title]').forEach((b) => M3.tooltip(b, b.title));  // the page's own icon buttons
-  M3.pressShapes(':is(.icon-btn, button.add, .pin, .tiny, .alert-restart, #mode-box .ap-buttons button:not([data-variant]), #tasks-list button, #tasks-pages button, .group-actions > button, .member-line .twist, .plan-old):not(:disabled)');  // buttons made by hand
+  document.querySelectorAll('button.add[title], button.icon-btn[title]').forEach((b) => M3.tooltip(b, b.title));
+  M3.pressShapes(':is(.icon-btn, button.add, .pin, .tiny, .alert-restart, #mode-box .ap-buttons button:not([data-variant]), #tasks-list button, #tasks-pages button, .group-actions > button, .member-line .twist, .plan-old, .alert-cmd, button.crumb, .chip .remove):not(:disabled)');
   $('#files-refresh').dataset.refresh = 'files';
   Panes.reloads('files', () => S.filesTree.refresh());
   Panes.reloads('team', refreshTeam);
-  // deepest first, so every folder is closed, not only the outer ones (a stuck copy of a row is not the row)
   const openDirs = () => [...document.querySelectorAll('#grp-files .ft-dir[aria-expanded="true"]')].filter((r) => !r.closest('.tree-sticky'));
   $('#files-collapse').addEventListener('click', () => openDirs().reverse().forEach((r) => r.click()));
   const collapseOff = () => { const off = !openDirs().length; $('#files-collapse').disabled = off; $('#files-collapse').dataset.tip = off ? 'No folder is open: nothing to collapse' : 'Collapse all folders'; };
   new MutationObserver(collapseOff).observe($('#grp-files'), { childList: true, subtree: true, attributeFilter: ['aria-expanded'] });
   collapseOff();
-  // links in notes, the footer and the panel; a known term shows its meaning under the input
   const follow = (e) => {
     const linked = e.target.closest?.('[data-href]'), term = e.target.closest?.('[data-term]');
     if (linked) { e.preventDefault(); openLink(linked.dataset.href, linked.closest('#chat') ? howOpened(e) : null); }
@@ -1242,7 +1229,6 @@ function wire() {
   };
   document.addEventListener('click', follow);
   document.addEventListener('keydown', (e) => e.key === 'Enter' && e.target.dataset?.href && follow(e));
-  // text selected in the chat, a note or a file is copied at once, as in a terminal
   document.addEventListener('mouseup', (e) => {
     const sel = String(getSelection()).trim();
     if (sel && e.target.closest?.('#chat, .view-file, #view-pad, #build-pin') && !e.target.closest('textarea, input')) api.copy(sel);
@@ -1250,43 +1236,57 @@ function wire() {
 
 }
 
-// A minimised window reads only what can ask for the user (the state and the team, every hiddenMs, so a question
-// still sends its notice); the rest waits until the window shows again.
-function pollEvery(ms, fn, hiddenMs) {
-  let last = 0;
-  setInterval(() => {
-    if (document.hidden && !(hiddenMs && Date.now() - last >= hiddenMs)) return;
-    last = Date.now();
-    fn();
-  }, ms);
-}
-
 async function start() {
   S.info = await api.info();
   buildShell();
-  S.layout = Layout.layoutOf(prefs.layout[S.info.issue], { activity: prefs.sideTab?.[S.info.issue], sideOpen: prefs.side, sideWidth: prefs.sideW });  // a task seen before this version starts from its old side bar
+  S.layout = Layout.layoutOf(prefs.layout[S.info.issue], { activity: prefs.sideTab?.[S.info.issue], sideOpen: prefs.side, sideWidth: prefs.sideW });
   wire();
-  applyLayout();  // the groups and tabs as they were left
-  try {  // "logs" in the Tasks box of another task brought the window here: open the coordinator's screen
+  applyLayout();
+  try {
     if (localStorage.getItem('sloth-open-screen') === S.info.issue) showPeek('coordinator');
     localStorage.removeItem('sloth-open-screen');
-  } catch { /* the chat is fine too */ }
+  } catch {}
   refreshTasks();
-  pollEvery(5000, refreshTasks);
-  api.onChanged(() => refreshState());
+  let peekChangeTimer;
+  const cameBack = () => {
+    if (document.hidden) return;
+    S.router.mark('tasks', 'team');
+    S.router.cameBack();
+    S.filesTree.refresh();
+    paintSecrets();
+    readChat();
+    if (S.st) S.rows.forEach((r) => r.head && paintHead(r));
+  };
+  S.router = Refresh.router({ run: (name) => ROUTE_RUNS[name](), shown: () => !document.hidden });
+  api.onChanged((paths) => S.router.changed(paths));
+  api.onTasksChanged(() => S.router.mark('tasks'));
+  api.onTerminalsChanged((t) => S.router.mark(t.status ? 'working' : 'terminals'));
   await refreshState();
   refreshTeam();
   syncShells();
   paintSecrets();
-  pollEvery(2000, refreshState, 10000);
-  pollEvery(2500, refreshTeam, 10000);
-  pollEvery(1000, refreshPeek);
-  addEventListener('visibilitychange', () => document.hidden || [refreshTasks, refreshState, refreshTeam, refreshPeek].forEach((f) => f()));
-  setInterval(() => S.st && S.rows.forEach((r) => r.head && paintHead(r)), 60000);  // times roll over at midnight
+  api.term.onData(() => {
+    clearTimeout(peekChangeTimer);
+    peekChangeTimer = setTimeout(refreshPeek, 150);
+  });
+  addEventListener('visibilitychange', cameBack);
+  addEventListener('focus', cameBack);
 }
+const refreshAsking = () => { refreshTasks(); refreshState(); refreshTeam(true); };
+const ROUTE_RUNS = {
+  asking: refreshAsking,
+  cards: () => { refreshState(); dispatchEvent(new Event('sloth:cards-changed')); },
+  group: () => [refreshTasks, refreshState, refreshTeam, refreshPeek].forEach((f) => f()),
+  tasks: () => refreshTasks(),
+  team: () => refreshTeam(),
+  terminals: () => { syncShells(); refreshTeam(); },
+  working: () => { refreshTeam(true); refreshTasks(); },
+  comments: () => once('comments', refreshComments),
+  taskdocs: () => once('taskdocs', refreshTaskDocs),
+  db: () => { ROUTE_RUNS.group(); ROUTE_RUNS.taskdocs(); },
+};
 
-// Where the page stands, for the window test's report of a failed step: the one thing a test reads from inside the page.
 window.__debug = () => ({ v: msg.value, since: Date.now() - S.promptSince, id: S.promptId, peek: S.peek?.prompt?.id, view: S.view, role: S.role,
   active: document.activeElement.id || document.activeElement.tagName, status: S.statusKind, says: $('#status').textContent, card: [S.cardMode, Date.now() - S.cardSince] });
 
-addEventListener('DOMContentLoaded', start);  // once the parts loaded after this file are there
+addEventListener('DOMContentLoaded', start);

@@ -1,12 +1,9 @@
-/* The window's Tailwind (built to tailwind.css by `npm run css`): the theme and the utilities only, no reset, so the older CSS files
-   keep working. Standard scale only: no arbitrary values in square brackets (test/no-arbitrary.test.js fails on one). */
 @import "tailwindcss/theme" layer(theme);
 @import "tailwindcss/utilities" layer(utilities) source(none);
 @source ".";
 @source not "./xterm*.js";
 @source not "./tailwind.css";
 
-/* a row with the older `current` class: its Tailwind look as current:bg-band */
 @custom-variant current (&.current);
 
 @font-face { font-family: 'Quicksand'; font-weight: 400; src: url('fonts/quicksand-latin-400-normal.woff2') format('woff2'); }
@@ -17,7 +14,6 @@
   --color-*: initial;
   --color-transparent: transparent;
   --color-current: currentColor;
-  /* the palette: deep blue, teal, mist, paper; then the greys of app.css */
   --color-deep: #071b2b;
   --color-teal: #167d8d;
   --color-teal-text: #2ba3b7;

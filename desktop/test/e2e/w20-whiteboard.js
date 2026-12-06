@@ -1,6 +1,3 @@
-// W20: a report's flowchart, state, class and entity-relationship diagrams open as editable whiteboards (figure.js, the
-// bundle in vendor/whiteboard loaded on first open); a pie chart and a sequence diagram stay Mermaid pictures. A stand-in
-// for the agent's diagram is the text a report holds. The board's edits and its outline are kept in the task's folder.
 module.exports = (step, T) => {
   const { assert, fs, path, fx } = T;
   const TYPES = {
@@ -16,7 +13,7 @@ module.exports = (step, T) => {
 
   const put = (blocks) => T.js(`
     document.querySelector('${BOX}')?.remove();
-    const box = Object.assign(document.createElement('div'), { id: 'w20-box', className: 'md' });
+    const box = Object.assign(document.createElement('div'), { id: 'w20-box', className: 'md e2e-scratch' });
     box.style.cssText = 'position: fixed; inset: 20px 40px auto 40px; max-height: calc(100vh - 40px); overflow: auto; z-index: 9999; display: flex; flex-direction: column; gap: 16px; padding: 16px; background: var(--bg); border: 1px solid var(--edge);';
     for (const [tag, attrs, text] of MD.markdown(${JSON.stringify(blocks.map(fence).join('\n\n'))})) {
       const f = document.createElement(tag);
@@ -62,7 +59,6 @@ module.exports = (step, T) => {
     assert.match(outline, /Arrows:\n- The ask -> Plan\n- Plan -> Tests pass\?\n- Tests pass\? -> Ready \(yes\)/, 'the arrows, with the label on the one that has it');
     assert.match(outline, /Notes:\n- Ask the reviewer first/, 'the edit is in the outline');
     assert.ok(!/"type"|"x":/.test(outline), 'the agent reads words, never the drawing');
-    // the same diagram again, later: the saved board opens, not a fresh one
     await put([TYPES.flowchart]);
     await T.until('the picture shows', `!!document.querySelector('${BOX} figure.mermaid img.on')`, 20000);
     await T.js(`document.querySelector('${BOX} .fig-bar button').click()`);
@@ -70,6 +66,6 @@ module.exports = (step, T) => {
     await T.sleep(500);
     await T.shot('w20-whiteboard-edited');
     console.log(`  [w20 outline]\n${outline.split('\n').map((l) => `    ${l}`).join('\n')}`);
-    await T.js(`document.querySelector('${BOX}').remove()`);  // over the window, it would take the later parts' clicks
+    await T.js(`document.querySelector('${BOX}').remove()`);
   });
 };
