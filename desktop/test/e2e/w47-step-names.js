@@ -25,6 +25,15 @@ module.exports = (step, T) => {
     } finally { restore(); }
   });
 
+  step('W47 Settings › Team stays, marked "Not in use" beside its title and beside Team in the page list', async () => {
+    await T.js(`Settings.open('team')`);
+    await T.until('the Team page', `document.querySelector('#view-settings h1')?.textContent.startsWith('Team')`);
+    assert.deepEqual(await T.js(`return [document.querySelector('#view-settings h1 [data-not-in-use]')?.textContent, [...document.querySelectorAll('#side-settings [data-not-in-use]')].map((b) => b.closest('[role="option"], li, button')?.textContent)]`),
+      ['Not in use', ['groupsTeamNot in use']]);
+    await T.shot('w47-team-not-in-use');
+    await T.js(`closeTab('settings')`);
+  });
+
   step('W47 a step session is named after its step: the working line, its terminal tab name, and the step it opens (team rows with label and step)', async () => {
     assert.deepEqual(await T.js(`const was = S.team;
       S.team = { ok: true, team: { coordinator: { state: 'idle', label: 'ai_sloth', step: null }, step2: { state: 'working', label: 'Plan', step: 'plan' } } };

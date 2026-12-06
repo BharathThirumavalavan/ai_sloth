@@ -8,7 +8,7 @@ const bridgeGot = async (cmd, args) => {
 const STEP_STATE = { running: 'now', done: 'done', skipped: 'done' };
 function stepList() {
   const st = S.st, when = st?.stage_when || [], at = st?.stage_at || [];
-  const listed = S.stepsList?.issue === st?.issue && S.stepsList.steps.length ? S.stepsList.steps : null;
+  const listed = S.stepsList?.issue === st?.issue && S.stepsList?.steps.length ? S.stepsList.steps : null;
   if (listed) return listed.map((r, i) => ({ id: r.id, name: r.name, state: STEP_STATE[r.status] || 'off', model: r.model, at: at[i] || null }));
   if (!when.length || !when.every((w) => typeof w === 'string' && w.startsWith('step:'))) return null;
   return when.map((w, i) => ({ id: w.slice(5), name: st.stages[i], state: i < st.stage ? 'done' : i === st.stage ? 'now' : 'off', at: at[i] || null }));
