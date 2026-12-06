@@ -453,7 +453,7 @@ async function mountCode(g, body, tab, rt) {
   const monaco = await Editor.load();
   if (!body.isConnected) return;
   if (!rt.model) {
-    rt.model = monaco.editor.createModel(rt.r.text, undefined, monaco.Uri.from({ scheme: tab.kind, path: `/${rt.r.path}` }));
+    rt.model = monaco.editor.createModel(rt.r.text, rt.r.prose ? 'plaintext' : undefined, monaco.Uri.from({ scheme: tab.kind, path: `/${rt.r.path}` }));
     rt.saved = rt.model.getAlternativeVersionId();
     rt.model.onDidChangeContent(() => { keepEdited(tab.key); paintTabs(); tabKind(tab).changed?.(tab, rt); });
   }
@@ -461,7 +461,7 @@ async function mountCode(g, body, tab, rt) {
   if (g.codeFor && g.codeFor !== rt && g.codeFor.model && !g.codeFor.model.isDisposed()) g.viewStates[g.codeKey] = ed.saveViewState();
   body.replaceChildren(g.codeEl);
   ed.setModel(rt.model);
-  ed.updateOptions({ readOnly: !rt.editable });
+  ed.updateOptions({ readOnly: !rt.editable, ...(rt.r.prose ? Editor.PROSE : Editor.CODE) });
   if (g.viewStates[tab.key]) ed.restoreViewState(g.viewStates[tab.key]);
   g.codeFor = rt;
   g.codeKey = tab.key;
