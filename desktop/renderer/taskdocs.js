@@ -139,7 +139,8 @@ async function paintDocTab(t, host) {
     Tabs.repaint(`taskdoc:${t.slug}`);
     return;
   }
-  const d = tdDoc(t.slug), title = titleLine(d?.title || t.slug);
+  const d = tdDoc(t.slug), title = titleLine(d?.title || t.slug, (to) => renameDoc(t.slug, to));
+  if (s.naming) { s.naming = false; requestAnimationFrame(() => title.querySelector('input')?.select()); }
   if (s.draft != null) { host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col' }, title, docWriter(t.slug, s))); return; }
   if (s.comments) { host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col' }, await docLines(t.slug, s.text))); return; }
   const page = h('div', { class: 'fv-md md min-h-0 flex-1 overflow-auto' }, h('div', { class: 'doc-meta mb-2 font-sans text-label-small text-on-surface-variant', text: d ? `${tdWho(d.by)} · ${tdWhen(d.at)}${d.updated_by ? ` · changed by ${tdWho(d.updated_by)} ${tdWhen(d.updated_at)}` : ''}` : '' }),
@@ -174,6 +175,25 @@ async function saveDoc(slug) {
   refreshTaskDocs();
 }
 
+async function renameDoc(slug, title) {
+  const r = await api.call('taskdoc_rename', { slug, title });
+  if (!r?.ok) { status(r?.error || 'The doc was not renamed.', 'bad'); return; }
+  TD.key = '';
+  await refreshTaskDocs();
+}
+async function removeDoc(slug) {
+  const r = await api.call('taskdoc_remove', { slug });
+  if (!r?.ok) { status(r?.error || 'The doc was not deleted.', 'bad'); return; }
+  const at = Layout.groupOf(S.layout, `taskdoc:${slug}`);
+  if (at) setLayout(Layout.close(S.layout, at.id, `taskdoc:${slug}`));
+  TD.lines.get(slug)?.code.dispose();
+  TD.lines.delete(slug);
+  TD.open.delete(slug);
+  TD.key = '';
+  await refreshTaskDocs();
+  status('The doc went to ai_sloth\'s backups folder.', 'ok');
+}
+
 Tabs.register('taskdoc', { view: 'taskdoc', glyph: 'article', name: (t) => tdDoc(t.slug)?.title || t.slug, title: (t) => `The doc ${t.slug}`, icon: () => Files.iconFor('doc.md'), paint: (t, { host }) => paintDocTab(t, host),
   reveal: () => setLayout({ ...S.layout, activity: 'notes', sideOpen: true }) });
 
@@ -185,7 +205,8 @@ addEventListener('DOMContentLoaded', () => {
   }
   $('#grp-taskdocs').addEventListener('contextmenu', (e) => {
     const row = e.target.closest('[data-id]'), d = row && tdDoc(row.dataset.id);
-    if (d) rowMenu(e, row, `Actions on ${d.title}`, [{ value: 'rename', label: 'Rename', icon: 'edit', disabled: true }, { value: 'delete', label: 'Delete', icon: 'delete', disabled: true }]);
+    if (d) rowMenu(e, row, `Actions on ${d.title}`, [{ value: 'rename', label: 'Rename', icon: 'edit', onClick: () => { openDoc(d.slug); TD.open.get(d.slug).naming = true; } },
+      { value: 'delete', label: 'Delete', icon: 'delete', onClick: () => confirmDelete(d.title, 'It goes to ai_sloth\'s backups folder, out of the task\'s folder; nothing is erased.', () => removeDoc(d.slug)) }]);
   });
   REFS.open.note = openNote;
   REFS.open.doc = (slug, how) => openDoc(slug, false, how);

@@ -29,4 +29,21 @@ module.exports = (step, T) => {
     await T.js(`[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent.trim() === 'Delete').click(); return 1`);
     await T.until('removed', `!S.st.pad.some((e) => e.id === ${JSON.stringify(add.id)})`, 10000);
   });
+  step('W49 a task doc: typing a new title renames it; right-click Delete asks first and the doc goes to the backups folder', async () => {
+    const add = await T.js(`return api.call('taskdoc_add', { title: 'Spare doc', text: '# Spare doc\\n\\nGone soon.' })`);
+    assert.equal(add.ok, true, JSON.stringify(add));
+    const SLUG = JSON.stringify(add.doc.slug), TITLE = `[...document.querySelectorAll('.view-taskdoc .title-line input')].find((i) => i.offsetParent)`;
+    await T.js(`TD.key = ''; await refreshTaskDocs(); openDoc(${SLUG}); return 1`);
+    await T.until('the doc under its title', `${TITLE}?.value === 'Spare doc' && !${TITLE}.readOnly`, 10000);
+    await T.sleep(500);
+    await T.js(`const i = ${TITLE}; i.focus(); i.value = 'Spare doc, renamed'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return 1`);
+    await T.until('renamed in the list', `tdDoc(${SLUG})?.title === 'Spare doc, renamed'`, 10000);
+    await T.js(`const r = document.querySelector('#grp-taskdocs [data-id=' + JSON.stringify(${SLUG}) + ']'), b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 8, clientY: b.top + 8 })); return 1`);
+    await T.until('the row menu', `!!document.querySelector('[role="menu"] [data-value="delete"]')`);
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((b) => [b.dataset.value, b.disabled])`), [['rename', false], ['delete', false]]);
+    await T.js(`document.querySelector('[role="menu"] [data-value="delete"]').click(); return 1`);
+    await T.until('asks first', `[...document.querySelectorAll('dialog[open]')].some((d) => d.textContent.includes('backups folder'))`);
+    await T.js(`[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent.trim() === 'Delete').click(); return 1`);
+    await T.until('removed from the list and its tab closed', `!tdDoc(${SLUG}) && !Layout.groupOf(S.layout, 'taskdoc:' + ${SLUG})`, 10000);
+  });
 };

@@ -1284,9 +1284,21 @@ check("notepads: too large is not shown and not saved; a missing one is not writ
       [bridge.notepad_read("g", SG, "Big.md"), bridge.notepad_write("g", SG, "Planning guidelines.md", "x" * (bridge.NOTEPAD_MAX + 1))["status"],
        bridge.notepad_write("g", SG, "Gone.md", "x")["status"], (NP / "Gone.md").exists()],
       [{"error": "Big.md is larger than 512 KB, so it is not shown."}, "Not saved: a notepad holds at most 512 KB.", "There is no notepad called Gone.md.", False])
-check("notepads: remove deletes the file, once", [bridge.notepad_remove("g", SG, "code_guidelines-2.html"), bridge.notepad_remove("g", SG, "code_guidelines-2.html")["status"],
-                                                  (NP / "code_guidelines-2.html").exists()],
-      [{"ok": True, "status": "Removed the notepad code_guidelines-2."}, "There is no notepad called code_guidelines-2.html.", False])
+gone = bridge.notepad_remove("g", SG, "code_guidelines-2.html")
+check("notepads: remove takes the file out once, keeping a copy in the backups folder",
+      [gone["status"], Path(gone["kept"]).exists(), bridge.notepad_remove("g", SG, "code_guidelines-2.html")["status"],
+       (NP / "code_guidelines-2.html").exists()],
+      ["Removed the notepad code_guidelines-2; a copy is kept.", True,
+       "There is no notepad called code_guidelines-2.html.", False])
+bridge.notepad_new("g", SG, "Old name.md", "x")
+renamed = bridge.notepad_rename("g", SG, "Old name.md", "New name.md")
+check("notepads: rename moves the file to the new name; a taken, missing or bad name is refused",
+      [renamed, (NP / "New name.md").exists(), (NP / "Old name.md").exists(),
+       bridge.notepad_rename("g", SG, "Old name.md", "Other.md")["status"],
+       bridge.notepad_rename("g", SG, "New name.md", "New name.md")["status"],
+       bridge.notepad_rename("g", SG, "New name.md", "../x.md")["ok"]],
+      [{"ok": True, "status": "Renamed the notepad to New name.", "name": "New name.md"}, True, False,
+       "There is no notepad called Old name.md.", "There is a notepad called New name.md already.", False])
 bridge.R.SET.CONFIG = REAL_CONFIG
 shown = bridge.call("g", SG, "rules_show", {})
 check("rules_show: the shipped notepads' rules in the test's settings folder, none wrong, and the notepads by file name for their tabs",
@@ -1443,6 +1455,23 @@ check("a save replaces the text and says who and when; a missing or odd slug wri
       ("user", "changed", False, False, False, False))
 (ND / "docs" / "index.json").write_text("{broken")
 check("a broken old index.json is ignored: the database's docs are listed", [e["slug"] for e in bridge.taskdocs_list("g", ND)["docs"]], ["design-the-retry", "design-the-retry-2"])
+check("a rename changes only the title; an empty title or a missing doc is refused",
+      (bridge.taskdoc_rename("g", ND, "design-the-retry-2", "Retry, second try")["doc"]["title"],
+       bridge.taskdoc_read("g", ND, "design-the-retry-2")["text"],
+       bridge.taskdoc_rename("g", ND, "design-the-retry-2", " ")["ok"],
+       bridge.taskdoc_rename("g", ND, "nope", "X")["ok"]),
+      ("Retry, second try", "changed", False, False))
+d3 = bridge.taskdoc_add("g", ND, "Throwaway", "bye")["doc"]
+gone = bridge.taskdoc_remove("g", ND, d3["slug"])
+check("a remove takes the doc off the list and keeps its file in the backups folder; a missing doc is refused",
+      (gone["ok"], Path(gone["kept"]).read_text(),
+       d3["slug"] in [e["slug"] for e in bridge.taskdocs_list("g", ND)["docs"]],
+       (ND / "docs" / "throwaway.md").exists(), bridge.taskdoc_remove("g", ND, d3["slug"])["ok"]),
+      (True, "bye", False, False, False))
+h = bridge.TD.add(ND, "step1", "Handoff one", "x", kind="handoff")[0]
+check("a step's handoff cannot be removed: the next step and Publish read it",
+      (bridge.taskdoc_remove("g", ND, h["slug"])["error"], (ND / "docs" / f"{h['slug']}.md").exists()),
+      ("Handoff one is a step's handoff; the next step and Publish read it, so it stays.", True))
 
 HTTP = []
 bridge.PB.request = lambda *a, **k: HTTP.append(a) or (500, {})

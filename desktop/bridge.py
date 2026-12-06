@@ -830,19 +830,38 @@ def notepad_new(issue, g, name, text=""):
     return notepad_save(name, text, new=True)
 
 
+def notepad_file(name: str, new: bool = False) -> tuple:
+    stem, kind = notepad_split(name, new)
+    home = R.SET.notepads_dir().resolve()
+    f = home / f"{stem}.{kind}"
+    if f.resolve().parent != home:
+        raise ValueError("That notepad is not in the notepads folder.")
+    return home, f
+
+
 def notepad_remove(issue, g, name):
     try:
-        stem, kind = notepad_split(name)
-        home = R.SET.notepads_dir().resolve()
-        f = home / f"{stem}.{kind}"
-        if f.resolve().parent != home:
-            raise ValueError("That notepad is not in the notepads folder.")
-        f.unlink()
+        home, f = notepad_file(name)
+        if not f.exists():
+            return {"ok": False, "status": f"There is no notepad called {name}."}
+        kept = FT.delete(home, f.name, backups("notepads"))["kept"]
     except ValueError as e:
         return {"ok": False, "status": str(e)}
-    except FileNotFoundError:
+    return {"ok": True, "status": f"Removed the notepad {f.stem}; a copy is kept.", "kept": kept}
+
+
+def notepad_rename(issue: str, g: Path, name: str, to: str) -> dict:
+    try:
+        _, f = notepad_file(name)
+        _, t = notepad_file(to, new=True)
+    except ValueError as e:
+        return {"ok": False, "status": str(e)}
+    if not f.exists():
         return {"ok": False, "status": f"There is no notepad called {name}."}
-    return {"ok": True, "status": f"Removed the notepad {stem}."}
+    if t.exists():
+        return {"ok": False, "status": f"There is a notepad called {to} already."}
+    f.rename(t)
+    return {"ok": True, "status": f"Renamed the notepad to {t.stem}.", "name": t.name}
 
 
 SKILL_BAD = {"problems": ["A skill is named <plugin>:<name>, in small letters, digits and dashes."]}
@@ -1240,6 +1259,24 @@ def taskdoc_save(issue, g, slug, text):
     return {"ok": True, "doc": entry} if entry else {"ok": False, "error": why}
 
 
+def taskdoc_rename(issue: str, g: Path, slug: str, title: str) -> dict:
+    entry, why = TD.rename(g, "user", slug, title)
+    return {"ok": True, "doc": entry} if entry else {"ok": False, "error": why}
+
+
+def taskdoc_remove(issue: str, g: Path, slug: str) -> dict:
+    with TD.locked(g):
+        why = TD.removable(g, slug)
+        if why:
+            return {"ok": False, "error": why}
+        try:
+            kept = FT.delete(g, f"docs/{slug}.md", backups(issue))["kept"]
+        except ValueError as e:
+            return {"ok": False, "error": str(e)}
+        TD.drop(g, slug)
+    return {"ok": True, "kept": kept}
+
+
 def publish_card(issue, g):
     return PB.card(g)
 
@@ -1254,7 +1291,8 @@ COMMANDS = {**TS.COMMANDS, **CL.COMMANDS, **LS.COMMANDS, "help_pages": help_page
             "publish_card": publish_card, "publish_run": publish_run,
             "state": state, "team": team, "peek": peek, "diff": diff, "send": send, "answer": answer,
             "card_answer": card_answer, "permission_answer": permission_answer, "answer_question": answer_question, "pad_add": pad_add, "pad_remove": pad_remove, "pad_edit": pad_edit,
-            "notepads_list": notepads_list, "notepad_read": notepad_read, "notepad_write": notepad_write, "notepad_new": notepad_new, "notepad_remove": notepad_remove,
+            "notepads_list": notepads_list, "notepad_read": notepad_read, "notepad_write": notepad_write, "notepad_new": notepad_new, "notepad_remove": notepad_remove, "notepad_rename": notepad_rename,
+            "taskdoc_rename": taskdoc_rename, "taskdoc_remove": taskdoc_remove,
             "notepad_check": notepad_check, "skills_list": skills_list, "skill_read": skill_read, "skill_save": skill_save, "skill_new": skill_new,
             "skill_remove": skill_remove, "skill_usage": skill_usage,
             "settings_get": settings_get, "settings_check": settings_check, "settings_card": settings_card, "settings_do": settings_do, "rules_show": rules_show, "lint_repo": lint_repo, "notes_list": notes_list, "note_add": note_add, "note_do": note_do, "taskdocs_list": taskdocs_list, "taskdoc_read": taskdoc_read, "taskdoc_add": taskdoc_add, "taskdoc_save": taskdoc_save, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "review_submit": review_submit, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_paths": files_paths,"files_exist": files_exist, "files_read": files_read, "files_write": files_write, "files_new": files_new, "files_move": files_move, "files_delete": files_delete, "doc_read": doc_read,
