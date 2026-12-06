@@ -436,11 +436,13 @@
     h('div', { role: 'listitem', 'aria-current': s.state === 'now' ? 'step' : null,
       class: `relative after:absolute after:left-4.5 after:top-6 after:h-2.5 after:w-0.5 last:after:hidden ${STEP[s.state || 'off'].line}` }, stepRow({ n: i + 1, ...s }))));
 
+  const runningGlyph = (words) => (/waiting for (the )?(user|you)/i.test(words || '') ? 'hourglass_top' : 'clock_loader_40');
+
   function decisionRow({ name, tag, tagRole = 'success', meta, now = false, onOpen } = {}) {
     const el = h(onOpen ? 'button' : 'div', { type: onOpen ? 'button' : null, 'data-decision': '', onclick: onOpen ? () => onOpen() : null,
       class: `m-0 box-border flex w-full flex-col gap-0.5 rounded-medium border-0 px-2.5 py-2 text-left font-sans ${onOpen ? 'state-layer cursor-pointer' : ''} ${now ? 'bg-primary/15' : 'bg-surface-container'}` },
     h('span', { class: 'flex min-w-0 items-center gap-2 text-label-large text-on-surface' },
-      icon(now ? 'progress_activity' : 'check_circle', { size: 18, cls: now ? 'text-primary' : 'text-success-icon' }),
+      icon(now ? runningGlyph(tag) : 'check_circle', { size: 18, cls: now ? 'text-primary' : 'text-success-icon' }),
       h('span', { class: 'min-w-0 flex-1 truncate', text: name }),
       tag && statusBadge({ role: tagRole, label: tag, icon: null, small: true })),
     meta && h('span', { class: 'pl-6.5 text-label-medium text-on-surface-variant', text: meta }));
@@ -477,5 +479,5 @@
       items.length ? rows : h('span', { class: 'px-2 py-1.5 text-body-medium text-on-surface-variant', text: 'No messages' }), moreBtn);
   }
 
-  Object.assign(root.M3, { agentRow, agentsChip, stageList, stageCard, planList,taskCard, boardColumn, statusBar, barItem, searchField, approvalCard, deviationCard, ruleRow, ruleProposalCard, reviewComment, infoComment, segmented, connectedGroup, dockCard, stepRow, stepRail, decisionRow, segmentBar, messageList });
+  Object.assign(root.M3, { agentRow, agentsChip, stageList, stageCard, planList,taskCard, boardColumn, statusBar, barItem, searchField, approvalCard, deviationCard, ruleRow, ruleProposalCard, reviewComment, infoComment, segmented, connectedGroup, dockCard, stepRow, stepRail, decisionRow, segmentBar, messageList, runningGlyph });
 })(window);

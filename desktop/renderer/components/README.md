@@ -49,7 +49,6 @@ functions.
 | `messageLink` | `(ref, onClick)`: the link chip to a chat message, such as `'u12'` for `msg:u12`; `linkify` finds `msg:` links too | `M3.messageLink('u12', goTo)` |
 | `statusLine` | `author`. `time`. `text` (its references become link chips). `onLink({ kind, ref })`. A dim one-line progress update, not a bubble | `M3.statusLine({ author: 'builder/retry-tests', time: '10:44', text: 'Writing the 429 test (msg:u12)' })` |
 | `inlineTable` | `columns`: a list of strings. `rows`: a list of rows, each a list of cells (a string or an element). `alignEnd`: the indexes of right-aligned columns | `M3.inlineTable({ columns: ['Check', 'Result'], rows: [['Lint', badge]] })` |
-| `replyPill` | `onReply(text)`. `el.watch(area)` shows the pill over text selected inside `area`; a click hands over that text, and a scroll or Escape hides it | `M3.replyPill({ onReply: (t) => input.setQuote(t) }).watch(thread)` |
 | `quoteStrip` | `text`. `onClear` (the × button) | `M3.quoteStrip({ text: 'Tests pass', onClear })` |
 | `chatInput` | `placeholder`. `quote`: text shown in a quote strip at the top. `sendIcon` (`'arrow_upward'`). `onSend(text, quote)`. Enter sends and Shift+Enter starts a new line. `el.input` is the textarea. `el.setQuote(text)` sets or (`null`) clears the quote | `M3.chatInput({ placeholder: 'Message', onSend: send })` |
 | `statusBadge` | `role`: `'neutral'`, `'fail'`, `'warn'`, `'success'` or `'info'`. `label`. `icon` (`null` for none). `small` (18 px instead of 24 px) | `M3.statusBadge({ role: 'success', label: 'Tests passed' })` |

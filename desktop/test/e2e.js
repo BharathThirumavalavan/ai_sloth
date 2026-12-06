@@ -221,7 +221,7 @@ step('notes render: titles, tables, bullets, links, answered and waiting questio
   assert.deepEqual(await js(`const c = document.querySelector('#alerts .alert-cmd'); return [!!c && c.textContent.endsWith('resume e2e'), c && getComputedStyle(c).marginLeft]`), [true, '6px']);
   assert.deepEqual(await js(`const b = document.querySelector('#alerts .alert-restart'); return [b?.textContent, b && !b.querySelector('svg'), b && getComputedStyle(b).borderStyle]`), ['Restart', true, 'solid']);
   await click('#alerts .alert-restart');
-  await until('asks first', `document.querySelector('#alerts .alert-red').textContent.startsWith('Restart the coordinator?') && document.querySelectorAll('#alerts .icon-btn').length === 2`);
+  await until('asks first', `document.querySelector('#alerts .alert-red').textContent.startsWith(\`Restart \${roleName('coordinator')}? It keeps its history.\`) && document.querySelectorAll('#alerts .icon-btn').length === 2`);
   await click('#alerts .icon-btn:not(.danger)');
   await until('not restarted: the alert again', `!!document.querySelector('#alerts .alert-restart') && !S.restartAsk`);
   await shot('top-stopped');
@@ -587,11 +587,11 @@ step('a code review on the diff, as on GitHub: a + beside a line (or "Comment on
   const file = path.join(fx.repo, 'app/reminders.js'), was = fs.readFileSync(file, 'utf8');
   assert.deepEqual(await js(`const ed = ${diffEd()}; return [ed.getAction('sloth.comment').isSupported(), ed.getAction('sloth.discard').isSupported(), document.querySelector('${ACT('diff-review')}').getAttribute('aria-pressed')]`),
     [false, true, 'false'], 'no comment until Review is on');
-  const [dx, dy, tx] = await linePlace(2);
-  wc.sendInputEvent({ type: 'mouseMove', x: tx, y: dy });
-  await until('the discard mark beside line 2', `${diffEd()}.getLineDecorations(2).some((d) => d.options.glyphMarginClassName === 'dc-glyph' && d.options.glyphMarginHoverMessage?.value === 'Discard this change') && !!document.querySelector('${side()} .dc-glyph')`);
+  const [dx, dy] = await linePlace(2);
   wc.sendInputEvent({ type: 'mouseMove', x: dx, y: dy });
-  mouseClick(dx, dy);
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(await js(`return ${diffEd()}.getLineDecorations(2).some((d) => d.options.glyphMarginClassName)`), false, 'no discard button in the margin');
+  await js(`const ed = ${diffEd()}; ed.setPosition({ lineNumber: 2, column: 1 }); ed.getAction('sloth.discard').run()`);
   await until('asked first', `document.querySelector('[data-scm-dialog="discard-change"]')?.textContent.includes('Discard this change in reminders.js?')`);
   await shot('diff-discard-ask');
   await click('[data-scm-dialog="discard-change"] [data-yes]');
@@ -1029,8 +1029,8 @@ step('a changed card is a new version; Approve counts for exactly that version, 
   assert.deepEqual(await js(`const real = S.st.cards, card = (o) => ({ kind: 'implement', newest: true, exact: {}, ...o });
     S.st.cards = [card({ id: 'x1', state: 'waiting' })]; const waiting = [approvalTag('plan_agreed'), approvalTag('building')].map((t) => t?.text);
     S.st.cards = [card({ id: 'x2', state: 'used', auto: true, answered_at: '2026-11-23T10:05:00Z' }), card({ id: 'x3', state: 'waiting', exact: { point: 2 } })];
-    const auto = [approvalTag('plan_agreed').text.startsWith('auto · '), approvalTag('building').text, approvalTag('tested')];
-    S.st.cards = real; return [waiting, auto]`), [['needs you', 'needs you'], [true, 'needs you', null]]);
+    const auto = [approvalTag('plan_agreed').text.startsWith('auto · '), approvalTag('building')?.text ?? null, approvalTag('tested')];
+    S.st.cards = real; return [waiting, auto]`), [[null, null], [true, null, null]], 'a waiting card shows no tag here: the step card and the status bar say it');
   await shot('steps-tags');
   await js(`[...document.querySelectorAll('#items .card-row .ap-head')].at(-1).click()`);
   assert.match(await js(`return [...document.querySelectorAll('#items .card-row .ap-details')].at(-1).textContent`), /What will happen.*texts stay as they are.*Plan version 2/s, 'what was approved can be read again');
@@ -1567,8 +1567,8 @@ step('suggestions on a report: selected words open a box, each suggestion is mar
     r.setStart(n, at); r.setEnd(n, at + ${word.length}); getSelection().removeAllRanges(); getSelection().addRange(r); p.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))`);
   const pick = async (i, word) => {
     await select(i, word);
-    await until('a + beside the selection, and no box until it is clicked', `!!document.querySelector('.sg-plus') && !document.querySelector('.sg-box')`);
-    await click('.sg-plus');
+    await until('Add comment in the selection toolbar, and no box until it is clicked', `!!document.querySelector('#reply-pill [data-act="comment"]') && !document.querySelector('.sg-box')`);
+    await click('#reply-pill [data-act="comment"]');
   };
   await pick(0, 'six cases');
   await until('a box with the quote, the keyboard in it', `document.querySelector('.sg-box .sg-quote')?.textContent === 'six cases' && document.activeElement.matches('.sg-box textarea.rv-in')`);
@@ -1617,7 +1617,7 @@ step('suggestions on a report: selected words open a box, each suggestion is mar
   assert.equal(await js(`return ${share}`), null, 'no Share with team on a file the team did not write');
   await js(`const p = document.querySelector('#file-body .fv-md p'), r = document.createRange(); r.selectNodeContents(p); getSelection().removeAllRanges(); getSelection().addRange(r); p.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))`);
   await sleep(300);
-  assert.equal(await js(`return !!document.querySelector('.sg-plus')`), false, 'and no + beside selected words');
+  assert.equal(await js(`return !!document.querySelector('#reply-pill [data-act="comment"]')`), false, 'and no Add comment for selected words');
   fs.rmSync(path.join(fx.repo, 'NOTES.md'));
   await click(CHAT_TAB);
   await until('back in the chat',`document.querySelector('#view-chat').getClientRects().length > 0`);

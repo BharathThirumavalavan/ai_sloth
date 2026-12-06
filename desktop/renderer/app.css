@@ -174,6 +174,8 @@ button.row:hover { background: var(--ask); }
 #alerts { display: flex; flex-direction: column; font-size: var(--fs); --ctl-h: 24px; }
 .alert-restart { margin: 0 var(--gap) 0 6px; color: var(--text); font-size: var(--fs-small); }
 .alert-red .icon-btn { margin-left: 6px; }
+#alerts .icon-btn, #alerts .icon-btn.danger { color: inherit; border-color: currentColor; }
+#alerts .icon-btn:is(:hover, :focus-visible) { color: inherit; background: color-mix(in srgb, currentColor 16%, transparent); }
 #alerts > div { padding: 1px 0; min-height: 24px; display: flex; align-items: center; overflow-wrap: anywhere; }
 .alert-cmd { margin-left: 6px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--btn-line); border-radius: 6px; padding: 0 6px; font: inherit; font-size: var(--fs); color: var(--text); cursor: pointer; }
 .alert-cmd:hover { color: #fff; background: var(--tint); }
@@ -436,8 +438,6 @@ button.row:hover { background: var(--ask); }
 .rv-zone .rv-edit, .rv-zone .rv-note, .rv-zone .rv-card { margin: 2px 24px 4px 12px; }
 .rv-glyph { cursor: pointer; display: grid !important; place-items: center; }
 .rv-glyph::before { content: '+'; width: 16px; height: 16px; border-radius: 4px; background: var(--accent); color: #fff; font: 600 13px/16px 'JetBrains Mono', monospace; text-align: center; }
-.dc-glyph { cursor: pointer; display: grid !important; place-items: center; }
-.dc-glyph::before { content: 'undo'; width: 16px; height: 16px; border-radius: 4px; background: var(--accent); color: #fff; font: 400 14px/16px 'Material Symbols Rounded'; font-feature-settings: 'liga'; text-align: center; }
 .rv-edit { display: flex; flex-direction: column; gap: var(--gap); margin: 2px 12px 6px 48px; padding: 8px; border: 1px solid var(--edge); border-radius: 8px; background: var(--ask); }
 .rv-in { min-height: 72px; width: 100%; resize: vertical; background: var(--bg); color: var(--text); border: 1px solid var(--edge); border-radius: 6px; padding: 6px 10px; font: inherit; font-size: var(--fs-small); outline: none; white-space: pre-wrap; }
 .rv-in:focus { border-color: var(--accent); }
@@ -475,7 +475,6 @@ button.row:hover { background: var(--ask); }
 .you .bubble .ticks.seen { color: var(--green); } .you .bubble .ticks.seen::after { content: '✓✓'; }
 .row .right.dot-only { min-width: 14px; text-align: center; cursor: default; }
 .answer-label { color: var(--dim2); font-size: var(--fs-small); }
-.sg-plus { position: absolute; z-index: 7; width: 22px; height: 22px; padding: 0; background: var(--accent); color: #fff; border-radius: 50%; }
 
 .code-host { position: absolute; inset: 0; }
 .fv-body.fv-code { overflow: hidden; }

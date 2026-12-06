@@ -29,10 +29,14 @@ REPLY.ask = (text, at = null) => {
 const TEXT_HOSTS = '#chat .item.note, #chat .item.you, #chat .item.said, .file-body';
 const READ_ROOTS = '#items, .fv-md, .file-body, #pad-body, [data-task-area], .cm-card, .rv-held';
 const docOf = (el) => el.closest('.fv-md') && [...G.values()].find((g) => g.fileBody?.contains(el))?.doc;
-function hidePill() { REPLY.closePill?.(); REPLY.closePill = null; }
+function hidePill() { REPLY.closePill?.(); REPLY.closePill = null; REPLY.pillKey = null; }
+const commentTarget = (range) => { const t = suggestTarget(); return t?.root?.contains(range.commonAncestorContainer) ? t : null; };
 function showPill(range, item) {
+  const text = String(getSelection()).trim(), at = item.dataset.at || null, box = range.getBoundingClientRect();
+  const key = [text, box.left, box.top].join('|');
+  if (REPLY.closePill && REPLY.pillKey === key) return;
   hidePill();
-  const text = String(getSelection()).trim(), at = item.dataset.at || null;
+  const doc = docOf(item), target = commentTarget(range);
   const act = (id, label, glyph, run) => {
     const b = M3.button({ label, icon: glyph, variant: 'text', onClick: () => { hidePill(); run(); } });
     b.dataset.act = id;
@@ -41,14 +45,21 @@ function showPill(range, item) {
   const bar = withId(M3.buttonGroup({ label: 'The selection', buttons: [
     act('copy', 'Copy', 'content_copy', () => { api.copy(text); status('Copied.', 'ok'); }),
     act('search', 'Search', 'search', () => Search.find(text)),
-    act('ask', 'Ask in chat', 'reply', () => REPLY.ask(text, at))] }), 'reply-pill');
+    act('ask', 'Ask in chat', 'reply', () => REPLY.ask(text, at)),
+    doc && act('pad', 'Copy to notepad', 'note_stack_add', () => pinFile(doc, text)),
+    target && act('comment', 'Add comment', 'add_comment', () => openSuggest(target))].filter(Boolean) }), 'reply-pill');
   bar.addEventListener('mousedown', (e) => e.preventDefault());
-  REPLY.closePill = M3.popover(bar, item, { side: 'above', align: 'center', box: range.getBoundingClientRect(), onClose: () => bar.removeAttribute('id') });
+  REPLY.pillKey = key;
+  REPLY.closePill = M3.popover(bar, item, { side: 'above', align: 'center', box, onClose: () => {
+    bar.removeAttribute('id');
+    if (REPLY.pillKey === key) Object.assign(REPLY, { closePill: null, pillKey: null });
+  } });
 }
 function checkSelection() {
   const sel = getSelection();
   if (!sel || sel.isCollapsed || !sel.rangeCount) return hidePill();
-  const range = sel.getRangeAt(0), host = (range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement)?.closest(TEXT_HOSTS);
+  const range = sel.getRangeAt(0), from = range.commonAncestorContainer.nodeType === 1 ? range.commonAncestorContainer : range.commonAncestorContainer.parentElement;
+  const host = from?.closest(TEXT_HOSTS) || (commentTarget(range) && from);
   if (!host || !String(sel).trim() || host.closest('#pending') || range.commonAncestorContainer.parentElement?.closest('.reply-quote, .head, textarea, input, .monaco-editor')) return hidePill();
   showPill(range, host);
 }

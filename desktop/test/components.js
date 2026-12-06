@@ -321,29 +321,11 @@ app.whenReady().then(async () => {
       assert.deepEqual(r, [true, ['hello'], '', true]);
     });
 
-    await step('reply: a selection shows a white Reply pill over it; Reply quotes it in the input and the × clears it', async () => {
-      const r = await js(`const bubble = document.querySelector('#reply-demo [data-from]'), form = document.querySelectorAll('#reply-demo form')[1];
-        bubble.scrollIntoView({ block: 'center' });
-        const range = document.createRange(); range.selectNodeContents(bubble.firstElementChild);
-        getSelection().removeAllRanges(); getSelection().addRange(range);
-        bubble.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
-        const pill = document.body.lastElementChild, shown = [pill.classList.contains('fixed') && pill.textContent, __rgb(getComputedStyle(pill).color)];
-        const above = pill.getBoundingClientRect().bottom <= range.getBoundingClientRect().top;
-        pill.click(); await new Promise((r) => setTimeout(r, ${SETTLE}));
-        const quoted = form.firstElementChild.textContent, gone = !pill.isConnected;
-        form.firstElementChild.querySelector('button').click();
-        return [shown, above, quoted, gone, form.children.length]`);
-      assert.deepEqual(r, [['replyReply', 'rgb(223, 227, 227)'], true, 'reply“Opening pull request. Tests pass on all three retry cases.”close', true, 1]);
-    });
-
-    await step('reply: a scroll hides the pill, as it does for every popover', async () => {
-      const r = await js(`const bubble = document.querySelector('#reply-demo [data-from]'), range = document.createRange();
-        range.selectNodeContents(bubble.firstElementChild); getSelection().removeAllRanges(); getSelection().addRange(range);
-        bubble.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
-        const pill = document.body.lastElementChild; await new Promise((r) => setTimeout(r, 50));
-        document.dispatchEvent(new Event('scroll')); await new Promise((r) => setTimeout(r, ${SETTLE}));
-        getSelection().removeAllRanges(); return [pill.textContent, pill.isConnected]`);
-      assert.deepEqual(r, ['replyReply', false]);
+    await step('reply: a quote in the input shows above it and the × clears it', async () => {
+      const r = await js(`const input = M3.chatInput({ placeholder: 'x' }); document.body.append(input); input.setQuote('Tests pass on all three retry cases.');
+        const quoted = input.firstElementChild.textContent; input.firstElementChild.querySelector('button').click();
+        const after = input.children.length; input.remove(); return [quoted, after]`);
+      assert.deepEqual(r, ['reply“Tests pass on all three retry cases.”close', 1]);
     });
 
     await step('chat input with a quote: Send hands over the text and the quote, then clears both', async () => {
@@ -708,6 +690,13 @@ app.whenReady().then(async () => {
         ['radiogroup', ['radio', 'true', 32, '16 8 8 16', true, true, true], ['radio', 'false', 32, '8 16 16 8', true, true, true], 2],
         [['radio', 'false', 32, '16 8 8 16', true, true, true], ['radio', 'true', 32, '8 16 16 8', true, true, true]],
         ['true', true, ['task', 'all']]]);
+    });
+
+    await step('in progress marks stand still: a running row shows a part-filled circle, one waiting for you an hourglass; neither spins', async () => {
+      const r = await js(`const rows = [M3.decisionRow({ name: 'Build', tag: 'running', tagRole: 'info', now: true }), M3.decisionRow({ name: 'Plan', tag: 'waiting for you', tagRole: 'warn', now: true })];
+        document.body.append(...rows); const marks = rows.map((x) => x.querySelector('.icon'));
+        const out = marks.map((m) => [m.textContent, getComputedStyle(m).animationName]); rows.forEach((x) => x.remove()); return out`);
+      assert.deepEqual(r, [['clock_loader_40', 'none'], ['hourglass_top', 'none']]);
     });
 
     await step('editor tab: after × or Delete hides a tab, focus moves to the next tab, or the previous one at the end', async () => {
