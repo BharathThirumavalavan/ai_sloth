@@ -3,7 +3,7 @@ const LintSettings = (() => {
   const FRAMEWORK_WORDS = { react: 'React', python: 'Python' };
   const SOURCE_WORDS = { eslint: 'ESLint', file: 'your file', ruff: 'Ruff' };
   const LEVELS = [{ id: 'error', label: 'Error' }, { id: 'warning', label: 'Warning' }];
-  const taskName = () => S.st?.issue;
+  const HOVER_SHOWN = { class: 'opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100' };
   const sourceWords = (source) => (source.startsWith('plugin:') ? `plugin ${source.slice(7)}` : SOURCE_WORDS[source] || source);
   const removable = (rule) => rule.source === 'file' || rule.source.startsWith('plugin:');
   const trailing = (...parts) => h('span', { class: 'flex items-center gap-3' }, ...parts);
@@ -17,13 +17,13 @@ const LintSettings = (() => {
   }
 
   async function send(command, args) {
-    const r = await api.call(command, { task: taskName(), ...args });
+    const r = await api.call(command, args);
     status(r.status || r.error || 'No answer', r.ok ? 'ok' : 'bad');
     return r;
   }
 
   async function load() {
-    const r = await api.call('lint_settings', { task: taskName() });
+    const r = await api.call('lint_settings', {});
     LS.data = r.ok ? r : null;
     paint();
   }
@@ -81,7 +81,7 @@ const LintSettings = (() => {
 
   function ruleRow(repo, rule, react) {
     const remove = react && removable(rule) ? withId(M3.iconButton({ icon: 'delete', variant: 'quiet', label: `Remove ${rule.name}`,
-      onClick: () => settle('lint_rule_remove', { framework: repo.framework, name: rule.name }) }), null, { class: 'invisible group-hover/row:visible group-focus-within/row:visible' }) : react && h('span', { class: 'size-7' });
+      onClick: () => settle('lint_rule_remove', { framework: repo.framework, name: rule.name }) }), null, HOVER_SHOWN) : react && h('span', { class: 'size-7' });
     return h('div', { class: 'st-row static group/row', 'data-lint-rule': rule.name }, mono(rule.name),
       trailing(M3.statusChip({ role: rule.level === 'error' ? 'fail' : 'warn', label: rule.level === 'error' ? 'error' : 'warning' }),
         h('span', { class: 'w-24 text-body-small text-on-surface-variant', text: sourceWords(rule.source) }),
@@ -120,6 +120,22 @@ const LintSettings = (() => {
       react ? addRow(repo) : ruffRow(), adding?.kind === 'rule' ? levelRow(repo, adding) : null, adding?.kind === 'plugin' ? pluginRow(repo) : null];
   }
 
+  async function removeIgnore(repo, id) {
+    const r = await send('lint_ignore_remove', { repo: repo.name, id });
+    if (!r.ok) return;
+    repo.ignores = r.ignores;
+    paint();
+  }
+
+  const ignoreRow = (repo, ignore) => h('div', { class: 'st-row static group/row', 'data-lint-ignore': ignore.id },
+    h('span', { class: 'shrink-0 font-mono text-code', text: `${ignore.path}:${ignore.line}` }),
+    h('span', { class: 'shrink-0 text-body-small text-on-surface-variant', text: ignore.rule }), mono(ignore.code),
+    withId(M3.iconButton({ icon: 'delete', variant: 'quiet', label: 'Remove ignore line', onClick: () => removeIgnore(repo, ignore.id) }),
+      null, HOVER_SHOWN));
+
+  const ignoreRows = (repo) => (repo.ignores?.length ? repo.ignores.map((ignore) => ignoreRow(repo, ignore))
+    : [h('div', { class: 'st-row static', 'data-lint-row': 'no-ignores' }, h('span', { class: 'text-body-medium text-on-surface-variant', text: 'No ignored lines' }))]);
+
   function repoGroup(repo) {
     const words = FRAMEWORK_WORDS[repo.framework];
     const head = M3.header({ title: words ? `${repo.name} · ${words}` : repo.name, size: 'small',
@@ -128,16 +144,32 @@ const LintSettings = (() => {
       h('div', { class: 'st-list' }, builtinRow(repo), repositoryRow(repo), ...(words ? yoursRows(repo) : [])));
   }
 
+  const ignoreGroup = (repo) => h('section', { class: 'flex flex-col gap-2', 'data-lint-repo': repo.name }, M3.header({ title: repo.name }),
+    h('div', { class: 'st-list', 'data-lint-ignores': '' }, ...ignoreRows(repo)));
+
+  const showIgnores = (on) => { LS.ignores = on; paint(); };
+
+  const ignoresHead = () => h('div', { class: '-mx-4 flex items-center pl-2' },
+    M3.iconButton({ icon: 'arrow_back', variant: 'quiet', label: 'Back to Lint', onClick: () => showIgnores(false) }), M3.header({ title: 'Ignored lines', size: 'headline', level: 1 }));
+
+  const ignoresButton = () => h('div', { class: 'flex', 'data-lint-row': 'ignores-open' },
+    M3.button({ label: 'Ignored lines', variant: 'text', onClick: () => showIgnores(true) }));
+
+  function view() {
+    const head = LS.ignores ? ignoresHead() : pageHead('Lint');
+    if (!LS.data) return [head, h('p', { class: 'm-0 px-4 text-body-medium text-on-surface-variant', 'data-lint-empty': '', text: 'Lint settings are not available yet' })];
+    return LS.ignores ? [head, ...LS.data.repos.map(ignoreGroup)] : [head, ...LS.data.repos.map(repoGroup), ignoresButton()];
+  }
+
   function paint() {
-    if (!LS.host?.isConnected) return;
-    if (!LS.data) return LS.host.replaceChildren(h('p', { class: 'm-0 px-4 text-body-medium text-on-surface-variant', 'data-lint-empty': '', text: 'Lint settings are not available yet' }));
-    LS.host.replaceChildren(...LS.data.repos.map(repoGroup));
+    if (LS.host?.isConnected) LS.host.replaceChildren(...view());
   }
 
   function page() {
-    LS.host = h('div', { class: 'flex flex-col gap-4', 'data-lint': '' });
+    if (!LS.host?.isConnected) LS.ignores = false;
+    LS.host = h('div', { class: 'flex flex-col gap-4', 'data-lint': '' }, ...view());
     load();
-    return [pageHead('Lint'), LS.host];
+    return [LS.host];
   }
 
   return { page };

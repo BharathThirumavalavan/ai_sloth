@@ -153,7 +153,7 @@ permissions() {
       deny+=("Read($ef)" "Edit($ef)")
     done
   fi
-  deny+=(SendMessage)
+  deny+=(SendMessage AskUserQuestion)
   local p edits=()
   for p in "${ed[@]}"; do edits+=("Edit(/$p)"); done
   local own=(); while IFS= read -r x; do own+=("$x"); done < <(jq -r '.allow[]' <<<"$PJ")
@@ -306,7 +306,7 @@ ENVIRONMENT
 - No Plan page, no Things done page and no Scratchpad. The ai_sloth window shows the plan, every note and every
   report, and an answer too long for a note goes on the notepad or into a report file, with a short note that names
   it. Skip every step of your role card that makes or fills those three pages; the tool for page comments is switched
-  off; \`group.sh plan-shown\` and the Things done check of \`group.sh checked\` ask nothing of you.
+  off; \`group.sh checked\` asks for no Things done entry.
 - A picture with a note (\`--with <file.json>\`, drawn under the note's text) when words are hard to follow: how
   something moves or fails, numbers that compare or change, or the user asks for a diagram or to be walked through
   something. Answer those with a note picture, never a web page. The note's text still says the result. One question
@@ -333,7 +333,7 @@ ENVIRONMENT
 ## Approval cards (this outranks every other rule in this prompt about asking for or receiving a yes)
 
 In this task the user's yes is never a typed word. Typing "go" or "yes" approves nothing; a note or a plan that asks
-for a yes is refused; \`group.sh go\` and approve notes do not exist here.
+for a yes is refused.
 - Two levels of yes. The plan (WHAT): \`group.sh plan\` publishes it and puts its approval card on the user's screen
   by itself. The card shows the plan's table as it is (what changes, why, what else it changes), so a plan lists only
   work still to do, in the user's words: never a row that is already done, and never which session or which code does
@@ -439,7 +439,7 @@ team_section() {
 }
 
 words() {
-  grep -vE '^(\*\*)?(What happened:|What I need from you:|Nothing needed)(\*\*)?$|^\| *(Question *\| *Why I ask *\| *Answer changes *\| *Default|Action *\| *Why I ask) *\|$' <<<"$1" \
+  grep -vE '^(\*\*)?(What happened:|What I need from you:|Nothing needed)(\*\*)?$|^\| *Question *\| *Why I ask *\| *Answer changes *\| *Default *\|$' <<<"$1" \
     | sed -E 's/^[[:space:]]*[-*][[:space:]]+//; s/\*\*//g; s/\|/ /g; s/(^|[[:space:]])[-:]{3,}([[:space:]]|$)/ /g' | wc -w
 }
 
@@ -568,33 +568,8 @@ case "$cmd" in
     "$HC" rm "$issue-$role" >/dev/null 2>&1 || true
     launch "$role" "You were restarted. Read $G/notes/$role.md, then carry on with your role card." ;;
 
-  go)
-    ! sloth || die "go: in an ai_sloth task building starts when the user approves the plan's card: wait for '[from the user, card c<n> ...] Approve', then run group.sh do $issue c<n>"
-    n="${1:-}"; shift || true; words="$*"
-    [[ "$n" =~ ^[0-9]+$ ]] || die "point number required"; [ -n "$words" ] || die "quote the user's words"
-    [ -f "$G/points/$n.md" ] || die "write points/$n.md (the point's brief) first"
-    grep -q '^## May touch' "$G/points/$n.md" || die "points/$n.md needs a '## May touch' section listing the files"
-    plan_ok "$G/points/$n-plan.md"
-    [ "$(jq -r '.plan_point // empty' "$G/group.json")" = "$n" ] \
-      || die "the Plan page does not show point $n yet: publish it, then run group.sh plan-shown $issue $n"
-    printf '\nApproved for local edits: %s — "%s"\n' "$(now)" "$words" >>"$G/points/$n.md"
-    printf -- '- %s [coordinator] USER SAID GO on point %s: "%s"\n' "$(now)" "$n" "$words" >>"$G/decisions.md"
-    echo ok ;;
-
-  plan-shown)
-    n="${1:-}"; [[ "$n" =~ ^[0-9]+$ ]] || die "point number required"
-    ! sloth || { echo "ok (an ai_sloth task has no Plan page: the window shows the plan)"; exit 0; }
-    plan_ok "$G/points/$n-plan.md"
-    [ -n "$(jq -r '.plan // empty' "$G/group.json")" ] || die "no Plan page link in group.json (\"plan\"); publish the Plan page first"
-    jq --argjson n "$n" --arg at "$(now)" '.plan_point=$n | .plan_shown_at=$at' "$G/group.json" >"$G/group.json.tmp" && mv "$G/group.json.tmp" "$G/group.json"
-    printf -- '- %s [coordinator] plan for point %s shown on the Plan page\n' "$(now)" "$n" >>"$G/decisions.md"
-    echo ok ;;
-
   checked)
     n="${1:-}"; [[ "$n" =~ ^[0-9]+$ ]] || die "point number required"
-    sloth || [ -n "$(jq -r '.done // empty' "$G/group.json")" ] || die "no Things done page link in group.json (\"done\"); publish it first"
-    sloth || grep -q "id=\"point-$n\"" "$G/done.html" 2>/dev/null \
-      || die "done.html has no entry for point $n (an element with id=\"point-$n\"); add it and republish the Things done page"
     printf -- '- %s [coordinator] point %s checked and recorded in Things done\n' "$(now)" "$n" >>"$G/decisions.md"
     echo ok ;;
 
@@ -719,9 +694,9 @@ case "$cmd" in
     frame="${task:+Task: $task$'\n'}${asked:+You asked: \"$asked\"$'\n'}"
     is_worker "$from" || die "note: who it is from must be one of this task's sessions: $(roles | tr '\n' ' ')"
     [ -n "$text" ] || die "note: the text is missing (full plain sentences, in quotes)"
-    [ "$kind" != approve ] || ! sloth || die "note: in an ai_sloth task an approval is asked with a card, not a note: group.sh card $issue <spec.json>"
-    case "$kind" in info|question|approve|status) ;;
-      *) die "note: the kind must be info (a result or progress), question (a decision for the user), approve (an action waiting for the user's yes) or status (where things stand; the script builds it)" ;; esac
+    [ "$kind" != approve ] || die "note: an approval is asked with a card, not a note: group.sh card $issue <spec.json>"
+    case "$kind" in info|question|status) ;;
+      *) die "note: the kind must be info (a result or progress), question (a decision for the user) or status (where things stand; the script builds it)" ;; esac
     [ -z "$rep" ] || [ -e "$rep" ] || [ -e "$G/$rep" ] || die "note refused: report file $rep not found"
     [ -z "$rep" ] || [ -e "$rep" ] || rep="$G/$rep"
     if [ "$kind" = status ]; then
@@ -742,10 +717,8 @@ case "$cmd" in
       if [ -z "$plan" ]; then t+="| The plan | Not written yet | — | — |"$'\n'
       elif jq -e .agreed <<<"$st" >/dev/null; then t+="| The plan | ✅ ${plan#*, } | — | — |"$'\n'
       else t+="| The plan | ⏳ ${plan#*, } | — | — |"$'\n'; fi
-      if [ -n "$plan" ] && ! jq -e .agreed <<<"$st" >/dev/null && sloth; then
+      if [ -n "$plan" ] && ! jq -e .agreed <<<"$st" >/dev/null; then
         t+="**What I need from you:**"$'\n'"- ⏳ waiting for your answer on the approval card for the plan"
-      elif [ -n "$plan" ] && ! jq -e .agreed <<<"$st" >/dev/null; then
-        t+=$'**What I need from you:**\n| Question | Why I ask | Answer changes | Default |\n|---|---|---|---|\n| Go with this plan? | Nothing is built without your yes | Yes: the team starts on these changes, on this machine only. No: tell me what to change | Wait; nothing is built |'
       else t+="**Nothing needed**"; fi
       jq -nc --arg at "$(now)" --arg t "$t" --arg a "$asked" --arg n "$re" --arg form "$form" \
         '{at: $at, from: "coordinator", kind: "info", text: $t, report: null, by: "script"} + (if $a == "" then {} else {re: ($n | tonumber), asked: $a} end)
@@ -756,7 +729,7 @@ case "$cmd" in
     l1="$(head -1 <<<"$text")"
     bold() { [[ $l1 =~ ^\*\*[^*].*:\ .*[^*]\*\*$ ]] && [[ ! $l1 =~ ^\*\*(What\ happened|What\ I\ need|Nothing\ needed) ]] && [ "$(grep -oE '[A-Za-z]{2,}' <<<"$l1" | wc -l)" -ge 4 ]; }
     BOLD="The first line must be bold and give the task, then the result after a colon, for example: **Wrong technician in reminder emails: same cause as the texts bug**"
-    hint='The form (light markdown, one part per line):\n**<the task>: <the result>**\n**What happened:**\n- <up to 3 short bullets, or a small table>\n**What I need from you:**\n| Question | Why I ask | Answer changes | Default |\n|---|---|---|---|\n| <...> | <...> | <...> | <...> |\n(approve: | Action | Why I ask |; or instead the line **Nothing needed**)\n'
+    hint='The form (light markdown, one part per line):\n**<the task>: <the result>**\n**What happened:**\n- <up to 3 short bullets, or a small table>\n**What I need from you:**\n| Question | Why I ask | Answer changes | Default |\n|---|---|---|---|\n| <...> | <...> | <...> | <...> |\n(or instead the line **Nothing needed**)\n'
     [ "$kind" = info ] || form=""
     case "$form" in
       fix)
@@ -789,14 +762,10 @@ case "$cmd" in
       || p+=("More than 3 bullets under What happened. Keep 3, or put 3 or more things that share attributes in a small table.")
     grep -qE '^(\*\*)?(What I need from you:|Nothing needed)' <<<"$text" || p+=("Add a last part: '**What I need from you:**' with its table, or the line '**Nothing needed**'.")
     if [ "$kind" != info ] || [[ $text == *"?"* ]]; then
-      grep -qE '^(\*\*)?What I need from you:' <<<"$text" || p+=("A question or an approve goes under 'What I need from you:', not 'Nothing needed'.")
-      if [ "$kind" = approve ]; then
-        [[ $text == *"Action"* ]] || p+=("An approve needs an 'Action' column (the exact commit, push or post waiting for the user's yes).")
-      else
-        [[ $text == *"Why I ask"* ]] || p+=("A question needs a 'Why I ask' column (why only the user can decide this).")
-        [[ $text == *"Answer changes"* ]] || p+=("A question needs an 'Answer changes' column (what each answer changes).")
-        [ "$kind" != question ] || [[ $text == *"Default"* ]] || p+=("A question needs a 'Default' column (what you do if no answer comes; keep going on other work meanwhile).")
-      fi
+      grep -qE '^(\*\*)?What I need from you:' <<<"$text" || p+=("A question goes under 'What I need from you:', not 'Nothing needed'.")
+      [[ $text == *"Why I ask"* ]] || p+=("A question needs a 'Why I ask' column (why only the user can decide this).")
+      [[ $text == *"Answer changes"* ]] || p+=("A question needs an 'Answer changes' column (what each answer changes).")
+      [ "$kind" != question ] || [[ $text == *"Default"* ]] || p+=("A question needs a 'Default' column (what you do if no answer comes; keep going on other work meanwhile).")
     fi ;;
     esac
     claims="$(grep -iE "\b(server|service|app|site|frontend|backend|api|port|localhost)" <<<"$text" | grep -iE "\b(is|are|it.?s|now|stays?) (up|running|live|listening)\b|\b(up|running|listening) (at|on)\b|\bstarted\b" || true)"
@@ -916,28 +885,12 @@ case "$cmd" in
     { printf 'version: %s\nwritten: %s\n---\n' "$v" "$(now)"; printf '%s\n' "$text"; } >"$G/plan.md.tmp" && mv "$G/plan.md.tmp" "$G/plan.md"
     cp "$G/plan.md" "$G/plans/$v.md"
     printf -- '- %s [coordinator] plan version %s shown to the user, waiting for their yes\n' "$(now)" "$v" >>"$G/decisions.md"
-    if sloth; then
-      open="$("$PY" "$CARDS" list "$G" | jq -r '[.[] | select(.kind == "implement" and .newest and (.state | IN("waiting", "approved", "change")))][0].id // empty')"
-      "$PY" "$CARDS" plan-spec "$G" >"$G/cards.plan.json"
-      c="$("$PY" "$CARDS" new "$G" "$G/cards.plan.json" ${open:+--replaces "$open"})" || die "the plan's approval card could not be made: $(jq -r '.problems | join(" ")' <<<"$c")"
-      rm -f "$G/cards.plan.json"
-      jq -nc --arg at "$(now)" --argjson c "$c" '{at: $at, from: "coordinator", kind: "card", card: $c.id, version: $c.version}' >>"$G/inbox.jsonl"
-      echo "plan version $v is on the user's screen with its approval card $(jq -r .id <<<"$c"). Do not write a note about it. Wait for '[from the user, card $(jq -r .id <<<"$c") ...] Approve', then run: $0 do $issue $(jq -r .id <<<"$c")"
-      exit 0
-    fi
-    title="$(jq -r '.task_title // empty' "$G/group.json" 2>/dev/null || true)"
-    q="**${title:-This task}: $([ "$v" = 1 ] && echo "the plan is ready for your yes" || echo "the plan changed and needs your yes again")**
-**What happened:**
-- I $([ "$v" = 1 ] && echo wrote || echo changed) the plan: $rows change$([ "$rows" = 1 ] || echo s), in the table below. Nothing is built yet.
-$(awk '/^\| *What changes/{on=1} on && /^\|/{print} on && !/^\|/{on=0}' <<<"$text")
-**What I need from you:**
-| Question | Why I ask | Answer changes | Default |
-|---|---|---|---|
-| 1. Go with this plan? | Nothing is built without your yes | Yes: the team starts on these changes, on this machine only. No: tell me what to change | Wait; nothing is built |"
-    WORDS="$(WORDS_SKIP=plan words_for "$(grep -v '^| *What changes' <<<"$q")" | jq -r .line)"
-    jq -nc --arg at "$(now)" --arg t "$q${WORDS:+$'\n'$WORDS}" --argjson v "$v" \
-      '{at: $at, from: "coordinator", kind: "question", text: $t, report: null, by: "script", plan: $v}' >>"$G/inbox.jsonl"
-    echo "plan version $v is on the user's screen, and so is the question for their yes (built from the plan). Do not write a note about it; wait for the yes." ;;
+    open="$("$PY" "$CARDS" list "$G" | jq -r '[.[] | select(.kind == "implement" and .newest and (.state | IN("waiting", "approved", "change")))][0].id // empty')"
+    "$PY" "$CARDS" plan-spec "$G" >"$G/cards.plan.json"
+    c="$("$PY" "$CARDS" new "$G" "$G/cards.plan.json" ${open:+--replaces "$open"})" || die "the plan's approval card could not be made: $(jq -r '.problems | join(" ")' <<<"$c")"
+    rm -f "$G/cards.plan.json"
+    jq -nc --arg at "$(now)" --argjson c "$c" '{at: $at, from: "coordinator", kind: "card", card: $c.id, version: $c.version}' >>"$G/inbox.jsonl"
+    echo "plan version $v is on the user's screen with its approval card $(jq -r .id <<<"$c"). Do not write a note about it. Wait for '[from the user, card $(jq -r .id <<<"$c") ...] Approve', then run: $0 do $issue $(jq -r .id <<<"$c")" ;;
 
   inbox|inbox-new)
     f="$G/inbox.jsonl"; total=0; [ ! -f "$f" ] || total="$(wc -l <"$f")"
@@ -1204,7 +1157,7 @@ $(awk '/^\| *What changes/{on=1} on && /^\|/{print} on && !/^\|/{on=0}' <<<"$tex
   *) cat <<'USAGE'
 Session group helper: starts, refreshes, restarts and stops the herder sessions of one issue.
   group.sh team    <issue> <folder> [preset]                       start an ai_sloth task's sessions in that folder  group.sh restart <issue> <coordinator|builder|tester>   bring one session back with its history
-  group.sh note    <issue> <role> <info|question|approve> "<text>" [report-file] [re:N]   leave a note for the user (the only way up); re:N = it answers the user's message N
+  group.sh note    <issue> <role> <info|question> "<text>" [report-file] [re:N]   leave a note for the user (the only way up); re:N = it answers the user's message N
   group.sh note    <issue> coordinator status "<text>" [re:N]       where things stand: your line, then a table the script builds (each session, its plan row and progress)
   group.sh note    ... re:N [--form <kind> "<why>"]                ai_sloth: the reply's form follows the user's words (ask_kind.py); --form overrides it, logged
   group.sh doing   <issue> <role> <point> <step>/<total> "<what>"   say which step you are on (the window's and the status note's "3 of 5")
@@ -1214,8 +1167,6 @@ Session group helper: starts, refreshes, restarts and stops the herder sessions 
   group.sh inbox-new <issue>                                       print the notes not shown yet
   group.sh plan    <issue> [file]                                   publish the plan (new version, waiting for the user's yes); no file: is it agreed?
   group.sh title   <issue> "<plain task name>"                     the task name shown above every note
-  group.sh plan-shown <issue> <point-number>                        record that the Plan page now shows that point's plan
-  group.sh go      <issue> <point-number> <the user's words>       record "go" = approval for that point's local edits
 USAGE
      ;;
 esac

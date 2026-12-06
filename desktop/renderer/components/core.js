@@ -151,11 +151,13 @@
     return items[wrap ? (j + items.length) % items.length : Math.max(0, Math.min(items.length - 1, j))];
   }
 
-  function onArrows(el, items, choose) {
+  function onArrows(el, items, choose, { vertical = false } = {}) {
+    const steps = { ArrowRight: 1, ArrowLeft: -1, ...(vertical ? { ArrowDown: 1, ArrowUp: -1 } : {}) };
     el.addEventListener('keydown', (e) => {
       const i = items.indexOf(document.activeElement);
-      if (i < 0 || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return;
-      const next = arrowTarget(items, i, e.key === 'ArrowRight' ? 1 : -1);
+      if (i < 0 || !steps[e.key]) return;
+      if (vertical) e.preventDefault();
+      const next = arrowTarget(items, i, steps[e.key]);
       next.focus();
       choose(next);
     });

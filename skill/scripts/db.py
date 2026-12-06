@@ -173,11 +173,12 @@ def add_change(task_dir, who, what, action="update"):
 ALREADY_ALLOWED = "Already allowed"
 
 
-def add_activity(task_dir: Path, kind: str, session: str, what: str, answer: str, points_to: str | None = None) -> str:
+def add_activity(task_dir: Path, kind: str, session: str, line: dict) -> str:
     def go(c: sqlite3.Connection) -> str:
         step = c.execute("SELECT id FROM steps WHERE id = ?", (session,)).fetchone()
         return insert(c, "activity", {"step": step["id"] if step else None, "session": session, "kind": kind,
-                                      "what": what, "answer": answer, "points_to": points_to})
+                                      "what": line["what"], "answer": line["answer"],
+                                      "points_to": line.get("points_to")})
     return with_task(task_dir, go)
 
 

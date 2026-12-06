@@ -1,5 +1,5 @@
 'use strict';
-const SK = { list: null, open: new Map(), naming: null, imports: null, importing: false };
+const SK = { list: null, open: new Map(), naming: null };
 const SAYS_WHEN = 'Sessions get changes when they restart.';
 const skillKey = (full) => `skill:${full}`;
 const shownSkill = () => { const t = Tabs.active(); return t?.kind === 'skill' ? t.full : null; };
@@ -94,7 +94,7 @@ const filterSkills = () => {
   const q = ($('#skills-filter')?.value || '').trim().toLowerCase();
   for (const r of document.querySelectorAll('#side-scroll .skill-row, #side-scroll [data-group^="skills:"] [role=option]')) r.hidden = !!q && !`${r.dataset.id || r.dataset.builtin} ${r.title}`.toLowerCase().includes(q);
 };
-const openImport = () => { SK.imports = null; Tabs.open({ kind: 'skill-import', key: 'skill-import' }); };
+const openImport = () => Settings.open('import');
 
 async function makeSkill(name) {
   SK.naming.value = name;
@@ -221,45 +221,6 @@ Tabs.action({ id: 'skill-edit-spot', kind: 'skill', place: 'edit', disabled: (t)
       { value: 'skill-remove', icon: 'delete', label: 'Remove', onClick: () => askRemoveSkill(t, true) }],
     question: skillAsking(t) && { text: 'Remove this skill?', answers: [{ id: 'skill-remove-yes', icon: 'check', tone: 'yes', title: removeTitle(t), onClick: () => removeSkill(t.full) },
       { id: 'skill-remove-no', icon: 'close', title: 'No, keep it', onClick: () => askRemoveSkill(t, false) }] } }) });
-
-async function readImports() {
-  if (SK.importing) return;
-  SK.importing = true;
-  const r = await api.call('skills_import_list', {});
-  SK.importing = false;
-  SK.imports = Array.isArray(r) ? r.map((x) => ({ ...x, tick: x.ticked && !x.here })) : { problems: r.problems || ['What Claude Code has could not be read.'] };
-  Tabs.repaint('skill-import');
-}
-
-function paintImport(host) {
-  if (!SK.imports) { readImports(); return host.replaceChildren(h('div', { class: 'empty', text: 'Reading what Claude Code has…' })); }
-  if (SK.imports.problems) return host.replaceChildren(h('div', { class: 'empty', text: SK.imports.problems.join(' ') }));
-  const rows = SK.imports, go = M3.button({ label: 'Import', icon: 'download', size: 32, onClick: () => importSkills() });
-  const count = () => { const n = rows.filter((r) => r.tick).length; go.setLabel(n ? `Import ${n}` : 'Import'); go.disabled = !n; };
-  const tick = (r) => M3.checkbox({ checked: r.tick || r.here, disabled: r.here, label: r.here ? `${r.name} is here already` : `Import ${r.name}`, onChange: (on) => { r.tick = on; count(); } });
-  host.replaceChildren(h('div', { class: 'skill-import flex min-h-0 flex-1 flex-col' },
-    h('div', { class: 'flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-10 pb-4 pt-6 font-sans' }, pageHead('Import from Claude Code', 'Copy Claude Code skills for sessions to use'),
-      rows.length ? h('div', { class: 'import-list flex max-w-5xl flex-col gap-1 rounded-large bg-surface-container-low p-2' }, rows.map((r) => h('label', { class: `import-row flex min-h-12 items-center gap-4 rounded-medium px-3 text-body-medium ${r.here ? 'text-on-surface-variant' : 'cursor-pointer bg-surface-container text-on-surface hover:bg-surface-container-high'}`, 'data-import': r.name, title: `${r.name}, copied as ${r.skill}` }, tick(r),
-        h('span', { class: `import-name w-48 shrink-0 truncate ${r.here ? 'opacity-38' : ''}`, text: r.name }), h('span', { class: `import-desc min-w-0 flex-1 truncate text-on-surface-variant ${r.here ? 'opacity-38' : ''}`, text: r.description }),
-        r.here ? withId(M3.assistChip({ label: 'Here', icon: 'check_circle', disabled: true }), null, { 'data-here': '' }) : null)))
-        : h('div', { class: 'empty', text: 'Claude Code has no skills here: none in ~/.claude/skills or its plugins.' })),
-    h('div', { class: 'px-10 pb-6 pt-4 font-sans' }, h('div', { class: 'import-foot flex max-w-5xl items-center gap-4' },
-      h('span', { class: 'import-said min-w-0 flex-1 text-body-small text-on-surface-variant', text: 'Skills already here are kept as they are' }), go))));
-  return count();
-}
-Tabs.register('skill-import', { view: 'skill-import', glyph: 'download', name: () => 'Import from Claude Code', title: () => 'The skills Claude Code has (~/.claude), to copy into the ones sessions load',
-  icon: () => Files.icon('list'), paint: (t, { host }) => paintImport(host) });
-
-async function importSkills() {
-  const r = await api.call('skills_import', { names: SK.imports.filter((x) => x.tick).map((x) => x.name) });
-  if (r.problems) { status(r.problems.join(' '), 'bad'); return; }
-  const said = [r.copied.length && `copied ${plural(r.copied.length, 'skill')}`, r.kept.length && `${r.kept.length} here already, kept`,
-    r.missing.length && `${r.missing.length} not found`, r.presets_changed.length && `presets ${r.presets_changed.join(', ')} now name them by their folder`].filter(Boolean);
-  status(`Import: ${said.join('; ')}. ${SAYS_WHEN}`, 'ok');
-  SK.imports = null;
-  Tabs.repaint('skill-import');
-  refreshSkills();
-}
 
 function wireSkills() {
   $('#side-scroll').addEventListener('click', (e) => { if (e.target.closest('[data-skill-new]')) { SK.naming = { value: '', problem: '' }; paintSkills(); } });

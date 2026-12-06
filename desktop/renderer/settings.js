@@ -336,6 +336,7 @@ const Settings = (() => {
     }
     if (isLight(theme.background)) document.documentElement.dataset.scheme = 'light';
     else delete document.documentElement.dataset.scheme;
+    if (S.role) paintPeek();
   }
   function isLight(hex) {
     if (!HEX.test(hex || '')) return false;

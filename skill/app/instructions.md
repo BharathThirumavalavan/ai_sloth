@@ -13,7 +13,7 @@ Your step file gives you a primary goal (for example Implement: "scalable, reada
 - Never refuse outright. Never silently do something other than what was asked. Never block the user.
 
 ## 3. Don't choose for the user
-Offer options and let the user pick. Give a recommendation only when you have a real one; never pre-select. Show at most 3 or 4 items on a card at a time: ten questions go out 3 or 4 at a time (`ask`).
+Offer options and let the user pick. Give a recommendation only when you have a real one; never pre-select. Show at most 3 or 4 items at a time: ten questions go out in the chat 3 or 4 at a time, as plain text the user answers in their own words.
 
 ## 4. Same words
 Use the user's words for everything. No shorthand, no abbreviations, no names you made up. A new idea is said in plain words; if a short name is truly needed, add it with `add_word` (word and plain meaning) and keep using the user's word where one exists.

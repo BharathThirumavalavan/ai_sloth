@@ -1,4 +1,26 @@
 #!/usr/bin/env python3
+import ast
+import difflib
+import hashlib
+import html
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cards
+import disk
+import lint_adapter
+import settings as SET
+
 HELP = """The user's global notepads (ai_sloth): guidelines for every task and every session, and the rules checked in them.
 
 A notepad is one Markdown (.md) or HTML (.html) file in <settings folder>/notepads/ (settings.notepads_dir), named for
@@ -22,31 +44,10 @@ exact text through (approach/extra.json, kind "rule").
   rules.py lint-repo <group> [repo]         every lint rule that holds, over each whole task repository (or the one
                                             named); kept as <group>/lint-repo.json (JSON)
   rules.py lint-report <group>              the last lint-repo as a Markdown report, with the name of its notepad (JSON)
-  rules.py baseline <group>                 when the task folder is made: lint-repo plus each repository's lint and build
-                                            commands (app/lint.json), kept as <group>/build-baseline.json
+  rules.py baseline <group>                 when the task folder is made: the three lint sets (lint_adapter) plus each
+                                            repository's build command (app/lint.json), kept as <group>/build-baseline.json
   rules.py build-check <group>              the end of Implement: the same, only what is new since the baseline counts;
                                             kept as <group>/build-check.json (JSON; exit 0 passed, 1 problems)"""
-import ast
-import difflib
-import hashlib
-import html
-import json
-import os
-import re
-import shlex
-import shutil
-import subprocess
-import sys
-import tempfile
-from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import cards
-import disk
-import settings as SET
-
 TEMPLATES = Path(__file__).resolve().parents[1] / "notepads"
 FIRST_SHIPPED = ("Code guidelines.md", "Lint guidelines.md", "Planning guidelines.md", "Prettier guidelines.md")
 FORMATS = ("md", "html")
@@ -851,10 +852,16 @@ def run_command(repo, command):
 def build_state(g):
     out = {}
     for repo in [f for f in cards.folders(g) if (Path(f) / ".git").exists()]:
-        lint = lint_repo(repo)
-        out[repo] = {"lint": sorted({f"{f['rule']} {f['path']} {f['text']}" for f in lint["findings"]}), "missing": lint["missing"],
-                     "commands": {name: {"command": cmd, **run_command(repo, cmd)} for name, cmd in repo_commands(repo)}}
+        got = lint_adapter.run_sets(Path(repo))
+        out[repo] = {"lint": lint_adapter.keys_by_set(got), "missing": got["missing"],
+                     "commands": {name: {"command": cmd, **run_command(repo, cmd)}
+                                  for name, cmd in repo_commands(repo) if name == "build"}}
     return out
+
+
+def baseline_lint(was: dict) -> dict:
+    lint = was.get("lint")
+    return lint if isinstance(lint, dict) else {}
 
 
 def baseline(g):
@@ -875,7 +882,7 @@ def build_check(g):
             failed = c["code"] not in (0, None) and (old.get("code") in (0, None) or bool(new))
             cmds.append({"name": name, "command": c["command"], "code": c["code"], "passed": not failed, "new": new,
                          **({"output": c["tail"]} if failed else {}), **({"missing": c["missing"]} if "missing" in c else {})})
-        lint_new = [k for k in now["lint"] if k not in was.get("lint", [])]
+        lint_new = [k for s, keys in now["lint"].items() for k in keys if k not in baseline_lint(was).get(s, [])]
         repos.append({"repo": repo, "folder": os.path.relpath(repo, cards.folders(g)[0]), "lint_new": lint_new, "missing": now["missing"],
                       "commands": cmds, "passed": not lint_new and all(c["passed"] for c in cmds)})
     out = {"at": cards.now(), "baseline": base is not None, "passed": all(r["passed"] for r in repos), "repos": repos}

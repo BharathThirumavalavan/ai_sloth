@@ -6,7 +6,7 @@ const readline = require('node:readline');
 const nodeNet = require('node:net');
 const { spawn, execFile } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
-const { ptySocket } = require('./ptyhost');
+const { ptySocket, watchHost } = require('./ptyhost');
 
 if (process.argv.includes('--pty-host')) {
   app.disableHardwareAcceleration();
@@ -28,6 +28,20 @@ if (app.isPackaged && cliArgs.length && !cliArgs.some((a) => a.startsWith('--gro
   process.exit(r.status ?? 1);
 }
 
+function loginShellEnv() {
+  try {
+    const out = require('node:child_process').execFileSync(process.env.SHELL || '/bin/bash', ['-ilc', 'printf "\\0sloth-env\\0"; command env -0'],
+      { encoding: 'utf8', timeout: 10000, stdio: ['ignore', 'pipe', 'ignore'] });
+    const vars = Object.fromEntries(out.split('\0sloth-env\0').pop().split('\0').filter((l) => l.includes('='))
+      .map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]).filter(([k]) => !['_', 'SHLVL', 'PWD', 'OLDPWD'].includes(k)));
+    const dirs = [...new Set([...(vars.PATH || '').split(':'), ...(process.env.PATH || '').split(':')].filter(Boolean))];
+    Object.assign(process.env, { ...vars, ...process.env, PATH: dirs.join(':') });
+  } catch (error) {
+    errors.record('login-shell-env', error);
+  }
+}
+loginShellEnv();
+
 const HOME = os.homedir();
 const RENDERER = path.join(__dirname, 'renderer');
 const FONTS = [...['jetbrains-mono', 'quicksand'].map((f) => path.join(__dirname, 'node_modules/@fontsource', f, 'files')),
@@ -42,7 +56,8 @@ const PYTHON = process.env.AI_SLOTH_PY || [path.join(ROOT, 'python/bin/python3')
 const secrets = require('./secret_store')(PYTHON);
 const HC = process.env.HC || path.join(SKILL, 'scripts/hc');
 const WEB = /^https?:\/\//i;
-const COMMANDS = new Set(['notes_list', 'note_add', 'note_do', 'taskdocs_list', 'taskdoc_read', 'taskdoc_add', 'taskdoc_save', 'files_exist', 'comments_list', 'comment_add', 'comment_do', 'review_submit', 'whiteboard_load', 'whiteboard_save', 'state', 'team', 'peek', 'diff', 'send', 'answer', 'card_answer', 'permission_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'notepads_list', 'notepad_read', 'notepad_write', 'notepad_new', 'notepad_remove', 'notepad_check', 'rules_show', 'lint_repo', 'skills_list', 'skill_read', 'skill_save', 'skill_new', 'skill_remove', 'skill_usage', 'skills_import_list', 'skills_import','files_list', 'files_paths', 'files_read', 'files_write', 'files_new', 'files_move', 'files_delete', 'doc_read', 'search', 'replace', 'scm', 'commit_files', 'scm_pull', 'scm_sync', 'scm_fetch', 'scm_remotes', 'scm_push', 'scm_commit', 'scm_undo_commit', 'scm_rebase_abort', 'scm_branches', 'scm_checkout', 'scm_rename_branch', 'scm_delete_branch', 'scm_delete_remote_branch', 'scm_merge', 'scm_rebase', 'scm_remote_add', 'scm_remote_remove', 'scm_tag', 'scm_tag_delete', 'scm_push_tags', 'scm_stashes', 'scm_stash', 'scm_stash_do', 'scm_stash_clear', 'scm_stash_files', 'scm_worktrees', 'scm_worktree_add', 'scm_worktree_remove', 'scm_stage', 'scm_unstage', 'scm_discard', 'scm_ignore', 'settings_get', 'settings_check', 'settings_card', 'settings_do', 'steps_list', 'step_edit', 'progress_list', 'step_flow', 'step_start', 'step_back', 'step_glance', 'build_check', 'publish_card', 'publish_run', 'ask_cards', 'ask_answer', 'address_read', 'words_list', 'word_do', 'words_in', 'decisions_list', 'learnings_list', 'learning_do', 'secrets_status']);
+const LINT_PICKS = { lint_choose_file: 'Your lint rules file', lint_rule_add: 'A lint rule to add (one .js file)' };
+const COMMANDS = new Set(['notes_list', 'note_add', 'note_do', 'taskdocs_list', 'taskdoc_read', 'taskdoc_add', 'taskdoc_save', 'files_exist', 'comments_list', 'comment_add', 'comment_do', 'review_submit', 'whiteboard_load', 'whiteboard_save', 'state', 'team', 'peek', 'diff', 'send', 'answer', 'card_answer', 'permission_answer', 'answer_question', 'pad_add', 'pad_remove', 'pad_edit', 'notepads_list', 'notepad_read', 'notepad_write', 'notepad_new', 'notepad_remove', 'notepad_check', 'rules_show', 'lint_repo', 'skills_list', 'skill_read', 'skill_save', 'skill_new', 'skill_remove', 'skill_usage', 'import_list', 'import_run', 'restart_all', 'help_pages', 'lint_settings', 'lint_builtin_switch', 'lint_choose_file', 'lint_convert', 'lint_rule_add', 'lint_plugin_add', 'lint_rule_switch', 'lint_rule_remove', 'lint_ignores', 'lint_ignore_remove', 'files_list', 'files_paths', 'files_read', 'files_write', 'files_new', 'files_move', 'files_delete', 'doc_read', 'search', 'replace', 'scm', 'commit_files', 'scm_pull', 'scm_sync', 'scm_fetch', 'scm_remotes', 'scm_push', 'scm_commit', 'scm_undo_commit', 'scm_rebase_abort', 'scm_branches', 'scm_checkout', 'scm_rename_branch', 'scm_delete_branch', 'scm_delete_remote_branch', 'scm_merge', 'scm_rebase', 'scm_remote_add', 'scm_remote_remove', 'scm_tag', 'scm_tag_delete', 'scm_push_tags', 'scm_stashes', 'scm_stash', 'scm_stash_do', 'scm_stash_clear', 'scm_stash_files', 'scm_worktrees', 'scm_worktree_add', 'scm_worktree_remove', 'scm_stage', 'scm_unstage', 'scm_discard', 'scm_ignore', 'settings_get', 'settings_check', 'settings_card', 'settings_do', 'steps_list', 'step_edit', 'progress_list', 'step_flow', 'step_start', 'step_back', 'step_glance', 'build_check', 'publish_card', 'publish_run', 'ask_cards', 'ask_answer', 'address_read', 'words_list', 'word_do', 'words_in', 'decisions_list', 'learnings_list', 'learning_do', 'secrets_status', 'board']);
 const ICON = path.join(__dirname, 'icon.png');
 const OPENABLE = /\.(md|txt|log|json|jsonl|csv|diff|patch|html?|pdf|png|jpe?g|gif|webp|bmp|mp4|m4v|mov|webm|mkv|avi|ogv)$/i;
 const KINDS = { image: /\.(png|jpe?g|gif|webp|bmp|svg|avif|heic)$/i, video: /\.(mp4|m4v|mov|webm|mkv|avi|ogv)$/i };
@@ -178,13 +193,9 @@ function watchTasksList() {
 let terminalWatch = null;
 function watchTerminals() {
   if (terminalWatch) return;
-  const socket = terminalWatch = nodeNet.createConnection(ptySocket());
-  const lines = readline.createInterface({ input: socket });
-  lines.on('line', (line) => {
-    try { const m = JSON.parse(line); if (m.changed) tellWindows('terminals:changed', { name: m.changed, status: m.status || null }); } catch (e) { errors.record('terminal watch', e); }
-  });
-  socket.on('connect', () => socket.write(`${JSON.stringify({ cmd: 'watch' })}\n`));
-  socket.on('error', () => {});
+  const socket = terminalWatch = watchHost(ptySocket(),
+    (m) => m.changed && tellWindows('terminals:changed', { name: m.changed, status: m.status || null }),
+    (e) => errors.record('terminal watch', e));
   socket.on('close', () => { if (terminalWatch === socket) terminalWatch = null; });
 }
 
@@ -445,9 +456,16 @@ function handlers() {
     const { folder, issue } = ctxOf(e);
     return { folder, issue, home: HOME, app: APP_NAME };
   });
-  handle('bridge', (e, cmd, args) => {
+  handle('bridge', async (e, cmd, args) => {
     const ctx = ctxOf(e);
     if (!ctx || !COMMANDS.has(cmd)) return { error: `unknown request: ${cmd}` };
+    if (cmd === 'restart_all') return restartAll();
+    if (LINT_PICKS[cmd] && !args.file) {
+      const file = (await dialog.showOpenDialog(ctx.win, { title: LINT_PICKS[cmd], properties: ['openFile'] })).filePaths[0];
+      if (!file) return { ok: false, status: 'No file was chosen.' };
+      if (cmd === 'lint_rule_add') return { ok: true, file };
+      args = { ...args, file };
+    }
     if (cmd === 'send' || (cmd === 'pad_add' && args.files)) {
       const paths = (args.files || []).flatMap((f) => [f.path, ...(f.frames || [])]);
       if (!paths.every((p) => typeof p === 'string' && inside(ctx.attachments, p))) return { ok: false, status: `Not ${cmd === 'send' ? 'sent' : 'saved'}: an attachment is not in this group's folder.` };
@@ -566,6 +584,15 @@ function handlers() {
   const rootOf = (ctx) => path.dirname(ctx.folder);
   const cli = (ctx, args, input, timeout, env = {}) => run(process.env.AI_SLOTH_CLI || process.env.AI_SLOTH_BIN || path.join(__dirname, 'ai_sloth'), args,
     { AI_SLOTH_NO_WINDOW: '1', SHARED_SPACE_ROOT: rootOf(ctx), ...env }, input, timeout);
+  const restartAll = async () => {
+    for (const ctx of windows.values()) {
+      for (const role of rolesIn(ctx.folder)) {
+        if ((await run(HC, ['kill', `${ctx.issue}-${role}`])).ok) await cli(ctx, ['resume', ctx.issue, role], null, 60000);
+      }
+    }
+    setImmediate(() => { app.relaunch(); app.exit(0); });
+    return { ok: true, status: 'Restarting ai_sloth; running sessions come back with their history.' };
+  };
   const groupOf = (f) => { try { return JSON.parse(fs.readFileSync(path.join(f, 'group.json'), 'utf8')); } catch { return null; } };
   const taskFolder = (ctx, issue) => {
     const name = path.basename(String(issue || '')), folder = path.join(rootOf(ctx), name);

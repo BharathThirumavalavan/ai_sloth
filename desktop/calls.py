@@ -16,7 +16,7 @@ GROUP = Path(db.__file__).resolve().parent / "group.sh"
 WORD = re.compile(r"[a-z][a-z0-9-]{0,40}")
 
 
-def group_sh(issue, g, args, timeout=120):
+def group_sh(issue: str, g: str | Path, args: list, timeout: int = 120) -> tuple:
     try:
         r = subprocess.run([str(GROUP), args[0], issue, *args[1:]], capture_output=True, text=True, timeout=timeout,
                            env={**os.environ, "SHARED_SPACE_ROOT": str(Path(g).parent), "AI_SLOTH_NO_WINDOW": "1"})
@@ -30,12 +30,14 @@ def last_line(*texts):
     return re.sub(r"^error: ", "", lines[-1]) if lines else ""
 
 
-def step_call(issue, g, args, done):
+def step_call(issue: str, g: str | Path, args: list, done: str) -> dict:
     bad = [a for a in args if not isinstance(a, str) or not WORD.fullmatch(a)]
     if bad:
         return {"ok": False, "status": f"Not done: {bad[0]!r} is not a flow, size or step name."}
     code, out, err = group_sh(issue, g, args)
-    return {"ok": code == 0, "status": last_line(out) or done if code == 0 else f"Not done: {last_line(err, out) or 'no reason given'}"}
+    if code == 0:
+        return {"ok": True, "status": last_line(out) or done}
+    return {"ok": False, "status": f"Not done: {last_line(err, out) or 'no reason given'}"}
 
 
 def step_flow(issue, g, flow, size):
@@ -52,7 +54,9 @@ def step_back(issue, g, to, why=""):
     if not isinstance(why, str) or not why.strip() or len(why) > 2000:
         return {"ok": False, "status": "Not done: say why it goes back, in 2000 characters at most."}
     code, out, err = group_sh(issue, g, ["back", to, why.strip()])
-    return {"ok": code == 0, "status": last_line(out) if code == 0 else f"Not done: {last_line(err, out) or 'no reason given'}"}
+    if code == 0:
+        return {"ok": True, "status": last_line(out)}
+    return {"ok": False, "status": f"Not done: {last_line(err, out) or 'no reason given'}"}
 
 
 def step_glance(issue, g):

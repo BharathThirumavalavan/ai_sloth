@@ -97,14 +97,14 @@ test('the Rules part is kept as the side bar\'s part; its rules tab is one in th
   assert.deepEqual(keys(Layout.layoutOf(JSON.parse(JSON.stringify(l))), 'g2'), 'rules');
 });
 
-test('the Skills part is kept as the side bar\'s part; a skill\'s tab opens again from a saved layout; the import list is one in the window', () => {
+test('the Skills part is kept as the side bar\'s part; a skill\'s tab opens again from a saved layout; the rules page is one in the window', () => {
   assert.equal(Layout.layoutOf({ activity: 'skills' }).activity, 'skills');
   assert.deepEqual(Layout.ACTIVITIES.slice(-2), ['skills', 'settings'], 'the last part of the strip, after Rules; then the gear');
   let l = Layout.open(Layout.layoutOf({}), { kind: 'skill', key: 'skill:aisloth:review', full: 'aisloth:review' });
-  l = Layout.open(l, { kind: 'skill-import', key: 'skill-import' });
-  l = Layout.split(l, 'g1', 'skill-import', 'right');
+  l = Layout.open(l, { kind: 'rules', key: 'rules' });
+  l = Layout.split(l, 'g1', 'rules', 'right');
   const back = Layout.layoutOf(JSON.parse(JSON.stringify(l)));
-  assert.deepEqual([back.groups[0].tabs[1], keys(back, 'g2')], [{ kind: 'skill', key: 'skill:aisloth:review', full: 'aisloth:review' }, 'skill-import']);
+  assert.deepEqual([back.groups[0].tabs[1], keys(back, 'g2')], [{ kind: 'skill', key: 'skill:aisloth:review', full: 'aisloth:review' }, 'rules']);
   assert.deepEqual(keys(Layout.layoutOf({ groups: [{ id: 'g1', tabs: [{ kind: 'skill', key: 'skill:x' }] }] }), 'g1'), '', 'a skill tab without its skill is dropped');
 });
 
@@ -455,4 +455,15 @@ test('the pty host tells a watcher when a terminal starts and when it ends', asy
   watcher.destroy();
   runner.destroy();
   server.close();
+});
+
+test('watching terminals with no pty host running reports the error instead of crashing', async () => {
+  const os = require('node:os'), fs = require('node:fs'), path = require('node:path');
+  const where = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'slp-')), 'pty.sock'), crashes = [], said = [];
+  const crash = (e) => crashes.push(e.message);
+  process.on('uncaughtException', crash);
+  require('../ptyhost.js').watchHost(where, () => {}, (e) => said.push(e.code));
+  await waitFor(() => said.length);
+  process.off('uncaughtException', crash);
+  assert.deepEqual({ said, crashes }, { said: ['ENOENT'], crashes: [] });
 });

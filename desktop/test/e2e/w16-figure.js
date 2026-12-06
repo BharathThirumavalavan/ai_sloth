@@ -9,7 +9,7 @@ module.exports = (step, T) => {
 
   const put = (md) => T.js(`
     document.querySelector('#w16-box')?.remove();
-    const box = Object.assign(document.createElement('div'), { id: 'w16-box', className: 'md' });
+    const box = Object.assign(document.createElement('div'), { id: 'w16-box', className: 'md e2e-scratch' });
     box.style.cssText = 'position: fixed; inset: 60px 80px auto 80px; max-height: calc(100vh - 120px); overflow: auto; z-index: 9999; display: grid; gap: 16px; padding: 16px; background: var(--bg); border: 1px solid var(--edge); border-radius: 8px';
     for (const [tag, attrs, text] of MD.markdown(${JSON.stringify(md)})) {
       const f = document.createElement(tag);

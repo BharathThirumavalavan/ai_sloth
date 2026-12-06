@@ -48,6 +48,26 @@ function noteEditor(text, onSave) {
   return [box, h('div', { class: 'flex justify-end' }, M3.button({ label: 'Save', size: 32, onClick: save }))];
 }
 
+function learningState(l) {
+  const id = `learning:${l.id}`, editing = NOTES.editing === id, stopped = !l.in_use, kept = l.scope === 'repository' || l.scope === 'everyone';
+  const keepScope = kept ? l.scope : l.repository ? 'repository' : 'everyone';
+  const keep = (scope) => () => noteDo('learning_do', { id: l.id, action: 'keep', scope }, { id: l.id, action: 'stop' });
+  return { id, editing, stopped, kept, keepScope, keep, canKeep: (stopped || !kept) && !editing, using: !stopped && !editing };
+}
+
+function learningMore(l, s) {
+  const items = [s.canKeep && s.keepScope === 'repository' && !s.kept && { label: 'Keep for everyone', icon: 'public', onClick: s.keep('everyone') },
+    s.using && { label: 'Edit', icon: 'edit', onClick: noteEdit(s.id) },
+    s.using && { label: 'Stop keeping', icon: 'block', onClick: () => noteDo('learning_do', { id: l.id, action: 'stop' }, { id: l.id, action: 'keep' }) }].filter(Boolean);
+  const more = items.length > 0 && M3.iconButton({ icon: 'more_vert', label: 'More actions', onClick: () => M3.menu({ label: 'Learning actions', items }).open(more) });
+  return more;
+}
+
+function learningBody(l, s) {
+  if (s.editing) return h('div', { class: 'flex flex-1 flex-col gap-2' }, noteEditor(l.body, (body) => noteDo('learning_do', { id: l.id, action: 'edit', body })));
+  return h('span', { class: `flex-1${s.stopped ? ' text-on-surface-variant' : ''}`, text: l.body });
+}
+
 const NOTE_PAINT = {
   words: (words) => words.map((w) => {
     const id = `word:${w.word}`;
@@ -56,19 +76,11 @@ const NOTE_PAINT = {
         !w.readOnly && onHover(M3.button({ label: 'Change', variant: 'text', size: 28, onClick: noteEdit(id) }))));
   }),
   learnings: (rows) => rows.map((l) => {
-    const id = `learning:${l.id}`, editing = NOTES.editing === id, where = l.scope === 'everyone' ? 'everyone' : 'this repository';
-    const stopped = !l.in_use, kept = l.scope === 'repository' || l.scope === 'everyone', canKeep = (stopped || !kept) && !editing, using = !stopped && !editing;
-    const keepScope = kept ? l.scope : l.repository ? 'repository' : 'everyone';
-    const keep = (scope) => () => noteDo('learning_do', { id: l.id, action: 'keep', scope }, { id: l.id, action: 'stop' });
-    const items = [canKeep && keepScope === 'repository' && !kept && { label: 'Keep for everyone', icon: 'public', onClick: keep('everyone') },
-      using && { label: 'Edit', icon: 'edit', onClick: noteEdit(id) },
-      using && { label: 'Stop keeping', icon: 'block', onClick: () => noteDo('learning_do', { id: l.id, action: 'stop' }, { id: l.id, action: 'keep' }) }].filter(Boolean);
-    const more = items.length > 0 && M3.iconButton({ icon: 'more_vert', label: 'More actions', onClick: () => M3.menu({ label: 'Learning actions', items }).open(more) });
-    return noteRow(h('div', { class: 'flex items-start gap-2' }, M3.icon('lightbulb', { size: 18, cls: stopped ? 'text-on-surface-variant' : 'text-task' }),
-      editing ? h('div', { class: 'flex flex-1 flex-col gap-2' }, noteEditor(l.body, (body) => noteDo('learning_do', { id: l.id, action: 'edit', body })))
-        : h('span', { class: `flex-1${stopped ? ' text-on-surface-variant' : ''}`, text: l.body }),
-      kept && !stopped && !editing && M3.statusBadge({ role: 'success', label: `kept · ${where}`, icon: null, small: true }),
-      canKeep && M3.tooltip(M3.button({ label: 'Keep', variant: 'tonal', size: 28, onClick: keep(keepScope) }), keepScope === 'everyone' ? 'Keep for everyone' : 'Keep for this repository'),
+    const s = learningState(l), more = learningMore(l, s);
+    return noteRow(h('div', { class: 'flex items-start gap-2' }, M3.icon('lightbulb', { size: 18, cls: s.stopped ? 'text-on-surface-variant' : 'text-task' }),
+      learningBody(l, s),
+      s.kept && !s.stopped && !s.editing && M3.statusBadge({ role: 'success', label: `kept · ${l.scope === 'everyone' ? 'everyone' : 'this repository'}`, icon: null, small: true }),
+      s.canKeep && M3.tooltip(M3.button({ label: 'Keep', variant: 'tonal', size: 28, onClick: s.keep(s.keepScope) }), s.keepScope === 'everyone' ? 'Keep for everyone' : 'Keep for this repository'),
       more && onHover(more)),
     noteSub(l.from_address && `from ${l.from_address}`, l.at && `· ${noteWhen(l.at)}`));
   }),

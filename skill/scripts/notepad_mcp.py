@@ -514,12 +514,9 @@ def answer_card(g, cid, n, typed=""):
         elif card["kind"] == "push_back":
             said = f"You took the advice: {b['better']}."
             db.add_decision(g, what=b["better"], reason=b["why"], by="user")
-        elif card["kind"] in SKILL_ANSWERS:
-            ok, said = SKILL_ANSWERS[card["kind"]](g, b, n)
-            if not ok:
-                return False, said
-        elif card["kind"] in session_tools.card_tools.ANSWERS:
-            done, said = session_tools.card_tools.ANSWERS[card["kind"]](g, b, n, typed)
+        elif card["kind"] in SKILL_ANSWERS or card["kind"] in session_tools.card_tools.ANSWERS:
+            done, said = (SKILL_ANSWERS[card["kind"]](g, b, n) if card["kind"] in SKILL_ANSWERS
+                          else session_tools.card_tools.ANSWERS[card["kind"]](g, b, n, typed))
             if not done:
                 return False, said
         else:
@@ -529,7 +526,7 @@ def answer_card(g, cid, n, typed=""):
     db.add_change(g, "user", f"card:{cid}", "update")
     if card["kind"] in ("plan", "cases"):
         picked = card["options"][n - 1] + (f": {typed.strip()}" if typed.strip() else "")
-        db.add_activity(g, card["kind"], str(card.get("by", "")).removeprefix("agent:"), card["title"], picked, f"card:{cid}")
+        db.add_activity(g, card["kind"], str(card.get("by", "")).removeprefix("agent:"), {"what": card["title"], "answer": picked, "points_to": f"card:{cid}"})
     if card["kind"] == "user_skill" and n == 1:
         import user_skills
         user_skills.ask_restart(g, b)

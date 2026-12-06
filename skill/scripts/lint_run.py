@@ -5,10 +5,10 @@ from pathlib import Path
 import cards
 import comments
 import db
+import lint_adapter
 import rules
 import step_files
 
-APP_CHECK = "the app's lint check"
 SHOWN = 50
 
 
@@ -27,36 +27,26 @@ def repositories_to_check(g: Path, step: dict | None, repository: str) -> tuple:
     return changed, "" if changed else "No repository has changed in this step, so there is nothing to lint."
 
 
-def app_findings(repo: str) -> tuple:
-    lint = rules.lint_repo(repo)
-    found = [{"rule": f["rule"], "path": f["path"], "line": f["lines"][0], "message": f["what"],
-              "key": f"{f['rule']} {f['path']} {f['text']}"} for f in lint["findings"]]
-    return found, lint["missing"]
-
-
 def save_run(g: Path, step: dict | None, run: dict, found: list, known: set) -> dict:
     fields = ("rule", "path", "line", "message")
-    marked = [{**{k: f[k] for k in fields}, "baseline": int(f["key"] in known)} for f in found]
+    marked = [{**{k: f[k] for k in fields}, "baseline": int(lint_adapter.key(f) in known)} for f in found]
     run_id = db.add_lint_run(g, step, run, marked)
+    ids = db.with_task(g, lambda c: db.rows(c, "SELECT id FROM lint_findings WHERE run = ? ORDER BY rowid", (run_id,)))
+    marked = [{"id": i["id"], **f} for i, f in zip(ids, marked, strict=True)]
     new = [f for f in marked if not f["baseline"]]
     return {"run": run_id, "command": run["command"], "exit_code": run["exit_code"], "new": new[:SHOWN],
             "new_total": len(new), "in_baseline": len(marked) - len(new)}
 
 
 def lint_repository(g: Path, step: dict | None, repo: str, before: dict) -> dict:
-    name = Path(repo).name
-    found, missing = app_findings(repo)
-    app_run = {"repository": name, "command": APP_CHECK, "exit_code": int(bool(found))}
-    runs = [save_run(g, step, app_run, found, set(before.get("lint", [])))]
-    commands = [c for kind, c in rules.repo_commands(repo) if kind == "lint"]
-    if not commands:
-        missing.append(f"no lint command for {name}")
-    for command in commands:
-        out = rules.run_command(repo, command)
-        missing += [out["missing"]] if "missing" in out else []
-        lines = [{"rule": command, "path": "", "line": None, "message": k, "key": k} for k in out["keys"]]
-        known = set(before.get("commands", {}).get("lint", {}).get("keys", []))
-        runs.append(save_run(g, step, {"repository": name, "command": command, "exit_code": out["code"]}, lines, known))
+    name, got = Path(repo).name, lint_adapter.run_sets(Path(repo))
+    known = {k for keys in rules.baseline_lint(before).values() for k in keys}
+    runs = []
+    for lint_set in got["ran"]:
+        found = [f for f in got["findings"] if f["set"] == lint_set]
+        run = {"repository": name, "command": lint_adapter.CHECK[lint_set], "exit_code": int(bool(found))}
+        runs.append(save_run(g, step, run, found, known))
+    missing = got["missing"] + ([] if lint_adapter.lint_commands(Path(repo)) else [f"no lint command for {name}"])
     return {"repository": name, "runs": runs, "missing": missing}
 
 

@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
+const readline = require('node:readline');
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 const SCROLLBACK = 5000;
@@ -217,6 +218,15 @@ function connection(sock, host) {
   });
 }
 
+function watchHost(where, onMessage, onError) {
+  const socket = net.createConnection(where);
+  readline.createInterface({ input: socket })
+    .on('line', (line) => { try { onMessage(JSON.parse(line)); } catch (e) { onError(e); } })
+    .on('error', onError);
+  socket.on('connect', () => socket.write(`${JSON.stringify({ cmd: 'watch' })}\n`));
+  return socket;
+}
+
 function serve(where = ptySocket()) {
   const host = new Host();
   if (process.platform !== 'win32') fs.mkdirSync(path.dirname(where), { recursive: true, mode: 0o700 });
@@ -236,5 +246,5 @@ function serve(where = ptySocket()) {
   return server;
 }
 
-module.exports = { ptySocket, keyBytes, serve };
+module.exports = { ptySocket, keyBytes, serve, watchHost };
 if (require.main === module) serve();

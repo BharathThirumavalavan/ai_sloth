@@ -168,11 +168,13 @@
       h('span', { class: 'truncate', text: p.slice(0, cut) }), h('span', { class: 'max-w-full shrink-0 truncate', text: p.slice(cut) })), path);
   }
 
-  function taskCard({ id, title, path, agents = [], status, current = false, onClick } = {}) {
+  function taskCard({ id, title, path, agents = [], status, step, stepOf, current = false, onClick } = {}) {
     return card({ variant: 'filled-high', selected: current, onClick, children: [
       h('div', { class: 'flex items-center' }, h('span', { class: 'flex-1 font-mono text-label-medium text-primary', text: id }),
         current && h('span', { role: 'img', 'aria-label': 'Current task', class: 'size-2 rounded-full bg-task' })),
       title ? h('span', { class: 'text-pretty text-body-large text-on-surface', text: title }) : path && pathLine(path),
+      step && h('div', { 'data-step': '', class: 'flex flex-wrap items-center gap-2' }, statusBadge({ role: 'neutral', label: step, icon: null, small: true }),
+        stepOf && h('span', { class: 'text-label-medium text-on-surface-variant', text: stepOf })),
       h('div', { class: 'mt-2 flex items-center gap-2' },
         h('span', { class: 'flex -space-x-1.5' }, agents.map((a) => avatar({ initials: a, size: 24, agent: true }))),
         status && h('span', { class: 'ml-auto' }, statusBadge({ ...status, small: true, icon: null }))),

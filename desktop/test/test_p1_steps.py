@@ -9,8 +9,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 D = Path(tempfile.mkdtemp(prefix="sloth-p1-steps-", dir=os.environ.get("SLOTH_TEST_TMP")))
-os.environ.update(HC=str(HERE / "fake_hc.py"), FAKE_HC_DIR=str(D), CLAUDE_GROUP_CONFIG=str(D / "config" / "config.json"),
-                  AI_SLOTH_APP_DB=str(D / "app.db"))
+os.environ.update(HC=str(HERE / "fake_hc.py"), FAKE_HC_DIR=str(D),
+                  CLAUDE_GROUP_CONFIG=str(D / "config" / "config.json"), AI_SLOTH_APP_DB=str(D / "app.db"))
 sys.path.insert(0, str(HERE.parent))
 import bridge
 
@@ -72,7 +72,8 @@ got = call("step_edit", action="model", index=3, model="claude-sonnet-5")
 check("a later step's model is the user's pick, saved in stage.json",
       (got["steps"][2]["model"], json.loads((G / "stage.json").read_text())["models"]), ("claude-sonnet-5", {"implement": "claude-sonnet-5"}))
 check("a model name that is not an id is refused", call("step_edit", action="model", index=3, model="--rm -rf")["ok"], False)
-check("the running step's model stays", call("step_edit", action="model", index=2, model="claude-sonnet-5")["ok"], False)
+check("the running step's model stays",
+      call("step_edit", action="model", index=2, model="claude-sonnet-5")["ok"], False)
 check("an unknown edit is refused", call("step_edit", action="swap", index=3)["ok"], False)
 check("each edit is in the change log", bridge.TS.db.with_task(G, lambda c: c.execute("SELECT count(*) FROM changes").fetchone()[0]), 3)
 (G / "stage.json").unlink()
@@ -131,12 +132,14 @@ check("a permission card names the kind of action: the tool and the programs a c
       answered("step2", npm, "allow", "once"), ({"ok": True, "status": "Allowed: the step2's Bash."}, "allow"))
 check("allowed once: the same kind asks again", ask("step2", npm), None)
 check("a deny is only for once", call("permission_answer", id=C.permission_cards(G)[-1]["id"], choice="deny", scope="task")["ok"], False)
-check("an unknown duration is refused", call("permission_answer", id="p1", choice="allow", scope="forever")["ok"], False)
+check("an unknown duration is refused",
+      call("permission_answer", id="p1", choice="allow", scope="forever")["ok"], False)
 check("allowed for this step: the answer says what and for how long",
       answered("step2", npm, "allow", "step")[0]["status"], "Allowed: the step2's Bash. Allowed without asking for the rest of this step: Bash: npm.")
 cards_before = len(C.permission_cards(G))
 check("the same kind in the same step is allowed without a click and makes no chat card",
-      (ask("step2", {**npm, "tool_input": {"command": "npm test"}}), len(C.permission_cards(G))), ("allow", cards_before))
+      (ask("step2", {**npm, "tool_input": {"command": "npm test"}}), len(C.permission_cards(G))),
+      ("allow", cards_before))
 check("it is logged in the step's activity on the Progress tab, with the grant it used",
       [{k: x[k] for k in ("role", "what", "kind", "scope")} | {"grant": x["grant"] is not None} for x in call("progress_list")["allowed"]],
       [{"role": "step2", "what": "npm test", "kind": "Bash: npm", "scope": "step", "grant": True}])

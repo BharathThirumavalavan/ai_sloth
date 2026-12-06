@@ -3,8 +3,11 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+import board
 import cards
 import db
+import import_device
+import lint_settings
 import notepad_mcp as NM
 from disk import now
 
@@ -84,4 +87,5 @@ def secrets_status(issue: str, g: Path) -> dict:
     return {"ok": True, "secrets": [secret_row(n, n in needed, values.get(n, "") if n in saved else None, at) for n in sorted(needed | set(saved))]}
 
 
-COMMANDS = {"decisions_list": decisions_list, "learnings_list": learnings_list, "learning_do": learning_do, "secrets_status": secrets_status}
+COMMANDS = {"decisions_list": decisions_list, "learnings_list": learnings_list, "learning_do": learning_do, "secrets_status": secrets_status,
+            **lint_settings.COMMANDS, **import_device.COMMANDS, **board.COMMANDS}

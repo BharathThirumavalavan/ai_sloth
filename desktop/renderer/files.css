@@ -69,6 +69,7 @@
 
 .monaco-editor .sr-mark { background: var(--color-warn-container); color: var(--color-on-warn-container); font-weight: 700; border-radius: 2px; }
 .monaco-editor .cm-mark { display: grid !important; place-items: center; }
+.monaco-editor .end-mark { height: 8px; margin: 40px 16px 0; opacity: 0.6; background: var(--color-outline); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='8'%3E%3Cpath d='M0 4 Q4 0 8 4 T16 4' fill='none' stroke='black'/%3E%3C/svg%3E") repeat-x; }
 .monaco-editor .cm-mark::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 
 .fv-act { color: var(--text); font-size: var(--fs-small); }

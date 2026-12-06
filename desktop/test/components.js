@@ -5,7 +5,7 @@ const { driver, sleep, drawnRgb } = require('./drive');
 
 const GALLERY = path.join(__dirname, '../renderer/components/gallery.html');
 const SECTIONS = ['bubble', 'approval', 'link-chip', 'activity-line', 'table', 'chat-input', 'reply', 'badges', 'button', 'icon-button', 'fab-menu', 'button-group',
-  'chip-filter', 'chip-assist', 'chip-input', 'text-field', 'dropdown', 'chip-status', 'switch', 'checkbox', 'list', 'rail', 'tabs', 'editor-tab', 'header', 'brand', 'card', 'floating-card', 'menu',
+  'chip-filter', 'chip-assist', 'chip-input', 'text-field', 'dropdown', 'chip-status', 'switch', 'checkbox', 'radio-list', 'list', 'rail', 'tabs', 'editor-tab', 'header', 'brand', 'card', 'floating-card', 'menu',
   'dialog', 'tooltip', 'divider', 'avatar', 'elevation', 'agent-row', 'agents-chip', 'stage-list', 'stage-card', 'board', 'status-bar', 'search-field', 'approval-card', 'rules', 'review-comment', 'status-line',
   'dock-card', 'step-rail', 'decision-row', 'segment-bar', 'message-list'];
 const SETTLE = 900;
@@ -218,6 +218,29 @@ app.whenReady().then(async () => {
         c.set({ checked: false, mixed: true }); const back = look(); c.set({ checked: false }); await new Promise((r) => setTimeout(r, ${SETTLE})); const off = look(); c.remove();
         return [mixed, on, back, off]`);
       assert.deepEqual(r, [['mixed', 'remove', '1', true], ['true', 'check', '1', false], ['mixed', 'remove', '1', true], ['false', 'check', '0', false]]);
+    });
+
+    await step('radio list: one Tab stop on the first row while nothing is picked; Right and Left move, pick and wrap; a click picks', async () => {
+      const r = await js(`const picks = []; const g = M3.radioList({ label: 'x', options: ['a', 'b', 'c'], onChange: (i) => picks.push(i) }); document.body.append(g); const page = document.scrollingElement, top = page.scrollTop;
+        const rows = [...g.querySelectorAll('[role=radio]')], look = () => rows.map((x) => [x.getAttribute('aria-checked'), x.tabIndex].join(' ')).join(', ');
+        const press = (k) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+        const start = look(); rows[0].focus(); press('ArrowRight'); const right = [look(), rows.indexOf(document.activeElement)];
+        press('ArrowLeft'); press('ArrowLeft'); const wrapped = [look(), rows.indexOf(document.activeElement)]; rows[1].click(); const clicked = look(); g.remove(); page.scrollTop = top;
+        return [start, right, wrapped, clicked, picks]`);
+      assert.deepEqual(r, ['false 0, false -1, false -1', ['false -1, true 0, false -1', 1], ['false -1, false -1, true 0', 2], 'false -1, true 0, false -1', [1, 0, 2, 1]]);
+    });
+
+    await step('radio list: Down and Up move, pick and wrap; a horizontal group (connected buttons) still ignores Up and Down', async () => {
+      const r = await js(`const picks = [], got = []; const g = M3.radioList({ label: 'x', options: ['a', 'b', 'c'], onChange: (i) => picks.push(i) });
+        const c = M3.connectedGroup({ label: 'y', selected: 'p', options: [{ id: 'p', label: 'P' }, { id: 'q', label: 'Q' }], onChange: (v) => got.push(v) });
+        document.body.append(g, c); const page = document.scrollingElement, top = page.scrollTop;
+        const press = (k) => { const e = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }); document.activeElement.dispatchEvent(e); return e.defaultPrevented; };
+        const rows = [...g.querySelectorAll('[role=radio]')], at = () => rows.indexOf(document.activeElement);
+        rows[0].focus(); const down = [press('ArrowDown'), at()]; press('ArrowDown'); press('ArrowDown'); const wrapped = at(); press('ArrowUp'); const up = at();
+        const first = c.querySelector('button'); first.focus(); const flat = [press('ArrowDown'), press('ArrowUp'), document.activeElement === first, got.length];
+        g.remove(); c.remove(); page.scrollTop = top;
+        return [down, wrapped, up, picks, flat]`);
+      assert.deepEqual(r, [[true, 1], 0, 2, [1, 2, 0, 2], [false, false, true, 0]]);
     });
 
     await step('icon button toggle: selecting fills the glyph and morphs the circle to 12px corners, and back', async () => {

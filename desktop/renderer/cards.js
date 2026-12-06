@@ -308,9 +308,33 @@ function testDock(cases) {
     actions: [M3.button({ label: 'Skip, go to Review', variant: 'tonal', size: 32, onClick: async () => { say(await api.call('step_start', { step: 'review' })); reloadDock(); } }), go] });
 }
 
+function lintDock(c) {
+  const b = c.body || {}, other = 1;
+  let picked = null;
+  const send = M3.button({ label: 'Pick one', size: 32, disabled: true, onClick: () => answerAsks([[c.id, picked + 1, picked === other ? typed.input.value : '']]) });
+  const typed = M3.textField({ placeholder: 'How to fix it', rows: 2, mono: true, onInput: (v) => { send.disabled = !v.trim(); } });
+  const finding = h('div', { class: 'font-mono text-code text-on-surface-variant', text: `${b.rule} · ${b.message}` });
+  const why = h('p', { class: 'm-0 text-body-medium text-on-surface', text: b.why });
+  const choices = M3.radioList({ label: c.title, options: c.options, onChange: (i) => {
+    picked = i;
+    typed.hidden = i !== other;
+    send.setLabel('Send');
+    send.disabled = i === other && !typed.input.value.trim();
+  } });
+  typed.hidden = true;
+  choices.children[other].after(typed);
+  send.classList.add('ml-auto');
+  const el = dock({ title: c.title, meta: M3.linkChip({ kind: 'path', ref: b.line ? `${b.path}:${b.line}` : b.path, onClick: () => openFileBeside(b.path, b.line || null) }),
+    body: h('div', { class: 'flex flex-col gap-2' }, finding, why, choices), actions: [send] });
+  el.setAttribute('aria-label', c.title);
+  el.firstChild.prepend(M3.icon('rule', { size: 20, cls: 'text-warn-icon' }));
+  return el;
+}
+
 function otherDock() {
-  const p = waitingPerms()[0], pb = DOCK.asks.find((c) => c.kind === 'push_back'), qs = DOCK.asks.filter((c) => c.kind !== 'push_back'), step = stepNow();
+  const p = waitingPerms()[0], lf = DOCK.asks.find((c) => c.kind === 'lint'), pb = DOCK.asks.find((c) => c.kind === 'push_back'), qs = DOCK.asks.filter((c) => !['push_back', 'lint'].includes(c.kind)), step = stepNow();
   if (p) return [['perm', p.id, DOCK.scope], () => permDock(p)];
+  if (lf) return [['lint', lf.id], () => lintDock(lf)];
   if (pb) return [['ask', pb.id], () => pushBackDock(pb)];
   if (qs.length) return [['asks', qs.map((q) => q.id)], () => questionsDock(qs)];
   if (step === 'implement' && DOCK.check?.repos && !DOCK.check.passed) return [['check', DOCK.check.at, DOCK.more], () => buildDock(DOCK.check)];

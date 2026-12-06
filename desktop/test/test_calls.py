@@ -9,8 +9,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 D = Path(tempfile.mkdtemp(prefix="sloth-calls-", dir=os.environ.get("SLOTH_TEST_TMP")))
-os.environ.update(HC=str(HERE / "fake_hc.py"), FAKE_HC_DIR=str(D), CLAUDE_GROUP_CONFIG=str(D / "config" / "config.json"),
-                  AI_SLOTH_APP_DB=str(D / "app.db"))
+os.environ.update(HC=str(HERE / "fake_hc.py"), FAKE_HC_DIR=str(D),
+                  CLAUDE_GROUP_CONFIG=str(D / "config" / "config.json"), AI_SLOTH_APP_DB=str(D / "app.db"))
 sys.path.insert(0, str(HERE.parent))
 import bridge
 import calls
@@ -37,12 +37,17 @@ FAKE.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$SHARED_SPACE_ROOT\" \"$@\" > {D}/
                 "[ \"$4\" = bad ] && { echo 'error: flow: bad is not a flow' >&2; exit 1; }\necho \"started step1 for step $3 of $2\"\n")
 FAKE.chmod(0o755)
 calls.GROUP = FAKE
-said = lambda: (D / "said").read_text().splitlines()
+
+
+def said() -> list:
+    return (D / "said").read_text().splitlines()
+
 
 check("a flow pick runs group.sh flow for this task, in this task's folder root",
       (bridge.call("sloth-t", G, "step_flow", {"flow": "feature", "size": "journey"}), said()),
       ({"ok": True, "status": "started step1 for step feature of sloth-t"}, [str(G.parent), "flow", "sloth-t", "feature", "journey"]))
-check("group.sh's refusal comes back in its words", bridge.call("sloth-t", G, "step_flow", {"flow": "x", "size": "bad"}),
+check("group.sh's refusal comes back in its words",
+      bridge.call("sloth-t", G, "step_flow", {"flow": "x", "size": "bad"}),
       {"ok": False, "status": "Not done: flow: bad is not a flow"})
 (D / "said").unlink()
 check("a name that could be read as an option is refused before anything runs",
@@ -139,7 +144,8 @@ read = lambda address: bridge.call("sloth-t", G, "address_read", {"address": add
 got = read("decision:d-1")
 check("decision:<id> opens the decision with its reason", (got["ok"], got["module"], got["decision"]["what"]), (True, "decision", "run the tests"))
 (G / "inbox.jsonl").write_text(json.dumps({"at": "2026-12-05T10:00:00Z", "from": "step1", "kind": "question", "text": "Which one?"}) + "\n")
-ids = [bridge.CL.db.add_activity(G, kind, "step1", what, answer, to) for kind, what, answer, to in (
+add_activity = bridge.CL.db.add_activity
+ids = [add_activity(G, kind, "step1", {"what": what, "answer": answer, "points_to": to}) for kind, what, answer, to in (
     ("plan", "Which way do we build it?", "Go with A", "card:a1"), ("question", "Which one?", "Emails", "msg:n1"), ("permission", "Bash `ls`", "Approved", None))]
 check("activity:<id> of a card opens the row and the card in full", (read(f"activity:{ids[0]}")["activity"]["answer"], read(f"activity:{ids[0]}")["card"]["id"]), ("Go with A", "a1"))
 check("activity:<id> of a question opens the question's message", read(f"activity:{ids[1]}")["card"]["text"], "Which one?")
