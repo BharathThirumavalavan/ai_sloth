@@ -19,6 +19,7 @@ module.exports = (step, T) => {
     await T.until(`${p} is the tab shown`, `document.querySelector('.egroup.focus .doc-tab.on')?.dataset.key === 'file:${p}'`);
   };
   const fresh = async () => {
+    await T.closeStart();
     await T.js(`window.confirm = () => true; document.querySelectorAll('[role=menu]').forEach((m) => m.close?.()); if (!document.querySelector('#task-quick').hidden) toggleTaskQuick(false); if (S.layout.panelOpen) Panel.toggle(false)`);
     while (await T.js(`const x = document.querySelector('${FILE_TAB} [data-part=close]'); if (x) x.click(); return !!x`)) await T.sleep(30);
     await T.js(`go('chat')`);
@@ -109,7 +110,7 @@ module.exports = (step, T) => {
     await T.click('#activity [data-id="chat"]');
     await groupsAre('the Chats sidebar tab opens the chat again', ['Chat*']);
     assert.deepEqual(await T.js(`return [S.layout.activity, S.layout.sideOpen, document.querySelector('#view-chat').getClientRects().length > 0, [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group)]`),
-      ['chat', true, true, ['steps', 'team']], 'and its sidebar menu shows the steps and the team');
+      ['chat', true, true, ['steps']], 'and its sidebar menu shows the steps; a task with step sessions has no Team group');
     await T.shot('w01-chat-part');
     await T.click('.egroup [data-key="chat"] [data-part=close]');
     await groupsAre('its × closes it', ['']);

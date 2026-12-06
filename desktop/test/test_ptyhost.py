@@ -85,7 +85,11 @@ try:
     watcher.settimeout(10)
     events = watcher.makefile()
     hc("run", "--bg", "--name", "w1", "bash", "--norc", "--noprofile", "-c", 'read -r a; echo "esc to interrupt"; read -r b; seq 30; sleep 60')
-    flips = lambda n: [m.get("status") for m in (json.loads(events.readline()) for _ in range(n)) if m.get("changed") == "w1"]
+
+    def flips(n: int) -> list:
+        heard = (json.loads(events.readline()) for _ in range(n))
+        return [m.get("status") for m in heard if m.get("changed") == "w1"]
+
     check("a watcher hears the spawn, with no status", flips(2), [None])
     hc("send", "w1", "go")
     check("the moment the screen shows it is working, the watcher hears 'working'", flips(1), ["working"])
@@ -96,7 +100,8 @@ try:
     watcher.close()
 
     node = subprocess.run([str(HERE.parent / "node_modules/electron/dist/electron"), "-e",
-                           "process.stdout.write(require(process.argv[1]).ptySocket())", str(HERE.parent / "ptyhost.js")],
+                           "process.stdout.write(require(process.argv[1]).ptySocket())",
+                           str(HERE.parent / "ptyhost.js")],
                           env={**ENV, "ELECTRON_RUN_AS_NODE": "1", "AI_SLOTH_PTY_SOCK": "", "AI_SLOTH_APP_NAME": "ai_sloth_beta",
                                "XDG_RUNTIME_DIR": str(D)}, capture_output=True, text=True).stdout
     sys.path.insert(0, str(HERE.parent.parent / "skill" / "scripts"))

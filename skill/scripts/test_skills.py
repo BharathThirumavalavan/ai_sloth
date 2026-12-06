@@ -39,7 +39,8 @@ def run(*args, stdin=None):
 
 
 def tree(root):
-    return {str(f.relative_to(root)): hashlib.sha256(f.read_bytes()).hexdigest() for f in sorted(root.rglob("*")) if f.is_file()}
+    return {str(f.relative_to(root)): hashlib.sha256(f.read_bytes()).hexdigest()
+            for f in sorted(root.rglob("*")) if f.is_file()}
 
 
 for n in ("coding-discipline", "graphify"):
@@ -60,7 +61,8 @@ skill(PT / "skills/ponytail", "ponytail", ">\n  Lazy senior dev mode:\n  the sma
 skill(PT / "skills/ponytail-gain", "ponytail-gain")
 team = {"name": "team", "agents": [{"role": "coordinator", "skills": ["coding-discipline", "pstack:how", "claude-in-chrome"]},
                                    {"role": "builder", "skills": ["graphify", "ponytail:ponytail"]}],
-        "report_rules": [{"reports": ["*-build.md"], "pattern": "ponytail:ponytail|coding-discipline", "say": "name ponytail"}]}
+        "report_rules": [{"reports": ["*-build.md"], "pattern": "ponytail:ponytail|coding-discipline",
+                          "say": "name ponytail"}]}
 put(T / "cfg/presets/team/preset.json", json.dumps(team))
 put(T / "cfg/config.json", json.dumps({"preset": "team", "presets": {"mine": {"agents": [{"role": "coordinator", "skills": ["coding-discipline"]}, {"role": "builder"}]}}}))
 home_before = tree(HOME)

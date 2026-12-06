@@ -1,5 +1,5 @@
 (function (root) {
-  const { h, icon, STATUS_ROLES, animate } = root.M3;
+  const { h, icon, STATUS_ROLES, animate, onArrows } = root.M3;
 
   const CHIP = 'state-layer m-0 inline-flex h-6 shrink-0 cursor-pointer select-none items-center rounded-small font-sans text-label-medium transition duration-150 ease-effects-fast disabled:cursor-default disabled:text-on-surface/38';
 
@@ -153,5 +153,15 @@
     return el;
   }
 
-  Object.assign(root.M3, { filterChip, assistChip, inputChip, textField, dropdown, statusChip, switchControl, checkbox });
+  function radioList({ label, options = [], selected = null, onChange } = {}) {
+    const rows = options.map((words, i) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(selected === i), tabindex: (selected ?? 0) === i ? 0 : -1, onclick: () => pick(i),
+      class: 'group state-layer m-0 flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-medium border border-solid border-outline-variant bg-transparent px-3 py-2 text-left font-sans text-body-medium text-on-surface aria-checked:border-primary aria-checked:bg-secondary-container aria-checked:text-on-secondary-container' },
+    h('span', { class: 'box-border size-4.5 shrink-0 rounded-full border-2 border-solid border-on-surface-variant transition-all duration-150 ease-effects-fast group-aria-checked:border-5 group-aria-checked:border-primary' }), words));
+    const pick = (i) => { rows.forEach((r, n) => { r.setAttribute('aria-checked', String(n === i)); r.tabIndex = n === i ? 0 : -1; }); onChange?.(i); };
+    const el = h('div', { role: 'radiogroup', 'aria-label': label, class: 'flex flex-col gap-2' }, rows);
+    onArrows(el, rows, (r) => pick(rows.indexOf(r)), { vertical: true });
+    return el;
+  }
+
+  Object.assign(root.M3, { filterChip, assistChip, inputChip, textField, dropdown, statusChip, switchControl, checkbox, radioList });
 })(window);

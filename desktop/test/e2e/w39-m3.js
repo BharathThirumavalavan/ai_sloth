@@ -31,7 +31,7 @@ module.exports = (step, T) => {
     assert.equal(await T.js(`return document.querySelector('#status').textContent`), '', 'the copy says nothing');
     await T.js(`status('Removed the preset w39.', 'ok')`);
     assert.deepEqual(await T.js(`const s = document.querySelector('#status'), r = s.getBoundingClientRect(), bar = document.querySelector('#statusbar').getBoundingClientRect();
-      return [s.textContent, r.width > 0, r.top >= bar.top && r.bottom <= bar.bottom, !document.querySelector('#snackbar')]`),
+      return [s.title, r.width > 0, r.top >= bar.top && r.bottom <= bar.bottom, !document.querySelector('#snackbar')]`),
     ['Removed the preset w39.', true, true, true], 'one line inside the status bar, no toast');
     await T.shot('w39-status');
     await T.until('it goes by itself', `document.querySelector('#status').textContent === ''`, 5000);

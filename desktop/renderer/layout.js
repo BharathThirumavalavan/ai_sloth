@@ -1,9 +1,9 @@
 (function (root) {
   const ACTIVITIES = ['chat', 'code', 'search', 'scm', 'notes', 'rules', 'skills', 'settings'];
-  const KINDS = { chat: [], settings: [], results: [], rules: [], 'skill-import': [], file: ['path'], doc: ['href'], diff: ['repo', 'path', 'letter'], note: ['id'], 'note-edit': ['id'], skill: ['full'], taskdoc: ['slug'], session: ['role'], shell: ['name'],
+  const KINDS = { chat: [], settings: [], results: [], rules: [], file: ['path'], doc: ['href'], diff: ['repo', 'path', 'letter'], note: ['id'], 'note-edit': ['id'], skill: ['full'], taskdoc: ['slug'], session: ['role'], shell: ['name'],
     progress: [], start: [], helpers: ['role'], issue: ['issue'], issues: [], comments: [], notes: [], help: [] };
   const MAYBE = { diff: ['stage', 'commit'], settings: ['page'] };
-  const SINGLE = new Set(['chat', 'settings', 'results', 'rules', 'skill-import', 'comments', 'notes', 'help']);
+  const SINGLE = new Set(['chat', 'settings', 'results', 'rules', 'comments', 'notes', 'help']);
   const MOVES = (kind) => SINGLE.has(kind) || kind === 'shell';
   const CHAT = { kind: 'chat', key: 'chat' };
   const MAX_GROUPS = 3;

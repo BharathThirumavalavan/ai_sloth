@@ -8,7 +8,9 @@ module.exports = (step, T) => {
   const page = `Math.round(document.querySelector('.st-main').getBoundingClientRect().width)`;
 
   step('W2 settings: Ctrl+, opens a Settings tab beside Chat, the side bar lists its sections while it is shown; a change shows a dot on the tab until saved', async () => {
+    await T.closeStart();
     await T.js(`document.querySelectorAll('[role=menu]').forEach((m) => m.close?.()); document.querySelector('${TAB} [data-part=close]')?.click()`);
+    await T.closeAllTabs();
     await T.click(CHAT);
     const activity = await T.js(`return S.layout.activity`);
     await T.openTab('scm');
@@ -24,7 +26,7 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`const m = document.querySelector('.st-menu').getBoundingClientRect(), b = document.querySelector('#side').getBoundingClientRect(), head = document.querySelector('.st-menu-label');
       return [m.left >= b.left && m.right <= b.right ? 0 : -1, m.top >= b.top && m.bottom <= b.bottom, [...document.querySelectorAll('.st-menu [role=option]')].map((l) => l.querySelector('.truncate').textContent + ':' + Math.round(l.getBoundingClientRect().height)),
         head.textContent, getComputedStyle(head).fontSize]`),
-    [0, true, ['Team:28', 'Human intervention:28', 'Steps:28', 'Connections:28', 'Tasks:28', 'Appearance:28'], 'For every task', '12px'], 'the sections are a list in the side bar');
+    [0, true, ['Team:28', 'Human intervention:28', 'Steps:28', 'Connections:28', 'Tasks:28', 'Appearance:28', 'Lint:28'], 'For every task', '12px'], 'the sections are a list in the side bar');
     await T.click('.st-menu [data-id="steps"]');
     await T.until('the Steps section shown', `${title} === 'Steps' && document.querySelector('.st-menu [aria-selected=true]').dataset.id === 'steps'`);
     await T.click('.st-menu [data-id="tasks"]');
@@ -54,7 +56,7 @@ module.exports = (step, T) => {
     const helps = {};
     for (const id of ['team', 'part', 'steps', 'connections', 'tasks', 'appearance']) {
       await T.click(`.st-menu [data-id="${id}"]`);
-      await T.until(`the ${id} section`, `document.querySelector('.st-menu [aria-selected=true]')?.dataset.id === '${id}' && !!document.querySelector('#view-settings p.text-body-small')`);
+      await T.until(`the ${id} section`, `document.querySelector('.st-menu [aria-selected=true]')?.dataset.id === '${id}' && document.querySelector('.st-menu [aria-selected=true] .truncate').textContent === ${title}`);
       helps[id] = await T.js(`return [...document.querySelectorAll('#view-settings p.text-body-small')].map((p) => p.textContent)`);
     }
     assert.deepEqual(Object.entries(helps).filter(([, lines]) => lines.some((l) => l.split(/\s+/).length > 8)), [], `help lines over 8 words: ${JSON.stringify(helps)}`);

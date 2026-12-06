@@ -8,6 +8,7 @@ from pathlib import Path
 
 import activity
 import db
+import lint_adapter
 import lint_run
 import notepad_mcp
 import rules
@@ -15,6 +16,8 @@ import settings
 import step_files
 
 T = Path(tempfile.mkdtemp())
+lint_adapter.LINT_HOME = T / "lint"
+CHECK = lint_adapter.CHECK
 os.environ["SHARED_SPACE_ROOT"] = str(T)
 settings.CONFIG = T / "config.json"
 db.APP_DB = T / "data" / "app.db"
@@ -76,14 +79,11 @@ ok("L1 an unknown repository is named back", not good and "nope" in said and "ap
 good, said = notepad_mcp.call("group.sh", "group", "step2", "lint_run", {})
 runs = json.loads(said)["repos"][0]["runs"]
 ok("L2 the lint_run tool: with no baseline the app check and npm run lint both report new findings",
-   good and [r["command"] for r in runs] == [lint_run.APP_CHECK, "npm run lint"] and runs[0]["new_total"] == 1
+   good and [r["command"] for r in runs] == [CHECK["built_in"], CHECK["repository"]] and runs[0]["new_total"] == 1
    and runs[1]["exit_code"] == 1 and any("Unexpected var" in f["message"] for f in runs[1]["new"]))
 ok("L3 each run and its findings are saved in the task database under the step",
    [s["step"] for s in saved_runs()] == ["step2", "step2"] and all(s["n"] >= 1 for s in saved_runs()))
 
-LINT_STATE = {"command": "npm run lint", **rules.run_command(str(APP), "npm run lint")}
-APP_STATE = {"lint": ["L1 a.js var a"], "missing": [], "commands": {"lint": LINT_STATE}}
-rules.build_state = lambda g: {str(APP.resolve()): APP_STATE}
 rules.baseline(G)
 out = json.loads(lint_run.run(G, "step2")[1])
 runs = out["repos"][0]["runs"]

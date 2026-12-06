@@ -409,6 +409,7 @@ def new(g, spec, replaces=None):
 
 
 def do(g, cid):
+    import deviation
     card = next((c for c in listing(g) if c["id"] == cid and c["newest"]), None)
     if card is None:
         return False, f"There is no card {cid}."
@@ -453,7 +454,6 @@ def do(g, cid):
         done = (f"plan version {e['plan_version']} is agreed: the builder writes each point's approach card next (PLAN Point <n>), and no code "
                 "changes before the user approves that card")
     elif kind == "approach":
-        import deviation
         if not (g / "approach" / f"{cid}.base.json").exists():
             try:
                 deviation.baseline(g, cid)
@@ -464,11 +464,9 @@ def do(g, cid):
                 + (f". Step {', '.join(shut)} is not approved, so the files only it names stay closed until a new version of the card is "
                    f"approved (--replaces {cid})" if shut else ""))
     elif kind == "deviation":
-        import deviation
         deviation.keep(g, cid)
         done = f"the user kept what deviation card {cid} lists: it counts as approved now, and the pause is over"
     elif kind == "waiver":
-        import deviation
         extra = g / "approach" / "extra.json"
         deviation.save(extra, load(extra, []) + [{"kind": "rule", "rule": e["rule"], "repo": repo_path(g, e["repo"]), "path": e["path"],
                                                   "text": e["text"], "why": e["why"], "card": cid}])
@@ -509,7 +507,7 @@ PERMISSION_ANSWERS = {"once": "Approved", "step": "Allowed for this step", "task
 def permission_activity(g, p, choice, scope, already=False):
     import db
     answer = "Denied" if choice == "deny" else f"{db.ALREADY_ALLOWED} for this {scope}" if already else PERMISSION_ANSWERS[scope]
-    return db.add_activity(g, "permission", p["role"], f"{p['tool']} `{p['what']}`", answer)
+    return db.add_activity(g, "permission", p["role"], {"what": f"{p['tool']} `{p['what']}`", "answer": answer})
 
 
 def permission_ask(g, role, payload, wait=PERMISSION_WAIT, poll=0.5):

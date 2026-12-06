@@ -20,10 +20,12 @@ module.exports = (step, T) => {
   step('W36 a light background takes M3 light tones: tonal buttons and status pills turn light with dark words, the accent darkens to read on it, and the default background brings the dark tones back', async () => {
     await T.click(CHAT);
     await T.until('the stage card', `!!document.querySelector('#chat .item, #step-notes')`, 15000);
-    await T.js(`Settings.applyTheme({ background: '#f4f7f7' })`);
-    assert.equal(await T.js(`return document.documentElement.dataset.scheme`), 'light');
     await T.js(`document.body.append(Object.assign(document.createElement('span'), { id: 'w36-probe', className: 'bg-secondary-container text-on-secondary-container' }), Object.assign(document.createElement('span'), { id: 'w36-pill', className: 'bg-neutral-container text-primary' }))`);
-    assert.ok(await lightness('#w36-probe', 'backgroundColor') > 0.7, 'a tonal container is light');
+    await T.until('the light set applied once the window\'s own saved colours are in (read once at start)', async () => {
+      await T.js(`Settings.applyTheme({ background: '#f4f7f7' })`);
+      await T.sleep(300);
+      return (await T.js(`return document.documentElement.dataset.scheme`)) === 'light' && await lightness('#w36-probe', 'backgroundColor') > 0.7;
+    });
     assert.ok(await lightness('#w36-probe', 'color') < 0.25, 'its words are dark');
     assert.ok(await lightness('#w36-pill', 'backgroundColor') > 0.7, 'a neutral pill is light');
     assert.ok(await lightness('#w36-pill', 'color') < 0.45, 'the accent as words is dark enough to read on the light page');
@@ -54,21 +56,22 @@ module.exports = (step, T) => {
     await T.click(CHAT);
     await builderAsks('\x1b[38;5;215m✻ Writing the summary…\x1b[0m\n\x1b[32m3 files changed\x1b[0m\n● Edit app/names.js\n  ⎿  done\n');
     const contrasts = `const lum = (c) => { const [r, g, b] = c.match(/\\d+/g).map(Number).map((v) => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-      const bg = lum(getComputedStyle(document.querySelector('#peek-screen')).backgroundColor);
-      return [...document.querySelectorAll('#peek-screen .sl, #peek-screen .sl span')].filter((e) => e.textContent.trim()).map((e) => { const f = lum(getComputedStyle(e).color); return (Math.max(f, bg) + 0.05) / (Math.min(f, bg) + 0.05); })`;
+      const bg = lum(${drawnRgb}(getComputedStyle(document.querySelector('#peek-screen')).backgroundColor));
+      return [...document.querySelectorAll('#peek-screen .sl, #peek-screen .sl span')].filter((e) => e.textContent.trim()).map((e) => { const f = lum(${drawnRgb}(getComputedStyle(e).color)); return (Math.max(f, bg) + 0.05) / (Math.min(f, bg) + 0.05); })`;
     await T.js(`Settings.applyTheme({ background: '#f4f7f7' })`);
     await T.until('the screen repainted light', async () => (await T.js(contrasts)).length > 0 && Math.min(...await T.js(contrasts)) >= 4.5, 8000);
     await T.shot('w36-light-session');
     await T.js(`Settings.applyTheme({})`);
-    await T.until('the dark colours back', `[...document.querySelectorAll('#peek-screen .sl')].some((e) => e.style.color === 'rgb(230, 230, 230)')`, 8000);
+    await T.until('the dark colours back: light words on the dark screen, every line still 4.5:1', async () => (await T.js(`return document.documentElement.dataset.scheme ?? null`)) === null
+      && await lightness('#peek-screen', 'backgroundColor') < 0.3 && Math.min(...await T.js(contrasts)) >= 4.5, 8000);
   });
 
-  step('W36 the window, the dock entry and notifications use the logo clipped to the title bar\'s Gem: transparent outside it, the face whole inside; the build has every size', async () => {
+  step('W36 the window, the dock entry and notifications use the logo, a rounded square transparent at its corners; the build has every size', async () => {
     const { nativeImage } = require('electron'), path = require('node:path'), desktop = path.join(__dirname, '..', '..');
     const at = (img, x, y) => img.toBitmap()[(y * img.getSize().width + x) * 4 + 3];
     const icon = nativeImage.createFromPath(path.join(desktop, 'icon.png'));
     assert.deepEqual(icon.getSize(), { width: 512, height: 512 });
-    assert.deepEqual([at(icon, 0, 0), at(icon, 511, 0), at(icon, 256, 256), at(icon, 256, 4), at(icon, 256, 508)], [0, 0, 255, 255, 0], 'corners clear, the middle and top tip opaque, below the Gem\'s base clear');
+    assert.deepEqual([at(icon, 0, 0), at(icon, 511, 0), at(icon, 256, 256), at(icon, 256, 4), at(icon, 256, 508)], [0, 0, 255, 255, 255], 'corners clear, the middle and the top and bottom edges opaque');
     for (const size of [16, 32, 48, 64, 128, 256, 512]) assert.deepEqual(nativeImage.createFromPath(path.join(desktop, 'build/icons', `${size}x${size}.png`)).getSize(), { width: size, height: size }, `${size}px icon`);
   });
 
@@ -85,10 +88,10 @@ module.exports = (step, T) => {
     const colour = (sel) => T.js(`return getComputedStyle(document.querySelector('${sel}')).color`);
     await T.js(`Board.toggle(true)`);
     await T.until('the Tasks board', `!!document.querySelector('#board-new .icon')`);
-    for (const sel of ['#tasks-open .icon', '#task-board .icon', '#task-new .icon', '#board-new .icon']) assert.equal(await colour(sel), task, `${sel} is in the task colour`);
+    for (const sel of ['#task-board .icon', '#task-new .icon', '#board-new .icon']) assert.equal(await colour(sel), task, `${sel} is in the task colour`);
     await T.js(`Board.toggle(false)`);
     await T.until('the board closed', `document.querySelector('#board').hidden`);
-    assert.equal(await colour('#tasks-open'), task, 'the Tasks button\'s word is in the task colour, as its icon');
+    assert.notEqual(await colour('#tasks-open .icon'), task, 'the Task board button in the title bar is grey, like the other title bar icons');
   });
 
   step('W36 Settings wears the teal primary: the picked Settings icon of the sidebar tabs, the Settings tab, its picked page in its side bar menu and the controls of its pages; other side bar menus and a toggle elsewhere keep the teal', async () => {
@@ -178,13 +181,15 @@ module.exports = (step, T) => {
     await T.sleep(1500);
     assert.deepEqual(await T.js(`return [${atEnd}, document.querySelector('#new-hint').hidden, S.stick]`), [true, true, true], 'still at the end once it settles');
     try {
-      fs.appendFileSync(inbox, `${JSON.stringify({ at: fx.at(0), from: 'coordinator', kind: 'question', by: 'test', text: '**Which branch to build on**\n**What I need from you:**\n- Build on main or on the release branch?', answer: { type: 'one', choices: ['main', 'release'] } })}\n`);
+      await T.talkSteps(true);
+      fs.appendFileSync(inbox, `${JSON.stringify({ at: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), from: 'coordinator', kind: 'question', by: 'test', text: '**Which branch to build on**\n**What I need from you:**\n- Build on main or on the release branch?', answer: { type: 'one', choices: ['main', 'release'] } })}\n`);
       await T.until('the question with its answer box', `!!document.querySelector('#items > :last-child .answer-form')`, 10000);
       await T.until('the chat follows to the answer box', atEnd, 3000);
       await T.sleep(800);
       assert.deepEqual(await T.js(`return [S.stick, document.querySelector('#new-hint').hidden, ${atEnd}]`), [true, true, true], 'still following the end: no Latest');
     } finally {
       fs.writeFileSync(inbox, was);
+      await T.talkSteps(false);
     }
   });
 };

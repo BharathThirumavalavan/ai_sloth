@@ -305,6 +305,11 @@ def install(src, replace=False):
     return name
 
 
+def with_imported(p: dict) -> dict:
+    imported = (load(CONFIG.parent / "mcp.json", {}) or {}).get("mcpServers") or {}
+    return {**p, "mcp": {"mcpServers": {**imported, **(p["mcp"].get("mcpServers") or {})}}} if imported else p
+
+
 def parts_for(name):
     import tempfile
     with tempfile.TemporaryDirectory() as t:
@@ -412,7 +417,7 @@ def agents(listed, where):
     return out
 
 
-def steps(listed, where):
+def steps(listed: object, where: str) -> list:
     if not isinstance(listed, list) or not listed:
         raise Wrong(f"{where}: steps must be a list with at least one step")
     out = []
@@ -1091,7 +1096,7 @@ def main(argv):
         elif argv == ["folders"]:
             print(f"{CONFIG.parent}\t{OLD_DIR}")
         elif argv[:1] == ["parts"] and len(argv) == 2:
-            print(json.dumps(parts(argv[1])))
+            print(json.dumps(with_imported(parts(argv[1]))))
         elif argv[:1] == ["check"] and len(argv) <= 2:
             print(json.dumps(check(argv[1] if len(argv) == 2 else None)))
         elif argv[:1] == ["install"] and len(argv) in (2, 3) and argv[2:] in ([], ["--replace"]):

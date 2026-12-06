@@ -12,6 +12,7 @@ async function refreshTasks() {
   announceTasks(r.tasks || []);
   S.tasks = r.tasks || [];
   paintTasks();
+  if (Board.isOpen()) await Board.load();
 }
 
 function announceTasks(now) {

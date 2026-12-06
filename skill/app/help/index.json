@@ -1,0 +1,22 @@
+{
+  "description": "The Help pages (user, 6 Dec): one markdown file per part of the window, in plain words, each saying what the part is for and how to do every action in it, step by step, with the button names as shown. F1 opens the page for the part in focus; sessions read a page with read help:<page> only when asked about the app. Headings are the actions (## Add a rule), so an address like help:lint#add-a-rule points at one action. A page changes in the same change as the part it describes.",
+  "pages": [
+    {"page": "start", "covers": "Log in to Claude, start a task in your folder, the window's parts and their names"},
+    {"page": "chat", "covers": "The chat session, sending a message, cards and how to answer them, activity lines, links in the chat, the new-reply count"},
+    {"page": "steps", "covers": "The steps of a task, the step rail, approving a step, changing steps, the handoff glance"},
+    {"page": "board", "covers": "The Board: one column per step, Done, Show archived"},
+    {"page": "docs", "covers": "Documents, reports, plans, comments on them, review findings: reply, resolve, submit review"},
+    {"page": "notes", "covers": "Task notes and notes on a line of code"},
+    {"page": "progress", "covers": "The where-we-are list: cases, slices, plan items, assumed items, departures from the plan"},
+    {"page": "decisions-learnings", "covers": "Decisions with their reasons; learnings, their scope (this task, this repository, everyone), Stop and undo"},
+    {"page": "editor-terminal", "covers": "Files, the editor, source control, the terminal, helper agents"},
+    {"page": "browser", "covers": "The built-in browser: what it opens (http and https only), testing through screens"},
+    {"page": "lint", "covers": "Settings › Lint: built-in, repository and your rules; choose the rules file, add a rule, add a plugin, switch and remove rules; the Can't fix a lint finding card"},
+    {"page": "import", "covers": "Settings › Import from this device: skills, subagents, tool servers, hooks; secrets by name; Restart ai_sloth"},
+    {"page": "settings", "covers": "The other Settings pages: team, human intervention, steps, connections, tasks, appearance"},
+    {"page": "secrets", "covers": "Adding a secret, how sessions use it by name, why values are never shown"},
+    {"page": "publish", "covers": "Publish: the GitHub token, what the Publish card shows, the task moving to Done"},
+    {"page": "keys", "covers": "Every keyboard key, the same list ? shows in an empty message box"},
+    {"page": "words", "covers": "The task word list and every ai_sloth word in plain meaning"}
+  ]
+}

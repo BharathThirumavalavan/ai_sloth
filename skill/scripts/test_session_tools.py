@@ -43,7 +43,8 @@ G.mkdir(parents=True)
 subprocess.run(["git", "init", "-q", "-b", "main", str(REPO)], check=True)
 (REPO / "a.py").write_text("one\ntwo\nthree\n")
 subprocess.run(["git", "-C", str(REPO), "-c", "user.name=t", "-c", "user.email=t@t", "add", "."], check=True)
-subprocess.run(["git", "-C", str(REPO), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"], check=True)
+subprocess.run(["git", "-C", str(REPO), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"],
+               check=True)
 (G / "group.json").write_text(json.dumps({"cwd": {"coordinator": str(WORK), "builder": str(WORK)}}))
 task_docs.add(G, "agent:builder", "Retry design", "# Retry\n\nIt waits.\n")
 
@@ -80,8 +81,8 @@ def shown(c: dict) -> tuple:
 
 
 k1 = comments.add(G, "reviewer:thermos", "app/a.py", 2, "Name this better.", severity="major")[0]
-ok("case 3: no reply tool is offered: review comments have no reply", not {"comment_reply", "reply_to_comment"} & offered
-   and "comment_resolve" in offered)
+ok("case 3: no reply tool is offered: review comments have no reply",
+   not {"comment_reply", "reply_to_comment"} & offered and "comment_resolve" in offered)
 ok("case 4: a session cannot resolve a review finding", not call("comment_resolve", id=k1["id"], how="Renamed it.")[0]
    and comments.records(G)[-1]["status"] == "open")
 ok("a finding carries its review round, 1 before any second Review", k1["review_round"] == 1)
@@ -137,7 +138,8 @@ chat_change(k4["id"], body="Too long; split it.", chat_change="edited", edited_a
 chat_change(k5["id"], status="deleted", chat_change="withdrawn")
 chat_change(k3["id"], status="deleted")
 got = {c["id"]: (c["status"], c["chat_change"], c["said"]) for c in turn("coordinator")}
-ok("an edit and a withdrawal reach the chat, each phrased as what happened to that comment; a plain deleted row does not",
+ok("an edit and a withdrawal reach the chat, each phrased as what happened to that comment; "
+   "a plain deleted row does not",
    got == {k4["id"]: ("resolved", "edited", f"The user edited comment {k4['id']}; this text replaces the one you had."),
            k5["id"]: ("deleted", "withdrawn", f"The user withdrew comment {k5['id']}; leave what it asked.")})
 chat_change(k5["id"], status="resolved", chat_change="restored")

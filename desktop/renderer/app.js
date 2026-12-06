@@ -314,8 +314,9 @@ const ACTIVITY_GLYPH = { permission: 'terminal', plan: 'assignment', question: '
 function activityLine(it) {
   const line = String(it.line || ''), at = line.includes(' requested: ') ? line.indexOf(' requested: ') + 10 : line.lastIndexOf(': ');
   const [what, outcome] = at < 0 ? [line, ''] : [line.slice(0, at), line.slice(at + 2)];
-  return M3.activityLine({ glyph: ACTIVITY_GLYPH[it.kind] || 'history', what: inline(what).map((n) => dom(n)), outcome, time: hm(it.at), link: it.opens || null,
-    onOpen: it.opens && (() => openAddress(it.opens)) });
+  const lint = String(it.points_to || '').startsWith('lint:'), opens = lint ? it.points_to : it.opens;
+  return M3.activityLine({ glyph: lint ? 'rule' : ACTIVITY_GLYPH[it.kind] || 'history', what: inline(what).map((n) => dom(n)), outcome, time: hm(it.at), link: opens || null,
+    onOpen: opens && (() => (lint ? Settings.open('lint') : openAddress(opens))) });
 }
 
 const chatItemTypes = {};

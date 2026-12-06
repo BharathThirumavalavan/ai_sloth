@@ -124,6 +124,9 @@
     states((d) => M3.checkbox({ label: 'Include tests', disabled: d }), null),
     states((d) => M3.checkbox({ label: 'Include tests', checked: true, disabled: d }), null),
     states((d) => M3.checkbox({ label: 'Select all', mixed: true, disabled: d }), null));
+  section('radio-list', 'Radio list',
+    row(cell('nothing picked', M3.radioList({ label: 'Lint finding', options: ['Add an ignore line for this rule', 'Fix it another way', 'Leave it'] })),
+      cell('one picked', M3.radioList({ label: 'Lint finding', options: ['Add an ignore line for this rule', 'Fix it another way', 'Leave it'], selected: 1 }))));
 
   const files = [
     { id: 'ws', label: 'ai_sloth_workbench', icon: 'folder_open', iconClass: 'text-mist', folder: true, expanded: true },

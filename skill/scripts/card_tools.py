@@ -3,6 +3,7 @@ import subprocess
 from pathlib import Path
 
 import db
+import lint_adapter
 import stages
 import steps
 import task_docs
@@ -35,8 +36,17 @@ TOOLS = [
                     "make it, as a folder of its own inside the task's folder; the answer names it.",
      "inputSchema": {"type": "object", "required": ["repository", "reason"], "properties": {
          "repository": {**TEXT, "description": "The repository's folder name in the task, as app"}, "reason": TEXT}}},
+    {"name": "lint_cant_fix",
+     "description": "Ask the user on a card about one lint finding you cannot fix, or whose fix goes against "
+                    "the plan or changes something important. They pick: an ignore line for that rule on that line "
+                    "(you add it), a fix they write, or leave it for the Publish card. "
+                    "Never add an ignore line without this card.",
+     "inputSchema": {"type": "object", "required": ["finding", "why"], "properties": {
+         "finding": {**TEXT, "description": "The finding's id from lint_run, as lf-3"}, "why": TEXT}}},
 ]
 NAMES = {t["name"] for t in TOOLS}
+LINT_OPTIONS = ["Add an ignore line for this rule", "Fix it another way", "Leave it"]
+LINT_SET = {check: lint_set for lint_set, check in lint_adapter.CHECK.items()}
 
 
 def rows_problem(items: object, keys: tuple, what: str, empty_ok: bool = False) -> str:
@@ -181,5 +191,44 @@ def answer_throwaway(g: Path, b: dict, n: int, typed: str) -> tuple:
     return True, f"The throwaway branch {branch} is in {folder}; work there, the task's own branch stays as it is."
 
 
-HANDLERS = {"cases_card": cases_card, "plan_card": plan_card, "step_change": step_change, "request_throwaway": request_throwaway}
-ANSWERS = {"cases": answer_cases, "plan": answer_plan, "step_change": answer_step_change, "throwaway": answer_throwaway}
+def lint_finding(g: Path, fid: str) -> dict | None:
+    sql = ("SELECT f.id, f.rule, f.path, f.line, f.message, r.command, r.repository FROM lint_findings f "
+           "JOIN lint_runs r ON f.run = r.id WHERE f.id = ?")
+    found = db.with_task(g, lambda c: db.rows(c, sql, (fid,)))
+    return found[0] if found else None
+
+
+def lint_cant_fix(g: Path, role: str, a: dict) -> tuple:
+    fid, why = str(a.get("finding") or "").strip(), str(a.get("why") or "").strip()
+    f = lint_finding(g, fid) if fid else None
+    if not f or not why:
+        return False, "lint_cant_fix needs why and finding, a finding id from lint_run (as lf-3)."
+    body = {"finding": f["id"], "rule": f["rule"], "path": f["path"], "line": f["line"], "message": f["message"],
+            "set": LINT_SET.get(f["command"], "repository"), "repository": f["repository"], "why": why, "session": role}
+    return card(g, role, "lint", "Can't fix a lint finding", body, LINT_OPTIONS)
+
+
+def answer_lint(g: Path, b: dict, n: int, typed: str) -> tuple:
+    where = f"{b['path']}:{b['line']}" if b["line"] else b["path"] or b["repository"]
+    if n == 2 and not typed.strip():
+        return False, "Write how to fix it."
+    own = n == 1 and b["set"] != "repository"
+    repo = task_repositories(g).get(b["repository"]) if own else None
+    if own and not (repo and lint_adapter.add_ignore(Path(repo), b)):
+        return False, f"{where} has no line of code to ignore any more; pick another choice."
+    what = f"Lint {b['rule']} at {where}"
+    line = {"what": what, "answer": LINT_OPTIONS[n - 1], "points_to": f"lint:{b['finding']}"}
+    db.add_activity(g, "question", b["session"], line)
+    if own:
+        return True, f"ai_sloth now ignores {b['rule']} on {where}; nothing is written in the repository. Go on."
+    if n == 1:
+        return True, f"The user chose an ignore line: add one for {b['rule']} on {where} only, then run lint_run again."
+    if n == 2:
+        return True, f"The user asks you to fix {b['rule']} at {where} another way: {typed.strip()}"
+    return True, f"The user leaves {b['rule']} at {where} for the Publish card; go on with the next finding."
+
+
+HANDLERS = {"cases_card": cases_card, "plan_card": plan_card, "step_change": step_change,
+            "request_throwaway": request_throwaway, "lint_cant_fix": lint_cant_fix}
+ANSWERS = {"cases": answer_cases, "plan": answer_plan, "step_change": answer_step_change, "throwaway": answer_throwaway,
+           "lint": answer_lint}

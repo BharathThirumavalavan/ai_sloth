@@ -178,7 +178,7 @@ function buildShell() {
 }
 
 const taskIcon = (b) => { b.querySelector('.icon').classList.add('text-task'); return b; };
-const tasksButton = (open) => taskIcon(withId(M3.button({ label: 'Tasks', icon: 'view_kanban', variant: open ? 'tonal' : 'text', onClick: () => Board.toggle() }), 'tasks-open', { 'aria-pressed': String(open), 'data-task-area': '' }));
+const tasksButton = (open) => M3.tooltip(withId(M3.iconButton({ icon: 'view_kanban', label: 'Task board', toggle: true, selected: open, onClick: () => Board.toggle() }), 'tasks-open', { 'data-task-area': '' }), 'Task board');
 
 function paintRail(tab, shown) {
   const rail = $('#activity nav');
@@ -220,24 +220,39 @@ function paintAgentsChip() {
 const TASK_STATUS = { running: { role: 'info', label: 'Working' }, asks: { role: 'warn', label: 'Waiting' }, stopped: { role: 'neutral', label: 'Stopped' }, idle: { role: 'neutral', label: 'Idle' } };
 const Board = (() => {
   const isOpen = () => !$('#board').hidden;
-  let back = null;
+  let back = null, read = { steps: [], tasks: [], archived_count: 0 }, archived = false;
   function frame() {
     $('#board').replaceChildren(M3.h('div', { class: 'absolute inset-0 bg-scrim/32' }),
       M3.h('div', { class: 'relative flex min-w-0 flex-1 flex-col rounded-large bg-surface-container-low font-sans shadow-level-3' },
         M3.h('div', { class: 'flex shrink-0 items-center gap-2 py-2 pl-6 pr-3' }, M3.h('h2', { class: 'm-0 flex-1 text-title-large text-on-surface', text: 'Tasks' }),
+          M3.h('span', { id: 'board-archived', class: 'flex' }),
           Panes.tool('tasks'),
           taskIcon(withId(M3.iconButton({ icon: 'timeline', label: 'Progress per task', onClick: () => { toggle(false); openIssues(); } }), 'board-progress')),
           taskIcon(withId(M3.iconButton({ icon: 'add', label: 'New task', onClick: () => { toggle(false); openNewTask(); } }), 'board-new')),
           withId(M3.iconButton({ icon: 'close', label: 'Close (Esc)', onClick: () => toggle(false) }), 'board-close')),
         M3.h('div', { id: 'board-columns', 'data-loads': 'tasks', class: 'flex min-h-0 flex-1 gap-2 overflow-x-auto px-2 pb-2' })));
   }
+  async function load() {
+    const r = await api.call('board');
+    Panes.said('tasks', r?.ok ? '' : r?.error || 'The board could not be read.');
+    if (!r?.ok) return;
+    read = r;
+    paint();
+  }
   function paint() {
-    const stages = S.st?.stages || [], tasks = S.tasks || [];
-    const stageOf = (t) => (stages.includes(t.stage) ? t.stage : stages[0]);
-    const open = (t) => { toggle(false); openIssue(t.issue); };
-    $('#board-columns').replaceChildren(...stages.map((name) => M3.boardColumn({ title: name,
-      cards: tasks.filter((t) => stageOf(t) === name).map((t) => withId(M3.taskCard({ id: t.id, title: t.title, path: t.cwd, agents: t.agents || [], status: TASK_STATUS[t.state] || TASK_STATUS.idle,
-        current: t.current, onClick: () => open(t) }), `board-${t.issue}`)) })));
+    const shown = read.tasks.filter((t) => archived || !t.archived), current = new Set((S.tasks || []).filter((t) => t.current).map((t) => t.issue));
+    const open = (t) => { toggle(false); if (current.has(t.issue)) openIssue(t.issue); else switchTask(t.issue); };
+    const card = (t) => withId(M3.taskCard({ id: t.id, title: t.title, path: t.folder, current: current.has(t.issue),
+      step: ['chat', 'done'].includes(t.column) ? null : t.step_name, stepOf: t.step_count ? `Step ${t.step_index} of ${t.step_count}` : null,
+      status: t.waiting_for_you > 0 ? { role: 'warn', label: 'Waiting for you' } : t.archived ? { role: 'neutral', label: 'Archived' } : null,
+      onClick: () => open(t) }), `board-${t.issue}`);
+    const column = (key, title) => M3.boardColumn({ title, cards: shown.filter((t) => t.column === key).map(card) });
+    $('#board-columns').replaceChildren(column('chat', 'Chat'), ...read.steps.filter((s) => shown.some((t) => t.column === s.id)).map((s) => column(s.id, s.name)), column('done', 'Done'));
+    $('#board-archived').replaceChildren(...(read.archived_count ? [M3.button({ label: `${archived ? 'Hide' : 'Show'} archived (${read.archived_count})`, variant: 'text', onClick: flipArchived })] : []));
+  }
+  function flipArchived() {
+    archived = !archived;
+    paint();
   }
   function toggle(show = !isOpen()) {
     const was = isOpen();
@@ -249,13 +264,13 @@ const Board = (() => {
       if (!$('#board-columns')) frame();
       paint();
       $('#board').focus();
-      refreshTasks().then(paint);
+      refreshTasks();
     } else {
       if (was && back?.isConnected) back.focus();
     }
   }
-  Panes.reloads('tasks', () => refreshTasks().then(paint));
-  return { toggle, isOpen };
+  Panes.reloads('tasks', () => refreshTasks());
+  return { toggle, isOpen, load };
 })();
 
 const QUICK_ROW = 'state-layer m-0 flex min-h-10 w-full shrink-0 cursor-pointer items-center gap-3 rounded-medium border-0 bg-transparent px-3 text-left font-sans text-body-medium text-on-surface';

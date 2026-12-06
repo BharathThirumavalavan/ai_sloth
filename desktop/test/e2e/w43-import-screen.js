@@ -5,14 +5,14 @@ const PAGE = '#view-settings [data-import]';
 const GROUP = (id) => `${PAGE} [data-import-group="${id}"]`;
 const ITEM = (id, name) => `${GROUP(id)} [data-import-item="${name}"]`;
 const RUN = `${PAGE} [data-import-run] button`;
-const item = (group, name, from, about, state, secrets) => ({ group, name, from, about, state, ...(secrets ? { secrets } : {}) });
+const item = ({ group, name, from, about, state, secrets }) => ({ group, name, from, about, state, ...(secrets ? { secrets } : {}) });
 const LIST = { ok: true, status: 'Found 5 items', groups: {
-  skills: [item('skills', 'graphify', '~/.claude/skills', 'Turns any input into a knowledge graph', 'changed'),
-    item('skills', 'pr-review', '~/.claude/skills', 'Code review for one pull request', 'imported'),
-    item('skills', 'ship-check', '~/.claude/skills', 'Checks a branch before a pull request', 'new')],
-  subagents: [item('subagents', 'deep-think', '~/.claude/agents', 'Read-only analysis agent', 'new')],
-  servers: [item('servers', 'figma', '~/.claude.json', 'npx figma-mcp', 'new', [{ name: 'FIGMA_KEY', set: true }]),
-    item('servers', 'docs-server', '~/.claude.json', 'npx docs-mcp', 'new', [{ name: 'API_TOKEN', set: false }])],
+  skills: [item({ group: 'skills', name: 'graphify', from: '~/.claude/skills', about: 'Turns any input into a knowledge graph', state: 'changed' }),
+    item({ group: 'skills', name: 'pr-review', from: '~/.claude/skills', about: 'Code review for one pull request', state: 'imported' }),
+    item({ group: 'skills', name: 'ship-check', from: '~/.claude/skills', about: 'Checks a branch before a pull request', state: 'new' })],
+  subagents: [item({ group: 'subagents', name: 'deep-think', from: '~/.claude/agents', about: 'Read-only analysis agent', state: 'new' })],
+  servers: [item({ group: 'servers', name: 'figma', from: '~/.claude.json', about: 'npx figma-mcp', state: 'new', secrets: [{ name: 'FIGMA_KEY', set: true }] }),
+    item({ group: 'servers', name: 'docs-server', from: '~/.claude.json', about: 'npx docs-mcp', state: 'new', secrets: [{ name: 'API_TOKEN', set: false }] })],
   hooks: [] } };
 const RUN_ANSWER = { ok: true, status: '2 items imported; running sessions see them after a restart.', imported: 2, items: [
   { group: 'skills', name: 'graphify', ok: true, status: 'Imported' },

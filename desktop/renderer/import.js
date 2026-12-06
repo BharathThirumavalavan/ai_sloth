@@ -4,10 +4,9 @@ const ImportSettings = (() => {
   const IS = { groups: null, host: null, picked: new Set(), results: new Map(), done: null, later: 0, running: false };
   const keyOf = (item) => `${item.group}/${item.name}`;
   const badge = (role, label) => M3.statusBadge({ role, label, icon: null, small: true });
-  const taskName = () => S.st?.issue;
 
   async function load() {
-    const r = await api.call('import_list', { task: taskName() });
+    const r = await api.call('import_list', {});
     IS.groups = r?.ok && r.groups ? r.groups : null;
     IS.picked.clear();
     IS.results.clear();
@@ -17,7 +16,7 @@ const ImportSettings = (() => {
   async function run(items) {
     IS.running = true;
     paint();
-    const r = await api.call('import_run', { task: taskName(), items: items.map(({ group, name }) => ({ group, name })) });
+    const r = await api.call('import_run', { items: items.map(({ group, name }) => ({ group, name })) });
     IS.running = false;
     status(r?.status || r?.error || 'No answer', r?.ok ? 'ok' : 'bad');
     for (const one of r?.items || []) {

@@ -13,7 +13,7 @@ module.exports = (step, T) => {
 
   const put = (blocks) => T.js(`
     document.querySelector('${BOX}')?.remove();
-    const box = Object.assign(document.createElement('div'), { id: 'w20-box', className: 'md' });
+    const box = Object.assign(document.createElement('div'), { id: 'w20-box', className: 'md e2e-scratch' });
     box.style.cssText = 'position: fixed; inset: 20px 40px auto 40px; max-height: calc(100vh - 40px); overflow: auto; z-index: 9999; display: flex; flex-direction: column; gap: 16px; padding: 16px; background: var(--bg); border: 1px solid var(--edge);';
     for (const [tag, attrs, text] of MD.markdown(${JSON.stringify(blocks.map(fence).join('\n\n'))})) {
       const f = document.createElement(tag);

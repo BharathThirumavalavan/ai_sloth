@@ -44,7 +44,8 @@ ok("B1 an unknown action is refused before the window is asked",
 ok("B2 open, click and type need a target; type needs its text",
    not browser_tool.run(T, {"action": "open"})[0] and not browser_tool.run(T, {"action": "type", "target": "Name"})[0])
 good, said = browser_tool.run(T, {"action": "read"})
-ok("B3 with no window open for the task, the session is told to ask the user", not good and "window is not open" in said)
+ok("B3 with no window open for the task, the session is told to ask the user",
+   not good and "window is not open" in said)
 heard = []
 worker = fake_window(T / "browser.sock", {"ok": True, "text": "Clicked Greet."}, heard)
 reply = browser_tool.run(T, {"action": "click", "target": "Greet", "extra": "dropped"})

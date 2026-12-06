@@ -582,7 +582,8 @@ def question_activity(g, notes, note, said, sent):
     if sent.get("ok"):
         question = R.question_parts(note.get("text", ""))[0] or R.note_title(note.get("text", ""), None)[0] or "A question"
         msg = next(f"n{k}" for k, n in enumerate(notes, 1) if n is note)
-        DB.add_activity(g, "question", str(note.get("from") or "coordinator"), question, said, f"msg:{msg}")
+        line = {"what": question, "answer": said, "points_to": f"msg:{msg}"}
+        DB.add_activity(g, "question", str(note.get("from") or "coordinator"), line)
     return sent
 
 
@@ -887,14 +888,13 @@ def skill_usage(issue, g, skill):
     return skills_cli("usage", skill) if skill_ok(skill) else SKILL_BAD
 
 
-def skills_import_list(issue, g):
-    return skills_cli("import", "--list")
-
-
-def skills_import(issue, g, names):
-    if not isinstance(names, list) or not names or not all(isinstance(n, str) and (SK.NAME.fullmatch(n) or SK.FULL.fullmatch(n)) for n in names):
-        return {"problems": ["Tick at least one skill to import."]}
-    return skills_cli("import", *names)
+def help_pages(issue: str, g: Path) -> dict:
+    pages = []
+    for f in sorted((SKILL / "app" / "help").glob("*.md")):
+        text = f.read_text()
+        title = next((line[2:].strip() for line in text.splitlines() if line.startswith("# ")), f.stem)
+        pages.append({"name": f.stem, "title": title, "text": text})
+    return {"ok": True, "pages": pages}
 
 
 @wrote
@@ -942,7 +942,7 @@ def files_exist(issue, g, paths):
 
 
 def files_read(issue, g, path, raw=False):
-    folder = task_folder(g)
+    folder = LS.lint_settings.readable_folder(path) or task_folder(g)
     if not folder:
         return {"error": "This task has no folder to show."}
     try:
@@ -1066,9 +1066,7 @@ def tasks(issue, g):
         states = list(live.values())
         plan, steps = R.read_plan(d / "plan.md"), R.SET.for_task(d)["steps"]
         agreed = R.approval(d, plan["version"]) if plan else None
-        waiting = (len(R.open_questions(R.jsonl(d / "inbox.jsonl"), R.jsonl(d / "talk-sent.jsonl")))
-                   + sum(1 for c in C.listing(d) if c.get("state") == "waiting" and c.get("newest"))
-                   + sum(1 for p in C.permission_cards(d) if p.get("state") == "waiting"))
+        waiting = LS.board.waiting(d)
         s = ST.load(d)
         s = s if s and s is not ST.BROKEN else None
         out.append({"step_index": s and s["stage"], "step_total": s and ST.last(s), "step_name": s and ST.name(s), "issue": d.name, "waiting": waiting, "id": j.get("name") or d.name[len("sloth-"):], "folder": str(d), "cwd": (j.get("cwd") or {}).get("coordinator"),
@@ -1252,12 +1250,13 @@ def publish_run(issue, g, choices):
         return PB.run(g, choices if isinstance(choices, dict) else {})
 
 
-COMMANDS = {**TS.COMMANDS, **CL.COMMANDS, **LS.COMMANDS, "publish_card": publish_card, "publish_run": publish_run,
+COMMANDS = {**TS.COMMANDS, **CL.COMMANDS, **LS.COMMANDS, "help_pages": help_pages,
+            "publish_card": publish_card, "publish_run": publish_run,
             "state": state, "team": team, "peek": peek, "diff": diff, "send": send, "answer": answer,
             "card_answer": card_answer, "permission_answer": permission_answer, "answer_question": answer_question, "pad_add": pad_add, "pad_remove": pad_remove, "pad_edit": pad_edit,
             "notepads_list": notepads_list, "notepad_read": notepad_read, "notepad_write": notepad_write, "notepad_new": notepad_new, "notepad_remove": notepad_remove,
             "notepad_check": notepad_check, "skills_list": skills_list, "skill_read": skill_read, "skill_save": skill_save, "skill_new": skill_new,
-            "skill_remove": skill_remove, "skill_usage": skill_usage, "skills_import_list": skills_import_list, "skills_import": skills_import,
+            "skill_remove": skill_remove, "skill_usage": skill_usage,
             "settings_get": settings_get, "settings_check": settings_check, "settings_card": settings_card, "settings_do": settings_do, "rules_show": rules_show, "lint_repo": lint_repo, "notes_list": notes_list, "note_add": note_add, "note_do": note_do, "taskdocs_list": taskdocs_list, "taskdoc_read": taskdoc_read, "taskdoc_add": taskdoc_add, "taskdoc_save": taskdoc_save, "comments_list": comments_list, "comment_add": comment_add, "comment_do": comment_do, "review_submit": review_submit, "whiteboard_load": whiteboard_load, "whiteboard_save": whiteboard_save, "files_list": files_list, "files_paths": files_paths,"files_exist": files_exist, "files_read": files_read, "files_write": files_write, "files_new": files_new, "files_move": files_move, "files_delete": files_delete, "doc_read": doc_read,
             "search": search, "replace": replace, "scm": scm, "scm_worktree_remove": scm_worktree_remove, "tasks": tasks}
 REPO_ONLY = {"commit_files": SCM.commit_files, **{f"scm_{f.__name__}": f for f in SCM.ACTIONS}}

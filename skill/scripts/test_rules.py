@@ -572,17 +572,20 @@ def build(old_lint, lint, lint_code, build_code):
 
 OLD = "/r/web/src/a.jsx\n  3:7  error  'x' is unused  no-unused-vars\n"
 os.environ["PATH"] = f"{FAKE}:{real_path}"
+os.environ["AI_SLOTH_LINT_HOME"] = str(T / "lint")
+rules.lint_adapter.LINT_HOME = T / "lint"
 same = build(OLD, "/r/web/src/a.jsx\n  9:7  error  'x' is unused  no-unused-vars\n", 1, 0)
 ok("B2 a lint finding already there at the baseline (moved lines) does not count: exit 0, passed",
    same.returncode == 0 and json.loads(same.stdout)["passed"] is True and json.loads((BG / "build-check.json").read_text())["baseline"] is True)
 more = build(OLD, OLD + "/r/web/src/b.jsx\n  1:1  error  'y' is unused  no-unused-vars\n", 1, 0)
-lint_cmd = json.loads(more.stdout)["repos"][0]["commands"][0]
-ok("B3 a new lint finding counts: exit 1, the new line named without its line number",
-   more.returncode == 1 and lint_cmd["new"] == ["/r/web/src/b.jsx | error 'y' is unused no-unused-vars"] and not lint_cmd["passed"])
+lint_new = json.loads(more.stdout)["repos"][0]["lint_new"]
+ok("B3 a new lint finding counts: exit 1, the new line named without its line number, under the repository's set",
+   more.returncode == 1 and len(lint_new) == 1 and lint_new[0].startswith("repository ")
+   and lint_new[0].endswith("/r/web/src/b.jsx | error 'y' is unused no-unused-vars"))
 broke = build("", "", 0, 1)
 cmds = json.loads(broke.stdout)["repos"][0]["commands"]
 ok("B4 a build that passed at the baseline and fails now is a problem, with its output",
-   broke.returncode == 1 and [c["passed"] for c in cmds] == [True, False] and cmds[1]["output"][-1] == "error during build: x")
+   broke.returncode == 1 and [c["passed"] for c in cmds] == [False] and cmds[0]["output"][-1] == "error during build: x")
 (BG / "build-baseline.json").unlink()
 rules.build_check(BG)
 ok("B5 without a baseline every failure counts and the answer says no baseline was taken",

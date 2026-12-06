@@ -1,0 +1,49 @@
+{
+  "description": "The ai_sloth system docs (user, 6 Dec): everything the Help pages say, plus how ai_sloth works inside and why it was built. Plain words, one heading per question. Never listed by list and not linked from Help; a session reads a page only when the user's message explicitly asks about ai_sloth's inner workings, its tools or its purpose and the Help pages cannot answer it, and never mentions these pages otherwise. A page changes in the same change as the part it describes.",
+  "pages": [
+    {
+      "page": "purpose",
+      "covers": "Why ai_sloth exists and what the user intended: keep the user and the agent aligned on thought and progress, hidden work is the problem, same words, the user decides; the must-haves every choice is checked against"
+    },
+    {
+      "page": "how-it-works",
+      "covers": "The big picture: a task, its steps, one Claude Code session per step, the chat session, handoffs between steps, events instead of timers"
+    },
+    {
+      "page": "session-layers",
+      "covers": "What a session starts with: app instructions, step file, the user's own instructions, the handoff, the learnings block; what it can and cannot change"
+    },
+    {
+      "page": "tools",
+      "covers": "Every app tool a session can call and every app action the window does, from tools.json, in plain words"
+    },
+    {
+      "page": "steps",
+      "covers": "Every step file: its goal, when it pushes back, its tools, its model, when it is done"
+    },
+    {
+      "page": "data",
+      "covers": "The task database and the app database: what each table keeps, pointers not copies, the change log"
+    },
+    {
+      "page": "addresses",
+      "covers": "Every address kind (file, doc, note, comment, progress, decision, activity, lint, secret, help, system) and what opens"
+    },
+    {
+      "page": "guards",
+      "covers": "The hard lines: one task one branch, nothing outside the task folder, secrets by name only, the browser's http and https rule, lint never silenced without the user"
+    },
+    {
+      "page": "lint",
+      "covers": "The lint adapter: three sets, readers, baselines, the generated rules file, the build check"
+    },
+    {
+      "page": "setup",
+      "covers": "Claude Code flags ai_sloth uses, its own settings folder, imported skills, subagents, tool servers and hooks, the restart after import"
+    },
+    {
+      "page": "help",
+      "covers": "Pointer to every Help page, so this set holds everything Help says"
+    }
+  ]
+}

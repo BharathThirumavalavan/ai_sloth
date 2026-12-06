@@ -161,6 +161,8 @@ def run(g, choices):
                 ok, line = act()
                 said.append(line)
         out.append({"repo": r["repo"], "name": r["name"], "ok": ok, "said": said})
+    if out and all(x["ok"] for x in out) and any(x["said"] for x in out):
+        R.save(g / "published.json", json.dumps({"at": R.now()}) + "\n")
     return {"ok": all(x["ok"] for x in out), "rows": out, "did": any(x["said"] for x in out),
             "status": " ".join(f"{x.get('name', x['repo'])}: {' '.join(x['said'])}" for x in out) or "Nothing was ticked."}
 

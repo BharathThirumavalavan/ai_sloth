@@ -79,6 +79,7 @@ functions.
 | `statusChip` | `role` (one of the five status roles). `label`. `icon`. `onClick` | `M3.statusChip({ role: 'warn', label: '1 warning' })` |
 | `switchControl` | `selected`. `disabled`. `label`. `onChange(selected)` | `M3.switchControl({ label: 'Wrap lines', onChange: wrap })` |
 | `checkbox` | `checked`. `mixed`: in between (a dash, `aria-checked="mixed"`), for a partly ticked "Select all"; a click turns it on. `disabled`. `label`. `onChange(checked)`. `el.set({ checked, mixed })` | `M3.checkbox({ label: 'Include tests' })` |
+| `radioList` | `options`: a list of words, one outlined row each with a radio dot. `selected`: an index (none: nothing picked). `label`: the group's aria label. `onChange(index)`; the picked row in primary on secondary-container. One Tab stop; the arrow keys move and pick (`onArrows`, vertical) | `M3.radioList({ label: 'Your answer', options: ['Yes', 'No'], onChange })` |
 
 ### Navigation
 
@@ -116,7 +117,7 @@ functions.
 | `agentsChip` | `agents`: a list of `{ name, doing, status, children, tools }`; a tool's click closes the popup too. `size`: as a button's. `onSelect(agent)`. `onDetail(agent)`. `onLink({ kind, ref })`. A click opens the popup of agent rows, lined up with the button's right edge; a scroll or Escape closes it. `el.open()` and `el.close()` do it too | `M3.agentsChip({ agents: team, onSelect: show })` |
 | `stageCard` | `stages` and `current`, as for `stageList`. `meta`: the words right of the strip (else "Stage n of m"). `badge`, `note`, `history`, `lead`: the words by and under the title. `plan`: a waiting plan's changes, `{ title, files, detail, why, also }`, each folding open, a file chip calling `onFile(path)`. `work`: an agreed plan's changes, `{ title, state: 'done' \| 'now' \| 'next', label, latest, who, why }`, with a dash each under the title. Neither: `needs`, a list of `{ label, done }`. `onApprove()`. `onSendBack(reason)`: Send back opens a reason box, and sending it calls this | `M3.stageCard({ stages, current: 2, needs, onApprove, onSendBack })` |
 | `planList` | `rows`, as `stageCard`'s `plan`, and `onFile` | `M3.planList({ rows, onFile })` |
-| `taskCard` | `id`. `title` (shown whole, wrapped at word ends). `path`: shown in its place when there is no title, on one line cut in the middle (the last folder stays), the whole path in the tooltip. `agents`: a list of initials, shown as agent avatars. `status`: `{ role, label }`, a status pill. `current`: a dot and a primary ring. `onClick` | `M3.taskCard({ id: 'PLA-2216', title: 'Brief posting retry', agents: ['B', 'T'], status: { role: 'info', label: 'Working' } })` |
+| `taskCard` | `id`. `title` (shown whole, wrapped at word ends). `path`: shown in its place when there is no title, on one line cut in the middle (the last folder stays), the whole path in the tooltip. `agents`: a list of initials, shown as agent avatars. `status`: `{ role, label }`, a status pill. `step`: the step name, a chip; `stepOf`: beside it, as 'Step 2 of 6'. `current`: a dot and a primary ring. `onClick` | `M3.taskCard({ id: 'PLA-2216', title: 'Brief posting retry', agents: ['B', 'T'], status: { role: 'info', label: 'Working' } })` |
 | `boardColumn` | `title`. `cards`: a list of task cards; their count shows beside the title | `M3.boardColumn({ title: 'Plan', cards: [card] })` |
 | `statusBar` | In this order, each shown only when given: `mode` (`'HANDS-ON'`), `folder`, `step`, `branch`, `board` (the board chip's label), `session` and `week` (limits used, in %), `errors` (a count, shown only when 1 or more). `onClick(name)`: the item's name, such as `'branch'` | `M3.statusBar({ mode: 'HANDS-ON', branch: 'main', errors: 0, onClick: go })` |
 | `searchField` | `placeholder`. `value`. `matchCase`, `wholeWord`, `regex`: the toggles' starting states. `onChange({ text, matchCase, wholeWord, regex })` on typing or a toggle. `el.input` is the input | `M3.searchField({ wholeWord: true, onChange: find })` |
@@ -147,7 +148,7 @@ functions.
 | `morphCorners(el, change, also)` | Runs `change()`, which swaps corner classes, and springs the corners from the old radius to the new one |
 | `pressMorph(el, px)` | The Expressive press. Corners go to `px` while held and spring back |
 | `enter(el)` | A new element rises 8 px and fades in |
-| `onArrows(el, items, choose)` | Left and Right move focus along `items` inside `el`, wrapping round, and call `choose(item)` |
+| `onArrows(el, items, choose, { vertical })` | Left and Right move focus along `items` inside `el`, wrapping round, and call `choose(item)`; with `vertical`, Up and Down do too |
 | `arrowTarget(items, i, step, wrap)` | The item an arrow key moves to from index `i`, wrapping round (the default) or stopping at the ends |
 | `still()` | True when the system asks for reduced motion |
 

@@ -6,7 +6,6 @@ the note, so the writer never has to spend its word budget on them or invent a s
 
   note_words.py <group-folder> [term the cold reader flagged ...]      note text on stdin
 Prints JSON {"line": "Words: ..." or "", "unresolved": [flagged terms that no table and no bracket explains]}.
-WORDS_SKIP=plan leaves the plan out (the note is the plan itself).
   note_words.py <group-folder> --state     JSON {"plan": the plan by value or "", "agreed": bool, "meanings": {word: meaning}}
   note_words.py <group-folder> --progress  JSON list: what each session and helper is on (group_read.progress)
   note_words.py <group-folder> --status    the same as a status note's table, plus the plan rows no session is on
@@ -93,7 +92,7 @@ def words(text, g, flagged=()):
     except (OSError, ValueError):
         pass
     state = {}
-    plan = None if os.environ.get("WORDS_SKIP") == "plan" else plan_state(g)
+    plan = plan_state(g)
     if plan:
         state["plan"] = plan
     if title:

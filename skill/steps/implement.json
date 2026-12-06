@@ -22,7 +22,7 @@
   "skills": ["coding-discipline", "ponytail", "tdd", "principle-test-behavior-not-implementation", "principle-prove-it-works", "handoff"],
   "mcp_tools": [],
   "tools": ["Read", "Grep", "Glob", "Edit", "Write", "Bash", "Agent"],
-  "app_tools": ["ask", "browser","push_back", "progress", "add_word", "decision_add", "learning_add", "add_doc", "update_doc", "comment_add", "comment_resolve", "lint_run", "request_throwaway", "step_change", "skill_request", "read", "list", "handoff_read", "handoff_write"],
+  "app_tools": ["browser","push_back", "progress", "add_word", "decision_add", "learning_add", "add_doc", "update_doc", "comment_add", "comment_resolve", "lint_run", "lint_cant_fix", "request_throwaway", "step_change", "skill_request", "read", "list", "handoff_read", "handoff_write"],
   "model": "claude-opus-5-5",
   "effort": "high",
   "may_change_code": true,

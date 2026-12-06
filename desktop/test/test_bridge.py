@@ -1342,14 +1342,13 @@ check("the skill's page saves its members into the preset: tester only, the rest
        [(a["name"], a.get("skills", [])) for a in json.loads((D / "skillcfg/presets/w/preset.json").read_text())["agents"]],
        json.loads((D / "skillcfg/presets/w/preset.json").read_text())["report_rules"][0]["say"], bridge.call("g", SG, "skill_usage", {"skill": "aisloth:coding-discipline"})["named_by"]),
       (True, [("coordinator", []), ("builder", []), ("tester", ["aisloth:coding-discipline"])], "name coding-discipline", [{"preset": "w", "role": "tester"}]))
-listed = bridge.call("g", SG, "skills_import_list", {})
-check("skills_import_list: what ~/.claude has, the usual ones ticked, which are here already",
-      sorted((r["name"], r["skill"], r["ticked"], r["here"]) for r in listed),
-      [("coding-discipline", "aisloth:coding-discipline", True, True), ("graphify", "aisloth:graphify", False, False),("ponytail:ponytail", "ponytail:ponytail", True, True)])
-check("skills_import: the ticked ones are copied, one here already kept; none ticked or a bad name copies nothing",
-      (bridge.call("g", SG, "skills_import", {"names": ["graphify", "coding-discipline"]}), [bridge.skills_import("g", SG, n) for n in ([], None, ["../x"], ["--refresh"])],
-       (SKD / "aisloth/skills/graphify/SKILL.md").is_file(), (SKD / "aisloth/skills/coding-discipline/SKILL.md").read_text()),
-      ({"copied": ["aisloth:graphify"], "kept": ["aisloth:coding-discipline"], "missing": [], "presets_changed": []}, [{"problems": ["Tick at least one skill to import."]}] * 4, True, NEW_TEXT))
+listed = {i["name"]: i["state"] for i in bridge.call("g", SG, "import_list", {})["groups"]["skills"]}
+check("import_list through the bridge: the skills this device has, graphify not imported yet",
+      (listed.get("graphify"), "coding-discipline" in listed), ("new", True))
+check("import_run through the bridge copies only the ticked skill",
+      (bridge.call("g", SG, "import_run", {"items": [{"group": "skills", "name": "graphify"}]})["imported"],
+       (SKD / "aisloth/skills/graphify/SKILL.md").is_file()), (1, True))
+check("help_pages through the bridge answers with a list of pages", bridge.call("g", SG, "help_pages", {})["ok"], True)
 check("skill_remove: out of what sessions load, saying which presets still name it",
       (bridge.call("g", SG, "skill_remove", {"skill": "aisloth:coding-discipline"}), (SKD / "aisloth/skills/coding-discipline").exists(), bridge.skill_remove("g", SG, "aisloth:coding-discipline")),
       ({"removed": "aisloth:coding-discipline", "still_named_by": [{"preset": "w", "role": "tester"}]}, False, {"problems": ["There is no skill aisloth:coding-discipline."]}))
