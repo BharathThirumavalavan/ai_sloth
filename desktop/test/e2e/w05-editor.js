@@ -95,9 +95,9 @@ module.exports = (step, T) => {
     assert.deepEqual(await crumbs(), ['w05dir', 'greet.js']);
     assert.deepEqual(await facts(), ['statusbar', '+1 −1']);
     const split = await T.js(`return prefs.split`);
-    assert.deepEqual((await actions()).map((a) => a.slice(0, 3)), [['split', 'Split Right (ctrl+\\)', ''], ['tabs', 'Show the open tabs', ''], ['new-terminal', 'New terminal', ''], ['diff-review', 'Review: click to comment on lines', 'rate_review'],
+    assert.deepEqual((await actions()).map((a) => a.slice(0, 3)), [['split', 'Split Right (ctrl+\\)', ''], ['tabs', 'Show the open tabs', ''], ['new-terminal', 'New terminal', ''],
       split ? ['diff-view', 'Side by side: click for one column', 'vertical_split'] : ['diff-view', 'One column: click for side by side', 'view_agenda'],
-      ['diff-discard', 'Discard the changes in this file', 'undo']], 'no Submit review with no comment');
+      ['diff-more', 'More actions', 'more_vert'], ['diff-review', 'Review: click to comment on lines', 'rate_review']], 'no Submit review with no comment');
     await T.click(`${GROUP} [data-action="diff-view"]`);
     await T.until('the view switched', `document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side') === ${!split} && document.querySelector('${GROUP} [data-action="diff-view"] .icon').textContent === '${split ? 'view_agenda' : 'vertical_split'}'`);
     await shots('w05-diff');
