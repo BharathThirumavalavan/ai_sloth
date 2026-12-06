@@ -1514,7 +1514,7 @@ QA_GROUP = {"front": "ai_sloth", "roles": ["coordinator", "step2"], "agents": {"
 ASKED = []
 real_group_sh = bridge.CL.group_sh
 bridge.CL.group_sh = lambda issue, g, args, timeout=120: ASKED.append(args) or (0, "asked the Q&A agent\n", "")
-said = bridge.send("sloth-qa", QA, " What does b.ts do? ", role="qa")
+said = bridge.call("sloth-qa", QA, "send", {"line": " What does b.ts do? ", "role": "qa"})
 sent = bridge.R.jsonl(QA / "talk-sent.jsonl")
 check("a question for the Q&A agent goes to group.sh qa, numbered as the user's next message, kept in the chat for it",
       (said, ASKED, sent[-1]["text"], sent[-1]["to"]),

@@ -354,11 +354,14 @@ function buildItem(it) {
   const badge = withId(M3.statusBadge({ role: 'fail', icon: null, small: true }), null, { class: 'mr-2', hidden: true });
   const head = h('div', { class: 'head' }, h('span', { class: 'dot' }), h('span', { class: 'title' }, badge, it.title), h('span', { class: 'meta' }),
     withId(M3.iconButton({ icon: pinIcon(), label: 'Keep this note as a doc' }), null, { class: 'pin', 'data-pin': it.at }));
-  return { head, el: h('div', { class: 'item note', 'data-at': it.at || null }, it.asked && h('div', { class: 'asked', text: `You asked: "${it.asked}"` }), head,
+  const qa = it.from === 'qa', toStep = qa && `${it.title} ${JSON.stringify(it.body)}`.includes('This is about the step\'s own work') && M3.button({ label: 'Send to step', icon: 'forward', variant: 'text',
+    onClick: async () => { const r = await api.call('qa_forward', { n: Number(String(it.msg).slice(1)) }); status(r.ok ? 'Sent to the step.' : r.status || 'Not sent.', r.ok ? 'ok' : 'bad'); } });
+  return { head, el: h('div', { class: `item note${qa ? ' note-qa border-0 border-l-2 border-solid border-primary pl-2' : ''}`, 'data-at': it.at || null, 'data-from': it.from || null },
+    qa && h('div', { class: 'said-label px-1 text-label-small text-primary', text: 'Q&A agent' }), it.asked && h('div', { class: 'asked', text: `You asked: "${it.asked}"` }), head,
     noteBody(h('div', { class: 'note-body md' }, md(it.body), it.mermaid && md(`\`\`\`mermaid\n${it.mermaid}\n\`\`\``),
       it.picture && h('div', { class: 'note-picture', role: 'button', tabindex: 0, title: 'Click to see it larger' }),
       it.files?.length ? thumbs(it.files) : null, it.report && h('p', {}, 'Full report: ', link(it.report, it.report)))),
-    h('div', { class: 'answer' })) };
+    toStep || null, h('div', { class: 'answer' })) };
 }
 
 function noteBody(body) {
