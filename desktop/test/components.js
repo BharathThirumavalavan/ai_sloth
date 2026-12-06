@@ -361,17 +361,17 @@ app.whenReady().then(async () => {
       win.webContents.sendInputEvent({ type: 'mouseMove', x: 1, y: 1 });
     });
 
-    await step('tooltip: only a pointer resting 1.5 s on an icon button shows it, leaving first shows none; keyboard focus shows it at once, a click\'s focus does not', async () => {
+    await step('tooltip: only a pointer resting 0.5 s on an icon button shows it, leaving first shows none; keyboard focus shows it at once, a click\'s focus does not', async () => {
       const shown = () => js(`return [...document.querySelectorAll('body > [role=tooltip]')].map((t) => t.textContent)`);
       const [x, y] = await js(`window.__ib = document.querySelector('#sec-icon-button button'); __ib.scrollIntoView({ block: 'center' }); const r = __ib.getBoundingClientRect(); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)]`);
       const move = (to) => win.webContents.sendInputEvent({ type: 'mouseMove', ...to });
       win.focus();
       await js('document.activeElement?.blur()');
       move({ x, y });
-      await sleep(1000);
-      assert.deepEqual(await shown(), [], 'nothing at 1 s');
-      await sleep(600);
-      assert.deepEqual(await shown(), ['Refresh'], 'shown by 1.6 s');
+      await sleep(300);
+      assert.deepEqual(await shown(), [], 'nothing at 0.3 s');
+      await sleep(400);
+      assert.deepEqual(await shown(), ['Refresh'], 'shown by 0.7 s');
       move({ x: 1, y: 1 });
       await sleep(100);
       assert.deepEqual(await shown(), [], 'gone once the pointer leaves');

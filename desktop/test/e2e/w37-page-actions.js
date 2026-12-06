@@ -209,8 +209,10 @@ module.exports = (step, T) => {
         const p = ed.getScrolledVisiblePosition({ lineNumber: n, column: 1 }), b = ed.getDomNode().getBoundingClientRect(), t = ed.getDomNode().querySelector('.view-lines');
         for (const k of ['pointermove', 'mousemove']) t.dispatchEvent(new MouseEvent(k, { bubbles: true, clientX: b.left + p.left + 60, clientY: b.top + p.top + p.height / 2 }));
         await new Promise((r) => setTimeout(r, 100)); const bar = document.querySelector('.diff-block');
-        return [!bar.hidden, [...bar.querySelectorAll('[data-block]')].map((x) => x.dataset.block + ':' + x.querySelector('.icon').textContent)]`;
-      assert.deepEqual(await T.js(hover), [true, ['discard:undo', 'stage:add']], 'hovering a changed block shows Discard block and Stage block');
+        const r = bar.getBoundingClientRect(), mid = prefs.split ? Math.abs((r.left + r.right) / 2 - b.left) <= 1 : Math.abs(r.left - b.left - 4) <= 1;
+        const q = ed.getScrolledVisiblePosition({ lineNumber: Math.max(changeAt(false, n).modifiedStartLineNumber, 1), column: 1 });
+        return [!bar.hidden, [...bar.querySelectorAll('[data-block]')].map((x) => x.dataset.block + ':' + x.querySelector('.icon').textContent), mid, Math.abs((r.top + r.bottom) / 2 - (b.top + q.top + q.height / 2)) <= 1]`;
+      assert.deepEqual(await T.js(hover), [true, ['discard:undo', 'stage:add'], true, true], 'hovering a changed block shows Discard block and Stage block, centred on the line between the sides (left margin in one column), level with the block');
       await T.click('.diff-block [data-block="discard"]');
       await T.until('Discard block asks first', `!!document.querySelector('[data-scm-dialog="discard-change"]')`);
       await T.js(`[...document.querySelectorAll('[data-scm-dialog="discard-change"] button')].find((b) => b.textContent.trim() === 'Cancel').click(); return 1`);
