@@ -23,9 +23,9 @@ module.exports = (step, T) => {
 
   step('W37 the top bar holds only Split Right and the open tabs, on the chat and on a note', async () => {
     await T.click('.egroup [data-key="chat"]');
-    assert.deepEqual(await topBar(), ['split', 'tabs', 'new-terminal'], 'the chat');
+    assert.deepEqual(await topBar(), ['split', 'tabs'], 'the chat');
     await openNote();
-    assert.deepEqual(await topBar(), ['split', 'tabs', 'new-terminal'], 'a note');
+    assert.deepEqual(await topBar(), ['split', 'tabs'], 'a note');
     assert.deepEqual([await floats(), await menu()], [[], ['note-edit:fab']], 'the M3 FAB, Edit, alone');
     await T.until('risen in', `((b, g) => Math.round(g.bottom - b.bottom) === 24)(document.querySelector('${ACT('note-edit')}').getBoundingClientRect(), document.querySelector('${G} .group-body').getBoundingClientRect())`);
     assert.deepEqual(await T.js(`const b = document.querySelector('${ACT('note-edit')}').getBoundingClientRect(), g = document.querySelector('${G} .group-body').getBoundingClientRect(); return [g.right - b.right, g.bottom - b.bottom, b.height].map(Math.round)`),
@@ -39,7 +39,7 @@ module.exports = (step, T) => {
     for (const [name, open, key] of pages) {
       await T.js(open);
       await T.until(name, `activeTab()?.key === ${JSON.stringify(key)}`, 10000);
-      assert.deepEqual(await topBar(), ['split', 'tabs', 'new-terminal'], name);
+      assert.deepEqual(await topBar(), ['split', 'tabs'], name);
     }
     await T.js(`hideSession('builder'); go('chat')`);
   });
@@ -176,7 +176,7 @@ module.exports = (step, T) => {
   step('W37 Markdown: one plain floating button switches preview and source; the same button changes its icon in place', async () => {
     await T.js(`openFile('w37-guide.md')`);
     await T.until('the preview', `!!document.querySelector('${ACT('md-view')}') && !!document.querySelector('#view-file .fv-md')`, 10000);
-    assert.deepEqual(await topBar(), ['split', 'tabs', 'new-terminal']);
+    assert.deepEqual(await topBar(), ['split', 'tabs']);
     assert.deepEqual(await look('md-view'), ['standard', 'visibility', 'Preview: click for the source']);
     assert.deepEqual(await filled(), [], 'nothing highlighted at rest');
     await T.shot('w37-md-preview');
@@ -201,7 +201,17 @@ module.exports = (step, T) => {
       await T.until('listed', `!!document.querySelector('#grp-changes .scm-file[data-path="app/reminders.js"]')`, 15000);
       await T.click('#grp-changes .scm-file[data-path="app/reminders.js"]');
       await T.until('the diff', `!!document.querySelector('${ACT('diff-view')}') && D.diff?.getLineChanges()?.length > 0`, 15000);
-      assert.deepEqual(await topBar(), ['split', 'tabs', 'new-terminal']);
+      assert.deepEqual(await topBar(), ['split', 'tabs']);
+      const hover = `const ed = D.diff.getModifiedEditor(), n = ed.getModel().getLineCount() - 1; ed.revealLine(n); await new Promise((r) => requestAnimationFrame(r));
+        const p = ed.getScrolledVisiblePosition({ lineNumber: n, column: 1 }), b = ed.getDomNode().getBoundingClientRect(), t = ed.getDomNode().querySelector('.view-lines');
+        for (const k of ['pointermove', 'mousemove']) t.dispatchEvent(new MouseEvent(k, { bubbles: true, clientX: b.left + p.left + 60, clientY: b.top + p.top + p.height / 2 }));
+        await new Promise((r) => setTimeout(r, 100)); const bar = document.querySelector('.diff-block');
+        return [!bar.hidden, [...bar.querySelectorAll('[data-block]')].map((x) => x.dataset.block + ':' + x.querySelector('.icon').textContent)]`;
+      assert.deepEqual(await T.js(hover), [true, ['discard:undo', 'stage:add']], 'hovering a changed block shows Discard block and Stage block');
+      await T.click('.diff-block [data-block="discard"]');
+      await T.until('Discard block asks first', `!!document.querySelector('[data-scm-dialog="discard-change"]')`);
+      await T.js(`[...document.querySelectorAll('[data-scm-dialog="discard-change"] button')].find((b) => b.textContent.trim() === 'Cancel').click(); return 1`);
+      await T.until('cancelled: the change stays', `!document.querySelector('[data-scm-dialog="discard-change"]') && D.diff.getLineChanges().length > 0`);
       assert.equal(await T.js(`return !!document.querySelector('${ACT('review')}')`), false, 'no Submit review without a comment');
       const on = await T.js(`return prefs.split`);
       assert.deepEqual(await look('diff-view'), on ? ['standard', 'vertical_split', 'Side by side: click for one column'] : ['standard', 'view_agenda', 'One column: click for side by side']);
@@ -272,7 +282,7 @@ module.exports = (step, T) => {
     await T.openTab('skills');
     await T.js(`Tabs.open({ kind: 'skill', key: 'skill:ponytail:ponytail', full: 'ponytail:ponytail' })`);
     await T.until('the skill', `!!document.querySelector('${ACT('skill-edit')}') && !document.querySelector('${ACT('skill-edit')}').disabled`, 10000);
-    assert.deepEqual(await topBar(), ['split', 'tabs', 'new-terminal']);
+    assert.deepEqual(await topBar(), ['split', 'tabs']);
     assert.deepEqual([await floats(), await menu()], [[], ['skill-edit:fab']]);
     assert.deepEqual(await filled(), []);
     await T.click(ACT('skill-edit'));

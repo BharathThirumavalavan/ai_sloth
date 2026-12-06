@@ -55,7 +55,6 @@ let ACTIONS = [
   { id: 'split', kind: '*', place: 'top', order: 900, title: (t, gid) => splitStuck(gid, t.key) || 'Split Right (ctrl+\\)', icon: 'split-right', disabled: (t, gid) => !!splitStuck(gid, t.key), run: (t, gid) => splitTab(gid, t.key, 'right') },
   { id: 'tabs', kind: '*', place: 'top', order: 1000, title: 'Show the open tabs', icon: 'more', run: (t, gid, b) => tabList(gid, b) },
   { id: 'shell-rename', kind: 'shell', place: 'top', order: 950, title: 'Rename the terminal', icon: 'edit', run: (t) => renameShell(t.name) },
-  { id: 'new-terminal', kind: '*', place: 'top', order: 1100, empty: true, title: 'New terminal', icon: 'plus', run: (t, gid) => openShell(undefined, gid) },
 ];
 
 function openTab(tab, opts = {}) {
@@ -735,6 +734,32 @@ function showDiff({ repo, path, letter, stage = null, commit = null }) {
   return openTab(tab, { preview: true });
 }
 
+function blockButtons() {
+  const mod = D.diff.getModifiedEditor(), bar = h('div', { class: 'diff-block absolute z-10 flex gap-1', hidden: true });
+  let shown = null;
+  const hide = () => { bar.hidden = true; shown = null; };
+  const act = (icon, label, run) => withId(M3.iconButton({ icon, label, variant: 'tonal', size: 28, onClick: () => { const c = shown; hide(); if (c) run(c); } }), null, { 'data-block': icon === 'undo' ? 'discard' : 'stage' });
+  bar.append(act('undo', 'Discard block', discardChange), act('add', 'Stage block', stageChange));
+  D.diffEl.append(bar);
+  mod.onMouseMove((e) => {
+    const n = e.target.position?.lineNumber, c = !D.reviewing && n && changeAt(false, n);
+    if (!c) return hide();
+    if (shown && shown.modifiedStartLineNumber === c.modifiedStartLineNumber) return;
+    const host = D.diffEl.getBoundingClientRect(), box = mod.getDomNode().getBoundingClientRect(), line = Math.max(c.modifiedStartLineNumber, 1);
+    bar.style.top = `${box.top - host.top + mod.getTopForLineNumber(line) - mod.getScrollTop()}px`;
+    bar.style.left = `${box.left - host.left + (prefs.split ? -64 : box.width - 84)}px`;
+    shown = c;
+    bar.hidden = false;
+  });
+  mod.onDidScrollChange(hide);
+  D.diffEl.addEventListener('mouseleave', hide);
+}
+async function stageChange(c) {
+  const { repo, path: file } = S.diff, r = await api.call('scm_stage_block', { repo, path: file, change: c });
+  if (r?.error) return status(`Not staged: ${r.error}`, 'bad');
+  status(`Staged a block in ${base(file)}.`, 'ok');
+  Scm.refresh();
+}
 function diffEditor(monaco) {
   if (D.diff) return D.diff;
   D.diffEl = h('div', { class: 'code-host' });
@@ -742,6 +767,7 @@ function diffEditor(monaco) {
     useInlineViewWhenSpaceIsLimited: false, glyphMargin: true, wordWrap: 'on', diffWordWrap: 'on', hideUnchangedRegions: { enabled: true },
     renderMarginRevertIcon: false, renderGutterMenu: false, renderOverviewRuler: false, renderIndicators: false, minimap: { enabled: false }, ignoreTrimWhitespace: false });
   for (const [ed, before] of [[D.diff.getOriginalEditor(), true], [D.diff.getModifiedEditor(), false]]) wireComments(monaco, ed, before);
+  blockButtons();
   Editor.endMark(D.diff.getModifiedEditor(), 'No more changes');
   Editor.endMark(D.diff.getOriginalEditor(), '');
   D.diff.onDidUpdateDiff(() => { paintComments(); paintReviewComments(); });

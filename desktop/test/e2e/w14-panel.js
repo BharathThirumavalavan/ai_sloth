@@ -140,7 +140,7 @@ module.exports = (step, T) => {
     await T.js(`${frame}.contentWindow.onTermInput('pwd\\r')`);
     await T.until('what is typed reaches the shell', `${text}.includes('got:pwd')`, 8000);
     await T.shot('terminal-dragged');
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('.egroup.focus .tab-bar [data-action]')].map((b) => b.dataset.action)`), ['split', 'shell-rename', 'tabs', 'new-terminal'], 'its strip: Split, Rename the terminal, the tab list, New terminal');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('.egroup.focus .tab-bar [data-action]')].map((b) => b.dataset.action)`), ['split', 'shell-rename', 'tabs'], 'its strip: Split, Rename the terminal, the tab list');
     await T.js(`setLayout(Layout.pin(S.layout, S.layout.focus, 'shell:terminal-1', true))`);
     await T.until('pinned, first on the strip', `${tab}.classList.contains('pinned') && Layout.group(S.layout, S.layout.focus).tabs[0].key === 'shell:terminal-1'`);
     await T.js(`return syncShells()`);
@@ -228,19 +228,14 @@ module.exports = (step, T) => {
     await T.js(`setLayout({ ...S.layout, panelHeight: Layout.PANEL.start }); Panel.toggle(false)`);
   });
 
-  step('W14 the editor strip\'s + opens a terminal as a tab of that group, from an empty group too', async () => {
+  step('W14 the editor strip has no + ; a terminal still opens as a tab of a group, an empty one too', async () => {
     attach('A PLAIN SHELL\r\n');
     const before = await T.js('return S.layout'), gid = before.focus;
     const shells = (g) => `(Layout.group(S.layout, '${g}')?.tabs || []).filter((t) => t.kind === 'shell').map((t) => t.name)`;
-    assert.equal(await T.js(`return [...document.querySelectorAll('.egroup.focus .tab-bar [data-action]')].at(-1).dataset.action`), 'new-terminal', 'the + is the strip\'s last button');
-    await T.click('.egroup.focus [data-action="new-terminal"]');
-    await T.until('a terminal tab in that group, not in the panel', `${shells(gid)}.length === 1 && !document.querySelector('#panel-tabs [data-panel^="term:terminal"]')`, 15000);
-    await T.shot('w14-strip-terminal');
-
+    assert.equal(await T.js(`return !!document.querySelector('.egroup.focus [data-action="new-terminal"]')`), false, 'no + on the strip');
     await T.js(`setLayout({ ...S.layout, groups: S.layout.groups.map((g) => g.id === '${gid}' ? { ...g, tabs: [], active: null, preview: null, mru: [] } : g) })`);
-    await T.until('the empty group shows only the +', `[...document.querySelectorAll('.egroup[data-group="${gid}"] .tab-bar [role=tab], .egroup[data-group="${gid}"] .tab-bar [data-action]')].map((b) => b.dataset.action || 'tab').join() === 'new-terminal'`);
-    await T.shot('w14-empty-group-plus');
-    await T.click(`.egroup[data-group="${gid}"] [data-action="new-terminal"]`);
+    await T.until('the empty group shows no tab and no button', `[...document.querySelectorAll('.egroup[data-group="${gid}"] .tab-bar [role=tab], .egroup[data-group="${gid}"] .tab-bar [data-action]')].length === 0`);
+    await T.js(`openShell(undefined, '${gid}'); return 1`);
     await T.until('a terminal tab in the empty group', `${shells(gid)}.length === 1`, 15000);
     await T.js(`setLayout(${JSON.stringify(before)})`);
     await T.until('the layout back, the strip terminal ended', `${shells(gid)}.length === 0`);
