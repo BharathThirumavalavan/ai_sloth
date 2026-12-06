@@ -150,12 +150,14 @@ function submitReview() {
 }
 
 const MENTION_KINDS = [['doc', 'Docs', 'description'], ['comment', 'Comments', 'comment'], ['file', 'Files', 'draft']];
+const QA_START = /^@qa\b\s*/i;
 const MN = { el: null, rows: [], at: 0, files: null };
 
 function mentionRows(kind, query, line) {
   const q = query.toLowerCase(), has = (...t) => t.some((x) => String(x).toLowerCase().includes(q));
   if (line !== undefined && kind !== 'comment') return [{ id: 'line', icon: 'tag', label: line ? `Line ${line}` : `The whole ${kind}, or type a line number`, put: `${kind}:${query}${line ? `#L${line}` : ''} ` }];
-  if (!kind) return MENTION_KINDS.filter(([k, label]) => has(k, label)).map(([k, label, icon]) => ({ id: k, label, icon, put: `@${k}:`, more: true }));
+  if (!kind) return [...MENTION_KINDS.filter(([k, label]) => has(k, label)).map(([k, label, icon]) => ({ id: k, label, icon, put: `@${k}:`, more: true })),
+    ...(has('qa', 'Q&A agent') ? [{ id: 'qa', label: 'Q&A agent: ask it a side question', icon: 'quiz', put: '@qa ' }] : [])];
   if (kind === 'doc') return TD.docs.filter((d) => has(d.title, d.slug)).map((d) => ({ id: d.slug, label: d.title, icon: 'description', put: `@doc:${d.slug}#`, more: true }));
   if (kind === 'comment') return CM.list.filter((c) => CM_SHOWN.includes(c.status) && has(c.id, c.file, c.body)).map((c) => ({ id: c.id, label: `${c.id} · ${c.file}:${c.line} · ${c.body.slice(0, 60)}`, icon: 'comment', put: `comment:${c.id} ` }));
   if (!MN.files) { MN.files = []; api.call('files_paths').then((r) => { MN.files = r.paths || []; paintMention(); }); }
@@ -218,7 +220,9 @@ async function submit() {
   const pending = $('#pending').appendChild(buildItem({ type: 'you', text, files }).el);
   pending.classList.add('sending');
   toBottom();
-  const r = await api.call('send', { line: text, files, role: null, plan_version: S.view === 'chat' ? S.st?.plan?.version ?? null : null });
+  const qa = QA_START.test(typed);
+  const r = await api.call('send', qa ? { line: text.replace(QA_START, ''), files, role: 'qa', plan_version: null }
+    : { line: text, files, role: null, plan_version: S.view === 'chat' ? S.st?.plan?.version ?? null : null });
   if (r.ok) await refreshState(true);
   pending.remove();
   if (r.ok) {

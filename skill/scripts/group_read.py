@@ -605,7 +605,7 @@ def note_title(text, task):
 def note_heading(note, task):
     title, body = note_title(note.get("text", ""), task)
     title = title or KINDS.get(note.get("kind"), (str(note.get("kind", "note")),))[0].split(" ", 1)[-1]
-    if note.get("from") not in (None, "coordinator"):
+    if note.get("from") not in (None, "coordinator", "qa"):
         title += f" · from the {note['from']}"
     return title, body
 

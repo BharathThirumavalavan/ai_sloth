@@ -1322,7 +1322,7 @@ REPO_ONLY = {"commit_files": SCM.commit_files, **{f"scm_{f.__name__}": f for f i
 
 def call(issue, g, cmd, args):
     role = args.get("role")
-    if role is not None and role not in R.roles_of(R.load(g / "group.json", {})):
+    if role not in (None, "qa") and role not in R.roles_of(R.load(g / "group.json", {})):
         return {"ok": False, "error": "this task has no session of that name."}
     if (cmd.startswith("scm_") or cmd in REPO_ONLY) and args.get("repo") not in repos_of(g):
         return {"error": "not one of this group's repositories"}

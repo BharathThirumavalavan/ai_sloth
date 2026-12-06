@@ -47,13 +47,13 @@ function askInline(anchor, box, address, text) {
   const quote = (address ? `${address}\n${text}` : text).slice(0, REPLY.QUOTE_MAX);
   let close = null;
   const shut = () => { const c = close; close = null; c?.(); };
-  const head = h('div', { class: 'flex min-w-0 flex-col gap-1 text-label-medium text-on-surface-variant' }, h('span', { text: address ? `Ask in chat about ${address}` : 'Ask in chat' }),
+  const head = h('div', { class: 'flex min-w-0 flex-col gap-1 text-label-medium text-on-surface-variant' }, h('span', { text: address ? `Ask the Q&A agent about ${address}` : 'Ask the Q&A agent' }),
     h('div', { class: 'reply-quote border-0 border-l-2 border-solid border-primary px-2 font-mono text-body-small whitespace-pre-wrap line-clamp-4', text }));
-  const panel = h('div', { class: 'ask-inline w-96 rounded-large bg-surface-container p-2 shadow-level-2' }, commentEditor({ head, label: 'Ask', placeholder: 'Your question; it goes to the chat, the answer comes there',
+  const panel = h('div', { class: 'ask-inline w-96 rounded-large bg-surface-container p-2 shadow-level-2' }, commentEditor({ head, label: 'Ask', placeholder: 'Your question for the Q&A agent; its answer comes in the chat',
     onCancel: shut, onSave: async (q) => {
       shut();
-      const r = await api.call('send', { line: `${quoteBlock(quote)}\n${q}`, files: [], role: null, plan_version: null });
-      status(r.ok ? 'Asked in the chat: the answer comes there.' : `Not sent: ${r.error || 'it was refused.'}`, r.ok ? 'ok' : 'bad');
+      const r = await api.call('send', { line: `${quoteBlock(quote)}\n${q}`, files: [], role: 'qa', plan_version: null });
+      status(r.ok ? 'Asked the Q&A agent: its answer comes in the chat.' : `Not sent: ${r.error || r.status || 'it was refused.'}`, r.ok ? 'ok' : 'bad');
       if (r.ok) refreshState(true);
     } }));
   close = M3.popover(panel, anchor, { side: 'below', align: 'start', box });
