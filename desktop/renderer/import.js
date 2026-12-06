@@ -23,7 +23,11 @@ const ImportSettings = (() => {
       IS.results.set(keyOf(one), one);
       if (one.ok) IS.picked.delete(keyOf(one));
     }
-    if (r?.imported) IS.done = { count: (IS.done?.count || 0) + r.imported, words: r.status };
+    if (r?.imported) {
+      IS.done = { count: (IS.done?.count || 0) + IS.later + r.imported, words: r.status };
+      IS.later = 0;
+      Statusbar.unpin('restart');
+    }
     paint();
   }
 

@@ -691,7 +691,8 @@ const copyToPad = (gid) => { const tab = activeTab(gid); pinFile(viewOf(tab) ===
 function paintSelectionPill() {
   const sel = getSelection(), node = !sel.isCollapsed && sel.anchorNode;
   const el = node && (node.nodeType === 1 ? node : node.parentElement);
-  const inGroup = el && !el.closest('input, textarea, [contenteditable], .monaco-editor, .page-over') ? [...G.values()].find((g) => pageText(g.id)?.contains(el)) : null;
+  const replyShows = el && (el.closest(TEXT_HOSTS) || commentTarget(sel.getRangeAt(0)));
+  const inGroup = el && !replyShows && !el.closest('input, textarea, [contenteditable], .monaco-editor, .page-over') ? [...G.values()].find((g) => pageText(g.id)?.contains(el)) : null;
   for (const g of G.values()) g.pill.hidden = g !== inGroup || !String(sel).trim();
 }
 
@@ -799,8 +800,7 @@ async function paintDiffTab(tab) {
 function wireComments(monaco, ed, before) {
   const hover = ed.createDecorationsCollection();
   D.reviewKeys = [...(D.reviewKeys || []), ed.createContextKey('slothReview', !!D.reviewing)];
-  const glyph = (n) => (D.reviewing ? { glyphMarginClassName: 'rv-glyph', glyphMarginHoverMessage: { value: `Comment on line ${n}` } }
-    : changeAt(before, n) && { glyphMarginClassName: 'dc-glyph', glyphMarginHoverMessage: { value: 'Discard this change' } });
+  const glyph = (n) => D.reviewing && { glyphMarginClassName: 'rv-glyph', glyphMarginHoverMessage: { value: `Comment on line ${n}` } };
   ed.onMouseMove((e) => {
     const n = e.target.position?.lineNumber, o = n && glyph(n);
     hover.set(o ? [{ range: new monaco.Range(n, 1, n, 1), options: o }] : []);

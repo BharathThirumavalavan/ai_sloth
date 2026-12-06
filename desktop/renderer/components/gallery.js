@@ -56,10 +56,8 @@
       })()));
   const quoted = M3.chatInput({ placeholder: 'Write a message…', onSend: (t, q) => console.log('send', t, q) });
   const selectable = M3.messageBubble({ from: 'agent', content: 'Opening pull request. Tests pass on all three retry cases.' });
-  M3.replyPill({ onReply: (t) => quoted.setQuote(t) }).watch(selectable);
   section('reply', 'Reply to a selection',
-    row(cell('reply pill', M3.replyPill()),
-      cell('quote strip', h('div', { class: 'w-96' }, M3.quoteStrip({ text: 'Tests pass on all three retry cases. Opening the pull request' })))),
+    row(cell('quote strip', h('div', { class: 'w-96' }, M3.quoteStrip({ text: 'Tests pass on all three retry cases. Opening the pull request' })))),
     h('div', { id: 'reply-demo', class: 'flex max-w-xl flex-col gap-3' }, M3.chatThread([selectable]),
       M3.chatInput({ placeholder: 'Write a message…', quote: 'Tests pass on all three retry cases. Opening the pull request' }), quoted));
   section('badges', 'Status and count badges',
@@ -361,7 +359,7 @@
     h('div', { class: 'flex w-72 flex-col gap-1' },
       M3.decisionRow({ name: 'Plan', tag: 'approved', meta: 'You · 10:40 · your choice', onOpen: say('open plan') }),
       M3.decisionRow({ name: 'Implement', tag: 'slice 2', tagRole: 'neutral', meta: 'Implement session', now: true, onOpen: say('open implement') }),
-      M3.decisionRow({ name: 'Case, plan, diff', tag: 'waiting for you', tagRole: 'warn' })));
+      M3.decisionRow({ name: 'Case, plan, diff', tag: 'waiting for you', tagRole: 'warn', now: true })));
   section('segment-bar', 'Segment bar',
     row(cell('step 3 running', M3.segmentBar({ total: 6, done: 2, now: 2, label: 'Implement' })),
       cell('none started', M3.segmentBar({ total: 6, done: 0, now: 0, label: 'Brainstorm' })),

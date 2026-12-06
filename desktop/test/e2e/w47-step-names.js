@@ -10,10 +10,10 @@ function fakeBridge(T, answer) {
 
 module.exports = (step, T) => {
   step('W47 Settings › Steps names a "step:<id>" trigger in words, never "undefined" (fake settings_get)', async () => {
-    const restore = fakeBridge(T, (cmd, args, real) => cmd === 'settings_get' && real().then((d) => {
+    const restore = fakeBridge(T, (cmd, args, real) => (cmd === 'settings_get' ? real().then((d) => {
       for (const p of d.presets) p.steps = [{ name: 'Brainstorm', when: 'start' }, { name: 'Plan', when: 'step:plan' }];
       return d;
-    }));
+    }) : undefined));
     try {
       await T.js(`Settings.open('steps')`);
       await T.until('the steps page', `document.querySelectorAll('#view-settings [data-row] .st-v').length === 2`);
@@ -32,6 +32,22 @@ module.exports = (step, T) => {
       ['Not in use', ['groupsTeamNot in use']]);
     await T.shot('w47-team-not-in-use');
     await T.js(`closeTab('settings')`);
+  });
+
+  step('W47 the stopped bar: hidden while a step session works; named "ai_sloth"; its tick and cross take the bar\'s own colour', async () => {
+    await T.until('a task open, so the bar can paint', '!!S.st', 15000);
+    const r = await T.js(`const was = S.team, ask = S.restartAsk;
+      const team = (step) => ({ ok: true, team: { coordinator: { state: 'stopped', label: 'ai_sloth', step: null }, step2: { state: step, label: 'Plan', step: 'plan' } } });
+      try {
+        S.team = team('working'); paintTop();
+        const hidden = !document.querySelector('#alerts .alert-red');
+        S.team = team('idle'); paintTop();
+        const words = document.querySelector('#alerts .alert-red')?.textContent.split('.')[0];
+        S.restartAsk = { role: 'coordinator' }; paintTop();
+        const bar = document.querySelector('#alerts .alert-red'), [yes, no] = bar.querySelectorAll('.icon-btn'), colour = (el) => getComputedStyle(el).color;
+        return [hidden, words, bar.textContent.startsWith('Restart ai_sloth? It keeps its history.'), yes.getAttribute('aria-label'), colour(yes) === colour(bar), colour(no) === colour(bar)];
+      } finally { S.team = was; S.restartAsk = ask; paintTop(); }`);
+    assert.deepEqual(r, [true, '■ ai_sloth is stopped', true, 'Yes, restart ai_sloth', true, true]);
   });
 
   step('W47 a step session is named after its step: the working line, its terminal tab name, and the step it opens (team rows with label and step)', async () => {

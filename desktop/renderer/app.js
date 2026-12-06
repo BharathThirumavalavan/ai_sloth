@@ -252,17 +252,18 @@ function paintTop() {
   const roles = stepList() ? [] : rolesAtPrompt();
   const restart = { ai_sloth: `${S.info?.app || 'ai_sloth'} resume ${st.name}`, 'ai-plier': 'ai-plier (in its folder)' }[st.brand] || `claude-group resume ${st.issue}`;
   const notices = Object.entries(S.team?.team || {}).filter(([r, m]) => m.notice && S.noticeHidden[`${st.issue}:${r}`] !== m.notice).map(([r, m]) => [r, m.notice]);
-  keyed($('#alerts'), [roles, S.team?.ok, S.team?.team?.coordinator?.state, !S.team, restart, notices, st.settings_problem, S.restartAsk], () => [
+  const stepWorking = Object.values(S.team?.team || {}).some((m) => m.step && m.state === 'working');
+  keyed($('#alerts'), [roles, S.team?.ok, S.team?.team?.coordinator?.state, stepWorking, roleName('coordinator'), !S.team, restart, notices, st.settings_problem, S.restartAsk], () => [
     st.settings_problem ? h('div', { class: 'alert-amber', title: 'ai_sloth settings says where the settings file is and what it may hold', text: `⚠ A setting cannot be used, so the usual steps and side bar show. ${st.settings_problem}` }) : null,
     notices.map(([r, notice]) => h('div', { class: 'alert-amber gap-1', 'data-notice': r }, h('span', { class: 'min-w-0 flex-1', text: `⚠ The ${r}'s own screen says: ${notice}` }),
       M3.iconButton({ icon: 'close', label: 'Hide this warning', onClick: () => { S.noticeHidden[`${st.issue}:${r}`] = notice; paintTop(); } }))),
     roles.map((r) => M3.tooltip(withId(M3.statusChip({ role: 'warn', label: `The ${r} waits for your answer.`, onClick: () => showPeek(r) }), null, { class: 'self-start' }), 'Click to see it')),
     !S.team ? h('div', { class: 'alert-dim', text: '… checking the team' })
       : !S.team.ok ? h('div', { class: 'alert-red', text: '⚠ The sessions cannot be reached: the team\'s state is unknown and lines cannot be sent.' })
-        : S.team.team.coordinator?.state === 'stopped' && h('div', { class: 'alert-red' }, ...(S.restartAsk?.role === 'coordinator'
-          ? ['Restart the coordinator? It keeps its history.', ...confirmBtns('Yes, restart the coordinator', { onclick: () => restartCoordinator(true) }, { onclick: () => restartCoordinator(false) })]
-          : ['■ The coordinator is stopped. ',
-            st.brand === 'ai-plier' ? null : M3.tooltip(withId(M3.button({ label: 'Restart', variant: 'outlined', onClick: () => restartCoordinator() }), null, { class: 'alert-restart' }), 'Restart the coordinator (asks first)'),
+        : S.team.team.coordinator?.state === 'stopped' && !stepWorking && h('div', { class: 'alert-red' }, ...(S.restartAsk?.role === 'coordinator'
+          ? [`Restart ${roleName('coordinator')}? It keeps its history.`, ...confirmBtns(`Yes, restart ${roleName('coordinator')}`, { onclick: () => restartCoordinator(true) }, { onclick: () => restartCoordinator(false) })]
+          : [`■ ${roleName('coordinator')} is stopped. `,
+            st.brand === 'ai-plier' ? null : M3.tooltip(withId(M3.button({ label: 'Restart', variant: 'outlined', onClick: () => restartCoordinator() }), null, { class: 'alert-restart' }), `Restart ${roleName('coordinator')} (asks first)`),
             st.brand === 'ai-plier' ? 'Start a new one with: ' : ' or in a terminal: ',
           h('code', { class: 'alert-cmd', title: 'Copy the command', onclick: () => api.copy(restart), text: restart }, Files.icon('copy'))])),
   ]);

@@ -41,6 +41,10 @@
     el.id = `sb-${el.dataset.item}`;
     document.querySelector('#sb-file-facts').after(el);
   }
+  function unpin(name) {
+    PINNED.get(name)?.remove();
+    PINNED.delete(name);
+  }
 
   function paintBar() {
     const sections = Object.fromEntries(S.team?.links || []), of = (name) => sections[name] || [];
@@ -128,7 +132,7 @@
     else n.onClick?.();
   }
 
-  const api = { statusItems, paint, paintBar, agentLines, remember, toggleMessages, desktop, pin };
+  const api = { statusItems, paint, paintBar, agentLines, remember, toggleMessages, desktop, pin, unpin };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else {
     root.Statusbar = api;

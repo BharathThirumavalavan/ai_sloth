@@ -54,15 +54,6 @@ function float(el, rect, box) {
   el.scrollIntoView({ block: 'nearest' });
 }
 
-function offerSuggest(t) {
-  document.querySelector('.sg-plus')?.remove();
-  const sel = getSelection(), r = sel.rangeCount ? sel.getRangeAt(0) : null;
-  if (!r || r.collapsed || !t.root?.contains(r.commonAncestorContainer) || !r.toString().trim()) return;
-  const plus = iconBtn('plus', { type: 'button', class: 'icon-btn sg-plus', onmousedown: (e) => e.preventDefault(),
-    onclick: () => { plus.remove(); openSuggest(t); } }, 'Add a comment here');
-  float(plus, r.getBoundingClientRect(), t.scroll);
-}
-
 function openSuggest(t) {
   const sel = getSelection(), r = sel.rangeCount ? sel.getRangeAt(0) : null;
   if (!r || r.collapsed || !t.root?.contains(r.commonAncestorContainer)) return;
@@ -109,11 +100,6 @@ Tabs.action({ id: 'share', kind: '*', place: 'centre', order: 20, icon: 'send', 
   title: 'Send every comment on this page to the coordinator, in one message', run: () => shareSuggestions() });
 
 function wireSuggest() {
-  document.addEventListener('mouseup', (e) => {
-    const t = suggestTarget();
-    if (t?.scroll?.contains(e.target) && !e.target.closest('.sg-mark, .rv-edit, .sg-note, .sg-plus')) setTimeout(() => offerSuggest(t));
-  });
-  document.addEventListener('selectionchange', () => { if (!String(getSelection()).trim()) document.querySelector('.sg-plus')?.remove(); });
   const mark = (e) => {
     const m = e.target.closest?.('.sg-mark');
     if (m && (e.type === 'click' || e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); showSuggestion(m); }

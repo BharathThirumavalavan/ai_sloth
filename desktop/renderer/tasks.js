@@ -157,7 +157,7 @@ function paintIssue(issue, host) {
         t.waiting > 0 ? M3.card({ variant: 'filled', children: [h('span', { class: 'flex items-center gap-2 text-title-small-emphasized text-on-surface' },
           M3.icon('front_hand', { size: 20, cls: 'text-secondary' }), `${plural(t.waiting, 'thing')} waiting for you`)] })
           : t.state === 'running' && name && M3.card({ variant: 'filled', children: [h('span', { class: 'flex items-center gap-2 text-title-small-emphasized text-on-surface' },
-            M3.icon('progress_activity', { size: 20, cls: 'text-primary' }), `${name} is running`)] }),
+            M3.icon(M3.runningGlyph(), { size: 20, cls: 'text-primary' }), `${name} is running`)] }),
         issueAction(t)))));
 }
 

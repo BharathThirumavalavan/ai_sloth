@@ -225,7 +225,7 @@ function infoBlocks(role) {
     infoBlock(infoTitle('Last task given'), h('span', { text: m ? (m.asked ? m.asked[1] : 'none yet') : '…' })),
     infoBlock(infoTitle('Doing now'), h('span', { text: m ? m.glimpse : '…' })),
     m?.helpers.length > 0 && infoBlock(infoTitle('Helper agents'),
-      m.helpers.map((x) => line(x.running ? 'progress_activity' : 'check_circle',x.running ? 's-working' : 'plus', x.what, x.running ? x.ago || '' : 'done'))),
+      m.helpers.map((x) => line(x.running ? M3.runningGlyph(x.what) : 'check_circle',x.running ? 's-working' : 'plus', x.what, x.running ? x.ago || '' : 'done'))),
   ];
 }
 

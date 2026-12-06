@@ -31,11 +31,10 @@ function stepApprovals(steps, i) {
 const approvedBy = (c) => `${c.auto ? 'Approved by the window' : 'You'} · ${hm(c.answered_at)}`;
 
 function railRows(steps) {
-  const waiting = (S.st?.waiting?.length || 0) > 0;
   return steps.map((s) => {
     const role = stepRole(s.id);
     return { name: s.name, state: s.state, app: s.id === 'publish', onOpen: role && (() => showPeek(role)),
-      status: s.state === 'done' && s.at ? `done · ${hm(s.at)}` : s.state === 'now' && waiting && s.id !== 'publish' ? 'needs you' : undefined };
+      status: s.state === 'done' && s.at ? `done · ${hm(s.at)}` : undefined };
   });
 }
 
@@ -83,9 +82,9 @@ function paintSteps() {
 }
 
 const openProgress = () => Tabs.open({ kind: 'progress', key: 'progress' });
-const ITEM_LOOK = { done: ['check_circle', 'text-success-icon'], doing: ['progress_activity', 'text-primary'], todo: ['radio_button_unchecked', 'text-outline'],
+const ITEM_LOOK = { done: ['check_circle', 'text-success-icon'], doing: [null, 'text-primary'], todo: ['radio_button_unchecked', 'text-outline'],
   changed: ['change_circle', 'text-secondary'], dropped: ['cancel', 'text-outline'], assumed: ['help', 'text-secondary'] };
-const itemIcon = (state) => { const [glyph, cls] = ITEM_LOOK[state] || ITEM_LOOK.todo; return M3.icon(glyph, { size: 18, cls }); };
+const itemIcon = (state, words) => { const [glyph, cls] = ITEM_LOOK[state] || ITEM_LOOK.todo; return M3.icon(glyph || M3.runningGlyph(words), { size: 18, cls }); };
 const stepFileOf = (row) => (S.st?.steps || []).find((x) => x.id === row)?.step || row;
 
 function progressCard(s, i, steps, items, decisions, allowed) {
@@ -94,7 +93,7 @@ function progressCard(s, i, steps, items, decisions, allowed) {
   const approvals = stepApprovals(steps, i), said = decisions.filter((d) => stepFileOf(d.step) === s.id), now = s.state === 'now';
   const line = (text, cls = 'text-on-surface-variant') => h('p', { class: `m-0 text-body-medium ${cls}`, text });
   return M3.card({ variant: 'filled', children: [h('div', { class: 'flex flex-col gap-2' },
-    h('div', { class: 'flex items-center gap-2' }, M3.icon(now ? 'progress_activity' : 'check_circle', { size: 20, cls: now ? 'text-primary' : 'text-success-icon' }),
+    h('div', { class: 'flex items-center gap-2' }, M3.icon(now ? M3.runningGlyph() : 'check_circle', { size: 20, cls: now ? 'text-primary' : 'text-success-icon' }),
       h('h3', { class: 'm-0 text-title-small-emphasized text-on-surface', text: s.name }),
       M3.statusBadge({ role: now ? 'info' : 'success', label: now ? 'running' : approvals.length ? 'approved' : 'done', icon: null, small: true }),
       assumed > 0 && M3.statusBadge({ role: 'warn', label: `${assumed} assumed`, icon: null, small: true })),
@@ -103,7 +102,7 @@ function progressCard(s, i, steps, items, decisions, allowed) {
       d.reason && line(d.reason), d.advice && line(`Your choice over the advice: ${d.advice}`))),
     mine.length > 0 && h('span', { class: 'mt-1 text-label-medium text-on-surface-variant', text: now ? 'Where we are' : 'What was done' }),
     mine.map((x) => h('div', { class: 'flex flex-col' },
-      h('span', { class: 'flex items-center gap-2 text-body-medium text-on-surface' }, itemIcon(x.state), x.title),
+      h('span', { class: 'flex items-center gap-2 text-body-medium text-on-surface' }, itemIcon(x.state, x.title), x.title),
       x.note && h('span', { class: 'pl-6 text-body-small text-on-surface-variant', text: x.note }),
       (x.evidence || []).map((e) => h('span', { class: 'pl-6 font-mono text-label-medium text-on-surface-variant', text: [e.kind, e.path, e.passed === 1 ? 'passed' : e.passed === 0 ? 'failed' : null].filter(Boolean).join(' · ') })))),
     ran.map((a) => h('span', { class: 'flex items-center gap-2 text-body-small text-on-surface-variant' }, M3.icon('verified_user', { size: 16 }),
@@ -135,7 +134,7 @@ async function paintProgress(host) {
       h('div', { class: 'flex items-center gap-2' }, h('h2', { class: 'm-0 flex-1 text-title-large-emphasized text-on-surface', text: 'Progress' }),
         withId(M3.iconButton({ icon: 'refresh', label: 'Refresh', onClick: () => Tabs.repaint('progress') }), 'progress-refresh')),
       REFS.opened && openedCard(REFS.opened),
-      prog?.doing_now && h('p', { class: 'm-0 flex items-center gap-2 text-body-medium text-on-surface' }, itemIcon('doing'), prog.doing_now),
+      prog?.doing_now && h('p', { class: 'm-0 flex items-center gap-2 text-body-medium text-on-surface' }, itemIcon('doing', prog.doing_now), prog.doing_now),
       steps.map((s, i) => [s, i]).filter(([s]) => s.state !== 'off').map(([s, i]) => progressCard(s, i, steps, items, decisions, prog?.allowed || []))),
     asks.length > 0 && h('div', { class: 'flex w-80 shrink-0 flex-col gap-3' }, asks.map((x) => M3.card({ variant: 'filled', children: [h('div', { class: 'flex flex-col gap-1' },
       h('div', { class: 'flex items-center gap-2' }, h('h3', { class: 'm-0 flex-1 text-title-small-emphasized text-on-surface', text: 'Assumed' }),

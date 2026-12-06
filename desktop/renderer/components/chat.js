@@ -89,31 +89,6 @@
           r.map((cell, i) => h('td', { class: `h-7 px-3 text-body-medium text-on-surface ${align(i)}` }, cell)))))));
   }
 
-  function replyPill({ onReply } = {}) {
-    const pill = () => {
-      const el = button({ label: 'Reply', icon: 'reply', variant: 'floating' });
-      el.addEventListener('mousedown', (e) => e.preventDefault());
-      return el;
-    };
-    const el = pill();
-    el.watch = (area) => {
-      let close = null;
-      const show = () => {
-        const sel = getSelection(), text = sel.toString().trim();
-        close?.();
-        if (!text || !area.contains(sel.anchorNode)) return;
-        const shown = pill();
-        shown.addEventListener('click', () => { onReply?.(text); close(); getSelection().removeAllRanges(); });
-        close = root.M3.popover(shown, area, { side: 'above', align: 'center', box: sel.getRangeAt(0).getBoundingClientRect() });
-      };
-      area.addEventListener('pointerup', show);
-      area.addEventListener('keyup', (e) => { if (e.key !== 'Escape') show(); });
-      document.addEventListener('selectionchange', () => { if (getSelection().isCollapsed) close?.(); });
-      return el;
-    };
-    return el;
-  }
-
   function quoteStrip({ text = '', onClear } = {}) {
     return h('div', { class: 'flex min-w-0 items-center gap-2 rounded-large bg-surface-container-highest py-0.5 pl-3 pr-0.5 font-sans text-body-medium text-on-surface-variant' },
       icon('reply', { size: 18 }), h('span', { class: 'min-w-0 flex-1 truncate', text: `“${text}”` }),
@@ -185,5 +160,5 @@
     return el;
   }
 
-  Object.assign(root.M3, { messageBubble, chatThread, approvalTick, linkChip, activityLine, outcomeRole, linkify, messageLink, statusLine, inlineTable, replyPill, quoteStrip, chatInput, statusBadge, countBadge, snackbar });
+  Object.assign(root.M3, { messageBubble, chatThread, approvalTick, linkChip, activityLine, outcomeRole, linkify, messageLink, statusLine, inlineTable, quoteStrip, chatInput, statusBadge, countBadge, snackbar });
 })(window);
