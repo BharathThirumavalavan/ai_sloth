@@ -134,7 +134,7 @@ functions.
 | `segmentBar` | `total`: one segment per step. `done`: how many are filled. `now`: the running step's index, striped (none: no step running). `label`: after "Step n of m · " | `M3.segmentBar({ total: 6, done: 2, now: 2, label: 'Implement' })` |
 | `messageList` | `items`: a list of `{ role, icon, text, time, onClick, onClose }` (a status role and its circle; the × shows on hover). `more` (4): rows shown before an "N more" button that shows the rest. `onClear()`: the Clear all button. The panel above the status bar; place it with `popover` | `M3.popover(M3.messageList({ items, onClear }), bell, { side: 'above', align: 'end' })` |
 | `progressCircle` | `size` (24). `label`. M3's circular progress indicator, indeterminate: an arc in the primary that turns | `M3.progressCircle({ label: 'Checking' })` |
-| `connectedGroup` | `options`: `[{ id, label }]`. `selected` (an id). `label`. `onChange(id)`. M3 Expressive's connected button group, extra small: 32 px tonal buttons 2 px apart, the pick filled in the primary with a check before its label; arrows move it | `M3.connectedGroup({ label: 'Where', selected: 'all', options: [{ id: 'all', label: 'Every task' }, { id: 'task', label: 'This task only' }], onChange })` |
+| `connectedGroup` | `options`: `[{ id, label }]`. `selected` (an id). `label`. `onChange(id)`. M3 Expressive connected halves, extra small: 32 px grey buttons 2 px apart, all the same shape (round outside, 8 px inside); the pick turns soft teal with a check before its label; arrows move it | `M3.connectedGroup({ label: 'Where', selected: 'all', options: [{ id: 'all', label: 'Every task' }, { id: 'task', label: 'This task only' }], onChange })` |
 
 ### Shared helpers (`core.js`)
 

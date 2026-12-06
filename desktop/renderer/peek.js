@@ -4,7 +4,7 @@ const peekSession = document.getElementById('peek-session');
 const sessionTab = (role) => ({ kind: 'session', key: `session:${role}`, role });
 const isSessionTab = (t) => t?.kind === 'session';
 Tabs.register('session', { view: 'peek', page: '#page-session', hides: true, glyph: 'terminal', paint: () => {},
-  name: (t) => capital(t.role), title: (t) => `The ${t.role}'s Claude Code session`, icon: () => M3.icon('terminal', { size: 16 }) });
+  name: (t) => roleName(t.role), title: (t) => `The Claude Code session of ${roleName(t.role)}`, icon: () => M3.icon('terminal', { size: 16 }) });
 
 function peekShown() {
   const page = $('#page-session'), g = !page.hidden && [...G.values()].find((x) => x.body === page.parentElement), t = g && activeTab(g.id);

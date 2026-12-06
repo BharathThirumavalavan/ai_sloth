@@ -201,7 +201,7 @@ function paintAgentsChip() {
   if (S.st && stepList()) { S.agentsSlot.hidden = true; return; }
   const lines = Statusbar.agentLines(S.team?.progress || [], (S.st?.waiting.length || 0) > 0);
   const background = (role) => (S.team?.board || []).filter((r) => r.parent === role && !['done', 'closed'].includes(r.state));
-  const agents = lines.map((l) => ({ role: l.role, name: capital(l.role), doing: l.doing, children: background(l.role),
+  const agents = lines.map((l) => ({ role: l.role, name: roleName(l.role), doing: l.doing, children: background(l.role),
     status: { working: 'working', waiting: 'working', question: 'working', stopped: 'closed' }[l.state] || 'idle',
     tools: [{ icon: 'terminal', label: `Open the ${l.role}'s terminal`, onClick: () => go('peek', { role: l.role }) },
       { icon: 'left_panel_open', label: `Show the ${l.role} in the side bar`, onClick: () => showInTeam(l.role) }] }));

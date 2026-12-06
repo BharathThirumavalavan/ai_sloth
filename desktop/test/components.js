@@ -692,11 +692,11 @@ app.whenReady().then(async () => {
       assert.deepEqual(r, [['visible', 'Copied the preset as JSON.Undo', 48, 4, 0, 40, true, true, true, 'none', 'auto'], [1, 'hidden', ''], ['Copied.', false, 'hidden', '']]);
     });
 
-    await step('connected button group, extra small: 32px tonal buttons 2px apart with 8px inner corners; the picked one filled in the primary, squarer and with a check; a click or an arrow key moves the pick', async () => {
+    await step('connected button group, extra small: two 32px halves 2px apart, same shape (round outside, 8px inside) and grey; the picked one soft teal with a check; a click or an arrow key moves the pick', async () => {
       const r = await js(`const wait = () => new Promise((r) => setTimeout(r, ${SETTLE})), role = (n) => { const p = document.body.appendChild(document.createElement('i')); p.style.color = 'var(--color-' + n + ')'; const c = __rgb(getComputedStyle(p).color); p.remove(); return c; };
         const shape = (b) => { const s = getComputedStyle(b); return ['borderTopLeftRadius', 'borderTopRightRadius', 'borderBottomRightRadius', 'borderBottomLeftRadius'].map((k) => Math.min(parseFloat(s[k]), b.offsetHeight / 2)).join(' '); };
-        const look = (b) => [b.getAttribute('role'), b.getAttribute('aria-checked'), b.offsetHeight, shape(b), __rgb(getComputedStyle(b).backgroundColor) === role(b.getAttribute('aria-checked') === 'true' ? 'primary' : 'primary-container'),
-          __rgb(getComputedStyle(b).color) === role(b.getAttribute('aria-checked') === 'true' ? 'on-primary' : 'on-primary-container'), !!b.querySelector('.icon')?.offsetWidth === (b.getAttribute('aria-checked') === 'true')];
+        const look = (b) => [b.getAttribute('role'), b.getAttribute('aria-checked'), b.offsetHeight, shape(b), __rgb(getComputedStyle(b).backgroundColor) === role(b.getAttribute('aria-checked') === 'true' ? 'secondary-container' : 'surface-container-highest'),
+          __rgb(getComputedStyle(b).color) === role(b.getAttribute('aria-checked') === 'true' ? 'on-secondary-container' : 'on-surface'), !!b.querySelector('.icon')?.offsetWidth === (b.getAttribute('aria-checked') === 'true')];
         const got = [], g = M3.connectedGroup({ label: 'Where this applies', selected: 'all', options: [{ id: 'all', label: 'Every task' }, { id: 'task', label: 'This task only' }], onChange: (v) => got.push(v) });
         document.body.append(g); const [a, b] = g.children;
         const before = [g.getAttribute('role'), look(a), look(b), Math.round(b.getBoundingClientRect().left - a.getBoundingClientRect().right)];
@@ -705,8 +705,8 @@ app.whenReady().then(async () => {
         const arrowed = [a.getAttribute('aria-checked'), document.activeElement === a, got]; g.remove();
         return [before, clicked, arrowed]`);
       assert.deepEqual(r, [
-        ['radiogroup', ['radio', 'true', 32, '12 12 12 12', true, true, true], ['radio', 'false', 32, '8 16 16 8', true, true, true], 2],
-        [['radio', 'false', 32, '16 8 8 16', true, true, true], ['radio', 'true', 32, '12 12 12 12', true, true, true]],
+        ['radiogroup', ['radio', 'true', 32, '16 8 8 16', true, true, true], ['radio', 'false', 32, '8 16 16 8', true, true, true], 2],
+        [['radio', 'false', 32, '16 8 8 16', true, true, true], ['radio', 'true', 32, '8 16 16 8', true, true, true]],
         ['true', true, ['task', 'all']]]);
     });
 

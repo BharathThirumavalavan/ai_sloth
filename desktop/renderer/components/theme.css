@@ -245,6 +245,10 @@
 .button-group > button:not(:first-child) { border-top-left-radius: var(--radius-small); border-bottom-left-radius: var(--radius-small); }
 .button-group > button:not(:last-child) { border-top-right-radius: var(--radius-small); border-bottom-right-radius: var(--radius-small); }
 .button-group > button:is([aria-pressed='true'], [aria-checked='true']) { border-radius: var(--radius-medium); }
+.button-group.halves > button { border-radius: var(--radius-small); background: var(--color-surface-container-highest); color: var(--color-on-surface); }
+.button-group.halves > button:first-child { border-top-left-radius: 9999px; border-bottom-left-radius: 9999px; }
+.button-group.halves > button:last-child { border-top-right-radius: 9999px; border-bottom-right-radius: 9999px; }
+.button-group.halves > button[aria-checked='true'] { background: var(--color-secondary-container); color: var(--color-on-secondary-container); }
 
 .split-button > button:first-child { border-radius: 14px var(--radius-extra-small) var(--radius-extra-small) 14px; }
 .split-button > button:last-child { border-radius: var(--radius-extra-small) 14px 14px var(--radius-extra-small); transition-property: color, background-color, box-shadow, border-radius; }

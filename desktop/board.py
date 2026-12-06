@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import calls
 import cards
 import db
 import group_read
@@ -7,11 +8,33 @@ import stages
 import steps
 
 
+def role_of(by: object) -> str:
+    return str(by or "").removeprefix("agent:") or "coordinator"
+
+
+def waiting_items(d: Path) -> list:
+    notes = group_read.jsonl(d / "inbox.jsonl")
+    asks = [i for i, n in enumerate(notes, 1) if group_read.KINDS.get(n.get("kind"), ("", ""))[1]]
+    still = group_read.open_questions(notes, group_read.jsonl(d / "talk-sent.jsonl"))
+    out = [{"kind": "question", "role": role_of(notes[asks[q - 1] - 1].get("from")), "target": f"msg:n{asks[q - 1]}"}
+           for q in sorted(still)]
+    out += [{"kind": "card", "role": role_of(c.get("by")), "target": f"card:{c['id']}"}
+            for c in cards.listing(d) if c.get("state") == "waiting" and c.get("newest")]
+    out += [{"kind": "card", "role": role_of(c.get("by")), "target": f"card:{c.get('id')}"}
+            for c in calls.ask_cards(d.name, d)["cards"] if "answer" in c and c["answer"] is None]
+    out += [{"kind": "permission", "role": role_of(p.get("role")), "target": f"permission:{p['id']}"}
+            for p in cards.permission_cards(d) if p.get("state") == "waiting"]
+    return out
+
+
 def waiting(d: Path) -> int:
-    asked = group_read.open_questions(group_read.jsonl(d / "inbox.jsonl"), group_read.jsonl(d / "talk-sent.jsonl"))
-    return (len(asked)
-            + sum(1 for c in cards.listing(d) if c.get("state") == "waiting" and c.get("newest"))
-            + sum(1 for p in cards.permission_cards(d) if p.get("state") == "waiting"))
+    return len(waiting_items(d))
+
+
+def session_step(agents: dict, role: str) -> dict:
+    sid = (agents.get(role) or {}).get("step")
+    name = step_name(steps.load()[0], sid) if sid else None
+    return {"step": sid, "step_name": name, "label": name or "ai_sloth"}
 
 
 def workflow_order() -> list:

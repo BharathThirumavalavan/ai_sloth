@@ -130,6 +130,7 @@ function sideList(el, { items, selected = null, label, onPick, empty = null }) {
 }
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const capital = (word) => word.charAt(0).toUpperCase() + word.slice(1);
+const roleName = (role) => S.team?.team?.[role]?.label || capital(role);
 const atBottom = (el) => { const last = $('#pending').lastElementChild || $('#items').lastElementChild;
   return el.scrollHeight - el.scrollTop - el.clientHeight < 24 || (!!last && last.getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom); };
 const rolesAtPrompt = () => Object.entries(S.team?.team || {}).filter(([, t]) => t.state === 'waiting').map(([r]) => r);
@@ -374,7 +375,7 @@ function paintHead({ head, it, el }) {
   badge.textContent = waiting ? `Question ${it.q}` : '';
   badge.hidden = !waiting;
   keyed(head.children[2], [it.q, waiting, hm(it.at)], () => (it.q
-    ? [M3.icon('help', { size: 16 }), `Question ${it.q}`, M3.statusChip(waiting ? { role: 'warn', label: 'Waiting for you' } : { role: 'success', label: 'Answered' }), h('span', { class: 'msg-time', text: ` · ${hm(it.at)}` })] : h('span', { class: 'msg-time', text: hm(it.at) })));
+    ? [M3.icon('help', { size: 16 }), `Question ${it.q}`, M3.statusChip(waiting ? { role: 'warn', label: 'Waiting for you', onClick: goWaiting } : { role: 'success', label: 'Answered' }), h('span', { class: 'msg-time', text: ` · ${hm(it.at)}` })] : h('span', { class: 'msg-time', text: hm(it.at) })));
   const pinned = S.st.pad.some((e) => e.source?.note === it.at);
   head.children[3].classList.toggle('on', pinned);
   for (const [k, v] of [['aria-label', pinned ? 'Pinned on the notepad' : 'Pin this note to the notepad'], ['aria-pressed', String(pinned)]]) head.children[3].setAttribute(k, v);
@@ -470,6 +471,12 @@ function goToMessage(id) {
   if (!el) return status(`That message (${id}) is not in the chat.`);
   go('chat');
   lightUp(el);
+}
+function answerInBox(q) {
+  const box = $('#msg'), was = box.placeholder;
+  box.placeholder = `Your answer to question ${q}`;
+  box.addEventListener('blur', () => { box.placeholder = was; }, { once: true });
+  box.focus();
 }
 
 function paintItems() {
@@ -707,9 +714,9 @@ function paintLinks() {
 
 function paintNow() {
   const team = S.team?.team || {};
-  const rows = Object.entries(team).filter(([, m]) => m.state === 'working').map(([role]) => ({ role }));
-  const names = rows.map((r) => `the ${r.role}`), listed = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] || '',
-    said = listed ? `${listed.replace(/^t/, 'T')} ${names.length > 1 ? 'are' : 'is'} working` : '';
+  const names = Object.entries(team).filter(([, m]) => m.state === 'working').map(([role, m]) => m.label || `the ${role}`);
+  const listed = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] || '',
+    said = listed ? `${capital(listed)} ${names.length > 1 ? 'are' : 'is'} working` : '';
   if ($('#working-text').textContent !== said) $('#working-text').textContent = said;
 }
 
@@ -1046,7 +1053,10 @@ function waitingItems() {
     ...waitingPerms().map((p) => ({ key: `perm:${p.id}`, perm: p, glyph: 'key', role: 'warn', title: `${p.role} asks permission`, detail: p.what,
       go: lightRow(() => S.rows.find((r) => r.permRow && r.it.id === p.id), (r) => r.permRow.head) })),
     ...(S.st?.waiting || []).map((q) => ({ key: `Q${q}`, glyph: 'help', role: 'warn', title: `Question ${q}`, detail: S.st.asks[q]?.question || '',
-      go: lightRow(() => [...S.rows].reverse().find((r) => r.head && r.it.q === q)) })),
+      go: () => {
+        lightRow(() => [...S.rows].reverse().find((r) => r.head && r.it.q === q))();
+        if (!document.querySelector(`#items .answer-form[data-q="${q}"]`)) answerInBox(q);
+      } })),
     ...waitingCards().map((c) => ({ key: `card:${c.id}.${c.version}`, glyph: 'task_alt', role: 'info', title: `Approval card ${c.id}`, detail: c.title || '',
       go: lightRow(() => S.rows.find((r) => r.cardRow && r.it.card === c.id && r.it.version === c.version), (r) => r.cardRow.head) })),
     ...rolesAtPrompt().map((r) => ({ key: `prompt:${r}`, glyph: 'hourglass_top', role: 'warn', title: `The ${r} waits for your answer`, detail: 'At a prompt in its terminal', go: () => showPeek(r) })),

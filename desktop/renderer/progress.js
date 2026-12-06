@@ -16,6 +16,8 @@ function stepList() {
 
 function stepRole(id) {
   const own = (S.st?.steps || []).findLast((x) => (x.step || x.id) === id)?.session, team = S.team?.team || {};
+  const named = Object.keys(team).find((r) => team[r].step === id);
+  if (named) return named;
   if (own) return team[own] ? own : null;
   return [id, id === 'test' ? 'tester' : 'builder', 'coordinator'].find((r) => team[r]) || null;
 }

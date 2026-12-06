@@ -316,11 +316,11 @@
     const buttons = options.map((o) => {
       const b = button({ label: o.label, variant: 'tonal', size: 32 });
       b.dataset.id = o.id;
-      b.classList.add('group', 'aria-checked:bg-primary', 'aria-checked:text-on-primary');
+      b.classList.add('group');
       b.prepend(icon('check', { size: 18, cls: 'hidden group-aria-checked:inline-block' }));
       return b;
     });
-    return pickOne(h('div', { role: 'radiogroup', 'aria-label': label, class: 'button-group inline-flex self-start gap-0.5' }, buttons), buttons, selected, onChange);
+    return pickOne(h('div', { role: 'radiogroup', 'aria-label': label, class: 'button-group halves inline-flex self-start gap-0.5' }, buttons), buttons, selected, onChange);
   }
 
   function assigneePicker(names, onPick) {

@@ -358,7 +358,7 @@ def team(issue, g, cached_git=False):
                   "model": model_of(issue, j, r), "notice": notice_of(lines), "session": sessions.get(r) or ((agents.get(r) or {}).get("step") and DB.step_session(g, r)),
                   "asked": asked and asked[:2],
                   "kind": "coordinator" if j.get("card") == "solo" and r == "coordinator" else str((agents.get(r) or {}).get("role") or r),
-                  "member": bool((agents.get(r) or {}).get("member"))}
+                  "member": bool((agents.get(r) or {}).get("member")), **LS.board.session_step(agents, r)}
     usage = usage_of(issue) if snap.get("coordinator", ("stopped",))[0] != "stopped" else None
     folder = R.session_dir(j)
     changes = None
