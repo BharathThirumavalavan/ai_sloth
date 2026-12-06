@@ -23,7 +23,8 @@ REPLY.ask = (text, at = null) => {
   if (!msg.getClientRects().length) go('chat');
   paintStrip();
   getSelection().removeAllRanges();
-  msg.focus();
+  // the chat appears a frame after go(), so focus once it is on screen
+  requestAnimationFrame(() => requestAnimationFrame(() => { msg.focus(); msg.scrollIntoView({ block: 'nearest' }); }));
 };
 
 const TEXT_HOSTS = '#chat .item.note, #chat .item.you, #chat .item.said, .file-body, #pad-body .pad-text, .view-taskdoc .fv-md';
@@ -53,7 +54,8 @@ function askInline(anchor, box, address, text) {
     onCancel: shut, onSave: async (q) => {
       shut();
       const r = await api.call('send', { line: `${quoteBlock(quote)}\n${q}`, files: [], role: 'qa', plan_version: null });
-      status(r.ok ? 'Asked the Q&A agent: its answer comes in the chat.' : `Not sent: ${r.error || r.status || 'it was refused.'}`, r.ok ? 'ok' : 'bad');
+      if (r.ok) status('Sent: you can see it in the chat.', 'ok', { action: 'Show in chat', onAction: () => go('chat'), ms: 8000 });
+      else status(`Not sent: ${r.error || r.status || 'it was refused.'}`, 'bad');
       if (r.ok) refreshState(true);
     } }));
   close = M3.popover(panel, anchor, { side: 'below', align: 'start', box });
