@@ -1,6 +1,6 @@
 'use strict';
 
-const CM = { list: [], key: '', editors: new Map(), draft: {}, adding: null, host: null, open: null, focus: null, canSubmit: null };
+const CM = { list: [], key: '', boxes: 0, editors: new Map(), draft: {}, adding: null, host: null, open: null, focus: null, canSubmit: null };
 const CM_SHOWN = ['open', 'replied', 'resolved_by_ai'];
 
 function watchComments(ed, where) {
@@ -67,7 +67,7 @@ const mineOn = (info) => {
 
 function paintReviewComments() {
   for (const [ed, info] of CM.editors) {
-    for (const z of info.zones) { z.ro.disconnect(); ed.changeViewZones((a) => a.removeZone(z.id)); }
+    for (const z of info.zones) { z.ro.disconnect(); z.fit.dispose(); ed.removeOverlayWidget(z.widget); ed.changeViewZones((a) => a.removeZone(z.id)); }
     info.zones = [];
     info.marks?.clear();
     if (!ed.getModel()) continue;
@@ -81,9 +81,13 @@ function paintReviewComments() {
 }
 
 function addZone(ed, info, after, content) {
-  const inner = h('div', { class: 'min-w-0' }, content), node = h('div', { class: 'cm-zone' }, inner);
+  const inner = h('div', { class: 'min-w-0' }, content), node = h('div', { class: 'cm-zone absolute' }, inner), room = h('div');
   for (const kind of ['mousedown', 'mouseup', 'keydown', 'keypress', 'keyup', 'paste', 'copy', 'cut']) node.addEventListener(kind, (e) => e.stopPropagation());
-  const spec = { afterLineNumber: after, heightInPx: 80, domNode: node };
+  const spec = { afterLineNumber: after, heightInPx: 80, domNode: room, onDomNodeTop: (top) => { node.style.top = `${top}px`; node.hidden = false; } };
+  const key = `cm-box-${++CM.boxes}`, widget = { getId: () => key, getDomNode: () => node, getPosition: () => null };
+  ed.addOverlayWidget(widget);
+  const fitWidth = () => { const l = ed.getLayoutInfo(); Object.assign(node.style, { left: `${l.contentLeft}px`, width: `${l.contentWidth - l.verticalScrollbarWidth}px` }); };
+  fitWidth();
   let id;
   ed.changeViewZones((a) => { id = a.addZone(spec); });
   const ro = new ResizeObserver(() => {
@@ -91,7 +95,8 @@ function addZone(ed, info, after, content) {
     if (tall && tall !== spec.heightInPx) { spec.heightInPx = tall; ed.changeViewZones((a) => a.layoutZone(id)); }
   });
   ro.observe(inner);
-  info.zones.push({ id, ro });
+  const subs = [ed.onDidLayoutChange(fitWidth), ed.onDidScrollChange(() => requestAnimationFrame(() => { node.hidden = room.style.display === 'none'; }))];
+  info.zones.push({ id, ro, widget, fit: { dispose: () => subs.forEach((s) => s.dispose()) } });
 }
 
 const who = (by) => (by === 'user' ? 'You' : capital(String(by).replace(/^(agent|reviewer):/, '').replaceAll('-', ' ')));
