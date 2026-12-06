@@ -745,11 +745,12 @@ function blockButtons() {
     const n = e.target.position?.lineNumber, c = !D.reviewing && n && changeAt(false, n);
     if (!c) return hide();
     if (shown && shown.modifiedStartLineNumber === c.modifiedStartLineNumber) return;
-    const host = D.diffEl.getBoundingClientRect(), box = mod.getDomNode().getBoundingClientRect(), line = Math.max(c.modifiedStartLineNumber, 1);
+    const host = D.diffEl.getBoundingClientRect(), box = mod.getDomNode().getBoundingClientRect(), first = Math.max(c.modifiedStartLineNumber, 1);
     shown = c;
     bar.hidden = false;
-    const tall = mod.getOption(monaco.editor.EditorOption.lineHeight);
-    bar.style.top = `${box.top - host.top + mod.getTopForLineNumber(line) - mod.getScrollTop() + (tall - bar.offsetHeight) / 2}px`;
+    const at = mod.getScrollTop(), top = Math.max(mod.getTopForLineNumber(first), at);
+    const bottom = Math.min(mod.getBottomForLineNumber(Math.max(c.modifiedEndLineNumber, first)), at + mod.getLayoutInfo().height);
+    bar.style.top = `${box.top - host.top + (top + bottom) / 2 - at - bar.offsetHeight / 2}px`;
     bar.style.left = `${box.left - host.left + (prefs.split ? -bar.offsetWidth / 2 : 4)}px`;
   });
   mod.onDidScrollChange(hide);
