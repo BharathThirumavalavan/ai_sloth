@@ -23,7 +23,6 @@ REPLY.ask = (text, at = null) => {
   if (!msg.getClientRects().length) go('chat');
   paintStrip();
   getSelection().removeAllRanges();
-  // the chat appears a frame after go(), so focus once it is on screen
   requestAnimationFrame(() => requestAnimationFrame(() => { msg.focus(); msg.scrollIntoView({ block: 'nearest' }); }));
 };
 
