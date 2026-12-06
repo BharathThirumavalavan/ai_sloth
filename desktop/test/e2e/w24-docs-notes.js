@@ -44,8 +44,8 @@ module.exports = (step, T) => {
     await T.click('.egroup.focus [data-action="taskdoc-edit"]');
     const ED = T.writer('.view-taskdoc');
     await T.until('the source is in the code editor, under the doc\'s title', `${ED}?.getValue().startsWith('# Design notes') && document.querySelector('.view-taskdoc .title-line input')?.value === 'Design notes'`, 10000);
-    assert.deepEqual(await T.js(`const o = ${ED}.getRawOptions(); return [o.lineNumbers ?? 'on', ${ED}.getModel().getLanguageId(), document.querySelector('.view-taskdoc .title-line input').readOnly]`), ['on', 'markdown', true],
-      'the same editor a .md file gets; the title is not renamed here yet');
+    assert.deepEqual(await T.js(`const o = ${ED}.getRawOptions(); return [o.lineNumbers ?? 'on', ${ED}.getModel().getLanguageId(), document.querySelector('.view-taskdoc .title-line input').readOnly]`), ['on', 'markdown', false],
+      'the same editor a .md file gets; the title can be renamed here');
     await T.js(`const t = ${ED}; t.setValue(t.getValue().replace('twice', 'three times')); return 1`);
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('.egroup.focus .page-actions [data-action^="taskdoc-"]')].map((t) => t.dataset.action + ':' + t.dataset.variant)`),
       ['taskdoc-cancel:standard', 'taskdoc-save:filled'], 'Edit turned into Cancel and Save, Save the one filled button');

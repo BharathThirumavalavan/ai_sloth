@@ -106,7 +106,7 @@
     "ruff:ANN201": 11,
     "ruff:B023": 1,
     "ruff:E402": 2,
-    "ruff:E501": 435,
+    "ruff:E501": 433,
     "ruff:E702": 8,
     "ruff:E731": 16,
     "ruff:E741": 4,

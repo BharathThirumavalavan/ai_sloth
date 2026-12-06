@@ -117,6 +117,39 @@ def update(g, by, slug, text, summary=None):
         return db.with_task(g, go), None
 
 
+def rename(g: Path, by: str, slug: str, title: str) -> tuple:
+    title = str(title or "").strip()[:120]
+    if not title:
+        return None, "A document needs a title."
+    with locked(g):
+        if slug not in {e["slug"] for e in index(g)}:
+            return None, f"There is no document {slug}."
+
+        def go(c: db.sqlite3.Connection) -> dict:
+            with c:
+                c.execute("UPDATE docs SET title = ?, updated_by = ?, updated_at = ? WHERE slug = ?",
+                          (title, by, now(), slug))
+            return db.rows(c, f"SELECT {ENTRY} FROM docs WHERE slug = ?", (slug,))[0]
+        return db.with_task(g, go), None
+
+
+def removable(g: Path, slug: str) -> str | None:
+    entry = next((e for e in index(g) if e["slug"] == slug), None)
+    if entry is None:
+        return f"There is no document {slug}."
+    used = db.with_task(g, lambda c: db.rows(c, "SELECT id FROM steps WHERE handoff_doc = ?", (slug,)))
+    if entry["kind"] == "handoff" or used:
+        return f"{entry['title']} is a step's handoff; the next step and Publish read it, so it stays."
+    return None
+
+
+def drop(g: Path, slug: str) -> None:
+    def go(c: db.sqlite3.Connection) -> None:
+        with c:
+            c.execute("DELETE FROM docs WHERE slug = ?", (slug,))
+    db.with_task(g, go)
+
+
 def note_rows(c, where=""):
     return [{k: v for k, v in r.items() if v is not None or k not in ("file", "line")}
             for r in db.rows(c, f"SELECT id, at, by, body, status, file, line FROM notes {where} ORDER BY rowid")]

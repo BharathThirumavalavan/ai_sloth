@@ -3,7 +3,7 @@
 const GLOBAL = 'global:';
 const globalName = (id) => (String(id || '').startsWith(GLOBAL) ? id.slice(GLOBAL.length) : null);
 const globalTitle = (name) => name.replace(/\.(md|html)$/, '');
-const GP = { list: null, folder: '', rules: null, shown: null, reading: null, making: false, cards: '', repoCheck: null, checking: false };
+const GP = { list: null, folder: '', rules: null, shown: null, reading: null, making: false, cards: '', repoCheck: null, checking: false, naming: null };
 
 function paintPad() {
   const pad = S.st.pad, words = S.st.words || [];
@@ -179,12 +179,14 @@ function paintPadView() {
     ? h('div', { class: 'empty', text: 'Nothing here yet. Add a note with +, or pin one from the chat.' })
     : e.global ? (!g ? null : g.error ? h('div', { class: 'empty', text: g.error })
       : g.kind === 'html' ? htmlFrame(g.text)
-        : h('div', { class: 'pad-entry open', 'data-entry': e.id }, titleLine(e.title, null, false), h('div', { class: 'pad-text md fv-md' }, g.text.trim() ? md(g.text) : h('p', { class: 'quiet', text: 'This notepad is empty: Edit, at the top right, writes it.' }))))
+        : h('div', { class: 'pad-entry open', 'data-entry': e.id }, titleLine(e.title, (to) => renameGlobal(e.global, to), false), h('div', { class: 'pad-text md fv-md' }, g.text.trim() ? md(g.text) : h('p', { class: 'quiet', text: 'This notepad is empty: Edit, at the top right, writes it.' }))))
       : e.id === 'words' ? h('div', { class: 'pad-entry open', 'data-entry': 'words' },
         h('div', { class: 'pad-text md' }, md(`| Word | What it means in this task |\n|---|---|\n${words.map((w) => `| ${cell(w.term)} | ${cell(w.meaning)} |`).join('\n')}`)))
         : h('div', { class: 'pad-entry open', 'data-entry': e.id }, titleLine(e.title, (to) => renameNote(e, to), false),
           h('div', { class: 'pad-text md' }, md(e.text), e.files?.length ? thumbs(e.files) : null))));
   if (padFresh) S.finds?.pad.run();
+  const naming = GP.naming === e?.id && $('#pad-body .title-line input');
+  if (naming) { GP.naming = null; naming.select(); }
   if (S.view === 'pad') paintSuggest();
   for (const r of document.querySelectorAll('#grp-pad .pad-row')) r.classList.toggle('current', S.view === 'pad' && r.dataset.pad === S.padId);
   paintRulesSide();
@@ -196,10 +198,22 @@ async function renameNote(e, title) {
   say(r);
   if (r.ok) refreshState(true);
 }
-const noteRenamer = (id) => (globalName(id) ? null : (to) => { const e = S.st?.pad?.find((x) => x.id === id); if (e) renameNote(e, to); });
+async function renameGlobal(name, title) {
+  const r = await api.call('notepad_rename', { name, to: `${title}.${name.split('.').pop()}` });
+  say(r);
+  if (!r.ok) return;
+  const edited = Layout.groupOf(S.layout, `note-edit:${GLOBAL}${name}`);
+  if (edited) setLayout(Layout.close(S.layout, edited.id, `note-edit:${GLOBAL}${name}`));
+  Tabs.close(`note:${GLOBAL}${name}`);
+  GP.shown = null;
+  await refreshGlobals();
+  showPad(GLOBAL + r.name);
+}
+const noteRenamer = (id) => (globalName(id) ? (to) => renameGlobal(globalName(id), to) : (to) => { const e = S.st?.pad?.find((x) => x.id === id); if (e) renameNote(e, to); });
 function renameFromList(id) {
+  GP.naming = id;
   showPad(id);
-  requestAnimationFrame(() => $('#pad-body .title-line input')?.select());
+  requestAnimationFrame(() => paintPadView());
 }
 
 function showPad(id) {
@@ -365,8 +379,8 @@ function wirePad() {
   });
   $('#grp-notepads').addEventListener('contextmenu', (e) => {
     const row = e.target.closest('[data-id]'), name = row && globalName(row.dataset.id);
-    if (name) rowMenu(e, row, `Actions on ${globalTitle(name)}`, [{ value: 'rename', label: 'Rename', icon: 'edit', disabled: true },
-      { value: 'delete', label: 'Delete', icon: 'delete', onClick: () => confirmDelete(globalTitle(name), 'The file is erased from the notepads folder; no copy is kept.', () => removePad({ id: row.dataset.id, global: name })) }]);
+    if (name) rowMenu(e, row, `Actions on ${globalTitle(name)}`, [{ value: 'rename', label: 'Rename', icon: 'edit', onClick: () => renameFromList(row.dataset.id) },
+      { value: 'delete', label: 'Delete', icon: 'delete', onClick: () => confirmDelete(globalTitle(name), 'It goes to ai_sloth\'s backups folder, out of the notepads folder; nothing is erased.', () => removePad({ id: row.dataset.id, global: name })) }]);
   });
   $('#activity [data-id="rules"]').addEventListener('click', refreshGlobals);
   $('#pad-box').addEventListener('submit', savePad);

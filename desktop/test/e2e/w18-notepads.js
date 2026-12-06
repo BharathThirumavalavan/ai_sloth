@@ -76,7 +76,7 @@ module.exports = (step, T) => {
       [true, 'filled', 'Planning guidelines'], 'no box: the text alone in the editor, Save filled, the tab named after the notepad');
     assert.deepEqual(await T.js(`const t = ${ED}, d = t.getDomNode(), title = d.closest('.fv').querySelector('.title-line input');
       return [d.querySelectorAll('.line-numbers').length > 0, !!d.querySelector('.minimap')?.offsetWidth, t.getModel().getLanguageId(), title?.value, title?.readOnly, getComputedStyle(title).fontSize]`),
-    [true, true, 'markdown', 'Planning guidelines', true, '28px'], 'the editor a .md file gets, under the big title line (a notepad is not renamed here yet)');
+    [true, true, 'markdown', 'Planning guidelines', false, '28px'], 'the editor a .md file gets, under the big title line, which renames the notepad');
     await T.js(`const t = ${ED}; t.setValue(t.getValue() + '- Every plan says its effort. \`check: no-such-checker\`\\n'); t.focus(); return 1`);
     await T.until('the problem is said under the text', `${SAID}?.startsWith('Planning guidelines, line 9: "no-such-checker" is not a checker')`, 10000);
     await T.js(`const t = ${ED}; t.setValue(t.getValue().replace('no-such-checker', 'effort-reason') + '| Review | Two people read it |\\n'); t.focus(); return 1`);
