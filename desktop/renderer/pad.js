@@ -179,16 +179,27 @@ function paintPadView() {
     ? h('div', { class: 'empty', text: 'Nothing here yet. Add a note with +, or pin one from the chat.' })
     : e.global ? (!g ? null : g.error ? h('div', { class: 'empty', text: g.error })
       : g.kind === 'html' ? htmlFrame(g.text)
-        : h('div', { class: 'pad-entry open', 'data-entry': e.id }, h('div', { class: 'pad-text md fv-md' }, g.text.trim() ? md(g.text) : h('p', { class: 'quiet', text: 'This notepad is empty: Edit, at the top right, writes it.' }))))
+        : h('div', { class: 'pad-entry open', 'data-entry': e.id }, titleLine(e.title, null, false), h('div', { class: 'pad-text md fv-md' }, g.text.trim() ? md(g.text) : h('p', { class: 'quiet', text: 'This notepad is empty: Edit, at the top right, writes it.' }))))
       : e.id === 'words' ? h('div', { class: 'pad-entry open', 'data-entry': 'words' },
         h('div', { class: 'pad-text md' }, md(`| Word | What it means in this task |\n|---|---|\n${words.map((w) => `| ${cell(w.term)} | ${cell(w.meaning)} |`).join('\n')}`)))
-        : h('div', { class: 'pad-entry open', 'data-entry': e.id },
+        : h('div', { class: 'pad-entry open', 'data-entry': e.id }, titleLine(e.title, (to) => renameNote(e, to), false),
           h('div', { class: 'pad-text md' }, md(e.text), e.files?.length ? thumbs(e.files) : null))));
   if (padFresh) S.finds?.pad.run();
   if (S.view === 'pad') paintSuggest();
   for (const r of document.querySelectorAll('#grp-pad .pad-row')) r.classList.toggle('current', S.view === 'pad' && r.dataset.pad === S.padId);
   paintRulesSide();
   Tabs.paint();
+}
+
+async function renameNote(e, title) {
+  const r = await api.call('pad_edit', { id: e.id, title, text: e.text });
+  say(r);
+  if (r.ok) refreshState(true);
+}
+const noteRenamer = (id) => (globalName(id) ? null : (to) => { const e = S.st?.pad?.find((x) => x.id === id); if (e) renameNote(e, to); });
+function renameFromList(id) {
+  showPad(id);
+  requestAnimationFrame(() => $('#pad-body .title-line input')?.select());
 }
 
 function showPad(id) {
@@ -242,7 +253,7 @@ function checkPadEdit(t, rt) {
   }, 400);
 }
 Tabs.register('note-edit', { view: 'file', glyph: 'edit_note', name: (t) => padName(t.id), title: (t) => padTip(t.id), icon: (t) => Files.iconFor(globalName(t.id) || 'note.md'),
-  paint: (t, at) => paintFileTab(t, at), read: readPadEdit, write: writePad, changed: checkPadEdit, reveal: (t) => setLayout({ ...S.layout, activity: globalName(t.id) ? 'rules' : 'notes', sideOpen: true }) });
+  paint: (t, at) => paintFileTab(t, at), head: (t) => titleLine(padName(t.id), noteRenamer(t.id)), read: readPadEdit, write: writePad, changed: checkPadEdit, reveal: (t) => setLayout({ ...S.layout, activity: globalName(t.id) ? 'rules' : 'notes', sideOpen: true }) });
 const askDelete = (id) => { S.padAsk = id; Tabs.paint(); };
 Tabs.action({ id: 'note-file-spot', kind: 'note-edit', place: 'edit',
   edit: (t, gid) => ({ id: 'note', label: 'Edit this note', editing: true, saveTitle: 'Save (ctrl+s)', onSave: () => save(false, gid),
@@ -281,7 +292,6 @@ function togglePadNew(show, makeGlobal = false) {
   paintPadView();
   if (!show) return;
   const title = $('#pad-new-title'), named = GP.making ? 'Name: letters, digits, spaces, - and _' : 'Title (optional)';
-  $('#pad-head').replaceChildren(pageHead(GP.making ? 'New notepad' : 'New note'));
   $('#pad-new-kind').hidden = !GP.making;
   $('#pad-new-kind').value = 'md';
   $('#pad-attach').hidden = GP.making;
@@ -289,7 +299,7 @@ function togglePadNew(show, makeGlobal = false) {
   title.setAttribute('aria-label', named);
   title.closest('label').firstChild.textContent = named;
   title.value = '';
-  S.padText = Editor.writer($('#pad-new-text'), '', { label: 'Text', focus: !GP.making, prose: true,
+  S.padText = Editor.writer($('#pad-new-text'), '', { label: 'Text', focus: !GP.making,
     placeholder: GP.making ? 'Guidelines and anything every task should follow: Markdown, or HTML when the kind is .html.' : 'Write or paste anything here: text, markdown, pictures, files.',
     onChange: () => $('#pad-new-text').dispatchEvent(new Event('input')), onSave: () => $('#pad-box').requestSubmit(), onRevert: () => togglePadNew(false) });
   $('#pad-error').textContent = '';
@@ -306,8 +316,7 @@ function paintPadFiles() {
 function buildPadBox() {
   const field = (id, options, attrs) => { const f = M3.textField(options); withId(f.input, id, attrs); return f; };
   const pick = h('input', { type: 'file', multiple: true, hidden: true, onchange: (e) => { padTakeFiles([...e.target.files]); e.target.value = ''; } });
-  $('#pad-box').replaceChildren(h('div', { id: 'pad-head' }),
-    h('div', { class: 'pad-name flex items-end gap-2' }, withId(field('pad-new-title', { label: 'Title (optional)', variant: 'heading' }), null, { class: 'flex-1' }),
+  $('#pad-box').replaceChildren(h('div', { class: 'pad-name flex items-end gap-2' }, withId(field('pad-new-title', { label: 'Title (optional)', variant: 'heading' }), null, { class: 'flex-1' }),
       withId(M3.dropdown({ variant: 'outlined', label: 'Kind of notepad', options: [['md', '.md: Markdown'], ['html', '.html: HTML']] }), 'pad-new-kind')),
     h('div', { id: 'pad-new-text', class: 'box-border min-h-64 flex-1 overflow-hidden' }),
     h('div', { class: 'flex flex-wrap items-center gap-2 border-0 border-t border-solid border-outline-variant pt-3' }, h('div', { id: 'pad-files', class: 'contents' }),
@@ -349,6 +358,16 @@ function wirePad() {
   $('#pad-add').addEventListener('click', () => togglePadNew(true));
   $('#notepad-add').addEventListener('click', () => togglePadNew(true, true));
   $('#grp-pad').addEventListener('click', (e) => { const r = e.target.closest('[data-pad]'); if (r) showPad(r.dataset.pad); });
+  $('#grp-pad').addEventListener('contextmenu', (e) => {
+    const row = e.target.closest('[data-pad]'), entry = row && S.st?.pad?.find((x) => x.id === row.dataset.pad);
+    if (entry) rowMenu(e, row, `Actions on ${entry.title}`, [{ value: 'rename', label: 'Rename', icon: 'edit', onClick: () => renameFromList(entry.id) },
+      { value: 'delete', label: 'Delete', icon: 'delete', onClick: () => confirmDelete(entry.title, 'It leaves the notepad; a copy is kept in the task\'s notepad log.', () => removePad({ id: entry.id })) }]);
+  });
+  $('#grp-notepads').addEventListener('contextmenu', (e) => {
+    const row = e.target.closest('[data-id]'), name = row && globalName(row.dataset.id);
+    if (name) rowMenu(e, row, `Actions on ${globalTitle(name)}`, [{ value: 'rename', label: 'Rename', icon: 'edit', disabled: true },
+      { value: 'delete', label: 'Delete', icon: 'delete', onClick: () => confirmDelete(globalTitle(name), 'The file is erased from the notepads folder; no copy is kept.', () => removePad({ id: row.dataset.id, global: name })) }]);
+  });
   $('#activity [data-id="rules"]').addEventListener('click', refreshGlobals);
   $('#pad-box').addEventListener('submit', savePad);
   $('#pad-new-title').addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); $('#pad-box').requestSubmit(); } });

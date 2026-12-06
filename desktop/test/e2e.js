@@ -1163,9 +1163,9 @@ step('the notepad: you write on it, pin a note from the chat, a session adds to 
   await click('#pad-add');
   await until('the notepad\'s own page, with a place to write', `!document.querySelector('#view-pad').hidden && !document.querySelector('#pad-box').hidden && !!document.activeElement.closest('#pad-new-text .monaco-editor')`);
   assert.deepEqual(await js(`const t = document.querySelector('#pad-new-text');
-    return [document.querySelector('#pad-body').hidden, document.querySelector('#pad-box h1').textContent, getComputedStyle(t).borderTopWidth, !!document.querySelector('#pad-attach').offsetParent,
+    return [document.querySelector('#pad-body').hidden, document.querySelector('#pad-box h1'), getComputedStyle(t).borderTopWidth, !!document.querySelector('#pad-attach').offsetParent,
       [...document.querySelectorAll('#pad-foot > [id]')].map((x) => x.id)]`),
-    [true, 'New note', '1px', true, ['pad-error']]);
+    [true, null, '0px', true, ['pad-error']]);
   assert.deepEqual(await js(`const i = document.querySelector('#pad-box .pad-name #pad-new-title');
     return [!!i && !!i.offsetParent, i.value, i.getAttribute('aria-label'), document.querySelector('#view-pad .view-head'), document.querySelectorAll('#pad-box input:not([type=file])').length,
       [...document.querySelectorAll('.egroup:has(#view-pad) .page-actions [data-act]')].map((b) => b.dataset.act + ':' + b.dataset.variant)]`),
