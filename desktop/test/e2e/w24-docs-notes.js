@@ -111,7 +111,9 @@ module.exports = (step, T) => {
     await T.js(`const ed = ${ED}; ed.setPosition({ lineNumber: 4, column: 1 }); startComment(ed, 'review'); return 1`);
     await T.until('the new comment box', `!!document.querySelector('.monaco-editor .rv-edit')`);
     assert.equal(await T.js(`return document.querySelector('.monaco-editor .rv-edit').textContent.trim().startsWith(initialsOf(S.user?.name || 'You'))`), true, 'the avatar shows the profile picture\'s initial');
-    await T.js(`document.querySelector('.monaco-editor .rv-edit textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return 1`);
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('.monaco-editor .rv-edit .rv-btns button')].map((b) => b.textContent.trim())`), ['Cancel', 'Comment'], 'Cancel beside Comment');
+    await T.js(`document.querySelector('.monaco-editor .rv-edit .rv-cancel').click(); return 1`);
+    await T.until('Cancel closes the box, nothing kept', `!document.querySelector('.monaco-editor .rv-edit')`);
   });
 
   step('w24 comment: and doc: links in the chat open them', async () => {

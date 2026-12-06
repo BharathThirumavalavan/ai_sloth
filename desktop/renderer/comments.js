@@ -124,7 +124,8 @@ function commentEditor({ text = '', placeholder = 'Leave a comment', label = 'Co
   box.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.preventDefault(); onCancel?.(); } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ok.click(); }
   });
-  return h('div', { class: 'rv-edit' }, head, box, h('div', { class: 'rv-btns' }, ok));
+  const cancel = onCancel && withId(M3.button({ label: 'Cancel', variant: 'text', onClick: onCancel }), null, { class: 'rv-cancel' });
+  return h('div', { class: 'rv-edit' }, head, box, h('div', { class: 'rv-btns' }, cancel || null, ok));
 }
 
 function commentView({ author, at, badge, body, onEdit, onDelete, extra = [] }) {
