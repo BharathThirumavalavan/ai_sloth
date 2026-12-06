@@ -3,6 +3,7 @@ const Settings = (() => {
   const SS = { data: null, page: 'team', preset: null, open: null, big: false, scope: 'all', draft: null, every: null, task: null, said: null, sub: null };
   const PAGES = [['team', 'Team', 'groups'], ['part', 'Human intervention', 'back_hand'], ['steps', 'Steps', 'checklist'], ['connections', 'Connections', 'link']];
   const presetWords = (p) => p.words || p.name;
+  const notInUse = () => withId(M3.statusBadge({ role: 'neutral', label: 'Not in use', icon: null, small: true }), null, { 'data-not-in-use': '' });
   const ON_THIS_MACHINE = new Set(['implement', 'commit']);
   const LEVELS = [
     { id: 'hands', words: 'Hands on', about: 'Asks you for everything, every time.', want: () => 'ask-each-time' },
@@ -203,7 +204,9 @@ const Settings = (() => {
           a.instructions_changed && !a.edited ? tool('restart_alt', 'Reset to built in', () => act('instructions_reset', { name: SS.preset, role: a.role }), { 'data-card-reset': a.role }) : null,
           i > 0 ? h('span', { class: 'ml-auto' }, tool('delete', `Remove ${a.name || 'this session'}`, repaint(() => { d.agents.splice(i, 1); SS.open = null; }), { 'data-remove': String(i) })) : null)) : null]);
     const nameBox = (key, placeholder) => input(SS[key] || '', (v) => { SS[key] = v; }, { maxlength: 24, placeholder, 'data-name': key });
-    return [pageHead('Team', 'Who works on tasks from this preset'), taskSessions(), SS.big && d.agents[SS.open] ? bigEditor(d.agents[SS.open]) : null,
+    const head = pageHead('Team', 'Who works on tasks from this preset');
+    head.querySelector('h1').append(' ', notInUse());
+    return [head, taskSessions(), SS.big && d.agents[SS.open] ? bigEditor(d.agents[SS.open]) : null,
       p.problem ? h('div', { class: 'st-alert', role: 'alert', text: `This preset cannot be used as it is written in the settings file: ${p.problem}` }) : null,
       h('div', { class: 'st-list' }, sessions),
       h('datalist', { id: 'st-models' }, ['opus', 'sonnet', 'haiku'].map((m) => h('option', { value: m }))),
@@ -379,7 +382,7 @@ const Settings = (() => {
     if (!SS.data) return;
     if (!hasTask()) SS.scope = 'all';
     const usesPreset = SS.page === 'team' || SS.page === 'connections' || (SS.page === 'steps' && SS.scope !== 'task');
-    const links = (pages, label) => M3.list({ label, selected: SS.page, items: pages.map(([id, words, icon]) => ({ id, label: words, icon, iconClass: id === 'tasks' ? 'text-task' : '' })),
+    const links = (pages, label) => M3.list({ label, selected: SS.page, items: pages.map(([id, words, icon]) => ({ id, label: words, icon, iconClass: id === 'tasks' ? 'text-task' : '', trailing: id === 'team' ? notInUse() : null })),
       onSelect: (id) => { if (id !== SS.page) showPage(id); } });
     const showPage = (id) => { Object.assign(SS, { page: id, open: null, sub: null, said: null, big: false, scope: 'all' }); paint(); };
     const importButton = withId(M3.iconButton({ icon: 'download', label: 'Import from this device', variant: 'quiet', toggle: true, selected: SS.page === 'import', onClick: () => showPage('import') }), null, { 'data-import-open': '' });
