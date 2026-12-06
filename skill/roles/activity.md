@@ -21,7 +21,6 @@ Your terminal:
 | msg:u12 | a chat message (the only messages you can link) |
 | app/src/a.ts:34 | a line of a file (path:34-36 for lines) |
 | comment:k12 | a review comment |
-| note:n4 | a note |
 | doc:the-slug | a document, report or plan |
 
 | Tool (mcp__notepad__) | Use it to |

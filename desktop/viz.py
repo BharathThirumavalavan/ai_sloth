@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks one picture spec (a small JSON file a session writes) before the window draws it. Two kinds can be drawn: "flow" (boxes and
+HELP = """Checks one picture spec (a small JSON file a session writes) before the window draws it. Two kinds can be drawn: "flow" (boxes and
 arrows) and "chart" (bars or lines). Every problem comes back as one plain sentence the writer can act on.
 
 Use:  viz.py check <spec.json>
@@ -26,7 +26,6 @@ def plural(n, one, many):
 
 
 def line(where, value, most_words, most_chars=None, numbered=False):
-    """Problems with one piece of text. numbered: a step number in front ("2 reads") is not counted as a word."""
     if not isinstance(value, str) or not value.strip():
         return [f"{where} is missing or empty: write it as one line of text."]
     if any(ord(c) < 32 or ord(c) == 127 for c in value):
@@ -43,7 +42,6 @@ def line(where, value, most_words, most_chars=None, numbered=False):
 
 
 def check(spec):
-    """Every problem with a parsed spec, each as one sentence. An empty list means the window can draw it."""
     if not isinstance(spec, dict):
         return ["The picture must be one JSON object, not a list or a single value."]
     kind = spec.get("type")
@@ -68,7 +66,6 @@ def number(value):
 
 
 def only(where, value, keys):
-    """Problems when value is not an object holding nothing but these keys."""
     if not isinstance(value, dict):
         return [f'{where} must be an object with {" and ".join(keys)}.' if len(keys) < 3 else f'{where} must be an object.']
     return [f'{where}: "{key:.40}" is not allowed; it takes only {", ".join(keys)}.' for key in value if key not in keys]
@@ -121,12 +118,12 @@ def check_chart(spec):
     if not isinstance(rows, list):
         out.append('"data.values" is missing: list the rows of the chart there.')
         rows = []
-    series = {}  # name of a line (None without color) → its x values
+    series = {}
     for i, row in enumerate(rows, 1):
         if not isinstance(row, dict):
             out.append(f"row {i} must be an object.")
             continue
-        if len(fields) < (3 if "color" in enc else 2):  # the fields are not known, so the rows cannot be judged
+        if len(fields) < (3 if "color" in enc else 2):
             continue
         out += [f'row {i}: "{key:.40}" is not used by the chart: leave it out.' for key in row if key not in fields.values()]
         missing = [f for f in fields.values() if f not in row]
@@ -183,7 +180,7 @@ def check_flow(spec):
     if "direction" in spec and spec["direction"] not in ("TB", "LR"):
         out.append('"direction" must be "TB" (top to bottom) or "LR" (left to right).')
 
-    ids = {}  # id → the number of the box that has it
+    ids = {}
     nodes = spec.get("nodes")
     if not isinstance(nodes, list):
         out.append('"nodes" is missing: list the boxes, 3 to 8 of them.')
@@ -218,7 +215,7 @@ def check_flow(spec):
         out.append(f'"edges" has {plural(len(edges), "arrow", "arrows")}; a flow needs at least 2, so say this in a sentence instead.')
     if len(edges) > 10:
         out.append(f'"edges" has {len(edges)} arrows; the most is 10.')
-    seen, used = {}, set()  # (from, to) → the number of the arrow that joins them; ids some arrow touches
+    seen, used = {}, set()
     for i, edge in enumerate(edges, 1):
         if not isinstance(edge, dict):
             out.append(f'arrow {i} must be an object with "from" and "to".')
@@ -249,7 +246,6 @@ def check_flow(spec):
 
 
 def load(path):
-    """(spec, problems) for a file. spec is None when the file does not hold one JSON object."""
     try:
         raw = Path(path).read_bytes()
     except OSError as e:
@@ -267,7 +263,7 @@ def load(path):
 
 def main(argv):
     if len(argv) != 2 or argv[0] != "check":
-        print(__doc__, file=sys.stderr)
+        print(HELP, file=sys.stderr)
         return 2
     spec, problems = load(argv[1])
     print(json.dumps({"ok": False, "problems": problems} if problems else {"ok": True, "type": spec["type"]}, indent=2))

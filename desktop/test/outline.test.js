@@ -1,5 +1,4 @@
 'use strict';
-// The text an agent reads back from a whiteboard: boxes, arrows and notes, never the drawing.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { outline } = require('../renderer/outline.js');

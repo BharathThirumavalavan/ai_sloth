@@ -1,4 +1,3 @@
-// M3 has no chat bubble or table, so these are built from its colour roles, corner scale and type.
 (function (root) {
   const { h, icon, STATUS_ROLES, tooltip, button, iconButton } = root.M3;
 
@@ -6,7 +5,7 @@
     const user = from === 'user', self = align === 'center' ? 'self-center' : user ? 'self-end' : 'self-start';
     return h('div', { 'data-from': from, class: `flex max-w-4/5 flex-col gap-0.5 font-sans ${self} ${user ? 'items-end' : 'items-start'}` },
       h('div', { class: `whitespace-pre-wrap break-words rounded-t-large-increased px-3 py-2 text-body-medium ${user
-        ? 'rounded-bl-large-increased rounded-br-extra-small bg-primary-container text-on-primary-container'
+        ? 'rounded-bl-large-increased rounded-br-extra-small bg-surface-container-highest text-on-surface'
         : 'rounded-bl-extra-small rounded-br-large-increased bg-surface-container-high text-on-surface'}` }, content),
       time && h('time', { class: 'px-1 text-label-small text-on-surface-variant/60', text: time }));
   }
@@ -26,17 +25,36 @@
 
   function approvalTick({ label = 'Approved' } = {}) {
     return tooltip(h('span', { role: 'img', 'aria-label': label, tabindex: '0',
-      class: 'inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-success-container text-success-icon outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary' },
+      class: 'inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-success-container text-success-icon outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary' },
     icon('check', { size: 12, cls: 'font-bold' })), label);
   }
 
-  const LINK_ICON = { path: 'description', comment: 'chat_bubble', note: 'sticky_note_2', doc: 'article', msg: 'chat' };
-  function linkChip({ kind, ref, onClick } = {}) {
-    const shown = kind === 'path' ? ref.split('/').pop() : ref;
-    return tooltip(h('button', { type: 'button', 'data-kind': kind, onclick: onClick && ((e) => onClick({ kind, ref }, e)),
-      onmousedown: (e) => { if (e.ctrlKey || e.metaKey) e.preventDefault(); },  // a ctrl+click opens in the background: the keyboard stays where it was
-      class: 'state-layer mx-0.5 my-0 inline-flex h-5 max-w-full cursor-pointer select-none items-center gap-1 rounded-small border border-outline-variant bg-transparent px-2 align-middle font-mono text-label-small font-normal text-on-surface transition duration-150 ease-effects-fast' },
-    icon(LINK_ICON[kind], { size: 12, cls: 'text-primary' }), h('span', { class: 'truncate', text: shown })), kind === 'path' ? ref : `${kind}:${ref}`);
+  const LINK_ICON = { path: 'description', comment: 'chat_bubble', note: 'sticky_note_2', doc: 'article', msg: 'chat',
+    decision: 'gavel', activity: 'history', progress: 'task_alt', secret: 'lock', web: 'open_in_new', help: 'help' };
+  const LINK_TONE = { decision: 'bg-task/15 text-task', activity: 'bg-task/15 text-task', progress: 'bg-task/15 text-task',
+    secret: 'bg-fail-icon/15 text-fail-icon', web: 'bg-on-surface-variant/15 text-on-surface-variant' };
+  function linkChip({ kind, ref, label, onClick } = {}) {
+    const web = kind === 'web', secret = kind === 'secret', link = kind === 'path' || web ? ref : `${kind}:${ref}`;
+    const host = web ? (URL.canParse(ref) ? new URL(ref).host : ref) : '';
+    const shown = kind === 'path' ? ref.split('/').pop() : web ? (label && label !== ref ? label : host) : secret ? ref : label || (LINK_TONE[kind] ? link : ref);
+    return tooltip(h('button', { type: 'button', 'data-kind': kind, 'data-link': link, onclick: !secret && onClick ? (e) => onClick({ kind, ref }, e) : null,
+      onmousedown: (e) => { if (e.ctrlKey || e.metaKey) e.preventDefault(); },
+      class: `${secret ? 'cursor-default' : 'state-layer cursor-pointer hover:underline'} mx-0.5 my-0 inline-flex h-5 max-w-full select-none items-center gap-1 rounded-small border-0 py-0 pl-1 pr-1.5 align-middle font-mono text-label-small font-normal underline-offset-3 outline-offset-1 transition duration-150 ease-effects-fast focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-current ${LINK_TONE[kind] || 'bg-primary/15 text-primary'}` },
+    icon(LINK_ICON[kind], { size: 14 }), h('span', { class: 'truncate', text: shown }),
+    web && shown !== host && h('span', { class: 'text-outline', text: host })), secret ? 'Secret: name only' : link);
+  }
+
+  const outcomeRole = (said) => (/denied|rejected|refused|failed/i.test(said || '') ? 'fail' : /changed/i.test(said || '') ? 'info' : 'success');
+  function activityLine({ glyph, what, outcome, time, link, onOpen } = {}) {
+    const dot = () => h('span', { class: 'text-outline', text: '·' });
+    const el = h(onOpen ? 'button' : 'div', { type: onOpen ? 'button' : null, 'data-activity': '', 'data-link': link, onclick: onOpen,
+      class: `group/act m-0 flex max-w-full items-center gap-2 self-start rounded-full border-0 bg-transparent py-0.5 pl-1 pr-2.5 text-left font-sans text-label-medium text-on-surface-variant aria-current:bg-task/15 ${onOpen ? 'state-layer cursor-pointer outline-offset-1 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary' : ''}` },
+    h('span', { class: 'flex size-6 shrink-0 items-center justify-center rounded-full bg-surface-container group-hover/act:bg-surface-container-high group-aria-current/act:text-task' }, icon(glyph, { size: 16 })),
+    h('span', { class: `min-w-0 truncate text-on-surface underline-offset-3 ${onOpen ? 'group-hover/act:underline' : ''}` }, what),
+    outcome && statusBadge({ role: outcomeRole(outcome), label: outcome, small: true }),
+    time && [dot(), h('time', { class: 'shrink-0 text-outline', text: time })],
+    onOpen && icon('open_in_new', { size: 16, cls: 'text-task opacity-0 group-hover/act:opacity-100 group-focus-visible/act:opacity-100' }));
+    return onOpen ? root.M3.pressMorph(el) : el;
   }
 
   function linkify(text, onClick) {
@@ -44,7 +62,8 @@
     let at = 0;
     for (const m of text.matchAll(root.MD.LINK)) {
       if (m.index > at) out.push(text.slice(at, m.index));
-      out.push(m[1] ? linkChip({ kind: 'path', ref: m[0], onClick }) : linkChip({ kind: m[4] || 'doc', ref: m[5] || m[6], onClick }));
+      const [kind, ref] = m[7] ? [m[7].slice(0, m[7].indexOf(':')), m[7].slice(m[7].indexOf(':') + 1)] : [m[4] || 'doc', m[5] || m[6]];
+      out.push(m[1] ? linkChip({ kind: 'path', ref: m[0], onClick }) : linkChip({ kind, ref, onClick }));
       at = m.index + m[0].length;
     }
     if (at < text.length) out.push(text.slice(at));
@@ -68,31 +87,6 @@
         h('thead', {}, h('tr', { class: 'bg-surface-container-highest' }, columns.map((c, i) => h('th', { scope: 'col', class: `h-8 whitespace-nowrap px-3 text-label-small-emphasized text-on-surface-variant ${align(i)}`, text: c })))),
         h('tbody', {}, rows.map((r) => h('tr', { class: 'border-t border-outline-variant' },
           r.map((cell, i) => h('td', { class: `h-7 px-3 text-body-medium text-on-surface ${align(i)}` }, cell)))))));
-  }
-
-  function replyPill({ onReply } = {}) {
-    const pill = () => {
-      const el = button({ label: 'Reply', icon: 'reply', variant: 'floating' });
-      el.addEventListener('mousedown', (e) => e.preventDefault());  // a click on the pill must not clear the selection
-      return el;
-    };
-    const el = pill();
-    el.watch = (area) => {
-      let close = null;
-      const show = () => {
-        const sel = getSelection(), text = sel.toString().trim();
-        close?.();
-        if (!text || !area.contains(sel.anchorNode)) return;
-        const shown = pill();
-        shown.addEventListener('click', () => { onReply?.(text); close(); getSelection().removeAllRanges(); });
-        close = root.M3.popover(shown, area, { side: 'above', align: 'center', box: sel.getRangeAt(0).getBoundingClientRect() });
-      };
-      area.addEventListener('pointerup', show);
-      area.addEventListener('keyup', (e) => { if (e.key !== 'Escape') show(); });
-      document.addEventListener('selectionchange', () => { if (getSelection().isCollapsed) close?.(); });
-      return el;
-    };
-    return el;
   }
 
   function quoteStrip({ text = '', onClear } = {}) {
@@ -139,14 +133,12 @@
   }
 
   function countBadge({ count, role = 'fail', label } = {}) {
-    const look = { error: 'bg-error text-on-error', tertiary: 'bg-tertiary-container text-on-tertiary-container' }[role] || STATUS_ROLES[role].box;
+    const look = { error: 'bg-error text-on-error', secondary: 'bg-secondary-container text-on-secondary-container' }[role] || STATUS_ROLES[role].box;
     if (count == null) return h('span', { role: 'status', 'aria-label': label, class: `inline-block size-1.5 shrink-0 rounded-full ${look}` });
     return h('span', { role: 'status', 'aria-label': label, class: `inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 font-sans text-label-small ${look}`,
       text: count > 999 ? '999+' : String(count) });
   }
 
-  // M3's snackbar: one line on the inverse surface at the window's bottom centre, gone after a few seconds. Only its
-  // action takes clicks, so a passing message never eats one meant for the page under it.
   function snackbar() {
     const words = h('span', { class: 'min-w-0 flex-1 truncate py-3' });
     const el = h('div', { role: 'status', class: 'pointer-events-none invisible fixed bottom-10 left-1/2 z-50 box-border flex min-h-12 w-max max-w-xl -translate-x-1/2 items-center gap-2 rounded-extra-small bg-inverse-surface pl-4 pr-2 font-sans text-body-medium text-inverse-on-surface shadow-level-3' }, words);
@@ -154,7 +146,7 @@
     el.hide = () => { clearTimeout(timer); el.classList.add('invisible'); words.textContent = ''; el.querySelector('button')?.remove(); };
     el.show = (text, { action, onAction, ms = 3000 } = {}) => {
       el.hide();
-      el.classList.remove('invisible');  // shown first, so a screen reader hears the words arrive
+      el.classList.remove('invisible');
       words.textContent = text;
       if (action) {
         const b = button({ label: action, variant: 'text', onClick: () => { el.hide(); onAction?.(); } });
@@ -168,5 +160,5 @@
     return el;
   }
 
-  Object.assign(root.M3, { messageBubble, chatThread, approvalTick, linkChip, linkify, messageLink, statusLine, inlineTable, replyPill, quoteStrip, chatInput, statusBadge, countBadge, snackbar });
+  Object.assign(root.M3, { messageBubble, chatThread, approvalTick, linkChip, activityLine, outcomeRole, linkify, messageLink, statusLine, inlineTable, quoteStrip, chatInput, statusBadge, countBadge, snackbar });
 })(window);

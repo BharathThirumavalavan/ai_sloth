@@ -1,4 +1,3 @@
-// data-state shows a state without the pointer, so a screenshot can hold hover, focus and pressed at once.
 (function (M3) {
   const { h } = M3;
   const main = document.getElementById('gallery');
@@ -11,7 +10,7 @@
     h('span', { class: 'text-label-small text-on-surface-variant', text: caption }));
   const inState = (el, st) => { el.dataset.state = st; return el; };
   const withClass = (el, ...classes) => { el.classList.add(...classes); return el; };
-  const FOCUS_RING = ['outline-2', 'outline-offset-2', 'outline-secondary'];
+  const FOCUS_RING = ['outline-2', 'outline-offset-2', 'outline-primary'];
   const ROLES = ['neutral', 'fail', 'warn', 'success', 'info'];
   const states = (make, pressedRadius = 8) => row(...STATES.map((s) => {
     const el = make(s === 'disabled');
@@ -34,9 +33,14 @@
         M3.approvalTick({ label: 'Approved by you at 10:43' }), M3.tooltipEl('Approved by you at 10:43'))),
       cell('focus', withClass(M3.approvalTick({ label: 'Approved' }), ...FOCUS_RING))));
   section('link-chip', 'Link chips',
-    row(...Object.entries({ path: 'src/jobs/reminder.ts:42', comment: '118', note: '3f2a', doc: 'release-steps', msg: 'u12' })
-      .map(([kind, ref]) => cell(kind, M3.linkChip({ kind, ref, onClick: open })))),
+    row(...Object.entries({ path: 'src/jobs/reminder.ts:42', comment: '118', note: '3f2a', doc: 'release-steps', msg: 'u12', decision: 'd-12', activity: 'a-7', progress: 'p-2', secret: 'SMTP_TEST_PASSWORD' })
+      .map(([kind, ref]) => cell(kind, M3.linkChip({ kind, ref, onClick: open }))),
+    cell('web', M3.linkChip({ kind: 'web', ref: 'https://docs.python.org/3/library/stdtypes.html', label: 'str.join', onClick: open }))),
     states(() => M3.linkChip({ kind: 'path', ref: 'src/app.ts:7' }), null));
+  section('activity-line', 'Activity lines',
+    h('div', { class: 'flex flex-col gap-2' },
+      M3.activityLine({ glyph: 'assignment', what: 'Plan v2', outcome: 'Approved by you', time: '10:40', link: 'activity:a-2', onOpen: open }),
+      M3.activityLine({ glyph: 'terminal', what: 'Bash rm -rf node_modules requested', outcome: 'Denied', time: '10:41' })));
   section('table', 'Inline table',
     h('div', { class: 'max-w-xl' }, M3.inlineTable({ columns: ['Check', 'Result', 'Time'], rows: [
       ['Unit tests', M3.statusBadge({ role: 'success', label: 'Passed', small: true }), '2.4 s'],
@@ -52,10 +56,8 @@
       })()));
   const quoted = M3.chatInput({ placeholder: 'Write a message…', onSend: (t, q) => console.log('send', t, q) });
   const selectable = M3.messageBubble({ from: 'agent', content: 'Opening pull request. Tests pass on all three retry cases.' });
-  M3.replyPill({ onReply: (t) => quoted.setQuote(t) }).watch(selectable);
   section('reply', 'Reply to a selection',
-    row(cell('reply pill', M3.replyPill()),
-      cell('quote strip', h('div', { class: 'w-96' }, M3.quoteStrip({ text: 'Tests pass on all three retry cases. Opening the pull request' })))),
+    row(cell('quote strip', h('div', { class: 'w-96' }, M3.quoteStrip({ text: 'Tests pass on all three retry cases. Opening the pull request' })))),
     h('div', { id: 'reply-demo', class: 'flex max-w-xl flex-col gap-3' }, M3.chatThread([selectable]),
       M3.chatInput({ placeholder: 'Write a message…', quote: 'Tests pass on all three retry cases. Opening the pull request' }), quoted));
   section('badges', 'Status and count badges',
@@ -63,7 +65,7 @@
     row(...ROLES.map((role, i) => cell(`${role} small`,
       M3.statusBadge({ role, small: true, label: ['main', '0 errors', '1 warning', 'PASS', 'Indexed'][i] })))),
     row(cell('count', M3.countBadge({ count: 3 })), cell('count 2 digits', M3.countBadge({ count: 42 })), cell('999+', M3.countBadge({ count: 1200 })),
-      cell('M3 error', M3.countBadge({ count: 3, role: 'error' })), cell('waits for you', M3.countBadge({ count: 2, role: 'tertiary' })), cell('dot', M3.countBadge({ role: 'error' }))));
+      cell('M3 error', M3.countBadge({ count: 3, role: 'error' })), cell('waits for you', M3.countBadge({ count: 2, role: 'secondary' })), cell('dot', M3.countBadge({ role: 'error' }))));
 
   section('button', 'Buttons',
     ...['filled', 'tonal', 'elevated', 'outlined', 'text', 'quiet', 'floating']
@@ -79,10 +81,12 @@
       cell('editing', h('div', { id: 'edit-spot-demo' }, M3.editActions({ id: 'demo', label: 'Edit this note', editing: true, saveTitle: 'Save (ctrl+s)',
         menu: [{ value: 'revert', icon: 'undo', label: 'Revert changes' }, 'divider', { value: 'delete', icon: 'delete', label: 'Delete' }] }))),
       cell('asking', M3.editActions({ id: 'demo', question: { text: 'Delete this note?', answers: [{ id: 'yes', icon: 'check', tone: 'yes', title: 'Yes, delete this note' }, { id: 'no', icon: 'close', title: 'No, keep it' }] } }))));
-  section('button-group', 'Button groups and the action pill',
+  section('button-group', 'Button groups, the split button and the action pill',
     row(cell('one toggle', M3.buttonGroup({ buttons: [M3.iconButton({ icon: 'edit', label: 'Edit this note', toggle: true, size: 48 })] })),
       cell('connected, one selected', M3.buttonGroup({ label: 'View', buttons: [M3.iconButton({ icon: 'code', label: 'Source', toggle: true, size: 48 }),
         M3.iconButton({ icon: 'visibility', label: 'Preview', toggle: true, selected: true, size: 48 }), M3.iconButton({ icon: 'more_horiz', label: 'More', size: 48 })] })),
+      cell('connected halves, pick one', M3.connectedGroup({ label: 'Where this applies', selected: 'all', options: [{ id: 'all', label: 'Preset zuper' }, { id: 'task', label: 'This task only' }], onChange: () => {} })),
+      cell('split button', M3.splitButton({ label: 'Commit', icon: 'check', menuLabel: 'Commit actions', items: [{ label: 'Commit & Push', icon: 'upload' }, { label: 'Commit & Sync', icon: 'sync' }] })),
       cell('action pill', M3.actionPill({ label: 'The selection', actions: [{ id: 'all', icon: 'content_copy', label: 'Copy all' }, { id: 'pad', icon: 'note_stack_add', label: 'Copy to notepad' }] }))));
   section('chip-filter', 'Filter chips',
     states((d) => M3.filterChip({ label: 'Terminal', disabled: d }), null),
@@ -91,9 +95,9 @@
     states((d) => M3.assistChip({ label: 'Open file', icon: 'description', disabled: d }), null),
     states((d) => M3.assistChip({ label: 'Open file', icon: 'description', elevated: true, disabled: d }), null));
   section('chip-input', 'Input chips',
-    row(cell('with icon', M3.inputChip({ label: 'agent-builder', icon: 'folder' })), cell('plain', M3.inputChip({ label: 'sense-frontend' }))));
+    row(cell('with icon', M3.inputChip({ label: 'api', icon: 'folder' })), cell('plain', M3.inputChip({ label: 'web-frontend' }))));
   section('text-field', 'Text field',
-    row(cell('empty', M3.textField({ label: 'Task name or Linear link', placeholder: 'PLA-123', icon: 'link' })),
+    row(cell('empty', M3.textField({ label: 'Task name', placeholder: 'reminder-fix', icon: 'link' })),
       cell('with a value', M3.textField({ label: 'File to copy', value: 'saved/app.cfg' })),
       cell('multiline, code', M3.textField({ label: 'Its content', rows: 3, mono: true, value: 'TOKEN_NAME=x' }))),
     row(cell('filled', M3.textField({ variant: 'filled', label: 'Name', placeholder: 'docs' })),
@@ -102,7 +106,7 @@
   section('dropdown', 'Dropdown',
     row(cell('compact', M3.dropdown({ label: 'Effort', options: [['low', 'low'], ['medium', 'medium'], ['high', 'high']], value: 'medium' })),
       cell('pill', M3.dropdown({ variant: 'pill', label: 'Commit', options: [['ask', 'Ask me'], ['allow', 'Allowed'], ['deny', 'Never']], value: 'ask' })),
-      cell('pill with icon', M3.dropdown({ variant: 'pill', icon: 'forum', label: 'Messages', options: [['', 'None'], ['slack', 'Slack']], value: 'slack' })),
+      cell('pill with icon', M3.dropdown({ variant: 'pill', icon: 'terminal', label: 'Sessions start with', options: [['claude', 'claude'], ['ccs claude', 'ccs claude']], value: 'claude' })),
       cell('outlined', M3.dropdown({ variant: 'outlined', label: 'Kind of notepad', options: [['md', '.md: Markdown'], ['html', '.html: HTML']] })),
       cell('filled', M3.dropdown({ variant: 'filled', label: 'Model', options: MODELS, value: 'sonnet' })),
       cell('placeholder', M3.dropdown({ label: 'Role', options: [['builder', 'builder'], ['tester', 'tester']], value: '', placeholder: 'Choose a role…' })),
@@ -112,12 +116,16 @@
   section('switch', 'Switch',
     row(cell('off', M3.switchControl({ label: 'Wrap lines' })), cell('on', M3.switchControl({ label: 'Wrap lines', selected: true })),
       cell('pressed', (() => { const s = M3.switchControl({ label: 'Wrap lines', selected: true }); s.showPressed(); return s; })()),
-      cell('focus', withClass(M3.switchControl({ label: 'Wrap lines', selected: true }), 'outline-3', 'outline-offset-2', 'outline-secondary')),
+      cell('focus', withClass(M3.switchControl({ label: 'Wrap lines', selected: true }), 'outline-3', 'outline-offset-2', 'outline-primary')),
       cell('off disabled', M3.switchControl({ label: 'Wrap lines', disabled: true })),
       cell('on disabled', M3.switchControl({ label: 'Wrap lines', selected: true, disabled: true }))));
   section('checkbox', 'Checkbox',
     states((d) => M3.checkbox({ label: 'Include tests', disabled: d }), null),
-    states((d) => M3.checkbox({ label: 'Include tests', checked: true, disabled: d }), null));
+    states((d) => M3.checkbox({ label: 'Include tests', checked: true, disabled: d }), null),
+    states((d) => M3.checkbox({ label: 'Select all', mixed: true, disabled: d }), null));
+  section('radio-list', 'Radio list',
+    row(cell('nothing picked', M3.radioList({ label: 'Lint finding', options: ['Add an ignore line for this rule', 'Fix it another way', 'Leave it'] })),
+      cell('one picked', M3.radioList({ label: 'Lint finding', options: ['Add an ignore line for this rule', 'Fix it another way', 'Leave it'], selected: 1 }))));
 
   const files = [
     { id: 'ws', label: 'ai_sloth_workbench', icon: 'folder_open', iconClass: 'text-mist', folder: true, expanded: true },
@@ -180,7 +188,7 @@
       M3.header({ title: 'Settings', size: 'headline' })));
   section('brand', 'Top bar title',
     row(h('div', { class: 'flex h-10 items-center rounded-large bg-surface px-3 outline outline-outline-variant' },
-      M3.brandTitle({ src: 'brand/icon-original.png' }))));
+      M3.brandTitle({ src: 'brand/ai-sloth.svg' }))));
   section('card', 'Cards',
     row(...['elevated', 'filled', 'filled-high', 'outlined']
       .map((v) => cell(v, M3.card({ variant: v, title: 'Release steps', body: 'Six steps, two done.', onClick: () => {} }))),
@@ -281,14 +289,14 @@
         task('PLA-2221', 'Rate limit banner', ['B'], 'fail', 'Blocked')] }),
       M3.boardColumn({ title: 'Revisions' })),
     row(cell('agent avatar 24', M3.avatar({ initials: 'B', size: 24, agent: true })), cell('agent avatar 32', M3.avatar({ initials: 'B', agent: true }))));
-  const bar = { mode: 'HANDS-ON', folder: 'ai_sloth', step: 'Implementation', branch: 'pla-2216-retry', linear: 'PLA-2216', board: 'Board',
-    ports: [3000], session: 42, week: 18, errors: 0 };
+  const bar = { mode: 'HANDS-ON', folder: 'ai_sloth', step: 'Implementation', branch: 'pla-2216-retry', board: 'Board',
+    session: 42, week: 18, errors: 0 };
   section('status-bar', 'Status bar',
     h('div', { id: 'status-bar-demo', class: 'flex flex-col gap-3' }, M3.statusBar({ ...bar, onClick: (name) => console.log('status bar', name) }),
       M3.statusBar({ folder: 'ai_sloth', branch: 'main', errors: 2 }),
       (() => {
         const b = M3.statusBar(bar);
-        inState(b.querySelector('[data-item=linear]'), 'hover');
+        inState(b.querySelector('[data-item=board]'), 'hover');
         inState(b.querySelector('[data-item=step]'), 'focus');
         return b;
       })()));
@@ -333,4 +341,34 @@
       M3.statusLine({ author: 'builder/retry-tests', time: '10:44', text: 'Writing the 429 test, 40% (from msg:u12)', onLink: open }),
       M3.messageBubble({ from: 'agent', content: M3.linkify('Done, as asked in msg:u12.', open), time: '10:46' })])),
     row(cell('message link', M3.messageLink('u12', open))));
+  const say = (what) => () => console.log(what);
+  const dock = (folded) => M3.dockCard({ kind: 'Approval', title: 'Case, plan and diff', meta: 'Breeze · 1 of 1', folded, onFold: (f) => console.log('folded', f),
+    body: 'The reminder names every technician on the job.',
+    actions: [M3.button({ label: 'Deny', variant: 'text' }), M3.button({ label: 'Change', variant: 'tonal' }), M3.button({ label: 'Approve' })] });
+  section('dock-card', 'Docked card',
+    row(cell('open', h('div', { class: 'w-xl' }, dock(false))), cell('folded', h('div', { class: 'w-xl' }, dock(true)))));
+  const STEPS = ['Brainstorm', 'Plan', 'Implement', 'Test', 'Review', 'Publish'];
+  section('step-rail', 'Step rows and rail',
+    row(cell('done, now, off, by the app', h('div', { class: 'flex w-72 flex-col gap-1' },
+      M3.stepRow({ name: 'Plan', state: 'done', status: 'done · 10:40', onOpen: say('open plan') }),
+      M3.stepRow({ name: 'Implement', state: 'now', onOpen: say('open implement') }),
+      M3.stepRow({ name: 'Test', state: 'off', n: 4 }),
+      M3.stepRow({ name: 'Publish', state: 'off', app: true }))),
+    cell('rail, step 3 running', h('div', { class: 'w-72' }, M3.stepRail({ steps: STEPS.map((name, i) => ({ name, state: i < 2 ? 'done' : i === 2 ? 'now' : 'off', app: name === 'Publish', onOpen: say(`open ${name}`) })) })))));
+  section('decision-row', 'Decision and progress rows',
+    h('div', { class: 'flex w-72 flex-col gap-1' },
+      M3.decisionRow({ name: 'Plan', tag: 'approved', meta: 'You · 10:40 · your choice', onOpen: say('open plan') }),
+      M3.decisionRow({ name: 'Implement', tag: 'slice 2', tagRole: 'neutral', meta: 'Implement session', now: true, onOpen: say('open implement') }),
+      M3.decisionRow({ name: 'Case, plan, diff', tag: 'waiting for you', tagRole: 'warn', now: true })));
+  section('segment-bar', 'Segment bar',
+    row(cell('step 3 running', M3.segmentBar({ total: 6, done: 2, now: 2, label: 'Implement' })),
+      cell('none started', M3.segmentBar({ total: 6, done: 0, now: 0, label: 'Brainstorm' })),
+      cell('all done', M3.segmentBar({ total: 4, done: 4, label: 'Published' }))));
+  const MSGS = [['fail', 'error', 'Push failed · backend', '11:58'], ['success', 'check_circle', 'frontend pushed', '11:57'], ['success', 'check_circle', 'Tests passed · 6 of 6', '11:52'],
+    ['info', 'chat', 'Review: 2 comments', '11:45'], ['warn', 'key', 'JIRA_TOKEN expired', '11:30'], ['success', 'check_circle', 'Plan approved', '10:40']]
+    .map(([role, icon, text, time]) => ({ role, icon, text, time, onClick: say(`go ${text}`), onClose: say(`close ${text}`) }));
+  section('message-list', 'Status bar messages',
+    row(cell('six, 2 more folded', M3.messageList({ items: MSGS, onClear: say('clear') })),
+      cell('two', M3.messageList({ items: MSGS.slice(4), onClear: say('clear') })),
+      cell('empty', M3.messageList())));
 })(window.M3);

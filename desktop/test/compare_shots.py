@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Each picture the end-to-end test took (test/shots) against its approved copy (test/approved): a screen that changed
+HELP = """Each picture the end-to-end test took (test/shots) against its approved copy (test/approved): a screen that changed
 beyond a small allowance fails, and a copy with the changed pixels in red lands in test/shots-diff. Pictures depend on
 this machine's fonts and graphics card: approve them on the machine that compares them.
 Run after e2e.js:  python3 test/compare_shots.py     --approve: the pictures of the last run become the approved ones"""
@@ -10,12 +10,11 @@ from pathlib import Path
 from PIL import Image, ImageChops
 
 HERE = Path(__file__).resolve().parent
-TOLERANCE = 24   # a colour may differ this much in one channel: font smoothing, not a change
-ALLOWED = 0.005  # share of a picture that may change: the clock times and the throwaway folder's name it shows
+TOLERANCE = 24
+ALLOWED = 0.005
 
 
 def changed(want, got):
-    """The share of pixels that differ, and a mask of them. Pictures of different sizes differ everywhere."""
     if want.size != got.size:
         return 1.0, None
     mask = ImageChops.difference(want.convert("RGB"), got.convert("RGB")).convert("L").point(lambda v: 255 if v > TOLERANCE else 0)
@@ -23,7 +22,6 @@ def changed(want, got):
 
 
 def compare(shots, approved, diff):
-    """The lines to print, and whether every approved picture still matches."""
     if not approved.is_dir():
         return ["no approved pictures yet: look at a run's pictures, then run this with --approve"], True
     shutil.rmtree(diff, ignore_errors=True)
@@ -61,7 +59,7 @@ if __name__ == "__main__":
         print(f"approved {approve(shots, approved)} pictures in {approved}")
         sys.exit(0)
     if sys.argv[1:]:
-        sys.exit(__doc__)
+        sys.exit(HELP)
     lines, ok = compare(shots, approved, diff)
     print("\n".join(lines))
     sys.exit(0 if ok else 1)

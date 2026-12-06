@@ -1,5 +1,3 @@
-// The flow picture: where boxes and arrows go, the picture as plain data, and what flow() puts in its container.
-// Run:  node --test test/viz.test.js
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -116,7 +114,6 @@ test('no box overlaps another and no arrow passes through a box, in either direc
   }
 });
 
-// The few document calls viz.js makes, kept as plain objects.
 function fakeDocument() {
   const make = (tag) => ({
     tag, attrs: {}, kids: [], className: '',
@@ -181,7 +178,7 @@ test('bar chart: steps and dates keep their order; a bar below zero goes left; t
   assert.deepEqual(parts(t, 'viz-value').map((n) => [n[2], n[1]['text-anchor']]), [['10', 'start'], ['-30', 'end'], ['20  new', 'start']]);
   assert.deepEqual([parts(t, 'viz-rule').length, parts(t, 'viz-rule-label')[0][2]], [1, 'limit 15']);
   const [a, b] = parts(t, 'viz-bar');
-  assert.equal(r(b[1].x + b[1].width), a[1].x);  // both touch the zero line, from either side
+  assert.equal(r(b[1].x + b[1].width), a[1].x);
 });
 const r = (n) => Math.round(n * 10) / 10;
 

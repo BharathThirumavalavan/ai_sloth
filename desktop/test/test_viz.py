@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""viz.py's rules: which flow specs may be drawn, and the one plain sentence given for each problem.
-Run:  python3 test/test_viz.py"""
 import copy
 import json
 import os
@@ -12,7 +10,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-import viz  # noqa: E402
+import viz
 
 D = Path(tempfile.mkdtemp(prefix="sloth-viz-", dir=os.environ.get("SLOTH_TEST_TMP")))
 passed = failed = 0
@@ -49,7 +47,6 @@ def check(name, got, want):
 
 
 def changed(change):
-    """The problems of the good spec after one change to a copy of it."""
     spec = copy.deepcopy(GOOD)
     change(spec)
     return viz.check(spec)
@@ -122,7 +119,6 @@ check("a box no arrow touches", changed(lambda s: s["nodes"].append({"id": "alon
       ["box alone has no arrow to or from it."])
 check("markup in a label is only text, so it is allowed", changed(lambda s: put(s["nodes"][0], "label", "<img src=x>")), [])
 
-# Charts
 LINE = {
     "type": "chart",
     "question": "Did the fix cut the steps a batch needs?",
@@ -208,7 +204,7 @@ def saved(name, text):
 
 
 check("load: a good file", viz.load(saved("good.json", json.dumps(GOOD))), (GOOD, []))
-try:  # each Python 3 version words this error its own way: expect this one's wording
+try:
     json.loads('{"type": "flow",}')
 except json.JSONDecodeError as e:
     BAD = f"The file is not valid JSON: {e.msg} at line {e.lineno}, column {e.colno}."
@@ -219,7 +215,7 @@ check("load: a list", viz.load(saved("list.json", "[1, 2]")), (None, ["The pictu
 check("load: not text", viz.load(saved("bin.json", b"\xff\xfe\x00")), (None, ["The file is not valid JSON."]))
 check("load: no such file", viz.load(str(D / "nope.json")), (None, ["The file could not be read: No such file or directory."]))
 
-run = lambda *args: subprocess.run([sys.executable, str(HERE.parent / "viz.py"), *args], capture_output=True, text=True)  # noqa: E731
+run = lambda *args: subprocess.run([sys.executable, str(HERE.parent / "viz.py"), *args], capture_output=True, text=True)
 done = run("check", str(D / "good.json"))
 check("command line: a good file", (done.returncode, json.loads(done.stdout)), (0, {"ok": True, "type": "flow"}))
 done = run("check", saved("nine.json", json.dumps({**GOOD, "edges": GOOD["edges"] + [{"from": "tpl", "to": "db2"}]})))

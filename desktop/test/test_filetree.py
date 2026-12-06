@@ -1,7 +1,4 @@
 #!/usr/bin/env python3
-"""filetree.py's rules, on a throwaway folder this test builds: one level at a time, folders first, secrets and links
-that lead outside never listed or read, binary and oversized files.
-Run:  python3 test/test_filetree.py"""
 import json
 import os
 import shutil
@@ -12,7 +9,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-import filetree  # noqa: E402
+import filetree
 
 D = Path(tempfile.mkdtemp(prefix="sloth-filetree-", dir=os.environ.get("SLOTH_TEST_TMP")))
 ROOT, OUTSIDE = D / "task", D / "outside"
@@ -43,8 +40,8 @@ def put(path, data):
 
 
 SECRET = "it looks like a key (a key file, or something in .ssh, .aws or .gnupg)"
-BIG_LINE = "line {:05d} " + "x" * 388 + "\n"  # 400 bytes
-big = "".join(BIG_LINE.format(i) for i in range(3000))  # 1 200 000 bytes, over the limit
+BIG_LINE = "line {:05d} " + "x" * 388 + "\n"
+big = "".join(BIG_LINE.format(i) for i in range(3000))
 
 put(OUTSIDE / "private.txt", "not for the window\n")
 for name, data in {
@@ -62,8 +59,8 @@ os.symlink(ROOT / "alpha.txt", ROOT / "in_link.txt")
 os.symlink(ROOT / "nowhere", ROOT / "broken.txt")
 os.mkfifo(ROOT / "pipe")
 
-folder = lambda name: {"name": name, "path": name, "dir": True, "size": None}  # noqa: E731
-file = lambda name, size: {"name": name, "path": name, "dir": False, "size": size}  # noqa: E731
+folder = lambda name: {"name": name, "path": name, "dir": True, "size": None}
+file = lambda name, size: {"name": name, "path": name, "dir": False, "size": size}
 
 TOP = filetree.entries(ROOT)
 LOCKED = [e for e in TOP if e.get("locked")]
@@ -137,29 +134,27 @@ refused("a pipe is never opened", lambda: filetree.read(ROOT, "pipe"), "pipe is 
 refused("a file listed as a folder", lambda: filetree.entries(ROOT, "alpha.txt"), "alpha.txt is not a folder.")
 
 HIDDEN = (".npmrc", "store.p12", "id_ed25519")
-for name in HIDDEN:  # more names that hold keys
+for name in HIDDEN:
     put(ROOT / name, "made-up\n")
     refused(f"reading {name}", lambda: filetree.read(ROOT, name), f"{name} is not shown: {SECRET}.")
-for name in ("env.yml", "env.yaml", "env", "prod.env", ".envrc"):  # an environment file under any usual name
+for name in ("env.yml", "env.yaml", "env", "prod.env", ".envrc"):
     put(ROOT / name, "made-up\n")
     check(f"an environment file under another name opens, marked: {name}", (lambda r: (r["text"], r.get("env")))(filetree.read(ROOT, name)), ("made-up\n", True))
 put(ROOT / "env.example.yml", "API_KEY:\n")
 check("a file that only lists the names for others to fill in is shown", filetree.read(ROOT, "env.example.yml")["text"], "API_KEY:\n")
 check("each of those names is listed as locked, never as a file that opens",
       sorted((e["name"], e.get("locked"), e["size"]) for e in filetree.entries(ROOT) if e["name"] in HIDDEN), sorted((n, True, None) for n in HIDDEN))
-for name in ("client_secret.json", "db-credentials.yml"):  # named for a secret: the user's to open, marked private
+for name in ("client_secret.json", "db-credentials.yml"):
     put(ROOT / name, "made-up\n")
     check(f"named for a secret, it opens for the user, private: {name}", (lambda r: (r["text"], r.get("private")))(filetree.read(ROOT, name)), ("made-up\n", True))
-for name in ("credentials.service.ts", "SecretService.py"):  # code named so is ordinary code
+for name in ("credentials.service.ts", "SecretService.py"):
     put(ROOT / name, "made-up\n")
     check(f"code named for a secret is not private: {name}", filetree.read(ROOT, name).get("private"), None)
-# no dots: a file shows exactly as it is, secret-looking values too (only the user sees the Files page)
 SETTINGS = ('api_key: "abcdef1234567890"\nMAIL_API_KEY: zz-1234567890abcdef\nCACHE_URL: redis://user:hunter2pass@cache.internal:6379/0\n'
             'max_tokens: 10000000\nname: reminders\n')
 put(ROOT / "settings.yml", SETTINGS)
 got = filetree.read(ROOT, "settings.yml")
 check("no masking: the text as it is, no hidden count, not private", (got["text"], "hidden" in got, got["lines"], got.get("private")), (SETTINGS, False, 5, None))
-# a sample file is one whose name ends as a sample's does; a name that only holds the word is still a key's name
 for name in ("id_rsa.example.com", "api.example.com.key", "server.template.pem"):
     put(ROOT / name, "made-up\n")
     refused(f"a name that only holds a sample's word stays locked: {name}", lambda: filetree.read(ROOT, name), f"{name} is not shown: {SECRET}.")
@@ -167,7 +162,7 @@ for name in ("secrets.sample", "credentials.template.json"):
     put(ROOT / name, "NAME=\n")
     check(f"a sample file is shown: {name}", filetree.read(ROOT, name)["text"], "NAME=\n")
 
-run = lambda *args: subprocess.run([sys.executable, str(HERE.parent / "filetree.py"), *args], capture_output=True, text=True)  # noqa: E731
+run = lambda *args: subprocess.run([sys.executable, str(HERE.parent / "filetree.py"), *args], capture_output=True, text=True)
 done = run("read", str(ROOT), "alpha.txt")
 check("command line: read", (done.returncode, json.loads(done.stdout)),
       (0, {"path": "alpha.txt", "name": "alpha.txt", "size": 8, "binary": False, "truncated": False, "text": "one\ntwo\n", "lines": 2}))
@@ -177,7 +172,6 @@ check("command line: entries", (done.returncode, json.loads(done.stdout)),
 done = run("read", str(ROOT), "server.pem")
 check("command line: a refusal", (done.returncode, json.loads(done.stdout)), (1, {"error": f"server.pem is not shown: {SECRET}."}))
 
-# ---- the user's edits from the window: raw read with a hash, write over the very file read, create ----
 BACKUPS = D / "backups"
 raw = filetree.read(ROOT, "settings.yml", raw=True)
 check("raw: the text as it is on disk, nothing masked, with the hash of its bytes",
@@ -272,7 +266,6 @@ check("Delete: out of the folder, kept whole in the backups, never erased",
 refused("Delete refused: outside the folder", lambda: filetree.delete(M, "out_dir/private.txt", BACKUPS), "out_dir/private.txt is outside this folder, so it is not shown.")
 check("Delete and move: nothing outside the folder was touched", (OUTSIDE / "private.txt").read_text(), "not for the window\n")
 
-# ---- the Search view: what search opens is what the Files tree shows unlocked, never private, never through a link ----
 S = D / "search"
 for name, data in {
     "a.txt": "Hello world\nhello World again\nworldwide\n", "src/app.js": "const world = 1; // world\n", "src/deep/x.js": "world\n",
@@ -283,7 +276,7 @@ for name, data in {
     put(S / name, data)
 os.symlink(S / "a.txt", S / "link.txt")
 os.symlink(S / "src", S / "src_link")
-found = lambda **kw: (lambda r: (r["count"], r["files"], r["truncated"], [f["path"] for f in r["results"]]))(filetree.search(S, **kw))  # noqa: E731
+found = lambda **kw: (lambda r: (r["count"], r["files"], r["truncated"], [f["path"] for f in r["results"]]))(filetree.search(S, **kw))
 check("search: every text file the tree shows unlocked, not private, not through a link; no binary or oversized one",
       found(query="world"), (9, 6, False, ["a.txt", "emoji.txt", "long.txt", "win.txt", "src/app.js", "src/deep/x.js"]))
 check("search: each line once, with the place of each match in it",
@@ -347,9 +340,8 @@ refused("replace: a file changed on disk between its read and the save is not sa
 filetree.read = real_read
 check("replace: the change made meanwhile is kept", (S / "src/deep/x.js").read_text(), "changed meanwhile: world\n")
 
-# Git's word in the Files tree, as VS Code's Explorer shows it: a file's letter, a folder's strongest change, ignored
 G = D / "git"
-git = lambda *a: subprocess.run(["git", "-C", str(G), "-c", "user.name=t", "-c", "user.email=t@e", "-c", "commit.gpgsign=false", *a], check=True, capture_output=True)  # noqa: E731
+git = lambda *a: subprocess.run(["git", "-C", str(G), "-c", "user.name=t", "-c", "user.email=t@e", "-c", "commit.gpgsign=false", *a], check=True, capture_output=True)
 for name, data in {".gitignore": ".venv/\n*.log\n", "src/kept.txt": "a", "src/deep/edit.txt": "b", "gone.txt": "c", "same.txt": "d"}.items():
     put(G / name, data)
 git("init", "-q")
@@ -359,7 +351,7 @@ for name, data in {"src/deep/edit.txt": "changed", "src/new.txt": "n", "staged.t
     put(G / name, data)
 git("add", "staged.txt")
 (G / "gone.txt").unlink()
-marks = lambda sub="": {e["name"]: e.get("git") for e in filetree.entries(G, sub)}  # noqa: E731
+marks = lambda sub="": {e["name"]: e.get("git") for e in filetree.entries(G, sub)}
 check("git: untracked U, staged A, folders take their strongest change, ignored, unchanged has none",
       marks(), {".venv": "ignored", "fresh": "U", "src": "M", ".gitignore": None, "same.txt": None, "staged.txt": "A"})
 check("git: one level down, the letters of its own names", marks("src"), {"deep": "M", "kept.txt": None, "new.txt": "U", "run.log": "ignored"})

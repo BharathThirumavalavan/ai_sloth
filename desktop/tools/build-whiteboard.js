@@ -1,7 +1,4 @@
 'use strict';
-// Builds the whiteboard bundle (renderer/whiteboard.src.js) into renderer/vendor/whiteboard/: not committed, made on npm install.
-// Fonts: only the ones whose licence is confirmed free to ship. Left out: Xiaolai (Chinese, Japanese and Korean, 13 MB),
-// Excalifont (no licence found), Liberation (version 1.05, an older licence).
 const path = require('node:path');
 const fs = require('node:fs');
 const esbuild = require('esbuild');
@@ -16,7 +13,6 @@ esbuild.buildSync({
   minify: true, conditions: ['production'], define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{}' },
   loader: { '.woff2': 'file', '.png': 'dataurl', '.svg': 'dataurl' }, logLevel: 'warning',
 });
-// Excalidraw lists its own network address as the last place to look for a font: point it at our own folder, so nothing is ever asked of the network.
 for (const f of fs.readdirSync(OUT).filter((n) => n.endsWith('.js'))) {
   const file = path.join(OUT, f), text = fs.readFileSync(file, 'utf8');
   const fixed = text.replace(/ASSETS_FALLBACK_URL",`https:\/\/esm\.sh\/\$\{[\w.]+\?`\$\{[\w.]+\}@\$\{[\w.]+\}`:"@excalidraw\/excalidraw"\}\/dist\/prod\/`\)/g, 'ASSETS_FALLBACK_URL","sloth://app/vendor/whiteboard/")');

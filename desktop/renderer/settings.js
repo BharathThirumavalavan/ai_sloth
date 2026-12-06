@@ -1,10 +1,9 @@
-// a click on the words ticks the box too
 const labelled = (control, words, hooks) => h('label', { class: 'flex min-h-10 cursor-pointer items-center gap-3' }, withId(control, null, hooks), words);
 const Settings = (() => {
   const SS = { data: null, page: 'team', preset: null, open: null, big: false, scope: 'all', draft: null, every: null, task: null, said: null, sub: null };
   const PAGES = [['team', 'Team', 'groups'], ['part', 'Human intervention', 'back_hand'], ['steps', 'Steps', 'checklist'], ['connections', 'Connections', 'link']];
-  const presetWords = (p) => p.words || p.name;  // a built-in preset is called by its size; the file and the command keep its name
-  // a kind not listed here asks every time: only work that stays on this machine may be approved once for a whole run
+  const presetWords = (p) => p.words || p.name;
+  const notInUse = () => withId(M3.statusBadge({ role: 'neutral', label: 'Not in use', icon: null, small: true }), null, { 'data-not-in-use': '' });
   const ON_THIS_MACHINE = new Set(['implement', 'commit']);
   const LEVELS = [
     { id: 'hands', words: 'Hands on', about: 'Asks you for everything, every time.', want: () => 'ask-each-time' },
@@ -13,50 +12,39 @@ const Settings = (() => {
   const SIGN_WORDS = { start: 'From the start', plan_agreed: 'When you approve the plan', building: 'When work is approved', built: 'When every piece of work is built',
     tested: 'When every piece of work is checked', done: 'When the full run passes, or a pull request is merged', pull_request_open: 'When the task has a pull request',
     pull_request_merged: 'When a pull request is merged', file: 'When a file appears' };
-  const GROUP_WORDS = { steps: 'Steps', changes: 'Changed files', team: 'Team', secrets: 'Secrets', pad: 'Notepad', files: 'Files', tasks: 'Tasks' };
-  const KIND_LABELS = { implement: 'Starting work on a plan', commit: 'A commit', push: 'A push', 'pull-request': 'Opening a pull request', 'pull-request-edit': 'Changing a pull request\'s title and description', 'linear-comment': 'A comment on the task platform', 'slack-message': 'A message' };
-  const SERVICE_WORDS = { linear: 'Linear', slack: 'Slack' };
-  const SERVICE_ICONS = { linear: 'adjust', slack: 'tag' };
-  // a kind that reaches an outside service shows only while that service is connected; its value is kept either way
-  const SERVICE_OF = { 'linear-comment': 'task_platform', 'slack-message': 'messages' };
-  function inUse() {
-    const name = SS.data.task?.preset || SS.data.default;
-    return SS.data.presets.find((p) => p.name === name)?.connections || {};
-  }
-  const kindShown = (k, conn) => !SERVICE_OF[k] || !!conn[SERVICE_OF[k]];
-  const kindWords = (k, conn) => (SERVICE_OF[k] ? `${KIND_LABELS[k]} (${SERVICE_WORDS[conn[SERVICE_OF[k]]] || conn[SERVICE_OF[k]]})` : KIND_LABELS[k]);
+  const GROUP_WORDS = { steps: 'Steps', changes: 'Changed files', team: 'Team', secrets: 'Secrets', pad: 'Guidelines', files: 'Files', tasks: 'Tasks' };
+  const KIND_LABELS = { implement: 'Starting work on a plan', commit: 'A commit', push: 'A push', 'pull-request': 'Opening a pull request', 'pull-request-edit': 'Changing a pull request\'s title and description' };
   const PERMISSION_WORDS = { ask: 'Follows the slider', 'ask-each-time': 'Always ask me', deny: 'Never allow' };
-  const SOURCE_WORDS = { yours: 'made by you' };  // where a preset comes from, as the Team page says it
+  const SOURCE_WORDS = { yours: 'made by you' };
   const copy = (x) => JSON.parse(JSON.stringify(x));
-  // Save is on only while what the pages edit differs from what was last read or saved
   const edited = () => JSON.stringify({ draft: SS.draft, every: SS.every, task: SS.task });
-  const dirty = () => !!SS.data && edited() !== SS.saved;  // the Settings tab's dot, as an unsaved file's
+  const dirty = () => !!SS.data && edited() !== SS.saved;
   function markSave() {
     const changed = dirty();
-    if (SS.dotShown !== changed) { SS.dotShown = changed; Tabs.paint(); }  // the tab's dot and the floating Save (docs.js)
+    if (SS.dotShown !== changed) { SS.dotShown = changed; Tabs.paint(); }
   }
   for (const kind of ['input', 'change', 'click']) document.addEventListener(kind, (e) => { if (e.target.closest?.('#view-settings')) queueMicrotask(markSave); });
   const cur = () => SS.data.presets.find((p) => p.name === SS.preset) || SS.data.presets[0];
   const hasTask = () => !!SS.data.task;
 
-  function drafts() {  // what the pages edit: copies, so nothing changes until Save
+  function drafts() {
     const d = SS.data, p = cur();
     SS.preset = p.name;
-    SS.draft = { agents: copy(p.agents), steps: copy(p.steps), connections: copy(p.connections || { task_platform: null, messages: null, tools: [] }) };
+    SS.draft = { agents: copy(p.agents), steps: copy(p.steps), connections: copy(p.connections || { tools: [] }) };
     for (const a of SS.draft.agents) a.card0 = a.role_text;
-    const enforced = d.problem ? Object.fromEntries(d.kinds.map((k) => [k, 'ask-each-time'])) : d.permissions;  // unreadable settings ask every time
-    SS.every = { default: d.default, side_bar: copy(d.side_bar), permissions: copy(enforced), pull_requests: copy(d.pull_requests), artifacts: copy(d.artifacts) };
+    const enforced = d.problem ? Object.fromEntries(d.kinds.map((k) => [k, 'ask-each-time'])) : d.permissions;
+    SS.every = { default: d.default, side_bar: copy(d.side_bar), permissions: copy(enforced), pull_requests: copy(d.pull_requests), artifacts: copy(d.artifacts), session_command: d.session_command };
     SS.task = d.task ? { steps: copy(d.task.steps), side_bar: copy(d.task.side_bar), permissions: copy(d.task.permissions) } : null;
     SS.saved = edited();
   }
 
   async function open(page) {
     SS.data = await api.call('settings_get');
-    if (SS.data.error) return status(`✗ Could not read the settings: ${SS.data.error}`, 'bad');
+    if (SS.data.error) return status(`Could not read the settings: ${SS.data.error}`, 'bad');
     Object.assign(SS, { page: page || SS.page, open: null, sub: null, said: null, big: false });
     if (!SS.data.presets.some((p) => p.name === SS.preset)) SS.preset = SS.data.task?.preset && SS.data.presets.some((p) => p.name === SS.data.task.preset) ? SS.data.task.preset : SS.data.default;
     drafts();
-    if (!S.layout.sideOpen) setLayout({ ...S.layout, sideOpen: true });  // its sections are in the side bar
+    if (!S.layout.sideOpen) setLayout({ ...S.layout, sideOpen: true });
     go('settings');
   }
 
@@ -66,18 +54,17 @@ const Settings = (() => {
     const r = await api.call('settings_do', { action, data });
     if (r.error) { SS.said = { ok: false, text: `Not saved: ${r.error}` }; return paint(); }
     SS.said = { ok: r.ok, text: r.status };
-    status(`${r.ok ? '✓' : '✗'} ${r.status}`, r.ok ? 'ok' : 'bad');
+    status(r.status, r.ok ? 'ok' : 'bad');
     if (r.ok) {
       SS.data = r.settings;
       then?.();
       if (!SS.data.presets.some((p) => p.name === SS.preset)) SS.preset = SS.data.default;
       drafts();
-      refreshState(true);  // the steps and the side bar of the open task may just have changed
+      refreshState(true);
     }
     paint();
   }
 
-  // ---- small pieces every page is made of ----------------------------------------------------------------------
   let ids = 0;
   function field(label, control, cls) {
     const id = `st-${++ids}`;
@@ -85,16 +72,14 @@ const Settings = (() => {
     return h('div', { class: `st-fld${cls ? ` ${cls}` : ''}` }, h('label', { for: id, text: label }), control);
   }
   const input = (value, on, attrs) => h('input', { class: 'st-in', value: value ?? '', spellcheck: 'false', ...attrs, oninput: (e) => on(e.target.value) });
-  // a form's dropdown fills its column; a row's is a pill at the row's end
   const select = (value, options, on, { variant = 'compact', icon, placeholder, disabled, ...attrs } = {}) =>
     withId(M3.dropdown({ value: value ?? '', options, variant, icon, placeholder, disabled, label: attrs['aria-label'], onChange: on }), null, { class: variant === 'compact' ? 'w-full' : null, ...attrs });
-  const row = (i, parts, expanded, on) => h('button', { class: `st-row${expanded ? ' open' : ''}`, type: 'button', 'aria-expanded': String(!!expanded), 'data-row': String(i), onclick: on }, parts);
+  const row = (i, parts, expanded, on) => M3.pressMorph(h('button', { class: `st-row${expanded ? ' open' : ''}`, type: 'button', 'aria-expanded': String(!!expanded), 'data-row': String(i), onclick: on }, parts));
   const btn = (label, onClick, hooks, variant = 'outlined') => withId(M3.button({ label, variant, onClick }), null, hooks);
   const tool = (icon, label, onClick, hooks, disabled) => withId(M3.iconButton({ icon, label, onClick, disabled }), null, hooks);
-  // a page that saves: its hint at its foot; Save itself floats at the page's bottom right while something changed
   const saveBar = (hint, on) => { SS.save = on; return h('div', { class: 'st-actions st-savebar' }, h('span', { class: 'st-hint', text: hint })); };
   const repaint = (change) => () => { change(); paint(); };
-  function scopeSwitch(allWords) {  // a page that may also be set for the open task only
+  function scopeSwitch(allWords) {
     if (!hasTask()) return null;
     const own = SS.data.task.own, part = { steps: 'steps', part: 'permissions', tasks: 'side_bar' }[SS.page];
     return h('div', { class: 'st-scope' }, M3.connectedGroup({ label: 'Where this applies', selected: SS.scope, options: [{ id: 'all', label: allWords }, { id: 'task', label: `This task only (${SS.data.task.id})` }],
@@ -103,19 +88,16 @@ const Settings = (() => {
     SS.scope === 'task' && own.includes(part) ? tool('restart_alt', 'Reset to every task', () => act('task', { [part]: null }), { 'data-task-reset': part }) : null);
   }
 
-  // An open row's title follows what is typed in it. Not a repaint: that would take the keyboard's place away.
   function retitle(i, name, words) {
     const r = document.querySelector(`#view-settings [data-row="${i}"]`);
     r.querySelector('b').textContent = name;
     r.querySelector('.st-v').textContent = words;
   }
   const sessionWords = (a) => (a.role ? `${capital(a.role)} · ${a.model || 'no model yet'}, ${a.effort} effort` : 'no role yet');
-  // Members of one role share one card, so a change to one is a change to all of them.
   function setCard(a, text, edited) {
     for (const b of SS.draft.agents) if (b.role === a.role) Object.assign(b, { role_text: text, edited });
   }
 
-  // A member's instructions, large: a box over the page with its own way out, so its buttons are never below the fold.
   function bigEditor(a) {
     const counted = (t) => `${t.length} characters`;
     const close = (keep) => { if (!keep) setCard(a, SS.big.was, SS.big.edited); SS.big = null; paint(); document.querySelector('[data-big="open"]')?.focus(); };
@@ -126,7 +108,7 @@ const Settings = (() => {
       h('div', { class: 'st-actions' }, h('span', { class: 'st-hint' }),
         btn('Cancel', () => close(false), { 'data-big': 'cancel' }, 'quiet'),
         btn('Done', () => close(true), { 'data-big': 'use' }, 'filled')));
-    return h('div', { class: 'st-big', onkeydown: (e) => {  // Escape and Tab belong to the box while it is open, not to the window behind it
+    return h('div', { class: 'st-big', onkeydown: (e) => {
       if (e.key === 'Escape') { e.stopPropagation(); return close(false); }
       if (e.key !== 'Tab') return;
       const stops = [...box.querySelectorAll('textarea, button')];
@@ -135,7 +117,6 @@ const Settings = (() => {
     } }, box);
   }
 
-  // a card is saved only when edited here: a saved card turns the preset into a folder of its own
   async function cardOf(a, p) {
     if (a.role_text != null || !a.role) return;
     const role = a.role, r = await api.call('settings_card', { role, folder: p.folder });
@@ -146,7 +127,6 @@ const Settings = (() => {
   const agentsOut = (list) => list.map(({ role_text, instructions_full, instructions_changed, edited, card0, ...a }) => (edited && role_text !== card0 ? { ...a, role_text } : a));
   const builtIn = (p) => p.source === 'built in';
   const have = (kind) => SS.data.installed?.[kind] || [];
-  // A list of names as chips, each with ×; one not on this computer is amber. New ones come from what is installed.
   function chips(list, kind, what, locked) {
     const missing = (n) => !have(kind).includes(n);
     return h('div', { class: 'st-chips', 'data-chips': kind },
@@ -156,12 +136,11 @@ const Settings = (() => {
   }
   function addChip(kind, what, list) {
     const more = have(kind).filter((n) => !list.includes(n));
-    const add = withId(M3.button({ label: `Add ${what}`, icon: 'add', variant: 'tonal', size: 32, disabled: !more.length,
+    const add = withId(M3.button({ label: `Add ${what}`, icon: 'add', size: 32, disabled: !more.length,
       onClick: () => M3.menu({ label: `Add a ${what}`, items: more.map((n) => ({ label: n, value: n, onClick: repaint(() => { list.push(n); }) })) }).open(add) }), null, { 'data-add-chip': kind });
     return add;
   }
 
-  // only what a preset holds: its size word and where it comes from are the window's, not the file's
   const presetJson = (p) => JSON.stringify({ name: p.name, about: p.about, agents: p.agents.map((a) => Object.fromEntries(Object.entries(a).filter(([k, v]) => ['name', 'role', 'model', 'effort', 'instructions', 'skills'].includes(k) && (!['instructions', 'skills'].includes(k) || v.length)))), steps: p.steps, side_bar: p.side_bar }, null, 2);
   function importPreset() {
     let preset;
@@ -172,7 +151,6 @@ const Settings = (() => {
     return act('preset_import', { preset }, () => { SS.preset = preset.name; SS.importText = ''; SS.sub = null; });
   }
 
-  // ---- Team: the open task's sessions, each on or off, then the sessions of a preset --------------------------------
   async function switchSession(role, on) {
     SS.switching = role;
     paint();
@@ -194,7 +172,6 @@ const Settings = (() => {
     }))];
   }
 
-  // A session that stops or starts by itself turns its switch too: only the list is drawn again, and only on a change.
   function sessionsChanged() {
     const box = document.querySelector('#view-settings [data-sessions]'), fresh = box && taskSessions()?.[1];
     if (fresh && fresh.innerHTML !== box.innerHTML) box.replaceWith(fresh);
@@ -210,14 +187,13 @@ const Settings = (() => {
         h('div', { class: 'st-grid4' },
           field('Name', input(a.name, (v) => { a.name = v; retitle(i, nameOf(a), sessionWords(a)); }, { maxlength: 11, disabled: i === 0, title: i === 0 ? 'The session that talks to you is always named coordinator' : '1 to 11 small letters and digits' })),
           field('Role', select(a.role, (i === 0 ? ['coordinator', 'solo'] : ['builder', 'tester']).map((r) => [r, capital(r)]), (v) => {
-            const same = d.agents.find((b) => b !== a && b.role === v);  // a member takes its new role's card
+            const same = d.agents.find((b) => b !== a && b.role === v);
             Object.assign(a, { role: v, role_text: same ? same.role_text : undefined, card0: same?.card0, edited: same ? same.edited : false, instructions_changed: same ? same.instructions_changed : false });
             paint();
             cardOf(a, p);
           }, { placeholder: 'Choose a role…' })),
           field('Model', input(a.model, (v) => { a.model = v; retitle(i, nameOf(a), sessionWords(a)); }, { list: 'st-models' })),
           field('Effort', select(a.effort, SS.data.efforts.map((e) => [e, e]), (v) => { a.effort = v; retitle(i, nameOf(a), sessionWords(a)); }))),
-        // a new member shows its instructions and skills once it has a role
         !a.role ? h('p', { class: 'st-sub small', text: 'Choose a role to see its instructions and skills.' }) : [field('Instructions', h('textarea', { class: 'st-in st-text', rows: 6, 'data-card': a.role, readonly: builtIn(p) || a.role_text == null, text: a.role_text ?? '',
           oninput: (e) => setCard(a, e.target.value, true) })),
         h('span', { class: 'st-hint', text: builtIn(p) ? 'Built in; copy the preset to edit' : a.role_text == null ? 'Loading the instructions…'
@@ -228,13 +204,14 @@ const Settings = (() => {
           a.instructions_changed && !a.edited ? tool('restart_alt', 'Reset to built in', () => act('instructions_reset', { name: SS.preset, role: a.role }), { 'data-card-reset': a.role }) : null,
           i > 0 ? h('span', { class: 'ml-auto' }, tool('delete', `Remove ${a.name || 'this session'}`, repaint(() => { d.agents.splice(i, 1); SS.open = null; }), { 'data-remove': String(i) })) : null)) : null]);
     const nameBox = (key, placeholder) => input(SS[key] || '', (v) => { SS[key] = v; }, { maxlength: 24, placeholder, 'data-name': key });
-    return [pageHead('Team', 'Who works on tasks from this preset'), taskSessions(), SS.big && d.agents[SS.open] ? bigEditor(d.agents[SS.open]) : null,
+    const head = pageHead('Team', 'Who works on tasks from this preset');
+    head.querySelector('h1').append(' ', notInUse());
+    return [head, taskSessions(), SS.big && d.agents[SS.open] ? bigEditor(d.agents[SS.open]) : null,
       p.problem ? h('div', { class: 'st-alert', role: 'alert', text: `This preset cannot be used as it is written in the settings file: ${p.problem}` }) : null,
       h('div', { class: 'st-list' }, sessions),
       h('datalist', { id: 'st-models' }, ['opus', 'sonnet', 'haiku'].map((m) => h('option', { value: m }))),
       h('div', { class: 'st-actions' },
         btn('Add a session', repaint(() => {
-          // asked for: an empty member; it gets its name, role and model from the user, and saves only with a name and a role
           d.agents.push({ name: '', role: '', model: '', effort: 'medium', instructions: '', skills: [] });
           SS.open = d.agents.length - 1;
         }), { 'data-add': 'session' })),
@@ -262,15 +239,11 @@ const Settings = (() => {
           h('div', { class: 'st-actions' }, btn('Save as a preset', () => act('preset_from_task', { name: SS.fromName }, () => { SS.preset = SS.fromName; SS.fromName = ''; }), { 'data-preset': 'from-task' }))) : null)];
   }
 
-  // ---- Human intervention: what you are asked to approve ---------------------------------------------------------------------
   function pagePart() {
     const mine = SS.scope === 'task' && SS.task ? SS.task.permissions : SS.every.permissions, mode = S.mode || { vibe: false };
-    const live = SS.data.kinds.filter((k) => mine[k] !== 'deny');  // a kind that is never allowed stays so, whatever the position
-    const conn = inUse();
-    // The position shown is the strictest one the kinds fit (LEVELS runs from strict to wide); with every kind denied, none.
+    const live = SS.data.kinds.filter((k) => mine[k] !== 'deny');
     const level = live.length ? LEVELS.find((l) => live.every((k) => mine[k] === l.want(k))) : null;
     return [pageHead('Human intervention', 'What a task may do without asking'), scopeSwitch('Every task'),
-      // one slider with three stops; a mix of your own has no stop, so the slider is dimmed and the line under it says so
       h('div', { class: `st-slider${level ? '' : ' mix'}` },
         h('input', { type: 'range', min: '0', max: String(LEVELS.length - 1), step: '1', value: String(level ? LEVELS.indexOf(level) : 0), 'data-level-slider': '', 'data-level': level ? level.id : 'none',
           'aria-label': 'The most a task may do by itself', 'aria-valuetext': level ? level.words : 'Your own mix',
@@ -279,18 +252,19 @@ const Settings = (() => {
         h('p', { class: 'st-sub text-body-small', text: level ? level.about : live.length ? 'Your own mix, set for each kind below.' : 'Nothing is allowed.' })),
       h('div', { class: 'st-list' },
         row('kinds', [M3.icon('tune', { size: 20, cls: 'text-primary' }), h('span', { text: 'For each kind of approval' }), h('span', { class: 'st-v st-badge', 'data-level-words': '', text: level ? level.words : live.length ? 'Your own mix' : 'Nothing is allowed' })], SS.sub === 'kinds', repaint(() => { SS.sub = SS.sub === 'kinds' ? null : 'kinds'; })),
-        SS.sub === 'kinds' ? [SS.data.kinds.filter((k) => kindShown(k, conn)).map((k) => h('div', { class: 'st-row static' }, h('span', { text: kindWords(k, conn) }),
-          select(mine[k], SS.data.permission_values.map((v) => [v, PERMISSION_WORDS[v]]), (v) => { mine[k] = v; paint(); document.querySelector(`[data-kind="${k}"]`)?.focus(); }, { variant: 'pill', 'aria-label': kindWords(k, conn), 'data-kind': k }))),
+        SS.sub === 'kinds' ? [SS.data.kinds.map((k) => h('div', { class: 'st-row static' }, h('span', { text: KIND_LABELS[k] }),
+          select(mine[k], SS.data.permission_values.map((v) => [v, PERMISSION_WORDS[v]]), (v) => { mine[k] = v; paint(); document.querySelector(`[data-kind="${k}"]`)?.focus(); }, { variant: 'pill', 'aria-label': KIND_LABELS[k], 'data-kind': k }))),
         ] : null,
         h('div', { class: 'st-row static' }, M3.icon('lock', { size: 20, cls: 'text-warn-icon' }), h('span', { text: 'A push to a repository\'s main branch' }), M3.statusBadge({ role: 'warn', label: 'Always asks you', icon: 'shield' }))),
       saveBar('Can change while a task runs.', () => act(SS.scope === 'task' ? 'task' : 'every_task', { permissions: SS.scope === 'task' ? Object.fromEntries(Object.entries(mine).filter(([k, v]) => v !== SS.data.permissions[k])) : mine }))];
   }
 
-  // ---- Steps: the stages a task moves through ----------------------------------------------------------------------
   function pageSteps() {
     const list = SS.scope === 'task' && SS.task ? SS.task.steps : SS.draft.steps;
     const signOf = (s) => (typeof s.when === 'string' ? s.when : 'file');
-    const stepWords = (s) => SIGN_WORDS[signOf(s)] + (signOf(s) === 'file' ? `: ${s.when.file || ''}` : '');
+    const signWords = (w) => SIGN_WORDS[w] || (w.startsWith('step:') ? `When the ${capital(w.slice(5))} step starts` : w);
+    const signChoices = (s) => [...Object.entries(SIGN_WORDS), ...(SIGN_WORDS[signOf(s)] ? [] : [[signOf(s), signWords(signOf(s))]])];
+    const stepWords = (s) => signWords(signOf(s)) + (signOf(s) === 'file' ? `: ${s.when.file || ''}` : '');
     const move = (i, by) => repaint(() => { const [x] = list.splice(i, 1); list.splice(i + by, 0, x); SS.open = i + by; });
     return [pageHead('Steps', 'The stages a task moves through, in order.'), scopeSwitch(`Preset ${presetWords(cur())}`),
       h('div', { class: 'st-list' }, list.flatMap((s, i) => [
@@ -299,22 +273,20 @@ const Settings = (() => {
         SS.open === i ? h('div', { class: 'st-edit' },
           h('div', { class: 'st-grid3' },
             field('Name', input(s.name, (v) => { s.name = v; retitle(i, v || '(no name)', stepWords(s)); }, { maxlength: 24 })),
-            field('Reached when', select(signOf(s), Object.entries(SIGN_WORDS), (v) => { s.when = v === 'file' ? { file: 'reports/' } : v; paint(); }), signOf(s) === 'file' ? '' : 'wide'),
+            field('Reached when', select(signOf(s), signChoices(s),(v) => { s.when = v === 'file' ? { file: 'reports/' } : v; paint(); }), signOf(s) === 'file' ? '' : 'wide'),
             signOf(s) === 'file' && field('File in the task\'s notes', input(s.when.file, (v) => { s.when.file = v; retitle(i, s.name || '(no name)', stepWords(s)); }, { class: 'st-in mono', placeholder: 'reports/staging.md' }))),
           h('div', { class: 'st-actions' },
             tool('arrow_upward', 'Move up', move(i, -1), {}, i === 0),
             tool('arrow_downward', 'Move down', move(i, 1), {}, i === list.length - 1),
             h('span', { class: 'ml-auto' }, tool('delete', 'Remove step', repaint(() => { list.splice(i, 1); SS.open = null; }), { 'data-remove': String(i) }, list.length === 1)))) : null])),
       h('div', { class: 'st-actions' },
-        withId(M3.button({ label: 'Add a step', icon: 'add', variant: 'tonal', onClick: repaint(() => { list.push({ name: 'New step', when: { file: 'reports/' } }); SS.open = list.length - 1; }) }), null, { 'data-add': 'step' }),
+        withId(M3.button({ label: 'Add a step', icon: 'add', onClick: repaint(() => { list.push({ name: 'New step', when: { file: 'reports/' } }); SS.open = list.length - 1; }) }), null, { 'data-add': 'step' }),
         btn('Reset the steps', repaint(() => { list.splice(0, list.length, ...copy(SS.data.usual_steps)); SS.open = null; }), { 'data-usual': 'steps' })),
       saveBar('Can change while a task runs.', () => (SS.scope === 'task' ? act('task', { steps: list }) : act('preset_save', { name: SS.preset, agents: agentsOut(SS.draft.agents), steps: list })))];
   }
 
-  // ---- Tasks: what holds for every task ---------------------------------------------------------------------------
   function pageTasks() {
     const e = SS.every, bar = SS.scope === 'task' && SS.task ? SS.task.side_bar : e.side_bar;
-    // shortcut: settings.py still lists Tasks, which moved to the command center; hidden here, kept in the saved list, until settings.py drops it
     const offered = (g) => g !== 'tasks', shown = bar.filter(offered), groups = SS.data.groups.filter(offered);
     const order = [...shown, ...groups.filter((g) => !bar.includes(g))];
     const shift = (g, by) => repaint(() => { const i = bar.indexOf(g), j = bar.indexOf(shown[shown.indexOf(g) + by]); [bar[i], bar[j]] = [bar[j], bar[i]]; });
@@ -339,32 +311,28 @@ const Settings = (() => {
             field('Pull requests opened during the task', select(pr.made_in_task, [['mine', 'Only mine'], ['anyone', 'Anyone\'s'], ['off', 'None']], (v) => { pr.made_in_task = v; })),
             field('Branches to leave out', input(pr.ignore_branches.join(', '), (v) => { pr.ignore_branches = v.split(',').map((x) => x.trim()).filter(Boolean); }, { class: 'st-in mono' }), 'wide'))) : null,
         h('div', { class: 'st-row static' }, h('span', { text: 'Keep links to the pages a task makes' }),
-          M3.switchControl({ selected: e.artifacts.record, label: 'Keep links to the pages a task makes', onChange: (on) => { e.artifacts.record = on; } }))),
+          M3.switchControl({ selected: e.artifacts.record, label: 'Keep links to the pages a task makes', onChange: (on) => { e.artifacts.record = on; } })),
+        h('div', { class: 'st-row static' }, h('span', { text: 'Sessions start with' }),
+          select(e.session_command, [['claude', 'claude'], ['ccs claude', 'ccs claude']], (v) => { e.session_command = v; }, { variant: 'pill', 'aria-label': 'Sessions start with', 'data-session-command': '' }))),
       saveBar('', async () => {
           if (e.default !== SS.data.default) { const r = await api.call('settings_do', { action: 'default', data: { name: e.default } }); if (!r.ok) { SS.said = { ok: false, text: r.status }; return paint(); } }
-          if (SS.scope !== 'task') return act('every_task', { side_bar: e.side_bar, pull_requests: pr, artifacts: e.artifacts });
-          // "This task only" is picked: the side bar goes to this task, the rest of the page holds for every task; the words say both
-          const r = await api.call('settings_do', { action: 'every_task', data: { pull_requests: pr, artifacts: e.artifacts } });
+          if (SS.scope !== 'task') return act('every_task', { side_bar: e.side_bar, pull_requests: pr, artifacts: e.artifacts, session_command: e.session_command });
+          const r = await api.call('settings_do', { action: 'every_task', data: { pull_requests: pr, artifacts: e.artifacts, session_command: e.session_command } });
           if (!r.ok) { SS.said = { ok: false, text: r.status }; return paint(); }
           const words = 'Saved: the side bar for this task only, the rest for every task.';
-          return act('task', { side_bar: bar }, () => { SS.said.text = words; status(`✓ ${words}`, 'ok'); });
+          return act('task', { side_bar: bar }, () => { SS.said.text = words; status(words, 'ok'); });
         })];
   }
 
-  // ---- Connections: the services a preset's sessions may use ----------------------------------------------------
   function pageConnections() {
-    const c = SS.draft.connections;  // every preset may take connections; a built-in keeps them in the settings file
-    const choice = (key, label, options) => h('div', { class: 'st-row static' }, h('span', { text: label }),
-      select(c[key] || '', [['', 'None'], ...options], (v) => { c[key] = v || null; paint(); document.querySelector(`[data-connection="${key}"]`).focus(); },
-        { variant: 'pill', icon: SERVICE_ICONS[c[key]], 'aria-label': label, 'data-connection': key }));
+    const c = SS.draft.connections;
     return [pageHead('Connections', 'Outside services this team may use.'),
-      h('div', { class: 'st-list st-conn' }, choice('task_platform', 'Task platform', [['linear', 'Linear']]), choice('messages', 'Messages', [['slack', 'Slack']]),
+      h('div', { class: 'st-list st-conn' },
         h('div', { class: 'st-row static flex-col items-start gap-2 py-3' }, field('Other tools', chips(c.tools, 'tools', 'tool'), 'w-full'))),
       saveBar('Applies to tasks you start next.', () => act('preset_save', { name: SS.preset, agents: agentsOut(SS.draft.agents), steps: SS.draft.steps, connections: c }))];
   }
 
-  // ---- Appearance: the window's four base colours; a change shows at once and is kept when the picker closes --------
-  const COLOURS = [['primary', 'Primary (selection and buttons)'], ['secondary', 'Secondary'], ['tertiary', 'Tertiary (indicators)'], ['background', 'Background']];
+  const COLOURS = [['primary', 'Primary'], ['secondary', 'Secondary'], ['tertiary', 'Tertiary'], ['background', 'Background']];
   const HEX = /^#[0-9a-f]{6}$/i;
   function applyTheme(theme = {}) {
     for (const [k] of COLOURS) {
@@ -373,8 +341,8 @@ const Settings = (() => {
     }
     if (isLight(theme.background)) document.documentElement.dataset.scheme = 'light';
     else delete document.documentElement.dataset.scheme;
+    if (S.role) paintPeek();
   }
-  // Lighter than OKLCH 0.6, where theme.css flips its words: relative luminance above 0.216 (0.6 cubed).
   function isLight(hex) {
     if (!HEX.test(hex || '')) return false;
     const lin = (i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
@@ -392,17 +360,21 @@ const Settings = (() => {
     const colourRow = ([k, words]) => {
       const picker = h('input', { type: 'color', value: colourOf(k), 'aria-label': words, 'data-colour': k, onchange: save,
         class: 'm-0 h-8 w-12 cursor-pointer rounded-small border-0 bg-transparent p-0' });
-      const hex = input(colourOf(k), (v) => { if (pick(k, v)) picker.value = v.toLowerCase(); }, { class: 'st-in mono', maxlength: 7, 'aria-label': `${words}, hex`, 'data-hex': k, onchange: save });
+      const field = M3.textField({ value: colourOf(k), mono: true, maxlength: 7, onInput: (v) => { if (pick(k, v)) picker.value = v.toLowerCase(); } });
+      const hex = withId(field.input, null, { 'aria-label': `${words}, hex`, 'data-hex': k });
+      hex.addEventListener('change', save);
       picker.addEventListener('input', () => { pick(k, picker.value); hex.value = picker.value; });
-      return h('div', { class: 'st-row static' }, h('span', { text: words }), h('span', { class: 'flex w-48 items-center gap-3' }, hex, picker));
+      return h('div', { class: 'st-row static' }, h('span', { text: words }), h('span', { class: 'flex w-48 items-center gap-3' }, withId(field, null, { class: 'min-w-0 flex-1' }), picker));
     };
     const chip = M3.filterChip({ label: 'Tonal chip', selected: true, size: 'medium' }), bubble = M3.messageBubble({ from: 'user', content: 'Your chat message', align: 'center' });
     const preview = h('div', { class: 'flex items-center gap-4 overflow-x-auto rounded-large bg-surface p-4', 'data-preview': '' },
       M3.button({ label: 'Filled button' }), chip, M3.card({ variant: 'filled', title: 'A card', body: 'On the background' }), bubble);
-    return [pageHead('Appearance', 'Four base colours; every other comes from them'),
+    return [pageHead('Appearance'),
       h('div', { class: 'st-list' }, COLOURS.map(colourRow)), preview,
       h('div', { class: 'st-list' }, h('div', { class: 'st-row static' }, h('span', { text: 'Compact folders in Files' }),
-        withId(M3.switchControl({ selected: prefs.compactFolders, label: 'Compact folders in Files', onChange: (on) => { prefs.compactFolders = on; savePrefs(); S.filesTree?.refresh(); } }), null, { 'data-compact-folders': '' }))),
+        withId(M3.switchControl({ selected: prefs.compactFolders, label: 'Compact folders in Files', onChange: (on) => { prefs.compactFolders = on; savePrefs(); S.filesTree?.refresh(); } }), null, { 'data-compact-folders': '' })),
+      h('div', { class: 'st-row static' }, h('span', { text: 'Desktop notifications' }),
+        withId(M3.switchControl({ selected: prefs.desktopNotices !== false, label: 'Desktop notifications', onChange: (on) => { prefs.desktopNotices = on; savePrefs(); } }), null, { 'data-desktop-notices': '' }))),
       h('div', { class: 'st-actions' }, btn('Reset to default', () => { applyTheme(); act('theme', {}); }, { 'data-reset-theme': '' }))];
   }
 
@@ -410,22 +382,24 @@ const Settings = (() => {
     if (!SS.data) return;
     if (!hasTask()) SS.scope = 'all';
     const usesPreset = SS.page === 'team' || SS.page === 'connections' || (SS.page === 'steps' && SS.scope !== 'task');
-    const links = (pages, label) => M3.list({ label, selected: SS.page, items: pages.map(([id, words, icon]) => ({ id, label: words, icon, iconClass: id === 'tasks' ? 'text-task-primary' : '' })),
-      onSelect: (id) => { if (id === SS.page) return; Object.assign(SS, { page: id, open: null, sub: null, said: null, big: false, scope: 'all' }); paint(); } });  // the page shown, picked again, keeps its scope
-    $('#side-settings').replaceChildren(h('div', { class: 'flex h-9 items-center px-3 text-title-small-emphasized text-on-surface', text: 'Settings' }),
+    const links = (pages, label) => M3.list({ label, selected: SS.page, items: pages.map(([id, words, icon]) => ({ id, label: words, icon, iconClass: id === 'tasks' ? 'text-task' : '', trailing: id === 'team' ? notInUse() : null })),
+      onSelect: (id) => { if (id !== SS.page) showPage(id); } });
+    const showPage = (id) => { Object.assign(SS, { page: id, open: null, sub: null, said: null, big: false, scope: 'all' }); paint(); };
+    const importButton = withId(M3.iconButton({ icon: 'download', label: 'Import from this device', variant: 'quiet', toggle: true, selected: SS.page === 'import', onClick: () => showPage('import') }), null, { 'data-import-open': '' });
+    $('#side-settings').replaceChildren(h('div', { class: 'flex h-9 items-center gap-1 px-3' }, h('span', { class: 'flex-1 text-title-small-emphasized text-on-surface', text: 'Settings' }), importButton),
       field('Preset', select(SS.preset, SS.data.presets.map((p) => [p.name, presetWords(p) + (p.name === SS.data.default ? ' · new tasks' : '')]), (v) => { SS.preset = v; Object.assign(SS, { open: null, sub: null, said: null }); drafts(); paint(); },
         { 'aria-label': 'Preset', 'data-preset-pick': '', disabled: !usesPreset, title: usesPreset ? 'The preset these pages show' : 'This page is not about one preset' })),
       links(PAGES, 'Settings for a preset'),
-      h('div', { class: 'st-menu-label px-4 pt-4 text-label-medium text-on-surface-variant', text: 'For every task' }), links([['tasks', 'Tasks', 'task_alt'], ['appearance', 'Appearance', 'palette']], 'Settings for every task'));
+      h('div', { class: 'st-menu-label px-4 pt-4 text-label-medium text-on-surface-variant', text: 'For every task' }), links([['tasks', 'Tasks', 'task_alt'], ['appearance', 'Appearance', 'palette'], ['lint', 'Lint', 'rule']], 'Settings for every task'));
     SS.save = null;
     $('#view-settings').replaceChildren(
       h('main', { class: 'st-main' }, h('div', { class: 'st-page' },
         SS.data.problem ? h('div', { class: 'st-alert', role: 'alert', text: `The settings file cannot be used as it is, so the usual settings show. ${SS.data.problem}` }) : null,
-        { team: pageTeam, part: pagePart, steps: pageSteps, connections: pageConnections, tasks: pageTasks, appearance: pageAppearance }[SS.page](),
+        { team: pageTeam, part: pagePart, steps: pageSteps, connections: pageConnections, tasks: pageTasks, appearance: pageAppearance, lint: LintSettings.page, import: ImportSettings.page }[SS.page](),
         SS.said ? h('div', { class: SS.said.ok ? 'st-said ok' : 'st-said bad', role: SS.said.ok ? 'status' : 'alert', text: SS.said.text }) : null)));
     const bar = $('#view-settings .st-savebar'), said = $('#view-settings .st-said');
-    if (bar) bar.parentElement.append(bar);  // last on the page
-    if (bar && said) bar.lastChild.replaceWith(said);  // the bar stays in view at the page's foot: what the save said goes in it
+    if (bar) bar.parentElement.append(bar);
+    if (bar && said) bar.lastChild.replaceWith(said);
     markSave();
     Tabs.paint();
   }
@@ -433,10 +407,10 @@ const Settings = (() => {
   async function presetChoices(sel) {
     const d = await api.call('settings_get');
     if (d.error || !d.presets) return;
-    const ok = d.presets.filter((p) => !p.problem), value = ok.some((p) => p.name === d.default) ? d.default : undefined;  // else the first, as a list box would
+    const ok = d.presets.filter((p) => !p.problem), value = ok.some((p) => p.name === d.default) ? d.default : undefined;
     sel.replaceWith(withId(M3.dropdown({ label: sel.getAttribute('aria-label'), value, variant: 'pill', options: ok.map((p) => [p.name, presetWords(p)]) }), sel.id));
   }
   const pickedPreset = () => document.querySelector('#task-preset')?.value || null;
 
-  return { open, paint, dirty, canSave: () => dirty() && !!SS.save, save: () => SS.save?.(), presetChoices, pickedPreset, sessionsChanged, applyTheme };
+  return { open, paint, dirty, page: () => SS.page, canSave: () => dirty() && !!SS.save, save: () => SS.save?.(), presetChoices, pickedPreset, sessionsChanged, applyTheme };
 })();

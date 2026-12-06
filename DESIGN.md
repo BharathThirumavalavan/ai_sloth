@@ -35,3 +35,15 @@ from Material 3 Expressive components. The components and their options are in
 3. Everything you read or edit is a tab; creating a thing is the + on its side bar section.
 4. The status bar's left is the task's state, its right the active tab's facts.
 5. Left as they are: Monaco (editor and diff), xterm (terminals), diagram canvases.
+
+## Interaction rules
+
+Before adding any element, check it against the full guide, `ai_sloth/docs/ui-interaction-guidelines.md` in the tools
+folder. In short:
+
+1. One main action per card, at most 3 visible; controls follow the mode (no Save while viewing, no Edit while editing).
+2. Small actions (delete, copy, open) appear on hover or focus beside the item; reversible actions offer Undo, not "Are
+   you sure?".
+3. No helper sentences; a status is one chip; nothing pre-selected.
+4. Dialogs are `M3.dialog`, things that open beside a control are `M3.popover` or `M3.menu`, never `window.confirm` or a
+   hand-made overlay; scroll bars follow the shared rule in `app.css`; nothing scrolls inside a card.

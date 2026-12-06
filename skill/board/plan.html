@@ -1,17 +1,7 @@
 <title>{{TITLE}}</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
-<!--
-  Plan page of a session group: ONE link per group, showing only the CURRENT point. The coordinator copies this file to
-  <group>/plan.html, fills every {{...}}, publishes it (first time: save the link in group.json as "plan"), then runs
-  `group.sh plan-shown <issue> <n>`. Next point: replace the content and republish to the same link (it rotates).
-  Status pill, one of: p-wait "Waiting for your acknowledgement" · p-now "Acknowledged <date>: "<user's words>"" ·
-  p-now "Building" · p-ok "Built and checked: see Things done". After BUILT, fill "Changed during the build".
-  Rules: plain words (kind "goal": each step names the part of the
-  goal it delivers). Plain words; no file paths above "For developers".
--->
 <style>
-/* One reading column: status, goal, approach table, critique, risks, cases, questions; developer detail collapsed. */
 :root {
   --bg: #fbfcfd; --fg: #17202a; --muted: #5b6676; --line: #d9dee5; --surface: #f0f3f7;
   --accent: #2457b8; --accent-soft: #e3ebfa; --wait: #8a5a00; --wait-soft: #fbedcf; --ok: #1f7a4a; --ok-soft: #dcf1e5;

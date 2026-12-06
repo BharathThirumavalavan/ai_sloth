@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""task_docs.py in a temp group folder: add, update, names that clash, refusals, and the lock that never follows a link."""
 import json
+import os
 import sys
 import tempfile
-import time
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import task_docs as D  # noqa: E402
+import task_docs as D
+import task_pad
 
 passed, failed = 0, []
 
@@ -49,13 +48,43 @@ except OSError:
 ok("D6 the lock never follows a link: the linked document is left as it was", not followed and "technician gets it" in (G / "docs" / f"{e['slug']}.md").read_text())
 
 N = Path(tempfile.mkdtemp())
-note, _ = D.note_add(N, "user", "first")
-with ThreadPoolExecutor(1) as pool, D.locked(N):
-    edit = pool.submit(D.note_do, N, note["id"], "edit", "second")
-    time.sleep(0.3)
-    D.note_write(N, {**note, "status": "done"})
-ok("D7 a change made while another writer holds the notes waits for it and keeps what it wrote", D.notes(N)[0] == edit.result()[0]
-   and (D.notes(N)[0]["status"], D.notes(N)[0]["body"]) == ("done", "second"))
+os.environ["AI_SLOTH_BACKUPS"] = str(N / "backups")
+(N / "group.json").write_text(json.dumps({"front": "ai_sloth", "roles": ["builder", "tester"]}))
+AT = "2026-12-01T00:00:00Z"
+PAD = [{"id": "n1", "at": AT, "by": "you", "title": "Mine", "text": "hello", "files": [{"path": "pad/a.png"}]},
+       {"id": "n2", "at": AT, "by": "builder", "title": "Build", "text": "built"},
+       {"id": "n3", "at": AT, "by": "tester", "title": "Gone", "text": "x"}, {"id": "n3", "removed": True}]
+(N / "notepad.jsonl").write_text("".join(json.dumps(r) + "\n" for r in PAD))
+moved = [(e["slug"], e["by"]) for e in D.index(N)]
+copy = N / "backups" / N.name / "migrated" / "notepad.jsonl"
+ok("D7 old notepad entries become documents once, by the same author; removed ones are dropped; a copy is kept",
+   moved == [("mine", "user"), ("build", "agent:builder")]
+   and "Files kept with it: pad/a.png" in (N / "docs" / "mine.md").read_text()
+   and not (N / "notepad.jsonl").exists() and copy.read_text().count("\n") == 4)
+said = task_pad.change(N, "builder", ["write", "Test report", "line one\nline two\nline three"])
+refused = []
+TRIES = (("tester", ["edit", "test-report", "", "mine now"]), ("builder", ["remove", "test-report"]),
+         ("builder", ["edit", "nope", "", "x"]))
+for who, args in TRIES:
+    try:
+        task_pad.change(N, who, args)
+    except task_pad.Refused as e:
+        refused.append(str(e))
+changed = task_pad.change(N, "builder", ["edit", "test-report", "Test report v2", "a\nb\nc"])
+ok("D8 a session's write is a task document by agent:<role>; another session cannot change it; only the user removes one",
+   said == "saved in the task documents as test-report" and D.index(N)[-1]["by"] == "agent:builder"
+   and changed == "changed the task document test-report" and D.index(N)[-1]["title"] == "Test report v2"
+   and len(refused) == 3 and "there is no task document" in refused[2])
+
+
+def at(address: str) -> tuple:
+    return D.at_address(N, address)
+
+
+ok("D9 a document address takes a heading, a line or a line range; a line outside it or a bad address is refused",
+   at("doc:test-report#L2")[0]["text"] == "b" and at("doc:test-report#L2-L3")[0]["text"] == "b\nc"
+   and at("doc:test-report#a-heading")[0]["heading"] == "a-heading" and "lines 1 to 3" in at("doc:test-report#L4")[1]
+   and "#L12-L20" in at("doc:../x")[1] and "no document nope" in at("doc:nope#L1")[1])
 
 print(f"test_task_docs: {passed} passed, {len(failed)} failed")
 sys.exit(1 if failed else 0)

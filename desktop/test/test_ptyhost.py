@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
-"""The pty host and its command (skill/scripts/hc), called the way the engine calls them: a host of its own on a
-socket in a temporary folder, started by the first `run`, real programs in real terminals. Run with any Python 3:
-  python3 test/test_ptyhost.py"""
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -14,7 +12,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 HC = str(HERE.parent.parent / "skill" / "scripts" / "hc")
 D = Path(tempfile.mkdtemp(prefix="sloth-pty-", dir=os.environ.get("SLOTH_TEST_TMP")))
-SOCK = Path(tempfile.mkdtemp(prefix="slp.", dir="/tmp"))  # a socket's path has 107 characters at most
+SOCK = Path(tempfile.mkdtemp(prefix="slp.", dir="/tmp"))
 ENV = {**os.environ, "AI_SLOTH_PTY_SOCK": str(SOCK / "pty.sock"), "XDG_STATE_HOME": str(D / "state")}
 ENV.pop("HC", None)
 passed = failed = 0
@@ -69,7 +67,6 @@ try:
           ([R.hc(*a) for a in asks], R.hc("read", "nope"), R.hc_ok("keys", "nope", "x")), ([hc(*a)[1] for a in asks], "", False))
     check("a second run under a live name is refused", hc("run", "--bg", "--name", "g1-builder", "true")[0], 1)
 
-    # attach: the screen so far comes first, then what is typed goes in (stdin here is a pipe, not a terminal)
     hc("run", "--bg", "--name", "g1-shell", "--cwd", str(D), "bash", "--norc", "--noprofile", "-c", 'echo first; read -r a; echo "echo:$a"; sleep 1')
     until(lambda: "first" in hc("read", "g1-shell")[1])
     code, out, _ = hc("attach", "--history", "100", "g1-shell", inp="typed\n")
@@ -82,9 +79,29 @@ try:
     check("rm of a running terminal ends it first", (hc("run", "--bg", "--name", "t2", "sleep", "60")[0], hc("rm", "t2")[0], hc("get", "t2")[0]), (0, 0, 1))
     check("send to a terminal that does not exist fails", hc("send", "nope", "x")[0], 1)
 
-    # the window's xterm and the CLI find the host on the same socket, by the same rule
+    watcher = socket.socket(socket.AF_UNIX)
+    watcher.connect(ENV["AI_SLOTH_PTY_SOCK"])
+    watcher.sendall(b'{"cmd": "watch"}\n')
+    watcher.settimeout(10)
+    events = watcher.makefile()
+    hc("run", "--bg", "--name", "w1", "bash", "--norc", "--noprofile", "-c", 'read -r a; echo "esc to interrupt"; read -r b; seq 30; sleep 60')
+
+    def flips(n: int) -> list:
+        heard = (json.loads(events.readline()) for _ in range(n))
+        return [m.get("status") for m in heard if m.get("changed") == "w1"]
+
+    check("a watcher hears the spawn, with no status", flips(2), [None])
+    hc("send", "w1", "go")
+    check("the moment the screen shows it is working, the watcher hears 'working'", flips(1), ["working"])
+    hc("send", "w1", "on")
+    check("then 'idle' when the working line leaves the screen, once each, no repeats", flips(1), ["idle"])
+    hc("rm", "w1")
+    check("ending it is a plain change again", flips(1), [None])
+    watcher.close()
+
     node = subprocess.run([str(HERE.parent / "node_modules/electron/dist/electron"), "-e",
-                           "process.stdout.write(require(process.argv[1]).ptySocket())", str(HERE.parent / "ptyhost.js")],
+                           "process.stdout.write(require(process.argv[1]).ptySocket())",
+                           str(HERE.parent / "ptyhost.js")],
                           env={**ENV, "ELECTRON_RUN_AS_NODE": "1", "AI_SLOTH_PTY_SOCK": "", "AI_SLOTH_APP_NAME": "ai_sloth_beta",
                                "XDG_RUNTIME_DIR": str(D)}, capture_output=True, text=True).stdout
     sys.path.insert(0, str(HERE.parent.parent / "skill" / "scripts"))

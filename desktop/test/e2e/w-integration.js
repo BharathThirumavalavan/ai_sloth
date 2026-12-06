@@ -1,8 +1,3 @@
-// W-integration: the engine (stages branch) and the window (ui branch) together. A stand-in session calls the engine's
-// real tools the way a Claude session does (its tool server, notepad_mcp.py, over standard input and output; the edit
-// guard, cards.py gate; the stage and lint commands of group.sh), and the real window shows what they wrote and writes
-// back what the user does, which the engine then acts on. Run alone: E2E_ONLY=w-integration electron --no-sandbox
-// --ozone-platform=x11 test/e2e.js
 module.exports = (step, T) => {
   const { assert, fs, path, fx, tool } = T;
   const { execFileSync } = require('node:child_process');
@@ -20,6 +15,11 @@ module.exports = (step, T) => {
   const guard = (kind, call) => JSON.parse(execFileSync('python3', [path.join(SKILL, 'cards.py'), 'gate', fx.g, fx.issue, GS, kind],
     { input: JSON.stringify(call), env: env(), encoding: 'utf8' }) || '{}').hookSpecificOutput?.permissionDecisionReason ?? '';
   const { commentCard: CARD, pressOnComment: press } = T;
+  const resolveInList = async (id) => {
+    await T.js(`openFindings()`);
+    await T.until(`finding ${id} in Review comments`, `[...document.querySelectorAll('[data-finding="${id}"] button')].some((b) => b.textContent === 'Resolve')`, 15000);
+    await T.js(`[...document.querySelectorAll('[data-finding="${id}"] button')].find((b) => b.textContent === 'Resolve').click()`);
+  };
   const wait = async (what, f) => { for (let i = 0; i < 100; i++) { if (f()) return; await T.sleep(100); } assert.fail(`timed out: ${what}`); };
   let review, info;
 
@@ -46,9 +46,7 @@ module.exports = (step, T) => {
     py(`import stages, json\ng = ${JSON.stringify(fx.g)}\ns = stages.start(g)\nstages.save(g, {**s, "stage": 6})\nstages.sign(g, "review done")`);
     const held = py(`import stages\ng = ${JSON.stringify(fx.g)}\nprint(" ".join(stages.problems(stages.load(g), 6, 7, "reviewed", [], g)))`);
     assert.match(held, new RegExp(`blocking review comment is still open \\(${review.id}\\)`));
-    await press(review.id, 'Resolve');
-    await T.until('the composer', `!!document.querySelector('${CARD(review.id)} textarea[aria-label="How to fix (optional)"]')`);
-    await press(review.id, 'Resolve');
+    await resolveInList(review.id);
     await wait('the window wrote the user\'s Resolve', () => comment(review.id)?.status === 'resolved');
     assert.equal(py(`import stages\ng = ${JSON.stringify(fx.g)}\nprint(stages.problems(stages.load(g), 6, 7, "reviewed", [], g))`), '[]');
   });
@@ -58,7 +56,7 @@ module.exports = (step, T) => {
     assert.equal(signed.error, false, signed.text);
     const mark = '#grp-steps [aria-current=step] [role=img][aria-label="Agent: signed"]';
     await T.until('the Agent mark of the step now is signed', `document.querySelector('${mark}')?.title === 'Signed off stage 6 (Review): every finding fixed'`, 10000);
-    for (let i = 0; i < 2; i++) await T.js(`document.querySelector('#grp-steps [aria-current=step] > button').click()`);  // the first brings the chat back
+    for (let i = 0; i < 2; i++) await T.js(`document.querySelector('#grp-steps [aria-current=step] > button').click()`);
     await T.until('the stage card\'s Agent badge says Signed', `[...document.querySelectorAll('#chat, #step-notes')].some((e) => /Agent:\\s*Signed/.test(e.textContent))`);
     await T.shot('wi-agent-signed');
     await T.js(`S.stepShown = null; paintStep()`);
@@ -69,10 +67,8 @@ module.exports = (step, T) => {
     const marked = json(tool('builder', 'mark_resolved_by_ai', { id: k.id, body: 'Added [] as its dependencies.' }));
     assert.equal(marked.status, 'resolved_by_ai');
     assert.equal(py(`import comments\nprint([c["id"] for c in comments.open_blocking(${JSON.stringify(fx.g)})])`), `['${k.id}']`, 'it still holds Review');
-    await T.until('the window shows the comment', `[...document.querySelectorAll('${CARD(k.id)} button')].some((b) => b.textContent === 'Resolve')`, 15000);
-    await press(k.id, 'Resolve');
-    await T.until('the composer', `!!document.querySelector('${CARD(k.id)} textarea[aria-label="How to fix (optional)"]')`);
-    await press(k.id, 'Resolve');
+    await T.until('the window shows the comment', `document.querySelector('${CARD(k.id)} [data-role]')?.textContent === 'resolved'`, 15000);
+    await resolveInList(k.id);
     await wait('accepted', () => comment(k.id)?.status === 'resolved');
     assert.equal(py(`import comments\nprint(comments.open_blocking(${JSON.stringify(fx.g)}))`), '[]');
   });
@@ -123,12 +119,6 @@ module.exports = (step, T) => {
     await T.shot('wi-links');
   });
 
-  step('integration: a note the stand-in adds with add_note shows in the window\'s Notes list', async () => {
-    const n = tool('builder', 'add_note', { text: 'Check the export with the user', file: FILE, line: 4 });
-    assert.equal(n.error, false, n.text);
-    await T.openTab('notes');
-    await T.until('the note is listed', `[...document.querySelectorAll('#grp-tasknotes .note-row')].some((r) => r.textContent.includes('Check the export with the user'))`, 10000);
-  });
 
   step('integration: put the shared fixture back', async () => {
     fs.writeFileSync(GROUP, keptGroup);

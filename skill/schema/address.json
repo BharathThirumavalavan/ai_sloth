@@ -1,0 +1,19 @@
+{
+  "description": "One address form for any record a session or the user can point at: <module>:<id>[#<part>]. Written in the chat, a document, a comment or a handoff, the window shows it as a link that opens that exact spot. A session can resolve only addresses in its own task (learnings kept for a repository or for everyone are readable too). A web link (https://…) is also a link and opens in the user's normal browser.",
+  "form": "<module>:<id>[#<part>]",
+  "modules": [
+    { "module": "task", "id": "task id", "part": "", "opens": "The task's chat", "example": "task:pla-2215" },
+    { "module": "step", "id": "step instance id", "part": "", "opens": "That step in the side bar, with its handoff glance", "example": "step:si-3" },
+    { "module": "session", "id": "session id", "part": "", "opens": "That session's terminal and history", "example": "session:7f2c…" },
+    { "module": "doc", "id": "document slug", "part": "heading slug, or L<line> or L<from>-L<to>", "opens": "The document in Docs, scrolled to the heading or line", "example": "doc:plan#L12" },
+    { "module": "comment", "id": "comment id", "part": "", "opens": "The comment (review or info) in its thread, on its document or diff line", "example": "comment:c-17" },
+    { "module": "file", "id": "<repository>/<path>", "part": "L<line> or L<from>-L<to>", "opens": "The file in the editor at that line", "example": "file:frontend/src/LoginForm.tsx#L42" },
+    { "module": "lint", "id": "rule id, or result id", "part": "", "opens": "The rule in Lint, or the finding with its file and line", "example": "lint:L3" },
+    { "module": "progress", "id": "progress item id", "part": "", "opens": "The item in the 'where we are' list", "example": "progress:p-8" },
+    { "module": "decision", "id": "decision id", "part": "", "opens": "The decision with its reason, in the Progress tab", "example": "decision:d-3" },
+    { "module": "activity", "id": "activity id", "part": "", "opens": "The answered card in full, in the Progress tab (plan, question and cases lines; a permission line is plain text)", "example": "activity:a-12" },
+    { "module": "word", "id": "the word, lowercase", "part": "", "opens": "The row in the task word list", "example": "word:session-token" },
+    { "module": "learning", "id": "learning id", "part": "", "opens": "The learning, with where it came from", "example": "learning:l-4" },
+    { "module": "secret", "id": "secret name", "part": "", "opens": "The name and which repository uses it; never the value", "example": "secret:API_TOKEN" }
+  ]
+}

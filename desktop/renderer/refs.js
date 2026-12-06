@@ -1,8 +1,18 @@
 'use strict';
 
-const REFS = { exists: new Map(), asking: false, queued: new Set(), band: null, open: { msg: goToMessage } /* kind -> (id) => opens it */ };
+const REFS = { exists: new Map(), asking: false, queued: new Set(), band: null, opened: null, read: window.sloth?.address, open: { msg: goToMessage,
+  decision: (id, how) => openAddress(`decision:${id}`, how), activity: (id, how) => openAddress(`activity:${id}`, how), progress: () => openProgress() } };
 
-// beside the chat, so the chat stays in view; background (a ctrl+click): a tab there that is not shown, the keyboard left where it was
+async function openAddress(address, how = {}) {
+  const r = REFS.read ? await REFS.read(address).catch(() => null) : null;
+  if (!r?.ok) return status(r?.status || `This ${address.slice(0, address.indexOf(':'))} can't be opened yet`, 'bad');
+  REFS.opened = { address, ...r };
+  for (const el of document.querySelectorAll('#items [data-activity]')) {
+    if (el.dataset.link === address) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current');
+  }
+  return openBeside({ kind: 'progress', key: 'progress' }, how);
+}
+
 const howOpened = (e) => ({ background: !!(e?.ctrlKey || e?.metaKey) });
 function openBeside(tab, { background = false } = {}) {
   const was = S.layout, chat = Layout.groupOf(was, 'chat'), other = was.groups.find((g) => g.id !== chat?.id);
@@ -11,7 +21,7 @@ function openBeside(tab, { background = false } = {}) {
   if (other || !chat) next = Layout.open(was, tab, other ? { group: other.id } : {});
   else {
     const split = Layout.split(Layout.open(was, tab, { group: chat.id }), chat.id, tab.key, 'right', { moveIt: true });
-    next = { ...Layout.activate(split, chat.id, chat.active), focus: split.focus };  // the chat's group shows what it showed
+    next = { ...Layout.activate(split, chat.id, chat.active), focus: split.focus };
   }
   if (background) next = { ...(other ? Layout.activate(next, other.id, other.active) : next), focus: was.focus };
   return setLayout(next);
@@ -44,12 +54,12 @@ function openRef(ref, how = {}) {
   const [kind, id] = [ref.slice(0, ref.indexOf(':')), ref.slice(ref.indexOf(':') + 1)];
   if (kind === 'comment') {
     const c = CM.list.find((x) => x.id === id);
-    if (!c) return status(`✗ Comment ${id} is not there.`, 'bad');
-    if (!CM_SHOWN.includes(c.status)) status(`Comment ${id} is ${c.status.replace('_', ' ')}: ${c.body.slice(0, 80)}`);  // no longer on its line, but its file opens
+    if (!c) return status('This comment is not there any more', 'bad');
+    if (!CM_SHOWN.includes(c.status)) status(`Comment ${id} is ${c.status.replace('_', ' ')}: ${c.body.slice(0, 80)}`);
     return openFileBeside(c.file, c.line, c.end_line, how);
   }
   if (REFS.open[kind]) return REFS.open[kind](id, how);
-  return status(`✗ ${kind === 'note' ? 'Notes' : 'Docs'} cannot be opened here yet.`, 'bad');
+  return status(`${kind === 'note' ? 'Notes' : 'Docs'} can't be opened here yet`, 'bad');
 }
 function openChip({ kind, ref }, e) {
   if (kind !== 'path') return openRef(`${kind}:${ref}`, howOpened(e));
@@ -58,7 +68,6 @@ function openChip({ kind, ref }, e) {
 }
 const inChat = (ref) => !ref.startsWith('msg:') || !!document.querySelector(`#items [data-msg="${ref.slice(4)}"]`);
 
-// a path becomes a link chip only once its file is known to be there
 let marking = 0;
 function markRefs() {
   const paths = [];
@@ -70,11 +79,15 @@ function markRefs() {
     if (have) makeLink(el);
   }
   if (paths.length) askExists(paths);
+  for (const el of document.querySelectorAll('#items .note-body span.link[data-href^="http"]')) {
+    const href = el.dataset.href;
+    el.replaceWith(M3.linkChip({ kind: 'web', ref: href, label: el.textContent, onClick: () => api.open(href) }));
+  }
 }
-// the chip keeps the word's class and data, by which the page and its tests find it
 function makeLink(el) {
   const { ref, path, line, end } = el.dataset, kind = ref ? ref.slice(0, ref.indexOf(':')) : 'path';
-  const chip = M3.linkChip({ kind, ref: ref ? ref.slice(kind.length + 1) : el.textContent,
+  const label = ref && (el.textContent !== ref ? el.textContent : document.querySelector(`#items [data-activity][data-link="${ref}"]`)?.children[1]?.textContent);
+  const chip = M3.linkChip({ kind, ref: ref ? ref.slice(kind.length + 1) : el.textContent, label,
     onClick: (_, e) => (ref ? openRef(ref, howOpened(e)) : openFileBeside(path, Number(line), Number(end) || null, howOpened(e))) });
   chip.classList.add(el.className);
   Object.assign(chip.dataset, el.dataset);

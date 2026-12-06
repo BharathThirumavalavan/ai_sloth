@@ -1,0 +1,24 @@
+{
+  "title": "ai_sloth step file",
+  "description": "One step of a task. Layer 2 of every session: app/instructions.md, then this file, then the user's instructions, then the handoff. The user owns this file; sessions read it and never change it. Keywords used: type, required, properties, items, enum (the app's small checker).",
+  "type": "object",
+  "required": ["id", "name", "kind", "goal", "pushes_back_when", "instruction", "skills", "mcp_tools", "tools", "app_tools", "model", "effort", "may_change_code", "checks", "done_when"],
+  "properties": {
+    "id": { "type": "string", "description": "Stable name used in flows.json, step instances and handoffs; lowercase letters and dashes, e.g. implement" },
+    "name": { "type": "string", "description": "What the user sees, e.g. Implement" },
+    "kind": { "type": "string", "enum": ["builder", "tester", "app"], "description": "builder: a session that thinks and may change code. tester: a session that runs cases and records evidence, never changes code. app: done by ai_sloth itself, no session (Publish)" },
+    "goal": { "type": "string", "description": "The session's primary goal. It argues for this goal when a request clashes with it, then the user decides" },
+    "pushes_back_when": { "type": "array", "items": { "type": "string" }, "description": "Examples of requests that clash with the goal. Not a closed list: the session judges by the goal" },
+    "instruction": { "type": "array", "items": { "type": "string" }, "description": "The step's instructions, one paragraph per item; the app joins them with blank lines" },
+    "skills": { "type": "array", "items": { "type": "string" }, "description": "Skill names the session uses in this step, as the harness lists them" },
+    "user_skills": { "type": "array", "items": { "type": "string" }, "description": "Optional. Skills this step uses that ai_sloth does not ship (licence or ownership): they must be installed in the user's own Claude Code. At step start the app checks each one; a missing one raises a card asking the user to install it (Retry, or Continue without it); a present one is loaded for this step only" },
+    "mcp_tools": { "type": "array", "items": { "type": "string" }, "description": "Tool-server tools allowed in this step, by full name. Empty in every bundled step: ai_sloth uses no outside tool servers; kept for a tool server ai_sloth ships itself" },
+    "tools": { "type": "array", "items": { "type": "string" }, "description": "Harness tools allowed in this step, e.g. Read, Grep, Edit, Bash" },
+    "app_tools": { "type": "array", "items": { "type": "string" }, "description": "ai_sloth's own tools this step may call; each name exists in app/tools.json" },
+    "model": { "type": "string", "description": "Model id for the session, e.g. claude-opus-5-5; empty when kind is app" },
+    "effort": { "type": "string", "enum": ["", "low", "medium", "high", "xhigh", "max"], "description": "Reasoning effort; empty when kind is app" },
+    "may_change_code": { "type": "boolean", "description": "false: the guard refuses edits and shell writes in the task's repositories during this step" },
+    "checks": { "type": "array", "items": { "type": "string" }, "description": "Checks the app runs during this step, e.g. lint (app/lint.json)" },
+    "done_when": { "type": "array", "items": { "type": "string" }, "description": "What must be true at the step's last approval, which carries the handoff. Anything not true is listed under Not verified yet; never a lock" }
+  }
+}

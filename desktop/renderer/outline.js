@@ -1,5 +1,3 @@
-// The short text an agent reads back from a whiteboard instead of the drawing: its boxes, its arrows and its notes.
-// Pure: it takes the board's elements (Excalidraw's own records) and returns lines of plain words.
 (function (root) {
   const SHAPES = new Set(['rectangle', 'diamond', 'ellipse']);
   const words = (s) => String(s || '').replace(/\s+/g, ' ').trim();

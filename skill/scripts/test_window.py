@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""The window tools against a stand-in task with a git repository, the real group.sh and a stand-in small model.
-Nothing outside a temp folder."""
 import json
 import os
 import subprocess
@@ -16,9 +14,9 @@ os.environ.update(CLAUDE_GROUP_CONFIG=str(T / "config.json"), SHARED_SPACE_ROOT=
                   READABLE_PY=str(T / "none.py"), HC=str(T / "none"))
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import comments  # noqa: E402
-import notepad_mcp  # noqa: E402
-import window  # noqa: E402
+import comments
+import notepad_mcp
+import window
 
 passed, failed = 0, []
 
@@ -39,14 +37,14 @@ G.mkdir()
 (G / "group.json").write_text(json.dumps({"front": "ai_sloth", "task_title": "Job links", "roles": ["coordinator", "builder", "tester"],
                                           "cwd": {"coordinator": str(W), "builder": str(W), "tester": str(W)}}))
 (W / "src" / "a.ts").write_text("const a = 1;\nconst b = 2;\nexport { a, b };\n")
-git = lambda *a: subprocess.run(["git", "-C", str(W), *a], check=True, capture_output=True, text=True).stdout  # noqa: E731
+git = lambda *a: subprocess.run(["git", "-C", str(W), *a], check=True, capture_output=True, text=True).stdout
 git("init", "-q")
 git("add", "-A")
 git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "init")
 (G / "talk-sent.jsonl").write_text(json.dumps({"at": "2026-11-28T10:00:00Z", "text": "are the links done?"}) + "\n")
-call = lambda role, tool, **a: notepad_mcp.call(str(HERE / "group.sh"), G.name, role, tool, a)  # noqa: E731
+call = lambda role, tool, **a: notepad_mcp.call(str(HERE / "group.sh"), G.name, role, tool, a)
 NOTE = "**Job links in reminder emails: tested**\n**What happened:**\n- The fix is tested: 4 of 4 cases pass.\n**Nothing needed**"
-inbox = lambda: [json.loads(line) for line in (G / "inbox.jsonl").read_text().splitlines()] if (G / "inbox.jsonl").exists() else []  # noqa: E731
+inbox = lambda: [json.loads(line) for line in (G / "inbox.jsonl").read_text().splitlines()] if (G / "inbox.jsonl").exists() else []
 
 ok("W0 the window tools are listed (lint_repo among them), with add_comment and add_doc on the same code; list_comments is gone",
    notepad_mcp.WINDOW <= {t["name"] for t in notepad_mcp.TOOLS} and len(notepad_mcp.WINDOW) == 15
@@ -145,7 +143,7 @@ ok("W15 a progress question answered with send_message is the reply: accepted, a
    got == (True, "Sent message n6") and inbox()[-1]["re"] == 2 and u2["is_replied"] is True)
 
 with (G / "talk-sent.jsonl").open("a") as f:
-    f.write(json.dumps({"at": window.R.now(), "text": "and the tests?"}) + "\n")  # after every note so far
+    f.write(json.dumps({"at": window.R.now(), "text": "and the tests?"}) + "\n")
 got = call("coordinator", "say", text="Running the **tests** now; the answer follows as a note.", reply_to="u3")
 u3 = next(m for m in json.loads(call("coordinator", "list_messages")[1]) if m["id"] == "u3")
 ok("W16 say: the coordinator's words land in the chat record as a said row, any markdown, tied to u3; they are no reply",
@@ -155,15 +153,14 @@ ok("W16b say: only the coordinator, with text of 1 to 4000 characters and a repl
    not call("builder", "say", text="hi")[0] and not call("coordinator", "say", text=" ")[0] and not call("coordinator", "say", text="x" * 4001)[0]
    and not call("coordinator", "say", text="hi", reply_to="n1")[0] and len(inbox()) == 7)
 
-# ---- saved secrets: names only, used with an approval per program, every value masked in what comes back ---------
-import base64  # noqa: E402
-import http.server  # noqa: E402
-import threading  # noqa: E402
-from urllib.parse import quote  # noqa: E402
+import base64
+import http.server
+import threading
+from urllib.parse import quote
 
-import cards  # noqa: E402
+import cards
 
-FAKE = "fake/token+for-tests=only"  # made up here; the keyring is a file of this test's own
+FAKE = "fake/token+for-tests=only"
 os.environ.update(PYTHON_KEYRING_BACKEND="fake_keyring.Keyring", PYTHONPATH=str(HERE.parents[1] / "desktop/test"), FAKE_KEYRING_FILE=str(T / "keyring.json"))
 (T / "keyring.json").write_text(json.dumps({f"ai_sloth|{G.name}/API_TOKEN": FAKE}))
 (G / "credentials").mkdir()
@@ -172,7 +169,7 @@ os.environ.update(PYTHON_KEYRING_BACKEND="fake_keyring.Keyring", PYTHONPATH=str(
 
 
 class Echo(http.server.BaseHTTPRequestHandler):
-    def do_GET(self):  # hands the header back as a careless server would: plain, base64, URL-encoded and hex
+    def do_GET(self):
         v = self.headers["X-Token"]
         body = f"plain={v} b64={base64.b64encode(v.encode()).decode()} url={quote(v, safe='')} hex={v.encode().hex()}\n".encode()
         self.send_response(200)
@@ -186,7 +183,7 @@ class Echo(http.server.BaseHTTPRequestHandler):
 server = http.server.HTTPServer(("127.0.0.1", 0), Echo)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 CURL = f'curl -s -H "X-Token: $API_TOKEN" http://127.0.0.1:{server.server_port}/'
-secret_cards = lambda: [c for c in cards.listing(G) if c.get("kind") == "secret-use"]  # noqa: E731
+secret_cards = lambda: [c for c in cards.listing(G) if c.get("kind") == "secret-use"]
 
 
 def answer(card, choice):
@@ -228,7 +225,62 @@ for direct in (f"source {G}/secrets.sh && {CURL}", f". {G}/secrets.sh; curl -s h
                f"python3 {HERE.parents[1]}/desktop/keyring_helper.py get {G.name}/API_TOKEN", "secret-tool lookup service ai_sloth", "printenv API_TOKEN"):
     ok(f"S11 a session's own shell never reaches a value: {direct}", "never shown to a session" in (cards.refuse(G, G.name, "group.sh", "Bash", {"command": direct}, str(W)) or ""))
 ok("S12 the guard lets an ordinary command run", cards.refuse(G, G.name, "group.sh", "Bash", {"command": "git status"}, str(W)) is None)
+wrapped = lambda c: cards.refuse(G, G.name, "group.sh", "mcp__notepad__use_secret", {"command": c}, str(W))
+ok("S13 a wrapper (timeout, env, nice) in front of a command that sends a secret on is looked past; one that prints it stays refused",
+   wrapped("timeout 30 " + CURL) is None and wrapped("env -u X nice -n 5 " + CURL) is None and "never shown" in (wrapped("timeout 5 echo $API_TOKEN") or ""))
 server.shutdown()
+
+(T / "hc").write_text("""#!/usr/bin/env python3
+import json, sys
+from pathlib import Path
+D = Path(__file__).parent
+live = json.loads((D / "hc-live.json").read_text()) if (D / "hc-live.json").exists() else []
+with open(D / "hc-calls.jsonl", "a") as f:
+    f.write(json.dumps(sys.argv[1:]) + "\\n")
+cmd = sys.argv[1]
+if cmd == "ls":
+    print(json.dumps({"terminals": [{"name": n, "state": "live"} for n in live]}))
+elif cmd == "run":
+    live.append(sys.argv[sys.argv.index("--name") + 1])
+elif cmd == "rm":
+    live.remove(sys.argv[2])
+(D / "hc-live.json").write_text(json.dumps(live))
+""")
+(T / "hc").chmod(0o755)
+window.R.HC = str(T / "hc")
+hc_calls = lambda: [json.loads(line) for line in (T / "hc-calls.jsonl").read_text().splitlines()] if (T / "hc-calls.jsonl").exists() else []
+acts = lambda: [c for c in hc_calls() if c[0] != "ls"]
+RUN = lambda name, cwd: ["run", "--bg", "--no-parent", "--name", f"{G.name}-run-{name}", "--label", f"shell={G.name}", "--label", "by=builder", "--cwd", cwd, "bash"]
+
+got = call("builder", "open_terminal", name="dev")
+ok("T1 open_terminal: a bash in the builder's folder under the panel's label, named for the task; the answer says how to read it",
+   got[0] and acts() == [RUN("dev", str(W))] and f"read --lines 80 {G.name}-run-dev" in got[1])
+got = call("builder", "open_terminal", name="srv", command="npm run dev", cwd="src")
+ok("T2 with a command and a cwd inside the task: opened there, the command typed in", got[0] and acts()[-2:] == [RUN("srv", str(W / "src")), ["send", f"{G.name}-run-srv", "npm run dev"]])
+got = call("builder", "open_terminal", name="srv", command="npm test")
+ok("T3 a name already open is reused: the command typed in, nothing started", got[0] and acts()[-1] == ["send", f"{G.name}-run-srv", "npm test"] and len(acts()) == 4)
+n = len(acts())
+for c in ("git push", "git commit -m x", "cat secrets.sh; source secrets.sh"):
+    got = call("builder", "open_terminal", name="bad", command=c)
+    ok(f"T4 a command the guard refuses opens nothing: {c}", not got[0] and got[1].startswith("Nothing opened") and len(acts()) == n)
+for bad in ("", "a b", "x" * 33, "builder", "coordinator", "a/b"):
+    ok(f"T5 a bad name is refused: {bad!r}", not call("builder", "open_terminal", name=bad)[0] and len(acts()) == n)
+for where in ("..", str(G), "/tmp", "nope"):
+    ok(f"T6 a cwd outside the task's folder is refused: {where}", "inside the task's folder" in call("builder", "open_terminal", name="x", cwd=where)[1] and len(acts()) == n)
+call("builder", "open_terminal", name="three")
+call("builder", "open_terminal", name="four")
+got = call("builder", "open_terminal", name="five")
+ok("T7 at most 4 open at once", not got[0] and "close one" in got[1] and len(acts()) == n + 2)
+got = call("builder", "close_terminal", name="dev")
+ok("T8 close_terminal ends it in the terminal host; one not open is refused", got[0] and acts()[-1] == ["rm", f"{G.name}-run-dev"]
+   and not call("builder", "close_terminal", name="dev")[0] and acts()[-1] == ["rm", f"{G.name}-run-dev"])
+hc_guard = lambda c: cards.refuse(G, G.name, "group.sh", "Bash", {"command": c}, str(W))
+ok("T9 the guard: hc send and keys reach sessions only, not a terminal a session opened (that goes through open_terminal)",
+   "open_terminal" in (hc_guard(f'{HERE}/hc send {G.name}-run-srv "git push"') or "") and hc_guard(f"{HERE}/hc keys {G.name}-terminal-1 y") is not None
+   and hc_guard(f'{HERE}/hc send {G.name}-builder "BUILD Point 1"') is None and hc_guard(f"{HERE}/hc read --lines 80 {G.name}-run-srv") is None)
+ok("T10 the hook judges open_terminal's command as Bash; no command is fine",
+   "card the user approved" in (cards.refuse(G, G.name, "group.sh", "mcp__notepad__open_terminal", {"name": "x", "command": "git push"}, str(W)) or "")
+   and cards.refuse(G, G.name, "group.sh", "mcp__notepad__open_terminal", {"name": "x"}, str(W)) is None)
 
 print(f"{passed} of {passed + len(failed)} pass")
 sys.exit(1 if failed else 0)

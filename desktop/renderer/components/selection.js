@@ -1,14 +1,12 @@
-// Chips keep their corners when pressed: M3 morphs buttons, not chips.
 (function (root) {
-  const { h, icon, STATUS_ROLES, animate } = root.M3;
+  const { h, icon, STATUS_ROLES, animate, onArrows } = root.M3;
 
-  // M3 chips are 32px; 24px here, for a desktop.
   const CHIP = 'state-layer m-0 inline-flex h-6 shrink-0 cursor-pointer select-none items-center rounded-small font-sans text-label-medium transition duration-150 ease-effects-fast disabled:cursor-default disabled:text-on-surface/38';
 
   function filterChip({ label, selected = false, disabled, size = 'small', onChange } = {}) {
     const check = h('span', { class: 'inline-flex shrink-0 justify-start overflow-hidden', style: { width: selected ? '18px' : '0px' } }, icon('check', { size: 14 }));
     const el = h('button', { type: 'button', disabled, 'aria-pressed': String(selected),
-      class: `${size === 'medium' ? CHIP.replace('h-6', 'h-7') : CHIP} border border-outline-variant bg-transparent pl-2 pr-3 text-on-surface-variant aria-pressed:border-transparent aria-pressed:bg-secondary-container aria-pressed:text-on-secondary-container aria-pressed:hover:shadow-level-1 disabled:border-on-surface/12 aria-pressed:disabled:bg-on-surface/12 aria-pressed:disabled:text-on-surface/38` },
+      class: `${size === 'medium' ? CHIP.replace('h-6', 'h-7') : CHIP} border border-outline-variant bg-transparent pl-2 pr-3 text-on-surface-variant aria-pressed:border-transparent aria-pressed:bg-primary-container aria-pressed:text-on-primary-container aria-pressed:hover:shadow-level-1 disabled:border-on-surface/12 aria-pressed:disabled:bg-on-surface/12 aria-pressed:disabled:text-on-surface/38` },
     check, h('span', { class: 'px-1', text: label }));
     el.addEventListener('click', () => {
       const on = el.getAttribute('aria-pressed') !== 'true';
@@ -26,7 +24,6 @@
     return el;
   }
 
-  // warn: amber, for a name this computer does not have; no onRemove: no ×
   function inputChip({ label, icon: name, detail, onRemove, warn = false } = {}) {
     const remove = onRemove && h('button', { type: 'button', 'aria-label': `Remove ${label}`, onclick: onRemove,
       class: 'state-layer m-0 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-on-surface-variant' },
@@ -36,18 +33,16 @@
       detail && h('span', { class: 'font-mono text-label-small', text: detail }), remove);
   }
 
-  // M3's outlined text field with its label above it, as desktop forms show it; the filled one is a pill with its label inside.
-  // grow: one line that grows as the text does, up to six, then scrolls.
   function textField({ label, value = '', placeholder, icon: name, rows = 1, grow = false, mono = false, maxlength, variant = 'outlined', onInput } = {}) {
-    const filled = variant === 'filled';
-    const look = filled ? 'border-0 bg-transparent p-0 placeholder:text-on-surface-variant/70'
+    const filled = variant === 'filled', heading = variant === 'heading';
+    const look = filled ? 'border-0 bg-transparent p-0 placeholder:text-on-surface-variant/70' : heading ? 'border-0 bg-transparent px-0 py-1 placeholder:text-on-surface-variant'
       : `rounded-extra-small border border-outline bg-transparent px-3 py-2 placeholder:text-on-surface-variant hover:border-on-surface focus:border-primary focus:outline-1 focus:outline-primary ${name ? 'pr-10' : ''}`;
     const input = h(rows > 1 || grow ? 'textarea' : 'input', { rows: grow ? '1' : rows > 1 ? String(rows) : null, placeholder, maxlength, spellcheck: 'false', 'aria-label': label || placeholder,
-      class: `box-border w-full text-on-surface outline-none ${look} ${mono ? 'font-mono text-code' : 'font-sans text-body-large'} ${rows > 1 || grow ? 'resize-none' : ''} ${grow ? 'field-sizing-content max-h-30 overflow-y-auto placeholder:truncate placeholder-shown:max-h-5 placeholder-shown:overflow-hidden' : ''}` });
+      class: `box-border w-full text-on-surface outline-none ${look} ${mono ? 'font-mono text-code' : heading ? 'font-sans text-headline-medium-emphasized' : 'font-sans text-body-large'} ${rows > 1 || grow ? 'resize-none' : ''} ${grow ? 'field-sizing-content max-h-30 overflow-y-auto placeholder:truncate placeholder-shown:max-h-5 placeholder-shown:overflow-hidden' : ''}` });
     input.value = value;
     if (onInput) input.addEventListener('input', () => onInput(input.value));
     const end = name && icon(name, { cls: `pointer-events-none text-on-surface-variant ${filled ? '' : 'absolute right-3'}` });
-    const el = filled
+    const el = heading ? h('label', { class: 'flex flex-col' }, h('span', { class: 'sr-only', text: label }), input) : filled
       ? h('label', { class: 'box-border flex cursor-text items-center gap-2 bg-surface-container-highest py-2 pl-4 pr-3 font-sans outline-primary rounded-extra-large focus-within:outline-2' },
         h('span', { class: 'flex min-w-0 flex-1 flex-col gap-0.5 text-label-small text-on-surface-variant focus-within:text-primary' }, label, input), end)
       : h('label', { class: 'flex flex-col gap-2 font-sans text-label-large text-on-surface' }, label, h('span', { class: 'relative flex items-center' }, input, end));
@@ -55,14 +50,12 @@
     return el;
   }
 
-  // M3's exposed dropdown menu. compact sits in a settings form, pill in a settings row, outlined beside an outlined text field, filled in a dialog.
   const DROPDOWN = {
     compact: 'h-8 rounded-small border-0 bg-surface-container-highest pl-3 pr-2 text-label-large',
     pill: 'h-7 min-w-35 rounded-full border border-solid border-outline-variant bg-transparent pl-3 pr-2 text-label-large',
     outlined: 'rounded-extra-small border border-solid border-outline bg-transparent py-2 pl-3 pr-2 text-body-large hover:border-on-surface aria-expanded:border-primary',
     filled: 'rounded-extra-large border-0 bg-surface-container-highest py-2 pl-4 pr-3 text-body-large',
   };
-  // A form reads el.value and hears 'change'; a value not among the options reads '' and shows the placeholder.
   function dropdown({ label, options = [], value, variant = 'compact', icon: name, placeholder = '', disabled, onChange } = {}) {
     const words = h('span', { class: 'min-w-0 flex-1 truncate' });
     const el = h('button', { type: 'button', disabled, 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': label,
@@ -104,13 +97,12 @@
     return el;
   }
 
-  // M3's 52x32 track with 16, 24 and 28px handles (off, on, pressed), here 40x24 with 12, 16 and 20.
   const SWITCH_SIZE = { inner: 20, off: 12, on: 16, pressed: 20, xOff: 10, xOn: 26 };
   function switchControl({ selected = false, disabled, label, onChange } = {}) {
     const glyph = icon('check', { size: 12, cls: 'opacity-0 transition-opacity duration-150 ease-effects-fast' });
-    const handle = h('span', { class: 'absolute flex items-center justify-center rounded-full bg-outline text-on-primary-container transition-colors duration-150 ease-effects-fast' }, glyph);
+    const handle = h('span', { class: 'absolute flex items-center justify-center rounded-full bg-outline text-on-primary-container ring-8 ring-transparent transition duration-150 ease-effects-fast group-hover/switch:ring-on-surface/8 group-aria-checked/switch:group-hover/switch:ring-primary/8 group-disabled/switch:ring-transparent' }, glyph);
     const el = h('button', { type: 'button', role: 'switch', disabled, 'aria-label': label,
-      class: 'relative m-0 box-border inline-block h-6 w-10 shrink-0 cursor-pointer rounded-full border-2 border-outline bg-surface-container-highest p-0 outline-none transition-colors duration-150 ease-effects-fast focus-visible:outline-solid focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-secondary aria-checked:border-primary aria-checked:bg-primary disabled:cursor-default disabled:opacity-38' },
+      class: 'group/switch relative m-0 box-border inline-block h-6 w-10 shrink-0 cursor-pointer rounded-full border-2 border-outline bg-surface-container-highest p-0 outline-none transition-colors duration-150 ease-effects-fast focus-visible:outline-solid focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-primary aria-checked:border-primary aria-checked:bg-primary disabled:cursor-default disabled:opacity-38' },
     handle);
     let on = selected, pressed = false;
     const place = (instant) => {
@@ -130,26 +122,46 @@
     el.addEventListener('click', () => { on = !on; paint(); place(); onChange?.(on); });
     paint();
     place(true);
-    el.showPressed = () => { pressed = true; place(true); };  // lets the gallery show the pressed look without a pointer
+    el.showPressed = () => { pressed = true; place(true); };
     return el;
   }
 
-  function checkbox({ checked = false, disabled, label, onChange } = {}) {
+  function checkbox({ checked = false, mixed = false, disabled, label, onChange } = {}) {
     const tick = icon('check', { size: 14, cls: 'font-bold' });
     const box = h('span', { class: 'box-border flex size-4.5 items-center justify-center rounded-extra-small border-2 border-on-surface-variant text-on-primary transition-colors duration-150 ease-effects-fast group-hover:border-on-surface group-aria-checked:border-primary group-aria-checked:bg-primary group-disabled:border-on-surface/38 group-aria-checked:group-disabled:border-transparent group-aria-checked:group-disabled:bg-on-surface/38 group-aria-checked:group-disabled:text-surface' }, tick);
     const el = h('button', { type: 'button', role: 'checkbox', disabled, 'aria-label': label,
       class: 'group state-layer m-0 inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-on-surface aria-checked:text-primary disabled:cursor-default' }, box);
-    let on = checked;
+    let on = checked, part = mixed;
     const paint = (instant) => {
-      el.setAttribute('aria-checked', String(on));
-      if (instant) tick.style.opacity = on ? '1' : '0';
-      else if (on) animate(tick, { transform: ['scale(0.4)', 'scale(1)'], opacity: [0, 1] }, 'spatial-fast', { opacity: 'effects-fast' });
+      el.setAttribute('aria-checked', part ? 'mixed' : String(on));
+      tick.textContent = part ? 'remove' : 'check';
+      box.classList.toggle('border-primary', part);
+      box.classList.toggle('bg-primary', part);
+      const shown = on || part;
+      if (instant) tick.style.opacity = shown ? '1' : '0';
+      else if (shown) animate(tick, { transform: ['scale(0.4)', 'scale(1)'], opacity: [0, 1] }, 'spatial-fast', { opacity: 'effects-fast' });
       else animate(tick, { opacity: 0 }, 'effects-fast');
     };
-    el.addEventListener('click', () => { on = !on; paint(); onChange?.(on); });
+    el.addEventListener('click', () => { on = part || !on; part = false; paint(); onChange?.(on); });
+    el.set = ({ checked: next = on, mixed: half = false } = {}) => {
+      const was = on || part;
+      on = next;
+      part = half;
+      paint((on || part) === was);
+    };
     paint(true);
     return el;
   }
 
-  Object.assign(root.M3, { filterChip, assistChip, inputChip, textField, dropdown, statusChip, switchControl, checkbox });
+  function radioList({ label, options = [], selected = null, onChange } = {}) {
+    const rows = options.map((words, i) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(selected === i), tabindex: (selected ?? 0) === i ? 0 : -1, onclick: () => pick(i),
+      class: 'group state-layer m-0 flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-medium border border-solid border-outline-variant bg-transparent px-3 py-2 text-left font-sans text-body-medium text-on-surface aria-checked:border-primary aria-checked:bg-secondary-container aria-checked:text-on-secondary-container' },
+    h('span', { class: 'box-border size-4.5 shrink-0 rounded-full border-2 border-solid border-on-surface-variant transition-all duration-150 ease-effects-fast group-aria-checked:border-5 group-aria-checked:border-primary' }), words));
+    const pick = (i) => { rows.forEach((r, n) => { r.setAttribute('aria-checked', String(n === i)); r.tabIndex = n === i ? 0 : -1; }); onChange?.(i); };
+    const el = h('div', { role: 'radiogroup', 'aria-label': label, class: 'flex flex-col gap-2' }, rows);
+    onArrows(el, rows, (r) => pick(rows.indexOf(r)), { vertical: true });
+    return el;
+  }
+
+  Object.assign(root.M3, { filterChip, assistChip, inputChip, textField, dropdown, statusChip, switchControl, checkbox, radioList });
 })(window);

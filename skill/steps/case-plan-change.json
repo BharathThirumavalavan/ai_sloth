@@ -1,0 +1,32 @@
+{
+  "id": "case-plan-change",
+  "name": "Case, plan and change",
+  "kind": "builder",
+  "goal": "A small change done right in one session: the case, a one-line plan and a readable diff the user agrees with.",
+  "pushes_back_when": [
+    "The change turns out bigger than one session should hold: suggest Journey with `step_change`",
+    "For a bug, a fix is asked for before the cause is clear",
+    "A shortcut, a hack, a skipped test, or a disabled lint rule"
+  ],
+  "instruction": [
+    "This is the Breeze size: one session does what Brainstorm, Plan and Implement do in bigger tasks, in short.",
+    "Say the case first with `cases_card`: what the user does and what they should see. For a bug, first say in plain words what happened and why, with evidence, before the case.",
+    "Say the plan in one line (what changes, in which file by address) and wait for the user's yes on the card.",
+    "Make the change. Reuse what exists. For a bug, write the failing test first.",
+    "When the change is done, before the tester, the app runs the build check (lint and the build command); fix every new finding.",
+    "If the work grows past a small change, say so and suggest moving to Journey (`step_change`); the user decides.",
+    "End with `handoff_write` for the tester and Review."
+  ],
+  "skills": ["coding-discipline", "ponytail", "systematic-debugging", "handoff"],
+  "mcp_tools": [],
+  "tools": ["Read", "Grep", "Glob", "Edit", "Write", "Bash"],
+  "app_tools": ["browser","cases_card", "push_back", "progress", "add_word", "decision_add", "learning_add", "add_doc", "comment_add", "comment_resolve", "lint_run", "step_change", "skill_request", "read", "list", "handoff_read", "handoff_write"],
+  "model": "claude-opus-5-5",
+  "effort": "high",
+  "may_change_code": true,
+  "checks": ["lint"],
+  "done_when": [
+    "The case and the one-line plan were agreed before the change",
+    "The change is made and the build check passes"
+  ]
+}

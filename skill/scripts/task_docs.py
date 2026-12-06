@@ -1,23 +1,28 @@
 #!/usr/bin/env python3
-"""The task's documents (ai_sloth tasks): a design, a decision record, a how-to, as markdown the window shows (Mermaid
-blocks included, drawn by the window). <group>/docs/<slug>.md, listed in docs/index.json with {slug, title, by, at,
-summary, kind, updated_by, updated_at}; kind is doc, report or plan. Sessions write them only through their tools, so
-every change says who made it and when. Also the task's notes, notes.jsonl: one line per change, the newest per id wins.
+USAGE = """The task's documents (ai_sloth tasks): a design, a decision record, a how-to, as markdown the window shows (Mermaid
+blocks included, drawn by the window). The text is <group>/docs/<slug>.md; the task database's docs table lists them
+with {slug, title, by, at, summary, kind, updated_by, updated_at}; kind is doc, report or plan. Sessions write them only
+through their tools, so every change says who made it and when. A docs/index.json from before the database is read
+into it once, then renamed to *.migrated. The old task notepad (notepad.jsonl) and notes (notes.jsonl, the notes
+table) are moved once: notepad entries and notes on no line become documents, notes on a line become info comments;
+a copy of the old data is kept in the backups folder (AI_SLOTH_BACKUPS/<group>/migrated).
 
   task_docs.py list <group>                                   the index (JSON)
-  task_docs.py notes <group>                                  the task's notes (JSON)
   task_docs.py add <group> <by> <title> <text> [<summary> [<kind>]]   a new document; prints its index entry
   task_docs.py update <group> <by> <slug> <text> [<summary>]  replace a document's text; prints its index entry"""
 import json
+import os
 import re
 import sys
 from pathlib import Path
 
+import db
 import disk
 from disk import now, save
 
-MAX = 200_000  # characters in one document
-NOTE_MAX = 5000
+MAX = 200_000
+ENTRY = "slug, title, by, at, summary, kind, updated_by, updated_at"
+KINDS = ("doc", "report", "plan", "handoff")
 
 
 def folder(g):
@@ -30,12 +35,91 @@ def locked(g):
     return disk.locked(folder(g) / ".lock")
 
 
+def migrate(g, c):
+    old_index, old_notes = folder(g) / "index.json", Path(g) / "notes.jsonl"
+    if old_index.exists():
+        try:
+            idx = json.loads(old_index.read_text())
+        except (OSError, ValueError):
+            idx = []
+        with c:
+            for e in idx if isinstance(idx, list) else []:
+                slug = e.get("slug") if isinstance(e, dict) else None
+                if isinstance(slug, str) and re.fullmatch(r"[a-z0-9-]+", slug):
+                    c.execute(f"INSERT OR IGNORE INTO docs (path, {ENTRY}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                              (f"docs/{slug}.md", slug, str(e.get("title") or slug), str(e.get("by") or "user"), e.get("at") or now(),
+                               str(e.get("summary") or ""), e.get("kind") if e.get("kind") in KINDS else "doc", e.get("updated_by"), e.get("updated_at")))
+    if old_notes.exists():
+        with c:
+            for n in disk.latest_rows(old_notes):
+                if str(n.get("body") or "").strip():
+                    file, line = (n.get("file"), n.get("line")) if isinstance(n.get("file"), str) and type(n.get("line")) is int else (None, None)
+                    c.execute("INSERT OR IGNORE INTO notes (id, at, by, body, status, file, line) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                              (n["id"], n.get("at") or now(), str(n.get("by") or "user"), str(n["body"]),
+                               n.get("status") if n.get("status") in ("open", "done", "deleted") else "open", file, line))
+    for f in (old_index, old_notes):
+        try:
+            os.replace(f, f.with_name(f.name + ".migrated"))
+        except OSError:
+            pass
+    move_pad(g, c)
+    move_notes(g, c)
+
+
+def keep_copy(g: Path, name: str, text: str) -> None:
+    to = Path(os.environ.get("AI_SLOTH_BACKUPS") or Path.home() / ".config/ai_sloth/backups") / Path(g).name / "migrated"
+    to.mkdir(parents=True, exist_ok=True)
+    save(to / name, text)
+
+
+def new_entry(c: db.sqlite3.Connection, g: Path, row: dict) -> dict:
+    taken = {r["slug"] for r in db.rows(c, "SELECT slug FROM docs")}
+    title = str(row["title"])
+    entry = {"slug": slug_for(title, taken), "title": title.strip()[:120], "by": row["by"], "at": now(),
+             "summary": str(row.get("summary") or "").strip()[:300], "kind": row.get("kind") or "doc",
+             "updated_by": None, "updated_at": None}
+    save(folder(g) / f"{entry['slug']}.md", str(row["text"]))
+    db.insert(c, "docs", {**entry, "path": f"docs/{entry['slug']}.md"})
+    return entry
+
+
+def move_pad(g: Path, c: db.sqlite3.Connection) -> None:
+    f = Path(g) / "notepad.jsonl"
+    if not f.exists():
+        return
+    keep_copy(g, f.name, f.read_text(errors="replace"))
+    merged = disk.latest_rows(f, lambda o, r: {**o, **r, "at": o.get("at"), "by": o.get("by")})
+    for e in merged:
+        files = e.get("files") if isinstance(e.get("files"), list) else []
+        kept = [str(x.get("path")) for x in files if isinstance(x, dict)]
+        text = str(e.get("text") or "") + (f"\n\nFiles kept with it: {', '.join(kept)}" if kept else "")
+        if not e.get("removed") and text.strip():
+            by = str(e.get("by") or "user")
+            by = "user" if by in ("you", "user") else by if by.startswith("agent:") else f"agent:{by}"
+            new_entry(c, g, {"by": by, "title": e.get("title") or "Notepad entry", "text": text})
+    f.unlink()
+
+
+def move_notes(g: Path, c: db.sqlite3.Connection) -> None:
+    rows = db.rows(c, "SELECT id, at, by, body, status, file, line FROM notes ORDER BY rowid")
+    if not rows:
+        return
+    import comments
+    keep_copy(g, "notes.json", json.dumps(rows, indent=1))
+    for n in (r for r in rows if r["status"] != "deleted"):
+        on_line = n["file"] and n["line"] and not comments.add(g, n["by"], n["file"], n["line"], n["body"], kind="info")[1]
+        if not on_line:
+            new_entry(c, g, {"by": n["by"], "title": n["body"].splitlines()[0][:120], "text": n["body"]})
+    with c:
+        c.execute("DELETE FROM notes")
+
+
+def query(g, fn):
+    return db.with_task(g, lambda c: (migrate(g, c), fn(c))[1])
+
+
 def index(g):
-    try:
-        out = json.loads((folder(g) / "index.json").read_text())
-        return out if isinstance(out, list) else []
-    except (OSError, ValueError):
-        return []
+    return query(g, lambda c: db.rows(c, f"SELECT {ENTRY} FROM docs ORDER BY rowid"))
 
 
 def slug_for(title, taken):
@@ -53,16 +137,13 @@ def problems(title, text):
 
 
 def add(g, by, title, text, summary="", kind="doc"):
-    bad = problems(title, text)
+    kind = kind or "doc"
+    bad = problems(title, text) + ([] if kind in KINDS else [f"A document's kind is one of {', '.join(KINDS)}."])
     if bad:
         return None, " ".join(bad)
     with locked(g):
-        idx = index(g)
-        entry = {"slug": slug_for(str(title), {e.get("slug") for e in idx}), "title": str(title).strip()[:120], "by": by, "at": now(),
-                 "summary": str(summary or "").strip()[:300], "kind": kind, "updated_by": None, "updated_at": None}
-        save(folder(g) / f"{entry['slug']}.md", str(text))
-        save(folder(g) / "index.json", json.dumps(idx + [entry], indent=1) + "\n")
-    return entry, None
+        row = {"by": by, "title": title, "text": text, "summary": summary, "kind": kind}
+        return query(g, lambda c: new_entry(c, g, row)), None
 
 
 def update(g, by, slug, text, summary=None):
@@ -71,78 +152,81 @@ def update(g, by, slug, text, summary=None):
         return None, " ".join(bad)
     with locked(g):
         idx = index(g)
-        entry = next((e for e in idx if e.get("slug") == slug), None)
-        if entry is None:
+        if slug not in {e["slug"] for e in idx}:
             return None, f"There is no document {slug}; the documents are: {', '.join(e['slug'] for e in idx) or 'none'}."
-        entry.update(updated_by=by, updated_at=now(), **({"summary": str(summary).strip()[:300]} if summary else {}))
         save(folder(g) / f"{slug}.md", str(text))
-        save(folder(g) / "index.json", json.dumps(idx, indent=1) + "\n")
-    return entry, None
+
+        def go(c):
+            with c:
+                c.execute("UPDATE docs SET updated_by = ?, updated_at = ?, summary = coalesce(?, summary) WHERE slug = ?",
+                          (by, now(), str(summary).strip()[:300] if summary else None, slug))
+            return db.rows(c, f"SELECT {ENTRY} FROM docs WHERE slug = ?", (slug,))[0]
+        return db.with_task(g, go), None
 
 
-def notes(g):
-    """The task's notes as they stand: the newest line per id of notes.jsonl ({id, at, by, body, status, file, line}),
-    deleted ones left out."""
-    rows = {}
-    try:
-        lines = (Path(g) / "notes.jsonl").read_text().splitlines()
-    except OSError:
-        lines = []
-    for line in lines:
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(row, dict) and isinstance(row.get("id"), str):
-            rows[row["id"]] = row
-    return [r for r in rows.values() if r.get("status") != "deleted"]
-
-
-def note_write(g, row):
-    with open(Path(g) / "notes.jsonl", "a") as f:
-        f.write(json.dumps(row, ensure_ascii=False) + "\n")
-    return row, None
-
-
-def note_add(g, by, body, file=None, line=None):
-    """A note on the task, or on one line of a file in the task's folder; open until it is done. (row, None) or (None, why)."""
-    import comments
-    body = str(body or "").strip()
-    if not body or len(body) > NOTE_MAX:
-        return None, f"A note needs words, and not more than {NOTE_MAX} characters."
-    if file is not None or line is not None:
-        lines, why = comments.lines_of(g, str(file), None) if file else (None, "no file")
-        if why or type(line) is not int or not 1 <= line <= len(lines):
-            return None, "A note on a file belongs to a line of a file in the task's folder, as app/src/a.ts and 12."
+def rename(g: Path, by: str, slug: str, title: str) -> tuple:
+    title = str(title or "").strip()[:120]
+    if not title:
+        return None, "A document needs a title."
     with locked(g):
-        ids = [int(n["id"][1:]) for n in notes(g) if re.fullmatch(r"n\d+", n["id"])]
-        return note_write(g, {"id": f"n{max(ids, default=0) + 1}", "at": now(), "by": by, "body": body, "status": "open",
-                              **({"file": file, "line": line} if file else {})})
+        if slug not in {e["slug"] for e in index(g)}:
+            return None, f"There is no document {slug}."
+
+        def go(c: db.sqlite3.Connection) -> dict:
+            with c:
+                c.execute("UPDATE docs SET title = ?, updated_by = ?, updated_at = ? WHERE slug = ?",
+                          (title, by, now(), slug))
+            return db.rows(c, f"SELECT {ENTRY} FROM docs WHERE slug = ?", (slug,))[0]
+        return db.with_task(g, go), None
 
 
-def note_do(g, id, action, text=""):
-    """done, reopen, delete or edit (with text): a new line for the note; (row, None) or (None, why)."""
-    if action == "edit" and not (str(text or "").strip() and len(text) <= NOTE_MAX):
-        return None, f"A note needs words, and not more than {NOTE_MAX} characters."
-    change = {"done": {"status": "done"}, "reopen": {"status": "open"}, "delete": {"status": "deleted"}, "edit": {"body": str(text or "").strip()}}.get(action)
-    if change is None:
-        return None, "That action is not known."
-    with locked(g):
-        row = next((n for n in notes(g) if n["id"] == id), None)
-        return note_write(g, {**row, **change}) if row else (None, f"There is no note {id}.")
+def removable(g: Path, slug: str) -> str | None:
+    entry = next((e for e in index(g) if e["slug"] == slug), None)
+    if entry is None:
+        return f"There is no document {slug}."
+    used = db.with_task(g, lambda c: db.rows(c, "SELECT id FROM steps WHERE handoff_doc = ?", (slug,)))
+    if entry["kind"] == "handoff" or used:
+        return f"{entry['title']} is a step's handoff; the next step and Publish read it, so it stays."
+    return None
+
+
+def drop(g: Path, slug: str) -> None:
+    def go(c: db.sqlite3.Connection) -> None:
+        with c:
+            c.execute("DELETE FROM docs WHERE slug = ?", (slug,))
+    db.with_task(g, go)
+
+
+ADDRESS = re.compile(r"doc:([a-z0-9-]+)(?:#(?:L(\d+)(?:-L(\d+))?|([a-z0-9-]+)))?")
+
+
+def at_address(g: Path, address: str) -> tuple:
+    m = ADDRESS.fullmatch(str(address))
+    if not m:
+        return None, "A document address is doc:<slug>, doc:<slug>#<heading>, doc:<slug>#L12 or doc:<slug>#L12-L20."
+    slug, first, last, heading = m.groups()
+    if slug not in {e["slug"] for e in index(g)}:
+        return None, f"There is no document {slug}."
+    text = (folder(g) / f"{slug}.md").read_text(errors="replace")
+    if not first:
+        return {"slug": slug, "heading": heading, "text": text}, None
+    lines, a, b = text.splitlines(), int(first), int(last or first)
+    if not 1 <= a <= b <= len(lines):
+        return None, f"{slug} has lines 1 to {len(lines)}."
+    return {"slug": slug, "line": a, "end_line": b, "text": "\n".join(lines[a - 1:b])}, None
 
 
 def main(argv):
     cmd, g = (argv[0], Path(argv[1])) if len(argv) >= 2 else ("", None)
-    if cmd in ("list", "notes") and len(argv) == 2:
-        print(json.dumps(index(g) if cmd == "list" else notes(g)))
+    if cmd == "list" and len(argv) == 2:
+        print(json.dumps(index(g)))
         return 0
     if cmd == "add" and len(argv) in (5, 6, 7):
         out, why = add(g, argv[2], argv[3], argv[4], *argv[5:])
     elif cmd == "update" and len(argv) in (5, 6):
         out, why = update(g, argv[2], argv[3], argv[4], argv[5] if len(argv) == 6 else None)
     else:
-        print(__doc__, file=sys.stderr)
+        print(USAGE, file=sys.stderr)
         return 2
     print(json.dumps(out if out else {"problems": [why]}))
     return 0 if out else 1

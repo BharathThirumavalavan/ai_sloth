@@ -1,8 +1,5 @@
 'use strict';
-// The command palette: ctrl+shift+p lists the window's commands with their keys, ctrl+p the task's files; a leading
-// ">" asks for commands. ↑ and ↓ pick a row, Enter runs it, Esc closes it.
 const Palette = (() => {
-  // The query's letters in order in the text; lower is better: where the match starts, and the letters skipped inside it.
   function fuzzy(text, query) {
     const t = text.toLowerCase();
     let at = -1, first = -1, skipped = 0;
@@ -22,7 +19,7 @@ const Palette = (() => {
     const box = h('div', { class: 'max-h-80 overflow-y-auto' });
     const d = M3.dialog({ onClose: () => { d.remove(); picked?.run(); } });
     d.id = 'palette';
-    d.firstElementChild.classList.replace('items-center', 'items-start');  // at the top, under the title bar, as VS Code's
+    d.firstElementChild.classList.replace('items-center', 'items-start');
     d.panel.prepend(field, box);
     const run = (row) => { picked = row; d.closeDialog(); };
     function paint() {

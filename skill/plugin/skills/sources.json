@@ -1,0 +1,36 @@
+{
+  "description": "Every skill and agent bundled in ai_sloth, where it came from, and its licence. ai_sloth loads only these folders (no outside skills or plugins). The 'install skill' action adds a row here when the user installs a new one.",
+  "sources": {
+    "pstack": { "repo": "https://github.com/michael-denyer/pstack-claude", "commit": "058a34816dd7dc61e0a8221c7099bc64364a2577", "version": "0.9.83", "path": "skills/<name>, agents/<name>.md (inside the plugin)", "license": "MIT (licenses/pstack-MIT.txt; original pstack by Lauren Tan, some skills by Cursor, see the repo's NOTICE.md)" },
+    "ponytail": { "repo": "https://github.com/DietrichGebert/ponytail", "commit": "2961b52fc1fe6a5a87c7a959a79512e5c2f3ffe5", "version": "5.2.0", "path": "skills/<name>", "license": "MIT (licenses/ponytail-MIT.txt)" },
+    "superpowers": { "repo": "https://github.com/obra/superpowers", "commit": "22f0b463e7a5e579904dd6211a520321035526f7", "path": "skills/<name>", "license": "MIT (licenses/superpowers-MIT.txt)" },
+    "user": { "repo": "", "path": "~/.claude/skills/<name> on the user's machine", "license": "the user's own" },
+    "ai_sloth": { "repo": "", "path": "written for ai_sloth", "license": "ai_sloth's" }
+  },
+  "skills": [
+    { "name": "architect", "source": "pstack", "changed": "effort paragraph replaced: the step file sets model and effort (no pstack effort agents)" },
+    { "name": "blast-radius", "source": "pstack", "changed": "" },
+    { "name": "how", "source": "pstack", "changed": "effort paragraph replaced: the step file sets model and effort (no pstack effort agents)" },
+    { "name": "principle-prove-it-works", "source": "pstack", "changed": "" },
+    { "name": "principle-subtract-before-you-add", "source": "pstack", "changed": "" },
+    { "name": "principle-test-behavior-not-implementation", "source": "pstack", "changed": "" },
+    { "name": "tdd", "source": "pstack", "changed": "" },
+    { "name": "technical-writing", "source": "pstack", "changed": "" },
+    { "name": "thermo-nuclear-code-quality-review", "source": "pstack", "changed": "" },
+    { "name": "thermo-nuclear-review", "source": "pstack", "changed": "" },
+    { "name": "thermos", "source": "pstack", "changed": "helper agents named ai-sloth:… instead of pstack:…" },
+    { "name": "unslop", "source": "pstack", "changed": "" },
+    { "name": "why", "source": "pstack", "changed": "effort paragraph replaced (no pstack effort agents); inside ai_sloth it finds no outside tool servers and uses git history only" },
+    { "name": "ponytail", "source": "ponytail", "changed": "" },
+    { "name": "ponytail-review", "source": "ponytail", "changed": "" },
+    { "name": "brainstorming", "source": "superpowers", "changed": "ends with the handoff skill instead of superpowers:writing-plans" },
+    { "name": "systematic-debugging", "source": "superpowers", "changed": "points to tdd and principle-prove-it-works instead of superpowers skills" },
+    { "name": "coding-discipline", "source": "user", "changed": "removed the Sense-only references/repos/agent-builder.md" },
+    { "name": "dehallucination-check", "source": "user", "changed": "" },
+    { "name": "handoff", "source": "ai_sloth", "changed": "" }
+  ],
+  "agents": [
+    { "name": "thermo-nuclear-review-subagent", "source": "pstack", "changed": "named ai-sloth:… in its own text" },
+    { "name": "thermo-nuclear-code-quality-review-subagent", "source": "pstack", "changed": "named ai-sloth:… in its own text" }
+  ]
+}

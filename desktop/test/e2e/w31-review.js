@@ -1,7 +1,3 @@
-// W31: a code review from both ends. A stand-in tester calls the engine's real tools through its own tool server
-// (submit_review, reply_to_comment, delete_comment, read_comments); the user acts on the comments in the change (the
-// diff) with the editor's menu and the card's buttons. Covers what W21 leaves: Close and Cancel on a review comment,
-// Add comment, Add info and Cancel in the diff, and what the agent reads back. Run alone: E2E_ONLY=w31-review
 module.exports = (step, T) => {
   const { assert, fs, path, fx, tool } = T;
   const FILE = path.join(fx.g, 'comments.jsonl');
@@ -9,6 +5,11 @@ module.exports = (step, T) => {
   const now = (id) => rows().filter((r) => r.id === id).at(-1);
   const wait = async (what, f) => { for (let i = 0; i < 150; i++) { if (f()) return; await T.sleep(100); } assert.fail(`timed out: ${what}`); };
   const { commentCard: CARD, pressOnComment: press } = T;
+  const FINDING = (id) => `[data-finding="${id}"]`;
+  const pressFinding = async (id, label) => {
+    await T.js(`openFindings()`);    await T.until(`finding ${id} in Review comments`, `!!document.querySelector('${FINDING(id)}')`, 10000);
+    await T.js(`[...document.querySelectorAll('${FINDING(id)} button')].find((b) => b.textContent === ${JSON.stringify(label)}).click()`);
+  };
   const json = (r) => { assert.ok(!r.error, r.text); return JSON.parse(r.text); };
   const inDiff = (id) => `[...document.querySelectorAll('.monaco-diff-editor .cm-card')].some((c) => c.dataset.comment === '${id}' && c.getClientRects().length)`;
   const diffSide = (before) => `D.diff.${before ? 'getOriginalEditor' : 'getModifiedEditor'}()`;
@@ -21,11 +22,10 @@ module.exports = (step, T) => {
     await T.js(`[...document.querySelectorAll('#grp-changes .scm-file')].find((f) => f.dataset.path === 'app/reminders.js').click()`);
     await T.until('its change shows', `!!D.diff?.getModifiedEditor().getModel()?.getValue().includes('currentTechnicians')`, 15000);
   };
-  // the editor's right-click menu item, on a line of one side of the change, then words typed into the box under it
   const fromMenu = async (action, line, words, before = false) => {
     await T.js(`const ed = ${diffSide(before)}; ed.revealLine(${line}); ed.setPosition({ lineNumber: ${line}, column: 1 }); ed.getAction('${action}').run()`);
     await T.until('the box under the line', `!!document.querySelector('.monaco-diff-editor .rv-edit textarea')`);
-    if (words != null) await T.js(`const t = document.querySelector('.monaco-diff-editor .rv-edit textarea'); t.value = ${JSON.stringify(words)}; [...document.querySelectorAll('.monaco-diff-editor .rv-edit .rv-ok')].at(-1).click()`);
+    if (words != null) await T.js(`const t = document.querySelector('.monaco-diff-editor .rv-edit textarea'); t.value = ${JSON.stringify(words)}; t.dispatchEvent(new Event('input')); [...document.querySelectorAll('.monaco-diff-editor .rv-edit .rv-ok')].at(-1).click()`);
   };
 
   step('w31 an agent\'s submit_review puts each finding on its line in the change, the info one with Delete only', async () => {
@@ -40,8 +40,8 @@ module.exports = (step, T) => {
     await openChange();
     await T.until('both findings show in the change', `${inDiff(k1)} && ${inDiff(k2)}`, 15000);
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('${CARD(k1)} button, ${CARD(k2)} button')].map(${T.buttonWords})`),
-      ['Resolve', 'Close', 'Cancel', 'Assign', 'Reply', 'Delete'], 'a review finding has the five actions, an info one Delete');
-    assert.match(await T.text(CARD(k1)), /Tester.*Name the list of technicians\./s, 'who wrote it and its words');
+      ['Delete'], 'a review finding in the diff has no buttons (they are in Review comments), an info one Delete');
+    assert.match(await T.text(CARD(k1)), /Tester · .*open.*Name the list of technicians\./s, 'who wrote it, when, its status and its words');
     await T.shot('w31-review-in-diff');
   });
 
@@ -55,26 +55,32 @@ module.exports = (step, T) => {
     assert.equal(now(k2).status, 'deleted');
   });
 
-  step('w31 Close on a review comment asks for an optional note, then closes it and keeps the note as a reply; the agent reads both', async () => {
-    await press(k1, 'Close');
-    await T.until('the Close box', `!!document.querySelector('${CARD(k1)} textarea[aria-label="How to fix (optional)"]')`);
-    await T.js(`document.querySelector('${CARD(k1)} textarea[aria-label="How to fix (optional)"]').value = 'Kept as it is: the name is clear'`);
-    await press(k1, 'Close');
-    await wait('closed with the note', () => now(k1).status === 'closed' && now(k1).replies.at(-1)?.body === 'Kept as it is: the name is clear');
-    await T.until('it leaves its line', `!${inDiff(k1)}`, 15000);
+  step('w31 Review comments opens beside the diff; Close comment there closes the finding; the agent reads it', async () => {
+    await pressFinding(k1, 'Close comment');
+    await wait('closed', () => now(k1).status === 'closed');
+    await T.until('it leaves its line, its chip says closed', `!${inDiff(k1)} && document.querySelector('${FINDING(k1)} [data-role]')?.textContent === 'closed'`, 15000);
+    assert.equal(await T.js(`return !!document.querySelector('#diff-body .monaco-diff-editor') && document.querySelector('#diff-body').getClientRects().length > 0`), true, 'the diff stays on screen beside the list');
+    await T.shot('w31-review-list');
     const read = json(tool('tester', 'read_comments', { target: 'r1' }));
-    const seen = read.find((c) => c.id === k1);
-    assert.deepEqual([seen.status, seen.replies.map((r) => [r.by, r.body])], ['closed', [['agent:tester', 'It holds every active technician.'], ['user', 'Kept as it is: the name is clear']]]);
+    assert.equal(read.find((c) => c.id === k1).status, 'closed');
   });
 
-  step('w31 Add comment in the change\'s menu keeps a review comment on the new side; Cancel on its card cancels it at once', async () => {
+  step('w31 Add comment in the change\'s menu keeps a review comment on the new side; Close comment in Review comments closes it', async () => {
     await fromMenu('sloth.comment-add', 4, 'Is an empty crew possible here?');
     await wait('kept by the user on the new side', () => rows().some((r) => r.by === 'user' && r.line === 4 && r.side === 'new' && r.kind === 'review' && r.body === 'Is an empty crew possible here?'));
     const id = rows().find((r) => r.body === 'Is an empty crew possible here?').id;
     await T.until('it shows in the change', inDiff(id), 15000);
-    await press(id, 'Cancel');
-    await wait('cancelled', () => now(id).status === 'cancelled');
+    await pressFinding(id, 'Close comment');
+    await wait('closed', () => now(id).status === 'closed');
     await T.until('it leaves its line', `!${inDiff(id)}`, 15000);
+  });
+
+  step('w31 a "comment" chat item is an outlined card with a status chip and Open the finding, never a message bubble', async () => {
+    const got = await T.js(`const el = buildItem({ type: 'comment', at: '2026-12-05T11:40:00Z', comments: [{ id: 'kx', file: 'app/reminders.js', line: 8, level: 'minor', body: 'Unused import.', status: 'resolved' }] }).el;
+      document.body.append(el); const c = el.querySelector('.cm-chat');
+      const out = [c.querySelector('[data-role]').textContent, [...c.querySelectorAll('button')].at(-1).textContent, !!el.querySelector('.bubble'), getComputedStyle(c).borderTopStyle, c.querySelector('.md').textContent];
+      el.remove(); return out;`);
+    assert.deepEqual(got, ['sent to chat · waiting', 'Open the finding', false, 'solid', 'Unused import.']);
   });
 
   step('w31 Add info on the old side of the change keeps an information comment there; Delete removes it', async () => {
@@ -82,7 +88,7 @@ module.exports = (step, T) => {
     await wait('an info comment on the old side', () => rows().some((r) => r.by === 'user' && r.side === 'old' && r.kind === 'info' && r.body === 'This read the first technician only.'));
     const id = rows().find((r) => r.body === 'This read the first technician only.').id;
     await T.until('it shows on the old side', `[...document.querySelectorAll('.monaco-diff-editor .editor.original .cm-card')].some((c) => c.dataset.comment === '${id}')`, 15000);
-    assert.equal(await T.js(`return [...document.querySelectorAll('.monaco-diff-editor .cm-card')].find((c) => c.dataset.comment === '${id}').querySelector('article .icon').textContent`), 'info', 'the user\'s own info comment has the plain info icon, not SonarQube\'s');
+    assert.equal(await T.js(`return [...document.querySelectorAll('.monaco-diff-editor .cm-card')].find((c) => c.dataset.comment === '${id}').querySelector('article .icon').textContent`), 'info', 'an info comment has the plain info icon');
     await T.shot('w31-info-old-side');
     await press(id, 'Delete');
     await wait('deleted', () => now(id).status === 'deleted');
@@ -92,7 +98,7 @@ module.exports = (step, T) => {
   step('w31 Cancel in the box under a line keeps nothing and closes the box', async () => {
     const before = rows().length;
     await fromMenu('sloth.comment-add', 5, null);
-    await T.js(`document.querySelector('.monaco-diff-editor .rv-edit textarea').value = 'Never kept'; document.querySelector('.monaco-diff-editor .rv-edit [data-act="cancel"]').click()`);
+    await T.js(`const t = document.querySelector('.monaco-diff-editor .rv-edit textarea'); t.value = 'Never kept'; t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
     await T.until('the box is gone', `!document.querySelector('.monaco-diff-editor .rv-edit')`, 5000);
     await T.sleep(800);
     assert.equal(rows().length, before, 'nothing written');

@@ -1,10 +1,9 @@
-// M3 buttons scaled down for a desktop: 28px buttons and icon buttons; 48px ones only in a page's floating button groups.
 (function (root) {
   const { h, icon, morphCorners, pressMorph, tooltip, SHAPE } = root.M3;
 
   const BUTTON = {
     filled: 'border-0 bg-primary text-on-primary hover:shadow-level-1',
-    tonal: 'border-0 bg-secondary-container text-on-secondary-container hover:shadow-level-1',
+    tonal: 'border-0 bg-primary-container text-on-primary-container hover:shadow-level-1',
     elevated: 'border-0 bg-surface-container-low text-primary shadow-level-1 hover:shadow-level-2',
     outlined: 'border border-outline-variant bg-transparent text-on-surface-variant disabled:border-on-surface/12',
     error: 'border border-error bg-transparent text-error disabled:border-on-surface/12',
@@ -25,19 +24,19 @@
       class: `${BASE} ${BUTTON[variant]} ${disabledLook} ${variant === 'floating' ? SHAPE.floating : SHAPE.rest} gap-2 text-label-large ${sized.box} ${name ? sized.withIcon : ''}` },
     name && icon(name, { size: 18 }), text);
     el.setLabel = (next) => { text.textContent = next; };
-    return variant === 'floating' ? el : pressMorph(el);  // a floating button keeps its shape, as a FAB does
+    return variant === 'floating' ? el : pressMorph(el);
   }
 
   const ICON_BUTTON = {
     standard: { off: 'border-0 bg-transparent text-on-surface-variant', on: 'border-0 bg-transparent text-primary', disabled: 'disabled:border-on-surface/12' },
     filled: { off: 'border-0 bg-surface-container-highest text-primary', on: 'border-0 bg-primary text-on-primary', plain: 'border-0 bg-primary text-on-primary', disabled: FILLED_DISABLED },
-    tonal: { off: 'border-0 bg-surface-container-highest text-on-surface-variant', on: 'border-0 bg-secondary-container text-on-secondary-container', plain: 'border-0 bg-secondary-container text-on-secondary-container', disabled: FILLED_DISABLED },
+    tonal: { off: 'border-0 bg-surface-container-highest text-on-surface-variant', on: 'border-0 bg-primary-container text-on-primary-container', plain: 'border-0 bg-primary-container text-on-primary-container', disabled: FILLED_DISABLED },
     outlined: { off: 'border border-outline-variant bg-transparent text-on-surface-variant', on: 'border-0 bg-inverse-surface text-inverse-on-surface', disabled: 'disabled:border-on-surface/12' },
-    quiet: { off: 'border-0 bg-transparent text-on-surface-variant', on: 'border-0 bg-secondary-container text-on-secondary-container', disabled: 'disabled:border-on-surface/12' },
+    quiet: { off: 'border-0 bg-transparent text-on-surface-variant', on: 'border-0 bg-primary-container text-on-primary-container', disabled: 'disabled:border-on-surface/12' },
   };
   function iconButton({ icon: name, label, variant = 'standard', toggle = false, selected = false, size = 28, disabled, onClick } = {}) {
     const look = ICON_BUTTON[variant];
-    const glyphOf = (n) => (typeof n === 'string' ? icon(n, { size: size >= 48 ? 24 : size >= 32 ? 20 : 18 }) : n);  // or a drawing of its own (the window's buttons)
+    const glyphOf = (n) => (typeof n === 'string' ? icon(n, { size: size >= 48 ? 24 : size >= 32 ? 20 : 18 }) : n);
     let glyph = glyphOf(name), shown = name;
     const el = h('button', { type: 'button', disabled, 'aria-label': label, 'data-variant': variant,
       class: `${BASE} ${size >= 48 ? 'size-12' : size >= 32 ? 'size-8' : 'size-7'} ${look.disabled}` }, glyph);
@@ -56,9 +55,8 @@
       if (toggle) morphCorners(el, () => paint(el.getAttribute('aria-pressed') !== 'true'));
       onClick?.(e);
     });
-    // the same button in a new state: its corners and colours move there instead of a new button jumping in
     el.set = ({ selected: on, icon: next, label: words, disabled: off } = {}) => {
-      if (next != null && next !== shown) {  // a name changes the glyph's text; a drawing (a progress circle) takes its place
+      if (next != null && next !== shown) {
         if (typeof next === 'string' && typeof shown === 'string') glyph.textContent = next; else { const g2 = glyphOf(next); glyph.replaceWith(g2); glyph = g2; }
         shown = next;
       }
@@ -70,33 +68,35 @@
     return pressMorph(el);
   }
 
-  // M3 Expressive's connected button group: one elevated pill; the buttons touch, their inner corners tighter (theme.css).
   const buttonGroup = ({ buttons = [], label } = {}) =>
     h('div', { role: 'group', 'aria-label': label, class: 'button-group inline-flex items-center gap-0.5 rounded-full bg-surface-container-high p-1 shadow-level-2' }, buttons);
 
-  // A small floating bar of worded actions, the chat's Latest pill's look (a selection's Copy all and Copy to notepad).
-  // A press keeps the page's selection.
+  function splitButton({ label, icon: name, disabled, onClick, menuLabel, items = [] } = {}) {
+    const lead = pressMorph(button({ label, icon: name, disabled, onClick }), ['14px', '8px', '8px', '14px']);
+    const arrow = pressMorph(iconButton({ icon: 'keyboard_arrow_down', label: menuLabel, variant: 'filled', disabled,
+      onClick: () => root.M3.menu({ label: menuLabel, items }).open(arrow, { align: 'end' }) }), ['8px', '14px', '14px', '8px']);
+    arrow.setAttribute('aria-haspopup', 'menu');
+    return h('div', { class: 'split-button flex gap-0.5' }, lead, arrow);
+  }
+
   function actionPill({ actions = [], label } = {}) {
-    const el = h('div', { role: 'toolbar', 'aria-label': label, class: 'inline-flex h-8 items-center gap-0.5 rounded-small bg-surface-container-high px-1 font-sans shadow-level-2' },
-      actions.flatMap((a, i) => {
-        const b = button({ label: a.label, icon: a.icon, variant: 'quiet', onClick: a.onClick });
+    const el = h('div', { role: 'toolbar', 'aria-label': label, class: 'inline-flex h-8 items-center gap-0.5 rounded-full bg-surface-container-high px-1 font-sans shadow-level-2' },
+      actions.flatMap((a) => {
+        const b = iconButton({ label: a.label, icon: a.icon, onClick: a.onClick });
         b.dataset.act = a.id;
         b.addEventListener('mousedown', (e) => e.preventDefault());
-        return [i ? h('span', { class: 'h-4 w-px bg-outline-variant', 'aria-hidden': 'true' }) : null, b];
+        return [a.split ? h('span', { class: 'mx-0.5 h-4 w-px bg-outline-variant', 'aria-hidden': 'true' }) : null, b];
       }));
     return el;
   }
 
-  // M3's floating action button: 56px, the large corner, raised; a surface FAB, so nothing is highlighted at rest.
   function fab({ icon: name, label, disabled, onClick } = {}) {
     const glyph = icon(name, { size: 24 });
     const el = h('button', { type: 'button', disabled, 'aria-label': label, onclick: onClick, 'data-variant': 'fab',
-      class: `${BASE} ${SHAPE.floating} size-14 border-0 bg-surface-container-high text-primary shadow-level-3 hover:shadow-level-4 ${FILLED_DISABLED}` }, glyph);
+      class: `${BASE} ${SHAPE.floating} size-14 border-0 bg-primary text-on-primary shadow-level-3 hover:shadow-level-4 ${FILLED_DISABLED}` }, glyph);
     if (label) tooltip(el, label);
     return el;
   }
-  // A page's edit spot (M3 menus): at rest the edit FAB; editing, a filled Save and a ⋮ whose menu (M3.menu items, plain)
-  // opens upward; a question { text, answers: icon buttons } asks in the same spot, its words above one joined pill. id names the buttons' data-act: <id>-edit, -save, -more.
   function editActions({ id, label, editing = false, disabled, saveTitle, onEdit, onSave, menu: items = [], question } = {}) {
     if (question) {
       return h('div', { role: 'group', 'aria-label': question.text, class: 'flex flex-col items-end gap-2' },
@@ -118,5 +118,18 @@
     return h('div', { class: 'flex items-center gap-3' }, save, buttonGroup({ buttons: [more] }));
   }
 
-  Object.assign(root.M3, { button, iconButton, buttonGroup, actionPill, fab, editActions });
+  function fabMenu({ label, items = [] } = {}) {
+    const panel = h('div', { role: 'menu', 'aria-label': label, class: 'fab-menu flex flex-col items-center gap-2 pb-2' });
+    let close = null;
+    panel.append(...items.map((it) => {
+      const b = iconButton({ icon: it.icon, label: it.label, variant: 'tonal', size: 40, onClick: () => { close?.(); it.onClick?.(); } });
+      b.setAttribute('role', 'menuitem');
+      if (it.value) b.dataset.act = it.value;
+      b.classList.add('shadow-level-2');
+      return b;
+    }));
+    return { el: panel, open: (anchor) => { close = root.M3.popover(panel, anchor, { side: 'above', align: 'center' }); requestAnimationFrame(() => panel.querySelector('button')?.focus()); } };
+  }
+
+  Object.assign(root.M3, { button, iconButton, buttonGroup, splitButton, actionPill, fab, fabMenu, editActions });
 })(window);
