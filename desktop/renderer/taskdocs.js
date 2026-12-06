@@ -139,29 +139,26 @@ async function paintDocTab(t, host) {
     Tabs.repaint(`taskdoc:${t.slug}`);
     return;
   }
-  if (s.draft != null) { host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col' }, docWriter(t.slug, s))); return; }
+  const d = tdDoc(t.slug), title = titleLine(d?.title || t.slug);
+  if (s.draft != null) { host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col' }, title, docWriter(t.slug, s))); return; }
   if (s.comments) { host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col' }, await docLines(t.slug, s.text))); return; }
-  const d = tdDoc(t.slug);
   const page = h('div', { class: 'fv-md md min-h-0 flex-1 overflow-auto' }, h('div', { class: 'doc-meta mb-2 font-sans text-label-small text-on-surface-variant', text: d ? `${tdWho(d.by)} · ${tdWhen(d.at)}${d.updated_by ? ` · changed by ${tdWho(d.updated_by)} ${tdWhen(d.updated_at)}` : ''}` : '' }),
     MD.markdown(s.text).map((n) => Files.dom(n)));
-  host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col' }, page));
+  host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col' }, title, page));
   Figure.drawAll(page);
 }
 function docWriter(slug, s) {
-  const text = h('textarea', { class: 'fv-edit', spellcheck: 'false', wrap: 'soft', 'aria-label': `The text of the doc ${slug}` });
-  text.value = s.draft;
-  text.addEventListener('input', () => { s.draft = text.value; });
-  text.addEventListener('keydown', (e) => {
-    const save = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's';
-    if (save || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (save) saveDoc(slug); else editDoc(slug, false); }
-  });
-  requestAnimationFrame(() => text.focus({ preventScroll: true }));
-  return h('form', { class: 'fv fv-form', 'aria-label': `Edit the doc ${slug}`, onsubmit: (e) => { e.preventDefault(); saveDoc(slug); } },
-    h('div', { class: 'fv-body fv-edit-box' }, text),
+  if (!s.writer) {
+    s.box = h('div', { class: 'min-h-0 flex-1 overflow-hidden' });
+    s.writer = Editor.writer(s.box, s.draft, { label: `The text of the doc ${slug}`, onChange: (text) => { s.draft = text; }, onSave: () => saveDoc(slug), onRevert: () => editDoc(slug, false) });
+  }
+  return h('div', { class: 'flex min-h-0 flex-1 flex-col', 'aria-label': `Edit the doc ${slug}` }, s.box,
     h('div', { class: 'fv-foot' }, h('span', { class: 'fv-said-line bad', role: 'alert', text: s.said || '' })));
 }
+const endWriting = (s) => { s.writer?.dispose(); s.writer = s.box = null; };
 function editDoc(slug, on) {
   const s = TD.open.get(slug);
+  endWriting(s);
   Object.assign(s, { draft: on ? s.text : null, said: '' });
   Tabs.repaint(`taskdoc:${slug}`);
 }
@@ -170,6 +167,7 @@ async function saveDoc(slug) {
   if (s?.draft == null) return;
   const r = await api.call('taskdoc_save', { slug, text: s.draft });
   if (!r?.ok) { s.said = `Not saved: ${r?.error || 'it could not be written.'}`; Tabs.repaint(`taskdoc:${slug}`); return; }
+  endWriting(s);
   Object.assign(s, { text: s.draft, draft: null, said: '' });
   Tabs.repaint(`taskdoc:${slug}`);
   TD.key = '';
@@ -185,6 +183,10 @@ addEventListener('DOMContentLoaded', () => {
     b.append(M3.icon('add', { size: 18 }));
     b.addEventListener('click', (e) => { e.stopPropagation(); f(); });
   }
+  $('#grp-taskdocs').addEventListener('contextmenu', (e) => {
+    const row = e.target.closest('[data-id]'), d = row && tdDoc(row.dataset.id);
+    if (d) rowMenu(e, row, `Actions on ${d.title}`, [{ value: 'rename', label: 'Rename', icon: 'edit', disabled: true }, { value: 'delete', label: 'Delete', icon: 'delete', disabled: true }]);
+  });
   REFS.open.note = openNote;
   REFS.open.doc = (slug, how) => openDoc(slug, false, how);
   Panes.reloads(['taskdocs', 'tasknotes'], refreshTaskDocs);

@@ -453,7 +453,7 @@ async function mountCode(g, body, tab, rt) {
   const monaco = await Editor.load();
   if (!body.isConnected) return;
   if (!rt.model) {
-    rt.model = monaco.editor.createModel(rt.r.text, rt.r.prose ? 'plaintext' : undefined, monaco.Uri.from({ scheme: tab.kind, path: `/${rt.r.path}` }));
+    rt.model = monaco.editor.createModel(rt.r.text, undefined, monaco.Uri.from({ scheme: tab.kind, path: `/${rt.r.path}` }));
     rt.saved = rt.model.getAlternativeVersionId();
     rt.model.onDidChangeContent(() => { keepEdited(tab.key); paintTabs(); tabKind(tab).changed?.(tab, rt); });
   }
@@ -461,7 +461,7 @@ async function mountCode(g, body, tab, rt) {
   if (g.codeFor && g.codeFor !== rt && g.codeFor.model && !g.codeFor.model.isDisposed()) g.viewStates[g.codeKey] = ed.saveViewState();
   body.replaceChildren(g.codeEl);
   ed.setModel(rt.model);
-  ed.updateOptions({ readOnly: !rt.editable, ...(rt.r.prose ? Editor.PROSE : Editor.CODE) });
+  ed.updateOptions({ readOnly: !rt.editable });
   if (g.viewStates[tab.key]) ed.restoreViewState(g.viewStates[tab.key]);
   g.codeFor = rt;
   g.codeKey = tab.key;
@@ -529,6 +529,8 @@ async function paintFileTab(tab, { group }) {
     if (r.error) return g.fileBody.replaceChildren(h('div', { class: 'empty', text: r.error }));
     g.doc = r.binary ? null : r;
     g.find = Files.view(g.fileBody, r, { code: r.binary ? null : (body) => mountCode(g, body, tab, rt), onPreview: colourPreview, mode: rt.mode });
+    const head = tabKind(tab).head?.(tab);
+    if (head) g.fileBody.querySelector('.fv').prepend(head);
     rt.foots = rt.foots || {};
     g.fileBody.querySelector('.fv').append(rt.foots[g.id] = rt.foots[g.id] || saveFoot(tab, rt, g.id));
     return null;
@@ -634,20 +636,31 @@ function askName(headline, value, done, run) {
 }
 const newFolder = (at) => askName('New folder', at, 'Create', (name) => api.call('files_new', { path: name, folder: true }));
 
+function confirmDelete(name, body, run) {
+  const d = M3.dialog({ icon: 'delete', headline: `Delete ${name}?`, body, onClose: () => d.remove(),
+    actions: [cancelButton(() => d), M3.button({ label: 'Delete', onClick: () => { d.closeDialog(); return run(); } })] });
+  d.openDialog();
+}
 function deleteFile(path, folder) {
   const busy = unsaved(path);
   if (busy) return status(`Not deleted: ${busy}`, 'bad');
-  const d = M3.dialog({ icon: 'delete', headline: `Delete ${base(path)}?`, onClose: () => d.remove(),
-    body: `${folder ? 'The folder and all it holds go' : 'It goes'} to ai_sloth's backups folder, out of the task's folder; nothing is erased.`,
-    actions: [cancelButton(() => d), M3.button({ label: 'Delete', onClick: async () => {
-      const r = await api.call('files_delete', { path });
-      d.closeDialog();
-      if (r.error) return status(`Not deleted: ${r.error}`, 'bad');
-      closeUnder(path);
-      S.filesTree.refresh();
-      return status(`Deleted ${path}. Kept in ${r.kept}.`, 'ok');
-    } })] });
-  d.openDialog();
+  return confirmDelete(base(path), `${folder ? 'The folder and all it holds go' : 'It goes'} to ai_sloth's backups folder, out of the task's folder; nothing is erased.`, async () => {
+    const r = await api.call('files_delete', { path });
+    if (r.error) return status(`Not deleted: ${r.error}`, 'bad');
+    closeUnder(path);
+    S.filesTree.refresh();
+    return status(`Deleted ${path}. Kept in ${r.kept}.`, 'ok');
+  });
+}
+const rowMenu = (e, row, label, items) => { e.preventDefault(); M3.menu({ label, items }).open(row, M3.atPointer(e)); };
+
+function titleLine(title, rename, inset = true) {
+  const f = M3.textField({ label: 'Title', value: title, variant: 'heading' }), input = f.input;
+  f.classList.add('title-line', 'shrink-0', 'pt-4', 'pb-2', ...(inset ? ['px-6'] : []));
+  if (!rename) { input.readOnly = true; return f; }
+  input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') input.value = title; if (e.key === 'Enter' || e.key === 'Escape') input.blur(); });
+  input.addEventListener('blur', () => { const to = input.value.trim(); if (to && to !== title) rename(to); else input.value = title; });
+  return f;
 }
 
 function fileMenu(path, folder, row) {

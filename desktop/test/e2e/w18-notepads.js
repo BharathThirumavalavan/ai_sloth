@@ -74,9 +74,9 @@ module.exports = (step, T) => {
     await T.until('an editor tab holds the file\'s text', `activeTab()?.key === ${JSON.stringify(KEY)} && ${ED}?.getValue() === ${JSON.stringify(PLANNING)}`, 10000);
     assert.deepEqual(await T.js(`return [document.querySelector('#pad-box').hidden, document.querySelector(${JSON.stringify(ACT('note-save'))})?.dataset.variant, document.querySelector('.doc-tab.on [data-part=label]').textContent]`),
       [true, 'filled', 'Planning guidelines'], 'no box: the text alone in the editor, Save filled, the tab named after the notepad');
-    assert.deepEqual(await T.js(`const t = ${ED}, o = t.getRawOptions(), d = t.getDomNode();
-      return [o.lineNumbers, o.minimap.enabled, o.wordWrap, getComputedStyle(d.querySelector('.view-lines')).fontFamily.includes('Quicksand'), d.querySelectorAll('.line-numbers').length, t.getModel().getLanguageId()]`),
-    ['off', false, 'on', true, 0, 'plaintext'], 'an open page: no line numbers or map, wrapped lines in the app font, no code colours');
+    assert.deepEqual(await T.js(`const t = ${ED}, d = t.getDomNode(), title = d.closest('.fv').querySelector('.title-line input');
+      return [d.querySelectorAll('.line-numbers').length > 0, !!d.querySelector('.minimap')?.offsetWidth, t.getModel().getLanguageId(), title?.value, title?.readOnly, getComputedStyle(title).fontSize]`),
+    [true, true, 'markdown', 'Planning guidelines', true, '28px'], 'the editor a .md file gets, under the big title line (a notepad is not renamed here yet)');
     await T.js(`const t = ${ED}; t.setValue(t.getValue() + '- Every plan says its effort. \`check: no-such-checker\`\\n'); t.focus(); return 1`);
     await T.until('the problem is said under the text', `${SAID}?.startsWith('Planning guidelines, line 9: "no-such-checker" is not a checker')`, 10000);
     await T.js(`const t = ${ED}; t.setValue(t.getValue().replace('no-such-checker', 'effort-reason') + '| Review | Two people read it |\\n'); t.focus(); return 1`);

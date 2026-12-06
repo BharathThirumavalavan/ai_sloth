@@ -42,8 +42,11 @@ module.exports = (step, T) => {
 
   step('w24 Edit shows the source, Save writes it back and says who changed it', async () => {
     await T.click('.egroup.focus [data-action="taskdoc-edit"]');
-    await T.until('the source is in a box', `document.querySelector('.view-taskdoc textarea')?.value.startsWith('# Design notes')`);
-    await T.js(`const t = document.querySelector('.view-taskdoc textarea'); t.value = t.value.replace('twice', 'three times'); t.dispatchEvent(new Event('input', { bubbles: true }))`);
+    const ED = T.writer('.view-taskdoc');
+    await T.until('the source is in the code editor, under the doc\'s title', `${ED}?.getValue().startsWith('# Design notes') && document.querySelector('.view-taskdoc .title-line input')?.value === 'Design notes'`, 10000);
+    assert.deepEqual(await T.js(`const o = ${ED}.getRawOptions(); return [o.lineNumbers ?? 'on', ${ED}.getModel().getLanguageId(), document.querySelector('.view-taskdoc .title-line input').readOnly]`), ['on', 'markdown', true],
+      'the same editor a .md file gets; the title is not renamed here yet');
+    await T.js(`const t = ${ED}; t.setValue(t.getValue().replace('twice', 'three times')); return 1`);
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('.egroup.focus .page-actions [data-action^="taskdoc-"]')].map((t) => t.dataset.action + ':' + t.dataset.variant)`),
       ['taskdoc-cancel:standard', 'taskdoc-save:filled'], 'Edit turned into Cancel and Save, Save the one filled button');
     await T.click('.egroup.focus [data-action="taskdoc-save"]');
@@ -56,7 +59,7 @@ module.exports = (step, T) => {
     await T.until('the title box', `!!document.querySelector('#grp-taskdocs input')`);
     await T.js(`const i = document.querySelector('#grp-taskdocs input'); i.value = 'How to test'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
     await wait('the doc kept', () => fs.existsSync(path.join(DOCS, 'how-to-test.md')) && index().some((e) => e.slug === 'how-to-test' && e.by === 'user'));
-    await T.until('it opens for writing', `document.querySelector('.view-taskdoc textarea')?.value === '# How to test\\n\\n'`, 10000);
+    await T.until('it opens for writing', `${T.writer('.view-taskdoc')}?.getValue() === '# How to test\\n\\n'`, 10000);
     await T.click('#tasknote-add');
     await T.until('the note box', `!!document.querySelector('#grp-tasknotes textarea')`);
     await T.js(`const t = document.querySelector('#grp-tasknotes textarea'); t.value = 'Ask the reviewer first'; t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
