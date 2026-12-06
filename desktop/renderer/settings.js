@@ -259,7 +259,9 @@ const Settings = (() => {
   function pageSteps() {
     const list = SS.scope === 'task' && SS.task ? SS.task.steps : SS.draft.steps;
     const signOf = (s) => (typeof s.when === 'string' ? s.when : 'file');
-    const stepWords = (s) => SIGN_WORDS[signOf(s)] + (signOf(s) === 'file' ? `: ${s.when.file || ''}` : '');
+    const signWords = (w) => SIGN_WORDS[w] || (w.startsWith('step:') ? `When the ${capital(w.slice(5))} step starts` : w);
+    const signChoices = (s) => [...Object.entries(SIGN_WORDS), ...(SIGN_WORDS[signOf(s)] ? [] : [[signOf(s), signWords(signOf(s))]])];
+    const stepWords = (s) => signWords(signOf(s)) + (signOf(s) === 'file' ? `: ${s.when.file || ''}` : '');
     const move = (i, by) => repaint(() => { const [x] = list.splice(i, 1); list.splice(i + by, 0, x); SS.open = i + by; });
     return [pageHead('Steps', 'The stages a task moves through, in order.'), scopeSwitch(`Preset ${presetWords(cur())}`),
       h('div', { class: 'st-list' }, list.flatMap((s, i) => [
@@ -268,7 +270,7 @@ const Settings = (() => {
         SS.open === i ? h('div', { class: 'st-edit' },
           h('div', { class: 'st-grid3' },
             field('Name', input(s.name, (v) => { s.name = v; retitle(i, v || '(no name)', stepWords(s)); }, { maxlength: 24 })),
-            field('Reached when', select(signOf(s), Object.entries(SIGN_WORDS), (v) => { s.when = v === 'file' ? { file: 'reports/' } : v; paint(); }), signOf(s) === 'file' ? '' : 'wide'),
+            field('Reached when', select(signOf(s), signChoices(s),(v) => { s.when = v === 'file' ? { file: 'reports/' } : v; paint(); }), signOf(s) === 'file' ? '' : 'wide'),
             signOf(s) === 'file' && field('File in the task\'s notes', input(s.when.file, (v) => { s.when.file = v; retitle(i, s.name || '(no name)', stepWords(s)); }, { class: 'st-in mono', placeholder: 'reports/staging.md' }))),
           h('div', { class: 'st-actions' },
             tool('arrow_upward', 'Move up', move(i, -1), {}, i === 0),

@@ -1,0 +1,46 @@
+const assert = require('node:assert/strict');
+const { ipcMain } = require('electron');
+
+function fakeBridge(T, answer) {
+  const real = ipcMain._invokeHandlers.get('bridge');
+  T.wc.ipc.removeHandler('bridge');
+  T.wc.ipc.handle('bridge', async (e, cmd, args) => answer(cmd, args, () => real(e, cmd, args)) ?? real(e, cmd, args));
+  return () => { T.wc.ipc.removeHandler('bridge'); T.wc.ipc.handle('bridge', real); };
+}
+
+module.exports = (step, T) => {
+  step('W47 Settings › Steps names a "step:<id>" trigger in words, never "undefined" (fake settings_get)', async () => {
+    const restore = fakeBridge(T, (cmd, args, real) => cmd === 'settings_get' && real().then((d) => {
+      for (const p of d.presets) p.steps = [{ name: 'Brainstorm', when: 'start' }, { name: 'Plan', when: 'step:plan' }];
+      return d;
+    }));
+    try {
+      await T.js(`Settings.open('steps')`);
+      await T.until('the steps page', `document.querySelectorAll('#view-settings [data-row] .st-v').length === 2`);
+      assert.deepEqual(await T.js(`return [...document.querySelectorAll('#view-settings [data-row] .st-v')].map((x) => x.textContent)`), ['From the start', 'When the Plan step starts']);
+      await T.click('#view-settings [data-row="1"]');
+      await T.until('its editor', `!!document.querySelector('#view-settings .st-edit')`);
+      assert.equal(await T.js(`return document.querySelector('#view-settings .st-edit').textContent.includes('undefined')`), false, 'the dropdown shows words too');
+      await T.shot('w47-steps-words');
+    } finally { restore(); }
+  });
+
+  step('W47 a step session is named after its step: the working line, its terminal tab name, and the step it opens (team rows with label and step)', async () => {
+    assert.deepEqual(await T.js(`const was = S.team;
+      S.team = { ok: true, team: { coordinator: { state: 'idle', label: 'ai_sloth', step: null }, step2: { state: 'working', label: 'Plan', step: 'plan' } } };
+      paintNow();
+      const out = [document.querySelector('#working-text').textContent, roleName('coordinator'), roleName('step2'), stepRole('plan'), roleName('builder')];
+      S.team = was; paintNow();
+      return out`), ['Plan is working', 'ai_sloth', 'Plan', 'step2', 'Builder']);
+  });
+
+  step('W47 "Waiting for you" on a question with no answer box (step sessions) lights the question and puts the cursor in the message box, saying what it answers', async () => {
+    assert.deepEqual(await T.js(`const head = h('div', { class: 'item', 'data-w47': '', text: 'Question 7: which page?' }); $('#items').append(head);
+      S.rows.push({ key: 'w47', head, it: { q: 7 } });
+      const was = S.st; S.st = { ...was, waiting: [7], asks: {} };
+      try { waitingItems().find((w) => w.key === 'Q7').go(); } finally { S.st = was; }
+      return [head.classList.contains('lit'), document.activeElement.id, $('#msg').placeholder]`), [true, 'msg', 'Your answer to question 7']);
+    await T.js(`$('#msg').blur(); S.rows = S.rows.filter((r) => r.key !== 'w47'); document.querySelector('[data-w47]').remove()`);
+    assert.notEqual(await T.js(`return $('#msg').placeholder`), 'Your answer to question 7', 'the usual words come back when the box loses focus');
+  });
+};
