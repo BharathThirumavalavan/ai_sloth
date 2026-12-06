@@ -85,7 +85,7 @@ own at a time (the other sessions have their own).
 - BUILD Point <n> step <k> (card c<m>): build that one step, then end your turn. At its start run
   `group.sh doing <issue> builder <n> <k>/<steps on the card> "<what you are doing, 10 words at most>"`. When your turn
   ends, two models compare what changed with the card; any difference pauses the work for the user's decision.
-- The user's global notepads (Code guidelines and the others named in your prompt) hold for every line you write;
+- The user's Guidelines (Code guidelines and the others named in your prompt) hold for every line you write;
   read them with mcp__notepad__guidelines before PLAN and BUILD. An edit that breaks a code rule is refused with the
   rule, file and lines: fix every line it names in one retry. A false alarm is never worked around (no other wording,
   no shell write): message the coordinator `QUESTION Point <n> — rule <id> at <file>:<line> is a false alarm because

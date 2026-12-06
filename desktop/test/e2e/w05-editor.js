@@ -36,7 +36,7 @@ module.exports = (step, T) => {
   };
   const inEditor = (file) => T.until(`${file} in the editor`, `D.code?.getModel()?.uri.path === '/${file}' && !!document.querySelector('#view-file .code-host')?.getClientRects().length`, 10000);
 
-  step('W5 a file has no header row: its path is the breadcrumbs, its size and lines the status bar\'s right, preview or source one title icon, "Add to notepad" in the editor\'s right-click menu; a change\'s view switch and Submit review are title actions', async () => {
+  step('W5 a file has no header row: its path is the breadcrumbs, its size and lines the status bar\'s right, preview or source one title icon, "Ask in chat" in the editor\'s right-click menu quotes the code; a change\'s view switch and Submit review are title actions', async () => {
     const js = 'export function greet(name) {\n  return \'hi \' + name;\n}\n';
     fs.mkdirSync(path.join(fx.repo, 'w05dir'), { recursive: true });
     fs.writeFileSync(path.join(fx.repo, 'w05dir', 'greet.js'), js);
@@ -57,18 +57,18 @@ module.exports = (step, T) => {
       [14, 20, true, false, 'mouseover', 'rgb(138, 146, 149)']);
     assert.equal(await T.js(`return !!document.querySelector('#view-file .minimap')?.getClientRects().length`), true, 'the minimap shows');
     await shots('w05-file');
-    const before = fx.rows('notepad.jsonl').length;
     await T.js(`D.code.focus(); D.code.setSelection(new monaco.Range(2, 3, 2, 24))`);
     const [x, y] = await T.js(`const p = D.code.getScrolledVisiblePosition({ lineNumber: 2, column: 8 }), r = D.code.getDomNode().getBoundingClientRect(); return [Math.round(r.left + p.left), Math.round(r.top + p.top + 8)]`);
     T.wc.sendInputEvent({ type: 'mouseDown', button: 'right', x, y, clickCount: 1 });
     T.wc.sendInputEvent({ type: 'mouseUp', button: 'right', x, y, clickCount: 1 });
-    const item = `[document, ...[...document.querySelectorAll('*')].map((e) => e.shadowRoot).filter(Boolean)].flatMap((r) => [...r.querySelectorAll('.monaco-menu .action-label')]).find((a) => a.textContent === 'Add to notepad')`;
-    await T.until('the editor\'s menu offers Add to notepad', `!!${item}`, 5000);
+    const labels = `[document, ...[...document.querySelectorAll('*')].map((e) => e.shadowRoot).filter(Boolean)].flatMap((r) => [...r.querySelectorAll('.monaco-menu .action-label')]).map((a) => a.textContent)`;
+    await T.until('the editor\'s menu offers Ask in chat', `${labels}.includes('Ask in chat')`, 5000);
+    assert.deepEqual(await T.js(`const l = ${labels}; return ['Add comment', 'Add info', 'Ask in chat', 'Add note', 'Add to notepad', 'Keep as a doc'].map((x) => l.includes(x))`),
+      [true, true, true, false, false, false], 'Add comment, Add info and Ask in chat; no note or notepad items');
     T.key('Escape');
-    await T.js(`D.code.focus(); return D.code.getAction('sloth.pad').run()`);
-    await T.until('added to the notepad', `document.querySelector('#status').title === 'Added to the notepad.'`, 5000);
-    assert.equal(fx.rows('notepad.jsonl').length, before + 1);
-    assert.deepEqual((({ title, text }) => [title, text])(fx.rows('notepad.jsonl').at(-1)), ['From greet.js', '```\nreturn \'hi \' + name;\n```']);
+    await T.js(`D.code.focus(); return D.code.getAction('sloth.ask-chat').run()`);
+    await T.until('Ask in chat: the chat shows, the code quoted under its address, the box focused, nothing sent', `REPLY.quote?.text.match(/^file:\\S*greet\\.js#L2\\n/) && REPLY.quote.text.endsWith("return 'hi ' + name;") && document.activeElement === msg && msg.getClientRects().length > 0`, 5000);
+    await T.js(`REPLY.clear(); return 1`);
     await T.click('.egroup [data-key="chat"]');
     await T.until('the chat shows: no file facts', `document.querySelector('#sb-file-facts').textContent === ''`);
     await openFile('w05-guide.md');

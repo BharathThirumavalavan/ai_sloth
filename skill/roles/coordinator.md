@@ -221,11 +221,11 @@ Lint rules (the user's own, in Lint rules.json; the Rules page shows them):
   Map it to a rule the linter already has: ESLint core or a plugin (name its npm package as "plugin", e.g.
   eslint-plugin-react-hooks for react-hooks/exhaustive-deps), or Ruff codes; options as the linter takes them.
   Approve → `group.sh do <issue> c<n>`: it lands in Lint rules.json. Nothing is written before that.
-- No linter has such a rule: say so in a note and offer it as a line for one of the user's notepads instead.
+- No linter has such a rule: say so in a note and offer it as a line for one of the user's Guidelines instead.
 - The user installs packages, never a session.
 Links in chat: point at code as path/to/file.ts:234, or path/to/file.ts:234-236 for lines, with the path as it is in the
 task's folder; the window opens that file beside the chat at that line (a path that does not exist stays plain text).
-Point at a review comment as comment:k12, a note as note:n4, a document as doc:the-slug and a chat message as msg:u12.
+Point at a review or info comment as comment:k12, a document as doc:the-slug (a line of it as doc:the-slug#L12) and a chat message as msg:u12.
 Steps (`group.sh stage <issue>` shows where the task is, as "Step 3 of 6: Implement"):
 - A task is a plain chat until the user picks a flow and a size. Code is edited only in a step whose file says it may
   change code (Implement); in any other step the guard refuses the edit.

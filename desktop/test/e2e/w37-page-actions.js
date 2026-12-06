@@ -11,12 +11,13 @@ module.exports = (step, T) => {
   const look = (id) => T.js(`return [document.querySelector('${ACT(id)}')?.dataset.variant, document.querySelector('${ACT(id)} .icon')?.textContent, document.querySelector('${ACT(id)}')?.dataset.tip]`);
   const filled = () => T.js(`return [...document.querySelectorAll('${G} .page-actions button[data-variant="filled"]')].map((b) => b.dataset.action || b.dataset.act || b.id)`);
   const floats = () => T.js(`return [...document.querySelectorAll('${G} .page-actions [data-group]')].map((g) => [...g.querySelectorAll('[data-action]')].map((b) => b.dataset.action))`);
-  const NOTE = { id: 'n37', at: fx.at(0), by: 'you', title: 'Graph layout', text: 'Lay the nodes out left to right by stage.\n\nLong chains wrap onto a second row.' };
+  const NOTE = { id: 'global:Graph layout.md', title: 'Graph layout', text: 'Lay the nodes out left to right by stage.\n\nLong chains wrap onto a second row.' };
+  const NOTE_FILE = path.join(fx.root, 'notepads', 'Graph layout.md'), saved = () => fs.readFileSync(NOTE_FILE, 'utf8');
   const openNote = async () => {
-    if (!fx.rows('notepad.jsonl').some((r) => r.id === NOTE.id)) fs.appendFileSync(path.join(fx.g, 'notepad.jsonl'), `${JSON.stringify(NOTE)}\n`);
-    await T.js(`return refreshState(true)`);
-    await T.js(`showPad('n37')`);
-    await T.until('the note', `document.querySelector('#pad-body .pad-entry')?.dataset.entry === 'n37' && !!document.querySelector('${ACT('note-edit')}')`);
+    if (!fs.existsSync(NOTE_FILE)) { fs.mkdirSync(path.dirname(NOTE_FILE), { recursive: true }); fs.writeFileSync(NOTE_FILE, NOTE.text); }
+    await T.js(`await refreshGlobals(); return 1`);
+    await T.js(`showPad(${JSON.stringify(NOTE.id)})`);
+    await T.until('the guideline', `document.querySelector('#pad-body .pad-entry')?.dataset.entry === ${JSON.stringify(NOTE.id)} && !!document.querySelector('${ACT('note-edit')}:not([disabled])')`, 10000);
   };
   const MD = path.join(fx.repo, 'w37-guide.md');
 
@@ -34,7 +35,7 @@ module.exports = (step, T) => {
 
   step('W37 every other page keeps the top bar to Split Right and the open tabs: a file, the Rules page, search results, Import from Claude Code, Settings, a session', async () => {
     const pages = [['a file', `openFile('app/names.js')`, 'file:app/names.js'], ['the Rules page', 'openRules()', 'rules'], ['search results', 'openResults()', 'results'],
-      ['Import from Claude Code', 'openImport()', 'skill-import'], ['Settings', 'Settings.open()', 'settings'], ['a session', `go('peek', { role: 'builder' })`, 'session:builder']];
+      ['Import from Claude Code', 'openImport()', 'settings'], ['Settings', 'Settings.open()', 'settings'], ['a session', `go('peek', { role: 'builder' })`, 'session:builder']];
     for (const [name, open, key] of pages) {
       await T.js(open);
       await T.until(name, `activeTab()?.key === ${JSON.stringify(key)}`, 10000);
@@ -43,45 +44,43 @@ module.exports = (step, T) => {
     await T.js(`hideSession('builder'); go('chat')`);
   });
 
-  step('W37 notepad: the edit FAB at rest opens the note in the editor; there a filled Save and a ⋮ menu with Revert changes and Delete, both plain; Delete asks above a red ✓ and a plain ×; Keep, Revert, Save and Ctrl+S', async () => {
+  step('W37 guideline: the edit FAB at rest opens it in the editor; there a filled Save and a ⋮ menu with Discard and Delete, both plain; Delete asks in the delete dialog; Cancel, Discard, Save and Ctrl+S', async () => {
     await openNote();
-    assert.deepEqual(await look('note-edit'), ['fab', 'edit', 'Edit this note']);
+    assert.deepEqual(await look('note-edit'), ['fab', 'edit', 'Edit this guideline']);
     assert.deepEqual(await filled(), [], 'nothing highlighted at rest');
     await T.click(ACT('note-edit'));
-    const ED = `window.monaco?.editor.getEditors().find((e) => e.getModel()?.uri.scheme === 'note-edit' && e.getDomNode().isConnected)`, dirty = `document.querySelector('.doc-tab[data-key="note-edit:n37"]').classList.contains('dirty')`;
-    await T.until('editing, in an editor tab', `activeTab()?.key === 'note-edit:n37' && document.querySelector('#pad-box').hidden && ${ED}?.getValue() === ${JSON.stringify(NOTE.text)} && !!document.querySelector('${ACT('note-save')}')`, 10000);
+    const ED = `window.monaco?.editor.getEditors().find((e) => e.getModel()?.uri.scheme === 'note-edit' && e.getDomNode().isConnected)`, dirty = `document.querySelector('.doc-tab[data-key="note-edit:${NOTE.id}"]').classList.contains('dirty')`;
+    await T.until('editing, in an editor tab', `activeTab()?.key === 'note-edit:${NOTE.id}' && document.querySelector('#pad-box').hidden && ${ED}?.getValue() === ${JSON.stringify(NOTE.text)} && !!document.querySelector('${ACT('note-save')}')`, 10000);
     assert.deepEqual(await menu(), ['note-save:filled', 'note-more:standard'], 'the editor tab\'s spot: a filled Save and a ⋮');
     assert.deepEqual(await filled(), ['note-save'], 'Save is the only filled button');
     await T.click(ACT('note-more'));
     await T.until('the ⋮ menu, above it', `((m, b) => m && m.getBoundingClientRect().bottom <= b.getBoundingClientRect().top)(document.querySelector('[role=menu][aria-label="More actions"]'), document.querySelector('${ACT('note-more')}'))`);
     assert.deepEqual(await T.js(`const m = document.querySelector('[role=menu][aria-label="More actions"]'); return [[...m.querySelectorAll('[role=menuitem]')].map((r) => r.dataset.value + ':' + r.textContent + ':' + r.classList.contains('text-error')), !!m.querySelector('[role=separator]')]`),
-      [['note-revert:undoRevert changes:false', 'note-delete:deleteDelete:false'], true], 'Revert changes, then Delete below a divider, both plain: only the question\'s ✓ is red');
+      [['note-discard:undoDiscard:false', 'note-delete:deleteDelete:false'], true], 'Discard, then Delete below a divider, both plain');
     await T.shot('w37-note-editing');
     await T.click(ROW('note-delete'));
-    await T.until('asks', `!!document.querySelector('${ACT('note-delete-yes')}')`);
-    assert.deepEqual(await T.js(`const q = document.querySelector('${G} [data-edit] [role=group]'), [yes, no] = q.querySelectorAll('.button-group button'), bg = (b) => getComputedStyle(b).backgroundColor;
-      return [q.firstElementChild.textContent, q.firstElementChild.getBoundingClientRect().bottom <= yes.getBoundingClientRect().top, [yes, no].map((b) => [b.dataset.act, b.querySelector('.icon').textContent, b.getAttribute('aria-label'), b.dataset.tip]),
-        bg(yes) !== 'rgba(0, 0, 0, 0)', bg(no) === 'rgba(0, 0, 0, 0)', document.querySelectorAll('${G} [data-edit] button').length]`),
-      ['Delete this note?', true, [['note-delete-yes', 'check', 'Yes, delete this note', 'Yes, delete this note'], ['note-delete-no', 'close', 'No, keep it', 'No, keep it']], true, true, 2],
-      'the question\'s words above one joined pill: a filled red ✓ and a plain ×, nothing else in the spot');
+    await T.until('asks in the delete dialog', `[...document.querySelectorAll('dialog[open]')].some((d) => d.textContent.includes('Delete Graph layout?'))`);
     await T.shot('w37-note-delete-ask');
-    await T.click(ACT('note-delete-no'));
-    await T.until('Keep: back to editing', `!!document.querySelector('${ACT('note-save')}')`);
+    await T.js(`[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent.trim() === 'Cancel').click(); return 1`);
+    await T.until('Cancel: back to editing, nothing removed', `!document.querySelector('dialog[open]') && !!document.querySelector('${ACT('note-save')}')`);
+    assert.equal(fs.existsSync(NOTE_FILE), true, 'Cancel removes nothing');
     await T.js(`${ED}.setValue('thrown away')`);
     await T.until('not saved', dirty);
-    await pick('note', 'note-revert');
-    await T.until('Revert: the text as it was, saved', `${ED}?.getValue() === ${JSON.stringify(NOTE.text)} && !${dirty}`);
+    await pick('note', 'note-discard');
+    await T.until('Discard: the editor closes and the page shows the note as it was', `!Layout.groupOf(S.layout, 'note-edit:${NOTE.id}') && activeTab()?.key === 'note:${NOTE.id}' && !document.querySelector('#pad-body .pad-text').textContent.includes('thrown away')`);
+    await T.click(ACT('note-edit'));
+    await T.until('editing again, the saved text', `${ED}?.getValue() === ${JSON.stringify(NOTE.text)} && !!document.querySelector('${ACT('note-save')}')`, 10000);
     await T.js(`${ED}.setValue(${JSON.stringify(`${NOTE.text}\n\nSaved from W37.`)})`);
     await T.click(ACT('note-save'));
     await T.until('saved: the dot goes, the note shows it', `!${dirty} && document.querySelector('#pad-body .pad-text').textContent.includes('Saved from W37.')`);
-    assert.equal(fx.rows('notepad.jsonl').filter((r) => r.id === NOTE.id).at(-1).text.endsWith('Saved from W37.'), true);
+    assert.equal(saved().endsWith('Saved from W37.'), true);
     await T.js(`${ED}.setValue(${JSON.stringify(NOTE.text)}); ${ED}.focus()`);
     T.key('s', ['control']);
     await T.until('Ctrl+S saves: put back', `!${dirty} && !document.querySelector('#pad-body .pad-text').textContent.includes('Saved from W37.')`);
-    await T.js(`Tabs.close('note-edit:n37')`);
+    await T.js(`Tabs.close('note-edit:${NOTE.id}')`);
   });
 
-  step('W37 a selection on a note shows Copy all and Copy to notepad at the page\'s top centre; Ctrl+A selects the note only; it hides when the selection clears', async () => {
+  step('W37 a selection on a guideline shows Copy all and Copy to a doc at the page\'s top centre; Ctrl+A selects the page only; it hides when the selection clears', async () => {
     await openNote();
     const PILL = `${G} .sel-pill`;
     assert.equal(await T.js(`return document.querySelector('${PILL}').hidden`), true, 'hidden with nothing selected');
@@ -89,20 +88,18 @@ module.exports = (step, T) => {
     await T.until('the pill shows', `!document.querySelector('${PILL}').hidden`);
     assert.deepEqual(await T.js(`const p = document.querySelector('${PILL}'), b = p.getBoundingClientRect(), g = document.querySelector('${G} .group-body').getBoundingClientRect();
       return [[...p.querySelectorAll('button')].map((x) => x.lastChild.textContent), Math.abs((b.left + b.right) / 2 - (g.left + g.right) / 2) <= 1, b.top - g.top]`),
-    [['Copy all', 'Copy to notepad'], true, 12], 'its two actions, at the top centre');
+    [['Copy all', 'Copy to a doc'], true, 12], 'its two actions, at the top centre');
     await T.shot('w37-selection');
     await T.js(`status('')`);
     await T.click(`${PILL} [data-act="copy-all"]`);
     await T.until('copied', async () => (await clipboard.readText()) === NOTE.text, 3000).catch(async () => assert.equal(await clipboard.readText(), NOTE.text, 'the whole note, as Markdown'));
     assert.equal(await T.js(`return document.querySelector('#status').textContent`), '', 'a copy is silent: nothing is said');
-    const rows = fx.rows('notepad.jsonl').length;
     await T.click(`${PILL} [data-act="copy-pad"]`);
-    await T.until('the selection added to the notepad', () => fx.rows('notepad.jsonl').length === rows + 1);
-    assert.deepEqual((({ title, text }) => [title, text])(fx.rows('notepad.jsonl').at(-1)), ['From Graph layout', 'Lay the nodes out left to right by stage.']);
+    await T.until('the selection kept as a task doc', `TD.docs.some((d) => d.title === 'From Graph layout')`, 10000);
     await T.js(`getSelection().removeAllRanges()`);
     await T.until('hidden again', `document.querySelector('${PILL}').hidden`);
     T.key('a', ['control']);
-    await T.until('Ctrl+A selects the note only', `getSelection().toString().trim() === document.querySelector('#pad-body').innerText.trim() && getSelection().getRangeAt(0).commonAncestorContainer.closest?.('#pad-body') !== null`);
+    await T.until('Ctrl+A selects the page only', `getSelection().toString().includes(document.querySelector('#pad-body .pad-text').innerText.trim()) && getSelection().getRangeAt(0).commonAncestorContainer.closest?.('#pad-body') !== null`);
     await T.js(`getSelection().removeAllRanges()`);
   });
 

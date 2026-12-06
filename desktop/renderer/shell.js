@@ -104,8 +104,8 @@ const RAIL = [
   { id: 'code', icon: 'folder_open', label: 'Code: changes and files' },
   { id: 'search', icon: 'search', label: 'Search: find and replace in the task\'s files (ctrl+shift+f)' },
   { id: 'scm', icon: 'fork_right', label: 'Source control: changes and commits' },
-  { id: 'notes', icon: 'description', label: 'Notes: notepad and secrets' },
-  { id: 'rules', icon: 'gavel', label: 'Rules: the lint rules, and the notepads every task follows' },
+  { id: 'notes', icon: 'description', label: 'Docs: the task\'s docs and secrets' },
+  { id: 'rules', icon: 'gavel', label: 'Rules: the lint rules, and the guidelines every task follows' },
   { id: 'skills', icon: 'psychology', label: 'Skills: what the team\'s sessions know how to do' },
 ];
 const initialsOf = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';

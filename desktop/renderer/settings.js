@@ -12,7 +12,7 @@ const Settings = (() => {
   const SIGN_WORDS = { start: 'From the start', plan_agreed: 'When you approve the plan', building: 'When work is approved', built: 'When every piece of work is built',
     tested: 'When every piece of work is checked', done: 'When the full run passes, or a pull request is merged', pull_request_open: 'When the task has a pull request',
     pull_request_merged: 'When a pull request is merged', file: 'When a file appears' };
-  const GROUP_WORDS = { steps: 'Steps', changes: 'Changed files', team: 'Team', secrets: 'Secrets', pad: 'Notepad', files: 'Files', tasks: 'Tasks' };
+  const GROUP_WORDS = { steps: 'Steps', changes: 'Changed files', team: 'Team', secrets: 'Secrets', pad: 'Guidelines', files: 'Files', tasks: 'Tasks' };
   const KIND_LABELS = { implement: 'Starting work on a plan', commit: 'A commit', push: 'A push', 'pull-request': 'Opening a pull request', 'pull-request-edit': 'Changing a pull request\'s title and description' };
   const PERMISSION_WORDS = { ask: 'Follows the slider', 'ask-each-time': 'Always ask me', deny: 'Never allow' };
   const SOURCE_WORDS = { yours: 'made by you' };

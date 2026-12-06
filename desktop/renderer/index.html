@@ -45,6 +45,10 @@
       <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Changes</span><span class="fold-sum"></span></button><span class="add" id="changes-acts"></span></div>
       <div class="fold-body pane-body"><div class="fold-inner" id="grp-changes"></div></div>
     </section>
+    <section class="group" data-group="comments">
+      <button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Comments</span><span class="fold-sum"></span></button>
+      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-comments"></div></div>
+    </section>
     <section class="group" data-group="editors">
       <button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Open editors</span><span class="fold-sum"></span></button>
       <div class="fold-body pane-body"><div class="fold-inner" id="grp-editors"></div></div>
@@ -57,20 +61,12 @@
       <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Secrets</span><span class="fold-sum"></span></button><button class="add" id="secret-add" aria-label="Add a secret" title="Add a secret"><span class="icon leading-none text-lg" aria-hidden="true">add</span></button></div>
       <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-secrets" data-empty="No secrets saved: + adds one."></div></div>
     </section>
-    <section class="group" data-group="pad">
-      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Notepad</span><span class="fold-sum"></span></button><button class="add" id="pad-add" aria-label="Write on the notepad" title="Write on the notepad"><span class="icon leading-none text-lg" aria-hidden="true">add</span></button></div>
-      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-pad" data-empty="Nothing on the notepad yet: + writes on it."></div></div>
-    </section>
     <section class="group" data-group="taskdocs">
       <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Docs</span><span class="fold-sum"></span></button><button class="add" id="taskdoc-add" aria-label="New doc" title="New doc"></button></div>
       <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-taskdocs"></div></div>
     </section>
-    <section class="group" data-group="tasknotes">
-      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Task notes</span><span class="fold-sum"></span></button><button class="add" id="tasknote-add" aria-label="New note" title="New note"></button></div>
-      <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-tasknotes" data-empty="None yet: + makes one."></div></div>
-    </section>
     <section class="group" data-group="notepads">
-      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Notepads</span><span class="fold-sum"></span></button><button class="add" id="notepad-add" aria-label="New notepad" title="New notepad: guidelines every task follows"><span class="icon leading-none text-lg" aria-hidden="true">add</span></button></div>
+      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Guidelines</span><span class="fold-sum"></span></button><button class="add" id="notepad-add" aria-label="New guideline" title="New guideline: rules every task follows"><span class="icon leading-none text-lg" aria-hidden="true">add</span></button></div>
       <div class="fold-body pane-body"><div class="fold-inner plain-list" id="grp-notepads" data-empty="None yet: + makes one."></div></div>
     </section>
     <section class="group" data-group="builtin">
@@ -138,7 +134,7 @@
 
       <section id="view-pad" class="view" hidden>
         <span class="fv-float"></span>
-        <form id="pad-box" class="box-border flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-4 overflow-y-auto px-6 pb-4 pt-6 font-sans" aria-label="Write on the notepad" autocomplete="off" hidden></form>
+        <form id="pad-box" class="box-border flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-4 overflow-y-auto px-6 pb-4 pt-6 font-sans" aria-label="Write a new guideline" autocomplete="off" hidden></form>
         <div id="pad-body" tabindex="-1"></div>
       </section>
 

@@ -52,7 +52,7 @@ const S = {
   planRowOpen: {}, stepShown: null, stepOpen: false, planKey: null, planSince: 0, promptId: null, promptSince: 0,
   announced: null, linksOpen: false, stick: true, statusKind: '',
   cardKey: null, cardSince: 0, cardMode: null,
-  padId: null, padEdit: null, padAsk: null, padFiles: [], padText: null, restartAsk: null, terms: new Map(), termFocus: null, tasks: [], taskAsk: null, taskPage: 0, newFolder: null,
+  padId: null, padEdit: null, padFiles: [], padText: null, restartAsk: null, terms: new Map(), termFocus: null, tasks: [], taskAsk: null, taskPage: 0, newFolder: null,
   attachments: [], history: [], histPos: 0, busy: {}, again: {}, stateAsked: 0, stateShown: 0, peekAsked: 0, teamAsked: 0, statusOf: null,
   held: {},
   noticeHidden: {},
@@ -130,6 +130,9 @@ function sideList(el, { items, selected = null, label, onPick, empty = null }) {
 }
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const capital = (word) => word.charAt(0).toUpperCase() + word.slice(1);
+const pointer = (part) => { const [where, line] = part.split('#L');
+  if (part.startsWith('file:')) return [h('span', { class: 'fileref', 'data-path': where.slice(5), 'data-line': line || '1' }, part)];
+  return /^(doc|comment):/.test(part) ? [h('span', { class: 'ref', 'data-ref': part }, part)] : inline(part).map((n) => dom(n)); };
 const roleName = (role) => S.team?.team?.[role]?.label || capital(role);
 const atBottom = (el) => { const last = $('#pending').lastElementChild || $('#items').lastElementChild;
   return el.scrollHeight - el.scrollTop - el.clientHeight < 24 || (!!last && last.getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom); };
@@ -330,7 +333,7 @@ function buildItem(it) {
     const ticks = h('span', { class: 'ticks', 'data-at': it.at || '' }), noReply = h('div', { class: 'no-reply', role: 'status', hidden: true });
     const { quote, rest } = splitQuote(it.text);
     const bubble = M3.messageBubble({ from: 'user', content: [quote ? quoteNode(quote) : null,
-      ...rest.split(/(https?:\/\/[^\s<>)\]]+)/).map((part, i) => (i % 2 ? inline(part).map((n) => dom(n)) : part)).flat(), ticks] });
+      ...rest.split(/(https?:\/\/[^\s<>)\]]+|(?:doc|comment):[\w-]+(?:#L\d+)?|file:[^\s#]+(?:#L\d+(?:-L\d+)?)?)/).map((part, i) => (i % 2 ? pointer(part) : part)).flat(), ticks] });
     bubble.firstChild.classList.add('bubble');
     return { noReply, el: h('div', { class: 'item you', 'data-at': it.at || null, 'data-time': it.at ? hm(it.at) : null }, it.files?.length ? thumbs(it.files) : null, bubble, noReply) };
   }
@@ -350,7 +353,7 @@ function buildItem(it) {
   }
   const badge = withId(M3.statusBadge({ role: 'fail', icon: null, small: true }), null, { class: 'mr-2', hidden: true });
   const head = h('div', { class: 'head' }, h('span', { class: 'dot' }), h('span', { class: 'title' }, badge, it.title), h('span', { class: 'meta' }),
-    withId(M3.iconButton({ icon: pinIcon(), label: 'Pin this note to the notepad' }), null, { class: 'pin', 'data-pin': it.at }));
+    withId(M3.iconButton({ icon: pinIcon(), label: 'Keep this note as a doc' }), null, { class: 'pin', 'data-pin': it.at }));
   return { head, el: h('div', { class: 'item note', 'data-at': it.at || null }, it.asked && h('div', { class: 'asked', text: `You asked: "${it.asked}"` }), head,
     noteBody(h('div', { class: 'note-body md' }, md(it.body), it.mermaid && md(`\`\`\`mermaid\n${it.mermaid}\n\`\`\``),
       it.picture && h('div', { class: 'note-picture', role: 'button', tabindex: 0, title: 'Click to see it larger' }),
@@ -377,10 +380,10 @@ function paintHead({ head, it, el }) {
   badge.hidden = !waiting;
   keyed(head.children[2], [it.q, waiting, hm(it.at)], () => (it.q
     ? [M3.icon('help', { size: 16 }), `Question ${it.q}`, M3.statusChip(waiting ? { role: 'warn', label: 'Waiting for you', onClick: goWaiting } : { role: 'success', label: 'Answered' }), h('span', { class: 'msg-time', text: ` · ${hm(it.at)}` })] : h('span', { class: 'msg-time', text: hm(it.at) })));
-  const pinned = S.st.pad.some((e) => e.source?.note === it.at);
+  const pinned = S.st.pad.some((e) => e.title === it.title);
   head.children[3].classList.toggle('on', pinned);
-  for (const [k, v] of [['aria-label', pinned ? 'Pinned on the notepad' : 'Pin this note to the notepad'], ['aria-pressed', String(pinned)]]) head.children[3].setAttribute(k, v);
-  M3.tooltip(head.children[3], pinned ? 'This note is on the notepad' : 'Keep this note on the notepad');
+  for (const [k, v] of [['aria-label', pinned ? 'Kept as a doc' : 'Keep this note as a doc'], ['aria-pressed', String(pinned)]]) head.children[3].setAttribute(k, v);
+  M3.tooltip(head.children[3], pinned ? 'This note is kept as a doc' : 'Keep this note as a doc');
 }
 
 function paintBuildPin() {
@@ -578,10 +581,10 @@ function paintState() {
   paintComposer();
 }
 
-const SIDE_TABS = { steps: 'chat', team: 'chat', editors: 'code', files: 'code', search: 'search', repos: 'scm', changes: 'scm', pad: 'notes', secrets: 'notes', taskdocs: 'notes', tasknotes: 'notes', notekinds: 'notes',
+const SIDE_TABS = { steps: 'chat', team: 'chat', editors: 'code', files: 'code', search: 'search', repos: 'scm', changes: 'scm', comments: 'scm', secrets: 'notes', taskdocs: 'notes', notekinds: 'notes',
   notepads: 'rules', skills: 'skills', builtin: 'skills' };
 const WITH = { editors: ['files', -1], repos: ['changes', -1] };
-const ALWAYS = { search: 0, notepads: 0, skills: 2, builtin: 3, notekinds: 0, taskdocs: 1, tasknotes: 2 };
+const ALWAYS = { search: 0, notepads: 0, skills: 2, builtin: 3, notekinds: 0, taskdocs: 1 };
 const SIDE_NAMES = { chat: 'Chats', code: 'Explorer', search: 'Search', scm: 'Source Control', notes: 'Notes', rules: 'Rules', skills: 'Skills' };
 const ALWAYS_SHOWN = ['chat', 'search', 'rules', 'skills', 'notes'];
 function sideTab() {

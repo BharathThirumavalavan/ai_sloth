@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import json
+import os
 import sqlite3
 import sys
 import tempfile
@@ -23,6 +24,7 @@ def ok(name, cond):
 
 
 T = Path(tempfile.mkdtemp())
+os.environ["AI_SLOTH_BACKUPS"] = str(T / "backups")
 db.APP_DB = T / "data" / "app.db"
 G = T / "task"
 G.mkdir()
@@ -100,13 +102,14 @@ M = T / "old"
     {"id": "n3", "at": "2026-11-28T03:32:00Z", "by": "user", "body": "gone", "status": "deleted"})) + "{cut off")
 idx = D.index(M)
 ok("B11 an old docs/index.json is read into the database once: entries kept as they were, a path pointer, no odd slugs",
-   [(e["slug"], e["kind"], e["summary"]) for e in idx] == [("plan", "plan", "The plan"), ("notes", "doc", "")]
+   [(e["slug"], e["kind"], e["summary"]) for e in idx[:2]] == [("plan", "plan", "The plan"), ("notes", "doc", "")]
    and db.task_db(M).execute("SELECT path FROM docs WHERE slug='plan'").fetchone()[0] == "docs/plan.md"
    and not (M / "docs" / "index.json").exists() and (M / "docs" / "index.json.migrated").exists())
-ok("B12 an old notes.jsonl is read once: the newest line per id, deleted ones hidden, a new note never reuses a deleted id",
-   D.notes(M) == [{"id": "n1", "at": "2026-11-28T03:30:00Z", "by": "user", "body": "first, edited", "status": "done"},
-                  {"id": "n2", "at": "2026-11-28T03:31:00Z", "by": "user", "body": "on a line", "status": "open", "file": "src/a.ts", "line": 3}]
-   and not (M / "notes.jsonl").exists() and D.note_add(M, "user", "fourth")[0]["id"] == "n4")
+kept = json.loads((T / "backups" / M.name / "migrated" / "notes.json").read_text())
+ok("B12 old notes are moved once: the newest line per id becomes a document (a line in no working folder too), deleted ones are dropped, a copy is kept",
+   [(e["slug"], e["by"]) for e in idx[2:]] == [("first-edited", "user"), ("on-a-line", "user")]
+   and [n["id"] for n in kept] == ["n1", "n2", "n3"] and not (M / "notes.jsonl").exists()
+   and not db.task_db(M).execute("SELECT count(*) FROM notes").fetchone()[0])
 (M / "docs" / "index.json").write_text(json.dumps([{"slug": "plan", "title": "Changed outside", "by": "x", "at": "x"}]))
 ok("B13 a later index.json never overwrites a row already in the database", D.index(M)[0]["title"] == "Plan")
 (T / "bad").mkdir()

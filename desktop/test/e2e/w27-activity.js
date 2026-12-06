@@ -99,14 +99,15 @@ module.exports = (step, T) => {
     await T.until('and from the chat', `document.querySelector('#card').hidden`, 5000);
   });
 
-  step('w27 note:n1 with no file opens the Notes side bar with that note lit', async () => {
-    const n = await T.call('note_add', { body: 'Ask the tester about crews' });
-    assert.ok(n.ok, n.error);
-    ok(tool('coordinator', 'send_message', { text: note('Retry: a note for later', `I kept note:${n.note.id} for the crews.`) }));
-    await T.until('the note chip', `!!${chip(`note:${n.note.id}`)}`, 15000);
+  step('w27 doc:<slug>#L2 in a message opens that doc', async () => {
+    const d = await T.call('taskdoc_add', { title: 'Crews', text: '# Crews\n\nAsk the tester about crews.' });
+    assert.ok(d.ok, d.error);
+    const ref = `doc:${d.doc.slug}#L2`;
+    ok(tool('coordinator', 'send_message', { text: note('Retry: a doc for later', `I kept ${ref} for the crews.`) }));
+    await T.until('the doc chip', `!!${chip(ref)}`, 15000);
     await T.sleep(3500);
-    await T.js(`${chip(`note:${n.note.id}`)}.click()`);
-    await T.until('the note lit in the Notes part', `document.querySelector('#grp-tasknotes [data-note="${n.note.id}"]')?.classList.contains('lit')`, 5000);
+    await T.js(`${chip(ref)}.click()`);
+    await T.until('the doc is in front', `activeTab()?.key === 'taskdoc:${d.doc.slug}'`, 5000);
   });
 
   step('w27 chat text is Quicksand; code and link chips are JetBrains Mono', async () => {

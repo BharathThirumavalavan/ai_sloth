@@ -149,6 +149,59 @@ function submitReview() {
   return sendHeld('review', list, [`Code review: ${plural(list.length, 'comment')} to fix.`, ...list.map((c, i) => `${i + 1}. ${commentLine(c, c.comment)}`)].join('\n'), 'review', 'comment');
 }
 
+const MENTION_KINDS = [['doc', 'Docs', 'description'], ['comment', 'Comments', 'comment'], ['file', 'Files', 'draft']];
+const MN = { el: null, rows: [], at: 0, files: null };
+
+function mentionRows(kind, query, line) {
+  const q = query.toLowerCase(), has = (...t) => t.some((x) => String(x).toLowerCase().includes(q));
+  if (line !== undefined && kind !== 'comment') return [{ id: 'line', icon: 'tag', label: line ? `Line ${line}` : `The whole ${kind}, or type a line number`, put: `${kind}:${query}${line ? `#L${line}` : ''} ` }];
+  if (!kind) return MENTION_KINDS.filter(([k, label]) => has(k, label)).map(([k, label, icon]) => ({ id: k, label, icon, put: `@${k}:`, more: true }));
+  if (kind === 'doc') return TD.docs.filter((d) => has(d.title, d.slug)).map((d) => ({ id: d.slug, label: d.title, icon: 'description', put: `@doc:${d.slug}#`, more: true }));
+  if (kind === 'comment') return CM.list.filter((c) => CM_SHOWN.includes(c.status) && has(c.id, c.file, c.body)).map((c) => ({ id: c.id, label: `${c.id} · ${c.file}:${c.line} · ${c.body.slice(0, 60)}`, icon: 'comment', put: `comment:${c.id} ` }));
+  if (!MN.files) { MN.files = []; api.call('files_paths').then((r) => { MN.files = r.paths || []; paintMention(); }); }
+  return MN.files.filter((p) => has(p)).slice(0, 200).map((p) => ({ id: p, label: p, icon: 'draft', put: `@file:${p}#`, more: true }));
+}
+const mentionToken = () => /@([a-z]*)(?::([^\s#]*))?(?:#(\d*))?$/.exec(msg.value.slice(0, msg.selectionStart));
+const mentionKind = (m) => (m && m[2] !== undefined && MENTION_KINDS.some(([k]) => k === m[1]) ? m[1] : null);
+const closeMention = () => { MN.el?.remove(); MN.el = null; MN.rows = []; MN.at = 0; };
+function cancelMention() {
+  const m = mentionToken();
+  if (m && MN.rows.length) msg.setRangeText(MN.rows[0].id === 'line' ? MN.rows[0].put : '', msg.selectionStart - m[0].length, msg.selectionStart, 'end');
+  closeMention();
+  grow();
+}
+function paintMention() {
+  const m = mentionToken(), kind = mentionKind(m);
+  MN.rows = m ? mentionRows(kind, (kind ? m[2] : m[1]) || '', kind ? m[3] : undefined) : [];
+  if (!MN.rows.length) return closeMention();
+  MN.at = Math.min(MN.at, MN.rows.length - 1);
+  MN.el ||= document.body.appendChild(h('div', { id: 'mention', class: 'fixed z-30 max-h-60 overflow-y-auto rounded-medium bg-surface-container shadow-level-2' }));
+  const r = $('#box').getBoundingClientRect();
+  Object.assign(MN.el.style, { left: `${r.left}px`, width: `${r.width}px`, bottom: `${innerHeight - r.top + 4}px` });
+  MN.el.replaceChildren(M3.list({ label: kind ? `Pick from ${kind}` : 'Pick what to point at', selected: MN.rows[MN.at].id, onSelect: (id) => pickMention(MN.rows.find((x) => x.id === id)),
+    items: MN.rows.map((x) => ({ id: x.id, label: x.label, icon: x.icon, title: x.label })) }));
+  return MN.el.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+}
+function pickMention(row) {
+  const m = mentionToken();
+  if (!m || !row) return;
+  msg.setRangeText(row.put, msg.selectionStart - m[0].length, msg.selectionStart, 'end');
+  msg.focus();
+  msg.dispatchEvent(new Event('input'));
+  if (!row.more) closeMention();
+}
+function mentionKeys(e) {
+  if (!MN.rows.length) return;
+  const move = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  if (move) MN.at = (MN.at + move + MN.rows.length) % MN.rows.length;
+  else if (e.key === 'Enter' || e.key === 'Tab') pickMention(MN.rows[MN.at]);
+  else if (e.key === 'Escape') cancelMention();
+  else return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  if (move) paintMention();
+}
+
 async function submit() {
   const typed = msg.value.trim(), quoted = REPLY.take(), text = quoted && typed ? `${quoteBlock(quoted.text)}\n${typed}` : typed;
   if (S.attachments.some((a) => a.busy)) return status('One moment: an attachment is still being prepared.');
@@ -187,7 +240,9 @@ async function submit() {
 }
 
 function wireComposer() {
-  msg.addEventListener('input', (e) => { grow(); if (e.isTrusted && S.statusKind === 'bad') status(''); });
+  msg.addEventListener('input', (e) => { grow(); paintMention(); if (e.isTrusted && S.statusKind === 'bad') status(''); });
+  msg.addEventListener('keydown', mentionKeys);
+  msg.addEventListener('blur', () => setTimeout(() => { if (!MN.el?.contains(document.activeElement) && document.activeElement !== msg) cancelMention(); }, 150));
   msg.addEventListener('paste', onPaste);
   $('#box-tools').replaceChildren(withId(M3.iconButton({ icon: 'add', label: 'Attach images, videos or files (or paste, or drop them here)', onClick: () => $('#file').click() }), 'attach'),
     withId(M3.iconButton({ icon: 'arrow_upward', label: 'Send (Enter)', variant: 'filled', size: 32, disabled: true, onClick: submit }), 'send'));

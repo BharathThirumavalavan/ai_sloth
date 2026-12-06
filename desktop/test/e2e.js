@@ -473,7 +473,7 @@ step('the side bar: steps, Source Control\'s changes as a tree with their status
   await until('the folder open again', `document.querySelectorAll('#grp-changes .scm-file').length === 2 && document.querySelector('#grp-changes .scm-dir-row').getAttribute('aria-expanded') === 'true'`);
   const small = (sels) => js(`return [...document.querySelectorAll('${sels}')].filter((b) => { const r = b.getBoundingClientRect(); return r.width < 24 || r.height < 24; }).map((b) => b.id || b.className)`);
   await openTab('notes');
-  assert.deepEqual(await small('#secret-add, #pad-add'), []);
+  assert.deepEqual(await small('#secret-add, #taskdoc-add'), []);
   await openTab('chat');
   await until('the team as it is now (the screen the step before put back is read on the next poll)', `/●coordinator.*●builder.*○tester/s.test(document.querySelector('.group[data-group="team"]').textContent)`);
   const colour = (role) => js(`return ${drawnRgb}(getComputedStyle(document.querySelector('#grp-team .card[data-role="${role}"] .dot-only')).color)`);
@@ -1152,89 +1152,20 @@ step('three positions for a run: Hands on is the start; Moderate does work on th
   for (const b of branches) git('branch', '-D', b);
 });
 
-const NOTE_ACT = (id) => `.egroup:has(#view-pad) .page-actions :is([data-action="${id}"], [data-act="${id}"])`;
-const MENU_ROW = (v) => `[role=menu][aria-label="More actions"] [data-value="${v}"]`;
-const NOTE_NAME = '.egroup:has(#view-pad) .doc-tab.on [data-part=label]';
-step('the notepad: you write on it, pin a note from the chat, a session adds to it, and an entry can be removed', async () => {
+step('a note in the chat is kept as a doc with its pin: listed in Docs, opened, the pin then on', async () => {
   fs.rmSync(path.join(fx.root, 'presets'), { recursive: true, force: true });
   fs.rmSync(process.env.CLAUDE_GROUP_CONFIG, { force: true });
-  assert.match(await text('.group[data-group="pad"]'), /Notepad\s*add\s*$/);
-  assert.equal(await js(`return document.querySelector('.group[data-group="pad"] button.add').getAttribute('aria-label')`), 'Write on the notepad');
-  await click('#pad-add');
-  await until('the notepad\'s own page, with a place to write', `!document.querySelector('#view-pad').hidden && !document.querySelector('#pad-box').hidden && !!document.activeElement.closest('#pad-new-text .monaco-editor')`);
-  assert.deepEqual(await js(`const t = document.querySelector('#pad-new-text');
-    return [document.querySelector('#pad-body').hidden, document.querySelector('#pad-box h1'), getComputedStyle(t).borderTopWidth, !!document.querySelector('#pad-attach').offsetParent,
-      [...document.querySelectorAll('#pad-foot > [id]')].map((x) => x.id)]`),
-    [true, null, '0px', true, ['pad-error']]);
-  assert.deepEqual(await js(`const i = document.querySelector('#pad-box .pad-name #pad-new-title');
-    return [!!i && !!i.offsetParent, i.value, i.getAttribute('aria-label'), document.querySelector('#view-pad .view-head'), document.querySelectorAll('#pad-box input:not([type=file])').length,
-      [...document.querySelectorAll('.egroup:has(#view-pad) .page-actions [data-act]')].map((b) => b.dataset.act + ':' + b.dataset.variant)]`),
-    [true, '', 'Title (optional)', null, 1, ['note-save:filled', 'note-more:standard']]);
-  await shot('t035-pad-writing');
-  await js(`const c = document.createElement('canvas'); c.width = 60; c.height = 30; c.getContext('2d').fillRect(0, 0, 60, 30);
-    const dt = new DataTransfer(); dt.items.add(new File([await new Promise((r) => c.toBlob(r, 'image/png'))], 'sketch.png', { type: 'image/png' }));
-    document.querySelector('#pad-new-text').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))`);
-  await until('the pasted picture is listed', `!!document.querySelector('#pad-files [aria-label="Remove sketch.png"]')`);
-  await js(`${writer('#pad-new-text')}.setValue('## Why crews list every name\\nDecided on 18 Nov: a job can have a crew.\\n- first name first')`);
-  await click(NOTE_ACT('note-save'));
-  await until('the page shows the note, opened, with its picture', `document.querySelector('#pad-box').hidden && document.querySelector('.pad-entry.open .pad-text img') !== null`);
-  await until('listed in the side bar', `document.querySelector('#grp-pad .pad-row')?.textContent === 'Why crews list every name'`);
   await js(`document.querySelector('#items .head .pin').click()`);
-  await statusIs('pinned', 'Saved on the notepad: I understood the problem, no plan yet.');
-  await until('the note says pinned', `document.querySelector('#items .head .pin').getAttribute('aria-label') === 'Pinned on the notepad' && document.querySelector('#items .head .pin').classList.contains('on')`);
-  const kept = fx.rows('notepad.jsonl');
-  assert.deepEqual(kept.map((r) => [r.id, r.by, r.title, !!r.source, (r.files || []).length]), [['n1', 'you', 'Why crews list every name', false, 1], ['n2', 'you', 'I understood the problem, no plan yet', true, 0]]);
-  assert.ok(!kept[1].text.includes('term:'), 'the pinned text is the note\'s own words, without the window\'s markup');
-  fs.appendFileSync(path.join(fx.g, 'notepad.jsonl'), `${JSON.stringify({ id: 'n3', at: fx.at(0), by: 'builder', title: 'Test command', text: 'pnpm test reminders runs the six cases' })}\n`);
-  await until('the session\'s entry shows', `document.querySelector('#grp-pad .pad-row')?.textContent === 'Test command'`, 4000);
-  await click('#grp-pad .pad-row[data-pad="n3"]');
-  await until('the notepad opens on it', `!document.querySelector('#view-pad').hidden && document.querySelector('.pad-entry.open .pad-text')?.textContent.startsWith('pnpm test reminders runs the six cases')`);
-  assert.deepEqual(await js(`return [document.querySelectorAll('#pad-body .pad-entry').length, document.querySelector(${JSON.stringify(NOTE_NAME)})?.textContent, document.querySelector('#grp-pad .pad-row.current')?.dataset.pad]`), [1, 'Test command', 'n3'], 'one entry on the page, its name on its tab, lit in the side bar');
-  await noBackButton('#view-pad');
-  await shot('16-notepad');
-  await pageDown('#pad-body');
-  key('f', ['control']);
-  await until('Ctrl+F on the notepad page', `document.activeElement.closest('#view-pad .fv-float .fv-find.open') !== null`);
-  await js(`const i = document.querySelector('#view-pad .fv-find-text'); i.value = 'cases'; i.dispatchEvent(new Event('input'))`);
-  assert.deepEqual(await js(`return [document.querySelector('#view-pad .fv-find-count').textContent, CSS.highlights.get('fv-hit').size]`), ['1 of 1', 1]);
-  await js(`const i = document.querySelector('#view-pad .fv-find-text'); i.value = ''; i.dispatchEvent(new Event('input')); document.querySelector('#msg').focus()`);
-  assert.deepEqual(await js(`return [...document.querySelectorAll('.egroup:has(#view-pad) [data-act]')].map((b) => [b.dataset.act, b.getAttribute('aria-label'), b.textContent]).filter(([a]) => a.startsWith('note-'))`),
-    [['note-edit', 'Edit this note', 'edit']], 'the note\'s one action: Edit');
-  await click(NOTE_ACT('note-edit'));
-  const NOTE_ED = `window.monaco?.editor.getEditors().find((e) => e.getModel()?.uri.scheme === 'note-edit' && e.getDomNode().isConnected)`, NOTE_TAB = '.doc-tab[data-key="note-edit:n3"]';
-  await until('an editor tab holds the entry', `activeTab()?.key === 'note-edit:n3' && ${NOTE_ED}?.getValue() === 'pnpm test reminders runs the six cases' && !!document.querySelector(${JSON.stringify(NOTE_ACT('note-save'))})`, 10000);
-  assert.deepEqual(await js(`const host = document.querySelector('.egroup.focus .code-host').getBoundingClientRect(), page = document.querySelector('.egroup.focus .group-body').getBoundingClientRect();
-    return [document.querySelector('#pad-box').hidden, [...document.querySelectorAll('dialog[open], [aria-modal="true"]')].some((d) => d.getClientRects().length), document.querySelector('${NOTE_TAB} [data-part=label]').textContent, ${NOTE_ED}.getModel().getLanguageId(),
-      Math.round(host.width) >= Math.round(page.width) - 2 && host.height >= page.height * 0.8]`),
-    [true, false, 'Test command', 'markdown', true], 'no box, no dialog: the note in a markdown editor filling the page, its tab named after it');
-  await shot('notes-edit-tab');
-  await js(`const ed = ${NOTE_ED}, at = ed.getValue().indexOf('six') + 1; ed.focus(); ed.setSelection(new monaco.Range(1, at, 1, at + 3)); ed.trigger('keyboard', 'type', { text: 'seven' })`);
-  await until('the tab says not saved', `document.querySelector('${NOTE_TAB}')?.classList.contains('dirty')`);
-  await js(`document.querySelector('${NOTE_TAB} [data-part=close]').click()`);
-  await until('closing it unsaved asks', `document.querySelector('dialog[open]')?.textContent.includes('Save changes to Test command?')`);
-  await js(`[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent.trim() === 'Cancel').click()`);
-  await until('Cancel keeps it, still not saved', `!document.querySelector('dialog[open]') && document.querySelector('${NOTE_TAB}')?.classList.contains('dirty')`);
-  await shot('notes-edit-tab-dirty');
-  await js(`${NOTE_ED}.focus()`);
-  key('s', ['control']);
-  await until('saved: the dot goes', `!document.querySelector('${NOTE_TAB}').classList.contains('dirty') && document.querySelector('.pad-entry.open .pad-text')?.textContent.startsWith('pnpm test reminders runs the seven cases')`);
-  assert.deepEqual((({ title, text, edited_by: by }) => [title, text, by])(fx.rows('notepad.jsonl').at(-1)), ['Test command', 'pnpm test reminders runs the seven cases', 'you']);
-  await click(NOTE_ACT('note-more'));
-  await until('the ⋮ menu offers Delete', `!!document.querySelector(${JSON.stringify(MENU_ROW('note-delete'))})`);
-  await click(MENU_ROW('note-delete'));
-  await until('asks first', `document.querySelector(${JSON.stringify(NOTE_ACT('note-delete-yes'))})?.getAttribute('aria-label') === 'Yes, delete this note' && !document.querySelector(${JSON.stringify(NOTE_ACT('note-save'))})`);
-  await shot('pad-confirm');
-  assert.equal(fx.rows('notepad.jsonl').length, 4);
-  await click(NOTE_ACT('note-delete-yes'));
-  await until('removed, and its editor tab closed', `!document.querySelector('${NOTE_TAB}') && document.querySelector('#pad-body .pad-entry')?.dataset.entry !== 'n3' && document.querySelectorAll('#grp-pad .pad-row').length === 2`);
-  assert.deepEqual(fx.rows('notepad.jsonl').at(-1).removed, true);
+  await until('kept as a doc and opened', `TD.docs.some((d) => d.title === 'I understood the problem, no plan yet') && activeTab()?.kind === 'taskdoc'`, 10000);
+  await until('the pin says kept', `document.querySelector('#items .head .pin').getAttribute('aria-label') === 'Kept as a doc'`);
+  assert.ok(!(await js(`return document.querySelector('.view-taskdoc .fv-md')?.textContent || ''`)).includes('term:'), 'the kept text is the note\'s own words, without the window\'s markup');
   await click(CHAT_TAB);
   await until('back in the chat',`document.querySelector('#view-chat').getClientRects().length > 0`);
 });
 
-step('a note\'s own words carry their meaning for this task, and the notepad lists them; the side bar has no list of words', async () => {
+step('a note\'s own words carry their meaning for this task; the side bar has no list of words', async () => {
   const meaning = 'the sign-in screen on the handheld scanner';
-  assert.equal(await js(`return document.querySelector('.group[data-group="words"]') === null && document.querySelector('#grp-pad [data-pad="words"]') === null`), true, 'no words yet: nothing about words is shown');
+  assert.equal(await js(`return document.querySelector('.group[data-group="words"]') === null`), true, 'no list of words in the side bar');
   fs.appendFileSync(path.join(fx.g, 'terms.jsonl'), `${JSON.stringify({ term: 'scanner login', at: fx.at(0), meaning, source: 'writer', status: 'new' })}\n`);
   fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: fx.at(0), from: 'coordinator', kind: 'info', report: null,
     text: '**Sign-in checked**\n**What happened:**\n- Technicians use the scanner login before the list opens.\n**Nothing needed**', terms: { 'scanner login': meaning } })}\n`);
@@ -1246,12 +1177,6 @@ step('a note\'s own words carry their meaning for this task, and the notepad lis
   await js(`document.querySelector('#status').textContent = ''; const t = [...document.querySelectorAll('#items .note')].at(-1).querySelector('.term'); if (t.tabIndex !== 0) throw new Error('the word cannot be reached by Tab'); t.focus()`);
   key('Enter');
   await statusIs('the meaning on Enter', `scanner login: ${meaning}`);
-  await until('the notepad\'s list in the side bar names the words', `document.querySelector('#grp-pad [data-pad="words"]')?.textContent === 'Words used in this task' && document.querySelector('#grp-pad [data-pad="words"]').title.endsWith('· 1 word')`);
-  await click('#grp-pad [data-pad="words"]');
-  await until('the notepad page lists the word with its meaning', `!document.querySelector('#view-pad').hidden && [...document.querySelectorAll('[data-entry="words"].open td')].map((c) => c.textContent).join('|') === ${JSON.stringify(`scanner login|${meaning}`)}`);
-  await shot('words-on-the-notepad');
-  await click(CHAT_TAB);
-  await until('back in the chat',`document.querySelector('#view-chat').getClientRects().length > 0`);
   assert.deepEqual(fx.rows('terms.jsonl').map((r) => [r.status, r.source]), [['new', 'writer']]);
 });
 
@@ -1262,10 +1187,10 @@ step('the side bar\'s sections scroll under its title band, which stays put at t
     await until('side bar shown', `!document.querySelector('#app').classList.contains('side-hidden')`);
   }
   const bw = require('electron').BrowserWindow.fromWebContents(wc), size = bw.getContentSize();
-  const scrollNotes = Array.from({ length: 16 }, (_, i) => [`n${i + 1}`, '2026-11-28T03:30:00Z', 'agent:builder', `A note to scroll past, number ${i + 1}`, 'open']);
-  fx.taskDb(`INSERT INTO notes (id, at, by, body, status) VALUES ${scrollNotes.map(() => '(?, ?, ?, ?, ?)').join(', ')}`, scrollNotes.flat());
+  const scrollDocs = Array.from({ length: 16 }, (_, i) => [`scroll-${i + 1}`, `A doc to scroll past, number ${i + 1}`, 'doc', `docs/scroll-${i + 1}.md`, '', 'agent:builder', '2026-11-28T03:30:00Z']);
+  fx.taskDb(`INSERT INTO docs (slug, title, kind, path, summary, by, at) VALUES ${scrollDocs.map(() => '(?, ?, ?, ?, ?, ?, ?)').join(', ')}`, scrollDocs.flat());
   await openTab('notes');
-  await until('the notes are listed', `document.querySelectorAll('#grp-tasknotes .note-row').length === 16`, 15000);
+  await until('the docs are listed', `document.querySelectorAll('#grp-taskdocs [data-id^="scroll-"]').length === 16`, 15000);
   bw.setContentSize(900, 420);
   await until('a short window whose section scrolls', `innerHeight === 420 && ${PANE}.scrollHeight > ${PANE}.clientHeight + 8`);
   const where = `const t = document.querySelector('#side-head').getBoundingClientRect(), s = document.querySelector('#settings-open').getBoundingClientRect(), a = document.querySelector('#activity').getBoundingClientRect(), d = document.querySelector('#side').getBoundingClientRect();
@@ -1473,18 +1398,16 @@ step('files: the task folder as a tree that starts closed, with VS Code\'s file 
   await until('one form for each waiting question', `[...document.querySelectorAll('#items .answer-form')].map((f) => f.dataset.q).join() === '${waiting.join()}'`);
   await js(`[...document.querySelectorAll('#items [data-href]')].find((l) => l.dataset.href === 'reports/summary.md').click()`);
   await until('the report opens inside the window, rendered', `!!document.querySelector('#view-file')?.getClientRects().length && ${CRUMBS}.endsWith('reports/summary.md') && document.querySelector('.fv-md strong')?.textContent === 'six'`);
-  const before = fx.rows('notepad.jsonl').length;
+  const kept = () => js(`return TD.docs.filter((d) => d.title === 'From summary.md').length`), before = await kept();
   const rightClick = `const para = document.querySelector('#file-body .fv-md p'), at = para.getBoundingClientRect(); para.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: at.left + 10, clientY: at.top + 5 }))`;
   await js(`getSelection().removeAllRanges(); ${rightClick}`);
-  const padItem = `[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((b) => b.textContent.endsWith('Add to notepad'))`;
-  assert.equal(await js(`return !!${padItem}`), false, 'with nothing selected no Add to notepad');
-  assert.equal(fx.rows('notepad.jsonl').length, before);
+  const padItem = `[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((b) => b.textContent.endsWith('Keep as a doc'))`;
+  assert.equal(await js(`return !!${padItem}`), false, 'with nothing selected no Keep as a doc');
   await js(`const r = document.createRange(); r.selectNodeContents(document.querySelector('.fv-md p')); getSelection().removeAllRanges(); getSelection().addRange(r); ${rightClick}`);
   await until('with text selected the selection\'s right-click menu offers it', `!!${padItem}`);
   await js(`${padItem}.click()`);
-  await until('it says added', `document.querySelector('#status').title === 'Added to the notepad.'`);
-  assert.deepEqual((({ by, title, text }) => [by, title, text])(fx.rows('notepad.jsonl').at(-1)), ['you', 'From summary.md', 'All six cases pass.']);
-  assert.equal(fx.rows('notepad.jsonl').length, before + 1);
+  await until('it says kept', `document.querySelector('#status').title === 'Kept as a doc.'`);
+  await until('one more doc from the report', async () => (await kept()) === before + 1, 10000);
   await shot('report-in-window');
   await click(CHAT_TAB);
   await until('back in the chat again',`document.querySelector('#view-chat').getClientRects().length > 0`);
@@ -2072,7 +1995,7 @@ step('settings: the steps and the side bar groups are the task\'s to set; the se
   const record = path.join(fx.g, 'e2e.json'), config = process.env.CLAUDE_GROUP_CONFIG, staging = path.join(fx.g, 'reports/staging.md');
   const groups = () => js(`return [...document.querySelectorAll('#side .group')].filter((g) => !g.classList.contains('off')).sort((a, b) => a.style.order - b.style.order).map((g) => g.dataset.group)`);
   const stepNames = `[...document.querySelectorAll('#grp-steps li > :first-child')].map((x) => x.children[1].textContent).join()`;
-  const always = ['search', 'notekinds', 'notepads', 'taskdocs', 'tasknotes', 'skills:aisloth', 'skills:ponytail', 'builtin'];
+  const always = ['search', 'notekinds', 'notepads', 'taskdocs', 'skills:aisloth', 'skills:ponytail', 'builtin'];
   assert.deepEqual(await groups(), [...always, 'steps', 'repos', 'changes', 'team', 'secrets', 'pad', 'editors', 'files'], 'no setting: every group, in the usual order (Search, the Rules and Skills parts always; Repositories before Changes, Open Editors before Files; the tasks are in the title bar)');
   assert.equal(await js(`return ${stepNames}`), 'Pre-plan,Plan,Build,Test,Review,Done');
   fs.writeFileSync(record, JSON.stringify({ overrides: { side_bar: ['team', 'steps'], steps: [{ name: 'Plan', when: 'plan_agreed' }, { name: 'Staging', when: { file: 'reports/staging.md' } }, 'Done'] } }));
@@ -2594,7 +2517,6 @@ step('the secret form shuts by its × or Esc and its Add waits for a name and a 
   await click('#sv-buttons [data-sv="ask"]');
   await click('#sv-buttons [data-sv="remove"]');
   await until('removed again', `document.querySelectorAll('#grp-secrets .secret').length === 0`);
-  assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-pad .pad-row:not([data-pad="words"])')].map((r) => r.querySelector('.right') === null)`).then((a) => a.filter((x) => !x)), [], 'no owner on a note\'s row');
   assert.deepEqual(await js(`const v = document.querySelector('#view-pad'); return [v.querySelector('.view-head'), v.querySelectorAll('.fv-float').length, !!v.querySelector('[aria-label="Back to the chat"]')]`), [null, 1, false],
     'no header row on the note page: one floating group (its find box), no back button');
   await openTab('chat');
@@ -2640,7 +2562,7 @@ step('the activity strip picks the side bar\'s part, each a drawing with its nam
   const shownGroups = () => js(`return [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group).sort()`);
   const fixed = ['#main', '#activity', '#settings-open', '#side'];
   const before = await boxes(fixed);
-  for (const [part, own] of [['code', ['editors', 'files']], ['search', ['search']], ['scm', ['changes', 'repos']], ['notes', ['notekinds', 'pad', 'secrets', 'taskdocs', 'tasknotes']], ['rules', ['notepads']], ['skills', ['builtin', 'skills:aisloth', 'skills:ponytail']], ['chat', ['steps']]]) {
+  for (const [part, own] of [['code', ['editors', 'files']], ['search', ['search']], ['scm', ['changes', 'comments', 'repos']], ['notes', ['notekinds', 'secrets', 'taskdocs']], ['rules', ['notepads']], ['skills', ['builtin', 'skills:aisloth', 'skills:ponytail']], ['chat', ['steps']]]) {
     await click(`#activity [data-id="${part}"]`);
     await until(`the ${part} part`, `document.querySelector('#activity [data-id="${part}"]').getAttribute('aria-current') === 'page'`);
     assert.deepEqual(await js(`return [...document.querySelectorAll('#activity [data-id]')].map((b) => [b.dataset.id, b.getAttribute('aria-current')])`),

@@ -7,9 +7,8 @@ An address is a short pointer written as module:id, optionally followed by # and
 - task:id — the task chat.
 - step:id — the step and its handoff summary.
 - session:id — the session terminal and history.
-- doc:id#heading — a document at a heading.
-- note:id — a note, or its file line when it has one.
-- comment:id — a comment thread on a document or file line.
+- doc:id#heading — a document at a heading; doc:id#Lnumber (or #Lfrom-Lto) — a document at a line or line range.
+- comment:id — a comment thread (review or info) on a document or file line.
 - file:repository/path#Lnumber — a file at a line or line range.
 - lint:id — a lint rule or finding.
 - progress:id — a work item.

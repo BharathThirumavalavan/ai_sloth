@@ -68,7 +68,7 @@ function exactBlock(c) {
 }
 
 const ruleNotes = (c) => (c.rule_notes?.items?.length ? h('div', { class: 'ap-part ap-notes' }, h('span', { class: 'section-label', text: 'Rule notes' }),
-  h('div', { class: 'label', text: 'Checked against your notepads; never blocks' }), c.rule_notes.items.map((x) => ruleItem(x, 'Rule'))) : null);
+  h('div', { class: 'label', text: 'Checked against your guidelines; never blocks' }), c.rule_notes.items.map((x) => ruleItem(x, 'Rule'))) : null);
 
 function cardBody(c) {
   if (c.invalid) return [h('div', { class: 'ap-why', text: 'This card is not a valid card (its file was changed or is damaged), so it cannot be answered.' })];

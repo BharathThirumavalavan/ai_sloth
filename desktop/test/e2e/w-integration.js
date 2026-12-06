@@ -119,12 +119,6 @@ module.exports = (step, T) => {
     await T.shot('wi-links');
   });
 
-  step('integration: a note the stand-in adds with add_note shows in the window\'s Notes list', async () => {
-    const n = tool('builder', 'add_note', { text: 'Check the export with the user', file: FILE, line: 4 });
-    assert.equal(n.error, false, n.text);
-    await T.openTab('notes');
-    await T.until('the note is listed', `[...document.querySelectorAll('#grp-tasknotes .note-row')].some((r) => r.textContent.includes('Check the export with the user'))`, 10000);
-  });
 
   step('integration: put the shared fixture back', async () => {
     fs.writeFileSync(GROUP, keptGroup);

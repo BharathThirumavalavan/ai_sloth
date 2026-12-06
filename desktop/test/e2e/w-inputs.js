@@ -43,7 +43,7 @@ module.exports = (step, T) => {
     await clearStrip();
     await rightClickAt(`${NOTE}.querySelector('.note-body')`);
     const got = await items();
-    assert.ok(['Copy', 'Ask in chat', 'Pin this note to the notepad'].every((l) => got.includes(l)), `message menu: ${got}`);
+    assert.ok(['Copy', 'Ask in chat'].every((l) => got.includes(l)), `message menu: ${got}`);
     await T.shot('w-inputs-message-menu');
     await clipboard.writeText('-');
     await pick('Copy');

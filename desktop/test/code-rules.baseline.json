@@ -43,7 +43,7 @@
     "font-outside-theme": 1
   },
   "index.html": {
-    "hand-made-control": 24
+    "hand-made-control": 23
   },
   "layout.js": {
     "calls-itself": 2
@@ -56,7 +56,7 @@
   },
   "pad.js": {
     "calls-itself": 2,
-    "hand-made-control": 3
+    "hand-made-control": 1
   },
   "peek.js": {
     "calls-itself": 1,
@@ -92,7 +92,7 @@
     "hand-made-control": 4
   },
   "taskdocs.js": {
-    "hand-made-control": 3
+    "hand-made-control": 1
   },
   "tasks.js": {
     "calls-itself": 1,

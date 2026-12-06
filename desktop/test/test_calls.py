@@ -141,6 +141,7 @@ bridge.call("sloth-w", W, "settings_do", {"action": "outside_services", "data": 
 check("null gives the choice back to the token", outside(), {"github": True})
 
 read = lambda address: bridge.call("sloth-t", G, "address_read", {"address": address})
+NOT_ADDRESS = "Not opened: this address is not decision:<id>, activity:<id> or doc:<slug>."
 got = read("decision:d-1")
 check("decision:<id> opens the decision with its reason", (got["ok"], got["module"], got["decision"]["what"]), (True, "decision", "run the tests"))
 (G / "inbox.jsonl").write_text(json.dumps({"at": "2026-12-05T10:00:00Z", "from": "step1", "kind": "question", "text": "Which one?"}) + "\n")
@@ -152,8 +153,11 @@ check("activity:<id> of a question opens the question's message", read(f"activit
 check("activity:<id> of a permission has no card: it is plain text", read(f"activity:{ids[2]}")["card"], None)
 check("an address of another kind, or one not in the task, is said",
       [read(a)["status"] for a in ("file:a.py#L1", "decision:d-99", "activity:../x")],
-      ["Not opened: this address is not decision:<id> or activity:<id>.", "There is no decision d-99 in this task.",
-       "Not opened: this address is not decision:<id> or activity:<id>."])
+      [NOT_ADDRESS, "There is no decision d-99 in this task.", NOT_ADDRESS])
+bridge.TD.add(G, "user", "Line doc", "one\ntwo\nthree\n")
+check("doc:<slug>#L<n> and #L<n>-L<m> open those lines of the document; a line past its end is said",
+      [read(a)["doc"]["text"] for a in ("doc:line-doc#L2", "doc:line-doc#L2-L3")] + [read("doc:line-doc#L9")["status"]],
+      ["two", "two\nthree", "Not opened: line-doc has lines 1 to 3."])
 
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

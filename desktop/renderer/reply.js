@@ -46,7 +46,7 @@ function showPill(range, item) {
     act('copy', 'Copy', 'content_copy', () => { api.copy(text); status('Copied.', 'ok'); }),
     act('search', 'Search', 'search', () => Search.find(text)),
     act('ask', 'Ask in chat', 'reply', () => REPLY.ask(text, at)),
-    doc && act('pad', 'Copy to notepad', 'note_stack_add', () => pinFile(doc, text)),
+    doc && act('pad', 'Copy to a doc', 'note_stack_add', () => pinFile(doc, text)),
     target && act('comment', 'Add comment', 'add_comment', () => openSuggest(target))].filter(Boolean) }), 'reply-pill');
   bar.addEventListener('mousedown', (e) => e.preventDefault());
   REPLY.pillKey = key;
@@ -85,7 +85,7 @@ function textItems(text, from) {
     { label: 'Copy', icon: 'content_copy', shortcut: 'Ctrl+C', onClick: () => api.copy(text) },
     { label: 'Search in the task', icon: 'search', onClick: () => Search.find(text) },
     { label: 'Ask in chat', icon: 'reply', onClick: () => REPLY.ask(text, at) },
-    doc && { label: 'Add to notepad', icon: 'push_pin', onClick: () => pinFile(doc, text) },
+    doc && { label: 'Keep as a doc', icon: 'push_pin', onClick: () => pinFile(doc, text) },
     'divider',
     { label: 'Select all', icon: 'select_all', shortcut: 'Ctrl+A', onClick: () => getSelection().selectAllChildren(from.closest(READ_ROOTS) || from.parentElement) },
   ].filter(Boolean);

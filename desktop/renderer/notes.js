@@ -130,7 +130,7 @@ const noteKindsSection = h('section', { class: 'group', 'data-group': 'notekinds
   h('div', { class: 'side-title' }, M3.pressMorph(h('button', { class: 'fold', 'aria-expanded': 'true' }, h('span', { class: 'arrow' }), h('span', { class: 'fold-name', text: 'Notes' }), h('span', { class: 'fold-sum' })))),
   h('div', { class: 'fold-body pane-body' }, h('div', { class: 'fold-inner plain-list' }, M3.list({ label: 'Notes', onSelect: () => openNotes(NOTES.seg || 'words'),
     items: [{ id: 'notes', label: 'Words, learnings, decisions', icon: 'sticky_note_2' }] }))));
-$('#side-scroll .group[data-group="tasknotes"]').before(noteKindsSection);
+$('#side-scroll .group[data-group="taskdocs"]').after(noteKindsSection);
 Panes.adopt(noteKindsSection);
 
 async function paintWordsBadge() {

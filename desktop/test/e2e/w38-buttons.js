@@ -20,7 +20,7 @@ module.exports = (step, T) => {
     for (const k of ['openExternal', 'openPath', 'showItemInFolder']) shell[k] = async () => { calls.push({ at: Date.now(), what: `shell:${k}` }); return ''; };
     dialog.showOpenDialog = async () => { calls.push({ at: Date.now(), what: 'dialog:open' }); return { canceled: true, filePaths: [] }; };
   }
-  const POLLS = new Set(['tasks:list', 'bridge:team', 'bridge:state', 'bridge:peek', 'bridge:comments_list', 'bridge:taskdocs_list', 'bridge:notes_list', 'shell:list', 'secrets:list', 'term:size', 'syntax:check', 'mode:get', 'notify']);
+  const POLLS = new Set(['tasks:list', 'bridge:team', 'bridge:state', 'bridge:peek', 'bridge:comments_list', 'bridge:taskdocs_list', 'shell:list', 'secrets:list', 'term:size', 'syntax:check', 'mode:get', 'notify']);
 
   const PAGE = `window.__bt = window.__bt || (() => {
     const CLICKABLE = 'button, [role=button], [role^=menuitem], a, [role=tab], [role=option], [role=switch], [role=checkbox], [role=radio], [role=treeitem], summary, input[type=checkbox], input[type=radio], input[type=color], select, [data-href]';
@@ -276,7 +276,6 @@ module.exports = (step, T) => {
     { name: 'file', open: async () => { await T.openTab('code'); await js(`openFile('app/reminders.js', null, { preview: false })`); await T.until('the file', `!!document.querySelector('.egroup.focus .monaco-editor')`, 10000); } },
     { name: 'diff', open: async () => { await T.openTab('scm'); await rowClick('#grp-changes .scm-file[data-path="app/reminders.js"]'); await T.until('the diff', `!!document.querySelector('.egroup.focus [data-action]')`, 10000); } },
     { name: 'session', open: async () => { await T.openTab('chat'); await js(`showPeek('builder')`); await T.sleep(800); } },
-    { name: 'note', open: async () => { await T.openTab('notes'); await rowClick('#grp-pad [data-pad]:not([data-pad="words"])'); } },
     { name: 'doc', open: async () => { await T.openTab('notes'); await js(`openDoc(TD.docs[0].slug)`); await T.sleep(600); } },
     { name: 'rules page', open: async () => { await T.openTab('rules'); await js(`openRules()`); await T.sleep(800); } },
     { name: 'skill page', open: async () => { await T.openTab('skills'); await rowClick('[data-group^="skills:"] [role=option], #side-scroll .skill-row'); } },
@@ -375,7 +374,7 @@ module.exports = (step, T) => {
     await js(PAGE);
     LS = await js(`return JSON.stringify(Object.entries(localStorage))`);
     LAYOUT = await js(`return JSON.stringify(S.layout)`);
-    for (const [cmd, args] of [['pad_add', { title: 'w38 note', text: 'A note to open' }], ['taskdoc_add', { title: 'w38 doc', text: '# w38 doc\n\nA doc to open\n' }], ['note_add', { body: 'A task note to open' }]]) await T.call(cmd, args);
+    for (const [cmd, args] of [['pad_add', { title: 'w38 note', text: 'A note to open' }], ['taskdoc_add', { title: 'w38 doc', text: '# w38 doc\n\nA doc to open\n' }]]) await T.call(cmd, args);
     await js(`await refreshState(true); await refreshTaskDocs?.()`).catch(() => {});
     copyDir(fx.repo, snapRepo);
     copyDir(fx.g, snapGroup);
