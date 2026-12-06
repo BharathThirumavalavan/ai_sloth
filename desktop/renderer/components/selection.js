@@ -34,15 +34,15 @@
   }
 
   function textField({ label, value = '', placeholder, icon: name, rows = 1, grow = false, mono = false, maxlength, variant = 'outlined', onInput } = {}) {
-    const filled = variant === 'filled';
-    const look = filled ? 'border-0 bg-transparent p-0 placeholder:text-on-surface-variant/70'
+    const filled = variant === 'filled', heading = variant === 'heading';
+    const look = filled ? 'border-0 bg-transparent p-0 placeholder:text-on-surface-variant/70' : heading ? 'border-0 bg-transparent px-0 py-1 placeholder:text-on-surface-variant'
       : `rounded-extra-small border border-outline bg-transparent px-3 py-2 placeholder:text-on-surface-variant hover:border-on-surface focus:border-primary focus:outline-1 focus:outline-primary ${name ? 'pr-10' : ''}`;
     const input = h(rows > 1 || grow ? 'textarea' : 'input', { rows: grow ? '1' : rows > 1 ? String(rows) : null, placeholder, maxlength, spellcheck: 'false', 'aria-label': label || placeholder,
-      class: `box-border w-full text-on-surface outline-none ${look} ${mono ? 'font-mono text-code' : 'font-sans text-body-large'} ${rows > 1 || grow ? 'resize-none' : ''} ${grow ? 'field-sizing-content max-h-30 overflow-y-auto placeholder:truncate placeholder-shown:max-h-5 placeholder-shown:overflow-hidden' : ''}` });
+      class: `box-border w-full text-on-surface outline-none ${look} ${mono ? 'font-mono text-code' : heading ? 'font-sans text-headline-medium-emphasized' : 'font-sans text-body-large'} ${rows > 1 || grow ? 'resize-none' : ''} ${grow ? 'field-sizing-content max-h-30 overflow-y-auto placeholder:truncate placeholder-shown:max-h-5 placeholder-shown:overflow-hidden' : ''}` });
     input.value = value;
     if (onInput) input.addEventListener('input', () => onInput(input.value));
     const end = name && icon(name, { cls: `pointer-events-none text-on-surface-variant ${filled ? '' : 'absolute right-3'}` });
-    const el = filled
+    const el = heading ? h('label', { class: 'flex flex-col' }, h('span', { class: 'sr-only', text: label }), input) : filled
       ? h('label', { class: 'box-border flex cursor-text items-center gap-2 bg-surface-container-highest py-2 pl-4 pr-3 font-sans outline-primary rounded-extra-large focus-within:outline-2' },
         h('span', { class: 'flex min-w-0 flex-1 flex-col gap-0.5 text-label-small text-on-surface-variant focus-within:text-primary' }, label, input), end)
       : h('label', { class: 'flex flex-col gap-2 font-sans text-label-large text-on-surface' }, label, h('span', { class: 'relative flex items-center' }, input, end));

@@ -285,11 +285,11 @@ function togglePadNew(show, makeGlobal = false) {
   $('#pad-new-kind').hidden = !GP.making;
   $('#pad-new-kind').value = 'md';
   $('#pad-attach').hidden = GP.making;
-  title.placeholder = GP.making ? 'e.g. Review checklist' : 'e.g. 429 retry backoff and its edge cases';
+  title.placeholder = GP.making ? 'e.g. Review checklist' : 'Untitled note';
   title.setAttribute('aria-label', named);
   title.closest('label').firstChild.textContent = named;
   title.value = '';
-  S.padText = Editor.writer($('#pad-new-text'), '', { label: 'Text', focus: !GP.making,
+  S.padText = Editor.writer($('#pad-new-text'), '', { label: 'Text', focus: !GP.making, prose: true,
     placeholder: GP.making ? 'Guidelines and anything every task should follow: Markdown, or HTML when the kind is .html.' : 'Write or paste anything here: text, markdown, pictures, files.',
     onChange: () => $('#pad-new-text').dispatchEvent(new Event('input')), onSave: () => $('#pad-box').requestSubmit(), onRevert: () => togglePadNew(false) });
   $('#pad-error').textContent = '';
@@ -307,10 +307,10 @@ function buildPadBox() {
   const field = (id, options, attrs) => { const f = M3.textField(options); withId(f.input, id, attrs); return f; };
   const pick = h('input', { type: 'file', multiple: true, hidden: true, onchange: (e) => { padTakeFiles([...e.target.files]); e.target.value = ''; } });
   $('#pad-box').replaceChildren(h('div', { id: 'pad-head' }),
-    h('div', { class: 'pad-name flex items-end gap-2' }, withId(field('pad-new-title', { label: 'Title (optional)' }), null, { class: 'flex-1' }),
+    h('div', { class: 'pad-name flex items-end gap-2' }, withId(field('pad-new-title', { label: 'Title (optional)', variant: 'heading' }), null, { class: 'flex-1' }),
       withId(M3.dropdown({ variant: 'outlined', label: 'Kind of notepad', options: [['md', '.md: Markdown'], ['html', '.html: HTML']] }), 'pad-new-kind')),
-    h('div', { id: 'pad-new-text', class: 'box-border min-h-64 flex-1 overflow-hidden rounded-extra-small border border-solid border-outline' }),
-    h('div', { class: 'flex flex-wrap items-center gap-2' }, h('div', { id: 'pad-files', class: 'contents' }),
+    h('div', { id: 'pad-new-text', class: 'box-border min-h-64 flex-1 overflow-hidden' }),
+    h('div', { class: 'flex flex-wrap items-center gap-2 border-0 border-t border-solid border-outline-variant pt-3' }, h('div', { id: 'pad-files', class: 'contents' }),
       M3.tooltip(withId(M3.assistChip({ label: 'Attach', icon: 'attach_file', onClick: () => pick.click() }), 'pad-attach'), 'Attach pictures or files (or paste them)'), pick),
     h('div', { id: 'pad-foot', class: 'flex items-center justify-end gap-2 border-0 border-t border-solid border-outline-variant pt-4' },
       h('span', { id: 'pad-error', class: 'fv-said-line bad', role: 'alert' })));

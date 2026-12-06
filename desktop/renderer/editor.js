@@ -4,6 +4,10 @@
   const OPTIONS = { theme: 'sloth', fontFamily: FONT, fontSize: 14, lineHeight: 20, automaticLayout: true, minimap: { enabled: true, renderCharacters: false, showSlider: 'mouseover' },
     scrollBeyondLastLine: false, fixedOverflowWidgets: true, padding: { top: 8, bottom: 8 }, renderLineHighlightOnlyWhenFocus: true, occurrencesHighlight: 'off',
     scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8, useShadows: false }, overviewRulerBorder: false };
+  const PROSE = { lineNumbers: 'off', glyphMargin: false, folding: false, lineDecorationsWidth: 0, lineNumbersMinChars: 0, minimap: { enabled: false }, wordWrap: 'on',
+    fontFamily: "'Quicksand', sans-serif", renderLineHighlight: 'none', overviewRulerLanes: 0, hideCursorInOverviewRuler: true, padding: { top: 0, bottom: 8 } };
+  const CODE = { lineNumbers: 'on', glyphMargin: true, folding: true, lineDecorationsWidth: 10, lineNumbersMinChars: 5, minimap: OPTIONS.minimap, wordWrap: 'off',
+    fontFamily: FONT, renderLineHighlight: 'line', overviewRulerLanes: 3, hideCursorInOverviewRuler: false, padding: OPTIONS.padding };
   const NO_TS = { completionItems: false, hovers: false, documentSymbols: false, definitions: false, references: false, documentHighlights: false,
     rename: false, diagnostics: false, documentRangeFormattingEdits: false, signatureHelp: false, onTypeFormattingEdits: false, codeActions: false, inlayHints: false };
 
@@ -137,13 +141,13 @@
 
   const retheme = () => loading?.then((monaco) => { theme(monaco); monaco.editor.setTheme('sloth'); });
 
-  function writer(host, text, { label, placeholder, focus = true, onChange, onSave, onRevert } = {}) {
+  function writer(host, text, { label, placeholder, focus = true, prose = false, onChange, onSave, onRevert } = {}) {
     const w = { model: null, ed: null, gone: false, get value() { return w.model ? w.model.getValue() : text; },
       dispose() { w.gone = true; w.ed?.dispose(); w.model?.dispose(); } };
     load().then((monaco) => {
       if (w.gone) return;
-      w.model = monaco.editor.createModel(text, 'markdown');
-      w.ed = monaco.editor.create(host, { ...OPTIONS, model: w.model, minimap: { enabled: false }, wordWrap: 'on', ariaLabel: label, placeholder });
+      w.model = monaco.editor.createModel(text, prose ? 'plaintext' : 'markdown');
+      w.ed = monaco.editor.create(host, { ...OPTIONS, minimap: { enabled: false }, wordWrap: 'on', ...(prose && PROSE), model: w.model, ariaLabel: label, placeholder });
       w.ed.addAction({ id: 'sloth.save', label: 'Save', keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS], run: () => onSave?.() });
       w.ed.addAction({ id: 'sloth.revert', label: 'Revert changes', keybindings: [monaco.KeyCode.Escape], precondition: '!findWidgetVisible && !suggestWidgetVisible', run: () => onRevert?.() });
       w.model.onDidChangeContent(() => onChange?.(w.model.getValue()));
@@ -170,5 +174,5 @@
     place(true);
   }
 
-  root.Editor = { load, OPTIONS, colourBlock, styleOf, problems, onProblems, retheme, writer, endMark };
+  root.Editor = { load, OPTIONS, PROSE, CODE, colourBlock, styleOf, problems, onProblems, retheme, writer, endMark };
 })(window);
