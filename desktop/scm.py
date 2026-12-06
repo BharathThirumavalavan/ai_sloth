@@ -335,6 +335,45 @@ def discard(repo, paths):
 GLOB = re.compile(r"([*?\[\]\\])")
 
 
+HUNK = re.compile(r"@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
+BLOCK_KEYS = ("originalStartLineNumber", "originalEndLineNumber", "modifiedStartLineNumber", "modifiedEndLineNumber")
+
+
+def block_of(text: str, start: int, end: int) -> str | None:
+    head, *hunks = re.split(r"(?m)^(?=@@ )", text)
+    for h in hunks:
+        m = HUNK.match(h)
+        first, count = int(m[1]), int(m[2] if m[2] is not None else 1)
+        if (first, first + count - 1 if count else 0) == (start, end):
+            return head + h
+    return None
+
+
+def not_staged(why: str) -> dict:
+    return {"ok": False, "status": f"Not staged: {why}", "error": f"Not staged: {why}"}
+
+
+def stage_block(repo: str, path: str, change: dict) -> dict:
+    nums = [change.get(k) for k in BLOCK_KEYS] if isinstance(change, dict) else []
+    if len(nums) != 4 or not all(type(n) is int and n >= 0 for n in nums):
+        return not_staged("that is not a change block of the diff.")
+    try:
+        FT.locate(repo, path)
+    except ValueError as e:
+        return not_staged(str(e))
+    patch = block_of(R.git(repo, LITERAL, "diff", "-U0", "--", path) or "", nums[2], nums[3])
+    if not patch:
+        return not_staged("the file changed since this diff was shown, or this block is staged already. "
+                          "Open the diff again.")
+    f = git_dir(repo) / "ai_sloth-block.patch"
+    f.write_text(patch)
+    try:
+        done = git_act(repo, "staged", "apply", "--cached", "--unidiff-zero", str(f))
+    finally:
+        f.unlink(missing_ok=True)
+    return done if done["ok"] else {**done, "error": done["status"]}
+
+
 def ignore(repo, paths):
     files, refused = pick_or_refuse(repo, "files", paths, "ignored")
     if refused:
@@ -520,4 +559,4 @@ def worktree_remove(repo, path, force=False):
 
 ACTIONS = (pull, sync, fetch, remotes, push, commit, undo_commit, rebase_abort, branches, checkout, rename_branch, delete_branch,
            delete_remote_branch, merge, rebase, remote_add, remote_remove, tag, tag_delete, push_tags, stashes, stash, stash_do,
-           stash_files, stash_clear, worktrees, worktree_add, stage, unstage, discard, ignore)
+           stash_files, stash_clear, worktrees, worktree_add, stage, unstage, discard, ignore, stage_block)

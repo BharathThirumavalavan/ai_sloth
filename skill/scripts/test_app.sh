@@ -781,5 +781,11 @@ check "steps: an ai_sloth session may wait a day on one tool call (an approval c
 check "steps: a session cannot end a step itself (that is the user's approval)" 'python3 "$HERE/cards.py" gate "$GE" $IE "$HERE/group.sh" builder <<<"$(jq -nc --arg c "$GS end-step $IE" --arg d "$WS" "{tool_name: \"Bash\", tool_input: {command: \$c}, cwd: \$d}")" | jq -r ".hookSpecificOutput.permissionDecisionReason // empty" | grep -q "clicks in the window"'
 unset AI_SLOTH_STEPS_ROOT
 
+"$GS" qa "$SI" "[from the user, message 1] What does api/b.ts do?" >"$T/qa.out" 2>&1
+"$GS" qa "$SI" "[from the user, message 2] And the tests?" >>"$T/qa.out" 2>&1
+mq="$(printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"write","arguments":{"title":"x","text":"y"}}}' | SHARED_SPACE_ROOT="$T/spaces" python3 "$HERE/notepad_mcp.py" "$GS" "$SI" qa)"
+check "Q&A agent: the first question starts it on sonnet, medium, with Read, Grep and Glob only and no shell or edits, the question its first message; the next goes to the running session; it joins the task's sessions for stop and resume" 'a="$T/hc.args.$SI-qa"; grep -q -- "--tools Read,Grep,Glob" "$a" && grep -q -- "--model sonnet --effort medium" "$a" && grep -q "What does api/b.ts do?" "$a" && ! grep -o "\"allow\":\[[^]]*\]" "$a" | grep -q "\"Edit\|\"Bash\"" && grep -o "\"deny\":\[[^]]*\]" "$a" | grep -q "\"Bash\"" && grep -F "And the tests?" "$T/hc.sent" | grep -q "^$SI-qa" && [ "$(jq -c "[(.roles | index(\"qa\")) != null, .agents.qa.label]" "$SG/group.json")" = "[true,\"Q&A agent\"]" ] && [ "$(grep -c "asked the Q&A agent" "$T/qa.out")" = 2 ]'
+check "Q&A agent: its app tools are only read, list, handoff_read, read_comments, guidelines and send_message; any other is refused in words" '[ "$(sed -n 1p <<<"$mq" | jq -c "[.result.tools[].name] | sort")" = "[\"guidelines\",\"handoff_read\",\"list\",\"read\",\"read_comments\",\"send_message\"]" ] && [ "$(sed -n 2p <<<"$mq" | jq -c "[.result.isError, (.result.content[0].text | test(\"only reads\"))]")" = "[true,true]" ]'
+
 echo "$pass of $((pass + fail)) pass$([ "$skipped" = 0 ] || echo ", $skipped skipped, each with its reason above")"
 [ "$fail" = 0 ]

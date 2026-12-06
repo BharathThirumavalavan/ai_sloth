@@ -31,7 +31,8 @@ def background(role, agent):
 def waiting(g):
     done = {r.get("n") for r in R.jsonl(g / DONE)}
     notes, sent, updates = (R.jsonl(g / f) for f in ("inbox.jsonl", "talk-sent.jsonl", "progress.jsonl"))
-    return [u for u in R.unanswered(notes, sent, R.now(), updates=updates) if u["n"] not in done]
+    return [u for u in R.unanswered(notes, sent, R.now(), updates=updates)
+            if u["n"] not in done and sent[u["n"] - 1].get("to") != "qa"]
 
 
 def later(g, issue, secs):

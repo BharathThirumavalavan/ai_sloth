@@ -78,6 +78,7 @@ launch() {
       v="$("$PY" "$SKILL/scripts/steps.py" tools "$(jq -r --arg r "$role" '.agents[$r].step' "$G/group.json")")" \
         || die "the tools of $role's step could not be read (said above); $role was not started"
       args+=(--tools "$v")
+    elif [ "$role" = qa ]; then args+=(--tools "Read,Grep,Glob")
     elif [ "$role" = coordinator ]; then
       v="$("$PY" "$SKILL/scripts/skills.py" mine)" || die "the chat's own-skills folder could not be made (said above); $role was not started"
       args+=(--plugin-dir "$v")
@@ -140,8 +141,11 @@ permissions() {
       ed=("$G/reports/**" "$G/notes/**" "$G/members/**") ;;
     tester)
       ed=("$G/reports/**" "$G/notes/**" "$G/members/**" "$t/references/**") ;;
+    qa)
+      common=(Read Glob Grep mcp__notepad) ;;
   esac
   { [ "$k" = coordinator ] && ! sloth; } || deny=("Bash(git commit*)" "Bash(git push*)" "Bash(gh pr create*)" "Bash(gh pr merge*)")
+  [ "$k" != qa ] || deny+=(Bash Edit Write MultiEdit NotebookEdit)
   if sloth && [ "$k" = coordinator ]; then
     local x keep=(); for x in "${extra[@]}"; do [ "$x" = ArtifactComments ] || keep+=("$x"); done
     extra=("${keep[@]}"); deny+=(ArtifactComments)
@@ -534,6 +538,10 @@ Answer with JSON only, no prose: {\"unknown_terms\": [], \"stands_alone\": true,
 
 first_message() {
   local st; st="$(jq -r --arg r "$1" '.agents[$r].step // empty' "$G/group.json")"
+  if [ "$1" = qa ]; then
+    printf 'You are the Q&A agent of task %s. Your role card is in your system prompt; follow it.\nGroup folder: %s\nWorking folder: %s\n\n%s\n' \
+      "$issue" "$G" "$(cfg cwd.qa)" "${QA_ASK:-Wait for the first question from the user.}"; return
+  fi
   if [ -n "$st" ]; then
     printf 'You are %s, the session for step %s of task %s. Your step is in your system prompt; follow it.\nGroup folder: %s\nWorking folder: %s\nHelper: %s\n%s\n' \
       "$1" "$st" "$issue" "$G" "$(cfg "cwd.$1")" "$SKILL/scripts/group.sh" \
@@ -1103,6 +1111,20 @@ case "$cmd" in
             "$PY" "$SKILL/scripts/stages.py" sign "$G" "$2" ;;
       *) die "stage: group.sh stage $issue [show | sign \"<what you checked>\"]" ;;
     esac ;;
+
+  qa)
+    sloth || die "qa: the Q&A agent is for tasks started with ai_sloth"
+    [ -n "${1// }" ] || die "qa: give the user's question: group.sh qa $issue \"[from the user, message N] <question>\""
+    if ! taken qa; then
+      jq --arg s "$(uuidgen)" '.roles = ((.roles // ["coordinator"]) + ["qa"])
+        | .agents.qa = {role: "qa", model: "sonnet", effort: "medium", label: "Q&A agent"} | .cwd.qa = .cwd.coordinator | .sessions.qa = $s' \
+        "$G/group.json" >"$G/group.json.tmp" && mv "$G/group.json.tmp" "$G/group.json"
+    fi
+    if ! { "$HC" get "$issue-qa" >/dev/null 2>&1 && "$HC" send "$issue-qa" "$1" >/dev/null 2>&1; }; then
+      "$HC" rm "$issue-qa" >/dev/null 2>&1 || true
+      QA_ASK="$1" launch qa "$1" >/dev/null
+    fi
+    echo "asked the Q&A agent" ;;
 
   member)
     use="group.sh member <issue> add <name> <readonly|tester|builder> <opus|sonnet|haiku> [role-file]  (no file: the text on stdin), or member <issue> remove <name>"
