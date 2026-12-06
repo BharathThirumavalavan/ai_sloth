@@ -1,164 +1,124 @@
-# How ai_sloth works
+# Architecture
 
-ai_sloth is a desktop window and a command. Together they run a small team of Claude Code sessions on one task, in a
-folder you choose, and let you talk to that team, approve what it wants to do, and see what it did.
+ai_sloth has three main parts: the desktop window, the session engine, and a task folder that stores shared work
+records. Claude Code sessions do the AI work. ai_sloth's own terminal host keeps their terminals alive.
 
-Nothing in the window is the source of truth. The truth is in two places: the files of the task's own folder, and the
-sessions' own terminals. The window reads both and shows them. What you do in the window becomes a line sent to a
-session, or a row written to a file.
-
-## Words used on this page
-
-| Word | Meaning |
-|---|---|
-| task | One piece of work, with an id you choose: three sessions and one folder of its own |
-| working folder | The folder the sessions work in: your code. ai_sloth never creates, copies or deletes it |
-| task folder | The task's own folder (`~/.local/share/claude-shared-spaces/sloth-<id>/`), kept apart from your code |
-| session | One Claude Code process in its own terminal: coordinator, builder or tester |
-| background agent | A helper a session starts for itself, named `<session>/<short-name>` on the progress board |
-| note | A message from a session to you in the chat, in a fixed, checked form |
-| approval card | A card that names one exact action and waits for your Approve |
-| stage | One of the nine steps every task moves through ([STAGES.md](STAGES.md)) |
-
-## The parts
+## Runtime map
 
 ```mermaid
 flowchart LR
-  you([you]) --> page
-  subgraph window [Electron window, desktop/]
-    page["page: renderer/ and components/"] <--> main["main.js"] <--> bridge["bridge.py"]
-  end
-  bridge --> folder[("task folder")]
-  bridge --> host["terminal host: ptyhost.js, ptyctl.py"]
-  host --> sessions["coordinator, builder, tester (Claude Code)"]
-  sessions --> tools["tool server: notepad_mcp.py"]
-  sessions --> engine["engine: group.sh"]
-  tools --> folder
-  engine --> folder
+    U[User] --> UI[Electron renderer]
+    UI --> P[preload API]
+    P --> M[Electron main process]
+    M --> B[Python bridge]
+    B --> H[Terminal host: ptyhost.js, hc]
+    H --> C[Coordinator session]
+    C --> S[Step sessions and Q&A agent]
+    C --> G[group.sh and task records]
+    S --> R[User's repositories]
+    G --> F[Task folder]
+    F --> B
+    R --> B
 ```
 
-| Part | Where | Owns |
+The command `desktop/ai_sloth` resolves the task ID and working folder. It calls `skill/scripts/group.sh team`, which
+starts or resumes the coordinator, then opens `desktop/main.js` on that task's folder. A preset
+(`skill/scripts/settings.py`) names the sessions, their role cards, models and effort, the steps and the side bar.
+
+The built-in presets are `low` (one solo session), `medium` (coordinator, builder, tester) and `high` (the same three on
+stronger settings). In an ai_sloth task only the coordinator starts at first. The other sessions start per step.
+
+## Steps
+
+A task starts as a plain chat with the coordinator. When the user picks a flow (Feature, Bug, Research) and a size
+(Breeze, Journey, Odyssey), `skill/scripts/stages.py` records the step list that `skill/flows.json` gives.
+
+Each step is a file in `skill/steps/` (checked by `skill/scripts/steps.py` against `skill/schema/step.schema.json`).
+`group.sh step-start` starts the step in its own session, named `step1`, `step2` and so on, with the step file's
+kind (builder or tester), model and effort. A step of kind `app` (Publish) has no session: the app makes its card.
+
+A step ends with a handoff file under `docs/handoffs/`, with the headings in `skill/schema/handoff.json`. The step's
+session signs it off (`group.sh stage sign`), and the user approves a stage card to move on. Code is edited only in a
+step whose file says `may_change_code`; the guard in `skill/scripts/cards.py` refuses edits in other steps.
+
+## The Q&A agent
+
+The Q&A agent answers side questions while a step works. The user asks with `@qa` in the chat, or with Ask on a
+selection; the bridge's `send` with role `qa` runs `group.sh qa`, which starts or reuses the `qa` session.
+
+It is read-only (`skill/roles/qa.md`): Read, Grep, Glob and a few of the app's read tools, no shell and no edits. Its
+answer comes back as a chat note from `qa`. When it says the question is about the step's own work, the note offers
+Send to step, which calls the bridge's `qa_forward`.
+
+## Chat and actions
+
+The renderer in `desktop/renderer/` calls the narrow API in `desktop/preload.js`. The main process checks that each
+request names a command in its `COMMANDS` list, then sends it to `desktop/bridge.py` as one JSON line. The bridge reads
+the task through `skill/scripts/group_read.py` and the other engine scripts.
+
+When the user sends a message, the bridge refuses while the target session waits at its own question. Otherwise it
+types the line into that session's terminal and appends it to `talk-sent.jsonl`. Sessions answer with notes
+(`group.sh note`, or the `send_message` tool), which the engine checks and appends to `inbox.jsonl`.
+
+The chat has @ mentions that insert addresses such as `doc:<slug>#L12`, `file:<path>#L42` and `comment:<id>`. The
+address forms are listed in `skill/schema/address.json`; the window shows each one as a link to that exact spot.
+
+Question answers and approval cards are different actions. A question answer goes back with its question number. An
+approval card names one exact action; the bridge records the answer with a hash of the card's content in
+`card-answers.jsonl`, and `group.sh do` runs the approved action once. A typed "yes" approves nothing.
+
+The main process owns operating-system features: windows, attachment copies, clipboard, external links, secrets,
+terminals and watching the task folder for changes. The renderer gets no Node.js file or process access.
+
+## Docs, Guidelines and comments
+
+| Thing | What it is | Code |
 |---|---|---|
-| Command | `desktop/ai_sloth` | Picks the task and folder, starts or resumes the sessions through the engine, opens the window |
-| Engine | `skill/scripts/group.sh` and the Python beside it | Starts each session with its role card, permissions and guard; writes notes, cards and plans for a session, refusing what breaks the rules |
-| Role cards | `skill/roles/*.md` | What each session is told at start; `activity.md` is added to every role |
-| Guard | `skill/scripts/cards.py` | Refuses a commit, push or post no approved card covers, and refuses opening environment files |
-| Stages | `skill/scripts/stages.py` | The task's stage and sign-offs |
-| Activity | `skill/scripts/activity.py` | The 30 second reply timer, the progress board, background agents' reminders |
-| Tool server | `skill/scripts/notepad_mcp.py` | The tools every session calls: notepad, notes, docs, comments, progress, messages, and the window tools of `window.py` |
-| Window tools | `skill/scripts/window.py` | `send_message`, `send_diagram`, `ask_approval`, `submit_review`, `write_report`, `read_comments`, `run_lint`, `lint_repo`, `run_checks`, `show_file`, `stage_status`, `sign_stage` |
-| Notes and docs | `skill/scripts/task_docs.py` | The task's notes and its doc, report and plan pages; the window and the sessions both write through it |
-| Reader | `skill/scripts/group_read.py` | Reads a task folder: the bridge and the engine both use it |
-| Main process | `desktop/main.js` | One window per task; the only part that touches the disk or starts programs for the page |
-| Bridge | `desktop/bridge.py` | Answers the page's calls as JSON. A call is a name in `COMMANDS`, in both `bridge.py` and `main.js` |
-| Page | `desktop/renderer/` | What you see. Plain scripts, no modules, Tailwind classes built into `tailwind.css` |
-| Components | `desktop/renderer/components/` | The Material 3 parts every page is built from ([README](../desktop/renderer/components/README.md)) |
-| Terminal host | `desktop/ptyhost.js`, `skill/scripts/ptyctl.py` | Keeps the sessions' terminals alive; `skill/scripts/hc` is its command. It also keeps the bottom panel's plain terminals, which `main.js` opens and closes itself under the label `shell=<task>`: no engine run, never part of the team or its agent count |
-| File reader | `desktop/filetree.py` | Lists one folder level and reads one file, read-only; hides secrets |
-| Whiteboard | `desktop/tools/build-whiteboard.js` | Builds the Excalidraw bundle into `renderer/vendor/whiteboard/` on `npm install` |
+| Docs | The task's documents, reports, plans and handoffs, as Markdown | `skill/scripts/task_docs.py`, `desktop/renderer/taskdocs.js`, bridge `taskdoc_*` |
+| Guidelines | Global notes every task and session follows, plus the lint rules | `skill/scripts/rules.py`, `desktop/renderer/pad.js`, bridge `notepad_*` |
+| Comments | Comments on diff lines, files or Docs, of kind review, lint or info | `skill/scripts/comments.py`, `desktop/renderer/comments.js` |
 
-## How a chat message travels
+A review or lint comment needs an end state and may block Review while open. An info comment never blocks and needs
+no action. Sessions reach all three through the tool server `skill/scripts/notepad_mcp.py`.
 
-1. You type a line. The page calls the bridge's `send`, which refuses while the coordinator waits at a question.
-2. The bridge types the line into the coordinator's terminal and records it in `talk-sent.jsonl`. Row N is message `uN`.
-3. The coordinator answers with a note (`send_message`, or `group.sh note`). The engine checks its form, length and
-   plain words, then appends it to `inbox.jsonl` as message `nK`. A refused note never reaches you.
-4. Thirty seconds after your message with no reply (`CLAUDE_GROUP_REPLY_LIMIT`), `activity.py` types one line into the
-   coordinator's terminal, and the window shows "no reply yet" under your message. A reply is a chat note with
-   `re:N`, a `progress_update` with `from_message uN`, or any session's note after your message.
-5. The main process watches the task folder and tells the page a file changed. The page asks the bridge for the new
-   state and draws it.
+## Source control
 
-Every chat message is one record, `{id, author, time, type, step, reply_to, is_replied, text}`, from `messages()` in
-`group_read.py`. A progress row that answers a message is a status line in the chat, id `pK`. Links in the chat:
+The working folder is user-owned. ai_sloth does not create, copy or delete its repositories. The Source control view
+reads Git status and diffs through `desktop/scm.py`.
 
-| Link | Opens |
-|---|---|
-| `msg:u12` | That chat message, scrolled to and lit; an id the chat does not hold stays plain text |
-| `path/to/file.ts:42` | The file beside the chat at that line, lit |
-| `comment:k3` | The file at that review comment |
-| `note:n4` | A note on a line opens its file; a note with no file is lit in the Notes side bar |
-| `doc:the-slug` | That doc, report or plan page as a tab |
+The user can act on Git from the window: stage, unstage, discard, Stage block (one changed block in the diff), commit,
+push, pull, branches, stash, tags and worktrees. These run only on the user's click, through the bridge's `scm_*`
+commands.
 
-## What the window tools show
+Sessions cannot commit, push or open a pull request by hand: their permissions deny those commands and the guard
+refuses them without an approved card. The Publish step makes one card per repository with commit, push and pull
+request rows, and runs only what the user ticks (`skill/scripts/publish.py`).
 
-| Tool | In the window |
-|---|---|
-| `send_message` | A note in the chat |
-| `say` | The coordinator's own words, a quiet line under "The coordinator said" |
-| `send_diagram` | A note with its Mermaid diagram; flowchart, state, class and ER diagrams open as a whiteboard |
-| `ask_approval` | An approval card; a lint rule card shows as "New rule from chat", with its scope, plugin and options |
-| `lint_repo` | Check whole repo: its findings list on the Rules page under the lint rules |
-| `write_report` | A report or plan page that opens as a tab, diagrams drawn; Comments shows its lines with your comments |
-| `show_file` | The file opens beside the chat at that line, once per call |
-| `progress_update` | The agents chip lists each session's background agents; one tied to a message is a status line |
+## Chat pictures
 
-## How an approval works
+A note can carry a picture spec or a Mermaid diagram. `desktop/viz.py` checks two picture shapes before
+`renderer/viz.js` draws them: a `flow` (boxes and arrows) and a `chart` (bars or lines). Treat that checker as the
+source of truth for fields and limits.
 
-A typed "yes" approves nothing. A session writes a card (`group.sh card`, or `ask_approval`). The window shows it
-word for word. You press Approve, Change or Reject, and the bridge records the answer against that version of the
-card. The session runs `group.sh do <card>`, which carries the action out once. The guard refuses any commit, push or
-post by another route.
+## Module map
 
-## The records
-
-All in the task folder.
-
-| Record | File | Written by |
+| Area | Main files | Job |
 |---|---|---|
-| Your messages | `talk-sent.jsonl` | The bridge |
-| Notes and cards to you | `inbox.jsonl` | The engine (`group.sh note`, `card`) |
-| Card answers, cards used | `card-answers.jsonl`, `card-used.jsonl`, `cards/` | The bridge (answers), the engine (used) |
-| Stage and sign-offs | `stage.json` | `stages.py` |
-| Progress board | `progress.jsonl`, the last row per agent | `progress_update` |
-| Reminders | `reminders.json` | `set_reminder`; each session's hook delivers them |
-| Reply timer log | `notes/nudged.jsonl` | `activity.py` |
-| Comments (review, lint, info) | `comments.jsonl`, the latest line per id | `comments.py`, the bridge |
-| Reviews | `reviews.jsonl` | `submit_review` |
-| Task notes | `notes.jsonl`, the latest line per id | `task_docs.py` (sessions and window) |
-| Notepad | `notepad.jsonl` | `group.sh pad` (sessions and window) |
-| Docs, reports, plans | `docs/<slug>.md`, `docs/index.json` | `task_docs.py` (sessions and window) |
-| Files to open | `window-events.jsonl` | `show_file` |
-| Task record | `<id>.json` (issue, pull requests) | `task_record.py` |
-| Task settings | `group.json` | The engine |
+| Command and startup | `desktop/ai_sloth`, `skill/scripts/group.sh`, `skill/scripts/settings.py` | Picks the task, checks its preset, builds role prompts, starts or resumes sessions |
+| Steps | `skill/scripts/steps.py`, `skill/scripts/stages.py`, `desktop/task_steps.py`, `desktop/calls.py` | Step files, the task's step list, starting and moving steps |
+| Window boundary | `desktop/main.js`, `desktop/preload.js` | Owns windows and OS features; exposes a limited renderer API |
+| Bridge | `desktop/bridge.py` | Answers the window's requests as JSON lines |
+| Readers | `skill/scripts/group_read.py` | Reads chat records, questions, plans and session state |
+| Approval rules | `skill/scripts/cards.py`, `skill/roles/approvals.md` | Card shapes, recorded answers, the guard on each tool call |
+| Source control | `desktop/scm.py`, `desktop/renderer/scm.js` | Git status, diffs and the user's Git actions |
+| Terminals | `desktop/ptyhost.js`, `skill/scripts/ptyctl.py`, `skill/scripts/hc` | Keeps every session's terminal and the panel's plain terminals |
+| Task database | `skill/scripts/db.py`, `skill/schema/task-db.sql`, `skill/schema/app-db.sql` | Steps, sessions, decisions, words, learnings |
+| Files and pictures | `desktop/filetree.py`, `desktop/viz.py`, `desktop/renderer/files.js`, `desktop/renderer/viz.js` | Reads and edits the working folder's files; checks and draws chat pictures |
+| Secrets | `desktop/secret_store.js`, `desktop/keyring_helper.py`, `desktop/secrets.sh` | Saves values in the desktop keyring and with GPG; loads them for one command |
 
-## What a session may and may not do
+## Where to look next
 
-| Rule | Enforced by |
-|---|---|
-| Only the builder edits code | Permission settings the engine writes at start |
-| No commit, push or post without an approved card | The guard, before the tool call runs |
-| No environment file is opened | Permission rules and the guard |
-| A secret's value is never shown | Encrypted storage (gpg); a session loads one inside the single command that needs it |
-| A session never writes your answers | The guard refuses writes to the answer files |
-
-## Keeping it light
-
-The window should cost about what three terminals cost while nothing happens. Four rules keep it there:
-
-- **One socket to the pty host.** The bridge asks the pty host (`skill/scripts/ptyctl.py`) over its socket from its own
-  process. Listing the sessions or reading a screen starts no program.
-- **git status only when it can have changed.** The Changes tree reads git status while a session works, when a session's
-  state or the window's own change moves, and otherwise every 30 s. A change made in a plain terminal shows within
-  30 s, or at once with Refresh.
-- **Paused while minimised.** A minimised window reads only the state and the team, every 10 s. Its page is told it is
-  hidden.
-- **group.sh only for what changes the team.** The window runs the engine to start, resume and delete a task and to add
-  a member. Everything else, the notepad included (`skill/scripts/task_pad.py`), is a direct call.
-
-Measured on the e2e fixture in 8 task folders with 3 stand-in sessions in the real pty host
-(`reports/T038-lite.md` in the shared folder):
-
-| Measure | Before | After |
-|---|---|---|
-| CPU at rest (share of one core) | 61% | 5.5% |
-| CPU while minimised | 33% | 0.9% |
-| CPU with a session page printing 50 lines a second | 132 to 158% | 63 to 65% |
-| Programs started per minute at rest | about 1600 | 3 |
-| Memory (PSS) at rest | 292 to 308 MB | 284 to 285 MB |
-| Start, to the chat and team painted | 3.3 s | 2.1 to 2.8 s |
-
-## Safety of the page
-
-The page has no access to the disk or to programs; it makes only the requests `preload.js` names. Its content policy
-allows the app's own files only. Text from a session reaches the page as text, never as markup.
+- [Storage and record formats](STORAGE.md) explains paths, files and record fields.
+- [Desktop development](../desktop/README.md) lists desktop modules and development commands.
+- [Role cards](../skill/roles/) and [step files](../skill/steps/) define what each session does;
+  [approvals](../skill/roles/approvals.md) lists what needs the user's yes.
