@@ -6,7 +6,7 @@ module.exports = (step, T) => {
 
   step('W39 the mode dialog is the house M3 dialog: an icon and headline, the levels as radios, a text Cancel and one filled confirm; Escape closes it', async () => {
     await T.openTab('chat');
-    await T.click('#mode-chip');
+    await T.js('toggleMode(true); return 1');
     await T.until('the dialog', `!document.querySelector('#mode').hidden && !!document.querySelector('#mode-box [data-mode="cancel"]')`);
     assert.deepEqual(await T.js(`const box = document.querySelector('#mode-box'), h2 = box.querySelector('h2'), cancel = box.querySelector('[data-mode="cancel"]'), use = box.querySelector('.ap-buttons button:last-child');
       return [parseFloat(getComputedStyle(box).borderTopLeftRadius), h2.previousElementSibling?.textContent, h2.textContent, [...box.querySelectorAll('.mode-level')].map((l) => l.textContent),

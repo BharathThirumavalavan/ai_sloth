@@ -244,8 +244,10 @@ module.exports = (step, T) => {
       assert.deepEqual(await look('diff-review'), ['tonal', 'rate_review', 'Review: click to comment on lines'], 'Review is its own tinted button beside the pill');
       assert.deepEqual(await look('diff-more'), ['standard', 'more_vert', 'More actions'], 'Discard sits behind ⋮ in the pill');
       await T.click(ACT('diff-more'));
-      await T.until('the menu', `!!document.querySelector('[role="menu"] [data-value="diff-discard"]')`);
-      await T.js(`document.querySelector('[role="menu"] [data-value="diff-discard"]').click(); return 1`);
+      await T.until('Discard opens upward as a round icon above ⋮', `(() => { const d = document.querySelector('.fab-menu [data-act="diff-discard"]'), m = document.querySelector('${ACT('diff-more')}');
+        return d && d.querySelector('.icon')?.textContent === 'undo' && d.dataset.tip === 'Discard the changes in this file' && d.getBoundingClientRect().bottom <= m.getBoundingClientRect().top; })()`);
+      await T.shot('w37-diff-fab-menu');
+      await T.js(`document.querySelector('.fab-menu [data-act="diff-discard"]').click(); return 1`);
       await T.until('Discard asks first, naming the file', `document.querySelector('[data-scm-dialog="discard"] h2')?.textContent === 'Discard changes in reminders.js?'`);
       await T.shot('w37-diff-discard');
       await T.js(`document.querySelector('[data-scm-dialog="discard"] [data-yes]').click()`);

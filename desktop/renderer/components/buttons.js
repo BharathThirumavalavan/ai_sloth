@@ -118,5 +118,18 @@
     return h('div', { class: 'flex items-center gap-3' }, save, buttonGroup({ buttons: [more] }));
   }
 
-  Object.assign(root.M3, { button, iconButton, buttonGroup, splitButton, actionPill, fab, editActions });
+  function fabMenu({ label, items = [] } = {}) {
+    const panel = h('div', { role: 'menu', 'aria-label': label, class: 'fab-menu flex flex-col items-center gap-2 pb-2' });
+    let close = null;
+    panel.append(...items.map((it) => {
+      const b = iconButton({ icon: it.icon, label: it.label, variant: 'tonal', size: 40, onClick: () => { close?.(); it.onClick?.(); } });
+      b.setAttribute('role', 'menuitem');
+      if (it.value) b.dataset.act = it.value;
+      b.classList.add('shadow-level-2');
+      return b;
+    }));
+    return { el: panel, open: (anchor) => { close = root.M3.popover(panel, anchor, { side: 'above', align: 'center' }); requestAnimationFrame(() => panel.querySelector('button')?.focus()); } };
+  }
+
+  Object.assign(root.M3, { button, iconButton, buttonGroup, splitButton, actionPill, fab, fabMenu, editActions });
 })(window);

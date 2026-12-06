@@ -147,13 +147,11 @@ module.exports = (step, T) => {
     await T.click(CHAT);
     await groupsAre('the chat again, by its tab', ['Chat* reminders.js names.js~']);
     assert.deepEqual(await T.js(`const ids = [...document.querySelectorAll('#statusbar [data-item]')].map((x) => x.id).filter((x) => x !== 'sb-problems'); return [ids, document.querySelector('#statusbar').textContent.includes('help')]`),
-      [['mode-chip', 'sb-folder', 'step-chip', 'sb-branch'], false]);
+      [['sb-folder', 'step-chip', 'sb-branch'], false]);
     const sb = await box('#statusbar');
     const stepNow = await T.js(`return document.querySelector('#grp-steps [aria-current=step] > button').children[1].textContent`);
-    assert.deepEqual([sb.height, sb.left, Math.round(sb.right - (await T.js(`return innerWidth`))), Math.round(sb.bottom - (await T.js(`return innerHeight`))), /^(HANDS-ON|MODERATE|VIBE FRENZY)$/.test(await T.text('#mode-chip')), await T.text('#step-chip')], [24, 0, 0, 0, true, stepNow]);
-    await T.click('#mode-chip');
-    await T.until('the mode chip opens the mode box, as before', `!document.querySelector('#mode').hidden`);
-    T.key('Escape');
+    assert.deepEqual([sb.height, sb.left, Math.round(sb.right - (await T.js(`return innerWidth`))), Math.round(sb.bottom - (await T.js(`return innerHeight`))), await T.text('#step-chip')], [24, 0, 0, 0, stepNow]);
+    assert.equal(await T.js(`return !!document.querySelector('#mode-chip')`), false, 'no mode chip: the folder and the step instead');
     await T.until('closed', `document.querySelector('#mode').hidden`);
     T.key('j', ['control']);
     await T.until('the panel', `!document.querySelector('#panel').hidden && document.querySelector('#panel-toggle').getAttribute('aria-pressed') === 'true'`);

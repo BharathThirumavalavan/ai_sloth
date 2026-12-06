@@ -49,13 +49,13 @@
   function paintBar() {
     const sections = Object.fromEntries(S.team?.links || []), of = (name) => sections[name] || [];
     const board = of('ARTIFACTS').find(([l]) => l === 'board');
-    const items = { mode: S.mode && modeLevel().chip, folder: (S.st?.cwd || '').split('/').filter(Boolean).at(-1), step: S.st?.stages?.[S.st.stage],
+    const items = { folder: (S.st?.cwd || '').split('/').filter(Boolean).at(-1), step: S.st?.stages?.[S.st.stage],
       branch: Array.isArray(SC?.repos) ? SC.repos[0]?.branch : null, board: board && 'Board',
       ...limitsOf(S.team?.usage), errors: S.errors || 0 };
     const bar = document.querySelector('#statusbar'), key = JSON.stringify(items);
     if (bar.dataset.key === key) return;
     bar.dataset.key = key;
-    const actions = { mode: () => toggleMode(true), step: () => showSideTab('chat'), branch: () => showSideTab('scm'), folder: () => showSideTab('code'),
+    const actions = { step: () => showSideTab('chat'), branch: () => showSideTab('scm'), folder: () => showSideTab('code'),
       board: () => openLink(board[1]), errors: () => Panel.show('problems') };
     const made = M3.statusBar({ ...items, onClick: (name) => actions[name]?.() });
     for (const el of made.querySelectorAll('[data-item]')) el.id = IDS[el.dataset.item] || `sb-${el.dataset.item}`;

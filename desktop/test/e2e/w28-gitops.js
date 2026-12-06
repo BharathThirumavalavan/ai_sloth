@@ -130,7 +130,10 @@ module.exports = (step, T) => {
     assert.equal(git(fx.repo, 'diff', '--cached', '--name-only'), 'app/w28.txt');
     assert.deepEqual(await labels('app/w28.txt', 'staged'), ['Open File', 'Unstage Changes']);
     assert.deepEqual(await rightClick(file('app/w28.txt', 'staged')), ['Open Changes', 'Open File', '-', 'Unstage Changes', '-', 'Open Containing Folder', 'Reveal in Explorer View'], 'a staged file\'s right-click menu');
-    T.key('Escape');
+    await pickIn('Source Control actions', 'Reveal in Explorer View');
+    await T.until('Reveal in Explorer View opens Files at the file', `S.layout.activity === 'code' && document.activeElement?.closest('#grp-files [data-path]')?.dataset.path === taskPath(${JSON.stringify(fx.repo)}, 'app/w28.txt')`, 10000);
+    await T.js(`setLayout({ ...S.layout, activity: 'scm' }); return 1`);
+    await T.until('back on Source Control', `!!document.querySelector('${file('app/w28.txt', 'staged')}')`, 10000);
     assert.deepEqual(await rightClick('#grp-changes [data-fold="scm:staged"]'), ['Unstage All Changes'], 'the Staged Changes group');
     T.key('Escape');
     assert.deepEqual(await rightClick('#grp-changes [data-fold="scm:unstaged"]'), ['Stage All Changes', 'Discard All Changes'], 'the Changes group');
