@@ -81,11 +81,11 @@
 
   function actionPill({ actions = [], label } = {}) {
     const el = h('div', { role: 'toolbar', 'aria-label': label, class: 'inline-flex h-8 items-center gap-0.5 rounded-full bg-surface-container-high px-1 font-sans shadow-level-2' },
-      actions.flatMap((a, i) => {
-        const b = button({ label: a.label, icon: a.icon, variant: 'quiet', onClick: a.onClick });
+      actions.flatMap((a) => {
+        const b = iconButton({ label: a.label, icon: a.icon, onClick: a.onClick });
         b.dataset.act = a.id;
         b.addEventListener('mousedown', (e) => e.preventDefault());
-        return [i ? h('span', { class: 'h-4 w-px bg-outline-variant', 'aria-hidden': 'true' }) : null, b];
+        return [a.split ? h('span', { class: 'mx-0.5 h-4 w-px bg-outline-variant', 'aria-hidden': 'true' }) : null, b];
       }));
     return el;
   }

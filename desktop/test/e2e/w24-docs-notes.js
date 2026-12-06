@@ -91,6 +91,28 @@ module.exports = (step, T) => {
     await T.until('clicking it opens its line', `[...G.values()].some((g) => g.codeKey === 'file:${FILE}' && g.code?.getPosition().lineNumber === 15)`, 10000);
   });
 
+  step('w24 a selection in the code editor shows the icon toolbar (Copy, Cut, Add comment, Add info, Ask in chat); Ask asks from a box at the selection and the question lands in the chat; your comment avatar shows your initial', async () => {
+    await T.openTab('code');
+    await T.js(`openFile(${JSON.stringify(FILE)}, 1, { preview: false })`);
+    const ED = `[...CM.editors.keys()].find((e) => e.getModel() && /notes-target/.test(e.getModel().uri.path) && e.getDomNode().isConnected)`;
+    await T.until('the file is open', `!!${ED}`, 15000);
+    await T.js(`const ed = ${ED}; ed.focus(); ed.setSelection(new monaco.Range(2, 1, 3, 17)); codePill(ed); return 1`);
+    await T.until('the toolbar', `!!document.querySelector('#reply-pill')`);
+    const acts = await T.js(`return [...document.querySelectorAll('#reply-pill button')].map((b) => b.dataset.act)`);
+    assert.deepEqual(acts.filter((a) => a !== 'cut'), ['copy', 'comment', 'info', 'ask'], 'Copy first, the place\'s own actions, Ask in chat last');
+    await T.sleep(600);
+    assert.equal(await T.js(`return !!document.querySelector('#reply-pill')`), true, 'the toolbar stays while the selection does, even with the file open in a second editor');
+    await T.shot('w24-code-toolbar');
+    await T.click('#reply-pill [data-act="ask"]');
+    await T.until('the box at the selection, with the address', `document.querySelector('.ask-inline')?.textContent.includes('file:${FILE}#L2-L3') && document.activeElement === document.querySelector('.ask-inline textarea')`);
+    await T.js(`const t = document.querySelector('.ask-inline textarea'); t.value = 'Why two constants here?'; t.dispatchEvent(new Event('input')); document.querySelector('.ask-inline .rv-ok').click(); return 1`);
+    await T.until('sent to the chat as your message, you stay in the file', `!document.querySelector('.ask-inline') && S.rows.some((r) => r.it.type === 'you' && r.it.text.includes('file:${FILE}#L2-L3') && r.it.text.endsWith('Why two constants here?')) && activeTab()?.key === 'file:${FILE}'`, 15000);
+    await T.js(`const ed = ${ED}; ed.setPosition({ lineNumber: 4, column: 1 }); startComment(ed, 'review'); return 1`);
+    await T.until('the new comment box', `!!document.querySelector('.monaco-editor .rv-edit')`);
+    assert.equal(await T.js(`return document.querySelector('.monaco-editor .rv-edit').textContent.trim().startsWith(initialsOf(S.user?.name || 'You'))`), true, 'the avatar shows the profile picture\'s initial');
+    await T.js(`document.querySelector('.monaco-editor .rv-edit textarea').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return 1`);
+  });
+
   step('w24 comment: and doc: links in the chat open them', async () => {
     const text = ['**ai_sloth: where things are**', '**What happened:**', `- See comment:${info} and doc:design-notes.`, '**Nothing needed**'].join('\n');
     fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), from: 'coordinator', kind: 'info', text, report: null, by: 'test' })}\n`);

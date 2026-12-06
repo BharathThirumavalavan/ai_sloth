@@ -67,8 +67,9 @@ module.exports = (step, T) => {
       [true, true, true, false, false, false], 'Add comment, Add info and Ask in chat; no note or notepad items');
     T.key('Escape');
     await T.js(`D.code.focus(); return D.code.getAction('sloth.ask-chat').run()`);
-    await T.until('Ask in chat: the chat shows, the code quoted under its address, the box focused, nothing sent', `REPLY.quote?.text.match(/^file:\\S*greet\\.js#L2\\n/) && REPLY.quote.text.endsWith("return 'hi ' + name;") && document.activeElement === msg && msg.getClientRects().length > 0`, 5000);
-    await T.js(`REPLY.clear(); return 1`);
+    await T.until('Ask in chat: a box at the selection, the code quoted under its address, nothing sent yet', `/file:\\S*greet\\.js#L2/.test(document.querySelector('.ask-inline')?.textContent || '') && document.querySelector('.ask-inline .reply-quote').textContent.endsWith("return 'hi ' + name;") && document.activeElement === document.querySelector('.ask-inline textarea')`, 5000);
+    T.key('Escape');
+    await T.until('Esc closes it', `!document.querySelector('.ask-inline')`);
     await T.click('.egroup [data-key="chat"]');
     await T.until('the chat shows: no file facts', `document.querySelector('#sb-file-facts').textContent === ''`);
     await openFile('w05-guide.md');
