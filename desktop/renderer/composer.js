@@ -24,7 +24,7 @@ function paintTray() {
   const tray = $('#tray');
   tray.hidden = !S.attachments.length;
   tray.replaceChildren(...S.attachments.map((a) => h('div', { class: `chip${a.busy ? ' busy' : ''}` },
-    a.preview ? h('img', { src: a.preview, alt: '' }) : h('span', { class: 'icon', text: a.kind === 'video' ? '▶' : a.kind === 'image' ? '▣' : '▤' }),
+    a.preview ? h('img', { src: a.preview, alt: '' }) : h('span', { class: 'icon', text: a.kind === 'video' ? 'movie' : a.kind === 'image' ? 'image' : 'description' }),
     h('span', {}, M3.tooltip(h('div', { class: 'chip-name', text: a.name }), a.name),
       h('div', { class: 'chip-kind', text: a.busy ? 'preparing…' : a.kind === 'video' ? `video · ${plural(a.frames.length, 'still')}` : a.kind })),
     M3.tooltip(M3.pressMorph(h('button', { class: 'remove', 'aria-label': `Remove ${a.name}`, onclick: () => removeAttachment(a) }, Files.icon('close'))), `Remove ${a.name}`))));

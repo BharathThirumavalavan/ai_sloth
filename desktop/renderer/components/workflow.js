@@ -423,11 +423,10 @@
     const look = STEP[state], opens = !!onOpen && state !== 'off' && !app;
     const glyph = app ? 'cloud_upload' : look.glyph;
     const el = h(opens ? 'button' : 'div', { type: opens ? 'button' : null, 'data-step-state': state, onclick: opens ? () => onOpen() : null,
-      class: `group/step relative m-0 flex w-full items-center gap-2.5 rounded-medium border-0 px-2 py-0.5 text-left font-sans ${opens ? 'state-layer cursor-pointer' : ''} ${state === 'now' ? 'bg-primary/12' : 'bg-transparent'}` },
+      class: `relative m-0 flex w-full items-center gap-2.5 rounded-medium border-0 px-2 py-0.5 text-left font-sans ${opens ? 'state-layer cursor-pointer' : ''} ${state === 'now' ? 'bg-primary/12' : 'bg-transparent'}` },
     h('span', { class: `relative z-10 box-border flex size-5.5 shrink-0 items-center justify-center rounded-full text-label-small-emphasized ${look.dot}` }, glyph ? icon(glyph, { size: 14 }) : String(n ?? '')),
     h('span', { class: `min-w-0 flex-1 truncate text-label-large ${state === 'now' ? 'text-label-large-emphasized text-primary' : state === 'off' ? 'text-outline' : 'text-on-surface'}`, text: name }),
-    h('span', { class: 'shrink-0 text-label-small text-on-surface-variant', text: status ?? (app ? 'by the app' : look.status) }),
-    opens && icon('open_in_new', { size: 16, cls: 'text-on-surface-variant opacity-0 transition-opacity duration-150 ease-effects-fast group-hover/step:opacity-100 group-focus-visible/step:opacity-100' }));
+    h('span', { class: 'shrink-0 text-label-small text-on-surface-variant', text: status ?? (app ? 'by the app' : look.status) }));
     tooltip(el, app ? 'Done by the app: no terminal' : state === 'off' ? 'Not started: no terminal yet' : 'Open its Claude Code session');
     return opens ? pressMorph(el, 20) : el;
   }

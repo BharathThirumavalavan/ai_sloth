@@ -29,7 +29,7 @@ button:active { --tint: color-mix(in srgb, currentColor 10%, transparent); }
 :is(.icon-btn, button.add, .pin)[aria-pressed="true"] { border-radius: var(--radius-medium); }
 .icon-btn:hover, button.add:hover, .pin:hover, .fv-copy:hover { background: var(--tint); color: var(--text); }
 .head-tools { margin-left: auto; display: flex; align-items: center; gap: var(--gap); flex-shrink: 0; }
-#side { --ctl-h: 24px; }
+#side { --ctl-h: 24px; --side-row-h: 24px; --side-mx: 8px; --side-px: 4px; --list-pad: calc(var(--side-px) + 20px); }
 * { box-sizing: border-box; scrollbar-width: none; }
 ::-webkit-scrollbar { display: none; }
 #chat, .fv-body:not(.fv-code), #pad-body { scrollbar-width: auto; scrollbar-gutter: stable; }
@@ -67,7 +67,7 @@ pre, code, kbd, samp { font-family: var(--font-mono); }
 .side-hidden #side { display: none; }
 #side.solo #side-head { display: none; }
 section.group.solo > .fold, section.group.solo > .side-title { height: var(--side-head-h); }
-section.group.solo > .fold, section.group.solo > .side-title > .fold { pointer-events: none; padding-left: 2px; }
+section.group.solo > .fold, section.group.solo > .side-title > .fold { pointer-events: none; padding-left: 4px; }
 section.group.solo > .fold > .arrow, section.group.solo > .side-title > .fold > .arrow { display: none; }
 section.group.solo > .side-title > button.add { visibility: visible; }
 .sash { width: var(--card-gap); cursor: col-resize; z-index: 6; flex-shrink: 0; position: relative; border-radius: 2px; transition: background .1s ease-out 0s; }
@@ -83,7 +83,7 @@ section.group > :first-child { flex-shrink: 0; }
 section.group.docked { flex: none; }
 .pane-body { flex: 1; min-height: 0; overflow-y: auto; }
 .pane-body.more { mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
-.fold-inner[data-empty]:empty::before { content: attr(data-empty); display: block; padding: 4px 20px; color: var(--color-on-surface-variant); font-size: var(--fs-small); }
+.fold-inner[data-empty]:empty::before { content: attr(data-empty); display: block; padding: 4px 24px; color: var(--color-on-surface-variant); font-size: var(--fs-small); }
 section.group.is-folded > .pane-body { display: none; }
 #side .pane-sash { position: absolute; left: 0; right: 0; top: -2px; display: none; }
 #side .group.sash-above > .pane-sash { display: block; }
@@ -509,9 +509,15 @@ body { --sec: gray; --tint: 0%; --screen: color-mix(in oklab, var(--sec) var(--t
 body[data-sec] { --tint: var(--tint-bar); }
 body[data-sec] #side, #view-settings { --color-primary: var(--sec); --color-on-primary: var(--sec-ink); --color-on-primary-container: var(--sec);
   --color-primary-container: color-mix(in oklab, var(--sec) var(--tint-pick), var(--side)); --accent: var(--sec); }
-body[data-sec] :is(#side-name, #sb-branch) { color: var(--sec); }
+body[data-sec] :is(#side-name, #sb-branch, section.group.solo .fold-name) { color: var(--sec); }
 body[data-sec] #side .current { background: transparent; color: var(--sec); }
 [data-tab-kind] { --color-primary-container: color-mix(in oklab, var(--sec) var(--tint-tab), var(--color-surface)); --color-on-primary-container: var(--sec); }
 #send { width: 40px; height: 40px; border-radius: 14px; }
 .item.note:has(> .head.waiting) { background: color-mix(in oklab, var(--sec-rules) 8%, transparent); border-radius: 24px; padding: 14px 18px;
   outline: 1px solid color-mix(in oklab, var(--sec-rules) 35%, transparent); }
+
+#side [role=option].state-layer { height: var(--side-row-h); margin-inline: var(--side-mx); gap: 6px; }
+#side .bg-side { background-color: var(--side); }
+#side .tree-row button { height: var(--side-row-h); }
+#side .tree-row button.size-7 { width: var(--side-row-h); }
+#side :is(#side-head, .side-title) button + button { margin-left: 4px; }

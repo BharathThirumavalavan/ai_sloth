@@ -1,5 +1,5 @@
 (function (root) {
-  const ROW = 28, MOST = 5;
+  const ROW = 24, MOST = 5;
 
   function row(el, depth, open = null, arrow = true) {
     if (arrow) el.prepend(Object.assign(document.createElement('span'), { className: 'tree-twisty icon text-lg' }));

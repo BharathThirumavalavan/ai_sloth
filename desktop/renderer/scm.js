@@ -504,19 +504,18 @@ const plainChip = (icon, label, onClick) => {
   return b;
 };
 
-function repoRow(repo, shown) {
+function repoRow(repo, shown, depth = 0) {
   const row = (title, beside, ...rest) => Tree.row(h('div', { class: `scm-repo group/row text-on-surface${shown ? ' current' : ''}`, role: 'button', tabindex: 0, 'data-pick': repo.repo, title },
     M3.icon(repo.worktree ? 'account_tree' : 'folder', { size: 18, filled: shown, cls: shown ? 'text-primary' : 'text-on-surface-variant' }),
-    h('span', { class: 'flex min-w-10 flex-1 items-center gap-2 overflow-hidden' }, h('span', { class: 'scm-repo-name min-w-0 max-w-36 shrink truncate', text: repo.name }), beside), ...rest), 0, null, false);
+    h('span', { class: 'flex min-w-8 flex-auto items-center gap-2 overflow-hidden' }, h('span', { class: 'scm-repo-name min-w-0 truncate', text: repo.name }), beside), ...rest), depth, null, false);
   if (repo.error) return row(`${repo.repo} · ${repo.error}`, h('span', { class: 'scm-repo-error min-w-0 flex-1 truncate text-label-small text-error', text: repo.error }));
   const dirty = repo.files.length + repo.staged.length > 0, sync = repo.upstream ? `${repo.behind} to pull, ${repo.ahead} to push` : 'not published', rebasing = repo.state === 'rebase';
   const label = h('span', { class: 'scm-branch-name min-w-0 truncate', text: `${repo.branch}${dirty ? '*' : ''}${rebasing ? ' (Rebasing)' : ''}` });
   const branch = plainChip(repo.detached && !rebasing ? 'commit' : 'fork_right', label, stopped(() => checkoutTo(repo)));
   branch.classList.replace('shrink-0', 'shrink');
-  return row(`${repo.repo} · ${repo.branch} · ${sync}`,
-  h('span', { class: 'scm-repo-path min-w-0 flex-1 truncate text-label-small text-on-surface-variant', text: repo.short }),
-  h('span', { class: 'flex min-w-0 shrink items-center gap-1' },
-    rowChip(branch, 'scm-branch min-w-0 max-w-32 overflow-hidden', `${repo.branch}: Checkout to…`),
+  return row(`${repo.repo} · ${repo.branch} · ${sync}`, null,
+  h('span', { class: 'contents' },
+    rowChip(branch, 'scm-branch min-w-20 max-w-32 shrink-[3] overflow-hidden', `${repo.branch}: Checkout to…`),
     !repo.detached && (repo.upstream
       ? rowChip(plainChip('sync', counts(repo), stopped(() => sync(repo))), 'scm-sync shrink-0', `Sync Changes: ${sync}`)
       : withId(M3.iconButton({ icon: 'cloud_upload', label: `Publish Branch "${repo.branch}"`, onClick: stopped(() => publishBranch(repo)) }), null, { class: 'scm-publish shrink-0' }))),
@@ -574,7 +573,8 @@ function paintScm() {
       (rest.length > 0 || merge.length > 0) && scmSection('scm:unstaged', 'Changes', rest.length, () => group(repo, false, 1, rest), groupActs(repo, rest, false, 'All '))];
   };
   const shown = Array.isArray(repos) && repos.length ? scmShown(repos) : null, count = shown && shown.files.length + shown.staged.length;
-  keyed($('#grp-repos'), [repos, prefs.scmRepo], () => shown && repos.map((r) => repoRow(r, r === shown)));
+  const nested = () => repos.filter((r) => !repos.some((m) => m.repo === r.main)).flatMap((t) => [[t, 0], ...repos.filter((w) => w.main === t.repo).map((w) => [w, 1])]);
+  keyed($('#grp-repos'), [repos, prefs.scmRepo], () => shown && nested().map(([r, depth]) => repoRow(r, r === shown, depth)));
   foldSum('changes', count ? plural(count, 'changed file') : '', true, count);
   keyed($('#changes-acts'), [repos, prefs.scmRepo], () => shown && !shown.staged.length && shown.files.length > 0 && groupActs(shown, shown.files, false, 'All '));
   const commitArea = box.querySelector(':scope > .scm-commit-area'), listArea = box.querySelector(':scope > .scm-list');
@@ -601,7 +601,7 @@ function onScmClick(e) {
 
 const Scm = { refresh: scmRefresh, discard: (repo, file) => discardAsk({ repo }, [file]), refreshCached: () => scmRefresh(false), changed: scmChanged, refreshed: scmRefreshed };
 addEventListener('DOMContentLoaded', () => {
-  $('#grp-changes').append(h('div', { class: 'scm-commit-area flex flex-col gap-2 px-5 py-2 empty:hidden' }), h('div', { class: 'scm-list' }));
+  $('#grp-changes').append(h('div', { class: 'scm-commit-area flex flex-col gap-1.5 px-2 pt-1 pb-2 empty:hidden' }), h('div', { class: 'scm-list' }));
   Tree.mount($('#grp-repos'));
   Tree.mount($('#grp-changes'));
   for (const el of [$('#grp-repos'), $('#grp-changes')]) {

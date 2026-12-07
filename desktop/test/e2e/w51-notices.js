@@ -33,10 +33,10 @@ module.exports = (step, T) => {
     await T.until('the panel closed', `!document.querySelector('[aria-label="Notifications"][role=region]')`);
   });
 
-  step('W51 a plain status message stays in the status line only; rail counts are orange', async () => {
+  step('W51 a plain status message stays in the status line only; rail counts are flat Material red with white numbers', async () => {
     await T.js(`status('Saved.', 'ok'); return 1`);
     assert.doesNotMatch(await T.js(`return document.querySelector('#sb-messages').getAttribute('aria-label')`), /unread/, 'not in the bell');
-    assert.equal(await T.js(`railBadge('scm', M3.countBadge({ count: 9, role: 'attention', label: '9 changes' })); return getComputedStyle(document.querySelector('#activity [data-badge="scm"] > span')).backgroundColor`), 'rgb(255, 152, 0)');
+    assert.deepEqual(await T.js(`railBadge('scm', M3.countBadge({ count: 9, role: 'attention', label: '9 changes' })); const c = getComputedStyle(document.querySelector('#activity [data-badge="scm"] > span')); return [c.backgroundColor, c.color]`), ['rgb(211, 47, 47)', 'rgb(255, 255, 255)']);
   });
 
   step('W51 a panel tab with a close: the × sits on its tab and ends it', async () => {

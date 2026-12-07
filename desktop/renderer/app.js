@@ -4,6 +4,7 @@ const { markdown, inline, ansi, markColour, onLight, hm, firstChange } = window.
 const $ = (s) => document.querySelector(s);
 const msg = $('#msg');
 
+const warnIcon = () => M3.icon('warning', { size: 16 });
 const STATES = { working: ['●', 'running'], idle: ['○', 'idle'], waiting: ['●', 'asks you'], stopped: ['●', 'stopped'] };
 const CARD_STATES = { waiting: ['pending', 'waiting for you'], approved: ['check_circle', 'Approved'], used: ['check_circle', 'Approved and done'], change: ['edit', 'Change asked'],
   rejected: ['cancel', 'Rejected'], replaced: ['history', 'Replaced'], invalid: ['error', 'Not a valid card'] };
@@ -256,12 +257,12 @@ function paintTop() {
   const notices = Object.entries(S.team?.team || {}).filter(([r, m]) => m.notice && S.noticeHidden[`${st.issue}:${r}`] !== m.notice).map(([r, m]) => [r, m.notice]);
   const stepWorking = Object.values(S.team?.team || {}).some((m) => m.step && m.state === 'working');
   keyed($('#alerts'), [roles, S.team?.ok, S.team?.team?.coordinator?.state, stepWorking, roleName('coordinator'), !S.team, restart, notices, st.settings_problem, S.restartAsk], () => [
-    st.settings_problem ? h('div', { class: 'alert-amber', title: 'ai_sloth settings says where the settings file is and what it may hold', text: `⚠ A setting cannot be used, so the usual steps and side bar show. ${st.settings_problem}` }) : null,
-    notices.map(([r, notice]) => h('div', { class: 'alert-amber gap-1', 'data-notice': r }, h('span', { class: 'min-w-0 flex-1', text: `⚠ The ${r}'s own screen says: ${notice}` }),
+    st.settings_problem ? h('div', { class: 'alert-amber flex items-center gap-1', title: 'ai_sloth settings says where the settings file is and what it may hold' }, warnIcon(), `A setting cannot be used, so the usual steps and side bar show. ${st.settings_problem}`) : null,
+    notices.map(([r, notice]) => h('div', { class: 'alert-amber flex items-center gap-1', 'data-notice': r }, warnIcon(), h('span', { class: 'min-w-0 flex-1', text: `The ${r}'s own screen says: ${notice}` }),
       M3.iconButton({ icon: 'close', label: 'Hide this warning', onClick: () => { S.noticeHidden[`${st.issue}:${r}`] = notice; paintTop(); } }))),
     roles.map((r) => M3.tooltip(withId(M3.statusChip({ role: 'warn', label: `The ${r} waits for your answer.`, onClick: () => showPeek(r) }), null, { class: 'self-start' }), 'Click to see it')),
     !S.team ? h('div', { class: 'alert-dim', text: '… checking the team' })
-      : !S.team.ok ? h('div', { class: 'alert-red', text: '⚠ The sessions cannot be reached: the team\'s state is unknown and lines cannot be sent.' })
+      : !S.team.ok ? h('div', { class: 'alert-red flex items-center gap-1' }, warnIcon(), 'The sessions cannot be reached: the team\'s state is unknown and lines cannot be sent.')
         : S.team.team.coordinator?.state === 'stopped' && !stepWorking && h('div', { class: 'alert-red' }, ...(S.restartAsk?.role === 'coordinator'
           ? [`Restart ${roleName('coordinator')}? It keeps its history.`, ...confirmBtns(`Yes, restart ${roleName('coordinator')}`, { onclick: () => restartCoordinator(true) }, { onclick: () => restartCoordinator(false) })]
           : [`■ ${roleName('coordinator')} is stopped. `,

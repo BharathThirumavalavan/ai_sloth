@@ -31,8 +31,8 @@
   --color-red: #e08a7a;
   --color-green: #7fbf8f;
   --color-amber: #d9b25f;
-  --color-attention: #ff9800;
-  --color-on-attention: #201000;
+  --color-attention: #d32f2f;
+  --color-on-attention: #ffffff;
   --font-sans: 'Quicksand', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', 'DejaVu Sans Mono', ui-monospace, monospace;
 }

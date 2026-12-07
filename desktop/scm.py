@@ -162,7 +162,7 @@ def merge_message(gd):
 
 
 def view(repo):
-    head = {"repo": repo, "name": Path(repo).name, "short": f"…/{Path(repo).parent.name}"}
+    head = {"repo": repo, "name": Path(repo).name}
     raw = status_raw(repo)
     changed = changes_from_status(raw)
     if changed is None:
@@ -174,7 +174,7 @@ def view(repo):
     ahead, behind = info.get("branch.ab", "+0 -0").split()
     return {**head, "branch": branch or (state == "rebase" and rebasing_branch(gd)) or info.get("branch.oid", "").removeprefix("(initial)")[:7],
             "detached": not branch, "upstream": info.get("branch.upstream", ""), "state": state,
-            "message": merge_message(gd) if state else "", "worktree": common != own, "ahead": int(ahead), "behind": -int(behind), **changed}
+            "message": merge_message(gd) if state else "", "worktree": common != own, "main": str(common.parent) if common != own else "", "ahead": int(ahead), "behind": -int(behind), **changed}
 
 
 def commit_of(repo, commit):

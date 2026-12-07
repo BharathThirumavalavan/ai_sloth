@@ -771,9 +771,9 @@ SG.mkdir()
 (SG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(SR)}}))
 check("scm: no upstream, nothing ahead or behind", [bridge.scm("g", SG)["repos"][0][k] for k in ("ahead", "behind")], [0, 0])
 sgit("branch", "-q", "-u", "feature")
-check("scm: the branch, its short path, the commits ahead of its upstream, the staged files (a rename with its old name) and the changes on disk (a file staged and changed again in both); a key file is listed too",
+check("scm: the branch, the main checkout of a worktree, the commits ahead of its upstream, the staged files (a rename with its old name) and the changes on disk (a file staged and changed again in both); a key file is listed too",
       bridge.call("g", SG, "scm", {}),
-      {"repos": [{"repo": str(SR), "name": "repo", "short": "…/scm", "branch": "main", "detached": False, "upstream": "feature", "state": "", "message": "", "worktree": False, "ahead": 2, "behind": 0,
+      {"repos": [{"repo": str(SR), "name": "repo", "branch": "main", "detached": False, "upstream": "feature", "state": "", "message": "", "worktree": False, "main": "", "ahead": 2, "behind": 0,
                   "staged": [{"path": "renamed.txt", "letter": "R", "from": "old.txt"}, {"path": "staged.txt", "letter": "M"}],
                   "files": [{"path": "gone.txt", "letter": "D"}, {"path": "mod.txt", "letter": "M"}, {"path": "staged.txt", "letter": "M"}, {"path": "deploy.pem", "letter": "U"}, {"path": "new.txt", "letter": "U"}]}]})
 sgit("branch", "-q", "--unset-upstream")
@@ -1080,7 +1080,8 @@ check("Create Worktree: a new folder on a new branch, or on a tag; a relative pa
 WTG = D / "sloth-gitmore-wt"
 WTG.mkdir()
 (WTG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(WT2)}}))
-check("a worktree's repository says it is one; the main one does not", (bridge.scm("g", WTG)["repos"][0]["worktree"], view()["worktree"]), (True, False))
+check("a worktree's repository says it is one and names its main checkout, to sit under it; the main one does not",
+      ([bridge.scm("g", WTG)["repos"][0][k] for k in ("worktree", "main")], [view()[k] for k in ("worktree", "main")]), ([True, str(WM)], [False, ""]))
 write(WT, "dirty.txt", "x\n")
 dirty = w("scm_worktree_remove", path=str(WT))
 check("Delete Worktree: one with changes asks for force, then goes; the main one is never deleted",
