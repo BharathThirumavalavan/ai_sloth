@@ -1,4 +1,4 @@
-#view-settings { --page: color-mix(in oklab, var(--sec) 5%, var(--bg)); --card: color-mix(in oklab, var(--sec) 6%, oklch(from var(--color-surface-container-low) l 0.005 260)); background: var(--page); min-height: 0; font-family: var(--font-sans); font-size: var(--fs); color: var(--color-on-surface); }
+#view-settings { --page: color-mix(in oklab, var(--sec) var(--tint-page), var(--bg)); --card: color-mix(in oklab, var(--sec) var(--tint-card), var(--color-surface-container-low)); background: var(--page); min-height: 0; font-family: var(--font-sans); font-size: var(--fs); color: var(--color-on-surface); }
 #view-settings[hidden] { display: none; }
 #side-settings { display: none; flex-direction: column; gap: 4px; overflow-y: auto; }
 #app[data-side="settings"] #side-settings { display: flex; }

@@ -174,3 +174,12 @@ functions.
 - State layer: the `state-layer` class gives an element M3's overlay (8% on hover, 10% on focus and press, 16% while
   dragged) and the focus ring. `data-state="hover"`, `"focus"`, `"pressed"` or `"dragged"` shows a state without a
   pointer.
+- Surfaces: every surface colour comes from `--surface-base`, the background with only `--surface-chroma` (10%) of its
+  hue left, so any part a section does not tint reads as neutral dark.
+- Section colours: each part of the icon strip has a colour, `--sec-chat`, `--sec-code`, `--sec-search`, `--sec-scm`,
+  `--sec-notes`, `--sec-rules`, `--sec-skills`, `--sec-settings` (`--sec-ink` is the text on a filled one). The map
+  under them sets `--sec` from a rail id (`data-sec`, which `body` carries for the open part) or a tab kind
+  (`data-tab-kind`). To add a section: one `--sec-<id>` colour and one map line. How strong it shows is a token:
+  `--tint-bar` (title bar, side bar, status bar), `--tint-page` and `--tint-card` (the Settings page), `--tint-pick`
+  (a picked row), `--tint-tab` (the shown tab), `--tint-icon` (a rail circle). Small parts (chips, badges, a branch
+  name) change only their text or icon colour, never their background.
