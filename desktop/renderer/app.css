@@ -513,8 +513,9 @@ body { --sec: gray; --tint: 0%; --screen: color-mix(in oklab, var(--sec) var(--t
   --bg: oklch(from var(--color-surface) l 0.005 260); --line: oklch(from var(--color-surface-container-high) l 0.006 260); }
 body[data-sec] { --tint: 8%; }
 body[data-sec] #side, #view-settings { --color-primary: var(--sec); --color-on-primary: var(--sec-ink); --color-on-primary-container: var(--sec);
-  --color-primary-container: color-mix(in oklab, var(--sec) 26%, var(--color-surface)); --accent: var(--sec); }
+  --color-primary-container: color-mix(in oklab, var(--sec) 18%, var(--side)); --accent: var(--sec); }
 body[data-sec] #side-name { color: var(--sec); }
+body[data-sec] #sb-branch { color: var(--sec); }
 body[data-sec] #side .current { background: transparent; color: var(--sec); }
 [data-tab-kind] { --sec: var(--sec-chat); --color-primary-container: color-mix(in oklab, var(--sec) 28%, var(--color-surface)); --color-on-primary-container: var(--sec); }
 [data-tab-kind="file"] { --sec: var(--sec-code); } [data-tab-kind="diff"] { --sec: var(--sec-scm); } [data-tab-kind="results"] { --sec: var(--sec-search); }
