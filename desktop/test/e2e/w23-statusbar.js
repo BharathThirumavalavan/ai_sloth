@@ -14,7 +14,13 @@ module.exports = (step, T) => {
     fs.writeFileSync(path.join(fx.g, 'comments.jsonl'), '');
     await T.until('the folder and the branch show', `!!document.getElementById('sb-folder') && !!document.getElementById('sb-branch')`, 15000);
     assert.equal(await text('sb-folder'), path.basename(fx.repo), 'the task folder\'s name');
-    assert.equal(await text('sb-branch'), 'fork_rightmaster', 'the git branch, after its icon');
+    assert.equal(await text('sb-branch'), `fork_right${path.basename(fx.repo)}/master`, 'the repository and its branch, after the icon');
+    await T.js(`SC.repos = ['a', 'b', 'c', 'd', 'e'].map((n) => ({ repo: '/r/' + n, name: n, branch: 'main', files: [], staged: [] })); Statusbar.paintBar(); return 1`);
+    assert.equal(await text('sb-branch'), 'fork_righta/main  |  b/main  |  c/main  +2', 'three repositories, then how many more');
+    await T.click('#sb-branch');
+    await T.until('a menu of all five', `document.querySelectorAll('[role=menu] [role=menuitem]').length === 5`);
+    await T.shot('w23-branches');
+    await T.js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return Scm.refresh()`);
     await wait('no comment errors left', async () => (await text('sb-problems')) === said(await errorsNow()));
     assert.deepEqual([await text('sb-board'), await text('sb-limits')], [null, null],'nothing to show, nothing drawn: never a made-up number');
     assert.ok((await text('step-chip')).length > 0, 'the step');

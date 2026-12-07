@@ -26,7 +26,7 @@ module.exports = (step, T) => {
   };
   const deep = path.join(fx.repo, 'deep');
 
-  step('W6 trees: Files and Source Control draw a guide down every open folder at 8px steps, always shown; the folder holding the row with the keyboard lights its guide; a folder holding only one folder is one row', async () => {
+  step('W6 trees: Files and Source Control draw a guide down every open folder at 12px steps, always shown; the folder holding the row with the keyboard lights its guide; a folder holding only one folder is one row', async () => {
     fs.appendFileSync(path.join(fx.repo, '.git', 'info', 'exclude'), '\n/deep/\n');
     fs.mkdirSync(deep, { recursive: true });
     fs.writeFileSync(path.join(deep, 'deep.txt'), 'deep\n');
@@ -47,7 +47,7 @@ module.exports = (step, T) => {
       await T.until(`${folder} open`, `!!document.querySelector('#grp-files .ft-dir[data-path="${folder}"] + .ft-kids .ft-row')`);
     }
     assert.deepEqual(await T.js(`return ['deep', 'deep/one', 'deep/one/two', 'deep/one/two/three'].map((p) => parseFloat(getComputedStyle(document.querySelector('#grp-files [data-path="' + p + '"]')).paddingLeft))`),
-      [12, 20, 28, 36], 'rows 8px deeper each level');
+      [12, 24, 36, 48], 'rows 12px deeper each level');
     const guides = await T.js(`${GUIDE} return ['deep', 'deep/one', 'deep/one/two'].map((p) => guide('#grp-files [data-path="' + p + '"]'))`);
     assert.deepEqual(guides, Array(3).fill([true, true, 'rgb(64, 71, 74)', '']), 'a guide down each open folder in every row it holds, under the folder\'s chevron, outline-variant, shown without the pointer on it');
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#grp-files .tree-kids')].filter((g) => getComputedStyle(g, '::before').content !== 'none').length`), 0, 'no guide but the rows\' own');
@@ -163,7 +163,7 @@ module.exports = (step, T) => {
     const [file, hit] = await T.js(`const f = document.querySelector('#search-panel .sr-file'), m = document.querySelector('#search-panel .sr-hit');
       return [f, m].map((r) => [r.getBoundingClientRect().height, parseFloat(getComputedStyle(r).paddingLeft), Math.round(r.querySelector('.tree-twisty').getBoundingClientRect().left), Math.round((r.querySelector('.sr-n') || r.querySelector('.ft-icon')).getBoundingClientRect().left)])`);
     assert.deepEqual([file[0], hit[0]], [28, 28], 'both rows 28px');
-    assert.equal(hit[1] - file[1], 8, 'a match 8px deeper than its file');
+    assert.equal(hit[1] - file[1], 12, 'a match 12px deeper than its file');
     assert.equal(hit[3] - file[2], 34, `its words start 34px right of the file's chevron ${JSON.stringify([file, hit])}`);
     assert.equal(await T.js(`return getComputedStyle(document.querySelector('#search-panel .sr-match')).backgroundColor`), 'rgb(80, 71, 17)', 'the match on the warn container of the theme');
     assert.equal(await T.js(`return document.querySelector('#search-panel .sr-count').textContent`), '20', 'a count badge per file');

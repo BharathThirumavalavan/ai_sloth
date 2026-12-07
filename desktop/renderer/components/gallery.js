@@ -364,11 +364,11 @@
     row(cell('step 3 running', M3.segmentBar({ total: 6, done: 2, now: 2, label: 'Implement' })),
       cell('none started', M3.segmentBar({ total: 6, done: 0, now: 0, label: 'Brainstorm' })),
       cell('all done', M3.segmentBar({ total: 4, done: 4, label: 'Published' }))));
-  const MSGS = [['fail', 'error', 'Push failed · backend', '11:58'], ['success', 'check_circle', 'frontend pushed', '11:57'], ['success', 'check_circle', 'Tests passed · 6 of 6', '11:52'],
-    ['info', 'chat', 'Review: 2 comments', '11:45'], ['warn', 'key', 'JIRA_TOKEN expired', '11:30'], ['success', 'check_circle', 'Plan approved', '10:40']]
-    .map(([role, icon, text, time]) => ({ role, icon, text, time, onClick: say(`go ${text}`), onClose: say(`close ${text}`) }));
-  section('message-list', 'Status bar messages',
-    row(cell('six, 2 more folded', M3.messageList({ items: MSGS, onClear: say('clear') })),
-      cell('two', M3.messageList({ items: MSGS.slice(4), onClear: say('clear') })),
-      cell('empty', M3.messageList())));
+  const MSGS = [['chat', 'forum', 'Implement replied', 'The retry is built and the tests pass.', 2], ['chat', 'forum', 'Plan replied', 'Two choices are waiting for you.', 14],
+    ['words', 'dictionary', '2 new words', 'card row, step session', 50], ['waiting', 'key', 'Permission needed', 'Bash: npm test', 130]]
+    .map(([source, icon, title, text, mins]) => ({ source, icon, title, text, at: Date.now() - mins * 60000, onClick: say(`go ${title}`), onClose: say(`close ${title}`) }));
+  section('notice-list', 'Notifications',
+    row(cell('grouped', M3.noticeList({ items: MSGS, onClear: say('clear'), onSettings: say('settings') })),
+      cell('one card with buttons', M3.noticeCard({ ...MSGS[3], buttons: ['Allow', 'Deny'], onButton: say('button') })),
+      cell('empty', M3.noticeList())));
 })(window.M3);

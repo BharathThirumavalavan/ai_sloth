@@ -48,7 +48,7 @@ module.exports = (step, T) => {
     await T.click('#panel-add');
     await T.until('a second one: Terminal 2, shown', `${on}?.dataset.panel === 'term:terminal-2' && ${name} === 'Terminal 2'`, 8000);
     await T.shot('w14-terminals');
-    await T.click('#shell-kill');
+    await T.click('[data-close="term:terminal-2"]');
     await T.until('Kill the terminal: its tab gone', `!document.querySelector('[data-panel="term:terminal-2"]')`);
     await T.until('the shell is ended in the pty host', async () => JSON.stringify(fx.calls().at(-1)) === JSON.stringify(['rm', `${fx.issue}-terminal-2`]));
     await T.js(`Panel.unregister('term:terminal-1'); return syncShells()`);

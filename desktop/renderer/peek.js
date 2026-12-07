@@ -43,9 +43,8 @@ const shellNote = (name) => h('div', { class: 'p-4 font-sans text-body-medium te
 function shellPanelTab(name) {
   const id = shellId(name), n = Number(name.slice(SHELL_PREFIX.length));
   if (!Panel.has(id)) {
-    Panel.register({ id, title: shellTitle(name, n), icon: 'terminal', order: 20 + (n || 10000), drag: true,
-      toolbar: (el) => el.append(withId(M3.iconButton({ icon: 'edit', label: 'Rename the terminal', onClick: () => renameShell(name) }), 'shell-rename'),
-        withId(M3.iconButton({ icon: 'delete', label: 'Kill the terminal', onClick: () => closeShell(name) }), 'shell-kill')),
+    Panel.register({ id, title: shellTitle(name, n), icon: 'terminal', order: 20 + (n || 10000), drag: true, close: () => closeShell(name),
+      toolbar: (el) => el.append(withId(M3.iconButton({ icon: 'edit', label: 'Rename the terminal', onClick: () => renameShell(name) }), 'shell-rename')),
       mount: (el) => el.append(shellNote(name), termFrame(name)) });
   }
   return id;

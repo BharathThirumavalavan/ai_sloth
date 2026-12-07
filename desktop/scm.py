@@ -126,10 +126,10 @@ def rebasing_branch(gd):
 
 
 def merge_message(gd):
-    try:
-        raw = (gd / "MERGE_MSG").read_text(errors="replace")
-    except OSError:
+    found = [f for f in (gd / "MERGE_MSG", gd / "rebase-merge" / "message", gd / "rebase-apply" / "msg") if f.is_file()]
+    if not found:
         return ""
+    raw = found[0].read_text(errors="replace")
     lines = ["" if not line.strip() else line for line in raw.splitlines() if not line.lstrip().startswith("#")]
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
@@ -144,7 +144,7 @@ def view(repo):
     ahead, behind = (R.git(repo, "rev-list", "--left-right", "--count", "HEAD...@{upstream}") or "0 0").split()
     common = Path(repo, (R.git(repo, "rev-parse", "--git-common-dir") or ".git").strip()).resolve()
     return {**head, "branch": branch or (state == "rebase" and rebasing_branch(gd)) or (R.git(repo, "rev-parse", "--short", "HEAD") or "").strip(),
-            "detached": not branch, "upstream": upstream_of(repo), "state": state, "message": merge_message(gd) if state == "merge" else "", "worktree": common != (Path(repo) / ".git").resolve(), "ahead": int(ahead), "behind": int(behind), **changed}
+            "detached": not branch, "upstream": upstream_of(repo), "state": state, "message": merge_message(gd) if state else "", "worktree": common != (Path(repo) / ".git").resolve(), "ahead": int(ahead), "behind": int(behind), **changed}
 
 
 def commit_of(repo, commit):
@@ -174,7 +174,7 @@ NEXT_STEP = ((re.compile(r"authentication failed|could not read username|permiss
               "Sign in to the remote with git in a terminal once, then try again."),
              (re.compile(r"no configured push destination|does not appear to be a git repository|no remote repository specified|no such remote", re.I),
               "Add a remote in a terminal (git remote add origin <address>), then try again."),
-             (re.compile(r"conflict|unmerged", re.I), "Resolve the files marked C in Changes, then commit."),
+             (re.compile(r"conflict|unmerged", re.I), "Resolve the files marked ! in Merge Changes, then Continue."),
              (re.compile(r"would be overwritten|commit your changes or stash them", re.I), "Commit or stash your changes, then try again."))
 NO_UPSTREAM = re.compile(r"has no upstream branch", re.I)
 LITERAL = "--literal-pathspecs"

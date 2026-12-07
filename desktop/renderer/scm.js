@@ -5,7 +5,7 @@ let changedTimer = null, changedPending = false, changedAt = 0, changedRunning =
 const LETTERS = { M: 'Modified', A: 'Added', D: 'Deleted', R: 'Renamed', U: 'Untracked', C: 'Conflict' };
 const LETTER_LOOK = { M: 'bg-secondary-container text-on-secondary-container', A: 'bg-primary-container text-on-primary-container', U: 'bg-primary-container text-on-primary-container',
   D: 'bg-fail-container text-on-fail-container', R: 'bg-info-container text-on-info-container', C: 'bg-fail-container text-on-fail-container' };
-const letterBadge = (letter) => h('span', { class: `scm-letter inline-flex size-4 shrink-0 items-center justify-center rounded-full font-sans text-label-small ${LETTER_LOOK[letter] || 'bg-neutral-container text-on-neutral-container'}`, text: letter });
+const letterBadge = (letter) => h('span', { class: `scm-letter inline-flex size-4 shrink-0 items-center justify-center rounded-full font-sans text-label-small ${LETTER_LOOK[letter] || 'bg-neutral-container text-on-neutral-container'}`, text: letter === 'C' ? '!' : letter });
 const scmNote = (text) => h('div', { class: 'px-5 py-1 text-body-small text-on-surface-variant', text });
 
 async function scmRefresh(refresh = true) {
@@ -541,7 +541,7 @@ function actionButton(repo) {
 function paintScm() {
   const repos = SC.repos, list = !!prefs.scmList, box = $('#grp-changes');
   const all = Array.isArray(repos) ? repos.reduce((n, r) => n + r.files.length + r.staged.length, 0) : 0;
-  railBadge('scm', all && M3.countBadge({ count: all, role: 'secondary', label: plural(all, 'change') }));
+  railBadge('scm', all && M3.countBadge({ count: all, role: 'attention', label: plural(all, 'change') }));
   const fileRow = (repo, f, depth, staged) => {
     const name = f.path.split('/').pop(), dir = f.path.slice(0, -name.length - 1), there = f.letter !== 'D' && taskPath(repo.repo, f.path);
     const said = commentsOn(diffRel({ repo: repo.repo, path: f.path }));
@@ -553,13 +553,17 @@ function paintScm() {
       said > 0 && withId(M3.countBadge({ count: said, role: 'secondary', label: plural(said, 'comment') }), null, { class: 'scm-comments' }),
       letterBadge(f.letter))), depth);
   };
-  const group = (repo, staged, depth) => {
-    const files = staged ? repo.staged : repo.files, row = (f, d) => fileRow(repo, f, d, staged);
-    return list ? files.map((f) => row(f, depth)) : scmTree(files, staged ? `staged:${repo.repo}` : repo.repo, depth, row, (under) => groupActs(repo, under, staged));
+  const group = (repo, staged, depth, files = staged ? repo.staged : repo.files, key = staged ? `staged:${repo.repo}` : repo.repo) => {
+    const row = (f, d) => fileRow(repo, f, d, staged);
+    return list ? files.map((f) => row(f, depth)) : scmTree(files, key, depth, row, (under) => groupActs(repo, under, staged));
   };
-  const changes = (repo) => (!repo.staged.length ? group(repo, false, 0) : [
-    scmSection('scm:staged', 'Staged Changes', repo.staged.length, () => group(repo, true, 1), groupActs(repo, repo.staged, true, 'All ')),
-    repo.files.length > 0 && scmSection('scm:unstaged', 'Changes', repo.files.length, () => group(repo, false, 1), groupActs(repo, repo.files, false, 'All '))]);
+  const changes = (repo) => {
+    const merge = repo.files.filter((f) => f.letter === 'C'), rest = repo.files.filter((f) => f.letter !== 'C');
+    if (!repo.staged.length && !merge.length) return group(repo, false, 0);
+    return [merge.length > 0 && scmSection('scm:merge', 'Merge Changes', merge.length, () => group(repo, false, 1, merge, `merge:${repo.repo}`), groupActs(repo, merge, false, 'All ')),
+      repo.staged.length > 0 && scmSection('scm:staged', 'Staged Changes', repo.staged.length, () => group(repo, true, 1), groupActs(repo, repo.staged, true, 'All ')),
+      (rest.length > 0 || merge.length > 0) && scmSection('scm:unstaged', 'Changes', rest.length, () => group(repo, false, 1, rest), groupActs(repo, rest, false, 'All '))];
+  };
   const shown = Array.isArray(repos) && repos.length ? scmShown(repos) : null, count = shown && shown.files.length + shown.staged.length;
   keyed($('#grp-repos'), [repos, prefs.scmRepo], () => shown && repos.map((r) => repoRow(r, r === shown)));
   foldSum('changes', count ? plural(count, 'changed file') : '', true, count);

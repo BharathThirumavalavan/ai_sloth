@@ -1,5 +1,5 @@
 
-.tree { position: relative; display: flex; flex-direction: column; gap: 0; --tree-indent: 8px; }
+.tree { position: relative; display: flex; flex-direction: column; gap: 0; --tree-indent: 12px; }
 .tree-kids { position: relative; display: flex; flex-direction: column; }
 .tree-kids.lit { --lit: var(--depth); --tree-lit: var(--color-outline); }
 .tree .tree-row { display: flex; align-items: center; gap: 8px; height: 28px; margin: 0 8px; padding: 0 12px 0 calc(12px + var(--depth) * var(--tree-indent));

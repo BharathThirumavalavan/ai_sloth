@@ -1107,6 +1107,8 @@ check("a rebase stopped for conflicts: the state and the branch it is on say so,
       ((view()["state"], view()["branch"], view()["detached"]), w("scm_commit", message="x")["status"], w("scm_rebase_abort")["ok"], view()["state"], w("scm_rebase_abort")["status"]),
       (("rebase", "clash", True), "Not committed: resolve the conflicts first.", True, "", "Not aborted: no rebase is in progress."))
 w("scm_rebase", ref="main")
+check("a stopped rebase offers the message of the commit it replays, and lists the clash as a conflict",
+      (view()["message"], [(f["path"], f["letter"]) for f in view()["files"]]), ("clash", [("f.txt", "C")]))
 write(WM, "f.txt", "both\n")
 w("scm_stage", paths=["f.txt"])
 os.environ["GIT_EDITOR"] = "false"

@@ -821,14 +821,14 @@ step('a new question arrives by itself and is answered in its own box: one choic
   assert.match(await js(`return [...document.querySelectorAll('#items .head')].at(-1).textContent`), /^Question 3Re-test passed · from the testerhelpQuestion 3warningWaiting for you/);
   await until('Q3 waits and the answer form is in the message', `waitingItems().map((w) => w.key).join() === 'Q3' && document.querySelector('#items > :last-child .answer-form')?.dataset.q === '3'`);
   await click('#sb-messages');
-  await until('the status bar\'s messages list the question', `[...document.querySelectorAll('[aria-label="Messages"][role=region] button')].some((b) => b.textContent.includes('Question 3'))`);
+  await until('the status bar\'s notifications list the question', `[...document.querySelectorAll('[aria-label="Notifications"][role=region] button')].some((b) => b.textContent.includes('Question 3'))`);
   await shot('12a-messages-popup');
   await click('#sb-messages');
-  await until('a second click closes the list', `!document.querySelector('[aria-label="Messages"][role=region]')`);
+  await until('a second click closes the list', `!document.querySelector('[aria-label="Notifications"][role=region]')`);
   await click('#sb-messages');
-  await until('open again', `!!document.querySelector('[aria-label="Messages"][role=region] button')`);
-  await js(`[...document.querySelectorAll('[aria-label="Messages"][role=region] button')].find((b) => b.textContent.includes('Question 3')).click()`);
-  await until('its row goes to the question, lit, and the list closes', `!document.querySelector('[aria-label="Messages"][role=region]') && [...document.querySelectorAll('#items .head')].at(-1).classList.contains('lit')`);
+  await until('open again', `!!document.querySelector('[aria-label="Notifications"][role=region] button')`);
+  await js(`[...document.querySelectorAll('[aria-label="Notifications"][role=region] button')].find((b) => b.textContent.includes('Question 3')).click()`);
+  await until('its row goes to the question, lit, and the list closes', `!document.querySelector('[aria-label="Notifications"][role=region]') && [...document.querySelectorAll('#items .head')].at(-1).classList.contains('lit')`);
   assert.deepEqual(await js(`return [...document.querySelectorAll('#items .answer-form .ask-choice')].map((l) => [l.querySelector('input').type, l.textContent])`), [['radio', 'Yes, stop it'], ['radio', 'No, leave it running']]);
   await click('#items .answer-form .ask-send');
   await until('nothing chosen yet: said inside the form, not under the message box', `document.querySelector('#items .answer-form .ask-error').textContent === 'Choose or type an answer first.' && !document.querySelector('#status').textContent.includes('Choose')`);
@@ -2599,11 +2599,14 @@ step('the activity strip picks the side bar\'s part, each a drawing with its nam
 step('a coordinator message while another part is shown: the Chats icon counts it, the status bar says it with a way to the chat, and opening the chat clears the count', async () => {
   await openTab('code');
   fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), from: 'coordinator', kind: 'info', by: 'test', text: '**The build is green**\nAll checks pass.' })}\n`);
-  await until('the Chats icon counts it and the status bar says it', `document.querySelector('#activity [data-badge="chat"]').textContent === '1' && document.querySelector('#status').textContent.startsWith('New from the coordinator: The build is green')`, 10000);
+  await until('the Chats icon counts it and the bell has it unread', `document.querySelector('#activity [data-badge="chat"]').textContent === '1' && /unread/.test(document.querySelector('#sb-messages').getAttribute('aria-label'))`, 10000);
   assert.equal(await js(`return !!document.querySelector('#snackbar')`), false, 'no toast');
   await shot('chat-new-message');
-  await click('#status button');
-  await until('the chat in front, on Chats, the count gone', `S.view === 'chat' && S.layout.activity === 'chat' && !S.unread && document.querySelector('#activity [data-badge="chat"]').textContent === '' && document.querySelector('#status').textContent === ''`);
+  await click('#sb-messages');
+  await until('the panel lists it as a card, the bell read', `[...document.querySelectorAll('[aria-label="Notifications"][role=region] button')].some((b) => b.textContent.includes('The build is green')) && !/unread/.test(document.querySelector('#sb-messages').getAttribute('aria-label'))`);
+  await shot('notifications-panel');
+  await js(`[...document.querySelectorAll('[aria-label="Notifications"][role=region] button')].find((b) => b.textContent.includes('The build is green')).click()`);
+  await until('the chat in front, on Chats, the count gone, the panel closed', `S.view === 'chat' && S.layout.activity === 'chat' && !S.unread && document.querySelector('#activity [data-badge="chat"]').textContent === '' && !document.querySelector('[aria-label="Notifications"][role=region]')`);
   await shot('chat-new-message-opened');
 });
 

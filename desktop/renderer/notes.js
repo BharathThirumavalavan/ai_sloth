@@ -119,8 +119,8 @@ async function checkNewWords() {
   if (first || !it) return;
   const r = await api.call('words_in', { text: [it.title, it.body, it.text].filter(Boolean).join('\n') }).catch(() => null);
   if (r?.ok && r.words?.length) {
-    showWordBox(r.words);
-    Statusbar.desktop({ title: 'New words', body: r.words.map((w) => w.word).join(', '), onClick: () => showWordBox(r.words) });
+    Statusbar.desktop({ source: 'words', icon: 'dictionary', title: plural(r.words.length, 'new word'), body: r.words.map((w) => w.word).join(', '),
+      buttons: ['Show them'], onClick: () => showWordBox(r.words), onButton: () => showWordBox(r.words) });
   }
   paintWordsBadge();
 }
@@ -138,7 +138,7 @@ Panes.adopt(noteKindsSection);
 
 async function paintWordsBadge() {
   const r = await api.call('words_list', {}).catch(() => null), n = r?.ok ? (r.words || []).filter((w) => w.state === 'new').length : 0;
-  railBadge('notes', n > 0 && M3.countBadge({ count: n, role: 'secondary', label: plural(n, 'new word') }));
+  railBadge('notes', n > 0 && M3.countBadge({ count: n, role: 'attention', label: plural(n, 'new word') }));
 }
 
 addEventListener('DOMContentLoaded', () => {

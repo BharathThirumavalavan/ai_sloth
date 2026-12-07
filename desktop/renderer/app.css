@@ -216,6 +216,11 @@ button.row:hover { background: var(--ask); }
 .note-body { color: var(--text); font-weight: var(--text-body-medium--font-weight); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .asked { color: var(--dim); font-size: var(--fs); }
 .item.said .note-body { color: inherit; }
+.trim-wrap { min-width: 0; max-width: 100%; }
+.note-body.trimmed { max-height: 30rem; overflow: hidden; }
+.note-body.trimmed.cut { mask-image: linear-gradient(to bottom, black 85%, transparent); }
+.trim-foot { display: flex; align-items: center; gap: 8px; padding-top: 4px; color: var(--dim); font-size: var(--fs-small); }
+.trim-foot[hidden] { display: none; }
 .md p, .md ul, .md ol, .md h4, .md pre { margin: 0; }
 .md ul, .md ol { padding-left: 20px; }
 .note-body > ul { list-style: none; padding-left: 0; }
