@@ -196,7 +196,8 @@
     errors: 'bg-fail-container text-label-small-emphasized text-on-fail-container',
   };
   const barItem = (name, label, kids, look, onClick) => h('button', { type: 'button', 'aria-label': label, 'data-item': name, onclick: () => onClick?.(name),
-    class: `state-layer m-0 inline-flex h-5 shrink-0 cursor-pointer select-none items-center gap-1 rounded-full border-0 px-2 font-sans text-label-small ${BAR_LOOK[look]}` }, kids);
+    class: `state-layer m-0 inline-flex h-5 max-w-md shrink-0 cursor-pointer select-none items-center gap-1 rounded-full border-0 px-2 font-sans text-label-small ${BAR_LOOK[look]}` },
+  [kids].flat().map((k) => (typeof k === 'string' ? h('span', { class: 'min-w-0 truncate', title: k, text: k }) : k)));
 
   function statusBar({ mode, folder, step, branch, more = 0, board, session, week, errors, onClick } = {}) {
     const limits = [session != null && `Session ${session}%`, week != null && `Week ${week}%`].filter(Boolean).join(' | ');

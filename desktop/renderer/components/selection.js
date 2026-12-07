@@ -92,8 +92,8 @@
 
   function statusChip({ role = 'neutral', label, icon: name, onClick } = {}) {
     const { box, tint, glyph } = STATUS_ROLES[role];
-    const el = h('button', { type: 'button', onclick: onClick, 'data-role': role, class: `${CHIP} gap-1 border-0 pl-2 pr-3 text-label-medium-emphasized ${box}` },
-      icon(name || glyph, { size: 14, filled: true, cls: tint }), label);
+    const el = h('button', { type: 'button', onclick: onClick, 'data-role': role, class: `${CHIP} max-w-md gap-1 border-0 pl-2 pr-3 text-label-medium-emphasized ${box}` },
+      icon(name || glyph, { size: 14, filled: true, cls: tint }), h('span', { class: 'min-w-0 truncate', title: typeof label === 'string' ? label : null }, label));
     return el;
   }
 

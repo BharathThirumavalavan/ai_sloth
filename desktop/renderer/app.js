@@ -181,8 +181,9 @@ function status(text, kind = '', action) {
   const el = $('#status'), role = STATUS_ROLE[kind] || 'info', icon = STATUS_ICON[role];
   S.statusKind = el.className = kind;
   S.statusOf = null;
-  el.replaceChildren(...(Array.isArray(text) ? text : [text || '']));
+  el.replaceChildren(h('span', { class: 'min-w-0 truncate' }, ...(Array.isArray(text) ? text : [text || ''])));
   const said = el.title = el.textContent;
+  if (!said) el.replaceChildren();
   if (said && icon) el.prepend(M3.icon(icon, { size: 14 }));
   const run = () => { status(''); action?.onAction?.(); };
   if (said) el.dataset.role = role; else delete el.dataset.role;
