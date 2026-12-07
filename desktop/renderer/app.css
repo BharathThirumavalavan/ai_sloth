@@ -509,7 +509,7 @@ body { --sec: gray; --tint: 0%; --screen: color-mix(in oklab, var(--sec) var(--t
 body[data-sec] { --tint: var(--tint-bar); }
 body[data-sec] #side, #view-settings { --color-primary: var(--sec); --color-on-primary: var(--sec-ink); --color-on-primary-container: var(--sec);
   --color-primary-container: color-mix(in oklab, var(--sec) var(--tint-pick), var(--side)); --accent: var(--sec); }
-body[data-sec] :is(#side-name, #sb-branch, section.group.solo .fold-name) { color: var(--sec); }
+body[data-sec] :is(#side-name, [id^="sb-branch"], section.group.solo .fold-name) { color: var(--sec); }
 body[data-sec] #side .current { background: transparent; color: var(--sec); }
 [data-tab-kind] { --color-primary-container: color-mix(in oklab, var(--sec) var(--tint-tab), var(--color-surface)); --color-on-primary-container: var(--sec); }
 #send { width: 40px; height: 40px; border-radius: 14px; }
