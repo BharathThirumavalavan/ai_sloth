@@ -263,7 +263,7 @@ function paintTabs() {
     if (!g) continue;
     const tabs = lg.tabs.map((t) => ({ t, gid: id, T: tabKind(t), name: tabKind(t).name(t), note: tabKind(t).note?.(t), cls: tabKind(t).cls?.(t), badge: tabKind(t).badge?.(t), on: t.key === lg.active, dirty: isDirty(t.key), preview: lg.preview === t.key }));
     const was = g.shownTab !== lg.active && g.strip.querySelector('.on')?.getBoundingClientRect();
-    keyed(g.strip, [l.groups.length, tabs.map((r) => [r.t.key, r.name, r.note, r.cls, r.on, r.dirty, r.preview, !!r.t.pinned, r.badge?.textContent])], () => tabs.map(tabOnStrip));
+    keyed(g.strip, [tabGroupKey(), tabs.map((r) => [r.t.key, r.name, r.note, r.cls, r.on, r.dirty, r.preview, !!r.t.pinned, r.badge?.textContent])], () => groupTabs(id, tabs.map(tabOnStrip)));
     if (g.shownTab !== lg.active) {
       g.shownTab = lg.active;
       const on = g.strip.querySelector('.on');
@@ -369,12 +369,12 @@ function wireGroup(g) {
   }, true);
   g.strip.addEventListener('click', (e) => {
     const tab = e.target.closest('[data-key]');
-    if (tab) showTab(tab.dataset.key, g.id);
+    if (tab) showTab(tab.dataset.key, tab.dataset.from || g.id);
   });
-  g.strip.addEventListener('dblclick', (e) => { const t = e.target.closest('[data-key]'); if (t) setLayout(Layout.keepOpen(S.layout, g.id, t.dataset.key)); });
-  g.strip.addEventListener('auxclick', (e) => { const t = e.target.closest('[data-key]'); if (e.button === 1 && t) { e.preventDefault(); closeTab(t.dataset.key, g.id); } });
-  g.strip.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset.key) { e.preventDefault(); showTab(e.target.dataset.key, g.id); } });
-  g.strip.addEventListener('contextmenu', (e) => { const t = e.target.closest('[data-key]'); if (t) { e.preventDefault(); tabMenu(g.id, t.dataset.key, e); } });
+  g.strip.addEventListener('dblclick', (e) => { const t = e.target.closest('[data-key]'); if (t) setLayout(Layout.keepOpen(S.layout, t.dataset.from || g.id, t.dataset.key)); });
+  g.strip.addEventListener('auxclick', (e) => { const t = e.target.closest('[data-key]'); if (e.button === 1 && t && !t.closest('.tab-group')) { e.preventDefault(); closeTab(t.dataset.key, g.id); } });
+  g.strip.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset.key) { e.preventDefault(); showTab(e.target.dataset.key, e.target.dataset.from || g.id); } });
+  g.strip.addEventListener('contextmenu', (e) => { const t = e.target.closest('[data-key]'); if (t) { e.preventDefault(); tabMenu(t.dataset.from || g.id, t.dataset.key, e); } });
   g.strip.addEventListener('wheel', (e) => { if (!e.deltaX) g.strip.scrollLeft += e.deltaY; }, { passive: true });
   for (const el of [g.actions, g.float, g.centre]) el.addEventListener('click', (e) => {
     const b = e.target.closest('[data-action]'), tab = activeTab(g.id);
@@ -385,7 +385,7 @@ function wireGroup(g) {
   g.strip.addEventListener('dragstart', (e) => {
     const t = e.target.closest?.('[data-key]');
     if (!t) return;
-    D.drag = { key: t.dataset.key, from: g.id };
+    D.drag = { key: t.dataset.key, from: t.dataset.from || g.id };
     if (e.dataTransfer) { e.dataTransfer.setData('text/plain', t.dataset.key); e.dataTransfer.effectAllowed = 'copyMove'; }
     document.body.classList.add('tab-dragging');
   });
@@ -393,7 +393,7 @@ function wireGroup(g) {
     if (!D.drag) return;
     e.preventDefault();
     clearDrop();
-    const tabs = [...g.strip.querySelectorAll(':scope > [role=tab]')], at = tabs.findIndex((el) => { const r = el.getBoundingClientRect(); return e.clientX < r.left + r.width / 2; });
+    const tabs = [...g.strip.querySelectorAll(':scope > [role=tab], :scope > .tab-group > [role=tab]')], at = tabs.findIndex((el) => { const r = el.getBoundingClientRect(); return e.clientX < r.left + r.width / 2; });
     (at < 0 ? tabs.at(-1) : tabs[at])?.classList.add(at < 0 ? 'drop-after' : 'drop-before');
     D.drag.at = at < 0 ? tabs.length : at;
   });

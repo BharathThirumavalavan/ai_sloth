@@ -508,6 +508,14 @@ body[data-sec] #side, #view-settings { --color-primary: var(--sec); --color-on-p
 body[data-sec] :is(#side-name, [id^="sb-branch"], section.group.solo .fold-name) { color: var(--sec); }
 body[data-sec] #side .current { background: color-mix(in oklab, var(--sec) var(--tint-pick), transparent); color: var(--sec); }
 [data-tab-kind] { --color-primary-container: color-mix(in oklab, var(--sec) var(--tint-tab), var(--color-surface)); --color-on-primary-container: var(--sec); }
+.tab-group { display: inline-flex; flex-shrink: 0; align-self: center; align-items: center; height: 1.75rem; margin: 0 0.25rem; padding: 0 2px; border-radius: 9999px;
+  background: color-mix(in oklab, var(--sec-group) var(--tint-pick), var(--color-surface)); }
+.tab-group .tab-half { --sec: var(--sec-group); display: inline-flex; align-items: center; gap: 0.5rem; height: 1.5rem; margin: 0; padding: 0 0.75rem; border-radius: 9999px;
+  background: transparent; cursor: grab; font-weight: 500; color: color-mix(in oklab, var(--sec-group) 45%, var(--color-on-surface-variant)); }
+.tab-group .tab-half.focus { color: var(--sec-group); font-weight: 700; }
+.tab-group .tab-half:hover { background: color-mix(in oklab, var(--sec-group) 22%, transparent); }
+.tab-group [data-part="close"] { display: none; }
+.tab-group-line { width: 1px; height: 0.875rem; background: color-mix(in oklab, var(--sec-group) 35%, transparent); }
 #send { width: 40px; height: 40px; border-radius: 14px; }
 .item.note:has(> .head.waiting) { background: color-mix(in oklab, var(--sec-rules) 8%, transparent); border-radius: 24px; padding: 14px 18px;
   outline: 1px solid color-mix(in oklab, var(--sec-rules) 35%, transparent); }
