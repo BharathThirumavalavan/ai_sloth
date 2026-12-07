@@ -1,8 +1,8 @@
 module.exports = (step, T) => {
   const { assert } = T;
-  const TAB = '.doc-tab[data-key="settings"]', CHAT = '.egroup [data-key="chat"]';
+  const TAB = '.doc-tab[data-key="settings"]', CHAT = '#doc-head [data-key="chat"]';
   const SAVE = '.egroup [data-action="settings-save"]';
-  const tabs = () => T.js(`return [...document.querySelectorAll('.egroup.focus [role=tab]')].map((t) => t.querySelector('[data-part=label]').textContent + (t.classList.contains('on') ? '*' : '') + (t.classList.contains('dirty') ? '!' : ''))`);
+  const tabs = () => T.js(`return [...document.querySelectorAll('#doc-head [role=tab]')].map((t) => t.querySelector('[data-part=label]').textContent + (t.classList.contains('on') ? '*' : '') + (t.classList.contains('dirty') ? '!' : ''))`);
   const tabsAre = (what, want) => T.until(`${what}: ${JSON.stringify(want)}`, async () => JSON.stringify(await tabs()) === JSON.stringify(want)).catch(async (e) => { throw new Error(`${e.message}; the tabs are ${JSON.stringify(await tabs())}`); });
   const title = `document.querySelector('#view-settings h1')?.textContent`;
   const page = `Math.round(document.querySelector('.st-main').getBoundingClientRect().width)`;

@@ -2,7 +2,7 @@ const { drawnRgb } = require('../drive');
 
 module.exports = (step, T) => {
   const { assert } = T;
-  const CHAT = '.egroup [data-key="chat"]';
+  const CHAT = '#doc-head [data-key="chat"]';
   const drawn = (sel, prop) => T.js(`return ${drawnRgb}(getComputedStyle(document.querySelector('${sel}')).${prop})`);
   const shows = (what, sel, [bg, fg]) => T.until(what, async () => (await drawn(sel, 'backgroundColor')) === bg && (await drawn(sel, 'color')) === fg);
   const saved = () => T.js(`return (await api.call('settings_get')).theme`);

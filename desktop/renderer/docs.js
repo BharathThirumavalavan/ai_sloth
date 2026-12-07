@@ -153,7 +153,7 @@ function tabList(gid, button) {
 function groupOnPage(id) {
   let g = G.get(id);
   if (g) return g;
-  const strip = h('div', { class: 'doc-tabs', role: 'tablist', 'aria-label': 'Open tabs' }), actions = h('span', { class: 'group-actions' });
+  const actions = h('span', { class: 'group-actions' });
   const crumbs = h('div', { class: 'crumbs', 'aria-label': 'Where this file is', hidden: true }), body = h('div', { class: 'group-body' });
   const groups = h('div', { class: 'flex items-center gap-3' });
   const fab = h('div', { class: 'contents' });
@@ -161,8 +161,8 @@ function groupOnPage(id) {
   const centre = h('div', { class: 'page-actions pointer-events-auto absolute bottom-6 left-1/2 flex -translate-x-1/2' });
   const over = h('div', { class: 'page-over pointer-events-none absolute inset-0 z-10' }, centre, float);
   body.append(over);
-  g = { id, strip, actions, float, groups, fab, centre, over, crumbs, body, views: {}, busy: null, overlay: null, code: null, codeEl: null, codeFor: null, codeKey: null, viewStates: {}, doc: null, find: null,
-    el: h('section', { class: 'egroup', 'data-group': id, 'aria-label': 'Editor group' }, h('div', { class: 'tab-bar' }, strip, actions), crumbs, body) };
+  g = { id, actions, float, groups, fab, centre, over, crumbs, body, views: {}, busy: null, overlay: null, code: null, codeEl: null, codeFor: null, codeKey: null, viewStates: {}, doc: null, find: null,
+    el: h('section', { class: 'egroup', 'data-group': id, 'aria-label': 'Editor group' }, crumbs, body) };
   G.set(id, g);
   wireGroup(g);
   return g;
@@ -197,6 +197,11 @@ function paintGrid() {
   };
   root.firstElementChild.style.flex = '';
   size(l.grid, root.firstElementChild);
+  const zoomed = l.zoom && G.get(l.zoom).el;
+  for (const el of root.querySelectorAll('.gsplit, .egroup, .sash')) {
+    el.style.display = zoomed && !el.contains(zoomed) ? 'none' : '';
+    if (zoomed && el.contains(zoomed)) el.style.flex = '1 1 0';
+  }
 }
 function sash(path, i, dir) {
   const row = dir === 'row';
@@ -257,22 +262,15 @@ function showPage(g, tab, owner) {
 }
 
 function paintTabs() {
-  const l = S.layout, rows = [];
+  const l = S.layout, all = [];
   for (const id of Layout.order(l)) {
     const g = G.get(id), lg = Layout.group(l, id);
     if (!g) continue;
-    const tabs = lg.tabs.map((t) => ({ t, gid: id, T: tabKind(t), name: tabKind(t).name(t), note: tabKind(t).note?.(t), cls: tabKind(t).cls?.(t), badge: tabKind(t).badge?.(t), on: t.key === lg.active, dirty: isDirty(t.key), preview: lg.preview === t.key }));
-    const was = g.shownTab !== lg.active && g.strip.querySelector('.on')?.getBoundingClientRect();
-    keyed(g.strip, [tabGroupKey(), tabs.map((r) => [r.t.key, r.name, r.note, r.cls, r.on, r.dirty, r.preview, !!r.t.pinned, r.badge?.textContent])], () => groupTabs(id, tabs.map(tabOnStrip)));
-    if (g.shownTab !== lg.active) {
-      g.shownTab = lg.active;
-      const on = g.strip.querySelector('.on');
-      on?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      M3.motion.highlight(was, on);
-    }
+    all.push(...lg.tabs.map((t) => ({ t, gid: id, T: tabKind(t), name: tabKind(t).name(t), note: tabKind(t).note?.(t), cls: tabKind(t).cls?.(t), badge: tabKind(t).badge?.(t), on: t.key === lg.active, dirty: isDirty(t.key), preview: lg.preview === t.key })));
     paintActions(g, activeTab(id));
-    rows.push(...tabs.filter((r) => r.t.kind !== 'chat'));
   }
+  paintDocHead(all);
+  const rows = all.filter((r) => r.t.kind !== 'chat');
   paintFacts();
   foldSum('editors', rows.length ? `${rows.length} open` : '', true);
   const wasRow = $('#grp-editors .current'), wasAt = wasRow?.getBoundingClientRect();
@@ -285,14 +283,14 @@ function paintTabs() {
   const nowRow = $('#grp-editors .current');
   if (wasRow && nowRow && nowRow !== wasRow && nowRow.dataset.key !== wasRow.dataset.key) M3.motion.highlight(wasAt, nowRow);
 }
-const pillAttrs = (t, on) => ({ 'data-key': t.key, 'data-tab-kind': t.kind, draggable: 'true', class: `mx-1 self-center${on ? ' on' : ''}` });
+const pillAttrs = (t, on, gid) => ({ 'data-key': t.key, 'data-from': gid, 'data-tab-kind': t.kind, draggable: 'true', class: `mx-1 self-center${on ? ' on' : ''}` });
 function tabOnStrip({ t, gid, T, name, note, cls, badge, on, dirty, preview }) {
-  if (T.hides) return withId(M3.editorTab({ label: name, icon: T.glyph, active: on, onHide: () => closeTab(t.key, gid) }), null, pillAttrs(t, on));
+  if (T.hides) return withId(M3.editorTab({ label: name, icon: T.glyph, active: on, onHide: () => closeTab(t.key, gid) }), null, pillAttrs(t, on, gid));
   const tab = M3.editorTab({ label: name, ...(T.glyph ? { icon: T.glyph } : { picture: Files.picture(name) }), note, tip: T.title(t), active: on,
     closeLabel: dirty ? `Close ${name}: not saved, asks first` : `Close ${name} (ctrl+w)`,
     closeIcon: dirty ? 'circle' : 'close', closeShows: dirty ? 'always' : 'hover', onClose: () => closeTab(t.key, gid) });
   if (badge) tab.querySelector('[data-part="label"]')?.after(badge);
-  const attrs = pillAttrs(t, on);
+  const attrs = pillAttrs(t, on, gid);
   return withId(tab, null, { ...attrs, 'aria-label': t.pinned ? `${name}, pinned` : null, class: [attrs.class, 'doc-tab', cls, dirty && 'dirty', preview && 'preview', t.pinned && 'pinned'].filter(Boolean).join(' ') });
 }
 const actionsFor = (tab, gid) => ACTIONS.filter((a) => (a.kind === '*' || a.kind === tab.kind) && (!a.when || a.when(tab, gid))).sort((a, b) => a.order - b.order);
@@ -367,44 +365,12 @@ function wireGroup(g) {
     e.stopPropagation();
     save(false, g.id);
   }, true);
-  g.strip.addEventListener('click', (e) => {
-    const tab = e.target.closest('[data-key]');
-    if (tab) showTab(tab.dataset.key, tab.dataset.from || g.id);
-  });
-  g.strip.addEventListener('dblclick', (e) => { const t = e.target.closest('[data-key]'); if (t) setLayout(Layout.keepOpen(S.layout, t.dataset.from || g.id, t.dataset.key)); });
-  g.strip.addEventListener('auxclick', (e) => { const t = e.target.closest('[data-key]'); if (e.button === 1 && t && !t.closest('.tab-group')) { e.preventDefault(); closeTab(t.dataset.key, g.id); } });
-  g.strip.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset.key) { e.preventDefault(); showTab(e.target.dataset.key, e.target.dataset.from || g.id); } });
-  g.strip.addEventListener('contextmenu', (e) => { const t = e.target.closest('[data-key]'); if (t) { e.preventDefault(); tabMenu(t.dataset.from || g.id, t.dataset.key, e); } });
-  g.strip.addEventListener('wheel', (e) => { if (!e.deltaX) g.strip.scrollLeft += e.deltaY; }, { passive: true });
   for (const el of [g.actions, g.float, g.centre]) el.addEventListener('click', (e) => {
     const b = e.target.closest('[data-action]'), tab = activeTab(g.id);
     const a = b && ACTIONS.find((x) => x.id === b.dataset.action);
     if (a && (tab || a.empty)) a.run(tab, g.id, b);
   });
   g.crumbs.addEventListener('click', (e) => { const b = e.target.closest('[data-reveal]'); if (b) revealInFiles(b.dataset.reveal); });
-  g.strip.addEventListener('dragstart', (e) => {
-    const t = e.target.closest?.('[data-key]');
-    if (!t) return;
-    D.drag = { key: t.dataset.key, from: t.dataset.from || g.id };
-    if (e.dataTransfer) { e.dataTransfer.setData('text/plain', t.dataset.key); e.dataTransfer.effectAllowed = 'copyMove'; }
-    document.body.classList.add('tab-dragging');
-  });
-  g.strip.addEventListener('dragover', (e) => {
-    if (!D.drag) return;
-    e.preventDefault();
-    clearDrop();
-    const tabs = [...g.strip.querySelectorAll(':scope > [role=tab], :scope > .tab-group > [role=tab]')], at = tabs.findIndex((el) => { const r = el.getBoundingClientRect(); return e.clientX < r.left + r.width / 2; });
-    (at < 0 ? tabs.at(-1) : tabs[at])?.classList.add(at < 0 ? 'drop-after' : 'drop-before');
-    D.drag.at = at < 0 ? tabs.length : at;
-  });
-  g.strip.addEventListener('drop', (e) => {
-    if (!D.drag) return;
-    e.preventDefault();
-    const { key, from, at = Infinity, shell } = D.drag, was = Layout.group(S.layout, g.id).tabs.findIndex((t) => t.key === key);
-    endDrag();
-    if (shell) return shellToEditor(shell, g.id, at);
-    setLayout(Layout.move(S.layout, key, from, g.id, from === g.id && was < at ? at - 1 : at, { copy: e.ctrlKey }));
-  });
   g.body.addEventListener('dragover', (e) => {
     if (!D.drag || D.drag.shell) return;
     e.preventDefault();

@@ -35,7 +35,7 @@ module.exports = (step, T) => {
     assert.equal(await T.js(`return document.querySelectorAll('${LIT}').length`), 1, 'it stays lit while the caret is on it');
     await T.js(`${editorOf}.setPosition({ lineNumber: 1, column: 1 })`);
     await T.until('the caret moved away: it goes out', `document.querySelectorAll('${LIT}').length === 0`, 3000);
-    await T.click('.egroup [data-key="chat"] button');
+    await T.click('#doc-head [data-key="chat"] button');
     await T.until('the chat\'s × closed it; the file stays', `!Layout.groupOf(S.layout, 'chat') && !document.querySelector('#view-chat').getClientRects().length && !!document.querySelector('.doc-tab[data-key="file:${FILE}"]')`);
     await T.click('#activity [data-id="chat"]');
     await T.until('the Chat sidebar tab opens it again', `activeTab()?.key === 'chat' && document.querySelector('#view-chat').getClientRects().length > 0`);

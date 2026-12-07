@@ -82,8 +82,9 @@
         preview: keys.includes(g.preview) ? g.preview : null, mru: (Array.isArray(g.mru) ? g.mru : []).filter((k) => keys.includes(k)) };
     }).filter((g) => g.tabs.length);
     if (!groups.length) groups = [{ id: 'g1', tabs: [], active: null, preview: null, mru: [] }];
-    const groupIds = groups.map((g) => g.id);
-    return {
+    const groupIds = groups.map((g) => g.id), zoom = groupIds.includes(s.zoom) ? s.zoom : null;
+    const pair = zoom && s.pair && typeof s.pair === 'object' ? Object.fromEntries(Object.entries(s.pair).filter(([id, k]) => groups.find((g) => g.id === id)?.tabs.some((t) => t.key === k))) : null;
+    return tidy({
       activity: ACTIVITIES.includes(s.activity) ? s.activity : 'chat',
       under: ACTIVITIES.includes(s.under) && s.under !== 'settings' ? s.under : 'chat',
       sideOpen: s.sideOpen === true,
@@ -95,7 +96,26 @@
       groups,
       grid: gridOf(grid, groupIds),
       focus: groupIds.includes(s.focus) ? s.focus : groupIds[0],
-    };
+      zoom,
+      pair,
+    });
+  }
+
+  const actives = (l) => Object.fromEntries(l.groups.map((g) => [g.id, g.active]));
+  const pairOf = (l) => (l.zoom ? l.pair : actives(l));
+  function unzoom(l, id = l.focus) {
+    const back = (g) => (g.tabs.some((t) => t.key === l.pair?.[g.id]) ? shown(g, l.pair[g.id]) : g);
+    return { ...l, groups: l.groups.map(back), zoom: null, pair: null, focus: id };
+  }
+  function tidy(l) {
+    if (l.groups.length < 2 || !group(l, l.zoom)) return l.zoom || l.pair ? { ...l, zoom: null, pair: null } : l;
+    return l.focus === l.zoom ? l : unzoom(l, l.focus);
+  }
+  function framed(was, next, id, key) {
+    if (next.groups.length < 2) return next;
+    const pair = pairOf(was);
+    if (pair[id] === key) return was.zoom ? unzoom({ ...next, pair }, id) : next;
+    return { ...next, zoom: id, pair };
   }
 
   const pick = (l, activity) => (l.sideOpen && l.activity === activity ? { ...l, sideOpen: false } : { ...l, activity, sideOpen: true });
@@ -104,7 +124,7 @@
   function activate(l, id, key) {
     const g = group(l, id);
     if (!g || !g.tabs.some((t) => t.key === key)) return l;
-    return { ...putGroup(l, shown(g, key)), focus: id };
+    return framed(l, { ...putGroup(l, shown(g, key)), focus: id }, id, key);
   }
 
   function open(l, tab, { group: id = l.focus, preview = false } = {}) {
@@ -114,7 +134,7 @@
     const g = group(l, id) || group(l, l.focus);
     if (g.tabs.some((t) => t.key === tab.key)) {
       const kept = !preview && g.preview === tab.key ? { ...g, preview: null } : g;
-      return { ...putGroup(l, shown(kept, tab.key)), focus: g.id };
+      return framed(l, { ...putGroup(l, shown(kept, tab.key)), focus: g.id }, g.id, tab.key);
     }
     const t = cleanTab(tab);
     let tabs = [...g.tabs, t], mru = g.mru;
@@ -122,11 +142,11 @@
       tabs = g.tabs.map((x) => (x.key === g.preview ? t : x));
       mru = mru.filter((k) => k !== g.preview);
     }
-    return { ...putGroup(l, shown({ ...g, tabs: pinnedFirst(tabs), mru, preview: preview ? t.key : g.preview }, t.key)), focus: g.id };
+    return framed(l, { ...putGroup(l, shown({ ...g, tabs: pinnedFirst(tabs), mru, preview: preview ? t.key : g.preview }, t.key)), focus: g.id }, g.id, t.key);
   }
   function renamed(l, from, to) {
     const k = (key) => (key === `file:${from}` || key?.startsWith(`file:${from}/`) ? `file:${to}${key.slice(5 + from.length)}` : key);
-    return { ...l, groups: l.groups.map((g) => ({ ...g, active: k(g.active), preview: k(g.preview), mru: g.mru.map(k),
+    return { ...l, pair: l.pair && Object.fromEntries(Object.entries(l.pair).map(([id, x]) => [id, k(x)])), groups: l.groups.map((g) => ({ ...g, active: k(g.active), preview: k(g.preview), mru: g.mru.map(k),
       tabs: g.tabs.map((t) => (k(t.key) === t.key ? t : { ...t, key: k(t.key), path: k(t.key).slice(5) })) })) };
   }
   const keepOpen = (l, id, key) => { const g = group(l, id); return g && g.preview === key ? putGroup(l, { ...g, preview: null }) : l; };
@@ -162,7 +182,7 @@
     return putGroup(l, { ...g, tabs: [...rest.filter((x) => x.pinned), moved, ...rest.filter((x) => !x.pinned)], preview: on && g.preview === key ? null : g.preview });
   }
 
-  function move(l, key, from, to, index = Infinity, { copy = false } = {}) {
+  function move(l, key, from, to, index = Infinity, { copy = false, quiet = false } = {}) {
     const a = group(l, from), b = group(l, to), t = a?.tabs.find((x) => x.key === key);
     if (!t || !b) return l;
     const place = (tabs) => {
@@ -172,16 +192,22 @@
     };
     if (from === to) return putGroup(l, { ...a, tabs: place(a.tabs.filter((x) => x.key !== key)) });
     const copying = copy && !MOVES(t.kind);
-    if (b.tabs.some((x) => x.key === key)) return activate(copying ? l : take(l, from, [key]), to, key);
+    if (b.tabs.some((x) => x.key === key)) return quiet ? take(l, from, [key]) : activate(copying ? l : take(l, from, [key]), to, key);
+    if (quiet) return take(putGroup(l, { ...b, tabs: place(b.tabs) }), from, [key]);
     const next = putGroup(l, shown({ ...b, tabs: place(b.tabs) }, key));
     return { ...(copying ? next : take(next, from, [key])), focus: to };
   }
+  function ungroup(l, id) {
+    const g = group(l, id), to = order(l).find((x) => x !== id);
+    if (!g || !to) return l;
+    return g.tabs.reduce((acc, t) => move(acc, t.key, id, to, Infinity, { quiet: true }), l.zoom ? unzoom(l, to) : { ...l, focus: to });
+  }
 
-  function split(l, id, key, side = 'right', { moveIt = false, beside = id } = {}) {
-    const g = group(l, id), t = g?.tabs.find((x) => x.key === key);
-    if (!t || !group(l, beside)) return l;
+  function split(was, id, key, side = 'right', { moveIt = false, beside = id } = {}) {
+    const l = was.zoom ? unzoom(was, id) : was, g = group(l, id), t = g?.tabs.find((x) => x.key === key);
+    if (!t || !group(l, beside)) return was;
     const moving = moveIt || MOVES(t.kind), empties = moving && g.tabs.length === 1;
-    if ((empties && beside === id) || l.groups.length - (empties ? 1 : 0) >= MAX_GROUPS) return l;
+    if ((empties && beside === id) || l.groups.length - (empties ? 1 : 0) >= MAX_GROUPS) return was;
     const fresh = freshId(l), dir = side === 'right' || side === 'left' ? 'row' : 'col', after = side === 'right' || side === 'down';
     const next = { ...l, groups: [...l.groups, { id: fresh, tabs: [], active: null, preview: null, mru: [] }], grid: besideInGrid(l.grid, beside, { group: fresh }, dir, after) };
     return move(next, key, id, fresh, 0, { copy: !moving });
@@ -212,7 +238,7 @@
   }
 
   const api = { ACTIVITIES, KINDS, SINGLE, MOVES, MAX_GROUPS, SIDE, PANEL, layoutOf, pick, settingsSide, sideWidth, panelHeight, group, groupOf, order, nth,
-    open, activate, keepOpen, renamed, close, closeMany, pin, move, split, recent, withSizes, toModified, revertChange };
+    open, activate, keepOpen, renamed, close, closeMany, pin, move, ungroup, split, pairOf, tidy, recent, withSizes, toModified, revertChange };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Layout = api;
 })(typeof window !== 'undefined' ? window : globalThis);

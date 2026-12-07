@@ -640,6 +640,7 @@ function paintSideBar() {
 }
 
 function setLayout(next) {
+  next = Layout.tidy(next);
   S.layout = next;
   prefs.layout = { ...prefs.layout, [S.info.issue]: next };
   savePrefs();
