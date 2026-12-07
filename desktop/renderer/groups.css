@@ -42,6 +42,7 @@
 .tab-bar { height: var(--tab-h); flex-shrink: 0; display: flex; align-items: stretch; background: var(--side); }
 #doc-head { border: 1px solid var(--line); border-radius: var(--card-r); margin-bottom: var(--card-gap); }
 .doc-tabs { flex: 1; min-width: 0; display: flex; overflow-x: auto; padding: 0 4px; }
+.doc-tab [data-part="label"] { max-width: 15ch; }
 .doc-tab.preview [data-part="label"] { font-style: italic; }
 .doc-tab.pinned { padding: 0 6px; }
 .doc-tab.pinned :is([data-part="label"], [data-part="note"]), .doc-tab.pinned:not(.dirty) [data-part="close"] { display: none; }

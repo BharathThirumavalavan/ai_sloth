@@ -24,6 +24,10 @@ module.exports = (step, T) => {
         g.querySelectorAll('.tab-group-line').length, r.left >= head.left && r.right <= head.right, Math.round(head.width) === Math.round(body.width), head.bottom <= body.top]`),
     [true, true, true, 1, true, true, true], 'no × in the group, a colour no section uses, the screen you are in brighter, one thin line, the header as wide as the screens and above them');
     await T.shot('w54-grouped');
+    assert.deepEqual(await T.js(`const t = tabOnStrip({ t: { kind: 'file', key: 'file:x', path: 'lint-check-repo-2026-12-06-1544.md' }, gid: S.layout.focus, T: tabKind({ kind: 'file' }), name: 'lint-check-repo-2026-12-06-1544.md', on: false });
+      document.querySelector('#doc-head .doc-tabs').append(t); const l = t.querySelector('[data-part=label]'), probe = Object.assign(document.createElement('span'), { textContent: 'lint-check-repo' });
+      l.after(probe); const fits = Math.ceil(probe.getBoundingClientRect().width) <= Math.ceil(l.getBoundingClientRect().width); const cut = l.scrollWidth > l.clientWidth && getComputedStyle(l).textOverflow === 'ellipsis'; t.remove(); return [fits, cut]`),
+    [true, true], 'a long name: about 15 characters show, then "…"');
 
     await T.js(`openTab({ kind: 'help', key: 'help' })`);
     await stripIs('a new tab shows on its own', ['Chat | Settings', 'Help (shown)']);
