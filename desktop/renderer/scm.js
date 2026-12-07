@@ -20,8 +20,8 @@ async function scmRefresh(refresh = true) {
 
 function runChangedRefresh() {
   clearTimeout(changedTimer);
-  if (!changedPending || changedRunning || document.hidden || !document.hasFocus()) return;
-  const wait = Math.max(0, 5000 - (Date.now() - changedAt));
+  if (!changedPending || changedRunning || document.hidden) return;
+  const wait = Math.max(0, 1000 - (Date.now() - changedAt));
   if (wait) { changedTimer = setTimeout(runChangedRefresh, wait); return; }
   changedPending = false;
   changedRunning = true;
@@ -37,7 +37,7 @@ function scmRefreshed() {
 function scmChanged() {
   changedPending = true;
   clearTimeout(changedTimer);
-  changedTimer = setTimeout(runChangedRefresh, 1000);
+  changedTimer = setTimeout(runChangedRefresh, 300);
 }
 
 addEventListener('focus', runChangedRefresh);
@@ -191,7 +191,8 @@ async function commitShown(repo, args = {}) {
 }
 const run = (cmd, title, args = {}) => (repo) => gitDo(repo.repo, cmd, args, title);
 const pathsOf = (files) => files.map((f) => f.path);
-const stageFiles = (repo, files) => files.length && gitDo(repo.repo, 'scm_stage', { paths: pathsOf(files) }, 'Stage');
+const stageFiles = (repo, files) => files.length && gitDoConfirm(repo, 'scm_stage', { paths: pathsOf(files) }, 'Stage', { need: 'force', more: { force: true },
+  ask: { icon: 'warning', hook: 'stage-markers', headline: 'Conflict markers left', body: 'These files still hold <<<<<<< or >>>>>>> lines. Stage them anyway?', yes: 'Stage' } });
 const unstageFiles = (repo, files) => files.length && gitDo(repo.repo, 'scm_unstage', { paths: pathsOf(files) }, 'Unstage');
 const ignoreFiles = (repo, files) => gitDo(repo.repo, 'scm_ignore', { paths: pathsOf(files) }, 'Add to .gitignore');
 const sync = (repo, rebase = false) => gitDo(repo.repo, 'scm_sync', rebase ? { rebase } : {}, 'Sync');
@@ -336,7 +337,7 @@ async function viewStash(repo) {
   if (!r) return;
   if (!r.files) { say(r); return; }
   const list = M3.list({ label: s.subject, items: r.files.map((f) => ({ id: f.path, label: f.path, icon: 'description', trailing: letterBadge(f.letter) })),
-    onSelect: (path) => { const f = r.files.find((x) => x.path === path); d.closeDialog(); showDiff({ repo: repo.repo, path, letter: f.letter, commit: f.commit }); } });
+    onSelect: (path) => { const f = r.files.find((x) => x.path === path); d.closeDialog(); showDiff({ repo: repo.repo, path, letter: f.letter, commit: f.commit, from: f.from }); } });
   const d = scmDialog({ headline: `${s.ref}: ${s.subject}`, hook: 'stash-view', content: [h('div', { class: 'max-h-72 overflow-auto' }, list)], actions: [cancelButton(() => d)] });
 }
 
@@ -379,6 +380,7 @@ const GIT = {
   commitAll: ['Commit All', (r) => commitShown(r, { only: 'all' })],
   undoCommit: ['Undo Last Commit', undoCommit],
   rebaseAbort: ['Abort Rebase', run('scm_rebase_abort', 'Abort rebase'), (r) => r.state !== 'rebase'],
+  mergeAbort: ['Abort Merge', run('scm_merge_abort', 'Abort merge'), (r) => r.state !== 'merge'],
   commitAmend: ['Commit (Amend)', (r) => commitShown(r, { amend: true })],
   commitStagedAmend: ['Commit Staged (Amend)', (r) => commitShown(r, { only: 'staged', amend: true })],
   commitAllAmend: ['Commit All (Amend)', (r) => commitShown(r, { only: 'all', amend: true })],
@@ -432,7 +434,7 @@ const GIT = {
 
 const MORE_HEADER = [['pull', 'download'], ['push', 'upload'], ['checkout', 'swap_horiz'], ['fetch', 'sync']];
 const SUBMENUS = [
-  ['Commit', 'check', [['commit', 'commitStaged', 'commitAll', 'undoCommit', 'rebaseAbort'], ['commitAmend', 'commitStagedAmend', 'commitAllAmend'], ['commitSigned', 'commitStagedSigned', 'commitAllSigned']]],
+  ['Commit', 'check', [['commit', 'commitStaged', 'commitAll', 'undoCommit', 'rebaseAbort', 'mergeAbort'], ['commitAmend', 'commitStagedAmend', 'commitAllAmend'], ['commitSigned', 'commitStagedSigned', 'commitAllSigned']]],
   ['Changes', 'difference', [['stageAll', 'unstageAll', 'cleanAll']]],
   ['Pull, Push', 'sync_alt', [['sync', 'syncRebase'], ['pull', 'pullRebase', 'pullFrom'], ['push', 'pushForce', 'pushTo', 'pushToForce'], ['fetch', 'fetchPrune', 'fetchAll']]],
   ['Branch', 'fork_right', [['merge', 'rebase'], ['branch', 'branchFrom'], ['renameBranch', 'deleteBranch', 'deleteRemoteBranch'], ['publish']]],
@@ -461,7 +463,7 @@ const changeItems = (repo, files, staged) => (staged ? fileActs(repo, files, tru
 function fileItems(repo, f, staged) {
   const there = f.letter !== 'D' && taskPath(repo.repo, f.path);
   return grouped([
-    [{ label: 'Open Changes', icon: 'difference', onClick: () => showDiff({ repo: repo.repo, path: f.path, letter: f.letter, stage: staged ? 'staged' : 'changes' }) },
+    [{ label: 'Open Changes', icon: 'difference', onClick: () => showDiff({ repo: repo.repo, path: f.path, letter: f.letter, stage: staged ? 'staged' : 'changes', from: f.from }) },
       { label: 'Open File', icon: 'description', disabled: !there, onClick: () => openFile(there) }],
     changeItems(repo, [f], staged),
     [{ label: 'Open Containing Folder', icon: 'folder_open', disabled: f.letter === 'D', onClick: () => api.reveal(repo.repo, f.path) },
@@ -497,7 +499,7 @@ const rowChip = (el, hook, tip) => withId(M3.tooltip(el, tip), null, { class: ho
 
 const plainChip = (icon, label, onClick) => {
   const b = M3.button({ label: '', icon, variant: 'quiet', size: 28, onClick });
-  b.classList.add('h-6', 'min-w-0', 'max-w-full', 'gap-1', 'px-1.5', 'text-label-medium');
+  b.classList.add('h-6', 'min-w-0', 'gap-1', 'px-1.5', 'text-label-medium');
   b.append(label);
   return b;
 };
@@ -505,18 +507,19 @@ const plainChip = (icon, label, onClick) => {
 function repoRow(repo, shown) {
   const row = (title, beside, ...rest) => Tree.row(h('div', { class: `scm-repo group/row text-on-surface${shown ? ' current' : ''}`, role: 'button', tabindex: 0, 'data-pick': repo.repo, title },
     M3.icon(repo.worktree ? 'account_tree' : 'folder', { size: 18, filled: shown, cls: shown ? 'text-primary' : 'text-on-surface-variant' }),
-    h('span', { class: 'flex min-w-10 flex-1 items-center gap-2 overflow-hidden' }, h('span', { class: 'scm-repo-name min-w-0 max-w-28 shrink truncate', text: repo.name }), beside), ...rest), 0, null, false);
+    h('span', { class: 'flex min-w-10 flex-1 items-center gap-2 overflow-hidden' }, h('span', { class: 'scm-repo-name min-w-0 max-w-36 shrink truncate', text: repo.name }), beside), ...rest), 0, null, false);
   if (repo.error) return row(`${repo.repo} · ${repo.error}`, h('span', { class: 'scm-repo-error min-w-0 flex-1 truncate text-label-small text-error', text: repo.error }));
   const dirty = repo.files.length + repo.staged.length > 0, sync = repo.upstream ? `${repo.behind} to pull, ${repo.ahead} to push` : 'not published', rebasing = repo.state === 'rebase';
   const label = h('span', { class: 'scm-branch-name min-w-0 truncate', text: `${repo.branch}${dirty ? '*' : ''}${rebasing ? ' (Rebasing)' : ''}` });
   const branch = plainChip(repo.detached && !rebasing ? 'commit' : 'fork_right', label, stopped(() => checkoutTo(repo)));
+  branch.classList.replace('shrink-0', 'shrink');
   return row(`${repo.repo} · ${repo.branch} · ${sync}`,
   h('span', { class: 'scm-repo-path min-w-0 flex-1 truncate text-label-small text-on-surface-variant', text: repo.short }),
   h('span', { class: 'flex min-w-0 shrink items-center gap-1' },
-    rowChip(branch, 'scm-branch min-w-0 max-w-40 overflow-hidden', `${repo.branch}: Checkout to…`),
+    rowChip(branch, 'scm-branch min-w-0 max-w-32 overflow-hidden', `${repo.branch}: Checkout to…`),
     !repo.detached && (repo.upstream
-      ? rowChip(plainChip('sync', counts(repo), stopped(() => sync(repo))), 'scm-sync', `Sync Changes: ${sync}`)
-      : withId(M3.iconButton({ icon: 'cloud_upload', label: `Publish Branch "${repo.branch}"`, onClick: stopped(() => publishBranch(repo)) }), null, { class: 'scm-publish' }))),
+      ? rowChip(plainChip('sync', counts(repo), stopped(() => sync(repo))), 'scm-sync shrink-0', `Sync Changes: ${sync}`)
+      : withId(M3.iconButton({ icon: 'cloud_upload', label: `Publish Branch "${repo.branch}"`, onClick: stopped(() => publishBranch(repo)) }), null, { class: 'scm-publish shrink-0' }))),
   h('span', { class: `scm-more shrink-0 ${shown ? 'flex' : 'hidden group-hover/row:flex group-focus-within/row:flex'}` },
     withId(M3.iconButton({ icon: 'more_horiz', label: 'More Actions…' }), null, { 'data-repo-menu': repo.repo })));
 }
@@ -552,7 +555,7 @@ function paintScm() {
     const name = f.path.split('/').pop(), dir = f.path.slice(0, -name.length - 1), there = f.letter !== 'D' && taskPath(repo.repo, f.path);
     const said = commentsOn(diffRel({ repo: repo.repo, path: f.path }));
     return Tree.row(h('div', { class: `scm-file group/row s-${f.letter} text-on-surface current:bg-primary-container current:text-on-primary-container`, role: 'button', tabindex: 0, 'data-repo': repo.repo, 'data-path': f.path, 'data-letter': f.letter,
-      'data-stage': staged ? 'staged' : 'changes', 'data-file': `${repo.repo}\n${f.path}`, title: `${f.path}${f.from ? ` (from ${f.from})` : ''} · ${LETTERS[f.letter] || f.letter}` },
+      'data-stage': staged ? 'staged' : 'changes', 'data-from': f.from, 'data-file': `${repo.repo}\n${f.path}`, title: `${f.path}${f.from ? ` (from ${f.from})` : ''} · ${LETTERS[f.letter] || f.letter}` },
     Files.iconFor(name), h('span', { class: 'scm-name min-w-0 shrink truncate', text: name }), list && dir && h('span', { class: 'scm-dir min-w-0 flex-1 truncate text-label-small text-on-surface-variant', text: dir }),
     h('span', { class: 'ml-auto flex shrink-0 items-center gap-1' },
       rowActs(there && rowAct('description', 'Open File', () => openFile(there)), ...fileActs(repo, [f], staged).map(actButton)),
@@ -592,7 +595,7 @@ function onScmClick(e) {
   if (more) { e.stopPropagation(); return repoMenu(repoOf(more.dataset.repoMenu), more); }
   if (pick) { prefs.scmRepo = pick.dataset.pick; savePrefs(); return paintScm(); }
   if (fold) { prefs.foldedDirs[fold.dataset.fold] = !prefs.foldedDirs[fold.dataset.fold]; savePrefs(); return paintScm(); }
-  if (file) return showDiff({ repo: file.dataset.repo, path: file.dataset.path, letter: file.dataset.letter, stage: file.dataset.stage || null });
+  if (file) return showDiff({ repo: file.dataset.repo, path: file.dataset.path, letter: file.dataset.letter, stage: file.dataset.stage || null, from: file.dataset.from || null });
   return null;
 }
 

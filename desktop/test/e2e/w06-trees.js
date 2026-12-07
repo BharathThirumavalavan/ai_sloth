@@ -231,7 +231,7 @@ module.exports = (step, T) => {
     }
   });
 
-  step('W10 Files actions: a folder\'s right-click menu (New File, New Folder, Copy Path, Copy Relative Path, Rename, Delete); New Folder and Rename ask a name; a file dragged onto a folder moves there; Delete asks first', async () => {
+  step('W10 Files actions: a folder\'s right-click menu (New File, New Folder, Copy Path, Copy Relative Path, Rename, Delete); New Folder asks a name, Rename edits the name in its row (F2 too) and its open tab follows; a file dragged onto a folder moves there; Delete asks first', async () => {
     const acts = path.join(fx.repo, 'acts');
     fs.mkdirSync(path.join(acts, 'src'), { recursive: true });
     fs.mkdirSync(path.join(acts, 'tests'), { recursive: true });
@@ -257,19 +257,35 @@ module.exports = (step, T) => {
       await T.until('a name asked, the folder offered', `document.querySelector('dialog[open] input')?.value === 'acts/tests/'`);
       await T.js(`document.querySelector('dialog[open] input').value = 'acts/tests/more'`);
       await press('Create');
-      await T.until('the folder made', () => fs.existsSync(path.join(acts, 'tests', 'more')));
+      await T.until('the folder made and listed', () => fs.existsSync(path.join(acts, 'tests', 'more')));
+      await T.until('listed', `!!${row('acts/tests/more')}`, 10000);
+      await T.sleep(500);
       const drag = (type, p) => `${row(p)}.dispatchEvent(new DragEvent('${type}', { bubbles: true, cancelable: true, dataTransfer: window.dt }))`;
       await T.js(`window.dt = new DataTransfer(); ${drag('dragstart', 'acts/src/retry.ts')}; ${drag('dragover', 'acts/tests')}`);
       assert.deepEqual(await T.js(`return [${row('acts/src/retry.ts')}.classList.contains('opacity-38'), ${row('acts/tests')}.hasAttribute('data-drop'), ${row('acts/src')}.hasAttribute('data-drop')]`), [true, true, false]);
       await T.js(`${drag('drop', 'acts/tests')}; ${drag('dragend', 'acts/src/retry.ts')}`);
       await T.until('moved into the folder', () => fs.existsSync(path.join(acts, 'tests', 'retry.ts')) && !fs.existsSync(path.join(acts, 'src', 'retry.ts')));
       await T.until('the tree shows it there', `!!${row('acts/tests/retry.ts')} && !${row('acts/src/retry.ts')} && !document.querySelector('#grp-files [data-drop]')`);
+      await T.click(`#grp-files [data-path="acts/tests/retry.ts"]`);
+      await T.until('open in a tab', `!!document.querySelector('.doc-tab[data-key="file:acts/tests/retry.ts"]') && !!G.get(S.layout.focus)?.code?.getModel()`, 10000);
+      await T.js(`G.get(S.layout.focus).code.getModel().setValue('export const edited = 1;\\n'); return 1`);
       await menu('acts/tests/retry.ts');
       await pick('Rename');
-      await T.until('its name picked', `(() => { const i = document.querySelector('dialog[open] input'); return i && i.value.slice(i.selectionStart, i.selectionEnd) === 'retry'; })()`);
-      await T.js(`document.querySelector('dialog[open] input').value = 'acts/tests/backoff.ts'`);
-      await press('Rename');
-      await T.until('renamed', () => fs.existsSync(path.join(acts, 'tests', 'backoff.ts')));
+      const FIELD = `document.querySelector('#grp-files .ft-renaming input')`;
+      await T.until('the name is a box in its row, the part before the dot picked, no dialog', `(() => { const i = ${FIELD}; return i && document.activeElement === i && i.value.slice(i.selectionStart, i.selectionEnd) === 'retry' && !document.querySelector('dialog[open]'); })()`);
+      await T.shot('w10-rename-inline');
+      await T.wc.insertText('backoff');
+      T.key('Enter');
+      await T.until('renamed', () => fs.existsSync(path.join(acts, 'tests', 'backoff.ts')) && !fs.existsSync(path.join(acts, 'tests', 'retry.ts')));
+      await T.until('its tab follows with the edits kept', `!!document.querySelector('.doc-tab[data-key="file:acts/tests/backoff.ts"]') && !document.querySelector('.doc-tab[data-key="file:acts/tests/retry.ts"]') && isDirty('file:acts/tests/backoff.ts')`, 10000);
+      await T.until('the tree shows the new name', `!!${row('acts/tests/backoff.ts')}`, 10000);
+      await T.sleep(500);
+      await T.until('the row has the keyboard', `(${row('acts/tests/backoff.ts')}?.focus(), document.activeElement === ${row('acts/tests/backoff.ts')})`);
+      T.key('F2');
+      await T.until('F2 starts a rename too', `!!${FIELD}`);
+      T.key('Escape');
+      await T.until('Esc ends it, the name unchanged', `!${FIELD} && !!document.querySelector('#grp-files .ft-row[data-path="acts/tests/backoff.ts"]:not([hidden])')`);
+      await T.js(`const k = 'file:acts/tests/backoff.ts', rt = D.open.get(k); rt.saved = rt.model.getAlternativeVersionId(); closeTab(k, Layout.groupOf(S.layout, k).id); return 1`);
       await menu('acts/tests');
       await pick('Delete');
       await T.until('asked first', `document.querySelector('dialog[open] h2')?.textContent === 'Delete tests?'`);

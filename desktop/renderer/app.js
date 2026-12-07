@@ -1218,11 +1218,10 @@ function wire() {
   $('#view-pad .fv-float').append(S.finds.pad.bar);
   $('#chat-find').append(S.finds.chat.bar);
   S.filesTree = Files.tree($('#grp-files'), {
-    load: filesLevel, onOpen: (path) => openFile(path), onMenu: fileMenu, onMove: dropFile,
-    onFoldersChange: (folders) => api.files.watch(folders),
+    load: filesLevel, onOpen: (path) => openFile(path), onMenu: fileMenu, onMove: dropFile, onRename: renameFile,
   });
-  api.files.onChanged((paths) => { S.filesTree?.refresh(paths); Scm.changed(); });
-  addEventListener('sloth:scm-updated', () => refreshTeam(true));
+  api.files.onChanged((paths) => { S.filesTree?.refresh(paths); diskChanged(paths); Scm.changed(); });
+  addEventListener('sloth:scm-updated', () => { refreshTeam(true); refreshDiffs(); });
   addEventListener('sloth:scm-refresh-needed', () => Scm.refresh().finally(Scm.refreshed));
   document.querySelectorAll('.group').forEach(wireFold);
   document.querySelectorAll('button.add[title], button.icon-btn[title]').forEach((b) => M3.tooltip(b, b.title));

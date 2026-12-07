@@ -624,10 +624,15 @@ def question_parts(text):
     return (rest[0] if rest else "", "", " ".join(rest[1:]), "")
 
 
-def git_run(cwd, *args, timeout=5, env=None):
+SLOW_GIT = {"status", "diff"}
+
+
+def git_run(cwd, *args, timeout=None, env=None):
     started = time.monotonic()
+    timeout = timeout or (60 if SLOW_GIT & set(args[:2]) else 5)
     try:
-        r = subprocess.run(["git", "--no-optional-locks", "-C", str(cwd), *args], capture_output=True, text=True, errors="replace",
+        r = subprocess.run(["git", "--no-optional-locks", "-C", str(cwd), *args], capture_output=True, text=True,
+                           errors="surrogateescape" if "-z" in args else "replace",
                            timeout=timeout, stdin=subprocess.DEVNULL, env={**os.environ, "GIT_TERMINAL_PROMPT": "0", **(env or {})})
     except OSError as e:
         return None, "", str(e)

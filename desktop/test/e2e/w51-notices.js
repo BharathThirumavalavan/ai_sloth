@@ -10,6 +10,12 @@ module.exports = (step, T) => {
   };
 
   step('W51 a notification while the window is in front: a card pops up above the status bar with its button; the bell counts it unread; the panel lists it and Clear all empties it', async () => {
+    if (/unread/.test(await T.js(`return document.querySelector('#sb-messages').getAttribute('aria-label')`))) {
+      await T.click('#sb-messages');
+      await T.until('earlier tests\' notifications read', `!/unread/.test(document.querySelector('#sb-messages').getAttribute('aria-label'))`);
+      await T.click('#sb-messages');
+      await T.until('the panel closed', `!document.querySelector('[aria-label="Notifications"][role=region]')?.checkVisibility()`);
+    }
     await T.js(`document.hasFocus = () => true; Object.defineProperty(document, 'hidden', { get: () => false, configurable: true }); window.__hit = ''; Statusbar.desktop({ source: 'waiting', icon: 'key', title: 'Implement replied', body: 'The retry is built and the tests pass.',
       buttons: ['Open chat'], onClick: () => { window.__hit = 'card'; }, onButton: () => { window.__hit = 'button'; } }); return 1`);
     await T.until('the pop-up card', `!!document.querySelector('[data-notice-pop]')`);

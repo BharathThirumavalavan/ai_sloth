@@ -2,7 +2,7 @@
   const ACTIVITIES = ['chat', 'code', 'search', 'scm', 'notes', 'rules', 'skills', 'settings'];
   const KINDS = { chat: [], settings: [], results: [], rules: [], file: ['path'], doc: ['href'], diff: ['repo', 'path', 'letter'], note: ['id'], 'note-edit': ['id'], skill: ['full'], taskdoc: ['slug'], session: ['role'], shell: ['name'],
     progress: [], start: [], helpers: ['role'], issue: ['issue'], issues: [], comments: [], notes: [], help: [] };
-  const MAYBE = { diff: ['stage', 'commit'], settings: ['page'] };
+  const MAYBE = { diff: ['stage', 'commit', 'old'], settings: ['page'] };
   const SINGLE = new Set(['chat', 'settings', 'results', 'rules', 'comments', 'notes', 'help']);
   const MOVES = (kind) => SINGLE.has(kind) || kind === 'shell';
   const CHAT = { kind: 'chat', key: 'chat' };
@@ -124,6 +124,11 @@
     }
     return { ...putGroup(l, shown({ ...g, tabs: pinnedFirst(tabs), mru, preview: preview ? t.key : g.preview }, t.key)), focus: g.id };
   }
+  function renamed(l, from, to) {
+    const k = (key) => (key === `file:${from}` || key?.startsWith(`file:${from}/`) ? `file:${to}${key.slice(5 + from.length)}` : key);
+    return { ...l, groups: l.groups.map((g) => ({ ...g, active: k(g.active), preview: k(g.preview), mru: g.mru.map(k),
+      tabs: g.tabs.map((t) => (k(t.key) === t.key ? t : { ...t, key: k(t.key), path: k(t.key).slice(5) })) })) };
+  }
   const keepOpen = (l, id, key) => { const g = group(l, id); return g && g.preview === key ? putGroup(l, { ...g, preview: null }) : l; };
 
   function take(l, id, keys) {
@@ -207,7 +212,7 @@
   }
 
   const api = { ACTIVITIES, KINDS, SINGLE, MOVES, MAX_GROUPS, SIDE, PANEL, layoutOf, pick, settingsSide, sideWidth, panelHeight, group, groupOf, order, nth,
-    open, activate, keepOpen, close, closeMany, pin, move, split, recent, withSizes, toModified, revertChange };
+    open, activate, keepOpen, renamed, close, closeMany, pin, move, split, recent, withSizes, toModified, revertChange };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Layout = api;
 })(typeof window !== 'undefined' ? window : globalThis);

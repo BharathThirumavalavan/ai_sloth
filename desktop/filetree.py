@@ -20,9 +20,13 @@ import tempfile
 import time
 from pathlib import Path, PurePosixPath
 
-LIMIT = 1024 * 1024
+LIMIT = 50 * 1024 * 1024
+PREVIEW = 1024 * 1024
 MAX_LINES = 2000
-LEFT_OUT = {".git", "node_modules"}
+LEFT_OUT = {".git"}
+NOT_WALKED = {"node_modules"}
+BOMS = ((codecs.BOM_UTF8, "utf-8-sig"), (codecs.BOM_UTF16_LE, "utf-16-le"), (codecs.BOM_UTF16_BE, "utf-16-be"))
+UTF16_BOMS = {name: bom for bom, name in BOMS[1:]}
 SECRET_FOLDERS = {".ssh", ".aws", ".gnupg"}
 SECRET_NAMES = ("*.pem", "*.key", "id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*", "*.gpg", "*.p12", "*.pfx", "*.jks", "*.keystore",
                 ".npmrc", ".netrc", ".pgpass", "*.tfvars", "kubeconfig")
@@ -39,6 +43,10 @@ class Locked(ValueError):
     pass
 
 
+class OutsideError(ValueError):
+    pass
+
+
 def _why_hidden(name):
     low = name.lower()
     if low in LEFT_OUT:
@@ -47,10 +55,6 @@ def _why_hidden(name):
     if low in SECRET_FOLDERS or named:
         return LOCKED_WHY
     return ""
-
-
-def is_key(rel):
-    return any(_why_hidden(part) == LOCKED_WHY for part in PurePosixPath(rel).parts)
 
 
 class Changed(ValueError):
@@ -76,6 +80,39 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def encoding_of(data: bytes, final: bool = True) -> str:
+    for bom, name in BOMS:
+        if data.startswith(bom):
+            return name
+    if b"\0" in data:
+        return ""
+    for name in ("utf-8", "cp1252"):
+        try:
+            codecs.getincrementaldecoder(name)().decode(data, final=final)
+            return name
+        except UnicodeDecodeError:
+            continue
+    return "latin-1"
+
+
+def decoded(data: bytes, encoding: str, final: bool = True, errors: str = "strict") -> str:
+    return codecs.getincrementaldecoder(encoding)(errors).decode(data[len(UTF16_BOMS.get(encoding, b"")):], final=final)
+
+
+def not_editable(path: str, binary: bool) -> ValueError:
+    return ValueError(f"{path} is {'a binary file' if binary else f'over {LIMIT >> 20} MB'}, so it cannot be edited here.")
+
+
+def line_ends(text: str) -> tuple[int, int]:
+    crlf = text.count("\r\n")
+    return crlf, text.count("\n") - crlf
+
+
+def eol_of(text: str) -> str:
+    crlf, lf = line_ends(text)
+    return "mixed" if crlf and lf else "CRLF" if crlf else "LF"
+
+
 GIT_LETTER = {"M": "M", "T": "M", "A": "A", "C": "A", "D": "D", "R": "R"}
 CONFLICT = {"DD", "AU", "UD", "UA", "DU", "AA", "UU"}
 STRONGEST = "CDMRAU"
@@ -84,7 +121,7 @@ STRONGEST = "CDMRAU"
 def git_marks(real):
     def git(*args):
         try:
-            r = subprocess.run(["git", "--no-optional-locks", "-C", str(real), *args], capture_output=True, timeout=5)
+            r = subprocess.run(["git", "--no-optional-locks", "-C", str(real), *args], capture_output=True, timeout=60)
         except (OSError, subprocess.TimeoutExpired):
             return None
         return r.stdout.decode("utf-8", "surrogateescape") if r.returncode == 0 else None
@@ -121,7 +158,7 @@ def locate(folder, rel):
     root = Path(folder).resolve()
     real = (root / rel).resolve()
     if real != root and root not in real.parents:
-        raise ValueError(f"{rel} is outside this folder, so it is not shown.")
+        raise OutsideError(f"{rel} is outside this folder, so it is not shown.")
     asked = () if os.path.isabs(rel) else PurePosixPath(rel).parts
     for part in (*asked, *real.relative_to(root).parts):
         why = _why_hidden(part)
@@ -131,19 +168,28 @@ def locate(folder, rel):
 
 
 
+def _closed(entry: dict) -> bool:
+    return bool(entry.get("locked") or entry.get("outside")) or entry["name"].lower() in NOT_WALKED
+
+
+def _walked(name: str) -> bool:
+    return not _why_hidden(name) and name.lower() not in NOT_WALKED
+
+
 def entries(folder, sub="", compact=False):
     real, out = _level(folder, sub)
     marks, every = git_marks(real)
     for e in out:
-        mark = None if e.get("locked") else marks.get(e["name"], every)
+        dimmed = None if _walked(e["name"]) else "ignored"
+        mark = None if e.get("locked") else marks.get(e["name"], every) or dimmed
         if mark:
             e["git"] = mark
-        while compact and e["dir"] and not e.get("locked"):
+        while compact and e["dir"] and not _closed(e):
             try:
                 inner = _level(folder, e["path"])[1]
             except ValueError:
                 break
-            if len(inner) != 1 or not inner[0]["dir"] or inner[0].get("locked"):
+            if len(inner) != 1 or not inner[0]["dir"] or _closed(inner[0]):
                 break
             e["name"], e["path"] = f"{e['name']}/{inner[0]['name']}", inner[0]["path"]
     return sorted(out, key=lambda e: (not e["dir"], e["name"].casefold(), e["name"]))
@@ -167,6 +213,9 @@ def _level(folder, sub):
                 except Locked:
                     out.append({"name": entry.name, "path": path, "dir": entry.is_dir(follow_symlinks=False), "size": None, "locked": True})
                     continue
+                except OutsideError:
+                    out.append({"name": entry.name, "path": path, "dir": entry.is_dir(), "size": None, "outside": True})
+                    continue
                 except (ValueError, OSError):
                     continue
                 out.append({"name": entry.name, "path": path, "dir": is_dir, "size": size})
@@ -178,7 +227,7 @@ def _level(folder, sub):
 def paths(folder, limit=20000):
     root, out = Path(folder).resolve(), []
     for top, dirs, names in os.walk(root):
-        dirs[:] = sorted(d for d in dirs if not _why_hidden(d))
+        dirs[:] = sorted(d for d in dirs if _walked(d))
         for name in sorted(names):
             rel = (Path(top) / name).relative_to(root).as_posix()
             try:
@@ -198,31 +247,32 @@ def read(folder, path, raw=False):
     try:
         with open(real, "rb") as f:
             size = os.fstat(f.fileno()).st_size
-            data = f.read(LIMIT + 1)
+            data = f.read(LIMIT if size <= LIMIT else PREVIEW)
     except OSError as e:
         raise ValueError(f"{path} could not be read: {e.strerror}.") from e
-    shown = PurePosixPath(path)
-    out = {"path": shown.as_posix(), "name": shown.name, "size": size, "binary": b"\0" in data,
+    shown, truncated = PurePosixPath(path), size > LIMIT
+    encoding = encoding_of(data, final=not truncated)
+    out = {"path": shown.as_posix(), "name": shown.name, "size": size, "binary": not encoding, "encoding": encoding,
            "truncated": False, "text": "", "lines": 0, **({"env": True} if is_env(shown.name) else {}),
            **({"private": True} if is_private(shown.as_posix(), real.relative_to(Path(folder).resolve()).as_posix()) else {})}
-    truncated = len(data) > LIMIT
     if raw:
         if out["binary"] or truncated:
-            raise ValueError(f"{path} is {'a binary file' if out['binary'] else 'over 1 MB'}, so it cannot be edited here.")
+            raise not_editable(path, out["binary"])
         try:
-            text = data.decode("utf-8")
+            text = decoded(data, encoding)
         except UnicodeDecodeError:
-            raise ValueError(f"{path} is not UTF-8 text, so it cannot be edited here.") from None
-        return {**out, "text": text, "lines": text.count("\n") + (1 if text and not text.endswith("\n") else 0), "hash": digest(data)}
+            raise ValueError(f"{path} is not valid {encoding} text, so it cannot be edited here.") from None
+        lines = text.count("\n") + (1 if text and not text.endswith("\n") else 0)
+        return {**out, "text": text, "lines": lines, "eol": eol_of(text), "hash": digest(data)}
     if out["binary"]:
         return out
-    text = codecs.getincrementaldecoder("utf-8")("replace").decode(data[:LIMIT], final=not truncated)
+    text = decoded(data, encoding, final=not truncated, errors="replace")
     if truncated:
         rows = text.split("\n")
         if len(rows) > MAX_LINES:
             text = "\n".join(rows[:MAX_LINES]) + "\n"
     lines = text.count("\n") + (1 if text and not text.endswith("\n") else 0)
-    return {**out, "truncated": truncated, "text": text, "lines": lines}
+    return {**out, "truncated": truncated, "text": text, "lines": lines, "eol": eol_of(text)}
 
 
 def write(folder, path, text, hash, backups, force=False):
@@ -230,13 +280,18 @@ def write(folder, path, text, hash, backups, force=False):
     if not real.is_file():
         raise ValueError(f"{path} is not a file that can be saved." if real.exists() else f"{path} does not exist.")
     old = real.read_bytes()
-    binary = b"\0" in old
-    if binary or len(old) > LIMIT:
-        raise ValueError(f"{path} is {'a binary file' if binary else 'over 1 MB'}, so it cannot be edited here.")
+    encoding = encoding_of(old)
+    if not encoding or len(old) > LIMIT:
+        raise not_editable(path, not encoding)
     if not force and digest(old) != hash:
         raise Changed(f"{path} changed on disk since you opened it.")
     text = str(text).replace("\r\n", "\n")
-    data = (text.replace("\n", "\r\n") if b"\r\n" in old else text).encode("utf-8")
+    crlf, lf = line_ends(decoded(old, encoding, errors="replace"))
+    try:
+        data = UTF16_BOMS.get(encoding, b"") + (text.replace("\n", "\r\n") if crlf > lf else text).encode(encoding)
+    except UnicodeEncodeError as e:
+        held = e.object[e.start:e.end]
+        raise ValueError(f"{path} is {encoding} text, which cannot hold {held!r}, so it was not saved.") from None
     keep = Path(backups) / real.relative_to(Path(folder).resolve())
     keep.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     fd = os.open(keep, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
@@ -369,7 +424,7 @@ def search(folder, query, regex=False, case=False, word=False, include="", exclu
     if not str(query):
         return {"results": [], "count": 0, "files": 0, "truncated": False}
     for top, dirs, names in os.walk(root):
-        dirs[:] = sorted(d for d in dirs if not _why_hidden(d))
+        dirs[:] = sorted(d for d in dirs if _walked(d))
         for name in sorted(names):
             rel = (Path(top) / name).relative_to(root).as_posix()
             if (inc and not _matches(rel, inc)) or _matches(rel, exc):

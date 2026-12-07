@@ -12,7 +12,6 @@ contextBridge.exposeInMainWorld('sloth', {
   onTasksChanged: (fn) => ipcRenderer.on('tasks:changed', () => fn()),
   onTerminalsChanged: (fn) => ipcRenderer.on('terminals:changed', (_e, t) => fn({ name: String(t?.name || ''), status: t?.status || null })),
   files: {
-    watch: (folders) => ipcRenderer.send('files:watch', folders),
     onChanged: (fn) => ipcRenderer.on('files:changed', (_e, paths) => fn(paths)),
   },
   pathOf,

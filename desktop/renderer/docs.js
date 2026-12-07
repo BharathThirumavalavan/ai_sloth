@@ -451,7 +451,7 @@ async function mountCode(g, body, tab, rt) {
   if (!rt.model) {
     rt.model = monaco.editor.createModel(rt.r.text, undefined, monaco.Uri.from({ scheme: tab.kind, path: `/${rt.r.path}` }));
     rt.saved = rt.model.getAlternativeVersionId();
-    rt.model.onDidChangeContent(() => { keepEdited(tab.key); paintTabs(); tabKind(tab).changed?.(tab, rt); });
+    rt.model.onDidChangeContent(() => { if (!rt.syncing) keepEdited(rt.key || tab.key); paintTabs(); tabKind(tab).changed?.(tab, rt); });
   }
   const ed = codeEditor(g, monaco);
   if (g.codeFor && g.codeFor !== rt && g.codeFor.model && !g.codeFor.model.isDisposed()) g.viewStates[g.codeKey] = ed.saveViewState();
@@ -491,10 +491,11 @@ function filePage(g, draw) {
   theFilePage();
   paintTabs();
 }
+const ENCODINGS = { 'utf-8-sig': 'UTF-8 with BOM', 'utf-16-le': 'UTF-16 LE', 'utf-16-be': 'UTF-16 BE', cp1252: 'Windows 1252', 'latin-1': 'Latin-1' };
 function paintFacts() {
   const tab = activeTab(), rt = tab && D.open.get(tab.key), r = tab && viewOf(tab) === 'file' && rt?.r, d = tab?.kind === 'diff' && rt?.data;
   const lines = r && plural(r.lines, 'line');
-  const text = r && !r.error ? [Files.humanSize(r.size), !r.binary && (r.truncated ? `the first ${lines} shown` : lines), r.env ? 'environment file, never shown to a session' : !rt.editable && 'read only'].filter(Boolean).join(' · ')
+  const text = r && !r.error ? [Files.humanSize(r.size), !r.binary && (r.truncated ? `the first ${lines} shown` : lines), ENCODINGS[r.encoding], r.eol, r.env ? 'environment file, never shown to a session' : !rt.editable && 'read only'].filter(Boolean).join(' · ')
     : d && !d.error && !d.binary ? `+${d.add} −${d.rem}` : '';
   const el = $('#sb-file-facts');
   el.textContent = text;
@@ -573,6 +574,35 @@ async function reloadFile(tab, rt) {
   return paintTabs();
 }
 
+async function diskChanged(paths) {
+  const hit = new Set(paths);
+  for (const [key, rt] of D.open) {
+    if (!key.startsWith('file:') || !hit.has(key.slice(5)) || !rt.editable || !rt.model || rt.model.isDisposed()) continue;
+    const r = await api.call('files_read', { path: key.slice(5), raw: true });
+    if (r.hash && r.hash === rt.hash) continue;
+    if (r.error) { tellFoot(rt, 'This file is no longer on disk.', true); continue; }
+    if (isDirty(key)) { tellFoot(rt, 'The file changed on disk. Reload it, or keep yours?', true, true); continue; }
+    const m = rt.model;
+    rt.syncing = true;
+    m.pushEditOperations([], [{ range: m.getFullModelRange(), text: r.text }], () => null);
+    rt.syncing = false;
+    Object.assign(rt, { r, hash: r.hash, saved: m.getAlternativeVersionId() });
+    tellFoot(rt, '');
+  }
+  paintTabs();
+}
+async function refreshDiffs() {
+  for (const t of S.layout.groups.flatMap((g) => g.tabs)) {
+    const rt = t.kind === 'diff' && !t.commit && D.open.get(t.key);
+    if (!rt?.models) continue;
+    const r = await api.call('diff', { repo: t.repo, path: t.path, letter: t.letter, stage: t.stage ?? null, commit: null, old: t.old ?? null });
+    if (r.error || (r.before === rt.data?.before && r.after === rt.data?.after)) continue;
+    rt.data = r;
+    for (const [side, text] of [['original', r.before], ['modified', r.after]]) if (rt.models[side].getValue() !== text) rt.models[side].setValue(text);
+    if (S.diff?.key === t.key) { S.diff.data = r; paintDiffHead(); }
+  }
+}
+
 const NEW_FILE = { kind: 'file', key: 'file:', path: '' };
 function newFile(start = '') {
   D.newStart = start;
@@ -604,16 +634,18 @@ function closeUnder(path) {
 const cancelButton = (dialog) => M3.button({ label: 'Cancel', variant: 'text', onClick: () => dialog().closeDialog() });
 
 async function moveFile(path, to) {
-  const busy = unsaved(path);
-  if (busy) return { error: busy };
   const r = await api.call('files_move', { path, to });
   if (r.error) return r;
-  const wasOpen = filesUnder(path).some(([, key]) => key === `file:${path}`);
-  closeUnder(path);
-  if (wasOpen) openFile(r.path);
+  for (const key of new Set(filesUnder(path).map(([, k]) => k))) {
+    const rt = D.open.get(key), next = `${r.path}${key.slice(5 + path.length)}`;
+    D.open.delete(key);
+    if (rt) D.open.set(`file:${next}`, Object.assign(rt, { key: `file:${next}` }, rt.r && { r: { ...rt.r, path: next } }));
+  }
+  setLayout(Layout.renamed(S.layout, path, r.path));
   S.filesTree.refresh();
   return r;
 }
+const renameFile = (path) => S.filesTree.rename(path, (to) => moveFile(path, to));
 const dropFile = async (path, folder) => { const r = await moveFile(path, `${folder}/${base(path)}`); if (r.error) status(`Not moved: ${r.error}`, 'bad'); };
 
 const textField = (label, value = '', attrs = {}) => h('input', { type: 'text', value, spellcheck: 'false', 'aria-label': label, ...attrs,
@@ -673,7 +705,7 @@ function fileMenu(path, folder, row) {
     { label: 'Copy Path', icon: 'content_copy', onClick: () => copy(`${S.st?.cwd || ''}/${path}`) },
     { label: 'Copy Relative Path', icon: 'link', onClick: () => copy(path) },
     'divider',
-    { label: 'Rename', icon: 'edit', onClick: () => askName('Rename', path, 'Rename', (to) => moveFile(path, to)) },
+    { label: 'Rename', icon: 'edit', onClick: () => setTimeout(() => renameFile(path)) },
     { label: 'Delete', icon: 'delete', onClick: () => deleteFile(path, folder) },
   ] }).open(row);
 }
@@ -727,9 +759,9 @@ function paintSettingsTab() {
   if (!$('#view-settings').firstChild) Settings.open();
 }
 
-function showDiff({ repo, path, letter, stage = null, commit = null }) {
+function showDiff({ repo, path, letter, stage = null, commit = null, from = null }) {
   const tab = { kind: 'diff', key: `diff:${repo}|${path}|${stage || ''}|${commit || ''}`, repo, path, letter: { U: 'A', R: 'M', C: 'M' }[letter] || letter,
-    ...(stage && { stage }), ...(commit && { commit }), ...(letter === 'U' && { untracked: true }) };
+    ...(stage && { stage }), ...(commit && { commit }), ...(from && { old: from }), ...(letter === 'U' && { untracked: true }) };
   drop(tab.key);
   return openTab(tab, { preview: true });
 }
@@ -803,7 +835,7 @@ async function paintDiffTab(tab) {
   paintDiffHead();
   if (!rt) {
     D.open.set(tab.key, rt = {});
-    const r = await api.call('diff', { repo: tab.repo, path: tab.path, letter: tab.letter, stage: tab.stage ?? null, commit: tab.commit ?? null });
+    const r = await api.call('diff', { repo: tab.repo, path: tab.path, letter: tab.letter, stage: tab.stage ?? null, commit: tab.commit ?? null, old: tab.old ?? null });
     rt.data = r.error ? { error: r.error } : r;
   }
   if (S.diff.key !== tab.key || !rt.data) return;
