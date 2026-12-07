@@ -10,6 +10,15 @@
   --theme-user: #c1f369;
   --theme-background: #0e1514;
   --tone-on-accent: clamp(0.305, (0.6 - l) * 1000, 0.95);
+  --sec-chat: var(--theme-primary);
+  --sec-code: #8ab4f8;
+  --sec-search: #c58af9;
+  --sec-scm: #81c995;
+  --sec-notes: #ff8bcb;
+  --sec-rules: #fdd663;
+  --sec-skills: #d7aefb;
+  --sec-settings: #ffb870;
+  --sec-ink: #0d1f1e;
 }
 
 @theme {

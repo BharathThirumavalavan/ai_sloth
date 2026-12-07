@@ -498,4 +498,28 @@ button.row:hover { background: var(--ask); }
   --color-on-primary-container: var(--color-on-user-primary-container);
   --accent: var(--color-user-primary);
 }
-[data-tab-kind="settings"] { --color-primary-container: var(--color-settings-container); --color-on-primary-container: var(--color-on-settings-container); }
+
+[data-sec="chat"] { --sec: var(--sec-chat); } [data-sec="code"] { --sec: var(--sec-code); } [data-sec="search"] { --sec: var(--sec-search); }
+[data-sec="scm"] { --sec: var(--sec-scm); } [data-sec="notes"] { --sec: var(--sec-notes); } [data-sec="rules"] { --sec: var(--sec-rules); }
+[data-sec="skills"] { --sec: var(--sec-skills); } [data-sec="settings"], #view-settings { --sec: var(--sec-settings); }
+#activity nav { gap: 10px; }
+#activity nav [data-sec] > span, #settings-open { width: 40px; height: 40px; border-radius: 50%; color: var(--sec);
+  background: color-mix(in oklab, var(--sec) 18%, transparent); transition: border-radius 350ms var(--ease-spatial-fast), background-color 200ms var(--ease-effects-fast); }
+#activity nav [data-sec] > span > span:first-child { display: none; }
+#activity nav [data-sec][aria-current="page"] > span, body[data-sec="settings"] #settings-open { background: var(--sec); color: var(--sec-ink); border-radius: 14px; }
+#settings-open { --sec: var(--sec-settings); }
+body { --sec: gray; --tint: 0%; --screen: color-mix(in oklab, var(--sec) var(--tint), oklch(from var(--color-surface-container-lowest) l 0.005 260));
+  --side: color-mix(in oklab, var(--sec) var(--tint), oklch(from var(--color-surface-container-low) l 0.005 260));
+  --bg: oklch(from var(--color-surface) l 0.005 260); --line: oklch(from var(--color-surface-container-high) l 0.006 260); }
+body[data-sec] { --tint: 8%; }
+body[data-sec] #side, #view-settings { --color-primary: var(--sec); --color-on-primary: var(--sec-ink); --color-on-primary-container: var(--sec);
+  --color-primary-container: color-mix(in oklab, var(--sec) 26%, var(--color-surface)); --accent: var(--sec); }
+body[data-sec] #side-name { color: var(--sec); }
+body[data-sec] #side .current { background: transparent; color: var(--sec); }
+[data-tab-kind] { --sec: var(--sec-chat); --color-primary-container: color-mix(in oklab, var(--sec) 28%, var(--color-surface)); --color-on-primary-container: var(--sec); }
+[data-tab-kind="file"] { --sec: var(--sec-code); } [data-tab-kind="diff"] { --sec: var(--sec-scm); } [data-tab-kind="results"] { --sec: var(--sec-search); }
+:is([data-tab-kind="doc"], [data-tab-kind="taskdoc"], [data-tab-kind="note"], [data-tab-kind="note-edit"], [data-tab-kind="notes"]) { --sec: var(--sec-notes); }
+[data-tab-kind="rules"] { --sec: var(--sec-rules); } [data-tab-kind="skill"] { --sec: var(--sec-skills); } [data-tab-kind="settings"] { --sec: var(--sec-settings); }
+#send { width: 40px; height: 40px; border-radius: 14px; }
+.item.note:has(> .head.waiting) { background: color-mix(in oklab, var(--sec-rules) 8%, transparent); border-radius: 24px; padding: 14px 18px;
+  outline: 1px solid color-mix(in oklab, var(--sec-rules) 35%, transparent); }

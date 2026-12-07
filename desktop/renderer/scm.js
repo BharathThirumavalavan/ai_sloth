@@ -495,21 +495,27 @@ const groupActs = (repo, files, staged, all) => rowActs(...fileActs(repo, files,
 const counts = (repo) => [repo.behind && `${repo.behind}↓`, repo.ahead && `${repo.ahead}↑`].filter(Boolean).join(' ');
 const rowChip = (el, hook, tip) => withId(M3.tooltip(el, tip), null, { class: hook });
 
+const plainChip = (icon, label, onClick) => {
+  const b = M3.button({ label: '', icon, variant: 'quiet', size: 28, onClick });
+  b.classList.add('h-6', 'min-w-0', 'max-w-full', 'gap-1', 'px-1.5', 'text-label-medium');
+  b.append(label);
+  return b;
+};
+
 function repoRow(repo, shown) {
-  const row = (title, beside, ...rest) => Tree.row(h('div', { class: `scm-repo group/row text-on-surface current:bg-primary-container current:text-on-primary-container${shown ? ' current' : ''}`, role: 'button', tabindex: 0, 'data-pick': repo.repo, title },
-    M3.icon(repo.worktree ? 'account_tree' : 'folder', { size: 18 }),
+  const row = (title, beside, ...rest) => Tree.row(h('div', { class: `scm-repo group/row text-on-surface${shown ? ' current' : ''}`, role: 'button', tabindex: 0, 'data-pick': repo.repo, title },
+    M3.icon(repo.worktree ? 'account_tree' : 'folder', { size: 18, filled: shown, cls: shown ? 'text-primary' : 'text-on-surface-variant' }),
     h('span', { class: 'flex min-w-10 flex-1 items-center gap-2 overflow-hidden' }, h('span', { class: 'scm-repo-name min-w-0 max-w-28 shrink truncate', text: repo.name }), beside), ...rest), 0, null, false);
   if (repo.error) return row(`${repo.repo} · ${repo.error}`, h('span', { class: 'scm-repo-error min-w-0 flex-1 truncate text-label-small text-error', text: repo.error }));
   const dirty = repo.files.length + repo.staged.length > 0, sync = repo.upstream ? `${repo.behind} to pull, ${repo.ahead} to push` : 'not published', rebasing = repo.state === 'rebase';
   const label = h('span', { class: 'scm-branch-name min-w-0 truncate', text: `${repo.branch}${dirty ? '*' : ''}${rebasing ? ' (Rebasing)' : ''}` });
-  const branch = M3.statusChip({ role: 'info', label, icon: repo.detached && !rebasing ? 'commit' : 'fork_right', onClick: stopped(() => checkoutTo(repo)) });
-  branch.classList.replace('shrink-0', 'max-w-full');
+  const branch = plainChip(repo.detached && !rebasing ? 'commit' : 'fork_right', label, stopped(() => checkoutTo(repo)));
   return row(`${repo.repo} · ${repo.branch} · ${sync}`,
   h('span', { class: 'scm-repo-path min-w-0 flex-1 truncate text-label-small text-on-surface-variant', text: repo.short }),
   h('span', { class: 'flex min-w-0 shrink items-center gap-1' },
     rowChip(branch, 'scm-branch min-w-0 max-w-40 overflow-hidden', `${repo.branch}: Checkout to…`),
     !repo.detached && (repo.upstream
-      ? rowChip(M3.statusChip({ role: 'neutral', label: counts(repo), icon: 'sync', onClick: stopped(() => sync(repo)) }), 'scm-sync', `Sync Changes: ${sync}`)
+      ? rowChip(plainChip('sync', counts(repo), stopped(() => sync(repo))), 'scm-sync', `Sync Changes: ${sync}`)
       : withId(M3.iconButton({ icon: 'cloud_upload', label: `Publish Branch "${repo.branch}"`, onClick: stopped(() => publishBranch(repo)) }), null, { class: 'scm-publish' }))),
   h('span', { class: `scm-more shrink-0 ${shown ? 'flex' : 'hidden group-hover/row:flex group-focus-within/row:flex'}` },
     withId(M3.iconButton({ icon: 'more_horiz', label: 'More Actions…' }), null, { 'data-repo-menu': repo.repo })));

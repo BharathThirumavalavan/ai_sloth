@@ -185,8 +185,10 @@ const tasksButton = (open) => M3.tooltip(withId(M3.iconButton({ icon: 'view_kanb
 
 function paintRail(tab, shown) {
   const rail = $('#activity nav');
-  for (const b of rail.querySelectorAll('[data-id]')) b.hidden = !shown.includes(b.dataset.id);
-  rail.setActive(S.layout.sideOpen && S.layout.activity !== 'settings' ? tab : null);
+  for (const b of rail.querySelectorAll('[data-id]')) Object.assign(b, { hidden: !shown.includes(b.dataset.id) }).dataset.sec = b.dataset.id;
+  const sec = S.layout.activity === 'settings' ? 'settings' : S.layout.sideOpen ? tab : null;
+  rail.setActive(sec === 'settings' ? null : sec);
+  if (sec) document.body.dataset.sec = sec; else delete document.body.dataset.sec;
 }
 function railBadge(part, badge) {
   const slot = $(`#activity [data-badge="${part}"]`), appears = !!badge && !slot.childElementCount;
