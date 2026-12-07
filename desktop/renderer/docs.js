@@ -281,7 +281,7 @@ function paintTabs() {
     role: 'button', tabindex: 0, 'data-key': t.key, 'data-group': gid, title: T.title(t) }, T.icon(t), h('span', { class: 'ed-name min-w-0 shrink truncate', text: name }),
   h('span', { class: 'ed-dir min-w-0 flex-1 truncate text-label-small text-on-surface-variant', text: t.kind === 'note' ? 'docs' : t.kind === 'diff' ? `${base(t.repo)} · ${T.note(t)}` : T.path ? folderOf(T.title(t)).replace(/\/$/, '') : '' }),
   withId(M3.iconButton({ icon: dirty ? 'circle' : 'close', label: dirty ? `Close ${name}: not saved, asks first` : `Close ${name} (ctrl+w)` }), null, { 'data-close': t.key, class: dirty ? null : 'invisible group-hover/ed:visible group-focus-within/ed:visible' })))
-    : h('div', { class: 'py-1 pl-6 text-body-small text-on-surface-variant', text: 'No open editors' })));
+    : h('div', { class: 'side-empty', text: 'No open editors.' })));
   const nowRow = $('#grp-editors .current');
   if (wasRow && nowRow && nowRow !== wasRow && nowRow.dataset.key !== wasRow.dataset.key) M3.motion.highlight(wasAt, nowRow);
 }
@@ -442,6 +442,7 @@ function codeEditor(g, monaco) {
   g.codeEl = h('div', { class: 'code-host' });
   g.code = monaco.editor.create(g.codeEl, { ...Editor.OPTIONS, readOnly: true, glyphMargin: true });
   Editor.endMark(g.code, 'End of file');
+  g.code.onDidAttemptReadOnlyEdit(() => status('This file can only be read here.'));
   watchComments(g.code, () => (g.codeKey?.startsWith('file:') ? { names: [g.codeKey.slice(5)], side: 'new' } : null));
   return g.code;
 }
@@ -519,7 +520,7 @@ async function paintFileTab(tab, { group }) {
   if (tab.kind === 'file' && !tab.path) return paintNamer(g);
   let rt = D.open.get(tab.key);
   if (!rt) D.open.set(tab.key, rt = { r: null });
-  if (!rt.r) await (rt.reading = rt.reading || readTab(tab).then((got) => { Object.assign(rt, got); }));
+  if (!rt.r) await (rt.reading = rt.reading || M3.loadingOver(g.body, readTab(tab).then((got) => { Object.assign(rt, got); })));
   if (!shows() || !rt.r) return null;
   const r = rt.r;
   return filePage(g, () => {
@@ -803,7 +804,10 @@ function diffEditor(monaco) {
   D.diff = monaco.editor.createDiffEditor(D.diffEl, { ...Editor.OPTIONS, readOnly: true, originalEditable: false, renderSideBySide: prefs.split,
     useInlineViewWhenSpaceIsLimited: false, glyphMargin: true, wordWrap: 'on', diffWordWrap: 'on', hideUnchangedRegions: { enabled: true },
     renderMarginRevertIcon: false, renderGutterMenu: false, renderOverviewRuler: false, renderIndicators: false, minimap: { enabled: false }, ignoreTrimWhitespace: false });
-  for (const [ed, before] of [[D.diff.getOriginalEditor(), true], [D.diff.getModifiedEditor(), false]]) wireComments(monaco, ed, before);
+  for (const [ed, before] of [[D.diff.getOriginalEditor(), true], [D.diff.getModifiedEditor(), false]]) {
+    wireComments(monaco, ed, before);
+    ed.onDidAttemptReadOnlyEdit(() => status('A change can only be read here: open the file to edit it.'));
+  }
   blockButtons();
   Editor.endMark(D.diff.getModifiedEditor(), 'No more changes');
   Editor.endMark(D.diff.getOriginalEditor(), '');
@@ -835,7 +839,7 @@ async function paintDiffTab(tab) {
   paintDiffHead();
   if (!rt) {
     D.open.set(tab.key, rt = {});
-    const r = await api.call('diff', { repo: tab.repo, path: tab.path, letter: tab.letter, stage: tab.stage ?? null, commit: tab.commit ?? null, old: tab.old ?? null });
+    const r = await M3.loadingOver($('#diff-body'), api.call('diff', { repo: tab.repo, path: tab.path, letter: tab.letter, stage: tab.stage ?? null, commit: tab.commit ?? null, old: tab.old ?? null }));
     rt.data = r.error ? { error: r.error } : r;
   }
   if (S.diff.key !== tab.key || !rt.data) return;
@@ -846,7 +850,7 @@ async function paintDiffTab(tab) {
     body.replaceChildren(h('div', { class: 'empty', text: d.error ? `Could not read this change: ${d.error}` : d.binary ? 'A binary file: its change cannot be shown.' : 'No change in this file against the last commit.' }));
     return;
   }
-  if (!body.querySelector('.code-host')) body.replaceChildren(h('div', { class: 'empty', text: 'Reading the change…' }));
+  if (!body.querySelector('.code-host')) body.replaceChildren(M3.loadingBlock('Reading the change…'));
   const monaco = await Editor.load();
   if (S.diff.key !== tab.key || !D.open.has(tab.key)) return;
   const ed = diffEditor(monaco);

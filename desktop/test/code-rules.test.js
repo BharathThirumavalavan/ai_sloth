@@ -100,6 +100,16 @@ if (process.argv.includes('--baseline')) {
     assert.equal(countsFor('a.css', '.x { font-family: Arial; }')['font-outside-theme'], 1);
   });
 
+  test('every side bar section says what it shows when it holds nothing', () => {
+    const bare = [];
+    for (const file of ['index.html', ...fs.readdirSync(RENDERER).filter((f) => f.endsWith('.js'))]) {
+      const text = fs.readFileSync(path.join(RENDERER, file), 'utf8');
+      const made = [...text.matchAll(/<div class="fold-inner[^>]*>|h\('div', \{ class: 'fold-inner[^}]*\}/g)].map((m) => m[0]);
+      bare.push(...made.filter((m) => !/data-empty['"]?[:=] ?['"][^'"]+['"]/.test(m)).map((m) => `${file}: ${m}`));
+    }
+    assert.deepEqual(bare, [], 'add data-empty with the words to show, such as "No changes."');
+  });
+
   test('no window file breaks a code rule more than it did when the rule was added', () => {
     const before = fs.existsSync(BASELINE) ? JSON.parse(fs.readFileSync(BASELINE, 'utf8')) : {};
     const { grown, shrunk } = changes(currentCounts(), before);

@@ -10,7 +10,20 @@ hover, focus, pressed and disabled states and its motion already wired in. Pages
   opacity fade on M3's effects curves. The press morph takes a pill to 8 px corners while held, then springs back.
   When the system asks for reduced motion, every change is instant.
 - Fonts: Quicksand for the interface, JetBrains Mono for code. Icons are Material Symbols Rounded, by name (`'send'`).
-- Sizes: 13 px interface text, 28 px rows, 28 to 32 px controls.
+- Sizes: 13 px interface text, 24 px rows in the side bar, 24 to 32 px controls.
+
+## Rules every screen keeps
+
+- **Nothing leaves its box.** One-line text ends in "…" with the whole text on hover (`truncate` plus `title`).
+  Text in a pill, chip, menu or the status bar stops at 28rem (`max-w-md`). Running text wraps (the body breaks long words).
+- **Zero, a few, a thousand.** Check every list with none, with a usual handful and with 1000. A long list scrolls
+  inside its own box and keeps its header in place.
+- **Empty says so.** A side bar section sets `data-empty="No changes."`: the words show with an icon when it holds
+  nothing (a code rule checks every section has one). A row inside a list uses `side-empty`; a tab or panel uses
+  `empty`, which shows an icon in a soft circle above the words. Say what is missing and, if there is one, how to add it.
+- **Waiting shows motion.** Anything that may take more than a moment shows M3's loading indicator, never a frozen screen:
+  `M3.loadingBlock('Reading the doc…')` for a page with nothing yet, `M3.loadingOver(host, promise)` over a page that
+  stays (it appears only after 200 ms, so fast work never flashes), `M3.busyWhile(button, promise)` on a refresh button.
 
 ## Loading
 
@@ -132,7 +145,9 @@ functions.
 | `decisionRow` | `name`. `tag`: a small pill, `tagRole` its status role (`'success'`). `meta`: a dim line under it. `now`: the step working now (primary tint, progress icon; else a green check). `onOpen()` makes it a button | `M3.decisionRow({ name: 'Plan', tag: 'approved', meta: 'You · 10:40' })` |
 | `segmentBar` | `total`: one segment per step. `done`: how many are filled. `now`: the running step's index, striped (none: no step running). `label`: after "Step n of m · " | `M3.segmentBar({ total: 6, done: 2, now: 2, label: 'Implement' })` |
 | `messageList` | `items`: a list of `{ role, icon, text, time, onClick, onClose }` (a status role and its circle; the × shows on hover). `more` (4): rows shown before an "N more" button that shows the rest. `onClear()`: the Clear all button. The panel above the status bar; place it with `popover` | `M3.popover(M3.messageList({ items, onClear }), bell, { side: 'above', align: 'end' })` |
-| `progressCircle` | `size` (24). `label`. M3's circular progress indicator, indeterminate: an arc in the primary that turns | `M3.progressCircle({ label: 'Checking' })` |
+| `progressCircle` | `size` (24). `label`. M3's circular progress indicator: an arc in the primary that turns. Only for real progress; anything else that waits uses `loadingIndicator` | `M3.progressCircle({ label: 'Checking' })` |
+| `loadingIndicator` | `size` (48). `contained` (on a primary-container circle). `label`. M3 Expressive's loading indicator: a shape that morphs through seven soft shapes as it turns; still when the system asks for less motion | `M3.loadingIndicator({ label: 'Reading the file' })` |
+| `loadingBlock` / `loadingOver` / `busyWhile` | The indicator above a line of words; over a page after 200 ms while a promise runs; in place of a button's icon while a promise runs | `M3.loadingOver(body, read())` |
 | `connectedGroup` | `options`: `[{ id, label }]`. `selected` (an id). `label`. `onChange(id)`. M3 Expressive connected halves, extra small: 32 px grey buttons 2 px apart, all the same shape (round outside, 8 px inside); the pick turns soft teal with a check before its label; arrows move it | `M3.connectedGroup({ label: 'Where', selected: 'all', options: [{ id: 'all', label: 'Every task' }, { id: 'task', label: 'This task only' }], onChange })` |
 
 ### Shared helpers (`core.js`)

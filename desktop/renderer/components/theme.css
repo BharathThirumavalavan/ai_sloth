@@ -242,6 +242,15 @@
 }
 @utility icon-filled { font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 20; }
 
+.empty, .side-empty, .fold-inner[data-empty]:empty { color: var(--color-on-surface-variant); overflow-wrap: anywhere; }
+.side-empty, .fold-inner[data-empty]:empty { display: flex; align-items: center; gap: 6px; min-height: 24px; padding: 0 8px 0 var(--list-pad, 24px); font-size: var(--text-body-small); }
+.empty { display: flex; flex-direction: column; align-items: center; gap: 12px; box-sizing: border-box; max-width: 28rem; margin: 0 auto; padding: 40px 24px; text-align: center; font-size: var(--text-body-medium); }
+.empty::before, .side-empty::before, .fold-inner[data-empty]:empty::before { content: var(--empty-icon, 'inbox'); flex-shrink: 0; font-family: 'Material Symbols Rounded'; font-feature-settings: 'liga'; font-size: 16px; line-height: 1;
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20; }
+.empty::before { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; font-size: 28px; color: var(--sec, var(--color-primary));
+  background: color-mix(in oklab, var(--sec, var(--color-primary)) 14%, transparent); }
+.fold-inner[data-empty]:empty::after { content: attr(data-empty); }
+
 @utility state-layer {
   position: relative;
   isolation: isolate;
@@ -267,10 +276,10 @@
 .button-group > button:not(:first-child) { border-top-left-radius: var(--radius-small); border-bottom-left-radius: var(--radius-small); }
 .button-group > button:not(:last-child) { border-top-right-radius: var(--radius-small); border-bottom-right-radius: var(--radius-small); }
 .button-group > button:is([aria-pressed='true'], [aria-checked='true']) { border-radius: var(--radius-medium); }
-.button-group.halves > button { border-radius: var(--radius-small); background: var(--color-surface-container-highest); color: var(--color-on-surface); }
+.button-group.halves > button { border-radius: var(--radius-small); }
 .button-group.halves > button:first-child { border-top-left-radius: 9999px; border-bottom-left-radius: 9999px; }
 .button-group.halves > button:last-child { border-top-right-radius: 9999px; border-bottom-right-radius: 9999px; }
-.button-group.halves > button[aria-checked='true'] { background: var(--color-secondary-container); color: var(--color-on-secondary-container); }
+.button-group.halves > button[aria-checked='true'] { background: var(--color-primary); color: var(--color-on-primary); }
 
 .split-button > button:first-child { border-radius: 14px var(--radius-extra-small) var(--radius-extra-small) 14px; }
 .split-button > button:last-child { border-radius: var(--radius-extra-small) 14px 14px var(--radius-extra-small); transition-property: color, background-color, box-shadow, border-radius; }

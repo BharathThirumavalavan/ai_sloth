@@ -127,7 +127,7 @@ async function checkNewWords() {
 
 const noteKindsSection = h('section', { class: 'group', 'data-group': 'notekinds' },
   h('div', { class: 'side-title' }, M3.pressMorph(h('button', { class: 'fold', 'aria-expanded': 'true' }, h('span', { class: 'arrow' }), h('span', { class: 'fold-name', text: 'Notes' }), h('span', { class: 'fold-sum' })))),
-  h('div', { class: 'fold-body pane-body' }, h('div', { class: 'fold-inner plain-list', id: 'grp-notekinds' })));
+  h('div', { class: 'fold-body pane-body' }, h('div', { class: 'fold-inner plain-list', id: 'grp-notekinds', 'data-empty': 'No notes yet.' })));
 $('#side-scroll .group[data-group="taskdocs"]').after(noteKindsSection);
 function paintNoteKinds() {
   sideList($('#grp-notekinds'), { label: 'Notes', selected: Tabs.active()?.kind === 'notes' ? 'notes' : null, onPick: () => openNotes(NOTES.seg || 'words'),
