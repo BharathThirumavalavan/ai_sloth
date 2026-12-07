@@ -16,13 +16,15 @@ module.exports = (step, T) => {
     assert.equal(await text('sb-folder'), path.basename(fx.repo), 'the task folder\'s name');
     assert.equal(await text('sb-branch'), `fork_right${path.basename(fx.repo)}/master`, 'the repository and its branch, after the icon');
     await T.js(`SC.repos = ['a', 'b', 'c', 'd', 'e'].map((n) => ({ repo: '/r/' + n, name: n, branch: 'main', files: [], staged: [] })); Statusbar.paintBar(); return 1`);
-    assert.deepEqual([await text('sb-branch'), await text('sb-branch-1'), await text('sb-branch-2'), await text('sb-branches')], ['fork_righta/main', 'fork_rightb/main', 'fork_rightc/main', '+2'], 'three repositories, each its own item, then how many more');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#statusbar [id^="sb-branch"]')].map((e) => e.textContent)`), ['a', 'b', 'c', 'd', 'e'].map((n) => `fork_right${n}/main`), 'up to five repositories, each its own item');
     await T.js(`SC.repos[1].branch = 'pla-2394-agent-studio-macrolaundry-5-minute-agent-ran-172'; Statusbar.paintBar(); return 1`);
     assert.deepEqual(await T.js(`const s = document.querySelector('#sb-branch-1 .truncate'); return [s.scrollWidth > s.clientWidth, s.title]`), [true, 'b/pla-2394-agent-studio-macrolaundry-5-minute-agent-ran-172'], 'a long branch cut with "…", whole on hover');
     await T.click('#sb-branch-2');
     await T.until('a repository\'s item opens Source Control on it', `document.body.dataset.sec === 'scm' && prefs.scmRepo === '/r/c'`);
+    await T.js(`SC.repos = [...SC.repos, { repo: '/r/f', name: 'f', branch: 'main', files: [], staged: [] }]; Statusbar.paintBar(); return 1`);
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#statusbar [id^="sb-branch"]')].map((e) => e.id + ' ' + e.textContent)`), ['sb-branches fork_right6 branches'], 'more than five: one item, how many branches');
     await T.click('#sb-branches');
-    await T.until('a menu of all five', `document.querySelectorAll('[role=menu] [role=menuitem]').length === 5`);
+    await T.until('a menu of all six', `document.querySelectorAll('[role=menu] [role=menuitem]').length === 6`);
     await T.shot('w23-branches');
     await T.js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return Scm.refresh()`);
     await wait('no comment errors left', async () => (await text('sb-problems')) === said(await errorsNow()));

@@ -206,7 +206,7 @@
       folder && item('folder', `Folder: ${folder}`, folder),
       step && item('step', `Current step: ${step}`, step),
       [branch || []].flat().map((b, i) => item(i ? `branch-${i}` : 'branch', `Branch: ${b}`, [icon('fork_right', { size: 14 }), h('span', { class: 'max-w-48 truncate', title: b, text: b })])),
-      more > 0 && item('branches', `${more} more repositories`, `+${more}`),
+      more > 0 && item('branches', `${more} branches: show them`, [icon('fork_right', { size: 14 }), `${more} branches`]),
       board && item('board', `Task board: ${board}`, [icon('view_kanban', { size: 14 }), board], 'link'),
       h('span', { class: 'flex-1' }),
       limits && item('limits', `Limits used: ${limits}`, limits),

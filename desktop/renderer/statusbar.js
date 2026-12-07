@@ -46,7 +46,7 @@
     PINNED.delete(name);
   }
 
-  const BRANCHES = 3;
+  const BRANCHES = 5;
   const repoBranch = (r) => `${r.name}/${r.branch}${r.state === 'rebase' ? ' (Rebasing)' : ''}`;
   const pick = (r) => () => { prefs.scmRepo = r.repo; savePrefs(); showSideTab('scm'); paintScm(); };
   function branchMenu(repos) {
@@ -56,16 +56,16 @@
   function paintBar() {
     const sections = Object.fromEntries(S.team?.links || []), of = (name) => sections[name] || [];
     const board = of('ARTIFACTS').find(([l]) => l === 'board');
-    const repos = Array.isArray(SC?.repos) ? SC.repos.filter((r) => r.branch) : [], more = repos.length - BRANCHES;
+    const repos = Array.isArray(SC?.repos) ? SC.repos.filter((r) => r.branch) : [], more = repos.length > BRANCHES ? repos.length : 0;
     const items = { folder: (S.st?.cwd || '').split('/').filter(Boolean).at(-1), step: S.st?.stages?.[S.st.stage],
-      branch: repos.slice(0, BRANCHES).map(repoBranch), more, board: board && 'Board',
+      branch: more ? [] : repos.map(repoBranch), more, board: board && 'Board',
       ...limitsOf(S.team?.usage), errors: S.errors || 0 };
     const bar = document.querySelector('#statusbar'), key = JSON.stringify(items);
     if (bar.dataset.key === key) return;
     bar.dataset.key = key;
     const actions = { step: () => showSideTab('chat'), branches: () => branchMenu(repos), folder: () => showSideTab('code'),
       board: () => openLink(board[1]), errors: () => Panel.show('problems'),
-      ...Object.fromEntries(repos.slice(0, BRANCHES).map((r, i) => [i ? `branch-${i}` : 'branch', pick(r)])) };
+      ...Object.fromEntries(repos.map((r, i) => [i ? `branch-${i}` : 'branch', pick(r)])) };
     const made = M3.statusBar({ ...items, onClick: (name) => actions[name]?.() });
     for (const el of made.querySelectorAll('[data-item]')) el.id = IDS[el.dataset.item] || `sb-${el.dataset.item}`;
     made.querySelector('.flex-1').after(document.querySelector('#sb-file-facts'), ...PINNED.values());
