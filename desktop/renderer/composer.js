@@ -243,12 +243,28 @@ async function submit() {
   if (r.asking) S.statusOf = { role: r.asking, after: S.teamAsked };
 }
 
+function chatTune(anchor, role = 'coordinator') {
+  const m = S.team?.team?.[role], [model, effort] = String(m?.model || '').split(' · ');
+  const change = async (to) => {
+    if (m?.state === 'working' && !await askYes({ headline: `Restart the ${roleName(role)} now?`, hook: 'chat-tune', yes: 'Restart',
+      body: 'It is working: the restart stops this turn. It comes back with its history.' })) return;
+    status(`Restarting the ${roleName(role)}…`);
+    say(await api.restartSession(role, to.model || null, to.effort || null));
+    refreshTeam();
+  };
+  M3.menu({ label: 'Model and effort', items: [
+    { label: `Model: ${capital(model || 'its own')}`, icon: 'neurology', items: STEP_MODELS.map(([v, l]) => ({ value: v, label: l, selected: !!model?.includes(v), onClick: () => change({ model: v }) })) },
+    { label: `Effort: ${STEP_EFFORTS.find(([v]) => v === effort)?.[1] || 'its own'}`, icon: 'speed', items: STEP_EFFORTS.map(([v, l]) => ({ value: v, label: l, selected: v === effort, onClick: () => change({ effort: v }) })) },
+  ] }).open(anchor);
+}
+
 function wireComposer() {
   msg.addEventListener('input', (e) => { grow(); paintMention(); if (e.isTrusted && S.statusKind === 'bad') status(''); });
   msg.addEventListener('keydown', mentionKeys);
   msg.addEventListener('blur', () => setTimeout(() => { if (!MN.el?.contains(document.activeElement) && document.activeElement !== msg) cancelMention(); }, 150));
   msg.addEventListener('paste', onPaste);
   $('#box-tools').replaceChildren(withId(M3.iconButton({ icon: 'add', label: 'Attach images, videos or files (or paste, or drop them here)', onClick: () => $('#file').click() }), 'attach'),
+    withId(M3.iconButton({ icon: 'tune', label: 'Model and effort of the chat\'s session', onClick: () => chatTune($('#chat-tune')) }), 'chat-tune', { class: 'mr-auto' }),
     withId(M3.iconButton({ icon: 'arrow_upward', label: 'Send (Enter)', variant: 'filled', size: 32, disabled: true, onClick: submit }), 'send'));
   $('#file').addEventListener('change', (e) => { addFiles([...e.target.files]); e.target.value = ''; });
   $('#drop').replaceChildren(h('span', { class: 'mb-2 flex size-14 items-center justify-center rounded-full bg-primary-container text-on-primary-container shadow-level-2' }, M3.icon('cloud_upload', { size: 24 })),

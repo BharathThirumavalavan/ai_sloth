@@ -305,6 +305,24 @@ function wireShell() {
     e.dataTransfer?.setData('text/plain', t.dataset.panel);
     document.body.classList.add('tab-dragging');
   });
+  const dragged = () => D.drag?.shell || (D.drag?.key?.startsWith('shell:') ? D.drag.key.slice('shell:'.length) : null);
+  $('#panel-tabs').addEventListener('dragover', (e) => {
+    if (!dragged()) return;
+    e.preventDefault();
+    clearDrop();
+    const tabs = [...$('#panel-tabs').querySelectorAll(`[data-panel^="${SHELL_TAB}"]`)];
+    const el = tabs.find((t) => { const r = t.getBoundingClientRect(); return e.clientX < r.left + r.width / 2; });
+    (el || tabs.at(-1))?.classList.add(el ? 'drop-before' : 'drop-after');
+    D.drag.before = el ? shellName(el.dataset.panel) : null;
+  });
+  $('#panel-tabs').addEventListener('drop', (e) => {
+    const name = dragged();
+    if (!name) return;
+    e.preventDefault();
+    const { before } = D.drag;
+    endDrag();
+    shellToPanel(name, before);
+  });
   $('#panel-tabs').addEventListener('dblclick', (e) => { const t = e.target.closest(`[data-panel^="${SHELL_TAB}"]`); if (t) renameShell(shellName(t.dataset.panel)); });
   $('#panel-sash').addEventListener('mousedown', (e) => { const foot = e.clientY + S.layout.panelHeight; drag(e, (x, y) => Panel.height(foot - y), true); });
   $('#panel-sash').addEventListener('dblclick', () => setLayout({ ...S.layout, panelHeight: Layout.PANEL.start }));

@@ -1017,7 +1017,9 @@ case "$cmd" in
     name="$(jq -r --arg id "$id" '[(.agents // {}) | to_entries[] | select(.value.step == $id)] | last | .key // empty' "$G/group.json")"
     [ -z "$name" ] || [ "$name" != "$prev" ] || { echo "$name already runs step $id of $issue"; exit 0; }
     model="$(jq -r --arg i "$id" '.models[$i] // empty' "$G/stage.json" 2>/dev/null || true)"
-    [ -n "$model" ] || model="$("$PY" "$SKILL/scripts/steps.py" field "$id" model)"; effort="$("$PY" "$SKILL/scripts/steps.py" field "$id" effort)"
+    [ -n "$model" ] || model="$("$PY" "$SKILL/scripts/steps.py" field "$id" model)"
+    effort="$(jq -r --arg i "$id" '.efforts[$i] // empty' "$G/stage.json" 2>/dev/null || true)"
+    [ -n "$effort" ] || effort="$("$PY" "$SKILL/scripts/steps.py" field "$id" effort)"
     k="$("$PY" "$SKILL/scripts/steps.py" field "$id" kind)"; k="${k:-builder}"
     case "$k" in builder|tester|app) ;; *) die "step-start: step $id has kind $k, which is not builder, tester or app" ;; esac
     mkdir -p "$G/docs/handoffs"

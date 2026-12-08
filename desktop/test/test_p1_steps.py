@@ -74,8 +74,12 @@ check("a later step's model is the user's pick, saved in stage.json",
 check("a model name that is not an id is refused", call("step_edit", action="model", index=3, model="--rm -rf")["ok"], False)
 check("the running step's model stays",
       call("step_edit", action="model", index=2, model="claude-sonnet-5")["ok"], False)
+got = call("step_edit", action="effort", index=3, effort="max")
+check("a later step's effort is the user's pick, saved in stage.json",
+      (got["steps"][2]["effort"], json.loads((G / "stage.json").read_text())["efforts"]), ("max", {"implement": "max"}))
+check("an effort not in the list is refused", call("step_edit", action="effort", index=3, effort="huge")["ok"], False)
 check("an unknown edit is refused", call("step_edit", action="swap", index=3)["ok"], False)
-check("each edit is in the change log", bridge.TS.db.with_task(G, lambda c: c.execute("SELECT count(*) FROM changes").fetchone()[0]), 3)
+check("each edit is in the change log", bridge.TS.db.with_task(G, lambda c: c.execute("SELECT count(*) FROM changes").fetchone()[0]), 4)
 (G / "stage.json").unlink()
 check("a plain chat has no steps to edit", call("step_edit", action="remove", index=2)["ok"], False)
 

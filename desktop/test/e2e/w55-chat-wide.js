@@ -93,4 +93,168 @@ module.exports = (step, T) => {
     await T.js(`closeShell('${again}'); Panel.toggle(false)`);
     fs.rmSync(path.join(fx.hcDir, 'attach.txt'));
   });
+
+  step('W55 a terminal moved to another screen and back shows its text; two terminals in one screen keep their pages when switched', async () => {
+    const { fx, fs, path } = T;
+    fs.writeFileSync(path.join(fx.hcDir, 'attach.txt'), 'A MOVED SHELL\r\n');
+    const open = async () => {
+      const was = await T.js('return Panel.shown()');
+      await T.js('Panel.toggle(true)');
+      await T.click('#panel-add');
+      await T.until('a new terminal', `(Panel.shown() || '').startsWith('term:terminal-') && Panel.shown() !== ${JSON.stringify(was)}`, 15000);
+      const n = await T.js(`return Panel.shown().slice('term:'.length)`);
+      await T.until('live', `S.terms.get('${n}')?.live`, 8000);
+      return n;
+    };
+    const drawn = (n) => `(() => { const f = [...document.querySelectorAll('iframe[data-term="${n}"]')].find((x) => x.getClientRects().length), r = f?.getBoundingClientRect();
+      return !!r && r.width > 50 && r.height > 50 && (f.contentWindow.termText?.() || '').includes('A MOVED SHELL'); })()`;
+    const a = await open(), b = await open(), key = `shell:${a}`;
+    await T.js(`shellToEditor('${a}', S.layout.focus, Infinity)`);
+    await T.until('A in the editor', drawn(a), 8000);
+    const first = await T.js(`return Layout.groupOf(S.layout, '${key}').id`);
+    await T.js(`splitTab('${first}', '${key}', 'right', { moveIt: true })`);
+    await T.until('A split to the right', `Layout.groupOf(S.layout, '${key}').id !== '${first}' && ${drawn(a)}`, 8000);
+    await T.js(`setLayout(Layout.move(S.layout, '${key}', Layout.groupOf(S.layout, '${key}').id, '${first}', Infinity))`);
+    await T.until('A back in the screen it was first drawn in, drawn again, not blank', `Layout.groupOf(S.layout, '${key}').id === '${first}' && ${drawn(a)}`, 8000);
+    await T.js(`shellToEditor('${b}', '${first}', Infinity)`);
+    await T.until('B beside it, shown', drawn(b), 8000);
+    await T.js(`document.querySelector('iframe[data-term="${a}"]').contentWindow.w55 = 'kept'`);
+    await T.js(`showTab('${key}', '${first}')`);
+    await T.until('A shown again', drawn(a), 8000);
+    assert.equal(await T.js(`return document.querySelector('iframe[data-term="${a}"]').contentWindow.w55`), 'kept', 'switching tabs keeps the terminal page: no reload');
+    await T.js(`showTab('shell:${b}', '${first}')`);
+    await T.until('B shown again', drawn(b), 8000);
+    await T.shot('w55-terminal-moved');
+    for (const n of [a, b]) await T.js(`closeTab('shell:${n}', Layout.groupOf(S.layout, 'shell:${n}').id)`);
+    fs.rmSync(path.join(fx.hcDir, 'attach.txt'));
+  });
+
+  step('W55 on load, terminals that were open come back with their names and places; sessions not running resume unless the user stopped them', async () => {
+    const { fx, fs, path } = T, dead = (x) => `terminal-${x}0000000-0000-4000-8000-000000000000`, [ed, pn] = [dead('a'), dead('b')];
+    await T.js(`prefs.shellNames = { ...prefs.shellNames, [shellKey('${ed}')]: 'claude', [shellKey('${pn}')]: 'server' }; setLayout(Layout.open(S.layout, shellTab('${ed}'), { group: S.layout.focus }))`);
+    await T.js(`shellsBack = null; return syncShells()`);
+    await T.until('the editor one reopened in its place under its name; the panel one in the panel', `!Layout.groupOf(S.layout, 'shell:${ed}') && S.layout.groups.some((g) => g.tabs.some((t) => t.kind === 'shell' && shellTitle(t.name) === 'claude'))
+      && [...document.querySelectorAll('#panel-tabs .panel-name')].some((x) => x.textContent === 'server')`, 15000);
+    const names = await T.js(`return [...S.layout.groups.flatMap((g) => g.tabs).filter((t) => t.kind === 'shell').map((t) => t.name), ...shellTabs().map(shellName)]`);
+    assert.ok(names.every((n) => n !== ed && n !== pn && /^terminal-[0-9a-f-]{36}$/.test(n)), 'new shells, new ids');
+    for (const n of names) await T.js(`closeShell('${n}')`);
+
+    const log = path.join(fx.root, 'back.log'), fake = path.join(fx.root, 'fake-back.sh'), sf = path.join(fx.hcDir, 'states.json'), was = fs.readFileSync(sf, 'utf8');
+    fs.writeFileSync(fake, `#!/bin/sh\necho "$@" >> ${log}\n`, { mode: 0o755 });
+    process.env.AI_SLOTH_CLI = fake;
+    fs.writeFileSync(sf, JSON.stringify({ ...JSON.parse(was), coordinator: undefined }));
+    assert.deepEqual(await T.js(`return window.sloth.sessionsBack()`), { ok: true, back: ['coordinator'] }, 'a session that is not running comes back');
+    assert.equal(fs.readFileSync(log, 'utf8'), `resume ${fx.issue} coordinator\n`, 'by the usual resume, with its history');
+    await T.js(`return window.sloth.stopSession('coordinator')`);
+    assert.deepEqual(await T.js(`return window.sloth.sessionsBack()`), { ok: true, back: [] }, 'one the user stopped stays stopped');
+    await T.js(`return window.sloth.restartSession('coordinator', null)`);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(fx.g, 'stopped.json'), 'utf8')), [], 'resumed by hand, it is no longer held');
+    delete process.env.AI_SLOTH_CLI;
+    fs.writeFileSync(sf, was);
+  });
+
+  step('W55 a doc with long tables shows each table whole, one under the other, none squeezed', async () => {
+    const rows = (n) => Array.from({ length: n }, (_, i) => `| row ${i} | value ${i} |`).join('\n');
+    const text = ['# Tables', ...[30, 25, 20].map((n) => `| Name | Value |\n|---|---|\n${rows(n)}`)].join('\n\n'), page = '.view-taskdoc .fv-md';
+    const group = T.path.join(T.fx.g, 'group.json');
+    T.fs.writeFileSync(group, JSON.stringify({ ...JSON.parse(T.fs.readFileSync(group, 'utf8')), front: 'ai_sloth' }));
+    const { slug } = JSON.parse(T.tool('coordinator', 'add_doc', { title: 'W55 tables', text, summary: 'Long tables' }).text);
+    await T.openTab('notes');
+    await T.until('listed', `!!document.querySelector('#grp-taskdocs [data-id="${slug}"]')`, 15000);
+    await T.click(`#grp-taskdocs [data-id="${slug}"]`);
+    await T.until('three tables', `document.querySelectorAll('${page} table').length === 3`, 15000);
+    const boxes = await T.js(`return [...document.querySelectorAll('${page} > *')].map((e) => { const r = e.getBoundingClientRect(); return [e.className, Math.round(r.top), Math.round(r.bottom), e.scrollHeight - e.clientHeight]; })`);
+    await T.shot('w55-doc-tables');
+    assert.equal(boxes.filter((b) => b[0] === 'table-scroll').length, 3);
+    for (const [i, b] of boxes.entries()) {
+      assert.ok(b[3] <= 1, `part ${i} whole, nothing hidden inside it: ${JSON.stringify(b)}`);
+      if (i) assert.ok(b[1] >= boxes[i - 1][2], `part ${i} under the one before: ${JSON.stringify([boxes[i - 1], b])}`);
+    }
+  });
+
+  step('W55 selecting in the editor leaves the clipboard alone, so a copied word can replace a selection; selecting in a doc still copies', async () => {
+    const { clipboard } = require('electron'), { fx, fs, path } = T;
+    fs.writeFileSync(path.join(fx.repo, 'w55-paste.txt'), 'alpha beta gamma\n');
+    await clipboard.writeText('KEPT');
+    await T.openTab('code');
+    await T.until('listed', `!!document.querySelector('#grp-files .ft-file[data-path="w55-paste.txt"]')`, 10000);
+    await T.click('#grp-files .ft-file[data-path="w55-paste.txt"]');
+    await T.until('in the editor', `D.code?.getModel()?.uri.path === '/w55-paste.txt' && !!document.querySelector('#view-file .view-line')`, 10000);
+    const clip = async (want) => { for (let i = 0; i < 20 && (await clipboard.readText()) !== want; i++) await T.sleep(50); return clipboard.readText(); };
+    assert.equal(await T.js(`D.code.focus(); D.code.setSelection(new monaco.Range(1, 7, 1, 11)); document.querySelector('#view-file .view-line').dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); return String(getSelection())`), 'beta');
+    assert.equal(await clip('beta'), 'KEPT', 'a selection in the editor is not copied');
+    await T.js(`D.code.focus(); D.code.setSelection(new monaco.Range(1, 7, 1, 11)); D.code.trigger('keyboard', 'paste', { text: 'KEPT' })`);
+    assert.equal(await T.js(`return D.code.getModel().getLinesContent()[0]`), 'alpha KEPT gamma', 'the paste replaces the selection');
+    await T.js(`D.code.getModel().setValue('alpha beta gamma\\n'); closeTab('file:w55-paste.txt', S.layout.focus)`);
+    await T.sleep(200);
+    if (await T.js(`return !!document.querySelector('dialog[open]')`)) await T.js(`[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent.trim() === "Don't save").click()`);
+    await T.js(`showChat(); document.activeElement.blur()`);
+    await T.until('the chat on screen', `chatShown() && !document.querySelector('dialog[open]') && document.querySelector('#chat').getClientRects().length > 0`);
+    await T.js(`const p = document.querySelector('#chat').appendChild(document.createElement('p')); p.textContent = 'W55 chat words';
+      getSelection().selectAllChildren(p); p.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); p.remove()`);
+    assert.equal(await clip('W55 chat words'), 'W55 chat words', 'in the chat a selection still copies');
+    fs.rmSync(path.join(fx.repo, 'w55-paste.txt'));
+  });
+
+  step('W55 panel terminals reorder by dragging, the order kept; an editor terminal dragged onto the panel tabs goes back to the panel, still live; a file cannot', async () => {
+    const open = async () => {
+      const was = await T.js('return Panel.shown()');
+      await T.js('Panel.toggle(true)');
+      await T.click('#panel-add');
+      await T.until('a new terminal', `(Panel.shown() || '').startsWith('term:terminal-') && Panel.shown() !== ${JSON.stringify(was)}`, 15000);
+      return T.js(`return Panel.shown().slice('term:'.length)`);
+    };
+    const order = () => T.js('return shellTabs().map(shellName)'), screen = T.path.join(T.fx.hcDir, 'attach.txt');
+    T.fs.writeFileSync(screen, 'A DRAGGED SHELL\r\n');
+    const drop = (drag, on) => T.js(`D.drag = ${drag}; const t = document.querySelector('#panel-tabs [data-panel="term:${on}"]'), r = t.getBoundingClientRect(), o = { bubbles: true, cancelable: true, clientX: r.left + 2, clientY: r.top + 5 };
+      t.dispatchEvent(new DragEvent('dragover', o)); const marked = t.classList.contains('drop-before'); t.dispatchEvent(new DragEvent('drop', o)); return marked`);
+    const a = await open(), b = await open(), c = await open();
+    assert.deepEqual(await order(), [a, b, c]);
+    assert.equal(await drop(`{ shell: '${c}' }`, a), true, 'a drop marker before the tab under the mouse');
+    await T.until('C first', `JSON.stringify(shellTabs().map(shellName)) === '${JSON.stringify([c, a, b])}'`);
+    assert.equal(await T.js(`return prefs.shellOrder[shellKey('${c}')]`), 0, 'the order is saved');
+    await T.js(`shellToEditor('${b}', S.layout.focus, Infinity)`);
+    await T.until('B in the editor', `!!Layout.groupOf(S.layout, 'shell:${b}') && !Panel.has('term:${b}')`);
+    await drop(`{ key: 'shell:${b}', from: S.layout.focus }`, a);
+    await T.until('B back in the panel before A, out of the editor', `!Layout.groupOf(S.layout, 'shell:${b}') && JSON.stringify(shellTabs().map(shellName)) === '${JSON.stringify([c, b, a])}'`);
+    await T.until('B live in the panel, its text shown', `Panel.shown() === 'term:${b}' && S.terms.get('${b}')?.live && (frameOf('${b}').contentWindow.termText?.() || '').includes('A DRAGGED SHELL')`, 8000);
+    assert.ok((await T.js('return window.sloth.shells.list()')).includes(b), 'B was not ended');
+    await T.shot('w55-panel-drag');
+    await T.js(`D.drag = { key: 'file:README.md', from: S.layout.focus }; const t = document.querySelector('#panel-tabs [data-panel="term:${a}"]'); const e = new DragEvent('dragover', { bubbles: true, cancelable: true }); t.dispatchEvent(e); window.w55 = e.defaultPrevented; endDrag()`);
+    assert.equal(await T.js('return window.w55'), false, 'a file is not taken by the panel');
+    for (const n of [a, b, c]) await T.js(`closeShell('${n}')`);
+    await T.js('Panel.toggle(false)');
+    T.fs.rmSync(screen);
+  });
+
+  step('W55 the chat\'s tune button changes the session\'s model or effort: it restarts with its history; the start page has an Effort picker per step', async () => {
+    const { fx, fs, path } = T, log = path.join(fx.root, 'tune.log'), fake = path.join(fx.root, 'fake-tune.sh');
+    fs.writeFileSync(fake, `#!/bin/sh\necho "$@|$CLAUDE_GROUP_MODEL_COORDINATOR|$CLAUDE_GROUP_EFFORT_COORDINATOR" >> ${log}\n`, { mode: 0o755 });
+    process.env.AI_SLOTH_CLI = fake;
+    try {
+      await T.until('the team read', `!!S.team?.team?.coordinator`, 10000);
+      await T.js(`showChat(); S.team.team.coordinator ={ ...S.team.team.coordinator, model: 'opus · high', state: 'idle' }`);
+      await press('#chat-tune', 'the tune button by +');
+      const items = `[...document.querySelectorAll('[role=menu] [role^=menuitem]')]`;
+      await T.until('the menu: Model and Effort, each saying what it is now', `${items}.map((b) => b.textContent).join('|').includes('Model: Opus') && ${items}.some((b) => b.textContent.includes('Effort: High'))`);
+      await T.shot('w55-chat-tune');
+      await T.js(`${items}.find((b) => b.textContent.includes('Effort:')).click()`);
+      await T.until('the efforts, High checked', `${items}.some((b) => b.getAttribute('aria-checked') === 'true' && b.textContent.startsWith('High'))`);
+      await T.js(`${items}.find((b) => b.textContent.startsWith('Max')).click()`);
+      for (let i = 0; i < 50 && !fs.existsSync(log); i++) await T.sleep(100);
+      assert.equal(fs.readFileSync(log, 'utf8'), `resume ${fx.issue} coordinator||max\n`, 'restarted with its history, on the new effort, the model kept');
+      await T.js(`Tabs.open({ kind: 'start', key: 'start' })`);
+      await T.until('the start page', `!!document.querySelector('#start-body [data-kind]')`);
+      await T.js(`document.querySelector('#start-body [data-kind="feature"]').click()`);
+      await T.js(`document.querySelector('#start-body [data-size="journey"]').click()`);
+      await T.until('the steps', `!!document.querySelector('#start-advanced')`, 8000);
+      await T.click('#start-advanced');
+      await T.until('an Effort picker beside each Model picker', `document.querySelectorAll('#start-body [aria-label^="Effort for"]').length > 0 && document.querySelectorAll('#start-body [aria-label^="Effort for"]').length === document.querySelectorAll('#start-body [aria-label^="Model for"]').length`);
+      await T.shot('w55-start-effort');
+      await T.js(`Tabs.close('start', Layout.groupOf(S.layout, 'start').id)`);
+    } finally {
+      delete process.env.AI_SLOTH_CLI;
+      fs.rmSync(log, { force: true });
+    }
+  });
 };

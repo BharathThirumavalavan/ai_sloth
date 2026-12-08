@@ -774,8 +774,8 @@ def lint_repo(issue, g, run=False, report=False):
         return {"error": " ".join(out.get("problems") or []) or "The repositories could not be checked."}
     if report:
         made, rep = rules_cli("lint-report", str(g))
-        there = made and (R.SET.notepads_dir() / f"{rep['name']}.md").exists()
-        out["report"] = notepad_save(f"{rep['name']}.md", rep["text"], new=not there) if made else {"ok": False, "status": "The lint report could not be written."}
+        title = f"Lint report {rep['name'].removeprefix('lint-check-repo-')}" if made else ""
+        out["report"] = pad_add(issue, g, title, rep["text"]) if made else {"ok": False, "status": "The lint report could not be written."}
     return out
 
 

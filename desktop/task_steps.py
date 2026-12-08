@@ -16,9 +16,9 @@ def status(s, n):
 
 
 def rows(s, files, ran=()):
-    order, models, ran = ST.ids(s), s.get("models") or {}, {r["step"]: r for r in ran}
+    order, models, efforts, ran = ST.ids(s), s.get("models") or {}, s.get("efforts") or {}, {r["step"]: r for r in ran}
     return [{"index": n, "total": len(order), "id": i, "name": (files.get(i) or {}).get("name") or i, "status": status(s, n),
-             "model": models.get(i) or (files.get(i) or {}).get("model"), "effort": (files.get(i) or {}).get("effort"),
+             "model": models.get(i) or (files.get(i) or {}).get("model"), "effort": efforts.get(i) or (files.get(i) or {}).get("effort"),
              "instance": (ran.get(i) or {}).get("id"), "session": (ran.get(i) or {}).get("session")}
             for n, i in enumerate(order, 1)]
 
@@ -38,15 +38,17 @@ def steps_list(issue, g, flow=None, size=None):
     return {"ok": True, "flow": s.get("flow"), "size": s.get("size"), "steps": rows(s, files, db.steps(Path(g)))}
 
 
-def step_edit(issue, g, action, index=None, step=None, model=None):
+def step_edit(issue, g, action, index=None, step=None, model=None, effort=None):
     if action == "add":
         ok, said = ST.add_step(g, step, index)
     elif action == "remove":
         ok, said = ST.remove_step(g, index)
     elif action == "model":
         ok, said = ST.set_model(g, index, model)
+    elif action == "effort":
+        ok, said = ST.set_effort(g, index, effort)
     else:
-        return {"ok": False, "status": "Not changed: a step is added, removed or given another model."}
+        return {"ok": False, "status": "Not changed: a step is added, removed or given another model or effort."}
     if not ok:
         return {"ok": False, "status": f"Not changed: {said}"}
     db.add_change(g, "user", f"task:{Path(g).name}", "update")
