@@ -54,7 +54,15 @@ function wireStrip(strip) {
   });
 }
 wireStrip(HEAD.strip);
-document.addEventListener('dragstart', (e) => { const r = e.target.closest?.('#grp-files .ft-file:not(.ft-locked)'); if (r) D.drag = { file: r.dataset.path }; });
+document.addEventListener('dragstart', (e) => {
+  const r = e.target.closest?.('#grp-files .ft-file:not(.ft-locked)');
+  if (!r) return;
+  D.drag = { file: r.dataset.path };
+  const name = r.dataset.path.split('/').pop(), ghost = withId(M3.editorTab({ label: name, picture: Files.picture(name), active: true }), null, { class: 'fixed -top-20 left-0 shadow-level-2' });
+  document.body.append(ghost);
+  e.dataTransfer?.setDragImage(ghost, 16, 14);
+  setTimeout(() => ghost.remove());
+});
 
 const tabGroup = (pill) => h('div', { class: `tab-group${pill[0].on ? ' on' : ''}`, role: 'group', 'aria-label': `Side by side: ${pill.map((r) => r.name).join(', ')}` },
   pill.flatMap((r, i) => [i ? h('span', { class: 'tab-group-line', 'aria-hidden': 'true' }) : null,

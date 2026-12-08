@@ -268,11 +268,13 @@ module.exports = (step, T) => {
     const drag = (file, target, x) => T.js(`const row = document.querySelector('#grp-files .ft-file[data-path="${file}"]'), dt = new DataTransfer(), on = ${target}, r = on.getBoundingClientRect();
       row.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
       const o = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: ${x}, clientY: r.top + r.height / 2 }, over = new DragEvent('dragover', o);
-      on.dispatchEvent(over); on.dispatchEvent(new DragEvent('drop', o)); row.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt })); return over.defaultPrevented`);
-    assert.equal(await drag(names[0], `document.querySelector('#doc-head .doc-tabs [data-key="chat"]')`, 'r.right - 2'), true, 'the tab row takes a file');
+      on.dispatchEvent(over); const marked = !!document.querySelector('#doc-head .drop-after, #doc-head .drop-before, .drop-overlay');
+      on.dispatchEvent(new DragEvent('drop', o)); row.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt })); return [over.defaultPrevented, marked]`);
+    assert.deepEqual(await drag(names[0], `document.querySelector('#doc-head .doc-tabs [data-key="chat"]')`, 'r.right - 2'), [true, true], 'the tab row takes a file and marks where it lands');
     await T.until('A opened as a tab right after the chat', `(() => { const k = [...document.querySelectorAll('#doc-head [data-key]')].map((t) => t.dataset.key); return k[k.indexOf('chat') + 1] === 'file:${names[0]}'; })()`, 8000);
-    assert.equal(await drag(names[1], `document.querySelector('.egroup.focus .group-body')`, 'r.left + r.width / 2'), true, 'the editor takes a file');
+    assert.deepEqual(await drag(names[1], `document.querySelector('.egroup.focus .group-body')`, 'r.left + r.width / 2'), [true, true], 'the editor takes a file and shows where');
     await T.until('B opened in the editor', `!!Layout.groupOf(S.layout, 'file:${names[1]}') && activeTab(S.layout.focus)?.key === 'file:${names[1]}'`, 8000);
+    assert.equal(await T.js(`return S.layout.groups.some((g) => [${JSON.stringify(names.map((n) => `file:${n}`))}].flat().includes(g.preview))`), false, 'both open as kept tabs, not temporary ones');
     await T.shot('w55-file-drag');
     for (const n of names) { await T.js(`closeTab('file:${n}', Layout.groupOf(S.layout, 'file:${n}').id)`); fs.rmSync(path.join(fx.repo, n)); }
   });
