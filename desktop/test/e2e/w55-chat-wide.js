@@ -318,9 +318,29 @@ module.exports = (step, T) => {
     for (const n of [open, dragged]) { await T.js(`closeTab('file:${n}', Layout.groupOf(S.layout, 'file:${n}').id)`); fs.rmSync(path.join(fx.repo, n)); }
   });
 
+  step('W55 with three panes side by side, a file dropped on the third shows there and the panes stay side by side', async () => {
+    const { fx, fs, path } = T, names = ['a', 'b', 'c', 'drop'].map((n) => `w55-pane-${n}.txt`);
+    for (const n of names) fs.writeFileSync(path.join(fx.repo, n), 'x\n');
+    await T.openTab('code');
+    await T.until('listed', `!!document.querySelector('#grp-files .ft-file[data-path="${names[3]}"]')`, 10000);
+    await T.js(`for (const n of ${JSON.stringify(names.slice(0, 3))}) setLayout(Layout.open(S.layout, fileTab(n), { group: S.layout.focus }))`);
+    await T.js(`splitTab(S.layout.focus, 'file:${names[1]}', 'right', { moveIt: true })`);
+    await T.js(`splitTab(Layout.groupOf(S.layout, 'file:${names[2]}').id, 'file:${names[2]}', 'right', { moveIt: true, beside: Layout.groupOf(S.layout, 'file:${names[1]}').id })`);
+    const third = await T.js(`return Layout.groupOf(S.layout, 'file:${names[2]}').id`);
+    await T.js(`const row = document.querySelector('#grp-files .ft-file[data-path="${names[3]}"]'), dt = new DataTransfer(), body = document.querySelector('.egroup[data-group="${third}"] .group-body'), b = body.getBoundingClientRect();
+      row.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+      const o = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: b.left + b.width / 2, clientY: b.top + b.height / 2 };
+      body.dispatchEvent(new DragEvent('dragover', o)); body.dispatchEvent(new DragEvent('drop', o)); row.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }))`);
+    await T.until('in the third pane, shown there', `Layout.groupOf(S.layout, 'file:${names[3]}')?.id === '${third}' && activeTab('${third}')?.key === 'file:${names[3]}'`, 8000);
+    assert.deepEqual(await T.js(`return [S.layout.zoom, [...document.querySelectorAll('.egroup')].filter((e) => e.getClientRects().length).length]`), [null, 3], 'not switched to one full-window pane: the three panes stay on screen');
+    await T.shot('w55-drop-three-panes');
+    for (const n of names) { await T.js(`const g = Layout.groupOf(S.layout, 'file:${n}'); if (g) closeTab('file:${n}', g.id)`); fs.rmSync(path.join(fx.repo, n)); }
+  });
+
   step('W55 many tabs shrink to share the row, like Chrome: equal widths, names cut with "…" but their first letters kept', async () => {
     const { fx, fs, path } = T, names = Array.from({ length: 14 }, (_, i) => `w55-a-rather-long-file-name-${i}.txt`);
     for (const n of names) fs.writeFileSync(path.join(fx.repo, n), 'x\n');
+    await T.closeAllTabs();
     await T.size(1100, 800);
     await T.js(`for (const n of ${JSON.stringify(names)}) setLayout(Layout.open(S.layout, fileTab(n), { group: S.layout.focus }))`);
     await T.until('all open', `document.querySelectorAll('#doc-head .doc-tab[data-key^="file:w55-a-"]').length === ${names.length}`, 8000);

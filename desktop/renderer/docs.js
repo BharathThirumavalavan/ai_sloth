@@ -386,7 +386,7 @@ function wireGroup(g) {
     const { key, from, file } = D.drag, zone = dropZone(g, e);
     endDrag();
     if (file) {
-      setLayout(Layout.open(S.layout, fileTab(file), { group: g.id }));
+      openDropped(file, g.id);
       if (zone !== 'centre') splitTab(g.id, fileTab(file).key, zone, { moveIt: true });
     } else if (zone !== 'centre') splitTab(from, key, zone, { moveIt: !e.ctrlKey, beside: g.id });
     else if (from !== g.id) setLayout(Layout.move(S.layout, key, from, g.id, Infinity, { copy: e.ctrlKey }));
@@ -402,6 +402,10 @@ async function readTab(tab) {
   return { r: r.error ? raw : r };
 }
 const fileTab = (path) => ({ kind: 'file', key: `file:${path}`, path });
+function openDropped(path, gid, at = Infinity) {
+  const was = S.layout, key = fileTab(path).key, l = Layout.move(Layout.open(was, fileTab(path), { group: gid }), key, gid, gid, at);
+  setLayout(was.zoom ? l : { ...l, zoom: null, pair: null });
+}
 const openFile = (path, line = null, { preview = true } = {}) => { D.reveal = line && { key: `file:${path}`, line }; return openTab(fileTab(path), { preview }); };
 function keepEdited(key) {
   const next = S.layout.groups.reduce((l, g) => Layout.keepOpen(l, g.id, key), S.layout);
