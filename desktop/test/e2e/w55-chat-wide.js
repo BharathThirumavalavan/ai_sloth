@@ -282,6 +282,42 @@ module.exports = (step, T) => {
     for (const n of names) { await T.js(`closeTab('file:${n}', Layout.groupOf(S.layout, 'file:${n}').id)`); fs.rmSync(path.join(fx.repo, n)); }
   });
 
+  step('W55 a real drag of a file onto an open file opens it as a tab; the open file\'s text is not changed', async () => {
+    const { fx, fs, path } = T, dbg = T.wc.debugger, [open, dragged] = ['w55-open.txt', 'w55-dragged.txt'];
+    fs.writeFileSync(path.join(fx.repo, open), 'line one\nline two\n');
+    fs.writeFileSync(path.join(fx.repo, dragged), 'x\n');
+    await T.openTab('code');
+    await T.until('listed', `!!document.querySelector('#grp-files .ft-file[data-path="${dragged}"]')`, 10000);
+    await T.js(`setLayout(Layout.open(S.layout, fileTab('${open}'), { group: S.layout.focus }))`);
+    await T.until('the open file in the editor', `D.code?.getModel()?.uri.path === '/${open}'`, 10000);
+    const [sx, sy, bx, by] = await T.js(`const r = document.querySelector('#grp-files .ft-file[data-path="${dragged}"]').getBoundingClientRect(), b = document.querySelector('.egroup.focus .view-file .view-line').getBoundingClientRect();
+      return [r.left + 30, r.top + r.height / 2, b.left + 40, b.top + b.height / 2].map(Math.round)`);
+    try { dbg.attach('1.3'); } catch {}
+    let data = null;
+    const got = (_e, m, p) => { if (m === 'Input.dragIntercepted') data = p.data; };
+    dbg.on('message', got);
+    try {
+      await dbg.sendCommand('Input.setInterceptDrags', { enabled: true });
+      const mouse = (type, x, y, buttons = 1) => dbg.sendCommand('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: 1 });
+      await mouse('mouseMoved', sx, sy, 0);
+      await mouse('mousePressed', sx, sy);
+      for (let i = 1; i <= 10; i++) await mouse('mouseMoved', sx + (bx - sx) * i / 10, sy + (by - sy) * i / 10);
+      for (let i = 0; i < 20 && !data; i++) await T.sleep(50);
+      assert.ok(data, 'a real drag started');
+      for (const type of ['dragEnter', 'dragOver', 'drop']) await dbg.sendCommand('Input.dispatchDragEvent', { type, x: bx, y: by, data });
+      await mouse('mouseReleased', bx, by, 0);
+    } finally {
+      dbg.removeListener('message', got);
+      await dbg.sendCommand('Input.setInterceptDrags', { enabled: false }).catch(() => {});
+      dbg.detach();
+    }
+    await T.until('the dragged file opened as a tab', `!!Layout.groupOf(S.layout, 'file:${dragged}')`, 8000);
+    await T.js(`showTab('file:${open}', Layout.groupOf(S.layout, 'file:${open}').id)`);
+    await T.until('back on the open file', `D.code?.getModel()?.uri.path === '/${open}'`, 8000);
+    assert.equal(await T.js('return D.code.getValue()'), 'line one\nline two\n', 'no path typed into the open file');
+    for (const n of [open, dragged]) { await T.js(`closeTab('file:${n}', Layout.groupOf(S.layout, 'file:${n}').id)`); fs.rmSync(path.join(fx.repo, n)); }
+  });
+
   step('W55 many tabs shrink to share the row, like Chrome: equal widths, names cut with "…" but their first letters kept', async () => {
     const { fx, fs, path } = T, names = Array.from({ length: 14 }, (_, i) => `w55-a-rather-long-file-name-${i}.txt`);
     for (const n of names) fs.writeFileSync(path.join(fx.repo, n), 'x\n');
