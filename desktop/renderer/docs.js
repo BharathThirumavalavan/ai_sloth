@@ -355,7 +355,7 @@ function endDrag() {
 }
 function dropZone(g, e) {
   const r = g.body.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-  return x < 0.1 ? 'left' : x > 0.9 ? 'right' : y < 0.1 ? 'up' : y > 0.9 ? 'down' : 'centre';
+  return x < 1 / 3 ? 'left' : x > 2 / 3 ? 'right' : y < 1 / 3 ? 'up' : y > 2 / 3 ? 'down' : 'centre';
 }
 function wireGroup(g) {
   g.el.addEventListener('mousedown', () => { if (S.layout.focus !== g.id) setLayout({ ...S.layout, focus: g.id }); }, true);
