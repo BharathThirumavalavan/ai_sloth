@@ -6,6 +6,7 @@ const readline = require('node:readline');
 const nodeNet = require('node:net');
 const { spawn, execFile } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
+const { randomUUID } = require('node:crypto');
 const { ptySocket, watchHost } = require('./ptyhost');
 
 if (process.argv.includes('--pty-host')) {
@@ -81,8 +82,7 @@ const repositories = (folder) => {
   if (fs.existsSync(path.join(folder, '.git'))) return [folder];
   try { return fs.readdirSync(folder).map((n) => path.join(folder, n)).filter((d) => fs.existsSync(path.join(d, '.git'))); } catch { return []; }
 };
-const SHELL_PREFIX = 'terminal-', SHELL = new RegExp(`^(${SHELL_PREFIX}[1-9][0-9]{0,3}|run-[A-Za-z0-9-]{1,32})$`);
-const shellName = (n) => SHELL_PREFIX + n;
+const SHELL_PREFIX = 'terminal-', SHELL = new RegExp(`^(${SHELL_PREFIX}([1-9][0-9]{0,3}|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})|run-[A-Za-z0-9-]{1,32})$`);
 const groupOf = (argv) => {
   const a = argv.find((x) => x.startsWith('--group='));
   return a ? path.resolve(a.slice(8)) : null;
@@ -667,13 +667,11 @@ function handlers() {
     return all.filter((t) => t.state === 'live').map((t) => t.name.slice(ctx.issue.length + 1));
   });
   handle('shell:new', async (e, folder) => {
-    const ctx = ctxOf(e), taken = (await shellsOf(ctx.issue)).map((t) => t.name);
+    const ctx = ctxOf(e), name = SHELL_PREFIX + randomUUID();
     if (folder != null && !await taskRepo(ctx, folder)) return { ok: false, status: 'that folder is not one of the task\'s repositories.' };
-    let n = 1;
-    while (taken.includes(`${ctx.issue}-${shellName(n)}`)) n++;
     const cwd = folder ?? (groupOf(ctx.folder)?.cwd?.coordinator || ctx.folder);
-    const r = await run(HC, ['run', '--bg', '--no-parent', '--name', `${ctx.issue}-${shellName(n)}`, '--label', `shell=${ctx.issue}`, '--cwd', cwd, process.env.SHELL || 'bash']);
-    return r.ok ? { ok: true, name: shellName(n) } : { ok: false, status: r.said };
+    const r = await run(HC, ['run', '--bg', '--no-parent', '--name', `${ctx.issue}-${name}`, '--label', `shell=${ctx.issue}`, '--cwd', cwd, process.env.SHELL || 'bash']);
+    return r.ok ? { ok: true, name } : { ok: false, status: r.said };
   });
   handle('shell:close', async (e, name) => {
     const ctx = ctxOf(e);

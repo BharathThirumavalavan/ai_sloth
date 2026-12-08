@@ -11,7 +11,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
@@ -38,7 +37,6 @@ exact text through (approach/extra.json, kind "rule").
   rules.py check <name>                     the text on stdin as it would be saved: its rules and problems, nothing written (JSON)
   rules.py save <name> [--format md|html]   the text on stdin: checked, ids added to new rules, written; the old copy kept as <file>.prev
   rules.py show                             every machine rule, the problems and the checkers (JSON)
-  rules.py notes <group> c<n> <version>     two models read a plan or approach card against the notepads
   rules.py lint <repo> <path>               the text on stdin against Lint rules.json, by the installed linter (JSON:
                                             findings, and what could not be checked: a missing linter only warns)
   rules.py lint-repo <group> [repo]         every lint rule that holds, over each whole task repository (or the one
@@ -919,23 +917,6 @@ def plan_problems(spec):
     return out
 
 
-NOTES_PROMPT = """You read one card the user is about to approve (a plan, or the approach for one point of it) against the user's own guidelines, before any work starts.
-You get the card (JSON) and the guidelines (the user's notepads). List every place the card breaks a guideline, however small. Judge only what the card says. A guideline line that starts with an id (P4, C7) is named by that id, else by its notepad's name.
-Answer with JSON only, no prose: {"verdict": "match" or "mismatch", "items": [{"kind": "rule", "rule": "the id or the notepad's name", "what": "one plain line", "evidence": "the step or field it concerns"}]}. The verdict is match only when items is empty."""
-NOTES_TIMEOUT = 90
-
-
-def plan_notes(g, cid, version):
-    import deviation
-    card = json.loads((g / "cards" / f"{cid}.v{version}.json").read_text())
-    text = (f"The card:\n{json.dumps({k: card.get(k) for k in ('kind', 'title', 'why', 'exact')}, indent=1, ensure_ascii=False)}\n\n"
-            f"The user's guidelines:\n{guidelines()}")
-    with ThreadPoolExecutor(len(deviation.MODELS)) as pool:
-        models = dict(zip(deviation.MODELS, pool.map(lambda m: deviation.ask_model(m, text, NOTES_PROMPT, min(NOTES_TIMEOUT, deviation.TIMEOUT)), deviation.MODELS)))
-    out = {"card": cid, "version": version, "at": cards.now(), "items": [i for a in models.values() for i in a["items"]],
-           "models": {m: {k: v for k, v in a.items() if k != "items"} for m, a in models.items()}}
-    deviation.save(g / "cards" / f"{cid}.v{version}.rules.json", out)
-    return out
 
 
 
@@ -1024,8 +1005,6 @@ def main(argv):
     elif cmd == "lint" and len(argv) == 3:
         found, missing = lint_findings(argv[1], argv[2], "", sys.stdin.read())
         out = {"findings": found, "missing": missing}
-    elif cmd == "notes" and len(argv) == 4:
-        out = plan_notes(Path(argv[1]).resolve(), argv[2], int(argv[3]))
     else:
         print(HELP, file=sys.stderr)
         return 2

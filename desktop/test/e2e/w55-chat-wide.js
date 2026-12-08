@@ -72,7 +72,7 @@ module.exports = (step, T) => {
     await T.js(`closeTab('shell:${name}', Layout.groupOf(S.layout, 'shell:${name}').id); Panel.toggle(false)`);
   });
 
-  step('W55 a new terminal that takes the number of one closed from an editor tab shows its own text, not a blank', async () => {
+  step('W55 a new terminal after one closed from an editor tab gets its own id and shows its own text, not a blank', async () => {
     const { fx, fs, path } = T, on = `document.querySelector('#panel-tabs .panel-tab.on')?.dataset.panel`;
     fs.writeFileSync(path.join(fx.hcDir, 'attach.txt'), 'A PLAIN SHELL\r\n');
     await T.js('Panel.toggle(true)');
@@ -84,11 +84,13 @@ module.exports = (step, T) => {
     await T.until('its editor tab, live', `S.terms.get('${name}')?.live`, 8000);
     await T.js(`closeTab('shell:${name}', Layout.groupOf(S.layout, 'shell:${name}').id); Panel.toggle(true)`);
     await T.until('closed', `!Layout.groupOf(S.layout, 'shell:${name}')`);
+    await T.until('its page gone with it', `${frames}.length === 0`);
     await T.click('#panel-add');
-    await T.until('the same number again, in the panel', `${on} === 'term:${name}'`, 8000);
-    await T.until('one page for it, showing its text', `${frames}.length === 1 && !${frames}[0].hidden && ${frames}[0].getBoundingClientRect().height > 50 && (${frames}[0].contentWindow.termText?.() || '').includes('A PLAIN SHELL')`, 8000);
+    await T.until('a new terminal in the panel', `${on}?.startsWith('term:terminal-') && ${on} !== 'term:${name}'`, 8000);
+    const again = await T.js(`return Panel.shown().slice('term:'.length)`), page = `[...document.querySelectorAll('iframe[data-term="${again}"]')]`;
+    await T.until('one page for it, showing its text', `${page}.length === 1 && !${page}[0].hidden && ${page}[0].getBoundingClientRect().height > 50 && (${page}[0].contentWindow.termText?.() || '').includes('A PLAIN SHELL')`, 8000);
     await T.shot('w55-terminal-again');
-    await T.js(`closeShell('${name}'); Panel.toggle(false)`);
+    await T.js(`closeShell('${again}'); Panel.toggle(false)`);
     fs.rmSync(path.join(fx.hcDir, 'attach.txt'));
   });
 };

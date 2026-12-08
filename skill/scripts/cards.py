@@ -345,8 +345,7 @@ def listing(g):
             out.append({**card, "state": state, "answered_at": a.get("at") if ok else None, "newest": card is vs[-1],
                         "confirm": card.get("kind") in NEEDS_CONFIRM,
                         "auto": bool(ok and a.get("by") == "always"),
-                        **({"step_states": step_states(card, a if ok else None, state)} if card.get("kind") == "approach" and not card["invalid"] else {}),
-                        **({"rule_notes": load(notes)} if (notes := g / "cards" / f"{cid}.v{card['version']}.rules.json").exists() else {})})
+                        **({"step_states": step_states(card, a if ok else None, state)} if card.get("kind") == "approach" and not card["invalid"] else {})})
     return out
 
 
@@ -1225,12 +1224,6 @@ def main(argv):
     if cmd == "new":
         rest = argv[4:]
         out = new(g, json.loads(Path(argv[3]).read_text()), rest[rest.index("--replaces") + 1] if "--replaces" in rest else None)
-        if out.get("kind") in ("approach", "implement"):
-            import rules
-            try:
-                rules.plan_notes(g, out["id"], out["version"])
-            except Exception as e:
-                print(f"the rule notes could not be made: {e}", file=sys.stderr)
         print(json.dumps(out, ensure_ascii=False))
         return 1 if "problems" in out else 0
     if cmd == "plan-spec":
