@@ -28,18 +28,6 @@ module.exports = (step, T) => {
       check: [1, 2, 3].map((n) => ({ case: `step ${n}`, input: 'a job with two technicians', expected: 'both names in the email' })),
       effort: 'S: one file, three small changes', blast_radius: 'customers: reminder emails only', untouched: 'text messages and the calendar' } });
 
-  step('the engine\'s model checks reach the test\'s stand-in only: a new card\'s rule notes come from it, never from a real model', async () => {
-    const log = process.env.MODEL_STUB_LOG, calls = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) : []);
-    const before = calls().length;
-    const a = issue(approach('Point 9: a card only for the model check'));
-    const notes = JSON.parse(fs.readFileSync(path.join(fx.g, 'cards', `${a.id}.v1.rules.json`), 'utf8'));
-    assert.equal(calls().length - before, Object.keys(notes.models).length, 'every model the engine asked was the stand-in');
-    assert.ok(Object.keys(notes.models).length >= 1 && Object.values(notes.models).every((m) => m.ok), 'the stand-in answered for each model');
-    assert.deepEqual(notes.items, [], 'the stand-in finds nothing');
-    await sleep(SETTLE);
-    assert.equal((await T.call('card_answer', { id: a.id, version: 1, hash: a.hash, choice: 'reject' })).ok, true, 'the card is put away');
-  });
-
   step('W17 an approach card shows how the point is built, step by step; no Approve always in Vibe frenzy; Approve answers the whole card', async () => {
     fs.writeFileSync(path.join(fx.g, 'group.json'), JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(fx.g, 'group.json'))), front: 'ai_sloth' }));
     await T.js('toggleMode(true); return 1');

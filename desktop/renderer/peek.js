@@ -68,6 +68,8 @@ const shellOp = async (p) => { shellsBusy++; try { return await p; } finally { s
 async function syncShells() {
   const at = shellsChanged, names = await api.shells.list();
   if (shellsBusy || at !== shellsChanged || !S.layout) return;
+  const gone = Object.keys(prefs.shellNames || {}).filter((k) => k.startsWith(shellKey('')) && !names.includes(k.slice(shellKey('').length)));
+  if (gone.length) { gone.forEach((k) => delete prefs.shellNames[k]); savePrefs(); }
   let l = S.layout;
   for (const g of l.groups) for (const t of g.tabs) if (t.kind === 'shell' && !names.includes(t.name)) l = Layout.close(l, g.id, t.key);
   const inEditor = shellsIn(l), panel = names.filter((n) => !inEditor.includes(n));
@@ -87,7 +89,11 @@ function shellsClosed() {
 async function openShell(folder, gid) {
   const r = await shellOp(api.shells.add(folder));
   if (!r.ok) return status(`Not opened: ${r.status}`, 'bad');
-  if (prefs.shellNames?.[shellKey(r.name)]) { delete prefs.shellNames[shellKey(r.name)]; savePrefs(); }
+  const used = new Set([...shellsIn(S.layout), ...shellTabs().map(shellName)].map((n) => shellTitle(n)));
+  let n = 1;
+  while (used.has(n > 1 ? `Terminal ${n}` : 'Terminal')) n++;
+  prefs.shellNames = { ...prefs.shellNames, [shellKey(r.name)]: n > 1 ? `Terminal ${n}` : 'Terminal' };
+  savePrefs();
   if (gid) return setLayout(Layout.open(S.layout, shellTab(r.name), { group: gid }));
   return Panel.show(shellPanelTab(r.name));
 }

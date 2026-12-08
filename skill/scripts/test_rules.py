@@ -212,13 +212,10 @@ cli = subprocess.run([sys.executable, str(HERE / "cards.py"), "plan-spec", str(G
 (G / "plan.json").write_text(cli.stdout)
 made = subprocess.run([sys.executable, str(HERE / "cards.py"), "new", str(G), str(G / "plan.json")], capture_output=True, text=True)
 ok("P20 group.sh's own path (cards.py new) refuses that plan's card", made.returncode == 1 and "P20" in made.stdout)
-(T / "stub.out").write_text(json.dumps({"verdict": "mismatch", "items": [{"kind": "rule", "rule": "P4", "what": "step 1 is too big", "evidence": "step 1"}]}))
 (G / "plan.md").write_text("version: 1\n---\n| What changes | Why | Side effect |\n|---|---|---|\n| Reminders move to 9am | asked | none |\n")
 (G / "plan.json").write_text(subprocess.run([sys.executable, str(HERE / "cards.py"), "plan-spec", str(G)], capture_output=True, text=True).stdout)
 made = json.loads(subprocess.run([sys.executable, str(HERE / "cards.py"), "new", str(G), str(G / "plan.json")], capture_output=True, text=True).stdout)
-notes = next((c for c in cards.listing(G) if c["id"] == made.get("id")), {}).get("rule_notes") or {}
-ok("P4 two models read a new plan card against the notepads; their notes reach the card, which is still issued",
-   [(i["rule"], i["source"]) for i in notes.get("items", [])] == [("P4", "sonnet"), ("P4", "opus")])
+ok("a plan card that keeps the plan rules is issued with no model reading it", "id" in made and not list((G / "cards").glob("*.rules.json")))
 
 names = notepad_mcp.call("g", ISSUE, "builder", "guidelines", {})
 text = notepad_mcp.call("g", ISSUE, "builder", "guidelines", {"name": "Code guidelines"})

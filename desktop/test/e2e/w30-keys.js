@@ -10,17 +10,18 @@ module.exports = (step, T) => {
     await T.js('if (S.layout.panelOpen) Panel.toggle(false)');
     assert.deepEqual(await T.js(`return ${shells}`), [], 'no terminal yet');
     await onPage('`');
-    await T.until('ctrl+` opens the panel on a new terminal', `S.layout.panelOpen && Panel.shown() === 'term:terminal-1' && ${shells}.length === 1`, 8000);
+    await T.until('ctrl+` opens the panel on a new terminal', `S.layout.panelOpen && (Panel.shown() || '').startsWith('term:terminal-') && ${shells}.length === 1`, 8000);
+    const t1 = await T.js(`return Panel.shown()`);
     await onPage('`');
     await T.until('ctrl+` shuts it', `document.querySelector('#panel').hidden && !S.layout.panelOpen`);
     await T.js(`Panel.show('problems')`);
     await onPage('`');
-    await T.until('from another panel tab: ctrl+` shows the terminal, no new one', `Panel.shown() === 'term:terminal-1' && ${shells}.length === 1`);
+    await T.until('from another panel tab: ctrl+` shows the terminal, no new one', `Panel.shown() === '${t1}' && ${shells}.length === 1`);
     await T.js('Panel.toggle(false)');
     const fromTerminal = (code, shift) => `passKey(new KeyboardEvent('keydown', { code: '${code}', ctrlKey: true, shiftKey: ${shift} }))`;
     assert.deepEqual(await T.js(`return [${fromTerminal('Backquote', false)}, S.layout.panelOpen, ${fromTerminal('KeyP', false)}, ${fromTerminal('KeyW', false)}]`), [true, true, false, false],
       'a terminal hands ctrl+` to the window and keeps ctrl+p and ctrl+w for its shell');
-    await T.js(`closeShell('terminal-1'); Panel.toggle(false)`);
+    await T.js(`closeShell('${t1.slice('term:'.length)}'); Panel.toggle(false)`);
   });
 
   step('W30 ctrl+shift+p lists every command with its key; typing filters, Enter runs the first, Esc closes without running', async () => {

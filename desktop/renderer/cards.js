@@ -67,16 +67,13 @@ function exactBlock(c) {
   if (c.kind === 'secret-use') return [kv('Secrets', (e.secrets || []).join(', ')), kv('Programs', (e.programs || []).join(', ')), boxed('The command that asked, exactly', e.command)];  return [];
 }
 
-const ruleNotes = (c) => (c.rule_notes?.items?.length ? h('div', { class: 'ap-part ap-notes' }, h('span', { class: 'section-label', text: 'Rule notes' }),
-  h('div', { class: 'label', text: 'Checked against your guidelines; never blocks' }), c.rule_notes.items.map((x) => ruleItem(x, 'Rule'))) : null);
-
 function cardBody(c) {
   if (c.invalid) return [h('div', { class: 'ap-why', text: 'This card is not a valid card (its file was changed or is damaged), so it cannot be answered.' })];
   const part = (label, lines, tag) => (lines?.length ? h('div', { class: 'ap-part' }, h('span', { class: 'section-label', text: label }), h(tag, {}, lines.map((l) => h('li', { text: l })))) : null);
   return [h('div', { class: 'ap-why', text: c.why }), part('What will happen', c.what_will_happen, 'ol'),
     c.what_else_changes?.length ? part('What else changes', c.what_else_changes, 'ul') : null,
     part('Asked next', c.after_approve_you_will_be_asked, 'ul'),
-    h('div', { class: 'ap-exact' }, exactBlock(c)), ruleNotes(c)];
+    h('div', { class: 'ap-exact' }, exactBlock(c))];
 }
 
 const CR = { words: null, asking: false, tried: new Set() };
@@ -91,8 +88,7 @@ function ruleName(id) {
 const ruleItem = (x, head) => h('div', { class: 'ap-field ap-rule' }, h('span', { class: 'section-label', text: `${head} ${ruleName(x.rule)}` }),
   x.what ? kv('What', x.what) : null,
   x.path ? kv('File', `${x.path}${x.lines ? (x.lines[0] === x.lines[1] ? `, line ${x.lines[0]}` : `, lines ${x.lines[0]} to ${x.lines[1]}`) : ''}${x.repo ? ` in ${x.repo}` : ''}`) : null,
-  x.text ? boxed('The lines, exactly', x.text) : null, x.evidence ? kv('Evidence', x.evidence) : null,
-  x.source ? kv('Found by', x.source === 'rules' ? 'the rule check' : x.source) : null);
+  x.text ? boxed('The lines, exactly', x.text) : null, x.evidence ? kv('Evidence', x.evidence) : null);
 
 const cardBadge = (label) => M3.statusBadge({ role: 'warn', label, icon: null, small: true });
 
@@ -436,7 +432,7 @@ function deviationPinned(c) {
   return M3.deviationCard({ title: c.title,
     findings: items.filter((x) => x && x.kind !== 'rule').map((x) => ({ kind: String(x.kind ?? '').replace(/^./, (k) => k.toUpperCase()), what: what(x), file: x.evidence || '' })),
     details: [h('div', { class: 'ap-why', text: c.why }), h('div', { class: 'ap-exact' }, Array.isArray(e.items) ? null : field('What differs from the approved approach', e.items),
-      items.filter((x) => x?.kind === 'rule').map((x) => ruleItem(x, 'Breaks'))), ruleNotes(c)].filter((x) => x?.childNodes.length),
+      items.filter((x) => x?.kind === 'rule').map((x) => ruleItem(x, 'Breaks')))].filter((x) => x?.childNodes.length),
     onAccept: () => answerCard(c, 'approve'), onReject: () => answerCard(c, 'reject') });
 }
 
