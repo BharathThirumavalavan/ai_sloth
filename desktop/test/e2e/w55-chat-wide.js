@@ -275,23 +275,30 @@ module.exports = (step, T) => {
     assert.deepEqual(await drag(names[1], `document.querySelector('.egroup.focus .group-body')`, 'r.left + r.width / 2'), [true, true], 'the editor takes a file and shows where');
     await T.until('B opened in the editor', `!!Layout.groupOf(S.layout, 'file:${names[1]}') && activeTab(S.layout.focus)?.key === 'file:${names[1]}'`, 8000);
     assert.equal(await T.js(`return S.layout.groups.some((g) => [${JSON.stringify(names.map((n) => `file:${n}`))}].flat().includes(g.preview))`), false, 'both open as kept tabs, not temporary ones');
+    const groups = await T.js('return S.layout.groups.length');
+    await drag(names[0], `document.querySelector('.egroup.focus .group-body')`, 'r.left + r.width * 0.75');
+    await T.until('dropped on the right third: A in a new group on the right', `S.layout.groups.length === ${groups + 1} && Layout.order(S.layout).at(-1) === Layout.groupOf(S.layout, 'file:${names[0]}').id`, 8000);
     await T.shot('w55-file-drag');
     for (const n of names) { await T.js(`closeTab('file:${n}', Layout.groupOf(S.layout, 'file:${n}').id)`); fs.rmSync(path.join(fx.repo, n)); }
   });
 
-  step('W55 many tabs shrink to share the row, like Chrome: names cut with "…", each at least 64px, the open one wider', async () => {
+  step('W55 many tabs shrink to share the row, like Chrome: equal widths, names cut with "…" but their first letters kept', async () => {
     const { fx, fs, path } = T, names = Array.from({ length: 14 }, (_, i) => `w55-a-rather-long-file-name-${i}.txt`);
     for (const n of names) fs.writeFileSync(path.join(fx.repo, n), 'x\n');
     await T.size(1100, 800);
     await T.js(`for (const n of ${JSON.stringify(names)}) setLayout(Layout.open(S.layout, fileTab(n), { group: S.layout.focus }))`);
     await T.until('all open', `document.querySelectorAll('#doc-head .doc-tab[data-key^="file:w55-a-"]').length === ${names.length}`, 8000);
-    const [widths, onW, fits, cut] = await T.js(`const s = document.querySelector('#doc-head .doc-tabs'), t = [...s.querySelectorAll('.doc-tab[data-key^="file:w55-a-"]')], l = t[0].querySelector('[data-part=label]');
-      return [t.map((x) => Math.round(x.getBoundingClientRect().width)), Math.round(s.querySelector('.doc-tab.on').getBoundingClientRect().width), s.scrollWidth <= s.clientWidth + 1, l.scrollWidth > l.clientWidth]`);
+    const shown = (n) => T.js(`const t = [...document.querySelectorAll('#doc-head .doc-tab[data-key^="file:w55-a-"]')];
+      return t.slice(0, ${n}).map((x) => { const l = x.querySelector('[data-part=label]'); return [Math.round(x.getBoundingClientRect().width), l.clientWidth, l.scrollWidth > l.clientWidth]; })`);
+    const all = await shown(names.length);
     await T.shot('w55-tabs-shrink');
-    assert.ok(Math.min(...widths) >= 64 && onW >= 96, `each at least 64px, the open one 96px: ${widths} / ${onW}`);
-    assert.ok(Math.max(...widths) < 150, `they shrank: ${widths}`);
-    assert.ok(fits || Math.min(...widths) <= 66, 'they fit, or are at their least and the row scrolls');
-    assert.equal(cut, true, 'a long name is cut');
-    for (const n of names) { await T.js(`closeTab('file:${n}', Layout.groupOf(S.layout, 'file:${n}').id)`); fs.rmSync(path.join(fx.repo, n)); }
+    const ws = all.map((x) => x[0]);
+    assert.ok(Math.max(...ws) - Math.min(...ws) <= 2, `equal widths: ${ws}`);
+    assert.ok(all.every(([, label, cut]) => label >= 24 && cut), `each name cut but its first letters shown: ${JSON.stringify(all)}`);
+    for (const n of names.slice(4)) await T.js(`closeTab('file:${n}', Layout.groupOf(S.layout, 'file:${n}').id)`);
+    const few = await shown(4);
+    assert.ok(few.every(([w, label]) => w > ws[0] && label > all[0][1]), `with fewer tabs, each is wider and shows more of its name: ${JSON.stringify(few)}`);
+    for (const n of names.slice(0, 4)) await T.js(`closeTab('file:${n}', Layout.groupOf(S.layout, 'file:${n}').id)`);
+    for (const n of names) fs.rmSync(path.join(fx.repo, n));
   });
 };
