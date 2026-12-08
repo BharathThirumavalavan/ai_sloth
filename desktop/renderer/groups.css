@@ -43,6 +43,9 @@
 #doc-head { border: 1px solid var(--line); border-radius: var(--card-r); margin-bottom: var(--card-gap); }
 .doc-tabs { flex: 1; min-width: 0; display: flex; overflow-x: auto; padding: 0 4px; }
 .doc-tab [data-part="label"] { max-width: 15ch; }
+.doc-tabs > .doc-tab { flex-shrink: 1; min-width: 64px; overflow: hidden; }
+.doc-tabs > .doc-tab.on { min-width: 96px; }
+.doc-tab :is([data-part="label"], [data-part="note"]) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .doc-tab.preview [data-part="label"] { font-style: italic; }
 .doc-tab.pinned { padding: 0 6px; }
 .doc-tab.pinned :is([data-part="label"], [data-part="note"]), .doc-tab.pinned:not(.dirty) [data-part="close"] { display: none; }

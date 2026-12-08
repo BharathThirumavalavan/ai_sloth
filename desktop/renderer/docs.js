@@ -383,9 +383,12 @@ function wireGroup(g) {
   g.body.addEventListener('drop', (e) => {
     if (!D.drag || D.drag.shell) return;
     e.preventDefault();
-    const { key, from } = D.drag, zone = dropZone(g, e);
+    const { key, from, file } = D.drag, zone = dropZone(g, e);
     endDrag();
-    if (zone !== 'centre') splitTab(from, key, zone, { moveIt: !e.ctrlKey, beside: g.id });
+    if (file) {
+      setLayout(Layout.open(S.layout, fileTab(file), { group: g.id }));
+      if (zone !== 'centre') splitTab(g.id, fileTab(file).key, zone, { moveIt: true });
+    } else if (zone !== 'centre') splitTab(from, key, zone, { moveIt: !e.ctrlKey, beside: g.id });
     else if (from !== g.id) setLayout(Layout.move(S.layout, key, from, g.id, Infinity, { copy: e.ctrlKey }));
   });
 }
@@ -398,7 +401,8 @@ async function readTab(tab) {
   const r = await api.call('files_read', { path: tab.path });
   return { r: r.error ? raw : r };
 }
-const openFile = (path, line = null, { preview = true } = {}) => { D.reveal = line && { key: `file:${path}`, line }; return openTab({ kind: 'file', key: `file:${path}`, path }, { preview }); };
+const fileTab = (path) => ({ kind: 'file', key: `file:${path}`, path });
+const openFile = (path, line = null, { preview = true } = {}) => { D.reveal = line && { key: `file:${path}`, line }; return openTab(fileTab(path), { preview }); };
 function keepEdited(key) {
   const next = S.layout.groups.reduce((l, g) => Layout.keepOpen(l, g.id, key), S.layout);
   if (next !== S.layout) setLayout(next);
