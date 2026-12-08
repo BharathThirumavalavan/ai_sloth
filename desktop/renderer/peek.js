@@ -81,7 +81,7 @@ async function syncShells() {
 }
 function shellsClosed() {
   const now = shellsIn(S.layout);
-  for (const name of shellsHeld || []) if (!now.includes(name)) { S.terms.delete(name); shellParts.delete(name); shellOp(api.shells.close(name)); }
+  for (const name of shellsHeld || []) if (!now.includes(name)) { S.terms.delete(name); shellParts.get(name)?.forEach((el) => el.remove()); shellParts.delete(name); repaint(shellTab(name).key); shellOp(api.shells.close(name)); }
   shellsHeld = now;
 }
 async function openShell(folder, gid) {

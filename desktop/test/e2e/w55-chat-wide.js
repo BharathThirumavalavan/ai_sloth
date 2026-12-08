@@ -39,6 +39,7 @@ module.exports = (step, T) => {
     await T.js(`for (const n of [1, 2]) Statusbar.remember({ source: 'w55', icon: 'forum', title: 'Plan replied', text: 'Lint after the build step: not all checked ' + n }); document.querySelector('[data-notice-pop]')?.remove()`);
     await press('#sb-messages', 'the bell');
     await T.until('the panel', `!!document.querySelector('${PANEL}')?.checkVisibility()`);
+    assert.equal(await T.js(`return !!document.querySelector('${PANEL} [aria-label="Notification settings"]')`), false, 'no settings gear in the panel');
     await press(`${PANEL} [aria-label="Show each of them"]`, 'the down arrow');
     await T.until('the group open, the panel still there', `!!document.querySelector('${PANEL} [aria-label="Fold them"]') && document.querySelector('${PANEL}').checkVisibility()`);
     await T.sleep(200);
@@ -69,5 +70,25 @@ module.exports = (step, T) => {
     assert.equal(await T.js(`return document.querySelector('dialog[open] input').value`), 'Build watch');
     await T.js(`[...document.querySelectorAll('dialog[open] button')].find((b) => /cancel/i.test(b.textContent)).click()`);
     await T.js(`closeTab('shell:${name}', Layout.groupOf(S.layout, 'shell:${name}').id); Panel.toggle(false)`);
+  });
+
+  step('W55 a new terminal that takes the number of one closed from an editor tab shows its own text, not a blank', async () => {
+    const { fx, fs, path } = T, on = `document.querySelector('#panel-tabs .panel-tab.on')?.dataset.panel`;
+    fs.writeFileSync(path.join(fx.hcDir, 'attach.txt'), 'A PLAIN SHELL\r\n');
+    await T.js('Panel.toggle(true)');
+    await T.click('#panel-add');
+    await T.until('a terminal in the panel', `${on}?.startsWith('term:')`, 15000);
+    const name = await T.js(`return Panel.shown().slice('term:'.length)`), frames = `[...document.querySelectorAll('iframe[data-term="${name}"]')]`;
+    await T.until('it is live in the panel', `S.terms.get('${name}')?.live`, 8000);
+    await T.js(`shellToEditor(${JSON.stringify(name)}, S.layout.focus, Infinity)`);
+    await T.until('its editor tab, live', `S.terms.get('${name}')?.live`, 8000);
+    await T.js(`closeTab('shell:${name}', Layout.groupOf(S.layout, 'shell:${name}').id); Panel.toggle(true)`);
+    await T.until('closed', `!Layout.groupOf(S.layout, 'shell:${name}')`);
+    await T.click('#panel-add');
+    await T.until('the same number again, in the panel', `${on} === 'term:${name}'`, 8000);
+    await T.until('one page for it, showing its text', `${frames}.length === 1 && !${frames}[0].hidden && ${frames}[0].getBoundingClientRect().height > 50 && (${frames}[0].contentWindow.termText?.() || '').includes('A PLAIN SHELL')`, 8000);
+    await T.shot('w55-terminal-again');
+    await T.js(`closeShell('${name}'); Panel.toggle(false)`);
+    fs.rmSync(path.join(fx.hcDir, 'attach.txt'));
   });
 };

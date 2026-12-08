@@ -490,7 +490,7 @@
   const GROUP_SHOWN = 5;
   const shapeAt = (i, n) => (n === 1 ? 'rounded-large' : i === 0 ? 'rounded-t-large rounded-b-extra-small' : i === n - 1 ? 'rounded-b-large rounded-t-extra-small' : 'rounded-extra-small');
 
-  function noticeList({ items = [], onClear, onSettings } = {}) {
+  function noticeList({ items = [], onClear } = {}) {
     const open = new Set(), all = new Set();
     const body = h('div', { class: 'flex min-h-0 flex-col gap-2 overflow-y-auto', tabindex: '-1' }), wraps = new Map();
     const repaint = (key) => { paint(); (wraps.get(key)?.querySelector('[aria-label="Fold them"], [aria-label="Show each of them"]') || body).focus({ preventScroll: true }); };
@@ -510,8 +510,7 @@
     const clear = items.length > 0 && onClear && button({ label: 'Clear all', variant: 'tonal', size: 32, onClick: () => onClear() });
     if (clear) clear.classList.add('self-center');
     return h('div', { role: 'region', 'aria-label': 'Notifications', style: { maxHeight: '70vh' }, class: 'box-border flex w-90 flex-col gap-2 rounded-extra-large bg-surface-container p-2 font-sans shadow-level-3' },
-      h('div', { class: 'flex min-h-10 items-center pl-3' }, h('h3', { class: 'm-0 flex-1 text-title-small text-on-surface', text: 'Notifications' }),
-        onSettings && tooltip(iconButton({ icon: 'settings', label: 'Notification settings', onClick: () => onSettings() }), 'Notification settings')),
+      h('div', { class: 'flex min-h-10 items-center pl-3' }, h('h3', { class: 'm-0 flex-1 text-title-small text-on-surface', text: 'Notifications' })),
       body, clear);
   }
 

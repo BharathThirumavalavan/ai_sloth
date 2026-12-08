@@ -368,7 +368,7 @@
     ['words', 'dictionary', '2 new words', 'card row, step session', 50], ['waiting', 'key', 'Permission needed', 'Bash: npm test', 130]]
     .map(([source, icon, title, text, mins]) => ({ source, icon, title, text, at: Date.now() - mins * 60000, onClick: say(`go ${title}`), onClose: say(`close ${title}`) }));
   section('notice-list', 'Notifications',
-    row(cell('grouped', M3.noticeList({ items: MSGS, onClear: say('clear'), onSettings: say('settings') })),
+    row(cell('grouped', M3.noticeList({ items: MSGS, onClear: say('clear') })),
       cell('one card with buttons', M3.noticeCard({ ...MSGS[3], buttons: ['Allow', 'Deny'], onButton: say('button') })),
       cell('empty', M3.noticeList())));
 })(window.M3);

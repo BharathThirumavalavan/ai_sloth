@@ -105,7 +105,7 @@
 
   const drop = (m) => { MSG.list = MSG.list.filter((x) => x !== m); paintMessages(); };
   const leaving = (fn) => fn && ((...a) => { MSG.close?.(); fn(...a); });
-  const listEl = () => M3.noticeList({ onClear: clearMessages, onSettings: () => { MSG.close?.(); showSideTab('settings'); },
+  const listEl = () => M3.noticeList({ onClear: clearMessages,
     items: MSG.list.map((m) => ({ ...m, onClick: leaving(m.onClick), onButton: leaving(m.onButton), onClose: () => drop(m) })) });
 
   function toggleMessages() {
