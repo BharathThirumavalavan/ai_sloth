@@ -9,7 +9,11 @@ function wireStrip(strip) {
     const t = e.target.closest('[data-key]') || e.target.closest('.tab-group')?.querySelector('.tab-half.focus, .tab-half');
     if (t) showTab(t.dataset.key, from(t));
   });
-  strip.addEventListener('dblclick', (e) => { const t = e.target.closest('[data-key]'); if (t) setLayout(Layout.keepOpen(S.layout, from(t), t.dataset.key)); });
+  strip.addEventListener('dblclick', (e) => {
+    const t = e.target.closest('[data-key]');
+    if (t?.dataset.tabKind === 'shell') renameShell(t.dataset.key.slice('shell:'.length));
+    else if (t) setLayout(Layout.keepOpen(S.layout, from(t), t.dataset.key));
+  });
   strip.addEventListener('auxclick', (e) => { const t = e.target.closest('[data-key]'); if (e.button === 1 && t && !inPill(t)) { e.preventDefault(); closeTab(t.dataset.key, from(t)); } });
   strip.addEventListener('keydown', (e) => {
     const t = e.target.dataset?.key && e.target;

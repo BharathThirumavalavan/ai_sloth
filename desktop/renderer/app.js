@@ -527,7 +527,7 @@ function paintItems() {
   paintStep();
 }
 
-const chatSeen = () => document.hasFocus() && chatShown() && (!S.layout.sideOpen || S.layout.activity === 'chat');
+const chatSeen = () => document.hasFocus() && chatShown();
 function newMessages(items) {
   const said = items.filter((it) => it.type === 'note' || it.type === 'said');
   if (!said.length || chatSeen()) return;

@@ -492,14 +492,16 @@
 
   function noticeList({ items = [], onClear, onSettings } = {}) {
     const open = new Set(), all = new Set();
-    const body = h('div', { class: 'flex min-h-0 flex-col gap-2 overflow-y-auto' });
+    const body = h('div', { class: 'flex min-h-0 flex-col gap-2 overflow-y-auto', tabindex: '-1' }), wraps = new Map();
+    const repaint = (key) => { paint(); (wraps.get(key)?.querySelector('[aria-label="Fold them"], [aria-label="Show each of them"]') || body).focus({ preventScroll: true }); };
     const groupEl = ([key, list]) => {
       const opened = open.has(key), shown = opened ? list.slice(0, all.has(key) ? list.length : GROUP_SHOWN) : list.slice(0, 1);
       const cards = shown.map((it, i) => noticeCard({ ...it, full: opened, shape: shapeAt(i, shown.length),
-        ...(i === 0 && { count: list.length, expanded: opened, onExpand: () => { if (opened) open.delete(key); else open.add(key); paint(); } }),
+        ...(i === 0 && { count: list.length, expanded: opened, onExpand: () => { if (opened) open.delete(key); else open.add(key); repaint(key); } }),
         ...(i === 0 && !opened && list.length > 1 && { closeLabel: `Dismiss these ${list.length}`, onClose: () => list.forEach((x) => x.onClose?.()) }) }));
-      const rest = opened && list.length > shown.length && button({ label: `Show all ${list.length}`, variant: 'text', size: 28, onClick: () => { all.add(key); paint(); } });
-      return h('div', { class: 'flex flex-col gap-0.5' }, cards, rest);
+      const rest = opened && list.length > shown.length && button({ label: `Show all ${list.length}`, variant: 'text', size: 28, onClick: () => { all.add(key); repaint(key); } });
+      wraps.set(key, h('div', { class: 'flex flex-col gap-0.5' }, cards, rest));
+      return wraps.get(key);
     };
     const groups = () => [...items.reduce((m, it) => m.set(it.source || it.title, [...(m.get(it.source || it.title) || []), it]), new Map())];
     const empty = h('div', { class: 'flex flex-col items-center gap-2 p-8 text-on-surface-variant' }, icon('notifications_off', { size: 32 }), h('span', { class: 'text-body-medium', text: 'No notifications' }));

@@ -135,6 +135,7 @@ function tabMenu(gid, key, e) {
     { value: 'copy-path', label: 'Copy path', disabled: !path, onClick: () => copy(path) },
     { value: 'copy-rel', label: 'Copy relative path', disabled: !path, onClick: () => copy(T.rel(t)) },
     'divider',
+    ...(t.kind === 'shell' ? [{ value: 'rename', label: 'Rename', onClick: () => renameShell(t.name) }] : []),
     { value: 'reveal', label: 'Reveal in side bar', disabled: !T.reveal || (T.path && !T.rel(t)), onClick: () => T.reveal(t) },
     'divider',
     { value: 'keep', label: 'Keep open', disabled: lg.preview !== key, onClick: () => setLayout(Layout.keepOpen(S.layout, gid, key)) },
