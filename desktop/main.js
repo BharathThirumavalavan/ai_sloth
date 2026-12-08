@@ -160,7 +160,7 @@ function desktopEntry() {
   const file = path.join(process.env.XDG_DATA_HOME || path.join(HOME, '.local/share'), `applications/${APP_NAME}.desktop`);
   const image = process.env.APPIMAGE, icon = image ? path.join(path.dirname(file), '..', 'icons', `${APP_NAME}.png`) : ICON;
   const exec = image ? `"${image}" --no-sandbox` : APP_NAME === 'ai_sloth' ? path.join(__dirname, 'ai_sloth') : process.env.AI_SLOTH_BIN || path.join(__dirname, 'ai_sloth');
-  const want = `[Desktop Entry]\nType=Application\nName=${APP_NAME}\nIcon=${icon}\nExec=${exec}\nStartupWMClass=${APP_NAME}\nNoDisplay=true\n`;
+  const want = `[Desktop Entry]\nType=Application\nName=${APP_NAME}\nIcon=${icon}\nExec=${exec}\nStartupWMClass=${APP_NAME}\n`;
   try {
     if (image) { fs.mkdirSync(path.dirname(icon), { recursive: true }); fs.copyFileSync(ICON, icon); }
     if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === want) return;
