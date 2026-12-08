@@ -43,33 +43,76 @@ const shellNote = (name) => h('div', { class: 'p-4 font-sans text-body-medium te
 function shellPanelTab(name) {
   const id = shellId(name), n = Number(name.slice(SHELL_PREFIX.length));
   if (!Panel.has(id)) {
-    Panel.register({ id, title: shellTitle(name, n), icon: 'terminal', order: 20 + (n || 10000), drag: true, close: () => closeShell(name),
+    Panel.register({ id, title: shellTitle(name, n), icon: 'terminal', order: 20 + (prefs.shellOrder?.[shellKey(name)] ?? (n || 10000)), drag: true, close: () => closeShell(name),
       toolbar: (el) => el.append(withId(M3.iconButton({ icon: 'edit', label: 'Rename the terminal', onClick: () => renameShell(name) }), 'shell-rename')),
-      mount: (el) => el.append(shellNote(name), termFrame(name)) });
+      mount: (el) => el.append(shellBox(name)) });
   }
   return id;
 }
 const shellParts = new Map();
+const shellBox = (name) => shellParts.get(name) || shellParts.set(name, h('div', { class: 'flex min-h-0 flex-1 flex-col', 'data-shell-box': name }, shellNote(name), termFrame(name))).get(name);
 Tabs.register('shell', { view: 'shell', glyph: 'terminal', name: (t) => shellTitle(t.name), icon: () => M3.icon('terminal', { size: 16 }),
   title: (t) => `${shellTitle(t.name)}: ${t.name.startsWith(RUN_PREFIX) ? 'a terminal a session opened' : 'a terminal in the task\'s folder'}`,
   text: (t) => frameOf(t.name)?.contentWindow.termText?.(),
   paint: (t, { host }) => {
-    if (!shellParts.has(t.name)) shellParts.set(t.name, [shellNote(t.name), termFrame(t.name)]);
-    host.replaceChildren(...shellParts.get(t.name));
+    const box = shellBox(t.name);
+    if (box.parentElement !== host) host.append(box);
+    for (const el of host.children) el.style.display = el === box ? '' : 'none';
+    for (const g of G.values()) for (const el of g.body.children) if (el !== host && el._tab === t.key) el._tab = null;
   } });
+const swapShell = (l, from, to) => {
+  const k = (key) => (key === `shell:${from}` ? `shell:${to}` : key);
+  return { ...l, pair: l.pair && Object.fromEntries(Object.entries(l.pair).map(([id, x]) => [id, k(x)])),
+    groups: l.groups.map((g) => ({ ...g, active: k(g.active), preview: k(g.preview), mru: g.mru.map(k), tabs: g.tabs.map((t) => (t.key === `shell:${from}` ? shellTab(to) : t)) })) };
+};
+function forgetShell(name) {
+  delete prefs.shellNames?.[shellKey(name)];
+  delete prefs.shellFolders?.[shellKey(name)];
+  delete prefs.shellOrder?.[shellKey(name)];
+  savePrefs();
+}
+async function bringShellsBack() {
+  const live = await api.shells.list(), mine = shellKey('');
+  const lost = [...new Set([...Object.keys(prefs.shellNames || {}).filter((k) => k.startsWith(mine)).map((k) => k.slice(mine.length)), ...shellsIn(S.layout)])]
+    .filter((n) => n.startsWith(SHELL_PREFIX) && !live.includes(n));
+  for (const old of lost) {
+    const folder = prefs.shellFolders?.[shellKey(old)] ?? null, r = await shellOp(api.shells.add(folder));
+    if (!r.ok) continue;
+    prefs.shellNames = { ...prefs.shellNames, [shellKey(r.name)]: shellTitle(old) };
+    prefs.shellFolders = { ...prefs.shellFolders, [shellKey(r.name)]: folder };
+    prefs.shellOrder = { ...prefs.shellOrder, [shellKey(r.name)]: prefs.shellOrder?.[shellKey(old)] };
+    forgetShell(old);
+    if (Layout.groupOf(S.layout, shellTab(old).key)) setLayout(swapShell(S.layout, old, r.name));
+  }
+}
 function shellToEditor(name, gid, at) {
   S.terms.delete(name);
   Panel.unregister(shellId(name));
   const key = shellTab(name).key;
   setLayout(Layout.move(Layout.open(S.layout, shellTab(name), { group: gid }), key, gid, gid, at));
 }
-let shellsSynced = false, shellsBusy = 0, shellsChanged = 0, shellsHeld = null;
+function shellToPanel(name, before) {
+  const g = Layout.groupOf(S.layout, shellTab(name).key);
+  if (g) S.terms.delete(name);
+  shellPanelTab(name);
+  if (before !== name) {
+    const list = shellTabs().map(shellName).filter((n) => n !== name), at = list.indexOf(before);
+    list.splice(at < 0 ? list.length : at, 0, name);
+    prefs.shellOrder = { ...prefs.shellOrder, ...Object.fromEntries(list.map((n, i) => [shellKey(n), i])) };
+    savePrefs();
+    list.forEach((n, i) => Panel.register({ id: shellId(n), order: 20 + i }));
+  }
+  if (g) setLayout(Layout.close(S.layout, g.id, shellTab(name).key));
+  Panel.show(shellId(name));
+}
+let shellsSynced = false, shellsBusy = 0, shellsChanged = 0, shellsHeld = null, shellsBack = null;
 const shellOp = async (p) => { shellsBusy++; try { return await p; } finally { shellsBusy--; shellsChanged++; } };
 async function syncShells() {
+  if (S.layout) await (shellsBack ||= bringShellsBack());
   const at = shellsChanged, names = await api.shells.list();
   if (shellsBusy || at !== shellsChanged || !S.layout) return;
-  const gone = Object.keys(prefs.shellNames || {}).filter((k) => k.startsWith(shellKey('')) && !names.includes(k.slice(shellKey('').length)));
-  if (gone.length) { gone.forEach((k) => delete prefs.shellNames[k]); savePrefs(); }
+  const mine = shellKey('');
+  for (const k of Object.keys(prefs.shellNames || {})) if (k.startsWith(mine) && !names.includes(k.slice(mine.length))) forgetShell(k.slice(mine.length));
   let l = S.layout;
   for (const g of l.groups) for (const t of g.tabs) if (t.kind === 'shell' && !names.includes(t.name)) l = Layout.close(l, g.id, t.key);
   const inEditor = shellsIn(l), panel = names.filter((n) => !inEditor.includes(n));
@@ -83,7 +126,7 @@ async function syncShells() {
 }
 function shellsClosed() {
   const now = shellsIn(S.layout);
-  for (const name of shellsHeld || []) if (!now.includes(name)) { S.terms.delete(name); shellParts.get(name)?.forEach((el) => el.remove()); shellParts.delete(name); repaint(shellTab(name).key); shellOp(api.shells.close(name)); }
+  for (const name of shellsHeld || []) if (!now.includes(name) && !Panel.has(shellId(name))) { S.terms.delete(name); shellParts.get(name)?.remove(); shellParts.delete(name); repaint(shellTab(name).key); forgetShell(name); shellOp(api.shells.close(name)); }
   shellsHeld = now;
 }
 async function openShell(folder, gid) {
@@ -93,6 +136,7 @@ async function openShell(folder, gid) {
   let n = 1;
   while (used.has(n > 1 ? `Terminal ${n}` : 'Terminal')) n++;
   prefs.shellNames = { ...prefs.shellNames, [shellKey(r.name)]: n > 1 ? `Terminal ${n}` : 'Terminal' };
+  prefs.shellFolders = { ...prefs.shellFolders, [shellKey(r.name)]: folder ?? null };
   savePrefs();
   if (gid) return setLayout(Layout.open(S.layout, shellTab(r.name), { group: gid }));
   return Panel.show(shellPanelTab(r.name));
@@ -102,6 +146,8 @@ async function closeShell(name) {
   if (g) return closeTab(shellTab(name).key, g.id);
   S.terms.delete(name);
   Panel.unregister(shellId(name));
+  shellParts.delete(name);
+  forgetShell(name);
   await shellOp(api.shells.close(name));
 }
 function toggleTerminal() {

@@ -77,6 +77,10 @@ const rolesIn = (folder) => {
   } catch {}
   return ['coordinator', 'builder', 'tester'];
 };
+const stoppedIn = (folder) => { try { const r = JSON.parse(fs.readFileSync(path.join(folder, 'stopped.json'), 'utf8')); return Array.isArray(r) ? r : []; } catch { return []; } };
+// The sessions the user stopped on purpose; the rest come back when the task opens.
+const markStopped = (folder, roles, on) => fs.writeFileSync(path.join(folder, 'stopped.json'),
+  JSON.stringify(on ? [...new Set([...stoppedIn(folder), ...roles])] : stoppedIn(folder).filter((r) => !roles.includes(r))));
 const repositories = (folder) => {
   if (!folder) return [];
   if (fs.existsSync(path.join(folder, '.git'))) return [folder];
@@ -551,18 +555,33 @@ function handlers() {
   handle('session:stop', (e, role) => {
     const ctx = ctxOf(e);
     if (!ctx || !rolesIn(ctx.folder).includes(role)) return { ok: false, status: 'Not stopped: this window does not know that session.' };
-    return new Promise((resolve) => execFile(HC, ['kill', `${ctx.issue}-${role}`], { timeout: 20000 }, (err) => resolve(err
-      ? { ok: false, status: `Not stopped: the ${role}'s session could not be reached.` }
-      : { ok: true, status: `The ${role} is stopped. Its history is kept; restart brings it back.` })));
+    return new Promise((resolve) => execFile(HC, ['kill', `${ctx.issue}-${role}`], { timeout: 20000 }, (err) => {
+      if (!err) markStopped(ctx.folder, [role], true);
+      resolve(err ? { ok: false, status: `Not stopped: the ${role}'s session could not be reached.` }
+        : { ok: true, status: `The ${role} is stopped. Its history is kept; restart brings it back.` });
+    }));
   });
-  handle('session:restart', async (e, role, model) => {
+  handle('sessions:back', async (e) => {
+    const ctx = ctxOf(e), held = ctx ? stoppedIn(ctx.folder) : [], back = [];
+    if (!ctx) return { ok: false, back };
+    for (const role of rolesIn(ctx.folder).filter((r) => groupOf(ctx.folder)?.sessions?.[r] && !held.includes(r))) {
+      if ((await run(HC, ['get', `${ctx.issue}-${role}`])).ok) continue;
+      if ((await cli(ctx, ['resume', ctx.issue, role], null, 60000)).ok) back.push(role);
+    }
+    return { ok: true, back };
+  });
+  handle('session:restart', async (e, role, model, effort) => {
     const ctx = ctxOf(e);
-    if (!ctx || !rolesIn(ctx.folder).includes(role) || (model != null && !['opus', 'sonnet', 'haiku'].includes(model))) {
-      return { ok: false, status: 'Not restarted: this window does not know that session or model.' };
+    if (!ctx || !rolesIn(ctx.folder).includes(role) || (model != null && !['opus', 'sonnet', 'haiku'].includes(model))
+      || (effort != null && !['low', 'medium', 'high', 'xhigh', 'max'].includes(effort))) {
+      return { ok: false, status: 'Not restarted: this window does not know that session, model or effort.' };
     }
     await run(HC, ['kill', `${ctx.issue}-${role}`]);
-    const r = await cli(ctx, ['resume', ctx.issue, role], null, 60000, model ? { [`CLAUDE_GROUP_MODEL_${role.toUpperCase()}`]: model } : {});
-    return r.ok ? { ok: true, status: `The ${role} was restarted${model ? ` on ${model}` : ''}. It keeps its history.` } : { ok: false, status: `Not restarted: ${r.said}` };
+    const env = { ...(model && { [`CLAUDE_GROUP_MODEL_${role.toUpperCase()}`]: model }), ...(effort && { [`CLAUDE_GROUP_EFFORT_${role.toUpperCase()}`]: effort }) };
+    const r = await cli(ctx, ['resume', ctx.issue, role], null, 60000, env);
+    if (r.ok) markStopped(ctx.folder, [role], false);
+    const on = [model, effort && `${effort} effort`].filter(Boolean).join(', ');
+    return r.ok ? { ok: true, status: `The ${role} was restarted${on ? ` on ${on}` : ''}. It keeps its history.` } : { ok: false, status: `Not restarted: ${r.said}` };
   });
   const run = (file, args, env = {}, input = null, timeout = 180000) => new Promise((resolve) => {
     const p = execFile(file, args, { env: { ...process.env, ...env }, timeout, maxBuffer: 16 * 1024 * 1024 },
@@ -626,6 +645,7 @@ function handlers() {
       const ctx = ctxOf(e), f = taskFolder(ctx, issue);
       if (!f) return { ok: false, status: 'There is no such task.' };
       const r = await cli(ctx, [what, path.basename(f)]);
+      if (r.ok) markStopped(f, rolesIn(f), what === 'stop');
       return r.ok ? { ok: true, status: `${named(f)}: ${done}` } : { ok: false, status: `${named(f)}: not done. ${r.said}` };
     });
   }

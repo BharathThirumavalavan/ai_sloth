@@ -54,6 +54,7 @@
   width: calc(var(--digits, 3) * 1ch + 40px); padding: 0 16px 0 24px; text-align: right; color: var(--faint); background: var(--bg);
   user-select: none; }
 .fv-md { padding: 14px 24px; display: flex; flex-direction: column; gap: 6px; color: var(--body); }
+.fv-md > * { flex-shrink: 0; }
 .fv-md h4 { margin-top: 8px; }
 
 .ft-locked, .ft-locked .ft-size { color: var(--faint); }

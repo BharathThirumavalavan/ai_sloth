@@ -4,6 +4,7 @@ const TASK_KINDS = [['feature', 'Feature', 'add_circle'], ['bug', 'Bug', 'bug_re
 const TASK_SIZES = [['breeze', 'Breeze', 'air', 'One session writes the case, a one-line plan and the change together. Then Test, Review and Publish.'],
   ['journey', 'Journey', 'sailing', 'One session per step, one diff.'], ['odyssey', 'Odyssey', 'explore', 'Every step, with slices.']];
 const STEP_MODELS = [['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']];
+const STEP_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'].map((e) => [e, e === 'xhigh' ? 'Extra high' : capital(e)]);
 const START = {};
 
 function offerStart() {
@@ -14,7 +15,7 @@ function offerStart() {
 }
 
 async function pickStart(key, value) {
-  Object.assign(START, { [key]: value, steps: null, removed: new Set(), models: {} });
+  Object.assign(START, { [key]: value, steps: null, removed: new Set(), models: {}, efforts: {} });
   paintStartBody();
   if (!START.flow || !START.size) return;
   const { flow, size } = START, r = await bridgeGot('steps_list', { flow, size });
@@ -31,7 +32,8 @@ function advancedTable() {
       app ? h('span', { class: 'text-on-surface-variant', text: 'Done by the app' })
         : M3.dropdown({ label: `Model for ${s.name}`, options: STEP_MODELS, value: START.models[s.index] || STEP_MODELS.find(([v]) => String(s.model).includes(v))?.[0], disabled: gone,
           onChange: (v) => { START.models[s.index] = v; } }),
-      s.effort || '',
+      app ? '' : M3.dropdown({ label: `Effort for ${s.name}`, options: STEP_EFFORTS, value: START.efforts[s.index] || s.effort, disabled: gone,
+        onChange: (v) => { START.efforts[s.index] = v; } }),
       app || i === 0 ? '' : M3.button({ label: gone ? 'Put back' : 'Remove', variant: 'text', size: 28, onClick: toggle })];
   };
   return M3.inlineTable({ columns: ['Step', 'Model', 'Effort', ''], alignEnd: [3], rows: START.steps.map(row) });
@@ -67,7 +69,9 @@ async function startFlow() {
   const { flow, size, steps } = START;
   const r = await api.call('step_flow', { flow, size });
   if (!r?.ok) return status(`Not started: ${r?.status || r?.error || 'no answer'}`, 'bad');
-  const edits = [...Object.entries(START.models).filter(([i]) => !START.removed.has(Number(i))).map(([index, model]) => ({ action: 'model', index: Number(index), model })),
+  const kept = ([i]) => !START.removed.has(Number(i));
+  const edits = [...Object.entries(START.models).filter(kept).map(([index, model]) => ({ action: 'model', index: Number(index), model })),
+    ...Object.entries(START.efforts).filter(kept).map(([index, effort]) => ({ action: 'effort', index: Number(index), effort })),
     ...[...START.removed].sort((a, b) => b - a).map((index) => ({ action: 'remove', index, step: steps.find((s) => s.index === index)?.id }))];
   for (const e of edits) {
     const done = await api.call('step_edit', e);
@@ -80,7 +84,7 @@ async function startFlow() {
 }
 
 function paintStart(host) {
-  Object.assign(START, { flow: null, size: null, steps: null, advanced: false, removed: new Set(), models: {} });
+  Object.assign(START, { flow: null, size: null, steps: null, advanced: false, removed: new Set(), models: {}, efforts: {} });
   host.replaceChildren(h('div', { class: 'min-h-0 flex-1 overflow-y-auto bg-surface', 'data-task-area': '' }, h('div', { class: 'flex max-w-3xl flex-col gap-5 p-6 font-sans' },
     h('div', { class: 'flex items-center gap-3' }, M3.icon('view_kanban', { size: 24, cls: 'text-task' }),
       h('div', { class: 'flex min-w-0 flex-col' }, h('h1', { class: 'm-0 text-title-large-emphasized text-on-surface', text: S.st?.task || S.st?.name || '' }),

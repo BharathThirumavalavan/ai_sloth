@@ -251,6 +251,18 @@ def set_model(g, n, model):
     return edit_steps(g, change)
 
 
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+
+
+def set_effort(g, n, effort):
+    def change(s):
+        why = later(s, n) or (None if effort in EFFORTS else f"An effort is one of {', '.join(EFFORTS)}.")
+        if not why:
+            s["efforts"] = {**(s.get("efforts") or {}), ids(s)[n - 1]: effort}
+        return why
+    return edit_steps(g, change)
+
+
 def reached_at(g, sid):
     s = load(g)
     if not s or s is BROKEN or sid not in ids(s):

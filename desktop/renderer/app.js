@@ -1246,7 +1246,7 @@ function wire() {
   document.addEventListener('keydown', (e) => e.key === 'Enter' && e.target.dataset?.href && follow(e));
   document.addEventListener('mouseup', (e) => {
     const sel = String(getSelection()).trim();
-    if (sel && e.target.closest?.('#chat, .view-file, #view-pad, #build-pin') && !e.target.closest('textarea, input')) api.copy(sel);
+    if (sel && e.target.closest?.('#chat, .view-file, #view-pad, #build-pin') && !e.target.closest('textarea, input, .monaco-editor')) api.copy(sel);
   });
 
 }
@@ -1279,6 +1279,7 @@ async function start() {
   await refreshState();
   refreshTeam();
   syncShells();
+  api.sessionsBack().then((r) => { if (r.back?.length) { status(`Resumed with their history: ${r.back.map(roleName).join(', ')}.`); refreshTeam(); } });
   paintSecrets();
   api.term.onData(() => {
     clearTimeout(peekChangeTimer);

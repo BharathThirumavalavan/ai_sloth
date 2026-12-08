@@ -108,8 +108,9 @@ async function checkWholeRepo() {
   else GP.repoCheck = r;
   Tabs.repaint('rules');
   if (r.report?.ok) {
-    await refreshGlobals();
-    status('Your lint report was added to Guidelines', 'ok', { action: 'Open', ms: 8000, onAction: () => { GP.shown = null; showPad(GLOBAL + r.report.name); } });
+    TD.key = '';
+    await refreshTaskDocs();
+    status('Your lint report was added to the task\'s Docs', 'ok', { action: 'Open', ms: 8000, onAction: () => openDoc(r.report.id) });
   } else if (r.report) status(r.report.status, 'err');
 }
 
