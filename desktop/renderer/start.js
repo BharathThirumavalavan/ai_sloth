@@ -55,7 +55,7 @@ function paintStartBody() {
     h('div', { class: 'grid grid-cols-3 gap-3', role: 'group', 'aria-label': 'Size' }, TASK_SIZES.map(([id, name, glyph, how]) => withId(M3.card({ variant: 'outlined', selected: size === id,
       onClick: () => pickStart('size', size === id ? null : id), children: [h('div', { class: 'flex flex-col gap-1' }, M3.icon(glyph, { size: 24, cls: 'text-primary' }),
         h('span', { class: 'text-title-small-emphasized text-on-surface', text: name }), h('span', { class: 'text-body-small text-on-surface-variant', text: how }))] }), null, { 'data-size': id }))),
-    ready && steps && h('div', { class: 'flex flex-col gap-2' },
+    !ready || !steps ? '' : h('div', { class: 'flex flex-col gap-2' },
       h('span', { class: 'text-label-large-emphasized text-on-surface', text: 'Steps this will run' }),
       h('div', { class: 'flex flex-wrap items-center gap-1' }, kept.flatMap((s, i) => [i > 0 && M3.icon('arrow_forward', { size: 16, cls: 'text-outline' }),
         M3.statusBadge({ role: 'neutral', label: s.name, icon: null })])),

@@ -256,5 +256,40 @@ module.exports = (step, T) => {
       delete process.env.AI_SLOTH_CLI;
       fs.rmSync(log, { force: true });
     }
+    assert.equal(await T.js(`Tabs.open({ kind: 'start', key: 'start' }); return document.querySelector('#start-body').textContent.includes('null')`), false, 'no stray "null" on the start page');
+    await T.js(`Tabs.close('start', Layout.groupOf(S.layout, 'start').id)`);
+  });
+
+  step('W55 a file dragged from Files onto the tab row opens as a tab where it is dropped; onto the editor, it opens there', async () => {
+    const { fx, fs, path } = T, names = ['w55-drag-a.txt', 'w55-drag-b.txt'];
+    for (const n of names) fs.writeFileSync(path.join(fx.repo, n), `${n}\n`);
+    await T.openTab('code');
+    for (const n of names) await T.until(`${n} listed`, `!!document.querySelector('#grp-files .ft-file[data-path="${n}"]')`, 10000);
+    const drag = (file, target, x) => T.js(`const row = document.querySelector('#grp-files .ft-file[data-path="${file}"]'), dt = new DataTransfer(), on = ${target}, r = on.getBoundingClientRect();
+      row.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+      const o = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: ${x}, clientY: r.top + r.height / 2 }, over = new DragEvent('dragover', o);
+      on.dispatchEvent(over); on.dispatchEvent(new DragEvent('drop', o)); row.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt })); return over.defaultPrevented`);
+    assert.equal(await drag(names[0], `document.querySelector('#doc-head .doc-tabs [data-key="chat"]')`, 'r.right - 2'), true, 'the tab row takes a file');
+    await T.until('A opened as a tab right after the chat', `(() => { const k = [...document.querySelectorAll('#doc-head [data-key]')].map((t) => t.dataset.key); return k[k.indexOf('chat') + 1] === 'file:${names[0]}'; })()`, 8000);
+    assert.equal(await drag(names[1], `document.querySelector('.egroup.focus .group-body')`, 'r.left + r.width / 2'), true, 'the editor takes a file');
+    await T.until('B opened in the editor', `!!Layout.groupOf(S.layout, 'file:${names[1]}') && activeTab(S.layout.focus)?.key === 'file:${names[1]}'`, 8000);
+    await T.shot('w55-file-drag');
+    for (const n of names) { await T.js(`closeTab('file:${n}', Layout.groupOf(S.layout, 'file:${n}').id)`); fs.rmSync(path.join(fx.repo, n)); }
+  });
+
+  step('W55 many tabs shrink to share the row, like Chrome: names cut with "…", each at least 64px, the open one wider', async () => {
+    const { fx, fs, path } = T, names = Array.from({ length: 14 }, (_, i) => `w55-a-rather-long-file-name-${i}.txt`);
+    for (const n of names) fs.writeFileSync(path.join(fx.repo, n), 'x\n');
+    await T.size(1100, 800);
+    await T.js(`for (const n of ${JSON.stringify(names)}) setLayout(Layout.open(S.layout, fileTab(n), { group: S.layout.focus }))`);
+    await T.until('all open', `document.querySelectorAll('#doc-head .doc-tab[data-key^="file:w55-a-"]').length === ${names.length}`, 8000);
+    const [widths, onW, fits, cut] = await T.js(`const s = document.querySelector('#doc-head .doc-tabs'), t = [...s.querySelectorAll('.doc-tab[data-key^="file:w55-a-"]')], l = t[0].querySelector('[data-part=label]');
+      return [t.map((x) => Math.round(x.getBoundingClientRect().width)), Math.round(s.querySelector('.doc-tab.on').getBoundingClientRect().width), s.scrollWidth <= s.clientWidth + 1, l.scrollWidth > l.clientWidth]`);
+    await T.shot('w55-tabs-shrink');
+    assert.ok(Math.min(...widths) >= 64 && onW >= 96, `each at least 64px, the open one 96px: ${widths} / ${onW}`);
+    assert.ok(Math.max(...widths) < 150, `they shrank: ${widths}`);
+    assert.ok(fits || Math.min(...widths) <= 66, 'they fit, or are at their least and the row scrolls');
+    assert.equal(cut, true, 'a long name is cut');
+    for (const n of names) { await T.js(`closeTab('file:${n}', Layout.groupOf(S.layout, 'file:${n}').id)`); fs.rmSync(path.join(fx.repo, n)); }
   });
 };

@@ -41,18 +41,20 @@ function wireStrip(strip) {
   strip.addEventListener('drop', (e) => {
     if (!D.drag) return;
     e.preventDefault();
-    const { key, from: was, shell, half, to } = D.drag, pill = strip.querySelector('.tab-group')?.getBoundingClientRect();
+    const { key, from: was, shell, file, half, to } = D.drag, pill = strip.querySelector('.tab-group')?.getBoundingClientRect();
     const intoPill = pill && e.clientX >= pill.left && e.clientX <= pill.right;
     endDrag();
     const gid = to?.el.dataset.from || S.layout.focus, tabs = Layout.group(S.layout, gid).tabs;
     const at = to ? tabs.findIndex((t) => t.key === to.el.dataset.key) + (to.after ? 1 : 0) : Infinity, now = tabs.findIndex((t) => t.key === key);
     if (shell) return shellToEditor(shell, gid, at);
+    if (file) return setLayout(Layout.move(Layout.open(S.layout, fileTab(file), { group: gid }), fileTab(file).key, gid, gid, at));
     if (half) return intoPill ? null : setLayout(Layout.ungroup(S.layout, was));
     if (intoPill) return null;
     return setLayout(Layout.move(S.layout, key, was, gid, was === gid && now >= 0 && now < at ? at - 1 : at, { quiet: true }));
   });
 }
 wireStrip(HEAD.strip);
+document.addEventListener('dragstart', (e) => { const r = e.target.closest?.('#grp-files .ft-file:not(.ft-locked)'); if (r) D.drag = { file: r.dataset.path }; });
 
 const tabGroup = (pill) => h('div', { class: `tab-group${pill[0].on ? ' on' : ''}`, role: 'group', 'aria-label': `Side by side: ${pill.map((r) => r.name).join(', ')}` },
   pill.flatMap((r, i) => [i ? h('span', { class: 'tab-group-line', 'aria-hidden': 'true' }) : null,
