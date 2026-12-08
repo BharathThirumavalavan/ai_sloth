@@ -87,7 +87,7 @@ const endMark = (ed) => js(`const ed = ${ed}; ed.setScrollTop(ed.getScrollHeight
   return [m.getAttribute('aria-label') + ':' + m.textContent + ':' + m.getAttribute('role') + ':' + getComputedStyle(m).maskImage.includes('svg'), Math.round(m.parentElement.getBoundingClientRect().top - box.top - last.top - last.height), r.bottom <= box.bottom && r.top >= box.top, getComputedStyle(m).userSelect,
     Math.max(...[...ed.getDomNode().querySelectorAll('.margin .line-numbers')].map((x) => Number(x.textContent) || 0)), n]`);
 const diffEd = (before) => `${DIFF}?.${before ? 'getOriginalEditor' : 'getModifiedEditor'}()`;
-const ACT = (id) => `.egroup.focus [data-action="${id}"]`;
+const ACT = (id) => `:is(.egroup.focus, #doc-head) [data-action="${id}"]`;
 const SUBMIT = ACT('review');
 const SAVE = '.egroup.focus [data-action="settings-save"]';
 const sideBySide = (on) => `document.querySelector('${ACT('diff-view')} .icon')?.textContent === '${on ? 'vertical_split' : 'view_agenda'}'`;
@@ -104,14 +104,14 @@ async function headerControls(head, sels) {
   return c;
 }
 async function noBackButton(page) {
-  const got = await js(`const p = document.querySelector(${JSON.stringify(page)}), chat = document.querySelector('.egroup [data-key="chat"]');
+  const got = await js(`const p = document.querySelector(${JSON.stringify(page)}), chat = document.querySelector('#doc-head [data-key="chat"]');
     return [!!p && p.getClientRects().length > 0, !p?.querySelector('.back, [aria-label="Back to the chat"], [data-page="back"], .head-tools [aria-label="Close"]'), document.querySelector('#back-chat'),
       chat?.querySelector('[data-part=label]').textContent, !!chat && chat.getClientRects().length > 0]`);
   assert.deepEqual(got, [true, true, null, 'Chat', true], `${page}: no back in the page, no "Back to chat"; the Chat chip is the way back`);
 }
-const CHAT_TAB = '.egroup [data-key="chat"]';
-const PANEL_SHUT = `document.querySelector('#panel').hidden && document.querySelector('#view-chat').getClientRects().length > 0 && !document.querySelector('#composer').hidden && !document.querySelector('.egroup [data-key^="session:"]')`;
-const SESSION_X = '.egroup [data-key^="session:"][aria-selected="true"] button';
+const CHAT_TAB = '#doc-head [data-key="chat"]';
+const PANEL_SHUT = `document.querySelector('#panel').hidden && document.querySelector('#view-chat').getClientRects().length > 0 && !document.querySelector('#composer').hidden && !document.querySelector('#doc-head [data-key^="session:"]')`;
+const SESSION_X = '#doc-head [data-key^="session:"][aria-selected="true"] button';
 const rowWords = (sel) => `[...document.querySelectorAll('${sel} .tree-row')].map((r) => { const c = r.cloneNode(true); c.querySelectorAll('.icon, .ft-chip').forEach((i) => i.remove()); return c.textContent; }).join(' / ')`;
 const typeTo = (sel, line) => js(`const m = document.querySelector(${JSON.stringify(sel)}); m.focus(); m.value = ${JSON.stringify(line)}`);
 const openSettings = () => click('#settings-open');
@@ -494,8 +494,8 @@ step('the side bar: steps, Source Control\'s changes as a tree with their status
 });
 
 step('a changed file opens its diff, side by side by default or one column; a click on a step goes back to the chat', async () => {
-  assert.deepEqual(await js(`return [...document.querySelectorAll('.egroup [role=tab]')].map((t) => [t.querySelector('[data-part=label]').textContent, t.classList.contains('on'), getComputedStyle(t.querySelector('[data-part=close]')).opacity])`), [['Chat', true, '1']], 'the chat\'s tab heads the strip, alone at first, with its × as any tab: the Chat sidebar tab opens it again');
-  assert.deepEqual(await js(`const t = document.querySelector('.egroup [data-key="chat"]'), s = getComputedStyle(t); return [t.getBoundingClientRect().height, s.paddingLeft, s.paddingRight, !!t.closest('.egroup').querySelector('.crumbs:not(:empty)')?.getClientRects().length]`),
+  assert.deepEqual(await js(`return [...document.querySelectorAll('#doc-head [role=tab]')].map((t) => [t.querySelector('[data-part=label]').textContent, t.classList.contains('on'), getComputedStyle(t.querySelector('[data-part=close]')).opacity])`), [['Chat', true, '1']], 'the chat\'s tab heads the strip, alone at first, with its × as any tab: the Chat sidebar tab opens it again');
+  assert.deepEqual(await js(`const t = document.querySelector('#doc-head [data-key="chat"]'), s = getComputedStyle(t); return [t.getBoundingClientRect().height, s.paddingLeft, s.paddingRight, !!t.closest('.egroup').querySelector('.crumbs:not(:empty)')?.getClientRects().length]`),
     [28, '12px', '4px', false], 'it is an active editor tab: 28px, its × at its right end, and no breadcrumbs row (the chat has no path)');
   const [bellOnChat] = await boxes(['#sb-messages']);
   await js(`[...document.querySelectorAll('#grp-changes .scm-file')].find((f) => f.dataset.path === 'app/reminders.js').click()`);
@@ -507,7 +507,7 @@ step('a changed file opens its diff, side by side by default or one column; a cl
   await js(`${DIFF}.getModifiedEditor().setScrollTop(0)`);
   assert.deepEqual((await boxes(['#sb-messages']))[0], bellOnChat, 'another tab showing moves not the messages item');
   assert.equal(await js(`return !!document.querySelector('#view-diff > .view-head')?.getClientRects().length`), false, 'no header over the change');
-  assert.deepEqual(await js(`return [...document.querySelectorAll('.egroup.focus [data-action]')].map((b) => [b.dataset.action, b.textContent, !!b.closest('.tab-bar')])`),
+  assert.deepEqual(await js(`return [...document.querySelectorAll(':is(#doc-head, .egroup.focus) [data-action]')].map((b) => [b.dataset.action, b.textContent, !!b.closest('.tab-bar')])`),
     [['split', '', true], ['tabs', '', true], ['diff-view', 'vertical_split', false], ['diff-more', 'more_vert', false], ['diff-review', 'rate_review', false]], 'the strip holds Split, the tab list and New terminal only; the toggle shows side by side\'s icon; Discard sits behind ⋮ in the pill, Review beside it');
   assert.deepEqual(await js(`return [...document.querySelectorAll('.doc-tab:not([data-tab-kind="chat"])')].map((t) => [t.querySelector('[data-part=label]').textContent, t.querySelector('[data-part=note]').textContent, t.classList.contains('on'), getComputedStyle(t.querySelector('[data-part=label]')).fontStyle])`), [['reminders.js', 'Working Tree', true, 'italic']]);
   await click(ACT('diff-view'));
@@ -821,14 +821,14 @@ step('a new question arrives by itself and is answered in its own box: one choic
   assert.match(await js(`return [...document.querySelectorAll('#items .head')].at(-1).textContent`), /^Question 3Re-test passed · from the testerhelpQuestion 3warningWaiting for you/);
   await until('Q3 waits and the answer form is in the message', `waitingItems().map((w) => w.key).join() === 'Q3' && document.querySelector('#items > :last-child .answer-form')?.dataset.q === '3'`);
   await click('#sb-messages');
-  await until('the status bar\'s messages list the question', `[...document.querySelectorAll('[aria-label="Messages"][role=region] button')].some((b) => b.textContent.includes('Question 3'))`);
+  await until('the status bar\'s notifications list the question', `[...document.querySelectorAll('[aria-label="Notifications"][role=region] button')].some((b) => b.textContent.includes('Question 3'))`);
   await shot('12a-messages-popup');
   await click('#sb-messages');
-  await until('a second click closes the list', `!document.querySelector('[aria-label="Messages"][role=region]')`);
+  await until('a second click closes the list', `!document.querySelector('[aria-label="Notifications"][role=region]')`);
   await click('#sb-messages');
-  await until('open again', `!!document.querySelector('[aria-label="Messages"][role=region] button')`);
-  await js(`[...document.querySelectorAll('[aria-label="Messages"][role=region] button')].find((b) => b.textContent.includes('Question 3')).click()`);
-  await until('its row goes to the question, lit, and the list closes', `!document.querySelector('[aria-label="Messages"][role=region]') && [...document.querySelectorAll('#items .head')].at(-1).classList.contains('lit')`);
+  await until('open again', `!!document.querySelector('[aria-label="Notifications"][role=region] button')`);
+  await js(`[...document.querySelectorAll('[aria-label="Notifications"][role=region] button')].find((b) => b.textContent.includes('Question 3')).click()`);
+  await until('its row goes to the question, lit, and the list closes', `!document.querySelector('[aria-label="Notifications"][role=region]') && [...document.querySelectorAll('#items .head')].at(-1).classList.contains('lit')`);
   assert.deepEqual(await js(`return [...document.querySelectorAll('#items .answer-form .ask-choice')].map((l) => [l.querySelector('input').type, l.textContent])`), [['radio', 'Yes, stop it'], ['radio', 'No, leave it running']]);
   await click('#items .answer-form .ask-send');
   await until('nothing chosen yet: said inside the form, not under the message box', `document.querySelector('#items .answer-form .ask-error').textContent === 'Choose or type an answer first.' && !document.querySelector('#status').textContent.includes('Choose')`);
@@ -1620,7 +1620,7 @@ step('files open as tabs in VS Code\'s editor: a .js and a .yaml file are two ta
   await shot('notes-end-of-file-long');
   fs.rmSync(path.join(fx.repo, 'end-mark.txt'));
   await closeAllTabs();
-  await until('no tab but the chat\'s, the chat on screen', `document.querySelector('#view-chat').getClientRects().length > 0 && document.querySelectorAll('.egroup [role=tab]').length === 1`);
+  await until('no tab but the chat\'s, the chat on screen', `document.querySelector('#view-chat').getClientRects().length > 0 && document.querySelectorAll('#doc-head [role=tab]').length === 1`);
   for (const f of [jsFile, yaml, md]) fs.rmSync(f);
 });
 
@@ -2038,18 +2038,18 @@ step('settings pages: a preset\'s team is copied, edited and saved; a mistake sa
   await noBackButton('#view-settings');
   const sideNow = () => js(`const shows = (s) => !!document.querySelector(s)?.getClientRects().length;
     return [shows('#side-settings') ? 'settings' : document.querySelector('#side-name').textContent, [...document.querySelectorAll('#activity [aria-current]')].map((b) => b.dataset.id),
-      getComputedStyle(document.querySelector('#settings-open')).backgroundColor !== 'rgba(0, 0, 0, 0)', !!document.querySelector('.egroup [data-key="settings"]')]`);
+      getComputedStyle(document.querySelector('#settings-open')).backgroundColor !== 'rgba(0, 0, 0, 0)', !!document.querySelector('#doc-head [data-key="settings"]')]`);
   assert.deepEqual(await sideNow(), ['settings', [], true, true], 'the gear: Settings\' side bar, the gear alone lit');
   assert.ok(await js(`return document.querySelector('#side').getBoundingClientRect().right <= document.querySelector('#view-settings').getBoundingClientRect().left`), 'the side bar beside the page');
   await click('#activity nav [data-id="rules"]');
   await until('Rules in the side bar', async () => JSON.stringify(await sideNow()) === JSON.stringify(['Rules', ['rules'], false, true]));
   await click('#activity nav [data-id="code"]');
   await until('then Explorer, the Settings tab still open', async () => JSON.stringify(await sideNow()) === JSON.stringify(['Explorer', ['code'], false, true]));
-  await click('.egroup [data-key="settings"]');
+  await click('#doc-head [data-key="settings"]');
   await until('the Settings tab clicked again brings its side bar back', async () => JSON.stringify(await sideNow()) === JSON.stringify(['settings', [], true, true]));
   await click('#activity nav [data-id="code"]');
   await until('the part under Settings\' side bar, clicked, shows rather than folding the side bar', async () => JSON.stringify(await sideNow()) === JSON.stringify(['Explorer', ['code'], false, true]));
-  await click('.egroup [data-key="settings"]');
+  await click('#doc-head [data-key="settings"]');
   await until('and Settings again', async () => JSON.stringify(await sideNow()) === JSON.stringify(['settings', [], true, true]));
   assert.deepEqual(await js(`const dd = [...document.querySelectorAll('#view-settings [aria-haspopup=menu], #side-settings [aria-haspopup=menu]')];
     return [document.querySelectorAll('select').length, dd.length >= 1, dd.every((x) => x.lastElementChild.textContent === 'expand_more')]`), [0, true, true], 'no native select: every dropdown is the Material field with its chevron');
@@ -2442,10 +2442,10 @@ step('a control changing state moves nothing around it and keeps its own size', 
   await js(`[...document.querySelectorAll('#grp-changes .scm-file')].find((f) => f.dataset.path === 'app/reminders.js').click()`);
   await until('the diff', `!document.querySelector('#view-diff').hidden && ${DIFF}?.getLineChanges()?.length === 2`, 10000);
   const SWITCH = ACT('diff-view');
-  const head = [ACT('diff-review'), SWITCH, ACT('split'), ACT('tabs'), '.egroup.focus .tab-bar'];
+  const head = [ACT('diff-review'), SWITCH, ACT('split'), ACT('tabs'), '#doc-head'];
   const flip = () => click(SWITCH);
   await steady('diff-switch', head, flip, flip);
-  await steady('find-open', [ACT('diff-review'), SWITCH, '.egroup.focus .tab-bar'],
+  await steady('find-open', [ACT('diff-review'), SWITCH, '#doc-head'],
     async () => { await js(`${diffEd()}.focus()`); key('F', ['control']); }, () => js(`document.querySelector('#diff-body .find-widget [aria-label^="Close"]').click()`));
   await until('the editor\'s find closes', `!document.querySelector('#diff-body .find-widget.visible')`);
   const [two] = await boxes([SWITCH]);
@@ -2599,11 +2599,14 @@ step('the activity strip picks the side bar\'s part, each a drawing with its nam
 step('a coordinator message while another part is shown: the Chats icon counts it, the status bar says it with a way to the chat, and opening the chat clears the count', async () => {
   await openTab('code');
   fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), from: 'coordinator', kind: 'info', by: 'test', text: '**The build is green**\nAll checks pass.' })}\n`);
-  await until('the Chats icon counts it and the status bar says it', `document.querySelector('#activity [data-badge="chat"]').textContent === '1' && document.querySelector('#status').textContent.startsWith('New from the coordinator: The build is green')`, 10000);
+  await until('the Chats icon counts it and the bell has it unread', `document.querySelector('#activity [data-badge="chat"]').textContent === '1' && /unread/.test(document.querySelector('#sb-messages').getAttribute('aria-label'))`, 10000);
   assert.equal(await js(`return !!document.querySelector('#snackbar')`), false, 'no toast');
   await shot('chat-new-message');
-  await click('#status button');
-  await until('the chat in front, on Chats, the count gone', `S.view === 'chat' && S.layout.activity === 'chat' && !S.unread && document.querySelector('#activity [data-badge="chat"]').textContent === '' && document.querySelector('#status').textContent === ''`);
+  await click('#sb-messages');
+  await until('the panel lists it as a card, the bell read', `[...document.querySelectorAll('[aria-label="Notifications"][role=region] button')].some((b) => b.textContent.includes('The build is green')) && !/unread/.test(document.querySelector('#sb-messages').getAttribute('aria-label'))`);
+  await shot('notifications-panel');
+  await js(`[...document.querySelectorAll('[aria-label="Notifications"][role=region] button')].find((b) => b.textContent.includes('The build is green')).click()`);
+  await until('the chat in front, on Chats, the count gone, the panel closed', `S.view === 'chat' && S.layout.activity === 'chat' && !S.unread && document.querySelector('#activity [data-badge="chat"]').textContent === '' && !document.querySelector('[aria-label="Notifications"][role=region]')`);
   await shot('chat-new-message-opened');
 });
 

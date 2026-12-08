@@ -29,7 +29,7 @@ module.exports = (step, T) => {
     await T.until('its diagram is drawn', `document.querySelector('.view-taskdoc figure.mermaid img.on')?.naturalWidth > 0`, 20000);
     assert.match(await T.text('.view-taskdoc .fv-md .doc-meta'), /builder · 11-28 03:30/);
     assert.deepEqual(await T.js(`const acts = [...document.querySelectorAll('.egroup.focus .page-actions :is([data-action^="taskdoc-"], [data-act^="taskdoc-"])')];
-      return [[...document.querySelectorAll('.egroup.focus .tab-bar [data-action]')].map((b) => b.dataset.action), acts.map((t) => (t.dataset.action || t.dataset.act) + ':' + t.querySelector('.icon')?.textContent), document.querySelector('.view-taskdoc .title-line input').readOnly]`),
+      return [[...document.querySelectorAll('#doc-head [data-action]')].map((b) => b.dataset.action), acts.map((t) => (t.dataset.action || t.dataset.act) + ':' + t.querySelector('.icon')?.textContent), document.querySelector('.view-taskdoc .title-line input').readOnly]`),
       [['split', 'tabs'], ['taskdoc-comments:rate_review', 'taskdoc-edit:edit'], true], 'a comments button and the pencil float at the doc\'s bottom right, no eye; the title reads until clicked');
     await T.js(`[...document.querySelectorAll('.view-taskdoc .title-line input')].find((i) => i.offsetParent).focus()`);
     assert.equal(await T.js(`return [...document.querySelectorAll('.view-taskdoc .title-line input')].find((i) => i.offsetParent).readOnly`), false, 'clicking the title turns it into a box to rename it');
@@ -133,9 +133,9 @@ module.exports = (step, T) => {
     const text = ['**ai_sloth: where things are**', '**What happened:**', `- See comment:${info} and doc:design-notes.`, '**Nothing needed**'].join('\n');
     fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), `${JSON.stringify({ at: new Date().toISOString(), from: 'coordinator', kind: 'info', text, report: null, by: 'test' })}\n`);
     await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
-    await T.until('the links show', `document.querySelectorAll('#chat button.ref').length >= 2`, 20000);
+    await T.until('the links show', `['doc:design-notes', 'comment:${info}'].every((r) => [...document.querySelectorAll('#chat button.ref')].some((e) => e.dataset.ref === r))`, 20000);
     await T.js(`[...document.querySelectorAll('#chat button.ref')].find((e) => e.dataset.ref === 'doc:design-notes').click()`);
-    await T.until('the doc is in front', `document.querySelector('.egroup.focus .doc-tab.on')?.dataset.key === '${TABKEY}'`, 10000);
+    await T.until('the doc is in front', `document.querySelector('#doc-head .doc-tab.on')?.dataset.key === '${TABKEY}'`, 10000);
     await T.js(`document.querySelector('.egroup [data-tab-kind="chat"]')?.click()`);
     await T.js(`G.forEach((g) => { if (g.codeKey === 'file:${FILE}') g.code.setPosition({ lineNumber: 1, column: 1 }); }); return 1`);
     await T.js(`[...document.querySelectorAll('#chat button.ref')].find((e) => e.dataset.ref === 'comment:${info}').click()`);

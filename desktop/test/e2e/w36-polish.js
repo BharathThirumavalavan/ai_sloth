@@ -2,7 +2,7 @@ const { drawnRgb } = require('../drive');
 
 module.exports = (step, T) => {
   const { assert } = T;
-  const CHAT = '.egroup [data-key="chat"]';
+  const CHAT = '#doc-head [data-key="chat"]';
   const lightness = (sel, prop) => T.js(`const m = ${drawnRgb}(getComputedStyle(document.querySelector('${sel}')).${prop}).match(/\\d+/g).map(Number);
     return (0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]) / 255`);
   const within = (inner, outer) => T.js(`const a = document.querySelector('${inner}').getBoundingClientRect(), b = document.querySelector('${outer}').getBoundingClientRect();
@@ -149,7 +149,7 @@ module.exports = (step, T) => {
     await T.js(`Settings.open('appearance')`);
     await T.until('the Appearance page', `document.querySelector('#view-settings h1')?.textContent === 'Appearance'`);
     await T.sleep(400);
-    assert.ok(await within('.egroup.focus .doc-tabs > .on', '.egroup.focus .doc-tabs'), 'the active tab is whole in the strip');
+    assert.ok(await within('#doc-head .doc-tabs .on', '#doc-head .doc-tabs'), 'the active tab is whole in the strip');
     assert.ok(await T.js(`const p = document.querySelector('[data-preview]'), r = p.getBoundingClientRect(); return [...p.children].every((c) => c.getBoundingClientRect().right <= r.right + 1)`), 'every preview part is inside its box');
     await T.shot('w36-narrow-appearance');
     await T.size(...was);

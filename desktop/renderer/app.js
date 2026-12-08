@@ -4,6 +4,7 @@ const { markdown, inline, ansi, markColour, onLight, hm, firstChange } = window.
 const $ = (s) => document.querySelector(s);
 const msg = $('#msg');
 
+const warnIcon = () => M3.icon('warning', { size: 16 });
 const STATES = { working: ['●', 'running'], idle: ['○', 'idle'], waiting: ['●', 'asks you'], stopped: ['●', 'stopped'] };
 const CARD_STATES = { waiting: ['pending', 'waiting for you'], approved: ['check_circle', 'Approved'], used: ['check_circle', 'Approved and done'], change: ['edit', 'Change asked'],
   rejected: ['cancel', 'Rejected'], replaced: ['history', 'Replaced'], invalid: ['error', 'Not a valid card'] };
@@ -180,8 +181,9 @@ function status(text, kind = '', action) {
   const el = $('#status'), role = STATUS_ROLE[kind] || 'info', icon = STATUS_ICON[role];
   S.statusKind = el.className = kind;
   S.statusOf = null;
-  el.replaceChildren(...(Array.isArray(text) ? text : [text || '']));
+  el.replaceChildren(h('span', { class: 'min-w-0 truncate' }, ...(Array.isArray(text) ? text : [text || ''])));
   const said = el.title = el.textContent;
+  if (!said) el.replaceChildren();
   if (said && icon) el.prepend(M3.icon(icon, { size: 14 }));
   const run = () => { status(''); action?.onAction?.(); };
   if (said) el.dataset.role = role; else delete el.dataset.role;
@@ -189,7 +191,6 @@ function status(text, kind = '', action) {
   if (said) el.append(h('button', { type: 'button', class: 'sb-x', 'aria-label': 'Close', title: 'Close', onclick: (e) => { e.stopPropagation(); status(''); } }));
   el.onclick = said ? (e) => { if (!e.target.closest('button')) { if (action) run(); else Statusbar.toggleMessages(); } } : null;
   clearTimeout(statusTimer);
-  if (said && kind) Statusbar.remember({ role, icon: action?.icon || icon, text: said, onClick: action?.onAction });
   if (action) Tabs.paint();
   if (said) M3.motion.fadeIn(el);
   if (said && role !== 'fail') statusTimer = setTimeout(() => M3.motion.fadeOut(el).then(() => { if (el.title === said) status(''); }), action?.ms || 3000);
@@ -257,12 +258,12 @@ function paintTop() {
   const notices = Object.entries(S.team?.team || {}).filter(([r, m]) => m.notice && S.noticeHidden[`${st.issue}:${r}`] !== m.notice).map(([r, m]) => [r, m.notice]);
   const stepWorking = Object.values(S.team?.team || {}).some((m) => m.step && m.state === 'working');
   keyed($('#alerts'), [roles, S.team?.ok, S.team?.team?.coordinator?.state, stepWorking, roleName('coordinator'), !S.team, restart, notices, st.settings_problem, S.restartAsk], () => [
-    st.settings_problem ? h('div', { class: 'alert-amber', title: 'ai_sloth settings says where the settings file is and what it may hold', text: `⚠ A setting cannot be used, so the usual steps and side bar show. ${st.settings_problem}` }) : null,
-    notices.map(([r, notice]) => h('div', { class: 'alert-amber gap-1', 'data-notice': r }, h('span', { class: 'min-w-0 flex-1', text: `⚠ The ${r}'s own screen says: ${notice}` }),
+    st.settings_problem ? h('div', { class: 'alert-amber flex items-center gap-1', title: 'ai_sloth settings says where the settings file is and what it may hold' }, warnIcon(), `A setting cannot be used, so the usual steps and side bar show. ${st.settings_problem}`) : null,
+    notices.map(([r, notice]) => h('div', { class: 'alert-amber flex items-center gap-1', 'data-notice': r }, warnIcon(), h('span', { class: 'min-w-0 flex-1', text: `The ${r}'s own screen says: ${notice}` }),
       M3.iconButton({ icon: 'close', label: 'Hide this warning', onClick: () => { S.noticeHidden[`${st.issue}:${r}`] = notice; paintTop(); } }))),
     roles.map((r) => M3.tooltip(withId(M3.statusChip({ role: 'warn', label: `The ${r} waits for your answer.`, onClick: () => showPeek(r) }), null, { class: 'self-start' }), 'Click to see it')),
     !S.team ? h('div', { class: 'alert-dim', text: '… checking the team' })
-      : !S.team.ok ? h('div', { class: 'alert-red', text: '⚠ The sessions cannot be reached: the team\'s state is unknown and lines cannot be sent.' })
+      : !S.team.ok ? h('div', { class: 'alert-red flex items-center gap-1' }, warnIcon(), 'The sessions cannot be reached: the team\'s state is unknown and lines cannot be sent.')
         : S.team.team.coordinator?.state === 'stopped' && !stepWorking && h('div', { class: 'alert-red' }, ...(S.restartAsk?.role === 'coordinator'
           ? [`Restart ${roleName('coordinator')}? It keeps its history.`, ...confirmBtns(`Yes, restart ${roleName('coordinator')}`, { onclick: () => restartCoordinator(true) }, { onclick: () => restartCoordinator(false) })]
           : [`■ ${roleName('coordinator')} is stopped. `,
@@ -288,11 +289,11 @@ function announceWaiting() {
   const waits = waitingItems();
   const fresh = S.announced ? waits.filter((w) => !S.announced.has(w.key)) : [];
   S.announced = new Set(waits.map((w) => w.key));
-  for (const w of fresh) Statusbar.remember({ role: w.role, icon: w.glyph, text: w.detail ? `${w.title}: ${w.detail}` : w.title, onClick: w.go });
+  for (const w of fresh.slice(0, -1)) Statusbar.remember({ source: 'waiting', icon: w.glyph, title: w.title, text: w.detail, onClick: w.go });
   const last = fresh.at(-1);
   if (!last) return;
-  if (last.perm) Statusbar.desktop({ title: 'Permission needed', body: last.perm.what || last.perm.tool, buttons: ['Allow', 'Deny'], onClick: last.go, onButton: (i) => answerPerm(last.perm, i === 0 ? 'allow' : 'deny') });
-  else Statusbar.desktop({ title: last.title, body: last.detail, onClick: last.go });
+  if (last.perm) Statusbar.desktop({ source: 'waiting', icon: 'key', title: 'Permission needed', body: last.perm.what || last.perm.tool, buttons: ['Allow', 'Deny'], onClick: last.go, onButton: (i) => answerPerm(last.perm, i === 0 ? 'allow' : 'deny') });
+  else Statusbar.desktop({ source: 'waiting', icon: last.glyph, title: last.title, body: last.detail, onClick: last.go });
 }
 
 const itemKey = (it) => (it.type === 'plan' ? `plan|${it.at}|${it.version}` : it.type === 'permission' ? `permission|${it.at}|${it.id}` : it.type === 'card' ? `card|${it.at}|${it.card}|${it.version}` : it.type === 'report' ? `report|${it.at}|${it.report}`
@@ -349,7 +350,7 @@ function buildItem(it) {
   }
   if (it.type === 'said') {
     return { el: h('div', { class: 'item said', 'data-at': it.at || null }, h('div', { class: 'said-label px-1 text-label-small text-on-surface-variant' }, 'The coordinator said', h('span', { class: 'msg-time', text: ` · ${hm(it.at)}` })),
-      M3.messageBubble({ from: 'agent', content: h('div', { class: 'note-body md text-body-small' }, md(it.text)) })) };
+      M3.messageBubble({ from: 'agent', content: trimLong(h('div', { class: 'note-body md text-body-small' }, md(it.text))) })) };
   }
   const badge = withId(M3.statusBadge({ role: 'fail', icon: null, small: true }), null, { class: 'mr-2', hidden: true });
   const head = h('div', { class: 'head' }, h('span', { class: 'dot' }), h('span', { class: 'title' }, badge, it.title), h('span', { class: 'meta' }),
@@ -358,9 +359,9 @@ function buildItem(it) {
     onClick: async () => { const r = await api.call('qa_forward', { n: Number(String(it.msg).slice(1)) }); status(r.ok ? 'Sent to the step.' : r.status || 'Not sent.', r.ok ? 'ok' : 'bad'); } });
   return { head, el: h('div', { class: `item note${qa ? ' note-qa border-0 border-l-2 border-solid border-primary pl-2' : ''}`, 'data-at': it.at || null, 'data-from': it.from || null },
     qa && h('div', { class: 'said-label px-1 text-label-small text-primary', text: 'Q&A agent' }), it.asked && h('div', { class: 'asked', text: `You asked: "${it.asked}"` }), head,
-    noteBody(h('div', { class: 'note-body md' }, md(it.body), it.mermaid && md(`\`\`\`mermaid\n${it.mermaid}\n\`\`\``),
+    trimLong(noteBody(h('div', { class: 'note-body md' }, md(it.body), it.mermaid && md(`\`\`\`mermaid\n${it.mermaid}\n\`\`\``),
       it.picture && h('div', { class: 'note-picture', role: 'button', tabindex: 0, title: 'Click to see it larger' }),
-      it.files?.length ? thumbs(it.files) : null, it.report && h('p', {}, 'Full report: ', link(it.report, it.report)))),
+      it.files?.length ? thumbs(it.files) : null, it.report && h('p', {}, 'Full report: ', link(it.report, it.report))))),
     toStep || null, h('div', { class: 'answer' })) };
 }
 
@@ -371,6 +372,18 @@ function noteBody(body) {
       rows: [...t.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((td) => h('span', {}, ...td.childNodes))) }), null, { class: 'table-scroll w-fit rounded-medium bg-surface-container-low' }));
   }
   return body;
+}
+
+function trimLong(body) {
+  body.classList.add('trimmed');
+  const all = M3.button({ label: 'Show all', variant: 'text', size: 28, onClick: () => all.setLabel(body.classList.toggle('trimmed') ? 'Show all' : 'Show less') });
+  const more = h('div', { class: 'trim-foot', hidden: true }, h('span', { text: 'Trimmed: this message is longer than shown.' }), all);
+  new ResizeObserver(() => {
+    if (!body.classList.contains('trimmed')) return;
+    more.hidden = body.scrollHeight <= body.clientHeight + 4;
+    body.classList.toggle('cut', !more.hidden);
+  }).observe(body);
+  return h('div', { class: 'trim-wrap' }, body, more);
 }
 
 function paintHead({ head, it, el }) {
@@ -514,19 +527,18 @@ function paintItems() {
   paintStep();
 }
 
-const chatSeen = () => document.hasFocus() && chatShown() && (!S.layout.sideOpen || S.layout.activity === 'chat');
+const chatSeen = () => document.hasFocus() && chatShown();
 function newMessages(items) {
   const said = items.filter((it) => it.type === 'note' || it.type === 'said');
   if (!said.length || chatSeen()) return;
   S.unread = (S.unread || 0) + said.length;
   paintChatBadge();
   const it = said.at(-1), what = it.title || String(it.text).split('\n')[0], who = it.from || 'coordinator';
-  status(`New from the ${who}: ${what}`, 'info', { action: 'Open chat', icon: 'chat', ms: 8000, onAction: showChat });
-  Statusbar.desktop({ title: `${S.st?.stages?.[S.st.stage] || who} replied`, body: what, onClick: showChat });
+  Statusbar.desktop({ source: 'chat', icon: 'forum', title: `${S.st?.stages?.[S.st.stage] || who} replied`, body: what, buttons: ['Open chat'], onClick: showChat, onButton: showChat });
 }
 const readChat = () => { if (S.unread && chatSeen()) { S.unread = 0; paintChatBadge(); } };
 const paintChatBadge = () => {
-  railBadge('chat', S.unread ? M3.countBadge({ count: S.unread, role: 'secondary', label: `${S.unread} new in the chat` })
+  railBadge('chat', S.unread ? M3.countBadge({ count: S.unread, role: 'attention', label: `${S.unread} new in the chat` })
     : S.working && M3.countBadge({ role: 'success', label: 'a session is running' }));
   if (S.layout) paintTabs();
 };
@@ -628,6 +640,7 @@ function paintSideBar() {
 }
 
 function setLayout(next) {
+  next = Layout.tidy(next);
   S.layout = next;
   prefs.layout = { ...prefs.layout, [S.info.issue]: next };
   savePrefs();
@@ -749,7 +762,10 @@ function markCurrent() {
   document.querySelectorAll('#side .scm-file').forEach((el) => el.classList.toggle('current', el.dataset.file === file));
   document.querySelectorAll('#side .card').forEach((el) => el.classList.toggle('current', !!S.role && el.dataset.role === S.role));
   for (const paint of ['paintTaskDocs', 'paintRulesSide', 'paintNoteKinds']) if (typeof globalThis[paint] === 'function') globalThis[paint]();
+  dropStalePick();
 }
+const dropStalePick = () => { if (!document.querySelector('.sg-box') && typeof CSS !== 'undefined' && CSS.highlights) CSS.highlights.delete('sg-pick'); };
+addEventListener('pointerdown', () => setTimeout(dropStalePick));
 
 function secretMark(shared) {
   const s = h('span', { class: 'mark', 'data-kind': shared ? 'shared' : 'own', 'aria-hidden': 'true' });
@@ -1205,11 +1221,10 @@ function wire() {
   $('#view-pad .fv-float').append(S.finds.pad.bar);
   $('#chat-find').append(S.finds.chat.bar);
   S.filesTree = Files.tree($('#grp-files'), {
-    load: filesLevel, onOpen: (path) => openFile(path), onMenu: fileMenu, onMove: dropFile,
-    onFoldersChange: (folders) => api.files.watch(folders),
+    load: filesLevel, onOpen: (path) => openFile(path), onMenu: fileMenu, onMove: dropFile, onRename: renameFile,
   });
-  api.files.onChanged((paths) => { S.filesTree?.refresh(paths); Scm.changed(); });
-  addEventListener('sloth:scm-updated', () => refreshTeam(true));
+  api.files.onChanged((paths) => { S.filesTree?.refresh(paths); diskChanged(paths); Scm.changed(); });
+  addEventListener('sloth:scm-updated', () => { refreshTeam(true); refreshDiffs(); });
   addEventListener('sloth:scm-refresh-needed', () => Scm.refresh().finally(Scm.refreshed));
   document.querySelectorAll('.group').forEach(wireFold);
   document.querySelectorAll('button.add[title], button.icon-btn[title]').forEach((b) => M3.tooltip(b, b.title));

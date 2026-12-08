@@ -191,8 +191,9 @@ for name, path in (("a path that leads outside the repository", "../../outside.t
     check(f"diff: {name} is refused in words, as a new file too", bridge.diff("g", G, B, path, "A"), {"error": f"{path} is outside this folder, so it is not shown."})
     check(f"diff: {name} is not read by the terminal app's reader either", bridge.R.file_diff(B, path, "A"), "")
 check("diff: a letter that is not a kind of change is refused", bridge.diff("g", G, B, "a.txt", "--output=x"), {"error": "not a kind of change this window knows"})
-check("diff: a file named like a secret is locked, as on the file page", bridge.diff("g", G, B, "deploy.pem", "A"),
-      {"error": "deploy.pem is not shown: it looks like a key (a key file, or something in .ssh, .aws or .gnupg)."})
+KEY_HIDDEN = f"Content hidden: deploy.pem is not shown because {bridge.FT.LOCKED_WHY}."
+check("diff: a file named like a secret shows no content, as on the file page", bridge.diff("g", G, B, "deploy.pem", "A"),
+      {"error": KEY_HIDDEN})
 check("diff: a changed settings file shows as it is, no dots (only the user sees the window)", bridge.diff("g", G, B, "settings.yml", "A")["one"],
       [(1, "+", "name: reminders", 1), (2, "+", "password: abcdefgh#TAIL", 2)])
 screen("b-coordinator", NUMBERED)
@@ -770,11 +771,11 @@ SG.mkdir()
 (SG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(SR)}}))
 check("scm: no upstream, nothing ahead or behind", [bridge.scm("g", SG)["repos"][0][k] for k in ("ahead", "behind")], [0, 0])
 sgit("branch", "-q", "-u", "feature")
-check("scm: the branch, its short path, the commits ahead of its upstream, the staged files (a rename with its old name) and the changes on disk (a file staged and changed again in both); a key file is left out",
+check("scm: the branch, the main checkout of a worktree, the commits ahead of its upstream, the staged files (a rename with its old name) and the changes on disk (a file staged and changed again in both); a key file is listed too",
       bridge.call("g", SG, "scm", {}),
-      {"repos": [{"repo": str(SR), "name": "repo", "short": "…/scm", "branch": "main", "detached": False, "upstream": "feature", "state": "", "message": "", "worktree": False, "ahead": 2, "behind": 0,
+      {"repos": [{"repo": str(SR), "name": "repo", "branch": "main", "detached": False, "upstream": "feature", "state": "", "message": "", "worktree": False, "main": "", "ahead": 2, "behind": 0,
                   "staged": [{"path": "renamed.txt", "letter": "R", "from": "old.txt"}, {"path": "staged.txt", "letter": "M"}],
-                  "files": [{"path": "gone.txt", "letter": "D"}, {"path": "mod.txt", "letter": "M"}, {"path": "staged.txt", "letter": "M"}, {"path": "new.txt", "letter": "U"}]}]})
+                  "files": [{"path": "gone.txt", "letter": "D"}, {"path": "mod.txt", "letter": "M"}, {"path": "staged.txt", "letter": "M"}, {"path": "deploy.pem", "letter": "U"}, {"path": "new.txt", "letter": "U"}]}]})
 sgit("branch", "-q", "--unset-upstream")
 (SR / ".git").chmod(0)
 try:
@@ -812,6 +813,12 @@ check("diff: an untracked file against nothing; a deleted one against nothing af
       [sides(bridge.diff("g", SG, str(SR), "new.txt", "U", stage="changes")), sides(bridge.diff("g", SG, str(SR), "gone.txt", "D", stage="changes"))],
       [("", "new\n", 1, 0, False), ("bye\n", "", 0, 1, False)])
 check("diff: a staged rename's new name against HEAD", sides(bridge.diff("g", SG, str(SR), "renamed.txt", "R", stage="staged")), ("", "old\n", 1, 0, False))
+check("diff: a staged rename given its old name compares HEAD's old file, so nothing shows as new",
+      sides(bridge.diff("g", SG, str(SR), "renamed.txt", "R", stage="staged", old="old.txt")),
+      ("old\n", "old\n", 0, 0, False))
+check("diff: a rename in a commit given its old name compares the old file",
+      sides(bridge.diff("g", SG, str(SR), "b.txt", "R", commit=WORK, old="a.txt")),
+      ("alpha\nbeta\ngamma\n", "alpha\nbeta\ngamma\n", 0, 0, False))
 check("diff: a commit against its first parent; a first commit against nothing",
       [sides(bridge.diff("g", SG, str(SR), "keep.txt", commit=WORK)), sides(bridge.diff("g", SG, str(SR), "mod.txt", "A", commit=ROOT_C))],
       [("k\n", "k\nmore\n", 1, 0, False), ("", "one\n", 1, 0, False)])
@@ -821,8 +828,7 @@ check("diff: the old fields are all still there", sorted(bridge.diff("g", SG, st
 check("diff: what is not a part, a commit, or a file the page shows is refused",
       [bridge.diff("g", SG, str(SR), "mod.txt", stage="all"), bridge.diff("g", SG, str(SR), "mod.txt", commit="HEAD~1"),
        bridge.diff("g", SG, str(SR), "deploy.pem", "U", stage="changes")],
-      [{"error": "not a part of the Source Control view this window knows"}, {"error": "not a commit of this repository"},
-       {"error": "deploy.pem is not shown: it looks like a key (a key file, or something in .ssh, .aws or .gnupg)."}])
+      [{"error": "not a part of the Source Control view this window knows"}, {"error": "not a commit of this repository"}, {"error": KEY_HIDDEN}])
 check("search and replace reach the task's folder through the bridge",
       (bridge.call("g", SG, "search", {"query": "s3"})["results"], bridge.call("g", SG, "replace", {"path": "mod.txt", "query": "two", "replacement": "2"}),
        (SR / "mod.txt").read_text(), bridge.call("g", SG, "search", {"query": "x", "include": ".git"})["count"]),
@@ -863,9 +869,9 @@ check("commit: an empty message and nothing changed are refused with a reason",
 (MINE / "b.txt").write_text("b\n")
 (MINE / "a.txt").write_text("a2\n")
 (MINE / "deploy.pem").write_text("not a real key\n")
-check("commit: every change the view shows, with the message; a key file it hides stays out",
+check("commit: every change the view shows, with the message; a key-like file too, as git status lists it",
       (act("scm_commit", message="add b"), ggit(MINE, "log", "-1", "--format=%s"), ggit(MINE, "status", "--porcelain")),
-      ({"ok": True, "status": "mine: committed."}, "add b", "?? deploy.pem"))
+      ({"ok": True, "status": "mine: committed."}, "add b", ""))
 check("push: to the branch's upstream, git's last line as the status", (act("scm_push")["status"].startswith("mine: pushed. "), ggit(BARE, "log", "-1", "--format=%s", "main")), (True, "add b"))
 other_commits("from-other")
 ggit(OTHER, "push", "-q", "origin", "HEAD:refs/heads/gone")
@@ -904,10 +910,9 @@ check("branches: the one checked out, local ones then remote ones, no origin/HEA
       act("scm_branches"), {"current": "feature/x", "branches": [{"name": "feature/x", "remote": False}, {"name": "main", "remote": False},
                                                                 {"name": "origin/feature/x", "remote": True}, {"name": "origin/main", "remote": True}, {"name": "origin/side", "remote": True}], "tags": []})
 (MINE / "a.txt").write_text("wip\n")
-check("checkout: an unknown branch, and any over changes not committed, are refused; the changes stay",
-      (act("scm_checkout", branch="--orphan"), act("scm_checkout", branch="main"), (MINE / "a.txt").read_text()),
-      ({"ok": False, "status": "Not checked out: the repository has no such branch."},
-       {"ok": False, "dirty": True, "status": "Not checked out: mine has changes not committed. Stash them, then check out main."}, "wip\n"))
+check("checkout: an unknown branch is refused; over changes git can carry, git checks out and the changes stay",
+      (act("scm_checkout", branch="--orphan"), act("scm_checkout", branch="main")["ok"], (MINE / "a.txt").read_text(), act("scm_checkout", branch="feature/x")["ok"]),
+      ({"ok": False, "status": "Not checked out: the repository has no such branch."}, True, "wip\n", True))
 check("stash with a message; listed by hash, newest first", (act("scm_stash", message="wip")["ok"], [s["subject"] for s in act("scm_stashes")["stashes"]]), (True, ["On feature/x: wip"]))
 check("checkout of a remote branch makes a local branch that tracks it",
       (act("scm_checkout", branch="origin/side")["status"], ggit(MINE, "rev-parse", "--abbrev-ref", "@{upstream}")), ("mine: checked out side.", "origin/side"))
@@ -1075,7 +1080,8 @@ check("Create Worktree: a new folder on a new branch, or on a tag; a relative pa
 WTG = D / "sloth-gitmore-wt"
 WTG.mkdir()
 (WTG / "group.json").write_text(json.dumps({"roles": ["coordinator"], "cwd": {"coordinator": str(WT2)}}))
-check("a worktree's repository says it is one; the main one does not", (bridge.scm("g", WTG)["repos"][0]["worktree"], view()["worktree"]), (True, False))
+check("a worktree's repository says it is one and names its main checkout, to sit under it; the main one does not",
+      ([bridge.scm("g", WTG)["repos"][0][k] for k in ("worktree", "main")], [view()[k] for k in ("worktree", "main")]), ([True, str(WM)], [False, ""]))
 write(WT, "dirty.txt", "x\n")
 dirty = w("scm_worktree_remove", path=str(WT))
 check("Delete Worktree: one with changes asks for force, then goes; the main one is never deleted",
@@ -1107,6 +1113,8 @@ check("a rebase stopped for conflicts: the state and the branch it is on say so,
       ((view()["state"], view()["branch"], view()["detached"]), w("scm_commit", message="x")["status"], w("scm_rebase_abort")["ok"], view()["state"], w("scm_rebase_abort")["status"]),
       (("rebase", "clash", True), "Not committed: resolve the conflicts first.", True, "", "Not aborted: no rebase is in progress."))
 w("scm_rebase", ref="main")
+check("a stopped rebase offers the message of the commit it replays, and lists the clash as a conflict",
+      (view()["message"], [(f["path"], f["letter"]) for f in view()["files"]]), ("clash", [("f.txt", "C")]))
 write(WM, "f.txt", "both\n")
 w("scm_stage", paths=["f.txt"])
 os.environ["GIT_EDITOR"] = "false"
@@ -1156,9 +1164,9 @@ groups = lambda: {k: [f["letter"] + " " + f["path"] for f in bridge.scm("g", RG)
 (RA / "deploy.pem").write_text("not a real key\n")
 check("stage: a modified file and an untracked one move to Staged Changes; the rest stays in Changes",
       (row("scm_stage", paths=["one.txt", "new.txt"]), groups()),
-      ({"ok": True, "status": "repo: staged."}, {"staged": ["A new.txt", "M one.txt"], "files": ["M two.txt"]}))
-check("stage, unstage and discard: only files of that group; a key file the view hides, a path not listed, or no list are refused",
-      [row("scm_stage", paths=["deploy.pem"])["status"], row("scm_unstage", paths=["two.txt"])["status"], row("scm_discard", paths="two.txt")["status"],
+      ({"ok": True, "status": "repo: staged."}, {"staged": ["A new.txt", "M one.txt"], "files": ["M two.txt", "U deploy.pem"]}))
+check("stage, unstage and discard: only files of that group; a path not listed, or no list are refused",
+      [row("scm_stage", paths=["nope.txt"])["status"], row("scm_unstage", paths=["two.txt"])["status"], row("scm_discard", paths="two.txt")["status"],
        row("scm_discard", paths=[])["status"], (RA / "deploy.pem").exists()],
       ["Not staged: that file is no longer in Changes.", "Not unstaged: that file is no longer in Staged Changes.",
        "Not discarded: that file is no longer in Changes.", "Not discarded: that file is no longer in Changes.", True])
@@ -1212,35 +1220,31 @@ check("Stage block takes the block where the diff view shows it, even where git 
       (True, True))
 check("unstage: back to Changes, the file on disk as it was",
       (row("scm_unstage", paths=["new.txt"]), groups(), (RA / "new.txt").read_text()),
-      ({"ok": True, "status": "repo: unstaged."}, {"staged": ["M one.txt"], "files": ["M two.txt", "U new.txt"]}, "new\n"))
+      ({"ok": True, "status": "repo: unstaged."}, {"staged": ["M one.txt"], "files": ["M two.txt", "U deploy.pem", "U new.txt"]}, "new\n"))
 check("commit with something staged commits only that; the other changes stay",
       (row("scm_commit", message="one only")["ok"], ggit(RA, "log", "-1", "--format=%s"), ggit(RA, "show", "--name-only", "--format=", "HEAD"), groups()),
-      (True, "one only", "one.txt", {"staged": [], "files": ["M two.txt", "U new.txt"]}))
+      (True, "one only", "one.txt", {"staged": [], "files": ["M two.txt", "U deploy.pem", "U new.txt"]}))
 (RA / "three.txt").write_text("3 changed\n")
 row("scm_stage", paths=["three.txt"])
 (RA / "three.txt").write_text("3 changed again\n")
 check("discard a modified file: the disk goes back to the index, so a staged change stays staged",
       (row("scm_discard", paths=["two.txt", "three.txt"]), (RA / "two.txt").read_text(), (RA / "three.txt").read_text(), groups()),
-      ({"ok": True, "status": "repo: discarded."}, "2\n", "3 changed\n", {"staged": ["M three.txt"], "files": ["U new.txt"]}))
+      ({"ok": True, "status": "repo: discarded."}, "2\n", "3 changed\n", {"staged": ["M three.txt"], "files": ["U deploy.pem", "U new.txt"]}))
 check("discard an untracked file deletes it",
       (row("scm_discard", paths=["new.txt"]), (RA / "new.txt").exists(), groups()),
-      ({"ok": True, "status": "repo: discarded."}, False, {"staged": ["M three.txt"], "files": []}))
+      ({"ok": True, "status": "repo: discarded."}, False, {"staged": ["M three.txt"], "files": ["U deploy.pem"]}))
 row("scm_unstage", paths=["three.txt"])
 (RA / "two.txt").write_text("2 again\n")
-check("commit with nothing staged commits every change the view shows, as before; the key file stays out",
-      (row("scm_commit", message="everything")["ok"], sorted(ggit(RA, "show", "--name-only", "--format=", "HEAD").split("\n")), ggit(RA, "status", "--porcelain")),
-      (True, ["three.txt", "two.txt"], "?? deploy.pem"))
+check("commit with nothing staged commits every change git status lists, a key-like file too; its diff stays hidden",
+      (row("scm_commit", message="everything")["ok"], sorted(ggit(RA, "show", "--name-only", "--format=", "HEAD").split("\n")), ggit(RA, "status", "--porcelain"),
+       bridge.diff("g", RG, str(RA), "deploy.pem", "A", commit=ggit(RA, "rev-parse", "HEAD"))),
+      (True, ["deploy.pem", "three.txt", "two.txt"], "", {"error": KEY_HIDDEN}))
 (RA / "one.txt").write_text("1 again\n")
-ggit(RA, "add", "one.txt", "deploy.pem")
-check("commit refuses when a key file the view hides is staged with the rest; nothing is committed",
-      (row("scm_commit", message="with key"), ggit(RA, "log", "-1", "--format=%s")),
-      ({"ok": False, "status": "Not committed: deploy.pem looks like a key and is staged. Unstage it in a terminal first."}, "everything"))
-ggit(RA, "reset", "-q")
 (RA / "node_modules").mkdir()
 (RA / "node_modules" / "dep.js").write_text("dep\n")
 (RA / "outside").symlink_to(D)
 ggit(RA, "add", "one.txt", "node_modules/dep.js", "outside")
-check("commit's key check is the name rule alone: a staged node_modules file and a link leading outside go in with the rest",
+check("commit: a staged node_modules file and a link leading outside go in with the rest",
       (row("scm_commit", message="deps", only="staged")["ok"], sorted(ggit(RA, "show", "--name-only", "--format=", "HEAD").split("\n"))), (True, ["node_modules/dep.js", "one.txt", "outside"]))
 (RA / "one.txt").write_text("1 changed\n")
 (RA / "loose.txt").write_text("loose\n")
@@ -1267,14 +1271,15 @@ star_groups = lambda: {k: [f["letter"] + " " + f["path"] for f in bridge.scm("g"
 (ST / "a.txt").write_text("a2\n")
 (ST / "deploy.pem").write_text("not a real key\n")
 check("a file named *: Stage stages only it",
-      (star("scm_stage", paths=["*"])["ok"], star_groups()), (True, {"staged": ["A *"], "files": ["M a.txt"]}))
+      (star("scm_stage", paths=["*"])["ok"], star_groups()),
+      (True, {"staged": ["A *"], "files": ["M a.txt", "U deploy.pem"]}))
 star("scm_stage", paths=["a.txt"])
 check("a file named *: Unstage unstages only it",
-      (star("scm_unstage", paths=["*"])["ok"], star_groups()), (True, {"staged": ["M a.txt"], "files": ["U *"]}))
+      (star("scm_unstage", paths=["*"])["ok"], star_groups()), (True, {"staged": ["M a.txt"], "files": ["U *", "U deploy.pem"]}))
 star("scm_unstage", paths=["a.txt"])
-check("a file named *: Commit of everything takes it and a.txt, never the key file",
+check("a file named *: Commit of everything takes it, a.txt and the key-like file",
       (star("scm_commit", message="star")["ok"], sorted(ggit(ST, "show", "--name-only", "--format=", "HEAD").split("\n")), ggit(ST, "status", "--porcelain")),
-      (True, ["*", "a.txt"], "?? deploy.pem"))
+      (True, ["*", "a.txt", "deploy.pem"], ""))
 (ST / "*").write_text("star 2\n")
 (ST / "a.txt").write_text("a3\n")
 check("a file named *: its diff is its own; Discard restores only it",

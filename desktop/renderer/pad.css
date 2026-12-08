@@ -1,6 +1,5 @@
 #view-pad:has(#pad-box:not([hidden])) > .fv-float, #view-pad:has(.pad-html) > .fv-float { display: none; }
 
-.pad-none { padding-left: 26px; }
 .rule-problems { color: var(--amber); }
 .view-rules { overflow: auto; }
 

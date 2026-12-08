@@ -174,8 +174,8 @@ permissions() {
   local seen="Bash|Read|Grep|Edit|Write|MultiEdit|NotebookEdit|mcp__notepad__use_secret|mcp__notepad__open_terminal"
   local user='{"hooks": {}, "deny": []}' skoff='{}'
   if sloth; then
-    [ ! -e "$USER_SETTINGS" ] || user="$(jq -ce '{hooks: (.hooks // {}), deny: (.permissions.deny // [])}' "$USER_SETTINGS")" \
-      || die "$USER_SETTINGS could not be read, so its hooks and deny rules cannot be carried into $role's settings; nothing was started for $role"
+    [ ! -e "$USER_SETTINGS" ] || user="$(jq -ce '{hooks: (.hooks // {}), deny: (.permissions.deny // [])}' "$USER_SETTINGS" 2>&1)" \
+      || die "$USER_SETTINGS is not valid JSON (${user#jq: }; a comma before ] or } is a common cause), so its hooks and deny rules cannot be carried into $role's settings; nothing was started for $role"
     skoff="$("$PY" "$SKILL/scripts/skills.py" overrides "$G" "$role")" || die "the skills to turn off for $role could not be worked out (said above)"
   fi
   jq -nc --argjson n "${#allow[@]}" --argjson user "$user" --argjson skoff "$skoff" --arg g "$G" --arg f "$fwd" --arg gate "$gate" --arg perm "$perm" --arg seen "$seen" \

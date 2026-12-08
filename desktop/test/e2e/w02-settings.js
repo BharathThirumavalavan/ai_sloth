@@ -1,8 +1,8 @@
 module.exports = (step, T) => {
   const { assert } = T;
-  const TAB = '.doc-tab[data-key="settings"]', CHAT = '.egroup [data-key="chat"]';
+  const TAB = '.doc-tab[data-key="settings"]', CHAT = '#doc-head [data-key="chat"]';
   const SAVE = '.egroup [data-action="settings-save"]';
-  const tabs = () => T.js(`return [...document.querySelectorAll('.egroup.focus [role=tab]')].map((t) => t.querySelector('[data-part=label]').textContent + (t.classList.contains('on') ? '*' : '') + (t.classList.contains('dirty') ? '!' : ''))`);
+  const tabs = () => T.js(`return [...document.querySelectorAll('#doc-head [role=tab]')].map((t) => t.querySelector('[data-part=label]').textContent + (t.classList.contains('on') ? '*' : '') + (t.classList.contains('dirty') ? '!' : ''))`);
   const tabsAre = (what, want) => T.until(`${what}: ${JSON.stringify(want)}`, async () => JSON.stringify(await tabs()) === JSON.stringify(want)).catch(async (e) => { throw new Error(`${e.message}; the tabs are ${JSON.stringify(await tabs())}`); });
   const title = `document.querySelector('#view-settings h1')?.textContent`;
   const page = `Math.round(document.querySelector('.st-main').getBoundingClientRect().width)`;
@@ -26,7 +26,7 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`const m = document.querySelector('.st-menu').getBoundingClientRect(), b = document.querySelector('#side').getBoundingClientRect(), head = document.querySelector('.st-menu-label');
       return [m.left >= b.left && m.right <= b.right ? 0 : -1, m.top >= b.top && m.bottom <= b.bottom, [...document.querySelectorAll('.st-menu [role=option]')].map((l) => l.querySelector('.truncate').textContent + ':' + Math.round(l.getBoundingClientRect().height)),
         head.textContent, getComputedStyle(head).fontSize]`),
-    [0, true, ['Team:28', 'Human intervention:28', 'Steps:28', 'Connections:28', 'Tasks:28', 'Appearance:28', 'Lint:28'], 'For every task', '12px'], 'the sections are a list in the side bar');
+    [0, true, ['Team:24', 'Human intervention:24', 'Steps:24', 'Connections:24', 'Tasks:24', 'Appearance:24', 'Lint:24'], 'For every task', '12px'], 'the sections are a list in the side bar');
     await T.click('.st-menu [data-id="steps"]');
     await T.until('the Steps section shown', `${title} === 'Steps' && document.querySelector('.st-menu [aria-selected=true]').dataset.id === 'steps'`);
     await T.click('.st-menu [data-id="tasks"]');
@@ -56,7 +56,7 @@ module.exports = (step, T) => {
     const helps = {};
     for (const id of ['team', 'part', 'steps', 'connections', 'tasks', 'appearance']) {
       await T.click(`.st-menu [data-id="${id}"]`);
-      await T.until(`the ${id} section`, `document.querySelector('.st-menu [aria-selected=true]')?.dataset.id === '${id}' && document.querySelector('.st-menu [aria-selected=true] .truncate').textContent === ${title}`);
+      await T.until(`the ${id} section`, `document.querySelector('.st-menu [aria-selected=true]')?.dataset.id === '${id}' && ${title}?.startsWith(document.querySelector('.st-menu [aria-selected=true] .truncate').textContent)`);
       helps[id] = await T.js(`return [...document.querySelectorAll('#view-settings p.text-body-small')].map((p) => p.textContent)`);
     }
     assert.deepEqual(Object.entries(helps).filter(([, lines]) => lines.some((l) => l.split(/\s+/).length > 8)), [], `help lines over 8 words: ${JSON.stringify(helps)}`);

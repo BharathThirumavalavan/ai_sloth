@@ -10,7 +10,7 @@
     brightBlack: '#666666', brightRed: '#f14c4c', brightGreen: '#23d18b', brightYellow: '#f5f543', brightBlue: '#3b8eea', brightMagenta: '#d670d6', brightCyan: '#29b8db', brightWhite: '#e5e5e5' });
   const theme = themeOf(colours());
   const open = (uri) => window.onTermLink && window.onTermLink(uri);
-  const term = new Terminal({ fontFamily: '"JetBrains Mono", monospace', fontSize: 15, lineHeight: 1, scrollback: 5000, allowProposedApi: true, theme,
+  const term = new Terminal({ fontFamily: '"JetBrains Mono", monospace', fontSize: 13, lineHeight: 1, scrollback: 5000, allowProposedApi: true, theme,
     cursorBlink: false, cursorStyle: 'block', cursorInactiveStyle: 'outline', drawBoldTextInBrightColors: true, minimumContrastRatio: 4.5,
     fastScrollModifier: 'alt', fastScrollSensitivity: 5, scrollSensitivity: 1, smoothScrollDuration: 0, rightClickSelectsWord: false,
     linkHandler: { activate: (e, uri) => open(uri) } });

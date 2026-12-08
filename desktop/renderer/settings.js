@@ -386,11 +386,11 @@ const Settings = (() => {
       onSelect: (id) => { if (id !== SS.page) showPage(id); } });
     const showPage = (id) => { Object.assign(SS, { page: id, open: null, sub: null, said: null, big: false, scope: 'all' }); paint(); };
     const importButton = withId(M3.iconButton({ icon: 'download', label: 'Import from this device', variant: 'quiet', toggle: true, selected: SS.page === 'import', onClick: () => showPage('import') }), null, { 'data-import-open': '' });
-    $('#side-settings').replaceChildren(h('div', { class: 'flex h-9 items-center gap-1 px-3' }, h('span', { class: 'flex-1 text-title-small-emphasized text-on-surface', text: 'Settings' }), importButton),
+    $('#side-settings').replaceChildren(h('div', { class: 'flex h-9 items-center gap-1 px-1' }, h('span', { class: 'flex-1 text-title-small-emphasized text-primary', text: 'Settings' }), importButton),
       field('Preset', select(SS.preset, SS.data.presets.map((p) => [p.name, presetWords(p) + (p.name === SS.data.default ? ' · new tasks' : '')]), (v) => { SS.preset = v; Object.assign(SS, { open: null, sub: null, said: null }); drafts(); paint(); },
         { 'aria-label': 'Preset', 'data-preset-pick': '', disabled: !usesPreset, title: usesPreset ? 'The preset these pages show' : 'This page is not about one preset' })),
       links(PAGES, 'Settings for a preset'),
-      h('div', { class: 'st-menu-label px-4 pt-4 text-label-medium text-on-surface-variant', text: 'For every task' }), links([['tasks', 'Tasks', 'task_alt'], ['appearance', 'Appearance', 'palette'], ['lint', 'Lint', 'rule']], 'Settings for every task'));
+      h('div', { class: 'st-menu-label px-2 pt-4 text-label-medium text-on-surface-variant', text: 'For every task' }), links([['tasks', 'Tasks', 'task_alt'], ['appearance', 'Appearance', 'palette'], ['lint', 'Lint', 'rule']], 'Settings for every task'));
     SS.save = null;
     $('#view-settings').replaceChildren(
       h('main', { class: 'st-main' }, h('div', { class: 'st-page' },

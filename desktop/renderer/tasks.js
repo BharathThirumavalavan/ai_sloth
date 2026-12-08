@@ -164,7 +164,7 @@ function paintIssue(issue, host) {
 function paintIssues(host) {
   const list = S.tasks.filter((t) => t.state !== 'stopped' && (t.step_total ? t.step_index <= t.step_total : t.step_name || t.stage));
   host.replaceChildren(taskPage(taskHead('timeline', 'Progress per task', `${list.filter((t) => !t.current).length} in the background`,
-    withId(M3.iconButton({ icon: 'refresh', label: 'Refresh', onClick: () => refreshTasks() }), 'issues-refresh')),
+    withId(M3.iconButton({ icon: 'refresh', label: 'Refresh', onClick: (e) => M3.busyWhile(e.currentTarget, refreshTasks()) }), 'issues-refresh')),
   h('div', { class: 'flex flex-col gap-1' }, list.map((t) => M3.pressMorph(h('button', { type: 'button', 'data-issue': t.issue, onclick: () => openIssue(t.issue),
     class: 'state-layer m-0 grid w-full cursor-pointer grid-cols-3 items-center gap-4 rounded-medium border-0 bg-surface-container px-4 py-2 text-left font-sans' },
   h('span', { class: 'flex min-w-0 flex-col' }, h('span', { class: 'truncate text-label-large-emphasized text-on-surface', text: t.title || t.id }),

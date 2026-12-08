@@ -41,7 +41,10 @@ const Panel = (() => {
     document.documentElement.style.setProperty('--panel-h', `${l.panelHeight}px`);
     keyed($('#panel-tabs'), [list.map((t) => [t.id, t.title]), shown?.id], () => [...list.map((t) => M3.pressMorph(h('button', { type: 'button', role: 'tab', 'aria-selected': String(t === shown), 'data-panel': t.id, ...(t.drag && { draggable: 'true' }),
       class: `panel-tab state-layer relative inline-flex h-7 shrink-0 cursor-pointer items-center gap-2 rounded-full border-0 bg-transparent px-3 font-sans text-label-large text-on-surface-variant aria-selected:bg-primary-container aria-selected:text-label-large-emphasized aria-selected:text-on-primary-container${t === shown ? ' on' : ''}` },
-    t.icon && M3.icon(t.icon, { size: 16 }), h('span', { class: 'panel-name', text: t.title })))),
+    t.icon && M3.icon(t.icon, { size: 16 }), h('span', { class: 'panel-name', text: t.title }),
+    t.close && h('span', { role: 'button', tabindex: 0, 'data-close': t.id, 'aria-label': `Close ${t.title}`, title: 'Close and end the terminal',
+      class: 'state-layer -mr-1.5 inline-flex size-5 items-center justify-center rounded-full text-on-surface-variant',
+      onclick: (e) => { e.stopPropagation(); t.close(); }, onkeydown: (e) => { if (e.key === 'Enter') { e.stopPropagation(); t.close(); } } }, M3.icon('close', { size: 14 }))))),
     withId(M3.iconButton({ icon: 'add', label: 'New terminal', onClick: () => openShell() }), 'panel-add')]);
     if (!l.panelOpen) { painted = null; return; }
     if (shown && !shown.el) {
@@ -182,8 +185,10 @@ const tasksButton = (open) => M3.tooltip(withId(M3.iconButton({ icon: 'view_kanb
 
 function paintRail(tab, shown) {
   const rail = $('#activity nav');
-  for (const b of rail.querySelectorAll('[data-id]')) b.hidden = !shown.includes(b.dataset.id);
-  rail.setActive(S.layout.sideOpen && S.layout.activity !== 'settings' ? tab : null);
+  for (const b of rail.querySelectorAll('[data-id]')) Object.assign(b, { hidden: !shown.includes(b.dataset.id) }).dataset.sec = b.dataset.id;
+  const sec = S.layout.activity === 'settings' ? 'settings' : S.layout.sideOpen ? tab : null;
+  rail.setActive(sec === 'settings' ? null : sec);
+  if (sec) document.body.dataset.sec = sec; else delete document.body.dataset.sec;
 }
 function railBadge(part, badge) {
   const slot = $(`#activity [data-badge="${part}"]`), appears = !!badge && !slot.childElementCount;

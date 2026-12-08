@@ -27,7 +27,7 @@ module.exports = (step, T) => {
       const BTN = '.egroup:has(.view-rules) .page-actions [data-action="lint-repo"]';
       assert.equal(await T.js(`return document.querySelector('${BTN}').getAttribute('aria-label')`), 'Run a lint check: every lint rule over all files of each repository of this task, not only the changed lines');
       await T.js(`window.__spun = false; new MutationObserver(() => { const b = document.querySelector('${BTN}');
-        if (b?.disabled && b.querySelector('svg[role="progressbar"]') && document.querySelector('.view-rules .lint-checking')?.textContent === 'Checking…') window.__spun = true; })
+        if (b?.disabled && b.querySelector('[role="progressbar"]') && document.querySelector('.view-rules .lint-checking')?.textContent === 'Checking…') window.__spun = true; })
         .observe(document.body, { subtree: true, childList: true, attributes: true })`);
       await T.click(BTN);
       await T.until('the check ran and its findings show', `document.querySelectorAll('.view-rules .lint-repo [data-finding]').length === 1`, 20000);

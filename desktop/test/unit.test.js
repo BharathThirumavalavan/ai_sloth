@@ -108,6 +108,20 @@ test('the Skills part is kept as the side bar\'s part; a skill\'s tab opens agai
   assert.deepEqual(keys(Layout.layoutOf({ groups: [{ id: 'g1', tabs: [{ kind: 'skill', key: 'skill:x' }] }] }), 'g1'), '', 'a skill tab without its skill is dropped');
 });
 
+test('one tab header: the split is one group; a single tab shows on its own and the group brings the split back; dragging a screen out ends its place in the split', () => {
+  let l = Layout.open(Layout.layoutOf({}), f('a'));
+  l = Layout.split(l, 'g1', 'a', 'right', { moveIt: true });
+  assert.deepEqual([l.zoom, Layout.pairOf(l)], [null, { g1: 'chat', g2: 'a' }]);
+  l = Layout.tidy(Layout.open(l, f('b')));
+  assert.deepEqual([l.zoom, Layout.pairOf(l), Layout.group(l, 'g2').active], ['g2', { g1: 'chat', g2: 'a' }, 'b'], 'a new tab shows on its own; the split is kept');
+  const back = Layout.tidy(Layout.activate(l, 'g1', 'chat'));
+  assert.deepEqual([back.zoom, Layout.group(back, 'g2').active, back.focus], [null, 'a', 'g1'], 'the group\'s Chat brings the split back as it was');
+  assert.deepEqual(Layout.layoutOf(JSON.parse(JSON.stringify(l))).zoom, 'g2', 'kept in the saved layout');
+  assert.equal(Layout.tidy({ ...l, focus: 'g1' }).zoom, null, 'moving the keys to the other screen shows the split');
+  const out = Layout.tidy(Layout.ungroup(back, 'g2'));
+  assert.deepEqual([out.groups.length, keys(out, 'g1'), Layout.group(out, 'g1').active, out.zoom], [1, 'chat,a,b', 'chat', null], 'its tabs join the other screen, quietly');
+});
+
 test('a session\'s tab opens again from a saved layout, with its role', () => {
   const l = Layout.open(Layout.layoutOf({}), { kind: 'session', key: 'session:builder', role: 'builder', extra: 1 });
   assert.deepEqual(Layout.layoutOf(JSON.parse(JSON.stringify(l))).groups[0].tabs.slice(1),
