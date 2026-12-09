@@ -14,14 +14,15 @@ async function openAddress(address, how = {}) {
 }
 
 const howOpened = (e) => ({ background: !!(e?.ctrlKey || e?.metaKey) });
-function openBeside(tab, { background = false } = {}) {
-  const was = S.layout, chat = Layout.groupOf(was, 'chat'), other = was.groups.find((g) => g.id !== chat?.id);
+function openBeside(tab, { background = false, preview = false } = {}) {
+  const was = S.layout, chat = Layout.groupOf(was, 'chat'), other = was.groups.find((g) => g.id !== chat?.id), temporary = preview && !background;
   repaint(tab.key);
   let next;
-  if (other || !chat) next = Layout.open(was, tab, other ? { group: other.id } : {});
+  if (other || !chat) next = Layout.open(was, tab, { ...(other && { group: other.id }), preview: temporary });
   else {
     const split = Layout.split(Layout.open(was, tab, { group: chat.id }), chat.id, tab.key, 'right', { moveIt: true });
-    next = { ...Layout.activate(split, chat.id, chat.active), focus: split.focus };
+    const fresh = temporary && !chat.tabs.some((t) => t.key === tab.key);
+    next = { ...Layout.activate(fresh ? Layout.makeTemporary(split, split.focus, tab.key) : split, chat.id, chat.active), focus: split.focus };
   }
   if (background) next = { ...(other ? Layout.activate(next, other.id, other.active) : next), focus: was.focus };
   return setLayout(next);
@@ -64,7 +65,7 @@ function openRef(ref, how = {}) {
 function openChip({ kind, ref }, e) {
   if (kind !== 'path') return openRef(`${kind}:${ref}`, howOpened(e));
   const [, path, line, end] = /^(.*):(\d+)(?:-(\d+))?$/.exec(ref);
-  return openFileBeside(path, Number(line), Number(end) || null, howOpened(e));
+  return openFileBeside(path, Number(line), Number(end) || null, { ...howOpened(e), preview: true });
 }
 const inChat = (ref) => !ref.startsWith('msg:') || !!document.querySelector(`#items [data-msg="${ref.slice(4)}"]`);
 
@@ -88,7 +89,7 @@ function makeLink(el) {
   const { ref, path, line, end } = el.dataset, kind = ref ? ref.slice(0, ref.indexOf(':')) : 'path';
   const label = ref && (el.textContent !== ref ? el.textContent : document.querySelector(`#items [data-activity][data-link="${ref}"]`)?.children[1]?.textContent);
   const chip = M3.linkChip({ kind, ref: ref ? ref.slice(kind.length + 1) : el.textContent, label,
-    onClick: (_, e) => (ref ? openRef(ref, howOpened(e)) : openFileBeside(path, Number(line), Number(end) || null, howOpened(e))) });
+    onClick: (_, e) => (ref ? openRef(ref, howOpened(e)) : openFileBeside(path, Number(line), Number(end) || null, { ...howOpened(e), preview: true })) });
   chip.classList.add(el.className);
   Object.assign(chip.dataset, el.dataset);
   el.replaceWith(chip);

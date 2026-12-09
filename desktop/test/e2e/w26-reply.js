@@ -46,6 +46,7 @@ module.exports = (step, T) => {
     await T.until('the pill shows', `!!document.getElementById('reply-pill')`);
     await T.click('#reply-pill [data-act="ask"]');
     await T.until('the strip shows', `!document.getElementById('reply-strip').hidden`);
+    await T.until('the message box gets the keys', `document.activeElement.id === 'msg'`);
     assert.ok(await T.js(`return [...document.querySelectorAll('#reply-strip span')].some((s) => s.textContent === '“${WORDS}”')`), 'the words in quotation marks');
     assert.deepEqual(await T.js(`const s = document.getElementById('reply-strip').getBoundingClientRect(), b = document.getElementById('box').getBoundingClientRect(), m = document.getElementById('msg').getBoundingClientRect();
       return [!!document.querySelector('#reply-strip .icon'), !!document.querySelector(${JSON.stringify(CLEAR)}), s.top >= b.top, s.bottom <= m.top + 1, document.activeElement.id]`), [true, true, true, true, 'msg'], 'inside the top of the box, above the input, the input has the keys');
@@ -133,5 +134,39 @@ module.exports = (step, T) => {
     assert.equal(await warn('Transcript saving is off'), false, 'the same text stays hidden after a refresh');
     assert.equal(await warn('Transcript saving is off again'), true, 'a new text shows again');
     await T.js(`delete S.team.team.coordinator.notice; paintTop()`);
+  });
+
+  step('w26 a note that answers a long message of yours starts with a small reply link, the whole message in its tooltip; a click goes to that message and lights it up', async () => {
+    const LOG = `here is the log from the retry run: ${'error at line 12 of the retry code, the request gave up after one try. '.repeat(30)}`;
+    const at = (s) => new Date(Date.now() + s * 1000).toISOString().replace(/\.\d+Z$/, 'Z');
+    const row = (r) => `${JSON.stringify(r)}\n`;
+    fs.appendFileSync(path.join(fx.g, 'talk-sent.jsonl'), row({ at: at(1), text: LOG }) + row({ at: at(2), text: 'and the tests?' }));
+    const n = fx.rows('talk-sent.jsonl').length - 1, BAR = `#chat .item.note [data-reply-to="u${n}"]`;
+    const body = '**The retry log: one cause**\n**What happened:**\n- The retry gives up after one try.\n**Nothing needed**';
+    fs.appendFileSync(path.join(fx.g, 'inbox.jsonl'), row({ at: at(3), from: 'coordinator', kind: 'info', by: 'test', re: n, asked: LOG, text: body })
+      + row({ at: at(4), from: 'coordinator', kind: 'info', by: 'test', asked: 'an old question', text: body.replace('one cause', 'an old answer') }));
+    await T.until('the reply link shows', `!!document.querySelector('${BAR}')`, 15000);
+    await T.js(`document.querySelector('${BAR}').scrollIntoView({ block: 'start' })`);
+    await T.sleep(400);
+    assert.deepEqual(await T.js(`const bar = document.querySelector('${BAR}'), [glyph, words] = bar.children, r = bar.getBoundingClientRect(), c = document.querySelector('#chat').getBoundingClientRect();
+      const card = bar.closest('.item.note'), k = card.getBoundingClientRect(), s = getComputedStyle(card), probe = document.createElement('span');
+      probe.style.color = 'var(--color-primary)'; document.body.append(probe); const primary = getComputedStyle(probe).color; probe.remove();
+      return [glyph.textContent, words.textContent, card.firstElementChild === bar ? 'top' : 'not top', r.height <= 20, getComputedStyle(bar).backgroundColor, getComputedStyle(bar).color === primary,
+        r.width <= words.scrollWidth + glyph.getBoundingClientRect().width + 8, r.left >= k.left + parseFloat(s.paddingLeft) - 1 && r.right <= k.right - parseFloat(s.paddingRight) + 1,
+        r.top >= c.top - 1 && r.bottom <= c.bottom + 1, bar.dataset.tip.includes(${JSON.stringify(`Your message ${n}: "${LOG}"`)}), bar.dataset.tip.startsWith('Click to go to your message')]`),
+    ['reply', 'here is the log from the retry run:…', 'top', true, 'rgba(0, 0, 0, 0)', true, true, true, true, true, true],
+    'a reply icon and the message\'s whole words within 40 characters, then "…", on one line, primary, no box, as wide as its words, inside the card, on screen; the number, the whole message and what a click does in the tooltip');
+    assert.equal(await T.js(`return !!document.querySelector('${BAR}').closest('.item.note').textContent.includes('You asked')`), false, 'no "You asked" text in the card');
+    await T.shot('w26-reply-bar');
+    await T.js(`document.querySelector('${BAR}').click()`);
+    const lit = `const m = document.querySelector('#chat [data-msg="u${n}"]'), r = m.getBoundingClientRect(), c = document.querySelector('#chat').getBoundingClientRect();
+      return m.classList.contains('lit') && r.bottom > c.top && r.top < c.bottom`;
+    await T.until('the message is lit and in view', () => T.js(lit), 5000);
+    await T.shot('w26-reply-bar-lit');
+    const old = `[...document.querySelectorAll('#chat .item.note')].find((e) => e.textContent.includes('an old answer')).querySelector('[data-tip]')`;
+    assert.deepEqual(await T.js(`const b = ${old}; return [b.children[1].textContent, b.dataset.tip.startsWith('Your message is not loaded in this chat, so a click does nothing.')]`), ['an old question', true], 'a link with no message number shows the first words and says a click does nothing');
+    await T.js(`document.querySelectorAll('#chat .item.lit').forEach((e) => e.classList.remove('lit')); ${old}.click()`);
+    await T.sleep(300);
+    assert.equal(await T.js(`return document.querySelectorAll('#chat .item.lit').length`), 0, 'and it does nothing');
   });
 };

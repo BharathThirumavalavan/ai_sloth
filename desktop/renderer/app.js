@@ -2,6 +2,7 @@
 const api = window.sloth;
 const { markdown, inline, ansi, markColour, onLight, hm, firstChange } = window.MD;
 const $ = (s) => document.querySelector(s);
+const moveInto = (host, el, before = null) => (el.isConnected && host.isConnected && host.moveBefore ? host.moveBefore(el, before) : host.insertBefore(el, before));
 const msg = $('#msg');
 
 const warnIcon = () => M3.icon('warning', { size: 16 });
@@ -53,9 +54,9 @@ const S = {
   planRowOpen: {}, stepShown: null, stepOpen: false, planKey: null, planSince: 0, promptId: null, promptSince: 0,
   announced: null, linksOpen: false, stick: true, statusKind: '',
   cardKey: null, cardSince: 0, cardMode: null,
-  padId: null, padEdit: null, padFiles: [], padText: null, restartAsk: null, terms: new Map(), termFocus: null, tasks: [], taskAsk: null, taskPage: 0, newFolder: null,
+  padId: null, padEdit: null, padFiles: [], padText: null, restartAsk: null, terms: new Map(), termFocus: null, termsShown: [], tasks: [], taskAsk: null, taskPage: 0, newFolder: null,
   attachments: [], history: [], histPos: 0, busy: {}, again: {}, stateAsked: 0, stateShown: 0, peekAsked: 0, teamAsked: 0, statusOf: null,
-  held: {},
+  held: {}, chatWith: 'sloth',
   noticeHidden: {},
   doc: null, fileFind: null, finds: null, filesTree: null, changedKey: null,
 };
@@ -86,11 +87,7 @@ function withMeaning(el, attrs) {
   if (term) { el.dataset.term = attrs['data-term']; el.dataset.meaning = term[1]; el.setAttribute('aria-description', term[1]); el.tabIndex = 0; }
 }
 const md = (text) => markdown(text).map((node) => dom(node, withMeaning));
-function pinIcon() {
-  const s = h('span', { class: 'pin-icon', 'aria-hidden': 'true' });
-  s.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"><path d="M5.5 1.8h5l-.7 4.4 2.4 2.6H3.8l2.4-2.6z"/><path d="M8 8.8v5.4"/></svg>';
-  return s;
-}
+const pinIcon = () => M3.icon('keep', { size: 16, cls: 'pin-icon' });
 function showMeaning(e) {
   const word = e.target.closest?.('[data-meaning]');
   let tip = $('#term-tip');
@@ -134,7 +131,10 @@ const capital = (word) => word.charAt(0).toUpperCase() + word.slice(1);
 const pointer = (part) => { const [where, line] = part.split('#L');
   if (part.startsWith('file:')) return [h('span', { class: 'fileref', 'data-path': where.slice(5), 'data-line': line || '1' }, part)];
   return /^(doc|comment):/.test(part) ? [h('span', { class: 'ref', 'data-ref': part }, part)] : inline(part).map((n) => dom(n)); };
-const roleName = (role) => S.team?.team?.[role]?.label || capital(role);
+const stepNumber = (role) => /^step(\d+)$/.exec(role || '')?.[1];
+const roleName = (role) => S.team?.team?.[role]?.label || S.team?.chats?.find((c) => c.name === role)?.label || (stepNumber(role) ? `Step ${stepNumber(role)}` : capital(role));
+const roleSource = (role) => (stepNumber(role) ? [S.team?.team?.[role]?.step_name, `Step ${stepNumber(role)}`].filter(Boolean).join(' · ')
+  : S.team?.chats?.find((c) => c.name === role)?.label || capital(role));
 const atBottom = (el) => { const last = $('#pending').lastElementChild || $('#items').lastElementChild;
   return el.scrollHeight - el.scrollTop - el.clientHeight < 24 || (!!last && last.getBoundingClientRect().bottom <= el.getBoundingClientRect().bottom); };
 const rolesAtPrompt = () => Object.entries(S.team?.team || {}).filter(([, t]) => t.state === 'waiting').map(([r]) => r);
@@ -145,13 +145,13 @@ const waitingPerms = () => (S.st?.perms || []).filter((p) => p.state === 'waitin
 
 function iconBtn(name, data, label) {
   const { class: cls = 'icon-btn', disabled, ...rest } = data;
-  const b = M3.iconButton({ icon: Files.icon(name), label, disabled });
+  const b = M3.iconButton({ icon: name, label, disabled });
   b.classList.add(...cls.split(' '));
   for (const [k, v] of Object.entries(rest)) if (k.startsWith('on')) b.addEventListener(k.slice(2), v); else if (v != null && v !== false) b.setAttribute(k, v);
   return b;
 }
 function confirmBtns(yes, yesData, noData) {
-  const b = iconBtn('tick', yesData, yes);
+  const b = iconBtn('check', yesData, yes);
   b.classList.add('danger');
   return [b, iconBtn('close', noData, 'No, keep it as it is')];
 }
@@ -188,7 +188,6 @@ function status(text, kind = '', action) {
   const run = () => { status(''); action?.onAction?.(); };
   if (said) el.dataset.role = role; else delete el.dataset.role;
   if (action) el.append(' ', M3.barItem(null, action.action, action.action, 'link', run));
-  if (said) el.append(h('button', { type: 'button', class: 'sb-x', 'aria-label': 'Close', title: 'Close', onclick: (e) => { e.stopPropagation(); status(''); } }));
   el.onclick = said ? (e) => { if (!e.target.closest('button')) { if (action) run(); else Statusbar.toggleMessages(); } } : null;
   clearTimeout(statusTimer);
   if (action) Tabs.paint();
@@ -235,6 +234,7 @@ const readTeam = async () => {
   S.team = r;
   if (S.statusOf && asked > S.statusOf.after && !rolesAtPrompt().includes(S.statusOf.role)) status('');
   paintTeam();
+  paintChats();
   return announceWaiting();
 };
 
@@ -253,24 +253,33 @@ function paintTop() {
   if (!st) return;
   document.title = `${S.info?.app || 'ai_sloth'} · ${st.name}`;
   paintCommandCenter();
-  const roles = stepList() ? [] : rolesAtPrompt();
+  const mine = (r) => chatOf({ from: r }) === S.chatWith, sloth = S.chatWith === 'sloth';
+  const roles = stepList() ? [] : rolesAtPrompt().filter(mine);
   const restart = { ai_sloth: `${S.info?.app || 'ai_sloth'} resume ${st.name}`, 'ai-plier': 'ai-plier (in its folder)' }[st.brand] || `claude-group resume ${st.issue}`;
-  const notices = Object.entries(S.team?.team || {}).filter(([r, m]) => m.notice && S.noticeHidden[`${st.issue}:${r}`] !== m.notice).map(([r, m]) => [r, m.notice]);
+  const notices = Object.entries(S.team?.team || {}).filter(([r, m]) => mine(r) && m.notice && S.noticeHidden[`${st.issue}:${r}`] !== m.notice).map(([r, m]) => [r, m.notice]);
   const stepWorking = Object.values(S.team?.team || {}).some((m) => m.step && m.state === 'working');
-  keyed($('#alerts'), [roles, S.team?.ok, S.team?.team?.coordinator?.state, stepWorking, roleName('coordinator'), !S.team, restart, notices, st.settings_problem, S.restartAsk], () => [
+  keyed($('#alerts'), [sloth, roles, S.team?.ok, S.team?.team?.coordinator?.state, stepWorking, roleName('coordinator'), !S.team, restart, notices, st.settings_problem, S.restartAsk], () => [
     st.settings_problem ? h('div', { class: 'alert-amber flex items-center gap-1', title: 'ai_sloth settings says where the settings file is and what it may hold' }, warnIcon(), `A setting cannot be used, so the usual steps and side bar show. ${st.settings_problem}`) : null,
     notices.map(([r, notice]) => h('div', { class: 'alert-amber flex items-center gap-1', 'data-notice': r }, warnIcon(), h('span', { class: 'min-w-0 flex-1', text: `The ${r}'s own screen says: ${notice}` }),
       M3.iconButton({ icon: 'close', label: 'Hide this warning', onClick: () => { S.noticeHidden[`${st.issue}:${r}`] = notice; paintTop(); } }))),
     roles.map((r) => M3.tooltip(withId(M3.statusChip({ role: 'warn', label: `The ${r} waits for your answer.`, onClick: () => showPeek(r) }), null, { class: 'self-start' }), 'Click to see it')),
-    !S.team ? h('div', { class: 'alert-dim', text: '… checking the team' })
-      : !S.team.ok ? h('div', { class: 'alert-red flex items-center gap-1' }, warnIcon(), 'The sessions cannot be reached: the team\'s state is unknown and lines cannot be sent.')
-        : S.team.team.coordinator?.state === 'stopped' && !stepWorking && h('div', { class: 'alert-red' }, ...(S.restartAsk?.role === 'coordinator'
-          ? [`Restart ${roleName('coordinator')}? It keeps its history.`, ...confirmBtns(`Yes, restart ${roleName('coordinator')}`, { onclick: () => restartCoordinator(true) }, { onclick: () => restartCoordinator(false) })]
-          : [`■ ${roleName('coordinator')} is stopped. `,
-            st.brand === 'ai-plier' ? null : M3.tooltip(withId(M3.button({ label: 'Restart', variant: 'outlined', onClick: () => restartCoordinator() }), null, { class: 'alert-restart' }), `Restart ${roleName('coordinator')} (asks first)`),
-            st.brand === 'ai-plier' ? 'Start a new one with: ' : ' or in a terminal: ',
-          h('code', { class: 'alert-cmd', title: 'Copy the command', onclick: () => api.copy(restart), text: restart }, Files.icon('copy'))])),
+    !S.team ? teamNotice('alert-dim', 'hourglass_empty', 'Checking the team…')
+      : !S.team.ok ? teamNotice('alert-red', 'error', 'The sessions cannot be reached: the team\'s state is unknown and lines cannot be sent.')
+        : sloth && S.team.team.coordinator?.state === 'stopped' && !stepWorking && stoppedNotice(st.brand, restart),
   ]);
+}
+
+const teamNotice = (cls, glyph, words, ...end) => h('div', { class: `${cls} flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 rounded-large bg-surface-container-high py-2 pl-4 pr-2 font-sans text-body-medium text-on-surface` },
+  M3.icon(glyph, { size: 20, cls: 'shrink-0' }), h('span', { class: 'min-w-0 flex-1', text: words }), ...end);
+function stoppedNotice(brand, restart) {
+  const who = roleName('coordinator');
+  if (S.restartAsk?.role === 'coordinator') return teamNotice('alert-red', 'restart_alt', `Restart ${who}? It keeps its history.`,
+    withId(M3.button({ label: 'Cancel', variant: 'text', size: 32, onClick: () => restartCoordinator(false) }), null, { 'data-restart': 'no' }),
+    withId(M3.button({ label: 'Restart', size: 32, onClick: () => restartCoordinator(true) }), null, { 'data-restart': 'yes', 'aria-label': `Yes, restart ${who}` }));
+  const copy = M3.tooltip(withId(M3.assistChip({ label: restart, icon: 'content_copy', onClick: () => api.copy(restart) }), null, { class: 'alert-cmd max-w-md font-mono' }),
+    brand === 'ai-plier' ? 'Copy the command that starts a new one' : 'Copy the command that resumes it in a terminal');
+  return teamNotice('alert-red', 'stop_circle', `${who} is stopped.`, copy, brand === 'ai-plier' ? null
+    : M3.tooltip(withId(M3.button({ label: 'Restart', icon: 'restart_alt', variant: 'tonal', size: 32, onClick: () => restartCoordinator() }), null, { class: 'alert-restart' }), `Restart ${who} (asks first)`));
 }
 
 async function restartCoordinator(yes) {
@@ -343,59 +352,54 @@ function buildItem(it) {
   if (it.type === 'permission') return buildPermRow();
   if (it.type === 'plan') return { planRow: true, el: h('div', { class: 'item plan-item' }) };
   if (it.type === 'activity') return { el: h('div', { class: 'item activity', 'data-activity': it.id }, M3.statusLine({ author: 'Answered', time: hm(it.at), text: it.line, onLink: openChip })) };
-  if (it.type === 'status') return { el: h('div', { class: 'item status' }, M3.statusLine({ author: it.author, time: hm(it.at), text: `${it.text} msg:${it.reply_to}`, onLink: openChip })) };
+  if (it.type === 'status') return { el: h('div', { class: 'item status' }, M3.statusLine({ author: it.author && it.author.replace(/^[^/]+/, roleSource), time: hm(it.at), text: `${it.text} msg:${it.reply_to}`, onLink: openChip })) };
   if (it.type === 'report') {
     const what = h('span', { class: 'what' });
     return { what, el: h('div', { class: 'item report-line' }, M3.icon('check_circle', { size: 14, cls: 'dot' }), what, link('report', it.report)) };
   }
   if (it.type === 'said') {
     return { el: h('div', { class: 'item said', 'data-at': it.at || null }, h('div', { class: 'said-label px-1 text-label-small text-on-surface-variant' }, 'The coordinator said', h('span', { class: 'msg-time', text: ` · ${hm(it.at)}` })),
-      M3.messageBubble({ from: 'agent', content: trimLong(h('div', { class: 'note-body md text-body-small' }, md(it.text))) })) };
+      M3.messageBubble({ from: 'agent', content: h('div', { class: 'note-body md text-body-small' }, md(it.text)) })) };
   }
-  const badge = withId(M3.statusBadge({ role: 'fail', icon: null, small: true }), null, { class: 'mr-2', hidden: true });
-  const head = h('div', { class: 'head' }, h('span', { class: 'dot' }), h('span', { class: 'title' }, badge, it.title), h('span', { class: 'meta' }),
+  const badge = withId(M3.statusBadge({ role: 'neutral', icon: null, small: true }), null, { class: 'mr-2', hidden: true });
+  const head = h('div', { class: 'head' }, h('span', { class: 'dot' }), h('span', { class: 'title text-title-medium text-on-surface' }, badge, it.title), h('span', { class: 'meta' }),
     withId(M3.iconButton({ icon: pinIcon(), label: 'Keep this note as a doc' }), null, { class: 'pin', 'data-pin': it.at }));
   const qa = it.from === 'qa', toStep = qa && `${it.title} ${JSON.stringify(it.body)}`.includes('This is about the step\'s own work') && M3.button({ label: 'Send to step', icon: 'forward', variant: 'text',
     onClick: async () => { const r = await api.call('qa_forward', { n: Number(String(it.msg).slice(1)) }); status(r.ok ? 'Sent to the step.' : r.status || 'Not sent.', r.ok ? 'ok' : 'bad'); } });
   return { head, el: h('div', { class: `item note${qa ? ' note-qa border-0 border-l-2 border-solid border-primary pl-2' : ''}`, 'data-at': it.at || null, 'data-from': it.from || null },
-    qa && h('div', { class: 'said-label px-1 text-label-small text-primary', text: 'Q&A agent' }), it.asked && h('div', { class: 'asked', text: `You asked: "${it.asked}"` }), head,
-    trimLong(noteBody(h('div', { class: 'note-body md' }, md(it.body), it.mermaid && md(`\`\`\`mermaid\n${it.mermaid}\n\`\`\``),
+    qa && h('div', { class: 'said-label px-1 text-label-small text-primary', text: 'Q&A agent' }), it.asked && askedBar(it),
+    it.from && !['coordinator', 'qa'].includes(it.from) && h('div', { class: 'note-from text-label-medium text-on-surface-variant', text: roleSource(it.from) }), head,
+    noteBody(h('div', { class: 'note-body md text-body-medium' },md(it.body), it.mermaid && md(`\`\`\`mermaid\n${it.mermaid}\n\`\`\``),
       it.picture && h('div', { class: 'note-picture', role: 'button', tabindex: 0, title: 'Click to see it larger' }),
-      it.files?.length ? thumbs(it.files) : null, it.report && h('p', {}, 'Full report: ', link(it.report, it.report))))),
+      it.files?.length ? thumbs(it.files) : null, it.report && h('p', {}, 'Full report: ', link(it.report, it.report)))),
     toStep || null, h('div', { class: 'answer' })) };
 }
 
 function noteBody(body) {
-  for (const box of body.querySelectorAll(':scope > .table-scroll')) {
-    const t = box.querySelector('table');
-    box.replaceWith(withId(M3.inlineTable({ columns: [...t.querySelectorAll('thead th')].map((th) => th.textContent),
+  for (const box of body.querySelectorAll('.table-scroll')) {
+    const t = box.querySelector('table'), numbers = [...(t.querySelector('tr')?.children || [])].flatMap((cell, i) => (cell.classList.contains('num') ? [i] : []));
+    box.replaceWith(withId(M3.inlineTable({ columns: [...t.querySelectorAll('thead th')].map((th) => th.textContent), alignEnd: numbers,
       rows: [...t.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((td) => h('span', {}, ...td.childNodes))) }), null, { class: 'table-scroll w-fit rounded-medium bg-surface-container-low' }));
+  }
+  const label = [...body.children].find((el) => el.tagName === 'H4' && /^sources:?$/i.test(el.textContent.trim()) && /^[OU]L$/.test(el.nextElementSibling?.tagName));
+  if (label) {
+    const list = label.nextElementSibling;
+    list.replaceWith(M3.sourceRow({ items: [...list.children].map((item) => [...item.childNodes]) }));
+    label.remove();
   }
   return body;
 }
 
-function trimLong(body) {
-  body.classList.add('trimmed');
-  const all = M3.button({ label: 'Show all', variant: 'text', size: 28, onClick: () => all.setLabel(body.classList.toggle('trimmed') ? 'Show all' : 'Show less') });
-  const more = h('div', { class: 'trim-foot', hidden: true }, h('span', { text: 'Trimmed: this message is longer than shown.' }), all);
-  new ResizeObserver(() => {
-    if (!body.classList.contains('trimmed')) return;
-    more.hidden = body.scrollHeight <= body.clientHeight + 4;
-    body.classList.toggle('cut', !more.hidden);
-  }).observe(body);
-  return h('div', { class: 'trim-wrap' }, body, more);
-}
-
 function paintHead({ head, it, el }) {
   const waiting = S.st.waiting.includes(it.q);
-  paintAnswer(el.querySelector(':scope > .answer'), it.q, waiting && !stepList() && S.st.asks[it.q]);
+  paintAnswer(el.querySelector(':scope > .answer'), it, waiting && S.st.asks[it.q], !stepList());
   head.classList.toggle('waiting', waiting);
   head.classList.toggle('asked-q', !!it.q && !waiting);
   const badge = head.querySelector('[data-role]');
-  badge.textContent = waiting ? `Question ${it.q}` : '';
-  badge.hidden = !waiting;
+  badge.textContent = it.q ? `Question ${it.q}` : '';
+  badge.hidden = !it.q;
   keyed(head.children[2], [it.q, waiting, hm(it.at)], () => (it.q
-    ? [M3.icon('help', { size: 16 }), `Question ${it.q}`, M3.statusChip(waiting ? { role: 'warn', label: 'Waiting for you', onClick: goWaiting } : { role: 'success', label: 'Answered' }), h('span', { class: 'msg-time', text: ` · ${hm(it.at)}` })] : h('span', { class: 'msg-time', text: hm(it.at) })));
+    ? [M3.statusChip(waiting ? { role: 'warn', label: 'Waiting for you', onClick: goWaiting } : { role: 'success', label: 'Answered' }), h('span', { class: 'msg-time', text: ` · ${hm(it.at)}` })] : h('span', { class: 'msg-time', text: hm(it.at) })));
   const pinned = S.st.pad.some((e) => e.title === it.title);
   head.children[3].classList.toggle('on', pinned);
   for (const [k, v] of [['aria-label', pinned ? 'Kept as a doc' : 'Keep this note as a doc'], ['aria-pressed', String(pinned)]]) head.children[3].setAttribute(k, v);
@@ -521,6 +525,7 @@ function paintItems() {
   }
   S.rows.forEach((r, i) => (r.head ? paintHead(r) : r.planRow ? paintPlanRow(r) : r.cardRow ? paintCardRow(r) : r.permRow ? paintPermRow(r)
     : r.what && (r.what.textContent = reportSaid(items[i]))));
+  for (const r of S.rows) r.el.classList.toggle('chat-other', chatOf(r.it) !== S.chatWith);
   paintUnanswered();
   openReports(firstPaint);
   openShownFiles();
@@ -533,7 +538,7 @@ function newMessages(items) {
   if (!said.length || chatSeen()) return;
   S.unread = (S.unread || 0) + said.length;
   paintChatBadge();
-  const it = said.at(-1), what = it.title || String(it.text).split('\n')[0], who = it.from || 'coordinator';
+  const it = said.at(-1), what = it.title || String(it.text).split('\n')[0], who = roleSource(it.from || 'coordinator');
   Statusbar.desktop({ source: 'chat', icon: 'forum', title: `${S.st?.stages?.[S.st.stage] || who} replied`, body: what, buttons: ['Open chat'], onClick: showChat, onButton: showChat });
 }
 const readChat = () => { if (S.unread && chatSeen()) { S.unread = 0; paintChatBadge(); } };
@@ -558,8 +563,32 @@ function paintNewHint(came) {
   b.querySelector('.label').textContent = S.newBelow ? 'New messages' : 'Latest';
 }
 
-function paintAnswer(slot, q, a) {
-  keyed(slot, a ? [q, a.answer] : 'none', () => (!a ? [] : h('div', { class: 'answer-form mt-2 flex max-w-3xl flex-col gap-3 rounded-large bg-surface-container-high p-4 font-sans', 'data-q': String(q) },
+const questionField = (label, text) => text && h('p', { class: 'm-0 text-body-medium text-on-surface-variant' }, h('span', { class: 'text-label-large text-on-surface', text: `${label}: ` }), text);
+const askAbout = (a) => h('div', { class: 'ask-about flex flex-col gap-1' }, h('p', { class: 'ask-question m-0 text-title-small text-on-surface', text: a.question }),
+  questionField('Why I ask', a.why), questionField('What each answer changes', a.changes), questionField('With no answer', a.if_no_answer));
+
+const QUESTION_BOX = 'mt-2 flex max-w-3xl flex-col gap-3 rounded-large bg-surface-container-high p-4 font-sans';
+
+const cardLink = (it) => it.title && M3.replyLink({ label: firstWords(it.title), tip: `The message this question belongs to: "${it.title}". Click to go to it.`, onClick: () => lightUp($(`#items [data-msg="${it.msg}"]`), 'start') });
+
+function answerOf(it) {
+  const named = new RegExp(`^\\s*q${it.q}\\b[\\s:.,—-]*`, 'i');
+  const after = S.st.items.filter((x) => x.type === 'you' && x.at >= it.at).map((x) => ({ msg: x.msg, said: splitQuote(x.text).rest }));
+  const you = after.find((x) => named.test(x.said)) || after.find((x) => !x.said.trimEnd().endsWith('?'));
+  return you && { msg: you.msg, said: you.said.replace(named, '') };
+}
+
+function questionLink(you) {
+  return M3.replyLink({ glyph: 'check_circle', label: you.said ? `Answered: ${firstWords(you.said)}` : 'Answered',
+    tip: you.msg ? `You answered: "${you.said}". Click to go to your answer.` : 'You answered this question.', onClick: () => you.msg && goToMessage(you.msg) });
+}
+
+function paintAnswer(slot, it, a, form = true) {
+  const q = it.q;
+  if (!a) { const you = (q && answerOf(it)) || {}; keyed(slot, q ? [q, 'answered', you] : 'none', () => (q ? questionLink(you) : [])); return; }
+  if (!form) { keyed(slot, [q, 'card', a.on_card, it.title], () => [a.on_card && h('div', { class: `question-card ${QUESTION_BOX}`, 'data-q': String(q) }, cardLink(it), askAbout(a))]); return; }
+  keyed(slot, [q, a.answer, a.on_card, it.title], () => [h('div', { class: `answer-form ${QUESTION_BOX}`, 'data-q': String(q) },
+    a.on_card ? [cardLink(it), askAbout(a)] : null,
     h('div', { class: 'answer-label text-label-medium text-on-surface-variant', text: 'Your answer' }),
     a.answer.choices.length ? h('div', { class: 'flex flex-col gap-0.5' }, a.answer.choices.map((c) => h('label', { class: 'ask-choice state-layer flex min-h-7 cursor-pointer items-center gap-2 rounded-full px-3 text-body-medium text-on-surface' },
       h('input', { type: a.answer.type === 'many' ? 'checkbox' : 'radio', name: `ask-${q}`, value: c, class: 'm-0 size-4 accent-primary',
@@ -571,7 +600,7 @@ function paintAnswer(slot, q, a) {
     h('div', { class: 'flex gap-2' },
       withId(M3.button({ label: 'Send answer', icon: 'check', size: 32, onClick: () => answerQuestion(q) }), null, { class: 'ask-send' }),
       withId(M3.button({ label: 'Reject', icon: 'close', variant: 'error', size: 32, onClick: () => answerQuestion(q, true) }), null, { class: 'ask-reject', title: 'Not answering this one: the team stops waiting for it and carries on' })),
-    h('div', { class: 'ask-error text-body-small text-error', role: 'alert' }))));
+    h('div', { class: 'ask-error text-body-small text-error', role: 'alert' }))]);
 }
 
 async function answerQuestion(q, reject = false) {
@@ -596,10 +625,10 @@ function paintState() {
   paintComposer();
 }
 
-const SIDE_TABS = { steps: 'chat', team: 'chat', editors: 'code', files: 'code', search: 'search', repos: 'scm', changes: 'scm', comments: 'scm', secrets: 'notes', taskdocs: 'notes', notekinds: 'notes',
+const SIDE_TABS = { chats: 'chat', steps: 'chat', team: 'chat', editors: 'code', files: 'code', search: 'search', repos: 'scm', changes: 'scm', comments: 'scm', secrets: 'notes', taskdocs: 'notes', notekinds: 'notes',
   notepads: 'rules', skills: 'skills', builtin: 'skills' };
 const WITH = { editors: ['files', -1], repos: ['changes', -1] };
-const ALWAYS = { search: 0, notepads: 0, skills: 2, builtin: 3, notekinds: 0, taskdocs: 1 };
+const ALWAYS = { chats: 0, search: 0, notepads: 0, skills: 2, builtin: 3, notekinds: 0, taskdocs: 1 };
 const SIDE_NAMES = { chat: 'Chats', code: 'Explorer', search: 'Search', scm: 'Source Control', notes: 'Notes', rules: 'Rules', skills: 'Skills' };
 const ALWAYS_SHOWN = ['chat', 'search', 'rules', 'skills', 'notes'];
 function sideTab() {
@@ -607,10 +636,7 @@ function sideTab() {
   const part = S.layout.activity === 'settings' ? S.layout.under : S.layout.activity;
   return [shown.includes(part) ? part : shown[0], shown];
 }
-const showSideTab = (tab) => {
-  if (tab === 'chat' && !chatShown()) showChat();
-  else setLayout(Layout.pick(S.layout, tab));
-};
+const showSideTab = (tab) => setLayout(Layout.pick(S.layout, tab));
 const CHAT_TAB = { kind: 'chat', key: 'chat' };
 const showChat = () => setLayout(Layout.open({ ...S.layout, activity: 'chat', sideOpen: true }, CHAT_TAB));
 
@@ -644,6 +670,7 @@ function setLayout(next) {
   S.layout = next;
   prefs.layout = { ...prefs.layout, [S.info.issue]: next };
   savePrefs();
+  M3.hideTooltip();
   applyLayout();
 }
 let shownAs = '';
@@ -705,7 +732,7 @@ function paintCards() {
   foldSum('team', Object.keys(STATES).filter((s) => states.includes(s)).map((s) => `${states.filter((x) => x === s).length} ${STATES[s][1]}`).join(' · '), true);
   const bin = (name, what, card) => (S.teamAsk === name
     ? h('span', { class: 'team-ask' }, h('span', { class: 'grow', text: `Delete ${name}?` }), confirmBtns(`Yes, delete ${what}`, { 'data-remove': name }, { 'data-keep': name }))
-    : [card, iconBtn('trash', { 'data-ask': name }, `Delete ${what} (asks first)`)]);
+    : [card, iconBtn('delete', { 'data-ask': name }, `Delete ${what} (asks first)`)]);
   keyed($('#grp-team'), [team, prefs.foldedRoles, S.teamAsk], () => Object.entries(team).map(([role, m]) => h('div', { class: `member state-${m.state}${prefs.foldedRoles[role] ? ' folded' : ''}` },
     h('div', { class: 'member-line' },
       m.helpers.length ? M3.pressMorph(h('button', { class: 'twist', 'data-twist': role, 'aria-label': `Show or hide the ${role}'s own agents`, title: `Show or hide the ${role}'s own agents` })) : h('span', { class: 'twist none' }),
@@ -734,10 +761,98 @@ function paintLinks() {
 
 function paintNow() {
   const team = S.team?.team || {};
-  const names = Object.entries(team).filter(([, m]) => m.state === 'working').map(([role, m]) => m.label || `the ${role}`);
+  const names = Object.entries(team).filter(([role, m]) => m.state === 'working' && chatOf({ from: role }) === S.chatWith).map(([role, m]) => m.label || `the ${role}`);
   const listed = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] || '',
     said = listed ? `${capital(listed)} ${names.length > 1 ? 'are' : 'is'} working` : '';
   if ($('#working-text').textContent !== said) $('#working-text').textContent = said;
+}
+
+const SLOTH_FACE = '<path fill="#fff" d="M168 470C184 360 270 284 370 284C440 284 485 312 512 332C539 312 584 284 654 284C754 284 840 360 856 470C870 700 720 823 512 823C304 823 154 700 168 470Z"/>'
+  + '<path fill="#000" d="M169 469C220 420 280 386 341 386C390 386 428 420 428 461C428 500 410 520 380 540C330 572 250 600 214 686C185 640 165 600 165 540C165 515 166 490 169 469ZM855 469C804 420 744 386 683 386C634 386 596 420 596 461C596 500 614 520 644 540C694 572 774 600 810 686C839 640 859 600 859 540C859 515 858 490 855 469Z"/>'
+  + '<ellipse cx="512" cy="581" rx="84" ry="60" fill="#000"/>'
+  + '<g class="sloth-sleepy" fill="none" stroke-linecap="round"><path stroke="#fff" stroke-width="30" d="M274 473Q322 553 371 473M653 473Q702 553 750 473"/><path stroke="#000" stroke-width="52" d="M398 762Q512 654 626 762"/></g>'
+  + '<g class="sloth-awake"><g class="sloth-eyes-open"><circle cx="318" cy="488" r="66" fill="#fff"/><circle cx="706" cy="488" r="66" fill="#fff"/><circle cx="326" cy="480" r="28" fill="#000"/><circle cx="714" cy="480" r="28" fill="#000"/></g>'
+  + '<path fill="none" stroke="#000" stroke-width="52" stroke-linecap="round" d="M372 668Q512 808 652 668"/></g>';
+let slothFaces = 0;
+function slothFace(on, working) {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), id = `sloth-face-${++slothFaces}`;
+  s.setAttribute('viewBox', '150 270 724 570');
+  s.setAttribute('aria-hidden', 'true');
+  s.dataset.look = working ? 'working' : on ? 'focused' : 'sleepy';
+  s.setAttribute('class', `sloth-face size-5 shrink-0 ${on ? 'text-primary' : 'text-on-surface'}`);
+  s.innerHTML = `<mask id="${id}">${SLOTH_FACE}</mask><rect width="1024" height="1024" fill="currentColor" mask="url(#${id})"/>`;
+  return s;
+}
+const ceEye = (id, cx, lid, edge, shut) => `<clipPath id="${id}"><circle cx="${cx}" cy="496" r="56"/></clipPath><g clip-path="url(#${id})"><circle cx="${cx}" cy="496" r="52" fill="#fff"/>
+  <circle cx="${cx + (cx < 512 ? 6 : -6)}" cy="512" r="22" fill="#000"/><g class="ce-lid"><path fill="#000" d="${lid}"/><path fill="none" stroke="#fff" stroke-width="22" d="${edge}"/></g></g>
+  <path class="ce-shut" fill="none" stroke="#fff" stroke-width="24" d="${shut}"/>`;
+$('#chat-empty').innerHTML = `<svg class="ce-scene" viewBox="0 0 240 190" aria-hidden="true"><circle class="ce-disc" cx="120" cy="112" r="74"/>
+  <path class="ce-branch" d="M14 44Q120 26 226 46"/><ellipse class="ce-leaf" cx="40" cy="33" rx="11" ry="5" transform="rotate(-25 40 33)"/><ellipse class="ce-leaf" cx="198" cy="31" rx="10" ry="4.5" transform="rotate(20 198 31)"/>
+  <g class="ce-sloth"><path class="ce-arm" d="M100 112Q80 74 95 36M140 112Q160 74 145 36"/><path class="ce-claw" d="M88 34q6-10 14-2M138 32q8-8 14 2"/><ellipse class="ce-body" cx="120" cy="130" rx="46" ry="40"/>
+  <svg class="sloth-face" data-look="sleepy" x="84" y="82" width="72" height="57" viewBox="150 270 724 570"><mask id="sloth-empty">${SLOTH_FACE}<g class="ce-asleep" stroke-linecap="round">${ceEye('ce-eye-l', 320, 'M240 300H400V476L240 494Z', 'M240 494L400 476', 'M262 526Q320 540 380 510')}${ceEye('ce-eye-r', 704, 'M624 300H784V494L624 476Z', 'M624 476L784 494', 'M644 510Q704 540 762 526')}
+  <path fill="none" stroke="#000" stroke-width="44" d="M440 712Q512 768 584 712"/></g></mask><rect width="1024" height="1024" fill="currentColor" mask="url(#sloth-empty)"/></svg></g>
+  <g class="ce-z"><text x="160" y="92">z</text><text x="160" y="92">z</text><text x="160" y="92">z</text></g></svg>
+  <div class="ce-title">Nothing here yet</div><div class="ce-sub">Type what you need below. I'll wake up.</div>`;
+msg.addEventListener('input', () => { $('#chat-empty .sloth-face').dataset.look = msg.value.trim() ? 'focused' : 'sleepy'; });
+const chatOf = (it) => { const n = it.type === 'you' ? it.to : it.from; return /^chat\d+$/.test(n || '') ? n : 'sloth'; };
+function chatRow(name, label, working, c) {
+  const on = S.chatWith === name, main = name === 'sloth';
+  return h('div', { role: 'listitem', 'data-chat': name, tabindex: '0', 'aria-current': on ? 'true' : null,
+    class: `state-layer m-0 flex h-8 w-full shrink-0 cursor-pointer items-center gap-3 rounded-medium px-3 text-left font-sans${on ? ' bg-secondary-container' : ''}` },
+  main ? slothFace(on, working) : M3.icon('chat_bubble', { size: 18, cls: on ? 'text-on-secondary-container' : 'text-on-surface-variant' }),
+  h('span', { class: `min-w-0 flex-1 truncate ${main ? 'text-label-large-emphasized' : 'text-label-large'} ${on ? 'text-on-secondary-container' : 'text-on-surface'}`, text: label }),
+  working ? h('span', { role: 'status', 'aria-label': 'Working', title: 'Working', class: 'inline-block size-1.5 shrink-0 rounded-full bg-primary' }) : null,
+  c ? withId(M3.iconButton({ icon: 'close', label: `End ${c.label}` }), null, { 'data-end': name }) : null);
+}
+function paintChats() {
+  const chats = S.team?.chats || [];
+  if (S.chatWith !== 'sloth' && !chats.some((c) => c.name === S.chatWith)) { S.chatWith = 'sloth'; if (S.st) paintItems(); }
+  if (S.chatNaming) return;
+  keyed($('#grp-chats'), [S.chatWith, S.team?.team?.coordinator?.state, chats.map((c) => [c.name, c.label, c.state, c.ending])], () => h('div', { role: 'list', 'aria-label': 'Chats', class: 'flex flex-col gap-0.5 px-2 pb-3' },
+    chatRow('sloth', 'Sloth', S.team?.team?.coordinator?.state === 'working'),
+    chats.length ? h('div', { class: 'mx-3 my-1 h-px bg-outline-variant' }) : null,
+    ...chats.map((c) => chatRow(c.name, c.ending ? `${c.label} (writing its handoff)` : c.label, c.state === 'working', c))));
+  if (S.layout) paintTabs();
+}
+function renameChat(name) {
+  const row = $(`#grp-chats [data-chat="${name}"]`), c = (S.team?.chats || []).find((x) => x.name === name), shown = row?.querySelector('.truncate');
+  if (!c || !shown || S.chatNaming) return;
+  S.chatNaming = name;
+  const ask = Files.nameField({ label: `Rename ${c.label}`, name: c.label, keepEmpty: true, home: row,
+    run: async (label) => { const r = await api.call('helper_rename', { name, label }); if (!r.ok) return { error: r.status }; await readTeam(); return r; },
+    end: () => { S.chatNaming = null; ask.field.replaceWith(shown); paintChats(); } });
+  shown.replaceWith(ask.field);
+  row.after(ask.said);
+  ask.start();
+}
+function pickChat(name) {
+  S.chatWith = name;
+  paintChats();
+  if (S.st) { paintItems(); paintCard(); paintTop(); paintNow(); paintComposer(); }
+  showChat();
+}
+async function newChat() {
+  const pick = { model: 'sonnet', effort: 'medium' };
+  const field = (key, label, options) => dialogDropdown(`chat-new-${key}`, { label, options, value: pick[key], onChange: (v) => { pick[key] = v; } });
+  if (!await askYes({ icon: 'add_comment', headline: 'New session', hook: 'chat-new', yes: 'Start session', body: 'A helper session to chat with beside Sloth, outside the steps. Pick the model and how hard it thinks.',
+    content: [() => h('div', { class: 'flex flex-col gap-3' }, field('model', 'Model', STEP_MODELS), field('effort', 'Effort', STEP_EFFORTS))] })) return null;
+  status('Starting a new session…');
+  const r = await api.call('helper_new', pick);
+  if (!r.ok) return say(r);
+  status('');
+  await readTeam();
+  return pickChat(r.name);
+}
+async function endChat(name) {
+  const c = (S.team?.chats || []).find((x) => x.name === name);
+  if (!c) return;
+  let write = true;
+  const box = M3.checkbox({ checked: true, label: 'Write the handoff before ending', onChange: (v) => { write = v; } });
+  if (!await askYes({ icon: 'logout', headline: `End "${c.label}"?`, hook: 'chat-end', yes: 'End session',
+    body: `The session ends for good and is not brought back. Its handoff is written to ${c.handoff}, which you can point Sloth to.`,
+    content: [() => h('label', { class: 'flex cursor-pointer items-center gap-2 text-body-medium text-on-surface' }, box, 'Write the handoff before ending')] })) return;
+  say(await api.call('helper_end', { name, handoff: write }));
+  readTeam();
 }
 
 function paintTeam() {
@@ -768,14 +883,17 @@ const dropStalePick = () => { if (!document.querySelector('.sg-box') && typeof C
 addEventListener('pointerdown', () => setTimeout(dropStalePick));
 
 function secretMark(shared) {
-  const s = h('span', { class: 'mark', 'data-kind': shared ? 'shared' : 'own', 'aria-hidden': 'true' });
-  s.innerHTML = `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">${shared
-    ? '<circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c-2.4 2-2.4 10 0 12M8 2c2.4 2 2.4 10 0 12"/>'
-    : '<circle cx="4.8" cy="8" r="3.3"/><path d="M8.1 8h6.6M11.4 8v3M14.4 8v2.2"/>'}</svg>`;
+  const s = M3.icon(shared ? 'public' : 'key', { size: 16, cls: 'mark' });
+  s.dataset.kind = shared ? 'shared' : 'own';
   return s;
 }
+const secretKey = (s) => `${s.shared ? 'all' : 'one'}:${s.name}`;
+function secretItems(s) {
+  return [{ label: 'Edit', icon: 'edit', value: 'edit', onClick: () => { if (S.secretFor !== s.name) openSecretForm(s.name); } },
+    { label: 'Delete', icon: 'delete', value: 'delete', onClick: () => askDeleteSecret(s) }];
+}
 
-const SECRET_LOOK = { saved: ['success', 'present'], missing: ['warn', 'missing'], expired: ['fail', 'expired'] };
+const SECRET_LOOK = { missing: ['warn', 'missing'], expired: ['fail', 'expired'] };
 async function paintSecrets() {
   const [list, st] = await Promise.all([api.secrets(), api.call('secrets_status', {}).catch(() => null)]);
   const state = Object.fromEntries((st?.ok ? st.secrets : []).map((s) => [s.name, s.status]));
@@ -783,11 +901,12 @@ async function paintSecrets() {
   const rows = [...list, ...missing], look = (n) => SECRET_LOOK[state[n]];
   foldSum('secrets', list.length ? `${list.length} saved` : '', true, list.length);
   S.secretList = list;
-  const fresh = keyed($('#grp-secrets'), [rows, state, S.secretFor ?? null], () => [rows.map((s) => h('div', { class: `row secret${s.shared ? ' shared' : ''}`, title: `Sessions use it as $${s.name}` },
+  const acts = (s) => secretItems(s).map((it) => withId(M3.iconButton({ icon: it.icon, label: `${it.label} ${s.name}`, onClick: it.onClick }), null, { class: 'icon-btn', [`data-${it.value}`]: secretKey(s) }));
+  const fresh = keyed($('#grp-secrets'), [rows, state, S.secretFor ?? null], () => [rows.map((s) => h('div', { class: `row secret${s.shared ? ' shared' : ''}`, title: `Sessions use it as $${s.name}`, 'data-key': s.missing ? null : secretKey(s) },
     secretMark(s.shared), M3.pressMorph(h('button', { type: 'button', class: 'grow cursor-pointer truncate border-0 bg-transparent p-0 text-left font-mono text-code text-on-surface', text: s.name,
       'aria-label': `${s.missing ? 'Add' : 'Replace'} ${s.name}`, onclick: () => openSecretForm(s.name) })),
     look(s.name) && M3.statusBadge({ role: look(s.name)[0], label: look(s.name)[1], icon: null, small: true }),
-    !s.missing && iconBtn('eye', { 'data-view': `${s.shared ? 'all' : 'one'}:${s.name}` }, `Show ${s.name}`))),
+    !s.missing && acts(s))),
   S.secretFor != null && secretSmallForm(rows.find((s) => s.name === S.secretFor))]);
   if (fresh && S.secretFor != null) $('#secret-small-name, #secret-small-value').focus();
 }
@@ -818,37 +937,21 @@ function secretSmallForm(row) {
       status(`Saved ${n}.`, 'ok');
       paintSecrets();
     } },
-  h('div', { class: 'flex items-center gap-1.5' }, name || h('span', { class: 'flex min-w-0 flex-1 items-center gap-2 rounded-medium border border-dashed border-outline-variant px-3 py-1.5 font-mono text-code text-on-surface-variant' },
-    M3.icon('lock', { size: 16 }), h('span', { class: 'truncate', text: row.name })), M3.iconButton({ icon: 'close', label: 'Close (Esc)', onClick: close })),
-  value, h('div', { class: 'flex justify-end' }, save));
+  name || h('span', { class: 'flex min-w-0 items-center gap-2 rounded-extra-small border border-dashed border-outline-variant px-3 py-2 font-mono text-code text-on-surface-variant' },
+    M3.icon('lock', { size: 16 }), h('span', { class: 'truncate', text: row.name })),
+  value, h('div', { class: 'flex justify-end gap-2' }, M3.button({ label: 'Cancel', variant: 'text', size: 32, onClick: close }), save));
 }
 
-function openSecret(key) {
-  const s = S.secretList.find((x) => `${x.shared ? 'all' : 'one'}:${x.name}` === key);
-  if (!s) return;
-  $('#sv-name').textContent = s.name;
-  $('#secret-view').hidden = false;
-  const peek = s.hint ? `${s.hint}••••` : s.stuck ? 'could not be moved to the keyring (gpg could not unlock it)' : 'no preview';
-  $('#sv-facts').replaceChildren(h('dt', { text: 'Value' }), h('dd', { 'data-peek': '', text: peek }),
-    h('dt', { text: 'For' }), h('dd', { text: s.shared ? 'every task' : 'this task' }), h('dt', { text: 'Saved' }), h('dd', { text: hm(s.saved) }));
-  const btn = (sv, text, onclick, danger) => withId(M3.button({ label: text, variant: danger ? 'error' : 'outlined', onClick: onclick }), null, { 'data-sv': sv });
-  const paint = (asking) => {
-    $('#sv-buttons').replaceChildren(...(asking
-      ? [h('span', { class: 'ask', text: s.shared ? `Delete ${s.name} for every task?` : `Delete ${s.name}?` }), btn('keep', 'Cancel', () => paint(false)), btn('remove', 'Yes, delete', () => deleteSecret(s), true)]
-      : [btn('ask', 'Delete', () => paint(true), true)]));
-    (asking ? $('#sv-buttons [data-sv="keep"]') : $('#sv-close')).focus();
-  };
-  paint(false);
-}
-
-function toggleSecretView(show) {
-  $('#secret-view').hidden = !show;
-  if (!show) $('#sv-facts').replaceChildren();
+async function askDeleteSecret(s) {
+  const peek = s.hint ? ` It starts ${s.hint}••••.` : s.stuck ? ' It could not be moved to the keyring (gpg could not unlock it).' : '';
+  const yes = await M3.choose({ icon: 'delete', headline: s.shared ? `Delete ${s.name} for every task?` : `Delete ${s.name}?`,
+    body: `Saved ${hm(s.saved)} for ${s.shared ? 'every task' : 'this task'}.${peek}`,
+    choices: [{ label: 'Cancel', variant: 'text', value: false }, { label: 'Yes, delete', variant: 'error', value: true }] });
+  if (yes) await deleteSecret(s);
 }
 
 async function deleteSecret(s) {
   await api.removeSecret(s.name, s.shared);
-  toggleSecretView(false);
   status(`Deleted the secret ${s.name}${s.shared ? ' for every task' : ''}.`, 'ok');
   return paintSecrets();
 }
@@ -952,11 +1055,6 @@ async function removeFromTeam(name) {
   if (!r.ok) { paintCards(); return status(`Not deleted: ${r.status}`, 'bad'); }
   status(`Deleted ${name} from the team.`, 'ok');
   return refreshTeam();
-}
-
-async function onSecretsClick(e) {
-  const d = e.target.closest('button')?.dataset || {};
-  if (d.view) openSecret(d.view);
 }
 
 const VIEWS = {
@@ -1098,7 +1196,7 @@ function page(way) {
   box?.scrollBy({ top: way * box.clientHeight * 0.9, behavior: 'smooth' });
 }
 
-const overlay = () => ['#tasks', '#secret', '#member', '#secret-view', '#mode', '#help', '#viewer', '#board'].map($).find((m) => !m.hidden);
+const overlay = () => ['#tasks', '#secret', '#member', '#mode', '#help', '#viewer', '#board'].map($).find((m) => !m.hidden);
 function keepTabInside(e, box) {
   const stops = [...box.querySelectorAll('button, input, select, textarea, [tabindex="0"]')].filter((x) => !x.disabled && x.getClientRects().length);
   const at = stops.indexOf(document.activeElement), next = stops[(at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length];
@@ -1143,7 +1241,6 @@ function onKey(e) {
     else if (!$('#tasks').hidden) toggleTasks(false);
     else if (!$('#secret').hidden) toggleSecret(false);
     else if (!$('#member').hidden) toggleMember(false);
-    else if (!$('#secret-view').hidden) toggleSecretView(false);
     else if (!$('#pad-box').hidden && S.view === 'pad') togglePadNew(false);
     else if (!$('#mode').hidden) toggleMode(false);
     else if (!$('#help').hidden) toggleHelp(false);
@@ -1210,13 +1307,19 @@ function wire() {
     if (!c) return null;
     return c.classList.contains('current') ? hideSession(c.dataset.role) : showPeek(c.dataset.role);
   });
-  $('#grp-secrets').addEventListener('click', onSecretsClick);
   $('#secret-add').addEventListener('click', () => openSecretForm(''));
   $('#team-add').addEventListener('click', () => toggleMember(true));
+  $('#chat-new').replaceWith(withId(M3.iconButton({ icon: 'add', label: 'New session', onClick: () => newChat() }), 'chat-new', { 'aria-haspopup': 'dialog' }));
+  $('#grp-chats').addEventListener('click', (e) => { const end = e.target.closest('[data-end]'), row = e.target.closest('[data-chat]'); if (end) endChat(end.dataset.end); else if (row && !e.target.closest('input')) pickChat(row.dataset.chat); });
+  $('#grp-chats').addEventListener('dblclick', (e) => { const row = e.target.closest('[data-chat]'); if (row && e.target.closest('.truncate')) renameChat(row.dataset.chat); });
+  $('#grp-chats').addEventListener('keydown', (e) => {
+    const row = e.target.closest?.('[data-chat]');
+    if (!row || e.target !== row) return;
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickChat(row.dataset.chat); }
+    if (e.key === 'F2') { e.preventDefault(); renameChat(row.dataset.chat); }
+  });
   $('#items').addEventListener('click', (e) => { const b = e.target.closest('[data-pin]'), c = e.target.closest('.note-picture'); if (b) pinNote(b.dataset.pin); else if (c) showChart(c); });
   $('#secret').addEventListener('mousedown', (e) => e.target === $('#secret') && toggleSecret(false));
-  $('#sv-close').addEventListener('click', () => toggleSecretView(false));
-  $('#secret-view').addEventListener('mousedown', (e) => e.target === $('#secret-view') && toggleSecretView(false));
   S.finds = { pad: Files.finder($('#pad-body')), chat: Files.finder($('#items')) };
   $('#view-pad .fv-float').append(S.finds.pad.bar);
   $('#chat-find').append(S.finds.chat.bar);
@@ -1228,7 +1331,7 @@ function wire() {
   addEventListener('sloth:scm-refresh-needed', () => Scm.refresh().finally(Scm.refreshed));
   document.querySelectorAll('.group').forEach(wireFold);
   document.querySelectorAll('button.add[title], button.icon-btn[title]').forEach((b) => M3.tooltip(b, b.title));
-  M3.pressShapes(':is(.icon-btn, button.add, .pin, .tiny, .alert-restart, #mode-box .ap-buttons button:not([data-variant]), #tasks-list button, #tasks-pages button, .group-actions > button, .member-line .twist, .plan-old, .alert-cmd, button.crumb, .chip .remove):not(:disabled)');
+  M3.pressShapes(':is(.icon-btn, button.add, .pin, .tiny, .alert-restart, #mode-box .ap-buttons button:not([data-variant]), #tasks-list button, #tasks-pages button, .member-line .twist, .plan-old, .alert-cmd, button.crumb, .chip .remove):not(:disabled)');
   $('#files-refresh').dataset.refresh = 'files';
   Panes.reloads('files', () => S.filesTree.refresh());
   Panes.reloads('team', refreshTeam);

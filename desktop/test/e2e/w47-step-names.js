@@ -34,20 +34,21 @@ module.exports = (step, T) => {
     await T.js(`closeTab('settings')`);
   });
 
-  step('W47 the stopped bar: hidden while a step session works; named "ai_sloth"; its tick and cross take the bar\'s own colour', async () => {
+  step('W47 the stopped notice: hidden while a step session works; named "ai_sloth"; asking, a text Cancel and a filled Restart', async () => {
     await T.until('a task open, so the bar can paint', '!!S.st', 15000);
     const r = await T.js(`const was = S.team, ask = S.restartAsk;
       const team = (step) => ({ ok: true, team: { coordinator: { state: 'stopped', label: 'ai_sloth', step: null }, step2: { state: step, label: 'Plan', step: 'plan' } } });
+      const words = () => document.querySelector('#alerts .alert-red span.flex-1')?.textContent;
       try {
         S.team = team('working'); paintTop();
         const hidden = !document.querySelector('#alerts .alert-red');
         S.team = team('idle'); paintTop();
-        const words = document.querySelector('#alerts .alert-red')?.textContent.split('.')[0];
+        const stopped = words();
         S.restartAsk = { role: 'coordinator' }; paintTop();
-        const bar = document.querySelector('#alerts .alert-red'), [yes, no] = bar.querySelectorAll('.icon-btn'), colour = (el) => getComputedStyle(el).color;
-        return [hidden, words, bar.textContent.startsWith('Restart ai_sloth? It keeps its history.'), yes.getAttribute('aria-label'), colour(yes) === colour(bar), colour(no) === colour(bar)];
+        const [no, yes] = document.querySelectorAll('#alerts [data-restart]');
+        return [hidden, stopped, words(), yes.getAttribute('aria-label'), [no.dataset.variant, no.textContent], [yes.dataset.variant, yes.textContent]];
       } finally { S.team = was; S.restartAsk = ask; paintTop(); }`);
-    assert.deepEqual(r, [true, '■ ai_sloth is stopped', true, 'Yes, restart ai_sloth', true, true]);
+    assert.deepEqual(r, [true, 'ai_sloth is stopped.', 'Restart ai_sloth? It keeps its history.', 'Yes, restart ai_sloth', ['text', 'Cancel'], ['filled', 'Restart']]);
   });
 
   step('W47 a step session is named after its step: the working line, its terminal tab name, and the step it opens (team rows with label and step)', async () => {

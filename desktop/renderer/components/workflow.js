@@ -504,7 +504,8 @@
       return wraps.get(key);
     };
     const groups = () => [...items.reduce((m, it) => m.set(it.source || it.title, [...(m.get(it.source || it.title) || []), it]), new Map())];
-    const empty = h('div', { class: 'flex flex-col items-center gap-2 p-8 text-on-surface-variant' }, icon('notifications_off', { size: 32 }), h('span', { class: 'text-body-medium', text: 'No notifications' }));
+    const empty = h('div', { class: 'empty', text: 'No notifications' });
+    empty.style.setProperty('--empty-icon', '"notifications_off"');
     const paint = () => body.replaceChildren(...(items.length ? groups().map(groupEl) : [empty]));
     paint();
     const clear = items.length > 0 && onClear && button({ label: 'Clear all', variant: 'tonal', size: 32, onClick: () => onClear() });

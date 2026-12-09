@@ -163,6 +163,13 @@
     });
   }
 
+  let hideTooltip = () => {};
+  function onTop(el, anchor) {
+    (anchor?.closest?.('dialog[open]') || document.body).append(el);
+    el.popover = 'manual';
+    el.classList.add('m3-float');
+    if (!el.matches(':popover-open')) el.showPopover();
+  }
   function tooltipEl(text) {
     return h('div', { role: 'tooltip', class: 'pointer-events-none min-h-6 max-w-80 rounded-extra-small bg-inverse-surface px-2 py-1 font-sans text-body-small text-inverse-on-surface' }, text);
   }
@@ -171,7 +178,7 @@
     target.dataset.tip = text ?? '';
     target.removeAttribute('title');
     if (wired) return target;
-    let tip = null, timer = 0;
+    let tip = null, timer = 0, gone = null;
     const show = (ms) => {
       clearTimeout(timer);
       timer = setTimeout(() => {
@@ -179,7 +186,7 @@
         tip = tooltipEl(target.dataset.tip);
         tip.classList.add('fixed', 'z-50', 'transition-opacity', 'duration-150', 'ease-effects-fast');
         tip.style.opacity = '0';
-        document.body.append(tip);
+        onTop(tip, target);
         const r = target.getBoundingClientRect(), t = tip.getBoundingClientRect();
         if (side === 'right') {
           tip.style.left = `${r.right + 4}px`;
@@ -193,14 +200,17 @@
         }
         requestAnimationFrame(() => { if (tip) tip.style.opacity = '1'; });
         animate(tip, { transform: ['scale(0.8)', 'scale(1)'] });
+        gone = new MutationObserver(() => { if (!target.isConnected) hide(); });
+        gone.observe(document.body, { childList: true, subtree: true });
+        hideTooltip = hide;
       }, ms);
     };
-    const hide = () => { clearTimeout(timer); tip?.remove(); tip = null; };
+    const hide = () => { clearTimeout(timer); tip?.remove(); tip = null; gone?.disconnect(); gone = null; };
     target.addEventListener('pointerenter', () => show(500));
     target.addEventListener('focus', () => { if (target.matches(':focus-visible')) show(0); });
     for (const e of ['pointerleave', 'blur', 'pointerdown']) target.addEventListener(e, hide);
     return target;
   }
 
-  Object.assign(M3, { h, icon, STATUS_ROLES, still, spring, animate, motion, cornerRadius, SHAPE, selectShape, morphCorners, pressMorph, pressShapes, enter, arrowTarget, onArrows, tooltip, tooltipEl });
+  Object.assign(M3, { h, icon, STATUS_ROLES, still, spring, animate, motion, cornerRadius, SHAPE, selectShape, morphCorners, pressMorph, pressShapes, enter, arrowTarget, onArrows, onTop, tooltip, tooltipEl, hideTooltip: () => hideTooltip() });
 })(window);

@@ -22,7 +22,7 @@ function skillSection(p) {
     h('div', { class: 'side-title' },
       M3.pressMorph(h('button', { class: 'fold', 'aria-expanded': 'true' }, h('span', { class: 'arrow' }),
         h('span', { class: 'fold-name', text: p.plugin, title: own ? `Your own skills: ${p.folder}` : p.folder }), h('span', { class: 'fold-sum' }))),
-      own ? M3.tooltip(M3.pressMorph(h('button', { class: 'add', 'data-skill-new': true, 'aria-label': 'New skill' }, Files.icon('plus'))), 'New skill of your own') : null),
+      own ? M3.tooltip(M3.pressMorph(h('button', { class: 'add', 'data-skill-new': true, 'aria-label': 'New skill' }, M3.icon('add', { size: 18 }))), 'New skill of your own') : null),
     h('div', { class: 'fold-body pane-body' }, h('div', { class: 'fold-inner plain-list', 'data-empty': 'No skills here.' })));
 }
 

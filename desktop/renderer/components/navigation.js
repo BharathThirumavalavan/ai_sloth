@@ -35,7 +35,7 @@
         class: 'state-layer relative mx-2 flex h-7 shrink-0 cursor-pointer select-none items-center gap-2 rounded-full pr-3 text-label-large text-on-surface-variant aria-selected:text-label-large-emphasized aria-selected:text-on-primary-container',
         style: { paddingLeft: `calc(var(--list-pad, 12px) + ${(tree && !it.folder ? 18 : 0) + (it.depth || 0) * 16}px)` } },
       layer, chevron, it.icon && icon(it.icon, { size: 18, cls: `shrink-0 ${it.iconClass || ''}` }),
-      h('span', { class: 'min-w-0 flex-1 truncate', text: it.label }), it.trailing);
+      h('span', { class: 'min-w-0 flex-auto truncate', text: it.label }), it.trailing);
       rows.set(it.id, { row, pill, chevron, it });
       row.addEventListener('click', () => { select(it.id); if (chevron) toggle(it.id); });
       el.append(row);

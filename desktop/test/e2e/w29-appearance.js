@@ -30,9 +30,12 @@ module.exports = (step, T) => {
     await T.shot('w29-appearance-default');
 
     await T.js(`const p = document.querySelector('[data-colour=primary]'); p.value = '#6750a4'; p.dispatchEvent(new Event('input', { bubbles: true }));`);
-    const settingsColour = () => T.js(`const s = Object.assign(document.createElement('span'), { style: 'background: var(--color-settings-container); color: var(--color-on-settings-container)' }); document.body.append(s); const c = [${drawnRgb}(getComputedStyle(s).backgroundColor), ${drawnRgb}(getComputedStyle(s).color)]; s.remove(); return c`);
+    const settingsColour = () => T.js(`const s = Object.assign(document.createElement('span'), { style: 'background: var(--sec-settings); color: var(--sec-ink)' }); document.body.append(s); const c = [${drawnRgb}(getComputedStyle(s).backgroundColor), ${drawnRgb}(getComputedStyle(s).color)]; s.remove(); return c`);
     await shows('the open gear in the rail keeps the Settings colour, whatever primary is picked', '#settings-open', await settingsColour());
     assert.equal(await T.js(`return document.querySelector('[data-hex=primary]').value`), '#6750a4', 'the hex follows the picker');
+    await T.until('the preview\'s filled button takes the new primary', async () => (await drawn('#view-settings [data-preview] button', 'backgroundColor')) === 'rgb(103, 80, 164)');
+    assert.equal(await T.js(`const b = M3.button({ label: 'Probe' }); document.querySelector('#view-settings').append(b); const c = ${drawnRgb}(getComputedStyle(b).backgroundColor); b.remove(); return c`),
+      await drawn('#settings-open', 'backgroundColor'), 'a filled button on the Settings page keeps the Settings pink');
     await T.js(`document.querySelector('[data-colour=primary]').dispatchEvent(new Event('change', { bubbles: true }))`);
     await T.until('the colour kept', async () => (await saved()).primary === '#6750a4');
 

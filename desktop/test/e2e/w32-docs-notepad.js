@@ -29,7 +29,7 @@ module.exports = (step, T) => {
     pad = await T.js(`return TD.docs.find((d) => d.title === 'Build report').slug`);
     await T.click(`#grp-taskdocs [data-id="${pad}"]`);
     await T.until('the doc is open', `document.querySelector('${page}')?.textContent.includes('The retry was built.')`, 15000);
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('${page} table tbody tr')].map((r) => [...r.cells].map((c) => c.textContent))`), [['Build', 'done'], ['Test', 'next']]);
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('${page} table tbody tr')].map((r) => [...r.cells].map((c) => c.textContent))`), [['Build', 'check_circledone'], ['Test', 'next']], 'a status cell is a chip: its icon, then the word');
     await T.until('its diagram drawn', `document.querySelector('${page} figure.mermaid img')?.naturalWidth > 0`, 20000);
     await T.shot('w32-doc-written');
     ok(tool('builder', 'edit', { id: pad, text: 'The retry was built and tested.' }));
@@ -44,5 +44,23 @@ module.exports = (step, T) => {
     json(tool('builder', 'update_doc', { slug, text: '# Retry design\n\nNow it waits three times.\n', summary: 'Three waits' }));
     await T.until('the open page shows the new text', `document.querySelector('${page}')?.textContent.includes('Now it waits three times.')`, 15000);
     assert.match(await T.text(`${page} .doc-meta`), /builder/, 'who changed it last');
+  });
+
+  step('w32 a long doc title is cut with "…" and shown whole in its tooltip; in Docs its name keeps more room than who wrote it; a long path in a table cell wraps in its column', async () => {
+    const title = 'Retry design for the reminder email service when the mail provider rate limits our requests';
+    const long = '/home/someone/Development/personal/worktree/projects/a/very/deep/folder/alpha-int/src/components/ReminderEmailTechnicianResolver.tsx';
+    const made = json(tool('coordinator', 'add_doc', { title, text: `# Files\n\n| Case | File | Result |\n|---|---|---|\n| 429 | ${long} | passed |\n`, summary: 'Where each case lives' }));
+    const was = T.win.getContentSize();
+    try {
+      await T.size(900, 700);
+      await T.openTab('notes');
+      await T.until('the doc is listed', `!!document.querySelector('#grp-taskdocs [data-id="${made.slug}"]')`, 15000);
+      await T.click(`#grp-taskdocs [data-id="${made.slug}"]`);
+      await T.until('the doc is open', `!!document.querySelector('${page} table')`, 15000);
+      assert.deepEqual(await T.js(`const i = document.querySelector('.view-taskdoc .title-line input'), row = document.querySelector('#grp-taskdocs [data-id="${made.slug}"]'), name = row.querySelector('.truncate'), who = row.lastElementChild, cell = document.querySelector('${page} table').rows[1].cells[1];
+        return [i.scrollWidth > i.clientWidth, getComputedStyle(i).textOverflow, i.title.startsWith(${JSON.stringify(title)}), name.clientWidth > who.clientWidth, cell.getBoundingClientRect().width <= 320]`),
+      [true, 'ellipsis', true, true, true]);
+      await T.shot('w32-doc-long-title');
+    } finally { await T.size(...was); }
   });
 };

@@ -30,17 +30,17 @@
   }
 
   const LINK_ICON = { path: 'description', comment: 'chat_bubble', note: 'sticky_note_2', doc: 'article', msg: 'chat',
-    decision: 'gavel', activity: 'history', progress: 'task_alt', secret: 'lock', web: 'open_in_new', help: 'help' };
+    decision: 'gavel', activity: 'history', progress: 'task_alt', secret: 'lock', web: 'link', help: 'help' };
   const LINK_TONE = { decision: 'bg-task/15 text-task', activity: 'bg-task/15 text-task', progress: 'bg-task/15 text-task',
     secret: 'bg-fail-icon/15 text-fail-icon', web: 'bg-on-surface-variant/15 text-on-surface-variant' };
   function linkChip({ kind, ref, label, onClick } = {}) {
     const web = kind === 'web', secret = kind === 'secret', link = kind === 'path' || web ? ref : `${kind}:${ref}`;
-    const host = web ? (URL.canParse(ref) ? new URL(ref).host : ref) : '';
-    const shown = kind === 'path' ? ref.split('/').pop() : web ? (label && label !== ref ? label : host) : secret ? ref : label || (LINK_TONE[kind] ? link : ref);
+    const host = web ? (URL.canParse(ref) ? new URL(ref).host : ref) : '', commit = web && /\/commits?\/([0-9a-f]{7,40})(?![\w-])/.exec(ref)?.[1];
+    const shown = kind === 'path' ? ref.split('/').pop() : web ? (label && label !== ref ? label : commit ? commit.slice(0, 7) : host) : secret ? ref : label || (LINK_TONE[kind] ? link : ref);
     return tooltip(h('button', { type: 'button', 'data-kind': kind, 'data-link': link, onclick: !secret && onClick ? (e) => onClick({ kind, ref }, e) : null,
       onmousedown: (e) => { if (e.ctrlKey || e.metaKey) e.preventDefault(); },
       class: `${secret ? 'cursor-default' : 'state-layer cursor-pointer hover:underline'} mx-0.5 my-0 inline-flex h-5 max-w-full select-none items-center gap-1 rounded-small border-0 py-0 pl-1 pr-1.5 align-middle font-mono text-label-small font-normal underline-offset-3 outline-offset-1 transition duration-150 ease-effects-fast focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-current ${LINK_TONE[kind] || 'bg-primary/15 text-primary'}` },
-    icon(LINK_ICON[kind], { size: 14 }), h('span', { class: 'truncate', text: shown }),
+    icon(commit ? 'commit' : LINK_ICON[kind], { size: 14 }), h('span', { class: 'truncate', text: shown }),
     web && shown !== host && h('span', { class: 'text-outline', text: host })), secret ? 'Secret: name only' : link);
   }
 
@@ -63,7 +63,7 @@
     for (const m of text.matchAll(root.MD.LINK)) {
       if (m.index > at) out.push(text.slice(at, m.index));
       const [kind, ref] = m[7] ? [m[7].slice(0, m[7].indexOf(':')), m[7].slice(m[7].indexOf(':') + 1)] : [m[4] || 'doc', m[5] || m[6]];
-      out.push(m[1] ? linkChip({ kind: 'path', ref: m[0], onClick }) : linkChip({ kind, ref, onClick }));
+      out.push(m[1] ? linkChip({ kind: 'path', ref: `${m[1]}:${m[2]}${m[3] ? `-${m[3]}` : ''}`, onClick }) : linkChip({ kind, ref, onClick }));
       at = m.index + m[0].length;
     }
     if (at < text.length) out.push(text.slice(at));
@@ -81,18 +81,30 @@
   }
 
   function inlineTable({ columns = [], rows = [], alignEnd = [] } = {}) {
-    const align = (i) => (alignEnd.includes(i) ? 'text-right' : '');
+    const align = (i) => (alignEnd.includes(i) ? 'text-right tabular-nums' : '');
     return h('div', { class: 'my-1 max-w-full overflow-x-auto font-sans' },
       h('table', { class: 'w-full border-collapse text-left' },
         h('thead', {}, h('tr', { class: 'bg-surface-container-highest' }, columns.map((c, i) => h('th', { scope: 'col', class: `h-8 whitespace-nowrap px-3 text-label-small-emphasized text-on-surface-variant ${align(i)}`, text: c })))),
         h('tbody', {}, rows.map((r) => h('tr', { class: 'border-t border-outline-variant' },
-          r.map((cell, i) => h('td', { class: `h-7 px-3 text-body-medium text-on-surface ${align(i)}` }, cell)))))));
+          r.map((cell, i) => h('td', { class: `h-7 max-w-80 break-words px-3 text-body-medium text-on-surface ${align(i)}` }, cell)))))));
+  }
+
+  function sourceRow({ items = [] } = {}) {
+    return h('div', { 'data-sources': '', class: 'flex flex-wrap items-center gap-x-2 gap-y-1 pt-1 font-sans' },
+      h('span', { class: 'text-label-small text-on-surface-variant', text: 'Sources' }),
+      items.map((item) => h('span', { class: 'inline-flex min-w-0 items-center text-body-small text-on-surface-variant' }, item)));
   }
 
   function quoteStrip({ text = '', onClear } = {}) {
     return h('div', { class: 'flex min-w-0 items-center gap-2 rounded-large bg-surface-container-highest py-0.5 pl-3 pr-0.5 font-sans text-body-medium text-on-surface-variant' },
       icon('reply', { size: 18 }), h('span', { class: 'min-w-0 flex-1 truncate', text: `“${text}”` }),
       iconButton({ icon: 'close', label: 'Clear the quote', onClick: () => onClear?.() }));
+  }
+
+  function replyLink({ label = 'Your message', tip = label, glyph = 'reply', onClick } = {}) {
+    return tooltip(h('button', { type: 'button', onclick: () => onClick?.(),
+      class: 'm-0 inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 self-start rounded-extra-small border-0 bg-transparent p-0 font-sans text-label-small text-primary underline-offset-3 outline-offset-1 hover:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary' },
+    icon(glyph, { size: 14 }), h('span', { class: 'truncate', text: label })), tip);
   }
 
   function chatInput({ placeholder = 'Message', quote = null, sendIcon = 'arrow_upward', onSend } = {}) {
@@ -143,7 +155,7 @@
     const words = h('span', { class: 'min-w-0 flex-1 truncate py-3' });
     const el = h('div', { role: 'status', class: 'pointer-events-none invisible fixed bottom-10 left-1/2 z-50 box-border flex min-h-12 w-max max-w-xl -translate-x-1/2 items-center gap-2 rounded-extra-small bg-inverse-surface pl-4 pr-2 font-sans text-body-medium text-inverse-on-surface shadow-level-3' }, words);
     let timer;
-    el.hide = () => { clearTimeout(timer); el.classList.add('invisible'); words.textContent = ''; el.querySelector('button')?.remove(); };
+    el.hide = () => { clearTimeout(timer); el.classList.add('invisible'); words.textContent = ''; el.querySelectorAll('button').forEach((b) => b.remove()); };
     el.show = (text, { action, onAction, ms = 3000 } = {}) => {
       el.hide();
       el.classList.remove('invisible');
@@ -155,10 +167,22 @@
         el.append(b);
       }
       root.M3.enter(el);
-      timer = setTimeout(el.hide, ms);
+      if (ms) timer = setTimeout(el.hide, ms);
     };
     return el;
   }
 
-  Object.assign(root.M3, { messageBubble, chatThread, approvalTick, linkChip, activityLine, outcomeRole, linkify, messageLink, statusLine, inlineTable, quoteStrip, chatInput, statusBadge, countBadge, snackbar });
+  function taskMark({ done = false } = {}) {
+    return h('span', { role: 'img', 'aria-label': done ? 'Done' : 'Not done', class: 'task-mark mr-1 inline-flex align-text-bottom' },
+      icon(done ? 'check_box' : 'check_box_outline_blank', { size: 18, filled: done, cls: done ? 'text-primary' : 'text-on-surface-variant' }));
+  }
+
+  function foldSection({ title, body = [], open = false } = {}) {
+    return h('details', { class: 'fold-section group rounded-medium bg-surface-container-low', open },
+      h('summary', { class: 'state-layer flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-medium px-2 text-label-large-emphasized text-on-surface' },
+        icon('chevron_right', { size: 20, cls: 'text-on-surface-variant transition-transform group-open:rotate-90' }), h('span', { class: 'min-w-0 flex-1' }, title)),
+      h('div', { class: 'flex flex-col gap-2 pb-3 pl-9 pr-3' }, body));
+  }
+
+  Object.assign(root.M3, { messageBubble, chatThread, approvalTick, linkChip, activityLine, outcomeRole, linkify, messageLink, statusLine, inlineTable, sourceRow, quoteStrip, replyLink, chatInput, statusBadge, countBadge, snackbar, taskMark, foldSection });
 })(window);

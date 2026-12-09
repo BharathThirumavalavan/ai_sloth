@@ -11,7 +11,7 @@ module.exports = (step, T) => {
   const builderAsks = async (before = '') => {
     T.screen('builder', before + ASKS);
     T.states({ builder: 'blocked' });
-    await T.js(`if (!document.querySelector('#grp-team')?.offsetParent) document.querySelector('#activity [data-id="chat"]').click()`);
+    await T.js(`if (!document.querySelector('#grp-team')?.offsetParent) { document.querySelector('#activity [data-id="chat"]').click(); document.querySelector('#grp-chats [data-chat="sloth"]').click(); }`);
     await T.until('the team list', `!!document.querySelector('#grp-team .card[data-role="builder"]')`);
     await T.click('#grp-team .card[data-role="builder"]');
     await T.until('the permission card', `!document.querySelector('#prompt-card').hidden`, 15000);
@@ -94,30 +94,68 @@ module.exports = (step, T) => {
     assert.notEqual(await colour('#tasks-open .icon'), task, 'the Task board button in the title bar is grey, like the other title bar icons');
   });
 
-  step('W36 Settings wears the teal primary: the picked Settings icon of the sidebar tabs, the Settings tab, its picked page in its side bar menu and the controls of its pages; other side bar menus and a toggle elsewhere keep the teal', async () => {
+  step('W36 Settings wears its pink: the picked Settings icon of the sidebar tabs, its picked Settings tab and its picked page in its side bar menu in one pink, and the controls of its pages; the picked Chat tab and a toggle in the chat keep the teal', async () => {
     const role = (n, sel = 'body') => T.js(`const s = Object.assign(document.createElement('span'), { style: 'background: var(--color-${n})' }); document.querySelector('${sel}').append(s); const c = getComputedStyle(s).backgroundColor; s.remove(); return c`);
-    const picked = await role('primary-container'), tealBox = picked, settingsBox = await role('settings-container');
+    const tealBox = await role('primary-container'), settingsBox = await role('primary-container', '#side-settings');
+    assert.notEqual(settingsBox, tealBox, 'the Settings container is not the teal one');
+    assert.equal(await role('primary-container', '#doc-head [data-tab-kind="chat"]'), tealBox, 'the Chat tab picks in teal');
     await T.js(`Settings.open()`);
-    await T.until('the Settings tab picked', `!!document.querySelector('.egroup [data-tab-kind="settings"][aria-selected="true"]')`);
+    await T.until('the Settings tab picked', `!!document.querySelector('#doc-head [data-tab-kind="settings"][aria-selected="true"]')`);
     await T.sleep(400);
-    assert.equal(await T.js(`return getComputedStyle(document.querySelector('#settings-open')).backgroundColor`), settingsBox, 'the picked Settings icon is the Settings colour');
-    assert.equal(await T.js(`return getComputedStyle(document.querySelector('.egroup [data-tab-kind="settings"][aria-selected="true"]')).backgroundColor`), settingsBox, 'the picked Settings tab is the Settings colour');
+    assert.equal(await T.js(`return getComputedStyle(document.querySelector('#settings-open')).backgroundColor`), await T.js(`const s = Object.assign(document.createElement('span'), { style: 'background: var(--sec-settings)' }); document.body.append(s); const c = getComputedStyle(s).backgroundColor; s.remove(); return c`), 'the picked Settings icon is the Settings pink');
+    assert.equal(await T.js(`return getComputedStyle(document.querySelector('#doc-head [data-tab-kind="settings"][aria-selected="true"]')).backgroundColor`), settingsBox, 'the picked Settings tab is the Settings pink');
     const pickedPage = '#side-settings [role="listbox"] [aria-selected="true"] > span > span';
     await T.until('a picked Settings page row', `!!document.querySelector('${pickedPage}')`);
-    assert.equal(await T.js(`return getComputedStyle(document.querySelector('${pickedPage}')).backgroundColor`), picked, 'the picked Settings page row is teal');
-    assert.equal(await role('primary-container', '#side-scroll'), tealBox, 'other side bar menus keep the teal');
+    const pageRow = await T.js(`return getComputedStyle(document.querySelector('${pickedPage}')).backgroundColor`);
+    assert.equal(pageRow, settingsBox, 'the picked Settings page row is the same pink as the Settings tab');
     await T.click('#side-settings [data-id="tasks"]');
     await T.until('the Tasks page with its toggle on', `!!document.querySelector('#view-settings [role="switch"][aria-checked="true"]')`);
     assert.equal(await T.js(`return getComputedStyle(document.querySelector('#side-settings [data-id="tasks"] .icon')).color`), await T.js(`const s = Object.assign(document.createElement('span'), { style: 'color: var(--color-task)' }); document.body.append(s); const c = getComputedStyle(s).color; s.remove(); return c`), 'the Tasks page icon is in the task colour');
-    const [settingsPrimary, primary] = [await role('primary'), await role('primary')];
-    assert.equal(await T.js(`return getComputedStyle(document.querySelector('#view-settings [role="switch"][aria-checked="true"]')).backgroundColor`), settingsPrimary, 'a toggle on in Settings is primary');
+    const [settingsPrimary, primary] = [await role('primary', '#side-settings'), await role('primary')];
+    assert.notEqual(settingsPrimary, primary, 'the Settings pink is not the teal');
+    assert.equal(await T.js(`return getComputedStyle(document.querySelector('#view-settings [role="switch"][aria-checked="true"]')).backgroundColor`), settingsPrimary, 'a toggle on in Settings is the Settings pink');
     const chosen = '#view-settings [role="radiogroup"] [aria-checked="true"]';
-    assert.equal(await T.js(`return getComputedStyle(document.querySelector('${chosen}')).backgroundColor`), settingsPrimary, 'the chosen side of Every task / This task only is primary');
+    assert.equal(await T.js(`return getComputedStyle(document.querySelector('${chosen}')).backgroundColor`), settingsPrimary, 'the chosen side of Every task / This task only is the Settings pink');
     assert.ok(await T.js(`return !!document.querySelector('${chosen} .icon')?.offsetWidth && !document.querySelector('#view-settings [role="radiogroup"] [aria-checked="false"] .icon')?.offsetWidth`), 'only the chosen side has its check');
-    assert.equal(await T.js(`const t = M3.switchControl({ selected: true, label: 'elsewhere' }); document.querySelector('#chat-box').append(t); const c = getComputedStyle(t).backgroundColor; t.remove(); return c`), primary, 'a toggle on elsewhere keeps the primary');
     await T.shot('w36-settings');
     await T.click(CHAT);
-    await T.until('the Chat tab picked', `!!document.querySelector('.egroup [data-tab-kind="chat"][aria-selected="true"]')`);
+    await T.until('the Chat tab picked', `!!document.querySelector('#doc-head [data-tab-kind="chat"][aria-selected="true"]')`);
+    assert.equal(await T.js(`const t = M3.switchControl({ selected: true, label: 'elsewhere' }); document.querySelector('#chat-box').append(t); const c = getComputedStyle(t).backgroundColor; t.remove(); return c`), primary, 'a toggle on in the chat keeps the primary');
+  });
+
+  step('W36 each tab\'s icon wears its area colour, picked or not, and reads at 3:1 or more on its picked fill; file and diff tabs keep their file-type icons', async () => {
+    const { fx, fs, path } = T;
+    fs.mkdirSync(path.join(fx.g, 'docs'), { recursive: true });
+    fs.writeFileSync(path.join(fx.g, 'docs', 'tab-colours.md'), '# Tab colours\n');
+    fx.taskDb('INSERT INTO docs (slug, title, kind, path, summary, by, at) VALUES (?, ?, ?, ?, ?, ?, ?)', ['tab-colours', 'Tab colours', 'doc', 'docs/tab-colours.md', '', 'agent:builder', '2026-12-01T10:00:00Z']);
+    await T.closeAllTabs();
+    await T.js(`openFile('app/names.js', null, { preview: false })`);
+    await T.js(`openNotes()`);
+    await T.openTab('notes');
+    await T.until('the doc is listed', `!!document.querySelector('#grp-taskdocs [data-id="tab-colours"]')`, 15000);
+    await T.js(`openDoc('tab-colours')`);
+    await T.js(`Settings.open()`);
+    await T.js(`showDiff({ repo: ${JSON.stringify(fx.repo)}, path: 'app/reminders.js', letter: 'M' })`);
+    await T.until('six tabs', `['chat', 'file', 'notes', 'taskdoc', 'settings', 'diff'].every((k) => document.querySelector('#doc-head [data-tab-kind="' + k + '"]'))`, 15000);
+    const WANT = { notes: '--sec-notes', taskdoc: '--sec-notes', settings: '--sec-settings' };
+    assert.deepEqual(await T.js(`const t = document.querySelector('#doc-head [data-tab-kind="chat"]'), f = t.firstElementChild; return [f.matches('svg.sloth-face'), getComputedStyle(f).color === getComputedStyle(t).color]`),
+      [true, true], 'the Sloth tab shows the Sloth face in the tab\'s own text colour, not a teal block');
+    const look = (kind) => T.js(`const t = document.querySelector('#doc-head [data-tab-kind="${kind}"]'), lead = t.firstElementChild, s = document.createElement('span'); s.style.color = 'var(${WANT[kind] || '--sec-chat'})'; t.append(s);
+      const want = ${drawnRgb}(getComputedStyle(s).color); s.remove();
+      const lum = (c) => c.match(/\\d+/g).slice(0, 3).map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+      const fg = ${drawnRgb}(getComputedStyle(lead).color), bg = ${drawnRgb}(getComputedStyle(t).backgroundColor), [hi, lo] = [lum(fg), lum(bg)].sort((a, b) => b - a);
+      return { glyph: lead.classList.contains('icon'), matches: fg === want, ratio: (hi + 0.05) / (lo + 0.05), picked: t.getAttribute('aria-selected') === 'true' }`);
+    for (const kind of Object.keys(WANT)) {
+      const idle = await look(kind);
+      assert.deepEqual([idle.glyph, idle.matches], [true, true], `the ${kind} tab's icon is in ${WANT[kind]} when not picked`);
+      await T.js(`showTab(document.querySelector('#doc-head [data-tab-kind="${kind}"]').dataset.key)`);
+      await T.until(`the ${kind} tab picked`, `document.querySelector('#doc-head [data-tab-kind="${kind}"]').getAttribute('aria-selected') === 'true'`);
+      await T.sleep(300);
+      const picked = await look(kind);
+      assert.ok(picked.matches && picked.ratio >= 3, `the ${kind} tab's icon keeps its colour on its picked fill at ${picked.ratio.toFixed(2)}:1`);
+    }
+    for (const kind of ['file', 'diff']) assert.equal((await look(kind)).glyph, false, `the ${kind} tab keeps its file-type icon`);
+    await T.shot('w36-tab-icons');
   });
 
   step('W36 the profile card wears the user\'s green (user-primary) and the Tasks dialog the task colour (task); the rest keeps the teal', async () => {
@@ -127,13 +165,13 @@ module.exports = (step, T) => {
     const [green, blue, teal] = [await role('user-primary'), await role('task'), await role('primary')];
     assert.ok(green !== teal && blue !== teal, 'three colours');
     await T.click('#user-open');
-    await T.until('the profile card', `!!document.querySelector('#profile [data-act="person"]')`);
-    await T.click('#profile [data-act="person"]');
-    const SAVE = `[...document.querySelectorAll('#profile button')].find((b) => b.textContent === 'Save')`;
+    await T.until('the profile menu', `!!document.querySelector('#profile [data-value="person"]')`);
+    await T.click('#profile [data-value="person"]');
+    const SAVE = `[...document.querySelectorAll('#profile-edit button')].find((b) => b.textContent === 'Save')`;
     await T.until('its Save', `!!${SAVE}?.getClientRects().length`);
-    assert.equal(await bg(SAVE), green, 'Save in the profile card is user-primary');
+    assert.equal(await bg(SAVE), green, 'Save in the profile dialog is user-primary');
     T.key('Escape');
-    await T.until('the card shut', `!document.querySelector('#profile')`);
+    await T.until('the dialog shut', `!document.querySelector('#profile-edit') && !document.querySelector('#profile')`);
     await T.js(`toggleTasks(true)`);
     await T.until('the Tasks dialog', `!document.querySelector('#tasks').hidden && !!document.querySelector('#task-start')`);
     assert.equal(await bg(`document.querySelector('#task-start')`), blue, 'Start in the Tasks dialog is the task colour');

@@ -177,10 +177,13 @@ function dock({ kind, title, meta, body, actions, folded }) {
   return el;
 }
 
-function chipRow(options, onPick) {
+function chipRow(options, onPick, tips = []) {
   const row = h('div', { class: 'flex flex-wrap items-center gap-2' });
   let picked = null;
-  const paint = () => row.replaceChildren(...options.map((o, i) => M3.filterChip({ label: o, selected: picked === i, onChange: () => { picked = picked === i ? null : i; paint(); onPick(picked); } })));
+  const paint = () => row.replaceChildren(...options.map((o, i) => {
+    const chip = M3.filterChip({ label: o, selected: picked === i, onChange: () => { picked = picked === i ? null : i; paint(); onPick(picked); } });
+    return tips[i] ? M3.tooltip(chip, tips[i]) : chip;
+  }));
   paint();
   return row;
 }
@@ -223,10 +226,10 @@ function questionsDock(qs) {
   const shown = qs.slice(0, 3), picks = shown.map(() => null);
   const send = M3.button({ label: qs.length > 3 ? 'Next questions' : 'Send answers', size: 32, disabled: true,
     onClick: () => answerAsks(shown.map((q, i) => [q.id, picks[i] + 1])) });
-  const about = (q) => (typeof q.body === 'string' ? q.body : q.body?.reason || q.body?.body || '');
+  const about = (q) => (q.about ? [q.about, q.why] : [typeof q.body === 'string' ? q.body : q.body?.reason || q.body?.body]).filter(Boolean);
   return dock({ kind: 'Question', title: 'Questions for you', meta: qs.length > 3 ? `1 to 3 of ${qs.length}` : plural(qs.length, 'question'),
-    body: shown.map((q, i) => askLine(q.title, about(q) && h('span', { class: 'text-body-small text-on-surface-variant', text: about(q) }),
-      h('div', { class: 'flex flex-wrap items-center gap-2' }, chipRow(q.options, (n) => { picks[i] = n; send.disabled = picks.includes(null); }),
+    body: shown.map((q, i) => askLine(q.title, about(q).map((line) => h('span', { class: 'text-body-small text-on-surface-variant', text: line })),
+      h('div', { class: 'flex flex-wrap items-center gap-2' }, chipRow(q.options, (n) => { picks[i] = n; send.disabled = picks.includes(null); }, q.changes || []),
         M3.button({ label: 'Comment', variant: 'text', size: 28, onClick: () => quoteInChat(q.title) })))),
     actions: [send] });
 }
@@ -327,8 +330,11 @@ function lintDock(c) {
   return el;
 }
 
+const askedHere = (by) => chatOf({ from: String(by || '').replace(/^agent:/, '') }) === S.chatWith;
+const chatPerms = () => waitingPerms().filter((p) => askedHere(p.role));
 function otherDock() {
-  const p = waitingPerms()[0], lf = DOCK.asks.find((c) => c.kind === 'lint'), pb = DOCK.asks.find((c) => c.kind === 'push_back'), qs = DOCK.asks.filter((c) => !['push_back', 'lint'].includes(c.kind)), step = stepNow();
+  const asks = DOCK.asks.filter((c) => askedHere(c.by));
+  const p = chatPerms()[0], lf = asks.find((c) => c.kind === 'lint'), pb = asks.find((c) => c.kind === 'push_back'), qs = asks.filter((c) => !['push_back', 'lint'].includes(c.kind)), step = S.chatWith === 'sloth' && stepNow();
   if (p) return [['perm', p.id, DOCK.scope], () => permDock(p)];
   if (lf) return [['lint', lf.id], () => lintDock(lf)];
   if (pb) return [['ask', pb.id], () => pushBackDock(pb)];
@@ -449,7 +455,7 @@ const cardModeTo = (m) => () => { S.cardMode = m; paintCard(); $('#card-text')?.
 
 function paintCard() {
   loadDock();
-  const box = $('#card'), all = waitingCards(), other = waitingPerms().length || !all.length ? otherDock() : null, c = other ? null : all[0];
+  const box = $('#card'), all = waitingCards().filter((c) => askedHere(c.by)), other = chatPerms().length || !all.length ? otherDock() : null, c = other ? null : all[0];
   box.hidden = !(c || other) || !chatShown();
   const key = c ? `${c.id}.${c.version}.${c.hash}` : other && JSON.stringify(other[0]);
   if (S.cardKey !== key) Object.assign(S, { cardKey: key, cardSince: Date.now(), cardMode: null });

@@ -7,6 +7,7 @@ function paintComposer() {
 function placeholder() {
   const st = S.st;
   if (S.view === 'diff') return 'Ask the coordinator about this change, e.g. "why line 14?"';
+  if (S.chatWith !== 'sloth') return 'Write a message…';
   if (waitingCards().length) return 'Answer the card above with its buttons, or ask anything';
   if (st?.plan && !st.plan.agreed && !st.sloth) return 'Type yes to agree the plan, or say what to change';
   return st?.waiting.length ? 'Reply to the question, or ask anything' : 'Write a message…';
@@ -25,9 +26,9 @@ function paintTray() {
   tray.hidden = !S.attachments.length;
   tray.replaceChildren(...S.attachments.map((a) => h('div', { class: `chip${a.busy ? ' busy' : ''}` },
     a.preview ? h('img', { src: a.preview, alt: '' }) : h('span', { class: 'icon', text: a.kind === 'video' ? 'movie' : a.kind === 'image' ? 'image' : 'description' }),
-    h('span', {}, M3.tooltip(h('div', { class: 'chip-name', text: a.name }), a.name),
+    h('span', { class: 'min-w-0 flex-1' }, M3.tooltip(h('div', { class: 'chip-name', text: a.name }), a.name),
       h('div', { class: 'chip-kind', text: a.busy ? 'preparing…' : a.kind === 'video' ? `video · ${plural(a.frames.length, 'still')}` : a.kind })),
-    M3.tooltip(M3.pressMorph(h('button', { class: 'remove', 'aria-label': `Remove ${a.name}`, onclick: () => removeAttachment(a) }, Files.icon('close'))), `Remove ${a.name}`))));
+    withId(M3.iconButton({ icon: 'close', label: `Remove ${a.name}`, onClick: () => removeAttachment(a) }), null, { class: 'remove self-start' }))));
 }
 
 function discard(a) {
@@ -220,8 +221,9 @@ async function submit() {
   const pending = $('#pending').appendChild(buildItem({ type: 'you', text, files }).el);
   pending.classList.add('sending');
   toBottom();
-  const qa = QA_START.test(typed);
-  const r = await api.call('send', qa ? { line: text.replace(QA_START, ''), files, role: 'qa', plan_version: null }
+  const qa = QA_START.test(typed), helper = S.chatWith !== 'sloth' && S.chatWith;
+  const r = await api.call('send', helper ? { line: text, files, role: helper, plan_version: null }
+    : qa ? { line: text.replace(QA_START, ''), files, role: 'qa', plan_version: null }
     : { line: text, files, role: null, plan_version: S.view === 'chat' ? S.st?.plan?.version ?? null : null });
   if (r.ok) await refreshState(true);
   pending.remove();
@@ -238,13 +240,13 @@ async function submit() {
     paintTray();
     grow();
   } else draft.attachments.forEach(discard);
-  if (!r.ok || !/^Sent to the coordinator\.?$/.test(r.status || '')) say(r);
+  if (!r.ok || !/^Sent(?: to the coordinator)?\.?$/.test(r.status || '')) say(r);
   else status('');
   if (r.asking) S.statusOf = { role: r.asking, after: S.teamAsked };
 }
 
-function chatTune(anchor, role = 'coordinator') {
-  const m = S.team?.team?.[role], [model, effort] = String(m?.model || '').split(' · ');
+function chatTune(anchor, role = S.chatWith === 'sloth' ? 'coordinator' : S.chatWith) {
+  const m = S.team?.team?.[role] || S.team?.chats?.find((c) => c.name === role), [model, effort] = String(m?.model || '').split(' · ');
   const change = async (to) => {
     if (m?.state === 'working' && !await askYes({ headline: `Restart the ${roleName(role)} now?`, hook: 'chat-tune', yes: 'Restart',
       body: 'It is working: the restart stops this turn. It comes back with its history.' })) return;

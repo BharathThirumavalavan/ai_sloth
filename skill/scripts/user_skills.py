@@ -58,7 +58,10 @@ def link(g: Path, role: str, name: str, found: Path) -> None:
 def ask_to_install(g: Path, role: str, step_id: str, name: str) -> str:
     body = {"skill": name, "step_id": step_id, "session": role}
     title = f"The {step_id} step uses your skill {name}, which is not installed in your Claude Code"
-    return notepad_mcp.put_card(Path(g), role, "user_skill", title, body, OPTIONS, OPTIONS[0])[1]
+    context = {"about": f"Your skill {name}, looked for in ~/.claude/skills and your installed plugins",
+               "why": f"The {step_id} step's file lists it, and the step loads it only from your Claude Code",
+               "changes": ["ai_sloth looks again and links the skill for this step if it is there now", f"The {step_id} step goes on without it"]}
+    return notepad_mcp.put_card(Path(g), role, "user_skill", title, body, OPTIONS, OPTIONS[0], context=context)[1]
 
 
 def check(g: Path, role: str, step_id: str) -> list:
@@ -86,7 +89,10 @@ def answer(g: Path, body: dict, option: int) -> tuple:
 
 def ask_restart(g: Path, body: dict) -> str:
     title = f"Restart this step to use the skill {body['skill']}"
-    return notepad_mcp.put_card(Path(g), body["session"], "user_skill_restart", title, body, RESTART, RESTART[0])[1]
+    context = {"about": f"The {body['step_id']} step's session, which has {body['skill']} linked now",
+               "why": "A session loads its skills only when it starts",
+               "changes": [f"The {body['step_id']} step's session starts again, with the skill", "The step goes on without the skill until it restarts"]}
+    return notepad_mcp.put_card(Path(g), body["session"], "user_skill_restart", title, body, RESTART, RESTART[0], context=context)[1]
 
 
 def answer_restart(g: Path, body: dict, option: int) -> tuple:

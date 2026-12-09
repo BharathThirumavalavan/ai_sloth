@@ -57,7 +57,7 @@ Existing code is not rewritten at once. Each check keeps a list of the breaks th
 
 ## 4. Components and design (the window)
 
-Follow [DESIGN.md](DESIGN.md). In code that means:
+Follow [DESIGN.md](DESIGN.md). Any doubt about how a part should look or behave is settled at [m3.material.io](https://m3.material.io/) (components, shape, colour roles, type, spacing), adapted to ai_sloth's theme. In code that means:
 
 | # | Rule | Good | Bad |
 |---|---|---|---|
@@ -71,8 +71,63 @@ Follow [DESIGN.md](DESIGN.md). In code that means:
 | D8 | Everything you read or edit is a tab; creating a thing is the + on its side bar section | | |
 | D9 | Monaco, xterm and diagram canvases are left as they are | | |
 
-## 5. Before you call a change done
+## 5. How a change is made
+
+These rules come from the coding-discipline contract, adapted to ai_sloth. Where they meet a rule above, the rule above wins (for example: no comments at all, so its comment-length rule does not apply).
+
+### Never, unless the user asks for that exact step in words
+
+| # | Rule | In practice |
+|---|---|---|
+| W1 | Never commit without the user's yes for that commit | "Looks good", "go", "finish it" or silence after a diff are not a yes to commit. "Go" means change the files on this machine only. |
+| W2 | Never push or open a pull request without its own yes | A yes to commit is not a yes to push; a yes to push is not a yes to open a pull request. |
+| W3 | Never stage what this change did not touch | Name each path: `git add desktop/renderer/files.js`. Never `git add -A`, `git add .` or `git commit -a`. |
+| W4 | Never write outside the checkout you were given | If it is gone or not the one you looked at, stop and ask. Never move to another worktree on your own. |
+| W5 | No attribution lines | No `Co-Authored-By`, no "Generated with" footer, in commits or pull requests. |
+| W6 | Never create or switch branches unasked | One task, one branch. |
+
+### Before you write
+
+| # | Rule | In practice |
+|---|---|---|
+| W7 | Nothing changes before a "go" | Read, search and run tests freely; editing, adding, deleting or installing waits for the user's go on a plan that says what changes and why. |
+| W8 | Touch only what the task needs | No tidying, renaming or reformatting next to the change. Something else worth fixing is reported in one line ("noticed X at `file.js:120`, left it"), not fixed. |
+| W9 | Search before you write | Two searches and one folder listing before any new function: the thing's everyday name (not the name you planned), a literal from it (a message, a constant, a key), and the folder it would live in. Say what you searched if nothing turned up. |
+| W10 | Read two neighbours | Before a new file or part, read two of the same kind and match their shape. |
+| W11 | Edit files with the editor's edit tool | Agents change project files with their Edit/Write tools, never with shell scripts (`sed`, heredocs, Python). Throwaway debugging happens in a copy outside the checkout. |
+
+### Changing code that already works
+
+| # | Rule | In practice |
+|---|---|---|
+| W12 | Pin today's behaviour first | Find the test that covers the path; if there is none, write one for how it works now and see it pass before changing it. |
+| W13 | Count a repeated rule exactly | When the change is a rule that appears in several places, search the expression itself and list every place. Changing some and not others is the user's call, said out loud. |
+| W14 | Add rather than change | A new function or optional field keeps every caller correct; a changed signature, default or return shape makes every caller a question to check. |
+| W15 | Check callers both ways | Backwards: every place that calls what you changed, how you found them (a search can miss renamed imports), which a test covers. Forwards: everything that now gets new data or a new shape, and what it does with it. |
+| W16 | Deleting a check changes what it kept out | Before removing a filter or guard, write what it was keeping out and confirm from the code that writes the data whether that can happen. |
+
+### Testing and saying what happened
+
+| # | Rule | In practice |
+|---|---|---|
+| W17 | A fix ships with the test that proves it | In the same change, not as a later ask. |
+| W18 | Say what actually ran | Name the command and its real result, failures included. A run that skipped the changed code proves nothing. Untested code is said to be untested, in the reply and, if committed, in the commit message. |
+| W19 | Every claim and number comes from a command run in this task | If you cannot name the command that produced it, leave it out or say it is a guess. |
+| W20 | Surprises go first | Anything the user would not expect (a test never ran, a step skipped, a file written somewhere else, the scope moved) is the first line of the report, with how to undo it. |
+| W21 | Look at the screen you changed | A window change is checked in a screenshot: buttons on screen, not cut off, matching the Material parts around them, with long lines and narrow windows too. |
+
+### Talking about it
+
+| # | Rule | In practice |
+|---|---|---|
+| W22 | Plain words first | Say what happens, to whom and what it costs; file names and functions come after, as evidence. |
+| W23 | Push back once, then do it fully | When the design is wrong: the real cost, when it lands, the alternative, and the question "this way or as asked?". Then do what the user picks, fully, and never undo it quietly later. Only new facts reopen it. |
+| W24 | Doubt stops the work | If two readings of the request lead to different code, ask. If you cannot write two readings, there is no doubt: go on and say which reading you took. |
+
+## 6. Before you call a change done
 
 1. `npx eslint .` (in `desktop/`) and `ruff check` show nothing new.
 2. `npm test` and the touched `skill/scripts/test_*` pass, the two code-rules tests included.
 3. The change has its test.
+4. The changed screens were looked at in a screenshot (W21).
+5. The report says which commands ran and what they returned (W18), and nothing is committed without the user's yes (W1).

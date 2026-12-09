@@ -1,5 +1,5 @@
 (function (root) {
-  const { h, icon, animate, motion, arrowTarget } = root.M3;
+  const { h, icon, animate, motion, arrowTarget, onTop } = root.M3;
   const svgEl = (tag, attrs) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
 
   const SHAPES = {
@@ -106,7 +106,7 @@
 
   function popover(panel, anchor, { onClose, side = 'below', align = 'start', box, keep } = {}) {
     panel.classList.add('fixed', 'z-50');
-    document.body.append(panel);
+    onTop(panel, anchor);
     const replace = () => place(panel, box || anchor.getBoundingClientRect(), side, align);
     replace();
     const grown = new ResizeObserver(replace);
@@ -150,9 +150,10 @@
     return close;
   }
 
-  function menu({ items = [], label, onClose, onPick } = {}) {
+  function menu({ items = [], label, header, onClose, onPick } = {}) {
     const el = h('div', { role: 'menu', 'aria-label': label, tabindex: '-1',
-      class: 'box-border flex min-w-44 max-w-md flex-col rounded-large bg-surface-container-highest p-1 font-sans shadow-level-2 outline-none' });
+      class: 'box-border flex min-w-44 max-w-md flex-col rounded-large bg-surface-container-highest p-1 font-sans shadow-level-2 outline-none' },
+    header && h('div', { class: 'flex min-w-0 items-center gap-3 px-3 pb-2 pt-2' }, header), header && h('div', { role: 'separator', class: 'mx-2 mb-1 h-px shrink-0 bg-outline-variant' }));
     const rows = [];
     let sub = null;
     const closeSub = () => { sub?.close?.(); sub = null; };

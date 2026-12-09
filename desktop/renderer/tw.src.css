@@ -1,8 +1,11 @@
+@layer base, theme, utilities;
 @import "tailwindcss/theme" layer(theme);
 @import "tailwindcss/utilities" layer(utilities) source(none);
 @source ".";
 @source not "./xterm*.js";
 @source not "./tailwind.css";
+
+@layer base { [popover].m3-float { inset: auto; margin: 0; border: 0; padding: 0; background: none; color: inherit; overflow: visible; } }
 
 @custom-variant current (&.current);
 

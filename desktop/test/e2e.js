@@ -90,7 +90,14 @@ const diffEd = (before) => `${DIFF}?.${before ? 'getOriginalEditor' : 'getModifi
 const ACT = (id) => `:is(.egroup.focus, #doc-head) [data-action="${id}"]`;
 const SUBMIT = ACT('review');
 const SAVE = '.egroup.focus [data-action="settings-save"]';
-const sideBySide = (on) => `document.querySelector('${ACT('diff-view')} .icon')?.textContent === '${on ? 'vertical_split' : 'view_agenda'}'`;
+const sideBySide = (on) => `prefs.split === ${on}`;
+const VIEW_ROW = (on) => `[role=menu][aria-label="Review"] [data-value="${on ? 'split' : 'inline'}"]`;
+const diffView = async (on) => {
+  await click(ACT('diff-menu'));
+  await until('the Review menu', `!!document.querySelector('${VIEW_ROW(on)}')`);
+  await click(VIEW_ROW(on));
+  await until('the Review menu closed', `!document.querySelector('[role=menu][aria-label="Review"]')`);
+};
 const CRUMBS = `[...document.querySelectorAll('.egroup.focus .crumbs .crumb')].map((c) => c.textContent).join('/')`;
 const linePlace = (n, before = false) => js(`const ed = ${diffEd(before)}; ed.revealLine(${n}); await new Promise((r) => requestAnimationFrame(r)); const p = ed.getScrolledVisiblePosition({ lineNumber: ${n}, column: 1 }), b = ed.getDomNode().getBoundingClientRect(), L = ed.getLayoutInfo();
   return [Math.round(b.left + L.glyphMarginLeft + L.glyphMarginWidth / 2), Math.round(b.top + p.top + p.height / 2), Math.round(b.left + L.contentLeft + 40)]`);
@@ -107,7 +114,7 @@ async function noBackButton(page) {
   const got = await js(`const p = document.querySelector(${JSON.stringify(page)}), chat = document.querySelector('#doc-head [data-key="chat"]');
     return [!!p && p.getClientRects().length > 0, !p?.querySelector('.back, [aria-label="Back to the chat"], [data-page="back"], .head-tools [aria-label="Close"]'), document.querySelector('#back-chat'),
       chat?.querySelector('[data-part=label]').textContent, !!chat && chat.getClientRects().length > 0]`);
-  assert.deepEqual(got, [true, true, null, 'Chat', true], `${page}: no back in the page, no "Back to chat"; the Chat chip is the way back`);
+  assert.deepEqual(got, [true, true, null, 'Sloth', true], `${page}: no back in the page, no "Back to chat"; the Sloth chip is the way back`);
 }
 const CHAT_TAB = '#doc-head [data-key="chat"]';
 const PANEL_SHUT = `document.querySelector('#panel').hidden && document.querySelector('#view-chat').getClientRects().length > 0 && !document.querySelector('#composer').hidden && !document.querySelector('#doc-head [data-key^="session:"]')`;
@@ -198,12 +205,12 @@ step('notes render: titles, tables, bullets, links, answered and waiting questio
   await talkSteps(true);
   await until('with no step sessions the coordinator\'s question has its answer box', `!!document.querySelector('#items .answer-form')`);
   const heads = await js(`return [...document.querySelectorAll('#items .head')].map((h) => h.textContent)`);
-  assert.match(heads[1], /^The plan is ready for your yeshelpQuestion 1check_circleAnswered · /);
-  assert.match(heads[3], /^Question 2The change is ready, one decision for youhelpQuestion 2warningWaiting for you/);
+  assert.match(heads[1], /^Question 1The plan is ready for your yescheck_circleAnswered · /);
+  assert.match(heads[3], /^Question 2The change is ready, one decision for youwarningWaiting for you/, 'one "Question n" label per card');
   assert.equal(await js(`return document.querySelectorAll('#items table').length`), 2);
   const look = (i) => js(`const h = document.querySelectorAll('#items .head')[${i}], b = h.querySelector('[data-role]'); return [getComputedStyle(h.querySelector('.dot')).display, b.textContent, getComputedStyle(b).display, b.dataset.role]`);
-  assert.deepEqual(await look(3), ['none', 'Question 2', 'inline-flex', 'fail']);
-  assert.deepEqual(await look(1), ['none', '', 'none', 'fail']);
+  assert.deepEqual(await look(3), ['none', 'Question 2', 'inline-flex', 'neutral']);
+  assert.deepEqual(await look(1), ['none', 'Question 1', 'inline-flex', 'neutral']);
   assert.deepEqual(await js(`const b = document.querySelectorAll('#items .item.note .note-body')[3]; return [[...b.querySelectorAll('h4')].map((x) => x.textContent), getComputedStyle(b.querySelector('ul')).listStyleType, !!b.querySelector('.table-scroll.rounded-medium table')]`),
     [['What happened:', 'What I need from you:'], 'none', true], 'a question\'s two labels (E22), no bullet marks, the table is the Material inline table');
   assert.equal(await js(`return getComputedStyle(document.querySelectorAll('#items .head')[3]).backgroundColor`), 'rgba(0, 0, 0, 0)');
@@ -218,11 +225,14 @@ step('notes render: titles, tables, bullets, links, answered and waiting questio
   fs.writeFileSync(statesFile, JSON.stringify({ ...JSON.parse(statesWere), coordinator: undefined }));
   await js(`refreshTeam()`);
   await until('the stopped line', `S.team?.team?.coordinator?.state === 'stopped' && !!document.querySelector('#alerts .alert-cmd')`);
-  assert.deepEqual(await js(`const c = document.querySelector('#alerts .alert-cmd'); return [!!c && c.textContent.endsWith('resume e2e'), c && getComputedStyle(c).marginLeft]`), [true, '6px']);
-  assert.deepEqual(await js(`const b = document.querySelector('#alerts .alert-restart'); return [b?.textContent, b && !b.querySelector('svg'), b && getComputedStyle(b).borderStyle]`), ['Restart', true, 'solid']);
+  assert.deepEqual(await js(`const c = document.querySelector('#alerts .alert-cmd'); return [c.textContent, c.tagName, c.querySelector('.icon').textContent]`), ['content_copyai_sloth resume e2e', 'BUTTON', 'content_copy'], 'the command is a Material assist chip that copies it');
+  assert.deepEqual(await js(`const b = document.querySelector('#alerts .alert-restart'); return [b?.textContent, b && !b.querySelector('svg'), b?.dataset.variant]`), ['restart_altRestart', true, 'tonal']);
+  assert.deepEqual(await js(`const n = document.querySelector('#alerts .alert-red'), r = n.getBoundingClientRect(), kids = [...n.children].map((k) => k.getBoundingClientRect());
+    return [n.querySelector('span.flex-1').textContent, n.querySelector(':scope > .icon').textContent, kids.every((k) => k.top >= r.top && k.bottom <= r.bottom && k.right <= r.right), Math.round(r.height) <= 48]`),
+  [`${await js(`return roleName('coordinator')`)} is stopped.`, 'stop_circle', true, true], 'one line: the icon, the words, the command, Restart, all inside the notice');
   await click('#alerts .alert-restart');
-  await until('asks first', `document.querySelector('#alerts .alert-red').textContent.startsWith(\`Restart \${roleName('coordinator')}? It keeps its history.\`) && document.querySelectorAll('#alerts .icon-btn').length === 2`);
-  await click('#alerts .icon-btn:not(.danger)');
+  await until('asks first', `document.querySelector('#alerts .alert-red span.flex-1')?.textContent === \`Restart \${roleName('coordinator')}? It keeps its history.\` && document.querySelectorAll('#alerts [data-restart]').length === 2`);
+  await click('#alerts [data-restart="no"]');
   await until('not restarted: the alert again', `!!document.querySelector('#alerts .alert-restart') && !S.restartAsk`);
   await shot('top-stopped');
   fs.writeFileSync(statesFile, statesWere);
@@ -494,7 +504,7 @@ step('the side bar: steps, Source Control\'s changes as a tree with their status
 });
 
 step('a changed file opens its diff, side by side by default or one column; a click on a step goes back to the chat', async () => {
-  assert.deepEqual(await js(`return [...document.querySelectorAll('#doc-head [role=tab]')].map((t) => [t.querySelector('[data-part=label]').textContent, t.classList.contains('on'), getComputedStyle(t.querySelector('[data-part=close]')).opacity])`), [['Chat', true, '1']], 'the chat\'s tab heads the strip, alone at first, with its × as any tab: the Chat sidebar tab opens it again');
+  assert.deepEqual(await js(`return [...document.querySelectorAll('#doc-head [role=tab]')].map((t) => [t.querySelector('[data-part=label]').textContent, t.classList.contains('on'), getComputedStyle(t.querySelector('[data-part=close]')).opacity])`), [['Sloth', true, '1']], 'the chat\'s tab heads the strip, alone at first, with its × as any tab: the Chat sidebar tab opens it again');
   assert.deepEqual(await js(`const t = document.querySelector('#doc-head [data-key="chat"]'), s = getComputedStyle(t); return [t.getBoundingClientRect().height, s.paddingLeft, s.paddingRight, !!t.closest('.egroup').querySelector('.crumbs:not(:empty)')?.getClientRects().length]`),
     [28, '12px', '4px', false], 'it is an active editor tab: 28px, its × at its right end, and no breadcrumbs row (the chat has no path)');
   const [bellOnChat] = await boxes(['#sb-messages']);
@@ -508,9 +518,9 @@ step('a changed file opens its diff, side by side by default or one column; a cl
   assert.deepEqual((await boxes(['#sb-messages']))[0], bellOnChat, 'another tab showing moves not the messages item');
   assert.equal(await js(`return !!document.querySelector('#view-diff > .view-head')?.getClientRects().length`), false, 'no header over the change');
   assert.deepEqual(await js(`return [...document.querySelectorAll(':is(#doc-head, .egroup.focus) [data-action]')].map((b) => [b.dataset.action, b.textContent, !!b.closest('.tab-bar')])`),
-    [['split', '', true], ['tabs', '', true], ['diff-view', 'vertical_split', false], ['diff-more', 'more_vert', false], ['diff-review', 'rate_review', false]], 'the strip holds Split, the tab list and New terminal only; the toggle shows side by side\'s icon; Discard sits behind ⋮ in the pill, Review beside it');
+    [['split', '', true], ['tabs', '', true], ['diff-menu', 'Reviewkeyboard_arrow_down', false], ['diff-review', 'rate_review', false]], 'the strip holds Split, the tab list and New terminal only; the Review menu (view and Discard) and the comment toggle share one pill');
   assert.deepEqual(await js(`return [...document.querySelectorAll('.doc-tab:not([data-tab-kind="chat"])')].map((t) => [t.querySelector('[data-part=label]').textContent, t.querySelector('[data-part=note]').textContent, t.classList.contains('on'), getComputedStyle(t.querySelector('[data-part=label]')).fontStyle])`), [['reminders.js', 'Working Tree', true, 'italic']]);
-  await click(ACT('diff-view'));
+  await diffView(false);
   await until('one column', `!document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side') && ${sideBySide(false)}`);
   assert.equal(await js(`return ${CRUMBS}`), 'app/reminders.js', 'its path inside the task\'s folder is the breadcrumbs');
   assert.equal(await text('#statusbar #sb-file-facts'), '+3 −2', 'its count is the status bar\'s');
@@ -527,9 +537,9 @@ step('a changed file opens its diff, side by side by default or one column; a cl
   key('Escape');
   await until('Esc closes the find', `!document.querySelector('#diff-body .find-widget.visible') && !document.querySelector('#view-diff').hidden`);
   await shot('6-diff-one-column');
-  const diffHead = [ACT('diff-view'), ACT('split'), ACT('tabs')];
+  const diffHead = [ACT('diff-menu'), ACT('split'), ACT('tabs')];
   const one = await boxes(diffHead);
-  await click(ACT('diff-view'));
+  await diffView(true);
   await until('side by side', `document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side') && ${sideBySide(true)}`);
   assert.deepEqual(await boxes(diffHead), one, 'switching to side by side moves neither the toggle nor the strip\'s icons');
   const long = 'const reminder = ' + 'technician_follow_up_window '.repeat(30) + ';';
@@ -582,7 +592,7 @@ step('a code review on the diff, as on GitHub: a + beside a line (or "Comment on
   const cites = (n) => js(`return [${n}, ${diffEd()}.getModel().getLineContent(${n}).trim()]`);
   const submit = `((b) => b && [b.disabled, b.textContent.replace(b.querySelector('.icon')?.textContent || '', ''), b.getAttribute('aria-label')])(document.querySelector('${SUBMIT}'))`;
   await open('app/reminders.js');
-  await click(ACT('diff-view'));
+  await diffView(false);
   await until('one column', `!document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side')`);
   const file = path.join(fx.repo, 'app/reminders.js'), was = fs.readFileSync(file, 'utf8');
   assert.deepEqual(await js(`const ed = ${diffEd()}; return [ed.getAction('sloth.comment').isSupported(), ed.getAction('sloth.discard').isSupported(), document.querySelector('${ACT('diff-review')}').getAttribute('aria-pressed')]`),
@@ -606,7 +616,7 @@ step('a code review on the diff, as on GitHub: a + beside a line (or "Comment on
   assert.equal(await js(`return ${submit}`), null, 'no Submit review with no comment');
   assert.equal(await js(`return ${diffEd()}.getAction('sloth.comment')?.label`), 'Comment on this line');
   await sleep(SETTLE);
-  const headBefore = await boxes([ACT('diff-view')]);
+  const headBefore = await boxes([ACT('diff-menu')]);
   const [n1, t1] = await cites(3);
   wc.sendInputEvent({ type: 'mouseMove', x: 5, y: 400 });
   await until('no + while the pointer is away', `!document.querySelector('${side()} .rv-glyph')`);
@@ -639,18 +649,18 @@ step('a code review on the diff, as on GitHub: a + beside a line (or "Comment on
   await hover(5);
   await shot('diff-review');
   await shot('diff-review-on');
-  assert.deepEqual(await boxes([ACT('diff-view')]), headBefore, 'Submit review on does not move the toggle');
+  assert.deepEqual(await boxes([ACT('diff-menu')]), headBefore, 'Submit review on does not move the Review menu');
   key('Escape');
   await until('Esc cancels the box only', `!document.querySelector('.rv-edit') && !document.querySelector('#view-diff').hidden`);
   assert.deepEqual(await js(`return [document.querySelectorAll('#diff-body .rv-held').length, ...${submit}.slice(0, 2)]`), [2, false, 'Submit review · 2']);
   wc.sendInputEvent({ type: 'mouseMove', x: 5, y: 400 });
-  await click(ACT('diff-view'));
+  await diffView(true);
   await until('side by side', `document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side')`);
   await actionOpens(2, true);
   assert.equal(await js(`return document.querySelector('.rv-edit').firstChild.textContent`), 'YNew comment on line 2 (before the change)');
   key('Escape');
   await until('closed', `!document.querySelector('.rv-edit')`);
-  await click(ACT('diff-view'));
+  await diffView(false);
   await until('one column again', `!document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side')`);
   await open('app/names.js');
   const [n2, t2] = await cites(1);
@@ -818,7 +828,8 @@ step('a new question arrives by itself and is answered in its own box: one choic
   const before = await js(`return document.querySelectorAll('#items .note').length`);
   await ask('**Re-test passed**\n- 6 of 6 passed\n**What I need from you:**\n- Stop the test server?\n- It still runs on port 5199', { type: 'one', choices: ['Yes, stop it', 'No, leave it running'] });
   await until('the note shows without a click', `document.querySelectorAll('#items .note').length === ${before + 1}`, 3000);
-  assert.match(await js(`return [...document.querySelectorAll('#items .head')].at(-1).textContent`), /^Question 3Re-test passed · from the testerhelpQuestion 3warningWaiting for you/);
+  assert.match(await js(`return [...document.querySelectorAll('#items .head')].at(-1).textContent`), /^Question 3Re-test passedwarningWaiting for you/);
+  assert.equal(await js(`return [...document.querySelectorAll('#items .item.note')].at(-1).querySelector('.note-from').textContent`), 'Tester', 'who sent it, as a small label above the title');
   await until('Q3 waits and the answer form is in the message', `waitingItems().map((w) => w.key).join() === 'Q3' && document.querySelector('#items > :last-child .answer-form')?.dataset.q === '3'`);
   await click('#sb-messages');
   await until('the status bar\'s notifications list the question', `[...document.querySelectorAll('[aria-label="Notifications"][role=region] button')].some((b) => b.textContent.includes('Question 3'))`);
@@ -838,7 +849,7 @@ step('a new question arrives by itself and is answered in its own box: one choic
   await until('nothing waits', `!waitingItems().length && !document.querySelector('#items .answer-form')`);
   assert.match(lastCall()[2], /^\[from the user, message \d+\] Q3: Yes, stop it — after the run finishes$/);
   assert.equal(await js(`return [...document.querySelectorAll('#items .you .bubble')].at(-1).textContent`), 'Q3: Yes, stop it — after the run finishes');
-  assert.match(await js(`return [...document.querySelectorAll('#items .head')].at(-1).textContent`), /helpQuestion 3check_circleAnswered/);
+  assert.match(await js(`return [...document.querySelectorAll('#items .head')].at(-1).textContent`), /^Question 3.*check_circleAnswered/);
 
   await ask('**Which reminders get the fix**\n**What I need from you:**\n- Which kinds of reminder should change?', { type: 'many', choices: ['Emails', 'Texts', 'Calendar invites'] });
   await until('question 4 has its form', `document.querySelectorAll('#items .answer-form .ask-choice input[type=checkbox]').length === 3`);
@@ -902,35 +913,43 @@ step('a secret is saved in the desktop keyring, listed by name only, usable by a
   assert.deepEqual(await js(`return window.sloth.saveSecret('SHARED_KEY', 'for-all-tasks', true)`), { ok: true }, 'a secret for every task, saved through the keyring as the engine saves one');
   await js(`paintSecrets()`);
   await until('listed with the mark for every task', `document.querySelector('#grp-secrets .secret.shared .grow')?.textContent === 'SHARED_KEY' && document.querySelector('#grp-secrets .secret.shared .mark').dataset.kind === 'shared'`);
-  const rows = await js(`return [...document.querySelectorAll('#grp-secrets .secret')].map((r) => [Math.round(r.querySelector('.icon-btn').getBoundingClientRect().right), r.querySelector('.right') === null, r.querySelectorAll('button').length])`);
+  const rows = await js(`return [...document.querySelectorAll('#grp-secrets .secret')].map((r) => { const n = r.querySelector('.grow'); return [Math.round(r.querySelector('[data-delete]').getBoundingClientRect().right), [...r.querySelectorAll('.icon-btn .icon')].map((i) => i.textContent), r.querySelector('.right') === null, r.querySelectorAll('button').length, r.textContent.includes('present'), n.scrollWidth <= n.clientWidth]; })`);
   const [plus] = await boxes(['#secret-add']);
   assert.equal(rows.length, 2);
-  for (const [eye, noDate, buttons] of rows) { near(eye, plus[2], 1, 'an eye and the + right edges'); assert.ok(noDate, 'no date on a row'); assert.equal(buttons, 2, 'the name (to replace it) and the eye are the row\'s only buttons'); }
+  for (const [bin, glyphs, noDate, buttons, present, whole] of rows) {
+    near(bin, plus[2], 1, 'the bin and the + right edges');
+    assert.deepEqual(glyphs, ['edit', 'delete'], 'the name, then a pencil and a bin, no menu');
+    assert.ok(noDate, 'no date on a row');
+    assert.equal(buttons, 3, 'the name (to replace it), the pencil and the bin are the row\'s only buttons');
+    assert.deepEqual([present, whole], [false, true], 'no "present" label, so the name shows whole');
+  }
   assert.ok(fs.existsSync(path.join(fx.root, 'shared-secrets', 'SHARED_KEY.keyring')) && keyringHolds()['ai_sloth|shared/SHARED_KEY'] === 'for-all-tasks', 'kept for every task, not inside one');
   assert.equal(execFileSync('bash', ['-c', `source "${fx.g}/secrets.sh" && printf %s "$SHARED_KEY"`], { encoding: 'utf8' }), 'for-all-tasks');
-  await click('#grp-secrets [data-view="all:SHARED_KEY"]');
-  assert.deepEqual(await js(`return [!document.querySelector('#secret-view').hidden, document.querySelector('#sv-name').textContent, document.querySelector('#sv-facts [data-peek]')?.textContent,
-    document.querySelector('#sv-facts dd:nth-of-type(2)')?.textContent, document.querySelector('#sv-facts dd:nth-of-type(3)')?.textContent.length > 0, document.querySelector('#sv-buttons [data-sv="ask"]')?.textContent]`),
-  [true, 'SHARED_KEY', 'for-••••', 'every task', true, 'Delete'], 'everything shows in the same tick as the click');
+  const askDelete = async (key) => {
+    await click(`#grp-secrets [data-delete="${key}"]`);
+    await until('the question', `!!document.querySelector('dialog[open] h2')`);
+  };
+  const asked = () => js(`const d = document.querySelector('dialog[open]'); return [d.querySelector('h2').textContent, d.querySelector('.text-body-medium').textContent, [...d.querySelectorAll('button')].map((b) => b.textContent)]`);
+  const yesDelete = () => js(`[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent === 'Yes, delete').click()`);
+  await click('#grp-secrets [data-edit="all:SHARED_KEY"]');
+  await until('the pencil opens the replace form', `S.secretFor === 'SHARED_KEY' && !!document.querySelector('#secret-small-value')`);
+  await js(`openSecretForm('SHARED_KEY')`);
+  await askDelete('all:SHARED_KEY');
+  const [headline, facts, buttons] = await asked();
+  assert.deepEqual([headline, facts.includes('for every task'), facts.includes('for-••••'), buttons], ['Delete SHARED_KEY for every task?', true, true, ['Cancel', 'Yes, delete']], 'asks first, naming every task and the preview');
   assert.equal(await js(`return typeof window.sloth.peekSecret`), 'undefined', 'the window has no way to decrypt a value');
   assert.ok(!(await js(`return document.documentElement.innerHTML`)).includes('for-a'), 'no part of the value in the window');
   await shot('12b-secret-view');
-  assert.deepEqual(await js(`return [[...document.querySelectorAll('#sv-buttons button')].map((b) => b.textContent), !!document.querySelector('#sv-close')]`), [['Delete'], true], 'one way to close: the × at the top; the footer holds only Delete');
-  await steady('secret-confirm', ['#secret-view-box', '#sv-name', ['#sv-buttons button:last-child', [1, 2, 3, 4]]], () => click('#sv-buttons [data-sv="ask"]'));
-  await until('asks, naming every task', `document.querySelector('#sv-buttons .ask')?.textContent === 'Delete SHARED_KEY for every task?'`);
-  assert.deepEqual(await js(`return [...document.querySelectorAll('#sv-buttons button')].map((b) => [b.textContent, !!b.querySelector('svg')])`), [['Cancel', false], ['Yes, delete', false]]);
-  await click('#sv-buttons [data-sv="remove"]');
+  await yesDelete();
   await statusIs('deleted for every task', 'Deleted the secret SHARED_KEY for every task.');
-  await until('gone from the list, the dialog closed and its preview wiped', `document.querySelector('#secret-view').hidden && !document.querySelector('#sv-facts').childElementCount && [...document.querySelectorAll('#grp-secrets .secret')].every((r) => !r.textContent.includes('SHARED_KEY'))`);
+  await until('gone from the list, the question closed', `!document.querySelector('dialog[open]') && [...document.querySelectorAll('#grp-secrets .secret')].every((r) => !r.textContent.includes('SHARED_KEY'))`);
   assert.deepEqual([fs.existsSync(path.join(fx.root, 'shared-secrets', 'SHARED_KEY.keyring')), Object.keys(keyringHolds()).filter((k) => k.includes('SHARED_KEY'))], [false, []], 'gone from the keyring too, preview and all');
   await shot('13-secrets-in-side-bar');
-  await click('#grp-secrets [data-view="one:ACCESS_TOKEN"]');
-  assert.deepEqual(await js(`return [document.querySelector('#sv-facts [data-peek]')?.textContent, document.querySelector('#sv-facts dd:nth-of-type(2)').textContent]`), ['tok-••••', 'this task'], 'this task\'s secret, shown at once');
+  await askDelete('one:ACCESS_TOKEN');
+  assert.deepEqual((await asked()).slice(0, 2).map((w, i) => (i ? [w.includes('tok-••••'), w.includes('for this task')] : w)), ['Delete ACCESS_TOKEN?', [true, true]], 'this task\'s secret');
   assert.ok(!(await js(`return document.documentElement.innerHTML`)).includes('tok-4'), 'no part of the value in the window');
-  await click('#sv-buttons [data-sv="ask"]');
-  await until('asks first', `document.querySelector('#sv-buttons .ask')?.textContent === 'Delete ACCESS_TOKEN?'`);
   assert.ok(fs.existsSync(file), 'nothing is deleted before the yes');
-  await click('#sv-buttons [data-sv="remove"]');
+  await yesDelete();
   await until('deleted', () => !fs.existsSync(file));
   await until('the list is empty again', `document.querySelectorAll('#grp-secrets .secret').length === 0`);
   assert.deepEqual(Object.keys(keyringHolds()), [], 'nothing left in the keyring');
@@ -941,12 +960,12 @@ step('a secret is saved in the desktop keyring, listed by name only, usable by a
   await until('both listed', `document.querySelectorAll('#grp-secrets .secret').length === 2`);
   assert.deepEqual([fs.existsSync(path.join(creds, 'OLD_TOKEN.gpg')), keyringHolds()[`ai_sloth|${task}/OLD_TOKEN`], keyringHolds()[`ai_sloth|${task}/OLD_TOKEN#hint`], fs.existsSync(path.join(creds, 'BROKEN.gpg'))],
     [true, 'old-token-value-123', 'old-', true], 'copied and read back, gpg file kept; the broken one is left alone');
-  await click('#grp-secrets [data-view="one:BROKEN"]');
-  assert.equal(await js(`return document.querySelector('#sv-facts [data-peek]').textContent`), 'could not be moved to the keyring (gpg could not unlock it)');
+  await askDelete('one:BROKEN');
+  assert.ok((await asked())[1].includes('It could not be moved to the keyring (gpg could not unlock it).'));
   assert.equal(execFileSync('bash', ['-c', `source "${fx.g}/secrets.sh" 2>/dev/null && printf %s "$OLD_TOKEN"`], { encoding: 'utf8' }), 'old-token-value-123', 'a moved secret still reaches a session');
-  await click('#sv-buttons [data-sv="ask"]'); await click('#sv-buttons [data-sv="remove"]');
-  await until('BROKEN deleted, its dialog closed', `document.querySelector('#secret-view').hidden && !document.querySelector('#grp-secrets [data-view="one:BROKEN"]')`);
-  await click('#grp-secrets [data-view="one:OLD_TOKEN"]'); await click('#sv-buttons [data-sv="ask"]'); await click('#sv-buttons [data-sv="remove"]');
+  await yesDelete();
+  await until('BROKEN deleted, the question closed', `!document.querySelector('dialog[open]') && !document.querySelector('#grp-secrets [data-edit="one:BROKEN"]')`);
+  await askDelete('one:OLD_TOKEN'); await yesDelete();
   await until('the list is empty again', `document.querySelectorAll('#grp-secrets .secret').length === 0`);
   assert.deepEqual([Object.keys(keyringHolds()), fs.readdirSync(creds)], [[], []], 'deleting removes the keyring entry, its preview and every file');
   await openTab('chat');
@@ -1317,7 +1336,7 @@ step('help opens and closes; the links panel lists what the status bar names', a
   await until('the × closes the links panel', `document.querySelector('#links-panel').hidden`);
 });
 
-step('files: the task folder as a tree that starts closed, with VS Code\'s file pictures; a file opens in the editor and can be copied; a key file is never shown', async () => {
+step('files: the task folder as a tree that starts closed, with VS Code\'s file pictures; a file opens in the editor and can be copied; a key file opens for the user, marked hidden from sessions', async () => {
   const readme = '# Reminders\n\nHow **crews** are named.\n', names = fs.readFileSync(path.join(fx.repo, 'app/names.js'), 'utf8');
   fs.writeFileSync(path.join(fx.repo, 'deploy.pem'), 'not a real key\n');
   fs.writeFileSync(path.join(fx.repo, 'README.md'), readme);
@@ -1326,10 +1345,14 @@ step('files: the task folder as a tree that starts closed, with VS Code\'s file 
   await until('the new file is listed', `document.querySelector('#grp-files .ft-file[data-path="README.md"]') !== null`);
   assert.equal(await js(`return document.querySelector('#grp-files .ft-dir[data-path="app"]').getAttribute('aria-expanded')`), 'false');
   assert.equal(await js(`return document.querySelectorAll('#grp-files .ft-kids:not([hidden]) .ft-row').length`), 0, 'every folder starts closed');
-  assert.equal(await js(`const k = document.querySelector('#grp-files [data-path="deploy.pem"]'); return k.classList.contains('ft-locked') && k.querySelector('.ft-lock').getAttribute('aria-label') === 'Locked' && k.querySelector('.ft-lock .icon')?.textContent === 'lock' && k.querySelector('.ft-size').textContent === 'lock' && document.querySelector('#grp-files [data-path=".git"]') === null`), true);
+  await openTab('code');
+  assert.deepEqual(await js(`const k = document.querySelector('#grp-files [data-path="deploy.pem"]'), m = k.querySelector('.ft-hidden'), r = m?.getBoundingClientRect(), row = k.getBoundingClientRect();
+    return [m?.querySelector('.icon')?.textContent, m?.title.startsWith('Hidden from sessions'), r.width > 0 && r.right <= row.right, !!document.querySelector('#grp-files .ft-file[data-path="README.md"] .ft-hidden'), document.querySelector('#grp-files [data-path=".git"]')]`),
+  ['visibility_off', true, true, false, null], 'a key file shows the hidden-from-sessions eye, inside its row, with why on hover; a plain file has none; .git is left out');
   await click('#grp-files [data-path="deploy.pem"]');
-  await new Promise((r) => setTimeout(r, 300));
-  assert.ok(await js(`return !document.querySelector('.view-file')?.getClientRects().length && !document.querySelector('#status').textContent.includes('is locked')`), 'a click opens nothing and adds no line under the box; the lock says why on hover');
+  await until('the key file opens, with no notice popping up', `activeTab()?.key === 'file:deploy.pem' && [...document.querySelectorAll('body > [role=status]')].every((s) => s.classList.contains('invisible'))`);
+  await until('its text shows in the editor', `[...G.values()].some((g) => g.code?.getModel()?.getValue() === 'not a real key\\n')`);
+  await js(`document.querySelector('.doc-tab[data-key="file:deploy.pem"] [data-part=close]').click()`);
   assert.equal(await js(`return document.querySelector('#grp-files .ft-file[data-path="README.md"] .ft-size').textContent`), `${Buffer.byteLength(readme)} B`);
   await click('#grp-files .ft-dir[data-path="app"]');
   await until('the folder opens to its files', `[...document.querySelectorAll('#grp-files .ft-dir[data-path="app"] + .ft-kids .ft-name')].map((r) => r.textContent).join('|') === 'names.js|reminders.js'`);
@@ -1368,7 +1391,7 @@ step('files: the task folder as a tree that starts closed, with VS Code\'s file 
   await js(`D.code.setScrollTop(0); D.code.focus()`);
   key('PageDown');
   await until('Page Down scrolls the editor', `D.code.getScrollTop() > 0`);
-  assert.deepEqual(await call('files_read', { path: 'deploy.pem' }), { error: 'deploy.pem is not shown: it looks like a key (a key file, or something in .ssh, .aws or .gnupg).' });
+  assert.deepEqual(await call('files_read', { path: 'deploy.pem' }).then((r) => [r.text, r.private]), ['not a real key\n', true]);
   assert.deepEqual(await call('files_read', { path: '../hc/states.json' }), { error: '../hc/states.json is outside this folder, so it is not shown.' });
   await click(CHAT_TAB);
   await until('back in the chat',`document.querySelector('#view-chat').getClientRects().length > 0`);
@@ -1416,7 +1439,7 @@ step('files: the task folder as a tree that starts closed, with VS Code\'s file 
   fs.rmSync(path.join(fx.repo, 'long.txt'));
 });
 
-step('file editing: a made-up environment file opens for the user in the editor, Ctrl+S saves it with a backup; a change on disk meanwhile offers Reload or Keep mine; New file; a key file stays locked', async () => {
+step('file editing: a made-up environment file opens for the user in the editor, Ctrl+S saves it with a backup; a change on disk meanwhile offers Reload or Keep mine; New file is named in a box in the Files tree, a name already there refused under it', async () => {
   const name = 'made-up.env', file = path.join(fx.repo, name), first = 'NAME=made-up\nAPI_TOKEN=not-a-real-token-123\n';
   const backup = path.join(app.getPath('userData'), 'backups', fx.issue, name);
   fs.writeFileSync(file, first);
@@ -1458,18 +1481,20 @@ step('file editing: a made-up environment file opens for the user in the editor,
   await until('kept mine', `${foot} === '' && !${tab}.classList.contains('dirty')`);
   assert.equal(fs.readFileSync(file, 'utf8'), 'NAME=mine\n');
   assert.equal(await js(`return !!document.querySelector('#view-file .fv-new-btn')`), false, 'no New file on the file itself');
+  await openTab('code');
   await click('#files-add');
-  await until('the New file form', `!!document.querySelector('#file-body .fv-name')`);
-  await js(`document.querySelector('.fv-name').value = 'deploy2.pem'`);
-  await press('Create');
-  await until('a key\'s name is refused', `document.querySelector('#file-body .fv-said-line.bad')?.textContent.includes('cannot be made here')`);
-  assert.equal(fs.existsSync(path.join(fx.repo, 'deploy2.pem')), false);
-  await js(`document.querySelector('.fv-name').value = 'notes-new.txt'`);
-  await press('Create');
+  const naming = `document.querySelector('#grp-files .ft-renaming input')`;
+  await until('a name box in the Files tree, with the keyboard', `document.activeElement === ${naming} && ${naming}.value === ''`);
+  await wc.insertText('deploy.pem');
+  key('Enter');
+  await until('a name already there is refused under the box, the box kept', `document.querySelector('#grp-files .ft-rename-error:not([hidden])')?.textContent === 'deploy.pem is already there.' && document.activeElement === ${naming}`);
+  await shot('files-new-inline-refused');
+  assert.equal(fs.readFileSync(path.join(fx.repo, 'deploy.pem'), 'utf8'), 'not a real key\n');
+  await js(`${naming}.select()`);
+  await wc.insertText('notes-new.txt');
+  key('Enter');
   await until('made, and open in the editor as a tab', `D.code?.getModel()?.uri.path === '/notes-new.txt' && D.code.getModel().getValue() === '' && ${tab}?.querySelector('[data-part=label]').textContent === 'notes-new.txt' && ${CRUMBS} === 'notes-new.txt'`);
   assert.equal(fs.readFileSync(path.join(fx.repo, 'notes-new.txt'), 'utf8'), '');
-  assert.match((await call('files_write', { path: 'deploy.pem', text: 'x', hash: null, force: true })).error, /deploy\.pem is not shown/);
-  assert.equal(fs.readFileSync(path.join(fx.repo, 'deploy.pem'), 'utf8'), 'not a real key\n');
   await click(CHAT_TAB);
   await until('back in the chat', `document.querySelector('#view-chat').getClientRects().length > 0`);
   for (const f of [name, 'deploy.pem', 'notes-new.txt']) fs.rmSync(path.join(fx.repo, f));
@@ -1604,7 +1629,7 @@ step('files open as tabs in VS Code\'s editor: a .js and a .yaml file are two ta
   await click('#grp-files .ft-file[data-path="GUIDE.md"]');
   await until('the preview, its code coloured', `!!document.querySelector('#file-body .fv-md pre.coloured span') && !!document.querySelector('${ACT('md-view')}')`, 10000);
   assert.deepEqual(await js(`const c = (w) => [...document.querySelectorAll('#file-body pre.coloured span')].find((s) => s.textContent === w); return [document.querySelector('#file-body .fv-md h1, #file-body .fv-md h4, #file-body .fv-md strong')?.textContent, getComputedStyle(c('const')).color, getComputedStyle(c("'crew'")).color, document.querySelector('${ACT('md-view')}').dataset.tip]`),
-    ['Guide', 'rgb(198, 120, 221)', 'rgb(152, 195, 121)', 'Preview: click for the source']);
+    ['Guide', 'rgb(198, 120, 221)', 'rgb(152, 195, 121)', 'Show the source']);
   assert.equal(await js(`return getComputedStyle(document.querySelector('#file-body pre.coloured')).fontFamily.startsWith('"JetBrains Mono"')`), true, 'code in the window\'s monospace');
   await shot('md-preview');
   await click(ACT('md-view'));
@@ -1848,7 +1873,7 @@ step('a session\'s page has no header while it runs; stopped, its last screen an
   fs.writeFileSync(sf, was);
   await js(`refreshTeam()`);
   await until('running again: no card', `!document.querySelector('#peek-session').childElementCount`, 8000);
-  assert.deepEqual(await js(`return window.sloth.restartSession('coordinator', 'gpt')`), { ok: false, status: 'Not restarted: this window does not know that session or model.' });
+  assert.deepEqual(await js(`return window.sloth.restartSession('coordinator', 'gpt')`), { ok: false, status: 'Not restarted: this window does not know that session, model or effort.' });
   await click(SESSION_X);
   await until('back to the chat alone', PANEL_SHUT);
 });
@@ -1966,8 +1991,8 @@ print(out)
   const runs = () => fs.readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.deepEqual(runs().at(-1), [['member', fx.issue, 'add', 'docs', 'readonly', 'haiku'], 'Writes the release notes.\nShort, for customers.'], 'the role text went on stdin, not on the command line');
   assert.equal(sent() - before, 1, 'the coordinator got one message');
-  assert.deepEqual(await js(`const r = document.querySelector('#grp-team .card[data-role="docs"]'); return [r.closest('.member').textContent, r.title]`),
-    ['○docs', 'Open the docs\'s terminal · allowed to: read and report · haiku · medium'], 'a name and a dot; its card and model in the tooltip');
+  assert.deepEqual(await js(`const r = document.querySelector('#grp-team .card[data-role="docs"]'); return [r.textContent, r.title, r.closest('.member').querySelector('.icon-btn[data-ask="docs"]')?.getAttribute('aria-label')]`),
+    ['○docs', 'Open the docs\'s terminal · allowed to: read and report · haiku · medium', 'Delete the member docs (asks first)'], 'a name and a dot; its card and model in the tooltip; a delete button beside it');
   await js('openShell()');
   await until('a panel terminal open', `!!document.querySelector('#panel-tabs [data-panel^="term:"]')`, 8000);
   assert.deepEqual(await js(`return [...document.querySelectorAll('#grp-team .member-line')].map((l) => [l.querySelector('.card .who').textContent, !!l.querySelector('.card .dot-only'), !!l.querySelector('.icon-btn[data-ask]')])`),
@@ -1976,7 +2001,7 @@ print(out)
   await js(`closeShell(${JSON.stringify(await js(`return document.querySelector('#panel-tabs [data-panel^="term:"]').dataset.panel.slice(5)`))}); Panel.toggle(false)`);
   await shot('t033-team-rows');
   await click('#grp-team .icon-btn[data-ask="docs"]');
-  await until('asked first, in the row', `document.querySelector('#grp-team .team-ask')?.textContent === 'Delete docs?'`);
+  await until('asked first, in the row', `document.querySelector('#grp-team .team-ask .grow')?.textContent === 'Delete docs?'`);
   await shot('t033-team-delete-ask');
   await click('#grp-team [data-keep="docs"]');
   await until('the cross keeps it', `!document.querySelector('#grp-team .team-ask') && !!document.querySelector('#grp-team .card[data-role="docs"]')`);
@@ -2441,9 +2466,9 @@ step('a control changing state moves nothing around it and keeps its own size', 
   for (const [w, l] of chips) { near(w, chips[0][0], 1, 'the mode chip\'s width'); near(l, chips[0][1], 1, 'the item beside the mode chip'); }
   await js(`[...document.querySelectorAll('#grp-changes .scm-file')].find((f) => f.dataset.path === 'app/reminders.js').click()`);
   await until('the diff', `!document.querySelector('#view-diff').hidden && ${DIFF}?.getLineChanges()?.length === 2`, 10000);
-  const SWITCH = ACT('diff-view');
+  const SWITCH = ACT('diff-menu');
   const head = [ACT('diff-review'), SWITCH, ACT('split'), ACT('tabs'), '#doc-head'];
-  const flip = () => click(SWITCH);
+  const flip = async () => diffView(!await js('return prefs.split'));
   await steady('diff-switch', head, flip, flip);
   await steady('find-open', [ACT('diff-review'), SWITCH, '#doc-head'],
     async () => { await js(`${diffEd()}.focus()`); key('F', ['control']); }, () => js(`document.querySelector('#diff-body .find-widget [aria-label^="Close"]').click()`));
@@ -2472,24 +2497,25 @@ step('the chat\'s top holds no empty rows: with nothing to warn about the alert 
   }
 });
 
-step('the secret form shuts by its × or Esc and its Add waits for a name and a value; side bar buttons are borderless, one size, in one right column; rows show no owner or date', async () => {
+step('the secret form shuts by its Cancel or Esc and its Add waits for a name and a value; side bar buttons are borderless, one size, in one right column; rows show no owner or date', async () => {
   const form = '#grp-secrets form';
   await openTab('notes');
   await click('#secret-add');
   await until('the small form', `document.activeElement?.id === 'secret-small-name'`);
-  assert.deepEqual(await js(`return [...document.querySelectorAll('${form} button')].map((b) => [b.getAttribute('aria-label') || b.textContent.trim(), b.disabled])`), [['Close (Esc)', false], ['Add', true]], 'its × and Add, which waits');
+  assert.deepEqual(await js(`return [...document.querySelectorAll('${form} button')].map((b) => [b.getAttribute('aria-label') || b.textContent.trim(), b.disabled])`), [['Cancel', false], ['Add', true]], 'its Cancel and Add, which waits');
+  assert.deepEqual(await js(`return ['#secret-small-name', '#secret-small-value'].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.left), Math.round(r.width)]; })`).then(([a, b]) => a[0] === b[0] && a[1] === b[1]), true, 'Name and Value line up, one width');
   key('Escape');
   await until('Esc shuts it', `!document.querySelector('${form}')`);
   await click('#secret-add');
   await until('the form again', `document.activeElement?.id === 'secret-small-name'`);
-  await click(`${form} [aria-label="Close (Esc)"]`);
-  await until('the × shuts it', `!document.querySelector('${form}')`);
+  await click(`${form} [data-variant="text"]`);
+  await until('Cancel shuts it', `!document.querySelector('${form}')`);
   await click('#secret-add');
   await until('the form a third time', `document.activeElement?.id === 'secret-small-name'`);
   await fillSecret('UI_CHECK', 'short1');
   await click(`${form} button[type=submit]`);
   await until('listed', `document.querySelector('#grp-secrets .secret .grow')?.textContent === 'UI_CHECK'`);
-  const sideBtns = await js(`return [...document.querySelectorAll('#side .icon-btn, #side button.add')].filter((b) => b.getClientRects().length).map((b) => { const r = b.getBoundingClientRect(), c = getComputedStyle(b), svg = b.querySelector('svg')?.getBoundingClientRect(); const last = ![...b.parentElement.children].slice([...b.parentElement.children].indexOf(b) + 1).some((x) => x.matches('button') && x.getClientRects().length); return [b.id || b.dataset.view, c.borderTopWidth, Math.round(r.width), Math.round(r.height), Math.round(r.right), svg ? Math.round(svg.width) : 0, last]; })`);
+  const sideBtns = await js(`return [...document.querySelectorAll('#side .icon-btn, #side button.add')].filter((b) => b.getClientRects().length).map((b) => { const r = b.getBoundingClientRect(), c = getComputedStyle(b), svg = b.querySelector('svg')?.getBoundingClientRect(); const last = ![...b.parentElement.children].slice([...b.parentElement.children].indexOf(b) + 1).some((x) => x.matches('button') && x.getClientRects().length); return [b.id || b.dataset.edit, c.borderTopWidth, Math.round(r.width), Math.round(r.height), Math.round(r.right), svg ? Math.round(svg.width) : 0, last]; })`);
   assert.ok(sideBtns.length >= 3, `side bar buttons found: ${JSON.stringify(sideBtns)}`);
   for (const [id, border, w, hgt, right, icon, last] of sideBtns) {
     assert.equal(border, '0px', `${id} has no border`);
@@ -2498,7 +2524,7 @@ step('the secret form shuts by its × or Esc and its Add waits for a name and a 
     if (last) near(right, sideBtns[0][4], 1, `${id}, the last in its line, in the right column`);
   }
   assert.equal(await js(`return getComputedStyle(document.querySelector('#settings-open')).borderTopWidth`), '0px', 'the Settings row has no box');
-  const eye = '#grp-secrets [data-view="one:UI_CHECK"]';
+  const eye = '#grp-secrets [data-delete="one:UI_CHECK"]';
   await js(`document.querySelector(${JSON.stringify(eye)}).scrollIntoView({ block: 'center' })`);
   await sleep(200);
   const [rowBefore] = await boxes(['#grp-secrets .secret']);
@@ -2511,11 +2537,9 @@ step('the secret form shuts by its × or Esc and its Add waits for a name and a 
   await shot('t024-side-bar-hover');
   wc.sendInputEvent({ type: 'mouseMove', x: 1, y: 1 });
   await click(eye);
-  assert.deepEqual(await js(`return [document.querySelector('#sv-facts [data-peek]')?.textContent, document.querySelector('#sv-facts dd:nth-of-type(2)')?.textContent, !!document.querySelector('#sv-facts dd:nth-of-type(3)')?.textContent, !!document.querySelector('#sv-buttons [data-sv="ask"]')]`),
-    ['no preview', 'this task', true, true], 'the dialog shows at once, nothing decrypted');
+  await until('it asks at once, nothing decrypted', `document.querySelector('dialog[open] .text-body-medium')?.textContent.includes('for this task')`);
   assert.ok(!(await js(`return document.documentElement.innerHTML`)).includes('short1'), 'the value is nowhere in the window');
-  await click('#sv-buttons [data-sv="ask"]');
-  await click('#sv-buttons [data-sv="remove"]');
+  await js(`[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent === 'Yes, delete').click()`);
   await until('removed again', `document.querySelectorAll('#grp-secrets .secret').length === 0`);
   assert.deepEqual(await js(`const v = document.querySelector('#view-pad'); return [v.querySelector('.view-head'), v.querySelectorAll('.fv-float').length, !!v.querySelector('[aria-label="Back to the chat"]')]`), [null, 1, false],
     'no header row on the note page: one floating group (its find box), no back button');
@@ -2629,7 +2653,7 @@ app.whenReady().then(async () => {
     wc = win.webContents;
     wc.on('console-message', (e) => (e.level >= 2 || e.level === 'warning' || e.level === 'error') && console.log(`  [page] ${e.message}`));
     ({ js, until, text, click, type, key, shot } = driver(wc, SHOTS));
-    Object.assign(T, { wc, win, js, until, text, click, type, key, shot, size: async (w, h) => { win.setContentSize(w, h); await sleep(400); } });
+    Object.assign(T, { wc, win, js, until, text, click, type, key, shot, diffView, size: async (w, h) => { win.setContentSize(w, h); await sleep(400); } });
     for (const [name, fn, part = 'e2e'] of steps) {
       if (failures.some((x) => x.part === part)) { console.log(`skip ${name}`); continue; }
       win.focus();

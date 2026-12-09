@@ -16,6 +16,9 @@ Your terminal:
   through say. Write only a short line in your terminal, as "Sent message n12".
 - Builder and tester: your end-of-turn reply goes to the coordinator; the user still sees only the chat.
 
+Each chat message follows "Writing to the user in the chat" (above). Link things in words with an address from this
+table: `[your question about staging](msg:u12)`.
+
 | Link | Points at |
 |---|---|
 | msg:u12 | a chat message (the only messages you can link) |
@@ -25,7 +28,7 @@ Your terminal:
 
 | Tool (mcp__notepad__) | Use it to |
 |---|---|
-| send_message | answer in the chat (reply_to u12 makes it the reply) |
+| send_message | answer in the chat (reply_to u12 makes it the reply); with ask, put up the question card |
 | say | coordinator: words you would type in your terminal, shown in the chat as "The coordinator said" |
 | send_diagram | show a Mermaid diagram in the chat |
 | ask_approval | put up an approval card |

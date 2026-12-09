@@ -17,6 +17,11 @@ addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'c' && el?.matches('button[data-link]') && !String(getSelection()).trim()) api.copy(el.dataset.link);
 });
 
+M3.contextMenu(document, '#grp-chats [data-chat]', (el) => (el.dataset.chat === 'sloth' ? [] : [
+  { label: 'Rename', icon: 'edit', shortcut: 'F2', onClick: () => renameChat(el.dataset.chat) },
+  { label: 'End session', icon: 'logout', onClick: () => endChat(el.dataset.chat) },
+]));
+
 M3.contextMenu(document, '[data-step-state]', (el) => [
   el.tagName === 'BUTTON' && { label: 'Open terminal', icon: 'terminal', onClick: () => el.click() },
   progressItem(),
@@ -91,6 +96,6 @@ M3.contextMenu(document, '[data-issue]', (el) => [
 ]);
 
 M3.contextMenu(document, '#grp-secrets .row.secret', (el) => {
-  const name = el.querySelector('button.grow')?.textContent;
-  return [...M3.actionsOf(el), 'divider', copyItem(name, 'Copy name')];
+  const name = el.querySelector('button.grow')?.textContent, s = S.secretList?.find((x) => secretKey(x) === el.dataset.key);
+  return [...(s ? secretItems(s) : M3.actionsOf(el)), 'divider', copyItem(name, 'Copy name')];
 });

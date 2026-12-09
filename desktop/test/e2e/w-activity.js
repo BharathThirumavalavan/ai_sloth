@@ -73,7 +73,7 @@ module.exports = (step, T) => {
       ['gaveldecision:d-1', 'decision:d-1', 'decision:d-1', 'task'],
       ['historyPlan v2', 'activity:a-2', 'activity:a-2', 'task'],
       ['lockSMTP_TEST_PASSWORD', 'secret:SMTP_TEST_PASSWORD', 'Secret: name only', 'fail-icon'],
-      ['open_in_newstr.joindocs.python.org', 'https://docs.python.org/3/library/stdtypes.html#str.join', 'https://docs.python.org/3/library/stdtypes.html#str.join', 'on-surface-variant']]);
+      ['linkstr.joindocs.python.org', 'https://docs.python.org/3/library/stdtypes.html#str.join', 'https://docs.python.org/3/library/stdtypes.html#str.join', 'on-surface-variant']]);
     await T.js(`${chip('activity')}.click()`);
     await T.until('the activity chip opens the same card', `!!document.querySelector('[data-opened="activity:a-2"]')`, 5000);
     await T.js(`go('chat'); ${NOTE}.scrollIntoView({ block: 'center' })`);

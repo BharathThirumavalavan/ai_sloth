@@ -116,9 +116,9 @@ ok("P0 a progress_update from the message answers it in the chat: no ping, it re
 (G / "notes").mkdir(exist_ok=True)
 (G / "group.json").write_text(json.dumps({"front": "ai_sloth", "roles": ["coordinator"], "cwd": {"coordinator": str(T)}}))
 before = [m["id"] for m in R.messages(G)]
-r = subprocess.run([str(HERE / "group.sh"), "note", G.name, "coordinator", "info", "not a note"], capture_output=True, text=True)
-ok("P0b a refused note never reaches the chat, so it gets no id",
-   r.returncode != 0 and R.jsonl(G / "notes" / "refused.jsonl")[-1]["text"] == "not a note" and [m["id"] for m in R.messages(G)] == before)
+r = subprocess.run([str(HERE / "group.sh"), "note", G.name, "coordinator", "info", "Which list should the retry use?"], capture_output=True, text=True)
+ok("P0b a refused note (a question off its question card) never reaches the chat, so it gets no id",
+   r.returncode != 0 and R.jsonl(G / "notes" / "refused.jsonl")[-1]["text"] == "Which list should the retry use?" and [m["id"] for m in R.messages(G)] == before)
 ok("P0c from_message names a message in the chat or nothing: an id not in the chat is refused",
    call("builder", "progress_update", agent="builder", working_on="x", from_message="u99") == (False, "u99 is no message in the chat: give the id of one, as u12, or leave it out.")
    and not call("builder", "progress_update", agent="builder", working_on="x", from_message="msg:u2")[0])

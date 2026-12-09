@@ -43,9 +43,9 @@ function paintTasksBox() {
   const from = S.taskPage * TASKS_A_PAGE, onPage = S.tasks.slice(from, from + TASKS_A_PAGE);
   $('#tasks-box').classList.toggle('paged', pages > 1);
   keyed($('#tasks-pages'), [S.taskPage, pages, S.tasks.length], () => (pages > 1 ? [
-    iconBtn('back', { 'data-page': '-1', disabled: S.taskPage === 0 }, 'The page before'),
+    iconBtn('chevron_left', { 'data-page': '-1', disabled: S.taskPage === 0 }, 'The page before'),
     `tasks ${from + 1} to ${from + onPage.length} of ${S.tasks.length}`,
-    iconBtn('chevron', { 'data-page': '1', disabled: S.taskPage === pages - 1 }, 'The next page')] : []));
+    iconBtn('chevron_right', { 'data-page': '1', disabled: S.taskPage === pages - 1 }, 'The next page')] : []));
   keyed($('#tasks-list'), [onPage, S.taskAsk], () => onPage.map((t) => {
     const [mark, word, cls] = taskState(t), act = (name, icon, label) => iconBtn(icon, { 'data-act': name }, label);
     return h('div', { class: 'task-line', 'data-line': t.issue },
@@ -53,8 +53,8 @@ function paintTasksBox() {
         h('div', { class: 'label', text: [t.title, t.cwd].filter(Boolean).join(' · ') })),
       S.taskAsk === t.issue
         ? h('div', { class: 'task-acts ask' }, `Remove ${t.id}? Its notes, plan, attachments and saved secrets are deleted. The folder it works in is not touched.`, confirmBtns(`Yes, remove ${t.id}`, { 'data-act': 'remove' }, { 'data-act': 'keep' }))
-        : h('div', { class: 'task-acts' }, !t.current && act('open', 'open', 'Open this task here'), act('logs', 'logs', 'Show its log'), t.state === 'stopped' ? iconBtn('play', { 'data-act': 'resume' }, 'Resume this task') : iconBtn('stop', { 'data-act': 'stop' }, 'Stop this task. Everything is kept'),
-          !t.current && (t.shown ? act('hide', 'eye-off', 'Hide from the side bar') : act('show', 'eye', 'Show in the side bar')), !t.current && iconBtn('trash', { 'data-act': 'ask' }, 'Remove this task')));
+        : h('div', { class: 'task-acts' }, !t.current && act('open', 'open_in_new', 'Open this task here'), act('logs', 'receipt_long', 'Show its log'), t.state === 'stopped' ? iconBtn('play_arrow', { 'data-act': 'resume' }, 'Resume this task') : iconBtn('stop', { 'data-act': 'stop' }, 'Stop this task. Everything is kept'),
+          !t.current && (t.shown ? act('hide', 'visibility_off', 'Hide from the side bar') : act('show', 'visibility', 'Show in the side bar')), !t.current && iconBtn('delete', { 'data-act': 'ask' }, 'Remove this task')));
   }));
 }
 
@@ -185,6 +185,12 @@ Tabs.register('issues', { view: 'issues', glyph: 'timeline', name: () => 'Progre
   icon: () => M3.icon('timeline', { size: 16, cls: 'text-task' }), paint: (t, { host }) => paintIssues(host) });
 
 function wireTasks() {
+  const taskId = M3.textField({ label: 'Task id (optional)', variant: 'filled', maxlength: 60 });
+  $('#tasks-box').classList.add(...M3.DIALOG_PANEL.split(' '));
+  $('#tasks-head').replaceWith(h('div', { class: 'flex items-center justify-between gap-3' }, M3.dialogHeader({ icon: 'task_alt', headline: 'Tasks' }),
+    withId(M3.iconButton({ icon: 'close', label: 'Close (Esc)', onClick: () => toggleTasks(false) }), 'tasks-close')));
+  $('#task-id').replaceWith(withId(taskId, null, { class: 'w-48' }));
+  taskId.input.id = 'task-id';
   $('#task-pick').replaceWith(withId(M3.button({ label: 'Choose a folder…', icon: 'folder_open', variant: 'outlined', onClick: pickTaskFolder }), 'task-pick'));
   $('#task-start').replaceWith(withId(M3.button({ label: 'Start', icon: 'play_arrow', type: 'submit' }), 'task-start'));
   $('#grp-tasks').addEventListener('click', (e) => { const r = e.target.closest('[data-task]'); if (r && !r.classList.contains('current')) Docs.leaveOk().then((ok) => ok && api.tasks.switch(r.dataset.task)); });
@@ -192,7 +198,6 @@ function wireTasks() {
   $('#task-new').addEventListener('click', openNewTask);
   $('#task-form').addEventListener('submit', startTask);
   $('#tasks-list').addEventListener('click', onTasksClick);
-  $('#tasks-close').addEventListener('click', () => toggleTasks(false));
   $('#tasks-pages').addEventListener('click', (e) => { const b = e.target.closest('[data-page]'); if (b) { S.taskPage += Number(b.dataset.page); paintTasksBox(); } });
   $('#tasks').addEventListener('mousedown', (e) => e.target === $('#tasks') && toggleTasks(false));
 }

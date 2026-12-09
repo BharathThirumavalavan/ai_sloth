@@ -191,9 +191,8 @@ for name, path in (("a path that leads outside the repository", "../../outside.t
     check(f"diff: {name} is refused in words, as a new file too", bridge.diff("g", G, B, path, "A"), {"error": f"{path} is outside this folder, so it is not shown."})
     check(f"diff: {name} is not read by the terminal app's reader either", bridge.R.file_diff(B, path, "A"), "")
 check("diff: a letter that is not a kind of change is refused", bridge.diff("g", G, B, "a.txt", "--output=x"), {"error": "not a kind of change this window knows"})
-KEY_HIDDEN = f"Content hidden: deploy.pem is not shown because {bridge.FT.LOCKED_WHY}."
-check("diff: a file named like a secret shows no content, as on the file page", bridge.diff("g", G, B, "deploy.pem", "A"),
-      {"error": KEY_HIDDEN})
+check("diff: a key file shows its content to the user, as on the file page", bridge.diff("g", G, B, "deploy.pem", "A")["one"],
+      [(1, "+", "not a real key", 1)])
 check("diff: a changed settings file shows as it is, no dots (only the user sees the window)", bridge.diff("g", G, B, "settings.yml", "A")["one"],
       [(1, "+", "name: reminders", 1), (2, "+", "password: abcdefgh#TAIL", 2)])
 screen("b-coordinator", NUMBERED)
@@ -403,6 +402,32 @@ lines = [i for i in bridge.state("sloth-q", Q)["items"] if i["type"] in ("note",
 check("the chat shows one line per answered question instead of the question, with what opens the full card",
       [(i["type"], i["kind"], i["line"], i["opens"], i["points_to"]) for i in lines],
       [("activity", "question", "Which one?: Emails only — texts later", "activity:a-1", "msg:n1"), ("activity", "question", "Keep the old server?: Rejected", "activity:a-2", "msg:n2")])
+ASKED_NOTE = {"at": "2026-11-18T10:07:00Z", "from": "coordinator", "kind": "question",
+              "text": "The link works in emails; one question for you, on the card below.",
+              "ask": {"question": "Which reminders get the link?", "why": "Texts cost per message.",
+                      "changes": "Texts carry it too, or stay as they are.", "default": "Emails only."},
+              "answer": {"type": "one", "choices": ["Emails only", "Emails and texts"]}}
+TABLE_NOTE = {"at": "2026-11-18T10:08:00Z", "from": "coordinator", "kind": "question",
+              "text": "**Old form**\n**What I need from you:**\n| Question | Why I ask | Answer changes | Default |\n"
+                      "|---|---|---|---|\n| 1. Keep the server? | It costs memory. | Kept or stopped. | Kept. |"}
+with (Q / "inbox.jsonl").open("a") as f:
+    f.write(json.dumps(ASKED_NOTE) + "\n" + json.dumps(TABLE_NOTE) + "\n")
+st = bridge.state("sloth-q", Q)
+FIELDS = ("question", "why", "changes", "if_no_answer")
+check("a question sent with its card fields reaches the card and the pin from those fields (a stored default is its no-answer "
+      "outcome); an old table question still does, from its table",
+      (st["waiting"], [tuple(st["asks"][q][k] for k in FIELDS) for q in (3, 4)], [st["asks"][q]["on_card"] for q in (3, 4)]),
+      ([3, 4], [("Which reminders get the link?", "Texts cost per message.", "Texts carry it too, or stay as they are.",
+                 "Emails only."), ("Keep the server?", "It costs memory.", "Kept or stopped.", "Kept.")], [True, False]))
+check("a card stored with if_no_answer shows it as what happens with no answer",
+      bridge.R.question_parts({"ask": {"question": "Push now?", "if_no_answer": "Nothing is pushed; it waits."}})[3], "Nothing is pushed; it waits.")
+check("a free-form message's first line is its title, whatever its style; the rest is its body",
+      [(i["title"], i["body"]) for i in st["items"] if i["type"] == "note" and i["at"] == ASKED_NOTE["at"]],
+      [("The link works in emails; one question for you, on the card below.", "")])
+(D / "calls.jsonl").unlink(missing_ok=True)
+check("answering the asked question names it from its card fields",
+      (bridge.answer_question("sloth-q", Q, 3, ["Emails only"])["ok"], bridge.DB.list_activity(Q)[-1]["what"]),
+      (True, "Which reminders get the link?"))
 
 check("the user's entry is kept as a task document, its slug the id", bridge.pad_add("sloth-t", S, "How to run the tests", "pnpm test")["id"], "how-to-run-the-tests")
 bridge.pad_add("sloth-t", S, "Second", "x", {"note": "2026-11-18T10:00:00Z"})
@@ -528,24 +553,23 @@ F.mkdir()
 (W / "app" / "a.txt").write_text("one\ntwo\n")
 (W / "deploy.pem").write_text("not a real key\n")
 (F / "group.json").write_text(json.dumps({"cwd": {"coordinator": str(W)}}))
-check("the tree's top level lists the folder, and names a key file as locked",
-      [(e["name"], e["dir"], e.get("locked", False)) for e in bridge.files_list("sloth-files", F)["entries"]], [("app", True, False), ("deploy.pem", False, True)])
+check("the tree's top level lists the folder, and marks a key file private",
+      [(e["name"], e["dir"], e.get("private", False)) for e in bridge.files_list("sloth-files", F)["entries"]], [("app", True, False), ("deploy.pem", False, True)])
 check("one level down", [(e["path"], e["size"]) for e in bridge.files_list("sloth-files", F, "app")["entries"]], [("app/a.txt", 8)])
 (W / "src" / "lib" / "deep").mkdir(parents=True)
 (W / "src" / "lib" / "deep" / "x.txt").write_text("x\n")
 (W / "keys" / ".ssh").mkdir(parents=True)
-check("compact folders: a folder holding only one folder is one entry, its inner path; not into a locked one; off as asked",
+check("compact folders: a folder holding only one folder is one entry, its inner path; not into a private one; off as asked",
       [[(e["name"], e["path"]) for e in bridge.files_list("sloth-files", F, compact=c)["entries"] if e["dir"]] for c in (True, False)],
       [[("app", "app"), ("keys", "keys"), ("src/lib/deep", "src/lib/deep")], [("app", "app"), ("keys", "keys"), ("src", "src")]])
 shutil.rmtree(W / "src"), shutil.rmtree(W / "keys")
 check("a file comes with its text", (lambda r: (r["text"], r["lines"], r["binary"]))(bridge.files_read("sloth-files", F, "app/a.txt")), ("one\ntwo\n", 2, False))
-check("a chat link is a link only for a file that is there: not a folder, a missing file, a key file or a path outside",
+check("a chat link is a link only for a file that is there: a key file too, for the user; not a folder, a missing file or a path outside",
       bridge.files_exist("sloth-files", F, ["app/a.txt", "app", "app/none.txt", "deploy.pem", "../sloth-files/group.json", "", 7])["exist"],
-      {"app/a.txt": True, "app": False, "app/none.txt": False, "deploy.pem": False, "../sloth-files/group.json": False})
+      {"app/a.txt": True, "app": False, "app/none.txt": False, "deploy.pem": True, "../sloth-files/group.json": False})
 check("a path outside the folder is refused in words", bridge.files_read("sloth-files", F, "../sloth-files/group.json"),
       {"error": "../sloth-files/group.json is outside this folder, so it is not shown."})
-check("a key file is refused in words", bridge.files_list("sloth-files", F, "deploy.pem"),
-      {"error": "deploy.pem is not shown: it looks like a key (a key file, or something in .ssh, .aws or .gnupg)."})
+check("a key file opens for the user, private", (lambda r: (r["text"], r.get("private")))(bridge.files_read("sloth-files", F, "deploy.pem")), ("not a real key\n", True))
 os.environ["AI_SLOTH_BACKUPS"] = str(D / "backups")
 (W / ".env").write_text("FAKE_NAME=made-up\n")
 raw = bridge.files_read("sloth-files", F, ".env", raw=True)
@@ -556,8 +580,7 @@ check("a save writes the file and keeps the old one as the backup",
 check("a save over a file that changed on disk is refused, and says so", bridge.files_write("sloth-files", F, ".env", "mine\n", raw["hash"]),
       {"error": ".env changed on disk since you opened it.", "changed": True})
 check("Keep mine saves over it", (bridge.files_write("sloth-files", F, ".env", "mine\n", raw["hash"], force=True)["ok"], (W / ".env").read_text()), (True, "mine\n"))
-check("a key file is never saved", bridge.files_write("sloth-files", F, "deploy.pem", "x", None, force=True),
-      {"error": "deploy.pem is not shown: it looks like a key (a key file, or something in .ssh, .aws or .gnupg)."})
+check("the user can save a key file", bridge.files_write("sloth-files", F, "deploy.pem", "x", None, force=True).get("ok"), True)
 check("New file makes an empty file and opens it raw", (lambda r: (r["path"], r["text"]))(bridge.files_new("sloth-files", F, "app/new.yml")), ("app/new.yml", ""))
 check("New file never replaces a file", bridge.files_new("sloth-files", F, "app/a.txt"), {"error": "app/a.txt is already there."})
 check("New Folder, then a file moved into it", (bridge.files_new("sloth-files", F, "app/old", folder=True), bridge.files_move("sloth-files", F, "app/new.yml", "app/old/new.yml")),
@@ -668,6 +691,9 @@ check("chat_items: a line no note answers is marked with how long it waited and 
 check("chat_items: once its note comes, nothing is marked, and the note passes its form on",
       said(REPLY, "2026-11-27T14:04:00Z"), [("you", None, None, None, None), ("note", None, None, None, None), ("you", None, None, None, None), ("note", None, None, None, "detail")])
 check("chat_items: with no time given (a task not started with ai_sloth) no line is marked", said([], None)[1][1:4], (None, None, None))
+check("chat_items: a note that answers message N carries N and the user's words for its reply bar; right after that message, the words are left out",
+      [(i.get("re"), i.get("asked")) for i in bridge.chat_items([{**REPLY[1], "asked": SENT[0]["text"], "re": 1}, {**REPLY[0], "asked": SENT[0]["text"]}], SENT, [], [], None, lambda b, t: b)
+       if i["type"] == "note"], [(1, None), (1, "is it built?")])
 UPDATES = [{"at": "2026-11-27T14:01:10Z", "agent": "builder/retry", "working_on": "Writing the test", "from_message": "u2"},
            {"at": "2026-11-27T14:01:20Z", "agent": "builder", "working_on": "No message behind it", "from_message": None}]
 ITEMS = bridge.chat_items(REPLY[:1] + [{**REPLY[0], "at": "2026-11-27T14:00:40Z", "re": None, "mermaid": "flowchart LR\n  a --> b"}], SENT, [], [], None,
@@ -796,6 +822,10 @@ try:
           [(r["name"], r.get("error"), [f["path"] for f in r["files"]]) for r in two], [("bad", "git cannot read bad.", []), ("good", None, ["x.txt"])])
 finally:
     (TWO / "bad" / ".git").chmod(0o755)
+for inner in ("throwaway/front", "credentials/hidden", ".cache/hidden", "good/sub"):
+    subprocess.run(["git", "init", "-q", str(TWO / inner)], check=True)
+check("scm: a repository one folder down shows; credentials, hidden folders and folders inside a repository are not searched; Publish still looks one level only",
+      ([r["name"] for r in bridge.call("g", TG, "scm", {})["repos"]], [p.name for p in bridge.R.repositories(TWO)]), (["bad", "good", "front"], ["bad", "good"]))
 check("commit_files: against the first parent (a merge shows what it brought in; a rename names its old file)",
       [bridge.SCM.commit_files(str(SR), c)["files"] for c in (MERGE, WORK[:7])],
       [[{"path": "side.txt", "letter": "A"}], [{"path": "b.txt", "letter": "R", "from": "a.txt"}, {"path": "keep.txt", "letter": "M"}]])
@@ -827,8 +857,8 @@ check("diff: the old fields are all still there", sorted(bridge.diff("g", SG, st
       ["add", "after", "before", "binary", "left", "one", "rem", "right"])
 check("diff: what is not a part, a commit, or a file the page shows is refused",
       [bridge.diff("g", SG, str(SR), "mod.txt", stage="all"), bridge.diff("g", SG, str(SR), "mod.txt", commit="HEAD~1"),
-       bridge.diff("g", SG, str(SR), "deploy.pem", "U", stage="changes")],
-      [{"error": "not a part of the Source Control view this window knows"}, {"error": "not a commit of this repository"}, {"error": KEY_HIDDEN}])
+       "error" in bridge.diff("g", SG, str(SR), "deploy.pem", "U", stage="changes")],
+      [{"error": "not a part of the Source Control view this window knows"}, {"error": "not a commit of this repository"}, False])
 check("search and replace reach the task's folder through the bridge",
       (bridge.call("g", SG, "search", {"query": "s3"})["results"], bridge.call("g", SG, "replace", {"path": "mod.txt", "query": "two", "replacement": "2"}),
        (SR / "mod.txt").read_text(), bridge.call("g", SG, "search", {"query": "x", "include": ".git"})["count"]),
@@ -1235,10 +1265,10 @@ check("discard an untracked file deletes it",
       ({"ok": True, "status": "repo: discarded."}, False, {"staged": ["M three.txt"], "files": ["U deploy.pem"]}))
 row("scm_unstage", paths=["three.txt"])
 (RA / "two.txt").write_text("2 again\n")
-check("commit with nothing staged commits every change git status lists, a key-like file too; its diff stays hidden",
+check("commit with nothing staged commits every change git status lists, a key-like file too; the user sees its diff",
       (row("scm_commit", message="everything")["ok"], sorted(ggit(RA, "show", "--name-only", "--format=", "HEAD").split("\n")), ggit(RA, "status", "--porcelain"),
-       bridge.diff("g", RG, str(RA), "deploy.pem", "A", commit=ggit(RA, "rev-parse", "HEAD"))),
-      (True, ["deploy.pem", "three.txt", "two.txt"], "", {"error": KEY_HIDDEN}))
+       "error" in bridge.diff("g", RG, str(RA), "deploy.pem", "A", commit=ggit(RA, "rev-parse", "HEAD"))),
+      (True, ["deploy.pem", "three.txt", "two.txt"], "", False))
 (RA / "one.txt").write_text("1 again\n")
 (RA / "node_modules").mkdir()
 (RA / "node_modules" / "dep.js").write_text("dep\n")
@@ -1561,6 +1591,37 @@ check("Send to step forwards one Q&A answer to the step session, the question an
       (True, ["sloth-qa-step2"], True))
 check("only a Q&A agent answer can be sent to the step",
       [bridge.qa_forward("sloth-qa", QA, n)["ok"] for n in (2, 9, True)], [False, False, False])
+
+(QA / "group.json").write_text(json.dumps({**QA_GROUP, "agents": {**QA_GROUP["agents"], "chat1": {"role": "helper", "helper": True, "label": "Why it flakes"}}}))
+ASKED.clear()
+bridge.CL.group_sh = lambda issue, g, args, timeout=120: ASKED.append(args) or (0, "chat2\n" if args[1] == "new" else "ok\n", "")
+said = bridge.call("sloth-qa", QA, "send", {"line": " Why does it flake? ", "role": "chat1"})
+sent = bridge.R.jsonl(QA / "talk-sent.jsonl")
+check("a message in a helper chat goes to group.sh helper ask, numbered as the user's next message, kept for that chat",
+      (said, ASKED[-1], sent[-1]["text"], sent[-1]["to"]),
+      ({"ok": True, "status": "Sent."}, ["helper", "ask", "chat1", f"[from the user, message {len(sent)}] Why does it flake?"], "Why does it flake?", "chat1"))
+check("a helper chat starts on the model and effort picked (medium when none), and ends with or without its handoff; any other name, model or effort is refused",
+      (bridge.call("sloth-qa", QA, "helper_new", {"model": "haiku"}), ASKED[-1], bridge.call("sloth-qa", QA, "helper_new", {"model": "opus", "effort": "xhigh"})["ok"], ASKED[-1],
+       bridge.call("sloth-qa", QA, "helper_new", {"model": "gpt"})["ok"], bridge.call("sloth-qa", QA, "helper_new", {"model": "haiku", "effort": "fast"})["ok"],
+       bridge.call("sloth-qa", QA, "helper_end", {"name": "chat1", "handoff": True})["ok"], ASKED[-1],
+       bridge.call("sloth-qa", QA, "helper_end", {"name": "coordinator"})["ok"], bridge.call("sloth-qa", QA, "send", {"line": "x", "role": "chat9"})["ok"]),
+      ({"ok": True, "name": "chat2"}, ["helper", "new", "haiku", "medium"], True, ["helper", "new", "opus", "xhigh"], False, False,
+       True, ["helper", "end", "chat1", "--handoff"], False, False))
+check("a message to a helper chat is never counted as waiting for Sloth's reply",
+      [u["n"] for u in bridge.R.unanswered([], [{"at": "2026-12-06T09:00:00Z", "text": "a"}, {"at": "2026-12-06T09:01:00Z", "text": "b", "to": "chat1"}], "2026-12-06T10:00:00Z")], [1])
+bridge.CL.group_sh = real_group_sh
+
+
+def chat1_label() -> str:
+    return json.loads((QA / "group.json").read_text())["agents"]["chat1"]["label"]
+
+
+check("the user renames a chat: trimmed and kept in group.json; over 40 characters, a new line or a name that is no chat is refused and changes nothing; an empty name brings back Chat 1",
+      (bridge.call("sloth-qa", QA, "helper_rename", {"name": "chat1", "label": "  Build flakes  "}), chat1_label(),
+       bridge.call("sloth-qa", QA, "helper_rename", {"name": "chat1", "label": "x" * 41})["ok"], bridge.call("sloth-qa", QA, "helper_rename", {"name": "chat1", "label": "a\nb"})["ok"],
+       bridge.call("sloth-qa", QA, "helper_rename", {"name": "step2", "label": "Plan"})["ok"], chat1_label(), bridge.call("sloth-qa", QA, "helper_rename", {"name": "chat1", "label": "x" * 40})["ok"],
+       bridge.call("sloth-qa", QA, "helper_rename", {"name": "chat1", "label": " "})["ok"], chat1_label()),
+      ({"ok": True, "status": "Renamed."}, "Build flakes", False, False, False, "Build flakes", True, True, "Chat 1"))
 
 print(f"\n{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

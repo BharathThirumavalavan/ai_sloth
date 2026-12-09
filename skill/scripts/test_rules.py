@@ -383,7 +383,7 @@ def step(path="src/a.jsx", new="x()\n"):
 INSTALL = f"Install it in {WEB} with `npm install --save-dev eslint @typescript-eslint/eslint-plugin eslint-plugin-react-hooks`."
 _, tell = step()
 ok("B1 a react repository without ESLint and its plugins: the note says so with the exact install command, and the builder is told",
-   INSTALL in notes()[-1] and notes()[-1].startswith("**Lint after the build step: not all checked**") and "**What I need from you:**" in notes()[-1]
+   INSTALL in notes()[-1] and notes()[-1].startswith("**Lint after the build step: not all checked**\n- [ ] To do: install what is named below") and "Nothing needed" not in notes()[-1]
    and INSTALL in tell)
 _, tell = step()
 ok("B2 the next step does not repeat it: a short line, and nothing new for the builder",

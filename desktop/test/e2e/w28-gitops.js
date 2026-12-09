@@ -91,7 +91,7 @@ module.exports = (step, T) => {
   step('w28 the commit input is one filled line that grows with its text up to six lines, then scrolls; an empty message is refused; Ctrl+Enter commits every change listed', async () => {
     const input = `document.querySelector('#scm-message')`;
     assert.deepEqual(await T.js(`const m = ${input}, f = m.closest('label'); return [m.tagName, m.rows, m.placeholder, getComputedStyle(m).resize, getComputedStyle(f).backgroundColor !== 'rgba(0, 0, 0, 0)', parseFloat(getComputedStyle(f).borderTopLeftRadius) >= 16]`),
-      ['TEXTAREA', 1, `Message (Ctrl+Enter to commit on ${branch})`, 'none', true, true], 'one row, no resize handle, a rounded filled field');
+      ['TEXTAREA', 1, 'Message (Ctrl+Enter to commit)', 'none', true, true], 'one row, no resize handle, a rounded filled field');
     const height = (text) => T.js(`const m = ${input}; m.value = ${JSON.stringify(text)}; m.dispatchEvent(new Event('input', { bubbles: true })); return [Math.round(m.getBoundingClientRect().height), m.scrollHeight > m.clientHeight + 1]`);
     const [one, three, six, ten] = [await height('one'), await height('1\n2\n3'), await height('1\n2\n3\n4\n5\n6'), await height('1\n2\n3\n4\n5\n6\n7\n8\n9\n10')];
     assert.deepEqual([one, three[0] - one[0], six[0], ten], [[20, false], 40, 120, [120, true]], 'a 20px line; it grows a line at a time to six, then scrolls');

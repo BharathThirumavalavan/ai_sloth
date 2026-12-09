@@ -29,7 +29,7 @@ module.exports = (step, T) => {
     await T.js(`[...${NOTE}.querySelectorAll('button.fileref')].find((e) => e.dataset.line === '3').click()`);
     await T.until('the file is open beside the chat', `!!document.querySelector('.doc-tab[data-key="file:${FILE}"]') && S.layout.groups.length >= 2`, 15000);
     await T.until('the cursor is on line 3', `${editorOf}?.getPosition().lineNumber === 3`, 10000);
-    assert.equal(await T.js(`const f = Layout.groupOf(S.layout, 'file:${FILE}'), c = Layout.groupOf(S.layout, 'chat'); return f.id !== c.id`), true, 'not in the chat\'s own group');
+    assert.deepEqual(await T.js(`const f = Layout.groupOf(S.layout, 'file:${FILE}'), c = Layout.groupOf(S.layout, 'chat'); return [f.id !== c.id, f.preview, c.preview]`), [true, `file:${FILE}`, null], 'not in the chat\'s own group, and temporary there');
     await T.until('the line is lit, the caret in the editor', `document.querySelectorAll('${LIT}').length === 1 && ${editorOf}.hasTextFocus()`, 3000);
     await T.sleep(2500);
     assert.equal(await T.js(`return document.querySelectorAll('${LIT}').length`), 1, 'it stays lit while the caret is on it');
@@ -38,7 +38,9 @@ module.exports = (step, T) => {
     await T.click('#doc-head [data-key="chat"] button');
     await T.until('the chat\'s × closed it; the file stays', `!Layout.groupOf(S.layout, 'chat') && !document.querySelector('#view-chat').getClientRects().length && !!document.querySelector('.doc-tab[data-key="file:${FILE}"]')`);
     await T.click('#activity [data-id="chat"]');
-    await T.until('the Chat sidebar tab opens it again', `activeTab()?.key === 'chat' && document.querySelector('#view-chat').getClientRects().length > 0`);
+    await T.until('the Chats sidebar tab shows the Chats menu', `!!document.querySelector('#grp-chats [data-chat="sloth"]')?.getClientRects().length`);
+    await T.click('#grp-chats [data-chat="sloth"]');
+    await T.until('Sloth in the Chats menu opens it again', `activeTab()?.key === 'chat' && document.querySelector('#view-chat').getClientRects().length > 0`);
   });
 
   step('w22 a range lights all its lines', async () => {

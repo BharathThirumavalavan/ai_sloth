@@ -536,8 +536,8 @@ def lint_note(g, lint):
             told[key] = install
         lines += [f"- {name}: {m}" for m in others]
     result = f"{found} finding{'s' if found != 1 else ''}" if found else "not all checked" if any(r["missing"] for r in lint.values()) else "passed"
-    need = "**What I need from you:**\n- Install what is named above in that repository; until then those rules are not checked there." if new else "**Nothing needed**"
-    text = f"**Lint after the build step: {result}**\n**What happened:**\n" + "\n".join(lines) + f"\n{need}"
+    need = "- [ ] To do: install what is named below in that repository; until then those rules are not checked there.\n" if new else ""
+    text = f"**Lint after the build step: {result}**\n{need}" + "\n".join(lines)
     with disk.locked(g / ".inbox.lock"):
         with open(g / "inbox.jsonl", "a") as fh:
             fh.write(json.dumps({"at": cards.now(), "from": "coordinator", "kind": "info", "text": text, "report": None, "by": "script"}, ensure_ascii=False) + "\n")

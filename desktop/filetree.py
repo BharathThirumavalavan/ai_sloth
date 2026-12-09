@@ -30,7 +30,6 @@ UTF16_BOMS = {name: bom for bom, name in BOMS[1:]}
 SECRET_FOLDERS = {".ssh", ".aws", ".gnupg"}
 SECRET_NAMES = ("*.pem", "*.key", "id_rsa*", "id_dsa*", "id_ecdsa*", "id_ed25519*", "*.gpg", "*.p12", "*.pfx", "*.jks", "*.keystore",
                 ".npmrc", ".netrc", ".pgpass", "*.tfvars", "kubeconfig")
-LOCKED_WHY = "it looks like a key (a key file, or something in .ssh, .aws or .gnupg)"
 ENV_NAMES = (".env*", "*.env", "env", "env.*")
 PRIVATE_FOLDERS = {"credentials"}
 PRIVATE_NAMES = ("*secret*", "*credential*")
@@ -39,22 +38,12 @@ DATA_EXT = {"", ".json", ".yml", ".yaml", ".toml", ".ini", ".txt", ".conf", ".cf
 SHOWN_ANYWAY = re.compile(r"\.(?:example|sample|template)(?:\.(?:ya?ml|json|toml|ini|conf|cfg|txt))?$")
 
 
-class Locked(ValueError):
-    pass
-
-
 class OutsideError(ValueError):
     pass
 
 
 def _why_hidden(name):
-    low = name.lower()
-    if low in LEFT_OUT:
-        return f"{name} folders are left out"
-    named = any(fnmatch.fnmatchcase(low, p) for p in SECRET_NAMES) and not SHOWN_ANYWAY.search(low)
-    if low in SECRET_FOLDERS or named:
-        return LOCKED_WHY
-    return ""
+    return f"{name} folders are left out" if name.lower() in LEFT_OUT else ""
 
 
 class Changed(ValueError):
@@ -70,8 +59,10 @@ def is_private(*paths):
     for p in paths:
         parts = [x.lower() for x in PurePosixPath(p).parts]
         low = parts[-1] if parts else ""
-        named = any(fnmatch.fnmatchcase(low, n) for n in PRIVATE_NAMES) and PurePosixPath(low).suffix in DATA_EXT and not SHOWN_ANYWAY.search(low)
-        if is_env(low) or PRIVATE_FOLDERS & set(parts[:-1]) or named:
+        sample = SHOWN_ANYWAY.search(low)
+        named = any(fnmatch.fnmatchcase(low, n) for n in PRIVATE_NAMES) and PurePosixPath(low).suffix in DATA_EXT and not sample
+        key = any(fnmatch.fnmatchcase(low, n) for n in SECRET_NAMES) and not sample
+        if is_env(low) or (PRIVATE_FOLDERS | SECRET_FOLDERS) & set(parts) or named or key:
             return True
     return False
 
@@ -163,13 +154,13 @@ def locate(folder, rel):
     for part in (*asked, *real.relative_to(root).parts):
         why = _why_hidden(part)
         if why:
-            raise (ValueError if part.lower() in LEFT_OUT else Locked)(f"{rel} is not shown: {why}.")
+            raise ValueError(f"{rel} is not shown: {why}.")
     return real
 
 
 
 def _closed(entry: dict) -> bool:
-    return bool(entry.get("locked") or entry.get("outside")) or entry["name"].lower() in NOT_WALKED
+    return bool(entry.get("private") or entry.get("outside")) or entry["name"].lower() in NOT_WALKED
 
 
 def _walked(name: str) -> bool:
@@ -181,7 +172,7 @@ def entries(folder, sub="", compact=False):
     marks, every = git_marks(real)
     for e in out:
         dimmed = None if _walked(e["name"]) else "ignored"
-        mark = None if e.get("locked") else marks.get(e["name"], every) or dimmed
+        mark = marks.get(e["name"], every) or dimmed
         if mark:
             e["git"] = mark
         while compact and e["dir"] and not _closed(e):
@@ -210,15 +201,13 @@ def _level(folder, sub):
                     if not is_dir and not target.is_file():
                         continue
                     size = None if is_dir else target.stat().st_size
-                except Locked:
-                    out.append({"name": entry.name, "path": path, "dir": entry.is_dir(follow_symlinks=False), "size": None, "locked": True})
-                    continue
                 except OutsideError:
                     out.append({"name": entry.name, "path": path, "dir": entry.is_dir(), "size": None, "outside": True})
                     continue
                 except (ValueError, OSError):
                     continue
-                out.append({"name": entry.name, "path": path, "dir": is_dir, "size": size})
+                out.append({"name": entry.name, "path": path, "dir": is_dir, "size": size,
+                            **({"private": True} if is_private(path, target.relative_to(Path(folder).resolve()).as_posix()) else {})})
     except OSError as e:
         raise ValueError(f"{sub or 'This folder'} could not be listed: {e.strerror}.") from e
     return real, out

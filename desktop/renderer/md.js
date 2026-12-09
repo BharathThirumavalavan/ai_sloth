@@ -1,9 +1,12 @@
 (function (root) {
-  const LINK = /(?<![\w/.:-])((?:[\w.-]+\/)*[\w.-]*[\w-]\.[A-Za-z][A-Za-z0-9]{0,7}):(\d+)(?:-(\d+))?(?![\w:])|(?<![\w/-])(comment|note|msg):([a-z]\d+)(?![\w-])|(?<![\w/-])doc:([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)(?![\w-])|(?<![\w/-])((?:decision|activity|progress):[a-z]-\d+|secret:[A-Z][A-Z0-9_]*|help:[a-z0-9-]+(?:#[a-z0-9-]+)?)(?![\w-])/g;
+  const LINK = /(?<![\w/.:-])(?:file:)?((?:[\w.-]+\/)*[\w.-]*[\w-]\.[A-Za-z][A-Za-z0-9]{0,7})(?::|#L)(\d+)(?:-L?(\d+))?(?![\w:])|(?<![\w/-])(comment|note|msg):([a-z]\d+)(?![\w-])|(?<![\w/-])doc:([a-z0-9](?:[a-z0-9-]*[a-z0-9])?)(?![\w-])|(?<![\w/-])((?:decision|activity|progress):[a-z]-\d+|secret:[A-Z][A-Z0-9_]*|help:[a-z0-9-]+(?:#[a-z0-9-]+)?)(?![\w-])/g;
   const ADDRESS = /^(?:(?:comment|note|msg|doc|decision|activity|progress):[\w-]+|help:[\w-]+(?:#[\w-]+)?)$/;
-  const INLINE = new RegExp(/\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<>)\]]+)|/.source + LINK.source, 'g');
+  const STATUS_ROLE = { passed: 'success', done: 'success', failed: 'fail', blocked: 'fail', waiting: 'warn', skipped: 'warn' };
+  const STATUS = /(?:✅|❌|⏳|⚠️?|✔️?|⛔|➖)\s*([Pp]assed|[Ff]ailed|[Ww]aiting|[Bb]locked|[Dd]one|[Ss]kipped)(?![\w-])/;
+  const INLINE = new RegExp(/\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s<>)\]]+)|/.source + LINK.source + '|' + STATUS.source, 'g');
+  const statusNode = (word) => ['status', { role: STATUS_ROLE[word.toLowerCase()] }, word];
 
-  function inline(text) {
+  function inline(text, statuses = true) {
     const out = [];
     let pos = 0;
     for (const m of text.matchAll(INLINE)) {
@@ -18,7 +21,8 @@
         out.push(['a', { href: url }, url], m[5].slice(url.length));
       } else if (m[6] !== undefined) {
         out.push(['span', { class: 'fileref', 'data-path': m[6], 'data-line': m[7], ...(m[8] && Number(m[8]) >= Number(m[7]) ? { 'data-end': m[8] } : {}) }, m[0]]);
-      } else {
+      } else if (m[13] !== undefined) out.push(statuses ? statusNode(m[13]) : m[0]);
+      else {
         out.push(['span', { class: 'ref', 'data-ref': m[9] !== undefined ? `${m[9]}:${m[10]}` : m[11] !== undefined ? `doc:${m[11]}` : m[12] }, m[0]]);
       }
       pos = m.index + m[0].length;
@@ -30,14 +34,45 @@
   const cells = (line) => line.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
   const isRule = (line) => /^[\s|:-]+$/.test(line) && line.includes('-');
   const bullet = (line) => /^\s*([-*]|\d+[.)])\s+/.exec(line);
+  const QUOTE = /^\s*>\s?/;
+  const TASK = /^\[([ xX])\]\s+/;
+  const FOLD = /^\+\+\+\s*(.*)$/;
+  const NUMBER = /^[~≈<>]?\d[\d,.:]*\s*(?:%|[a-zµ]{1,8})?(?:(?:\s*(?:of|to|\/|–|-)\s*|\s+)\d[\d,.:]*\s*(?:%|[a-zµ]{1,8})?)*$/i;
+  const cellNodes = (cell) => (STATUS_ROLE[cell.toLowerCase()] ? [statusNode(cell)] : inline(cell));
+
+  function numberColumns(grid) {
+    const width = Math.max(0, ...grid.map((row) => row.length));
+    return Array.from({ length: width }, (_, i) => grid.map((row) => row[i] || '').filter(Boolean))
+      .map((column) => column.length > 0 && column.filter((cell) => NUMBER.test(cell)).length * 2 > column.length);
+  }
+
+  function table(rows) {
+    const head = rows.length > 1 && isRule(rows[1]) ? cells(rows[0]) : null;
+    const grid = rows.slice(head ? 2 : 0).filter((r) => !isRule(r)).map(cells), numbers = numberColumns(grid);
+    const align = (i) => (numbers[i] ? { class: 'num' } : {});
+    return ['div', { class: 'table-scroll' }, ['table', {},
+      ...(head ? [['thead', {}, ['tr', {}, ...head.map((c, i) => ['th', align(i), ...inline(c, false)])]]] : []),
+      ['tbody', {}, ...grid.map((row) => ['tr', {}, ...row.map((c, i) => ['td', align(i), ...cellNodes(c)])])]]];
+  }
+
+  function listItem(text) {
+    const task = TASK.exec(text);
+    return task ? ['li', { class: 'list-none' }, ['checkbox', { checked: task[1] !== ' ' }], ...inline(text.slice(task[0].length))] : ['li', {}, ...inline(text)];
+  }
 
   function markdown(text) {
     const lines = String(text || '').split('\n');
-    const out = [];
+    const blocks = [], open = [blocks];
     for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
+      const line = lines[i], out = open[open.length - 1];
       if (!line.trim()) continue;
-      if (line.trim().startsWith('```')) {
+      const fold = FOLD.exec(line.trim());
+      if (fold?.[1]) {
+        const box = ['fold', {}, ['summary', {}, ...inline(fold[1])]];
+        out.push(box);
+        open.push(box);
+      } else if (fold && open.length > 1) open.pop();
+      else if (line.trim().startsWith('```')) {
         const code = [], lang = /^```\s*([\w+#.-]{1,20})/.exec(line.trim())?.[1].toLowerCase();
         for (i++; i < lines.length && !lines[i].trim().startsWith('```'); i++) code.push(lines[i]);
         out.push(lang === 'mermaid' ? ['figure', { class: 'mermaid' }, code.join('\n')] : ['pre', lang ? { lang } : {}, code.join('\n')]);
@@ -45,23 +80,24 @@
         const rows = [];
         for (; i < lines.length && lines[i].trim().startsWith('|'); i++) rows.push(lines[i]);
         i--;
-        const head = rows.length > 1 && isRule(rows[1]) ? cells(rows[0]) : null;
-        const body = rows.slice(head ? 2 : 0).filter((r) => !isRule(r));
-        out.push(['div', { class: 'table-scroll' }, ['table', {},
-          ...(head ? [['thead', {}, ['tr', {}, ...head.map((c) => ['th', {}, ...inline(c)])]]] : []),
-          ['tbody', {}, ...body.map((r) => ['tr', {}, ...cells(r).map((c) => ['td', {}, ...inline(c)])])]]]);
+        out.push(table(rows));
       } else if (bullet(line)) {
         const numbered = /\d/.test(bullet(line)[1]);
         const items = [];
-        for (; i < lines.length && bullet(lines[i]); i++) items.push(['li', {}, ...inline(lines[i].replace(bullet(lines[i])[0], ''))]);
+        for (; i < lines.length && bullet(lines[i]); i++) items.push(listItem(lines[i].replace(bullet(lines[i])[0], '')));
         i--;
         out.push([numbered ? 'ol' : 'ul', {}, ...items]);
+      } else if (QUOTE.test(line)) {
+        const quoted = [];
+        for (; i < lines.length && QUOTE.test(lines[i]); i++) quoted.push(lines[i].replace(QUOTE, '').trim());
+        i--;
+        out.push(['blockquote', {}, ...quoted.filter(Boolean).map((said) => ['p', {}, ...inline(said)])]);
       } else {
         const h = /^(#{1,4})\s+(.*)$/.exec(line.trim()) || /^(\*\*)([^*]+)\*\*$/.exec(line.trim());
         out.push(h ? ['h4', h[1][0] === '#' ? { level: String(h[1].length) } : {}, ...inline(h[2])] : ['p', {}, ...inline(line.trim())]);
       }
     }
-    return out;
+    return blocks;
   }
 
   const TERMINAL_ROLES = ['error', 'success-icon', 'warn-icon', 'info-icon', 'tertiary', 'primary'].map((role) => `var(--color-${role})`);

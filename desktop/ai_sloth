@@ -100,7 +100,7 @@ state() {  # state <terminal name>: working, waiting, idle or stopped
     | {"working": "working", "blocked": "waiting"}[$s // ""] // "idle") end' 2>/dev/null || echo stopped
 }
 roles_of() { jq -r '.roles // ["coordinator", "builder", "tester"] | join(" ")' "$1/group.json" 2>/dev/null || echo "coordinator builder tester"; }  # roles_of <group folder>: its sessions, by name
-is_role() { case " $(roles_of "$2") " in *" $1 "*) ;; *) die "this task has no session named $1; it has: $(roles_of "$2")" ;; esac; }  # is_role <name> <group folder>
+is_role() { case " $(roles_of "$2") " in *" $1 "*) ;; *) jq -e --arg n "$1" '.agents[$n].helper == true' "$2/group.json" >/dev/null 2>&1 || die "this task has no session named $1; it has: $(roles_of "$2")" ;; esac; }  # is_role <name> <group folder>: a session or a helper chat
 confirm() {  # confirm <question>: yes only from a person at a terminal
   local a; { : </dev/tty; } 2>/dev/null || die "$1 Needs a yes from you in a terminal; nothing done."
   read -rp "$1 [y/N] " a </dev/tty; [[ $a =~ ^[Yy] ]]

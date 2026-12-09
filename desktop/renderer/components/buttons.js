@@ -14,15 +14,16 @@
   const FILLED_DISABLED = 'disabled:bg-on-surface/12 disabled:shadow-none';
   const BASE = 'state-layer m-0 inline-flex shrink-0 cursor-pointer select-none items-center justify-center font-sans transition duration-200 ease-effects-default disabled:cursor-default disabled:text-on-surface/38';
 
-  const BUTTON_SIZE = { 28: { box: 'h-7 px-3', withIcon: 'pl-2' }, 32: { box: 'h-8 px-4', withIcon: 'pl-3' }, 40: { box: 'h-10 px-6', withIcon: 'pl-4' }, 48: { box: 'h-12 px-6', withIcon: 'pl-4' } };
+  const BUTTON_SIZE = { 28: { box: 'h-7 px-3', withIcon: 'pl-2', withTrailing: 'pr-2' }, 32: { box: 'h-8 px-4', withIcon: 'pl-3', withTrailing: 'pr-3' },
+    40: { box: 'h-10 px-6', withIcon: 'pl-4', withTrailing: 'pr-4' }, 48: { box: 'h-12 px-6', withIcon: 'pl-4', withTrailing: 'pr-4' } };
 
-  function button({ label, variant = 'filled', icon: name, size = 28, disabled, onClick, type = 'button' } = {}) {
+  function button({ label, variant = 'filled', icon: name, trailing, size = 28, disabled, onClick, type = 'button' } = {}) {
     const sized = BUTTON_SIZE[size >= 48 ? 48 : size >= 40 ? 40 : size >= 32 ? 32 : 28];
     const disabledLook = ['outlined', 'error', 'text', 'quiet'].includes(variant) ? '' : FILLED_DISABLED;
     const text = document.createTextNode(label ?? '');
     const el = h('button', { type, disabled, onclick: onClick, 'data-variant': variant,
-      class: `${BASE} ${BUTTON[variant]} ${disabledLook} ${variant === 'floating' ? SHAPE.floating : SHAPE.rest} gap-2 text-label-large ${sized.box} ${name ? sized.withIcon : ''}` },
-    name && icon(name, { size: 18 }), text);
+      class: `${BASE} ${BUTTON[variant]} ${disabledLook} ${variant === 'floating' ? SHAPE.floating : SHAPE.rest} gap-2 text-label-large ${sized.box} ${name ? sized.withIcon : ''} ${trailing ? sized.withTrailing : ''}` },
+    name && icon(name, { size: 18 }), text, trailing && icon(trailing, { size: 18 }));
     el.setLabel = (next) => { text.textContent = next; };
     return variant === 'floating' ? el : pressMorph(el);
   }
@@ -118,18 +119,5 @@
     return h('div', { class: 'flex items-center gap-3' }, save, buttonGroup({ buttons: [more] }));
   }
 
-  function fabMenu({ label, items = [] } = {}) {
-    const panel = h('div', { role: 'menu', 'aria-label': label, class: 'fab-menu flex flex-col items-center gap-2 pb-2' });
-    let close = null;
-    panel.append(...items.map((it) => {
-      const b = iconButton({ icon: it.icon, label: it.label, variant: 'tonal', size: 40, onClick: () => { close?.(); it.onClick?.(); } });
-      b.setAttribute('role', 'menuitem');
-      if (it.value) b.dataset.act = it.value;
-      b.classList.add('shadow-level-2');
-      return b;
-    }));
-    return { el: panel, open: (anchor) => { close = root.M3.popover(panel, anchor, { side: 'above', align: 'center' }); requestAnimationFrame(() => panel.querySelector('button')?.focus()); } };
-  }
-
-  Object.assign(root.M3, { button, iconButton, buttonGroup, splitButton, actionPill, fab, fabMenu, editActions });
+  Object.assign(root.M3, { button, iconButton, buttonGroup, splitButton, actionPill, fab, editActions });
 })(window);
