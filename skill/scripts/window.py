@@ -48,13 +48,27 @@ def reply_args(g, reply_to):
     return [f"re:{reply_to[1:]}"], None
 
 
-def note(g, run, role, text, reply_to, *more):
+def ask_args(ask: object) -> tuple[str, list[str]]:
+    if not isinstance(ask, dict):
+        return "info", []
+    choices = ask.get("choices") if isinstance(ask.get("choices"), list) else []
+    args = [x for key in ("question", "why", "changes") for x in (f"--{key}", str(ask.get(key) or ""))]
+    args += ["--if-no-answer", str(ask.get("if_no_answer") or ask.get("default") or "")]
+    args += [x for c in choices for x in ("--choice", str(c))]
+    return "question", args + (["--answer", str(ask["answer"])] if ask.get("answer") else [])
+
+
+def note(g, run, role, text, reply_to, *more, ask: object = None):
     re_args, why = reply_args(g, reply_to)
     if why:
         return False, why
+    kind, asking = ask_args(ask)
     with stages.locked(g, ".inbox.lock"):
-        ok, out = run(role, "info", str(text), *re_args, *more, verb="note")
-        return (True, f"Sent message n{len(R.jsonl(g / 'inbox.jsonl'))}") if ok else (False, out)
+        ok, out = run(role, kind, str(text), *re_args, *asking, *more, verb="note")
+        if not ok:
+            return False, out
+        hints = out.partition("\n")[2].strip()
+        return True, f"Sent message n{len(R.jsonl(g / 'inbox.jsonl'))}" + (f"\n{hints}" if hints else "")
 
 
 def say(g, role, text, reply_to):
@@ -69,6 +83,16 @@ def say(g, role, text, reply_to):
         return True, f"Sent message n{len(R.jsonl(g / 'inbox.jsonl'))}"
 
 
+def send_message(g, run, role, a):
+    if a.get("chart") is None:
+        return note(g, run, role, a.get("text", ""), a.get("reply_to"), ask=a.get("ask"))
+    f = draft(g, "chart", json.dumps(a["chart"]))
+    try:
+        return note(g, run, role, a.get("text", ""), a.get("reply_to"), "--with", str(f), ask=a.get("ask"))
+    finally:
+        f.unlink()
+
+
 def send_diagram(g, run, role, mermaid, caption, reply_to):
     f = draft(g, "diagram", str(mermaid))
     try:
@@ -77,13 +101,13 @@ def send_diagram(g, run, role, mermaid, caption, reply_to):
         f.unlink()
 
 
-def ask_approval(g, run, card, reply_to):
+def ask_approval(g, run, card, reply_to, role=None):
     re_args, why = reply_args(g, reply_to)
     if why:
         return False, why
     f = draft(g, "card", json.dumps(card))
     try:
-        return run(str(f), *re_args, verb="card")
+        return run(str(f), *re_args, *([f"by:{role}"] if role else []), verb="card")
     finally:
         f.unlink()
 
@@ -218,13 +242,13 @@ def stage_status(g):
 
 def tool(g, role, by, name, a, run):
     if name == "send_message":
-        return note(g, run, role, a.get("text", ""), a.get("reply_to"))
+        return send_message(g, run, role, a)
     if name == "say":
         return say(g, role, a.get("text"), a.get("reply_to"))
     if name == "send_diagram":
         return send_diagram(g, run, role, a.get("mermaid", ""), a.get("caption", ""), a.get("reply_to"))
     if name == "ask_approval":
-        return ask_approval(g, run, a.get("card"), a.get("reply_to"))
+        return ask_approval(g, run, a.get("card"), a.get("reply_to"), role)
     if name == "add_comment":
         return add_comment(g, by, a)
     if name == "submit_review":

@@ -55,7 +55,7 @@ function wireStrip(strip) {
 }
 wireStrip(HEAD.strip);
 document.addEventListener('dragstart', (e) => {
-  const r = e.target.closest?.('#grp-files .ft-file:not(.ft-locked)');
+  const r = e.target.closest?.('#grp-files .ft-file');
   if (!r) return;
   D.drag = { file: r.dataset.path };
   const name = r.dataset.path.split('/').pop(), ghost = withId(M3.editorTab({ label: name, picture: Files.picture(name), active: true }), null, { class: 'fixed -top-20 left-0 shadow-level-2' });
@@ -81,10 +81,16 @@ function paintDocHead(all) {
   });
   if (HEAD.shown !== shown) {
     HEAD.shown = shown;
-    const on = HEAD.strip.querySelector('.on');
-    on?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    M3.motion.highlight(was, on);
+    showSelectedTab();
+    M3.motion.highlight(was, HEAD.strip.querySelector('.on'));
   }
   const acts = G.get(l.focus)?.actions;
   if (acts && HEAD.slot.firstChild !== acts) HEAD.slot.replaceChildren(acts);
 }
+function showSelectedTab() {
+  const s = HEAD.strip, on = s.querySelector('.on');
+  if (!on) return;
+  const r = on.getBoundingClientRect(), box = s.getBoundingClientRect(), before = r.left - box.left - 24, after = r.right - box.right + 24;
+  s.scrollLeft += before < 0 ? before : Math.max(0, after);
+}
+new ResizeObserver(showSelectedTab).observe(HEAD.strip);

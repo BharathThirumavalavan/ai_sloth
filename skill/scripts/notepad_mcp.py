@@ -101,20 +101,44 @@ TOOLS = [
          "since_id": {**TEXT, "description": "Only the messages after this one, as u12"},
          "limit": {"type": "integer", "minimum": 1, "description": "The newest this many (50 if left out)"}}}},
     {"name": "send_message",
-     "description": "Post a note in the chat, where the user reads it. With reply_to it answers that message of the user's.",
+     "description": "Post a message in the chat, where the user reads it. With reply_to it answers that message of the user's; "
+                    "with ask it also puts up the question card and the 'waiting for you' pin; with chart it draws a chart under the text.",
      "inputSchema": {"type": "object", "required": ["text"], "properties": {
-         "text": {**TEXT, "description": "The note, in the note form"}, "reply_to": {**TEXT, "description": "As u12"}}}},
+         "text": {**TEXT, "description": "Markdown, plain sentences by default, as 'Writing to the user in the chat' says. "
+                  "The first line is the answer and the title. Name each thing in full: no ids (card a1, msg n15, "
+                  "step1) and no labels that point back (case 1, option B, as above). Link what you mention (doc:<slug>, "
+                  "app/a.ts:42, msg:u12, https://...) and end with a Sources list when you make claims from them. "
+                  "With ask, the text says only what the user needs beside the card"},
+         "reply_to": {**TEXT, "description": "As u12"},
+         "chart": {"type": "object", "description": "Helps when the shape of numbers is the point (a trend, a big gap): "
+                   "the picture JSON your prompt describes for group.sh note --with; a problem in it is refused, named"},
+         "ask": {"type": "object", "description": "Helps for a decision only the user can make: it shows on the question card "
+                 "and the 'waiting for you' pin, and is the only way their choice is collected",
+                 "required": ["question", "why", "changes", "if_no_answer"], "properties": {
+                     "question": {**TEXT, "description": "The question, saying what it is about"},
+                     "why": {**TEXT, "description": "Why only the user can decide it"},
+                     "changes": {**TEXT, "description": "What each answer changes"},
+                     "if_no_answer": {**TEXT, "description": "What happens with no answer, shown as 'With no answer'. Anything only "
+                                      "the user may approve (an edit the guard holds, a commit, a push, a pull request, a "
+                                      "message to customers) waits; a card that would do one of those is refused"},
+                     "choices": {"type": "array", "minItems": 2, "maxItems": 6,
+                                 "items": {**TEXT, "description": "1 to 12 words"}},
+                     "answer": {"type": "string", "enum": ["one", "many", "text"],
+                                "description": "one or many of the choices, or text the user types (no choices)"}}}}}},
     {"name": "say",
      "description": "Coordinator: put words you would type in your terminal where the user sees them, in the chat as a quiet line "
-                    "under 'The coordinator said'. Any markdown, no note form. It is not the answer to a message: that is still a note.",
+                    "under 'The coordinator said'. Any markdown. It is not the answer to a message: that is still send_message.",
      "inputSchema": {"type": "object", "required": ["text"], "properties": {
          "text": {**TEXT, "description": "Your words, as markdown, 4000 characters at most"},
          "reply_to": {**TEXT, "description": "The user's message they follow, as u12"}}}},
     {"name": "send_diagram",
-     "description": "Post a note with a Mermaid diagram in the chat; flowchart, state, class and ER diagrams open as whiteboards.",
+     "description": "Post a message with a Mermaid diagram in the chat. Helps when several parts call each other, or a flow branches "
+                    "or loops; flowchart, state, class and ER diagrams open as whiteboards.",
      "inputSchema": {"type": "object", "required": ["mermaid", "caption"], "properties": {
          "mermaid": {**TEXT, "description": "The diagram, starting with its type (flowchart TD ...)"},
-         "caption": {**TEXT, "description": "The note under it, in the note form"}, "reply_to": {**TEXT, "description": "As u12"}}}},
+         "caption": {**TEXT, "description": "The message under it: its first line is the answer and the title; "
+                     "it says what the diagram shows, never the same steps again"},
+         "reply_to": {**TEXT, "description": "As u12"}}}},
     {"name": "ask_approval",
      "description": "Put up an approval card in the chat; only the user can approve it. The card is the JSON the Approval cards section describes.",
      "inputSchema": {"type": "object", "required": ["card"], "properties": {
@@ -128,8 +152,10 @@ TOOLS = [
              "severity": {"type": "string", "enum": ["blocker", "major", "minor", "info"]},
              "kind": {"type": "string", "enum": ["review", "lint", "info"]}, "rule": TEXT}}}}}},
     {"name": "write_report",
-     "description": "Write a report or a plan as a page the user reads and comments on line by line. Markdown with Mermaid blocks; "
-                    "it passes the chat notes' readability checks. Point to it as doc:<slug>.",
+     "description": "Write a report or a plan as a page the user reads and comments on line by line. Helps when an answer is longer "
+                    "than a screen: send its doc:<slug> link in the message. Markdown with Mermaid blocks; it passes the chat notes' "
+                    "readability checks. When it draws on code lines, documents, web pages, commits, logs or test runs, end it "
+                    "with a Sources list linking each.",
      "inputSchema": {"type": "object", "required": ["title", "markdown"], "properties": {
          "title": TEXT, "markdown": TEXT, "kind": {"type": "string", "enum": ["report", "plan"]}}}},
     {"name": "read_comments",
@@ -209,7 +235,8 @@ TOOLS = [
          "skill": {**TEXT, "description": "https://github.com/<owner>/<repo>/tree/<branch or commit>/<path>, or a local folder with a SKILL.md"},
          "step_id": TEXT, "reason": {**TEXT, "description": "What the step needs it for"}}}},
     {"name": "add_word",
-     "description": "Add a word and its meaning to the task's word list. It waits for the user's yes; until then notes do not explain it. Never a card.",
+     "description": "Add a word and its meaning to the task's word list. Helps when you need a short name the user will see often. "
+                    "It waits for the user's yes; until then notes do not explain it. Never a card.",
      "inputSchema": {"type": "object", "required": ["word", "meaning"], "properties": {"word": TEXT, "meaning": TEXT}}},
     {"name": "learning_add",
      "description": "Save a learning for this task, with what it came from. No card; the user may later keep it for its repository or everyone.",
@@ -285,7 +312,7 @@ def use_secret(group, issue, role, g, a):
                 "scope": "main issue", "what_will_happen": ["The program runs in the task folder with only the named secrets loaded.",
                                                             "Its output comes back with every secret value masked."],
                 "exact": {"secrets": sorted({n for n, _ in ask}), "programs": sorted({p for _, p in ask}), "command": command}}
-        ok, said = window.ask_approval(g, lambda *args, verb: pad(group, issue, *args, verb=verb), card, None)
+        ok, said = window.ask_approval(g, lambda *args, verb: pad(group, issue, *args, verb=verb), card, None, role)
         return False, (f"Not run yet: the user is asked to approve these secrets with {', '.join(card['exact']['programs'])} ({said.split(' is on')[0]}). "
                        "Call use_secret again once they approve." if ok else f"Not run: the approval card could not be shown. {said}")
     values = secret_values(g, names)
@@ -373,9 +400,28 @@ def card_problems(options, recommended):
     return p
 
 
-def put_card(g, role, kind, title, body, options, recommended=None, confirm=False):
-    bad = card_problems(options, recommended)
-    if bad:
+CONTEXT_NEEDS = {
+    "about": 'about: what the question is about and where the user sees it, as "The 5 cases for the retry bug, listed on this card"',
+    "why": 'why: why you ask it now, as "Testing checks only the cases you approve"',
+    "changes": "changes: one line per option, in the options' order, saying what that answer changes",
+}
+
+
+def context_problems(context: object, options: list) -> str:
+    c = context if isinstance(context, dict) else {}
+    changes = c.get("changes")
+    gone = [k for k in ("about", "why") if not (isinstance(c.get(k), str) and c[k].strip())]
+    if not (isinstance(changes, list) and len(changes) == len(options) and all(isinstance(x, str) and x.strip() for x in changes)):
+        gone.append("changes")
+    if not gone:
+        return ""
+    return ("A question card says what it is about, why it is asked and what each answer changes. Add "
+            + "; ".join(CONTEXT_NEEDS[k] for k in gone) + ". Then send the card again.")
+
+
+def put_card(g, role, kind, title, body, options, recommended=None, confirm=False, context=None):
+    bad = card_problems(options, recommended) or [context_problems(context, options)]
+    if any(bad):
         return False, " ".join(bad)
     import disk
     d = g / ASKS
@@ -383,6 +429,7 @@ def put_card(g, role, kind, title, body, options, recommended=None, confirm=Fals
     with disk.locked(d / ".lock"):
         cid = f"a{len(list(d.glob('a*.json'))) + 1}"
         card = {"id": cid, "kind": kind, "by": f"agent:{role}", "at": disk.now(), "title": title, "body": body, "options": options,
+                "about": context["about"].strip(), "why": context["why"].strip(), "changes": [x.strip() for x in context["changes"]],
                 **({"recommended": recommended} if recommended else {}), "confirm": bool(confirm), "answer": None}
         os.mkfifo(d / f"{cid}.wait")
         (d / f"{cid}.json").write_text(json.dumps(card, indent=1, ensure_ascii=False) + "\n")
@@ -413,7 +460,8 @@ def push_back(g, role, a):
         return False, missing(a, keys)
     body = {k: str(a[k]).strip() for k in keys}
     options = [f"Keep your choice: {body['request']}", f"Take the advice: {body['better']}"]
-    return put_card(g, role, "push_back", "Before we go on: a better way?", body, options, options[1], a.get("confirm") is True)
+    context = {"about": body["request"], "why": body["why"], "changes": [body["cost_of_request"], body["cost_of_better"]]}
+    return put_card(g, role, "push_back", "Before we go on: a better way?", body, options, options[1], a.get("confirm") is True, context)
 
 
 def skill_request(g, role, a):
@@ -424,7 +472,9 @@ def skill_request(g, role, a):
     if not (S.LINK.fullmatch(skill) or (Path(skill).expanduser() / "SKILL.md").is_file()):
         return False, "skill is a GitHub link to a skill's folder (https://github.com/<owner>/<repo>/tree/<branch or commit>/<path>) or a local folder with a SKILL.md."
     body = {"skill": skill, "step_id": str(a["step_id"]), "reason": str(a["reason"])}
-    return put_card(g, role, "skill_request", f"Install a skill for the {body['step_id']} step?", body, ["Install it", "Do not install it"])
+    context = {"about": f"The skill at {skill}, for the {body['step_id']} step", "why": body["reason"],
+               "changes": [f"ai_sloth copies the skill in and adds it to the {body['step_id']} step", "Nothing is installed"]}
+    return put_card(g, role, "skill_request", f"Install a skill for the {body['step_id']} step?", body, ["Install it", "Do not install it"], context=context)
 
 
 def repository_url(g, role, folder):

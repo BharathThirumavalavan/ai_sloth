@@ -40,7 +40,6 @@ def put(path, data):
 
 
 REAL_LIMIT, filetree.LIMIT = filetree.LIMIT, filetree.PREVIEW
-SECRET = "it looks like a key (a key file, or something in .ssh, .aws or .gnupg)"
 BIG_LINE = "line {:05d} " + "x" * 388 + "\n"
 big = "".join(BIG_LINE.format(i) for i in range(3000))
 
@@ -64,16 +63,17 @@ folder = lambda name: {"name": name, "path": name, "dir": True, "size": None}
 file = lambda name, size: {"name": name, "path": name, "dir": False, "size": size}
 
 TOP = filetree.entries(ROOT)
-LOCKED = [e for e in TOP if e.get("locked")]
-check("top level: a key file or .ssh is named as locked, nothing of it read; .git left out, node_modules listed",
-      ({".ssh", "server.pem"} <= {e["name"] for e in LOCKED}, "credentials" in {e["name"] for e in LOCKED}, {e["size"] for e in LOCKED},
-       [e["name"] for e in TOP if e["name"] in (".git", "node_modules")]), (True, False, {None}, ["node_modules"]))
+check("top level: key files, .ssh, credentials and environment files are listed like any file, marked private; .git left out, node_modules listed",
+      (sorted(e["name"] for e in TOP if e.get("private")), [e["name"] for e in TOP if e["name"] in (".git", "node_modules")]),
+      (sorted([".ssh", "credentials", ".env", ".env.local", "plain_name.txt", "server.pem", "site.key", "id_rsa.pub", "vault.gpg"]), ["node_modules"]))
+private = lambda e: {**e, "private": True}
 check("top level: folders first, sorted without regard to case; node_modules dimmed, links leading out marked outside",
-      [e for e in TOP if not e.get("locked")], [
-          folder("A_dir"), folder("b_dir"), folder("credentials"), {**folder("node_modules"), "git": "ignored"},
-          {**folder("out_dir"), "outside": True}, file(".env", 6), file(".env.example", 6), file(".env.local", 6),
-          file("alpha.txt", 8), file("beta.md", 8), file("big.log", 1_200_000), file("data.bin", 7), file("in_link.txt", 8),
-          {**file("out_link.txt", None), "outside": True}, file("plain_name.txt", 6), file("Zeta.txt", 1)])
+      TOP, [
+          private(folder(".ssh")), folder("A_dir"), folder("b_dir"), private(folder("credentials")), {**folder("node_modules"), "git": "ignored"},
+          {**folder("out_dir"), "outside": True}, private(file(".env", 6)), file(".env.example", 6), private(file(".env.local", 6)),
+          file("alpha.txt", 8), file("beta.md", 8), file("big.log", 1_200_000), file("data.bin", 7), private(file("id_rsa.pub", 4)), file("in_link.txt", 8),
+          {**file("out_link.txt", None), "outside": True}, private(file("plain_name.txt", 6)), private(file("server.pem", 4)), private(file("site.key", 4)),
+          private(file("vault.gpg", 4)), file("Zeta.txt", 1)])
 check("one level only: a sub-folder's own files are not in its parent's list",
       filetree.entries(ROOT, "b_dir"), [
           {"name": "deep", "path": "b_dir/deep", "dir": True, "size": None},
@@ -116,7 +116,7 @@ refused("a list outside the folder", lambda: filetree.entries(ROOT, ".."), ".. i
 refused("a list through a link leading out", lambda: filetree.entries(ROOT, "out_dir"),
         "out_dir is outside this folder, so it is not shown.")
 for name in ("server.pem", "site.key", "id_rsa.pub", "vault.gpg", ".ssh/config"):
-    refused(f"reading {name}", lambda: filetree.read(ROOT, name), f"{name} is not shown: {SECRET}.")
+    check(f"a key file opens for the user, private: {name}", (lambda r: (r["text"], r.get("private")))(filetree.read(ROOT, name)), ("FAKE", True))
 for name, text in ((".env", "FAKE=1"), (".env.local", "FAKE=2"), ("plain_name.txt", "FAKE=1")):
     got = filetree.read(ROOT, name)
     check(f"an environment file opens for the user: {name}, marked as one only by its own name", (got["text"], got.get("env")),
@@ -126,8 +126,9 @@ check("environment files are private (never copied to the notepad); a sample and
       [filetree.read(ROOT, n).get("private") for n in (".env", "plain_name.txt", ".env.example", "alpha.txt")], [True, True, None, None])
 check("a credentials folder lists and opens for the user, as it is, marked private",
       (filetree.entries(ROOT, "credentials"), (lambda r: (r["text"], r.get("private"), r.get("env")))(filetree.read(ROOT, "credentials/fake.txt"))),
-      ([{"name": "fake.txt", "path": "credentials/fake.txt", "dir": False, "size": 4}], ("FAKE", True, None)))
-refused("listing .ssh", lambda: filetree.entries(ROOT, ".ssh"), f".ssh is not shown: {SECRET}.")
+      ([{"name": "fake.txt", "path": "credentials/fake.txt", "dir": False, "size": 4, "private": True}], ("FAKE", True, None)))
+check(".ssh lists for the user, everything in it private", filetree.entries(ROOT, ".ssh"),
+      [{"name": "config", "path": ".ssh/config", "dir": False, "size": 4, "private": True}])
 refused("reading inside .git", lambda: filetree.read(ROOT, ".git/HEAD"), ".git/HEAD is not shown: .git folders are left out.")
 check("node_modules lists when it is opened", filetree.entries(ROOT, "node_modules"),
       [{"name": "pkg", "path": "node_modules/pkg", "dir": True, "size": None}])
@@ -141,14 +142,14 @@ refused("a file listed as a folder", lambda: filetree.entries(ROOT, "alpha.txt")
 HIDDEN = (".npmrc", "store.p12", "id_ed25519")
 for name in HIDDEN:
     put(ROOT / name, "made-up\n")
-    refused(f"reading {name}", lambda: filetree.read(ROOT, name), f"{name} is not shown: {SECRET}.")
+    check(f"a key file under another name opens, private: {name}", (lambda r: (r["text"], r.get("private")))(filetree.read(ROOT, name)), ("made-up\n", True))
 for name in ("env.yml", "env.yaml", "env", "prod.env", ".envrc"):
     put(ROOT / name, "made-up\n")
     check(f"an environment file under another name opens, marked: {name}", (lambda r: (r["text"], r.get("env")))(filetree.read(ROOT, name)), ("made-up\n", True))
 put(ROOT / "env.example.yml", "API_KEY:\n")
 check("a file that only lists the names for others to fill in is shown", filetree.read(ROOT, "env.example.yml")["text"], "API_KEY:\n")
-check("each of those names is listed as locked, never as a file that opens",
-      sorted((e["name"], e.get("locked"), e["size"]) for e in filetree.entries(ROOT) if e["name"] in HIDDEN), sorted((n, True, None) for n in HIDDEN))
+check("each of those names is listed as a private file",
+      sorted((e["name"], e.get("private"), e["size"]) for e in filetree.entries(ROOT) if e["name"] in HIDDEN), sorted((n, True, 8) for n in HIDDEN))
 for name in ("client_secret.json", "db-credentials.yml"):
     put(ROOT / name, "made-up\n")
     check(f"named for a secret, it opens for the user, private: {name}", (lambda r: (r["text"], r.get("private")))(filetree.read(ROOT, name)), ("made-up\n", True))
@@ -162,7 +163,7 @@ got = filetree.read(ROOT, "settings.yml")
 check("no masking: the text as it is, no hidden count, not private", (got["text"], "hidden" in got, got["lines"], got.get("private")), (SETTINGS, False, 5, None))
 for name in ("id_rsa.example.com", "api.example.com.key", "server.template.pem"):
     put(ROOT / name, "made-up\n")
-    refused(f"a name that only holds a sample's word stays locked: {name}", lambda: filetree.read(ROOT, name), f"{name} is not shown: {SECRET}.")
+    check(f"a name that only holds a sample's word stays private: {name}", filetree.read(ROOT, name).get("private"), True)
 for name in ("secrets.sample", "credentials.template.json"):
     put(ROOT / name, "NAME=\n")
     check(f"a sample file is shown: {name}", filetree.read(ROOT, name)["text"], "NAME=\n")
@@ -174,8 +175,8 @@ check("command line: read", (done.returncode, json.loads(done.stdout)),
 done = run("entries", str(ROOT), "b_dir/deep")
 check("command line: entries", (done.returncode, json.loads(done.stdout)),
       (0, [{"name": "x.txt", "path": "b_dir/deep/x.txt", "dir": False, "size": 1}]))
-done = run("read", str(ROOT), "server.pem")
-check("command line: a refusal", (done.returncode, json.loads(done.stdout)), (1, {"error": f"server.pem is not shown: {SECRET}."}))
+done = run("read", str(ROOT), ".git/HEAD")
+check("command line: a refusal", (done.returncode, json.loads(done.stdout)), (1, {"error": ".git/HEAD is not shown: .git folders are left out."}))
 
 BACKUPS = D / "backups"
 raw = filetree.read(ROOT, "settings.yml", raw=True)
@@ -236,7 +237,7 @@ check("write: through a link that stays inside, the file it leads to changes and
       ((ROOT / "alpha.txt").read_text(), (ROOT / "in_link.txt").is_symlink()), ("one\ntwo\nthree\n", True))
 for name, why in (("out_link.txt", "out_link.txt is outside this folder, so it is not shown."),
                   ("../outside/private.txt", "../outside/private.txt is outside this folder, so it is not shown."),
-                  ("server.pem", f"server.pem is not shown: {SECRET}."), (".git/HEAD", ".git/HEAD is not shown: .git folders are left out."),
+                  (".git/HEAD", ".git/HEAD is not shown: .git folders are left out."),
                   ("nope.txt", "nope.txt does not exist."), ("b_dir", "b_dir is not a file that can be saved.")):
     refused(f"write refused: {name}", lambda: filetree.write(ROOT, name, "x", None, BACKUPS, force=True), why)
 check("write: nothing outside the folder was touched", (OUTSIDE / "private.txt").read_text(), "not for the window\n")
@@ -258,10 +259,10 @@ for name, why in (("b_dir/.env.staging", "b_dir/.env.staging is already there.")
                   ("b_dir/", "Name the file with a path inside this folder, like app/settings.yml."),
                   ("out_dir/new.txt", "out_dir is outside this folder, so it is not shown."),
                   ("no_dir/new.txt", "no_dir is not a folder."),
-                  ("deploy.pem", f"deploy.pem cannot be made here: {SECRET}."),
-                  (".ssh/new", f".ssh is not shown: {SECRET}."),
                   (".git/new", ".git is not shown: .git folders are left out.")):
     refused(f"create refused: {name!r}", lambda: filetree.create(ROOT, name), why)
+made = filetree.create(ROOT, "b_dir/deploy.pem")
+check("create: a key file is made, private and its owner's only", (made.get("private"), oct((ROOT / "b_dir/deploy.pem").stat().st_mode & 0o777)), (True, "0o600"))
 check("create: nothing was made outside the folder", (D / "escape.txt").exists() or (OUTSIDE / "x.txt").exists() or (OUTSIDE / "new.txt").exists(), False)
 check("command line: wrong use", run("read", str(ROOT)).returncode, 2)
 
@@ -271,7 +272,7 @@ for name, data in {"src/retry.ts": "r", "tests/a.test.ts": "t", "credentials/tok
 os.symlink(OUTSIDE, M / "out_dir")
 check("New Folder: an empty folder", (filetree.create(M, "scripts", folder_too=True), (M / "scripts").is_dir()), ({"ok": True, "path": "scripts"}, True))
 for name, why in (("scripts", "scripts is already there."), ("../up", "Name the folder with a path inside this folder, like app/settings.yml."),
-                  ("out_dir/new", "out_dir is outside this folder, so it is not shown."), (".ssh", f".ssh cannot be made here: {SECRET}.")):
+                  ("out_dir/new", "out_dir is outside this folder, so it is not shown."), (".git", ".git cannot be made here: .git folders are left out.")):
     refused(f"New Folder refused: {name!r}", lambda: filetree.create(M, name, folder_too=True), why)
 check("move: a file dropped on a folder", (filetree.move(M, "src/retry.ts", "tests/retry.ts"), (M / "tests/retry.ts").read_text(), (M / "src/retry.ts").exists()),
       ({"ok": True, "path": "tests/retry.ts"}, "r", False))
@@ -315,9 +316,9 @@ check("search: whole word", found(query="world", word=True), (7, 5, False, ["a.t
 check("search: a regular expression", found(query="wor+ld$", regex=True), (5, 5, False, ["a.txt", "emoji.txt", "win.txt", "src/app.js", "src/deep/x.js"]))
 refused("search: a bad regular expression is refused in words", lambda: filetree.search(S, "(", regex=True),
         "The search is not a valid regular expression: missing ), unterminated subpattern at position 0.")
-check("Go to File: every file the tree shows unlocked, private ones too; no key, no left-out folder, nothing through a linked folder",
-      filetree.paths(S), [".env", "a.txt", "big.txt", "bin.dat", "client_secret.json", "emoji.txt", "link.txt", "long.txt", "win.txt",
-                          "credentials/c.txt", "src/app.js", "src/deep/x.js"])
+check("Go to File: every file the tree shows, private ones and keys too; no left-out folder, nothing through a linked folder",
+      filetree.paths(S), [".env", "a.txt", "big.txt", "bin.dat", "client_secret.json", "emoji.txt", "link.txt", "long.txt", "server.pem", "win.txt",
+                          ".ssh/config", "credentials/c.txt", "src/app.js", "src/deep/x.js"])
 check("Go to File: stops at the limit", filetree.paths(S, limit=2), [".env", "a.txt"])
 check("search: include by extension, at any depth", found(query="world", include="*.js")[3], ["src/app.js", "src/deep/x.js"])
 check("search: include a folder by its bare name, at any depth", (found(query="world", include="src")[3], found(query="world", include="deep")[3]),
@@ -345,7 +346,7 @@ check("replace: a file with Windows line ends keeps them", (filetree.replace(S, 
 refused("replace: a match that is no longer there", lambda: filetree.replace(S, "a.txt", "world", "earth", BACKUPS_S, line=2, start=6),
         "That match is no longer in a.txt: search again.")
 for name, why in ((".env", ".env is private, so it is not searched."), ("credentials/c.txt", "credentials/c.txt is private, so it is not searched."),
-                  ("server.pem", f"server.pem is not shown: {SECRET}."), ("link.txt", "link.txt is reached through a link, so it is not searched."),
+                  ("server.pem", "server.pem is private, so it is not searched."), ("link.txt", "link.txt is reached through a link, so it is not searched."),
                   ("src_link/deep/x.js", "src_link/deep/x.js is reached through a link, so it is not searched."),
                   ("bin.dat", "bin.dat is a binary file, so it cannot be edited here."), ("big.txt", "big.txt is over 1 MB, so it cannot be edited here.")):
     refused(f"replace refused: {name}", lambda: filetree.replace(S, name, "world", "earth", BACKUPS_S), why)

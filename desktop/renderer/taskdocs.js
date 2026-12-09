@@ -26,7 +26,7 @@ async function refreshTaskDocs() {
 
 function paintTaskDocs() {
   foldSum('taskdocs', TD.docs.length ? plural(TD.docs.length, 'doc') : '', true, TD.docs.length);
-  const shown = Tabs.active()?.kind === 'taskdoc' ? Tabs.active().slug : null, dim = 'shrink-0 text-label-small text-on-surface-variant';
+  const shown = Tabs.active()?.kind === 'taskdoc' ? Tabs.active().slug : null, dim = 'min-w-0 truncate text-label-small text-on-surface-variant';
   keyed($('#grp-taskdocs'), [TD.docs, TD.naming, shown], () => [TD.naming ? docNaming() : null,
     TD.docs.length ? M3.list({ label: 'Docs', selected: shown, onSelect: (slug) => openDoc(slug), items: TD.docs.map((d) => ({ id: d.slug, label: d.title, icon: 'description',
       title: `${d.title}${d.summary ? `: ${d.summary}` : ''}`, trailing: h('span', { class: dim, text: `${tdWho(d.updated_by || d.by)} · ${tdWhen(d.updated_at || d.at)}` }) })) })
@@ -34,7 +34,7 @@ function paintTaskDocs() {
 }
 
 function docNaming() {
-  const input = h('input', { class: 'mx-2 my-1 h-6.5 rounded-md border border-edge bg-ground px-2 text-ink outline-none focus:border-teal', type: 'text', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Title of the new doc', placeholder: 'Title of the doc' });
+  const input = h('input', { class: 'mx-2 my-1 h-6.5 rounded-md border border-edge bg-ground px-2 text-ink outline-none focus:border-primary', type: 'text', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Title of the new doc', placeholder: 'Title of the doc' });
   input.addEventListener('keydown', async (e) => {
     e.stopPropagation();
     if (e.key === 'Escape') { TD.naming = false; paintTaskDocs(); return; }

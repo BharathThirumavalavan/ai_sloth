@@ -393,6 +393,20 @@ app.whenReady().then(async () => {
       assert.deepEqual([await js('return document.activeElement === __ib'), await shown()], [true, ['Refresh']], 'Tab onto it shows it at once');
       await js(`__ib.blur(); document.getElementById('tip-before').remove()`);
       assert.deepEqual(await shown(), []);
+      move({ x, y });
+      await sleep(700);
+      assert.deepEqual(await shown(), ['Refresh']);
+      await js(`window.__ibAt = [__ib.parentElement, __ib.nextSibling]; __ib.remove()`);
+      await sleep(50);
+      assert.deepEqual(await shown(), [], 'gone when its button leaves the page under the pointer');
+      await js(`__ibAt[0].insertBefore(__ib, __ibAt[1])`);
+      move({ x: 1, y: 1 });
+      move({ x, y });
+      await sleep(700);
+      assert.deepEqual(await shown(), ['Refresh']);
+      await js('M3.hideTooltip()');
+      assert.deepEqual(await shown(), [], 'hideTooltip, called on a tab change, takes it away');
+      move({ x: 1, y: 1 });
     });
 
     await step('agent rows: a dot per status, a blinking glow only while working, and a click reaches onClick', async () => {

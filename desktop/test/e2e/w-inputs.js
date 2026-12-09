@@ -226,7 +226,7 @@ module.exports = (step, T) => {
     await T.js(`document.getElementById('e2e-notes').remove()`);
   });
 
-  step('w-inputs right click on a secret row: Replace opens its form, Show opens its facts, Copy name copies it', async () => {
+  step('w-inputs right click on a secret row: the pencil\'s Edit and Delete, then Copy name; Edit opens its form, Delete asks first', async () => {
     assert.ok((await T.js(`return api.saveSecret('MENU_TOKEN', 'abc123', false)`))?.error == null, 'saved');
     await T.openTab('notes');
     await T.js(`paintSecrets()`);
@@ -234,16 +234,17 @@ module.exports = (step, T) => {
     await T.until('the secret row', `[...document.querySelectorAll('${ROW}')].some((r) => r.textContent.includes('MENU_TOKEN') && r.getClientRects().length)`, 15000);
     const row = `[...document.querySelectorAll('${ROW}')].find((r) => r.textContent.includes('MENU_TOKEN'))`;
     await rightClickAt(`${row}.querySelector('.grow')`);
-    assert.deepEqual(await items(), ['Replace MENU_TOKEN', 'Show MENU_TOKEN', 'Copy name']);
+    assert.deepEqual(await items(), ['Edit', 'Delete', 'Copy name']);
     await clipboard.writeText('-');
     await pick('Copy name');
     await clipIs('MENU_TOKEN');
     await rightClickAt(`${row}.querySelector('.grow')`);
-    await pick('Show MENU_TOKEN');
-    await T.until('its facts show', `!document.querySelector('#secret-view').hidden && document.querySelector('#sv-name').textContent === 'MENU_TOKEN'`);
-    await T.js(`document.querySelector('#secret-view').hidden = true`);
+    await pick('Delete');
+    await T.until('it asks first', `document.querySelector('dialog[open] h2')?.textContent === 'Delete MENU_TOKEN?'`);
+    await T.js(`[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent === 'Cancel').click()`);
+    await T.until('kept', `!document.querySelector('dialog[open]') && ${row} !== undefined`);
     await rightClickAt(`${row}.querySelector('.grow')`);
-    await pick('Replace MENU_TOKEN');
+    await pick('Edit');
     await T.until('its form opens', `S.secretFor === 'MENU_TOKEN' && !!document.querySelector('#secret-small-value')`);
     await T.js(`openSecretForm('MENU_TOKEN')`);
     await toChat();

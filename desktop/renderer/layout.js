@@ -137,12 +137,14 @@
       return framed(l, { ...putGroup(l, shown(kept, tab.key)), focus: g.id }, g.id, tab.key);
     }
     const t = cleanTab(tab);
-    let tabs = [...g.tabs, t], mru = g.mru;
+    let tabs = [...g.tabs, t], mru = g.mru, was = l;
     if (preview && g.preview) {
+      const inPlace = (k) => (k === g.preview ? t.key : k);
       tabs = g.tabs.map((x) => (x.key === g.preview ? t : x));
       mru = mru.filter((k) => k !== g.preview);
+      was = { ...l, pair: l.pair && { ...l.pair, [g.id]: inPlace(l.pair[g.id]) }, groups: l.groups.map((x) => (x.id === g.id ? { ...x, active: inPlace(x.active) } : x)) };
     }
-    return framed(l, { ...putGroup(l, shown({ ...g, tabs: pinnedFirst(tabs), mru, preview: preview ? t.key : g.preview }, t.key)), focus: g.id }, g.id, t.key);
+    return framed(was, { ...putGroup(l, shown({ ...g, tabs: pinnedFirst(tabs), mru, preview: preview ? t.key : g.preview }, t.key)), focus: g.id }, g.id, t.key);
   }
   function renamed(l, from, to) {
     const k = (key) => (key === `file:${from}` || key?.startsWith(`file:${from}/`) ? `file:${to}${key.slice(5 + from.length)}` : key);
@@ -150,6 +152,8 @@
       tabs: g.tabs.map((t) => (k(t.key) === t.key ? t : { ...t, key: k(t.key), path: k(t.key).slice(5) })) })) };
   }
   const keepOpen = (l, id, key) => { const g = group(l, id); return g && g.preview === key ? putGroup(l, { ...g, preview: null }) : l; };
+  const canBeTemporary = (t) => !!t && !t.pinned && t.kind !== 'chat' && t.kind !== 'shell';
+  const makeTemporary = (l, id, key) => { const g = group(l, id); return canBeTemporary(g?.tabs.find((t) => t.key === key)) ? putGroup(l, { ...g, preview: key }) : l; };
 
   function take(l, id, keys) {
     const g = group(l, id), gone = new Set(keys);
@@ -193,8 +197,9 @@
     if (from === to) return putGroup(l, { ...a, tabs: place(a.tabs.filter((x) => x.key !== key)) });
     const copying = copy && !MOVES(t.kind);
     if (b.tabs.some((x) => x.key === key)) return quiet ? take(l, from, [key]) : activate(copying ? l : take(l, from, [key]), to, key);
-    if (quiet) return take(putGroup(l, { ...b, tabs: place(b.tabs) }), from, [key]);
-    const next = putGroup(l, shown({ ...b, tabs: place(b.tabs) }, key));
+    const into = { ...b, tabs: place(b.tabs), preview: a.preview === key ? key : b.preview };
+    if (quiet) return take(putGroup(l, into), from, [key]);
+    const next = putGroup(l, shown(into, key));
     return { ...(copying ? next : take(next, from, [key])), focus: to };
   }
   function ungroup(l, id) {
@@ -238,7 +243,7 @@
   }
 
   const api = { ACTIVITIES, KINDS, SINGLE, MOVES, MAX_GROUPS, SIDE, PANEL, layoutOf, pick, settingsSide, sideWidth, panelHeight, group, groupOf, order, nth,
-    open, activate, keepOpen, renamed, close, closeMany, pin, move, ungroup, split, pairOf, tidy, recent, withSizes, toModified, revertChange };
+    open, activate, keepOpen, canBeTemporary, makeTemporary, renamed, close, closeMany, pin, move, ungroup, split, pairOf, tidy, recent, withSizes, toModified, revertChange };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Layout = api;
 })(typeof window !== 'undefined' ? window : globalThis);

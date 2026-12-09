@@ -9,7 +9,7 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#activity [data-id="chat"], #activity [data-id="team"], #activity [data-id="steps"]')].map((b) => [b.dataset.id, b.getAttribute('aria-label').split(':')[0]])`), [['chat', 'Chats']], 'one Chats icon; no Steps or Team icon');
     await T.openTab('chat');
     assert.equal(await T.text('#side-name'), 'Chats');
-    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group)`), ['steps'], 'the Chats part: the steps list replaces the team');
+    assert.deepEqual(await T.js(`return [...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group)`), ['chats', 'steps'], 'the Chats part: the chats, then the steps list in place of the team');
     assert.deepEqual(await T.js(`const s = document.querySelector('.group[data-group="steps"]'), list = document.querySelector('#grp-steps');
       return [s.querySelector('.fold-name').textContent, !!s.querySelector(':scope > .pane-body').contains(list), list.querySelectorAll('[role=listitem]').length === stepList().length, list.querySelectorAll('[aria-current=step]').length === 1, document.querySelector('#view-chat').getClientRects().length > 0]`),
     ['Steps', true, true, true, true], 'the steps as a section of the shared side bar layout, one row per step, the step now marked, and the chat\'s tab in front');

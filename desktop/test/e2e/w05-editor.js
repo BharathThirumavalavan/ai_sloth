@@ -36,6 +36,18 @@ module.exports = (step, T) => {
   };
   const inEditor = (file) => T.until(`${file} in the editor`, `D.code?.getModel()?.uri.path === '/${file}' && !!document.querySelector('#view-file .code-host')?.getClientRects().length`, 10000);
 
+  step('W5 a colour code in a file has a swatch of its colour beside it, as in VS Code', async () => {
+    fs.writeFileSync(path.join(fx.repo, 'w05-colours.js'), "const red = '#ff0000';\n");
+    await T.size(1600, 1000);
+    await T.openTab('code');
+    await openFile('w05-colours.js');
+    await inEditor('w05-colours.js');
+    await T.until('a red swatch before the colour code', `[...document.querySelectorAll('#view-file .colorpicker-color-decoration')].some((s) => getComputedStyle(s).backgroundColor === 'rgb(255, 0, 0)')`, 5000);
+    await T.shot('w05-colour-swatch');
+    await T.js(`closeTab('file:w05-colours.js')`);
+    fs.rmSync(path.join(fx.repo, 'w05-colours.js'));
+  });
+
   step('W5 a file has no header row: its path is the breadcrumbs, its size and lines the status bar\'s right, preview or source one title icon, "Ask in chat" in the editor\'s right-click menu quotes the code; a change\'s view switch and Submit review are title actions', async () => {
     const js = 'export function greet(name) {\n  return \'hi \' + name;\n}\n';
     fs.mkdirSync(path.join(fx.repo, 'w05dir'), { recursive: true });
@@ -74,10 +86,10 @@ module.exports = (step, T) => {
     await T.until('the chat shows: no file facts', `document.querySelector('#sb-file-facts').textContent === ''`);
     await openFile('w05-guide.md');
     await T.until('the preview', `document.querySelector('#view-file .fv-md strong')?.textContent === 'it'`);
-    assert.deepEqual((await actions()).find((a) => a[0] === 'md-view'), ['md-view', 'Preview: click for the source', 'visibility', false]);
+    assert.deepEqual((await actions()).find((a) => a[0] === 'md-view'), ['md-view', 'Show the source', 'code', false]);
     await T.click(`${GROUP} [data-action="md-view"]`);
     await inEditor('w05-guide.md');
-    assert.deepEqual((await actions()).filter((a) => a[0] === 'md-view').map((a) => a.slice(1, 3)), [['Source: click for the preview', 'code']], 'on the source, the same toggle opens the preview');
+    assert.deepEqual((await actions()).filter((a) => a[0] === 'md-view').map((a) => a.slice(1, 3)), [['Show the preview', 'visibility']], 'on the source, the same toggle opens the preview');
     await T.click(`${GROUP} [data-action="md-view"]`);
     await T.until('the preview again', `!!document.querySelector('#view-file .fv-md strong') && !document.querySelector('#view-file .code-host')?.getClientRects().length`);
     git('add', 'w05dir/greet.js');
@@ -97,12 +109,11 @@ module.exports = (step, T) => {
     assert.deepEqual(await facts(), ['statusbar', '+1 −1']);
     const split = await T.js(`return prefs.split`);
     assert.deepEqual((await actions()).map((a) => a.slice(0, 3)), [['split', 'Split Right (ctrl+\\)', ''], ['tabs', 'Show the open tabs', ''],
-      split ? ['diff-view', 'Side by side: click for one column', 'vertical_split'] : ['diff-view', 'One column: click for side by side', 'view_agenda'],
-      ['diff-more', 'More actions', 'more_vert'], ['diff-review', 'Review: click to comment on lines', 'rate_review']], 'no Submit review with no comment');
-    await T.click(`${GROUP} [data-action="diff-view"]`);
-    await T.until('the view switched', `document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side') === ${!split} && document.querySelector('${GROUP} [data-action="diff-view"] .icon').textContent === '${split ? 'view_agenda' : 'vertical_split'}'`);
+      ['diff-menu', 'Review: the diff view, and discarding the changes', 'Reviewkeyboard_arrow_down'], ['diff-review', 'Comments: click to comment on lines', 'rate_review']], 'no Submit review with no comment');
+    await T.diffView(!split);
+    await T.until('the view switched', `document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side') === ${!split}`);
     await shots('w05-diff');
-    await T.click(`${GROUP} [data-action="diff-view"]`);
+    await T.diffView(split);
     await T.until('switched back', `document.querySelector('#diff-body .monaco-diff-editor').classList.contains('side-by-side') === ${split}`);
     await T.openTab('code');
     await closeAll();

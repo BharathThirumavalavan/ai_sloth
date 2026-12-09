@@ -1,6 +1,6 @@
 'use strict';
 
-const D = { open: new Map(), diff: null, diffEl: null, diffFor: null, zones: [], comment: null, reveal: null, drag: null, fileGroup: null, newStart: '' };
+const D = { open: new Map(), diff: null, diffEl: null, diffFor: null, zones: [], comment: null, reveal: null, drag: null, fileGroup: null };
 const G = new Map();
 Object.defineProperty(D, 'code', { get: () => G.get(D.fileGroup)?.code ?? null });
 const base = (p) => String(p).split('/').pop();
@@ -12,7 +12,8 @@ const diffRel = (t) => (t.repo === S.st?.cwd ? t.path : inFolder(`${t.repo}/${t.
 const crumbsOf = (rel) => rel.split('/').map((text, i, all) => ({ text, reveal: all.slice(0, i + 1).join('/') }));
 
 const TABS = {
-  chat: { view: 'chat', page: '#page-chat', glyph: 'forum', name: () => 'Chat', title: () => 'The chat with the coordinator (ctrl+alt+i)', icon: () => shellIcon('chat'), paint: () => {} },
+  chat: { view: 'chat', page: '#page-chat', glyph: 'forum', name: () => (S.chatWith && S.chatWith !== 'sloth' ? roleName(S.chatWith) : 'Sloth'), title: () => `The chat with ${S.chatWith && S.chatWith !== 'sloth' ? roleName(S.chatWith) : 'Sloth'} (ctrl+alt+i)`, icon: () => shellIcon('chat'), paint: () => {},
+    picture: () => { if (S.chatWith && S.chatWith !== 'sloth') return null; const s = slothFace(true, false); s.classList.replace('size-5', 'size-4'); s.classList.remove('text-primary'); return s; } },
   settings: { view: 'settings', page: '#view-settings', glyph: 'settings', name: () => 'Settings', title: () => 'Settings (ctrl+,)', icon: () => shellIcon('settings'), paint: () => paintSettingsTab(), dirty: () => Settings.dirty() },
   file: { view: 'file', name: (t) => (t.path ? base(t.path) : 'New file'), title: (t) => t.path || 'New file', icon: (t) => Files.iconFor(t.path ? base(t.path) : 'new.txt'), paint: (t, at) => paintFileTab(t, at),
     text: (t) => D.open.get(t.key)?.r?.text, path: (t) => t.path && `${S.st?.cwd || ''}/${t.path}`, rel: (t) => t.path, crumbs: (t) => (t.path ? crumbsOf(t.path) : null), reveal: (t) => t.path && revealInFiles(t.path) },
@@ -27,6 +28,8 @@ const TABS = {
 };
 const NO_KIND = { view: 'none', name: (t) => t.kind[0].toUpperCase() + t.kind.slice(1), title: (t) => t.kind, icon: () => Files.icon('list'),
   paint: (t, { host }) => host.replaceChildren(h('div', { class: 'empty', text: 'Nothing to show here yet.' })) };
+const AREAS = { chat: 'chat', file: 'code', doc: 'code', diff: 'scm', results: 'search', notes: 'notes', note: 'notes', 'note-edit': 'notes', taskdoc: 'notes',
+  rules: 'rules', skill: 'skills', settings: 'settings', issue: 'task', issues: 'task', start: 'task' };
 const tabKind = (tab) => TABS[tab.kind] || NO_KIND;
 const viewOf = (tab) => (tab ? tabKind(tab).view : 'none');
 const activeTab = (gid = S.layout.focus) => { const g = Layout.group(S.layout, gid); return g?.tabs.find((t) => t.key === g.active) || null; };
@@ -38,22 +41,17 @@ const shownPage = (sel) => !$(sel).hidden && !!$(sel).closest('.group-body');
 
 let ACTIONS = [
   { id: 'md-view', kind: '*', place: 'float', group: 'view', order: 30, when: (t) => !!mdMode(t),
-    icon: (t) => (mdMode(t) === 'rendered' ? 'visibility' : 'code'), title: (t) => (mdMode(t) === 'rendered' ? 'Preview: click for the source' : 'Source: click for the preview'),
+    icon: (t) => (mdMode(t) === 'rendered' ? 'code' : 'visibility'), title: (t) => (mdMode(t) === 'rendered' ? 'Show the source' : 'Show the preview'),
     run: (t) => mdShow(t, mdMode(t) === 'rendered' ? 'raw' : 'rendered') },
   { id: 'review', kind: 'diff', place: 'centre', order: 20, icon: 'send', tone: 'send', run: () => submitReview(), when: () => review().length > 0, disabled: () => !review().length,
     text: () => `Submit review · ${review().length}`, title: 'Send every comment to the coordinator, to be fixed' },
-  { id: 'diff-view', kind: 'diff', place: 'float', group: 'view', order: 30, icon: () => (prefs.split ? 'vertical_split' : 'view_agenda'),
-    title: () => (prefs.split ? 'Side by side: click for one column' : 'One column: click for side by side'), run: () => diffSplit(!prefs.split) },
-  { id: 'diff-more', kind: 'diff', place: 'float', group: 'view', order: 40, icon: 'more_vert', title: 'More actions',
-    when: (t) => !t.commit && t.stage !== 'staged',
-    run: (t, gid, b) => M3.fabMenu({ label: 'More actions', items: [{ value: 'diff-discard', label: 'Discard the changes in this file', icon: 'undo',
-      onClick: async () => { if (await Scm.discard(t.repo, { path: t.path, letter: t.untracked ? 'U' : t.letter })) closeTab(t.key, gid); } }] })
-      .open(b) },
-  { id: 'diff-review', kind: 'diff', place: 'float', group: 'review', order: 60, icon: 'rate_review', variant: 'tonal', pressed: () => !!D.reviewing,
-    title: () => (D.reviewing ? 'Review: on, the margin comments on a line. Click to discard changes there instead' : 'Review: click to comment on lines'), run: () => setReviewing(!D.reviewing) },
+  { id: 'diff-menu', kind: 'diff', place: 'float', group: 'review', order: 30, menu: true, text: 'Review', title: 'Review: the diff view, and discarding the changes',
+    run: (t, gid, b) => M3.menu({ label: 'Review', items: diffMenu(t, gid) }).open(b, { side: 'above', align: 'end' }) },
+  { id: 'diff-review', kind: 'diff', place: 'float', group: 'review', order: 60, icon: 'rate_review', variant: 'quiet', pressed: () => !!D.reviewing,
+    title: () => (D.reviewing ? 'Comments: on, the margin comments on a line. Click to discard changes there instead' : 'Comments: click to comment on lines'), run: () => setReviewing(!D.reviewing) },
   { id: 'settings-save', kind: 'settings', place: 'float', group: 'save', order: 10, icon: 'save', text: 'Save', title: 'Save your changes', when: () => Settings.canSave(), run: () => Settings.save() },
-  { id: 'split', kind: '*', place: 'top', order: 900, title: (t, gid) => splitStuck(gid, t.key) || 'Split Right (ctrl+\\)', icon: 'split-right', disabled: (t, gid) => !!splitStuck(gid, t.key), run: (t, gid) => splitTab(gid, t.key, 'right') },
-  { id: 'tabs', kind: '*', place: 'top', order: 1000, title: 'Show the open tabs', icon: 'more', run: (t, gid, b) => tabList(gid, b) },
+  { id: 'split', kind: '*', place: 'top', order: 900, title: (t, gid) => splitStuck(gid, t.key) || 'Split Right (ctrl+\\)', icon: 'vertical_split', disabled: (t, gid) => !!splitStuck(gid, t.key), run: (t, gid) => splitTab(gid, t.key, 'right') },
+  { id: 'tabs', kind: '*', place: 'top', order: 1000, title: 'Show the open tabs', icon: 'more_horiz', run: (t, gid, b) => tabList(gid, b) },
   { id: 'shell-rename', kind: 'shell', place: 'top', order: 950, title: 'Rename the terminal', icon: 'edit', run: (t) => renameShell(t.name) },
 ];
 
@@ -139,6 +137,7 @@ function tabMenu(gid, key, e) {
     { value: 'reveal', label: 'Reveal in side bar', disabled: !T.reveal || (T.path && !T.rel(t)), onClick: () => T.reveal(t) },
     'divider',
     { value: 'keep', label: 'Keep open', disabled: lg.preview !== key, onClick: () => setLayout(Layout.keepOpen(S.layout, gid, key)) },
+    { value: 'temporary', label: 'Make temporary', disabled: lg.preview === key || !Layout.canBeTemporary(t) || isDirty(key), onClick: () => setLayout(Layout.makeTemporary(S.layout, gid, key)) },
     { value: 'pin', label: t.pinned ? 'Unpin' : 'Pin', disabled: chat, onClick: () => setLayout(Layout.pin(S.layout, gid, key, !t.pinned)) },
     'divider',
     { value: 'split-right', label: 'Split right', shortcut: 'Ctrl+\\', disabled: stuck, onClick: () => splitTab(gid, key, 'right') },
@@ -170,7 +169,8 @@ function groupOnPage(id) {
 }
 function dropGroup(g) {
   const own = new Set([g.busy, g.none, g.overlay, g.over, ...Object.values(g.views)]);
-  for (const el of [...g.body.children]) if (!own.has(el)) { el.hidden = true; el._tab = null; $('#pages').append(el); }
+  for (const el of [...g.body.children]) if (!own.has(el)) { el.hidden = true; el._tab = null; moveInto($('#pages'), el); }
+  for (const box of g.el.querySelectorAll('[data-shell-box]')) moveInto($('#pages'), box);
   g.code?.dispose();
   g.el.remove();
   G.delete(g.id);
@@ -183,13 +183,17 @@ function paintGrid() {
   for (const g of [...G.values()]) if (!Layout.group(l, g.id)) dropGroup(g);
   if (root._shape !== shape) {
     root._shape = shape;
+    const slots = [];
     const build = (node, path) => {
-      if (node.group) return groupOnPage(node.group).el;
+      if (node.group) return slots[slots.push([h('div'), groupOnPage(node.group).el]) - 1][0];
       const box = h('div', { class: `gsplit gsplit-${node.dir}` });
       node.kids.forEach((k, i) => box.append(...(i ? [sash(path, i, node.dir)] : []), build(k, [...path, i])));
       return box;
     };
-    root.replaceChildren(build(l.grid, []));
+    const tree = build(l.grid, []);
+    for (const [, el] of slots) moveInto($('#pages'), el);
+    root.replaceChildren(tree);
+    for (const [slot, el] of slots) { moveInto(slot.parentElement, el, slot); slot.remove(); }
   }
   const size = (node, el) => {
     if (node.group) return;
@@ -231,6 +235,7 @@ function paintGroups() {
     const g = G.get(id), tab = activeTab(id);
     g.el.classList.toggle('focus', id === l.focus);
     g.el.classList.toggle('no-tabs', !tab);
+    if (tab && AREAS[tab.kind]) g.el.dataset.area = AREAS[tab.kind]; else delete g.el.dataset.area;
     paintCrumbs(g, tab);
     showPage(g, tab, owner);
   }
@@ -284,10 +289,11 @@ function paintTabs() {
   const nowRow = $('#grp-editors .current');
   if (wasRow && nowRow && nowRow !== wasRow && nowRow.dataset.key !== wasRow.dataset.key) M3.motion.highlight(wasAt, nowRow);
 }
-const pillAttrs = (t, on, gid) => ({ 'data-key': t.key, 'data-from': gid, 'data-tab-kind': t.kind, draggable: 'true', class: `mx-1 self-center${on ? ' on' : ''}` });
+const pillAttrs = (t, on, gid) => ({ 'data-key': t.key, 'data-from': gid, 'data-tab-kind': t.kind, 'data-area': AREAS[t.kind], draggable: 'true', class: `mx-1 self-center${on ? ' on' : ''}` });
 function tabOnStrip({ t, gid, T, name, note, cls, badge, on, dirty, preview }) {
-  if (T.hides) return withId(M3.editorTab({ label: name, icon: T.glyph, active: on, onHide: () => closeTab(t.key, gid) }), null, pillAttrs(t, on, gid));
-  const tab = M3.editorTab({ label: name, ...(T.glyph ? { icon: T.glyph } : { picture: Files.picture(name) }), note, tip: T.title(t), active: on,
+  const own = T.picture?.(t), lead = own ? { picture: own } : T.glyph ? { icon: T.glyph } : { picture: Files.picture(name) };
+  if (T.hides) return withId(M3.editorTab({ label: name, ...lead, active: on, onHide: () => closeTab(t.key, gid) }), null, pillAttrs(t, on, gid));
+  const tab = M3.editorTab({ label: name, ...lead, note, tip: T.title(t), active: on,
     closeLabel: dirty ? `Close ${name}: not saved, asks first` : `Close ${name} (ctrl+w)`,
     closeIcon: dirty ? 'circle' : 'close', closeShows: dirty ? 'always' : 'hover', onClose: () => closeTab(t.key, gid) });
   if (badge) tab.querySelector('[data-part="label"]')?.after(badge);
@@ -301,11 +307,13 @@ function paintActions(g, tab) {
     pressed: a.pressed ? !!a.pressed(tab, g.id) : null, off: !!a.disabled?.(tab, g.id) }));
   const at = (place) => list.filter((x) => x.a.place === place);
   const top = at('top'), float = at('float'), centre = at('centre');
-  keyed(g.actions, [tab?.key, top.map(({ a, title, icon, pressed, off }) => [a.id, title, icon, pressed, off])], () => top.map(({ a, title, icon, pressed, off }) => M3.tooltip(
-    M3.pressMorph(h('button', { type: 'button', 'data-action': a.id, 'aria-label': title, 'aria-pressed': pressed === null ? null : String(pressed), disabled: off },
-      icon && (SHELL_ICONS[icon] ? shellIcon(icon) : Files.icon(icon)))), title)));
+  keyed(g.actions, [tab?.key, top.map(({ a, title, icon, pressed, off }) => [a.id, title, icon, pressed, off])], () => top.map(({ a, title, icon, pressed, off }) => withId(
+    M3.iconButton({ icon, label: title, toggle: pressed !== null, selected: !!pressed, disabled: off }), null, { 'data-action': a.id })));
   const extended = ({ a, title, icon, text, off }) => M3.tooltip(withId(M3.button({ label: text, icon, size: 48, disabled: off }), null, { 'data-action': a.id, 'data-tone': a.tone, 'aria-label': title, class: 'shadow-level-3' }), title);
   keyed(g.centre, [tab?.key, centre.map(({ a, title, icon, text, off }) => [a.id, title, icon, text, off])], () => centre.map(extended));
+  const inPill = ({ a, title, icon, text, pressed, off }) => (a.menu
+    ? M3.tooltip(withId(M3.button({ label: text, variant: 'quiet', size: 48, disabled: off, trailing: 'keyboard_arrow_down' }), null, { 'data-action': a.id, 'aria-haspopup': 'menu' }), title)
+    : withId(M3.iconButton({ icon, label: title, variant: a.variant, toggle: pressed !== null, selected: !!pressed, size: 48, disabled: off }), null, { 'data-action': a.id, 'data-tone': a.tone }));
   const names = [...new Set(float.map((x) => x.a.group))], was = new Set([...g.groups.children].map((el) => el.dataset.group));
   if (keyed(g.groups, [tab?.key, float.map(({ a, pressed, text }) => [a.id, a.group, pressed !== null, text])], () => names.map((name) => {
     const mine = float.filter((x) => x.a.group === name), ask = mine[0].a.question;
@@ -313,8 +321,7 @@ function paintActions(g, tab) {
       return withId(M3.buttonGroup({ label: ask, buttons: [h('span', { class: 'px-4 font-sans text-label-large text-on-surface', text: ask }),
         ...mine.map(({ a, title, text, off }) => M3.tooltip(withId(M3.button({ label: text, variant: a.variant || 'filled', size: 48, disabled: off }), null, { 'data-action': a.id, 'data-tone': a.tone, 'aria-label': title }), title))] }), null, { 'data-group': name });
     }
-    return withId(mine[0].text ? extended(mine[0]) : M3.buttonGroup({ buttons: mine.map(({ a, title, icon, pressed, off }) => withId(M3.iconButton({ icon, label: title, variant: a.variant, toggle: pressed !== null, selected: !!pressed, size: 48, disabled: off }),
-      null, { 'data-action': a.id, 'data-tone': a.tone })) }), null, { 'data-group': name });
+    return withId(mine[0].text && !mine[0].a.menu ? extended(mine[0]) : M3.buttonGroup({ buttons: mine.map(inPill) }), null, { 'data-group': name });
   }))) {
     for (const el of g.groups.children) if (!was.has(el.dataset.group)) M3.enter(el);
   }
@@ -492,7 +499,7 @@ function theFilePage() {
 
 async function paintFileTab(tab, { group }) {
   const g = G.get(group), shows = () => G.get(group) === g && Layout.group(S.layout, group)?.active === tab.key;
-  if (tab.kind === 'file' && !tab.path) return paintNamer(g);
+  if (tab.kind === 'file' && !tab.path) return closeTab(tab.key, group);
   let rt = D.open.get(tab.key);
   if (!rt) D.open.set(tab.key, rt = { r: null });
   if (!rt.r) await (rt.reading = rt.reading || M3.loadingOver(g.body, readTab(tab).then((got) => { Object.assign(rt, got); })));
@@ -579,27 +586,20 @@ async function refreshDiffs() {
   }
 }
 
-const NEW_FILE = { kind: 'file', key: 'file:', path: '' };
-function newFile(start = '') {
-  D.newStart = start;
-  openTab(NEW_FILE);
-}
-function paintNamer(g) {
-  filePage(g, () => Files.namer(g.fileBody, D.newStart, {
-    onCreate: async (name) => {
-      const r = await api.call('files_new', { path: name });
-      if (r.error) return r;
-      S.filesTree.refresh();
-      const key = `file:${r.path}`;
-      drop(key);
-      D.open.set(key, { r, editable: true, hash: r.hash });
-      D.reveal = { key, line: 1 };
-      setLayout(Layout.close(Layout.open(S.layout, { kind: 'file', key, path: r.path }, { group: g.id }), g.id, NEW_FILE.key));
-      return r;
-    },
-    onCancel: () => closeTab(NEW_FILE.key, g.id),
-  }));
-}
+const newIn = (at, folder = false) => S.filesTree.create(at, folder, async (path) => {
+  const r = await api.call('files_new', { path, folder });
+  if (r.error) return r;
+  S.filesTree.refresh();
+  if (!folder) {
+    const key = `file:${r.path}`;
+    drop(key);
+    D.open.set(key, { r, editable: true, hash: r.hash });
+    D.reveal = { key, line: 1 };
+    setLayout(Layout.open(S.layout, { kind: 'file', key, path: r.path }, { group: S.layout.focus }));
+  }
+  return r;
+});
+const focusedFolder = () => { const r = $('#grp-files .ft-row:focus') || $('#grp-files .ft-row.current'); return !r ? '' : r.classList.contains('ft-dir') ? r.dataset.path : folderOf(r.dataset.path).replace(/\/$/, ''); };
 
 const filesUnder = (path) => S.layout.groups.flatMap((g) => g.tabs.filter((t) => t.key === `file:${path}` || t.key.startsWith(`file:${path}/`)).map((t) => [g.id, t.key]));
 const unsaved = (path) => filesUnder(path).some(([, key]) => isDirty(key)) && `${path} has edits that are not saved. Save or close it first.`;
@@ -627,19 +627,6 @@ const dropFile = async (path, folder) => { const r = await moveFile(path, `${fol
 const textField = (label, value = '', attrs = {}) => h('input', { type: 'text', value, spellcheck: 'false', 'aria-label': label, ...attrs,
   class: 'h-10 rounded-small border-0 bg-surface-container-highest px-3 font-mono text-code text-on-surface outline-primary focus:outline-2' });
 
-function askName(headline, value, done, run) {
-  const input = textField(headline, value);
-  const said = h('div', { class: 'text-body-small text-error empty:hidden', role: 'status' });
-  const go = async () => { const r = await run(input.value.trim()); if (r.error) said.textContent = r.error; else { d.closeDialog(); S.filesTree.refresh(); } };
-  const d = M3.dialog({ headline, actions: [cancelButton(() => d), M3.button({ label: done, onClick: go })], onClose: () => d.remove() });
-  d.panel.lastElementChild.before(h('div', { class: 'flex flex-col gap-2' }, input, said));
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
-  d.openDialog();
-  const name = value.lastIndexOf('/') + 1, dot = value.lastIndexOf('.');
-  input.setSelectionRange(name, dot > name ? dot : value.length);
-}
-const newFolder = (at) => askName('New folder', at, 'Create', (name) => api.call('files_new', { path: name, folder: true }));
-
 function confirmDelete(name, body, run) {
   const d = M3.dialog({ icon: 'delete', headline: `Delete ${name}?`, body, onClose: () => d.remove(),
     actions: [cancelButton(() => d), M3.button({ label: 'Delete', onClick: () => { d.closeDialog(); return run(); } })] });
@@ -662,28 +649,31 @@ function titleLine(title, rename, inset = true) {
   const f = M3.textField({ label: 'Title', value: title, variant: 'heading' }), input = f.input;
   f.classList.add('title-line', 'shrink-0', 'pt-4', 'pb-2', ...(inset ? ['px-6'] : []));
   input.readOnly = true;
+  input.title = title;
   if (!rename) return f;
   const box = ['-mx-2', 'px-2', 'rounded-extra-small', 'outline-1', 'outline-solid', 'outline-primary'], naming = (on) => { input.readOnly = !on; input.classList.toggle('cursor-pointer', !on); box.forEach((c) => input.classList.toggle(c, on)); };
   naming(false);
-  input.title = 'Click to rename';
+  input.title = `${title}\nClick to rename`;
   input.addEventListener('focus', () => naming(true));
   input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') input.value = title; if (e.key === 'Enter' || e.key === 'Escape') input.blur(); });
   input.addEventListener('blur', () => { naming(false); const to = input.value.trim(); if (to && to !== title) rename(to); else input.value = title; });
   return f;
 }
 
-function fileMenu(path, folder, row) {
-  const copy = (text) => api.copy(text), at = folder ? `${path}/` : folderOf(path);
-  M3.menu({ label: `Actions on ${path}`, items: [
-    { label: 'New File', icon: 'note_add', onClick: () => newFile(at) },
-    { label: 'New Folder', icon: 'create_new_folder', onClick: () => newFolder(at) },
+function fileMenu(path, folder, row, e) {
+  const copy = (text) => api.copy(text), at = folder ? path : folderOf(path).replace(/\/$/, '');
+  M3.menu({ label: path ? `Actions on ${path}` : 'Actions on the task folder', items: [
+    { label: 'New File', icon: 'note_add', onClick: () => setTimeout(() => newIn(at)) },
+    { label: 'New Folder', icon: 'create_new_folder', onClick: () => setTimeout(() => newIn(at, true)) },
     'divider',
-    { label: 'Copy Path', icon: 'content_copy', onClick: () => copy(`${S.st?.cwd || ''}/${path}`) },
-    { label: 'Copy Relative Path', icon: 'link', onClick: () => copy(path) },
-    'divider',
-    { label: 'Rename', icon: 'edit', onClick: () => setTimeout(() => renameFile(path)) },
-    { label: 'Delete', icon: 'delete', onClick: () => deleteFile(path, folder) },
-  ] }).open(row);
+    { label: 'Copy Path', icon: 'content_copy', onClick: () => copy(path ? `${S.st?.cwd || ''}/${path}` : S.st?.cwd || '') },
+    ...(path ? [
+      { label: 'Copy Relative Path', icon: 'link', onClick: () => copy(path) },
+      'divider',
+      { label: 'Rename', icon: 'edit', onClick: () => setTimeout(() => renameFile(path)) },
+      { label: 'Delete', icon: 'delete', onClick: () => deleteFile(path, folder) },
+    ] : []),
+  ] }).open(row, M3.atPointer(e));
 }
 
 async function pinFile(f, picked) {
@@ -743,10 +733,10 @@ function showDiff({ repo, path, letter, stage = null, commit = null, from = null
 }
 
 function blockButtons() {
-  const mod = D.diff.getModifiedEditor(), bar = h('div', { class: 'diff-block absolute z-10 flex gap-1', hidden: true });
+  const mod = D.diff.getModifiedEditor(), bar = h('div', { class: 'diff-block absolute z-10 flex gap-1 rounded-full bg-surface-container-high p-1 shadow-level-2', role: 'group', 'aria-label': 'This change', hidden: true });
   let shown = null;
   const hide = () => { bar.hidden = true; shown = null; };
-  const act = (icon, label, run) => withId(M3.iconButton({ icon, label, variant: 'tonal', size: 28, onClick: () => { const c = shown; hide(); if (c) run(c); } }), null, { 'data-block': icon === 'undo' ? 'discard' : 'stage' });
+  const act = (icon, label, run) => withId(M3.iconButton({ icon, label, variant: icon === 'undo' ? 'standard' : 'filled', size: 32, onClick: () => { const c = shown; hide(); if (c) run(c); } }), null, { 'data-block': icon === 'undo' ? 'discard' : 'stage' });
   bar.append(act('undo', 'Discard block', discardChange), act('add', 'Stage block', stageChange));
   D.diffEl.append(bar);
   mod.onMouseMove((e) => {
@@ -797,6 +787,11 @@ function paintDiffHead() {
   if (S.diff && S.layout) paintTabs();
 }
 const diffSplit = (on) => { prefs.split = on; savePrefs(); paintDiff(); };
+const diffMenu = (t, gid) => [
+  { value: 'split', label: 'Side by side', icon: 'vertical_split', selected: !!prefs.split, onClick: () => diffSplit(true) },
+  { value: 'inline', label: 'One column', icon: 'view_agenda', selected: !prefs.split, onClick: () => diffSplit(false) },
+  ...(!t.commit && t.stage !== 'staged' ? ['divider', { value: 'discard', label: 'Discard all changes in this file', icon: 'undo',
+    onClick: async () => { if (await Scm.discard(t.repo, { path: t.path, letter: t.untracked ? 'U' : t.letter })) closeTab(t.key, gid); } }] : [])];
 const mdMode = (t) => { const r = viewOf(t) === 'file' && D.open.get(t.key)?.r; return r && !r.error && Files.previews(r) ? D.open.get(t.key).mode || 'rendered' : null; };
 const mdShow = (t, mode) => { D.open.get(t.key).mode = mode; Tabs.repaint(t.key); };
 function paintDiff() {
@@ -853,7 +848,13 @@ function wireComments(monaco, ed, before) {
   ed.onMouseLeave(() => hover.clear());
   const act = (n) => (D.reviewing ? openComment(before, n) : changeAt(before, n) ? discardChange(changeAt(before, n))
     : status(S.diff?.rel ? 'No change on this line to discard.' : 'Only a change on disk in the task\'s folder can be discarded here.'));
-  ed.onMouseDown((e) => { const n = e.target.position?.lineNumber; if (e.target.type === monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN && n && glyph(n)) act(n); });
+  D.diffEl.addEventListener('pointerdown', (e) => {
+    const n = e.button === 0 && e.target.closest('.rv-glyph') && ed.getDomNode()?.contains(e.target) && hover.getRange(0)?.startLineNumber;
+    if (!n) return;
+    e.stopPropagation();
+    e.preventDefault();
+    openComment(before, n);
+  }, true);
   ed.addAction({ id: 'sloth.comment', label: 'Comment on this line', precondition: 'slothReview', contextMenuGroupId: 'navigation', run: (x) => openComment(before, x.getPosition().lineNumber) });
   ed.addAction({ id: 'sloth.discard', label: 'Discard this change', precondition: '!slothReview', contextMenuGroupId: 'navigation', run: (x) => act(x.getPosition().lineNumber) });
 }
@@ -965,12 +966,16 @@ function wireDocs() {
   eds.addEventListener('click', (e) => { const r = row(e); if (!r) return; if (e.target.closest('[data-close]')) closeTab(r.dataset.key, r.dataset.group); else showTab(r.dataset.key, r.dataset.group); });
   eds.addEventListener('auxclick', (e) => { const r = row(e); if (e.button === 1 && r) { e.preventDefault(); closeTab(r.dataset.key, r.dataset.group); } });
   eds.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset.key) { e.preventDefault(); showTab(e.target.dataset.key, e.target.dataset.group); } });
-  const OPENS = '[data-path]:not([aria-expanded]):not([aria-disabled="true"])', keep = () => { const t = activeTab(); if (t) setLayout(Layout.keepOpen(S.layout, S.layout.focus, t.key)); };
+  const OPENS = '[data-path]:not([aria-expanded]):not([aria-disabled="true"])', keep = () => {
+    const t = activeTab();
+    if (t) setLayout(Layout.keepOpen(S.layout, S.layout.focus, t.key));
+  };
   $('#side-scroll').addEventListener('dblclick', (e) => { if (e.target.closest(OPENS)) keep(); });
   $('#side-scroll').addEventListener('keydown', (e) => { if (e.key !== 'Enter' || !e.target.matches(OPENS)) return; if (!e.defaultPrevented) { e.preventDefault(); e.target.click(); } keep(); });
   document.addEventListener('dragend', endDrag);
   new ResizeObserver(() => document.documentElement.style.setProperty('--composer-h', `${$('#composer').offsetHeight}px`)).observe($('#composer'));
-  $('#files-add').addEventListener('click', () => newFile());
-  $('#files-folder').addEventListener('click', () => newFolder(''));
+  $('#files-add').addEventListener('click', () => newIn(focusedFolder()));
+  $('#files-folder').addEventListener('click', () => newIn(focusedFolder(), true));
+  eds.addEventListener('contextmenu', (e) => { const r = row(e); if (r) { e.preventDefault(); tabMenu(r.dataset.group, r.dataset.key, e); } });
 }
 addEventListener('DOMContentLoaded', wireDocs);

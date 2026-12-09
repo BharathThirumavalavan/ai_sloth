@@ -57,8 +57,15 @@ is_role() {
 }
 taken() { jq -e --arg n "$1" '(.roles // ["coordinator", "builder", "tester"]) | index($n)' "$G/group.json" >/dev/null; }
 running_step() { jq -r '(.roles // []) as $r | [(.agents // {}) | to_entries[] | select(.value.step and ([.key] | inside($r)))] | last | .key // empty' "$G/group.json"; }
+helpers() { jq -r '(.agents // {}) | to_entries[] | select(.value.helper == true) | .key' "$G/group.json" 2>/dev/null; }
+is_helper() { jq -e --arg n "${1:-}" '.agents[$n].helper == true' "$G/group.json" >/dev/null 2>&1; }
 is_worker() {
-  case " $(roles | tr '\n' ' ') " in *" ${1:-} "*) return 0 ;; *) return 1 ;; esac
+  case " $(roles | tr '\n' ' ') " in *" ${1:-} "*) return 0 ;; *) is_helper "${1:-}" ;; esac
+}
+end_helper() {
+  jq --arg n "$1" 'del(.agents[$n], .cwd[$n], .sessions[$n], .models[$n])' "$G/group.json" >"$G/group.json.tmp" && mv "$G/group.json.tmp" "$G/group.json"
+  if [ -n "${CLAUDECODE:-}" ]; then setsid bash -c '"$0" kill "$1"; "$0" rm "$1"' "$HC" "$issue-$1" </dev/null >/dev/null 2>&1 &
+  else "$HC" kill "$issue-$1" >/dev/null 2>&1 || true; "$HC" rm "$issue-$1" >/dev/null 2>&1 || true; fi
 }
 PROJECTS="${CLAUDE_PROJECTS:-$HOME/.claude/projects}"
 need_parts() { [ -n "${PJ:-}" ] || PJ="$("$PY" "$SETTINGS" parts "$G")" || die "the preset of ${issue:-this task} cannot be used (said above); nothing was started"; }
@@ -137,6 +144,8 @@ permissions() {
       extra=(Artifact ArtifactData ArtifactComments) ;;
     builder)
       ed=("$b/**" "$G/points/*-plan.md" "$G/points/*-approach.json" "$G/reports/**" "$G/notes/**" "$G/members/**") ;;
+    helper)
+      ed=("$b/**" "$G/docs/handoffs/$role.md" "$G/reports/**" "$G/notes/**") ;;
     readonly)
       ed=("$G/reports/**" "$G/notes/**" "$G/members/**") ;;
     tester)
@@ -153,7 +162,9 @@ permissions() {
   ! sloth || common+=(mcp__notepad)
   if sloth; then
     local ef
-    for ef in '**/.env' '**/.env.*' '**/*.env' '**/env.yml' '**/env.yaml' '**/env.json' '**/env.toml' '**/env.ini' '**/credentials/**'; do
+    for ef in '**/.env' '**/.env.*' '**/*.env' '**/env.yml' '**/env.yaml' '**/env.json' '**/env.toml' '**/env.ini' '**/credentials/**' \
+      '**/*.pem' '**/*.key' '**/id_rsa*' '**/id_dsa*' '**/id_ecdsa*' '**/id_ed25519*' '**/*.p12' '**/*.pfx' '**/*.jks' '**/*.keystore' \
+      '**/.npmrc' '**/.netrc' '**/.pgpass' '**/*.tfvars' '**/kubeconfig' '**/.ssh/**' '**/.aws/**' '**/.gnupg/**'; do
       deny+=("Read($ef)" "Edit($ef)")
     done
   fi
@@ -245,10 +256,8 @@ build_prompt() {
   without the user's yes. Git runs only in your folder's repositories.
 - Nothing outside the task's folders, the group folder and the temp folder is changed (the guard enforces it). When
   something elsewhere needs changing, tell the user in a note and give the exact command for them to run.
-- A note over 100 words (up to 500, with a real table, chart or diagram) answers a message of the user's that
-  asked for that detail: add re:N and quote the user's own words from message N in the note. Never breach this
-  rule: when the user did not ask for detail, the note stays at 100 words. The picture: a markdown table in the
-  text, \`--with <spec.json>\` (a flow diagram, bar or line chart), \`--mermaid <file>\` or \`--image <file>\` (a screenshot).
+- A picture goes with a note (\`group.sh note\`): a markdown table in the text, \`--with <spec.json>\` (a flow diagram,
+  bar or line chart), \`--mermaid <file>\` or \`--image <file>\` (a screenshot).
 
 ENVIRONMENT
   fi
@@ -268,6 +277,7 @@ ENVIRONMENT
     fi
   done < <(jq -c --arg c "$card" '.includes[$c] // [] | .[]' <<<"$PJ")
   printf '\n' >>"$out"; cat "$(jq -r --arg d "$SKILL/roles/approvals.md" '.roles.approvals // $d' <<<"$PJ")" >>"$out"
+  printf '\n' >>"$out"; cat "$SKILL/roles/writing.md" >>"$out"
   ! sloth || { printf '\n'; "$PY" "$SKILL/scripts/window.py" guide "$issue" "$role" "$(cfg "cwd.$role")"; } >>"$out"
   if [ "$(jq -r '.front // empty' "$G/group.json")" = ai_sloth ]; then
     { printf '\n## Secrets and ai_sloth (every role)\n\n'
@@ -284,7 +294,8 @@ ENVIRONMENT
   screen. Never ask for a value in the chat, never print, echo or copy one, and never open the files under
   $G/credentials.
 - Environment files are closed to every session of this task: .env, .env.local, prod.env, env.yml, env.yaml and the
-  like, in any folder and in git. A guard refuses reading, searching, printing, copying or editing one. You may check
+  like, in any folder and in git. So are key files: .pem, .key, id_rsa and the like, and anything in .ssh, .aws or
+  .gnupg; the user sees them in the window, you never do. A guard refuses reading, searching, printing, copying or editing one. You may check
   that such a file is there (\`ls\`, \`test -e\`), nothing more; a file that only lists the names (.env.example) is
   open. A value you need is one the user saves in the window's Secrets screen: ask for it by name in a note.
   The guard goes by what a command could open, so it also refuses a wildcard that reaches such a file (\`cat *\`) and
@@ -456,19 +467,37 @@ unexplained() {
   rm -f "$tf"
 }
 
+labels_back() {
+  local found
+  found="$(awk '/^[[:space:]]*```/{c=!c; next} !c && !/^[[:space:]]*\|/' <<<"$1" \
+    | grep -oP "(?:(?<![Ii]n )\b(?:[Tt]est )?[Cc]ases? [0-9]+|\bTC-?[0-9]+|\b[Oo]ption [A-Z0-9]|\b[Ii]tems? [0-9]+|\b[Tt]he (?:first|second|third|fourth|fifth|last) (?:issue|option|case|item|question|finding|one))\b(?!\s*[(:—–])" \
+    | sort -u | paste -sd, | sed 's/,/, /g' || true)"
+  [ -z "$found" ] || p+=("$found may point back to something the user cannot see here. Often it reads better said in full ('the case where a reminder goes to the wrong technician') or spelled out beside the label: 'case 5 (a reminder goes to the wrong technician)'.")
+}
+
 readable() {
-  local text="$1" lim="$2" w
-  w="$(words "$text")"
-  [ "$w" -le "$lim" ] || p+=("It is $w words; the limit is $lim. Keep the outcome, drop how you got there; the user asks for more if they want it.")
+  local text="$1" lim="${2:-}" w
+  if [ -n "$lim" ]; then
+    w="$(words "$text")"
+    [ "$w" -le "$lim" ] || p+=("It is $w words; the limit is $lim. Keep the outcome, drop how you got there; the user asks for more if they want it.")
+    awk '/^[[:space:]]*[-*] [^:|]{1,40}: /{n++; if (n >= 3) f = 1; next} {n = 0} END {exit !f}' <<<"$text" \
+      && p+=("Three or more bullets share one shape ('X: Y'). Put them in a small table, one row each.") || true
+  fi
   ! grep -qiE '(see|as) above|as (discussed|mentioned|before)|mentioned earlier|(earlier|last|previous) note' <<<"$text" \
     || p+=("It points to something the user may not have seen ('above', 'as discussed', 'the earlier note'). Say that part again in a few words.")
+  labels_back "$text"
   ! grep -qE '\|[[:space:]]*(✅|❌|⏳|➖|⚠️)[[:space:]]*\|' <<<"$text" || p+=("A table cell holds a status icon alone. Give every status an icon plus a word: ✅ passed, ❌ failed.")
   unexplained "$text"
-  awk '/^[[:space:]]*[-*] [^:|]{1,40}: /{n++; if (n >= 3) f = 1; next} {n = 0} END {exit !f}' <<<"$text" \
-    && p+=("Three or more bullets share one shape ('X: Y'). Put them in a small table, one row each.") || true
-  if sloth && [ -z "${ASK_OK:-}" ] && grep -qiE '\b(say|type|reply|answer)[[:space:]]+(go|yes|ok)\b|\b(need|needs|want|await|awaiting|waiting for|give me|send me|on) your (go|yes|ok|approval)\b|\b(ok|okay) to (commit|push|post|build|start)\b|\b(shall|should|can|may) I (commit|push|post|build|start|go ahead)\b|\bwant me to\b|\bapprove\b' <<<"$text"; then
+  asks_yes "$text"
+}
+
+asks_yes() {
+  local lines
+  lines="$(grep -viE '\bcards?\b' <<<"$1" || true)"
+  if sloth && [ -z "${ASK_OK:-}" ] && grep -qiE '\b(say|type|reply|answer)[[:space:]]+(go|yes|ok)\b|\b(need|needs|want|await|awaiting|waiting for|give me|send me|on) your (go|yes|ok|approval)\b|\b(ok|okay) to (commit|push|post|build|start)\b|\b(shall|should|can|may) I (commit|push|post|build|start|go ahead)\b|\bwant me to\b|\bapprove\b' <<<"$lines"; then
     p+=("It asks for a yes in words. An approval is asked only with an approval card: group.sh card $issue <spec.json>. Take the request out of this text.")
   fi
+  return 0
 }
 
 filler() {
@@ -516,7 +545,7 @@ model_check() {
   local text="$1" out s0 log="$G/notes/model-check.log" title prompt w flagged=()
   mkdir -p "$G/notes"; s0=$(date +%s.%N); title="$(jq -r '.task_title // empty' "$G/group.json" 2>/dev/null || true)"
   prompt="You check one short note shown to a busy user. The user knows the task (${title:-not named}), the product and everyday work words, but has only this note in front of them: not the code, not other notes, not the plan, not the team's own labels.
-${4:-The note's form is fixed and known to the user: a 'Task:' line and, when the note answers them, 'You asked:' with their own words; a bold first line (task or topic: result), 'What happened:', then 'What I need from you:' or 'Nothing needed' (no action wanted). A last line 'Words:' gives the meaning of the team's own words.}
+${4:-The note is free-form: a 'Task:' line and, when the note answers them, 'You asked:' with their own words; then the note, whose first line is its answer and title. A last line 'Words:' gives the meaning of the team's own words.}
 A term the note explains, in its 'Words:' line or in brackets right after the term, is known.
 List only terms a stranger could not look up or guess: coined labels, nicknames, internal names, unexplained abbreviations or codes. Plain English and the task's own words are fine, even if the note does not define them.
 Examples. Unknown: 'the TRX flow', 'the work list' (which list?), 'gate B', 'the v2 path', 'PLA-12' with no description. Known: 'reminder emails', 'technician', 'the booked visit', 'text reminders', 'the shared code', 'a test'.
@@ -541,6 +570,10 @@ first_message() {
   if [ "$1" = qa ]; then
     printf 'You are the Q&A agent of task %s. Your role card is in your system prompt; follow it.\nGroup folder: %s\nWorking folder: %s\n\n%s\n' \
       "$issue" "$G" "$(cfg cwd.qa)" "${QA_ASK:-Wait for the first question from the user.}"; return
+  fi
+  if is_helper "$1"; then
+    printf 'You are %s, a helper chat of task %s. Your role card is in your system prompt; follow it.\nGroup folder: %s\nWorking folder: %s\nHelper: %s\nYour handoff file: %s\n\nWait for the first message from the user.\n' \
+      "$1" "$issue" "$G" "$(cfg "cwd.$1")" "$SKILL/scripts/group.sh" "$(jq -r --arg n "$1" '.agents[$n].handoff' "$G/group.json")"; return
   fi
   if [ -n "$st" ]; then
     printf 'You are %s, the session for step %s of task %s. Your step is in your system prompt; follow it.\nGroup folder: %s\nWorking folder: %s\nHelper: %s\n%s\n' \
@@ -572,7 +605,7 @@ plan_ok() {
 case "$cmd" in
 
   restart)
-    role="${1:-}"; is_role "$role"
+    role="${1:-}"; is_helper "$role" || is_role "$role"
     "$HC" kill "$issue-$role" >/dev/null 2>&1 || true
     "$HC" rm "$issue-$role" >/dev/null 2>&1 || true
     launch "$role" "You were restarted. Read $G/notes/$role.md, then carry on with your role card." ;;
@@ -639,10 +672,14 @@ case "$cmd" in
 
   note)
     from="${1:-}"; kind="${2:-}"; text="${3:-}"; rep="" re="" asked="" pic="" mmd=""; imgs=()
-    atype=""; choices=(); targs=(); fform="" fwhy=""; set -- "${@:4}"
+    atype=""; choices=(); targs=(); fform="" fwhy="" aq="" awhy="" achanges="" adefault=""; set -- "${@:4}"
     while [ $# -gt 0 ]; do
       case "$1" in
         --answer) atype="${2:-}"; shift || true ;;
+        --question) aq="${2:-}"; shift || true ;;
+        --why) awhy="${2:-}"; shift || true ;;
+        --changes) achanges="${2:-}"; shift || true ;;
+        --if-no-answer|--default) adefault="${2:-}"; shift || true ;;
         --form) fform="${2:-}"; fwhy="${3:-}"; shift 2 || shift || true ;;
         --choice) choices+=("${2:-}"); shift || true ;;
         --term) targs+=(--term "${2:-}"); shift || true ;;
@@ -710,7 +747,7 @@ case "$cmd" in
     [ -z "$rep" ] || [ -e "$rep" ] || rep="$G/$rep"
     if [ "$kind" = status ]; then
       [ "$from" = coordinator ] || die "note: a status note is the coordinator's"
-      p=(); readable "$text" 100
+      p=(); readable "$text"
       [ "$(tail -n +2 <<<"$text" | grep -cvE '^[[:space:]]*-[[:space:]]+[^[:space:]]|^[[:space:]]*$')" = 0 ] \
         || p+=("A status note's text is one line (what is going on, in plain words), then up to 3 bullets ('- ...') of your own; the script adds the table.")
       [ "$(grep -cE '^[[:space:]]*-[[:space:]]' <<<"$text")" -le 3 ] || p+=("More than 3 bullets: keep 3; the table says the rest.")
@@ -720,63 +757,51 @@ case "$cmd" in
       fi
       st="$("$PY" "$SKILL/scripts/note_words.py" "$G" --state)"; plan="$(jq -r .plan <<<"$st")"
       l1="$(head -1 <<<"$text")"
-      t="**${task:-This task}: ${l1%.}**"$'\n**What happened:**\n'
+      t="**${task:-This task}: ${l1%.}**"$'\n'
       bl="$(tail -n +2 <<<"$text" | grep -E '^[[:space:]]*-' || true)"; [ -z "$bl" ] || t+="$bl"$'\n'
       t+="$("$PY" "$SKILL/scripts/note_words.py" "$G" --status)"$'\n'
-      if [ -z "$plan" ]; then t+="| The plan | Not written yet | — | — |"$'\n'
-      elif jq -e .agreed <<<"$st" >/dev/null; then t+="| The plan | ✅ ${plan#*, } | — | — |"$'\n'
-      else t+="| The plan | ⏳ ${plan#*, } | — | — |"$'\n'; fi
-      if [ -n "$plan" ] && ! jq -e .agreed <<<"$st" >/dev/null; then
-        t+="**What I need from you:**"$'\n'"- ⏳ waiting for your answer on the approval card for the plan"
-      else t+="**Nothing needed**"; fi
+      if [ -z "$plan" ]; then t+="| The plan | Not written yet | — | — |"
+      elif jq -e .agreed <<<"$st" >/dev/null; then t+="| The plan | ✅ ${plan#*, } | — | — |"
+      else t+="| The plan | ⏳ ${plan#*, } | — | — |"$'\n'"⏳ waiting for your yes on the plan's approval card"; fi
       jq -nc --arg at "$(now)" --arg t "$t" --arg a "$asked" --arg n "$re" --arg form "$form" \
         '{at: $at, from: "coordinator", kind: "info", text: $t, report: null, by: "script"} + (if $a == "" then {} else {re: ($n | tonumber), asked: $a} end)
          + (if $form == "" then {} else {form: $form} end)' >>"$G/inbox.jsonl"
       echo ok; exit 0
     fi
     p=()
-    l1="$(head -1 <<<"$text")"
-    bold() { [[ $l1 =~ ^\*\*[^*].*:\ .*[^*]\*\*$ ]] && [[ ! $l1 =~ ^\*\*(What\ happened|What\ I\ need|Nothing\ needed) ]] && [ "$(grep -oE '[A-Za-z]{2,}' <<<"$l1" | wc -l)" -ge 4 ]; }
-    BOLD="The first line must be bold and give the task, then the result after a colon, for example: **Wrong technician in reminder emails: same cause as the texts bug**"
-    hint='The form (light markdown, one part per line):\n**<the task>: <the result>**\n**What happened:**\n- <up to 3 short bullets, or a small table>\n**What I need from you:**\n| Question | Why I ask | Answer changes | Default |\n|---|---|---|---|\n| <...> | <...> | <...> | <...> |\n(or instead the line **Nothing needed**)\n'
+    hint='Only these hold a message back; everything else the script finds comes back as a hint after "ok".\n'
     [ "$kind" = info ] || form=""
-    case "$form" in
-      fix)
-        readable "$text" 25
-        bold || p+=("$BOLD")
-        [[ $text != *$'\n'* ]] || p+=("The user asked only for a fix: the answer is one bold line (25 words at most), with no other part.")
-        hint='The form: one bold line, 25 words at most: **<the task>: <what was fixed, or what will be>**\n' ;;
-      detail|again|how)
-        readable "$text" 40
-        bold || p+=("$BOLD")
-        [ "$form" != how ] || [ "$(sed -E 's/\*\*//g' <<<"$l1" | wc -w)" -le 25 ] || p+=("The first line gives the cause in 25 words at most.")
-        [ "$(tail -n +2 <<<"$text" | grep -c .)" = 1 ] && tail -n +2 <<<"$text" | grep -qE '^Report: [^[:space:]]' \
-          || p+=("The note is the bold line, then one line 'Report: <its title>'; the report file carries the rest.")
-        if [ -z "$rep" ]; then p+=("Message $re asks for $( case "$form" in how) echo "how it happened";; again) echo "the story start to finish";; *) echo detail;; esac ): name a report file after the text (reports/<name>.md).")
-        elif ! r="$("$0" check-report "$rep" --form "$form" 2>&1)"; then p+=("The report: ${r#error: }")
-        fi
-        hint='The form: **<the task>: <the result>**\nReport: <the report title>\n(then the report file: group.sh check-report <file> --form <detail|again|how> says what it needs)\n' ;;
-      *)
-    lim=100; w="$(words "$text")"
-    if sloth && [ "$w" -gt 500 ]; then
-      lim=$w; p+=("Over 500 words: write a report with pictures (reports/<name>.md, checked by group.sh check-report) and send a short note that links it.")
-    elif sloth && [ "$w" -gt 100 ]; then
-      if [ -n "$pic$mmd" ] || [ "${#imgs[@]}" -gt 0 ] || [ "$(sed '/What I need from you:/,$d' <<<"$text" | grep -c '^|')" -ge 2 ]; then lim=500
-      else lim=$w; p+=("Over 100 words: put the comparison or sequence in a real table, chart or diagram."); fi
+    asktext="$(printf '%s\n' "$aq" "$awhy" "$achanges" "$adefault" ${choices[@]+"${choices[@]}"})"
+    [ "$kind" = question ] || [ -z "${asktext//[[:space:]]/}" ] || die "note: --question, --why, --changes and --if-no-answer belong to a question note"
+    ASK_OK=1 readable "$text"$'\n'"$asktext"
+    ids="$(grep -oiE "\b(card|msg|message|note|comment)s? [a-z][0-9]+\b|\bstep[0-9]+\b" <<<"$text"$'\n'"$asktext" | sort -u | paste -sd, | sed 's/,/, /g' || true)"
+    [ -z "$ids" ] || p+=("Ids the user cannot read: $ids. Name the thing in words ('the cases card', 'Step 1 (Brainstorm)'), or link it in words: [your question about staging](msg:u12).")
+    tj=null
+    if sloth; then
+      WORDS=""
+      explained "$text" ${targs[@]+"${targs[@]}"}
+    else
+    WORDS="$(words_for "$text" | jq -r .line)"
+    [ "${#p[@]}" -gt 0 ] || [ "$CHECK_MODE" != refuse ] || model_check "$text" "$WORDS" "$frame"
     fi
-    readable "$text" "$lim"
-    bold || p+=("$BOLD")
-    grep -qE '^(\*\*)?What happened:' <<<"$text" || p+=("Add a line '**What happened:**', then up to 3 short bullets (or a small table when comparing 3 or more things).")
-    [ "$(sed -n '/What happened:/,/What I need from you:\|Nothing needed/p' <<<"$text" | grep -cE '^[[:space:]]*[-*] ')" -le 3 ] \
-      || p+=("More than 3 bullets under What happened. Keep 3, or put 3 or more things that share attributes in a small table.")
-    grep -qE '^(\*\*)?(What I need from you:|Nothing needed)' <<<"$text" || p+=("Add a last part: '**What I need from you:**' with its table, or the line '**Nothing needed**'.")
-    if [ "$kind" != info ] || [[ $text == *"?"* ]]; then
-      grep -qE '^(\*\*)?What I need from you:' <<<"$text" || p+=("A question goes under 'What I need from you:', not 'Nothing needed'.")
-      [[ $text == *"Why I ask"* ]] || p+=("A question needs a 'Why I ask' column (why only the user can decide this).")
-      [[ $text == *"Answer changes"* ]] || p+=("A question needs an 'Answer changes' column (what each answer changes).")
-      [ "$kind" != question ] || [[ $text == *"Default"* ]] || p+=("A question needs a 'Default' column (what you do if no answer comes; keep going on other work meanwhile).")
-    fi ;;
-    esac
+    hints=(${p[@]+"${p[@]/#/Hint: }"}); p=()
+    asks_yes "$text"
+    askj=null
+    if [ "$kind" = question ]; then
+      [ -n "${aq// }" ] || p+=("A question for the user goes on the question card: add --question \"<the question>\" (send_message: ask {question, ...}). Nothing is lost: send the same text again with it.")
+      missing=""
+      [ -n "${awhy// }" ] || missing+=" --why"
+      [ -n "${achanges// }" ] || missing+=" --changes"
+      [ -n "${adefault// }" ] || missing+=" --if-no-answer"
+      [ -z "$missing" ] || hints+=("Hint: the card has no$missing. The user often decides faster seeing why you ask, what each answer changes and what happens with no answer.")
+      ! grep -qiE "\b(commit|commits|committed|committing|push|pushes|pushed|pushing|pull requests?|PR|merge|merges|merged)\b|\b(past|around|despite|bypass|bypasses|bypassing) the guard\b" <<<"$adefault" \
+        || grep -qiE "\b(wait|waits|waiting|hold|holds|held|nothing|not|no|never|until|stays?)\b|n't" <<<"$adefault" \
+        || p+=("With no answer, the card would commit, push, open a pull request or edit past the guard: \"$adefault\". Only the user may approve those, so with no answer they wait. Say so in if_no_answer (--if-no-answer), as \"Nothing is pushed; it waits for your answer\".")
+      askj="$(jq -nc --arg q "$aq" --arg w "$awhy" --arg c "$achanges" --arg d "$adefault" '{question: $q, why: $w, changes: $c, if_no_answer: $d}')"
+    else
+      ! awk '/^[[:space:]]*```/{c=!c; next} !c && !/^[[:space:]]*(>|#)/' <<<"$text" | grep -qE '\?(\**)([[:space:]]|$)' \
+        || p+=("It asks the user a question. A question for the user goes on the question card, so it reaches the 'waiting for you' pin: send_message with ask {question, why, changes, if_no_answer, choices}, or group.sh note $issue $from question \"<text>\" --question \"...\". Nothing is lost: send the same text with the question on its card.")
+    fi
     claims="$(grep -iE "\b(server|service|app|site|frontend|backend|api|port|localhost)" <<<"$text" | grep -iE "\b(is|are|it.?s|now|stays?) (up|running|live|listening)\b|\b(up|running|listening) (at|on)\b|\bstarted\b" || true)"
     if [ -n "$claims" ]; then
       addrs="$(grep -oE "(https?://)?(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):[0-9]+[^[:space:]|)*]*" <<<"$claims" | sed -E 's/[.,;:]+$//' | sort -u || true)"
@@ -785,14 +810,6 @@ case "$cmd" in
         [[ $a == http* ]] || a="http://$a"
         curl -s -o /dev/null -m 2 "$a" || p+=("It says $a is up, but $a does not answer now. Check that it runs first.")
       done
-    fi
-    tj=null
-    if sloth; then
-      WORDS=""
-      explained "$text" ${targs[@]+"${targs[@]}"}
-    else
-    WORDS="$(words_for "$text" | jq -r .line)"
-    [ "${#p[@]}" -gt 0 ] || [ "$CHECK_MODE" != refuse ] || model_check "$text" "$WORDS" "$frame"
     fi
     pj=null
     if [ -n "$pic" ]; then
@@ -811,6 +828,7 @@ case "$cmd" in
       mj="$(jq -Rs . <"$mmd")"
     fi
     if [ "${#p[@]}" -gt 0 ]; then
+      mkdir -p "$G/notes"
       jq -nc --arg at "$(now)" --arg f "$from" --arg k "$kind" --arg t "$text" '{at: $at, from: $f, kind: $k, text: $t, problems: $ARGS.positional}' \
         --args "${p[@]}" >>"$G/notes/refused.jsonl"
       { echo "note refused; the user has not seen it. Fix every point below and run the same note command again:"
@@ -823,14 +841,15 @@ case "$cmd" in
       mkdir -p "$G/attachments"; d="$G/attachments/$(date +%s%N)-$(basename "$i" | tr -c 'A-Za-z0-9._-' '_')"; cp "$i" "$d"
       fj="$(jq -c --arg n "$(basename "$i")" --arg p "$d" '. + [{name: $n, path: $p, kind: "image"}]' <<<"$fj")"
     done
-    jq -nc --arg at "$(now)" --arg f "$from" --arg k "$kind" --arg t "$text${WORDS:+$'\n'$WORDS}" --arg r "$rep" --arg a "$asked" --arg n "$re" --argjson ans "$ans" --argjson terms "$tj" --argjson pic "$pj" --argjson files "$fj" --arg form "$form" --argjson mmd "$mj" \
-      '{at: $at, from: $f, kind: $k, text: $t, report: (if $r == "" then null else $r end)} + (if $pic == null then {} else {picture: $pic} end)
+    jq -nc --arg at "$(now)" --arg f "$from" --arg k "$kind" --arg t "$text${WORDS:+$'\n'$WORDS}" --arg r "$rep" --arg a "$asked" --arg n "$re" --argjson ans "$ans" --argjson terms "$tj" --argjson pic "$pj" --argjson files "$fj" --arg form "$form" --argjson mmd "$mj" --argjson ask "$askj" \
+      '{at: $at, from: $f, kind: $k, text: $t, report: (if $r == "" then null else $r end)} + (if $ask == null then {} else {ask: $ask} end) + (if $pic == null then {} else {picture: $pic} end)
        + (if $mmd == null then {} else {mermaid: $mmd} end)
        + (if $form == "" then {} else {form: $form} end)
        + (if $files == [] then {} else {files: $files} end)
        + (if $a == "" then {} else {re: ($n | tonumber), asked: $a} end) + (if $ans == null then {} else {answer: $ans} end)
        + (if $terms == null or $terms == {} then {} else {terms: $terms} end)' >>"$G/inbox.jsonl"
     echo ok
+    [ "${#hints[@]}" -eq 0 ] || printf '%s\n' "${hints[@]}"
     if sloth && [ -n "$rep" ] && [ -s "$rep" ]; then
       rt="$(basename "$rep")"
       rid="$("$0" pad "$issue" json 2>/dev/null | jq -r --arg t "$rt" 'map(select(.title == $t)) | .[0] | [.id, (.by | if . == "user" then "you" else ltrimstr("agent:") end)] | @tsv' 2>/dev/null || true)"
@@ -913,7 +932,8 @@ case "$cmd" in
     [ "$total" -gt 0 ] || { echo "no notes yet"; exit 0; }
     sed -n "$((from + 1)),${total}p" "$f" | jq -r '{info: "Result", question: "Decision needed", approve: "Waiting for your yes"}[.kind] as $k
       | "- \($k), from the \(.from), \(.at):\n  " + (if .asked then "You asked: \"\(.asked)\"\n  " else "" end)
-        + "\(.text | gsub("\n"; "\n  "))" + (if .report then "\n  Full report: " + .report else "" end)' ;;
+        + "\(.text | gsub("\n"; "\n  "))" + (if .report then "\n  Full report: " + .report else "" end)
+        + (if .ask then "\n  Question: \(.ask.question)\n  Why I ask: \(.ask.why)\n  What each answer changes: \(.ask.changes)\n  With no answer: \(.ask.if_no_answer // .ask.default)" else "" end)' ;;
 
   card)
     sloth || die "card: approval cards are for tasks started with ai_sloth"
@@ -922,7 +942,7 @@ case "$cmd" in
     [ -s "$spec" ] || spec="$G/$spec"
     re=""; rep=()
     while [ $# -gt 0 ]; do
-      case "$1" in re:[0-9]*) re="${1#re:}" ;; --replaces) rep=(--replaces "${2:-}"); shift ;; *) die "card: unknown argument $1" ;; esac
+      case "$1" in re:[0-9]*) re="${1#re:}" ;; by:?*) rep+=(--by "${1#by:}") ;; --replaces) rep+=(--replaces "${2:-}"); shift ;; *) die "card: unknown argument $1" ;; esac
       shift || true
     done
     text="$(jq -r '[.title, .why, (.what_will_happen // [])[], (.what_else_changes // [])[], (.after_approve_you_will_be_asked // [])[],
@@ -1128,6 +1148,47 @@ case "$cmd" in
     fi
     echo "asked the Q&A agent" ;;
 
+  helper)
+    use='group.sh helper <issue> new <opus|sonnet|haiku> [low|medium|high|xhigh|max] | ask <name> "<line>" | label <name> "<title>" | end <name> [--handoff]'
+    sloth || die "helper: helper chats are for tasks started with ai_sloth"
+    sub="${1:-}" name="${2:-}"
+    [ "$sub" = new ] || is_helper "$name" || die "helper: this task has no helper chat named '$name'"
+    case "$sub" in
+      new)
+        case "$name" in opus|sonnet|haiku) ;; *) die "helper: the model is opus, sonnet or haiku (got '$name')" ;; esac
+        effort="${3:-medium}"
+        case "$effort" in low|medium|high|xhigh|max) ;; *) die "helper: the effort is low, medium, high, xhigh or max (got '$effort')" ;; esac
+        "$HC" get "$issue-coordinator" >/dev/null 2>&1 || die "helper: $issue is not running; resume it first"
+        n=1; while jq -e --arg n "chat$n" '.agents[$n]' "$G/group.json" >/dev/null || [ -e "$G/docs/handoffs/chat$n.md" ]; do n=$((n + 1)); done
+        h="$G/docs/handoffs/chat$n.md"; mkdir -p "$G/docs/handoffs"
+        printf '# Chat\n\n## Decisions\n\n## Not verified\n\n## Next\n' >"$h"
+        jq --arg n "chat$n" --arg m "$name" --arg e "$effort" --arg h "$h" --arg s "$(uuidgen)" \
+          '.agents[$n] = {role: "helper", helper: true, model: $m, effort: $e, label: "Chat \($n | ltrimstr("chat"))", handoff: $h} | .cwd[$n] = .cwd.coordinator | .sessions[$n] = $s' \
+          "$G/group.json" >"$G/group.json.tmp" && mv "$G/group.json.tmp" "$G/group.json"
+        launch "chat$n" "" >/dev/null || { end_helper "chat$n"; die "helper: chat$n could not be started"; }
+        echo "chat$n" ;;
+      ask)
+        [ -n "${3// }" ] || die "helper: $use"
+        "$HC" send "$issue-$name" "$3" >/dev/null 2>&1 || die "helper: $name is not running"
+        echo "sent to $name" ;;
+      label)
+        title="$(tr -s '[:space:]' ' ' <<<"${3:-}" | sed 's/^ //; s/ $//')"; title="${title:-Chat ${name#chat}}"
+        [ "${#title}" -le 60 ] || die "helper: a title is 60 characters at most, on one line"
+        jq --arg n "$name" --arg t "$title" '.agents[$n].label = $t' "$G/group.json" >"$G/group.json.tmp" && mv "$G/group.json.tmp" "$G/group.json"
+        echo "$name is now called $title" ;;
+      end)
+        if [ "${3:-}" = --handoff ]; then
+          h="$(jq -r --arg n "$name" '.agents[$n].handoff' "$G/group.json")"
+          "$HC" send "$issue-$name" "[from the user] I am ending this chat. Fill in your handoff file $h now, keeping its headings (## Decisions, ## Not verified, ## Next). Then run: $SKILL/scripts/group.sh helper $issue end $name" >/dev/null 2>&1 \
+            || { end_helper "$name"; echo "ended $name; it was not running, so no handoff was written"; exit 0; }
+          jq --arg n "$name" '.agents[$n].ending = true' "$G/group.json" >"$G/group.json.tmp" && mv "$G/group.json.tmp" "$G/group.json"
+          echo "asked $name to write its handoff; it ends itself after"; exit 0
+        fi
+        [ -z "${3:-}" ] || die "helper: $use"
+        end_helper "$name"; echo "ended $name" ;;
+      *) die "helper: $use" ;;
+    esac ;;
+
   member)
     use="group.sh member <issue> add <name> <readonly|tester|builder> <opus|sonnet|haiku> [role-file]  (no file: the text on stdin), or member <issue> remove <name>"
     sloth || die "member: only an ai_sloth task takes a new member"
@@ -1166,6 +1227,7 @@ case "$cmd" in
     for r in $({ roles | grep -vx coordinator; printf '%s\n' builder tester; } | awk '!seen[$0]++') coordinator; do
       "$HC" kill "$issue-$r" >/dev/null 2>&1 && echo "stopped $issue-$r" || true
     done
+    for r in $(helpers); do end_helper "$r"; echo "ended the helper chat $r"; done
     for r in $(jq -r '.terminals // [] | .[]' "$G/group.json" 2>/dev/null); do "$HC" rm "$issue-$r" >/dev/null 2>&1 && echo "stopped $issue-$r" || true; done ;;
 
   archive)
@@ -1184,7 +1246,8 @@ Session group helper: starts, refreshes, restarts and stops the herder sessions 
   group.sh team    <issue> <folder> [preset]                       start an ai_sloth task's sessions in that folder  group.sh restart <issue> <coordinator|builder|tester>   bring one session back with its history
   group.sh note    <issue> <role> <info|question> "<text>" [report-file] [re:N]   leave a note for the user (the only way up); re:N = it answers the user's message N
   group.sh note    <issue> coordinator status "<text>" [re:N]       where things stand: your line, then a table the script builds (each session, its plan row and progress)
-  group.sh note    ... re:N [--form <kind> "<why>"]                ai_sloth: the reply's form follows the user's words (ask_kind.py); --form overrides it, logged
+  group.sh note    <issue> <role> question "<text>" --question "<q>" --why "<why>" --changes "<what each answer changes>" --if-no-answer "<what happens>" [--choice "<c>" ...]   the question card
+  group.sh note    ... re:N [--form <kind> "<why>"]                ai_sloth: the user's words hint at a form (ask_kind.py); --form overrides the hint, logged
   group.sh doing   <issue> <role> <point> <step>/<total> "<what>"   say which step you are on (the window's and the status note's "3 of 5")
   group.sh unanswered <issue>                                      the user's messages no note answers yet
   group.sh report  <issue> <by> <report|plan|doc> "<title>" <file.md> [summary]   ai_sloth: a page, checked like a note; Mermaid blocks drawn

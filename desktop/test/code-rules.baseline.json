@@ -1,12 +1,12 @@
 {
   "app.css": {
     "comments": 1,
-    "colour-outside-theme": 14,
+    "colour-outside-theme": 10,
     "font-outside-theme": 9
   },
   "app.js": {
-    "calls-itself": 6,
-    "hand-made-control": 9
+    "calls-itself": 5,
+    "hand-made-control": 8
   },
   "cards.js": {
     "calls-itself": 3,
@@ -15,15 +15,12 @@
   "comments.js": {
     "hand-made-control": 1
   },
-  "composer.js": {
-    "hand-made-control": 1
-  },
   "docs.js": {
     "calls-itself": 3,
-    "hand-made-control": 3
+    "hand-made-control": 2
   },
   "editor.js": {
-    "colour-outside-theme": 8
+    "colour-outside-theme": 7
   },
   "figure.js": {
     "set-interval": 1,
@@ -31,19 +28,18 @@
     "font-outside-theme": 1
   },
   "files.css": {
-    "colour-outside-theme": 8,
+    "colour-outside-theme": 6,
     "font-outside-theme": 1
   },
   "files.js": {
     "calls-itself": 2,
-    "hand-made-control": 5
+    "hand-made-control": 4
   },
   "groups.css": {
-    "colour-outside-theme": 1,
     "font-outside-theme": 1
   },
   "index.html": {
-    "hand-made-control": 23
+    "hand-made-control": 20
   },
   "layout.js": {
     "calls-itself": 2
@@ -86,7 +82,7 @@
     "hand-made-control": 9
   },
   "shell.js": {
-    "hand-made-control": 3
+    "hand-made-control": 1
   },
   "skills.js": {
     "hand-made-control": 4

@@ -151,7 +151,7 @@ def user_line(g, line, role=None, asking=False, shown=None, waits="disk", extra=
 
 def open_questions(notes, sent):
     asks = [n for n in notes if KINDS.get(n.get("kind"), ("", ""))[1]]
-    events = sorted([(n["at"], 0, i + 1) for i, n in enumerate(asks)] + [(s["at"], 1, str(s.get("text", ""))) for s in sent if s.get("to") != "qa"])
+    events = sorted([(n["at"], 0, i + 1) for i, n in enumerate(asks)] + [(s["at"], 1, str(s.get("text", ""))) for s in sent if not s.get("to")])
     still = []
     for _, what, x in events:
         if what == 0:
@@ -512,7 +512,7 @@ def unanswered(notes, sent, now, limit=REPLY_LIMIT, updates=()):
     t = epoch(now)
     out = []
     for i, s in enumerate(sent, 1):
-        if i not in done:
+        if i not in done and not s.get("to"):
             waited = max(0, int(t - (epoch(s.get("at")) or t)))
             out.append({"n": i, "at": s.get("at"), "waited": waited, "late": waited > limit})
     return out
@@ -594,9 +594,9 @@ def hm(at):
 
 def note_title(text, task):
     first, _, rest = str(text).strip().partition("\n")
-    if not (first.startswith("**") and first.rstrip().endswith("**")):
+    if first.startswith(("|", "```", "+++")):
         return "", str(text)
-    t = first.strip().strip("*").strip()
+    t = re.sub(r"^#{1,6}\s+", "", first.strip()).replace("**", "").strip()
     if task and t.lower().startswith(task.lower() + ":"):
         t = t[len(task) + 1:].strip()
     return t[:1].upper() + t[1:], rest
@@ -605,13 +605,14 @@ def note_title(text, task):
 def note_heading(note, task):
     title, body = note_title(note.get("text", ""), task)
     title = title or KINDS.get(note.get("kind"), (str(note.get("kind", "note")),))[0].split(" ", 1)[-1]
-    if note.get("from") not in (None, "coordinator", "qa"):
-        title += f" · from the {note['from']}"
     return title, body
 
 
-def question_parts(text):
-    lines = str(text).splitlines()
+def question_parts(note):
+    ask = note.get("ask")
+    if isinstance(ask, dict) and str(ask.get("question") or "").strip():
+        return tuple(str(ask.get(k) or "").strip() for k in ("question", "why", "changes")) + (str(ask.get("if_no_answer") or ask.get("default") or "").strip(),)
+    lines = str(note.get("text", "")).splitlines()
     for i, l in enumerate(lines):
         if l.replace(" ", "").lower().startswith("|question|whyiask|"):
             for row in lines[i + 1:]:
@@ -653,15 +654,26 @@ def git(cwd, *args, ok=(0,)):
     return out if code in ok else None
 
 
-def repositories(folder):
+NOT_SEARCHED = {"credentials", "node_modules"}
+
+
+def folders_in(folder):
+    try:
+        return [p for p in Path(folder).iterdir() if p.is_dir()]
+    except OSError:
+        return []
+
+
+def repositories(folder, deep=False):
     if not folder or not Path(folder).is_dir():
         return []
     if (Path(folder) / ".git").exists():
         return [Path(folder)]
-    try:
-        return sorted(p for p in Path(folder).iterdir() if (p / ".git").exists())
-    except OSError:
-        return []
+    found = [p for p in folders_in(folder) if (p / ".git").exists()]
+    if deep:
+        found += [q for p in folders_in(folder) if p not in found and not p.name.startswith(".") and p.name not in NOT_SEARCHED
+                  for q in folders_in(p) if (q / ".git").exists()]
+    return sorted(found)
 
 
 def file_status(repo):

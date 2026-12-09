@@ -4,7 +4,7 @@ HELP = """Approval cards (ai_sloth groups): the one way a session asks the user'
 A card names ONE exact action (start building a plan version, a commit, a push, a pull request).
 The user answers it in the ai_sloth window; the action then runs only for exactly what the card showed.
 
-  cards.py new <group> <spec.json> [--replaces c<n>]
+  cards.py new <group> <spec.json> [--replaces c<n>] [--by <session>]
                                                        validate, check against the real state, save; prints {id, version, hash}
   cards.py list <group>                                every card with where it stands (JSON)
   cards.py do <group> c<n>                             run an approved card's action once (commit, push, plan agreed, an
@@ -384,7 +384,7 @@ def mark_used(g, card):
         fh.write(json.dumps({"id": card["id"], "version": card["version"], "used_at": now()}) + "\n")
 
 
-def new(g, spec, replaces=None):
+def new(g, spec, replaces=None, by=None):
     import rules
     bad = problems(spec) or facts(spec, g) or rules.plan_problems(spec)
     if bad:
@@ -401,7 +401,7 @@ def new(g, spec, replaces=None):
         if open_same:
             return {"problems": [f"Card {open_same[0]['id']} ({spec['kind']}) still waits for the user. Change it with --replaces {open_same[0]['id']}, or wait for the answer."]}
         cid, version = f"c{max([int(k[1:]) for k in all_cards] or [0]) + 1}", 1
-    card = {**spec, "id": cid, "version": version, "hash": card_hash(spec["exact"]), "at": now()}
+    card = {**spec, "id": cid, "version": version, "hash": card_hash(spec["exact"]), "at": now(), **({"by": f"agent:{by}"} if by else {})}
     (g / "cards").mkdir(exist_ok=True)
     (g / "cards" / f"{cid}.v{version}.json").write_text(json.dumps(card, indent=1, ensure_ascii=False) + "\n")
     return {"id": cid, "version": version, "hash": card["hash"], "kind": spec["kind"], "title": spec["title"]}
@@ -744,7 +744,11 @@ DATA_EXT = r"(?:json|ya?ml|toml|ini|txt|conf|cfg|properties|xml|csv|env|key|pem|
 CRED_DIR = re.compile(r"""(?:^|[\s/'"=<>(:,])(credentials/[^\s'";|&)<>]+)""", re.I)
 SECRET_NAME = re.compile(rf"""(?:^|[\s/'"=<>(:,])([\w.-]*(?:secret|credential)[\w.-]*\.{DATA_EXT})(?=$|[\s'";|&)<>])""", re.I)
 NOT_PRIVATE = re.compile(r"\.(?:example|sample|template)\b", re.I)
-ENV_WHY = ("Environment files are not opened in this task, nor any file in a credentials folder or a data file named for a secret or a credential. "
+KEY_FILE = re.compile(r"""(?:^|[\s/'"=])([\w-][\w.-]*\.(?:pem|key|gpg|p12|pfx|jks|keystore|tfvars)|id_(?:rsa|dsa|ecdsa|ed25519)[\w.-]*"""
+                      r"""|\.(?:npmrc|netrc|pgpass|ssh|aws|gnupg)|kubeconfig)(?=$|[\s/'";|&)<>])""", re.I)
+SAMPLE_END = re.compile(r"\.(?:example|sample|template)(?:\.(?:ya?ml|json|toml|ini|conf|cfg|txt))?$", re.I)
+ENV_WHY = ("Environment files are not opened in this task, nor any file in a credentials folder, a data file named for a secret or a credential, "
+           "or a key file (.pem, .key, id_rsa and the like, or anything in .ssh, .aws or .gnupg). "
            "Values reach a command only through the task's saved secrets, with the use_secret tool. "
            "You may check that the file is there (ls, test -e), nothing more.")
 SEARCH_HOW = ("Search a folder that holds none, or say which files to search (grep --include='*.ts', rg -g '*.ts', the Grep tool's glob), "
@@ -759,7 +763,8 @@ def env_file(text):
     text = str(text)
     return next((m[1] for m in ENV_FILE.finditer(text) if not re.search(r"\.(example|sample|template)\b", m[1], re.I)), None) \
         or next((m[1] for m in CRED_DIR.finditer(text)), None) \
-        or next((m[1] for m in SECRET_NAME.finditer(text) if not NOT_PRIVATE.search(m[1])), None)
+        or next((m[1] for m in SECRET_NAME.finditer(text) if not NOT_PRIVATE.search(m[1])), None) \
+        or next((m[1] for m in KEY_FILE.finditer(text) if not SAMPLE_END.search(m[1])), None)
 
 
 def braces(word):
@@ -1223,7 +1228,8 @@ def main(argv):
     cmd, g = argv[1], Path(argv[2])
     if cmd == "new":
         rest = argv[4:]
-        out = new(g, json.loads(Path(argv[3]).read_text()), rest[rest.index("--replaces") + 1] if "--replaces" in rest else None)
+        after = lambda flag: rest[rest.index(flag) + 1] if flag in rest else None
+        out = new(g, json.loads(Path(argv[3]).read_text()), after("--replaces"), after("--by"))
         print(json.dumps(out, ensure_ascii=False))
         return 1 if "problems" in out else 0
     if cmd == "plan-spec":

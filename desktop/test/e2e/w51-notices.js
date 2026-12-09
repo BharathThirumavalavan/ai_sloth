@@ -48,18 +48,6 @@ module.exports = (step, T) => {
     await T.js('Panel.toggle(false)');
   });
 
-  step('W51 a very long coordinator message is cut with a Trimmed note; Show all opens the rest', async () => {
-    await T.js(`go('chat'); const el = buildItem({ type: 'said', at: new Date().toISOString(), text: Array.from({ length: 80 }, (_, i) => 'Line ' + (i + 1)).join('\\n\\n') }).el; el.id = 'w51-long'; $('#items').append(el); el.scrollIntoView({ block: 'end' }); return 1`);
-    await T.until('the Trimmed note', `!document.querySelector('#w51-long .trim-foot').hidden`);
-    const cut = await T.js(`const b = document.querySelector('#w51-long .note-body'); return b.scrollHeight > b.clientHeight`);
-    assert.equal(cut, true, 'the body is cut');
-    await T.js(`document.querySelector('#w51-long .trim-foot').scrollIntoView({ block: 'center' }); return 1`);
-    await T.shot('w51-trimmed');
-    await press('#w51-long .trim-foot button', 'Show all');
-    await T.until('the whole message', `!document.querySelector('#w51-long .note-body').classList.contains('trimmed') && document.querySelector('#w51-long .trim-foot button').textContent === 'Show less'`);
-    await T.js(`document.querySelector('#w51-long').remove(); return 1`);
-  });
-
   step('W51 a rebase stopped on a conflict: Merge Changes lists the file marked !, the box holds the replayed commit\'s message, the button says Continue', async () => {
     const { execFileSync } = require('node:child_process');
     const git = (...a) => execFileSync('git', ['-C', T.fx.repo, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();

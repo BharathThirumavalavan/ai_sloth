@@ -525,7 +525,7 @@ function repoRow(repo, shown, depth = 0) {
 
 function messageField(repo) {
   const field = SC.fields[repo.repo] ||= M3.textField({ variant: 'filled', grow: true, onInput: (v) => { SC.message[repo.repo] = v; } });
-  Object.assign(field.input, { id: 'scm-message', placeholder: `Message (Ctrl+Enter to commit on ${repo.branch})`, ariaLabel: 'Commit message', value: SC.message[repo.repo] || '',
+  Object.assign(field.input, { id: 'scm-message', placeholder: 'Message (Ctrl+Enter to commit)', ariaLabel: 'Commit message', value: SC.message[repo.repo] || '',
     onkeydown: (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitShown(repo); } } });
   return field;
 }

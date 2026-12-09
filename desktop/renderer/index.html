@@ -28,8 +28,12 @@
 
   <aside id="side" aria-label="Side bar">
     <div id="side-head"><span id="side-name"></span><span class="part-tools" data-part="code"><button class="add" id="files-add" aria-label="New File" title="New File in the task's folder"><span class="icon leading-none text-lg" aria-hidden="true">note_add</span></button><button class="add" id="files-folder" aria-label="New Folder" title="New Folder in the task's folder"><span class="icon leading-none text-lg" aria-hidden="true">create_new_folder</span></button><button class="add" id="files-refresh" aria-label="Refresh" title="Refresh the files"><span class="icon leading-none text-lg" aria-hidden="true">refresh</span></button><button class="add" id="files-collapse" aria-label="Collapse Folders" title="Collapse all folders"><span class="icon leading-none text-lg" aria-hidden="true">unfold_less</span></button></span><span class="part-tools" data-part="scm"><button class="add" id="scm-commit" aria-label="Commit" title="Commit"><span class="icon leading-none text-lg" aria-hidden="true">check</span></button><button class="add" id="scm-refresh" aria-label="Refresh" title="Refresh"><span class="icon leading-none text-lg" aria-hidden="true">refresh</span></button><button class="add" id="scm-more" aria-label="More Actions…" title="More Actions…" aria-haspopup="menu"><span class="icon leading-none text-lg" aria-hidden="true">more_horiz</span></button></span></div>
-    <nav id="side-settings" class="st-menu" aria-label="Settings sections"></nav>
+    <nav id="side-settings" class="st-menu" data-area="settings" aria-label="Settings sections"></nav>
     <div id="side-scroll">
+    <section class="group" data-group="chats">
+      <div class="side-title"><button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Sessions</span><span class="fold-sum"></span></button><span class="add" id="chat-new"></span></div>
+      <div class="fold-body pane-body"><div class="fold-inner" id="grp-chats" data-empty="Sloth is the task's main chat; + opens a helper chat."></div></div>
+    </section>
     <section class="group" data-group="steps">
       <button class="fold" aria-expanded="true"><span class="arrow"></span><span class="fold-name">Steps</span><span class="fold-sum"></span></button>
       <div class="fold-body pane-body"><div class="fold-inner" id="grp-steps" data-empty="No steps yet: they show once the task starts."></div></div>
@@ -85,7 +89,7 @@
     <div id="groups" aria-label="Editor groups"></div>
     <div id="panel-sash" class="sash sash-h" role="separator" aria-orientation="horizontal" aria-label="Panel height" title="Drag to resize; double-click for the usual height" hidden></div>
     <section id="panel" aria-label="Panel" hidden>
-      <div id="panel-bar"><div id="panel-tabs" role="tablist" aria-label="Panel"></div><span id="panel-tools" class="head-tools"></span><button type="button" id="panel-close" class="icon-btn" aria-label="Close the panel" title="Close the panel (ctrl+j)"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
+      <div id="panel-bar"><div id="panel-tabs" role="tablist" aria-label="Panel"></div><span id="panel-tools" class="head-tools"></span></div>
       <div id="panel-body"></div>
     </section>
   </div>
@@ -106,6 +110,7 @@
           <div id="chat" tabindex="-1">
           <div id="items"></div>
           <div id="pending"></div>
+          <div id="chat-empty"></div>
           <div id="working" role="status"><span class="dots"><i></i><i></i><i></i></span><span id="working-text"></span></div>
         </div>
         </div>
@@ -166,14 +171,13 @@
   <div id="viewer" hidden><img alt=""><div id="viewer-box"></div></div>
   <div id="tasks" hidden>
     <div id="tasks-box" data-task-area role="dialog" aria-modal="true" aria-label="Tasks">
-      <h2>Tasks</h2>
-      <button type="button" id="tasks-close" class="icon-btn dlg-x" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+      <span id="tasks-head"></span>
       <form id="task-form" autocomplete="off">
         <span class="section-label">New task</span>
         <span id="task-pick"></span>
         <span id="task-preset" aria-label="Preset the new task starts with"></span>
         <span id="task-folder"></span>
-        <input id="task-id" spellcheck="false" maxlength="60" placeholder="id (optional)">
+        <span id="task-id"></span>
         <span id="task-start"></span>
       </form>
       <div id="tasks-said" role="status"></div>
@@ -183,14 +187,6 @@
   </div>
   <div id="secret" hidden></div>
   <div id="member" hidden></div>
-  <div id="secret-view" hidden>
-    <div id="secret-view-box" role="dialog" aria-modal="true" aria-labelledby="sv-name">
-      <h2 id="sv-name"></h2>
-      <button type="button" id="sv-close" class="icon-btn dlg-x" aria-label="Close" title="Close (Esc)"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
-      <dl id="sv-facts"></dl>
-      <div class="buttons" id="sv-buttons"></div>
-    </div>
-  </div>
 </div>
 <footer id="statusbar" aria-label="Status bar"><span id="status" role="status"></span><span id="sb-file-facts" class="px-2 font-sans text-label-small text-on-surface-variant empty:hidden"></span></footer>
 <script src="vendor/motion.js"></script>

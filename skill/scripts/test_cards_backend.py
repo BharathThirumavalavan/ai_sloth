@@ -47,6 +47,23 @@ ok("a card with 5 options is refused", notepad_mcp.card_problems(list("abcde"), 
 ok("a card with 1 option is refused", notepad_mcp.card_problems(["a"], None) != [])
 ok("a recommendation that is not an option is refused", notepad_mcp.card_problems(["a", "b"], "c") != [])
 ok("2 to 4 options with no recommendation pass", notepad_mcp.card_problems(["a", "b", "c", "d"], None) == [])
+ok("a question card with no context is refused, naming all three things to add",
+   notepad_mcp.put_card(G, "builder", "cases", "Are these the cases?", {}, ["Yes", "No"]) == (False, (
+       'A question card says what it is about, why it is asked and what each answer changes. Add about: what the question is about and where the user sees it, '
+       'as "The 5 cases for the retry bug, listed on this card"; why: why you ask it now, as "Testing checks only the cases you approve"; '
+       "changes: one line per option, in the options' order, saying what that answer changes. Then send the card again.")))
+ok("changes must give one line per option", "Add changes:" in notepad_mcp.put_card(G, "builder", "cases", "Q?", {}, ["Yes", "No"],
+                                                                                  context={"about": "a", "why": "b", "changes": ["only one"]})[1])
+ok("a refused card leaves nothing behind", not list((G / "ask-cards").glob("a*.json")))
+CONTEXT = {"about": " The 2 cases on this card ", "why": "Testing checks only approved cases", "changes": ["They are saved", "Nothing is saved"]}
+step_body = {"action": "remove", "step_id": "review", "after": None, "reason": "r"}
+done, said = notepad_mcp.put_card(G, "builder", "step_change", "Q?", step_body, ["Remove it", "Keep the steps as they are"], context=CONTEXT)
+ok("with about, why and one change per option it is put up, trimmed",
+   done and {k: card("a1")[k] for k in ("about", "why", "changes")} == {**CONTEXT, "about": "The 2 cases on this card"})
+(G / "ask-cards" / "a1.json").write_text(json.dumps({k: v for k, v in card("a1").items() if k not in ("about", "why", "changes")}))
+ok("a card stored before context existed is still answered", notepad_mcp.answer_card(G, "a1", 2)[0] and card("a1")["answer"]["option"] == 2)
+for f in (G / "ask-cards").iterdir():
+    f.unlink()
 
 pb = dict(request="skip the tests", wrong="no check", why="the step's goal is working code", better="write one test",
           cost_of_request="bugs later", cost_of_better="ten minutes")

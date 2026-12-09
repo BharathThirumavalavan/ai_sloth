@@ -208,26 +208,38 @@ def progress(kind: str) -> list:
 
 
 cases = [{"title": f"case {i}", "input": f"in {i}", "expected": f"out {i}"} for i in range(1, 6)]
-ok("cases_card refuses a case with a field missing", not call("cases_card", cases=[{"title": "x", "input": "y"}])[0])
-done, said = call("cases_card", cases=cases)
+ASK = {"about": "The 5 cases for the retry bug, listed on this card", "why": "Testing checks only the cases you approve"}
+ok("cases_card refuses a case with a field missing", not call("cases_card", cases=[{"title": "x", "input": "y"}], **ASK)[0])
+before_cards = len(list((G / "ask-cards").glob("a*.json")))
+done, said = call("cases_card", cases=cases, about=" ")
+ok("cases_card with no about or why is refused, saying what to add, and puts up no card",
+   not done and said.startswith("A question card says what it is about, why it is asked and what each answer changes. Add about: ")
+   and "; why: why you ask it now" in said and "changes:" not in said and said.endswith("Then send the card again.")
+   and len(list((G / "ask-cards").glob("a*.json"))) == before_cards)
+done, said = call("cases_card", cases=cases, **ASK)
 cid, c = newest_card()
 ok("cases_card keeps every case and shows the first 4 (the rest behind Show N more), nothing picked, no recommendation",
    done and (len(c["body"]["cases"]), c["body"]["show"]) == (5, 4)
    and c["options"] == ["Approve the cases", "Change them"] and "recommended" not in c and c["answer"] is None)
+ok("the card carries what it is about, why, and what each answer changes",
+   (c["about"], c["why"]) == (ASK["about"], ASK["why"]) and len(c["changes"]) == 2 and c["changes"][0].startswith("The cases are saved"))
 ok("asking for changes saves nothing", notepad_mcp.answer_card(G, cid, 2, "add a timeout case")
    == (True, "The user asks for changes to the cases: add a timeout case.") and progress("case") == [])
-call("cases_card", cases=cases[:3])
+call("cases_card", cases=cases[:3], **ASK)
 done, said = notepad_mcp.answer_card(G, newest_card()[0], 1)
 ok("approved cases become progress items of kind case", done and progress("case") == [{"title": f"case {i}", "note": f"in {i} -> out {i}"} for i in (1, 2, 3)])
 
 ways = [{"name": "Retry in the client", "how": "wrap fetch", "cost": "small"}, {"name": "Retry in a queue", "how": "a job queue", "cost": "large"}]
-plan = {"ways": ways, "files": [{"address": "file:app/a.py#L2", "why": "the call"}], "slices": [{"title": "first retry", "cases": ["case 1"]}]}
+plan = {"ways": ways, "files": [{"address": "file:app/a.py#L2", "why": "the call"}], "slices": [{"title": "first retry", "cases": ["case 1"]}],
+        "about": "Two ways to retry the upload, listed on this card", "why": "Building starts only on the way you pick"}
 ok("plan_card refuses a recommendation that is not a way", not call("plan_card", **plan, recommended="Other")[0])
 ok("plan_card refuses 5 ways: each way is an answer", "4 answers at most" in call("plan_card", **{**plan, "ways": ways * 3})[1])
+ok("plan_card with no why is refused, naming why", "Add why: " in call("plan_card", **{**plan, "why": ""})[1])
 call("plan_card", **plan)
 c = newest_card()[1]
 ok("plan_card with no recommendation recommends nothing; each way is an option, then Change it",
    "recommended" not in c and c["options"] == ["Go with Retry in the client", "Go with Retry in a queue", "Change it"])
+ok("each plan option says what it changes", len(c["changes"]) == 3 and "Retry in a queue (large)" in c["changes"][1] and c["changes"][2].startswith("Nothing is saved"))
 call("plan_card", **plan, recommended="Retry in the client")
 cid, c = newest_card()
 ok("a real recommendation is shown as one", c["recommended"] == "Go with Retry in the client")

@@ -45,18 +45,17 @@ function shellPanelTab(name) {
   if (!Panel.has(id)) {
     Panel.register({ id, title: shellTitle(name, n), icon: 'terminal', order: 20 + (prefs.shellOrder?.[shellKey(name)] ?? (n || 10000)), drag: true, close: () => closeShell(name),
       toolbar: (el) => el.append(withId(M3.iconButton({ icon: 'edit', label: 'Rename the terminal', onClick: () => renameShell(name) }), 'shell-rename')),
-      mount: (el) => el.append(shellBox(name)) });
+      mount: (el) => moveInto(el, shellBox(name)) });
   }
   return id;
 }
 const shellParts = new Map();
-const shellBox = (name) => shellParts.get(name) || shellParts.set(name, h('div', { class: 'flex min-h-0 flex-1 flex-col', 'data-shell-box': name }, shellNote(name), termFrame(name))).get(name);
-Tabs.register('shell', { view: 'shell', glyph: 'terminal', name: (t) => shellTitle(t.name), icon: () => M3.icon('terminal', { size: 16 }),
+const shellBox = (name) => shellParts.get(name) || shellParts.set(name, h('div', { class: 'flex min-h-0 flex-1 flex-col', 'data-shell-box': name }, shellNote(name), termFrame(name))).get(name);Tabs.register('shell', { view: 'shell', glyph: 'terminal', name: (t) => shellTitle(t.name), icon: () => M3.icon('terminal', { size: 16 }),
   title: (t) => `${shellTitle(t.name)}: ${t.name.startsWith(RUN_PREFIX) ? 'a terminal a session opened' : 'a terminal in the task\'s folder'}`,
   text: (t) => frameOf(t.name)?.contentWindow.termText?.(),
   paint: (t, { host }) => {
     const box = shellBox(t.name);
-    if (box.parentElement !== host) host.append(box);
+    if (box.parentElement !== host) moveInto(host, box);
     for (const el of host.children) el.style.display = el === box ? '' : 'none';
     for (const g of G.values()) for (const el of g.body.children) if (el !== host && el._tab === t.key) el._tab = null;
   } });
@@ -73,10 +72,12 @@ function forgetShell(name) {
 }
 async function bringShellsBack() {
   const live = await api.shells.list(), mine = shellKey('');
+  if (!live) { shellsBack = null; return; }
   const lost = [...new Set([...Object.keys(prefs.shellNames || {}).filter((k) => k.startsWith(mine)).map((k) => k.slice(mine.length)), ...shellsIn(S.layout)])]
     .filter((n) => n.startsWith(SHELL_PREFIX) && !live.includes(n));
   for (const old of lost) {
-    const folder = prefs.shellFolders?.[shellKey(old)] ?? null, r = await shellOp(api.shells.add(folder));
+    let folder = prefs.shellFolders?.[shellKey(old)] ?? null, r = await shellOp(api.shells.add(folder));
+    if (!r.ok && folder != null) { folder = null; r = await shellOp(api.shells.add(null)); }
     if (!r.ok) continue;
     prefs.shellNames = { ...prefs.shellNames, [shellKey(r.name)]: shellTitle(old) };
     prefs.shellFolders = { ...prefs.shellFolders, [shellKey(r.name)]: folder };
@@ -86,14 +87,14 @@ async function bringShellsBack() {
   }
 }
 function shellToEditor(name, gid, at) {
-  S.terms.delete(name);
+  moveInto($('#pages'), shellBox(name));
   Panel.unregister(shellId(name));
   const key = shellTab(name).key;
   setLayout(Layout.move(Layout.open(S.layout, shellTab(name), { group: gid }), key, gid, gid, at));
 }
 function shellToPanel(name, before) {
   const g = Layout.groupOf(S.layout, shellTab(name).key);
-  if (g) S.terms.delete(name);
+  if (g) moveInto($('#pages'), shellBox(name));
   shellPanelTab(name);
   if (before !== name) {
     const list = shellTabs().map(shellName).filter((n) => n !== name), at = list.indexOf(before);
@@ -105,12 +106,21 @@ function shellToPanel(name, before) {
   if (g) setLayout(Layout.close(S.layout, g.id, shellTab(name).key));
   Panel.show(shellId(name));
 }
-let shellsSynced = false, shellsBusy = 0, shellsChanged = 0, shellsHeld = null, shellsBack = null;
-const shellOp = async (p) => { shellsBusy++; try { return await p; } finally { shellsBusy--; shellsChanged++; } };
+let shellsSynced = false, shellsBusy = 0, shellsChanged = 0, shellsHeld = null, shellsBack = null, shellsAgain = false;
+const shellOp = async (p) => {
+  shellsBusy++;
+  try { return await p; } finally {
+    shellsBusy--;
+    shellsChanged++;
+    if (!shellsBusy && shellsAgain) { shellsAgain = false; syncShells(); }
+  }
+};
 async function syncShells() {
   if (S.layout) await (shellsBack ||= bringShellsBack());
-  const at = shellsChanged, names = await api.shells.list();
-  if (shellsBusy || at !== shellsChanged || !S.layout) return;
+  let at, names;
+  do { at = shellsChanged; names = await api.shells.list(); } while (names && !shellsBusy && at !== shellsChanged);
+  if (!names || !S.layout) return;
+  if (shellsBusy) { shellsAgain = true; return; }
   const mine = shellKey('');
   for (const k of Object.keys(prefs.shellNames || {})) if (k.startsWith(mine) && !names.includes(k.slice(mine.length))) forgetShell(k.slice(mine.length));
   let l = S.layout;
@@ -156,7 +166,9 @@ function toggleTerminal() {
   return id ? Panel.show(id) : openShell();
 }
 const termFrame = (name) => h('iframe', { title: `The ${name}'s own terminal`, 'data-term': name, class: 'min-h-0 w-full flex-1 border-0 bg-surface-container-lowest', hidden: true,
-  onload: () => { if (S.terms.has(name)) attachTerm(name); } });
+  onload: () => { if (S.terms.has(name) || termsKept().includes(name)) attachTerm(name); } });
+const termsKept = () => [...new Set([...shellsIn(S.layout), ...shellTabs().map(shellName),
+  ...[...document.querySelectorAll('#page-session iframe[data-term]')].map((f) => f.dataset.term).filter(isSession)])];
 
 function syncPeekTabs() {
   const names = Object.keys(S.team?.team || {});
@@ -184,7 +196,7 @@ function paintHelpers(role, host) {
     model && h('span', { class: 'text-label-medium text-on-surface-variant', text: model }),
     M3.statusBadge({ role: running ? 'info' : kid ? 'success' : 'neutral', label: running ? 'running' : kid ? 'done' : 'idle', icon: null, small: true }));
   host.replaceChildren(h('div', { class: 'flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto bg-surface p-4 font-sans' },
-    row(step?.name || capital(role), modelName(m?.model), m?.state === 'working'), helpersOf(role).map((x) => row(x.what, null, x.running, true))));
+    row(step?.name || roleSource(role), modelName(m?.model), m?.state === 'working'), helpersOf(role).map((x) => row(x.what, null, x.running, true))));
 }
 Tabs.register('helpers', { view: 'helpers', glyph: 'account_tree', name: () => 'Helpers', title: (t) => `The helper agents the ${t.role} started`,
   icon: () => M3.icon('account_tree', { size: 16 }), paint: (t, { host }) => paintHelpers(t.role, host) });
@@ -195,9 +207,16 @@ const frameOf = (name) => document.querySelector(`iframe[data-term="${CSS.escape
 function syncTerms() {
   if (!S.layout) return;
   shellsClosed();
-  const session = watchingSession() && isSession(S.role) ? S.role : null, want = [session, shellShown(), ...shownShells()].filter(Boolean);
+  const session = watchingSession() && isSession(S.role) ? S.role : null, shown = [session, shellShown(), ...shownShells()].filter(Boolean);
   if (session && !frameOf(session)) $('#page-session').insertBefore(termFrame(session), sayBox);
+  const want = [...new Set([...shown, ...termsKept()])];
+  for (const [name, t] of S.terms) if (t.over && isSession(name) && S.team.team[name].state !== 'stopped' && Date.now() - t.over > 2000) S.terms.delete(name);
   for (const name of [...S.terms.keys()]) if (!want.includes(name)) { S.terms.delete(name); api.term.close(name); }
+  for (const name of shown) {
+    if (S.termsShown.includes(name) || name === S.termQuiet) continue;
+    if (S.terms.get(name)?.live) frameOf(name)?.contentWindow?.termFocus?.(); else S.termFocus = name;
+  }
+  S.termsShown = shown;
   for (const name of want) if (!S.terms.has(name)) attachTerm(name);
   paintTerms();
 }
@@ -206,7 +225,6 @@ async function attachTerm(name) {
   const frame = frameOf(name), mine = { live: false };
   if (!frame) return;
   S.terms.set(name, mine);
-  if (S.termQuiet !== name) S.termFocus = name;
   if (!frame.getAttribute('src')) frame.src = 'term.html';
   const w = frame.contentWindow;
   if (!w?.termWrite) return;
@@ -214,7 +232,7 @@ async function attachTerm(name) {
   w.onTermInput = (d) => api.term.input(name, d);
   w.onTermSize = (cols, rows) => api.term.size(name, cols, rows);
   w.onTermLink = (uri) => { if (/^https?:\/\//i.test(uri)) api.open(uri); };
-  if (!(await api.term.open(name, ...w.termSize()))?.ok) { mine.over = true; paintTerms(); }
+  if (!(await api.term.open(name, ...w.termSize()))?.ok) { mine.over = Date.now(); paintTerms(); }
 }
 
 function paintTerms() {
@@ -290,7 +308,7 @@ function resumeCard(role, model) {
     refreshTeam();
   };
   return withId(h('div', { class: 'flex h-10 w-full items-center gap-3 font-sans text-body-large text-on-surface' },
-    M3.icon('stop_circle', { size: 20 }), h('span', { class: 'min-w-0 flex-1 truncate', text: `${capital(role)} is stopped` }), pick,
+    M3.icon('stop_circle', { size: 20 }), h('span', { class: 'min-w-0 flex-1 truncate', text: `${roleSource(role)} is stopped` }), pick,
     M3.button({ label: 'Resume', icon: 'play_arrow', onClick: resume })), 'resume-card');
 }
 
@@ -381,7 +399,7 @@ function wirePeek() {
   });
   api.term.onEnd((name) => {
     const t = S.terms.get(name);
-    if (t) { Object.assign(t, { live: false, over: true }); paintTerms(); }
+    if (t) { Object.assign(t, { live: false, over: Date.now() }); paintTerms(); }
     if (name.startsWith(SHELL_PREFIX) || name.startsWith(RUN_PREFIX)) syncShells();
   });
   $('#page-session').addEventListener('keydown', (e) => {

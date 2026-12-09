@@ -35,7 +35,7 @@
 
   function textField({ label, value = '', placeholder, icon: name, rows = 1, grow = false, mono = false, maxlength, variant = 'outlined', onInput } = {}) {
     const filled = variant === 'filled', heading = variant === 'heading', inline = variant === 'inline';
-    const look = filled ? 'border-0 bg-transparent p-0 placeholder:text-on-surface-variant/70' : inline ? 'h-6 rounded-extra-small border-0 bg-surface px-1 outline-1 outline-solid outline-primary' : heading ? 'border-0 bg-transparent px-0 py-1 placeholder:text-on-surface-variant'
+    const look = filled ? 'border-0 bg-transparent p-0 placeholder:text-on-surface-variant/70' : inline ? 'h-6 rounded-extra-small border-0 bg-surface px-1 outline-1 outline-solid outline-primary' : heading ? 'border-0 bg-transparent px-0 py-1 text-ellipsis placeholder:text-on-surface-variant'
       : `rounded-extra-small border border-outline bg-transparent px-3 py-2 placeholder:text-on-surface-variant hover:border-on-surface focus:border-primary focus:outline-1 focus:outline-primary ${name ? 'pr-10' : ''}`;
     const input = h(rows > 1 || grow ? 'textarea' : 'input', { rows: grow ? '1' : rows > 1 ? String(rows) : null, placeholder, maxlength, spellcheck: 'false', 'aria-label': label || placeholder,
       class: `box-border w-full text-on-surface ${inline ? '' : 'outline-none '}${look} ${mono ? 'font-mono text-code' : inline ? 'font-sans text-label-large' : heading ? 'font-sans text-headline-medium-emphasized' : 'font-sans text-body-large'} ${rows > 1 || grow ? 'resize-none' : ''} ${grow ? 'field-sizing-content max-h-30 overflow-y-auto placeholder:truncate placeholder-shown:max-h-5 placeholder-shown:overflow-hidden' : ''}` });

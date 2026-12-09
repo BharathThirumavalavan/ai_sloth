@@ -15,18 +15,24 @@ module.exports = (step, T) => {
     await T.until('the folder and the branch show', `!!document.getElementById('sb-folder') && !!document.getElementById('sb-branch')`, 15000);
     assert.equal(await text('sb-folder'), path.basename(fx.repo), 'the task folder\'s name');
     assert.equal(await text('sb-branch'), `fork_right${path.basename(fx.repo)}/master`, 'the repository and its branch, after the icon');
+    // a real refresh landing later would replace the fake repositories; a newer one makes any older answer dropped
+    await T.until('no Source Control or team refresh waiting', '!changedPending && !changedRunning && !S.busy.team');
+    await T.js('return Scm.refreshCached()');
     await T.js(`SC.repos = ['a', 'b', 'c', 'd', 'e'].map((n) => ({ repo: '/r/' + n, name: n, branch: 'main', files: [], staged: [] })); Statusbar.paintBar(); return 1`);
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#statusbar [id^="sb-branch"]')].map((e) => e.textContent)`), ['a', 'b', 'c', 'd', 'e'].map((n) => `fork_right${n}/main`), 'up to five repositories, each its own item');
     await T.js(`SC.repos[1].branch = 'pla-2394-agent-studio-macrolaundry-5-minute-agent-ran-172'; Statusbar.paintBar(); return 1`);
     assert.deepEqual(await T.js(`const s = document.querySelector('#sb-branch-1 .truncate'); return [s.scrollWidth > s.clientWidth, s.title]`), [true, 'b/pla-2394-agent-studio-macrolaundry-5-minute-agent-ran-172'], 'a long branch cut with "…", whole on hover');
     await T.click('#sb-branch-2');
     await T.until('a repository\'s item opens Source Control on it', `document.body.dataset.sec === 'scm' && prefs.scmRepo === '/r/c'`);
+    assert.deepEqual(await T.js(`const c = (id) => getComputedStyle(document.getElementById(id)).color; return ['sb-branch', 'sb-branch-1', 'sb-branch-2'].map((id) => c(id) === c('sb-folder'))`),
+      [true, true, true], 'the branches keep the status bar\'s text colour, whichever sidebar tab is open');
     await T.js(`SC.repos = [...SC.repos, { repo: '/r/f', name: 'f', branch: 'main', files: [], staged: [] }]; Statusbar.paintBar(); return 1`);
     assert.deepEqual(await T.js(`return [...document.querySelectorAll('#statusbar [id^="sb-branch"]')].map((e) => e.id + ' ' + e.textContent)`), ['sb-branches fork_right6 branches'], 'more than five: one item, how many branches');
     await T.click('#sb-branches');
     await T.until('a menu of all six', `document.querySelectorAll('[role=menu] [role=menuitem]').length === 6`);
     await T.shot('w23-branches');
     await T.js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return Scm.refresh()`);
+    await T.until('the real repository back', `!!document.getElementById('sb-branch') && !document.getElementById('sb-branches')`);
     await wait('no comment errors left', async () => (await text('sb-problems')) === said(await errorsNow()));
     assert.deepEqual([await text('sb-board'), await text('sb-limits')], [null, null],'nothing to show, nothing drawn: never a made-up number');
     assert.ok((await text('step-chip')).length > 0, 'the step');

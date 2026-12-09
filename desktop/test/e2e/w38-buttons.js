@@ -87,7 +87,7 @@ module.exports = (step, T) => {
     // a box scrolled that does not hold the control (scrolling the control into view is the test's own)
     addEventListener('scroll', (e) => { if (clicked && e.target.nodeType === 1 && !e.target.contains(clicked)) scrolled = true; }, true);
     function surfaces() {
-      return [...document.querySelectorAll('[role=menu], [role=listbox], dialog[open], [role=dialog], #tasks, #secret, #member, #secret-view, #mode, #help, #viewer, #links-panel')]
+      return [...document.querySelectorAll('[role=menu], [role=listbox], dialog[open], [role=dialog], #tasks, #secret, #member, #mode, #help, #viewer, #links-panel')]
         .filter((el) => shown(el)).map(pathOf);
     }
     const beyondLayout = () => JSON.stringify(Object.entries(localStorage).map(([k, v]) => (k === 'sloth-prefs' ? [k, { ...JSON.parse(v), layout: null, sideTab: null, side: null }] : [k, v])));
@@ -144,7 +144,7 @@ module.exports = (step, T) => {
   async function base() {
     for (let i = 0; i < 2; i++) { T.key('Escape'); await T.sleep(40); }
     await js(`document.querySelectorAll('dialog[open]').forEach((d) => d.close());
-      for (const f of [toggleTasks, toggleMode, toggleHelp, toggleSecret, toggleMember, toggleSecretView, toggleLinks]) { try { f(false); } catch {} }
+      for (const f of [toggleTasks, toggleMode, toggleHelp, toggleSecret, toggleMember, toggleLinks]) { try { f(false); } catch {} }
       document.getElementById('viewer').hidden = true;
       try { if (Board.isOpen()) Board.toggle(false); } catch {}
       document.querySelectorAll('body > [role=menu]').forEach((m) => m.remove());
@@ -334,7 +334,7 @@ module.exports = (step, T) => {
     await js(`setLayout(Layout.layoutOf(null))`);
     const split = '#doc-head .group-actions [data-action="split"]';
     await T.until('the chat alone', `Layout.group(S.layout, S.layout.focus)?.tabs.length === 1 && !!document.querySelector(${JSON.stringify(split)})`);
-    assert.deepEqual([await js(`return document.querySelector(${JSON.stringify(split)}).disabled`), await tipOf(split)], [true, 'Split Right: Chat is the only tab here, so it stays']);
+    assert.deepEqual([await js(`return document.querySelector(${JSON.stringify(split)}).disabled`), await tipOf(split)], [true, 'Split Right: Sloth is the only tab here, so it stays']);
     await js(`openFile('app/reminders.js', null, { preview: false })`);
     await T.until('a file beside it, Split Right on', `document.querySelector(${JSON.stringify(split)})?.disabled === false`, 10000);
     assert.equal(await tipOf(split), 'Split Right (ctrl+\\)');

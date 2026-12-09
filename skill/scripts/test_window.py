@@ -43,7 +43,7 @@ git("add", "-A")
 git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "init")
 (G / "talk-sent.jsonl").write_text(json.dumps({"at": "2026-11-28T10:00:00Z", "text": "are the links done?"}) + "\n")
 call = lambda role, tool, **a: notepad_mcp.call(str(HERE / "group.sh"), G.name, role, tool, a)
-NOTE = "**Job links in reminder emails: tested**\n**What happened:**\n- The fix is tested: 4 of 4 cases pass.\n**Nothing needed**"
+NOTE = "Job links in reminder emails are tested: 4 of 4 cases pass\n- The fix is on this machine only."
 inbox = lambda: [json.loads(line) for line in (G / "inbox.jsonl").read_text().splitlines()] if (G / "inbox.jsonl").exists() else []
 
 ok("W0 the window tools are listed (lint_repo among them), with add_comment and add_doc on the same code; list_comments is gone",
@@ -52,9 +52,9 @@ ok("W0 the window tools are listed (lint_repo among them), with add_comment and 
 
 got = call("coordinator", "send_message", text=NOTE, reply_to="u1")
 ok("W1 send_message: a note in the chat that answers u1; the answer is a short line naming it",
-   got == (True, "Sent message n1") and inbox()[-1]["re"] == 1 and inbox()[-1]["text"].startswith("**Job links"))
-ok("W1b send_message: a note that fails the note checks, or a reply_to that is no user message in the chat, is refused",
-   not call("coordinator", "send_message", text="done")[0] and len(inbox()) == 1
+   got == (True, "Sent message n1") and inbox()[-1]["re"] == 1 and inbox()[-1]["text"].startswith("Job links"))
+ok("W1b send_message: a question to the user outside the question card, or a reply_to that is no user message, is refused",
+   not call("coordinator", "send_message", text="Which colour should the button be?")[0] and len(inbox()) == 1
    and call("coordinator", "send_message", text=NOTE, reply_to="n1") == (False, "reply_to is a message of the user's in the chat, as u12; n1 is not one."))
 
 got = call("coordinator", "send_diagram", mermaid="flowchart TD\n  job[Job] --> mail[Email]", caption=NOTE)
@@ -281,6 +281,66 @@ ok("T9 the guard: hc send and keys reach sessions only, not a terminal a session
 ok("T10 the hook judges open_terminal's command as Bash; no command is fine",
    "card the user approved" in (cards.refuse(G, G.name, "group.sh", "mcp__notepad__open_terminal", {"name": "x", "command": "git push"}, str(W)) or "")
    and cards.refuse(G, G.name, "group.sh", "mcp__notepad__open_terminal", {"name": "x"}, str(W)) is None)
+
+n0 = len(inbox())
+ASK = {"question": "Which reminders get the job link: emails only, or emails and texts?",
+       "why": "Texts cost per message.",
+       "changes": "Emails only: texts stay as they are. Emails and texts: every reminder carries the link.",
+       "if_no_answer": "Emails only.", "choices": ["Emails only", "Emails and texts"], "answer": "one"}
+got = call("coordinator", "send_message", ask=ASK,
+           text="The job link works in emails; one question for you, on the card below.")
+ok("W20 send_message with ask: a question note whose card fields, what happens with no answer and choices are stored on the record",
+   got == (True, f"Sent message n{n0 + 1}") and inbox()[-1]["kind"] == "question"
+   and inbox()[-1]["ask"] == {k: ASK[k] for k in ("question", "why", "changes", "if_no_answer")}
+   and inbox()[-1]["answer"] == {"type": "one", "choices": ["Emails only", "Emails and texts"]})
+bad = call("coordinator", "send_message", text="One question for you, on the card below.",
+           ask={"question": "Which reminders?"})
+ok("W20b send_message with ask: a card without why, what it changes or what happens with no answer is sent, with a hint naming each",
+   bad == (True, f"Sent message n{n0 + 2}\nHint: the card has no --why --changes --if-no-answer. The user often decides "
+           "faster seeing why you ask, what each answer changes and what happens with no answer."))
+back = call("coordinator", "send_message", text="Done, see above.")
+ok("W20c send_message: a note that points back is sent, with a hint", back[0] and "\nHint: " in back[1])
+LONG = "The retry fix is built and tested. Great question!\n" + "\n".join(
+    f"- Step {i} of the retry runs and its log line is written." for i in range(40))
+got = call("coordinator", "send_message", text=LONG)
+ok("W21 a long message with no headings and a filler phrase is sent with no hint about its form",
+   got == (True, f"Sent message n{n0 + 4}") and len(inbox()) == n0 + 4)
+OLD = {**{k: v for k, v in ASK.items() if k != "if_no_answer"}, "default": "Emails only."}
+got = call("coordinator", "send_message", ask=OLD, text="The job link works in emails; one question for you, on the card below.")
+ok("W22 an old caller's ask.default is taken as what happens with no answer",
+   got[0] and inbox()[-1]["ask"]["if_no_answer"] == "Emails only." and "default" not in inbox()[-1]["ask"])
+n1 = len(inbox())
+for outcome in ("I commit and push the fix.", "I open a pull request for it.", "I edit the file past the guard."):
+    got = call("coordinator", "send_message", ask={**ASK, "if_no_answer": outcome}, text="One question for you, on the card below.")
+    ok(f"W23 a card whose no-answer outcome needs the user's yes is refused, saying it waits: {outcome}",
+       not got[0] and "With no answer, the card would commit, push, open a pull request or edit past the guard" in got[1]
+       and "it waits for your answer" in got[1] and len(inbox()) == n1)
+got = call("coordinator", "send_message", ask={**ASK, "if_no_answer": "Nothing is committed or pushed; it waits for your answer."},
+           text="One question for you, on the card below.")
+ok("W23b a card whose no-answer outcome waits for the user passes", got[0] and len(inbox()) == n1 + 1)
+BAR = {"type": "chart", "question": "Which lookup is slowest?", "title": "Custom fields take most of the time",
+       "summary": "Custom fields take 1,840 ms, far more than the other two lookups.", "tag": "illustrative", "mark": "bar",
+       "data": {"values": [{"part": "Job", "ms": 120}, {"part": "Custom fields", "ms": 1840}, {"part": "Customer", "ms": 310}]},
+       "encoding": {"x": {"field": "part", "type": "nominal", "title": "Lookup"},
+                    "y": {"field": "ms", "type": "quantitative", "title": "Milliseconds"}}}
+got = call("coordinator", "send_message", text="Custom fields make the reminder slow", chart=BAR)
+ok("W24 send_message with chart: it passes the picture check and is stored on the note as its picture",
+   got == (True, f"Sent message n{n1 + 2}") and inbox()[-1]["picture"] == BAR
+   and not list((G / "notes").glob(".chart-*")))
+got = call("coordinator", "send_message", text="Custom fields make the reminder slow", chart={**BAR, "mark": "pie"})
+ok("W24b a chart the picture check refuses is not sent, with the check's reason",
+   not got[0] and '"mark" must be "bar" or "line".' in got[1] and len(inbox()) == n1 + 2)
+SPEC = {t["name"]: t for t in notepad_mcp.TOOLS}
+ok("W25 each chat tool says when it helps: send_message (text, ask, chart), send_diagram, write_report (with Sources), add_word",
+   "Link what you mention" in SPEC["send_message"]["inputSchema"]["properties"]["text"]["description"]
+   and "Sources" in SPEC["send_message"]["inputSchema"]["properties"]["text"]["description"]
+   and SPEC["send_message"]["inputSchema"]["properties"]["ask"]["description"].startswith("Helps for a decision only the user can make")
+   and SPEC["send_message"]["inputSchema"]["properties"]["chart"]["description"].startswith("Helps when the shape of numbers is the point")
+   and "if_no_answer" in SPEC["send_message"]["inputSchema"]["properties"]["ask"]["properties"]
+   and "Helps when several parts call each other" in SPEC["send_diagram"]["description"]
+   and "Helps when an answer is longer than a screen" in SPEC["write_report"]["description"]
+   and "end it with a Sources list" in SPEC["write_report"]["description"]
+   and "Helps when you need a short name" in SPEC["add_word"]["description"])
 
 print(f"{passed} of {passed + len(failed)} pass")
 sys.exit(1 if failed else 0)

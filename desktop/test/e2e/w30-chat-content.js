@@ -27,11 +27,27 @@ module.exports = (step, T) => {
     await T.js(`go('chat')`);
     await T.until('the note with its table', `!!${noteWith('Every case passed.')}?.querySelector('table')`, 15000);
     assert.deepEqual(await T.js(`const t = ${noteWith('Every case passed.')}.querySelector('table');
-      return [[...t.querySelectorAll('th')].map((c) => c.textContent), [...t.querySelectorAll('tbody tr')].map((r) => [...r.cells].map((c) => c.textContent))]`),
-    [['Case', 'Result', 'Time'], [['429', '✅ passed', '2 s'], ['500', '✅ passed', '1 s'], ['timeout', '✅ passed', '9 s']]], 'the header and the three rows, word for word, a status word with its mark');
+      const chip = (c) => c.querySelector('[data-role]'), said = (c) => (chip(c) ? chip(c).dataset.role + ': ' + chip(c).lastChild.textContent : c.textContent);
+      return [[...t.querySelectorAll('th')].map((c) => c.textContent), [...t.querySelectorAll('tbody tr')].map((r) => [...r.cells].map(said))]`),
+    [['Case', 'Result', 'Time'], [['429', 'success: passed', '2 s'], ['500', 'success: passed', '1 s'], ['timeout', 'success: passed', '9 s']]], 'the header and the three rows, word for word, a status word as a status chip');
     assert.equal(await T.js(`return ${noteWith('Every case passed.')}.textContent.includes('|---')`), false, 'no Markdown pipes left as text');
     await T.js(`${noteWith('Every case passed.')}.scrollIntoView({ block: 'center' })`);
     await T.shot('w30-chat-table');
+  });
+
+  step('w30 a long path in a table cell wraps in its column, so every column of the table shows in the chat column', async () => {
+    const long = '/home/someone/Development/personal/worktree/projects/a/very/deep/folder/alpha-int/src/components/ReminderEmailTechnicianResolver.tsx';
+    ok(tool('coordinator', 'send_message', { text: `**Retry: where each case ran**\n**What happened:**\n- One file per case.\n\n| Case | File | Input | Expected | Result | Time | Owner | Tries |\n|---|---|---|---|---|---|---|---|\n| 429 | ${long} | one drop | sent | passed | 2 s | tester | 3 |\n**Nothing needed**` }));
+    const was = T.win.getContentSize();
+    try {
+      await T.size(1280, 800);
+      await T.js(`go('chat')`);
+      await T.until('the note with its table', `!!${noteWith('One file per case.')}?.querySelector('table')`, 15000);
+      await T.js(`${noteWith('One file per case.')}.scrollIntoView({ block: 'center' })`);
+      assert.deepEqual(await T.js(`const t = ${noteWith('One file per case.')}.querySelector('table'), box = t.closest('.table-scroll');
+        return [box.scrollWidth <= box.clientWidth, t.rows[1].cells[1].getBoundingClientRect().width <= 320]`), [true, true]);
+      await T.shot('w30-chat-table-long-cell');
+    } finally { await T.size(...was); }
   });
 
   step('w30 every Mermaid type the engine accepts draws as a picture in the chat; flowchart, graph, state, class and ER offer Open as whiteboard', async () => {

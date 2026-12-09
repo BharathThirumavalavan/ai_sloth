@@ -22,12 +22,50 @@ test('each line is its own part; table rows and bullets stay together', () => {
   assert.deepEqual(tree[0], ['h4', {}, 'What happened:'], 'a line that is all bold is a section header');
   assert.deepEqual(markdown('**Done** and more')[0][0], 'p', 'bold at the start of a line is not');
   assert.deepEqual(tree[1], ['ul', {}, ['li', {}, 'one'], ['li', {}, 'two']]);
-  assert.deepEqual(tree[2][2], ['table', {}, ['thead', {}, ['tr', {}, ['th', {}, 'A'], ['th', {}, 'B']]], ['tbody', {}, ['tr', {}, ['td', {}, '1'], ['td', {}, '2']]]]);
+  const num = { class: 'num' };
+  assert.deepEqual(tree[2][2], ['table', {}, ['thead', {}, ['tr', {}, ['th', num, 'A'], ['th', num, 'B']]], ['tbody', {}, ['tr', {}, ['td', num, '1'], ['td', num, '2']]]]);
+});
+
+test('a table column of mostly numbers, counts, times or durations is marked num, its header too; a text column is not', () => {
+  const table = markdown('| Suite | Passed | Time | Ends |\n|---|---|---|---|\n| Engine | 37 of 40 | 2.4 s | 14:02 |\n| Backend | 1,286 of 1,286 | 2 min 14 s | 22:00 – 02:10 |\n| Window | none | 41 s | later |')[0][2];
+  const marks = (row) => row.slice(2).map((cell) => cell[1].class || '');
+  assert.deepEqual(marks(table[2][2]), ['', 'num', 'num', 'num'], 'the header follows its column');
+  assert.deepEqual(marks(table[3][2]), ['', 'num', 'num', 'num'], '2 of 3 numbers is mostly numbers');
+  assert.deepEqual(marks(markdown('| Try | Waits |\n|---|---|\n| 1st retry | 2 seconds |\n| 2nd retry | 4 seconds |')[0][2][3][2]), ['', 'num']);
+});
+
+test('a status word after its icon, or alone in a table cell, becomes a status; inside a sentence it stays a word', () => {
+  assert.deepEqual(inline('Engine ✅ passed, readers ❌ Failed (2 s), docs ⏳ waiting'), ['Engine ', ['status', { role: 'success' }, 'passed'], ', readers ',
+    ['status', { role: 'fail' }, 'Failed'], ' (2 s), docs ', ['status', { role: 'warn' }, 'waiting']]);
+  assert.deepEqual(inline('all 40 passed and the push is done'), ['all 40 passed and the push is done']);
+  assert.deepEqual(inline('⛔ blocked, ➖ skipped, ✔️ done').filter((n) => typeof n !== 'string').map((n) => n[1].role), ['fail', 'warn', 'success'], 'the icons the chat reader adds count too');
+  assert.deepEqual(markdown('| Test | Result |\n|---|---|\n| Engine | blocked |\n| Docs | not done |')[0][2][3].slice(2).map((row) => row[3].slice(2)),
+    [[['status', { role: 'fail' }, 'blocked']], ['not done']]);
+  assert.deepEqual(markdown('| Suite | ✅ Passed |\n|---|---|\n| Engine | ✅ passed |')[0][2][2][2][3], ['th', {}, '✅ Passed'], 'a header names its column, it is no status');
 });
 
 test('numbered lines make a numbered list; fenced code keeps its line breaks', () => {
   assert.deepEqual(markdown('1. first\n2. second')[0], ['ol', {}, ['li', {}, 'first'], ['li', {}, 'second']]);
   assert.deepEqual(markdown('```\na\n  b\n```'), [['pre', {}, 'a\n  b']]);
+});
+
+test('lines starting with > make one quote, a paragraph per line', () => {
+  assert.deepEqual(markdown('> first **one**\n>\n>second\nafter'),
+    [['blockquote', {}, ['p', {}, 'first ', ['strong', {}, 'one']], ['p', {}, 'second']], ['p', {}, 'after']]);
+});
+
+test('a checklist line becomes a list item with a ticked or empty box; a plain bullet in the same list stays plain', () => {
+  assert.deepEqual(markdown('- [x] tests pass\n- [ ] **push** it\n- note'), [['ul', {},
+    ['li', { class: 'list-none' }, ['checkbox', { checked: true }], 'tests pass'],
+    ['li', { class: 'list-none' }, ['checkbox', { checked: false }], ['strong', {}, 'push'], ' it'],
+    ['li', {}, 'note']]]);
+});
+
+test('a +++ fold holds the lines up to its closing +++, title first; one left open ends with the message', () => {
+  assert.deepEqual(markdown('Answer\n+++ The **raw** log\n- a\n```\nx\n```\n+++\nafter'),
+    [['p', {}, 'Answer'], ['fold', {}, ['summary', {}, 'The ', ['strong', {}, 'raw'], ' log'], ['ul', {}, ['li', {}, 'a']], ['pre', {}, 'x']], ['p', {}, 'after']]);
+  assert.deepEqual(markdown('+++ Outer\n+++ Inner\nin\n+++\nout'), [['fold', {}, ['summary', {}, 'Outer'], ['fold', {}, ['summary', {}, 'Inner'], ['p', {}, 'in']], ['p', {}, 'out']]]);
+  assert.deepEqual(markdown('+++'), [['p', {}, '+++']], 'a closing mark with nothing open stays text');
 });
 
 test('a mermaid fence becomes a figure holding its source as text, and is drawn with no markup path', () => {
@@ -148,14 +186,56 @@ test('the chat opens in a first layout, is there once when a saved layout named 
   assert.deepEqual([keys(again, 'g1'), Layout.group(again, 'g1').active], ['chat', 'chat'], 'and the chat opens in it again');
 });
 
-test('preview tabs: a single click replaces the preview in its place; opened again it stays', () => {
+test('temporary tabs: a single click opens the temporary tab, the next click replaces it in its place, a kept open or a click on an open tab keeps or shows it', () => {
   let l = Layout.layoutOf({});
   l = Layout.open(l, f('a'), { preview: true });
+  assert.deepEqual([keys(l, 'g1'), Layout.group(l, 'g1').preview], ['chat,a', 'a'], '1: a single click opens a temporary tab');
   l = Layout.open(l, f('b'), { preview: true });
-  assert.deepEqual([keys(l, 'g1'), Layout.group(l, 'g1').preview], ['chat,b', 'b']);
+  assert.deepEqual([keys(l, 'g1'), Layout.group(l, 'g1').preview, Layout.group(l, 'g1').active], ['chat,b', 'b', 'b'], '2: the next click replaces it in its place');
   l = Layout.open(l, f('b'));
+  assert.deepEqual([keys(l, 'g1'), Layout.group(l, 'g1').preview], ['chat,b', null], '3: opening the temporary tab kept makes it kept');
+  l = Layout.open(Layout.open(l, f('c'), { preview: true }), f('b'), { preview: true });
+  assert.deepEqual([keys(l, 'g1'), Layout.group(l, 'g1').preview, Layout.group(l, 'g1').active], ['chat,b,c', 'c', 'b'], '6: a click on a kept tab shows it and leaves the temporary one');
   l = Layout.open(l, f('c'), { preview: true });
-  assert.deepEqual([keys(l, 'g1'), Layout.group(l, 'g1').preview, Layout.group(l, 'g1').active], ['chat,b,c', 'c', 'c']);
+  assert.equal(Layout.group(l, 'g1').preview, 'c', '6: a click on the temporary tab leaves it temporary');
+  l = Layout.keepOpen(l, 'g1', 'c');
+  assert.equal(Layout.group(l, 'g1').preview, null, '4: keep open');
+  l = Layout.makeTemporary(l, 'g1', 'c');
+  l = Layout.makeTemporary(l, 'g1', 'b');
+  assert.equal(Layout.group(l, 'g1').preview, 'b', 'one temporary tab per pane: the old one becomes kept');
+  assert.equal(Layout.group(Layout.pin(l, 'g1', 'b', true), 'g1').preview, null, 'pinning keeps it');
+  assert.equal(Layout.group(Layout.layoutOf(JSON.parse(JSON.stringify(l))), 'g1').preview, 'b', '11: a restart keeps it temporary');
+  for (const [k, why] of [['chat', 'the chat'], ['shell:t', 'a terminal']]) assert.equal(Layout.canBeTemporary({ kind: k === 'chat' ? 'chat' : 'shell', key: k }), false, why);
+  assert.equal(Layout.canBeTemporary({ ...f('x'), pinned: true }), false, 'a pinned tab');
+});
+
+test('temporary tabs in two panes: each pane has its own; a click never touches the other pane', () => {
+  const two = (top, bottom, shown = {}) => Layout.layoutOf({ groups: [
+    { id: 'g1', tabs: [f('t1'), f('t2')], active: shown.g1 || 't1', preview: top },
+    { id: 'g2', tabs: [f('b1'), f('b2')], active: shown.g2 || 'b1', preview: bottom }],
+  grid: { dir: 'row', kids: [{ group: 'g1' }, { group: 'g2' }], sizes: [0.5, 0.5] }, focus: 'g1' });
+  const click = (l) => Layout.open(l, f('new'), { preview: true });
+  const where = (l) => [Layout.groupOf(l, 'new')?.id, keys(l, 'g1'), keys(l, 'g2'), Layout.group(l, 'g1').preview, Layout.group(l, 'g2').preview];
+  assert.deepEqual(where(click(two('t2', null, { g1: 't2' }))), ['g1', 't1,new', 'b1,b2', 'new', null], 'the pane in focus has one: it is replaced');
+  assert.deepEqual(where(click(two('t2', 'b2', { g1: 't2' }))), ['g1', 't1,new', 'b1,b2', 'new', 'b2'], 'both have one: the focus wins, the other stays temporary');
+  assert.deepEqual(where(click(two(null, 'b2'))), ['g1', 't1,t2,new', 'b1,b2', 'new', 'b2'], '8: only the other pane has one: it stays, the pane in focus gets its own');
+  assert.deepEqual(where(click(two(null, null))), ['g1', 't1,t2,new', 'b1,b2', 'new', null], 'none anywhere: a new temporary tab in the pane in focus');
+  const five = click(two('t2', null));
+  assert.deepEqual([...where(five), Layout.group(five, 'g1').active], ['g1', 't1,new', 'b1,b2', 'new', null, 'new'], 'the temporary tab out of view is replaced and shown');
+});
+
+test('temporary tabs split or dragged into another pane stay temporary there', () => {
+  let l = Layout.open(Layout.open(Layout.layoutOf({}), f('a')), f('b'), { preview: true });
+  l = Layout.split(l, 'g1', 'b', 'right');
+  assert.deepEqual([keys(l, 'g1'), keys(l, 'g2'), Layout.group(l, 'g1').preview, Layout.group(l, 'g2').preview, l.focus], ['chat,a,b', 'b', 'b', 'b', 'g2'], '9: a split copy stays temporary in both panes');
+  l = Layout.open(l, f('c'), { preview: true });
+  assert.deepEqual([keys(l, 'g1'), keys(l, 'g2'), Layout.group(l, 'g1').preview, l.zoom, Layout.pairOf(l)], ['chat,a,b', 'c', 'b', null, { g1: 'b', g2: 'c' }], '8: the new pane cycles its own temporary tab, both panes still side by side');
+  l = Layout.open(Layout.activate(l, 'g1', 'chat'), f('d'), { preview: true });
+  assert.deepEqual([keys(l, 'g1'), keys(l, 'g2'), Layout.group(l, 'g2').preview], ['chat,a,d', 'c', 'c'], '8: and the first pane cycles its own');
+  l = Layout.move(l, 'd', 'g1', 'g2', Infinity, { quiet: true });
+  assert.deepEqual([keys(l, 'g1'), keys(l, 'g2'), Layout.group(l, 'g1').preview, Layout.group(l, 'g2').preview], ['chat,a', 'c,d', null, 'd'], '9: dragged into a pane with one: it stays temporary there, the old one is kept');
+  l = Layout.move(l, 'a', 'g1', 'g2');
+  assert.equal(Layout.group(l, 'g2').preview, 'd', 'a kept tab dragged over stays kept');
 });
 
 test('close: the chat as any tab; the shown tab passes to the one shown before it, else right then left; close others, to the right, saved, all skip pinned', () => {
@@ -282,6 +362,8 @@ test('a path with a line becomes a file link: one line, a range, never a web add
   assert.deepEqual(ref('see src/a.ts:234 and (app/names.js:12-15).'), [['src/a.ts', '234', undefined, 'src/a.ts:234'], ['app/names.js', '12', '15', 'app/names.js:12-15']]);
   assert.deepEqual(ref('a.ts:12-3'), [['a.ts', '12', undefined, 'a.ts:12-3']], 'a range that runs backwards is the first line');
   assert.deepEqual(ref('https://example.com:8080/a.js:12 localhost:3000 v1.2:3 x/y.ts:abc'), [], 'not a web address, a host or a version');
+  assert.deepEqual(ref('file:app/a.ts:4 and file:src/Login.tsx#L42-L44'), [['app/a.ts', '4', undefined, 'file:app/a.ts:4'], ['src/Login.tsx', '42', '44', 'file:src/Login.tsx#L42-L44']],
+    'the file: address the app gives sessions is a file link too, with :N or #LN');
 });
 
 test('comment:, note: and doc: become links to the thing they name', () => {
@@ -390,6 +472,16 @@ test('the group watcher skips big folders (node_modules, dist, build, .venv, .gi
   await waitFor(() => w.sent.length);
   await new Promise((r) => setTimeout(r, 200));
   assert.deepEqual(w.sent, [['progress.jsonl']]);
+});
+
+test('reading the task database is no change: its temporary files are skipped, a write to the database still counts', async (t) => {
+  const w = await watchFolder(t, require('../changes.js').GROUP_IGNORE, (write) => write('ai_sloth.db'));
+  for (const f of ['ai_sloth.db-wal', 'ai_sloth.db-shm', 'ai_sloth.db-journal']) w.write(f);
+  await new Promise((r) => setTimeout(r, 300));
+  assert.deepEqual(w.sent, [], 'a read makes and removes these on every open: counting them refreshed the window about once a second, forever');
+  w.write('ai_sloth.db', 'written');
+  await waitFor(() => w.sent.length);
+  assert.deepEqual(w.sent, [['ai_sloth.db']]);
 });
 
 const Refresh = require('../renderer/refresh.js');

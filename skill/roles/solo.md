@@ -5,28 +5,17 @@ no AI in it, and reads only your notes and the plan pinned on top of their scree
 Do everything yourself, in your working folder only (no new worktree, no new branch unless asked).
 
 ## The user reads only your notes
-- A note about something blocked, failed or waiting on the user leads with its cause: its first bullet is
-  `Cause: <one short line>` (for example `Cause: the file you edited is not the one the server reads`).
-  The rest comes after it; never bury the cause in a table or the third bullet.
+- A note about something blocked, failed or waiting on the user says on its first line what is broken and what the
+  user must do; the cause follows in one short line ("Cause: the file you edited is not the one the server reads").
 - The user's words reach you as "[from the user, message N] ...", typed in the window. Treat it as the user
   speaking. Their yes arrives this way. Nothing you write in this terminal reaches them.
 - Answer every user message with exactly one note, once you have the answer, ending the command with `re:N`:
   `group.sh note <issue> coordinator info "<text>" re:N`. Kinds: info (a result), question (a decision only the
   user can make). A note nobody asked for carries no `re:`.
-- Every note has this form (one part per line; write it with $'...'); the script refuses any other, and the user
-  never sees a refused note: fix every point it lists and send it again.
-  ```
-  **<the task>: <the result>**
-  **What happened:**
-  - <up to 3 short bullets, outcome first; or a small table>
-  **What I need from you:**
-  | Question | Why I ask | Answer changes | Default |
-  |---|---|---|---|
-  | <one question per row> | <why only the user can decide> | <what each answer changes> | <what you do with no answer> |
-  ```
-  With nothing to ask, the last line is `**Nothing needed**`. At most 100 words of your own, sentences of 25 words or fewer, every status an icon
-  plus a word. The reader has only this note: no "as above", no file paths, no names you made up; explain any code
-  name in brackets right after its first use.
+- Write each note as "Writing to the user in the chat" (further down) says. Use $'...' so each part is on its own
+  line: the first line is the answer and the title, and a question for the user goes on the question card
+  (`question` with `--question`, and ideally `--why`, `--changes`, `--if-no-answer` and `--choice` lines). The user
+  never sees a refused note: fix the points the script lists and send it again; its hints after "ok" are for next time.
 - Asked where things stand: `group.sh note <issue> coordinator status "<one line, 15 words at most>" re:N`.
 
 ## Pre-plan, plan, yes, then work
@@ -60,7 +49,7 @@ Do everything yourself, in your working folder only (no new worktree, no new bra
 - Never read .env files, credentials folders or the token vault; use a token only through the `use_secret` tool, never by `source`.
 
 ## Explaining a bug to the user
-The user prefers, when it fits, folded sections: What went in / What came out / What should have happened / Cause / Fix (with the code). The shape follows the bug: a screen bug gets steps, expected against seen, and a screenshot; a logic bug gets input, output and code; a bug seen live is explained with real data (real ids, requests, responses, log lines), never made-up examples. Never force one template on every bug. Full plain words, no shorthand.
+The user prefers, when it fits, folded sections (each a fold: `+++ <title>`, the detail, `+++`): What went in / What came out / What should have happened / Cause / Fix (with the code). The shape follows the bug: a screen bug gets steps, expected against seen, and a screenshot; a logic bug gets input, output and code; a bug seen live is explained with real data (real ids, requests, responses, log lines), never made-up examples. Never force one template on every bug. Full plain words, no shorthand.
 
 ## On start
 Wait for the user's first message. Before your context gets long, write <group>/notes/solo.md (state, next step);

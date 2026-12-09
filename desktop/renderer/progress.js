@@ -74,7 +74,7 @@ function paintSteps() {
   keyed($('#grp-steps'), [rail, rail.map((r) => !!r.onOpen), rows, left, size], () => h('div', { class: 'flex flex-col gap-1 font-sans' },
     size && h('span', { class: 'self-end' }, M3.statusBadge({ role: 'neutral', label: capital(size), icon: null, small: true })),
     M3.stepRail({ steps: rail }),
-    rows.length > 0 && h('div', { class: 'mt-3 flex h-6 items-center gap-2 px-2 text-label-medium text-on-surface-variant' }, M3.icon('timeline', { size: 16 }), 'Decision/Progress'),
+    rows.length > 0 && h('div', { class: 'side-title mt-3' }, h('span', { class: 'fold' }, h('span', { class: 'arrow invisible' }), h('span', { class: 'fold-name', text: 'Decision/Progress' }))),
     rows.map((r) => M3.decisionRow({ ...r, onOpen: openProgress })),
     rows.length > 0 && left > 0 && h('span', { class: 'px-2 text-label-medium text-on-surface-variant', text: `${left} more not started` })));
   foldSum('steps', now >= 0 ? `${now + 1} of ${steps.length} · ${steps[now].name}` : plural(steps.length, 'step'), true);

@@ -3,16 +3,13 @@
 const SHELL_ICONS = {
   chat: 'M2.5 3h11v8H7.5l-3 2.5V11h-2z',
   settings: 'M2 4.5h7M12 4.5h2M9 4.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0M2 11.5h2M7 11.5h7M4 11.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0',
-  'split-right': 'M3 2.5h10a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM8 2.5v11',
   'split-down': 'M3 2.5h10a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM2 8h12',
-  more: 'M3.5 8h.01M8 8h.01M12.5 8h.01',
   plus: 'M8 3v10M3 8h10',
-  edit: 'M3 13l.6-2.6L11 3l2 2-7.4 7.4L3 13z',
 };
 function shellIcon(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   for (const [k, v] of Object.entries({ viewBox: '0 0 16 16', width: 16, height: 16, 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor',
-    'stroke-width': name === 'more' ? 2 : 1.3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) svg.setAttribute(k, v);
+    'stroke-width': 1.3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) svg.setAttribute(k, v);
   path.setAttribute('d', SHELL_ICONS[name]);
   svg.append(path);
   return svg;
@@ -115,38 +112,37 @@ const initialsOf = (name) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((
 function paintUser(user) {
   S.user = user;
   const open = (e) => openProfile(e.currentTarget);
-  $('#user-slot').replaceChildren(withId(M3.avatar({ initials: initialsOf(user.name), label: user.name ? `${user.name}: your profile` : 'Your profile', onClick: open }), 'user-open', { 'aria-haspopup': 'dialog' }));
+  $('#user-slot').replaceChildren(withId(M3.avatar({ initials: initialsOf(user.name), label: user.name ? `${user.name}: your profile` : 'Your profile', onClick: open }), 'user-open', { 'aria-haspopup': 'menu' }));
 }
-function openProfile(anchor) {
+async function openProfile(anchor) {
+  const u = S.user, list = await api.secrets();
+  const header = [M3.avatar({ initials: initialsOf(u.name), size: 40 }), M3.h('div', { class: 'min-w-0' },
+    M3.h('div', { class: 'truncate text-title-medium text-on-surface', text: u.name || 'Your name' }), M3.h('div', { class: 'truncate text-body-small text-on-surface-variant', text: u.email }))];
+  withId(M3.menu({ label: 'Your profile', header, items: [{ label: 'Edit profile', icon: 'person', value: 'person', onClick: editProfile },
+    { label: 'Secrets', icon: 'key', value: 'key', shortcut: list.length ? `${list.length} saved` : '', onClick: () => showSideTab('notes') }] }), 'profile', { class: 'w-72' })
+    .open(anchor, { side: 'above', align: 'start' });
+}
+function editProfile() {
   const u = { ...S.user };
-  const field = (key, label, type) => M3.h('label', { class: 'flex flex-col gap-1 text-label-medium text-on-surface-variant' }, label,
-    M3.h('input', { type, value: u[key], 'data-field': key, spellcheck: 'false', oninput: (e) => { u[key] = e.target.value; },
-      class: 'm-0 h-9 rounded-small border border-solid border-outline-variant bg-transparent px-3 font-sans text-body-medium text-on-surface outline-primary focus:outline-2' }));
+  const field = (key, label, type) => {
+    const f = M3.textField({ label, value: u[key] || '', variant: 'filled', onInput: (v) => { u[key] = v; } });
+    Object.assign(f.input, { type });
+    f.input.dataset.field = key;
+    return f;
+  };
   const said = M3.h('div', { role: 'status', class: 'text-body-small text-error empty:hidden' });
-  let close = () => {};
   const save = async () => {
     const r = await api.call('settings_do', { action: 'user', data: u });
     if (!r.ok) { said.textContent = r.status; return; }
     paintUser(r.settings.user);
-    close();
+    d.closeDialog();
   };
-  const row = (glyph, label, onClick, trailing) => M3.pressMorph(M3.h('button', { type: 'button', onclick: onClick, 'data-act': glyph,
-    class: 'state-layer m-0 flex h-10 w-full cursor-pointer items-center gap-3 rounded-medium border-0 bg-transparent px-3 text-left font-sans text-label-large text-on-surface' },
-  M3.icon(glyph, { size: 20, cls: 'text-on-surface-variant' }), M3.h('span', { class: 'flex-1', text: label }), trailing));
-  const edit = M3.h('div', { hidden: true, class: 'flex flex-col gap-3 px-1' }, field('name', 'Name', 'text'), field('email', 'Email', 'email'), field('about', 'About you', 'text'), said,
-    M3.h('div', { class: 'flex justify-end gap-2' }, M3.button({ label: 'Cancel', variant: 'text', onClick: () => close() }), M3.button({ label: 'Save', onClick: save })));
-  const saved = M3.h('span', { class: 'rounded-small bg-surface-container-highest px-2 font-mono text-label-small text-on-surface-variant empty:hidden' });
-  api.secrets().then((list) => { saved.textContent = list.length ? `${list.length} saved` : ''; });
-  const panel = M3.card({ variant: 'elevated', children: [
-    M3.h('div', { class: 'flex items-center gap-3' }, M3.avatar({ initials: initialsOf(u.name), size: 40 }),
-      M3.h('div', { class: 'min-w-0' }, M3.h('div', { class: 'truncate text-title-medium text-on-surface', text: u.name || 'Your name' }),
-        M3.h('div', { class: 'truncate text-body-small text-on-surface-variant', text: u.email }))),
-    M3.divider(),
-    row('person', 'Edit profile', () => { edit.hidden = !edit.hidden; if (!edit.hidden) edit.querySelector('input').focus(); }), edit,
-    row('key', 'Secrets', () => { close(); showSideTab('notes'); }, saved)] });
-  withId(panel, 'profile', { class: 'w-72' });
-  close = M3.popover(panel, anchor, { side: 'above', align: 'start' });
-  panel.querySelector('button').focus();
+  const d = M3.dialog({ icon: 'person', headline: 'Your profile', onClose: () => d.remove(),
+    actions: [M3.button({ label: 'Cancel', variant: 'text', onClick: () => d.closeDialog() }), M3.button({ label: 'Save', onClick: save })] });
+  d.panel.lastChild.before(M3.h('div', { class: 'flex flex-col gap-3' }, field('name', 'Name', 'text'), field('email', 'Email', 'email'), field('about', 'About you', 'text'), said));
+  withId(d.panel, 'profile-edit');
+  d.openDialog();
+  d.panel.querySelector('input').focus();
 }
 
 const WIN_SHAPE = { min: '<path d="M0 5.5h10"/>', max: '<rect x=".5" y=".5" width="9" height="9"/>', close: '<path d="M.5.5l9 9m0-9l-9 9"/>' };
@@ -251,7 +247,11 @@ const Board = (() => {
       step: ['chat', 'done'].includes(t.column) ? null : t.step_name, stepOf: t.step_count ? `Step ${t.step_index} of ${t.step_count}` : null,
       status: t.waiting_for_you > 0 ? { role: 'warn', label: 'Waiting for you' } : t.archived ? { role: 'neutral', label: 'Archived' } : null,
       onClick: () => open(t) }), `board-${t.issue}`);
-    const column = (key, title) => M3.boardColumn({ title, cards: shown.filter((t) => t.column === key).map(card) });
+    const column = (key, title) => {
+      const cards = shown.filter((t) => t.column === key).map(card), col = M3.boardColumn({ title, cards });
+      if (!cards.length) col.append(M3.h('div', { class: 'empty', text: 'No tasks here.' }));
+      return col;
+    };
     $('#board-columns').replaceChildren(column('chat', 'Chat'), ...read.steps.filter((s) => shown.some((t) => t.column === s.id)).map((s) => column(s.id, s.name)), column('done', 'Done'));
     $('#board-archived').replaceChildren(...(read.archived_count ? [M3.button({ label: `${archived ? 'Hide' : 'Show'} archived (${read.archived_count})`, variant: 'text', onClick: flipArchived })] : []));
   }
@@ -295,8 +295,8 @@ function wireShell() {
     if (lost?.isConnected) M3.motion.highlight(lost, won);
   }).observe($('#side'), { subtree: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true });
   $('#panel-toggle').addEventListener('click', () => Panel.toggle());
-  $('#panel-close').addEventListener('click', () => Panel.toggle(false));
-  $('#panel-close').before(withId(M3.iconButton({ icon: 'expand_less', label: 'Maximise the panel', onClick: () => setLayout({ ...S.layout, panelMax: !S.layout.panelMax }) }), 'panel-max'));
+  $('#panel-bar').append(withId(M3.iconButton({ icon: 'expand_less', label: 'Maximise the panel', onClick: () => setLayout({ ...S.layout, panelMax: !S.layout.panelMax }) }), 'panel-max'),
+    withId(M3.iconButton({ icon: 'close', label: 'Close the panel (ctrl+j)', onClick: () => Panel.toggle(false) }), 'panel-close'));
   $('#panel-tabs').addEventListener('click', (e) => { const t = e.target.closest('[data-panel]'); if (t) Panel.show(t.dataset.panel); });
   $('#panel-tabs').addEventListener('dragstart', (e) => {
     const t = e.target.closest?.(`[data-panel^="${SHELL_TAB}"]`);

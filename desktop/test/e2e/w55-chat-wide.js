@@ -109,6 +109,8 @@ module.exports = (step, T) => {
     const drawn = (n) => `(() => { const f = [...document.querySelectorAll('iframe[data-term="${n}"]')].find((x) => x.getClientRects().length), r = f?.getBoundingClientRect();
       return !!r && r.width > 50 && r.height > 50 && (f.contentWindow.termText?.() || '').includes('A MOVED SHELL'); })()`;
     const a = await open(), b = await open(), key = `shell:${a}`;
+    const pageOf = (n) => `document.querySelector('iframe[data-term="${n}"]').contentWindow`;
+    await T.js(`const w = ${pageOf(a)}, reset = w.termReset; Object.assign(w, { w55moved: 'kept', w55resets: 0, termReset: () => { w.w55resets++; reset(); } })`);
     await T.js(`shellToEditor('${a}', S.layout.focus, Infinity)`);
     await T.until('A in the editor', drawn(a), 8000);
     const first = await T.js(`return Layout.groupOf(S.layout, '${key}').id`);
@@ -122,6 +124,8 @@ module.exports = (step, T) => {
     await T.js(`showTab('${key}', '${first}')`);
     await T.until('A shown again', drawn(a), 8000);
     assert.equal(await T.js(`return document.querySelector('iframe[data-term="${a}"]').contentWindow.w55`), 'kept', 'switching tabs keeps the terminal page: no reload');
+    assert.deepEqual(await T.js(`const w = ${pageOf(a)}; return [w.w55moved, w.w55resets, !!S.terms.get('${a}')?.live]`), ['kept', 0, true],
+      'moved from the panel to the editor, to another pane and back, hidden and shown: the same page, never wiped and replayed, still connected');
     await T.js(`showTab('shell:${b}', '${first}')`);
     await T.until('B shown again', drawn(b), 8000);
     await T.shot('w55-terminal-moved');
@@ -335,6 +339,148 @@ module.exports = (step, T) => {
     assert.deepEqual(await T.js(`return [S.layout.zoom, [...document.querySelectorAll('.egroup')].filter((e) => e.getClientRects().length).length]`), [null, 3], 'not switched to one full-window pane: the three panes stay on screen');
     await T.shot('w55-drop-three-panes');
     for (const n of names) { await T.js(`const g = Layout.groupOf(S.layout, 'file:${n}'); if (g) closeTab('file:${n}', g.id)`); fs.rmSync(path.join(fx.repo, n)); }
+  });
+
+  step('W55 two panes: each pane has its own temporary tab; one split into the other pane stays temporary there, so that pane cycles files by single clicks while the first stays put', async () => {
+    const { fx, fs, path } = T, names = ['top', 'a', 'b', 'c'].map((n) => `w55-temp-${n}.txt`), MENU = '[role=menu][aria-label^="The tab "]';
+    for (const n of names) fs.writeFileSync(path.join(fx.repo, n), `${n}\n`);
+    await T.openTab('code');
+    await T.until('listed', `!!document.querySelector('#grp-files .ft-file[data-path="${names[3]}"]')`, 10000);
+    const click = (n) => T.js(`document.querySelector('#grp-files .ft-file[data-path="${n}"]').click()`);
+    const panes = () => T.js(`return Layout.order(S.layout).map((id) => Layout.group(S.layout, id)).map((g) => g.tabs.filter((t) => t.kind === 'file').map((t) => t.path + (g.preview === t.key ? '~' : '')).join(' '))`);
+    const panesAre = (what, want) => T.until(`${what}: ${JSON.stringify(want)}`, async () => JSON.stringify(await panes()) === JSON.stringify(want), 8000).catch(async (e) => { throw new Error(`${e.message}; the panes are ${JSON.stringify(await panes())}`); });
+    const [top, a, b, c] = names;
+    await T.js(`setLayout(Layout.open(S.layout, fileTab('${top}')))`);
+    await click(a);
+    await panesAre('a single click opens a temporary tab in the pane in focus', [`${top} ${a}~`]);
+    await T.js(`const t = document.querySelector('#doc-head [data-key="file:${a}"]'), r = t.getBoundingClientRect();
+      t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 10 }))`);
+    await T.until('the tab menu', `!!document.querySelector('${MENU}')`);
+    assert.deepEqual(await T.js(`return ['Keep open', 'Make temporary', 'Pin'].map((w) => [...document.querySelectorAll('${MENU} [role=menuitem]')].find((x) => x.textContent.includes(w))).map((b) => { const r = b.getBoundingClientRect();
+      return [b.disabled, r.width > 0 && r.bottom <= innerHeight && r.right <= innerWidth && b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))]; })`),
+    [[false, true], [true, true], [false, true]], 'a temporary tab\'s menu: Keep open and Pin on, Make temporary off, all on screen and not covered');
+    await T.js(`[...document.querySelectorAll('${MENU} [role=menuitem]')].find((x) => x.textContent.includes('Split right')).click()`);
+    await panesAre('split right: the copy stays temporary in the new pane', [`${top} ${a}~`, `${a}~`]);
+    await click(b);
+    await panesAre('a click replaces the temporary tab of the pane in focus only', [`${top} ${a}~`, `${b}~`]);
+    await click(c);
+    await panesAre('and the next one', [`${top} ${a}~`, `${c}~`]);
+    await T.until('c shown on the right, both panes still side by side', `Tabs.active()?.key === 'file:${c}' && !S.layout.zoom && document.querySelectorAll('.egroup').length === 2 && [...document.querySelectorAll('.egroup')].every((g) => g.getBoundingClientRect().width > 100)`);
+    await T.shot('w55-temporary-split');
+    await T.js(`showTab('file:${top}', Layout.order(S.layout)[0])`);
+    await click(b);
+    await panesAre('back in the first pane, a click replaces its own temporary tab; the other pane stays', [`${top} ${b}~`, `${c}~`]);
+    assert.equal(await T.js(`return getComputedStyle(document.querySelector('#doc-head [data-key="file:${c}"] [data-part=label]')).fontStyle`), 'italic', 'the temporary tab\'s name is in italics');
+    for (const n of names) while (await T.js(`const g = Layout.groupOf(S.layout, 'file:${n}'); if (g) closeTab('file:${n}', g.id); return !!g`)) await T.sleep(30);
+    for (const n of names) fs.rmSync(path.join(fx.repo, n));
+  });
+
+  step('W55 Chats above Steps: Sloth pinned first, a helper chat one line with ×; picking it shows only its messages; × asks, with the handoff path and its tick box on, and ends it', async () => {
+    const { fx, fs, path } = T, gj = path.join(fx.g, 'group.json'), was = fs.readFileSync(gj, 'utf8'), hand = path.join(fx.g, 'docs', 'handoffs', 'chat1.md');
+    const j = JSON.parse(was);
+    fs.writeFileSync(gj, JSON.stringify({ ...j, agents: { ...j.agents, chat1: { role: 'helper', helper: true, model: 'haiku', label: 'Why the build flakes', handoff: hand } } }));
+    try {
+      await T.js(`setLayout({ ...S.layout, activity: 'chat', sideOpen: true }); showChat(); return readTeam()`);
+      const onScreen = (sel) => `(() => { const e = document.querySelector(${JSON.stringify(sel)}), r = e?.getBoundingClientRect(); return !!r && r.width > 0 && r.bottom <= innerHeight && r.right <= innerWidth && e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })()`;
+      await T.until('the helper chat in the Chats menu, on screen', onScreen('#grp-chats [data-end="chat1"]'), 8000);
+      assert.deepEqual(await T.js(`return [[...document.querySelectorAll('#side-scroll .group')].filter((g) => g.getClientRects().length).map((g) => g.dataset.group).slice(0, 2),
+        [...document.querySelectorAll('#grp-chats [data-chat]')].map((r) => [r.dataset.chat, r.querySelector('.truncate').textContent]),
+        ${onScreen('#chat-new')}, ${onScreen('#grp-chats [data-chat="sloth"]')}, !!chatRow('chat9', 'x', true, { label: 'x' }).querySelector('[aria-label="Working"]')]`),
+      [['chats', 'steps'], [['sloth', 'Sloth'], ['chat1', 'Why the build flakes']], true, true, true], 'Chats sits above Steps; Sloth first, then the helper; + and the rows are on screen; a working chat gets the dot');
+      const look = `(() => { const f = document.querySelector('#grp-chats [data-chat="sloth"] .sloth-face'), shown = (s) => getComputedStyle(f.querySelector(s)).display !== 'none'; return [f.dataset.look, shown('.sloth-awake'), shown('.sloth-sleepy'), getComputedStyle(f.querySelector('.sloth-eyes-open')).animationName, f.getBoundingClientRect().width]; })()`;
+      assert.deepEqual(await T.js(`return ${look}`), ['focused', true, false, 'none', 20], 'Sloth picked: its logo is happy, eyes open and still, same size');
+      await T.shot('w55-sloth-focused');
+      await T.click('#grp-chats [data-chat="chat1"]');
+      assert.deepEqual(await T.js(`return [S.chatWith, activeTab()?.key, [...document.querySelectorAll('#items > *')].every((e) => !e.getClientRects().length), document.querySelector('#chat-empty').getClientRects().length > 0, document.querySelector('#chat-empty .ce-title').textContent]`),
+        ['chat1', 'chat', true, true, 'Nothing here yet'], 'the helper chat shows only its own messages: none yet, so the sleepy sloth on its branch');
+      const scene = (s) => `(() => { const e = document.querySelector('#chat-empty'), z = getComputedStyle(e.querySelector('.ce-z text')), r = e.querySelector('.ce-scene').getBoundingClientRect();
+        return [e.querySelector('.sloth-face').dataset.look, getComputedStyle(e.querySelector('.ce-z')).display !== 'none', z.animationName, getComputedStyle(e.querySelector('.ce-sloth')).animationName, r.width > 100 && r.left >= 0 && r.right <= innerWidth]; })()`;
+      assert.deepEqual(await T.js(`return ${scene()}`), ['sleepy', true, 'ce-z', 'ce-sway', true], 'asleep: its z\'s drift up and it sways, whole on screen');
+      await T.shot('w55-empty-chat');
+      await T.js(`msg.value = 'hi'; msg.dispatchEvent(new Event('input'))`);
+      assert.deepEqual((await T.js(`return ${scene()}`)).slice(0, 2), ['focused', false], 'typing wakes it: eyes open, no z\'s');
+      await T.shot('w55-empty-chat-awake');
+      await T.js(`msg.value = ''; msg.dispatchEvent(new Event('input'))`);
+      assert.deepEqual(await T.js(`return ${look}`), ['sleepy', false, true, 'none', 20], 'another chat picked: the Sloth logo is sleepy and sad, eyes shut');
+      await T.shot('w55-chats');
+      const statesFile = path.join(fx.hcDir, 'states.json'), statesWere = fs.readFileSync(statesFile, 'utf8');
+      T.states({ coordinator: 'working' });
+      await T.until('Sloth working: its logo has the working look', `(${look})[0] === 'working' || void refreshTeam()`, 15000);
+      assert.deepEqual(await T.js(`return ${look}`), ['working', true, false, 'sloth-blink', 20], 'Sloth working: happy, eyes open and blinking, even when another chat is picked');
+      await T.shot('w55-sloth-working');
+      assert.equal(await T.js(`return ${look}[0]`), 'working', 'the shot shows the working look');
+      fs.writeFileSync(statesFile, statesWere);
+      await T.until('it stops when Sloth stops working', `(${look})[0] === 'sleepy' || void refreshTeam()`, 15000);
+      await T.click('#grp-chats [data-end="chat1"]');
+      await T.until('the end dialog', `!!document.querySelector('[data-scm-dialog="chat-end"]')?.textContent.includes('Write the handoff before ending')`);
+      assert.deepEqual(await T.js(`const d = document.querySelector('[data-scm-dialog="chat-end"]'); return [d.textContent.includes(${JSON.stringify(hand)}), d.querySelector('[role=checkbox]')?.getAttribute('aria-checked') === 'true']`),
+        [true, true], 'the dialog names the handoff file; "Write the handoff before ending" is ticked');
+      await T.shot('w55-chat-end');
+      await T.js(`const d = document.querySelector('[data-scm-dialog="chat-end"]'); d.querySelector('[role=checkbox]').click(); [...d.querySelectorAll('button')].find((b) => b.textContent.includes('End session')).click()`);
+      await T.until('unticked, it ends at once: gone from the Chats menu, the chat is Sloth again', `!document.querySelector('#grp-chats [data-chat="chat1"]') && S.chatWith === 'sloth'`, 15000);
+      assert.equal(JSON.parse(fs.readFileSync(gj, 'utf8')).agents.chat1, undefined, 'removed from the task for good');
+      await T.click('#chat-new');
+      const NEW = `document.querySelector('[data-scm-dialog="chat-new"]')`;
+      await T.until('+ asks the model and the effort', `!!${NEW}?.querySelector('#chat-new-model') && !!${NEW}.querySelector('#chat-new-effort')`);
+      assert.deepEqual(await T.js(`const d = ${NEW}; return [document.querySelector('[data-group="chats"] .fold-name').textContent, ...['#chat-new-model', '#chat-new-effort'].map((s) => d.querySelector(s).textContent.replace('expand_more', '').trim()),
+        ...[...d.querySelectorAll('#chat-new-model, #chat-new-effort, button')].map((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.right <= innerWidth && r.bottom <= innerHeight; })]`),
+        ['Sessions', 'ModelSonnet', 'EffortMedium', true, true, true, true], 'named Sessions; the dialog starts on Sonnet and Medium, every control on screen');
+      await T.shot('w55-session-new');
+      await T.js(`[...${NEW}.querySelectorAll('button')].find((b) => b.textContent === 'Cancel').click()`);
+      await T.until('Cancel closes it, nothing started', `!${NEW}`);
+    } finally {
+      fs.writeFileSync(gj, was);
+    }
+  });
+
+  step('W55 a new chat is called Chat N; Rename in its right-click menu, F2 or a double click names it in place: Enter keeps it on the row and the tab, Esc goes back, empty brings Chat N back; Sloth has no Rename', async () => {
+    const { fx, fs, path } = T, gj = path.join(fx.g, 'group.json'), was = fs.readFileSync(gj, 'utf8');
+    const statesFile = path.join(fx.hcDir, 'states.json'), statesWere = fs.readFileSync(statesFile, 'utf8');
+    fs.writeFileSync(gj, JSON.stringify({ ...JSON.parse(was), front: 'ai_sloth' }));
+    T.states({ coordinator: 'waiting' });
+    const row = (n) => `document.querySelector('#grp-chats [data-chat="${n}"]')`, field = `document.querySelector('#grp-chats input')`;
+    const shown = (n) => `[${row(n)}?.querySelector('.truncate')?.textContent, document.querySelector('#doc-head [data-key="chat"] [data-part=label]')?.textContent]`;
+    const menuAt = (n) => T.js(`const r = ${row(n)}.getBoundingClientRect(); ${row(n)}.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 10 }))`);
+    const typeIn = (text, key) => T.js(`const i = ${field}; i.value = ${JSON.stringify(text)}; i.dispatchEvent(new InputEvent('input', { bubbles: true })); i.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true }))`);
+    let name = null;
+    try {
+      await T.js(`setLayout({ ...S.layout, activity: 'chat', sideOpen: true }); showChat(); return readTeam()`);
+      await T.until('the task reads as an ai_sloth one', 'S.st?.sloth === true', 8000);
+      await T.click('#chat-new');
+      await T.until('the new session dialog', `!!document.querySelector('[data-scm-dialog="chat-new"] #chat-new-model')`);
+      await T.js(`document.querySelector('[data-scm-dialog="chat-new"] [data-yes]').click()`);
+      await T.until('the new chat picked', `/^chat\\d+$/.test(S.chatWith) && !!document.querySelector('#grp-chats [data-chat="' + S.chatWith + '"]')`, 20000);
+      name = await T.js('return S.chatWith');
+      const n = name.slice(4);
+      assert.deepEqual(await T.js(`return ${shown(name)}`), [`Chat ${n}`, `Chat ${n}`], 'a new chat is "Chat N" on its row and its tab, not its id');
+      await menuAt(name);
+      await T.until('its right-click menu', `!!document.querySelector('[role=menu]')`);
+      assert.deepEqual(await T.js(`return [...document.querySelectorAll('[role=menu] [role=menuitem]')].map((m) => m.querySelector('.flex-1').textContent)`), ['Rename', 'End session'], 'the menu has Rename and End session');
+      await T.js(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((m) => m.querySelector('.flex-1').textContent === 'Rename').click()`);
+      await T.until('the name edits in place in the row', `!!${row(name)}.querySelector('input') && document.activeElement === ${field} && ${field}.value === 'Chat ${n}'`);
+      await T.js(`${field}.value = 'Build watch'`);
+      await T.shot('w55-chat-rename');
+      await typeIn('Build watch', 'Enter');
+      await T.until('Enter keeps the new name on the row and the tab', `!${field} && JSON.stringify(${shown(name)}) === '["Build watch","Build watch"]'`, 10000);
+      assert.equal(JSON.parse(fs.readFileSync(gj, 'utf8')).agents[name].label, 'Build watch', 'kept in the task, so it comes back after a restart');
+      await T.shot('w55-chat-renamed');
+      await T.js(`${row(name)}.focus(); ${row(name)}.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true, cancelable: true }))`);
+      await T.until('F2 edits the name too', `document.activeElement === ${field}`);
+      await typeIn('Not this', 'Escape');
+      assert.deepEqual(await T.js(`return [!${field}, document.activeElement === ${row(name)}, ...${shown(name)}]`), [true, true, 'Build watch', 'Build watch'], 'Esc goes back to the old name, the row focused');
+      await T.js(`${row(name)}.querySelector('.truncate').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+      await T.until('a double click on the name edits it too', `document.activeElement === ${field}`);
+      await typeIn('', 'Enter');
+      await T.until('an empty name brings back Chat N', `!${field} && JSON.stringify(${shown(name)}) === '["Chat ${n}","Chat ${n}"]'`, 10000);
+      await menuAt('sloth');
+      await T.js(`${row('sloth')}.focus(); ${row('sloth')}.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true, cancelable: true })); ${row('sloth')}.querySelector('.truncate').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+      assert.deepEqual(await T.js(`return [!!document.querySelector('[role=menu]'), !!${field}]`), [false, false], 'Sloth has no Rename: no menu, F2 and a double click do nothing');
+    } finally {
+      fs.writeFileSync(gj, was);
+      fs.writeFileSync(statesFile, statesWere);
+      if (name) fs.rmSync(path.join(fx.g, 'docs', 'handoffs', `${name}.md`), { force: true });
+      await T.js('return readTeam()');
+    }
   });
 
   step('W55 many tabs shrink to share the row, like Chrome: equal widths, names cut with "…" but their first letters kept', async () => {
