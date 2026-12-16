@@ -7,10 +7,11 @@ Docs, comments and attachments. The working folder holds the code that the sessi
 
 | Location | Contents |
 |---|---|
-| `~/.config/ai_sloth/config.json` | User-wide settings: default preset, saved presets, pull-request rules, card permissions. `skill/scripts/settings.py` checks it and fills in defaults. `CLAUDE_GROUP_CONFIG` can point to another file. Until `~/.config/ai_sloth` has anything in it, the older `~/.config/claude-group` is read. |
+| `~/.config/ai_sloth/config.json` | User-wide settings: default preset, saved presets, card permissions, the session command. `skill/scripts/settings.py` checks it and fills in defaults. `CLAUDE_GROUP_CONFIG` can point to another file. Until `~/.config/ai_sloth` has anything in it, the older `~/.config/claude-group` is read. |
 | `~/.config/ai_sloth/presets/<name>/` | A folder preset: `preset.json`, and optionally `roles/` and `sections/`. |
 | `~/.config/ai_sloth/notepads/` | The Guidelines. The first run copies in the shipped ones from `skill/notepads/`. |
 | `~/.config/ai_sloth/skills/` | The user's own skills (`skill/scripts/skills.py`). |
+| `~/.config/ai_sloth/steps/` | The user's own session types (`skill/scripts/steps.py`). |
 | `~/.claude/shared-spaces/` | Where task folders live. On first use it links to `~/.local/share/claude-shared-spaces/`. `SHARED_SPACE_ROOT` can override it. |
 | `<shared-spaces>/sloth-<id>/` | One task's folder: the records described below. |
 | The folder in `group.json` `cwd` | The user's working folder and Git repositories. Every session of the task works there. |
@@ -25,30 +26,23 @@ Docs, comments and attachments. The working folder holds the code that the sessi
 
 ## User settings and presets
 
-`config.json` is plain JSON. Its `preset` picks the default team and `presets` holds the user's named presets. The
-built-in presets are `low` (one solo session), `medium` (coordinator, builder, tester) and `high` (the same three on
-the strongest model).
+`config.json` is plain JSON. Its `preset` picks the preset new tasks start with and `presets` holds the user's named
+presets. A preset is what a task's sessions get beyond their session type: its connections, the MCP servers they may
+use. The built-in `default` adds nothing.
 
 ```json
 {
-  "preset": "pair",
+  "preset": "with-sentry",
   "presets": {
-    "pair": {
-      "agents": [
-        {"name": "coordinator", "role": "coordinator", "model": "sonnet", "effort": "high"},
-        {"name": "builder", "role": "builder", "model": "opus", "effort": "medium", "instructions": "Work only in api/."}
-      ],
-      "steps": ["Plan", "Implement", {"name": "Review", "when": "step:review"}]
-    }
+    "with-sentry": {"connections": {"tools": ["sentry"]}}
   },
   "session_command": "claude",
   "permissions": {"commit": "ask", "push": "deny"}
 }
 ```
 
-An agent's `role` picks its role card (`coordinator`, `builder`, `tester` or `solo`); `model`, `effort` and
-`instructions` tune that session. A step is a name or a name with a `when` sign: `step:<step id>`, a built-in sign
-such as `plan_agreed` or `pull_request_merged`, or a file pattern in the task folder.
+Older keys such as `agents`, `steps` and `side_bar` are ignored. A session's model and effort are picked in the start
+dialog, with the session type's own as the default.
 
 `permissions` sets each card kind (`implement`, `commit`, `push`, `pull-request`, `pull-request-edit`) to `ask`
 or `deny` (an old `ask-each-time` reads as `ask`). `session_command` is `claude` or `ccs claude`. `desktop/ai_sloth preset` and
@@ -62,7 +56,6 @@ sloth-<id>/
   <task-id>.json              task record: issue, overrides
   published.json              when Publish last ran, and the pull requests it opened
   ai_sloth.db                 task database (SQLite): steps, sessions, decisions, words, progress, activity
-  stage.json                  flow, size, step list and the current step
   plan.md                     current plan and its version
   plans/<version>.md          saved plan versions
   plan-approvals.jsonl        the user's yes on each plan version
@@ -73,19 +66,21 @@ sloth-<id>/
   card-used.jsonl             approvals already acted on
   permissions/<id>.json       a session's permission prompt, shown as a card
   permission-answers.jsonl    the user's Allow or Deny on those
-  approach/                   approved approaches' starting points and deviation checks
+  approach/extra.json         the rule waivers the user approved
   docs/<slug>.md              Docs: documents, reports and plans
-  docs/handoffs/<step>.md     each step session's handoff, e.g. step1.md
+  docs/handoffs/<session>.md  each session's handoff, e.g. chat1.md
+  docs/goals/<session>.md     each session's agreed goal and its checks
+  docs/parked.md              items sessions set aside, and what the user decided for each
   comments.jsonl              review, lint and info comments
-  progress.jsonl              progress rows from each session and helper
+  lint-missing.json           per repository, the linters the last lint run found not installed
+  progress.jsonl              progress rows from each session
   reminders.json              reminders a session set
   window-events.jsonl         files a session asked the window to open
   reviews.jsonl               submitted reviews
   terms.jsonl                 meanings of words used in notes
   terms-plain.jsonl           phrases judged ordinary
   whiteboards/<key>.json      saved whiteboard scenes
-  build-check.json            the last build check's result
-  prompts/                    role prompts and tool-server settings built for each session
+  prompts/                    prompts and tool-server settings built for each session
   reports/  notes/            session reports and notes
   attachments/                copies of files attached in the window
   credentials/<NAME>.gpg      encrypted task secrets (<NAME>.keyring when kept in the desktop keyring)
@@ -101,33 +96,29 @@ the linked code holds the checks.
 
 ### `group.json`
 
-`group.sh team` writes it when a task starts. A started ai_sloth task looks like this:
+`group.sh team` writes it when a task starts, with no session yet. `group.sh helper new` adds one session for each
+start from the + in Sessions. A task with one Build session looks like this:
 
 ```json
 {
   "created": "<UTC timestamp>",
   "front": "ai_sloth",
-  "preset": "medium",
-  "roles": ["coordinator"],
+  "preset": "default",
   "agents": {
-    "coordinator": {"role": "coordinator", "model": "<model>", "effort": "<effort>", "instructions": "", "skills": []},
-    "builder": {"role": "builder", "model": "<model>", "effort": "<effort>", "instructions": "", "skills": []},
-    "tester": {"role": "tester", "model": "<model>", "effort": "<effort>", "instructions": "", "skills": []}
+    "chat1": {"role": "helper", "helper": true, "model": "opus", "effort": "medium", "label": "Build",
+              "handoff": "<task folder>/docs/handoffs/chat1.md", "step": "implement", "code": true,
+              "after": "<handoff it started from>", "goal": "<goal in one line>"}
   },
-  "board": null,
-  "cwd": {"builder": "<working folder>", "tester": "<working folder>", "coordinator": "<working folder>"},
-  "sessions": {"coordinator": "<session id>"}
+  "cwd": {"coordinator": "<working folder>", "chat1": "<working folder>"},
+  "sessions": {"chat1": "<session id>"}
 }
 ```
 
-`roles` lists the sessions that run. `group.sh step-start` adds a step session such as `step1`, with `agents.step1`
-holding its `role`, `step`, `handoff` path and model. `group.sh qa` adds `qa` with the label `Q&A agent`. A solo
-task also has `"card": "solo"`.
+`step` is the session type's id from `skill/steps/`. `code` is the start dialog's May change code, `after` the handoff
+picked in Start from, and `goal` a goal it was given, such as a parked item; each is there only when set. `cwd.coordinator` is
+the working folder the task started in; the key keeps its old name.
 
-### Steps and the task database
-
-`stage.json` is owned by `skill/scripts/stages.py`. It holds `flow`, `size`, `steps` (step ids), `stage` (the current
-step's number), `started`, `signed`, `skipped`, `history` and `reopened`.
+### The task database
 
 `ai_sloth.db` follows `skill/schema/task-db.sql`; `app.db` follows `skill/schema/app-db.sql`. Both are opened through
 `skill/scripts/db.py`. Each record has an address in the form of `skill/schema/address.json`, such as `step:<id>`,
@@ -160,8 +151,8 @@ An `inbox.jsonl` note has `at`, `from`, `kind` and `text`, and may have `report`
 and `asked` (the message it answers), `answer` (a question's choices) and `terms`. A card announcement has `kind`
 `card` with the card's `card` id and `version`. Malformed rows are skipped and logged to `talk-errors.log`.
 
-`talk-sent.jsonl` rows have `at`, `text` and optional `files`. A question to the Q&A agent also has `"to": "qa"`. A
-row is written only after the session's terminal took the line.
+`talk-sent.jsonl` rows have `at`, `text`, `to` (the session it went to) and optional `files`. A row is written only
+after the session's terminal took the line.
 
 ### Approval events
 
@@ -180,8 +171,11 @@ write through `skill/scripts/task_docs.py`, so each change records who made it a
 
 ### Progress and words
 
-A `progress.jsonl` row has `at`, `agent`, `parent`, `working_on`, `progress`, `from_message` and `state`. The window
-uses the last row per agent for the status bar and the agents list.
+A `progress.jsonl` row has `at`, `agent`, `parent`, `working_on`, `progress`, `from_message` and `state`. The chat
+shows them as progress lines.
+
+The task database's `progress` table holds each session's progress items, with the session that wrote them. A
+session's Progress panel reads them, and an answer to an assumed item is kept there until the session gets it.
 
 `terms.jsonl` stores meanings for words in notes; `terms-plain.jsonl` remembers phrases judged ordinary. Both are
 handled by `skill/scripts/terms.py`. The task word list the window shows is the `words` table.
@@ -215,11 +209,12 @@ directly on the repository (`desktop/scm.py`); it keeps no copy.
 
 - Writers and task lifecycle: [`group.sh`](../skill/scripts/group.sh)
 - Presets and task overrides: [`settings.py`](../skill/scripts/settings.py)
-- Steps: [`steps.py`](../skill/scripts/steps.py), [`stages.py`](../skill/scripts/stages.py)
+- Session types: [`steps.py`](../skill/scripts/steps.py)
+- Parked items: [`parked.py`](../skill/scripts/parked.py)
 - Task and app databases: [`db.py`](../skill/scripts/db.py)
 - Chat readers: [`group_read.py`](../skill/scripts/group_read.py)
 - Docs and comments: [`task_docs.py`](../skill/scripts/task_docs.py), [`comments.py`](../skill/scripts/comments.py)
 - Window requests: [`bridge.py`](../desktop/bridge.py)
 - Approval records and the guard: [`cards.py`](../skill/scripts/cards.py)
-- Pull-request and artifact records: [`task_record.py`](../skill/scripts/task_record.py)
+- Publish and pull-request records: [`publish.py`](../skill/scripts/publish.py)
 - Secrets and the file boundary: [`secret_store.js`](../desktop/secret_store.js), [`filetree.py`](../desktop/filetree.py)

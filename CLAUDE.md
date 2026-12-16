@@ -1,6 +1,7 @@
 # ai_sloth: notes for agents working in this repository
 
-ai_sloth is an Electron window plus a shell engine that runs three Claude Code sessions on one task.
+ai_sloth is an Electron window plus a shell engine that runs Claude Code sessions on one task, each started by type
+from the + in Sessions.
 Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); the look is in [DESIGN.md](DESIGN.md).
 
 ## Layout
@@ -10,8 +11,8 @@ Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); the look is in [DESIGN.
 | `desktop/` | The window: `main.js`, `bridge.py`, `preload.js`, `ptyhost.js`, `renderer/`, `test/`, `tools/` |
 | `desktop/renderer/` | The page: plain global scripts, `index.html`, CSS, `tw.src.css` (built into `tailwind.css`) |
 | `desktop/renderer/components/` | `window.M3`: the Material components, `theme.css`, `gallery.html` |
-| `skill/` | The engine: `scripts/` (`group.sh`, the Python beside it, `test_*`), `roles/`, `board/`, `notepads/` |
-| `docs/` | Architecture, stages, releasing |
+| `skill/` | The engine: `scripts/` (`group.sh`, the Python beside it, `test_*`), `roles/`, `steps/` (session types), `notepads/` |
+| `docs/` | Architecture, storage, backend, releasing |
 | `python/` | The bundled Python, built by `desktop/build-python.sh` |
 
 ## Run and test

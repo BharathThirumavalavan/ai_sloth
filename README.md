@@ -1,8 +1,9 @@
 # ai_sloth
 
 ai_sloth runs Claude Code sessions for one task in a folder you choose, and gives you an Electron window for chat,
-steps, approval cards, Docs, files, source control and secrets. You talk to the coordinator; a task can then run in
-steps, each step in its own session. A read-only Q&A agent answers side questions on demand.
+approval cards, Docs, files, source control and secrets. A task starts with no session. The + in Sessions starts one
+of a type: Normal, Brainstorm, Research, Root cause, Plan, Build, Test, Review or Write-up. You talk to each session
+directly, and a session's handoff can start the next one.
 
 ```sh
 . ./dev.sh
@@ -13,11 +14,11 @@ The working folder and its Git repositories stay yours. ai_sloth keeps the task'
 
 ## Documentation
 
-- [Architecture](docs/ARCHITECTURE.md): how chat, sessions, steps, the window and source control fit together.
+- [Architecture](docs/ARCHITECTURE.md): how chat, sessions, the window and source control fit together.
 - [Storage and record formats](docs/STORAGE.md): where task data lives and the record shapes.
 - [Desktop development](desktop/README.md): Electron modules, commands and tests.
 - [Backend guide](docs/BACKEND.md) and [Releasing](docs/RELEASING.md).
-- [Role cards](skill/roles/) and [step files](skill/steps/): what each session is told at start.
+- [Role cards](skill/roles/) and [session types](skill/steps/): what each session is told at start.
 
 ## Local development
 
